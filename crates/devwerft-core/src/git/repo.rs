@@ -9,7 +9,7 @@ use super::error::GitError;
 use super::types::{BranchInfo, ChangeKind, CommitInfo, FileChange, RepoInfo};
 
 pub struct Repo {
-    inner: Repository,
+    pub(super) inner: Repository,
 }
 
 impl std::fmt::Debug for Repo {
@@ -263,7 +263,7 @@ impl Repo {
             .ok_or_else(|| GitError::Git("Bare-Repositories werden nicht unterstützt".to_string()))
     }
 
-    fn head_commit(&self) -> Result<Option<git2::Commit<'_>>, GitError> {
+    pub(super) fn head_commit(&self) -> Result<Option<git2::Commit<'_>>, GitError> {
         match self.inner.head() {
             Ok(head) => Ok(Some(head.peel_to_commit()?)),
             Err(err) if matches!(err.code(), ErrorCode::UnbornBranch | ErrorCode::NotFound) => {
@@ -280,7 +280,7 @@ impl Repo {
         })
     }
 
-    fn head_branch_name(&self) -> Option<String> {
+    pub(super) fn head_branch_name(&self) -> Option<String> {
         let head = self.inner.find_reference("HEAD").ok()?;
         let target = head.symbolic_target().ok()??;
         Some(target.trim_start_matches("refs/heads/").to_string())

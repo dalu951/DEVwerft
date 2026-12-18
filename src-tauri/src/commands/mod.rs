@@ -1,3 +1,4 @@
+pub mod care;
 pub mod ecc;
 pub mod forge;
 pub mod git;
