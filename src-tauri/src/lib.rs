@@ -1,18 +1,24 @@
-use devwerft_core::ecc::{EccManager, EccStatus, SystemRunner};
+mod commands;
 
-/// Liefert den ECC-Zustand an die Oberfläche. Die externen Aufrufe blockieren,
-/// deshalb laufen sie außerhalb des UI-Threads.
-#[tauri::command]
-async fn ecc_status() -> Result<EccStatus, String> {
-    tauri::async_runtime::spawn_blocking(|| EccManager::new(&SystemRunner).status())
-        .await
-        .map_err(|err| format!("ECC-Prüfung abgebrochen: {err}"))
-}
+use commands::{ecc, git};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![ecc_status])
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![
+            ecc::ecc_status,
+            git::git_open,
+            git::git_status,
+            git::git_diff,
+            git::git_stage,
+            git::git_unstage,
+            git::git_commit,
+            git::git_log,
+            git::git_branches,
+            git::git_create_branch,
+            git::git_switch_branch,
+        ])
         .run(tauri::generate_context!())
         .expect("Devwerft konnte nicht gestartet werden");
 }

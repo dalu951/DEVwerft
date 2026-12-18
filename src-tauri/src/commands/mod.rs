@@ -1,0 +1,16 @@
+pub mod ecc;
+pub mod git;
+
+/// Führt blockierende Arbeit außerhalb des UI-Threads aus und wandelt Fehler
+/// in Text für die Oberfläche um.
+pub async fn blocking<T, E, F>(work: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    E: std::fmt::Display + Send + 'static,
+    F: FnOnce() -> Result<T, E> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|err| format!("Abgebrochen: {err}"))?
+        .map_err(|err| err.to_string())
+}

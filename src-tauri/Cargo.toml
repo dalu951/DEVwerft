@@ -19,3 +19,4 @@ tauri = { version = "2", features = [] }
 serde.workspace = true
 serde_json.workspace = true
 devwerft-core = { path = "../crates/devwerft-core" }
+tauri-plugin-dialog = "2"
