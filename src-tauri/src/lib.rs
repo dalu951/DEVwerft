@@ -1,6 +1,6 @@
 mod commands;
 
-use commands::{care, ecc, forge, git, sessions, setup, skills};
+use commands::{care, ecc, forge, git, models, sessions, setup, skills};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -34,6 +34,12 @@ pub fn run() {
             forge::forge_repos,
             forge::forge_pull_requests,
             forge::forge_create_pull_request,
+            models::models_settings,
+            models::models_save,
+            models::models_remove,
+            models::models_use_for,
+            models::models_probe,
+            models::models_usage,
             care::care_branches,
             care::care_delete_branches,
             care::care_restore_branches,

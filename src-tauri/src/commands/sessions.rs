@@ -21,12 +21,15 @@ pub struct Sessions {
 /// Oberfläche.
 #[tauri::command]
 pub async fn session_start(
+    app: tauri::AppHandle,
     request: SessionRequest,
     hooks: bool,
     on_event: Channel<SessionEvent>,
     sessions: State<'_, Sessions>,
 ) -> Result<u64, String> {
     let command = build_command(&request).map_err(|err| err.to_string())?;
+    // Eigenes Modell-Backend, falls für dieses Harness eines gewählt ist.
+    let env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
     let target = request.harness.ecc_target();
 
     let notify = on_event.clone();
@@ -51,10 +54,11 @@ pub async fn session_start(
     })
     .await?;
 
-    let process = SessionProcess::start(
+    let process = SessionProcess::start_with_env(
         command.program,
         &command.args,
         &command.workdir,
+        &env,
         move |event| {
             let _ = on_event.send(event);
         },

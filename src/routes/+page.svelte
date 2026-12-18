@@ -2,11 +2,12 @@
   import CareView from "$lib/components/CareView.svelte";
   import ForgeView from "$lib/components/ForgeView.svelte";
   import GitView from "$lib/components/GitView.svelte";
+  import ModelsView from "$lib/components/ModelsView.svelte";
   import Sessions from "$lib/Sessions.svelte";
   import Setup from "$lib/Setup.svelte";
   import SkillBrowser from "$lib/SkillBrowser.svelte";
 
-  const sections = ["Sitzungen", "Skills", "Git", "Dienste", "Repo-Pflege", "Einrichtung"] as const;
+  const sections = ["Sitzungen", "Skills", "Git", "Dienste", "Repo-Pflege", "Modelle", "Einrichtung"] as const;
   let active = $state<(typeof sections)[number]>("Sitzungen");
 </script>
 
@@ -31,6 +32,8 @@
       <ForgeView />
     {:else if active === "Repo-Pflege"}
       <CareView />
+    {:else if active === "Modelle"}
+      <ModelsView />
     {:else}
       <h1>{active}</h1>
       <p class="muted">Dieser Bereich folgt in den nächsten Schritten.</p>

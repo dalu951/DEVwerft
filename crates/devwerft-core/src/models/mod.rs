@@ -1,0 +1,16 @@
+//! Modell-Backends: eigene oder abonnierte Modelle hinter einem OpenAI- oder
+//! Anthropic-kompatiblen Endpunkt (ADR-0014). Devwerft speichert nur die
+//! Verbindungsdaten, nie Eingaben oder Antworten. Schlüssel liegen im
+//! Schlüsselbund des Betriebssystems.
+
+mod env;
+mod error;
+mod probe;
+mod profile;
+mod store;
+
+pub use env::{HarnessEnv, harness_env};
+pub use error::ModelError;
+pub use probe::{ProbeResult, Usage, probe, usage};
+pub use profile::{ApiKind, ModelProfile, NewProfile, normalize_base_url};
+pub use store::{ModelSettings, ModelStore};
