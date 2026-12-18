@@ -45,3 +45,37 @@ pub struct CommitInfo {
     /// Sekunden seit 1970-01-01 UTC.
     pub time: i64,
 }
+
+/// Warum ein Branch zum Aufräumen vorgeschlagen wird.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CleanupReason {
+    /// Alle Commits sind schon im Basis-Branch.
+    Merged,
+    /// Der Branch auf dem Server wurde gelöscht (meist nach einem Squash-Merge).
+    Gone,
+    /// Lange keine Commits mehr und nicht zusammengeführt.
+    Stale,
+}
+
+/// Ein lokaler Branch, der aufgeräumt werden kann.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BranchCleanup {
+    pub name: String,
+    pub reason: CleanupReason,
+    /// Commits, die nur auf diesem Branch liegen und im Basis-Branch fehlen.
+    pub unique_commits: usize,
+    /// Zeit des letzten Commits, Sekunden seit 1970-01-01 UTC.
+    pub last_commit: i64,
+    pub summary: String,
+}
+
+/// Ein gelöschter Branch mit seinem letzten Commit, damit er sich wiederherstellen lässt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+pub struct DeletedBranch {
+    pub name: String,
+    pub tip: String,
+    /// Eingetragener Upstream (`branch.<name>.remote` und `.merge`), wird mit wiederhergestellt.
+    #[serde(default)]
+    pub upstream: Option<(String, String)>,
+}

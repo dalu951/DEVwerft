@@ -1,4 +1,5 @@
 <script lang="ts">
+  import CareView from "$lib/components/CareView.svelte";
   import ForgeView from "$lib/components/ForgeView.svelte";
   import GitView from "$lib/components/GitView.svelte";
   import Sessions from "$lib/Sessions.svelte";
@@ -28,6 +29,8 @@
       <SkillBrowser />
     {:else if active === "Dienste"}
       <ForgeView />
+    {:else if active === "Repo-Pflege"}
+      <CareView />
     {:else}
       <h1>{active}</h1>
       <p class="muted">Dieser Bereich folgt in den nächsten Schritten.</p>

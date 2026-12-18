@@ -18,6 +18,10 @@ pub enum GitError {
     MissingIdentity,
     #[error("Wechsel nicht möglich, ungesicherte Änderungen wären betroffen: {0}")]
     Conflict(String),
+    #[error("Der Branch {0} ist geschützt (aktueller Branch oder Basis)")]
+    Protected(String),
+    #[error("Der Branch {0} enthält Commits, die noch nicht zusammengeführt sind")]
+    Unmerged(String),
     #[error("Git-Fehler: {0}")]
     Git(String),
 }
