@@ -1,0 +1,4 @@
+{"type":"system","subtype":"session_start","uuid":"u0","session_id":"q-1","model":"qwen3-coder"}
+{"type":"assistant","uuid":"u1","session_id":"q-1","message":{"id":"m1","role":"assistant","model":"qwen3-coder","content":[{"type":"tool_use","id":"t1","name":"read_file","input":{"absolute_path":"/tmp/projekt/README.md"}}],"usage":{"input_tokens":10,"output_tokens":5}},"parent_tool_use_id":null}
+{"type":"assistant","uuid":"u2","session_id":"q-1","message":{"id":"m2","role":"assistant","model":"qwen3-coder","content":[{"type":"text","text":"Fertig."}],"usage":{"input_tokens":20,"output_tokens":3}},"parent_tool_use_id":null}
+{"type":"result","subtype":"success","uuid":"u3","session_id":"q-1","is_error":false,"duration_ms":900,"result":"Fertig.","usage":{"input_tokens":30,"output_tokens":8}}

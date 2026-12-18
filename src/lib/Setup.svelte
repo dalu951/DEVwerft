@@ -1,0 +1,165 @@
+<script lang="ts">
+  import { invoke } from "@tauri-apps/api/core";
+  import { healthLabel, type EccStatus } from "$lib/ecc";
+  import {
+    HOOKS_KEY,
+    hooksConsent,
+    readinessLabel,
+    type HarnessInfo,
+    type Readiness,
+  } from "$lib/harness";
+
+  let harnesses = $state<HarnessInfo[] | null>(null);
+  let readiness = $state<Record<string, Readiness | null>>({});
+  let busy = $state<string | null>(null);
+  let error = $state<string | null>(null);
+  let hooks = $state(hooksConsent());
+  let details = $state<EccStatus | null>(null);
+
+  async function load() {
+    error = null;
+    try {
+      harnesses = await invoke<HarnessInfo[]>("harnesses");
+      for (const h of harnesses.filter((h) => h.installed)) {
+        readiness[h.target] = null;
+        invoke<Readiness>("setup_check", { target: h.target })
+          .then((r) => (readiness[h.target] = r))
+          .catch((err) => (error = String(err)));
+      }
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
+  async function prepare(target: string) {
+    busy = target;
+    error = null;
+    try {
+      readiness[target] = await invoke<Readiness>("setup_prepare", { target, hooks });
+    } catch (err) {
+      error = String(err);
+    } finally {
+      busy = null;
+    }
+  }
+
+  async function loadDetails() {
+    details = await invoke<EccStatus>("ecc_status").catch(() => null);
+  }
+
+  $effect(() => {
+    globalThis.localStorage?.setItem(HOOKS_KEY, String(hooks));
+  });
+
+  load();
+</script>
+
+<header>
+  <h1>Einrichtung</h1>
+  <button class="ui-btn" onclick={load}>Erneut prüfen</button>
+</header>
+<p class="ui-muted intro">
+  Devwerft richtet deine Agenten selbst ein und hält sie in Ordnung. Normalerweise musst du hier nichts
+  tun.
+</p>
+
+{#if error}
+  <p class="banner ui-err" role="alert">{error}</p>
+{/if}
+
+<section class="ui-card list">
+  {#if !harnesses}
+    <p class="ui-muted">Suche Agenten …</p>
+  {:else}
+    {#each harnesses as h}
+      {@const r = readiness[h.target] ?? null}
+      <div class="row">
+        <div class="info">
+          <span class="name">{h.label}</span>
+          <span class="ui-muted small">{h.installed ? (h.version ?? "installiert") : "nicht installiert"}</span>
+        </div>
+        {#if h.installed}
+          <span
+            class="ui-badge {r?.state === 'ready'
+              ? 'ui-ok'
+              : r?.state === 'blocked'
+                ? 'ui-err'
+                : r
+                  ? 'ui-warn'
+                  : 'ui-neutral'}">{readinessLabel(r)}</span
+          >
+          {#if r?.state === "needs-setup"}
+            <button class="ui-btn" disabled={busy !== null} onclick={() => prepare(h.target)}>
+              {busy === h.target ? "Richte ein …" : "Jetzt einrichten"}
+            </button>
+          {/if}
+        {:else}
+          <span class="ui-badge ui-neutral">Optional</span>
+        {/if}
+      </div>
+      {#if r?.state === "blocked"}
+        <p class="reason">{r.reason}</p>
+      {/if}
+    {/each}
+  {/if}
+</section>
+
+<section class="ui-card option">
+  <label>
+    <input type="checkbox" bind:checked={hooks} />
+    <span>
+      <strong>Automatische Prüfungen beim Arbeiten</strong>
+      <span class="ui-muted small block">
+        Der Agent formatiert, prüft und sichert seine Arbeit nach jedem Schritt selbst. Gilt für neue
+        Einrichtungen.
+      </span>
+    </span>
+  </label>
+</section>
+
+<details ontoggle={(e) => (e.currentTarget as HTMLDetailsElement).open && loadDetails()}>
+  <summary class="ui-muted">Technische Details</summary>
+  {#if details}
+    <dl>
+      <dt>Node.js</dt>
+      <dd>{details.node.state === "missing" ? "nicht gefunden" : details.node.version}</dd>
+      <dt>ECC</dt>
+      <dd>{details.ecc.state === "installed" ? details.ecc.version : details.ecc.state}</dd>
+      {#if details.ecc.state === "installed"}
+        {#each details.ecc.targets as t}
+          <dt>{t.target}</dt>
+          <dd>
+            {healthLabel[t.health]}{#each t.issues as issue}<div class="ui-muted small">{issue.message}</div>{/each}
+          </dd>
+        {/each}
+      {/if}
+    </dl>
+  {:else}
+    <p class="ui-muted small">Lade …</p>
+  {/if}
+</details>
+
+<style>
+  header { display: flex; justify-content: space-between; align-items: center; }
+  h1 { font-size: 22px; margin: 0; }
+  .intro { margin: 4px 0 16px; }
+  .banner { display: block; padding: 10px 14px; border-radius: 8px; margin: 0 0 12px; white-space: pre-wrap; }
+  .list { padding: 4px 16px; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid #f4f4f5; }
+  .row:last-of-type { border-bottom: none; }
+  .info { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+  .name { font-weight: 500; }
+  .small { font-size: 12px; }
+  .block { display: block; margin-top: 2px; }
+  .reason { margin: 0 0 12px; color: #991b1b; font-size: 13px; }
+  .option { margin-top: 16px; padding: 14px 16px; }
+  .option label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+  details { margin-top: 20px; }
+  summary { cursor: pointer; font-size: 13px; }
+  dl { display: grid; grid-template-columns: 120px 1fr; gap: 6px; margin: 12px 0 0; font-size: 13px; }
+  dt { color: #71717a; }
+  dd { margin: 0; }
+  @media (prefers-color-scheme: dark) {
+    .row { border-color: #27272a; }
+  }
+</style>

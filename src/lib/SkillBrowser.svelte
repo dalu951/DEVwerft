@@ -97,12 +97,11 @@
   <div>
     <h1>Skills</h1>
     <p class="muted">
-      Aus dem ECC-Katalog{overview?.ecc_version ? ` · ECC ${overview.ecc_version}` : ""} ·
-      installiert und entfernt über ecc-universal
+      Fähigkeiten, die dein Agent bei der Arbeit nutzt
     </p>
   </div>
   <label class="target">
-    <span class="muted">Harness</span>
+    <span class="muted">Agent</span>
     <select bind:value={target} disabled={loading || busy !== null}>
       {#each homeTargets as t}
         <option value={t.id}>{t.label}</option>
@@ -141,18 +140,13 @@
   <section class="card confirm" aria-label="Entfernen bestätigen">
     <h2>{plan.skill.replace(/^skill:/, "")} entfernen?</h2>
     <p>
-      ECC kann einzelne Skills nicht deinstallieren. Devwerft deinstalliert deshalb ECC für dieses
-      Harness und installiert danach alle übrigen Module neu. Eigene Änderungen an ECC-Dateien gehen
-      dabei verloren.
+      Einzelne Skills lassen sich nicht direkt entfernen. Devwerft setzt dafür die Ausstattung dieses
+      Agenten neu auf, alle anderen Skills bleiben installiert. Eigene Änderungen an diesen Dateien
+      gehen dabei verloren.
     </p>
     {#if plan.also_removed.length > 0}
       <p><strong>Wird mit entfernt:</strong> {plan.also_removed.join(", ")}</p>
     {/if}
-    <p class="muted">
-      Bleibt installiert: {plan.remaining_modules.join(", ") || "nichts"}{plan.hooks_enabled
-        ? " · Hooks bleiben aktiv"
-        : ""}
-    </p>
     <div class="actions">
       <button class="secondary" onclick={() => (plan = null)} disabled={busy !== null}>Abbrechen</button>
       <button class="danger" onclick={confirmRemove} disabled={busy !== null}>
@@ -163,7 +157,7 @@
 {/if}
 
 {#if loading && !overview}
-  <p class="muted">Lade ECC-Katalog …</p>
+  <p class="muted">Lade Skills …</p>
 {:else if overview}
   <p class="muted count">{visible.length} von {overview.skills.length} Skills</p>
   <ul class="list">
@@ -173,7 +167,7 @@
           <div class="title">
             <span class="name">{skill.name}</span>
             {#if skill.installed}<span class="badge healthy">Installiert</span>{/if}
-            {#if skill.origin}<span class="badge neutral">{skill.origin}</span>{/if}
+            {#if skill.origin}<span class="badge neutral">{skill.origin === "ECC" ? "Standard" : skill.origin}</span>{/if}
           </div>
           <p class="description">{skill.description}</p>
           {#if skill.bundled_with.length > 0}

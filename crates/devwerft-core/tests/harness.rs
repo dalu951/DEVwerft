@@ -1,0 +1,308 @@
+//! Verhaltenstests für die Harness-Steuerung: Befehlsaufbau, Lesen der
+//! Stream-JSON-Ausgabe und echte Prozesse mit einem nachgebauten Harness-Skript.
+
+use std::path::PathBuf;
+use std::sync::mpsc;
+use std::time::Duration;
+
+use devwerft_core::harness::{
+    Autonomy, HarnessKind, SessionEvent, SessionProcess, SessionRequest, StreamParser,
+    build_command,
+};
+
+fn request(kind: HarnessKind, autonomy: Autonomy) -> SessionRequest {
+    SessionRequest {
+        harness: kind,
+        workdir: std::env::temp_dir(),
+        task: "Füge eine Funktion add hinzu".into(),
+        autonomy,
+        resume: None,
+    }
+}
+
+// ---------- Befehlsaufbau ----------
+
+#[test]
+fn claude_vorsichtig_nutzt_accept_edits_und_stream_json() {
+    let cmd = build_command(&request(HarnessKind::Claude, Autonomy::Careful)).unwrap();
+    assert_eq!(cmd.program, "claude");
+    let args = cmd.args.join(" ");
+    assert!(args.starts_with("-p Füge eine Funktion add hinzu"));
+    assert!(args.contains("--output-format stream-json --verbose"));
+    assert!(args.contains("--permission-mode acceptEdits"));
+    assert!(args.contains("--permission-prompts none"));
+    assert!(args.contains("--append-system-prompt"));
+    assert!(!args.contains("--resume"));
+}
+
+#[test]
+fn claude_selbststaendig_nutzt_auto_modus() {
+    let cmd = build_command(&request(HarnessKind::Claude, Autonomy::Autonomous)).unwrap();
+    assert!(cmd.args.join(" ").contains("--permission-mode auto"));
+}
+
+#[test]
+fn qwen_nutzt_approval_mode() {
+    let careful = build_command(&request(HarnessKind::Qwen, Autonomy::Careful)).unwrap();
+    assert_eq!(careful.program, "qwen");
+    let args = careful.args.join(" ");
+    assert!(args.contains("--output-format stream-json"));
+    assert!(args.contains("--approval-mode auto-edit"));
+    let auto = build_command(&request(HarnessKind::Qwen, Autonomy::Autonomous)).unwrap();
+    assert!(auto.args.join(" ").contains("--approval-mode yolo"));
+}
+
+#[test]
+fn arbeitsweise_wird_als_systemanweisung_mitgegeben() {
+    let cmd = build_command(&request(HarnessKind::Claude, Autonomy::Careful)).unwrap();
+    let pos = cmd
+        .args
+        .iter()
+        .position(|a| a == "--append-system-prompt")
+        .unwrap();
+    let prompt = &cmd.args[pos + 1];
+    assert!(prompt.contains("failing test"));
+    assert!(prompt.contains("verification"));
+}
+
+#[test]
+fn fortsetzen_haengt_resume_an() {
+    let mut req = request(HarnessKind::Claude, Autonomy::Careful);
+    req.resume = Some("abc-123".into());
+    let cmd = build_command(&req).unwrap();
+    assert!(cmd.args.join(" ").contains("--resume abc-123"));
+}
+
+#[test]
+fn leere_aufgabe_und_fehlender_ordner_werden_abgelehnt() {
+    let mut req = request(HarnessKind::Claude, Autonomy::Careful);
+    req.task = "   ".into();
+    assert!(build_command(&req).is_err());
+
+    let mut req = request(HarnessKind::Claude, Autonomy::Careful);
+    req.workdir = PathBuf::from("/gibt/es/sicher/nicht");
+    assert!(build_command(&req).is_err());
+}
+
+#[test]
+fn aufgabe_die_wie_option_aussieht_bleibt_ein_argument() {
+    let mut req = request(HarnessKind::Claude, Autonomy::Careful);
+    req.task = "--dangerously-skip-permissions".into();
+    let cmd = build_command(&req).unwrap();
+    assert_eq!(cmd.args[0], "-p");
+    assert_eq!(cmd.args[1], "--dangerously-skip-permissions");
+}
+
+#[test]
+fn ungueltige_resume_id_wird_abgelehnt() {
+    let mut req = request(HarnessKind::Claude, Autonomy::Careful);
+    req.resume = Some("--model x".into());
+    assert!(build_command(&req).is_err());
+}
+
+// ---------- Stream-JSON lesen ----------
+
+const CLAUDE_STREAM: &str = include_str!("fixtures/claude-stream.jsonl");
+const QWEN_STREAM: &str = include_str!("fixtures/qwen-stream.jsonl");
+
+fn parse_all(text: &str) -> Vec<SessionEvent> {
+    let mut parser = StreamParser::default();
+    text.lines().flat_map(|l| parser.line(l)).collect()
+}
+
+#[test]
+fn claude_stream_wird_in_ereignisse_uebersetzt() {
+    let events = parse_all(CLAUDE_STREAM);
+    assert_eq!(
+        events[0],
+        SessionEvent::Started {
+            session_id: "s-1".into(),
+            model: Some("claude-opus-5-5".into())
+        }
+    );
+    assert!(events.contains(&SessionEvent::Text {
+        text: "Ich schreibe zuerst einen Test.".into()
+    }));
+    assert!(events.contains(&SessionEvent::Tool {
+        name: "Edit".into(),
+        detail: "src/lib.rs".into()
+    }));
+    assert!(events.contains(&SessionEvent::Tool {
+        name: "Bash".into(),
+        detail: "cargo test".into()
+    }));
+    assert!(events.contains(&SessionEvent::ToolFailed));
+    assert_eq!(
+        events.last().unwrap(),
+        &SessionEvent::Finished {
+            success: true,
+            summary: "add ist umgesetzt, Tests grün.".into(),
+            session_id: Some("s-1".into()),
+            cost_usd: Some(0.42),
+        }
+    );
+}
+
+#[test]
+fn qwen_stream_wird_gleich_behandelt() {
+    let events = parse_all(QWEN_STREAM);
+    assert!(matches!(&events[0], SessionEvent::Started { session_id, .. } if session_id == "q-1"));
+    assert!(events.contains(&SessionEvent::Text {
+        text: "Fertig.".into()
+    }));
+    assert!(matches!(
+        events.last().unwrap(),
+        SessionEvent::Finished { success: true, .. }
+    ));
+}
+
+#[test]
+fn fehlerhafte_ergebnisse_und_wiederholungen_werden_gemeldet() {
+    let mut parser = StreamParser::default();
+    let retry = parser.line(r#"{"type":"system","subtype":"api_retry","attempt":2,"max_retries":10,"error":"overloaded"}"#);
+    assert_eq!(
+        retry,
+        [SessionEvent::Notice {
+            message: "Verbindung wird erneut versucht (2/10): overloaded".into()
+        }]
+    );
+    let failed = parser
+        .line(r#"{"type":"result","subtype":"success","is_error":true,"result":"Not logged in"}"#);
+    assert_eq!(
+        failed,
+        [SessionEvent::Finished {
+            success: false,
+            summary: "Not logged in".into(),
+            session_id: None,
+            cost_usd: None
+        }]
+    );
+}
+
+#[test]
+fn unbekannte_und_kaputte_zeilen_werden_ignoriert_oder_als_text_gezeigt() {
+    let mut parser = StreamParser::default();
+    assert!(parser.line("").is_empty());
+    assert!(parser.line(r#"{"type":"stream_event"}"#).is_empty());
+    assert_eq!(
+        parser.line("Warnung: kein Sandbox"),
+        [SessionEvent::Notice {
+            message: "Warnung: kein Sandbox".into()
+        }]
+    );
+}
+
+#[test]
+fn lange_details_werden_gekuerzt() {
+    let long = "x".repeat(500);
+    let line = format!(
+        r#"{{"type":"assistant","message":{{"content":[{{"type":"tool_use","name":"Bash","input":{{"command":"{long}"}}}}]}}}}"#
+    );
+    let events = StreamParser::default().line(&line);
+    let SessionEvent::Tool { detail, .. } = &events[0] else {
+        panic!("kein Tool-Ereignis");
+    };
+    assert!(detail.chars().count() <= 121);
+    assert!(detail.ends_with('…'));
+}
+
+// ---------- echte Prozesse ----------
+
+#[cfg(unix)]
+fn fake_harness() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake-harness.sh")
+}
+
+#[cfg(unix)]
+#[test]
+fn prozess_liefert_ereignisse_und_ende() {
+    let (tx, rx) = mpsc::channel();
+    let process = SessionProcess::start(
+        "sh",
+        &[fake_harness().to_string_lossy().into_owned(), "ok".into()],
+        &std::env::temp_dir(),
+        move |event| {
+            let _ = tx.send(event);
+        },
+    )
+    .unwrap();
+    let mut events = Vec::new();
+    while let Ok(e) = rx.recv_timeout(Duration::from_secs(10)) {
+        let done = matches!(e, SessionEvent::Finished { .. });
+        events.push(e);
+        if done {
+            break;
+        }
+    }
+    process.wait();
+    assert!(matches!(events[0], SessionEvent::Started { .. }));
+    assert!(matches!(
+        events.last().unwrap(),
+        SessionEvent::Finished { success: true, .. }
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn absturz_ohne_ergebnis_meldet_fehler_mit_stderr() {
+    let (tx, rx) = mpsc::channel();
+    let process = SessionProcess::start(
+        "sh",
+        &[
+            fake_harness().to_string_lossy().into_owned(),
+            "crash".into(),
+        ],
+        &std::env::temp_dir(),
+        move |event| {
+            let _ = tx.send(event);
+        },
+    )
+    .unwrap();
+    let last = std::iter::from_fn(|| rx.recv_timeout(Duration::from_secs(10)).ok())
+        .find(|e| matches!(e, SessionEvent::Finished { .. }))
+        .unwrap();
+    process.wait();
+    let SessionEvent::Finished {
+        success, summary, ..
+    } = last
+    else {
+        unreachable!()
+    };
+    assert!(!success);
+    assert!(summary.contains("kaputt"));
+}
+
+#[cfg(unix)]
+#[test]
+fn abbrechen_beendet_den_prozess() {
+    let (tx, rx) = mpsc::channel();
+    let process = SessionProcess::start(
+        "sh",
+        &[fake_harness().to_string_lossy().into_owned(), "hang".into()],
+        &std::env::temp_dir(),
+        move |event| {
+            let _ = tx.send(event);
+        },
+    )
+    .unwrap();
+    // Warten, bis der Prozess läuft.
+    assert!(matches!(
+        rx.recv_timeout(Duration::from_secs(10)).unwrap(),
+        SessionEvent::Started { .. }
+    ));
+    process.stop();
+    let last = std::iter::from_fn(|| rx.recv_timeout(Duration::from_secs(10)).ok())
+        .find(|e| matches!(e, SessionEvent::Finished { .. }))
+        .unwrap();
+    assert!(matches!(
+        last,
+        SessionEvent::Finished { success: false, .. }
+    ));
+}
+
+#[test]
+fn fehlendes_programm_wird_gemeldet() {
+    let result =
+        SessionProcess::start("devwerft-gibt-es-nicht", &[], &std::env::temp_dir(), |_| {});
+    assert!(result.is_err());
+}

@@ -6,11 +6,13 @@
 mod manager;
 mod report;
 mod runner;
+mod setup;
 mod skills;
 
 pub use manager::{EccManager, EccState, EccStatus, Health, NodeState, TargetStatus};
 pub use report::{DoctorIssue, DoctorReport};
 pub use runner::{CommandOutput, CommandRunner, RunError, SystemRunner};
+pub use setup::{DEFAULT_PROFILE, Readiness, Setup, SetupError, SetupStep, readiness};
 pub use skills::{
     HOME_TARGETS, RemovalPlan, Skill, SkillBrowser, SkillError, SkillOverview, locate_package_root,
 };

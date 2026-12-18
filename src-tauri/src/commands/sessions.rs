@@ -1,0 +1,84 @@
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use devwerft_core::ecc::{Readiness, Setup, SystemRunner};
+use devwerft_core::harness::{SessionEvent, SessionProcess, SessionRequest, build_command};
+use tauri::State;
+use tauri::ipc::Channel;
+
+use super::blocking;
+
+/// Laufende Agenten-Sitzungen, nach ID.
+#[derive(Default)]
+pub struct Sessions {
+    next: AtomicU64,
+    running: Mutex<HashMap<u64, SessionProcess>>,
+}
+
+/// Startet eine Sitzung. Fehlt die Einrichtung, holt Devwerft sie vorher
+/// selbst nach (ADR-0008). Alle Ereignisse gehen über `on_event` an die
+/// Oberfläche.
+#[tauri::command]
+pub async fn session_start(
+    request: SessionRequest,
+    hooks: bool,
+    on_event: Channel<SessionEvent>,
+    sessions: State<'_, Sessions>,
+) -> Result<u64, String> {
+    let command = build_command(&request).map_err(|err| err.to_string())?;
+    let target = request.harness.ecc_target();
+
+    let notify = on_event.clone();
+    blocking(move || {
+        let setup = Setup::new(&SystemRunner);
+        match setup.check(target) {
+            Readiness::Ready => Ok(()),
+            Readiness::Blocked { reason } => Err(reason),
+            Readiness::NeedsSetup { .. } => {
+                let _ = notify.send(SessionEvent::Notice {
+                    message: "Der Agent wird vorbereitet …".into(),
+                });
+                match setup.prepare(target, hooks).map_err(|e| e.to_string())? {
+                    Readiness::Ready => Ok(()),
+                    Readiness::Blocked { reason } => Err(reason),
+                    Readiness::NeedsSetup { .. } => Err(
+                        "Die Einrichtung ist nicht vollständig. Öffne „Einrichtung“.".to_string(),
+                    ),
+                }
+            }
+        }
+    })
+    .await?;
+
+    let process = SessionProcess::start(
+        command.program,
+        &command.args,
+        &command.workdir,
+        move |event| {
+            let _ = on_event.send(event);
+        },
+    )
+    .map_err(|err| match err.kind() {
+        std::io::ErrorKind::NotFound => format!(
+            "{} ist nicht installiert oder nicht im PATH.",
+            request.harness.label()
+        ),
+        _ => format!("Der Agent konnte nicht gestartet werden: {err}"),
+    })?;
+
+    let id = sessions.next.fetch_add(1, Ordering::Relaxed);
+    let mut running = sessions.running.lock().map_err(|e| e.to_string())?;
+    running.retain(|_, p| p.is_running());
+    running.insert(id, process);
+    Ok(id)
+}
+
+#[tauri::command]
+pub fn session_stop(id: u64, sessions: State<'_, Sessions>) -> Result<(), String> {
+    let running = sessions.running.lock().map_err(|e| e.to_string())?;
+    if let Some(process) = running.get(&id) {
+        process.stop();
+    }
+    Ok(())
+}
