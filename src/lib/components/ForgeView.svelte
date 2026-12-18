@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     forge,
+    kindForm,
     kindName,
     type Account,
     type ForgeKind,
@@ -20,7 +21,14 @@
   let showConnect = $state(false);
   let kind = $state<ForgeKind>("git-hub");
   let baseUrl = $state("");
+  let email = $state("");
   let token = $state("");
+  const form = $derived(kindForm[kind]);
+  const activeKind = $derived(accounts.find((a) => a.id === activeId)?.kind ?? "git-hub");
+  const prs = $derived(kindForm[activeKind]);
+  const canConnect = $derived(
+    !!token.trim() && (!form.addressRequired || !!baseUrl.trim()) && (!form.needsEmail || !!email.trim()),
+  );
 
   let showNewPr = $state(false);
   let prTitle = $state("");
@@ -61,10 +69,12 @@
 
   function connect() {
     run(async () => {
-      const url = kind === "gitea" || baseUrl.trim() ? baseUrl.trim() : null;
-      const added = await forge.addAccount(kind, url, token);
+      const url = form.addressLabel && baseUrl.trim() ? baseUrl.trim() : null;
+      const user = form.needsEmail ? email.trim() : null;
+      const added = await forge.addAccount(kind, url, user, token);
       token = "";
       baseUrl = "";
+      email = "";
       showConnect = false;
       accounts = await forge.accounts();
       await selectAccount(added.account.id);
@@ -101,7 +111,7 @@
       prTitle = prHead = prBody = "";
       showNewPr = false;
       await selectRepo(activeRepo!);
-      notice = `PR #${pr.number} erstellt.`;
+      notice = `${prs.prShort} #${pr.number} erstellt.`;
     });
   }
 
@@ -122,19 +132,28 @@
     <label>Dienst
       <select bind:value={kind}>
         <option value="git-hub">GitHub</option>
+        <option value="gitlab">GitLab</option>
         <option value="gitea">Gitea / Forgejo</option>
+        <option value="bitbucket">Bitbucket</option>
       </select>
     </label>
-    <label>
-      {kind === "gitea" ? "Adresse der Instanz" : "Adresse (nur GitHub Enterprise)"}
-      <input type="text" placeholder={kind === "gitea" ? "https://git.example.org" : "leer lassen für github.com"} bind:value={baseUrl} />
-    </label>
+    {#if form.addressLabel}
+      <label>
+        {form.addressLabel}
+        <input type="text" placeholder={form.addressPlaceholder} bind:value={baseUrl} />
+      </label>
+    {/if}
+    {#if form.needsEmail}
+      <label>E-Mail-Adresse des Kontos
+        <input type="email" autocomplete="username" placeholder="du@example.org" bind:value={email} />
+      </label>
+    {/if}
     <label>Zugangstoken
       <input type="password" autocomplete="off" bind:value={token} />
     </label>
-    <p class="muted" style="margin: 0">Das Token wird geprüft und nur im Schlüsselbund deines Systems gespeichert.</p>
+    <p class="muted" style="margin: 0">{form.tokenHint} Es wird geprüft und nur im Schlüsselbund deines Systems gespeichert.</p>
     <p style="margin: 0">
-      <button class="primary" onclick={connect} disabled={busy || !token.trim() || (kind === "gitea" && !baseUrl.trim())}>
+      <button class="primary" onclick={connect} disabled={busy || !canConnect}>
         Prüfen und verbinden
       </button>
     </p>
@@ -174,8 +193,8 @@
     <section class="card">
       {#if activeRepo}
         <div class="row" style="justify-content: space-between">
-          <h2 style="margin: 0">Offene Pull Requests · {activeRepo.full_name}</h2>
-          <button class="secondary" onclick={openNewPr} disabled={busy}>Neuer PR</button>
+          <h2 style="margin: 0">Offene {prs.prName} · {activeRepo.full_name}</h2>
+          <button class="secondary" onclick={openNewPr} disabled={busy}>Neuer {prs.prShort}</button>
         </div>
         {#if showNewPr}
           <div class="form" style="margin-top: 12px">
@@ -187,7 +206,7 @@
             </div>
             <textarea placeholder="Beschreibung" bind:value={prBody} aria-label="Beschreibung"></textarea>
             <p style="margin: 0">
-              <button class="primary" onclick={createPr} disabled={busy || !prTitle.trim() || !prHead.trim() || !prBase.trim()}>PR erstellen</button>
+              <button class="primary" onclick={createPr} disabled={busy || !prTitle.trim() || !prHead.trim() || !prBase.trim()}>{prs.prShort} erstellen</button>
             </p>
           </div>
         {/if}
@@ -199,7 +218,7 @@
               <span class="meta">{pr.head} → {pr.base} · {pr.author}</span>
             </li>
           {:else}
-            <li class="muted">Keine offenen Pull Requests</li>
+            <li class="muted">Keine offenen {prs.prName}</li>
           {/each}
         </ul>
       {:else}

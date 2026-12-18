@@ -18,3 +18,17 @@
   kommen als weitere Dialekte bzw. Adapter dazu. Ohne entsperrten Schlüsselbund kann kein Konto
   verbunden werden; die Oberfläche sagt das verständlich. OAuth-Anmeldung im Browser folgt später,
   zunächst persönliche Zugangstokens.
+
+## Nachtrag 2026-12-18: GitLab und Bitbucket
+
+- **GitLab** (gitlab.com und selbst gehostet, API v4) als eigener Adapter. Projekte können in
+  verschachtelten Gruppen liegen (`gruppe/unter/projekt`), deshalb sind dort mehr als zwei
+  Pfadteile erlaubt; der Pfad wird als URL-kodierte Projekt-ID gesendet. Merge Requests werden auf
+  die gemeinsamen Pull-Request-Typen abgebildet, die Oberfläche nennt sie trotzdem „Merge Requests“.
+- **Bitbucket Cloud** (API 2.0) mit Atlassian-API-Token und der E-Mail-Adresse des Kontos über
+  HTTP Basic, weil App-Passwörter abgeschaltet sind. Die E-Mail liegt im Konto (`username`), das
+  Token im Schlüsselbund. Bitbucket Data Center hat eine andere API und folgt später.
+- Gemeinsamer REST-Transport (`rest.rs`) mit einheitlicher Fehlerbehandlung; Status
+  `opened`/`OPEN`, `merged`/`MERGED` usw. werden zu `open`, `merged`, `closed` vereinheitlicht.
+  HTTP 429 wird als verständlicher Hinweis auf Ratenbegrenzung gemeldet.
+- Nächster Anbieter: Azure DevOps.

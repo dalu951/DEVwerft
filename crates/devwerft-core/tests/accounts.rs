@@ -45,7 +45,7 @@ fn konto_wird_nach_erfolgreicher_pruefung_gespeichert_ohne_token_in_der_datei() 
     let http = StaticHttp(200, r#"{"login":"dalu951"}"#);
 
     let added = store
-        .add(ForgeKind::GitHub, None, "sehr-geheimes-token", &http)
+        .add(ForgeKind::GitHub, None, None, "sehr-geheimes-token", &http)
         .unwrap();
 
     assert_eq!(added.account.id, "github.com/dalu951");
@@ -64,7 +64,13 @@ fn falsches_token_speichert_nichts() {
     let store = AccountStore::new(&file, &secrets);
 
     let err = store
-        .add(ForgeKind::GitHub, None, "falsch", &StaticHttp(401, "{}"))
+        .add(
+            ForgeKind::GitHub,
+            None,
+            None,
+            "falsch",
+            &StaticHttp(401, "{}"),
+        )
         .unwrap_err();
 
     assert!(matches!(err, ForgeError::Unauthorized));
@@ -83,6 +89,7 @@ fn gitea_konto_traegt_den_host_in_der_id_und_ersetzt_doppelte() {
         .add(
             ForgeKind::Gitea,
             Some("https://git.example.org/".into()),
+            None,
             "t1",
             &http,
         )
@@ -91,6 +98,7 @@ fn gitea_konto_traegt_den_host_in_der_id_und_ersetzt_doppelte() {
         .add(
             ForgeKind::Gitea,
             Some("https://git.example.org".into()),
+            None,
             "t2",
             &http,
         )
@@ -110,6 +118,7 @@ fn entfernen_loescht_auch_das_token() {
         .add(
             ForgeKind::GitHub,
             None,
+            None,
             "t",
             &StaticHttp(200, r#"{"login":"x"}"#),
         )
@@ -127,4 +136,65 @@ fn fehlende_datei_bedeutet_keine_konten() {
     let secrets = MemorySecrets::default();
     let store = AccountStore::new(&dir.path().join("gibt-es-nicht/a.json"), &secrets);
     assert!(store.list().unwrap().is_empty());
+}
+
+#[test]
+fn bitbucket_konto_speichert_e_mail_in_der_datei_und_token_im_schluesselbund() {
+    let dir = TempDir::new().unwrap();
+    let file = dir.path().join("accounts.json");
+    let secrets = MemorySecrets::default();
+    let store = AccountStore::new(&file, &secrets);
+    let http = StaticHttp(200, r#"{"username":"daniel_l","display_name":"Daniel"}"#);
+
+    let added = store
+        .add(
+            ForgeKind::Bitbucket,
+            None,
+            Some(" daniel@example.org ".into()),
+            "ATATT-geheim",
+            &http,
+        )
+        .unwrap();
+
+    assert_eq!(added.account.id, "bitbucket.org/daniel_l");
+    assert_eq!(
+        added.account.username.as_deref(),
+        Some("daniel@example.org")
+    );
+    let on_disk = std::fs::read_to_string(&file).unwrap();
+    assert!(on_disk.contains("daniel@example.org"));
+    assert!(!on_disk.contains("ATATT-geheim"));
+    assert_eq!(store.token(&added.account).unwrap(), "ATATT-geheim");
+}
+
+#[test]
+fn gitlab_konto_ohne_adresse_gehoert_zu_gitlab_com() {
+    let dir = TempDir::new().unwrap();
+    let secrets = MemorySecrets::default();
+    let store = AccountStore::new(&dir.path().join("a.json"), &secrets);
+    let added = store
+        .add(
+            ForgeKind::GitLab,
+            None,
+            None,
+            "glpat",
+            &StaticHttp(200, r#"{"username":"daniel"}"#),
+        )
+        .unwrap();
+    assert_eq!(added.account.id, "gitlab.com/daniel");
+    assert_eq!(added.account.username, None);
+}
+
+#[test]
+fn alte_kontodatei_ohne_username_bleibt_lesbar() {
+    let dir = TempDir::new().unwrap();
+    let file = dir.path().join("a.json");
+    std::fs::write(
+        &file,
+        r#"[{"id":"github.com/x","kind":"git-hub","base_url":null}]"#,
+    )
+    .unwrap();
+    let secrets = MemorySecrets::default();
+    let accounts = AccountStore::new(&file, &secrets).list().unwrap();
+    assert_eq!(accounts[0].username, None);
 }

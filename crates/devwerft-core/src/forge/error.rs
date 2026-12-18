@@ -8,6 +8,8 @@ pub enum ForgeError {
     Unauthorized,
     #[error("Nicht gefunden oder keine Berechtigung")]
     NotFound,
+    #[error("Der Dienst begrenzt gerade die Anfragen. Bitte in ein paar Minuten erneut versuchen.")]
+    RateLimited,
     #[error("Der Dienst meldet {status}: {message}")]
     Api { status: u16, message: String },
     #[error("Netzwerkfehler: {0}")]
