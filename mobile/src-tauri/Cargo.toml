@@ -1,0 +1,25 @@
+[package]
+name = "devwerft-mobile"
+version = "0.1.0"
+description = "DEVwerft-Begleiter für iOS und Android"
+authors = ["Devwerft contributors"]
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "devwerft_mobile_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde.workspace = true
+serde_json.workspace = true
+devwerft-link = { path = "../../crates/devwerft-link" }
+tokio = { version = "1", features = ["sync", "time"] }
+
+[target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
+tauri-plugin-barcode-scanner = "2"

@@ -1,0 +1,80 @@
+name: Mobile
+
+on:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - "crates/devwerft-link/**"
+      - "src/routes/begleiter/**"
+      - "src/lib/companion.ts"
+      - "package.json"
+      - "package-lock.json"
+      - "Cargo.lock"
+      - ".github/workflows/mobile.yml"
+  push:
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - "crates/devwerft-link/**"
+      - "src/routes/begleiter/**"
+  workflow_dispatch:
+    inputs:
+      ios:
+        description: "Auch iOS (Simulator) bauen"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - name: NDK
+        run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      - run: npm ci
+      - name: Android-Projekt erzeugen
+        working-directory: mobile
+        run: npx tauri android init --ci
+      - name: APK bauen (Debug, aarch64)
+        working-directory: mobile
+        run: npx tauri android build --apk --target aarch64 --debug --ci
+      - uses: actions/upload-artifact@v4
+        with:
+          name: devwerft-begleiter-android-debug
+          path: mobile/src-tauri/gen/android/app/build/outputs/apk/**/*.apk
+          retention-days: 14
+
+  ios:
+    # macOS-Minuten sind teuer, daher nur auf Anforderung.
+    if: github.event_name == 'workflow_dispatch' && inputs.ios
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios-sim
+      - run: npm ci
+      - name: iOS-Projekt erzeugen
+        working-directory: mobile
+        run: npx tauri ios init --ci
+      - name: Für den Simulator bauen
+        working-directory: mobile
+        run: npx tauri ios build --target aarch64-sim --debug --ci

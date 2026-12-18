@@ -16,3 +16,4 @@ node_modules/
 src-tauri/gen/
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+mobile/src-tauri/gen/

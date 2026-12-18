@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["src-tauri", "crates/devwerft-core", "crates/devwerft-link"]
+members = ["src-tauri", "mobile/src-tauri", "crates/devwerft-core", "crates/devwerft-link"]
 
 [workspace.package]
 edition = "2024"

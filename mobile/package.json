@@ -1,0 +1,8 @@
+{
+  "name": "devwerft-begleiter",
+  "private": true,
+  "description": "Hilfspaket, damit Tauri-Befehle aus dem Android/iOS-Build das Begleiter-Projekt finden",
+  "scripts": {
+    "tauri": "tauri"
+  }
+}
