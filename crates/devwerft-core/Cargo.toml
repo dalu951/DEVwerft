@@ -1,0 +1,12 @@
+[package]
+name = "devwerft-core"
+version = "0.1.0"
+description = "Rust-Kern von Devwerft: ECC-Manager, Git und Harness-Steuerung"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true

@@ -3,7 +3,25 @@
 > Die Werft für deine Repos: ein natives Entwickler-Cockpit rund um
 > [Everything Claude Code (ECC)](https://github.com/affaan-m/ECC).
 
-**Status:** Planungsphase, noch kein lauffähiger Code.
+**Status:** Frühe Entwicklung. Lauffähig ist bisher die ECC-Statusseite.
+
+## Entwickeln
+
+Voraussetzungen: Rust (stable), Node.js 18+, die [Tauri-Systemvoraussetzungen](https://tauri.app/start/prerequisites/).
+
+```bash
+npm install
+npm run tauri dev      # App starten
+cargo test --workspace # Rust-Tests
+npm run check          # Typprüfung der Oberfläche
+```
+
+| Ordner | Inhalt |
+|---|---|
+| `crates/devwerft-core` | Rust-Kern (ECC-Manager, später Git und Harnesses) |
+| `src-tauri` | Tauri-App, verbindet Kern und Oberfläche |
+| `src` | Oberfläche in Svelte 5 |
+| `docs/adr` | Architekturentscheidungen |
 
 ## Was Devwerft werden soll
 
