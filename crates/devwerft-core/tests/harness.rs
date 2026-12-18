@@ -306,3 +306,36 @@ fn fehlendes_programm_wird_gemeldet() {
         SessionProcess::start("devwerft-gibt-es-nicht", &[], &std::env::temp_dir(), |_| {});
     assert!(result.is_err());
 }
+
+#[cfg(unix)]
+#[test]
+fn modell_backend_kommt_als_umgebung_an_und_alte_variablen_fallen_weg() {
+    use devwerft_core::models::HarnessEnv;
+
+    let env = HarnessEnv {
+        set: vec![("OPENAI_MODEL".into(), "qwen3-coder".into())],
+        remove: vec!["QWEN_MODEL".into()],
+    };
+    let script = r#"printf '{"type":"result","subtype":"success","is_error":false,"result":"%s|%s","session_id":"e"}\n' "$OPENAI_MODEL" "$QWEN_MODEL""#;
+    // SAFETY: Nur dieser Test setzt QWEN_MODEL; der Wert soll im Kindprozess fehlen.
+    unsafe { std::env::set_var("QWEN_MODEL", "alt") };
+    let (tx, rx) = mpsc::channel();
+    let process = SessionProcess::start_with_env(
+        "sh",
+        &["-c".into(), script.into()],
+        &std::env::temp_dir(),
+        &env,
+        move |event| {
+            let _ = tx.send(event);
+        },
+    )
+    .unwrap();
+    let last = std::iter::from_fn(|| rx.recv_timeout(Duration::from_secs(10)).ok())
+        .find(|e| matches!(e, SessionEvent::Finished { .. }))
+        .unwrap();
+    process.wait();
+    let SessionEvent::Finished { summary, .. } = last else {
+        unreachable!()
+    };
+    assert_eq!(summary, "qwen3-coder|");
+}

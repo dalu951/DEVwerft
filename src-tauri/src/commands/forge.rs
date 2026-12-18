@@ -13,7 +13,7 @@ use super::blocking;
 
 const KEYRING_SERVICE: &str = "dev.devwerft.app";
 
-struct Keyring;
+pub(crate) struct Keyring;
 
 impl Keyring {
     fn entry(key: &str) -> Result<keyring::Entry, ForgeError> {

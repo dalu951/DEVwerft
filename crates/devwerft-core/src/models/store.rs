@@ -1,0 +1,162 @@
+//! Ablage der Modell-Profile. Metadaten liegen als JSON im App-Ordner, die
+//! Zugangsschlüssel ausschließlich im Schlüsselbund.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use super::env::{HarnessEnv, harness_env};
+use super::error::ModelError;
+use super::profile::{ModelProfile, NewProfile};
+use crate::forge::SecretStore;
+use crate::harness::HarnessKind;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelSettings {
+    #[serde(default)]
+    pub profiles: Vec<ModelProfile>,
+    /// Welches Profil ein Harness nutzt. Fehlt der Eintrag, nutzt das Harness
+    /// seine eigene Anmeldung.
+    #[serde(default)]
+    pub use_for: BTreeMap<HarnessKind, String>,
+}
+
+pub struct ModelStore<'a, S: SecretStore> {
+    file: PathBuf,
+    secrets: &'a S,
+}
+
+impl<'a, S: SecretStore> ModelStore<'a, S> {
+    pub fn new(file: &Path, secrets: &'a S) -> Self {
+        Self {
+            file: file.to_path_buf(),
+            secrets,
+        }
+    }
+
+    pub fn load(&self) -> Result<ModelSettings, ModelError> {
+        match fs::read_to_string(&self.file) {
+            Ok(text) => serde_json::from_str(&text)
+                .map_err(|e| ModelError::Storage(format!("Datei beschädigt: {e}"))),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(ModelSettings::default()),
+            Err(err) => Err(ModelError::Storage(err.to_string())),
+        }
+    }
+
+    /// Speichert ein neues oder geändertes Profil. Ein leerer Schlüssel lässt
+    /// den gespeicherten Schlüssel unverändert.
+    pub fn save_profile(
+        &self,
+        form: &NewProfile,
+        key: Option<&str>,
+    ) -> Result<ModelProfile, ModelError> {
+        let profile = form.validate()?;
+        let mut settings = self.load()?;
+        let existing = settings.profiles.iter().position(|p| p.id == profile.id);
+        let key = key.map(str::trim).filter(|k| !k.is_empty());
+        match (key, existing) {
+            (Some(key), _) => {
+                if key.chars().any(|c| c.is_control() || c.is_whitespace()) {
+                    return Err(ModelError::Invalid(
+                        "Der Zugangsschlüssel enthält ungültige Zeichen.".into(),
+                    ));
+                }
+                self.secrets
+                    .set(&secret_key(&profile.id), key)
+                    .map_err(keychain)?;
+            }
+            (None, None) => {
+                return Err(ModelError::Invalid(
+                    "Bitte den Zugangsschlüssel angeben.".into(),
+                ));
+            }
+            (None, Some(_)) => {}
+        }
+        match existing {
+            Some(index) => settings.profiles[index] = profile.clone(),
+            None => settings.profiles.push(profile.clone()),
+        }
+        // Passt das Profil nach einer Änderung nicht mehr zum Harness, wird
+        // die Zuordnung gelöst statt beim Sitzungsstart zu scheitern.
+        settings.use_for.retain(|harness, id| {
+            id != &profile.id || harness_env(*harness, &profile, "x").is_ok()
+        });
+        self.write(&settings)?;
+        Ok(profile)
+    }
+
+    pub fn remove(&self, id: &str) -> Result<(), ModelError> {
+        let mut settings = self.load()?;
+        settings.profiles.retain(|p| p.id != id);
+        settings.use_for.retain(|_, used| used != id);
+        self.write(&settings)?;
+        self.secrets.delete(&secret_key(id)).map_err(keychain)
+    }
+
+    /// Legt fest, welches Profil ein Harness nutzt (`None`: eigene Anmeldung).
+    pub fn use_for(&self, harness: HarnessKind, id: Option<&str>) -> Result<(), ModelError> {
+        let mut settings = self.load()?;
+        match id {
+            None => {
+                settings.use_for.remove(&harness);
+            }
+            Some(id) => {
+                let profile = find(&settings, id)?;
+                harness_env(harness, profile, "x")?;
+                settings.use_for.insert(harness, id.to_string());
+            }
+        }
+        self.write(&settings)
+    }
+
+    pub fn profile(&self, id: &str) -> Result<ModelProfile, ModelError> {
+        find(&self.load()?, id).cloned()
+    }
+
+    pub fn key(&self, profile: &ModelProfile) -> Result<String, ModelError> {
+        self.secrets
+            .get(&secret_key(&profile.id))
+            .map_err(keychain)?
+            .ok_or_else(|| ModelError::MissingKey(profile.name.clone()))
+    }
+
+    /// Umgebung für eine Sitzung mit diesem Harness. `None`, wenn das Harness
+    /// seine eigene Anmeldung nutzt.
+    pub fn session_env(&self, harness: HarnessKind) -> Result<Option<HarnessEnv>, ModelError> {
+        let settings = self.load()?;
+        let Some(id) = settings.use_for.get(&harness) else {
+            return Ok(None);
+        };
+        let profile = find(&settings, id)?;
+        let key = self.key(profile)?;
+        harness_env(harness, profile, &key).map(Some)
+    }
+
+    fn write(&self, settings: &ModelSettings) -> Result<(), ModelError> {
+        let io = |e: std::io::Error| ModelError::Storage(e.to_string());
+        if let Some(dir) = self.file.parent() {
+            fs::create_dir_all(dir).map_err(io)?;
+        }
+        let text = serde_json::to_string_pretty(settings)
+            .map_err(|e| ModelError::Storage(e.to_string()))?;
+        fs::write(&self.file, text).map_err(io)
+    }
+}
+
+fn find<'s>(settings: &'s ModelSettings, id: &str) -> Result<&'s ModelProfile, ModelError> {
+    settings
+        .profiles
+        .iter()
+        .find(|p| p.id == id)
+        .ok_or_else(|| ModelError::NotFound(id.to_string()))
+}
+
+fn secret_key(id: &str) -> String {
+    format!("model-key:{id}")
+}
+
+fn keychain(err: crate::forge::ForgeError) -> ModelError {
+    ModelError::Keychain(err.to_string())
+}
