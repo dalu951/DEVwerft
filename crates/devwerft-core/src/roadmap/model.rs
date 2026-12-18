@@ -330,6 +330,10 @@ pub struct Task {
     pub id: String,
     /// Phase, zu der die Aufgabe gehört.
     pub phase: String,
+    /// Übergeordnete Aufgabe. Aufgaben mit Unteraufgaben sind Sammelpunkte:
+    /// Ihr Aufwand und Status ergeben sich aus den Unteraufgaben.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent: Option<String>,
     pub title: String,
     #[serde(default)]
     pub description: String,
@@ -361,6 +365,7 @@ impl Task {
         Self {
             id: id.into(),
             phase: phase.into(),
+            parent: None,
             title: title.into(),
             description: String::new(),
             acceptance: Vec::new(),
@@ -437,6 +442,112 @@ impl Roadmap {
             .iter_mut()
             .find(|t| t.id == id)
             .ok_or_else(|| RoadmapError::UnknownTask(id.into()))
+    }
+
+    /// Hat die Aufgabe Unteraufgaben?
+    pub fn is_container(&self, id: &str) -> bool {
+        self.tasks.iter().any(|t| t.parent.as_deref() == Some(id))
+    }
+
+    /// Direkte Unteraufgaben.
+    pub fn children(&self, id: &str) -> impl Iterator<Item = &Task> {
+        self.tasks
+            .iter()
+            .filter(move |t| t.parent.as_deref() == Some(id))
+    }
+
+    /// Aufgaben ohne Unteraufgaben: nur sie werden geplant und bearbeitet.
+    pub fn leaves(&self) -> impl Iterator<Item = &Task> {
+        self.tasks.iter().filter(|t| !self.is_container(&t.id))
+    }
+
+    /// Status eines Sammelpunkts aus seinen Unteraufgaben (rekursiv).
+    pub fn rolled_status(&self, id: &str) -> TaskStatus {
+        let leaves: Vec<TaskStatus> = self.leaves_under(id).map(|t| t.status).collect();
+        if leaves.is_empty() {
+            return self.task(id).map(|t| t.status).unwrap_or_default();
+        }
+        if leaves.iter().all(|s| *s == TaskStatus::Done) {
+            TaskStatus::Done
+        } else if leaves.contains(&TaskStatus::Blocked) {
+            TaskStatus::Blocked
+        } else if leaves
+            .iter()
+            .any(|s| matches!(s, TaskStatus::InProgress | TaskStatus::Done))
+        {
+            TaskStatus::InProgress
+        } else {
+            TaskStatus::Open
+        }
+    }
+
+    /// Alle Blatt-Aufgaben unterhalb von `id` (ohne `id` selbst).
+    pub fn leaves_under<'a>(&'a self, id: &'a str) -> impl Iterator<Item = &'a Task> + 'a {
+        self.leaves()
+            .filter(move |t| self.ancestors(&t.id).any(|a| a == id))
+    }
+
+    /// Abhängigkeiten einer Aufgabe auf Ebene der Blatt-Aufgaben: eigene und
+    /// geerbte (von übergeordneten Aufgaben); Sammelpunkte werden in ihre
+    /// Blätter aufgelöst.
+    pub fn effective_deps(&self, id: &str) -> Vec<String> {
+        let mut raw: Vec<&str> = Vec::new();
+        if let Some(t) = self.task(id) {
+            raw.extend(t.depends_on.iter().map(String::as_str));
+        }
+        for a in self.ancestors(id) {
+            if let Some(t) = self.task(a) {
+                raw.extend(t.depends_on.iter().map(String::as_str));
+            }
+        }
+        let mut out: Vec<String> = Vec::new();
+        for dep in raw {
+            if self.is_container(dep) {
+                out.extend(self.leaves_under(dep).map(|t| t.id.clone()));
+            } else {
+                out.push(dep.to_string());
+            }
+        }
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    /// Blatt-Aufgaben in einer Reihenfolge, die alle (auch geerbten)
+    /// Abhängigkeiten einhält; bei Gleichstand nach Phase und Dateireihenfolge.
+    pub fn leaf_order(&self) -> Result<Vec<String>, RoadmapError> {
+        let len = self.tasks.len();
+        let deps: Vec<(usize, Vec<String>)> = self
+            .tasks
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| !self.is_container(&t.id))
+            .map(|(i, t)| (i, self.effective_deps(&t.id)))
+            .collect();
+        let nodes: Vec<(&str, &[String], usize)> = deps
+            .iter()
+            .map(|(i, d)| {
+                let t = &self.tasks[*i];
+                let rank = self.phase_index(&t.phase).saturating_mul(len + 1) + i;
+                (t.id.as_str(), d.as_slice(), rank)
+            })
+            .collect();
+        toposort(&nodes, "Aufgaben")
+    }
+
+    /// Kette der übergeordneten Aufgaben, vom direkten Elternteil aufwärts.
+    pub fn ancestors<'a>(&'a self, id: &str) -> impl Iterator<Item = &'a str> + 'a {
+        let mut current = self.task(id).and_then(|t| t.parent.as_deref());
+        let mut steps = 0;
+        std::iter::from_fn(move || {
+            let here = current?;
+            steps += 1;
+            if steps > self.tasks.len() {
+                return None;
+            }
+            current = self.task(here).and_then(|t| t.parent.as_deref());
+            Some(here)
+        })
     }
 
     pub fn phase(&self, id: &str) -> Option<&Phase> {
@@ -563,7 +674,27 @@ impl Roadmap {
                     t.id, t.phase
                 )));
             }
-            if !positive(t.estimate_hours) {
+            if let Some(parent) = &t.parent {
+                let Some(p) = self.task(parent) else {
+                    return Err(invalid(format!(
+                        "Aufgabe {} hat unbekannte übergeordnete Aufgabe {parent}",
+                        t.id
+                    )));
+                };
+                if p.phase != t.phase {
+                    return Err(invalid(format!(
+                        "Aufgabe {} liegt in einer anderen Phase als {parent}",
+                        t.id
+                    )));
+                }
+                if self.ancestors(&t.id).any(|a| a == t.id) || parent == &t.id {
+                    return Err(invalid(format!(
+                        "Aufgabe {} ist sich selbst untergeordnet",
+                        t.id
+                    )));
+                }
+            }
+            if !positive(t.estimate_hours) && !self.is_container(&t.id) {
                 return Err(invalid(format!(
                     "Aufgabe {} braucht eine Schätzung über 0 Stunden",
                     t.id
@@ -579,7 +710,8 @@ impl Roadmap {
             }
         }
         self.phase_order()?;
-        self.topological_order().map(|_| ())
+        self.topological_order()?;
+        self.leaf_order().map(|_| ())
     }
 
     /// Phasen-IDs in einer Reihenfolge, die ihre Abhängigkeiten einhält.

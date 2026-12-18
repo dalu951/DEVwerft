@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "meta": {
+    "title": "DEVwerft Roadmap",
+    "eyebrow": "Roadmap · DEVwerft · Desktop und Mobile",
+    "subtitle": "Natives Entwickler-Cockpit rund um ECC. Stufe 1 mit Desktop-Kern und Repo-Pflege geht am 01.02.2027 als erste Version raus, Stufe 2 mit Mobile-Begleiter und Modell-Abo am 15.03.2027.",
+    "status": "Entwurf 1",
+    "owner": "Ludmann.eu",
+    "note": "Termine sind Planwerte: eine Person mit 30 Stunden pro Woche, Weihnachtspause vom 21.12.2026 bis 01.01.2027."
+  },
+  "start": "2026-12-14",
+  "lanes": [
+    {"id": "kern", "label": "Desktop-Kern"},
+    {"id": "pflege", "label": "Repo-Pflege"},
+    {"id": "planung", "label": "Roadmap & Ablauf"},
+    {"id": "mobil", "label": "Mobile & Abo"},
+    {"id": "release", "label": "Release"}
+  ],
+  "stages": [
+    {"id": 1, "short": "Stufe 1", "label": "Stufe 1 · Erste Version", "date": "2027-02-01", "detail": "Desktop-App mit Sitzungen, Skills, Git, Git-Diensten, Repo-Pflege, Roadmap und geführtem Ablauf."},
+    {"id": 2, "short": "Stufe 2", "label": "Stufe 2 · Mobile und Abo", "date": "2027-03-15", "detail": "Mobile-Begleiter über iroh und Anbindung der eigenen Modelle als Abo."}
+  ],
+  "phases": [
+    {"id": "kern", "name": "Desktop-Kern", "short": "Kern", "lane": "kern", "stage": 1, "goal": "Sitzungen, Skills, Git und Git-Dienste laufen in der App.",
+     "deliverables": ["Harness-Steuerung mit ECC im Hintergrund", "Skill-Browser", "Lokales Git und fünf Git-Dienste"],
+     "done_when": ["Alle Bereiche unter Xvfb getestet", "CI grün"]},
+    {"id": "pflege", "name": "Repo-Pflege", "short": "Pflege", "lane": "pflege", "stage": 1, "goal": "Branches, Abhängigkeiten, Sicherheit und Releases werden lokal gepflegt.",
+     "deliverables": ["Branch-Aufräumen mit Rückgängig", "Abhängigkeiten aktualisieren", "Sicherheits-Scan", "Releases mit Changelog"],
+     "done_when": ["Jede Pflegeaufgabe zeigt vor Änderungen eine Vorschau"], "depends_on": ["kern"]},
+    {"id": "roadmap", "name": "Mitlaufende Roadmap", "short": "Roadmap", "lane": "planung", "stage": 1, "goal": "Jedes Projekt hat eine Roadmap, die sich mit Git abgleicht und die nächsten Aufgaben liefert.",
+     "deliverables": ["Modell und Schnittstelle", "Terminrechnung", "Abgleich mit Git und PRs", "Bereich Roadmap"],
+     "done_when": ["Roadmap für DEVwerft selbst läuft mit"], "depends_on": ["kern"],
+     "notes": ["Der geführte Ablauf nutzt next_tasks()"]},
+    {"id": "test1", "name": "Test und Abnahme Stufe 1", "short": "Test S1", "lane": "release", "stage": 1, "kind": "test", "goal": "Erste Version ist auf Linux, macOS und Windows installierbar.",
+     "done_when": ["Installer für drei Systeme gebaut", "Abnahme durch Daniel"], "depends_on": ["pflege", "roadmap"]},
+    {"id": "mobil", "name": "Mobile-Begleiter", "short": "Mobile", "lane": "mobil", "stage": 2, "goal": "Sitzungen lassen sich vom Handy aus verfolgen und steuern.",
+     "deliverables": ["Kopplung per iroh", "Sitzungsansicht auf dem Handy"], "depends_on": ["test1"]},
+    {"id": "abo", "name": "Modell-Abo", "short": "Abo", "lane": "mobil", "stage": 2, "goal": "Eigene Modelle sind als Backend buchbar, ohne Mitschnitt.",
+     "deliverables": ["Endpunkt-Anbindung", "Zero-Logging-Nachweis"], "depends_on": ["test1"]},
+    {"id": "begleitung", "name": "Begleitung nach Release", "short": "Begleitung", "lane": "release", "stage": 1, "kind": "support", "goal": "Rückmeldungen der ersten Nutzer sind eingearbeitet.", "depends_on": ["test1"]}
+  ],
+  "tasks": [
+    {"id": "T-001", "phase": "kern", "title": "Tauri-Gerüst mit ECC-Manager", "estimate_hours": 8, "acceptance": ["App startet", "CI grün"]},
+    {"id": "T-002", "phase": "kern", "title": "Harness-Steuerung mit Sitzungen", "estimate_hours": 8, "depends_on": ["T-001"]},
+    {"id": "T-003", "phase": "kern", "title": "Lokales Git mit Repo-Ansicht", "estimate_hours": 8, "depends_on": ["T-001"]},
+    {"id": "T-004", "phase": "kern", "title": "Git-Dienste GitHub, Gitea, GitLab, Bitbucket, Azure", "estimate_hours": 8, "depends_on": ["T-003"]},
+    {"id": "T-010", "phase": "pflege", "title": "Branches aufräumen mit Rückgängig", "estimate_hours": 6},
+    {"id": "T-011", "phase": "pflege", "title": "Abhängigkeiten prüfen und aktualisieren", "estimate_hours": 6},
+    {"id": "T-012", "phase": "pflege", "title": "Sicherheits-Scan", "estimate_hours": 6},
+    {"id": "T-013", "phase": "pflege", "title": "Releases mit Changelog", "estimate_hours": 8, "priority": "high"},
+    {"id": "T-020", "phase": "roadmap", "title": "Roadmap-Modell und Aufgaben-Schnittstelle", "estimate_hours": 6, "acceptance": ["next_tasks() liefert bereite Aufgaben"]},
+    {"id": "T-021", "phase": "roadmap", "title": "Terminrechnung mit Kapazität und Pausen", "estimate_hours": 6, "depends_on": ["T-020"]},
+    {"id": "T-022", "phase": "roadmap", "title": "Abgleich mit Git und PRs", "estimate_hours": 6, "depends_on": ["T-020"]},
+    {"id": "T-023", "phase": "roadmap", "title": "Bereich Roadmap in der App", "estimate_hours": 10, "depends_on": ["T-021", "T-022"]},
+    {"id": "T-030", "phase": "test1", "title": "Installer für Linux, macOS und Windows", "estimate_hours": 8},
+    {"id": "T-031", "phase": "test1", "title": "Abnahme mit Daniel", "estimate_hours": 4, "depends_on": ["T-030"]},
+    {"id": "T-040", "phase": "mobil", "title": "Kopplung per iroh", "estimate_hours": 12},
+    {"id": "T-041", "phase": "mobil", "title": "Sitzungsansicht auf dem Handy", "estimate_hours": 16, "depends_on": ["T-040"]},
+    {"id": "T-050", "phase": "abo", "title": "Endpunkt-Anbindung für eigene Modelle", "estimate_hours": 10},
+    {"id": "T-051", "phase": "abo", "title": "Zero-Logging-Nachweis", "estimate_hours": 6, "depends_on": ["T-050"]},
+    {"id": "T-060", "phase": "begleitung", "title": "Rückmeldungen einarbeiten", "estimate_hours": 12}
+  ],
+  "milestones": [
+    {"date": "2026-12-18", "label": "Desktop-Kern steht", "phase": "kern"},
+    {"date": "2027-01-15", "label": "Repo-Pflege vollständig", "phase": "pflege"},
+    {"date": "2027-02-01", "label": "Erste Version", "kind": "go_live", "phase": "test1"},
+    {"date": "2027-03-15", "label": "Mobile und Abo", "kind": "go_live", "phase": "abo"}
+  ],
+  "decisions": [
+    {"question": "Wo laufen die Installer-Builds (GitHub Actions oder eigener Server)?", "owner": "Daniel", "due": "2027-01-08", "impact": "Release Stufe 1"},
+    {"question": "Preis und Laufzeit des Modell-Abos", "owner": "Daniel", "due": "2027-02-15", "impact": "Stufe 2"}
+  ],
+  "risks": [
+    {"risk": "Code-Signierung für macOS und Windows verzögert das Release", "probability": "medium", "impact": "high", "mitigation": "Zertifikate im Januar beantragen, unsignierte Testversion vorab", "owner": "Daniel"}
+  ],
+  "requirements": [
+    {"title": "Grundsatz", "items": [
+      {"text": "ECC steuert unsichtbar im Hintergrund", "placement": {"kind": "ongoing"}},
+      {"text": "Lokales Git und selbstgehostete Dienste", "placement": {"kind": "stage", "stage": 1}},
+      {"text": "Mobile-Begleiter", "placement": {"kind": "stage", "stage": 2}}
+    ]}
+  ],
+  "guardrails": [{"title": "Grundsatz", "items": ["Alle Daten bleiben beim Nutzer", "Keine Telemetrie"]}],
+  "sources": ["AGENTS.md", "docs/adr/"]
+}

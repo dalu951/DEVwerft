@@ -4,11 +4,12 @@
   import GitView from "$lib/components/GitView.svelte";
   import NewProject from "$lib/components/NewProject.svelte";
   import ModelsView from "$lib/components/ModelsView.svelte";
+  import RoadmapView from "$lib/components/RoadmapView.svelte";
   import Sessions from "$lib/Sessions.svelte";
   import Setup from "$lib/Setup.svelte";
   import SkillBrowser from "$lib/SkillBrowser.svelte";
 
-  const sections = ["Neues Projekt", "Sitzungen", "Skills", "Git", "Dienste", "Repo-Pflege", "Modelle", "Einrichtung"] as const;
+  const sections = ["Neues Projekt", "Sitzungen", "Roadmap", "Skills", "Git", "Dienste", "Repo-Pflege", "Modelle", "Einrichtung"] as const;
   let active = $state<(typeof sections)[number]>("Sitzungen");
 
   // Neue Projekte öffnen die vorhandene Sitzungsansicht mit dem Projektordner.
@@ -41,6 +42,8 @@
       <ForgeView />
     {:else if active === "Repo-Pflege"}
       <CareView />
+    {:else if active === "Roadmap"}
+      <RoadmapView />
     {:else if active === "Modelle"}
       <ModelsView />
     {:else}

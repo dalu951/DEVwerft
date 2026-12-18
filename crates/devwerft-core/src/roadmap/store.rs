@@ -54,3 +54,63 @@ pub fn update<T>(
     save(repo, &roadmap)?;
     Ok(out)
 }
+
+/// Ordner mit früheren Ständen für „Rückgängig“.
+pub const VERSIONS: &str = "versionen";
+/// So viele frühere Stände bleiben erhalten.
+pub const KEEP_VERSIONS: usize = 30;
+
+fn versions_dir(repo: &Path) -> PathBuf {
+    repo.join(DIR).join(VERSIONS)
+}
+
+fn versions(repo: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = fs::read_dir(versions_dir(repo))
+        .map(|dir| {
+            dir.filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| p.extension().is_some_and(|x| x == "json"))
+                .collect()
+        })
+        .unwrap_or_default();
+    files.sort();
+    files
+}
+
+/// Wie [`save`], legt aber vorher den bisherigen Stand als Version ab.
+pub fn save_version(repo: &Path, roadmap: &Roadmap) -> Result<(), RoadmapError> {
+    roadmap.validate()?;
+    let current = path(repo);
+    if current.is_file() {
+        let dir = versions_dir(repo);
+        fs::create_dir_all(&dir).map_err(|e| RoadmapError::Io(e.to_string()))?;
+        let next = versions(repo)
+            .last()
+            .and_then(|p| p.file_stem()?.to_str()?.parse::<u64>().ok())
+            .map_or(1, |n| n + 1);
+        fs::copy(&current, dir.join(format!("{next:06}.json")))
+            .map_err(|e| RoadmapError::Io(e.to_string()))?;
+        let all = versions(repo);
+        for old in all.iter().take(all.len().saturating_sub(KEEP_VERSIONS)) {
+            let _ = fs::remove_file(old);
+        }
+    }
+    save(repo, roadmap)
+}
+
+/// Anzahl der Stände, zu denen „Rückgängig“ zurückkehren kann.
+pub fn undo_steps(repo: &Path) -> usize {
+    versions(repo).len()
+}
+
+/// Stellt den letzten gesicherten Stand wieder her.
+pub fn undo(repo: &Path) -> Result<Roadmap, RoadmapError> {
+    let last = versions(repo)
+        .pop()
+        .ok_or_else(|| RoadmapError::Invalid("Es gibt nichts rückgängig zu machen".into()))?;
+    let text = fs::read_to_string(&last).map_err(|e| RoadmapError::Io(e.to_string()))?;
+    let roadmap: Roadmap =
+        serde_json::from_str(&text).map_err(|e| RoadmapError::Format(e.to_string()))?;
+    save(repo, &roadmap)?;
+    fs::remove_file(&last).map_err(|e| RoadmapError::Io(e.to_string()))?;
+    Ok(roadmap)
+}
