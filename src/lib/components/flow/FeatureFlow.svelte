@@ -2,7 +2,7 @@
   import { Channel, invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
   import { hooksConsent, toolLabel, type Autonomy, type HarnessInfo, type HarnessKind } from "$lib/harness";
-  import { PHASES, applyEvent, emptyView, type FlowEvent, type FlowRequest } from "$lib/flow";
+  import { PHASES, applyEvent, emptyView, type FlowEvent, type FlowRequest, type NextTask } from "$lib/flow";
 
   type Result = { success: boolean; summary: string; branch: string | null; commit: string | null; pr_url: string | null };
 
@@ -15,6 +15,8 @@
   let autonomy = $state<Autonomy>("careful");
   let publish = $state(globalThis.localStorage?.getItem(PUBLISH_KEY) !== "false");
   let goal = $state("");
+  let tasks = $state<NextTask[]>([]);
+  let selected = $state<NextTask | null>(null);
 
   let view = $state(emptyView());
   let started = $state(false);
@@ -28,7 +30,24 @@
   let copied = $state(false);
 
   const installed = $derived(harnesses?.filter((h) => h.installed) ?? []);
-  const canStart = $derived(!running && harness !== null && workdir.trim() !== "" && goal.trim() !== "");
+  const canStart = $derived(
+    !running && harness !== null && workdir.trim() !== "" && (selected !== null || goal.trim() !== ""),
+  );
+
+  // Aufgaben aus der Roadmap des Projekts, falls es eine gibt.
+  $effect(() => {
+    const repo = workdir.trim();
+    if (!repo || started) return;
+    const timer = setTimeout(async () => {
+      try {
+        tasks = await invoke<NextTask[]>("roadmap_next_tasks", { repo, limit: 4 });
+      } catch {
+        tasks = [];
+      }
+      if (selected && !tasks.some((t) => t.id === selected!.id)) selected = null;
+    }, 300);
+    return () => clearTimeout(timer);
+  });
   const doneCount = $derived(PHASES.filter((p) => view[p.id].state === "done").length);
 
   async function loadHarnesses() {
@@ -59,12 +78,19 @@
     view = emptyView();
     plan = null;
     result = null;
-    currentGoal = goal.trim();
+    currentGoal = selected ? `${selected.id}: ${selected.title}` : goal.trim();
     globalThis.localStorage?.setItem(WORKDIR_KEY, workdir.trim());
     globalThis.localStorage?.setItem(PUBLISH_KEY, String(publish));
     const channel = new Channel<FlowEvent>();
     channel.onmessage = onEvent;
-    const request: FlowRequest = { harness, workdir: workdir.trim(), goal: currentGoal, autonomy, publish };
+    const request: FlowRequest = {
+      harness,
+      workdir: workdir.trim(),
+      goal: selected ? "" : currentGoal,
+      autonomy,
+      publish,
+      task: selected?.id ?? null,
+    };
     running = true;
     started = true;
     view.prepare.state = "running";
@@ -85,7 +111,12 @@
 
   function reset() {
     // Nach einem Abbruch bleibt das Ziel stehen, damit es sich direkt neu starten lässt.
-    goal = result?.success ? "" : currentGoal;
+    if (result?.success) {
+      goal = "";
+      selected = null;
+    } else if (!selected) {
+      goal = currentGoal;
+    }
     started = false;
     result = null;
     plan = null;
@@ -117,18 +148,47 @@
   </section>
 {:else if !started}
   <section class="ui-card start" aria-label="Feature beschreiben">
-    <label class="field">
-      <span>Was soll entstehen?</span>
-      <textarea
-        class="ui-input"
-        rows="3"
-        placeholder="Zum Beispiel: Füge eine Suche über alle Repos hinzu, die auch Branches findet."
-        bind:value={goal}
-        onkeydown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canStart) start();
-        }}
-      ></textarea>
-    </label>
+    {#if selected}
+      <div class="field">
+        <span>Aufgabe aus der Roadmap</span>
+        <div class="chosen">
+          <div>
+            <strong>{selected.id} · {selected.title}</strong>
+            <p class="ui-muted">{selected.phase_name}{selected.stage ? ` · ${selected.stage}` : ""} · Branch {selected.branch}</p>
+          </div>
+          <button class="ui-btn small" onclick={() => (selected = null)}>Andere Aufgabe</button>
+        </div>
+      </div>
+    {:else}
+      <label class="field">
+        <span>Was soll entstehen?</span>
+        <textarea
+          class="ui-input"
+          rows="3"
+          placeholder="Zum Beispiel: Füge eine Suche über alle Repos hinzu, die auch Branches findet."
+          bind:value={goal}
+          onkeydown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canStart) start();
+          }}
+        ></textarea>
+      </label>
+      {#if tasks.length > 0}
+        <div class="field">
+          <span>Oder als Nächstes laut Roadmap</span>
+          <div class="tasks">
+            {#each tasks as t}
+              <button class="task" onclick={() => (selected = t)}>
+                <span class="task-head">
+                  <strong>{t.title}</strong>
+                  {#if t.resume}<span class="ui-badge ui-warn">begonnen</span>{/if}
+                </span>
+                <span class="ui-muted">{t.id} · {t.phase_name} · ca. {t.estimate_hours} h</span>
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/if}
+    {/if}
     <div class="grid">
       <label class="field wide">
         <span>Projektordner</span>
@@ -290,8 +350,17 @@
   dd { margin: 0; display: flex; gap: 8px; align-items: center; min-width: 0; }
   dd code { overflow: hidden; text-overflow: ellipsis; }
   .ui-btn.small { padding: 2px 8px; font-size: 12px; }
+  .tasks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+  .task { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid #e4e4e7; border-radius: 10px; font-size: 12px; color: inherit; }
+  .task:hover, .task:focus-visible { border-color: #18181b; }
+  .task strong { font-size: 13px; }
+  .task-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .chosen { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid #18181b; border-radius: 10px; color: inherit; font-size: 13px; }
+  .chosen p { margin-top: 2px; font-size: 12px; }
   @media (prefers-color-scheme: dark) {
     .preview { border-color: #27272a; }
+    .task { border-color: #27272a; }
+    .task:hover, .chosen { border-color: #fafafa; }
     .num { background: #27272a; }
     .step:not(:last-child)::before { background: #27272a; }
     .dot { background: #18181b; border-color: #3f3f46; }

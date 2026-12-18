@@ -12,15 +12,17 @@ mod checks;
 mod engine;
 mod prompts;
 mod remote;
+mod roadmap_task;
 mod workspace;
 
 pub use agent::{Agent, AgentReply, AgentStep, HarnessAgent};
 pub use checks::{
     Check, CheckKind, CheckOutcome, CheckResult, Checker, SystemChecker, detect_checks,
 };
-pub use engine::{Delivery, DeliveryReport, Flow, FlowLimits, FlowOutcome, Workspace};
+pub use engine::{Delivery, DeliveryReport, Flow, FlowLimits, FlowOutcome, TaskTracker, Workspace};
 pub use prompts::branch_name;
 pub use remote::{RemoteRepo, parse_remote, repo_for_account};
+pub use roadmap_task::RoadmapTask;
 pub use workspace::{ForgeDelivery, GitWorkspace};
 
 use std::path::PathBuf;
@@ -41,6 +43,10 @@ pub struct FlowRequest {
     /// verbunden ist.
     #[serde(default)]
     pub publish: bool,
+    /// ID einer Roadmap-Aufgabe (ADR-0013). Dann kommen Ziel, Titel und Branch
+    /// aus der Roadmap, und der Fortschritt wird dort festgehalten.
+    #[serde(default)]
+    pub task: Option<String>,
 }
 
 /// Die Schritte des Ablaufs in fester Reihenfolge.

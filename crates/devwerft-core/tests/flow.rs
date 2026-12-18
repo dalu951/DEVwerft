@@ -8,7 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use devwerft_core::flow::{
     Agent, AgentReply, AgentStep, Check, CheckKind, CheckOutcome, CheckResult, Checker, Delivery,
-    DeliveryReport, Flow, FlowError, FlowEvent, FlowLimits, Phase, PhaseState, Workspace,
+    DeliveryReport, Flow, FlowError, FlowEvent, FlowLimits, Phase, PhaseState, TaskTracker,
+    Workspace,
 };
 
 #[derive(Default)]
@@ -211,6 +212,18 @@ fn run_flow(
     cancel: &'static AtomicBool,
     cancel_on_call: Option<usize>,
 ) -> (Harness, devwerft_core::flow::FlowOutcome) {
+    run_flow_with(state, steps, checker, publish, cancel, cancel_on_call, None)
+}
+
+fn run_flow_with(
+    state: Shared,
+    steps: Vec<Step>,
+    checker: FakeChecker,
+    publish: bool,
+    cancel: &'static AtomicBool,
+    cancel_on_call: Option<usize>,
+    task: Option<&mut (dyn TaskTracker + 'static)>,
+) -> (Harness, devwerft_core::flow::FlowOutcome) {
     let mut agent = FakeAgent {
         state: Rc::clone(&state),
         steps,
@@ -224,6 +237,7 @@ fn run_flow(
         workspace: &mut workspace,
         checker: &checker,
         delivery: if publish { Some(&mut delivery) } else { None },
+        task: task.map(|t| t as &mut dyn TaskTracker),
         cancel,
         limits: FlowLimits::default(),
     }
@@ -593,4 +607,119 @@ fn ohne_pruefungen_wird_trotzdem_sauber_uebergeben() {
         .collect();
     assert!(details[0].contains("keine automatischen Prüfungen"));
     assert!(details[2].contains("kein Testlauf erkannt"));
+}
+
+/// Schreibt wie die Roadmap eine eigene Datei ins Repository.
+struct FakeTask {
+    state: Shared,
+    log: Vec<String>,
+}
+
+impl TaskTracker for FakeTask {
+    fn id(&self) -> &str {
+        "T7"
+    }
+    fn title(&self) -> &str {
+        "Suche bauen"
+    }
+    fn branch(&self) -> &str {
+        "roadmap/t7-suche-bauen"
+    }
+    fn started(&mut self, branch: &str) -> Result<(), FlowError> {
+        self.log.push(format!("start {branch}"));
+        self.state
+            .borrow_mut()
+            .files
+            .insert(".devwerft/roadmap.json".into(), "in_progress".into());
+        Ok(())
+    }
+    fn finished(&mut self, commit: &str) -> Result<(), FlowError> {
+        self.log.push(format!("fertig {commit}"));
+        self.state
+            .borrow_mut()
+            .files
+            .insert(".devwerft/roadmap.json".into(), "done".into());
+        Ok(())
+    }
+    fn blocked(&mut self, reason: &str) {
+        self.log.push(format!("blockiert {reason}"));
+    }
+    fn own_files(&self) -> Vec<String> {
+        vec![".devwerft/roadmap.json".into()]
+    }
+}
+
+#[test]
+fn roadmap_aufgabe_bestimmt_branch_commit_und_fortschritt() {
+    let state = Shared::default();
+    let checker = FakeChecker::new(&state);
+    let mut task = FakeTask {
+        state: Rc::clone(&state),
+        log: vec![],
+    };
+    let (h, outcome) = run_flow_with(
+        state,
+        vec![plan_step(), write_tests(), implement(), review()],
+        checker,
+        false,
+        not_cancelled(),
+        None,
+        Some(&mut task),
+    );
+    // Die Roadmap-Datei zählt nicht als Änderung beim Planen.
+    assert!(outcome.success, "{}", outcome.summary);
+    assert_eq!(outcome.branch.as_deref(), Some("roadmap/t7-suche-bauen"));
+    assert_eq!(
+        h.state.borrow().commits,
+        [
+            "feat: Suche bauen\n\nRoadmap-Task: T7",
+            "chore: Roadmap-Aufgabe T7 erledigt\n\nRoadmap-Task: T7"
+        ]
+    );
+    assert_eq!(
+        task.log,
+        ["start roadmap/t7-suche-bauen", "fertig abcdef1234567"]
+    );
+}
+
+#[test]
+fn gescheiterte_roadmap_aufgabe_wird_blockiert_angehalten_nicht() {
+    let state = Shared::default();
+    let checker = FakeChecker::new(&state);
+    let broken: Step = Box::new(|_| AgentReply {
+        success: false,
+        summary: "API-Limit erreicht".into(),
+    });
+    let mut task = FakeTask {
+        state: Rc::clone(&state),
+        log: vec![],
+    };
+    run_flow_with(
+        state,
+        vec![broken],
+        checker,
+        false,
+        not_cancelled(),
+        None,
+        Some(&mut task),
+    );
+    assert_eq!(task.log[1], "blockiert API-Limit erreicht");
+
+    let state = Shared::default();
+    let checker = FakeChecker::new(&state);
+    let mut task = FakeTask {
+        state: Rc::clone(&state),
+        log: vec![],
+    };
+    let cancel = not_cancelled();
+    run_flow_with(
+        state,
+        vec![plan_step()],
+        checker,
+        false,
+        cancel,
+        Some(0),
+        Some(&mut task),
+    );
+    assert_eq!(task.log.len(), 1, "{:?}", task.log);
 }
