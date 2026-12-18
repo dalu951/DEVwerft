@@ -81,3 +81,6 @@ ul.log li { border-color: #27272a; }
 }
 .file-btn { all: unset; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .file-btn:focus-visible, .icon-btn:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+.form { display: flex; flex-direction: column; gap: 10px; max-width: 560px; }
+.form label { display: flex; flex-direction: column; gap: 4px; font-weight: 500; }
+input[type="password"] { font: inherit; border: 1px solid #e4e4e7; border-radius: 8px; padding: 6px 10px; background: #fff; color: inherit; }

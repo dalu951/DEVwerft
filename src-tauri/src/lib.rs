@@ -1,6 +1,6 @@
 mod commands;
 
-use commands::{ecc, git};
+use commands::{ecc, forge, git};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -18,6 +18,12 @@ pub fn run() {
             git::git_branches,
             git::git_create_branch,
             git::git_switch_branch,
+            forge::forge_accounts,
+            forge::forge_add_account,
+            forge::forge_remove_account,
+            forge::forge_repos,
+            forge::forge_pull_requests,
+            forge::forge_create_pull_request,
         ])
         .run(tauri::generate_context!())
         .expect("Devwerft konnte nicht gestartet werden");
