@@ -1,4 +1,4 @@
-# ADR-0010: Geführter Feature-Ablauf mit eigener Prüfung
+# ADR-0012: Geführter Feature-Ablauf mit eigener Prüfung
 
 - **Status:** angenommen (2026-12-18)
 - **Kontext:** Nutzer sollen nur sagen, was entstehen soll („Feature X“). Devwerft soll die
@@ -20,7 +20,8 @@
       (RED). Sind die Tests schon grün, geht der Agent mit Begründung in eine zweite Runde.
     - Umsetzen: Tests, Lint und Typprüfung laufen bei Devwerft; Fehler gehen mit dem Ende der
       Ausgabe zurück an den Agenten (höchstens drei Runden).
-    - Abschluss-Prüfung: alle Prüfungen inklusive Build und ein Secret-Scan über jede geänderte
+    - Abschluss-Prüfung: alle Prüfungen inklusive Build und der Secret-Scan der Repo-Pflege
+      (ADR-0010) über jede geänderte
       Datei (höchstens zwei Runden). Gefundene Werte werden nie an den Agenten zurückgegeben,
       nur Datei, Zeile und Art.
     - Übergeben: Conventional Commit `feat: …`; auf Wunsch Push mit dem System-Git (nutzt die

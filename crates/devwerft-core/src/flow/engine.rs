@@ -8,8 +8,8 @@ use serde::Serialize;
 use super::agent::{Agent, AgentReply, AgentStep};
 use super::checks::{Check, CheckKind, CheckOutcome, CheckResult, Checker};
 use super::prompts::{self, branch_name, title};
-use super::secrets::{SecretFinding, scan_text};
 use super::{FlowError, FlowEvent, Phase, PhaseState};
+use crate::care::{SecretFinding, scan_secrets};
 
 /// Git-Seite des Ablaufs.
 pub trait Workspace {
@@ -405,7 +405,7 @@ impl Run<'_, '_> {
             if !secrets.is_empty() {
                 let list = secrets
                     .iter()
-                    .map(|s| format!("{}:{} ({})", s.path, s.line, s.kind))
+                    .map(|s| format!("{}:{} ({})", s.file, s.line, s.rule))
                     .collect::<Vec<_>>()
                     .join("\n");
                 if !prompt.is_empty() {
@@ -421,7 +421,12 @@ impl Run<'_, '_> {
     fn scan(&self, files: &[String]) -> Vec<SecretFinding> {
         files
             .iter()
-            .filter_map(|f| self.flow.workspace.read_file(f).map(|t| scan_text(f, &t)))
+            .filter_map(|f| {
+                self.flow
+                    .workspace
+                    .read_file(f)
+                    .map(|t| scan_secrets(f, &t))
+            })
             .flatten()
             .collect()
     }

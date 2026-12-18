@@ -1,4 +1,4 @@
-//! Geführter Feature-Ablauf (ADR-0010). Läuft in einem eigenen Thread und
+//! Geführter Feature-Ablauf (ADR-0012). Läuft in einem eigenen Thread und
 //! meldet Fortschritt über einen Kanal an die Oberfläche.
 
 use std::collections::HashMap;
