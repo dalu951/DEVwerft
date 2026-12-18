@@ -11,6 +11,23 @@ export interface FlowRequest {
   goal: string;
   autonomy: Autonomy;
   publish: boolean;
+  /** ID einer Roadmap-Aufgabe; dann kommen Ziel und Branch aus der Roadmap. */
+  task: string | null;
+}
+
+/** Spiegel von devwerft_core::roadmap::NextTask */
+export interface NextTask {
+  id: string;
+  title: string;
+  description: string;
+  acceptance: string[];
+  estimate_hours: number;
+  phase_id: string;
+  phase_name: string;
+  stage: string;
+  resume: boolean;
+  branch: string;
+  brief: string;
 }
 
 export type FlowEvent =

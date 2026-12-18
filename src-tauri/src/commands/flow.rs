@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use devwerft_core::care::SystemDirRunner;
 use devwerft_core::flow::{
     Delivery, Flow, FlowEvent, FlowLimits, FlowRequest, ForgeDelivery, GitWorkspace, HarnessAgent,
-    Phase, PhaseState, SystemChecker,
+    Phase, PhaseState, RoadmapTask, SystemChecker, TaskTracker,
 };
 use devwerft_core::forge::{AccountStore, UreqClient};
 use devwerft_core::models::HarnessEnv;
@@ -33,7 +33,7 @@ pub fn flow_start(
     on_event: Channel<FlowEvent>,
     flows: State<'_, Flows>,
 ) -> Result<u64, String> {
-    if request.goal.trim().is_empty() {
+    if request.goal.trim().is_empty() && request.task.is_none() {
         return Err("Beschreibe zuerst, was entstehen soll.".into());
     }
     if !request.workdir.is_dir() {
@@ -111,6 +111,18 @@ fn run(
         Err(err) => return fail(format!("{err} Der Ablauf braucht ein Git-Repository.")),
     };
     let root = workspace.root().to_path_buf();
+    // Roadmap-Aufgabe: Ziel, Titel und Branch kommen aus der Roadmap (ADR-0013).
+    let mut task = match &request.task {
+        Some(id) => match RoadmapTask::load(&root, id, chrono::Local::now().date_naive()) {
+            Ok(task) => Some(task),
+            Err(err) => return fail(err.to_string()),
+        },
+        None => None,
+    };
+    let goal = match &task {
+        Some(task) => task.brief().to_string(),
+        None => request.goal.clone(),
+    };
     let checker = SystemChecker::new(&root, SystemDirRunner);
     let mut agent = HarnessAgent::new(
         request.harness,
@@ -134,8 +146,9 @@ fn run(
         delivery: request
             .publish
             .then_some(&mut delivery as &mut dyn Delivery),
+        task: task.as_mut().map(|t| t as &mut dyn TaskTracker),
         cancel,
         limits: FlowLimits::default(),
     }
-    .run(&request.goal, &mut |event| send(event));
+    .run(&goal, &mut |event| send(event));
 }

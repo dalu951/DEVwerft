@@ -38,6 +38,21 @@ pub trait Delivery {
     ) -> Result<DeliveryReport, FlowError>;
 }
 
+/// Eine Aufgabe aus einem Plan (z. B. der Roadmap, ADR-0013), die der Ablauf
+/// abarbeitet. Sie gibt Titel und Branch vor und erfährt Beginn, Ende und
+/// Blockaden.
+pub trait TaskTracker {
+    fn id(&self) -> &str;
+    fn title(&self) -> &str;
+    fn branch(&self) -> &str;
+    fn started(&mut self, branch: &str) -> Result<(), FlowError>;
+    fn finished(&mut self, commit: &str) -> Result<(), FlowError>;
+    fn blocked(&mut self, reason: &str);
+    /// Dateien, die der Tracker selbst schreibt. Sie zählen nicht als
+    /// Änderungen des Agenten.
+    fn own_files(&self) -> Vec<String>;
+}
+
 /// Wie oft Devwerft den Agenten nachbessern lässt, bevor es aufgibt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FlowLimits {
@@ -70,6 +85,7 @@ pub struct Flow<'a> {
     pub workspace: &'a mut dyn Workspace,
     pub checker: &'a dyn Checker,
     pub delivery: Option<&'a mut dyn Delivery>,
+    pub task: Option<&'a mut dyn TaskTracker>,
     pub cancel: &'a AtomicBool,
     pub limits: FlowLimits,
 }
@@ -80,6 +96,7 @@ struct Run<'f, 'a> {
     phase: Phase,
     branch: Option<String>,
     commit: Option<String>,
+    task_started: bool,
 }
 
 impl<'a> Flow<'a> {
@@ -92,10 +109,17 @@ impl<'a> Flow<'a> {
             phase: Phase::Prepare,
             branch: None,
             commit: None,
+            task_started: false,
         };
         let outcome = match run.steps(goal.trim()) {
             Ok(outcome) => outcome,
             Err(err) => {
+                if run.task_started
+                    && err != FlowError::Cancelled
+                    && let Some(task) = run.flow.task.as_deref_mut()
+                {
+                    task.blocked(&err.to_string());
+                }
                 let phase = run.phase;
                 run.state(phase, PhaseState::Failed, err.to_string());
                 FlowOutcome {
@@ -205,8 +229,16 @@ impl Run<'_, '_> {
                 "Beschreibe zuerst, was entstehen soll.".into(),
             ));
         }
-        let (branch, base) = self.flow.workspace.start_branch(&branch_name(goal))?;
+        let wanted = match self.flow.task.as_deref() {
+            Some(task) => task.branch().to_string(),
+            None => branch_name(goal),
+        };
+        let (branch, base) = self.flow.workspace.start_branch(&wanted)?;
         self.branch = Some(branch.clone());
+        if let Some(task) = self.flow.task.as_deref_mut() {
+            task.started(&branch)?;
+            self.task_started = true;
+        }
         let checks = self.flow.checker.checks();
         let found = match checks.len() {
             0 => "keine automatischen Prüfungen gefunden".to_string(),
@@ -223,7 +255,7 @@ impl Run<'_, '_> {
                 "Der Agent hat keinen Plan geliefert.".into(),
             ));
         }
-        if !self.flow.workspace.changed_files()?.is_empty() {
+        if !self.agent_changes()?.is_empty() {
             return Err(FlowError::Workspace(
                 "Beim Planen wurden schon Dateien geändert. Der Ablauf hält hier an.".into(),
             ));
@@ -312,12 +344,28 @@ impl Run<'_, '_> {
 
         // 7. Übergeben: Commit, optional Push und Pull Request.
         self.begin(Phase::Deliver)?;
-        let pr_title = title(goal);
+        let (pr_title, trailer) = match self.flow.task.as_deref() {
+            Some(task) => (
+                title(task.title()),
+                format!("\n\nRoadmap-Task: {}", task.id()),
+            ),
+            None => (title(goal), String::new()),
+        };
         let commit = self
             .flow
             .workspace
-            .commit_all(&format!("feat: {pr_title}"))?;
+            .commit_all(&format!("feat: {pr_title}{trailer}"))?;
         self.commit = Some(commit.clone());
+        // Fortschritt im Plan festhalten und mitliefern.
+        if let Some(task) = self.flow.task.as_deref_mut() {
+            task.finished(&commit)?;
+            let id = task.id().to_string();
+            if !self.flow.workspace.changed_files()?.is_empty() {
+                self.flow.workspace.commit_all(&format!(
+                    "chore: Roadmap-Aufgabe {id} erledigt\n\nRoadmap-Task: {id}"
+                ))?;
+            }
+        }
         let short = &commit[..commit.len().min(7)];
         let (detail, pr_url) = match self.flow.delivery.as_deref_mut() {
             Some(delivery) => {
@@ -338,9 +386,26 @@ impl Run<'_, '_> {
         })
     }
 
+    /// Geänderte Dateien ohne die, die der Tracker selbst schreibt.
+    fn agent_changes(&self) -> Result<Vec<String>, FlowError> {
+        let own = self
+            .flow
+            .task
+            .as_deref()
+            .map(|t| t.own_files())
+            .unwrap_or_default();
+        Ok(self
+            .flow
+            .workspace
+            .changed_files()?
+            .into_iter()
+            .filter(|f| !own.contains(f))
+            .collect())
+    }
+
     /// Wie viele geänderte Dateien Testcode enthalten.
     fn test_changes(&self) -> Result<usize, FlowError> {
-        let files = self.flow.workspace.changed_files()?;
+        let files = self.agent_changes()?;
         Ok(files
             .iter()
             .filter(|path| {
@@ -365,7 +430,7 @@ impl Run<'_, '_> {
         for round in 0..=rounds {
             let mut secrets = Vec::new();
             if final_check {
-                let files = self.flow.workspace.changed_files()?;
+                let files = self.agent_changes()?;
                 if files.is_empty() {
                     return Err(FlowError::Workspace(
                         "Es gibt keine Änderungen zum Übergeben.".into(),

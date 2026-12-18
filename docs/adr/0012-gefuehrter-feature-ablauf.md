@@ -36,6 +36,12 @@
     Prüfergebnisse, den Plan zum Aufklappen und am Ende Branch, Commit und Pull Request.
 - **Folgen:** Die Arbeit des Agenten wird überprüfbar, ohne dass Nutzer ECC kennen müssen.
   Projekte ohne erkennbare Prüfungen laufen durch, die Oberfläche sagt aber, dass nichts
-  automatisch geprüft werden konnte. Aufgaben aus Roadmaps (ADR-0013) werden als Ziel
-  übergeben und bekommen einen `Roadmap-Task:`-Hinweis im Commit, sobald die Schnittstelle in
-  `main` ist.
+  automatisch geprüft werden konnte.
+- **Roadmap-Aufgaben (Nachtrag 2026-12-18):** Hat das Projekt eine Roadmap (ADR-0013), zeigt
+  „Feature bauen“ die nächsten bereiten Aufgaben aus `next_tasks()`. Wird eine gewählt, ist ihr
+  Arbeitsauftrag das Ziel, ihr Branch (`roadmap/<id>-<kurztitel>`) der Arbeits-Branch und ihr
+  Titel der Commit-Titel. Der Ablauf meldet `task_started` nach dem Anlegen des Branches,
+  `task_finished` mit dem Feature-Commit als Beleg und bei einem Fehler `task_blocked`
+  (Anhalten durch den Nutzer blockiert nicht). Beide Commits tragen `Roadmap-Task: <id>`; der
+  Stand der Roadmap wird als zweiter Commit `chore: Roadmap-Aufgabe <id> erledigt` mitgeliefert.
+  Die Roadmap-Datei selbst zählt bei den Prüfungen nicht als Änderung des Agenten.

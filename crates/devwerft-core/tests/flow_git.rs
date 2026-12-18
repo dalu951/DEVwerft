@@ -8,9 +8,12 @@ use std::process::Command;
 
 use common::FakeHttp;
 use devwerft_core::care::SystemDirRunner;
-use devwerft_core::flow::{Delivery, ForgeDelivery, GitWorkspace, Workspace};
+use devwerft_core::flow::{
+    Delivery, ForgeDelivery, GitWorkspace, RoadmapTask, TaskTracker, Workspace,
+};
 use devwerft_core::forge::{AccountStore, ForgeError, Method, SecretStore, UreqClient};
 use devwerft_core::git::Repo;
+use devwerft_core::roadmap::{Phase, Roadmap, Task, TaskStatus, store};
 
 fn repo_with_commit(dir: &Path) -> Repo {
     let repo = Repo::init(dir).unwrap();
@@ -188,4 +191,50 @@ fn passendes_konto_oeffnet_den_pull_request() {
     let sent: serde_json::Value = serde_json::from_str(req.body.as_deref().unwrap()).unwrap();
     assert_eq!(sent["head"], "devwerft/x");
     assert_eq!(sent["base"], "main");
+}
+
+fn day() -> chrono::NaiveDate {
+    chrono::NaiveDate::from_ymd_opt(2026, 12, 18).unwrap()
+}
+
+#[test]
+fn roadmap_aufgabe_wird_im_repository_fortgeschrieben() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = repo_with_commit(dir.path());
+    let mut roadmap = Roadmap::new("Demo", day());
+    roadmap.phases = vec![Phase::new("M1", "Fundament", "App startet")];
+    let mut t2 = Task::new("T2", "M1", "CI einrichten", 2.0);
+    t2.depends_on = vec!["T1".into()];
+    roadmap.tasks = vec![Task::new("T1", "M1", "Suche bauen", 3.0), t2];
+    store::save(dir.path(), &roadmap).unwrap();
+    repo.stage(&[".devwerft/roadmap.json"]).unwrap();
+    repo.commit("Roadmap").unwrap();
+
+    let waiting = RoadmapTask::load(dir.path(), "T2", day()).err().unwrap();
+    assert!(waiting.to_string().contains("nicht bereit"));
+
+    let mut task = RoadmapTask::load(dir.path(), "T1", day()).unwrap();
+    assert_eq!(task.title(), "Suche bauen");
+    assert!(task.branch().starts_with("roadmap/t1-"));
+    assert!(task.brief().contains("Roadmap-Task: T1"));
+    assert_eq!(task.own_files(), [".devwerft/roadmap.json"]);
+
+    task.started("roadmap/t1-suche-bauen").unwrap();
+    let saved = store::load(dir.path()).unwrap().unwrap();
+    assert_eq!(saved.task("T1").unwrap().status, TaskStatus::InProgress);
+    assert_eq!(
+        saved.task("T1").unwrap().branch.as_deref(),
+        Some("roadmap/t1-suche-bauen")
+    );
+
+    task.finished("abc1234").unwrap();
+    let saved = store::load(dir.path()).unwrap().unwrap();
+    let t1 = saved.task("T1").unwrap();
+    assert_eq!(t1.status, TaskStatus::Done);
+    assert_eq!(t1.evidence[0].reference, "abc1234");
+
+    let mut other = RoadmapTask::load(dir.path(), "T2", day()).unwrap();
+    other.blocked("Agent kommt nicht weiter");
+    let saved = store::load(dir.path()).unwrap().unwrap();
+    assert_eq!(saved.task("T2").unwrap().status, TaskStatus::Blocked);
 }
