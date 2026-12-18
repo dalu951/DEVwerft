@@ -52,7 +52,7 @@ impl CommandRunner for SystemRunner {
 /// npm legt globale Befehle unter Windows als `.cmd`-Datei an, die `Command`
 /// ohne Endung nicht findet.
 fn platform_program(program: &str) -> String {
-    if cfg!(windows) && program == "ecc" {
+    if cfg!(windows) && matches!(program, "ecc" | "npm") {
         format!("{program}.cmd")
     } else {
         program.to_string()
