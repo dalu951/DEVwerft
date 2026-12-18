@@ -7,7 +7,7 @@ use super::github::{Dialect, GitHubLike};
 use super::gitlab::GitLab;
 use super::http::HttpClient;
 use super::types::{
-    Account, ForgeKind, ForgeRepo, ForgeUser, NewPullRequest, PrState, PullRequest,
+    Account, ForgeKind, ForgeRepo, ForgeUser, Issue, NewPullRequest, PrState, PullRequest,
 };
 
 /// Gemeinsame Schnittstelle aller Anbieter.
@@ -24,6 +24,33 @@ pub trait Forge {
         repo: &str,
         pr: &NewPullRequest,
     ) -> Result<PullRequest, ForgeError>;
+
+    /// Offene Issues und Pull Requests, älteste Änderung zuerst.
+    fn list_open_issues(&self, _repo: &str) -> Result<Vec<Issue>, ForgeError> {
+        Err(ForgeError::Unsupported("Issues sortieren"))
+    }
+
+    /// Fügt Labels hinzu (per Name), vorhandene bleiben.
+    fn add_labels(
+        &self,
+        _repo: &str,
+        _number: u64,
+        _is_pull_request: bool,
+        _labels: &[String],
+    ) -> Result<(), ForgeError> {
+        Err(ForgeError::Unsupported("Labels setzen"))
+    }
+
+    /// Schreibt einen Kommentar und schließt danach.
+    fn close_with_comment(
+        &self,
+        _repo: &str,
+        _number: u64,
+        _is_pull_request: bool,
+        _comment: &str,
+    ) -> Result<(), ForgeError> {
+        Err(ForgeError::Unsupported("Schließen"))
+    }
 }
 
 /// Erstellt den passenden Adapter für ein Konto.
@@ -87,7 +114,7 @@ pub fn client_for<'a, H: HttpClient>(
 }
 
 /// Standard-Host eines Dienstes, wenn keine eigene Adresse angegeben ist.
-pub(crate) fn default_host(kind: ForgeKind) -> &'static str {
+pub fn default_host(kind: ForgeKind) -> &'static str {
     match kind {
         ForgeKind::GitHub => "github.com",
         ForgeKind::Gitea => "gitea",

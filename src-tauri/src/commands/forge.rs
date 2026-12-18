@@ -13,7 +13,7 @@ use super::blocking;
 
 const KEYRING_SERVICE: &str = "dev.devwerft.app";
 
-struct Keyring;
+pub(crate) struct Keyring;
 
 impl Keyring {
     fn entry(key: &str) -> Result<keyring::Entry, ForgeError> {
@@ -46,7 +46,7 @@ impl SecretStore for Keyring {
     }
 }
 
-fn accounts_file(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn accounts_file(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
         .app_config_dir()
         .map(|dir| dir.join("accounts.json"))
