@@ -5,6 +5,7 @@ pub mod forge;
 pub mod git;
 pub mod models;
 pub mod project;
+pub mod roadmap;
 pub mod sessions;
 pub mod setup;
 pub mod skills;
