@@ -1,7 +1,7 @@
 //! Übersetzt die Ereignis-Ausgabe der Harnesses in wenige, einfache
 //! Ereignisse. Claude Code und Qwen Code teilen ein Format (`system`,
 //! `assistant`, `user`, `result`), Codex, Kimi Code, OpenCode und Gemini CLI
-//! haben je ein eigenes (ADR-0016). Unbekanntes wird übersprungen, damit neue
+//! haben je ein eigenes (ADR-0017). Unbekanntes wird übersprungen, damit neue
 //! Felder oder Ereignistypen die App nicht brechen.
 
 use serde::Serialize;

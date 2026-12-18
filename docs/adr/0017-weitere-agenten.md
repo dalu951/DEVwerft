@@ -1,4 +1,4 @@
-# ADR-0016: Weitere Agenten: Codex, Kimi Code, OpenCode, Gemini CLI
+# ADR-0017: Weitere Agenten: Codex, Kimi Code, OpenCode, Gemini CLI
 
 - **Status:** angenommen (2026-12-18)
 - **Kontext:** ECC 2.2 ist cross-harness. Neben Claude Code und Qwen Code sollen Codex,

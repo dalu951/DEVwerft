@@ -1,5 +1,5 @@
 //! Harness-Steuerung: Devwerft startet vorhandene Agenten-CLIs (ADR-0002,
-//! ADR-0016: Claude Code, Codex, Kimi Code, OpenCode, Gemini CLI, Qwen Code) im
+//! ADR-0017: Claude Code, Codex, Kimi Code, OpenCode, Gemini CLI, Qwen Code) im
 //! Nicht-interaktiv-Modus, liest ihre Stream-JSON-Ausgabe und übersetzt sie in
 //! einfache Ereignisse für die Oberfläche. Die ECC-Arbeitsweise läuft dabei im
 //! Hintergrund mit (ADR-0008).

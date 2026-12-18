@@ -101,7 +101,7 @@ pub fn session_stop(id: u64, sessions: State<'_, Sessions>) -> Result<(), String
 }
 
 /// Prüft die Einrichtung des Harness für `workdir` und holt sie bei Bedarf
-/// selbst nach (ADR-0008, ADR-0016). `preparing` wird aufgerufen, bevor
+/// selbst nach (ADR-0008, ADR-0017). `preparing` wird aufgerufen, bevor
 /// eingerichtet wird.
 pub fn ensure_ready(
     harness: HarnessKind,

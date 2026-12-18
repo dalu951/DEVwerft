@@ -30,7 +30,7 @@ pub enum SetupScope {
     Project,
 }
 
-/// Wie ECC für ein Harness eingerichtet wird (ADR-0016).
+/// Wie ECC für ein Harness eingerichtet wird (ADR-0017).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SetupChannel {

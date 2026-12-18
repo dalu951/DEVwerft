@@ -36,7 +36,7 @@ Basisadresse für Devwerft: `https://<host>/v1` (OpenAI-Weg) bzw. `https://<host
 | GET | `/v1/models` | ja | Modellliste, Format `{"data":[{"id":"qwen3-coder"}]}` |
 | POST | `/v1/chat/completions` | ja | OpenAI-Chat inkl. `stream: true` und Tool-Aufrufen (für Qwen Code) |
 | POST | `/v1/messages` | empfohlen | Anthropic-Messages inkl. Streaming und Tools (für Claude Code) |
-| POST | `/v1/responses` | empfohlen | OpenAI-Responses inkl. Streaming und Tools (für Codex, ADR-0016) |
+| POST | `/v1/responses` | empfohlen | OpenAI-Responses inkl. Streaming und Tools (für Codex, ADR-0017) |
 | GET | `/v1/devwerft/usage` | empfohlen | Verbrauch im laufenden Zeitraum (siehe unten) |
 
 Für die Abrechnung beim Streaming liest das Gateway die Token-Zahlen aus der letzten

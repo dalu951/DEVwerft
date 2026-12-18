@@ -1,4 +1,4 @@
-//! Einrichtung je Harness (ADR-0016): geführte Installation für Codex und
+//! Einrichtung je Harness (ADR-0017): geführte Installation für Codex und
 //! Kimi Code, ECC-Adapter für OpenCode und Gemini CLI, Projektordner für
 //! Harnesses, die je Projekt eingerichtet werden.
 

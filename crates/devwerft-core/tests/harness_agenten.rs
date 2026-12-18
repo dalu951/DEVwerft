@@ -1,4 +1,4 @@
-//! Verhaltenstests für Codex, Kimi Code, OpenCode und Gemini CLI (ADR-0016):
+//! Verhaltenstests für Codex, Kimi Code, OpenCode und Gemini CLI (ADR-0017):
 //! Befehlsaufbau je Freiheitsstufe, Modell-Backends und das Lesen echter
 //! Ausgaben. Die Ausgaben unter `fixtures/streams` stammen aus echten Läufen
 //! der CLIs (Codex 0.179, Kimi Code 2.9, OpenCode 1.19, Gemini CLI 0.74)
