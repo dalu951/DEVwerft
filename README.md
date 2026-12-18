@@ -24,9 +24,22 @@ npm run check          # Typprüfung der Oberfläche
 | Ordner | Inhalt |
 |---|---|
 | `crates/devwerft-core` | Rust-Kern (ECC-Manager, später Git und Harnesses) |
+| `crates/devwerft-link` | Kopplung Desktop ↔ Handy per iroh |
 | `src-tauri` | Tauri-App, verbindet Kern und Oberfläche |
+| `mobile/src-tauri` | Mobile-Begleiter für iOS und Android (Oberfläche: `src/routes/begleiter`) |
 | `src` | Oberfläche in Svelte 5 |
 | `docs/adr` | Architekturentscheidungen |
+
+### Mobile-Begleiter
+
+```bash
+cd mobile
+npx tauri dev                      # Begleiter als Fenster auf dem Desktop
+npx tauri android init && npx tauri android dev   # Android (SDK + NDK nötig)
+npx tauri ios init && npx tauri ios dev           # iOS (macOS + Xcode nötig)
+```
+
+Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anforderung.
 
 ## Was Devwerft werden soll
 
