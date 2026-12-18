@@ -19,7 +19,11 @@ pub struct Account {
 
 impl Account {
     pub fn new(kind: ForgeKind, base_url: Option<String>, id: &str) -> Self {
-        Self { id: id.to_string(), kind, base_url }
+        Self {
+            id: id.to_string(),
+            kind,
+            base_url,
+        }
     }
 }
 

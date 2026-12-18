@@ -31,7 +31,10 @@ pub struct AccountStore<'a, S: SecretStore> {
 
 impl<'a, S: SecretStore> AccountStore<'a, S> {
     pub fn new(file: &Path, secrets: &'a S) -> Self {
-        Self { file: file.to_path_buf(), secrets }
+        Self {
+            file: file.to_path_buf(),
+            secrets,
+        }
     }
 
     pub fn list(&self) -> Result<Vec<Account>, ForgeError> {
@@ -59,7 +62,11 @@ impl<'a, S: SecretStore> AccountStore<'a, S> {
         let account = Account::new(kind, base_url, &account_id(&probe, &user.login));
 
         self.secrets.set(&secret_key(&account.id), token.trim())?;
-        let mut accounts: Vec<_> = self.list()?.into_iter().filter(|a| a.id != account.id).collect();
+        let mut accounts: Vec<_> = self
+            .list()?
+            .into_iter()
+            .filter(|a| a.id != account.id)
+            .collect();
         accounts.push(account.clone());
         self.save(&accounts)?;
         Ok(AddedAccount { account, user })

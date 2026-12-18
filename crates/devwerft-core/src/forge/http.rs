@@ -36,7 +36,8 @@ pub trait HttpClient {
     fn send(&self, request: HttpRequest) -> Result<HttpResponse, ForgeError>;
 }
 
-/// Echter HTTP-Client (rustls, 30 s Timeout). HTTP-Fehlerstatus werden nicht
+/// Echter HTTP-Client (rustls mit den Zertifikaten des Betriebssystems, damit
+/// auch selbst gehostete Dienste mit eigener CA funktionieren; 30 s Timeout). HTTP-Fehlerstatus werden nicht
 /// als Fehler behandelt, damit der Adapter sie auswerten kann.
 pub struct UreqClient {
     agent: ureq::Agent,
@@ -47,8 +48,15 @@ impl Default for UreqClient {
         let config = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(30)))
             .http_status_as_error(false)
+            .tls_config(
+                ureq::tls::TlsConfig::builder()
+                    .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                    .build(),
+            )
             .build();
-        Self { agent: config.into() }
+        Self {
+            agent: config.into(),
+        }
     }
 }
 

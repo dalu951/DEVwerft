@@ -29,7 +29,10 @@ struct StaticHttp(u16, &'static str);
 
 impl HttpClient for StaticHttp {
     fn send(&self, _: HttpRequest) -> Result<HttpResponse, ForgeError> {
-        Ok(HttpResponse { status: self.0, body: self.1.to_string() })
+        Ok(HttpResponse {
+            status: self.0,
+            body: self.1.to_string(),
+        })
     }
 }
 
@@ -76,8 +79,22 @@ fn gitea_konto_traegt_den_host_in_der_id_und_ersetzt_doppelte() {
     let store = AccountStore::new(&dir.path().join("a.json"), &secrets);
     let http = StaticHttp(200, r#"{"login":"daniel"}"#);
 
-    store.add(ForgeKind::Gitea, Some("https://git.example.org/".into()), "t1", &http).unwrap();
-    let again = store.add(ForgeKind::Gitea, Some("https://git.example.org".into()), "t2", &http).unwrap();
+    store
+        .add(
+            ForgeKind::Gitea,
+            Some("https://git.example.org/".into()),
+            "t1",
+            &http,
+        )
+        .unwrap();
+    let again = store
+        .add(
+            ForgeKind::Gitea,
+            Some("https://git.example.org".into()),
+            "t2",
+            &http,
+        )
+        .unwrap();
 
     assert_eq!(again.account.id, "git.example.org/daniel");
     assert_eq!(store.list().unwrap().len(), 1);
@@ -90,7 +107,12 @@ fn entfernen_loescht_auch_das_token() {
     let secrets = MemorySecrets::default();
     let store = AccountStore::new(&dir.path().join("a.json"), &secrets);
     let added = store
-        .add(ForgeKind::GitHub, None, "t", &StaticHttp(200, r#"{"login":"x"}"#))
+        .add(
+            ForgeKind::GitHub,
+            None,
+            "t",
+            &StaticHttp(200, r#"{"login":"x"}"#),
+        )
         .unwrap();
 
     store.remove(&added.account.id).unwrap();

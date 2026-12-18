@@ -17,8 +17,16 @@ const USER_AGENT: &str = concat!("Devwerft/", env!("CARGO_PKG_VERSION"));
 pub trait Forge {
     fn current_user(&self) -> Result<ForgeUser, ForgeError>;
     fn list_repos(&self) -> Result<Vec<ForgeRepo>, ForgeError>;
-    fn list_pull_requests(&self, repo: &str, state: PrState) -> Result<Vec<PullRequest>, ForgeError>;
-    fn create_pull_request(&self, repo: &str, pr: &NewPullRequest) -> Result<PullRequest, ForgeError>;
+    fn list_pull_requests(
+        &self,
+        repo: &str,
+        state: PrState,
+    ) -> Result<Vec<PullRequest>, ForgeError>;
+    fn create_pull_request(
+        &self,
+        repo: &str,
+        pr: &NewPullRequest,
+    ) -> Result<PullRequest, ForgeError>;
 }
 
 /// Erstellt den passenden Adapter für ein Konto.
@@ -43,7 +51,12 @@ pub fn client_for<'a, H: HttpClient>(
         Dialect::GitHub => format!("Bearer {token}"),
         Dialect::Gitea => format!("token {token}"),
     };
-    Ok(Box::new(RestForge { api_base, auth, dialect, http }))
+    Ok(Box::new(RestForge {
+        api_base,
+        auth,
+        dialect,
+        http,
+    }))
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -71,7 +84,10 @@ struct RestForge<'a, H: HttpClient> {
 impl<H: HttpClient> Forge for RestForge<'_, H> {
     fn current_user(&self) -> Result<ForgeUser, ForgeError> {
         let raw: RawUser = self.get("/user")?;
-        Ok(ForgeUser { login: raw.login, name: raw.name.or(raw.full_name).filter(|n| !n.is_empty()) })
+        Ok(ForgeUser {
+            login: raw.login,
+            name: raw.name.or(raw.full_name).filter(|n| !n.is_empty()),
+        })
     }
 
     fn list_repos(&self) -> Result<Vec<ForgeRepo>, ForgeError> {
@@ -79,10 +95,17 @@ impl<H: HttpClient> Forge for RestForge<'_, H> {
             Dialect::GitHub => "&sort=updated",
             Dialect::Gitea => "",
         };
-        self.get(&format!("/user/repos?{}={PAGE_SIZE}{sort}", self.dialect.page_param()))
+        self.get(&format!(
+            "/user/repos?{}={PAGE_SIZE}{sort}",
+            self.dialect.page_param()
+        ))
     }
 
-    fn list_pull_requests(&self, repo: &str, state: PrState) -> Result<Vec<PullRequest>, ForgeError> {
+    fn list_pull_requests(
+        &self,
+        repo: &str,
+        state: PrState,
+    ) -> Result<Vec<PullRequest>, ForgeError> {
         let repo = checked_repo(repo)?;
         let path = format!(
             "/repos/{repo}/pulls?state={}&{}={PAGE_SIZE}",
@@ -93,9 +116,14 @@ impl<H: HttpClient> Forge for RestForge<'_, H> {
         Ok(raw.into_iter().map(RawPull::into_pull).collect())
     }
 
-    fn create_pull_request(&self, repo: &str, pr: &NewPullRequest) -> Result<PullRequest, ForgeError> {
+    fn create_pull_request(
+        &self,
+        repo: &str,
+        pr: &NewPullRequest,
+    ) -> Result<PullRequest, ForgeError> {
         let repo = checked_repo(repo)?;
-        let body = serde_json::to_string(pr).map_err(|e| ForgeError::InvalidConfig(e.to_string()))?;
+        let body =
+            serde_json::to_string(pr).map_err(|e| ForgeError::InvalidConfig(e.to_string()))?;
         let raw: RawPull = self.send(Method::Post, &format!("/repos/{repo}/pulls"), Some(body))?;
         Ok(raw.into_pull())
     }
@@ -121,13 +149,21 @@ impl<H: HttpClient> RestForge<'_, H> {
             headers.push(("Content-Type".to_string(), "application/json".to_string()));
         }
         let url = format!("{}{path}", self.api_base);
-        let response = self.http.send(HttpRequest { method, url, headers, body })?;
+        let response = self.http.send(HttpRequest {
+            method,
+            url,
+            headers,
+            body,
+        })?;
         match response.status {
             200..=299 => serde_json::from_str(&response.body)
                 .map_err(|e| ForgeError::InvalidResponse(e.to_string())),
             401 => Err(ForgeError::Unauthorized),
             404 => Err(ForgeError::NotFound),
-            status => Err(ForgeError::Api { status, message: error_message(&response.body) }),
+            status => Err(ForgeError::Api {
+                status,
+                message: error_message(&response.body),
+            }),
         }
     }
 }
@@ -147,11 +183,17 @@ fn checked_base(base: &str) -> Result<String, ForgeError> {
     let base = base.trim().trim_end_matches('/');
     let local = ["http://localhost", "http://127.0.0.1", "http://[::1]"]
         .iter()
-        .any(|prefix| base == *prefix || base.starts_with(&format!("{prefix}:")) || base.starts_with(&format!("{prefix}/")));
+        .any(|prefix| {
+            base == *prefix
+                || base.starts_with(&format!("{prefix}:"))
+                || base.starts_with(&format!("{prefix}/"))
+        });
     if base.starts_with("https://") || local {
         Ok(base.to_string())
     } else {
-        Err(ForgeError::InvalidConfig(format!("Nur https:// ist erlaubt: {base}")))
+        Err(ForgeError::InvalidConfig(format!(
+            "Nur https:// ist erlaubt: {base}"
+        )))
     }
 }
 
@@ -161,12 +203,15 @@ fn checked_repo(repo: &str) -> Result<&str, ForgeError> {
         !p.is_empty()
             && p != "."
             && p != ".."
-            && p.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+            && p.chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
     };
     let mut parts = repo.split('/');
     match (parts.next(), parts.next(), parts.next()) {
         (Some(owner), Some(name), None) if ok_part(owner) && ok_part(name) => Ok(repo),
-        _ => Err(ForgeError::InvalidConfig(format!("Ungültiger Repository-Name: {repo}"))),
+        _ => Err(ForgeError::InvalidConfig(format!(
+            "Ungültiger Repository-Name: {repo}"
+        ))),
     }
 }
 

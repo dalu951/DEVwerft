@@ -4,8 +4,8 @@
 use std::path::PathBuf;
 
 use devwerft_core::forge::{
-    Account, AccountStore, AddedAccount, ForgeError, ForgeKind, ForgeRepo, NewPullRequest,
-    PrState, PullRequest, SecretStore, UreqClient, client_for,
+    Account, AccountStore, AddedAccount, ForgeError, ForgeKind, ForgeRepo, NewPullRequest, PrState,
+    PullRequest, SecretStore, UreqClient, client_for,
 };
 use tauri::{AppHandle, Manager};
 
@@ -22,7 +22,7 @@ impl Keyring {
 }
 
 fn keyring_error(err: keyring::Error) -> ForgeError {
-    ForgeError::InvalidConfig(format!("Schlüsselbund nicht verfügbar: {err}"))
+    ForgeError::Keychain(err.to_string())
 }
 
 impl SecretStore for Keyring {
@@ -109,7 +109,10 @@ pub async fn forge_pull_requests(
     repo: String,
     state: PrState,
 ) -> Result<Vec<PullRequest>, String> {
-    with_forge(app, account_id, move |forge| forge.list_pull_requests(&repo, state)).await
+    with_forge(app, account_id, move |forge| {
+        forge.list_pull_requests(&repo, state)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -119,5 +122,8 @@ pub async fn forge_create_pull_request(
     repo: String,
     pr: NewPullRequest,
 ) -> Result<PullRequest, String> {
-    with_forge(app, account_id, move |forge| forge.create_pull_request(&repo, &pr)).await
+    with_forge(app, account_id, move |forge| {
+        forge.create_pull_request(&repo, &pr)
+    })
+    .await
 }

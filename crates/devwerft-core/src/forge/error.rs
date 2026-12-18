@@ -12,6 +12,8 @@ pub enum ForgeError {
     Api { status: u16, message: String },
     #[error("Netzwerkfehler: {0}")]
     Network(String),
+    #[error("Der Schlüsselbund des Systems ist nicht erreichbar ({0}). Ist er entsperrt?")]
+    Keychain(String),
     #[error("Unerwartete Antwort: {0}")]
     InvalidResponse(String),
 }
