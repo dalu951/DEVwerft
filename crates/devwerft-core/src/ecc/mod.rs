@@ -1,11 +1,16 @@
 //! ECC-Manager: erkennt Node.js und ECC und liest den Doctor-Bericht von
 //! `ecc-universal`. Devwerft baut ECC nicht nach (ADR-0003), sondern wertet nur
-//! die offiziellen Werkzeuge aus.
+//! die offiziellen Werkzeuge aus. Der Skill-Browser installiert und entfernt
+//! Skills ebenfalls nur über `ecc-universal` (ADR-0007).
 
 mod manager;
 mod report;
 mod runner;
+mod skills;
 
 pub use manager::{EccManager, EccState, EccStatus, Health, NodeState, TargetStatus};
 pub use report::{DoctorIssue, DoctorReport};
 pub use runner::{CommandOutput, CommandRunner, RunError, SystemRunner};
+pub use skills::{
+    HOME_TARGETS, RemovalPlan, Skill, SkillBrowser, SkillError, SkillOverview, locate_package_root,
+};
