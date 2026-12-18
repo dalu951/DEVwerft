@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/forge/types.rs
-export type ForgeKind = "git-hub" | "gitea" | "gitlab" | "bitbucket";
+export type ForgeKind = "git-hub" | "gitea" | "gitlab" | "bitbucket" | "azure-devops";
 export type PrState = "open" | "closed" | "all";
 
 export interface Account {
@@ -48,6 +48,7 @@ export const kindName: Record<ForgeKind, string> = {
   gitea: "Gitea / Forgejo",
   gitlab: "GitLab",
   bitbucket: "Bitbucket",
+  "azure-devops": "Azure DevOps",
 };
 
 /** Was das Verbinden-Formular je Dienst abfragt. */
@@ -98,6 +99,15 @@ export const kindForm: Record<ForgeKind, KindForm> = {
     addressRequired: false,
     needsEmail: true,
     tokenHint: "API-Token deines Atlassian-Kontos mit Lese- und Schreibrechten für Repositories und Pull Requests.",
+    prName: "Pull Requests",
+    prShort: "PR",
+  },
+  "azure-devops": {
+    addressLabel: "Adresse der Organisation",
+    addressPlaceholder: "https://dev.azure.com/deine-organisation",
+    addressRequired: true,
+    needsEmail: false,
+    tokenHint: "Persönliches Zugangstoken (PAT) mit dem Bereich „Code: Lesen und Schreiben“.",
     prName: "Pull Requests",
     prShort: "PR",
   },

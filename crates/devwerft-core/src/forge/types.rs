@@ -10,6 +10,9 @@ pub enum ForgeKind {
     GitLab,
     /// Bitbucket Cloud (bitbucket.org).
     Bitbucket,
+    /// Azure DevOps Services und Azure DevOps Server.
+    #[serde(rename = "azure-devops")]
+    AzureDevOps,
 }
 
 /// Ein verbundenes Konto. Das Token liegt nie hier, sondern im Schlüsselbund.

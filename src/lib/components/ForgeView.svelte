@@ -135,6 +135,7 @@
         <option value="gitlab">GitLab</option>
         <option value="gitea">Gitea / Forgejo</option>
         <option value="bitbucket">Bitbucket</option>
+        <option value="azure-devops">Azure DevOps</option>
       </select>
     </label>
     {#if form.addressLabel}
@@ -167,7 +168,7 @@
       <ul class="files">
         {#each accounts as account (account.id)}
           <li class:selected={account.id === activeId}>
-            <button class="file-btn" onclick={() => run(() => selectAccount(account.id))}>
+            <button class="file-btn" title={account.id} onclick={() => run(() => selectAccount(account.id))}>
               <span class="name">{account.id}</span>
               <span class="kind">{kindName[account.kind]}</span>
             </button>

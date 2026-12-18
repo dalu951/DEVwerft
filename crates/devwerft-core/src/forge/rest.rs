@@ -60,6 +60,9 @@ impl<'a, H: HttpClient> Rest<'a, H> {
             body,
         })?;
         match response.status {
+            // Azure DevOps antwortet auf ein ungültiges Token mit 203 und einer
+            // HTML-Anmeldeseite statt mit 401.
+            203 => Err(ForgeError::Unauthorized),
             200..=299 => serde_json::from_str(&response.body)
                 .map_err(|e| ForgeError::InvalidResponse(e.to_string())),
             401 => Err(ForgeError::Unauthorized),
