@@ -102,3 +102,19 @@ pub struct NewPullRequest {
     pub base: String,
     pub body: String,
 }
+
+/// Ein offenes Issue oder ein Pull/Merge Request, für das Sortieren.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Issue {
+    pub number: u64,
+    pub title: String,
+    pub body: String,
+    pub labels: Vec<String>,
+    pub author: String,
+    /// Letzte Änderung als RFC-3339-Zeitstempel.
+    pub updated_at: String,
+    pub comments: u64,
+    pub is_pull_request: bool,
+    pub draft: bool,
+    pub html_url: String,
+}

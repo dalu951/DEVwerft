@@ -39,6 +39,26 @@ impl<'a, H: HttpClient> Rest<'a, H> {
         self.send(Method::Post, path, Some(body))
     }
 
+    pub(crate) fn patch<B: Serialize, T: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: &B,
+    ) -> Result<T, ForgeError> {
+        let body =
+            serde_json::to_string(body).map_err(|e| ForgeError::InvalidConfig(e.to_string()))?;
+        self.send(Method::Patch, path, Some(body))
+    }
+
+    pub(crate) fn put<B: Serialize, T: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: &B,
+    ) -> Result<T, ForgeError> {
+        let body =
+            serde_json::to_string(body).map_err(|e| ForgeError::InvalidConfig(e.to_string()))?;
+        self.send(Method::Put, path, Some(body))
+    }
+
     fn send<T: DeserializeOwned>(
         &self,
         method: Method,

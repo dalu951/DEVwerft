@@ -6,6 +6,8 @@ use super::error::ForgeError;
 pub enum Method {
     Get,
     Post,
+    Patch,
+    Put,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -70,8 +72,12 @@ impl HttpClient for UreqClient {
                 }
                 call.call()
             }
-            Method::Post => {
-                let mut call = self.agent.post(&request.url);
+            Method::Post | Method::Patch | Method::Put => {
+                let mut call = match request.method {
+                    Method::Patch => self.agent.patch(&request.url),
+                    Method::Put => self.agent.put(&request.url),
+                    _ => self.agent.post(&request.url),
+                };
                 for (key, value) in &request.headers {
                     call = call.header(key, value);
                 }

@@ -182,3 +182,38 @@ export const releases = {
   plan: (repo: string) => invoke<ReleaseView>("care_release_plan", { repo }),
   create: (repo: string, tag: string) => invoke<ReleaseOutcome>("care_release_create", { repo, tag }),
 };
+
+// Issues und Pull Requests
+export interface Issue {
+  number: number;
+  title: string;
+  body: string;
+  labels: string[];
+  author: string;
+  updated_at: string;
+  comments: number;
+  is_pull_request: boolean;
+  draft: boolean;
+  html_url: string;
+}
+
+export interface TriageItem {
+  issue: Issue;
+  suggested_labels: string[];
+  stale: boolean;
+  idle_days: number;
+}
+
+export interface TriageReport {
+  account: string;
+  repo: string;
+  items: TriageItem[];
+}
+
+export const triage = {
+  load: (repo: string, staleDays = 60) => invoke<TriageReport>("care_triage", { repo, staleDays }),
+  label: (repo: string, number: number, isPullRequest: boolean, labels: string[]) =>
+    invoke<void>("care_triage_label", { repo, number, isPullRequest, labels }),
+  close: (repo: string, number: number, isPullRequest: boolean, comment: string) =>
+    invoke<void>("care_triage_close", { repo, number, isPullRequest, comment }),
+};
