@@ -1,4 +1,5 @@
 pub mod ecc;
+pub mod forge;
 pub mod git;
 pub mod sessions;
 pub mod setup;
