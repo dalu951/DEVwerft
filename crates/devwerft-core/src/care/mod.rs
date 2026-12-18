@@ -4,6 +4,7 @@
 mod ci;
 mod deps;
 mod ecosystem;
+mod publish;
 mod release;
 mod security;
 mod tool;
@@ -12,9 +13,10 @@ mod triage;
 pub use ci::{CiFile, CiSystem, ForgeFlavor, dependency_ci, security_ci};
 pub use deps::{DepsError, Outdated, UpdateKind, UpdateOutcome, check_outdated, update_all};
 pub use ecosystem::{Ecosystem, Project, detect_projects};
+pub use publish::{GitAuth, GitPush, SystemGit, push_release};
 pub use release::{
     Bump, ChangeEntry, ChangeGroup, ReleaseError, ReleaseOutcome, ReleasePlan, Version,
-    create_release, plan_release, release_notes,
+    create_release, latest_release_tag, plan_release, release_notes,
 };
 pub use security::{
     LockedPackage, SecretFinding, Severity, Vulnerability, find_secrets, find_vulnerabilities,

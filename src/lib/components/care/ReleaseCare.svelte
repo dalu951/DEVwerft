@@ -38,8 +38,17 @@
     const tag = plan.tag;
     run(async () => {
       const outcome = await releases.create(repo, tag);
-      notice = `${outcome.tag} ist erstellt: Changelog und Versionsnummern committet, Tag gesetzt. Beides liegt lokal, bis du es zum Dienst überträgst.`;
+      notice = `${outcome.tag} ist erstellt: Changelog und Versionsnummern committet, Tag gesetzt. Mit „Veröffentlichen“ geht beides zum Dienst.`;
       await load();
+    });
+  }
+
+  function publish() {
+    run(async () => {
+      const outcome = await releases.publish(repo);
+      notice = outcome.release_url
+        ? `${outcome.tag} ist veröffentlicht: ${outcome.release_url}`
+        : `${outcome.tag} und ${outcome.branch} sind übertragen. ${outcome.note ?? ""}`;
     });
   }
 
@@ -49,9 +58,19 @@
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
+{#if view?.latest && !plan}
+  <section class="card publish">
+    <div>
+      <strong>{view.latest} veröffentlichen</strong>
+      <p class="muted">Überträgt den aktuellen Branch und den Tag zu „origin“ und legt beim Dienst eine Release-Seite mit dem Changelog an.</p>
+    </div>
+    <button class="secondary" onclick={publish} disabled={busy}>Veröffentlichen</button>
+  </section>
+{/if}
+
 {#if view && !plan}
   <section class="card empty">
-    <p><strong>Nichts zu veröffentlichen</strong></p>
+    <p><strong>Kein neues Release nötig</strong></p>
     <p class="muted">{view.message}</p>
     <button class="secondary" onclick={() => run(load)} disabled={busy}>Neu prüfen</button>
   </section>
@@ -103,6 +122,9 @@
 {/if}
 
 <style>
+  .publish { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin-bottom: 16px; padding: 14px 20px; }
+  .publish p { margin: 2px 0 0; }
+  .publish button { white-space: nowrap; }
   .summary { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
   .summary p { margin: 4px 0 0; }
   .version { font-size: 28px; font-weight: 600; letter-spacing: -0.01em; margin: 2px 0; }

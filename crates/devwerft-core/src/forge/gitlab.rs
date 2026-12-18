@@ -8,7 +8,7 @@ use super::client::{Forge, checked_path};
 use super::error::ForgeError;
 use super::http::HttpClient;
 use super::rest::Rest;
-use super::types::{ForgeRepo, ForgeUser, Issue, NewPullRequest, PrState, PullRequest};
+use super::types::{ForgeRepo, ForgeUser, Issue, NewPullRequest, NewRelease, PrState, PullRequest};
 
 const PAGE_SIZE: u32 = 50;
 
@@ -128,6 +128,19 @@ impl<H: HttpClient> Forge for GitLab<'_, H> {
         }
         let _: Value = self.rest.put(&path, &json!({ "state_event": "close" }))?;
         Ok(())
+    }
+
+    fn create_release(&self, repo: &str, release: &NewRelease) -> Result<String, ForgeError> {
+        let id = project_id(repo)?;
+        let created: Value = self.rest.post(
+            &format!("/projects/{id}/releases"),
+            &json!({ "tag_name": release.tag, "name": release.name, "description": release.body }),
+        )?;
+        Ok(created
+            .pointer("/_links/self")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string())
     }
 }
 

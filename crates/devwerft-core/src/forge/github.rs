@@ -8,7 +8,7 @@ use super::client::{Forge, checked_repo};
 use super::error::ForgeError;
 use super::http::HttpClient;
 use super::rest::Rest;
-use super::types::{ForgeRepo, ForgeUser, Issue, NewPullRequest, PrState, PullRequest};
+use super::types::{ForgeRepo, ForgeUser, Issue, NewPullRequest, NewRelease, PrState, PullRequest};
 
 const PAGE_SIZE: u32 = 50;
 
@@ -145,6 +145,15 @@ impl<H: HttpClient> Forge for GitHubLike<'_, H> {
             &json!({ "state": "closed" }),
         )?;
         Ok(())
+    }
+
+    fn create_release(&self, repo: &str, release: &NewRelease) -> Result<String, ForgeError> {
+        let repo = checked_repo(repo)?;
+        let created: Value = self.rest.post(
+            &format!("/repos/{repo}/releases"),
+            &json!({ "tag_name": release.tag, "name": release.name, "body": release.body }),
+        )?;
+        Ok(created["html_url"].as_str().unwrap_or_default().to_string())
     }
 }
 

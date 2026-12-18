@@ -143,6 +143,16 @@ pub struct ReleaseOutcome {
     pub files: Vec<String>,
 }
 
+/// Der höchste Versions-Tag im Repository.
+pub fn latest_release_tag(repo: &Repo) -> Result<Option<String>, GitError> {
+    Ok(repo
+        .tags()?
+        .into_iter()
+        .filter_map(|tag| Version::parse(&tag.name).map(|v| (v, tag.name)))
+        .max_by(|(a, _), (b, _)| a.cmp(b))
+        .map(|(_, name)| name))
+}
+
 /// Bestimmt das nächste Release. `date` im Format `JJJJ-MM-TT`.
 pub fn plan_release(repo: &Repo, date: &str) -> Result<ReleasePlan, ReleaseError> {
     let root = repo.info()?.root;

@@ -118,3 +118,11 @@ pub struct Issue {
     pub draft: bool,
     pub html_url: String,
 }
+
+/// Ein Release beim Dienst zu einem vorhandenen Tag.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewRelease {
+    pub tag: String,
+    pub name: String,
+    pub body: String,
+}

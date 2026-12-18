@@ -4,13 +4,15 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use devwerft_core::care::{
-    CiFile, CiSystem, ForgeFlavor, Outdated, Project, ReleaseError, ReleaseOutcome, ReleasePlan,
-    SecretFinding, SystemDirRunner, TriageItem, UpdateOutcome, Vulnerability, account_for_remote,
-    check_outdated, create_release, dependency_ci, detect_projects, find_secrets,
-    find_vulnerabilities, locked_packages, parse_remote, plan_release, security_ci, triage,
-    update_all,
+    CiFile, CiSystem, ForgeFlavor, GitAuth, Outdated, Project, ReleaseError, ReleaseOutcome,
+    ReleasePlan, SecretFinding, SystemDirRunner, SystemGit, TriageItem, UpdateOutcome,
+    Vulnerability, account_for_remote, check_outdated, create_release, dependency_ci,
+    detect_projects, find_secrets, find_vulnerabilities, latest_release_tag, locked_packages,
+    parse_remote, plan_release, push_release, release_notes, security_ci, triage, update_all,
 };
-use devwerft_core::forge::{Account, AccountStore, Forge, ForgeError, UreqClient, client_for};
+use devwerft_core::forge::{
+    Account, AccountStore, Forge, ForgeError, NewRelease, UreqClient, client_for,
+};
 use tauri::AppHandle;
 
 use super::forge::{Keyring, accounts_file};
@@ -294,6 +296,8 @@ mod tests {
 #[derive(Debug, Serialize)]
 pub struct ReleaseView {
     pub plan: Option<ReleasePlan>,
+    /// Neuester Versions-Tag, zum Veröffentlichen.
+    pub latest: Option<String>,
     /// Grund, warum es gerade kein Release gibt.
     pub message: Option<String>,
 }
@@ -302,13 +306,16 @@ pub struct ReleaseView {
 pub async fn care_release_plan(repo: String) -> Result<ReleaseView, String> {
     blocking(move || {
         let repo = Repo::open(&PathBuf::from(repo)).map_err(|e| e.to_string())?;
+        let latest = latest_release_tag(&repo).map_err(|e| e.to_string())?;
         Ok::<_, String>(match plan_release(&repo, &today()) {
             Ok(plan) => ReleaseView {
                 plan: Some(plan),
+                latest,
                 message: None,
             },
             Err(err @ ReleaseError::NothingToRelease(_)) => ReleaseView {
                 plan: None,
+                latest,
                 message: Some(err.to_string()),
             },
             Err(err) => return Err(err.to_string()),
@@ -407,6 +414,99 @@ pub async fn care_triage_close(
 ) -> Result<(), String> {
     with_remote_forge(app, repo, move |forge, _, path| {
         forge.close_with_comment(path, number, is_pull_request, &comment)
+    })
+    .await
+}
+
+#[derive(Debug, Serialize)]
+pub struct PublishOutcome {
+    pub tag: String,
+    pub branch: String,
+    /// Adresse der Release-Seite beim Dienst, falls angelegt.
+    pub release_url: Option<String>,
+    /// Hinweis, wenn der Push klappte, die Release-Seite aber nicht.
+    pub note: Option<String>,
+}
+
+/// Überträgt Branch und neuesten Versions-Tag zu `origin` und legt, wo der Dienst
+/// es kann, eine Release-Seite mit dem Changelog-Abschnitt an.
+#[tauri::command]
+pub async fn care_release_publish(app: AppHandle, repo: String) -> Result<PublishOutcome, String> {
+    let file = accounts_file(&app)?;
+    blocking(move || {
+        let git = Repo::open(&PathBuf::from(&repo)).map_err(|e| e.to_string())?;
+        let info = git.info().map_err(|e| e.to_string())?;
+        let branch = info
+            .head_branch
+            .ok_or_else(|| "Kein aktueller Branch (losgelöster HEAD).".to_string())?;
+        let tag = latest_release_tag(&git)
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| "Es gibt noch keinen Versions-Tag.".to_string())?;
+        let url = git
+            .remote_url("origin")
+            .ok_or_else(|| "Das Repository hat kein Remote „origin“.".to_string())?;
+
+        let account = remote_account(&file, &repo).ok();
+        let https = url.starts_with("https://") || url.starts_with("http://");
+        let auth = match (&account, https) {
+            (Some((account, token, _)), true) => {
+                let login = account.id.rsplit('/').next().unwrap_or_default();
+                Some(GitAuth::for_account(account.kind, login, token))
+            }
+            _ => None,
+        };
+        push_release(
+            &SystemGit,
+            &info.root,
+            "origin",
+            &branch,
+            &tag,
+            auth.as_ref(),
+        )?;
+
+        let (release_url, note) = match account {
+            None => (
+                None,
+                Some("Für eine Release-Seite verbinde das Konto unter „Dienste“.".to_string()),
+            ),
+            Some((account, token, path)) => {
+                let changelog =
+                    std::fs::read_to_string(info.root.join("CHANGELOG.md")).unwrap_or_default();
+                let release = NewRelease {
+                    tag: tag.clone(),
+                    name: tag.clone(),
+                    body: release_notes(&changelog, &tag).unwrap_or_default(),
+                };
+                let http = UreqClient::default();
+                let attempt = || {
+                    client_for(&account, &token, &http)
+                        .and_then(|f| f.create_release(&path, &release))
+                };
+                // Nach dem allerersten Push hält mancher Dienst (z. B. Gitea)
+                // das Repository noch kurz für leer, daher ein zweiter Versuch.
+                let result = match attempt() {
+                    Err(ForgeError::Api { .. }) => {
+                        std::thread::sleep(std::time::Duration::from_secs(2));
+                        attempt()
+                    }
+                    other => other,
+                };
+                match result {
+                    Ok(url) => (Some(url).filter(|u| !u.is_empty()), None),
+                    Err(ForgeError::Unsupported(_)) => (
+                        None,
+                        Some("Dieser Dienst hat keine Release-Seiten, der Tag genügt.".to_string()),
+                    ),
+                    Err(err) => (None, Some(format!("Die Release-Seite fehlt noch: {err}"))),
+                }
+            }
+        };
+        Ok::<_, String>(PublishOutcome {
+            tag,
+            branch,
+            release_url,
+            note,
+        })
     })
     .await
 }
