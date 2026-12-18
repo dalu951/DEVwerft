@@ -31,6 +31,51 @@ pub fn dependency_ci(projects: &[Project], flavor: ForgeFlavor, has_workflows: b
     }
 }
 
+/// CI-System für den Sicherheits-Scan.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CiSystem {
+    /// GitHub Actions sowie Gitea und Forgejo Actions (gleiche Syntax, beide lesen `.github/workflows`).
+    Actions,
+    GitLab,
+}
+
+const OSV: &str = "go run github.com/google/osv-scanner/v2/cmd/osv-scanner@latest scan source -r .";
+const GITLEAKS: &str = "go run github.com/zricethezav/gitleaks/v8@latest git --redact -v .";
+
+/// Wöchentlicher und bei jedem PR laufender Sicherheits-Scan: Schwachstellen
+/// mit OSV-Scanner, Geheimnisse im gesamten Verlauf mit gitleaks.
+pub fn security_ci(system: CiSystem) -> CiFile {
+    match system {
+        CiSystem::Actions => CiFile {
+            path: ".github/workflows/sicherheit.yml".to_string(),
+            content: format!(
+                "# Von Devwerft erzeugt: Sicherheits-Scan bei jedem PR und jeden Montag.\n\
+                 name: Sicherheit\n\
+                 on:\n  push:\n    branches: [main]\n  pull_request:\n  schedule:\n    - cron: \"0 5 * * 1\"\n\
+                 permissions:\n  contents: read\n\
+                 jobs:\n  scan:\n    runs-on: ubuntu-latest\n    steps:\n\
+                 \x20     - uses: actions/checkout@v4\n        with:\n          fetch-depth: 0\n\
+                 \x20     - uses: actions/setup-go@v5\n        with:\n          go-version: stable\n\
+                 \x20     - name: Schwachstellen in Abhängigkeiten\n        run: {OSV}\n\
+                 \x20     - name: Zugangsdaten im Verlauf\n        run: {GITLEAKS}\n"
+            ),
+        },
+        CiSystem::GitLab => CiFile {
+            path: ".gitlab/sicherheit.yml".to_string(),
+            content: format!(
+                "# Von Devwerft erzeugt. Einbinden in .gitlab-ci.yml mit:\n\
+                 #   include:\n#     - local: .gitlab/sicherheit.yml\n\
+                 sicherheit:\n  image: golang:latest\n  variables:\n    GIT_DEPTH: \"0\"\n\
+                 \x20 rules:\n    - if: $CI_PIPELINE_SOURCE == \"merge_request_event\"\n\
+                 \x20   - if: $CI_PIPELINE_SOURCE == \"schedule\"\n\
+                 \x20   - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH\n\
+                 \x20 script:\n    - {OSV}\n    - {GITLEAKS}\n"
+            ),
+        },
+    }
+}
+
 fn dependabot(projects: &[Project], has_workflows: bool) -> CiFile {
     let mut entries: BTreeSet<(&str, String)> = projects
         .iter()
@@ -118,6 +163,30 @@ mod tests {
         );
         assert!(file.content.contains("github-actions"));
         assert_eq!(file.content.matches("package-ecosystem").count(), 4);
+    }
+
+    #[test]
+    fn sicherheits_workflow_fuer_actions() {
+        let file = security_ci(CiSystem::Actions);
+        assert_eq!(file.path, ".github/workflows/sicherheit.yml");
+        assert!(file.content.contains("fetch-depth: 0"));
+        assert!(file.content.contains("osv-scanner"));
+        assert!(file.content.contains("gitleaks"));
+        assert!(
+            file.content
+                .contains("\n      - uses: actions/checkout@v4\n")
+        );
+    }
+
+    #[test]
+    fn sicherheits_job_fuer_gitlab() {
+        let file = security_ci(CiSystem::GitLab);
+        assert_eq!(file.path, ".gitlab/sicherheit.yml");
+        assert!(file.content.contains("\n  script:\n    - go run"));
+        assert!(
+            file.content
+                .contains("\n    - if: $CI_PIPELINE_SOURCE == \"schedule\"\n")
+        );
     }
 
     #[test]
