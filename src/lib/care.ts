@@ -155,6 +155,7 @@ export interface ReleasePlan {
 
 export interface ReleaseView {
   plan: ReleasePlan | null;
+  latest: string | null;
   message: string | null;
 }
 
@@ -162,6 +163,13 @@ export interface ReleaseOutcome {
   tag: string;
   commit: string;
   files: string[];
+}
+
+export interface PublishOutcome {
+  tag: string;
+  branch: string;
+  release_url: string | null;
+  note: string | null;
 }
 
 export const bumpLabel: Record<Bump, string> = {
@@ -181,6 +189,7 @@ export const groupLabel: Record<ChangeGroup, string> = {
 export const releases = {
   plan: (repo: string) => invoke<ReleaseView>("care_release_plan", { repo }),
   create: (repo: string, tag: string) => invoke<ReleaseOutcome>("care_release_create", { repo, tag }),
+  publish: (repo: string) => invoke<PublishOutcome>("care_release_publish", { repo }),
 };
 
 // Issues und Pull Requests

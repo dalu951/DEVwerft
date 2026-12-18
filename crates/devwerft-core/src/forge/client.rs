@@ -7,7 +7,8 @@ use super::github::{Dialect, GitHubLike};
 use super::gitlab::GitLab;
 use super::http::HttpClient;
 use super::types::{
-    Account, ForgeKind, ForgeRepo, ForgeUser, Issue, NewPullRequest, PrState, PullRequest,
+    Account, ForgeKind, ForgeRepo, ForgeUser, Issue, NewPullRequest, NewRelease, PrState,
+    PullRequest,
 };
 
 /// Gemeinsame Schnittstelle aller Anbieter.
@@ -50,6 +51,11 @@ pub trait Forge {
         _comment: &str,
     ) -> Result<(), ForgeError> {
         Err(ForgeError::Unsupported("Schließen"))
+    }
+
+    /// Legt ein Release zu einem schon übertragenen Tag an und gibt dessen Adresse zurück.
+    fn create_release(&self, _repo: &str, _release: &NewRelease) -> Result<String, ForgeError> {
+        Err(ForgeError::Unsupported("Release-Seiten"))
     }
 }
 

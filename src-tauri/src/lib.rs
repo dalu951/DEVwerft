@@ -46,6 +46,7 @@ pub fn run() {
             care::care_security_ci_write,
             care::care_release_plan,
             care::care_release_create,
+            care::care_release_publish,
             care::care_triage,
             care::care_triage_label,
             care::care_triage_close,
