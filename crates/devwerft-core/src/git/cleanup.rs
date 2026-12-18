@@ -155,6 +155,32 @@ impl Repo {
         Ok(())
     }
 
+    /// Verwirft alle Änderungen an versionierten Dateien, wechselt zurück auf
+    /// `back_to` und löscht `branch`. Für fehlgeschlagene automatische Pflege.
+    pub fn abandon_branch(&self, branch: &str, back_to: &str) -> Result<(), GitError> {
+        let target = self
+            .inner
+            .find_branch(back_to, BranchType::Local)
+            .map_err(|_| GitError::BranchNotFound(back_to.to_string()))?;
+        let refname = target
+            .get()
+            .name()
+            .map_err(|_| GitError::InvalidName(back_to.to_string()))?
+            .to_string();
+        let tree = target.get().peel_to_tree()?;
+        let mut checkout = git2::build::CheckoutBuilder::new();
+        checkout.force();
+        self.inner
+            .checkout_tree(tree.as_object(), Some(&mut checkout))?;
+        self.inner.set_head(&refname)?;
+        if back_to != branch
+            && let Ok(mut doomed) = self.inner.find_branch(branch, BranchType::Local)
+        {
+            doomed.delete()?;
+        }
+        Ok(())
+    }
+
     fn local_branch_tip(&self, name: &str) -> Option<Oid> {
         self.inner
             .find_branch(name, BranchType::Local)
