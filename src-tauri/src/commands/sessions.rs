@@ -34,23 +34,11 @@ pub async fn session_start(
 
     let notify = on_event.clone();
     blocking(move || {
-        let setup = Setup::new(&SystemRunner);
-        match setup.check(target) {
-            Readiness::Ready => Ok(()),
-            Readiness::Blocked { reason } => Err(reason),
-            Readiness::NeedsSetup { .. } => {
-                let _ = notify.send(SessionEvent::Notice {
-                    message: "Der Agent wird vorbereitet …".into(),
-                });
-                match setup.prepare(target, hooks).map_err(|e| e.to_string())? {
-                    Readiness::Ready => Ok(()),
-                    Readiness::Blocked { reason } => Err(reason),
-                    Readiness::NeedsSetup { .. } => Err(
-                        "Die Einrichtung ist nicht vollständig. Öffne „Einrichtung“.".to_string(),
-                    ),
-                }
-            }
-        }
+        ensure_ready(target, hooks, || {
+            let _ = notify.send(SessionEvent::Notice {
+                message: "Der Agent wird vorbereitet …".into(),
+            });
+        })
     })
     .await?;
 
@@ -85,4 +73,24 @@ pub fn session_stop(id: u64, sessions: State<'_, Sessions>) -> Result<(), String
         process.stop();
     }
     Ok(())
+}
+
+/// Prüft die Einrichtung des Harness und holt sie bei Bedarf selbst nach
+/// (ADR-0008). `preparing` wird aufgerufen, bevor eingerichtet wird.
+pub fn ensure_ready(target: &str, hooks: bool, preparing: impl FnOnce()) -> Result<(), String> {
+    let setup = Setup::new(&SystemRunner);
+    match setup.check(target) {
+        Readiness::Ready => Ok(()),
+        Readiness::Blocked { reason } => Err(reason),
+        Readiness::NeedsSetup { .. } => {
+            preparing();
+            match setup.prepare(target, hooks).map_err(|e| e.to_string())? {
+                Readiness::Ready => Ok(()),
+                Readiness::Blocked { reason } => Err(reason),
+                Readiness::NeedsSetup { .. } => {
+                    Err("Die Einrichtung ist nicht vollständig. Öffne „Einrichtung“.".to_string())
+                }
+            }
+        }
+    }
 }

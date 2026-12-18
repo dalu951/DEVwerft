@@ -1,12 +1,13 @@
 mod commands;
 
-use commands::{care, ecc, forge, git, models, project, sessions, setup, skills};
+use commands::{care, ecc, flow, forge, git, models, project, sessions, setup, skills};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(sessions::Sessions::default())
+        .manage(flow::Flows::default())
         .invoke_handler(tauri::generate_handler![
             ecc::ecc_status,
             setup::harnesses,
@@ -14,6 +15,8 @@ pub fn run() {
             setup::setup_prepare,
             sessions::session_start,
             sessions::session_stop,
+            flow::flow_start,
+            flow::flow_stop,
             skills::skills_overview,
             skills::skills_install,
             skills::skills_removal_plan,

@@ -1,0 +1,539 @@
+//! Der Ablauf selbst. Er kennt Agent, Git und Prüfungen nur über Traits und
+//! lässt sich so vollständig ohne echte Werkzeuge testen.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use serde::Serialize;
+
+use super::agent::{Agent, AgentReply, AgentStep};
+use super::checks::{Check, CheckKind, CheckOutcome, CheckResult, Checker};
+use super::prompts::{self, branch_name, title};
+use super::secrets::{SecretFinding, scan_text};
+use super::{FlowError, FlowEvent, Phase, PhaseState};
+
+/// Git-Seite des Ablaufs.
+pub trait Workspace {
+    /// Prüft, dass nichts Ungespeichertes herumliegt, und wechselt auf einen
+    /// neuen Branch. Gibt den tatsächlichen Namen und den Basis-Branch zurück.
+    fn start_branch(&mut self, name: &str) -> Result<(String, Option<String>), FlowError>;
+    fn changed_files(&self) -> Result<Vec<String>, FlowError>;
+    fn read_file(&self, path: &str) -> Option<String>;
+    fn commit_all(&mut self, message: &str) -> Result<String, FlowError>;
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DeliveryReport {
+    pub pr_url: Option<String>,
+    pub note: String,
+}
+
+/// Übergabe nach außen: pushen und Pull Request öffnen.
+pub trait Delivery {
+    fn publish(
+        &mut self,
+        branch: &str,
+        base: Option<&str>,
+        title: &str,
+        body: &str,
+    ) -> Result<DeliveryReport, FlowError>;
+}
+
+/// Wie oft Devwerft den Agenten nachbessern lässt, bevor es aufgibt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FlowLimits {
+    pub test_rounds: u32,
+    pub fix_rounds: u32,
+    pub verify_rounds: u32,
+}
+
+impl Default for FlowLimits {
+    fn default() -> Self {
+        Self {
+            test_rounds: 2,
+            fix_rounds: 3,
+            verify_rounds: 2,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct FlowOutcome {
+    pub success: bool,
+    pub summary: String,
+    pub branch: Option<String>,
+    pub commit: Option<String>,
+    pub pr_url: Option<String>,
+}
+
+pub struct Flow<'a> {
+    pub agent: &'a mut dyn Agent,
+    pub workspace: &'a mut dyn Workspace,
+    pub checker: &'a dyn Checker,
+    pub delivery: Option<&'a mut dyn Delivery>,
+    pub cancel: &'a AtomicBool,
+    pub limits: FlowLimits,
+}
+
+struct Run<'f, 'a> {
+    flow: Flow<'a>,
+    emit: &'f mut dyn FnMut(FlowEvent),
+    phase: Phase,
+    branch: Option<String>,
+    commit: Option<String>,
+}
+
+impl<'a> Flow<'a> {
+    /// Führt den ganzen Ablauf aus. Meldet jeden Schritt über `emit` und zum
+    /// Schluss immer genau ein [`FlowEvent::Finished`].
+    pub fn run(self, goal: &str, emit: &mut dyn FnMut(FlowEvent)) -> FlowOutcome {
+        let mut run = Run {
+            flow: self,
+            emit,
+            phase: Phase::Prepare,
+            branch: None,
+            commit: None,
+        };
+        let outcome = match run.steps(goal.trim()) {
+            Ok(outcome) => outcome,
+            Err(err) => {
+                let phase = run.phase;
+                run.state(phase, PhaseState::Failed, err.to_string());
+                FlowOutcome {
+                    success: false,
+                    summary: err.to_string(),
+                    branch: run.branch.clone(),
+                    commit: run.commit.clone(),
+                    pr_url: None,
+                }
+            }
+        };
+        (run.emit)(FlowEvent::Finished {
+            success: outcome.success,
+            summary: outcome.summary.clone(),
+            branch: outcome.branch.clone(),
+            commit: outcome.commit.clone(),
+            pr_url: outcome.pr_url.clone(),
+        });
+        outcome
+    }
+}
+
+impl Run<'_, '_> {
+    fn state(&mut self, phase: Phase, state: PhaseState, detail: impl Into<String>) {
+        (self.emit)(FlowEvent::Phase {
+            phase,
+            state,
+            detail: detail.into(),
+        });
+    }
+
+    fn begin(&mut self, phase: Phase) -> Result<(), FlowError> {
+        self.cancelled()?;
+        self.phase = phase;
+        self.state(phase, PhaseState::Running, "");
+        Ok(())
+    }
+
+    fn done(&mut self, detail: impl Into<String>) {
+        let phase = self.phase;
+        self.state(phase, PhaseState::Done, detail);
+    }
+
+    fn cancelled(&self) -> Result<(), FlowError> {
+        if self.flow.cancel.load(Ordering::Relaxed) {
+            Err(FlowError::Cancelled)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn retry(&mut self, round: u32, reason: impl Into<String>) {
+        (self.emit)(FlowEvent::Retry {
+            phase: self.phase,
+            round,
+            reason: reason.into(),
+        });
+    }
+
+    /// Ein Auftrag an den Agenten. Scheitert der Agent, endet der Ablauf.
+    fn ask(&mut self, prompt: String, read_only: bool) -> Result<AgentReply, FlowError> {
+        self.cancelled()?;
+        let phase = self.phase;
+        let emit = &mut self.emit;
+        let step = AgentStep {
+            phase,
+            prompt,
+            read_only,
+        };
+        let reply = self.flow.agent.run(&step, &mut |tool, detail| {
+            emit(FlowEvent::Activity {
+                phase,
+                tool: tool.to_string(),
+                detail: detail.to_string(),
+            });
+        })?;
+        self.cancelled()?;
+        if reply.success {
+            Ok(reply)
+        } else if reply.summary.trim().is_empty() {
+            Err(FlowError::Agent("Der Agent hat abgebrochen.".into()))
+        } else {
+            Err(FlowError::Agent(reply.summary))
+        }
+    }
+
+    fn run_checks(&mut self, checks: &[Check]) -> Result<Vec<CheckResult>, FlowError> {
+        let mut results = Vec::new();
+        for check in checks {
+            self.cancelled()?;
+            let result = self.flow.checker.run(check);
+            (self.emit)(FlowEvent::Check {
+                phase: self.phase,
+                name: result.name.clone(),
+                outcome: result.outcome,
+            });
+            results.push(result);
+        }
+        Ok(results)
+    }
+
+    fn steps(&mut self, goal: &str) -> Result<FlowOutcome, FlowError> {
+        // 1. Vorbereiten: eigener Branch, Prüfungen erkennen.
+        self.begin(Phase::Prepare)?;
+        if goal.is_empty() {
+            return Err(FlowError::Agent(
+                "Beschreibe zuerst, was entstehen soll.".into(),
+            ));
+        }
+        let (branch, base) = self.flow.workspace.start_branch(&branch_name(goal))?;
+        self.branch = Some(branch.clone());
+        let checks = self.flow.checker.checks();
+        let found = match checks.len() {
+            0 => "keine automatischen Prüfungen gefunden".to_string(),
+            1 => "1 Prüfung erkannt".to_string(),
+            n => format!("{n} Prüfungen erkannt"),
+        };
+        self.done(format!("Branch {branch} · {found}"));
+
+        // 2. Planen, ohne etwas zu ändern.
+        self.begin(Phase::Plan)?;
+        let plan = self.ask(prompts::plan(goal), true)?;
+        if plan.summary.trim().is_empty() {
+            return Err(FlowError::Agent(
+                "Der Agent hat keinen Plan geliefert.".into(),
+            ));
+        }
+        if !self.flow.workspace.changed_files()?.is_empty() {
+            return Err(FlowError::Workspace(
+                "Beim Planen wurden schon Dateien geändert. Der Ablauf hält hier an.".into(),
+            ));
+        }
+        (self.emit)(FlowEvent::Plan {
+            text: plan.summary.clone(),
+        });
+        self.done(first_line(&plan.summary));
+
+        // 3. Tests zuerst: Es muss Testcode geben, und er muss scheitern.
+        self.begin(Phase::Tests)?;
+        let test_checks: Vec<Check> = checks
+            .iter()
+            .filter(|c| c.kind == CheckKind::Test)
+            .cloned()
+            .collect();
+        let mut feedback: Option<String> = None;
+        let mut red = None;
+        for round in 1..=self.flow.limits.test_rounds.max(1) {
+            if let Some(reason) = &feedback {
+                self.retry(round, first_line(reason));
+            }
+            self.ask(prompts::tests(goal, feedback.as_deref()), false)?;
+            let test_files = self.test_changes()?;
+            let with_tests = match test_files {
+                1 => "1 Datei mit Tests".to_string(),
+                n => format!("{n} Dateien mit Tests"),
+            };
+            if test_files == 0 {
+                feedback =
+                    Some("Devwerft found no new or changed test code. Write the tests now.".into());
+                continue;
+            }
+            if test_checks.is_empty() {
+                red = Some(format!(
+                    "{with_tests} · kein Testlauf erkannt, Scheitern nicht prüfbar"
+                ));
+                break;
+            }
+            let results = self.run_checks(&test_checks)?;
+            if results
+                .iter()
+                .all(|r| r.outcome == CheckOutcome::Unavailable)
+            {
+                red = Some(format!("{with_tests} · Testlauf hier nicht möglich"));
+                break;
+            }
+            if results.iter().any(CheckResult::failed) {
+                red = Some(format!("{with_tests} · scheitern wie erwartet"));
+                break;
+            }
+            feedback = Some(
+                "All tests pass already, so the new tests do not prove the missing behaviour. \
+                 Make them assert the new behaviour so they fail until it is implemented."
+                    .into(),
+            );
+        }
+        let Some(red) = red else {
+            return Err(FlowError::Agent(
+                "Der Agent hat keine scheiternden Tests geschrieben. Der Ablauf hält vor der Umsetzung an."
+                    .into(),
+            ));
+        };
+        self.done(red);
+
+        // 4. Umsetzen, bis Tests, Lint und Typprüfung grün sind.
+        self.begin(Phase::Implement)?;
+        let implemented = self.ask(prompts::implement(goal), false)?;
+        let quick: Vec<Check> = checks
+            .iter()
+            .filter(|c| c.kind != CheckKind::Build)
+            .cloned()
+            .collect();
+        let detail = self.until_green(&quick, self.flow.limits.fix_rounds, false)?;
+        self.done(detail);
+
+        // 5. Review durch den Agenten.
+        self.begin(Phase::Review)?;
+        let review = self.ask(prompts::review(), false)?;
+        self.done(first_line(&review.summary));
+
+        // 6. Abschluss-Prüfung durch Devwerft: alle Prüfungen und Secret-Scan.
+        self.begin(Phase::Verify)?;
+        let detail = self.until_green(&checks, self.flow.limits.verify_rounds, true)?;
+        self.done(detail);
+
+        // 7. Übergeben: Commit, optional Push und Pull Request.
+        self.begin(Phase::Deliver)?;
+        let pr_title = title(goal);
+        let commit = self
+            .flow
+            .workspace
+            .commit_all(&format!("feat: {pr_title}"))?;
+        self.commit = Some(commit.clone());
+        let short = &commit[..commit.len().min(7)];
+        let (detail, pr_url) = match self.flow.delivery.as_deref_mut() {
+            Some(delivery) => {
+                let body = pr_body(goal, &plan.summary, &implemented.summary);
+                let report = delivery.publish(&branch, base.as_deref(), &pr_title, &body)?;
+                (format!("Commit {short} · {}", report.note), report.pr_url)
+            }
+            None => (format!("Commit {short} auf {branch}"), None),
+        };
+        self.done(detail);
+
+        Ok(FlowOutcome {
+            success: true,
+            summary: implemented.summary,
+            branch: Some(branch),
+            commit: Some(commit),
+            pr_url,
+        })
+    }
+
+    /// Wie viele geänderte Dateien Testcode enthalten.
+    fn test_changes(&self) -> Result<usize, FlowError> {
+        let files = self.flow.workspace.changed_files()?;
+        Ok(files
+            .iter()
+            .filter(|path| {
+                is_test_path(path)
+                    || self
+                        .flow
+                        .workspace
+                        .read_file(path)
+                        .is_some_and(|text| has_test_code(&text))
+            })
+            .count())
+    }
+
+    /// Lässt Prüfungen laufen und den Agenten nachbessern, bis alles grün ist
+    /// oder die Runden aufgebraucht sind.
+    fn until_green(
+        &mut self,
+        checks: &[Check],
+        rounds: u32,
+        final_check: bool,
+    ) -> Result<String, FlowError> {
+        for round in 0..=rounds {
+            let mut secrets = Vec::new();
+            if final_check {
+                let files = self.flow.workspace.changed_files()?;
+                if files.is_empty() {
+                    return Err(FlowError::Workspace(
+                        "Es gibt keine Änderungen zum Übergeben.".into(),
+                    ));
+                }
+                secrets = self.scan(&files);
+            }
+            let results = self.run_checks(checks)?;
+            let failures: Vec<CheckResult> = results.into_iter().filter(|r| r.failed()).collect();
+            if failures.is_empty() && secrets.is_empty() {
+                let mut detail = match checks.len() {
+                    0 => "Keine automatischen Prüfungen vorhanden".to_string(),
+                    1 => "1 Prüfung grün".to_string(),
+                    n => format!("{n} Prüfungen grün"),
+                };
+                if final_check {
+                    detail.push_str(" · keine Secrets gefunden");
+                }
+                return Ok(detail);
+            }
+            let names: Vec<String> = failures
+                .iter()
+                .map(|f| f.name.clone())
+                .chain((!secrets.is_empty()).then(|| "Secret-Scan".to_string()))
+                .collect();
+            if round == rounds {
+                return Err(FlowError::Agent(format!(
+                    "Nach {rounds} Nachbesserungen scheitert noch: {}",
+                    names.join(", ")
+                )));
+            }
+            self.retry(round + 1, format!("Scheitert: {}", names.join(", ")));
+            let mut prompt = String::new();
+            if !failures.is_empty() {
+                prompt.push_str(&prompts::fix(&failures));
+            }
+            if !secrets.is_empty() {
+                let list = secrets
+                    .iter()
+                    .map(|s| format!("{}:{} ({})", s.path, s.line, s.kind))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                if !prompt.is_empty() {
+                    prompt.push_str("\n\n");
+                }
+                prompt.push_str(&prompts::remove_secrets(&list));
+            }
+            self.ask(prompt, false)?;
+        }
+        unreachable!("die Schleife endet immer mit return")
+    }
+
+    fn scan(&self, files: &[String]) -> Vec<SecretFinding> {
+        files
+            .iter()
+            .filter_map(|f| self.flow.workspace.read_file(f).map(|t| scan_text(f, &t)))
+            .flatten()
+            .collect()
+    }
+}
+
+/// Die erste aussagekräftige Zeile: Fließtext vor Überschriften, damit aus
+/// „# Plan\nZiel: …“ nicht nur „Plan“ wird.
+fn first_line(text: &str) -> String {
+    let lines: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    let line = lines
+        .iter()
+        .find(|l| !l.starts_with('#'))
+        .or(lines.first())
+        .map(|l| l.trim_start_matches('#').trim())
+        .unwrap_or_default();
+    if line.chars().count() > 140 {
+        let cut: String = line.chars().take(140).collect();
+        format!("{cut}…")
+    } else {
+        line.to_string()
+    }
+}
+
+/// Typische Orte und Namen von Testdateien.
+fn is_test_path(path: &str) -> bool {
+    let normal = path.replace('\\', "/");
+    let lower = normal.to_ascii_lowercase();
+    let name = lower.rsplit('/').next().unwrap_or(&lower);
+    let original = normal.rsplit('/').next().unwrap_or(&normal);
+    let stem = original.split('.').next().unwrap_or(original);
+    let in_test_dir = lower
+        .split('/')
+        .rev()
+        .skip(1)
+        .any(|dir| matches!(dir, "test" | "tests" | "__tests__" | "spec" | "specs"));
+    in_test_dir
+        || name.starts_with("test_")
+        || matches!(stem, "test" | "tests")
+        // Java/Kotlin/C#: SucheTest.java, SucheTests.cs
+        || stem.ends_with("Test")
+        || stem.ends_with("Tests")
+        || [".test.", ".spec.", "_test.", "_spec."]
+            .iter()
+            .any(|marker| name.contains(marker))
+}
+
+/// Testcode innerhalb einer Datei, z. B. Rust-Tests im selben Modul.
+fn has_test_code(text: &str) -> bool {
+    [
+        "#[test]",
+        "#[cfg(test)]",
+        "#[tokio::test]",
+        "def test_",
+        "func Test",
+        "describe(",
+        "it(\"",
+        "test(\"",
+        "it('",
+        "test('",
+    ]
+    .iter()
+    .any(|marker| text.contains(marker))
+}
+
+fn pr_body(goal: &str, plan: &str, summary: &str) -> String {
+    format!(
+        "## Ziel\n\n{goal}\n\n## Plan\n\n{plan}\n\n## Umsetzung\n\n{summary}\n\n## Prüfung\n\n\
+         Tests wurden zuerst geschrieben und sind vor der Umsetzung gescheitert. Tests, Lint, \
+         Typprüfung und Build sowie ein Secret-Scan liefen danach bei DEVwerft grün.\n\n\
+         _Erstellt mit DEVwerft._"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn erkennt_testdateien() {
+        for path in [
+            "tests/flow.rs",
+            "src/lib/flow.test.ts",
+            "pkg/a_test.go",
+            "test_app.py",
+            "src/__tests__/x.js",
+            "spec/models/user_spec.rb",
+            "src/SucheTest.java",
+        ] {
+            assert!(is_test_path(path), "{path}");
+        }
+        for path in ["src/lib.rs", "src/contest.rs", "README.md", "testing.md"] {
+            assert!(!is_test_path(path), "{path}");
+        }
+    }
+
+    #[test]
+    fn erkennt_testcode_in_dateien() {
+        assert!(has_test_code("fn a() {}\n#[cfg(test)]\nmod tests {}"));
+        assert!(has_test_code("describe(\"Suche\", () => {})"));
+        assert!(!has_test_code("fn main() {}"));
+    }
+
+    #[test]
+    fn erste_zeile_ohne_ueberschrift_und_gekuerzt() {
+        assert_eq!(first_line("\n# Plan\nZiel: Suche"), "Ziel: Suche");
+        assert_eq!(first_line("## Nur Überschrift"), "Nur Überschrift");
+        let long = first_line(&"a".repeat(300));
+        assert_eq!(long.chars().count(), 141);
+        assert!(long.ends_with('…'));
+    }
+}

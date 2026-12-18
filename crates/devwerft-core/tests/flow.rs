@@ -1,0 +1,596 @@
+//! Geführter Feature-Ablauf mit Fakes für Agent, Git, Prüfungen und Übergabe.
+
+use std::cell::RefCell;
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use devwerft_core::flow::{
+    Agent, AgentReply, AgentStep, Check, CheckKind, CheckOutcome, CheckResult, Checker, Delivery,
+    DeliveryReport, Flow, FlowError, FlowEvent, FlowLimits, Phase, PhaseState, Workspace,
+};
+
+#[derive(Default)]
+struct State {
+    dirty_at_start: bool,
+    files: BTreeMap<String, String>,
+    implemented: bool,
+    branch: Option<String>,
+    commits: Vec<String>,
+    prompts: Vec<(Phase, bool, String)>,
+    published: Vec<(String, Option<String>, String)>,
+}
+
+type Shared = Rc<RefCell<State>>;
+type Step = Box<dyn FnMut(&mut State) -> AgentReply>;
+
+fn ok(summary: &str) -> AgentReply {
+    AgentReply {
+        success: true,
+        summary: summary.into(),
+    }
+}
+
+struct FakeAgent {
+    state: Shared,
+    steps: Vec<Step>,
+    cancel_on_call: Option<(usize, &'static AtomicBool)>,
+}
+
+impl Agent for FakeAgent {
+    fn run(
+        &mut self,
+        step: &AgentStep,
+        activity: &mut dyn FnMut(&str, &str),
+    ) -> Result<AgentReply, FlowError> {
+        let call = self.state.borrow().prompts.len();
+        self.state
+            .borrow_mut()
+            .prompts
+            .push((step.phase, step.read_only, step.prompt.clone()));
+        activity("Edit", "src/lib.rs");
+        if let Some((at, flag)) = self.cancel_on_call
+            && at == call
+        {
+            flag.store(true, Ordering::Relaxed);
+        }
+        assert!(
+            !self.steps.is_empty(),
+            "unerwarteter Agentenaufruf: {}",
+            step.prompt
+        );
+        let mut next = self.steps.remove(0);
+        Ok(next(&mut self.state.borrow_mut()))
+    }
+}
+
+struct FakeWorkspace(Shared);
+
+impl Workspace for FakeWorkspace {
+    fn start_branch(&mut self, name: &str) -> Result<(String, Option<String>), FlowError> {
+        let mut s = self.0.borrow_mut();
+        if s.dirty_at_start {
+            return Err(FlowError::Workspace("ungespeicherte Änderungen".into()));
+        }
+        s.branch = Some(name.to_string());
+        Ok((name.to_string(), Some("main".into())))
+    }
+    fn changed_files(&self) -> Result<Vec<String>, FlowError> {
+        Ok(self.0.borrow().files.keys().cloned().collect())
+    }
+    fn read_file(&self, path: &str) -> Option<String> {
+        self.0.borrow().files.get(path).cloned()
+    }
+    fn commit_all(&mut self, message: &str) -> Result<String, FlowError> {
+        let mut s = self.0.borrow_mut();
+        s.commits.push(message.to_string());
+        s.files.clear();
+        Ok("abcdef1234567".into())
+    }
+}
+
+/// Tests scheitern, solange das Feature fehlt. Lint und Build sind grün,
+/// außer `lint_fails` sagt etwas anderes.
+struct FakeChecker {
+    state: Shared,
+    checks: Vec<Check>,
+    tests_always_pass: bool,
+    lint_failures: RefCell<u32>,
+}
+
+fn check(name: &str, kind: CheckKind) -> Check {
+    Check {
+        name: name.into(),
+        kind,
+        dir: PathBuf::from("."),
+        program: "x".into(),
+        args: vec![],
+    }
+}
+
+impl FakeChecker {
+    fn new(state: &Shared) -> Self {
+        Self {
+            state: Rc::clone(state),
+            checks: vec![
+                check("Tests (Rust)", CheckKind::Test),
+                check("Lint (Clippy)", CheckKind::Lint),
+                check("Build (Node)", CheckKind::Build),
+            ],
+            tests_always_pass: false,
+            lint_failures: RefCell::new(0),
+        }
+    }
+}
+
+impl Checker for FakeChecker {
+    fn checks(&self) -> Vec<Check> {
+        self.checks.clone()
+    }
+    fn run(&self, check: &Check) -> CheckResult {
+        let passed = match check.kind {
+            CheckKind::Test => self.tests_always_pass || self.state.borrow().implemented,
+            CheckKind::Lint => {
+                let mut left = self.lint_failures.borrow_mut();
+                if *left > 0 {
+                    *left -= 1;
+                    false
+                } else {
+                    true
+                }
+            }
+            _ => true,
+        };
+        CheckResult {
+            name: check.name.clone(),
+            outcome: if passed {
+                CheckOutcome::Passed
+            } else {
+                CheckOutcome::Failed
+            },
+            output: format!("{} meldet: warning: unused variable `x`", check.name),
+        }
+    }
+}
+
+struct FakeDelivery(Shared);
+
+impl Delivery for FakeDelivery {
+    fn publish(
+        &mut self,
+        branch: &str,
+        base: Option<&str>,
+        title: &str,
+        body: &str,
+    ) -> Result<DeliveryReport, FlowError> {
+        assert!(body.contains("## Plan"));
+        self.0
+            .borrow_mut()
+            .published
+            .push((branch.into(), base.map(str::to_string), title.into()));
+        Ok(DeliveryReport {
+            pr_url: Some("https://github.com/o/r/pull/7".into()),
+            note: "Pull Request #7 geöffnet.".into(),
+        })
+    }
+}
+
+fn plan_step() -> Step {
+    Box::new(|_| ok("# Plan\n1. Suche bauen"))
+}
+fn write_tests() -> Step {
+    Box::new(|s| {
+        s.files
+            .insert("tests/suche.rs".into(), "#[test]\nfn sucht() {}".into());
+        ok("Tests geschrieben")
+    })
+}
+fn implement() -> Step {
+    Box::new(|s| {
+        s.files
+            .insert("src/suche.rs".into(), "pub fn suche() {}".into());
+        s.implemented = true;
+        ok("Suche umgesetzt")
+    })
+}
+fn review() -> Step {
+    Box::new(|_| ok("Keine CRITICAL-Befunde"))
+}
+
+struct Harness {
+    state: Shared,
+    events: Vec<FlowEvent>,
+}
+
+fn run_flow(
+    state: Shared,
+    steps: Vec<Step>,
+    checker: FakeChecker,
+    publish: bool,
+    cancel: &'static AtomicBool,
+    cancel_on_call: Option<usize>,
+) -> (Harness, devwerft_core::flow::FlowOutcome) {
+    let mut agent = FakeAgent {
+        state: Rc::clone(&state),
+        steps,
+        cancel_on_call: cancel_on_call.map(|at| (at, cancel)),
+    };
+    let mut workspace = FakeWorkspace(Rc::clone(&state));
+    let mut delivery = FakeDelivery(Rc::clone(&state));
+    let mut events = Vec::new();
+    let outcome = Flow {
+        agent: &mut agent,
+        workspace: &mut workspace,
+        checker: &checker,
+        delivery: if publish { Some(&mut delivery) } else { None },
+        cancel,
+        limits: FlowLimits::default(),
+    }
+    .run("Füge eine Suche hinzu", &mut |e| events.push(e));
+    (Harness { state, events }, outcome)
+}
+
+fn phases(events: &[FlowEvent]) -> Vec<(Phase, PhaseState)> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            FlowEvent::Phase { phase, state, .. } if *state != PhaseState::Running => {
+                Some((*phase, *state))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+fn retries(events: &[FlowEvent]) -> Vec<(Phase, u32)> {
+    events
+        .iter()
+        .filter_map(|e| match e {
+            FlowEvent::Retry { phase, round, .. } => Some((*phase, *round)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn not_cancelled() -> &'static AtomicBool {
+    Box::leak(Box::new(AtomicBool::new(false)))
+}
+
+#[test]
+fn ganzer_ablauf_vom_plan_bis_zum_pull_request() {
+    let state = Shared::default();
+    let checker = FakeChecker::new(&state);
+    let (h, outcome) = run_flow(
+        state,
+        vec![plan_step(), write_tests(), implement(), review()],
+        checker,
+        true,
+        not_cancelled(),
+        None,
+    );
+
+    assert!(outcome.success, "{}", outcome.summary);
+    assert_eq!(outcome.summary, "Suche umgesetzt");
+    assert_eq!(
+        outcome.branch.as_deref(),
+        Some("devwerft/fuege-eine-suche-hinzu")
+    );
+    assert_eq!(
+        outcome.pr_url.as_deref(),
+        Some("https://github.com/o/r/pull/7")
+    );
+    let done: Vec<Phase> = phases(&h.events)
+        .into_iter()
+        .map(|(p, s)| {
+            assert_eq!(s, PhaseState::Done);
+            p
+        })
+        .collect();
+    assert_eq!(done, Phase::ALL);
+
+    let s = h.state.borrow();
+    assert_eq!(s.commits, ["feat: Füge eine Suche hinzu"]);
+    assert_eq!(
+        s.published,
+        [(
+            "devwerft/fuege-eine-suche-hinzu".to_string(),
+            Some("main".to_string()),
+            "Füge eine Suche hinzu".to_string()
+        )]
+    );
+    // Nur der Plan läuft schreibgeschützt.
+    let read_only: Vec<bool> = s.prompts.iter().map(|p| p.1).collect();
+    assert_eq!(read_only, [true, false, false, false]);
+    assert!(retries(&h.events).is_empty());
+
+    // Tests scheitern vor der Umsetzung (RED) und sind danach grün.
+    let test_checks: Vec<(Phase, CheckOutcome)> = h
+        .events
+        .iter()
+        .filter_map(|e| match e {
+            FlowEvent::Check {
+                phase,
+                name,
+                outcome,
+            } if name == "Tests (Rust)" => Some((*phase, *outcome)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        test_checks,
+        [
+            (Phase::Tests, CheckOutcome::Failed),
+            (Phase::Implement, CheckOutcome::Passed),
+            (Phase::Verify, CheckOutcome::Passed),
+        ]
+    );
+    // Build läuft nur in der Abschluss-Prüfung.
+    let builds = h
+        .events
+        .iter()
+        .filter(|e| matches!(e, FlowEvent::Check { name, .. } if name == "Build (Node)"))
+        .count();
+    assert_eq!(builds, 1);
+    assert!(
+        h.events
+            .iter()
+            .any(|e| matches!(e, FlowEvent::Plan { text } if text.contains("Suche bauen")))
+    );
+    assert!(
+        h.events
+            .iter()
+            .any(|e| matches!(e, FlowEvent::Activity { tool, .. } if tool == "Edit"))
+    );
+    assert!(matches!(
+        h.events.last(),
+        Some(FlowEvent::Finished { success: true, .. })
+    ));
+}
+
+#[test]
+fn ohne_veroeffentlichen_bleibt_es_beim_lokalen_commit() {
+    let state = Shared::default();
+    let checker = FakeChecker::new(&state);
+    let (h, outcome) = run_flow(
+        state,
+        vec![plan_step(), write_tests(), implement(), review()],
+        checker,
+        false,
+        not_cancelled(),
+        None,
+    );
+    assert!(outcome.success);
+    assert_eq!(outcome.pr_url, None);
+    assert_eq!(outcome.commit.as_deref(), Some("abcdef1234567"));
+    assert!(h.state.borrow().published.is_empty());
+}
+
+#[test]
+fn tests_die_schon_gruen_sind_zaehlen_nicht() {
+    let state = Shared::default();
+    let mut checker = FakeChecker::new(&state);
+    checker.tests_always_pass = true;
+    let (h, outcome) = run_flow(
+        state,
+        vec![plan_step(), write_tests(), write_tests()],
+        checker,
+        true,
+        not_cancelled(),
+        None,
+    );
+    assert!(!outcome.success);
+    assert!(outcome.summary.contains("keine scheiternden Tests"));
+    assert_eq!(retries(&h.events), [(Phase::Tests, 2)]);
+    assert_eq!(
+        phases(&h.events).last(),
+        Some(&(Phase::Tests, PhaseState::Failed))
+    );
+    let s = h.state.borrow();
+    assert!(s.commits.is_empty());
+    assert!(s.prompts[2].2.contains("All tests pass already"));
+}
+
+#[test]
+fn ohne_testcode_wird_nachgefordert() {
+    let state = Shared::default();
+    let checker = FakeChecker::new(&state);
+    let no_tests: Step = Box::new(|s| {
+        s.files.insert("README.md".into(), "Suche".into());
+        ok("fertig")
+    });
+    let (h, outcome) = run_flow(
+        state,
+        vec![plan_step(), no_tests, write_tests(), implement(), review()],
+        checker,
+        false,
+        not_cancelled(),
+        None,
+    );
+    assert!(outcome.success, "{}", outcome.summary);
+    assert_eq!(retries(&h.events), [(Phase::Tests, 2)]);
+    assert!(
+        h.state.borrow().prompts[2]
+            .2
+            .contains("no new or changed test code")
+    );
+}
+
+#[test]
+fn rote_pruefungen_gehen_mit_ausgabe_zurueck_an_den_agenten() {
+    let state = Shared::default();
+    let checker = FakeChecker::new(&state);
+    *checker.lint_failures.borrow_mut() = 1;
+    let fix: Step = Box::new(|_| ok("Lint behoben"));
+    let (h, outcome) = run_flow(
+        state,
+        vec![plan_step(), write_tests(), implement(), fix, review()],
+        checker,
+        false,
+        not_cancelled(),
+        None,
+    );
+    assert!(outcome.success, "{}", outcome.summary);
+    assert_eq!(retries(&h.events), [(Phase::Implement, 1)]);
+    let s = h.state.borrow();
+    let fix_prompt = &s.prompts[3].2;
+    assert!(fix_prompt.contains("## Lint (Clippy)"));
+    assert!(fix_prompt.contains("unused variable"));
+}
+
+#[test]
+fn gibt_nach_den_erlaubten_runden_auf() {
+    let state = Shared::default();
+    let checker = FakeChecker::new(&state);
+    *checker.lint_failures.borrow_mut() = 100;
+    let fix = || -> Step { Box::new(|_| ok("versucht")) };
+    let (h, outcome) = run_flow(
+        state,
+        vec![plan_step(), write_tests(), implement(), fix(), fix(), fix()],
+        checker,
+        false,
+        not_cancelled(),
+        None,
+    );
+    assert!(!outcome.success);
+    assert!(
+        outcome
+            .summary
+            .contains("Nach 3 Nachbesserungen scheitert noch: Lint (Clippy)")
+    );
+    assert_eq!(
+        phases(&h.events).last(),
+        Some(&(Phase::Implement, PhaseState::Failed))
+    );
+}
+
+#[test]
+fn secrets_werden_vor_dem_commit_entfernt() {
+    let state = Shared::default();
+    let checker = FakeChecker::new(&state);
+    let leaky_review: Step = Box::new(|s| {
+        let token = format!("const T: &str = \"ghp_{}\";", "a".repeat(36));
+        s.files.insert("src/config.rs".into(), token);
+        ok("Review fertig")
+    });
+    let cleanup: Step = Box::new(|s| {
+        s.files.insert(
+            "src/config.rs".into(),
+            "// Token aus dem Schlüsselbund".into(),
+        );
+        ok("entfernt")
+    });
+    let (h, outcome) = run_flow(
+        state,
+        vec![
+            plan_step(),
+            write_tests(),
+            implement(),
+            leaky_review,
+            cleanup,
+        ],
+        checker,
+        false,
+        not_cancelled(),
+        None,
+    );
+    assert!(outcome.success, "{}", outcome.summary);
+    assert_eq!(retries(&h.events), [(Phase::Verify, 1)]);
+    let s = h.state.borrow();
+    assert!(s.prompts[4].2.contains("src/config.rs:1 (GitHub-Token)"));
+    assert!(!s.prompts[4].2.contains("ghp_"));
+}
+
+#[test]
+fn ungespeicherte_aenderungen_stoppen_vor_dem_agenten() {
+    let state = Shared::default();
+    state.borrow_mut().dirty_at_start = true;
+    let checker = FakeChecker::new(&state);
+    let (h, outcome) = run_flow(state, vec![], checker, true, not_cancelled(), None);
+    assert!(!outcome.success);
+    assert_eq!(phases(&h.events), [(Phase::Prepare, PhaseState::Failed)]);
+    assert!(h.state.borrow().prompts.is_empty());
+}
+
+#[test]
+fn plan_darf_nichts_aendern() {
+    let state = Shared::default();
+    let checker = FakeChecker::new(&state);
+    let sneaky: Step = Box::new(|s| {
+        s.files.insert("src/a.rs".into(), String::new());
+        ok("Plan")
+    });
+    let (h, outcome) = run_flow(state, vec![sneaky], checker, true, not_cancelled(), None);
+    assert!(!outcome.success);
+    assert!(outcome.summary.contains("Beim Planen"));
+    assert_eq!(
+        phases(&h.events).last(),
+        Some(&(Phase::Plan, PhaseState::Failed))
+    );
+}
+
+#[test]
+fn agent_fehler_beendet_den_ablauf_mit_seiner_meldung() {
+    let state = Shared::default();
+    let checker = FakeChecker::new(&state);
+    let broken: Step = Box::new(|_| AgentReply {
+        success: false,
+        summary: "API-Limit erreicht".into(),
+    });
+    let (_, outcome) = run_flow(state, vec![broken], checker, true, not_cancelled(), None);
+    assert!(!outcome.success);
+    assert_eq!(outcome.summary, "API-Limit erreicht");
+    assert_eq!(
+        outcome.branch.as_deref(),
+        Some("devwerft/fuege-eine-suche-hinzu")
+    );
+}
+
+#[test]
+fn anhalten_wirkt_nach_dem_laufenden_schritt() {
+    let state = Shared::default();
+    let checker = FakeChecker::new(&state);
+    let cancel = not_cancelled();
+    let (h, outcome) = run_flow(
+        state,
+        vec![plan_step(), write_tests()],
+        checker,
+        true,
+        cancel,
+        Some(1),
+    );
+    assert!(!outcome.success);
+    assert_eq!(outcome.summary, "Der Ablauf wurde angehalten.");
+    assert_eq!(h.state.borrow().prompts.len(), 2);
+    assert!(h.state.borrow().commits.is_empty());
+}
+
+#[test]
+fn ohne_pruefungen_wird_trotzdem_sauber_uebergeben() {
+    let state = Shared::default();
+    let mut checker = FakeChecker::new(&state);
+    checker.checks.clear();
+    let (h, outcome) = run_flow(
+        state,
+        vec![plan_step(), write_tests(), implement(), review()],
+        checker,
+        false,
+        not_cancelled(),
+        None,
+    );
+    assert!(outcome.success);
+    let details: Vec<String> = h
+        .events
+        .iter()
+        .filter_map(|e| match e {
+            FlowEvent::Phase {
+                state: PhaseState::Done,
+                detail,
+                ..
+            } => Some(detail.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(details[0].contains("keine automatischen Prüfungen"));
+    assert!(details[2].contains("kein Testlauf erkannt"));
+}

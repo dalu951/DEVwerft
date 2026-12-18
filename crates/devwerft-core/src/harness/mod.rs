@@ -7,8 +7,10 @@ mod command;
 mod process;
 mod stream;
 
-pub use command::{Autonomy, HarnessCommand, HarnessKind, SessionRequest, build_command};
-pub use process::SessionProcess;
+pub use command::{
+    Autonomy, HarnessCommand, HarnessKind, SessionRequest, WORKFLOW_PROMPT, build_command,
+};
+pub use process::{SessionProcess, StopHandle};
 pub use stream::{SessionEvent, StreamParser};
 
 use serde::Serialize;

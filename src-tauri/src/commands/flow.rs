@@ -1,0 +1,141 @@
+//! Geführter Feature-Ablauf (ADR-0010). Läuft in einem eigenen Thread und
+//! meldet Fortschritt über einen Kanal an die Oberfläche.
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+
+use devwerft_core::care::SystemDirRunner;
+use devwerft_core::flow::{
+    Delivery, Flow, FlowEvent, FlowLimits, FlowRequest, ForgeDelivery, GitWorkspace, HarnessAgent,
+    Phase, PhaseState, SystemChecker,
+};
+use devwerft_core::forge::{AccountStore, UreqClient};
+use devwerft_core::models::HarnessEnv;
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager, State};
+
+use super::forge::{Keyring, accounts_file};
+use super::sessions::ensure_ready;
+
+/// Laufende Abläufe mit ihrem Anhalte-Schalter.
+#[derive(Default)]
+pub struct Flows {
+    next: AtomicU64,
+    running: Mutex<HashMap<u64, Arc<AtomicBool>>>,
+}
+
+#[tauri::command]
+pub fn flow_start(
+    app: AppHandle,
+    request: FlowRequest,
+    hooks: bool,
+    on_event: Channel<FlowEvent>,
+    flows: State<'_, Flows>,
+) -> Result<u64, String> {
+    if request.goal.trim().is_empty() {
+        return Err("Beschreibe zuerst, was entstehen soll.".into());
+    }
+    if !request.workdir.is_dir() {
+        return Err(format!(
+            "Der Projektordner existiert nicht: {}",
+            request.workdir.display()
+        ));
+    }
+    let accounts = accounts_file(&app)?;
+    // Eigenes Modell-Backend wie bei Sitzungen (ADR-0014).
+    let env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let id = flows.next.fetch_add(1, Ordering::Relaxed);
+    flows
+        .running
+        .lock()
+        .map_err(|e| e.to_string())?
+        .insert(id, Arc::clone(&cancel));
+
+    std::thread::spawn(move || {
+        run(request, env, hooks, &accounts, &cancel, &on_event);
+        if let Ok(mut running) = app.state::<Flows>().running.lock() {
+            running.remove(&id);
+        }
+    });
+    Ok(id)
+}
+
+#[tauri::command]
+pub fn flow_stop(id: u64, flows: State<'_, Flows>) -> Result<(), String> {
+    if let Some(cancel) = flows.running.lock().map_err(|e| e.to_string())?.get(&id) {
+        cancel.store(true, Ordering::Relaxed);
+    }
+    Ok(())
+}
+
+fn run(
+    request: FlowRequest,
+    env: HarnessEnv,
+    hooks: bool,
+    accounts: &std::path::Path,
+    cancel: &Arc<AtomicBool>,
+    events: &Channel<FlowEvent>,
+) {
+    let send = |event: FlowEvent| {
+        let _ = events.send(event);
+    };
+    let fail = |message: String| {
+        send(FlowEvent::Phase {
+            phase: Phase::Prepare,
+            state: PhaseState::Failed,
+            detail: message.clone(),
+        });
+        send(FlowEvent::Finished {
+            success: false,
+            summary: message,
+            branch: None,
+            commit: None,
+            pr_url: None,
+        });
+    };
+
+    let ready = ensure_ready(request.harness.ecc_target(), hooks, || {
+        send(FlowEvent::Phase {
+            phase: Phase::Prepare,
+            state: PhaseState::Running,
+            detail: "Der Agent wird vorbereitet …".into(),
+        });
+    });
+    if let Err(reason) = ready {
+        return fail(reason);
+    }
+    let mut workspace = match GitWorkspace::open(&request.workdir) {
+        Ok(ws) => ws,
+        Err(err) => return fail(format!("{err} Der Ablauf braucht ein Git-Repository.")),
+    };
+    let root = workspace.root().to_path_buf();
+    let checker = SystemChecker::new(&root, SystemDirRunner);
+    let mut agent = HarnessAgent::new(
+        request.harness,
+        request.autonomy,
+        request.workdir.clone(),
+        Arc::clone(cancel),
+    )
+    .with_env(env);
+    let http = UreqClient::default();
+    let keyring = Keyring;
+    let mut delivery = ForgeDelivery {
+        root,
+        accounts: AccountStore::new(accounts, &keyring),
+        http: &http,
+        runner: SystemDirRunner,
+    };
+    Flow {
+        agent: &mut agent,
+        workspace: &mut workspace,
+        checker: &checker,
+        delivery: request
+            .publish
+            .then_some(&mut delivery as &mut dyn Delivery),
+        cancel,
+        limits: FlowLimits::default(),
+    }
+    .run(&request.goal, &mut |event| send(event));
+}
