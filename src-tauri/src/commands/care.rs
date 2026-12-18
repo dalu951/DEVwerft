@@ -4,9 +4,10 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use devwerft_core::care::{
-    CiFile, CiSystem, ForgeFlavor, Outdated, Project, SecretFinding, SystemDirRunner,
-    UpdateOutcome, Vulnerability, check_outdated, dependency_ci, detect_projects, find_secrets,
-    find_vulnerabilities, locked_packages, security_ci, update_all,
+    CiFile, CiSystem, ForgeFlavor, Outdated, Project, ReleaseError, ReleaseOutcome, ReleasePlan,
+    SecretFinding, SystemDirRunner, UpdateOutcome, Vulnerability, check_outdated, create_release,
+    dependency_ci, detect_projects, find_secrets, find_vulnerabilities, locked_packages,
+    plan_release, security_ci, update_all,
 };
 use devwerft_core::forge::UreqClient;
 use devwerft_core::git::{BranchCleanup, DeletedBranch, GitError, Repo};
@@ -284,4 +285,39 @@ mod tests {
         assert_eq!(d.len(), 10);
         assert!(d.starts_with("20"));
     }
+}
+
+#[derive(Debug, Serialize)]
+pub struct ReleaseView {
+    pub plan: Option<ReleasePlan>,
+    /// Grund, warum es gerade kein Release gibt.
+    pub message: Option<String>,
+}
+
+#[tauri::command]
+pub async fn care_release_plan(repo: String) -> Result<ReleaseView, String> {
+    blocking(move || {
+        let repo = Repo::open(&PathBuf::from(repo)).map_err(|e| e.to_string())?;
+        Ok::<_, String>(match plan_release(&repo, &today()) {
+            Ok(plan) => ReleaseView {
+                plan: Some(plan),
+                message: None,
+            },
+            Err(err @ ReleaseError::NothingToRelease(_)) => ReleaseView {
+                plan: None,
+                message: Some(err.to_string()),
+            },
+            Err(err) => return Err(err.to_string()),
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn care_release_create(repo: String, tag: String) -> Result<ReleaseOutcome, String> {
+    blocking(move || {
+        let repo = Repo::open(&PathBuf::from(repo))?;
+        create_release(&repo, &tag, &today())
+    })
+    .await
 }

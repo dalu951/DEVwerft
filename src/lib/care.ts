@@ -137,3 +137,48 @@ export const security = {
   ciWrite: (repo: string, system: CiSystem) =>
     invoke<string>("care_security_ci_write", { repo, system }),
 };
+
+// Releases
+export type Bump = "major" | "minor" | "patch";
+export type ChangeGroup = "breaking" | "features" | "fixes" | "performance" | "other";
+
+export interface ReleasePlan {
+  previous: string | null;
+  version: string;
+  tag: string;
+  bump: Bump | null;
+  entries: { group: ChangeGroup; scope: string | null; text: string; commit: string }[];
+  notes: string;
+  files: string[];
+  head: string;
+}
+
+export interface ReleaseView {
+  plan: ReleasePlan | null;
+  message: string | null;
+}
+
+export interface ReleaseOutcome {
+  tag: string;
+  commit: string;
+  files: string[];
+}
+
+export const bumpLabel: Record<Bump, string> = {
+  major: "inkompatible Änderungen",
+  minor: "neue Funktionen",
+  patch: "Fehlerbehebungen und Wartung",
+};
+
+export const groupLabel: Record<ChangeGroup, string> = {
+  breaking: "Achtung: nicht abwärtskompatibel",
+  features: "Neue Funktionen",
+  fixes: "Fehlerbehebungen",
+  performance: "Leistung",
+  other: "Weitere Änderungen",
+};
+
+export const releases = {
+  plan: (repo: string) => invoke<ReleaseView>("care_release_plan", { repo }),
+  create: (repo: string, tag: string) => invoke<ReleaseOutcome>("care_release_create", { repo, tag }),
+};
