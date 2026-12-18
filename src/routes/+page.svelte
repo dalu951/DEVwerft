@@ -2,6 +2,7 @@
   import EccView from "$lib/components/EccView.svelte";
   import ForgeView from "$lib/components/ForgeView.svelte";
   import GitView from "$lib/components/GitView.svelte";
+  import SkillBrowser from "$lib/SkillBrowser.svelte";
 
   const sections = ["Sitzungen", "Skills", "Git", "Dienste", "Repo-Pflege", "ECC"] as const;
   let active = $state<(typeof sections)[number]>("Git");
@@ -20,6 +21,8 @@
       <EccView />
     {:else if active === "Git"}
       <GitView />
+    {:else if active === "Skills"}
+      <SkillBrowser />
     {:else if active === "Dienste"}
       <ForgeView />
     {:else}

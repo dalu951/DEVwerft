@@ -1,6 +1,6 @@
 mod commands;
 
-use commands::{ecc, forge, git};
+use commands::{ecc, forge, git, skills};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -8,6 +8,10 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             ecc::ecc_status,
+            skills::skills_overview,
+            skills::skills_install,
+            skills::skills_removal_plan,
+            skills::skills_remove,
             git::git_open,
             git::git_status,
             git::git_diff,

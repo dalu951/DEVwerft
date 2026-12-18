@@ -1,6 +1,7 @@
 pub mod ecc;
 pub mod forge;
 pub mod git;
+pub mod skills;
 
 /// Führt blockierende Arbeit außerhalb des UI-Threads aus und wandelt Fehler
 /// in Text für die Oberfläche um.
