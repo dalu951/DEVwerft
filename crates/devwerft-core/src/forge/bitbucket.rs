@@ -5,6 +5,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 
+use super::ci::{CiStatus, checked_sha};
 use super::client::{Forge, checked_repo};
 use super::error::ForgeError;
 use super::http::HttpClient;
@@ -76,6 +77,17 @@ impl<H: HttpClient> Forge for Bitbucket<'_, H> {
             .rest
             .post(&format!("/repositories/{repo}/pullrequests"), &body)?;
         Ok(raw.into_pull())
+    }
+
+    fn ci_status(&self, repo: &str, sha: &str) -> Result<CiStatus, ForgeError> {
+        let repo = checked_repo(repo)?;
+        let sha = checked_sha(sha)?;
+        let page: Page<serde_json::Value> = self.rest.get(&format!(
+            "/repositories/{repo}/commit/{sha}/statuses?pagelen=100"
+        ))?;
+        Ok(CiStatus::summarize(page.values.iter().map(|s| {
+            (s["state"].as_str().unwrap_or(""), s["url"].as_str())
+        })))
     }
 }
 

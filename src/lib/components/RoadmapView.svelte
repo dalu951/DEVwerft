@@ -1,6 +1,4 @@
 <script lang="ts">
-  import { open } from "@tauri-apps/plugin-dialog";
-  import { git } from "$lib/git";
   import {
     fmt, roadmap as api, roadmapEdit, type Change, type Draft, type Edited, type NextTask, type PlanRequest, type Refresh,
   } from "$lib/roadmap";
@@ -8,11 +6,10 @@
   import PlanForm from "./roadmap/PlanForm.svelte";
   import { runAgent } from "./roadmap/agent";
 
-  // Gleicher Schlüssel wie Git-Ansicht und Repo-Pflege.
-  const STORAGE_KEY = "devwerft.lastRepo";
   const AUTO_KEY = "devwerft.roadmap.auto";
 
-  let repo = $state<string | null>(localStorage.getItem(STORAGE_KEY));
+  // Der Ordner kommt aus dem gewählten Projekt (ADR-0016).
+  let { repo }: { repo: string } = $props();
   let current = $state<Refresh | null>(null);
   let next = $state<NextTask[]>([]);
   let draft = $state<Draft | null>(null);
@@ -26,20 +23,6 @@
   let auto = $state(localStorage.getItem(AUTO_KEY) !== "false");
   // Änderungen, die eingeplant werden sollen, während der Agent noch arbeitet.
   let pendingRipple: string | null = null;
-
-  async function chooseRepo() {
-    const picked = await open({ directory: true, multiple: false, title: "Repository öffnen" });
-    if (typeof picked !== "string") return;
-    try {
-      const info = await git.open(picked);
-      repo = info.root;
-      localStorage.setItem(STORAGE_KEY, info.root);
-      error = null;
-      await load();
-    } catch (err) {
-      error = String(err);
-    }
-  }
 
   async function load() {
     if (!repo) return;
@@ -199,11 +182,9 @@
       <button class="secondary" onclick={maintain} disabled={!!agentBusy}>Pflegen</button>
       <button class="secondary" onclick={load} disabled={loading}>Abgleichen</button>
     {/if}
-    <button class="secondary" onclick={chooseRepo}>Repository öffnen …</button>
   </div>
 </header>
 
-{#if repo}<p class="muted path" title={repo}>{repo}</p>{/if}
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 {#if notice && !error}<div class="notice ok" role="status">{notice}</div>{/if}
 {#if agentBusy}
@@ -213,13 +194,7 @@
   </div>
 {/if}
 
-{#if !repo}
-  <section class="card empty">
-    <p><strong>Noch kein Repository geöffnet</strong></p>
-    <p class="muted">Die Roadmap liegt im Repository, gleicht sich mit Git ab und plant die nächsten Schritte selbst.</p>
-    <button class="primary" onclick={chooseRepo}>Repository öffnen …</button>
-  </section>
-{:else if draft}
+{#if draft}
   <div class="draft-bar card">
     <div>
       <strong>Entwurf prüfen</strong>
@@ -249,7 +224,6 @@
 
 <style>
   header .row { gap: 8px; }
-  .path { margin: -8px 0 16px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .switch { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin-right: 4px; }
   .agent { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid #c7d7ea; background: #eef4fb; border-radius: 10px; margin-bottom: 12px; }
   .agent p { margin: 2px 0 0; font-size: 12.5px; }

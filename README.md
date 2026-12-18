@@ -43,6 +43,9 @@ Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anfo
 
 ## Was Devwerft werden soll
 
+- **Projekt-Zentrale:** Alle Projekte in einer Liste, Wechsel in der Seitenleiste und je
+  Projekt eine Startseite mit Roadmap-Fortschritt, laufenden Agenten, offenen PRs,
+  CI-Status und Pflege-Hinweisen.
 - **ECC-treu:** Installiert und pflegt ECC ausschließlich über das offizielle Paket
   `ecc-universal` und führt dessen Workflows (Plan → Branch → TDD → Review →
   Verification → PR) als geführte Abläufe.

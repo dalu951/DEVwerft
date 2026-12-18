@@ -4,6 +4,7 @@
 mod accounts;
 mod azure;
 mod bitbucket;
+mod ci;
 mod client;
 mod error;
 mod github;
@@ -13,6 +14,7 @@ mod rest;
 mod types;
 
 pub use accounts::{AccountStore, AddedAccount, SecretStore};
+pub use ci::{CiState, CiStatus};
 pub use client::{Forge, client_for, default_host};
 pub use error::ForgeError;
 pub use http::{HttpClient, HttpRequest, HttpResponse, Method, UreqClient};

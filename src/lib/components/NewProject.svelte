@@ -11,7 +11,10 @@
     type PrerequisiteReport,
   } from "$lib/project";
 
-  let { onStartSession }: { onStartSession: (path: string) => void } = $props();
+  let {
+    onStartSession,
+    onCreated,
+  }: { onStartSession: (path: string) => void; onCreated?: (path: string) => void } = $props();
 
   const PARENT_KEY = "devwerft.projectParent";
 
@@ -82,6 +85,8 @@
     error = null;
     try {
       created = await project.create(kind, parent, name);
+      // Gleich in die Projektliste aufnehmen und wählen (ADR-0016).
+      onCreated?.(created.path);
       globalThis.localStorage?.setItem(PARENT_KEY, parent);
     } catch (err) {
       error = String(err);

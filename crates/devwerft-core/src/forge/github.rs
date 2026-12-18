@@ -4,6 +4,7 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::ci::{CiStatus, checked_sha};
 use super::client::{Forge, checked_repo};
 use super::error::ForgeError;
 use super::http::HttpClient;
@@ -154,6 +155,49 @@ impl<H: HttpClient> Forge for GitHubLike<'_, H> {
             &json!({ "tag_name": release.tag, "name": release.name, "body": release.body }),
         )?;
         Ok(created["html_url"].as_str().unwrap_or_default().to_string())
+    }
+
+    fn ci_status(&self, repo: &str, sha: &str) -> Result<CiStatus, ForgeError> {
+        let repo = checked_repo(repo)?;
+        let sha = checked_sha(sha)?;
+        // Klassische Statusmeldungen (beide Dienste, bei Gitea auch Actions).
+        let combined: Value = self
+            .rest
+            .get(&format!("/repos/{repo}/commits/{sha}/status"))?;
+        let mut checks: Vec<(String, Option<String>)> = combined["statuses"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|s| {
+                let word = s["state"].as_str().or(s["status"].as_str()).unwrap_or("");
+                (
+                    word.to_string(),
+                    s["target_url"].as_str().map(str::to_string),
+                )
+            })
+            .collect();
+        // GitHub Actions melden sich nur als Check-Runs.
+        if let Dialect::GitHub = self.dialect {
+            let runs: Value = self.rest.get(&format!(
+                "/repos/{repo}/commits/{sha}/check-runs?per_page=100"
+            ))?;
+            checks.extend(
+                runs["check_runs"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|r| {
+                        let word = match r["status"].as_str() {
+                            Some("completed") => r["conclusion"].as_str().unwrap_or("neutral"),
+                            other => other.unwrap_or("pending"),
+                        };
+                        (word.to_string(), r["html_url"].as_str().map(str::to_string))
+                    }),
+            );
+        }
+        Ok(CiStatus::summarize(
+            checks.iter().map(|(w, u)| (w.as_str(), u.as_deref())),
+        ))
     }
 }
 

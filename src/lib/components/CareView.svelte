@@ -1,49 +1,23 @@
 <script lang="ts">
-  import { open } from "@tauri-apps/plugin-dialog";
-  import { git } from "$lib/git";
   import BranchCare from "./care/BranchCare.svelte";
   import DepsCare from "./care/DepsCare.svelte";
   import ReleaseCare from "./care/ReleaseCare.svelte";
   import SecurityCare from "./care/SecurityCare.svelte";
   import TriageCare from "./care/TriageCare.svelte";
 
-  // Gleicher Schlüssel wie die Git-Ansicht: beide arbeiten am selben Repository.
-  const STORAGE_KEY = "devwerft.lastRepo";
+  // Der Ordner kommt aus dem gewählten Projekt (ADR-0016).
+  let { repo }: { repo: string } = $props();
 
   const tabs = ["Branches", "Abhängigkeiten", "Sicherheit", "Releases", "Issues & PRs"] as const;
   let tab = $state<(typeof tabs)[number]>("Branches");
-  let repo = $state<string | null>(localStorage.getItem(STORAGE_KEY));
-  let error = $state<string | null>(null);
-
-  async function chooseRepo() {
-    const picked = await open({ directory: true, multiple: false, title: "Repository öffnen" });
-    if (typeof picked !== "string") return;
-    try {
-      const info = await git.open(picked);
-      repo = info.root;
-      localStorage.setItem(STORAGE_KEY, info.root);
-      error = null;
-    } catch (err) {
-      error = String(err);
-    }
-  }
 </script>
 
 <header>
   <h1>Repo-Pflege</h1>
-  <button class="secondary" onclick={chooseRepo}>Repository öffnen …</button>
 </header>
 
-{#if error}<div class="notice error" role="alert">{error}</div>{/if}
-
-{#if !repo}
-  <section class="card empty">
-    <p><strong>Noch kein Repository geöffnet</strong></p>
-    <p class="muted">Devwerft hält dein Repository sauber: alte Branches, Abhängigkeiten, Sicherheit und Releases. Alles läuft auf deinem Rechner.</p>
-    <button class="primary" onclick={chooseRepo}>Repository öffnen …</button>
-  </section>
-{:else}
-  <p class="muted care-path" title={repo}>{repo}</p>
+{#if repo}
+  <p class="muted care-path">Alte Branches, Abhängigkeiten, Sicherheit und Releases. Alles läuft auf deinem Rechner.</p>
   <div class="tabs" role="tablist">
     {#each tabs as name}
       <button role="tab" aria-selected={tab === name} class:active={tab === name} onclick={() => (tab = name)}>{name}</button>
