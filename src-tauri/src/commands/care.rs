@@ -334,7 +334,7 @@ pub async fn care_release_create(repo: String, tag: String) -> Result<ReleaseOut
 }
 
 /// Konto, Token und Repository-Pfad beim Dienst für das `origin`-Remote.
-fn remote_account(
+pub(crate) fn remote_account(
     accounts_file: &std::path::Path,
     repo: &str,
 ) -> Result<(Account, String, String), String> {

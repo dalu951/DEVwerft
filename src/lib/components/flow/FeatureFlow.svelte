@@ -1,17 +1,16 @@
 <script lang="ts">
   import { Channel, invoke } from "@tauri-apps/api/core";
-  import { open } from "@tauri-apps/plugin-dialog";
   import { hooksConsent, toolLabel, type Autonomy, type HarnessInfo, type HarnessKind } from "$lib/harness";
   import { PHASES, applyEvent, emptyView, type FlowEvent, type FlowRequest, type NextTask } from "$lib/flow";
 
   type Result = { success: boolean; summary: string; branch: string | null; commit: string | null; pr_url: string | null };
 
-  const WORKDIR_KEY = "devwerft.workdir";
   const PUBLISH_KEY = "devwerft.flow.publish";
 
   let harnesses = $state<HarnessInfo[] | null>(null);
   let harness = $state<HarnessKind | null>(null);
-  let workdir = $state(globalThis.localStorage?.getItem(WORKDIR_KEY) ?? "");
+  // Der Ablauf arbeitet im gewählten Projekt (ADR-0016).
+  let { workdir }: { workdir: string } = $props();
   let autonomy = $state<Autonomy>("careful");
   let publish = $state(globalThis.localStorage?.getItem(PUBLISH_KEY) !== "false");
   let goal = $state("");
@@ -79,7 +78,6 @@
     plan = null;
     result = null;
     currentGoal = selected ? `${selected.id}: ${selected.title}` : goal.trim();
-    globalThis.localStorage?.setItem(WORKDIR_KEY, workdir.trim());
     globalThis.localStorage?.setItem(PUBLISH_KEY, String(publish));
     const channel = new Channel<FlowEvent>();
     channel.onmessage = onEvent;
@@ -121,11 +119,6 @@
     result = null;
     plan = null;
     view = emptyView();
-  }
-
-  async function pickFolder() {
-    const picked = await open({ directory: true, multiple: false, title: "Projektordner wählen" });
-    if (typeof picked === "string") workdir = picked;
   }
 
   async function copy(text: string) {
@@ -190,13 +183,6 @@
       {/if}
     {/if}
     <div class="grid">
-      <label class="field wide">
-        <span>Projektordner</span>
-        <div class="pick">
-          <input class="ui-input" placeholder="/home/du/projekte/mein-repo" bind:value={workdir} />
-          <button class="ui-btn" onclick={pickFolder}>Wählen …</button>
-        </div>
-      </label>
       <label class="field">
         <span>Agent</span>
         <select class="ui-input" bind:value={harness}>
@@ -311,8 +297,6 @@
   .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #71717a; }
   .field textarea { font-size: 14px; color: inherit; resize: vertical; min-height: 76px; }
   .field.wide { grid-column: 1 / -1; }
-  .pick { display: flex; gap: 8px; }
-  .pick input { flex: 1; }
   .actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 4px; }
   .toggle { margin-right: auto; display: flex; gap: 8px; align-items: center; font-size: 13px; }
   .preview { display: flex; flex-wrap: wrap; gap: 6px 14px; list-style: none; padding: 12px 0 0; margin: 0; border-top: 1px solid #f4f4f5; font-size: 12px; }

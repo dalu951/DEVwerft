@@ -2,6 +2,7 @@
 
 use super::azure::AzureDevOps;
 use super::bitbucket::Bitbucket;
+use super::ci::CiStatus;
 use super::error::ForgeError;
 use super::github::{Dialect, GitHubLike};
 use super::gitlab::GitLab;
@@ -56,6 +57,11 @@ pub trait Forge {
     /// Legt ein Release zu einem schon übertragenen Tag an und gibt dessen Adresse zurück.
     fn create_release(&self, _repo: &str, _release: &NewRelease) -> Result<String, ForgeError> {
         Err(ForgeError::Unsupported("Release-Seiten"))
+    }
+
+    /// Zusammengefasster CI-Status eines Commits (`sha` als volle oder kurze Kennung).
+    fn ci_status(&self, _repo: &str, _sha: &str) -> Result<CiStatus, ForgeError> {
+        Err(ForgeError::Unsupported("CI-Status"))
     }
 }
 

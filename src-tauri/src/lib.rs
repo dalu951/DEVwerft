@@ -1,7 +1,7 @@
 mod commands;
 
 use commands::{
-    care, ecc, flow, forge, git, link, models, project, roadmap, sessions, setup, skills,
+    care, ecc, flow, forge, git, link, models, project, projects, roadmap, sessions, setup, skills,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -12,6 +12,7 @@ pub fn run() {
         .manage(flow::Flows::default())
         .manage(std::sync::Arc::new(link::SessionFeed::default()))
         .manage(link::Link::default())
+        .manage(std::sync::Arc::new(projects::Agents::default()))
         .setup(|app| {
             link::start_if_paired(app.handle());
             Ok(())
@@ -93,6 +94,14 @@ pub fn run() {
             project::project_install_prerequisites,
             project::project_create,
             project::project_default_parent,
+            projects::projects_list,
+            projects::projects_add,
+            projects::projects_activate,
+            projects::projects_rename,
+            projects::projects_remove,
+            projects::project_overview,
+            projects::project_remote,
+            projects::agents_running,
         ])
         .run(tauri::generate_context!())
         .expect("Devwerft konnte nicht gestartet werden");

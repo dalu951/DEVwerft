@@ -4,6 +4,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::ci::{CiStatus, checked_sha};
 use super::client::{Forge, checked_path};
 use super::error::ForgeError;
 use super::http::HttpClient;
@@ -141,6 +142,17 @@ impl<H: HttpClient> Forge for GitLab<'_, H> {
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_string())
+    }
+
+    fn ci_status(&self, repo: &str, sha: &str) -> Result<CiStatus, ForgeError> {
+        let id = project_id(repo)?;
+        let sha = checked_sha(sha)?;
+        let list: Vec<Value> = self.rest.get(&format!(
+            "/projects/{id}/repository/commits/{sha}/statuses?per_page=100"
+        ))?;
+        Ok(CiStatus::summarize(list.iter().map(|s| {
+            (s["status"].as_str().unwrap_or(""), s["target_url"].as_str())
+        })))
     }
 }
 

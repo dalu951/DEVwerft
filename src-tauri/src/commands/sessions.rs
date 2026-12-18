@@ -49,6 +49,19 @@ pub async fn session_start(
         .inner()
         .clone();
     feed.started(id, &request.task);
+    // Für Startseite und Seitenleiste: wer arbeitet gerade in welchem Projekt.
+    let agents = app
+        .state::<std::sync::Arc<super::projects::Agents>>()
+        .inner()
+        .clone();
+    let key = format!("session-{id}");
+    agents.started(
+        key.clone(),
+        "session",
+        request.workdir.clone(),
+        &request.task,
+    );
+    let tracker = std::sync::Arc::clone(&agents);
     let process = SessionProcess::start_with_env(
         command.program,
         &command.args,
@@ -56,15 +69,21 @@ pub async fn session_start(
         &env,
         move |event| {
             feed.publish(id, &event);
+            if matches!(event, SessionEvent::Finished { .. }) {
+                agents.finished(&key);
+            }
             let _ = on_event.send(event);
         },
     )
-    .map_err(|err| match err.kind() {
-        std::io::ErrorKind::NotFound => format!(
-            "{} ist nicht installiert oder nicht im PATH.",
-            request.harness.label()
-        ),
-        _ => format!("Der Agent konnte nicht gestartet werden: {err}"),
+    .map_err(|err| {
+        tracker.finished(&format!("session-{id}"));
+        match err.kind() {
+            std::io::ErrorKind::NotFound => format!(
+                "{} ist nicht installiert oder nicht im PATH.",
+                request.harness.label()
+            ),
+            _ => format!("Der Agent konnte nicht gestartet werden: {err}"),
+        }
     })?;
 
     let mut running = sessions.running.lock().map_err(|e| e.to_string())?;

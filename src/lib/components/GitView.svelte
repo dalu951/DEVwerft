@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { open } from "@tauri-apps/plugin-dialog";
   import {
     git,
     kindLabel,
@@ -10,10 +9,9 @@
     type RepoInfo,
   } from "$lib/git";
 
-  const STORAGE_KEY = "devwerft.lastRepo";
-
-  const initialRepo = localStorage.getItem(STORAGE_KEY);
-  let repoPath = $state<string | null>(initialRepo);
+  // Der Ordner kommt aus dem gewählten Projekt (ADR-0016).
+  let { repo }: { repo: string } = $props();
+  const repoPath = $derived(repo);
   let info = $state<RepoInfo | null>(null);
   let changes = $state<FileChange[]>([]);
   let branches = $state<BranchInfo[]>([]);
@@ -73,18 +71,6 @@
     diffText = selected && repoPath ? await git.diff(repoPath, selected.path, selected.staged) : "";
   }
 
-  async function chooseRepo() {
-    const picked = await open({ directory: true, multiple: false, title: "Repository öffnen" });
-    if (typeof picked !== "string") return;
-    await run(async () => {
-      await git.open(picked);
-      repoPath = picked;
-      localStorage.setItem(STORAGE_KEY, picked);
-      selected = null;
-      await refresh();
-    });
-  }
-
   function select(path: string, isStaged: boolean) {
     selected = { path, staged: isStaged };
     run(loadDiff);
@@ -123,23 +109,23 @@
     return "";
   }
 
-  if (initialRepo) run(refresh);
+  run(refresh);
 </script>
 
 <header>
   <h1>Git</h1>
-  <button class="secondary" onclick={chooseRepo} disabled={busy}>Repository öffnen …</button>
 </header>
 
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
 {#if !info}
-  <section class="card empty">
-    <p><strong>Noch kein Repository geöffnet</strong></p>
-    <p class="muted">Wähle einen Ordner mit einem Git-Repository. Devwerft merkt sich die Auswahl.</p>
-    <button class="primary" onclick={chooseRepo}>Repository öffnen …</button>
-  </section>
+  {#if !busy}
+    <section class="card empty">
+      <p><strong>Kein Git-Repository</strong></p>
+      <p class="muted">Dieses Projekt ist noch nicht unter Versionskontrolle. Neue Projekte aus „Neues Projekt“ bringen Git gleich mit.</p>
+    </section>
+  {/if}
 {:else}
   <div class="toolbar">
     <select aria-label="Branch" onchange={switchTo} disabled={busy || branches.length === 0}>

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { Channel, invoke } from "@tauri-apps/api/core";
-  import { open } from "@tauri-apps/plugin-dialog";
   import {
     hooksConsent,
     toolLabel,
@@ -11,6 +10,11 @@
     type SessionRequest,
   } from "$lib/harness";
   import FeatureFlow from "$lib/components/flow/FeatureFlow.svelte";
+  import type { ProjectView } from "$lib/projects.svelte";
+
+  // Agenten arbeiten immer im gewählten Projekt (ADR-0016).
+  let { project }: { project: ProjectView } = $props();
+  const workdir = $derived(project.path);
 
   type Entry =
     | { type: "task"; text: string }
@@ -19,7 +23,6 @@
     | { type: "notice"; text: string }
     | { type: "result"; success: boolean; summary: string; cost: number | null };
 
-  const WORKDIR_KEY = "devwerft.workdir";
   const MODE_KEY = "devwerft.sessions.mode";
 
   let mode = $state<"flow" | "free">(globalThis.localStorage?.getItem(MODE_KEY) === "free" ? "free" : "flow");
@@ -29,7 +32,6 @@
 
   let harnesses = $state<HarnessInfo[] | null>(null);
   let harness = $state<HarnessKind | null>(null);
-  let workdir = $state(globalThis.localStorage?.getItem(WORKDIR_KEY) ?? "");
   let autonomy = $state<Autonomy>("careful");
   let task = $state("");
 
@@ -100,7 +102,6 @@
     }
     entries.push({ type: "task", text });
     task = "";
-    globalThis.localStorage?.setItem(WORKDIR_KEY, workdir.trim());
     const channel = new Channel<SessionEvent>();
     channel.onmessage = onEvent;
     const request: SessionRequest = {
@@ -129,11 +130,6 @@
   async function stop() {
     if (processId === null) return;
     await invoke("session_stop", { id: processId });
-  }
-
-  async function pickFolder() {
-    const picked = await open({ directory: true, multiple: false, title: "Projektordner wählen" });
-    if (typeof picked === "string") workdir = picked;
   }
 
   function newSession() {
@@ -166,7 +162,7 @@
 </header>
 
 {#if mode === "flow"}
-  <FeatureFlow />
+  <FeatureFlow {workdir} />
 {:else}
 {#if error}
   <p class="ui-badge ui-err" role="alert">{error}</p>
@@ -182,18 +178,6 @@
   </section>
 {:else}
   <section class="ui-card setup" aria-label="Sitzung einrichten">
-    <label class="field wide">
-      <span>Projektordner</span>
-      <div class="pick">
-        <input
-          class="ui-input"
-          placeholder="/home/du/projekte/mein-repo"
-          bind:value={workdir}
-          disabled={running || entries.length > 0}
-        />
-        <button class="ui-btn" onclick={pickFolder} disabled={running || entries.length > 0}>Wählen …</button>
-      </div>
-    </label>
     <label class="field">
       <span>Agent</span>
       <select class="ui-input" bind:value={harness} disabled={running || entries.length > 0}>
@@ -283,9 +267,6 @@
   p { margin: 0; }
   .setup { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 16px; }
   .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #71717a; }
-  .field.wide { grid-column: 1 / -1; }
-  .pick { display: flex; gap: 8px; }
-  .pick input { flex: 1; }
   .feed { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; max-height: 45vh; overflow-y: auto; padding-right: 4px; }
   .task { align-self: flex-end; max-width: 80%; background: #18181b; color: #fff; padding: 10px 14px; border-radius: 14px 14px 4px 14px; white-space: pre-wrap; }
   .text { line-height: 1.55; white-space: pre-wrap; }

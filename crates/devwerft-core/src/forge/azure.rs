@@ -6,6 +6,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 
+use super::ci::{CiStatus, checked_sha};
 use super::client::Forge;
 use super::error::ForgeError;
 use super::http::HttpClient;
@@ -137,6 +138,17 @@ impl<H: HttpClient> Forge for AzureDevOps<'_, H> {
             &body,
         )?;
         Ok(raw.into_pull())
+    }
+
+    fn ci_status(&self, repo: &str, sha: &str) -> Result<CiStatus, ForgeError> {
+        let (project, repo) = project_and_repo(repo)?;
+        let sha = checked_sha(sha)?;
+        let list: ValueList<serde_json::Value> = self.rest.get(&format!(
+            "/{project}/_apis/git/repositories/{repo}/commits/{sha}/statuses?latestOnly=true&{API_VERSION}"
+        ))?;
+        Ok(CiStatus::summarize(list.value.iter().map(|s| {
+            (s["state"].as_str().unwrap_or(""), s["targetUrl"].as_str())
+        })))
     }
 }
 

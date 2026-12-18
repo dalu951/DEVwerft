@@ -53,8 +53,15 @@ pub fn flow_start(
         .map_err(|e| e.to_string())?
         .insert(id, Arc::clone(&cancel));
 
+    // Für Startseite und Seitenleiste: wer arbeitet gerade in welchem Projekt.
+    let agents = app.state::<Arc<super::projects::Agents>>().inner().clone();
+    let key = format!("flow-{id}");
+    let task = request.task.clone().unwrap_or_else(|| request.goal.clone());
+    agents.started(key.clone(), "flow", request.workdir.clone(), &task);
+
     std::thread::spawn(move || {
         run(request, env, hooks, &accounts, &cancel, &on_event);
+        agents.finished(&key);
         if let Ok(mut running) = app.state::<Flows>().running.lock() {
             running.remove(&id);
         }
