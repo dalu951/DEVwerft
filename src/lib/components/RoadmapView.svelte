@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { open, save } from "@tauri-apps/plugin-dialog";
   import {
     fmt, roadmap as api, roadmapEdit, type Change, type Draft, type Edited, type NextTask, type PlanRequest, type Refresh,
   } from "$lib/roadmap";
@@ -148,6 +149,51 @@
     }
   }
 
+  async function importTemplate() {
+    if (!repo) return;
+    const file = await open({
+      multiple: false,
+      title: "Roadmap-Vorlage importieren",
+      filters: [{ name: "Roadmap-Vorlage", extensions: ["html", "htm", "json"] }],
+    });
+    if (typeof file !== "string") return;
+    try {
+      const had = !!current;
+      const result = await api.importTemplate(repo, file);
+      draft = null;
+      const parts = [`„${result.roadmap.meta.title}“ importiert: ${result.roadmap.phases.length} Phasen, ${result.roadmap.tasks.length} Aufgaben.`];
+      if (had) parts.push("Die bisherige Roadmap lässt sich mit „Rückgängig“ zurückholen.");
+      if (result.warnings.length) parts.push(`Hinweise: ${result.warnings.join(" · ")}`);
+      notice = parts.join(" ");
+      error = null;
+      await load();
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
+  async function exportTemplate() {
+    if (!repo || !current) return;
+    const name = current.roadmap.meta.title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "Roadmap";
+    const file = await save({
+      title: "Roadmap exportieren",
+      defaultPath: `${name}.html`,
+      filters: [
+        { name: "Roadmap-Seite (HTML)", extensions: ["html"] },
+        { name: "Datenblock (JSON)", extensions: ["json"] },
+      ],
+    });
+    if (!file) return;
+    try {
+      const format = file.toLowerCase().endsWith(".json") ? "json" : "html";
+      await api.exportTemplate(repo, file, format);
+      notice = `Roadmap exportiert: ${file}`;
+      error = null;
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
   async function undo() {
     if (!repo) return;
     await roadmapEdit.undo(repo);
@@ -181,10 +227,19 @@
       <button class="secondary" onclick={undo} disabled={undoSteps === 0 || !!agentBusy}>Rückgängig{undoSteps ? ` (${undoSteps})` : ""}</button>
       <button class="secondary" onclick={maintain} disabled={!!agentBusy}>Pflegen</button>
       <button class="secondary" onclick={load} disabled={loading}>Abgleichen</button>
+      <button class="secondary" onclick={exportTemplate} disabled={!!agentBusy}>Exportieren …</button>
+    {/if}
+    {#if repo && !draft}
+      <button class="secondary" onclick={importTemplate} disabled={!!agentBusy}>Importieren …</button>
     {/if}
   </div>
 </header>
 
+{#if current && current.open_prs != null}
+  <p class="muted sync">Abgleich mit Git und {current.open_prs === 1 ? "einem offenen Pull Request" : `${current.open_prs} offenen Pull Requests`} des Dienstes.</p>
+{:else if current?.pr_note}
+  <p class="muted sync" title={current.pr_note}>Abgleich nur mit Git. Offene Pull Requests fehlen: {current.pr_note}</p>
+{/if}
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 {#if notice && !error}<div class="notice ok" role="status">{notice}</div>{/if}
 {#if agentBusy}
@@ -223,7 +278,9 @@
 {/if}
 
 <style>
-  header .row { gap: 8px; }
+  header .row { gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  header .row button, header .row .switch { white-space: nowrap; }
+  .sync { margin: -8px 0 16px; font-size: 12px; }
   .switch { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; margin-right: 4px; }
   .agent { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid #c7d7ea; background: #eef4fb; border-radius: 10px; margin-bottom: 12px; }
   .agent p { margin: 2px 0 0; font-size: 12.5px; }

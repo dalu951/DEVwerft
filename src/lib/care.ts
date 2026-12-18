@@ -217,6 +217,8 @@ export interface TriageReport {
   account: string;
   repo: string;
   items: TriageItem[];
+  /** Kennt der Dienst Labels? Bitbucket nicht. */
+  labels: boolean;
 }
 
 export const triage = {

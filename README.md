@@ -53,7 +53,7 @@ Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anfo
   OpenCode, Kimi Code …). Jedes Modell-Backend mit kompatiblem Endpunkt lässt sich
   anbinden, auch selbstgehostete.
 - **Skills:** Skill-Browser mit Installation, Herkunft und Version.
-- **Git:** Lokales Git eingebaut, dazu GitHub, GitLab, Gitea/Forgejo, Bitbucket,
+- **Git:** Lokales Git eingebaut, dazu GitHub, GitLab, Gitea/Forgejo, Bitbucket (Cloud und Data Center),
   Azure DevOps und selbstgehostete Instanzen.
 - **Sorglose Repo-Pflege:** Abhängigkeiten, Branches, Releases, Issues/PRs,
   Sicherheits-Scans automatisiert.

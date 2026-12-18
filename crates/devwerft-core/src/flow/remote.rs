@@ -44,6 +44,7 @@ pub fn repo_for_account(account: &Account, remote: &RemoteRepo) -> Option<String
     let base = account.base_url.as_deref().and_then(parse_base);
     match account.kind {
         ForgeKind::AzureDevOps => azure_repo(base.as_ref()?, remote),
+        ForgeKind::BitbucketServer => bitbucket_server_repo(base.as_ref()?, remote),
         kind => {
             let host = base
                 .as_ref()
@@ -79,6 +80,38 @@ fn azure_repo((host, org): &(String, String), remote: &RemoteRepo) -> Option<Str
     remote_org
         .eq_ignore_ascii_case(org)
         .then(|| format!("{project}/{repo}"))
+}
+
+/// Bitbucket Data Center: `[kontext/]scm/projekt/repo` (HTTPS) oder
+/// `projekt/repo` (SSH, eigener Port) wird zu `PROJEKT/repo`. Persönliche
+/// Repositories (`~nutzer/repo`) behalten ihre Schreibweise.
+fn bitbucket_server_repo(
+    (host, context): &(String, String),
+    remote: &RemoteRepo,
+) -> Option<String> {
+    if &remote.host != host {
+        return None;
+    }
+    let path = remote.path.as_str();
+    let path = if context.is_empty() {
+        path
+    } else {
+        path.strip_prefix(context.as_str())
+            .map(|p| p.trim_start_matches('/'))
+            .unwrap_or(path)
+    };
+    let path = path.strip_prefix("scm/").unwrap_or(path);
+    match path.split('/').collect::<Vec<_>>().as_slice() {
+        [project, repo] if !project.is_empty() && !repo.is_empty() => {
+            let project = if project.starts_with('~') {
+                (*project).to_string()
+            } else {
+                project.to_ascii_uppercase()
+            };
+            Some(format!("{project}/{repo}"))
+        }
+        _ => None,
+    }
 }
 
 #[cfg(test)]
@@ -126,6 +159,26 @@ mod tests {
         assert_eq!(repo_for_account(&gitea, &r), None);
         let own = remote("git.example.org", "team/app");
         assert_eq!(repo_for_account(&gitea, &own).as_deref(), Some("team/app"));
+    }
+
+    #[test]
+    fn ordnet_bitbucket_data_center_zu() {
+        let dc = Account::new(
+            ForgeKind::BitbucketServer,
+            Some("https://firma.de/bitbucket".into()),
+            "d",
+        );
+        let https = parse_remote("https://ich@firma.de/bitbucket/scm/web/shop.git").unwrap();
+        assert_eq!(repo_for_account(&dc, &https).as_deref(), Some("WEB/shop"));
+        let ssh = parse_remote("ssh://git@firma.de:7999/web/shop.git").unwrap();
+        assert_eq!(repo_for_account(&dc, &ssh).as_deref(), Some("WEB/shop"));
+        let personal = parse_remote("https://firma.de/bitbucket/scm/~ich/notizen.git").unwrap();
+        assert_eq!(
+            repo_for_account(&dc, &personal).as_deref(),
+            Some("~ich/notizen")
+        );
+        let other = parse_remote("https://anders.de/scm/web/shop.git").unwrap();
+        assert_eq!(repo_for_account(&dc, &other), None);
     }
 
     #[test]

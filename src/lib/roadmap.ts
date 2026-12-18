@@ -128,7 +128,17 @@ export interface Schedule {
   facts: Facts;
 }
 export interface Finding { severity: Severity; text: string; subject?: string }
-export interface Refresh { roadmap: Roadmap; schedule: Schedule; findings: Finding[]; changes: string[] }
+export interface Refresh {
+  roadmap: Roadmap;
+  schedule: Schedule;
+  findings: Finding[];
+  changes: string[];
+  /** So viele offene PRs des Dienstes flossen ein; null = Dienst nicht erreichbar. */
+  open_prs?: number | null;
+  /** Warum der Dienst nicht gefragt werden konnte. */
+  pr_note?: string | null;
+}
+export interface TemplateImport { roadmap: Roadmap; warnings: string[] }
 export interface Draft { roadmap: Roadmap; schedule: Schedule; added_tasks: string[]; removed_tasks: string[] }
 export interface NextTask {
   id: string;
@@ -164,6 +174,10 @@ export const roadmap = {
   answerDecision: (repo: string, index: number, answer: string) =>
     invoke<void>("roadmap_answer_decision", { repo, index, answer }),
   nextTasks: (repo: string, limit = 3) => invoke<NextTask[]>("roadmap_next_tasks", { repo, limit }),
+  /** Roadmap-Vorlage (HTML oder JSON) importieren; die bisherige bleibt für „Rückgängig“. */
+  importTemplate: (repo: string, file: string) => invoke<TemplateImport>("roadmap_import", { repo, file }),
+  exportTemplate: (repo: string, file: string, format: "html" | "json") =>
+    invoke<void>("roadmap_export", { repo, file, format }),
 };
 
 // Datumshilfen (alle Daten als JJJJ-MM-TT, gerechnet in UTC)

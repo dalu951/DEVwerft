@@ -48,6 +48,8 @@ pub fn run() {
             forge::forge_create_pull_request,
             roadmap::roadmap_load,
             roadmap::roadmap_refresh,
+            roadmap::roadmap_import,
+            roadmap::roadmap_export,
             roadmap::roadmap_planning_brief,
             roadmap::roadmap_maintenance_brief,
             roadmap::roadmap_has_draft,

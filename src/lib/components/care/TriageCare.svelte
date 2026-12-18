@@ -7,13 +7,16 @@
   let filter = $state<(typeof filters)[number]>("Alle");
   let staleDays = $state(60);
   let report = $state<TriageReport | null>(null);
-  let closing = $state<number | null>(null);
+  let closing = $state<string | null>(null);
   let comment = $state("");
   let busy = $state(false);
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
 
   const items = $derived(report?.items ?? []);
+  // Work Items und Pull Requests können bei Azure DevOps dieselbe Nummer haben.
+  const keyOf = (i: TriageItem) => `${i.issue.is_pull_request ? "pr" : "issue"}-${i.issue.number}`;
+  const shownFilters = $derived(filters.filter((f) => f !== "Ohne Label" || report?.labels !== false));
   const counts = $derived({
     Alle: items.length,
     "Ohne Label": items.filter((i) => i.issue.labels.length === 0).length,
@@ -57,7 +60,7 @@
   }
 
   function startClose(item: TriageItem) {
-    closing = item.issue.number;
+    closing = keyOf(item);
     comment = `Hier hat sich seit ${item.idle_days} Tagen nichts getan, daher schließe ich das vorerst. Wenn es noch aktuell ist, gern wieder öffnen.`;
   }
 
@@ -87,7 +90,7 @@
   </div>
 
   <div class="chips" role="tablist">
-    {#each filters as name}
+    {#each shownFilters as name}
       <button role="tab" aria-selected={filter === name} class:active={filter === name} onclick={() => (filter = name)}>
         {name} <span class="count">{counts[name]}</span>
       </button>
@@ -100,6 +103,10 @@
     {/if}
   </div>
 
+  {#if report.labels === false}
+    <p class="muted hint">Dieser Dienst kennt keine Labels und keine eigenen Issues. Hier geht es um liegen gebliebene Pull Requests.</p>
+  {/if}
+
   {#if visible.length === 0}
     <section class="card empty">
       <p><strong>Nichts zu tun</strong></p>
@@ -107,20 +114,20 @@
     </section>
   {:else}
     <ul class="items card">
-      {#each visible as item (item.issue.number)}
+      {#each visible as item (keyOf(item))}
         <li>
           <div class="main">
             <div class="title">
-              <span class="ui-badge {item.issue.is_pull_request ? 'ui-neutral' : 'ui-ok'}">{item.issue.is_pull_request ? (item.issue.draft ? "PR-Entwurf" : "PR") : "Issue"}</span>
+              <span class="ui-badge {item.issue.is_pull_request ? 'ui-neutral' : 'ui-ok'}">{item.issue.is_pull_request ? (item.issue.draft ? "PR-Entwurf" : "PR") : (item.issue.html_url.includes("/_workitems/") ? "Work Item" : "Issue")}</span>
               <span class="num">#{item.issue.number}</span>
               <span class="text">{item.issue.title}</span>
             </div>
             <div class="meta">
-              {item.issue.author} · {item.idle_days === 0 ? "heute geändert" : item.idle_days === 1 ? "gestern geändert" : `seit ${item.idle_days} Tagen unverändert`}{item.issue.comments ? ` · ${item.issue.comments} Kommentare` : ""}
+              {item.issue.author} · {item.idle_days === 0 ? "heute geändert" : item.idle_days === 1 ? "gestern geändert" : `seit ${item.idle_days} Tagen unverändert`}{item.issue.comments ? ` · ${item.issue.comments} ${item.issue.comments === 1 ? "Kommentar" : "Kommentare"}` : ""}
               {#each item.issue.labels as label}<span class="label">{label}</span>{/each}
               {#if item.stale}<span class="ui-badge ui-warn">liegt still</span>{/if}
             </div>
-            {#if closing === item.issue.number}
+            {#if closing === keyOf(item)}
               <div class="close-box">
                 <textarea bind:value={comment} aria-label="Abschlusskommentar"></textarea>
                 <div class="row-end">
@@ -136,7 +143,7 @@
                 + {item.suggested_labels.join(", ")}
               </button>
             {/if}
-            {#if item.stale && closing !== item.issue.number}
+            {#if item.stale && closing !== keyOf(item)}
               <button class="secondary" onclick={() => startClose(item)} disabled={busy}>Schließen …</button>
             {/if}
           </div>
@@ -149,6 +156,7 @@
 {/if}
 
 <style>
+  .hint { margin: 0 0 12px; font-size: 13px; }
   .spacer { flex: 1; }
   .inline { display: flex; align-items: center; gap: 6px; }
   .inline span { color: #71717a; }

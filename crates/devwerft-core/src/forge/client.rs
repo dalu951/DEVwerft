@@ -2,6 +2,7 @@
 
 use super::azure::AzureDevOps;
 use super::bitbucket::Bitbucket;
+use super::bitbucket_server::BitbucketServer;
 use super::ci::CiStatus;
 use super::error::ForgeError;
 use super::github::{Dialect, GitHubLike};
@@ -32,6 +33,12 @@ pub trait Forge {
         Err(ForgeError::Unsupported("Issues sortieren"))
     }
 
+    /// Kennt der Dienst Labels (bzw. Tags) für Issues und Pull Requests?
+    /// Bitbucket hat keine, dort schlägt die Triage nur das Schließen vor.
+    fn supports_labels(&self) -> bool {
+        true
+    }
+
     /// Fügt Labels hinzu (per Name), vorhandene bleiben.
     fn add_labels(
         &self,
@@ -55,6 +62,9 @@ pub trait Forge {
     }
 
     /// Legt ein Release zu einem schon übertragenen Tag an und gibt dessen Adresse zurück.
+    /// Dienste ohne Release-Seiten (Bitbucket, Azure DevOps) prüfen nur, dass der Tag
+    /// beim Dienst angekommen ist, und geben die Adresse des Tags zurück; die
+    /// Release-Notizen stehen dort in der Tag-Nachricht.
     fn create_release(&self, _repo: &str, _release: &NewRelease) -> Result<String, ForgeError> {
         Err(ForgeError::Unsupported("Release-Seiten"))
     }
@@ -98,7 +108,8 @@ pub fn client_for<'a, H: HttpClient>(
         ForgeKind::Bitbucket => {
             if base.is_some() {
                 return Err(ForgeError::InvalidConfig(
-                    "Bitbucket Data Center wird noch nicht unterstützt, nur bitbucket.org".into(),
+                    "Eine eigene Adresse gehört zu Bitbucket Data Center. Wähle dort „Bitbucket Data Center“."
+                        .into(),
                 ));
             }
             let email = account
@@ -112,6 +123,24 @@ pub fn client_for<'a, H: HttpClient>(
                     )
                 })?;
             Box::new(Bitbucket::new(email, token, http))
+        }
+        ForgeKind::BitbucketServer => {
+            let base = base.ok_or_else(|| {
+                ForgeError::InvalidConfig(
+                    "Bitbucket Data Center braucht die Adresse der Instanz".into(),
+                )
+            })?;
+            let username = account
+                .username
+                .as_deref()
+                .map(str::trim)
+                .filter(|u| !u.is_empty())
+                .ok_or_else(|| {
+                    ForgeError::InvalidConfig(
+                        "Bitbucket Data Center braucht deinen Benutzernamen".into(),
+                    )
+                })?;
+            Box::new(BitbucketServer::new(base, username, token, http))
         }
         ForgeKind::AzureDevOps => {
             let base = base.ok_or_else(|| {
@@ -132,6 +161,7 @@ pub fn default_host(kind: ForgeKind) -> &'static str {
         ForgeKind::Gitea => "gitea",
         ForgeKind::GitLab => "gitlab.com",
         ForgeKind::Bitbucket => "bitbucket.org",
+        ForgeKind::BitbucketServer => "bitbucket-server",
         ForgeKind::AzureDevOps => "dev.azure.com",
     }
 }
@@ -153,6 +183,19 @@ fn checked_base(base: &str) -> Result<String, ForgeError> {
             "Nur https:// ist erlaubt: {base}"
         )))
     }
+}
+
+/// Prozent-Kodierung eines Pfadsegments (alles außer RFC-3986-„unreserved“).
+pub(crate) fn encode_segment(segment: &str) -> String {
+    segment
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                (b as char).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 /// `owner/name`, beide Teile nur aus sicheren Zeichen.

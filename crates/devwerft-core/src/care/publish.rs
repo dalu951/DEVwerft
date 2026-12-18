@@ -31,7 +31,8 @@ impl GitAuth {
             ForgeKind::GitLab => "oauth2",
             ForgeKind::Bitbucket => "x-bitbucket-api-token-auth",
             ForgeKind::AzureDevOps => "devwerft",
-            ForgeKind::Gitea => login,
+            // Data Center nimmt das HTTP-Zugangstoken als Passwort zum Benutzernamen.
+            ForgeKind::Gitea | ForgeKind::BitbucketServer => login,
         };
         Self {
             username: username.to_string(),

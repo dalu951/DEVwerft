@@ -10,6 +10,9 @@ pub enum ForgeKind {
     GitLab,
     /// Bitbucket Cloud (bitbucket.org).
     Bitbucket,
+    /// Bitbucket Data Center (früher Bitbucket Server), selbst gehostet.
+    #[serde(rename = "bitbucket-server")]
+    BitbucketServer,
     /// Azure DevOps Services und Azure DevOps Server.
     #[serde(rename = "azure-devops")]
     AzureDevOps,
@@ -23,7 +26,8 @@ pub struct Account {
     /// Basis-URL der Instanz, z. B. `https://git.example.org`. Bei GitHub.com leer.
     pub base_url: Option<String>,
     /// Anmeldename, falls der Dienst ihn zusätzlich zum Token braucht
-    /// (Bitbucket: E-Mail-Adresse des Atlassian-Kontos).
+    /// (Bitbucket Cloud: E-Mail-Adresse des Atlassian-Kontos;
+    /// Bitbucket Data Center: Benutzername).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub username: Option<String>,
 }

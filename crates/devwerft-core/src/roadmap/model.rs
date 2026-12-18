@@ -60,6 +60,15 @@ pub struct Roadmap {
     pub guardrails: Vec<Guardrail>,
     #[serde(default)]
     pub sources: Vec<String>,
+    /// Eckdaten, die oben neben den Zielen stehen (z. B. „Arbeitswochen bis Stufe 1“).
+    /// Leer heißt: Devwerft rechnet sie beim Export selbst aus.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub facts: Vec<Fact>,
+    /// Abschnitte und Beschriftungen einer importierten Roadmap-Vorlage, die
+    /// Devwerft nicht selbst auswertet (z. B. ein Datenmodell). Sie werden beim
+    /// Export unverändert zurückgeschrieben.
+    #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
+    pub presentation: serde_json::Map<String, serde_json::Value>,
     /// Nachvollziehbarer Verlauf aller Änderungen am Plan.
     #[serde(default)]
     pub history: Vec<HistoryEntry>,
@@ -85,6 +94,14 @@ pub struct Meta {
     /// Wann die Roadmap zuletzt fachlich überarbeitet wurde.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub updated: Option<NaiveDate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Fact {
+    pub label: String,
+    pub value: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub hint: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -429,6 +446,8 @@ impl Roadmap {
             requirements: Vec::new(),
             guardrails: Vec::new(),
             sources: Vec::new(),
+            facts: Vec::new(),
+            presentation: serde_json::Map::new(),
             history: Vec::new(),
         }
     }

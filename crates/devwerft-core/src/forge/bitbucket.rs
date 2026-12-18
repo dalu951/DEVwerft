@@ -1,16 +1,22 @@
 //! Bitbucket Cloud, REST-API 2.0. Anmeldung mit Atlassian-API-Token und der
 //! E-Mail-Adresse des Kontos (HTTP Basic), weil App-Passwörter abgeschaltet sind.
+//!
+//! Issues gibt es bei Bitbucket Cloud seit August 2026 nicht mehr (Atlassian hat
+//! sie zugunsten von Jira entfernt), Labels und Release-Seiten gab es nie. Die
+//! Triage sortiert deshalb nur offene Pull Requests, und ein Release ist der Tag.
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 
+use serde_json::{Value, json};
+
 use super::ci::{CiStatus, checked_sha};
-use super::client::{Forge, checked_repo};
+use super::client::{Forge, checked_repo, encode_segment};
 use super::error::ForgeError;
 use super::http::HttpClient;
 use super::rest::Rest;
-use super::types::{ForgeRepo, ForgeUser, NewPullRequest, PrState, PullRequest};
+use super::types::{ForgeRepo, ForgeUser, Issue, NewPullRequest, NewRelease, PrState, PullRequest};
 
 pub(crate) const API_BASE: &str = "https://api.bitbucket.org/2.0";
 const PAGE_SIZE: u32 = 50;
@@ -88,6 +94,55 @@ impl<H: HttpClient> Forge for Bitbucket<'_, H> {
         Ok(CiStatus::summarize(page.values.iter().map(|s| {
             (s["state"].as_str().unwrap_or(""), s["url"].as_str())
         })))
+    }
+
+    fn list_open_issues(&self, repo: &str) -> Result<Vec<Issue>, ForgeError> {
+        let repo = checked_repo(repo)?;
+        let page: Page<RawPull> = self.rest.get(&format!(
+            "/repositories/{repo}/pullrequests?state=OPEN&sort=updated_on&pagelen={PAGE_SIZE}"
+        ))?;
+        let mut list: Vec<Issue> = page.values.into_iter().map(RawPull::into_issue).collect();
+        list.sort_by(|a, b| a.updated_at.cmp(&b.updated_at));
+        Ok(list)
+    }
+
+    fn supports_labels(&self) -> bool {
+        false
+    }
+
+    fn close_with_comment(
+        &self,
+        repo: &str,
+        number: u64,
+        is_pull_request: bool,
+        comment: &str,
+    ) -> Result<(), ForgeError> {
+        if !is_pull_request {
+            return Err(ForgeError::Unsupported("Issues"));
+        }
+        let repo = checked_repo(repo)?;
+        let path = format!("/repositories/{repo}/pullrequests/{number}");
+        if !comment.trim().is_empty() {
+            let _: Value = self.rest.post(
+                &format!("{path}/comments"),
+                &json!({ "content": { "raw": comment } }),
+            )?;
+        }
+        let _: Value = self.rest.post(&format!("{path}/decline"), &json!({}))?;
+        Ok(())
+    }
+
+    fn create_release(&self, repo: &str, release: &NewRelease) -> Result<String, ForgeError> {
+        let repo = checked_repo(repo)?;
+        let tag: Value = self.rest.get(&format!(
+            "/repositories/{repo}/refs/tags/{}",
+            encode_segment(&release.tag)
+        ))?;
+        Ok(tag
+            .pointer("/links/html/href")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("https://bitbucket.org/{repo}/src/{}", release.tag)))
     }
 }
 
@@ -211,6 +266,12 @@ struct PullLinks {
 struct RawPull {
     id: u64,
     title: String,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    updated_on: String,
+    #[serde(default)]
+    comment_count: u64,
     state: String,
     #[serde(default)]
     draft: bool,
@@ -222,6 +283,25 @@ struct RawPull {
 }
 
 impl RawPull {
+    fn into_issue(self) -> Issue {
+        let body = self.description.clone().unwrap_or_default();
+        let updated_at = self.updated_on.clone();
+        let comments = self.comment_count;
+        let pull = self.into_pull();
+        Issue {
+            number: pull.number,
+            title: pull.title,
+            body,
+            labels: Vec::new(),
+            author: pull.author,
+            updated_at,
+            comments,
+            is_pull_request: true,
+            draft: pull.draft,
+            html_url: pull.html_url,
+        }
+    }
+
     fn into_pull(self) -> PullRequest {
         let state = match self.state.as_str() {
             "OPEN" => "open",

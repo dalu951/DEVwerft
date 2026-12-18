@@ -8,7 +8,7 @@ use std::process::Command;
 
 use common::FakeHttp;
 use devwerft_core::care::{GitAuth, SystemGit, create_release, latest_release_tag, push_release};
-use devwerft_core::forge::{Account, ForgeError, ForgeKind, Method, NewRelease, client_for};
+use devwerft_core::forge::{Account, ForgeKind, Method, NewRelease, client_for};
 use devwerft_core::git::Repo;
 use tempfile::TempDir;
 
@@ -117,12 +117,4 @@ fn github_und_gitlab_legen_release_seiten_an() {
     );
     let body = http.request(0).body.unwrap();
     assert!(body.contains("\"description\":\"### Neue Funktionen"));
-
-    let http = FakeHttp::with(vec![]);
-    let account = Account::new(ForgeKind::Bitbucket, None, "b").with_username("x@example.org");
-    let forge = client_for(&account, "t", &http).unwrap();
-    assert!(matches!(
-        forge.create_release("o/r", &release),
-        Err(ForgeError::Unsupported(_))
-    ));
 }
