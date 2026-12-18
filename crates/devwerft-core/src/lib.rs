@@ -5,3 +5,4 @@ pub mod ecc;
 pub mod forge;
 pub mod git;
 pub mod harness;
+pub mod project;

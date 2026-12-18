@@ -1,6 +1,6 @@
 mod commands;
 
-use commands::{care, ecc, forge, git, sessions, setup, skills};
+use commands::{care, ecc, forge, git, project, sessions, setup, skills};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -44,6 +44,10 @@ pub fn run() {
             care::care_security_scan,
             care::care_security_ci_preview,
             care::care_security_ci_write,
+            project::project_prerequisites,
+            project::project_install_prerequisites,
+            project::project_create,
+            project::project_default_parent,
         ])
         .run(tauri::generate_context!())
         .expect("Devwerft konnte nicht gestartet werden");

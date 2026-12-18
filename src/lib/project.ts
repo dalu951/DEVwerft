@@ -1,0 +1,69 @@
+import { invoke } from "@tauri-apps/api/core";
+
+// Spiegel der Rust-Typen aus crates/devwerft-core/src/project und src-tauri/src/commands/project.rs
+export type ProjectKind = "app" | "game";
+export type Tool = "git" | "python" | "bash" | "browser";
+
+export interface Prerequisite {
+  tool: Tool;
+  label: string;
+  purpose: string;
+  found: boolean;
+  detail: string | null;
+}
+
+export interface InstallCommand {
+  program: string;
+  args: string[];
+  tools: Tool[];
+}
+
+export type InstallPlan =
+  | { kind: "nothing" }
+  | { kind: "automatic"; manager: string; commands: InstallCommand[] }
+  | { kind: "manual"; hints: string[] };
+
+export interface PrerequisiteReport {
+  items: Prerequisite[];
+  plan: InstallPlan;
+}
+
+export interface Template {
+  name: string;
+  version: string;
+  source: string;
+}
+
+export interface CreatedProject {
+  path: string;
+  kind: ProjectKind;
+  commit: string;
+  template: Template | null;
+}
+
+export const project = {
+  prerequisites: () => invoke<PrerequisiteReport>("project_prerequisites"),
+  installPrerequisites: () => invoke<PrerequisiteReport>("project_install_prerequisites"),
+  create: (kind: ProjectKind, parent: string, name: string) =>
+    invoke<CreatedProject>("project_create", { request: { kind, parent, name } }),
+  defaultParent: () => invoke<string | null>("project_default_parent"),
+};
+
+/** Gleiche Regeln wie `validate_name` im Rust-Kern, für sofortige Rückmeldung. */
+export function nameProblem(name: string): string | null {
+  const trimmed = name.trim();
+  if (!trimmed) return null;
+  if ([...trimmed].length > 100) return "Höchstens 100 Zeichen.";
+  // eslint-disable-next-line no-control-regex
+  if (/[<>:"/\\|?*\u0000-\u001f]/.test(trimmed) || trimmed === "." || trimmed === ".." || trimmed.endsWith(".")) {
+    return 'Ohne < > : " / \\ | ? * und nicht mit Punkt am Ende.';
+  }
+  return null;
+}
+
+/** Pfad für die Anzeige zusammensetzen, ohne doppelte Trenner. */
+export function joinPath(parent: string, name: string): string {
+  if (!parent) return name.trim();
+  const sep = parent.includes("\\") && !parent.includes("/") ? "\\" : "/";
+  return parent.replace(/[\\/]+$/, "") + sep + name.trim();
+}
