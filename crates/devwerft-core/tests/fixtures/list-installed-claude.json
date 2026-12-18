@@ -1,0 +1,129 @@
+{
+  "records": [
+    {
+      "adapter": {
+        "id": "claude-home",
+        "target": "claude",
+        "kind": "home"
+      },
+      "targetRoot": "/home/nutzer/.claude",
+      "installStatePath": "/home/nutzer/.claude/ecc/install-state.json",
+      "exists": true,
+      "state": {
+        "schemaVersion": "ecc.install.v1",
+        "installedAt": "2026-12-18T14:36:47.154Z",
+        "target": {
+          "id": "claude-home",
+          "target": "claude",
+          "kind": "home",
+          "root": "/home/nutzer/.claude",
+          "installStatePath": "/home/nutzer/.claude/ecc/install-state.json"
+        },
+        "request": {
+          "profile": null,
+          "modules": [],
+          "includeComponents": [
+            "skill:api-design"
+          ],
+          "excludeComponents": [],
+          "legacyLanguages": [],
+          "legacyMode": false,
+          "hookConsent": null
+        },
+        "resolution": {
+          "selectedModules": [
+            "skill-api-design"
+          ],
+          "skippedModules": []
+        },
+        "source": {
+          "repoVersion": "2.2.3",
+          "repoCommit": null,
+          "manifestVersion": 1
+        },
+        "operations": [
+          {
+            "kind": "copy-file",
+            "moduleId": "rules-core",
+            "sourcePath": "/usr/lib/node_modules/ecc-universal/rules/README.md",
+            "sourceRelativePath": "rules/README.md",
+            "destinationPath": "/home/nutzer/.claude/rules/ecc/README.md",
+            "strategy": "preserve-relative-path",
+            "ownership": "managed",
+            "scaffoldOnly": false,
+            "contentSha256": "587f99c9361b499d3b05905fa705c1e855b49e3bfcbd672de74fc7187796e469"
+          },
+          {
+            "kind": "copy-file",
+            "moduleId": "agents-core",
+            "sourcePath": "/usr/lib/node_modules/ecc-universal/agents/a11y-architect.md",
+            "sourceRelativePath": "agents/a11y-architect.md",
+            "destinationPath": "/home/nutzer/.claude/agents/a11y-architect.md",
+            "strategy": "preserve-relative-path",
+            "ownership": "managed",
+            "scaffoldOnly": false,
+            "contentSha256": "88e684476cbc449a2444a1218a79034d275465f375ce45b6d86ab99958bf45e7"
+          },
+          {
+            "kind": "copy-file",
+            "moduleId": "commands-core",
+            "sourcePath": "/usr/lib/node_modules/ecc-universal/commands/aside.md",
+            "sourceRelativePath": "commands/aside.md",
+            "destinationPath": "/home/nutzer/.claude/commands/aside.md",
+            "strategy": "preserve-relative-path",
+            "ownership": "managed",
+            "scaffoldOnly": false,
+            "contentSha256": "828d2739fce0b0d1cce5b5c69b277c445f21c853547e23b317d7fb0cb63ed800"
+          },
+          {
+            "kind": "copy-file",
+            "moduleId": "platform-configs",
+            "sourcePath": "/usr/lib/node_modules/ecc-universal/.claude-plugin/PLUGIN_SCHEMA_NOTES.md",
+            "sourceRelativePath": ".claude-plugin/PLUGIN_SCHEMA_NOTES.md",
+            "destinationPath": "/home/nutzer/.claude/PLUGIN_SCHEMA_NOTES.md",
+            "strategy": "sync-root-children",
+            "ownership": "managed",
+            "scaffoldOnly": false,
+            "contentSha256": "309893b8b68b72476ff395f7b2f7eb05ac1796156718c9edd7b542f8a0826c19"
+          },
+          {
+            "kind": "copy-file",
+            "moduleId": "skill-unified-memory",
+            "sourcePath": "/usr/lib/node_modules/ecc-universal/skills/unified-memory/SKILL.md",
+            "sourceRelativePath": "skills/unified-memory/SKILL.md",
+            "destinationPath": "/home/nutzer/.claude/skills/unified-memory/SKILL.md",
+            "strategy": "preserve-relative-path",
+            "ownership": "managed",
+            "scaffoldOnly": false,
+            "contentSha256": "c42e96155783a44a50f13ab63e9d7f33c9d03b7a1f30777ef434401469c1630a"
+          },
+          {
+            "kind": "copy-file",
+            "moduleId": "workflow-quality",
+            "sourcePath": "/usr/lib/node_modules/ecc-universal/skills/agent-sort/SKILL.md",
+            "sourceRelativePath": "skills/agent-sort/SKILL.md",
+            "destinationPath": "/home/nutzer/.claude/skills/agent-sort/SKILL.md",
+            "strategy": "preserve-relative-path",
+            "ownership": "managed",
+            "scaffoldOnly": false,
+            "contentSha256": "5847fc20cf0fd0d00c0c2dbacca03472c5a43af429978cf874dd41ecc144dc53"
+          },
+          {
+            "kind": "copy-file",
+            "moduleId": "skill-api-design",
+            "sourcePath": "/usr/lib/node_modules/ecc-universal/skills/api-design/SKILL.md",
+            "sourceRelativePath": "skills/api-design/SKILL.md",
+            "destinationPath": "/home/nutzer/.claude/skills/api-design/SKILL.md",
+            "strategy": "preserve-relative-path",
+            "ownership": "managed",
+            "scaffoldOnly": false,
+            "contentSha256": "250e464413a13c0eb93cc73447b423df1f9aa8e4f80e5e68c41f895b2c33e352"
+          }
+        ]
+      },
+      "error": null,
+      "legacy": false,
+      "legacyLayout": null
+    }
+  ]
+}

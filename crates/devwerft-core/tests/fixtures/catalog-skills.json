@@ -1,0 +1,132 @@
+{
+  "components": [
+    {
+      "id": "skill:unified-memory",
+      "family": "skill",
+      "description": "Cross-harness memory guidance that requires the separately installed ecc-universal CLI runtime.",
+      "moduleIds": [
+        "skill-unified-memory"
+      ],
+      "moduleCount": 1,
+      "targets": [
+        "claude",
+        "claude-project",
+        "cursor",
+        "antigravity",
+        "codex",
+        "gemini",
+        "opencode",
+        "codebuddy",
+        "joycode",
+        "qwen",
+        "zed",
+        "hermes",
+        "openclaw",
+        "kimi",
+        "adal"
+      ]
+    },
+    {
+      "id": "skill:tdd-workflow",
+      "family": "skill",
+      "description": "Test-driven development workflow skill.",
+      "moduleIds": [
+        "workflow-quality"
+      ],
+      "moduleCount": 1,
+      "targets": [
+        "claude",
+        "claude-project",
+        "cursor",
+        "antigravity",
+        "codex",
+        "opencode",
+        "codebuddy",
+        "joycode",
+        "qwen",
+        "zed",
+        "hermes",
+        "openclaw",
+        "kimi",
+        "adal"
+      ]
+    },
+    {
+      "id": "skill:verification-loop",
+      "family": "skill",
+      "description": "Verification loop for code quality assurance.",
+      "moduleIds": [
+        "workflow-quality"
+      ],
+      "moduleCount": 1,
+      "targets": [
+        "claude",
+        "claude-project",
+        "cursor",
+        "antigravity",
+        "codex",
+        "opencode",
+        "codebuddy",
+        "joycode",
+        "qwen",
+        "zed",
+        "hermes",
+        "openclaw",
+        "kimi",
+        "adal"
+      ]
+    },
+    {
+      "id": "skill:api-design",
+      "family": "skill",
+      "description": "Install only the api-design skill directory.",
+      "moduleIds": [
+        "skill-api-design"
+      ],
+      "moduleCount": 1,
+      "targets": [
+        "claude",
+        "claude-project",
+        "cursor",
+        "antigravity",
+        "codex",
+        "gemini",
+        "opencode",
+        "codebuddy",
+        "joycode",
+        "qwen",
+        "zed",
+        "hermes",
+        "openclaw",
+        "kimi",
+        "adal"
+      ]
+    },
+    {
+      "id": "skill:rust-patterns",
+      "family": "skill",
+      "description": "Install only the rust-patterns skill directory.",
+      "moduleIds": [
+        "skill-rust-patterns"
+      ],
+      "moduleCount": 1,
+      "targets": [
+        "claude",
+        "claude-project",
+        "cursor",
+        "antigravity",
+        "codex",
+        "gemini",
+        "opencode",
+        "codebuddy",
+        "joycode",
+        "qwen",
+        "zed",
+        "hermes",
+        "openclaw",
+        "kimi",
+        "adal"
+      ]
+    }
+  ]
+}
