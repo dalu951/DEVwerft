@@ -1,5 +1,6 @@
 //! Gemeinsame Schnittstelle aller Git-Dienste und Auswahl des Adapters.
 
+use super::azure::AzureDevOps;
 use super::bitbucket::Bitbucket;
 use super::error::ForgeError;
 use super::github::{Dialect, GitHubLike};
@@ -73,6 +74,15 @@ pub fn client_for<'a, H: HttpClient>(
                 })?;
             Box::new(Bitbucket::new(email, token, http))
         }
+        ForgeKind::AzureDevOps => {
+            let base = base.ok_or_else(|| {
+                ForgeError::InvalidConfig(
+                    "Azure DevOps braucht die Adresse der Organisation, z. B. https://dev.azure.com/name"
+                        .into(),
+                )
+            })?;
+            Box::new(AzureDevOps::new(base, token, http))
+        }
     })
 }
 
@@ -83,6 +93,7 @@ pub(crate) fn default_host(kind: ForgeKind) -> &'static str {
         ForgeKind::Gitea => "gitea",
         ForgeKind::GitLab => "gitlab.com",
         ForgeKind::Bitbucket => "bitbucket.org",
+        ForgeKind::AzureDevOps => "dev.azure.com",
     }
 }
 

@@ -1,7 +1,8 @@
-//! Git-Dienste (GitHub, Gitea/Forgejo, GitLab, Bitbucket) hinter einer
+//! Git-Dienste (GitHub, Gitea/Forgejo, GitLab, Bitbucket, Azure DevOps) hinter einer
 //! gemeinsamen Schnittstelle. HTTP ist austauschbar, damit Tests ohne Netz laufen.
 
 mod accounts;
+mod azure;
 mod bitbucket;
 mod client;
 mod error;

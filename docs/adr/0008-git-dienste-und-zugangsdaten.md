@@ -32,3 +32,13 @@
   `opened`/`OPEN`, `merged`/`MERGED` usw. werden zu `open`, `merged`, `closed` vereinheitlicht.
   HTTP 429 wird als verständlicher Hinweis auf Ratenbegrenzung gemeldet.
 - Nächster Anbieter: Azure DevOps.
+
+## Nachtrag 2026-12-18: Azure DevOps
+
+- **Azure DevOps** (Services unter `dev.azure.com/<organisation>` und Azure DevOps Server mit
+  Collection-URL), REST-API 7.1, PAT über HTTP Basic mit leerem Benutzernamen. Die Adresse der
+  Organisation ist Pflicht. Repositories heißen `Projekt/Repository`; Namen dürfen Leerzeichen
+  enthalten und werden prozentkodiert, Pfad- und Steuerzeichen werden abgelehnt.
+- Ein ungültiges Token beantwortet Azure mit 203 und einer HTML-Anmeldeseite; das wird wie 401 als
+  abgelehnte Anmeldung gemeldet. Die Prüfung nutzt `/_apis/connectionData`; ein anonymer Nutzer
+  ohne Konto gilt ebenfalls als abgelehnt.
