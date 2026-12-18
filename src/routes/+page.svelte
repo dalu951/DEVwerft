@@ -1,5 +1,6 @@
 <script lang="ts">
   import CareView from "$lib/components/CareView.svelte";
+  import CompanionView from "$lib/components/CompanionView.svelte";
   import ForgeView from "$lib/components/ForgeView.svelte";
   import GitView from "$lib/components/GitView.svelte";
   import NewProject from "$lib/components/NewProject.svelte";
@@ -9,7 +10,7 @@
   import Setup from "$lib/Setup.svelte";
   import SkillBrowser from "$lib/SkillBrowser.svelte";
 
-  const sections = ["Neues Projekt", "Sitzungen", "Roadmap", "Skills", "Git", "Dienste", "Repo-Pflege", "Modelle", "Einrichtung"] as const;
+  const sections = ["Neues Projekt", "Sitzungen", "Roadmap", "Skills", "Git", "Dienste", "Repo-Pflege", "Modelle", "Handy", "Einrichtung"] as const;
   let active = $state<(typeof sections)[number]>("Sitzungen");
 
   // Neue Projekte öffnen die vorhandene Sitzungsansicht mit dem Projektordner.
@@ -46,6 +47,8 @@
       <RoadmapView />
     {:else if active === "Modelle"}
       <ModelsView />
+    {:else if active === "Handy"}
+      <CompanionView />
     {:else}
       <h1>{active}</h1>
       <p class="muted">Dieser Bereich folgt in den nächsten Schritten.</p>

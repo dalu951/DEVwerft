@@ -1,0 +1,339 @@
+//! Desktop-Seite: nimmt Verbindungen gekoppelter Geräte an und koppelt neue
+//! Geräte nur mit gültigem Einmal-Code.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use iroh::endpoint::Connection;
+use iroh::protocol::{AcceptError, ProtocolHandler, Router};
+use iroh::{EndpointId, SecretKey};
+use serde::{Deserialize, Serialize};
+use tokio::io::BufReader;
+use tokio::sync::broadcast;
+
+use crate::error::LinkError;
+use crate::protocol::{DesktopStatus, SessionSummary, ToCompanion, ToDesktop, read_msg, write_msg};
+use crate::ticket::Ticket;
+use crate::{ALPN, Network, bind};
+
+/// Nach so vielen falschen Codes wird die laufende Kopplung abgebrochen.
+const MAX_WRONG_CODES: u32 = 5;
+/// So lange darf ein Gerät für die erste Nachricht brauchen.
+const HELLO_TIMEOUT: Duration = Duration::from_secs(15);
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairedDevice {
+    /// Öffentlicher Schlüssel des Geräts.
+    pub id: String,
+    pub name: String,
+    /// Sekunden seit 1970.
+    pub paired_at: u64,
+}
+
+/// Was der Desktop dem Handy zeigt. Implementiert die App.
+pub trait DesktopState: Send + Sync + 'static {
+    fn sessions(&self) -> Vec<SessionSummary>;
+    /// Live-Ereignisse aller Sitzungen: (Sitzungs-ID, Ereignis).
+    fn events(&self) -> broadcast::Receiver<(u64, serde_json::Value)>;
+}
+
+type OnDevicesChanged = Arc<dyn Fn(&[PairedDevice]) + Send + Sync>;
+
+struct Pairing {
+    code: String,
+    until: Instant,
+    wrong: u32,
+}
+
+struct Inner {
+    name: String,
+    devices: Mutex<Vec<PairedDevice>>,
+    pairing: Mutex<Option<Pairing>>,
+    open: Mutex<HashMap<EndpointId, Vec<Connection>>>,
+    on_change: OnDevicesChanged,
+    state: Arc<dyn DesktopState>,
+}
+
+pub struct DesktopLink {
+    router: Router,
+    inner: Arc<Inner>,
+}
+
+impl DesktopLink {
+    pub async fn start(
+        secret: SecretKey,
+        name: String,
+        devices: Vec<PairedDevice>,
+        on_change: impl Fn(&[PairedDevice]) + Send + Sync + 'static,
+        state: Arc<dyn DesktopState>,
+        network: Network,
+    ) -> Result<Self, LinkError> {
+        let endpoint = bind(secret, network).await?;
+        let inner = Arc::new(Inner {
+            name,
+            devices: Mutex::new(devices),
+            pairing: Mutex::new(None),
+            open: Mutex::new(HashMap::new()),
+            on_change: Arc::new(on_change),
+            state,
+        });
+        let router = Router::builder(endpoint)
+            .accept(ALPN, Handler(Arc::clone(&inner)))
+            .spawn();
+        Ok(Self { router, inner })
+    }
+
+    /// Startet eine Kopplung und liefert das Ticket für den QR-Code. Ein
+    /// neues Ticket macht das vorige ungültig.
+    pub async fn begin_pairing(&self, valid_for: Duration) -> Ticket {
+        let endpoint = self.router.endpoint();
+        // Kurz warten, bis Relay und Adressen bekannt sind, damit das Ticket
+        // auch von unterwegs funktioniert.
+        let _ = tokio::time::timeout(Duration::from_secs(5), endpoint.online()).await;
+        let code = random_code();
+        *lock(&self.inner.pairing) = Some(Pairing {
+            code: code.clone(),
+            until: Instant::now() + valid_for,
+            wrong: 0,
+        });
+        Ticket {
+            addr: endpoint.addr(),
+            code,
+            desktop: self.inner.name.clone(),
+        }
+    }
+
+    pub fn cancel_pairing(&self) {
+        *lock(&self.inner.pairing) = None;
+    }
+
+    /// `true`, solange ein Ticket gültig ist und noch nicht benutzt wurde.
+    pub fn pairing_active(&self) -> bool {
+        lock(&self.inner.pairing)
+            .as_ref()
+            .is_some_and(|p| p.until > Instant::now())
+    }
+
+    pub fn devices(&self) -> Vec<PairedDevice> {
+        lock(&self.inner.devices).clone()
+    }
+
+    /// Entfernt ein Gerät und trennt seine offenen Verbindungen sofort.
+    pub fn revoke(&self, id: &str) {
+        let devices = {
+            let mut devices = lock(&self.inner.devices);
+            devices.retain(|d| d.id != id);
+            devices.clone()
+        };
+        (self.inner.on_change)(&devices);
+        if let Ok(key) = id.parse::<EndpointId>()
+            && let Some(conns) = lock(&self.inner.open).remove(&key)
+        {
+            for conn in conns {
+                conn.close(1u32.into(), b"entfernt");
+            }
+        }
+    }
+
+    pub fn device_id(&self) -> String {
+        self.router.endpoint().id().to_string()
+    }
+
+    pub fn addr(&self) -> iroh::EndpointAddr {
+        self.router.endpoint().addr()
+    }
+
+    pub async fn shutdown(self) {
+        let _ = self.router.shutdown().await;
+    }
+}
+
+#[derive(Clone)]
+struct Handler(Arc<Inner>);
+
+impl std::fmt::Debug for Handler {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Handler")
+    }
+}
+
+impl ProtocolHandler for Handler {
+    async fn accept(&self, connection: Connection) -> Result<(), AcceptError> {
+        let inner = &self.0;
+        let remote = connection.remote_id();
+        let (mut send, recv) = connection.accept_bi().await?;
+        let mut recv = BufReader::new(recv);
+
+        let hello = tokio::time::timeout(HELLO_TIMEOUT, read_msg::<_, ToDesktop>(&mut recv)).await;
+        let Ok(Ok(ToDesktop::Hello { device, code })) = hello else {
+            connection.close(2u32.into(), b"protokoll");
+            return Ok(());
+        };
+
+        if let Err(reason) = inner.admit(remote, &device, code.as_deref()) {
+            let _ = write_msg(&mut send, &ToCompanion::Rejected { reason }).await;
+            let _ = send.finish();
+            // Dem Gegenüber Zeit lassen, die Absage zu lesen.
+            let _ = tokio::time::timeout(Duration::from_secs(2), connection.closed()).await;
+            return Ok(());
+        }
+
+        lock(&inner.open)
+            .entry(remote)
+            .or_default()
+            .push(connection.clone());
+        let result = inner.serve(&mut send, &mut recv).await;
+        if let Some(conns) = lock(&inner.open).get_mut(&remote) {
+            conns.retain(|c| c.stable_id() != connection.stable_id());
+        }
+        let _ = result;
+        Ok(())
+    }
+}
+
+impl Inner {
+    /// Lässt bekannte Geräte herein und koppelt neue nur mit gültigem Code.
+    fn admit(&self, remote: EndpointId, device: &str, code: Option<&str>) -> Result<(), String> {
+        let id = remote.to_string();
+        if lock(&self.devices).iter().any(|d| d.id == id) {
+            return Ok(());
+        }
+        let Some(code) = code else {
+            return Err("Dieses Gerät ist nicht gekoppelt.".into());
+        };
+        let mut pairing = lock(&self.pairing);
+        let Some(active) = pairing.as_mut() else {
+            return Err("Es läuft keine Kopplung.".into());
+        };
+        if active.until <= Instant::now() {
+            *pairing = None;
+            return Err("Der Kopplungscode ist abgelaufen.".into());
+        }
+        if !constant_time_eq(active.code.as_bytes(), code.as_bytes()) {
+            active.wrong += 1;
+            if active.wrong >= MAX_WRONG_CODES {
+                *pairing = None;
+            }
+            return Err("Der Kopplungscode stimmt nicht.".into());
+        }
+        *pairing = None;
+        drop(pairing);
+
+        let name: String = device.trim().chars().take(60).collect();
+        let devices = {
+            let mut devices = lock(&self.devices);
+            devices.push(PairedDevice {
+                id,
+                name: if name.is_empty() {
+                    "Handy".into()
+                } else {
+                    name
+                },
+                paired_at: SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or_default(),
+            });
+            devices.clone()
+        };
+        (self.on_change)(&devices);
+        Ok(())
+    }
+
+    async fn serve<W, R>(&self, send: &mut W, recv: &mut BufReader<R>) -> Result<(), LinkError>
+    where
+        W: tokio::io::AsyncWrite + Unpin,
+        R: tokio::io::AsyncRead + Unpin,
+    {
+        write_msg(
+            send,
+            &ToCompanion::Welcome {
+                desktop: self.name.clone(),
+            },
+        )
+        .await?;
+        let mut events: Option<broadcast::Receiver<(u64, serde_json::Value)>> = None;
+        loop {
+            tokio::select! {
+                msg = read_msg::<_, ToDesktop>(recv) => match msg? {
+                    ToDesktop::Status => {
+                        let status = DesktopStatus {
+                            desktop: self.name.clone(),
+                            sessions: self.state.sessions(),
+                        };
+                        write_msg(send, &ToCompanion::Status(status)).await?;
+                    }
+                    ToDesktop::Subscribe => events = Some(self.state.events()),
+                    ToDesktop::Hello { .. } => {
+                        return Err(LinkError::Protocol("doppeltes Hello".into()));
+                    }
+                },
+                event = next_event(&mut events) => match event {
+                    Ok((session, event)) => {
+                        write_msg(send, &ToCompanion::Event { session, event }).await?;
+                    }
+                    // Zu langsam gelesen: alte Ereignisse fallen weg.
+                    Err(broadcast::error::RecvError::Lagged(_)) => {}
+                    Err(broadcast::error::RecvError::Closed) => events = None,
+                },
+            }
+        }
+    }
+}
+
+async fn next_event(
+    events: &mut Option<broadcast::Receiver<(u64, serde_json::Value)>>,
+) -> Result<(u64, serde_json::Value), broadcast::error::RecvError> {
+    match events {
+        Some(rx) => rx.recv().await,
+        None => std::future::pending().await,
+    }
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Sechs Gruppen zu vier Zeichen aus einem Alphabet ohne Verwechsler (~119 Bit).
+fn random_code() -> String {
+    const ALPHABET: &[u8] = b"23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+    let mut bytes = [0u8; 24];
+    getrandom::fill(&mut bytes).expect("Zufallsquelle des Systems");
+    let chars: Vec<char> = bytes
+        .iter()
+        .map(|b| ALPHABET[(*b as usize) % ALPHABET.len()] as char)
+        .collect();
+    chars
+        .chunks(4)
+        .map(|c| c.iter().collect::<String>())
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn code_hat_sechs_gruppen() {
+        let code = random_code();
+        assert_eq!(code.len(), 29);
+        assert_eq!(code.split('-').count(), 6);
+        assert_ne!(code, random_code());
+    }
+
+    #[test]
+    fn vergleich_in_konstanter_zeit() {
+        assert!(constant_time_eq(b"ABCD", b"ABCD"));
+        assert!(!constant_time_eq(b"ABCD", b"ABCE"));
+        assert!(!constant_time_eq(b"ABC", b"ABCD"));
+    }
+}
