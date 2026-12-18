@@ -28,6 +28,8 @@ pub enum ModelError {
         needed: String,
         profile: String,
     },
+    #[error("{0} nutzt nur die eigene Anmeldung. Eigene Modell-Backends sind dort nicht möglich.")]
+    OwnLoginOnly(String),
     #[error("Einstellungen konnten nicht gespeichert werden: {0}")]
     Storage(String),
     #[error("Der Schlüsselbund des Systems ist nicht erreichbar ({0}). Ist er entsperrt?")]

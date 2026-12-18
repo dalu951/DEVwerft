@@ -49,8 +49,8 @@ Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anfo
 - **ECC-treu:** Installiert und pflegt ECC ausschließlich über das offizielle Paket
   `ecc-universal` und führt dessen Workflows (Plan → Branch → TDD → Review →
   Verification → PR) als geführte Abläufe.
-- **Modellagnostisch:** Steuert vorhandene Harnesses (Claude Code, Qwen Code, Codex,
-  OpenCode, Kimi Code …). Jedes Modell-Backend mit kompatiblem Endpunkt lässt sich
+- **Modellagnostisch:** Steuert vorhandene Harnesses (Claude Code, Codex, Kimi Code, OpenCode,
+  Gemini CLI, Qwen Code). Jedes Modell-Backend mit kompatiblem Endpunkt lässt sich
   anbinden, auch selbstgehostete.
 - **Skills:** Skill-Browser mit Installation, Herkunft und Version.
 - **Git:** Lokales Git eingebaut, dazu GitHub, GitLab, Gitea/Forgejo, Bitbucket,

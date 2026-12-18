@@ -2,10 +2,14 @@
 //! Harness installiert und gesund ist, bevor eine Sitzung startet (ADR-0008).
 //! Alles läuft über `npm` und die offiziellen `ecc`-Befehle (ADR-0003).
 
+use std::path::Path;
+
 use serde::Serialize;
+use serde_json::Value;
 
 use super::manager::{EccManager, EccState, EccStatus, Health, NodeState};
 use super::runner::{CommandOutput, CommandRunner, RunError};
+use crate::harness::{HarnessKind, SetupChannel, SetupScope};
 
 /// Profil für neue Installationen: das ECC-Standardprofil für Entwicklung.
 pub const DEFAULT_PROFILE: &str = "developer";
@@ -33,6 +37,9 @@ pub enum Readiness {
     Blocked {
         reason: String,
     },
+    /// Das Harness wird je Projekt eingerichtet; das passiert beim ersten
+    /// Start im jeweiligen Projektordner.
+    PerProject,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, thiserror::Error)]
@@ -97,12 +104,84 @@ impl<'a, R: CommandRunner> Setup<'a, R> {
             return Ok(self.check(target));
         };
         for step in steps {
-            self.run_step(&step, target, hooks)?;
+            self.run_step(&step, &Plan::adapter(target), hooks)?;
         }
         Ok(self.check(target))
     }
 
-    fn run_step(&self, step: &SetupStep, target: &str, hooks: bool) -> Result<(), SetupError> {
+    /// Prüft die Einrichtung für ein Harness. Harnesses, die je Projekt
+    /// eingerichtet werden, brauchen `workdir`; ohne Ordner meldet die
+    /// Prüfung [`Readiness::PerProject`].
+    pub fn check_harness(&self, harness: HarnessKind, workdir: Option<&Path>) -> Readiness {
+        let dir = match (harness.setup_scope(), workdir) {
+            (SetupScope::Project, None) => {
+                let status = EccManager::new(self.runner).status();
+                return match readiness(&status, harness.ecc_target()) {
+                    blocked @ Readiness::Blocked { .. } => blocked,
+                    _ => Readiness::PerProject,
+                };
+            }
+            (SetupScope::Project, Some(dir)) => Some(dir),
+            (SetupScope::Home, _) => None,
+        };
+        let status = EccManager::new(self.runner).status_in(dir);
+        if harness == HarnessKind::Codex {
+            return self.codex_readiness(&status);
+        }
+        readiness(&status, harness.ecc_target())
+    }
+
+    /// Richtet ECC für das Harness ein (bei Codex und Kimi Code über die
+    /// geführte Installation von ECC 2.2) und prüft danach erneut.
+    pub fn prepare_harness(
+        &self,
+        harness: HarnessKind,
+        workdir: Option<&Path>,
+        hooks: bool,
+    ) -> Result<Readiness, SetupError> {
+        let Readiness::NeedsSetup { steps } = self.check_harness(harness, workdir) else {
+            return Ok(self.check_harness(harness, workdir));
+        };
+        let plan = Plan {
+            target: harness.ecc_target(),
+            guided: harness.setup_channel() == SetupChannel::Guided,
+            dir: match harness.setup_scope() {
+                SetupScope::Project => workdir,
+                SetupScope::Home => None,
+            },
+        };
+        for step in steps {
+            self.run_step(&step, &plan, hooks)?;
+        }
+        Ok(self.check_harness(harness, workdir))
+    }
+
+    /// Codex verwaltet ECC als eigenes Plugin; `ecc doctor` sieht es nicht.
+    fn codex_readiness(&self, status: &EccStatus) -> Readiness {
+        match readiness(status, "codex") {
+            Readiness::Blocked { reason } => return Readiness::Blocked { reason },
+            Readiness::NeedsSetup { steps } if steps.contains(&SetupStep::InstallPackage) => {
+                return Readiness::NeedsSetup { steps };
+            }
+            _ => {}
+        }
+        let enabled = self
+            .runner
+            .run("codex", &["plugin", "list"])
+            .ok()
+            .filter(|out| out.success)
+            .is_some_and(|out| codex_plugin_enabled(&out.stdout));
+        if enabled {
+            Readiness::Ready
+        } else {
+            Readiness::NeedsSetup {
+                steps: vec![SetupStep::InstallTarget],
+            }
+        }
+    }
+
+    fn run_step(&self, step: &SetupStep, plan: &Plan<'_>, hooks: bool) -> Result<(), SetupError> {
+        let target = plan.target;
         let hook_flag = if hooks {
             "--enable-hooks"
         } else {
@@ -114,6 +193,16 @@ impl<'a, R: CommandRunner> Setup<'a, R> {
                 "npm",
                 vec!["install", "-g", "ecc-universal"],
             ),
+            // Geführt: ECC 2.2 kümmert sich selbst um Plugin bzw. Projektordner.
+            // Bei Codex ist es auch die Reparatur.
+            SetupStep::InstallTarget | SetupStep::Repair if plan.guided => {
+                let mut args = vec!["install", "--guided", "--harness", target];
+                if target == "kimi" {
+                    args.extend(["--profile", DEFAULT_PROFILE]);
+                }
+                args.extend(["--yes", "--json"]);
+                ("Einrichtung des Agenten", "ecc", args)
+            }
             SetupStep::InstallTarget => (
                 "Einrichtung des Agenten",
                 "ecc",
@@ -133,21 +222,79 @@ impl<'a, R: CommandRunner> Setup<'a, R> {
                 vec!["repair", "--target", target, "--json"],
             ),
         };
-        let output = self.runner.run(program, &args).map_err(|err| SetupError {
-            step: label.into(),
-            message: match err {
-                RunError::NotFound(p) => format!("Programm nicht gefunden: {p}"),
-                RunError::Io(m) => m,
-            },
-        })?;
-        if output.success {
-            Ok(())
-        } else {
-            Err(SetupError {
+        let dir = match step {
+            SetupStep::InstallPackage => None,
+            _ => plan.dir,
+        };
+        let output = self
+            .runner
+            .run_in(dir, program, &args)
+            .map_err(|err| SetupError {
+                step: label.into(),
+                message: match err {
+                    RunError::NotFound(p) => format!("Programm nicht gefunden: {p}"),
+                    RunError::Io(m) => m,
+                },
+            })?;
+        if !output.success {
+            return Err(SetupError {
                 step: label.into(),
                 message: failure_text(&output),
-            })
+            });
         }
+        if plan.guided
+            && let Some(message) = guided_failure(&output.stdout)
+        {
+            return Err(SetupError {
+                step: label.into(),
+                message,
+            });
+        }
+        Ok(())
+    }
+}
+
+/// Wie und wo ein Ziel eingerichtet wird.
+struct Plan<'p> {
+    target: &'p str,
+    guided: bool,
+    dir: Option<&'p Path>,
+}
+
+impl<'p> Plan<'p> {
+    fn adapter(target: &'p str) -> Self {
+        Self {
+            target,
+            guided: false,
+            dir: None,
+        }
+    }
+}
+
+/// `codex plugin list`: eine Zeile `ecc@… installed, enabled …`.
+fn codex_plugin_enabled(list: &str) -> bool {
+    list.lines().any(|line| {
+        let line = line.trim();
+        line.starts_with("ecc@")
+            && line.contains("installed")
+            && line.contains("enabled")
+            && !line.contains("disabled")
+    })
+}
+
+/// Die geführte Installation meldet Teilerfolge im JSON statt im Exit-Code.
+fn guided_failure(stdout: &str) -> Option<String> {
+    let value: Value = serde_json::from_str(stdout.trim()).ok()?;
+    let result = value.get("result")?;
+    match result.get("status").and_then(Value::as_str) {
+        Some("complete") | None => None,
+        Some(_) => Some(
+            result
+                .pointer("/failure/message")
+                .and_then(Value::as_str)
+                .unwrap_or("Die Einrichtung wurde nicht abgeschlossen.")
+                .to_string(),
+        ),
     }
 }
 

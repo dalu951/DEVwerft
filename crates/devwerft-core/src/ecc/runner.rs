@@ -1,6 +1,7 @@
 //! Abstraktion für externe Programme. Es wird nie eine Shell gestartet:
 //! Programm und Argumente gehen getrennt an das Betriebssystem.
 
+use std::path::Path;
 use std::process::Command;
 
 /// Ergebnis eines beendeten Programms.
@@ -23,6 +24,18 @@ pub enum RunError {
 /// Führt ein Programm mit festen Argumenten aus.
 pub trait CommandRunner {
     fn run(&self, program: &str, args: &[&str]) -> Result<CommandOutput, RunError>;
+
+    /// Wie [`CommandRunner::run`], aber im Ordner `dir` (z. B. für ECC-Ziele,
+    /// die im Projekt liegen). Ohne eigene Umsetzung wird `dir` ignoriert.
+    fn run_in(
+        &self,
+        dir: Option<&Path>,
+        program: &str,
+        args: &[&str],
+    ) -> Result<CommandOutput, RunError> {
+        let _ = dir;
+        self.run(program, args)
+    }
 }
 
 /// Echte Ausführung über das Betriebssystem.
@@ -31,16 +44,27 @@ pub struct SystemRunner;
 
 impl CommandRunner for SystemRunner {
     fn run(&self, program: &str, args: &[&str]) -> Result<CommandOutput, RunError> {
-        let output = Command::new(platform_program(program))
-            .args(args)
-            .output()
-            .map_err(|err| {
-                if err.kind() == std::io::ErrorKind::NotFound {
-                    RunError::NotFound(program.to_string())
-                } else {
-                    RunError::Io(err.to_string())
-                }
-            })?;
+        self.run_in(None, program, args)
+    }
+
+    fn run_in(
+        &self,
+        dir: Option<&Path>,
+        program: &str,
+        args: &[&str],
+    ) -> Result<CommandOutput, RunError> {
+        let mut command = Command::new(platform_program(program));
+        command.args(args);
+        if let Some(dir) = dir {
+            command.current_dir(dir);
+        }
+        let output = command.output().map_err(|err| {
+            if err.kind() == std::io::ErrorKind::NotFound {
+                RunError::NotFound(program.to_string())
+            } else {
+                RunError::Io(err.to_string())
+            }
+        })?;
         Ok(CommandOutput {
             success: output.status.success(),
             stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
@@ -52,7 +76,7 @@ impl CommandRunner for SystemRunner {
 /// npm legt globale Befehle unter Windows als `.cmd`-Datei an, die `Command`
 /// ohne Endung nicht findet.
 fn platform_program(program: &str) -> String {
-    if cfg!(windows) && matches!(program, "ecc" | "npm") {
+    if cfg!(windows) && matches!(program, "ecc" | "npm" | "codex") {
         format!("{program}.cmd")
     } else {
         program.to_string()

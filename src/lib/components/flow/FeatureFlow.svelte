@@ -1,6 +1,13 @@
 <script lang="ts">
   import { Channel, invoke } from "@tauri-apps/api/core";
-  import { hooksConsent, toolLabel, type Autonomy, type HarnessInfo, type HarnessKind } from "$lib/harness";
+  import {
+    AGENT_NAMES,
+    hooksConsent,
+    toolLabel,
+    type Autonomy,
+    type HarnessInfo,
+    type HarnessKind,
+  } from "$lib/harness";
   import { PHASES, applyEvent, emptyView, type FlowEvent, type FlowRequest, type NextTask } from "$lib/flow";
 
   type Result = { success: boolean; summary: string; branch: string | null; commit: string | null; pr_url: string | null };
@@ -28,7 +35,14 @@
   let error = $state<string | null>(null);
   let copied = $state(false);
 
-  const installed = $derived(harnesses?.filter((h) => h.installed) ?? []);
+  // Der Ablauf plant nur lesend; Agenten ohne diese Stufe bleiben der freien
+  // Sitzung vorbehalten.
+  const installed = $derived(
+    harnesses?.filter((h) => h.installed && h.autonomy.includes("read-only")) ?? [],
+  );
+  const freeOnly = $derived(
+    harnesses?.filter((h) => h.installed && !h.autonomy.includes("read-only")) ?? [],
+  );
   const canStart = $derived(
     !running && harness !== null && workdir.trim() !== "" && (selected !== null || goal.trim() !== ""),
   );
@@ -52,7 +66,8 @@
   async function loadHarnesses() {
     try {
       harnesses = await invoke<HarnessInfo[]>("harnesses");
-      harness ??= harnesses.find((h) => h.installed)?.kind ?? null;
+      harness ??=
+        harnesses.find((h) => h.installed && h.autonomy.includes("read-only"))?.kind ?? null;
     } catch (err) {
       error = String(err);
     }
@@ -137,7 +152,14 @@
 {#if harnesses && installed.length === 0}
   <section class="ui-card">
     <h2>Kein Agent gefunden</h2>
-    <p class="ui-muted">Installiere Claude Code oder Qwen Code und starte Devwerft neu. Alles Weitere richtet Devwerft selbst ein.</p>
+    <p class="ui-muted">
+      {#if freeOnly.length > 0}
+        {freeOnly.map((h) => h.label).join(", ")} arbeitet nur in der freien Sitzung. Für den geführten
+        Ablauf installiere einen weiteren Agenten ({AGENT_NAMES}).
+      {:else}
+        Installiere {AGENT_NAMES} und starte Devwerft neu. Alles Weitere richtet Devwerft selbst ein.
+      {/if}
+    </p>
   </section>
 {:else if !started}
   <section class="ui-card start" aria-label="Feature beschreiben">

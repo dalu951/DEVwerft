@@ -1,15 +1,34 @@
 //! Übersetzt ein Profil in Umgebungsvariablen für das Harness. Schlüssel gehen
 //! nie als Programmargument mit (sonst wären sie in der Prozessliste sichtbar).
 
+use serde_json::json;
+
 use super::error::ModelError;
 use super::profile::{ApiKind, ModelProfile};
-use crate::harness::HarnessKind;
+use crate::harness::{HarnessKind, OPENCODE_CONFIG};
 
 /// Zu setzende und zu entfernende Variablen. Werte werden nie ausgegeben.
+/// `args` sind zusätzliche Programmargumente ohne Geheimnisse (z. B. das
+/// Modell bei Codex); der Schlüssel geht immer über eine Variable.
 #[derive(Clone, PartialEq, Eq, Default)]
 pub struct HarnessEnv {
     pub set: Vec<(String, String)>,
     pub remove: Vec<String>,
+    pub args: Vec<String>,
+}
+
+/// Variable, über die Codex und OpenCode den Schlüssel des Profils lesen.
+pub const MODEL_KEY_VAR: &str = "DEVWERFT_MODEL_KEY";
+
+/// Welche APIs ein Harness als eigenes Modell-Backend annimmt. Leer: das
+/// Harness nutzt nur seine eigene Anmeldung (Gemini CLI).
+pub fn accepted_apis(harness: HarnessKind) -> &'static [ApiKind] {
+    match harness {
+        HarnessKind::Claude => &[ApiKind::Anthropic],
+        HarnessKind::Qwen | HarnessKind::Codex => &[ApiKind::OpenAi],
+        HarnessKind::Kimi | HarnessKind::OpenCode => &[ApiKind::OpenAi, ApiKind::Anthropic],
+        HarnessKind::Gemini => &[],
+    }
 }
 
 impl std::fmt::Debug for HarnessEnv {
@@ -18,6 +37,7 @@ impl std::fmt::Debug for HarnessEnv {
         f.debug_struct("HarnessEnv")
             .field("set", &names)
             .field("remove", &self.remove)
+            .field("args", &self.args)
             .finish()
     }
 }
@@ -30,7 +50,9 @@ impl HarnessEnv {
             .map(|(_, v)| v.as_str())
     }
 
-    fn put(&mut self, name: &str, value: &str) {
+    /// Setzt `name`; ein vorhandener Wert wird ersetzt.
+    pub fn put(&mut self, name: &str, value: &str) {
+        self.set.retain(|(k, _)| k != name);
         self.set.push((name.to_string(), value.to_string()));
     }
 }
@@ -40,14 +62,14 @@ pub fn harness_env(
     profile: &ModelProfile,
     key: &str,
 ) -> Result<HarnessEnv, ModelError> {
-    let needed = match harness {
-        HarnessKind::Claude => ApiKind::Anthropic,
-        HarnessKind::Qwen => ApiKind::OpenAi,
-    };
-    if profile.api != needed {
+    let accepted = accepted_apis(harness);
+    if accepted.is_empty() {
+        return Err(ModelError::OwnLoginOnly(harness.label().to_string()));
+    }
+    if !accepted.contains(&profile.api) {
         return Err(ModelError::Incompatible {
             harness: harness.label().to_string(),
-            needed: needed.label().to_string(),
+            needed: accepted[0].label().to_string(),
             profile: profile.name.clone(),
         });
     }
@@ -86,8 +108,67 @@ pub fn harness_env(
             env.put("GEMINI_TELEMETRY_ENABLED", "false");
             env.remove = ["QWEN_MODEL", "OPENAI_WIRE_API"].map(String::from).to_vec();
         }
+        HarnessKind::Codex => {
+            // Eigener Anbieter nur für diesen Lauf. Codex spricht die
+            // Responses-API (`/v1/responses`), Chat-Endpunkte reichen nicht.
+            env.put(MODEL_KEY_VAR, key);
+            let provider = format!(
+                "model_providers.devwerft={{name=\"DEVwerft\",base_url={},env_key=\"{MODEL_KEY_VAR}\",wire_api=\"responses\"}}",
+                toml_quote(&profile.base_url)
+            );
+            env.args = vec![
+                "-c".into(),
+                "model_provider=\"devwerft\"".into(),
+                "-c".into(),
+                provider,
+                "--model".into(),
+                profile.model.clone(),
+            ];
+        }
+        HarnessKind::Kimi => {
+            env.put("KIMI_MODEL_NAME", &profile.model);
+            env.put("KIMI_MODEL_API_KEY", key);
+            env.put(
+                "KIMI_MODEL_PROVIDER_TYPE",
+                match profile.api {
+                    ApiKind::OpenAi => "openai",
+                    ApiKind::Anthropic => "anthropic",
+                },
+            );
+            env.put("KIMI_MODEL_BASE_URL", &profile.base_url);
+            env.put("KIMI_MODEL_DISPLAY_NAME", &profile.name);
+        }
+        HarnessKind::OpenCode => {
+            env.put(MODEL_KEY_VAR, key);
+            let (package, base_url) = match profile.api {
+                ApiKind::OpenAi => ("@ai-sdk/openai-compatible", profile.base_url.clone()),
+                // Das Anthropic-SDK erwartet die Adresse mit `/v1`.
+                ApiKind::Anthropic => ("@ai-sdk/anthropic", format!("{}/v1", profile.base_url)),
+            };
+            let config = json!({
+                "provider": {
+                    "devwerft": {
+                        "npm": package,
+                        "name": profile.name,
+                        "options": {
+                            "baseURL": base_url,
+                            "apiKey": format!("{{env:{MODEL_KEY_VAR}}}"),
+                        },
+                        "models": { profile.model.as_str(): { "name": profile.model } },
+                    }
+                },
+                "model": format!("devwerft/{}", profile.model),
+            });
+            env.put(OPENCODE_CONFIG, &config.to_string());
+        }
+        HarnessKind::Gemini => unreachable!("oben abgelehnt"),
     }
     Ok(env)
+}
+
+/// TOML-Zeichenkette für eine Adresse (ohne Steuerzeichen, siehe Profil).
+fn toml_quote(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
 #[cfg(test)]

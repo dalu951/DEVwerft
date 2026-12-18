@@ -1,0 +1,7 @@
+{"type":"init","timestamp":"2026-12-18T18:20:05.564Z","session_id":"0923fb27-1c50-4fb0-a4e2-48129bebf030","model":"mock-model"}
+{"type":"message","timestamp":"2026-12-18T18:20:05.565Z","role":"user","content":"Liste die Dateien"}
+{"type":"message","timestamp":"2026-12-18T18:20:05.593Z","role":"assistant","content":"Ich schaue mir die Dateien an.","delta":true}
+{"type":"tool_use","timestamp":"2026-12-18T18:20:05.620Z","tool_name":"run_shell_command","tool_id":"run_shell_command__run_shell_command_1797618005594_0","parameters":{"command":"ls","description":"Dateien auflisten"}}
+{"type":"tool_result","timestamp":"2026-12-18T18:20:05.692Z","tool_id":"run_shell_command__run_shell_command_1797618005594_0","status":"success","output":"a.txt\nb.txt"}
+{"type":"message","timestamp":"2026-12-18T18:20:05.700Z","role":"assistant","content":"Fertig: zwei Dateien gefunden.","delta":true}
+{"type":"result","timestamp":"2026-12-18T18:20:05.703Z","status":"success","stats":{"total_tokens":30,"input_tokens":20,"output_tokens":10,"cached":0,"input":20,"duration_ms":139,"tool_calls":1,"models":{"mock-model":{"total_tokens":30,"input_tokens":20,"output_tokens":10,"cached":0,"input":20}}}}

@@ -1,6 +1,10 @@
 <script lang="ts">
   import { Channel, invoke } from "@tauri-apps/api/core";
   import {
+    AGENT_NAMES,
+    AUTONOMY_LEVELS,
+    autonomyHint,
+    fitAutonomy,
     hooksConsent,
     toolLabel,
     type Autonomy,
@@ -44,6 +48,12 @@
   let feed = $state<HTMLElement | null>(null);
 
   const installed = $derived(harnesses?.filter((h) => h.installed) ?? []);
+  const current = $derived(installed.find((h) => h.kind === harness));
+  // Kann der gewählte Agent die Stufe nicht, gilt die nächste, die er kann.
+  $effect(() => {
+    const fitted = fitAutonomy(current, autonomy);
+    if (fitted !== autonomy) autonomy = fitted;
+  });
   const canStart = $derived(
     !running && !starting && harness !== null && workdir.trim() !== "" && task.trim() !== "",
   );
@@ -172,8 +182,7 @@
   <section class="ui-card">
     <h2>Kein Agent gefunden</h2>
     <p class="ui-muted">
-      Installiere Claude Code oder Qwen Code und starte Devwerft neu. Alles Weitere richtet Devwerft
-      selbst ein.
+      Installiere {AGENT_NAMES} und starte Devwerft neu. Alles Weitere richtet Devwerft selbst ein.
     </p>
   </section>
 {:else}
@@ -189,9 +198,13 @@
     <label class="field">
       <span>Freiheit</span>
       <select class="ui-input" bind:value={autonomy} disabled={running}>
-        <option value="careful">Vorsichtig: nur Dateien bearbeiten</option>
-        <option value="autonomous">Selbstständig: auch Befehle ausführen</option>
+        {#each AUTONOMY_LEVELS as level}
+          <option value={level.value} disabled={current ? !current.autonomy.includes(level.value) : false}>
+            {level.label}
+          </option>
+        {/each}
       </select>
+      {#if autonomyHint(current)}<span class="hint-small">{autonomyHint(current)}</span>{/if}
     </label>
   </section>
 
@@ -267,6 +280,7 @@
   p { margin: 0; }
   .setup { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 16px; }
   .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #71717a; }
+  .hint-small { font-size: 11px; color: #a1a1aa; }
   .feed { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; max-height: 45vh; overflow-y: auto; padding-right: 4px; }
   .task { align-self: flex-end; max-width: 80%; background: #18181b; color: #fff; padding: 10px 14px; border-radius: 14px 14px 4px 14px; white-space: pre-wrap; }
   .text { line-height: 1.55; white-space: pre-wrap; }

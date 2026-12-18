@@ -1,6 +1,6 @@
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/harness und ecc/setup.rs
-export type HarnessKind = "claude" | "qwen";
-export type Autonomy = "careful" | "autonomous";
+export type HarnessKind = "claude" | "codex" | "kimi" | "opencode" | "gemini" | "qwen";
+export type Autonomy = "read-only" | "careful" | "autonomous";
 
 export interface HarnessInfo {
   kind: HarnessKind;
@@ -8,7 +8,34 @@ export interface HarnessInfo {
   target: string;
   installed: boolean;
   version: string | null;
+  /** Freiheitsstufen, die der Agent im Hintergrund umsetzen kann. */
+  autonomy: Autonomy[];
+  /** Passende Modell-Adressen; leer: nur eigene Anmeldung. */
+  model_apis: ("openai" | "anthropic")[];
+  /** Einrichtung einmal für alle Projekte oder je Projekt. */
+  setup_scope: "home" | "project";
 }
+
+/** Freiheitsstufen in der Oberfläche, von eng nach weit. */
+export const AUTONOMY_LEVELS: { value: Autonomy; label: string }[] = [
+  { value: "read-only", label: "Nur lesen: schaut sich um, ändert nichts" },
+  { value: "careful", label: "Vorsichtig: nur Dateien bearbeiten" },
+  { value: "autonomous", label: "Selbstständig: auch Befehle ausführen" },
+];
+
+/** Die engste Stufe, die der Agent kann, ausgehend von `wanted`. */
+export function fitAutonomy(info: HarnessInfo | undefined, wanted: Autonomy): Autonomy {
+  if (!info || info.autonomy.includes(wanted)) return wanted;
+  return info.autonomy[0] ?? wanted;
+}
+
+/** Kurzer Hinweis, wenn ein Agent nicht alle Stufen kann. */
+export function autonomyHint(info: HarnessInfo | undefined): string | null {
+  if (!info || info.autonomy.length === AUTONOMY_LEVELS.length) return null;
+  return `${info.label} arbeitet im Hintergrund immer selbstständig.`;
+}
+
+export const AGENT_NAMES = "Claude Code, Codex, Kimi Code, OpenCode, Gemini CLI oder Qwen Code";
 
 export interface SessionRequest {
   harness: HarnessKind;
@@ -31,7 +58,8 @@ export type SetupStep = { step: "install-package" } | { step: "install-target" }
 export type Readiness =
   | { state: "ready" }
   | { state: "needs-setup"; steps: SetupStep[] }
-  | { state: "blocked"; reason: string };
+  | { state: "blocked"; reason: string }
+  | { state: "per-project" };
 
 const toolVerbs: Record<string, string> = {
   edit: "Bearbeitet",
@@ -58,6 +86,20 @@ const toolVerbs: Record<string, string> = {
   task: "Delegiert",
   agent: "Delegiert",
   skill: "Nutzt Skill",
+  // Kimi Code
+  shell: "Führt aus",
+  readfile: "Liest",
+  writefile: "Schreibt",
+  strreplacefile: "Bearbeitet",
+  searchweb: "Sucht im Web",
+  fetchurl: "Ruft ab",
+  settodolist: "Plant",
+  // OpenCode
+  list: "Schaut in",
+  patch: "Bearbeitet",
+  // Gemini CLI
+  google_web_search: "Sucht im Web",
+  write_todos: "Plant",
 };
 
 /** Menschliche Beschreibung eines Arbeitsschritts. */
@@ -75,6 +117,8 @@ export function readinessLabel(r: Readiness | null): string {
       return "Wird beim ersten Start eingerichtet";
     case "blocked":
       return "Braucht dich";
+    case "per-project":
+      return "Wird je Projekt eingerichtet";
   }
 }
 

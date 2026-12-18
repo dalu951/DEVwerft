@@ -9,7 +9,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use crate::harness::{
-    Autonomy, HarnessKind, SessionEvent, SessionProcess, SessionRequest, build_command,
+    Autonomy, HarnessKind, SessionEvent, SessionProcess, SessionRequest, build_command_with,
 };
 use crate::models::HarnessEnv;
 
@@ -90,17 +90,12 @@ impl Agent for HarnessAgent {
             },
             resume: self.session_id.clone(),
         };
-        let command = build_command(&request).map_err(|e| FlowError::Agent(e.to_string()))?;
+        let command =
+            build_command_with(&request, &self.env).map_err(|e| FlowError::Agent(e.to_string()))?;
         let (tx, rx) = mpsc::channel();
-        let process = SessionProcess::start_with_env(
-            command.program,
-            &command.args,
-            &command.workdir,
-            &self.env,
-            move |e| {
-                let _ = tx.send(e);
-            },
-        )
+        let process = SessionProcess::start_command(&command, move |e| {
+            let _ = tx.send(e);
+        })
         .map_err(|err| {
             FlowError::Agent(match err.kind() {
                 std::io::ErrorKind::NotFound => {
