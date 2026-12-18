@@ -2,13 +2,20 @@
   import CareView from "$lib/components/CareView.svelte";
   import ForgeView from "$lib/components/ForgeView.svelte";
   import GitView from "$lib/components/GitView.svelte";
+  import NewProject from "$lib/components/NewProject.svelte";
   import ModelsView from "$lib/components/ModelsView.svelte";
   import Sessions from "$lib/Sessions.svelte";
   import Setup from "$lib/Setup.svelte";
   import SkillBrowser from "$lib/SkillBrowser.svelte";
 
-  const sections = ["Sitzungen", "Skills", "Git", "Dienste", "Repo-Pflege", "Modelle", "Einrichtung"] as const;
+  const sections = ["Neues Projekt", "Sitzungen", "Skills", "Git", "Dienste", "Repo-Pflege", "Modelle", "Einrichtung"] as const;
   let active = $state<(typeof sections)[number]>("Sitzungen");
+
+  // Neue Projekte öffnen die vorhandene Sitzungsansicht mit dem Projektordner.
+  function startSession(path: string) {
+    localStorage.setItem("devwerft.workdir", path);
+    active = "Sitzungen";
+  }
 </script>
 
 <div class="shell">
@@ -20,7 +27,9 @@
   </nav>
 
   <main>
-    {#if active === "Sitzungen"}
+    {#if active === "Neues Projekt"}
+      <NewProject onStartSession={startSession} />
+    {:else if active === "Sitzungen"}
       <Sessions />
     {:else if active === "Einrichtung"}
       <Setup />
