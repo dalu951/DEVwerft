@@ -82,11 +82,18 @@ pub async fn forge_add_account(
     app: AppHandle,
     kind: ForgeKind,
     base_url: Option<String>,
+    username: Option<String>,
     token: String,
 ) -> Result<AddedAccount, String> {
     let file = accounts_file(&app)?;
     blocking(move || {
-        AccountStore::new(&file, &Keyring).add(kind, base_url, &token, &UreqClient::default())
+        AccountStore::new(&file, &Keyring).add(
+            kind,
+            base_url,
+            username,
+            &token,
+            &UreqClient::default(),
+        )
     })
     .await
 }

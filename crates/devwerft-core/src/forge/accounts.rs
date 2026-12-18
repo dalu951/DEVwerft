@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use super::client::client_for;
+use super::client::{client_for, default_host};
 use super::error::ForgeError;
 use super::http::HttpClient;
 use super::types::{Account, ForgeKind, ForgeUser};
@@ -51,15 +51,21 @@ impl<'a, S: SecretStore> AccountStore<'a, S> {
         &self,
         kind: ForgeKind,
         base_url: Option<String>,
+        username: Option<String>,
         token: &str,
         http: &H,
     ) -> Result<AddedAccount, ForgeError> {
-        let base_url = base_url
-            .map(|b| b.trim().trim_end_matches('/').to_string())
-            .filter(|b| !b.is_empty());
-        let probe = Account::new(kind, base_url.clone(), "pruefung");
+        let clean = |v: Option<String>| {
+            v.map(|b| b.trim().trim_end_matches('/').to_string())
+                .filter(|b| !b.is_empty())
+        };
+        let mut probe = Account::new(kind, clean(base_url), "pruefung");
+        probe.username = clean(username);
         let user = client_for(&probe, token.trim(), http)?.current_user()?;
-        let account = Account::new(kind, base_url, &account_id(&probe, &user.login));
+        let account = Account {
+            id: account_id(&probe, &user.login),
+            ..probe
+        };
 
         self.secrets.set(&secret_key(&account.id), token.trim())?;
         let mut accounts: Vec<_> = self
@@ -107,7 +113,7 @@ fn account_id(account: &Account, login: &str) -> String {
         .base_url
         .as_deref()
         .map(|b| b.split("://").nth(1).unwrap_or(b).to_string())
-        .unwrap_or_else(|| "github.com".to_string());
+        .unwrap_or_else(|| default_host(account.kind).to_string());
     format!("{host}/{login}")
 }
 

@@ -1,10 +1,14 @@
-//! Git-Dienste (GitHub, Gitea/Forgejo, später GitLab und Bitbucket) hinter einer
+//! Git-Dienste (GitHub, Gitea/Forgejo, GitLab, Bitbucket) hinter einer
 //! gemeinsamen Schnittstelle. HTTP ist austauschbar, damit Tests ohne Netz laufen.
 
 mod accounts;
+mod bitbucket;
 mod client;
 mod error;
+mod github;
+mod gitlab;
 mod http;
+mod rest;
 mod types;
 
 pub use accounts::{AccountStore, AddedAccount, SecretStore};

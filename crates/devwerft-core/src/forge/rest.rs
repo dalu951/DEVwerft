@@ -1,0 +1,105 @@
+//! Gemeinsamer REST-Transport aller Anbieter: Header, JSON und einheitliche
+//! Fehler. Die Adapter beschreiben nur noch Pfade und Datenformate.
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+use super::error::ForgeError;
+use super::http::{HttpClient, HttpRequest, Method};
+
+const USER_AGENT: &str = concat!("Devwerft/", env!("CARGO_PKG_VERSION"));
+
+pub(crate) struct Rest<'a, H: HttpClient> {
+    api_base: String,
+    authorization: String,
+    http: &'a H,
+}
+
+impl<'a, H: HttpClient> Rest<'a, H> {
+    pub(crate) fn new(api_base: String, authorization: String, http: &'a H) -> Self {
+        Self {
+            api_base,
+            authorization,
+            http,
+        }
+    }
+
+    pub(crate) fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, ForgeError> {
+        self.send(Method::Get, path, None)
+    }
+
+    pub(crate) fn post<B: Serialize, T: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: &B,
+    ) -> Result<T, ForgeError> {
+        let body =
+            serde_json::to_string(body).map_err(|e| ForgeError::InvalidConfig(e.to_string()))?;
+        self.send(Method::Post, path, Some(body))
+    }
+
+    fn send<T: DeserializeOwned>(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<String>,
+    ) -> Result<T, ForgeError> {
+        let mut headers = vec![
+            ("Authorization".to_string(), self.authorization.clone()),
+            ("Accept".to_string(), "application/json".to_string()),
+            ("User-Agent".to_string(), USER_AGENT.to_string()),
+        ];
+        if body.is_some() {
+            headers.push(("Content-Type".to_string(), "application/json".to_string()));
+        }
+        let response = self.http.send(HttpRequest {
+            method,
+            url: format!("{}{path}", self.api_base),
+            headers,
+            body,
+        })?;
+        match response.status {
+            200..=299 => serde_json::from_str(&response.body)
+                .map_err(|e| ForgeError::InvalidResponse(e.to_string())),
+            401 => Err(ForgeError::Unauthorized),
+            404 => Err(ForgeError::NotFound),
+            429 => Err(ForgeError::RateLimited),
+            status => Err(ForgeError::Api {
+                status,
+                message: error_message(&response.body),
+            }),
+        }
+    }
+}
+
+/// Liest die Fehlermeldung aus den üblichen Formaten:
+/// `{"message": "…"}` (GitHub, Gitea), `{"message": [..]}` oder `{"message": {..}}`
+/// (GitLab), `{"error": {"message": "…"}}` (Bitbucket), `{"error": "…"}`.
+fn error_message(body: &str) -> String {
+    let fallback = || body.chars().take(200).collect::<String>();
+    let Ok(json) = serde_json::from_str::<Value>(body) else {
+        return fallback();
+    };
+    let text = |v: &Value| match v {
+        Value::String(s) => Some(s.clone()),
+        Value::Array(items) => Some(
+            items
+                .iter()
+                .map(|i| {
+                    i.as_str()
+                        .map(str::to_string)
+                        .unwrap_or_else(|| i.to_string())
+                })
+                .collect::<Vec<_>>()
+                .join("; "),
+        ),
+        Value::Object(_) => Some(v.to_string()),
+        _ => None,
+    };
+    json.get("message")
+        .and_then(text)
+        .or_else(|| json.pointer("/error/message").and_then(text))
+        .or_else(|| json.get("error").and_then(text))
+        .unwrap_or_else(fallback)
+}

@@ -6,6 +6,10 @@ pub enum ForgeKind {
     GitHub,
     /// Gitea und Forgejo teilen sich die API.
     Gitea,
+    #[serde(rename = "gitlab")]
+    GitLab,
+    /// Bitbucket Cloud (bitbucket.org).
+    Bitbucket,
 }
 
 /// Ein verbundenes Konto. Das Token liegt nie hier, sondern im Schlüsselbund.
@@ -15,6 +19,10 @@ pub struct Account {
     pub kind: ForgeKind,
     /// Basis-URL der Instanz, z. B. `https://git.example.org`. Bei GitHub.com leer.
     pub base_url: Option<String>,
+    /// Anmeldename, falls der Dienst ihn zusätzlich zum Token braucht
+    /// (Bitbucket: E-Mail-Adresse des Atlassian-Kontos).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
 }
 
 impl Account {
@@ -23,7 +31,13 @@ impl Account {
             id: id.to_string(),
             kind,
             base_url,
+            username: None,
         }
+    }
+
+    pub fn with_username(mut self, username: &str) -> Self {
+        self.username = Some(username.to_string());
+        self
     }
 }
 
