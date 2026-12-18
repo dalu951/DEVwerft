@@ -1,0 +1,11 @@
+/target/
+node_modules/
+dist/
+build/
+.svelte-kit/
+src-tauri/gen/
+.env
+.env.*
+*.log
+.DS_Store
+.ecc/memory/
