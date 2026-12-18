@@ -1,6 +1,6 @@
 mod commands;
 
-use commands::{care, ecc, flow, forge, git, models, project, sessions, setup, skills};
+use commands::{care, ecc, flow, forge, git, models, project, roadmap, sessions, setup, skills};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -37,6 +37,11 @@ pub fn run() {
             forge::forge_repos,
             forge::forge_pull_requests,
             forge::forge_create_pull_request,
+            roadmap::roadmap_load,
+            roadmap::roadmap_next_tasks,
+            roadmap::roadmap_task_started,
+            roadmap::roadmap_task_finished,
+            roadmap::roadmap_task_blocked,
             models::models_settings,
             models::models_save,
             models::models_remove,
