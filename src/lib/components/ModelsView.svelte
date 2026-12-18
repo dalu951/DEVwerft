@@ -4,7 +4,9 @@
   import {
     apiName,
     formatTokens,
-    harnessApi,
+    fitHint,
+    harnessApis,
+    harnessLabels,
     models,
     templates,
     type ModelProfile,
@@ -127,7 +129,7 @@
       // Das erste passende Profil wird gleich genutzt, damit es ohne
       // weiteren Klick wirkt.
       for (const h of harnesses) {
-        if (harnessApi[h.kind] === saved.api && !settings.use_for[h.kind]) {
+        if (h.installed && harnessApis[h.kind].includes(saved.api) && !settings.use_for[h.kind]) {
           await models.useFor(h.kind, saved.id);
         }
       }
@@ -155,14 +157,12 @@
     return u.tokens_included ? Math.min(100, (u.tokens_used / u.tokens_included) * 100) : 0;
   }
 
-  const harnessList = $derived(
-    harnesses.length
-      ? harnesses
-      : ([
-          { kind: "claude", label: "Claude Code" },
-          { kind: "qwen", label: "Qwen Code" },
-        ] as HarnessInfo[]),
-  );
+  // Installierte Agenten und solche, denen schon ein Modell zugeordnet ist.
+  const harnessList = $derived.by(() => {
+    if (!harnesses.length) return harnessLabels as HarnessInfo[];
+    const shown = harnesses.filter((h) => h.installed || settings.use_for[h.kind]);
+    return shown.length ? shown : harnesses;
+  });
 
   run(load);
 </script>
@@ -242,7 +242,7 @@
     <table class="plain">
       <tbody>
         {#each harnessList as h (h.kind)}
-          {@const fitting = settings.profiles.filter((p) => p.api === harnessApi[h.kind])}
+          {@const fitting = settings.profiles.filter((p) => harnessApis[h.kind].includes(p.api))}
           <tr>
             <td>{h.label}</td>
             <td>
@@ -250,13 +250,13 @@
                 aria-label={`Modell für ${h.label}`}
                 value={settings.use_for[h.kind] ?? ""}
                 onchange={(e) => useFor(h.kind, e.currentTarget.value)}
-                disabled={busy}
+                disabled={busy || harnessApis[h.kind].length === 0}
               >
                 <option value="">Eigene Anmeldung von {h.label}</option>
                 {#each fitting as p (p.id)}<option value={p.id}>{p.name} · {p.model}</option>{/each}
               </select>
               {#if fitting.length === 0}
-                <span class="muted small">braucht ein Modell mit {harnessApi[h.kind] === "anthropic" ? "Anthropic" : "OpenAI"}-kompatibler Adresse</span>
+                <span class="muted small">{fitHint(h.kind)}</span>
               {/if}
             </td>
           </tr>

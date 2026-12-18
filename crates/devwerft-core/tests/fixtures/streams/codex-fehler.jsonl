@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a28a5f-e02a-7da2-97a1-b25f60ae532b"}
+{"type":"turn.started"}
+{"type":"error","message":"Reconnecting... 1/5 (stream disconnected before completion: error sending request)"}
+{"type":"error","message":"stream disconnected before completion: error sending request"}
+{"type":"turn.failed","error":{"message":"stream disconnected before completion: error sending request"}}

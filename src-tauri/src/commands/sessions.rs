@@ -2,8 +2,12 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use std::path::Path;
+
 use devwerft_core::ecc::{Readiness, Setup, SystemRunner};
-use devwerft_core::harness::{SessionEvent, SessionProcess, SessionRequest, build_command};
+use devwerft_core::harness::{
+    HarnessKind, SessionEvent, SessionProcess, SessionRequest, build_command_with,
+};
 use tauri::ipc::Channel;
 use tauri::{Manager, State};
 
@@ -27,14 +31,15 @@ pub async fn session_start(
     on_event: Channel<SessionEvent>,
     sessions: State<'_, Sessions>,
 ) -> Result<u64, String> {
-    let command = build_command(&request).map_err(|err| err.to_string())?;
     // Eigenes Modell-Backend, falls für dieses Harness eines gewählt ist.
     let env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
-    let target = request.harness.ecc_target();
+    let command = build_command_with(&request, &env).map_err(|err| err.to_string())?;
+    let harness = request.harness;
+    let workdir = request.workdir.clone();
 
     let notify = on_event.clone();
     blocking(move || {
-        ensure_ready(target, hooks, || {
+        ensure_ready(harness, &workdir, hooks, || {
             let _ = notify.send(SessionEvent::Notice {
                 message: "Der Agent wird vorbereitet …".into(),
             });
@@ -62,19 +67,13 @@ pub async fn session_start(
         &request.task,
     );
     let tracker = std::sync::Arc::clone(&agents);
-    let process = SessionProcess::start_with_env(
-        command.program,
-        &command.args,
-        &command.workdir,
-        &env,
-        move |event| {
-            feed.publish(id, &event);
-            if matches!(event, SessionEvent::Finished { .. }) {
-                agents.finished(&key);
-            }
-            let _ = on_event.send(event);
-        },
-    )
+    let process = SessionProcess::start_command(&command, move |event| {
+        feed.publish(id, &event);
+        if matches!(event, SessionEvent::Finished { .. }) {
+            agents.finished(&key);
+        }
+        let _ = on_event.send(event);
+    })
     .map_err(|err| {
         tracker.finished(&format!("session-{id}"));
         match err.kind() {
@@ -101,17 +100,26 @@ pub fn session_stop(id: u64, sessions: State<'_, Sessions>) -> Result<(), String
     Ok(())
 }
 
-/// Prüft die Einrichtung des Harness und holt sie bei Bedarf selbst nach
-/// (ADR-0008). `preparing` wird aufgerufen, bevor eingerichtet wird.
-pub fn ensure_ready(target: &str, hooks: bool, preparing: impl FnOnce()) -> Result<(), String> {
+/// Prüft die Einrichtung des Harness für `workdir` und holt sie bei Bedarf
+/// selbst nach (ADR-0008, ADR-0016). `preparing` wird aufgerufen, bevor
+/// eingerichtet wird.
+pub fn ensure_ready(
+    harness: HarnessKind,
+    workdir: &Path,
+    hooks: bool,
+    preparing: impl FnOnce(),
+) -> Result<(), String> {
     let setup = Setup::new(&SystemRunner);
-    match setup.check(target) {
-        Readiness::Ready => Ok(()),
+    match setup.check_harness(harness, Some(workdir)) {
+        Readiness::Ready | Readiness::PerProject => Ok(()),
         Readiness::Blocked { reason } => Err(reason),
         Readiness::NeedsSetup { .. } => {
             preparing();
-            match setup.prepare(target, hooks).map_err(|e| e.to_string())? {
-                Readiness::Ready => Ok(()),
+            match setup
+                .prepare_harness(harness, Some(workdir), hooks)
+                .map_err(|e| e.to_string())?
+            {
+                Readiness::Ready | Readiness::PerProject => Ok(()),
                 Readiness::Blocked { reason } => Err(reason),
                 Readiness::NeedsSetup { .. } => {
                     Err("Die Einrichtung ist nicht vollständig. Öffne „Einrichtung“.".to_string())

@@ -11,6 +11,7 @@ use devwerft_core::flow::{
     Phase, PhaseState, RoadmapTask, SystemChecker, TaskTracker,
 };
 use devwerft_core::forge::{AccountStore, UreqClient};
+use devwerft_core::harness::Autonomy;
 use devwerft_core::models::HarnessEnv;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
@@ -40,6 +41,20 @@ pub fn flow_start(
         return Err(format!(
             "Der Projektordner existiert nicht: {}",
             request.workdir.display()
+        ));
+    }
+    // Die Planung läuft nur lesend (ADR-0012). Wer das nicht kann, arbeitet in
+    // der freien Sitzung.
+    if !request.harness.supports(Autonomy::ReadOnly) {
+        return Err(format!(
+            "{} kann im Hintergrund nicht nur lesend planen. Nutze ihn in der freien Sitzung oder wähle einen anderen Agenten.",
+            request.harness.label()
+        ));
+    }
+    if !request.harness.supports(request.autonomy) {
+        return Err(format!(
+            "{} unterstützt diese Freiheitsstufe nicht.",
+            request.harness.label()
         ));
     }
     let accounts = accounts_file(&app)?;
@@ -103,7 +118,7 @@ fn run(
         });
     };
 
-    let ready = ensure_ready(request.harness.ecc_target(), hooks, || {
+    let ready = ensure_ready(request.harness, &request.workdir, hooks, || {
         send(FlowEvent::Phase {
             phase: Phase::Prepare,
             state: PhaseState::Running,

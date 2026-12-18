@@ -1,7 +1,8 @@
-//! Übersetzt die Stream-JSON-Ausgabe von `claude -p` und `qwen -p` in wenige,
-//! einfache Ereignisse. Beide Harnesses nutzen dasselbe Grundformat
-//! (`system`, `assistant`, `user`, `result`). Unbekanntes wird übersprungen,
-//! damit neue Felder oder Ereignistypen die App nicht brechen.
+//! Übersetzt die Ereignis-Ausgabe der Harnesses in wenige, einfache
+//! Ereignisse. Claude Code und Qwen Code teilen ein Format (`system`,
+//! `assistant`, `user`, `result`), Codex, Kimi Code, OpenCode und Gemini CLI
+//! haben je ein eigenes (ADR-0016). Unbekanntes wird übersprungen, damit neue
+//! Felder oder Ereignistypen die App nicht brechen.
 
 use serde::Serialize;
 use serde_json::Value;
@@ -31,14 +32,44 @@ pub enum SessionEvent {
     },
 }
 
+/// Welches Ausgabeformat ein Harness schreibt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StreamFormat {
+    /// `claude -p --output-format stream-json`, ebenso Qwen Code.
+    #[default]
+    Claude,
+    /// `codex exec --json`
+    Codex,
+    /// `kimi --prompt … --output-format stream-json`
+    Kimi,
+    /// `opencode run --format json`
+    OpenCode,
+    /// `gemini --prompt … --output-format stream-json`
+    Gemini,
+}
+
+/// Liest Zeile für Zeile. Merkt sich, was manche Formate erst am Ende
+/// liefern: Sitzungs-ID, letzte Antwort, Kosten und Fehler.
 #[derive(Debug, Default)]
-/// Liest Zeile für Zeile. Hält (noch) keinen Zustand, ist aber als Objekt
-/// angelegt, damit spätere Teil-Nachrichten ohne API-Bruch dazukommen können.
 pub struct StreamParser {
-    _state: (),
+    format: StreamFormat,
+    session_id: Option<String>,
+    started: bool,
+    last_text: Option<String>,
+    /// Gemini schickt Antworten in Stücken.
+    pending: String,
+    cost_usd: f64,
+    error: Option<String>,
 }
 
 impl StreamParser {
+    pub fn new(format: StreamFormat) -> Self {
+        Self {
+            format,
+            ..Self::default()
+        }
+    }
+
     pub fn line(&mut self, line: &str) -> Vec<SessionEvent> {
         let line = line.trim();
         if line.is_empty() {
@@ -49,17 +80,422 @@ impl StreamParser {
                 message: shorten(line, 300),
             }];
         };
+        let events = match self.format {
+            StreamFormat::Claude => claude_line(&value),
+            StreamFormat::Codex => self.codex_line(&value),
+            StreamFormat::Kimi => self.kimi_line(&value),
+            StreamFormat::OpenCode => self.opencode_line(&value),
+            StreamFormat::Gemini => self.gemini_line(&value),
+        };
+        for event in &events {
+            if let SessionEvent::Text { text } = event {
+                self.last_text = Some(text.clone());
+            }
+        }
+        events
+    }
+
+    /// Schließt den Lauf ab, wenn das Harness selbst kein Schlussereignis
+    /// geschrieben hat (Kimi Code, OpenCode, Abbrüche). `exit_ok` ist der
+    /// Exit-Code, `stderr` die Fehlerausgabe des Prozesses.
+    pub fn finish(
+        &mut self,
+        exit_ok: bool,
+        exit_code: Option<i32>,
+        stderr: &str,
+    ) -> Vec<SessionEvent> {
+        let mut events = self.flush_pending();
+        for event in &events {
+            if let SessionEvent::Text { text } = event {
+                self.last_text = Some(text.clone());
+            }
+        }
+        let success = exit_ok && self.error.is_none();
+        let summary = if success {
+            self.last_text.clone().unwrap_or_default()
+        } else if let Some(error) = &self.error {
+            error.clone()
+        } else if !stderr.trim().is_empty() {
+            shorten(stderr.trim(), 600)
+        } else {
+            match exit_code {
+                Some(code) => format!("Der Agent wurde mit Code {code} beendet."),
+                None => "Der Agent wurde beendet.".into(),
+            }
+        };
+        events.push(SessionEvent::Finished {
+            success,
+            summary,
+            session_id: self.session_id.clone(),
+            cost_usd: (self.cost_usd > 0.0).then_some(self.cost_usd),
+        });
+        events
+    }
+
+    fn start_once(&mut self, session_id: &str, model: Option<String>) -> Option<SessionEvent> {
+        if session_id.is_empty() {
+            return None;
+        }
+        self.session_id = Some(session_id.to_string());
+        if self.started {
+            return None;
+        }
+        self.started = true;
+        Some(SessionEvent::Started {
+            session_id: session_id.to_string(),
+            model,
+        })
+    }
+
+    fn flush_pending(&mut self) -> Vec<SessionEvent> {
+        let text = std::mem::take(&mut self.pending);
+        let text = text.trim();
+        if text.is_empty() {
+            Vec::new()
+        } else {
+            vec![SessionEvent::Text {
+                text: text.to_string(),
+            }]
+        }
+    }
+
+    // ---------- Codex ----------
+
+    fn codex_line(&mut self, value: &Value) -> Vec<SessionEvent> {
         match value.get("type").and_then(Value::as_str) {
-            Some("system") => system_event(&value).into_iter().collect(),
-            Some("assistant") => content_blocks(&value).filter_map(assistant_block).collect(),
-            Some("user") => content_blocks(&value)
-                .filter(|b| b.get("type").and_then(Value::as_str) == Some("tool_result"))
-                .filter(|b| b.get("is_error").and_then(Value::as_bool) == Some(true))
-                .map(|_| SessionEvent::ToolFailed)
+            Some("thread.started") => {
+                let id = str_field(value, "thread_id").unwrap_or_default();
+                self.start_once(&id, None).into_iter().collect()
+            }
+            Some("item.started") => value
+                .get("item")
+                .and_then(codex_item_started)
+                .into_iter()
                 .collect(),
-            Some("result") => vec![result_event(&value)],
+            Some("item.completed") => value
+                .get("item")
+                .map(|item| self.codex_item_completed(item))
+                .unwrap_or_default(),
+            Some("error") => str_field(value, "message")
+                .map(|message| SessionEvent::Notice {
+                    message: shorten(&message, 300),
+                })
+                .into_iter()
+                .collect(),
+            Some("turn.completed") => vec![SessionEvent::Finished {
+                success: true,
+                summary: self.last_text.clone().unwrap_or_default(),
+                session_id: self.session_id.clone(),
+                cost_usd: None,
+            }],
+            Some("turn.failed") => {
+                let message = value
+                    .pointer("/error/message")
+                    .and_then(Value::as_str)
+                    .unwrap_or("Der Agent ist gescheitert.");
+                vec![SessionEvent::Finished {
+                    success: false,
+                    summary: shorten(message, 600),
+                    session_id: self.session_id.clone(),
+                    cost_usd: None,
+                }]
+            }
             _ => Vec::new(),
         }
+    }
+
+    fn codex_item_completed(&mut self, item: &Value) -> Vec<SessionEvent> {
+        match item.get("type").and_then(Value::as_str) {
+            Some("agent_message") => text_event(str_field(item, "text")),
+            Some("command_execution") => {
+                let failed = item.get("exit_code").and_then(Value::as_i64).unwrap_or(0) != 0
+                    || item.get("status").and_then(Value::as_str) == Some("failed");
+                if failed {
+                    vec![SessionEvent::ToolFailed]
+                } else {
+                    Vec::new()
+                }
+            }
+            // Dateiänderungen kommen nur als abgeschlossenes Element.
+            Some("file_change") => {
+                let paths: Vec<&str> = item
+                    .get("changes")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|c| c.get("path").and_then(Value::as_str))
+                    .collect();
+                let mut events = vec![SessionEvent::Tool {
+                    name: "edit".into(),
+                    detail: shorten(&paths.join(", "), MAX_DETAIL),
+                }];
+                if item.get("status").and_then(Value::as_str) == Some("failed") {
+                    events.push(SessionEvent::ToolFailed);
+                }
+                events
+            }
+            Some("mcp_tool_call") => {
+                if item.get("status").and_then(Value::as_str) == Some("failed") {
+                    vec![SessionEvent::ToolFailed]
+                } else {
+                    Vec::new()
+                }
+            }
+            Some("error") => {
+                // Warnungen (z. B. zu Modell-Metadaten oder zur Länge der
+                // Skill-Liste) betreffen Codex selbst und bleiben im Hintergrund.
+                let message = str_field(item, "message").unwrap_or_default();
+                let warning = item.get("severity").and_then(Value::as_str) == Some("warning");
+                if warning || message.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![SessionEvent::Notice {
+                        message: shorten(&message, 300),
+                    }]
+                }
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    // ---------- Kimi Code ----------
+
+    fn kimi_line(&mut self, value: &Value) -> Vec<SessionEvent> {
+        match value.get("role").and_then(Value::as_str) {
+            Some("assistant") => {
+                let mut events = text_event(kimi_content(value));
+                for call in value
+                    .get("tool_calls")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                {
+                    let name = call
+                        .pointer("/function/name")
+                        .and_then(Value::as_str)
+                        .unwrap_or("Werkzeug");
+                    let input = call
+                        .pointer("/function/arguments")
+                        .and_then(Value::as_str)
+                        .and_then(|raw| serde_json::from_str::<Value>(raw).ok());
+                    events.push(SessionEvent::Tool {
+                        name: name.to_string(),
+                        detail: input.as_ref().map(tool_detail).unwrap_or_default(),
+                    });
+                }
+                events
+            }
+            Some("meta") => match value.get("type").and_then(Value::as_str) {
+                Some("session.resume_hint") => {
+                    let id = str_field(value, "session_id").unwrap_or_default();
+                    self.start_once(&id, None).into_iter().collect()
+                }
+                _ => Vec::new(),
+            },
+            _ => Vec::new(),
+        }
+    }
+
+    // ---------- OpenCode ----------
+
+    fn opencode_line(&mut self, value: &Value) -> Vec<SessionEvent> {
+        let mut events: Vec<SessionEvent> = str_field(value, "sessionID")
+            .and_then(|id| self.start_once(&id, None))
+            .into_iter()
+            .collect();
+        let part = value.get("part").unwrap_or(&Value::Null);
+        match value.get("type").and_then(Value::as_str) {
+            Some("text") => events.extend(text_event(str_field(part, "text"))),
+            Some("tool_use") => {
+                let state = part.get("state").unwrap_or(&Value::Null);
+                let detail = state
+                    .get("input")
+                    .map(tool_detail)
+                    .filter(|d| !d.is_empty())
+                    .or_else(|| str_field(state, "title").map(|t| shorten(&t, MAX_DETAIL)))
+                    .unwrap_or_default();
+                events.push(SessionEvent::Tool {
+                    name: str_field(part, "tool").unwrap_or_else(|| "Werkzeug".into()),
+                    detail,
+                });
+                if state.get("status").and_then(Value::as_str) == Some("error") {
+                    events.push(SessionEvent::ToolFailed);
+                }
+            }
+            Some("step_finish") => {
+                self.cost_usd += part.get("cost").and_then(Value::as_f64).unwrap_or(0.0);
+            }
+            Some("error") => {
+                let message = value
+                    .pointer("/error/data/message")
+                    .or_else(|| value.pointer("/error/message"))
+                    .or_else(|| value.pointer("/error/name"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("Der Agent meldet einen Fehler.")
+                    .to_string();
+                self.error = Some(shorten(&message, 600));
+                events.push(SessionEvent::Notice {
+                    message: shorten(&message, 300),
+                });
+            }
+            _ => {}
+        }
+        events
+    }
+
+    // ---------- Gemini CLI ----------
+
+    fn gemini_line(&mut self, value: &Value) -> Vec<SessionEvent> {
+        match value.get("type").and_then(Value::as_str) {
+            Some("init") => {
+                let id = str_field(value, "session_id").unwrap_or_default();
+                self.start_once(&id, str_field(value, "model"))
+                    .into_iter()
+                    .collect()
+            }
+            Some("message") if value.get("role").and_then(Value::as_str) == Some("assistant") => {
+                let content = str_field(value, "content").unwrap_or_default();
+                if value.get("delta").and_then(Value::as_bool) == Some(true) {
+                    self.pending.push_str(&content);
+                    Vec::new()
+                } else {
+                    let mut events = self.flush_pending();
+                    events.extend(text_event(Some(content)));
+                    events
+                }
+            }
+            Some("tool_use") => {
+                let mut events = self.flush_pending();
+                events.push(SessionEvent::Tool {
+                    name: str_field(value, "tool_name").unwrap_or_else(|| "Werkzeug".into()),
+                    detail: value.get("parameters").map(tool_detail).unwrap_or_default(),
+                });
+                events
+            }
+            Some("tool_result") => {
+                if value.get("status").and_then(Value::as_str) == Some("error") {
+                    vec![SessionEvent::ToolFailed]
+                } else {
+                    Vec::new()
+                }
+            }
+            Some("error") => {
+                let message = str_field(value, "message").unwrap_or_default();
+                if value.get("severity").and_then(Value::as_str) == Some("error") {
+                    self.error = Some(shorten(&message, 600));
+                }
+                vec![SessionEvent::Notice {
+                    message: shorten(&message, 300),
+                }]
+            }
+            Some("result") => {
+                let mut events = self.flush_pending();
+                if let Some(SessionEvent::Text { text }) = events.last() {
+                    self.last_text = Some(text.clone());
+                }
+                let success = value.get("status").and_then(Value::as_str) == Some("success");
+                let summary = if success {
+                    self.last_text.clone().unwrap_or_default()
+                } else {
+                    value
+                        .pointer("/error/message")
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                        .or_else(|| self.error.clone())
+                        .unwrap_or_else(|| "Der Agent ist gescheitert.".into())
+                };
+                events.push(SessionEvent::Finished {
+                    success,
+                    summary,
+                    session_id: self.session_id.clone(),
+                    cost_usd: None,
+                });
+                events
+            }
+            _ => Vec::new(),
+        }
+    }
+}
+
+fn claude_line(value: &Value) -> Vec<SessionEvent> {
+    match value.get("type").and_then(Value::as_str) {
+        Some("system") => system_event(value).into_iter().collect(),
+        Some("assistant") => content_blocks(value).filter_map(assistant_block).collect(),
+        Some("user") => content_blocks(value)
+            .filter(|b| b.get("type").and_then(Value::as_str) == Some("tool_result"))
+            .filter(|b| b.get("is_error").and_then(Value::as_bool) == Some(true))
+            .map(|_| SessionEvent::ToolFailed)
+            .collect(),
+        Some("result") => vec![result_event(value)],
+        _ => Vec::new(),
+    }
+}
+
+fn text_event(text: Option<String>) -> Vec<SessionEvent> {
+    match text.as_deref().map(str::trim) {
+        Some(text) if !text.is_empty() => vec![SessionEvent::Text {
+            text: text.to_string(),
+        }],
+        _ => Vec::new(),
+    }
+}
+
+/// Codex meldet Befehle und Werkzeuge schon beim Start.
+fn codex_item_started(item: &Value) -> Option<SessionEvent> {
+    match item.get("type").and_then(Value::as_str) {
+        Some("command_execution") => {
+            let command = str_field(item, "command").unwrap_or_default();
+            Some(SessionEvent::Tool {
+                name: "bash".into(),
+                detail: shorten(strip_shell_wrapper(&command), MAX_DETAIL),
+            })
+        }
+        Some("mcp_tool_call") => Some(SessionEvent::Tool {
+            name: str_field(item, "tool").unwrap_or_else(|| "Werkzeug".into()),
+            detail: str_field(item, "server").unwrap_or_default(),
+        }),
+        Some("web_search") => Some(SessionEvent::Tool {
+            name: "web_search".into(),
+            detail: str_field(item, "query")
+                .map(|q| shorten(&q, MAX_DETAIL))
+                .unwrap_or_default(),
+        }),
+        _ => None,
+    }
+}
+
+/// `/bin/bash -lc ls` → `ls`
+fn strip_shell_wrapper(command: &str) -> &str {
+    for prefix in [
+        "/bin/bash -lc ",
+        "bash -lc ",
+        "/bin/zsh -lc ",
+        "/bin/sh -c ",
+    ] {
+        if let Some(rest) = command.strip_prefix(prefix) {
+            let rest = rest.trim();
+            return rest
+                .strip_prefix('\'')
+                .and_then(|r| r.strip_suffix('\''))
+                .unwrap_or(rest);
+        }
+    }
+    command
+}
+
+/// Kimi schreibt `content` als Text oder als Liste von Teilen.
+fn kimi_content(value: &Value) -> Option<String> {
+    match value.get("content")? {
+        Value::String(text) => Some(text.clone()),
+        Value::Array(parts) => Some(
+            parts
+                .iter()
+                .filter(|p| p.get("type").and_then(Value::as_str) == Some("text"))
+                .filter_map(|p| p.get("text").and_then(Value::as_str))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ),
+        _ => None,
     }
 }
 
@@ -117,15 +553,18 @@ fn assistant_block(block: &Value) -> Option<SessionEvent> {
 
 /// Das aussagekräftigste Feld der Werkzeug-Eingabe, z. B. Pfad oder Befehl.
 fn tool_detail(input: &Value) -> String {
-    const KEYS: [&str; 8] = [
+    const KEYS: [&str; 11] = [
         "command",
         "file_path",
+        "filePath",
         "absolute_path",
         "path",
+        "dir_path",
         "pattern",
         "url",
         "query",
         "description",
+        "title",
     ];
     KEYS.iter()
         .find_map(|k| input.get(*k).and_then(Value::as_str))

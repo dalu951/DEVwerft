@@ -1,0 +1,558 @@
+//! Verhaltenstests für Codex, Kimi Code, OpenCode und Gemini CLI (ADR-0016):
+//! Befehlsaufbau je Freiheitsstufe, Modell-Backends und das Lesen echter
+//! Ausgaben. Die Ausgaben unter `fixtures/streams` stammen aus echten Läufen
+//! der CLIs (Codex 0.179, Kimi Code 2.9, OpenCode 1.19, Gemini CLI 0.74)
+//! gegen ein Test-Modell.
+
+use devwerft_core::harness::{
+    Autonomy, HarnessKind, OPENCODE_CONFIG, SessionEvent, SessionRequest, StreamFormat,
+    StreamParser, WORKFLOW_PROMPT, build_command, build_command_with,
+};
+use devwerft_core::models::{ApiKind, ModelError, ModelProfile, harness_env};
+use serde_json::Value;
+
+fn request(kind: HarnessKind, autonomy: Autonomy) -> SessionRequest {
+    SessionRequest {
+        harness: kind,
+        workdir: std::env::temp_dir(),
+        task: "Füge eine Funktion add hinzu".into(),
+        autonomy,
+        resume: None,
+    }
+}
+
+fn args(kind: HarnessKind, autonomy: Autonomy) -> Vec<String> {
+    build_command(&request(kind, autonomy)).unwrap().args
+}
+
+fn has_pair(args: &[String], a: &str, b: &str) -> bool {
+    args.windows(2).any(|w| w[0] == a && w[1] == b)
+}
+
+fn profile(api: ApiKind) -> ModelProfile {
+    ModelProfile {
+        id: "xeon".into(),
+        name: "Xeon".into(),
+        api,
+        base_url: "https://models.example.org/v1".into(),
+        model: "qwen3-coder".into(),
+        subscription: true,
+    }
+}
+
+// ---------- Codex ----------
+
+#[test]
+fn codex_laeuft_als_exec_mit_json_und_sandbox_je_stufe() {
+    let cmd = build_command(&request(HarnessKind::Codex, Autonomy::ReadOnly)).unwrap();
+    assert_eq!(cmd.program, "codex");
+    assert_eq!(cmd.args[0], "exec");
+    assert!(cmd.args.contains(&"--json".to_string()));
+    assert!(has_pair(&cmd.args, "--sandbox", "read-only"));
+    assert!(has_pair(&cmd.args, "-c", "approval_policy=\"never\""));
+
+    let careful = args(HarnessKind::Codex, Autonomy::Careful);
+    assert!(has_pair(&careful, "--sandbox", "workspace-write"));
+    assert!(!careful.contains(&"--approve-for-me".to_string()));
+
+    let auto = args(HarnessKind::Codex, Autonomy::Autonomous);
+    assert!(has_pair(&auto, "--sandbox", "workspace-write"));
+    assert!(auto.contains(&"--approve-for-me".to_string()));
+    assert!(!auto.iter().any(|a| a.contains("dangerously")));
+}
+
+#[test]
+fn codex_aufgabe_steht_hinter_doppelstrich_und_arbeitsweise_als_anweisung() {
+    let mut req = request(HarnessKind::Codex, Autonomy::Careful);
+    req.task = "--dangerously-bypass-approvals-and-sandbox".into();
+    let cmd = build_command(&req).unwrap();
+    let n = cmd.args.len();
+    assert_eq!(cmd.args[n - 2], "--");
+    assert_eq!(
+        cmd.args[n - 1],
+        "--dangerously-bypass-approvals-and-sandbox"
+    );
+    let instructions = cmd
+        .args
+        .iter()
+        .find(|a| a.starts_with("developer_instructions="))
+        .unwrap();
+    // Gültige TOML-Zeichenkette: Zeilenumbrüche maskiert, keine rohen.
+    assert!(instructions.contains("\\n2. Search first"));
+    assert!(!instructions.contains('\n'));
+}
+
+#[test]
+fn codex_fortsetzen_steht_vor_der_aufgabe() {
+    let mut req = request(HarnessKind::Codex, Autonomy::Careful);
+    req.resume = Some("01a28a60-ce1d-7282-bbf9-f855ec9e4ced".into());
+    let cmd = build_command(&req).unwrap();
+    let resume = cmd.args.iter().position(|a| a == "resume").unwrap();
+    assert_eq!(cmd.args[resume + 1], "01a28a60-ce1d-7282-bbf9-f855ec9e4ced");
+    let dashes = cmd.args.iter().position(|a| a == "--").unwrap();
+    assert!(resume < dashes);
+}
+
+#[test]
+fn codex_modell_backend_nutzt_eigenen_anbieter_und_schluessel_per_variable() {
+    let env = harness_env(HarnessKind::Codex, &profile(ApiKind::OpenAi), "sk-geheim").unwrap();
+    assert_eq!(env.get("DEVWERFT_MODEL_KEY"), Some("sk-geheim"));
+    assert!(!env.args.iter().any(|a| a.contains("sk-geheim")));
+
+    let cmd = build_command_with(&request(HarnessKind::Codex, Autonomy::Careful), &env).unwrap();
+    assert!(has_pair(&cmd.args, "--model", "qwen3-coder"));
+    assert!(has_pair(&cmd.args, "-c", "model_provider=\"devwerft\""));
+    let provider = cmd
+        .args
+        .iter()
+        .find(|a| a.starts_with("model_providers.devwerft="))
+        .unwrap();
+    assert!(provider.contains("base_url=\"https://models.example.org/v1\""));
+    assert!(provider.contains("wire_api=\"responses\""));
+    assert!(provider.contains("env_key=\"DEVWERFT_MODEL_KEY\""));
+    assert_eq!(cmd.env.get("DEVWERFT_MODEL_KEY"), Some("sk-geheim"));
+    // Backend-Argumente stehen vor der Aufgabe.
+    let model = cmd.args.iter().position(|a| a == "--model").unwrap();
+    assert!(model < cmd.args.iter().position(|a| a == "--").unwrap());
+    assert!(!cmd.args.iter().any(|a| a.contains("sk-geheim")));
+
+    assert!(matches!(
+        harness_env(HarnessKind::Codex, &profile(ApiKind::Anthropic), "k"),
+        Err(ModelError::Incompatible { .. })
+    ));
+}
+
+// ---------- Kimi Code ----------
+
+#[test]
+fn kimi_kann_nur_selbststaendig() {
+    for autonomy in [Autonomy::ReadOnly, Autonomy::Careful] {
+        let err = build_command(&request(HarnessKind::Kimi, autonomy)).unwrap_err();
+        assert!(err.to_string().contains("Kimi Code"));
+    }
+    let cmd = build_command(&request(HarnessKind::Kimi, Autonomy::Autonomous)).unwrap();
+    assert_eq!(cmd.program, "kimi");
+    assert!(cmd.args[0].starts_with("--prompt="));
+    assert!(cmd.args[0].contains(WORKFLOW_PROMPT));
+    assert!(cmd.args[0].ends_with("Task:\nFüge eine Funktion add hinzu"));
+    assert!(has_pair(&cmd.args, "--output-format", "stream-json"));
+    // Kimi lehnt --yolo/--auto/--plan zusammen mit --prompt ab.
+    for flag in ["--yolo", "--auto", "--plan"] {
+        assert!(!cmd.args.contains(&flag.to_string()));
+    }
+    assert_eq!(cmd.env.get("KIMI_DISABLE_TELEMETRY"), Some("1"));
+}
+
+#[test]
+fn kimi_fortsetzen_ohne_arbeitsweise_erneut() {
+    let mut req = request(HarnessKind::Kimi, Autonomy::Autonomous);
+    req.resume = Some("session_c09a25cd-64ee-4ea6-b84b-f644f68cc016".into());
+    req.task = "--weiter".into();
+    let cmd = build_command(&req).unwrap();
+    assert_eq!(cmd.args[0], "--prompt=--weiter");
+    assert!(
+        cmd.args
+            .contains(&"--session=session_c09a25cd-64ee-4ea6-b84b-f644f68cc016".to_string())
+    );
+}
+
+#[test]
+fn kimi_nimmt_openai_und_anthropic_profile() {
+    let env = harness_env(HarnessKind::Kimi, &profile(ApiKind::OpenAi), "sk-1").unwrap();
+    assert_eq!(env.get("KIMI_MODEL_NAME"), Some("qwen3-coder"));
+    assert_eq!(env.get("KIMI_MODEL_API_KEY"), Some("sk-1"));
+    assert_eq!(env.get("KIMI_MODEL_PROVIDER_TYPE"), Some("openai"));
+    assert_eq!(
+        env.get("KIMI_MODEL_BASE_URL"),
+        Some("https://models.example.org/v1")
+    );
+    let anthropic = harness_env(HarnessKind::Kimi, &profile(ApiKind::Anthropic), "k").unwrap();
+    assert_eq!(anthropic.get("KIMI_MODEL_PROVIDER_TYPE"), Some("anthropic"));
+}
+
+// ---------- OpenCode ----------
+
+fn opencode_config(cmd: &devwerft_core::harness::HarnessCommand) -> Value {
+    serde_json::from_str(cmd.env.get(OPENCODE_CONFIG).unwrap()).unwrap()
+}
+
+#[test]
+fn opencode_freigaben_gehen_als_laufzeit_konfiguration_mit() {
+    let read = build_command(&request(HarnessKind::OpenCode, Autonomy::ReadOnly)).unwrap();
+    assert_eq!(read.program, "opencode");
+    assert_eq!(&read.args[..3], ["run", "--format", "json"]);
+    assert!(has_pair(&read.args, "--agent", "plan"));
+    let config = opencode_config(&read);
+    assert_eq!(config["permission"]["edit"], "deny");
+    assert_eq!(config["permission"]["bash"], "deny");
+    assert_eq!(config["share"], "disabled");
+
+    let careful = build_command(&request(HarnessKind::OpenCode, Autonomy::Careful)).unwrap();
+    assert_eq!(opencode_config(&careful)["permission"]["edit"], "allow");
+    assert_eq!(opencode_config(&careful)["permission"]["bash"], "deny");
+
+    let auto = build_command(&request(HarnessKind::OpenCode, Autonomy::Autonomous)).unwrap();
+    assert!(auto.args.contains(&"--auto".to_string()));
+    assert!(opencode_config(&auto).get("permission").is_none());
+
+    let n = read.args.len();
+    assert_eq!(read.args[n - 2], "--");
+    assert!(read.args[n - 1].ends_with("Füge eine Funktion add hinzu"));
+}
+
+#[test]
+fn opencode_modell_backend_und_freigaben_werden_zusammengefuehrt() {
+    let env = harness_env(HarnessKind::OpenCode, &profile(ApiKind::OpenAi), "sk-oc").unwrap();
+    let cmd = build_command_with(&request(HarnessKind::OpenCode, Autonomy::Careful), &env).unwrap();
+    let config = opencode_config(&cmd);
+    let provider = &config["provider"]["devwerft"];
+    assert_eq!(provider["npm"], "@ai-sdk/openai-compatible");
+    assert_eq!(
+        provider["options"]["baseURL"],
+        "https://models.example.org/v1"
+    );
+    assert_eq!(provider["options"]["apiKey"], "{env:DEVWERFT_MODEL_KEY}");
+    assert_eq!(config["model"], "devwerft/qwen3-coder");
+    assert_eq!(config["permission"]["bash"], "deny");
+    assert_eq!(cmd.env.get("DEVWERFT_MODEL_KEY"), Some("sk-oc"));
+    assert!(!cmd.env.get(OPENCODE_CONFIG).unwrap().contains("sk-oc"));
+    // Nur eine Konfigurationsvariable.
+    assert_eq!(
+        cmd.env
+            .set
+            .iter()
+            .filter(|(k, _)| k == OPENCODE_CONFIG)
+            .count(),
+        1
+    );
+
+    let mut anthropic = profile(ApiKind::Anthropic);
+    anthropic.base_url = "https://models.example.org".into();
+    let env = harness_env(HarnessKind::OpenCode, &anthropic, "k").unwrap();
+    let config: Value = serde_json::from_str(env.get(OPENCODE_CONFIG).unwrap()).unwrap();
+    assert_eq!(config["provider"]["devwerft"]["npm"], "@ai-sdk/anthropic");
+    assert_eq!(
+        config["provider"]["devwerft"]["options"]["baseURL"],
+        "https://models.example.org/v1"
+    );
+}
+
+// ---------- Gemini CLI ----------
+
+#[test]
+fn gemini_nutzt_approval_mode_je_stufe_und_prompt_in_einem_argument() {
+    let read = args(HarnessKind::Gemini, Autonomy::ReadOnly);
+    assert!(has_pair(&read, "--approval-mode", "plan"));
+    assert!(has_pair(&read, "--output-format", "stream-json"));
+    assert!(read.contains(&"--skip-trust".to_string()));
+    assert!(has_pair(
+        &args(HarnessKind::Gemini, Autonomy::Careful),
+        "--approval-mode",
+        "auto_edit"
+    ));
+    assert!(has_pair(
+        &args(HarnessKind::Gemini, Autonomy::Autonomous),
+        "--approval-mode",
+        "yolo"
+    ));
+
+    let mut req = request(HarnessKind::Gemini, Autonomy::Careful);
+    req.task = "--weiter".into();
+    req.resume = Some("0923fb27-1c50-4fb0-a4e2-48129bebf030".into());
+    let cmd = build_command(&req).unwrap();
+    assert_eq!(cmd.args[0], "--prompt=--weiter");
+    assert!(has_pair(
+        &cmd.args,
+        "--resume",
+        "0923fb27-1c50-4fb0-a4e2-48129bebf030"
+    ));
+    assert_eq!(cmd.env.get("GEMINI_TELEMETRY_ENABLED"), Some("false"));
+}
+
+#[test]
+fn gemini_nimmt_keine_eigenen_modell_backends() {
+    let err = harness_env(HarnessKind::Gemini, &profile(ApiKind::OpenAi), "k").unwrap_err();
+    assert_eq!(err, ModelError::OwnLoginOnly("Gemini CLI".into()));
+}
+
+// ---------- Ausgaben lesen ----------
+
+fn parse(format: StreamFormat, text: &str) -> Vec<SessionEvent> {
+    let mut parser = StreamParser::new(format);
+    text.lines().flat_map(|l| parser.line(l)).collect()
+}
+
+fn parse_and_finish(format: StreamFormat, text: &str, exit_ok: bool) -> Vec<SessionEvent> {
+    let mut parser = StreamParser::new(format);
+    let mut events: Vec<_> = text.lines().flat_map(|l| parser.line(l)).collect();
+    events.extend(parser.finish(exit_ok, Some(if exit_ok { 0 } else { 1 }), ""));
+    events
+}
+
+#[test]
+fn codex_ausgabe_wird_uebersetzt() {
+    let events = parse(
+        StreamFormat::Codex,
+        include_str!("fixtures/streams/codex-erfolg.jsonl"),
+    );
+    assert_eq!(
+        events[0],
+        SessionEvent::Started {
+            session_id: "01a28a60-ce1d-7282-bbf9-f855ec9e4ced".into(),
+            model: None
+        }
+    );
+    // Die Metadaten-Warnung bleibt im Hintergrund.
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, SessionEvent::Notice { .. }))
+    );
+    assert!(events.contains(&SessionEvent::Tool {
+        name: "bash".into(),
+        detail: "ls".into()
+    }));
+    assert!(!events.contains(&SessionEvent::ToolFailed));
+    assert_eq!(
+        events.last().unwrap(),
+        &SessionEvent::Finished {
+            success: true,
+            summary: "Fertig: zwei Dateien gefunden.".into(),
+            session_id: Some("01a28a60-ce1d-7282-bbf9-f855ec9e4ced".into()),
+            cost_usd: None
+        }
+    );
+}
+
+#[test]
+fn codex_fehler_und_fehlgeschlagene_befehle_werden_gemeldet() {
+    let events = parse(
+        StreamFormat::Codex,
+        include_str!("fixtures/streams/codex-fehler.jsonl"),
+    );
+    assert!(events.iter().any(
+        |e| matches!(e, SessionEvent::Notice { message } if message.starts_with("Reconnecting"))
+    ));
+    assert!(matches!(
+        events.last().unwrap(),
+        SessionEvent::Finished { success: false, summary, .. }
+            if summary == "stream disconnected before completion: error sending request"
+    ));
+
+    let mut parser = StreamParser::new(StreamFormat::Codex);
+    // Warnungen bleiben im Hintergrund, echte Fehler-Elemente nicht.
+    assert!(parser.line(r#"{"type":"item.completed","item":{"id":"item_0","type":"error","message":"Exceeded skills context budget.","severity":"warning"}}"#).is_empty());
+    assert_eq!(
+        parser.line(r#"{"type":"item.completed","item":{"id":"item_9","type":"error","message":"Plugin konnte nicht geladen werden"}}"#),
+        [SessionEvent::Notice {
+            message: "Plugin konnte nicht geladen werden".into()
+        }]
+    );
+    let failed = parser.line(r#"{"type":"item.completed","item":{"id":"item_1","type":"command_execution","command":"/bin/bash -lc 'cargo test'","aggregated_output":"","exit_code":101,"status":"failed"}}"#);
+    assert_eq!(failed, [SessionEvent::ToolFailed]);
+    let edit = parser.line(r#"{"type":"item.completed","item":{"id":"item_2","type":"file_change","changes":[{"path":"src/lib.rs","kind":"update"}],"status":"completed"}}"#);
+    assert_eq!(
+        edit,
+        [SessionEvent::Tool {
+            name: "edit".into(),
+            detail: "src/lib.rs".into()
+        }]
+    );
+    let started = parser.line(r#"{"type":"item.started","item":{"id":"item_3","type":"command_execution","command":"/bin/bash -lc 'cargo test'","status":"in_progress"}}"#);
+    assert_eq!(
+        started,
+        [SessionEvent::Tool {
+            name: "bash".into(),
+            detail: "cargo test".into()
+        }]
+    );
+}
+
+#[test]
+fn kimi_ausgabe_wird_uebersetzt_und_am_ende_abgeschlossen() {
+    let events = parse_and_finish(
+        StreamFormat::Kimi,
+        include_str!("fixtures/streams/kimi-erfolg.jsonl"),
+        true,
+    );
+    assert!(events.contains(&SessionEvent::Text {
+        text: "Ich schaue mir die Dateien an.".into()
+    }));
+    assert!(events.contains(&SessionEvent::Tool {
+        name: "Bash".into(),
+        detail: "ls".into()
+    }));
+    assert!(events.contains(&SessionEvent::Started {
+        session_id: "session_c09a25cd-64ee-4ea6-b84b-f644f68cc016".into(),
+        model: None
+    }));
+    assert_eq!(
+        events.last().unwrap(),
+        &SessionEvent::Finished {
+            success: true,
+            summary: "Fertig: zwei Dateien gefunden.".into(),
+            session_id: Some("session_c09a25cd-64ee-4ea6-b84b-f644f68cc016".into()),
+            cost_usd: None
+        }
+    );
+}
+
+#[test]
+fn kimi_abbruch_nutzt_fehlerausgabe() {
+    let mut parser = StreamParser::new(StreamFormat::Kimi);
+    let events = parser.finish(
+        false,
+        Some(1),
+        "error: Cannot combine --prompt with --yolo.\n",
+    );
+    assert_eq!(
+        events,
+        [SessionEvent::Finished {
+            success: false,
+            summary: "error: Cannot combine --prompt with --yolo.".into(),
+            session_id: None,
+            cost_usd: None
+        }]
+    );
+}
+
+#[test]
+fn opencode_ausgabe_wird_uebersetzt() {
+    let events = parse_and_finish(
+        StreamFormat::OpenCode,
+        include_str!("fixtures/streams/opencode-erfolg.jsonl"),
+        true,
+    );
+    assert_eq!(
+        events[0],
+        SessionEvent::Started {
+            session_id: "ses_d759de944ffeFWJKaUU21cngyH".into(),
+            model: None
+        }
+    );
+    assert_eq!(
+        events
+            .iter()
+            .filter(|e| matches!(e, SessionEvent::Started { .. }))
+            .count(),
+        1
+    );
+    assert!(events.contains(&SessionEvent::Tool {
+        name: "bash".into(),
+        detail: "ls".into()
+    }));
+    assert!(matches!(
+        events.last().unwrap(),
+        SessionEvent::Finished { success: true, summary, session_id: Some(id), .. }
+            if summary == "Fertig: zwei Dateien gefunden." && id == "ses_d759de944ffeFWJKaUU21cngyH"
+    ));
+}
+
+#[test]
+fn opencode_werkzeugfehler_und_fehlerereignisse() {
+    let events = parse(
+        StreamFormat::OpenCode,
+        include_str!("fixtures/streams/opencode-werkzeugfehler.jsonl"),
+    );
+    let tool = events
+        .iter()
+        .position(|e| matches!(e, SessionEvent::Tool { name, .. } if name == "edit"))
+        .unwrap();
+    assert_eq!(events[tool + 1], SessionEvent::ToolFailed);
+
+    let mut parser = StreamParser::new(StreamFormat::OpenCode);
+    parser.line(r#"{"type":"error","sessionID":"ses_1","error":{"name":"ProviderAuthError","data":{"message":"Invalid API key"}}}"#);
+    let end = parser.finish(true, Some(0), "");
+    assert!(matches!(
+        &end[0],
+        SessionEvent::Finished { success: false, summary, .. } if summary == "Invalid API key"
+    ));
+}
+
+#[test]
+fn gemini_ausgabe_setzt_stuecke_zusammen() {
+    let events = parse(
+        StreamFormat::Gemini,
+        include_str!("fixtures/streams/gemini-erfolg.jsonl"),
+    );
+    assert_eq!(
+        events[0],
+        SessionEvent::Started {
+            session_id: "0923fb27-1c50-4fb0-a4e2-48129bebf030".into(),
+            model: Some("mock-model".into())
+        }
+    );
+    // Die Aufgabe selbst (role user) wird nicht als Antwort gezeigt.
+    assert!(!events.contains(&SessionEvent::Text {
+        text: "Liste die Dateien".into()
+    }));
+    let text = events
+        .iter()
+        .position(|e| {
+            *e == SessionEvent::Text {
+                text: "Ich schaue mir die Dateien an.".into(),
+            }
+        })
+        .unwrap();
+    let tool = events
+        .iter()
+        .position(|e| {
+            *e == SessionEvent::Tool {
+                name: "run_shell_command".into(),
+                detail: "ls".into(),
+            }
+        })
+        .unwrap();
+    assert!(text < tool);
+    assert_eq!(
+        events.last().unwrap(),
+        &SessionEvent::Finished {
+            success: true,
+            summary: "Fertig: zwei Dateien gefunden.".into(),
+            session_id: Some("0923fb27-1c50-4fb0-a4e2-48129bebf030".into()),
+            cost_usd: None
+        }
+    );
+
+    let mut parser = StreamParser::new(StreamFormat::Gemini);
+    parser.line(r#"{"type":"tool_use","tool_name":"replace","tool_id":"t1","parameters":{"file_path":"a.rs"}}"#);
+    assert_eq!(
+        parser
+            .line(r#"{"type":"tool_result","tool_id":"t1","status":"error","output":"no match"}"#),
+        [SessionEvent::ToolFailed]
+    );
+    let failed = parser.line(r#"{"type":"result","status":"error","error":{"type":"FatalAuthenticationError","message":"Invalid auth method selected."},"stats":{}}"#);
+    assert!(matches!(
+        &failed[0],
+        SessionEvent::Finished { success: false, summary, .. } if summary == "Invalid auth method selected."
+    ));
+}
+
+#[test]
+fn freiheitsstufen_je_harness() {
+    assert_eq!(HarnessKind::Kimi.autonomy_levels(), [Autonomy::Autonomous]);
+    for kind in [
+        HarnessKind::Claude,
+        HarnessKind::Codex,
+        HarnessKind::OpenCode,
+        HarnessKind::Gemini,
+        HarnessKind::Qwen,
+    ] {
+        assert!(kind.supports(Autonomy::ReadOnly), "{kind:?}");
+        assert!(kind.supports(Autonomy::Careful), "{kind:?}");
+        assert!(kind.supports(Autonomy::Autonomous), "{kind:?}");
+    }
+}
+
+#[test]
+fn harness_namen_sind_stabil() {
+    for (kind, name) in [
+        (HarnessKind::Codex, "\"codex\""),
+        (HarnessKind::Kimi, "\"kimi\""),
+        (HarnessKind::OpenCode, "\"opencode\""),
+        (HarnessKind::Gemini, "\"gemini\""),
+    ] {
+        assert_eq!(serde_json::to_string(&kind).unwrap(), name);
+        assert_eq!(serde_json::from_str::<HarnessKind>(name).unwrap(), kind);
+    }
+}

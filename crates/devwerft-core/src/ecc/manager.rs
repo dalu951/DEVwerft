@@ -1,5 +1,7 @@
 //! Zustandsermittlung: Node.js-Version, ECC-Installation und Gesundheit je Harness.
 
+use std::path::Path;
+
 use serde::Serialize;
 
 use super::report::{DoctorIssue, DoctorReport, DoctorResult};
@@ -69,6 +71,12 @@ impl<'a, R: CommandRunner> EccManager<'a, R> {
     /// Ermittelt den Gesamtzustand. Gibt nie einen Fehler zurück: jedes Problem
     /// wird als Zustand abgebildet, den die Oberfläche anzeigen kann.
     pub fn status(&self) -> EccStatus {
+        self.status_in(None)
+    }
+
+    /// Wie [`EccManager::status`], sieht aber zusätzlich die ECC-Ziele, die im
+    /// Projektordner `dir` liegen (z. B. Kimi Code, Gemini CLI).
+    pub fn status_in(&self, dir: Option<&Path>) -> EccStatus {
         let node = self.node_state();
         if !matches!(node, NodeState::Ok { .. }) {
             return EccStatus {
@@ -77,7 +85,7 @@ impl<'a, R: CommandRunner> EccManager<'a, R> {
                 health: Health::Blocked,
             };
         }
-        let ecc = self.ecc_state();
+        let ecc = self.ecc_state(dir);
         let health = overall_health(&ecc);
         EccStatus { node, ecc, health }
     }
@@ -93,8 +101,8 @@ impl<'a, R: CommandRunner> EccManager<'a, R> {
         }
     }
 
-    fn ecc_state(&self) -> EccState {
-        match self.runner.run("ecc", &["doctor", "--json"]) {
+    fn ecc_state(&self, dir: Option<&Path>) -> EccState {
+        match self.runner.run_in(dir, "ecc", &["doctor", "--json"]) {
             Err(_) => EccState::NotInstalled,
             Ok(output) => interpret_doctor(&output),
         }

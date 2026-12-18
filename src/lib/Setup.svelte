@@ -1,11 +1,13 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { healthLabel, type EccStatus } from "$lib/ecc";
+  import { workspace } from "$lib/projects.svelte";
   import {
     HOOKS_KEY,
     hooksConsent,
     readinessLabel,
     type HarnessInfo,
+    type HarnessKind,
     type Readiness,
   } from "$lib/harness";
 
@@ -15,15 +17,18 @@
   let error = $state<string | null>(null);
   let hooks = $state(hooksConsent());
   let details = $state<EccStatus | null>(null);
+  // Agenten, die je Projekt eingerichtet werden, prüft Devwerft im gewählten
+  // Projekt.
+  const workdir = $derived(workspace.active?.path ?? null);
 
   async function load() {
     error = null;
     try {
       harnesses = await invoke<HarnessInfo[]>("harnesses");
       for (const h of harnesses.filter((h) => h.installed)) {
-        readiness[h.target] = null;
-        invoke<Readiness>("setup_check", { target: h.target })
-          .then((r) => (readiness[h.target] = r))
+        readiness[h.kind] = null;
+        invoke<Readiness>("setup_check", { harness: h.kind, workdir })
+          .then((r) => (readiness[h.kind] = r))
           .catch((err) => (error = String(err)));
       }
     } catch (err) {
@@ -31,11 +36,11 @@
     }
   }
 
-  async function prepare(target: string) {
-    busy = target;
+  async function prepare(harness: HarnessKind) {
+    busy = harness;
     error = null;
     try {
-      readiness[target] = await invoke<Readiness>("setup_prepare", { target, hooks });
+      readiness[harness] = await invoke<Readiness>("setup_prepare", { harness, workdir, hooks });
     } catch (err) {
       error = String(err);
     } finally {
@@ -72,7 +77,7 @@
     <p class="ui-muted">Suche Agenten …</p>
   {:else}
     {#each harnesses as h}
-      {@const r = readiness[h.target] ?? null}
+      {@const r = readiness[h.kind] ?? null}
       <div class="row">
         <div class="info">
           <span class="name">{h.label}</span>
@@ -84,13 +89,13 @@
               ? 'ui-ok'
               : r?.state === 'blocked'
                 ? 'ui-err'
-                : r
+                : r && r.state !== 'per-project'
                   ? 'ui-warn'
                   : 'ui-neutral'}">{readinessLabel(r)}</span
           >
           {#if r?.state === "needs-setup"}
-            <button class="ui-btn" disabled={busy !== null} onclick={() => prepare(h.target)}>
-              {busy === h.target ? "Richte ein …" : "Jetzt einrichten"}
+            <button class="ui-btn" disabled={busy !== null} onclick={() => prepare(h.kind)}>
+              {busy === h.kind ? "Richte ein …" : "Jetzt einrichten"}
             </button>
           {/if}
         {:else}
@@ -99,6 +104,8 @@
       </div>
       {#if r?.state === "blocked"}
         <p class="reason">{r.reason}</p>
+      {:else if r?.state === "per-project"}
+        <p class="reason info">Devwerft richtet {h.label} beim ersten Start in jedem Projekt selbst ein.</p>
       {/if}
     {/each}
   {/if}
@@ -152,6 +159,7 @@
   .small { font-size: 12px; }
   .block { display: block; margin-top: 2px; }
   .reason { margin: 0 0 12px; color: #991b1b; font-size: 13px; }
+  .reason.info { color: #71717a; }
   .option { margin-top: 16px; padding: 14px 16px; }
   .option label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
   details { margin-top: 20px; }

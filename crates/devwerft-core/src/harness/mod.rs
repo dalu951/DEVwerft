@@ -1,4 +1,5 @@
-//! Harness-Steuerung: Devwerft startet vorhandene Agenten-CLIs (ADR-0002) im
+//! Harness-Steuerung: Devwerft startet vorhandene Agenten-CLIs (ADR-0002,
+//! ADR-0016: Claude Code, Codex, Kimi Code, OpenCode, Gemini CLI, Qwen Code) im
 //! Nicht-interaktiv-Modus, liest ihre Stream-JSON-Ausgabe und übersetzt sie in
 //! einfache Ereignisse für die Oberfläche. Die ECC-Arbeitsweise läuft dabei im
 //! Hintergrund mit (ADR-0008).
@@ -8,14 +9,16 @@ mod process;
 mod stream;
 
 pub use command::{
-    Autonomy, HarnessCommand, HarnessKind, SessionRequest, WORKFLOW_PROMPT, build_command,
+    Autonomy, CommandError, HarnessCommand, HarnessKind, OPENCODE_CONFIG, SessionRequest,
+    SetupChannel, SetupScope, WORKFLOW_PROMPT, build_command, build_command_with,
 };
 pub use process::{SessionProcess, StopHandle};
-pub use stream::{SessionEvent, StreamParser};
+pub use stream::{SessionEvent, StreamFormat, StreamParser};
 
 use serde::Serialize;
 
 use crate::ecc::CommandRunner;
+use crate::models::{ApiKind, accepted_apis};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct HarnessInfo {
@@ -25,25 +28,47 @@ pub struct HarnessInfo {
     pub target: &'static str,
     pub installed: bool,
     pub version: Option<String>,
+    /// Freiheitsstufen, die das Harness im Hintergrund umsetzen kann.
+    pub autonomy: &'static [Autonomy],
+    /// APIs, die als eigenes Modell-Backend passen (leer: nur eigene Anmeldung).
+    pub model_apis: &'static [ApiKind],
+    /// Einrichtung im Benutzerordner oder je Projekt.
+    pub setup_scope: SetupScope,
 }
 
-/// Prüft, welche unterstützten Harnesses installiert sind.
-pub fn detect<R: CommandRunner>(runner: &R) -> Vec<HarnessInfo> {
+/// Prüft, welche unterstützten Harnesses installiert sind. Die Abfragen
+/// laufen parallel, weil manche CLIs für `--version` Sekunden brauchen.
+pub fn detect<R: CommandRunner + Sync>(runner: &R) -> Vec<HarnessInfo> {
+    let versions: Vec<Option<String>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = HarnessKind::ALL
+            .iter()
+            .map(|kind| {
+                scope.spawn(move || {
+                    runner
+                        .run(kind.program(), &["--version"])
+                        .ok()
+                        .filter(|out| out.success)
+                        .map(|out| first_line(&out.stdout))
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|h| h.join().unwrap_or(None))
+            .collect()
+    });
     HarnessKind::ALL
         .iter()
-        .map(|kind| {
-            let version = runner
-                .run(kind.program(), &["--version"])
-                .ok()
-                .filter(|out| out.success)
-                .map(|out| first_line(&out.stdout));
-            HarnessInfo {
-                kind: *kind,
-                label: kind.label(),
-                target: kind.ecc_target(),
-                installed: version.is_some(),
-                version: version.filter(|v| !v.is_empty()),
-            }
+        .zip(versions)
+        .map(|(kind, version)| HarnessInfo {
+            kind: *kind,
+            label: kind.label(),
+            target: kind.ecc_target(),
+            installed: version.is_some(),
+            version: version.filter(|v| !v.is_empty()),
+            autonomy: kind.autonomy_levels(),
+            model_apis: accepted_apis(*kind),
+            setup_scope: kind.setup_scope(),
         })
         .collect()
 }
@@ -83,5 +108,14 @@ mod tests {
         let qwen = found.iter().find(|h| h.kind == HarnessKind::Qwen).unwrap();
         assert!(!qwen.installed);
         assert_eq!(qwen.target, "qwen");
+        assert_eq!(found.len(), HarnessKind::ALL.len());
+        let kimi = found.iter().find(|h| h.kind == HarnessKind::Kimi).unwrap();
+        assert_eq!(kimi.autonomy, &[Autonomy::Autonomous]);
+        assert_eq!(kimi.setup_scope, SetupScope::Project);
+        let gemini = found
+            .iter()
+            .find(|h| h.kind == HarnessKind::Gemini)
+            .unwrap();
+        assert!(gemini.model_apis.is_empty());
     }
 }

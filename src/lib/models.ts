@@ -38,11 +38,34 @@ export interface Usage {
   tokens_included: number | null;
 }
 
-/** Welche API ein Harness braucht. */
-export const harnessApi: Record<HarnessKind, ApiKind> = {
-  claude: "anthropic",
-  qwen: "openai",
+/** Welche APIs ein Harness als eigenes Modell annimmt (leer: nur eigene Anmeldung). */
+export const harnessApis: Record<HarnessKind, ApiKind[]> = {
+  claude: ["anthropic"],
+  codex: ["openai"],
+  kimi: ["openai", "anthropic"],
+  opencode: ["openai", "anthropic"],
+  gemini: [],
+  qwen: ["openai"],
 };
+
+/** Alle Agenten in der Reihenfolge der Oberfläche. */
+export const harnessLabels: { kind: HarnessKind; label: string }[] = [
+  { kind: "claude", label: "Claude Code" },
+  { kind: "codex", label: "Codex" },
+  { kind: "kimi", label: "Kimi Code" },
+  { kind: "opencode", label: "OpenCode" },
+  { kind: "gemini", label: "Gemini CLI" },
+  { kind: "qwen", label: "Qwen Code" },
+];
+
+/** Hinweis, wenn kein gespeichertes Modell zum Agenten passt. */
+export function fitHint(kind: HarnessKind): string {
+  const apis = harnessApis[kind];
+  if (apis.length === 0) return "nutzt nur die eigene Anmeldung";
+  const names = apis.map((a) => (a === "anthropic" ? "Anthropic" : "OpenAI")).join(" oder ");
+  const extra = kind === "codex" ? " (mit Responses-API)" : "";
+  return `braucht ein Modell mit ${names}-kompatibler Adresse${extra}`;
+}
 
 export const apiName: Record<ApiKind, string> = {
   openai: "OpenAI-kompatibel",

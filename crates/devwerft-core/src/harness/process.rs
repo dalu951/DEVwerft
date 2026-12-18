@@ -9,7 +9,8 @@ use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
-use super::stream::{SessionEvent, StreamParser, shorten};
+use super::command::HarnessCommand;
+use super::stream::{SessionEvent, StreamFormat, StreamParser};
 use crate::models::HarnessEnv;
 
 pub struct SessionProcess {
@@ -40,6 +41,36 @@ impl SessionProcess {
         args: &[String],
         workdir: &Path,
         env: &HarnessEnv,
+        on_event: F,
+    ) -> std::io::Result<Self>
+    where
+        F: FnMut(SessionEvent) + Send + 'static,
+    {
+        Self::spawn(program, args, workdir, env, StreamFormat::Claude, on_event)
+    }
+
+    /// Startet einen mit [`crate::harness::build_command_with`] gebauten
+    /// Befehl und liest die Ausgabe im Format des jeweiligen Harness.
+    pub fn start_command<F>(command: &HarnessCommand, on_event: F) -> std::io::Result<Self>
+    where
+        F: FnMut(SessionEvent) + Send + 'static,
+    {
+        Self::spawn(
+            command.program,
+            &command.args,
+            &command.workdir,
+            &command.env,
+            command.harness.stream_format(),
+            on_event,
+        )
+    }
+
+    fn spawn<F>(
+        program: &str,
+        args: &[String],
+        workdir: &Path,
+        env: &HarnessEnv,
+        format: StreamFormat,
         mut on_event: F,
     ) -> std::io::Result<Self>
     where
@@ -75,7 +106,7 @@ impl SessionProcess {
 
         let waiter = Arc::clone(&child);
         let reader = std::thread::spawn(move || {
-            let mut parser = StreamParser::default();
+            let mut parser = StreamParser::new(format);
             let mut finished = false;
             for line in BufReader::new(stdout).lines() {
                 let Ok(line) = line else { break };
@@ -91,21 +122,11 @@ impl SessionProcess {
                 .and_then(Result::ok);
             let stderr_text = stderr_reader.join().unwrap_or_default();
             if !finished {
-                let success = status.is_some_and(|s| s.success());
-                let summary = if stderr_text.trim().is_empty() {
-                    match status.and_then(|s| s.code()) {
-                        Some(code) => format!("Der Agent wurde mit Code {code} beendet."),
-                        None => "Der Agent wurde beendet.".into(),
-                    }
-                } else {
-                    shorten(stderr_text.trim(), 600)
-                };
-                on_event(SessionEvent::Finished {
-                    success,
-                    summary,
-                    session_id: None,
-                    cost_usd: None,
-                });
+                let exit_ok = status.is_some_and(|s| s.success());
+                let code = status.and_then(|s| s.code());
+                for event in parser.finish(exit_ok, code, &stderr_text) {
+                    on_event(event);
+                }
             }
         });
 
