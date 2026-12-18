@@ -1,4 +1,9 @@
-# Devwerft
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/devwerft-logo-dark.svg">
+    <img src="docs/brand/devwerft-logo-light.svg" alt="DEVwerft" width="560">
+  </picture>
+</h1>
 
 > Die Werft für deine Repos: ein natives Entwickler-Cockpit rund um
 > [Everything Claude Code (ECC)](https://github.com/affaan-m/ECC).
@@ -48,3 +53,8 @@ Tauri 2 · Rust-Kern · Svelte 5 · gitoxide/git2 · iroh. Begründungen in
 ## Lizenz
 
 [MIT](LICENSE)
+
+## Logo
+
+Logo und App-Icon liegen als SVG in [`docs/brand/`](docs/brand/). Die App-Icons in
+`src-tauri/icons/` entstehen daraus mit `npx tauri icon docs/brand/devwerft-icon.svg`.

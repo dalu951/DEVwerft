@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="40 140 960 230" width="960" height="230" role="img" aria-label="DEVwerft">
+<title>DEVwerft</title>
+<defs><clipPath id="dw-keel"><rect x="300" y="292" width="200" height="80"/></clipPath></defs>
+<path fill="#0E1B2A" fill-rule="evenodd" d="M80 160h56a64 70 0 0 1 0 140h-56zM112 192h24a32 38 0 0 1 0 76h-24z"/>
+<path fill="#0E1B2A" d="M216 160h100v32h-68v22h52v32h-52v22h68v32h-100z"/>
+<rect fill="#0E1B2A" x="60" y="300" width="276" height="16"/>
+<rect fill="#0E1B2A" x="468" y="300" width="532" height="16"/>
+<polygon fill="#0E1B2A" points="328,160 366,160 402,252 438,160 476,160 402,348"/>
+<polygon fill="#E4472B" clip-path="url(#dw-keel)" points="328,160 366,160 402,252 438,160 476,160 402,348"/>
+<path fill="none" stroke="#1F9E9A" stroke-width="4" stroke-linecap="round" d="M346 334q8-7 16 0t16 0M426 334q8-7 16 0t16 0"/>
+<g stroke="#F2EFE6" stroke-width="3">
+<rect x="500" y="200" width="20" height="40" fill="#E8672C"/>
+<rect x="500" y="240" width="20" height="40" fill="#1F9E9A"/>
+<rect x="580" y="200" width="20" height="40" fill="#3D7DD8"/>
+<rect x="580" y="240" width="20" height="40" fill="#E8672C"/>
+<rect x="540" y="240" width="20" height="40" fill="#F2B62B"/>
+<rect x="500" y="280" width="60" height="20" fill="#3D7DD8"/>
+<rect x="560" y="280" width="40" height="20" fill="#1F9E9A"/>
+<rect x="620" y="200" width="40" height="20" fill="#1F9E9A"/>
+<rect x="660" y="200" width="40" height="20" fill="#E8672C"/>
+<rect x="620" y="220" width="20" height="20" fill="#F2B62B"/>
+<rect x="680" y="220" width="20" height="20" fill="#3D7DD8"/>
+<rect x="620" y="240" width="80" height="20" fill="#1F9E9A"/>
+<rect x="620" y="260" width="20" height="20" fill="#E8672C"/>
+<rect x="620" y="280" width="40" height="20" fill="#F2B62B"/>
+<rect x="660" y="280" width="40" height="20" fill="#3D7DD8"/>
+<rect x="720" y="200" width="60" height="20" fill="#3D7DD8"/>
+<rect x="720" y="220" width="20" height="40" fill="#E8672C"/>
+<rect x="720" y="260" width="20" height="40" fill="#1F9E9A"/>
+<rect x="856" y="184" width="22" height="12" fill="#E8672C"/>
+<rect x="936" y="280" width="40" height="20" fill="#1F9E9A"/>
+</g>
+<g fill="none" stroke="#F2B62B" stroke-width="3" stroke-linejoin="round">
+<rect x="808" y="164" width="16" height="128"/>
+<polyline points="808,164 824,180 808,196 824,212 808,228 824,244 808,260 824,276 808,292"/>
+<line x1="867" y1="168" x2="867" y2="184"/>
+<rect x="916" y="164" width="16" height="128"/>
+<polyline points="916,164 932,180 916,196 932,212 916,228 932,244 916,260 932,276 916,292"/>
+</g>
+<g fill="#F2B62B">
+<rect x="796" y="158" width="82" height="10"/>
+<rect x="792" y="200" width="56" height="12"/>
+<rect x="796" y="290" width="40" height="10"/>
+<rect x="896" y="200" width="64" height="12"/>
+<polygon points="916,164 924,150 932,164"/>
+<rect x="904" y="290" width="32" height="10"/>
+</g>
+</svg>

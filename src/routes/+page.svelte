@@ -11,7 +11,7 @@
 
 <div class="shell">
   <nav aria-label="Hauptbereiche">
-    <div class="brand">Devwerft</div>
+    <div class="brand"><img src="/favicon.svg" alt="" width="22" height="22" />DEVwerft</div>
     {#each sections as section}
       <button class:active={active === section} onclick={() => (active = section)}>{section}</button>
     {/each}
