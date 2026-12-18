@@ -47,6 +47,10 @@ pub enum Autonomy {
     /// Der Agent arbeitet selbstständig (Claude: Auto-Modus mit Prüfung,
     /// Qwen: alles erlaubt).
     Autonomous,
+    /// Nur lesen, nichts ändern: Standardmodus ohne Rückfragen, Änderungen
+    /// und Befehle werden also abgelehnt.
+    /// Nutzt der geführte Ablauf für die Planungsphase.
+    ReadOnly,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -119,6 +123,7 @@ pub fn build_command(req: &SessionRequest) -> Result<HarnessCommand, CommandErro
                 match req.autonomy {
                     Autonomy::Careful => "acceptEdits",
                     Autonomy::Autonomous => "auto",
+                    Autonomy::ReadOnly => "default",
                 }
                 .into(),
             ]);
@@ -130,6 +135,7 @@ pub fn build_command(req: &SessionRequest) -> Result<HarnessCommand, CommandErro
                 match req.autonomy {
                     Autonomy::Careful => "auto-edit",
                     Autonomy::Autonomous => "yolo",
+                    Autonomy::ReadOnly => "default",
                 }
                 .into(),
             ]);

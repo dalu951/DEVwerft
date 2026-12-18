@@ -1,0 +1,129 @@
+//! Geführter Feature-Ablauf: Aus einem Satz wie „Füge eine Suche hinzu“ wird
+//! Plan → Branch → Tests zuerst → Umsetzung → Review → Prüfung → Übergabe.
+//!
+//! Der Agent (ein Harness, ADR-0002) erledigt die Arbeit, die ECC-Arbeitsweise
+//! läuft im Hintergrund mit (ADR-0008). Devwerft prüft nach jedem Schritt selbst
+//! nach, statt dem Agenten zu glauben: Tests müssen vor der Umsetzung scheitern
+//! und danach grün sein, Build, Lint und Typprüfung laufen bei Devwerft, und
+//! der Secret-Scan der Repo-Pflege sieht sich jede geänderte Datei an (ADR-0012).
+
+mod agent;
+mod checks;
+mod engine;
+mod prompts;
+mod remote;
+mod workspace;
+
+pub use agent::{Agent, AgentReply, AgentStep, HarnessAgent};
+pub use checks::{
+    Check, CheckKind, CheckOutcome, CheckResult, Checker, SystemChecker, detect_checks,
+};
+pub use engine::{Delivery, DeliveryReport, Flow, FlowLimits, FlowOutcome, Workspace};
+pub use prompts::branch_name;
+pub use remote::{RemoteRepo, parse_remote, repo_for_account};
+pub use workspace::{ForgeDelivery, GitWorkspace};
+
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+use crate::harness::{Autonomy, HarnessKind};
+
+/// Auftrag für einen geführten Ablauf.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FlowRequest {
+    pub harness: HarnessKind,
+    pub workdir: PathBuf,
+    /// Was entstehen soll, in den Worten des Nutzers.
+    pub goal: String,
+    pub autonomy: Autonomy,
+    /// Am Ende pushen und einen Pull Request öffnen, wenn ein Git-Dienst
+    /// verbunden ist.
+    #[serde(default)]
+    pub publish: bool,
+}
+
+/// Die Schritte des Ablaufs in fester Reihenfolge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Phase {
+    Prepare,
+    Plan,
+    Tests,
+    Implement,
+    Review,
+    Verify,
+    Deliver,
+}
+
+impl Phase {
+    pub const ALL: [Phase; 7] = [
+        Phase::Prepare,
+        Phase::Plan,
+        Phase::Tests,
+        Phase::Implement,
+        Phase::Review,
+        Phase::Verify,
+        Phase::Deliver,
+    ];
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PhaseState {
+    Running,
+    Done,
+    Failed,
+    Skipped,
+}
+
+/// Was die Oberfläche vom Ablauf erfährt. Bewusst wenig: Fortschritt,
+/// Ergebnis und genug, um bei Bedarf nachzusehen.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum FlowEvent {
+    Phase {
+        phase: Phase,
+        state: PhaseState,
+        detail: String,
+    },
+    /// Ein Arbeitsschritt des Agenten (Datei bearbeiten, Befehl …).
+    Activity {
+        phase: Phase,
+        tool: String,
+        detail: String,
+    },
+    /// Devwerft schickt den Agenten in eine weitere Runde.
+    Retry {
+        phase: Phase,
+        round: u32,
+        reason: String,
+    },
+    /// Ergebnis einer Prüfung, die Devwerft selbst ausgeführt hat.
+    Check {
+        phase: Phase,
+        name: String,
+        outcome: CheckOutcome,
+    },
+    /// Der Plan des Agenten, zum Nachlesen.
+    Plan { text: String },
+    Finished {
+        success: bool,
+        summary: String,
+        branch: Option<String>,
+        commit: Option<String>,
+        pr_url: Option<String>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum FlowError {
+    #[error("{0}")]
+    Agent(String),
+    #[error("{0}")]
+    Workspace(String),
+    #[error("{0}")]
+    Delivery(String),
+    #[error("Der Ablauf wurde angehalten.")]
+    Cancelled,
+}

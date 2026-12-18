@@ -10,6 +10,7 @@
     type SessionEvent,
     type SessionRequest,
   } from "$lib/harness";
+  import FeatureFlow from "$lib/components/flow/FeatureFlow.svelte";
 
   type Entry =
     | { type: "task"; text: string }
@@ -19,6 +20,12 @@
     | { type: "result"; success: boolean; summary: string; cost: number | null };
 
   const WORKDIR_KEY = "devwerft.workdir";
+  const MODE_KEY = "devwerft.sessions.mode";
+
+  let mode = $state<"flow" | "free">(globalThis.localStorage?.getItem(MODE_KEY) === "free" ? "free" : "flow");
+  $effect(() => {
+    globalThis.localStorage?.setItem(MODE_KEY, mode);
+  });
 
   let harnesses = $state<HarnessInfo[] | null>(null);
   let harness = $state<HarnessKind | null>(null);
@@ -141,13 +148,26 @@
 <header>
   <div>
     <h1>Sitzungen</h1>
-    <p class="ui-muted">Beschreibe, was entstehen soll. Der Agent plant, testet, prüft und fasst zusammen.</p>
+    <p class="ui-muted">
+      {mode === "flow"
+        ? "Beschreibe ein Feature. Devwerft plant, testet, setzt um, prüft und übergibt es."
+        : "Arbeite frei mit dem Agenten. Er plant, testet, prüft und fasst zusammen."}
+    </p>
   </div>
-  {#if entries.length > 0 && !running}
-    <button class="ui-btn" onclick={newSession}>Neue Sitzung</button>
-  {/if}
+  <div class="head-actions">
+    {#if mode === "free" && entries.length > 0 && !running}
+      <button class="ui-btn" onclick={newSession}>Neue Sitzung</button>
+    {/if}
+    <div class="segments" role="tablist" aria-label="Arbeitsweise">
+      <button role="tab" aria-selected={mode === "flow"} class:active={mode === "flow"} onclick={() => (mode = "flow")} disabled={running}>Feature bauen</button>
+      <button role="tab" aria-selected={mode === "free"} class:active={mode === "free"} onclick={() => (mode = "free")}>Freie Sitzung</button>
+    </div>
+  </div>
 </header>
 
+{#if mode === "flow"}
+  <FeatureFlow />
+{:else}
 {#if error}
   <p class="ui-badge ui-err" role="alert">{error}</p>
 {/if}
@@ -250,10 +270,16 @@
   </section>
 {/if}
 
+{/if}
+
 <style>
   header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
   h1 { font-size: 22px; margin: 0 0 4px; }
   h2 { font-size: 15px; margin: 0 0 6px; }
+  .head-actions { display: flex; align-items: center; gap: 10px; }
+  .segments { display: flex; background: #f4f4f5; border-radius: 8px; padding: 3px; gap: 2px; font-size: 13px; }
+  .segments button { all: unset; padding: 4px 10px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+  .segments button.active { background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); font-weight: 500; }
   p { margin: 0; }
   .setup { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 16px; }
   .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #71717a; }
@@ -279,6 +305,8 @@
   .actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
   .hint { font-size: 12px; }
   @media (prefers-color-scheme: dark) {
+    .segments { background: #27272a; }
+    .segments button.active { background: #09090b; }
     .task { background: #fafafa; color: #09090b; }
     .tool { border-color: #27272a; }
     .verb { color: #a1a1aa; }

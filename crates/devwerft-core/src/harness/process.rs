@@ -116,21 +116,18 @@ impl SessionProcess {
         })
     }
 
+    /// Ein Griff zum Anhalten, der unabhängig vom Prozess-Objekt weitergegeben
+    /// werden kann (z. B. an einen anderen Thread).
+    pub fn stopper(&self) -> StopHandle {
+        StopHandle {
+            child: Arc::clone(&self.child),
+            pid: self.pid,
+        }
+    }
+
     /// Bittet den Agenten, aufzuhören, und beendet seine Prozessgruppe.
     pub fn stop(&self) {
-        #[cfg(unix)]
-        {
-            // SIGTERM an die ganze Gruppe: der Agent beendet seine Befehle sauber.
-            let _ = Command::new("kill")
-                .args(["-TERM", "--", &format!("-{}", self.pid)])
-                .status();
-        }
-        #[cfg(not(unix))]
-        {
-            if let Ok(mut child) = self.child.lock() {
-                let _ = child.kill();
-            }
-        }
+        self.stopper().stop();
     }
 
     /// Wartet, bis der Prozess beendet und alle Ereignisse gemeldet sind.
@@ -146,6 +143,32 @@ impl SessionProcess {
             .ok()
             .and_then(|mut c| c.try_wait().ok())
             .is_some_and(|status| status.is_none())
+    }
+}
+
+/// Hält einen laufenden Agenten an, siehe [`SessionProcess::stopper`].
+#[derive(Clone)]
+pub struct StopHandle {
+    #[cfg_attr(unix, allow(dead_code))]
+    child: Arc<Mutex<Child>>,
+    pid: u32,
+}
+
+impl StopHandle {
+    pub fn stop(&self) {
+        #[cfg(unix)]
+        {
+            // SIGTERM an die ganze Gruppe: der Agent beendet seine Befehle sauber.
+            let _ = Command::new("kill")
+                .args(["-TERM", "--", &format!("-{}", self.pid)])
+                .status();
+        }
+        #[cfg(not(unix))]
+        {
+            if let Ok(mut child) = self.child.lock() {
+                let _ = child.kill();
+            }
+        }
     }
 }
 

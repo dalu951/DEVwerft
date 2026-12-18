@@ -1,0 +1,178 @@
+//! Git-Anbindung des Ablaufs: Branch anlegen, Änderungen sehen, committen,
+//! pushen und den Pull Request beim passenden Git-Dienst öffnen.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::care::DirRunner;
+use crate::forge::{AccountStore, HttpClient, NewPullRequest, SecretStore, client_for};
+use crate::git::{GitError, Repo};
+
+use super::FlowError;
+use super::engine::{Delivery, DeliveryReport, Workspace};
+use super::remote::{parse_remote, repo_for_account};
+
+fn git_err(err: GitError) -> FlowError {
+    FlowError::Workspace(err.to_string())
+}
+
+pub struct GitWorkspace {
+    root: PathBuf,
+}
+
+impl GitWorkspace {
+    pub fn open(path: &Path) -> Result<Self, FlowError> {
+        let repo = Repo::open(path).map_err(git_err)?;
+        let root = repo.info().map_err(git_err)?.root;
+        Ok(Self { root })
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    fn repo(&self) -> Result<Repo, FlowError> {
+        Repo::open(&self.root).map_err(git_err)
+    }
+}
+
+impl Workspace for GitWorkspace {
+    fn start_branch(&mut self, name: &str) -> Result<(String, Option<String>), FlowError> {
+        let repo = self.repo()?;
+        if !repo.status().map_err(git_err)?.is_empty() {
+            return Err(FlowError::Workspace(
+                "Im Projekt gibt es ungespeicherte Änderungen. Committe oder verwirf sie zuerst, \
+                 damit der Ablauf sauber auf einem eigenen Branch arbeiten kann."
+                    .into(),
+            ));
+        }
+        let info = repo.info().map_err(git_err)?;
+        let existing: Vec<String> = repo
+            .branches()
+            .map_err(git_err)?
+            .into_iter()
+            .map(|b| b.name)
+            .collect();
+        let mut branch = name.to_string();
+        let mut n = 2;
+        while existing.contains(&branch) {
+            branch = format!("{name}-{n}");
+            n += 1;
+        }
+        repo.create_branch(&branch, true).map_err(git_err)?;
+        Ok((branch, info.head_branch))
+    }
+
+    fn changed_files(&self) -> Result<Vec<String>, FlowError> {
+        Ok(self
+            .repo()?
+            .status()
+            .map_err(git_err)?
+            .into_iter()
+            .map(|c| c.path)
+            .collect())
+    }
+
+    fn read_file(&self, path: &str) -> Option<String> {
+        if Path::new(path).is_absolute() || path.split(['/', '\\']).any(|p| p == "..") {
+            return None;
+        }
+        fs::read_to_string(self.root.join(path)).ok()
+    }
+
+    fn commit_all(&mut self, message: &str) -> Result<String, FlowError> {
+        let repo = self.repo()?;
+        let paths = self.changed_files()?;
+        let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+        repo.stage(&refs).map_err(git_err)?;
+        repo.commit(message).map_err(git_err)
+    }
+}
+
+/// Pusht mit dem Git des Systems (nutzt die vorhandene Anmeldung des Nutzers)
+/// und öffnet den Pull Request über das verbundene Konto, dessen Host zum
+/// Remote `origin` passt.
+pub struct ForgeDelivery<'a, S: SecretStore, H: HttpClient, R: DirRunner> {
+    pub root: PathBuf,
+    pub accounts: AccountStore<'a, S>,
+    pub http: &'a H,
+    pub runner: R,
+}
+
+impl<S: SecretStore, H: HttpClient, R: DirRunner> Delivery for ForgeDelivery<'_, S, H, R> {
+    fn publish(
+        &mut self,
+        branch: &str,
+        base: Option<&str>,
+        title: &str,
+        body: &str,
+    ) -> Result<DeliveryReport, FlowError> {
+        let repo = Repo::open(&self.root).map_err(git_err)?;
+        let Some(url) = repo.remote_url("origin") else {
+            return Ok(DeliveryReport {
+                pr_url: None,
+                note: "Kein Remote „origin“: Der Branch bleibt lokal.".into(),
+            });
+        };
+        let pushed = self
+            .runner
+            .run_in(
+                &self.root,
+                "git",
+                &["push", "--set-upstream", "origin", branch],
+            )
+            .map_err(|e| FlowError::Delivery(format!("Push nicht möglich: {e}")))?;
+        if !pushed.success {
+            return Err(FlowError::Delivery(format!(
+                "Push abgelehnt: {}",
+                super::prompts::tail(pushed.stderr.trim(), 400)
+            )));
+        }
+        let Some(remote) = parse_remote(&url) else {
+            return Ok(DeliveryReport {
+                pr_url: None,
+                note: "Branch gepusht. Das Remote gehört zu keinem bekannten Git-Dienst.".into(),
+            });
+        };
+        let accounts = self
+            .accounts
+            .list()
+            .map_err(|e| FlowError::Delivery(e.to_string()))?;
+        let Some((account, full_name)) = accounts
+            .iter()
+            .find_map(|a| repo_for_account(a, &remote).map(|r| (a, r)))
+        else {
+            return Ok(DeliveryReport {
+                pr_url: None,
+                note: format!(
+                    "Branch gepusht. Für {} ist kein Konto verbunden, daher kein Pull Request.",
+                    remote.host
+                ),
+            });
+        };
+        let Some(base) = base else {
+            return Ok(DeliveryReport {
+                pr_url: None,
+                note: "Branch gepusht. Kein Basis-Branch bekannt, daher kein Pull Request.".into(),
+            });
+        };
+        let delivery = |e: crate::forge::ForgeError| FlowError::Delivery(e.to_string());
+        let token = self.accounts.token(account).map_err(delivery)?;
+        let forge = client_for(account, &token, self.http).map_err(delivery)?;
+        let pr = forge
+            .create_pull_request(
+                &full_name,
+                &NewPullRequest {
+                    title: title.to_string(),
+                    head: branch.to_string(),
+                    base: base.to_string(),
+                    body: body.to_string(),
+                },
+            )
+            .map_err(delivery)?;
+        Ok(DeliveryReport {
+            pr_url: Some(pr.html_url),
+            note: format!("Pull Request #{} geöffnet.", pr.number),
+        })
+    }
+}

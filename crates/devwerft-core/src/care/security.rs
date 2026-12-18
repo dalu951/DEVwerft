@@ -210,7 +210,8 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
     ]
 });
 
-fn scan_text(file: &str, text: &str) -> Vec<SecretFinding> {
+/// Durchsucht den Text einer Datei. Wird auch vom geführten Ablauf genutzt.
+pub fn scan_text(file: &str, text: &str) -> Vec<SecretFinding> {
     let mut out = Vec::new();
     for (no, line) in text.lines().enumerate() {
         if line.len() > 2000 || line.contains("devwerft:ignore") {

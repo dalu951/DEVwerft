@@ -1,0 +1,332 @@
+//! Prüfungen, die Devwerft selbst ausführt, statt dem Agenten zu glauben:
+//! Tests, Lint, Typprüfung und Build je nach Projektart. Erkannt wird über die
+//! Manifeste der Repo-Pflege (`care::detect_projects`).
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use serde_json::Value;
+
+use crate::care::{DirRunner, Ecosystem, detect_projects};
+use crate::ecc::RunError;
+
+use super::prompts::tail;
+
+const MAX_OUTPUT: usize = 8000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CheckKind {
+    Test,
+    Lint,
+    Types,
+    Build,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Check {
+    /// Für Menschen, z. B. „Tests (Rust)“.
+    pub name: String,
+    pub kind: CheckKind,
+    pub dir: PathBuf,
+    pub program: String,
+    pub args: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CheckOutcome {
+    Passed,
+    Failed,
+    /// Werkzeug fehlt auf diesem Rechner, z. B. Clippy oder pytest.
+    Unavailable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CheckResult {
+    pub name: String,
+    pub outcome: CheckOutcome,
+    /// Ende der Ausgabe, für den Agenten und zum Nachlesen.
+    pub output: String,
+}
+
+impl CheckResult {
+    pub fn failed(&self) -> bool {
+        self.outcome == CheckOutcome::Failed
+    }
+}
+
+/// Führt Prüfungen aus. Austauschbar, damit der Ablauf ohne echte Werkzeuge
+/// getestet werden kann.
+pub trait Checker {
+    fn checks(&self) -> Vec<Check>;
+    fn run(&self, check: &Check) -> CheckResult;
+}
+
+pub struct SystemChecker<R: DirRunner> {
+    root: PathBuf,
+    runner: R,
+}
+
+impl<R: DirRunner> SystemChecker<R> {
+    pub fn new(root: &Path, runner: R) -> Self {
+        Self {
+            root: root.to_path_buf(),
+            runner,
+        }
+    }
+}
+
+impl<R: DirRunner> Checker for SystemChecker<R> {
+    fn checks(&self) -> Vec<Check> {
+        detect_checks(&self.root)
+    }
+
+    fn run(&self, check: &Check) -> CheckResult {
+        let args: Vec<&str> = check.args.iter().map(String::as_str).collect();
+        let (outcome, output) = match self.runner.run_in(&check.dir, &check.program, &args) {
+            Err(RunError::NotFound(program)) => (
+                CheckOutcome::Unavailable,
+                format!("{program} ist nicht installiert."),
+            ),
+            Err(RunError::Io(err)) => (CheckOutcome::Failed, err),
+            Ok(out) => {
+                let text = format!("{}\n{}", out.stdout, out.stderr);
+                let outcome = if out.success {
+                    CheckOutcome::Passed
+                } else if tool_missing(&text) {
+                    CheckOutcome::Unavailable
+                } else {
+                    CheckOutcome::Failed
+                };
+                (outcome, text.trim().to_string())
+            }
+        };
+        CheckResult {
+            name: check.name.clone(),
+            outcome,
+            output: tail(&output, MAX_OUTPUT),
+        }
+    }
+}
+
+/// Typische Meldungen, wenn ein Zusatzwerkzeug fehlt. Dann ist die Prüfung
+/// nicht fehlgeschlagen, sondern hier nicht möglich.
+fn tool_missing(output: &str) -> bool {
+    [
+        "no such command: `clippy`",
+        "no such command: clippy",
+        "No module named pytest",
+        "'clippy' is not installed",
+    ]
+    .iter()
+    .any(|needle| output.contains(needle))
+}
+
+/// Erkennt die Prüfungen eines Repositorys.
+pub fn detect_checks(root: &Path) -> Vec<Check> {
+    let mut checks = Vec::new();
+    let mut cargo_done = false;
+    for project in detect_projects(root) {
+        let dir = root.join(&project.dir);
+        let place = if project.dir.is_empty() {
+            String::new()
+        } else {
+            format!(", {}", project.dir)
+        };
+        let mut add = |name: &str, kind, program: &str, args: &[&str]| {
+            checks.push(Check {
+                name: format!("{name}{place}"),
+                kind,
+                dir: dir.clone(),
+                program: program.to_string(),
+                args: args.iter().map(|a| a.to_string()).collect(),
+            });
+        };
+        match project.ecosystem {
+            Ecosystem::Cargo => {
+                // Ein Workspace an der Wurzel deckt alle Mitglieder ab.
+                if cargo_done {
+                    continue;
+                }
+                cargo_done = project.dir.is_empty();
+                add(
+                    "Tests (Rust)",
+                    CheckKind::Test,
+                    "cargo",
+                    &["test", "--workspace", "--quiet"],
+                );
+                add(
+                    "Lint (Clippy)",
+                    CheckKind::Lint,
+                    "cargo",
+                    &[
+                        "clippy",
+                        "--workspace",
+                        "--all-targets",
+                        "--quiet",
+                        "--",
+                        "-D",
+                        "warnings",
+                    ],
+                );
+            }
+            Ecosystem::Npm | Ecosystem::Pnpm | Ecosystem::Yarn => {
+                let tool = match project.ecosystem {
+                    Ecosystem::Pnpm => "pnpm",
+                    Ecosystem::Yarn => "yarn",
+                    _ => "npm",
+                };
+                for (script, kind, name) in node_scripts(&dir) {
+                    add(name, kind, tool, &["run", script]);
+                }
+            }
+            Ecosystem::Go => {
+                add("Tests (Go)", CheckKind::Test, "go", &["test", "./..."]);
+                add("Lint (go vet)", CheckKind::Lint, "go", &["vet", "./..."]);
+            }
+            Ecosystem::Python => {
+                let python = if cfg!(windows) { "python" } else { "python3" };
+                add(
+                    "Tests (Python)",
+                    CheckKind::Test,
+                    python,
+                    &["-m", "pytest", "-q"],
+                );
+            }
+            Ecosystem::Composer | Ecosystem::Bundler => {}
+        }
+    }
+    checks
+}
+
+/// Bekannte Skripte aus `package.json`, in sinnvoller Reihenfolge. Das
+/// npm-Platzhalter-Testskript zählt nicht.
+fn node_scripts(dir: &Path) -> Vec<(&'static str, CheckKind, &'static str)> {
+    const KNOWN: [(&str, CheckKind, &str); 5] = [
+        ("check", CheckKind::Types, "Typprüfung (Node)"),
+        ("typecheck", CheckKind::Types, "Typprüfung (Node)"),
+        ("lint", CheckKind::Lint, "Lint (Node)"),
+        ("test", CheckKind::Test, "Tests (Node)"),
+        ("build", CheckKind::Build, "Build (Node)"),
+    ];
+    let Some(scripts) = fs::read_to_string(dir.join("package.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|v| v.get("scripts").cloned())
+    else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    let mut has_types = false;
+    for (script, kind, name) in KNOWN {
+        let Some(command) = scripts.get(script).and_then(Value::as_str) else {
+            continue;
+        };
+        if script == "test" && command.contains("no test specified") {
+            continue;
+        }
+        if kind == CheckKind::Types {
+            if has_types {
+                continue;
+            }
+            has_types = true;
+        }
+        found.push((script, kind, name));
+    }
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ecc::CommandOutput;
+
+    fn write(root: &Path, file: &str, text: &str) {
+        let path = root.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn erkennt_rust_workspace_einmal() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "Cargo.toml", "[workspace]\nmembers=[\"a\"]\n");
+        write(dir.path(), "Cargo.lock", "");
+        write(dir.path(), "a/Cargo.toml", "[package]\nname=\"a\"\n");
+        let checks = detect_checks(dir.path());
+        let names: Vec<_> = checks.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["Tests (Rust)", "Lint (Clippy)"]);
+        assert_eq!(checks[0].program, "cargo");
+        assert_eq!(checks[0].kind, CheckKind::Test);
+    }
+
+    #[test]
+    fn nimmt_nur_vorhandene_node_skripte() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "package.json",
+            r#"{"scripts":{"check":"svelte-check","typecheck":"tsc","test":"echo \"Error: no test specified\" && exit 1","build":"vite build","dev":"vite"}}"#,
+        );
+        write(dir.path(), "package-lock.json", "{}");
+        let checks = detect_checks(dir.path());
+        let names: Vec<_> = checks.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["Typprüfung (Node)", "Build (Node)"]);
+        assert_eq!(checks[0].args, ["run", "check"]);
+    }
+
+    #[test]
+    fn leeres_repo_hat_keine_pruefungen() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(detect_checks(dir.path()).is_empty());
+    }
+
+    struct Fake(Result<CommandOutput, RunError>);
+    impl DirRunner for Fake {
+        fn run_in(&self, _: &Path, _: &str, _: &[&str]) -> Result<CommandOutput, RunError> {
+            self.0.clone()
+        }
+    }
+
+    fn check() -> Check {
+        Check {
+            name: "Lint (Clippy)".into(),
+            kind: CheckKind::Lint,
+            dir: PathBuf::from("."),
+            program: "cargo".into(),
+            args: vec![],
+        }
+    }
+
+    fn out(success: bool, stderr: &str) -> Result<CommandOutput, RunError> {
+        Ok(CommandOutput {
+            success,
+            stdout: String::new(),
+            stderr: stderr.into(),
+        })
+    }
+
+    #[test]
+    fn bewertet_ergebnisse() {
+        let root = Path::new(".");
+        let run = |r| SystemChecker::new(root, Fake(r)).run(&check());
+        assert_eq!(run(out(true, "")).outcome, CheckOutcome::Passed);
+        let failed = run(out(false, "error[E0425]"));
+        assert!(failed.failed());
+        assert!(failed.output.contains("E0425"));
+        assert_eq!(
+            run(out(false, "error: no such command: `clippy`")).outcome,
+            CheckOutcome::Unavailable
+        );
+        assert_eq!(
+            run(Err(RunError::NotFound("cargo".into()))).outcome,
+            CheckOutcome::Unavailable
+        );
+        assert_eq!(
+            run(Err(RunError::Io("kaputt".into()))).outcome,
+            CheckOutcome::Failed
+        );
+    }
+}

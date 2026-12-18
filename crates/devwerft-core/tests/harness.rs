@@ -339,3 +339,13 @@ fn modell_backend_kommt_als_umgebung_an_und_alte_variablen_fallen_weg() {
     };
     assert_eq!(summary, "qwen3-coder|");
 }
+
+#[test]
+fn nur_lesen_nutzt_den_standardmodus_ohne_rueckfragen() {
+    let claude = build_command(&request(HarnessKind::Claude, Autonomy::ReadOnly)).unwrap();
+    let args = claude.args.join(" ");
+    assert!(args.contains("--permission-mode default"), "{args}");
+    assert!(args.contains("--permission-prompts none"), "{args}");
+    let qwen = build_command(&request(HarnessKind::Qwen, Autonomy::ReadOnly)).unwrap();
+    assert!(qwen.args.join(" ").contains("--approval-mode default"));
+}

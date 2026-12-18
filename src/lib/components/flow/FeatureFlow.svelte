@@ -1,0 +1,303 @@
+<script lang="ts">
+  import { Channel, invoke } from "@tauri-apps/api/core";
+  import { open } from "@tauri-apps/plugin-dialog";
+  import { hooksConsent, toolLabel, type Autonomy, type HarnessInfo, type HarnessKind } from "$lib/harness";
+  import { PHASES, applyEvent, emptyView, type FlowEvent, type FlowRequest } from "$lib/flow";
+
+  type Result = { success: boolean; summary: string; branch: string | null; commit: string | null; pr_url: string | null };
+
+  const WORKDIR_KEY = "devwerft.workdir";
+  const PUBLISH_KEY = "devwerft.flow.publish";
+
+  let harnesses = $state<HarnessInfo[] | null>(null);
+  let harness = $state<HarnessKind | null>(null);
+  let workdir = $state(globalThis.localStorage?.getItem(WORKDIR_KEY) ?? "");
+  let autonomy = $state<Autonomy>("careful");
+  let publish = $state(globalThis.localStorage?.getItem(PUBLISH_KEY) !== "false");
+  let goal = $state("");
+
+  let view = $state(emptyView());
+  let started = $state(false);
+  let running = $state(false);
+  let stopping = $state(false);
+  let flowId = $state<number | null>(null);
+  let plan = $state<string | null>(null);
+  let result = $state<Result | null>(null);
+  let currentGoal = $state("");
+  let error = $state<string | null>(null);
+  let copied = $state(false);
+
+  const installed = $derived(harnesses?.filter((h) => h.installed) ?? []);
+  const canStart = $derived(!running && harness !== null && workdir.trim() !== "" && goal.trim() !== "");
+  const doneCount = $derived(PHASES.filter((p) => view[p.id].state === "done").length);
+
+  async function loadHarnesses() {
+    try {
+      harnesses = await invoke<HarnessInfo[]>("harnesses");
+      harness ??= harnesses.find((h) => h.installed)?.kind ?? null;
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
+  function onEvent(event: FlowEvent) {
+    if (event.kind === "plan") {
+      plan = event.text;
+    } else if (event.kind === "finished") {
+      result = event;
+      running = false;
+      stopping = false;
+      flowId = null;
+    } else {
+      applyEvent(view, event, toolLabel);
+    }
+  }
+
+  async function start() {
+    if (!harness) return;
+    error = null;
+    view = emptyView();
+    plan = null;
+    result = null;
+    currentGoal = goal.trim();
+    globalThis.localStorage?.setItem(WORKDIR_KEY, workdir.trim());
+    globalThis.localStorage?.setItem(PUBLISH_KEY, String(publish));
+    const channel = new Channel<FlowEvent>();
+    channel.onmessage = onEvent;
+    const request: FlowRequest = { harness, workdir: workdir.trim(), goal: currentGoal, autonomy, publish };
+    running = true;
+    started = true;
+    view.prepare.state = "running";
+    try {
+      flowId = await invoke<number>("flow_start", { request, hooks: hooksConsent(), onEvent: channel });
+    } catch (err) {
+      running = false;
+      started = false;
+      error = String(err);
+    }
+  }
+
+  async function stop() {
+    if (flowId === null) return;
+    stopping = true;
+    await invoke("flow_stop", { id: flowId });
+  }
+
+  function reset() {
+    // Nach einem Abbruch bleibt das Ziel stehen, damit es sich direkt neu starten lässt.
+    goal = result?.success ? "" : currentGoal;
+    started = false;
+    result = null;
+    plan = null;
+    view = emptyView();
+  }
+
+  async function pickFolder() {
+    const picked = await open({ directory: true, multiple: false, title: "Projektordner wählen" });
+    if (typeof picked === "string") workdir = picked;
+  }
+
+  async function copy(text: string) {
+    await navigator.clipboard?.writeText(text);
+    copied = true;
+    setTimeout(() => (copied = false), 1500);
+  }
+
+  loadHarnesses();
+</script>
+
+{#if error}
+  <p class="ui-badge ui-err" role="alert">{error}</p>
+{/if}
+
+{#if harnesses && installed.length === 0}
+  <section class="ui-card">
+    <h2>Kein Agent gefunden</h2>
+    <p class="ui-muted">Installiere Claude Code oder Qwen Code und starte Devwerft neu. Alles Weitere richtet Devwerft selbst ein.</p>
+  </section>
+{:else if !started}
+  <section class="ui-card start" aria-label="Feature beschreiben">
+    <label class="field">
+      <span>Was soll entstehen?</span>
+      <textarea
+        class="ui-input"
+        rows="3"
+        placeholder="Zum Beispiel: Füge eine Suche über alle Repos hinzu, die auch Branches findet."
+        bind:value={goal}
+        onkeydown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canStart) start();
+        }}
+      ></textarea>
+    </label>
+    <div class="grid">
+      <label class="field wide">
+        <span>Projektordner</span>
+        <div class="pick">
+          <input class="ui-input" placeholder="/home/du/projekte/mein-repo" bind:value={workdir} />
+          <button class="ui-btn" onclick={pickFolder}>Wählen …</button>
+        </div>
+      </label>
+      <label class="field">
+        <span>Agent</span>
+        <select class="ui-input" bind:value={harness}>
+          {#each installed as h}
+            <option value={h.kind}>{h.label}</option>
+          {/each}
+        </select>
+      </label>
+      <label class="field">
+        <span>Freiheit</span>
+        <select class="ui-input" bind:value={autonomy}>
+          <option value="careful">Vorsichtig: nur Dateien bearbeiten</option>
+          <option value="autonomous">Selbstständig: auch Befehle ausführen</option>
+        </select>
+      </label>
+    </div>
+    <div class="actions">
+      <label class="toggle">
+        <input type="checkbox" bind:checked={publish} />
+        Am Ende pushen und Pull Request öffnen
+      </label>
+      <button class="ui-btn primary" disabled={!canStart} onclick={start}>Feature bauen</button>
+    </div>
+    <ol class="preview ui-muted" aria-label="Ablauf">
+      {#each PHASES as p, i}
+        <li><span class="num">{i + 1}</span>{p.title}</li>
+      {/each}
+    </ol>
+  </section>
+{:else}
+  <section class="goal ui-card">
+    <div>
+      <span class="ui-muted label">Feature</span>
+      <p>{currentGoal}</p>
+    </div>
+    <span class="ui-badge {result ? (result.success ? 'ui-ok' : 'ui-err') : 'ui-neutral'}">
+      {result ? (result.success ? "Fertig" : "Angehalten") : `${doneCount} von ${PHASES.length}`}
+    </span>
+  </section>
+
+  <ol class="steps" aria-live="polite">
+    {#each PHASES as p}
+      {@const s = view[p.id]}
+      <li class="step {s.state}">
+        <span class="dot" aria-hidden="true">
+          {#if s.state === "done"}✓{:else if s.state === "failed"}✕{:else if s.state === "running"}<span class="spin"></span>{/if}
+        </span>
+        <div class="body">
+          <div class="title">
+            <strong>{p.title}</strong>
+            {#if s.round > 1}<span class="ui-badge ui-warn">Runde {s.round}</span>{/if}
+          </div>
+          {#if s.detail}
+            <p class="detail" class:err={s.state === "failed"}>{s.detail}</p>
+          {:else if s.state === "waiting"}
+            <p class="detail ui-muted">{p.hint}</p>
+          {/if}
+          {#if s.state === "running" && s.activity}
+            <p class="activity ui-muted">{s.activity}</p>
+          {/if}
+          {#if s.checks.length > 0}
+            <div class="checks">
+              {#each s.checks as c}
+                <span class="ui-badge {c.outcome === 'passed' ? 'ui-ok' : c.outcome === 'failed' ? (p.id === 'tests' ? 'ui-warn' : 'ui-err') : 'ui-neutral'}">
+                  {c.name}{c.outcome === "unavailable" ? " · nicht verfügbar" : ""}
+                </span>
+              {/each}
+            </div>
+          {/if}
+          {#if p.id === "plan" && plan}
+            <details>
+              <summary>Plan ansehen</summary>
+              <pre>{plan}</pre>
+            </details>
+          {/if}
+        </div>
+      </li>
+    {/each}
+  </ol>
+
+  {#if result}
+    <section class="result ui-card" class:bad={!result.success}>
+      <h2>{result.success ? "Das Feature ist fertig und geprüft." : "Der Ablauf hat angehalten."}</h2>
+      <p class="summary">{result.summary || "Keine Zusammenfassung."}</p>
+      <dl>
+        {#if result.branch}<dt>Branch</dt><dd><code>{result.branch}</code></dd>{/if}
+        {#if result.commit}<dt>Commit</dt><dd><code>{result.commit.slice(0, 7)}</code></dd>{/if}
+        {#if result.pr_url}
+          <dt>Pull Request</dt>
+          <dd>
+            <code>{result.pr_url}</code>
+            <button class="ui-btn small" onclick={() => copy(result!.pr_url!)}>{copied ? "Kopiert" : "Kopieren"}</button>
+          </dd>
+        {/if}
+      </dl>
+      <div class="actions">
+        <button class="ui-btn primary" onclick={reset}>{result.success ? "Nächstes Feature" : "Zurück zur Eingabe"}</button>
+      </div>
+    </section>
+  {:else}
+    <div class="actions">
+      <button class="ui-btn danger" onclick={stop} disabled={stopping}>{stopping ? "Hält an …" : "Anhalten"}</button>
+    </div>
+  {/if}
+{/if}
+
+<style>
+  h2 { font-size: 15px; margin: 0 0 6px; }
+  p { margin: 0; }
+  .start { display: flex; flex-direction: column; gap: 14px; padding: 18px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #71717a; }
+  .field textarea { font-size: 14px; color: inherit; resize: vertical; min-height: 76px; }
+  .field.wide { grid-column: 1 / -1; }
+  .pick { display: flex; gap: 8px; }
+  .pick input { flex: 1; }
+  .actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 4px; }
+  .toggle { margin-right: auto; display: flex; gap: 8px; align-items: center; font-size: 13px; }
+  .preview { display: flex; flex-wrap: wrap; gap: 6px 14px; list-style: none; padding: 12px 0 0; margin: 0; border-top: 1px solid #f4f4f5; font-size: 12px; }
+  .preview li { display: flex; align-items: center; gap: 6px; }
+  .num { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #f4f4f5; font-size: 11px; }
+  .goal { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 14px 18px; }
+  .goal .label { font-size: 12px; }
+  .goal p { margin-top: 2px; font-weight: 500; white-space: pre-wrap; }
+  .steps { list-style: none; padding: 0; margin: 18px 0; display: flex; flex-direction: column; }
+  .step { display: flex; gap: 14px; position: relative; padding-bottom: 18px; }
+  .step:not(:last-child)::before { content: ""; position: absolute; left: 11px; top: 26px; bottom: 2px; width: 2px; background: #e4e4e7; }
+  .step.done:not(:last-child)::before { background: #86efac; }
+  .dot { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; border: 2px solid #e4e4e7; background: #fff; box-sizing: border-box; }
+  .step.done .dot { background: #16a34a; border-color: #16a34a; color: #fff; }
+  .step.failed .dot { background: #dc2626; border-color: #dc2626; color: #fff; }
+  .step.running .dot { border-color: #18181b; }
+  .step.waiting { opacity: 0.55; }
+  .spin { width: 10px; height: 10px; border-radius: 50%; border: 2px solid #18181b; border-right-color: transparent; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .body { min-width: 0; flex: 1; padding-top: 2px; }
+  .title { display: flex; align-items: center; gap: 8px; }
+  .detail { font-size: 13px; margin-top: 2px; color: #3f3f46; }
+  .detail.err { color: #b91c1c; }
+  .activity { font-size: 12px; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.45; } }
+  .checks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  details { margin-top: 6px; font-size: 13px; }
+  summary { cursor: pointer; color: #52525b; }
+  pre { white-space: pre-wrap; font: inherit; line-height: 1.5; background: #fafafa; border: 1px solid #f4f4f5; border-radius: 8px; padding: 10px 12px; margin: 6px 0 0; max-height: 260px; overflow: auto; }
+  .result { display: flex; flex-direction: column; gap: 10px; }
+  .result.bad { border-color: #fecaca; }
+  .summary { white-space: pre-wrap; line-height: 1.5; max-height: 220px; overflow: auto; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 13px; }
+  dt { color: #71717a; }
+  dd { margin: 0; display: flex; gap: 8px; align-items: center; min-width: 0; }
+  dd code { overflow: hidden; text-overflow: ellipsis; }
+  .ui-btn.small { padding: 2px 8px; font-size: 12px; }
+  @media (prefers-color-scheme: dark) {
+    .preview { border-color: #27272a; }
+    .num { background: #27272a; }
+    .step:not(:last-child)::before { background: #27272a; }
+    .dot { background: #18181b; border-color: #3f3f46; }
+    .step.running .dot, .spin { border-color: #fafafa; }
+    .spin { border-right-color: transparent; }
+    .detail { color: #d4d4d8; }
+    pre { background: #09090b; border-color: #27272a; }
+  }
+</style>
