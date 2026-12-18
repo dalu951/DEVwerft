@@ -2,12 +2,13 @@
 //! genutzten Endpunkte fast gleich, Unterschiede stecken in `Dialect`.
 
 use serde::Deserialize;
+use serde_json::{Value, json};
 
 use super::client::{Forge, checked_repo};
 use super::error::ForgeError;
 use super::http::HttpClient;
 use super::rest::Rest;
-use super::types::{ForgeRepo, ForgeUser, NewPullRequest, PrState, PullRequest};
+use super::types::{ForgeRepo, ForgeUser, Issue, NewPullRequest, PrState, PullRequest};
 
 const PAGE_SIZE: u32 = 50;
 
@@ -87,6 +88,106 @@ impl<H: HttpClient> Forge for GitHubLike<'_, H> {
         let repo = checked_repo(repo)?;
         let raw: RawPull = self.rest.post(&format!("/repos/{repo}/pulls"), pr)?;
         Ok(raw.into_pull())
+    }
+
+    fn list_open_issues(&self, repo: &str) -> Result<Vec<Issue>, ForgeError> {
+        let repo = checked_repo(repo)?;
+        // Der Issues-Endpunkt liefert bei beiden Diensten auch Pull Requests.
+        let sort = match self.dialect {
+            Dialect::GitHub => "&sort=updated&direction=asc",
+            Dialect::Gitea => "",
+        };
+        let raw: Vec<RawIssue> = self.rest.get(&format!(
+            "/repos/{repo}/issues?state=open&{}=100{sort}",
+            self.dialect.page_param()
+        ))?;
+        let mut list: Vec<Issue> = raw.into_iter().map(RawIssue::into_issue).collect();
+        list.sort_by(|a, b| a.updated_at.cmp(&b.updated_at));
+        Ok(list)
+    }
+
+    fn add_labels(
+        &self,
+        repo: &str,
+        number: u64,
+        _is_pull_request: bool,
+        labels: &[String],
+    ) -> Result<(), ForgeError> {
+        let repo = checked_repo(repo)?;
+        let _: Value = self.rest.post(
+            &format!("/repos/{repo}/issues/{number}/labels"),
+            &json!({ "labels": labels }),
+        )?;
+        Ok(())
+    }
+
+    fn close_with_comment(
+        &self,
+        repo: &str,
+        number: u64,
+        is_pull_request: bool,
+        comment: &str,
+    ) -> Result<(), ForgeError> {
+        let repo = checked_repo(repo)?;
+        if !comment.trim().is_empty() {
+            let _: Value = self.rest.post(
+                &format!("/repos/{repo}/issues/{number}/comments"),
+                &json!({ "body": comment }),
+            )?;
+        }
+        // Gitea schließt Pull Requests nur über den Pulls-Endpunkt.
+        let kind = match (self.dialect, is_pull_request) {
+            (Dialect::Gitea, true) => "pulls",
+            _ => "issues",
+        };
+        let _: Value = self.rest.patch(
+            &format!("/repos/{repo}/{kind}/{number}"),
+            &json!({ "state": "closed" }),
+        )?;
+        Ok(())
+    }
+}
+
+#[derive(Deserialize)]
+struct RawLabel {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct RawIssue {
+    number: u64,
+    title: String,
+    #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
+    labels: Vec<RawLabel>,
+    user: RawLogin,
+    #[serde(default)]
+    updated_at: String,
+    #[serde(default)]
+    comments: u64,
+    #[serde(default)]
+    pull_request: Option<Value>,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    html_url: String,
+}
+
+impl RawIssue {
+    fn into_issue(self) -> Issue {
+        Issue {
+            number: self.number,
+            is_pull_request: self.pull_request.is_some_and(|p| !p.is_null()),
+            draft: self.draft || self.title.starts_with("WIP:") || self.title.starts_with("[WIP]"),
+            title: self.title,
+            body: self.body.unwrap_or_default(),
+            labels: self.labels.into_iter().map(|l| l.name).collect(),
+            author: self.user.login,
+            updated_at: self.updated_at,
+            comments: self.comments,
+            html_url: self.html_url,
+        }
     }
 }
 

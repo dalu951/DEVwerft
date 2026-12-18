@@ -16,6 +16,8 @@ pub enum ForgeError {
     Network(String),
     #[error("Der Schlüsselbund des Systems ist nicht erreichbar ({0}). Ist er entsperrt?")]
     Keychain(String),
+    #[error("{0} bietet dieser Dienst in Devwerft noch nicht an")]
+    Unsupported(&'static str),
     #[error("Unerwartete Antwort: {0}")]
     InvalidResponse(String),
 }

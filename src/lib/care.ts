@@ -137,3 +137,83 @@ export const security = {
   ciWrite: (repo: string, system: CiSystem) =>
     invoke<string>("care_security_ci_write", { repo, system }),
 };
+
+// Releases
+export type Bump = "major" | "minor" | "patch";
+export type ChangeGroup = "breaking" | "features" | "fixes" | "performance" | "other";
+
+export interface ReleasePlan {
+  previous: string | null;
+  version: string;
+  tag: string;
+  bump: Bump | null;
+  entries: { group: ChangeGroup; scope: string | null; text: string; commit: string }[];
+  notes: string;
+  files: string[];
+  head: string;
+}
+
+export interface ReleaseView {
+  plan: ReleasePlan | null;
+  message: string | null;
+}
+
+export interface ReleaseOutcome {
+  tag: string;
+  commit: string;
+  files: string[];
+}
+
+export const bumpLabel: Record<Bump, string> = {
+  major: "inkompatible Änderungen",
+  minor: "neue Funktionen",
+  patch: "Fehlerbehebungen und Wartung",
+};
+
+export const groupLabel: Record<ChangeGroup, string> = {
+  breaking: "Achtung: nicht abwärtskompatibel",
+  features: "Neue Funktionen",
+  fixes: "Fehlerbehebungen",
+  performance: "Leistung",
+  other: "Weitere Änderungen",
+};
+
+export const releases = {
+  plan: (repo: string) => invoke<ReleaseView>("care_release_plan", { repo }),
+  create: (repo: string, tag: string) => invoke<ReleaseOutcome>("care_release_create", { repo, tag }),
+};
+
+// Issues und Pull Requests
+export interface Issue {
+  number: number;
+  title: string;
+  body: string;
+  labels: string[];
+  author: string;
+  updated_at: string;
+  comments: number;
+  is_pull_request: boolean;
+  draft: boolean;
+  html_url: string;
+}
+
+export interface TriageItem {
+  issue: Issue;
+  suggested_labels: string[];
+  stale: boolean;
+  idle_days: number;
+}
+
+export interface TriageReport {
+  account: string;
+  repo: string;
+  items: TriageItem[];
+}
+
+export const triage = {
+  load: (repo: string, staleDays = 60) => invoke<TriageReport>("care_triage", { repo, staleDays }),
+  label: (repo: string, number: number, isPullRequest: boolean, labels: string[]) =>
+    invoke<void>("care_triage_label", { repo, number, isPullRequest, labels }),
+  close: (repo: string, number: number, isPullRequest: boolean, comment: string) =>
+    invoke<void>("care_triage_close", { repo, number, isPullRequest, comment }),
+};

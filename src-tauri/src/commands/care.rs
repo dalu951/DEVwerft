@@ -4,11 +4,16 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use devwerft_core::care::{
-    CiFile, CiSystem, ForgeFlavor, Outdated, Project, SecretFinding, SystemDirRunner,
-    UpdateOutcome, Vulnerability, check_outdated, dependency_ci, detect_projects, find_secrets,
-    find_vulnerabilities, locked_packages, security_ci, update_all,
+    CiFile, CiSystem, ForgeFlavor, Outdated, Project, ReleaseError, ReleaseOutcome, ReleasePlan,
+    SecretFinding, SystemDirRunner, TriageItem, UpdateOutcome, Vulnerability, account_for_remote,
+    check_outdated, create_release, dependency_ci, detect_projects, find_secrets,
+    find_vulnerabilities, locked_packages, parse_remote, plan_release, security_ci, triage,
+    update_all,
 };
-use devwerft_core::forge::UreqClient;
+use devwerft_core::forge::{Account, AccountStore, Forge, ForgeError, UreqClient, client_for};
+use tauri::AppHandle;
+
+use super::forge::{Keyring, accounts_file};
 use devwerft_core::git::{BranchCleanup, DeletedBranch, GitError, Repo};
 use serde::Serialize;
 
@@ -284,4 +289,124 @@ mod tests {
         assert_eq!(d.len(), 10);
         assert!(d.starts_with("20"));
     }
+}
+
+#[derive(Debug, Serialize)]
+pub struct ReleaseView {
+    pub plan: Option<ReleasePlan>,
+    /// Grund, warum es gerade kein Release gibt.
+    pub message: Option<String>,
+}
+
+#[tauri::command]
+pub async fn care_release_plan(repo: String) -> Result<ReleaseView, String> {
+    blocking(move || {
+        let repo = Repo::open(&PathBuf::from(repo)).map_err(|e| e.to_string())?;
+        Ok::<_, String>(match plan_release(&repo, &today()) {
+            Ok(plan) => ReleaseView {
+                plan: Some(plan),
+                message: None,
+            },
+            Err(err @ ReleaseError::NothingToRelease(_)) => ReleaseView {
+                plan: None,
+                message: Some(err.to_string()),
+            },
+            Err(err) => return Err(err.to_string()),
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn care_release_create(repo: String, tag: String) -> Result<ReleaseOutcome, String> {
+    blocking(move || {
+        let repo = Repo::open(&PathBuf::from(repo))?;
+        create_release(&repo, &tag, &today())
+    })
+    .await
+}
+
+/// Konto, Token und Repository-Pfad beim Dienst für das `origin`-Remote.
+fn remote_account(
+    accounts_file: &std::path::Path,
+    repo: &str,
+) -> Result<(Account, String, String), String> {
+    let repo = Repo::open(&PathBuf::from(repo)).map_err(|e| e.to_string())?;
+    let url = repo
+        .remote_url("origin")
+        .ok_or_else(|| "Das Repository hat kein Remote „origin“.".to_string())?;
+    let store = AccountStore::new(accounts_file, &Keyring);
+    let accounts = store.list().map_err(|e| e.to_string())?;
+    let (account, path) = account_for_remote(&accounts, &url).ok_or_else(|| {
+        let host = parse_remote(&url).map(|(h, _)| h).unwrap_or(url.clone());
+        format!("Für {host} ist kein Konto verbunden. Verbinde es unter „Dienste“.")
+    })?;
+    let token = store.token(account).map_err(|e| e.to_string())?;
+    Ok((account.clone(), token, path))
+}
+
+async fn with_remote_forge<T, F>(app: AppHandle, repo: String, work: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce(&dyn Forge, &Account, &str) -> Result<T, ForgeError> + Send + 'static,
+{
+    let file = accounts_file(&app)?;
+    blocking(move || {
+        let (account, token, path) = remote_account(&file, &repo)?;
+        let http = UreqClient::default();
+        let forge = client_for(&account, &token, &http).map_err(|e| e.to_string())?;
+        work(forge.as_ref(), &account, &path).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[derive(Debug, Serialize)]
+pub struct TriageReport {
+    pub account: String,
+    pub repo: String,
+    pub items: Vec<TriageItem>,
+}
+
+#[tauri::command]
+pub async fn care_triage(
+    app: AppHandle,
+    repo: String,
+    stale_days: u32,
+) -> Result<TriageReport, String> {
+    with_remote_forge(app, repo, move |forge, account, path| {
+        Ok(TriageReport {
+            account: account.id.clone(),
+            repo: path.to_string(),
+            items: triage(forge.list_open_issues(path)?, stale_days, now()),
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn care_triage_label(
+    app: AppHandle,
+    repo: String,
+    number: u64,
+    is_pull_request: bool,
+    labels: Vec<String>,
+) -> Result<(), String> {
+    with_remote_forge(app, repo, move |forge, _, path| {
+        forge.add_labels(path, number, is_pull_request, &labels)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn care_triage_close(
+    app: AppHandle,
+    repo: String,
+    number: u64,
+    is_pull_request: bool,
+    comment: String,
+) -> Result<(), String> {
+    with_remote_forge(app, repo, move |forge, _, path| {
+        forge.close_with_comment(path, number, is_pull_request, &comment)
+    })
+    .await
 }

@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use super::stream::{SessionEvent, StreamParser, shorten};
+use crate::models::HarnessEnv;
 
 pub struct SessionProcess {
     child: Arc<Mutex<Child>>,
@@ -24,12 +25,31 @@ impl SessionProcess {
         program: &str,
         args: &[String],
         workdir: &Path,
+        on_event: F,
+    ) -> std::io::Result<Self>
+    where
+        F: FnMut(SessionEvent) + Send + 'static,
+    {
+        Self::start_with_env(program, args, workdir, &HarnessEnv::default(), on_event)
+    }
+
+    /// Wie [`SessionProcess::start`], setzt aber zusätzlich Umgebungsvariablen
+    /// (z. B. ein eigenes Modell-Backend, siehe [`crate::models`]).
+    pub fn start_with_env<F>(
+        program: &str,
+        args: &[String],
+        workdir: &Path,
+        env: &HarnessEnv,
         mut on_event: F,
     ) -> std::io::Result<Self>
     where
         F: FnMut(SessionEvent) + Send + 'static,
     {
         let mut command = Command::new(resolve_program(program));
+        for name in &env.remove {
+            command.env_remove(name);
+        }
+        command.envs(env.set.iter().map(|(k, v)| (k, v)));
         command
             .args(args)
             .current_dir(workdir)

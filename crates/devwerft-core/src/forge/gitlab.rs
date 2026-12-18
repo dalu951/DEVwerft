@@ -2,12 +2,13 @@
 //! auf die gemeinsamen Pull-Request-Typen abgebildet.
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use super::client::{Forge, checked_path};
 use super::error::ForgeError;
 use super::http::HttpClient;
 use super::rest::Rest;
-use super::types::{ForgeRepo, ForgeUser, NewPullRequest, PrState, PullRequest};
+use super::types::{ForgeRepo, ForgeUser, Issue, NewPullRequest, PrState, PullRequest};
 
 const PAGE_SIZE: u32 = 50;
 
@@ -78,6 +79,99 @@ impl<H: HttpClient> Forge for GitLab<'_, H> {
             .rest
             .post(&format!("/projects/{id}/merge_requests"), &body)?;
         Ok(raw.into_pull())
+    }
+
+    fn list_open_issues(&self, repo: &str) -> Result<Vec<Issue>, ForgeError> {
+        let id = project_id(repo)?;
+        let query = "state=opened&per_page=100&order_by=updated_at&sort=asc";
+        let issues: Vec<RawItem> = self.rest.get(&format!("/projects/{id}/issues?{query}"))?;
+        let merges: Vec<RawItem> = self
+            .rest
+            .get(&format!("/projects/{id}/merge_requests?{query}"))?;
+        let mut list: Vec<Issue> = issues
+            .into_iter()
+            .map(|i| i.into_issue(false))
+            .chain(merges.into_iter().map(|m| m.into_issue(true)))
+            .collect();
+        list.sort_by(|a, b| a.updated_at.cmp(&b.updated_at));
+        Ok(list)
+    }
+
+    fn add_labels(
+        &self,
+        repo: &str,
+        number: u64,
+        is_pull_request: bool,
+        labels: &[String],
+    ) -> Result<(), ForgeError> {
+        let id = project_id(repo)?;
+        let _: Value = self.rest.put(
+            &format!("/projects/{id}/{}/{number}", kind(is_pull_request)),
+            &json!({ "add_labels": labels.join(",") }),
+        )?;
+        Ok(())
+    }
+
+    fn close_with_comment(
+        &self,
+        repo: &str,
+        number: u64,
+        is_pull_request: bool,
+        comment: &str,
+    ) -> Result<(), ForgeError> {
+        let id = project_id(repo)?;
+        let path = format!("/projects/{id}/{}/{number}", kind(is_pull_request));
+        if !comment.trim().is_empty() {
+            let _: Value = self
+                .rest
+                .post(&format!("{path}/notes"), &json!({ "body": comment }))?;
+        }
+        let _: Value = self.rest.put(&path, &json!({ "state_event": "close" }))?;
+        Ok(())
+    }
+}
+
+fn kind(is_pull_request: bool) -> &'static str {
+    if is_pull_request {
+        "merge_requests"
+    } else {
+        "issues"
+    }
+}
+
+#[derive(Deserialize)]
+struct RawItem {
+    iid: u64,
+    title: String,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    labels: Vec<String>,
+    author: RawAuthor,
+    #[serde(default)]
+    updated_at: String,
+    #[serde(default)]
+    user_notes_count: u64,
+    #[serde(default)]
+    draft: bool,
+    #[serde(default)]
+    web_url: String,
+}
+
+impl RawItem {
+    fn into_issue(self, is_pull_request: bool) -> Issue {
+        Issue {
+            number: self.iid,
+            title: self.title,
+            body: self.description.unwrap_or_default(),
+            labels: self.labels,
+            author: self.author.username,
+            updated_at: self.updated_at,
+            comments: self.user_notes_count,
+            is_pull_request,
+            draft: self.draft,
+            html_url: self.web_url,
+        }
     }
 }
 
