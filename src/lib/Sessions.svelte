@@ -1,0 +1,286 @@
+<script lang="ts">
+  import { Channel, invoke } from "@tauri-apps/api/core";
+  import { open } from "@tauri-apps/plugin-dialog";
+  import {
+    hooksConsent,
+    toolLabel,
+    type Autonomy,
+    type HarnessInfo,
+    type HarnessKind,
+    type SessionEvent,
+    type SessionRequest,
+  } from "$lib/harness";
+
+  type Entry =
+    | { type: "task"; text: string }
+    | { type: "text"; text: string }
+    | { type: "tool"; name: string; detail: string; failed: boolean }
+    | { type: "notice"; text: string }
+    | { type: "result"; success: boolean; summary: string; cost: number | null };
+
+  const WORKDIR_KEY = "devwerft.workdir";
+
+  let harnesses = $state<HarnessInfo[] | null>(null);
+  let harness = $state<HarnessKind | null>(null);
+  let workdir = $state(globalThis.localStorage?.getItem(WORKDIR_KEY) ?? "");
+  let autonomy = $state<Autonomy>("careful");
+  let task = $state("");
+
+  let entries = $state<Entry[]>([]);
+  let running = $state(false);
+  let starting = $state(false);
+  let sessionId = $state<string | null>(null);
+  let processId = $state<number | null>(null);
+  let error = $state<string | null>(null);
+  let feed = $state<HTMLElement | null>(null);
+
+  const installed = $derived(harnesses?.filter((h) => h.installed) ?? []);
+  const canStart = $derived(
+    !running && !starting && harness !== null && workdir.trim() !== "" && task.trim() !== "",
+  );
+
+  async function loadHarnesses() {
+    try {
+      harnesses = await invoke<HarnessInfo[]>("harnesses");
+      harness ??= harnesses.find((h) => h.installed)?.kind ?? null;
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
+  function onEvent(event: SessionEvent) {
+    switch (event.kind) {
+      case "started":
+        sessionId = event.session_id || sessionId;
+        break;
+      case "text":
+        entries.push({ type: "text", text: event.text });
+        break;
+      case "tool":
+        entries.push({ type: "tool", name: event.name, detail: event.detail, failed: false });
+        break;
+      case "tool-failed": {
+        const last = entries.findLast((e) => e.type === "tool");
+        if (last && last.type === "tool") last.failed = true;
+        break;
+      }
+      case "notice":
+        entries.push({ type: "notice", text: event.message });
+        break;
+      case "finished":
+        sessionId = event.session_id ?? sessionId;
+        entries.push({
+          type: "result",
+          success: event.success,
+          summary: event.summary,
+          cost: event.cost_usd,
+        });
+        running = false;
+        processId = null;
+        break;
+    }
+    queueMicrotask(() => feed?.scrollTo({ top: feed.scrollHeight, behavior: "smooth" }));
+  }
+
+  async function start(followUp: boolean) {
+    if (!harness) return;
+    error = null;
+    starting = true;
+    const text = task.trim();
+    if (!followUp) {
+      entries = [];
+      sessionId = null;
+    }
+    entries.push({ type: "task", text });
+    task = "";
+    globalThis.localStorage?.setItem(WORKDIR_KEY, workdir.trim());
+    const channel = new Channel<SessionEvent>();
+    channel.onmessage = onEvent;
+    const request: SessionRequest = {
+      harness,
+      workdir: workdir.trim(),
+      task: text,
+      autonomy,
+      resume: followUp ? sessionId : null,
+    };
+    try {
+      running = true;
+      processId = await invoke<number>("session_start", {
+        request,
+        hooks: hooksConsent(),
+        onEvent: channel,
+      });
+    } catch (err) {
+      running = false;
+      task = text;
+      entries.push({ type: "result", success: false, summary: String(err), cost: null });
+    } finally {
+      starting = false;
+    }
+  }
+
+  async function stop() {
+    if (processId === null) return;
+    await invoke("session_stop", { id: processId });
+  }
+
+  async function pickFolder() {
+    const picked = await open({ directory: true, multiple: false, title: "Projektordner wählen" });
+    if (typeof picked === "string") workdir = picked;
+  }
+
+  function newSession() {
+    entries = [];
+    sessionId = null;
+    task = "";
+  }
+
+  loadHarnesses();
+</script>
+
+<header>
+  <div>
+    <h1>Sitzungen</h1>
+    <p class="ui-muted">Beschreibe, was entstehen soll. Der Agent plant, testet, prüft und fasst zusammen.</p>
+  </div>
+  {#if entries.length > 0 && !running}
+    <button class="ui-btn" onclick={newSession}>Neue Sitzung</button>
+  {/if}
+</header>
+
+{#if error}
+  <p class="ui-badge ui-err" role="alert">{error}</p>
+{/if}
+
+{#if harnesses && installed.length === 0}
+  <section class="ui-card">
+    <h2>Kein Agent gefunden</h2>
+    <p class="ui-muted">
+      Installiere Claude Code oder Qwen Code und starte Devwerft neu. Alles Weitere richtet Devwerft
+      selbst ein.
+    </p>
+  </section>
+{:else}
+  <section class="ui-card setup" aria-label="Sitzung einrichten">
+    <label class="field wide">
+      <span>Projektordner</span>
+      <div class="pick">
+        <input
+          class="ui-input"
+          placeholder="/home/du/projekte/mein-repo"
+          bind:value={workdir}
+          disabled={running || entries.length > 0}
+        />
+        <button class="ui-btn" onclick={pickFolder} disabled={running || entries.length > 0}>Wählen …</button>
+      </div>
+    </label>
+    <label class="field">
+      <span>Agent</span>
+      <select class="ui-input" bind:value={harness} disabled={running || entries.length > 0}>
+        {#each installed as h}
+          <option value={h.kind}>{h.label}</option>
+        {/each}
+      </select>
+    </label>
+    <label class="field">
+      <span>Freiheit</span>
+      <select class="ui-input" bind:value={autonomy} disabled={running}>
+        <option value="careful">Vorsichtig: nur Dateien bearbeiten</option>
+        <option value="autonomous">Selbstständig: auch Befehle ausführen</option>
+      </select>
+    </label>
+  </section>
+
+  {#if entries.length > 0}
+    <section class="feed" bind:this={feed} aria-live="polite">
+      {#each entries as entry}
+        {#if entry.type === "task"}
+          <div class="task">{entry.text}</div>
+        {:else if entry.type === "text"}
+          <p class="text">{entry.text}</p>
+        {:else if entry.type === "tool"}
+          <div class="tool" class:failed={entry.failed}>
+            <span class="verb">{toolLabel(entry.name)}</span>
+            <code>{entry.detail}</code>
+            {#if entry.failed}<span class="ui-badge ui-err">fehlgeschlagen</span>{/if}
+          </div>
+        {:else if entry.type === "notice"}
+          <p class="notice ui-muted">{entry.text}</p>
+        {:else}
+          <div class="result ui-card" class:bad={!entry.success}>
+            <span class="ui-badge {entry.success ? 'ui-ok' : 'ui-err'}">
+              {entry.success ? "Fertig" : "Abgebrochen"}
+            </span>
+            <p>{entry.summary || "Keine Zusammenfassung."}</p>
+            {#if entry.cost !== null}
+              <span class="ui-muted cost">ca. {entry.cost.toFixed(2)} USD</span>
+            {/if}
+          </div>
+        {/if}
+      {/each}
+      {#if running}
+        <p class="ui-muted working">Der Agent arbeitet …</p>
+      {/if}
+    </section>
+  {/if}
+
+  <section class="composer">
+    <textarea
+      class="ui-input"
+      rows="3"
+      placeholder={entries.length > 0
+        ? "Nachfrage oder nächster Auftrag in derselben Sitzung"
+        : "Was soll gebaut oder behoben werden? Zum Beispiel: Füge eine Suche über alle Repos hinzu."}
+      bind:value={task}
+      disabled={running}
+      onkeydown={(e) => {
+        if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canStart) start(entries.length > 0);
+      }}
+    ></textarea>
+    <div class="actions">
+      <span class="ui-muted hint">Strg + Enter zum Starten</span>
+      {#if running}
+        <button class="ui-btn danger" onclick={stop}>Anhalten</button>
+      {:else}
+        <button class="ui-btn primary" disabled={!canStart} onclick={() => start(entries.length > 0 && sessionId !== null)}>
+          {starting ? "Starte …" : entries.length > 0 ? "Weiter" : "Starten"}
+        </button>
+      {/if}
+    </div>
+  </section>
+{/if}
+
+<style>
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 0 0 6px; }
+  p { margin: 0; }
+  .setup { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 16px; }
+  .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #71717a; }
+  .field.wide { grid-column: 1 / -1; }
+  .pick { display: flex; gap: 8px; }
+  .pick input { flex: 1; }
+  .feed { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; max-height: 45vh; overflow-y: auto; padding-right: 4px; }
+  .task { align-self: flex-end; max-width: 80%; background: #18181b; color: #fff; padding: 10px 14px; border-radius: 14px 14px 4px 14px; white-space: pre-wrap; }
+  .text { line-height: 1.55; white-space: pre-wrap; }
+  .tool { display: flex; align-items: center; gap: 8px; font-size: 12px; padding: 4px 10px; border-left: 2px solid #e4e4e7; }
+  .tool.failed { border-color: #fca5a5; }
+  .verb { color: #52525b; font-weight: 500; white-space: nowrap; }
+  .tool code { color: #71717a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .notice { font-size: 12px; }
+  .result { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px 16px; }
+  .result.bad { border-color: #fecaca; }
+  .result p { white-space: pre-wrap; line-height: 1.5; }
+  .cost { font-size: 12px; }
+  .working { font-size: 12px; animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: 0.4; } }
+  .composer { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+  .composer textarea { width: 100%; resize: vertical; min-height: 72px; }
+  .actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
+  .hint { font-size: 12px; }
+  @media (prefers-color-scheme: dark) {
+    .task { background: #fafafa; color: #09090b; }
+    .tool { border-color: #27272a; }
+    .verb { color: #a1a1aa; }
+  }
+</style>

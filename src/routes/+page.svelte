@@ -1,11 +1,12 @@
 <script lang="ts">
-  import EccView from "$lib/components/EccView.svelte";
   import ForgeView from "$lib/components/ForgeView.svelte";
   import GitView from "$lib/components/GitView.svelte";
+  import Sessions from "$lib/Sessions.svelte";
+  import Setup from "$lib/Setup.svelte";
   import SkillBrowser from "$lib/SkillBrowser.svelte";
 
-  const sections = ["Sitzungen", "Skills", "Git", "Dienste", "Repo-Pflege", "ECC"] as const;
-  let active = $state<(typeof sections)[number]>("Git");
+  const sections = ["Sitzungen", "Skills", "Git", "Dienste", "Repo-Pflege", "Einrichtung"] as const;
+  let active = $state<(typeof sections)[number]>("Sitzungen");
 </script>
 
 <div class="shell">
@@ -17,8 +18,10 @@
   </nav>
 
   <main>
-    {#if active === "ECC"}
-      <EccView />
+    {#if active === "Sitzungen"}
+      <Sessions />
+    {:else if active === "Einrichtung"}
+      <Setup />
     {:else if active === "Git"}
       <GitView />
     {:else if active === "Skills"}
