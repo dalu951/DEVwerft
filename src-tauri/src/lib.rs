@@ -1,6 +1,8 @@
 mod commands;
 
-use commands::{care, ecc, flow, forge, git, models, project, roadmap, sessions, setup, skills};
+use commands::{
+    care, ecc, flow, forge, git, link, models, project, roadmap, sessions, setup, skills,
+};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -8,6 +10,12 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(sessions::Sessions::default())
         .manage(flow::Flows::default())
+        .manage(std::sync::Arc::new(link::SessionFeed::default()))
+        .manage(link::Link::default())
+        .setup(|app| {
+            link::start_if_paired(app.handle());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             ecc::ecc_status,
             setup::harnesses,
@@ -55,6 +63,10 @@ pub fn run() {
             roadmap::roadmap_task_started,
             roadmap::roadmap_task_finished,
             roadmap::roadmap_task_blocked,
+            link::link_status,
+            link::link_pair,
+            link::link_cancel_pairing,
+            link::link_remove_device,
             models::models_settings,
             models::models_save,
             models::models_remove,

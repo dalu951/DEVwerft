@@ -4,8 +4,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use devwerft_core::ecc::{Readiness, Setup, SystemRunner};
 use devwerft_core::harness::{SessionEvent, SessionProcess, SessionRequest, build_command};
-use tauri::State;
 use tauri::ipc::Channel;
+use tauri::{Manager, State};
 
 use super::blocking;
 
@@ -42,12 +42,20 @@ pub async fn session_start(
     })
     .await?;
 
+    let id = sessions.next.fetch_add(1, Ordering::Relaxed);
+    // Das gekoppelte Handy sieht dieselben Ereignisse (ADR-0015).
+    let feed = app
+        .state::<std::sync::Arc<super::link::SessionFeed>>()
+        .inner()
+        .clone();
+    feed.started(id, &request.task);
     let process = SessionProcess::start_with_env(
         command.program,
         &command.args,
         &command.workdir,
         &env,
         move |event| {
+            feed.publish(id, &event);
             let _ = on_event.send(event);
         },
     )
@@ -59,7 +67,6 @@ pub async fn session_start(
         _ => format!("Der Agent konnte nicht gestartet werden: {err}"),
     })?;
 
-    let id = sessions.next.fetch_add(1, Ordering::Relaxed);
     let mut running = sessions.running.lock().map_err(|e| e.to_string())?;
     running.retain(|_, p| p.is_running());
     running.insert(id, process);
