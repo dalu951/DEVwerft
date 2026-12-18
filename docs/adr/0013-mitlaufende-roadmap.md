@@ -37,3 +37,33 @@
 - **Folgen:** Wer die Datei von Hand bearbeitet, bekommt beim Laden eine klare Fehlermeldung statt
   eines stillen Fehlers. Neue Felder müssen Standardwerte haben, sonst steigt die Schema-Version.
   Daten bleiben lokal, es gibt keine Telemetrie.
+
+## Nachtrag (2026-12-18): Planen, Mitlaufen und interaktives Einplanen
+
+- **Quelle der Wahrheit:** Die Roadmap ist der Plan des Projekts. Oben stehen wenige feste Ziele,
+  darunter Stufen, Phasen und beliebig tief verschachtelte Aufgaben (`parent`). Eine Aufgabe mit
+  Teilaufgaben ist ein Container: Geplant, gerechnet und ausgeführt werden nur die Blätter, Status
+  und Stunden des Containers ergeben sich aus ihnen. Abhängigkeiten auf einen Container gelten für
+  alle seine Blätter, Teilaufgaben erben die Abhängigkeiten ihrer Eltern.
+- **Terminrechnung (`schedule`):** eine Person arbeitet nacheinander. Stunden pro Tag = Stunden pro
+  Woche / Arbeitstage, jede Schätzung bekommt den Puffer. Pausen und freie Tage werden
+  übersprungen, erledigte Aufgaben behalten ihre echten Daten. Phasen beginnen nach ihren
+  Abhängigkeiten. Je Stufe gibt es eine Prognose mit Reserve und Zustand (im Plan, knapp, zu spät).
+  `apply` schreibt Phasen- und Meilensteintermine zurück und vermerkt Verschiebungen im Verlauf.
+- **Mitlaufen (`track`, `refresh`):** Der Abgleich liest Commits mit `Roadmap-Task:` auf dem
+  Hauptbranch, `roadmap/`-Branches und offene PRs und setzt Aufgaben auf „in Arbeit“ bzw.
+  „erledigt“ (mit Beleg). Die laufende Prüfung (`check`) meldet zu späte oder knappe Stufen,
+  Blockaden, stockende Aufgaben, überfällige Fragen, Erledigtes ohne Beleg und Phasen ohne Aufgaben.
+- **Planen (`plan`):** Aus Zielen, Start, Frist, Kapazität und Pausen entsteht ein Auftrag an das
+  Harness. Es schreibt `.devwerft/roadmap-entwurf.json`; Devwerft übernimmt die Vorgaben des
+  Nutzers unverändert, behält bisherigen Fortschritt und rechnet. Die Vorgaben liegen solange in
+  `.devwerft/roadmap-entwurf-vorgaben.json`, damit ein offener Entwurf einen Neustart übersteht.
+- **Integrierend einplanen (`edit`):** Jede Änderung, ob vom Nutzer in der Ansicht oder vom Agenten,
+  ist eine Liste kleiner Operationen (`Change`), die geprüft und atomar angewendet wird. Ändert der
+  Nutzer Inhalte (auch Ziele oben), entsteht ein Auftrag (`ripple_brief`) für die betroffenen
+  Phasen davor und danach. Das Harness antwortet mit einer Änderungsliste in
+  `.devwerft/roadmap-aenderungen.json` statt einem neuen Plan. Der Agent darf Ziele, Stufentermine
+  und Erledigtes nicht ändern. Wird eine Liste abgelehnt, bekommt das Harness die Begründung und
+  bessert einmal nach, damit der autonome Betrieb weiterläuft.
+- **Rückgängig:** Vor jeder gespeicherten Änderung wird der Stand unter `.devwerft/versionen/`
+  abgelegt (die letzten 30).

@@ -50,9 +50,13 @@ pub fn next_tasks(roadmap: &Roadmap, limit: usize) -> Vec<NextTask> {
         .tasks
         .iter()
         .enumerate()
+        .filter(|(_, t)| !roadmap.is_container(&t.id))
         .filter(|(_, t)| match t.status {
             TaskStatus::InProgress => true,
-            TaskStatus::Open => t.depends_on.iter().all(|d| done(d)),
+            TaskStatus::Open => {
+                roadmap.effective_deps(&t.id).iter().all(|d| done(d))
+                    && phase_ready(roadmap, &t.phase)
+            }
             TaskStatus::Done | TaskStatus::Blocked => false,
         })
         .collect();
@@ -94,6 +98,18 @@ pub fn next_tasks(roadmap: &Roadmap, limit: usize) -> Vec<NextTask> {
         .collect()
 }
 
+/// Alle Phasen, von denen `phase` abhängt, sind erledigt (alle Blätter fertig).
+fn phase_ready(roadmap: &Roadmap, phase: &str) -> bool {
+    roadmap.phase(phase).is_none_or(|p| {
+        p.depends_on.iter().all(|dep| {
+            roadmap
+                .leaves()
+                .filter(|t| t.phase == *dep)
+                .all(|t| t.status == TaskStatus::Done)
+        })
+    })
+}
+
 /// Markiert eine Aufgabe als begonnen.
 pub fn task_started(
     roadmap: &mut Roadmap,
@@ -105,10 +121,15 @@ pub fn task_started(
         let task = roadmap
             .task(id)
             .ok_or_else(|| RoadmapError::UnknownTask(id.into()))?;
-        task.depends_on
-            .iter()
+        if roadmap.is_container(&task.id) {
+            return Err(RoadmapError::Invalid(format!(
+                "{id} ist ein Sammelpunkt; begonnen werden seine Unteraufgaben"
+            )));
+        }
+        roadmap
+            .effective_deps(&task.id)
+            .into_iter()
             .filter(|d| roadmap.task(d).is_none_or(|t| t.status != TaskStatus::Done))
-            .cloned()
             .collect()
     };
     if !open_deps.is_empty() {
