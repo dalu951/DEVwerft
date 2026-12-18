@@ -36,3 +36,53 @@ export const care = {
   restoreBranches: (repo: string, branches: DeletedBranch[]) =>
     invoke<void>("care_restore_branches", { repo, branches }),
 };
+
+// Abhängigkeiten (crates/devwerft-core/src/care)
+export type Ecosystem = "cargo" | "npm" | "pnpm" | "yarn" | "go" | "python" | "composer" | "bundler";
+export type UpdateKind = "compatible" | "major";
+export type ForgeFlavor = "git-hub" | "other";
+
+export interface Outdated {
+  name: string;
+  current: string;
+  target: string;
+  kind: UpdateKind;
+}
+
+export interface ProjectReport {
+  project: { ecosystem: Ecosystem; dir: string };
+  supported: boolean;
+  outdated: Outdated[];
+  error: string | null;
+}
+
+export interface UpdateOutcome {
+  branch: string;
+  commit: string;
+  files: string[];
+}
+
+export interface CiPreview {
+  flavor: ForgeFlavor;
+  file: { path: string; content: string };
+  exists: boolean;
+}
+
+export const ecosystemLabel: Record<Ecosystem, string> = {
+  cargo: "Rust (Cargo)",
+  npm: "JavaScript (npm)",
+  pnpm: "JavaScript (pnpm)",
+  yarn: "JavaScript (Yarn)",
+  go: "Go",
+  python: "Python",
+  composer: "PHP (Composer)",
+  bundler: "Ruby (Bundler)",
+};
+
+export const deps = {
+  check: (repo: string) => invoke<ProjectReport[]>("care_deps_check", { repo }),
+  update: (repo: string) => invoke<UpdateOutcome>("care_deps_update", { repo }),
+  ciPreview: (repo: string, flavor: ForgeFlavor | null) =>
+    invoke<CiPreview>("care_ci_preview", { repo, flavor }),
+  ciWrite: (repo: string, flavor: ForgeFlavor) => invoke<string>("care_ci_write", { repo, flavor }),
+};

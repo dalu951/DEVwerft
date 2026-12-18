@@ -257,6 +257,16 @@ impl Repo {
         Ok(())
     }
 
+    /// Adresse eines Remotes, z. B. `origin`.
+    pub fn remote_url(&self, name: &str) -> Option<String> {
+        self.inner
+            .find_remote(name)
+            .ok()?
+            .url()
+            .ok()
+            .map(String::from)
+    }
+
     fn workdir(&self) -> Result<&Path, GitError> {
         self.inner
             .workdir()

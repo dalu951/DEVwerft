@@ -2,11 +2,12 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import { git } from "$lib/git";
   import BranchCare from "./care/BranchCare.svelte";
+  import DepsCare from "./care/DepsCare.svelte";
 
   // Gleicher Schlüssel wie die Git-Ansicht: beide arbeiten am selben Repository.
   const STORAGE_KEY = "devwerft.lastRepo";
 
-  const tabs = ["Branches"] as const;
+  const tabs = ["Branches", "Abhängigkeiten"] as const;
   let tab = $state<(typeof tabs)[number]>("Branches");
   let repo = $state<string | null>(localStorage.getItem(STORAGE_KEY));
   let error = $state<string | null>(null);
@@ -48,6 +49,8 @@
   {#key repo}
     {#if tab === "Branches"}
       <BranchCare {repo} />
+    {:else if tab === "Abhängigkeiten"}
+      <DepsCare {repo} />
     {/if}
   {/key}
 {/if}
