@@ -4,9 +4,11 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use devwerft_core::care::{
-    CiFile, ForgeFlavor, Outdated, Project, SystemDirRunner, UpdateOutcome, check_outdated,
-    dependency_ci, detect_projects, update_all,
+    CiFile, CiSystem, ForgeFlavor, Outdated, Project, SecretFinding, SystemDirRunner,
+    UpdateOutcome, Vulnerability, check_outdated, dependency_ci, detect_projects, find_secrets,
+    find_vulnerabilities, locked_packages, security_ci, update_all,
 };
+use devwerft_core::forge::UreqClient;
 use devwerft_core::git::{BranchCleanup, DeletedBranch, GitError, Repo};
 use serde::Serialize;
 
@@ -165,19 +167,95 @@ pub async fn care_ci_preview(
 pub async fn care_ci_write(repo: String, flavor: ForgeFlavor) -> Result<String, String> {
     blocking(move || {
         let preview = ci_preview(&repo, Some(flavor)).map_err(|e| e.to_string())?;
-        if preview.exists {
-            return Err(format!("{} gibt es schon", preview.file.path));
-        }
-        let root = Repo::open(&PathBuf::from(&repo))
-            .and_then(|r| r.info())
-            .map_err(|e| e.to_string())?
-            .root;
-        let target = root.join(&preview.file.path);
-        if let Some(dir) = target.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        }
-        std::fs::write(&target, &preview.file.content).map_err(|e| e.to_string())?;
-        Ok(preview.file.path)
+        write_new_file(&repo, &preview.file)
+    })
+    .await
+}
+
+/// Legt eine Datei im Repository an, überschreibt aber nie eine vorhandene.
+fn write_new_file(repo: &str, file: &CiFile) -> Result<String, String> {
+    let root = Repo::open(&PathBuf::from(repo))
+        .and_then(|r| r.info())
+        .map_err(|e| e.to_string())?
+        .root;
+    let target = root.join(&file.path);
+    if target.exists() {
+        return Err(format!("{} gibt es schon", file.path));
+    }
+    if let Some(dir) = target.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&target, &file.content).map_err(|e| e.to_string())?;
+    Ok(file.path.clone())
+}
+
+#[derive(Debug, Serialize)]
+pub struct SecurityReport {
+    pub packages: usize,
+    pub vulnerabilities: Vec<Vulnerability>,
+    /// Die Schwachstellen-Datenbank war nicht erreichbar; der lokale Teil lief trotzdem.
+    pub database_error: Option<String>,
+    pub secrets: Vec<SecretFinding>,
+}
+
+#[tauri::command]
+pub async fn care_security_scan(repo: String) -> Result<SecurityReport, String> {
+    blocking(move || {
+        let repo = Repo::open(&PathBuf::from(repo))?;
+        let root = repo.info()?.root;
+        let packages = locked_packages(&root, &detect_projects(&root));
+        let (vulnerabilities, database_error) =
+            match find_vulnerabilities(&packages, &UreqClient::default()) {
+                Ok(list) => (list, None),
+                Err(err) => (Vec::new(), Some(err.to_string())),
+            };
+        let secrets = find_secrets(&repo)?;
+        Ok::<_, GitError>(SecurityReport {
+            packages: packages.len(),
+            vulnerabilities,
+            database_error,
+            secrets,
+        })
+    })
+    .await
+}
+
+#[derive(Debug, Serialize)]
+pub struct SecurityCiPreview {
+    pub system: CiSystem,
+    pub file: CiFile,
+    pub exists: bool,
+}
+
+fn security_preview(repo: &str, system: Option<CiSystem>) -> Result<SecurityCiPreview, GitError> {
+    let repo = Repo::open(&PathBuf::from(repo))?;
+    let root = repo.info()?.root;
+    let system = system.unwrap_or_else(|| match repo.remote_url("origin") {
+        Some(url) if url.contains("gitlab") => CiSystem::GitLab,
+        _ => CiSystem::Actions,
+    });
+    let file = security_ci(system);
+    let exists = root.join(&file.path).exists();
+    Ok(SecurityCiPreview {
+        system,
+        file,
+        exists,
+    })
+}
+
+#[tauri::command]
+pub async fn care_security_ci_preview(
+    repo: String,
+    system: Option<CiSystem>,
+) -> Result<SecurityCiPreview, String> {
+    blocking(move || security_preview(&repo, system)).await
+}
+
+#[tauri::command]
+pub async fn care_security_ci_write(repo: String, system: CiSystem) -> Result<String, String> {
+    blocking(move || {
+        let preview = security_preview(&repo, Some(system)).map_err(|e| e.to_string())?;
+        write_new_file(&repo, &preview.file)
     })
     .await
 }

@@ -41,6 +41,9 @@ pub fn run() {
             care::care_deps_update,
             care::care_ci_preview,
             care::care_ci_write,
+            care::care_security_scan,
+            care::care_security_ci_preview,
+            care::care_security_ci_write,
         ])
         .run(tauri::generate_context!())
         .expect("Devwerft konnte nicht gestartet werden");

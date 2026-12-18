@@ -257,6 +257,15 @@ impl Repo {
         Ok(())
     }
 
+    /// Alle versionierten Dateien laut Index, relativ zur Wurzel.
+    pub fn tracked_files(&self) -> Result<Vec<String>, GitError> {
+        let index = self.inner.index()?;
+        Ok(index
+            .iter()
+            .filter_map(|entry| String::from_utf8(entry.path).ok())
+            .collect())
+    }
+
     /// Adresse eines Remotes, z. B. `origin`.
     pub fn remote_url(&self, name: &str) -> Option<String> {
         self.inner

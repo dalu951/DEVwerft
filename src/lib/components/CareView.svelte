@@ -3,11 +3,12 @@
   import { git } from "$lib/git";
   import BranchCare from "./care/BranchCare.svelte";
   import DepsCare from "./care/DepsCare.svelte";
+  import SecurityCare from "./care/SecurityCare.svelte";
 
   // Gleicher Schlüssel wie die Git-Ansicht: beide arbeiten am selben Repository.
   const STORAGE_KEY = "devwerft.lastRepo";
 
-  const tabs = ["Branches", "Abhängigkeiten"] as const;
+  const tabs = ["Branches", "Abhängigkeiten", "Sicherheit"] as const;
   let tab = $state<(typeof tabs)[number]>("Branches");
   let repo = $state<string | null>(localStorage.getItem(STORAGE_KEY));
   let error = $state<string | null>(null);
@@ -51,6 +52,8 @@
       <BranchCare {repo} />
     {:else if tab === "Abhängigkeiten"}
       <DepsCare {repo} />
+    {:else if tab === "Sicherheit"}
+      <SecurityCare {repo} />
     {/if}
   {/key}
 {/if}

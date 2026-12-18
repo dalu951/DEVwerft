@@ -86,3 +86,54 @@ export const deps = {
     invoke<CiPreview>("care_ci_preview", { repo, flavor }),
   ciWrite: (repo: string, flavor: ForgeFlavor) => invoke<string>("care_ci_write", { repo, flavor }),
 };
+
+// Sicherheit
+export type Severity = "critical" | "high" | "moderate" | "low" | "unknown";
+export type CiSystem = "actions" | "git-lab";
+
+export interface Vulnerability {
+  id: string;
+  aliases: string[];
+  summary: string;
+  severity: Severity;
+  package: string;
+  version: string;
+  file: string;
+  fixed: string | null;
+}
+
+export interface SecretFinding {
+  file: string;
+  line: number;
+  rule: string;
+  preview: string;
+}
+
+export interface SecurityReport {
+  packages: number;
+  vulnerabilities: Vulnerability[];
+  database_error: string | null;
+  secrets: SecretFinding[];
+}
+
+export interface SecurityCiPreview {
+  system: CiSystem;
+  file: { path: string; content: string };
+  exists: boolean;
+}
+
+export const severityLabel: Record<Severity, [string, string]> = {
+  critical: ["kritisch", "ui-err"],
+  high: ["hoch", "ui-err"],
+  moderate: ["mittel", "ui-warn"],
+  low: ["niedrig", "ui-neutral"],
+  unknown: ["unbewertet", "ui-neutral"],
+};
+
+export const security = {
+  scan: (repo: string) => invoke<SecurityReport>("care_security_scan", { repo }),
+  ciPreview: (repo: string, system: CiSystem | null) =>
+    invoke<SecurityCiPreview>("care_security_ci_preview", { repo, system }),
+  ciWrite: (repo: string, system: CiSystem) =>
+    invoke<string>("care_security_ci_write", { repo, system }),
+};
