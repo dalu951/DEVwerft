@@ -33,7 +33,7 @@ pub struct Project {
 }
 
 const MAX_DEPTH: usize = 3;
-const SKIP: &[&str] = &[
+pub(crate) const SKIP: &[&str] = &[
     "node_modules",
     "target",
     "vendor",
