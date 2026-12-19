@@ -1,0 +1,116 @@
+<script lang="ts">
+  import { relativeTime, sync, type BranchInfo, type PullMode, type SyncOutcome, type SyncState } from "$lib/git";
+
+  // Abgleich des aktuellen Branches: holen, pullen, pushen, Merge und Rebase.
+  let {
+    repo,
+    status,
+    branches,
+    busy,
+    run,
+  }: {
+    repo: string;
+    status: SyncState;
+    branches: BranchInfo[];
+    busy: boolean;
+    /** Führt eine Aktion aus, zeigt Fehler und lädt danach alles neu. */
+    run: (action: () => Promise<string | void>) => void;
+  } = $props();
+
+  const MODE_KEY = "devwerft.pullMode";
+  let mode = $state<PullMode>((localStorage.getItem(MODE_KEY) as PullMode) ?? "rebase");
+  let target = $state("");
+
+  const others = $derived(branches.filter((b) => !b.is_head).map((b) => b.name));
+  const targets = $derived(status.upstream && !others.includes(status.upstream) ? [status.upstream, ...others] : others);
+  const blocked = $derived(status.operation !== "none");
+
+  $effect(() => {
+    if (!targets.includes(target)) target = targets[0] ?? "";
+  });
+
+  /** Kurzmeldung; bei Konflikten spricht der Konflikt-Editor für sich. */
+  function describe(outcome: SyncOutcome, what: string): string | void {
+    switch (outcome.outcome) {
+      case "up-to-date":
+        return "Schon auf dem neuesten Stand.";
+      case "conflicts":
+        return;
+      case "done":
+        return `${what} abgeschlossen.`;
+    }
+  }
+
+  function setMode(value: PullMode) {
+    mode = value;
+    localStorage.setItem(MODE_KEY, value);
+  }
+
+  const fetch = () => run(async () => { await sync.fetch(repo); return "Neue Commits geholt."; });
+  const pull = () => run(async () => describe(await sync.pull(repo, mode), "Pull"));
+  const push = () => run(async () => `Übertragen nach ${await sync.push(repo)}.`);
+  const merge = () => run(async () => describe(await sync.merge(repo, target), "Merge"));
+  const rebase = () => run(async () => describe(await sync.rebase(repo, target), "Rebase"));
+</script>
+
+<section class="card sync" aria-label="Abgleich">
+  <div class="status">
+    <strong>{status.branch ?? "kein Branch"}</strong>
+    {#if status.upstream}
+      <span class="muted">folgt {status.upstream}</span>
+      <span class="count" class:zero={!status.ahead} title="Commits, die nur hier liegen">↑ {status.ahead}</span>
+      <span class="count" class:zero={!status.behind} title="Commits, die nur auf dem Server liegen">↓ {status.behind}</span>
+      <span class="muted small">
+        {status.last_fetch ? `zuletzt geholt ${relativeTime(status.last_fetch)}` : "noch nie geholt"}
+      </span>
+    {:else if status.remote}
+      <span class="muted">noch nicht bei {status.remote}</span>
+    {:else}
+      <span class="muted">kein Remote eingetragen</span>
+    {/if}
+  </div>
+  <div class="actions">
+    <button class="secondary" onclick={fetch} disabled={busy || blocked || !status.remote}>Holen</button>
+    <div class="group" role="group" aria-label="Pull">
+      <button class="secondary" onclick={pull} disabled={busy || blocked || !status.upstream}>
+        Pull{status.behind ? ` (${status.behind})` : ""}
+      </button>
+      <select aria-label="Pull-Art" value={mode} onchange={(e) => setMode((e.target as HTMLSelectElement).value as PullMode)}>
+        <option value="rebase">mit Rebase</option>
+        <option value="merge">mit Merge</option>
+      </select>
+    </div>
+    <button class="primary" onclick={push} disabled={busy || blocked || !status.remote || !status.branch}>
+      {status.upstream ? `Push${status.ahead ? ` (${status.ahead})` : ""}` : "Veröffentlichen"}
+    </button>
+  </div>
+  {#if targets.length}
+    <div class="integrate">
+      <span class="muted small">Einarbeiten von</span>
+      <select aria-label="Branch zum Einarbeiten" bind:value={target}>
+        {#each targets as name}<option value={name}>{name}</option>{/each}
+      </select>
+      <button class="secondary" onclick={merge} disabled={busy || blocked || !target}>Merge in {status.branch ?? "HEAD"}</button>
+      <button class="secondary" onclick={rebase} disabled={busy || blocked || !target}>Rebase darauf</button>
+    </div>
+  {/if}
+</section>
+
+<style>
+  .sync { display: grid; grid-template-columns: 1fr auto; gap: 10px 16px; align-items: center; padding: 14px 16px; margin-bottom: 16px; }
+  .status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .actions { display: flex; gap: 8px; align-items: center; }
+  .group { display: flex; }
+  .group button { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .group select { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 0; padding-top: 5px; padding-bottom: 5px; }
+  .integrate { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; border-top: 1px solid #e4e4e7; padding-top: 10px; }
+  .count { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; padding: 1px 8px; border-radius: 999px; background: #e0e7ff; color: #3730a3; }
+  .count.zero { background: #f4f4f5; color: #a1a1aa; font-weight: 500; }
+  .muted { color: #71717a; }
+  .small { font-size: 12px; }
+  @media (prefers-color-scheme: dark) {
+    .integrate { border-color: #27272a; }
+    .count { background: #312e81; color: #e0e7ff; }
+    .count.zero { background: #27272a; color: #71717a; }
+  }
+</style>

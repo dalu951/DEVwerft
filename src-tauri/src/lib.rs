@@ -1,8 +1,8 @@
 mod commands;
 
 use commands::{
-    care, ciwatch, ecc, flow, forge, git, history, link, models, parallel, project, projects,
-    review, roadmap, sessions, setup, skills,
+    care, ciwatch, ecc, flow, forge, git, git_sync, history, link, models, parallel, project,
+    projects, review, roadmap, sessions, setup, skills,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -54,6 +54,22 @@ pub fn run() {
             git::git_branches,
             git::git_create_branch,
             git::git_switch_branch,
+            git_sync::git_sync_state,
+            git_sync::git_fetch,
+            git_sync::git_pull,
+            git_sync::git_push,
+            git_sync::git_merge,
+            git_sync::git_rebase,
+            git_sync::git_continue,
+            git_sync::git_abort,
+            git_sync::git_conflict_file,
+            git_sync::git_resolve_conflict,
+            git_sync::git_resolve_side,
+            git_sync::git_remotes,
+            git_sync::git_add_remote,
+            git_sync::git_set_remote_url,
+            git_sync::git_rename_remote,
+            git_sync::git_remove_remote,
             forge::forge_accounts,
             forge::forge_add_account,
             forge::forge_remove_account,
