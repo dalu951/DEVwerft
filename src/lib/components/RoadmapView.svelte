@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { open, save } from "@tauri-apps/plugin-dialog";
   import {
     fmt, roadmap as api, roadmapEdit, type Change, type Draft, type Edited, type NextTask, type PlanRequest, type Refresh,
@@ -45,11 +46,11 @@
   async function agent(label: string, brief: string): Promise<boolean> {
     if (!repo) return false;
     agentBusy = label;
-    agentLine = "Startet …";
+    agentLine = t("roadmap.starting");
     try {
       const result = await runAgent(repo, brief, (line) => (agentLine = line));
       if (!result.success) {
-        error = result.summary || "Der Agent ist nicht fertig geworden.";
+        error = result.summary || t("roadmap.agentUnfinished");
         return false;
       }
       return true;
@@ -67,7 +68,7 @@
     error = null;
     try {
       const brief = await api.planningBrief(req);
-      if (!(await agent("Plant die Roadmap", brief))) return;
+      if (!(await agent(t("roadmap.planning"), brief))) return;
       draft = await api.loadDraft(repo, req);
     } catch (err) {
       error = String(err);
@@ -79,7 +80,7 @@
     try {
       await api.acceptDraft(repo, request);
       draft = null;
-      notice = "Roadmap übernommen. Sie gleicht sich ab jetzt mit Git ab.";
+      notice = t("roadmap.adopted");
       await load();
     } catch (err) {
       error = String(err);
@@ -115,12 +116,12 @@
       return;
     }
     let failure: string | null = null;
-    if (await agent("Plant die Änderung ein", brief)) {
+    if (await agent(t("roadmap.scheduling"), brief)) {
       try {
         const applied = await roadmapEdit.applyAgentChanges(repo);
         notice = applied.lines.length
-          ? `Eingeplant: ${applied.lines.join(" · ")}`
-          : "Eingeplant: keine weiteren Anpassungen nötig.";
+          ? t("roadmap.scheduled", { lines: applied.lines.join(" · ") })
+          : t("roadmap.scheduledNone");
       } catch (err) {
         failure = String(err);
       }
@@ -153,17 +154,17 @@
     if (!repo) return;
     const file = await open({
       multiple: false,
-      title: "Roadmap-Vorlage importieren",
-      filters: [{ name: "Roadmap-Vorlage", extensions: ["html", "htm", "json"] }],
+      title: t("roadmap.importTitle"),
+      filters: [{ name: t("roadmap.importFilter"), extensions: ["html", "htm", "json"] }],
     });
     if (typeof file !== "string") return;
     try {
       const had = !!current;
       const result = await api.importTemplate(repo, file);
       draft = null;
-      const parts = [`„${result.roadmap.meta.title}“ importiert: ${result.roadmap.phases.length} Phasen, ${result.roadmap.tasks.length} Aufgaben.`];
-      if (had) parts.push("Die bisherige Roadmap lässt sich mit „Rückgängig“ zurückholen.");
-      if (result.warnings.length) parts.push(`Hinweise: ${result.warnings.join(" · ")}`);
+      const parts = [t("roadmap.imported", { title: result.roadmap.meta.title, phases: result.roadmap.phases.length, tasks: result.roadmap.tasks.length })];
+      if (had) parts.push(t("roadmap.importUndo"));
+      if (result.warnings.length) parts.push(t("roadmap.importWarnings", { list: result.warnings.join(" · ") }));
       notice = parts.join(" ");
       error = null;
       await load();
@@ -176,18 +177,18 @@
     if (!repo || !current) return;
     const name = current.roadmap.meta.title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "Roadmap";
     const file = await save({
-      title: "Roadmap exportieren",
+      title: t("roadmap.exportTitle"),
       defaultPath: `${name}.html`,
       filters: [
-        { name: "Roadmap-Seite (HTML)", extensions: ["html"] },
-        { name: "Datenblock (JSON)", extensions: ["json"] },
+        { name: t("roadmap.exportHtml"), extensions: ["html"] },
+        { name: t("roadmap.exportJson"), extensions: ["json"] },
       ],
     });
     if (!file) return;
     try {
       const format = file.toLowerCase().endsWith(".json") ? "json" : "html";
       await api.exportTemplate(repo, file, format);
-      notice = `Roadmap exportiert: ${file}`;
+      notice = t("roadmap.exported", { file });
       error = null;
     } catch (err) {
       error = String(err);
@@ -197,7 +198,7 @@
   async function undo() {
     if (!repo) return;
     await roadmapEdit.undo(repo);
-    notice = "Letzte Änderung zurückgenommen.";
+    notice = t("roadmap.undone");
     await load();
   }
 
@@ -218,27 +219,27 @@
 </script>
 
 <header>
-  <h1>Roadmap</h1>
+  <h1>{t("roadmap.title")}</h1>
   <div class="row">
     {#if current}
-      <label class="switch" title="Änderungen werden im Hintergrund in die Stufen davor und danach eingeplant">
-        <input type="checkbox" checked={auto} onchange={toggleAuto} /> Automatisch einplanen
+      <label class="switch" title={t("roadmap.autoTitle")}>
+        <input type="checkbox" checked={auto} onchange={toggleAuto} /> {t("roadmap.auto")}
       </label>
-      <button class="secondary" onclick={undo} disabled={undoSteps === 0 || !!agentBusy}>Rückgängig{undoSteps ? ` (${undoSteps})` : ""}</button>
-      <button class="secondary" onclick={maintain} disabled={!!agentBusy}>Pflegen</button>
-      <button class="secondary" onclick={load} disabled={loading}>Abgleichen</button>
-      <button class="secondary" onclick={exportTemplate} disabled={!!agentBusy}>Exportieren …</button>
+      <button class="secondary" onclick={undo} disabled={undoSteps === 0 || !!agentBusy}>{t("roadmap.undo")}{undoSteps ? ` (${undoSteps})` : ""}</button>
+      <button class="secondary" onclick={maintain} disabled={!!agentBusy}>{t("roadmap.maintain")}</button>
+      <button class="secondary" onclick={load} disabled={loading}>{t("roadmap.sync")}</button>
+      <button class="secondary" onclick={exportTemplate} disabled={!!agentBusy}>{t("roadmap.export")}</button>
     {/if}
     {#if repo && !draft}
-      <button class="secondary" onclick={importTemplate} disabled={!!agentBusy}>Importieren …</button>
+      <button class="secondary" onclick={importTemplate} disabled={!!agentBusy}>{t("roadmap.import")}</button>
     {/if}
   </div>
 </header>
 
 {#if current && current.open_prs != null}
-  <p class="muted sync">Abgleich mit Git und {current.open_prs === 1 ? "einem offenen Pull Request" : `${current.open_prs} offenen Pull Requests`} des Dienstes.</p>
+  <p class="muted sync">{t("roadmap.syncWith", { count: current.open_prs })}</p>
 {:else if current?.pr_note}
-  <p class="muted sync" title={current.pr_note}>Abgleich nur mit Git. Offene Pull Requests fehlen: {current.pr_note}</p>
+  <p class="muted sync" title={current.pr_note}>{t("roadmap.syncGitOnly", { note: current.pr_note })}</p>
 {/if}
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 {#if notice && !error}<div class="notice ok" role="status">{notice}</div>{/if}
@@ -252,17 +253,17 @@
 {#if draft}
   <div class="draft-bar card">
     <div>
-      <strong>Entwurf prüfen</strong>
-      <p class="muted">{draft.added_tasks.length} Aufgaben in {draft.roadmap.phases.length} Phasen, fertig voraussichtlich {draft.schedule.facts.finish ? fmt(draft.schedule.facts.finish) : "offen"}.</p>
+      <strong>{t("roadmap.reviewDraft")}</strong>
+      <p class="muted">{t("roadmap.draftSummary", { tasks: draft.added_tasks.length, phases: draft.roadmap.phases.length, finish: draft.schedule.facts.finish ? fmt(draft.schedule.facts.finish) : t("roadmap.open") })}</p>
     </div>
     <div class="row">
-      <button class="secondary" onclick={discardDraft}>Verwerfen</button>
-      <button class="primary" onclick={acceptDraft}>Übernehmen</button>
+      <button class="secondary" onclick={discardDraft}>{t("roadmap.discard")}</button>
+      <button class="primary" onclick={acceptDraft}>{t("roadmap.accept")}</button>
     </div>
   </div>
   <Overview roadmap={draft.roadmap} schedule={draft.schedule} />
 {:else if loading && !current}
-  <p class="muted">Lädt …</p>
+  <p class="muted">{t("common.loading")}</p>
 {:else if current}
   <Overview
     roadmap={current.roadmap}

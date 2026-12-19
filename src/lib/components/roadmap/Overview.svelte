@@ -1,4 +1,6 @@
 <script lang="ts">
+  // `t` heißt hier oft eine Aufgabe, daher der Übersetzer als `tr`.
+  import { formatNumber, t as tr } from "$lib/i18n/index.svelte";
   import Timeline from "./Timeline.svelte";
   import {
     fmt, healthLabel, kw, weekday, levelLabel, parse, placementLabel, range, relative, statusLabel,
@@ -106,16 +108,16 @@
 
   const sections = $derived(
     [
-      ["ziele", "Ziele und Eckdaten", true],
-      ["naechstes", "Nächste Schritte", next.length > 0 || findings.length > 0],
-      ["zeitplan", "Zeitplan", true],
-      ["meilensteine", "Meilensteine", roadmap.milestones.length > 0],
-      ["phasen", "Phasen im Detail", true],
-      ["anforderungen", "Anforderungskatalog", roadmap.requirements.length > 0],
-      ["entscheidungen", "Offene Fragen und Entscheidungen", roadmap.decisions.length > 0],
-      ["risiken", "Risiken", roadmap.risks.length > 0],
-      ["leitlinien", "Leitlinien", roadmap.guardrails.length > 0],
-      ["verlauf", "Verlauf", roadmap.history.length > 0],
+      ["ziele", tr("ov.sec.ziele"), true],
+      ["naechstes", tr("ov.sec.naechstes"), next.length > 0 || findings.length > 0],
+      ["zeitplan", tr("ov.sec.zeitplan"), true],
+      ["meilensteine", tr("ov.sec.meilensteine"), roadmap.milestones.length > 0],
+      ["phasen", tr("ov.sec.phasen"), true],
+      ["anforderungen", tr("ov.sec.anforderungen"), roadmap.requirements.length > 0],
+      ["entscheidungen", tr("ov.sec.entscheidungen"), roadmap.decisions.length > 0],
+      ["risiken", tr("ov.sec.risiken"), roadmap.risks.length > 0],
+      ["leitlinien", tr("ov.sec.leitlinien"), roadmap.guardrails.length > 0],
+      ["verlauf", tr("ov.sec.verlauf"), roadmap.history.length > 0],
     ].filter((s) => s[2]) as [string, string, boolean][],
   );
 
@@ -127,10 +129,10 @@
   const phaseTasks = (id: string) => roadmap.tasks.filter((t) => t.phase === id);
   const phaseState = (p: Phase) => {
     const d = phaseDates(p.id);
-    if (!d) return { label: "ohne Termin", cls: "muted" };
-    if (d.done) return { label: "erledigt", cls: "ok" };
-    if (d.to < today) return { label: "überfällig", cls: "crit" };
-    if (d.from <= today) return { label: `läuft · ${Math.round(d.progress * 100)} %`, cls: "info" };
+    if (!d) return { label: tr("ov.state.noDate"), cls: "muted" };
+    if (d.done) return { label: tr("ov.state.done"), cls: "ok" };
+    if (d.to < today) return { label: tr("ov.state.overdue"), cls: "crit" };
+    if (d.from <= today) return { label: tr("ov.state.running", { percent: Math.round(d.progress * 100) }), cls: "info" };
     return { label: relative(d.from, today), cls: "info" };
   };
   const workdays = (a: string, b: string) => {
@@ -146,7 +148,7 @@
     { stage: null, phases: roadmap.phases.filter((p) => !roadmap.stages.some((s) => s.id === p.stage)) },
   ].filter((g) => g.phases.length > 0));
   const levelCls = (l: Level) => ({ high: "crit", medium: "warn", low: "ok" })[l];
-  const kindLabel: Record<string, string | null> = { test: "Test und Abnahme", support: "Begleitung", legal: "Recht", work: null };
+  const kindLabel = (kind: string) => (kind === "test" || kind === "support" || kind === "legal" ? tr(`ov.kind.${kind}`) : null);
 
   let answers = $state<Record<number, string>>({});
   let saving = $state<number | null>(null);
@@ -169,34 +171,34 @@
     {#if roadmap.meta.subtitle}<p class="lede">{@html md(roadmap.meta.subtitle)}</p>{/if}
     <div class="meta">
       {#if roadmap.meta.status}<span class="chip warn">{roadmap.meta.status}</span>{/if}
-      {#if roadmap.meta.updated}<span>Stand {fmt(roadmap.meta.updated)}</span>{/if}
+      {#if roadmap.meta.updated}<span>{tr("ov.status", { date: fmt(roadmap.meta.updated) })}</span>{/if}
       {#if roadmap.meta.owner}<span>{roadmap.meta.owner}</span>{/if}
     </div>
     {#if roadmap.meta.note}<p class="note">{@html md(roadmap.meta.note)}</p>{/if}
-    <div class="toc" role="navigation" aria-label="Abschnitte">
+    <div class="toc" role="navigation" aria-label={tr("ov.sections")}>
       {#each sections as [id, title]}<button onclick={() => jump(id)}>{title}</button>{/each}
     </div>
   </header>
 
   <section id="rm-ziele">
-    <h2>Ziele und Eckdaten</h2>
+    <h2>{tr("ov.sec.ziele")}</h2>
     <div class="goals">
       {#each roadmap.goals as g, gi}
         {#if goalEdit && goalEdit.index === gi}
           <form class="goal editing" onsubmit={saveGoal}>
-            <input type="text" bind:value={goalEdit.label} aria-label="Ziel" />
-            <input type="date" bind:value={goalEdit.date} aria-label="Termin" />
-            <textarea bind:value={goalEdit.detail} rows="2" aria-label="Beschreibung"></textarea>
+            <input type="text" bind:value={goalEdit.label} aria-label={tr("plan.goal")} />
+            <input type="date" bind:value={goalEdit.date} aria-label={tr("plan.date")} />
+            <textarea bind:value={goalEdit.detail} rows="2" aria-label={tr("plan.description")}></textarea>
             <div class="form-actions">
-              <button type="button" class="link danger" onclick={() => run([{ op: "remove_goal", index: gi }])}>Entfernen</button>
+              <button type="button" class="link danger" onclick={() => run([{ op: "remove_goal", index: gi }])}>{tr("common.remove")}</button>
               <span></span>
-              <button type="button" class="secondary" onclick={() => (goalEdit = null)}>Abbrechen</button>
-              <button class="primary" disabled={busy}>Speichern</button>
+              <button type="button" class="secondary" onclick={() => (goalEdit = null)}>{tr("common.cancel")}</button>
+              <button class="primary" disabled={busy}>{tr("ov.save")}</button>
             </div>
           </form>
         {:else}
         <div class="goal" class:main={g.primary}>
-          {#if onedit}<button class="edit" aria-label="Ziel bearbeiten" onclick={() => (goalEdit = { index: gi, label: g.label, date: g.date ?? "", detail: g.detail })}>Bearbeiten</button>{/if}
+          {#if onedit}<button class="edit" aria-label={tr("ov.editGoal")} onclick={() => (goalEdit = { index: gi, label: g.label, date: g.date ?? "", detail: g.detail })}>{tr("ov.edit")}</button>{/if}
           <p class="eyebrow">{g.label}</p>
           {#if g.date}<p class="date">{weekday(g.date)} {fmt(g.date)}</p>{/if}
           {#if g.detail}<p class="detail">{@html md(g.detail)}</p>{/if}
@@ -212,78 +214,78 @@
       {#if onedit}
         {#if goalEdit && goalEdit.index === null}
           <form class="goal editing" onsubmit={saveGoal}>
-            <input type="text" bind:value={goalEdit.label} placeholder="Neues Ziel" aria-label="Ziel" />
-            <input type="date" bind:value={goalEdit.date} aria-label="Termin" />
-            <textarea bind:value={goalEdit.detail} rows="2" placeholder="Was dann erreicht ist" aria-label="Beschreibung"></textarea>
+            <input type="text" bind:value={goalEdit.label} placeholder={tr("ov.newGoal")} aria-label={tr("plan.goal")} />
+            <input type="date" bind:value={goalEdit.date} aria-label={tr("plan.date")} />
+            <textarea bind:value={goalEdit.detail} rows="2" placeholder={tr("plan.goalDetail")} aria-label={tr("plan.description")}></textarea>
             <div class="form-actions">
               <span></span><span></span>
-              <button type="button" class="secondary" onclick={() => (goalEdit = null)}>Abbrechen</button>
-              <button class="primary" disabled={busy}>Ziel ergänzen</button>
+              <button type="button" class="secondary" onclick={() => (goalEdit = null)}>{tr("common.cancel")}</button>
+              <button class="primary" disabled={busy}>{tr("ov.addGoal")}</button>
             </div>
           </form>
         {:else}
-          <button class="goal add" onclick={() => (goalEdit = { index: null, label: "", date: "", detail: "" })}>+ Ziel</button>
+          <button class="goal add" onclick={() => (goalEdit = { index: null, label: "", date: "", detail: "" })}>{tr("plan.addGoal")}</button>
         {/if}
       {/if}
     </div>
     <div class="facts">
       <div>
-        <p class="k">Fortschritt</p>
+        <p class="k">{tr("ov.progress")}</p>
         <p class="v">{Math.round(f.progress * 100)} %</p>
-        <p class="h">{f.tasks_done} von {f.tasks_total} Aufgaben, noch {Math.round(f.hours_left)} h geschätzt</p>
+        <p class="h">{tr("ov.tasksLeft", { done: f.tasks_done, total: f.tasks_total, hours: Math.round(f.hours_left) })}</p>
       </div>
       {#if nextStage}
         <div>
-          <p class="k">Arbeitswochen bis {nextStage.short}</p>
-          <p class="v">{f.weeks_to_next_stage === null ? "–" : f.weeks_to_next_stage.toFixed(1).replace(".", ",")}</p>
-          <p class="h">Prognose {nextStage.forecast ? fmt(nextStage.forecast) : "offen"}</p>
+          <p class="k">{tr("ov.weeksTo", { stage: nextStage.short })}</p>
+          <p class="v">{f.weeks_to_next_stage === null ? "–" : formatNumber(f.weeks_to_next_stage, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</p>
+          <p class="h">{tr("ov.forecast", { date: nextStage.forecast ? fmt(nextStage.forecast) : tr("ov.open") })}</p>
         </div>
         <div>
-          <p class="k">Reserve in {nextStage.short}</p>
+          <p class="k">{tr("ov.reserveIn", { stage: nextStage.short })}</p>
           <p class="v" class:late={nextStage.health === "late"}>
-            {nextStage.slack_days === null ? "–" : `${nextStage.slack_days} Tage`}
+            {nextStage.slack_days === null ? "–" : tr("ov.days", { count: nextStage.slack_days })}
           </p>
           <p class="h"><span class={`chip ${nextStage.health}`}>{healthLabel[nextStage.health]}</span>
-            {#if nextStage.target} Ziel {fmt(nextStage.target)}{/if}</p>
+            {#if nextStage.target} {tr("ov.target", { date: fmt(nextStage.target) })}{/if}</p>
         </div>
       {/if}
       <div>
-        <p class="k">Anforderungen erfasst</p>
+        <p class="k">{tr("ov.requirements")}</p>
         <p class="v">{f.requirements_total}</p>
-        <p class="h">{f.requirements_by_stage.map(([s, n]) => `${n} in ${roadmap.stages.find((x) => x.id === s)?.short ?? s}`).join(", ") || "noch keine"}</p>
+        <p class="h">{f.requirements_by_stage.map(([s, n]) => tr("ov.reqIn", { n, stage: roadmap.stages.find((x) => x.id === s)?.short ?? String(s) })).join(", ") || tr("ov.none")}</p>
       </div>
       <div>
-        <p class="k">Offene Fragen</p>
+        <p class="k">{tr("ov.questions")}</p>
         <p class="v">{f.open_questions}</p>
-        <p class="h">{f.blocked_tasks ? `${f.blocked_tasks} Aufgaben blockiert` : "keine Blockaden"}</p>
+        <p class="h">{f.blocked_tasks ? tr("ov.blocked", { count: f.blocked_tasks }) : tr("ov.noBlocks")}</p>
       </div>
     </div>
   </section>
 
   {#if next.length > 0 || findings.length > 0}
     <section id="rm-naechstes">
-      <h2>Nächste Schritte</h2>
-      <p class="sub">Was als Nächstes ansteht und was die laufende Prüfung gefunden hat.</p>
+      <h2>{tr("ov.sec.naechstes")}</h2>
+      <p class="sub">{tr("ov.nextSub")}</p>
       <div class="cols2">
         <div>
           {#each next as t}
             <div class="next">
               <div class="next-head">
                 <strong>{t.title}</strong>
-                <span class="chip" class:info={t.resume}>{t.resume ? "in Arbeit" : `${t.estimate_hours} h`}</span>
+                <span class="chip" class:info={t.resume}>{t.resume ? tr("ov.inProgress") : `${t.estimate_hours} h`}</span>
               </div>
               <p class="mono small">{t.id} · {t.phase_name}{t.stage ? ` · ${t.stage}` : ""} · {t.branch}</p>
               {#if t.acceptance.length}<ul>{#each t.acceptance as a}<li>{a}</li>{/each}</ul>{/if}
             </div>
           {:else}
-            <p class="muted">Keine offenen Aufgaben, deren Voraussetzungen erfüllt sind.</p>
+            <p class="muted">{tr("ov.noNext")}</p>
           {/each}
         </div>
         <ul class="findings">
           {#each findings as x}
             <li class={x.severity}><span class="dot"></span>{x.text}</li>
           {:else}
-            <li class="ok"><span class="dot"></span>Keine Auffälligkeiten.</li>
+            <li class="ok"><span class="dot"></span>{tr("ov.noFindings")}</li>
           {/each}
         </ul>
       </div>
@@ -291,16 +293,16 @@
   {/if}
 
   <section id="rm-zeitplan">
-    <h2>Zeitplan</h2>
-    <p class="sub">Gerechnet aus Schätzungen, {roadmap.capacity.hours_per_week} Stunden pro Woche und {Math.round(roadmap.capacity.buffer * 100)} % Puffer. Klick auf einen Balken springt zur Phase.</p>
+    <h2>{tr("ov.sec.zeitplan")}</h2>
+    <p class="sub">{tr("ov.scheduleSub", { hours: roadmap.capacity.hours_per_week, buffer: Math.round(roadmap.capacity.buffer * 100) })}</p>
     <Timeline {roadmap} phases={schedule.phases} {today} onpick={(id) => jump(`phase-${id}`)} />
   </section>
 
   {#if roadmap.milestones.length}
     <section id="rm-meilensteine">
-      <h2>Meilensteine</h2>
+      <h2>{tr("ov.sec.meilensteine")}</h2>
       <table>
-        <thead><tr><th>Datum</th><th>KW</th><th>Meilenstein</th><th class="right">Abstand</th></tr></thead>
+        <thead><tr><th>{tr("ov.colDate")}</th><th>{tr("ov.colCw")}</th><th>{tr("ov.colMilestone")}</th><th class="right">{tr("ov.colDistance")}</th></tr></thead>
         <tbody>
           {#each roadmap.milestones as g}
             <tr class:past={g.date < today}>
@@ -316,15 +318,15 @@
   {/if}
 
   <section id="rm-phasen">
-    <h2>Phasen im Detail</h2>
-    <p class="sub">Je Phase: was geliefert wird, wie es umgesetzt wird, wann sie fertig ist und wovon sie abhängt.</p>
+    <h2>{tr("ov.sec.phasen")}</h2>
+    <p class="sub">{tr("ov.phasesSub")}</p>
     {#each stagesInOrder as group}
       <div class="stage-head">
         <div>
-          <h3>{group.stage ? group.stage.label || group.stage.short : "Ohne Stufe"}</h3>
+          <h3>{group.stage ? group.stage.label || group.stage.short : tr("ov.noStage")}</h3>
           {#if onedit && group.stage}
             {@const st = group.stage}
-            <label class="stage-date">Ziel-Termin
+            <label class="stage-date">{tr("ov.stageDate")}
               <input type="date" value={st.date ?? ""} disabled={busy}
                 onchange={(e) => { const v = (e.currentTarget as HTMLInputElement).value; if (v) run([{ op: "update_stage", id: st.id, date: v }]); }} />
             </label>
@@ -339,19 +341,19 @@
           <div class="phase-head">
             <h4>{p.name}</h4>
             <div class="chips">
-              {#if kindLabel[p.kind]}<span class="chip">{kindLabel[p.kind]}</span>{/if}
+              {#if kindLabel(p.kind)}<span class="chip">{kindLabel(p.kind)}</span>{/if}
               <span class={`chip ${st.cls}`}>{st.label}</span>
             </div>
           </div>
-          {#if d}<p class="mono small muted">{range(d.from, d.to)} · KW{kw(parse(d.from))}{kw(parse(d.from)) !== kw(parse(d.to)) ? ` bis ${kw(parse(d.to))}` : ""} · {workdays(d.from, d.to)} Arbeitstage</p>{/if}
+          {#if d}<p class="mono small muted">{range(d.from, d.to)} · {kw(parse(d.from)) !== kw(parse(d.to)) ? tr("ov.cwRange", { from: kw(parse(d.from)), to: kw(parse(d.to)) }) : tr("ov.cw", { n: kw(parse(d.from)) })} · {tr("ov.workdays", { count: workdays(d.from, d.to) })}</p>{/if}
           <p class="goal-line">{@html md(p.goal)}</p>
           <div class="cols4">
             {#if p.deliverables.length}
-              <div><p class="col-h">Lieferumfang</p><ul>{#each p.deliverables as x}<li>{@html md(x)}</li>{/each}</ul></div>
+              <div><p class="col-h">{tr("ov.deliverables")}</p><ul>{#each p.deliverables as x}<li>{@html md(x)}</li>{/each}</ul></div>
             {/if}
             {#if phaseTasks(p.id).length || onedit}
               <div>
-                <p class="col-h">Umsetzung</p>
+                <p class="col-h">{tr("ov.implementation")}</p>
                 <ul class="tasks">
                   {#each phaseTasks(p.id) as t}
                     {@const status = rolled(t)}
@@ -361,16 +363,16 @@
                         {#if t.status === "blocked" && t.blocked_reason}<br /><span class="small crit-text">{t.blocked_reason}</span>{/if}</span>
                       {#if onedit}
                         <span class="t-actions">
-                          <button class="mini" title="Unteraufgabe ergänzen" aria-label={`Unteraufgabe zu ${t.id}`} onclick={() => (taskEdit = { phase: p.id, parent: t.id, title: "", hours: 2 })}>+</button>
-                          {#if status !== "done"}<button class="mini" title="Entfernen" aria-label={`${t.id} entfernen`} disabled={busy} onclick={() => run([{ op: "remove_task", id: t.id }])}>×</button>{/if}
+                          <button class="mini" title={tr("ov.addSubtask")} aria-label={tr("ov.subtaskFor", { id: t.id })} onclick={() => (taskEdit = { phase: p.id, parent: t.id, title: "", hours: 2 })}>+</button>
+                          {#if status !== "done"}<button class="mini" title={tr("common.remove")} aria-label={tr("ov.removeTask", { id: t.id })} disabled={busy} onclick={() => run([{ op: "remove_task", id: t.id }])}>×</button>{/if}
                         </span>
                       {/if}
                     </li>
                     {#if taskEdit && taskEdit.parent === t.id}
                       <li class="task-form" style={`padding-left:${(depth(t) + 1) * 16}px`}>
                         <form onsubmit={saveTask}>
-                          <input type="text" bind:value={taskEdit.title} placeholder="Unteraufgabe" aria-label="Unteraufgabe" />
-                          <input type="number" min="0.5" step="0.5" bind:value={taskEdit.hours} aria-label="Stunden" />
+                          <input type="text" bind:value={taskEdit.title} placeholder={tr("ov.subtask")} aria-label={tr("ov.subtask")} />
+                          <input type="number" min="0.5" step="0.5" bind:value={taskEdit.hours} aria-label={tr("ov.hours")} />
                           <button class="primary" disabled={busy}>OK</button>
                           <button type="button" class="secondary" onclick={() => (taskEdit = null)}>×</button>
                         </form>
@@ -381,27 +383,27 @@
                     {#if taskEdit && taskEdit.phase === p.id && taskEdit.parent === null}
                       <li class="task-form">
                         <form onsubmit={saveTask}>
-                          <input type="text" bind:value={taskEdit.title} placeholder="Neue Aufgabe" aria-label="Neue Aufgabe" />
-                          <input type="number" min="0.5" step="0.5" bind:value={taskEdit.hours} aria-label="Stunden" />
+                          <input type="text" bind:value={taskEdit.title} placeholder={tr("ov.newTask")} aria-label={tr("ov.newTask")} />
+                          <input type="number" min="0.5" step="0.5" bind:value={taskEdit.hours} aria-label={tr("ov.hours")} />
                           <button class="primary" disabled={busy}>OK</button>
                           <button type="button" class="secondary" onclick={() => (taskEdit = null)}>×</button>
                         </form>
                       </li>
                     {:else}
-                      <li><button class="link" onclick={() => (taskEdit = { phase: p.id, parent: null, title: "", hours: 4 })}>+ Aufgabe</button></li>
+                      <li><button class="link" onclick={() => (taskEdit = { phase: p.id, parent: null, title: "", hours: 4 })}>{tr("ov.addTask")}</button></li>
                     {/if}
                   {/if}
                 </ul>
               </div>
             {/if}
             {#if p.done_when.length}
-              <div><p class="col-h">Fertig, wenn</p><ul>{#each p.done_when as x}<li>{@html md(x)}</li>{/each}</ul></div>
+              <div><p class="col-h">{tr("ov.doneWhen")}</p><ul>{#each p.done_when as x}<li>{@html md(x)}</li>{/each}</ul></div>
             {/if}
             {#if p.notes.length || p.depends_on.length}
               <div>
-                <p class="col-h">Abhängigkeiten und Hinweise</p>
+                <p class="col-h">{tr("ov.deps")}</p>
                 <ul>
-                  {#each p.depends_on as dep}<li>Nach „{roadmap.phases.find((x) => x.id === dep)?.name ?? dep}“</li>{/each}
+                  {#each p.depends_on as dep}<li>{tr("ov.after", { name: roadmap.phases.find((x) => x.id === dep)?.name ?? dep })}</li>{/each}
                   {#each p.notes as x}<li>{@html md(x)}</li>{/each}
                 </ul>
               </div>
@@ -414,7 +416,7 @@
 
   {#if roadmap.requirements.length}
     <section id="rm-anforderungen">
-      <h2>Anforderungskatalog</h2>
+      <h2>{tr("ov.sec.anforderungen")}</h2>
       <div class="reqs">
         {#each roadmap.requirements as g}
           <div class="req-group">
@@ -432,20 +434,20 @@
 
   {#if roadmap.decisions.length}
     <section id="rm-entscheidungen">
-      <h2>Offene Fragen und Entscheidungen</h2>
+      <h2>{tr("ov.sec.entscheidungen")}</h2>
       <table>
-        <thead><tr><th>Frage</th><th>Wer</th><th>Bis</th><th>Betrifft</th></tr></thead>
+        <thead><tr><th>{tr("ov.colQuestion")}</th><th>{tr("ov.colWho")}</th><th>{tr("ov.colUntil")}</th><th>{tr("ov.colConcerns")}</th></tr></thead>
         <tbody>
           {#each roadmap.decisions as q, i}
             <tr class:past={!!q.answer}>
               <td>
                 {@html md(q.question)}
                 {#if q.answer}
-                  <p class="answer">Entschieden{q.decided ? ` ${fmt(q.decided)}` : ""}: {q.answer}</p>
+                  <p class="answer">{tr("ov.decided")}{q.decided ? ` ${fmt(q.decided)}` : ""}: {q.answer}</p>
                 {:else if onanswer}
                   <form class="answer-form" onsubmit={(e) => { e.preventDefault(); answer(i); }}>
-                    <input type="text" placeholder="Antwort eintragen …" bind:value={answers[i]} aria-label="Antwort" />
-                    <button class="secondary" disabled={saving === i || !answers[i]?.trim()}>Entscheiden</button>
+                    <input type="text" placeholder={tr("ov.answerPlaceholder")} bind:value={answers[i]} aria-label={tr("ov.answer")} />
+                    <button class="secondary" disabled={saving === i || !answers[i]?.trim()}>{tr("ov.decide")}</button>
                   </form>
                 {/if}
               </td>
@@ -461,9 +463,9 @@
 
   {#if roadmap.risks.length}
     <section id="rm-risiken">
-      <h2>Risiken</h2>
+      <h2>{tr("ov.sec.risiken")}</h2>
       <table>
-        <thead><tr><th>Risiko</th><th>Wahrsch.</th><th>Auswirkung</th><th>Gegenmaßnahme</th><th>Wer</th></tr></thead>
+        <thead><tr><th>{tr("ov.colRisk")}</th><th>{tr("ov.colProb")}</th><th>{tr("ov.colImpact")}</th><th>{tr("ov.colMeasure")}</th><th>{tr("ov.colWho")}</th></tr></thead>
         <tbody>
           {#each roadmap.risks as r}
             <tr>
@@ -481,14 +483,14 @@
 
   {#if roadmap.guardrails.length}
     <section id="rm-leitlinien">
-      <h2>Leitlinien</h2>
+      <h2>{tr("ov.sec.leitlinien")}</h2>
       <div class="reqs">
         {#each roadmap.guardrails as g}
           <div class="req-group"><h4>{g.title}</h4><ul class="plain">{#each g.items as x}<li>{@html md(x)}</li>{/each}</ul></div>
         {/each}
       </div>
       {#if roadmap.sources.length}
-        <p class="col-h sources">Quellen</p>
+        <p class="col-h sources">{tr("ov.sources")}</p>
         <ul class="plain">{#each roadmap.sources as s}<li>{@html md(s)}</li>{/each}</ul>
       {/if}
     </section>
@@ -496,7 +498,7 @@
 
   {#if roadmap.history.length}
     <section id="rm-verlauf">
-      <h2>Verlauf</h2>
+      <h2>{tr("ov.sec.verlauf")}</h2>
       <ul class="history">
         {#each roadmap.history.slice(-12).reverse() as h}
           <li><span class="mono muted">{fmt(h.date)}</span>{h.text}</li>
