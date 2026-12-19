@@ -1,8 +1,8 @@
 mod commands;
 
 use commands::{
-    care, ecc, flow, forge, git, link, models, parallel, project, projects, roadmap, sessions,
-    setup, skills,
+    care, ecc, flow, forge, git, link, models, parallel, project, projects, research, roadmap,
+    sessions, setup, skills,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -11,6 +11,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(sessions::Sessions::default())
         .manage(flow::Flows::default())
+        .manage(research::Researches::default())
         .manage(std::sync::Arc::new(link::SessionFeed::default()))
         .manage(link::Link::default())
         .manage(std::sync::Arc::new(projects::Agents::default()))
@@ -31,6 +32,12 @@ pub fn run() {
             parallel::parallel_remove,
             flow::flow_start,
             flow::flow_stop,
+            research::research_start,
+            research::research_stop,
+            research::research_plan,
+            research::ludmanager_status,
+            research::ludmanager_connect,
+            research::ludmanager_disconnect,
             skills::skills_overview,
             skills::skills_install,
             skills::skills_removal_plan,

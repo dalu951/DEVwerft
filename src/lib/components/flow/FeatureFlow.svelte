@@ -9,10 +9,24 @@
     type HarnessKind,
   } from "$lib/harness";
   import { PHASES, applyEvent, emptyView, type FlowEvent, type FlowRequest, type NextTask } from "$lib/flow";
+  import {
+    RESEARCH_STEPS,
+    applyResearchEvent,
+    emptyResearch,
+    type KnowledgeHit,
+    type Planned,
+    type ResearchEvent,
+    type ResearchReport,
+    type ResearchRequest,
+    type Route,
+  } from "$lib/research";
+  import LudmanagerConnect from "./LudmanagerConnect.svelte";
+  import ResearchResult from "./ResearchResult.svelte";
 
   type Result = { success: boolean; summary: string; branch: string | null; commit: string | null; pr_url: string | null };
 
   const PUBLISH_KEY = "devwerft.flow.publish";
+  const RESEARCH_KEY = "devwerft.flow.research";
 
   let harnesses = $state<HarnessInfo[] | null>(null);
   let harness = $state<HarnessKind | null>(null);
@@ -34,6 +48,21 @@
   let currentGoal = $state("");
   let error = $state<string | null>(null);
   let copied = $state(false);
+
+  // Forschung vor dem Ablauf (ADR-0030): Devwerft entscheidet selbst, was nötig ist.
+  let researchFirst = $state(globalThis.localStorage?.getItem(RESEARCH_KEY) !== "false");
+  let stage = $state<"research" | "flow">("flow");
+  let research = $state(emptyResearch());
+  let researchActivity = $state<string | null>(null);
+  let researchId = $state<number | null>(null);
+  let report = $state<ResearchReport | null>(null);
+  let route = $state<Route>("direct");
+  let context = $state<string | null>(null);
+  let hits = $state<KnowledgeHit[]>([]);
+  let planned = $state<Planned | null>(null);
+  /** Roadmap-Aufgaben aus der Forschung, die noch gebaut werden. */
+  let queue = $state<string[]>([]);
+  let taskIndex = $state(0);
 
   // Der Ablauf plant nur lesend; Agenten ohne diese Stufe bleiben der freien
   // Sitzung vorbehalten.
@@ -77,10 +106,16 @@
     if (event.kind === "plan") {
       plan = event.text;
     } else if (event.kind === "finished") {
+      flowId = null;
+      // Große Features: nächste eingeplante Aufgabe automatisch bauen.
+      if (event.success && !stopping && planned && taskIndex + 1 < queue.length) {
+        taskIndex += 1;
+        startFlow(queue[taskIndex]);
+        return;
+      }
       result = event;
       running = false;
       stopping = false;
-      flowId = null;
     } else {
       applyEvent(view, event, toolLabel);
     }
@@ -92,23 +127,35 @@
     view = emptyView();
     plan = null;
     result = null;
+    report = null;
+    context = null;
+    hits = [];
+    planned = null;
+    queue = [];
+    taskIndex = 0;
     currentGoal = selected ? `${selected.id}: ${selected.title}` : goal.trim();
     globalThis.localStorage?.setItem(PUBLISH_KEY, String(publish));
-    const channel = new Channel<FlowEvent>();
-    channel.onmessage = onEvent;
-    const request: FlowRequest = {
-      harness,
-      workdir: workdir.trim(),
-      goal: selected ? "" : currentGoal,
-      autonomy,
-      publish,
-      task: selected?.id ?? null,
-    };
+    globalThis.localStorage?.setItem(RESEARCH_KEY, String(researchFirst));
     running = true;
     started = true;
-    view.prepare.state = "running";
+    if (researchFirst && !selected) {
+      await startResearch();
+    } else {
+      await startFlow(selected?.id ?? null);
+    }
+  }
+
+  async function startResearch() {
+    if (!harness) return;
+    stage = "research";
+    research = emptyResearch();
+    research.inventory.state = "running";
+    researchActivity = null;
+    const channel = new Channel<ResearchEvent>();
+    channel.onmessage = onResearchEvent;
+    const request: ResearchRequest = { harness, workdir: workdir.trim(), goal: currentGoal };
     try {
-      flowId = await invoke<number>("flow_start", { request, hooks: hooksConsent(), onEvent: channel });
+      researchId = await invoke<number>("research_start", { request, hooks: hooksConsent(), onEvent: channel });
     } catch (err) {
       running = false;
       started = false;
@@ -116,10 +163,83 @@
     }
   }
 
+  function onResearchEvent(event: ResearchEvent) {
+    switch (event.kind) {
+      case "activity":
+        researchActivity = event.detail ? `${toolLabel(event.tool)} ${event.detail}` : toolLabel(event.tool);
+        break;
+      case "knowledge":
+        hits = event.hits;
+        break;
+      case "report":
+        report = event.report;
+        route = event.route;
+        context = event.context;
+        break;
+      case "finished":
+        researchId = null;
+        researchActivity = null;
+        if (event.success && report && !stopping) {
+          continueAfterResearch();
+        } else {
+          result = { success: false, summary: event.summary, branch: null, commit: null, pr_url: null };
+          running = false;
+          stopping = false;
+        }
+        break;
+      default:
+        applyResearchEvent(research, event);
+    }
+  }
+
+  /** Devwerft entscheidet: klein direkt bauen, groß erst in die Roadmap. */
+  async function continueAfterResearch() {
+    if (!report) return;
+    if (route === "roadmap") {
+      try {
+        planned = await invoke<Planned>("research_plan", { repo: workdir.trim(), report, goal: currentGoal });
+        queue = planned.tasks;
+        taskIndex = 0;
+        await startFlow(queue[0]);
+      } catch (err) {
+        result = { success: false, summary: String(err), branch: null, commit: null, pr_url: null };
+        running = false;
+      }
+    } else {
+      await startFlow(null);
+    }
+  }
+
+  async function startFlow(task: string | null) {
+    if (!harness) return;
+    stage = "flow";
+    view = emptyView();
+    plan = null;
+    const channel = new Channel<FlowEvent>();
+    channel.onmessage = onEvent;
+    const request: FlowRequest = {
+      harness,
+      workdir: workdir.trim(),
+      goal: task ? "" : currentGoal,
+      autonomy,
+      publish,
+      task,
+      research: context,
+    };
+    view.prepare.state = "running";
+    try {
+      flowId = await invoke<number>("flow_start", { request, hooks: hooksConsent(), onEvent: channel });
+    } catch (err) {
+      running = false;
+      if (!report) started = false;
+      error = String(err);
+    }
+  }
+
   async function stop() {
-    if (flowId === null) return;
     stopping = true;
-    await invoke("flow_stop", { id: flowId });
+    if (researchId !== null) await invoke("research_stop", { id: researchId });
+    if (flowId !== null) await invoke("flow_stop", { id: flowId });
   }
 
   function reset() {
@@ -134,6 +254,10 @@
     result = null;
     plan = null;
     view = emptyView();
+    stage = "flow";
+    report = null;
+    planned = null;
+    queue = [];
   }
 
   async function copy(text: string) {
@@ -221,6 +345,13 @@
         </select>
       </label>
     </div>
+    {#if !selected}
+      <label class="toggle research-toggle">
+        <input type="checkbox" bind:checked={researchFirst} />
+        Erst erforschen, was nötig ist: Bibliotheken, Skills, Fachleute und Teilaufgaben. Große Features plant Devwerft in die Roadmap ein.
+      </label>
+      {#if researchFirst}<LudmanagerConnect />{/if}
+    {/if}
     <div class="actions">
       <label class="toggle">
         <input type="checkbox" bind:checked={publish} />
@@ -229,6 +360,7 @@
       <button class="ui-btn primary" disabled={!canStart} onclick={start}>Feature bauen</button>
     </div>
     <ol class="preview ui-muted" aria-label="Ablauf">
+      {#if researchFirst && !selected}<li><span class="num">0</span>Forschen</li>{/if}
       {#each PHASES as p, i}
         <li><span class="num">{i + 1}</span>{p.title}</li>
       {/each}
@@ -241,10 +373,43 @@
       <p>{currentGoal}</p>
     </div>
     <span class="ui-badge {result ? (result.success ? 'ui-ok' : 'ui-err') : 'ui-neutral'}">
-      {result ? (result.success ? "Fertig" : "Angehalten") : `${doneCount} von ${PHASES.length}`}
+      {result
+        ? result.success ? "Fertig" : "Angehalten"
+        : stage === "research" ? "Forscht"
+        : queue.length > 1 ? `Aufgabe ${taskIndex + 1} von ${queue.length} · ${doneCount} von ${PHASES.length}`
+        : `${doneCount} von ${PHASES.length}`}
     </span>
   </section>
 
+  {#if stage === "research"}
+    <ol class="steps" aria-live="polite" aria-label="Forschung">
+      {#each RESEARCH_STEPS as s}
+        {@const r = research[s.id]}
+        <li class="step {r.state}">
+          <span class="dot" aria-hidden="true">
+            {#if r.state === "done"}✓{:else if r.state === "failed"}✕{:else if r.state === "skipped"}–{:else if r.state === "running"}<span class="spin"></span>{/if}
+          </span>
+          <div class="body">
+            <div class="title"><strong>{s.title}</strong></div>
+            {#if r.detail}
+              <p class="detail" class:err={r.state === "failed"}>{r.detail}</p>
+            {:else if r.state === "waiting"}
+              <p class="detail ui-muted">{s.hint}</p>
+            {/if}
+            {#if r.state === "running" && s.id === "explore" && researchActivity}
+              <p class="activity ui-muted">{researchActivity}</p>
+            {/if}
+          </div>
+        </li>
+      {/each}
+    </ol>
+  {/if}
+
+  {#if report}
+    <ResearchResult {report} {route} {hits} planned={planned?.tasks ?? null} />
+  {/if}
+
+  {#if stage === "flow"}
   <ol class="steps" aria-live="polite">
     {#each PHASES as p}
       {@const s = view[p.id]}
@@ -284,10 +449,15 @@
       </li>
     {/each}
   </ol>
+  {/if}
 
   {#if result}
     <section class="result ui-card" class:bad={!result.success}>
-      <h2>{result.success ? "Das Feature ist fertig und geprüft." : "Der Ablauf hat angehalten."}</h2>
+      <h2>
+        {result.success
+          ? queue.length > 1 ? `Alle ${queue.length} Aufgaben aus der Roadmap sind fertig und geprüft.` : "Das Feature ist fertig und geprüft."
+          : "Der Ablauf hat angehalten."}
+      </h2>
       <p class="summary">{result.summary || "Keine Zusammenfassung."}</p>
       <dl>
         {#if result.branch}<dt>Branch</dt><dd><code>{result.branch}</code></dd>{/if}
@@ -320,6 +490,9 @@
   .field textarea { font-size: 14px; color: inherit; resize: vertical; min-height: 76px; }
   .field.wide { grid-column: 1 / -1; }
   .actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 4px; }
+  .research-toggle { margin: 0; font-size: 13px; line-height: 1.4; align-items: flex-start; }
+  .research-toggle input { margin-top: 3px; }
+  .step.skipped { opacity: 0.7; }
   .toggle { margin-right: auto; display: flex; gap: 8px; align-items: center; font-size: 13px; }
   .preview { display: flex; flex-wrap: wrap; gap: 6px 14px; list-style: none; padding: 12px 0 0; margin: 0; border-top: 1px solid #f4f4f5; font-size: 12px; }
   .preview li { display: flex; align-items: center; gap: 6px; }

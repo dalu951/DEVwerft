@@ -159,7 +159,7 @@
     <h1>Sitzungen</h1>
     <p class="ui-muted">
       {mode === "flow"
-        ? "Beschreibe ein Feature. Devwerft plant, testet, setzt um, prüft und übergibt es."
+        ? "Beschreibe ein Feature. Devwerft erforscht, was nötig ist, plant, testet, setzt um, prüft und übergibt es."
         : mode === "parallel"
           ? "Mehrere Agenten gleichzeitig, jeder auf seinem eigenen Branch. Fertiges übernimmst du mit einem Klick."
           : "Arbeite frei mit dem Agenten. Er plant, testet, prüft und fasst zusammen."}
