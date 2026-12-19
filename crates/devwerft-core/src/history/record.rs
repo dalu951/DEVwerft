@@ -1,0 +1,221 @@
+//! Eine Sitzung, wie sie im Verlauf steht: Aufträge, Antworten, Arbeitsschritte
+//! und Ergebnisse, dazu Agent, Modell, Kosten und Tokens.
+
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+use crate::harness::{HarnessKind, SessionEvent, Tokens};
+
+/// Längster Titel in der Verlaufsliste.
+const MAX_TITLE: usize = 90;
+/// Mehr Einträge hebt der Verlauf je Sitzung nicht auf. Ältere Arbeitsschritte
+/// fallen zuerst weg, Aufträge und Ergebnisse bleiben.
+const MAX_ENTRIES: usize = 1500;
+
+/// Ein Eintrag im Verlauf. Gleiche Form wie in der Oberfläche.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "kebab-case")]
+pub enum Entry {
+    Task {
+        text: String,
+    },
+    Text {
+        text: String,
+    },
+    Tool {
+        name: String,
+        detail: String,
+        failed: bool,
+    },
+    Notice {
+        text: String,
+    },
+    Result {
+        success: bool,
+        summary: String,
+        cost: Option<f64>,
+        #[serde(default)]
+        tokens: Option<Tokens>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum SessionStatus {
+    Running,
+    Done,
+    Failed,
+    /// Lief noch, als Devwerft beendet wurde.
+    Interrupted,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SessionRecord {
+    pub id: String,
+    pub project: PathBuf,
+    pub harness: HarnessKind,
+    pub model: Option<String>,
+    pub title: String,
+    /// Unix-Zeit in Sekunden.
+    pub started_at: i64,
+    pub updated_at: i64,
+    /// ID der Unterhaltung beim Agenten, zum Fortsetzen.
+    pub resume_id: Option<String>,
+    pub status: SessionStatus,
+    pub cost_usd: Option<f64>,
+    pub tokens: Option<Tokens>,
+    pub entries: Vec<Entry>,
+}
+
+/// Kurzform für die Verlaufsliste, ohne Einträge.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SessionSummary {
+    pub id: String,
+    pub project: PathBuf,
+    pub harness: HarnessKind,
+    pub model: Option<String>,
+    pub title: String,
+    pub started_at: i64,
+    pub updated_at: i64,
+    pub status: SessionStatus,
+    pub cost_usd: Option<f64>,
+    pub tokens: Option<Tokens>,
+    /// Anzahl der Aufträge in dieser Sitzung.
+    pub turns: usize,
+    pub can_resume: bool,
+}
+
+impl SessionRecord {
+    pub fn new(id: &str, project: PathBuf, harness: HarnessKind, now: i64) -> Self {
+        Self {
+            id: id.to_string(),
+            project,
+            harness,
+            model: None,
+            title: String::new(),
+            started_at: now,
+            updated_at: now,
+            resume_id: None,
+            status: SessionStatus::Running,
+            cost_usd: None,
+            tokens: None,
+            entries: Vec::new(),
+        }
+    }
+
+    /// Ein neuer Auftrag (der erste oder eine Nachfrage).
+    pub fn begin_turn(&mut self, task: &str, now: i64) {
+        if self.title.is_empty() {
+            self.title = title_of(task);
+        }
+        self.entries.push(Entry::Task {
+            text: task.to_string(),
+        });
+        self.status = SessionStatus::Running;
+        self.updated_at = now;
+    }
+
+    /// Nimmt ein Ereignis des Agenten auf.
+    pub fn apply(&mut self, event: &SessionEvent, now: i64) {
+        self.updated_at = now;
+        match event {
+            SessionEvent::Started { session_id, model } => {
+                if !session_id.is_empty() {
+                    self.resume_id = Some(session_id.clone());
+                }
+                if let Some(model) = model.as_ref().filter(|m| !m.is_empty()) {
+                    self.model = Some(model.clone());
+                }
+            }
+            SessionEvent::Text { text } => self.push(Entry::Text { text: text.clone() }),
+            SessionEvent::Tool { name, detail } => self.push(Entry::Tool {
+                name: name.clone(),
+                detail: detail.clone(),
+                failed: false,
+            }),
+            SessionEvent::ToolFailed => {
+                if let Some(Entry::Tool { failed, .. }) = self
+                    .entries
+                    .iter_mut()
+                    .rev()
+                    .find(|e| matches!(e, Entry::Tool { .. }))
+                {
+                    *failed = true;
+                }
+            }
+            SessionEvent::Notice { message } => self.push(Entry::Notice {
+                text: message.clone(),
+            }),
+            SessionEvent::Finished {
+                success,
+                summary,
+                session_id,
+                cost_usd,
+                tokens,
+            } => {
+                if let Some(id) = session_id.as_ref().filter(|id| !id.is_empty()) {
+                    self.resume_id = Some(id.clone());
+                }
+                if let Some(cost) = cost_usd {
+                    *self.cost_usd.get_or_insert(0.0) += cost;
+                }
+                if let Some(tokens) = tokens {
+                    let total = self.tokens.get_or_insert_default();
+                    total.input += tokens.input;
+                    total.output += tokens.output;
+                }
+                self.status = if *success {
+                    SessionStatus::Done
+                } else {
+                    SessionStatus::Failed
+                };
+                self.push(Entry::Result {
+                    success: *success,
+                    summary: summary.clone(),
+                    cost: *cost_usd,
+                    tokens: *tokens,
+                });
+            }
+        }
+    }
+
+    pub fn summary(&self) -> SessionSummary {
+        SessionSummary {
+            id: self.id.clone(),
+            project: self.project.clone(),
+            harness: self.harness,
+            model: self.model.clone(),
+            title: self.title.clone(),
+            started_at: self.started_at,
+            updated_at: self.updated_at,
+            status: self.status,
+            cost_usd: self.cost_usd,
+            tokens: self.tokens,
+            turns: self
+                .entries
+                .iter()
+                .filter(|e| matches!(e, Entry::Task { .. }))
+                .count(),
+            can_resume: self.resume_id.is_some(),
+        }
+    }
+
+    fn push(&mut self, entry: Entry) {
+        self.entries.push(entry);
+        if self.entries.len() > MAX_ENTRIES {
+            // Zuerst alte Arbeitsschritte und Hinweise opfern.
+            let drop = self
+                .entries
+                .iter()
+                .position(|e| matches!(e, Entry::Tool { .. } | Entry::Notice { .. }))
+                .unwrap_or(0);
+            self.entries.remove(drop);
+        }
+    }
+}
+
+fn title_of(task: &str) -> String {
+    let line = task.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+    crate::harness::shorten(line.trim(), MAX_TITLE)
+}
