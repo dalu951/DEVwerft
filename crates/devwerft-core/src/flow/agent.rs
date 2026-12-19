@@ -89,6 +89,7 @@ impl Agent for HarnessAgent {
                 self.autonomy
             },
             resume: self.session_id.clone(),
+            ask: false,
         };
         let command =
             build_command_with(&request, &self.env).map_err(|e| FlowError::Agent(e.to_string()))?;

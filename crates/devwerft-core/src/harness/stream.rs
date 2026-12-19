@@ -4,10 +4,13 @@
 //! haben je ein eigenes (ADR-0017). Unbekanntes wird übersprungen, damit neue
 //! Felder oder Ereignistypen die App nicht brechen.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 const MAX_DETAIL: usize = 120;
+/// Bei Freigaben zeigt Devwerft mehr vom Befehl, damit man weiß, was man erlaubt.
+const MAX_APPROVAL_DETAIL: usize = 600;
+const MAX_PLAN: usize = 4000;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
@@ -30,7 +33,62 @@ pub enum SessionEvent {
         session_id: Option<String>,
         cost_usd: Option<f64>,
     },
+    /// Der Agent wartet auf eine Freigabe, z. B. für einen Befehl (ADR-0026).
+    Approval {
+        request_id: String,
+        tool: String,
+        /// Befehl, Pfad oder Plan, um den es geht.
+        detail: String,
+        /// Kurze Begründung des Agenten, falls vorhanden.
+        reason: Option<String>,
+    },
+    /// Der Agent stellt eine oder mehrere Fragen mit Antwortmöglichkeiten.
+    Question {
+        request_id: String,
+        questions: Vec<Question>,
+    },
+    /// Eine Freigabe oder Frage ist erledigt: beantwortet (am Desktop oder
+    /// auf dem Handy) oder vom Agenten zurückgezogen.
+    Answered { request_id: String, summary: String },
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Question {
+    pub question: String,
+    /// Kurzes Stichwort, z. B. „Datenbank“.
+    #[serde(default)]
+    pub header: String,
+    #[serde(default)]
+    pub options: Vec<QuestionOption>,
+    #[serde(default, rename = "multiSelect", alias = "multi_select")]
+    pub multi_select: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuestionOption {
+    pub label: String,
+    #[serde(default)]
+    pub description: String,
+}
+
+/// Eine offene Anfrage des Agenten mit ihrer vollständigen Eingabe. Die
+/// Eingabe bleibt auf dem Desktop: Sie wird für die Antwort gebraucht, aber
+/// nie an Oberfläche oder Handy geschickt (sie kann ganze Dateien enthalten).
+#[derive(Debug, Clone, PartialEq)]
+pub struct OpenRequest {
+    pub request_id: String,
+    pub tool: String,
+    pub input: Value,
+}
+
+impl OpenRequest {
+    pub fn is_question(&self) -> bool {
+        self.tool == QUESTION_TOOL
+    }
+}
+
+/// Werkzeug, mit dem Claude Code Fragen stellt.
+pub const QUESTION_TOOL: &str = "AskUserQuestion";
 
 /// Welches Ausgabeformat ein Harness schreibt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -60,6 +118,8 @@ pub struct StreamParser {
     pending: String,
     cost_usd: f64,
     error: Option<String>,
+    /// Neue Anfragen seit dem letzten [`StreamParser::take_requests`].
+    requests: Vec<OpenRequest>,
 }
 
 impl StreamParser {
@@ -81,7 +141,7 @@ impl StreamParser {
             }];
         };
         let events = match self.format {
-            StreamFormat::Claude => claude_line(&value),
+            StreamFormat::Claude => self.claude_line(&value),
             StreamFormat::Codex => self.codex_line(&value),
             StreamFormat::Kimi => self.kimi_line(&value),
             StreamFormat::OpenCode => self.opencode_line(&value),
@@ -130,6 +190,65 @@ impl StreamParser {
             cost_usd: (self.cost_usd > 0.0).then_some(self.cost_usd),
         });
         events
+    }
+
+    /// Anfragen, die seit dem letzten Aufruf dazugekommen sind, mit ihrer
+    /// vollständigen Eingabe (siehe [`OpenRequest`]).
+    pub fn take_requests(&mut self) -> Vec<OpenRequest> {
+        std::mem::take(&mut self.requests)
+    }
+
+    // ---------- Claude Code / Qwen Code ----------
+
+    fn claude_line(&mut self, value: &Value) -> Vec<SessionEvent> {
+        match value.get("type").and_then(Value::as_str) {
+            Some("control_request") => self.control_request(value).into_iter().collect(),
+            Some("control_cancel_request") => str_field(value, "request_id")
+                .map(|request_id| SessionEvent::Answered {
+                    request_id,
+                    summary: "Vom Agenten zurückgezogen".into(),
+                })
+                .into_iter()
+                .collect(),
+            _ => claude_line(value),
+        }
+    }
+
+    /// `can_use_tool` aus dem Steuerprotokoll: Freigabe oder Frage.
+    fn control_request(&mut self, value: &Value) -> Option<SessionEvent> {
+        let request_id = str_field(value, "request_id")?;
+        let request = value.get("request")?;
+        if request.get("subtype").and_then(Value::as_str) != Some("can_use_tool") {
+            return None;
+        }
+        let tool = str_field(request, "tool_name").unwrap_or_else(|| "Werkzeug".into());
+        let input = request.get("input").cloned().unwrap_or(Value::Null);
+        let event = if tool == QUESTION_TOOL {
+            let questions: Vec<Question> = input
+                .get("questions")
+                .cloned()
+                .and_then(|q| serde_json::from_value(q).ok())
+                .unwrap_or_default();
+            SessionEvent::Question {
+                request_id: request_id.clone(),
+                questions,
+            }
+        } else {
+            SessionEvent::Approval {
+                request_id: request_id.clone(),
+                tool: tool.clone(),
+                detail: approval_detail(&tool, &input),
+                reason: str_field(request, "decision_reason")
+                    .or_else(|| str_field(request, "description"))
+                    .map(|r| shorten(&r, 300)),
+            }
+        };
+        self.requests.push(OpenRequest {
+            request_id,
+            tool,
+            input,
+        });
+        Some(event)
     }
 
     fn start_once(&mut self, session_id: &str, model: Option<String>) -> Option<SessionEvent> {
@@ -543,6 +662,8 @@ fn assistant_block(block: &Value) -> Option<SessionEvent> {
                 text: text.to_string(),
             })
         }
+        // Fragen erscheinen als eigene Karte (ADR-0026), nicht als Arbeitsschritt.
+        Some("tool_use") if str_field(block, "name").as_deref() == Some(QUESTION_TOOL) => None,
         Some("tool_use") => Some(SessionEvent::Tool {
             name: str_field(block, "name").unwrap_or_else(|| "Werkzeug".into()),
             detail: block.get("input").map(tool_detail).unwrap_or_default(),
@@ -551,8 +672,30 @@ fn assistant_block(block: &Value) -> Option<SessionEvent> {
     }
 }
 
+/// Was bei einer Freigabe gezeigt wird: beim Plan der Plan, sonst Befehl
+/// oder Pfad in längerer Form als im Verlauf.
+fn approval_detail(tool: &str, input: &Value) -> String {
+    if tool == "ExitPlanMode"
+        && let Some(plan) = input.get("plan").and_then(Value::as_str)
+    {
+        let plan = plan.trim();
+        return if plan.chars().count() > MAX_PLAN {
+            let mut cut: String = plan.chars().take(MAX_PLAN).collect();
+            cut.push('…');
+            cut
+        } else {
+            plan.to_string()
+        };
+    }
+    detail_from(input, MAX_APPROVAL_DETAIL)
+}
+
 /// Das aussagekräftigste Feld der Werkzeug-Eingabe, z. B. Pfad oder Befehl.
 fn tool_detail(input: &Value) -> String {
+    detail_from(input, MAX_DETAIL)
+}
+
+fn detail_from(input: &Value, max: usize) -> String {
     const KEYS: [&str; 11] = [
         "command",
         "file_path",
@@ -568,7 +711,7 @@ fn tool_detail(input: &Value) -> String {
     ];
     KEYS.iter()
         .find_map(|k| input.get(*k).and_then(Value::as_str))
-        .map(|s| shorten(s, MAX_DETAIL))
+        .map(|s| shorten(s, max))
         .unwrap_or_default()
 }
 

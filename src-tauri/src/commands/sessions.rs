@@ -1,23 +1,25 @@
-use std::collections::HashMap;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
-
 use std::path::Path;
+use std::sync::Arc;
 
 use devwerft_core::ecc::{Readiness, Setup, SystemRunner};
 use devwerft_core::harness::{
-    HarnessKind, SessionEvent, SessionProcess, SessionRequest, build_command_with,
+    Answer, HarnessKind, SessionEvent, SessionProcess, SessionRequest, build_command_with,
 };
 use tauri::ipc::Channel;
 use tauri::{Manager, State};
 
 use super::blocking;
 
-/// Laufende Agenten-Sitzungen, nach ID.
-#[derive(Default)]
+/// Laufende Agenten-Sitzungen, nach ID. Das Handy greift über
+/// [`super::link::SessionFeed`] auf dieselbe Liste zu, um zu antworten.
 pub struct Sessions {
-    next: AtomicU64,
-    running: Mutex<HashMap<u64, SessionProcess>>,
+    running: super::link::SessionMap,
+}
+
+impl Sessions {
+    pub fn new(running: super::link::SessionMap) -> Self {
+        Self { running }
+    }
 }
 
 /// Startet eine Sitzung. Fehlt die Einrichtung, holt Devwerft sie vorher
@@ -47,25 +49,19 @@ pub async fn session_start(
     })
     .await?;
 
-    let id = sessions.next.fetch_add(1, Ordering::Relaxed);
     // Das gekoppelte Handy sieht dieselben Ereignisse (ADR-0015).
-    let feed = app
-        .state::<std::sync::Arc<super::link::SessionFeed>>()
-        .inner()
-        .clone();
+    let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
+    let id = feed.next_id();
     feed.started(id, &request.task);
     // Für Startseite und Seitenleiste: wer arbeitet gerade in welchem Projekt.
-    let agents = app
-        .state::<std::sync::Arc<super::projects::Agents>>()
-        .inner()
-        .clone();
+    let agents = app.state::<Arc<super::projects::Agents>>().inner().clone();
     let key = format!("session-{id}");
     // Arbeitet der Agent in einer Arbeitskopie (ADR-0019), zählt er zum Projekt.
     let project_dir = devwerft_core::git::Repo::open(&request.workdir)
         .and_then(|repo| repo.main_root())
         .unwrap_or_else(|_| request.workdir.clone());
     agents.started(key.clone(), "session", project_dir, &request.task);
-    let tracker = std::sync::Arc::clone(&agents);
+    let tracker = Arc::clone(&agents);
     let process = SessionProcess::start_command(&command, move |event| {
         feed.publish(id, &event);
         if matches!(event, SessionEvent::Finished { .. }) {
@@ -88,6 +84,17 @@ pub async fn session_start(
     running.retain(|_, p| p.is_running());
     running.insert(id, process);
     Ok(id)
+}
+
+/// Beantwortet eine Freigabe oder Frage des Agenten (ADR-0026).
+#[tauri::command]
+pub fn session_answer(
+    id: u64,
+    request: String,
+    answer: Answer,
+    feed: State<'_, Arc<super::link::SessionFeed>>,
+) -> Result<(), String> {
+    feed.answer(id, &request, &answer)
 }
 
 #[tauri::command]

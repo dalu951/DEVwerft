@@ -7,6 +7,7 @@
     fitAutonomy,
     hooksConsent,
     toolLabel,
+    type Answer,
     type Autonomy,
     type HarnessInfo,
     type HarnessKind,
@@ -15,6 +16,7 @@
   } from "$lib/harness";
   import FeatureFlow from "$lib/components/flow/FeatureFlow.svelte";
   import ParallelAgents from "$lib/components/ParallelAgents.svelte";
+  import AgentRequest from "$lib/components/AgentRequest.svelte";
   import type { ProjectView } from "$lib/projects.svelte";
 
   // Agenten arbeiten immer im gewählten Projekt (ADR-0016).
@@ -26,9 +28,11 @@
     | { type: "text"; text: string }
     | { type: "tool"; name: string; detail: string; failed: boolean }
     | { type: "notice"; text: string }
+    | { type: "request"; event: Extract<SessionEvent, { kind: "approval" } | { kind: "question" }>; answered: string | null }
     | { type: "result"; success: boolean; summary: string; cost: number | null };
 
   const MODE_KEY = "devwerft.sessions.mode";
+  const ASK_KEY = "devwerft.sessions.ask";
 
   type Mode = "flow" | "free" | "parallel";
   const storedMode = globalThis.localStorage?.getItem(MODE_KEY);
@@ -41,6 +45,11 @@
   let harness = $state<HarnessKind | null>(null);
   let autonomy = $state<Autonomy>("careful");
   let task = $state("");
+  // Rückfragen live (ADR-0026): standardmäßig an, abschaltbar.
+  let ask = $state(globalThis.localStorage?.getItem(ASK_KEY) !== "false");
+  $effect(() => {
+    globalThis.localStorage?.setItem(ASK_KEY, String(ask));
+  });
 
   let entries = $state<Entry[]>([]);
   let running = $state(false);
@@ -57,6 +66,7 @@
     const fitted = fitAutonomy(current, autonomy);
     if (fitted !== autonomy) autonomy = fitted;
   });
+  const waiting = $derived(entries.some((e) => e.type === "request" && e.answered === null));
   const canStart = $derived(
     !running && !starting && harness !== null && workdir.trim() !== "" && task.trim() !== "",
   );
@@ -89,7 +99,18 @@
       case "notice":
         entries.push({ type: "notice", text: event.message });
         break;
+      case "approval":
+      case "question":
+        entries.push({ type: "request", event, answered: null });
+        break;
+      case "answered": {
+        const open = entries.find((e) => e.type === "request" && e.event.request_id === event.request_id);
+        if (open && open.type === "request") open.answered = event.summary;
+        break;
+      }
       case "finished":
+        // Was beim Ende noch offen war, hat sich erledigt.
+        for (const e of entries) if (e.type === "request" && e.answered === null) e.answered = "Nicht mehr nötig";
         sessionId = event.session_id ?? sessionId;
         entries.push({
           type: "result",
@@ -123,6 +144,7 @@
       task: text,
       autonomy,
       resume: followUp ? sessionId : null,
+      ask: ask && (current?.live_questions ?? false),
     };
     try {
       running = true;
@@ -138,6 +160,11 @@
     } finally {
       starting = false;
     }
+  }
+
+  async function answer(requestId: string, value: Answer) {
+    if (processId === null) throw new Error("Die Sitzung läuft nicht mehr.");
+    await invoke("session_answer", { id: processId, request: requestId, answer: value });
   }
 
   async function stop() {
@@ -214,6 +241,15 @@
       </select>
       {#if autonomyHint(current)}<span class="hint-small">{autonomyHint(current)}</span>{/if}
     </label>
+    {#if current?.live_questions}
+      <label class="ask">
+        <input type="checkbox" bind:checked={ask} disabled={running} />
+        <span>
+          <strong>Rückfragen an mich</strong>
+          <span class="hint-small">Statt still abzulehnen, fragt der Agent nach. Antworten geht auch auf dem gekoppelten Handy.</span>
+        </span>
+      </label>
+    {/if}
   </section>
 
   {#if entries.length > 0}
@@ -231,6 +267,8 @@
           </div>
         {:else if entry.type === "notice"}
           <p class="notice ui-muted">{entry.text}</p>
+        {:else if entry.type === "request"}
+          <AgentRequest request={entry.event} answered={entry.answered} onanswer={(a) => answer(entry.event.request_id, a)} />
         {:else}
           <div class="result ui-card" class:bad={!entry.success}>
             <span class="ui-badge {entry.success ? 'ui-ok' : 'ui-err'}">
@@ -243,7 +281,9 @@
           </div>
         {/if}
       {/each}
-      {#if running}
+      {#if running && waiting}
+        <p class="ui-muted working">Wartet auf deine Antwort …</p>
+      {:else if running}
         <p class="ui-muted working">Der Agent arbeitet …</p>
       {/if}
     </section>
@@ -289,6 +329,9 @@
   .setup { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 16px; }
   .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #71717a; }
   .hint-small { font-size: 11px; color: #a1a1aa; }
+  .ask { grid-column: 1 / -1; display: flex; gap: 10px; align-items: flex-start; font-size: 13px; cursor: pointer; }
+  .ask span { display: grid; gap: 2px; }
+  .ask input { margin-top: 3px; }
   .feed { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; max-height: 45vh; overflow-y: auto; padding-right: 4px; }
   .task { align-self: flex-end; max-width: 80%; background: #18181b; color: #fff; padding: 10px 14px; border-radius: 14px 14px 4px 14px; white-space: pre-wrap; }
   .text { line-height: 1.55; white-space: pre-wrap; }

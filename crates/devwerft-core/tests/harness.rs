@@ -17,6 +17,7 @@ fn request(kind: HarnessKind, autonomy: Autonomy) -> SessionRequest {
         task: "Füge eine Funktion add hinzu".into(),
         autonomy,
         resume: None,
+        ask: false,
     }
 }
 
