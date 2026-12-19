@@ -136,6 +136,8 @@ export async function runIn(path: string, task: string, harness: HarnessKind, au
     task,
     autonomy,
     resume: followUp ? run.sessionId : null,
+    // Parallele Agenten zeigen noch keine Rückfragen (ADR-0026).
+    ask: false,
   };
   try {
     run.processId = await invoke<number>("session_start", { request, hooks: hooksConsent(), onEvent: channel });

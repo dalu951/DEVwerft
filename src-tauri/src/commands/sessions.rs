@@ -1,12 +1,11 @@
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
-
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::Mutex;
 
 use devwerft_core::ecc::{Readiness, Setup, SystemRunner};
 use devwerft_core::harness::{
-    HarnessKind, SessionEvent, SessionProcess, SessionRequest, build_command_with,
+    Answer, HarnessKind, SessionEvent, SessionProcess, SessionRequest, build_command_with,
 };
 use devwerft_core::history::{HistoryStore, SessionRecord, is_valid_id};
 use tauri::ipc::Channel;
@@ -15,11 +14,10 @@ use tauri::{Manager, State};
 use super::blocking;
 use super::history::{history_dir, now, record_usage, usage_file};
 
-/// Laufende Agenten-Sitzungen, nach ID.
-#[derive(Default)]
+/// Laufende Agenten-Sitzungen, nach ID. Das Handy greift über
+/// [`super::link::SessionFeed`] auf dieselbe Liste zu, um zu antworten.
 pub struct Sessions {
-    next: AtomicU64,
-    running: Mutex<HashMap<u64, SessionProcess>>,
+    running: super::link::SessionMap,
     /// Sitzungen mit Verlauf, die gerade laufen, nach Verlaufs-ID. Die
     /// Oberfläche kann sich nach einem Ansichtswechsel wieder anhängen.
     live: Mutex<HashMap<String, Arc<Mutex<Live>>>>,
@@ -34,6 +32,13 @@ struct Live {
 }
 
 impl Sessions {
+    pub fn new(running: super::link::SessionMap) -> Self {
+        Self {
+            running,
+            live: Mutex::new(HashMap::new()),
+        }
+    }
+
     /// Verlaufs-IDs der Sitzungen, die gerade laufen.
     pub fn live_ids(&self) -> Vec<String> {
         self.live
@@ -80,7 +85,9 @@ pub async fn session_start(
     })
     .await?;
 
-    let id = sessions.next.fetch_add(1, Ordering::Relaxed);
+    // Das gekoppelte Handy sieht dieselben Ereignisse (ADR-0015).
+    let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
+    let id = feed.next_id();
     // Verlauf: vorhandene Sitzung fortsetzen oder neu anlegen.
     let store = HistoryStore::new(&history_dir(&app)?);
     let ledger = usage_file(&app)?;
@@ -114,8 +121,6 @@ pub async fn session_start(
         None => None,
     };
 
-    // Das gekoppelte Handy sieht dieselben Ereignisse (ADR-0015).
-    let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
     feed.started(id, &request.task);
     // Für Startseite und Seitenleiste: wer arbeitet gerade in welchem Projekt.
     let agents = app.state::<Arc<super::projects::Agents>>().inner().clone();
@@ -196,6 +201,17 @@ pub async fn session_start(
     running.retain(|_, p| p.is_running());
     running.insert(id, process);
     Ok(id)
+}
+
+/// Beantwortet eine Freigabe oder Frage des Agenten (ADR-0026).
+#[tauri::command]
+pub fn session_answer(
+    id: u64,
+    request: String,
+    answer: Answer,
+    feed: State<'_, Arc<super::link::SessionFeed>>,
+) -> Result<(), String> {
+    feed.answer(id, &request, &answer)
 }
 
 /// Hängt die Oberfläche wieder an eine laufende Sitzung an, z. B. nach einem

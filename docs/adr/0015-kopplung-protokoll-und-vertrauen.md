@@ -19,5 +19,6 @@
     sehen nur verschlüsselte Pakete. Ein eigener Relay ist später einstellbar.
   - Der Endpunkt startet erst beim ersten Koppeln oder beim App-Start, wenn schon ein Gerät
     gekoppelt ist.
-- **Folgen:** Kein Konto, kein Server, keine Telemetrie. Das Handy kann vorerst nur zusehen;
+- **Folgen:** Kein Konto, kein Server, keine Telemetrie. Seit ADR-0026 beantwortet das Handy auch
+  Rückfragen und Freigaben;
   Aufgaben vom Handy starten folgt als eigene Protokollversion.

@@ -13,6 +13,8 @@ export type Entry =
   | { type: "text"; text: string }
   | { type: "tool"; name: string; detail: string; failed: boolean }
   | { type: "notice"; text: string }
+  /** Freigabe oder Frage des Agenten mit Antwort (ADR-0026). */
+  | { type: "request"; event: SessionEvent; answered: string | null }
   | { type: "result"; success: boolean; summary: string; cost: number | null; tokens: Tokens | null };
 
 export type SessionStatus = "running" | "done" | "failed" | "interrupted";

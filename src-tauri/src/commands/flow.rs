@@ -2,7 +2,7 @@
 //! meldet Fortschritt über einen Kanal an die Oberfläche.
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use devwerft_core::care::SystemDirRunner;
@@ -22,7 +22,6 @@ use super::sessions::ensure_ready;
 /// Laufende Abläufe mit ihrem Anhalte-Schalter.
 #[derive(Default)]
 pub struct Flows {
-    next: AtomicU64,
     running: Mutex<HashMap<u64, Arc<AtomicBool>>>,
 }
 
@@ -63,7 +62,9 @@ pub fn flow_start(
     // Eigenes Modell-Backend wie bei Sitzungen (ADR-0014).
     let env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
     let cancel = Arc::new(AtomicBool::new(false));
-    let id = flows.next.fetch_add(1, Ordering::Relaxed);
+    // Das gekoppelte Handy sieht Fortschritt und Ergebnis (ADR-0026).
+    let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
+    let id = feed.next_id();
     flows
         .running
         .lock()
@@ -75,13 +76,19 @@ pub fn flow_start(
     let key = format!("flow-{id}");
     let task = request.task.clone().unwrap_or_else(|| request.goal.clone());
     agents.started(key.clone(), "flow", request.workdir.clone(), &task);
+    feed.started_flow(id, &task);
 
     std::thread::spawn(move || {
         let usage = Usage {
             ledger,
             model: profile_model,
         };
-        run(request, env, hooks, &accounts, &usage, &cancel, &on_event);
+        // Oberfläche und gekoppeltes Handy bekommen dieselben Meldungen.
+        let emit = |event: FlowEvent| {
+            feed.publish_flow(id, &event);
+            let _ = on_event.send(event);
+        };
+        run(request, env, hooks, &accounts, &usage, &cancel, &emit);
         agents.finished(&key);
         if let Ok(mut running) = app.state::<Flows>().running.lock() {
             running.remove(&id);
@@ -112,11 +119,8 @@ fn run(
     accounts: &std::path::Path,
     usage: &Usage,
     cancel: &Arc<AtomicBool>,
-    events: &Channel<FlowEvent>,
+    send: &dyn Fn(FlowEvent),
 ) {
-    let send = |event: FlowEvent| {
-        let _ = events.send(event);
-    };
     let fail = |message: String| {
         send(FlowEvent::Phase {
             phase: Phase::Prepare,

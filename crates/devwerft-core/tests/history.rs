@@ -309,3 +309,51 @@ fn ohne_verbrauchsdatei_ist_alles_null() {
     assert_eq!(summary.total.runs, 0);
     assert!(summary.by_model.is_empty());
 }
+
+#[test]
+fn rueckfragen_bleiben_im_verlauf_mit_antwort() {
+    let mut record = sample("r", "/p", 1);
+    let approval = SessionEvent::Approval {
+        request_id: "a".into(),
+        tool: "Bash".into(),
+        detail: "npm test".into(),
+        reason: None,
+    };
+    let question = SessionEvent::Question {
+        request_id: "q".into(),
+        questions: vec![],
+    };
+    record.apply(&approval, 2);
+    record.apply(&question, 2);
+    record.apply(
+        &SessionEvent::Answered {
+            request_id: "a".into(),
+            summary: "Erlaubt".into(),
+        },
+        3,
+    );
+    // Unbekannte oder doppelte Antworten ändern nichts.
+    record.apply(
+        &SessionEvent::Answered {
+            request_id: "a".into(),
+            summary: "Abgelehnt".into(),
+        },
+        3,
+    );
+    assert_eq!(
+        record.entries[1],
+        Entry::Request {
+            event: approval,
+            answered: Some("Erlaubt".into())
+        }
+    );
+    record.apply(&finished(true, None, None), 4);
+    assert!(
+        matches!(&record.entries[2], Entry::Request { answered: Some(a), .. } if a == "Nicht mehr nötig")
+    );
+
+    // Übersteht Speichern und Laden.
+    let json = serde_json::to_string(&record).unwrap();
+    let back: SessionRecord = serde_json::from_str(&json).unwrap();
+    assert_eq!(back.entries, record.entries);
+}
