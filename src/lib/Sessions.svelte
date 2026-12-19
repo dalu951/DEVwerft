@@ -14,6 +14,7 @@
     type SessionRequest,
   } from "$lib/harness";
   import FeatureFlow from "$lib/components/flow/FeatureFlow.svelte";
+  import ParallelAgents from "$lib/components/ParallelAgents.svelte";
   import type { ProjectView } from "$lib/projects.svelte";
 
   // Agenten arbeiten immer im gewählten Projekt (ADR-0016).
@@ -29,7 +30,9 @@
 
   const MODE_KEY = "devwerft.sessions.mode";
 
-  let mode = $state<"flow" | "free">(globalThis.localStorage?.getItem(MODE_KEY) === "free" ? "free" : "flow");
+  type Mode = "flow" | "free" | "parallel";
+  const storedMode = globalThis.localStorage?.getItem(MODE_KEY);
+  let mode = $state<Mode>(storedMode === "free" || storedMode === "parallel" ? storedMode : "flow");
   $effect(() => {
     globalThis.localStorage?.setItem(MODE_KEY, mode);
   });
@@ -157,7 +160,9 @@
     <p class="ui-muted">
       {mode === "flow"
         ? "Beschreibe ein Feature. Devwerft plant, testet, setzt um, prüft und übergibt es."
-        : "Arbeite frei mit dem Agenten. Er plant, testet, prüft und fasst zusammen."}
+        : mode === "parallel"
+          ? "Mehrere Agenten gleichzeitig, jeder auf seinem eigenen Branch. Fertiges übernimmst du mit einem Klick."
+          : "Arbeite frei mit dem Agenten. Er plant, testet, prüft und fasst zusammen."}
     </p>
   </div>
   <div class="head-actions">
@@ -167,12 +172,15 @@
     <div class="segments" role="tablist" aria-label="Arbeitsweise">
       <button role="tab" aria-selected={mode === "flow"} class:active={mode === "flow"} onclick={() => (mode = "flow")} disabled={running}>Feature bauen</button>
       <button role="tab" aria-selected={mode === "free"} class:active={mode === "free"} onclick={() => (mode = "free")}>Freie Sitzung</button>
+      <button role="tab" aria-selected={mode === "parallel"} class:active={mode === "parallel"} onclick={() => (mode = "parallel")} disabled={running}>Parallel</button>
     </div>
   </div>
 </header>
 
 {#if mode === "flow"}
   <FeatureFlow {workdir} />
+{:else if mode === "parallel"}
+  <ParallelAgents repo={workdir} />
 {:else}
 {#if error}
   <p class="ui-badge ui-err" role="alert">{error}</p>

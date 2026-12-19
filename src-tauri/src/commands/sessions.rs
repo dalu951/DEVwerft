@@ -60,12 +60,11 @@ pub async fn session_start(
         .inner()
         .clone();
     let key = format!("session-{id}");
-    agents.started(
-        key.clone(),
-        "session",
-        request.workdir.clone(),
-        &request.task,
-    );
+    // Arbeitet der Agent in einer Arbeitskopie (ADR-0019), zählt er zum Projekt.
+    let project_dir = devwerft_core::git::Repo::open(&request.workdir)
+        .and_then(|repo| repo.main_root())
+        .unwrap_or_else(|_| request.workdir.clone());
+    agents.started(key.clone(), "session", project_dir, &request.task);
     let tracker = std::sync::Arc::clone(&agents);
     let process = SessionProcess::start_command(&command, move |event| {
         feed.publish(id, &event);

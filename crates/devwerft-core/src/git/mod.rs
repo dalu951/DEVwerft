@@ -6,11 +6,13 @@ mod error;
 mod history;
 mod repo;
 mod types;
+mod worktree;
 
 pub use error::GitError;
 pub use history::{CommitMessage, TagRef};
 pub use repo::Repo;
 pub use types::{
     BranchCleanup, BranchInfo, ChangeKind, CleanupReason, CommitInfo, DeletedBranch, FileChange,
-    RepoInfo,
+    MergeOutcome, RepoInfo, Worktree,
 };
+pub use worktree::{WORKTREE_BRANCH_PREFIX, slugify};
