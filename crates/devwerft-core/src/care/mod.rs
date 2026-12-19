@@ -4,7 +4,7 @@
 mod ci;
 mod deps;
 mod ecosystem;
-mod publish;
+pub(crate) mod publish;
 mod release;
 mod security;
 mod tool;
