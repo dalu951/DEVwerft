@@ -70,7 +70,9 @@ pub async fn session_start(
         }
     }
     // Eigenes Modell-Backend, falls für dieses Harness eines gewählt ist.
-    let env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
+    let mut env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
+    // Geheime Werte der MCP-Server aus dem Schlüsselbund (ADR-0022).
+    env.set.extend(super::mcp::session_secrets(&app));
     let command = build_command_with(&request, &env).map_err(|err| err.to_string())?;
     let harness = request.harness;
     let workdir = request.workdir.clone();

@@ -36,6 +36,19 @@ pub trait CommandRunner {
         let _ = dir;
         self.run(program, args)
     }
+
+    /// Wie [`CommandRunner::run_in`], mit zusätzlichen Umgebungsvariablen.
+    /// Ohne eigene Umsetzung wird `env` ignoriert.
+    fn run_env(
+        &self,
+        dir: Option<&Path>,
+        env: &[(&str, &str)],
+        program: &str,
+        args: &[&str],
+    ) -> Result<CommandOutput, RunError> {
+        let _ = env;
+        self.run_in(dir, program, args)
+    }
 }
 
 /// Echte Ausführung über das Betriebssystem.
@@ -53,8 +66,19 @@ impl CommandRunner for SystemRunner {
         program: &str,
         args: &[&str],
     ) -> Result<CommandOutput, RunError> {
+        self.run_env(dir, &[], program, args)
+    }
+
+    fn run_env(
+        &self,
+        dir: Option<&Path>,
+        env: &[(&str, &str)],
+        program: &str,
+        args: &[&str],
+    ) -> Result<CommandOutput, RunError> {
         let mut command = Command::new(platform_program(program));
         command.args(args);
+        command.envs(env.iter().copied());
         if let Some(dir) = dir {
             command.current_dir(dir);
         }

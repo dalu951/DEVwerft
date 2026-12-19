@@ -148,7 +148,9 @@ pub fn flow_start(
     let ledger = super::history::usage_file(&app)?;
     let profile_model = super::models::model_name(&app, request.harness);
     // Eigenes Modell-Backend wie bei Sitzungen (ADR-0014).
-    let env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
+    let mut env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
+    // Geheime Werte der MCP-Server aus dem Schlüsselbund (ADR-0022).
+    env.set.extend(super::mcp::session_secrets(&app));
     let cancel = Arc::new(AtomicBool::new(false));
     // Das gekoppelte Handy sieht Fortschritt und Ergebnis (ADR-0026).
     let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
