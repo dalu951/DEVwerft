@@ -42,8 +42,22 @@ jobs:
       created: ${{ steps.release.outputs.created }}
       owner: ${{ steps.repo.outputs.owner }}
       name: ${{ steps.repo.outputs.name }}
+      matrix: ${{ steps.matrix.outputs.include }}
     steps:
       - uses: actions/checkout@v4
+      - name: Plattformen wählen
+        id: matrix
+        # Pull Requests bauen nur Linux, weil macOS- und Windows-Minuten in privaten
+        # Repos ein Vielfaches kosten. Tags und Läufe von Hand bauen alle drei.
+        run: |
+          linux='{"platform":"linux","os":"ubuntu-22.04","args":"","rust_targets":""}'
+          macos='{"platform":"macos","os":"macos-latest","args":"--target universal-apple-darwin","rust_targets":"aarch64-apple-darwin,x86_64-apple-darwin"}'
+          windows='{"platform":"windows","os":"windows-latest","args":"","rust_targets":""}'
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            echo "include=[$linux]" >> "$GITHUB_OUTPUT"
+          else
+            echo "include=[$macos,$windows,$linux]" >> "$GITHUB_OUTPUT"
+          fi
       - name: Release-Repo bestimmen
         id: repo
         run: |
@@ -85,19 +99,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - platform: macos
-            os: macos-latest
-            args: --target universal-apple-darwin
-            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
-          - platform: windows
-            os: windows-latest
-            args: ""
-            rust_targets: ""
-          - platform: linux
-            os: ubuntu-22.04
-            args: ""
-            rust_targets: ""
+        include: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     env:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}

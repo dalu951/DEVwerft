@@ -11,7 +11,7 @@
     (AppImage, .deb, .rpm). Er legt das GitHub-Release als Entwurf an (oder nutzt eines, das die
     Repo-Pflege schon angelegt hat), lädt alle Pakete und die `latest.json` hoch und
     veröffentlicht den Entwurf erst, wenn alle drei Plattformen fertig sind. Bei Pull Requests,
-    die den Workflow ändern, und von Hand mit `dry_run` läuft er als Probelauf ohne Release.
+    die den Workflow ändern, läuft er als Probelauf nur für Linux (macOS- und Windows-Minuten kosten in privaten Repos ein Vielfaches), von Hand mit `dry_run` als Probelauf für alle drei Plattformen.
   - **Signierung nur über Secrets.** `scripts/release-config.mjs` liest, welche Secrets da sind,
     und schreibt daraus eine Zusatzkonfiguration für `tauri build --config`. Fehlt etwas, wird
     trotzdem gebaut (macOS ad-hoc, Windows unsigniert, ohne Updater), und die Zusammenfassung des
