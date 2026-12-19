@@ -12,7 +12,7 @@ const MAX_DETAIL: usize = 120;
 const MAX_APPROVAL_DETAIL: usize = 600;
 const MAX_PLAN: usize = 4000;
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum SessionEvent {
     Started {
@@ -32,6 +32,8 @@ pub enum SessionEvent {
         summary: String,
         session_id: Option<String>,
         cost_usd: Option<f64>,
+        /// Verbrauchte Tokens, soweit das Harness sie meldet.
+        tokens: Option<Tokens>,
     },
     /// Der Agent wartet auf eine Freigabe, z. B. für einen Befehl (ADR-0026).
     Approval {
@@ -90,6 +92,25 @@ impl OpenRequest {
 /// Werkzeug, mit dem Claude Code Fragen stellt.
 pub const QUESTION_TOOL: &str = "AskUserQuestion";
 
+/// Verbrauchte Tokens eines Laufs. `input` zählt zwischengespeicherte
+/// Eingaben mit, `output` die Antworten des Modells.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Tokens {
+    pub input: u64,
+    pub output: u64,
+}
+
+impl Tokens {
+    pub fn total(self) -> u64 {
+        self.input + self.output
+    }
+
+    fn add(&mut self, other: Tokens) {
+        self.input += other.input;
+        self.output += other.output;
+    }
+}
+
 /// Welches Ausgabeformat ein Harness schreibt.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum StreamFormat {
@@ -117,6 +138,7 @@ pub struct StreamParser {
     /// Gemini schickt Antworten in Stücken.
     pending: String,
     cost_usd: f64,
+    tokens: Option<Tokens>,
     error: Option<String>,
     /// Neue Anfragen seit dem letzten [`StreamParser::take_requests`].
     requests: Vec<OpenRequest>,
@@ -188,6 +210,7 @@ impl StreamParser {
             summary,
             session_id: self.session_id.clone(),
             cost_usd: (self.cost_usd > 0.0).then_some(self.cost_usd),
+            tokens: self.tokens,
         });
         events
     }
@@ -251,6 +274,12 @@ impl StreamParser {
         Some(event)
     }
 
+    fn count(&mut self, tokens: Option<Tokens>) {
+        if let Some(tokens) = tokens {
+            self.tokens.get_or_insert_default().add(tokens);
+        }
+    }
+
     fn start_once(&mut self, session_id: &str, model: Option<String>) -> Option<SessionEvent> {
         if session_id.is_empty() {
             return None;
@@ -301,12 +330,19 @@ impl StreamParser {
                 })
                 .into_iter()
                 .collect(),
-            Some("turn.completed") => vec![SessionEvent::Finished {
-                success: true,
-                summary: self.last_text.clone().unwrap_or_default(),
-                session_id: self.session_id.clone(),
-                cost_usd: None,
-            }],
+            Some("turn.completed") => {
+                self.count(value.get("usage").map(|u| Tokens {
+                    input: u64_at(u, "/input_tokens"),
+                    output: u64_at(u, "/output_tokens"),
+                }));
+                vec![SessionEvent::Finished {
+                    success: true,
+                    summary: self.last_text.clone().unwrap_or_default(),
+                    session_id: self.session_id.clone(),
+                    cost_usd: None,
+                    tokens: self.tokens,
+                }]
+            }
             Some("turn.failed") => {
                 let message = value
                     .pointer("/error/message")
@@ -317,6 +353,7 @@ impl StreamParser {
                     summary: shorten(message, 600),
                     session_id: self.session_id.clone(),
                     cost_usd: None,
+                    tokens: self.tokens,
                 }]
             }
             _ => Vec::new(),
@@ -443,6 +480,12 @@ impl StreamParser {
             }
             Some("step_finish") => {
                 self.cost_usd += part.get("cost").and_then(Value::as_f64).unwrap_or(0.0);
+                self.count(part.get("tokens").map(|t| Tokens {
+                    input: u64_at(t, "/input")
+                        + u64_at(t, "/cache/read")
+                        + u64_at(t, "/cache/write"),
+                    output: u64_at(t, "/output") + u64_at(t, "/reasoning"),
+                }));
             }
             Some("error") => {
                 let message = value
@@ -523,11 +566,16 @@ impl StreamParser {
                         .or_else(|| self.error.clone())
                         .unwrap_or_else(|| "Der Agent ist gescheitert.".into())
                 };
+                self.count(value.get("stats").map(|stats| Tokens {
+                    input: u64_at(stats, "/input_tokens"),
+                    output: u64_at(stats, "/output_tokens"),
+                }));
                 events.push(SessionEvent::Finished {
                     success,
                     summary,
                     session_id: self.session_id.clone(),
                     cost_usd: None,
+                    tokens: self.tokens,
                 });
                 events
             }
@@ -726,7 +774,17 @@ fn result_event(value: &Value) -> SessionEvent {
         summary: str_field(value, "result").unwrap_or_default(),
         session_id: str_field(value, "session_id"),
         cost_usd: value.get("total_cost_usd").and_then(Value::as_f64),
+        tokens: value.get("usage").map(|u| Tokens {
+            input: u64_at(u, "/input_tokens")
+                + u64_at(u, "/cache_creation_input_tokens")
+                + u64_at(u, "/cache_read_input_tokens"),
+            output: u64_at(u, "/output_tokens"),
+        }),
     }
+}
+
+fn u64_at(value: &Value, pointer: &str) -> u64 {
+    value.pointer(pointer).and_then(Value::as_u64).unwrap_or(0)
 }
 
 pub(crate) fn shorten(text: &str, max: usize) -> String {

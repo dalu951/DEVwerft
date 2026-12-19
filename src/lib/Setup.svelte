@@ -2,6 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { healthLabel, type EccStatus } from "$lib/ecc";
   import { workspace } from "$lib/projects.svelte";
+  import { LOCALES, i18n, t } from "$lib/i18n/index.svelte";
   import {
     HOOKS_KEY,
     hooksConsent,
@@ -124,6 +125,25 @@
   </label>
 </section>
 
+<section class="ui-card option language">
+  <div>
+    <strong>{t("language.title")}</strong>
+    <span class="ui-muted small block">{t("language.hint")}</span>
+  </div>
+  <div class="segmented" role="radiogroup" aria-label={t("language.title")}>
+    {#each LOCALES as l}
+      <button
+        class="ui-btn"
+        class:primary={i18n.locale === l}
+        role="radio"
+        aria-checked={i18n.locale === l}
+        lang={l}
+        onclick={() => i18n.set(l)}>{t(`language.${l}`)}</button
+      >
+    {/each}
+  </div>
+</section>
+
 <details ontoggle={(e) => (e.currentTarget as HTMLDetailsElement).open && loadDetails()}>
   <summary class="ui-muted">Technische Details</summary>
   {#if details}
@@ -162,6 +182,8 @@
   .reason.info { color: #71717a; }
   .option { margin-top: 16px; padding: 14px 16px; }
   .option label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+  .language { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .segmented { display: flex; gap: 6px; }
   details { margin-top: 20px; }
   summary { cursor: pointer; font-size: 13px; }
   dl { display: grid; grid-template-columns: 120px 1fr; gap: 6px; margin: 12px 0 0; font-size: 13px; }

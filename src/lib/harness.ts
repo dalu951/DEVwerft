@@ -95,7 +95,14 @@ export type SessionEvent =
   | { kind: "tool"; name: string; detail: string }
   | { kind: "tool-failed" }
   | { kind: "notice"; message: string }
-  | { kind: "finished"; success: boolean; summary: string; session_id: string | null; cost_usd: number | null }
+  | {
+      kind: "finished";
+      success: boolean;
+      summary: string;
+      session_id: string | null;
+      cost_usd: number | null;
+      tokens: { input: number; output: number } | null;
+    }
   | { kind: "approval"; request_id: string; tool: string; detail: string; reason: string | null }
   | { kind: "question"; request_id: string; questions: Question[] }
   | { kind: "answered"; request_id: string; summary: string };

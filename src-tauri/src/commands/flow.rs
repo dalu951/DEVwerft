@@ -57,6 +57,8 @@ pub fn flow_start(
         ));
     }
     let accounts = accounts_file(&app)?;
+    let ledger = super::history::usage_file(&app)?;
+    let profile_model = super::models::model_name(&app, request.harness);
     // Eigenes Modell-Backend wie bei Sitzungen (ADR-0014).
     let env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
     let cancel = Arc::new(AtomicBool::new(false));
@@ -77,8 +79,16 @@ pub fn flow_start(
     feed.started_flow(id, &task);
 
     std::thread::spawn(move || {
-        let publish = |event: &FlowEvent| feed.publish_flow(id, event);
-        run(request, env, hooks, &accounts, &cancel, &on_event, &publish);
+        let usage = Usage {
+            ledger,
+            model: profile_model,
+        };
+        // Oberfläche und gekoppeltes Handy bekommen dieselben Meldungen.
+        let emit = |event: FlowEvent| {
+            feed.publish_flow(id, &event);
+            let _ = on_event.send(event);
+        };
+        run(request, env, hooks, &accounts, &usage, &cancel, &emit);
         agents.finished(&key);
         if let Ok(mut running) = app.state::<Flows>().running.lock() {
             running.remove(&id);
@@ -95,19 +105,22 @@ pub fn flow_stop(id: u64, flows: State<'_, Flows>) -> Result<(), String> {
     Ok(())
 }
 
+/// Wohin der Verbrauch des Ablaufs geht (ADR-0018).
+struct Usage {
+    ledger: std::path::PathBuf,
+    /// Modell aus dem eigenen Profil, falls das Harness keins meldet.
+    model: Option<String>,
+}
+
 fn run(
     request: FlowRequest,
     env: HarnessEnv,
     hooks: bool,
     accounts: &std::path::Path,
+    usage: &Usage,
     cancel: &Arc<AtomicBool>,
-    events: &Channel<FlowEvent>,
-    publish: &dyn Fn(&FlowEvent),
+    send: &dyn Fn(FlowEvent),
 ) {
-    let send = |event: FlowEvent| {
-        publish(&event);
-        let _ = events.send(event);
-    };
     let fail = |message: String| {
         send(FlowEvent::Phase {
             phase: Phase::Prepare,
@@ -178,4 +191,16 @@ fn run(
         limits: FlowLimits::default(),
     }
     .run(&goal, &mut |event| send(event));
+
+    let spent = agent.spent();
+    if spent.cost_usd.is_some() || spent.tokens.is_some() || spent.model.is_some() {
+        super::history::record_usage(
+            &usage.ledger,
+            &request.workdir,
+            request.harness,
+            spent.model.clone().or_else(|| usage.model.clone()),
+            spent.cost_usd,
+            spent.tokens,
+        );
+    }
 }

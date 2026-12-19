@@ -27,6 +27,7 @@
     Nummernfolge. Bei Rückfragen und am Ende eines Ablaufs zeigt die App eine Mitteilung
     (`tauri-plugin-notification`, nur iOS/Android, solange die Verbindung besteht).
 - **Folgen:** Gekoppelte Geräte können jetzt Befehle freigeben. Das passt zum Vertrauensmodell
-  aus ADR-0015 (nur eigene, gekoppelte Geräte); „Entfernen“ entzieht das sofort. Offen: Nach
-  dem Verlassen der Ansicht „Sitzungen“ kann nur noch das Handy antworten (Sitzungsverlauf folgt
-  mit B5); Push-Mitteilungen bei geschlossener App bräuchten einen Dienst und sind nicht geplant.
+  aus ADR-0015 (nur eigene, gekoppelte Geräte); „Entfernen“ entzieht das sofort. Anfragen und
+  Antworten stehen im Sitzungsverlauf (Eintrag `request`), daher sind sie nach einem
+  Ansichtswechsel wieder da und beantwortbar. Push-Mitteilungen bei geschlossener App bräuchten
+  einen Dienst und sind nicht geplant.

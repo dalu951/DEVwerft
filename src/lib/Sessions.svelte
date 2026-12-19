@@ -18,18 +18,24 @@
   import ParallelAgents from "$lib/components/ParallelAgents.svelte";
   import AgentRequest from "$lib/components/AgentRequest.svelte";
   import type { ProjectView } from "$lib/projects.svelte";
+  import {
+    historyApi,
+    newHistoryId,
+    periodStart,
+    spentLine,
+    statusClass,
+    statusLabel,
+    when,
+    type Entry,
+    type SessionRecord,
+    type SessionSummary,
+    type Tokens,
+    type UsageTotals,
+  } from "$lib/history";
 
   // Agenten arbeiten immer im gewählten Projekt (ADR-0016).
   let { project }: { project: ProjectView } = $props();
   const workdir = $derived(project.path);
-
-  type Entry =
-    | { type: "task"; text: string }
-    | { type: "text"; text: string }
-    | { type: "tool"; name: string; detail: string; failed: boolean }
-    | { type: "notice"; text: string }
-    | { type: "request"; event: Extract<SessionEvent, { kind: "approval" } | { kind: "question" }>; answered: string | null }
-    | { type: "result"; success: boolean; summary: string; cost: number | null };
 
   const MODE_KEY = "devwerft.sessions.mode";
   const ASK_KEY = "devwerft.sessions.ask";
@@ -52,12 +58,42 @@
   });
 
   let entries = $state<Entry[]>([]);
+  const waiting = $derived(entries.some((e) => e.type === "request" && e.answered === null));
   let running = $state(false);
   let starting = $state(false);
   let sessionId = $state<string | null>(null);
   let processId = $state<number | null>(null);
   let error = $state<string | null>(null);
   let feed = $state<HTMLElement | null>(null);
+
+  // Verlauf (ADR-0018): jede freie Sitzung bleibt erhalten, auch wenn die
+  // Ansicht gewechselt wird. Eine laufende Sitzung wird wieder angehängt.
+  let historyId = $state<string | null>(null);
+  let history = $state<SessionSummary[] | null>(null);
+  let model = $state<string | null>(null);
+  let monthUsage = $state<UsageTotals | null>(null);
+  let confirmDelete = $state<string | null>(null);
+  // Nur Ereignisse des aktuell angezeigten Kanals zählen.
+  let activeChannel: Channel<SessionEvent> | null = null;
+
+  const spent = $derived.by(() => {
+    let cost: number | null = null;
+    const tokens: Tokens = { input: 0, output: 0 };
+    for (const e of entries) {
+      if (e.type !== "result") continue;
+      if (e.cost !== null) cost = (cost ?? 0) + e.cost;
+      tokens.input += e.tokens?.input ?? 0;
+      tokens.output += e.tokens?.output ?? 0;
+    }
+    return spentLine(cost, tokens);
+  });
+  const monthLine = $derived.by(() => {
+    if (!monthUsage) return "";
+    const u = monthUsage;
+    const runs = `${u.runs} ${u.runs === 1 ? "Lauf" : "Läufe"}`;
+    const rest = spentLine(u.priced_runs ? u.cost_usd : null, { input: u.input_tokens, output: u.output_tokens });
+    return rest ? `${runs} · ${rest}` : runs;
+  });
 
   const installed = $derived(harnesses?.filter((h) => h.installed) ?? []);
   const current = $derived(installed.find((h) => h.kind === harness));
@@ -66,7 +102,6 @@
     const fitted = fitAutonomy(current, autonomy);
     if (fitted !== autonomy) autonomy = fitted;
   });
-  const waiting = $derived(entries.some((e) => e.type === "request" && e.answered === null));
   const canStart = $derived(
     !running && !starting && harness !== null && workdir.trim() !== "" && task.trim() !== "",
   );
@@ -80,10 +115,90 @@
     }
   }
 
+  function agentLabel(kind: HarnessKind): string {
+    return harnesses?.find((h) => h.kind === kind)?.label ?? kind;
+  }
+
+  async function loadHistory() {
+    try {
+      const [list, usage] = await Promise.all([
+        historyApi.list(workdir),
+        historyApi.usage(periodStart("month"), workdir),
+      ]);
+      history = list;
+      monthUsage = usage.total;
+    } catch {
+      // Ohne Backend (z. B. im Browser) bleibt der Verlauf leer.
+      history ??= [];
+    }
+  }
+
+  function listen(): Channel<SessionEvent> {
+    const channel = new Channel<SessionEvent>();
+    channel.onmessage = (event) => {
+      if (channel === activeChannel) onEvent(event);
+    };
+    activeChannel = channel;
+    return channel;
+  }
+
+  function show(record: SessionRecord) {
+    entries = record.entries;
+    harness = record.harness;
+    model = record.model;
+    sessionId = record.resume_id;
+    historyId = record.id;
+    task = "";
+    error = null;
+  }
+
+  /** Öffnet eine Sitzung aus dem Verlauf. Läuft sie noch, hängt sich die Ansicht an. */
+  async function openSession(summary: SessionSummary) {
+    error = null;
+    try {
+      if (summary.status === "running") {
+        const attached = await historyApi.attach(summary.id, listen());
+        if (attached) {
+          show(attached.record);
+          running = true;
+          processId = attached.process_id;
+          scrollDown();
+          return;
+        }
+      }
+      show(await historyApi.get(summary.id));
+      running = false;
+      processId = null;
+      activeChannel = null;
+      scrollDown();
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
+  async function removeSession(id: string) {
+    if (confirmDelete !== id) {
+      confirmDelete = id;
+      return;
+    }
+    confirmDelete = null;
+    try {
+      await historyApi.remove(id);
+      history = history?.filter((h) => h.id !== id) ?? null;
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
+  function scrollDown() {
+    queueMicrotask(() => feed?.scrollTo({ top: feed.scrollHeight, behavior: "smooth" }));
+  }
+
   function onEvent(event: SessionEvent) {
     switch (event.kind) {
       case "started":
         sessionId = event.session_id || sessionId;
+        if (event.model) model = event.model;
         break;
       case "text":
         entries.push({ type: "text", text: event.text });
@@ -104,7 +219,13 @@
         entries.push({ type: "request", event, answered: null });
         break;
       case "answered": {
-        const open = entries.find((e) => e.type === "request" && e.event.request_id === event.request_id);
+        const open = entries.find(
+          (e) =>
+            e.type === "request" &&
+            e.answered === null &&
+            (e.event.kind === "approval" || e.event.kind === "question") &&
+            e.event.request_id === event.request_id,
+        );
         if (open && open.type === "request") open.answered = event.summary;
         break;
       }
@@ -117,12 +238,14 @@
           success: event.success,
           summary: event.summary,
           cost: event.cost_usd,
+          tokens: event.tokens,
         });
         running = false;
         processId = null;
+        loadHistory();
         break;
     }
-    queueMicrotask(() => feed?.scrollTo({ top: feed.scrollHeight, behavior: "smooth" }));
+    scrollDown();
   }
 
   async function start(followUp: boolean) {
@@ -133,11 +256,12 @@
     if (!followUp) {
       entries = [];
       sessionId = null;
+      model = null;
+      historyId = newHistoryId();
     }
     entries.push({ type: "task", text });
     task = "";
-    const channel = new Channel<SessionEvent>();
-    channel.onmessage = onEvent;
+    const channel = listen();
     const request: SessionRequest = {
       harness,
       workdir: workdir.trim(),
@@ -152,11 +276,12 @@
         request,
         hooks: hooksConsent(),
         onEvent: channel,
+        historyId,
       });
     } catch (err) {
       running = false;
       task = text;
-      entries.push({ type: "result", success: false, summary: String(err), cost: null });
+      entries.push({ type: "result", success: false, summary: String(err), cost: null, tokens: null });
     } finally {
       starting = false;
     }
@@ -172,13 +297,33 @@
     await invoke("session_stop", { id: processId });
   }
 
+  /** Zurück zur Übersicht. Eine laufende Sitzung arbeitet weiter und bleibt im Verlauf. */
   function newSession() {
+    activeChannel = null;
     entries = [];
     sessionId = null;
+    historyId = null;
+    model = null;
+    running = false;
+    processId = null;
     task = "";
+    loadHistory();
   }
 
+  // Solange im Hintergrund eine Sitzung läuft, bleibt die Liste aktuell.
+  const backgroundRunning = $derived(entries.length === 0 && (history?.some((h) => h.status === "running") ?? false));
+  $effect(() => {
+    if (!backgroundRunning) return;
+    const timer = setInterval(loadHistory, 3_000);
+    return () => clearInterval(timer);
+  });
+
   loadHarnesses();
+  // Läuft in diesem Projekt noch eine Sitzung, wird sie gleich wieder angezeigt.
+  loadHistory().then(() => {
+    const live = history?.find((h) => h.status === "running");
+    if (live && mode === "free" && entries.length === 0) openSession(live);
+  });
 </script>
 
 <header>
@@ -193,8 +338,10 @@
     </p>
   </div>
   <div class="head-actions">
-    {#if mode === "free" && entries.length > 0 && !running}
-      <button class="ui-btn" onclick={newSession}>Neue Sitzung</button>
+    {#if mode === "free" && entries.length > 0}
+      <button class="ui-btn" onclick={newSession} title={running ? "Die Sitzung arbeitet im Hintergrund weiter." : undefined}>
+        {running ? "Alle Sitzungen" : "Neue Sitzung"}
+      </button>
     {/if}
     <div class="segments" role="tablist" aria-label="Arbeitsweise">
       <button role="tab" aria-selected={mode === "flow"} class:active={mode === "flow"} onclick={() => (mode = "flow")} disabled={running}>Feature bauen</button>
@@ -252,6 +399,12 @@
     {/if}
   </section>
 
+  {#if entries.length > 0 && (model || spent)}
+    <p class="session-meta ui-muted">
+      {[harness ? agentLabel(harness) : null, model, spent].filter(Boolean).join(" · ")}
+    </p>
+  {/if}
+
   {#if entries.length > 0}
     <section class="feed" bind:this={feed} aria-live="polite">
       {#each entries as entry}
@@ -268,23 +421,28 @@
         {:else if entry.type === "notice"}
           <p class="notice ui-muted">{entry.text}</p>
         {:else if entry.type === "request"}
-          <AgentRequest request={entry.event} answered={entry.answered} onanswer={(a) => answer(entry.event.request_id, a)} />
+          {@const request = entry.event}
+          {#if request.kind === "approval" || request.kind === "question"}
+            <AgentRequest
+              {request}
+              answered={entry.answered ?? (running ? null : "Nicht mehr nötig")}
+              onanswer={(a) => answer(request.request_id, a)}
+            />
+          {/if}
         {:else}
           <div class="result ui-card" class:bad={!entry.success}>
             <span class="ui-badge {entry.success ? 'ui-ok' : 'ui-err'}">
               {entry.success ? "Fertig" : "Abgebrochen"}
             </span>
             <p>{entry.summary || "Keine Zusammenfassung."}</p>
-            {#if entry.cost !== null}
-              <span class="ui-muted cost">ca. {entry.cost.toFixed(2)} USD</span>
+            {#if spentLine(entry.cost, entry.tokens)}
+              <span class="ui-muted cost">{entry.cost !== null ? "ca. " : ""}{spentLine(entry.cost, entry.tokens)}</span>
             {/if}
           </div>
         {/if}
       {/each}
-      {#if running && waiting}
-        <p class="ui-muted working">Wartet auf deine Antwort …</p>
-      {:else if running}
-        <p class="ui-muted working">Der Agent arbeitet …</p>
+      {#if running}
+        <p class="ui-muted working">{waiting ? "Wartet auf deine Antwort …" : "Der Agent arbeitet …"}</p>
       {/if}
     </section>
   {/if}
@@ -313,6 +471,60 @@
       {/if}
     </div>
   </section>
+
+  {#if entries.length === 0 && history}
+    <section class="history" aria-labelledby="h-history">
+      <div class="history-head">
+        <h2 id="h-history">Letzte Sitzungen</h2>
+        {#if monthUsage && monthUsage.runs > 0}
+          <span class="ui-muted small">
+            Diesen Monat: {monthLine}
+          </span>
+        {/if}
+      </div>
+      {#if history.length === 0}
+        <p class="ui-muted small empty-history">
+          Noch keine Sitzungen in diesem Projekt. Alles, was du hier startest, bleibt im Verlauf, auch wenn du
+          zwischendurch woanders hinschaust.
+        </p>
+      {:else}
+        <ul class="history-list">
+          {#each history as item (item.id)}
+            <li>
+              <button class="history-open" onclick={() => openSession(item)}>
+                <span class="history-title">{item.title || "Ohne Titel"}</span>
+                <span class="history-sub ui-muted">
+                  {[
+                    when(item.updated_at),
+                    agentLabel(item.harness),
+                    item.model,
+                    item.turns > 1 ? `${item.turns} Aufträge` : null,
+                    spentLine(item.cost_usd, item.tokens),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </button>
+              {#if item.status !== "done"}
+                <span class="ui-badge {statusClass[item.status]}">{statusLabel[item.status]}</span>
+              {/if}
+              {#if item.status !== "running"}
+                <button
+                  class="ui-btn small-btn"
+                  class:confirm={confirmDelete === item.id}
+                  onclick={() => removeSession(item.id)}
+                  onblur={() => confirmDelete === item.id && (confirmDelete = null)}
+                  aria-label={`Sitzung „${item.title}“ entfernen`}
+                >
+                  {confirmDelete === item.id ? "Wirklich entfernen?" : "Entfernen"}
+                </button>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
+  {/if}
 {/if}
 
 {/if}
@@ -328,10 +540,10 @@
   p { margin: 0; }
   .setup { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 16px; }
   .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #71717a; }
-  .hint-small { font-size: 11px; color: #a1a1aa; }
   .ask { grid-column: 1 / -1; display: flex; gap: 10px; align-items: flex-start; font-size: 13px; cursor: pointer; }
   .ask span { display: grid; gap: 2px; }
   .ask input { margin-top: 3px; }
+  .hint-small { font-size: 11px; color: #a1a1aa; }
   .feed { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; max-height: 45vh; overflow-y: auto; padding-right: 4px; }
   .task { align-self: flex-end; max-width: 80%; background: #18181b; color: #fff; padding: 10px 14px; border-radius: 14px 14px 4px 14px; white-space: pre-wrap; }
   .text { line-height: 1.55; white-space: pre-wrap; }
@@ -350,11 +562,30 @@
   .composer textarea { width: 100%; resize: vertical; min-height: 72px; }
   .actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
   .hint { font-size: 12px; }
+  .small { font-size: 12px; }
+  .session-meta { font-size: 12px; margin-top: 14px; }
+  .history { margin-top: 28px; }
+  .history-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 8px; }
+  .history-head h2 { margin: 0; }
+  .empty-history { padding: 14px 0; }
+  .history-list { list-style: none; margin: 0; padding: 0; border: 1px solid #e4e4e7; border-radius: 12px; overflow: hidden; }
+  .history-list li { display: flex; align-items: center; gap: 10px; padding: 0 12px 0 0; border-top: 1px solid #f4f4f5; }
+  .history-list li:first-child { border-top: none; }
+  .history-open { all: unset; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 11px 16px; cursor: pointer; }
+  .history-open:hover .history-title { text-decoration: underline; }
+  .history-open:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
+  .history-title { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .history-sub { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .small-btn { font-size: 12px; padding: 4px 8px; white-space: nowrap; border-color: transparent; background: transparent; color: #71717a; }
+  .small-btn:hover { color: inherit; }
+  .small-btn.confirm { color: #b91c1c; }
   @media (prefers-color-scheme: dark) {
     .segments { background: #27272a; }
     .segments button.active { background: #09090b; }
     .task { background: #fafafa; color: #09090b; }
     .tool { border-color: #27272a; }
     .verb { color: #a1a1aa; }
+    .history-list { border-color: #27272a; }
+    .history-list li { border-color: #27272a; }
   }
 </style>
