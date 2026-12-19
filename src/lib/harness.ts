@@ -1,4 +1,6 @@
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/harness und ecc/setup.rs
+import { t } from "$lib/i18n/index.svelte";
+
 export type HarnessKind = "claude" | "codex" | "kimi" | "opencode" | "gemini" | "qwen";
 export type Autonomy = "read-only" | "careful" | "autonomous";
 
@@ -163,16 +165,16 @@ export function toolLabel(name: string): string {
 
 /** Hinweise zur Einrichtung ohne Fachbegriffe. */
 export function readinessLabel(r: Readiness | null): string {
-  if (!r) return "Prüfe …";
+  if (!r) return t("readiness.checking");
   switch (r.state) {
     case "ready":
-      return "Bereit";
+      return t("readiness.ready");
     case "needs-setup":
-      return "Wird beim ersten Start eingerichtet";
+      return t("readiness.needsSetup");
     case "blocked":
-      return "Braucht dich";
+      return t("readiness.blocked");
     case "per-project":
-      return "Wird je Projekt eingerichtet";
+      return t("readiness.perProject");
   }
 }
 
