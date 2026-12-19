@@ -13,6 +13,7 @@ mod triage;
 pub use ci::{CiFile, CiSystem, ForgeFlavor, dependency_ci, security_ci};
 pub use deps::{DepsError, Outdated, UpdateKind, UpdateOutcome, check_outdated, update_all};
 pub use ecosystem::{Ecosystem, Project, detect_projects};
+pub(crate) use publish::git_command;
 pub use publish::{GitAuth, GitPush, SystemGit, push_release};
 pub use release::{
     Bump, ChangeEntry, ChangeGroup, ReleaseError, ReleaseOutcome, ReleasePlan, Version,

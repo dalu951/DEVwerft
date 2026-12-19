@@ -104,3 +104,16 @@ fn resolve_key(
     let store = ModelStore::new(file, &Keyring);
     store.key(&store.profile(&id)?)
 }
+
+/// Modell, das ein Harness über ein eigenes Profil nutzt (für den Verbrauch).
+/// `None`: das Harness nutzt seine eigene Anmeldung und sein Standardmodell.
+pub fn model_name(app: &AppHandle, harness: HarnessKind) -> Option<String> {
+    let file = models_file(app).ok()?;
+    let settings = ModelStore::new(&file, &Keyring).load().ok()?;
+    let id = settings.use_for.get(&harness)?;
+    settings
+        .profiles
+        .iter()
+        .find(|p| &p.id == id)
+        .map(|p| p.model.clone())
+}

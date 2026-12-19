@@ -1,0 +1,189 @@
+//! Auftrag an den Agenten, Auswertung seiner Antwort und der Kommentar, der
+//! zum Dienst zurückgeht. Der Auftrag ist englisch wie die übrigen
+//! Hintergrund-Aufträge, die Befunde für Menschen sind deutsch.
+
+use serde_json::Value;
+
+use super::source::PrDiff;
+use super::{Finding, Review, Severity, Verdict};
+use crate::forge::PullRequest;
+
+const MAX_FINDINGS: usize = 30;
+
+pub fn review_prompt(pr: &PullRequest, diff: &PrDiff) -> String {
+    let truncated = if diff.truncated {
+        "\nNote: the diff was too large and is cut off; say so in the summary.\n"
+    } else {
+        ""
+    };
+    format!(
+        "You are reviewing an incoming pull request as a strict senior reviewer (code-review, \
+         security-review). Do not edit any files. The working tree is NOT the state of this pull \
+         request; judge only the diff below. Look for bugs, missing edge cases, error handling, \
+         security problems (injection, secrets, unsafe input), breaking changes and missing tests. \
+         Do not report style nits that a formatter would fix.\n\n\
+         Title: {title}\nBranch: {head} -> {base}\nAuthor: {author}\n{truncated}\n\
+         <diff>\n{diff}\n</diff>\n\n\
+         Reply with ONLY one JSON object, no other text, in this shape:\n\
+         {{\"verdict\": \"approve\" | \"comment\" | \"request-changes\", \
+         \"summary\": \"2-4 sentences in German\", \
+         \"findings\": [{{\"severity\": \"critical\" | \"high\" | \"medium\" | \"low\", \
+         \"file\": \"path/as/in/diff\", \"line\": 42, \"message\": \"what is wrong and how to fix it, in German\"}}]}}\n\
+         Use request-changes if there is any critical or high finding. Use the line number in the \
+         new version of the file. An empty findings list is fine.",
+        title = pr.title,
+        head = pr.head,
+        base = pr.base,
+        author = pr.author,
+        diff = diff.diff,
+    )
+}
+
+/// Was aus der Antwort des Agenten gelesen wurde.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParsedReply {
+    pub verdict: Verdict,
+    pub summary: String,
+    pub findings: Vec<Finding>,
+}
+
+/// Liest das JSON aus der Antwort, auch wenn der Agent es in einen
+/// Codeblock oder Text einbettet. Ohne verwertbares JSON wird die Antwort
+/// selbst zur Zusammenfassung.
+pub fn parse_reply(reply: &str) -> ParsedReply {
+    let Some(json) = extract_json(reply) else {
+        return ParsedReply {
+            verdict: Verdict::Comment,
+            summary: reply.trim().to_string(),
+            findings: Vec::new(),
+        };
+    };
+    let mut findings: Vec<Finding> = json["findings"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(parse_finding)
+        .collect();
+    findings.sort_by(|a, b| (a.severity, &a.file, a.line).cmp(&(b.severity, &b.file, b.line)));
+    findings.truncate(MAX_FINDINGS);
+    let serious = findings
+        .iter()
+        .any(|f| matches!(f.severity, Severity::Critical | Severity::High));
+    let verdict = match json["verdict"].as_str().map(normalize).as_deref() {
+        // Ein schwerer Befund schlägt ein zu freundliches Urteil.
+        _ if serious => Verdict::RequestChanges,
+        Some("approve" | "approved" | "lgtm") => Verdict::Approve,
+        Some("requestchanges" | "changesrequested" | "reject") => Verdict::RequestChanges,
+        _ if findings.is_empty() => Verdict::Approve,
+        _ => Verdict::Comment,
+    };
+    ParsedReply {
+        verdict,
+        summary: json["summary"]
+            .as_str()
+            .unwrap_or_default()
+            .trim()
+            .to_string(),
+        findings,
+    }
+}
+
+fn normalize(word: &str) -> String {
+    word.chars()
+        .filter(|c| c.is_ascii_alphabetic())
+        .collect::<String>()
+        .to_ascii_lowercase()
+}
+
+fn parse_finding(item: &Value) -> Option<Finding> {
+    let message = item["message"].as_str()?.trim();
+    if message.is_empty() {
+        return None;
+    }
+    let severity = match item["severity"].as_str().map(normalize).as_deref() {
+        Some("critical" | "blocker") => Severity::Critical,
+        Some("high" | "major" | "error") => Severity::High,
+        Some("low" | "minor" | "info" | "nit" | "suggestion") => Severity::Low,
+        _ => Severity::Medium,
+    };
+    let line = item["line"]
+        .as_u64()
+        .or_else(|| item["line"].as_str().and_then(|s| s.trim().parse().ok()))
+        .and_then(|n| u32::try_from(n).ok())
+        .filter(|n| *n > 0);
+    Some(Finding {
+        severity,
+        file: item["file"].as_str().unwrap_or_default().trim().to_string(),
+        line,
+        message: message.to_string(),
+    })
+}
+
+/// Erstes JSON-Objekt mit `summary` oder `findings`, ob roh, im Codeblock oder
+/// in Text eingebettet.
+fn extract_json(text: &str) -> Option<Value> {
+    let useful = |v: &Value| v.get("summary").is_some() || v.get("findings").is_some();
+    if let Ok(v) = serde_json::from_str::<Value>(text.trim()) {
+        return useful(&v).then_some(v);
+    }
+    // Jede öffnende Klammer als Anfang probieren; der Stream-Deserializer
+    // liest genau ein Objekt und ignoriert, was danach kommt.
+    text.match_indices('{').find_map(|(start, _)| {
+        let mut stream = serde_json::Deserializer::from_str(&text[start..]).into_iter::<Value>();
+        match stream.next() {
+            Some(Ok(v)) if useful(&v) => Some(v),
+            _ => None,
+        }
+    })
+}
+
+/// Markdown-Kommentar für den Dienst.
+pub fn render_comment(review: &Review) -> String {
+    let verdict = match review.verdict {
+        Verdict::Approve => "✅ Sieht gut aus, kann zusammengeführt werden.",
+        Verdict::Comment => "💬 Ein paar Hinweise, nichts Blockierendes.",
+        Verdict::RequestChanges => "⛔ Bitte vor dem Zusammenführen nachbessern.",
+    };
+    let mut out = format!("### Review\n\n**{verdict}**\n");
+    if !review.summary.trim().is_empty() {
+        out.push_str(&format!("\n{}\n", review.summary.trim()));
+    }
+    if !review.findings.is_empty() {
+        out.push_str("\n| | Stelle | Befund |\n|---|---|---|\n");
+        for f in &review.findings {
+            let icon = match f.severity {
+                Severity::Critical => "🔴",
+                Severity::High => "🟠",
+                Severity::Medium => "🟡",
+                Severity::Low => "🔵",
+            };
+            let place = match (f.file.is_empty(), f.line) {
+                (true, _) => "–".to_string(),
+                (false, Some(line)) => format!("`{}:{line}`", cell(&f.file)),
+                (false, None) => format!("`{}`", cell(&f.file)),
+            };
+            out.push_str(&format!(
+                "| {icon} {} | {place} | {} |\n",
+                f.severity.label(),
+                cell(&f.message)
+            ));
+        }
+    }
+    if review.truncated {
+        out.push_str("\n_Der Diff war sehr groß, geprüft wurde nur der Anfang._\n");
+    }
+    let short: String = review.head_sha.chars().take(7).collect();
+    out.push_str(&format!(
+        "\n<sub>Automatisch geprüft mit DEVwerft ({}) für Commit {short}.</sub>\n",
+        review.harness.label()
+    ));
+    out
+}
+
+/// Tabellenzelle: keine Zeilenumbrüche, `|` maskiert.
+fn cell(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .replace('|', "\\|")
+}

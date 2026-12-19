@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import { t } from "$lib/i18n/index.svelte";
   import { ludmanagerBadge, type LudmanagerInfo } from "$lib/research";
 
   // Wissen aus dem Ludmanager: standardmäßig angebunden, nutzbar nur mit Abo.
@@ -48,25 +49,25 @@
   load();
 </script>
 
-<div class="lm" aria-label="Wissen aus dem Ludmanager">
+<div class="lm" aria-label={t("ludmanager.aria")}>
   <div class="row-lm">
     <div class="text">
-      <strong>Wissen aus dem Ludmanager</strong>
+      <strong>{t("ludmanager.title")}</strong>
       <span class="ui-muted">
         {#if active}
-          Notizen und Entscheidungen fließen in die Forschung ein.
+          {t("ludmanager.active")}
         {:else if info?.status.state === "locked"}
-          Im Ludmanager-Abo enthalten. Trage deinen Schlüssel ein, um es zu nutzen.
+          {t("ludmanager.locked")}
         {:else}
-          {info?.message ?? "Verbindung wird geprüft …"}
+          {info?.message ?? t("ludmanager.checking")}
         {/if}
       </span>
     </div>
     <span class="ui-badge {badge.tone}">{badge.text}</span>
     {#if active}
-      <button class="ui-btn small" onclick={disconnect} disabled={busy}>Trennen</button>
+      <button class="ui-btn small" onclick={disconnect} disabled={busy}>{t("ludmanager.disconnect")}</button>
     {:else if !open}
-      <button class="ui-btn small" onclick={() => (open = true)}>Verbinden</button>
+      <button class="ui-btn small" onclick={() => (open = true)}>{t("ludmanager.connect")}</button>
     {/if}
   </div>
   {#if open && !active}
@@ -76,16 +77,16 @@
         type="password"
         autocomplete="off"
         placeholder="lm_live_…"
-        aria-label="Ludmanager-Schlüssel"
+        aria-label={t("ludmanager.keyLabel")}
         bind:value={key}
       />
       <button class="ui-btn primary small" type="submit" disabled={busy || !key.trim()}>
-        {busy ? "Prüft …" : "Prüfen und speichern"}
+        {busy ? t("ludmanager.saving") : t("ludmanager.save")}
       </button>
-      <button class="ui-btn small" type="button" onclick={() => { open = false; error = null; }}>Abbrechen</button>
+      <button class="ui-btn small" type="button" onclick={() => { open = false; error = null; }}>{t("ludmanager.cancel")}</button>
     </form>
     <p class="ui-muted hint">
-      Den Schlüssel findest du im Ludmanager unter Einstellungen. Er wird nur gespeichert, wenn dein Abo aktiv ist, und liegt im Schlüsselbund deines Rechners.
+      {t("ludmanager.hint")}
     </p>
   {/if}
   {#if error}<p class="err" role="alert">{error}</p>{/if}

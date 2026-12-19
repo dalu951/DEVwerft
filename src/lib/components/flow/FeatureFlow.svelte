@@ -11,6 +11,8 @@
   import { PHASES, applyEvent, emptyView, type FlowEvent, type FlowRequest, type NextTask } from "$lib/flow";
   import {
     RESEARCH_STEPS,
+    stepHint,
+    stepTitle,
     applyResearchEvent,
     emptyResearch,
     type KnowledgeHit,
@@ -20,6 +22,7 @@
     type ResearchRequest,
     type Route,
   } from "$lib/research";
+  import { t } from "$lib/i18n/index.svelte";
   import LudmanagerConnect from "./LudmanagerConnect.svelte";
   import ResearchResult from "./ResearchResult.svelte";
 
@@ -315,13 +318,13 @@
         <div class="field">
           <span>Oder als Nächstes laut Roadmap</span>
           <div class="tasks">
-            {#each tasks as t}
-              <button class="task" onclick={() => (selected = t)}>
+            {#each tasks as nt}
+              <button class="task" onclick={() => (selected = nt)}>
                 <span class="task-head">
-                  <strong>{t.title}</strong>
-                  {#if t.resume}<span class="ui-badge ui-warn">begonnen</span>{/if}
+                  <strong>{nt.title}</strong>
+                  {#if nt.resume}<span class="ui-badge ui-warn">begonnen</span>{/if}
                 </span>
-                <span class="ui-muted">{t.id} · {t.phase_name} · ca. {t.estimate_hours} h</span>
+                <span class="ui-muted">{nt.id} · {nt.phase_name} · ca. {nt.estimate_hours} h</span>
               </button>
             {/each}
           </div>
@@ -348,7 +351,7 @@
     {#if !selected}
       <label class="toggle research-toggle">
         <input type="checkbox" bind:checked={researchFirst} />
-        Erst erforschen, was nötig ist: Bibliotheken, Skills, Fachleute und Teilaufgaben. Große Features plant Devwerft in die Roadmap ein.
+        {t("research.toggle")}
       </label>
       {#if researchFirst}<LudmanagerConnect />{/if}
     {/if}
@@ -360,7 +363,7 @@
       <button class="ui-btn primary" disabled={!canStart} onclick={start}>Feature bauen</button>
     </div>
     <ol class="preview ui-muted" aria-label="Ablauf">
-      {#if researchFirst && !selected}<li><span class="num">0</span>Forschen</li>{/if}
+      {#if researchFirst && !selected}<li><span class="num">0</span>{t("research.previewStep")}</li>{/if}
       {#each PHASES as p, i}
         <li><span class="num">{i + 1}</span>{p.title}</li>
       {/each}
@@ -375,8 +378,8 @@
     <span class="ui-badge {result ? (result.success ? 'ui-ok' : 'ui-err') : 'ui-neutral'}">
       {result
         ? result.success ? "Fertig" : "Angehalten"
-        : stage === "research" ? "Forscht"
-        : queue.length > 1 ? `Aufgabe ${taskIndex + 1} von ${queue.length} · ${doneCount} von ${PHASES.length}`
+        : stage === "research" ? t("research.badge")
+        : queue.length > 1 ? `${t("research.taskOf", { n: taskIndex + 1, total: queue.length })} · ${doneCount} von ${PHASES.length}`
         : `${doneCount} von ${PHASES.length}`}
     </span>
   </section>
@@ -384,19 +387,19 @@
   {#if stage === "research"}
     <ol class="steps" aria-live="polite" aria-label="Forschung">
       {#each RESEARCH_STEPS as s}
-        {@const r = research[s.id]}
+        {@const r = research[s]}
         <li class="step {r.state}">
           <span class="dot" aria-hidden="true">
             {#if r.state === "done"}✓{:else if r.state === "failed"}✕{:else if r.state === "skipped"}–{:else if r.state === "running"}<span class="spin"></span>{/if}
           </span>
           <div class="body">
-            <div class="title"><strong>{s.title}</strong></div>
+            <div class="title"><strong>{stepTitle(s)}</strong></div>
             {#if r.detail}
               <p class="detail" class:err={r.state === "failed"}>{r.detail}</p>
             {:else if r.state === "waiting"}
-              <p class="detail ui-muted">{s.hint}</p>
+              <p class="detail ui-muted">{stepHint(s)}</p>
             {/if}
-            {#if r.state === "running" && s.id === "explore" && researchActivity}
+            {#if r.state === "running" && s === "explore" && researchActivity}
               <p class="activity ui-muted">{researchActivity}</p>
             {/if}
           </div>
@@ -455,7 +458,7 @@
     <section class="result ui-card" class:bad={!result.success}>
       <h2>
         {result.success
-          ? queue.length > 1 ? `Alle ${queue.length} Aufgaben aus der Roadmap sind fertig und geprüft.` : "Das Feature ist fertig und geprüft."
+          ? queue.length > 1 ? t("research.allDone", { count: queue.length }) : "Das Feature ist fertig und geprüft."
           : "Der Ablauf hat angehalten."}
       </h2>
       <p class="summary">{result.summary || "Keine Zusammenfassung."}</p>

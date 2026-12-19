@@ -1,8 +1,8 @@
 mod commands;
 
 use commands::{
-    care, ecc, flow, forge, git, link, models, parallel, project, projects, research, roadmap,
-    sessions, setup, skills,
+    care, ecc, flow, forge, git, history, link, models, parallel, project, projects, research,
+    review, roadmap, sessions, setup, skills,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -15,8 +15,10 @@ pub fn run() {
         .manage(std::sync::Arc::new(link::SessionFeed::default()))
         .manage(link::Link::default())
         .manage(std::sync::Arc::new(projects::Agents::default()))
+        .manage(std::sync::Arc::new(review::Reviews::default()))
         .setup(|app| {
             link::start_if_paired(app.handle());
+            review::start_watcher(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -30,6 +32,11 @@ pub fn run() {
             parallel::parallel_create,
             parallel::parallel_merge,
             parallel::parallel_remove,
+            sessions::session_attach,
+            history::history_list,
+            history::history_get,
+            history::history_delete,
+            history::usage_summary,
             flow::flow_start,
             flow::flow_stop,
             research::research_start,
@@ -101,6 +108,11 @@ pub fn run() {
             care::care_release_plan,
             care::care_release_create,
             care::care_release_publish,
+            review::review_overview,
+            review::review_settings_save,
+            review::review_start,
+            review::review_post,
+            review::review_harnesses,
             care::care_triage,
             care::care_triage_label,
             care::care_triage_close,

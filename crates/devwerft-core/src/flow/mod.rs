@@ -15,7 +15,7 @@ mod remote;
 mod roadmap_task;
 mod workspace;
 
-pub use agent::{Agent, AgentReply, AgentStep, HarnessAgent};
+pub use agent::{Agent, AgentReply, AgentStep, HarnessAgent, Spent};
 pub use checks::{
     Check, CheckKind, CheckOutcome, CheckResult, Checker, SystemChecker, detect_checks,
 };

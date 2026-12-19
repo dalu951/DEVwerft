@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { roleLabel, skillLabel, type KnowledgeHit, type ResearchReport, type Route } from "$lib/research";
 
   let {
@@ -9,14 +10,14 @@
   }: { report: ResearchReport; route: Route; hits?: KnowledgeHit[]; planned?: string[] | null } = $props();
 </script>
 
-<section class="ui-card result" aria-label="Ergebnis der Forschung">
+<section class="ui-card result" aria-label={t("research.result.aria")}>
   <div class="head">
     <div>
-      <span class="ui-muted label">Ergebnis der Forschung</span>
+      <span class="ui-muted label">{t("research.result.label")}</span>
       <h2>{report.title}</h2>
     </div>
     <span class="ui-badge {route === 'direct' ? 'ui-ok' : 'ui-warn'}">
-      {route === "direct" ? "Wird direkt gebaut" : "Wird in die Roadmap eingeplant"}
+      {route === "direct" ? t("research.route.direct") : t("research.route.roadmap")}
     </span>
   </div>
   <p class="summary">{report.summary}</p>
@@ -24,12 +25,12 @@
   <div class="grid">
     {#if report.libraries.length > 0}
       <div class="block">
-        <h3>Bibliotheken</h3>
+        <h3>{t("research.libraries")}</h3>
         <ul>
           {#each report.libraries as l}
             <li>
               <span class="name">{l.name}</span>
-              <span class="ui-badge {l.present ? 'ui-neutral' : 'ui-warn'}">{l.present ? "vorhanden" : "neu"}</span>
+              <span class="ui-badge {l.present ? 'ui-neutral' : 'ui-warn'}">{l.present ? t("research.library.present") : t("research.library.new")}</span>
               {#if l.reason}<span class="ui-muted why">{l.reason}</span>{/if}
             </li>
           {/each}
@@ -38,7 +39,7 @@
     {/if}
     {#if report.skills.length > 0}
       <div class="block">
-        <h3>Skills</h3>
+        <h3>{t("research.skills")}</h3>
         <ul>
           {#each report.skills as s}
             <li>
@@ -52,7 +53,7 @@
     {/if}
     {#if report.agents.length > 0}
       <div class="block">
-        <h3>Fachleute</h3>
+        <h3>{t("research.agents")}</h3>
         <ul>
           {#each report.agents as a}
             <li><span class="name">{roleLabel(a.role)}</span>{#if a.reason}<span class="ui-muted why">{a.reason}</span>{/if}</li>
@@ -62,10 +63,10 @@
     {/if}
     {#if report.relevant_files.length > 0}
       <div class="block">
-        <h3>Betroffene Dateien</h3>
+        <h3>{t("research.files")}</h3>
         <ul>
           {#each report.relevant_files.slice(0, 8) as f}<li><code>{f}</code></li>{/each}
-          {#if report.relevant_files.length > 8}<li class="ui-muted">und {report.relevant_files.length - 8} weitere</li>{/if}
+          {#if report.relevant_files.length > 8}<li class="ui-muted">{t("research.filesMore", { count: report.relevant_files.length - 8 })}</li>{/if}
         </ul>
       </div>
     {/if}
@@ -73,12 +74,12 @@
 
   {#if report.subtasks.length > 0}
     <div class="block">
-      <h3>Teilaufgaben</h3>
+      <h3>{t("research.subtasks")}</h3>
       <ol class="subtasks">
-        {#each report.subtasks as t, i}
+        {#each report.subtasks as sub, i}
           <li>
-            <span class="name">{t.title}</span>
-            <span class="ui-muted">{[`ca. ${t.estimate_hours} h`, t.depends_on.length > 0 ? `nach ${t.depends_on.join(", ")}` : "", planned?.[i] ?? ""].filter(Boolean).join(" · ")}</span>
+            <span class="name">{sub.title}</span>
+            <span class="ui-muted">{[t("research.hours", { hours: sub.estimate_hours }), sub.depends_on.length > 0 ? t("research.after", { list: sub.depends_on.join(", ") }) : "", planned?.[i] ?? ""].filter(Boolean).join(" · ")}</span>
           </li>
         {/each}
       </ol>
@@ -87,17 +88,17 @@
 
   {#if report.risks.length > 0 || report.questions.length > 0 || hits.length > 0}
     <details>
-      <summary>Risiken, offene Fragen und Wissen</summary>
+      <summary>{t("research.details")}</summary>
       {#if report.risks.length > 0}
-        <h3>Risiken</h3>
+        <h3>{t("research.risks")}</h3>
         <ul>{#each report.risks as r}<li>{r}</li>{/each}</ul>
       {/if}
       {#if report.questions.length > 0}
-        <h3>Offene Fragen (der Agent entscheidet mit Vorschlag)</h3>
+        <h3>{t("research.questions")}</h3>
         <ul>{#each report.questions as q}<li>{q}</li>{/each}</ul>
       {/if}
       {#if hits.length > 0}
-        <h3>Aus dem Ludmanager</h3>
+        <h3>{t("research.fromLudmanager")}</h3>
         <ul>{#each hits as h}<li><span class="name">{h.title}</span> <span class="ui-muted why">{h.snippet}</span></li>{/each}</ul>
       {/if}
     </details>

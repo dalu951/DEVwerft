@@ -58,6 +58,8 @@ pub fn flow_start(
         ));
     }
     let accounts = accounts_file(&app)?;
+    let ledger = super::history::usage_file(&app)?;
+    let profile_model = super::models::model_name(&app, request.harness);
     // Eigenes Modell-Backend wie bei Sitzungen (ADR-0014).
     let env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
     let cancel = Arc::new(AtomicBool::new(false));
@@ -75,7 +77,11 @@ pub fn flow_start(
     agents.started(key.clone(), "flow", request.workdir.clone(), &task);
 
     std::thread::spawn(move || {
-        run(request, env, hooks, &accounts, &cancel, &on_event);
+        let usage = Usage {
+            ledger,
+            model: profile_model,
+        };
+        run(request, env, hooks, &accounts, &usage, &cancel, &on_event);
         agents.finished(&key);
         if let Ok(mut running) = app.state::<Flows>().running.lock() {
             running.remove(&id);
@@ -92,11 +98,19 @@ pub fn flow_stop(id: u64, flows: State<'_, Flows>) -> Result<(), String> {
     Ok(())
 }
 
+/// Wohin der Verbrauch des Ablaufs geht (ADR-0018).
+struct Usage {
+    ledger: std::path::PathBuf,
+    /// Modell aus dem eigenen Profil, falls das Harness keins meldet.
+    model: Option<String>,
+}
+
 fn run(
     request: FlowRequest,
     env: HarnessEnv,
     hooks: bool,
     accounts: &std::path::Path,
+    usage: &Usage,
     cancel: &Arc<AtomicBool>,
     events: &Channel<FlowEvent>,
 ) {
@@ -175,4 +189,16 @@ fn run(
         limits: FlowLimits::default(),
     }
     .run(&goal, &mut |event| send(event));
+
+    let spent = agent.spent();
+    if spent.cost_usd.is_some() || spent.tokens.is_some() || spent.model.is_some() {
+        super::history::record_usage(
+            &usage.ledger,
+            &request.workdir,
+            request.harness,
+            spent.model.clone().or_else(|| usage.model.clone()),
+            spent.cost_usd,
+            spent.tokens,
+        );
+    }
 }

@@ -1,0 +1,62 @@
+// Übersetzung der Oberfläche. Texte liegen je Bereich in `messages/`, jede
+// Datei enthält Deutsch und Englisch. Neue Bereiche hier eintragen.
+//
+//   import { t } from "$lib/i18n/index.svelte";
+//   {t("nav.overview")}            → „Übersicht“ / „Overview“
+//   {t("x.count", { count: 3 })}   → Pluralform nach Sprache
+
+import { DEFAULT_LOCALE, LOCALE_KEY, detectLocale, render, type Locale, type Message, type Params } from "./core";
+import research from "./messages/research";
+import shell from "./messages/shell";
+
+export { LOCALES, type Locale } from "./core";
+
+/** Alle Bereiche. Neue Dateien aus `messages/` hier anhängen. */
+export const modules = [shell, research] as const;
+
+const catalogs = {
+  de: Object.assign({}, ...modules.map((m) => m.de)) as Record<string, Message>,
+  en: Object.assign({}, ...modules.map((m) => m.en)) as Record<string, Message>,
+};
+
+type Module = (typeof modules)[number];
+type KeysOf<M> = M extends { de: infer D } ? keyof D & string : never;
+export type MessageKey = KeysOf<Module>;
+
+class I18n {
+  locale = $state<Locale>(DEFAULT_LOCALE);
+
+  constructor() {
+    const storage = globalThis.localStorage;
+    this.locale = detectLocale(storage?.getItem(LOCALE_KEY), globalThis.navigator?.languages ?? []);
+    this.apply();
+  }
+
+  set(locale: Locale) {
+    this.locale = locale;
+    globalThis.localStorage?.setItem(LOCALE_KEY, locale);
+    this.apply();
+  }
+
+  private apply() {
+    if (globalThis.document) globalThis.document.documentElement.lang = this.locale;
+  }
+}
+
+export const i18n = new I18n();
+
+/** Text in der aktuellen Sprache. Fehlt er, gilt Deutsch, dann der Schlüssel. */
+export function t(key: MessageKey, params?: Params): string {
+  const message = catalogs[i18n.locale][key] ?? catalogs.de[key];
+  return message === undefined ? key : render(message, params, i18n.locale);
+}
+
+/** Zahl nach Sprache formatiert. */
+export function formatNumber(n: number, options?: Intl.NumberFormatOptions): string {
+  return n.toLocaleString(i18n.locale, options);
+}
+
+/** Datum nach Sprache formatiert. */
+export function formatDate(d: Date | number, options?: Intl.DateTimeFormatOptions): string {
+  return new Date(d).toLocaleDateString(i18n.locale, options);
+}

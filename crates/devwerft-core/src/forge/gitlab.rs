@@ -131,6 +131,20 @@ impl<H: HttpClient> Forge for GitLab<'_, H> {
         Ok(())
     }
 
+    fn comment_on_pull_request(
+        &self,
+        repo: &str,
+        number: u64,
+        body: &str,
+    ) -> Result<(), ForgeError> {
+        let id = project_id(repo)?;
+        let _: Value = self.rest.post(
+            &format!("/projects/{id}/merge_requests/{number}/notes"),
+            &json!({ "body": body }),
+        )?;
+        Ok(())
+    }
+
     fn create_release(&self, repo: &str, release: &NewRelease) -> Result<String, ForgeError> {
         let id = project_id(repo)?;
         let created: Value = self.rest.post(
