@@ -1,7 +1,7 @@
 mod commands;
 
 use commands::{
-    care, ecc, files, flow, forge, git, git_sync, history, ideas, learn, link, mcp, models,
+    care, ecc, evals, files, flow, forge, git, git_sync, history, ideas, learn, link, mcp, models,
     parallel, project, projects, review, roadmap, sessions, setup, skills,
 };
 
@@ -12,6 +12,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .manage(sessions::Sessions::new(std::sync::Arc::clone(&processes)))
         .manage(flow::Flows::default())
+        .manage(evals::Evals::default())
         .manage(std::sync::Arc::new(link::SessionFeed::new(processes)))
         .manage(link::Link::default())
         .manage(std::sync::Arc::new(projects::Agents::default()))
@@ -131,6 +132,13 @@ pub fn run() {
             models::models_use_for,
             models::models_probe,
             models::models_usage,
+            evals::evals_tasks,
+            evals::evals_history,
+            evals::evals_load,
+            evals::evals_remove,
+            evals::evals_running,
+            evals::evals_stop,
+            evals::evals_start,
             care::care_branches,
             care::care_delete_branches,
             care::care_restore_branches,

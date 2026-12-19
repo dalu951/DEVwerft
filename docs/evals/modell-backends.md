@@ -32,6 +32,15 @@ Bewertung, damit Ergebnisse vergleichbar sind.
 Fünf Achsen je Lauf (1–5): Korrektheit, Vollständigkeit, Qualität, Sicherheit, Effizienz
 (Tokens, Zeit). Code-Bewerter vor Modell-Bewerter vor Mensch.
 
+## Umsetzung in DEVwerft
+
+Seit ADR-0020 laufen E1 bis E7 direkt in der App: Modelle-Seite, Abschnitt „Modelle vergleichen“.
+Teilnehmer sind beliebige Paare aus Agent und Modell-Profil (oder eigener Anmeldung). Die
+Übungsprojekte liegen unter `crates/devwerft-core/src/evals/fixtures` (JavaScript statt Rust und
+TypeScript, damit nur Node.js nötig ist). Bewertet wird ohne Modell-Bewerter; die Achsen
+Korrektheit (bestanden), Effizienz (Dauer, Kosten, Schritte) und Zuverlässigkeit (pass@k, pass^k)
+stehen in der Ergebnistabelle. E8 und die Rubrik-Achsen Qualität und Vollständigkeit fehlen noch.
+
 ## Datenschutz bei Läufen gegen das Abo-Backend
 
 Nur synthetische Testrepos. Keine echten Kundendaten. Das Gateway protokolliert keine Inhalte.
