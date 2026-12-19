@@ -1,5 +1,6 @@
 <script lang="ts">
   import { filesApi, fileName, fuzzyScore, parentDir } from "$lib/files.svelte";
+  import { t } from "$lib/i18n/index.svelte";
 
   let { root, onOpen, onClose }: { root: string; onOpen: (path: string) => void; onClose: () => void } = $props();
 
@@ -53,12 +54,12 @@
 </script>
 
 <div class="backdrop" role="presentation" onclick={onClose}></div>
-<div class="palette" role="dialog" aria-label="Datei öffnen">
+<div class="palette" role="dialog" aria-label={t("files.openDialog")}>
   <input
     bind:this={input}
     type="text"
-    placeholder="Datei öffnen … (name oder name:zeile)"
-    aria-label="Datei suchen"
+    placeholder={t("files.openPlaceholder")}
+    aria-label={t("files.openSearch")}
     bind:value={query}
     onkeydown={keydown}
   />
@@ -72,7 +73,7 @@
         </button>
       </li>
     {:else}
-      <li class="muted none">{all.length ? "Keine passende Datei" : "Dateien werden gelesen …"}</li>
+      <li class="muted none">{all.length ? t("files.noMatch") : t("files.reading")}</li>
     {/each}
   </ul>
 </div>

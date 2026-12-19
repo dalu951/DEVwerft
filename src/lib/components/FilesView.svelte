@@ -11,6 +11,7 @@
     type Tab,
   } from "$lib/files.svelte";
   import { git, type ChangeKind } from "$lib/git";
+  import { t } from "$lib/i18n/index.svelte";
   import CodeEditor from "./files/CodeEditor.svelte";
   import QuickOpen from "./files/QuickOpen.svelte";
   import SearchPanel from "./files/SearchPanel.svelte";
@@ -219,7 +220,7 @@
       tab.dirty = false;
       tab.conflict = false;
       tab.gone = false;
-      notice = `${fileName(tab.path)} gespeichert.`;
+      notice = t("files.saved", { name: fileName(tab.path) });
       loadGitState();
       setTimeout(() => (notice = null), 2500);
       if (wasGone) await refreshTree();
@@ -452,59 +453,59 @@
 <div class="files-view">
   <aside class="side">
     <div class="side-tabs" role="tablist">
-      <button role="tab" aria-selected={panel === "tree"} class:on={panel === "tree"} onclick={() => (panel = "tree")}>Dateien</button>
-      <button role="tab" aria-selected={panel === "search"} class:on={panel === "search"} onclick={() => { panel = "search"; tick().then(() => search?.focus()); }}>Suche</button>
+      <button role="tab" aria-selected={panel === "tree"} class:on={panel === "tree"} onclick={() => (panel = "tree")}>{t("files.tabFiles")}</button>
+      <button role="tab" aria-selected={panel === "search"} class:on={panel === "search"} onclick={() => { panel = "search"; tick().then(() => search?.focus()); }}>{t("files.tabSearch")}</button>
       <span class="spacer"></span>
       {#if panel === "tree"}
-        <button class="tool" title="Neue Datei" aria-label="Neue Datei" onclick={() => startCreate(false)}>
+        <button class="tool" title={t("files.newFile")} aria-label={t("files.newFile")} onclick={() => startCreate(false)}>
           <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M9 1.5H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V5.5zM9 1.5V5.5h4M8 8v4M6 10h4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" /></svg>
         </button>
-        <button class="tool" title="Neuer Ordner" aria-label="Neuer Ordner" onclick={() => startCreate(true)}>
+        <button class="tool" title={t("files.newFolder")} aria-label={t("files.newFolder")} onclick={() => startCreate(true)}>
           <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M1.5 4a1 1 0 0 1 1-1h3.5l1.5 1.5h6a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1zM8 7v4M6 9h4" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" /></svg>
         </button>
-        <button class="tool" title="Alle zuklappen" aria-label="Alle zuklappen" onclick={collapseAll}>
+        <button class="tool" title={t("files.collapseAll")} aria-label={t("files.collapseAll")} onclick={collapseAll}>
           <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M4 6l4-3 4 3M4 13l4-3 4 3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
         </button>
       {/if}
     </div>
 
     {#if panel === "tree"}
-      <ul class="tree" role="tree" aria-label="Dateibaum">
+      <ul class="tree" role="tree" aria-label={t("files.tree")}>
         {#if creating && creating.dir === ""}
           <li class="row" style="--depth: 0">
             <span class="icon">{creating.folder ? "▸" : ""}</span>
-            <input class="inline" placeholder={creating.folder ? "Ordnername" : "Dateiname, auch mit Ordner/"} bind:value={creating.name} use:autofocus onkeydown={(e) => inputKeys(e, finishCreate, () => (creating = null))} onblur={finishCreate} aria-label="Name" />
+            <input class="inline" placeholder={creating.folder ? t("files.namePlaceholderFolder") : t("files.namePlaceholderFile")} bind:value={creating.name} use:autofocus onkeydown={(e) => inputKeys(e, finishCreate, () => (creating = null))} onblur={finishCreate} aria-label="Name" />
           </li>
         {/if}
         {#each rows as { entry, depth } (entry.path)}
           <li class="row" style="--depth: {depth}" class:selected={selectedPath === entry.path} class:ignored={entry.ignored} class:open-file={project.active === entry.path} data-git={gitState[entry.path] ?? null} role="treeitem" aria-selected={selectedPath === entry.path} aria-expanded={entry.dir ? !!expanded[entry.path] : undefined}>
             {#if renaming?.path === entry.path}
               <span class="icon">{entry.dir ? "▸" : ""}</span>
-              <input class="inline" bind:value={renaming.name} use:autofocus onkeydown={(e) => inputKeys(e, finishRename, () => (renaming = null))} onblur={finishRename} aria-label="Neuer Name" />
+              <input class="inline" bind:value={renaming.name} use:autofocus onkeydown={(e) => inputKeys(e, finishRename, () => (renaming = null))} onblur={finishRename} aria-label={t("files.newName")} />
             {:else if deleting === entry.path}
-              <span class="confirm">„{entry.name}“ {entry.dir ? "mit Inhalt " : ""}löschen?</span>
-              <button class="mini danger" onclick={confirmDelete}>Löschen</button>
-              <button class="mini" onclick={() => (deleting = null)}>Nein</button>
+              <span class="confirm">{t(entry.dir ? "files.deleteConfirmDir" : "files.deleteConfirm", { name: entry.name })}</span>
+              <button class="mini danger" onclick={confirmDelete}>{t("files.delete")}</button>
+              <button class="mini" onclick={() => (deleting = null)}>{t("files.no")}</button>
             {:else}
               <button class="entry" onclick={() => toggle(entry)} title={entry.path}>
                 <span class="icon">{entry.dir ? (expanded[entry.path] ? "▾" : "▸") : ""}</span>
                 <span class="label">{entry.name}</span>
-                {#if tabFor(entry.path)?.dirty}<span class="dot" title="Ungespeichert"></span>{/if}
+                {#if tabFor(entry.path)?.dirty}<span class="dot" title={t("files.unsaved")}></span>{/if}
               </button>
               <span class="actions">
-                <button class="mini" title="Umbenennen" aria-label="{entry.name} umbenennen" onclick={() => (renaming = { path: entry.path, name: entry.name })}>✎</button>
-                <button class="mini" title="Löschen" aria-label="{entry.name} löschen" onclick={() => (deleting = entry.path)}>🗑</button>
+                <button class="mini" title={t("files.rename")} aria-label={t("files.renameItem", { name: entry.name })} onclick={() => (renaming = { path: entry.path, name: entry.name })}>✎</button>
+                <button class="mini" title={t("files.delete")} aria-label={t("files.deleteItem", { name: entry.name })} onclick={() => (deleting = entry.path)}>🗑</button>
               </span>
             {/if}
           </li>
           {#if creating && entry.dir && creating.dir === entry.path && expanded[entry.path]}
             <li class="row" style="--depth: {depth + 1}">
               <span class="icon">{creating.folder ? "▸" : ""}</span>
-              <input class="inline" placeholder={creating.folder ? "Ordnername" : "Dateiname"} bind:value={creating.name} use:autofocus onkeydown={(e) => inputKeys(e, finishCreate, () => (creating = null))} onblur={finishCreate} aria-label="Name" />
+              <input class="inline" placeholder={creating.folder ? t("files.namePlaceholderFolder") : t("files.namePlaceholderFile")} bind:value={creating.name} use:autofocus onkeydown={(e) => inputKeys(e, finishCreate, () => (creating = null))} onblur={finishCreate} aria-label="Name" />
             </li>
           {/if}
         {:else}
-          {#if children[""]}<li class="muted empty-tree">Der Ordner ist leer.</li>{/if}
+          {#if children[""]}<li class="muted empty-tree">{t("files.emptyFolder")}</li>{/if}
         {/each}
       </ul>
     {:else}
@@ -514,13 +515,13 @@
 
   <section class="editor-area">
     {#if project.tabs.length}
-      <div class="tabs" role="tablist" aria-label="Offene Dateien">
+      <div class="tabs" role="tablist" aria-label={t("files.openFiles")}>
         {#each project.tabs as tab (tab.path)}
           <div class="tab" class:active={tab.path === project.active} class:gone={tab.gone} title={tab.path}>
             <button class="tab-name" role="tab" aria-selected={tab.path === project.active} onclick={() => { project.active = tab.path; revealInTree(tab.path); }}>
               {fileName(tab.path)}
             </button>
-            <button class="tab-close" class:dirty={tab.dirty} title={tab.dirty ? "Ungespeichert – schließen" : "Schließen"} aria-label="{fileName(tab.path)} schließen" onclick={() => close(tab.path)}>
+            <button class="tab-close" class:dirty={tab.dirty} title={tab.dirty ? t("files.closeUnsaved") : t("files.close")} aria-label={t("files.closeItem", { name: fileName(tab.path) })} onclick={() => close(tab.path)}>
               <span class="x">×</span><span class="d"></span>
             </button>
           </div>
@@ -528,28 +529,28 @@
       </div>
     {/if}
 
-    {#if error}<div class="bar error" role="alert"><span>{error}</span><button class="mini" onclick={() => (error = null)}>Schließen</button></div>{/if}
+    {#if error}<div class="bar error" role="alert"><span>{error}</span><button class="mini" onclick={() => (error = null)}>{t("files.close")}</button></div>{/if}
 
     {#if activeTab}
       {#if closing === activeTab.path}
         <div class="bar warn" role="alert">
-          <span>„{fileName(activeTab.path)}“ hat ungespeicherte Änderungen.</span>
-          <button class="mini primary-mini" onclick={async () => { await save(activeTab.path); if (!activeTab.dirty) close(activeTab.path); }}>Speichern und schließen</button>
-          <button class="mini" onclick={() => close(activeTab.path, true)}>Verwerfen</button>
-          <button class="mini" onclick={() => (closing = null)}>Abbrechen</button>
+          <span>{t("files.unsavedChanges", { name: fileName(activeTab.path) })}</span>
+          <button class="mini primary-mini" onclick={async () => { await save(activeTab.path); if (!activeTab.dirty) close(activeTab.path); }}>{t("files.saveAndClose")}</button>
+          <button class="mini" onclick={() => close(activeTab.path, true)}>{t("files.discard")}</button>
+          <button class="mini" onclick={() => (closing = null)}>{t("files.cancel")}</button>
         </div>
       {/if}
       {#if activeTab.conflict}
         <div class="bar warn" role="alert">
-          <span>Die Datei wurde außerhalb geändert, zum Beispiel von einem Agenten. Deine Änderungen sind noch nicht gespeichert.</span>
-          <button class="mini" onclick={() => reload(activeTab.path)}>Neu laden</button>
-          <button class="mini" onclick={() => save(activeTab.path, true)}>Meine Fassung speichern</button>
+          <span>{t("files.changedOutside")}</span>
+          <button class="mini" onclick={() => reload(activeTab.path)}>{t("files.reload")}</button>
+          <button class="mini" onclick={() => save(activeTab.path, true)}>{t("files.keepMine")}</button>
         </div>
       {:else if activeTab.gone}
         <div class="bar warn" role="status">
-          <span>Die Datei gibt es auf der Platte nicht mehr.</span>
-          {#if activeTab.state}<button class="mini" onclick={() => save(activeTab.path, true)}>Wieder anlegen</button>{/if}
-          <button class="mini" onclick={() => close(activeTab.path, true)}>Tab schließen</button>
+          <span>{t("files.gone")}</span>
+          {#if activeTab.state}<button class="mini" onclick={() => save(activeTab.path, true)}>{t("files.recreate")}</button>{/if}
+          <button class="mini" onclick={() => close(activeTab.path, true)}>{t("files.closeTab")}</button>
         </div>
       {/if}
 
@@ -560,24 +561,24 @@
           <CodeEditor bind:this={editor} state={activeTab.state} />
         </div>
         <footer class="status">
-          <span>Zeile {cursor.line}, Spalte {cursor.column}</span>
+          <span>{t("files.cursor", cursor)}</span>
           <span>{languageLabel(activeTab.path)}</span>
           <span>{activeTab.lineSeparator === "\r\n" ? "CRLF" : "LF"}</span>
           <span class="spacer"></span>
           {#if notice}<span class="saved">{notice}</span>{/if}
-          {#if activeTab.dirty}<span class="unsaved">Ungespeichert · Strg+S</span>{/if}
+          {#if activeTab.dirty}<span class="unsaved">{t("files.unsavedHint")}</span>{/if}
         </footer>
       {:else}
         <div class="placeholder">
-          <p><strong>{activeTab.binary ? "Binärdatei" : "Datei zu groß für den Editor"}</strong></p>
+          <p><strong>{activeTab.binary ? t("files.binary") : t("files.tooLarge")}</strong></p>
           <p class="muted">{fileName(activeTab.path)}{sizes[activeTab.path] !== undefined ? ` · ${formatSize(sizes[activeTab.path])}` : ""}</p>
         </div>
       {/if}
     {:else}
       <div class="placeholder">
-        <p><strong>Keine Datei geöffnet</strong></p>
-        <p class="muted">Wähle links eine Datei oder öffne eine mit <kbd>Strg</kbd>+<kbd>P</kbd>. Im ganzen Projekt suchst du mit <kbd>Strg</kbd>+<kbd>Umschalt</kbd>+<kbd>F</kbd>.</p>
-        {#if dirtyTabs}<p class="muted">{dirtyTabs} ungespeicherte Dateien</p>{/if}
+        <p><strong>{t("files.noneOpen")}</strong></p>
+        <p class="muted">{t("files.noneOpenHintBefore")} <kbd>{t("files.keyCtrl")}</kbd>+<kbd>P</kbd>{t("files.noneOpenHintMiddle")} <kbd>{t("files.keyCtrl")}</kbd>+<kbd>{t("files.keyShift")}</kbd>+<kbd>F</kbd>.</p>
+        {#if dirtyTabs}<p class="muted">{t("files.unsavedCount", { count: dirtyTabs })}</p>{/if}
       </div>
     {/if}
   </section>

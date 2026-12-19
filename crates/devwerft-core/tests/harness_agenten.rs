@@ -6,7 +6,7 @@
 
 use devwerft_core::harness::{
     Autonomy, HarnessKind, OPENCODE_CONFIG, SessionEvent, SessionRequest, StreamFormat,
-    StreamParser, WORKFLOW_PROMPT, build_command, build_command_with,
+    StreamParser, Tokens, WORKFLOW_PROMPT, build_command, build_command_with,
 };
 use devwerft_core::models::{ApiKind, ModelError, ModelProfile, harness_env};
 use serde_json::Value;
@@ -319,7 +319,11 @@ fn codex_ausgabe_wird_uebersetzt() {
             success: true,
             summary: "Fertig: zwei Dateien gefunden.".into(),
             session_id: Some("01a28a60-ce1d-7282-bbf9-f855ec9e4ced".into()),
-            cost_usd: None
+            cost_usd: None,
+            tokens: Some(Tokens {
+                input: 20,
+                output: 10
+            })
         }
     );
 }
@@ -392,7 +396,8 @@ fn kimi_ausgabe_wird_uebersetzt_und_am_ende_abgeschlossen() {
             success: true,
             summary: "Fertig: zwei Dateien gefunden.".into(),
             session_id: Some("session_c09a25cd-64ee-4ea6-b84b-f644f68cc016".into()),
-            cost_usd: None
+            cost_usd: None,
+            tokens: None
         }
     );
 }
@@ -411,7 +416,8 @@ fn kimi_abbruch_nutzt_fehlerausgabe() {
             success: false,
             summary: "error: Cannot combine --prompt with --yolo.".into(),
             session_id: None,
-            cost_usd: None
+            cost_usd: None,
+            tokens: None
         }]
     );
 }
@@ -445,6 +451,11 @@ fn opencode_ausgabe_wird_uebersetzt() {
         events.last().unwrap(),
         SessionEvent::Finished { success: true, summary, session_id: Some(id), .. }
             if summary == "Fertig: zwei Dateien gefunden." && id == "ses_d759de944ffeFWJKaUU21cngyH"
+    ));
+    // Tokens aller Schritte werden zusammengezählt.
+    assert!(matches!(
+        events.last().unwrap(),
+        SessionEvent::Finished { tokens: Some(t), .. } if *t == Tokens { input: 20, output: 10 }
     ));
 }
 
@@ -510,7 +521,11 @@ fn gemini_ausgabe_setzt_stuecke_zusammen() {
             success: true,
             summary: "Fertig: zwei Dateien gefunden.".into(),
             session_id: Some("0923fb27-1c50-4fb0-a4e2-48129bebf030".into()),
-            cost_usd: None
+            cost_usd: None,
+            tokens: Some(Tokens {
+                input: 20,
+                output: 10
+            })
         }
     );
 

@@ -13,7 +13,8 @@ pub use command::{
     SetupChannel, SetupScope, WORKFLOW_PROMPT, build_command, build_command_with,
 };
 pub use process::{SessionProcess, StopHandle};
-pub use stream::{SessionEvent, StreamFormat, StreamParser};
+pub(crate) use stream::shorten;
+pub use stream::{SessionEvent, StreamFormat, StreamParser, Tokens};
 
 use serde::Serialize;
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { filesApi, fileName, parentDir, type SearchResult } from "$lib/files.svelte";
+  import { t } from "$lib/i18n/index.svelte";
 
   let {
     root,
@@ -52,9 +53,9 @@
   });
 
   function summary(found: SearchResult): string {
-    const hits = found.total === 1 ? "1 Treffer" : `${found.total.toLocaleString("de-DE")} Treffer`;
-    const files = found.files.length === 1 ? "1 Datei" : `${found.files.length} Dateien`;
-    return found.truncated ? `Mehr als ${hits} in ${files}, Suche eingrenzen` : `${hits} in ${files}`;
+    const hits = t("files.hits", { count: found.total });
+    const files = t("files.inFiles", { count: found.files.length });
+    return found.truncated ? t("files.truncated", { hits, files }) : `${hits} ${files}`;
   }
 </script>
 
@@ -63,24 +64,24 @@
     <input
       bind:this={input}
       type="text"
-      placeholder="Im Projekt suchen"
-      aria-label="Im Projekt suchen"
+      placeholder={t("files.searchPlaceholder")}
+      aria-label={t("files.searchPlaceholder")}
       bind:value={query}
     />
     <div class="toggles">
-      <button class:on={caseSensitive} title="Groß-/Kleinschreibung beachten" aria-pressed={caseSensitive} onclick={() => (caseSensitive = !caseSensitive)}>Aa</button>
-      <button class:on={wholeWord} title="Nur ganze Wörter" aria-pressed={wholeWord} onclick={() => (wholeWord = !wholeWord)}><u>ab</u></button>
-      <button class:on={regex} title="Regulärer Ausdruck" aria-pressed={regex} onclick={() => (regex = !regex)}>.*</button>
+      <button class:on={caseSensitive} title={t("files.caseSensitive")} aria-pressed={caseSensitive} onclick={() => (caseSensitive = !caseSensitive)}>Aa</button>
+      <button class:on={wholeWord} title={t("files.wholeWord")} aria-pressed={wholeWord} onclick={() => (wholeWord = !wholeWord)}><u>ab</u></button>
+      <button class:on={regex} title={t("files.regex")} aria-pressed={regex} onclick={() => (regex = !regex)}>.*</button>
     </div>
   </div>
-  <input type="text" class="filter" placeholder="Nur in Pfaden mit … (z. B. src/ oder .rs)" aria-label="Pfadfilter" bind:value={pathFilter} />
+  <input type="text" class="filter" placeholder={t("files.pathFilter")} aria-label={t("files.pathFilterLabel")} bind:value={pathFilter} />
 
   {#if error}
-    <p class="note error">{error.replace(/^Ungültiger Suchausdruck: /, "Suchausdruck ungültig: ")}</p>
+    <p class="note error">{t("files.badPattern", { error: error.replace(/^Ungültiger Suchausdruck: /, "") })}</p>
   {:else if result}
-    <p class="note">{busy ? "Suche …" : result.total ? summary(result) : "Keine Treffer"}</p>
+    <p class="note">{busy ? t("files.searching") : result.total ? summary(result) : t("files.noHits")}</p>
   {:else if busy}
-    <p class="note">Suche …</p>
+    <p class="note">{t("files.searching")}</p>
   {/if}
 
   {#if result}
@@ -98,7 +99,7 @@
               {#each file.hits as hit, index (index)}
                 {@const chars = [...hit.text]}
                 <li>
-                  <button class="hit" onclick={() => onOpen(file.path, hit.line, hit.column, hit.length)} title="Zeile {hit.line}">
+                  <button class="hit" onclick={() => onOpen(file.path, hit.line, hit.column, hit.length)} title={t("files.lineTitle", { line: hit.line })}>
                     <span class="ln">{hit.line}</span>
                     <span class="text">{chars.slice(0, hit.start).join("").trimStart()}<mark>{chars.slice(hit.start, hit.end).join("")}</mark>{chars.slice(hit.end).join("")}</span>
                   </button>
