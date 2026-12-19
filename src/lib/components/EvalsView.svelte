@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { HarnessInfo, HarnessKind } from "$lib/harness";
+  import { t, type MessageKey } from "$lib/i18n/index.svelte";
   import { harnessApis, harnessLabels, type ModelProfile } from "$lib/models";
   import {
     cellTone,
@@ -64,12 +65,12 @@
     return {
       harness: row.harness,
       profile: profile ? profile.id : null,
-      label: `${labelOf(row.harness)} · ${profile ? profile.name : "eigene Anmeldung"}`,
+      label: `${labelOf(row.harness)} · ${profile ? profile.name : t("evals.ownLoginShort")}`,
     };
   }
 
   const contenders = $derived(rows.map(contenderOf));
-  const selectedTasks = $derived(tasks.filter((t) => chosen[t.id]).map((t) => t.id));
+  const selectedTasks = $derived(tasks.filter((task) => chosen[task.id]).map((task) => task.id));
   const duplicate = $derived(
     contenders.some((c, i) => contenders.slice(0, i).some((d) => d.harness === c.harness && d.profile === c.profile)),
   );
@@ -113,7 +114,11 @@
   }
 
   function taskTitle(id: TaskId): string {
-    return tasks.find((t) => t.id === id)?.title ?? id;
+    return t(`evals.task.${id}.title` as MessageKey);
+  }
+
+  function taskDescription(id: TaskId): string {
+    return t(`evals.task.${id}.desc` as MessageKey);
   }
 
   function scoreOf(c: number, task: TaskId): TaskScore {
@@ -125,7 +130,7 @@
   function problemsOf(c: number, task: TaskId): string {
     return results
       .filter((r) => r.contender === c && r.task === task && !r.passed)
-      .map((r) => `Durchgang ${r.attempt}: ${r.problems.join(" ")}`)
+      .map((r) => t("evals.attemptProblem", { attempt: r.attempt, problems: r.problems.join(" ") }))
       .join("\n");
   }
 
@@ -151,7 +156,7 @@
         progress = {
           index: e.index,
           total: e.total,
-          label: `${taskTitle(e.task)} · ${c?.label ?? ""} · Durchgang ${e.attempt}`,
+          label: t("evals.progressLabel", { task: taskTitle(e.task), contender: c?.label ?? "", attempt: e.attempt }),
         };
         activity = "";
         break;
@@ -189,7 +194,7 @@
     const plan = { contenders: $state.snapshot(contenders), tasks: [...selectedTasks], attempts };
     current = plan;
     running = true;
-    progress = { index: 0, total: totalRuns, label: "Übungsprojekte werden vorbereitet …" };
+    progress = { index: 0, total: totalRuns, label: t("evals.preparing") };
     try {
       await evals.start(plan, onEvent);
     } catch (err) {
@@ -242,7 +247,7 @@
   async function init() {
     try {
       tasks = await evals.tasks();
-      chosen = Object.fromEntries(tasks.map((t) => [t.id, true]));
+      chosen = Object.fromEntries(tasks.map((task) => [task.id, true]));
       elsewhere = await evals.running();
       await refreshHistory();
     } catch (err) {
@@ -262,46 +267,45 @@
   init();
 </script>
 
-<h2 id="vergleichen">Modelle vergleichen</h2>
+<h2 id="vergleichen">{t("evals.title")}</h2>
 <section class="card evals" aria-labelledby="vergleichen">
   <p class="muted lead">
-    Alle Teilnehmer bekommen dieselben Übungsaufgaben in kleinen, eigens angelegten Projekten, nie in deinen Projekten.
-    Bewertet wird automatisch: Tests, Änderungen und Antworten. Gespeichert werden nur Ergebnisse, keine Inhalte.
+    {t("evals.lead")}
   </p>
 
   {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 
   <fieldset disabled={running}>
-    <legend>Teilnehmer</legend>
+    <legend>{t("evals.contenders")}</legend>
     <div class="contenders">
       {#each rows as row, i (i)}
         <div class="contender">
-          <select aria-label={`Agent ${i + 1}`} value={row.harness} onchange={(e) => changeAgent(i, e.currentTarget.value as HarnessKind)}>
+          <select aria-label={t("evals.agentN", { n: i + 1 })} value={row.harness} onchange={(e) => changeAgent(i, e.currentTarget.value as HarnessKind)}>
             {#each agentList as h (h.kind)}<option value={h.kind}>{h.label}</option>{/each}
           </select>
-          <select aria-label={`Modell ${i + 1}`} bind:value={rows[i].profile} disabled={harnessApis[row.harness].length === 0}>
-            <option value="">Eigene Anmeldung</option>
+          <select aria-label={t("evals.modelN", { n: i + 1 })} bind:value={rows[i].profile} disabled={harnessApis[row.harness].length === 0}>
+            <option value="">{t("evals.ownLogin")}</option>
             {#each fitting(row.harness) as p (p.id)}<option value={p.id}>{p.name} · {p.model}</option>{/each}
           </select>
-          <button class="icon-btn" aria-label={`Teilnehmer ${i + 1} entfernen`} onclick={() => rows.splice(i, 1)} disabled={rows.length <= 1}>×</button>
+          <button class="icon-btn" aria-label={t("evals.removeN", { n: i + 1 })} onclick={() => rows.splice(i, 1)} disabled={rows.length <= 1}>×</button>
         </div>
       {/each}
     </div>
-    {#if duplicate}<p class="small warn">Ein Teilnehmer ist doppelt ausgewählt.</p>{/if}
+    {#if duplicate}<p class="small warn">{t("evals.duplicate")}</p>{/if}
     {#if rows.length < MAX_ROWS}
-      <button class="secondary" onclick={addRow}>Teilnehmer hinzufügen</button>
+      <button class="secondary" onclick={addRow}>{t("evals.addContender")}</button>
     {/if}
   </fieldset>
 
   <fieldset disabled={running}>
-    <legend>Aufgaben</legend>
+    <legend>{t("evals.tasks")}</legend>
     <div class="tasks">
-      {#each tasks as t (t.id)}
-        <label class="task" class:on={chosen[t.id]}>
-          <input type="checkbox" bind:checked={chosen[t.id]} />
+      {#each tasks as task (task.id)}
+        <label class="task" class:on={chosen[task.id]}>
+          <input type="checkbox" bind:checked={chosen[task.id]} />
           <span>
-            <strong>{t.title}</strong>
-            <span class="muted">{t.description}</span>
+            <strong>{taskTitle(task.id)}</strong>
+            <span class="muted">{taskDescription(task.id)}</span>
           </span>
         </label>
       {/each}
@@ -309,27 +313,27 @@
   </fieldset>
 
   <fieldset disabled={running}>
-    <legend>Durchgänge je Aufgabe</legend>
-    <div class="segmented" role="radiogroup" aria-label="Durchgänge je Aufgabe">
+    <legend>{t("evals.attempts")}</legend>
+    <div class="segmented" role="radiogroup" aria-label={t("evals.attempts")}>
       {#each ATTEMPT_CHOICES as n (n)}
         <button role="radio" aria-checked={attempts === n} class:selected={attempts === n} onclick={() => (attempts = n)}>{n}</button>
       {/each}
     </div>
-    <p class="small muted">Mehr Durchgänge zeigen, ob ein Modell zuverlässig ist, nicht nur ob es die Aufgabe einmal schafft.</p>
+    <p class="small muted">{t("evals.attemptsHint")}</p>
   </fieldset>
 
   <div class="row actions">
     {#if running}
-      <button class="secondary" onclick={stop} disabled={stopping}>{stopping ? "Wird angehalten …" : "Abbrechen"}</button>
+      <button class="secondary" onclick={stop} disabled={stopping}>{stopping ? t("evals.stopping") : t("evals.stop")}</button>
     {:else}
-      <button class="primary" onclick={start} disabled={!canStart}>Vergleich starten</button>
-      {#if totalRuns}<span class="muted">{totalRuns} {totalRuns === 1 ? "Durchgang" : "Durchgänge"}</span>{/if}
+      <button class="primary" onclick={start} disabled={!canStart}>{t("evals.start")}</button>
+      {#if totalRuns}<span class="muted">{t("evals.runs", { count: totalRuns })}</span>{/if}
     {/if}
   </div>
   {#if elsewhere && !running}
     <p class="notice ok" role="status">
-      Ein Vergleich läuft im Hintergrund. Das Ergebnis erscheint unten, sobald er fertig ist.
-      <button class="secondary" onclick={refreshHistory}>Aktualisieren</button>
+      {t("evals.elsewhere")}
+      <button class="secondary" onclick={refreshHistory}>{t("evals.refresh")}</button>
     </p>
   {/if}
 </section>
@@ -338,7 +342,7 @@
   <section class="card progress" aria-live="polite">
     <div class="row" style="justify-content: space-between">
       <strong>{progress.label}</strong>
-      <span class="muted">{progress.index} von {progress.total}</span>
+      <span class="muted">{t("evals.progressCount", { index: progress.index, total: progress.total })}</span>
     </div>
     <div class="meter" role="progressbar" aria-valuemin="0" aria-valuemax={progress.total} aria-valuenow={Math.max(0, progress.index - 1)}>
       <span style={`width: ${progress.total ? (Math.max(0, progress.index - 1) / progress.total) * 100 : 0}%`}></span>
@@ -348,38 +352,38 @@
 {/if}
 
 {#if current && (results.length || report)}
-  <section class="card" aria-label="Ergebnis">
+  <section class="card result" aria-label={t("evals.result")}>
     <div class="row" style="justify-content: space-between">
       <h3>
-        {#if running}Zwischenstand{:else if report}Ergebnis vom {formatDate(report.created_at)}{/if}
+        {#if running}{t("evals.interim")}{:else if report}{t("evals.resultFrom", { date: formatDate(report.created_at) })}{/if}
       </h3>
-      {#if report?.cancelled}<span class="badge needs-setup">abgebrochen</span>{/if}
+      {#if report?.cancelled}<span class="badge needs-setup">{t("evals.cancelled")}</span>{/if}
     </div>
     <div class="scroll">
       <table class="matrix">
         <thead>
           <tr>
-            <th scope="col">Aufgabe</th>
+            <th scope="col">{t("evals.task")}</th>
             {#each current.contenders as c, i (i)}
               <th scope="col">
                 {c.label}
-                {#if best === i}<span class="badge healthy">vorne</span>{/if}
+                {#if best === i}<span class="badge healthy">{t("evals.leader")}</span>{/if}
               </th>
             {/each}
           </tr>
         </thead>
         <tbody>
-          {#each current.tasks as t (t)}
+          {#each current.tasks as task (task)}
             <tr>
-              <th scope="row">{taskTitle(t)}</th>
+              <th scope="row">{taskTitle(task)}</th>
               {#each current.contenders as _, i (i)}
-                {@const s = scoreOf(i, t)}
+                {@const s = scoreOf(i, task)}
                 {@const tone = cellTone(s)}
                 <td>
                   {#if tone === "pending"}
                     <span class="muted">–</span>
                   {:else}
-                    <span class={`badge ${tone}`} title={problemsOf(i, t) || "alle Durchgänge bestanden"}>{s.passed}/{s.runs}</span>
+                    <span class={`badge ${tone}`} title={problemsOf(i, task) || t("evals.allPassed")}>{s.passed}/{s.runs}</span>
                   {/if}
                 </td>
               {/each}
@@ -388,21 +392,21 @@
         </tbody>
         <tfoot>
           <tr>
-            <th scope="row">Bestanden</th>
+            <th scope="row">{t("evals.passed")}</th>
             {#each current.contenders as _, i (i)}
-              {@const t = totals(i)}
-              <td><strong>{t.runs ? percent(t.score) : "–"}</strong></td>
+              {@const sum = totals(i)}
+              <td><strong>{sum.runs ? percent(sum.score) : "–"}</strong></td>
             {/each}
           </tr>
           <tr>
-            <th scope="row">Ø Dauer</th>
+            <th scope="row">{t("evals.avgDuration")}</th>
             {#each current.contenders as _, i (i)}
-              {@const t = totals(i)}
-              <td>{t.runs ? formatDuration(t.avg) : "–"}</td>
+              {@const sum = totals(i)}
+              <td>{sum.runs ? formatDuration(sum.avg) : "–"}</td>
             {/each}
           </tr>
           <tr>
-            <th scope="row">Kosten</th>
+            <th scope="row">{t("evals.cost")}</th>
             {#each current.contenders as _, i (i)}
               <td>{formatCost(totals(i).cost)}</td>
             {/each}
@@ -410,17 +414,15 @@
         </tfoot>
       </table>
     </div>
-    <p class="small muted">
-      Grün: alle {current.attempts} Durchgänge bestanden. Gelb: mindestens einer. Rot: keiner.
-    </p>
+    <p class="small muted">{t("evals.legend", { count: current.attempts })}</p>
     {#if failures.length}
       <details>
-        <summary>Warum Durchgänge nicht bestanden haben ({failures.length})</summary>
+        <summary>{t("evals.whyFailed", { count: failures.length })}</summary>
         <ul class="failures">
           {#each failures as f, n (n)}
             <li>
-              <strong>{current.contenders[f.contender]?.label}</strong> · {taskTitle(f.task)} · Durchgang {f.attempt}:
-              {f.problems.join(" ")}
+              <strong>{current.contenders[f.contender]?.label}</strong> ·
+              {t("evals.failureLine", { task: taskTitle(f.task), attempt: f.attempt, problems: f.problems.join(" ") })}
             </li>
           {/each}
         </ul>
@@ -430,14 +432,16 @@
 {/if}
 
 {#if history.length}
-  <h3>Frühere Vergleiche</h3>
+  <h3 class="history-title">{t("evals.history")}</h3>
   <section class="card">
     <ul class="history">
       {#each history as h (h.id)}
         <li class:active={report?.id === h.id}>
           <div>
             <strong class="when">{formatDate(h.created_at)}</strong>
-            <span class="muted"> · {h.tasks} {h.tasks === 1 ? "Aufgabe" : "Aufgaben"} · {h.attempts}×{h.cancelled ? " · abgebrochen" : ""}</span>
+            <span class="muted">
+              · {t("evals.historyMeta", { count: h.tasks, attempts: h.attempts })}{h.cancelled ? ` · ${t("evals.cancelled")}` : ""}</span
+            >
             <div class="small">
               {#each h.contenders as label, i (i)}
                 <span class="pair">{label} <strong>{h.scores[i] !== undefined ? percent(h.scores[i]) : "–"}</strong></span>
@@ -445,8 +449,8 @@
             </div>
           </div>
           <div class="row" style="gap: 6px">
-            <button class="secondary" onclick={() => open(h.id)} disabled={running}>Öffnen</button>
-            <button class="secondary" onclick={() => removeReport(h.id)} disabled={running}>Entfernen</button>
+            <button class="secondary" onclick={() => open(h.id)} disabled={running}>{t("evals.open")}</button>
+            <button class="secondary" onclick={() => removeReport(h.id)} disabled={running}>{t("evals.remove")}</button>
           </div>
         </li>
       {/each}
@@ -485,8 +489,8 @@
   .small { font-size: 12px; }
   .warn { color: #854d0e; margin: 0; }
   h3 { margin: 0; font-size: 15px; }
-  section.card + h3, h2 + section.card + h3 { margin-top: 20px; margin-bottom: 8px; }
-  section[aria-label="Ergebnis"] { margin-top: 12px; display: grid; gap: 12px; }
+  .history-title { margin-top: 20px; margin-bottom: 8px; }
+  .result { margin-top: 12px; display: grid; gap: 12px; }
   .scroll { overflow-x: auto; }
   table.matrix { border-collapse: collapse; width: 100%; font-size: 13px; }
   .matrix th, .matrix td { padding: 8px 10px; border-bottom: 1px solid #f4f4f5; text-align: left; vertical-align: middle; }

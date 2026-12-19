@@ -1,5 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { HarnessKind } from "$lib/harness";
+import { i18n } from "$lib/i18n/index.svelte";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/evals
 export type TaskId = "plan" | "tdd-red" | "tdd-green" | "build-fix" | "review" | "security" | "rename";
@@ -116,13 +117,13 @@ export function formatDuration(ms: number): string {
 
 export function formatCost(usd: number | null): string {
   if (usd === null) return "–";
-  return `${usd.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
+  return usd.toLocaleString(i18n.locale, { style: "currency", currency: "USD" });
 }
 
 export function formatDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" });
+  return d.toLocaleString(i18n.locale, { dateStyle: "medium", timeStyle: "short" });
 }
 
 /** Bester Teilnehmer nach Anteil bestandener Durchgänge, bei Gleichstand der schnellere. */
