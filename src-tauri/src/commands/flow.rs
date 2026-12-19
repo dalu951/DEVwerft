@@ -1,7 +1,10 @@
 //! Geführter Feature-Ablauf (ADR-0012). Läuft in einem eigenen Thread und
-//! meldet Fortschritt über einen Kanal an die Oberfläche.
+//! meldet Fortschritt über einen Kanal an die Oberfläche. Jeder Ablauf mit
+//! Verlaufs-ID landet im Verlauf (ADR-0024), die Oberfläche kann sich nach
+//! einem Ansichtswechsel wieder anhängen.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -11,18 +14,93 @@ use devwerft_core::flow::{
     Phase, PhaseState, RoadmapTask, SystemChecker, TaskTracker,
 };
 use devwerft_core::forge::{AccountStore, UreqClient};
-use devwerft_core::harness::Autonomy;
+use devwerft_core::harness::{Autonomy, Tokens};
+use devwerft_core::history::{FlowRecord, FlowStore, FlowSummary, is_valid_id};
 use devwerft_core::models::HarnessEnv;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
+use super::blocking;
 use super::forge::{Keyring, accounts_file};
+use super::history::now;
 use super::sessions::ensure_ready;
 
 /// Laufende Abläufe mit ihrem Anhalte-Schalter.
 #[derive(Default)]
 pub struct Flows {
     running: Mutex<HashMap<u64, Arc<AtomicBool>>>,
+    /// Abläufe mit Verlauf, die gerade laufen, nach Verlaufs-ID.
+    live: Mutex<HashMap<String, Arc<Mutex<LiveFlow>>>>,
+}
+
+/// Ein laufender Ablauf mit Verlauf: der Stand und wohin Meldungen gehen.
+struct LiveFlow {
+    record: FlowRecord,
+    channel: Channel<FlowEvent>,
+    /// ID für `flow_stop`.
+    flow: u64,
+}
+
+impl Flows {
+    /// Verlaufs-IDs der Abläufe, die gerade laufen.
+    pub fn live_ids(&self) -> Vec<String> {
+        self.live
+            .lock()
+            .map(|live| live.keys().cloned().collect())
+            .unwrap_or_default()
+    }
+}
+
+pub fn flows_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| dir.join("flows"))
+        .map_err(|err| err.to_string())
+}
+
+/// Wohin die Meldungen eines Ablaufs gehen: direkt an die Oberfläche oder,
+/// mit Verlauf, erst in den Verlauf und dann an den gerade angehängten Kanal.
+enum Sink {
+    Direct(Channel<FlowEvent>),
+    History {
+        live: Arc<Mutex<LiveFlow>>,
+        store: FlowStore,
+    },
+}
+
+impl Sink {
+    fn send(&self, event: FlowEvent) {
+        match self {
+            Sink::Direct(channel) => {
+                let _ = channel.send(event);
+            }
+            Sink::History { live, store } => {
+                // Unter derselben Sperre wie `flow_attach`, damit beim
+                // Wiederanhängen keine Meldung verloren geht.
+                let Ok(mut live) = live.lock() else { return };
+                live.record.apply(&event, now());
+                if FlowRecord::worth_saving(&event) {
+                    save(store, &live.record);
+                }
+                let _ = live.channel.send(event);
+            }
+        }
+    }
+
+    /// Hält den Verbrauch im Verlauf fest.
+    fn spent(&self, model: Option<String>, cost_usd: Option<f64>, tokens: Option<Tokens>) {
+        if let Sink::History { live, .. } = self
+            && let Ok(mut live) = live.lock()
+        {
+            live.record.spent(model, cost_usd, tokens);
+        }
+    }
+}
+
+fn save(store: &FlowStore, record: &FlowRecord) {
+    if let Err(err) = store.save(record) {
+        eprintln!("Verlauf nicht gespeichert: {err}");
+    }
 }
 
 #[tauri::command]
@@ -31,8 +109,18 @@ pub fn flow_start(
     request: FlowRequest,
     hooks: bool,
     on_event: Channel<FlowEvent>,
+    history_id: Option<String>,
+    title: Option<String>,
     flows: State<'_, Flows>,
 ) -> Result<u64, String> {
+    if let Some(hid) = &history_id {
+        if !is_valid_id(hid) {
+            return Err("Ungültige Ablauf-ID.".into());
+        }
+        if flows.live_ids().contains(hid) {
+            return Err("Dieser Ablauf läuft schon.".into());
+        }
+    }
     if request.goal.trim().is_empty() && request.task.is_none() {
         return Err("Beschreibe zuerst, was entstehen soll.".into());
     }
@@ -71,6 +159,31 @@ pub fn flow_start(
         .map_err(|e| e.to_string())?
         .insert(id, Arc::clone(&cancel));
 
+    let sink = match history_id {
+        Some(hid) => {
+            let store = FlowStore::new(&flows_dir(&app)?);
+            let title = title
+                .filter(|t| !t.trim().is_empty())
+                .or_else(|| request.task.clone())
+                .unwrap_or_else(|| request.goal.clone());
+            let mut record = FlowRecord::new(&hid, &request, &title, now());
+            record.model.clone_from(&profile_model);
+            save(&store, &record);
+            let live = Arc::new(Mutex::new(LiveFlow {
+                record,
+                channel: on_event,
+                flow: id,
+            }));
+            flows
+                .live
+                .lock()
+                .map_err(|e| e.to_string())?
+                .insert(hid.clone(), Arc::clone(&live));
+            Sink::History { live, store }
+        }
+        None => Sink::Direct(on_event),
+    };
+
     // Für Startseite und Seitenleiste: wer arbeitet gerade in welchem Projekt.
     let agents = app.state::<Arc<super::projects::Agents>>().inner().clone();
     let key = format!("flow-{id}");
@@ -82,16 +195,26 @@ pub fn flow_start(
         let usage = Usage {
             ledger,
             model: profile_model,
+            sink: &sink,
         };
-        // Oberfläche und gekoppeltes Handy bekommen dieselben Meldungen.
+        // Oberfläche, Verlauf und gekoppeltes Handy bekommen dieselben Meldungen.
         let emit = |event: FlowEvent| {
             feed.publish_flow(id, &event);
-            let _ = on_event.send(event);
+            sink.send(event);
         };
         run(request, env, hooks, &accounts, &usage, &cancel, &emit);
         agents.finished(&key);
-        if let Ok(mut running) = app.state::<Flows>().running.lock() {
+        let flows = app.state::<Flows>();
+        if let Ok(mut running) = flows.running.lock() {
             running.remove(&id);
+        }
+        if let Sink::History { live, store } = &sink
+            && let Ok(live) = live.lock()
+        {
+            save(store, &live.record);
+            if let Ok(mut map) = flows.live.lock() {
+                map.remove(&live.record.id);
+            }
         }
     });
     Ok(id)
@@ -105,11 +228,73 @@ pub fn flow_stop(id: u64, flows: State<'_, Flows>) -> Result<(), String> {
     Ok(())
 }
 
+/// Hängt die Oberfläche wieder an einen laufenden Ablauf an. Liefert den
+/// bisherigen Stand und die ID zum Anhalten; ab dann gehen neue Meldungen an
+/// `on_event`. `None`, wenn der Ablauf nicht mehr läuft.
+#[tauri::command]
+pub fn flow_attach(
+    history_id: String,
+    on_event: Channel<FlowEvent>,
+    flows: State<'_, Flows>,
+) -> Result<Option<AttachedFlow>, String> {
+    let live = flows
+        .live
+        .lock()
+        .map_err(|e| e.to_string())?
+        .get(&history_id)
+        .cloned();
+    let Some(live) = live else { return Ok(None) };
+    let mut live = live.lock().map_err(|e| e.to_string())?;
+    live.channel = on_event;
+    Ok(Some(AttachedFlow {
+        record: live.record.clone(),
+        flow_id: live.flow,
+    }))
+}
+
+#[derive(serde::Serialize)]
+pub struct AttachedFlow {
+    record: FlowRecord,
+    flow_id: u64,
+}
+
+#[tauri::command]
+pub async fn flow_history_list(
+    app: AppHandle,
+    project: PathBuf,
+    flows: State<'_, Flows>,
+) -> Result<Vec<FlowSummary>, String> {
+    let dir = flows_dir(&app)?;
+    let live = flows.live_ids();
+    blocking(move || Ok::<_, String>(FlowStore::new(&dir).list(&project, &live))).await
+}
+
+#[tauri::command]
+pub async fn flow_history_get(app: AppHandle, id: String) -> Result<FlowRecord, String> {
+    let dir = flows_dir(&app)?;
+    blocking(move || FlowStore::new(&dir).load(&id)).await
+}
+
+#[tauri::command]
+pub async fn flow_history_delete(
+    app: AppHandle,
+    id: String,
+    flows: State<'_, Flows>,
+) -> Result<(), String> {
+    if flows.live_ids().contains(&id) {
+        return Err("Der Ablauf läuft noch. Halte ihn zuerst an.".into());
+    }
+    let dir = flows_dir(&app)?;
+    blocking(move || FlowStore::new(&dir).delete(&id)).await
+}
+
 /// Wohin der Verbrauch des Ablaufs geht (ADR-0018).
-struct Usage {
+struct Usage<'a> {
     ledger: std::path::PathBuf,
     /// Modell aus dem eigenen Profil, falls das Harness keins meldet.
     model: Option<String>,
+    /// Der Verlauf des Ablaufs bekommt den Verbrauch ebenfalls.
+    sink: &'a Sink,
 }
 
 fn run(
@@ -117,7 +302,7 @@ fn run(
     env: HarnessEnv,
     hooks: bool,
     accounts: &std::path::Path,
-    usage: &Usage,
+    usage: &Usage<'_>,
     cancel: &Arc<AtomicBool>,
     send: &dyn Fn(FlowEvent),
 ) {
@@ -179,6 +364,9 @@ fn run(
         http: &http,
         runner: SystemDirRunner,
     };
+    // Das Ergebnis geht erst raus, wenn der Verbrauch feststeht, damit der
+    // Verlauf beim Abschluss vollständig ist.
+    let mut finished = None;
     Flow {
         agent: &mut agent,
         workspace: &mut workspace,
@@ -190,9 +378,20 @@ fn run(
         cancel,
         limits: FlowLimits::default(),
     }
-    .run(&goal, &mut |event| send(event));
+    .run(&goal, &mut |event| match event {
+        FlowEvent::Finished { .. } => finished = Some(event),
+        event => send(event),
+    });
 
     let spent = agent.spent();
+    usage.sink.spent(
+        spent.model.clone().or_else(|| usage.model.clone()),
+        spent.cost_usd,
+        spent.tokens,
+    );
+    if let Some(event) = finished {
+        send(event);
+    }
     if spent.cost_usd.is_some() || spent.tokens.is_some() || spent.model.is_some() {
         super::history::record_usage(
             &usage.ledger,

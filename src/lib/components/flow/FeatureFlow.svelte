@@ -8,9 +8,22 @@
     type HarnessInfo,
     type HarnessKind,
   } from "$lib/harness";
-  import { PHASES, applyEvent, emptyView, type FlowEvent, type FlowRequest, type NextTask } from "$lib/flow";
+  import {
+    PHASES,
+    applyEvent,
+    emptyView,
+    flowApi,
+    replay,
+    type FlowEvent,
+    type FlowRecord,
+    type FlowRequest,
+    type FlowResult,
+    type FlowSummary,
+    type NextTask,
+  } from "$lib/flow";
+  import { newHistoryId, spentLine, statusClass, statusLabel, when } from "$lib/history";
 
-  type Result = { success: boolean; summary: string; branch: string | null; commit: string | null; pr_url: string | null };
+  type Result = FlowResult;
 
   const PUBLISH_KEY = "devwerft.flow.publish";
 
@@ -34,6 +47,16 @@
   let currentGoal = $state("");
   let error = $state<string | null>(null);
   let copied = $state(false);
+
+  // Verlauf (ADR-0024): jeder Ablauf bleibt erhalten. Ein laufender Ablauf
+  // arbeitet beim Ansichtswechsel weiter und wird wieder angehängt.
+  let historyId = $state<string | null>(null);
+  let flows = $state<FlowSummary[] | null>(null);
+  let confirmDelete = $state<string | null>(null);
+  // Ein abgeschlossener Ablauf aus dem Verlauf, nur zum Ansehen.
+  let viewing = $state<FlowSummary | null>(null);
+  // Nur Meldungen des aktuell angezeigten Kanals zählen.
+  let activeChannel: Channel<FlowEvent> | null = null;
 
   // Der Ablauf plant nur lesend; Agenten ohne diese Stufe bleiben der freien
   // Sitzung vorbehalten.
@@ -73,14 +96,124 @@
     }
   }
 
+  function agentLabel(kind: HarnessKind): string {
+    return harnesses?.find((h) => h.kind === kind)?.label ?? kind;
+  }
+
+  async function loadFlows() {
+    try {
+      flows = await flowApi.list(workdir.trim());
+    } catch {
+      // Ohne Backend (z. B. im Browser) bleibt der Verlauf leer.
+      flows ??= [];
+    }
+  }
+
+  function listen(): Channel<FlowEvent> {
+    const channel = new Channel<FlowEvent>();
+    channel.onmessage = (event) => {
+      if (channel === activeChannel) onEvent(event);
+    };
+    activeChannel = channel;
+    return channel;
+  }
+
+  function show(record: FlowRecord, interrupted: boolean) {
+    const r = replay(record.events, toolLabel, interrupted);
+    view = r.view;
+    plan = r.plan;
+    result = r.result;
+    currentGoal = record.title;
+    historyId = record.id;
+    started = true;
+    error = null;
+  }
+
+  /** Öffnet einen Ablauf aus dem Verlauf. Läuft er noch, hängt sich die Ansicht an. */
+  async function openFlow(summary: FlowSummary) {
+    error = null;
+    confirmDelete = null;
+    try {
+      if (summary.status === "running") {
+        const attached = await flowApi.attach(summary.id, listen());
+        if (attached) {
+          show(attached.record, false);
+          viewing = null;
+          running = true;
+          flowId = attached.flow_id;
+          return;
+        }
+      }
+      const record = await flowApi.get(summary.id);
+      activeChannel = null;
+      running = false;
+      flowId = null;
+      show(record, summary.status === "interrupted");
+      viewing = summary;
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
+  async function removeFlow(id: string) {
+    if (confirmDelete !== id) {
+      confirmDelete = id;
+      return;
+    }
+    confirmDelete = null;
+    try {
+      await flowApi.remove(id);
+      flows = flows?.filter((f) => f.id !== id) ?? null;
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
+  /** Zurück zur Übersicht. Ein laufender Ablauf arbeitet im Hintergrund weiter. */
+  function overview() {
+    activeChannel = null;
+    started = false;
+    running = false;
+    stopping = false;
+    flowId = null;
+    historyId = null;
+    viewing = null;
+    result = null;
+    plan = null;
+    view = emptyView();
+    loadFlows();
+  }
+
+  /** Startet einen abgebrochenen Ablauf mit denselben Angaben neu. */
+  function retry(summary: FlowSummary) {
+    const known = installed.find((h) => h.kind === summary.harness);
+    if (known) harness = known.kind;
+    autonomy = summary.autonomy;
+    publish = summary.publish;
+    const task = summary.task ? tasks.find((t) => t.id === summary.task) : undefined;
+    selected = task ?? null;
+    goal = task ? "" : summary.goal || summary.title;
+    overview();
+  }
+
+  // Solange im Hintergrund ein Ablauf läuft, bleibt die Liste aktuell.
+  const backgroundRunning = $derived(!started && (flows?.some((f) => f.status === "running") ?? false));
+  $effect(() => {
+    if (!backgroundRunning) return;
+    const timer = setInterval(loadFlows, 3_000);
+    return () => clearInterval(timer);
+  });
+
   function onEvent(event: FlowEvent) {
     if (event.kind === "plan") {
       plan = event.text;
     } else if (event.kind === "finished") {
-      result = event;
+      const { kind: _, ...rest } = event;
+      result = rest;
       running = false;
       stopping = false;
       flowId = null;
+      loadFlows();
     } else {
       applyEvent(view, event, toolLabel);
     }
@@ -94,8 +227,9 @@
     result = null;
     currentGoal = selected ? `${selected.id}: ${selected.title}` : goal.trim();
     globalThis.localStorage?.setItem(PUBLISH_KEY, String(publish));
-    const channel = new Channel<FlowEvent>();
-    channel.onmessage = onEvent;
+    viewing = null;
+    historyId = newHistoryId();
+    const channel = listen();
     const request: FlowRequest = {
       harness,
       workdir: workdir.trim(),
@@ -108,7 +242,13 @@
     started = true;
     view.prepare.state = "running";
     try {
-      flowId = await invoke<number>("flow_start", { request, hooks: hooksConsent(), onEvent: channel });
+      flowId = await invoke<number>("flow_start", {
+        request,
+        hooks: hooksConsent(),
+        onEvent: channel,
+        historyId,
+        title: currentGoal,
+      });
     } catch (err) {
       running = false;
       started = false;
@@ -130,10 +270,7 @@
     } else if (!selected) {
       goal = currentGoal;
     }
-    started = false;
-    result = null;
-    plan = null;
-    view = emptyView();
+    overview();
   }
 
   async function copy(text: string) {
@@ -143,6 +280,11 @@
   }
 
   loadHarnesses();
+  // Läuft in diesem Projekt noch ein Ablauf, wird er gleich wieder angezeigt.
+  loadFlows().then(() => {
+    const live = flows?.find((f) => f.status === "running");
+    if (live && !started) openFlow(live);
+  });
 </script>
 
 {#if error}
@@ -234,6 +376,38 @@
       {/each}
     </ol>
   </section>
+
+  {#if flows && flows.length > 0}
+    <section class="history" aria-label="Letzte Abläufe">
+      <h2>Letzte Abläufe</h2>
+      <ul>
+        {#each flows as f (f.id)}
+          {@const spent = spentLine(f.cost_usd, f.tokens)}
+          <li>
+            <button class="open" onclick={() => openFlow(f)}>
+              <span class="row-head">
+                <strong>{f.title}</strong>
+                <span class="ui-badge {statusClass[f.status]}">{statusLabel[f.status]}</span>
+              </span>
+              <span class="ui-muted meta">
+                {when(f.started_at)} · {agentLabel(f.harness)}{f.model ? ` · ${f.model}` : ""}{spent ? ` · ${spent}` : ""}{f.result?.pr_url ? " · Pull Request" : f.result?.branch ? ` · ${f.result.branch}` : ""}
+              </span>
+            </button>
+            <div class="row-actions">
+              {#if f.status === "failed" || f.status === "interrupted"}
+                <button class="ui-btn small" onclick={() => retry(f)}>Erneut versuchen</button>
+              {/if}
+              {#if f.status !== "running"}
+                <button class="ui-btn small" class:danger={confirmDelete === f.id} onclick={() => removeFlow(f.id)}>
+                  {confirmDelete === f.id ? "Wirklich entfernen?" : "Entfernen"}
+                </button>
+              {/if}
+            </div>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
 {:else}
   <section class="goal ui-card">
     <div>
@@ -301,12 +475,29 @@
         {/if}
       </dl>
       <div class="actions">
-        <button class="ui-btn primary" onclick={reset}>{result.success ? "Nächstes Feature" : "Zurück zur Eingabe"}</button>
+        {#if viewing}
+          {#if !result.success}
+            <button class="ui-btn" onclick={() => retry(viewing!)}>Erneut versuchen</button>
+          {/if}
+          <button class="ui-btn primary" onclick={overview}>Zur Übersicht</button>
+        {:else}
+          <button class="ui-btn primary" onclick={reset}>{result.success ? "Nächstes Feature" : "Zurück zur Eingabe"}</button>
+        {/if}
+      </div>
+    </section>
+  {:else if viewing}
+    <section class="result ui-card bad">
+      <h2>Der Ablauf wurde unterbrochen.</h2>
+      <p class="ui-muted">DEVwerft wurde beendet, bevor der Ablauf fertig war.</p>
+      <div class="actions">
+        <button class="ui-btn" onclick={() => retry(viewing!)}>Erneut versuchen</button>
+        <button class="ui-btn primary" onclick={overview}>Zur Übersicht</button>
       </div>
     </section>
   {:else}
     <div class="actions">
-      <button class="ui-btn danger" onclick={stop} disabled={stopping}>{stopping ? "Hält an …" : "Anhalten"}</button>
+      <button class="ui-btn" onclick={overview} title="Der Ablauf arbeitet im Hintergrund weiter.">Alle Abläufe</button>
+      <button class="ui-btn danger" onclick={stop} disabled={stopping || flowId === null}>{stopping ? "Hält an …" : "Anhalten"}</button>
     </div>
   {/if}
 {/if}
@@ -363,7 +554,17 @@
   .task-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .chosen { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid #18181b; border-radius: 10px; color: inherit; font-size: 13px; }
   .chosen p { margin-top: 2px; font-size: 12px; }
+  .history { margin-top: 22px; }
+  .history ul { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
+  .history li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #e4e4e7; border-radius: 10px; }
+  .open { all: unset; cursor: pointer; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .open:focus-visible { outline: 2px solid #18181b; outline-offset: 4px; border-radius: 6px; }
+  .row-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .row-head strong { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meta { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row-actions { display: flex; gap: 6px; flex: none; }
   @media (prefers-color-scheme: dark) {
+    .history li { border-color: #27272a; }
     .preview { border-color: #27272a; }
     .task { border-color: #27272a; }
     .task:hover, .chosen { border-color: #fafafa; }
