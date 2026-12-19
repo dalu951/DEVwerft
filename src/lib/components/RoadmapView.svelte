@@ -132,7 +132,7 @@
       await ripple(`${brief}\n\nDeine letzte Änderungsliste wurde abgelehnt: ${failure}\nSchreibe sie korrigiert neu.`, false);
       return;
     }
-    if (failure) error = `Einplanen fehlgeschlagen: ${failure}`;
+    if (failure) error = t("roadmap.planFailed", { error: failure });
     if (pendingRipple) {
       const nextBrief = pendingRipple;
       pendingRipple = null;
