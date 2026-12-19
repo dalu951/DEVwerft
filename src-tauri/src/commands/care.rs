@@ -372,6 +372,8 @@ pub struct TriageReport {
     pub account: String,
     pub repo: String,
     pub items: Vec<TriageItem>,
+    /// Kennt der Dienst Labels? Bei Bitbucket nicht, dann gibt es keine Vorschläge.
+    pub labels: bool,
 }
 
 #[tauri::command]
@@ -381,10 +383,16 @@ pub async fn care_triage(
     stale_days: u32,
 ) -> Result<TriageReport, String> {
     with_remote_forge(app, repo, move |forge, account, path| {
+        let labels = forge.supports_labels();
+        let mut items = triage(forge.list_open_issues(path)?, stale_days, now());
+        if !labels {
+            items.iter_mut().for_each(|i| i.suggested_labels.clear());
+        }
         Ok(TriageReport {
             account: account.id.clone(),
             repo: path.to_string(),
-            items: triage(forge.list_open_issues(path)?, stale_days, now()),
+            items,
+            labels,
         })
     })
     .await
@@ -495,7 +503,7 @@ pub async fn care_release_publish(app: AppHandle, repo: String) -> Result<Publis
                     Ok(url) => (Some(url).filter(|u| !u.is_empty()), None),
                     Err(ForgeError::Unsupported(_)) => (
                         None,
-                        Some("Dieser Dienst hat keine Release-Seiten, der Tag genügt.".to_string()),
+                        Some("Dieser Dienst hat keine Release-Seiten, der Tag mit den Notizen genügt.".to_string()),
                     ),
                     Err(err) => (None, Some(format!("Die Release-Seite fehlt noch: {err}"))),
                 }

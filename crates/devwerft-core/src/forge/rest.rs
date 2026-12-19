@@ -59,11 +59,33 @@ impl<'a, H: HttpClient> Rest<'a, H> {
         self.send(Method::Put, path, Some(body))
     }
 
+    /// PATCH mit eigenem Inhaltstyp, z. B. `application/json-patch+json` bei Azure DevOps.
+    pub(crate) fn patch_as<B: Serialize, T: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: &B,
+        content_type: &str,
+    ) -> Result<T, ForgeError> {
+        let body =
+            serde_json::to_string(body).map_err(|e| ForgeError::InvalidConfig(e.to_string()))?;
+        self.send_as(Method::Patch, path, Some(body), content_type)
+    }
+
     fn send<T: DeserializeOwned>(
         &self,
         method: Method,
         path: &str,
         body: Option<String>,
+    ) -> Result<T, ForgeError> {
+        self.send_as(method, path, body, "application/json")
+    }
+
+    fn send_as<T: DeserializeOwned>(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<String>,
+        content_type: &str,
     ) -> Result<T, ForgeError> {
         let mut headers = vec![
             ("Authorization".to_string(), self.authorization.clone()),
@@ -71,7 +93,7 @@ impl<'a, H: HttpClient> Rest<'a, H> {
             ("User-Agent".to_string(), USER_AGENT.to_string()),
         ];
         if body.is_some() {
-            headers.push(("Content-Type".to_string(), "application/json".to_string()));
+            headers.push(("Content-Type".to_string(), content_type.to_string()));
         }
         let response = self.http.send(HttpRequest {
             method,
@@ -83,6 +105,10 @@ impl<'a, H: HttpClient> Rest<'a, H> {
             // Azure DevOps antwortet auf ein ungültiges Token mit 203 und einer
             // HTML-Anmeldeseite statt mit 401.
             203 => Err(ForgeError::Unauthorized),
+            // Manche Aufrufe (z. B. Ablehnen bei Bitbucket) antworten ohne Inhalt.
+            204 => {
+                serde_json::from_str("null").map_err(|e| ForgeError::InvalidResponse(e.to_string()))
+            }
             200..=299 => serde_json::from_str(&response.body)
                 .map_err(|e| ForgeError::InvalidResponse(e.to_string())),
             401 => Err(ForgeError::Unauthorized),

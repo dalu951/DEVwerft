@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="de">
+<title>Beispiel Roadmap</title>
+<script type="application/json" id="roadmap-data">
+{
+  "meta": {"title": "Werkstatt-App Roadmap", "eyebrow": "Roadmap · Beispiel GmbH", "subtitle": "Zwei Stufen.",
+           "status": "Entwurf 2", "stand": "2026-12-01", "owner": "Team", "note": "Annahmen: eine Person."},
+  "goals": [{"label": "Go-Live Stufe 1", "date": "2027-01-18", "detail": "Zeiterfassung", "primary": true}],
+  "facts": [{"label": "Arbeitswochen", "value": "5", "hint": "KW49 bis KW2"}],
+  "lanes": [{"id": "basis", "label": "Grundlage"}, {"id": "app", "label": "App"}],
+  "stages": [{"id": 1, "short": "Stufe 1", "label": "Stufe 1 · Go-Live", "detail": "Zeiten"},
+             {"id": 2, "short": "Stufe 2", "label": "Stufe 2", "detail": "Planung"}],
+  "phases": [
+    {"id": "start", "lane": "basis", "stage": 1, "kind": "done", "name": "Auftakt", "short": "Auftakt",
+     "from": "2026-11-23", "to": "2026-11-27", "goal": "Klar, was gebaut wird."},
+    {"id": "bau", "lane": "app", "stage": 1, "name": "Zeiterfassung bauen", "short": "Zeiten",
+     "from": "2026-11-30", "to": "2026-12-11", "goal": "Stunden lassen sich erfassen.",
+     "deliverables": ["Erfassung je Tag"], "tasks": ["~~Datenmodell klären~~ erledigt 01.12.", "Maske bauen"],
+     "done": ["Test mit zwei Personen"], "deps": ["Zugang zum Server"]},
+    {"id": "pause", "kind": "pause", "name": "Weihnachtspause", "short": "Pause", "from": "2026-12-21", "to": "2027-01-01"},
+    {"id": "test", "lane": "app", "stage": 2, "kind": "test", "name": "Testrunde", "short": "Test",
+     "from": "2027-01-04", "to": "2027-01-08", "goal": "Abgenommen.", "tasks": ["Pilot", "Rückmeldungen einarbeiten <\/script> prüfen"]}
+  ],
+  "milestones": [{"date": "2026-12-11", "label": "Maske steht", "type": "gate"},
+                 {"date": "2027-01-18", "label": "Go-Live Stufe 1", "type": "golive"},
+                 {"date": "2027-03-01", "label": "Go-Live Stufe 2", "type": "golive"}],
+  "decisions": [{"q": "Wer gibt frei?", "owner": "Kunde", "due": "2026-12-15", "impact": "Stufe 1"},
+                {"q": "Server?", "owner": "Team", "due": "erledigt", "impact": "Alles"}],
+  "risks": [{"risk": "Kein Puffer", "p": "hoch", "i": "mittel", "mitigation": "Umfang prüfen", "owner": "Team"},
+            {"risk": "~~Altes Risiko~~", "p": "entfallen", "i": "–", "mitigation": "–", "owner": "Team"}],
+  "mapping": {"title": "Datenmodell", "head": ["App", "Server", "Hinweis"], "rows": [["Zeiten", "Tabelle", "neu"]]},
+  "requirementsTitle": "Anforderungen",
+  "reqStages": {"KW49": {"label": "Klärung KW49", "cls": "warn"}, "S1": {"label": "Stufe 1", "cls": ""},
+                "S2": {"label": "Stufe 2", "cls": "s2"}, "laufend": {"label": "laufend", "cls": "ok"},
+                "später": {"label": "später", "cls": "muted"}, "ng": {"label": "nicht geplant", "cls": "muted"}},
+  "requirements": [{"title": "Zeiten", "items": [{"t": "Stunden je Tag", "s": "S1"}, {"t": "Export", "s": "S2"},
+                   {"t": "Frage an Kunden", "s": "KW49"}, {"t": "Pflege", "s": "laufend"},
+                   {"t": "Später mal", "s": "später"}, {"t": "Nicht in der App", "s": "ng"}, {"t": "Rätsel", "s": "XY"}]}],
+  "guardrails": [{"title": "Grundsatz", "items": ["Einfach bleiben"]}],
+  "sources": ["Gespräch vom 23.11."]
+}
+</script>
+</html>

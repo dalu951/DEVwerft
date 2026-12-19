@@ -128,8 +128,13 @@ fn andere_dienste_sagen_klar_was_fehlt() {
     let http = FakeHttp::with(vec![]);
     let account = Account::new(ForgeKind::Bitbucket, None, "b").with_username("ich@example.org");
     let forge = client_for(&account, "t", &http).unwrap();
+    // Bitbucket kennt keine Labels und seit 2026 keine Issues mehr.
     assert!(matches!(
-        forge.list_open_issues("o/r"),
+        forge.add_labels("o/r", 1, true, &["bug".into()]),
+        Err(ForgeError::Unsupported(_))
+    ));
+    assert!(matches!(
+        forge.close_with_comment("o/r", 1, false, ""),
         Err(ForgeError::Unsupported(_))
     ));
     assert!(http.requests.borrow().is_empty());

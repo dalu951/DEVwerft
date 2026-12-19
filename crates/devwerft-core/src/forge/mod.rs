@@ -4,6 +4,7 @@
 mod accounts;
 mod azure;
 mod bitbucket;
+mod bitbucket_server;
 mod ci;
 mod client;
 mod error;

@@ -27,7 +27,7 @@
   const activeKind = $derived(accounts.find((a) => a.id === activeId)?.kind ?? "git-hub");
   const prs = $derived(kindForm[activeKind]);
   const canConnect = $derived(
-    !!token.trim() && (!form.addressRequired || !!baseUrl.trim()) && (!form.needsEmail || !!email.trim()),
+    !!token.trim() && (!form.addressRequired || !!baseUrl.trim()) && (!(form.needsEmail || form.needsUsername) || !!email.trim()),
   );
 
   let showNewPr = $state(false);
@@ -70,7 +70,7 @@
   function connect() {
     run(async () => {
       const url = form.addressLabel && baseUrl.trim() ? baseUrl.trim() : null;
-      const user = form.needsEmail ? email.trim() : null;
+      const user = form.needsEmail || form.needsUsername ? email.trim() : null;
       const added = await forge.addAccount(kind, url, user, token);
       token = "";
       baseUrl = "";
@@ -134,7 +134,8 @@
         <option value="git-hub">GitHub</option>
         <option value="gitlab">GitLab</option>
         <option value="gitea">Gitea / Forgejo</option>
-        <option value="bitbucket">Bitbucket</option>
+        <option value="bitbucket">Bitbucket Cloud</option>
+        <option value="bitbucket-server">Bitbucket Data Center</option>
         <option value="azure-devops">Azure DevOps</option>
       </select>
     </label>
@@ -142,6 +143,11 @@
       <label>
         {form.addressLabel}
         <input type="text" placeholder={form.addressPlaceholder} bind:value={baseUrl} />
+      </label>
+    {/if}
+    {#if form.needsUsername}
+      <label>Benutzername
+        <input type="text" autocomplete="username" placeholder="dein Anmeldename" bind:value={email} />
       </label>
     {/if}
     {#if form.needsEmail}

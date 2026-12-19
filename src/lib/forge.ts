@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/forge/types.rs
-export type ForgeKind = "git-hub" | "gitea" | "gitlab" | "bitbucket" | "azure-devops";
+export type ForgeKind = "git-hub" | "gitea" | "gitlab" | "bitbucket" | "bitbucket-server" | "azure-devops";
 export type PrState = "open" | "closed" | "all";
 
 export interface Account {
@@ -48,6 +48,7 @@ export const kindName: Record<ForgeKind, string> = {
   gitea: "Gitea / Forgejo",
   gitlab: "GitLab",
   bitbucket: "Bitbucket",
+  "bitbucket-server": "Bitbucket Data Center",
   "azure-devops": "Azure DevOps",
 };
 
@@ -59,6 +60,8 @@ export interface KindForm {
   addressRequired: boolean;
   /** Bitbucket braucht zusätzlich die E-Mail des Atlassian-Kontos. */
   needsEmail: boolean;
+  /** Bitbucket Data Center braucht zusätzlich den Benutzernamen. */
+  needsUsername?: boolean;
   tokenHint: string;
   /** So heißen Pull Requests bei diesem Dienst. */
   prName: string;
@@ -102,12 +105,22 @@ export const kindForm: Record<ForgeKind, KindForm> = {
     prName: "Pull Requests",
     prShort: "PR",
   },
+  "bitbucket-server": {
+    addressLabel: "Adresse der Instanz",
+    addressPlaceholder: "https://bitbucket.firma.de",
+    addressRequired: true,
+    needsEmail: false,
+    needsUsername: true,
+    tokenHint: "HTTP-Zugangstoken aus deinem Profil (Projekte und Repositories: Schreiben).",
+    prName: "Pull Requests",
+    prShort: "PR",
+  },
   "azure-devops": {
     addressLabel: "Adresse der Organisation",
     addressPlaceholder: "https://dev.azure.com/deine-organisation",
     addressRequired: true,
     needsEmail: false,
-    tokenHint: "Persönliches Zugangstoken (PAT) mit dem Bereich „Code: Lesen und Schreiben“.",
+    tokenHint: "Persönliches Zugangstoken (PAT) mit den Bereichen „Code: Lesen und Schreiben“ und „Work Items: Lesen und Schreiben“.",
     prName: "Pull Requests",
     prShort: "PR",
   },

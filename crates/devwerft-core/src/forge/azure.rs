@@ -1,24 +1,34 @@
 //! Azure DevOps (Services unter dev.azure.com und Azure DevOps Server),
 //! REST-API 7.1. Anmeldung mit persönlichem Zugangstoken (PAT) über HTTP Basic
 //! mit leerem Benutzernamen. Repositories heißen hier `Projekt/Repository`.
+//!
+//! Issues sind bei Azure DevOps Work Items des Projekts (Boards). Die Triage
+//! zeigt offene Work Items und aktive Pull Requests; Labels heißen hier Tags.
+//! Release-Seiten für Git-Repositories gibt es nicht, ein Release ist der Tag.
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 use super::ci::{CiStatus, checked_sha};
-use super::client::Forge;
+use super::client::{Forge, encode_segment};
 use super::error::ForgeError;
 use super::http::HttpClient;
 use super::rest::Rest;
-use super::types::{ForgeRepo, ForgeUser, NewPullRequest, PrState, PullRequest};
+use super::types::{ForgeRepo, ForgeUser, Issue, NewPullRequest, NewRelease, PrState, PullRequest};
 
 const API_VERSION: &str = "api-version=7.1";
 const PAGE_SIZE: u32 = 50;
 const BRANCH_PREFIX: &str = "refs/heads/";
+const JSON_PATCH: &str = "application/json-patch+json";
+/// Höchstens so viele offene Work Items werden für die Triage geladen.
+const WORK_ITEM_LIMIT: usize = 100;
+const WORK_ITEM_FIELDS: &str = "System.Title,System.Description,System.Tags,System.CreatedBy,System.ChangedDate,System.CommentCount,System.WorkItemType";
 
 pub(crate) struct AzureDevOps<'a, H: HttpClient> {
     rest: Rest<'a, H>,
+    org_url: String,
 }
 
 impl<'a, H: HttpClient> AzureDevOps<'a, H> {
@@ -27,7 +37,8 @@ impl<'a, H: HttpClient> AzureDevOps<'a, H> {
     pub(crate) fn new(org_url: String, token: &str, http: &'a H) -> Self {
         let basic = STANDARD.encode(format!(":{token}"));
         Self {
-            rest: Rest::new(org_url, format!("Basic {basic}"), http),
+            rest: Rest::new(org_url.clone(), format!("Basic {basic}"), http),
+            org_url,
         }
     }
 }
@@ -54,24 +65,55 @@ fn project_and_repo(full: &str) -> Result<(String, String), ForgeError> {
     }
 }
 
-/// Prozent-Kodierung eines Pfadsegments (alles außer RFC-3986-„unreserved“).
-fn encode_segment(segment: &str) -> String {
-    segment
-        .bytes()
-        .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
-                (b as char).to_string()
-            }
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
-}
-
 fn branch_name(reference: &str) -> String {
     reference
         .strip_prefix(BRANCH_PREFIX)
         .unwrap_or(reference)
         .to_string()
+}
+
+impl<H: HttpClient> AzureDevOps<'_, H> {
+    fn pull_path(&self, project: &str, repo: &str, number: u64) -> String {
+        format!("/{project}/_apis/git/repositories/{repo}/pullrequests/{number}")
+    }
+
+    fn work_item(&self, project: &str, id: u64, fields: &str) -> Result<Value, ForgeError> {
+        self.rest.get(&format!(
+            "/{project}/_apis/wit/workitems/{id}?fields={fields}&{API_VERSION}"
+        ))
+    }
+
+    fn open_work_items(&self, project: &str) -> Result<Vec<Issue>, ForgeError> {
+        // Erledigte Zustände der mitgelieferten Prozesse (Basic, Agile, Scrum, CMMI).
+        let query = "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project \
+            AND [System.State] NOT IN ('Done', 'Closed', 'Removed', 'Resolved', 'Completed') \
+            ORDER BY [System.ChangedDate] ASC";
+        let found: Value = self.rest.post(
+            &format!("/{project}/_apis/wit/wiql?$top={WORK_ITEM_LIMIT}&{API_VERSION}"),
+            &json!({ "query": query }),
+        )?;
+        let ids: Vec<String> = found
+            .get("workItems")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|w| w.get("id").and_then(Value::as_u64))
+            .take(WORK_ITEM_LIMIT)
+            .map(|id| id.to_string())
+            .collect();
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let items: ValueList<RawWorkItem> = self.rest.get(&format!(
+            "/{project}/_apis/wit/workitems?ids={}&fields={WORK_ITEM_FIELDS}&{API_VERSION}",
+            ids.join(",")
+        ))?;
+        Ok(items
+            .value
+            .into_iter()
+            .map(|w| w.into_issue(&self.org_url, project))
+            .collect())
+    }
 }
 
 impl<H: HttpClient> Forge for AzureDevOps<'_, H> {
@@ -149,6 +191,210 @@ impl<H: HttpClient> Forge for AzureDevOps<'_, H> {
         Ok(CiStatus::summarize(list.value.iter().map(|s| {
             (s["state"].as_str().unwrap_or(""), s["targetUrl"].as_str())
         })))
+    }
+
+    fn list_open_issues(&self, repo: &str) -> Result<Vec<Issue>, ForgeError> {
+        let (project, repo) = project_and_repo(repo)?;
+        let pulls: ValueList<RawPull> = self.rest.get(&format!(
+            "/{project}/_apis/git/repositories/{repo}/pullrequests?searchCriteria.status=active&$top={PAGE_SIZE}&{API_VERSION}"
+        ))?;
+        let mut list = self.open_work_items(&project)?;
+        list.extend(pulls.value.into_iter().map(RawPull::into_issue));
+        list.sort_by(|a, b| a.updated_at.cmp(&b.updated_at));
+        Ok(list)
+    }
+
+    fn add_labels(
+        &self,
+        repo: &str,
+        number: u64,
+        is_pull_request: bool,
+        labels: &[String],
+    ) -> Result<(), ForgeError> {
+        let (project, repo) = project_and_repo(repo)?;
+        if is_pull_request {
+            let path = self.pull_path(&project, &repo, number);
+            for label in labels {
+                let _: Value = self.rest.post(
+                    &format!("{path}/labels?{API_VERSION}"),
+                    &json!({ "name": label }),
+                )?;
+            }
+            return Ok(());
+        }
+        let item = self.work_item(&project, number, "System.Tags")?;
+        let mut tags: Vec<String> = item
+            .pointer("/fields/System.Tags")
+            .and_then(Value::as_str)
+            .map(split_tags)
+            .unwrap_or_default();
+        for label in labels {
+            if !tags.iter().any(|t| t.eq_ignore_ascii_case(label)) {
+                tags.push(label.clone());
+            }
+        }
+        let _: Value = self.rest.patch_as(
+            &format!("/{project}/_apis/wit/workitems/{number}?{API_VERSION}"),
+            &json!([{ "op": "add", "path": "/fields/System.Tags", "value": tags.join("; ") }]),
+            JSON_PATCH,
+        )?;
+        Ok(())
+    }
+
+    fn close_with_comment(
+        &self,
+        repo: &str,
+        number: u64,
+        is_pull_request: bool,
+        comment: &str,
+    ) -> Result<(), ForgeError> {
+        let (project, repo) = project_and_repo(repo)?;
+        let has_comment = !comment.trim().is_empty();
+        if is_pull_request {
+            let path = self.pull_path(&project, &repo, number);
+            if has_comment {
+                let _: Value = self.rest.post(
+                    &format!("{path}/threads?{API_VERSION}"),
+                    &json!({
+                        "comments": [{ "parentCommentId": 0, "content": comment, "commentType": 1 }],
+                        "status": "closed"
+                    }),
+                )?;
+            }
+            let _: Value = self.rest.patch(
+                &format!("{path}?{API_VERSION}"),
+                &json!({ "status": "abandoned" }),
+            )?;
+            return Ok(());
+        }
+        if has_comment {
+            let _: Value = self.rest.post(
+                &format!(
+                    "/{project}/_apis/wit/workItems/{number}/comments?api-version=7.1-preview.4"
+                ),
+                &json!({ "text": comment }),
+            )?;
+        }
+        // Der Zielzustand hängt vom Prozess ab („Done“, „Closed“ …): der erste
+        // Zustand der Kategorie „Completed“ des Work-Item-Typs.
+        let item = self.work_item(&project, number, "System.WorkItemType")?;
+        let kind = item
+            .pointer("/fields/System.WorkItemType")
+            .and_then(Value::as_str)
+            .ok_or_else(|| ForgeError::InvalidResponse("Work Item ohne Typ".into()))?;
+        let states: ValueList<RawState> = self.rest.get(&format!(
+            "/{project}/_apis/wit/workitemtypes/{}/states?{API_VERSION}",
+            encode_segment(kind)
+        ))?;
+        let done = states
+            .value
+            .into_iter()
+            .find(|s| s.category == "Completed")
+            .ok_or_else(|| {
+                ForgeError::InvalidResponse(format!("{kind} hat keinen Abschluss-Zustand"))
+            })?;
+        let _: Value = self.rest.patch_as(
+            &format!("/{project}/_apis/wit/workitems/{number}?{API_VERSION}"),
+            &json!([{ "op": "add", "path": "/fields/System.State", "value": done.name }]),
+            JSON_PATCH,
+        )?;
+        Ok(())
+    }
+
+    fn create_release(&self, repo: &str, release: &NewRelease) -> Result<String, ForgeError> {
+        let (project, repo) = project_and_repo(repo)?;
+        let refs: ValueList<RawRef> = self.rest.get(&format!(
+            "/{project}/_apis/git/repositories/{repo}/refs?filter=tags/{}&{API_VERSION}",
+            encode_segment(&release.tag)
+        ))?;
+        let wanted = format!("refs/tags/{}", release.tag);
+        if !refs.value.iter().any(|r| r.name == wanted) {
+            return Err(ForgeError::NotFound);
+        }
+        Ok(format!(
+            "{}/{project}/_git/{repo}?version=GT{}",
+            self.org_url,
+            encode_segment(&release.tag)
+        ))
+    }
+}
+
+/// Azure trennt Tags mit „; “.
+fn split_tags(tags: &str) -> Vec<String> {
+    tags.split(';')
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+/// Sehr einfache Umwandlung der HTML-Beschreibung in Text, für die Label-Vorschläge.
+fn plain_text(html: &str) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut in_tag = false;
+    for c in html.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' if in_tag => {
+                in_tag = false;
+                out.push(' ');
+            }
+            _ if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+#[derive(Deserialize)]
+struct RawRef {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct RawState {
+    name: String,
+    #[serde(default)]
+    category: String,
+}
+
+#[derive(Deserialize)]
+struct RawWorkItem {
+    id: u64,
+    #[serde(default)]
+    fields: serde_json::Map<String, Value>,
+}
+
+impl RawWorkItem {
+    fn into_issue(self, org_url: &str, project: &str) -> Issue {
+        let text = |key: &str| {
+            self.fields
+                .get(key)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_string()
+        };
+        Issue {
+            number: self.id,
+            title: text("System.Title"),
+            body: plain_text(&text("System.Description")),
+            labels: split_tags(&text("System.Tags")),
+            author: self
+                .fields
+                .get("System.CreatedBy")
+                .and_then(|c| c.get("displayName").and_then(Value::as_str).or(c.as_str()))
+                .unwrap_or_default()
+                .to_string(),
+            updated_at: text("System.ChangedDate"),
+            comments: self
+                .fields
+                .get("System.CommentCount")
+                .and_then(Value::as_u64)
+                .unwrap_or(0),
+            is_pull_request: false,
+            draft: false,
+            html_url: format!("{org_url}/{project}/_workitems/edit/{}", self.id),
+        }
     }
 }
 
@@ -247,10 +493,28 @@ struct RawPullRepo {
 }
 
 #[derive(Deserialize)]
+struct RawLabel {
+    #[serde(default)]
+    name: String,
+    #[serde(default = "yes")]
+    active: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RawPull {
     pull_request_id: u64,
     title: String,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    creation_date: String,
+    #[serde(default)]
+    labels: Vec<RawLabel>,
     status: String,
     #[serde(default)]
     is_draft: bool,
@@ -262,6 +526,31 @@ struct RawPull {
 }
 
 impl RawPull {
+    /// Azure liefert kein Änderungsdatum im Pull Request, daher zählt die Erstellung.
+    fn into_issue(self) -> Issue {
+        let body = self.description.clone().unwrap_or_default();
+        let updated_at = self.creation_date.clone();
+        let labels = self
+            .labels
+            .iter()
+            .filter(|l| l.active && !l.name.is_empty())
+            .map(|l| l.name.clone())
+            .collect();
+        let pull = self.into_pull();
+        Issue {
+            number: pull.number,
+            title: pull.title,
+            body,
+            labels,
+            author: pull.author,
+            updated_at,
+            comments: 0,
+            is_pull_request: true,
+            draft: pull.draft,
+            html_url: pull.html_url,
+        }
+    }
+
     fn into_pull(self) -> PullRequest {
         let state = match self.status.as_str() {
             "active" => "open",

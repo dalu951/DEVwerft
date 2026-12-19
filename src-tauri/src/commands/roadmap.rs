@@ -3,15 +3,20 @@
 use std::path::PathBuf;
 
 use chrono::{Local, NaiveDate};
+use devwerft_core::forge::{PrState, UreqClient, client_for};
 use devwerft_core::roadmap::{
     Applied, Change, Draft, Evidence, EvidenceKind, NextTask, OpenPr, PlanRequest, Refresh,
-    Roadmap, RoadmapError, accept_draft, apply_agent_changes, check, discard_draft, edit,
-    has_draft, load_draft, maintenance_brief, next_task_id, next_tasks, planning_brief, refresh,
-    ripple_brief, schedule, store, task_blocked, task_finished, task_started,
+    Roadmap, RoadmapError, TemplateImport, accept_draft, apply_agent_changes, check, discard_draft,
+    edit, export_template_html, export_template_json, has_draft, import_template, load_draft,
+    maintenance_brief, next_task_id, next_tasks, planning_brief, refresh, ripple_brief, schedule,
+    store, task_blocked, task_finished, task_started,
 };
 use serde::Serialize;
+use tauri::AppHandle;
 
 use super::blocking;
+use super::care::remote_account;
+use super::forge::accounts_file;
 
 fn today() -> NaiveDate {
     Local::now().date_naive()
@@ -23,21 +28,110 @@ pub async fn roadmap_load(repo: String) -> Result<Option<Roadmap>, String> {
     blocking(move || store::load(&PathBuf::from(repo))).await
 }
 
+#[derive(Debug, Serialize)]
+pub struct RefreshOut {
+    #[serde(flatten)]
+    pub refresh: Refresh,
+    /// So viele offene PRs des Dienstes flossen in den Abgleich ein
+    /// (`null`, wenn der Dienst nicht gefragt werden konnte).
+    pub open_prs: Option<usize>,
+    /// Warum der Dienst nicht gefragt werden konnte.
+    pub pr_note: Option<String>,
+}
+
+/// Offene Pull Requests des Dienstes, dem `origin` gehört.
+fn fetch_open_prs(accounts: &std::path::Path, repo: &str) -> Result<Vec<OpenPr>, String> {
+    let (account, token, path) = remote_account(accounts, repo)?;
+    let http = UreqClient::default();
+    let forge = client_for(&account, &token, &http).map_err(|e| e.to_string())?;
+    let prs = forge
+        .list_pull_requests(&path, PrState::Open)
+        .map_err(|e| e.to_string())?;
+    Ok(prs
+        .into_iter()
+        .map(|pr| OpenPr {
+            number: pr.number,
+            title: pr.title,
+            url: pr.html_url,
+            head: pr.head,
+        })
+        .collect())
+}
+
 /// Pflegelauf: Fortschritt aus Git und offenen PRs übernehmen, Termine
-/// nachziehen, Plan prüfen. `null`, wenn es noch keine Roadmap gibt.
+/// nachziehen, Plan prüfen. `null`, wenn es noch keine Roadmap gibt. Ohne
+/// mitgegebene PRs fragt Devwerft den verbundenen Dienst; klappt das nicht,
+/// läuft der Abgleich nur mit Git weiter.
 #[tauri::command]
 pub async fn roadmap_refresh(
+    app: AppHandle,
     repo: String,
     open_prs: Option<Vec<OpenPr>>,
-) -> Result<Option<Refresh>, String> {
+) -> Result<Option<RefreshOut>, String> {
     let today = today();
-    blocking(
-        move || match refresh(&PathBuf::from(repo), open_prs.unwrap_or_default(), today) {
-            Ok(out) => Ok(Some(out)),
+    let accounts = accounts_file(&app)?;
+    blocking(move || {
+        let root = PathBuf::from(&repo);
+        if !store::path(&root).is_file() {
+            return Ok(None);
+        }
+        let (prs, pr_note) = match open_prs {
+            Some(prs) => (Some(prs), None),
+            None => match fetch_open_prs(&accounts, &repo) {
+                Ok(prs) => (Some(prs), None),
+                Err(note) => (None, Some(note)),
+            },
+        };
+        let count = prs.as_ref().map(Vec::len);
+        match refresh(&root, prs.unwrap_or_default(), today) {
+            Ok(refresh) => Ok(Some(RefreshOut {
+                refresh,
+                open_prs: count,
+                pr_note,
+            })),
             Err(RoadmapError::Missing) => Ok(None),
-            Err(err) => Err(err),
-        },
-    )
+            Err(err) => Err(err.to_string()),
+        }
+    })
+    .await
+}
+
+/// Liest eine Roadmap-Vorlage (HTML-Seite oder JSON-Datenblock) und macht sie
+/// zur Roadmap des Repositorys. Eine vorhandene Roadmap bleibt als Version für
+/// „Rückgängig“ erhalten.
+#[tauri::command]
+pub async fn roadmap_import(repo: String, file: String) -> Result<TemplateImport, String> {
+    let today = today();
+    blocking(move || {
+        let text = std::fs::read_to_string(&file)
+            .map_err(|e| format!("{file} konnte nicht gelesen werden: {e}"))?;
+        let imported = import_template(&text, today).map_err(|e| e.to_string())?;
+        store::save_version(&PathBuf::from(repo), &imported.roadmap).map_err(|e| e.to_string())?;
+        Ok::<_, String>(imported)
+    })
+    .await
+}
+
+/// Schreibt die Roadmap im Format der Vorlage: `html` als eigenständige Seite,
+/// `json` als Datenblock.
+#[tauri::command]
+pub async fn roadmap_export(repo: String, file: String, format: String) -> Result<(), String> {
+    let today = today();
+    blocking(move || {
+        let roadmap = store::load(&PathBuf::from(repo))
+            .map_err(|e| e.to_string())?
+            .ok_or_else(|| RoadmapError::Missing.to_string())?;
+        let text = match format.as_str() {
+            "html" => export_template_html(&roadmap, today),
+            "json" => export_template_json(&roadmap, today).and_then(|v| {
+                serde_json::to_string_pretty(&v).map_err(|e| RoadmapError::Format(e.to_string()))
+            }),
+            other => return Err(format!("Unbekanntes Format: {other}")),
+        }
+        .map_err(|e| e.to_string())?;
+        std::fs::write(&file, text)
+            .map_err(|e| format!("{file} konnte nicht geschrieben werden: {e}"))
+    })
     .await
 }
 

@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use crate::forge::{Account, ForgeKind, Issue, default_host};
+use crate::forge::{Account, Issue};
 
 const DAY: i64 = 86_400;
 
@@ -139,27 +139,16 @@ pub fn parse_remote(url: &str) -> Option<(String, String)> {
     (!host.is_empty() && path.contains('/')).then(|| (host.to_lowercase(), path))
 }
 
-/// Das verbundene Konto, dessen Dienst das Remote gehört.
+/// Das verbundene Konto, dessen Dienst das Remote gehört, und der Repository-Name,
+/// wie ihn dessen Adapter erwartet (z. B. `Projekt/Repo` bei Azure DevOps).
 pub fn account_for_remote<'a>(
     accounts: &'a [Account],
     remote_url: &str,
 ) -> Option<(&'a Account, String)> {
-    let (host, path) = parse_remote(remote_url)?;
+    let remote = crate::flow::parse_remote(remote_url)?;
     accounts
         .iter()
-        .find(|a| account_host(a).as_deref() == Some(host.as_str()))
-        .map(|a| (a, path))
-}
-
-fn account_host(account: &Account) -> Option<String> {
-    match &account.base_url {
-        Some(base) => {
-            let rest = base.split_once("://").map_or(base.as_str(), |(_, r)| r);
-            Some(rest.split(['/', ':']).next()?.to_lowercase())
-        }
-        None if account.kind == ForgeKind::Gitea => None,
-        None => Some(default_host(account.kind).to_string()),
-    }
+        .find_map(|a| crate::flow::repo_for_account(a, &remote).map(|path| (a, path)))
 }
 
 /// Sekunden seit 1970 aus `JJJJ-MM-TTThh:mm:ss…`; Zeitzone und Bruchteile werden ignoriert,
@@ -186,6 +175,7 @@ fn parse_rfc3339(text: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::forge::ForgeKind;
 
     fn issue(title: &str, body: &str, pr: bool) -> Issue {
         Issue {

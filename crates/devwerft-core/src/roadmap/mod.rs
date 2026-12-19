@@ -11,6 +11,7 @@ mod next;
 mod plan;
 mod schedule;
 pub mod store;
+mod template;
 mod track;
 
 pub use edit::{
@@ -18,9 +19,9 @@ pub use edit::{
     apply_changes, changes_path, edit, next_task_id, ripple_brief,
 };
 pub use model::{
-    Capacity, Decision, Evidence, EvidenceKind, Gate, GateKind, Goal, Guardrail, HistoryEntry,
-    Lane, Level, Meta, Pause, Phase, PhaseKind, Placement, Priority, Requirement, RequirementGroup,
-    Risk, Roadmap, SCHEMA_VERSION, Stage, Task, TaskStatus,
+    Capacity, Decision, Evidence, EvidenceKind, Fact, Gate, GateKind, Goal, Guardrail,
+    HistoryEntry, Lane, Level, Meta, Pause, Phase, PhaseKind, Placement, Priority, Requirement,
+    RequirementGroup, Risk, Roadmap, SCHEMA_VERSION, Stage, Task, TaskStatus,
 };
 pub use next::{NextTask, branch_name, next_tasks, task_blocked, task_finished, task_started};
 pub use plan::{
@@ -30,6 +31,7 @@ pub use plan::{
 pub use schedule::{
     Calendar, Facts, Health, PhaseDates, Schedule, StageForecast, TaskDates, apply, schedule,
 };
+pub use template::{TemplateImport, export_template_html, export_template_json, import_template};
 pub use track::{
     Activity, Finding, OpenPr, Severity, TRAILER, TaskCommit, check, collect, sync,
     task_for_branch, task_ids,
