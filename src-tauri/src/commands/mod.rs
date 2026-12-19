@@ -1,3 +1,4 @@
+pub mod autopilot;
 pub mod care;
 pub mod ecc;
 pub mod evals;

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { t } from "$lib/i18n/index.svelte";
+  import AutopilotCare from "./care/AutopilotCare.svelte";
   import BranchCare from "./care/BranchCare.svelte";
   import DepsCare from "./care/DepsCare.svelte";
   import ReleaseCare from "./care/ReleaseCare.svelte";
@@ -10,8 +11,8 @@
   // Der Ordner kommt aus dem gewählten Projekt (ADR-0016).
   let { repo }: { repo: string } = $props();
 
-  const tabs = ["branches", "deps", "security", "releases", "triage", "reviews"] as const;
-  let tab = $state<(typeof tabs)[number]>("branches");
+  const tabs = ["autopilot", "branches", "deps", "security", "releases", "triage", "reviews"] as const;
+  let tab = $state<(typeof tabs)[number]>("autopilot");
 </script>
 
 <header>
@@ -26,7 +27,9 @@
     {/each}
   </div>
   {#key repo}
-    {#if tab === "branches"}
+    {#if tab === "autopilot"}
+      <AutopilotCare {repo} />
+    {:else if tab === "branches"}
       <BranchCare {repo} />
     {:else if tab === "deps"}
       <DepsCare {repo} />
