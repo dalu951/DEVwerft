@@ -19,7 +19,7 @@
   const keyOf = (i: TriageItem) => `${i.issue.is_pull_request ? "pr" : "issue"}-${i.issue.number}`;
   const shownFilters = $derived(filters.filter((f) => f !== "unlabeled" || report?.labels !== false));
   const counts = $derived({
-    Alle: items.length,
+    all: items.length,
     "unlabeled": items.filter((i) => i.issue.labels.length === 0).length,
     "stale": items.filter((i) => i.stale).length,
     "prs": items.filter((i) => i.issue.is_pull_request).length,
