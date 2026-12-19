@@ -79,3 +79,41 @@ pub struct DeletedBranch {
     #[serde(default)]
     pub upstream: Option<(String, String)>,
 }
+
+/// Eine Arbeitskopie (Git-Worktree) für einen parallel arbeitenden Agenten.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Worktree {
+    /// Kurzname, zugleich Ordnername.
+    pub name: String,
+    pub path: PathBuf,
+    /// Erste Zeile der Aufgabe.
+    pub task: String,
+    /// Agent, der hier arbeitet (`claude`, `codex` …).
+    pub agent: Option<String>,
+    pub branch: String,
+    /// Branch, in den die Arbeit zurückfließt.
+    pub base: Option<String>,
+    /// Offene, noch nicht gesicherte Dateien.
+    pub changes: Vec<String>,
+    /// Commits nur in der Arbeitskopie.
+    pub ahead: usize,
+    /// Commits, die der Basis-Branch seit dem Start dazubekommen hat.
+    pub behind: usize,
+    /// Der Ordner fehlt (z. B. von Hand gelöscht).
+    pub missing: bool,
+}
+
+/// Ergebnis beim Zusammenführen einer Arbeitskopie.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "outcome", rename_all = "kebab-case")]
+pub enum MergeOutcome {
+    Merged {
+        commit: String,
+        files: Vec<String>,
+        fast_forward: bool,
+    },
+    /// Nichts zu tun, alles ist schon im Basis-Branch.
+    UpToDate,
+    /// Konflikte: nichts wurde verändert.
+    Conflicts { files: Vec<String> },
+}
