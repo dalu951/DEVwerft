@@ -77,21 +77,21 @@ export type Answer =
 export function approvalTitle(tool: string): string {
   switch (tool) {
     case "Bash":
-      return "Befehl ausführen?";
+      return t("req.bash");
     case "Edit":
     case "MultiEdit":
     case "NotebookEdit":
-      return "Datei ändern?";
+      return t("req.edit");
     case "Write":
-      return "Datei schreiben?";
+      return t("req.write");
     case "WebFetch":
-      return "Webseite abrufen?";
+      return t("req.fetch");
     case "WebSearch":
-      return "Im Web suchen?";
+      return t("req.search");
     case "ExitPlanMode":
-      return "Plan umsetzen?";
+      return t("req.plan");
     default:
-      return `${toolLabel(tool)} erlauben?`;
+      return t("req.other", { tool: toolLabel(tool) });
   }
 }
 

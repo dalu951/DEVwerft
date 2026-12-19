@@ -233,7 +233,7 @@
       }
       case "finished":
         // Was beim Ende noch offen war, hat sich erledigt.
-        for (const e of entries) if (e.type === "request" && e.answered === null) e.answered = "Nicht mehr nötig";
+        for (const e of entries) if (e.type === "request" && e.answered === null) e.answered = t("req.obsolete");
         sessionId = event.session_id ?? sessionId;
         entries.push({
           type: "result",
@@ -290,7 +290,7 @@
   }
 
   async function answer(requestId: string, value: Answer) {
-    if (processId === null) throw new Error("Die Sitzung läuft nicht mehr.");
+    if (processId === null) throw new Error(t("req.notRunning"));
     await invoke("session_answer", { id: processId, request: requestId, answer: value });
   }
 
@@ -390,8 +390,8 @@
       <label class="ask">
         <input type="checkbox" bind:checked={ask} disabled={running} />
         <span>
-          <strong>Rückfragen an mich</strong>
-          <span class="hint-small">Statt still abzulehnen, fragt der Agent nach. Antworten geht auch auf dem gekoppelten Handy.</span>
+          <strong>{t("req.askMe")}</strong>
+          <span class="hint-small">{t("req.askMeHint")}</span>
         </span>
       </label>
     {/if}
@@ -423,7 +423,7 @@
           {#if request.kind === "approval" || request.kind === "question"}
             <AgentRequest
               {request}
-              answered={entry.answered ?? (running ? null : "Nicht mehr nötig")}
+              answered={entry.answered ?? (running ? null : t("req.obsolete"))}
               onanswer={(a) => answer(request.request_id, a)}
             />
           {/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   // Freigabe oder Frage eines laufenden Agenten (ADR-0026). Wird am Desktop
   // (Sitzungen) und im Begleiter auf dem Handy gleich verwendet.
   import { approvalTitle, type Answer, type SessionEvent } from "$lib/harness";
@@ -70,27 +71,27 @@
   <div class="done" class:compact>
     <span class="tick" aria-hidden="true">✓</span>
     <span>
-      <strong>{request.kind === "approval" ? approvalTitle(request.tool).replace("?", "") : "Rückfrage"}</strong>
+      <strong>{request.kind === "approval" ? approvalTitle(request.tool).replace(/\?$/, "") : t("req.question")}</strong>
       <span class="muted">{answered}</span>
     </span>
   </div>
 {:else}
-  <section class="req" class:compact aria-label="Der Agent braucht dich">
-    <div class="tag">Braucht dich</div>
+  <section class="req" class:compact aria-label={t("req.needsYouLabel")}>
+    <div class="tag">{t("req.needsYou")}</div>
     {#if request.kind === "approval"}
       <h3>{approvalTitle(request.tool)}</h3>
       {#if request.reason}<p class="muted">{request.reason}</p>{/if}
       {#if request.detail}<pre class:plan={request.tool === "ExitPlanMode"}>{request.detail}</pre>{/if}
       {#if noteOpen}
-        <textarea rows="2" placeholder="Hinweis an den Agenten, z. B. „Erst die Tests laufen lassen“" bind:value={note}></textarea>
+        <textarea rows="2" placeholder={t("req.notePlaceholder")} bind:value={note}></textarea>
       {/if}
       <div class="actions">
-        <button class="primary" disabled={busy} onclick={() => send({ kind: "allow" })}>Erlauben</button>
+        <button class="primary" disabled={busy} onclick={() => send({ kind: "allow" })}>{t("req.allow")}</button>
         <button class="secondary" disabled={busy} onclick={() => send({ kind: "deny", message: note.trim() || null })}>
-          {noteOpen && note.trim() ? "Ablehnen mit Hinweis" : "Ablehnen"}
+          {noteOpen && note.trim() ? t("req.denyWithNote") : t("req.deny")}
         </button>
         {#if !noteOpen}
-          <button class="link" onclick={() => (noteOpen = true)}>Hinweis mitgeben</button>
+          <button class="link" onclick={() => (noteOpen = true)}>{t("req.addNote")}</button>
         {/if}
       </div>
     {:else}
@@ -112,12 +113,12 @@
               </button>
             {/each}
           </div>
-          <input type="text" placeholder="Eigene Antwort" aria-label="Eigene Antwort auf: {q.question}" bind:value={own[q.question]} />
+          <input type="text" placeholder={t("req.own")} aria-label={t("req.ownLabel", { question: q.question })} bind:value={own[q.question]} />
         </fieldset>
       {/each}
       <div class="actions">
-        <button class="primary" disabled={busy || !complete} onclick={submitQuestions}>Antworten</button>
-        <button class="secondary" disabled={busy} onclick={() => send({ kind: "deny" })}>Selbst entscheiden lassen</button>
+        <button class="primary" disabled={busy || !complete} onclick={submitQuestions}>{t("req.answer")}</button>
+        <button class="secondary" disabled={busy} onclick={() => send({ kind: "deny" })}>{t("req.letDecide")}</button>
       </div>
     {/if}
     {#if error}<p class="err" role="alert">{error}</p>{/if}
