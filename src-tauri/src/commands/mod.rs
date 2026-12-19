@@ -6,6 +6,7 @@ pub mod forge;
 pub mod git;
 pub mod git_sync;
 pub mod history;
+pub mod hunks;
 pub mod ideas;
 pub mod link;
 pub mod models;

@@ -1,8 +1,8 @@
 mod commands;
 
 use commands::{
-    care, ecc, files, flow, forge, git, git_sync, history, ideas, link, models, parallel, project,
-    projects, review, roadmap, sessions, setup, skills,
+    care, ecc, files, flow, forge, git, git_sync, history, hunks, ideas, link, models, parallel,
+    project, projects, review, roadmap, sessions, setup, skills,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -85,6 +85,15 @@ pub fn run() {
             git_sync::git_set_remote_url,
             git_sync::git_rename_remote,
             git_sync::git_remove_remote,
+            hunks::hunks_list,
+            hunks::hunks_accept,
+            hunks::hunks_reject,
+            hunks::hunks_unaccept,
+            hunks::hunks_undo_reject,
+            hunks::hunks_notes,
+            hunks::hunks_add_note,
+            hunks::hunks_remove_note,
+            hunks::hunks_take_feedback,
             forge::forge_accounts,
             forge::forge_add_account,
             forge::forge_remove_account,

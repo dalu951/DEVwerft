@@ -34,7 +34,12 @@
   } from "$lib/history";
 
   // Agenten arbeiten immer im gewählten Projekt (ADR-0016).
-  let { project }: { project: ProjectView } = $props();
+  // `draft` ist eine vorbereitete Aufgabe, z. B. die Rückmeldung aus „Prüfen“.
+  let {
+    project,
+    draft = null,
+    onDraftTaken,
+  }: { project: ProjectView; draft?: string | null; onDraftTaken?: () => void } = $props();
   const workdir = $derived(project.path);
 
   const MODE_KEY = "devwerft.sessions.mode";
@@ -55,6 +60,12 @@
   let ask = $state(globalThis.localStorage?.getItem(ASK_KEY) !== "false");
   $effect(() => {
     globalThis.localStorage?.setItem(ASK_KEY, String(ask));
+  });
+  $effect(() => {
+    if (!draft) return;
+    task = draft;
+    mode = "free";
+    onDraftTaken?.();
   });
 
   let entries = $state<Entry[]>([]);

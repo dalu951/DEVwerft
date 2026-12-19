@@ -5,6 +5,7 @@ mod cleanup;
 mod error;
 mod history;
 mod repo;
+mod review;
 mod sync;
 mod types;
 mod worktree;
@@ -12,6 +13,10 @@ mod worktree;
 pub use error::GitError;
 pub use history::{CommitMessage, TagRef};
 pub use repo::Repo;
+pub use review::{
+    LineKind, NewReviewNote, RejectUndo, ReviewFile, ReviewHunk, ReviewLine, ReviewNote,
+    ReviewSide, feedback_prompt,
+};
 pub use sync::{
     ConflictFile, Operation, PullMode, Remote, Segment, SyncOutcome, SyncState, parse_conflicts,
 };
