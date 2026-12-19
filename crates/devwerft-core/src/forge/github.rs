@@ -148,6 +148,21 @@ impl<H: HttpClient> Forge for GitHubLike<'_, H> {
         Ok(())
     }
 
+    fn comment_on_pull_request(
+        &self,
+        repo: &str,
+        number: u64,
+        body: &str,
+    ) -> Result<(), ForgeError> {
+        let repo = checked_repo(repo)?;
+        // Allgemeine Kommentare laufen bei beiden Diensten über den Issues-Endpunkt.
+        let _: Value = self.rest.post(
+            &format!("/repos/{repo}/issues/{number}/comments"),
+            &json!({ "body": body }),
+        )?;
+        Ok(())
+    }
+
     fn create_release(&self, repo: &str, release: &NewRelease) -> Result<String, ForgeError> {
         let repo = checked_repo(repo)?;
         let created: Value = self.rest.post(

@@ -73,6 +73,20 @@ impl<H: HttpClient> BitbucketServer<'_, H> {
 }
 
 impl<H: HttpClient> Forge for BitbucketServer<'_, H> {
+    fn comment_on_pull_request(
+        &self,
+        repo: &str,
+        number: u64,
+        body: &str,
+    ) -> Result<(), ForgeError> {
+        let (path, _, _) = self.pulls_path(repo)?;
+        let _: Value = self.rest.post(
+            &format!("{path}/{number}/comments"),
+            &json!({ "text": body }),
+        )?;
+        Ok(())
+    }
+
     fn current_user(&self) -> Result<ForgeUser, ForgeError> {
         let raw: RawUser = self
             .rest

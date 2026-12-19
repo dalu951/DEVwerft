@@ -117,6 +117,27 @@ impl<H: HttpClient> AzureDevOps<'_, H> {
 }
 
 impl<H: HttpClient> Forge for AzureDevOps<'_, H> {
+    fn comment_on_pull_request(
+        &self,
+        repo: &str,
+        number: u64,
+        body: &str,
+    ) -> Result<(), ForgeError> {
+        let (project, repo) = project_and_repo(repo)?;
+        // Ein neuer Diskussions-Thread mit einem Textkommentar (commentType 1),
+        // Status „aktiv“, damit er in der Übersicht des Pull Requests auffällt.
+        let _: serde_json::Value = self.rest.post(
+            &format!(
+                "/{project}/_apis/git/repositories/{repo}/pullRequests/{number}/threads?{API_VERSION}"
+            ),
+            &serde_json::json!({
+                "comments": [{ "parentCommentId": 0, "content": body, "commentType": 1 }],
+                "status": 1
+            }),
+        )?;
+        Ok(())
+    }
+
     fn current_user(&self) -> Result<ForgeUser, ForgeError> {
         let raw: ConnectionData = self.rest.get("/_apis/connectionData")?;
         let user = raw.authenticated_user;
