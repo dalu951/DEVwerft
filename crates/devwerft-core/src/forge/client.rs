@@ -3,7 +3,7 @@
 use super::azure::AzureDevOps;
 use super::bitbucket::Bitbucket;
 use super::bitbucket_server::BitbucketServer;
-use super::ci::CiStatus;
+use super::ci::{CiCheck, CiStatus};
 use super::error::ForgeError;
 use super::github::{Dialect, GitHubLike};
 use super::gitlab::GitLab;
@@ -70,8 +70,19 @@ pub trait Forge {
     }
 
     /// Zusammengefasster CI-Status eines Commits (`sha` als volle oder kurze Kennung).
-    fn ci_status(&self, _repo: &str, _sha: &str) -> Result<CiStatus, ForgeError> {
-        Err(ForgeError::Unsupported("CI-Status"))
+    fn ci_status(&self, repo: &str, sha: &str) -> Result<CiStatus, ForgeError> {
+        Ok(CiStatus::from_checks(&self.ci_checks(repo, sha)?))
+    }
+
+    /// Die einzelnen Prüfungen eines Commits, mit Protokoll-Kennung, wo der
+    /// Dienst Protokolle über die API herausgibt.
+    fn ci_checks(&self, _repo: &str, _sha: &str) -> Result<Vec<CiCheck>, ForgeError> {
+        Err(ForgeError::Unsupported("CI-Prüfungen"))
+    }
+
+    /// Lädt das Protokoll einer Prüfung als Text (`log` aus [`CiCheck::log`]).
+    fn ci_log(&self, _repo: &str, _log: &str) -> Result<String, ForgeError> {
+        Err(ForgeError::Unsupported("CI-Protokolle"))
     }
 }
 

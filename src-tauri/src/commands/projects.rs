@@ -193,6 +193,14 @@ impl Agents {
         }
     }
 
+    /// Arbeitsordner aller laufenden Agenten.
+    pub fn workdirs(&self) -> Vec<PathBuf> {
+        self.running
+            .lock()
+            .map(|r| r.values().map(|a| a.workdir.clone()).collect())
+            .unwrap_or_default()
+    }
+
     fn list(&self) -> Vec<RunningAgent> {
         let mut list: Vec<_> = self
             .running

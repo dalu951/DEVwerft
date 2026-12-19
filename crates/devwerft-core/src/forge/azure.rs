@@ -11,7 +11,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::ci::{CiStatus, checked_sha};
+use super::ci::{CiCheck, checked_sha, log_id, number_after};
 use super::client::{Forge, encode_segment};
 use super::error::ForgeError;
 use super::http::HttpClient;
@@ -182,15 +182,63 @@ impl<H: HttpClient> Forge for AzureDevOps<'_, H> {
         Ok(raw.into_pull())
     }
 
-    fn ci_status(&self, repo: &str, sha: &str) -> Result<CiStatus, ForgeError> {
+    fn ci_checks(&self, repo: &str, sha: &str) -> Result<Vec<CiCheck>, ForgeError> {
         let (project, repo) = project_and_repo(repo)?;
         let sha = checked_sha(sha)?;
         let list: ValueList<serde_json::Value> = self.rest.get(&format!(
             "/{project}/_apis/git/repositories/{repo}/commits/{sha}/statuses?latestOnly=true&{API_VERSION}"
         ))?;
-        Ok(CiStatus::summarize(list.value.iter().map(|s| {
-            (s["state"].as_str().unwrap_or(""), s["targetUrl"].as_str())
-        })))
+        Ok(list
+            .value
+            .iter()
+            .filter_map(|s| {
+                let url = s["targetUrl"].as_str();
+                // Azure Pipelines verlinken auf …/_build/results?buildId=<id>.
+                let log = url
+                    .and_then(|u| number_after(u, "buildId="))
+                    .map(|id| format!("build:{id}"));
+                let name = s
+                    .pointer("/context/name")
+                    .and_then(serde_json::Value::as_str)
+                    .or(s["description"].as_str())
+                    .unwrap_or_default();
+                CiCheck::new(name, s["state"].as_str().unwrap_or(""), url, log)
+            })
+            .collect())
+    }
+
+    /// Protokolle aller fehlgeschlagenen Aufgaben eines Builds.
+    fn ci_log(&self, repo: &str, log: &str) -> Result<String, ForgeError> {
+        let (project, _) = project_and_repo(repo)?;
+        let build = log_id(log, "build")?;
+        let timeline: serde_json::Value = self.rest.get(&format!(
+            "/{project}/_apis/build/builds/{build}/timeline?{API_VERSION}"
+        ))?;
+        let mut text = String::new();
+        for record in timeline["records"].as_array().into_iter().flatten() {
+            if record["result"].as_str() != Some("failed") {
+                continue;
+            }
+            // Nur Aufgaben haben eigene Protokolle; Phase, Job und Stage
+            // fassen sie nur zusammen.
+            if record["type"].as_str().is_some_and(|t| t != "Task") {
+                continue;
+            }
+            let Some(id) = record
+                .pointer("/log/id")
+                .and_then(serde_json::Value::as_u64)
+            else {
+                continue;
+            };
+            let log = self.rest.get_text(&format!(
+                "/{project}/_apis/build/builds/{build}/logs/{id}?{API_VERSION}"
+            ))?;
+            text.push_str(&format!(
+                "## {}\n{log}\n",
+                record["name"].as_str().unwrap_or("Aufgabe")
+            ));
+        }
+        Ok(text)
     }
 
     fn list_open_issues(&self, repo: &str) -> Result<Vec<Issue>, ForgeError> {
