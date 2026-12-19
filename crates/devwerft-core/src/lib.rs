@@ -8,6 +8,7 @@ pub mod forge;
 pub mod git;
 pub mod harness;
 pub mod history;
+pub mod ideas;
 pub mod models;
 pub mod project;
 pub mod review;

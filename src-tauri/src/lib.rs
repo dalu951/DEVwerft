@@ -1,7 +1,7 @@
 mod commands;
 
 use commands::{
-    care, ecc, files, flow, forge, git, git_sync, history, link, models, parallel, project,
+    care, ecc, files, flow, forge, git, git_sync, history, ideas, link, models, parallel, project,
     projects, review, roadmap, sessions, setup, skills,
 };
 
@@ -16,9 +16,11 @@ pub fn run() {
         .manage(link::Link::default())
         .manage(std::sync::Arc::new(projects::Agents::default()))
         .manage(std::sync::Arc::new(review::Reviews::default()))
+        .manage(ideas::Ideas::default())
         .setup(|app| {
             link::start_if_paired(app.handle());
             review::start_watcher(app.handle());
+            ideas::start_watcher(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -152,6 +154,12 @@ pub fn run() {
             projects::project_overview,
             projects::project_remote,
             projects::agents_running,
+            ideas::ideas_list,
+            ideas::ideas_search,
+            ideas::ideas_set_status,
+            ideas::ideas_adopt,
+            ideas::ideas_settings,
+            ideas::ideas_save_settings,
         ])
         .run(tauri::generate_context!())
         .expect("Devwerft konnte nicht gestartet werden");
