@@ -92,7 +92,7 @@
   const monthLine = $derived.by(() => {
     if (!monthUsage) return "";
     const u = monthUsage;
-    const runs = `${u.runs} ${u.runs === 1 ? "Lauf" : "Läufe"}`;
+    const runs = t("history.runs", { count: u.runs });
     const rest = spentLine(u.priced_runs ? u.cost_usd : null, { input: u.input_tokens, output: u.output_tokens });
     return rest ? `${runs} · ${rest}` : runs;
   });
@@ -473,30 +473,29 @@
   {#if entries.length === 0 && history}
     <section class="history" aria-labelledby="h-history">
       <div class="history-head">
-        <h2 id="h-history">Letzte Sitzungen</h2>
+        <h2 id="h-history">{t("history.title")}</h2>
         {#if monthUsage && monthUsage.runs > 0}
           <span class="ui-muted small">
-            Diesen Monat: {monthLine}
+            {t("history.month", { line: monthLine })}
           </span>
         {/if}
       </div>
       {#if history.length === 0}
         <p class="ui-muted small empty-history">
-          Noch keine Sitzungen in diesem Projekt. Alles, was du hier startest, bleibt im Verlauf, auch wenn du
-          zwischendurch woanders hinschaust.
+          {t("history.empty")}
         </p>
       {:else}
         <ul class="history-list">
           {#each history as item (item.id)}
             <li>
               <button class="history-open" onclick={() => openSession(item)}>
-                <span class="history-title">{item.title || "Ohne Titel"}</span>
+                <span class="history-title">{item.title || t("history.untitled")}</span>
                 <span class="history-sub ui-muted">
                   {[
                     when(item.updated_at),
                     agentLabel(item.harness),
                     item.model,
-                    item.turns > 1 ? `${item.turns} Aufträge` : null,
+                    item.turns > 1 ? t("history.turns", { n: item.turns }) : null,
                     spentLine(item.cost_usd, item.tokens),
                   ]
                     .filter(Boolean)
@@ -512,9 +511,9 @@
                   class:confirm={confirmDelete === item.id}
                   onclick={() => removeSession(item.id)}
                   onblur={() => confirmDelete === item.id && (confirmDelete = null)}
-                  aria-label={`Sitzung „${item.title}“ entfernen`}
+                  aria-label={t("history.remove", { title: item.title })}
                 >
-                  {confirmDelete === item.id ? "Wirklich entfernen?" : "Entfernen"}
+                  {confirmDelete === item.id ? t("history.confirm") : t("common.remove")}
                 </button>
               {/if}
             </li>
