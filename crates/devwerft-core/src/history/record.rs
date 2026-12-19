@@ -31,6 +31,13 @@ pub enum Entry {
     Notice {
         text: String,
     },
+    /// Freigabe oder Frage des Agenten (ADR-0026), mit der Antwort, sobald es
+    /// eine gibt. So sieht die Oberfläche sie auch nach einem Ansichtswechsel.
+    Request {
+        event: SessionEvent,
+        #[serde(default)]
+        answered: Option<String>,
+    },
     Result {
         success: bool,
         summary: String,
@@ -147,6 +154,20 @@ impl SessionRecord {
             SessionEvent::Notice { message } => self.push(Entry::Notice {
                 text: message.clone(),
             }),
+            SessionEvent::Approval { .. } | SessionEvent::Question { .. } => {
+                self.push(Entry::Request {
+                    event: event.clone(),
+                    answered: None,
+                })
+            }
+            SessionEvent::Answered {
+                request_id,
+                summary,
+            } => {
+                if let Some(answered) = self.open_request(request_id) {
+                    *answered = Some(summary.clone());
+                }
+            }
             SessionEvent::Finished {
                 success,
                 summary,
@@ -165,6 +186,16 @@ impl SessionRecord {
                     total.input += tokens.input;
                     total.output += tokens.output;
                 }
+                // Was beim Ende noch offen war, hat sich erledigt.
+                for entry in &mut self.entries {
+                    if let Entry::Request {
+                        answered: answered @ None,
+                        ..
+                    } = entry
+                    {
+                        *answered = Some("Nicht mehr nötig".into());
+                    }
+                }
                 self.status = if *success {
                     SessionStatus::Done
                 } else {
@@ -178,6 +209,24 @@ impl SessionRecord {
                 });
             }
         }
+    }
+
+    /// Antwortfeld einer noch offenen Anfrage.
+    fn open_request(&mut self, id: &str) -> Option<&mut Option<String>> {
+        for entry in self.entries.iter_mut().rev() {
+            if let Entry::Request {
+                event:
+                    SessionEvent::Approval { request_id, .. }
+                    | SessionEvent::Question { request_id, .. },
+                answered,
+            } = entry
+                && answered.is_none()
+                && request_id == id
+            {
+                return Some(answered);
+            }
+        }
+        None
     }
 
     pub fn summary(&self) -> SessionSummary {

@@ -1,13 +1,14 @@
 {
   "$schema": "../gen/schemas/mobile-schema.json",
   "identifier": "mobile",
-  "description": "Kamera zum Scannen des Kopplungscodes",
+  "description": "Kamera zum Scannen des Kopplungscodes, Mitteilungen bei Rückfragen",
   "platforms": ["android", "iOS"],
   "windows": ["main"],
   "permissions": [
     "barcode-scanner:allow-scan",
     "barcode-scanner:allow-cancel",
     "barcode-scanner:allow-check-permissions",
-    "barcode-scanner:allow-request-permissions"
+    "barcode-scanner:allow-request-permissions",
+    "notification:default"
   ]
 }

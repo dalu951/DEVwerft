@@ -11,6 +11,7 @@ use tokio::sync::broadcast;
 
 struct FakeState {
     events: broadcast::Sender<(u64, serde_json::Value)>,
+    answers: Arc<Mutex<Vec<(u64, String, serde_json::Value)>>>,
 }
 
 impl DesktopState for FakeState {
@@ -19,10 +20,20 @@ impl DesktopState for FakeState {
             id: 7,
             task: "Login-Seite bauen".into(),
             running: true,
+            flow: false,
+            open: vec![serde_json::json!({"kind": "approval", "request_id": "r1"})],
         }]
     }
     fn events(&self) -> broadcast::Receiver<(u64, serde_json::Value)> {
         self.events.subscribe()
+    }
+    fn answer(&self, session: u64, request: &str, answer: serde_json::Value) -> Result<(), String> {
+        let mut answers = self.answers.lock().unwrap();
+        if answers.iter().any(|(_, r, _)| r == request) {
+            return Err("Schon beantwortet.".into());
+        }
+        answers.push((session, request.to_string(), answer));
+        Ok(())
     }
 }
 
@@ -30,12 +41,14 @@ struct Setup {
     desktop: DesktopLink,
     saved: Arc<Mutex<Vec<PairedDevice>>>,
     events: broadcast::Sender<(u64, serde_json::Value)>,
+    answers: Arc<Mutex<Vec<(u64, String, serde_json::Value)>>>,
 }
 
 async fn desktop(devices: Vec<PairedDevice>) -> Setup {
     let (events, _) = broadcast::channel(16);
     let saved = Arc::new(Mutex::new(devices.clone()));
     let store = Arc::clone(&saved);
+    let answers = Arc::new(Mutex::new(Vec::new()));
     let desktop = DesktopLink::start(
         new_secret_key(),
         "Werkstatt-PC".into(),
@@ -43,6 +56,7 @@ async fn desktop(devices: Vec<PairedDevice>) -> Setup {
         move |d| *store.lock().unwrap() = d.to_vec(),
         Arc::new(FakeState {
             events: events.clone(),
+            answers: Arc::clone(&answers),
         }),
         Network::LocalOnly,
     )
@@ -52,6 +66,7 @@ async fn desktop(devices: Vec<PairedDevice>) -> Setup {
         desktop,
         saved,
         events,
+        answers,
     }
 }
 
@@ -193,6 +208,57 @@ async fn ereignisse_kommen_live_an_und_entfernen_trennt() {
     assert!(after.is_err(), "Verbindung muss getrennt sein");
     let err = connect(&ticket, phone, None).await.err().unwrap();
     assert!(matches!(err, LinkError::Rejected(_)));
+    s.desktop.shutdown().await;
+}
+
+#[tokio::test]
+async fn handy_beantwortet_freigaben() {
+    let phone = new_secret_key();
+    let known = PairedDevice {
+        id: phone.public().to_string(),
+        name: "Pixel 9".into(),
+        paired_at: 0,
+    };
+    let s = desktop(vec![known]).await;
+    let ticket = Ticket {
+        addr: s.desktop.addr(),
+        code: String::new(),
+        desktop: String::new(),
+    };
+    let mut link = connect(&ticket, phone, None).await.unwrap();
+    link.send(ToDesktop::Status).await.unwrap();
+    let ToCompanion::Status(status) = link.recv().await.unwrap() else {
+        panic!("Status erwartet")
+    };
+    // Offene Anfragen stehen im Status, auch ohne Abo.
+    assert_eq!(status.sessions[0].open[0]["request_id"], "r1");
+
+    let answer = ToDesktop::Answer {
+        session: 7,
+        request: "r1".into(),
+        answer: serde_json::json!({"kind": "allow"}),
+    };
+    link.send(answer.clone()).await.unwrap();
+    // Zweite Antwort: Fehler zurück, Verbindung bleibt.
+    link.send(answer).await.unwrap();
+    let msg = tokio::time::timeout(Duration::from_secs(5), link.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        msg,
+        ToCompanion::Error {
+            message: "Schon beantwortet.".into()
+        }
+    );
+    let answers = s.answers.lock().unwrap().clone();
+    assert_eq!(
+        answers,
+        [(7, "r1".to_string(), serde_json::json!({"kind": "allow"}))]
+    );
+    link.send(ToDesktop::Status).await.unwrap();
+    assert!(matches!(link.recv().await.unwrap(), ToCompanion::Status(_)));
+    link.close().await;
     s.desktop.shutdown().await;
 }
 

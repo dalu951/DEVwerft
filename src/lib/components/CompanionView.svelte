@@ -98,7 +98,8 @@
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
 <p class="muted intro">
-  Mit der DEVwerft-App auf dem Handy siehst du unterwegs, woran deine Sitzungen arbeiten. Die Verbindung läuft
+  Mit der DEVwerft-App auf dem Handy siehst du unterwegs, woran deine Sitzungen und Feature-Abläufe arbeiten, und
+  beantwortest Rückfragen und Freigaben der Agenten. Die Verbindung läuft
   verschlüsselt direkt zwischen deinen Geräten. Dieser Rechner muss dafür eingeschaltet sein.
 </p>
 

@@ -36,6 +36,15 @@ pub trait DesktopState: Send + Sync + 'static {
     fn sessions(&self) -> Vec<SessionSummary>;
     /// Live-Ereignisse aller Sitzungen: (Sitzungs-ID, Ereignis).
     fn events(&self) -> broadcast::Receiver<(u64, serde_json::Value)>;
+    /// Beantwortet eine Freigabe oder Frage vom Handy aus (ADR-0026).
+    fn answer(
+        &self,
+        _session: u64,
+        _request: &str,
+        _answer: serde_json::Value,
+    ) -> Result<(), String> {
+        Err("Dieser Desktop kann keine Antworten vom Handy annehmen.".into())
+    }
 }
 
 type OnDevicesChanged = Arc<dyn Fn(&[PairedDevice]) + Send + Sync>;
@@ -265,6 +274,11 @@ impl Inner {
                         write_msg(send, &ToCompanion::Status(status)).await?;
                     }
                     ToDesktop::Subscribe => events = Some(self.state.events()),
+                    ToDesktop::Answer { session, request, answer } => {
+                        if let Err(message) = self.state.answer(session, &request, answer) {
+                            write_msg(send, &ToCompanion::Error { message }).await?;
+                        }
+                    }
                     ToDesktop::Hello { .. } => {
                         return Err(LinkError::Protocol("doppeltes Hello".into()));
                     }

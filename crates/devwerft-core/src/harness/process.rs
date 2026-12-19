@@ -3,20 +3,29 @@
 //! Prozessgruppe, damit Abbrechen auch die Befehle beendet, die der Agent
 //! gestartet hat.
 
-use std::io::{BufRead, BufReader, Read};
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 
+use super::answer::{Answer, AnswerError, control_response};
 use super::command::HarnessCommand;
-use super::stream::{SessionEvent, StreamFormat, StreamParser};
+use super::stream::{OpenRequest, SessionEvent, StreamFormat, StreamParser};
 use crate::models::HarnessEnv;
+
+type Sink = Arc<Mutex<Box<dyn FnMut(SessionEvent) + Send>>>;
 
 pub struct SessionProcess {
     child: Arc<Mutex<Child>>,
     pid: u32,
     reader: Option<JoinHandle<()>>,
+    /// Offen, solange der Agent im Steuer-Modus auf Antworten wartet.
+    stdin: Arc<Mutex<Option<ChildStdin>>>,
+    /// Offene Freigaben und Fragen nach Anfrage-ID.
+    open: Arc<Mutex<HashMap<String, OpenRequest>>>,
+    sink: Sink,
 }
 
 impl SessionProcess {
@@ -46,7 +55,15 @@ impl SessionProcess {
     where
         F: FnMut(SessionEvent) + Send + 'static,
     {
-        Self::spawn(program, args, workdir, env, StreamFormat::Claude, on_event)
+        Self::spawn(
+            program,
+            args,
+            workdir,
+            env,
+            StreamFormat::Claude,
+            None,
+            on_event,
+        )
     }
 
     /// Startet einen mit [`crate::harness::build_command_with`] gebauten
@@ -61,6 +78,7 @@ impl SessionProcess {
             &command.workdir,
             &command.env,
             command.harness.stream_format(),
+            command.stdin.as_deref(),
             on_event,
         )
     }
@@ -71,7 +89,8 @@ impl SessionProcess {
         workdir: &Path,
         env: &HarnessEnv,
         format: StreamFormat,
-        mut on_event: F,
+        first_input: Option<&str>,
+        on_event: F,
     ) -> std::io::Result<Self>
     where
         F: FnMut(SessionEvent) + Send + 'static,
@@ -84,7 +103,11 @@ impl SessionProcess {
         command
             .args(args)
             .current_dir(workdir)
-            .stdin(Stdio::null())
+            .stdin(if first_input.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         #[cfg(unix)]
@@ -94,6 +117,17 @@ impl SessionProcess {
         }
         let mut child = command.spawn()?;
         let pid = child.id();
+        let mut stdin = child.stdin.take();
+        if let (Some(pipe), Some(line)) = (stdin.as_mut(), first_input)
+            && let Err(err) = writeln!(pipe, "{line}").and_then(|_| pipe.flush())
+        {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(err);
+        }
+        let stdin = Arc::new(Mutex::new(stdin));
+        let open: Arc<Mutex<HashMap<String, OpenRequest>>> = Arc::default();
+        let sink: Sink = Arc::new(Mutex::new(Box::new(on_event)));
         let stdout = child.stdout.take().expect("stdout ist umgeleitet");
         let mut stderr = child.stderr.take().expect("stderr ist umgeleitet");
         let child = Arc::new(Mutex::new(child));
@@ -105,12 +139,35 @@ impl SessionProcess {
         });
 
         let waiter = Arc::clone(&child);
+        let (pipe, requests, out) = (Arc::clone(&stdin), Arc::clone(&open), Arc::clone(&sink));
         let reader = std::thread::spawn(move || {
+            let on_event = |event: SessionEvent| {
+                if matches!(event, SessionEvent::Finished { .. }) {
+                    // Lauf fertig: stdin schließen, damit der Agent endet,
+                    // und offene Anfragen verwerfen.
+                    lock(&pipe).take();
+                    lock(&requests).clear();
+                }
+                if let SessionEvent::Answered { request_id, .. } = &event
+                    && lock(&requests).remove(request_id).is_none()
+                {
+                    // Schon von Devwerft beantwortet: nicht doppelt melden.
+                    return;
+                }
+                (lock(&out))(event);
+            };
             let mut parser = StreamParser::new(format);
             let mut finished = false;
             for line in BufReader::new(stdout).lines() {
                 let Ok(line) = line else { break };
-                for event in parser.line(&line) {
+                let events = parser.line(&line);
+                {
+                    let mut open = lock(&requests);
+                    for request in parser.take_requests() {
+                        open.insert(request.request_id.clone(), request);
+                    }
+                }
+                for event in events {
                     finished |= matches!(event, SessionEvent::Finished { .. });
                     on_event(event);
                 }
@@ -134,7 +191,38 @@ impl SessionProcess {
             child,
             pid,
             reader: Some(reader),
+            stdin,
+            open,
+            sink,
         })
+    }
+
+    /// Beantwortet eine offene Freigabe oder Frage (ADR-0026). Die erste
+    /// Antwort gilt; eine zweite (z. B. gleichzeitig vom Handy) bekommt
+    /// [`AnswerError::NotOpen`]. Meldet [`SessionEvent::Answered`].
+    pub fn answer(&self, request_id: &str, answer: &Answer) -> Result<(), AnswerError> {
+        let summary = {
+            let mut open = lock(&self.open);
+            let request = open.get(request_id).ok_or(AnswerError::NotOpen)?;
+            let (line, summary) = control_response(request, answer)?;
+            let mut stdin = lock(&self.stdin);
+            let pipe = stdin.as_mut().ok_or(AnswerError::Closed)?;
+            writeln!(pipe, "{line}")
+                .and_then(|_| pipe.flush())
+                .map_err(|_| AnswerError::Closed)?;
+            open.remove(request_id);
+            summary
+        };
+        (lock(&self.sink))(SessionEvent::Answered {
+            request_id: request_id.to_string(),
+            summary,
+        });
+        Ok(())
+    }
+
+    /// Offene Anfragen dieser Sitzung (IDs).
+    pub fn open_requests(&self) -> Vec<String> {
+        lock(&self.open).keys().cloned().collect()
     }
 
     /// Ein Griff zum Anhalten, der unabhängig vom Prozess-Objekt weitergegeben
@@ -165,6 +253,10 @@ impl SessionProcess {
             .and_then(|mut c| c.try_wait().ok())
             .is_some_and(|status| status.is_none())
     }
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Hält einen laufenden Agenten an, siehe [`SessionProcess::stopper`].

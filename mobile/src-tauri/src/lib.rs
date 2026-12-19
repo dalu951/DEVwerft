@@ -208,6 +208,30 @@ async fn companion_refresh(connection: State<'_, Connection>) -> Result<(), Stri
         .map_err(|_| "Nicht verbunden.".to_string())
 }
 
+/// Beantwortet eine Freigabe oder Frage eines Agenten auf dem Desktop
+/// (ADR-0026). Klappt es dort nicht, kommt eine Fehlermeldung über `updates`.
+#[tauri::command]
+async fn companion_answer(
+    session: u64,
+    request: String,
+    answer: serde_json::Value,
+    connection: State<'_, Connection>,
+) -> Result<(), String> {
+    let tx = connection
+        .0
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .ok_or("Nicht verbunden.")?;
+    tx.send(ToDesktop::Answer {
+        session,
+        request,
+        answer,
+    })
+    .await
+    .map_err(|_| "Nicht verbunden.".to_string())
+}
+
 #[tauri::command]
 fn companion_disconnect(connection: State<'_, Connection>) {
     connection
@@ -233,7 +257,9 @@ fn companion_forget(app: AppHandle, connection: State<'_, Connection>) -> Result
 pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(mobile)]
-    let builder = builder.plugin(tauri_plugin_barcode_scanner::init());
+    let builder = builder
+        .plugin(tauri_plugin_barcode_scanner::init())
+        .plugin(tauri_plugin_notification::init());
     builder
         .manage(Connection::default())
         .invoke_handler(tauri::generate_handler![
@@ -241,6 +267,7 @@ pub fn run() {
             companion_pair,
             companion_connect,
             companion_refresh,
+            companion_answer,
             companion_disconnect,
             companion_forget,
         ])
