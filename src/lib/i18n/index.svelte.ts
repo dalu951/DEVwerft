@@ -11,6 +11,7 @@ import care from "./messages/care";
 import common from "./messages/common";
 import companion from "./messages/companion";
 import files from "./messages/files";
+import gitsync from "./messages/gitsync";
 import forges from "./messages/forges";
 import git from "./messages/git";
 import models from "./messages/models";
@@ -22,12 +23,13 @@ import sessions from "./messages/sessions";
 import setup from "./messages/setup";
 import skills from "./messages/skills";
 import palette from "./messages/palette";
+import review from "./messages/review";
 import shell from "./messages/shell";
 
 export { LOCALES, type Locale } from "./core";
 
 /** Alle Bereiche. Neue Dateien aus `messages/` hier anhängen. */
-export const modules = [shell, files, palette, onboarding, common, projects, setup, sessions, skills, newProject, git, forges, models, companion, care, roadmap, activity] as const;
+export const modules = [shell, files, palette, onboarding, common, projects, setup, sessions, skills, newProject, git, forges, models, companion, care, roadmap, activity, review, gitsync] as const;
 
 const catalogs = {
   de: Object.assign({}, ...modules.map((m) => m.de)) as Record<string, Message>,

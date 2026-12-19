@@ -1,5 +1,6 @@
 <script lang="ts">
   import { openInEditor } from "$lib/files.svelte";
+  import { i18n, t } from "$lib/i18n/index.svelte";
   import { kindForm } from "$lib/forge";
   import { hooksConsent, toolLabel, type HarnessKind } from "$lib/harness";
   import { harnessLabels } from "$lib/models";
@@ -46,7 +47,7 @@
     overview = await reviewApi.overview(repo);
     if (!allowed.length) allowed = await reviewApi.harnesses().catch(() => ["claude"] as HarnessKind[]);
     for (const item of overview.items) {
-      if (item.running && !(item.pr.number in running)) running[item.pr.number] = "läuft im Hintergrund";
+      if (item.running && !(item.pr.number in running)) running[item.pr.number] = t("review.background");
     }
   }
 
@@ -61,7 +62,7 @@
     const number = item.pr.number;
     error = null;
     notice = null;
-    running[number] = "holt die Änderungen …";
+    running[number] = t("review.fetching");
     try {
       await reviewApi.start(repo, number, hooksConsent(), (event) => {
         if (event.kind === "activity") {
@@ -72,8 +73,8 @@
             error = `#${number}: ${event.message}`;
           } else {
             notice = event.review.posted
-              ? `#${number} geprüft, Kommentar ist beim Dienst.`
-              : `#${number} geprüft. Sieh dir das Ergebnis an und schick es ab.`;
+              ? t("review.donePosted", { number })
+              : t("review.doneDraft", { number });
             show(event.review);
           }
           load().catch((err) => (error = String(err)));
@@ -108,7 +109,7 @@
     if (!review) return;
     run(async () => {
       await reviewApi.post(repo, $state.snapshot(review) as Review);
-      notice = `Kommentar zu #${review.number} gesendet.`;
+      notice = t("review.sent", { number: review.number });
       open = null;
       draft = null;
       await load();
@@ -116,15 +117,15 @@
   }
 
   function status(item: ReviewItem): { text: string; tone: string } {
-    if (item.pr.number in running) return { text: "wird geprüft", tone: "ui-neutral" };
+    if (item.pr.number in running) return { text: t("review.checking"), tone: "ui-neutral" };
     const r = item.review;
-    if (!r) return item.watched ? { text: "noch nicht geprüft", tone: "ui-neutral" } : { text: "wird übersprungen", tone: "ui-neutral" };
+    if (!r) return item.watched ? { text: t("review.notYet"), tone: "ui-neutral" } : { text: t("review.skipped"), tone: "ui-neutral" };
     const tone = r.verdict === "approve" ? "ui-ok" : r.verdict === "comment" ? "ui-warn" : "ui-err";
-    return { text: verdictLabel[r.verdict] + (r.posted ? " · gesendet" : ""), tone };
+    return { text: verdictLabel[r.verdict] + (r.posted ? t("review.posted") : ""), tone };
   }
 
   function when(seconds: number): string {
-    return new Date(seconds * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" });
+    return new Date(seconds * 1000).toLocaleString(i18n.locale, { dateStyle: "short", timeStyle: "short" });
   }
 
   run(load);
@@ -138,42 +139,42 @@
     <label class="switch">
       <input type="checkbox" checked={overview.settings.auto} onchange={(e) => save({ auto: e.currentTarget.checked })} disabled={busy} />
       <span>
-        <strong>Neue {words.prName} automatisch prüfen</strong>
-        <span class="muted">Alle zehn Minuten, solange DEVwerft läuft. Neue Commits werden erneut geprüft, Entwürfe nicht.</span>
+        <strong>{t("review.auto", { prName: words.prName })}</strong>
+        <span class="muted">{t("review.autoHint")}</span>
       </span>
     </label>
     <label class="switch">
       <input type="checkbox" checked={overview.settings.post_automatically} onchange={(e) => save({ post_automatically: e.currentTarget.checked })} disabled={busy} />
       <span>
-        <strong>Ergebnis direkt als Kommentar senden</strong>
-        <span class="muted">Sonst siehst du es erst hier und entscheidest selbst.</span>
+        <strong>{t("review.postAuto")}</strong>
+        <span class="muted">{t("review.postAutoHint")}</span>
       </span>
     </label>
     <label class="switch">
       <input type="checkbox" checked={overview.settings.include_own} onchange={(e) => save({ include_own: e.currentTarget.checked })} disabled={busy} />
       <span>
-        <strong>Auch eigene {words.prName} prüfen</strong>
-        <span class="muted">Zum Beispiel die, die deine Agenten geöffnet haben.</span>
+        <strong>{t("review.includeOwn", { prName: words.prName })}</strong>
+        <span class="muted">{t("review.includeOwnHint")}</span>
       </span>
     </label>
     <label class="inline">
-      <span>Prüft mit</span>
-      <select class="ui-input" value={overview.settings.harness} onchange={(e) => save({ harness: e.currentTarget.value as HarnessKind })} disabled={busy} aria-label="Agent für Reviews">
+      <span>{t("review.checkedWith")}</span>
+      <select class="ui-input" value={overview.settings.harness} onchange={(e) => save({ harness: e.currentTarget.value as HarnessKind })} disabled={busy} aria-label={t("review.agentLabel")}>
         {#each harnessOptions as h}<option value={h.kind}>{h.label}</option>{/each}
       </select>
     </label>
   </section>
 
   <div class="toolbar">
-    <span class="muted">{overview.repo} · offene {words.prName}</span>
+    <span class="muted">{t("review.openList", { repo: overview.repo, prName: words.prName })}</span>
     <span class="spacer"></span>
-    <button class="secondary" onclick={() => run(load)} disabled={busy}>Neu laden</button>
+    <button class="secondary" onclick={() => run(load)} disabled={busy}>{t("review.reload")}</button>
   </div>
 
   {#if overview.items.length === 0}
     <section class="card empty">
-      <p><strong>Keine offenen {words.prName}</strong></p>
-      <p class="muted">Sobald jemand einen {words.prShort} öffnet, erscheint er hier.</p>
+      <p><strong>{t("review.emptyTitle", { prName: words.prName })}</strong></p>
+      <p class="muted">{t("review.emptyHint", { prShort: words.prShort })}</p>
     </section>
   {:else}
     <ul class="items card">
@@ -185,11 +186,11 @@
               <div class="title">
                 <span class="num">#{item.pr.number}</span>
                 <a class="text" href={item.pr.html_url} target="_blank" rel="noreferrer">{item.pr.title}</a>
-                {#if item.pr.draft}<span class="ui-badge ui-neutral">Entwurf</span>{/if}
+                {#if item.pr.draft}<span class="ui-badge ui-neutral">{t("review.draft")}</span>{/if}
               </div>
               <div class="meta">
                 {item.pr.author} · {item.pr.head} → {item.pr.base}
-                {#if item.review && !(item.pr.number in running)} · geprüft {when(item.review.reviewed_at)} mit {label(item.review.harness)}{/if}
+                {#if item.review && !(item.pr.number in running)}{t("review.reviewedAt", { when: when(item.review.reviewed_at), agent: label(item.review.harness) })}{/if}
                 {#if item.pr.number in running}<span class="activity">· {running[item.pr.number]}</span>{/if}
               </div>
             </div>
@@ -197,42 +198,42 @@
               <span class="ui-badge {s.tone}">{s.text}</span>
               {#if item.review && !(item.pr.number in running)}
                 <button class="secondary" onclick={() => toggle(item)} aria-expanded={open === item.pr.number}>
-                  {open === item.pr.number ? "Zuklappen" : `Ergebnis (${item.review.findings.length})`}
+                  {open === item.pr.number ? t("review.collapse") : t("review.result", { count: item.review.findings.length })}
                 </button>
               {/if}
               <button class="primary" onclick={() => start(item)} disabled={item.pr.number in running}>
-                {item.review ? "Erneut prüfen" : "Jetzt prüfen"}
+                {item.review ? t("review.again") : t("review.now")}
               </button>
             </div>
           </div>
 
           {#if open === item.pr.number && draft}
             <div class="result">
-              <p class="summary">{draft.summary || "Keine Zusammenfassung."}</p>
-              {#if draft.truncated}<p class="muted small">Der Diff war sehr groß, geprüft wurde nur der Anfang.</p>{/if}
+              <p class="summary">{draft.summary || t("review.noSummary")}</p>
+              {#if draft.truncated}<p class="muted small">{t("review.truncated")}</p>{/if}
               {#if draft.findings.length}
                 <ul class="findings">
                   {#each draft.findings as f, i}
                     <li>
                       <span class="sev sev-{f.severity}">{severityLabel[f.severity]}</span>
                       <div class="finding">
-                        {#if f.file}<button class="loc" onclick={() => openInEditor(repo, f.file, f.line ?? 1)} title="Im Editor öffnen (Stand deines Projektordners)"><code>{f.file}{f.line ? `:${f.line}` : ""}</code></button>{/if}
+                        {#if f.file}<button class="loc" onclick={() => openInEditor(repo, f.file, f.line ?? 1)} title={t("review.openInEditor")}><code>{f.file}{f.line ? `:${f.line}` : ""}</code></button>{/if}
                         <span>{f.message}</span>
                       </div>
                       {#if !draft.posted}
-                        <button class="ghost" onclick={() => removeFinding(i)} title="Diesen Befund nicht senden" aria-label="Befund entfernen">✕</button>
+                        <button class="ghost" onclick={() => removeFinding(i)} title={t("review.dropFinding")} aria-label={t("review.dropFindingLabel")}>✕</button>
                       {/if}
                     </li>
                   {/each}
                 </ul>
               {:else}
-                <p class="muted">Keine Befunde.</p>
+                <p class="muted">{t("review.noFindings")}</p>
               {/if}
               <div class="row-end">
                 {#if draft.posted}
-                  <span class="muted">Dieser Stand ist schon kommentiert.</span>
+                  <span class="muted">{t("review.alreadyPosted")}</span>
                 {:else}
-                  <button class="primary" onclick={post} disabled={busy}>Als Kommentar senden</button>
+                  <button class="primary" onclick={post} disabled={busy}>{t("review.post")}</button>
                 {/if}
               </div>
             </div>
@@ -242,7 +243,7 @@
     </ul>
   {/if}
 {:else if !error}
-  <p class="muted">Lade offene Pull Requests …</p>
+  <p class="muted">{t("review.loading")}</p>
 {/if}
 
 <style>

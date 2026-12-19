@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { sync, type Remote } from "$lib/git";
 
   // Remotes eines Repositorys: anlegen, Adresse ändern, umbenennen, entfernen.
@@ -35,7 +36,7 @@
       if (url !== remote.url) await sync.setRemoteUrl(repo, remote.name, url);
       if (name !== remote.name) await sync.renameRemote(repo, remote.name, name);
       editing = null;
-      return `Remote ${name} gespeichert.`;
+      return t("remotes.saved", { name });
     });
   }
 
@@ -43,7 +44,7 @@
     run(async () => {
       await sync.removeRemote(repo, name);
       confirmRemove = null;
-      return `Remote ${name} entfernt. Die Daten auf dem Server bleiben unberührt.`;
+      return t("remotes.removed", { name });
     });
   }
 
@@ -53,7 +54,7 @@
       await sync.addRemote(repo, name, newUrl.trim());
       newName = "";
       newUrl = "";
-      return `Remote ${name} hinzugefügt.`;
+      return t("remotes.added", { name });
     });
   }
 </script>
@@ -63,30 +64,30 @@
     {#each remotes as remote (remote.name)}
       <li>
         {#if editing === remote.name}
-          <input class="name-in" type="text" bind:value={editName} aria-label="Name" />
-          <input class="url-in" type="text" bind:value={editUrl} aria-label="Adresse" />
-          <button class="secondary" onclick={() => (editing = null)} disabled={busy}>Abbrechen</button>
-          <button class="primary" onclick={() => saveEdit(remote)} disabled={busy || !editName.trim() || !editUrl.trim()}>Speichern</button>
+          <input class="name-in" type="text" bind:value={editName} aria-label={t("remotes.name")} />
+          <input class="url-in" type="text" bind:value={editUrl} aria-label={t("remotes.url")} />
+          <button class="secondary" onclick={() => (editing = null)} disabled={busy}>{t("remotes.cancel")}</button>
+          <button class="primary" onclick={() => saveEdit(remote)} disabled={busy || !editName.trim() || !editUrl.trim()}>{t("remotes.save")}</button>
         {:else}
           <span class="name">{remote.name}</span>
           <span class="url" title={remote.url}>{remote.url}</span>
           {#if confirmRemove === remote.name}
-            <span class="warn">Wirklich entfernen?</span>
-            <button class="secondary" onclick={() => (confirmRemove = null)} disabled={busy}>Nein</button>
-            <button class="danger" onclick={() => remove(remote.name)} disabled={busy}>Entfernen</button>
+            <span class="warn">{t("remotes.confirm")}</span>
+            <button class="secondary" onclick={() => (confirmRemove = null)} disabled={busy}>{t("remotes.no")}</button>
+            <button class="danger" onclick={() => remove(remote.name)} disabled={busy}>{t("remotes.remove")}</button>
           {:else}
-            <button class="secondary" onclick={() => startEdit(remote)} disabled={busy}>Bearbeiten</button>
-            <button class="secondary" onclick={() => (confirmRemove = remote.name)} disabled={busy}>Entfernen</button>
+            <button class="secondary" onclick={() => startEdit(remote)} disabled={busy}>{t("remotes.edit")}</button>
+            <button class="secondary" onclick={() => (confirmRemove = remote.name)} disabled={busy}>{t("remotes.remove")}</button>
           {/if}
         {/if}
       </li>
     {:else}
-      <li class="muted">Noch kein Remote. Trage die Adresse deines Git-Dienstes ein, z. B. von GitHub, GitLab oder deiner eigenen Gitea.</li>
+      <li class="muted">{t("remotes.empty")}</li>
     {/each}
     <li class="add">
-      <input class="name-in" type="text" placeholder={remotes.length ? "name" : "origin"} bind:value={newName} aria-label="Name des neuen Remotes" />
-      <input class="url-in" type="text" placeholder="https://… oder git@…" bind:value={newUrl} aria-label="Adresse des neuen Remotes" />
-      <button class="secondary" onclick={add} disabled={busy || !newName.trim() || !newUrl.trim()}>Hinzufügen</button>
+      <input class="name-in" type="text" placeholder={remotes.length ? "name" : "origin"} bind:value={newName} aria-label={t("remotes.newName")} />
+      <input class="url-in" type="text" placeholder={t("remotes.urlPlaceholder")} bind:value={newUrl} aria-label={t("remotes.newUrl")} />
+      <button class="secondary" onclick={add} disabled={busy || !newName.trim() || !newUrl.trim()}>{t("remotes.add")}</button>
     </li>
   </ul>
 </section>

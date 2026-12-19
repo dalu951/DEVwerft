@@ -127,7 +127,7 @@ export const sync = {
  */
 export function sideLabels(state: SyncState | null): { ours: string; theirs: string } {
   if (state?.operation === "rebase") {
-    return { ours: "Neue Basis", theirs: "Dein Commit" };
+    return { ours: t("conflict.newBase"), theirs: t("conflict.yourCommit") };
   }
-  return { ours: "Deine Fassung", theirs: "Eingehend" };
+  return { ours: t("conflict.yours"), theirs: t("conflict.incoming") };
 }
