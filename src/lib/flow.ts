@@ -1,3 +1,4 @@
+import { t } from "$lib/i18n/index.svelte";
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/flow
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Autonomy, HarnessKind } from "$lib/harness";
@@ -47,15 +48,17 @@ export type FlowEvent =
       pr_url: string | null;
     };
 
-export const PHASES: { id: Phase; title: string; hint: string }[] = [
-  { id: "prepare", title: "Vorbereiten", hint: "Eigener Branch, Prüfungen erkennen" },
-  { id: "plan", title: "Planen", hint: "Code lesen, Plan ohne Änderungen" },
-  { id: "tests", title: "Tests zuerst", hint: "Tests schreiben, die noch scheitern" },
-  { id: "implement", title: "Umsetzen", hint: "Bis Tests, Lint und Typen grün sind" },
-  { id: "review", title: "Review", hint: "Eigenen Diff prüfen und Befunde beheben" },
-  { id: "verify", title: "Abschluss-Prüfung", hint: "Alle Prüfungen und Secret-Scan" },
-  { id: "deliver", title: "Übergeben", hint: "Commit, Push und Pull Request" },
-];
+export const PHASES: { id: Phase; readonly title: string; readonly hint: string }[] = (
+  ["prepare", "plan", "tests", "implement", "review", "verify", "deliver"] as const
+).map((id) => ({
+  id,
+  get title() {
+    return t(`phase.${id}`);
+  },
+  get hint() {
+    return t(`phase.${id}.hint`);
+  },
+}));
 
 export interface PhaseView {
   state: PhaseState | "waiting";

@@ -21,11 +21,14 @@ export interface HarnessInfo {
 }
 
 /** Freiheitsstufen in der Oberfläche, von eng nach weit. */
-export const AUTONOMY_LEVELS: { value: Autonomy; label: string }[] = [
-  { value: "read-only", label: "Nur lesen: schaut sich um, ändert nichts" },
-  { value: "careful", label: "Vorsichtig: nur Dateien bearbeiten" },
-  { value: "autonomous", label: "Selbstständig: auch Befehle ausführen" },
-];
+export const AUTONOMY_LEVELS: { value: Autonomy; readonly label: string }[] = (
+  ["read-only", "careful", "autonomous"] as const
+).map((value) => ({
+  value,
+  get label() {
+    return t(`autonomy.${value}`);
+  },
+}));
 
 /** Die engste Stufe, die der Agent kann, ausgehend von `wanted`. */
 export function fitAutonomy(info: HarnessInfo | undefined, wanted: Autonomy): Autonomy {
@@ -36,10 +39,11 @@ export function fitAutonomy(info: HarnessInfo | undefined, wanted: Autonomy): Au
 /** Kurzer Hinweis, wenn ein Agent nicht alle Stufen kann. */
 export function autonomyHint(info: HarnessInfo | undefined): string | null {
   if (!info || info.autonomy.length === AUTONOMY_LEVELS.length) return null;
-  return `${info.label} arbeitet im Hintergrund immer selbstständig.`;
+  return t("autonomy.alwaysAutonomous", { name: info.label });
 }
 
-export const AGENT_NAMES = "Claude Code, Codex, Kimi Code, OpenCode, Gemini CLI oder Qwen Code";
+/** Aufzählung der Agenten für Hinweise (in der aktuellen Sprache). */
+export const agentNames = () => t("agents.names");
 
 export interface SessionRequest {
   harness: HarnessKind;
@@ -117,50 +121,53 @@ export type Readiness =
   | { state: "blocked"; reason: string }
   | { state: "per-project" };
 
-const toolVerbs: Record<string, string> = {
-  edit: "Bearbeitet",
-  multiedit: "Bearbeitet",
-  write: "Schreibt",
-  write_file: "Schreibt",
-  replace: "Bearbeitet",
-  read: "Liest",
-  read_file: "Liest",
-  read_many_files: "Liest",
-  bash: "Führt aus",
-  run_shell_command: "Führt aus",
-  grep: "Sucht",
-  glob: "Sucht",
-  search_file_content: "Sucht",
-  list_directory: "Schaut in",
-  ls: "Schaut in",
-  webfetch: "Ruft ab",
-  web_fetch: "Ruft ab",
-  websearch: "Sucht im Web",
-  web_search: "Sucht im Web",
-  todowrite: "Plant",
-  todo_write: "Plant",
-  task: "Delegiert",
-  agent: "Delegiert",
-  skill: "Nutzt Skill",
+type ToolVerb = "edit" | "write" | "read" | "run" | "search" | "list" | "fetch" | "web" | "plan" | "delegate" | "skill";
+
+const toolVerbs: Record<string, ToolVerb> = {
+  edit: "edit",
+  multiedit: "edit",
+  write: "write",
+  write_file: "write",
+  replace: "edit",
+  read: "read",
+  read_file: "read",
+  read_many_files: "read",
+  bash: "run",
+  run_shell_command: "run",
+  grep: "search",
+  glob: "search",
+  search_file_content: "search",
+  list_directory: "list",
+  ls: "list",
+  webfetch: "fetch",
+  web_fetch: "fetch",
+  websearch: "web",
+  web_search: "web",
+  todowrite: "plan",
+  todo_write: "plan",
+  task: "delegate",
+  agent: "delegate",
+  skill: "skill",
   // Kimi Code
-  shell: "Führt aus",
-  readfile: "Liest",
-  writefile: "Schreibt",
-  strreplacefile: "Bearbeitet",
-  searchweb: "Sucht im Web",
-  fetchurl: "Ruft ab",
-  settodolist: "Plant",
+  shell: "run",
+  readfile: "read",
+  writefile: "write",
+  strreplacefile: "edit",
+  searchweb: "web",
+  fetchurl: "fetch",
+  settodolist: "plan",
   // OpenCode
-  list: "Schaut in",
-  patch: "Bearbeitet",
+  list: "list",
+  patch: "edit",
   // Gemini CLI
-  google_web_search: "Sucht im Web",
-  write_todos: "Plant",
+  google_web_search: "web",
+  write_todos: "plan",
 };
 
 /** Menschliche Beschreibung eines Arbeitsschritts. */
 export function toolLabel(name: string): string {
-  return toolVerbs[name.toLowerCase()] ?? name;
+  const verb = toolVerbs[name.toLowerCase()];
+  return verb ? t(`tool.${verb}`) : name;
 }
 
 /** Hinweise zur Einrichtung ohne Fachbegriffe. */

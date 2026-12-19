@@ -10,6 +10,7 @@ import common from "./messages/common";
 import files from "./messages/files";
 import onboarding from "./messages/onboarding";
 import projects from "./messages/projects";
+import sessions from "./messages/sessions";
 import setup from "./messages/setup";
 import palette from "./messages/palette";
 import shell from "./messages/shell";
@@ -17,7 +18,7 @@ import shell from "./messages/shell";
 export { LOCALES, type Locale } from "./core";
 
 /** Alle Bereiche. Neue Dateien aus `messages/` hier anhängen. */
-export const modules = [shell, files, palette, onboarding, common, projects, setup] as const;
+export const modules = [shell, files, palette, onboarding, common, projects, setup, sessions] as const;
 
 const catalogs = {
   de: Object.assign({}, ...modules.map((m) => m.de)) as Record<string, Message>,
