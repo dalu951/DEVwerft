@@ -57,7 +57,7 @@ pub struct SystemGit;
 
 /// Credential-Helper, der Name und Token aus Umgebungsvariablen liest. So steht
 /// das Token weder in der Befehlszeile noch in einer Datei.
-const HELPER: &str = r#"!f() { test "$1" = get && echo "username=$DEVWERFT_GIT_USER" && echo "password=$DEVWERFT_GIT_TOKEN"; }; f"#;
+pub(crate) const HELPER: &str = r#"!f() { test "$1" = get && echo "username=$DEVWERFT_GIT_USER" && echo "password=$DEVWERFT_GIT_TOKEN"; }; f"#;
 
 /// `git` im Ordner `root`, ohne Rückfragen im Terminal und, falls angegeben,
 /// mit dem Token nur für diesen Aufruf.
