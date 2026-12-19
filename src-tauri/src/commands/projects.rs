@@ -25,7 +25,7 @@ fn now() -> i64 {
         .unwrap_or_default()
 }
 
-fn registry(app: &AppHandle) -> Result<ProjectRegistry, String> {
+pub(crate) fn registry(app: &AppHandle) -> Result<ProjectRegistry, String> {
     app.path()
         .app_config_dir()
         .map(|dir| ProjectRegistry::new(&dir.join("projects.json")))

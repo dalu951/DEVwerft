@@ -98,7 +98,7 @@ export interface RemoteOverview {
 
 export interface RunningAgent {
   key: string;
-  kind: "session" | "flow" | "ci-fix";
+  kind: "session" | "flow" | "ci-fix" | "review";
   workdir: string;
   task: string;
   started: number;

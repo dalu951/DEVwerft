@@ -125,7 +125,7 @@
     state === "success" ? "ui-ok" : state === "failure" ? "ui-err" : state === "pending" ? "ui-warn" : "ui-neutral";
   const severityClass = (s: string) => (s === "critical" ? "ui-err" : s === "warning" ? "ui-warn" : "ui-neutral");
   const severityLabel = (s: string) => (s === "critical" ? "Dringend" : s === "warning" ? "Achtung" : "Hinweis");
-  const agentKind: Record<string, string> = { flow: "Feature", session: "Sitzung", "ci-fix": "CI-Reparatur" };
+  const agentKind: Record<string, string> = { flow: "Feature", session: "Sitzung", "ci-fix": "CI-Reparatur", review: "PR-Prüfung" };
   const healthLabel: Record<string, string> = { on_track: "im Plan", tight: "knapp", late: "verspätet", open: "ohne Termin" };
 </script>
 

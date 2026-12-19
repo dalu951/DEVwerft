@@ -61,6 +61,16 @@ pub trait Forge {
         Err(ForgeError::Unsupported("Schließen"))
     }
 
+    /// Schreibt einen allgemeinen Kommentar in einen Pull/Merge Request, z. B. ein Review.
+    fn comment_on_pull_request(
+        &self,
+        _repo: &str,
+        _number: u64,
+        _body: &str,
+    ) -> Result<(), ForgeError> {
+        Err(ForgeError::Unsupported("Kommentare"))
+    }
+
     /// Legt ein Release zu einem schon übertragenen Tag an und gibt dessen Adresse zurück.
     /// Dienste ohne Release-Seiten (Bitbucket, Azure DevOps) prüfen nur, dass der Tag
     /// beim Dienst angekommen ist, und geben die Adresse des Tags zurück; die
