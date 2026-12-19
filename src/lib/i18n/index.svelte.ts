@@ -12,13 +12,14 @@ import onboarding from "./messages/onboarding";
 import projects from "./messages/projects";
 import sessions from "./messages/sessions";
 import setup from "./messages/setup";
+import skills from "./messages/skills";
 import palette from "./messages/palette";
 import shell from "./messages/shell";
 
 export { LOCALES, type Locale } from "./core";
 
 /** Alle Bereiche. Neue Dateien aus `messages/` hier anhängen. */
-export const modules = [shell, files, palette, onboarding, common, projects, setup, sessions] as const;
+export const modules = [shell, files, palette, onboarding, common, projects, setup, sessions, skills] as const;
 
 const catalogs = {
   de: Object.assign({}, ...modules.map((m) => m.de)) as Record<string, Message>,
