@@ -7,6 +7,7 @@ pub mod git;
 pub mod git_sync;
 pub mod history;
 pub mod ideas;
+pub mod learn;
 pub mod link;
 pub mod models;
 pub mod parallel;

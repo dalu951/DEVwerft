@@ -5,6 +5,7 @@
   import ForgeView from "$lib/components/ForgeView.svelte";
   import GitView from "$lib/components/GitView.svelte";
   import IdeasView from "$lib/components/IdeasView.svelte";
+  import LearnView from "$lib/components/LearnView.svelte";
   import NewProject from "$lib/components/NewProject.svelte";
   import ModelsView from "$lib/components/ModelsView.svelte";
   import ProjectHome from "$lib/components/ProjectHome.svelte";
@@ -20,7 +21,7 @@
   import { LOCALES, i18n, t, tIn, type MessageKey } from "$lib/i18n/index.svelte";
 
   // Bereiche, die auf dem gewählten Projekt arbeiten, und solche für alle Projekte.
-  const projectSections = ["Übersicht", "Sitzungen", "Dateien", "Roadmap", "Ideen", "Git", "Repo-Pflege"] as const;
+  const projectSections = ["Übersicht", "Sitzungen", "Dateien", "Roadmap", "Ideen", "Git", "Repo-Pflege", "Gelernt"] as const;
   const globalSections = ["Neues Projekt", "Skills", "Dienste", "Modelle", "Handy", "Einrichtung"] as const;
   type Section = (typeof projectSections)[number] | (typeof globalSections)[number];
   const needsProject = (s: Section) => (projectSections as readonly string[]).includes(s);
@@ -32,6 +33,7 @@
     Ideen: "nav.ideas",
     Git: "nav.git",
     "Repo-Pflege": "nav.care",
+    Gelernt: "nav.learned",
     "Neues Projekt": "nav.newProject",
     Skills: "nav.skills",
     Dienste: "nav.forges",
@@ -189,6 +191,8 @@
           <GitView repo={project.path} />
         {:else if active === "Repo-Pflege"}
           <CareView repo={project.path} />
+        {:else if active === "Gelernt"}
+          <LearnView repo={project.path} />
         {/if}
       {/key}
     {:else if active === "Neues Projekt"}

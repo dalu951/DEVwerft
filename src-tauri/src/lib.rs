@@ -1,8 +1,8 @@
 mod commands;
 
 use commands::{
-    care, ecc, files, flow, forge, git, git_sync, history, ideas, link, models, parallel, project,
-    projects, review, roadmap, sessions, setup, skills,
+    care, ecc, files, flow, forge, git, git_sync, history, ideas, learn, link, models, parallel,
+    project, projects, review, roadmap, sessions, setup, skills,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -111,6 +111,12 @@ pub fn run() {
             roadmap::roadmap_task_started,
             roadmap::roadmap_task_finished,
             roadmap::roadmap_task_blocked,
+            learn::learning_overview,
+            learn::learning_set_enabled,
+            learn::learning_adopt,
+            learn::learning_remove_rule,
+            learn::learning_dismiss,
+            learn::learning_share,
             link::link_status,
             link::link_pair,
             link::link_cancel_pairing,
