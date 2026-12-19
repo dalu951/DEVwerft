@@ -11,10 +11,11 @@
   import Sessions from "$lib/Sessions.svelte";
   import Setup from "$lib/Setup.svelte";
   import SkillBrowser from "$lib/SkillBrowser.svelte";
+  import TerminalView from "$lib/components/TerminalView.svelte";
   import { belongsTo, projectApi, workspace, type RunningAgent } from "$lib/projects.svelte";
 
   // Bereiche, die auf dem gewählten Projekt arbeiten, und solche für alle Projekte.
-  const projectSections = ["Übersicht", "Sitzungen", "Roadmap", "Git", "Repo-Pflege"] as const;
+  const projectSections = ["Übersicht", "Sitzungen", "Roadmap", "Git", "Terminal", "Repo-Pflege"] as const;
   const globalSections = ["Neues Projekt", "Skills", "Dienste", "Modelle", "Handy", "Einrichtung"] as const;
   type Section = (typeof projectSections)[number] | (typeof globalSections)[number];
   const needsProject = (s: Section) => (projectSections as readonly string[]).includes(s);
@@ -108,6 +109,8 @@
           <RoadmapView repo={project.path} />
         {:else if active === "Git"}
           <GitView repo={project.path} />
+        {:else if active === "Terminal"}
+          <TerminalView repo={project.path} />
         {:else if active === "Repo-Pflege"}
           <CareView repo={project.path} />
         {/if}

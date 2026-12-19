@@ -9,3 +9,4 @@ pub mod harness;
 pub mod models;
 pub mod project;
 pub mod roadmap;
+pub mod terminal;

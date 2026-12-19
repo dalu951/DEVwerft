@@ -2,13 +2,15 @@ mod commands;
 
 use commands::{
     care, ecc, flow, forge, git, link, models, parallel, project, projects, roadmap, sessions,
-    setup, skills,
+    setup, skills, terminal,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .manage(terminal::Terminals::default())
         .manage(sessions::Sessions::default())
         .manage(flow::Flows::default())
         .manage(std::sync::Arc::new(link::SessionFeed::default()))
@@ -109,6 +111,15 @@ pub fn run() {
             projects::project_overview,
             projects::project_remote,
             projects::agents_running,
+            terminal::terminal_scripts,
+            terminal::terminal_list,
+            terminal::terminal_open,
+            terminal::terminal_attach,
+            terminal::terminal_write,
+            terminal::terminal_resize,
+            terminal::terminal_stop,
+            terminal::terminal_close,
+            terminal::preview_open_browser,
         ])
         .run(tauri::generate_context!())
         .expect("Devwerft konnte nicht gestartet werden");
