@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { iso, type PlanRequest } from "$lib/roadmap";
 
   let { busy = false, onsubmit }: { busy?: boolean; onsubmit: (req: PlanRequest) => void } = $props();
@@ -34,49 +35,49 @@
 </script>
 
 <form class="card plan" onsubmit={submit}>
-  <h2>Neue Roadmap</h2>
-  <p class="muted">Nenne Ziele und Zeiten. Devwerft liest das Repository, plant Stufen, Phasen und Aufgaben und rechnet die Termine aus deiner Zeit.</p>
+  <h2>{t("plan.title")}</h2>
+  <p class="muted">{t("plan.intro")}</p>
 
-  <label>Projekt<input type="text" bind:value={title} placeholder="z. B. Betriebsapp" required /></label>
+  <label>{t("plan.project")}<input type="text" bind:value={title} placeholder={t("plan.projectPlaceholder")} required /></label>
 
   <fieldset>
-    <legend>Ziele</legend>
+    <legend>{t("plan.goals")}</legend>
     {#each goals as g, i}
       <div class="goal-row">
-        <input type="text" bind:value={g.label} placeholder={i === 0 ? "Hauptziel, z. B. Go-Live Stufe 1" : "Weiteres Ziel"} aria-label="Ziel" />
-        <input type="date" bind:value={g.date} aria-label="Termin" />
-        <input type="text" bind:value={g.detail} placeholder="Was dann erreicht ist" aria-label="Beschreibung" />
-        {#if goals.length > 1}<button type="button" class="icon-btn" aria-label="Ziel entfernen" onclick={() => goals.splice(i, 1)}>×</button>{/if}
+        <input type="text" bind:value={g.label} placeholder={i === 0 ? t("plan.mainGoal") : t("plan.otherGoal")} aria-label={t("plan.goal")} />
+        <input type="date" bind:value={g.date} aria-label={t("plan.date")} />
+        <input type="text" bind:value={g.detail} placeholder={t("plan.goalDetail")} aria-label={t("plan.description")} />
+        {#if goals.length > 1}<button type="button" class="icon-btn" aria-label={t("plan.removeGoal")} onclick={() => goals.splice(i, 1)}>×</button>{/if}
       </div>
     {/each}
-    <button type="button" class="link" onclick={() => goals.push({ label: "", date: "", detail: "" })}>+ Ziel</button>
+    <button type="button" class="link" onclick={() => goals.push({ label: "", date: "", detail: "" })}>{t("plan.addGoal")}</button>
   </fieldset>
 
   <div class="grid">
-    <label>Start<input type="date" bind:value={start} /></label>
-    <label>Spätestens fertig<input type="date" bind:value={deadline} /></label>
-    <label>Stunden pro Woche<input type="number" min="1" max="80" bind:value={hours} /></label>
-    <label>Arbeitstage pro Woche<input type="number" min="1" max="7" bind:value={days} /></label>
-    <label>Puffer in %<input type="number" min="0" max="100" bind:value={buffer} /></label>
+    <label>{t("plan.start")}<input type="date" bind:value={start} /></label>
+    <label>{t("plan.deadline")}<input type="date" bind:value={deadline} /></label>
+    <label>{t("plan.hours")}<input type="number" min="1" max="80" bind:value={hours} /></label>
+    <label>{t("plan.days")}<input type="number" min="1" max="7" bind:value={days} /></label>
+    <label>{t("plan.buffer")}<input type="number" min="0" max="100" bind:value={buffer} /></label>
   </div>
 
   <fieldset>
-    <legend>Pausen</legend>
+    <legend>{t("plan.pauses")}</legend>
     {#each pauses as p, i}
       <div class="goal-row">
-        <input type="text" bind:value={p.label} placeholder="z. B. Weihnachten" aria-label="Pause" />
-        <input type="date" bind:value={p.from} aria-label="von" />
-        <input type="date" bind:value={p.to} aria-label="bis" />
-        <button type="button" class="icon-btn" aria-label="Pause entfernen" onclick={() => pauses.splice(i, 1)}>×</button>
+        <input type="text" bind:value={p.label} placeholder={t("plan.pausePlaceholder")} aria-label={t("plan.pause")} />
+        <input type="date" bind:value={p.from} aria-label={t("plan.from")} />
+        <input type="date" bind:value={p.to} aria-label={t("plan.to")} />
+        <button type="button" class="icon-btn" aria-label={t("plan.removePause")} onclick={() => pauses.splice(i, 1)}>×</button>
       </div>
     {/each}
-    <button type="button" class="link" onclick={() => pauses.push({ label: "", from: "", to: "" })}>+ Pause</button>
+    <button type="button" class="link" onclick={() => pauses.push({ label: "", from: "", to: "" })}>{t("plan.addPause")}</button>
   </fieldset>
 
-  <label>Kontext (optional)<textarea bind:value={context} rows="3" placeholder="Umfang, Beteiligte, Annahmen, was schon existiert"></textarea></label>
+  <label>{t("plan.context")}<textarea bind:value={context} rows="3" placeholder={t("plan.contextPlaceholder")}></textarea></label>
 
   <div class="actions">
-    <button class="primary" disabled={!valid || busy}>{busy ? "Plant …" : "Roadmap planen"}</button>
+    <button class="primary" disabled={!valid || busy}>{busy ? t("plan.planning") : t("plan.submit")}</button>
   </div>
 </form>
 

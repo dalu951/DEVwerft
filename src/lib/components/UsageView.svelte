@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   // Verbrauch je Modell und Projekt (ADR-0018). Die Daten liegen nur lokal.
   import { harnessLabels } from "$lib/models";
   import { workspace } from "$lib/projects.svelte";
@@ -13,10 +14,10 @@
     type UsageTotals,
   } from "$lib/history";
 
-  const periods: { value: Period; label: string }[] = [
-    { value: "week", label: "7 Tage" },
-    { value: "month", label: "Dieser Monat" },
-    { value: "all", label: "Gesamt" },
+  const periods: { value: Period; readonly label: string }[] = [
+    { value: "week", get label() { return t("usage.week"); } },
+    { value: "month", get label() { return t("usage.month"); } },
+    { value: "all", get label() { return t("usage.all"); } },
   ];
 
   let period = $state<Period>("month");
@@ -37,30 +38,30 @@
       });
   });
 
-  const tokens = (t: UsageTotals) => t.input_tokens + t.output_tokens;
+  const tokens = (u: UsageTotals) => u.input_tokens + u.output_tokens;
   // Balken nach Kosten, wenn es welche gibt, sonst nach Tokens.
   const byCost = $derived((summary?.total.cost_usd ?? 0) > 0);
-  const measure = (t: UsageTotals) => (byCost ? t.cost_usd : tokens(t));
+  const measure = (u: UsageTotals) => (byCost ? u.cost_usd : tokens(u));
 
   function agentName(kind: string | null): string {
     return harnessLabels.find((h) => h.kind === kind)?.label ?? kind ?? "";
   }
 
   function projectName(path: string | null): string {
-    if (!path) return "Unbekannt";
+    if (!path) return t("usage.unknown");
     const known = workspace.projects.find((p) => p.path === path);
     return known?.name ?? path.split(/[\\/]/).filter(Boolean).pop() ?? path;
   }
 
-  function value(t: UsageTotals): string {
+  function value(totals: UsageTotals): string {
     const parts = [];
-    if (t.priced_runs > 0) parts.push(formatCost(t.cost_usd));
-    if (tokens(t) > 0) parts.push(`${formatTokens(tokens(t))} Tokens`);
-    return parts.join(" · ") || "keine Angaben";
+    if (totals.priced_runs > 0) parts.push(formatCost(totals.cost_usd));
+    if (tokens(totals) > 0) parts.push(t("history.tokens", { n: formatTokens(tokens(totals)) }));
+    return parts.join(" · ") || t("usage.noData");
   }
 
   function runs(n: number): string {
-    return `${n} ${n === 1 ? "Lauf" : "Läufe"}`;
+    return t("history.runs", { count: n });
   }
 
   function share(group: UsageGroup, groups: UsageGroup[]): number {
@@ -71,8 +72,8 @@
 
 <section class="usage" aria-labelledby="h-usage">
   <div class="usage-head">
-    <h2 id="h-usage">Verbrauch</h2>
-    <div class="segments" role="tablist" aria-label="Zeitraum">
+    <h2 id="h-usage">{t("usage.title")}</h2>
+    <div class="segments" role="tablist" aria-label={t("usage.period")}>
       {#each periods as p}
         <button role="tab" aria-selected={period === p.value} class:active={period === p.value} onclick={() => (period = p.value)}>
           {p.label}
@@ -87,43 +88,42 @@
     {#if summary.total.runs === 0}
       <div class="card empty-usage">
         <p class="muted">
-          In diesem Zeitraum hat noch kein Agent gearbeitet. Sobald Sitzungen oder Abläufe laufen, siehst du hier, welches
-          Modell in welchem Projekt wie viel verbraucht.
+          {t("usage.empty")}
         </p>
       </div>
     {:else}
       <div class="figures">
         <div class="figure">
-          <span class="figure-label">Kosten</span>
+          <span class="figure-label">{t("usage.cost")}</span>
           <span class="figure-value">{summary.total.priced_runs ? formatCost(summary.total.cost_usd) : "–"}</span>
           <span class="figure-sub">
             {summary.total.priced_runs === summary.total.runs
-              ? "von den Agenten gemeldet"
-              : `für ${summary.total.priced_runs} von ${summary.total.runs} Läufen gemeldet`}
+              ? t("usage.reported")
+              : t("usage.reportedFor", { priced: summary.total.priced_runs, runs: summary.total.runs })}
           </span>
         </div>
         <div class="figure">
-          <span class="figure-label">Tokens</span>
+          <span class="figure-label">{t("usage.tokens")}</span>
           <span class="figure-value">{formatTokens(tokens(summary.total))}</span>
           <span class="figure-sub">
-            {formatTokens(summary.total.input_tokens)} rein · {formatTokens(summary.total.output_tokens)} raus
+            {t("usage.inOut", { input: formatTokens(summary.total.input_tokens), output: formatTokens(summary.total.output_tokens) })}
           </span>
         </div>
         <div class="figure">
-          <span class="figure-label">Agentenläufe</span>
+          <span class="figure-label">{t("usage.runs")}</span>
           <span class="figure-value">{summary.total.runs}</span>
-          <span class="figure-sub">Sitzungen und Feature-Abläufe</span>
+          <span class="figure-sub">{t("usage.runsSub")}</span>
         </div>
       </div>
 
       <div class="breakdown">
         <div class="card">
-          <h3>Nach Modell</h3>
+          <h3>{t("usage.byModel")}</h3>
           <ul>
             {#each summary.by_model as g (`${g.harness}:${g.key}`)}
               <li>
                 <div class="row">
-                  <span class="name">{g.key ?? "Standardmodell"}<span class="muted">{` · ${agentName(g.harness)}`}</span></span>
+                  <span class="name">{g.key ?? t("usage.defaultModel")}<span class="muted">{` · ${agentName(g.harness)}`}</span></span>
                   <span class="amount">{value(g.totals)}</span>
                 </div>
                 <div class="bar" aria-hidden="true"><span style:width="{share(g, summary.by_model)}%"></span></div>
@@ -133,7 +133,7 @@
           </ul>
         </div>
         <div class="card">
-          <h3>Nach Projekt</h3>
+          <h3>{t("usage.byProject")}</h3>
           <ul>
             {#each summary.by_project as g (g.key)}
               <li>
@@ -149,7 +149,7 @@
         </div>
       </div>
       <p class="muted footnote">
-        Kosten melden nur manche Agenten. Bei eigenen Modellen und Abos zählen die Tokens. Alles bleibt auf diesem Rechner.
+        {t("usage.footnote")}
       </p>
     {/if}
   {/if}

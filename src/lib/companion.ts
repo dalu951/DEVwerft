@@ -1,3 +1,4 @@
+import { t } from "$lib/i18n/index.svelte";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Answer, SessionEvent } from "$lib/harness";
 import type { FlowEvent } from "$lib/flow";
@@ -63,7 +64,7 @@ export async function scanTicket(): Promise<string | null> {
   const scanner = await import("@tauri-apps/plugin-barcode-scanner");
   let permission = await scanner.checkPermissions();
   if (permission !== "granted") permission = await scanner.requestPermissions();
-  if (permission !== "granted") throw new Error("Ohne Kamerazugriff kannst du den Kopplungstext einfügen.");
+  if (permission !== "granted") throw new Error(t("companion.noCamera"));
   const result = await scanner.scan({ formats: [scanner.Format.QRCode], windowed: false });
   return result?.content ?? null;
 }

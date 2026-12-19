@@ -1,3 +1,4 @@
+import { formatNumber, i18n, labels, t } from "$lib/i18n/index.svelte";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { HarnessKind, SessionEvent } from "$lib/harness";
 
@@ -74,12 +75,7 @@ export function newHistoryId(): string {
   return globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export const statusLabel: Record<SessionStatus, string> = {
-  running: "Läuft",
-  done: "Fertig",
-  failed: "Abgebrochen",
-  interrupted: "Unterbrochen",
-};
+export const statusLabel = labels<SessionStatus>("history.status");
 
 export const statusClass: Record<SessionStatus, string> = {
   running: "ui-ok",
@@ -88,26 +84,24 @@ export const statusClass: Record<SessionStatus, string> = {
   interrupted: "ui-warn",
 };
 
-const numberFormat = new Intl.NumberFormat("de-DE", { maximumFractionDigits: 1 });
 
 /** Tokens kurz und lesbar: 950, 12,4 Tsd., 3,1 Mio. */
 export function formatTokens(n: number): string {
   if (n < 1_000) return String(n);
-  if (n < 1_000_000) return `${numberFormat.format(n / 1_000)} Tsd.`;
-  return `${numberFormat.format(n / 1_000_000)} Mio.`;
+  const one = { maximumFractionDigits: 1 };
+  if (n < 1_000_000) return t("models.thousand", { n: formatNumber(n / 1_000, one) });
+  return t("models.million", { n: formatNumber(n / 1_000_000, one) });
 }
 
-const usd = new Intl.NumberFormat("de-DE", { style: "currency", currency: "USD", minimumFractionDigits: 2 });
-
 export function formatCost(value: number): string {
-  return usd.format(value);
+  return formatNumber(value, { style: "currency", currency: "USD", minimumFractionDigits: 2 });
 }
 
 /** Kosten und Tokens in einer Zeile, z. B. „0,42 $ · 12,4 Tsd. Tokens“. */
 export function spentLine(cost: number | null, tokens: Tokens | null): string {
   const parts: string[] = [];
   if (cost !== null && cost > 0) parts.push(formatCost(cost));
-  if (tokens && tokens.input + tokens.output > 0) parts.push(`${formatTokens(tokens.input + tokens.output)} Tokens`);
+  if (tokens && tokens.input + tokens.output > 0) parts.push(t("history.tokens", { n: formatTokens(tokens.input + tokens.output) }));
   return parts.join(" · ");
 }
 
@@ -123,10 +117,10 @@ export function periodStart(period: Period, now = new Date()): number | null {
 /** Datum für den Verlauf: heute nur die Uhrzeit, sonst Tag und Uhrzeit. */
 export function when(seconds: number, now = new Date()): string {
   const date = new Date(seconds * 1000);
-  const time = date.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
-  if (date.toDateString() === now.toDateString()) return `Heute, ${time}`;
+  const time = date.toLocaleTimeString(i18n.locale, { hour: "2-digit", minute: "2-digit" });
+  if (date.toDateString() === now.toDateString()) return t("history.today", { time });
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  if (date.toDateString() === yesterday.toDateString()) return `Gestern, ${time}`;
-  return `${date.toLocaleDateString("de-DE", { day: "numeric", month: "short" })}, ${time}`;
+  if (date.toDateString() === yesterday.toDateString()) return t("history.yesterday", { time });
+  return `${date.toLocaleDateString(i18n.locale, { day: "numeric", month: "short" })}, ${time}`;
 }

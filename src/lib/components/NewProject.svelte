@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
   import type { HarnessInfo } from "$lib/harness";
@@ -100,26 +101,16 @@
     name = "";
   }
 
-  const kinds: { id: ProjectKind; title: string; text: string; icon: string }[] = [
-    {
-      id: "app",
-      title: "App oder Website",
-      text: "Ein leeres Projekt mit Git. Der Agent baut es in der ersten Sitzung nach deinen Wünschen auf.",
-      icon: "◧",
-    },
-    {
-      id: "game",
-      title: "Spiel",
-      text: "Startet mit einem kompletten Spielstudio: Spielidee, Design, Prototyp, Playtests und Build.",
-      icon: "◆",
-    },
-  ];
+  const kinds = $derived<{ id: ProjectKind; title: string; text: string; icon: string }[]>([
+    { id: "app", title: t("newProject.kind.app"), text: t("newProject.kind.appText"), icon: "◧" },
+    { id: "game", title: t("newProject.kind.game"), text: t("newProject.kind.gameText"), icon: "◆" },
+  ]);
 </script>
 
 <header>
-  <h1>Neues Projekt</h1>
+  <h1>{t("newProject.title")}</h1>
 </header>
-<p class="ui-muted intro">Leg ein Projekt an. Devwerft richtet Git und die Arbeitsweise des Agenten gleich mit ein.</p>
+<p class="ui-muted intro">{t("newProject.intro")}</p>
 
 {#if error}
   <p class="banner ui-err" role="alert">{error}</p>
@@ -128,29 +119,26 @@
 {#if created}
   <section class="ui-card done" aria-live="polite">
     <div class="done-icon" aria-hidden="true">✓</div>
-    <h2>{created.kind === "game" ? "Dein Spielprojekt ist bereit" : "Dein Projekt ist bereit"}</h2>
+    <h2>{created.kind === "game" ? t("newProject.readyGame") : t("newProject.ready")}</h2>
     <p class="ui-muted path">{created.path}</p>
     {#if created.kind === "game"}
-      <p class="hint">
-        Beschreib in der ersten Sitzung einfach deine Spielidee, zum Beispiel „Mach mir ein Spiel, in dem …“.
-        Das Spielstudio fragt nach und baut einen ersten Prototyp.
-      </p>
+      <p class="hint">{t("newProject.gameHint")}</p>
     {/if}
     <div class="actions">
-      <button class="ui-btn" onclick={again}>Weiteres Projekt</button>
-      <button class="ui-btn primary" onclick={() => onStartSession(created!.path)}>Erste Sitzung starten</button>
+      <button class="ui-btn" onclick={again}>{t("newProject.another")}</button>
+      <button class="ui-btn primary" onclick={() => onStartSession(created!.path)}>{t("newProject.firstSession")}</button>
     </div>
   </section>
 {:else}
   <section class="ui-card form-card">
     <label class="field">
-      <span class="label">Name</span>
-      <input class="ui-input" bind:value={name} placeholder={kind === "game" ? "Sternenjäger" : "Mein Projekt"} />
+      <span class="label">{t("newProject.name")}</span>
+      <input class="ui-input" bind:value={name} placeholder={kind === "game" ? t("newProject.placeholderGame") : t("newProject.placeholder")} />
       {#if problem}<span class="field-error">{problem}</span>{/if}
     </label>
 
-    <div class="field" role="radiogroup" aria-label="Art des Projekts">
-      <span class="label">Was baust du?</span>
+    <div class="field" role="radiogroup" aria-label={t("newProject.kindLabel")}>
+      <span class="label">{t("newProject.what")}</span>
       {#each kinds as k}
         <button
           type="button"
@@ -170,31 +158,31 @@
     </div>
 
     <div class="field">
-      <span class="label">Speicherort</span>
+      <span class="label">{t("newProject.location")}</span>
       <div class="pick">
-        <input class="ui-input grow" bind:value={parent} placeholder="Ordner wählen" />
-        <button class="ui-btn" onclick={pickParent}>Durchsuchen</button>
+        <input class="ui-input grow" bind:value={parent} placeholder={t("newProject.chooseFolder")} />
+        <button class="ui-btn" onclick={pickParent}>{t("newProject.browse")}</button>
       </div>
       {#if name.trim() && !problem && parent.trim()}
-        <span class="ui-muted small">Wird angelegt unter {joinPath(parent, name)}</span>
+        <span class="ui-muted small">{t("newProject.createdAt", { path: joinPath(parent, name) })}</span>
       {/if}
     </div>
 
     {#if kind === "game"}
       <div class="field">
-        <span class="label">Was das Spielstudio braucht</span>
+        <span class="label">{t("newProject.needs")}</span>
         <div class="prereqs">
           {#if !report}
-            <p class="ui-muted small pad">Prüfe dein System …</p>
+            <p class="ui-muted small pad">{t("newProject.checking")}</p>
           {:else}
             {#each report.items as item}
               <div class="prereq">
                 <span class="status" class:ok={item.found} aria-hidden="true">{item.found ? "✓" : "!"}</span>
                 <span class="info">
                   <span>{item.label}</span>
-                  <span class="ui-muted small">{item.found ? (item.detail ?? "vorhanden") : item.purpose}</span>
+                  <span class="ui-muted small">{item.found ? (item.detail ?? t("newProject.present")) : item.purpose}</span>
                 </span>
-                <span class="ui-badge {item.found ? 'ui-ok' : 'ui-warn'}">{item.found ? "Vorhanden" : "Fehlt"}</span>
+                <span class="ui-badge {item.found ? 'ui-ok' : 'ui-warn'}">{item.found ? t("newProject.found") : t("newProject.missing")}</span>
               </div>
             {/each}
           {/if}
@@ -203,32 +191,30 @@
           {#if report.plan.kind === "automatic"}
             <div class="install">
               <span class="ui-muted small">
-                Devwerft kann {missing.length === 1 ? "das" : "alles"} mit {report.plan.manager} nachinstallieren.
-                Dein System fragt dabei eventuell nach deinem Passwort.
+                {t("newProject.canInstall", { count: missing.length, manager: report.plan.manager })}
               </span>
               <button class="ui-btn" disabled={installing} onclick={install}>
-                {installing ? "Installiere …" : "Fehlendes installieren"}
+                {installing ? t("newProject.installing") : t("newProject.installMissing")}
               </button>
             </div>
           {:else if report.plan.kind === "manual"}
             <div class="install column">
-              <span class="ui-muted small">Bitte installiere selbst und prüfe dann erneut:</span>
+              <span class="ui-muted small">{t("newProject.manual")}</span>
               <ul class="hints">
                 {#each report.plan.hints as hint}<li>{hint}</li>{/each}
               </ul>
-              <button class="ui-btn" disabled={checking} onclick={checkPrerequisites}>Erneut prüfen</button>
+              <button class="ui-btn" disabled={checking} onclick={checkPrerequisites}>{t("newProject.recheck")}</button>
             </div>
           {/if}
           {#if !gitMissing}
             <span class="ui-muted small">
-              Du kannst trotzdem anlegen. Ohne die fehlenden Werkzeuge laufen manche Prüfungen des Spielstudios nicht.
+              {t("newProject.anyway")}
             </span>
           {/if}
         {/if}
         {#if hasClaude === false}
           <p class="note ui-warn">
-            Das Spielstudio ist für Claude Code gebaut. Mit anderen Agenten fehlen seine Spezial-Werkzeuge, Grundfunktionen
-            gehen aber.
+            {t("newProject.claudeOnly")}
           </p>
         {/if}
       </div>
@@ -236,7 +222,7 @@
 
     <div class="actions">
       <button class="ui-btn primary" disabled={!canCreate} onclick={create}>
-        {creating ? (kind === "game" ? "Lade Spielstudio …" : "Lege an …") : "Projekt anlegen"}
+        {creating ? (kind === "game" ? t("newProject.loadingStudio") : t("newProject.creating")) : t("newProject.create")}
       </button>
     </div>
   </section>

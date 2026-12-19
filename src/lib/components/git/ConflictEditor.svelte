@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { sideLabels, sync, type ConflictFile, type SyncState } from "$lib/git";
 
   // Laufender Merge oder Rebase: Konflikte Abschnitt für Abschnitt lösen,
@@ -24,7 +25,7 @@
   let loadError = $state<string | null>(null);
 
   const labels = $derived(sideLabels(status));
-  const verb = $derived(status.operation === "rebase" ? "Rebase" : status.operation === "merge" ? "Merge" : "Vorgang");
+  const verb = $derived(status.operation === "rebase" ? "Rebase" : status.operation === "merge" ? "Merge" : t("conflict.operation"));
   const conflictCount = $derived(file ? file.segments.filter((s) => s.kind === "conflict").length : 0);
   const open = $derived(choices.filter((c) => c === null).length);
 
@@ -77,56 +78,56 @@
     const path = selected!;
     run(async () => {
       await sync.resolve(repo, path, result());
-      return `${path} gelöst.`;
+      return t("conflict.resolved", { path });
     });
   };
   const whole = (theirs: boolean) => {
     const path = selected!;
     run(async () => {
       await sync.resolveSide(repo, path, theirs);
-      return `${path}: ${theirs ? labels.theirs : labels.ours} übernommen.`;
+      return t("conflict.took", { path, side: theirs ? labels.theirs : labels.ours });
     });
   };
   const finish = () =>
     run(async () => {
       const outcome = await sync.continue(repo);
-      if (outcome.outcome === "conflicts") return `Weiter zum nächsten Commit: ${outcome.files.length} Datei(en) mit Konflikten.`;
-      return `${verb} abgeschlossen.`;
+      if (outcome.outcome === "conflicts") return t("conflict.next", { count: outcome.files.length });
+      return t("sync.done", { what: verb });
     });
   const abort = () =>
     run(async () => {
       await sync.abort(repo);
-      return `${verb} abgebrochen, der alte Stand ist wiederhergestellt.`;
+      return t("conflict.aborted", { verb });
     });
 
   const rows = (text: string) => Math.min(14, Math.max(2, text.split("\n").length));
 </script>
 
-<section class="card op" aria-label="Laufender Vorgang">
+<section class="card op" aria-label={t("conflict.running")}>
   <div class="op-head">
     <div>
-      <strong>{verb} läuft</strong>
-      {#if status.incoming}<span class="muted">· {status.operation === "rebase" ? "Commit" : "eingehend"}: {status.incoming}</span>{/if}
-      {#if status.step}<span class="muted">· Schritt {status.step[0]} von {status.step[1]}</span>{/if}
+      <strong>{t("conflict.inProgress", { verb })}</strong>
+      {#if status.incoming}<span class="muted">· {status.operation === "rebase" ? t("conflict.commit") : t("conflict.incomingShort")}: {status.incoming}</span>{/if}
+      {#if status.step}<span class="muted">· {t("conflict.step", { step: status.step[0], total: status.step[1] })}</span>{/if}
       <p class="muted small">
         {#if status.conflicts.length}
-          {status.conflicts.length === 1 ? "Eine Datei braucht" : `${status.conflicts.length} Dateien brauchen`} deine Entscheidung. Bis dahin ist nichts endgültig.
+          {t("conflict.needDecision", { count: status.conflicts.length })}
         {:else}
-          Alle Konflikte sind gelöst. Schließe den {verb} jetzt ab.
+          {t("conflict.allResolved", { verb })}
         {/if}
       </p>
     </div>
     <div class="op-actions">
-      <button class="secondary" onclick={abort} disabled={busy}>Abbrechen</button>
+      <button class="secondary" onclick={abort} disabled={busy}>{t("conflict.abort")}</button>
       <button class="primary" onclick={finish} disabled={busy || status.conflicts.length > 0}>
-        {status.operation === "rebase" ? "Fortsetzen" : "Abschließen"}
+        {status.operation === "rebase" ? t("conflict.continue") : t("conflict.finish")}
       </button>
     </div>
   </div>
 
   {#if status.conflicts.length}
     <div class="editor">
-      <div class="tabs" role="tablist" aria-label="Dateien mit Konflikten">
+      <div class="tabs" role="tablist" aria-label={t("conflict.files")}>
         {#each status.conflicts as path (path)}
           <button role="tab" aria-selected={selected === path} class:on={selected === path} onclick={() => (selected = path)}>
             <span class="dot" aria-hidden="true"></span>{path}
@@ -138,20 +139,20 @@
         {#if loadError}
           <p class="notice error">{loadError}</p>
         {:else if !file}
-          <p class="muted">Lade …</p>
+          <p class="muted">{t("conflict.loading")}</p>
         {:else}
           <div class="file-head">
             <span class="mono">{file.path}</span>
             <span class="spacer"></span>
-            <button class="secondary" onclick={() => whole(false)} disabled={busy}>Ganz: {labels.ours}{file.ours === null ? " (gelöscht)" : ""}</button>
-            <button class="secondary" onclick={() => whole(true)} disabled={busy}>Ganz: {labels.theirs}{file.theirs === null ? " (gelöscht)" : ""}</button>
+            <button class="secondary" onclick={() => whole(false)} disabled={busy}>{t("conflict.whole", { side: labels.ours })}{file.ours === null ? t("conflict.deleted") : ""}</button>
+            <button class="secondary" onclick={() => whole(true)} disabled={busy}>{t("conflict.whole", { side: labels.theirs })}{file.theirs === null ? t("conflict.deleted") : ""}</button>
           </div>
           {#if file.binary}
-            <p class="muted">Binärdatei: wähle eine der beiden Fassungen.</p>
+            <p class="muted">{t("conflict.binary")}</p>
           {:else if conflictCount === 0}
-            <p class="muted">In der Datei stehen keine Konfliktmarker (z. B. auf einer Seite gelöscht). Wähle eine ganze Fassung oder bearbeite sie unten.</p>
-            <textarea class="mono" rows={rows(custom.join(""))} value={custom.join("")} oninput={(e) => { custom = [(e.target as HTMLTextAreaElement).value]; choices = ["custom"]; }} aria-label="Inhalt"></textarea>
-            <p><button class="primary" onclick={save} disabled={busy}>Als gelöst markieren</button></p>
+            <p class="muted">{t("conflict.noMarkers")}</p>
+            <textarea class="mono" rows={rows(custom.join(""))} value={custom.join("")} oninput={(e) => { custom = [(e.target as HTMLTextAreaElement).value]; choices = ["custom"]; }} aria-label={t("conflict.content")}></textarea>
+            <p><button class="primary" onclick={save} disabled={busy}>{t("conflict.markResolved")}</button></p>
           {:else}
             {#each file.segments as seg, i}
               {#if seg.kind === "text"}
@@ -161,34 +162,34 @@
                   <div class="sides" class:three={seg.base !== null}>
                     <div class="side ours">
                       <div class="label">{labels.ours}</div>
-                      <pre>{seg.ours || "(leer)"}</pre>
+                      <pre>{seg.ours || t("conflict.empty")}</pre>
                     </div>
                     {#if seg.base !== null}
                       <div class="side base">
-                        <div class="label">Ursprung</div>
-                        <pre>{seg.base || "(leer)"}</pre>
+                        <div class="label">{t("conflict.base")}</div>
+                        <pre>{seg.base || t("conflict.empty")}</pre>
                       </div>
                     {/if}
                     <div class="side theirs">
                       <div class="label">{labels.theirs}</div>
-                      <pre>{seg.theirs || "(leer)"}</pre>
+                      <pre>{seg.theirs || t("conflict.empty")}</pre>
                     </div>
                   </div>
-                  <div class="choose" role="group" aria-label="Lösung wählen">
+                  <div class="choose" role="group" aria-label={t("conflict.choose")}>
                     <button class:on={choices[i] === "ours"} onclick={() => pick(i, "ours")}>{labels.ours}</button>
                     <button class:on={choices[i] === "theirs"} onclick={() => pick(i, "theirs")}>{labels.theirs}</button>
-                    <button class:on={choices[i] === "both"} onclick={() => pick(i, "both")}>Beide</button>
-                    <button class:on={choices[i] === "both-reverse"} onclick={() => pick(i, "both-reverse")}>Beide, umgekehrt</button>
+                    <button class:on={choices[i] === "both"} onclick={() => pick(i, "both")}>{t("conflict.both")}</button>
+                    <button class:on={choices[i] === "both-reverse"} onclick={() => pick(i, "both-reverse")}>{t("conflict.bothReverse")}</button>
                   </div>
                   {#if choices[i] !== null}
-                    <textarea class="mono" rows={rows(custom[i])} value={custom[i]} oninput={(e) => edit(i, (e.target as HTMLTextAreaElement).value)} aria-label="Ergebnis"></textarea>
+                    <textarea class="mono" rows={rows(custom[i])} value={custom[i]} oninput={(e) => edit(i, (e.target as HTMLTextAreaElement).value)} aria-label={t("conflict.result")}></textarea>
                   {/if}
                 </div>
               {/if}
             {/each}
             <div class="save">
-              <span class="muted small">{open ? `${open} von ${conflictCount} Abschnitten offen` : "Alle Abschnitte entschieden"}</span>
-              <button class="primary" onclick={save} disabled={busy || open > 0}>Als gelöst markieren</button>
+              <span class="muted small">{open ? t("conflict.open", { open, total: conflictCount }) : t("conflict.allDecided")}</span>
+              <button class="primary" onclick={save} disabled={busy || open > 0}>{t("conflict.markResolved")}</button>
             </div>
           {/if}
         {/if}

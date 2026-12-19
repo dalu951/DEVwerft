@@ -62,16 +62,13 @@
 </script>
 
 <header>
-  <h1>Einrichtung</h1>
+  <h1>{t("setup.title")}</h1>
   <div class="actions">
     <button class="ui-btn" onclick={() => onboarding.start()}>{t("onboarding.restart")}</button>
-    <button class="ui-btn" onclick={load}>Erneut prüfen</button>
+    <button class="ui-btn" onclick={load}>{t("setup.recheck")}</button>
   </div>
 </header>
-<p class="ui-muted intro">
-  Devwerft richtet deine Agenten selbst ein und hält sie in Ordnung. Normalerweise musst du hier nichts
-  tun.
-</p>
+<p class="ui-muted intro">{t("setup.intro")}</p>
 
 {#if error}
   <p class="banner ui-err" role="alert">{error}</p>
@@ -79,14 +76,14 @@
 
 <section class="ui-card list">
   {#if !harnesses}
-    <p class="ui-muted">Suche Agenten …</p>
+    <p class="ui-muted">{t("setup.searching")}</p>
   {:else}
     {#each harnesses as h}
       {@const r = readiness[h.kind] ?? null}
       <div class="row">
         <div class="info">
           <span class="name">{h.label}</span>
-          <span class="ui-muted small">{h.installed ? (h.version ?? "installiert") : "nicht installiert"}</span>
+          <span class="ui-muted small">{h.installed ? (h.version ?? t("setup.installed")) : t("setup.notInstalled")}</span>
         </div>
         {#if h.installed}
           <span
@@ -100,17 +97,17 @@
           >
           {#if r?.state === "needs-setup"}
             <button class="ui-btn" disabled={busy !== null} onclick={() => prepare(h.kind)}>
-              {busy === h.kind ? "Richte ein …" : "Jetzt einrichten"}
+              {busy === h.kind ? t("setup.settingUp") : t("setup.setupNow")}
             </button>
           {/if}
         {:else}
-          <span class="ui-badge ui-neutral">Optional</span>
+          <span class="ui-badge ui-neutral">{t("setup.optional")}</span>
         {/if}
       </div>
       {#if r?.state === "blocked"}
         <p class="reason">{r.reason}</p>
       {:else if r?.state === "per-project"}
-        <p class="reason info">Devwerft richtet {h.label} beim ersten Start in jedem Projekt selbst ein.</p>
+        <p class="reason info">{t("setup.perProject", { name: h.label })}</p>
       {/if}
     {/each}
   {/if}
@@ -120,11 +117,8 @@
   <label>
     <input type="checkbox" bind:checked={hooks} />
     <span>
-      <strong>Automatische Prüfungen beim Arbeiten</strong>
-      <span class="ui-muted small block">
-        Der Agent formatiert, prüft und sichert seine Arbeit nach jedem Schritt selbst. Gilt für neue
-        Einrichtungen.
-      </span>
+      <strong>{t("setup.checks")}</strong>
+      <span class="ui-muted small block">{t("setup.checksHint")}</span>
     </span>
   </label>
 </section>
@@ -149,24 +143,24 @@
 </section>
 
 <details ontoggle={(e) => (e.currentTarget as HTMLDetailsElement).open && loadDetails()}>
-  <summary class="ui-muted">Technische Details</summary>
+  <summary class="ui-muted">{t("setup.details")}</summary>
   {#if details}
     <dl>
       <dt>Node.js</dt>
-      <dd>{details.node.state === "missing" ? "nicht gefunden" : details.node.version}</dd>
+      <dd>{details.node.state === "missing" ? t("setup.notFound") : details.node.version}</dd>
       <dt>ECC</dt>
       <dd>{details.ecc.state === "installed" ? details.ecc.version : details.ecc.state}</dd>
       {#if details.ecc.state === "installed"}
-        {#each details.ecc.targets as t}
-          <dt>{t.target}</dt>
+        {#each details.ecc.targets as target}
+          <dt>{target.target}</dt>
           <dd>
-            {healthLabel[t.health]}{#each t.issues as issue}<div class="ui-muted small">{issue.message}</div>{/each}
+            {healthLabel[target.health]}{#each target.issues as issue}<div class="ui-muted small">{issue.message}</div>{/each}
           </dd>
         {/each}
       {/if}
     </dl>
   {:else}
-    <p class="ui-muted small">Lade …</p>
+    <p class="ui-muted small">{t("common.loading")}</p>
   {/if}
 </details>
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { relativeTime } from "$lib/git";
   import { care, reasonLabel, type BranchCleanup, type DeletedBranch } from "$lib/care";
 
@@ -48,7 +49,7 @@
     run(async () => {
       const names = [...chosen];
       lastDeleted = await care.deleteBranches(repo, names, base, unmergedChosen.length > 0);
-      notice = `${lastDeleted.length} ${lastDeleted.length === 1 ? "Branch" : "Branches"} gelöscht.`;
+      notice = t("branches.deleted", { count: lastDeleted.length });
       await load();
     });
   }
@@ -56,7 +57,7 @@
   function undo() {
     run(async () => {
       await care.restoreBranches(repo, lastDeleted);
-      notice = `${lastDeleted.length} wiederhergestellt.`;
+      notice = t("branches.restored", { n: lastDeleted.length });
       lastDeleted = [];
       await load();
     });
@@ -66,39 +67,39 @@
 </script>
 
 <div class="toolbar">
-  <label class="inline"><span>Basis</span> <input type="text" bind:value={base} size="12" aria-label="Basis-Branch" /></label>
-  <label class="inline"><span>liegt still ab</span>
-    <input type="number" min="7" max="3650" bind:value={staleDays} aria-label="Tage ohne Commit" class="ui-input days" /> <span>Tagen</span>
+  <label class="inline"><span>{t("branches.base")}</span> <input type="text" bind:value={base} size="12" aria-label={t("branches.baseLabel")} /></label>
+  <label class="inline"><span>{t("branches.staleFrom")}</span>
+    <input type="number" min="7" max="3650" bind:value={staleDays} aria-label={t("branches.daysLabel")} class="ui-input days" /> <span>{t("branches.days")}</span>
   </label>
-  <button class="secondary" onclick={() => run(load)} disabled={busy}>Neu prüfen</button>
+  <button class="secondary" onclick={() => run(load)} disabled={busy}>{t("care.recheck")}</button>
 </div>
 
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 {#if notice}
   <div class="notice ok" role="status">
     {notice}
-    {#if lastDeleted.length}<button class="link" onclick={undo} disabled={busy}>Rückgängig</button>{/if}
+    {#if lastDeleted.length}<button class="link" onclick={undo} disabled={busy}>{t("care.undo")}</button>{/if}
   </div>
 {/if}
 
 {#if loaded && candidates.length === 0}
   <section class="card empty">
-    <p><strong>Alles aufgeräumt</strong></p>
-    <p class="muted">Keine zusammengeführten oder liegen gebliebenen Branches neben {base}.</p>
+    <p><strong>{t("branches.allClean")}</strong></p>
+    <p class="muted">{t("branches.allCleanText", { base })}</p>
   </section>
 {:else if loaded}
   <table>
     <thead>
-      <tr><th style="width: 32px"></th><th>Branch</th><th>Grund</th><th>Letzter Commit</th></tr>
+      <tr><th style="width: 32px"></th><th>{t("branches.colBranch")}</th><th>{t("branches.colReason")}</th><th>{t("branches.colLast")}</th></tr>
     </thead>
     <tbody>
       {#each candidates as c (c.name)}
         <tr>
-          <td><input type="checkbox" checked={chosen.has(c.name)} onchange={() => toggle(c.name)} aria-label={`${c.name} auswählen`} /></td>
+          <td><input type="checkbox" checked={chosen.has(c.name)} onchange={() => toggle(c.name)} aria-label={t("branches.select", { name: c.name })} /></td>
           <td>
             <div class="mono">{c.name}</div>
             {#if c.unique_commits > 0}
-              <div class="hint">{c.unique_commits} {c.unique_commits === 1 ? "Commit fehlt" : "Commits fehlen"} in {base}</div>
+              <div class="hint">{t("branches.missing", { count: c.unique_commits, base })}</div>
             {/if}
           </td>
           <td><span class="ui-badge {c.reason === 'merged' ? 'ui-ok' : c.reason === 'gone' ? 'ui-neutral' : 'ui-warn'}">{reasonLabel[c.reason]}</span></td>
@@ -110,10 +111,10 @@
 
   <div class="actions">
     {#if unmergedChosen.length}
-      <span class="warn-text">{unmergedChosen.length} ausgewählt mit Commits, die nicht in {base} sind. Du kannst sie danach wiederherstellen.</span>
+      <span class="warn-text">{t("branches.unmerged", { n: unmergedChosen.length, base })}</span>
     {/if}
     <button class="ui-btn {unmergedChosen.length ? 'danger' : 'primary'}" onclick={remove} disabled={busy || chosen.size === 0}>
-      {chosen.size ? `${chosen.size} ${chosen.size === 1 ? "Branch" : "Branches"} löschen` : "Löschen"}
+      {chosen.size ? t("branches.deleteN", { count: chosen.size }) : t("branches.delete")}
     </button>
   </div>
 {/if}

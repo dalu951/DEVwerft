@@ -1,3 +1,4 @@
+import { t } from "$lib/i18n/index.svelte";
 import { invoke } from "@tauri-apps/api/core";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/forge/types.rs
@@ -70,29 +71,45 @@ export interface KindForm {
 
 export const kindForm: Record<ForgeKind, KindForm> = {
   "git-hub": {
-    addressLabel: "Adresse (nur GitHub Enterprise)",
-    addressPlaceholder: "leer lassen für github.com",
+    get addressLabel() {
+      return t("forge.git-hub.addressLabel");
+    },
+    get addressPlaceholder() {
+      return t("forge.git-hub.addressPlaceholder");
+    },
     addressRequired: false,
     needsEmail: false,
-    tokenHint: "Persönliches Zugangstoken mit Zugriff auf Repositories und Pull Requests.",
+    get tokenHint() {
+      return t("forge.git-hub.tokenHint");
+    },
     prName: "Pull Requests",
     prShort: "PR",
   },
   gitea: {
-    addressLabel: "Adresse der Instanz",
+    get addressLabel() {
+      return t("forge.gitea.addressLabel");
+    },
     addressPlaceholder: "https://git.example.org",
     addressRequired: true,
     needsEmail: false,
-    tokenHint: "Zugangstoken aus den Einstellungen deiner Instanz (Repository und Benutzer lesen/schreiben).",
+    get tokenHint() {
+      return t("forge.gitea.tokenHint");
+    },
     prName: "Pull Requests",
     prShort: "PR",
   },
   gitlab: {
-    addressLabel: "Adresse (nur eigene GitLab-Instanz)",
-    addressPlaceholder: "leer lassen für gitlab.com",
+    get addressLabel() {
+      return t("forge.gitlab.addressLabel");
+    },
+    get addressPlaceholder() {
+      return t("forge.gitlab.addressPlaceholder");
+    },
     addressRequired: false,
     needsEmail: false,
-    tokenHint: "Persönliches Zugangstoken mit dem Bereich „api“.",
+    get tokenHint() {
+      return t("forge.gitlab.tokenHint");
+    },
     prName: "Merge Requests",
     prShort: "MR",
   },
@@ -101,26 +118,40 @@ export const kindForm: Record<ForgeKind, KindForm> = {
     addressPlaceholder: "",
     addressRequired: false,
     needsEmail: true,
-    tokenHint: "API-Token deines Atlassian-Kontos mit Lese- und Schreibrechten für Repositories und Pull Requests.",
+    get tokenHint() {
+      return t("forge.bitbucket.tokenHint");
+    },
     prName: "Pull Requests",
     prShort: "PR",
   },
   "bitbucket-server": {
-    addressLabel: "Adresse der Instanz",
-    addressPlaceholder: "https://bitbucket.firma.de",
+    get addressLabel() {
+      return t("forge.bitbucket-server.addressLabel");
+    },
+    get addressPlaceholder() {
+      return t("forge.bitbucket-server.addressPlaceholder");
+    },
     addressRequired: true,
     needsEmail: false,
     needsUsername: true,
-    tokenHint: "HTTP-Zugangstoken aus deinem Profil (Projekte und Repositories: Schreiben).",
+    get tokenHint() {
+      return t("forge.bitbucket-server.tokenHint");
+    },
     prName: "Pull Requests",
     prShort: "PR",
   },
   "azure-devops": {
-    addressLabel: "Adresse der Organisation",
-    addressPlaceholder: "https://dev.azure.com/deine-organisation",
+    get addressLabel() {
+      return t("forge.azure-devops.addressLabel");
+    },
+    get addressPlaceholder() {
+      return t("forge.azure-devops.addressPlaceholder");
+    },
     addressRequired: true,
     needsEmail: false,
-    tokenHint: "Persönliches Zugangstoken (PAT) mit den Bereichen „Code: Lesen und Schreiben“ und „Work Items: Lesen und Schreiben“.",
+    get tokenHint() {
+      return t("forge.azure-devops.tokenHint");
+    },
     prName: "Pull Requests",
     prShort: "PR",
   },

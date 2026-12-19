@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { formatNumber, t } from "$lib/i18n/index.svelte";
   import { Channel, invoke } from "@tauri-apps/api/core";
   import {
-    AGENT_NAMES,
+    agentNames,
     AUTONOMY_LEVELS,
     autonomyHint,
     fitAutonomy,
@@ -39,6 +40,7 @@
 
   const MODE_KEY = "devwerft.sessions.mode";
   const ASK_KEY = "devwerft.sessions.ask";
+  const isMac = globalThis.navigator?.platform?.startsWith("Mac") ?? false;
 
   type Mode = "flow" | "free" | "parallel";
   const storedMode = globalThis.localStorage?.getItem(MODE_KEY);
@@ -90,7 +92,7 @@
   const monthLine = $derived.by(() => {
     if (!monthUsage) return "";
     const u = monthUsage;
-    const runs = `${u.runs} ${u.runs === 1 ? "Lauf" : "Läufe"}`;
+    const runs = t("history.runs", { count: u.runs });
     const rest = spentLine(u.priced_runs ? u.cost_usd : null, { input: u.input_tokens, output: u.output_tokens });
     return rest ? `${runs} · ${rest}` : runs;
   });
@@ -231,7 +233,7 @@
       }
       case "finished":
         // Was beim Ende noch offen war, hat sich erledigt.
-        for (const e of entries) if (e.type === "request" && e.answered === null) e.answered = "Nicht mehr nötig";
+        for (const e of entries) if (e.type === "request" && e.answered === null) e.answered = t("req.obsolete");
         sessionId = event.session_id ?? sessionId;
         entries.push({
           type: "result",
@@ -288,7 +290,7 @@
   }
 
   async function answer(requestId: string, value: Answer) {
-    if (processId === null) throw new Error("Die Sitzung läuft nicht mehr.");
+    if (processId === null) throw new Error(t("req.notRunning"));
     await invoke("session_answer", { id: processId, request: requestId, answer: value });
   }
 
@@ -328,25 +330,21 @@
 
 <header>
   <div>
-    <h1>Sitzungen</h1>
+    <h1>{t("sessions.title")}</h1>
     <p class="ui-muted">
-      {mode === "flow"
-        ? "Beschreibe ein Feature. Devwerft plant, testet, setzt um, prüft und übergibt es."
-        : mode === "parallel"
-          ? "Mehrere Agenten gleichzeitig, jeder auf seinem eigenen Branch. Fertiges übernimmst du mit einem Klick."
-          : "Arbeite frei mit dem Agenten. Er plant, testet, prüft und fasst zusammen."}
+      {mode === "flow" ? t("sessions.flowIntro") : mode === "parallel" ? t("sessions.parallelIntro") : t("sessions.freeIntro")}
     </p>
   </div>
   <div class="head-actions">
     {#if mode === "free" && entries.length > 0}
-      <button class="ui-btn" onclick={newSession} title={running ? "Die Sitzung arbeitet im Hintergrund weiter." : undefined}>
-        {running ? "Alle Sitzungen" : "Neue Sitzung"}
+      <button class="ui-btn" onclick={newSession} title={running ? t("sessions.keepsRunning") : undefined}>
+        {running ? t("sessions.all") : t("sessions.new")}
       </button>
     {/if}
-    <div class="segments" role="tablist" aria-label="Arbeitsweise">
-      <button role="tab" aria-selected={mode === "flow"} class:active={mode === "flow"} onclick={() => (mode = "flow")} disabled={running}>Feature bauen</button>
-      <button role="tab" aria-selected={mode === "free"} class:active={mode === "free"} onclick={() => (mode = "free")}>Freie Sitzung</button>
-      <button role="tab" aria-selected={mode === "parallel"} class:active={mode === "parallel"} onclick={() => (mode = "parallel")} disabled={running}>Parallel</button>
+    <div class="segments" role="tablist" aria-label={t("sessions.mode")}>
+      <button role="tab" aria-selected={mode === "flow"} class:active={mode === "flow"} onclick={() => (mode = "flow")} disabled={running}>{t("sessions.modeFlow")}</button>
+      <button role="tab" aria-selected={mode === "free"} class:active={mode === "free"} onclick={() => (mode = "free")}>{t("sessions.modeFree")}</button>
+      <button role="tab" aria-selected={mode === "parallel"} class:active={mode === "parallel"} onclick={() => (mode = "parallel")} disabled={running}>{t("sessions.modeParallel")}</button>
     </div>
   </div>
 </header>
@@ -362,15 +360,15 @@
 
 {#if harnesses && installed.length === 0}
   <section class="ui-card">
-    <h2>Kein Agent gefunden</h2>
+    <h2>{t("sessions.noAgent")}</h2>
     <p class="ui-muted">
-      Installiere {AGENT_NAMES} und starte Devwerft neu. Alles Weitere richtet Devwerft selbst ein.
+      {t("sessions.noAgentText", { agents: agentNames() })}
     </p>
   </section>
 {:else}
-  <section class="ui-card setup" aria-label="Sitzung einrichten">
+  <section class="ui-card setup" aria-label={t("sessions.setup")}>
     <label class="field">
-      <span>Agent</span>
+      <span>{t("sessions.agent")}</span>
       <select class="ui-input" bind:value={harness} disabled={running || entries.length > 0}>
         {#each installed as h}
           <option value={h.kind}>{h.label}</option>
@@ -378,7 +376,7 @@
       </select>
     </label>
     <label class="field">
-      <span>Freiheit</span>
+      <span>{t("sessions.autonomy")}</span>
       <select class="ui-input" bind:value={autonomy} disabled={running}>
         {#each AUTONOMY_LEVELS as level}
           <option value={level.value} disabled={current ? !current.autonomy.includes(level.value) : false}>
@@ -392,8 +390,8 @@
       <label class="ask">
         <input type="checkbox" bind:checked={ask} disabled={running} />
         <span>
-          <strong>Rückfragen an mich</strong>
-          <span class="hint-small">Statt still abzulehnen, fragt der Agent nach. Antworten geht auch auf dem gekoppelten Handy.</span>
+          <strong>{t("req.askMe")}</strong>
+          <span class="hint-small">{t("req.askMeHint")}</span>
         </span>
       </label>
     {/if}
@@ -416,7 +414,7 @@
           <div class="tool" class:failed={entry.failed}>
             <span class="verb">{toolLabel(entry.name)}</span>
             <code>{entry.detail}</code>
-            {#if entry.failed}<span class="ui-badge ui-err">fehlgeschlagen</span>{/if}
+            {#if entry.failed}<span class="ui-badge ui-err">{t("sessions.failed")}</span>{/if}
           </div>
         {:else if entry.type === "notice"}
           <p class="notice ui-muted">{entry.text}</p>
@@ -425,24 +423,24 @@
           {#if request.kind === "approval" || request.kind === "question"}
             <AgentRequest
               {request}
-              answered={entry.answered ?? (running ? null : "Nicht mehr nötig")}
+              answered={entry.answered ?? (running ? null : t("req.obsolete"))}
               onanswer={(a) => answer(request.request_id, a)}
             />
           {/if}
         {:else}
           <div class="result ui-card" class:bad={!entry.success}>
             <span class="ui-badge {entry.success ? 'ui-ok' : 'ui-err'}">
-              {entry.success ? "Fertig" : "Abgebrochen"}
+              {entry.success ? t("sessions.done") : t("sessions.aborted")}
             </span>
-            <p>{entry.summary || "Keine Zusammenfassung."}</p>
+            <p>{entry.summary || t("sessions.noSummary")}</p>
             {#if spentLine(entry.cost, entry.tokens)}
-              <span class="ui-muted cost">{entry.cost !== null ? "ca. " : ""}{spentLine(entry.cost, entry.tokens)}</span>
+              <span class="ui-muted cost">{entry.cost !== null ? t("sessions.approx") : ""}{spentLine(entry.cost, entry.tokens)}</span>
             {/if}
           </div>
         {/if}
       {/each}
       {#if running}
-        <p class="ui-muted working">{waiting ? "Wartet auf deine Antwort …" : "Der Agent arbeitet …"}</p>
+        <p class="ui-muted working">{waiting ? t("sessions.waiting") : t("sessions.working")}</p>
       {/if}
     </section>
   {/if}
@@ -452,8 +450,8 @@
       class="ui-input"
       rows="3"
       placeholder={entries.length > 0
-        ? "Nachfrage oder nächster Auftrag in derselben Sitzung"
-        : "Was soll gebaut oder behoben werden? Zum Beispiel: Füge eine Suche über alle Repos hinzu."}
+        ? t("sessions.followUp")
+        : t("sessions.prompt")}
       bind:value={task}
       disabled={running}
       onkeydown={(e) => {
@@ -461,12 +459,12 @@
       }}
     ></textarea>
     <div class="actions">
-      <span class="ui-muted hint">Strg + Enter zum Starten</span>
+      <span class="ui-muted hint">{t("sessions.shortcut", { ctrl: isMac ? "⌘" : t("palette.ctrl") })}</span>
       {#if running}
-        <button class="ui-btn danger" onclick={stop}>Anhalten</button>
+        <button class="ui-btn danger" onclick={stop}>{t("sessions.stop")}</button>
       {:else}
         <button class="ui-btn primary" disabled={!canStart} onclick={() => start(entries.length > 0 && sessionId !== null)}>
-          {starting ? "Starte …" : entries.length > 0 ? "Weiter" : "Starten"}
+          {starting ? t("sessions.starting") : entries.length > 0 ? t("sessions.continue") : t("sessions.start")}
         </button>
       {/if}
     </div>
@@ -475,30 +473,29 @@
   {#if entries.length === 0 && history}
     <section class="history" aria-labelledby="h-history">
       <div class="history-head">
-        <h2 id="h-history">Letzte Sitzungen</h2>
+        <h2 id="h-history">{t("history.title")}</h2>
         {#if monthUsage && monthUsage.runs > 0}
           <span class="ui-muted small">
-            Diesen Monat: {monthLine}
+            {t("history.month", { line: monthLine })}
           </span>
         {/if}
       </div>
       {#if history.length === 0}
         <p class="ui-muted small empty-history">
-          Noch keine Sitzungen in diesem Projekt. Alles, was du hier startest, bleibt im Verlauf, auch wenn du
-          zwischendurch woanders hinschaust.
+          {t("history.empty")}
         </p>
       {:else}
         <ul class="history-list">
           {#each history as item (item.id)}
             <li>
               <button class="history-open" onclick={() => openSession(item)}>
-                <span class="history-title">{item.title || "Ohne Titel"}</span>
+                <span class="history-title">{item.title || t("history.untitled")}</span>
                 <span class="history-sub ui-muted">
                   {[
                     when(item.updated_at),
                     agentLabel(item.harness),
                     item.model,
-                    item.turns > 1 ? `${item.turns} Aufträge` : null,
+                    item.turns > 1 ? t("history.turns", { n: item.turns }) : null,
                     spentLine(item.cost_usd, item.tokens),
                   ]
                     .filter(Boolean)
@@ -514,9 +511,9 @@
                   class:confirm={confirmDelete === item.id}
                   onclick={() => removeSession(item.id)}
                   onblur={() => confirmDelete === item.id && (confirmDelete = null)}
-                  aria-label={`Sitzung „${item.title}“ entfernen`}
+                  aria-label={t("history.remove", { title: item.title })}
                 >
-                  {confirmDelete === item.id ? "Wirklich entfernen?" : "Entfernen"}
+                  {confirmDelete === item.id ? t("history.confirm") : t("common.remove")}
                 </button>
               {/if}
             </li>

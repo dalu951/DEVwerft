@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { onDestroy } from "svelte";
   import {
     companion,
@@ -75,7 +76,7 @@
     if (lines.some((l) => l.type === "request" && l.event.request_id === event.request_id)) return;
     lines.push({ type: "request", event, answered: null });
     if (announce) {
-      const title = event.kind === "approval" ? approvalTitle(event.tool) : "Der Agent hat eine Frage";
+      const title = event.kind === "approval" ? approvalTitle(event.tool) : t("mobile.question");
       const body = event.kind === "approval" ? event.detail || taskOf(id) : (event.questions[0]?.question ?? taskOf(id));
       notify(title, body);
     }
@@ -91,7 +92,7 @@
       flow.activity = null;
       linesOf(id).push({ type: "result", success: event.success, summary: event.summary, url: event.pr_url });
       sessions = sessions.map((s) => (s.id === id ? { ...s, running: false } : s));
-      notify(event.success ? "Feature fertig" : "Feature angehalten", event.pr_url ?? event.summary ?? taskOf(id));
+      notify(event.success ? t("mobile.featureDone") : t("mobile.featureStopped"), event.pr_url ?? event.summary ?? taskOf(id));
     }
   }
 
@@ -127,7 +128,7 @@
         break;
       }
       case "finished":
-        for (const l of lines) if (l.type === "request" && l.answered === null) l.answered = "Nicht mehr nötig";
+        for (const l of lines) if (l.type === "request" && l.answered === null) l.answered = t("req.obsolete");
         lines.push({ type: "result", success: event.success, summary: event.summary });
         sessions = sessions.map((s) => (s.id === id ? { ...s, running: false } : s));
         break;
@@ -239,33 +240,33 @@
   {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 
   {#if !loaded}
-    <p class="muted center">Lädt …</p>
+    <p class="muted center">{t("common.loading")}</p>
   {:else if !desktop}
     <section class="pair">
       <div class="frame" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-      <h1>Mit Desktop koppeln</h1>
+      <h1>{t("mobile.pairTitle")}</h1>
       <p class="muted">
-        Öffne auf deinem Rechner DEVwerft, gehe zu „Handy“ und tippe auf „Handy koppeln“. Dann scanne den QR-Code.
+        {t("mobile.pairText")}
       </p>
       {#if isMobile()}
-        <button class="big primary" onclick={scan} disabled={busy}>QR-Code scannen</button>
+        <button class="big primary" onclick={scan} disabled={busy}>{t("mobile.scan")}</button>
       {/if}
       {#if manual || !isMobile()}
-        <textarea rows="4" placeholder="DEVWERFT1:…" bind:value={ticket} aria-label="Kopplungstext"></textarea>
+        <textarea rows="4" placeholder="DEVWERFT1:…" bind:value={ticket} aria-label={t("mobile.pairingText")}></textarea>
         <button class="big primary" onclick={() => pair(ticket)} disabled={busy || !ticket.trim()}>
-          {busy ? "Wird gekoppelt …" : "Koppeln"}
+          {busy ? t("mobile.pairing") : t("mobile.pair")}
         </button>
       {:else}
-        <button class="big ghost" onclick={() => (manual = true)}>Kopplungstext einfügen</button>
+        <button class="big ghost" onclick={() => (manual = true)}>{t("mobile.paste")}</button>
       {/if}
-      <p class="muted small">Die Verbindung läuft verschlüsselt direkt zu deinem Rechner. Kein Konto, kein Server.</p>
+      <p class="muted small">{t("mobile.privacy")}</p>
     </section>
   {:else if current}
     <section>
-      <button class="back" onclick={() => (open = null)}>‹ Sitzungen</button>
+      <button class="back" onclick={() => (open = null)}>{t("mobile.back")}</button>
       <h1 class="task">{current.task}</h1>
       <p class="muted small">
-        {current.flow ? "Feature-Ablauf · " : ""}{current.running ? (isWaiting(current.id) ? "Wartet auf dich" : "Läuft auf " + desktop) : "Beendet"}
+        {current.flow ? t("mobile.flowPrefix") : ""}{current.running ? (isWaiting(current.id) ? t("mobile.waitsForYou") : t("mobile.runningOn", { desktop: desktop ?? "" })) : t("mobile.ended")}
       </p>
       {#if current.flow}
         {@const flow = flows[current.id]}
@@ -277,13 +278,13 @@
               <span>
                 <strong>{p.title}</strong>
                 {#if st === "running" && flow?.activity}<span class="muted small">{flow.activity}</span>{/if}
-                {#if st === "running" && (flow?.view[p.id].round ?? 1) > 1}<span class="muted small">Runde {flow?.view[p.id].round}</span>{/if}
+                {#if st === "running" && (flow?.view[p.id].round ?? 1) > 1}<span class="muted small">{t("mobile.round", { round: flow?.view[p.id].round ?? 1 })}</span>{/if}
               </span>
             </li>
           {/each}
         </ol>
         {#if !flow && current.running}
-          <p class="muted small">Die nächsten Schritte erscheinen hier, sobald der Ablauf weiterkommt.</p>
+          <p class="muted small">{t("mobile.nextSteps")}</p>
         {/if}
       {/if}
       <ol class="feed">
@@ -304,19 +305,19 @@
             </li>
           {:else}
             <li class="result" class:failed={!line.success}>
-              <strong>{line.success ? "Fertig" : current.flow ? "Angehalten" : "Fehlgeschlagen"}</strong>
+              <strong>{line.success ? t("mobile.done") : current.flow ? t("mobile.stopped") : t("mobile.failed")}</strong>
               <span>{line.summary}</span>
-              {#if line.url}<span class="small">Pull Request: {line.url}</span>{/if}
+              {#if line.url}<span class="small">{t("mobile.pr", { url: line.url })}</span>{/if}
             </li>
           {/if}
         {:else}
           {#if !current.flow}
             <li class="muted small">
-              {current.running ? "Warte auf die nächsten Schritte …" : "Der Verlauf dieser Sitzung liegt nur auf dem Desktop."}
+              {current.running ? t("mobile.waiting") : t("mobile.historyDesktop")}
             </li>
           {/if}
         {/each}
-        {#if current.running && !isWaiting(current.id)}<li class="step live"><span class="icon spin"></span><span class="muted">arbeitet …</span></li>{/if}
+        {#if current.running && !isWaiting(current.id)}<li class="step live"><span class="icon spin"></span><span class="muted">{t("mobile.working")}</span></li>{/if}
       </ol>
     </section>
   {:else}
@@ -325,11 +326,11 @@
         <div>
           <strong>{desktop}</strong>
           <span class="muted small">
-            {connection === "on" ? "Verbunden" : connection === "connecting" ? "Verbindet …" : "Nicht erreichbar"}
+            {connection === "on" ? t("mobile.connected") : connection === "connecting" ? t("mobile.connecting") : t("mobile.unreachable")}
           </span>
         </div>
         {#if connection === "off"}
-          <button class="secondary" onclick={connect}>Erneut versuchen</button>
+          <button class="secondary" onclick={connect}>{t("mobile.retry")}</button>
         {/if}
       </div>
 
@@ -337,36 +338,36 @@
         <button class="needs-you card" onclick={() => (open = waiting[0].id)}>
           <span class="bell" aria-hidden="true">!</span>
           <span>
-            <strong>{waiting.length === 1 ? "Ein Agent braucht dich" : `${waiting.length} Agenten brauchen dich`}</strong>
+            <strong>{t("mobile.needsYou", { count: waiting.length })}</strong>
             <span class="muted small">{waiting[0].task}</span>
           </span>
           <span class="chev">›</span>
         </button>
       {/if}
 
-      <h2>Sitzungen</h2>
+      <h2>{t("mobile.sessions")}</h2>
       <ul class="sessions">
         {#each sessions as s (s.id)}
           <li>
             <button onclick={() => (open = s.id)}>
               {#if isWaiting(s.id)}
-                <span class="state ask">braucht dich</span>
+                <span class="state ask">{t("mobile.needsYouShort")}</span>
               {:else}
-                <span class="state" class:running={s.running}>{s.running ? "läuft" : "fertig"}</span>
+                <span class="state" class:running={s.running}>{s.running ? t("mobile.running") : t("mobile.finished")}</span>
               {/if}
-              {#if s.flow}<span class="kind">Feature</span>{/if}
+              {#if s.flow}<span class="kind">{t("mobile.feature")}</span>{/if}
               <span class="label">{s.task}</span>
               <span class="chev">›</span>
             </button>
           </li>
         {:else}
           <li class="muted small empty-row">
-            {connection === "on" ? "Gerade läuft nichts. Starte eine Sitzung auf dem Desktop." : "Sobald der Rechner erreichbar ist, erscheinen hier die Sitzungen."}
+            {connection === "on" ? t("mobile.idle") : t("mobile.waitDesktop")}
           </li>
         {/each}
       </ul>
 
-      <button class="link danger" onclick={forget} disabled={busy}>Kopplung aufheben</button>
+      <button class="link danger" onclick={forget} disabled={busy}>{t("mobile.unpair")}</button>
     </section>
   {/if}
 </div>

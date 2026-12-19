@@ -1,3 +1,4 @@
+import { t } from "$lib/i18n/index.svelte";
 import { invoke } from "@tauri-apps/api/core";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/project und src-tauri/src/commands/project.rs
@@ -53,10 +54,10 @@ export const project = {
 export function nameProblem(name: string): string | null {
   const trimmed = name.trim();
   if (!trimmed) return null;
-  if ([...trimmed].length > 100) return "Höchstens 100 Zeichen.";
+  if ([...trimmed].length > 100) return t("newProject.tooLong");
   // eslint-disable-next-line no-control-regex
   if (/[<>:"/\\|?*\u0000-\u001f]/.test(trimmed) || trimmed === "." || trimmed === ".." || trimmed.endsWith(".")) {
-    return 'Ohne < > : " / \\ | ? * und nicht mit Punkt am Ende.';
+    return t("newProject.badChars");
   }
   return null;
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import {
     forge,
     kindForm,
@@ -78,7 +79,7 @@
       showConnect = false;
       accounts = await forge.accounts();
       await selectAccount(added.account.id);
-      notice = `Verbunden als ${added.user.login}.`;
+      notice = t("forges.connectedAs", { login: added.user.login });
     });
   }
 
@@ -111,7 +112,7 @@
       prTitle = prHead = prBody = "";
       showNewPr = false;
       await selectRepo(activeRepo!);
-      notice = `${prs.prShort} #${pr.number} erstellt.`;
+      notice = t("forges.prCreated", { pr: prs.prShort, number: String(pr.number) });
     });
   }
 
@@ -119,8 +120,8 @@
 </script>
 
 <header>
-  <h1>Git-Dienste</h1>
-  <button class="secondary" onclick={() => (showConnect = !showConnect)} disabled={busy}>Konto verbinden …</button>
+  <h1>{t("forges.title")}</h1>
+  <button class="secondary" onclick={() => (showConnect = !showConnect)} disabled={busy}>{t("forges.connectAccount")}</button>
 </header>
 
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
@@ -128,8 +129,8 @@
 
 {#if showConnect || (!busy && accounts.length === 0)}
   <section class="card form">
-    <h2 style="margin-top: 0">Konto verbinden</h2>
-    <label>Dienst
+    <h2 style="margin-top: 0">{t("forges.connectTitle")}</h2>
+    <label>{t("forges.service")}
       <select bind:value={kind}>
         <option value="git-hub">GitHub</option>
         <option value="gitlab">GitLab</option>
@@ -146,22 +147,22 @@
       </label>
     {/if}
     {#if form.needsUsername}
-      <label>Benutzername
-        <input type="text" autocomplete="username" placeholder="dein Anmeldename" bind:value={email} />
+      <label>{t("forges.username")}
+        <input type="text" autocomplete="username" placeholder={t("forges.usernamePlaceholder")} bind:value={email} />
       </label>
     {/if}
     {#if form.needsEmail}
-      <label>E-Mail-Adresse des Kontos
-        <input type="email" autocomplete="username" placeholder="du@example.org" bind:value={email} />
+      <label>{t("forges.email")}
+        <input type="email" autocomplete="username" placeholder={t("forges.emailPlaceholder")} bind:value={email} />
       </label>
     {/if}
-    <label>Zugangstoken
+    <label>{t("forges.token")}
       <input type="password" autocomplete="off" bind:value={token} />
     </label>
-    <p class="muted" style="margin: 0">{form.tokenHint} Es wird geprüft und nur im Schlüsselbund deines Systems gespeichert.</p>
+    <p class="muted" style="margin: 0">{form.tokenHint} {t("forges.tokenStored")}</p>
     <p style="margin: 0">
       <button class="primary" onclick={connect} disabled={busy || !canConnect}>
-        Prüfen und verbinden
+        {t("forges.checkConnect")}
       </button>
     </p>
   </section>
@@ -170,7 +171,7 @@
 {#if accounts.length}
   <div class="split" style="margin-top: 16px">
     <section class="card">
-      <div class="group-title"><span>Konten</span></div>
+      <div class="group-title"><span>{t("forges.accounts")}</span></div>
       <ul class="files">
         {#each accounts as account (account.id)}
           <li class:selected={account.id === activeId}>
@@ -178,21 +179,21 @@
               <span class="name">{account.id}</span>
               <span class="kind">{kindName[account.kind]}</span>
             </button>
-            <button class="icon-btn" title="Trennen" onclick={() => disconnect(account.id)}>×</button>
+            <button class="icon-btn" title={t("forges.disconnect")} onclick={() => disconnect(account.id)}>×</button>
           </li>
         {/each}
       </ul>
-      <div class="group-title"><span>Repositories ({repos.length})</span></div>
+      <div class="group-title"><span>{t("forges.repos", { n: repos.length })}</span></div>
       <ul class="files">
         {#each repos as repo (repo.full_name)}
           <li class:selected={repo.full_name === activeRepo?.full_name}>
             <button class="file-btn" onclick={() => run(() => selectRepo(repo))}>
               <span class="name">{repo.full_name}</span>
-              <span class="kind">{repo.private ? "privat" : "öffentlich"}</span>
+              <span class="kind">{repo.private ? t("forges.private") : t("forges.public")}</span>
             </button>
           </li>
         {:else}
-          <li class="muted">Keine Repositories</li>
+          <li class="muted">{t("forges.noRepos")}</li>
         {/each}
       </ul>
     </section>
@@ -200,20 +201,20 @@
     <section class="card">
       {#if activeRepo}
         <div class="row" style="justify-content: space-between">
-          <h2 style="margin: 0">Offene {prs.prName} · {activeRepo.full_name}</h2>
-          <button class="secondary" onclick={openNewPr} disabled={busy}>Neuer {prs.prShort}</button>
+          <h2 style="margin: 0">{t("forges.openPrs", { pr: prs.prName, repo: activeRepo.full_name })}</h2>
+          <button class="secondary" onclick={openNewPr} disabled={busy}>{t("forges.newPr", { pr: prs.prShort })}</button>
         </div>
         {#if showNewPr}
           <div class="form" style="margin-top: 12px">
-            <input type="text" placeholder="Titel, z. B. feat: neue Ansicht" bind:value={prTitle} aria-label="Titel" />
+            <input type="text" placeholder={t("forges.prTitlePlaceholder")} bind:value={prTitle} aria-label={t("forges.prTitle")} />
             <div class="row">
-              <input type="text" placeholder="von Branch" bind:value={prHead} aria-label="Quell-Branch" />
+              <input type="text" placeholder={t("forges.fromBranch")} bind:value={prHead} aria-label={t("forges.sourceBranch")} />
               <span class="muted">→</span>
-              <input type="text" placeholder="nach Branch" bind:value={prBase} aria-label="Ziel-Branch" />
+              <input type="text" placeholder={t("forges.toBranch")} bind:value={prBase} aria-label={t("forges.targetBranch")} />
             </div>
-            <textarea placeholder="Beschreibung" bind:value={prBody} aria-label="Beschreibung"></textarea>
+            <textarea placeholder={t("forges.description")} bind:value={prBody} aria-label={t("forges.description")}></textarea>
             <p style="margin: 0">
-              <button class="primary" onclick={createPr} disabled={busy || !prTitle.trim() || !prHead.trim() || !prBase.trim()}>{prs.prShort} erstellen</button>
+              <button class="primary" onclick={createPr} disabled={busy || !prTitle.trim() || !prHead.trim() || !prBase.trim()}>{t("forges.createPr", { pr: prs.prShort })}</button>
             </p>
           </div>
         {/if}
@@ -221,15 +222,15 @@
           {#each pulls as pr (pr.number)}
             <li>
               <span class="sha">#{pr.number}</span>
-              <span class="summary">{pr.title}{pr.draft ? " (Entwurf)" : ""}</span>
+              <span class="summary">{pr.title}{pr.draft ? t("forges.draftSuffix") : ""}</span>
               <span class="meta">{pr.head} → {pr.base} · {pr.author}</span>
             </li>
           {:else}
-            <li class="muted">Keine offenen {prs.prName}</li>
+            <li class="muted">{t("forges.noPrs", { pr: prs.prName })}</li>
           {/each}
         </ul>
       {:else}
-        <p class="muted empty">Wähle links ein Repository.</p>
+        <p class="muted empty">{t("forges.pickRepo")}</p>
       {/if}
     </section>
   </div>
