@@ -193,7 +193,7 @@ impl Agents {
         }
     }
 
-    fn list(&self) -> Vec<RunningAgent> {
+    pub fn list(&self) -> Vec<RunningAgent> {
         let mut list: Vec<_> = self
             .running
             .lock()

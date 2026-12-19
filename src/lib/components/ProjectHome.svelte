@@ -2,6 +2,7 @@
   import { kindForm, kindName } from "$lib/forge";
   import { relativeTime } from "$lib/git";
   import { fmt } from "$lib/roadmap";
+  import { byStatus, ideasApi, kindLabel, type Idea } from "$lib/ideas";
   import {
     ciLabel,
     projectApi,
@@ -29,6 +30,8 @@
   let editing = $state(false);
   let newName = $state("");
   let copied = $state<string | null>(null);
+  let ideas = $state<Idea[] | null>(null);
+  let ideasSearching = $state(false);
 
   const roadmap = $derived(local?.roadmap ?? null);
   const git = $derived(local?.git ?? null);
@@ -55,6 +58,16 @@
     }
   }
 
+  async function loadIdeas() {
+    try {
+      const out = await ideasApi.list(project.path);
+      ideas = byStatus(out.ideas, "new");
+      ideasSearching = out.searching;
+    } catch {
+      ideas = [];
+    }
+  }
+
   async function loadRemote() {
     loadingRemote = true;
     try {
@@ -69,12 +82,16 @@
   function refresh() {
     loadLocal();
     loadRemote();
+    loadIdeas();
   }
 
   // Lokales alle 30 s, der Dienst seltener, damit keine Rate-Limits drohen.
   $effect(() => {
     refresh();
-    const fast = setInterval(loadLocal, 30_000);
+    const fast = setInterval(() => {
+      loadLocal();
+      loadIdeas();
+    }, 30_000);
     const slow = setInterval(loadRemote, 120_000);
     return () => {
       clearInterval(fast);
@@ -108,6 +125,7 @@
     state === "success" ? "ui-ok" : state === "failure" ? "ui-err" : state === "pending" ? "ui-warn" : "ui-neutral";
   const severityClass = (s: string) => (s === "critical" ? "ui-err" : s === "warning" ? "ui-warn" : "ui-neutral");
   const severityLabel = (s: string) => (s === "critical" ? "Dringend" : s === "warning" ? "Achtung" : "Hinweis");
+  const agentKind: Record<string, string> = { flow: "Feature", ideas: "Ideen", roadmap: "Roadmap" };
   const healthLabel: Record<string, string> = { on_track: "im Plan", tight: "knapp", late: "verspätet", open: "ohne Termin" };
 </script>
 
@@ -214,6 +232,33 @@
     {/if}
   </section>
 
+  <section class="ui-card" aria-labelledby="h-ideas">
+    <div class="card-head">
+      <h2 id="h-ideas">Ideen und nächste Schritte</h2>
+      <button class="link" onclick={() => onNavigate("Ideen")}>Alle</button>
+    </div>
+    {#if ideas === null}
+      <p class="ui-muted">Lädt …</p>
+    {:else if ideas.length}
+      <ul class="list">
+        {#each ideas.slice(0, 3) as idea (idea.id)}
+          <li>
+            <span class="grow">{idea.title}</span>
+            <span class="ui-badge ui-neutral">{kindLabel[idea.kind]}</span>
+          </li>
+        {/each}
+      </ul>
+      {#if ideas.length > 3}<p class="ui-muted small">und {ideas.length - 3} weitere</p>{/if}
+      <button class="ui-btn" onclick={() => onNavigate("Ideen")}>Ansehen und übernehmen</button>
+    {:else}
+      <p class="ui-muted">
+        {ideasSearching
+          ? "Ein Agent schaut sich das Projekt gerade an und sammelt Vorschläge."
+          : "Gerade keine offenen Vorschläge. Nach dem nächsten Arbeitsschritt schlägt ein Agent von selbst vor, was als Nächstes kommt."}
+      </p>
+    {/if}
+  </section>
+
   <section class="ui-card" aria-labelledby="h-agents">
     <div class="card-head">
       <h2 id="h-agents">Laufende Agenten</h2>
@@ -225,7 +270,7 @@
           <li>
             <span class="pulse" aria-hidden="true"></span>
             <span class="grow">{agent.task || "Ohne Auftrag"}</span>
-            <span class="ui-badge ui-neutral">{agent.kind === "flow" ? "Feature" : "Sitzung"}</span>
+            <span class="ui-badge ui-neutral">{agentKind[agent.kind] ?? "Sitzung"}</span>
             <span class="ui-muted small">{since(agent.started)}</span>
           </li>
         {/each}

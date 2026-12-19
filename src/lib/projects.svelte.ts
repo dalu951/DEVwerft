@@ -208,7 +208,7 @@ export function since(seconds: number, now = Date.now() / 1000): string {
 }
 
 /** Bereiche, in die die Startseite verlinkt. */
-export type Section = "Sitzungen" | "Dateien" | "Roadmap" | "Git" | "Dienste" | "Repo-Pflege";
+export type Section = "Sitzungen" | "Dateien" | "Roadmap" | "Ideen" | "Git" | "Dienste" | "Repo-Pflege";
 
 export const ciLabel: Record<CiState, string> = {
   success: "Grün",
