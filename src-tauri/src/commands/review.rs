@@ -366,7 +366,7 @@ fn watch_once(app: &AppHandle) {
     }
 }
 
-/// Für Tests der Oberfläche: Agenten-Auswahl, die nur lesend prüfen kann.
+/// Agenten, die für Reviews in Frage kommen (sie müssen nur lesend arbeiten können).
 #[tauri::command]
 pub fn review_harnesses() -> Vec<HarnessKind> {
     HarnessKind::ALL
