@@ -307,7 +307,7 @@ impl Repo {
 }
 
 /// Nur relative Pfade innerhalb des Repositorys sind erlaubt.
-fn check_relative(path: &str) -> Result<(), GitError> {
+pub(super) fn check_relative(path: &str) -> Result<(), GitError> {
     let valid = !path.is_empty()
         && Path::new(path)
             .components()
