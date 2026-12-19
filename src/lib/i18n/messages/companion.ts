@@ -1,0 +1,53 @@
+import { defineMessages } from "../core";
+
+// Handy koppeln (Desktop-Seite).
+export default defineMessages({
+  de: {
+    "companion.title": "Handy",
+    "companion.paired": "„{name}“ ist jetzt gekoppelt.",
+    "companion.expired": "Der QR-Code ist abgelaufen. Erstelle bei Bedarf einen neuen.",
+    "companion.removed": "„{name}“ wurde entfernt und getrennt.",
+    "companion.creating": "QR-Code wird erstellt …",
+    "companion.pair": "Handy koppeln …",
+    "companion.intro":
+      "Mit der DEVwerft-App auf dem Handy siehst du unterwegs, woran deine Sitzungen und Feature-Abläufe arbeiten, und beantwortest Rückfragen und Freigaben der Agenten. Die Verbindung läuft verschlüsselt direkt zwischen deinen Geräten. Dieser Rechner muss dafür eingeschaltet sein.",
+    "companion.pairTitle": "Handy koppeln",
+    "companion.qr": "QR-Code zum Koppeln",
+    "companion.step1": "Öffne DEVwerft auf dem Handy.",
+    "companion.step2": "Tippe auf „Mit Desktop koppeln“ und scanne den Code.",
+    "companion.step3": "Fertig. Das Handy erscheint unten in der Liste.",
+    "companion.noScanner": "Kein Scanner zur Hand? Kopiere den Kopplungstext und füge ihn in der App ein.",
+    "companion.copyText": "Kopplungstext kopieren",
+    "companion.valid": "Gültig noch {time} Minuten, nur für ein Gerät.",
+    "companion.devices": "Gekoppelte Geräte",
+    "companion.since": "seit {date}",
+    "companion.none": "Noch kein Handy gekoppelt.",
+    "companion.reachable": "„{name}“ ist für gekoppelte Geräte erreichbar.",
+    "companion.unreachable": "„{name}“ ist noch nicht erreichbar.",
+    "companion.noCamera": "Ohne Kamerazugriff kannst du den Kopplungstext einfügen.",
+  },
+  en: {
+    "companion.title": "Phone",
+    "companion.paired": "“{name}” is now paired.",
+    "companion.expired": "The QR code has expired. Create a new one if needed.",
+    "companion.removed": "“{name}” was removed and disconnected.",
+    "companion.creating": "Creating QR code …",
+    "companion.pair": "Pair phone …",
+    "companion.intro":
+      "With the DEVwerft app on your phone you can see what your sessions and feature runs are working on while you're away, and answer the agents' questions and approvals. The connection is encrypted and runs directly between your devices. This computer needs to be switched on.",
+    "companion.pairTitle": "Pair phone",
+    "companion.qr": "QR code for pairing",
+    "companion.step1": "Open DEVwerft on your phone.",
+    "companion.step2": "Tap “Pair with desktop” and scan the code.",
+    "companion.step3": "Done. The phone shows up in the list below.",
+    "companion.noScanner": "No scanner at hand? Copy the pairing text and paste it into the app.",
+    "companion.copyText": "Copy pairing text",
+    "companion.valid": "Valid for {time} more minutes, for one device only.",
+    "companion.devices": "Paired devices",
+    "companion.since": "since {date}",
+    "companion.none": "No phone paired yet.",
+    "companion.reachable": "“{name}” is reachable for paired devices.",
+    "companion.unreachable": "“{name}” isn't reachable yet.",
+    "companion.noCamera": "Without camera access you can paste the pairing text.",
+  },
+});
