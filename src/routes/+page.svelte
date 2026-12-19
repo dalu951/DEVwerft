@@ -18,6 +18,8 @@
   import { editors } from "$lib/files.svelte";
   import { belongsTo, projectApi, workspace, type RunningAgent } from "$lib/projects.svelte";
   import CommandPalette from "$lib/components/CommandPalette.svelte";
+  import Onboarding from "$lib/components/Onboarding.svelte";
+  import { onboarding } from "$lib/onboarding.svelte";
   import type { Command } from "$lib/commands";
   import { LOCALES, i18n, t, tIn, type MessageKey } from "$lib/i18n/index.svelte";
 
@@ -49,7 +51,7 @@
   const project = $derived(workspace.active);
   const projectAgents = $derived(project ? agents.filter((a) => belongsTo(project.path, a.workdir)) : []);
 
-  workspace.load();
+  workspace.load().then(() => onboarding.check(workspace.projects.length));
 
   // „Im Editor öffnen“ aus Git, Prüfen oder Reviews wechselt in die Dateiansicht.
   $effect(() => {
@@ -111,6 +113,13 @@
         run: () => (active = "Neues Projekt"),
       },
     );
+    commands.push({
+      id: "onboarding",
+      title: t("onboarding.restart"),
+      group: t("palette.group.settings"),
+      keywords: [tIn(other, "onboarding.restart")],
+      run: () => onboarding.start(),
+    });
     for (const l of LOCALES.filter((l) => l !== i18n.locale)) {
       commands.push({
         id: `language:${l}`,
@@ -142,7 +151,7 @@
   }
 </script>
 
-<div class="shell">
+<div class="shell" inert={onboarding.open}>
   <nav aria-label={t("nav.label")}>
     <div class="brand"><img src="/favicon.svg" alt="" width="22" height="22" />DEVwerft</div>
     <ProjectSwitcher agents={agents} onNewProject={() => (active = "Neues Projekt")} />
@@ -216,6 +225,9 @@
 </div>
 
 <CommandPalette bind:this={palette} commands={paletteCommands} />
+{#if onboarding.open}
+  <Onboarding onNavigate={(s) => (active = s)} />
+{/if}
 
 <style>
   nav { position: sticky; top: 0; height: 100vh; box-sizing: border-box; z-index: 10; }

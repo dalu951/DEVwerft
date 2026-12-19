@@ -3,6 +3,7 @@
   import { healthLabel, type EccStatus } from "$lib/ecc";
   import { workspace } from "$lib/projects.svelte";
   import { LOCALES, i18n, t } from "$lib/i18n/index.svelte";
+  import { onboarding } from "$lib/onboarding.svelte";
   import {
     HOOKS_KEY,
     hooksConsent,
@@ -62,7 +63,10 @@
 
 <header>
   <h1>Einrichtung</h1>
-  <button class="ui-btn" onclick={load}>Erneut prüfen</button>
+  <div class="actions">
+    <button class="ui-btn" onclick={() => onboarding.start()}>{t("onboarding.restart")}</button>
+    <button class="ui-btn" onclick={load}>Erneut prüfen</button>
+  </div>
 </header>
 <p class="ui-muted intro">
   Devwerft richtet deine Agenten selbst ein und hält sie in Ordnung. Normalerweise musst du hier nichts
@@ -169,6 +173,7 @@
 <style>
   header { display: flex; justify-content: space-between; align-items: center; }
   h1 { font-size: 22px; margin: 0; }
+  .actions { display: flex; gap: 8px; }
   .intro { margin: 4px 0 16px; }
   .banner { display: block; padding: 10px 14px; border-radius: 8px; margin: 0 0 12px; white-space: pre-wrap; }
   .list { padding: 4px 16px; }
