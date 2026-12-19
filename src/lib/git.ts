@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { t } from "$lib/i18n/index.svelte";
+import { labels, t } from "$lib/i18n/index.svelte";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/git/types.rs
 export type ChangeKind = "added" | "modified" | "deleted" | "renamed" | "type-change" | "untracked";
@@ -31,9 +31,7 @@ export interface CommitInfo {
   time: number;
 }
 
-export const kindLabel = new Proxy({} as Record<ChangeKind, string>, {
-  get: (_, kind: string) => t(`change.${kind as ChangeKind}`),
-});
+export const kindLabel = labels<ChangeKind>("change");
 
 export const git = {
   open: (repo: string) => invoke<RepoInfo>("git_open", { repo }),

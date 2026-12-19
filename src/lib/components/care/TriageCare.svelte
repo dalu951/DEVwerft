@@ -1,10 +1,11 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { triage, type TriageItem, type TriageReport } from "$lib/care";
 
   let { repo }: { repo: string } = $props();
 
-  const filters = ["Alle", "Ohne Label", "Liegt still", "Pull Requests"] as const;
-  let filter = $state<(typeof filters)[number]>("Alle");
+  const filters = ["all", "unlabeled", "stale", "prs"] as const;
+  let filter = $state<(typeof filters)[number]>("all");
   let staleDays = $state(60);
   let report = $state<TriageReport | null>(null);
   let closing = $state<string | null>(null);
@@ -16,18 +17,18 @@
   const items = $derived(report?.items ?? []);
   // Work Items und Pull Requests können bei Azure DevOps dieselbe Nummer haben.
   const keyOf = (i: TriageItem) => `${i.issue.is_pull_request ? "pr" : "issue"}-${i.issue.number}`;
-  const shownFilters = $derived(filters.filter((f) => f !== "Ohne Label" || report?.labels !== false));
+  const shownFilters = $derived(filters.filter((f) => f !== "unlabeled" || report?.labels !== false));
   const counts = $derived({
     Alle: items.length,
-    "Ohne Label": items.filter((i) => i.issue.labels.length === 0).length,
-    "Liegt still": items.filter((i) => i.stale).length,
-    "Pull Requests": items.filter((i) => i.issue.is_pull_request).length,
+    "unlabeled": items.filter((i) => i.issue.labels.length === 0).length,
+    "stale": items.filter((i) => i.stale).length,
+    "prs": items.filter((i) => i.issue.is_pull_request).length,
   });
   const visible = $derived(
     items.filter((i) =>
-      filter === "Ohne Label" ? i.issue.labels.length === 0
-      : filter === "Liegt still" ? i.stale
-      : filter === "Pull Requests" ? i.issue.is_pull_request
+      filter === "unlabeled" ? i.issue.labels.length === 0
+      : filter === "stale" ? i.stale
+      : filter === "prs" ? i.issue.is_pull_request
       : true,
     ),
   );
@@ -54,20 +55,20 @@
       for (const item of list) {
         await triage.label(repo, item.issue.number, item.issue.is_pull_request, item.suggested_labels);
       }
-      notice = `Labels für ${list.length} ${list.length === 1 ? "Eintrag" : "Einträge"} gesetzt.`;
+      notice = t("triage.labeled", { count: list.length });
       await load();
     });
   }
 
   function startClose(item: TriageItem) {
     closing = keyOf(item);
-    comment = `Hier hat sich seit ${item.idle_days} Tagen nichts getan, daher schließe ich das vorerst. Wenn es noch aktuell ist, gern wieder öffnen.`;
+    comment = t("triage.closeComment", { days: item.idle_days });
   }
 
   function close(item: TriageItem) {
     run(async () => {
       await triage.close(repo, item.issue.number, item.issue.is_pull_request, comment);
-      notice = `#${item.issue.number} geschlossen.`;
+      notice = t("triage.closed", { number: String(item.issue.number) });
       closing = null;
       await load();
     });
@@ -83,34 +84,34 @@
   <div class="toolbar">
     <span class="muted">{report.repo} · {report.account}</span>
     <span class="spacer"></span>
-    <label class="inline"><span>liegt still ab</span>
-      <input type="number" min="7" max="3650" bind:value={staleDays} class="ui-input days" aria-label="Tage ohne Änderung" /> <span>Tagen</span>
+    <label class="inline"><span>{t("branches.staleFrom")}</span>
+      <input type="number" min="7" max="3650" bind:value={staleDays} class="ui-input days" aria-label={t("triage.daysLabel")} /> <span>{t("branches.days")}</span>
     </label>
-    <button class="secondary" onclick={() => run(load)} disabled={busy}>Neu laden</button>
+    <button class="secondary" onclick={() => run(load)} disabled={busy}>{t("triage.reload")}</button>
   </div>
 
   <div class="chips" role="tablist">
     {#each shownFilters as name}
       <button role="tab" aria-selected={filter === name} class:active={filter === name} onclick={() => (filter = name)}>
-        {name} <span class="count">{counts[name]}</span>
+        {t(`triage.filter.${name}`)} <span class="count">{counts[name]}</span>
       </button>
     {/each}
     <span class="spacer"></span>
     {#if withSuggestions.length}
       <button class="primary" onclick={() => applyLabels(withSuggestions)} disabled={busy}>
-        {withSuggestions.length} Label-Vorschläge übernehmen
+        {t("triage.applyAll", { n: withSuggestions.length })}
       </button>
     {/if}
   </div>
 
   {#if report.labels === false}
-    <p class="muted hint">Dieser Dienst kennt keine Labels und keine eigenen Issues. Hier geht es um liegen gebliebene Pull Requests.</p>
+    <p class="muted hint">{t("triage.noLabels")}</p>
   {/if}
 
   {#if visible.length === 0}
     <section class="card empty">
-      <p><strong>Nichts zu tun</strong></p>
-      <p class="muted">In dieser Ansicht gibt es keine offenen Einträge.</p>
+      <p><strong>{t("triage.nothing")}</strong></p>
+      <p class="muted">{t("triage.nothingText")}</p>
     </section>
   {:else}
     <ul class="items card">
@@ -118,33 +119,33 @@
         <li>
           <div class="main">
             <div class="title">
-              <span class="ui-badge {item.issue.is_pull_request ? 'ui-neutral' : 'ui-ok'}">{item.issue.is_pull_request ? (item.issue.draft ? "PR-Entwurf" : "PR") : (item.issue.html_url.includes("/_workitems/") ? "Work Item" : "Issue")}</span>
+              <span class="ui-badge {item.issue.is_pull_request ? 'ui-neutral' : 'ui-ok'}">{item.issue.is_pull_request ? (item.issue.draft ? t("triage.prDraft") : "PR") : (item.issue.html_url.includes("/_workitems/") ? "Work Item" : "Issue")}</span>
               <span class="num">#{item.issue.number}</span>
               <span class="text">{item.issue.title}</span>
             </div>
             <div class="meta">
-              {item.issue.author} · {item.idle_days === 0 ? "heute geändert" : item.idle_days === 1 ? "gestern geändert" : `seit ${item.idle_days} Tagen unverändert`}{item.issue.comments ? ` · ${item.issue.comments} ${item.issue.comments === 1 ? "Kommentar" : "Kommentare"}` : ""}
+              {item.issue.author} · {item.idle_days === 0 ? t("triage.changedToday") : item.idle_days === 1 ? t("triage.changedYesterday") : t("triage.unchangedFor", { n: item.idle_days })}{item.issue.comments ? ` · ${t("triage.comments", { count: item.issue.comments })}` : ""}
               {#each item.issue.labels as label}<span class="label">{label}</span>{/each}
-              {#if item.stale}<span class="ui-badge ui-warn">liegt still</span>{/if}
+              {#if item.stale}<span class="ui-badge ui-warn">{t("triage.stale")}</span>{/if}
             </div>
             {#if closing === keyOf(item)}
               <div class="close-box">
-                <textarea bind:value={comment} aria-label="Abschlusskommentar"></textarea>
+                <textarea bind:value={comment} aria-label={t("triage.commentLabel")}></textarea>
                 <div class="row-end">
-                  <button class="secondary" onclick={() => (closing = null)} disabled={busy}>Abbrechen</button>
-                  <button class="ui-btn danger" onclick={() => close(item)} disabled={busy}>Kommentieren und schließen</button>
+                  <button class="secondary" onclick={() => (closing = null)} disabled={busy}>{t("common.cancel")}</button>
+                  <button class="ui-btn danger" onclick={() => close(item)} disabled={busy}>{t("triage.commentClose")}</button>
                 </div>
               </div>
             {/if}
           </div>
           <div class="side">
             {#if item.suggested_labels.length}
-              <button class="secondary" onclick={() => applyLabels([item])} disabled={busy} title="Vorgeschlagene Labels setzen">
+              <button class="secondary" onclick={() => applyLabels([item])} disabled={busy} title={t("triage.suggested")}>
                 + {item.suggested_labels.join(", ")}
               </button>
             {/if}
             {#if item.stale && closing !== keyOf(item)}
-              <button class="secondary" onclick={() => startClose(item)} disabled={busy}>Schließen …</button>
+              <button class="secondary" onclick={() => startClose(item)} disabled={busy}>{t("triage.close")}</button>
             {/if}
           </div>
         </li>
@@ -152,7 +153,7 @@
     </ul>
   {/if}
 {:else if !error}
-  <p class="muted">Lade offene Issues und Pull Requests …</p>
+  <p class="muted">{t("triage.loading")}</p>
 {/if}
 
 <style>
