@@ -1,8 +1,8 @@
 mod commands;
 
 use commands::{
-    care, ecc, flow, forge, git, git_sync, history, link, models, parallel, project, projects,
-    review, roadmap, sessions, setup, skills,
+    care, ecc, files, flow, forge, git, git_sync, history, link, models, parallel, project,
+    projects, review, roadmap, sessions, setup, skills,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -44,6 +44,15 @@ pub fn run() {
             skills::skills_install,
             skills::skills_removal_plan,
             skills::skills_remove,
+            files::files_list,
+            files::files_all,
+            files::files_read,
+            files::files_version,
+            files::files_write,
+            files::files_create,
+            files::files_rename,
+            files::files_delete,
+            files::files_search,
             git::git_open,
             git::git_status,
             git::git_diff,

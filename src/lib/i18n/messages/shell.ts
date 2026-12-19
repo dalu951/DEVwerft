@@ -7,6 +7,7 @@ export default defineMessages({
     "nav.general": "Allgemein",
     "nav.overview": "Übersicht",
     "nav.sessions": "Sitzungen",
+    "nav.files": "Dateien",
     "nav.roadmap": "Roadmap",
     "nav.git": "Git",
     "nav.care": "Repo-Pflege",
@@ -17,6 +18,7 @@ export default defineMessages({
     "nav.companion": "Handy",
     "nav.setup": "Einrichtung",
     "nav.agentsRunning": "Agenten arbeiten gerade",
+    "nav.unsavedFiles": "Ungespeicherte Dateien",
     "welcome.title": "Willkommen in der DEVwerft",
     "welcome.text":
       "Wähle ein Projekt, an dem du arbeiten willst. Roadmap, Agenten, Git und Pflege beziehen sich dann alle auf dieses Projekt. Du kannst jederzeit oben links wechseln.",
@@ -32,6 +34,7 @@ export default defineMessages({
     "nav.general": "General",
     "nav.overview": "Overview",
     "nav.sessions": "Sessions",
+    "nav.files": "Files",
     "nav.roadmap": "Roadmap",
     "nav.git": "Git",
     "nav.care": "Repo care",
@@ -42,6 +45,7 @@ export default defineMessages({
     "nav.companion": "Phone",
     "nav.setup": "Setup",
     "nav.agentsRunning": "Agents are working",
+    "nav.unsavedFiles": "Unsaved files",
     "welcome.title": "Welcome to DEVwerft",
     "welcome.text":
       "Pick a project to work on. Roadmap, agents, Git and care all refer to that project. You can switch at any time in the top left.",
