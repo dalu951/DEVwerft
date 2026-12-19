@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::ci::{CiStatus, checked_sha};
+use super::ci::{CiCheck, checked_sha, log_id, number_after};
 use super::client::{Forge, checked_path};
 use super::error::ForgeError;
 use super::http::HttpClient;
@@ -158,15 +158,35 @@ impl<H: HttpClient> Forge for GitLab<'_, H> {
             .to_string())
     }
 
-    fn ci_status(&self, repo: &str, sha: &str) -> Result<CiStatus, ForgeError> {
+    fn ci_checks(&self, repo: &str, sha: &str) -> Result<Vec<CiCheck>, ForgeError> {
         let id = project_id(repo)?;
         let sha = checked_sha(sha)?;
         let list: Vec<Value> = self.rest.get(&format!(
             "/projects/{id}/repository/commits/{sha}/statuses?per_page=100"
         ))?;
-        Ok(CiStatus::summarize(list.iter().map(|s| {
-            (s["status"].as_str().unwrap_or(""), s["target_url"].as_str())
-        })))
+        Ok(list
+            .iter()
+            .filter_map(|s| {
+                let url = s["target_url"].as_str();
+                // Jobs von GitLab CI verlinken auf …/-/jobs/<id>.
+                let log = url
+                    .and_then(|u| number_after(u, "/-/jobs/"))
+                    .map(|job| format!("job:{job}"));
+                CiCheck::new(
+                    s["name"].as_str().unwrap_or_default(),
+                    s["status"].as_str().unwrap_or(""),
+                    url,
+                    log,
+                )
+            })
+            .collect())
+    }
+
+    fn ci_log(&self, repo: &str, log: &str) -> Result<String, ForgeError> {
+        let id = project_id(repo)?;
+        let job = log_id(log, "job")?;
+        self.rest
+            .get_text(&format!("/projects/{id}/jobs/{job}/trace"))
     }
 }
 

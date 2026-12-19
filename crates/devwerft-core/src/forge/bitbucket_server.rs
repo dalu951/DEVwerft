@@ -9,6 +9,7 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::ci::{CiCheck, checked_sha};
 use super::client::{Forge, encode_segment};
 use super::error::ForgeError;
 use super::http::HttpClient;
@@ -196,6 +197,30 @@ impl<H: HttpClient> Forge for BitbucketServer<'_, H> {
             self.base,
             encode_segment(&format!("refs/tags/{}", release.tag))
         ))
+    }
+
+    /// Build-Status eines Commits (Jenkins, Bamboo usw. melden ihn hier). Die
+    /// Protokolle liegen beim jeweiligen CI-Server, nicht bei Bitbucket.
+    fn ci_checks(&self, repo: &str, sha: &str) -> Result<Vec<CiCheck>, ForgeError> {
+        let (project, slug) = repo_path(repo)?;
+        let sha = checked_sha(sha)?;
+        let page: Value = self.rest.get(&format!(
+            "/projects/{project}/repos/{slug}/commits/{sha}/builds?limit=100"
+        ))?;
+        Ok(page["values"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|b| {
+                let name = b["name"].as_str().or(b["key"].as_str()).unwrap_or_default();
+                CiCheck::new(
+                    name,
+                    b["state"].as_str().unwrap_or(""),
+                    b["url"].as_str(),
+                    None,
+                )
+            })
+            .collect())
     }
 }
 

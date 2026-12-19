@@ -29,10 +29,12 @@ pub fn run() {
         .manage(std::sync::Arc::new(link::SessionFeed::new(processes)))
         .manage(link::Link::default())
         .manage(std::sync::Arc::new(projects::Agents::default()))
+        .manage(std::sync::Arc::new(commands::ciwatch::CiWatch::default()))
         .manage(std::sync::Arc::new(review::Reviews::default()))
         .manage(ideas::Ideas::default())
         .setup(|app| {
             link::start_if_paired(app.handle());
+            commands::ciwatch::start(app.handle());
             review::start_watcher(app.handle());
             ideas::start_watcher(app.handle());
             // Ohne Infobereich (z. B. fehlende Bibliothek) läuft alles andere weiter.
@@ -201,6 +203,12 @@ pub fn run() {
             projects::project_overview,
             projects::project_remote,
             projects::agents_running,
+            commands::ciwatch::ci_watch_overview,
+            commands::ciwatch::ci_watch_settings_save,
+            commands::ciwatch::ci_watch_check,
+            commands::ciwatch::ci_fix_start,
+            commands::ciwatch::ci_fix_stop,
+            commands::ciwatch::ci_fix_dismiss,
             ideas::ideas_list,
             ideas::ideas_search,
             ideas::ideas_set_status,

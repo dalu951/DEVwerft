@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
+  import CiGuard from "$lib/components/CiGuard.svelte";
+  import { onReport } from "$lib/ciwatch";
   import { kindForm, kindName } from "$lib/forge";
   import { relativeTime } from "$lib/git";
   import { fmt } from "$lib/roadmap";
@@ -101,6 +104,20 @@
     };
   });
 
+  let refreshedFix: number | null = null;
+  // Der CI-Wächter kennt den neuesten Stand früher als der langsame Abruf.
+  const stopWatch = onReport((r) => {
+    if (r.path !== project.path) return;
+    if (remote && r.status) remote = { ...remote, ci: r.status, ci_branch: r.branch };
+    // Nach einer Reparatur: neuer Pull Request und neuer Commit gleich sichtbar.
+    const done = r.fix?.outcome ? r.fix.id : null;
+    if (done !== null && done !== refreshedFix) {
+      refreshedFix = done;
+      refresh();
+    }
+  });
+  onDestroy(() => stopWatch.then((f) => f()));
+
   function startRename() {
     newName = project.name;
     editing = true;
@@ -129,7 +146,7 @@
   const severityLabel = (s: string) =>
     t(s === "critical" ? "home.care.critical" : s === "warning" ? "home.care.warning" : "home.care.info");
   const healthLabel = (h: StageForecast["health"]) => t(`home.health.${h}`);
-  const agentKind = (kind: string) => t(kind === "flow" ? "home.agents.feature" : kind === "ideas" ? "home.agents.ideas" : kind === "roadmap" ? "home.agents.roadmap" : "home.agents.session");
+  const agentKind = (kind: string) => t(kind === "flow" ? "home.agents.feature" : kind === "ideas" ? "home.agents.ideas" : kind === "roadmap" ? "home.agents.roadmap" : kind === "ci-fix" ? "home.agents.ciFix" : kind === "review" ? "home.agents.review" : "home.agents.session");
 </script>
 
 <header class="head">
@@ -319,29 +336,7 @@
     {#if remote?.kind && remote.problem}<p class="warn-text small">{remote.problem}</p>{/if}
   </section>
 
-  <section class="ui-card" aria-labelledby="h-ci">
-    <div class="card-head">
-      <h2 id="h-ci">{t("home.ci.title")}</h2>
-    </div>
-    {#if remote?.ci}
-      <p class="ci">
-        <span class="ui-badge {ciClass(remote.ci.state)}">{ciLabel[remote.ci.state]}</span>
-        {#if remote.ci.total}
-          <span>{t("home.ci.checks", { count: remote.ci.total })}{remote.ci.failed ? `, ${t("home.ci.red", { n: remote.ci.failed })}` : ""}{remote.ci.pending ? `, ${t("home.ci.running", { n: remote.ci.pending })}` : ""}</span>
-        {/if}
-      </p>
-      <p class="ui-muted small">
-        {t("home.ci.lastCommit")}{remote.ci_branch ? ` ${t("home.tile.onBranch", { branch: remote.ci_branch })}` : ""}{git?.last_commit ? `: ${git.last_commit.summary}` : ""}
-      </p>
-      {#if remote.ci.url}
-        <button class="link small" onclick={() => copy(remote!.ci!.url!)}>{copied === remote.ci.url ? t("common.copied") : t("home.ci.copyLink")}</button>
-      {/if}
-    {:else if remote?.kind}
-      <p class="ui-muted">{t("home.ci.unknown")}</p>
-    {:else}
-      <p class="ui-muted">{t("home.ci.fromForge")}</p>
-    {/if}
-  </section>
+  <CiGuard path={project.path} />
 
   <section class="ui-card" aria-labelledby="h-care">
     <div class="card-head">
@@ -423,7 +418,6 @@
   .hints .grow { white-space: normal; }
   .pulse { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; flex: none; animation: pulse 1.6s ease-in-out infinite; }
   @keyframes pulse { 50% { box-shadow: 0 0 0 5px rgba(22, 163, 74, 0.15); } }
-  .ci { display: flex; align-items: center; gap: 10px; margin: 0 0 6px; }
   dl.git { margin: 0; grid-template-columns: 120px 1fr; }
   dl.git dd { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   @media (max-width: 980px) {

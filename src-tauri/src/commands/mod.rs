@@ -1,5 +1,6 @@
 pub mod autopilot;
 pub mod care;
+pub mod ciwatch;
 pub mod ecc;
 pub mod evals;
 pub mod files;
