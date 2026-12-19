@@ -4,6 +4,7 @@ pub mod ecc;
 pub mod flow;
 pub mod forge;
 pub mod git;
+pub mod history;
 pub mod link;
 pub mod models;
 pub mod parallel;

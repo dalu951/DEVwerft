@@ -6,7 +6,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use devwerft_core::harness::{
-    Autonomy, HarnessKind, SessionEvent, SessionProcess, SessionRequest, StreamParser,
+    Autonomy, HarnessKind, SessionEvent, SessionProcess, SessionRequest, StreamParser, Tokens,
     build_command,
 };
 
@@ -139,6 +139,7 @@ fn claude_stream_wird_in_ereignisse_uebersetzt() {
             summary: "add ist umgesetzt, Tests grün.".into(),
             session_id: Some("s-1".into()),
             cost_usd: Some(0.42),
+            tokens: None,
         }
     );
 }
@@ -152,7 +153,32 @@ fn qwen_stream_wird_gleich_behandelt() {
     }));
     assert!(matches!(
         events.last().unwrap(),
-        SessionEvent::Finished { success: true, .. }
+        SessionEvent::Finished {
+            success: true,
+            tokens: Some(Tokens {
+                input: 30,
+                output: 8
+            }),
+            ..
+        }
+    ));
+}
+
+#[test]
+fn claude_tokens_zaehlen_zwischengespeicherte_eingaben_mit() {
+    let mut parser = StreamParser::default();
+    let events = parser.line(
+        r#"{"type":"result","subtype":"success","is_error":false,"result":"ok","total_cost_usd":0.1,"usage":{"input_tokens":5,"cache_creation_input_tokens":100,"cache_read_input_tokens":1000,"output_tokens":42}}"#,
+    );
+    assert!(matches!(
+        &events[0],
+        SessionEvent::Finished {
+            tokens: Some(Tokens {
+                input: 1105,
+                output: 42
+            }),
+            ..
+        }
     ));
 }
 
@@ -174,7 +200,8 @@ fn fehlerhafte_ergebnisse_und_wiederholungen_werden_gemeldet() {
             success: false,
             summary: "Not logged in".into(),
             session_id: None,
-            cost_usd: None
+            cost_usd: None,
+            tokens: None
         }]
     );
 }

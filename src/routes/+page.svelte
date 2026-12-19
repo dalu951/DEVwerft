@@ -12,12 +12,26 @@
   import Setup from "$lib/Setup.svelte";
   import SkillBrowser from "$lib/SkillBrowser.svelte";
   import { belongsTo, projectApi, workspace, type RunningAgent } from "$lib/projects.svelte";
+  import { t, type MessageKey } from "$lib/i18n/index.svelte";
 
   // Bereiche, die auf dem gewählten Projekt arbeiten, und solche für alle Projekte.
   const projectSections = ["Übersicht", "Sitzungen", "Roadmap", "Git", "Repo-Pflege"] as const;
   const globalSections = ["Neues Projekt", "Skills", "Dienste", "Modelle", "Handy", "Einrichtung"] as const;
   type Section = (typeof projectSections)[number] | (typeof globalSections)[number];
   const needsProject = (s: Section) => (projectSections as readonly string[]).includes(s);
+  const sectionLabel: Record<Section, MessageKey> = {
+    Übersicht: "nav.overview",
+    Sitzungen: "nav.sessions",
+    Roadmap: "nav.roadmap",
+    Git: "nav.git",
+    "Repo-Pflege": "nav.care",
+    "Neues Projekt": "nav.newProject",
+    Skills: "nav.skills",
+    Dienste: "nav.forges",
+    Modelle: "nav.models",
+    Handy: "nav.companion",
+    Einrichtung: "nav.setup",
+  };
 
   let active = $state<Section>("Übersicht");
   let agents = $state<RunningAgent[]>([]);
@@ -65,18 +79,18 @@
 </script>
 
 <div class="shell">
-  <nav aria-label="Hauptbereiche">
+  <nav aria-label={t("nav.label")}>
     <div class="brand"><img src="/favicon.svg" alt="" width="22" height="22" />DEVwerft</div>
     <ProjectSwitcher agents={agents} onNewProject={() => (active = "Neues Projekt")} />
     {#each projectSections as section}
       <button class:active={active === section} onclick={() => (active = section)} disabled={!project && section !== "Übersicht"}>
-        {section}
-        {#if section === "Sitzungen" && projectAgents.length}<span class="count" title="Agenten arbeiten gerade">{projectAgents.length}</span>{/if}
+        {t(sectionLabel[section])}
+        {#if section === "Sitzungen" && projectAgents.length}<span class="count" title={t("nav.agentsRunning")}>{projectAgents.length}</span>{/if}
       </button>
     {/each}
-    <div class="nav-group">Allgemein</div>
+    <div class="nav-group">{t("nav.general")}</div>
     {#each globalSections as section}
-      <button class:active={active === section} onclick={() => (active = section)}>{section}</button>
+      <button class:active={active === section} onclick={() => (active = section)}>{t(sectionLabel[section])}</button>
     {/each}
   </nav>
 
@@ -86,14 +100,11 @@
       {#if workspace.loaded}
         <section class="card empty welcome">
           <img src="/favicon.svg" alt="" width="40" height="40" />
-          <h1>Willkommen in der DEVwerft</h1>
-          <p class="muted">
-            Wähle ein Projekt, an dem du arbeiten willst. Roadmap, Agenten, Git und Pflege beziehen sich dann
-            alle auf dieses Projekt. Du kannst jederzeit oben links wechseln.
-          </p>
+          <h1>{t("welcome.title")}</h1>
+          <p class="muted">{t("welcome.text")}</p>
           <div class="welcome-actions">
-            <button class="primary" onclick={addFolder}>Vorhandenen Ordner hinzufügen …</button>
-            <button class="secondary" onclick={() => (active = "Neues Projekt")}>Neues Projekt anlegen</button>
+            <button class="primary" onclick={addFolder}>{t("welcome.addFolder")}</button>
+            <button class="secondary" onclick={() => (active = "Neues Projekt")}>{t("welcome.newProject")}</button>
           </div>
         </section>
       {/if}
