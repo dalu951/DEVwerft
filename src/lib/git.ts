@@ -31,14 +31,9 @@ export interface CommitInfo {
   time: number;
 }
 
-export const kindLabel: Record<ChangeKind, string> = {
-  added: "neu",
-  modified: "geändert",
-  deleted: "gelöscht",
-  renamed: "umbenannt",
-  "type-change": "Typ geändert",
-  untracked: "neu",
-};
+export const kindLabel = new Proxy({} as Record<ChangeKind, string>, {
+  get: (_, kind: string) => t(`change.${kind as ChangeKind}`),
+});
 
 export const git = {
   open: (repo: string) => invoke<RepoInfo>("git_open", { repo }),
