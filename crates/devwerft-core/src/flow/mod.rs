@@ -85,7 +85,7 @@ pub enum PhaseState {
 
 /// Was die Oberfläche vom Ablauf erfährt. Bewusst wenig: Fortschritt,
 /// Ergebnis und genug, um bei Bedarf nachzusehen.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum FlowEvent {
     Phase {
