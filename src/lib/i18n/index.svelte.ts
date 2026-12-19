@@ -7,12 +7,13 @@
 
 import { DEFAULT_LOCALE, LOCALE_KEY, detectLocale, render, type Locale, type Message, type Params } from "./core";
 import files from "./messages/files";
+import palette from "./messages/palette";
 import shell from "./messages/shell";
 
 export { LOCALES, type Locale } from "./core";
 
 /** Alle Bereiche. Neue Dateien aus `messages/` hier anhängen. */
-export const modules = [shell, files] as const;
+export const modules = [shell, files, palette] as const;
 
 const catalogs = {
   de: Object.assign({}, ...modules.map((m) => m.de)) as Record<string, Message>,
@@ -59,4 +60,10 @@ export function formatNumber(n: number, options?: Intl.NumberFormatOptions): str
 /** Datum nach Sprache formatiert. */
 export function formatDate(d: Date | number, options?: Intl.DateTimeFormatOptions): string {
   return new Date(d).toLocaleDateString(i18n.locale, options);
+}
+
+/** Text in einer bestimmten Sprache, z. B. als Suchbegriff in der Befehlspalette. */
+export function tIn(locale: Locale, key: MessageKey, params?: Params): string {
+  const message = catalogs[locale][key] ?? catalogs.de[key];
+  return message === undefined ? key : render(message, params, locale);
 }
