@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { HOOKS_KEY, hooksConsent } from "$lib/harness";
   import { certainty, learning, ruleText, type Insight, type LearningOverview } from "$lib/learn";
 
@@ -41,9 +42,9 @@
       await load();
       notice = next
         ? hooksWereOff
-          ? "Die Agenten lernen ab jetzt mit. Dafür sind die automatischen Prüfungen beim Arbeiten eingeschaltet; bereits eingerichtete Agenten bekommen sie über „Einrichtung“."
-          : "Die Agenten lernen ab der nächsten Sitzung aus der Arbeit mit."
-        : "Lernen pausiert. Übernommene Regeln gelten weiter.";
+          ? t("learn.onHooks")
+          : t("learn.on")
+        : t("learn.off");
     });
   }
 
@@ -57,7 +58,7 @@
       await learning.adopt(repo, insight.id, draft);
       editing = null;
       await load();
-      notice = "Als Regel übernommen. Alle Agenten halten sich ab jetzt daran.";
+      notice = t("learn.adopted");
     });
   }
 
@@ -72,7 +73,7 @@
     run(async () => {
       await learning.share(repo, insight.id);
       await load();
-      notice = "Gilt jetzt für alle Projekte.";
+      notice = t("learn.shared");
     });
   }
 
@@ -81,7 +82,7 @@
       await learning.adopt(repo, null, ownRule);
       ownRule = "";
       await load();
-      notice = "Regel hinzugefügt.";
+      notice = t("learn.added");
     });
   }
 
@@ -96,32 +97,31 @@
 </script>
 
 <header>
-  <h1>Gelernt</h1>
+  <h1>{t("learn.title")}</h1>
   {#if overview}
     <label class="switch">
       <input type="checkbox" role="switch" checked={overview.enabled} onchange={toggle} disabled={busy} />
-      Aus der Arbeit lernen
+      {t("learn.toggle")}
     </label>
   {/if}
 </header>
 <p class="muted intro">
-  Die Agenten merken sich, wie in diesem Projekt gearbeitet wird. Was du bestätigst, wird zur Regel in der
-  <code>AGENTS.md</code> und gilt für alle Agenten.
+  {t("learn.intro", { file: "AGENTS.md" })}
 </p>
 
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
 {#if overview}
-  <h2>Neue Erkenntnisse</h2>
+  <h2>{t("learn.new")}</h2>
   {#if overview.problem}
     <section class="card empty"><p class="muted">{overview.problem}</p></section>
   {:else if overview.insights.length === 0}
     <section class="card empty">
       <p class="muted">
         {overview.enabled
-          ? "Noch nichts Neues. Erkenntnisse erscheinen hier, sobald die Agenten in diesem Projekt gearbeitet haben."
-          : "Schalte „Aus der Arbeit lernen“ ein, damit die Agenten Erkenntnisse sammeln."}
+          ? t("learn.emptyOn")
+          : t("learn.emptyOff")}
       </p>
     </section>
   {:else}
@@ -135,25 +135,25 @@
               <strong>{insight.action}</strong>
             </div>
             <div class="row badges">
-              {#if insight.scope === "global"}<span class="ui-badge ui-neutral">alle Projekte</span>{/if}
+              {#if insight.scope === "global"}<span class="ui-badge ui-neutral">{t("learn.allProjects")}</span>{/if}
               <span class={`ui-badge ui-${c.tone}`} title={`${Math.round(insight.confidence * 100)} %`}>{c.label}</span>
             </div>
           </div>
           {#if editing === insight.id}
-            <label class="edit">Regeltext
+            <label class="edit">{t("learn.ruleText")}
               <textarea rows="2" bind:value={draft}></textarea>
             </label>
             <div class="row">
-              <button class="primary" onclick={() => adopt(insight)} disabled={busy || !draft.trim()}>Übernehmen</button>
-              <button class="secondary" onclick={() => (editing = null)} disabled={busy}>Abbrechen</button>
+              <button class="primary" onclick={() => adopt(insight)} disabled={busy || !draft.trim()}>{t("learn.adopt")}</button>
+              <button class="secondary" onclick={() => (editing = null)} disabled={busy}>{t("learn.cancel")}</button>
             </div>
           {:else}
             <div class="row">
-              <button class="primary" onclick={() => startAdopt(insight)} disabled={busy}>Als Regel übernehmen …</button>
+              <button class="primary" onclick={() => startAdopt(insight)} disabled={busy}>{t("learn.adoptAs")}</button>
               {#if insight.scope === "project"}
-                <button class="secondary" onclick={() => share(insight)} disabled={busy}>Für alle Projekte</button>
+                <button class="secondary" onclick={() => share(insight)} disabled={busy}>{t("learn.share")}</button>
               {/if}
-              <button class="secondary" onclick={() => dismiss(insight)} disabled={busy}>Verwerfen</button>
+              <button class="secondary" onclick={() => dismiss(insight)} disabled={busy}>{t("learn.dismiss")}</button>
             </div>
           {/if}
         </section>
@@ -161,23 +161,23 @@
     </div>
   {/if}
 
-  <h2>Regeln für dieses Projekt</h2>
+  <h2>{t("learn.rules")}</h2>
   <section class="card">
     {#if overview.rules.length}
       <ul class="rules">
         {#each overview.rules as rule (rule.id)}
           <li>
             <span>{rule.text}</span>
-            <button class="secondary" onclick={() => removeRule(rule.id)} disabled={busy} aria-label={`Regel entfernen: ${rule.text}`}>Entfernen</button>
+            <button class="secondary" onclick={() => removeRule(rule.id)} disabled={busy} aria-label={t("learn.removeRule", { rule: rule.text })}>{t("learn.remove")}</button>
           </li>
         {/each}
       </ul>
     {:else}
-      <p class="muted" style="margin-top: 0">Noch keine gelernten Regeln.</p>
+      <p class="muted" style="margin-top: 0">{t("learn.noRules")}</p>
     {/if}
     <form class="row own" onsubmit={(e) => { e.preventDefault(); addOwn(); }}>
-      <input type="text" placeholder="Eigene Regel, z. B. Vor jedem Commit die Tests ausführen" bind:value={ownRule} aria-label="Eigene Regel" />
-      <button class="secondary" type="submit" disabled={busy || !ownRule.trim()}>Hinzufügen</button>
+      <input type="text" placeholder={t("learn.ownPlaceholder")} bind:value={ownRule} aria-label={t("learn.own")} />
+      <button class="secondary" type="submit" disabled={busy || !ownRule.trim()}>{t("learn.add")}</button>
     </form>
   </section>
 {/if}
@@ -200,7 +200,6 @@
   ul.rules { list-style: none; margin: 0 0 12px; padding: 0; }
   ul.rules li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid #f4f4f5; }
   .own input { flex: 1; }
-  code { font-size: 12.5px; }
   @media (prefers-color-scheme: dark) {
     ul.rules li { border-color: #27272a; }
     .switch input { background: #3f3f46; }
