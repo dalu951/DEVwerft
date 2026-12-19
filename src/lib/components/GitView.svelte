@@ -7,8 +7,14 @@
     type CommitInfo,
     type FileChange,
     type RepoInfo,
+    type Remote,
+    type SyncState,
+    sync,
   } from "$lib/git";
   import { diffLineTargets, openInEditor } from "$lib/files.svelte";
+  import SyncBar from "./git/SyncBar.svelte";
+  import ConflictEditor from "./git/ConflictEditor.svelte";
+  import RemotesPanel from "./git/RemotesPanel.svelte";
 
   // Der Ordner kommt aus dem gewählten Projekt (ADR-0016).
   let { repo }: { repo: string } = $props();
@@ -17,6 +23,8 @@
   let changes = $state<FileChange[]>([]);
   let branches = $state<BranchInfo[]>([]);
   let history = $state<CommitInfo[]>([]);
+  let syncState = $state<SyncState | null>(null);
+  let remotes = $state<Remote[]>([]);
   let selected = $state<{ path: string; staged: boolean } | null>(null);
   let diffText = $state("");
   let message = $state("");
@@ -25,8 +33,9 @@
   let notice = $state<string | null>(null);
   let busy = $state(false);
 
-  const staged = $derived(changes.filter((c) => c.staged));
-  const unstaged = $derived(changes.filter((c) => c.unstaged));
+  const conflicted = $derived(new Set(syncState?.conflicts ?? []));
+  const staged = $derived(changes.filter((c) => c.staged && !conflicted.has(c.path)));
+  const unstaged = $derived(changes.filter((c) => c.unstaged && !conflicted.has(c.path)));
   const diffLines = $derived(diffText ? diffText.split("\n") : []);
   const diffTargets = $derived(diffLineTargets(diffText));
   const selectedDeleted = $derived.by(() => {
@@ -58,10 +67,12 @@
     if (!repoPath) return;
     const path = repoPath;
     info = await git.open(path);
-    [changes, branches, history] = await Promise.all([
+    [changes, branches, history, syncState, remotes] = await Promise.all([
       git.status(path),
       git.branches(path),
       git.log(path, 30),
+      sync.state(path),
+      sync.remotes(path),
     ]);
     selected = followSelection(selected, changes);
     await loadDiff();
@@ -114,6 +125,19 @@
     }, `Branch ${name} angelegt.`);
   }
 
+  /** Für Abgleich, Remotes und Konflikte: Aktion ausführen, Meldung zeigen, neu laden. */
+  function runSync(action: () => Promise<string | void>) {
+    run(async () => {
+      let message: string | void;
+      try {
+        message = await action();
+      } finally {
+        await refresh();
+      }
+      if (message) notice = message;
+    });
+  }
+
   function lineClass(line: string): string {
     if (line.startsWith("@@")) return "hunk";
     if (line.startsWith("+") && !line.startsWith("+++")) return "add";
@@ -154,6 +178,13 @@
     <button class="secondary" onclick={() => run(refresh)} disabled={busy}>Aktualisieren</button>
     <span class="path" title={info.root}>{info.root}</span>
   </div>
+
+  {#if syncState}
+    {#if syncState.operation !== "none"}
+      <ConflictEditor repo={repoPath} status={syncState} {busy} run={runSync} />
+    {/if}
+    <SyncBar repo={repoPath} status={syncState} {branches} {busy} run={runSync} />
+  {/if}
 
   <div class="split">
     <section class="card">
@@ -196,7 +227,7 @@
       <div class="group-title"><span>Commit</span></div>
       <textarea placeholder="feat: kurze Beschreibung" bind:value={message} aria-label="Commit-Nachricht"></textarea>
       <p style="margin: 8px 0 0">
-        <button class="primary" onclick={commit} disabled={busy || !staged.length || !message.trim()}>
+        <button class="primary" onclick={commit} disabled={busy || !staged.length || !message.trim() || (syncState?.operation ?? "none") !== "none"}>
           Commit auf {info.head_branch ?? "HEAD"}
         </button>
       </p>
@@ -229,4 +260,7 @@
       {/each}
     </ul>
   </section>
+
+  <h2>Remotes</h2>
+  <RemotesPanel repo={repoPath} {remotes} {busy} run={runSync} />
 {/if}

@@ -4,11 +4,12 @@
 mod ci;
 mod deps;
 mod ecosystem;
-mod publish;
+pub(crate) mod publish;
 mod release;
 mod security;
 mod tool;
 mod triage;
+pub mod watch;
 
 pub use ci::{CiFile, CiSystem, ForgeFlavor, dependency_ci, security_ci};
 pub use deps::{DepsError, Outdated, UpdateKind, UpdateOutcome, check_outdated, update_all};
