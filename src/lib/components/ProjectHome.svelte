@@ -237,11 +237,11 @@
 
   <section class="ui-card" aria-labelledby="h-ideas">
     <div class="card-head">
-      <h2 id="h-ideas">Ideen und nächste Schritte</h2>
-      <button class="link" onclick={() => onNavigate("Ideen")}>Alle</button>
+      <h2 id="h-ideas">{t("ideas.homeTitle")}</h2>
+      <button class="link" onclick={() => onNavigate("Ideen")}>{t("ideas.homeAll")}</button>
     </div>
     {#if ideas === null}
-      <p class="ui-muted">Lädt …</p>
+      <p class="ui-muted">{t("ideas.loading")}</p>
     {:else if ideas.length}
       <ul class="list">
         {#each ideas.slice(0, 3) as idea (idea.id)}
@@ -252,12 +252,12 @@
         {/each}
       </ul>
       {#if ideas.length > 3}<p class="ui-muted small">und {ideas.length - 3} weitere</p>{/if}
-      <button class="ui-btn" onclick={() => onNavigate("Ideen")}>Ansehen und übernehmen</button>
+      <button class="ui-btn" onclick={() => onNavigate("Ideen")}>{t("ideas.homeReview")}</button>
     {:else}
       <p class="ui-muted">
         {ideasSearching
-          ? "Ein Agent schaut sich das Projekt gerade an und sammelt Vorschläge."
-          : "Gerade keine offenen Vorschläge. Nach dem nächsten Arbeitsschritt schlägt ein Agent von selbst vor, was als Nächstes kommt."}
+          ? t("ideas.homeSearching")
+          : t("ideas.homeEmpty")}
       </p>
     {/if}
   </section>

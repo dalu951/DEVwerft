@@ -378,8 +378,8 @@
   </section>
 
   {#if flows && flows.length > 0}
-    <section class="history" aria-label="Letzte Abläufe">
-      <h2>Letzte Abläufe</h2>
+    <section class="history" aria-label={t("flow.recent")}>
+      <h2>{t("flow.recent")}</h2>
       <ul>
         {#each flows as f (f.id)}
           {@const spent = spentLine(f.cost_usd, f.tokens)}
@@ -395,11 +395,11 @@
             </button>
             <div class="row-actions">
               {#if f.status === "failed" || f.status === "interrupted"}
-                <button class="ui-btn small" onclick={() => retry(f)}>Erneut versuchen</button>
+                <button class="ui-btn small" onclick={() => retry(f)}>{t("flow.retry")}</button>
               {/if}
               {#if f.status !== "running"}
                 <button class="ui-btn small" class:danger={confirmDelete === f.id} onclick={() => removeFlow(f.id)}>
-                  {confirmDelete === f.id ? "Wirklich entfernen?" : "Entfernen"}
+                  {confirmDelete === f.id ? t("flow.confirmRemove") : t("flow.remove")}
                 </button>
               {/if}
             </div>
@@ -477,27 +477,27 @@
       <div class="actions">
         {#if viewing}
           {#if !result.success}
-            <button class="ui-btn" onclick={() => retry(viewing!)}>Erneut versuchen</button>
+            <button class="ui-btn" onclick={() => retry(viewing!)}>{t("flow.retry")}</button>
           {/if}
-          <button class="ui-btn primary" onclick={overview}>Zur Übersicht</button>
+          <button class="ui-btn primary" onclick={overview}>{t("flow.toOverview")}</button>
         {:else}
-          <button class="ui-btn primary" onclick={reset}>{result.success ? "Nächstes Feature" : "Zurück zur Eingabe"}</button>
+          <button class="ui-btn primary" onclick={reset}>{result.success ? t("flow.next") : t("flow.backToInput")}</button>
         {/if}
       </div>
     </section>
   {:else if viewing}
     <section class="result ui-card bad">
-      <h2>Der Ablauf wurde unterbrochen.</h2>
-      <p class="ui-muted">DEVwerft wurde beendet, bevor der Ablauf fertig war.</p>
+      <h2>{t("flow.interrupted")}</h2>
+      <p class="ui-muted">{t("flow.interruptedHint")}</p>
       <div class="actions">
-        <button class="ui-btn" onclick={() => retry(viewing!)}>Erneut versuchen</button>
-        <button class="ui-btn primary" onclick={overview}>Zur Übersicht</button>
+        <button class="ui-btn" onclick={() => retry(viewing!)}>{t("flow.retry")}</button>
+        <button class="ui-btn primary" onclick={overview}>{t("flow.toOverview")}</button>
       </div>
     </section>
   {:else}
     <div class="actions">
-      <button class="ui-btn" onclick={overview} title="Der Ablauf arbeitet im Hintergrund weiter.">Alle Abläufe</button>
-      <button class="ui-btn danger" onclick={stop} disabled={stopping || flowId === null}>{stopping ? "Hält an …" : "Anhalten"}</button>
+      <button class="ui-btn" onclick={overview} title={t("flow.allRunsHint")}>{t("flow.allRuns")}</button>
+      <button class="ui-btn danger" onclick={stop} disabled={stopping || flowId === null}>{stopping ? t("flow.stopping") : t("sessions.stop")}</button>
     </div>
   {/if}
 {/if}
