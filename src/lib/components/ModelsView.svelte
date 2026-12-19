@@ -3,6 +3,7 @@
   import { t } from "$lib/i18n/index.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import type { HarnessInfo, HarnessKind } from "$lib/harness";
+  import EvalsView from "$lib/components/EvalsView.svelte";
   import {
     apiName,
     formatTokens,
@@ -305,6 +306,8 @@
     {/each}
   </div>
 {/if}
+
+<EvalsView profiles={settings.profiles} {harnesses} />
 
 <style>
   .models-form { display: grid; gap: 12px; max-width: 640px; }
