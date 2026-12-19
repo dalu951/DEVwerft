@@ -2,14 +2,21 @@ mod commands;
 
 use commands::{
     care, ecc, files, flow, forge, git, git_sync, history, ideas, link, models, parallel, project,
-    projects, review, roadmap, sessions, setup, skills,
+    projects, review, roadmap, sessions, setup, skills, updates,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let processes = link::SessionMap::default();
-    tauri::Builder::default()
+    let context = tauri::generate_context!();
+    let mut builder = tauri::Builder::default();
+    // Der Updater braucht einen Schlüssel, den nur die Release-Pipeline einträgt.
+    if updates::configured(context.config()) {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    builder
         .plugin(tauri_plugin_dialog::init())
+        .manage(updates::Updates::default())
         .manage(sessions::Sessions::new(std::sync::Arc::clone(&processes)))
         .manage(flow::Flows::default())
         .manage(std::sync::Arc::new(link::SessionFeed::new(processes)))
@@ -160,7 +167,10 @@ pub fn run() {
             ideas::ideas_adopt,
             ideas::ideas_settings,
             ideas::ideas_save_settings,
+            updates::updates_check,
+            updates::updates_progress,
+            updates::updates_install,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("Devwerft konnte nicht gestartet werden");
 }
