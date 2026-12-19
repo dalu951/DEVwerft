@@ -15,7 +15,9 @@
   import SkillBrowser from "$lib/SkillBrowser.svelte";
   import { editors } from "$lib/files.svelte";
   import { belongsTo, projectApi, workspace, type RunningAgent } from "$lib/projects.svelte";
-  import { t, type MessageKey } from "$lib/i18n/index.svelte";
+  import CommandPalette from "$lib/components/CommandPalette.svelte";
+  import type { Command } from "$lib/commands";
+  import { LOCALES, i18n, t, tIn, type MessageKey } from "$lib/i18n/index.svelte";
 
   // Bereiche, die auf dem gewählten Projekt arbeiten, und solche für alle Projekte.
   const projectSections = ["Übersicht", "Sitzungen", "Dateien", "Roadmap", "Ideen", "Git", "Repo-Pflege"] as const;
@@ -69,6 +71,54 @@
     };
   });
 
+  let palette = $state<ReturnType<typeof CommandPalette> | null>(null);
+  const isMac = globalThis.navigator?.platform?.startsWith("Mac") ?? false;
+
+  // Befehle der Palette, frisch bei jedem Öffnen und jeder Eingabe.
+  function paletteCommands(): Command[] {
+    const other = i18n.locale === "de" ? "en" : "de";
+    const goto = t("palette.group.goto");
+    const sections = [...(project ? projectSections : (["Übersicht"] as const)), ...globalSections];
+    const commands: Command[] = sections.map((s) => ({
+      id: `goto:${s}`,
+      title: t(sectionLabel[s]),
+      group: goto,
+      keywords: [tIn(other, sectionLabel[s])],
+      run: () => (active = s),
+    }));
+    const projects = t("palette.group.projects");
+    for (const p of workspace.projects.filter((p) => p.id !== workspace.activeId && !p.missing)) {
+      commands.push({
+        id: `project:${p.id}`,
+        title: t("palette.switchTo", { name: p.name }),
+        group: projects,
+        keywords: [p.name, p.path],
+        hint: p.path,
+        run: () => workspace.activate(p.id).catch((err) => (workspace.error = String(err))),
+      });
+    }
+    commands.push(
+      { id: "project:add", title: t("palette.addFolder"), group: projects, keywords: [tIn(other, "palette.addFolder")], run: addFolder },
+      {
+        id: "project:new",
+        title: t("palette.newProject"),
+        group: projects,
+        keywords: [tIn(other, "palette.newProject")],
+        run: () => (active = "Neues Projekt"),
+      },
+    );
+    for (const l of LOCALES.filter((l) => l !== i18n.locale)) {
+      commands.push({
+        id: `language:${l}`,
+        title: t("palette.language", { language: t(`language.${l}`) }),
+        group: t("palette.group.settings"),
+        keywords: [tIn(other, "palette.language", { language: t(`language.${l}`) })],
+        run: () => i18n.set(l),
+      });
+    }
+    return commands;
+  }
+
   // Neue Projekte werden aufgenommen, gewählt und in der Sitzungsansicht geöffnet.
   async function startSession(path: string) {
     await workspace.add(path);
@@ -103,6 +153,9 @@
     {#each globalSections as section}
       <button class:active={active === section} onclick={() => (active = section)}>{t(sectionLabel[section])}</button>
     {/each}
+    <button class="palette-btn" onclick={() => palette?.show()}>
+      {t("palette.open")}<kbd>{isMac ? "⌘K" : `${t("palette.ctrl")} K`}</kbd>
+    </button>
   </nav>
 
   <main class:wide={active === "Dateien" && !!project}>
@@ -154,6 +207,8 @@
   </main>
 </div>
 
+<CommandPalette bind:this={palette} commands={paletteCommands} />
+
 <style>
   nav { position: sticky; top: 0; height: 100vh; box-sizing: border-box; z-index: 10; }
   .nav-group { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #a1a1aa; padding: 18px 10px 6px; }
@@ -163,6 +218,8 @@
   .count { font-size: 11px; font-weight: 600; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: #16a34a; color: #fff; display: grid; place-items: center; }
   .count.unsaved { background: #2563eb; }
   main.wide { padding: 0; max-width: none; }
+  .palette-btn { margin-top: 14px; color: #71717a; }
+  kbd { font: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid #e4e4e7; border-radius: 5px; color: #71717a; }
   .welcome { max-width: 560px; margin: 40px auto; }
   .welcome h1 { margin: 16px 0 8px; }
   .welcome-actions { display: flex; gap: 10px; justify-content: center; margin-top: 20px; }
