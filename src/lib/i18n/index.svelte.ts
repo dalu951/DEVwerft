@@ -9,11 +9,12 @@ import { DEFAULT_LOCALE, LOCALE_KEY, detectLocale, render, type Locale, type Mes
 import files from "./messages/files";
 import palette from "./messages/palette";
 import shell from "./messages/shell";
+import updates from "./messages/updates";
 
 export { LOCALES, type Locale } from "./core";
 
 /** Alle Bereiche. Neue Dateien aus `messages/` hier anhängen. */
-export const modules = [shell, files, palette] as const;
+export const modules = [shell, files, palette, updates] as const;
 
 const catalogs = {
   de: Object.assign({}, ...modules.map((m) => m.de)) as Record<string, Message>,

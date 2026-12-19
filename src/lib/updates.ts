@@ -52,8 +52,3 @@ export function percent(progress: UpdateProgress): number | null {
   return Math.min(100, Math.round((progress.downloaded / progress.total) * 100));
 }
 
-/** „2026-12-19“ → „19.12.2026“ */
-export function germanDate(iso: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  return match ? `${match[3]}.${match[2]}.${match[1]}` : iso;
-}

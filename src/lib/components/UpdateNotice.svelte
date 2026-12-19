@@ -1,7 +1,6 @@
 <script lang="ts">
   import {
     autoCheckEnabled,
-    germanDate,
     percent,
     setAutoCheck,
     skippedVersion,
@@ -10,6 +9,7 @@
     type UpdateCheck,
     type UpdateProgress,
   } from "$lib/updates";
+  import { formatDate, t } from "$lib/i18n/index.svelte";
 
   // Erste Suche kurz nach dem Start, danach alle sechs Stunden.
   const FIRST_CHECK_MS = 5_000;
@@ -37,7 +37,7 @@
       if (result.available) {
         dismissed = !manual && skippedVersion() === result.available.version;
       } else if (manual) {
-        message = result.configured ? `DEVwerft ${result.current} ist aktuell.` : null;
+        message = result.configured ? t("updates.upToDate", { version: result.current }) : null;
       }
     } catch (err) {
       // Automatische Suchen bleiben still, etwa ohne Netz.
@@ -93,22 +93,22 @@
 <div class="updates">
   {#if visible && update}
     <div class="ui-card update" role="status" aria-live="polite">
-      <strong>Update auf {update.version}</strong>
-      <span class="ui-muted small">Du hast {check?.current}.{#if update.date}{" "}Erschienen am {germanDate(update.date)}.{/if}</span>
+      <strong>{t("updates.title", { version: update.version })}</strong>
+      <span class="ui-muted small">{t("updates.current", { current: check?.current ?? "" })}{#if update.date}{" "}{t("updates.released", { date: formatDate(new Date(`${update.date}T12:00:00`)) })}{/if}</span>
       {#if update.notes}
         <details>
-          <summary>Was ist neu?</summary>
+          <summary>{t("updates.notes")}</summary>
           <p class="notes">{update.notes}</p>
         </details>
       {/if}
       {#if installing}
         {@const p = progress ? percent(progress) : null}
-        <span class="small">{progress?.installing ? "Wird installiert, DEVwerft startet gleich neu …" : p !== null ? `Wird geladen … ${p} %` : "Wird geladen …"}</span>
+        <span class="small">{progress?.installing ? t("updates.installing") : p !== null ? t("updates.downloadingPercent", { percent: p }) : t("updates.downloading")}</span>
         <progress max="100" value={progress?.installing ? 100 : (p ?? undefined)}></progress>
       {:else}
         <div class="actions">
-          <button class="ui-btn primary" onclick={install}>Installieren</button>
-          <button class="ui-btn" onclick={later}>Später</button>
+          <button class="ui-btn primary" onclick={install}>{t("updates.install")}</button>
+          <button class="ui-btn" onclick={later}>{t("updates.later")}</button>
         </div>
       {/if}
     </div>
@@ -117,11 +117,11 @@
   {#if message}<p class="small ui-muted">{message}</p>{/if}
   {#if check?.configured !== false}
     <div class="footer small ui-muted">
-      {#if check}<span>Version {check.current}</span>{/if}
+      {#if check}<span>{t("updates.version", { version: check.current })}</span>{/if}
       <button class="link" onclick={() => search(true)} disabled={searching || installing}>
-        {searching ? "Sucht …" : "Nach Updates suchen"}
+        {searching ? t("updates.checking") : t("updates.check")}
       </button>
-      <label><input type="checkbox" checked={auto} onchange={toggleAuto} /> automatisch</label>
+      <label><input type="checkbox" checked={auto} onchange={toggleAuto} /> {t("updates.auto")}</label>
     </div>
   {/if}
 </div>
