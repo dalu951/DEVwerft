@@ -21,6 +21,13 @@ pub enum ToDesktop {
     Status,
     /// Ab jetzt Sitzungs-Ereignisse live mitschicken.
     Subscribe,
+    /// Antwort auf eine Freigabe oder Frage eines Agenten (ADR-0026).
+    /// `answer` hat die Form von `devwerft_core::harness::Answer`.
+    Answer {
+        session: u64,
+        request: String,
+        answer: serde_json::Value,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -38,19 +45,31 @@ pub enum ToCompanion {
         session: u64,
         event: serde_json::Value,
     },
+    /// Eine Anfrage des Handys ging nicht durch, z. B. weil die Frage schon
+    /// am Desktop beantwortet wurde.
+    Error {
+        message: String,
+    },
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct DesktopStatus {
     pub desktop: String,
     pub sessions: Vec<SessionSummary>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionSummary {
     pub id: u64,
     pub task: String,
     pub running: bool,
+    /// `true` für einen geführten Feature-Ablauf, sonst eine freie Sitzung.
+    #[serde(default)]
+    pub flow: bool,
+    /// Offene Freigaben und Fragen als Ereignisse, damit ein Handy, das sich
+    /// später verbindet, sie trotzdem beantworten kann.
+    #[serde(default)]
+    pub open: Vec<serde_json::Value>,
 }
 
 pub(crate) async fn write_msg<W, T>(send: &mut W, msg: &T) -> Result<(), LinkError>

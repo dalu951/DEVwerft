@@ -35,7 +35,7 @@ export async function runAgent(
       const line = event.kind === "tool" ? `${toolLabel(event.name)} ${event.detail}`.trim() : agentLine(event);
       if (line) onLine(line);
     };
-    const request: SessionRequest = { harness: harness.kind, workdir: repo, task, autonomy: "careful", resume: null };
+    const request: SessionRequest = { harness: harness.kind, workdir: repo, task, autonomy: "careful", resume: null, ask: false };
     invoke<number>("session_start", { request, hooks: hooksConsent(), onEvent: channel }).catch(reject);
   });
 }

@@ -14,6 +14,8 @@ export interface HarnessInfo {
   model_apis: ("openai" | "anthropic")[];
   /** Einrichtung einmal für alle Projekte oder je Projekt. */
   setup_scope: "home" | "project";
+  /** Rückfragen und Freigaben live beantwortbar (ADR-0026). */
+  live_questions: boolean;
 }
 
 /** Freiheitsstufen in der Oberfläche, von eng nach weit. */
@@ -43,6 +45,48 @@ export interface SessionRequest {
   task: string;
   autonomy: Autonomy;
   resume: string | null;
+  /** Rückfragen und Freigaben live beantworten (nur wenn `live_questions`). */
+  ask: boolean;
+}
+
+export interface QuestionOption {
+  label: string;
+  description: string;
+}
+
+export interface Question {
+  question: string;
+  header: string;
+  options: QuestionOption[];
+  multiSelect: boolean;
+}
+
+/** Antwort auf eine Freigabe oder Frage (Spiegel von `harness::Answer`). */
+export type Answer =
+  | { kind: "allow" }
+  | { kind: "deny"; message?: string | null }
+  | { kind: "choose"; answers: Record<string, string> };
+
+/** Wie Werkzeuge in Freigaben heißen, ohne Fachbegriffe. */
+export function approvalTitle(tool: string): string {
+  switch (tool) {
+    case "Bash":
+      return "Befehl ausführen?";
+    case "Edit":
+    case "MultiEdit":
+    case "NotebookEdit":
+      return "Datei ändern?";
+    case "Write":
+      return "Datei schreiben?";
+    case "WebFetch":
+      return "Webseite abrufen?";
+    case "WebSearch":
+      return "Im Web suchen?";
+    case "ExitPlanMode":
+      return "Plan umsetzen?";
+    default:
+      return `${toolLabel(tool)} erlauben?`;
+  }
 }
 
 export type SessionEvent =
@@ -58,7 +102,10 @@ export type SessionEvent =
       session_id: string | null;
       cost_usd: number | null;
       tokens: { input: number; output: number } | null;
-    };
+    }
+  | { kind: "approval"; request_id: string; tool: string; detail: string; reason: string | null }
+  | { kind: "question"; request_id: string; questions: Question[] }
+  | { kind: "answered"; request_id: string; summary: string };
 
 export type SetupStep = { step: "install-package" } | { step: "install-target" } | { step: "repair" };
 

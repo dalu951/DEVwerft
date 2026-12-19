@@ -100,6 +100,13 @@ impl HarnessKind {
         }
     }
 
+    /// Ob das Harness Rückfragen und Freigaben live an Devwerft weitergeben
+    /// kann (ADR-0026). Claude Code tut das über sein Steuerprotokoll auf
+    /// stdin/stdout, die anderen lehnen im Hintergrund alles Nicht-Erlaubte ab.
+    pub fn live_questions(self) -> bool {
+        matches!(self, HarnessKind::Claude)
+    }
+
     pub fn supports(self, autonomy: Autonomy) -> bool {
         self.autonomy_levels().contains(&autonomy)
     }
@@ -116,8 +123,9 @@ impl HarnessKind {
     }
 }
 
-/// Wie viel der Agent ohne Rückfrage tun darf. Rückfragen gibt es im
-/// Nicht-interaktiv-Modus nicht: was nicht erlaubt ist, wird abgelehnt.
+/// Wie viel der Agent ohne Rückfrage tun darf. Ohne Live-Rückfragen
+/// ([`SessionRequest::ask`]) wird abgelehnt, was nicht erlaubt ist; mit ihnen
+/// fragt der Agent stattdessen nach.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Autonomy {
@@ -142,6 +150,10 @@ pub struct SessionRequest {
     /// Sitzungs-ID zum Fortsetzen eines früheren Laufs.
     #[serde(default)]
     pub resume: Option<String>,
+    /// Rückfragen und Freigaben live beantworten statt sie abzulehnen
+    /// (ADR-0026). Wirkt nur bei Harnesses mit [`HarnessKind::live_questions`].
+    #[serde(default)]
+    pub ask: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -153,6 +165,10 @@ pub struct HarnessCommand {
     /// Umgebung für den Prozess: Modell-Backend plus Datenschutz- und
     /// Freigabe-Einstellungen des Harness.
     pub env: HarnessEnv,
+    /// Erste Zeile für stdin, wenn das Harness im Steuer-Modus läuft
+    /// (Rückfragen live, ADR-0026). Dann bleibt stdin offen, bis der Lauf
+    /// fertig ist; sonst ist stdin leer.
+    pub stdin: Option<String>,
 }
 
 /// Die ECC-Arbeitsweise, die jede Sitzung im Hintergrund mitbekommt. Die
@@ -216,8 +232,9 @@ pub fn build_command_with(
 
     let mut env = backend.clone();
     env.args.clear();
+    let live = req.ask && req.harness.live_questions();
     let args = match req.harness {
-        HarnessKind::Claude | HarnessKind::Qwen => claude_like_args(req, task, backend),
+        HarnessKind::Claude | HarnessKind::Qwen => claude_like_args(req, task, backend, live),
         HarnessKind::Codex => codex_args(req, task, backend),
         HarnessKind::Kimi => kimi_args(req, task, backend, &mut env),
         HarnessKind::OpenCode => opencode_args(req, task, backend, &mut env),
@@ -230,13 +247,34 @@ pub fn build_command_with(
         args,
         workdir: req.workdir.clone(),
         env,
+        stdin: live.then(|| user_message(task)),
     })
+}
+
+/// Eine Nachricht des Nutzers im Stream-JSON-Format von Claude Code.
+pub fn user_message(text: &str) -> String {
+    json!({
+        "type": "user",
+        "message": { "role": "user", "content": text },
+    })
+    .to_string()
 }
 
 /// Claude Code und Qwen Code: `-p <aufgabe>` steht vorne, der Wert direkt
 /// nach `-p` wird immer als Aufgabe gelesen, auch wenn er mit `--` beginnt.
-fn claude_like_args(req: &SessionRequest, task: &str, backend: &HarnessEnv) -> Vec<String> {
-    let mut args: Vec<String> = vec!["-p".into(), task.to_string()];
+/// Mit `live` kommt die Aufgabe über stdin, und Freigaben gehen über das
+/// Steuerprotokoll an Devwerft (`--permission-prompt-tool stdio`).
+fn claude_like_args(
+    req: &SessionRequest,
+    task: &str,
+    backend: &HarnessEnv,
+    live: bool,
+) -> Vec<String> {
+    let mut args: Vec<String> = if live {
+        vec!["-p".into(), "--input-format".into(), "stream-json".into()]
+    } else {
+        vec!["-p".into(), task.to_string()]
+    };
     args.extend(["--output-format".into(), "stream-json".into()]);
     if req.harness == HarnessKind::Claude {
         args.push("--verbose".into());
@@ -249,7 +287,12 @@ fn claude_like_args(req: &SessionRequest, task: &str, backend: &HarnessEnv) -> V
             }
             .into(),
         ]);
-        args.extend(["--permission-prompts".into(), "none".into()]);
+        if live {
+            args.extend(["--permission-prompt-tool".into(), "stdio".into()]);
+            args.extend(["--permission-prompts".into(), "host".into()]);
+        } else {
+            args.extend(["--permission-prompts".into(), "none".into()]);
+        }
     } else {
         args.extend([
             "--approval-mode".into(),

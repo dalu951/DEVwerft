@@ -7,12 +7,13 @@ use commands::{
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let processes = link::SessionMap::default();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(sessions::Sessions::default())
+        .manage(sessions::Sessions::new(std::sync::Arc::clone(&processes)))
         .manage(flow::Flows::default())
         .manage(research::Researches::default())
-        .manage(std::sync::Arc::new(link::SessionFeed::default()))
+        .manage(std::sync::Arc::new(link::SessionFeed::new(processes)))
         .manage(link::Link::default())
         .manage(std::sync::Arc::new(projects::Agents::default()))
         .manage(std::sync::Arc::new(review::Reviews::default()))
@@ -32,6 +33,7 @@ pub fn run() {
             parallel::parallel_create,
             parallel::parallel_merge,
             parallel::parallel_remove,
+            sessions::session_answer,
             sessions::session_attach,
             history::history_list,
             history::history_get,

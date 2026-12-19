@@ -2,13 +2,15 @@
 //! Desktops liegt im Schlüsselbund, die Liste gekoppelter Geräte (nur
 //! öffentliche Schlüssel und Namen) als JSON im App-Ordner.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use devwerft_core::flow::FlowEvent;
 use devwerft_core::forge::SecretStore;
-use devwerft_core::harness::SessionEvent;
+use devwerft_core::harness::{Answer, SessionEvent, SessionProcess};
 use devwerft_link::{
     DesktopLink, DesktopState, Network, PairedDevice, SecretKey, SessionSummary, new_secret_key,
 };
@@ -21,66 +23,144 @@ use super::forge::Keyring;
 const SECRET_KEY: &str = "link-secret-key";
 const PAIRING_VALID: Duration = Duration::from_secs(300);
 
-/// Sitzungen, wie das Handy sie sieht. Wird von `session_start` gefüttert.
-pub struct SessionFeed {
-    tasks: Mutex<BTreeMap<u64, (String, bool)>>,
-    events: broadcast::Sender<(u64, serde_json::Value)>,
+/// Laufende Agenten-Prozesse, geteilt zwischen Oberfläche und Handy.
+pub type SessionMap = Arc<Mutex<HashMap<u64, SessionProcess>>>;
+
+/// Was das Handy über eine Sitzung oder einen Ablauf weiß.
+struct FeedEntry {
+    task: String,
+    running: bool,
+    flow: bool,
+    /// Offene Freigaben und Fragen (Anfrage-ID → Ereignis).
+    open: BTreeMap<String, serde_json::Value>,
 }
 
-impl Default for SessionFeed {
-    fn default() -> Self {
-        Self {
-            tasks: Mutex::new(BTreeMap::new()),
-            events: broadcast::channel(256).0,
-        }
-    }
+/// Sitzungen und Feature-Abläufe, wie das Handy sie sieht. Wird von
+/// `session_start` und `flow_start` gefüttert (ADR-0015, ADR-0026).
+pub struct SessionFeed {
+    next: AtomicU64,
+    tasks: Mutex<BTreeMap<u64, FeedEntry>>,
+    events: broadcast::Sender<(u64, serde_json::Value)>,
+    processes: SessionMap,
 }
 
 impl SessionFeed {
-    pub fn started(&self, id: u64, task: &str) {
-        let mut tasks = self.tasks.lock().unwrap_or_else(|e| e.into_inner());
-        tasks.insert(id, (task.chars().take(200).collect(), true));
-        // Nur die letzten 20 Sitzungen merken.
+    pub fn new(processes: SessionMap) -> Self {
+        Self {
+            next: AtomicU64::new(0),
+            tasks: Mutex::new(BTreeMap::new()),
+            events: broadcast::channel(256).0,
+            processes,
+        }
+    }
+
+    /// Gemeinsame Nummern für Sitzungen und Abläufe, damit das Handy sie
+    /// auseinanderhalten kann.
+    pub fn next_id(&self) -> u64 {
+        self.next.fetch_add(1, Ordering::Relaxed)
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<u64, FeedEntry>> {
+        self.tasks.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn insert(&self, id: u64, task: &str, flow: bool) {
+        let mut tasks = self.lock();
+        tasks.insert(
+            id,
+            FeedEntry {
+                task: task.chars().take(200).collect(),
+                running: true,
+                flow,
+                open: BTreeMap::new(),
+            },
+        );
+        // Nur die letzten 20 merken.
         while tasks.len() > 20 {
             let first = *tasks.keys().next().expect("nicht leer");
             tasks.remove(&first);
         }
     }
 
+    pub fn started(&self, id: u64, task: &str) {
+        self.insert(id, task, false);
+    }
+
+    pub fn started_flow(&self, id: u64, goal: &str) {
+        self.insert(id, goal, true);
+    }
+
     pub fn publish(&self, id: u64, event: &SessionEvent) {
-        if matches!(event, SessionEvent::Finished { .. })
-            && let Some(entry) = self
-                .tasks
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .get_mut(&id)
+        let Ok(value) = serde_json::to_value(event) else {
+            return;
+        };
+        if let Some(entry) = self.lock().get_mut(&id) {
+            match event {
+                SessionEvent::Approval { request_id, .. }
+                | SessionEvent::Question { request_id, .. } => {
+                    entry.open.insert(request_id.clone(), value.clone());
+                }
+                SessionEvent::Answered { request_id, .. } => {
+                    entry.open.remove(request_id);
+                }
+                SessionEvent::Finished { .. } => {
+                    entry.running = false;
+                    entry.open.clear();
+                }
+                _ => {}
+            }
+        }
+        // Kein Empfänger verbunden ist kein Fehler.
+        let _ = self.events.send((id, value));
+    }
+
+    /// Meldungen des geführten Ablaufs (ADR-0012) als `{"kind":"flow", …}`.
+    pub fn publish_flow(&self, id: u64, event: &FlowEvent) {
+        if matches!(event, FlowEvent::Finished { .. })
+            && let Some(entry) = self.lock().get_mut(&id)
         {
-            entry.1 = false;
+            entry.running = false;
         }
-        if let Ok(value) = serde_json::to_value(event) {
-            // Kein Empfänger verbunden ist kein Fehler.
-            let _ = self.events.send((id, value));
+        if let Ok(event) = serde_json::to_value(event) {
+            let _ = self
+                .events
+                .send((id, serde_json::json!({ "kind": "flow", "event": event })));
         }
+    }
+
+    /// Beantwortet eine Anfrage, egal ob vom Desktop oder vom Handy.
+    pub fn answer(&self, id: u64, request: &str, answer: &Answer) -> Result<(), String> {
+        let processes = self.processes.lock().map_err(|e| e.to_string())?;
+        let process = processes
+            .get(&id)
+            .ok_or("Diese Sitzung läuft nicht mehr.")?;
+        process.answer(request, answer).map_err(|e| e.to_string())
     }
 }
 
 impl DesktopState for SessionFeed {
     fn sessions(&self) -> Vec<SessionSummary> {
-        self.tasks
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
+        self.lock()
             .iter()
             .rev()
-            .map(|(id, (task, running))| SessionSummary {
+            .map(|(id, entry)| SessionSummary {
                 id: *id,
-                task: task.clone(),
-                running: *running,
+                task: entry.task.clone(),
+                running: entry.running,
+                flow: entry.flow,
+                open: entry.open.values().cloned().collect(),
             })
             .collect()
     }
 
     fn events(&self) -> broadcast::Receiver<(u64, serde_json::Value)> {
         self.events.subscribe()
+    }
+
+    fn answer(&self, session: u64, request: &str, answer: serde_json::Value) -> Result<(), String> {
+        let answer: Answer =
+            serde_json::from_value(answer).map_err(|_| "Unbekannte Antwort.".to_string())?;
+        SessionFeed::answer(self, session, request, &answer)
     }
 }
 
