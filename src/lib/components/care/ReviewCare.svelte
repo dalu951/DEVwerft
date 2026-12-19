@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { openInEditor } from "$lib/files.svelte";
   import { kindForm } from "$lib/forge";
   import { hooksConsent, toolLabel, type HarnessKind } from "$lib/harness";
   import { harnessLabels } from "$lib/models";
@@ -215,7 +216,7 @@
                     <li>
                       <span class="sev sev-{f.severity}">{severityLabel[f.severity]}</span>
                       <div class="finding">
-                        {#if f.file}<code>{f.file}{f.line ? `:${f.line}` : ""}</code>{/if}
+                        {#if f.file}<button class="loc" onclick={() => openInEditor(repo, f.file, f.line ?? 1)} title="Im Editor öffnen (Stand deines Projektordners)"><code>{f.file}{f.line ? `:${f.line}` : ""}</code></button>{/if}
                         <span>{f.message}</span>
                       </div>
                       {#if !draft.posted}
@@ -274,6 +275,8 @@
   .findings li { display: flex; gap: 10px; align-items: flex-start; }
   .finding { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .finding code { font-size: 12px; color: #52525b; overflow-wrap: anywhere; }
+  .finding .loc { all: unset; cursor: pointer; align-self: flex-start; }
+  .finding .loc:hover code { color: #2563eb; text-decoration: underline; }
   .sev { font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; min-width: 52px; text-align: center; }
   .sev-critical { background: #fee2e2; color: #991b1b; }
   .sev-high { background: #ffedd5; color: #9a3412; }

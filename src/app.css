@@ -58,6 +58,8 @@ ul.files .kind { font-size: 11px; color: #71717a; }
 .icon-btn { all: unset; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; border: 1px solid #e4e4e7; font-size: 13px; cursor: pointer; background: #fff; }
 pre.diff { margin: 0; padding: 12px 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.5; overflow: auto; max-height: 520px; }
 pre.diff span { display: block; padding: 0 14px; white-space: pre; }
+pre.diff .diff-line { all: unset; display: block; width: 100%; box-sizing: border-box; padding: 0 14px; white-space: pre; cursor: text; }
+pre.diff .diff-line:hover { box-shadow: inset 3px 0 0 #2563eb; }
 pre.diff .add { background: #dcfce7; }
 pre.diff .del { background: #fee2e2; }
 pre.diff .hunk { color: #2563eb; background: #eff6ff; }

@@ -1,6 +1,7 @@
 <script lang="ts">
   import CareView from "$lib/components/CareView.svelte";
   import CompanionView from "$lib/components/CompanionView.svelte";
+  import FilesView from "$lib/components/FilesView.svelte";
   import ForgeView from "$lib/components/ForgeView.svelte";
   import GitView from "$lib/components/GitView.svelte";
   import NewProject from "$lib/components/NewProject.svelte";
@@ -11,17 +12,19 @@
   import Sessions from "$lib/Sessions.svelte";
   import Setup from "$lib/Setup.svelte";
   import SkillBrowser from "$lib/SkillBrowser.svelte";
+  import { editors } from "$lib/files.svelte";
   import { belongsTo, projectApi, workspace, type RunningAgent } from "$lib/projects.svelte";
   import { t, type MessageKey } from "$lib/i18n/index.svelte";
 
   // Bereiche, die auf dem gewählten Projekt arbeiten, und solche für alle Projekte.
-  const projectSections = ["Übersicht", "Sitzungen", "Roadmap", "Git", "Repo-Pflege"] as const;
+  const projectSections = ["Übersicht", "Sitzungen", "Dateien", "Roadmap", "Git", "Repo-Pflege"] as const;
   const globalSections = ["Neues Projekt", "Skills", "Dienste", "Modelle", "Handy", "Einrichtung"] as const;
   type Section = (typeof projectSections)[number] | (typeof globalSections)[number];
   const needsProject = (s: Section) => (projectSections as readonly string[]).includes(s);
   const sectionLabel: Record<Section, MessageKey> = {
     Übersicht: "nav.overview",
     Sitzungen: "nav.sessions",
+    Dateien: "nav.files",
     Roadmap: "nav.roadmap",
     Git: "nav.git",
     "Repo-Pflege": "nav.care",
@@ -39,6 +42,11 @@
   const projectAgents = $derived(project ? agents.filter((a) => belongsTo(project.path, a.workdir)) : []);
 
   workspace.load();
+
+  // „Im Editor öffnen“ aus Git, Prüfen oder Reviews wechselt in die Dateiansicht.
+  $effect(() => {
+    if (editors.jump && project && editors.jump.root === project.path) active = "Dateien";
+  });
 
   // Laufende Agenten für Seitenleiste und Startseite.
   $effect(() => {
@@ -85,6 +93,7 @@
     {#each projectSections as section}
       <button class:active={active === section} onclick={() => (active = section)} disabled={!project && section !== "Übersicht"}>
         {t(sectionLabel[section])}
+        {#if section === "Dateien" && project && editors.dirtyCount(project.path)}<span class="count unsaved" title={t("nav.unsavedFiles")}>{editors.dirtyCount(project.path)}</span>{/if}
         {#if section === "Sitzungen" && projectAgents.length}<span class="count" title={t("nav.agentsRunning")}>{projectAgents.length}</span>{/if}
       </button>
     {/each}
@@ -94,7 +103,7 @@
     {/each}
   </nav>
 
-  <main>
+  <main class:wide={active === "Dateien" && !!project}>
     {#if workspace.error}<div class="notice error" role="alert">{workspace.error}</div>{/if}
     {#if needsProject(active) && !project}
       {#if workspace.loaded}
@@ -115,6 +124,8 @@
           <ProjectHome {project} agents={projectAgents} onNavigate={(s) => (active = s)} />
         {:else if active === "Sitzungen"}
           <Sessions {project} />
+        {:else if active === "Dateien"}
+          <FilesView root={project.path} />
         {:else if active === "Roadmap"}
           <RoadmapView repo={project.path} />
         {:else if active === "Git"}
@@ -146,6 +157,8 @@
   nav button:disabled { opacity: 0.45; cursor: default; }
   nav button:disabled:hover { background: transparent; }
   .count { font-size: 11px; font-weight: 600; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: #16a34a; color: #fff; display: grid; place-items: center; }
+  .count.unsaved { background: #2563eb; }
+  main.wide { padding: 0; max-width: none; }
   .welcome { max-width: 560px; margin: 40px auto; }
   .welcome h1 { margin: 16px 0 8px; }
   .welcome-actions { display: flex; gap: 10px; justify-content: center; margin-top: 20px; }

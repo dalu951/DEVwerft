@@ -15,6 +15,7 @@ ureq = { version = "3", features = ["json", "platform-verifier"] }
 regex = "1"
 chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
 git2 = { version = "0.21", default-features = false, features = ["vendored-libgit2"] }
+ignore = "0.4"
 
 [dev-dependencies]
 tempfile = "3"

@@ -1,7 +1,7 @@
 mod commands;
 
 use commands::{
-    care, ciwatch, ecc, flow, forge, git, git_sync, history, link, models, parallel, project,
+    care, ecc, files, flow, forge, git, git_sync, history, link, models, parallel, project,
     projects, review, roadmap, sessions, setup, skills,
 };
 
@@ -15,11 +15,11 @@ pub fn run() {
         .manage(std::sync::Arc::new(link::SessionFeed::new(processes)))
         .manage(link::Link::default())
         .manage(std::sync::Arc::new(projects::Agents::default()))
-        .manage(std::sync::Arc::new(ciwatch::CiWatch::default()))
+        .manage(std::sync::Arc::new(commands::ciwatch::CiWatch::default()))
         .manage(std::sync::Arc::new(review::Reviews::default()))
         .setup(|app| {
             link::start_if_paired(app.handle());
-            ciwatch::start(app.handle());
+            commands::ciwatch::start(app.handle());
             review::start_watcher(app.handle());
             Ok(())
         })
@@ -46,6 +46,15 @@ pub fn run() {
             skills::skills_install,
             skills::skills_removal_plan,
             skills::skills_remove,
+            files::files_list,
+            files::files_all,
+            files::files_read,
+            files::files_version,
+            files::files_write,
+            files::files_create,
+            files::files_rename,
+            files::files_delete,
+            files::files_search,
             git::git_open,
             git::git_status,
             git::git_diff,
@@ -141,12 +150,12 @@ pub fn run() {
             projects::project_overview,
             projects::project_remote,
             projects::agents_running,
-            ciwatch::ci_watch_overview,
-            ciwatch::ci_watch_settings_save,
-            ciwatch::ci_watch_check,
-            ciwatch::ci_fix_start,
-            ciwatch::ci_fix_stop,
-            ciwatch::ci_fix_dismiss,
+            commands::ciwatch::ci_watch_overview,
+            commands::ciwatch::ci_watch_settings_save,
+            commands::ciwatch::ci_watch_check,
+            commands::ciwatch::ci_fix_start,
+            commands::ciwatch::ci_fix_stop,
+            commands::ciwatch::ci_fix_dismiss,
         ])
         .run(tauri::generate_context!())
         .expect("Devwerft konnte nicht gestartet werden");
