@@ -1,8 +1,8 @@
 mod commands;
 
 use commands::{
-    care, ecc, flow, forge, git, git_sync, history, link, models, parallel, project, projects,
-    research, review, roadmap, sessions, setup, skills,
+    care, ecc, files, flow, forge, git, git_sync, history, ideas, learn, link, mcp, models,
+    parallel, project, projects, research, review, roadmap, sessions, setup, skills,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -17,9 +17,11 @@ pub fn run() {
         .manage(link::Link::default())
         .manage(std::sync::Arc::new(projects::Agents::default()))
         .manage(std::sync::Arc::new(review::Reviews::default()))
+        .manage(ideas::Ideas::default())
         .setup(|app| {
             link::start_if_paired(app.handle());
             review::start_watcher(app.handle());
+            ideas::start_watcher(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -41,6 +43,10 @@ pub fn run() {
             history::usage_summary,
             flow::flow_start,
             flow::flow_stop,
+            flow::flow_attach,
+            flow::flow_history_list,
+            flow::flow_history_get,
+            flow::flow_history_delete,
             research::research_start,
             research::research_stop,
             research::research_plan,
@@ -51,6 +57,15 @@ pub fn run() {
             skills::skills_install,
             skills::skills_removal_plan,
             skills::skills_remove,
+            files::files_list,
+            files::files_all,
+            files::files_read,
+            files::files_version,
+            files::files_write,
+            files::files_create,
+            files::files_rename,
+            files::files_delete,
+            files::files_search,
             git::git_open,
             git::git_status,
             git::git_diff,
@@ -103,6 +118,16 @@ pub fn run() {
             roadmap::roadmap_task_started,
             roadmap::roadmap_task_finished,
             roadmap::roadmap_task_blocked,
+            learn::learning_overview,
+            learn::learning_set_enabled,
+            learn::learning_adopt,
+            learn::learning_remove_rule,
+            learn::learning_dismiss,
+            learn::learning_share,
+            mcp::mcp_overview,
+            mcp::mcp_add_catalog,
+            mcp::mcp_add_custom,
+            mcp::mcp_remove,
             link::link_status,
             link::link_pair,
             link::link_cancel_pairing,
@@ -146,6 +171,12 @@ pub fn run() {
             projects::project_overview,
             projects::project_remote,
             projects::agents_running,
+            ideas::ideas_list,
+            ideas::ideas_search,
+            ideas::ideas_set_status,
+            ideas::ideas_adopt,
+            ideas::ideas_settings,
+            ideas::ideas_save_settings,
         ])
         .run(tauri::generate_context!())
         .expect("Devwerft konnte nicht gestartet werden");

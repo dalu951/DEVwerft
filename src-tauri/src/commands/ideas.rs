@@ -1,0 +1,433 @@
+//! Ideen und nächste Schritte (ADR-0031). Ein Wächter im Hintergrund merkt,
+//! wenn ein Agent fertig ist, auf dem Hauptbranch etwas ankommt oder der
+//! regelmäßige Blick fällig ist, und lässt dann einen Agenten nur lesend nach
+//! Vorschlägen suchen. Übernommene Ideen werden Roadmap-Aufgaben und wie jede
+//! Nutzer-Änderung im Hintergrund eingeplant.
+
+use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use chrono::Local;
+use devwerft_core::ecc::SystemRunner;
+use devwerft_core::flow::{Agent, AgentStep, HarnessAgent, Phase};
+use devwerft_core::harness::{self, Autonomy, HarnessKind};
+use devwerft_core::ideas::{
+    self, Idea, IdeaBook, IdeaError, IdeaSettings, IdeaStatus, Trigger, branch_signature, due,
+};
+use devwerft_core::project::belongs_to;
+use devwerft_core::roadmap::{apply_agent_changes, ripple_brief};
+use serde::Serialize;
+use tauri::{AppHandle, Manager, State};
+
+use super::blocking;
+use super::history::{now, record_usage, usage_file};
+use super::projects::Agents;
+use super::sessions::ensure_ready;
+
+/// So oft schaut der Wächter nach.
+const TICK: Duration = Duration::from_secs(20);
+
+/// Projekte, die länger nicht geöffnet wurden, bekommen keinen regelmäßigen Blick.
+const RECENT: i64 = 14 * 24 * 3600;
+
+/// Agenten-Arten, die selbst keinen Ideen-Lauf auslösen.
+const QUIET_KINDS: [&str; 2] = ["ideas", "roadmap"];
+
+/// Welche Projekte gerade nach Ideen suchen.
+#[derive(Default)]
+pub struct Ideas {
+    running: Mutex<HashSet<PathBuf>>,
+    /// Sperrt die Ideenliste eines Projekts beim Lesen-Ändern-Schreiben.
+    lock: Mutex<()>,
+}
+
+fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| dir.join("ideas"))
+        .map_err(|e| e.to_string())
+}
+
+fn settings_file(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_config_dir()
+        .map(|dir| dir.join("ideen.json"))
+        .map_err(|e| e.to_string())
+}
+
+fn load_settings(file: &Path) -> IdeaSettings {
+    std::fs::read_to_string(file)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+fn book_file(app: &AppHandle, repo: &Path) -> Result<PathBuf, String> {
+    Ok(ideas::book_path(&data_dir(app)?, repo))
+}
+
+/// Liest, ändert und speichert die Ideenliste unter der Sperre.
+fn update_book<T>(
+    app: &AppHandle,
+    repo: &Path,
+    change: impl FnOnce(&mut IdeaBook) -> Result<T, IdeaError>,
+) -> Result<T, String> {
+    let file = book_file(app, repo)?;
+    let state = app.state::<Ideas>();
+    let _guard = state.lock.lock().map_err(|e| e.to_string())?;
+    let mut book = ideas::load(&file).map_err(|e| e.to_string())?;
+    let out = change(&mut book).map_err(|e| e.to_string())?;
+    ideas::save(&file, &book).map_err(|e| e.to_string())?;
+    Ok(out)
+}
+
+/// Der Agent für die Suche: der eingestellte oder der erste installierte, der
+/// nur lesend arbeiten kann.
+fn pick_harness(settings: &IdeaSettings) -> Result<HarnessKind, String> {
+    let installed: Vec<_> = harness::detect(&SystemRunner)
+        .into_iter()
+        .filter(|h| h.installed && h.kind.supports(Autonomy::ReadOnly))
+        .map(|h| h.kind)
+        .collect();
+    settings
+        .harness
+        .filter(|k| installed.contains(k))
+        .or_else(|| installed.first().copied())
+        .ok_or_else(|| "Es ist kein Agent installiert, der nur lesend arbeiten kann.".to_string())
+}
+
+/// Lässt einen Agenten im Hintergrund `prompt` im Projekt erledigen und
+/// liefert seine Schlussantwort. Meldet ihn solange als laufend an.
+fn run_agent(
+    app: &AppHandle,
+    repo: &Path,
+    harness: HarnessKind,
+    autonomy: Autonomy,
+    kind: &'static str,
+    label: &str,
+    prompt: String,
+) -> Result<String, String> {
+    ensure_ready(harness, repo, true, || {})?;
+    let env = super::models::session_env(app, harness)?.unwrap_or_default();
+    let agents = app.state::<Arc<Agents>>().inner().clone();
+    let key = format!("{kind}-{}-{}", now(), repo.display());
+    agents.started(key.clone(), kind, repo.to_path_buf(), label);
+    let mut agent = HarnessAgent::new(
+        harness,
+        autonomy,
+        repo.to_path_buf(),
+        Arc::new(AtomicBool::new(false)),
+    )
+    .with_env(env);
+    let step = AgentStep {
+        phase: Phase::Plan,
+        prompt,
+        read_only: autonomy == Autonomy::ReadOnly,
+    };
+    let reply = agent.run(&step, &mut |_, _| {});
+    agents.finished(&key);
+    let spent = agent.spent().clone();
+    if let Ok(ledger) = usage_file(app) {
+        let model = spent
+            .model
+            .or_else(|| super::models::model_name(app, harness));
+        record_usage(&ledger, repo, harness, model, spent.cost_usd, spent.tokens);
+    }
+    let reply = reply.map_err(|e| e.to_string())?;
+    if !reply.success {
+        return Err(if reply.summary.trim().is_empty() {
+            "Der Agent hat abgebrochen.".into()
+        } else {
+            reply.summary
+        });
+    }
+    Ok(reply.summary)
+}
+
+/// Startet eine Suche im Hintergrund, falls für das Projekt keine läuft.
+/// `false`, wenn schon eine läuft.
+fn start_search(app: &AppHandle, repo: PathBuf, trigger: Trigger) -> bool {
+    let state = app.state::<Ideas>();
+    {
+        let Ok(mut running) = state.running.lock() else {
+            return false;
+        };
+        if !running.insert(repo.clone()) {
+            return false;
+        }
+    }
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let result = search(&app, &repo, trigger);
+        let error = result.err();
+        if let Some(err) = &error {
+            eprintln!("Ideen-Suche in {}: {err}", repo.display());
+        }
+        let _ = update_book(&app, &repo, |book| {
+            book.finish_run(trigger, now(), error);
+            Ok(())
+        });
+        if let Ok(mut running) = app.state::<Ideas>().running.lock() {
+            running.remove(&repo);
+        }
+    });
+    true
+}
+
+fn search(app: &AppHandle, repo: &Path, trigger: Trigger) -> Result<(), String> {
+    let settings = load_settings(&settings_file(app)?);
+    let harness = pick_harness(&settings)?;
+    let file = book_file(app, repo)?;
+    let book = ideas::load(&file).map_err(|e| e.to_string())?;
+    let prompt = ideas::brief(&ideas::context(repo, &book, trigger));
+    let reply = run_agent(
+        app,
+        repo,
+        harness,
+        Autonomy::ReadOnly,
+        "ideas",
+        "Sucht nächste Schritte und Ideen",
+        prompt,
+    )?;
+    let proposals = ideas::parse_reply(&reply).map_err(|e| e.to_string())?;
+    update_book(app, repo, |book| Ok(book.add(proposals, trigger, now())))?;
+    Ok(())
+}
+
+fn searching(app: &AppHandle) -> bool {
+    app.state::<Ideas>()
+        .running
+        .lock()
+        .map(|r| !r.is_empty())
+        .unwrap_or(true)
+}
+
+/// Der Wächter: läuft für die ganze App-Laufzeit.
+pub fn start_watcher(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut seen: HashMap<String, (&'static str, PathBuf)> = HashMap::new();
+        loop {
+            watch_once(&app, &mut seen);
+            std::thread::sleep(TICK);
+        }
+    });
+}
+
+fn watch_once(app: &AppHandle, seen: &mut HashMap<String, (&'static str, PathBuf)>) {
+    let Ok(settings_path) = settings_file(app) else {
+        return;
+    };
+    let settings = load_settings(&settings_path);
+    let running = app.state::<Arc<Agents>>().list();
+    let now_keys: HashMap<_, _> = running
+        .iter()
+        .map(|a| (a.key.clone(), (a.kind, a.workdir.clone())))
+        .collect();
+    // Fertig gewordene Agenten: ihr Projekt bekommt einen Blick danach.
+    let mut finished: HashSet<PathBuf> = seen
+        .iter()
+        .filter(|(key, (kind, _))| !now_keys.contains_key(*key) && !QUIET_KINDS.contains(kind))
+        .map(|(_, (_, dir))| dir.clone())
+        .collect();
+    *seen = now_keys;
+
+    let Ok(reg) = super::projects::registry(app) else {
+        return;
+    };
+    let Ok(list) = reg.load() else { return };
+    let stamp = now();
+    for project in list.projects.iter().filter(|p| p.path.is_dir()) {
+        let path = &project.path;
+        let busy = running.iter().any(|a| belongs_to(path, &a.workdir));
+        let after_step = finished.iter().any(|dir| belongs_to(path, dir));
+        finished.retain(|dir| !belongs_to(path, dir));
+        // Fingerabdruck des Hauptbranchs immer nachführen, auch wenn nichts läuft.
+        let signature = branch_signature(path);
+        let Ok(file) = book_file(app, path) else {
+            continue;
+        };
+        let Ok(book) = ideas::load(&file) else {
+            continue;
+        };
+        let merged = book.branch_signature.is_some()
+            && signature.is_some()
+            && book.branch_signature != signature;
+        if book.branch_signature != signature {
+            let _ = update_book(app, path, |b| {
+                b.branch_signature = signature.clone();
+                Ok(())
+            });
+        }
+        // Der nächste Schritt kommt ohnehin, wenn der Agent fertig ist. Und
+        // automatisch sucht immer nur ein Projekt zur Zeit.
+        if busy || searching(app) {
+            continue;
+        }
+        let trigger = if after_step {
+            Some(Trigger::AfterStep)
+        } else if merged {
+            Some(Trigger::Merge)
+        } else if stamp - project.opened <= RECENT {
+            Some(Trigger::Interval)
+        } else {
+            None
+        };
+        if let Some(trigger) = trigger
+            && due(&settings, &book, trigger, stamp)
+        {
+            start_search(app, path.clone(), trigger);
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct IdeasOut {
+    pub ideas: Vec<Idea>,
+    pub last_run: Option<i64>,
+    pub last_trigger: Option<Trigger>,
+    pub last_error: Option<String>,
+    /// Sucht gerade ein Agent?
+    pub searching: bool,
+}
+
+/// Ideenliste eines Projekts.
+#[tauri::command]
+pub async fn ideas_list(
+    app: AppHandle,
+    repo: String,
+    state: State<'_, Ideas>,
+) -> Result<IdeasOut, String> {
+    let root = PathBuf::from(&repo);
+    let searching = state
+        .running
+        .lock()
+        .map(|r| r.contains(&root))
+        .unwrap_or(false);
+    let file = book_file(&app, &root)?;
+    let book = blocking(move || ideas::load(&file)).await?;
+    Ok(IdeasOut {
+        ideas: book.ideas,
+        last_run: book.last_run,
+        last_trigger: book.last_trigger,
+        last_error: book.last_error,
+        searching,
+    })
+}
+
+/// Jetzt nach Ideen suchen. `false`, wenn schon gesucht wird.
+#[tauri::command]
+pub fn ideas_search(app: AppHandle, repo: String) -> Result<bool, String> {
+    let root = PathBuf::from(repo);
+    if !root.is_dir() {
+        return Err("Der Projektordner existiert nicht.".into());
+    }
+    Ok(start_search(&app, root, Trigger::Manual))
+}
+
+/// Verwerfen, zurückstellen oder wieder öffnen.
+#[tauri::command]
+pub async fn ideas_set_status(
+    app: AppHandle,
+    repo: String,
+    id: String,
+    status: IdeaStatus,
+) -> Result<(), String> {
+    if status == IdeaStatus::Adopted {
+        return Err("Übernehmen geht über die Roadmap.".into());
+    }
+    blocking(move || {
+        update_book(&app, &PathBuf::from(repo), |b| {
+            b.set_status(&id, status, now())
+        })
+    })
+    .await
+}
+
+#[derive(Debug, Serialize)]
+pub struct AdoptedOut {
+    pub task: String,
+    pub lines: Vec<String>,
+    /// Plant ein Agent die Nachbarn im Hintergrund ein?
+    pub planning: bool,
+}
+
+/// Macht aus der Idee eine Roadmap-Aufgabe und lässt die Nachbarn davor und
+/// danach im Hintergrund einplanen.
+#[tauri::command]
+pub async fn ideas_adopt(app: AppHandle, repo: String, id: String) -> Result<AdoptedOut, String> {
+    let root = PathBuf::from(&repo);
+    let handle = app.clone();
+    let (roadmap, applied, task) = blocking(move || {
+        update_book(&handle, &root, |book| {
+            ideas::adopt(&root, book, &id, Local::now().date_naive(), now())
+        })
+    })
+    .await?;
+    let planning = applied.needs_ripple;
+    if planning {
+        let brief = ripple_brief(&roadmap, &applied.lines, &applied.phases);
+        let root = PathBuf::from(repo);
+        std::thread::spawn(move || {
+            if let Err(err) = plan_in(&app, &root, brief) {
+                eprintln!("Einplanen der übernommenen Idee: {err}");
+            }
+        });
+    }
+    Ok(AdoptedOut {
+        task,
+        lines: applied.lines,
+        planning,
+    })
+}
+
+/// Lässt den Agenten die Nachbarn einplanen und übernimmt seine Änderungsliste;
+/// bei Ablehnung einmal mit Begründung nachbessern.
+fn plan_in(app: &AppHandle, repo: &Path, brief: String) -> Result<(), String> {
+    let settings = load_settings(&settings_file(app)?);
+    let harness = pick_harness(&settings)?;
+    let mut prompt = brief.clone();
+    for attempt in 0..2 {
+        run_agent(
+            app,
+            repo,
+            harness,
+            Autonomy::Careful,
+            "roadmap",
+            "Plant eine übernommene Idee ein",
+            prompt,
+        )?;
+        match apply_agent_changes(repo, Local::now().date_naive()) {
+            Ok(_) => return Ok(()),
+            Err(err) if attempt == 0 => {
+                prompt = format!(
+                    "{brief}\n\nDeine letzte Änderungsliste wurde abgelehnt: {err}\nSchreibe sie korrigiert neu."
+                );
+            }
+            Err(err) => return Err(err.to_string()),
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn ideas_settings(app: AppHandle) -> Result<IdeaSettings, String> {
+    Ok(load_settings(&settings_file(&app)?))
+}
+
+#[tauri::command]
+pub async fn ideas_save_settings(app: AppHandle, settings: IdeaSettings) -> Result<(), String> {
+    let file = settings_file(&app)?;
+    blocking(move || {
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let text = serde_json::to_string_pretty(&settings)
+            .map_err(|e| std::io::Error::other(e.to_string()))?;
+        std::fs::write(&file, text)
+    })
+    .await
+}

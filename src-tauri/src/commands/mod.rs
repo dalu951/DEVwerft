@@ -1,11 +1,15 @@
 pub mod care;
 pub mod ecc;
+pub mod files;
 pub mod flow;
 pub mod forge;
 pub mod git;
 pub mod git_sync;
 pub mod history;
+pub mod ideas;
+pub mod learn;
 pub mod link;
+pub mod mcp;
 pub mod models;
 pub mod parallel;
 pub mod project;

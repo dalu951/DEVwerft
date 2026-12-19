@@ -26,27 +26,6 @@ use super::sessions::ensure_ready;
 /// einen Ludmanager-Schlüssel gibt. Er enthält nur den Schlüssel.
 const LUDMANAGER_VAR: &str = "DEVWERFT_MCP_LUDMANAGER_AUTHORIZATION";
 const LUDMANAGER_SECRET: &str = "mcp:DEVWERFT_MCP_LUDMANAGER_AUTHORIZATION";
-/// Liste der Variablen, die Sitzungen aus dem Schlüsselbund bekommen (MCP-Verwaltung).
-const MCP_SECRETS_FILE: &str = "mcp-secrets.json";
-
-/// Trägt die Ludmanager-Variable in die Liste der MCP-Geheimnisse ein, damit
-/// auch Agenten-Sitzungen den Ludmanager nutzen können.
-fn register_secret(app: &AppHandle) -> Result<(), String> {
-    let dir = app.path().app_config_dir().map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let file = dir.join(MCP_SECRETS_FILE);
-    let mut names: Vec<String> = std::fs::read_to_string(&file)
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default();
-    if !names.iter().any(|n| n == LUDMANAGER_VAR) {
-        names.push(LUDMANAGER_VAR.to_string());
-        let text = serde_json::to_string_pretty(&names).map_err(|e| e.to_string())?;
-        std::fs::write(&file, text).map_err(|e| e.to_string())?;
-    }
-    Ok(())
-}
-
 fn ludmanager_url() -> String {
     std::env::var("DEVWERFT_LUDMANAGER_URL")
         .ok()
@@ -105,10 +84,10 @@ pub async fn ludmanager_connect(app: AppHandle, key: String) -> Result<Ludmanage
         let http = UreqClient::default();
         let status = Ludmanager::new(&ludmanager_url(), &key, &http).status();
         if status.is_active() {
-            Keyring
-                .set(LUDMANAGER_SECRET, &key)
-                .map_err(|e| e.to_string())?;
-            register_secret(&app)?;
+            // Über die MCP-Verwaltung, damit auch Agenten-Sitzungen den
+            // Ludmanager mit diesem Schlüssel nutzen (ADR-0022).
+            let index = super::mcp::index_file(&app)?;
+            super::mcp::store_secrets(&index, &[(LUDMANAGER_VAR.to_string(), key.clone())])?;
         }
         Ok(info(status))
     })
