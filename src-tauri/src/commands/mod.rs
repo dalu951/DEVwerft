@@ -9,6 +9,7 @@ pub mod history;
 pub mod ideas;
 pub mod learn;
 pub mod link;
+pub mod mcp;
 pub mod models;
 pub mod parallel;
 pub mod project;

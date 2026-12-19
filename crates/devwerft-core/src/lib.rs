@@ -10,6 +10,7 @@ pub mod harness;
 pub mod history;
 pub mod ideas;
 pub mod learn;
+pub mod mcp;
 pub mod models;
 pub mod project;
 pub mod review;

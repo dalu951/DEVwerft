@@ -6,6 +6,7 @@
   import GitView from "$lib/components/GitView.svelte";
   import IdeasView from "$lib/components/IdeasView.svelte";
   import LearnView from "$lib/components/LearnView.svelte";
+  import McpView from "$lib/components/McpView.svelte";
   import NewProject from "$lib/components/NewProject.svelte";
   import ModelsView from "$lib/components/ModelsView.svelte";
   import ProjectHome from "$lib/components/ProjectHome.svelte";
@@ -22,7 +23,7 @@
 
   // Bereiche, die auf dem gewählten Projekt arbeiten, und solche für alle Projekte.
   const projectSections = ["Übersicht", "Sitzungen", "Dateien", "Roadmap", "Ideen", "Git", "Repo-Pflege", "Gelernt"] as const;
-  const globalSections = ["Neues Projekt", "Skills", "Dienste", "Modelle", "Handy", "Einrichtung"] as const;
+  const globalSections = ["Neues Projekt", "Skills", "MCP-Server", "Dienste", "Modelle", "Handy", "Einrichtung"] as const;
   type Section = (typeof projectSections)[number] | (typeof globalSections)[number];
   const needsProject = (s: Section) => (projectSections as readonly string[]).includes(s);
   const sectionLabel: Record<Section, MessageKey> = {
@@ -36,6 +37,7 @@
     Gelernt: "nav.learned",
     "Neues Projekt": "nav.newProject",
     Skills: "nav.skills",
+    "MCP-Server": "nav.mcp",
     Dienste: "nav.forges",
     Modelle: "nav.models",
     Handy: "nav.companion",
@@ -201,6 +203,8 @@
       <Setup />
     {:else if active === "Skills"}
       <SkillBrowser />
+    {:else if active === "MCP-Server"}
+      {#key project?.id}<McpView {project} />{/key}
     {:else if active === "Dienste"}
       <ForgeView />
     {:else if active === "Modelle"}

@@ -1,8 +1,8 @@
 mod commands;
 
 use commands::{
-    care, ecc, files, flow, forge, git, git_sync, history, ideas, learn, link, models, parallel,
-    project, projects, review, roadmap, sessions, setup, skills,
+    care, ecc, files, flow, forge, git, git_sync, history, ideas, learn, link, mcp, models,
+    parallel, project, projects, review, roadmap, sessions, setup, skills,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -117,6 +117,10 @@ pub fn run() {
             learn::learning_remove_rule,
             learn::learning_dismiss,
             learn::learning_share,
+            mcp::mcp_overview,
+            mcp::mcp_add_catalog,
+            mcp::mcp_add_custom,
+            mcp::mcp_remove,
             link::link_status,
             link::link_pair,
             link::link_cancel_pairing,
