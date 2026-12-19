@@ -5,6 +5,7 @@ pub mod forge;
 pub mod git;
 pub mod link;
 pub mod models;
+pub mod parallel;
 pub mod project;
 pub mod projects;
 pub mod roadmap;
