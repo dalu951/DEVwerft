@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Ideen und nächste Schritte (ADR-0030): Ein Agent schaut sich das Projekt
+  // Ideen und nächste Schritte (ADR-0031): Ein Agent schaut sich das Projekt
   // nach jedem Arbeitsschritt, nach Merges und regelmäßig nur lesend an und
   // schlägt vor, was als Nächstes kommt. Per Klick wird daraus eine Aufgabe in
   // der Roadmap, die der Agent dann im Hintergrund einplant.

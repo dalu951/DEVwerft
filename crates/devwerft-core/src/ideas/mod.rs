@@ -1,4 +1,4 @@
-//! Ideen und nächste Schritte (ADR-0030).
+//! Ideen und nächste Schritte (ADR-0031).
 //!
 //! Nach jedem abgeschlossenen Schritt (Sitzung, Feature-Ablauf, paralleler
 //! Agent), nach einem Merge auf den Hauptbranch und in einem festen Abstand

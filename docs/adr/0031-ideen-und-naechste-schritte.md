@@ -1,4 +1,4 @@
-# ADR-0030: Ideen und nächste Schritte
+# ADR-0031: Ideen und nächste Schritte
 
 - **Status:** angenommen (2026-12-19)
 - **Kontext:** Die Roadmap plant, was ansteht, aber niemand schlägt von sich aus vor, was als

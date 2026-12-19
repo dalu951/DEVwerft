@@ -1,4 +1,4 @@
-//! Ideen und nächste Schritte (ADR-0030). Ein Wächter im Hintergrund merkt,
+//! Ideen und nächste Schritte (ADR-0031). Ein Wächter im Hintergrund merkt,
 //! wenn ein Agent fertig ist, auf dem Hauptbranch etwas ankommt oder der
 //! regelmäßige Blick fällig ist, und lässt dann einen Agenten nur lesend nach
 //! Vorschlägen suchen. Übernommene Ideen werden Roadmap-Aufgaben und wie jede

@@ -1,4 +1,4 @@
-// Ideen und nächste Schritte (ADR-0030). Spiegel der Rust-Typen aus
+// Ideen und nächste Schritte (ADR-0031). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/ideas und src-tauri/src/commands/ideas.rs.
 import { invoke } from "@tauri-apps/api/core";
 import type { HarnessKind } from "$lib/harness";
