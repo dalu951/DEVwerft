@@ -8,6 +8,7 @@
     type FileChange,
     type RepoInfo,
   } from "$lib/git";
+  import { diffLineTargets, openInEditor } from "$lib/files.svelte";
 
   // Der Ordner kommt aus dem gewählten Projekt (ADR-0016).
   let { repo }: { repo: string } = $props();
@@ -27,6 +28,17 @@
   const staged = $derived(changes.filter((c) => c.staged));
   const unstaged = $derived(changes.filter((c) => c.unstaged));
   const diffLines = $derived(diffText ? diffText.split("\n") : []);
+  const diffTargets = $derived(diffLineTargets(diffText));
+  const selectedDeleted = $derived.by(() => {
+    const change = changes.find((c) => c.path === selected?.path);
+    return (selected?.staged ? change?.staged : change?.unstaged) === "deleted";
+  });
+
+  /** Öffnet die Datei im Editor, auf Wunsch an einer Zeile aus dem Diff. */
+  function openFile(line = 1) {
+    if (!selected || !info) return;
+    openInEditor(repoPath, `${info.root.replace(/\/$/, "")}/${selected.path}`, line);
+  }
 
   async function run(action: () => Promise<void>, success?: string) {
     busy = true;
@@ -194,8 +206,9 @@
       {#if selected}
         <div class="group-title" style="margin: 0; padding: 12px 14px; border-bottom: 1px solid #e4e4e7">
           <span>{selected.path} · {selected.staged ? "bereitgestellt" : "Arbeitsverzeichnis"}</span>
+          {#if !selectedDeleted}<button onclick={() => openFile()} title="Doppelklick auf eine Zeile springt direkt dorthin">Im Editor öffnen</button>{/if}
         </div>
-        <pre class="diff">{#each diffLines as line}<span class={lineClass(line)}>{line || " "}</span>{/each}</pre>
+        <pre class="diff">{#each diffLines as line, index}{#if diffTargets[index] !== null && !selectedDeleted}<button class="diff-line {lineClass(line)}" title="Zeile {diffTargets[index]} im Editor öffnen" ondblclick={() => openFile(diffTargets[index] ?? 1)}>{line || " "}</button>{:else}<span class={lineClass(line)}>{line || " "}</span>{/if}{/each}</pre>
       {:else}
         <p class="muted empty">Wähle links eine Datei, um die Änderungen zu sehen.</p>
       {/if}
