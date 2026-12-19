@@ -9,6 +9,7 @@ pub mod models;
 pub mod parallel;
 pub mod project;
 pub mod projects;
+pub mod review;
 pub mod roadmap;
 pub mod sessions;
 pub mod setup;

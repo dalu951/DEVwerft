@@ -2,13 +2,14 @@
   import BranchCare from "./care/BranchCare.svelte";
   import DepsCare from "./care/DepsCare.svelte";
   import ReleaseCare from "./care/ReleaseCare.svelte";
+  import ReviewCare from "./care/ReviewCare.svelte";
   import SecurityCare from "./care/SecurityCare.svelte";
   import TriageCare from "./care/TriageCare.svelte";
 
   // Der Ordner kommt aus dem gewählten Projekt (ADR-0016).
   let { repo }: { repo: string } = $props();
 
-  const tabs = ["Branches", "Abhängigkeiten", "Sicherheit", "Releases", "Issues & PRs"] as const;
+  const tabs = ["Branches", "Abhängigkeiten", "Sicherheit", "Releases", "Issues & PRs", "Reviews"] as const;
   let tab = $state<(typeof tabs)[number]>("Branches");
 </script>
 
@@ -17,7 +18,7 @@
 </header>
 
 {#if repo}
-  <p class="muted care-path">Alte Branches, Abhängigkeiten, Sicherheit und Releases. Alles läuft auf deinem Rechner.</p>
+  <p class="muted care-path">Alte Branches, Abhängigkeiten, Sicherheit, Releases und Reviews eingehender Pull Requests. Alles läuft auf deinem Rechner.</p>
   <div class="tabs" role="tablist">
     {#each tabs as name}
       <button role="tab" aria-selected={tab === name} class:active={tab === name} onclick={() => (tab = name)}>{name}</button>
@@ -34,6 +35,8 @@
       <ReleaseCare {repo} />
     {:else if tab === "Issues & PRs"}
       <TriageCare {repo} />
+    {:else if tab === "Reviews"}
+      <ReviewCare {repo} />
     {/if}
   {/key}
 {/if}
