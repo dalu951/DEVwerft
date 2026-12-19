@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { onDestroy } from "svelte";
   import {
     companion,
@@ -239,30 +240,30 @@
   {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 
   {#if !loaded}
-    <p class="muted center">Lädt …</p>
+    <p class="muted center">{t("common.loading")}</p>
   {:else if !desktop}
     <section class="pair">
       <div class="frame" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-      <h1>Mit Desktop koppeln</h1>
+      <h1>{t("mobile.pairTitle")}</h1>
       <p class="muted">
-        Öffne auf deinem Rechner DEVwerft, gehe zu „Handy“ und tippe auf „Handy koppeln“. Dann scanne den QR-Code.
+        {t("mobile.pairText")}
       </p>
       {#if isMobile()}
-        <button class="big primary" onclick={scan} disabled={busy}>QR-Code scannen</button>
+        <button class="big primary" onclick={scan} disabled={busy}>{t("mobile.scan")}</button>
       {/if}
       {#if manual || !isMobile()}
-        <textarea rows="4" placeholder="DEVWERFT1:…" bind:value={ticket} aria-label="Kopplungstext"></textarea>
+        <textarea rows="4" placeholder="DEVWERFT1:…" bind:value={ticket} aria-label={t("mobile.pairingText")}></textarea>
         <button class="big primary" onclick={() => pair(ticket)} disabled={busy || !ticket.trim()}>
-          {busy ? "Wird gekoppelt …" : "Koppeln"}
+          {busy ? t("mobile.pairing") : t("mobile.pair")}
         </button>
       {:else}
-        <button class="big ghost" onclick={() => (manual = true)}>Kopplungstext einfügen</button>
+        <button class="big ghost" onclick={() => (manual = true)}>{t("mobile.paste")}</button>
       {/if}
-      <p class="muted small">Die Verbindung läuft verschlüsselt direkt zu deinem Rechner. Kein Konto, kein Server.</p>
+      <p class="muted small">{t("mobile.privacy")}</p>
     </section>
   {:else if current}
     <section>
-      <button class="back" onclick={() => (open = null)}>‹ Sitzungen</button>
+      <button class="back" onclick={() => (open = null)}>{t("mobile.back")}</button>
       <h1 class="task">{current.task}</h1>
       <p class="muted small">
         {current.flow ? "Feature-Ablauf · " : ""}{current.running ? (isWaiting(current.id) ? "Wartet auf dich" : "Läuft auf " + desktop) : "Beendet"}
@@ -325,11 +326,11 @@
         <div>
           <strong>{desktop}</strong>
           <span class="muted small">
-            {connection === "on" ? "Verbunden" : connection === "connecting" ? "Verbindet …" : "Nicht erreichbar"}
+            {connection === "on" ? t("mobile.connected") : connection === "connecting" ? t("mobile.connecting") : t("mobile.unreachable")}
           </span>
         </div>
         {#if connection === "off"}
-          <button class="secondary" onclick={connect}>Erneut versuchen</button>
+          <button class="secondary" onclick={connect}>{t("mobile.retry")}</button>
         {/if}
       </div>
 
@@ -361,12 +362,12 @@
           </li>
         {:else}
           <li class="muted small empty-row">
-            {connection === "on" ? "Gerade läuft nichts. Starte eine Sitzung auf dem Desktop." : "Sobald der Rechner erreichbar ist, erscheinen hier die Sitzungen."}
+            {connection === "on" ? t("mobile.idle") : t("mobile.waitDesktop")}
           </li>
         {/each}
       </ul>
 
-      <button class="link danger" onclick={forget} disabled={busy}>Kopplung aufheben</button>
+      <button class="link danger" onclick={forget} disabled={busy}>{t("mobile.unpair")}</button>
     </section>
   {/if}
 </div>
