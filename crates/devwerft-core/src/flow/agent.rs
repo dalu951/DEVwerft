@@ -9,7 +9,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use crate::harness::{
-    Autonomy, HarnessKind, SessionEvent, SessionProcess, SessionRequest, build_command_with,
+    Autonomy, HarnessKind, SessionEvent, SessionProcess, SessionRequest, Tokens, build_command_with,
 };
 use crate::models::HarnessEnv;
 
@@ -47,6 +47,15 @@ pub struct HarnessAgent {
     /// Umgebung für das gewählte Modell-Backend (ADR-0014).
     pub env: HarnessEnv,
     session_id: Option<String>,
+    spent: Spent,
+}
+
+/// Was der Agent über alle Schritte verbraucht hat (für den Verbrauch, ADR-0018).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Spent {
+    pub model: Option<String>,
+    pub cost_usd: Option<f64>,
+    pub tokens: Option<Tokens>,
 }
 
 impl HarnessAgent {
@@ -63,7 +72,12 @@ impl HarnessAgent {
             cancel,
             env: HarnessEnv::default(),
             session_id: None,
+            spent: Spent::default(),
         }
+    }
+
+    pub fn spent(&self) -> &Spent {
+        &self.spent
     }
 
     /// Startet den Agenten mit der Umgebung eines Modell-Backends.
@@ -112,18 +126,32 @@ impl Agent for HarnessAgent {
         let mut reply = None;
         loop {
             match rx.recv_timeout(Duration::from_millis(200)) {
-                Ok(SessionEvent::Started { session_id, .. }) if !session_id.is_empty() => {
-                    self.session_id = Some(session_id);
+                Ok(SessionEvent::Started { session_id, model }) => {
+                    if !session_id.is_empty() {
+                        self.session_id = Some(session_id);
+                    }
+                    if let Some(model) = model.filter(|m| !m.is_empty()) {
+                        self.spent.model = Some(model);
+                    }
                 }
                 Ok(SessionEvent::Tool { name, detail }) => activity(&name, &detail),
                 Ok(SessionEvent::Finished {
                     success,
                     summary,
                     session_id,
-                    ..
+                    cost_usd,
+                    tokens,
                 }) => {
                     if let Some(id) = session_id.filter(|id| !id.is_empty()) {
                         self.session_id = Some(id);
+                    }
+                    if let Some(cost) = cost_usd {
+                        *self.spent.cost_usd.get_or_insert(0.0) += cost;
+                    }
+                    if let Some(t) = tokens {
+                        let total = self.spent.tokens.get_or_insert_default();
+                        total.input += t.input;
+                        total.output += t.output;
                     }
                     reply = Some(AgentReply { success, summary });
                     break;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import UsageView from "$lib/components/UsageView.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import type { HarnessInfo, HarnessKind } from "$lib/harness";
   import {
@@ -174,6 +175,8 @@
 
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
+
+<UsageView />
 
 {#if showForm || (!busy && settings.profiles.length === 0)}
   <section class="card models-form" aria-label="Modell hinzufügen">

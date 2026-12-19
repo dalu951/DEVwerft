@@ -1,8 +1,8 @@
 mod commands;
 
 use commands::{
-    care, ecc, flow, forge, git, link, models, parallel, project, projects, roadmap, sessions,
-    setup, skills,
+    care, ecc, flow, forge, git, history, link, models, parallel, project, projects, roadmap,
+    sessions, setup, skills,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -29,6 +29,11 @@ pub fn run() {
             parallel::parallel_create,
             parallel::parallel_merge,
             parallel::parallel_remove,
+            sessions::session_attach,
+            history::history_list,
+            history::history_get,
+            history::history_delete,
+            history::usage_summary,
             flow::flow_start,
             flow::flow_stop,
             skills::skills_overview,
