@@ -8,6 +8,7 @@
 import { DEFAULT_LOCALE, LOCALE_KEY, detectLocale, render, type Locale, type Message, type Params } from "./core";
 import common from "./messages/common";
 import files from "./messages/files";
+import forges from "./messages/forges";
 import git from "./messages/git";
 import newProject from "./messages/newProject";
 import onboarding from "./messages/onboarding";
@@ -21,7 +22,7 @@ import shell from "./messages/shell";
 export { LOCALES, type Locale } from "./core";
 
 /** Alle Bereiche. Neue Dateien aus `messages/` hier anhängen. */
-export const modules = [shell, files, palette, onboarding, common, projects, setup, sessions, skills, newProject, git] as const;
+export const modules = [shell, files, palette, onboarding, common, projects, setup, sessions, skills, newProject, git, forges] as const;
 
 const catalogs = {
   de: Object.assign({}, ...modules.map((m) => m.de)) as Record<string, Message>,
