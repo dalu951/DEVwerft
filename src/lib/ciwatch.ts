@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { HarnessKind } from "$lib/harness";
+import { t } from "$lib/i18n/index.svelte";
 import type { CiState, CiStatus } from "$lib/projects.svelte";
 
 export interface CiCheck {
@@ -93,13 +94,8 @@ export function onFixEvent(
   return listen<{ path: string; id: number; event: RepairEvent }>("ci-fix", (e) => handler(e.payload));
 }
 
-export const stepLabel: Record<RepairStep, string> = {
-  branch: "Branch",
-  fix: "Ursache finden und beheben",
-  verify: "Lokal nachprüfen",
-  commit: "Committen",
-  push: "Pushen",
-};
+/** Name eines Schritts in der Sprache der Oberfläche. */
+export const stepLabel = (step: RepairStep) => t(`ciwatch.step.${step}`);
 
 export const STEPS: RepairStep[] = ["branch", "fix", "verify", "commit", "push"];
 

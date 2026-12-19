@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import {
     git,
     kindLabel,
@@ -107,13 +108,13 @@
       const id = await git.commit(repoPath!, message);
       message = "";
       await refresh();
-      notice = `Commit ${id.slice(0, 7)} erstellt.`;
+      notice = t("git.commitCreated", { id: id.slice(0, 7) });
     });
   }
 
   function switchTo(event: Event) {
     const name = (event.target as HTMLSelectElement).value;
-    run(async () => { await git.switchBranch(repoPath!, name); await refresh(); }, `Gewechselt zu ${name}.`);
+    run(async () => { await git.switchBranch(repoPath!, name); await refresh(); }, t("git.switched", { name }));
   }
 
   function createBranch() {
@@ -122,7 +123,7 @@
       await git.createBranch(repoPath!, name, true);
       newBranch = "";
       await refresh();
-    }, `Branch ${name} angelegt.`);
+    }, t("git.branchCreated", { name }));
   }
 
   /** Für Abgleich, Remotes und Konflikte: Aktion ausführen, Meldung zeigen, neu laden. */
@@ -149,7 +150,7 @@
 </script>
 
 <header>
-  <h1>Git</h1>
+  <h1>{t("git.title")}</h1>
 </header>
 
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
@@ -158,24 +159,24 @@
 {#if !info}
   {#if !busy}
     <section class="card empty">
-      <p><strong>Kein Git-Repository</strong></p>
-      <p class="muted">Dieses Projekt ist noch nicht unter Versionskontrolle. Neue Projekte aus „Neues Projekt“ bringen Git gleich mit.</p>
+      <p><strong>{t("git.noRepo")}</strong></p>
+      <p class="muted">{t("git.noRepoText")}</p>
     </section>
   {/if}
 {:else}
   <div class="toolbar">
-    <select aria-label="Branch" onchange={switchTo} disabled={busy || branches.length === 0}>
+    <select aria-label={t("git.branch")} onchange={switchTo} disabled={busy || branches.length === 0}>
       {#each branches as branch}
         <option value={branch.name} selected={branch.is_head}>
           {branch.name}{branch.ahead || branch.behind ? ` (↑${branch.ahead} ↓${branch.behind})` : ""}
         </option>
       {:else}
-        <option>{info.head_branch ?? "kein Branch"}</option>
+        <option>{info.head_branch ?? t("git.noBranch")}</option>
       {/each}
     </select>
-    <input type="text" placeholder="neuer-branch" bind:value={newBranch} aria-label="Neuer Branch" />
-    <button class="secondary" onclick={createBranch} disabled={busy || !newBranch.trim()}>Anlegen</button>
-    <button class="secondary" onclick={() => run(refresh)} disabled={busy}>Aktualisieren</button>
+    <input type="text" placeholder={t("git.newBranchPlaceholder")} bind:value={newBranch} aria-label={t("git.newBranch")} />
+    <button class="secondary" onclick={createBranch} disabled={busy || !newBranch.trim()}>{t("git.create")}</button>
+    <button class="secondary" onclick={() => run(refresh)} disabled={busy}>{t("common.refresh")}</button>
     <span class="path" title={info.root}>{info.root}</span>
   </div>
 
@@ -189,46 +190,46 @@
   <div class="split">
     <section class="card">
       <div class="group-title">
-        <span>Bereitgestellt ({staged.length})</span>
-        {#if staged.length}<button onclick={() => unstage(staged.map((c) => c.path))}>alle zurücknehmen</button>{/if}
+        <span>{t("git.staged", { n: staged.length })}</span>
+        {#if staged.length}<button onclick={() => unstage(staged.map((c) => c.path))}>{t("git.unstageAll")}</button>{/if}
       </div>
       <ul class="files">
         {#each staged as change (change.path)}
           <li class:selected={selected?.path === change.path && selected.staged}>
-            <button class="icon-btn" title="Zurücknehmen" onclick={() => unstage([change.path])}>−</button>
+            <button class="icon-btn" title={t("git.unstage")} onclick={() => unstage([change.path])}>−</button>
             <button class="file-btn" onclick={() => select(change.path, true)}>
               <span class="name">{change.path}</span>
               <span class="kind">{kindLabel[change.staged!]}</span>
             </button>
           </li>
         {:else}
-          <li class="muted">Nichts bereitgestellt</li>
+          <li class="muted">{t("git.nothingStaged")}</li>
         {/each}
       </ul>
 
       <div class="group-title">
-        <span>Änderungen ({unstaged.length})</span>
-        {#if unstaged.length}<button onclick={() => stage(unstaged.map((c) => c.path))}>alle bereitstellen</button>{/if}
+        <span>{t("git.changes", { n: unstaged.length })}</span>
+        {#if unstaged.length}<button onclick={() => stage(unstaged.map((c) => c.path))}>{t("git.stageAll")}</button>{/if}
       </div>
       <ul class="files">
         {#each unstaged as change (change.path)}
           <li class:selected={selected?.path === change.path && !selected.staged}>
-            <button class="icon-btn" title="Bereitstellen" onclick={() => stage([change.path])}>+</button>
+            <button class="icon-btn" title={t("git.stage")} onclick={() => stage([change.path])}>+</button>
             <button class="file-btn" onclick={() => select(change.path, false)}>
               <span class="name">{change.path}</span>
               <span class="kind">{kindLabel[change.unstaged!]}</span>
             </button>
           </li>
         {:else}
-          <li class="muted">Arbeitsverzeichnis sauber</li>
+          <li class="muted">{t("git.clean")}</li>
         {/each}
       </ul>
 
-      <div class="group-title"><span>Commit</span></div>
-      <textarea placeholder="feat: kurze Beschreibung" bind:value={message} aria-label="Commit-Nachricht"></textarea>
+      <div class="group-title"><span>{t("git.commit")}</span></div>
+      <textarea placeholder={t("git.messagePlaceholder")} bind:value={message} aria-label={t("git.messageLabel")}></textarea>
       <p style="margin: 8px 0 0">
         <button class="primary" onclick={commit} disabled={busy || !staged.length || !message.trim() || (syncState?.operation ?? "none") !== "none"}>
-          Commit auf {info.head_branch ?? "HEAD"}
+          {t("git.commitOn", { branch: info.head_branch ?? "HEAD" })}
         </button>
       </p>
     </section>
@@ -236,17 +237,17 @@
     <section class="card" style="padding: 0; overflow: hidden">
       {#if selected}
         <div class="group-title" style="margin: 0; padding: 12px 14px; border-bottom: 1px solid #e4e4e7">
-          <span>{selected.path} · {selected.staged ? "bereitgestellt" : "Arbeitsverzeichnis"}</span>
-          {#if !selectedDeleted}<button onclick={() => openFile()} title="Doppelklick auf eine Zeile springt direkt dorthin">Im Editor öffnen</button>{/if}
+          <span>{selected.path} · {selected.staged ? t("git.stagedShort") : t("git.workdir")}</span>
+          {#if !selectedDeleted}<button onclick={() => openFile()} title={t("git.openInEditorHint")}>{t("git.openInEditor")}</button>{/if}
         </div>
-        <pre class="diff">{#each diffLines as line, index}{#if diffTargets[index] !== null && !selectedDeleted}<button class="diff-line {lineClass(line)}" title="Zeile {diffTargets[index]} im Editor öffnen" ondblclick={() => openFile(diffTargets[index] ?? 1)}>{line || " "}</button>{:else}<span class={lineClass(line)}>{line || " "}</span>{/if}{/each}</pre>
+        <pre class="diff">{#each diffLines as line, index}{#if diffTargets[index] !== null && !selectedDeleted}<button class="diff-line {lineClass(line)}" title={t("git.openLine", { line: diffTargets[index] ?? 1 })} ondblclick={() => openFile(diffTargets[index] ?? 1)}>{line || " "}</button>{:else}<span class={lineClass(line)}>{line || " "}</span>{/if}{/each}</pre>
       {:else}
-        <p class="muted empty">Wähle links eine Datei, um die Änderungen zu sehen.</p>
+        <p class="muted empty">{t("git.pickFile")}</p>
       {/if}
     </section>
   </div>
 
-  <h2>Verlauf</h2>
+  <h2>{t("git.history")}</h2>
   <section class="card" style="padding: 0">
     <ul class="log">
       {#each history as entry (entry.id)}
@@ -256,7 +257,7 @@
           <span class="meta">{entry.author} · {relativeTime(entry.time)}</span>
         </li>
       {:else}
-        <li class="muted">Noch keine Commits</li>
+        <li class="muted">{t("git.noCommits")}</li>
       {/each}
     </ul>
   </section>

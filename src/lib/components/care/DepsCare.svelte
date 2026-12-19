@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { deps, ecosystemLabel, type CiPreview, type ForgeFlavor, type ProjectReport } from "$lib/care";
 
   let { repo }: { repo: string } = $props();
@@ -36,16 +37,16 @@
   }
 
   function update() {
-    run("Aktualisiere …", async () => {
+    run(t("deps.updating"), async () => {
       const outcome = await deps.update(repo);
-      notice = `Auf dem neuen Branch ${outcome.branch} committet (${outcome.files.join(", ")}). Unter „Dienste“ kannst du daraus einen PR machen.`;
+      notice = t("deps.committed", { branch: outcome.branch, files: outcome.files.join(", ") });
       await load();
     });
   }
 
   function changeFlavor(event: Event) {
     const flavor = (event.target as HTMLSelectElement).value as ForgeFlavor;
-    run("Lade …", async () => {
+    run(t("deps.loading"), async () => {
       preview = await deps.ciPreview(repo, flavor);
     });
   }
@@ -53,14 +54,14 @@
   function writeCi() {
     if (!preview) return;
     const flavor = preview.flavor;
-    run("Schreibe …", async () => {
+    run(t("deps.writing"), async () => {
       const path = await deps.ciWrite(repo, flavor);
-      notice = `${path} angelegt. Committe die Datei, dann übernimmt deine CI die wöchentlichen Updates.`;
+      notice = t("deps.ciWritten", { path });
       preview = await deps.ciPreview(repo, flavor);
     });
   }
 
-  run("Prüfe Abhängigkeiten …", load);
+  run(t("deps.checking"), load);
 </script>
 
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
@@ -69,29 +70,29 @@
 <section class="card summary">
   <div>
     {#if !loaded}
-      <strong>{working ?? "Prüfe …"}</strong>
-      <p class="muted">Die Paketwerkzeuge des Projekts fragen ihre Verzeichnisse ab.</p>
+      <strong>{working ?? t("deps.checkingShort")}</strong>
+      <p class="muted">{t("deps.asking")}</p>
     {:else if reports.length === 0}
-      <strong>Keine Paketverwaltung gefunden</strong>
-      <p class="muted">Devwerft erkennt Cargo, npm, pnpm, Yarn, Go, Python, Composer und Bundler.</p>
+      <strong>{t("deps.noManager")}</strong>
+      <p class="muted">{t("deps.supported")}</p>
     {:else if compatible === 0}
-      <strong>Alles aktuell</strong>
+      <strong>{t("deps.upToDate")}</strong>
       <p class="muted">
-        {#if major}{major} {major === 1 ? "Paket hat" : "Pakete haben"} eine neue Hauptversion, die bewusst angehoben werden muss.
-        {:else}Keine neueren Versionen für die lokal geprüften Projekte.{/if}
+        {#if major}{t("deps.major", { count: major })}
+        {:else}{t("deps.noNewer")}{/if}
       </p>
     {:else}
-      <strong>{compatible} {compatible === 1 ? "Aktualisierung" : "Aktualisierungen"} im erlaubten Bereich</strong>
+      <strong>{t("deps.compatible", { count: compatible })}</strong>
       <p class="muted">
-        {#if major}{major} {major === 1 ? "Paket hat" : "Pakete haben"} eine neue Hauptversion, die bewusst angehoben werden muss. {/if}
-        Aktualisieren legt einen eigenen Branch mit einem Commit an, dein aktueller Stand bleibt unberührt.
+        {#if major}{t("deps.major", { count: major })} {/if}
+        {t("deps.ownBranch")}
       </p>
     {/if}
   </div>
   <div class="summary-actions">
-    <button class="secondary" onclick={() => run("Prüfe Abhängigkeiten …", load)} disabled={busy}>Neu prüfen</button>
+    <button class="secondary" onclick={() => run(t("deps.checking"), load)} disabled={busy}>{t("care.recheck")}</button>
     <button class="primary" onclick={update} disabled={busy || compatible === 0}>
-      {working === "Aktualisiere …" ? working : "Sicher aktualisieren"}
+      {working === t("deps.updating") ? working : t("deps.safeUpdate")}
     </button>
   </div>
 </section>
@@ -101,10 +102,10 @@
   {#if report.error}
     <div class="notice error">{report.error}</div>
   {:else if report.outdated.length === 0}
-    <p class="muted">Aktuell.</p>
+    <p class="muted">{t("deps.current")}</p>
   {:else}
     <table class="deps">
-      <thead><tr><th>Paket</th><th>Installiert</th><th>Verfügbar</th><th>Art</th></tr></thead>
+      <thead><tr><th>{t("deps.colPackage")}</th><th>{t("deps.colInstalled")}</th><th>{t("deps.colAvailable")}</th><th>{t("deps.colKind")}</th></tr></thead>
       <tbody>
         {#each report.outdated as o (o.name + o.kind)}
           <tr>
@@ -112,8 +113,8 @@
             <td class="mono">{o.current}</td>
             <td class="mono">{o.target}</td>
             <td>
-              {#if o.kind === "compatible"}<span class="ui-badge ui-ok">im erlaubten Bereich</span>
-              {:else}<span class="ui-badge ui-warn">neue Hauptversion</span>{/if}
+              {#if o.kind === "compatible"}<span class="ui-badge ui-ok">{t("deps.inRange")}</span>
+              {:else}<span class="ui-badge ui-warn">{t("deps.newMajor")}</span>{/if}
             </td>
           </tr>
         {/each}
@@ -124,18 +125,18 @@
 
 {#if ciOnly.length}
   <p class="muted ci-only">
-    {ciOnly.map((r) => ecosystemLabel[r.project.ecosystem]).join(", ")}: werden über die CI aktualisiert (siehe unten).
+    {t("deps.viaCi", { names: ciOnly.map((r) => ecosystemLabel[r.project.ecosystem]).join(", ") })}
   </p>
 {/if}
 
 {#if preview}
-  <h2>Automatisch über deine CI</h2>
+  <h2>{t("deps.ciTitle")}</h2>
   <section class="card">
     <div class="ci-head">
       <p class="muted">
-        Einmal einrichten, danach schlägt dein Git-Dienst jede Woche gebündelte Updates als PR vor. Devwerft selbst muss dafür nicht laufen.
+        {t("deps.ciText")}
       </p>
-      <select aria-label="Git-Dienst" onchange={changeFlavor} value={preview.flavor} disabled={busy}>
+      <select aria-label={t("deps.forge")} onchange={changeFlavor} value={preview.flavor} disabled={busy}>
         <option value="git-hub">GitHub (Dependabot)</option>
         <option value="other">Gitea, Forgejo, GitLab, Bitbucket (Renovate)</option>
       </select>
@@ -143,11 +144,11 @@
     <div class="file-head mono">{preview.file.path}</div>
     <pre class="ci">{preview.file.content}</pre>
     <div class="summary-actions" style="justify-content: flex-end; margin-top: 12px">
-      {#if preview.exists}<span class="muted">Diese Datei gibt es im Repository schon.</span>{/if}
-      <button class="primary" onclick={writeCi} disabled={busy || preview.exists}>Datei anlegen</button>
+      {#if preview.exists}<span class="muted">{t("deps.exists")}</span>{/if}
+      <button class="primary" onclick={writeCi} disabled={busy || preview.exists}>{t("deps.createFile")}</button>
     </div>
     {#if preview.flavor === "other"}
-      <p class="muted small">Renovate läuft als Bot bei deinem Dienst oder als geplanter Job in deiner CI.</p>
+      <p class="muted small">{t("deps.renovate")}</p>
     {/if}
   </section>
 {/if}

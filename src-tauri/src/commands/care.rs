@@ -27,7 +27,7 @@ pub struct BranchReport {
     pub candidates: Vec<BranchCleanup>,
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
@@ -268,7 +268,7 @@ pub async fn care_security_ci_write(repo: String, system: CiSystem) -> Result<St
 }
 
 /// Heutiges Datum (UTC) als `JJJJ-MM-TT`, ohne zusätzliche Abhängigkeit.
-fn today() -> String {
+pub(crate) fn today() -> String {
     let days = now().div_euclid(86_400);
     // Algorithmus „civil_from_days“ von Howard Hinnant.
     let z = days + 719_468;
@@ -350,6 +350,15 @@ pub(crate) fn remote_account(
     })?;
     let token = store.token(account).map_err(|e| e.to_string())?;
     Ok((account.clone(), token, path))
+}
+
+/// Zugangsdaten für einen Push über HTTPS; bei SSH greifen die Schlüssel des Nutzers.
+pub(crate) fn https_auth(account: &Account, token: &str, url: &str) -> Option<GitAuth> {
+    let https = url.starts_with("https://") || url.starts_with("http://");
+    https.then(|| {
+        let login = account.id.rsplit('/').next().unwrap_or_default();
+        GitAuth::for_account(account.kind, login, token)
+    })
 }
 
 async fn with_remote_forge<T, F>(app: AppHandle, repo: String, work: F) -> Result<T, String>
@@ -455,14 +464,9 @@ pub async fn care_release_publish(app: AppHandle, repo: String) -> Result<Publis
             .ok_or_else(|| "Das Repository hat kein Remote „origin“.".to_string())?;
 
         let account = remote_account(&file, &repo).ok();
-        let https = url.starts_with("https://") || url.starts_with("http://");
-        let auth = match (&account, https) {
-            (Some((account, token, _)), true) => {
-                let login = account.id.rsplit('/').next().unwrap_or_default();
-                Some(GitAuth::for_account(account.kind, login, token))
-            }
-            _ => None,
-        };
+        let auth = account
+            .as_ref()
+            .and_then(|(account, token, _)| https_auth(account, token, &url));
         push_release(
             &SystemGit,
             &info.root,

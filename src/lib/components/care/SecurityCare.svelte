@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { security, severityLabel, type CiSystem, type SecurityCiPreview, type SecurityReport } from "$lib/care";
 
   let { repo }: { repo: string } = $props();
@@ -39,7 +40,7 @@
     const system = preview.system;
     run(async () => {
       const path = await security.ciWrite(repo, system);
-      notice = `${path} angelegt. Committe die Datei, dann prüft deine CI jeden PR und einmal pro Woche.`;
+      notice = t("security.ciWritten", { path });
       preview = await security.ciPreview(repo, system);
     });
   }
@@ -53,49 +54,49 @@
 <section class="card summary">
   <div>
     {#if !report}
-      <strong>Prüfe …</strong>
-      <p class="muted">Abhängigkeiten werden mit der offenen Schwachstellen-Datenbank abgeglichen, der Code nach Zugangsdaten durchsucht.</p>
+      <strong>{t("security.checking")}</strong>
+      <p class="muted">{t("security.checkingText")}</p>
     {:else if problems === 0}
-      <strong>Keine bekannten Probleme</strong>
-      <p class="muted">{report.packages} Pakete geprüft, keine Zugangsdaten in versionierten Dateien gefunden.</p>
+      <strong>{t("security.none")}</strong>
+      <p class="muted">{t("security.noneText", { n: report.packages })}</p>
     {:else}
       <strong>
-        {#if report.vulnerabilities.length}{report.vulnerabilities.length} {report.vulnerabilities.length === 1 ? "Schwachstelle" : "Schwachstellen"}{/if}
+        {#if report.vulnerabilities.length}{t("security.vulns", { count: report.vulnerabilities.length })}{/if}
         {#if report.vulnerabilities.length && report.secrets.length} · {/if}
-        {#if report.secrets.length}{report.secrets.length} {report.secrets.length === 1 ? "mögliche Zugangsdaten" : "mögliche Zugangsdaten"}{/if}
+        {#if report.secrets.length}{t("security.secrets", { count: report.secrets.length })}{/if}
       </strong>
-      <p class="muted">{report.packages} Pakete geprüft. An osv.dev gehen nur Paketnamen und Versionen, nie dein Code.</p>
+      <p class="muted">{t("security.checked", { n: report.packages })}</p>
     {/if}
   </div>
-  <button class="secondary" onclick={() => run(load)} disabled={busy}>{busy && !report ? "Prüfe …" : "Neu prüfen"}</button>
+  <button class="secondary" onclick={() => run(load)} disabled={busy}>{busy && !report ? t("security.checking") : t("care.recheck")}</button>
 </section>
 
 {#if report?.database_error}
-  <div class="notice error" style="margin-top: 12px">Die Schwachstellen-Datenbank war nicht erreichbar ({report.database_error}). Die Suche nach Zugangsdaten lief trotzdem.</div>
+  <div class="notice error" style="margin-top: 12px">{t("security.dbError", { error: report.database_error })}</div>
 {/if}
 
 {#if report && report.vulnerabilities.length}
-  <h2>Schwachstellen in Abhängigkeiten</h2>
+  <h2>{t("security.vulnTitle")}</h2>
   <table class="sec vuln">
-    <thead><tr><th>Schwere</th><th>Paket</th><th>Problem</th><th>Behoben in</th></tr></thead>
+    <thead><tr><th>{t("security.colSeverity")}</th><th>{t("security.colPackage")}</th><th>{t("security.colProblem")}</th><th>{t("security.colFixed")}</th></tr></thead>
     <tbody>
       {#each report.vulnerabilities as v (v.id + v.package + v.version)}
         <tr>
           <td><span class="ui-badge {severityLabel[v.severity][1]}">{severityLabel[v.severity][0]}</span></td>
           <td><div class="mono">{v.package} {v.version}</div><div class="hint">{v.file}</div></td>
           <td><div>{v.summary || v.id}</div><div class="hint mono">{[v.id, ...v.aliases].slice(0, 2).join(" · ")}</div></td>
-          <td class="mono">{v.fixed ?? "noch offen"}</td>
+          <td class="mono">{v.fixed ?? t("security.open")}</td>
         </tr>
       {/each}
     </tbody>
   </table>
-  <p class="muted small">Behobene Versionen im erlaubten Bereich holt „Abhängigkeiten → Sicher aktualisieren“.</p>
+  <p class="muted small">{t("security.fixHint")}</p>
 {/if}
 
 {#if report && report.secrets.length}
-  <h2>Zugangsdaten im Code</h2>
+  <h2>{t("security.secretsTitle")}</h2>
   <table class="sec leak">
-    <thead><tr><th>Datei</th><th>Art</th><th>Fundstelle</th></tr></thead>
+    <thead><tr><th>{t("security.colFile")}</th><th>{t("security.colKind")}</th><th>{t("security.colMatch")}</th></tr></thead>
     <tbody>
       {#each report.secrets as s (s.file + s.line)}
         <tr>
@@ -107,15 +108,15 @@
     </tbody>
   </table>
   <p class="muted small">
-    Echte Schlüssel sofort beim Anbieter sperren und neu erzeugen, dann aus dem Code entfernen. Ein Fehlalarm lässt sich mit dem Kommentar <span class="mono">devwerft:ignore</span> in der Zeile ausblenden.
+    {t("security.secretsHint", { marker: "devwerft:ignore" })}
   </p>
 {/if}
 
 {#if preview}
-  <h2>Automatisch über deine CI</h2>
+  <h2>{t("deps.ciTitle")}</h2>
   <section class="card">
     <div class="ci-head">
-      <p class="muted">Prüft jeden PR und einmal pro Woche den ganzen Verlauf, auch ohne laufendes Devwerft.</p>
+      <p class="muted">{t("security.ciText")}</p>
       <select aria-label="CI-System" onchange={changeSystem} value={preview.system} disabled={busy}>
         <option value="actions">GitHub, Gitea, Forgejo (Actions)</option>
         <option value="git-lab">GitLab CI</option>
@@ -124,8 +125,8 @@
     <div class="file-head mono">{preview.file.path}</div>
     <pre class="ci">{preview.file.content}</pre>
     <div class="row-end">
-      {#if preview.exists}<span class="muted">Diese Datei gibt es im Repository schon.</span>{/if}
-      <button class="primary" onclick={writeCi} disabled={busy || preview.exists}>Datei anlegen</button>
+      {#if preview.exists}<span class="muted">{t("deps.exists")}</span>{/if}
+      <button class="primary" onclick={writeCi} disabled={busy || preview.exists}>{t("deps.createFile")}</button>
     </div>
   </section>
 {/if}

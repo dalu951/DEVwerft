@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { relativeTime, sync, type BranchInfo, type PullMode, type SyncOutcome, type SyncState } from "$lib/git";
 
   // Abgleich des aktuellen Branches: holen, pullen, pushen, Merge und Rebase.
@@ -33,11 +34,11 @@
   function describe(outcome: SyncOutcome, what: string): string | void {
     switch (outcome.outcome) {
       case "up-to-date":
-        return "Schon auf dem neuesten Stand.";
+        return t("sync.upToDate");
       case "conflicts":
         return;
       case "done":
-        return `${what} abgeschlossen.`;
+        return t("sync.done", { what });
     }
   }
 
@@ -46,52 +47,52 @@
     localStorage.setItem(MODE_KEY, value);
   }
 
-  const fetch = () => run(async () => { await sync.fetch(repo); return "Neue Commits geholt."; });
+  const fetch = () => run(async () => { await sync.fetch(repo); return t("sync.fetched"); });
   const pull = () => run(async () => describe(await sync.pull(repo, mode), "Pull"));
-  const push = () => run(async () => `Übertragen nach ${await sync.push(repo)}.`);
+  const push = () => run(async () => t("sync.pushed", { target: await sync.push(repo) }));
   const merge = () => run(async () => describe(await sync.merge(repo, target), "Merge"));
   const rebase = () => run(async () => describe(await sync.rebase(repo, target), "Rebase"));
 </script>
 
-<section class="card sync" aria-label="Abgleich">
+<section class="card sync" aria-label={t("sync.label")}>
   <div class="status">
-    <strong>{status.branch ?? "kein Branch"}</strong>
+    <strong>{status.branch ?? t("sync.noBranch")}</strong>
     {#if status.upstream}
-      <span class="muted">folgt {status.upstream}</span>
-      <span class="count" class:zero={!status.ahead} title="Commits, die nur hier liegen">↑ {status.ahead}</span>
-      <span class="count" class:zero={!status.behind} title="Commits, die nur auf dem Server liegen">↓ {status.behind}</span>
+      <span class="muted">{t("sync.tracks", { upstream: status.upstream })}</span>
+      <span class="count" class:zero={!status.ahead} title={t("sync.aheadHint")}>↑ {status.ahead}</span>
+      <span class="count" class:zero={!status.behind} title={t("sync.behindHint")}>↓ {status.behind}</span>
       <span class="muted small">
-        {status.last_fetch ? `zuletzt geholt ${relativeTime(status.last_fetch)}` : "noch nie geholt"}
+        {status.last_fetch ? t("sync.lastFetch", { when: relativeTime(status.last_fetch) }) : t("sync.neverFetched")}
       </span>
     {:else if status.remote}
-      <span class="muted">noch nicht bei {status.remote}</span>
+      <span class="muted">{t("sync.notOn", { remote: status.remote })}</span>
     {:else}
-      <span class="muted">kein Remote eingetragen</span>
+      <span class="muted">{t("sync.noRemote")}</span>
     {/if}
   </div>
   <div class="actions">
-    <button class="secondary" onclick={fetch} disabled={busy || blocked || !status.remote}>Holen</button>
+    <button class="secondary" onclick={fetch} disabled={busy || blocked || !status.remote}>{t("sync.fetch")}</button>
     <div class="group" role="group" aria-label="Pull">
       <button class="secondary" onclick={pull} disabled={busy || blocked || !status.upstream}>
         Pull{status.behind ? ` (${status.behind})` : ""}
       </button>
-      <select aria-label="Pull-Art" value={mode} onchange={(e) => setMode((e.target as HTMLSelectElement).value as PullMode)}>
-        <option value="rebase">mit Rebase</option>
-        <option value="merge">mit Merge</option>
+      <select aria-label={t("sync.pullMode")} value={mode} onchange={(e) => setMode((e.target as HTMLSelectElement).value as PullMode)}>
+        <option value="rebase">{t("sync.withRebase")}</option>
+        <option value="merge">{t("sync.withMerge")}</option>
       </select>
     </div>
     <button class="primary" onclick={push} disabled={busy || blocked || !status.remote || !status.branch}>
-      {status.upstream ? `Push${status.ahead ? ` (${status.ahead})` : ""}` : "Veröffentlichen"}
+      {status.upstream ? `Push${status.ahead ? ` (${status.ahead})` : ""}` : t("sync.publish")}
     </button>
   </div>
   {#if targets.length}
     <div class="integrate">
-      <span class="muted small">Einarbeiten von</span>
-      <select aria-label="Branch zum Einarbeiten" bind:value={target}>
+      <span class="muted small">{t("sync.integrateFrom")}</span>
+      <select aria-label={t("sync.integrateLabel")} bind:value={target}>
         {#each targets as name}<option value={name}>{name}</option>{/each}
       </select>
-      <button class="secondary" onclick={merge} disabled={busy || blocked || !target}>Merge in {status.branch ?? "HEAD"}</button>
-      <button class="secondary" onclick={rebase} disabled={busy || blocked || !target}>Rebase darauf</button>
+      <button class="secondary" onclick={merge} disabled={busy || blocked || !target}>{t("sync.mergeInto", { branch: status.branch ?? "HEAD" })}</button>
+      <button class="secondary" onclick={rebase} disabled={busy || blocked || !target}>{t("sync.rebaseOnto")}</button>
     </div>
   {/if}
 </section>

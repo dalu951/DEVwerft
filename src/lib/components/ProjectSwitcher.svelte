@@ -1,5 +1,6 @@
 <script lang="ts">
   import { belongsTo, workspace, type RunningAgent } from "$lib/projects.svelte";
+  import { t } from "$lib/i18n/index.svelte";
 
   let { agents = [], onNewProject }: { agents?: RunningAgent[]; onNewProject: () => void } = $props();
 
@@ -58,27 +59,27 @@
     aria-haspopup="listbox"
     aria-expanded={openList}
     onclick={() => (openList = !openList)}
-    title={workspace.active?.path ?? "Kein Projekt gewählt"}
+    title={workspace.active?.path ?? t("switcher.none")}
   >
     <span class="avatar" aria-hidden="true">{(workspace.active?.name ?? "+").slice(0, 1).toUpperCase()}</span>
     <span class="label">
-      <span class="caption">Projekt</span>
-      <span class="name">{workspace.active?.name ?? "Projekt wählen"}</span>
+      <span class="caption">{t("switcher.caption")}</span>
+      <span class="name">{workspace.active?.name ?? t("switcher.choose")}</span>
     </span>
     <span class="chevron" aria-hidden="true">▾</span>
   </button>
 
   {#if openList}
-    <div class="popover" role="listbox" aria-label="Projekte">
+    <div class="popover" role="listbox" aria-label={t("switcher.list")}>
       {#each workspace.projects as project (project.id)}
         {@const busy = busyIn(project.path)}
         <div class="item" class:selected={project.id === workspace.activeId}>
           {#if confirmRemove === project.id}
             <div class="confirm">
-              <span>Aus der Liste entfernen? Der Ordner bleibt erhalten.</span>
+              <span>{t("switcher.confirmRemove")}</span>
               <div class="confirm-actions">
-                <button class="link" onclick={() => (confirmRemove = null)}>Abbrechen</button>
-                <button class="link danger" onclick={() => { confirmRemove = null; act(() => workspace.remove(project.id)); }}>Entfernen</button>
+                <button class="link" onclick={() => (confirmRemove = null)}>{t("common.cancel")}</button>
+                <button class="link danger" onclick={() => { confirmRemove = null; act(() => workspace.remove(project.id)); }}>{t("common.remove")}</button>
               </div>
             </div>
           {:else}
@@ -93,22 +94,22 @@
               <span class="text">
                 <span class="name">
                   {project.name}
-                  {#if project.kind === "game"}<span class="tag">Spiel</span>{/if}
-                  {#if project.missing}<span class="tag warn">Ordner fehlt</span>{/if}
+                  {#if project.kind === "game"}<span class="tag">{t("common.game")}</span>{/if}
+                  {#if project.missing}<span class="tag warn">{t("switcher.missing")}</span>{/if}
                 </span>
                 <span class="path">{project.path}</span>
               </span>
-              {#if busy}<span class="dot" title="{busy} Agent(en) arbeiten hier"></span>{/if}
+              {#if busy}<span class="dot" title={t("switcher.busy", { count: busy })}></span>{/if}
             </button>
-            <button class="remove" title="Aus der Liste entfernen" aria-label="{project.name} aus der Liste entfernen" onclick={() => (confirmRemove = project.id)}>×</button>
+            <button class="remove" title={t("switcher.removeTitle")} aria-label={t("switcher.removeLabel", { name: project.name })} onclick={() => (confirmRemove = project.id)}>×</button>
           {/if}
         </div>
       {:else}
-        <p class="empty-list">Noch keine Projekte.</p>
+        <p class="empty-list">{t("switcher.empty")}</p>
       {/each}
       <div class="actions">
-        <button class="action" onclick={addFolder}>＋ Vorhandenen Ordner hinzufügen …</button>
-        <button class="action" onclick={newProject}>✦ Neues Projekt anlegen …</button>
+        <button class="action" onclick={addFolder}>{t("switcher.addFolder")}</button>
+        <button class="action" onclick={newProject}>{t("switcher.newProject")}</button>
       </div>
     </div>
   {/if}

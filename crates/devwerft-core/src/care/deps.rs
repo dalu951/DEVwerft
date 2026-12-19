@@ -130,35 +130,7 @@ pub fn update_all<R: DirRunner>(
         .ok_or_else(|| GitError::Git("Kein aktueller Branch (losgelöster HEAD)".into()))?;
 
     repo.create_branch(branch, true)?;
-    let result = (|| {
-        for project in projects.iter().filter(|p| p.ecosystem.local_support()) {
-            let dir = root.join(&project.dir);
-            match project.ecosystem {
-                Ecosystem::Cargo => run(runner, &dir, "cargo", &["update"], false)?,
-                Ecosystem::Npm => run(runner, &dir, "npm", &["update"], false)?,
-                Ecosystem::Pnpm => run(runner, &dir, "pnpm", &["update"], false)?,
-                Ecosystem::Go => {
-                    run(runner, &dir, "go", &["get", "-u", "./..."], false)?;
-                    run(runner, &dir, "go", &["mod", "tidy"], false)?
-                }
-                _ => continue,
-            };
-        }
-        let files: Vec<String> = repo
-            .status()?
-            .into_iter()
-            .map(|c| c.path)
-            .filter(|p| !before.contains(p))
-            .collect();
-        if files.is_empty() {
-            return Err(DepsError::NothingToUpdate);
-        }
-        repo.stage(&files.iter().map(String::as_str).collect::<Vec<_>>())?;
-        let commit =
-            repo.commit("chore(deps): Abhängigkeiten im erlaubten Bereich aktualisieren")?;
-        Ok((commit, files))
-    })();
-
+    let result = commit_updates(repo, projects, &before, runner);
     match result {
         Ok((commit, files)) => Ok(UpdateOutcome {
             branch: branch.to_string(),
@@ -179,6 +151,43 @@ pub fn update_all<R: DirRunner>(
             Err(err)
         }
     }
+}
+
+/// Aktualisiert alle lokal unterstützten Projekte auf dem aktuellen Branch und
+/// committet die geänderten Dateien. `before` sind Pfade, die schon vorher
+/// geändert oder unversioniert waren und nicht in den Commit gehören.
+pub fn commit_updates<R: DirRunner>(
+    repo: &Repo,
+    projects: &[Project],
+    before: &[String],
+    runner: &R,
+) -> Result<(String, Vec<String>), DepsError> {
+    let root = repo.info()?.root;
+    for project in projects.iter().filter(|p| p.ecosystem.local_support()) {
+        let dir = root.join(&project.dir);
+        match project.ecosystem {
+            Ecosystem::Cargo => run(runner, &dir, "cargo", &["update"], false)?,
+            Ecosystem::Npm => run(runner, &dir, "npm", &["update"], false)?,
+            Ecosystem::Pnpm => run(runner, &dir, "pnpm", &["update"], false)?,
+            Ecosystem::Go => {
+                run(runner, &dir, "go", &["get", "-u", "./..."], false)?;
+                run(runner, &dir, "go", &["mod", "tidy"], false)?
+            }
+            _ => continue,
+        };
+    }
+    let files: Vec<String> = repo
+        .status()?
+        .into_iter()
+        .map(|c| c.path)
+        .filter(|p| !before.contains(p))
+        .collect();
+    if files.is_empty() {
+        return Err(DepsError::NothingToUpdate);
+    }
+    repo.stage(&files.iter().map(String::as_str).collect::<Vec<_>>())?;
+    let commit = repo.commit("chore(deps): Abhängigkeiten im erlaubten Bereich aktualisieren")?;
+    Ok((commit, files))
 }
 
 fn run<R: DirRunner>(

@@ -1,28 +1,55 @@
 mod commands;
 
+use tauri::Manager;
+
 use commands::{
-    care, ecc, files, flow, forge, git, git_sync, history, link, models, parallel, project,
-    projects, review, roadmap, sessions, setup, skills,
+    autopilot, care, ecc, evals, files, flow, forge, git, git_sync, history, ideas, learn, link,
+    mcp, models, parallel, project, projects, review, roadmap, sessions, setup, skills,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let processes = link::SessionMap::default();
     tauri::Builder::default()
+        // Muss als Erstes kommen: Ein zweiter Start holt das laufende Fenster
+        // nach vorn, auch wenn der Infobereich kein Symbol zeigen kann.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            autopilot::show_main(app);
+        }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--hidden"]),
+        ))
+        .manage(autopilot::Autopilot::default())
         .manage(sessions::Sessions::new(std::sync::Arc::clone(&processes)))
         .manage(flow::Flows::default())
+        .manage(evals::Evals::default())
         .manage(std::sync::Arc::new(link::SessionFeed::new(processes)))
         .manage(link::Link::default())
         .manage(std::sync::Arc::new(projects::Agents::default()))
         .manage(std::sync::Arc::new(commands::ciwatch::CiWatch::default()))
         .manage(std::sync::Arc::new(review::Reviews::default()))
+        .manage(ideas::Ideas::default())
         .setup(|app| {
             link::start_if_paired(app.handle());
             commands::ciwatch::start(app.handle());
             review::start_watcher(app.handle());
+            ideas::start_watcher(app.handle());
+            // Ohne Infobereich (z. B. fehlende Bibliothek) läuft alles andere weiter.
+            if let Err(err) = autopilot::create_tray(app.handle()) {
+                eprintln!("Kein Symbol im Infobereich: {err}");
+            }
+            if autopilot::started_hidden()
+                && let Some(window) = app.get_webview_window("main")
+            {
+                let _ = window.hide();
+            }
+            autopilot::start_scheduler(app.handle());
             Ok(())
         })
+        .on_window_event(autopilot::on_window_event)
         .invoke_handler(tauri::generate_handler![
             ecc::ecc_status,
             setup::harnesses,
@@ -111,6 +138,16 @@ pub fn run() {
             roadmap::roadmap_task_started,
             roadmap::roadmap_task_finished,
             roadmap::roadmap_task_blocked,
+            learn::learning_overview,
+            learn::learning_set_enabled,
+            learn::learning_adopt,
+            learn::learning_remove_rule,
+            learn::learning_dismiss,
+            learn::learning_share,
+            mcp::mcp_overview,
+            mcp::mcp_add_catalog,
+            mcp::mcp_add_custom,
+            mcp::mcp_remove,
             link::link_status,
             link::link_pair,
             link::link_cancel_pairing,
@@ -121,6 +158,18 @@ pub fn run() {
             models::models_use_for,
             models::models_probe,
             models::models_usage,
+            evals::evals_tasks,
+            evals::evals_history,
+            evals::evals_load,
+            evals::evals_remove,
+            evals::evals_running,
+            evals::evals_stop,
+            evals::evals_start,
+            autopilot::autopilot_status,
+            autopilot::autopilot_save,
+            autopilot::autopilot_global,
+            autopilot::autopilot_set_global,
+            autopilot::autopilot_run_now,
             care::care_branches,
             care::care_delete_branches,
             care::care_restore_branches,
@@ -160,6 +209,12 @@ pub fn run() {
             commands::ciwatch::ci_fix_start,
             commands::ciwatch::ci_fix_stop,
             commands::ciwatch::ci_fix_dismiss,
+            ideas::ideas_list,
+            ideas::ideas_search,
+            ideas::ideas_set_status,
+            ideas::ideas_adopt,
+            ideas::ideas_settings,
+            ideas::ideas_save_settings,
         ])
         .run(tauri::generate_context!())
         .expect("Devwerft konnte nicht gestartet werden");

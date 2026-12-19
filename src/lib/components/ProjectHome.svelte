@@ -5,6 +5,8 @@
   import { kindForm, kindName } from "$lib/forge";
   import { relativeTime } from "$lib/git";
   import { fmt } from "$lib/roadmap";
+  import { byStatus, ideasApi, kindLabel, type Idea } from "$lib/ideas";
+  import { t } from "$lib/i18n/index.svelte";
   import {
     ciLabel,
     projectApi,
@@ -16,6 +18,7 @@
     type RemoteOverview,
     type RunningAgent,
     type Section,
+    type StageForecast,
   } from "$lib/projects.svelte";
 
   let {
@@ -32,6 +35,8 @@
   let editing = $state(false);
   let newName = $state("");
   let copied = $state<string | null>(null);
+  let ideas = $state<Idea[] | null>(null);
+  let ideasSearching = $state(false);
 
   const roadmap = $derived(local?.roadmap ?? null);
   const git = $derived(local?.git ?? null);
@@ -58,6 +63,16 @@
     }
   }
 
+  async function loadIdeas() {
+    try {
+      const out = await ideasApi.list(project.path);
+      ideas = byStatus(out.ideas, "new");
+      ideasSearching = out.searching;
+    } catch {
+      ideas = [];
+    }
+  }
+
   async function loadRemote() {
     loadingRemote = true;
     try {
@@ -72,12 +87,16 @@
   function refresh() {
     loadLocal();
     loadRemote();
+    loadIdeas();
   }
 
   // Lokales alle 30 s, der Dienst seltener, damit keine Rate-Limits drohen.
   $effect(() => {
     refresh();
-    const fast = setInterval(loadLocal, 30_000);
+    const fast = setInterval(() => {
+      loadLocal();
+      loadIdeas();
+    }, 30_000);
     const slow = setInterval(loadRemote, 120_000);
     return () => {
       clearInterval(fast);
@@ -124,9 +143,10 @@
   const ciClass = (state: string) =>
     state === "success" ? "ui-ok" : state === "failure" ? "ui-err" : state === "pending" ? "ui-warn" : "ui-neutral";
   const severityClass = (s: string) => (s === "critical" ? "ui-err" : s === "warning" ? "ui-warn" : "ui-neutral");
-  const severityLabel = (s: string) => (s === "critical" ? "Dringend" : s === "warning" ? "Achtung" : "Hinweis");
-  const agentKind: Record<string, string> = { flow: "Feature", session: "Sitzung", "ci-fix": "CI-Reparatur", review: "PR-Prüfung" };
-  const healthLabel: Record<string, string> = { on_track: "im Plan", tight: "knapp", late: "verspätet", open: "ohne Termin" };
+  const severityLabel = (s: string) =>
+    t(s === "critical" ? "home.care.critical" : s === "warning" ? "home.care.warning" : "home.care.info");
+  const healthLabel = (h: StageForecast["health"]) => t(`home.health.${h}`);
+  const agentKind = (kind: string) => t(kind === "flow" ? "home.agents.feature" : kind === "ideas" ? "home.agents.ideas" : kind === "roadmap" ? "home.agents.roadmap" : kind === "ci-fix" ? "home.agents.ciFix" : kind === "review" ? "home.agents.review" : "home.agents.session");
 </script>
 
 <header class="head">
@@ -136,155 +156,182 @@
       <input
         class="ui-input rename"
         bind:value={newName}
-        aria-label="Projektname"
+        aria-label={t("home.nameLabel")}
         autofocus
         onkeydown={(e) => { if (e.key === "Enter") saveName(); if (e.key === "Escape") editing = false; }}
         onblur={saveName}
       />
     {:else}
       <h1>{project.name}</h1>
-      <button class="icon" title="Umbenennen" aria-label="Projekt umbenennen" onclick={startRename}>✎</button>
-      {#if project.kind === "game"}<span class="ui-badge ui-neutral">Spiel</span>{/if}
+      <button class="icon" title={t("home.rename")} aria-label={t("home.renameLabel")} onclick={startRename}>✎</button>
+      {#if project.kind === "game"}<span class="ui-badge ui-neutral">{t("common.game")}</span>{/if}
     {/if}
   </div>
   <button class="ui-btn" onclick={refresh} disabled={loadingLocal || loadingRemote}>
-    {loadingLocal || loadingRemote ? "Lädt …" : "Aktualisieren"}
+    {loadingLocal || loadingRemote ? t("common.loading") : t("common.refresh")}
   </button>
 </header>
 <p class="ui-muted path" title={project.path}>{project.path}</p>
 
 {#if project.missing}
-  <div class="notice error" role="alert">Der Projektordner ist nicht mehr da. Wurde er verschoben? Entferne das Projekt in der Projektliste und füge den neuen Ort hinzu.</div>
+  <div class="notice error" role="alert">{t("home.missing")}</div>
 {/if}
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 
-<section class="tiles" aria-label="Kennzahlen">
+<section class="tiles" aria-label={t("home.metrics")}>
   <button class="tile" onclick={() => onNavigate("Roadmap")}>
-    <span class="tile-label">Roadmap</span>
+    <span class="tile-label">{t("home.tile.roadmap")}</span>
     <span class="tile-value">{roadmap ? `${percent} %` : "–"}</span>
-    <span class="tile-sub">{roadmap ? `${roadmap.tasks_done} von ${roadmap.tasks_total} Aufgaben` : "noch nicht geplant"}</span>
+    <span class="tile-sub">{roadmap ? t("home.tile.tasks", { done: roadmap.tasks_done, total: roadmap.tasks_total }) : t("home.tile.notPlanned")}</span>
   </button>
   <button class="tile" onclick={() => onNavigate("Sitzungen")}>
-    <span class="tile-label">Agenten</span>
+    <span class="tile-label">{t("home.tile.agents")}</span>
     <span class="tile-value">{agents.length}</span>
-    <span class="tile-sub">{agents.length ? "arbeiten gerade" : "alle ruhig"}</span>
+    <span class="tile-sub">{agents.length ? t("home.tile.working") : t("home.tile.idle")}</span>
   </button>
   <button class="tile" onclick={() => onNavigate("Dienste")}>
-    <span class="tile-label">Offene {prShort}s</span>
+    <span class="tile-label">{t("home.tile.openPrs", { pr: prShort })}</span>
     <span class="tile-value">{remote?.kind ? remote.pull_requests.length : "–"}</span>
-    <span class="tile-sub">{remote?.kind ? kindName[remote.kind] : remote ? "kein Dienst verbunden" : "lädt …"}</span>
+    <span class="tile-sub">{remote?.kind ? kindName[remote.kind] : remote ? t("home.tile.noForge") : t("common.loading")}</span>
   </button>
   <div class="tile static">
-    <span class="tile-label">CI</span>
+    <span class="tile-label">{t("home.tile.ci")}</span>
     <span class="tile-value"><span class="ui-badge {ciClass(remote?.ci?.state ?? 'none')}">{remote?.ci ? ciLabel[remote.ci.state] : "–"}</span></span>
-    <span class="tile-sub">{remote?.ci_branch ? `auf ${remote.ci_branch}` : "letzter Commit"}</span>
+    <span class="tile-sub">{remote?.ci_branch ? t("home.tile.onBranch", { branch: remote.ci_branch }) : t("home.tile.lastCommit")}</span>
   </div>
 </section>
 
 <div class="grid">
   <section class="ui-card" aria-labelledby="h-roadmap">
     <div class="card-head">
-      <h2 id="h-roadmap">Roadmap</h2>
-      <button class="link" onclick={() => onNavigate("Roadmap")}>Öffnen</button>
+      <h2 id="h-roadmap">{t("home.tile.roadmap")}</h2>
+      <button class="link" onclick={() => onNavigate("Roadmap")}>{t("common.open")}</button>
     </div>
     {#if roadmap}
-      <div class="bar" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label="Fortschritt">
+      <div class="bar" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label={t("home.roadmap.progress")}>
         <span style="width: {percent}%"></span>
       </div>
       <p class="facts">
-        <span><strong>{percent} %</strong> erledigt</span>
-        <span>{roadmap.in_progress} in Arbeit</span>
-        {#if roadmap.blocked}<span class="warn-text">{roadmap.blocked} blockiert</span>{/if}
-        {#if roadmap.open_questions}<span>{roadmap.open_questions} offene Fragen</span>{/if}
+        <span><strong>{t("home.roadmap.done", { percent })}</strong></span>
+        <span>{t("home.roadmap.inProgress", { n: roadmap.in_progress })}</span>
+        {#if roadmap.blocked}<span class="warn-text">{t("home.roadmap.blocked", { n: roadmap.blocked })}</span>{/if}
+        {#if roadmap.open_questions}<span>{t("home.roadmap.questions", { count: roadmap.open_questions })}</span>{/if}
       </p>
       {#if roadmap.next_goal}
         <p class="goal">
-          <span class="ui-muted">Nächstes Ziel</span>
+          <span class="ui-muted">{t("home.roadmap.nextGoal")}</span>
           <strong>{roadmap.next_goal.label}</strong>
-          {#if roadmap.next_goal.date}<span class="ui-muted">bis {fmt(roadmap.next_goal.date)}</span>{/if}
+          {#if roadmap.next_goal.date}<span class="ui-muted">{t("home.roadmap.until", { date: fmt(roadmap.next_goal.date) })}</span>{/if}
         </p>
       {/if}
       {#if roadmap.next_stage}
         <p class="goal">
           <span class="ui-muted">{roadmap.next_stage.short}</span>
-          {#if roadmap.next_stage.forecast}<span>Prognose {fmt(roadmap.next_stage.forecast)}</span>{/if}
-          <span class="ui-badge {roadmap.next_stage.health === 'late' ? 'ui-err' : roadmap.next_stage.health === 'tight' ? 'ui-warn' : 'ui-ok'}">{healthLabel[roadmap.next_stage.health]}</span>
+          {#if roadmap.next_stage.forecast}<span>{t("home.roadmap.forecast", { date: fmt(roadmap.next_stage.forecast) })}</span>{/if}
+          <span class="ui-badge {roadmap.next_stage.health === 'late' ? 'ui-err' : roadmap.next_stage.health === 'tight' ? 'ui-warn' : 'ui-ok'}">{healthLabel(roadmap.next_stage.health)}</span>
         </p>
       {/if}
       {#if roadmap.next_tasks.length}
-        <h3>Als Nächstes</h3>
+        <h3>{t("home.roadmap.next")}</h3>
         <ul class="list">
           {#each roadmap.next_tasks as task (task.id)}
             <li>
               <span class="id">{task.id}</span>
               <span class="grow">{task.title}</span>
-              {#if task.resume}<span class="ui-badge ui-warn">begonnen</span>{/if}
+              {#if task.resume}<span class="ui-badge ui-warn">{t("home.roadmap.started")}</span>{/if}
             </li>
           {/each}
         </ul>
-        <button class="ui-btn primary" onclick={() => onNavigate("Sitzungen")}>Nächste Aufgabe bauen</button>
+        <button class="ui-btn primary" onclick={() => onNavigate("Sitzungen")}>{t("home.roadmap.buildNext")}</button>
       {/if}
     {:else if local}
-      <p class="ui-muted">Noch keine Roadmap. Mit einer Roadmap weiß Devwerft, was als Nächstes dran ist, und gleicht den Fortschritt selbst mit Git ab.</p>
-      <button class="ui-btn primary" onclick={() => onNavigate("Roadmap")}>Roadmap planen</button>
+      <p class="ui-muted">{t("home.roadmap.none")}</p>
+      <button class="ui-btn primary" onclick={() => onNavigate("Roadmap")}>{t("home.roadmap.plan")}</button>
     {:else}
-      <p class="ui-muted">Lädt …</p>
+      <p class="ui-muted">{t("common.loading")}</p>
+    {/if}
+  </section>
+
+  <section class="ui-card" aria-labelledby="h-ideas">
+    <div class="card-head">
+      <h2 id="h-ideas">{t("ideas.homeTitle")}</h2>
+      <button class="link" onclick={() => onNavigate("Ideen")}>{t("ideas.homeAll")}</button>
+    </div>
+    {#if ideas === null}
+      <p class="ui-muted">{t("ideas.loading")}</p>
+    {:else if ideas.length}
+      <ul class="list">
+        {#each ideas.slice(0, 3) as idea (idea.id)}
+          <li>
+            <span class="grow">{idea.title}</span>
+            <span class="ui-badge ui-neutral">{kindLabel[idea.kind]}</span>
+          </li>
+        {/each}
+      </ul>
+      {#if ideas.length > 3}<p class="ui-muted small">und {ideas.length - 3} weitere</p>{/if}
+      <button class="ui-btn" onclick={() => onNavigate("Ideen")}>{t("ideas.homeReview")}</button>
+    {:else}
+      <p class="ui-muted">
+        {ideasSearching
+          ? t("ideas.homeSearching")
+          : t("ideas.homeEmpty")}
+      </p>
     {/if}
   </section>
 
   <section class="ui-card" aria-labelledby="h-agents">
     <div class="card-head">
-      <h2 id="h-agents">Laufende Agenten</h2>
-      <button class="link" onclick={() => onNavigate("Sitzungen")}>Sitzungen</button>
+      <h2 id="h-agents">{t("home.agents.title")}</h2>
+      <button class="link" onclick={() => onNavigate("Sitzungen")}>{t("nav.sessions")}</button>
     </div>
     {#if agents.length}
       <ul class="list">
         {#each agents as agent (agent.key)}
           <li>
             <span class="pulse" aria-hidden="true"></span>
-            <span class="grow">{agent.task || "Ohne Auftrag"}</span>
-            <span class="ui-badge ui-neutral">{agentKind[agent.kind] ?? "Sitzung"}</span>
+            <span class="grow">{agent.task || t("home.agents.noTask")}</span>
+            <span class="ui-badge ui-neutral">{agentKind(agent.kind)}</span>
             <span class="ui-muted small">{since(agent.started)}</span>
           </li>
         {/each}
       </ul>
     {:else}
-      <p class="ui-muted">Gerade arbeitet kein Agent in diesem Projekt.</p>
-      <button class="ui-btn" onclick={() => onNavigate("Sitzungen")}>Feature bauen</button>
+      <p class="ui-muted">{t("home.agents.none")}</p>
+      <button class="ui-btn" onclick={() => onNavigate("Sitzungen")}>{t("home.agents.build")}</button>
     {/if}
   </section>
 
   <section class="ui-card" aria-labelledby="h-prs">
     <div class="card-head">
-      <h2 id="h-prs">Offene {prWord}</h2>
+      <h2 id="h-prs">{t("home.prs.title", { pr: prWord })}</h2>
       {#if remote?.repo}<span class="ui-muted small">{remote.repo}</span>{/if}
     </div>
     {#if !remote}
-      <p class="ui-muted">Lädt …</p>
+      <p class="ui-muted">{t("common.loading")}</p>
     {:else if !remote.kind}
       <p class="ui-muted">
-        {git && !git.has_remote ? "Das Projekt liegt noch bei keinem Git-Dienst. Offene Pull Requests erscheinen hier, sobald es dort liegt." : (remote.problem ?? "Kein Git-Dienst verbunden.")}
+        {git && !git.has_remote ? t("home.prs.noRemote") : (remote.problem ?? t("home.prs.noForge"))}
       </p>
-      {#if git?.has_remote}<button class="ui-btn" onclick={() => onNavigate("Dienste")}>Dienst verbinden</button>{/if}
+      {#if git?.has_remote}<button class="ui-btn" onclick={() => onNavigate("Dienste")}>{t("home.prs.connect")}</button>{/if}
     {:else if remote.pull_requests.length}
       <ul class="list">
         {#each remote.pull_requests.slice(0, 6) as pr (pr.number)}
           <li>
             <span class="id">#{pr.number}</span>
             <span class="grow" title="{pr.head} → {pr.base}">{pr.title}</span>
-            {#if pr.draft}<span class="ui-badge ui-neutral">Entwurf</span>{/if}
+            {#if pr.draft}<span class="ui-badge ui-neutral">{t("common.draft")}</span>{/if}
             <span class="ui-muted small">{pr.author}</span>
             {#if pr.html_url}
-              <button class="link small" onclick={() => copy(pr.html_url)}>{copied === pr.html_url ? "Kopiert" : "Link"}</button>
+              <button class="link small" onclick={() => copy(pr.html_url)}>{copied === pr.html_url ? t("common.copied") : t("common.link")}</button>
             {/if}
           </li>
         {/each}
       </ul>
       {#if remote.pull_requests.length > 6}
-        <p class="ui-muted small">und {remote.pull_requests.length - 6} weitere</p>
+        <p class="ui-muted small">{t("home.prs.more", { n: remote.pull_requests.length - 6 })}</p>
       {/if}
     {:else}
-      <p class="ui-muted">Keine offenen {prWord}.</p>
+      <p class="ui-muted">{t("home.prs.none", { pr: prWord })}</p>
     {/if}
     {#if remote?.kind && remote.problem}<p class="warn-text small">{remote.problem}</p>{/if}
   </section>
@@ -293,8 +340,8 @@
 
   <section class="ui-card" aria-labelledby="h-care">
     <div class="card-head">
-      <h2 id="h-care">Pflege-Hinweise</h2>
-      <button class="link" onclick={() => onNavigate("Repo-Pflege")}>Repo-Pflege</button>
+      <h2 id="h-care">{t("home.care.title")}</h2>
+      <button class="link" onclick={() => onNavigate("Repo-Pflege")}>{t("nav.care")}</button>
     </div>
     {#if local?.hints.length}
       <ul class="list hints">
@@ -302,35 +349,35 @@
           <li>
             <span class="ui-badge {severityClass(hint.severity)}">{severityLabel(hint.severity)}</span>
             <span class="grow">{hint.text}</span>
-            <button class="link small" onclick={() => onNavigate(areaTarget[hint.area])}>Ansehen</button>
+            <button class="link small" onclick={() => onNavigate(areaTarget[hint.area])}>{t("common.view")}</button>
           </li>
         {/each}
       </ul>
     {:else if local}
-      <p class="ui-muted">Alles in Ordnung. Devwerft meldet sich, wenn etwas zu tun ist.</p>
+      <p class="ui-muted">{t("home.care.allGood")}</p>
     {:else}
-      <p class="ui-muted">Lädt …</p>
+      <p class="ui-muted">{t("common.loading")}</p>
     {/if}
   </section>
 
   <section class="ui-card" aria-labelledby="h-git">
     <div class="card-head">
-      <h2 id="h-git">Git</h2>
-      <button class="link" onclick={() => onNavigate("Git")}>Öffnen</button>
+      <h2 id="h-git">{t("nav.git")}</h2>
+      <button class="link" onclick={() => onNavigate("Git")}>{t("common.open")}</button>
     </div>
     {#if git}
       <dl class="git">
-        <dt>Branch</dt>
-        <dd>{git.branch ?? "losgelöst"}{git.ahead || git.behind ? ` (↑${git.ahead} ↓${git.behind})` : ""}</dd>
-        <dt>Änderungen</dt>
-        <dd>{git.changes ? `${git.changes} Datei(en) geändert` : "sauber"}</dd>
-        <dt>Letzter Commit</dt>
-        <dd>{git.last_commit ? `${git.last_commit.summary} · ${relativeTime(git.last_commit.time)}` : "noch keiner"}</dd>
+        <dt>{t("home.git.branch")}</dt>
+        <dd>{git.branch ?? t("home.git.detached")}{git.ahead || git.behind ? ` (↑${git.ahead} ↓${git.behind})` : ""}</dd>
+        <dt>{t("home.git.changes")}</dt>
+        <dd>{git.changes ? t("home.git.changed", { count: git.changes }) : t("home.git.clean")}</dd>
+        <dt>{t("home.git.lastCommit")}</dt>
+        <dd>{git.last_commit ? `${git.last_commit.summary} · ${relativeTime(git.last_commit.time)}` : t("home.git.noCommit")}</dd>
       </dl>
     {:else if local}
-      <p class="ui-muted">Dieser Ordner ist noch kein Git-Repository.</p>
+      <p class="ui-muted">{t("home.git.noRepo")}</p>
     {:else}
-      <p class="ui-muted">Lädt …</p>
+      <p class="ui-muted">{t("common.loading")}</p>
     {/if}
   </section>
 </div>

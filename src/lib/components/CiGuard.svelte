@@ -13,6 +13,7 @@
   } from "$lib/ciwatch";
   import { toolLabel, type HarnessKind } from "$lib/harness";
   import { ciLabel } from "$lib/projects.svelte";
+  import { t } from "$lib/i18n/index.svelte";
 
   let { path }: { path: string } = $props();
 
@@ -119,10 +120,10 @@
 
 <section class="ui-card" aria-labelledby="h-ci">
   <div class="card-head">
-    <h2 id="h-ci">CI</h2>
+    <h2 id="h-ci">{t("ciwatch.title")}</h2>
     <div class="head-right">
       {#if report?.status}<span class="ui-badge {badge(ciState)}">{ciLabel[ciState]}</span>{/if}
-      <button class="link small" onclick={() => (showSettings = !showSettings)} aria-expanded={showSettings}>Einstellungen</button>
+      <button class="link small" onclick={() => (showSettings = !showSettings)} aria-expanded={showSettings}>{t("ciwatch.settings")}</button>
     </div>
   </div>
 
@@ -130,32 +131,29 @@
     <div class="settings">
       <label class="switch">
         <input type="checkbox" checked={settings.auto_fix} onchange={(e) => save({ auto_fix: e.currentTarget.checked })} />
-        <span>Rote CI selbst reparieren</span>
+        <span>{t("ciwatch.autoFix")}</span>
       </label>
       <label class="row">
-        <span class="ui-muted small">Agent</span>
+        <span class="ui-muted small">{t("ciwatch.agent")}</span>
         <select class="ui-input" value={settings.harness} onchange={(e) => save({ harness: e.currentTarget.value as HarnessKind })}>
           {#each AGENTS as agent (agent.kind)}<option value={agent.kind}>{agent.label}</option>{/each}
         </select>
       </label>
-      <p class="ui-muted small">
-        Devwerft schaut regelmäßig bei allen Projekten nach. Auf Feature-Branches kommt die Reparatur als Commit obendrauf,
-        auf dem Hauptbranch als eigener Pull Request. Nach zwei Versuchen ohne Erfolg hört Devwerft auf und meldet sich.
-      </p>
+      <p class="ui-muted small">{t("ciwatch.settingsHint")}</p>
     </div>
   {/if}
 
   {#if error}<p class="err-text small" role="alert">{error}</p>{/if}
 
   {#if !report}
-    <p class="ui-muted">Lädt …</p>
+    <p class="ui-muted">{t("ciwatch.loading")}</p>
   {:else if !report.status}
     <p class="ui-muted">
-      {report.problem ?? "Der letzte Commit ist beim Dienst noch nicht bekannt. Nach dem Übertragen erscheint hier der Status."}
+      {report.problem ?? t("ciwatch.unknown")}
     </p>
   {:else}
     <p class="ui-muted small">
-      {report.status.total} Prüfung{report.status.total === 1 ? "" : "en"}{report.status.failed ? `, ${report.status.failed} rot` : ""}{report.status.pending ? `, ${report.status.pending} laufen` : ""}
+      {t("ciwatch.checks", { count: report.status.total })}{report.status.failed ? `, ${t("ciwatch.red", { n: report.status.failed })}` : ""}{report.status.pending ? `, ${t("ciwatch.running", { n: report.status.pending })}` : ""}
       {report.branch ? ` · ${report.branch}` : ""}{report.sha ? ` @ ${report.sha.slice(0, 7)}` : ""}
     </p>
 
@@ -168,11 +166,11 @@
               <span class="grow">{failure.name}</span>
               {#if failure.excerpt}
                 <button class="link small" aria-expanded={open === failure.name} onclick={() => (open = open === failure.name ? null : failure.name)}>
-                  {open === failure.name ? "Protokoll zu" : "Protokoll"}
+                  {open === failure.name ? t("ciwatch.logClose") : t("ciwatch.log")}
                 </button>
               {/if}
               {#if failure.url}
-                <button class="link small" onclick={() => copy(failure.url!)}>{copied === failure.url ? "Kopiert" : "Link"}</button>
+                <button class="link small" onclick={() => copy(failure.url!)}>{copied === failure.url ? t("ciwatch.copied") : t("ciwatch.link")}</button>
               {/if}
             </div>
             {#if open === failure.name && failure.excerpt}
@@ -187,12 +185,12 @@
       <div class="fix" class:ok={fix.outcome?.success} class:bad={fix.outcome && !fix.outcome.success}>
         <div class="fix-head">
           <strong>
-            {#if fix.running}Devwerft repariert die CI{:else if fix.outcome?.success}Reparatur fertig{:else}Reparatur gescheitert{/if}
+            {#if fix.running}{t("ciwatch.fixRunning")}{:else if fix.outcome?.success}{t("ciwatch.fixDone")}{:else}{t("ciwatch.fixFailed")}{/if}
           </strong>
           {#if fix.running}
-            <button class="ui-btn small-btn" onclick={stop}>Anhalten</button>
+            <button class="ui-btn small-btn" onclick={stop}>{t("ciwatch.stop")}</button>
           {:else}
-            <button class="link small" onclick={dismiss}>Ausblenden</button>
+            <button class="link small" onclick={dismiss}>{t("ciwatch.dismiss")}</button>
           {/if}
         </div>
         <ol class="steps">
@@ -201,7 +199,7 @@
             {#if !(step === "branch" && s?.state === "skipped")}
               <li class={s?.state ?? "todo"}>
                 <span class="mark" aria-hidden="true">{s ? mark[s.state] : "○"}</span>
-                <span>{stepLabel[step]}</span>
+                <span>{stepLabel(step)}</span>
                 {#if s?.detail && !(step === "fix" && s.state === "done")}<span class="ui-muted small detail" title={s.detail}>{s.detail}</span>{/if}
               </li>
             {/if}
@@ -213,9 +211,9 @@
         {#if fix.outcome}
           <p class="small">{fix.outcome.summary}</p>
           {#if fix.outcome.pr_url}
-            <button class="link small" onclick={() => copy(fix!.outcome!.pr_url!)}>{copied === fix.outcome.pr_url ? "Kopiert" : "Link zum Pull Request kopieren"}</button>
+            <button class="link small" onclick={() => copy(fix!.outcome!.pr_url!)}>{copied === fix.outcome.pr_url ? t("ciwatch.copied") : t("ciwatch.copyPr")}</button>
           {:else if fix.outcome.success}
-            <p class="ui-muted small">Gepusht. Die CI prüft den neuen Stand, das Ergebnis erscheint hier.</p>
+            <p class="ui-muted small">{t("ciwatch.pushed")}</p>
           {/if}
         {/if}
       </div>
@@ -223,9 +221,9 @@
 
     {#if ciState === "failure" && !fix?.running && !fix?.outcome?.success}
       {#if report.hold}<p class="warn-text small">{report.hold}</p>{/if}
-      <button class="ui-btn primary" onclick={repair} disabled={busy}>{busy ? "Startet …" : "Jetzt reparieren"}</button>
+      <button class="ui-btn primary" onclick={repair} disabled={busy}>{busy ? t("ciwatch.starting") : t("ciwatch.fixNow")}</button>
     {:else if ciState === "success" && !fix}
-      <p class="ui-muted small">Alles grün. Wird die CI rot, kümmert sich Devwerft darum.</p>
+      <p class="ui-muted small">{t("ciwatch.allGreen")}</p>
     {/if}
   {/if}
 </section>

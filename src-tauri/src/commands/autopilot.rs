@@ -1,0 +1,646 @@
+//! Autopilot der Repo-Pflege (ADR-0028): Zeitplan im Hintergrund, Tray-Menü,
+//! Benachrichtigungen und Vorschlags-PRs für Abhängigkeits-Updates.
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use chrono::{Local, TimeZone};
+use devwerft_core::care::autopilot::{
+    AutopilotState, AutopilotStore, Finding, PROPOSAL_PREFIX, Proposal, RunReport, Settings,
+    branch_findings, dependency_findings, discard_branch, is_due, local_time, next_run, notice_for,
+    open_proposal, prepare_update_proposal, secret_findings, triage_findings,
+    vulnerability_findings,
+};
+use devwerft_core::care::{
+    DepsError, GitPush, SystemDirRunner, SystemGit, UpdateKind, check_outdated, detect_projects,
+    find_secrets, find_vulnerabilities, locked_packages, triage,
+};
+use devwerft_core::forge::{NewPullRequest, PrState, UreqClient, client_for};
+use devwerft_core::git::Repo;
+use serde::Serialize;
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+use tauri_plugin_autostart::ManagerExt;
+use tauri_plugin_notification::NotificationExt;
+
+use super::blocking;
+use super::care::{https_auth, now, remote_account, today};
+use super::forge::accounts_file;
+use super::projects::registry;
+
+/// Ereignis an die Oberfläche, wenn sich Einstellungen oder Verlauf ändern.
+pub const CHANGED: &str = "autopilot-changed";
+/// Wie oft der Zeitplan geprüft wird.
+const TICK: Duration = Duration::from_secs(60);
+/// Ab so vielen Tagen ohne Commit gilt ein Branch als alt (wie in der Repo-Pflege).
+const STALE_BRANCH_DAYS: u32 = 90;
+const STALE_ISSUE_DAYS: u32 = 60;
+
+/// Projekte, die gerade laufen, damit kein Projekt doppelt geprüft wird.
+#[derive(Default)]
+pub struct Autopilot {
+    running: Mutex<HashSet<String>>,
+    /// Hinweis „läuft im Hintergrund weiter“ nur einmal je Start zeigen.
+    hidden_notice_shown: Mutex<bool>,
+}
+
+impl Autopilot {
+    fn begin(&self, path: &str) -> bool {
+        self.running
+            .lock()
+            .map(|mut set| set.insert(path.to_string()))
+            .unwrap_or(false)
+    }
+
+    fn end(&self, path: &str) {
+        if let Ok(mut set) = self.running.lock() {
+            set.remove(path);
+        }
+    }
+
+    fn is_running(&self, path: &str) -> bool {
+        self.running.lock().is_ok_and(|set| set.contains(path))
+    }
+}
+
+fn store(app: &AppHandle) -> Result<AutopilotStore, String> {
+    app.path()
+        .app_config_dir()
+        .map(|dir| AutopilotStore::new(&dir.join("autopilot.json")))
+        .map_err(|err| err.to_string())
+}
+
+fn load(app: &AppHandle) -> Result<AutopilotState, String> {
+    store(app)?.load().map_err(|e| e.to_string())
+}
+
+/// Anzeigename aus der Projektliste, sonst der Ordnername.
+fn project_name(app: &AppHandle, path: &str) -> String {
+    registry(app)
+        .ok()
+        .and_then(|reg| reg.view().ok())
+        .and_then(|list| {
+            list.projects
+                .into_iter()
+                .find(|p| p.path == Path::new(path))
+                .map(|p| p.name)
+        })
+        .unwrap_or_else(|| {
+            Path::new(path)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| path.to_string())
+        })
+}
+
+fn unix(time: chrono::NaiveDateTime) -> Option<i64> {
+    Local
+        .from_local_datetime(&time)
+        .earliest()
+        .map(|t| t.timestamp())
+}
+
+#[derive(Debug, Serialize)]
+pub struct ProjectStatus {
+    pub settings: Settings,
+    pub history: Vec<RunReport>,
+    /// Nächster Lauf, Sekunden seit 1970-01-01 UTC.
+    pub next_run: Option<i64>,
+    pub running: bool,
+    pub paused: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct GlobalStatus {
+    pub paused: bool,
+    pub background: bool,
+    pub autostart: bool,
+    pub enabled_projects: usize,
+}
+
+fn project_status(app: &AppHandle, path: &str) -> Result<ProjectStatus, String> {
+    let state = load(app)?;
+    let entry = state.projects.get(path).cloned().unwrap_or_default();
+    let next = next_run(&entry.settings, Local::now().naive_local()).and_then(unix);
+    Ok(ProjectStatus {
+        settings: entry.settings,
+        history: entry.history,
+        next_run: next,
+        running: app.state::<Autopilot>().is_running(path),
+        paused: state.paused,
+    })
+}
+
+fn global_status(app: &AppHandle) -> Result<GlobalStatus, String> {
+    let state = load(app)?;
+    Ok(GlobalStatus {
+        paused: state.paused,
+        background: state.background,
+        autostart: app.autolaunch().is_enabled().unwrap_or(false),
+        enabled_projects: state
+            .projects
+            .values()
+            .filter(|p| p.settings.enabled)
+            .count(),
+    })
+}
+
+#[tauri::command]
+pub async fn autopilot_status(app: AppHandle, path: String) -> Result<ProjectStatus, String> {
+    project_status(&app, &path)
+}
+
+#[tauri::command]
+pub async fn autopilot_save(
+    app: AppHandle,
+    path: String,
+    settings: Settings,
+) -> Result<ProjectStatus, String> {
+    store(&app)?
+        .set_settings(&path, settings, now())
+        .map_err(|e| e.to_string())?;
+    let _ = app.emit(CHANGED, &path);
+    project_status(&app, &path)
+}
+
+#[tauri::command]
+pub async fn autopilot_global(app: AppHandle) -> Result<GlobalStatus, String> {
+    global_status(&app)
+}
+
+#[tauri::command]
+pub async fn autopilot_set_global(
+    app: AppHandle,
+    paused: bool,
+    background: bool,
+    autostart: bool,
+) -> Result<GlobalStatus, String> {
+    store(&app)?
+        .update(|state| {
+            state.paused = paused;
+            state.background = background;
+        })
+        .map_err(|e| e.to_string())?;
+    let launcher = app.autolaunch();
+    if autostart != launcher.is_enabled().unwrap_or(false) {
+        let result = if autostart {
+            launcher.enable()
+        } else {
+            launcher.disable()
+        };
+        result.map_err(|e| format!("Autostart: {e}"))?;
+    }
+    sync_tray(&app);
+    let _ = app.emit(CHANGED, "");
+    global_status(&app)
+}
+
+/// „Jetzt prüfen“ aus der Oberfläche.
+#[tauri::command]
+pub async fn autopilot_run_now(app: AppHandle, path: String) -> Result<RunReport, String> {
+    run_guarded(app, path, false)
+        .await?
+        .ok_or_else(|| "Für dieses Projekt läuft gerade schon eine Prüfung.".to_string())
+}
+
+/// Führt einen Lauf aus, wenn für das Projekt nicht schon einer läuft.
+async fn run_guarded(
+    app: AppHandle,
+    path: String,
+    scheduled: bool,
+) -> Result<Option<RunReport>, String> {
+    if !app.state::<Autopilot>().begin(&path) {
+        return Ok(None);
+    }
+    let _ = app.emit(CHANGED, &path);
+    let result = run_and_record(&app, &path, scheduled).await;
+    app.state::<Autopilot>().end(&path);
+    let _ = app.emit(CHANGED, &path);
+    result.map(Some)
+}
+
+async fn run_and_record(app: &AppHandle, path: &str, scheduled: bool) -> Result<RunReport, String> {
+    let state = load(app)?;
+    let settings = state
+        .projects
+        .get(path)
+        .map(|p| p.settings.clone())
+        .unwrap_or_default();
+    let file = accounts_file(app)?;
+    let repo = path.to_string();
+    let report =
+        blocking(move || Ok::<_, String>(run_checks(&file, &repo, &settings, scheduled))).await?;
+    let previous = store(app)?
+        .record(path, report.clone())
+        .map_err(|e| e.to_string())?;
+    if state.projects.get(path).is_some_and(|p| p.settings.notify)
+        && let Some(notice) = notice_for(&project_name(app, path), previous.as_ref(), &report)
+    {
+        let _ = app
+            .notification()
+            .builder()
+            .title(notice.title)
+            .body(notice.body)
+            .show();
+    }
+    Ok(report)
+}
+
+/// Alle eingeschalteten Prüfungen eines Projekts. Fehler einzelner Bereiche
+/// werden zu Befunden, damit der Rest trotzdem läuft.
+fn run_checks(accounts: &Path, path: &str, settings: &Settings, scheduled: bool) -> RunReport {
+    let mut report = RunReport {
+        started: now(),
+        scheduled,
+        ..RunReport::default()
+    };
+    let repo = match Repo::open(&PathBuf::from(path)) {
+        Ok(repo) => repo,
+        Err(err) => {
+            report.findings.push(Finding::error(
+                "git",
+                format!("Repository nicht lesbar: {err}"),
+            ));
+            report.finished = now();
+            return report;
+        }
+    };
+    let root = repo
+        .info()
+        .map(|i| i.root)
+        .unwrap_or_else(|_| PathBuf::from(path));
+    let projects = detect_projects(&root);
+    let base = repo.default_branch();
+
+    if settings.branches
+        && let Some(base) = &base
+    {
+        match repo.cleanup_candidates(base, STALE_BRANCH_DAYS, now()) {
+            Ok(list) => report.findings.extend(branch_findings(&list)),
+            Err(err) => report
+                .findings
+                .push(Finding::error("branches", err.to_string())),
+        }
+    }
+
+    let mut compatible = false;
+    if settings.dependencies {
+        for project in projects.iter().filter(|p| p.ecosystem.local_support()) {
+            match check_outdated(&root, project, &SystemDirRunner) {
+                Ok(list) => {
+                    compatible |= list.iter().any(|o| o.kind == UpdateKind::Compatible);
+                    report.findings.extend(dependency_findings(&list));
+                }
+                Err(err) => report
+                    .findings
+                    .push(Finding::error("dependencies", err.to_string())),
+            }
+        }
+    }
+
+    if settings.security {
+        let packages = locked_packages(&root, &projects);
+        match find_vulnerabilities(&packages, &UreqClient::default()) {
+            Ok(list) => report.findings.extend(vulnerability_findings(&list)),
+            Err(err) => report.findings.push(Finding::error(
+                "security",
+                format!("Schwachstellen-Datenbank nicht erreichbar: {err}"),
+            )),
+        }
+        match find_secrets(&repo) {
+            Ok(list) => report.findings.extend(secret_findings(&list)),
+            Err(err) => report
+                .findings
+                .push(Finding::error("security", err.to_string())),
+        }
+    }
+
+    // Dienst-Teil nur, wenn ein Konto zum Remote passt; sonst still überspringen.
+    let needs_forge = settings.triage || (settings.propose_updates && compatible);
+    if needs_forge && let Ok((account, token, forge_repo)) = remote_account(accounts, path) {
+        let http = UreqClient::default();
+        match client_for(&account, &token, &http) {
+            Ok(forge) => {
+                if settings.triage {
+                    match forge.list_open_issues(&forge_repo) {
+                        Ok(issues) => report.findings.extend(triage_findings(&triage(
+                            issues,
+                            STALE_ISSUE_DAYS,
+                            now(),
+                        ))),
+                        Err(devwerft_core::forge::ForgeError::Unsupported(_)) => {}
+                        Err(err) => report
+                            .findings
+                            .push(Finding::error("triage", err.to_string())),
+                    }
+                }
+                if settings.propose_updates
+                    && compatible
+                    && let Some(base) = &base
+                {
+                    match propose(
+                        &repo,
+                        &root,
+                        base,
+                        forge.as_ref(),
+                        &forge_repo,
+                        &account,
+                        &token,
+                    ) {
+                        Ok(proposal) => report.proposal = proposal,
+                        Err(err) => report.findings.push(Finding::error(
+                            "dependencies",
+                            format!("Vorschlag nicht möglich: {err}"),
+                        )),
+                    }
+                }
+            }
+            Err(err) => report
+                .findings
+                .push(Finding::error("triage", err.to_string())),
+        }
+    }
+
+    report.finished = now();
+    report
+}
+
+/// Abhängigkeits-Update als Pull Request vorschlagen, wenn nicht schon einer offen ist.
+fn propose(
+    repo: &Repo,
+    root: &Path,
+    base: &str,
+    forge: &dyn devwerft_core::forge::Forge,
+    forge_repo: &str,
+    account: &devwerft_core::forge::Account,
+    token: &str,
+) -> Result<Option<Proposal>, String> {
+    let open = forge
+        .list_pull_requests(forge_repo, PrState::Open)
+        .map_err(|e| e.to_string())?;
+    if let Some(pr) = open_proposal(&open) {
+        return Ok(Some(Proposal {
+            title: pr.title.clone(),
+            branch: pr.head.clone(),
+            url: pr.html_url.clone(),
+            existing: true,
+        }));
+    }
+    let url = repo
+        .remote_url("origin")
+        .ok_or_else(|| "Kein Remote „origin“.".to_string())?;
+    let stamp = Local::now().format("%H%M");
+    let branch = format!("{PROPOSAL_PREFIX}{}-{stamp}", today());
+    let scratch = std::env::temp_dir().join(format!(
+        "devwerft-autopilot-{}-{}",
+        std::process::id(),
+        now()
+    ));
+    let outcome = match prepare_update_proposal(root, base, &branch, &scratch, &SystemDirRunner) {
+        Ok(outcome) => outcome,
+        Err(DepsError::NothingToUpdate) => return Ok(None),
+        Err(err) => return Err(err.to_string()),
+    };
+    let refspec = format!("refs/heads/{branch}:refs/heads/{branch}");
+    let pushed = SystemGit.push(
+        root,
+        "origin",
+        &[refspec],
+        https_auth(account, token, &url).as_ref(),
+    );
+    // Der lokale Branch wird nicht mehr gebraucht, der Vorschlag lebt beim Dienst.
+    let _ = discard_branch(root, &branch, &SystemDirRunner);
+    pushed?;
+    let title = format!("chore(deps): Abhängigkeiten aktualisieren ({})", today());
+    let files = outcome
+        .files
+        .iter()
+        .map(|f| format!("- `{f}`"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let body = format!(
+        "Vom DEVwerft-Autopiloten vorgeschlagen.\n\n\
+         Nur Updates innerhalb der erlaubten Versionsbereiche, neue Hauptversionen bleiben unverändert.\n\n\
+         Geänderte Dateien:\n{files}\n\n\
+         Bitte die CI abwarten und dann zusammenführen oder schließen."
+    );
+    let pr = forge
+        .create_pull_request(
+            forge_repo,
+            &NewPullRequest {
+                title: title.clone(),
+                head: branch.clone(),
+                base: base.to_string(),
+                body,
+            },
+        )
+        .map_err(|e| e.to_string())?;
+    Ok(Some(Proposal {
+        title,
+        branch,
+        url: pr.html_url,
+        existing: false,
+    }))
+}
+
+/// Prüft jede Minute, welche Projekte fällig sind.
+pub fn start_scheduler(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        // Erst nach dem Start der Oberfläche loslegen.
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        loop {
+            run_due(&app).await;
+            tokio::time::sleep(TICK).await;
+        }
+    });
+}
+
+async fn run_due(app: &AppHandle) {
+    let Ok(state) = load(app) else { return };
+    if state.paused {
+        return;
+    }
+    let now_local = Local::now().naive_local();
+    // Aus der Projektliste entfernte Projekte laufen nicht weiter.
+    let known: Option<Vec<PathBuf>> = registry(app)
+        .ok()
+        .and_then(|reg| reg.view().ok())
+        .map(|list| list.projects.into_iter().map(|p| p.path).collect());
+    for (path, entry) in state.projects {
+        let listed = known
+            .as_ref()
+            .is_none_or(|paths| paths.iter().any(|p| p == Path::new(&path)));
+        if listed && is_due(&entry.settings, local_time(entry.last_mark()), now_local) {
+            let _ = run_guarded(app.clone(), path, true).await;
+        }
+    }
+}
+
+/// Alle eingeschalteten Projekte sofort prüfen (Tray-Menü).
+fn run_all_now(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let Ok(state) = load(&app) else { return };
+        for (path, entry) in state.projects {
+            if entry.settings.enabled {
+                let _ = run_guarded(app.clone(), path, false).await;
+            }
+        }
+    });
+}
+
+const TRAY_ID: &str = "devwerft";
+const MENU_PAUSE: &str = "autopilot-pause";
+
+pub fn show_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+/// Symbol im Infobereich mit Menü: öffnen, alles prüfen, anhalten, beenden.
+pub fn create_tray(app: &AppHandle) -> tauri::Result<()> {
+    let paused = load(app).map(|s| s.paused).unwrap_or(false);
+    let open = MenuItem::with_id(app, "open", "DEVwerft öffnen", true, None::<&str>)?;
+    let run = MenuItem::with_id(
+        app,
+        "run-all",
+        "Jetzt alle Projekte prüfen",
+        true,
+        None::<&str>,
+    )?;
+    let pause = CheckMenuItem::with_id(
+        app,
+        MENU_PAUSE,
+        "Autopilot anhalten",
+        true,
+        paused,
+        None::<&str>,
+    )?;
+    let quit = MenuItem::with_id(app, "quit", "Beenden", true, None::<&str>)?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &open,
+            &run,
+            &pause,
+            &PredefinedMenuItem::separator(app)?,
+            &quit,
+        ],
+    )?;
+    let mut builder = TrayIconBuilder::with_id(TRAY_ID)
+        .tooltip("DEVwerft")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open" => show_main(app),
+            "run-all" => run_all_now(app),
+            MENU_PAUSE => {
+                let paused = store(app)
+                    .and_then(|s| {
+                        s.update(|state| {
+                            state.paused = !state.paused;
+                            state.paused
+                        })
+                        .map_err(|e| e.to_string())
+                    })
+                    .unwrap_or(false);
+                set_pause_check(app, paused);
+                let _ = app.emit(CHANGED, "");
+            }
+            "quit" => app.exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    let tray = builder.build(app)?;
+    app.manage(TrayMenu { pause, _tray: tray });
+    Ok(())
+}
+
+/// Hält das Häkchen im Tray-Menü passend zum gespeicherten Zustand.
+struct TrayMenu {
+    pause: CheckMenuItem<tauri::Wry>,
+    _tray: tauri::tray::TrayIcon<tauri::Wry>,
+}
+
+fn set_pause_check(app: &AppHandle, paused: bool) {
+    if let Some(menu) = app.try_state::<TrayMenu>() {
+        let _ = menu.pause.set_checked(paused);
+    }
+}
+
+fn sync_tray(app: &AppHandle) {
+    set_pause_check(app, load(app).map(|s| s.paused).unwrap_or(false));
+}
+
+/// Schließen des Fensters: bei aktivem Autopiloten in den Infobereich statt beenden.
+pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
+    let WindowEvent::CloseRequested { api, .. } = event else {
+        return;
+    };
+    let app = window.app_handle();
+    let Ok(state) = load(app) else { return };
+    if !(state.background && state.any_enabled()) || app.try_state::<TrayMenu>().is_none() {
+        return;
+    }
+    api.prevent_close();
+    let _ = window.hide();
+    let autopilot = app.state::<Autopilot>();
+    let first = autopilot
+        .hidden_notice_shown
+        .lock()
+        .map(|mut shown| !std::mem::replace(&mut *shown, true))
+        .unwrap_or(false);
+    if first {
+        let _ = app
+            .notification()
+            .builder()
+            .title("DEVwerft läuft im Hintergrund weiter")
+            .body("Der Autopilot pflegt deine Projekte nach Zeitplan. Beenden über das Symbol im Infobereich.")
+            .show();
+    }
+}
+
+/// Start mit `--hidden` (Autostart): gleich in den Infobereich.
+pub fn started_hidden() -> bool {
+    std::env::args().any(|a| a == "--hidden")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use devwerft_core::care::autopilot::Level;
+
+    #[test]
+    fn befunde_ohne_repo_werden_gemeldet() {
+        let dir = std::env::temp_dir().join("devwerft-autopilot-test-kein-repo");
+        let report = run_checks(
+            Path::new("/nicht/da/accounts.json"),
+            &dir.to_string_lossy(),
+            &Settings::default(),
+            true,
+        );
+        assert!(report.scheduled);
+        assert_eq!(report.findings.len(), 1);
+        assert_eq!(report.findings[0].level, Level::Warning);
+        assert!(report.finished >= report.started);
+    }
+}

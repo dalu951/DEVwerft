@@ -6,13 +6,36 @@
 //   {t("x.count", { count: 3 })}   → Pluralform nach Sprache
 
 import { DEFAULT_LOCALE, LOCALE_KEY, detectLocale, render, type Locale, type Message, type Params } from "./core";
+import activity from "./messages/activity";
+import autopilot from "./messages/autopilot";
+import ciwatch from "./messages/ciwatch";
+import care from "./messages/care";
+import common from "./messages/common";
+import companion from "./messages/companion";
+import evals from "./messages/evals";
 import files from "./messages/files";
+import gitsync from "./messages/gitsync";
+import ideas from "./messages/ideas";
+import learnmcp from "./messages/learnmcp";
+import forges from "./messages/forges";
+import git from "./messages/git";
+import models from "./messages/models";
+import newProject from "./messages/newProject";
+import onboarding from "./messages/onboarding";
+import projects from "./messages/projects";
+import roadmap from "./messages/roadmap";
+import sessions from "./messages/sessions";
+import setup from "./messages/setup";
+import skills from "./messages/skills";
+import palette from "./messages/palette";
+import requests from "./messages/requests";
+import review from "./messages/review";
 import shell from "./messages/shell";
 
 export { LOCALES, type Locale } from "./core";
 
 /** Alle Bereiche. Neue Dateien aus `messages/` hier anhängen. */
-export const modules = [shell, files] as const;
+export const modules = [shell, files, palette, onboarding, common, projects, setup, sessions, skills, newProject, git, forges, models, companion, care, roadmap, activity, review, gitsync, requests, ideas, learnmcp, evals, autopilot, ciwatch] as const;
 
 const catalogs = {
   de: Object.assign({}, ...modules.map((m) => m.de)) as Record<string, Message>,
@@ -59,4 +82,20 @@ export function formatNumber(n: number, options?: Intl.NumberFormatOptions): str
 /** Datum nach Sprache formatiert. */
 export function formatDate(d: Date | number, options?: Intl.DateTimeFormatOptions): string {
   return new Date(d).toLocaleDateString(i18n.locale, options);
+}
+
+/** Text in einer bestimmten Sprache, z. B. als Suchbegriff in der Befehlspalette. */
+export function tIn(locale: Locale, key: MessageKey, params?: Params): string {
+  const message = catalogs[locale][key] ?? catalogs.de[key];
+  return message === undefined ? key : render(message, params, locale);
+}
+
+/**
+ * Bezeichnungen je Wert als Objekt, z. B. `labels("care.reason")["merged"]`
+ * liest `care.reason.merged` in der aktuellen Sprache.
+ */
+export function labels<K extends string>(prefix: string): Record<K, string> {
+  return new Proxy({} as Record<K, string>, {
+    get: (_, key) => (typeof key === "string" ? t(`${prefix}.${key}` as MessageKey) : undefined),
+  });
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n, t } from "$lib/i18n/index.svelte";
   import { onDestroy } from "svelte";
   import { link, type LinkStatus, type PairingInfo } from "$lib/link";
 
@@ -30,7 +31,7 @@
     if (pairing && status.devices.length > before) {
       const device = status.devices[status.devices.length - 1];
       stopPairing();
-      notice = `„${device.name}“ ist jetzt gekoppelt.`;
+      notice = t("companion.paired", { name: device.name });
     }
   }
 
@@ -50,7 +51,7 @@
         left -= 1;
         if (left <= 0) {
           stopPairing();
-          notice = "Der QR-Code ist abgelaufen. Erstelle bei Bedarf einen neuen.";
+          notice = t("companion.expired");
         } else if (left % 2 === 0) {
           refresh().catch(() => {});
         }
@@ -69,7 +70,7 @@
     run(async () => {
       await link.removeDevice(id);
       await refresh();
-      notice = `„${name}“ wurde entfernt und getrennt.`;
+      notice = t("companion.removed", { name });
     });
   }
 
@@ -81,53 +82,49 @@
   }
 
   const date = (s: number) =>
-    s ? new Date(s * 1000).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }) : "";
+    s ? new Date(s * 1000).toLocaleDateString(i18n.locale, { day: "numeric", month: "long", year: "numeric" }) : "";
 
   onDestroy(() => clearInterval(timer));
   run(refresh);
 </script>
 
 <header>
-  <h1>Handy</h1>
+  <h1>{t("companion.title")}</h1>
   {#if !pairing}
-    <button class="secondary" onclick={pair} disabled={busy}>{busy ? "QR-Code wird erstellt …" : "Handy koppeln …"}</button>
+    <button class="secondary" onclick={pair} disabled={busy}>{busy ? t("companion.creating") : t("companion.pair")}</button>
   {/if}
 </header>
 
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
-<p class="muted intro">
-  Mit der DEVwerft-App auf dem Handy siehst du unterwegs, woran deine Sitzungen und Feature-Abläufe arbeiten, und
-  beantwortest Rückfragen und Freigaben der Agenten. Die Verbindung läuft
-  verschlüsselt direkt zwischen deinen Geräten. Dieser Rechner muss dafür eingeschaltet sein.
-</p>
+<p class="muted intro">{t("companion.intro")}</p>
 
 {#if pairing}
-  <section class="card pairing" aria-label="Handy koppeln">
-    <div class="qr" aria-label="QR-Code zum Koppeln">{@html pairing.qr_svg}</div>
+  <section class="card pairing" aria-label={t("companion.pairTitle")}>
+    <div class="qr" aria-label={t("companion.qr")}>{@html pairing.qr_svg}</div>
     <div class="steps">
-      <h2 style="margin-top: 0">Handy koppeln</h2>
+      <h2 style="margin-top: 0">{t("companion.pairTitle")}</h2>
       <ol>
-        <li>Öffne DEVwerft auf dem Handy.</li>
-        <li>Tippe auf „Mit Desktop koppeln“ und scanne den Code.</li>
-        <li>Fertig. Das Handy erscheint unten in der Liste.</li>
+        <li>{t("companion.step1")}</li>
+        <li>{t("companion.step2")}</li>
+        <li>{t("companion.step3")}</li>
       </ol>
       <p class="muted">
-        Kein Scanner zur Hand? Kopiere den Kopplungstext und füge ihn in der App ein.
+        {t("companion.noScanner")}
       </p>
       <div class="row">
-        <button class="secondary" onclick={copy}>{copied ? "Kopiert" : "Kopplungstext kopieren"}</button>
-        <button class="secondary" onclick={cancel} disabled={busy}>Abbrechen</button>
+        <button class="secondary" onclick={copy}>{copied ? t("common.copied") : t("companion.copyText")}</button>
+        <button class="secondary" onclick={cancel} disabled={busy}>{t("common.cancel")}</button>
       </div>
       <p class="muted small">
-        Gültig noch {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")} Minuten, nur für ein Gerät.
+        {t("companion.valid", { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` })}
       </p>
     </div>
   </section>
 {/if}
 
-<h2>Gekoppelte Geräte</h2>
+<h2>{t("companion.devices")}</h2>
 <section class="card">
   {#if status?.devices.length}
     <ul class="devices">
@@ -135,19 +132,19 @@
         <li>
           <div>
             <strong>{d.name}</strong>
-            <span class="muted small">seit {date(d.paired_at)}</span>
+            <span class="muted small">{t("companion.since", { date: date(d.paired_at) })}</span>
           </div>
-          <button class="secondary" onclick={() => remove(d.id, d.name)} disabled={busy}>Entfernen</button>
+          <button class="secondary" onclick={() => remove(d.id, d.name)} disabled={busy}>{t("common.remove")}</button>
         </li>
       {/each}
     </ul>
   {:else}
-    <p class="muted empty" style="padding: 24px">Noch kein Handy gekoppelt.</p>
+    <p class="muted empty" style="padding: 24px">{t("companion.none")}</p>
   {/if}
 </section>
 {#if status}
   <p class="muted small">
-    {status.running ? `„${status.desktop}“ ist für gekoppelte Geräte erreichbar.` : `„${status.desktop}“ ist noch nicht erreichbar.`}
+    {status.running ? t("companion.reachable", { name: status.desktop }) : t("companion.unreachable", { name: status.desktop })}
   </p>
 {/if}
 

@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { labels, t } from "$lib/i18n/index.svelte";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/git/types.rs
 export type ChangeKind = "added" | "modified" | "deleted" | "renamed" | "type-change" | "untracked";
@@ -30,14 +31,7 @@ export interface CommitInfo {
   time: number;
 }
 
-export const kindLabel: Record<ChangeKind, string> = {
-  added: "neu",
-  modified: "geändert",
-  deleted: "gelöscht",
-  renamed: "umbenannt",
-  "type-change": "Typ geändert",
-  untracked: "neu",
-};
+export const kindLabel = labels<ChangeKind>("change");
 
 export const git = {
   open: (repo: string) => invoke<RepoInfo>("git_open", { repo }),
@@ -56,10 +50,10 @@ export const git = {
 
 export function relativeTime(seconds: number): string {
   const diff = Math.max(0, Date.now() / 1000 - seconds);
-  if (diff < 60) return "gerade eben";
-  if (diff < 3600) return `vor ${Math.floor(diff / 60)} Min.`;
-  if (diff < 86400) return `vor ${Math.floor(diff / 3600)} Std.`;
-  return `vor ${Math.floor(diff / 86400)} Tagen`;
+  if (diff < 60) return t("time.justNow");
+  if (diff < 3600) return t("time.minutesAgo", { n: Math.floor(diff / 60) });
+  if (diff < 86400) return t("time.hoursAgo", { n: Math.floor(diff / 3600) });
+  return t("time.daysAgo", { count: Math.floor(diff / 86400) });
 }
 
 // Abgleich mit Remotes und Konfliktlösung (crates/devwerft-core/src/git/sync.rs)
@@ -133,7 +127,7 @@ export const sync = {
  */
 export function sideLabels(state: SyncState | null): { ours: string; theirs: string } {
   if (state?.operation === "rebase") {
-    return { ours: "Neue Basis", theirs: "Dein Commit" };
+    return { ours: t("conflict.newBase"), theirs: t("conflict.yourCommit") };
   }
-  return { ours: "Deine Fassung", theirs: "Eingehend" };
+  return { ours: t("conflict.yours"), theirs: t("conflict.incoming") };
 }

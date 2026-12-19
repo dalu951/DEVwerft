@@ -3,12 +3,16 @@
 pub mod care;
 pub mod ciwatch;
 pub mod ecc;
+pub mod evals;
 pub mod files;
 pub mod flow;
 pub mod forge;
 pub mod git;
 pub mod harness;
 pub mod history;
+pub mod ideas;
+pub mod learn;
+pub mod mcp;
 pub mod models;
 pub mod project;
 pub mod review;

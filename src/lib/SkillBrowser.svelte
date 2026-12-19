@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import {
     filterSkills,
@@ -47,8 +48,8 @@
       await invoke("skills_install", { target, skill: skill.id });
       notice =
         skill.bundled_with.length > 0
-          ? `${skill.name} ist installiert, zusammen mit ${skill.bundled_with.join(", ")}.`
-          : `${skill.name} ist installiert.`;
+          ? t("skills.installedWith", { name: skill.name, others: skill.bundled_with.join(", ") })
+          : t("skills.installedOne", { name: skill.name });
       await load();
     } catch (err) {
       error = String(err);
@@ -77,7 +78,7 @@
     error = null;
     try {
       await invoke("skills_remove", { target, skill: current.skill });
-      notice = `${current.skill.replace(/^skill:/, "")} ist entfernt.`;
+      notice = t("skills.removed", { name: current.skill.replace(/^skill:/, "") });
       await load();
     } catch (err) {
       error = String(err);
@@ -95,16 +96,14 @@
 
 <header>
   <div>
-    <h1>Skills</h1>
-    <p class="muted">
-      Fähigkeiten, die dein Agent bei der Arbeit nutzt
-    </p>
+    <h1>{t("skills.title")}</h1>
+    <p class="muted">{t("skills.intro")}</p>
   </div>
   <label class="target">
-    <span class="muted">Agent</span>
+    <span class="muted">{t("skills.agent")}</span>
     <select bind:value={target} disabled={loading || busy !== null}>
-      {#each homeTargets as t}
-        <option value={t.id}>{t.label}</option>
+      {#each homeTargets as h}
+        <option value={h.id}>{h.label}</option>
       {/each}
     </select>
   </label>
@@ -113,12 +112,12 @@
 <div class="toolbar">
   <input
     type="search"
-    placeholder="Skills durchsuchen, z. B. tdd, rust, security"
+    placeholder={t("skills.search")}
     bind:value={query}
-    aria-label="Skills durchsuchen"
+    aria-label={t("skills.searchLabel")}
   />
-  <div class="segments" role="tablist" aria-label="Filter">
-    {#each [["all", "Alle"], ["installed", `Installiert (${installedCount})`], ["available", "Verfügbar"]] as [id, label]}
+  <div class="segments" role="tablist" aria-label={t("skills.filter")}>
+    {#each [["all", t("skills.all")], ["installed", t("skills.installedCount", { n: installedCount })], ["available", t("skills.available")]] as [id, label]}
       <button
         role="tab"
         aria-selected={filter === id}
@@ -137,55 +136,51 @@
 {/if}
 
 {#if plan}
-  <section class="card confirm" aria-label="Entfernen bestätigen">
-    <h2>{plan.skill.replace(/^skill:/, "")} entfernen?</h2>
-    <p>
-      Einzelne Skills lassen sich nicht direkt entfernen. Devwerft setzt dafür die Ausstattung dieses
-      Agenten neu auf, alle anderen Skills bleiben installiert. Eigene Änderungen an diesen Dateien
-      gehen dabei verloren.
-    </p>
+  <section class="card confirm" aria-label={t("skills.confirmLabel")}>
+    <h2>{t("skills.confirmTitle", { name: plan.skill.replace(/^skill:/, "") })}</h2>
+    <p>{t("skills.confirmText")}</p>
     {#if plan.also_removed.length > 0}
-      <p><strong>Wird mit entfernt:</strong> {plan.also_removed.join(", ")}</p>
+      <p><strong>{t("skills.alsoRemoved")}</strong> {plan.also_removed.join(", ")}</p>
     {/if}
     <div class="actions">
-      <button class="secondary" onclick={() => (plan = null)} disabled={busy !== null}>Abbrechen</button>
+      <button class="secondary" onclick={() => (plan = null)} disabled={busy !== null}>{t("common.cancel")}</button>
       <button class="danger" onclick={confirmRemove} disabled={busy !== null}>
-        {busy ? "Entferne …" : "Entfernen"}
+        {busy ? t("skills.removing") : t("common.remove")}
       </button>
     </div>
   </section>
 {/if}
 
 {#if loading && !overview}
-  <p class="muted">Lade Skills …</p>
+  <p class="muted">{t("skills.loading")}</p>
 {:else if overview}
-  <p class="muted count">{visible.length} von {overview.skills.length} Skills</p>
+  <p class="muted count">{t("skills.count", { shown: visible.length, total: overview.skills.length })}</p>
   <ul class="list">
     {#each visible as skill (skill.id)}
       <li>
         <div class="info">
           <div class="title">
             <span class="name">{skill.name}</span>
-            {#if skill.installed}<span class="badge healthy">Installiert</span>{/if}
-            {#if skill.origin}<span class="badge neutral">{skill.origin === "ECC" ? "Standard" : skill.origin}</span>{/if}
+            {#if skill.installed}<span class="badge healthy">{t("skills.installed")}</span>{/if}
+            {#if skill.origin}<span class="badge neutral">{skill.origin === "ECC" ? t("skills.standard") : skill.origin}</span>{/if}
           </div>
           <p class="description">{skill.description}</p>
           {#if skill.bundled_with.length > 0}
-            <p class="bundle muted">Im Paket mit {skill.bundled_with.join(", ")}</p>
+            <p class="bundle muted">{t("skills.bundle", { names: skill.bundled_with.join(", ") })}</p>
           {/if}
         </div>
         {#if skill.installed}
           <button class="secondary" onclick={() => askRemove(skill)} disabled={busy !== null}>
-            {busy === skill.id ? "…" : "Entfernen"}
+            {busy === skill.id ? "…" : t("common.remove")}
           </button>
         {:else}
           <button class="primary" onclick={() => install(skill)} disabled={busy !== null}>
-            {busy === skill.id ? "Installiere …" : "Installieren"}
+            {busy === skill.id ? t("skills.installing") : t("skills.install")}
           </button>
         {/if}
       </li>
     {:else}
-      <li class="empty muted">Keine Skills gefunden.</li>
+      <li class="empty muted">{t("skills.none")}</li>
     {/each}
   </ul>
 {/if}
