@@ -40,13 +40,43 @@
     Einrichtung: "nav.setup",
   };
 
-  let active = $state<Section>("Übersicht");
+  const allSections: readonly Section[] = [...projectSections, ...globalSections];
+  function sectionFromHash(): Section | null {
+    const raw = globalThis.location?.hash?.replace(/^#/, "");
+    if (!raw) return null;
+    try {
+      const decoded = decodeURIComponent(raw);
+      return (allSections as readonly string[]).includes(decoded) ? (decoded as Section) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  let active = $state<Section>(sectionFromHash() ?? "Übersicht");
   let agents = $state<RunningAgent[]>([]);
+  let backendFailures = 0;
+  let backendOffline = $state(false);
   // Rückmeldung aus der Prüfung, die als nächste Aufgabe in der Sitzung landet.
   let sessionDraft = $state<string | null>(null);
   let showAllProjects = $state(false);
   const project = $derived(workspace.active);
   const projectAgents = $derived(project ? agents.filter((a) => belongsTo(project.path, a.workdir)) : []);
+
+  $effect(() => {
+    const target = `#${encodeURIComponent(active)}`;
+    if (globalThis.location && globalThis.location.hash !== target) {
+      globalThis.history?.replaceState?.(null, "", target);
+    }
+  });
+
+  $effect(() => {
+    const onHash = () => {
+      const next = sectionFromHash();
+      if (next && next !== active) active = next;
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  });
 
   workspace.load().then(() => onboarding.check(workspace.projects.length));
 
@@ -61,9 +91,18 @@
     const poll = async () => {
       try {
         const list = await projectApi.agents();
-        if (!stopped) agents = list;
+        if (!stopped) {
+          agents = list;
+          backendFailures = 0;
+          backendOffline = false;
+        }
       } catch {
-        // Ohne Backend (z. B. im Browser) bleibt die Liste leer.
+        if (!stopped) {
+          backendFailures += 1;
+          if (backendFailures >= 2 && "__TAURI_INTERNALS__" in globalThis) {
+            backendOffline = true;
+          }
+        }
       }
     };
     poll();
@@ -191,6 +230,7 @@
   </nav>
 
   <main class:wide={active === "Dateien" && !!project}>
+    {#if backendOffline}<div class="notice error" role="alert">{t("companion.unreachable", { name: "DEVwerft" })}</div>{/if}
     {#if workspace.error}<div class="notice error" role="alert">{workspace.error}</div>{/if}
     {#if needsProject(active) && !project}
       {#if workspace.loaded}

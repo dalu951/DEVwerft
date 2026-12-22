@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { i18n } from "./i18n/index.svelte";
-import { groupScripts, statusText, xtermTheme, type Script, type TerminalInfo } from "./terminal";
+import { findFileLinks, groupScripts, statusText, xtermTheme, type Script, type TerminalInfo } from "./terminal";
 
 afterEach(() => i18n.set("de"));
 
@@ -62,5 +62,16 @@ describe("terminal", () => {
     expect(light.foreground).not.toBe(dark.foreground);
     expect(light.cursor).not.toBe(dark.cursor);
     expect(light.selectionBackground).not.toBe(dark.selectionBackground);
+  });
+
+  it("erkennt datei:zeile[:spalte]-Verweise und ignoriert URLs und Versionen", () => {
+    const links = findFileLinks(
+      "Fehler in src/lib/app.ts:42:7 und ./main.rs:12 — siehe https://example.org/a.ts:1:2 oder 1.2:3",
+    );
+    expect(links.map((l) => ({ path: l.path, line: l.line, column: l.column }))).toEqual([
+      { path: "src/lib/app.ts", line: 42, column: 7 },
+      { path: "./main.rs", line: 12, column: 1 },
+    ]);
+    expect(findFileLinks("Um 12:34:56 gestartet")).toEqual([]);
   });
 });

@@ -18,6 +18,7 @@
     type RepoVisibility,
   } from "$lib/forge";
   import { workspace } from "$lib/projects.svelte";
+  import Dialog from "$lib/components/Dialog.svelte";
 
   let accounts = $state<Account[]>([]);
   let activeId = $state<string | null>(null);
@@ -148,6 +149,8 @@
     });
   }
 
+  let mergeConfirmText = $state<string | null>(null);
+
   function mergePr() {
     if (!activePr) return;
     const methodLabel =
@@ -156,14 +159,16 @@
         : mergeMethod === "rebase"
           ? t("forges.mergeRebase")
           : t("forges.mergeMerge");
-    const ok = window.confirm(
-      t("forges.mergeConfirm", {
-        pr: prs.prShort,
-        number: String(activePr.pr.number),
-        method: methodLabel,
-      }),
-    );
-    if (!ok) return;
+    mergeConfirmText = t("forges.mergeConfirm", {
+      pr: prs.prShort,
+      number: String(activePr.pr.number),
+      method: methodLabel,
+    });
+  }
+
+  function confirmMergePr() {
+    if (!activePr) return;
+    mergeConfirmText = null;
     run(async () => {
       const num = activePr!.pr.number;
       await forge.prMerge(activeId!, activeRepo!.full_name, num, mergeMethod);
@@ -489,6 +494,15 @@
     </section>
   </div>
 {/if}
+
+<Dialog open={mergeConfirmText !== null} label={t("forges.mergeBtn")} onClose={() => (mergeConfirmText = null)}>
+  <h3 style="margin-top: 0">{t("forges.mergeBtn")}</h3>
+  <p>{mergeConfirmText}</p>
+  <div class="row" style="justify-content: flex-end; margin-top: 16px">
+    <button class="secondary" onclick={() => (mergeConfirmText = null)}>{t("common.cancel")}</button>
+    <button class="primary" onclick={confirmMergePr} disabled={busy}>{t("forges.mergeBtn")}</button>
+  </div>
+</Dialog>
 
 <style>
   .forge-filters {

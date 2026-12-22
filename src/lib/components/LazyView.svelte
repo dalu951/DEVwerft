@@ -55,7 +55,15 @@
 </script>
 
 {#if loaded !== undefined}
-  {@render children(loaded)}
+  <svelte:boundary>
+    {@render children(loaded)}
+    {#snippet failed(err, reset)}
+      <div class="notice error lazy-error" role="alert">
+        <span>{String(err)}</span>
+        <button class="secondary" onclick={reset}>{t("common.refresh")}</button>
+      </div>
+    {/snippet}
+  </svelte:boundary>
 {:else if error}
   <div class="notice error lazy-error" role="alert">
     <span>{error}</span>

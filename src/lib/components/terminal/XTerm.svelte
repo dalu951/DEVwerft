@@ -2,15 +2,17 @@
   import { FitAddon } from "@xterm/addon-fit";
   import { Terminal } from "@xterm/xterm";
   import "@xterm/xterm/css/xterm.css";
-  import { terminalApi, xtermTheme, type TerminalEvent } from "$lib/terminal";
+  import { openInEditor } from "$lib/files.svelte";
+  import { findFileLinks, terminalApi, xtermTheme, type TerminalEvent } from "$lib/terminal";
   import { theme } from "$lib/theme.svelte";
 
   // Zeigt ein laufendes Terminal aus dem Backend an. Beim Einhängen kommt die
   // bisherige Ausgabe, danach alles Neue über den Kanal.
   let {
     id,
+    repo,
     onEvent,
-  }: { id: number; onEvent?: (e: TerminalEvent) => void } = $props();
+  }: { id: number; repo?: string; onEvent?: (e: TerminalEvent) => void } = $props();
 
   let host: HTMLDivElement;
   let activeTerm = $state.raw<Terminal | null>(null);
@@ -42,6 +44,30 @@
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(host);
+    const linkProvider = repo
+      ? term.registerLinkProvider({
+          provideLinks(lineNumber, callback) {
+            const line = term.buffer.active.getLine(lineNumber - 1)?.translateToString(true) ?? "";
+            const matches = findFileLinks(line);
+            if (!matches.length) {
+              callback(undefined);
+              return;
+            }
+            callback(
+              matches.map((m) => ({
+                range: {
+                  start: { x: m.start + 1, y: lineNumber },
+                  end: { x: m.end, y: lineNumber },
+                },
+                text: m.text,
+                activate() {
+                  if (repo) openInEditor(repo, m.path, m.line, m.column);
+                },
+              })),
+            );
+          },
+        })
+      : null;
     let alive = true;
     let queued: string[] = [];
     let ready = false;
@@ -81,6 +107,7 @@
     return () => {
       alive = false;
       activeTerm = null;
+      linkProvider?.dispose();
       observer.disconnect();
       input.dispose();
       size.dispose();

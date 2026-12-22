@@ -98,7 +98,12 @@
           class:selected={i === selected}
           onmousemove={() => (selected = i)}
           onclick={() => run(command)}
-          onkeydown={() => {}}
+          onkeydown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              run(command);
+            }
+          }}
         >
           <span class="title">{command.title}</span>
           {#if command.hint}<span class="hint">{command.hint}</span>{/if}

@@ -54,7 +54,7 @@
 </script>
 
 <div class="backdrop" role="presentation" onclick={onClose}></div>
-<div class="palette" role="dialog" aria-label={t("files.openDialog")}>
+<div class="palette" role="dialog" aria-modal="true" aria-label={t("files.openDialog")}>
   <input
     bind:this={input}
     type="text"
