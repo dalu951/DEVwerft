@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { ChangeKind } from "$lib/git";
+import { t } from "$lib/i18n/index.svelte";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/git/review.rs (ADR-0020)
 export type ReviewSide = "open" | "accepted";
@@ -76,10 +77,22 @@ export function countHunks(files: ReviewFile[]): number {
 }
 
 export const changeLabel: Record<ChangeKind, string> = {
-  added: "neue Datei",
-  untracked: "neue Datei",
-  modified: "geändert",
-  deleted: "gelöscht",
-  renamed: "umbenannt",
-  "type-change": "Typ geändert",
+  get added() {
+    return t("hunks.change.added");
+  },
+  get untracked() {
+    return t("hunks.change.untracked");
+  },
+  get modified() {
+    return t("hunks.change.modified");
+  },
+  get deleted() {
+    return t("hunks.change.deleted");
+  },
+  get renamed() {
+    return t("hunks.change.renamed");
+  },
+  get "type-change"() {
+    return t("hunks.change.typeChange");
+  },
 };

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { openInEditor } from "$lib/files.svelte";
+  import { t } from "$lib/i18n/index.svelte";
   import {
     changeLabel,
     countHunks,
@@ -73,7 +75,12 @@
   function reject(file: ReviewFile, hunk: ReviewHunk) {
     run(async () => {
       const undo = await hunks.reject(repo, file.path, hunk.id);
-      lastReject = { undo, label: file.whole_file ? `Änderung an ${file.path}` : `Abschnitt in ${file.path}` };
+      lastReject = {
+        undo,
+        label: file.whole_file
+          ? t("hunks.undoFile", { path: file.path })
+          : t("hunks.undoHunk", { path: file.path }),
+      };
       await refresh();
     });
   }
@@ -173,17 +180,17 @@
 
 <header>
   <div>
-    <h1>Änderungen prüfen</h1>
-    <p class="muted lead">Was ein Agent geändert hat, Abschnitt für Abschnitt. Angenommenes landet im nächsten Commit.</p>
+    <h1>{t("hunks.title")}</h1>
+    <p class="muted lead">{t("hunks.lead")}</p>
   </div>
-  <button class="secondary" onclick={() => run(refresh)} disabled={busy}>Aktualisieren</button>
+  <button class="secondary" onclick={() => run(refresh)} disabled={busy}>{t("common.refresh")}</button>
 </header>
 
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 {#if lastReject}
   <div class="notice undo" role="status">
-    <span>{lastReject.label} abgelehnt und zurückgesetzt.</span>
-    <button class="link" onclick={undoReject} disabled={busy}>Rückgängig</button>
+    <span>{t("hunks.rejectedNotice", { label: lastReject.label })}</span>
+    <button class="link" onclick={undoReject} disabled={busy}>{t("hunks.undo")}</button>
   </div>
 {/if}
 
@@ -191,36 +198,35 @@
   <section class="summary card">
     <div class="progress">
       <div class="numbers">
-        <strong>{acceptedCount} von {total}</strong>
-        <span class="muted">Abschnitten angenommen</span>
+        <strong>{t("hunks.progress", { done: acceptedCount, total })}</strong>
+        <span class="muted">{t("hunks.progressLabel")}</span>
       </div>
       <div class="bar" aria-hidden="true"><span style="width: {total ? (acceptedCount / total) * 100 : 0}%"></span></div>
     </div>
     <div class="actions">
       {#if openCount > 1}
-        <button class="secondary" onclick={acceptAll} disabled={busy}>Alle annehmen</button>
+        <button class="secondary" onclick={acceptAll} disabled={busy}>{t("hunks.acceptAll")}</button>
       {/if}
       {#if notes.length}
         <button class="primary" onclick={sendToAgent} disabled={busy}>
-          Rückmeldung an den Agenten ({notes.length})
+          {t("hunks.sendToAgent", { count: notes.length })}
         </button>
       {:else if acceptedCount && !openCount}
-        <button class="primary" onclick={onCommit}>Zum Commit</button>
+        <button class="primary" onclick={onCommit}>{t("hunks.toCommit")}</button>
       {/if}
     </div>
   </section>
 
   {#if !open.length}
     <section class="card empty">
-      <p><strong>{acceptedCount ? "Alles geprüft" : "Keine offenen Änderungen"}</strong></p>
-      <p class="muted">
-        {acceptedCount
-          ? "Die angenommenen Abschnitte liegen bereit für den Commit."
-          : "Sobald ein Agent in diesem Projekt etwas ändert, prüfst du es hier."}
-      </p>
+      <p><strong>{acceptedCount ? t("hunks.allReviewed") : t("hunks.noChanges")}</strong></p>
+      <p class="muted">{acceptedCount ? t("hunks.allReviewedHint") : t("hunks.noChangesHint")}</p>
     </section>
   {:else}
-    <p class="muted keys">Tastatur: <kbd>j</kbd> <kbd>k</kbd> wechseln, <kbd>a</kbd> annehmen, <kbd>r</kbd> ablehnen, <kbd>c</kbd> kommentieren</p>
+    <p class="muted keys">
+      {t("hunks.keysPrefix")} <kbd>j</kbd> <kbd>k</kbd> {t("hunks.keyMove")}, <kbd>a</kbd> {t("hunks.keyAccept")},
+      <kbd>r</kbd> {t("hunks.keyReject")}, <kbd>c</kbd> {t("hunks.keyComment")}
+    </p>
   {/if}
 
   {#each open as file (file.path)}
@@ -228,6 +234,14 @@
       <div class="file-head">
         <span class="path">{file.path}</span>
         <span class="ui-badge ui-neutral">{changeLabel[file.change]}</span>
+        {#if file.change !== "deleted" && !file.binary}
+          <button
+            class="link small-link"
+            onclick={() => openInEditor(repo, file.path, file.hunks[0]?.new_start || 1)}
+          >
+            {t("hunks.openInEditor")}
+          </button>
+        {/if}
         <span class="stat">
           <span class="plus">+{file.hunks.reduce((s, h) => s + h.added, 0)}</span>
           <span class="minus">−{file.hunks.reduce((s, h) => s + h.removed, 0)}</span>
@@ -239,19 +253,27 @@
         <div class="hunk" class:focused={index === focus} id="hunk-{index}">
           {#if !file.whole_file}
             <div class="hunk-head">
-              <span>Zeile {hunk.new_start}</span>
+              <span>{t("hunks.line", { line: hunk.new_start })}</span>
               {#if hunk.section}<span class="section">{hunk.section}</span>{/if}
+              {#if file.change !== "deleted" && !file.binary}
+                <button
+                  class="link small-link hunk-open"
+                  onclick={() => openInEditor(repo, file.path, hunk.new_start || 1)}
+                >
+                  {t("hunks.openInEditor")}
+                </button>
+              {/if}
             </div>
           {/if}
           {#if file.binary}
-            <p class="muted binary">Binärdatei, nur als Ganzes prüfbar.</p>
+            <p class="muted binary">{t("hunks.binary")}</p>
           {:else}
-            <div class="lines" role="table" aria-label="Änderungen in {file.path}">
+            <div class="lines" role="table" aria-label={t("hunks.changesIn", { path: file.path })}>
               {#each hunk.lines as line}
                 <button
                   class="line {line.kind}"
                   class:picked={draft?.hunk === hunk.id && draft.line === lineNumber(line) && draft.excerpt === line.text}
-                  title="Diese Zeile kommentieren"
+                  title={t("hunks.commentLineTitle")}
                   onclick={() => startNote(file, hunk, line)}
                 >
                   <span class="no">{line.old_line ?? ""}</span>
@@ -266,23 +288,23 @@
           {#each notesFor(hunk) as note (note.id)}
             <div class="note">
               <div>
-                {#if note.line}<span class="muted">Zeile {note.line}</span>{/if}
+                {#if note.line}<span class="muted">{t("hunks.line", { line: note.line })}</span>{/if}
                 <p>{note.text}</p>
               </div>
-              <button class="link" onclick={() => removeNote(note.id)} disabled={busy}>Entfernen</button>
+              <button class="link" onclick={() => removeNote(note.id)} disabled={busy}>{t("common.remove")}</button>
             </div>
           {/each}
 
           {#if draft?.hunk === hunk.id}
             <div class="composer">
               <span class="muted">
-                {draft.line ? `Kommentar zu Zeile ${draft.line}` : "Kommentar zum Abschnitt"}
+                {draft.line ? t("hunks.commentLine", { line: draft.line }) : t("hunks.commentHunk")}
                 {#if draft.excerpt}<code>{draft.excerpt.trim()}</code>{/if}
               </span>
               <!-- svelte-ignore a11y_autofocus -->
               <textarea
                 autofocus
-                placeholder="Was soll der Agent hier anders machen?"
+                placeholder={t("hunks.commentPlaceholder")}
                 bind:value={draft.text}
                 onkeydown={(e) => {
                   if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) saveNote();
@@ -290,16 +312,16 @@
                 }}
               ></textarea>
               <div class="composer-actions">
-                <button class="secondary" onclick={() => (draft = null)}>Abbrechen</button>
-                <button class="primary" onclick={saveNote} disabled={busy || !draft.text.trim()}>Kommentar speichern</button>
+                <button class="secondary" onclick={() => (draft = null)}>{t("common.cancel")}</button>
+                <button class="primary" onclick={saveNote} disabled={busy || !draft.text.trim()}>{t("hunks.saveComment")}</button>
               </div>
             </div>
           {/if}
 
           <div class="hunk-actions">
-            <button class="ui-btn accept" onclick={() => accept(file, hunk)} disabled={busy}>✓ Annehmen</button>
-            <button class="ui-btn reject" onclick={() => reject(file, hunk)} disabled={busy}>✕ Ablehnen</button>
-            <button class="ui-btn" onclick={() => startNote(file, hunk)} disabled={busy}>Kommentieren</button>
+            <button class="ui-btn accept" onclick={() => accept(file, hunk)} disabled={busy}>{t("hunks.accept")}</button>
+            <button class="ui-btn reject" onclick={() => reject(file, hunk)} disabled={busy}>{t("hunks.reject")}</button>
+            <button class="ui-btn" onclick={() => startNote(file, hunk)} disabled={busy}>{t("hunks.comment")}</button>
             <span class="hint muted">+{hunk.added} −{hunk.removed}</span>
           </div>
         </div>
@@ -309,15 +331,15 @@
 
   {@const loose = notes.filter((n) => !flat.some((x) => x.hunk.id === n.hunk))}
   {#if loose.length}
-    <h2>Weitere Kommentare</h2>
+    <h2>{t("hunks.moreNotes")}</h2>
     <section class="card plain">
       {#each loose as note (note.id)}
         <div class="note">
           <div>
-            <span class="muted">{note.path}{note.line ? `, Zeile ${note.line}` : ""}</span>
+            <span class="muted">{note.path}{note.line ? `, ${t("hunks.line", { line: note.line })}` : ""}</span>
             <p>{note.text}</p>
           </div>
-          <button class="link" onclick={() => removeNote(note.id)} disabled={busy}>Entfernen</button>
+          <button class="link" onclick={() => removeNote(note.id)} disabled={busy}>{t("common.remove")}</button>
         </div>
       {/each}
     </section>
@@ -326,7 +348,7 @@
   {#if acceptedCount}
     <h2>
       <button class="toggle" onclick={() => (showAccepted = !showAccepted)} aria-expanded={showAccepted}>
-        {showAccepted ? "▾" : "▸"} Angenommen ({acceptedCount})
+        {showAccepted ? "▾" : "▸"} {t("hunks.acceptedHeading", { count: acceptedCount })}
       </button>
     </h2>
     {#if showAccepted}
@@ -337,7 +359,7 @@
               <li>
                 <span class="path">{hunkLabel(file, hunk)}</span>
                 <span class="stat"><span class="plus">+{hunk.added}</span> <span class="minus">−{hunk.removed}</span></span>
-                <button class="link" onclick={() => unaccept(file, hunk)} disabled={busy}>Zurücknehmen</button>
+                <button class="link" onclick={() => unaccept(file, hunk)} disabled={busy}>{t("hunks.unaccept")}</button>
               </li>
             {/each}
           {/each}
@@ -362,6 +384,8 @@
   .notice.undo .link { color: #93c5fd; }
   .link { all: unset; cursor: pointer; color: #2563eb; font-weight: 500; font-size: 13px; }
   .link:disabled { opacity: .5; cursor: default; }
+  .small-link { font-size: 12px; white-space: nowrap; }
+  .hunk-open { margin-left: auto; font-family: inherit; }
   .file { padding: 0; overflow: hidden; margin-bottom: 16px; }
   .file-head { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid #e4e4e7; background: #fafafa; }
   .path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -372,7 +396,7 @@
   .hunk { border-left: 3px solid transparent; }
   .hunk + .hunk { border-top: 1px solid #e4e4e7; }
   .hunk.focused { border-left-color: #2563eb; }
-  .hunk-head { display: flex; gap: 12px; padding: 6px 16px; font-size: 12px; color: #2563eb; background: #eff6ff; font-family: ui-monospace, monospace; }
+  .hunk-head { display: flex; gap: 12px; align-items: center; padding: 6px 16px; font-size: 12px; color: #2563eb; background: #eff6ff; font-family: ui-monospace, monospace; }
   .section { color: #52525b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .lines { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.55; overflow-x: auto; padding: 4px 0; }
   .line { all: unset; display: grid; grid-template-columns: 44px 44px 18px 1fr; width: 100%; box-sizing: border-box; cursor: pointer; }
@@ -417,4 +441,34 @@
     kbd, .composer code { background: #27272a; border-color: #3f3f46; }
     ul.accepted li { border-color: #27272a; }
   }
+  :global(:root[data-theme="dark"]) .file-head { background: #18181b; border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .bar { background: #27272a; }
+  :global(:root[data-theme="dark"]) .hunk + .hunk { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .hunk-head { background: #172554; color: #93c5fd; }
+  :global(:root[data-theme="dark"]) .line.added { background: #052e16; }
+  :global(:root[data-theme="dark"]) .line.added .sign,
+  :global(:root[data-theme="dark"]) .line.added .code { background: #14532d; }
+  :global(:root[data-theme="dark"]) .line.removed { background: #450a0a; }
+  :global(:root[data-theme="dark"]) .line.removed .sign,
+  :global(:root[data-theme="dark"]) .line.removed .code { background: #7f1d1d; }
+  :global(:root[data-theme="dark"]) .note { background: #422006; border-color: #713f12; }
+  :global(:root[data-theme="dark"]) kbd,
+  :global(:root[data-theme="dark"]) .composer code { background: #27272a; border-color: #3f3f46; }
+  :global(:root[data-theme="dark"]) ul.accepted li { border-color: #27272a; }
+
+  :global(:root[data-theme="light"]) .file-head { background: #fafafa; border-color: #e4e4e7; }
+  :global(:root[data-theme="light"]) .bar { background: #f4f4f5; }
+  :global(:root[data-theme="light"]) .hunk + .hunk { border-color: #e4e4e7; }
+  :global(:root[data-theme="light"]) .hunk-head { background: #eff6ff; color: #2563eb; }
+  :global(:root[data-theme="light"]) .line.added { background: #f0fdf4; }
+  :global(:root[data-theme="light"]) .line.added .sign,
+  :global(:root[data-theme="light"]) .line.added .code { background: #dcfce7; }
+  :global(:root[data-theme="light"]) .line.removed { background: #fef2f2; }
+  :global(:root[data-theme="light"]) .line.removed .sign,
+  :global(:root[data-theme="light"]) .line.removed .code { background: #fee2e2; }
+  :global(:root[data-theme="light"]) .note { background: #fefce8; border-color: #fde68a; }
+  :global(:root[data-theme="light"]) kbd,
+  :global(:root[data-theme="light"]) .composer code { background: #fff; border-color: #e4e4e7; }
+  :global(:root[data-theme="light"]) .composer code { background: #f4f4f5; }
+  :global(:root[data-theme="light"]) ul.accepted li { border-color: #f4f4f5; }
 </style>

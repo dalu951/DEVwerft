@@ -2,7 +2,8 @@
   import { FitAddon } from "@xterm/addon-fit";
   import { Terminal } from "@xterm/xterm";
   import "@xterm/xterm/css/xterm.css";
-  import { terminalApi, type TerminalEvent } from "$lib/terminal";
+  import { terminalApi, xtermTheme, type TerminalEvent } from "$lib/terminal";
+  import { theme } from "$lib/theme.svelte";
 
   // Zeigt ein laufendes Terminal aus dem Backend an. Beim Einhängen kommt die
   // bisherige Ausgabe, danach alles Neue über den Kanal.
@@ -12,20 +13,32 @@
   }: { id: number; onEvent?: (e: TerminalEvent) => void } = $props();
 
   let host: HTMLDivElement;
+  let activeTerm = $state.raw<Terminal | null>(null);
 
-  const dark = () => window.matchMedia?.("(prefers-color-scheme: dark)").matches;
-  const light = { background: "#ffffff", foreground: "#18181b", cursor: "#18181b", selectionBackground: "#bfdbfe" };
-  const night = { background: "#09090b", foreground: "#e4e4e7", cursor: "#e4e4e7", selectionBackground: "#3f3f46" };
+  // Separater Effekt für das Farbschema, damit ein Theme-Wechsel die laufende Shell nicht neu einhängt.
+  $effect(() => {
+    const mode = theme.mode;
+    const apply = () => {
+      if (activeTerm) activeTerm.options.theme = xtermTheme(theme.resolved());
+    };
+    void mode;
+    apply();
+    if (typeof matchMedia === "undefined") return;
+    const mq = matchMedia("(prefers-color-scheme: dark)");
+    mq.addEventListener?.("change", apply);
+    return () => mq.removeEventListener?.("change", apply);
+  });
 
   $effect(() => {
     const term = new Terminal({
-      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+      fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
       fontSize: 13,
       lineHeight: 1.2,
       cursorBlink: true,
       scrollback: 5000,
-      theme: dark() ? night : light,
+      theme: xtermTheme(theme.resolved()),
     });
+    activeTerm = term;
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(host);
@@ -67,6 +80,7 @@
 
     return () => {
       alive = false;
+      activeTerm = null;
       observer.disconnect();
       input.dispose();
       size.dispose();

@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { t } from "$lib/i18n/index.svelte";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/terminal und
 // src-tauri/src/commands/terminal.rs (ADR-0020).
@@ -66,13 +67,21 @@ export function groupScripts(scripts: Script[]): { source: ScriptSource; scripts
     .filter((g) => g.scripts.length > 0);
 }
 
+/** Farbschema für das eingebettete Terminal (hell oder dunkel). */
+export function xtermTheme(mode: "light" | "dark") {
+  if (mode === "dark") {
+    return { background: "#09090b", foreground: "#e4e4e7", cursor: "#e4e4e7", selectionBackground: "#3f3f46" };
+  }
+  return { background: "#ffffff", foreground: "#18181b", cursor: "#18181b", selectionBackground: "#bfdbfe" };
+}
+
 /** Kurzer Zustand für Reiter und Aufgabenliste. */
-export function statusText(t: TerminalInfo): string {
-  if (t.running) return t.url ? "läuft · Vorschau bereit" : "läuft";
-  if (t.stopped) return "angehalten";
-  if (t.exit_code === 0) return "fertig";
-  if (t.exit_code === null) return "beendet";
-  return `beendet (Code ${t.exit_code})`;
+export function statusText(info: TerminalInfo): string {
+  if (info.running) return info.url ? t("terminal.status.runningPreview") : t("terminal.status.running");
+  if (info.stopped) return t("terminal.status.stopped");
+  if (info.exit_code === 0) return t("terminal.status.done");
+  if (info.exit_code === null) return t("terminal.status.exited");
+  return t("terminal.status.exitedCode", { code: info.exit_code });
 }
 
 /** Zuletzt gewählter Reiter je Projekt, überlebt den Ansichtswechsel. */

@@ -1,5 +1,6 @@
 <script lang="ts">
   import XTerm from "$lib/components/terminal/XTerm.svelte";
+  import { t } from "$lib/i18n/index.svelte";
   import {
     groupScripts,
     selectedTab,
@@ -24,7 +25,7 @@
   let reloadKey = $state(0);
 
   const groups = $derived(groupScripts(scripts));
-  const current = $derived(terminals.find((t) => t.id === selected) ?? null);
+  const current = $derived(terminals.find((item) => item.id === selected) ?? null);
   const preview = $derived(current?.url && current.running ? current.url : null);
 
   async function loadScripts() {
@@ -41,7 +42,7 @@
   async function loadTerminals() {
     try {
       terminals = await terminalApi.list(repo);
-      if (selected !== null && !terminals.some((t) => t.id === selected)) select(terminals.at(-1)?.id ?? null);
+      if (selected !== null && !terminals.some((item) => item.id === selected)) select(terminals.at(-1)?.id ?? null);
       if (selected === null && terminals.length) select(terminals[0].id);
     } catch {
       // Ohne Backend (z. B. im Browser) bleibt die Liste leer.
@@ -62,7 +63,7 @@
   });
 
   function runningFor(script: Script) {
-    return terminals.find((t) => t.script === script.id && t.running) ?? null;
+    return terminals.find((item) => item.script === script.id && item.running) ?? null;
   }
 
   async function open(script: Script | null) {
@@ -72,10 +73,10 @@
         const running = runningFor(script);
         if (running) return select(running.id);
         // Eine beendete Aufgabe ersetzt ihr altes Terminal.
-        for (const old of terminals.filter((t) => t.script === script.id)) await terminalApi.close(old.id);
+        for (const old of terminals.filter((item) => item.script === script.id)) await terminalApi.close(old.id);
       }
       const info = await terminalApi.open(repo, script?.id ?? null, 100, 30, () => {});
-      terminals = [...(script ? terminals.filter((t) => t.script !== script.id) : terminals), info];
+      terminals = [...(script ? terminals.filter((item) => item.script !== script.id) : terminals), info];
       select(info.id);
       if (script?.dev_server) showPreview = true;
     } catch (err) {
@@ -90,15 +91,15 @@
 
   async function close(id: number) {
     await terminalApi.close(id).catch((err) => (error = String(err)));
-    terminals = terminals.filter((t) => t.id !== id);
+    terminals = terminals.filter((item) => item.id !== id);
     if (selected === id) select(terminals.at(-1)?.id ?? null);
   }
 
   // Ereignisse des sichtbaren Terminals sofort übernehmen, nicht erst beim nächsten Abruf.
   function onEvent(id: number, e: TerminalEvent) {
-    if (e.type === "url") terminals = terminals.map((t) => (t.id === id ? { ...t, url: e.url } : t));
+    if (e.type === "url") terminals = terminals.map((item) => (item.id === id ? { ...item, url: e.url } : item));
     if (e.type === "exited")
-      terminals = terminals.map((t) => (t.id === id ? { ...t, running: false, exit_code: e.code } : t));
+      terminals = terminals.map((item) => (item.id === id ? { ...item, running: false, exit_code: e.code } : item));
   }
 
   function openInBrowser(url: string) {
@@ -107,25 +108,22 @@
 </script>
 
 <header>
-  <h1>Terminal</h1>
+  <h1>{t("terminal.title")}</h1>
   <span class="muted path" title={repo}>{repo}</span>
 </header>
 
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 
 <div class="term-layout">
-  <aside class="card tasks" aria-label="Aufgaben">
+  <aside class="card tasks" aria-label={t("terminal.tasks")}>
     <div class="tasks-head">
-      <strong>Aufgaben</strong>
-      <button class="link" onclick={loadScripts} disabled={loadingScripts}>Neu einlesen</button>
+      <strong>{t("terminal.tasks")}</strong>
+      <button class="link" onclick={loadScripts} disabled={loadingScripts}>{t("terminal.reloadScripts")}</button>
     </div>
     {#if loadingScripts && !scripts.length}
-      <p class="muted small">Suche nach Skripten …</p>
+      <p class="muted small">{t("terminal.searchingScripts")}</p>
     {:else if !groups.length}
-      <p class="muted small">
-        Keine Skripte gefunden. DEVwerft liest <code>package.json</code>, <code>Cargo.toml</code> und das
-        <code>Makefile</code> im Projektordner.
-      </p>
+      <p class="muted small">{t("terminal.noScripts")}</p>
     {/if}
     {#each groups as group (group.source)}
       <div class="group-title">{sourceLabel[group.source]}</div>
@@ -135,13 +133,13 @@
           <li class:running={!!running}>
             <div class="task-text">
               <span class="task-name">{script.name}</span>
-              {#if script.dev_server}<span class="ui-badge ui-neutral tag">Dev-Server</span>{/if}
+              {#if script.dev_server}<span class="ui-badge ui-neutral tag">{t("terminal.devServer")}</span>{/if}
               {#if script.detail}<span class="task-detail" title={script.detail}>{script.detail}</span>{/if}
             </div>
             {#if running}
-              <button class="secondary small-btn" onclick={() => stop(running.id)} title="Anhalten">■ Anhalten</button>
+              <button class="secondary small-btn" onclick={() => stop(running.id)} title={t("terminal.stop")}>■ {t("terminal.stop")}</button>
             {:else}
-              <button class="secondary small-btn" onclick={() => open(script)} title={script.command}>▶ Starten</button>
+              <button class="secondary small-btn" onclick={() => open(script)} title={script.command}>▶ {t("terminal.start")}</button>
             {/if}
           </li>
         {/each}
@@ -151,30 +149,30 @@
 
   <section class="work">
     <div class="tabs" role="tablist">
-      {#each terminals as t (t.id)}
-        <div class="tab" class:active={t.id === selected} role="tab" aria-selected={t.id === selected}>
-          <button class="tab-main" onclick={() => select(t.id)} title={t.command ?? "Shell im Projektordner"}>
-            <span class="dot" class:on={t.running} class:bad={!t.running && !t.stopped && !!t.exit_code}></span>
-            {t.title}
+      {#each terminals as term (term.id)}
+        <div class="tab" class:active={term.id === selected} role="tab" aria-selected={term.id === selected}>
+          <button class="tab-main" onclick={() => select(term.id)} title={term.command ?? t("terminal.shellInProject")}>
+            <span class="dot" class:on={term.running} class:bad={!term.running && !term.stopped && !!term.exit_code}></span>
+            {term.title}
           </button>
-          <button class="tab-close" onclick={() => close(t.id)} aria-label="{t.title} schließen" title="Schließen">×</button>
+          <button class="tab-close" onclick={() => close(term.id)} aria-label={t("terminal.closeTab", { title: term.title })} title={t("terminal.close")}>×</button>
         </div>
       {/each}
-      <button class="tab-new" onclick={() => open(null)} title="Neue Shell im Projektordner">+ Neues Terminal</button>
+      <button class="tab-new" onclick={() => open(null)} title={t("terminal.newTerminalTitle")}>{t("terminal.newTerminal")}</button>
     </div>
 
     {#if current}
       <div class="status-line">
-        <span class="muted">{current.command ?? "Shell im Projektordner"} · {statusText(current)}</span>
+        <span class="muted">{current.command ?? t("terminal.shellInProject")} · {statusText(current)}</span>
         {#if current.running}
-          <button class="link" onclick={() => stop(current.id)}>Anhalten</button>
+          <button class="link" onclick={() => stop(current.id)}>{t("terminal.stop")}</button>
         {:else if current.script}
           {@const script = scripts.find((s) => s.id === current.script)}
-          {#if script}<button class="link" onclick={() => open(script)}>Erneut starten</button>{/if}
+          {#if script}<button class="link" onclick={() => open(script)}>{t("terminal.restart")}</button>{/if}
         {/if}
         {#if preview}
           <button class="link" onclick={() => (showPreview = !showPreview)}>
-            {showPreview ? "Vorschau ausblenden" : "Vorschau zeigen"}
+            {showPreview ? t("terminal.hidePreview") : t("terminal.showPreview")}
           </button>
         {/if}
       </div>
@@ -187,24 +185,21 @@
       {#if preview && showPreview}
         <div class="preview card">
           <div class="preview-bar">
-            <span class="ui-badge ui-ok">Vorschau</span>
+            <span class="ui-badge ui-ok">{t("terminal.preview")}</span>
             <span class="url" title={preview}>{preview}</span>
-            <button class="secondary small-btn" onclick={() => reloadKey++}>Neu laden</button>
-            <button class="secondary small-btn" onclick={() => openInBrowser(preview)}>Im Browser öffnen</button>
+            <button class="secondary small-btn" onclick={() => reloadKey++}>{t("terminal.reloadPreview")}</button>
+            <button class="secondary small-btn" onclick={() => openInBrowser(preview)}>{t("terminal.openInBrowser")}</button>
           </div>
           {#key `${preview}-${reloadKey}`}
-            <iframe src={preview} title="Vorschau des Dev-Servers"></iframe>
+            <iframe src={preview} title={t("terminal.previewFrameTitle")}></iframe>
           {/key}
         </div>
       {/if}
     {:else}
       <div class="card empty-term">
-        <p><strong>Noch kein Terminal offen.</strong></p>
-        <p class="muted">
-          Starte links eine Aufgabe oder öffne eine Shell im Projektordner. Erkennt DEVwerft einen Dev-Server, erscheint
-          seine Vorschau direkt hier.
-        </p>
-        <button class="primary" onclick={() => open(null)}>Terminal öffnen</button>
+        <p><strong>{t("terminal.emptyTitle")}</strong></p>
+        <p class="muted">{t("terminal.emptyHint")}</p>
+        <button class="primary" onclick={() => open(null)}>{t("terminal.openTerminal")}</button>
       </div>
     {/if}
   </section>
@@ -256,4 +251,17 @@
     .term-box { background: #09090b; }
     .preview-bar { border-color: #27272a; }
   }
+  :global(:root[data-theme="dark"]) .task-list li:hover { background: #27272a; }
+  :global(:root[data-theme="dark"]) .task-list li.running { background: #052e16; }
+  :global(:root[data-theme="dark"]) .tab { background: #18181b; border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .tab.active { border-color: #fafafa; box-shadow: 0 0 0 1px #fafafa; }
+  :global(:root[data-theme="dark"]) .term-box { background: #09090b; }
+  :global(:root[data-theme="dark"]) .preview-bar { border-color: #27272a; }
+
+  :global(:root[data-theme="light"]) .task-list li:hover { background: #f4f4f5; }
+  :global(:root[data-theme="light"]) .task-list li.running { background: #f0fdf4; }
+  :global(:root[data-theme="light"]) .tab { background: #fff; border-color: #e4e4e7; }
+  :global(:root[data-theme="light"]) .tab.active { border-color: #18181b; box-shadow: 0 0 0 1px #18181b; }
+  :global(:root[data-theme="light"]) .term-box { background: #fff; }
+  :global(:root[data-theme="light"]) .preview-bar { border-color: #e4e4e7; }
 </style>
