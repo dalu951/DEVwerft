@@ -20,6 +20,7 @@
   import AgentRequest from "$lib/components/AgentRequest.svelte";
   import type { ProjectView } from "$lib/projects.svelte";
   import { pendingTask } from "$lib/pendingTask.svelte";
+  import { pendingIssue } from "$lib/flowIssue.svelte";
   import {
     historyApi,
     newHistoryId,
@@ -46,6 +47,9 @@
   type Mode = "flow" | "free" | "parallel";
   const storedMode = globalThis.localStorage?.getItem(MODE_KEY);
   let mode = $state<Mode>(storedMode === "free" || storedMode === "parallel" ? storedMode : "flow");
+  $effect(() => {
+    if (pendingIssue.current && pendingIssue.current.repo === workdir) mode = "flow";
+  });
   $effect(() => {
     globalThis.localStorage?.setItem(MODE_KEY, mode);
   });
