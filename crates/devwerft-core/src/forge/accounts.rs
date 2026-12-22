@@ -120,3 +120,78 @@ fn account_id(account: &Account, login: &str) -> String {
 fn secret_key(id: &str) -> String {
     format!("forge-token:{id}")
 }
+
+/// Erwarteter Hostname eines Kontos (aus `base_url` oder Standard-Host des Dienstes).
+pub fn account_host(account: &Account) -> Option<String> {
+    match account
+        .base_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        Some(base) => {
+            if base.contains("://") {
+                crate::url::url_host_strict(base)
+            } else {
+                crate::url::url_host_strict(&format!("https://{base}"))
+            }
+        }
+        None => Some(default_host(account.kind).to_ascii_lowercase()),
+    }
+}
+
+/// Einheitliche Anmeldenamen-Extraktion für Git-Authentifizierung.
+pub fn account_login(account: &Account) -> &str {
+    account
+        .username
+        .as_deref()
+        .map(str::trim)
+        .filter(|u| !u.is_empty())
+        .unwrap_or_else(|| account.id.rsplit('/').next().unwrap_or_default())
+}
+
+/// Prüft, ob eine HTTP(S)-Adresse zum Host des Kontos passt (Userinfo `@` verboten).
+pub fn url_matches_account(account: &Account, url: &str) -> bool {
+    let Some(expected) = account_host(account) else {
+        return false;
+    };
+    crate::url::url_host_strict(url).as_deref() == Some(expected.as_str())
+}
+
+/// Liefert `GitAuth` nur für HTTPS oder strenges Loopback-HTTP **und** nur wenn
+/// der URL-Host exakt zum Konto passt.
+pub fn auth_for_url(account: &Account, token: &str, url: &str) -> Option<crate::care::GitAuth> {
+    crate::url::validate_http_url(url, false, true).ok()?;
+    if !url_matches_account(account, url) {
+        return None;
+    }
+    Some(crate::care::GitAuth::for_account(
+        account.kind,
+        account_login(account),
+        token,
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gibt_token_nur_fuer_passenden_https_host_oder_loopback_heraus() {
+        let gh = Account::new(ForgeKind::GitHub, None, "github.com/dalu").with_username("dalu");
+        assert!(auth_for_url(&gh, "tok", "https://github.com/dalu/repo.git").is_some());
+        assert!(auth_for_url(&gh, "tok", "https://evil.example/dalu/repo.git").is_none());
+        assert!(auth_for_url(&gh, "tok", "http://github.com/dalu/repo.git").is_none());
+        assert!(auth_for_url(&gh, "tok", "https://github.com@evil.example/r.git").is_none());
+        assert!(auth_for_url(&gh, "tok", "ssh://git@github.com/dalu/repo.git").is_none());
+
+        let local = Account::new(
+            ForgeKind::Gitea,
+            Some("http://127.0.0.1:3000".into()),
+            "127.0.0.1:3000/alice",
+        );
+        let auth = auth_for_url(&local, "tok", "http://127.0.0.1:3000/alice/app.git").unwrap();
+        assert_eq!(auth.username, "alice");
+        assert!(auth_for_url(&local, "tok", "http://127.0.0.1@evil.example/app.git").is_none());
+    }
+}

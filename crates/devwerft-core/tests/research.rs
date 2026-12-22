@@ -373,3 +373,27 @@ fn forschung_geht_als_kontext_in_den_ablauf() {
     .unwrap();
     assert_eq!(old.research, None);
 }
+
+#[test]
+fn ludmanager_lehnt_url_bypasses_auch_bei_search_ab() {
+    use devwerft_core::research::{Knowledge, Ludmanager, check_url};
+    for bad in [
+        "http://127.0.0.1@evil.example/mcp",
+        "http://127.evil.com/mcp",
+        "http://[2001:db8::1]/mcp",
+        "http://example.com/mcp",
+        "https://user:pass@ludmanager.de/mcp",
+    ] {
+        assert!(check_url(bad).is_err(), "erwartet abgelehnt: {bad}");
+    }
+    let http = FakeServer {
+        status: 200,
+        requests: RefCell::new(Vec::new()),
+    };
+    let client = Ludmanager::new("http://127.0.0.1@evil.example/mcp", "lm_live_x", &http);
+    assert!(client.search("test", 3).is_err());
+    assert!(
+        http.requests.borrow().is_empty(),
+        "darf keinen HTTP-Aufruf auslösen"
+    );
+}

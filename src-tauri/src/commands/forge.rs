@@ -3,7 +3,6 @@
 
 use std::path::PathBuf;
 
-use devwerft_core::care::GitAuth;
 use devwerft_core::forge::{
     Account, AccountStore, AddedAccount, ForgeError, ForgeKind, ForgeRepo, Issue, MergeMethod,
     NewIssue, NewPullRequest, PrState, PullRequest, PullRequestDetail, SecretStore, UreqClient,
@@ -230,10 +229,21 @@ pub async fn forge_clone_repo(
         let store = AccountStore::new(&file, &Keyring);
         let account = store.find(&account_id).map_err(|e| e.to_string())?;
         let token = store.token(&account).map_err(|e| e.to_string())?;
-        let login = account.username.as_deref().unwrap_or_default();
-        let auth = GitAuth::for_account(account.kind, login, &token);
+        let trimmed = clone_url.trim();
+        let lower = trimmed.to_ascii_lowercase();
+        let auth = if lower.starts_with("https://") || lower.starts_with("http://") {
+            let Some(auth) = devwerft_core::forge::auth_for_url(&account, &token, trimmed) else {
+                return Err(
+                    "Die Klon-Adresse passt nicht zum Host des gewählten Kontos oder nutzt unverschlüsseltes HTTP."
+                        .into(),
+                );
+            };
+            Some(auth)
+        } else {
+            None
+        };
         let dest = PathBuf::from(&destination);
-        clone_repo(&clone_url, &dest, Some(&auth)).map_err(|e| e.to_string())?;
+        clone_repo(trimmed, &dest, auth.as_ref()).map_err(|e| e.to_string())?;
         if register_project {
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

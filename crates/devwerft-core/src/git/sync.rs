@@ -691,16 +691,7 @@ fn check_remote_name(name: &str) -> Result<(), GitError> {
 
 /// Lehnt leere Adressen und solche ab, die git als Option lesen würde.
 fn check_url(url: &str) -> Result<(), GitError> {
-    let url = url.trim();
-    if url.is_empty() || url.starts_with('-') || url.contains(char::is_whitespace) {
-        return Err(GitError::Git(format!("Ungültige Adresse: {url}")));
-    }
-    if url.starts_with("ext::") || url.starts_with("fd::") {
-        return Err(GitError::Git(
-            "Diese Art Adresse ist aus Sicherheitsgründen gesperrt".into(),
-        ));
-    }
-    Ok(())
+    super::clone::validate_clone_url(url).map(|_| ())
 }
 
 fn is_binary(bytes: &[u8]) -> bool {

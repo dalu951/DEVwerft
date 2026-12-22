@@ -19,4 +19,6 @@ pub use config::{
     ConfigFiles, McpError, McpScope, Placement, SUPPORTED, ServerOverview, overview, remove_server,
     write_server,
 };
-pub use spec::{McpServer, Transport, header_var, secret_ref, secret_vars, valid_name};
+pub use spec::{
+    McpServer, Transport, header_var, is_safe_secret_env, secret_ref, secret_vars, valid_name,
+};

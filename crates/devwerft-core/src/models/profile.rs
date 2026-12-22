@@ -89,61 +89,10 @@ impl NewProfile {
 /// Prüft und vereinheitlicht eine Basisadresse. HTTPS ist Pflicht, außer für
 /// Adressen im eigenen Rechner oder Heimnetz.
 pub fn normalize_base_url(input: &str) -> Result<String, ModelError> {
-    let url = input.trim().trim_end_matches('/');
-    let (scheme, rest) = url
-        .split_once("://")
-        .ok_or_else(|| ModelError::Invalid("Die Adresse braucht https:// am Anfang.".into()))?;
-    let scheme = scheme.to_ascii_lowercase();
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    if authority.is_empty() {
-        return Err(ModelError::Invalid(
-            "Die Adresse enthält keinen Server.".into(),
-        ));
-    }
-    if authority.contains('@') {
-        return Err(ModelError::Invalid(
-            "Zugangsdaten gehören nicht in die Adresse, sondern ins Schlüsselfeld.".into(),
-        ));
-    }
-    if rest.contains(['?', '#']) || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err(ModelError::Invalid(
-            "Die Adresse enthält ungültige Zeichen.".into(),
-        ));
-    }
-    match scheme.as_str() {
-        "https" => {}
-        "http" if is_local_host(host_of(authority)) => {}
-        "http" => return Err(ModelError::InsecureUrl),
-        _ => {
-            return Err(ModelError::Invalid(
-                "Nur https:// und http:// sind erlaubt.".into(),
-            ));
-        }
-    }
-    Ok(format!("{scheme}://{rest}"))
-}
-
-fn host_of(authority: &str) -> &str {
-    if let Some(stripped) = authority.strip_prefix('[') {
-        return stripped.split(']').next().unwrap_or_default();
-    }
-    authority.split(':').next().unwrap_or_default()
-}
-
-/// Eigener Rechner, private IPv4-Netze, IPv6 ULA/Link-Local und `.local`.
-fn is_local_host(host: &str) -> bool {
-    let host = host.to_ascii_lowercase();
-    if host == "localhost" || host.ends_with(".localhost") || host.ends_with(".local") {
-        return true;
-    }
-    if let Ok(ip) = host.parse::<std::net::Ipv4Addr>() {
-        return ip.is_loopback() || ip.is_private() || ip.is_link_local();
-    }
-    if let Ok(ip) = host.parse::<std::net::Ipv6Addr>() {
-        let first = ip.segments()[0];
-        return ip.is_loopback() || (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80;
-    }
-    false
+    crate::url::validate_http_url(input, true, false).map_err(|err| match err {
+        crate::url::UrlError::InsecureScheme => ModelError::InsecureUrl,
+        other => ModelError::Invalid(other.to_string()),
+    })
 }
 
 fn is_valid_id(id: &str) -> bool {

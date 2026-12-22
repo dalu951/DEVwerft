@@ -352,13 +352,9 @@ pub(crate) fn remote_account(
     Ok((account.clone(), token, path))
 }
 
-/// Zugangsdaten für einen Push über HTTPS; bei SSH greifen die Schlüssel des Nutzers.
+/// Zugangsdaten für einen Push über HTTPS (oder strenges Loopback-HTTP); bei SSH greifen die Schlüssel des Nutzers.
 pub(crate) fn https_auth(account: &Account, token: &str, url: &str) -> Option<GitAuth> {
-    let https = url.starts_with("https://") || url.starts_with("http://");
-    https.then(|| {
-        let login = account.id.rsplit('/').next().unwrap_or_default();
-        GitAuth::for_account(account.kind, login, token)
-    })
+    devwerft_core::forge::auth_for_url(account, token, url)
 }
 
 async fn with_remote_forge<T, F>(app: AppHandle, repo: String, work: F) -> Result<T, String>

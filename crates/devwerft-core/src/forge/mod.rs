@@ -14,7 +14,10 @@ mod http;
 mod rest;
 mod types;
 
-pub use accounts::{AccountStore, AddedAccount, SecretStore};
+pub use accounts::{
+    AccountStore, AddedAccount, SecretStore, account_host, account_login, auth_for_url,
+    url_matches_account,
+};
 pub use ci::{CiCheck, CiState, CiStatus};
 pub use client::{Forge, client_for, default_host};
 pub use error::ForgeError;
