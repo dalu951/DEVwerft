@@ -1,33 +1,62 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { onDestroy } from "svelte";
   import {
     companion,
     isMobile,
+    notify,
     scanTicket,
+    type FeedEvent,
+    type ProjectBrief,
+    type RemoteStartKind,
     type SessionSummary,
     type Update,
   } from "$lib/companion";
-  import { toolLabel, type SessionEvent } from "$lib/harness";
+  import { approvalTitle, toolLabel, type Answer, type SessionEvent } from "$lib/harness";
+  import { PHASES, applyEvent, emptyView, type FlowEvent, type FlowView } from "$lib/flow";
+  import AgentRequest from "$lib/components/AgentRequest.svelte";
 
+  type Request = Extract<SessionEvent, { kind: "approval" } | { kind: "question" }>;
   type Line =
     | { type: "text"; text: string }
     | { type: "tool"; label: string; detail: string; failed: boolean }
     | { type: "notice"; text: string }
-    | { type: "result"; success: boolean; summary: string };
+    | { type: "request"; event: Request; answered: string | null }
+    | { type: "result"; success: boolean; summary: string; url?: string | null };
+
+  /** Feature-Ablauf: sieben Schritte und das Ergebnis (ADR-0012). */
+  interface FlowState {
+    view: FlowView;
+    activity: string | null;
+  }
 
   let desktop = $state<string | null>(null);
   let loaded = $state(false);
   let connection = $state<"off" | "connecting" | "on">("off");
   let sessions = $state<SessionSummary[]>([]);
+  let projects = $state<ProjectBrief[]>([]);
+  let remoteControl = $state(false);
+  let tab = $state<"sessions" | "projects">("sessions");
+  let startProject = $state<string | null>(null);
+  let startKind = $state<RemoteStartKind>("session");
+  let startTask = $state("");
+  let startHarness = $state("");
   let feeds = $state<Record<number, Line[]>>({});
+  let flows = $state<Record<number, FlowState>>({});
   let open = $state<number | null>(null);
   let error = $state<string | null>(null);
+  let notice = $state<string | null>(null);
   let busy = $state(false);
   let manual = $state(false);
   let ticket = $state("");
   let retry: ReturnType<typeof setTimeout> | undefined;
 
   const current = $derived(sessions.find((s) => s.id === open) ?? null);
+  /** Sitzungen mit offenen Rückfragen, für Hinweis und Liste. */
+  const waiting = $derived(
+    sessions.filter((s) => (feeds[s.id] ?? []).some((l) => l.type === "request" && l.answered === null)),
+  );
+  const isWaiting = (id: number) => waiting.some((s) => s.id === id);
 
   async function guard(action: () => Promise<void>) {
     busy = true;
@@ -41,8 +70,49 @@
     }
   }
 
-  function push(id: number, event: SessionEvent) {
-    const lines = (feeds[id] ??= []);
+  function taskOf(id: number): string {
+    return sessions.find((s) => s.id === id)?.task ?? "Sitzung";
+  }
+
+  /** Verlauf einer Sitzung. Erst zuweisen, dann lesen: `??=` gibt sonst das
+   *  rohe Array statt des reaktiven zurück, und der erste Eintrag ginge verloren. */
+  function linesOf(id: number): Line[] {
+    feeds[id] ??= [];
+    return feeds[id];
+  }
+
+  function addRequest(id: number, event: Request, announce: boolean) {
+    const lines = linesOf(id);
+    if (lines.some((l) => l.type === "request" && l.event.request_id === event.request_id)) return;
+    lines.push({ type: "request", event, answered: null });
+    if (announce) {
+      const title = event.kind === "approval" ? approvalTitle(event.tool) : t("mobile.question");
+      const body = event.kind === "approval" ? event.detail || taskOf(id) : (event.questions[0]?.question ?? taskOf(id));
+      notify(title, body);
+    }
+  }
+
+  function pushFlow(id: number, event: FlowEvent) {
+    flows[id] ??= { view: emptyView(), activity: null };
+    const flow = flows[id];
+    applyEvent(flow.view, event, toolLabel);
+    if (event.kind === "activity") flow.activity = event.detail ? `${toolLabel(event.tool)} ${event.detail}` : toolLabel(event.tool);
+    if (event.kind === "phase" && event.state === "running" && event.detail) flow.activity = event.detail;
+    if (event.kind === "finished") {
+      flow.activity = null;
+      linesOf(id).push({ type: "result", success: event.success, summary: event.summary, url: event.pr_url });
+      sessions = sessions.map((s) => (s.id === id ? { ...s, running: false } : s));
+      notify(event.success ? t("mobile.featureDone") : t("mobile.featureStopped"), event.pr_url ?? event.summary ?? taskOf(id));
+    }
+  }
+
+  function push(id: number, event: FeedEvent) {
+    if (event.kind === "flow") {
+      pushFlow(id, event.event);
+      if (!sessions.some((s) => s.id === id)) companion.refresh().catch(() => {});
+      return;
+    }
+    const lines = linesOf(id);
     switch (event.kind) {
       case "text":
         lines.push({ type: "text", text: event.text });
@@ -58,7 +128,17 @@
       case "notice":
         lines.push({ type: "notice", text: event.message });
         break;
+      case "approval":
+      case "question":
+        addRequest(id, event, true);
+        break;
+      case "answered": {
+        const req = lines.find((l) => l.type === "request" && l.event.request_id === event.request_id);
+        if (req && req.type === "request") req.answered = event.summary;
+        break;
+      }
       case "finished":
+        for (const l of lines) if (l.type === "request" && l.answered === null) l.answered = t("req.obsolete");
         lines.push({ type: "result", success: event.success, summary: event.summary });
         sessions = sessions.map((s) => (s.id === id ? { ...s, running: false } : s));
         break;
@@ -76,9 +156,32 @@
       case "message":
         if (u.message.type === "status") {
           sessions = u.message.sessions;
-          open ??= sessions.find((s) => s.running)?.id ?? null;
+          // Rückfragen, die schon vor dem Verbinden offen waren.
+          for (const s of sessions) {
+            for (const e of s.open) if (e.kind === "approval" || e.kind === "question") addRequest(s.id, e, false);
+          }
+          open ??= (sessions.find((s) => s.open.length > 0) ?? sessions.find((s) => s.running))?.id ?? null;
+        } else if (u.message.type === "projects") {
+          projects = u.message.projects;
+          remoteControl = u.message.remote_control;
+        } else if (u.message.type === "action-result") {
+          if (u.message.ok) {
+            notice = t("mobile.actionDone", { message: u.message.message });
+            error = null;
+            companion.refresh().catch(() => {});
+            companion.projects().catch(() => {});
+            if (u.message.session !== null && startProject !== null) {
+              startTask = "";
+              startProject = null;
+              tab = "sessions";
+            }
+          } else {
+            error = u.message.message;
+          }
         } else if (u.message.type === "event") {
           push(u.message.session, u.message.event);
+        } else if (u.message.type === "error") {
+          error = u.message.message;
         }
         break;
       case "disconnected":
@@ -86,6 +189,35 @@
         scheduleRetry();
         break;
     }
+  }
+
+  async function answer(id: number, request: string, value: Answer) {
+    await companion.answer(id, request, value);
+  }
+
+  function switchTab(next: "sessions" | "projects") {
+    tab = next;
+    notice = null;
+    if (next === "projects" && connection === "on") {
+      companion.projects().catch(() => {});
+    }
+  }
+
+  function startRemote(event: SubmitEvent, projectId: string) {
+    event.preventDefault();
+    const task = startTask.trim();
+    if (!task) return;
+    guard(async () => {
+      notice = null;
+      await companion.start(projectId, startKind, task, startHarness || null);
+    });
+  }
+
+  function stopRemote(sessionId: number) {
+    guard(async () => {
+      notice = null;
+      await companion.stop(sessionId);
+    });
   }
 
   function scheduleRetry() {
@@ -130,8 +262,13 @@
       desktop = null;
       connection = "off";
       sessions = [];
+      projects = [];
+      remoteControl = false;
       feeds = {};
+      flows = {};
       open = null;
+      startProject = null;
+      notice = null;
     });
   }
 
@@ -157,34 +294,63 @@
   </header>
 
   {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+  {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
   {#if !loaded}
-    <p class="muted center">Lädt …</p>
+    <p class="muted center">{t("common.loading")}</p>
   {:else if !desktop}
     <section class="pair">
       <div class="frame" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
-      <h1>Mit Desktop koppeln</h1>
+      <h1>{t("mobile.pairTitle")}</h1>
       <p class="muted">
-        Öffne auf deinem Rechner DEVwerft, gehe zu „Handy“ und tippe auf „Handy koppeln“. Dann scanne den QR-Code.
+        {t("mobile.pairText")}
       </p>
       {#if isMobile()}
-        <button class="big primary" onclick={scan} disabled={busy}>QR-Code scannen</button>
+        <button class="big primary" onclick={scan} disabled={busy}>{t("mobile.scan")}</button>
       {/if}
       {#if manual || !isMobile()}
-        <textarea rows="4" placeholder="DEVWERFT1:…" bind:value={ticket} aria-label="Kopplungstext"></textarea>
+        <textarea rows="4" placeholder="DEVWERFT1:…" bind:value={ticket} aria-label={t("mobile.pairingText")}></textarea>
         <button class="big primary" onclick={() => pair(ticket)} disabled={busy || !ticket.trim()}>
-          {busy ? "Wird gekoppelt …" : "Koppeln"}
+          {busy ? t("mobile.pairing") : t("mobile.pair")}
         </button>
       {:else}
-        <button class="big ghost" onclick={() => (manual = true)}>Kopplungstext einfügen</button>
+        <button class="big ghost" onclick={() => (manual = true)}>{t("mobile.paste")}</button>
       {/if}
-      <p class="muted small">Die Verbindung läuft verschlüsselt direkt zu deinem Rechner. Kein Konto, kein Server.</p>
+      <p class="muted small">{t("mobile.privacy")}</p>
     </section>
   {:else if current}
     <section>
-      <button class="back" onclick={() => (open = null)}>‹ Sitzungen</button>
+      <div class="detail-bar">
+        <button class="back" onclick={() => (open = null)}>{t("mobile.back")}</button>
+        {#if current.running && remoteControl}
+          <button class="secondary stop-btn" onclick={() => stopRemote(current.id)} disabled={busy}>
+            {t("mobile.stopBtn")}
+          </button>
+        {/if}
+      </div>
       <h1 class="task">{current.task}</h1>
-      <p class="muted small">{current.running ? "Läuft auf " + desktop : "Beendet"}</p>
+      <p class="muted small">
+        {current.flow ? t("mobile.flowPrefix") : ""}{current.running ? (isWaiting(current.id) ? t("mobile.waitsForYou") : t("mobile.runningOn", { desktop: desktop ?? "" })) : t("mobile.ended")}
+      </p>
+      {#if current.flow}
+        {@const flow = flows[current.id]}
+        <ol class="phases">
+          {#each PHASES as p (p.id)}
+            {@const st = flow?.view[p.id].state ?? "waiting"}
+            <li class="phase {st}">
+              <span class="pdot" aria-hidden="true">{st === "done" ? "✓" : st === "failed" ? "✕" : ""}</span>
+              <span>
+                <strong>{p.title}</strong>
+                {#if st === "running" && flow?.activity}<span class="muted small">{flow.activity}</span>{/if}
+                {#if st === "running" && (flow?.view[p.id].round ?? 1) > 1}<span class="muted small">{t("mobile.round", { round: flow?.view[p.id].round ?? 1 })}</span>{/if}
+              </span>
+            </li>
+          {/each}
+        </ol>
+        {#if !flow && current.running}
+          <p class="muted small">{t("mobile.nextSteps")}</p>
+        {/if}
+      {/if}
       <ol class="feed">
         {#each feeds[current.id] ?? [] as line, i (i)}
           {#if line.type === "tool"}
@@ -196,18 +362,26 @@
             <li class="text">{line.text}</li>
           {:else if line.type === "notice"}
             <li class="muted small">{line.text}</li>
+          {:else if line.type === "request"}
+            {@const sessionId = current.id}
+            <li>
+              <AgentRequest compact request={line.event} answered={line.answered} onanswer={(a) => answer(sessionId, line.event.request_id, a)} />
+            </li>
           {:else}
             <li class="result" class:failed={!line.success}>
-              <strong>{line.success ? "Fertig" : "Fehlgeschlagen"}</strong>
+              <strong>{line.success ? t("mobile.done") : current.flow ? t("mobile.stopped") : t("mobile.failed")}</strong>
               <span>{line.summary}</span>
+              {#if line.url}<span class="small">{t("mobile.pr", { url: line.url })}</span>{/if}
             </li>
           {/if}
         {:else}
-          <li class="muted small">
-            {current.running ? "Warte auf die nächsten Schritte …" : "Der Verlauf dieser Sitzung liegt nur auf dem Desktop."}
-          </li>
+          {#if !current.flow}
+            <li class="muted small">
+              {current.running ? t("mobile.waiting") : t("mobile.historyDesktop")}
+            </li>
+          {/if}
         {/each}
-        {#if current.running}<li class="step live"><span class="icon spin"></span><span class="muted">arbeitet …</span></li>{/if}
+        {#if current.running && !isWaiting(current.id)}<li class="step live"><span class="icon spin"></span><span class="muted">{t("mobile.working")}</span></li>{/if}
       </ol>
     </section>
   {:else}
@@ -216,32 +390,118 @@
         <div>
           <strong>{desktop}</strong>
           <span class="muted small">
-            {connection === "on" ? "Verbunden" : connection === "connecting" ? "Verbindet …" : "Nicht erreichbar"}
+            {connection === "on" ? t("mobile.connected") : connection === "connecting" ? t("mobile.connecting") : t("mobile.unreachable")}
           </span>
         </div>
         {#if connection === "off"}
-          <button class="secondary" onclick={connect}>Erneut versuchen</button>
+          <button class="secondary" onclick={connect}>{t("mobile.retry")}</button>
         {/if}
       </div>
 
-      <h2>Sitzungen</h2>
-      <ul class="sessions">
-        {#each sessions as s (s.id)}
-          <li>
-            <button onclick={() => (open = s.id)}>
-              <span class="state" class:running={s.running}>{s.running ? "läuft" : "fertig"}</span>
-              <span class="label">{s.task}</span>
-              <span class="chev">›</span>
-            </button>
-          </li>
-        {:else}
-          <li class="muted small empty-row">
-            {connection === "on" ? "Gerade läuft nichts. Starte eine Sitzung auf dem Desktop." : "Sobald der Rechner erreichbar ist, erscheinen hier die Sitzungen."}
-          </li>
-        {/each}
-      </ul>
+      {#if waiting.length > 0}
+        <button class="needs-you card" onclick={() => (open = waiting[0].id)}>
+          <span class="bell" aria-hidden="true">!</span>
+          <span>
+            <strong>{t("mobile.needsYou", { count: waiting.length })}</strong>
+            <span class="muted small">{waiting[0].task}</span>
+          </span>
+          <span class="chev">›</span>
+        </button>
+      {/if}
 
-      <button class="link danger" onclick={forget} disabled={busy}>Kopplung aufheben</button>
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === "sessions"} class:active={tab === "sessions"} onclick={() => switchTab("sessions")}>
+          {t("mobile.tabSessions")}
+        </button>
+        <button role="tab" aria-selected={tab === "projects"} class:active={tab === "projects"} onclick={() => switchTab("projects")}>
+          {t("mobile.tabProjects")}
+        </button>
+      </div>
+
+      {#if tab === "sessions"}
+        <h2>{t("mobile.sessions")}</h2>
+        <ul class="sessions">
+          {#each sessions as s (s.id)}
+            <li>
+              <button onclick={() => (open = s.id)}>
+                {#if isWaiting(s.id)}
+                  <span class="state ask">{t("mobile.needsYouShort")}</span>
+                {:else}
+                  <span class="state" class:running={s.running}>{s.running ? t("mobile.running") : t("mobile.finished")}</span>
+                {/if}
+                {#if s.flow}<span class="kind">{t("mobile.feature")}</span>{/if}
+                <span class="label">{s.task}</span>
+                <span class="chev">›</span>
+              </button>
+            </li>
+          {:else}
+            <li class="muted small empty-row">
+              {connection === "on" ? t("mobile.idle") : t("mobile.waitDesktop")}
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <h2>{t("mobile.projects")}</h2>
+        {#if !remoteControl && connection === "on"}
+          <p class="muted small">{t("mobile.remoteOff")}</p>
+        {/if}
+        <div class="project-list">
+          {#each projects as p (p.id)}
+            <article class="card project-card">
+              <div class="project-head">
+                <div>
+                  <strong>{p.name}</strong>
+                  <span class="muted small">
+                    {#if p.branch}{p.branch} · {/if}{p.dirty > 0 ? t("mobile.projectDirty", { count: p.dirty }) : t("mobile.projectClean")}
+                    {#if p.running > 0} · {t("mobile.projectRunning", { count: p.running })}{/if}
+                  </span>
+                </div>
+                {#if remoteControl}
+                  <button
+                    class="secondary"
+                    onclick={() => (startProject = startProject === p.id ? null : p.id)}
+                    disabled={busy}
+                  >
+                    {t("mobile.startTitle")}
+                  </button>
+                {/if}
+              </div>
+              {#if remoteControl && startProject === p.id}
+                <form class="start-form" onsubmit={(e) => startRemote(e, p.id)}>
+                  <div class="start-row">
+                    <select bind:value={startKind} aria-label={t("mobile.startTitle")}>
+                      <option value="session">{t("mobile.startKindSession")}</option>
+                      <option value="flow">{t("mobile.startKindFlow")}</option>
+                    </select>
+                    <select bind:value={startHarness} aria-label="Agent">
+                      <option value="">{t("mobile.startAgentAuto")}</option>
+                      <option value="claude">Claude Code</option>
+                      <option value="codex">Codex</option>
+                      <option value="gemini">Gemini CLI</option>
+                      <option value="opencode">OpenCode</option>
+                      <option value="qwen">Qwen Code</option>
+                    </select>
+                  </div>
+                  <textarea
+                    rows="3"
+                    bind:value={startTask}
+                    placeholder={t("mobile.startTaskPlaceholder")}
+                    disabled={busy}
+                  ></textarea>
+                  <div class="start-row">
+                    <button type="submit" disabled={busy || !startTask.trim()}>{t("mobile.startBtn")}</button>
+                    <button type="button" class="secondary" onclick={() => (startProject = null)}>{t("common.cancel")}</button>
+                  </div>
+                </form>
+              {/if}
+            </article>
+          {:else}
+            <p class="muted small empty-row">{t("mobile.noProjects")}</p>
+          {/each}
+        </div>
+      {/if}
+
+      <button class="link danger" onclick={forget} disabled={busy}>{t("mobile.unpair")}</button>
     </section>
   {/if}
 </div>
@@ -255,7 +515,7 @@
   .dot.on { background: #16a34a; }
   .dot.wait { background: #eab308; }
   h1 { font-size: 22px; margin: 0 0 8px; }
-  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #71717a; margin: 24px 0 8px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #71717a; margin: 18px 0 8px; }
   .center { text-align: center; padding-top: 40vh; }
   .small { font-size: 12.5px; }
   .pair { display: grid; gap: 14px; text-align: center; padding-top: 24px; }
@@ -270,6 +530,18 @@
   textarea { font-family: ui-monospace, monospace; font-size: 12px; }
   .desk { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; }
   .desk div { display: grid; gap: 2px; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 16px; padding: 3px; border-radius: 10px; background: #f4f4f5; }
+  .tabs button { all: unset; text-align: center; padding: 7px 10px; border-radius: 8px; font-size: 13.5px; font-weight: 500; cursor: pointer; color: #52525b; }
+  .tabs button.active { background: #fff; color: #18181b; box-shadow: 0 1px 2px rgba(0, 0, 0, .06); }
+  .project-list { display: grid; gap: 10px; }
+  .project-card { display: grid; gap: 12px; padding: 14px 16px; }
+  .project-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .project-head div { display: grid; gap: 2px; min-width: 0; }
+  .start-form { display: grid; gap: 8px; border-top: 1px solid #f4f4f5; padding-top: 10px; }
+  .start-row { display: flex; gap: 8px; }
+  .start-row select { flex: 1; }
+  .detail-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .stop-btn { color: #dc2626; }
   ul.sessions { list-style: none; margin: 0; padding: 0; background: #fff; border: 1px solid #e4e4e7; border-radius: 14px; overflow: hidden; }
   ul.sessions li + li { border-top: 1px solid #f4f4f5; }
   ul.sessions button { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; }
@@ -277,7 +549,22 @@
   .chev { color: #a1a1aa; font-size: 20px; }
   .state { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #f4f4f5; color: #52525b; }
   .state.running { background: #fef9c3; color: #854d0e; }
+  .state.ask { background: #fef3c7; color: #92400e; }
+  .kind { font-size: 11px; color: #71717a; border: 1px solid #e4e4e7; border-radius: 999px; padding: 1px 7px; }
   .empty-row { padding: 16px; }
+  .needs-you { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 14px 16px; border-radius: 14px; background: #fffbeb; border: 1px solid #fcd34d; cursor: pointer; }
+  .needs-you > span:nth-child(2) { flex: 1; display: grid; gap: 2px; min-width: 0; }
+  .needs-you .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bell { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border-radius: 50%; background: #f59e0b; color: #fff; font-weight: 700; }
+  ol.phases { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 0; }
+  .phase { display: flex; gap: 12px; align-items: flex-start; padding: 7px 0; font-size: 14px; color: #a1a1aa; }
+  .phase > span:last-child { display: grid; gap: 2px; }
+  .pdot { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 2px solid #e4e4e7; font-size: 11px; box-sizing: border-box; }
+  .phase.running, .phase.done, .phase.failed { color: inherit; }
+  .phase.running .pdot { border-color: #18181b; border-top-color: transparent; animation: spin 0.9s linear infinite; }
+  .phase.done .pdot { background: #16a34a; border-color: #16a34a; color: #fff; }
+  .phase.failed .pdot { background: #dc2626; border-color: #dc2626; color: #fff; }
+  .phase.skipped { text-decoration: line-through; }
   .back { all: unset; color: #2563eb; cursor: pointer; padding: 4px 0 12px; display: inline-block; }
   .task { font-size: 19px; line-height: 1.35; }
   ol.feed { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 10px; }
@@ -296,6 +583,10 @@
     :global(body) { background: #09090b; }
     .frame { background: #27272a; }
     .big.ghost { border-color: #27272a; }
+    .tabs { background: #18181b; }
+    .tabs button { color: #a1a1aa; }
+    .tabs button.active { background: #27272a; color: #fafafa; }
+    .start-form { border-color: #27272a; }
     ul.sessions { background: #18181b; border-color: #27272a; }
     ul.sessions li + li { border-color: #27272a; }
     .state { background: #27272a; color: #d4d4d8; }
@@ -303,5 +594,10 @@
     .spin { border-color: #3f3f46; border-top-color: #fafafa; }
     .result { background: #052e16; color: #bbf7d0; }
     .result.failed { background: #450a0a; color: #fecaca; }
+    .state.ask { background: #422006; color: #fde68a; }
+    .kind { border-color: #27272a; }
+    .needs-you { background: #1c1408; border-color: #78350f; }
+    .pdot { border-color: #3f3f46; }
+    .phase.running .pdot { border-color: #fafafa; border-top-color: transparent; }
   }
 </style>

@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { issueLabel, replay, type FlowEvent } from "./flow";
+
+const label = (name: string) => name;
+
+const events: FlowEvent[] = [
+  { kind: "phase", phase: "prepare", state: "running", detail: "" },
+  { kind: "phase", phase: "prepare", state: "done", detail: "Branch devwerft/suche" },
+  { kind: "phase", phase: "plan", state: "running", detail: "" },
+  { kind: "plan", text: "1. Index bauen" },
+  { kind: "phase", phase: "plan", state: "done", detail: "Index bauen" },
+  { kind: "phase", phase: "tests", state: "running", detail: "" },
+  { kind: "activity", phase: "tests", tool: "Write", detail: "tests/suche.rs" },
+];
+
+describe("replay", () => {
+  it("baut Phasen und Plan aus den Meldungen auf", () => {
+    const r = replay(events, label);
+    expect(r.view.prepare.state).toBe("done");
+    expect(r.view.prepare.detail).toBe("Branch devwerft/suche");
+    expect(r.view.plan.state).toBe("done");
+    expect(r.view.tests.state).toBe("running");
+    expect(r.view.tests.activity).toBe("Write tests/suche.rs");
+    expect(r.view.implement.state).toBe("waiting");
+    expect(r.plan).toBe("1. Index bauen");
+    expect(r.result).toBeNull();
+  });
+
+  it("übernimmt das Ergebnis ohne die Art der Meldung", () => {
+    const r = replay(
+      [
+        ...events,
+        { kind: "finished", success: false, summary: "Angehalten.", branch: "devwerft/suche", commit: null, pr_url: null },
+      ],
+      label,
+    );
+    expect(r.result).toEqual({ success: false, summary: "Angehalten.", branch: "devwerft/suche", commit: null, pr_url: null });
+  });
+
+  it("markiert die laufende Phase eines unterbrochenen Ablaufs als gescheitert", () => {
+    const r = replay(events, label, true);
+    expect(r.view.tests.state).toBe("failed");
+    expect(r.view.tests.activity).toBeNull();
+    expect(r.view.tests.detail).toContain("Unterbrochen");
+    expect(r.view.plan.state).toBe("done");
+  });
+
+  it("lässt einen abgeschlossenen Ablauf auch mit Unterbrechung unverändert", () => {
+    const done: FlowEvent[] = [
+      ...events,
+      { kind: "finished", success: true, summary: "", branch: null, commit: null, pr_url: null },
+    ];
+    expect(replay(done, label, true).view.tests.state).toBe("running");
+  });
+
+  it("formatiert verknüpfte Issues", () => {
+    expect(issueLabel({ number: 42, title: "Suche ergänzen", url: "", labels: [] })).toBe("#42: Suche ergänzen");
+  });
+});

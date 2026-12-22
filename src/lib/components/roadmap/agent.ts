@@ -1,3 +1,4 @@
+import { t } from "$lib/i18n/index.svelte";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { hooksConsent, toolLabel, type HarnessInfo, type SessionEvent, type SessionRequest } from "$lib/harness";
 import { agentLine } from "$lib/roadmap";
@@ -23,7 +24,7 @@ export async function runAgent(
   const preferred = globalThis.localStorage?.getItem(HARNESS_KEY);
   const harness =
     harnesses.find((h) => h.installed && h.kind === preferred) ?? harnesses.find((h) => h.installed);
-  if (!harness) throw new Error("Es ist kein Agent installiert. Öffne „Einrichtung“.");
+  if (!harness) throw new Error(t("roadmap.noAgent"));
 
   return new Promise<AgentResult>((resolve, reject) => {
     const channel = new Channel<SessionEvent>();
@@ -35,7 +36,7 @@ export async function runAgent(
       const line = event.kind === "tool" ? `${toolLabel(event.name)} ${event.detail}`.trim() : agentLine(event);
       if (line) onLine(line);
     };
-    const request: SessionRequest = { harness: harness.kind, workdir: repo, task, autonomy: "careful", resume: null };
+    const request: SessionRequest = { harness: harness.kind, workdir: repo, task, autonomy: "careful", resume: null, ask: false };
     invoke<number>("session_start", { request, hooks: hooksConsent(), onEvent: channel }).catch(reject);
   });
 }

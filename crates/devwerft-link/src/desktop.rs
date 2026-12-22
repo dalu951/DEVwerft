@@ -13,7 +13,10 @@ use tokio::io::BufReader;
 use tokio::sync::broadcast;
 
 use crate::error::LinkError;
-use crate::protocol::{DesktopStatus, SessionSummary, ToCompanion, ToDesktop, read_msg, write_msg};
+use crate::protocol::{
+    DesktopStatus, ProjectBrief, RemoteStartKind, SessionSummary, ToCompanion, ToDesktop, read_msg,
+    write_msg,
+};
 use crate::ticket::Ticket;
 use crate::{ALPN, Network, bind};
 
@@ -36,6 +39,37 @@ pub trait DesktopState: Send + Sync + 'static {
     fn sessions(&self) -> Vec<SessionSummary>;
     /// Live-Ereignisse aller Sitzungen: (Sitzungs-ID, Ereignis).
     fn events(&self) -> broadcast::Receiver<(u64, serde_json::Value)>;
+    /// Beantwortet eine Freigabe oder Frage vom Handy aus (ADR-0026).
+    fn answer(
+        &self,
+        _session: u64,
+        _request: &str,
+        _answer: serde_json::Value,
+    ) -> Result<(), String> {
+        Err("Dieser Desktop kann keine Antworten vom Handy annehmen.".into())
+    }
+    /// Bekannte Projekte für die Übersicht auf dem Handy.
+    fn projects(&self) -> Vec<ProjectBrief> {
+        Vec::new()
+    }
+    /// Opt-in-Schalter für Fernsteuerung (Standard: deaktiviert).
+    fn remote_control_enabled(&self) -> bool {
+        false
+    }
+    /// Startet eine Sitzung oder einen Ablauf in einem bekannten Projekt.
+    fn start_remote(
+        &self,
+        _project_id: &str,
+        _kind: RemoteStartKind,
+        _task: &str,
+        _harness: Option<&str>,
+    ) -> Result<u64, String> {
+        Err("Dieser Desktop unterstützt keinen Fernstart.".into())
+    }
+    /// Hält eine laufende Sitzung oder einen Ablauf an.
+    fn stop_session(&self, _session: u64) -> Result<(), String> {
+        Err("Dieser Desktop kann Sitzungen nicht vom Handy anhalten.".into())
+    }
 }
 
 type OnDevicesChanged = Arc<dyn Fn(&[PairedDevice]) + Send + Sync>;
@@ -265,6 +299,77 @@ impl Inner {
                         write_msg(send, &ToCompanion::Status(status)).await?;
                     }
                     ToDesktop::Subscribe => events = Some(self.state.events()),
+                    ToDesktop::Answer { session, request, answer } => {
+                        if let Err(message) = self.state.answer(session, &request, answer) {
+                            write_msg(send, &ToCompanion::Error { message }).await?;
+                        }
+                    }
+                    ToDesktop::Projects => {
+                        write_msg(
+                            send,
+                            &ToCompanion::Projects {
+                                projects: self.state.projects(),
+                                remote_control: self.state.remote_control_enabled(),
+                            },
+                        )
+                        .await?;
+                    }
+                    ToDesktop::Start {
+                        project_id,
+                        kind,
+                        task,
+                        harness,
+                    } => {
+                        let result = if !self.state.remote_control_enabled() {
+                            ToCompanion::ActionResult {
+                                ok: false,
+                                session: None,
+                                message: "Fernsteuerung ist am Desktop deaktiviert.".into(),
+                            }
+                        } else {
+                            match self.state.start_remote(
+                                &project_id,
+                                kind,
+                                &task,
+                                harness.as_deref(),
+                            ) {
+                                Ok(session) => ToCompanion::ActionResult {
+                                    ok: true,
+                                    session: Some(session),
+                                    message: "Gestartet.".into(),
+                                },
+                                Err(message) => ToCompanion::ActionResult {
+                                    ok: false,
+                                    session: None,
+                                    message,
+                                },
+                            }
+                        };
+                        write_msg(send, &result).await?;
+                    }
+                    ToDesktop::Stop { session } => {
+                        let result = if !self.state.remote_control_enabled() {
+                            ToCompanion::ActionResult {
+                                ok: false,
+                                session: Some(session),
+                                message: "Fernsteuerung ist am Desktop deaktiviert.".into(),
+                            }
+                        } else {
+                            match self.state.stop_session(session) {
+                                Ok(()) => ToCompanion::ActionResult {
+                                    ok: true,
+                                    session: Some(session),
+                                    message: "Wird angehalten.".into(),
+                                },
+                                Err(message) => ToCompanion::ActionResult {
+                                    ok: false,
+                                    session: Some(session),
+                                    message,
+                                },
+                            }
+                        };
+                        write_msg(send, &result).await?;
+                    }
                     ToDesktop::Hello { .. } => {
                         return Err(LinkError::Protocol("doppeltes Hello".into()));
                     }

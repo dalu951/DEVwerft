@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { i18n, t } from "$lib/i18n/index.svelte";
   import { onDestroy } from "svelte";
   import { link, type LinkStatus, type PairingInfo } from "$lib/link";
 
@@ -9,6 +10,9 @@
   let notice = $state<string | null>(null);
   let busy = $state(false);
   let copied = $state(false);
+  let remoteControl = $state(false);
+  let relayUrl = $state("");
+  let settingsLoaded = $state(false);
   let timer: ReturnType<typeof setInterval> | undefined;
 
   async function run(action: () => Promise<void>) {
@@ -26,12 +30,28 @@
   async function refresh() {
     const before = status?.devices.length ?? 0;
     status = await link.status();
+    if (!settingsLoaded) {
+      remoteControl = status.remote_control;
+      relayUrl = status.relay_url ?? "";
+      settingsLoaded = true;
+    }
     // Neues Gerät gekoppelt: QR-Code schließen.
     if (pairing && status.devices.length > before) {
       const device = status.devices[status.devices.length - 1];
       stopPairing();
-      notice = `„${device.name}“ ist jetzt gekoppelt.`;
+      notice = t("companion.paired", { name: device.name });
     }
+  }
+
+  function saveSettings(event: SubmitEvent) {
+    event.preventDefault();
+    run(async () => {
+      notice = null;
+      status = await link.saveSettings(remoteControl, relayUrl);
+      remoteControl = status.remote_control;
+      relayUrl = status.relay_url ?? "";
+      notice = t("companion.settingsSaved");
+    });
   }
 
   function stopPairing() {
@@ -50,7 +70,7 @@
         left -= 1;
         if (left <= 0) {
           stopPairing();
-          notice = "Der QR-Code ist abgelaufen. Erstelle bei Bedarf einen neuen.";
+          notice = t("companion.expired");
         } else if (left % 2 === 0) {
           refresh().catch(() => {});
         }
@@ -69,7 +89,7 @@
     run(async () => {
       await link.removeDevice(id);
       await refresh();
-      notice = `„${name}“ wurde entfernt und getrennt.`;
+      notice = t("companion.removed", { name });
     });
   }
 
@@ -81,52 +101,49 @@
   }
 
   const date = (s: number) =>
-    s ? new Date(s * 1000).toLocaleDateString("de-DE", { day: "numeric", month: "long", year: "numeric" }) : "";
+    s ? new Date(s * 1000).toLocaleDateString(i18n.locale, { day: "numeric", month: "long", year: "numeric" }) : "";
 
   onDestroy(() => clearInterval(timer));
   run(refresh);
 </script>
 
 <header>
-  <h1>Handy</h1>
+  <h1>{t("companion.title")}</h1>
   {#if !pairing}
-    <button class="secondary" onclick={pair} disabled={busy}>{busy ? "QR-Code wird erstellt …" : "Handy koppeln …"}</button>
+    <button class="secondary" onclick={pair} disabled={busy}>{busy ? t("companion.creating") : t("companion.pair")}</button>
   {/if}
 </header>
 
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
-<p class="muted intro">
-  Mit der DEVwerft-App auf dem Handy siehst du unterwegs, woran deine Sitzungen arbeiten. Die Verbindung läuft
-  verschlüsselt direkt zwischen deinen Geräten. Dieser Rechner muss dafür eingeschaltet sein.
-</p>
+<p class="muted intro">{t("companion.intro")}</p>
 
 {#if pairing}
-  <section class="card pairing" aria-label="Handy koppeln">
-    <div class="qr" aria-label="QR-Code zum Koppeln">{@html pairing.qr_svg}</div>
+  <section class="card pairing" aria-label={t("companion.pairTitle")}>
+    <div class="qr" aria-label={t("companion.qr")}>{@html pairing.qr_svg}</div>
     <div class="steps">
-      <h2 style="margin-top: 0">Handy koppeln</h2>
+      <h2 style="margin-top: 0">{t("companion.pairTitle")}</h2>
       <ol>
-        <li>Öffne DEVwerft auf dem Handy.</li>
-        <li>Tippe auf „Mit Desktop koppeln“ und scanne den Code.</li>
-        <li>Fertig. Das Handy erscheint unten in der Liste.</li>
+        <li>{t("companion.step1")}</li>
+        <li>{t("companion.step2")}</li>
+        <li>{t("companion.step3")}</li>
       </ol>
       <p class="muted">
-        Kein Scanner zur Hand? Kopiere den Kopplungstext und füge ihn in der App ein.
+        {t("companion.noScanner")}
       </p>
       <div class="row">
-        <button class="secondary" onclick={copy}>{copied ? "Kopiert" : "Kopplungstext kopieren"}</button>
-        <button class="secondary" onclick={cancel} disabled={busy}>Abbrechen</button>
+        <button class="secondary" onclick={copy}>{copied ? t("common.copied") : t("companion.copyText")}</button>
+        <button class="secondary" onclick={cancel} disabled={busy}>{t("common.cancel")}</button>
       </div>
       <p class="muted small">
-        Gültig noch {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")} Minuten, nur für ein Gerät.
+        {t("companion.valid", { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` })}
       </p>
     </div>
   </section>
 {/if}
 
-<h2>Gekoppelte Geräte</h2>
+<h2>{t("companion.devices")}</h2>
 <section class="card">
   {#if status?.devices.length}
     <ul class="devices">
@@ -134,21 +151,47 @@
         <li>
           <div>
             <strong>{d.name}</strong>
-            <span class="muted small">seit {date(d.paired_at)}</span>
+            <span class="muted small">{t("companion.since", { date: date(d.paired_at) })}</span>
           </div>
-          <button class="secondary" onclick={() => remove(d.id, d.name)} disabled={busy}>Entfernen</button>
+          <button class="secondary" onclick={() => remove(d.id, d.name)} disabled={busy}>{t("common.remove")}</button>
         </li>
       {/each}
     </ul>
   {:else}
-    <p class="muted empty" style="padding: 24px">Noch kein Handy gekoppelt.</p>
+    <p class="muted empty" style="padding: 24px">{t("companion.none")}</p>
   {/if}
 </section>
 {#if status}
   <p class="muted small">
-    {status.running ? `„${status.desktop}“ ist für gekoppelte Geräte erreichbar.` : `„${status.desktop}“ ist noch nicht erreichbar.`}
+    {status.running ? t("companion.reachable", { name: status.desktop }) : t("companion.unreachable", { name: status.desktop })}
   </p>
 {/if}
+
+<h2>{t("companion.settingsTitle")}</h2>
+<form class="card settings" onsubmit={saveSettings}>
+  <label class="toggle">
+    <input type="checkbox" bind:checked={remoteControl} disabled={busy} />
+    <span>
+      <strong>{t("companion.remoteToggle")}</strong>
+      <span class="muted small">{t("companion.remoteWarning")}</span>
+    </span>
+  </label>
+
+  <label class="field">
+    <span>{t("companion.relayLabel")}</span>
+    <input
+      type="url"
+      bind:value={relayUrl}
+      placeholder={t("companion.relayPlaceholder")}
+      disabled={busy}
+    />
+    <span class="muted small">{t("companion.relayHint")}</span>
+  </label>
+
+  <div class="row">
+    <button type="submit" disabled={busy}>{t("companion.save")}</button>
+  </div>
+</form>
 
 <style>
   .intro { max-width: 640px; margin-top: 0; }
@@ -157,6 +200,12 @@
   .qr :global(svg) { width: 100%; height: auto; }
   .steps ol { padding-left: 20px; line-height: 1.8; margin: 0 0 12px; }
   .small { font-size: 12px; }
+  .settings { display: grid; gap: 16px; max-width: 640px; }
+  .toggle { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+  .toggle input { margin-top: 3px; width: auto; }
+  .toggle span { display: grid; gap: 3px; }
+  .field { display: grid; gap: 6px; }
+  .field input { font-family: ui-monospace, monospace; font-size: 12.5px; }
   ul.devices { list-style: none; margin: 0; padding: 0; }
   ul.devices li { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #f4f4f5; }
   ul.devices li:last-child { border-bottom: 0; }

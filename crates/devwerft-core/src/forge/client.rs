@@ -3,14 +3,14 @@
 use super::azure::AzureDevOps;
 use super::bitbucket::Bitbucket;
 use super::bitbucket_server::BitbucketServer;
-use super::ci::CiStatus;
+use super::ci::{CiCheck, CiStatus};
 use super::error::ForgeError;
 use super::github::{Dialect, GitHubLike};
 use super::gitlab::GitLab;
 use super::http::HttpClient;
 use super::types::{
-    Account, ForgeKind, ForgeRepo, ForgeUser, Issue, NewPullRequest, NewRelease, PrState,
-    PullRequest,
+    Account, ForgeKind, ForgeRepo, ForgeUser, Issue, MergeMethod, NewIssue, NewPullRequest,
+    NewRelease, PrState, PullRequest, PullRequestDetail,
 };
 
 /// Gemeinsame Schnittstelle aller Anbieter.
@@ -61,6 +61,16 @@ pub trait Forge {
         Err(ForgeError::Unsupported("Schließen"))
     }
 
+    /// Schreibt einen allgemeinen Kommentar in einen Pull/Merge Request, z. B. ein Review.
+    fn comment_on_pull_request(
+        &self,
+        _repo: &str,
+        _number: u64,
+        _body: &str,
+    ) -> Result<(), ForgeError> {
+        Err(ForgeError::Unsupported("Kommentare"))
+    }
+
     /// Legt ein Release zu einem schon übertragenen Tag an und gibt dessen Adresse zurück.
     /// Dienste ohne Release-Seiten (Bitbucket, Azure DevOps) prüfen nur, dass der Tag
     /// beim Dienst angekommen ist, und geben die Adresse des Tags zurück; die
@@ -70,8 +80,43 @@ pub trait Forge {
     }
 
     /// Zusammengefasster CI-Status eines Commits (`sha` als volle oder kurze Kennung).
-    fn ci_status(&self, _repo: &str, _sha: &str) -> Result<CiStatus, ForgeError> {
-        Err(ForgeError::Unsupported("CI-Status"))
+    fn ci_status(&self, repo: &str, sha: &str) -> Result<CiStatus, ForgeError> {
+        Ok(CiStatus::from_checks(&self.ci_checks(repo, sha)?))
+    }
+
+    /// Die einzelnen Prüfungen eines Commits, mit Protokoll-Kennung, wo der
+    /// Dienst Protokolle über die API herausgibt.
+    fn ci_checks(&self, _repo: &str, _sha: &str) -> Result<Vec<CiCheck>, ForgeError> {
+        Err(ForgeError::Unsupported("CI-Prüfungen"))
+    }
+
+    /// Lädt das Protokoll einer Prüfung als Text (`log` aus [`CiCheck::log`]).
+    fn ci_log(&self, _repo: &str, _log: &str) -> Result<String, ForgeError> {
+        Err(ForgeError::Unsupported("CI-Protokolle"))
+    }
+
+    /// Detailansicht eines Pull/Merge Requests inkl. Beschreibung und Kommentaren.
+    fn get_pull_request_detail(
+        &self,
+        _repo: &str,
+        _number: u64,
+    ) -> Result<PullRequestDetail, ForgeError> {
+        Err(ForgeError::Unsupported("Pull-Request-Details"))
+    }
+
+    /// Führt einen Pull/Merge Request zusammen.
+    fn merge_pull_request(
+        &self,
+        _repo: &str,
+        _number: u64,
+        _method: MergeMethod,
+    ) -> Result<(), ForgeError> {
+        Err(ForgeError::Unsupported("Merge"))
+    }
+
+    /// Legt ein neues Issue an.
+    fn create_issue(&self, _repo: &str, _issue: &NewIssue) -> Result<Issue, ForgeError> {
+        Err(ForgeError::Unsupported("Issues anlegen"))
     }
 }
 

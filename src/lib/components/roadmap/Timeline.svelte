@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import {
     addDays, fmtShort, iso, kw, monday, parse, type Gate, type Pause, type Phase, type PhaseDates, type Roadmap,
   } from "$lib/roadmap";
@@ -35,7 +36,7 @@
   const lanes = $derived.by(() => {
     const known = roadmap.lanes.filter((l) => dated.some((x) => x.phase.lane === l.id));
     const rest = dated.some((x) => !x.phase.lane || !roadmap.lanes.some((l) => l.id === x.phase.lane));
-    return rest ? [...known, { id: "", label: "Weitere" }] : known;
+    return rest ? [...known, { id: "", label: t("timeline.other") }] : known;
   });
   const inLane = (lane: string) =>
     dated.filter((x) => (lane ? x.phase.lane === lane : !roadmap.lanes.some((l) => l.id === x.phase.lane)));
@@ -46,17 +47,17 @@
 
 <div class="timeline" style={`--weeks:${bounds.weeks}`}>
   <div class="row head">
-    <div class="label">Woche</div>
+    <div class="label">{t("timeline.week")}</div>
     <div class="track weeks">
       {#each weeks as w}
         <div class="week" class:now={iso(monday(parse(today))) === iso(w)}>
-          <span>KW{kw(w)}</span><small>{fmtShort(iso(w))}</small>
+          <span>{t("timeline.cw", { n: kw(w) })}</span><small>{fmtShort(iso(w))}</small>
         </div>
       {/each}
     </div>
   </div>
   <div class="row">
-    <div class="label">Meilensteine</div>
+    <div class="label">{t("timeline.milestones")}</div>
     <div class="track">
       {#each roadmap.milestones as g}
         <span class="gate" class:golive={g.kind === "go_live"} style={`left:${gateLeft(g)}%`} title={`${g.label} · ${fmtShort(g.date)}`}></span>
@@ -72,7 +73,7 @@
             class={`bar ${stageClass(phase)} ${phase.kind}`}
             class:done={dates.done}
             style={`left:${pos(dates.from)}%;width:${Math.max(pos(dates.to, true) - pos(dates.from), 1.2)}%`}
-            title={`${phase.name} · ${fmtShort(dates.from)} bis ${fmtShort(dates.to)}`}
+            title={`${phase.name} · ${t("date.range", { from: fmtShort(dates.from), to: fmtShort(dates.to) })}`}
             onclick={() => onpick?.(phase.id)}
           >
             <span class="fill" style={`width:${Math.round(dates.progress * 100)}%`}></span>
@@ -91,19 +92,19 @@
       {#each roadmap.milestones.filter((g) => g.kind === "go_live") as g}
         <div class="golive-line" style={`left:${gateLeft(g)}%`}></div>
       {/each}
-      <div class="today" style={`left:${pos(today) + 100 / (bounds.weeks * 14)}%`}><span>Heute</span></div>
+      <div class="today" style={`left:${pos(today) + 100 / (bounds.weeks * 14)}%`}><span>{t("timeline.today")}</span></div>
     </div>
   </div>
 </div>
 <div class="legend">
-  <span><i class="sw s1"></i>Stufe 1</span>
-  <span><i class="sw s2"></i>Stufe 2</span>
-  <span><i class="sw s3"></i>Stufe 3</span>
-  <span><i class="sw test"></i>Test und Abnahme</span>
-  <span><i class="sw support"></i>Begleitung</span>
-  <span><i class="sw done"></i>erledigt</span>
-  <span><i class="dia"></i>Meilenstein</span>
-  <span><i class="dia golive"></i>Go-Live</span>
+  <span><i class="sw s1"></i>{t("timeline.stage", { n: 1 })}</span>
+  <span><i class="sw s2"></i>{t("timeline.stage", { n: 2 })}</span>
+  <span><i class="sw s3"></i>{t("timeline.stage", { n: 3 })}</span>
+  <span><i class="sw test"></i>{t("timeline.test")}</span>
+  <span><i class="sw support"></i>{t("timeline.support")}</span>
+  <span><i class="sw done"></i>{t("timeline.done")}</span>
+  <span><i class="dia"></i>{t("timeline.milestone")}</span>
+  <span><i class="dia golive"></i>{t("timeline.golive")}</span>
 </div>
 
 <style>

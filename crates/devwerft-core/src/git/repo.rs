@@ -1,12 +1,16 @@
 use std::path::{Component, Path};
 
 use git2::{
-    BranchType, DiffFormat, DiffOptions, ErrorCode, Repository, Status, StatusOptions,
-    build::CheckoutBuilder,
+    BranchType, Delta, DiffFormat, DiffOptions, ErrorCode, Oid, Repository, RepositoryState,
+    Status, StatusOptions, build::CheckoutBuilder,
 };
 
 use super::error::GitError;
-use super::types::{BranchInfo, ChangeKind, CommitInfo, FileChange, RepoInfo};
+use super::types::{
+    BranchInfo, ChangeKind, CommitDetail, CommitFile, CommitInfo, FileChange, RepoInfo,
+};
+
+const MAX_COMMIT_DIFF_BYTES: usize = 200 * 1024;
 
 pub struct Repo {
     pub(super) inner: Repository,
@@ -167,6 +171,160 @@ impl Repo {
         Ok(id.to_string())
     }
 
+    /// Bessert den letzten Commit (HEAD) nach. Lehnt laufende Merges/Rebases ab.
+    pub fn commit_amend(&self, message: &str) -> Result<String, GitError> {
+        if message.trim().is_empty() {
+            return Err(GitError::EmptyMessage);
+        }
+        if self.inner.state() != RepositoryState::Clean {
+            return Err(GitError::Git(
+                "Ein Merge oder Rebase läuft noch. Amend ist jetzt nicht möglich.".into(),
+            ));
+        }
+        let head = self
+            .head_commit()?
+            .ok_or_else(|| GitError::Git("Es gibt noch keinen Commit zum Ändern.".into()))?;
+        let mut index = self.inner.index()?;
+        let tree_id = index.write_tree()?;
+        let tree = self.inner.find_tree(tree_id)?;
+        let signature = self
+            .inner
+            .signature()
+            .map_err(|_| GitError::MissingIdentity)?;
+        let id = head.amend(
+            Some("HEAD"),
+            Some(&signature),
+            Some(&signature),
+            None,
+            Some(message),
+            Some(&tree),
+        )?;
+        Ok(id.to_string())
+    }
+
+    /// Verwirft ungesicherte Änderungen einer einzelnen Datei (oder löscht eine
+    /// ungetrackte Datei). Schützt `.git` und Pfade außerhalb des Repos.
+    pub fn discard_file(&self, path: &str) -> Result<(), GitError> {
+        check_relative(path)?;
+        if path == ".git" || path.starts_with(".git/") || path.starts_with(".git\\") {
+            return Err(GitError::InvalidPath(path.to_string()));
+        }
+        let root = self.workdir()?.to_path_buf();
+        let target = root.join(path);
+        let index = self.inner.index()?;
+        let tracked = index.get_path(Path::new(path), 0).is_some();
+        drop(index);
+        if tracked {
+            let mut checkout = CheckoutBuilder::new();
+            checkout.path(path).force().remove_untracked(false);
+            self.inner.checkout_index(None, Some(&mut checkout))?;
+        } else if target.is_file() || target.is_symlink() {
+            std::fs::remove_file(&target)
+                .map_err(|e| GitError::Git(format!("Datei konnte nicht gelöscht werden: {e}")))?;
+        } else if target.is_dir() {
+            std::fs::remove_dir_all(&target)
+                .map_err(|e| GitError::Git(format!("Ordner konnte nicht gelöscht werden: {e}")))?;
+        }
+        Ok(())
+    }
+
+    /// Metadaten, Dateiliste und begrenzter Diff eines einzelnen Commits.
+    pub fn commit_detail(&self, sha: &str) -> Result<CommitDetail, GitError> {
+        let oid = Oid::from_str(sha.trim())
+            .map_err(|_| GitError::Git(format!("Ungültige Commit-ID: {sha}")))?;
+        let commit = self.inner.find_commit(oid)?;
+        let tree = commit.tree()?;
+        let parent_tree = if commit.parent_count() > 0 {
+            Some(commit.parent(0)?.tree()?)
+        } else {
+            None
+        };
+        let mut opts = DiffOptions::new();
+        let diff =
+            self.inner
+                .diff_tree_to_tree(parent_tree.as_ref(), Some(&tree), Some(&mut opts))?;
+
+        let mut files: Vec<CommitFile> = Vec::new();
+        let mut diff_text = String::new();
+        let mut truncated = false;
+        let mut file_index: std::collections::HashMap<String, usize> =
+            std::collections::HashMap::new();
+
+        for delta in diff.deltas() {
+            let path = delta
+                .new_file()
+                .path()
+                .or_else(|| delta.old_file().path())
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let kind = match delta.status() {
+                Delta::Added => ChangeKind::Added,
+                Delta::Deleted => ChangeKind::Deleted,
+                Delta::Renamed => ChangeKind::Renamed,
+                Delta::Typechange => ChangeKind::TypeChange,
+                _ => ChangeKind::Modified,
+            };
+            file_index.insert(path.clone(), files.len());
+            files.push(CommitFile {
+                path,
+                kind,
+                additions: 0,
+                deletions: 0,
+            });
+        }
+
+        diff.print(DiffFormat::Patch, |delta, _hunk, line| {
+            let path = delta
+                .new_file()
+                .path()
+                .or_else(|| delta.old_file().path())
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            if let Some(&idx) = file_index.get(&path) {
+                match line.origin() {
+                    '+' => files[idx].additions += 1,
+                    '-' => files[idx].deletions += 1,
+                    _ => {}
+                }
+            }
+            if !truncated {
+                if diff_text.len() >= MAX_COMMIT_DIFF_BYTES {
+                    truncated = true;
+                } else {
+                    if matches!(line.origin(), '+' | '-' | ' ') {
+                        diff_text.push(line.origin());
+                    }
+                    diff_text.push_str(&String::from_utf8_lossy(line.content()));
+                }
+            }
+            true
+        })?;
+
+        let author = commit.author();
+        Ok(CommitDetail {
+            id: commit.id().to_string(),
+            summary: commit
+                .summary()
+                .ok()
+                .flatten()
+                .unwrap_or_default()
+                .to_string(),
+            body: commit
+                .body()
+                .ok()
+                .flatten()
+                .unwrap_or_default()
+                .trim()
+                .to_string(),
+            author: author.name().unwrap_or_default().to_string(),
+            email: author.email().unwrap_or_default().to_string(),
+            time: commit.time().seconds(),
+            files,
+            diff: diff_text,
+            truncated,
+        })
+    }
+
     /// Die letzten `limit` Commits ab HEAD, neueste zuerst.
     pub fn log(&self, limit: usize) -> Result<Vec<CommitInfo>, GitError> {
         if self.head_commit()?.is_none() {
@@ -276,7 +434,7 @@ impl Repo {
             .map(String::from)
     }
 
-    fn workdir(&self) -> Result<&Path, GitError> {
+    pub(super) fn workdir(&self) -> Result<&Path, GitError> {
         self.inner
             .workdir()
             .ok_or_else(|| GitError::Git("Bare-Repositories werden nicht unterstützt".to_string()))
@@ -292,7 +450,7 @@ impl Repo {
         }
     }
 
-    fn head_tree(&self) -> Result<Option<git2::Tree<'_>>, GitError> {
+    pub(super) fn head_tree(&self) -> Result<Option<git2::Tree<'_>>, GitError> {
         Ok(match self.head_commit()? {
             Some(commit) => Some(commit.tree()?),
             None => None,
@@ -307,7 +465,7 @@ impl Repo {
 }
 
 /// Nur relative Pfade innerhalb des Repositorys sind erlaubt.
-fn check_relative(path: &str) -> Result<(), GitError> {
+pub(super) fn check_relative(path: &str) -> Result<(), GitError> {
     let valid = !path.is_empty()
         && Path::new(path)
             .components()

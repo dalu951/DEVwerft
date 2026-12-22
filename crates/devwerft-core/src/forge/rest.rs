@@ -59,6 +59,18 @@ impl<'a, H: HttpClient> Rest<'a, H> {
         self.send(Method::Put, path, Some(body))
     }
 
+    /// POST mit eigenem Inhaltstyp, z. B. `application/json-patch+json` bei Azure DevOps.
+    pub(crate) fn post_as<B: Serialize, T: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: &B,
+        content_type: &str,
+    ) -> Result<T, ForgeError> {
+        let body =
+            serde_json::to_string(body).map_err(|e| ForgeError::InvalidConfig(e.to_string()))?;
+        self.send_as(Method::Post, path, Some(body), content_type)
+    }
+
     /// PATCH mit eigenem Inhaltstyp, z. B. `application/json-patch+json` bei Azure DevOps.
     pub(crate) fn patch_as<B: Serialize, T: DeserializeOwned>(
         &self,
@@ -69,6 +81,18 @@ impl<'a, H: HttpClient> Rest<'a, H> {
         let body =
             serde_json::to_string(body).map_err(|e| ForgeError::InvalidConfig(e.to_string()))?;
         self.send_as(Method::Patch, path, Some(body), content_type)
+    }
+
+    /// Lädt Text statt JSON, z. B. das Protokoll eines CI-Jobs. Weiterleitungen
+    /// (GitHub lädt Protokolle von einem Speicherdienst) folgt der HTTP-Client.
+    pub(crate) fn get_text(&self, path: &str) -> Result<String, ForgeError> {
+        self.raw(
+            Method::Get,
+            path,
+            None,
+            "text/plain, */*",
+            "application/json",
+        )
     }
 
     fn send<T: DeserializeOwned>(
@@ -87,9 +111,27 @@ impl<'a, H: HttpClient> Rest<'a, H> {
         body: Option<String>,
         content_type: &str,
     ) -> Result<T, ForgeError> {
+        let body = self.raw(method, path, body, "application/json", content_type)?;
+        // Manche Aufrufe (z. B. Ablehnen bei Bitbucket) antworten ohne Inhalt.
+        let body = if body.trim().is_empty() {
+            "null"
+        } else {
+            body.as_str()
+        };
+        serde_json::from_str(body).map_err(|e| ForgeError::InvalidResponse(e.to_string()))
+    }
+
+    fn raw(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<String>,
+        accept: &str,
+        content_type: &str,
+    ) -> Result<String, ForgeError> {
         let mut headers = vec![
             ("Authorization".to_string(), self.authorization.clone()),
-            ("Accept".to_string(), "application/json".to_string()),
+            ("Accept".to_string(), accept.to_string()),
             ("User-Agent".to_string(), USER_AGENT.to_string()),
         ];
         if body.is_some() {
@@ -105,12 +147,8 @@ impl<'a, H: HttpClient> Rest<'a, H> {
             // Azure DevOps antwortet auf ein ungültiges Token mit 203 und einer
             // HTML-Anmeldeseite statt mit 401.
             203 => Err(ForgeError::Unauthorized),
-            // Manche Aufrufe (z. B. Ablehnen bei Bitbucket) antworten ohne Inhalt.
-            204 => {
-                serde_json::from_str("null").map_err(|e| ForgeError::InvalidResponse(e.to_string()))
-            }
-            200..=299 => serde_json::from_str(&response.body)
-                .map_err(|e| ForgeError::InvalidResponse(e.to_string())),
+            204 => Ok(String::new()),
+            200..=299 => Ok(response.body),
             401 => Err(ForgeError::Unauthorized),
             404 => Err(ForgeError::NotFound),
             429 => Err(ForgeError::RateLimited),

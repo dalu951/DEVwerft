@@ -1,31 +1,73 @@
 <script lang="ts">
   import CareView from "$lib/components/CareView.svelte";
   import CompanionView from "$lib/components/CompanionView.svelte";
+  import FilesView from "$lib/components/FilesView.svelte";
   import ForgeView from "$lib/components/ForgeView.svelte";
   import GitView from "$lib/components/GitView.svelte";
+  import IdeasView from "$lib/components/IdeasView.svelte";
+  import LearnView from "$lib/components/LearnView.svelte";
+  import McpView from "$lib/components/McpView.svelte";
   import NewProject from "$lib/components/NewProject.svelte";
   import ModelsView from "$lib/components/ModelsView.svelte";
   import ProjectHome from "$lib/components/ProjectHome.svelte";
   import ProjectSwitcher from "$lib/components/ProjectSwitcher.svelte";
+  import ReviewView from "$lib/components/ReviewView.svelte";
   import RoadmapView from "$lib/components/RoadmapView.svelte";
   import Sessions from "$lib/Sessions.svelte";
   import Setup from "$lib/Setup.svelte";
   import SkillBrowser from "$lib/SkillBrowser.svelte";
   import TerminalView from "$lib/components/TerminalView.svelte";
+  import { editors } from "$lib/files.svelte";
   import { belongsTo, projectApi, workspace, type RunningAgent } from "$lib/projects.svelte";
+  import CommandPalette from "$lib/components/CommandPalette.svelte";
+  import AllProjectsModal from "$lib/components/AllProjectsModal.svelte";
+  import Onboarding from "$lib/components/Onboarding.svelte";
+  import { onboarding } from "$lib/onboarding.svelte";
+  import { pendingIssue } from "$lib/flowIssue.svelte";
+  import type { TriageItem } from "$lib/care";
+  import type { Command } from "$lib/commands";
+  import { LOCALES, i18n, t, tIn, type MessageKey } from "$lib/i18n/index.svelte";
+  import { theme, type ThemeMode } from "$lib/theme.svelte";
 
   // Bereiche, die auf dem gewählten Projekt arbeiten, und solche für alle Projekte.
-  const projectSections = ["Übersicht", "Sitzungen", "Roadmap", "Git", "Terminal", "Repo-Pflege"] as const;
-  const globalSections = ["Neues Projekt", "Skills", "Dienste", "Modelle", "Handy", "Einrichtung"] as const;
+  const projectSections = ["Übersicht", "Sitzungen", "Prüfen", "Dateien", "Roadmap", "Ideen", "Git", "Terminal", "Repo-Pflege", "Gelernt"] as const;
+  const globalSections = ["Neues Projekt", "Skills", "MCP-Server", "Dienste", "Modelle", "Handy", "Einrichtung"] as const;
   type Section = (typeof projectSections)[number] | (typeof globalSections)[number];
   const needsProject = (s: Section) => (projectSections as readonly string[]).includes(s);
+  const sectionLabel: Record<Section, MessageKey> = {
+    Übersicht: "nav.overview",
+    Sitzungen: "nav.sessions",
+    Dateien: "nav.files",
+    "Prüfen": "nav.review",
+    Roadmap: "nav.roadmap",
+    Ideen: "nav.ideas",
+    Git: "nav.git",
+    Terminal: "nav.terminal",
+    "Repo-Pflege": "nav.care",
+    Gelernt: "nav.learned",
+    "Neues Projekt": "nav.newProject",
+    Skills: "nav.skills",
+    "MCP-Server": "nav.mcp",
+    Dienste: "nav.forges",
+    Modelle: "nav.models",
+    Handy: "nav.companion",
+    Einrichtung: "nav.setup",
+  };
 
   let active = $state<Section>("Übersicht");
   let agents = $state<RunningAgent[]>([]);
+  // Rückmeldung aus der Prüfung, die als nächste Aufgabe in der Sitzung landet.
+  let sessionDraft = $state<string | null>(null);
+  let showAllProjects = $state(false);
   const project = $derived(workspace.active);
   const projectAgents = $derived(project ? agents.filter((a) => belongsTo(project.path, a.workdir)) : []);
 
-  workspace.load();
+  workspace.load().then(() => onboarding.check(workspace.projects.length));
+
+  // „Im Editor öffnen“ aus Git, Prüfen oder Reviews wechselt in die Dateiansicht.
+  $effect(() => {
+    if (editors.jump && project && editors.jump.root === project.path) active = "Dateien";
+  });
 
   // Laufende Agenten für Seitenleiste und Startseite.
   $effect(() => {
@@ -46,10 +88,86 @@
     };
   });
 
-  // Neue Projekte werden aufgenommen, gewählt und in der Sitzungsansicht geöffnet.
+  let palette = $state<ReturnType<typeof CommandPalette> | null>(null);
+  const isMac = globalThis.navigator?.platform?.startsWith("Mac") ?? false;
+
+  // Befehle der Palette, frisch bei jedem Öffnen und jeder Eingabe.
+  function paletteCommands(): Command[] {
+    const other = i18n.locale === "de" ? "en" : "de";
+    const goto = t("palette.group.goto");
+    const sections = [...(project ? projectSections : (["Übersicht"] as const)), ...globalSections];
+    const commands: Command[] = sections.map((s) => ({
+      id: `goto:${s}`,
+      title: t(sectionLabel[s]),
+      group: goto,
+      keywords: [tIn(other, sectionLabel[s])],
+      run: () => (active = s),
+    }));
+    const projects = t("palette.group.projects");
+    for (const p of workspace.projects.filter((p) => p.id !== workspace.activeId && !p.missing)) {
+      commands.push({
+        id: `project:${p.id}`,
+        title: t("palette.switchTo", { name: p.name }),
+        group: projects,
+        keywords: [p.name, p.path],
+        hint: p.path,
+        run: () => workspace.activate(p.id).catch((err) => (workspace.error = String(err))),
+      });
+    }
+    commands.push(
+      {
+        id: "project:all",
+        title: t("palette.allProjects"),
+        group: projects,
+        keywords: [tIn(other, "palette.allProjects")],
+        run: () => (showAllProjects = true),
+      },
+      { id: "project:add", title: t("palette.addFolder"), group: projects, keywords: [tIn(other, "palette.addFolder")], run: addFolder },
+      {
+        id: "project:new",
+        title: t("palette.newProject"),
+        group: projects,
+        keywords: [tIn(other, "palette.newProject")],
+        run: () => (active = "Neues Projekt"),
+      },
+    );
+    commands.push({
+      id: "onboarding",
+      title: t("onboarding.restart"),
+      group: t("palette.group.settings"),
+      keywords: [tIn(other, "onboarding.restart")],
+      run: () => onboarding.start(),
+    });
+    for (const mode of (["system", "light", "dark"] as ThemeMode[]).filter((m) => m !== theme.mode)) {
+      commands.push({
+        id: `theme:${mode}`,
+        title: t("palette.theme", { theme: t(`setup.theme.${mode}`) }),
+        group: t("palette.group.settings"),
+        keywords: [tIn(other, "palette.theme", { theme: tIn(other, `setup.theme.${mode}`) }), mode],
+        run: () => theme.set(mode),
+      });
+    }
+    for (const l of LOCALES.filter((l) => l !== i18n.locale)) {
+      commands.push({
+        id: `language:${l}`,
+        title: t("palette.language", { language: t(`language.${l}`) }),
+        group: t("palette.group.settings"),
+        keywords: [tIn(other, "palette.language", { language: t(`language.${l}`) })],
+        run: () => i18n.set(l),
+      });
+    }
+    return commands;
+  }
+
+  // Neue Projekte werden aufgenommen, gewählt und in der gewünschten Ansicht geöffnet.
   async function startSession(path: string) {
     await workspace.add(path);
     active = "Sitzungen";
+  }
+
+  async function openCreatedSection(path: string, section: "Dateien" | "Roadmap") {
+    await workspace.add(path);
+    active = section;
   }
 
   function addCreated(path: string) {
@@ -65,36 +183,37 @@
   }
 </script>
 
-<div class="shell">
-  <nav aria-label="Hauptbereiche">
+<div class="shell" inert={onboarding.open}>
+  <nav aria-label={t("nav.label")}>
     <div class="brand"><img src="/favicon.svg" alt="" width="22" height="22" />DEVwerft</div>
-    <ProjectSwitcher agents={agents} onNewProject={() => (active = "Neues Projekt")} />
+    <ProjectSwitcher agents={agents} onNewProject={() => (active = "Neues Projekt")} onShowAll={() => (showAllProjects = true)} />
     {#each projectSections as section}
       <button class:active={active === section} onclick={() => (active = section)} disabled={!project && section !== "Übersicht"}>
-        {section}
-        {#if section === "Sitzungen" && projectAgents.length}<span class="count" title="Agenten arbeiten gerade">{projectAgents.length}</span>{/if}
+        {t(sectionLabel[section])}
+        {#if section === "Dateien" && project && editors.dirtyCount(project.path)}<span class="count unsaved" title={t("nav.unsavedFiles")}>{editors.dirtyCount(project.path)}</span>{/if}
+        {#if section === "Sitzungen" && projectAgents.length}<span class="count" title={t("nav.agentsRunning")}>{projectAgents.length}</span>{/if}
       </button>
     {/each}
-    <div class="nav-group">Allgemein</div>
+    <div class="nav-group">{t("nav.general")}</div>
     {#each globalSections as section}
-      <button class:active={active === section} onclick={() => (active = section)}>{section}</button>
+      <button class:active={active === section} onclick={() => (active = section)}>{t(sectionLabel[section])}</button>
     {/each}
+    <button class="palette-btn" onclick={() => palette?.show()}>
+      {t("palette.open")}<kbd>{isMac ? "⌘K" : `${t("palette.ctrl")} K`}</kbd>
+    </button>
   </nav>
 
-  <main>
+  <main class:wide={active === "Dateien" && !!project}>
     {#if workspace.error}<div class="notice error" role="alert">{workspace.error}</div>{/if}
     {#if needsProject(active) && !project}
       {#if workspace.loaded}
         <section class="card empty welcome">
           <img src="/favicon.svg" alt="" width="40" height="40" />
-          <h1>Willkommen in der DEVwerft</h1>
-          <p class="muted">
-            Wähle ein Projekt, an dem du arbeiten willst. Roadmap, Agenten, Git und Pflege beziehen sich dann
-            alle auf dieses Projekt. Du kannst jederzeit oben links wechseln.
-          </p>
+          <h1>{t("welcome.title")}</h1>
+          <p class="muted">{t("welcome.text")}</p>
           <div class="welcome-actions">
-            <button class="primary" onclick={addFolder}>Vorhandenen Ordner hinzufügen …</button>
-            <button class="secondary" onclick={() => (active = "Neues Projekt")}>Neues Projekt anlegen</button>
+            <button class="primary" onclick={addFolder}>{t("welcome.addFolder")}</button>
+            <button class="secondary" onclick={() => (active = "Neues Projekt")}>{t("welcome.newProject")}</button>
           </div>
         </section>
       {/if}
@@ -104,23 +223,51 @@
         {#if active === "Übersicht"}
           <ProjectHome {project} agents={projectAgents} onNavigate={(s) => (active = s)} />
         {:else if active === "Sitzungen"}
-          <Sessions {project} />
+          <Sessions {project} draft={sessionDraft} onDraftTaken={() => (sessionDraft = null)} />
+        {:else if active === "Dateien"}
+          <FilesView root={project.path} />
+        {:else if active === "Prüfen"}
+          <ReviewView
+            repo={project.path}
+            onSendToAgent={(prompt) => {
+              sessionDraft = prompt;
+              active = "Sitzungen";
+            }}
+            onCommit={() => (active = "Git")}
+          />
         {:else if active === "Roadmap"}
           <RoadmapView repo={project.path} />
+        {:else if active === "Ideen"}
+          <IdeasView repo={project.path} onNavigate={(s) => (active = s)} />
         {:else if active === "Git"}
-          <GitView repo={project.path} />
+          <GitView repo={project.path} onNavigate={(s) => (active = s)} />
         {:else if active === "Terminal"}
           <TerminalView repo={project.path} />
         {:else if active === "Repo-Pflege"}
-          <CareView repo={project.path} />
+          <CareView
+            repo={project.path}
+            onBuildIssue={(item: TriageItem) => {
+              pendingIssue.set(project.path, {
+                number: item.issue.number,
+                title: item.issue.title,
+                url: item.issue.html_url,
+                labels: item.issue.labels,
+              });
+              active = "Sitzungen";
+            }}
+          />
+        {:else if active === "Gelernt"}
+          <LearnView repo={project.path} />
         {/if}
       {/key}
     {:else if active === "Neues Projekt"}
-      <NewProject onStartSession={startSession} onCreated={addCreated} />
+      <NewProject onStartSession={startSession} onCreated={addCreated} onOpenSection={openCreatedSection} />
     {:else if active === "Einrichtung"}
       <Setup />
     {:else if active === "Skills"}
-      <SkillBrowser />
+      <SkillBrowser {project} />
+    {:else if active === "MCP-Server"}
+      {#key project?.id}<McpView {project} />{/key}
     {:else if active === "Dienste"}
       <ForgeView />
     {:else if active === "Modelle"}
@@ -131,6 +278,12 @@
   </main>
 </div>
 
+<CommandPalette bind:this={palette} commands={paletteCommands} />
+<AllProjectsModal open={showAllProjects} onClose={() => (showAllProjects = false)} />
+{#if onboarding.open}
+  <Onboarding onNavigate={(s) => (active = s)} />
+{/if}
+
 <style>
   nav { position: sticky; top: 0; height: 100vh; box-sizing: border-box; z-index: 10; }
   .nav-group { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #a1a1aa; padding: 18px 10px 6px; }
@@ -138,6 +291,10 @@
   nav button:disabled { opacity: 0.45; cursor: default; }
   nav button:disabled:hover { background: transparent; }
   .count { font-size: 11px; font-weight: 600; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: #16a34a; color: #fff; display: grid; place-items: center; }
+  .count.unsaved { background: #2563eb; }
+  main.wide { padding: 0; max-width: none; }
+  .palette-btn { margin-top: 14px; color: #71717a; }
+  kbd { font: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid #e4e4e7; border-radius: 5px; color: #71717a; }
   .welcome { max-width: 560px; margin: 40px auto; }
   .welcome h1 { margin: 16px 0 8px; }
   .welcome-actions { display: flex; gap: 10px; justify-content: center; margin-top: 20px; }

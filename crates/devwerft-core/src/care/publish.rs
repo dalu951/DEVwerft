@@ -57,7 +57,22 @@ pub struct SystemGit;
 
 /// Credential-Helper, der Name und Token aus Umgebungsvariablen liest. So steht
 /// das Token weder in der Befehlszeile noch in einer Datei.
-const HELPER: &str = r#"!f() { test "$1" = get && echo "username=$DEVWERFT_GIT_USER" && echo "password=$DEVWERFT_GIT_TOKEN"; }; f"#;
+pub(crate) const HELPER: &str = r#"!f() { test "$1" = get && echo "username=$DEVWERFT_GIT_USER" && echo "password=$DEVWERFT_GIT_TOKEN"; }; f"#;
+
+/// `git` im Ordner `root`, ohne Rückfragen im Terminal und, falls angegeben,
+/// mit dem Token nur für diesen Aufruf.
+pub(crate) fn git_command(root: &Path, auth: Option<&GitAuth>) -> Command {
+    let mut cmd = Command::new("git");
+    cmd.current_dir(root).env("GIT_TERMINAL_PROMPT", "0");
+    if let Some(auth) = auth {
+        // Leerer Helper zuerst: vorhandene Helper des Nutzers werden für diesen Aufruf ignoriert.
+        cmd.args(["-c", "credential.helper=", "-c"])
+            .arg(format!("credential.helper={HELPER}"))
+            .env("DEVWERFT_GIT_USER", &auth.username)
+            .env("DEVWERFT_GIT_TOKEN", &auth.token);
+    }
+    cmd
+}
 
 impl GitPush for SystemGit {
     fn push(
@@ -67,15 +82,7 @@ impl GitPush for SystemGit {
         refspecs: &[String],
         auth: Option<&GitAuth>,
     ) -> Result<(), String> {
-        let mut cmd = Command::new("git");
-        cmd.current_dir(root).env("GIT_TERMINAL_PROMPT", "0");
-        if let Some(auth) = auth {
-            // Leerer Helper zuerst: vorhandene Helper des Nutzers werden für diesen Aufruf ignoriert.
-            cmd.args(["-c", "credential.helper=", "-c"])
-                .arg(format!("credential.helper={HELPER}"))
-                .env("DEVWERFT_GIT_USER", &auth.username)
-                .env("DEVWERFT_GIT_TOKEN", &auth.token);
-        }
+        let mut cmd = git_command(root, auth);
         cmd.args(["push", "--porcelain", remote]).args(refspecs);
         let output = cmd.output().map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {

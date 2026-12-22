@@ -4,16 +4,22 @@
 //! einfache Ereignisse für die Oberfläche. Die ECC-Arbeitsweise läuft dabei im
 //! Hintergrund mit (ADR-0008).
 
+mod answer;
 mod command;
 mod process;
 mod stream;
 
+pub use answer::{Answer, AnswerError, control_response};
 pub use command::{
     Autonomy, CommandError, HarnessCommand, HarnessKind, OPENCODE_CONFIG, SessionRequest,
-    SetupChannel, SetupScope, WORKFLOW_PROMPT, build_command, build_command_with,
+    SetupChannel, SetupScope, WORKFLOW_PROMPT, build_command, build_command_with, user_message,
 };
 pub use process::{SessionProcess, StopHandle};
-pub use stream::{SessionEvent, StreamFormat, StreamParser};
+pub(crate) use stream::shorten;
+pub use stream::{
+    OpenRequest, QUESTION_TOOL, Question, QuestionOption, SessionEvent, StreamFormat, StreamParser,
+    Tokens,
+};
 
 use serde::Serialize;
 
@@ -34,6 +40,8 @@ pub struct HarnessInfo {
     pub model_apis: &'static [ApiKind],
     /// Einrichtung im Benutzerordner oder je Projekt.
     pub setup_scope: SetupScope,
+    /// Rückfragen und Freigaben live beantworten möglich (ADR-0026).
+    pub live_questions: bool,
 }
 
 /// Prüft, welche unterstützten Harnesses installiert sind. Die Abfragen
@@ -69,6 +77,7 @@ pub fn detect<R: CommandRunner + Sync>(runner: &R) -> Vec<HarnessInfo> {
             autonomy: kind.autonomy_levels(),
             model_apis: accepted_apis(*kind),
             setup_scope: kind.setup_scope(),
+            live_questions: kind.live_questions(),
         })
         .collect()
 }
@@ -105,6 +114,7 @@ mod tests {
             .unwrap();
         assert!(claude.installed);
         assert_eq!(claude.version.as_deref(), Some("2.1.350 (Claude Code)"));
+        assert!(claude.live_questions);
         let qwen = found.iter().find(|h| h.kind == HarnessKind::Qwen).unwrap();
         assert!(!qwen.installed);
         assert_eq!(qwen.target, "qwen");

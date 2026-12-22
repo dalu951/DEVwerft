@@ -1,32 +1,65 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import {
+    diffLineClass,
     git,
     kindLabel,
     relativeTime,
     type BranchInfo,
+    type CommitDetail as CommitDetailData,
     type CommitInfo,
     type FileChange,
     type RepoInfo,
+    type Remote,
+    type StashEntry,
+    type SyncState,
+    sync,
   } from "$lib/git";
+  import { diffLineTargets, openInEditor } from "$lib/files.svelte";
+  import { pendingTask } from "$lib/pendingTask.svelte";
+  import type { Section } from "$lib/projects.svelte";
+  import SyncBar from "./git/SyncBar.svelte";
+  import ConflictEditor from "./git/ConflictEditor.svelte";
+  import RemotesPanel from "./git/RemotesPanel.svelte";
+  import CommitDetail from "./git/CommitDetail.svelte";
+  import StashPanel from "./git/StashPanel.svelte";
 
   // Der Ordner kommt aus dem gewählten Projekt (ADR-0016).
-  let { repo }: { repo: string } = $props();
+  let { repo, onNavigate }: { repo: string; onNavigate?: (section: Section) => void } = $props();
   const repoPath = $derived(repo);
   let info = $state<RepoInfo | null>(null);
   let changes = $state<FileChange[]>([]);
   let branches = $state<BranchInfo[]>([]);
   let history = $state<CommitInfo[]>([]);
+  let syncState = $state<SyncState | null>(null);
+  let remotes = $state<Remote[]>([]);
+  let stashes = $state<StashEntry[]>([]);
   let selected = $state<{ path: string; staged: boolean } | null>(null);
   let diffText = $state("");
   let message = $state("");
+  let amend = $state(false);
+  let confirmDiscard = $state<string | null>(null);
+  let selectedCommit = $state<CommitDetailData | null>(null);
   let newBranch = $state("");
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
   let busy = $state(false);
 
-  const staged = $derived(changes.filter((c) => c.staged));
-  const unstaged = $derived(changes.filter((c) => c.unstaged));
+  const conflicted = $derived(new Set(syncState?.conflicts ?? []));
+  const staged = $derived(changes.filter((c) => c.staged && !conflicted.has(c.path)));
+  const unstaged = $derived(changes.filter((c) => c.unstaged && !conflicted.has(c.path)));
   const diffLines = $derived(diffText ? diffText.split("\n") : []);
+  const diffTargets = $derived(diffLineTargets(diffText));
+  const selectedDeleted = $derived.by(() => {
+    const change = changes.find((c) => c.path === selected?.path);
+    return (selected?.staged ? change?.staged : change?.unstaged) === "deleted";
+  });
+
+  /** Öffnet die Datei im Editor, auf Wunsch an einer Zeile aus dem Diff. */
+  function openFile(line = 1) {
+    if (!selected || !info) return;
+    openInEditor(repoPath, `${info.root.replace(/\/$/, "")}/${selected.path}`, line);
+  }
 
   async function run(action: () => Promise<void>, success?: string) {
     busy = true;
@@ -46,10 +79,13 @@
     if (!repoPath) return;
     const path = repoPath;
     info = await git.open(path);
-    [changes, branches, history] = await Promise.all([
+    [changes, branches, history, syncState, remotes, stashes] = await Promise.all([
       git.status(path),
       git.branches(path),
       git.log(path, 30),
+      sync.state(path),
+      sync.remotes(path),
+      git.stashList(path).catch(() => []),
     ]);
     selected = followSelection(selected, changes);
     await loadDiff();
@@ -79,18 +115,64 @@
   const stage = (files: string[]) => run(async () => { await git.stage(repoPath!, files); await refresh(); });
   const unstage = (files: string[]) => run(async () => { await git.unstage(repoPath!, files); await refresh(); });
 
+  function discard(path: string) {
+    if (confirmDiscard !== path) {
+      confirmDiscard = path;
+      return;
+    }
+    confirmDiscard = null;
+    run(async () => {
+      await git.discard(repoPath, path);
+      await refresh();
+      notice = t("git.discarded", { path });
+    });
+  }
+
+  function toggleAmend(checked: boolean) {
+    amend = checked;
+    if (checked && !message.trim() && history.length) {
+      message = history[0].summary;
+    }
+  }
+
   function commit() {
     run(async () => {
-      const id = await git.commit(repoPath!, message);
-      message = "";
-      await refresh();
-      notice = `Commit ${id.slice(0, 7)} erstellt.`;
+      if (amend) {
+        const id = await git.amend(repoPath, message);
+        message = "";
+        amend = false;
+        await refresh();
+        notice = t("git.amended", { id: id.slice(0, 7) });
+      } else {
+        const id = await git.commit(repoPath, message);
+        message = "";
+        await refresh();
+        notice = t("git.commitCreated", { id: id.slice(0, 7) });
+      }
+    });
+  }
+
+  function openCommit(entry: CommitInfo) {
+    if (selectedCommit?.id === entry.id) {
+      selectedCommit = null;
+      return;
+    }
+    run(async () => {
+      selectedCommit = await git.commitDetail(repoPath, entry.id);
+    });
+  }
+
+  function askAgentResolve() {
+    run(async () => {
+      const brief = await sync.conflictBrief(repoPath);
+      pendingTask.set(repoPath, brief);
+      onNavigate?.("Sitzungen");
     });
   }
 
   function switchTo(event: Event) {
     const name = (event.target as HTMLSelectElement).value;
-    run(async () => { await git.switchBranch(repoPath!, name); await refresh(); }, `Gewechselt zu ${name}.`);
+    run(async () => { await git.switchBranch(repoPath!, name); await refresh(); }, t("git.switched", { name }));
   }
 
   function createBranch() {
@@ -99,21 +181,27 @@
       await git.createBranch(repoPath!, name, true);
       newBranch = "";
       await refresh();
-    }, `Branch ${name} angelegt.`);
+    }, t("git.branchCreated", { name }));
   }
 
-  function lineClass(line: string): string {
-    if (line.startsWith("@@")) return "hunk";
-    if (line.startsWith("+") && !line.startsWith("+++")) return "add";
-    if (line.startsWith("-") && !line.startsWith("---")) return "del";
-    return "";
+  /** Für Abgleich, Remotes, Stash und Konflikte: Aktion ausführen, Meldung zeigen, neu laden. */
+  function runSync(action: () => Promise<string | void>) {
+    run(async () => {
+      let message: string | void;
+      try {
+        message = await action();
+      } finally {
+        await refresh();
+      }
+      if (message) notice = message;
+    });
   }
 
   run(refresh);
 </script>
 
 <header>
-  <h1>Git</h1>
+  <h1>{t("git.title")}</h1>
 </header>
 
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
@@ -122,70 +210,87 @@
 {#if !info}
   {#if !busy}
     <section class="card empty">
-      <p><strong>Kein Git-Repository</strong></p>
-      <p class="muted">Dieses Projekt ist noch nicht unter Versionskontrolle. Neue Projekte aus „Neues Projekt“ bringen Git gleich mit.</p>
+      <p><strong>{t("git.noRepo")}</strong></p>
+      <p class="muted">{t("git.noRepoText")}</p>
     </section>
   {/if}
 {:else}
   <div class="toolbar">
-    <select aria-label="Branch" onchange={switchTo} disabled={busy || branches.length === 0}>
+    <select aria-label={t("git.branch")} onchange={switchTo} disabled={busy || branches.length === 0}>
       {#each branches as branch}
         <option value={branch.name} selected={branch.is_head}>
           {branch.name}{branch.ahead || branch.behind ? ` (↑${branch.ahead} ↓${branch.behind})` : ""}
         </option>
       {:else}
-        <option>{info.head_branch ?? "kein Branch"}</option>
+        <option>{info.head_branch ?? t("git.noBranch")}</option>
       {/each}
     </select>
-    <input type="text" placeholder="neuer-branch" bind:value={newBranch} aria-label="Neuer Branch" />
-    <button class="secondary" onclick={createBranch} disabled={busy || !newBranch.trim()}>Anlegen</button>
-    <button class="secondary" onclick={() => run(refresh)} disabled={busy}>Aktualisieren</button>
+    <input type="text" placeholder={t("git.newBranchPlaceholder")} bind:value={newBranch} aria-label={t("git.newBranch")} />
+    <button class="secondary" onclick={createBranch} disabled={busy || !newBranch.trim()}>{t("git.create")}</button>
+    <button class="secondary" onclick={() => run(refresh)} disabled={busy}>{t("common.refresh")}</button>
     <span class="path" title={info.root}>{info.root}</span>
   </div>
+
+  {#if syncState}
+    {#if syncState.operation !== "none"}
+      <ConflictEditor repo={repoPath} status={syncState} {busy} run={runSync} onAskAgent={onNavigate ? askAgentResolve : undefined} />
+    {/if}
+    <SyncBar repo={repoPath} status={syncState} {branches} {busy} run={runSync} />
+  {/if}
 
   <div class="split">
     <section class="card">
       <div class="group-title">
-        <span>Bereitgestellt ({staged.length})</span>
-        {#if staged.length}<button onclick={() => unstage(staged.map((c) => c.path))}>alle zurücknehmen</button>{/if}
+        <span>{t("git.staged", { n: staged.length })}</span>
+        {#if staged.length}<button onclick={() => unstage(staged.map((c) => c.path))}>{t("git.unstageAll")}</button>{/if}
       </div>
       <ul class="files">
         {#each staged as change (change.path)}
           <li class:selected={selected?.path === change.path && selected.staged}>
-            <button class="icon-btn" title="Zurücknehmen" onclick={() => unstage([change.path])}>−</button>
+            <button class="icon-btn" title={t("git.unstage")} onclick={() => unstage([change.path])}>−</button>
             <button class="file-btn" onclick={() => select(change.path, true)}>
               <span class="name">{change.path}</span>
               <span class="kind">{kindLabel[change.staged!]}</span>
             </button>
           </li>
         {:else}
-          <li class="muted">Nichts bereitgestellt</li>
+          <li class="muted">{t("git.nothingStaged")}</li>
         {/each}
       </ul>
 
       <div class="group-title">
-        <span>Änderungen ({unstaged.length})</span>
-        {#if unstaged.length}<button onclick={() => stage(unstaged.map((c) => c.path))}>alle bereitstellen</button>{/if}
+        <span>{t("git.changes", { n: unstaged.length })}</span>
+        {#if unstaged.length}<button onclick={() => stage(unstaged.map((c) => c.path))}>{t("git.stageAll")}</button>{/if}
       </div>
       <ul class="files">
         {#each unstaged as change (change.path)}
           <li class:selected={selected?.path === change.path && !selected.staged}>
-            <button class="icon-btn" title="Bereitstellen" onclick={() => stage([change.path])}>+</button>
+            <button class="icon-btn" title={t("git.stage")} onclick={() => stage([change.path])}>+</button>
             <button class="file-btn" onclick={() => select(change.path, false)}>
               <span class="name">{change.path}</span>
               <span class="kind">{kindLabel[change.unstaged!]}</span>
             </button>
+            {#if confirmDiscard === change.path}
+              <button class="ui-btn danger mini-btn" onclick={() => discard(change.path)} disabled={busy}>{t("git.discardConfirm")}</button>
+              <button class="icon-btn" title={t("common.cancel")} onclick={() => (confirmDiscard = null)}>×</button>
+            {:else}
+              <button class="icon-btn" title={t("git.discard")} onclick={() => discard(change.path)} disabled={busy}>↺</button>
+            {/if}
           </li>
         {:else}
-          <li class="muted">Arbeitsverzeichnis sauber</li>
+          <li class="muted">{t("git.clean")}</li>
         {/each}
       </ul>
 
-      <div class="group-title"><span>Commit</span></div>
-      <textarea placeholder="feat: kurze Beschreibung" bind:value={message} aria-label="Commit-Nachricht"></textarea>
+      <div class="group-title"><span>{t("git.commit")}</span></div>
+      <textarea placeholder={t("git.messagePlaceholder")} bind:value={message} aria-label={t("git.messageLabel")}></textarea>
+      <label class="amend-row">
+        <input type="checkbox" checked={amend} onchange={(e) => toggleAmend(e.currentTarget.checked)} disabled={busy || history.length === 0 || (syncState?.operation ?? "none") !== "none"} />
+        <span>{t("git.amend")}</span>
+      </label>
       <p style="margin: 8px 0 0">
-        <button class="primary" onclick={commit} disabled={busy || !staged.length || !message.trim()}>
-          Commit auf {info.head_branch ?? "HEAD"}
+        <button class="primary" onclick={commit} disabled={busy || (!amend && !staged.length) || !message.trim() || (syncState?.operation ?? "none") !== "none"}>
+          {amend ? t("git.amendButton") : t("git.commitOn", { branch: info.head_branch ?? "HEAD" })}
         </button>
       </p>
     </section>
@@ -193,27 +298,51 @@
     <section class="card" style="padding: 0; overflow: hidden">
       {#if selected}
         <div class="group-title" style="margin: 0; padding: 12px 14px; border-bottom: 1px solid #e4e4e7">
-          <span>{selected.path} · {selected.staged ? "bereitgestellt" : "Arbeitsverzeichnis"}</span>
+          <span>{selected.path} · {selected.staged ? t("git.stagedShort") : t("git.workdir")}</span>
+          {#if !selectedDeleted}<button onclick={() => openFile()} title={t("git.openInEditorHint")}>{t("git.openInEditor")}</button>{/if}
         </div>
-        <pre class="diff">{#each diffLines as line}<span class={lineClass(line)}>{line || " "}</span>{/each}</pre>
+        <pre class="diff">{#each diffLines as line, index}{#if diffTargets[index] !== null && !selectedDeleted}<button class="diff-line {diffLineClass(line)}" title={t("git.openLine", { line: diffTargets[index] ?? 1 })} ondblclick={() => openFile(diffTargets[index] ?? 1)}>{line || " "}</button>{:else}<span class={diffLineClass(line)}>{line || " "}</span>{/if}{/each}</pre>
       {:else}
-        <p class="muted empty">Wähle links eine Datei, um die Änderungen zu sehen.</p>
+        <p class="muted empty">{t("git.pickFile")}</p>
       {/if}
     </section>
   </div>
 
-  <h2>Verlauf</h2>
+  <h2>{t("stash.title")}</h2>
+  <StashPanel repo={repoPath} {stashes} {busy} hasChanges={changes.length > 0} run={runSync} />
+
+  <h2>{t("git.history")}</h2>
   <section class="card" style="padding: 0">
     <ul class="log">
       {#each history as entry (entry.id)}
-        <li>
-          <span class="sha">{entry.id.slice(0, 7)}</span>
-          <span class="summary">{entry.summary}</span>
-          <span class="meta">{entry.author} · {relativeTime(entry.time)}</span>
+        <li class:selected={selectedCommit?.id === entry.id}>
+          <button class="log-btn" onclick={() => openCommit(entry)}>
+            <span class="sha">{entry.id.slice(0, 7)}</span>
+            <span class="summary">{entry.summary}</span>
+            <span class="meta">{entry.author} · {relativeTime(entry.time)}</span>
+          </button>
         </li>
       {:else}
-        <li class="muted">Noch keine Commits</li>
+        <li class="muted">{t("git.noCommits")}</li>
       {/each}
     </ul>
   </section>
+
+  {#if selectedCommit}
+    <CommitDetail repo={repoPath} root={info.root} detail={selectedCommit} onClose={() => (selectedCommit = null)} />
+  {/if}
+
+  <h2>Remotes</h2>
+  <RemotesPanel repo={repoPath} {remotes} {busy} run={runSync} />
 {/if}
+
+<style>
+  .amend-row { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #71717a; margin-top: 8px; cursor: pointer; }
+  .mini-btn { padding: 1px 6px; font-size: 11px; }
+  .log-btn { all: unset; display: flex; gap: 12px; width: 100%; cursor: pointer; align-items: baseline; }
+  .log-btn:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; border-radius: 4px; }
+  ul.log li.selected { background: #f4f4f5; }
+  @media (prefers-color-scheme: dark) {
+    ul.log li.selected { background: #27272a; }
+  }
+</style>

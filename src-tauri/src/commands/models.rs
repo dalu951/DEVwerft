@@ -15,7 +15,7 @@ use tauri::{AppHandle, Manager};
 use super::blocking;
 use super::forge::Keyring;
 
-fn models_file(app: &AppHandle) -> Result<PathBuf, String> {
+pub fn models_file(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
         .app_config_dir()
         .map(|dir| dir.join("models.json"))
@@ -103,4 +103,17 @@ fn resolve_key(
     let id = id.ok_or_else(|| ModelError::Invalid("Bitte den Zugangsschlüssel angeben.".into()))?;
     let store = ModelStore::new(file, &Keyring);
     store.key(&store.profile(&id)?)
+}
+
+/// Modell, das ein Harness über ein eigenes Profil nutzt (für den Verbrauch).
+/// `None`: das Harness nutzt seine eigene Anmeldung und sein Standardmodell.
+pub fn model_name(app: &AppHandle, harness: HarnessKind) -> Option<String> {
+    let file = models_file(app).ok()?;
+    let settings = ModelStore::new(&file, &Keyring).load().ok()?;
+    let id = settings.use_for.get(&harness)?;
+    settings
+        .profiles
+        .iter()
+        .find(|p| &p.id == id)
+        .map(|p| p.model.clone())
 }

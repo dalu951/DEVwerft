@@ -1,0 +1,350 @@
+<script lang="ts">
+  import { t, type MessageKey } from "$lib/i18n/index.svelte";
+  // Verbrauch je Modell, Projekt, Aufgabenart und Tag (ADR-0018, ADR-0035). Die Daten liegen nur lokal.
+  import { harnessLabels } from "$lib/models";
+  import { workspace } from "$lib/projects.svelte";
+  import {
+    evaluateBudget,
+    formatCost,
+    formatTokens,
+    historyApi,
+    periodStart,
+    type BudgetConfig,
+    type DailyUsage,
+    type Period,
+    type UsageGroup,
+    type UsageSummary,
+    type UsageTotals,
+  } from "$lib/history";
+
+  const periods: { value: Period; readonly label: string }[] = [
+    { value: "week", get label() { return t("usage.week"); } },
+    { value: "month", get label() { return t("usage.month"); } },
+    { value: "all", get label() { return t("usage.all"); } },
+  ];
+
+  let period = $state<Period>("month");
+  let summary = $state<UsageSummary | null>(null);
+  let monthSpent = $state(0);
+  let budget = $state<BudgetConfig>({ monthly_usd: null, warn_percent: 80, per_project_usd: {} });
+  let editingBudget = $state(false);
+  let limitInput = $state("");
+  let warnInput = $state("80");
+  let error = $state<string | null>(null);
+  let notice = $state<string | null>(null);
+
+  $effect(() => {
+    const since = periodStart(period);
+    historyApi
+      .usage(since)
+      .then((s) => {
+        summary = s;
+        error = null;
+      })
+      .catch((err) => {
+        summary = null;
+        error = String(err);
+      });
+  });
+
+  async function loadBudget() {
+    try {
+      const [cfg, month] = await Promise.all([
+        historyApi.budgetGet(),
+        historyApi.usage(periodStart("month")),
+      ]);
+      budget = cfg;
+      monthSpent = month.total.cost_usd;
+      limitInput = cfg.monthly_usd !== null ? String(cfg.monthly_usd) : "";
+      warnInput = String(cfg.warn_percent);
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
+  async function saveBudget() {
+    error = null;
+    notice = null;
+    const trimmed = limitInput.trim();
+    const monthly_usd = trimmed ? Number(trimmed.replace(",", ".")) : null;
+    const warn_percent = Math.round(Number(warnInput));
+    const next: BudgetConfig = {
+      monthly_usd,
+      warn_percent,
+      per_project_usd: { ...budget.per_project_usd },
+    };
+    try {
+      await historyApi.budgetSave(next);
+      budget = next;
+      editingBudget = false;
+      notice = t("usage.budgetSaved");
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
+  async function exportCsv() {
+    error = null;
+    notice = null;
+    try {
+      const csv = await historyApi.exportCsv(periodStart(period));
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `devwerft-usage-${period}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      notice = t("usage.exportedCsv");
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
+  const tokens = (u: UsageTotals) => u.input_tokens + u.output_tokens;
+  const byCost = $derived((summary?.total.cost_usd ?? 0) > 0);
+  const measure = (u: UsageTotals) => (byCost ? u.cost_usd : tokens(u));
+  const budgetStatus = $derived(evaluateBudget(monthSpent, budget.monthly_usd, budget.warn_percent));
+  const daily = $derived(summary?.daily ?? []);
+  const maxDaily = $derived(Math.max(...daily.map((d) => measure(d.totals)), 0));
+
+  function agentName(kind: string | null): string {
+    return harnessLabels.find((h) => h.kind === kind)?.label ?? kind ?? "";
+  }
+
+  function projectName(path: string | null): string {
+    if (!path) return t("usage.unknown");
+    const known = workspace.projects.find((p) => p.path === path);
+    return known?.name ?? path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+  }
+
+  function kindLabel(key: string | null): string {
+    if (!key) return t("usage.kind.legacy");
+    const known = ["session", "flow", "ideas", "review", "care", "eval"];
+    return known.includes(key) ? t(`usage.kind.${key}` as MessageKey) : key;
+  }
+
+  function value(totals: UsageTotals): string {
+    const parts = [];
+    if (totals.priced_runs > 0) parts.push(formatCost(totals.cost_usd));
+    if (tokens(totals) > 0) parts.push(t("history.tokens", { n: formatTokens(tokens(totals)) }));
+    return parts.join(" · ") || t("usage.noData");
+  }
+
+  function runs(n: number): string {
+    return t("history.runs", { count: n });
+  }
+
+  function share(group: UsageGroup, groups: UsageGroup[]): number {
+    const max = Math.max(...groups.map((g) => measure(g.totals)), 0);
+    return max > 0 ? Math.max(2, (measure(group.totals) / max) * 100) : 0;
+  }
+
+  function barHeight(day: DailyUsage): number {
+    return maxDaily > 0 ? Math.max(3, (measure(day.totals) / maxDaily) * 80) : 0;
+  }
+
+  loadBudget();
+</script>
+
+<section class="usage" aria-labelledby="h-usage">
+  <div class="usage-head">
+    <h2 id="h-usage">{t("usage.title")}</h2>
+    <div class="head-actions">
+      <div class="segments" role="tablist" aria-label={t("usage.period")}>
+        {#each periods as p}
+          <button role="tab" aria-selected={period === p.value} class:active={period === p.value} onclick={() => (period = p.value)}>
+            {p.label}
+          </button>
+        {/each}
+      </div>
+      <button class="secondary" onclick={exportCsv}>{t("usage.exportCsv")}</button>
+    </div>
+  </div>
+
+  {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+  {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
+
+  <div class="card budget-card">
+    <div class="row">
+      <strong>{t("usage.budgetTitle")}</strong>
+      <button class="secondary" onclick={() => (editingBudget = !editingBudget)}>
+        {editingBudget ? t("usage.budgetCancel") : t("usage.budgetEdit")}
+      </button>
+    </div>
+    {#if editingBudget}
+      <div class="budget-form">
+        <label>{t("usage.budgetLimit")}
+          <input type="number" min="0" step="0.5" bind:value={limitInput} placeholder="50" />
+        </label>
+        <label>{t("usage.budgetWarn")}
+          <input type="number" min="1" max="100" step="1" bind:value={warnInput} />
+        </label>
+        <button class="primary" onclick={saveBudget}>{t("usage.budgetSave")}</button>
+      </div>
+    {:else if budgetStatus}
+      <div class="row budget-meta">
+        <span>{t("usage.budgetStatus", { spent: formatCost(budgetStatus.spent_usd), limit: formatCost(budgetStatus.limit_usd), percent: Math.round(budgetStatus.percent) })}</span>
+        <span class={`budget-badge ${budgetStatus.level}`}>{t(`usage.budgetLevel.${budgetStatus.level}` as MessageKey)}</span>
+      </div>
+      <div class="bar budget-bar" aria-hidden="true">
+        <span class={budgetStatus.level} style:width="{Math.min(100, budgetStatus.percent)}%"></span>
+      </div>
+    {:else}
+      <p class="muted" style="margin: 6px 0 0">{t("usage.budgetUnset")}</p>
+    {/if}
+  </div>
+
+  {#if summary}
+    {#if summary.total.runs === 0}
+      <div class="card empty-usage">
+        <p class="muted">{t("usage.empty")}</p>
+      </div>
+    {:else}
+      <div class="figures">
+        <div class="figure">
+          <span class="figure-label">{t("usage.cost")}</span>
+          <span class="figure-value">{summary.total.priced_runs ? formatCost(summary.total.cost_usd) : "–"}</span>
+          <span class="figure-sub">
+            {summary.total.priced_runs === summary.total.runs
+              ? t("usage.reported")
+              : t("usage.reportedFor", { priced: summary.total.priced_runs, runs: summary.total.runs })}
+          </span>
+        </div>
+        <div class="figure">
+          <span class="figure-label">{t("usage.tokens")}</span>
+          <span class="figure-value">{formatTokens(tokens(summary.total))}</span>
+          <span class="figure-sub">
+            {t("usage.inOut", { input: formatTokens(summary.total.input_tokens), output: formatTokens(summary.total.output_tokens) })}
+          </span>
+        </div>
+        <div class="figure">
+          <span class="figure-label">{t("usage.runs")}</span>
+          <span class="figure-value">{summary.total.runs}</span>
+          <span class="figure-sub">{t("usage.runsSub")}</span>
+        </div>
+      </div>
+
+      {#if daily.length}
+        <div class="card daily-card">
+          <h3>{t("usage.daily")}</h3>
+          <svg class="trend" viewBox={`0 0 ${Math.max(daily.length * 28, 120)} 104`} role="img" aria-label={t("usage.daily")}>
+            {#each daily as d, i (d.date)}
+              {@const h = barHeight(d)}
+              <g transform={`translate(${i * 28 + 4}, 0)`}>
+                <title>{d.date}: {value(d.totals)} ({runs(d.totals.runs)})</title>
+                <rect x="0" y={86 - h} width="20" height={h} rx="3" class="trend-bar" />
+                <text x="10" y="100" text-anchor="middle" class="trend-label">{d.date.slice(5)}</text>
+              </g>
+            {/each}
+          </svg>
+        </div>
+      {/if}
+
+      <div class="breakdown">
+        <div class="card">
+          <h3>{t("usage.byModel")}</h3>
+          <ul>
+            {#each summary.by_model as g (`${g.harness}:${g.key}`)}
+              <li>
+                <div class="row">
+                  <span class="name">{g.key ?? t("usage.defaultModel")}<span class="muted">{` · ${agentName(g.harness)}`}</span></span>
+                  <span class="amount">{value(g.totals)}</span>
+                </div>
+                <div class="bar" aria-hidden="true"><span style:width="{share(g, summary.by_model)}%"></span></div>
+                <span class="muted runs">{runs(g.totals.runs)}</span>
+              </li>
+            {/each}
+          </ul>
+        </div>
+        <div class="card">
+          <h3>{t("usage.byProject")}</h3>
+          <ul>
+            {#each summary.by_project as g (g.key)}
+              <li>
+                <div class="row">
+                  <span class="name" title={g.key ?? ""}>{projectName(g.key)}</span>
+                  <span class="amount">{value(g.totals)}</span>
+                </div>
+                <div class="bar" aria-hidden="true"><span style:width="{share(g, summary.by_project)}%"></span></div>
+                <span class="muted runs">{runs(g.totals.runs)}</span>
+              </li>
+            {/each}
+          </ul>
+        </div>
+        {#if (summary.by_kind ?? []).length}
+          <div class="card">
+            <h3>{t("usage.byKind")}</h3>
+            <ul>
+              {#each summary.by_kind ?? [] as g (g.key ?? "legacy")}
+                <li>
+                  <div class="row">
+                    <span class="name">{kindLabel(g.key)}</span>
+                    <span class="amount">{value(g.totals)}</span>
+                  </div>
+                  <div class="bar" aria-hidden="true"><span style:width="{share(g, summary.by_kind ?? [])}%"></span></div>
+                  <span class="muted runs">{runs(g.totals.runs)}</span>
+                </li>
+              {/each}
+            </ul>
+          </div>
+        {/if}
+      </div>
+      <p class="muted footnote">{t("usage.footnote")}</p>
+    {/if}
+  {/if}
+</section>
+
+<style>
+  .usage { margin-bottom: 28px; display: grid; gap: 12px; }
+  .usage-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .usage-head h2 { margin: 0; }
+  .head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .segments { display: flex; background: #f4f4f5; border-radius: 8px; padding: 3px; gap: 2px; font-size: 13px; }
+  .segments button { all: unset; padding: 4px 10px; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+  .segments button.active { background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); font-weight: 500; }
+  .segments button:focus-visible { outline: 2px solid #2563eb; }
+  .budget-card { padding: 14px 16px; }
+  .budget-form { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; margin-top: 10px; }
+  .budget-form label { display: grid; gap: 4px; font-size: 12px; }
+  .budget-meta { margin-top: 8px; align-items: center; }
+  .budget-badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 600; }
+  .budget-badge.ok { background: #dcfce7; color: #166534; }
+  .budget-badge.warn { background: #fef9c3; color: #854d0e; }
+  .budget-badge.exceeded { background: #fee2e2; color: #991b1b; }
+  .budget-bar span.ok { background: #16a34a; }
+  .budget-bar span.warn { background: #ca8a04; }
+  .budget-bar span.exceeded { background: #dc2626; }
+  .empty-usage p { margin: 0; }
+  .figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .figure { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border: 1px solid #e4e4e7; border-radius: 12px; background: #fff; }
+  .figure-label { font-size: 12px; color: #71717a; }
+  .figure-value { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .figure-sub { font-size: 12px; color: #a1a1aa; }
+  .daily-card { padding: 16px; overflow-x: auto; }
+  .trend { width: 100%; max-height: 120px; display: block; }
+  .trend-bar { fill: #2563eb; }
+  .trend-label { font-size: 8px; fill: #71717a; }
+  .breakdown { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .breakdown .card { padding: 16px; }
+  h3 { font-size: 13px; margin: 0 0 10px; }
+  ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+  .row { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }
+  .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .amount { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .bar { height: 6px; border-radius: 3px; background: #f4f4f5; margin: 6px 0 3px; overflow: hidden; }
+  .bar span { display: block; height: 100%; border-radius: 3px; background: #2563eb; }
+  .runs { font-size: 11px; }
+  .footnote { font-size: 12px; margin: 0; }
+  @media (max-width: 760px) {
+    .figures, .breakdown { grid-template-columns: 1fr; }
+  }
+  @media (prefers-color-scheme: dark) {
+    .segments { background: #27272a; }
+    .segments button.active { background: #09090b; }
+    .figure { background: #18181b; border-color: #27272a; }
+    .bar { background: #27272a; }
+    .bar span, .trend-bar { fill: #60a5fa; background: #60a5fa; }
+    .trend-label { fill: #a1a1aa; }
+  }
+</style>

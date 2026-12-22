@@ -1,19 +1,36 @@
 <script lang="ts">
+  import { open } from "@tauri-apps/plugin-dialog";
+  import { t } from "$lib/i18n/index.svelte";
   import {
+    filterRepos,
     forge,
     kindForm,
     kindName,
+    repoDirName,
     type Account,
     type ForgeKind,
     type ForgeRepo,
+    type Issue,
+    type MergeMethod,
+    type PrState,
     type PullRequest,
+    type PullRequestDetail,
+    type RepoVisibility,
   } from "$lib/forge";
+  import { workspace } from "$lib/projects.svelte";
 
   let accounts = $state<Account[]>([]);
   let activeId = $state<string | null>(null);
   let repos = $state<ForgeRepo[]>([]);
+  let repoQuery = $state("");
+  let visibility = $state<RepoVisibility>("all");
   let activeRepo = $state<ForgeRepo | null>(null);
+  let repoTab = $state<"prs" | "issues">("prs");
+  let prState = $state<PrState>("open");
   let pulls = $state<PullRequest[]>([]);
+  let activePr = $state<PullRequestDetail | null>(null);
+  let issues = $state<Issue[]>([]);
+  let issuesUnsupported = $state(false);
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
   let busy = $state(false);
@@ -26,6 +43,8 @@
   const form = $derived(kindForm[kind]);
   const activeKind = $derived(accounts.find((a) => a.id === activeId)?.kind ?? "git-hub");
   const prs = $derived(kindForm[activeKind]);
+  const visibleRepos = $derived(filterRepos(repos, repoQuery, visibility));
+  const supportsIssues = $derived(activeKind !== "bitbucket" && activeKind !== "bitbucket-server");
   const canConnect = $derived(
     !!token.trim() && (!form.addressRequired || !!baseUrl.trim()) && (!(form.needsEmail || form.needsUsername) || !!email.trim()),
   );
@@ -35,6 +54,14 @@
   let prHead = $state("");
   let prBase = $state("");
   let prBody = $state("");
+  let commentBody = $state("");
+  let mergeMethod = $state<MergeMethod>("merge");
+
+  let showNewIssue = $state(false);
+  let issueTitle = $state("");
+  let issueBody = $state("");
+  let issueLabels = $state("");
+  let cloneRegister = $state(true);
 
   async function run(action: () => Promise<void>) {
     busy = true;
@@ -57,14 +84,108 @@
   async function selectAccount(id: string) {
     activeId = id;
     activeRepo = null;
+    activePr = null;
     pulls = [];
+    issues = [];
     repos = await forge.repos(id);
+  }
+
+  async function loadPrs(repo: ForgeRepo, state: PrState) {
+    pulls = await forge.pullRequests(activeId!, repo.full_name, state);
+  }
+
+  async function loadIssues(repo: ForgeRepo) {
+    if (!supportsIssues) {
+      issues = [];
+      issuesUnsupported = true;
+      return;
+    }
+    issuesUnsupported = false;
+    issues = await forge.issues(activeId!, repo.full_name);
   }
 
   async function selectRepo(repo: ForgeRepo) {
     activeRepo = repo;
+    activePr = null;
     showNewPr = false;
-    pulls = await forge.pullRequests(activeId!, repo.full_name, "open");
+    showNewIssue = false;
+    if (repoTab === "issues") {
+      await loadIssues(repo);
+    } else {
+      await loadPrs(repo, prState);
+    }
+  }
+
+  function switchTab(tab: "prs" | "issues") {
+    repoTab = tab;
+    activePr = null;
+    if (!activeRepo) return;
+    run(() => (tab === "issues" ? loadIssues(activeRepo!) : loadPrs(activeRepo!, prState)));
+  }
+
+  function switchPrState(state: PrState) {
+    prState = state;
+    activePr = null;
+    if (!activeRepo) return;
+    run(() => loadPrs(activeRepo!, state));
+  }
+
+  function openPrDetail(pr: PullRequest) {
+    run(async () => {
+      activePr = await forge.prDetail(activeId!, activeRepo!.full_name, pr.number);
+      commentBody = "";
+    });
+  }
+
+  function sendComment() {
+    if (!activePr || !commentBody.trim()) return;
+    run(async () => {
+      const num = activePr!.pr.number;
+      await forge.prComment(activeId!, activeRepo!.full_name, num, commentBody.trim());
+      commentBody = "";
+      activePr = await forge.prDetail(activeId!, activeRepo!.full_name, num);
+      notice = t("forges.commentSent");
+    });
+  }
+
+  function mergePr() {
+    if (!activePr) return;
+    const methodLabel =
+      mergeMethod === "squash"
+        ? t("forges.mergeSquash")
+        : mergeMethod === "rebase"
+          ? t("forges.mergeRebase")
+          : t("forges.mergeMerge");
+    const ok = window.confirm(
+      t("forges.mergeConfirm", {
+        pr: prs.prShort,
+        number: String(activePr.pr.number),
+        method: methodLabel,
+      }),
+    );
+    if (!ok) return;
+    run(async () => {
+      const num = activePr!.pr.number;
+      await forge.prMerge(activeId!, activeRepo!.full_name, num, mergeMethod);
+      activePr = null;
+      await loadPrs(activeRepo!, prState);
+      notice = t("forges.merged", { pr: prs.prShort, number: String(num) });
+    });
+  }
+
+  function cloneActiveRepo() {
+    if (!activeRepo || !activeId) return;
+    run(async () => {
+      const chosen = await open({ directory: true, title: t("forges.cloneDest") });
+      if (!chosen || typeof chosen !== "string") return;
+      const sep = chosen.endsWith("/") || chosen.endsWith("\\") ? "" : "/";
+      const target = `${chosen}${sep}${repoDirName(activeRepo!.full_name)}`;
+      const added = await forge.cloneRepo(activeId!, activeRepo!.clone_url, target, cloneRegister);
+      if (added) {
+        await workspace.load();
+      }
+      notice = t("forges.cloned", { path: target });
+    });
   }
 
   function connect() {
@@ -78,7 +199,7 @@
       showConnect = false;
       accounts = await forge.accounts();
       await selectAccount(added.account.id);
-      notice = `Verbunden als ${added.user.login}.`;
+      notice = t("forges.connectedAs", { login: added.user.login });
     });
   }
 
@@ -89,7 +210,9 @@
         activeId = null;
         repos = [];
         activeRepo = null;
+        activePr = null;
         pulls = [];
+        issues = [];
       }
       await loadAccounts();
     });
@@ -110,8 +233,29 @@
       });
       prTitle = prHead = prBody = "";
       showNewPr = false;
-      await selectRepo(activeRepo!);
-      notice = `${prs.prShort} #${pr.number} erstellt.`;
+      await loadPrs(activeRepo!, prState);
+      notice = t("forges.prCreated", { pr: prs.prShort, number: String(pr.number) });
+    });
+  }
+
+  function createNewIssue() {
+    if (!activeRepo || !issueTitle.trim()) return;
+    run(async () => {
+      const labels = issueLabels
+        .split(",")
+        .map((l) => l.trim())
+        .filter(Boolean);
+      const created = await forge.createIssue(
+        activeId!,
+        activeRepo!.full_name,
+        issueTitle.trim(),
+        issueBody.trim(),
+        labels,
+      );
+      issueTitle = issueBody = issueLabels = "";
+      showNewIssue = false;
+      await loadIssues(activeRepo!);
+      notice = t("forges.issueCreated", { number: String(created.number) });
     });
   }
 
@@ -119,8 +263,8 @@
 </script>
 
 <header>
-  <h1>Git-Dienste</h1>
-  <button class="secondary" onclick={() => (showConnect = !showConnect)} disabled={busy}>Konto verbinden …</button>
+  <h1>{t("forges.title")}</h1>
+  <button class="secondary" onclick={() => (showConnect = !showConnect)} disabled={busy}>{t("forges.connectAccount")}</button>
 </header>
 
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
@@ -128,8 +272,8 @@
 
 {#if showConnect || (!busy && accounts.length === 0)}
   <section class="card form">
-    <h2 style="margin-top: 0">Konto verbinden</h2>
-    <label>Dienst
+    <h2 style="margin-top: 0">{t("forges.connectTitle")}</h2>
+    <label>{t("forges.service")}
       <select bind:value={kind}>
         <option value="git-hub">GitHub</option>
         <option value="gitlab">GitLab</option>
@@ -146,22 +290,22 @@
       </label>
     {/if}
     {#if form.needsUsername}
-      <label>Benutzername
-        <input type="text" autocomplete="username" placeholder="dein Anmeldename" bind:value={email} />
+      <label>{t("forges.username")}
+        <input type="text" autocomplete="username" placeholder={t("forges.usernamePlaceholder")} bind:value={email} />
       </label>
     {/if}
     {#if form.needsEmail}
-      <label>E-Mail-Adresse des Kontos
-        <input type="email" autocomplete="username" placeholder="du@example.org" bind:value={email} />
+      <label>{t("forges.email")}
+        <input type="email" autocomplete="username" placeholder={t("forges.emailPlaceholder")} bind:value={email} />
       </label>
     {/if}
-    <label>Zugangstoken
+    <label>{t("forges.token")}
       <input type="password" autocomplete="off" bind:value={token} />
     </label>
-    <p class="muted" style="margin: 0">{form.tokenHint} Es wird geprüft und nur im Schlüsselbund deines Systems gespeichert.</p>
+    <p class="muted" style="margin: 0">{form.tokenHint} {t("forges.tokenStored")}</p>
     <p style="margin: 0">
       <button class="primary" onclick={connect} disabled={busy || !canConnect}>
-        Prüfen und verbinden
+        {t("forges.checkConnect")}
       </button>
     </p>
   </section>
@@ -170,7 +314,7 @@
 {#if accounts.length}
   <div class="split" style="margin-top: 16px">
     <section class="card">
-      <div class="group-title"><span>Konten</span></div>
+      <div class="group-title"><span>{t("forges.accounts")}</span></div>
       <ul class="files">
         {#each accounts as account (account.id)}
           <li class:selected={account.id === activeId}>
@@ -178,59 +322,228 @@
               <span class="name">{account.id}</span>
               <span class="kind">{kindName[account.kind]}</span>
             </button>
-            <button class="icon-btn" title="Trennen" onclick={() => disconnect(account.id)}>×</button>
+            <button class="icon-btn" title={t("forges.disconnect")} onclick={() => disconnect(account.id)}>×</button>
           </li>
         {/each}
       </ul>
-      <div class="group-title"><span>Repositories ({repos.length})</span></div>
+      <div class="group-title"><span>{t("forges.repos", { n: visibleRepos.length })}</span></div>
+      <div class="forge-filters">
+        <input type="search" bind:value={repoQuery} placeholder={t("forges.searchRepos")} aria-label={t("forges.searchRepos")} />
+        <div class="seg-row">
+          <button class:active={visibility === "all"} onclick={() => (visibility = "all")}>{t("forges.visibilityAll")}</button>
+          <button class:active={visibility === "private"} onclick={() => (visibility = "private")}>{t("forges.visibilityPrivate")}</button>
+          <button class:active={visibility === "public"} onclick={() => (visibility === "public")}>{t("forges.visibilityPublic")}</button>
+        </div>
+      </div>
       <ul class="files">
-        {#each repos as repo (repo.full_name)}
+        {#each visibleRepos as repo (repo.full_name)}
           <li class:selected={repo.full_name === activeRepo?.full_name}>
             <button class="file-btn" onclick={() => run(() => selectRepo(repo))}>
               <span class="name">{repo.full_name}</span>
-              <span class="kind">{repo.private ? "privat" : "öffentlich"}</span>
+              <span class="kind">{repo.private ? t("forges.private") : t("forges.public")}</span>
             </button>
           </li>
         {:else}
-          <li class="muted">Keine Repositories</li>
+          <li class="muted">{t("forges.noRepos")}</li>
         {/each}
       </ul>
     </section>
 
     <section class="card">
       {#if activeRepo}
-        <div class="row" style="justify-content: space-between">
-          <h2 style="margin: 0">Offene {prs.prName} · {activeRepo.full_name}</h2>
-          <button class="secondary" onclick={openNewPr} disabled={busy}>Neuer {prs.prShort}</button>
-        </div>
-        {#if showNewPr}
-          <div class="form" style="margin-top: 12px">
-            <input type="text" placeholder="Titel, z. B. feat: neue Ansicht" bind:value={prTitle} aria-label="Titel" />
-            <div class="row">
-              <input type="text" placeholder="von Branch" bind:value={prHead} aria-label="Quell-Branch" />
-              <span class="muted">→</span>
-              <input type="text" placeholder="nach Branch" bind:value={prBase} aria-label="Ziel-Branch" />
-            </div>
-            <textarea placeholder="Beschreibung" bind:value={prBody} aria-label="Beschreibung"></textarea>
-            <p style="margin: 0">
-              <button class="primary" onclick={createPr} disabled={busy || !prTitle.trim() || !prHead.trim() || !prBase.trim()}>{prs.prShort} erstellen</button>
-            </p>
+        <div class="row" style="justify-content: space-between; flex-wrap: wrap; gap: 8px">
+          <div>
+            <h2 style="margin: 0">{activeRepo.full_name}</h2>
+            {#if activeRepo.description}<p class="muted" style="margin: 2px 0 0">{activeRepo.description}</p>{/if}
           </div>
-        {/if}
-        <ul class="log" style="margin-top: 12px">
-          {#each pulls as pr (pr.number)}
-            <li>
-              <span class="sha">#{pr.number}</span>
-              <span class="summary">{pr.title}{pr.draft ? " (Entwurf)" : ""}</span>
-              <span class="meta">{pr.head} → {pr.base} · {pr.author}</span>
-            </li>
+          <div class="row" style="gap: 8px; flex-wrap: wrap">
+            <label class="muted" style="display: flex; align-items: center; gap: 4px; font-size: 0.85em">
+              <input type="checkbox" bind:checked={cloneRegister} />
+              {t("forges.cloneAndOpen")}
+            </label>
+            <button class="secondary" onclick={cloneActiveRepo} disabled={busy || !activeRepo.clone_url}>{t("forges.clone")}</button>
+          </div>
+        </div>
+
+        <div class="seg-row" style="margin-top: 12px">
+          <button class:active={repoTab === "prs"} onclick={() => switchTab("prs")}>{t("forges.tabPrs", { pr: prs.prName })}</button>
+          <button class:active={repoTab === "issues"} onclick={() => switchTab("issues")}>{t("forges.tabIssues")}</button>
+        </div>
+
+        {#if repoTab === "prs"}
+          {#if activePr}
+            <div class="pr-detail" style="margin-top: 12px">
+              <button class="secondary" onclick={() => (activePr = null)}>{t("forges.backToList")}</button>
+              <h3 style="margin: 12px 0 4px">#{activePr.pr.number} {activePr.pr.title}</h3>
+              <p class="muted" style="margin: 0 0 8px">
+                {activePr.pr.head} → {activePr.pr.base} · {activePr.pr.author}
+                {#if activePr.mergeable === true} · <span class="badge ok">{t("forges.mergeableYes")}</span>{/if}
+                {#if activePr.mergeable === false} · <span class="badge warn">{t("forges.mergeableNo")}</span>{/if}
+              </p>
+              <pre class="pr-body">{activePr.body || t("forges.noDescription")}</pre>
+
+              {#if activePr.pr.state === "open"}
+                <div class="row" style="margin-top: 12px; gap: 8px; flex-wrap: wrap">
+                  <label class="muted">{t("forges.mergeMethod")}
+                    <select bind:value={mergeMethod}>
+                      <option value="merge">{t("forges.mergeMerge")}</option>
+                      <option value="squash">{t("forges.mergeSquash")}</option>
+                      {#if activeKind !== "gitlab"}<option value="rebase">{t("forges.mergeRebase")}</option>{/if}
+                    </select>
+                  </label>
+                  <button class="primary" onclick={mergePr} disabled={busy}>{t("forges.mergeBtn")}</button>
+                </div>
+              {/if}
+
+              <h4 style="margin: 16px 0 8px">{t("forges.comments", { n: activePr.comments.length })}</h4>
+              <ul class="comment-list">
+                {#each activePr.comments as c (c.id)}
+                  <li>
+                    <div class="muted" style="font-size: 0.85em">{c.author} · {c.created_at}</div>
+                    <pre class="comment-body">{c.body}</pre>
+                  </li>
+                {:else}
+                  <li class="muted">{t("forges.noComments")}</li>
+                {/each}
+              </ul>
+              <div class="form" style="margin-top: 10px">
+                <textarea bind:value={commentBody} placeholder={t("forges.commentPlaceholder")} aria-label={t("forges.commentPlaceholder")}></textarea>
+                <p style="margin: 0">
+                  <button class="secondary" onclick={sendComment} disabled={busy || !commentBody.trim()}>{t("forges.sendComment")}</button>
+                </p>
+              </div>
+            </div>
           {:else}
-            <li class="muted">Keine offenen {prs.prName}</li>
-          {/each}
-        </ul>
+            <div class="row" style="justify-content: space-between; margin-top: 12px; flex-wrap: wrap; gap: 8px">
+              <div class="seg-row">
+                <button class:active={prState === "open"} onclick={() => switchPrState("open")}>{t("forges.stateOpen")}</button>
+                <button class:active={prState === "closed"} onclick={() => switchPrState("closed")}>{t("forges.stateClosed")}</button>
+                <button class:active={prState === "all"} onclick={() => switchPrState("all")}>{t("forges.stateAll")}</button>
+              </div>
+              <button class="secondary" onclick={openNewPr} disabled={busy}>{t("forges.newPr", { pr: prs.prShort })}</button>
+            </div>
+            {#if showNewPr}
+              <div class="form" style="margin-top: 12px">
+                <input type="text" placeholder={t("forges.prTitlePlaceholder")} bind:value={prTitle} aria-label={t("forges.prTitle")} />
+                <div class="row">
+                  <input type="text" placeholder={t("forges.fromBranch")} bind:value={prHead} aria-label={t("forges.sourceBranch")} />
+                  <span class="muted">→</span>
+                  <input type="text" placeholder={t("forges.toBranch")} bind:value={prBase} aria-label={t("forges.targetBranch")} />
+                </div>
+                <textarea placeholder={t("forges.description")} bind:value={prBody} aria-label={t("forges.description")}></textarea>
+                <p style="margin: 0">
+                  <button class="primary" onclick={createPr} disabled={busy || !prTitle.trim() || !prHead.trim() || !prBase.trim()}>{t("forges.createPr", { pr: prs.prShort })}</button>
+                </p>
+              </div>
+            {/if}
+            <ul class="log" style="margin-top: 12px">
+              {#each pulls as pr (pr.number)}
+                <li>
+                  <button class="pr-row" onclick={() => openPrDetail(pr)}>
+                    <span class="sha">#{pr.number}</span>
+                    <span class="summary">{pr.title}{pr.draft ? t("forges.draftSuffix") : ""}</span>
+                    <span class="meta">{pr.head} → {pr.base} · {pr.author}</span>
+                  </button>
+                </li>
+              {:else}
+                <li class="muted">{t("forges.noPrs", { pr: prs.prName })}</li>
+              {/each}
+            </ul>
+          {/if}
+        {:else}
+          <div class="row" style="justify-content: space-between; margin-top: 12px">
+            <h3 style="margin: 0">{t("forges.openIssues", { repo: activeRepo.full_name })}</h3>
+            {#if !issuesUnsupported}
+              <button class="secondary" onclick={() => (showNewIssue = !showNewIssue)} disabled={busy}>{t("forges.newIssue")}</button>
+            {/if}
+          </div>
+          {#if issuesUnsupported}
+            <p class="muted" style="margin-top: 12px">{t("forges.issuesUnsupported")}</p>
+          {:else}
+            {#if showNewIssue}
+              <div class="form" style="margin-top: 12px">
+                <input type="text" placeholder={t("forges.issueTitlePlaceholder")} bind:value={issueTitle} aria-label={t("forges.prTitle")} />
+                <input type="text" placeholder={t("forges.issueLabelsPlaceholder")} bind:value={issueLabels} aria-label={t("forges.issueLabelsPlaceholder")} />
+                <textarea placeholder={t("forges.description")} bind:value={issueBody} aria-label={t("forges.description")}></textarea>
+                <p style="margin: 0">
+                  <button class="primary" onclick={createNewIssue} disabled={busy || !issueTitle.trim()}>{t("forges.createIssue")}</button>
+                </p>
+              </div>
+            {/if}
+            <ul class="log" style="margin-top: 12px">
+              {#each issues as issue (issue.number)}
+                <li>
+                  <span class="sha">#{issue.number}</span>
+                  <span class="summary">{issue.title}</span>
+                  <span class="meta">{issue.author}{issue.labels.length ? ` · ${issue.labels.join(", ")}` : ""}</span>
+                </li>
+              {:else}
+                <li class="muted">{t("forges.noIssues")}</li>
+              {/each}
+            </ul>
+          {/if}
+        {/if}
       {:else}
-        <p class="muted empty">Wähle links ein Repository.</p>
+        <p class="muted empty">{t("forges.pickRepo")}</p>
       {/if}
     </section>
   </div>
 {/if}
+
+<style>
+  .forge-filters {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 6px 0;
+  }
+  .seg-row {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .seg-row button {
+    padding: 4px 8px;
+    font-size: 0.85em;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--fg);
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .seg-row button.active {
+    background: var(--accent, #2563eb);
+    color: #fff;
+    border-color: var(--accent, #2563eb);
+  }
+  .pr-row {
+    display: flex;
+    gap: 8px;
+    align-items: baseline;
+    width: 100%;
+    text-align: left;
+    background: none;
+    border: none;
+    color: inherit;
+    padding: 2px 0;
+    cursor: pointer;
+  }
+  .pr-body,
+  .comment-body {
+    white-space: pre-wrap;
+    font-family: inherit;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    margin: 6px 0;
+  }
+  .comment-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+</style>

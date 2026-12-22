@@ -1,6 +1,9 @@
 <script lang="ts">
+  import UsageView from "$lib/components/UsageView.svelte";
+  import { t } from "$lib/i18n/index.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import type { HarnessInfo, HarnessKind } from "$lib/harness";
+  import EvalsView from "$lib/components/EvalsView.svelte";
   import {
     apiName,
     formatTokens,
@@ -88,7 +91,7 @@
   function openEdit(p: ModelProfile) {
     editId = p.id;
     template =
-      templates.find((t) => (p.subscription ? t.id === "abo" : t.api === p.api && t.id !== "abo")) ?? templates[1];
+      templates.find((tpl) => (p.subscription ? tpl.id === "abo" : tpl.api === p.api && tpl.id !== "abo")) ?? templates[1];
     name = p.name;
     baseUrl = p.base_url;
     model = p.model;
@@ -105,8 +108,8 @@
       checked = true;
       if (!model && found.length) model = found[0];
       notice = found.length
-        ? `Verbunden. ${found.length === 1 ? "1 Modell" : `${found.length} Modelle`} verfügbar.`
-        : "Verbunden, aber der Server meldet keine Modelle.";
+        ? t("models.connected", { count: found.length })
+        : t("models.connectedNone");
     });
   }
 
@@ -134,7 +137,7 @@
         }
       }
       settings = await models.settings();
-      notice = `„${saved.name}“ gespeichert.`;
+      notice = t("models.saved", { name: saved.name });
     });
   }
 
@@ -142,7 +145,7 @@
     run(async () => {
       await models.remove(p.id);
       await load();
-      notice = `„${p.name}“ entfernt.`;
+      notice = t("models.removed", { name: p.name });
     });
   }
 
@@ -168,76 +171,77 @@
 </script>
 
 <header>
-  <h1>Modelle</h1>
-  <button class="secondary" onclick={openNew} disabled={busy}>Modell hinzufügen …</button>
+  <h1>{t("models.title")}</h1>
+  <button class="secondary" onclick={openNew} disabled={busy}>{t("models.add")}</button>
 </header>
 
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
+<UsageView />
+
 {#if showForm || (!busy && settings.profiles.length === 0)}
-  <section class="card models-form" aria-label="Modell hinzufügen">
-    <h2 style="margin-top: 0">{editId ? "Modell bearbeiten" : "Modell hinzufügen"}</h2>
-    <div class="templates" role="radiogroup" aria-label="Art">
-      {#each templates as t (t.id)}
+  <section class="card models-form" aria-label={t("models.addTitle")}>
+    <h2 style="margin-top: 0">{editId ? t("models.editTitle") : t("models.addTitle")}</h2>
+    <div class="templates" role="radiogroup" aria-label={t("models.kind")}>
+      {#each templates as tpl (tpl.id)}
         <button
           role="radio"
-          aria-checked={template.id === t.id}
-          class:selected={template.id === t.id}
-          onclick={() => pick(t)}
+          aria-checked={template.id === tpl.id}
+          class:selected={template.id === tpl.id}
+          onclick={() => pick(tpl)}
         >
-          <strong>{t.label}</strong>
-          <span class="muted">{t.hint}</span>
+          <strong>{tpl.label}</strong>
+          <span class="muted">{tpl.hint}</span>
         </button>
       {/each}
     </div>
 
-    <label>Name
-      <input type="text" placeholder="z. B. Qwen auf dem Xeon" bind:value={name} />
+    <label>{t("models.name")}
+      <input type="text" placeholder={t("models.namePlaceholder")} bind:value={name} />
     </label>
-    <label>Adresse
+    <label>{t("models.address")}
       <input
         type="text"
         placeholder={template.api === "openai" ? "https://models.example.org/v1" : "https://gateway.example.org"}
         bind:value={baseUrl}
       />
     </label>
-    <label>Zugangsschlüssel
+    <label>{t("models.key")}
       <input
         type="password"
         autocomplete="off"
-        placeholder={editId ? "leer lassen, um den gespeicherten zu behalten" : ""}
+        placeholder={editId ? t("models.keepKey") : ""}
         bind:value={key}
       />
     </label>
     <div class="row">
-      <button class="secondary" onclick={probe} disabled={busy || !canProbe}>Verbindung prüfen</button>
-      {#if checked}<span class="badge healthy">erreichbar</span>{/if}
+      <button class="secondary" onclick={probe} disabled={busy || !canProbe}>{t("models.probe")}</button>
+      {#if checked}<span class="badge healthy">{t("models.reachable")}</span>{/if}
     </div>
-    <label>Modell
+    <label>{t("models.model")}
       {#if found.length}
         <select bind:value={model}>
           {#each found as m (m)}<option value={m}>{m}</option>{/each}
         </select>
       {:else}
-        <input type="text" placeholder="z. B. qwen3-coder" bind:value={model} />
+        <input type="text" placeholder={t("models.modelPlaceholder")} bind:value={model} />
       {/if}
     </label>
     <p class="muted" style="margin: 0">
-      Der Schlüssel wird nur im Schlüsselbund deines Systems gespeichert. DEVwerft speichert keine Eingaben oder
-      Antworten der Modelle.
+      {t("models.privacy")}
     </p>
     <div class="row">
-      <button class="primary" onclick={save} disabled={busy || !canSave}>Speichern</button>
+      <button class="primary" onclick={save} disabled={busy || !canSave}>{t("models.save")}</button>
       {#if settings.profiles.length}
-        <button class="secondary" onclick={() => (showForm = false)} disabled={busy}>Abbrechen</button>
+        <button class="secondary" onclick={() => (showForm = false)} disabled={busy}>{t("common.cancel")}</button>
       {/if}
     </div>
   </section>
 {/if}
 
 {#if settings.profiles.length}
-  <h2>Verwendung</h2>
+  <h2>{t("models.usage")}</h2>
   <section class="card">
     <table class="plain">
       <tbody>
@@ -247,12 +251,12 @@
             <td>{h.label}</td>
             <td>
               <select
-                aria-label={`Modell für ${h.label}`}
+                aria-label={t("models.modelFor", { name: h.label })}
                 value={settings.use_for[h.kind] ?? ""}
                 onchange={(e) => useFor(h.kind, e.currentTarget.value)}
                 disabled={busy || harnessApis[h.kind].length === 0}
               >
-                <option value="">Eigene Anmeldung von {h.label}</option>
+                <option value="">{t("models.ownLogin", { name: h.label })}</option>
                 {#each fitting as p (p.id)}<option value={p.id}>{p.name} · {p.model}</option>{/each}
               </select>
               {#if fitting.length === 0}
@@ -265,7 +269,7 @@
     </table>
   </section>
 
-  <h2>Deine Modelle</h2>
+  <h2>{t("models.yours")}</h2>
   <div class="profiles">
     {#each settings.profiles as p (p.id)}
       {@const u = usages[p.id]}
@@ -273,28 +277,28 @@
         <div class="row" style="justify-content: space-between">
           <div class="row" style="gap: 8px">
             <strong>{p.name}</strong>
-            {#if p.subscription}<span class="badge abo">Abo</span>{/if}
+            {#if p.subscription}<span class="badge abo">{t("models.abo")}</span>{/if}
             <span class="badge neutral">{apiName[p.api]}</span>
           </div>
           <div class="row" style="gap: 6px">
-            <button class="secondary" onclick={() => openEdit(p)} disabled={busy}>Bearbeiten</button>
-            <button class="secondary" onclick={() => remove(p)} disabled={busy}>Entfernen</button>
+            <button class="secondary" onclick={() => openEdit(p)} disabled={busy}>{t("models.edit")}</button>
+            <button class="secondary" onclick={() => remove(p)} disabled={busy}>{t("common.remove")}</button>
           </div>
         </div>
         <dl>
-          <dt>Modell</dt><dd>{p.model}</dd>
-          <dt>Adresse</dt><dd class="mono">{p.base_url}</dd>
+          <dt>{t("models.model")}</dt><dd>{p.model}</dd>
+          <dt>{t("models.address")}</dt><dd class="mono">{p.base_url}</dd>
           {#if u}
-            <dt>Verbrauch</dt>
+            <dt>{t("models.consumption")}</dt>
             <dd>
-              {formatTokens(u.tokens_used)} Tokens{u.tokens_included ? ` von ${formatTokens(u.tokens_included)}` : ""}
+              {u.tokens_included ? t("models.tokensOf", { used: formatTokens(u.tokens_used), included: formatTokens(u.tokens_included) }) : t("models.tokens", { used: formatTokens(u.tokens_used) })}
               {#if u.plan}<span class="muted"> · {u.plan}</span>{/if}
               {#if u.tokens_included}
                 <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(share(u))}>
                   <span style={`width: ${share(u)}%`}></span>
                 </div>
               {/if}
-              {#if u.period_end}<span class="muted small">Zeitraum bis {u.period_end}</span>{/if}
+              {#if u.period_end}<span class="muted small">{t("models.periodUntil", { date: u.period_end })}</span>{/if}
             </dd>
           {/if}
         </dl>
@@ -302,6 +306,8 @@
     {/each}
   </div>
 {/if}
+
+<EvalsView profiles={settings.profiles} {harnesses} />
 
 <style>
   .models-form { display: grid; gap: 12px; max-width: 640px; }

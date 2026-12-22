@@ -1,18 +1,23 @@
 //! Repo-Pflege (ADR-0009): Abhängigkeiten, CI-Konfiguration und weitere
 //! Pflegeaufgaben. Alles läuft lokal mit den Werkzeugen des jeweiligen Ökosystems.
 
+pub mod autopilot;
 mod ci;
 mod deps;
 mod ecosystem;
-mod publish;
+pub(crate) mod publish;
 mod release;
 mod security;
 mod tool;
 mod triage;
+pub mod watch;
 
 pub use ci::{CiFile, CiSystem, ForgeFlavor, dependency_ci, security_ci};
-pub use deps::{DepsError, Outdated, UpdateKind, UpdateOutcome, check_outdated, update_all};
+pub use deps::{
+    DepsError, Outdated, UpdateKind, UpdateOutcome, check_outdated, commit_updates, update_all,
+};
 pub use ecosystem::{Ecosystem, Project, detect_projects};
+pub(crate) use publish::git_command;
 pub use publish::{GitAuth, GitPush, SystemGit, push_release};
 pub use release::{
     Bump, ChangeEntry, ChangeGroup, ReleaseError, ReleaseOutcome, ReleasePlan, Version,

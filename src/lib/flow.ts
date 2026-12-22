@@ -1,9 +1,19 @@
+import { t } from "$lib/i18n/index.svelte";
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/flow
+import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Autonomy, HarnessKind } from "$lib/harness";
+import type { SessionStatus, Tokens } from "$lib/history";
 
 export type Phase = "prepare" | "plan" | "tests" | "implement" | "review" | "verify" | "deliver";
 export type PhaseState = "running" | "done" | "failed" | "skipped";
 export type CheckOutcome = "passed" | "failed" | "unavailable";
+
+export interface LinkedIssue {
+  number: number;
+  title: string;
+  url: string;
+  labels: string[];
+}
 
 export interface FlowRequest {
   harness: HarnessKind;
@@ -13,6 +23,13 @@ export interface FlowRequest {
   publish: boolean;
   /** ID einer Roadmap-Aufgabe; dann kommen Ziel und Branch aus der Roadmap. */
   task: string | null;
+  /** Verknüpftes Issue (ADR-0032). */
+  issue: LinkedIssue | null;
+}
+
+/** Branch-Vorschau für ein verknüpftes Issue (wie im Rust-Kern). */
+export function issueLabel(issue: LinkedIssue): string {
+  return `#${issue.number}: ${issue.title}`;
 }
 
 /** Spiegel von devwerft_core::roadmap::NextTask */
@@ -45,15 +62,17 @@ export type FlowEvent =
       pr_url: string | null;
     };
 
-export const PHASES: { id: Phase; title: string; hint: string }[] = [
-  { id: "prepare", title: "Vorbereiten", hint: "Eigener Branch, Prüfungen erkennen" },
-  { id: "plan", title: "Planen", hint: "Code lesen, Plan ohne Änderungen" },
-  { id: "tests", title: "Tests zuerst", hint: "Tests schreiben, die noch scheitern" },
-  { id: "implement", title: "Umsetzen", hint: "Bis Tests, Lint und Typen grün sind" },
-  { id: "review", title: "Review", hint: "Eigenen Diff prüfen und Befunde beheben" },
-  { id: "verify", title: "Abschluss-Prüfung", hint: "Alle Prüfungen und Secret-Scan" },
-  { id: "deliver", title: "Übergeben", hint: "Commit, Push und Pull Request" },
-];
+export const PHASES: { id: Phase; readonly title: string; readonly hint: string }[] = (
+  ["prepare", "plan", "tests", "implement", "review", "verify", "deliver"] as const
+).map((id) => ({
+  id,
+  get title() {
+    return t(`phase.${id}`);
+  },
+  get hint() {
+    return t(`phase.${id}.hint`);
+  },
+}));
 
 export interface PhaseView {
   state: PhaseState | "waiting";
@@ -99,4 +118,80 @@ export function applyEvent(view: FlowView, event: FlowEvent, toolLabel: (name: s
       break;
     }
   }
+}
+
+// Verlauf des Ablaufs (ADR-0024), Spiegel von devwerft_core::history::flow
+
+export interface FlowResult {
+  success: boolean;
+  summary: string;
+  branch: string | null;
+  commit: string | null;
+  pr_url: string | null;
+}
+
+export interface FlowSummary {
+  id: string;
+  project: string;
+  harness: HarnessKind;
+  model: string | null;
+  title: string;
+  goal: string;
+  task: string | null;
+  issue: LinkedIssue | null;
+  autonomy: Autonomy;
+  publish: boolean;
+  started_at: number;
+  updated_at: number;
+  status: SessionStatus;
+  result: FlowResult | null;
+  cost_usd: number | null;
+  tokens: Tokens | null;
+}
+
+export interface FlowRecord extends FlowSummary {
+  events: FlowEvent[];
+}
+
+export const flowApi = {
+  list: (project: string) => invoke<FlowSummary[]>("flow_history_list", { project }),
+  get: (id: string) => invoke<FlowRecord>("flow_history_get", { id }),
+  remove: (id: string) => invoke<void>("flow_history_delete", { id }),
+  openIssues: (repo: string) => invoke<LinkedIssue[]>("flow_open_issues", { repo }),
+  attach: (historyId: string, onEvent: Channel<FlowEvent>) =>
+    invoke<{ record: FlowRecord; flow_id: number } | null>("flow_attach", { historyId, onEvent }),
+};
+
+export interface Replayed {
+  view: FlowView;
+  plan: string | null;
+  result: FlowResult | null;
+}
+
+/**
+ * Baut die Ansicht aus gespeicherten Meldungen neu auf. Ist der Ablauf
+ * unterbrochen worden, gilt die laufende Phase als abgebrochen.
+ */
+export function replay(events: FlowEvent[], toolLabel: (name: string) => string, interrupted = false): Replayed {
+  const view = emptyView();
+  let plan: string | null = null;
+  let result: FlowResult | null = null;
+  for (const event of events) {
+    if (event.kind === "plan") plan = event.text;
+    else if (event.kind === "finished") {
+      const { kind: _, ...rest } = event;
+      result = rest;
+    } else applyEvent(view, event, toolLabel);
+  }
+  if (interrupted && !result) {
+    for (const p of PHASES) {
+      const phase = view[p.id];
+      if (phase.state === "running") {
+        phase.state = "failed";
+        phase.activity = null;
+        phase.detail = "Unterbrochen, als DEVwerft beendet wurde.";
+      }
+    }
+  }
+  return { view, plan, result };
 }

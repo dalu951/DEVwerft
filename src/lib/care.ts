@@ -1,3 +1,4 @@
+import { labels, t } from "$lib/i18n/index.svelte";
 import { invoke } from "@tauri-apps/api/core";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/git/types.rs und src-tauri/src/commands/care.rs
@@ -22,11 +23,7 @@ export interface DeletedBranch {
   upstream: [string, string] | null;
 }
 
-export const reasonLabel: Record<CleanupReason, string> = {
-  merged: "zusammengeführt",
-  gone: "auf dem Server gelöscht",
-  stale: "liegt lange still",
-};
+export const reasonLabel = labels<CleanupReason>("care.reason");
 
 export const care = {
   branches: (repo: string, base: string | null, staleDays = 90) =>
@@ -122,13 +119,19 @@ export interface SecurityCiPreview {
   exists: boolean;
 }
 
-export const severityLabel: Record<Severity, [string, string]> = {
-  critical: ["kritisch", "ui-err"],
-  high: ["hoch", "ui-err"],
-  moderate: ["mittel", "ui-warn"],
-  low: ["niedrig", "ui-neutral"],
-  unknown: ["unbewertet", "ui-neutral"],
+const severityTone: Record<Severity, string> = {
+  critical: "ui-err",
+  high: "ui-err",
+  moderate: "ui-warn",
+  low: "ui-neutral",
+  unknown: "ui-neutral",
 };
+
+/** Bezeichnung und Farbe je Schwere. */
+export const severityLabel = new Proxy({} as Record<Severity, [string, string]>, {
+  get: (_, key) =>
+    typeof key === "string" ? [t(`severity.${key as Severity}`), severityTone[key as Severity]] : undefined,
+});
 
 export const security = {
   scan: (repo: string) => invoke<SecurityReport>("care_security_scan", { repo }),
@@ -172,19 +175,9 @@ export interface PublishOutcome {
   note: string | null;
 }
 
-export const bumpLabel: Record<Bump, string> = {
-  major: "inkompatible Änderungen",
-  minor: "neue Funktionen",
-  patch: "Fehlerbehebungen und Wartung",
-};
+export const bumpLabel = labels<Bump>("bump");
 
-export const groupLabel: Record<ChangeGroup, string> = {
-  breaking: "Achtung: nicht abwärtskompatibel",
-  features: "Neue Funktionen",
-  fixes: "Fehlerbehebungen",
-  performance: "Leistung",
-  other: "Weitere Änderungen",
-};
+export const groupLabel = labels<ChangeGroup>("group");
 
 export const releases = {
   plan: (repo: string) => invoke<ReleaseView>("care_release_plan", { repo }),
