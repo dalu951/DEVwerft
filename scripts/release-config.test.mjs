@@ -61,7 +61,7 @@ test("Windows mit Azure Artifact Signing", () => {
   assert.equal(config.bundle.createUpdaterArtifacts, true, "Updater bleibt an");
   assert.equal(
     config.bundle.windows.signCommand,
-    "artifact-signing-cli -e https://weu.codesigning.azure.net -a konto -c profil -d DEVwerft %1",
+    'artifact-signing-cli -e "https://weu.codesigning.azure.net" -a "konto" -c "profil" -d DEVwerft %1',
   );
 });
 
@@ -92,4 +92,27 @@ test("macOS mit Zertifikat und API-Schlüssel wird notarisiert", () => {
 test("andere Plattformen bekommen keine Windows- oder macOS-Einstellungen", () => {
   const { config } = releaseConfig({ WINDOWS_CERTIFICATE_THUMBPRINT: "ABC" }, base, "linux");
   assert.equal(config.bundle, undefined);
+});
+
+test("fehlendes oder ungültiges RELEASE_REPO ohne UPDATER_ENDPOINT meldet Fehler", () => {
+  const missing = releaseConfig({ TAURI_SIGNING_PRIVATE_KEY: "k", TAURI_UPDATER_PUBKEY: "p" }, base, "linux");
+  assert.ok(missing.errors.some((e) => /RELEASE_REPO/.test(e)));
+  const invalid = releaseConfig(
+    { TAURI_SIGNING_PRIVATE_KEY: "k", TAURI_UPDATER_PUBKEY: "p", RELEASE_REPO: "kein-repo" },
+    base,
+    "linux",
+  );
+  assert.ok(invalid.errors.some((e) => /ungültig/.test(e)));
+});
+
+test("unsichere Zeichen in Azure-Signing-Parametern werden abgelehnt", () => {
+  const env = {
+    ...keys,
+    AZURE_CLIENT_ID: "id",
+    AZURE_SIGNING_ENDPOINT: "https://weu.codesigning.azure.net",
+    AZURE_SIGNING_ACCOUNT: "konto;rm -rf /",
+    AZURE_CERT_PROFILE: "profil",
+  };
+  const { errors } = releaseConfig(env, base, "windows");
+  assert.ok(errors.some((e) => /ungültige Zeichen/.test(e)));
 });

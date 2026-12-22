@@ -26,7 +26,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 env:
   # Öffentliches Release-Repo für private Quellen, sonst dieses Repo.
@@ -37,6 +37,9 @@ env:
 jobs:
   prepare:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
     outputs:
       release_id: ${{ steps.release.outputs.id }}
       created: ${{ steps.release.outputs.created }}
@@ -44,7 +47,7 @@ jobs:
       name: ${{ steps.repo.outputs.name }}
       matrix: ${{ steps.matrix.outputs.include }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Plattformen wählen
         id: matrix
         # Pull Requests bauen nur Linux, weil macOS- und Windows-Minuten in privaten
@@ -80,9 +83,10 @@ jobs:
             echo "::error::Veröffentlichen geht nur von einem Tag aus. Für einen Probelauf dry_run anhaken."
             exit 1
           fi
-          # Ein Release, das die Repo-Pflege schon angelegt hat, wird weiterverwendet.
-          if id=$(gh api "repos/$RELEASE_REPO/releases/tags/$TAG" --jq .id 2>/dev/null); then
-            echo "id=$id" >> "$GITHUB_OUTPUT"
+          # Auch bestehende Draft-Releases finden (/releases/tags/$TAG liefert bei Drafts 404).
+          existing_id=$(gh api "repos/$RELEASE_REPO/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -1 || true)
+          if [ -n "$existing_id" ]; then
+            echo "id=$existing_id" >> "$GITHUB_OUTPUT"
             echo "created=false" >> "$GITHUB_OUTPUT"
           else
             # Als Entwurf, damit niemand ein halb hochgeladenes Release als Update bekommt.
@@ -101,13 +105,16 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: write
     env:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
       UPDATER_ENDPOINT: ${{ vars.UPDATER_ENDPOINT }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Linux-Systembibliotheken
         if: matrix.platform == 'linux'
@@ -115,10 +122,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libdbus-1-dev patchelf rpm
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: ${{ matrix.rust_targets }}
-      - uses: actions/setup-node@v4
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: ". -> target"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -146,7 +156,7 @@ jobs:
             security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain"
             security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
             rm "$RUNNER_TEMP/cert.p12"
-            identity=$(security find-identity -v -p codesigning "$keychain" | grep "Developer ID Application" | head -1 | sed -E 's/.*"(.*)"/\1/')
+            identity=$(security find-identity -v -p codesigning "$keychain" | { grep "Developer ID Application" || true; } | head -1 | sed -E 's/.*"(.*)"/\1/')
             [ -n "$identity" ] || { echo "::error::Im Zertifikat steckt keine „Developer ID Application“-Identität."; exit 1; }
             echo "APPLE_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
           fi
@@ -172,7 +182,7 @@ jobs:
           AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
         run: |
           if ($env:AZURE_CLIENT_ID -and $env:AZURE_SIGNING_ENDPOINT) {
-            cargo install artifact-signing-cli --locked
+            cargo install artifact-signing-cli --version 0.12.0 --locked
             "AZURE_CLIENT_ID=$env:AZURE_CLIENT_ID" >> $env:GITHUB_ENV
             "AZURE_CLIENT_SECRET=$env:AZURE_CLIENT_SECRET" >> $env:GITHUB_ENV
             "AZURE_TENANT_ID=$env:AZURE_TENANT_ID" >> $env:GITHUB_ENV
@@ -195,7 +205,7 @@ jobs:
         run: node scripts/release-config.mjs "$RUNNER_TEMP/tauri.release.json" ${{ matrix.platform }}
 
       - name: Bauen, signieren und hochladen
-        uses: tauri-apps/tauri-action@v1
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
         with:
@@ -206,7 +216,7 @@ jobs:
 
       - name: Pakete aufheben (Probelauf)
         if: env.DRY_RUN == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: devwerft-${{ matrix.platform }}
           path: |
@@ -230,6 +240,9 @@ jobs:
     needs: [prepare, build]
     if: needs.prepare.outputs.created == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
       - name: Entwurf veröffentlichen
         env:

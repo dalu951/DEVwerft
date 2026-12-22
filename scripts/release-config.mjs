@@ -43,21 +43,33 @@ export function releaseConfig(env, base, platform) {
   const hasPrivate = set(env.TAURI_SIGNING_PRIVATE_KEY);
   const hasPublic = set(env.TAURI_UPDATER_PUBKEY);
   if (hasPrivate && hasPublic) {
-    const endpoint = set(env.UPDATER_ENDPOINT)
-      ? env.UPDATER_ENDPOINT.trim()
-      : `https://github.com/${env.RELEASE_REPO}/releases/latest/download/latest.json`;
-    if (!endpoint.startsWith("https://")) errors.push(`UPDATER_ENDPOINT muss mit https:// beginnen: ${endpoint}`);
+    let endpoint;
+    if (set(env.UPDATER_ENDPOINT)) {
+      endpoint = env.UPDATER_ENDPOINT.trim();
+    } else if (set(env.RELEASE_REPO)) {
+      const repo = env.RELEASE_REPO.trim();
+      if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
+        errors.push(`RELEASE_REPO ist ungültig (erwartet owner/repo): ${repo}`);
+      }
+      endpoint = `https://github.com/${repo}/releases/latest/download/latest.json`;
+    } else {
+      errors.push("Für Auto-Updates fehlt RELEASE_REPO oder UPDATER_ENDPOINT.");
+      endpoint = "";
+    }
+    if (endpoint && !endpoint.startsWith("https://")) {
+      errors.push(`UPDATER_ENDPOINT muss mit https:// beginnen: ${endpoint}`);
+    }
     config.bundle = { createUpdaterArtifacts: true };
     config.plugins = {
       updater: {
         pubkey: env.TAURI_UPDATER_PUBKEY.trim(),
-        endpoints: [endpoint],
+        endpoints: endpoint ? [endpoint] : [],
         // Schützt vor einer manipulierten latest.json, die eine alte, echt signierte Version unterschiebt.
         requireSignedVersion: true,
         windows: { installMode: "passive" },
       },
     };
-    notes.push(`Auto-Update: an (${endpoint})`);
+    notes.push(`Auto-Update: an (${endpoint || "unvollständig"})`);
   } else if (hasPrivate !== hasPublic) {
     errors.push(
       "Für Auto-Updates braucht es beide Secrets: TAURI_SIGNING_PRIVATE_KEY und TAURI_UPDATER_PUBKEY. Eines fehlt.",
@@ -70,11 +82,15 @@ export function releaseConfig(env, base, platform) {
     const azure = [env.AZURE_SIGNING_ENDPOINT, env.AZURE_SIGNING_ACCOUNT, env.AZURE_CERT_PROFILE];
     if (azure.every(set) && set(env.AZURE_CLIENT_ID)) {
       const [endpoint, account, profile] = azure.map((v) => v.trim());
-      config.bundle = {
-        ...config.bundle,
-        windows: { signCommand: `artifact-signing-cli -e ${endpoint} -a ${account} -c ${profile} -d DEVwerft %1` },
-      };
-      notes.push("Windows: signiert mit Azure Artifact Signing");
+      if (!endpoint.startsWith("https://") || [endpoint, account, profile].some((v) => /[\s"'`$&|;<>]/.test(v))) {
+        errors.push("Azure-Signing-Parameter enthalten ungültige Zeichen oder kein https://.");
+      } else {
+        config.bundle = {
+          ...config.bundle,
+          windows: { signCommand: `artifact-signing-cli -e "${endpoint}" -a "${account}" -c "${profile}" -d DEVwerft %1` },
+        };
+        notes.push("Windows: signiert mit Azure Artifact Signing");
+      }
     } else if (set(env.WINDOWS_CERTIFICATE_THUMBPRINT)) {
       config.bundle = {
         ...config.bundle,
@@ -114,7 +130,11 @@ function main() {
   }
   const root = new URL("..", import.meta.url);
   const base = JSON.parse(readFileSync(new URL("src-tauri/tauri.conf.json", root), "utf8"));
+  const mobile = JSON.parse(readFileSync(new URL("mobile/src-tauri/tauri.conf.json", root), "utf8"));
   const { config, notes, errors } = releaseConfig(process.env, base, platform);
+  if (set(process.env.RELEASE_TAG) && tagVersion(process.env.RELEASE_TAG) !== mobile.version) {
+    notes.push(`Hinweis: mobile/src-tauri/tauri.conf.json hat Version ${mobile.version} (Desktop: ${base.version})`);
+  }
   for (const note of notes) console.log(`• ${note}`);
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### ${platform}\n${notes.map((n) => `- ${n}`).join("\n")}\n`);
