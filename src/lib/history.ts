@@ -54,10 +54,41 @@ export interface UsageGroup {
   totals: UsageTotals;
 }
 
+export interface DailyUsage {
+  date: string;
+  totals: UsageTotals;
+}
+
 export interface UsageSummary {
   total: UsageTotals;
   by_model: UsageGroup[];
   by_project: UsageGroup[];
+  by_kind?: UsageGroup[];
+  daily?: DailyUsage[];
+}
+
+export interface BudgetConfig {
+  monthly_usd: number | null;
+  warn_percent: number;
+  per_project_usd: Record<string, number>;
+}
+
+export type BudgetLevel = "ok" | "warn" | "exceeded";
+
+export interface BudgetStatus {
+  spent_usd: number;
+  limit_usd: number;
+  percent: number;
+  level: BudgetLevel;
+}
+
+export function evaluateBudget(spentUsd: number, limitUsd: number | null, warnPercent: number): BudgetStatus | null {
+  if (limitUsd === null || !Number.isFinite(limitUsd) || limitUsd <= 0 || !Number.isFinite(spentUsd)) return null;
+  const spent = Math.max(0, spentUsd);
+  const percent = (spent / limitUsd) * 100;
+  const warn = Math.min(100, Math.max(1, warnPercent || 80));
+  const level: BudgetLevel = percent >= 100 ? "exceeded" : percent >= warn ? "warn" : "ok";
+  return { spent_usd: spent, limit_usd: limitUsd, percent, level };
 }
 
 export const historyApi = {
@@ -68,6 +99,10 @@ export const historyApi = {
     invoke<{ record: SessionRecord; process_id: number } | null>("session_attach", { historyId, onEvent }),
   usage: (since: number | null, project: string | null = null) =>
     invoke<UsageSummary>("usage_summary", { since, project }),
+  budgetGet: () => invoke<BudgetConfig>("usage_budget_get"),
+  budgetSave: (config: BudgetConfig) => invoke<void>("usage_budget_save", { config }),
+  exportCsv: (since: number | null, project: string | null = null) =>
+    invoke<string>("usage_export_csv", { since, project }),
 };
 
 /** Neue Verlaufs-ID: nur Buchstaben, Ziffern und Bindestriche. */

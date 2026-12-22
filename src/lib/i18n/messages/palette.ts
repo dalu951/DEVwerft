@@ -17,6 +17,7 @@ export default defineMessages({
     "palette.newProject": "Neues Projekt anlegen",
     "palette.allProjects": "Alle Projekte im Überblick",
     "palette.language": "Sprache: {language}",
+    "palette.theme": "Design: {theme}",
   },
   en: {
     "palette.label": "Command palette",
@@ -33,5 +34,6 @@ export default defineMessages({
     "palette.newProject": "Create new project",
     "palette.allProjects": "All projects overview",
     "palette.language": "Language: {language}",
+    "palette.theme": "Theme: {theme}",
   },
 });

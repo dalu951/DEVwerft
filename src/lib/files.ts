@@ -46,6 +46,54 @@ export interface SearchResult {
   truncated: boolean;
 }
 
+export interface ReplaceOptions {
+  query: string;
+  replacement: string;
+  case_sensitive: boolean;
+  regex: boolean;
+  path_filter: string;
+  files?: string[];
+  dry_run: boolean;
+}
+
+export interface ReplaceFileResult {
+  path: string;
+  replacements: number;
+}
+
+export interface ReplaceResult {
+  files: ReplaceFileResult[];
+  total_replacements: number;
+  dry_run: boolean;
+}
+
+export interface ImagePreview {
+  path: string;
+  mime: string;
+  base64: string;
+  size: number;
+}
+
+export interface EditorPrefs {
+  fontSize: number;
+  wordWrap: boolean;
+  tabSize: 2 | 4;
+}
+
+export function normalizeEditorPrefs(raw: Partial<EditorPrefs>): EditorPrefs {
+  const fontSize = Math.min(18, Math.max(12, Math.round(Number(raw.fontSize) || 13)));
+  const tabSize: 2 | 4 = raw.tabSize === 4 ? 4 : 2;
+  return { fontSize, wordWrap: Boolean(raw.wordWrap), tabSize };
+}
+
+export function isMarkdownPath(path: string): boolean {
+  return /\.(md|markdown)$/i.test(path);
+}
+
+export function isImagePath(path: string): boolean {
+  return /\.(png|jpe?g|gif|webp|ico|svg)$/i.test(path);
+}
+
 export const filesApi = {
   list: (root: string, dir: string) => invoke<Entry[]>("files_list", { root, dir }),
   all: (root: string) => invoke<string[]>("files_all", { root }),
@@ -57,6 +105,8 @@ export const filesApi = {
   rename: (root: string, from: string, to: string) => invoke<void>("files_rename", { root, from, to }),
   remove: (root: string, path: string) => invoke<void>("files_delete", { root, path }),
   search: (root: string, options: SearchOptions) => invoke<SearchResult>("files_search", { root, options }),
+  replace: (root: string, options: ReplaceOptions) => invoke<ReplaceResult>("files_replace", { root, options }),
+  readImage: (root: string, file: string) => invoke<ImagePreview>("files_read_image", { root, file }),
 };
 
 /** Macht aus einem absoluten oder relativen Pfad einen Pfad relativ zum Projekt. */

@@ -6,6 +6,12 @@
   import { relativeTime } from "$lib/git";
   import { fmt } from "$lib/roadmap";
   import { byStatus, ideasApi, kindLabel, type Idea } from "$lib/ideas";
+  import {
+    formatWatchTime,
+    securityWatch,
+    totalFindings,
+    type WatchProjectStatus,
+  } from "$lib/securityWatch";
   import { t } from "$lib/i18n/index.svelte";
   import {
     ciLabel,
@@ -37,6 +43,7 @@
   let copied = $state<string | null>(null);
   let ideas = $state<Idea[] | null>(null);
   let ideasSearching = $state(false);
+  let watchStatus = $state<WatchProjectStatus | null>(null);
 
   const roadmap = $derived(local?.roadmap ?? null);
   const git = $derived(local?.git ?? null);
@@ -73,6 +80,10 @@
     }
   }
 
+  async function loadWatch() {
+    watchStatus = await securityWatch.status(project.path).catch(() => null);
+  }
+
   async function loadRemote() {
     loadingRemote = true;
     try {
@@ -88,6 +99,7 @@
     loadLocal();
     loadRemote();
     loadIdeas();
+    loadWatch();
   }
 
   // Lokales alle 30 s, der Dienst seltener, damit keine Rate-Limits drohen.
@@ -117,6 +129,10 @@
     }
   });
   onDestroy(() => stopWatch.then((f) => f()));
+  const stopSecWatch = securityWatch.onChanged((changedRepo) => {
+    if (!changedRepo || changedRepo === project.path) void loadWatch();
+  });
+  onDestroy(() => stopSecWatch.then((f) => f()));
 
   function startRename() {
     newName = project.name;
@@ -358,6 +374,26 @@
     {:else}
       <p class="ui-muted">{t("common.loading")}</p>
     {/if}
+    {#if watchStatus}
+      {@const last = watchStatus.history[0] ?? null}
+      {@const count = totalFindings(last)}
+      <p class="watch-line small">
+        <span class="ui-muted">{t("secwatch.homeLabel")}:</span>
+        {#if !watchStatus.settings.enabled}
+          <span class="ui-badge ui-neutral">{t("secwatch.homeOff")}</span>
+        {:else if watchStatus.paused}
+          <span class="ui-badge ui-warn">{t("secwatch.homePaused")}</span>
+        {:else if !watchStatus.watched}
+          <span class="ui-badge ui-neutral">{t("secwatch.homeExcluded")}</span>
+        {:else if !last}
+          <span class="ui-badge ui-neutral">{t("secwatch.homePending")}</span>
+        {:else if count > 0 || last.errors.length > 0}
+          <span class="ui-badge ui-err">{t("secwatch.homeIssues", { when: formatWatchTime(last.started), count })}</span>
+        {:else}
+          <span class="ui-badge ui-ok">{t("secwatch.homeClean", { when: formatWatchTime(last.started) })}</span>
+        {/if}
+      </p>
+    {/if}
   </section>
 
   <section class="ui-card" aria-labelledby="h-git">
@@ -410,6 +446,7 @@
   .facts { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 10px 0 0; font-size: 13px; }
   .goal { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 0; flex-wrap: wrap; }
   .warn-text { color: #b45309; }
+  .watch-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 0; }
   .list { list-style: none; margin: 0 0 12px; padding: 0; }
   .list li { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid #f4f4f5; }
   .list li:last-child { border-bottom: 0; }

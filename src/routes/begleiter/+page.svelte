@@ -7,6 +7,8 @@
     notify,
     scanTicket,
     type FeedEvent,
+    type ProjectBrief,
+    type RemoteStartKind,
     type SessionSummary,
     type Update,
   } from "$lib/companion";
@@ -32,10 +34,18 @@
   let loaded = $state(false);
   let connection = $state<"off" | "connecting" | "on">("off");
   let sessions = $state<SessionSummary[]>([]);
+  let projects = $state<ProjectBrief[]>([]);
+  let remoteControl = $state(false);
+  let tab = $state<"sessions" | "projects">("sessions");
+  let startProject = $state<string | null>(null);
+  let startKind = $state<RemoteStartKind>("session");
+  let startTask = $state("");
+  let startHarness = $state("");
   let feeds = $state<Record<number, Line[]>>({});
   let flows = $state<Record<number, FlowState>>({});
   let open = $state<number | null>(null);
   let error = $state<string | null>(null);
+  let notice = $state<string | null>(null);
   let busy = $state(false);
   let manual = $state(false);
   let ticket = $state("");
@@ -151,6 +161,23 @@
             for (const e of s.open) if (e.kind === "approval" || e.kind === "question") addRequest(s.id, e, false);
           }
           open ??= (sessions.find((s) => s.open.length > 0) ?? sessions.find((s) => s.running))?.id ?? null;
+        } else if (u.message.type === "projects") {
+          projects = u.message.projects;
+          remoteControl = u.message.remote_control;
+        } else if (u.message.type === "action-result") {
+          if (u.message.ok) {
+            notice = t("mobile.actionDone", { message: u.message.message });
+            error = null;
+            companion.refresh().catch(() => {});
+            companion.projects().catch(() => {});
+            if (u.message.session !== null && startProject !== null) {
+              startTask = "";
+              startProject = null;
+              tab = "sessions";
+            }
+          } else {
+            error = u.message.message;
+          }
         } else if (u.message.type === "event") {
           push(u.message.session, u.message.event);
         } else if (u.message.type === "error") {
@@ -166,6 +193,31 @@
 
   async function answer(id: number, request: string, value: Answer) {
     await companion.answer(id, request, value);
+  }
+
+  function switchTab(next: "sessions" | "projects") {
+    tab = next;
+    notice = null;
+    if (next === "projects" && connection === "on") {
+      companion.projects().catch(() => {});
+    }
+  }
+
+  function startRemote(event: SubmitEvent, projectId: string) {
+    event.preventDefault();
+    const task = startTask.trim();
+    if (!task) return;
+    guard(async () => {
+      notice = null;
+      await companion.start(projectId, startKind, task, startHarness || null);
+    });
+  }
+
+  function stopRemote(sessionId: number) {
+    guard(async () => {
+      notice = null;
+      await companion.stop(sessionId);
+    });
   }
 
   function scheduleRetry() {
@@ -210,9 +262,13 @@
       desktop = null;
       connection = "off";
       sessions = [];
+      projects = [];
+      remoteControl = false;
       feeds = {};
       flows = {};
       open = null;
+      startProject = null;
+      notice = null;
     });
   }
 
@@ -238,6 +294,7 @@
   </header>
 
   {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+  {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
   {#if !loaded}
     <p class="muted center">{t("common.loading")}</p>
@@ -263,7 +320,14 @@
     </section>
   {:else if current}
     <section>
-      <button class="back" onclick={() => (open = null)}>{t("mobile.back")}</button>
+      <div class="detail-bar">
+        <button class="back" onclick={() => (open = null)}>{t("mobile.back")}</button>
+        {#if current.running && remoteControl}
+          <button class="secondary stop-btn" onclick={() => stopRemote(current.id)} disabled={busy}>
+            {t("mobile.stopBtn")}
+          </button>
+        {/if}
+      </div>
       <h1 class="task">{current.task}</h1>
       <p class="muted small">
         {current.flow ? t("mobile.flowPrefix") : ""}{current.running ? (isWaiting(current.id) ? t("mobile.waitsForYou") : t("mobile.runningOn", { desktop: desktop ?? "" })) : t("mobile.ended")}
@@ -345,27 +409,97 @@
         </button>
       {/if}
 
-      <h2>{t("mobile.sessions")}</h2>
-      <ul class="sessions">
-        {#each sessions as s (s.id)}
-          <li>
-            <button onclick={() => (open = s.id)}>
-              {#if isWaiting(s.id)}
-                <span class="state ask">{t("mobile.needsYouShort")}</span>
-              {:else}
-                <span class="state" class:running={s.running}>{s.running ? t("mobile.running") : t("mobile.finished")}</span>
+      <div class="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === "sessions"} class:active={tab === "sessions"} onclick={() => switchTab("sessions")}>
+          {t("mobile.tabSessions")}
+        </button>
+        <button role="tab" aria-selected={tab === "projects"} class:active={tab === "projects"} onclick={() => switchTab("projects")}>
+          {t("mobile.tabProjects")}
+        </button>
+      </div>
+
+      {#if tab === "sessions"}
+        <h2>{t("mobile.sessions")}</h2>
+        <ul class="sessions">
+          {#each sessions as s (s.id)}
+            <li>
+              <button onclick={() => (open = s.id)}>
+                {#if isWaiting(s.id)}
+                  <span class="state ask">{t("mobile.needsYouShort")}</span>
+                {:else}
+                  <span class="state" class:running={s.running}>{s.running ? t("mobile.running") : t("mobile.finished")}</span>
+                {/if}
+                {#if s.flow}<span class="kind">{t("mobile.feature")}</span>{/if}
+                <span class="label">{s.task}</span>
+                <span class="chev">›</span>
+              </button>
+            </li>
+          {:else}
+            <li class="muted small empty-row">
+              {connection === "on" ? t("mobile.idle") : t("mobile.waitDesktop")}
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <h2>{t("mobile.projects")}</h2>
+        {#if !remoteControl && connection === "on"}
+          <p class="muted small">{t("mobile.remoteOff")}</p>
+        {/if}
+        <div class="project-list">
+          {#each projects as p (p.id)}
+            <article class="card project-card">
+              <div class="project-head">
+                <div>
+                  <strong>{p.name}</strong>
+                  <span class="muted small">
+                    {#if p.branch}{p.branch} · {/if}{p.dirty > 0 ? t("mobile.projectDirty", { count: p.dirty }) : t("mobile.projectClean")}
+                    {#if p.running > 0} · {t("mobile.projectRunning", { count: p.running })}{/if}
+                  </span>
+                </div>
+                {#if remoteControl}
+                  <button
+                    class="secondary"
+                    onclick={() => (startProject = startProject === p.id ? null : p.id)}
+                    disabled={busy}
+                  >
+                    {t("mobile.startTitle")}
+                  </button>
+                {/if}
+              </div>
+              {#if remoteControl && startProject === p.id}
+                <form class="start-form" onsubmit={(e) => startRemote(e, p.id)}>
+                  <div class="start-row">
+                    <select bind:value={startKind} aria-label={t("mobile.startTitle")}>
+                      <option value="session">{t("mobile.startKindSession")}</option>
+                      <option value="flow">{t("mobile.startKindFlow")}</option>
+                    </select>
+                    <select bind:value={startHarness} aria-label="Agent">
+                      <option value="">{t("mobile.startAgentAuto")}</option>
+                      <option value="claude">Claude Code</option>
+                      <option value="codex">Codex</option>
+                      <option value="gemini">Gemini CLI</option>
+                      <option value="opencode">OpenCode</option>
+                      <option value="qwen">Qwen Code</option>
+                    </select>
+                  </div>
+                  <textarea
+                    rows="3"
+                    bind:value={startTask}
+                    placeholder={t("mobile.startTaskPlaceholder")}
+                    disabled={busy}
+                  ></textarea>
+                  <div class="start-row">
+                    <button type="submit" disabled={busy || !startTask.trim()}>{t("mobile.startBtn")}</button>
+                    <button type="button" class="secondary" onclick={() => (startProject = null)}>{t("common.cancel")}</button>
+                  </div>
+                </form>
               {/if}
-              {#if s.flow}<span class="kind">{t("mobile.feature")}</span>{/if}
-              <span class="label">{s.task}</span>
-              <span class="chev">›</span>
-            </button>
-          </li>
-        {:else}
-          <li class="muted small empty-row">
-            {connection === "on" ? t("mobile.idle") : t("mobile.waitDesktop")}
-          </li>
-        {/each}
-      </ul>
+            </article>
+          {:else}
+            <p class="muted small empty-row">{t("mobile.noProjects")}</p>
+          {/each}
+        </div>
+      {/if}
 
       <button class="link danger" onclick={forget} disabled={busy}>{t("mobile.unpair")}</button>
     </section>
@@ -381,7 +515,7 @@
   .dot.on { background: #16a34a; }
   .dot.wait { background: #eab308; }
   h1 { font-size: 22px; margin: 0 0 8px; }
-  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #71717a; margin: 24px 0 8px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #71717a; margin: 18px 0 8px; }
   .center { text-align: center; padding-top: 40vh; }
   .small { font-size: 12.5px; }
   .pair { display: grid; gap: 14px; text-align: center; padding-top: 24px; }
@@ -396,6 +530,18 @@
   textarea { font-family: ui-monospace, monospace; font-size: 12px; }
   .desk { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; }
   .desk div { display: grid; gap: 2px; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 16px; padding: 3px; border-radius: 10px; background: #f4f4f5; }
+  .tabs button { all: unset; text-align: center; padding: 7px 10px; border-radius: 8px; font-size: 13.5px; font-weight: 500; cursor: pointer; color: #52525b; }
+  .tabs button.active { background: #fff; color: #18181b; box-shadow: 0 1px 2px rgba(0, 0, 0, .06); }
+  .project-list { display: grid; gap: 10px; }
+  .project-card { display: grid; gap: 12px; padding: 14px 16px; }
+  .project-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .project-head div { display: grid; gap: 2px; min-width: 0; }
+  .start-form { display: grid; gap: 8px; border-top: 1px solid #f4f4f5; padding-top: 10px; }
+  .start-row { display: flex; gap: 8px; }
+  .start-row select { flex: 1; }
+  .detail-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .stop-btn { color: #dc2626; }
   ul.sessions { list-style: none; margin: 0; padding: 0; background: #fff; border: 1px solid #e4e4e7; border-radius: 14px; overflow: hidden; }
   ul.sessions li + li { border-top: 1px solid #f4f4f5; }
   ul.sessions button { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; }
@@ -437,6 +583,10 @@
     :global(body) { background: #09090b; }
     .frame { background: #27272a; }
     .big.ghost { border-color: #27272a; }
+    .tabs { background: #18181b; }
+    .tabs button { color: #a1a1aa; }
+    .tabs button.active { background: #27272a; color: #fafafa; }
+    .start-form { border-color: #27272a; }
     ul.sessions { background: #18181b; border-color: #27272a; }
     ul.sessions li + li { border-color: #27272a; }
     .state { background: #27272a; color: #d4d4d8; }

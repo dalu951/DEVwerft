@@ -44,6 +44,52 @@ export interface NewPullRequest {
   body: string;
 }
 
+export type MergeMethod = "merge" | "squash" | "rebase";
+
+export interface PrComment {
+  id: string;
+  author: string;
+  body: string;
+  created_at: string;
+}
+
+export interface PullRequestDetail {
+  pr: PullRequest;
+  body: string;
+  mergeable: boolean | null;
+  comments: PrComment[];
+}
+
+export interface Issue {
+  number: number;
+  title: string;
+  body: string;
+  labels: string[];
+  author: string;
+  updated_at: string;
+  comments: number;
+  is_pull_request: boolean;
+  draft: boolean;
+  html_url: string;
+}
+
+export type RepoVisibility = "all" | "private" | "public";
+
+export function filterRepos(repos: ForgeRepo[], query: string, visibility: RepoVisibility): ForgeRepo[] {
+  const q = query.trim().toLowerCase();
+  return repos.filter((r) => {
+    if (visibility === "private" && !r.private) return false;
+    if (visibility === "public" && r.private) return false;
+    if (!q) return true;
+    return r.full_name.toLowerCase().includes(q) || (r.description ?? "").toLowerCase().includes(q);
+  });
+}
+
+export function repoDirName(fullName: string): string {
+  const parts = fullName.split("/").filter(Boolean);
+  return parts[parts.length - 1] ?? fullName;
+}
+
 export const kindName: Record<ForgeKind, string> = {
   "git-hub": "GitHub",
   gitea: "Gitea / Forgejo",
@@ -167,4 +213,21 @@ export const forge = {
     invoke<PullRequest[]>("forge_pull_requests", { accountId, repo, state }),
   createPullRequest: (accountId: string, repo: string, pr: NewPullRequest) =>
     invoke<PullRequest>("forge_create_pull_request", { accountId, repo, pr }),
+  prDetail: (accountId: string, repo: string, number: number) =>
+    invoke<PullRequestDetail>("forge_pr_detail", { accountId, repo, number }),
+  prComment: (accountId: string, repo: string, number: number, body: string) =>
+    invoke<void>("forge_pr_comment", { accountId, repo, number, body }),
+  prMerge: (accountId: string, repo: string, number: number, method: MergeMethod) =>
+    invoke<void>("forge_pr_merge", { accountId, repo, number, method }),
+  issues: (accountId: string, repo: string) =>
+    invoke<Issue[]>("forge_issues", { accountId, repo }),
+  createIssue: (accountId: string, repo: string, title: string, body: string, labels: string[]) =>
+    invoke<Issue>("forge_create_issue", { accountId, repo, title, body, labels }),
+  cloneRepo: (accountId: string, cloneUrl: string, destination: string, registerProject: boolean) =>
+    invoke<{ id: string; path: string; name: string } | null>("forge_clone_repo", {
+      accountId,
+      cloneUrl,
+      destination,
+      registerProject,
+    }),
 };

@@ -1,9 +1,12 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import { open } from "@tauri-apps/plugin-dialog";
   import { healthLabel, type EccStatus } from "$lib/ecc";
   import { workspace } from "$lib/projects.svelte";
   import { LOCALES, i18n, t } from "$lib/i18n/index.svelte";
   import { onboarding } from "$lib/onboarding.svelte";
+  import { theme, type ThemeMode } from "$lib/theme.svelte";
+  import { prefs, type DefaultAutonomy } from "$lib/prefs.svelte";
   import {
     HOOKS_KEY,
     hooksConsent,
@@ -12,6 +15,10 @@
     type HarnessKind,
     type Readiness,
   } from "$lib/harness";
+
+  const THEME_MODES: readonly ThemeMode[] = ["system", "light", "dark"];
+  const isMac = globalThis.navigator?.platform?.startsWith("Mac") ?? false;
+  const mod = isMac ? "⌘" : "Strg+";
 
   let harnesses = $state<HarnessInfo[] | null>(null);
   let readiness = $state<Record<string, Readiness | null>>({});
@@ -48,6 +55,11 @@
     } finally {
       busy = null;
     }
+  }
+
+  async function pickParent() {
+    const chosen = await open({ directory: true, defaultPath: prefs.projectParent || undefined });
+    if (typeof chosen === "string") prefs.setProjectParent(chosen);
   }
 
   async function loadDetails() {
@@ -125,6 +137,24 @@
 
 <section class="ui-card option language">
   <div>
+    <strong>{t("setup.themeTitle")}</strong>
+    <span class="ui-muted small block">{t("setup.themeHint")}</span>
+  </div>
+  <div class="segmented" role="radiogroup" aria-label={t("setup.themeTitle")}>
+    {#each THEME_MODES as m}
+      <button
+        class="ui-btn"
+        class:primary={theme.mode === m}
+        role="radio"
+        aria-checked={theme.mode === m}
+        onclick={() => theme.set(m)}>{t(`setup.theme.${m}`)}</button
+      >
+    {/each}
+  </div>
+</section>
+
+<section class="ui-card option language">
+  <div>
     <strong>{t("language.title")}</strong>
     <span class="ui-muted small block">{t("language.hint")}</span>
   </div>
@@ -141,6 +171,70 @@
     {/each}
   </div>
 </section>
+
+<section class="ui-card option defaults">
+  <div>
+    <strong>{t("setup.defaultsTitle")}</strong>
+    <span class="ui-muted small block">{t("setup.defaultsHint")}</span>
+  </div>
+  <div class="default-grid">
+    <label class="field">
+      <span class="small">{t("setup.defaultAgent")}</span>
+      <select
+        class="ui-input"
+        value={prefs.defaultAgent}
+        onchange={(e) => prefs.setDefaultAgent((e.currentTarget as HTMLSelectElement).value as HarnessKind | "")}
+      >
+        <option value="">{t("setup.defaultAgentAuto")}</option>
+        <option value="claude">Claude Code</option>
+        <option value="codex">Codex</option>
+        <option value="gemini">Gemini CLI</option>
+        <option value="opencode">OpenCode</option>
+        <option value="qwen">Qwen Code</option>
+        <option value="kimi">Kimi Code</option>
+      </select>
+    </label>
+    <label class="field">
+      <span class="small">{t("setup.defaultAutonomy")}</span>
+      <select
+        class="ui-input"
+        value={prefs.defaultAutonomy}
+        onchange={(e) => prefs.setDefaultAutonomy((e.currentTarget as HTMLSelectElement).value as DefaultAutonomy)}
+      >
+        <option value="careful">{t("setup.autonomyCareful")}</option>
+        <option value="autonomous">{t("setup.autonomyAutonomous")}</option>
+      </select>
+    </label>
+  </div>
+  <div class="field">
+    <span class="small">{t("setup.defaultParent")}</span>
+    <div class="pick">
+      <input
+        class="ui-input grow"
+        value={prefs.projectParent}
+        oninput={(e) => prefs.setProjectParent((e.currentTarget as HTMLInputElement).value)}
+        placeholder={t("setup.defaultParentPlaceholder")}
+      />
+      <button class="ui-btn" onclick={pickParent}>{t("setup.browse")}</button>
+    </div>
+  </div>
+</section>
+
+<section class="ui-card option privacy">
+  <strong>{t("setup.privacyTitle")}</strong>
+  <p class="ui-muted small" style="margin: 6px 0 0; line-height: 1.5">{t("setup.privacyText")}</p>
+</section>
+
+<details>
+  <summary class="ui-muted">{t("setup.shortcutsTitle")}</summary>
+  <dl class="shortcuts">
+    <dt><kbd>{mod}K</kbd></dt><dd>{t("setup.shortcutPalette")}</dd>
+    <dt><kbd>{mod}S</kbd></dt><dd>{t("setup.shortcutSave")}</dd>
+    <dt><kbd>{mod}F</kbd></dt><dd>{t("setup.shortcutFind")}</dd>
+    <dt><kbd>{mod}P</kbd></dt><dd>{t("setup.shortcutQuickOpen")}</dd>
+    <dt><kbd>Esc</kbd></dt><dd>{t("setup.shortcutClose")}</dd>
+  </dl>
+</details>
 
 <details ontoggle={(e) => (e.currentTarget as HTMLDetailsElement).open && loadDetails()}>
   <summary class="ui-muted">{t("setup.details")}</summary>
@@ -181,14 +275,26 @@
   .reason.info { color: #71717a; }
   .option { margin-top: 16px; padding: 14px 16px; }
   .option label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+  .defaults { display: grid; gap: 12px; }
+  .default-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  .defaults .field { display: flex; flex-direction: column; gap: 4px; align-items: stretch; cursor: default; }
+  .pick { display: flex; gap: 8px; }
+  .grow { flex: 1; min-width: 0; }
   .language { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
   .segmented { display: flex; gap: 6px; }
-  details { margin-top: 20px; }
+  details { margin-top: 16px; }
   summary { cursor: pointer; font-size: 13px; }
   dl { display: grid; grid-template-columns: 120px 1fr; gap: 6px; margin: 12px 0 0; font-size: 13px; }
+  dl.shortcuts { grid-template-columns: 100px 1fr; }
+  kbd { font: inherit; font-size: 11px; padding: 2px 6px; border: 1px solid #e4e4e7; border-radius: 5px; }
   dt { color: #71717a; }
   dd { margin: 0; }
   @media (prefers-color-scheme: dark) {
     .row { border-color: #27272a; }
+    kbd { border-color: #27272a; }
   }
+  :global(:root[data-theme="dark"]) .row { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) kbd { border-color: #27272a; }
+  :global(:root[data-theme="light"]) .row { border-color: #f4f4f5; }
+  :global(:root[data-theme="light"]) kbd { border-color: #e4e4e7; }
 </style>

@@ -7,8 +7,8 @@ use serde::Serialize;
 
 use super::agent::{Agent, AgentReply, AgentStep};
 use super::checks::{Check, CheckKind, CheckOutcome, CheckResult, Checker};
-use super::prompts::{self, branch_name, title};
-use super::{FlowError, FlowEvent, Phase, PhaseState};
+use super::prompts::{self, branch_name, issue_branch_name, title};
+use super::{FlowError, FlowEvent, LinkedIssue, Phase, PhaseState};
 use crate::care::{SecretFinding, scan_secrets};
 
 /// Git-Seite des Ablaufs.
@@ -86,6 +86,7 @@ pub struct Flow<'a> {
     pub checker: &'a dyn Checker,
     pub delivery: Option<&'a mut dyn Delivery>,
     pub task: Option<&'a mut dyn TaskTracker>,
+    pub issue: Option<&'a LinkedIssue>,
     pub cancel: &'a AtomicBool,
     pub limits: FlowLimits,
 }
@@ -224,14 +225,19 @@ impl Run<'_, '_> {
     fn steps(&mut self, goal: &str) -> Result<FlowOutcome, FlowError> {
         // 1. Vorbereiten: eigener Branch, Prüfungen erkennen.
         self.begin(Phase::Prepare)?;
-        if goal.is_empty() {
+        if goal.is_empty() && self.flow.issue.is_none() {
             return Err(FlowError::Agent(
                 "Beschreibe zuerst, was entstehen soll.".into(),
             ));
         }
-        let wanted = match self.flow.task.as_deref() {
-            Some(task) => task.branch().to_string(),
-            None => branch_name(goal),
+        let effective_goal = match self.flow.issue {
+            Some(issue) => prompts::issue_goal(goal, issue),
+            None => goal.to_string(),
+        };
+        let wanted = match (self.flow.task.as_deref(), self.flow.issue) {
+            (Some(task), _) => task.branch().to_string(),
+            (None, Some(issue)) => issue_branch_name(issue),
+            (None, None) => branch_name(goal),
         };
         let (branch, base) = self.flow.workspace.start_branch(&wanted)?;
         self.branch = Some(branch.clone());
@@ -249,7 +255,7 @@ impl Run<'_, '_> {
 
         // 2. Planen, ohne etwas zu ändern.
         self.begin(Phase::Plan)?;
-        let plan = self.ask(prompts::plan(goal), true)?;
+        let plan = self.ask(prompts::plan(&effective_goal), true)?;
         if plan.summary.trim().is_empty() {
             return Err(FlowError::Agent(
                 "Der Agent hat keinen Plan geliefert.".into(),
@@ -278,7 +284,7 @@ impl Run<'_, '_> {
             if let Some(reason) = &feedback {
                 self.retry(round, first_line(reason));
             }
-            self.ask(prompts::tests(goal, feedback.as_deref()), false)?;
+            self.ask(prompts::tests(&effective_goal, feedback.as_deref()), false)?;
             let test_files = self.test_changes()?;
             let with_tests = match test_files {
                 1 => "1 Datei mit Tests".to_string(),
@@ -323,7 +329,7 @@ impl Run<'_, '_> {
 
         // 4. Umsetzen, bis Tests, Lint und Typprüfung grün sind.
         self.begin(Phase::Implement)?;
-        let implemented = self.ask(prompts::implement(goal), false)?;
+        let implemented = self.ask(prompts::implement(&effective_goal), false)?;
         let quick: Vec<Check> = checks
             .iter()
             .filter(|c| c.kind != CheckKind::Build)
@@ -344,12 +350,24 @@ impl Run<'_, '_> {
 
         // 7. Übergeben: Commit, optional Push und Pull Request.
         self.begin(Phase::Deliver)?;
-        let (pr_title, trailer) = match self.flow.task.as_deref() {
-            Some(task) => (
+        let (pr_title, trailer) = match (self.flow.task.as_deref(), self.flow.issue) {
+            (Some(task), Some(issue)) => (
+                title(task.title()),
+                format!("\n\nRoadmap-Task: {}\nCloses #{}", task.id(), issue.number),
+            ),
+            (Some(task), None) => (
                 title(task.title()),
                 format!("\n\nRoadmap-Task: {}", task.id()),
             ),
-            None => (title(goal), String::new()),
+            (None, Some(issue)) => {
+                let heading = if goal.is_empty() {
+                    title(&issue.title)
+                } else {
+                    title(goal)
+                };
+                (heading, format!("\n\nCloses #{}", issue.number))
+            }
+            (None, None) => (title(goal), String::new()),
         };
         let commit = self
             .flow
@@ -369,7 +387,16 @@ impl Run<'_, '_> {
         let short = &commit[..commit.len().min(7)];
         let (detail, pr_url) = match self.flow.delivery.as_deref_mut() {
             Some(delivery) => {
-                let body = pr_body(goal, &plan.summary, &implemented.summary);
+                let body = pr_body(
+                    if goal.is_empty() {
+                        &effective_goal
+                    } else {
+                        goal
+                    },
+                    &plan.summary,
+                    &implemented.summary,
+                    self.flow.issue,
+                );
                 let report = delivery.publish(&branch, base.as_deref(), &pr_title, &body)?;
                 (format!("Commit {short} · {}", report.note), report.pr_url)
             }
@@ -560,11 +587,14 @@ fn has_test_code(text: &str) -> bool {
     .any(|marker| text.contains(marker))
 }
 
-fn pr_body(goal: &str, plan: &str, summary: &str) -> String {
+fn pr_body(goal: &str, plan: &str, summary: &str, issue: Option<&LinkedIssue>) -> String {
+    let closes = issue
+        .map(|i| format!("\n\nCloses #{}", i.number))
+        .unwrap_or_default();
     format!(
         "## Ziel\n\n{goal}\n\n## Plan\n\n{plan}\n\n## Umsetzung\n\n{summary}\n\n## Prüfung\n\n\
          Tests wurden zuerst geschrieben und sind vor der Umsetzung gescheitert. Tests, Lint, \
-         Typprüfung und Build sowie ein Secret-Scan liefen danach bei DEVwerft grün.\n\n\
+         Typprüfung und Build sowie ein Secret-Scan liefen danach bei DEVwerft grün.{closes}\n\n\
          _Erstellt mit DEVwerft._"
     )
 }

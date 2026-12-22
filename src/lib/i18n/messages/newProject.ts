@@ -45,6 +45,11 @@ export default defineMessages({
     "newProject.create": "Projekt anlegen",
     "newProject.tooLong": "Höchstens 100 Zeichen.",
     "newProject.badChars": 'Ohne < > : " / \\ | ? * und nicht mit Punkt am Ende.',
+    "newProject.starter": "Starter-Vorlage",
+    "newProject.starterHint": "Wird komplett offline erzeugt und direkt mit einem ersten Commit angelegt.",
+    "newProject.starterFiles": "Dateien: {files}",
+    "newProject.openFiles": "Dateien öffnen",
+    "newProject.openRoadmap": "Roadmap planen",
   },
   en: {
     "newProject.title": "New project",
@@ -89,5 +94,10 @@ export default defineMessages({
     "newProject.create": "Create project",
     "newProject.tooLong": "At most 100 characters.",
     "newProject.badChars": 'No < > : " / \\ | ? * and no trailing dot.',
+    "newProject.starter": "Starter template",
+    "newProject.starterHint": "Generated completely offline and committed right away as the initial commit.",
+    "newProject.starterFiles": "Files: {files}",
+    "newProject.openFiles": "Open files",
+    "newProject.openRoadmap": "Plan roadmap",
   },
 });

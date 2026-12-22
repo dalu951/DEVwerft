@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 use crate::care::DirRunner;
 use crate::ecc::RunError;
 
+use super::templates::{StarterTemplate, write_starter};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ProjectKind {
@@ -47,6 +49,9 @@ pub struct NewProject {
     /// Ordner, in dem der Projektordner entsteht.
     pub parent: PathBuf,
     pub name: String,
+    /// Offline-Startervorlage für App-Projekte (ADR-0037).
+    #[serde(default)]
+    pub starter: StarterTemplate,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -131,7 +136,15 @@ pub fn create_project(
         return Err(CreateError::GitMissing);
     }
 
-    let result = fill_project(request.kind, &name, &path, runner, git, template);
+    let result = fill_project(
+        request.kind,
+        request.starter,
+        &name,
+        &path,
+        runner,
+        git,
+        template,
+    );
     if result.is_err() && path.exists() {
         // Nur der eben angelegte Ordner wird entfernt.
         let _ = fs::remove_dir_all(&path);
@@ -147,6 +160,7 @@ pub fn create_project(
 
 fn fill_project(
     kind: ProjectKind,
+    starter: StarterTemplate,
     name: &str,
     path: &Path,
     runner: &impl DirRunner,
@@ -159,6 +173,7 @@ fn fill_project(
             fs::write(path.join("README.md"), format!("# {name}\n"))?;
             fs::write(path.join(".gitignore"), APP_GITIGNORE)?;
             fs::write(path.join("AGENTS.md"), APP_AGENTS)?;
+            write_starter(starter, name, path)?;
         }
         ProjectKind::Game => {
             clone_template(path, runner, git.unwrap_or("git"), template)?;
@@ -166,7 +181,7 @@ fn fill_project(
             import_agents_into_claude_md(path)?;
         }
     }
-    write_marker(path, kind, template)?;
+    write_marker(path, kind, starter, template)?;
     let message = match kind {
         ProjectKind::App => "chore: Projekt angelegt".to_string(),
         ProjectKind::Game => format!(
@@ -256,15 +271,23 @@ struct Marker<'a> {
     schema: u32,
     kind: ProjectKind,
     #[serde(skip_serializing_if = "Option::is_none")]
+    starter: Option<StarterTemplate>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     template: Option<&'a Template>,
 }
 
-fn write_marker(path: &Path, kind: ProjectKind, template: &Template) -> Result<(), CreateError> {
+fn write_marker(
+    path: &Path,
+    kind: ProjectKind,
+    starter: StarterTemplate,
+    template: &Template,
+) -> Result<(), CreateError> {
     let dir = path.join(".devwerft");
     fs::create_dir_all(&dir)?;
     let marker = Marker {
         schema: 1,
         kind,
+        starter: (kind == ProjectKind::App && starter != StarterTemplate::Blank).then_some(starter),
         template: (kind == ProjectKind::Game).then_some(template),
     };
     let json = serde_json::to_string_pretty(&marker).map_err(|e| CreateError::Io(e.to_string()))?;

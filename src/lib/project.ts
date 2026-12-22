@@ -3,7 +3,16 @@ import { invoke } from "@tauri-apps/api/core";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/project und src-tauri/src/commands/project.rs
 export type ProjectKind = "app" | "game";
+export type StarterTemplate = "blank" | "rust-cli" | "node-ts" | "python-pkg" | "go-app" | "web-static";
 export type Tool = "git" | "python" | "bash" | "browser";
+
+export interface StarterInfo {
+  id: StarterTemplate;
+  label: string;
+  summary: string;
+  stack: string;
+  files: string[];
+}
 
 export interface Prerequisite {
   tool: Tool;
@@ -45,8 +54,9 @@ export interface CreatedProject {
 export const project = {
   prerequisites: () => invoke<PrerequisiteReport>("project_prerequisites"),
   installPrerequisites: () => invoke<PrerequisiteReport>("project_install_prerequisites"),
-  create: (kind: ProjectKind, parent: string, name: string) =>
-    invoke<CreatedProject>("project_create", { request: { kind, parent, name } }),
+  starters: () => invoke<StarterInfo[]>("project_starters"),
+  create: (kind: ProjectKind, parent: string, name: string, starter: StarterTemplate = "blank") =>
+    invoke<CreatedProject>("project_create", { request: { kind, parent, name, starter } }),
   defaultParent: () => invoke<string | null>("project_default_parent"),
 };
 
