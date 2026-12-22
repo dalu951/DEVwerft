@@ -199,7 +199,7 @@
         {:else if active === "Ideen"}
           <IdeasView repo={project.path} onNavigate={(s) => (active = s)} />
         {:else if active === "Git"}
-          <GitView repo={project.path} />
+          <GitView repo={project.path} onNavigate={(s) => (active = s)} />
         {:else if active === "Repo-Pflege"}
           <CareView repo={project.path} />
         {:else if active === "Gelernt"}
