@@ -76,6 +76,7 @@ pub fn run() {
             flow::flow_history_list,
             flow::flow_history_get,
             flow::flow_history_delete,
+            flow::flow_open_issues,
             skills::skills_overview,
             skills::skills_install,
             skills::skills_removal_plan,

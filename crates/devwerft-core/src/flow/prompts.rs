@@ -90,10 +90,9 @@ pub(crate) fn tail(text: &str, max: usize) -> String {
     }
 }
 
-/// Branch-Name aus dem Ziel: `devwerft/<kurzer-slug>`, nur ASCII.
-pub fn branch_name(goal: &str) -> String {
+fn slugify(text: &str, fallback: &str) -> String {
     let mut slug = String::new();
-    for c in goal.chars().flat_map(char::to_lowercase) {
+    for c in text.chars().flat_map(char::to_lowercase) {
         let part = match c {
             'ä' => "ae",
             'ö' => "oe",
@@ -119,9 +118,38 @@ pub fn branch_name(goal: &str) -> String {
         short.push_str(&word[..word.len().min(40)]);
     }
     if short.is_empty() {
-        short.push_str("feature");
+        fallback.to_string()
+    } else {
+        short
     }
-    format!("devwerft/{short}")
+}
+
+/// Branch-Name aus dem Ziel: `devwerft/<kurzer-slug>`, nur ASCII.
+pub fn branch_name(goal: &str) -> String {
+    format!("devwerft/{}", slugify(goal, "feature"))
+}
+
+/// Branch-Name für ein verknüpftes Issue: `issue-<nummer>-<slug>`, nur ASCII.
+pub fn issue_branch_name(issue: &super::LinkedIssue) -> String {
+    let slug = slugify(&issue.title, "task");
+    format!("issue-{}-{slug}", issue.number)
+}
+
+/// Ergänzt das Ziel um Issue-Kontext für Plan-, Test- und Umsetzungsaufträge.
+pub(crate) fn issue_goal(goal: &str, issue: &super::LinkedIssue) -> String {
+    let base = if goal.trim().is_empty() {
+        issue.title.as_str()
+    } else {
+        goal.trim()
+    };
+    let mut text = format!("Issue #{}: {}\n{}", issue.number, issue.title, base);
+    if !issue.labels.is_empty() {
+        text.push_str(&format!("\nLabels: {}", issue.labels.join(", ")));
+    }
+    if !issue.url.trim().is_empty() {
+        text.push_str(&format!("\nURL: {}", issue.url.trim()));
+    }
+    text
 }
 
 /// Eine Zeile für Commit- und PR-Titel.

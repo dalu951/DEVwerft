@@ -20,6 +20,8 @@
   import CommandPalette from "$lib/components/CommandPalette.svelte";
   import Onboarding from "$lib/components/Onboarding.svelte";
   import { onboarding } from "$lib/onboarding.svelte";
+  import { pendingIssue } from "$lib/flowIssue.svelte";
+  import type { TriageItem } from "$lib/care";
   import type { Command } from "$lib/commands";
   import { LOCALES, i18n, t, tIn, type MessageKey } from "$lib/i18n/index.svelte";
 
@@ -201,7 +203,18 @@
         {:else if active === "Git"}
           <GitView repo={project.path} />
         {:else if active === "Repo-Pflege"}
-          <CareView repo={project.path} />
+          <CareView
+            repo={project.path}
+            onBuildIssue={(item: TriageItem) => {
+              pendingIssue.set(project.path, {
+                number: item.issue.number,
+                title: item.issue.title,
+                url: item.issue.html_url,
+                labels: item.issue.labels,
+              });
+              active = "Sitzungen";
+            }}
+          />
         {:else if active === "Gelernt"}
           <LearnView repo={project.path} />
         {/if}

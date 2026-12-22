@@ -8,8 +8,10 @@
   import SecurityCare from "./care/SecurityCare.svelte";
   import TriageCare from "./care/TriageCare.svelte";
 
+  import type { TriageItem } from "$lib/care";
+
   // Der Ordner kommt aus dem gewählten Projekt (ADR-0016).
-  let { repo }: { repo: string } = $props();
+  let { repo, onBuildIssue }: { repo: string; onBuildIssue?: (item: TriageItem) => void } = $props();
 
   const tabs = ["autopilot", "branches", "deps", "security", "releases", "triage", "reviews"] as const;
   let tab = $state<(typeof tabs)[number]>("autopilot");
@@ -38,7 +40,7 @@
     {:else if tab === "releases"}
       <ReleaseCare {repo} />
     {:else if tab === "triage"}
-      <TriageCare {repo} />
+      <TriageCare {repo} {onBuildIssue} />
     {:else if tab === "reviews"}
       <ReviewCare {repo} />
     {/if}
