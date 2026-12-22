@@ -144,13 +144,10 @@ impl<'a, S: SecretStore> ModelStore<'a, S> {
     }
 
     fn write(&self, settings: &ModelSettings) -> Result<(), ModelError> {
-        let io = |e: std::io::Error| ModelError::Storage(e.to_string());
-        if let Some(dir) = self.file.parent() {
-            fs::create_dir_all(dir).map_err(io)?;
-        }
         let text = serde_json::to_string_pretty(settings)
             .map_err(|e| ModelError::Storage(e.to_string()))?;
-        fs::write(&self.file, text).map_err(io)
+        crate::storage::write_atomic(&self.file, text.as_bytes())
+            .map_err(|e| ModelError::Storage(e.to_string()))
     }
 }
 

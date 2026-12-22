@@ -52,11 +52,8 @@ fn read_index(file: &Path) -> BTreeSet<String> {
 }
 
 fn write_index(file: &Path, index: &BTreeSet<String>) -> Result<(), String> {
-    if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
-    }
     let json = serde_json::to_string_pretty(index).map_err(|err| err.to_string())?;
-    std::fs::write(file, json).map_err(|err| err.to_string())
+    devwerft_core::storage::write_atomic(file, json.as_bytes()).map_err(|err| err.to_string())
 }
 
 /// Legt geheime Werte im Schlüsselbund ab und merkt sich ihre Namen.

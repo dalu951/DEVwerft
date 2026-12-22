@@ -2,7 +2,6 @@
 //! messen, Dateien lesen. Nur wo eine Antwort in Worten gefragt ist (Plan,
 //! Review, Sicherheit), wird die Antwort auf feste Merkmale geprüft.
 
-use std::io::Read;
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -47,18 +46,11 @@ impl TestRunner for NodeTests {
             .stderr(Stdio::piped())
             .spawn()
             .map_err(|e| format!("Node.js konnte nicht gestartet werden: {e}"))?;
-        let mut stdout = child.stdout.take().expect("stdout ist umgeleitet");
-        let mut stderr = child.stderr.take().expect("stderr ist umgeleitet");
-        let out = std::thread::spawn(move || {
-            let mut text = String::new();
-            let _ = stdout.read_to_string(&mut text);
-            text
-        });
-        let err = std::thread::spawn(move || {
-            let mut text = String::new();
-            let _ = stderr.read_to_string(&mut text);
-            text
-        });
+        const MAX_OUTPUT: usize = 2 * 1024 * 1024;
+        let stdout = child.stdout.take().expect("stdout ist umgeleitet");
+        let stderr = child.stderr.take().expect("stderr ist umgeleitet");
+        let out = std::thread::spawn(move || crate::storage::read_capped(stdout, MAX_OUTPUT));
+        let err = std::thread::spawn(move || crate::storage::read_capped(stderr, MAX_OUTPUT));
         let started = Instant::now();
         let status = loop {
             if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {

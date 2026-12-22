@@ -109,24 +109,20 @@ impl BudgetStore {
         }
     }
 
-    pub fn load(&self) -> BudgetConfig {
-        fs::read_to_string(&self.file)
-            .ok()
-            .and_then(|text| serde_json::from_str::<BudgetConfig>(&text).ok())
-            .unwrap_or_default()
+    pub fn load(&self) -> Result<BudgetConfig, HistoryError> {
+        match fs::read_to_string(&self.file) {
+            Ok(text) => serde_json::from_str::<BudgetConfig>(&text)
+                .map_err(|e| HistoryError::Storage(format!("Budget-Datei beschädigt: {e}"))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BudgetConfig::default()),
+            Err(e) => Err(HistoryError::Storage(e.to_string())),
+        }
     }
 
     pub fn save(&self, config: &BudgetConfig) -> Result<(), HistoryError> {
         config.validate()?;
-        let io = |e: std::io::Error| HistoryError::Storage(e.to_string());
-        if let Some(dir) = self.file.parent() {
-            fs::create_dir_all(dir).map_err(io)?;
-        }
         let json = serde_json::to_string_pretty(config)
             .map_err(|e| HistoryError::Storage(e.to_string()))?;
-        let tmp = self.file.with_extension("json.tmp");
-        fs::write(&tmp, json).map_err(io)?;
-        fs::rename(&tmp, &self.file).map_err(io)?;
-        Ok(())
+        crate::storage::write_atomic(&self.file, json.as_bytes())
+            .map_err(|e| HistoryError::Storage(e.to_string()))
     }
 }

@@ -306,10 +306,7 @@ fn read_toml(path: &Path) -> Result<toml_edit::DocumentMut, McpError> {
 }
 
 fn write_file(path: &Path, content: &str) -> Result<(), McpError> {
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    fs::write(path, content)?;
+    crate::storage::write_atomic(path, content.as_bytes())?;
     Ok(())
 }
 

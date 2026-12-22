@@ -287,16 +287,10 @@ pub fn load(path: &Path) -> Result<IdeaBook, IdeaError> {
     }
 }
 
-/// Speichert die Ideenliste über eine Zwischendatei, damit ein Absturz keine
-/// halbe Datei hinterlässt.
+/// Speichert die Ideenliste atomar über eine eindeutige Zwischendatei.
 pub fn save(path: &Path, book: &IdeaBook) -> Result<(), IdeaError> {
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir).map_err(|e| IdeaError::Io(e.to_string()))?;
-    }
     let text = serde_json::to_string_pretty(book).map_err(|e| IdeaError::Io(e.to_string()))?;
-    let tmp = path.with_extension("json.tmp");
-    fs::write(&tmp, text).map_err(|e| IdeaError::Io(e.to_string()))?;
-    fs::rename(&tmp, path).map_err(|e| IdeaError::Io(e.to_string()))
+    crate::storage::write_atomic(path, text.as_bytes()).map_err(|e| IdeaError::Io(e.to_string()))
 }
 
 #[cfg(test)]

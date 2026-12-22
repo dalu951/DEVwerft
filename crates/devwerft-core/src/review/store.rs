@@ -66,13 +66,8 @@ impl ReviewStore {
     }
 
     fn save(&self, data: &Data) -> Result<(), String> {
-        if let Some(dir) = self.path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        }
         let text = serde_json::to_string_pretty(data).map_err(|e| e.to_string())?;
-        let tmp = self.path.with_extension("json.tmp");
-        std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &self.path).map_err(|e| e.to_string())
+        crate::storage::write_atomic(&self.path, text.as_bytes()).map_err(|e| e.to_string())
     }
 
     pub fn settings(&self) -> ReviewSettings {
@@ -80,9 +75,11 @@ impl ReviewStore {
     }
 
     pub fn set_settings(&self, settings: ReviewSettings) -> Result<(), String> {
-        let mut data = self.load();
-        data.settings = settings;
-        self.save(&data)
+        crate::storage::with_path_lock(&self.path, || {
+            let mut data = self.load();
+            data.settings = settings;
+            self.save(&data)
+        })
     }
 
     /// Alle gespeicherten Reviews, neuestes zuerst.

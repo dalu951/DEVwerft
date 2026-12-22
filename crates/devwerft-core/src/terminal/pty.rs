@@ -119,21 +119,28 @@ impl Terminal {
             return;
         };
         #[cfg(unix)]
-        if let Some(pid) = child.process_id() {
+        if let Some(pid) = child
+            .process_id()
+            .filter(|&p| p > 0 && p <= i32::MAX as u32)
+        {
+            let pgid = pid as libc::pid_t;
             // Im PTY ist das Kind Sitzungsführer: seine Gruppen-ID ist die PID.
-            // SAFETY: killpg sendet nur ein Signal und berührt keinen Speicher.
+            // SAFETY: killpg sendet nur ein Signal an eine validierte positive PGID.
             unsafe {
-                libc::killpg(pid as libc::pid_t, libc::SIGTERM);
+                libc::killpg(pgid, libc::SIGTERM);
             }
             drop(child);
             let started = std::time::Instant::now();
             while self.is_running() && started.elapsed() < std::time::Duration::from_secs(2) {
                 std::thread::sleep(std::time::Duration::from_millis(25));
             }
-            if self.is_running() {
-                // SAFETY: wie oben.
+            if self.is_running()
+                && let Ok(mut child) = self.child.lock()
+                && child.try_wait().ok().flatten().is_none()
+            {
+                // SAFETY: PGID stammt von einem noch nicht geernteten Kindprozess.
                 unsafe {
-                    libc::killpg(pid as libc::pid_t, libc::SIGKILL);
+                    libc::killpg(pgid, libc::SIGKILL);
                 }
             }
             return;

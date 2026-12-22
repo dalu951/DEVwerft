@@ -2,7 +2,7 @@
 //! Terminals laufen weiter, wenn man die Ansicht oder das Projekt wechselt;
 //! die Oberfläche hängt sich mit `terminal_attach` wieder an.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -74,9 +74,16 @@ impl Entry {
 }
 
 #[derive(Default)]
+struct Lifecycle {
+    stopping: HashSet<u64>,
+    closing: HashSet<u64>,
+}
+
+#[derive(Default)]
 pub struct Terminals {
     next: AtomicU64,
     open: Mutex<BTreeMap<u64, Entry>>,
+    lifecycle: Mutex<Lifecycle>,
 }
 
 impl Terminals {
@@ -269,11 +276,19 @@ pub fn terminal_resize(
 #[tauri::command]
 pub async fn terminal_stop(id: u64, terminals: State<'_, Terminals>) -> Result<(), String> {
     // Aus der Liste nehmen, damit das Warten auf das Ende nichts blockiert.
-    let entry = terminals
-        .open
-        .lock()
-        .map_err(|e| e.to_string())?
-        .remove(&id);
+    let entry = {
+        let mut open = terminals.open.lock().map_err(|e| e.to_string())?;
+        let entry = open.remove(&id);
+        if entry.is_some() {
+            terminals
+                .lifecycle
+                .lock()
+                .map_err(|e| e.to_string())?
+                .stopping
+                .insert(id);
+        }
+        entry
+    };
     let Some(mut entry) = entry else {
         return Ok(());
     };
@@ -282,23 +297,46 @@ pub async fn terminal_stop(id: u64, terminals: State<'_, Terminals>) -> Result<(
         entry.terminal.stop();
         Ok::<_, String>(entry)
     })
-    .await?;
-    terminals
-        .open
-        .lock()
-        .map_err(|e| e.to_string())?
-        .insert(id, entry);
-    Ok(())
+    .await;
+    let closed_meanwhile = {
+        let mut open = terminals.open.lock().map_err(|e| e.to_string())?;
+        let mut life = terminals.lifecycle.lock().map_err(|e| e.to_string())?;
+        life.stopping.remove(&id);
+        let closed = life.closing.remove(&id);
+        if !closed && let Ok(e) = entry {
+            open.insert(id, e);
+            return Ok(());
+        }
+        closed
+    };
+    match entry {
+        Ok(e) if closed_meanwhile => {
+            super::blocking(move || {
+                drop(e);
+                Ok::<_, String>(())
+            })
+            .await?;
+            Ok(())
+        }
+        Ok(_) => Ok(()),
+        Err(err) => Err(err),
+    }
 }
 
 /// Schließt ein Terminal und beendet seinen Prozess.
 #[tauri::command]
 pub async fn terminal_close(id: u64, terminals: State<'_, Terminals>) -> Result<(), String> {
-    let entry = terminals
-        .open
-        .lock()
-        .map_err(|e| e.to_string())?
-        .remove(&id);
+    let entry = {
+        let mut open = terminals.open.lock().map_err(|e| e.to_string())?;
+        let entry = open.remove(&id);
+        if entry.is_none() {
+            let mut life = terminals.lifecycle.lock().map_err(|e| e.to_string())?;
+            if life.stopping.contains(&id) {
+                life.closing.insert(id);
+            }
+        }
+        entry
+    };
     if let Some(entry) = entry {
         super::blocking(move || {
             drop(entry);
