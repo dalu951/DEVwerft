@@ -4,7 +4,8 @@ use tauri::Manager;
 
 use commands::{
     autopilot, care, ecc, evals, files, flow, forge, git, git_sync, history, ideas, learn, link,
-    mcp, models, parallel, project, projects, review, roadmap, sessions, setup, skills,
+    mcp, models, parallel, project, projects, review, roadmap, security_watch, sessions, setup,
+    skills,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -23,6 +24,7 @@ pub fn run() {
             Some(vec!["--hidden"]),
         ))
         .manage(autopilot::Autopilot::default())
+        .manage(security_watch::SecurityWatch::default())
         .manage(sessions::Sessions::new(std::sync::Arc::clone(&processes)))
         .manage(flow::Flows::default())
         .manage(evals::Evals::default())
@@ -37,6 +39,7 @@ pub fn run() {
             commands::ciwatch::start(app.handle());
             review::start_watcher(app.handle());
             ideas::start_watcher(app.handle());
+            security_watch::start_watcher(app.handle());
             // Ohne Infobereich (z. B. fehlende Bibliothek) läuft alles andere weiter.
             if let Err(err) = autopilot::create_tray(app.handle()) {
                 eprintln!("Kein Symbol im Infobereich: {err}");
@@ -181,6 +184,10 @@ pub fn run() {
             care::care_security_scan,
             care::care_security_ci_preview,
             care::care_security_ci_write,
+            security_watch::security_watch_status,
+            security_watch::security_watch_save,
+            security_watch::security_watch_run_now,
+            security_watch::security_watch_sync_feed,
             care::care_release_plan,
             care::care_release_create,
             care::care_release_publish,
