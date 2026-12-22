@@ -285,7 +285,8 @@ fn nutzungsgrenze_wartet_immer_laenger_und_macht_von_selbst_weiter() {
 
 #[test]
 fn was_nur_der_mensch_loesen_kann_wird_gesagt() {
-    let cases: [(Script, fn(&Need) -> bool); 4] = [
+    type Expected = fn(&Need) -> bool;
+    let cases: [(Script, Expected); 4] = [
         (
             Script {
                 budget: Some("aufgebraucht".into()),
