@@ -93,6 +93,11 @@ fn jede_vorlage_erzeugt_dateien_und_sauberen_commit() {
         for rel in expected {
             assert!(created.path.join(rel).is_file(), "{starter:?}: fehlt {rel}");
         }
+        // Jeder Agent findet dieselbe Anleitung (ADR-0040).
+        let read = |rel: &str| fs::read_to_string(created.path.join(rel)).unwrap();
+        assert!(read("AGENTS.md").contains("## Commands"), "{starter:?}");
+        assert_eq!(read("CLAUDE.md"), "@AGENTS.md\n");
+        assert_eq!(read("GEMINI.md"), "@./AGENTS.md\n");
         let marker = fs::read_to_string(created.path.join(".devwerft/project.json")).unwrap();
         if *starter == StarterTemplate::Blank {
             assert!(!marker.contains("\"starter\""));

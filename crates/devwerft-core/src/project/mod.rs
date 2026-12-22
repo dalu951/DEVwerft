@@ -3,6 +3,7 @@
 //! Dazu die Projektliste und die Startseite je Projekt (ADR-0016).
 
 mod create;
+mod guide;
 mod overview;
 mod prereq;
 mod registry;

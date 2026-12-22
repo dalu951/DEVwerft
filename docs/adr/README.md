@@ -1,0 +1,59 @@
+# Architekturentscheidungen (ADRs)
+
+Eine ADR hält fest, warum etwas so gebaut ist. Neue ADR: nächste freie Nummer nach der
+höchsten in dieser Liste, Datei `NNNN-kurzer-titel.md` mit Status, Kontext, Entscheidung und
+Folgen, dann eine Zeile hier.
+
+Die Nummern 0008, 0017, 0018 und 0020 sind mehrfach vergeben, 0023 und 0029 fehlen, weil
+Pakete gleichzeitig entstanden sind. Sie bleiben so, damit alte Verweise gültig sind. Bei
+diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
+
+| Nummer | Entscheidung |
+|---|---|
+| 0001 | [Tauri 2 mit Rust-Kern](0001-tauri-2-mit-rust-kern.md) |
+| 0002 | [Bestehende Harnesses steuern statt eigenes Harness bauen](0002-harnesses-steuern-statt-nachbauen.md) |
+| 0003 | [ECC nur über ecc-universal installieren](0003-ecc-nur-ueber-ecc-universal.md) |
+| 0004 | [Lokales Git über eine eigene Schnittstelle, vorerst mit libgit2](0004-git-gitoxide-und-anbieter-adapter.md) |
+| 0005 | [Mobile als Begleiter, Kopplung per iroh](0005-mobile-begleiter-mit-iroh.md) |
+| 0006 | [Svelte 5 für die Oberfläche](0006-svelte-5-fuer-die-oberflaeche.md) |
+| 0007 | [Skills modulweise über ecc-universal verwalten](0007-skills-ueber-ecc-modulweise-verwalten.md) |
+| 0008 | [ECC unsichtbar im Hintergrund](0008-ecc-unsichtbar-im-hintergrund.md) |
+| 0008 | [Git-Dienste über eine gemeinsame Schnittstelle, Tokens im Schlüsselbund](0008-git-dienste-und-zugangsdaten.md) |
+| 0009 | [Repo-Pflege lokal, CI des Nutzers optional](0009-repo-pflege-lokal.md) |
+| 0010 | [Sicherheits-Scan mit OSV und lokaler Suche nach Zugangsdaten](0010-sicherheits-scan-osv-und-lokale-geheimnissuche.md) |
+| 0011 | [Spielprojekte mit Claude Code Game Studios auf ECC](0011-spielprojekte-mit-game-studios.md) |
+| 0012 | [Geführter Feature-Ablauf mit eigener Prüfung](0012-gefuehrter-feature-ablauf.md) |
+| 0013 | [Mitlaufende Roadmap im Repository mit kleiner Aufgaben-Schnittstelle](0013-mitlaufende-roadmap.md) |
+| 0014 | [Modell-Backends und Abo-Zugang](0014-modell-backends-und-abo.md) |
+| 0015 | [Kopplung Desktop ↔ Handy: Protokoll und Vertrauen](0015-kopplung-protokoll-und-vertrauen.md) |
+| 0016 | [Projekt-Zentrale mit Projektliste und Startseite je Projekt](0016-projekt-zentrale.md) |
+| 0017 | [Lücken bei den Git-Diensten schließen und Roadmaps im Vorlagenformat austauschen](0017-dienst-luecken-und-roadmap-vorlage.md) |
+| 0017 | [Weitere Agenten: Codex, Kimi Code, OpenCode, Gemini CLI](0017-weitere-agenten.md) |
+| 0018 | [Eingehende Pull/Merge Requests mit Agenten reviewen](0018-eingehende-prs-reviewen.md) |
+| 0018 | [Sitzungsverlauf und Verbrauch](0018-sitzungsverlauf-und-verbrauch.md) |
+| 0018 | [Übersetzung der Oberfläche (Deutsch, Englisch)](0018-uebersetzung.md) |
+| 0019 | [Parallele Agenten in Git-Worktrees](0019-parallele-agenten-in-worktrees.md) |
+| 0020 | [Änderungen von Agenten abschnittsweise prüfen](0020-aenderungen-abschnittsweise-pruefen.md) |
+| 0020 | [Dateien, Code-Editor und Projektsuche](0020-dateien-editor-und-projektsuche.md) |
+| 0020 | [Abgleich mit Remotes, Merge, Rebase und Konflikt-Editor](0020-git-abgleich-und-konflikte.md) |
+| 0020 | [Modelle mit Übungsaufgaben vergleichen](0020-modell-evals.md) |
+| 0020 | [Signierte Releases und Auto-Update](0020-signierte-releases-und-updater.md) |
+| 0020 | [Eingebautes Terminal, Projektaufgaben und Dev-Server-Vorschau](0020-terminal-und-projektaufgaben.md) |
+| 0021 | [Lernschleife: Erkenntnisse der Agenten als Projektregeln](0021-lernschleife.md) |
+| 0022 | [MCP-Server für alle Agenten verwalten](0022-mcp-server-verwalten.md) |
+| 0024 | [Verlauf für den geführten Feature-Ablauf](0024-verlauf-fuer-den-feature-ablauf.md) |
+| 0025 | [CI-Wächter mit automatischer Reparatur](0025-ci-waechter.md) |
+| 0026 | [Rückfragen und Freigaben live beantworten](0026-rueckfragen-und-freigaben-live.md) |
+| 0027 | [Sicherheitswache mit stündlichem Abgleich der Schwachstellen-Datenbank](0027-sicherheitswache.md) |
+| 0028 | [Autopilot für die Repo-Pflege](0028-autopilot-repo-pflege.md) |
+| 0030 | [Implementierungsforschung vor dem Feature-Ablauf](0030-implementierungsforschung.md) |
+| 0031 | [Ideen und nächste Schritte](0031-ideen-und-naechste-schritte.md) |
+| 0032 | [Issue direkt zu Pull Request im geführten Feature-Ablauf](0032-issue-zu-pull-request.md) |
+| 0033 | [Git-Komfort: Commit-Details, Stash, Verwerfen, Amend und Agent-Konflikthilfe](0033-git-komfort-stash-amend-konflikthilfe.md) |
+| 0034 | [Git-Dienste mit PR-Aktionen, Issues und Klonen](0034-git-dienste-pr-aktionen-issues-klonen.md) |
+| 0035 | [Verbrauchs-Budgets, Tagesverlauf und CSV-Export](0035-verbrauchs-budgets-und-verlauf.md) |
+| 0036 | [Editor mit Suchen & Ersetzen, Vorschau und Einstellungen](0036-editor-ersetzen-vorschau-einstellungen.md) |
+| 0037 | [Offline-Projektvorlagen und Oberflächen-Einstellungen](0037-projektvorlagen-und-oberflaechen-einstellungen.md) |
+| 0038 | [Lint-, Coverage- und E2E-Smoke-Strategie](0038-test-lint-und-smoke-strategie.md) |
+| 0040 | [Repositories, die jeder Agent versteht](0040-verstaendlich-fuer-jeden-agenten.md) |
+| 0041 | [Wandelbares Design der gebauten Software](0041-wandelbares-design-gebauter-software.md) |

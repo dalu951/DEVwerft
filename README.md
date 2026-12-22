@@ -15,12 +15,16 @@
 Voraussetzungen: Rust (stable), Node.js 22+, die [Tauri-Systemvoraussetzungen](https://tauri.app/start/prerequisites/).
 
 ```bash
-npm install
+npm ci
 npm run tauri dev      # Desktop-App starten
 cargo test --workspace # Rust-Tests (Kern, Link, Desktop, Mobile)
 npm run check          # Typprüfung der Oberfläche
 npm test               # Frontend-Tests (Vitest)
 ```
+
+**Mit einem Coding-Agenten arbeiten:** [`AGENTS.md`](AGENTS.md) erklärt jedem Agenten und Modell
+Aufbau, Befehle und Regeln. Claude Code und Gemini CLI finden sie über `CLAUDE.md` und
+`GEMINI.md`. Die Landkarte der Module steht in [`docs/architektur.md`](docs/architektur.md).
 
 | Ordner | Inhalt |
 |---|---|
@@ -29,7 +33,7 @@ npm test               # Frontend-Tests (Vitest)
 | `src-tauri` | Tauri-App, verbindet Kern und Oberfläche |
 | `mobile/src-tauri` | Mobile-Begleiter für iOS und Android (Oberfläche: `src/routes/begleiter`) |
 | `src` | Oberfläche in Svelte 5 (zweisprachig DE/EN, Hell/Dunkel/System) |
-| `docs/adr` | Architekturentscheidungen (ADRs) |
+| `docs` | [Architektur](docs/architektur.md), [Entscheidungen (ADRs)](docs/adr/README.md), [Releases](docs/release.md) |
 
 ### Mobile-Begleiter
 
@@ -50,16 +54,16 @@ Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anfo
 - **Dateien & Editor:** CodeMirror-Editor mit Schnellsuche, Suchen & Ersetzen, Markdown-/Bildvorschau und Live-Einstellungen.
 - **Roadmap & Ideen:** Termin- und Prognoseplanung, Bearbeiten mit Rückgängig, Ideen-Suche mit Übernahme in die Roadmap.
 - **Wandelbares Design:** Aussehen der gebauten Software per Stil, Farbe und Schrift wählen, live ansehen und jederzeit wechseln oder zurückholen; Lesbarkeit und Dunkelmodus entstehen automatisch, Agenten halten sich an dieselben Design-Variablen.
-- **Git & Git-Dienste:** Status, Diff, Stage, Commit/Amend, Stash, Verwerfen, Branches, Sync/Konflikthilfe sowie GitHub, GitLab, Gitea/Forgejo, Bitbucket (Cloud & Server) und Azure DevOps.
-- **Repo-Pflege:** Branch-Aufräumarbeiten, Abhängigkeiten, CI-/Sicherheits-Wächter, PR-Reviews, Releases und Issue-Triage.
-- **Agenten, Modelle & Werkzeuge:** ECC-treue Einrichtung und Skill-Verwaltung (global und projektbezogen), Lernschleife mit `AGENTS.md`-Regel-Editor, MCP-Server (Schlüsselbund), eigene Modell-Backends, Modell-Evals sowie Offline-Projektvorlagen.
+- **Git & Git-Dienste:** Status, Diff, Stage, Commit/Amend, Stash, Verwerfen, Branches, Cherry-Pick, Sync/Konflikthilfe sowie GitHub, GitLab, Gitea/Forgejo, Bitbucket (Cloud & Server) und Azure DevOps.
+- **Repo-Pflege:** Branch-Aufräumarbeiten, Abhängigkeiten, CI-/Sicherheits-Wächter, PR-Reviews, Releases und Issue-Triage; auf Wunsch per Autopilot nach Zeitplan im Hintergrund.
+- **Agenten, Modelle & Werkzeuge:** ECC-treue Einrichtung und Skill-Verwaltung (global und projektbezogen), Lernschleife mit `AGENTS.md`-Regel-Editor, MCP-Server (Schlüsselbund), eigene Modell-Backends, Modell-Evals sowie Offline-Projektvorlagen. Neue Projekte bekommen eine `AGENTS.md`, die jeder Agent versteht. Unterstützt: Claude Code, Codex, Kimi Code, OpenCode, Gemini CLI und Qwen Code.
 - **Desktop, Releases & Mobile:** Windows, macOS, Linux (signierte Releases & Auto-Update über GitHub Releases) sowie Mobile-Begleiter (iOS/Android) mit Ende-zu-Ende-Verschlüsselung direkt zum eigenen Rechner.
 - **Deine Daten bleiben bei dir:** Kein zentraler Server, keine Telemetrie, Zugangsdaten nur im Schlüsselbund.
 
 ## Technik
 
-Tauri 2 · Rust-Kern · Svelte 5 · gitoxide/git2 · iroh. Begründungen in
-[`docs/adr/`](docs/adr/).
+Tauri 2 · Rust-Kern · Svelte 5 mit SvelteKit 3 · libgit2 (git2) · iroh. Begründungen in
+[`docs/adr/`](docs/adr/README.md).
 
 ## Lizenz
 
