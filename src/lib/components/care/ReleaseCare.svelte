@@ -102,7 +102,7 @@
           <h3>{groupLabel[group]}</h3>
           <ul>
             {#each entries as e (e.commit + e.text)}
-              <li>{#if e.scope}<strong>{e.scope}:</strong>{" "}{/if}{e.text} <span class="sha">{e.commit}</span></li>
+              <li>{#if e.scope}<strong>{e.scope}:</strong> {/if}{e.text} <span class="sha">{e.commit}</span></li>
             {/each}
           </ul>
         {:else}

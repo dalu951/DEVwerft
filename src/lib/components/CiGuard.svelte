@@ -49,7 +49,7 @@
   }
 
   $effect(() => {
-    path;
+    void path;
     report = null;
     open = null;
     load();

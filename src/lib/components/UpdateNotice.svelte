@@ -94,7 +94,7 @@
   {#if visible && update}
     <div class="ui-card update" role="status" aria-live="polite">
       <strong>{t("updates.title", { version: update.version })}</strong>
-      <span class="ui-muted small">{t("updates.current", { current: check?.current ?? "" })}{#if update.date}{" "}{t("updates.released", { date: formatDate(new Date(`${update.date}T12:00:00`)) })}{/if}</span>
+      <span class="ui-muted small">{t("updates.current", { current: check?.current ?? "" })}{#if update.date} {t("updates.released", { date: formatDate(new Date(`${update.date}T12:00:00`)) })}{/if}</span>
       {#if update.notes}
         <details>
           <summary>{t("updates.notes")}</summary>
