@@ -4,12 +4,15 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::ci::{CiStatus, checked_sha};
+use super::ci::{CiCheck, checked_sha, log_id, number_after};
 use super::client::{Forge, checked_path};
 use super::error::ForgeError;
 use super::http::HttpClient;
 use super::rest::Rest;
-use super::types::{ForgeRepo, ForgeUser, Issue, NewPullRequest, NewRelease, PrState, PullRequest};
+use super::types::{
+    ForgeRepo, ForgeUser, Issue, MergeMethod, NewIssue, NewPullRequest, NewRelease, PrComment,
+    PrState, PullRequest, PullRequestDetail,
+};
 
 const PAGE_SIZE: u32 = 50;
 
@@ -158,15 +161,107 @@ impl<H: HttpClient> Forge for GitLab<'_, H> {
             .to_string())
     }
 
-    fn ci_status(&self, repo: &str, sha: &str) -> Result<CiStatus, ForgeError> {
+    fn ci_checks(&self, repo: &str, sha: &str) -> Result<Vec<CiCheck>, ForgeError> {
         let id = project_id(repo)?;
         let sha = checked_sha(sha)?;
         let list: Vec<Value> = self.rest.get(&format!(
             "/projects/{id}/repository/commits/{sha}/statuses?per_page=100"
         ))?;
-        Ok(CiStatus::summarize(list.iter().map(|s| {
-            (s["status"].as_str().unwrap_or(""), s["target_url"].as_str())
-        })))
+        Ok(list
+            .iter()
+            .filter_map(|s| {
+                let url = s["target_url"].as_str();
+                // Jobs von GitLab CI verlinken auf …/-/jobs/<id>.
+                let log = url
+                    .and_then(|u| number_after(u, "/-/jobs/"))
+                    .map(|job| format!("job:{job}"));
+                CiCheck::new(
+                    s["name"].as_str().unwrap_or_default(),
+                    s["status"].as_str().unwrap_or(""),
+                    url,
+                    log,
+                )
+            })
+            .collect())
+    }
+
+    fn ci_log(&self, repo: &str, log: &str) -> Result<String, ForgeError> {
+        let id = project_id(repo)?;
+        let job = log_id(log, "job")?;
+        self.rest
+            .get_text(&format!("/projects/{id}/jobs/{job}/trace"))
+    }
+
+    fn get_pull_request_detail(
+        &self,
+        repo: &str,
+        number: u64,
+    ) -> Result<PullRequestDetail, ForgeError> {
+        let id = project_id(repo)?;
+        let raw: RawMergeRequest = self
+            .rest
+            .get(&format!("/projects/{id}/merge_requests/{number}"))?;
+        let raw_notes: Vec<Value> = self
+            .rest
+            .get(&format!("/projects/{id}/merge_requests/{number}/notes"))?;
+        let comments = raw_notes
+            .into_iter()
+            .filter(|n| !n["system"].as_bool().unwrap_or(false))
+            .map(|n| PrComment {
+                id: n["id"].as_u64().map(|v| v.to_string()).unwrap_or_default(),
+                author: n
+                    .pointer("/author/username")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string(),
+                body: n["body"].as_str().unwrap_or_default().to_string(),
+                created_at: n["created_at"].as_str().unwrap_or_default().to_string(),
+            })
+            .collect();
+        let body = raw.description.clone().unwrap_or_default();
+        let mergeable = raw.merge_status.as_deref().and_then(|s| match s {
+            "can_be_merged" => Some(true),
+            "cannot_be_merged" => Some(false),
+            _ => None,
+        });
+        Ok(PullRequestDetail {
+            pr: raw.into_pull(),
+            body,
+            mergeable,
+            comments,
+        })
+    }
+
+    fn merge_pull_request(
+        &self,
+        repo: &str,
+        number: u64,
+        method: MergeMethod,
+    ) -> Result<(), ForgeError> {
+        let id = project_id(repo)?;
+        if method == MergeMethod::Rebase {
+            return Err(ForgeError::Unsupported("Rebase-Merge bei GitLab"));
+        }
+        let _: Value = self.rest.put(
+            &format!("/projects/{id}/merge_requests/{number}/merge"),
+            &json!({ "squash": method == MergeMethod::Squash }),
+        )?;
+        Ok(())
+    }
+
+    fn create_issue(&self, repo: &str, issue: &NewIssue) -> Result<Issue, ForgeError> {
+        let id = project_id(repo)?;
+        let mut payload = json!({
+            "title": issue.title,
+            "description": issue.body,
+        });
+        if !issue.labels.is_empty() {
+            payload["labels"] = json!(issue.labels.join(","));
+        }
+        let raw: RawItem = self
+            .rest
+            .post(&format!("/projects/{id}/issues"), &payload)?;
+        Ok(raw.into_issue(false))
     }
 }
 
@@ -266,6 +361,10 @@ struct RawAuthor {
 struct RawMergeRequest {
     iid: u64,
     title: String,
+    #[serde(default)]
+    description: Option<String>,
+    #[serde(default)]
+    merge_status: Option<String>,
     state: String,
     #[serde(default)]
     draft: bool,

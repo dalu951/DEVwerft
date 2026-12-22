@@ -365,3 +365,96 @@ fn hooks_bleiben_aktiv_wenn_hook_runtime_installiert_ist() {
     assert!(plan.hooks_enabled);
     assert_eq!(plan.remaining_modules, ["hooks-runtime", "rules-core"]);
 }
+
+#[test]
+fn projektziel_braucht_projektordner() {
+    let runner = installed_runner();
+    let err = SkillBrowser::new(&runner)
+        .overview("claude-project")
+        .unwrap_err();
+    assert_eq!(err, SkillError::MissingProject);
+}
+
+#[test]
+fn projektziel_fuehrt_ecc_im_projektordner_aus() {
+    #[derive(Default)]
+    struct DirRunner {
+        calls: RefCell<Vec<(Option<PathBuf>, String)>>,
+    }
+    impl CommandRunner for DirRunner {
+        fn run(&self, program: &str, args: &[&str]) -> Result<CommandOutput, RunError> {
+            self.run_in(None, program, args)
+        }
+        fn run_in(
+            &self,
+            dir: Option<&std::path::Path>,
+            program: &str,
+            args: &[&str],
+        ) -> Result<CommandOutput, RunError> {
+            let cmd = std::iter::once(program)
+                .chain(args.iter().copied())
+                .collect::<Vec<_>>()
+                .join(" ");
+            self.calls
+                .borrow_mut()
+                .push((dir.map(PathBuf::from), cmd.clone()));
+            if cmd == CATALOG_CMD {
+                return ok(CATALOG);
+            }
+            if cmd.starts_with("ecc list-installed") {
+                return ok(INSTALLED_EMPTY);
+            }
+            ok("{}")
+        }
+    }
+
+    let runner = DirRunner::default();
+    let project = PathBuf::from("/tmp/demo-project");
+    let overview = SkillBrowser::new(&runner)
+        .with_workdir(&project)
+        .overview("claude-project")
+        .unwrap();
+    assert_eq!(overview.target, "claude-project");
+    SkillBrowser::new(&runner)
+        .with_workdir(&project)
+        .install("claude-project", "skill:api-design")
+        .unwrap();
+
+    let calls = runner.calls.borrow();
+    assert!(calls.iter().any(|(d, c)| d.is_none() && c == CATALOG_CMD));
+    assert!(
+        calls
+            .iter()
+            .any(|(d, c)| d.as_deref() == Some(project.as_path())
+                && c == "ecc list-installed --target claude-project --json")
+    );
+    assert!(
+        calls
+            .iter()
+            .any(|(d, c)| d.as_deref() == Some(project.as_path())
+                && c == "ecc install --target claude-project --skills api-design --json")
+    );
+}
+
+#[test]
+fn detail_liest_skill_md_ohne_frontmatter() {
+    let dir = tempfile::tempdir().unwrap();
+    let skill_dir = dir.path().join("skills/api-design");
+    std::fs::create_dir_all(&skill_dir).unwrap();
+    std::fs::write(
+        skill_dir.join("SKILL.md"),
+        "---\nname: api-design\ndescription: \"REST-Entwurf\"\nmetadata:\n  origin: ECC\n---\n\n# API Design\n\nKlare Endpunkte entwerfen.\n",
+    )
+    .unwrap();
+    let runner = installed_runner();
+    let detail = SkillBrowser::new(&runner)
+        .with_package_root(dir.path())
+        .detail("claude", "skill:api-design")
+        .unwrap();
+    assert_eq!(detail.name, "api-design");
+    assert_eq!(detail.description, "REST-Entwurf");
+    assert_eq!(detail.origin.as_deref(), Some("ECC"));
+    assert!(detail.installed);
+    assert!(detail.body.starts_with("# API Design"));
+    assert!(!detail.body.contains("metadata:"));
+}

@@ -22,6 +22,10 @@ pub enum GitError {
     Protected(String),
     #[error("Der Branch {0} enthält Commits, die noch nicht zusammengeführt sind")]
     Unmerged(String),
+    #[error("Der Abschnitt hat sich inzwischen geändert, bitte neu laden ({0})")]
+    HunkNotFound(String),
+    #[error("Der Kommentar ist leer")]
+    EmptyNote,
     #[error("Git-Fehler: {0}")]
     Git(String),
 }

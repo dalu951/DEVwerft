@@ -20,7 +20,7 @@ pub use checks::{
     Check, CheckKind, CheckOutcome, CheckResult, Checker, SystemChecker, detect_checks,
 };
 pub use engine::{Delivery, DeliveryReport, Flow, FlowLimits, FlowOutcome, TaskTracker, Workspace};
-pub use prompts::branch_name;
+pub use prompts::{branch_name, issue_branch_name};
 pub use remote::{RemoteRepo, parse_remote, repo_for_account};
 pub use roadmap_task::RoadmapTask;
 pub use workspace::{ForgeDelivery, GitWorkspace};
@@ -30,6 +30,16 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::harness::{Autonomy, HarnessKind};
+
+/// Verknüpftes Issue eines Git-Dienstes (D6, ADR-0032).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LinkedIssue {
+    pub number: u64,
+    pub title: String,
+    pub url: String,
+    #[serde(default)]
+    pub labels: Vec<String>,
+}
 
 /// Auftrag für einen geführten Ablauf.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,6 +57,30 @@ pub struct FlowRequest {
     /// aus der Roadmap, und der Fortschritt wird dort festgehalten.
     #[serde(default)]
     pub task: Option<String>,
+    /// Ergebnis der vorgeschalteten Forschung (ADR-0030) als Kontext für
+    /// alle Schritte.
+    #[serde(default)]
+    pub research: Option<String>,
+    /// Verknüpftes Issue (ADR-0032). Branch heißt `issue-<n>-<slug>`, der PR
+    /// schließt es mit `Closes #<n>`.
+    #[serde(default)]
+    pub issue: Option<LinkedIssue>,
+}
+
+impl FlowRequest {
+    /// Ziel samt Forschungskontext. Die erste Zeile bleibt das Ziel, damit
+    /// Branch und Commit-Titel daraus entstehen.
+    pub fn goal_with_research(&self, goal: &str) -> String {
+        match self
+            .research
+            .as_deref()
+            .map(str::trim)
+            .filter(|r| !r.is_empty())
+        {
+            Some(research) => format!("{goal}\n\n<research>\n{research}\n</research>"),
+            None => goal.to_string(),
+        }
+    }
 }
 
 /// Die Schritte des Ablaufs in fester Reihenfolge.

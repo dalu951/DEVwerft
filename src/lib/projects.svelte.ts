@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
+import { t } from "$lib/i18n/index.svelte";
 import type { CommitInfo } from "$lib/git";
 import type { ForgeKind, PullRequest } from "$lib/forge";
 import type { NextTask } from "$lib/flow";
@@ -98,14 +99,29 @@ export interface RemoteOverview {
 
 export interface RunningAgent {
   key: string;
-  kind: "session" | "flow";
+  kind: "session" | "flow" | "ci-fix" | "review" | "ideas" | "roadmap";
   workdir: string;
   task: string;
   started: number;
 }
 
+export interface ProjectSummaryItem {
+  id: string;
+  name: string;
+  path: string;
+  kind: ProjectKind | null;
+  missing: boolean;
+  branch: string | null;
+  dirty: number;
+  roadmap_progress: number | null;
+  hints_total: number;
+  hints_critical: number;
+  running: number;
+}
+
 export const projectApi = {
   list: () => invoke<Projects>("projects_list"),
+  summary: () => invoke<ProjectSummaryItem[]>("projects_summary"),
   add: (path: string, name: string | null = null) => invoke<ProjectView>("projects_add", { path, name }),
   activate: (id: string) => invoke("projects_activate", { id }),
   rename: (id: string, name: string) => invoke("projects_rename", { id, name }),
@@ -165,7 +181,7 @@ class Workspace {
 
   /** Ordnerauswahl, dann aufnehmen. `null`, wenn abgebrochen. */
   async addFromDialog() {
-    const picked = await open({ directory: true, multiple: false, title: "Projektordner wählen" });
+    const picked = await open({ directory: true, multiple: false, title: t("switcher.dialogTitle") });
     if (typeof picked !== "string") return null;
     return this.add(picked);
   }
@@ -201,18 +217,26 @@ export function belongsTo(root: string, path: string): boolean {
 /** „vor 5 Min.“ aus Sekunden seit 1970. */
 export function since(seconds: number, now = Date.now() / 1000): string {
   const minutes = Math.max(0, Math.round((now - seconds) / 60));
-  if (minutes < 1) return "gerade gestartet";
-  if (minutes < 60) return `seit ${minutes} Min.`;
+  if (minutes < 1) return t("time.justStarted");
+  if (minutes < 60) return t("time.sinceMinutes", { m: minutes });
   const hours = Math.floor(minutes / 60);
-  return `seit ${hours} Std. ${minutes % 60} Min.`;
+  return t("time.sinceHours", { h: hours, m: minutes % 60 });
 }
 
 /** Bereiche, in die die Startseite verlinkt. */
-export type Section = "Sitzungen" | "Dateien" | "Roadmap" | "Ideen" | "Git" | "Dienste" | "Repo-Pflege";
+export type Section = "Sitzungen" | "Dateien" | "Roadmap" | "Ideen" | "Git" | "Terminal" | "Dienste" | "Repo-Pflege";
 
 export const ciLabel: Record<CiState, string> = {
-  success: "Grün",
-  pending: "Läuft",
-  failure: "Fehlgeschlagen",
-  none: "Keine Prüfungen",
+  get success() {
+    return t("ci.success");
+  },
+  get pending() {
+    return t("ci.pending");
+  },
+  get failure() {
+    return t("ci.failure");
+  },
+  get none() {
+    return t("ci.none");
+  },
 };

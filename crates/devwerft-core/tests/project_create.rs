@@ -9,7 +9,8 @@ use devwerft_core::care::{DirRunner, SystemDirRunner};
 use devwerft_core::ecc::{CommandOutput, RunError};
 use devwerft_core::git::Repo;
 use devwerft_core::project::{
-    CreateError, NewProject, ProjectKind, Template, create_project, project_kind, validate_name,
+    CreateError, NewProject, ProjectKind, StarterTemplate, Template, create_project, project_kind,
+    validate_name,
 };
 use tempfile::TempDir;
 
@@ -63,6 +64,7 @@ fn request(kind: ProjectKind, parent: &Path, name: &str) -> NewProject {
         kind,
         parent: parent.to_path_buf(),
         name: name.into(),
+        starter: StarterTemplate::Blank,
     }
 }
 

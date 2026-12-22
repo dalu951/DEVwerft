@@ -1,0 +1,321 @@
+//! Eingebautes Terminal, Projektaufgaben und Dev-Server-Vorschau (ADR-0020).
+//! Terminals laufen weiter, wenn man die Ansicht oder das Projekt wechselt;
+//! die Oberfläche hängt sich mit `terminal_attach` wieder an.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+
+use devwerft_core::terminal::{
+    PortWatcher, Script, Scrollback, Spawn, Terminal, Utf8Decoder, detect, find, is_local_url,
+};
+use serde::Serialize;
+use tauri::State;
+use tauri::ipc::Channel;
+use tauri_plugin_opener::OpenerExt;
+
+/// So viel Ausgabe bleibt je Terminal für das Wiederanhängen erhalten.
+const SCROLLBACK: usize = 256 * 1024;
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "type", rename_all = "kebab-case")]
+pub enum TerminalEvent {
+    Output { data: String },
+    Url { url: String },
+    Exited { code: i32 },
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TerminalInfo {
+    pub id: u64,
+    pub title: String,
+    /// ID der Aufgabe (z. B. `npm:dev`), leer bei einer freien Shell.
+    pub script: Option<String>,
+    pub command: Option<String>,
+    pub dev_server: bool,
+    pub running: bool,
+    pub exit_code: Option<i32>,
+    /// Vom Benutzer angehalten, nicht von selbst beendet.
+    pub stopped: bool,
+    pub url: Option<String>,
+}
+
+struct Shared {
+    scrollback: Scrollback,
+    channel: Option<Channel<TerminalEvent>>,
+    url: Option<String>,
+}
+
+struct Entry {
+    project: PathBuf,
+    title: String,
+    script: Option<Script>,
+    terminal: Terminal,
+    shared: Arc<Mutex<Shared>>,
+    stopped: bool,
+}
+
+impl Entry {
+    fn info(&self, id: u64) -> TerminalInfo {
+        let url = self.shared.lock().ok().and_then(|s| s.url.clone());
+        TerminalInfo {
+            id,
+            title: self.title.clone(),
+            script: self.script.as_ref().map(|s| s.id.clone()),
+            command: self.script.as_ref().map(|s| s.command.clone()),
+            dev_server: self.script.as_ref().is_some_and(|s| s.dev_server),
+            running: self.terminal.is_running(),
+            exit_code: self.terminal.exit_code(),
+            stopped: self.stopped,
+            url,
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Terminals {
+    next: AtomicU64,
+    open: Mutex<BTreeMap<u64, Entry>>,
+}
+
+impl Terminals {
+    fn with<T>(&self, id: u64, f: impl FnOnce(&Entry) -> Result<T, String>) -> Result<T, String> {
+        let open = self.open.lock().map_err(|e| e.to_string())?;
+        let entry = open.get(&id).ok_or("Dieses Terminal gibt es nicht mehr.")?;
+        f(entry)
+    }
+}
+
+fn send(shared: &Mutex<Shared>, event: TerminalEvent) {
+    if let Ok(mut s) = shared.lock() {
+        if let TerminalEvent::Output { data } = &event {
+            s.scrollback.push(data);
+        }
+        if let TerminalEvent::Url { url } = &event {
+            s.url = Some(url.clone());
+        }
+        if let Some(channel) = &s.channel
+            && channel.send(event).is_err()
+        {
+            // Die Ansicht ist weg; die Ausgabe sammelt sich weiter im Puffer.
+            s.channel = None;
+        }
+    }
+}
+
+/// Erkannte Aufgaben im Projekt.
+#[tauri::command]
+pub async fn terminal_scripts(repo: PathBuf) -> Result<Vec<Script>, String> {
+    super::blocking(move || Ok::<_, String>(detect(&repo))).await
+}
+
+/// Offene Terminals eines Projekts.
+#[tauri::command]
+pub fn terminal_list(
+    repo: PathBuf,
+    terminals: State<'_, Terminals>,
+) -> Result<Vec<TerminalInfo>, String> {
+    let open = terminals.open.lock().map_err(|e| e.to_string())?;
+    Ok(open
+        .iter()
+        .filter(|(_, e)| e.project == repo)
+        .map(|(id, e)| e.info(*id))
+        .collect())
+}
+
+/// Öffnet eine Shell oder startet eine erkannte Aufgabe.
+#[tauri::command]
+pub fn terminal_open(
+    repo: PathBuf,
+    script: Option<String>,
+    cols: u16,
+    rows: u16,
+    on_event: Channel<TerminalEvent>,
+    terminals: State<'_, Terminals>,
+) -> Result<TerminalInfo, String> {
+    let script = match script {
+        Some(id) => Some(find(&repo, &id).ok_or("Diese Aufgabe gibt es im Projekt nicht mehr.")?),
+        None => None,
+    };
+    let id = terminals.next.fetch_add(1, Ordering::Relaxed) + 1;
+    let title = match &script {
+        Some(s) => s.name.clone(),
+        None => {
+            let open = terminals.open.lock().map_err(|e| e.to_string())?;
+            let shells = open
+                .values()
+                .filter(|e| e.project == repo && e.script.is_none())
+                .count();
+            format!("Terminal {}", shells + 1)
+        }
+    };
+    let spec = Spawn {
+        program: script.as_ref().map(|s| s.program.clone()),
+        args: script.as_ref().map(|s| s.args.clone()).unwrap_or_default(),
+        cwd: repo.clone(),
+        cols,
+        rows,
+    };
+    let shared = Arc::new(Mutex::new(Shared {
+        scrollback: Scrollback::new(SCROLLBACK),
+        channel: Some(on_event),
+        url: None,
+    }));
+    if let Some(s) = &script {
+        // Wie in einer echten Shell steht der Befehl oben.
+        send(
+            &shared,
+            TerminalEvent::Output {
+                data: format!("\x1b[2m$ {}\x1b[0m\r\n", s.command),
+            },
+        );
+    }
+    let out = Arc::clone(&shared);
+    let done = Arc::clone(&shared);
+    let mut decoder = Utf8Decoder::new();
+    let mut ports = PortWatcher::new();
+    let terminal = Terminal::spawn(
+        &spec,
+        move |bytes| {
+            let text = decoder.decode(bytes);
+            let url = ports.feed(&text);
+            send(&out, TerminalEvent::Output { data: text });
+            if let Some(url) = url {
+                send(&out, TerminalEvent::Url { url });
+            }
+        },
+        move |code| {
+            // Steht auch im Puffer, damit man es nach dem Wiederanhängen sieht.
+            let note = if code == 0 {
+                String::new()
+            } else {
+                format!(", Code {code}")
+            };
+            send(
+                &done,
+                TerminalEvent::Output {
+                    data: format!("\r\n\x1b[2m[Prozess beendet{note}]\x1b[0m\r\n"),
+                },
+            );
+            send(&done, TerminalEvent::Exited { code });
+        },
+    )
+    .map_err(|err| match &script {
+        Some(s) => format!(
+            "„{}“ ließ sich nicht starten: {err}. Ist {} installiert?",
+            s.command, s.program
+        ),
+        None => format!("Die Shell ließ sich nicht starten: {err}"),
+    })?;
+    let entry = Entry {
+        project: repo,
+        title,
+        script,
+        terminal,
+        shared,
+        stopped: false,
+    };
+    let info = entry.info(id);
+    terminals
+        .open
+        .lock()
+        .map_err(|e| e.to_string())?
+        .insert(id, entry);
+    Ok(info)
+}
+
+/// Hängt die Ansicht wieder an ein Terminal an und liefert die bisherige
+/// Ausgabe.
+#[tauri::command]
+pub fn terminal_attach(
+    id: u64,
+    on_event: Channel<TerminalEvent>,
+    terminals: State<'_, Terminals>,
+) -> Result<String, String> {
+    terminals.with(id, |entry| {
+        let mut shared = entry.shared.lock().map_err(|e| e.to_string())?;
+        shared.channel = Some(on_event);
+        Ok(shared.scrollback.text().to_string())
+    })
+}
+
+#[tauri::command]
+pub fn terminal_write(
+    id: u64,
+    data: String,
+    terminals: State<'_, Terminals>,
+) -> Result<(), String> {
+    terminals.with(id, |e| {
+        e.terminal
+            .write(data.as_bytes())
+            .map_err(|err| err.to_string())
+    })
+}
+
+#[tauri::command]
+pub fn terminal_resize(
+    id: u64,
+    cols: u16,
+    rows: u16,
+    terminals: State<'_, Terminals>,
+) -> Result<(), String> {
+    terminals.with(id, |e| {
+        e.terminal.resize(cols, rows).map_err(|err| err.to_string())
+    })
+}
+
+/// Hält den Prozess an, das Terminal bleibt mit seiner Ausgabe offen.
+#[tauri::command]
+pub async fn terminal_stop(id: u64, terminals: State<'_, Terminals>) -> Result<(), String> {
+    // Aus der Liste nehmen, damit das Warten auf das Ende nichts blockiert.
+    let entry = terminals
+        .open
+        .lock()
+        .map_err(|e| e.to_string())?
+        .remove(&id);
+    let Some(mut entry) = entry else {
+        return Ok(());
+    };
+    let entry = super::blocking(move || {
+        entry.stopped = entry.terminal.is_running();
+        entry.terminal.stop();
+        Ok::<_, String>(entry)
+    })
+    .await?;
+    terminals
+        .open
+        .lock()
+        .map_err(|e| e.to_string())?
+        .insert(id, entry);
+    Ok(())
+}
+
+/// Schließt ein Terminal und beendet seinen Prozess.
+#[tauri::command]
+pub async fn terminal_close(id: u64, terminals: State<'_, Terminals>) -> Result<(), String> {
+    let entry = terminals
+        .open
+        .lock()
+        .map_err(|e| e.to_string())?
+        .remove(&id);
+    if let Some(entry) = entry {
+        super::blocking(move || {
+            drop(entry);
+            Ok::<_, String>(())
+        })
+        .await?;
+    }
+    Ok(())
+}
+
+/// Öffnet die Vorschau im Standard-Browser, nur für Adressen auf diesem Rechner.
+#[tauri::command]
+pub fn preview_open_browser(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    if !is_local_url(&url) {
+        return Err("Nur lokale Adressen lassen sich öffnen.".into());
+    }
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|e| e.to_string())
+}

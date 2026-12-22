@@ -11,12 +11,15 @@ use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::ci::{CiStatus, checked_sha};
+use super::ci::{CiCheck, checked_sha, log_id, number_after};
 use super::client::{Forge, encode_segment};
 use super::error::ForgeError;
 use super::http::HttpClient;
 use super::rest::Rest;
-use super::types::{ForgeRepo, ForgeUser, Issue, NewPullRequest, NewRelease, PrState, PullRequest};
+use super::types::{
+    ForgeRepo, ForgeUser, Issue, MergeMethod, NewIssue, NewPullRequest, NewRelease, PrComment,
+    PrState, PullRequest, PullRequestDetail,
+};
 
 const API_VERSION: &str = "api-version=7.1";
 const PAGE_SIZE: u32 = 50;
@@ -203,15 +206,63 @@ impl<H: HttpClient> Forge for AzureDevOps<'_, H> {
         Ok(raw.into_pull())
     }
 
-    fn ci_status(&self, repo: &str, sha: &str) -> Result<CiStatus, ForgeError> {
+    fn ci_checks(&self, repo: &str, sha: &str) -> Result<Vec<CiCheck>, ForgeError> {
         let (project, repo) = project_and_repo(repo)?;
         let sha = checked_sha(sha)?;
         let list: ValueList<serde_json::Value> = self.rest.get(&format!(
             "/{project}/_apis/git/repositories/{repo}/commits/{sha}/statuses?latestOnly=true&{API_VERSION}"
         ))?;
-        Ok(CiStatus::summarize(list.value.iter().map(|s| {
-            (s["state"].as_str().unwrap_or(""), s["targetUrl"].as_str())
-        })))
+        Ok(list
+            .value
+            .iter()
+            .filter_map(|s| {
+                let url = s["targetUrl"].as_str();
+                // Azure Pipelines verlinken auf …/_build/results?buildId=<id>.
+                let log = url
+                    .and_then(|u| number_after(u, "buildId="))
+                    .map(|id| format!("build:{id}"));
+                let name = s
+                    .pointer("/context/name")
+                    .and_then(serde_json::Value::as_str)
+                    .or(s["description"].as_str())
+                    .unwrap_or_default();
+                CiCheck::new(name, s["state"].as_str().unwrap_or(""), url, log)
+            })
+            .collect())
+    }
+
+    /// Protokolle aller fehlgeschlagenen Aufgaben eines Builds.
+    fn ci_log(&self, repo: &str, log: &str) -> Result<String, ForgeError> {
+        let (project, _) = project_and_repo(repo)?;
+        let build = log_id(log, "build")?;
+        let timeline: serde_json::Value = self.rest.get(&format!(
+            "/{project}/_apis/build/builds/{build}/timeline?{API_VERSION}"
+        ))?;
+        let mut text = String::new();
+        for record in timeline["records"].as_array().into_iter().flatten() {
+            if record["result"].as_str() != Some("failed") {
+                continue;
+            }
+            // Nur Aufgaben haben eigene Protokolle; Phase, Job und Stage
+            // fassen sie nur zusammen.
+            if record["type"].as_str().is_some_and(|t| t != "Task") {
+                continue;
+            }
+            let Some(id) = record
+                .pointer("/log/id")
+                .and_then(serde_json::Value::as_u64)
+            else {
+                continue;
+            };
+            let log = self.rest.get_text(&format!(
+                "/{project}/_apis/build/builds/{build}/logs/{id}?{API_VERSION}"
+            ))?;
+            text.push_str(&format!(
+                "## {}\n{log}\n",
+                record["name"].as_str().unwrap_or("Aufgabe")
+            ));
+        }
+        Ok(text)
     }
 
     fn list_open_issues(&self, repo: &str) -> Result<Vec<Issue>, ForgeError> {
@@ -337,6 +388,107 @@ impl<H: HttpClient> Forge for AzureDevOps<'_, H> {
             self.org_url,
             encode_segment(&release.tag)
         ))
+    }
+
+    fn get_pull_request_detail(
+        &self,
+        repo: &str,
+        number: u64,
+    ) -> Result<PullRequestDetail, ForgeError> {
+        let (project, repo) = project_and_repo(repo)?;
+        let path = self.pull_path(&project, &repo, number);
+        let raw: RawPull = self.rest.get(&format!("{path}?{API_VERSION}"))?;
+        let threads: ValueList<Value> = self.rest.get(&format!("{path}/threads?{API_VERSION}"))?;
+        let mut comments = Vec::new();
+        for thread in threads.value {
+            for c in thread["comments"].as_array().into_iter().flatten() {
+                if c["commentType"].as_str() == Some("system")
+                    || c["commentType"].as_u64() == Some(3)
+                {
+                    continue;
+                }
+                comments.push(PrComment {
+                    id: c["id"].as_u64().map(|v| v.to_string()).unwrap_or_default(),
+                    author: c
+                        .pointer("/author/displayName")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string(),
+                    body: c["content"].as_str().unwrap_or_default().to_string(),
+                    created_at: c["publishedDate"].as_str().unwrap_or_default().to_string(),
+                });
+            }
+        }
+        let body = raw.description.clone().unwrap_or_default();
+        let mergeable = raw.merge_status.as_deref().and_then(|s| match s {
+            "succeeded" => Some(true),
+            "conflicts" | "rejectedByPolicy" | "failure" => Some(false),
+            _ => None,
+        });
+        Ok(PullRequestDetail {
+            pr: raw.into_pull(),
+            body,
+            mergeable,
+            comments,
+        })
+    }
+
+    fn merge_pull_request(
+        &self,
+        repo: &str,
+        number: u64,
+        method: MergeMethod,
+    ) -> Result<(), ForgeError> {
+        let (project, repo) = project_and_repo(repo)?;
+        let path = self.pull_path(&project, &repo, number);
+        let current: Value = self.rest.get(&format!("{path}?{API_VERSION}"))?;
+        let commit_id = current
+            .pointer("/lastMergeSourceCommit/commitId")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let strategy = match method {
+            MergeMethod::Merge => "noFastForward",
+            MergeMethod::Squash => "squash",
+            MergeMethod::Rebase => "rebase",
+        };
+        let _: Value = self.rest.patch(
+            &format!("{path}?{API_VERSION}"),
+            &json!({
+                "status": "completed",
+                "lastMergeSourceCommit": { "commitId": commit_id },
+                "completionOptions": { "mergeStrategy": strategy }
+            }),
+        )?;
+        Ok(())
+    }
+
+    fn create_issue(&self, repo: &str, issue: &NewIssue) -> Result<Issue, ForgeError> {
+        let (project, _) = project_and_repo(repo)?;
+        let mut ops = vec![json!({
+            "op": "add",
+            "path": "/fields/System.Title",
+            "value": issue.title,
+        })];
+        if !issue.body.is_empty() {
+            ops.push(json!({
+                "op": "add",
+                "path": "/fields/System.Description",
+                "value": issue.body,
+            }));
+        }
+        if !issue.labels.is_empty() {
+            ops.push(json!({
+                "op": "add",
+                "path": "/fields/System.Tags",
+                "value": issue.labels.join("; "),
+            }));
+        }
+        let created: RawWorkItem = self.rest.post_as(
+            &format!("/{project}/_apis/wit/workitems/$Issue?{API_VERSION}"),
+            &ops,
+            JSON_PATCH,
+        )?;
+        Ok(created.into_issue(&self.org_url, &project))
     }
 }
 
@@ -532,6 +684,8 @@ struct RawPull {
     title: String,
     #[serde(default)]
     description: Option<String>,
+    #[serde(default)]
+    merge_status: Option<String>,
     #[serde(default)]
     creation_date: String,
     #[serde(default)]

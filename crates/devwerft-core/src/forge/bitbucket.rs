@@ -11,12 +11,15 @@ use serde::{Deserialize, Serialize};
 
 use serde_json::{Value, json};
 
-use super::ci::{CiStatus, checked_sha};
+use super::ci::{CiCheck, CiState, checked_sha, log_id, number_after};
 use super::client::{Forge, checked_repo, encode_segment};
 use super::error::ForgeError;
 use super::http::HttpClient;
 use super::rest::Rest;
-use super::types::{ForgeRepo, ForgeUser, Issue, NewPullRequest, NewRelease, PrState, PullRequest};
+use super::types::{
+    ForgeRepo, ForgeUser, Issue, MergeMethod, NewPullRequest, NewRelease, PrComment, PrState,
+    PullRequest, PullRequestDetail,
+};
 
 pub(crate) const API_BASE: &str = "https://api.bitbucket.org/2.0";
 const PAGE_SIZE: u32 = 50;
@@ -99,15 +102,67 @@ impl<H: HttpClient> Forge for Bitbucket<'_, H> {
         Ok(raw.into_pull())
     }
 
-    fn ci_status(&self, repo: &str, sha: &str) -> Result<CiStatus, ForgeError> {
+    fn ci_checks(&self, repo: &str, sha: &str) -> Result<Vec<CiCheck>, ForgeError> {
         let repo = checked_repo(repo)?;
         let sha = checked_sha(sha)?;
         let page: Page<serde_json::Value> = self.rest.get(&format!(
             "/repositories/{repo}/commit/{sha}/statuses?pagelen=100"
         ))?;
-        Ok(CiStatus::summarize(page.values.iter().map(|s| {
-            (s["state"].as_str().unwrap_or(""), s["url"].as_str())
-        })))
+        Ok(page
+            .values
+            .iter()
+            .filter_map(|s| {
+                let url = s["url"].as_str();
+                // Bitbucket Pipelines verlinken auf …/results/<Build-Nummer>.
+                let log = url
+                    .filter(|u| u.contains("pipelines"))
+                    .and_then(|u| number_after(u, "/results/"))
+                    .map(|n| format!("pipeline:{n}"));
+                let name = s["name"].as_str().or(s["key"].as_str()).unwrap_or_default();
+                CiCheck::new(name, s["state"].as_str().unwrap_or(""), url, log)
+            })
+            .collect())
+    }
+
+    /// Protokolle aller fehlgeschlagenen Schritte einer Pipeline.
+    fn ci_log(&self, repo: &str, log: &str) -> Result<String, ForgeError> {
+        let repo = checked_repo(repo)?;
+        let build = log_id(log, "pipeline")?;
+        let pipelines: Page<serde_json::Value> = self.rest.get(&format!(
+            "/repositories/{repo}/pipelines?sort=-created_on&pagelen=100"
+        ))?;
+        let uuid = pipelines
+            .values
+            .iter()
+            .find(|p| p["build_number"].as_u64() == Some(build))
+            .and_then(|p| p["uuid"].as_str())
+            .ok_or(ForgeError::NotFound)?;
+        let uuid = braces(uuid)?;
+        let steps: Page<serde_json::Value> = self.rest.get(&format!(
+            "/repositories/{repo}/pipelines/{uuid}/steps?pagelen=100"
+        ))?;
+        let mut text = String::new();
+        for step in &steps.values {
+            let result = step
+                .pointer("/state/result/name")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or("");
+            if CiState::from_word(result) != Some(CiState::Failure) {
+                continue;
+            }
+            let Some(step_uuid) = step["uuid"].as_str() else {
+                continue;
+            };
+            let step_uuid = braces(step_uuid)?;
+            let log = self.rest.get_text(&format!(
+                "/repositories/{repo}/pipelines/{uuid}/steps/{step_uuid}/log"
+            ))?;
+            text.push_str(&format!(
+                "## {}\n{log}\n",
+                step["name"].as_str().unwrap_or("Schritt")
+            ));
+        }
+        Ok(text)
     }
 
     fn list_open_issues(&self, repo: &str) -> Result<Vec<Issue>, ForgeError> {
@@ -157,6 +212,65 @@ impl<H: HttpClient> Forge for Bitbucket<'_, H> {
             .and_then(Value::as_str)
             .map(str::to_string)
             .unwrap_or_else(|| format!("https://bitbucket.org/{repo}/src/{}", release.tag)))
+    }
+
+    fn get_pull_request_detail(
+        &self,
+        repo: &str,
+        number: u64,
+    ) -> Result<PullRequestDetail, ForgeError> {
+        let repo = checked_repo(repo)?;
+        let raw: RawPull = self
+            .rest
+            .get(&format!("/repositories/{repo}/pullrequests/{number}"))?;
+        let page: Page<Value> = self.rest.get(&format!(
+            "/repositories/{repo}/pullrequests/{number}/comments?pagelen={PAGE_SIZE}"
+        ))?;
+        let comments = page
+            .values
+            .into_iter()
+            .map(|c| PrComment {
+                id: c["id"].as_u64().map(|v| v.to_string()).unwrap_or_default(),
+                author: c
+                    .pointer("/user/nickname")
+                    .or_else(|| c.pointer("/user/display_name"))
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string(),
+                body: c
+                    .pointer("/content/raw")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string(),
+                created_at: c["created_on"].as_str().unwrap_or_default().to_string(),
+            })
+            .collect();
+        let body = raw.description.clone().unwrap_or_default();
+        Ok(PullRequestDetail {
+            pr: raw.into_pull(),
+            body,
+            mergeable: None,
+            comments,
+        })
+    }
+
+    fn merge_pull_request(
+        &self,
+        repo: &str,
+        number: u64,
+        method: MergeMethod,
+    ) -> Result<(), ForgeError> {
+        let repo = checked_repo(repo)?;
+        let strategy = match method {
+            MergeMethod::Merge => "merge_commit",
+            MergeMethod::Squash => "squash",
+            MergeMethod::Rebase => "fast_forward",
+        };
+        let _: Value = self.rest.post(
+            &format!("/repositories/{repo}/pullrequests/{number}/merge"),
+            &json!({ "merge_strategy": strategy }),
+        )?;
+        Ok(())
     }
 }
 
@@ -336,5 +450,18 @@ impl RawPull {
             base: self.destination.branch.name,
             html_url: self.links.html.href,
         }
+    }
+}
+
+/// UUIDs stehen bei Bitbucket in geschweiften Klammern, die in der Adresse
+/// kodiert sein müssen.
+fn braces(uuid: &str) -> Result<String, ForgeError> {
+    let inner = uuid.trim_start_matches('{').trim_end_matches('}');
+    if !inner.is_empty() && inner.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+        Ok(format!("%7B{inner}%7D"))
+    } else {
+        Err(ForgeError::InvalidResponse(format!(
+            "Ungültige UUID: {uuid}"
+        )))
     }
 }

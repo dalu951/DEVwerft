@@ -23,6 +23,12 @@ export default defineConfig(() => ({
     }),
   ],
 
+  // Nur Tests der Oberfläche; die Übungsprojekte der Modell-Evals
+  // (crates/…/evals/fixtures) bringen eigene node:test-Dateien mit.
+  test: {
+    include: ["src/**/*.{test,spec}.{js,ts}", "scripts/**/*.{test,spec}.{js,mjs,ts}"],
+  },
+
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
   // 1. prevent Vite from obscuring rust errors
