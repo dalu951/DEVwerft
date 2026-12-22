@@ -1,0 +1,400 @@
+//! Entscheidet, was als Nächstes passiert. Kennt weder Agent noch Git, nur die
+//! Mannschaft ([`Crew`]), und lässt sich deshalb vollständig ohne echte
+//! Werkzeuge testen.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use super::model::{Journey, LogKind, Need, Stage, Status, StuckTask, TaskRef, WaitReason};
+use super::picture::ProductPicture;
+use super::trouble::Trouble;
+use super::workshop::Built;
+use crate::ciwatch::FailedCheck;
+
+/// So oft wird eine Aufgabe versucht, bevor der Mensch gefragt wird. Andere
+/// Aufgaben laufen solange weiter.
+pub const MAX_ATTEMPTS: u32 = 3;
+/// Abstand der selbstständigen Pflege.
+pub const CARE_EVERY: i64 = 24 * 60 * 60;
+/// Ab so vielen neuen Aufgaben lohnt sich ein weiterer Feinschliff.
+const POLISH_FROM: usize = 3;
+const LIMIT_WAITS: [i64; 4] = [5, 15, 30, 60];
+const NETWORK_WAITS: [i64; 4] = [1, 5, 15, 30];
+
+/// Wer die Arbeit macht. Jede Methode lässt bei einem Fehler den Hauptstand
+/// unberührt.
+pub trait Crew {
+    /// Darf gerade gearbeitet werden (Budget)?
+    fn allowance(&mut self) -> Result<(), Trouble>;
+    /// Bringt das Projekt auf den Hauptstand, Angefangenes bleibt gesichert.
+    /// `true`, wenn dabei eigene Änderungen des Menschen gesichert wurden.
+    fn settle(&mut self, journey: &Journey) -> Result<bool, Trouble>;
+    fn picture(&mut self, journey: &Journey) -> Result<ProductPicture, Trouble>;
+    /// Plant das Produkt oder einen Wunsch ein, gibt die Zahl der Aufgaben zurück.
+    fn plan(&mut self, journey: &Journey, wish: Option<&str>) -> Result<usize, Trouble>;
+    fn next_task(&mut self) -> Result<Option<TaskRef>, Trouble>;
+    /// Baut, prüft und übernimmt eine Aufgabe.
+    fn build(
+        &mut self,
+        journey: &Journey,
+        task: &TaskRef,
+        hint: Option<&str>,
+    ) -> Result<Built, Trouble>;
+    /// Stellt eine gescheiterte Aufgabe zurück.
+    fn park(&mut self, task: &TaskRef, reason: &str) -> Result<(), Trouble>;
+    fn parked(&mut self) -> Result<Vec<StuckTask>, Trouble>;
+    /// Endkontrolle des ganzen Produkts. Leer heißt: alles in Ordnung.
+    fn inspect(&mut self) -> Result<Vec<Problem>, Trouble>;
+    fn repair(&mut self, journey: &Journey, problems: &[FailedCheck]) -> Result<Built, Trouble>;
+    /// Sucht nach Schwächen und plant ihre Behebung ein.
+    fn polish(&mut self, journey: &Journey) -> Result<usize, Trouble>;
+    /// Aktualisiert Bausteine, `None` wenn alles aktuell ist.
+    fn update(&mut self, journey: &Journey) -> Result<Option<Built>, Trouble>;
+}
+
+/// Was die Endkontrolle beanstandet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Problem {
+    pub check: FailedCheck,
+    /// Hält das Produkt auf. Eine Schwachstelle in einem fremden Baustein, die
+    /// sich noch nicht beheben lässt, tut das nicht; sie wird offen genannt.
+    pub blocking: bool,
+}
+
+impl Problem {
+    pub fn blocking(name: impl Into<String>, excerpt: impl Into<String>) -> Self {
+        Self {
+            check: FailedCheck {
+                name: name.into(),
+                url: None,
+                excerpt: Some(excerpt.into()),
+            },
+            blocking: true,
+        }
+    }
+}
+
+enum Next {
+    Continue,
+    Stop,
+}
+
+pub fn care_due(journey: &Journey, now: i64) -> bool {
+    journey.stage == Stage::Live && now - journey.last_care >= CARE_EVERY
+}
+
+/// Soll der Hintergrund diesen Weg jetzt starten?
+pub fn should_run(journey: &Journey, now: i64) -> bool {
+    match &journey.status {
+        Status::Working => true,
+        Status::Waiting { until, .. } => *until <= now,
+        Status::Idle => {
+            care_due(journey, now) || !journey.wishes.is_empty() || !journey.inbox.is_empty()
+        }
+        Status::Paused | Status::NeedsYou { .. } => false,
+    }
+}
+
+/// Arbeitet, bis das Produkt fertig ist, der Mensch gebraucht wird oder
+/// jemand anhält. `sync` speichert den Stand und holt neue Wünsche.
+pub fn drive(
+    journey: &mut Journey,
+    crew: &mut dyn Crew,
+    cancel: &AtomicBool,
+    clock: &dyn Fn() -> i64,
+    sync: &mut dyn FnMut(&mut Journey),
+) {
+    journey.status = Status::Working;
+    loop {
+        sync(journey);
+        let result = if cancel.load(Ordering::Relaxed) {
+            Err(Trouble::Cancelled)
+        } else {
+            step(journey, crew, clock)
+        };
+        match result {
+            Ok(Next::Continue) => {
+                journey.waits = 0;
+                continue;
+            }
+            Ok(Next::Stop) => {
+                journey.waits = 0;
+            }
+            Err(trouble) => {
+                if !halt(journey, crew, trouble, clock()) {
+                    continue;
+                }
+            }
+        }
+        sync(journey);
+        // Ein Wunsch, der genau beim Fertigwerden kam, geht gleich weiter.
+        if journey.status == Status::Idle && !journey.wishes.is_empty() {
+            journey.status = Status::Working;
+            continue;
+        }
+        return;
+    }
+}
+
+/// Ordnet eine Störung ein. `false` heißt: gleich noch einmal versuchen.
+fn halt(journey: &mut Journey, crew: &mut dyn Crew, trouble: Trouble, now: i64) -> bool {
+    let need = |need| Status::NeedsYou { need };
+    let wait = |journey: &mut Journey, steps: &[i64; 4], reason| {
+        let minutes = steps[(journey.waits as usize).min(steps.len() - 1)];
+        journey.waits += 1;
+        journey.status = Status::Waiting {
+            until: now + minutes * 60,
+            reason,
+        };
+    };
+    // Aufräumen, damit das Projekt auch im Stillstand auf dem geprüften Stand
+    // steht. Klappt das nicht, holt es der nächste Start nach.
+    match &trouble {
+        Trouble::Secrets(_) | Trouble::Failed(_) => {}
+        _ => {
+            let _ = crew.settle(journey);
+        }
+    }
+    match trouble {
+        Trouble::Cancelled => {
+            journey.status = Status::Paused;
+            journey.note(now, LogKind::Paused, "");
+        }
+        Trouble::Limit(message) => {
+            if journey.waits == 0 {
+                journey.note(now, LogKind::Waiting, message);
+            }
+            wait(journey, &LIMIT_WAITS, WaitReason::Limit);
+        }
+        Trouble::Network(message) => {
+            if journey.waits == 0 {
+                journey.note(now, LogKind::Waiting, message);
+            }
+            wait(journey, &NETWORK_WAITS, WaitReason::Network);
+        }
+        Trouble::Agent(message) => journey.status = need(Need::Agent { message }),
+        Trouble::Budget(message) => journey.status = need(Need::Budget { message }),
+        Trouble::Secrets(files) => journey.status = need(Need::Secrets { files }),
+        Trouble::Failed(message) => {
+            journey.failures += 1;
+            if journey.failures < MAX_ATTEMPTS {
+                return false;
+            }
+            journey.status = need(Need::Problem { message });
+        }
+    }
+    true
+}
+
+fn step(
+    journey: &mut Journey,
+    crew: &mut dyn Crew,
+    clock: &dyn Fn() -> i64,
+) -> Result<Next, Trouble> {
+    if journey.stage == Stage::Confirm {
+        journey.status = Status::NeedsYou {
+            need: Need::Confirm,
+        };
+        return Ok(Next::Stop);
+    }
+    crew.allowance()?;
+    if crew.settle(journey)? {
+        journey.note(clock(), LogKind::OwnChangesSaved, "");
+    }
+
+    // Wünsche gehen vor, sobald die erste Planung steht.
+    if matches!(journey.stage, Stage::Build | Stage::Check | Stage::Live)
+        && let Some(wish) = journey.wishes.first().cloned()
+    {
+        let tasks = crew.plan(journey, Some(&wish))?;
+        journey.wishes.remove(0);
+        journey.failures = 0;
+        journey.stage = Stage::Build;
+        journey.polished = journey.polished && tasks < POLISH_FROM;
+        journey.note(clock(), LogKind::WishPlanned, wish);
+        return Ok(Next::Continue);
+    }
+
+    match journey.stage {
+        Stage::Confirm => unreachable!("oben behandelt"),
+        Stage::Picture => {
+            let picture = crew.picture(journey)?;
+            journey.failures = 0;
+            journey.note(clock(), LogKind::PictureReady, picture.title.clone());
+            if journey.trust {
+                journey.confirm(picture, clock());
+            } else {
+                journey.picture = Some(picture);
+                journey.stage = Stage::Confirm;
+            }
+        }
+        Stage::Plan => {
+            let tasks = crew.plan(journey, None)?;
+            journey.failures = 0;
+            journey.stage = Stage::Build;
+            journey.note(clock(), LogKind::Planned, tasks.to_string());
+        }
+        Stage::Build => return build(journey, crew, clock),
+        Stage::Check => return check(journey, crew, clock),
+        Stage::Live => {
+            if !care_due(journey, clock()) {
+                journey.status = Status::Idle;
+                return Ok(Next::Stop);
+            }
+            match crew.update(journey) {
+                Ok(Some(built)) => {
+                    let now = clock();
+                    journey.savepoint(now, &built.commit, &built.summary);
+                    journey.note(now, LogKind::CareUpdated, built.summary);
+                }
+                Ok(None) => {}
+                // Ein Update, das etwas kaputt macht, wird nicht übernommen.
+                Err(Trouble::Failed(reason)) => {
+                    journey.note(clock(), LogKind::CareSkipped, reason);
+                }
+                Err(other) => return Err(other),
+            }
+            journey.last_care = clock();
+            journey.repairs = 0;
+            journey.polished = true;
+            journey.stage = Stage::Check;
+        }
+    }
+    Ok(Next::Continue)
+}
+
+fn build(
+    journey: &mut Journey,
+    crew: &mut dyn Crew,
+    clock: &dyn Fn() -> i64,
+) -> Result<Next, Trouble> {
+    let Some(task) = crew.next_task()? else {
+        let tasks = crew.parked()?;
+        if tasks.is_empty() {
+            journey.stage = Stage::Check;
+            journey.repairs = 0;
+            return Ok(Next::Continue);
+        }
+        journey.status = Status::NeedsYou {
+            need: Need::Stuck { tasks },
+        };
+        return Ok(Next::Stop);
+    };
+    let hint = journey.hints.get(&task.id).cloned();
+    match crew.build(journey, &task, hint.as_deref()) {
+        Ok(built) => {
+            let now = clock();
+            journey.attempts.remove(&task.id);
+            journey.hints.remove(&task.id);
+            journey.failures = 0;
+            journey.savepoint(now, &built.commit, &task.title);
+            journey.note(now, LogKind::TaskDone, task.title);
+        }
+        Err(Trouble::Failed(reason)) => {
+            let tries = journey.attempts.entry(task.id.clone()).or_default();
+            *tries += 1;
+            if *tries < MAX_ATTEMPTS {
+                journey.hints.insert(
+                    task.id.clone(),
+                    format!(
+                        "A previous attempt at this task was discarded because: {reason}\n\
+                         Choose a simpler approach this time."
+                    ),
+                );
+                journey.note(clock(), LogKind::TaskRetry, task.title);
+            } else {
+                crew.settle(journey)?;
+                crew.park(&task, &reason)?;
+                journey.attempts.remove(&task.id);
+                journey.note(clock(), LogKind::TaskStuck, task.title);
+            }
+        }
+        Err(other) => return Err(other),
+    }
+    Ok(Next::Continue)
+}
+
+fn check(
+    journey: &mut Journey,
+    crew: &mut dyn Crew,
+    clock: &dyn Fn() -> i64,
+) -> Result<Next, Trouble> {
+    let found = crew.inspect()?;
+    let names = |list: &[Problem]| {
+        let mut names: Vec<String> = list.iter().map(|p| p.check.name.clone()).collect();
+        names.dedup();
+        names
+    };
+    journey
+        .known
+        .retain(|k| found.iter().any(|p| p.check.name == *k));
+    // Bekannte, vergeblich behandelte Schwachstellen kosten nicht jeden Tag
+    // neue Versuche. Neue Updates holt die Pflege trotzdem.
+    let problems: Vec<Problem> = found
+        .into_iter()
+        .filter(|p| p.blocking || !journey.known.contains(&p.check.name))
+        .collect();
+    if !problems.is_empty() {
+        let list = names(&problems);
+        if journey.repairs < MAX_ATTEMPTS {
+            journey.repairs += 1;
+            let checks: Vec<FailedCheck> = problems.into_iter().map(|p| p.check).collect();
+            match crew.repair(journey, &checks) {
+                Ok(built) => {
+                    let now = clock();
+                    journey.savepoint(now, &built.commit, &built.summary);
+                    journey.note(now, LogKind::Repaired, list.join(", "));
+                }
+                // Zählt als Versuch; die nächste Runde prüft erneut.
+                Err(Trouble::Failed(_)) => {}
+                Err(other) => return Err(other),
+            }
+            return Ok(Next::Continue);
+        }
+        if problems.iter().any(|p| p.blocking) {
+            journey.status = Status::NeedsYou {
+                need: Need::Problem {
+                    message: list.join(", "),
+                },
+            };
+            return Ok(Next::Stop);
+        }
+        journey.note(clock(), LogKind::OpenIssue, list.join(", "));
+        journey.known.extend(list);
+    }
+    if !journey.polished {
+        let tasks = crew.polish(journey)?;
+        journey.polished = true;
+        journey.failures = 0;
+        if tasks > 0 {
+            journey.stage = Stage::Build;
+            journey.note(clock(), LogKind::Polishing, tasks.to_string());
+            return Ok(Next::Continue);
+        }
+    }
+    let now = clock();
+    let caring = journey.released
+        && journey
+            .log
+            .iter()
+            .take_while(|e| e.at >= journey.last_care)
+            .all(|e| e.kind != LogKind::TaskDone);
+    if caring {
+        // Nicht jeden Tag eine neue Zeile „alles in Ordnung“.
+        if journey
+            .log
+            .first()
+            .is_some_and(|e| e.kind == LogKind::CareOk)
+        {
+            journey.log.remove(0);
+        }
+        journey.note(now, LogKind::CareOk, "");
+    } else {
+        journey.note(now, LogKind::Finished, journey.name.clone());
+        journey.last_care = now;
+    }
+    journey.released = true;
+    journey.failures = 0;
+    journey.stage = Stage::Live;
+    journey.status = Status::Idle;
+    Ok(Next::Stop)
+}

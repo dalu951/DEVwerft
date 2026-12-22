@@ -136,7 +136,7 @@ pub fn parse_report(text: &str) -> Result<ResearchReport, String> {
     Err(last_err)
 }
 
-fn fenced_blocks(text: &str) -> Vec<String> {
+pub(crate) fn fenced_blocks(text: &str) -> Vec<String> {
     let mut blocks = Vec::new();
     let mut rest = text;
     while let Some(start) = rest.find("```") {
@@ -156,7 +156,7 @@ fn fenced_blocks(text: &str) -> Vec<String> {
 }
 
 /// Erstes ausgeglichenes `{…}` (beachtet Zeichenketten).
-fn first_object(text: &str) -> Option<String> {
+pub(crate) fn first_object(text: &str) -> Option<String> {
     let start = text.find('{')?;
     let mut depth = 0usize;
     let mut in_str = false;

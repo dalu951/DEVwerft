@@ -1,0 +1,333 @@
+<script lang="ts">
+  import Dialog from "#lib/components/Dialog.svelte";
+  import NeedCard from "#lib/components/journey/NeedCard.svelte";
+  import PictureCard from "#lib/components/journey/PictureCard.svelte";
+  import { ago } from "#lib/ideas";
+  import { i18n, t } from "#lib/i18n/index.svelte";
+  import {
+    STATIONS,
+    headline,
+    journeyApi,
+    logText,
+    nowText,
+    progress,
+    runningProduct,
+    startScript,
+    station,
+    type JourneyState,
+    type Savepoint,
+  } from "#lib/journey";
+  import type { Section } from "#lib/projects.svelte";
+  import { terminalApi } from "#lib/terminal";
+
+  let {
+    view = $bindable(),
+    path,
+    onNavigate,
+  }: {
+    view: JourneyState | null;
+    path: string;
+    onNavigate: (section: Section | "Einrichtung") => void;
+  } = $props();
+
+  let busy = $state(false);
+  let pausing = $state(false);
+  let opening = $state(false);
+  let error = $state<string | null>(null);
+  let hint = $state<string | null>(null);
+  let wish = $state("");
+  let back = $state<Savepoint | null>(null);
+  let stopping = $state(false);
+
+  // Rust-Stand und Oberfläche teilen sich `view`; nach dem Beenden ist es leer.
+  const j = $derived(view!.journey);
+  const at = $derived(station(j.stage));
+  const p = $derived(progress(view!.steps));
+  const status = $derived(j.status);
+  const working = $derived(status.state === "working" || view!.running);
+  const waitingWishes = $derived([...j.wishes, ...j.inbox]);
+  const subline = $derived.by(() => {
+    switch (status.state) {
+      case "working":
+        return t("journey.sub.working");
+      case "idle":
+        return t("journey.sub.ready");
+      case "paused":
+        return t("journey.sub.paused");
+      case "waiting":
+        return t(`journey.sub.waiting.${status.reason}`, {
+          time: new Date(status.until * 1000).toLocaleTimeString(i18n.locale, { hour: "2-digit", minute: "2-digit" }),
+        });
+      default:
+        return null;
+    }
+  });
+
+  $effect(() => {
+    if (!view?.running) pausing = false;
+  });
+
+  async function act(work: () => Promise<JourneyState | null>): Promise<boolean> {
+    busy = true;
+    error = null;
+    try {
+      const next = await work();
+      if (next) view = next;
+      return true;
+    } catch (err) {
+      error = String(err);
+      return false;
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function pause() {
+    pausing = true;
+    if (!(await act(() => journeyApi.pause(path)))) pausing = false;
+  }
+
+  async function sendWish(event: SubmitEvent) {
+    event.preventDefault();
+    if (await act(() => journeyApi.wish(path, wish))) wish = "";
+  }
+
+  async function restore() {
+    const target = back;
+    back = null;
+    if (target) await act(() => journeyApi.restore(path, target.commit));
+  }
+
+  async function remove() {
+    stopping = false;
+    error = null;
+    try {
+      await journeyApi.remove(path);
+      view = null;
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
+  /** Zeigt das Produkt, ohne dass jemand wissen muss, wie es gestartet wird. */
+  async function openProduct() {
+    opening = true;
+    hint = null;
+    error = null;
+    try {
+      const running = runningProduct(await terminalApi.list(path));
+      if (running?.url) return await terminalApi.openInBrowser(running.url);
+      const script = startScript(await terminalApi.scripts(path));
+      if (!running && !script) {
+        if (!(await journeyApi.openPage(path))) hint = t("journey.openHow");
+        return;
+      }
+      if (!running && script) await terminalApi.open(path, script.id, 100, 30, () => {});
+      for (let i = 0; i < 60; i++) {
+        await new Promise((done) => setTimeout(done, 500));
+        const now = runningProduct(await terminalApi.list(path));
+        if (now?.url) return await terminalApi.openInBrowser(now.url);
+        if (!now) break;
+      }
+      hint = t("journey.openSlow");
+    } catch (err) {
+      error = String(err);
+    } finally {
+      opening = false;
+    }
+  }
+</script>
+
+<section class="product">
+  <ol class="stations" aria-label={t("journey.stations")}>
+    {#each STATIONS as s, i (s)}
+      <li class:done={i < at || status.state === "idle"} class:now={i === at && status.state !== "idle"} aria-current={i === at ? "step" : undefined}>
+        <span class="dot" aria-hidden="true">{i < at || status.state === "idle" ? "✓" : i + 1}</span>{t(`journey.station.${s}`)}
+      </li>
+    {/each}
+  </ol>
+
+  <div class="head">
+    <div>
+      <h1>{headline(view!)}</h1>
+      {#if subline}<p class="ui-muted sub">{subline}</p>{/if}
+    </div>
+    <div class="actions">
+      {#if j.released || p.done > 0}
+        <button class="ui-btn" class:primary={status.state === "idle"} onclick={openProduct} disabled={opening}>
+          {t(opening ? "journey.opening" : "journey.open")}
+        </button>
+      {/if}
+      {#if working || status.state === "waiting"}
+        <button class="ui-btn" onclick={pause} disabled={busy || pausing}>{t(pausing ? "journey.pausing" : "journey.pause")}</button>
+      {:else if status.state === "paused"}
+        <button class="ui-btn primary" onclick={() => act(() => journeyApi.resume(path))} disabled={busy}>{t("journey.resume")}</button>
+      {/if}
+    </div>
+  </div>
+
+  {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+  {#if hint}<div class="notice info" role="status">{hint}</div>{/if}
+
+  {#if status.state === "needs-you"}
+    {#if status.need === "confirm" && j.picture}
+      <PictureCard
+        picture={j.picture}
+        {busy}
+        onConfirm={(picture) => act(() => journeyApi.confirm(path, picture))}
+        onRevise={(text) => act(() => journeyApi.revise(path, text))}
+      />
+    {:else}
+      <NeedCard
+        need={status}
+        {busy}
+        onRetry={(tip) => act(() => journeyApi.retry(path, tip))}
+        onSkip={() => act(() => journeyApi.skip(path))}
+        onContinue={() => act(() => journeyApi.resume(path))}
+        onSetup={() => onNavigate("Einrichtung")}
+      />
+    {/if}
+  {:else if working}
+    <div class="ui-card now" aria-live="polite">
+      <span class="pulse" aria-hidden="true"></span>
+      <div class="grow">
+        {#if view!.live.task}<strong>{view!.live.task.title}</strong>{/if}
+        <span class:ui-muted={!!view!.live.task}>{nowText(view!)}</span>
+      </div>
+    </div>
+  {/if}
+
+  {#if view!.steps.length}
+    <div class="ui-card">
+      <div class="bar-head"><h2>{t("journey.steps")}</h2><span class="ui-muted">{t("journey.progress", { done: p.done, total: p.total })}</span></div>
+      <div class="bar" role="progressbar" aria-valuenow={p.percent} aria-valuemin="0" aria-valuemax="100" aria-label={t("journey.steps")}>
+        <span style:width="{p.percent}%"></span>
+      </div>
+      <ul class="steps">
+        {#each view!.steps as step (step.id)}
+          {@const state = view!.live.task?.id === step.id ? "in_progress" : step.status}
+          <li class="step-{state}">
+            <span class="mark" aria-hidden="true">{state === "done" ? "✓" : state === "in_progress" ? "●" : state === "blocked" ? "!" : "○"}</span>
+            <span class="grow">{step.title}</span>
+            <span class="ui-muted small">{t(`journey.step.${state}`)}</span>
+          </li>
+        {/each}
+      </ul>
+    </div>
+  {/if}
+
+  {#if at >= 2}
+    <form class="ui-card" onsubmit={sendWish}>
+      <h2><label for="journey-wish">{t("journey.wish.title")}</label></h2>
+      <div class="wish">
+        <textarea id="journey-wish" rows="2" bind:value={wish} placeholder={t("journey.wish.placeholder")}></textarea>
+        <button class="ui-btn primary" disabled={busy || !wish.trim()}>{t("journey.wish.send")}</button>
+      </div>
+      {#if waitingWishes.length}
+        <ul class="wishes">
+          {#each waitingWishes as w, i (i)}<li><span class="ui-badge ui-neutral">{t("journey.wish.waiting")}</span> {w}</li>{/each}
+        </ul>
+      {/if}
+    </form>
+  {/if}
+
+  <div class="ui-card">
+    <h2>{t("journey.log.title")}</h2>
+    <ul class="history">
+      {#each j.log.slice(0, 8) as entry, i (`${entry.at}-${j.log.length - i}`)}
+        <li><span class="grow">{logText(entry)}</span><span class="ui-muted small">{ago(entry.at)}</span></li>
+      {/each}
+    </ul>
+  </div>
+
+  <details class="ui-card">
+    <summary>{t("journey.details")}</summary>
+    {#if j.savepoints.length}
+      <h2>{t("journey.saved.title")}</h2>
+      <p class="ui-muted small">{t("journey.saved.hint")}{#if view!.running} {t("journey.saved.busy")}{/if}</p>
+      <ul class="history">
+        {#each j.savepoints as s, i (s.commit)}
+          <li>
+            <span class="grow">{s.label} <span class="ui-muted small">{ago(s.at)}</span></span>
+            {#if i === 0}
+              <span class="ui-badge ui-ok">{t("journey.saved.current")}</span>
+            {:else}
+              <button class="ui-btn" onclick={() => (back = s)} disabled={busy || view!.running}>{t("journey.saved.back")}</button>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    <dl>
+      <dt>{t("journey.folder")}</dt><dd>{path}</dd>
+      <dt>{t("journey.new.idea")}</dt><dd class="idea">{j.idea}</dd>
+    </dl>
+    <div class="end">
+      <p class="ui-muted small">{t("journey.stopHint")}</p>
+      <button class="ui-btn" onclick={() => (stopping = true)} disabled={busy || view!.running}>{t("journey.stop")}</button>
+    </div>
+  </details>
+</section>
+
+<Dialog open={back !== null} label={t("journey.saved.ask", { name: back?.label ?? "" })} onClose={() => (back = null)}>
+  <h2>{t("journey.saved.ask", { name: back?.label ?? "" })}</h2>
+  <p>{t("journey.saved.askText")}</p>
+  <div class="actions">
+    <button class="ui-btn primary" onclick={restore}>{t("journey.saved.back")}</button>
+    <button class="ui-btn" onclick={() => (back = null)}>{t("journey.cancel")}</button>
+  </div>
+</Dialog>
+
+<Dialog open={stopping} label={t("journey.stopAsk")} onClose={() => (stopping = false)}>
+  <h2>{t("journey.stopAsk")}</h2>
+  <p>{t("journey.stopHint")}</p>
+  <div class="actions">
+    <button class="ui-btn danger" onclick={remove}>{t("journey.stop")}</button>
+    <button class="ui-btn" onclick={() => (stopping = false)}>{t("journey.cancel")}</button>
+  </div>
+</Dialog>
+
+<style>
+  .product { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+  .stations { list-style: none; display: flex; gap: 6px; margin: 0 0 8px; padding: 0; }
+  .stations li { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 13px; color: var(--text-muted); position: relative; }
+  .stations li + li::before { content: ""; position: absolute; top: 14px; right: calc(50% + 20px); width: calc(100% - 34px); height: 2px; background: var(--border); }
+  .stations li.done + li::before { background: var(--ok-fg); }
+  .dot { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--neutral-bg); color: var(--neutral-fg); font-weight: 600; box-sizing: border-box; }
+  .done .dot { background: var(--ok-bg); color: var(--ok-fg); }
+  .now .dot { background: var(--primary-bg); color: var(--primary-fg); }
+  .stations .now { color: var(--text); font-weight: 600; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+  h1 { font-size: 26px; margin: 0; }
+  h2 { font-size: 15px; margin: 0; }
+  .sub { margin: 6px 0 0; line-height: 1.6; max-width: 520px; }
+  .actions { display: flex; gap: 8px; flex-shrink: 0; }
+  .notice { margin: 0; }
+  .notice.info { background: var(--accent-soft); }
+  .ui-card.now { display: flex; align-items: center; gap: 16px; }
+  .now .grow { display: flex; flex-direction: column; gap: 3px; }
+  .grow { flex: 1; min-width: 0; }
+  .pulse { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 50% { opacity: 0.25; } }
+  .bar-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .bar { height: 8px; border-radius: 999px; background: var(--neutral-bg); margin: 12px 0 14px; overflow: hidden; }
+  .bar span { display: block; height: 100%; background: var(--ok-fg); border-radius: 999px; transition: width 0.4s; }
+  .steps, .history, .wishes { list-style: none; margin: 0; padding: 0; }
+  .steps li, .history li { display: flex; gap: 12px; align-items: center; padding: 7px 0; }
+  .steps .mark { width: 16px; text-align: center; color: var(--text-subtle); }
+  .steps .step-done .mark { color: var(--ok-fg); }
+  .steps .step-in_progress { font-weight: 500; }
+  .steps .step-in_progress .mark { color: var(--accent); }
+  .steps .step-blocked .mark { color: var(--err-fg); font-weight: 700; }
+  .small { font-size: 12px; white-space: nowrap; }
+  p.small { white-space: normal; line-height: 1.5; }
+  .history { margin-top: 8px; }
+  .wish { display: flex; gap: 10px; align-items: flex-end; margin-top: 10px; }
+  .wishes { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+  summary { cursor: pointer; font-weight: 500; }
+  details h2 { margin-top: 18px; }
+  dd { overflow-wrap: anywhere; }
+  .idea { white-space: pre-wrap; }
+  .end { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 18px; }
+  @media (max-width: 820px) { .head { flex-direction: column; } }
+</style>

@@ -11,6 +11,7 @@ pub mod git_sync;
 pub mod history;
 pub mod hunks;
 pub mod ideas;
+pub mod journey;
 pub mod learn;
 pub mod link;
 pub mod mcp;

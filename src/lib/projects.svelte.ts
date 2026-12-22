@@ -99,7 +99,7 @@ export interface RemoteOverview {
 
 export interface RunningAgent {
   key: string;
-  kind: "session" | "flow" | "ci-fix" | "review" | "ideas" | "roadmap";
+  kind: "session" | "flow" | "ci-fix" | "review" | "ideas" | "roadmap" | "journey";
   workdir: string;
   task: string;
   started: number;
@@ -224,7 +224,7 @@ export function since(seconds: number, now = Date.now() / 1000): string {
 }
 
 /** Bereiche, in die die Startseite verlinkt. */
-export type Section = "Sitzungen" | "Prüfen" | "Dateien" | "Roadmap" | "Ideen" | "Git" | "Terminal" | "Dienste" | "Repo-Pflege";
+export type Section = "Mein Produkt" | "Sitzungen" | "Prüfen" | "Dateien" | "Roadmap" | "Ideen" | "Git" | "Terminal" | "Dienste" | "Repo-Pflege";
 
 export const ciLabel: Record<CiState, string> = {
   get success() {

@@ -13,14 +13,21 @@
   import type { TriageItem } from "#lib/care";
   import type { Command } from "#lib/commands";
   import { LOCALES, i18n, t, tIn, type MessageKey } from "#lib/i18n/index.svelte";
+  import { prefs } from "#lib/prefs.svelte";
   import { theme, type ThemeMode } from "#lib/theme.svelte";
 
   // Bereiche, die auf dem gewählten Projekt arbeiten, und solche für alle Projekte.
-  const projectSections = ["Übersicht", "Sitzungen", "Prüfen", "Dateien", "Roadmap", "Ideen", "Git", "Terminal", "Repo-Pflege", "Gelernt"] as const;
+  const projectSections = ["Mein Produkt", "Übersicht", "Sitzungen", "Prüfen", "Dateien", "Roadmap", "Ideen", "Git", "Terminal", "Repo-Pflege", "Gelernt"] as const;
   const globalSections = ["Neues Projekt", "Skills", "MCP-Server", "Dienste", "Modelle", "Handy", "Einrichtung"] as const;
   type Section = (typeof projectSections)[number] | (typeof globalSections)[number];
-  const needsProject = (s: Section) => (projectSections as readonly string[]).includes(s);
+  // Einsteiger sehen nur, was sie brauchen (ADR-0039). Alles andere bleibt einen
+  // Klick und die Befehlspalette entfernt.
+  const simpleSections: readonly Section[] = ["Mein Produkt", "Übersicht", "Einrichtung"];
+  const visible = (s: Section) => !prefs.simple || simpleSections.includes(s) || s === active;
+  // „Mein Produkt“ beginnt mit der Idee, ein Projekt entsteht erst daraus.
+  const needsProject = (s: Section) => s !== "Mein Produkt" && (projectSections as readonly string[]).includes(s);
   const sectionLabel: Record<Section, MessageKey> = {
+    "Mein Produkt": "nav.product",
     Übersicht: "nav.overview",
     Sitzungen: "nav.sessions",
     Dateien: "nav.files",
@@ -52,7 +59,7 @@
     }
   }
 
-  let active = $state<Section>(sectionFromHash() ?? "Übersicht");
+  let active = $state<Section>(sectionFromHash() ?? (prefs.simple ? "Mein Produkt" : "Übersicht"));
   let agents = $state<RunningAgent[]>([]);
   let backendFailures = 0;
   let backendOffline = $state(false);
@@ -120,7 +127,7 @@
   function paletteCommands(): Command[] {
     const other = i18n.locale === "de" ? "en" : "de";
     const goto = t("palette.group.goto");
-    const sections = [...(project ? projectSections : (["Übersicht"] as const)), ...globalSections];
+    const sections = [...(project ? projectSections : (["Mein Produkt", "Übersicht"] as const)), ...globalSections];
     const commands: Command[] = sections.map((s) => ({
       id: `goto:${s}`,
       title: t(sectionLabel[s]),
@@ -156,6 +163,13 @@
         run: () => (active = "Neues Projekt"),
       },
     );
+    commands.push({
+      id: "simple",
+      title: t(prefs.simple ? "nav.allTools" : "nav.simple"),
+      group: t("palette.group.settings"),
+      keywords: [tIn(other, prefs.simple ? "nav.allTools" : "nav.simple")],
+      run: () => prefs.setSimple(!prefs.simple),
+    });
     commands.push({
       id: "onboarding",
       title: t("onboarding.restart"),
@@ -212,17 +226,18 @@
   <nav aria-label={t("nav.label")}>
     <div class="brand"><img src="/favicon.svg" alt="" width="22" height="22" />DEVwerft</div>
     <ProjectSwitcher agents={agents} onNewProject={() => (active = "Neues Projekt")} onShowAll={() => (showAllProjects = true)} />
-    {#each projectSections as section}
-      <button class:active={active === section} onclick={() => (active = section)} disabled={!project && section !== "Übersicht"}>
+    {#each projectSections.filter(visible) as section (section)}
+      <button class:active={active === section} onclick={() => (active = section)} disabled={!project && section !== "Übersicht" && section !== "Mein Produkt"}>
         {t(sectionLabel[section])}
         {#if section === "Dateien" && project && editors.dirtyCount(project.path)}<span class="count unsaved" title={t("nav.unsavedFiles")}>{editors.dirtyCount(project.path)}</span>{/if}
         {#if section === "Sitzungen" && projectAgents.length}<span class="count" title={t("nav.agentsRunning")}>{projectAgents.length}</span>{/if}
       </button>
     {/each}
     <div class="nav-group">{t("nav.general")}</div>
-    {#each globalSections as section}
+    {#each globalSections.filter(visible) as section (section)}
       <button class:active={active === section} onclick={() => (active = section)}>{t(sectionLabel[section])}</button>
     {/each}
+    <button class="view-btn" onclick={() => prefs.setSimple(!prefs.simple)}>{t(prefs.simple ? "nav.allTools" : "nav.simple")}</button>
     <button class="palette-btn" onclick={() => palette?.show()}>
       {t("palette.open")}<kbd>{isMac ? "⌘K" : `${t("palette.ctrl")} K`}</kbd>
     </button>
@@ -239,7 +254,8 @@
           <h1>{t("welcome.title")}</h1>
           <p class="muted">{t("welcome.text")}</p>
           <div class="welcome-actions">
-            <button class="primary" onclick={addFolder}>{t("welcome.addFolder")}</button>
+            <button class="primary" onclick={() => (active = "Mein Produkt")}>{t("welcome.idea")}</button>
+            <button class="secondary" onclick={addFolder}>{t("welcome.addFolder")}</button>
             <button class="secondary" onclick={() => (active = "Neues Projekt")}>{t("welcome.newProject")}</button>
           </div>
         </section>
@@ -309,6 +325,14 @@
           </LazyView>
         {/if}
       {/key}
+    {:else if active === "Mein Produkt"}
+      {#if workspace.loaded}
+        {#key project?.id}
+          <LazyView name="JourneyView" load={() => import("#lib/components/JourneyView.svelte").then((m) => m.default)}>
+            {#snippet children(Comp)}<Comp {project} onNavigate={(s) => (active = s)} />{/snippet}
+          </LazyView>
+        {/key}
+      {/if}
     {:else if active === "Neues Projekt"}
       <LazyView name="NewProject" load={() => import("#lib/components/NewProject.svelte").then((m) => m.default)}>
         {#snippet children(Comp)}<Comp onStartSession={startSession} onCreated={addCreated} onOpenSection={openCreatedSection} />{/snippet}
@@ -358,9 +382,10 @@
   .count { font-size: 11px; font-weight: 600; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: #16a34a; color: #fff; display: grid; place-items: center; }
   .count.unsaved { background: #2563eb; }
   main.wide { padding: 0; max-width: none; }
+  .view-btn { margin-top: 14px; color: var(--text-muted); }
   .palette-btn { margin-top: 14px; color: #71717a; }
   kbd { font: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 5px; color: var(--text-muted); }
   .welcome { max-width: 560px; margin: 40px auto; }
   .welcome h1 { margin: 16px 0 8px; }
-  .welcome-actions { display: flex; gap: 10px; justify-content: center; margin-top: 20px; }
+  .welcome-actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 20px; }
 </style>

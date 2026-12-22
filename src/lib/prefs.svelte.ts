@@ -4,6 +4,9 @@ export const PARENT_KEY = "devwerft.projectParent";
 export const DEFAULT_AGENT_KEY = "devwerft.prefs.agent";
 export const DEFAULT_AUTONOMY_KEY = "devwerft.prefs.autonomy";
 
+/** Reduzierte Seitenleiste für Einsteiger (ADR-0039). */
+export const SIMPLE_KEY = "devwerft.simple";
+
 export type DefaultAutonomy = "careful" | "autonomous";
 
 const AGENTS: readonly HarnessKind[] = ["claude", "codex", "kimi", "opencode", "gemini", "qwen"];
@@ -23,6 +26,13 @@ class PrefsState {
     parseDefaultAutonomy(globalThis.localStorage?.getItem(DEFAULT_AUTONOMY_KEY)),
   );
   projectParent = $state<string>(globalThis.localStorage?.getItem(PARENT_KEY) ?? "");
+
+  simple = $state(globalThis.localStorage?.getItem(SIMPLE_KEY) === "1");
+
+  setSimple(simple: boolean): void {
+    this.simple = simple;
+    globalThis.localStorage?.setItem(SIMPLE_KEY, simple ? "1" : "0");
+  }
 
   setDefaultAgent(agent: HarnessKind | ""): void {
     this.defaultAgent = agent;

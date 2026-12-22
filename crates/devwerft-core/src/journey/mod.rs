@@ -1,0 +1,35 @@
+//! Autonomer Weg von der Idee zum gepflegten Produkt (ADR-0039).
+//!
+//! Der Mensch beschreibt in eigenen Worten, was er haben möchte, und bestätigt
+//! einmal das Bild, das Devwerft daraus macht. Danach läuft alles von selbst:
+//! planen, Aufgabe für Aufgabe bauen, prüfen, zusammenführen, Endkontrolle und
+//! später die laufende Pflege. Dieses Modul erfindet dafür nichts neu, es
+//! verbindet Forschung (ADR-0030), Roadmap (ADR-0013), geführten Ablauf
+//! (ADR-0012), Reparatur (ADR-0025) und Repo-Pflege (ADR-0009) zu einem Weg.
+//!
+//! - [`Journey`] ist der gespeicherte Stand und übersteht jeden Neustart.
+//! - [`drive`] entscheidet, was als Nächstes passiert, und kennt die Arbeit nur
+//!   über [`Crew`].
+//! - [`Workshop`] ist die echte Mannschaft: Agent, Git, Prüfungen.
+
+mod drive;
+mod model;
+mod picture;
+mod runner;
+mod store;
+mod trouble;
+mod workshop;
+
+pub use drive::{CARE_EVERY, Crew, MAX_ATTEMPTS, Problem, care_due, drive, should_run};
+pub use model::{
+    Journey, LogEntry, LogKind, Need, NewJourney, Savepoint, Stage, Status, StuckTask, TaskRef,
+    WaitReason,
+};
+pub use picture::{Feature, ProductPicture, Question, parse_picture};
+pub use runner::{PatientRunner, ReadyChecker};
+pub use store::{JourneyStore, StoreError};
+pub use trouble::{Trouble, classify};
+pub use workshop::{
+    Built, CrewEvent, Supplies, Workshop, available_tools, drop_task, prepare, restore_savepoint,
+    unpark,
+};
