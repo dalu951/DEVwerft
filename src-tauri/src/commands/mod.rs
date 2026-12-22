@@ -26,6 +26,7 @@ pub mod sessions;
 pub mod setup;
 pub mod skills;
 pub mod terminal;
+pub mod updates;
 
 /// Führt blockierende Arbeit außerhalb des UI-Threads aus und wandelt Fehler
 /// in Text für die Oberfläche um.

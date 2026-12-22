@@ -1,0 +1,81 @@
+name: iOS-Release
+
+# Signierter iOS-Build des DEVwerft-Begleiters für TestFlight (ADR-0020).
+# Läuft nur von Hand, weil macOS-Minuten teuer sind. Die Signierung macht
+# Xcode automatisch mit dem App-Store-Connect-API-Schlüssel, den auch die
+# Notarisierung der Desktop-App nutzt. Secrets: siehe docs/release.md.
+
+on:
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: "Nach dem Bauen zu TestFlight hochladen"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    runs-on: macos-latest
+    env:
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+      APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_DEVELOPMENT_TEAM }}
+    steps:
+      - name: Secrets prüfen
+        run: |
+          missing=()
+          for name in APPLE_API_KEY APPLE_API_ISSUER APPLE_API_PRIVATE_KEY APPLE_DEVELOPMENT_TEAM; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Für den iOS-Build fehlen diese Secrets: ${missing[*]} (siehe docs/release.md)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - run: npm ci
+
+      - name: API-Schlüssel ablegen
+        run: |
+          mkdir -p ~/.appstoreconnect/private_keys
+          key=~/.appstoreconnect/private_keys/AuthKey_${APPLE_API_KEY}.p8
+          printf '%s' "$APPLE_API_PRIVATE_KEY" > "$key"
+          echo "APPLE_API_KEY_PATH=$key" >> "$GITHUB_ENV"
+
+      - name: iOS-Projekt erzeugen
+        working-directory: mobile
+        run: npx tauri ios init --ci
+
+      - name: IPA bauen und signieren
+        working-directory: mobile
+        # Jede Hochladung braucht eine neue Build-Nummer, die Laufnummer steigt immer.
+        run: |
+          echo '{"bundle":{"iOS":{"bundleVersion":"${{ github.run_number }}"}}}' > "$RUNNER_TEMP/ios.json"
+          npx tauri ios build --export-method app-store-connect --ci --config "$RUNNER_TEMP/ios.json"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: devwerft-begleiter-ios
+          path: mobile/src-tauri/gen/apple/build/**/*.ipa
+          retention-days: 14
+
+      - name: Zu TestFlight hochladen
+        if: inputs.testflight
+        run: |
+          ipa=$(find mobile/src-tauri/gen/apple/build -name '*.ipa' | head -1)
+          xcrun altool --upload-app --type ios --file "$ipa" --apiKey "$APPLE_API_KEY" --apiIssuer "$APPLE_API_ISSUER"
+
+      - name: API-Schlüssel entfernen
+        if: always()
+        run: rm -rf ~/.appstoreconnect

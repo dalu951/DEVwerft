@@ -5,18 +5,24 @@ use tauri::Manager;
 use commands::{
     autopilot, care, ecc, evals, files, flow, forge, git, git_sync, history, hunks, ideas, learn,
     link, mcp, models, parallel, project, projects, research, review, roadmap, security_watch,
-    sessions, setup, skills, terminal,
+    sessions, setup, skills, terminal, updates,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let processes = link::SessionMap::default();
-    tauri::Builder::default()
+    let context = tauri::generate_context!();
+    let mut builder = tauri::Builder::default()
         // Muss als Erstes kommen: Ein zweiter Start holt das laufende Fenster
         // nach vorn, auch wenn der Infobereich kein Symbol zeigen kann.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             autopilot::show_main(app);
-        }))
+        }));
+    // Der Updater braucht einen Schlüssel, den nur die Release-Pipeline einträgt.
+    if updates::configured(context.config()) {
+        builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    }
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
@@ -24,6 +30,7 @@ pub fn run() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--hidden"]),
         ))
+        .manage(updates::Updates::default())
         .manage(terminal::Terminals::default())
         .manage(autopilot::Autopilot::default())
         .manage(security_watch::SecurityWatch::default())
@@ -280,7 +287,10 @@ pub fn run() {
             ideas::ideas_adopt,
             ideas::ideas_settings,
             ideas::ideas_save_settings,
+            updates::updates_check,
+            updates::updates_progress,
+            updates::updates_install,
         ])
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("Devwerft konnte nicht gestartet werden");
 }

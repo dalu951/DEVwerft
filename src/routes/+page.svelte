@@ -18,6 +18,7 @@
   import SkillBrowser from "$lib/SkillBrowser.svelte";
   import TerminalView from "$lib/components/TerminalView.svelte";
   import { editors } from "$lib/files.svelte";
+  import UpdateNotice from "$lib/components/UpdateNotice.svelte";
   import { belongsTo, projectApi, workspace, type RunningAgent } from "$lib/projects.svelte";
   import CommandPalette from "$lib/components/CommandPalette.svelte";
   import AllProjectsModal from "$lib/components/AllProjectsModal.svelte";
@@ -201,6 +202,7 @@
     <button class="palette-btn" onclick={() => palette?.show()}>
       {t("palette.open")}<kbd>{isMac ? "⌘K" : `${t("palette.ctrl")} K`}</kbd>
     </button>
+    <UpdateNotice />
   </nav>
 
   <main class:wide={active === "Dateien" && !!project}>
@@ -285,7 +287,7 @@
 {/if}
 
 <style>
-  nav { position: sticky; top: 0; height: 100vh; box-sizing: border-box; z-index: 10; }
+  nav { position: sticky; top: 0; height: 100vh; box-sizing: border-box; z-index: 10; display: flex; flex-direction: column; overflow-y: auto; }
   .nav-group { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #a1a1aa; padding: 18px 10px 6px; }
   nav button { display: flex; align-items: center; justify-content: space-between; }
   nav button:disabled { opacity: 0.45; cursor: default; }

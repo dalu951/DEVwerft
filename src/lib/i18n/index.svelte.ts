@@ -33,11 +33,12 @@ import research from "./messages/research";
 import review from "./messages/review";
 import securityWatch from "./messages/securityWatch";
 import shell from "./messages/shell";
+import updates from "./messages/updates";
 
 export { LOCALES, type Locale } from "./core";
 
 /** Alle Bereiche. Neue Dateien aus `messages/` hier anhängen. */
-export const modules = [shell, files, palette, onboarding, common, projects, setup, sessions, skills, newProject, git, forges, models, companion, care, roadmap, activity, review, gitsync, requests, research, ideas, learnmcp, evals, autopilot, ciwatch, securityWatch] as const;
+export const modules = [shell, files, palette, onboarding, common, projects, setup, sessions, skills, newProject, git, forges, models, companion, care, roadmap, activity, review, gitsync, requests, research, ideas, learnmcp, evals, autopilot, ciwatch, securityWatch, updates] as const;
 
 const catalogs = {
   de: Object.assign({}, ...modules.map((m) => m.de)) as Record<string, Message>,

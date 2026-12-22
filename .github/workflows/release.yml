@@ -1,0 +1,238 @@
+name: Release
+
+# Signierte Desktop-Builds mit Auto-Update (ADR-0020).
+#
+# Auslöser: ein Tag `v*` (z. B. aus „Release vorbereiten“ in der Repo-Pflege)
+# oder von Hand. Ohne Secrets entsteht trotzdem ein vollständiger Build,
+# nur unsigniert und ohne Updater. Was signiert wurde, steht in der
+# Zusammenfassung des Laufs. Die Liste der Secrets steht in docs/release.md.
+
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - ".github/workflows/release.yml"
+      - "scripts/release-config.mjs"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Nur bauen, nichts veröffentlichen"
+        type: boolean
+        default: true
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  # Öffentliches Release-Repo für private Quellen, sonst dieses Repo.
+  RELEASE_REPO: ${{ vars.RELEASE_REPO || github.repository }}
+  # Probelauf: bei Pull Requests und wenn beim Start von Hand gewünscht.
+  DRY_RUN: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.release.outputs.id }}
+      created: ${{ steps.release.outputs.created }}
+      owner: ${{ steps.repo.outputs.owner }}
+      name: ${{ steps.repo.outputs.name }}
+      matrix: ${{ steps.matrix.outputs.include }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Plattformen wählen
+        id: matrix
+        # Pull Requests bauen nur Linux, weil macOS- und Windows-Minuten in privaten
+        # Repos ein Vielfaches kosten. Tags und Läufe von Hand bauen alle drei.
+        run: |
+          linux='{"platform":"linux","os":"ubuntu-22.04","args":"","rust_targets":""}'
+          macos='{"platform":"macos","os":"macos-latest","args":"--target universal-apple-darwin","rust_targets":"aarch64-apple-darwin,x86_64-apple-darwin"}'
+          windows='{"platform":"windows","os":"windows-latest","args":"","rust_targets":""}'
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
+            echo "include=[$linux]" >> "$GITHUB_OUTPUT"
+          else
+            echo "include=[$macos,$windows,$linux]" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Release-Repo bestimmen
+        id: repo
+        run: |
+          echo "owner=${RELEASE_REPO%%/*}" >> "$GITHUB_OUTPUT"
+          echo "name=${RELEASE_REPO#*/}" >> "$GITHUB_OUTPUT"
+      - name: Tag und App-Version vergleichen
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: node scripts/release-config.mjs "$RUNNER_TEMP/check.json" linux
+      - name: Release anlegen oder wiederverwenden
+        id: release
+        if: env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" != refs/tags/* ]]; then
+            echo "::error::Veröffentlichen geht nur von einem Tag aus. Für einen Probelauf dry_run anhaken."
+            exit 1
+          fi
+          # Ein Release, das die Repo-Pflege schon angelegt hat, wird weiterverwendet.
+          if id=$(gh api "repos/$RELEASE_REPO/releases/tags/$TAG" --jq .id 2>/dev/null); then
+            echo "id=$id" >> "$GITHUB_OUTPUT"
+            echo "created=false" >> "$GITHUB_OUTPUT"
+          else
+            # Als Entwurf, damit niemand ein halb hochgeladenes Release als Update bekommt.
+            target=()
+            [[ "$RELEASE_REPO" == "$GITHUB_REPOSITORY" ]] && target=(-f "target_commitish=$GITHUB_SHA")
+            id=$(gh api -X POST "repos/$RELEASE_REPO/releases" -f "tag_name=$TAG" -f "name=DEVwerft ${TAG#v}" \
+              -F draft=true -f "body=Siehe CHANGELOG.md." "${target[@]}" --jq .id)
+            echo "id=$id" >> "$GITHUB_OUTPUT"
+            echo "created=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    runs-on: ${{ matrix.os }}
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
+      UPDATER_ENDPOINT: ${{ vars.UPDATER_ENDPOINT }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux-Systembibliotheken
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libdbus-1-dev patchelf rpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      # --- macOS: Zertifikat in einen Wegwerf-Schlüsselbund, API-Schlüssel für die Notarisierung ---
+      - name: macOS-Zertifikat einrichten
+        if: matrix.platform == 'macos'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          set -euo pipefail
+          if [ -n "$APPLE_CERTIFICATE" ]; then
+            keychain="$RUNNER_TEMP/build.keychain"
+            password=$(openssl rand -hex 16)
+            echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+            security create-keychain -p "$password" "$keychain"
+            security set-keychain-settings -lut 21600 "$keychain"
+            security unlock-keychain -p "$password" "$keychain"
+            security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+            security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain"
+            security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+            rm "$RUNNER_TEMP/cert.p12"
+            identity=$(security find-identity -v -p codesigning "$keychain" | grep "Developer ID Application" | head -1 | sed -E 's/.*"(.*)"/\1/')
+            [ -n "$identity" ] || { echo "::error::Im Zertifikat steckt keine „Developer ID Application“-Identität."; exit 1; }
+            echo "APPLE_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+          fi
+          if [ -n "$APPLE_API_PRIVATE_KEY" ] && [ -n "$APPLE_API_KEY" ] && [ -n "$APPLE_API_ISSUER" ]; then
+            printf '%s' "$APPLE_API_PRIVATE_KEY" > "$RUNNER_TEMP/AuthKey.p8"
+            {
+              echo "APPLE_API_KEY=$APPLE_API_KEY"
+              echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"
+              echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8"
+            } >> "$GITHUB_ENV"
+          fi
+
+      # --- Windows: Azure Artifact Signing oder ein .pfx-Zertifikat ---
+      - name: Windows-Signierung einrichten
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+        run: |
+          if ($env:AZURE_CLIENT_ID -and $env:AZURE_SIGNING_ENDPOINT) {
+            cargo install artifact-signing-cli --locked
+            "AZURE_CLIENT_ID=$env:AZURE_CLIENT_ID" >> $env:GITHUB_ENV
+            "AZURE_CLIENT_SECRET=$env:AZURE_CLIENT_SECRET" >> $env:GITHUB_ENV
+            "AZURE_TENANT_ID=$env:AZURE_TENANT_ID" >> $env:GITHUB_ENV
+          } elseif ($env:WINDOWS_CERTIFICATE) {
+            $pfx = Join-Path $env:RUNNER_TEMP "cert.pfx"
+            [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+            $password = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -Force -AsPlainText
+            $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
+            Remove-Item $pfx
+            "WINDOWS_CERTIFICATE_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+          }
+
+      - name: Release-Konfiguration
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+          AZURE_SIGNING_ENDPOINT: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          AZURE_CERT_PROFILE: ${{ vars.AZURE_CERT_PROFILE }}
+        run: node scripts/release-config.mjs "$RUNNER_TEMP/tauri.release.json" ${{ matrix.platform }}
+
+      - name: Bauen, signieren und hochladen
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+        with:
+          owner: ${{ needs.prepare.outputs.owner }}
+          repo: ${{ needs.prepare.outputs.name }}
+          releaseId: ${{ env.DRY_RUN != 'true' && needs.prepare.outputs.release_id || '' }}
+          args: ${{ matrix.args }} --config ${{ runner.temp }}/tauri.release.json
+
+      - name: Pakete aufheben (Probelauf)
+        if: env.DRY_RUN == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: devwerft-${{ matrix.platform }}
+          path: |
+            target/**/release/bundle/**/*.dmg
+            target/**/release/bundle/**/*.app.tar.gz*
+            target/**/release/bundle/**/*.msi*
+            target/**/release/bundle/**/*-setup.exe*
+            target/**/release/bundle/**/*.AppImage*
+            target/**/release/bundle/**/*.deb*
+            target/**/release/bundle/**/*.rpm*
+          retention-days: 7
+
+      - name: Schlüsselbund aufräumen
+        if: always() && matrix.platform == 'macos'
+        run: |
+          security delete-keychain "$RUNNER_TEMP/build.keychain" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/AuthKey.p8"
+
+  publish:
+    # Erst wenn alle Plattformen fertig sind, sehen Nutzer das Update.
+    needs: [prepare, build]
+    if: needs.prepare.outputs.created == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Entwurf veröffentlichen
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+        run: gh api -X PATCH "repos/$RELEASE_REPO/releases/$RELEASE_ID" -F draft=false -f make_latest=true --silent
