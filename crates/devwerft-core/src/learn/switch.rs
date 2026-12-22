@@ -55,7 +55,7 @@ impl LearningSwitch {
         }
         observer["enabled"] = json!(enabled);
         let json = serde_json::to_string_pretty(&config).map_err(io::Error::other)?;
-        fs::write(self.dir.join("config.json"), json + "\n")?;
+        crate::storage::write_atomic(&self.dir.join("config.json"), (json + "\n").as_bytes())?;
 
         let paused = self.dir.join("disabled");
         if enabled {

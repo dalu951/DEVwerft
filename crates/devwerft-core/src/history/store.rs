@@ -39,17 +39,13 @@ impl HistoryStore {
         Ok(self.dir.join(format!("{id}.json")))
     }
 
-    /// Schreibt erst in eine Hilfsdatei und benennt sie dann um, damit ein
-    /// Absturz keine halbe Datei hinterlässt.
+    /// Schreibt atomar über eine eindeutige Zwischendatei.
     pub fn save(&self, record: &SessionRecord) -> Result<(), HistoryError> {
-        let io = |e: std::io::Error| HistoryError::Storage(e.to_string());
         let file = self.file(&record.id)?;
-        fs::create_dir_all(&self.dir).map_err(io)?;
         let text =
             serde_json::to_string(record).map_err(|e| HistoryError::Storage(e.to_string()))?;
-        let tmp = file.with_extension("json.tmp");
-        fs::write(&tmp, text).map_err(io)?;
-        fs::rename(&tmp, &file).map_err(io)
+        crate::storage::write_atomic(&file, text.as_bytes())
+            .map_err(|e| HistoryError::Storage(e.to_string()))
     }
 
     pub fn load(&self, id: &str) -> Result<SessionRecord, HistoryError> {

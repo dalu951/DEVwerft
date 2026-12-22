@@ -4,7 +4,7 @@
 //! gestartet hat.
 
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -129,14 +129,11 @@ impl SessionProcess {
         let open: Arc<Mutex<HashMap<String, OpenRequest>>> = Arc::default();
         let sink: Sink = Arc::new(Mutex::new(Box::new(on_event)));
         let stdout = child.stdout.take().expect("stdout ist umgeleitet");
-        let mut stderr = child.stderr.take().expect("stderr ist umgeleitet");
+        let stderr = child.stderr.take().expect("stderr ist umgeleitet");
         let child = Arc::new(Mutex::new(child));
 
-        let stderr_reader = std::thread::spawn(move || {
-            let mut text = String::new();
-            let _ = stderr.read_to_string(&mut text);
-            text
-        });
+        let stderr_reader =
+            std::thread::spawn(move || crate::storage::read_capped(stderr, 2 * 1024 * 1024));
 
         let waiter = Arc::clone(&child);
         let (pipe, requests, out) = (Arc::clone(&stdin), Arc::clone(&open), Arc::clone(&sink));
@@ -158,8 +155,8 @@ impl SessionProcess {
             };
             let mut parser = StreamParser::new(format);
             let mut finished = false;
-            for line in BufReader::new(stdout).lines() {
-                let Ok(line) = line else { break };
+            let mut buffered = BufReader::new(stdout);
+            while let Some(line) = read_line_capped(&mut buffered, 4 * 1024 * 1024) {
                 let events = parser.line(&line);
                 {
                     let mut open = lock(&requests);
@@ -298,4 +295,58 @@ fn resolve_program(program: &str) -> String {
 fn on_path(file: &str) -> bool {
     std::env::var_os("PATH")
         .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(file).is_file()))
+}
+
+/// Liest genau eine Zeile bis `\n` oder EOF, speichert aber höchstens
+/// `max_bytes` Bytes. Der Rest einer überlangen Zeile wird verworfen, damit
+/// die Pipe nicht blockiert und der Speicher begrenzt bleibt.
+fn read_line_capped(reader: &mut impl BufRead, max_bytes: usize) -> Option<String> {
+    let mut kept = Vec::new();
+    let mut any = false;
+    loop {
+        let buf = match reader.fill_buf() {
+            Ok([]) => break,
+            Ok(b) => b,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(_) => return None,
+        };
+        any = true;
+        if let Some(pos) = buf.iter().position(|&b| b == b'\n') {
+            if kept.len() < max_bytes {
+                let take = (max_bytes - kept.len()).min(pos);
+                kept.extend_from_slice(&buf[..take]);
+            }
+            reader.consume(pos + 1);
+            break;
+        }
+        let len = buf.len();
+        if kept.len() < max_bytes {
+            let take = (max_bytes - kept.len()).min(len);
+            kept.extend_from_slice(&buf[..take]);
+        }
+        reader.consume(len);
+    }
+    if !any {
+        return None;
+    }
+    if kept.last() == Some(&b'\r') {
+        kept.pop();
+    }
+    Some(String::from_utf8_lossy(&kept).into_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn read_line_capped_begrenzt_zeilen_und_liest_folgezeile() {
+        let data = format!("{}\nok\r\n", "x".repeat(100));
+        let mut reader = BufReader::new(Cursor::new(data.into_bytes()));
+        let first = read_line_capped(&mut reader, 16).unwrap();
+        assert_eq!(first.len(), 16);
+        assert_eq!(read_line_capped(&mut reader, 16).unwrap(), "ok");
+        assert!(read_line_capped(&mut reader, 16).is_none());
+    }
 }

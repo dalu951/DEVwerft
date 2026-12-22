@@ -34,14 +34,11 @@ pub fn load(repo: &Path) -> Result<Option<Roadmap>, RoadmapError> {
 pub fn save(repo: &Path, roadmap: &Roadmap) -> Result<(), RoadmapError> {
     roadmap.validate()?;
     let file = path(repo);
-    let dir = file.parent().expect("hat Elternordner");
-    fs::create_dir_all(dir).map_err(|e| RoadmapError::Io(e.to_string()))?;
     let mut text =
         serde_json::to_string_pretty(roadmap).map_err(|e| RoadmapError::Format(e.to_string()))?;
     text.push('\n');
-    let tmp = dir.join(format!("{FILE}.tmp"));
-    fs::write(&tmp, text).map_err(|e| RoadmapError::Io(e.to_string()))?;
-    fs::rename(&tmp, &file).map_err(|e| RoadmapError::Io(e.to_string()))
+    crate::storage::write_atomic(&file, text.as_bytes())
+        .map_err(|e| RoadmapError::Io(e.to_string()))
 }
 
 /// Lädt die Roadmap, ändert sie und speichert sie nur bei Erfolg.
@@ -49,10 +46,13 @@ pub fn update<T>(
     repo: &Path,
     change: impl FnOnce(&mut Roadmap) -> Result<T, RoadmapError>,
 ) -> Result<T, RoadmapError> {
-    let mut roadmap = load(repo)?.ok_or(RoadmapError::Missing)?;
-    let out = change(&mut roadmap)?;
-    save(repo, &roadmap)?;
-    Ok(out)
+    let file = path(repo);
+    crate::storage::with_path_lock(&file, || {
+        let mut roadmap = load(repo)?.ok_or(RoadmapError::Missing)?;
+        let out = change(&mut roadmap)?;
+        save(repo, &roadmap)?;
+        Ok(out)
+    })
 }
 
 /// Ordner mit früheren Ständen für „Rückgängig“.

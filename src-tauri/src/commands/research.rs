@@ -182,6 +182,26 @@ pub fn research_start(
     agents.started(key.clone(), "flow", request.workdir.clone(), &request.goal);
 
     std::thread::spawn(move || {
+        struct CleanupGuard {
+            app: tauri::AppHandle,
+            agents: Arc<super::projects::Agents>,
+            key: String,
+            id: u64,
+        }
+        impl Drop for CleanupGuard {
+            fn drop(&mut self) {
+                self.agents.finished(&self.key);
+                if let Ok(mut running) = self.app.state::<Researches>().running.lock() {
+                    running.remove(&self.id);
+                }
+            }
+        }
+        let _cleanup = CleanupGuard {
+            app: app.clone(),
+            agents,
+            key,
+            id,
+        };
         let send = |event: ResearchEvent| {
             let _ = on_event.send(event);
         };
@@ -227,10 +247,6 @@ pub fn research_start(
                 summary,
             },
         });
-        agents.finished(&key);
-        if let Ok(mut running) = app.state::<Researches>().running.lock() {
-            running.remove(&id);
-        }
     });
     Ok(id)
 }

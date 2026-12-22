@@ -89,15 +89,9 @@ impl ProjectRegistry {
     }
 
     fn save(&self, list: &ProjectList) -> Result<(), RegistryError> {
-        if let Some(dir) = self.file.parent() {
-            fs::create_dir_all(dir)?;
-        }
         let json = serde_json::to_string_pretty(list)
             .map_err(|e| RegistryError::Storage(e.to_string()))?;
-        // Erst vollständig schreiben, dann ersetzen: ein Absturz lässt die alte Liste stehen.
-        let tmp = self.file.with_extension("json.tmp");
-        fs::write(&tmp, json + "\n")?;
-        fs::rename(&tmp, &self.file)?;
+        crate::storage::write_atomic(&self.file, (json + "\n").as_bytes())?;
         Ok(())
     }
 
@@ -105,10 +99,12 @@ impl ProjectRegistry {
         &self,
         change: impl FnOnce(&mut ProjectList) -> Result<T, RegistryError>,
     ) -> Result<T, RegistryError> {
-        let mut list = self.load()?;
-        let out = change(&mut list)?;
-        self.save(&list)?;
-        Ok(out)
+        crate::storage::with_path_lock(&self.file, || {
+            let mut list = self.load()?;
+            let out = change(&mut list)?;
+            self.save(&list)?;
+            Ok(out)
+        })
     }
 
     /// Alle Projekte für die Anzeige, zuletzt gewähltes zuerst.

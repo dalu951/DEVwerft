@@ -88,28 +88,24 @@ impl AutopilotStore {
         }
     }
 
-    /// Schreibt erst in eine Nachbardatei und benennt sie dann um, damit ein
-    /// Absturz mitten im Schreiben nichts zerstört.
+    /// Schreibt atomar über eine eindeutige Nachbardatei.
     pub fn save(&self, state: &AutopilotState) -> Result<(), StoreError> {
-        let io = |e: std::io::Error| StoreError::Io(e.to_string());
-        if let Some(dir) = self.path.parent() {
-            std::fs::create_dir_all(dir).map_err(io)?;
-        }
         let text =
             serde_json::to_string_pretty(state).map_err(|e| StoreError::Format(e.to_string()))?;
-        let tmp = self.path.with_extension("json.tmp");
-        std::fs::write(&tmp, text).map_err(io)?;
-        std::fs::rename(&tmp, &self.path).map_err(io)
+        crate::storage::write_atomic(&self.path, text.as_bytes())
+            .map_err(|e| StoreError::Io(e.to_string()))
     }
 
     pub fn update<T>(
         &self,
         change: impl FnOnce(&mut AutopilotState) -> T,
     ) -> Result<T, StoreError> {
-        let mut state = self.load()?;
-        let out = change(&mut state);
-        self.save(&state)?;
-        Ok(out)
+        crate::storage::with_path_lock(&self.path, || {
+            let mut state = self.load()?;
+            let out = change(&mut state);
+            self.save(&state)?;
+            Ok(out)
+        })
     }
 
     /// Übernimmt neue Einstellungen. Beim Einschalten beginnt der Zeitplan jetzt.

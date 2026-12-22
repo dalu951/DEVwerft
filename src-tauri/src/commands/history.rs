@@ -108,7 +108,7 @@ pub async fn usage_summary(
 #[tauri::command]
 pub async fn usage_budget_get(app: AppHandle) -> Result<BudgetConfig, String> {
     let file = budget_file(&app)?;
-    blocking(move || Ok::<_, String>(BudgetStore::new(&file).load())).await
+    blocking(move || BudgetStore::new(&file).load()).await
 }
 
 #[tauri::command]

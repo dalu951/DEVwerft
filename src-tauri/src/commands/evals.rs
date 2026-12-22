@@ -133,13 +133,35 @@ pub async fn evals_start(
         *running = Some(Arc::clone(&cancel));
     }
 
+    static EVAL_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     let now = chrono::Local::now();
-    let id = now.format("%Y%m%d-%H%M%S").to_string();
+    let seq = EVAL_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let id = format!(
+        "{}-{:03}-{seq}",
+        now.format("%Y%m%d-%H%M%S"),
+        now.timestamp_subsec_millis()
+    );
     let report = EvalReport::new(id.clone(), now.to_rfc3339(), &plan);
     let store = store(&app)?;
-    let scratch = scratch_dir();
+    let scratch = scratch_dir(&id);
     let handle = app.clone();
     std::thread::spawn(move || {
+        struct RunGuard {
+            app: AppHandle,
+            scratch: PathBuf,
+        }
+        impl Drop for RunGuard {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.scratch);
+                if let Ok(mut running) = self.app.state::<Evals>().running.lock() {
+                    *running = None;
+                }
+            }
+        }
+        let _guard = RunGuard {
+            app: handle,
+            scratch: scratch.clone(),
+        };
         let agent = HarnessEvalAgent {
             envs,
             prepare: |harness, workdir: &std::path::Path| {
@@ -169,15 +191,12 @@ pub async fn evals_start(
             Ok(report) => EvalEvent::Done { report },
             Err(message) => EvalEvent::Failed { message },
         });
-        if let Ok(mut running) = handle.state::<Evals>().running.lock() {
-            *running = None;
-        }
     });
     Ok(id)
 }
 
-fn scratch_dir() -> PathBuf {
-    std::env::temp_dir().join("devwerft-evals")
+fn scratch_dir(id: &str) -> PathBuf {
+    std::env::temp_dir().join(format!("devwerft-evals-{}-{id}", std::process::id()))
 }
 
 /// Die Übungsprojekte prüfen ihre Tests mit Node.js.

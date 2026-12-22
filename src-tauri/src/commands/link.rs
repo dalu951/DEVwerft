@@ -405,13 +405,8 @@ fn load_settings(app: &AppHandle) -> Result<LinkSettings, String> {
 
 fn save_settings(app: &AppHandle, settings: &LinkSettings) -> Result<(), String> {
     let file = settings_file(app)?;
-    if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
     let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    let tmp = file.with_extension("json.tmp");
-    std::fs::write(&tmp, text + "\n").map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, &file).map_err(|e| e.to_string())
+    devwerft_core::storage::write_atomic(&file, (text + "\n").as_bytes()).map_err(|e| e.to_string())
 }
 
 fn load_devices(app: &AppHandle) -> Result<Vec<PairedDevice>, String> {
@@ -422,13 +417,9 @@ fn load_devices(app: &AppHandle) -> Result<Vec<PairedDevice>, String> {
     }
 }
 
-fn save_devices(file: &PathBuf, devices: &[PairedDevice]) {
-    if let Some(dir) = file.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    if let Ok(text) = serde_json::to_string_pretty(devices) {
-        let _ = std::fs::write(file, text);
-    }
+fn save_devices(file: &std::path::Path, devices: &[PairedDevice]) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(devices).map_err(|e| e.to_string())?;
+    devwerft_core::storage::write_atomic(file, text.as_bytes()).map_err(|e| e.to_string())
 }
 
 fn network_for(relay_url: Option<&str>) -> Network {
@@ -489,7 +480,11 @@ async fn ensure_running<'a>(
             key,
             desktop_name(),
             devices,
-            move |d| save_devices(&file, d),
+            move |d| {
+                if let Err(err) = save_devices(&file, d) {
+                    eprintln!("DEVwerft: Geräteliste konnte nicht gespeichert werden: {err}");
+                }
+            },
             feed,
             network_for(settings.relay_url.as_deref()),
         )
@@ -586,7 +581,7 @@ pub async fn link_remove_device(
         None => {
             let mut devices = load_devices(&app)?;
             devices.retain(|d| d.id != id);
-            save_devices(&devices_file(&app)?, &devices);
+            save_devices(&devices_file(&app)?, &devices)?;
         }
     }
     Ok(())

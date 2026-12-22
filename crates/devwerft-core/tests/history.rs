@@ -426,7 +426,7 @@ fn budget_stufen_speichern_und_validieren() {
     use devwerft_core::history::{BudgetConfig, BudgetLevel, BudgetStore, evaluate_budget};
     let dir = tempfile::tempdir().unwrap();
     let store = BudgetStore::new(&dir.path().join("budget.json"));
-    assert_eq!(store.load().warn_percent, 80);
+    assert_eq!(store.load().unwrap().warn_percent, 80);
 
     let ok = evaluate_budget(10.0, 50.0, 80).unwrap();
     assert_eq!(ok.level, BudgetLevel::Ok);
@@ -450,5 +450,8 @@ fn budget_stufen_speichern_und_validieren() {
     cfg.warn_percent = 75;
     cfg.per_project_usd.insert("/proj".into(), 10.0);
     store.save(&cfg).unwrap();
-    assert_eq!(store.load(), cfg);
+    assert_eq!(store.load().unwrap(), cfg);
+
+    std::fs::write(dir.path().join("budget.json"), "{kaputt").unwrap();
+    assert!(store.load().is_err());
 }
