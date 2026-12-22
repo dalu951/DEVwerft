@@ -468,3 +468,26 @@ fn relay_url_pruefung() {
         assert!(validate_relay_url(bad).is_err(), "sollte ablehnen: {bad}");
     }
 }
+
+#[tokio::test]
+async fn rate_limit_bremst_wiederholte_fehlversuche() {
+    let s = desktop(vec![]).await;
+    let ticket = Ticket {
+        addr: s.desktop.addr(),
+        code: String::new(),
+        desktop: String::new(),
+    };
+    let mut throttled = false;
+    for _ in 0..22 {
+        let err = connect(&ticket, new_secret_key(), None)
+            .await
+            .err()
+            .unwrap();
+        if matches!(err, LinkError::Rejected(r) if r.contains("Zu viele")) {
+            throttled = true;
+            break;
+        }
+    }
+    assert!(throttled, "Rate-Limit muss nach 20 Fehlversuchen greifen");
+    s.desktop.shutdown().await;
+}

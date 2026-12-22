@@ -65,8 +65,12 @@ pub struct SessionFeed {
 
 impl SessionFeed {
     pub fn new(processes: SessionMap) -> Self {
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs().saturating_mul(1000))
+            .unwrap_or(0);
         Self {
-            next: AtomicU64::new(0),
+            next: AtomicU64::new(seed),
             tasks: Mutex::new(BTreeMap::new()),
             events: broadcast::channel(256).0,
             processes,
@@ -160,6 +164,7 @@ impl SessionFeed {
             && let Some(entry) = self.lock().get_mut(&id)
         {
             entry.running = false;
+            entry.open.clear();
         }
         if let Ok(event) = serde_json::to_value(event) {
             let _ = self
@@ -334,7 +339,7 @@ impl DesktopState for SessionFeed {
 }
 
 struct LinkState {
-    desktop: Option<DesktopLink>,
+    desktop: Option<Arc<DesktopLink>>,
     relay_url: Option<String>,
 }
 
@@ -432,13 +437,16 @@ fn network_for(relay_url: Option<&str>) -> Network {
 fn desktop_key() -> Result<SecretKey, String> {
     let to_hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
     if let Some(hex) = Keyring.get(SECRET_KEY).map_err(|e| e.to_string())? {
-        let bytes: Vec<u8> = (0..hex.len())
-            .step_by(2)
-            .filter_map(|i| u8::from_str_radix(hex.get(i..i + 2)?, 16).ok())
-            .collect();
-        if let Ok(arr) = <[u8; 32]>::try_from(bytes.as_slice()) {
-            return Ok(SecretKey::from_bytes(&arr));
+        let trimmed = hex.trim();
+        if trimmed.len() != 64 || !trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err("Gespeicherter Desktop-Schlüssel ist beschädigt.".into());
         }
+        let mut arr = [0u8; 32];
+        for (i, slot) in arr.iter_mut().enumerate() {
+            *slot = u8::from_str_radix(&trimmed[i * 2..i * 2 + 2], 16)
+                .map_err(|_| "Gespeicherter Desktop-Schlüssel ist beschädigt.".to_string())?;
+        }
+        return Ok(SecretKey::from_bytes(&arr));
     }
     let key = new_secret_key();
     Keyring
@@ -469,7 +477,7 @@ async fn ensure_running<'a>(
     if guard.desktop.is_none() {
         let devices = load_devices(app)?;
         let file = devices_file(app)?;
-        let settings = load_settings(app).unwrap_or_default();
+        let settings = load_settings(app)?;
         let key = tauri::async_runtime::spawn_blocking(desktop_key)
             .await
             .map_err(|e| e.to_string())??;
@@ -490,7 +498,7 @@ async fn ensure_running<'a>(
         )
         .await
         .map_err(|e| e.to_string())?;
-        guard.desktop = Some(started);
+        guard.desktop = Some(Arc::new(started));
         guard.relay_url = settings.relay_url;
     }
     Ok(guard)
@@ -499,13 +507,20 @@ async fn ensure_running<'a>(
 /// Startet die Verbindungsbereitschaft beim App-Start, wenn schon ein Handy
 /// gekoppelt ist.
 pub fn start_if_paired(app: &AppHandle) {
-    if load_devices(app).map(|d| d.is_empty()).unwrap_or(true) {
-        return;
+    match load_devices(app) {
+        Ok(d) if d.is_empty() => return,
+        Ok(_) => {}
+        Err(err) => {
+            eprintln!("DEVwerft: Geräteliste konnte nicht geladen werden: {err}");
+            return;
+        }
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let link = app.state::<Link>();
-        let _ = ensure_running(&app, &link).await;
+        if let Err(err) = ensure_running(&app, &link).await {
+            eprintln!("DEVwerft: Mobile-Kopplung konnte nicht gestartet werden: {err}");
+        }
     });
 }
 
@@ -536,15 +551,18 @@ fn build_status(
 
 #[tauri::command]
 pub async fn link_status(app: AppHandle, link: State<'_, Link>) -> Result<LinkStatus, String> {
-    let settings = load_settings(&app).unwrap_or_default();
+    let settings = load_settings(&app)?;
     let guard = link.0.lock().await;
     build_status(&app, &guard, &settings)
 }
 
 #[tauri::command]
 pub async fn link_pair(app: AppHandle, link: State<'_, Link>) -> Result<PairingInfo, String> {
-    let guard = ensure_running(&app, &link).await?;
-    let desktop = guard.desktop.as_ref().expect("läuft");
+    // Sperre vor `begin_pairing` freigeben, da `endpoint.online()` bis zu 5 s warten kann.
+    let desktop = {
+        let guard = ensure_running(&app, &link).await?;
+        Arc::clone(guard.desktop.as_ref().expect("läuft"))
+    };
     let ticket = desktop.begin_pairing(PAIRING_VALID).await;
     let text = ticket.encode();
     let qr = qrcode::QrCode::with_error_correction_level(text.as_bytes(), qrcode::EcLevel::M)
@@ -609,7 +627,7 @@ pub async fn link_settings_save(
         let mut guard = link.0.lock().await;
         if guard.desktop.is_some() && guard.relay_url != relay_url {
             if let Some(old) = guard.desktop.take() {
-                old.shutdown().await;
+                old.shutdown_ref().await;
             }
             true
         } else {

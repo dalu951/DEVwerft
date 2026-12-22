@@ -207,11 +207,7 @@
   .field { display: grid; gap: 6px; }
   .field input { font-family: ui-monospace, monospace; font-size: 12.5px; }
   ul.devices { list-style: none; margin: 0; padding: 0; }
-  ul.devices li { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #f4f4f5; }
+  ul.devices li { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border-subtle, #f4f4f5); }
   ul.devices li:last-child { border-bottom: 0; }
   ul.devices li div { display: grid; gap: 2px; }
-  @media (prefers-color-scheme: dark) {
-    :global(:root:not([data-theme="light"])) ul.devices li { border-color: #27272a; }
-  }
-  :global(:root[data-theme="dark"]) ul.devices li { border-color: #27272a; }
 </style>

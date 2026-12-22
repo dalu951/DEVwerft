@@ -43,7 +43,10 @@ pub enum Update {
 
 /// Kanal zur laufenden Verbindung, um Anfragen zu senden.
 #[derive(Default)]
-struct Connection(Mutex<Option<mpsc::Sender<ToDesktop>>>);
+struct Connection(Mutex<Option<(u64, mpsc::Sender<ToDesktop>)>>);
+
+static CONN_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+static TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 fn store_file(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
@@ -52,37 +55,83 @@ fn store_file(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|e| e.to_string())
 }
 
-fn load(app: &AppHandle) -> Result<Stored, String> {
-    match std::fs::read_to_string(store_file(app)?) {
-        Ok(text) => serde_json::from_str(&text).map_err(|e| e.to_string()),
+fn load_from_path(file: &std::path::Path) -> Result<Stored, String> {
+    match std::fs::read_to_string(file) {
+        Ok(text) => {
+            serde_json::from_str(&text).map_err(|e| format!("Begleiter-Daten beschädigt: {e}"))
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Stored::default()),
         Err(e) => Err(e.to_string()),
     }
 }
 
-fn save(app: &AppHandle, stored: &Stored) -> Result<(), String> {
-    let file = store_file(app)?;
-    if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
+fn load(app: &AppHandle) -> Result<Stored, String> {
+    load_from_path(&store_file(app)?)
+}
+
+/// Speichert `stored` atomar im App-Ordner (auf iOS/Android durch die App-Sandbox
+/// geschützt; unter Unix zusätzlich strikt `0o600` vor dem Umbenennen).
+fn save_to_path(file: &std::path::Path, stored: &Stored) -> Result<(), String> {
+    use std::io::Write;
+    let parent = match file.parent() {
+        Some(dir) if !dir.as_os_str().is_empty() => dir,
+        _ => std::path::Path::new("."),
+    };
+    std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     let text = serde_json::to_string(stored).map_err(|e| e.to_string())?;
-    std::fs::write(&file, text).map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o600));
+    let seq = TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = parent.join(format!(".begleiter.{}.{seq}.tmp", std::process::id()));
+    let write_res = (|| -> Result<(), String> {
+        let mut opts = std::fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        let mut f = opts.open(&tmp).map_err(|e| e.to_string())?;
+        f.write_all(text.as_bytes()).map_err(|e| e.to_string())?;
+        f.sync_all().map_err(|e| e.to_string())?;
+        drop(f);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))
+                .map_err(|e| e.to_string())?;
+        }
+        std::fs::rename(&tmp, file).map_err(|e| e.to_string())
+    })();
+    if write_res.is_err() {
+        let _ = std::fs::remove_file(&tmp);
     }
-    Ok(())
+    write_res
+}
+
+fn save(app: &AppHandle, stored: &Stored) -> Result<(), String> {
+    save_to_path(&store_file(app)?, stored)
+}
+
+fn parse_secret(hex: &str) -> Result<Option<SecretKey>, String> {
+    let trimmed = hex.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if trimmed.len() != 64 || !trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err("Gespeicherter Geräteschlüssel ist beschädigt.".into());
+    }
+    let mut arr = [0u8; 32];
+    for (i, slot) in arr.iter_mut().enumerate() {
+        *slot = u8::from_str_radix(&trimmed[i * 2..i * 2 + 2], 16)
+            .map_err(|_| "Gespeicherter Geräteschlüssel ist beschädigt.".to_string())?;
+    }
+    Ok(Some(SecretKey::from_bytes(&arr)))
 }
 
 /// Liest den Geräteschlüssel oder erzeugt beim ersten Start einen neuen.
+/// Beschädigte Schlüssel werden ausdrücklich gemeldet statt still ersetzt.
 fn secret(app: &AppHandle, stored: &mut Stored) -> Result<SecretKey, String> {
-    let bytes: Vec<u8> = (0..stored.secret.len())
-        .step_by(2)
-        .filter_map(|i| u8::from_str_radix(stored.secret.get(i..i + 2)?, 16).ok())
-        .collect();
-    if let Ok(arr) = <[u8; 32]>::try_from(bytes.as_slice()) {
-        return Ok(SecretKey::from_bytes(&arr));
+    if let Some(key) = parse_secret(&stored.secret)? {
+        return Ok(key);
     }
     let key = new_secret_key();
     stored.secret = key.to_bytes().iter().map(|b| format!("{b:02x}")).collect();
@@ -170,7 +219,9 @@ async fn companion_connect(
         .map_err(|e| e.to_string())?;
 
     let (tx, mut rx) = mpsc::channel::<ToDesktop>(8);
-    *connection.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
+    let conn_id = CONN_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    *connection.0.lock().unwrap_or_else(|e| e.into_inner()) = Some((conn_id, tx));
+    let app_for_cleanup = app.clone();
     tauri::async_runtime::spawn(async move {
         let reason = loop {
             tokio::select! {
@@ -193,6 +244,12 @@ async fn companion_connect(
             }
         };
         link.close().await;
+        if let Some(conn) = app_for_cleanup.try_state::<Connection>() {
+            let mut guard = conn.0.lock().unwrap_or_else(|e| e.into_inner());
+            if guard.as_ref().is_some_and(|(active, _)| *active == conn_id) {
+                *guard = None;
+            }
+        }
         let _ = updates.send(Update::Disconnected { reason });
     });
     Ok(())
@@ -203,7 +260,8 @@ fn sender(connection: &State<'_, Connection>) -> Result<mpsc::Sender<ToDesktop>,
         .0
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .clone()
+        .as_ref()
+        .map(|(_, tx)| tx.clone())
         .ok_or_else(|| "Nicht verbunden.".to_string())
 }
 
@@ -313,4 +371,62 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("DEVwerft Begleiter konnte nicht gestartet werden");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "devwerft-mobile-test-{}-{name}-{}",
+            std::process::id(),
+            TMP_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn parse_secret_lehnt_beschaedigte_schluessel_ab() {
+        assert!(parse_secret("").unwrap().is_none());
+        assert!(parse_secret("   ").unwrap().is_none());
+        assert!(parse_secret("abcd").is_err());
+        assert!(parse_secret(&"z".repeat(64)).is_err());
+        let valid = "01".repeat(32);
+        assert!(parse_secret(&valid).unwrap().is_some());
+    }
+
+    #[test]
+    fn speichern_ist_atomar_und_erzwingt_0600() {
+        let dir = temp_dir("save");
+        let file = dir.join("sub/begleiter.json");
+        let data = Stored {
+            secret: "ab".repeat(32),
+            desktop: None,
+        };
+        save_to_path(&file, &data).unwrap();
+        let loaded = load_from_path(&file).unwrap();
+        assert_eq!(loaded.secret, data.secret);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode, 0o600);
+        }
+        let entries: Vec<_> = std::fs::read_dir(file.parent().unwrap()).unwrap().collect();
+        assert_eq!(entries.len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn laden_meldet_defektes_json() {
+        let dir = temp_dir("corrupt");
+        let file = dir.join("begleiter.json");
+        assert!(load_from_path(&file).unwrap().secret.is_empty());
+        std::fs::write(&file, "{kaputt").unwrap();
+        assert!(load_from_path(&file).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
