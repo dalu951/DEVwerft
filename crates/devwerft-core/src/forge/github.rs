@@ -10,8 +10,8 @@ use super::error::ForgeError;
 use super::http::HttpClient;
 use super::rest::Rest;
 use super::types::{
-    ForgeRepo, ForgeUser, Issue, MergeMethod, NewIssue, NewPullRequest, NewRelease, PrComment,
-    PrState, PullRequest, PullRequestDetail,
+    ForgeRepo, ForgeUser, InlineComment, Issue, MergeMethod, NewIssue, NewPullRequest, NewRelease,
+    PrComment, PrState, PullRequest, PullRequestDetail,
 };
 
 const PAGE_SIZE: u32 = 50;
@@ -164,6 +164,45 @@ impl<H: HttpClient> Forge for GitHubLike<'_, H> {
             &json!({ "body": body }),
         )?;
         Ok(())
+    }
+
+    fn post_inline_review(
+        &self,
+        repo: &str,
+        number: u64,
+        head_sha: &str,
+        summary: &str,
+        comments: &[InlineComment],
+    ) -> Result<bool, ForgeError> {
+        if comments.is_empty() || !matches!(self.dialect, Dialect::GitHub) {
+            return Ok(false);
+        }
+        let repo = checked_repo(repo)?;
+        let items: Vec<Value> = comments
+            .iter()
+            .map(|c| {
+                json!({
+                    "path": c.path,
+                    "line": c.line,
+                    "side": "RIGHT",
+                    "body": c.body,
+                })
+            })
+            .collect();
+        let res: Result<Value, ForgeError> = self.rest.post(
+            &format!("/repos/{repo}/pulls/{number}/reviews"),
+            &json!({
+                "commit_id": head_sha,
+                "event": "COMMENT",
+                "body": summary,
+                "comments": items,
+            }),
+        );
+        match res {
+            Ok(_) => Ok(true),
+            // Zeilen außerhalb des Diffs (422) lösen einen sauberen Fallback aus.
+            Err(_) => Ok(false),
+        }
     }
 
     fn create_release(&self, repo: &str, release: &NewRelease) -> Result<String, ForgeError> {

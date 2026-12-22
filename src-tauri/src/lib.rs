@@ -138,6 +138,7 @@ pub fn run() {
             git_sync::git_push,
             git_sync::git_merge,
             git_sync::git_rebase,
+            git_sync::git_cherry_pick,
             git_sync::git_continue,
             git_sync::git_abort,
             git_sync::git_conflict_file,

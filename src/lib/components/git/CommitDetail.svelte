@@ -7,11 +7,15 @@
     repo,
     root,
     detail,
+    busy = false,
+    onCherryPick,
     onClose,
   }: {
     repo: string;
     root: string;
     detail: CommitDetail;
+    busy?: boolean;
+    onCherryPick?: (sha: string) => void;
     onClose: () => void;
   } = $props();
 
@@ -31,7 +35,12 @@
       </div>
       <p class="muted small">{detail.author}{detail.email ? ` <${detail.email}>` : ""} · {relativeTime(detail.time)}</p>
     </div>
-    <button class="secondary" onclick={onClose}>{t("common.cancel")}</button>
+    <div class="row">
+      {#if onCherryPick}
+        <button class="secondary" onclick={() => onCherryPick(detail.id)} disabled={busy}>{t("git.cherryPick")}</button>
+      {/if}
+      <button class="secondary" onclick={onClose}>{t("common.cancel")}</button>
+    </div>
   </div>
   {#if detail.body}
     <p class="body">{detail.body}</p>

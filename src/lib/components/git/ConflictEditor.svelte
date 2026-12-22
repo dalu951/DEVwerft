@@ -27,7 +27,15 @@
   let loadError = $state<string | null>(null);
 
   const labels = $derived(sideLabels(status));
-  const verb = $derived(status.operation === "rebase" ? "Rebase" : status.operation === "merge" ? "Merge" : t("conflict.operation"));
+  const verb = $derived(
+    status.operation === "rebase"
+      ? "Rebase"
+      : status.operation === "merge"
+        ? "Merge"
+        : status.operation === "cherry-pick"
+          ? t("conflict.cherryPick")
+          : t("conflict.operation"),
+  );
   const conflictCount = $derived(file ? file.segments.filter((s) => s.kind === "conflict").length : 0);
   const open = $derived(choices.filter((c) => c === null).length);
 

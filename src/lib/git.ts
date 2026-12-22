@@ -148,6 +148,7 @@ export const sync = {
   push: (repo: string) => invoke<string>("git_push", { repo }),
   merge: (repo: string, target: string) => invoke<SyncOutcome>("git_merge", { repo, target }),
   rebase: (repo: string, onto: string) => invoke<SyncOutcome>("git_rebase", { repo, onto }),
+  cherryPick: (repo: string, commit: string) => invoke<SyncOutcome>("git_cherry_pick", { repo, commit }),
   continue: (repo: string) => invoke<SyncOutcome>("git_continue", { repo }),
   abort: (repo: string) => invoke<void>("git_abort", { repo }),
   conflictFile: (repo: string, path: string) => invoke<ConflictFile>("git_conflict_file", { repo, path }),

@@ -93,6 +93,11 @@ pub async fn git_rebase(repo: String, onto: String) -> Result<SyncOutcome, Strin
 }
 
 #[tauri::command]
+pub async fn git_cherry_pick(repo: String, commit: String) -> Result<SyncOutcome, String> {
+    blocking(move || open(&repo)?.cherry_pick(&commit).map_err(|e| e.to_string())).await
+}
+
+#[tauri::command]
 pub async fn git_continue(repo: String) -> Result<SyncOutcome, String> {
     blocking(move || open(&repo)?.continue_operation().map_err(|e| e.to_string())).await
 }
