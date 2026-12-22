@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { replay, type FlowEvent } from "./flow";
+import { issueLabel, replay, type FlowEvent } from "./flow";
 
 const label = (name: string) => name;
 
@@ -51,5 +51,9 @@ describe("replay", () => {
       { kind: "finished", success: true, summary: "", branch: null, commit: null, pr_url: null },
     ];
     expect(replay(done, label, true).view.tests.state).toBe("running");
+  });
+
+  it("formatiert verknüpfte Issues", () => {
+    expect(issueLabel({ number: 42, title: "Suche ergänzen", url: "", labels: [] })).toBe("#42: Suche ergänzen");
   });
 });

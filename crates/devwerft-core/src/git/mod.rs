@@ -6,6 +6,7 @@ mod clone;
 mod error;
 mod history;
 mod repo;
+mod stash;
 mod sync;
 mod types;
 mod worktree;
@@ -14,11 +15,13 @@ pub use clone::{clone_repo, validate_clone_url};
 pub use error::GitError;
 pub use history::{CommitMessage, TagRef};
 pub use repo::Repo;
+pub use stash::{stash_apply, stash_drop, stash_list, stash_pop, stash_save};
 pub use sync::{
-    ConflictFile, Operation, PullMode, Remote, Segment, SyncOutcome, SyncState, parse_conflicts,
+    ConflictFile, Operation, PullMode, Remote, Segment, SyncOutcome, SyncState,
+    conflict_agent_brief, parse_conflicts,
 };
 pub use types::{
-    BranchCleanup, BranchInfo, ChangeKind, CleanupReason, CommitInfo, DeletedBranch, FileChange,
-    MergeOutcome, RepoInfo, Worktree,
+    BranchCleanup, BranchInfo, ChangeKind, CleanupReason, CommitDetail, CommitFile, CommitInfo,
+    DeletedBranch, FileChange, MergeOutcome, RepoInfo, StashEntry, Worktree,
 };
 pub use worktree::{WORKTREE_BRANCH_PREFIX, slugify};
