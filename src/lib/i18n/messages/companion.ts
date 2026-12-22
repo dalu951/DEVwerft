@@ -90,6 +90,10 @@ export default defineMessages({
     "mobile.startBtn": "Starten",
     "mobile.stopBtn": "Anhalten",
     "mobile.actionDone": "{message}",
+    "mobile.sessionFallback": "Sitzung",
+    "mobile.confirmUnpair": "Wirklich entkoppeln? Tippe erneut zur Bestätigung.",
+    "mobile.confirmStop": "Wirklich anhalten?",
+    "mobile.cachedHint": "Offline-Stand – zeigt den letzten bekannten Zustand.",
   },
   en: {
     "companion.title": "Phone",
@@ -179,5 +183,9 @@ export default defineMessages({
     "mobile.startBtn": "Start",
     "mobile.stopBtn": "Stop",
     "mobile.actionDone": "{message}",
+    "mobile.sessionFallback": "Session",
+    "mobile.confirmUnpair": "Really unpair? Tap again to confirm.",
+    "mobile.confirmStop": "Really stop?",
+    "mobile.cachedHint": "Offline snapshot – showing the last known state.",
   },
 });

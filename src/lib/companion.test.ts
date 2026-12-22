@@ -1,0 +1,61 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const invoke = vi.fn();
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (...args: unknown[]) => invoke(...args),
+  Channel: class MockChannel<T> {
+    onmessage: ((msg: T) => void) | null = null;
+  },
+}));
+
+import { companion, deviceName, isMobile } from "./companion";
+
+describe("companion API", () => {
+  beforeEach(() => {
+    invoke.mockReset();
+    invoke.mockResolvedValue(undefined);
+  });
+
+  it("leitet Befehle korrekt an Tauri weiter", async () => {
+    await companion.info();
+    expect(invoke).toHaveBeenLastCalledWith("companion_info");
+
+    await companion.pair("DEVWERFT1:abc");
+    expect(invoke).toHaveBeenLastCalledWith("companion_pair", {
+      ticket: "DEVWERFT1:abc",
+      device: deviceName(),
+    });
+
+    await companion.start("p1", "flow", "Tests ergänzen", "kimi");
+    expect(invoke).toHaveBeenLastCalledWith("companion_start", {
+      projectId: "p1",
+      kind: "flow",
+      task: "Tests ergänzen",
+      harness: "kimi",
+    });
+
+    await companion.stop(42);
+    expect(invoke).toHaveBeenLastCalledWith("companion_stop", { session: 42 });
+
+    await companion.forget();
+    expect(invoke).toHaveBeenLastCalledWith("companion_forget");
+  });
+
+  it("verbindet Channel-Callback bei companion.connect", async () => {
+    const onUpdate = vi.fn();
+    await companion.connect(onUpdate);
+    const [cmd, args] = invoke.mock.calls[0] as [
+      string,
+      { updates: { onmessage: ((msg: unknown) => void) | null } },
+    ];
+    expect(cmd).toBe("companion_connect");
+    args.updates.onmessage?.({ kind: "connected", desktop: "PC" });
+    expect(onUpdate).toHaveBeenCalledWith({ kind: "connected", desktop: "PC" });
+  });
+
+  it("erkennt Gerätenamen und Mobile-Status defensiv", () => {
+    expect(typeof deviceName()).toBe("string");
+    expect(typeof isMobile()).toBe("boolean");
+  });
+});

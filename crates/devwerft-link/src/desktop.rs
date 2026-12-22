@@ -22,6 +22,9 @@ use crate::{ALPN, Network, bind};
 
 /// Nach so vielen falschen Codes wird die laufende Kopplung abgebrochen.
 const MAX_WRONG_CODES: u32 = 5;
+/// Zeitfenster und Limit für fehlgeschlagene Handshakes (Rate-Limit).
+const RATE_WINDOW: Duration = Duration::from_secs(10);
+const MAX_FAILED_HANDSHAKES: usize = 20;
 /// So lange darf ein Gerät für die erste Nachricht brauchen.
 const HELLO_TIMEOUT: Duration = Duration::from_secs(15);
 
@@ -84,6 +87,7 @@ struct Inner {
     name: String,
     devices: Mutex<Vec<PairedDevice>>,
     pairing: Mutex<Option<Pairing>>,
+    failed_handshakes: Mutex<Vec<Instant>>,
     open: Mutex<HashMap<EndpointId, Vec<Connection>>>,
     on_change: OnDevicesChanged,
     state: Arc<dyn DesktopState>,
@@ -108,6 +112,7 @@ impl DesktopLink {
             name,
             devices: Mutex::new(devices),
             pairing: Mutex::new(None),
+            failed_handshakes: Mutex::new(Vec::new()),
             open: Mutex::new(HashMap::new()),
             on_change: Arc::new(on_change),
             state,
@@ -181,6 +186,10 @@ impl DesktopLink {
     pub async fn shutdown(self) {
         let _ = self.router.shutdown().await;
     }
+
+    pub async fn shutdown_ref(&self) {
+        let _ = self.router.shutdown().await;
+    }
 }
 
 #[derive(Clone)]
@@ -227,21 +236,42 @@ impl ProtocolHandler for Handler {
 }
 
 impl Inner {
+    fn check_rate_limit(&self) -> Result<(), String> {
+        let now = Instant::now();
+        let mut failed = lock(&self.failed_handshakes);
+        failed.retain(|t| now.duration_since(*t) < RATE_WINDOW);
+        if failed.len() >= MAX_FAILED_HANDSHAKES {
+            return Err("Zu viele fehlgeschlagene Versuche. Bitte kurz warten.".into());
+        }
+        Ok(())
+    }
+
+    fn note_failed_handshake(&self) {
+        let now = Instant::now();
+        let mut failed = lock(&self.failed_handshakes);
+        failed.retain(|t| now.duration_since(*t) < RATE_WINDOW);
+        failed.push(now);
+    }
+
     /// Lässt bekannte Geräte herein und koppelt neue nur mit gültigem Code.
     fn admit(&self, remote: EndpointId, device: &str, code: Option<&str>) -> Result<(), String> {
         let id = remote.to_string();
         if lock(&self.devices).iter().any(|d| d.id == id) {
             return Ok(());
         }
+        self.check_rate_limit()?;
         let Some(code) = code else {
+            self.note_failed_handshake();
             return Err("Dieses Gerät ist nicht gekoppelt.".into());
         };
         let mut pairing = lock(&self.pairing);
         let Some(active) = pairing.as_mut() else {
+            self.note_failed_handshake();
             return Err("Es läuft keine Kopplung.".into());
         };
         if active.until <= Instant::now() {
             *pairing = None;
+            self.note_failed_handshake();
             return Err("Der Kopplungscode ist abgelaufen.".into());
         }
         if !constant_time_eq(active.code.as_bytes(), code.as_bytes()) {
@@ -249,6 +279,7 @@ impl Inner {
             if active.wrong >= MAX_WRONG_CODES {
                 *pairing = None;
             }
+            self.note_failed_handshake();
             return Err("Der Kopplungscode stimmt nicht.".into());
         }
         *pairing = None;
@@ -292,24 +323,40 @@ impl Inner {
             tokio::select! {
                 msg = read_msg::<_, ToDesktop>(recv) => match msg? {
                     ToDesktop::Status => {
+                        let state = Arc::clone(&self.state);
+                        let sessions = tokio::task::spawn_blocking(move || state.sessions())
+                            .await
+                            .unwrap_or_default();
                         let status = DesktopStatus {
                             desktop: self.name.clone(),
-                            sessions: self.state.sessions(),
+                            sessions,
                         };
                         write_msg(send, &ToCompanion::Status(status)).await?;
                     }
                     ToDesktop::Subscribe => events = Some(self.state.events()),
                     ToDesktop::Answer { session, request, answer } => {
-                        if let Err(message) = self.state.answer(session, &request, answer) {
+                        let state = Arc::clone(&self.state);
+                        let res = tokio::task::spawn_blocking(move || {
+                            state.answer(session, &request, answer)
+                        })
+                        .await
+                        .unwrap_or_else(|e| Err(e.to_string()));
+                        if let Err(message) = res {
                             write_msg(send, &ToCompanion::Error { message }).await?;
                         }
                     }
                     ToDesktop::Projects => {
+                        let state = Arc::clone(&self.state);
+                        let (projects, remote_control) = tokio::task::spawn_blocking(move || {
+                            (state.projects(), state.remote_control_enabled())
+                        })
+                        .await
+                        .unwrap_or_default();
                         write_msg(
                             send,
                             &ToCompanion::Projects {
-                                projects: self.state.projects(),
-                                remote_control: self.state.remote_control_enabled(),
+                                projects,
+                                remote_control,
                             },
                         )
                         .await?;
@@ -327,12 +374,18 @@ impl Inner {
                                 message: "Fernsteuerung ist am Desktop deaktiviert.".into(),
                             }
                         } else {
-                            match self.state.start_remote(
-                                &project_id,
-                                kind,
-                                &task,
-                                harness.as_deref(),
-                            ) {
+                            let state = Arc::clone(&self.state);
+                            let outcome = tokio::task::spawn_blocking(move || {
+                                state.start_remote(
+                                    &project_id,
+                                    kind,
+                                    &task,
+                                    harness.as_deref(),
+                                )
+                            })
+                            .await
+                            .unwrap_or_else(|e| Err(e.to_string()));
+                            match outcome {
                                 Ok(session) => ToCompanion::ActionResult {
                                     ok: true,
                                     session: Some(session),
@@ -355,7 +408,13 @@ impl Inner {
                                 message: "Fernsteuerung ist am Desktop deaktiviert.".into(),
                             }
                         } else {
-                            match self.state.stop_session(session) {
+                            let state = Arc::clone(&self.state);
+                            let outcome = tokio::task::spawn_blocking(move || {
+                                state.stop_session(session)
+                            })
+                            .await
+                            .unwrap_or_else(|e| Err(e.to_string()));
+                            match outcome {
                                 Ok(()) => ToCompanion::ActionResult {
                                     ok: true,
                                     session: Some(session),

@@ -49,7 +49,52 @@
   let busy = $state(false);
   let manual = $state(false);
   let ticket = $state("");
+  let rejected = $state(false);
+  let retryAttempt = 0;
+  let confirmForget = $state(false);
+  let confirmStopId = $state<number | null>(null);
+  let fromCache = $state(false);
   let retry: ReturnType<typeof setTimeout> | undefined;
+
+  const CACHE_KEY = "devwerft.companion.snapshot";
+
+  function saveSnapshot() {
+    try {
+      globalThis.localStorage?.setItem(
+        CACHE_KEY,
+        JSON.stringify({ sessions, projects, remoteControl }),
+      );
+    } catch {
+      // Speicher voll oder gesperrt: ignorieren.
+    }
+  }
+
+  function loadSnapshot() {
+    try {
+      const raw = globalThis.localStorage?.getItem(CACHE_KEY);
+      if (!raw) return;
+      const snap = JSON.parse(raw) as {
+        sessions?: SessionSummary[];
+        projects?: ProjectBrief[];
+        remoteControl?: boolean;
+      };
+      if (Array.isArray(snap.sessions)) sessions = snap.sessions;
+      if (Array.isArray(snap.projects)) projects = snap.projects;
+      if (typeof snap.remoteControl === "boolean") remoteControl = snap.remoteControl;
+      fromCache = sessions.length > 0 || projects.length > 0;
+    } catch {
+      // Defekter Cache: ignorieren.
+    }
+  }
+
+  function clearSnapshot() {
+    try {
+      globalThis.localStorage?.removeItem(CACHE_KEY);
+    } catch {
+      // Ignorieren.
+    }
+    fromCache = false;
+  }
 
   const current = $derived(sessions.find((s) => s.id === open) ?? null);
   /** Sitzungen mit offenen Rückfragen, für Hinweis und Liste. */
@@ -71,7 +116,7 @@
   }
 
   function taskOf(id: number): string {
-    return sessions.find((s) => s.id === id)?.task ?? "Sitzung";
+    return sessions.find((s) => s.id === id)?.task ?? t("mobile.sessionFallback");
   }
 
   /** Verlauf einer Sitzung. Erst zuweisen, dann lesen: `??=` gibt sonst das
@@ -152,18 +197,29 @@
       case "connected":
         connection = "on";
         desktop = u.desktop;
+        rejected = false;
+        retryAttempt = 0;
+        fromCache = false;
         break;
       case "message":
         if (u.message.type === "status") {
           sessions = u.message.sessions;
+          fromCache = false;
           // Rückfragen, die schon vor dem Verbinden offen waren.
           for (const s of sessions) {
             for (const e of s.open) if (e.kind === "approval" || e.kind === "question") addRequest(s.id, e, false);
           }
           open ??= (sessions.find((s) => s.open.length > 0) ?? sessions.find((s) => s.running))?.id ?? null;
+          saveSnapshot();
         } else if (u.message.type === "projects") {
           projects = u.message.projects;
           remoteControl = u.message.remote_control;
+          fromCache = false;
+          saveSnapshot();
+        } else if (u.message.type === "rejected") {
+          rejected = true;
+          clearTimeout(retry);
+          error = u.message.reason;
         } else if (u.message.type === "action-result") {
           if (u.message.ok) {
             notice = t("mobile.actionDone", { message: u.message.message });
@@ -186,7 +242,7 @@
         break;
       case "disconnected":
         connection = "off";
-        scheduleRetry();
+        if (!rejected) scheduleRetry();
         break;
     }
   }
@@ -214,6 +270,11 @@
   }
 
   function stopRemote(sessionId: number) {
+    if (confirmStopId !== sessionId) {
+      confirmStopId = sessionId;
+      return;
+    }
+    confirmStopId = null;
     guard(async () => {
       notice = null;
       await companion.stop(sessionId);
@@ -222,7 +283,14 @@
 
   function scheduleRetry() {
     clearTimeout(retry);
-    if (desktop) retry = setTimeout(() => connect(), 10_000);
+    if (!desktop || rejected) return;
+    const delay = Math.min(60_000, 5_000 * 2 ** retryAttempt);
+    retryAttempt += 1;
+    retry = setTimeout(() => connect(), delay);
+  }
+
+  function isRejectedMessage(msg: string): boolean {
+    return /nicht gekoppelt|koppel das handy bitte neu|abgelehnt|rejected/i.test(msg);
   }
 
   async function connect() {
@@ -233,8 +301,14 @@
       await companion.connect(onUpdate);
     } catch (err) {
       connection = "off";
-      error = String(err).replace(/^Error: /, "");
-      scheduleRetry();
+      const msg = String(err).replace(/^Error: /, "");
+      error = msg;
+      if (isRejectedMessage(msg)) {
+        rejected = true;
+        clearTimeout(retry);
+      } else {
+        scheduleRetry();
+      }
     }
   }
 
@@ -242,6 +316,8 @@
     guard(async () => {
       const info = await companion.pair(text.trim());
       desktop = info.desktop;
+      rejected = false;
+      retryAttempt = 0;
       ticket = "";
       manual = false;
       await connect();
@@ -256,11 +332,19 @@
   }
 
   function forget() {
+    if (!confirmForget) {
+      confirmForget = true;
+      return;
+    }
+    confirmForget = false;
     guard(async () => {
       clearTimeout(retry);
       await companion.forget();
+      clearSnapshot();
       desktop = null;
       connection = "off";
+      rejected = false;
+      retryAttempt = 0;
       sessions = [];
       projects = [];
       remoteControl = false;
@@ -274,6 +358,7 @@
 
   guard(async () => {
     desktop = (await companion.info()).desktop;
+    if (desktop) loadSnapshot();
     loaded = true;
     if (desktop) await connect();
   });
@@ -324,7 +409,7 @@
         <button class="back" onclick={() => (open = null)}>{t("mobile.back")}</button>
         {#if current.running && remoteControl}
           <button class="secondary stop-btn" onclick={() => stopRemote(current.id)} disabled={busy}>
-            {t("mobile.stopBtn")}
+            {confirmStopId === current.id ? t("mobile.confirmStop") : t("mobile.stopBtn")}
           </button>
         {/if}
       </div>
@@ -409,6 +494,10 @@
         </button>
       {/if}
 
+      {#if fromCache && connection !== "on"}
+        <p class="muted small">{t("mobile.cachedHint")}</p>
+      {/if}
+
       <div class="tabs" role="tablist">
         <button role="tab" aria-selected={tab === "sessions"} class:active={tab === "sessions"} onclick={() => switchTab("sessions")}>
           {t("mobile.tabSessions")}
@@ -480,6 +569,7 @@
                       <option value="gemini">Gemini CLI</option>
                       <option value="opencode">OpenCode</option>
                       <option value="qwen">Qwen Code</option>
+                      <option value="kimi">Kimi Code</option>
                     </select>
                   </div>
                   <textarea
@@ -501,7 +591,9 @@
         </div>
       {/if}
 
-      <button class="link danger" onclick={forget} disabled={busy}>{t("mobile.unpair")}</button>
+      <button class="link danger" onclick={forget} disabled={busy}>
+        {confirmForget ? t("mobile.confirmUnpair") : t("mobile.unpair")}
+      </button>
     </section>
   {/if}
 </div>
