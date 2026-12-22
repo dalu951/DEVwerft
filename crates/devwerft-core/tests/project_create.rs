@@ -169,6 +169,10 @@ fn spiel_klont_vorlage_in_fester_version_mit_frischer_historie() {
     let claude = fs::read_to_string(path.join("CLAUDE.md")).unwrap();
     assert!(claude.starts_with("# Studio"), "Vorlage bleibt erhalten");
     assert!(claude.trim_end().ends_with("@AGENTS.md"));
+    assert_eq!(
+        fs::read_to_string(path.join("GEMINI.md")).unwrap(),
+        "@./AGENTS.md\n"
+    );
 
     let marker = fs::read_to_string(path.join(".devwerft/project.json")).unwrap();
     assert!(marker.contains("\"kind\": \"game\""));

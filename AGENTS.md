@@ -1,15 +1,90 @@
-# AGENTS.md – Regeln für Coding-Agenten in diesem Repo
+# AGENTS.md – Einstieg für Coding-Agenten
 
-Dieses Projekt folgt der Arbeitsweise von Everything Claude Code (ECC).
+Diese Datei gilt für jeden Agenten und jedes Modell. Sie ist die einzige Quelle für Regeln;
+`CLAUDE.md` und `GEMINI.md` binden sie nur ein. Regeln immer hier ändern.
 
-1. **Plan vor Code:** Größere Änderungen erst als Plan (ECC `planner`), Architektur als ADR in `docs/adr/`.
-2. **Search-First:** Vor neuem Code prüfen, ob es ECC, eine Crate oder ein Paket schon kann.
-3. **TDD:** RED → GREEN → REFACTOR. Neuer Code ≥ 80 % Testabdeckung.
-4. **Review:** CRITICAL/HIGH-Befunde vor dem Merge beheben.
-5. **Verification-Loop vor jedem PR:** `cargo build`, `cargo clippy -- -D warnings`, `cargo test`,
-   Frontend-Build, Typprüfung, Lint, Secret-Grep, Diff-Review.
+## Was ist das?
+
+DEVwerft ist eine Desktop-App, die vorhandene Coding-Agenten (Claude Code, Codex, Kimi Code,
+OpenCode, Gemini CLI, Qwen Code) steuert und Repositories pflegt. Die Arbeitsweise kommt von
+Everything Claude Code (ECC) und läuft unsichtbar im Hintergrund. Technik: Tauri 2, Rust,
+Svelte 5 (SvelteKit 3 als SPA), dazu ein Handy-Begleiter über iroh.
+
+## Wo liegt was?
+
+| Ordner | Inhalt |
+|---|---|
+| `crates/devwerft-core` | Fachlogik ohne Oberfläche und ohne Tauri, Tests in `tests/` |
+| `crates/devwerft-link` | Protokoll Desktop ↔ Handy |
+| `src-tauri` | Desktop-App: dünne Befehle (`src/commands/*.rs`) über dem Kern |
+| `mobile/src-tauri` | Handy-Begleiter, Oberfläche in `src/routes/begleiter` |
+| `src/lib` | Oberfläche: Komponenten, typisierte Aufrufe (`*.ts`), Texte (`i18n/messages`) |
+| `docs/adr` | Entscheidungen, Übersicht in [docs/adr/README.md](docs/adr/README.md) |
+
+Welches Modul wofür zuständig ist, wie ein Aufruf durch die Schichten läuft und wo Daten
+liegen, steht in [docs/architektur.md](docs/architektur.md). Vor Änderungen dort nachsehen.
+
+## Befehle
+
+Alle Befehle laufen im Wurzelordner. Voraussetzungen: Rust (stable), Node.js ab 22 und die
+[Tauri-Systempakete](https://tauri.app/start/prerequisites/).
+
+```bash
+npm ci                                   # einmalig, nach jedem Wechsel der Sperrdatei
+npm run tauri dev                        # App starten
+cargo test -p devwerft-core --test flow  # eine Rust-Testdatei
+npx vitest run src/lib/flow.test.ts      # eine Frontend-Testdatei
+```
+
+Vor jedem Pull Request müssen alle diese Prüfungen grün sein (dieselben wie in der CI):
+
+```bash
+npm run check
+npm run lint
+npm run coverage
+npm run build                            # vor Clippy: Tauri braucht den Ordner build/
+npm audit --omit=dev
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+```
+
+## Regeln
+
+1. **Plan vor Code:** Größere Änderungen erst planen: Ziel, Schritte, Risiken, Abnahmekriterien.
+   Architekturentscheidungen als ADR in `docs/adr/` festhalten.
+2. **Search-First:** Vor neuem Code prüfen, ob es das im Repo, in ECC, als Crate oder Paket schon gibt.
+3. **TDD:** Erst ein fehlschlagender Test, dann die kleinste Umsetzung, dann aufräumen.
+   Neuer Code hat mindestens 80 % Testabdeckung.
+4. **Review:** Den eigenen Diff prüfen. CRITICAL- und HIGH-Befunde vor dem Merge beheben.
+5. **Verification-Loop vor jedem PR:** alle Prüfungen von oben, dazu Secret-Grep und Diff-Review.
+   Tests nie abschwächen, überspringen oder löschen, um grün zu werden.
 6. **Sicherheit:** Keine Secrets im Code. Zugangsdaten nur im Schlüsselbund des Betriebssystems.
    Tauri-Capabilities so eng wie möglich.
 7. **Datenschutz:** Keine Telemetrie, keine Daten an Server des Projekts.
 8. **Commits:** Conventional Commits (`feat:`, `fix:`, `docs:` …), Feature-Branches, PR gegen `main`.
 9. **ECC nie nachbauen:** ECC-Inhalte werden über `ecc-universal` installiert, nicht ins Repo kopiert.
+
+## Gewohnheiten in diesem Code
+
+- **Sprache:** Kommentare, Doku, Commits und Fehlermeldungen auf Deutsch. Bezeichner im Code
+  englisch. Aufträge an Agenten (Prompts) folgen der Sprache der jeweiligen Datei.
+- **Schichten:** Fachlogik gehört in `devwerft-core`, nicht in `src-tauri` oder Svelte.
+- **Oberflächentexte** nie fest eintragen, sondern über `t("…")` und ein Modul in
+  `src/lib/i18n/messages` auf Deutsch und Englisch. ECC-Begriffe erscheinen dort nicht.
+- **Importe** in der Oberfläche über `#lib/…`, nicht `$lib/…`.
+- **Farben** nur über die CSS-Variablen aus `src/app.css`. Hell und Dunkel müssen beide
+  funktionieren, `scripts/theme-guard.test.mjs` prüft das.
+- **Dateien schreiben** mit `storage::write_atomic`; Lesen-Ändern-Schreiben in
+  `storage::with_path_lock`.
+- **Adressen** aus Eingaben prüft `devwerft_core::url`. Programme starten ohne Shell, mit
+  einzelnen Argumenten.
+- **Dialoge** mit `Dialog.svelte`, nicht mit `window.confirm`.
+- **Tests ohne Netz und ohne echte Agenten:** HTTP, Programme und Agenten sind austauschbar.
+  Vorlagen dafür stehen in `crates/devwerft-core/tests`.
+
+## Doku gehört zur Änderung
+
+Neues Modul oder neuer Befehlsbereich: Zeile in `docs/architektur.md`. Neue ADR: nächste freie
+Nummer und Zeile in `docs/adr/README.md`. Neue Funktion für Nutzer: `README.md`.
+`scripts/agent-docs.test.mjs` schlägt fehl, wenn Einstieg und Quellcode auseinanderlaufen.
