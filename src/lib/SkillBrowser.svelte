@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
+  import { t } from "#lib/i18n/index.svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import type { ProjectView } from "$lib/projects.svelte";
+  import type { ProjectView } from "#lib/projects.svelte";
   import {
     filterSkills,
     homeTargets,
@@ -12,7 +12,7 @@
     type SkillDetail,
     type SkillFilter,
     type SkillOverview,
-  } from "$lib/skills";
+  } from "#lib/skills";
 
   let { project = null }: { project?: ProjectView | null } = $props();
 

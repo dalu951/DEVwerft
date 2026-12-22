@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { openInEditor } from "$lib/files.svelte";
-  import { t } from "$lib/i18n/index.svelte";
-  import { diffLineClass, kindLabel, relativeTime, type CommitDetail } from "$lib/git";
+  import { openInEditor } from "#lib/files.svelte";
+  import { t } from "#lib/i18n/index.svelte";
+  import { diffLineClass, kindLabel, relativeTime, type CommitDetail } from "#lib/git";
 
   let {
     repo,

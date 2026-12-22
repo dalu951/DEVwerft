@@ -2,9 +2,9 @@
   import { EditorView } from "@codemirror/view";
   import type { EditorState } from "@codemirror/state";
   import { onDestroy } from "svelte";
-  import type { EditorPrefs } from "$lib/files";
+  import type { EditorPrefs } from "#lib/files";
   import { reconfigurePrefs, reconfigureTheme, revealLine } from "./codemirror";
-  import { theme } from "$lib/theme.svelte";
+  import { theme } from "#lib/theme.svelte";
 
   // Zeigt einen Editorzustand an. Beim Tabwechsel wird nur der Zustand getauscht,
   // so bleiben Auswahl und Rückgängig-Verlauf jedes Tabs erhalten.

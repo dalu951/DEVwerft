@@ -1,4 +1,4 @@
-import { t } from "$lib/i18n/index.svelte";
+import { t } from "#lib/i18n/index.svelte";
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/ecc/manager.rs
 export type Health = "healthy" | "needs-setup" | "warnings" | "errors" | "blocked";
 

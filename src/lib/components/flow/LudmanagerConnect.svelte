@@ -1,7 +1,7 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { t } from "$lib/i18n/index.svelte";
-  import { ludmanagerBadge, type LudmanagerInfo } from "$lib/research";
+  import { t } from "#lib/i18n/index.svelte";
+  import { ludmanagerBadge, type LudmanagerInfo } from "#lib/research";
 
   // Wissen aus dem Ludmanager: standardmäßig angebunden, nutzbar nur mit Abo.
   let info = $state<LudmanagerInfo | null>(null);

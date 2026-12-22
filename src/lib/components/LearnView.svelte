@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
-  import { HOOKS_KEY, hooksConsent } from "$lib/harness";
-  import { certainty, learning, ruleText, type Insight, type LearningOverview } from "$lib/learn";
+  import { t } from "#lib/i18n/index.svelte";
+  import { HOOKS_KEY, hooksConsent } from "#lib/harness";
+  import { certainty, learning, ruleText, type Insight, type LearningOverview } from "#lib/learn";
 
   let { repo }: { repo: string } = $props();
 

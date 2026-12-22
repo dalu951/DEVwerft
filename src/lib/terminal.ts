@@ -1,5 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { t } from "$lib/i18n/index.svelte";
+import { t } from "#lib/i18n/index.svelte";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/terminal und
 // src-tauri/src/commands/terminal.rs (ADR-0020).

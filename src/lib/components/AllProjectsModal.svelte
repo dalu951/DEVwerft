@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
-  import { projectApi, workspace, type ProjectSummaryItem } from "$lib/projects.svelte";
+  import { t } from "#lib/i18n/index.svelte";
+  import { projectApi, workspace, type ProjectSummaryItem } from "#lib/projects.svelte";
 
   let { open, onClose }: { open: boolean; onClose: () => void } = $props();
 

@@ -1,4 +1,4 @@
-import { labels } from "$lib/i18n/index.svelte";
+import { labels } from "#lib/i18n/index.svelte";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { ForgeKind, PullRequest } from "./forge";
 import type { HarnessKind } from "./harness";

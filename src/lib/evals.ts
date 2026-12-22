@@ -1,6 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { HarnessKind } from "$lib/harness";
-import { i18n } from "$lib/i18n/index.svelte";
+import type { HarnessKind } from "#lib/harness";
+import { i18n } from "#lib/i18n/index.svelte";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/evals
 export type TaskId = "plan" | "tdd-red" | "tdd-green" | "build-fix" | "review" | "security" | "rename" | "handoff";

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { belongsTo, workspace, type RunningAgent } from "$lib/projects.svelte";
-  import { t } from "$lib/i18n/index.svelte";
+  import { belongsTo, workspace, type RunningAgent } from "#lib/projects.svelte";
+  import { t } from "#lib/i18n/index.svelte";
 
   let {
     agents = [],

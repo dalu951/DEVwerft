@@ -1,8 +1,8 @@
-import { t } from "$lib/i18n/index.svelte";
+import { t } from "#lib/i18n/index.svelte";
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/flow
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { Autonomy, HarnessKind } from "$lib/harness";
-import type { SessionStatus, Tokens } from "$lib/history";
+import type { Autonomy, HarnessKind } from "#lib/harness";
+import type { SessionStatus, Tokens } from "#lib/history";
 
 export type Phase = "prepare" | "plan" | "tests" | "implement" | "review" | "verify" | "deliver";
 export type PhaseState = "running" | "done" | "failed" | "skipped";

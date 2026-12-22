@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { openInEditor } from "$lib/files.svelte";
-  import { t } from "$lib/i18n/index.svelte";
+  import { openInEditor } from "#lib/files.svelte";
+  import { t } from "#lib/i18n/index.svelte";
   import {
     changeLabel,
     countHunks,
@@ -11,7 +11,7 @@
     type ReviewHunk,
     type ReviewLine,
     type ReviewNote,
-  } from "$lib/hunks";
+  } from "#lib/hunks";
 
   // Der Ordner kommt aus dem gewählten Projekt (ADR-0016).
   let {

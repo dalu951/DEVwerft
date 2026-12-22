@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { i18n, t, type MessageKey } from "$lib/i18n/index.svelte";
-import type { SecretFinding, Vulnerability } from "$lib/care";
+import { i18n, t, type MessageKey } from "#lib/i18n/index.svelte";
+import type { SecretFinding, Vulnerability } from "#lib/care";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/care/watch und src-tauri/src/commands/security_watch.rs
 

@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { t, type MessageKey } from "$lib/i18n/index.svelte";
+  import { t, type MessageKey } from "#lib/i18n/index.svelte";
   // Verbrauch je Modell, Projekt, Aufgabenart und Tag (ADR-0018, ADR-0035). Die Daten liegen nur lokal.
-  import { harnessLabels } from "$lib/models";
-  import { workspace } from "$lib/projects.svelte";
+  import { harnessLabels } from "#lib/models";
+  import { workspace } from "#lib/projects.svelte";
   import {
     evaluateBudget,
     formatCost,
@@ -15,7 +15,7 @@
     type UsageGroup,
     type UsageSummary,
     type UsageTotals,
-  } from "$lib/history";
+  } from "#lib/history";
 
   const periods: { value: Period; readonly label: string }[] = [
     { value: "week", get label() { return t("usage.week"); } },

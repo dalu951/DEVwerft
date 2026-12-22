@@ -17,9 +17,6 @@ export default defineConfig(() => ({
       adapter: adapter({
         fallback: "index.html",
       }),
-      // SvelteKit 3 kennt `$lib` nicht mehr von selbst (jetzt `#lib`).
-      // Der Alias hält alle bestehenden Importe gültig.
-      alias: { $lib: "src/lib" },
     }),
   ],
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
+  import { t } from "#lib/i18n/index.svelte";
   import { Channel, invoke } from "@tauri-apps/api/core";
   import {
     agentNames,
@@ -8,7 +8,7 @@
     type Autonomy,
     type HarnessInfo,
     type HarnessKind,
-  } from "$lib/harness";
+  } from "#lib/harness";
   import {
     PHASES,
     applyEvent,
@@ -23,9 +23,9 @@
     type FlowSummary,
     type LinkedIssue,
     type NextTask,
-  } from "$lib/flow";
-  import { pendingIssue } from "$lib/flowIssue.svelte";
-  import { newHistoryId, spentLine, statusClass, statusLabel, when } from "$lib/history";
+  } from "#lib/flow";
+  import { pendingIssue } from "#lib/flowIssue.svelte";
+  import { newHistoryId, spentLine, statusClass, statusLabel, when } from "#lib/history";
   import {
     RESEARCH_STEPS,
     stepHint,
@@ -38,7 +38,7 @@
     type ResearchReport,
     type ResearchRequest,
     type Route,
-  } from "$lib/research";
+  } from "#lib/research";
   import LudmanagerConnect from "./LudmanagerConnect.svelte";
   import ResearchResult from "./ResearchResult.svelte";
 

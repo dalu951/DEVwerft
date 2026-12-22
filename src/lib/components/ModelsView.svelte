@@ -1,9 +1,9 @@
 <script lang="ts">
-  import UsageView from "$lib/components/UsageView.svelte";
-  import { t } from "$lib/i18n/index.svelte";
+  import UsageView from "#lib/components/UsageView.svelte";
+  import { t } from "#lib/i18n/index.svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import type { HarnessInfo, HarnessKind } from "$lib/harness";
-  import EvalsView from "$lib/components/EvalsView.svelte";
+  import type { HarnessInfo, HarnessKind } from "#lib/harness";
+  import EvalsView from "#lib/components/EvalsView.svelte";
   import {
     apiName,
     formatTokens,
@@ -16,7 +16,7 @@
     type ModelSettings,
     type Template,
     type Usage,
-  } from "$lib/models";
+  } from "#lib/models";
 
   let settings = $state<ModelSettings>({ profiles: [], use_for: {} });
   let harnesses = $state<HarnessInfo[]>([]);

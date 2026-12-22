@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isImagePath, isMarkdownPath, normalizeEditorPrefs } from "./files";
+import { isImagePath, isMarkdownPath, normalizeEditorPrefs, parseFileError } from "./files";
 
 describe("files helpers", () => {
   it("detects markdown and image extensions", () => {
@@ -22,6 +22,21 @@ describe("files helpers", () => {
       fontSize: 12,
       wordWrap: false,
       tabSize: 2,
+    });
+  });
+
+  it("parses structured backend file error codes", () => {
+    expect(parseFileError("[changed_on_disk] Datei geändert")).toEqual({
+      code: "changed_on_disk",
+      message: "Datei geändert",
+    });
+    expect(parseFileError("Error: [invalid_pattern] regex kaputt")).toEqual({
+      code: "invalid_pattern",
+      message: "regex kaputt",
+    });
+    expect(parseFileError("sonstiger Fehler")).toEqual({
+      code: null,
+      message: "sonstiger Fehler",
     });
   });
 });

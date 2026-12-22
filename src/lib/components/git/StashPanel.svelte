@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
-  import { git, relativeTime, type StashEntry } from "$lib/git";
+  import { t } from "#lib/i18n/index.svelte";
+  import { git, relativeTime, type StashEntry } from "#lib/git";
 
   let {
     repo,

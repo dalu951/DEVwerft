@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
+  import { t } from "#lib/i18n/index.svelte";
   // Freigabe oder Frage eines laufenden Agenten (ADR-0026). Wird am Desktop
   // (Sitzungen) und im Begleiter auf dem Handy gleich verwendet.
-  import { approvalTitle, type Answer, type SessionEvent } from "$lib/harness";
+  import { approvalTitle, type Answer, type SessionEvent } from "#lib/harness";
 
   type Request = Extract<SessionEvent, { kind: "approval" } | { kind: "question" }>;
 

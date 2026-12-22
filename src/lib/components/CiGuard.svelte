@@ -10,10 +10,10 @@
     stepStates,
     type CiReport,
     type WatchSettings,
-  } from "$lib/ciwatch";
-  import { toolLabel, type HarnessKind } from "$lib/harness";
-  import { ciLabel } from "$lib/projects.svelte";
-  import { t } from "$lib/i18n/index.svelte";
+  } from "#lib/ciwatch";
+  import { toolLabel, type HarnessKind } from "#lib/harness";
+  import { ciLabel } from "#lib/projects.svelte";
+  import { t } from "#lib/i18n/index.svelte";
 
   let { path }: { path: string } = $props();
 

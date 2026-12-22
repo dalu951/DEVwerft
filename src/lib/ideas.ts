@@ -1,8 +1,8 @@
-import { labels, t, type MessageKey } from "$lib/i18n/index.svelte";
+import { labels, t, type MessageKey } from "#lib/i18n/index.svelte";
 // Ideen und nächste Schritte (ADR-0031). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/ideas und src-tauri/src/commands/ideas.rs.
 import { invoke } from "@tauri-apps/api/core";
-import type { HarnessKind } from "$lib/harness";
+import type { HarnessKind } from "#lib/harness";
 
 export type IdeaKind = "next_step" | "improvement" | "quality";
 export type Effort = "small" | "medium" | "large";

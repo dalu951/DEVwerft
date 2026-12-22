@@ -1,10 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { t } from "$lib/i18n/index.svelte";
-import type { CommitInfo } from "$lib/git";
-import type { ForgeKind, PullRequest } from "$lib/forge";
-import type { NextTask } from "$lib/flow";
-import type { ProjectKind } from "$lib/project";
+import { t } from "#lib/i18n/index.svelte";
+import type { CommitInfo } from "#lib/git";
+import type { ForgeKind, PullRequest } from "#lib/forge";
+import type { NextTask } from "#lib/flow";
+import type { ProjectKind } from "#lib/project";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/project und src-tauri/src/commands/projects.rs
 

@@ -1,14 +1,14 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import { relativeTime } from "$lib/git";
-  import { labels, t, type MessageKey } from "$lib/i18n/index.svelte";
+  import { relativeTime } from "#lib/git";
+  import { labels, t, type MessageKey } from "#lib/i18n/index.svelte";
   import {
     autopilot,
     formatWhen,
     type GlobalStatus,
     type ProjectStatus,
     type Settings,
-  } from "$lib/autopilot";
+  } from "#lib/autopilot";
 
   let { repo }: { repo: string } = $props();
 

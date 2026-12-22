@@ -10,12 +10,13 @@
     isImagePath,
     isMarkdownPath,
     parentDir,
+    parseFileError,
     type Entry,
     type ImagePreview,
     type Tab,
-  } from "$lib/files.svelte";
-  import { git, type ChangeKind } from "$lib/git";
-  import { t } from "$lib/i18n/index.svelte";
+  } from "#lib/files.svelte";
+  import { git, type ChangeKind } from "#lib/git";
+  import { t } from "#lib/i18n/index.svelte";
   import CodeEditor from "./files/CodeEditor.svelte";
   import MarkdownPreview from "./files/MarkdownPreview.svelte";
   import QuickOpen from "./files/QuickOpen.svelte";
@@ -248,7 +249,7 @@
       setTimeout(() => (notice = null), 2500);
       if (wasGone) await refreshTree();
     } catch (err) {
-      if (String(err).includes("außerhalb des Editors geändert")) tab.conflict = true;
+      if (parseFileError(err).code === "changed_on_disk") tab.conflict = true;
       else fail(err);
     }
   }

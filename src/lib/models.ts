@@ -1,6 +1,6 @@
-import { formatNumber, t } from "$lib/i18n/index.svelte";
+import { formatNumber, t } from "#lib/i18n/index.svelte";
 import { invoke } from "@tauri-apps/api/core";
-import type { HarnessKind } from "$lib/harness";
+import type { HarnessKind } from "#lib/harness";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/models
 export type ApiKind = "openai" | "anthropic";

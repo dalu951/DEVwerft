@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
+  import { t } from "#lib/i18n/index.svelte";
   import { onDestroy } from "svelte";
   import {
     companion,
@@ -11,10 +11,10 @@
     type RemoteStartKind,
     type SessionSummary,
     type Update,
-  } from "$lib/companion";
-  import { approvalTitle, toolLabel, type Answer, type SessionEvent } from "$lib/harness";
-  import { PHASES, applyEvent, emptyView, type FlowEvent, type FlowView } from "$lib/flow";
-  import AgentRequest from "$lib/components/AgentRequest.svelte";
+  } from "#lib/companion";
+  import { approvalTitle, toolLabel, type Answer, type SessionEvent } from "#lib/harness";
+  import { PHASES, applyEvent, emptyView, type FlowEvent, type FlowView } from "#lib/flow";
+  import AgentRequest from "#lib/components/AgentRequest.svelte";
 
   type Request = Extract<SessionEvent, { kind: "approval" } | { kind: "question" }>;
   type Line =

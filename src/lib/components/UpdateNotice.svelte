@@ -8,8 +8,8 @@
     updatesApi,
     type UpdateCheck,
     type UpdateProgress,
-  } from "$lib/updates";
-  import { formatDate, t } from "$lib/i18n/index.svelte";
+  } from "#lib/updates";
+  import { formatDate, t } from "#lib/i18n/index.svelte";
 
   // Erste Suche kurz nach dem Start, danach alle sechs Stunden.
   const FIRST_CHECK_MS = 5_000;

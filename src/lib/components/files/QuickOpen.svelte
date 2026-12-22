@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { filesApi, fileName, fuzzyScore, parentDir } from "$lib/files.svelte";
-  import { t } from "$lib/i18n/index.svelte";
+  import { filesApi, fileName, fuzzyScore, parentDir } from "#lib/files.svelte";
+  import { t } from "#lib/i18n/index.svelte";
 
   let { root, onOpen, onClose }: { root: string; onOpen: (path: string) => void; onClose: () => void } = $props();
 

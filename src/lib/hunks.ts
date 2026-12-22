@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { ChangeKind } from "$lib/git";
-import { t } from "$lib/i18n/index.svelte";
+import type { ChangeKind } from "#lib/git";
+import { t } from "#lib/i18n/index.svelte";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/git/review.rs (ADR-0020)
 export type ReviewSide = "open" | "accepted";

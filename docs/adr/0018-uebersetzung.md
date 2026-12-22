@@ -23,3 +23,11 @@
     später über stabile Codes im Frontend übersetzt.
 - **Folgen:** Komponenten nutzen `t()` statt fester Texte. Zahlen und Daten über
   `formatNumber`/`formatDate`, nicht mehr fest `de-DE`.
+- **Nachtrag (2026-12):**
+  - `FilesError` liefert über `to_wire()` stabile Codes im Format `[code] nachricht`; die
+    Oberfläche wertet sie über `parseFileError()` aus (kein Textvergleich mehr in `FilesView`
+    und `SearchPanel`). Weitere Rust-Module können schrittweise dasselbe Muster übernehmen.
+  - Import-Alias auf SvelteKit-3-Subpath-Imports `#lib/*` (`package.json`) umgestellt.
+  - Künftige Aufteilung des ~173-kB-Sprach-Chunks: Sobald `messages/*.ts` in separate
+    `de/`- und `en/`-Dateien getrennt werden, kann die jeweils inaktive Sprache per
+    dynamischem `import()` nachgeladen werden.

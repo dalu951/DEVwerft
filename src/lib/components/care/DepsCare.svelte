@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
-  import { deps, ecosystemLabel, type CiPreview, type ForgeFlavor, type ProjectReport } from "$lib/care";
+  import { t } from "#lib/i18n/index.svelte";
+  import { deps, ecosystemLabel, type CiPreview, type ForgeFlavor, type ProjectReport } from "#lib/care";
 
   let { repo }: { repo: string } = $props();
 

@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
+  import { t } from "#lib/i18n/index.svelte";
   import {
     addDays, fmtShort, iso, kw, monday, parse, type Gate, type Pause, type Phase, type PhaseDates, type Roadmap,
-  } from "$lib/roadmap";
+  } from "#lib/roadmap";
 
   let { roadmap, phases, today, onpick }: {
     roadmap: Roadmap;

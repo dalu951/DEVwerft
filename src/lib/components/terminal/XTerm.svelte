@@ -2,9 +2,9 @@
   import { FitAddon } from "@xterm/addon-fit";
   import { Terminal } from "@xterm/xterm";
   import "@xterm/xterm/css/xterm.css";
-  import { openInEditor } from "$lib/files.svelte";
-  import { findFileLinks, terminalApi, xtermTheme, type TerminalEvent } from "$lib/terminal";
-  import { theme } from "$lib/theme.svelte";
+  import { openInEditor } from "#lib/files.svelte";
+  import { findFileLinks, terminalApi, xtermTheme, type TerminalEvent } from "#lib/terminal";
+  import { theme } from "#lib/theme.svelte";
 
   // Zeigt ein laufendes Terminal aus dem Backend an. Beim Einhängen kommt die
   // bisherige Ausgabe, danach alles Neue über den Kanal.

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import XTerm from "$lib/components/terminal/XTerm.svelte";
-  import { t } from "$lib/i18n/index.svelte";
+  import XTerm from "#lib/components/terminal/XTerm.svelte";
+  import { t } from "#lib/i18n/index.svelte";
   import {
     groupScripts,
     selectedTab,
@@ -10,7 +10,7 @@
     type Script,
     type TerminalEvent,
     type TerminalInfo,
-  } from "$lib/terminal";
+  } from "#lib/terminal";
 
   // Der Ordner kommt aus dem gewählten Projekt (ADR-0016). Terminals laufen
   // im Backend weiter, wenn man die Ansicht verlässt (ADR-0020).

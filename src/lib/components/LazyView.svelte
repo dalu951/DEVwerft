@@ -1,7 +1,7 @@
 <script lang="ts" generics="T">
   import type { Snippet } from "svelte";
-  import { t } from "$lib/i18n/index.svelte";
-  import { LazyCache, viewCache } from "$lib/lazy";
+  import { t } from "#lib/i18n/index.svelte";
+  import { LazyCache, viewCache } from "#lib/lazy";
 
   let {
     name,
