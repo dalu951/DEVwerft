@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use devwerft_core::evals::{
     EvalEvent, EvalPlan, EvalReport, EvalStore, HarnessEvalAgent, NodeTests, ReportInfo, TaskInfo,
-    run, task_infos,
+    export_markdown, run, task_infos,
 };
 use devwerft_core::models::{HarnessEnv, ModelStore};
 use tauri::ipc::Channel;
@@ -54,6 +54,33 @@ pub async fn evals_load(app: AppHandle, id: String) -> Result<EvalReport, String
 pub async fn evals_remove(app: AppHandle, id: String) -> Result<(), String> {
     let store = store(&app)?;
     blocking(move || store.remove(&id)).await
+}
+
+#[tauri::command]
+pub async fn evals_export_markdown(app: AppHandle, id: String) -> Result<String, String> {
+    let store = store(&app)?;
+    blocking(move || {
+        let report = store.load(&id).map_err(|e| e.to_string())?;
+        Ok::<_, String>(export_markdown(&report))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn evals_save_markdown(app: AppHandle, id: String, path: String) -> Result<(), String> {
+    let store = store(&app)?;
+    blocking(move || {
+        let report = store.load(&id).map_err(|e| e.to_string())?;
+        let md = export_markdown(&report);
+        let dest = PathBuf::from(&path);
+        if let Some(parent) = dest.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&dest, md).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]

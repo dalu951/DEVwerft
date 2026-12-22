@@ -238,6 +238,7 @@ fn run_flow_with(
         checker: &checker,
         delivery: if publish { Some(&mut delivery) } else { None },
         task: task.map(|t| t as &mut dyn TaskTracker),
+        issue: None,
         cancel,
         limits: FlowLimits::default(),
     }

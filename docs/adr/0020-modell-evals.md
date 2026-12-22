@@ -28,3 +28,18 @@
 - **Folgen:** Ergebnisse sind zwischen Backends und Agenten vergleichbar (pass@k, pass^k, Dauer,
   Kosten). Nur Node.js ist Voraussetzung. Die Merkmal-Prüfung der Antworten ist bewusst grob; sie
   erkennt fehlende Befunde, bewertet aber keine Qualität im Detail.
+
+## Nachtrag (2026-12-22): E8-Übergabe, 5-Achsen-Rubrik und Markdown-Export
+
+- **E8 (`TaskId::Handoff`):** Zweiphasige Aufgabe über drei Dateien (`config.js`, `parser.js`,
+  `formatter.js`) plus Tests. Sitzung 1 analysiert alle drei Dateien und legt `.devwerft-handoff.md`
+  an; eine frische Sitzung 2 setzt die Änderung allein anhand dieser Übergabedatei bis `npm test`
+  grün um. Die Bewertung liest `.devwerft-handoff.md` direkt über `Workspace::read`, da versteckte
+  Dateien in `Changes` weiterhin nicht gezählt werden.
+- **5-Achsen-Rubrik (`RubricScores` / `RubricAverages`):** Jede Auswertung berechnet
+  deterministisch und ohne Modell-Bewerter fünf Werte (1–5): Korrektheit, Vollständigkeit,
+  Qualität, Sicherheit und Effizienz. Felder sind mit `#[serde(default)]` abwärtskompatibel zu
+  älteren gespeicherten Berichten.
+- **Markdown-Export (`export_markdown`):** Formatiert einen gespeicherten Vergleich im Muster von
+  `docs/evals/modell-backends.md` zum Kopieren oder Speichern über einen Dialog.
+

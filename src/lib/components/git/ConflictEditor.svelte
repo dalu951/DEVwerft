@@ -9,11 +9,13 @@
     status,
     busy,
     run,
+    onAskAgent,
   }: {
     repo: string;
     status: SyncState;
     busy: boolean;
     run: (action: () => Promise<string | void>) => void;
+    onAskAgent?: () => void;
   } = $props();
 
   type Choice = "ours" | "theirs" | "both" | "both-reverse" | "custom" | null;
@@ -118,6 +120,9 @@
       </p>
     </div>
     <div class="op-actions">
+      {#if status.conflicts.length && onAskAgent}
+        <button class="secondary" onclick={onAskAgent} disabled={busy}>{t("conflict.askAgent")}</button>
+      {/if}
       <button class="secondary" onclick={abort} disabled={busy}>{t("conflict.abort")}</button>
       <button class="primary" onclick={finish} disabled={busy || status.conflicts.length > 0}>
         {status.operation === "rebase" ? t("conflict.continue") : t("conflict.finish")}

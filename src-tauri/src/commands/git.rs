@@ -3,7 +3,10 @@
 
 use std::path::PathBuf;
 
-use devwerft_core::git::{BranchInfo, CommitInfo, FileChange, Repo, RepoInfo};
+use devwerft_core::git::{
+    BranchInfo, CommitDetail, CommitInfo, FileChange, Repo, RepoInfo, StashEntry, stash_apply,
+    stash_drop, stash_list, stash_pop, stash_save,
+};
 
 use super::blocking;
 
@@ -52,6 +55,53 @@ pub async fn git_unstage(repo: String, files: Vec<String>) -> Result<(), String>
 #[tauri::command]
 pub async fn git_commit(repo: String, message: String) -> Result<String, String> {
     with_repo(repo, move |r| r.commit(&message)).await
+}
+
+#[tauri::command]
+pub async fn git_amend(repo: String, message: String) -> Result<String, String> {
+    with_repo(repo, move |r| r.commit_amend(&message)).await
+}
+
+#[tauri::command]
+pub async fn git_discard(repo: String, file: String) -> Result<(), String> {
+    with_repo(repo, move |r| r.discard_file(&file)).await
+}
+
+#[tauri::command]
+pub async fn git_commit_detail(repo: String, sha: String) -> Result<CommitDetail, String> {
+    with_repo(repo, move |r| r.commit_detail(&sha)).await
+}
+
+#[tauri::command]
+pub async fn git_stash_list(repo: String) -> Result<Vec<StashEntry>, String> {
+    with_repo(repo, move |r| stash_list(&r.info()?.root)).await
+}
+
+#[tauri::command]
+pub async fn git_stash_save(
+    repo: String,
+    message: Option<String>,
+    include_untracked: bool,
+) -> Result<(), String> {
+    with_repo(repo, move |r| {
+        stash_save(&r.info()?.root, message.as_deref(), include_untracked)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn git_stash_apply(repo: String, index: usize) -> Result<(), String> {
+    with_repo(repo, move |r| stash_apply(&r.info()?.root, index)).await
+}
+
+#[tauri::command]
+pub async fn git_stash_pop(repo: String, index: usize) -> Result<(), String> {
+    with_repo(repo, move |r| stash_pop(&r.info()?.root, index)).await
+}
+
+#[tauri::command]
+pub async fn git_stash_drop(repo: String, index: usize) -> Result<(), String> {
+    with_repo(repo, move |r| stash_drop(&r.info()?.root, index)).await
 }
 
 #[tauri::command]

@@ -9,8 +9,8 @@ use super::github::{Dialect, GitHubLike};
 use super::gitlab::GitLab;
 use super::http::HttpClient;
 use super::types::{
-    Account, ForgeKind, ForgeRepo, ForgeUser, Issue, NewPullRequest, NewRelease, PrState,
-    PullRequest,
+    Account, ForgeKind, ForgeRepo, ForgeUser, Issue, MergeMethod, NewIssue, NewPullRequest,
+    NewRelease, PrState, PullRequest, PullRequestDetail,
 };
 
 /// Gemeinsame Schnittstelle aller Anbieter.
@@ -93,6 +93,30 @@ pub trait Forge {
     /// Lädt das Protokoll einer Prüfung als Text (`log` aus [`CiCheck::log`]).
     fn ci_log(&self, _repo: &str, _log: &str) -> Result<String, ForgeError> {
         Err(ForgeError::Unsupported("CI-Protokolle"))
+    }
+
+    /// Detailansicht eines Pull/Merge Requests inkl. Beschreibung und Kommentaren.
+    fn get_pull_request_detail(
+        &self,
+        _repo: &str,
+        _number: u64,
+    ) -> Result<PullRequestDetail, ForgeError> {
+        Err(ForgeError::Unsupported("Pull-Request-Details"))
+    }
+
+    /// Führt einen Pull/Merge Request zusammen.
+    fn merge_pull_request(
+        &self,
+        _repo: &str,
+        _number: u64,
+        _method: MergeMethod,
+    ) -> Result<(), ForgeError> {
+        Err(ForgeError::Unsupported("Merge"))
+    }
+
+    /// Legt ein neues Issue an.
+    fn create_issue(&self, _repo: &str, _issue: &NewIssue) -> Result<Issue, ForgeError> {
+        Err(ForgeError::Unsupported("Issues anlegen"))
     }
 }
 

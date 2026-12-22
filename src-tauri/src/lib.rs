@@ -4,7 +4,8 @@ use tauri::Manager;
 
 use commands::{
     autopilot, care, ecc, evals, files, flow, forge, git, git_sync, history, ideas, learn, link,
-    mcp, models, parallel, project, projects, review, roadmap, sessions, setup, skills,
+    mcp, models, parallel, project, projects, review, roadmap, security_watch, sessions, setup,
+    skills,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -23,6 +24,7 @@ pub fn run() {
             Some(vec!["--hidden"]),
         ))
         .manage(autopilot::Autopilot::default())
+        .manage(security_watch::SecurityWatch::default())
         .manage(sessions::Sessions::new(std::sync::Arc::clone(&processes)))
         .manage(flow::Flows::default())
         .manage(evals::Evals::default())
@@ -39,6 +41,7 @@ pub fn run() {
             commands::ciwatch::start(app.handle());
             review::start_watcher(app.handle());
             ideas::start_watcher(app.handle());
+            security_watch::start_watcher(app.handle());
             // Ohne Infobereich (z. B. fehlende Bibliothek) läuft alles andere weiter.
             if let Err(err) = autopilot::create_tray(app.handle()) {
                 eprintln!("Kein Symbol im Infobereich: {err}");
@@ -69,12 +72,16 @@ pub fn run() {
             history::history_get,
             history::history_delete,
             history::usage_summary,
+            history::usage_budget_get,
+            history::usage_budget_save,
+            history::usage_export_csv,
             flow::flow_start,
             flow::flow_stop,
             flow::flow_attach,
             flow::flow_history_list,
             flow::flow_history_get,
             flow::flow_history_delete,
+            flow::flow_open_issues,
             skills::skills_overview,
             skills::skills_install,
             skills::skills_removal_plan,
@@ -88,12 +95,22 @@ pub fn run() {
             files::files_rename,
             files::files_delete,
             files::files_search,
+            files::files_replace,
+            files::files_read_image,
             git::git_open,
             git::git_status,
             git::git_diff,
             git::git_stage,
             git::git_unstage,
             git::git_commit,
+            git::git_amend,
+            git::git_discard,
+            git::git_commit_detail,
+            git::git_stash_list,
+            git::git_stash_save,
+            git::git_stash_apply,
+            git::git_stash_pop,
+            git::git_stash_drop,
             git::git_log,
             git::git_branches,
             git::git_create_branch,
@@ -109,6 +126,7 @@ pub fn run() {
             git_sync::git_conflict_file,
             git_sync::git_resolve_conflict,
             git_sync::git_resolve_side,
+            git_sync::git_conflict_brief,
             git_sync::git_remotes,
             git_sync::git_add_remote,
             git_sync::git_set_remote_url,
@@ -120,6 +138,12 @@ pub fn run() {
             forge::forge_repos,
             forge::forge_pull_requests,
             forge::forge_create_pull_request,
+            forge::forge_pr_detail,
+            forge::forge_pr_comment,
+            forge::forge_pr_merge,
+            forge::forge_issues,
+            forge::forge_create_issue,
+            forge::forge_clone_repo,
             roadmap::roadmap_load,
             roadmap::roadmap_refresh,
             roadmap::roadmap_import,
@@ -165,6 +189,8 @@ pub fn run() {
             evals::evals_history,
             evals::evals_load,
             evals::evals_remove,
+            evals::evals_export_markdown,
+            evals::evals_save_markdown,
             evals::evals_running,
             evals::evals_stop,
             evals::evals_start,
@@ -183,6 +209,10 @@ pub fn run() {
             care::care_security_scan,
             care::care_security_ci_preview,
             care::care_security_ci_write,
+            security_watch::security_watch_status,
+            security_watch::security_watch_save,
+            security_watch::security_watch_run_now,
+            security_watch::security_watch_sync_feed,
             care::care_release_plan,
             care::care_release_create,
             care::care_release_publish,

@@ -16,7 +16,10 @@ use super::client::{Forge, encode_segment};
 use super::error::ForgeError;
 use super::http::HttpClient;
 use super::rest::Rest;
-use super::types::{ForgeRepo, ForgeUser, Issue, NewPullRequest, NewRelease, PrState, PullRequest};
+use super::types::{
+    ForgeRepo, ForgeUser, Issue, MergeMethod, NewIssue, NewPullRequest, NewRelease, PrComment,
+    PrState, PullRequest, PullRequestDetail,
+};
 
 const API_VERSION: &str = "api-version=7.1";
 const PAGE_SIZE: u32 = 50;
@@ -386,6 +389,107 @@ impl<H: HttpClient> Forge for AzureDevOps<'_, H> {
             encode_segment(&release.tag)
         ))
     }
+
+    fn get_pull_request_detail(
+        &self,
+        repo: &str,
+        number: u64,
+    ) -> Result<PullRequestDetail, ForgeError> {
+        let (project, repo) = project_and_repo(repo)?;
+        let path = self.pull_path(&project, &repo, number);
+        let raw: RawPull = self.rest.get(&format!("{path}?{API_VERSION}"))?;
+        let threads: ValueList<Value> = self.rest.get(&format!("{path}/threads?{API_VERSION}"))?;
+        let mut comments = Vec::new();
+        for thread in threads.value {
+            for c in thread["comments"].as_array().into_iter().flatten() {
+                if c["commentType"].as_str() == Some("system")
+                    || c["commentType"].as_u64() == Some(3)
+                {
+                    continue;
+                }
+                comments.push(PrComment {
+                    id: c["id"].as_u64().map(|v| v.to_string()).unwrap_or_default(),
+                    author: c
+                        .pointer("/author/displayName")
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string(),
+                    body: c["content"].as_str().unwrap_or_default().to_string(),
+                    created_at: c["publishedDate"].as_str().unwrap_or_default().to_string(),
+                });
+            }
+        }
+        let body = raw.description.clone().unwrap_or_default();
+        let mergeable = raw.merge_status.as_deref().and_then(|s| match s {
+            "succeeded" => Some(true),
+            "conflicts" | "rejectedByPolicy" | "failure" => Some(false),
+            _ => None,
+        });
+        Ok(PullRequestDetail {
+            pr: raw.into_pull(),
+            body,
+            mergeable,
+            comments,
+        })
+    }
+
+    fn merge_pull_request(
+        &self,
+        repo: &str,
+        number: u64,
+        method: MergeMethod,
+    ) -> Result<(), ForgeError> {
+        let (project, repo) = project_and_repo(repo)?;
+        let path = self.pull_path(&project, &repo, number);
+        let current: Value = self.rest.get(&format!("{path}?{API_VERSION}"))?;
+        let commit_id = current
+            .pointer("/lastMergeSourceCommit/commitId")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let strategy = match method {
+            MergeMethod::Merge => "noFastForward",
+            MergeMethod::Squash => "squash",
+            MergeMethod::Rebase => "rebase",
+        };
+        let _: Value = self.rest.patch(
+            &format!("{path}?{API_VERSION}"),
+            &json!({
+                "status": "completed",
+                "lastMergeSourceCommit": { "commitId": commit_id },
+                "completionOptions": { "mergeStrategy": strategy }
+            }),
+        )?;
+        Ok(())
+    }
+
+    fn create_issue(&self, repo: &str, issue: &NewIssue) -> Result<Issue, ForgeError> {
+        let (project, _) = project_and_repo(repo)?;
+        let mut ops = vec![json!({
+            "op": "add",
+            "path": "/fields/System.Title",
+            "value": issue.title,
+        })];
+        if !issue.body.is_empty() {
+            ops.push(json!({
+                "op": "add",
+                "path": "/fields/System.Description",
+                "value": issue.body,
+            }));
+        }
+        if !issue.labels.is_empty() {
+            ops.push(json!({
+                "op": "add",
+                "path": "/fields/System.Tags",
+                "value": issue.labels.join("; "),
+            }));
+        }
+        let created: RawWorkItem = self.rest.post_as(
+            &format!("/{project}/_apis/wit/workitems/$Issue?{API_VERSION}"),
+            &ops,
+            JSON_PATCH,
+        )?;
+        Ok(created.into_issue(&self.org_url, &project))
+    }
 }
 
 /// Azure trennt Tags mit „; “.
@@ -580,6 +684,8 @@ struct RawPull {
     title: String,
     #[serde(default)]
     description: Option<String>,
+    #[serde(default)]
+    merge_status: Option<String>,
     #[serde(default)]
     creation_date: String,
     #[serde(default)]
