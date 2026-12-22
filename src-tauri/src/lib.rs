@@ -4,7 +4,7 @@ use tauri::Manager;
 
 use commands::{
     autopilot, care, design, ecc, evals, files, flow, forge, git, git_sync, history, hunks, ideas,
-    learn, link, mcp, models, parallel, project, projects, research, review, roadmap,
+    journey, learn, link, mcp, models, parallel, project, projects, research, review, roadmap,
     security_watch, sessions, setup, skills, terminal, updates,
 };
 
@@ -44,6 +44,7 @@ pub fn run() {
         .manage(std::sync::Arc::new(commands::ciwatch::CiWatch::default()))
         .manage(std::sync::Arc::new(review::Reviews::default()))
         .manage(ideas::Ideas::default())
+        .manage(std::sync::Arc::new(journey::Journeys::default()))
         .setup(|app| {
             app.state::<std::sync::Arc<link::SessionFeed>>()
                 .attach_app(app.handle().clone());
@@ -62,6 +63,7 @@ pub fn run() {
                 let _ = window.hide();
             }
             autopilot::start_scheduler(app.handle());
+            journey::start_scheduler(app.handle());
             Ok(())
         })
         .on_window_event(autopilot::on_window_event)
@@ -294,6 +296,19 @@ pub fn run() {
             ideas::ideas_adopt,
             ideas::ideas_settings,
             ideas::ideas_save_settings,
+            journey::journey_get,
+            journey::journey_start,
+            journey::journey_confirm,
+            journey::journey_revise,
+            journey::journey_wish,
+            journey::journey_pause,
+            journey::journey_resume,
+            journey::journey_retry,
+            journey::journey_skip,
+            journey::journey_restore,
+            journey::journey_remove,
+            journey::journey_agents,
+            journey::journey_open_page,
             updates::updates_check,
             updates::updates_progress,
             updates::updates_install,

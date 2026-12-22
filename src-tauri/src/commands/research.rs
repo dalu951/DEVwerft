@@ -45,6 +45,12 @@ fn ludmanager_key() -> Option<String> {
     (!key.is_empty()).then(|| key.to_string())
 }
 
+/// Wissen aus dem Ludmanager für andere Abläufe, falls ein Schlüssel da ist.
+pub(crate) fn ludmanager(http: &UreqClient) -> Option<Box<dyn Knowledge + '_>> {
+    let key = ludmanager_key()?;
+    Some(Box::new(Ludmanager::new(&ludmanager_url(), &key, http)))
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct LudmanagerInfo {
     pub url: String,

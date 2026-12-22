@@ -1,0 +1,225 @@
+// „Mein Produkt“ (ADR-0039). Spiegel der Rust-Typen aus
+// crates/devwerft-core/src/journey und src-tauri/src/commands/journey.rs.
+import { invoke } from "@tauri-apps/api/core";
+import type { Phase } from "#lib/flow";
+import type { HarnessKind } from "#lib/harness";
+import { t, type MessageKey } from "#lib/i18n/index.svelte";
+import type { Script, TerminalInfo } from "#lib/terminal";
+
+export type Stage = "picture" | "confirm" | "plan" | "build" | "check" | "live";
+
+export interface Feature {
+  title: string;
+  detail: string;
+}
+
+export interface Question {
+  question: string;
+  options: string[];
+  recommended: number;
+  answer: string | null;
+}
+
+export interface ProductPicture {
+  title: string;
+  summary: string;
+  audience: string;
+  features: Feature[];
+  later: string[];
+  technology: string;
+  questions: Question[];
+}
+
+export interface StuckTask {
+  id: string;
+  title: string;
+  reason: string;
+}
+
+export type Need =
+  | { need: "confirm" }
+  | { need: "stuck"; tasks: StuckTask[] }
+  | { need: "agent" | "budget" | "problem"; message: string }
+  | { need: "secrets"; files: string[] };
+
+export type Status =
+  | { state: "working" | "paused" | "idle" }
+  | { state: "waiting"; until: number; reason: "limit" | "network" }
+  | ({ state: "needs-you" } & Need);
+
+export type LogKind =
+  | "started"
+  | "picture-ready"
+  | "confirmed"
+  | "planned"
+  | "wish-planned"
+  | "task-done"
+  | "task-retry"
+  | "task-stuck"
+  | "task-skipped"
+  | "polishing"
+  | "repaired"
+  | "finished"
+  | "care-updated"
+  | "care-ok"
+  | "care-skipped"
+  | "open-issue"
+  | "waiting"
+  | "paused"
+  | "restored"
+  | "own-changes-saved";
+
+export interface LogEntry {
+  at: number;
+  kind: LogKind;
+  detail: string;
+}
+
+export interface Savepoint {
+  commit: string;
+  label: string;
+  at: number;
+}
+
+export interface Journey {
+  project: string;
+  name: string;
+  idea: string;
+  harness: HarnessKind;
+  stage: Stage;
+  status: Status;
+  picture: ProductPicture | null;
+  wishes: string[];
+  inbox: string[];
+  released: boolean;
+  log: LogEntry[];
+  savepoints: Savepoint[];
+}
+
+export interface Step {
+  id: string;
+  title: string;
+  status: "open" | "in_progress" | "done" | "blocked";
+}
+
+export interface Live {
+  task: { id: string; title: string } | null;
+  phase: Phase | null;
+  tool: string;
+  detail: string;
+}
+
+export interface JourneyState {
+  journey: Journey;
+  running: boolean;
+  live: Live;
+  steps: Step[];
+}
+
+export interface NewJourney {
+  project: string;
+  name: string;
+  idea: string;
+  harness: HarnessKind;
+  language: string;
+  trust: boolean;
+  hooks: boolean;
+}
+
+type View = JourneyState | null;
+
+export const journeyApi = {
+  get: (project: string) => invoke<View>("journey_get", { project }),
+  agents: () => invoke<HarnessKind[]>("journey_agents"),
+  start: (request: NewJourney) => invoke<View>("journey_start", { request }),
+  confirm: (project: string, picture: ProductPicture) => invoke<View>("journey_confirm", { project, picture }),
+  revise: (project: string, text: string) => invoke<View>("journey_revise", { project, text }),
+  wish: (project: string, text: string) => invoke<View>("journey_wish", { project, text }),
+  pause: (project: string) => invoke<View>("journey_pause", { project }),
+  resume: (project: string) => invoke<View>("journey_resume", { project }),
+  retry: (project: string, hint: string) => invoke<View>("journey_retry", { project, hint }),
+  skip: (project: string) => invoke<View>("journey_skip", { project }),
+  restore: (project: string, commit: string) => invoke<View>("journey_restore", { project, commit }),
+  remove: (project: string) => invoke<void>("journey_remove", { project }),
+  openPage: (project: string) => invoke<boolean>("journey_open_page", { project }),
+};
+
+/** Die Stationen, die der Mensch sieht. */
+export const STATIONS = ["idea", "plan", "build", "check", "live"] as const;
+
+/** An welcher Station steht der Weg? */
+export function station(stage: Stage): number {
+  return { picture: 0, confirm: 0, plan: 1, build: 2, check: 3, live: 4 }[stage];
+}
+
+export function progress(steps: Step[]): { done: number; total: number; percent: number } {
+  const done = steps.filter((s) => s.status === "done").length;
+  return { done, total: steps.length, percent: steps.length ? Math.round((done / steps.length) * 100) : 0 };
+}
+
+/** Was gerade geschieht, in einem Satz ohne Fachwörter. */
+export function nowText(view: JourneyState): string {
+  const { journey, live } = view;
+  if (journey.stage === "build" && live.task) return t(`journey.phase.${live.phase ?? "prepare"}`);
+  return t(`journey.now.${journey.stage}`);
+}
+
+/** Überschrift zum Zustand. */
+export function headline(view: JourneyState): string {
+  const { status, released, name } = view.journey;
+  switch (status.state) {
+    case "needs-you":
+      return t(status.need === "confirm" ? "journey.head.confirm" : "journey.head.needsYou");
+    case "idle":
+      return t("journey.head.ready", { name });
+    case "paused":
+      return t("journey.head.paused");
+    case "waiting":
+      return t(`journey.head.waiting.${status.reason}`);
+    case "working":
+      return t(released ? "journey.head.improving" : "journey.head.working", { name });
+  }
+}
+
+export function logText(entry: LogEntry): string {
+  return t(`journey.log.${entry.kind}` as MessageKey, { detail: entry.detail, count: Number(entry.detail) || 0 });
+}
+
+const FILLERS =
+  /^(ich (möchte|hätte|brauche|will|wünsche mir)( gern(e)?)?|i (want|would like|need|wish for)|i'd like|bitte|please|baue? mir|build me|mach mir|make me)\s+/i;
+const ARTICLES = /^(eine[nmrs]?|ein|den|die|das|an?|the|to have|have)\s+/i;
+
+/** Hier beginnt die Beschreibung, der Name ist davor zu Ende. */
+const DETAILS = /\s+(für|mit|zum|zur|um|von|der|die|das|wo|in|for|with|to|that|which|where|of)\s.*$/i;
+
+/** Vorschlag für den Projektnamen aus den ersten Worten der Idee. */
+export function suggestName(idea: string): string {
+  let text = idea.trim().split(/[\n.!?,;:]/)[0].trim();
+  for (const pattern of [FILLERS, ARTICLES]) text = text.replace(pattern, "");
+  const words = text
+    .replace(DETAILS, "")
+    .replace(/[<>:"/\\|?*]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 3)
+    .join(" ")
+    .slice(0, 40)
+    .replace(/[.\s]+$/, "");
+  return words ? words[0].toUpperCase() + words.slice(1) : "";
+}
+
+const START_ORDER = ["start", "dev", "serve", "preview", "run"];
+
+/** Welche Aufgabe das Produkt startet: `start` vor `dev`, Hauptordner zuerst. */
+export function startScript(scripts: Script[]): Script | null {
+  const rank = (s: Script) => {
+    const i = START_ORDER.indexOf(s.name);
+    return i < 0 ? START_ORDER.length : i;
+  };
+  return scripts.filter((s) => s.dev_server).sort((a, b) => rank(a) - rank(b))[0] ?? null;
+}
+
+/** Läuft das Produkt schon? Dann wird kein zweites gestartet. */
+export function runningProduct(open: TerminalInfo[]): TerminalInfo | null {
+  return open.find((e) => e.running && e.dev_server) ?? null;
+}

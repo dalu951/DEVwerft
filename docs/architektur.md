@@ -41,6 +41,7 @@ Arbeit läuft über `commands::blocking`, nicht im UI-Thread.
 | `harness` | Agenten starten und ihre Ausgabe in einheitliche `SessionEvent` übersetzen |
 | `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets |
 | `ideas` | Vorschläge für nächste Schritte und ihre Übernahme in die Roadmap |
+| `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039) |
 | `learn` | Gelernte Regeln in der `AGENTS.md` eines Projekts |
 | `mcp` | MCP-Server für alle Agenten eintragen |
 | `models` | Eigene Modell-Backends (OpenAI- oder Anthropic-kompatibel) |
@@ -72,6 +73,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `history` | `history` | |
 | `hunks` | `git::review` | Ansicht „Prüfen“ |
 | `ideas` | `ideas` | Hintergrund: sucht nach Schritten und Merges |
+| `journey` | `journey` | arbeitet im Hintergrund, setzt nach Neustart fort |
 | `learn` | `learn` | |
 | `link` | Crate `devwerft-link` | Kopplung und Fernsteuerung vom Handy |
 | `mcp` | `mcp` | |

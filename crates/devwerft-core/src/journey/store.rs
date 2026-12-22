@@ -1,0 +1,178 @@
+//! Ablage aller Wege in einer Datei im Datenordner der App, je Projektordner
+//! ein Eintrag.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use thiserror::Error;
+
+use super::model::Journey;
+
+#[derive(Debug, Error)]
+pub enum StoreError {
+    #[error("Der gespeicherte Stand ist nicht lesbar: {0}")]
+    Format(String),
+    #[error("Der Stand konnte nicht gespeichert werden: {0}")]
+    Io(String),
+    #[error("Für dieses Projekt läuft noch kein Weg.")]
+    Missing,
+}
+
+pub struct JourneyStore {
+    file: PathBuf,
+}
+
+type Entries = BTreeMap<String, Journey>;
+
+fn key(project: &Path) -> String {
+    project.to_string_lossy().into_owned()
+}
+
+impl JourneyStore {
+    pub fn new(file: &Path) -> Self {
+        Self {
+            file: file.to_path_buf(),
+        }
+    }
+
+    fn read(&self) -> Result<Entries, StoreError> {
+        match std::fs::read_to_string(&self.file) {
+            Ok(text) => serde_json::from_str(&text).map_err(|e| StoreError::Format(e.to_string())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Entries::new()),
+            Err(e) => Err(StoreError::Io(e.to_string())),
+        }
+    }
+
+    fn change<T>(
+        &self,
+        work: impl FnOnce(&mut Entries) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        crate::storage::with_path_lock(&self.file, || {
+            let mut entries = self.read()?;
+            let out = work(&mut entries)?;
+            let text = serde_json::to_string_pretty(&entries)
+                .map_err(|e| StoreError::Format(e.to_string()))?;
+            crate::storage::write_atomic(&self.file, text.as_bytes())
+                .map_err(|e| StoreError::Io(e.to_string()))?;
+            Ok(out)
+        })
+    }
+
+    pub fn list(&self) -> Result<Vec<Journey>, StoreError> {
+        Ok(self.read()?.into_values().collect())
+    }
+
+    pub fn get(&self, project: &Path) -> Result<Option<Journey>, StoreError> {
+        Ok(self.read()?.remove(&key(project)))
+    }
+
+    pub fn put(&self, journey: &Journey) -> Result<(), StoreError> {
+        self.change(|all| {
+            all.insert(key(&journey.project), journey.clone());
+            Ok(())
+        })
+    }
+
+    /// Ändert einen ruhenden Weg.
+    pub fn update<T>(
+        &self,
+        project: &Path,
+        work: impl FnOnce(&mut Journey) -> T,
+    ) -> Result<T, StoreError> {
+        self.change(|all| {
+            all.get_mut(&key(project))
+                .map(work)
+                .ok_or(StoreError::Missing)
+        })
+    }
+
+    /// Speichert den Stand des laufenden Wegs und übernimmt dabei Wünsche, die
+    /// inzwischen im Eingang liegen. So geht nichts verloren, obwohl Oberfläche
+    /// und Weg gleichzeitig schreiben.
+    pub fn sync(&self, journey: &mut Journey) -> Result<(), StoreError> {
+        self.change(|all| {
+            if let Some(stored) = all.get_mut(&key(&journey.project)) {
+                journey.wishes.append(&mut stored.inbox);
+            }
+            journey.inbox.clear();
+            all.insert(key(&journey.project), journey.clone());
+            Ok(())
+        })
+    }
+
+    pub fn remove(&self, project: &Path) -> Result<(), StoreError> {
+        self.change(|all| {
+            all.remove(&key(project));
+            Ok(())
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::harness::HarnessKind;
+    use crate::journey::{NewJourney, Status};
+
+    fn journey(path: &str) -> Journey {
+        Journey::new(
+            NewJourney {
+                project: path.into(),
+                name: "Rezepte".into(),
+                idea: "Rezeptbuch".into(),
+                harness: HarnessKind::Claude,
+                language: "de".into(),
+                trust: false,
+                hooks: false,
+            },
+            "main",
+            5,
+        )
+    }
+
+    #[test]
+    fn wuensche_gehen_beim_gleichzeitigen_speichern_nicht_verloren() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = JourneyStore::new(&dir.path().join("a/journeys.json"));
+        assert!(store.get(Path::new("/p")).unwrap().is_none());
+        let mut running = journey("/p");
+        store.put(&running).unwrap();
+        store
+            .update(Path::new("/p"), |j| j.inbox.push("Suche".into()))
+            .unwrap();
+        running.status = Status::Idle;
+        store.sync(&mut running).unwrap();
+        assert_eq!(running.wishes, ["Suche"]);
+        let stored = store.get(Path::new("/p")).unwrap().unwrap();
+        assert_eq!(stored, running);
+        assert!(stored.inbox.is_empty());
+    }
+
+    #[test]
+    fn mehrere_projekte_und_entfernen() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = JourneyStore::new(&dir.path().join("journeys.json"));
+        store.put(&journey("/a")).unwrap();
+        store.put(&journey("/b")).unwrap();
+        assert_eq!(store.list().unwrap().len(), 2);
+        store.remove(Path::new("/a")).unwrap();
+        assert!(store.get(Path::new("/a")).unwrap().is_none());
+        assert!(matches!(
+            store.update(Path::new("/a"), |_| ()),
+            Err(StoreError::Missing)
+        ));
+    }
+
+    #[test]
+    fn beschaedigte_datei_wird_nicht_ueberschrieben() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("journeys.json");
+        std::fs::write(&file, "{kaputt").unwrap();
+        let store = JourneyStore::new(&file);
+        assert!(matches!(
+            store.put(&journey("/a")),
+            Err(StoreError::Format(_))
+        ));
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "{kaputt");
+    }
+}

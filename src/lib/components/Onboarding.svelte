@@ -3,9 +3,10 @@
   import { HOOKS_KEY, hooksConsent, type HarnessInfo, type HarnessKind, type Readiness } from "#lib/harness";
   import { LOCALES, i18n, t, type MessageKey } from "#lib/i18n/index.svelte";
   import { STEPS, onboarding } from "#lib/onboarding.svelte";
+  import { prefs } from "#lib/prefs.svelte";
   import { workspace } from "#lib/projects.svelte";
 
-  type Target = "Neues Projekt" | "Dienste" | "Modelle" | "Handy";
+  type Target = "Mein Produkt" | "Neues Projekt" | "Dienste" | "Modelle" | "Handy";
   let { onNavigate }: { onNavigate: (section: Target) => void } = $props();
 
   const isMac = globalThis.navigator?.platform?.startsWith("Mac") ?? false;
@@ -90,6 +91,11 @@
   function go(section: Target) {
     onboarding.finish();
     onNavigate(section);
+  }
+
+  function startIdea() {
+    prefs.setSimple(true);
+    go("Mein Produkt");
   }
 
   $effect(() => {
@@ -197,6 +203,10 @@
       <h1 tabindex="-1">{t("onboarding.project.title")}</h1>
       <p class="ui-muted">{t("onboarding.project.text")}</p>
       <div class="choices">
+        <button class="choice idea" onclick={startIdea}>
+          <strong>{t("onboarding.project.idea")}</strong>
+          <span class="ui-muted small">{t("onboarding.project.ideaHint")}</span>
+        </button>
         <button class="choice" onclick={addFolder}>
           <strong>{t("onboarding.project.add")}</strong>
           <span class="ui-muted small">{t("onboarding.project.addHint")}</span>
@@ -266,6 +276,7 @@
   }
   .choice:hover { border-color: #a1a1aa; }
   .choice.selected { border-color: #18181b; box-shadow: inset 0 0 0 1px #18181b; }
+  .choice.idea { border-color: var(--accent); background: var(--accent-soft); }
   .list { margin-top: 16px; border: 1px solid #f4f4f5; border-radius: 10px; padding: 2px 14px; }
   .row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #f4f4f5; }
   .row:last-of-type { border-bottom: none; }

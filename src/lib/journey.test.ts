@@ -1,0 +1,135 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke, Channel: class {} }));
+
+import { i18n } from "#lib/i18n/index.svelte";
+import {
+  headline,
+  journeyApi,
+  logText,
+  nowText,
+  progress,
+  runningProduct,
+  startScript,
+  station,
+  suggestName,
+  type JourneyState,
+  type LogKind,
+  type ProductPicture,
+  type Status,
+} from "#lib/journey";
+import type { Script, TerminalInfo } from "#lib/terminal";
+
+function view(status: Status, more: Partial<JourneyState["journey"]> = {}): JourneyState {
+  return {
+    running: false,
+    steps: [],
+    live: { task: null, phase: null, tool: "", detail: "" },
+    journey: {
+      project: "/p",
+      name: "Rezepte",
+      idea: "Rezeptbuch",
+      harness: "claude",
+      stage: "build",
+      status,
+      picture: null,
+      wishes: [],
+      inbox: [],
+      released: false,
+      log: [],
+      savepoints: [],
+      ...more,
+    },
+  };
+}
+
+const script = (name: string, dev_server = true) => ({ id: `npm:${name}`, name, dev_server }) as Script;
+
+beforeEach(() => {
+  i18n.set("de");
+  invoke.mockReset().mockResolvedValue(null);
+});
+
+describe("Mein Produkt", () => {
+  it("schlägt aus der Idee einen brauchbaren Ordnernamen vor", () => {
+    expect(suggestName("Ich möchte ein Rezeptbuch für meine Familie. Jeder …")).toBe("Rezeptbuch");
+    expect(suggestName("I want a budget tracker")).toBe("Budget tracker");
+    expect(suggestName("an app to track my running shoes")).toBe("App");
+    expect(suggestName("Vokabeltrainer: mit Karten")).toBe("Vokabeltrainer");
+    expect(suggestName('Eine App <"neu"> a/b')).toBe("App neu a");
+    expect(suggestName("  ")).toBe("");
+  });
+
+  it("kennt Station und Fortschritt", () => {
+    expect(station("confirm")).toBe(0);
+    expect(station("live")).toBe(4);
+    const step = (status: "done" | "open") => ({ id: "T", title: "x", status });
+    expect(progress([step("done"), step("open"), step("open")])).toEqual({ done: 1, total: 3, percent: 33 });
+    expect(progress([]).percent).toBe(0);
+  });
+
+  it("sagt in einfachen Worten, was los ist", () => {
+    expect(headline(view({ state: "working" }))).toBe("Rezepte entsteht gerade");
+    expect(headline(view({ state: "working" }, { released: true }))).toContain("verbessert");
+    expect(headline(view({ state: "idle" }))).toBe("Rezepte ist fertig");
+    expect(headline(view({ state: "paused" }))).toBe("Angehalten");
+    expect(headline(view({ state: "waiting", until: 1, reason: "limit" }))).toBe("Kleine Pause");
+    expect(headline(view({ state: "needs-you", need: "confirm" }))).toContain("verstanden");
+    expect(headline(view({ state: "needs-you", need: "problem", message: "x" }))).toContain("brauche dich");
+
+    const busy = view({ state: "working" });
+    expect(nowText(busy)).toContain("nächsten Schritt");
+    busy.live.task = { id: "T-1", title: "Suche" };
+    expect(nowText(busy)).toContain("bereite");
+    busy.live.phase = "implement";
+    expect(nowText(busy)).toBe("Ich baue es");
+  });
+
+  it("hat für jeden Verlaufseintrag einen Text", () => {
+    const kinds: LogKind[] = [
+      "started", "picture-ready", "confirmed", "planned", "wish-planned", "task-done", "task-retry", "task-stuck",
+      "task-skipped", "polishing", "repaired", "finished", "care-updated", "care-ok", "care-skipped", "open-issue",
+      "waiting", "paused", "restored", "own-changes-saved",
+    ];
+    for (const locale of ["de", "en"] as const) {
+      i18n.set(locale);
+      for (const kind of kinds) expect(logText({ at: 0, kind, detail: "3" })).not.toContain("journey.log");
+    }
+    i18n.set("de");
+    expect(logText({ at: 0, kind: "planned", detail: "1" })).toBe("Der Plan steht: 1 Schritt.");
+    expect(logText({ at: 0, kind: "planned", detail: "4" })).toBe("Der Plan steht: 4 Schritte.");
+  });
+
+  it("startet das Produkt nur einmal und bevorzugt den Startbefehl", () => {
+    expect(startScript([script("build", false), script("dev"), script("start")])?.name).toBe("start");
+    expect(startScript([script("docs"), script("dev")])?.name).toBe("dev");
+    expect(startScript([script("test", false)])).toBeNull();
+    const terminal = (running: boolean, dev_server: boolean) => ({ id: 1, running, dev_server }) as TerminalInfo;
+    expect(runningProduct([terminal(false, true), terminal(true, false)])).toBeNull();
+    expect(runningProduct([terminal(true, true)])?.id).toBe(1);
+  });
+
+  it("ruft die passenden Befehle auf", async () => {
+    const picture = { title: "x" } as ProductPicture;
+    await journeyApi.get("/p");
+    await journeyApi.agents();
+    await journeyApi.start({ project: "/p", name: "x", idea: "y", harness: "claude", language: "de", trust: false, hooks: true });
+    await journeyApi.confirm("/p", picture);
+    await journeyApi.revise("/p", "anders");
+    await journeyApi.wish("/p", "mehr");
+    await journeyApi.pause("/p");
+    await journeyApi.resume("/p");
+    await journeyApi.retry("/p", "tipp");
+    await journeyApi.skip("/p");
+    await journeyApi.restore("/p", "abc");
+    await journeyApi.remove("/p");
+    await journeyApi.openPage("/p");
+    expect(invoke.mock.calls.map((c) => c[0])).toEqual(
+      ["get", "agents", "start", "confirm", "revise", "wish", "pause", "resume", "retry", "skip", "restore", "remove", "open_page"].map(
+        (c) => `journey_${c}`,
+      ),
+    );
+    expect(invoke).toHaveBeenCalledWith("journey_confirm", { project: "/p", picture });
+  });
+});

@@ -1,0 +1,869 @@
+//! „Mein Produkt“ (ADR-0039): von der Idee zum gepflegten Produkt, ohne dass
+//! jemand Schritte anstoßen muss. Diese Schicht startet den Weg im Hintergrund,
+//! setzt ihn nach Neustart, Wartezeit und zur Pflege von selbst fort und hält
+//! die Oberfläche auf dem Laufenden. Die Regeln stehen in
+//! `devwerft_core::journey`.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use devwerft_core::care::{LockedPackage, find_vulnerabilities};
+use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, FlowEvent, FlowRequest};
+use devwerft_core::flow::{HarnessAgent, Phase, PhaseState};
+use devwerft_core::forge::UreqClient;
+use devwerft_core::harness::{Autonomy, HarnessKind, detect};
+use devwerft_core::journey::{
+    CrewEvent, Journey, JourneyStore, LogKind, Need, NewJourney, PatientRunner, ProductPicture,
+    Stage, Status, Supplies, TaskRef, Workshop, drive, drop_task, prepare, restore_savepoint,
+    should_run, unpark,
+};
+use devwerft_core::models::HarnessEnv;
+use devwerft_core::roadmap::{TaskStatus, store as plan_store};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_notification::NotificationExt;
+use tauri_plugin_opener::OpenerExt;
+
+use super::blocking;
+use super::flow::Recorder;
+use super::history::now;
+use super::sessions::ensure_ready;
+
+/// Der gespeicherte Stand eines Projekts hat sich geändert.
+const CHANGED: &str = "journey-changed";
+/// Ein Arbeitsschritt, für die laufende Anzeige.
+const LIVE: &str = "journey-live";
+const TICK: Duration = Duration::from_secs(30);
+/// So lange darf ein einzelner Prüflauf oder eine Installation dauern.
+const COMMAND_LIMIT: Duration = Duration::from_secs(15 * 60);
+const BUSY: &str = "Gerade wird gearbeitet. Halte zuerst an.";
+
+/// Was gerade geschieht.
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Live {
+    pub task: Option<TaskRef>,
+    pub phase: Option<Phase>,
+    pub tool: String,
+    pub detail: String,
+}
+
+struct Running {
+    cancel: Arc<AtomicBool>,
+    live: Live,
+}
+
+#[derive(Default)]
+pub struct Journeys {
+    running: Mutex<HashMap<PathBuf, Running>>,
+}
+
+impl Journeys {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<PathBuf, Running>> {
+        self.running.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn is_running(&self, project: &Path) -> bool {
+        self.lock().contains_key(project)
+    }
+
+    /// Reserviert das Projekt. `None`, wenn dort schon gearbeitet wird.
+    fn begin(&self, project: &Path) -> Option<Arc<AtomicBool>> {
+        let mut running = self.lock();
+        if running.contains_key(project) {
+            return None;
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        running.insert(
+            project.to_path_buf(),
+            Running {
+                cancel: Arc::clone(&cancel),
+                live: Live::default(),
+            },
+        );
+        Some(cancel)
+    }
+
+    fn stop(&self, project: &Path) -> bool {
+        match self.lock().get(project) {
+            Some(running) => {
+                running.cancel.store(true, Ordering::Relaxed);
+                true
+            }
+            None => false,
+        }
+    }
+
+    fn update(&self, project: &Path, change: impl FnOnce(&mut Live)) -> Option<Live> {
+        let mut running = self.lock();
+        let entry = running.get_mut(project)?;
+        change(&mut entry.live);
+        Some(entry.live.clone())
+    }
+}
+
+fn store(app: &AppHandle) -> Result<JourneyStore, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| JourneyStore::new(&dir.join("journeys.json")))
+        .map_err(|e| e.to_string())
+}
+
+/// Arbeitet oder pflegt DEVwerft gerade ein Produkt? Dann läuft es beim
+/// Schließen des Fensters im Hintergrund weiter.
+pub fn cares(app: &AppHandle) -> bool {
+    store(app)
+        .and_then(|s| s.list().map_err(|e| e.to_string()))
+        .is_ok_and(|all| {
+            all.iter()
+                .any(|j| !matches!(j.status, Status::Paused | Status::NeedsYou { .. }))
+        })
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Step {
+    pub id: String,
+    pub title: String,
+    pub status: TaskStatus,
+}
+
+/// Alles, was „Mein Produkt“ zeigt.
+#[derive(Debug, Clone, Serialize)]
+pub struct JourneyView {
+    pub journey: Journey,
+    pub running: bool,
+    pub live: Live,
+    pub steps: Vec<Step>,
+}
+
+fn view(app: &AppHandle, project: &Path) -> Result<Option<JourneyView>, String> {
+    let Some(journey) = store(app)?.get(project).map_err(|e| e.to_string())? else {
+        return Ok(None);
+    };
+    let running = app.state::<Arc<Journeys>>();
+    let live = running.lock().get(project).map(|r| r.live.clone());
+    // Ein unlesbarer Plan soll die Ansicht nicht verhindern.
+    let steps = plan_store::load(project)
+        .ok()
+        .flatten()
+        .map(|plan| {
+            plan.leaves()
+                .map(|t| Step {
+                    id: t.id.clone(),
+                    title: t.title.clone(),
+                    status: t.status,
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(Some(JourneyView {
+        running: live.is_some(),
+        live: live.unwrap_or_default(),
+        journey,
+        steps,
+    }))
+}
+
+fn changed(app: &AppHandle, project: &Path) {
+    let _ = app.emit(CHANGED, project);
+}
+
+/// Der Agent samt Verbrauchserfassung. Beim Ende eines Auftrags landet der
+/// Verbrauch im Verlauf, wie bei jedem anderen Ablauf (ADR-0018).
+struct Metered {
+    inner: HarnessAgent,
+    app: AppHandle,
+    recorder: Arc<Mutex<Option<Recorder>>>,
+}
+
+impl Agent for Metered {
+    fn run(
+        &mut self,
+        step: &AgentStep,
+        activity: &mut dyn FnMut(&str, &str),
+    ) -> Result<AgentReply, FlowError> {
+        self.inner.run(step, activity)
+    }
+}
+
+impl Drop for Metered {
+    fn drop(&mut self) {
+        let spent = self.inner.spent().clone();
+        let model = spent
+            .model
+            .or_else(|| super::models::model_name(&self.app, self.inner.harness));
+        if let Ok(mut recorder) = self.recorder.lock()
+            && let Some(recorder) = recorder.take()
+        {
+            recorder.spent(model.clone(), spent.cost_usd, spent.tokens);
+        }
+        if (spent.cost_usd.is_some() || spent.tokens.is_some())
+            && let Ok(ledger) = super::history::usage_file(&self.app)
+        {
+            super::history::record_usage(
+                &ledger,
+                &self.inner.workdir,
+                self.inner.harness,
+                model,
+                spent.cost_usd,
+                spent.tokens,
+                Some("flow"),
+            );
+        }
+    }
+}
+
+fn environment(
+    app: &AppHandle,
+    harness: HarnessKind,
+    project: &Path,
+) -> Result<HarnessEnv, String> {
+    let mut env = super::models::session_env(app, harness)?.unwrap_or_default();
+    env.set
+        .extend(super::mcp::session_secrets(app, harness, project));
+    Ok(env)
+}
+
+/// Startet den Weg im Hintergrund, wenn dort nicht schon gearbeitet wird.
+fn launch(app: &AppHandle, project: &Path) {
+    let journeys = app.state::<Arc<Journeys>>().inner().clone();
+    let Some(cancel) = journeys.begin(project) else {
+        return;
+    };
+    let (app, project) = (app.clone(), project.to_path_buf());
+    std::thread::spawn(move || {
+        /// Gibt das Projekt auch nach einem Absturz des Laufs wieder frei.
+        struct Release {
+            app: AppHandle,
+            project: PathBuf,
+            key: String,
+        }
+        impl Drop for Release {
+            fn drop(&mut self) {
+                self.app
+                    .state::<Arc<super::projects::Agents>>()
+                    .finished(&self.key);
+                self.app
+                    .state::<Arc<Journeys>>()
+                    .lock()
+                    .remove(&self.project);
+                changed(&self.app, &self.project);
+            }
+        }
+        let key = format!("journey-{}", project.display());
+        let release = Release {
+            app: app.clone(),
+            project: project.clone(),
+            key: key.clone(),
+        };
+        let again = match work(&app, &project, &cancel, key) {
+            Ok(again) => again,
+            Err(err) => {
+                eprintln!("Mein Produkt: {err}");
+                false
+            }
+        };
+        drop(release);
+        if again {
+            launch(&app, &project);
+        }
+    });
+}
+
+/// Ein Lauf. `true`, wenn währenddessen noch ein Wunsch eingegangen ist.
+fn work(
+    app: &AppHandle,
+    project: &Path,
+    cancel: &Arc<AtomicBool>,
+    key: String,
+) -> Result<bool, String> {
+    let store = store(app)?;
+    let Some(mut journey) = store.get(project).map_err(|e| e.to_string())? else {
+        return Ok(false);
+    };
+    app.state::<Arc<super::projects::Agents>>().started(
+        key,
+        "journey",
+        project.to_path_buf(),
+        &journey.name,
+    );
+    let before = journey.status.clone();
+    let was_released = journey
+        .log
+        .iter()
+        .filter(|e| e.kind == LogKind::Finished)
+        .count();
+    journey.status = Status::Working;
+    store.sync(&mut journey).map_err(|e| e.to_string())?;
+    changed(app, project);
+
+    let stop_early = |mut journey: Journey, need: Need| {
+        journey.status = Status::NeedsYou { need };
+        store.sync(&mut journey).map_err(|e| e.to_string())?;
+        if !matches!(before, Status::NeedsYou { .. }) {
+            notify(app, &journey);
+        }
+        Ok(false)
+    };
+    if !project.is_dir() {
+        let message = format!("Der Ordner fehlt: {}", project.display());
+        return stop_early(journey, Need::Problem { message });
+    }
+    if let Err(message) = ensure_ready(journey.harness, project, journey.hooks, || {}) {
+        return stop_early(journey, Need::Agent { message });
+    }
+    let env = match environment(app, journey.harness, project) {
+        Ok(env) => env,
+        Err(message) => return stop_early(journey, Need::Agent { message }),
+    };
+
+    let recorder: Arc<Mutex<Option<Recorder>>> = Arc::default();
+    let harness = journey.harness;
+    let agent = |autonomy: Autonomy| -> Box<dyn Agent> {
+        Box::new(Metered {
+            inner: HarnessAgent::new(harness, autonomy, project.to_path_buf(), Arc::clone(cancel))
+                .with_env(env.clone()),
+            app: app.clone(),
+            recorder: Arc::clone(&recorder),
+        })
+    };
+    let http = UreqClient::default();
+    let ludmanager = super::research::ludmanager(&http);
+    let journeys = app.state::<Arc<Journeys>>().inner().clone();
+    let mut emit = |event: CrewEvent| {
+        let live = journeys.update(project, |live| match &event {
+            CrewEvent::Task { task } => {
+                *live = Live {
+                    task: Some(task.clone()),
+                    ..Live::default()
+                };
+            }
+            CrewEvent::Flow { event } => match event {
+                FlowEvent::Phase {
+                    phase,
+                    state: PhaseState::Running,
+                    ..
+                } => live.phase = Some(*phase),
+                FlowEvent::Activity { tool, detail, .. } => {
+                    live.tool.clone_from(tool);
+                    live.detail.clone_from(detail);
+                }
+                FlowEvent::Finished { .. } => *live = Live::default(),
+                _ => {}
+            },
+            CrewEvent::Activity { tool, detail } => {
+                live.tool.clone_from(tool);
+                live.detail.clone_from(detail);
+            }
+        });
+        let _ = app.emit(LIVE, (project, live));
+        let Ok(mut slot) = recorder.lock() else {
+            return;
+        };
+        match event {
+            CrewEvent::Task { task } => {
+                let title = format!("{}: {}", task.id, task.title);
+                let request = FlowRequest {
+                    harness,
+                    workdir: project.to_path_buf(),
+                    goal: task.title.clone(),
+                    autonomy: Autonomy::Careful,
+                    publish: false,
+                    task: Some(task.id),
+                    research: None,
+                    issue: None,
+                };
+                *slot = match Recorder::start(app, &request, &title, cancel) {
+                    Ok(recorder) => Some(recorder),
+                    Err(err) => {
+                        eprintln!("Mein Produkt, Verlauf: {err}");
+                        None
+                    }
+                };
+            }
+            CrewEvent::Flow { event } => {
+                if let Some(recorder) = slot.as_mut() {
+                    recorder.send(event);
+                }
+            }
+            CrewEvent::Activity { .. } => {}
+        }
+    };
+    let vulnerabilities = |packages: &[LockedPackage]| {
+        find_vulnerabilities(packages, &http).map_err(|e| e.to_string())
+    };
+    let budget = || super::history::within_budget(app, project);
+    let mut crew = Workshop::new(
+        project,
+        PatientRunner::new(Arc::clone(cancel), COMMAND_LIMIT),
+        Supplies {
+            agent: &agent,
+            knowledge: ludmanager.as_deref(),
+            vulnerabilities: &vulnerabilities,
+            budget: &budget,
+            today: &|| chrono::Local::now().date_naive(),
+            cancel,
+        },
+        &mut emit,
+    );
+    drive(&mut journey, &mut crew, cancel, &now, &mut |journey| {
+        if let Err(err) = store.sync(journey) {
+            eprintln!("Mein Produkt nicht gespeichert: {err}");
+        }
+        changed(app, project);
+    });
+    let finished = journey
+        .log
+        .iter()
+        .filter(|e| e.kind == LogKind::Finished)
+        .count();
+    if journey.needs().is_some() || finished > was_released {
+        notify(app, &journey);
+    }
+    // Zwischen dem letzten Speichern und dem Ende kann ein Wunsch eingegangen
+    // sein; sein eigener Start lief dann ins Leere.
+    Ok(store
+        .get(project)
+        .ok()
+        .flatten()
+        .is_some_and(|j| j.status == Status::Idle && !j.inbox.is_empty()))
+}
+
+/// Meldet sich nur, wenn das Fenster gerade nicht im Blick ist.
+fn notify(app: &AppHandle, journey: &Journey) {
+    let watching = app
+        .get_webview_window("main")
+        .is_some_and(|w| w.is_focused().unwrap_or(false));
+    if watching {
+        return;
+    }
+    let (title, body) = notice(journey);
+    let _ = app.notification().builder().title(title).body(body).show();
+}
+
+fn notice(journey: &Journey) -> (String, &'static str) {
+    let name = &journey.name;
+    let english = journey.language == "en";
+    let pick = |de, en| if english { en } else { de };
+    match journey.needs() {
+        None => (
+            if english {
+                format!("{name} is ready")
+            } else {
+                format!("{name} ist fertig")
+            },
+            pick(
+                "Alles ist geprüft. Du kannst es dir jetzt ansehen.",
+                "Everything has been checked. You can take a look now.",
+            ),
+        ),
+        Some(need) => (
+            if english {
+                format!("{name} needs you for a moment")
+            } else {
+                format!("{name} braucht dich kurz")
+            },
+            match need {
+                Need::Confirm => pick(
+                    "Schau dir an, was entstehen soll. Danach geht es von selbst weiter.",
+                    "See what is going to be built. After that it carries on by itself.",
+                ),
+                Need::Stuck { .. } => pick(
+                    "Ein Schritt klappt so nicht. Du entscheidest, wie es weitergeht.",
+                    "One step does not work this way. You decide how to go on.",
+                ),
+                Need::Agent { .. } => pick(
+                    "Der Agent muss neu angemeldet oder eingerichtet werden.",
+                    "The agent needs to be signed in or set up again.",
+                ),
+                Need::Budget { .. } => {
+                    pick("Dein Budget ist aufgebraucht.", "Your budget is used up.")
+                }
+                Need::Secrets { .. } => pick(
+                    "In deinen Dateien stehen Zugangsdaten.",
+                    "Your files contain credentials.",
+                ),
+                Need::Problem { .. } => pick("Es gibt ein Problem.", "There is a problem."),
+            },
+        ),
+    }
+}
+
+/// Setzt Wege von selbst fort: nach einem Neustart, nach Wartezeiten und zur
+/// täglichen Pflege.
+pub fn start_scheduler(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        loop {
+            let handle = app.clone();
+            let _ = blocking(move || {
+                resume_due(&handle);
+                Ok::<_, String>(())
+            })
+            .await;
+            tokio::time::sleep(TICK).await;
+        }
+    });
+}
+
+fn resume_due(app: &AppHandle) {
+    let Ok(all) = store(app).and_then(|s| s.list().map_err(|e| e.to_string())) else {
+        return;
+    };
+    let resting = super::autopilot::paused(app);
+    let busy = app.state::<Arc<super::projects::Agents>>().workdirs();
+    for journey in all {
+        let care_only =
+            journey.stage == Stage::Live && journey.wishes.is_empty() && journey.inbox.is_empty();
+        if !should_run(&journey, now())
+            || (care_only && resting)
+            // Nicht dazwischenfunken, wenn dort schon jemand arbeitet.
+            || busy.iter().any(|dir| dir.starts_with(&journey.project))
+        {
+            continue;
+        }
+        launch(app, &journey.project);
+    }
+}
+
+/// Ändert einen ruhenden Weg und liefert die neue Ansicht.
+async fn change<T: Send + 'static>(
+    app: AppHandle,
+    project: PathBuf,
+    go: bool,
+    work: impl FnOnce(&JourneyStore, &Path) -> Result<T, String> + Send + 'static,
+) -> Result<Option<JourneyView>, String> {
+    blocking(move || {
+        if app.state::<Arc<Journeys>>().is_running(&project) {
+            return Err(BUSY.to_string());
+        }
+        work(&store(&app)?, &project)?;
+        if go {
+            launch(&app, &project);
+        }
+        changed(&app, &project);
+        view(&app, &project)
+    })
+    .await
+}
+
+fn edit<T>(
+    store: &JourneyStore,
+    project: &Path,
+    work: impl FnOnce(&mut Journey) -> T,
+) -> Result<T, String> {
+    store.update(project, work).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn journey_get(app: AppHandle, project: PathBuf) -> Result<Option<JourneyView>, String> {
+    blocking(move || view(&app, &project)).await
+}
+
+/// Installierte Agenten, die den Weg gehen können, der empfohlene zuerst.
+#[tauri::command]
+pub async fn journey_agents() -> Result<Vec<HarnessKind>, String> {
+    blocking(|| {
+        Ok::<_, String>(
+            detect(&devwerft_core::ecc::SystemRunner)
+                .into_iter()
+                .filter(|i| i.installed && fits(i.kind))
+                .map(|i| i.kind)
+                .collect(),
+        )
+    })
+    .await
+}
+
+/// Planen geht nur lesend, bauen ohne beliebige Befehle.
+fn fits(harness: HarnessKind) -> bool {
+    harness.supports(Autonomy::ReadOnly) && harness.supports(Autonomy::Careful)
+}
+
+#[tauri::command]
+pub async fn journey_start(
+    app: AppHandle,
+    request: NewJourney,
+) -> Result<Option<JourneyView>, String> {
+    if request.idea.trim().is_empty() {
+        return Err("Beschreibe zuerst, was entstehen soll.".into());
+    }
+    if !request.project.is_dir() {
+        return Err(format!(
+            "Der Projektordner existiert nicht: {}",
+            request.project.display()
+        ));
+    }
+    if !fits(request.harness) {
+        return Err(format!(
+            "{} kann nicht unbeaufsichtigt und zugleich eingeschränkt arbeiten. Wähle einen anderen Agenten.",
+            request.harness.label()
+        ));
+    }
+    let project = request.project.clone();
+    change(app, project, true, move |store, project| {
+        if store.get(project).map_err(|e| e.to_string())?.is_some() {
+            return Err("Für dieses Projekt läuft der Weg schon.".into());
+        }
+        let base = prepare(project)?;
+        store
+            .put(&Journey::new(request, &base, now()))
+            .map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// Bestätigt das Produktbild samt gewählten Antworten und Funktionen.
+#[tauri::command]
+pub async fn journey_confirm(
+    app: AppHandle,
+    project: PathBuf,
+    picture: ProductPicture,
+) -> Result<Option<JourneyView>, String> {
+    if picture.features.is_empty() {
+        return Err("Lass mindestens eine Funktion übrig.".into());
+    }
+    change(app, project, true, move |store, project| {
+        edit(store, project, |j| {
+            if j.stage != Stage::Confirm {
+                return Err("Hier gibt es nichts mehr zu bestätigen.".to_string());
+            }
+            j.confirm(picture, now());
+            Ok(())
+        })?
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn journey_revise(
+    app: AppHandle,
+    project: PathBuf,
+    text: String,
+) -> Result<Option<JourneyView>, String> {
+    if text.trim().is_empty() {
+        return Err("Schreib kurz, was anders sein soll.".into());
+    }
+    change(app, project, true, move |store, project| {
+        edit(store, project, |j| {
+            if j.stage != Stage::Confirm {
+                return Err("Der Bau läuft schon. Äußere es als Wunsch.".to_string());
+            }
+            j.revise(&text);
+            Ok(())
+        })?
+    })
+    .await
+}
+
+/// Ein Wunsch geht immer, auch während gearbeitet wird.
+#[tauri::command]
+pub async fn journey_wish(
+    app: AppHandle,
+    project: PathBuf,
+    text: String,
+) -> Result<Option<JourneyView>, String> {
+    let text = text.trim().to_string();
+    if text.is_empty() {
+        return Err("Schreib kurz, was du dir wünschst.".into());
+    }
+    blocking(move || {
+        let idle = edit(&store(&app)?, &project, |j| {
+            j.inbox.push(text);
+            j.status == Status::Idle
+        })?;
+        if idle {
+            launch(&app, &project);
+        }
+        changed(&app, &project);
+        view(&app, &project)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn journey_pause(
+    app: AppHandle,
+    project: PathBuf,
+    journeys: State<'_, Arc<Journeys>>,
+) -> Result<Option<JourneyView>, String> {
+    if journeys.stop(&project) {
+        return blocking(move || view(&app, &project)).await;
+    }
+    change(app, project, false, |store, project| {
+        edit(store, project, |j| {
+            j.status = Status::Paused;
+            j.note(now(), LogKind::Paused, "");
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn journey_resume(
+    app: AppHandle,
+    project: PathBuf,
+) -> Result<Option<JourneyView>, String> {
+    change(app, project, true, |store, project| {
+        edit(store, project, Journey::resume)
+    })
+    .await
+}
+
+fn stuck(journey: &Journey) -> Vec<String> {
+    match journey.needs() {
+        Some(Need::Stuck { tasks }) => tasks.iter().map(|t| t.id.clone()).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Gescheiterte Schritte noch einmal angehen, gern mit einem Hinweis.
+#[tauri::command]
+pub async fn journey_retry(
+    app: AppHandle,
+    project: PathBuf,
+    hint: String,
+) -> Result<Option<JourneyView>, String> {
+    change(app, project, true, move |store, project| {
+        let ids = edit(store, project, |j| stuck(j))?;
+        for id in &ids {
+            unpark(project, id)?;
+        }
+        edit(store, project, |j| j.retry(&ids, &hint))
+    })
+    .await
+}
+
+/// Gescheiterte Schritte weglassen.
+#[tauri::command]
+pub async fn journey_skip(app: AppHandle, project: PathBuf) -> Result<Option<JourneyView>, String> {
+    change(app, project, true, |store, project| {
+        let ids = edit(store, project, |j| stuck(j))?;
+        let today = chrono::Local::now().date_naive();
+        for id in &ids {
+            drop_task(project, id, today)?;
+        }
+        edit(store, project, |j| {
+            j.note(now(), LogKind::TaskSkipped, ids.join(", "));
+            j.resume();
+        })
+    })
+    .await
+}
+
+/// Zurück zu einem gesicherten Stand. Danach ruht der Weg, damit nichts sofort
+/// weitergebaut wird.
+#[tauri::command]
+pub async fn journey_restore(
+    app: AppHandle,
+    project: PathBuf,
+    commit: String,
+) -> Result<Option<JourneyView>, String> {
+    change(app, project, false, move |store, project| {
+        let journey = store
+            .get(project)
+            .map_err(|e| e.to_string())?
+            .ok_or("Für dieses Projekt läuft noch kein Weg.")?;
+        let label = journey
+            .savepoints
+            .iter()
+            .find(|s| s.commit == commit)
+            .map(|s| s.label.clone())
+            .ok_or("Dieser Stand ist nicht bekannt.")?;
+        let made = restore_savepoint(project, &journey.base, &commit)?;
+        edit(store, project, |j| {
+            j.savepoint(now(), &made, &label);
+            j.note(now(), LogKind::Restored, label);
+            if j.stage != Stage::Live {
+                j.status = Status::Paused;
+            }
+        })
+    })
+    .await
+}
+
+/// Öffnet ein Produkt, das nur aus einer Seite besteht, im Browser. `false`,
+/// wenn es keine solche Seite gibt.
+#[tauri::command]
+pub async fn journey_open_page(app: AppHandle, project: PathBuf) -> Result<bool, String> {
+    let Some(page) = ["index.html", "public/index.html", "dist/index.html"]
+        .into_iter()
+        .map(|file| project.join(file))
+        .find(|file| file.is_file())
+    else {
+        return Ok(false);
+    };
+    app.opener()
+        .open_path(page.to_string_lossy(), None::<&str>)
+        .map(|()| true)
+        .map_err(|e| e.to_string())
+}
+
+/// Beendet die Begleitung. Das Produkt selbst bleibt, wie es ist.
+#[tauri::command]
+pub async fn journey_remove(app: AppHandle, project: PathBuf) -> Result<(), String> {
+    change(app, project, false, |store, project| {
+        store.remove(project).map_err(|e| e.to_string())
+    })
+    .await
+    .map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn journey(language: &str) -> Journey {
+        Journey::new(
+            NewJourney {
+                project: "/p".into(),
+                name: "Rezepte".into(),
+                idea: "Rezeptbuch".into(),
+                harness: HarnessKind::Claude,
+                language: language.into(),
+                trust: false,
+                hooks: false,
+            },
+            "main",
+            1,
+        )
+    }
+
+    #[test]
+    fn ein_projekt_wird_nie_doppelt_bearbeitet() {
+        let journeys = Journeys::default();
+        let project = Path::new("/p");
+        let cancel = journeys.begin(project).unwrap();
+        assert!(journeys.begin(project).is_none());
+        assert!(journeys.stop(project));
+        assert!(cancel.load(Ordering::Relaxed));
+        let live = journeys
+            .update(project, |l| l.tool = "Read".into())
+            .unwrap();
+        assert_eq!(live.tool, "Read");
+        journeys.lock().remove(project);
+        assert!(!journeys.stop(project));
+        assert!(journeys.update(project, |_| ()).is_none());
+    }
+
+    #[test]
+    fn meldungen_in_der_sprache_des_menschen() {
+        let mut j = journey("de");
+        assert_eq!(notice(&j).0, "Rezepte ist fertig");
+        j.status = Status::NeedsYou {
+            need: Need::Confirm,
+        };
+        assert!(notice(&j).0.contains("braucht dich kurz"));
+        j.language = "en".into();
+        assert!(notice(&j).0.contains("needs you"));
+    }
+
+    #[test]
+    fn nur_agenten_mit_engen_grenzen() {
+        assert!(fits(HarnessKind::Claude));
+        assert!(!fits(HarnessKind::Kimi));
+    }
+}

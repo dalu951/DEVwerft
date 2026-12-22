@@ -5,6 +5,10 @@ export default defineMessages({
   de: {
     "nav.label": "Hauptbereiche",
     "nav.general": "Allgemein",
+    "nav.product": "Mein Produkt",
+    "nav.allTools": "Alle Werkzeuge zeigen",
+    "nav.simple": "Einfache Ansicht",
+    "nav.needsYou": "Braucht dich kurz",
     "nav.overview": "Übersicht",
     "nav.sessions": "Sitzungen",
     "nav.files": "Dateien",
@@ -27,7 +31,8 @@ export default defineMessages({
     "nav.unsavedFiles": "Ungespeicherte Dateien",
     "welcome.title": "Willkommen in der DEVwerft",
     "welcome.text":
-      "Wähle ein Projekt, an dem du arbeiten willst. Roadmap, Agenten, Git und Pflege beziehen sich dann alle auf dieses Projekt. Du kannst jederzeit oben links wechseln.",
+      "Beschreibe, was du haben möchtest. DEVwerft plant, baut, prüft und pflegt es für dich. Oder arbeite an einem Projekt weiter, das es schon gibt.",
+    "welcome.idea": "Ich habe eine Idee",
     "welcome.addFolder": "Vorhandenen Ordner hinzufügen …",
     "welcome.newProject": "Neues Projekt anlegen",
     "language.title": "Sprache",
@@ -38,6 +43,10 @@ export default defineMessages({
   en: {
     "nav.label": "Main sections",
     "nav.general": "General",
+    "nav.product": "My product",
+    "nav.allTools": "Show all tools",
+    "nav.simple": "Simple view",
+    "nav.needsYou": "Needs you for a moment",
     "nav.overview": "Overview",
     "nav.sessions": "Sessions",
     "nav.files": "Files",
@@ -60,7 +69,8 @@ export default defineMessages({
     "nav.unsavedFiles": "Unsaved files",
     "welcome.title": "Welcome to DEVwerft",
     "welcome.text":
-      "Pick a project to work on. Roadmap, agents, Git and care all refer to that project. You can switch at any time in the top left.",
+      "Describe what you would like to have. DEVwerft plans, builds, checks and maintains it for you. Or continue with a project that already exists.",
+    "welcome.idea": "I have an idea",
     "welcome.addFolder": "Add existing folder …",
     "welcome.newProject": "Create new project",
     "language.title": "Language",

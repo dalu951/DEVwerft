@@ -290,11 +290,6 @@ impl Run<'_, '_> {
 
         // 3. Tests zuerst: Es muss Testcode geben, und er muss scheitern.
         self.begin(Phase::Tests)?;
-        let test_checks: Vec<Check> = checks
-            .iter()
-            .filter(|c| c.kind == CheckKind::Test)
-            .cloned()
-            .collect();
         let mut feedback: Option<String> = None;
         let mut red = None;
         for round in 1..=self.flow.limits.test_rounds.max(1) {
@@ -312,6 +307,10 @@ impl Run<'_, '_> {
                     Some("Devwerft found no new or changed test code. Write the tests now.".into());
                 continue;
             }
+            // Erst jetzt suchen: In einem leeren Projekt entsteht das Manifest
+            // zusammen mit den ersten Tests.
+            let mut test_checks = self.flow.checker.checks();
+            test_checks.retain(|c| c.kind == CheckKind::Test);
             if test_checks.is_empty() {
                 red = Some(format!(
                     "{with_tests} · kein Testlauf erkannt, Scheitern nicht prüfbar"
@@ -347,12 +346,7 @@ impl Run<'_, '_> {
         // 4. Umsetzen, bis Tests, Lint und Typprüfung grün sind.
         self.begin(Phase::Implement)?;
         let implemented = self.ask(self.with_design(prompts::implement(&effective_goal)), false)?;
-        let quick: Vec<Check> = checks
-            .iter()
-            .filter(|c| c.kind != CheckKind::Build)
-            .cloned()
-            .collect();
-        let detail = self.until_green(&quick, self.flow.limits.fix_rounds, false)?;
+        let detail = self.until_green(self.flow.limits.fix_rounds, false)?;
         self.done(detail);
 
         // 5. Review durch den Agenten.
@@ -362,7 +356,7 @@ impl Run<'_, '_> {
 
         // 6. Abschluss-Prüfung durch Devwerft: alle Prüfungen und Secret-Scan.
         self.begin(Phase::Verify)?;
-        let detail = self.until_green(&checks, self.flow.limits.verify_rounds, true)?;
+        let detail = self.until_green(self.flow.limits.verify_rounds, true)?;
         self.done(detail);
 
         // 7. Übergeben: Commit, optional Push und Pull Request.
@@ -463,14 +457,9 @@ impl Run<'_, '_> {
             .count())
     }
 
-    /// Lässt Prüfungen laufen und den Agenten nachbessern, bis alles grün ist
+    /// Lässt Prüfungen laufen (den Build erst zum Abschluss) und den Agenten nachbessern, bis alles grün ist
     /// oder die Runden aufgebraucht sind.
-    fn until_green(
-        &mut self,
-        checks: &[Check],
-        rounds: u32,
-        final_check: bool,
-    ) -> Result<String, FlowError> {
+    fn until_green(&mut self, rounds: u32, final_check: bool) -> Result<String, FlowError> {
         for round in 0..=rounds {
             // Ein kaputtes Design bessert der Agent nach wie jede andere Prüfung.
             let design = self.flow.workspace.refresh_design().err();
@@ -484,7 +473,10 @@ impl Run<'_, '_> {
                 }
                 secrets = self.scan(&files);
             }
-            let results = self.run_checks(checks)?;
+            // Der Agent kann Manifeste und Skripte ändern, daher jede Runde neu.
+            let mut checks = self.flow.checker.checks();
+            checks.retain(|c| final_check || c.kind != CheckKind::Build);
+            let results = self.run_checks(&checks)?;
             let failures: Vec<CheckResult> = results
                 .into_iter()
                 .filter(|r| r.failed())
