@@ -11,9 +11,9 @@ use std::sync::{Arc, Mutex};
 use devwerft_core::care::SystemDirRunner;
 use devwerft_core::flow::{
     Delivery, Flow, FlowEvent, FlowLimits, FlowRequest, ForgeDelivery, GitWorkspace, HarnessAgent,
-    Phase, PhaseState, RoadmapTask, SystemChecker, TaskTracker,
+    LinkedIssue, Phase, PhaseState, RoadmapTask, SystemChecker, TaskTracker,
 };
-use devwerft_core::forge::{AccountStore, UreqClient};
+use devwerft_core::forge::{AccountStore, UreqClient, client_for};
 use devwerft_core::harness::{Autonomy, Tokens};
 use devwerft_core::history::{FlowRecord, FlowStore, FlowSummary, is_valid_id};
 use devwerft_core::models::HarnessEnv;
@@ -21,6 +21,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
 use super::blocking;
+use super::care::remote_account;
 use super::forge::{Keyring, accounts_file};
 use super::history::now;
 use super::sessions::ensure_ready;
@@ -49,6 +50,18 @@ impl Flows {
             .map(|live| live.keys().cloned().collect())
             .unwrap_or_default()
     }
+
+    /// Setzt den Anhalte-Schalter eines laufenden Ablaufs. Gibt `true` zurück,
+    /// wenn der Ablauf gefunden wurde.
+    pub fn stop_by_id(&self, id: u64) -> bool {
+        if let Ok(running) = self.running.lock()
+            && let Some(cancel) = running.get(&id)
+        {
+            cancel.store(true, Ordering::Relaxed);
+            return true;
+        }
+        false
+    }
 }
 
 pub fn flows_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -58,14 +71,15 @@ pub fn flows_dir(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|err| err.to_string())
 }
 
-/// Wohin die Meldungen eines Ablaufs gehen: direkt an die Oberfläche oder,
-/// mit Verlauf, erst in den Verlauf und dann an den gerade angehängten Kanal.
+/// Wohin die Meldungen eines Ablaufs gehen: direkt an die Oberfläche, in den
+/// Verlauf oder nur an den Mobile-Begleiter (`None`).
 enum Sink {
     Direct(Channel<FlowEvent>),
     History {
         live: Arc<Mutex<LiveFlow>>,
         store: FlowStore,
     },
+    None,
 }
 
 impl Sink {
@@ -84,6 +98,7 @@ impl Sink {
                 }
                 let _ = live.channel.send(event);
             }
+            Sink::None => {}
         }
     }
 
@@ -121,7 +136,7 @@ pub fn flow_start(
             return Err("Dieser Ablauf läuft schon.".into());
         }
     }
-    if request.goal.trim().is_empty() && request.task.is_none() {
+    if request.goal.trim().is_empty() && request.task.is_none() && request.issue.is_none() {
         return Err("Beschreibe zuerst, was entstehen soll.".into());
     }
     if !request.workdir.is_dir() {
@@ -161,12 +176,17 @@ pub fn flow_start(
         .map_err(|e| e.to_string())?
         .insert(id, Arc::clone(&cancel));
 
+    let issue_title = request
+        .issue
+        .as_ref()
+        .map(|i| format!("#{}: {}", i.number, i.title));
     let sink = match history_id {
         Some(hid) => {
             let store = FlowStore::new(&flows_dir(&app)?);
             let title = title
                 .filter(|t| !t.trim().is_empty())
                 .or_else(|| request.task.clone())
+                .or_else(|| issue_title.clone())
                 .unwrap_or_else(|| request.goal.clone());
             let mut record = FlowRecord::new(&hid, &request, &title, now());
             record.model.clone_from(&profile_model);
@@ -189,7 +209,11 @@ pub fn flow_start(
     // Für Startseite und Seitenleiste: wer arbeitet gerade in welchem Projekt.
     let agents = app.state::<Arc<super::projects::Agents>>().inner().clone();
     let key = format!("flow-{id}");
-    let task = request.task.clone().unwrap_or_else(|| request.goal.clone());
+    let task = request
+        .task
+        .clone()
+        .or(issue_title)
+        .unwrap_or_else(|| request.goal.clone());
     agents.started(key.clone(), "flow", request.workdir.clone(), &task);
     feed.started_flow(id, &task);
 
@@ -228,6 +252,68 @@ pub fn flow_stop(id: u64, flows: State<'_, Flows>) -> Result<(), String> {
         cancel.store(true, Ordering::Relaxed);
     }
     Ok(())
+}
+
+/// Startet einen geführten Ablauf ohne Desktop-Kanal (für den Mobile-Begleiter).
+pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64, String> {
+    if request.goal.trim().is_empty() && request.task.is_none() {
+        return Err("Beschreibe zuerst, was entstehen soll.".into());
+    }
+    if !request.workdir.is_dir() {
+        return Err(format!(
+            "Der Projektordner existiert nicht: {}",
+            request.workdir.display()
+        ));
+    }
+    if !request.harness.supports(Autonomy::ReadOnly) {
+        return Err(format!(
+            "{} kann im Hintergrund nicht nur lesend planen.",
+            request.harness.label()
+        ));
+    }
+    if !request.harness.supports(request.autonomy) {
+        return Err(format!(
+            "{} unterstützt diese Freiheitsstufe nicht.",
+            request.harness.label()
+        ));
+    }
+    let accounts = accounts_file(&app)?;
+    let ledger = super::history::usage_file(&app)?;
+    let profile_model = super::models::model_name(&app, request.harness);
+    let mut env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
+    env.set.extend(super::mcp::session_secrets(&app));
+    let cancel = Arc::new(AtomicBool::new(false));
+    let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
+    let id = feed.next_id();
+    app.state::<Flows>()
+        .running
+        .lock()
+        .map_err(|e| e.to_string())?
+        .insert(id, Arc::clone(&cancel));
+    let agents = app.state::<Arc<super::projects::Agents>>().inner().clone();
+    let key = format!("flow-{id}");
+    let task = request.task.clone().unwrap_or_else(|| request.goal.clone());
+    agents.started(key.clone(), "flow", request.workdir.clone(), &task);
+    feed.started_flow(id, &task);
+
+    std::thread::spawn(move || {
+        let sink = Sink::None;
+        let usage = Usage {
+            ledger,
+            model: profile_model,
+            sink: &sink,
+        };
+        let emit = |event: FlowEvent| {
+            feed.publish_flow(id, &event);
+        };
+        run(request, env, true, &accounts, &usage, &cancel, &emit);
+        agents.finished(&key);
+        let flows = app.state::<Flows>();
+        if let Ok(mut running) = flows.running.lock() {
+            running.remove(&id);
+        }
+    });
+    Ok(id)
 }
 
 /// Hängt die Oberfläche wieder an einen laufenden Ablauf an. Liefert den
@@ -288,6 +374,33 @@ pub async fn flow_history_delete(
     }
     let dir = flows_dir(&app)?;
     blocking(move || FlowStore::new(&dir).delete(&id)).await
+}
+
+/// Offene Issues (ohne Pull Requests) des verbundenen Git-Dienstes.
+#[tauri::command]
+pub async fn flow_open_issues(app: AppHandle, repo: String) -> Result<Vec<LinkedIssue>, String> {
+    let accounts = accounts_file(&app)?;
+    blocking(move || {
+        let (account, token, forge_repo) = remote_account(&accounts, &repo)?;
+        let http = UreqClient::default();
+        let forge = client_for(&account, &token, &http).map_err(|e| e.to_string())?;
+        let issues = forge
+            .list_open_issues(&forge_repo)
+            .map_err(|e| e.to_string())?;
+        Ok::<_, String>(
+            issues
+                .into_iter()
+                .filter(|i| !i.is_pull_request)
+                .map(|i| LinkedIssue {
+                    number: i.number,
+                    title: i.title,
+                    url: i.html_url,
+                    labels: i.labels,
+                })
+                .collect(),
+        )
+    })
+    .await
 }
 
 /// Wohin der Verbrauch des Ablaufs geht (ADR-0018).
@@ -379,6 +492,7 @@ fn run(
             .publish
             .then_some(&mut delivery as &mut dyn Delivery),
         task: task.as_mut().map(|t| t as &mut dyn TaskTracker),
+        issue: request.issue.as_ref(),
         cancel,
         limits: FlowLimits::default(),
     }
@@ -404,6 +518,7 @@ fn run(
             spent.model.clone().or_else(|| usage.model.clone()),
             spent.cost_usd,
             spent.tokens,
+            Some("flow"),
         );
     }
 }

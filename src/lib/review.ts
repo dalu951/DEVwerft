@@ -1,3 +1,4 @@
+import { labels } from "$lib/i18n/index.svelte";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { ForgeKind, PullRequest } from "./forge";
 import type { HarnessKind } from "./harness";
@@ -52,18 +53,9 @@ export type ReviewEvent =
   | { kind: "finished"; review: Review }
   | { kind: "failed"; message: string };
 
-export const severityLabel: Record<Severity, string> = {
-  critical: "Kritisch",
-  high: "Hoch",
-  medium: "Mittel",
-  low: "Hinweis",
-};
+export const severityLabel = labels<Severity>("review.severity");
 
-export const verdictLabel: Record<Verdict, string> = {
-  approve: "Sieht gut aus",
-  comment: "Hinweise",
-  "request-changes": "Nachbessern",
-};
+export const verdictLabel = labels<Verdict>("review.verdict");
 
 export const reviewApi = {
   overview: (repo: string) => invoke<ReviewOverview>("review_overview", { repo }),

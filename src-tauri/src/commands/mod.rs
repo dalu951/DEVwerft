@@ -1,11 +1,15 @@
+pub mod autopilot;
 pub mod care;
+pub mod ciwatch;
 pub mod ecc;
+pub mod evals;
 pub mod files;
 pub mod flow;
 pub mod forge;
 pub mod git;
 pub mod git_sync;
 pub mod history;
+pub mod hunks;
 pub mod ideas;
 pub mod learn;
 pub mod link;
@@ -17,9 +21,11 @@ pub mod projects;
 pub mod research;
 pub mod review;
 pub mod roadmap;
+pub mod security_watch;
 pub mod sessions;
 pub mod setup;
 pub mod skills;
+pub mod terminal;
 
 /// Führt blockierende Arbeit außerhalb des UI-Threads aus und wandelt Fehler
 /// in Text für die Oberfläche um.

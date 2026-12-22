@@ -15,6 +15,7 @@ fn request(project: &str) -> FlowRequest {
         publish: true,
         task: None,
         research: None,
+        issue: None,
     }
 }
 

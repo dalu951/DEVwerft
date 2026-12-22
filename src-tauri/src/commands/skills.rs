@@ -1,11 +1,14 @@
+use std::path::PathBuf;
+
 use devwerft_core::ecc::{
-    RemovalPlan, SkillBrowser, SkillError, SkillOverview, SystemRunner, locate_package_root,
+    RemovalPlan, SkillBrowser, SkillDetail, SkillError, SkillOverview, SystemRunner,
+    locate_package_root,
 };
 
 use super::blocking;
 
 /// Führt eine Skill-Aktion außerhalb des UI-Threads aus.
-async fn with_browser<T, F>(action: F) -> Result<T, String>
+async fn with_browser<T, F>(project_dir: Option<PathBuf>, action: F) -> Result<T, String>
 where
     T: Send + 'static,
     F: FnOnce(&SkillBrowser<'_, SystemRunner>) -> Result<T, SkillError> + Send + 'static,
@@ -16,27 +19,54 @@ where
         if let Some(root) = locate_package_root(&runner) {
             browser = browser.with_package_root(root);
         }
+        if let Some(dir) = project_dir {
+            browser = browser.with_workdir(dir);
+        }
         action(&browser)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn skills_overview(target: String) -> Result<SkillOverview, String> {
-    with_browser(move |b| b.overview(&target)).await
+pub async fn skills_overview(
+    target: String,
+    project_dir: Option<PathBuf>,
+) -> Result<SkillOverview, String> {
+    with_browser(project_dir, move |b| b.overview(&target)).await
 }
 
 #[tauri::command]
-pub async fn skills_install(target: String, skill: String) -> Result<(), String> {
-    with_browser(move |b| b.install(&target, &skill)).await
+pub async fn skills_detail(
+    target: String,
+    skill: String,
+    project_dir: Option<PathBuf>,
+) -> Result<SkillDetail, String> {
+    with_browser(project_dir, move |b| b.detail(&target, &skill)).await
 }
 
 #[tauri::command]
-pub async fn skills_removal_plan(target: String, skill: String) -> Result<RemovalPlan, String> {
-    with_browser(move |b| b.removal_plan(&target, &skill)).await
+pub async fn skills_install(
+    target: String,
+    skill: String,
+    project_dir: Option<PathBuf>,
+) -> Result<(), String> {
+    with_browser(project_dir, move |b| b.install(&target, &skill)).await
 }
 
 #[tauri::command]
-pub async fn skills_remove(target: String, skill: String) -> Result<RemovalPlan, String> {
-    with_browser(move |b| b.remove(&target, &skill)).await
+pub async fn skills_removal_plan(
+    target: String,
+    skill: String,
+    project_dir: Option<PathBuf>,
+) -> Result<RemovalPlan, String> {
+    with_browser(project_dir, move |b| b.removal_plan(&target, &skill)).await
+}
+
+#[tauri::command]
+pub async fn skills_remove(
+    target: String,
+    skill: String,
+    project_dir: Option<PathBuf>,
+) -> Result<RemovalPlan, String> {
+    with_browser(project_dir, move |b| b.remove(&target, &skill)).await
 }

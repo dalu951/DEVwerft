@@ -4,7 +4,8 @@
 use std::path::PathBuf;
 
 use devwerft_core::files::{
-    Entry, FileContent, FilesError, ProjectFiles, SearchOptions, SearchResult,
+    Entry, FileContent, FilesError, ImagePreview, ProjectFiles, ReplaceOptions, ReplaceResult,
+    SearchOptions, SearchResult,
 };
 
 use super::blocking;
@@ -78,4 +79,14 @@ pub async fn files_delete(root: String, path: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn files_search(root: String, options: SearchOptions) -> Result<SearchResult, String> {
     with_files(root, move |f| f.search(&options)).await
+}
+
+#[tauri::command]
+pub async fn files_replace(root: String, options: ReplaceOptions) -> Result<ReplaceResult, String> {
+    with_files(root, move |f| f.replace(&options)).await
+}
+
+#[tauri::command]
+pub async fn files_read_image(root: String, file: String) -> Result<ImagePreview, String> {
+    with_files(root, move |f| f.read_image(&file)).await
 }

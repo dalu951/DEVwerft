@@ -4,12 +4,15 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::ci::{CiStatus, checked_sha};
+use super::ci::{CiCheck, CiState, checked_sha, log_id};
 use super::client::{Forge, checked_repo};
 use super::error::ForgeError;
 use super::http::HttpClient;
 use super::rest::Rest;
-use super::types::{ForgeRepo, ForgeUser, Issue, NewPullRequest, NewRelease, PrState, PullRequest};
+use super::types::{
+    ForgeRepo, ForgeUser, Issue, MergeMethod, NewIssue, NewPullRequest, NewRelease, PrComment,
+    PrState, PullRequest, PullRequestDetail,
+};
 
 const PAGE_SIZE: u32 = 50;
 
@@ -172,48 +175,195 @@ impl<H: HttpClient> Forge for GitHubLike<'_, H> {
         Ok(created["html_url"].as_str().unwrap_or_default().to_string())
     }
 
-    fn ci_status(&self, repo: &str, sha: &str) -> Result<CiStatus, ForgeError> {
+    fn ci_checks(&self, repo: &str, sha: &str) -> Result<Vec<CiCheck>, ForgeError> {
         let repo = checked_repo(repo)?;
         let sha = checked_sha(sha)?;
         // Klassische Statusmeldungen (beide Dienste, bei Gitea auch Actions).
         let combined: Value = self
             .rest
             .get(&format!("/repos/{repo}/commits/{sha}/status"))?;
-        let mut checks: Vec<(String, Option<String>)> = combined["statuses"]
+        let mut checks: Vec<CiCheck> = combined["statuses"]
             .as_array()
             .into_iter()
             .flatten()
-            .map(|s| {
+            .filter_map(|s| {
                 let word = s["state"].as_str().or(s["status"].as_str()).unwrap_or("");
-                (
-                    word.to_string(),
-                    s["target_url"].as_str().map(str::to_string),
+                CiCheck::new(
+                    s["context"].as_str().unwrap_or_default(),
+                    word,
+                    s["target_url"].as_str(),
+                    None,
                 )
             })
             .collect();
-        // GitHub Actions melden sich nur als Check-Runs.
-        if let Dialect::GitHub = self.dialect {
-            let runs: Value = self.rest.get(&format!(
-                "/repos/{repo}/commits/{sha}/check-runs?per_page=100"
-            ))?;
-            checks.extend(
-                runs["check_runs"]
+        match self.dialect {
+            // GitHub Actions melden sich nur als Check-Runs. Bei Actions ist die
+            // ID des Check-Runs zugleich die des Jobs, dessen Protokoll es gibt.
+            Dialect::GitHub => {
+                let runs: Value = self.rest.get(&format!(
+                    "/repos/{repo}/commits/{sha}/check-runs?per_page=100"
+                ))?;
+                checks.extend(
+                    runs["check_runs"]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|r| {
+                            let word = match r["status"].as_str() {
+                                Some("completed") => r["conclusion"].as_str().unwrap_or("neutral"),
+                                other => other.unwrap_or("pending"),
+                            };
+                            let log = (r.pointer("/app/slug").and_then(Value::as_str)
+                                == Some("github-actions"))
+                            .then(|| r["id"].as_u64())
+                            .flatten()
+                            .map(|id| format!("job:{id}"));
+                            CiCheck::new(
+                                r["name"].as_str().unwrap_or_default(),
+                                word,
+                                r["html_url"].as_str(),
+                                log,
+                            )
+                        }),
+                );
+            }
+            // Gitea Actions: Jobs zum Commit suchen, damit ihr Protokoll
+            // geladen werden kann. Ältere Versionen ohne diese API bleiben
+            // ohne Protokoll.
+            Dialect::Gitea => {
+                if checks.iter().any(|c| c.state == CiState::Failure) {
+                    let jobs = self.gitea_failed_jobs(repo, sha).unwrap_or_default();
+                    for check in checks.iter_mut().filter(|c| c.state == CiState::Failure) {
+                        check.log = jobs
+                            .iter()
+                            .find(|(_, name)| gitea_job_matches(&check.name, name))
+                            .map(|(id, _)| format!("job:{id}"));
+                    }
+                }
+            }
+        }
+        Ok(checks)
+    }
+
+    fn ci_log(&self, repo: &str, log: &str) -> Result<String, ForgeError> {
+        let repo = checked_repo(repo)?;
+        let id = log_id(log, "job")?;
+        self.rest
+            .get_text(&format!("/repos/{repo}/actions/jobs/{id}/logs"))
+    }
+
+    fn get_pull_request_detail(
+        &self,
+        repo: &str,
+        number: u64,
+    ) -> Result<PullRequestDetail, ForgeError> {
+        let repo = checked_repo(repo)?;
+        let raw: RawPull = self.rest.get(&format!("/repos/{repo}/pulls/{number}"))?;
+        let raw_comments: Vec<Value> = self
+            .rest
+            .get(&format!("/repos/{repo}/issues/{number}/comments"))?;
+        let comments = raw_comments
+            .into_iter()
+            .map(|c| PrComment {
+                id: c["id"]
+                    .as_u64()
+                    .map(|n| n.to_string())
+                    .or_else(|| c["id"].as_str().map(String::from))
+                    .unwrap_or_default(),
+                author: c
+                    .pointer("/user/login")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string(),
+                body: c["body"].as_str().unwrap_or_default().to_string(),
+                created_at: c["created_at"].as_str().unwrap_or_default().to_string(),
+            })
+            .collect();
+        let body = raw.body.clone().unwrap_or_default();
+        let mergeable = raw.mergeable;
+        Ok(PullRequestDetail {
+            pr: raw.into_pull(),
+            body,
+            mergeable,
+            comments,
+        })
+    }
+
+    fn merge_pull_request(
+        &self,
+        repo: &str,
+        number: u64,
+        method: MergeMethod,
+    ) -> Result<(), ForgeError> {
+        let repo = checked_repo(repo)?;
+        let name = match method {
+            MergeMethod::Merge => "merge",
+            MergeMethod::Squash => "squash",
+            MergeMethod::Rebase => "rebase",
+        };
+        let path = format!("/repos/{repo}/pulls/{number}/merge");
+        match self.dialect {
+            Dialect::GitHub => {
+                let _: Value = self.rest.put(&path, &json!({ "merge_method": name }))?;
+            }
+            Dialect::Gitea => {
+                let _: Value = self.rest.post(&path, &json!({ "Do": name }))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn create_issue(&self, repo: &str, issue: &NewIssue) -> Result<Issue, ForgeError> {
+        let repo = checked_repo(repo)?;
+        let mut payload = json!({
+            "title": issue.title,
+            "body": issue.body,
+        });
+        if !issue.labels.is_empty() && matches!(self.dialect, Dialect::GitHub) {
+            payload["labels"] = json!(issue.labels);
+        }
+        let raw: RawIssue = self.rest.post(&format!("/repos/{repo}/issues"), &payload)?;
+        Ok(raw.into_issue())
+    }
+}
+
+impl<H: HttpClient> GitHubLike<'_, H> {
+    /// Fehlgeschlagene Actions-Jobs (ID, Name) aller Läufe zu einem Commit.
+    fn gitea_failed_jobs(&self, repo: &str, sha: &str) -> Result<Vec<(u64, String)>, ForgeError> {
+        let runs: Value = self.rest.get(&format!(
+            "/repos/{repo}/actions/runs?head_sha={sha}&limit=20"
+        ))?;
+        let mut jobs = Vec::new();
+        for run in runs["workflow_runs"].as_array().into_iter().flatten() {
+            let Some(run) = run["id"].as_u64() else {
+                continue;
+            };
+            let list: Value = self
+                .rest
+                .get(&format!("/repos/{repo}/actions/runs/{run}/jobs"))?;
+            jobs.extend(
+                list["jobs"]
                     .as_array()
                     .into_iter()
                     .flatten()
-                    .map(|r| {
-                        let word = match r["status"].as_str() {
-                            Some("completed") => r["conclusion"].as_str().unwrap_or("neutral"),
-                            other => other.unwrap_or("pending"),
-                        };
-                        (word.to_string(), r["html_url"].as_str().map(str::to_string))
-                    }),
+                    .filter(|j| {
+                        let word = j["conclusion"].as_str().or(j["status"].as_str());
+                        word.and_then(CiState::from_word) == Some(CiState::Failure)
+                    })
+                    .filter_map(|j| Some((j["id"].as_u64()?, j["name"].as_str()?.to_string()))),
             );
         }
-        Ok(CiStatus::summarize(
-            checks.iter().map(|(w, u)| (w.as_str(), u.as_deref())),
-        ))
+        Ok(jobs)
     }
+}
+
+/// Gitea benennt den Status eines Jobs „Workflow / Job (Ereignis)“.
+fn gitea_job_matches(context: &str, job: &str) -> bool {
+    let job = job.trim();
+    !job.is_empty()
+        && (context == job
+            || context.contains(&format!("/ {job} ("))
+            || context.ends_with(&format!("/ {job}")))
 }
 
 #[derive(Deserialize)]
@@ -283,6 +433,10 @@ struct RawLogin {
 struct RawPull {
     number: u64,
     title: String,
+    #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
+    mergeable: Option<bool>,
     state: String,
     #[serde(default)]
     draft: bool,

@@ -165,6 +165,9 @@ async fn companion_connect(
     link.send(ToDesktop::Status)
         .await
         .map_err(|e| e.to_string())?;
+    link.send(ToDesktop::Projects)
+        .await
+        .map_err(|e| e.to_string())?;
 
     let (tx, mut rx) = mpsc::channel::<ToDesktop>(8);
     *connection.0.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
@@ -195,15 +198,54 @@ async fn companion_connect(
     Ok(())
 }
 
-#[tauri::command]
-async fn companion_refresh(connection: State<'_, Connection>) -> Result<(), String> {
-    let tx = connection
+fn sender(connection: &State<'_, Connection>) -> Result<mpsc::Sender<ToDesktop>, String> {
+    connection
         .0
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .clone()
-        .ok_or("Nicht verbunden.")?;
-    tx.send(ToDesktop::Status)
+        .ok_or_else(|| "Nicht verbunden.".to_string())
+}
+
+#[tauri::command]
+async fn companion_refresh(connection: State<'_, Connection>) -> Result<(), String> {
+    sender(&connection)?
+        .send(ToDesktop::Status)
+        .await
+        .map_err(|_| "Nicht verbunden.".to_string())
+}
+
+#[tauri::command]
+async fn companion_projects(connection: State<'_, Connection>) -> Result<(), String> {
+    sender(&connection)?
+        .send(ToDesktop::Projects)
+        .await
+        .map_err(|_| "Nicht verbunden.".to_string())
+}
+
+#[tauri::command]
+async fn companion_start(
+    project_id: String,
+    kind: devwerft_link::RemoteStartKind,
+    task: String,
+    harness: Option<String>,
+    connection: State<'_, Connection>,
+) -> Result<(), String> {
+    sender(&connection)?
+        .send(ToDesktop::Start {
+            project_id,
+            kind,
+            task,
+            harness,
+        })
+        .await
+        .map_err(|_| "Nicht verbunden.".to_string())
+}
+
+#[tauri::command]
+async fn companion_stop(session: u64, connection: State<'_, Connection>) -> Result<(), String> {
+    sender(&connection)?
+        .send(ToDesktop::Stop { session })
         .await
         .map_err(|_| "Nicht verbunden.".to_string())
 }
@@ -217,19 +259,14 @@ async fn companion_answer(
     answer: serde_json::Value,
     connection: State<'_, Connection>,
 ) -> Result<(), String> {
-    let tx = connection
-        .0
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone()
-        .ok_or("Nicht verbunden.")?;
-    tx.send(ToDesktop::Answer {
-        session,
-        request,
-        answer,
-    })
-    .await
-    .map_err(|_| "Nicht verbunden.".to_string())
+    sender(&connection)?
+        .send(ToDesktop::Answer {
+            session,
+            request,
+            answer,
+        })
+        .await
+        .map_err(|_| "Nicht verbunden.".to_string())
 }
 
 #[tauri::command]
@@ -267,6 +304,9 @@ pub fn run() {
             companion_pair,
             companion_connect,
             companion_refresh,
+            companion_projects,
+            companion_start,
+            companion_stop,
             companion_answer,
             companion_disconnect,
             companion_forget,

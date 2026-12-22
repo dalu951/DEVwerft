@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { bumpLabel, groupLabel, releases, type ChangeGroup, type ReleaseView } from "$lib/care";
 
   let { repo }: { repo: string } = $props();
@@ -38,7 +39,7 @@
     const tag = plan.tag;
     run(async () => {
       const outcome = await releases.create(repo, tag);
-      notice = `${outcome.tag} ist erstellt: Changelog und Versionsnummern committet, Tag gesetzt. Mit „Veröffentlichen“ geht beides zum Dienst.`;
+      notice = t("release.created", { tag: outcome.tag });
       await load();
     });
   }
@@ -47,8 +48,8 @@
     run(async () => {
       const outcome = await releases.publish(repo);
       notice = outcome.release_url
-        ? `${outcome.tag} ist veröffentlicht: ${outcome.release_url}`
-        : `${outcome.tag} und ${outcome.branch} sind übertragen. ${outcome.note ?? ""}`;
+        ? t("release.published", { tag: outcome.tag, url: outcome.release_url })
+        : `${t("release.pushed", { tag: outcome.tag, branch: outcome.branch })} ${outcome.note ?? ""}`;
     });
   }
 
@@ -61,41 +62,41 @@
 {#if view?.latest && !plan}
   <section class="card publish">
     <div>
-      <strong>{view.latest} veröffentlichen</strong>
-      <p class="muted">Überträgt den aktuellen Branch und den Tag zu „origin“ und legt beim Dienst eine Release-Seite mit dem Changelog an.</p>
+      <strong>{t("release.publishTitle", { tag: view.latest })}</strong>
+      <p class="muted">{t("release.publishText")}</p>
     </div>
-    <button class="secondary" onclick={publish} disabled={busy}>Veröffentlichen</button>
+    <button class="secondary" onclick={publish} disabled={busy}>{t("release.publish")}</button>
   </section>
 {/if}
 
 {#if view && !plan}
   <section class="card empty">
-    <p><strong>Kein neues Release nötig</strong></p>
+    <p><strong>{t("release.noneNeeded")}</strong></p>
     <p class="muted">{view.message}</p>
-    <button class="secondary" onclick={() => run(load)} disabled={busy}>Neu prüfen</button>
+    <button class="secondary" onclick={() => run(load)} disabled={busy}>{t("care.recheck")}</button>
   </section>
 {:else if plan}
   <section class="card summary">
     <div>
-      <div class="muted small">Nächstes Release</div>
+      <div class="muted small">{t("release.next")}</div>
       <div class="version">{plan.tag}</div>
       <p class="muted">
         {#if plan.previous && plan.bump}
-          Seit {plan.previous}: {bumpLabel[plan.bump]}, daher {plan.bump === "major" ? "eine neue Hauptversion" : plan.bump === "minor" ? "eine neue Zwischenversion" : "eine Korrekturversion"}.
+          {t(`release.since.${plan.bump}`, { previous: plan.previous, reason: bumpLabel[plan.bump] })}
         {:else}
-          Erstes Release, die Version stammt aus dem Projekt.
+          {t("release.first")}
         {/if}
       </p>
     </div>
     <div class="actions">
-      <button class="secondary" onclick={() => run(load)} disabled={busy}>Neu prüfen</button>
-      <button class="primary" onclick={create} disabled={busy}>{plan.tag} erstellen</button>
+      <button class="secondary" onclick={() => run(load)} disabled={busy}>{t("care.recheck")}</button>
+      <button class="primary" onclick={create} disabled={busy}>{t("release.create", { tag: plan.tag })}</button>
     </div>
   </section>
 
   <div class="split-release">
     <section>
-      <h2>Änderungen</h2>
+      <h2>{t("release.changes")}</h2>
       <div class="card notes">
         {#each groups as [group, entries]}
           <h3>{groupLabel[group]}</h3>
@@ -105,17 +106,17 @@
             {/each}
           </ul>
         {:else}
-          <p class="muted">Nur Wartung (z. B. Abhängigkeiten, CI). Das Changelog vermerkt „Wartung und kleinere Verbesserungen“.</p>
+          <p class="muted">{t("release.maintenance")}</p>
         {/each}
       </div>
     </section>
     <section>
-      <h2>Wird geändert</h2>
+      <h2>{t("release.files")}</h2>
       <div class="card">
         <ul class="files-list">
           {#each plan.files as file}<li class="mono">{file}</li>{/each}
         </ul>
-        <p class="muted small">Danach entsteht der Commit „chore(release): {plan.tag}“ und der Tag {plan.tag}.</p>
+        <p class="muted small">{t("release.after", { tag: plan.tag })}</p>
       </div>
     </section>
   </div>

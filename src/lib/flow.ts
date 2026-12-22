@@ -1,3 +1,4 @@
+import { t } from "$lib/i18n/index.svelte";
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/flow
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Autonomy, HarnessKind } from "$lib/harness";
@@ -6,6 +7,13 @@ import type { SessionStatus, Tokens } from "$lib/history";
 export type Phase = "prepare" | "plan" | "tests" | "implement" | "review" | "verify" | "deliver";
 export type PhaseState = "running" | "done" | "failed" | "skipped";
 export type CheckOutcome = "passed" | "failed" | "unavailable";
+
+export interface LinkedIssue {
+  number: number;
+  title: string;
+  url: string;
+  labels: string[];
+}
 
 export interface FlowRequest {
   harness: HarnessKind;
@@ -17,6 +25,13 @@ export interface FlowRequest {
   task: string | null;
   /** Ergebnis der Forschung als Kontext für alle Schritte (ADR-0030). */
   research?: string | null;
+  /** Verknüpftes Issue (ADR-0032). */
+  issue: LinkedIssue | null;
+}
+
+/** Branch-Vorschau für ein verknüpftes Issue (wie im Rust-Kern). */
+export function issueLabel(issue: LinkedIssue): string {
+  return `#${issue.number}: ${issue.title}`;
 }
 
 /** Spiegel von devwerft_core::roadmap::NextTask */
@@ -49,15 +64,17 @@ export type FlowEvent =
       pr_url: string | null;
     };
 
-export const PHASES: { id: Phase; title: string; hint: string }[] = [
-  { id: "prepare", title: "Vorbereiten", hint: "Eigener Branch, Prüfungen erkennen" },
-  { id: "plan", title: "Planen", hint: "Code lesen, Plan ohne Änderungen" },
-  { id: "tests", title: "Tests zuerst", hint: "Tests schreiben, die noch scheitern" },
-  { id: "implement", title: "Umsetzen", hint: "Bis Tests, Lint und Typen grün sind" },
-  { id: "review", title: "Review", hint: "Eigenen Diff prüfen und Befunde beheben" },
-  { id: "verify", title: "Abschluss-Prüfung", hint: "Alle Prüfungen und Secret-Scan" },
-  { id: "deliver", title: "Übergeben", hint: "Commit, Push und Pull Request" },
-];
+export const PHASES: { id: Phase; readonly title: string; readonly hint: string }[] = (
+  ["prepare", "plan", "tests", "implement", "review", "verify", "deliver"] as const
+).map((id) => ({
+  id,
+  get title() {
+    return t(`phase.${id}`);
+  },
+  get hint() {
+    return t(`phase.${id}.hint`);
+  },
+}));
 
 export interface PhaseView {
   state: PhaseState | "waiting";
@@ -123,6 +140,7 @@ export interface FlowSummary {
   title: string;
   goal: string;
   task: string | null;
+  issue: LinkedIssue | null;
   autonomy: Autonomy;
   publish: boolean;
   started_at: number;
@@ -141,6 +159,7 @@ export const flowApi = {
   list: (project: string) => invoke<FlowSummary[]>("flow_history_list", { project }),
   get: (id: string) => invoke<FlowRecord>("flow_history_get", { id }),
   remove: (id: string) => invoke<void>("flow_history_delete", { id }),
+  openIssues: (repo: string) => invoke<LinkedIssue[]>("flow_open_issues", { repo }),
   attach: (historyId: string, onEvent: Channel<FlowEvent>) =>
     invoke<{ record: FlowRecord; flow_id: number } | null>("flow_attach", { historyId, onEvent }),
 };

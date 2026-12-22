@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use devwerft_core::care::SystemDirRunner;
 use devwerft_core::ecc::SystemRunner;
 use devwerft_core::project::{
-    CreatedProject, Host, InstallPlan, NewProject, Prerequisite, Template, Tool,
-    check_prerequisites, create_project, install_plan, run_install,
+    CreatedProject, Host, InstallPlan, NewProject, Prerequisite, StarterInfo, Template, Tool,
+    check_prerequisites, create_project, install_plan, run_install, starter_infos,
 };
 use serde::Serialize;
 
@@ -75,4 +75,9 @@ pub fn project_default_parent() -> Option<String> {
             .display()
             .to_string(),
     )
+}
+
+#[tauri::command]
+pub fn project_starters() -> Vec<StarterInfo> {
+    starter_infos()
 }

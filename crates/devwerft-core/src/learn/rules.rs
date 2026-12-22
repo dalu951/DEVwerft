@@ -50,6 +50,31 @@ pub fn adopt_rule(project: &Path, id: &str, text: &str) -> io::Result<()> {
     link_claude_md(project)
 }
 
+/// Aktualisiert den Text einer bereits übernommenen Regel.
+pub fn update_rule(project: &Path, id: &str, new_text: &str) -> io::Result<AdoptedRule> {
+    let text = one_line(new_text);
+    if text.is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Die Regel ist leer.",
+        ));
+    }
+    let mut rules = adopted_rules(project)?;
+    let rule = rules
+        .iter_mut()
+        .find(|rule| rule.id == id)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "Diese Regel gibt es nicht."))?;
+    rule.text = text;
+    let updated = rule.clone();
+    write_rules(project, &rules)?;
+    Ok(updated)
+}
+
+/// Liest die vollständige `AGENTS.md` des Projekts (leer, falls nicht vorhanden).
+pub fn read_rules_file(project: &Path) -> io::Result<String> {
+    read_optional(&project.join(RULES_FILE))
+}
+
 /// Entfernt eine übernommene Regel.
 pub fn remove_rule(project: &Path, id: &str) -> io::Result<()> {
     let mut rules = adopted_rules(project)?;

@@ -94,6 +94,75 @@ impl CiStatus {
     }
 }
 
+/// Eine einzelne Prüfung eines Commits, z. B. ein Job von GitHub Actions oder
+/// GitLab CI. Grundlage für den CI-Wächter (ADR-0025).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CiCheck {
+    pub name: String,
+    pub state: CiState,
+    pub url: Option<String>,
+    /// Kennung des Protokolls beim Dienst (Format kennt nur der Adapter), wenn
+    /// sich das Protokoll über die API laden lässt.
+    pub log: Option<String>,
+}
+
+impl CiCheck {
+    /// Baut eine Prüfung aus dem Statuswort des Dienstes. Wörter ohne Aussage
+    /// (`notSet`, `stale`) ergeben keine Prüfung.
+    pub(crate) fn new(
+        name: &str,
+        word: &str,
+        url: Option<&str>,
+        log: Option<String>,
+    ) -> Option<Self> {
+        let state = CiState::from_word(word)?;
+        Some(CiCheck {
+            name: if name.trim().is_empty() {
+                "Prüfung".to_string()
+            } else {
+                name.trim().to_string()
+            },
+            state,
+            url: url.filter(|u| !u.is_empty()).map(str::to_string),
+            log,
+        })
+    }
+}
+
+impl CiStatus {
+    /// Fasst einzelne Prüfungen zusammen.
+    pub fn from_checks(checks: &[CiCheck]) -> Self {
+        let words = checks.iter().map(|c| {
+            let word = match c.state {
+                CiState::Success => "success",
+                CiState::Failure => "failure",
+                CiState::Pending | CiState::None => "pending",
+            };
+            (word, c.url.as_deref())
+        });
+        Self::summarize(words)
+    }
+}
+
+/// Die Zahl direkt nach `marker` in einer Adresse, z. B. die Build-ID aus
+/// `…/_build/results?buildId=42&view=logs`.
+pub(crate) fn number_after(url: &str, marker: &str) -> Option<u64> {
+    let start = url.find(marker)? + marker.len();
+    let digits: String = url[start..]
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    digits.parse().ok()
+}
+
+/// Kennung eines Protokolls im Format `art:zahl`, z. B. `job:42`.
+pub(crate) fn log_id(log: &str, kind: &str) -> Result<u64, super::ForgeError> {
+    log.strip_prefix(kind)
+        .and_then(|rest| rest.strip_prefix(':'))
+        .and_then(|n| n.parse().ok())
+        .ok_or_else(|| super::ForgeError::InvalidConfig(format!("Unbekanntes CI-Protokoll: {log}")))
+}
+
 /// Commit-Kennung prüfen, bevor sie in eine URL wandert.
 pub(crate) fn checked_sha(sha: &str) -> Result<&str, super::ForgeError> {
     if (7..=64).contains(&sha.len()) && sha.chars().all(|c| c.is_ascii_hexdigit()) {
@@ -146,6 +215,35 @@ mod tests {
         ] {
             assert_eq!(CiState::from_word(w), Some(CiState::Pending), "{w}");
         }
+    }
+
+    #[test]
+    fn zahlen_aus_adressen() {
+        let url = "https://dev.azure.com/o/p/_build/results?buildId=42&view=logs";
+        assert_eq!(number_after(url, "buildId="), Some(42));
+        assert_eq!(number_after(url, "jobs/"), None);
+        assert_eq!(log_id("job:7", "job").unwrap(), 7);
+        assert!(log_id("build:7", "job").is_err());
+        assert!(log_id("job:x", "job").is_err());
+    }
+
+    #[test]
+    fn pruefungen_zusammenfassen() {
+        let checks: Vec<CiCheck> = [
+            CiCheck::new("a", "success", Some("https://a"), None),
+            CiCheck::new("b", "failed", Some("https://b"), Some("job:1".into())),
+            CiCheck::new("c", "stale", None, None),
+            CiCheck::new(" ", "queued", None, None),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        assert_eq!(checks.len(), 3);
+        assert_eq!(checks[2].name, "Prüfung");
+        let s = CiStatus::from_checks(&checks);
+        assert_eq!(s.state, CiState::Failure);
+        assert_eq!((s.total, s.failed, s.pending), (3, 1, 1));
+        assert_eq!(s.url.as_deref(), Some("https://b"));
     }
 
     #[test]

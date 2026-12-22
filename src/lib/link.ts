@@ -12,6 +12,8 @@ export interface LinkStatus {
   pairing: boolean;
   desktop: string;
   devices: PairedDevice[];
+  remote_control: boolean;
+  relay_url: string | null;
 }
 
 export interface PairingInfo {
@@ -26,4 +28,9 @@ export const link = {
   pair: () => invoke<PairingInfo>("link_pair"),
   cancel: () => invoke<void>("link_cancel_pairing"),
   removeDevice: (id: string) => invoke<void>("link_remove_device", { id }),
+  saveSettings: (remoteControl: boolean, relayUrl: string | null) =>
+    invoke<LinkStatus>("link_settings_save", {
+      remoteControl,
+      relayUrl: relayUrl && relayUrl.trim() ? relayUrl.trim() : null,
+    }),
 };

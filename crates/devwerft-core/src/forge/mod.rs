@@ -15,11 +15,11 @@ mod rest;
 mod types;
 
 pub use accounts::{AccountStore, AddedAccount, SecretStore};
-pub use ci::{CiState, CiStatus};
+pub use ci::{CiCheck, CiState, CiStatus};
 pub use client::{Forge, client_for, default_host};
 pub use error::ForgeError;
 pub use http::{HttpClient, HttpRequest, HttpResponse, Method, UreqClient};
 pub use types::{
-    Account, ForgeKind, ForgeRepo, ForgeUser, Issue, NewPullRequest, NewRelease, PrState,
-    PullRequest,
+    Account, ForgeKind, ForgeRepo, ForgeUser, Issue, MergeMethod, NewIssue, NewPullRequest,
+    NewRelease, PrComment, PrState, PullRequest, PullRequestDetail,
 };

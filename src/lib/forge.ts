@@ -1,3 +1,4 @@
+import { t } from "$lib/i18n/index.svelte";
 import { invoke } from "@tauri-apps/api/core";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/forge/types.rs
@@ -43,6 +44,52 @@ export interface NewPullRequest {
   body: string;
 }
 
+export type MergeMethod = "merge" | "squash" | "rebase";
+
+export interface PrComment {
+  id: string;
+  author: string;
+  body: string;
+  created_at: string;
+}
+
+export interface PullRequestDetail {
+  pr: PullRequest;
+  body: string;
+  mergeable: boolean | null;
+  comments: PrComment[];
+}
+
+export interface Issue {
+  number: number;
+  title: string;
+  body: string;
+  labels: string[];
+  author: string;
+  updated_at: string;
+  comments: number;
+  is_pull_request: boolean;
+  draft: boolean;
+  html_url: string;
+}
+
+export type RepoVisibility = "all" | "private" | "public";
+
+export function filterRepos(repos: ForgeRepo[], query: string, visibility: RepoVisibility): ForgeRepo[] {
+  const q = query.trim().toLowerCase();
+  return repos.filter((r) => {
+    if (visibility === "private" && !r.private) return false;
+    if (visibility === "public" && r.private) return false;
+    if (!q) return true;
+    return r.full_name.toLowerCase().includes(q) || (r.description ?? "").toLowerCase().includes(q);
+  });
+}
+
+export function repoDirName(fullName: string): string {
+  const parts = fullName.split("/").filter(Boolean);
+  return parts[parts.length - 1] ?? fullName;
+}
+
 export const kindName: Record<ForgeKind, string> = {
   "git-hub": "GitHub",
   gitea: "Gitea / Forgejo",
@@ -70,29 +117,45 @@ export interface KindForm {
 
 export const kindForm: Record<ForgeKind, KindForm> = {
   "git-hub": {
-    addressLabel: "Adresse (nur GitHub Enterprise)",
-    addressPlaceholder: "leer lassen für github.com",
+    get addressLabel() {
+      return t("forge.git-hub.addressLabel");
+    },
+    get addressPlaceholder() {
+      return t("forge.git-hub.addressPlaceholder");
+    },
     addressRequired: false,
     needsEmail: false,
-    tokenHint: "Persönliches Zugangstoken mit Zugriff auf Repositories und Pull Requests.",
+    get tokenHint() {
+      return t("forge.git-hub.tokenHint");
+    },
     prName: "Pull Requests",
     prShort: "PR",
   },
   gitea: {
-    addressLabel: "Adresse der Instanz",
+    get addressLabel() {
+      return t("forge.gitea.addressLabel");
+    },
     addressPlaceholder: "https://git.example.org",
     addressRequired: true,
     needsEmail: false,
-    tokenHint: "Zugangstoken aus den Einstellungen deiner Instanz (Repository und Benutzer lesen/schreiben).",
+    get tokenHint() {
+      return t("forge.gitea.tokenHint");
+    },
     prName: "Pull Requests",
     prShort: "PR",
   },
   gitlab: {
-    addressLabel: "Adresse (nur eigene GitLab-Instanz)",
-    addressPlaceholder: "leer lassen für gitlab.com",
+    get addressLabel() {
+      return t("forge.gitlab.addressLabel");
+    },
+    get addressPlaceholder() {
+      return t("forge.gitlab.addressPlaceholder");
+    },
     addressRequired: false,
     needsEmail: false,
-    tokenHint: "Persönliches Zugangstoken mit dem Bereich „api“.",
+    get tokenHint() {
+      return t("forge.gitlab.tokenHint");
+    },
     prName: "Merge Requests",
     prShort: "MR",
   },
@@ -101,26 +164,40 @@ export const kindForm: Record<ForgeKind, KindForm> = {
     addressPlaceholder: "",
     addressRequired: false,
     needsEmail: true,
-    tokenHint: "API-Token deines Atlassian-Kontos mit Lese- und Schreibrechten für Repositories und Pull Requests.",
+    get tokenHint() {
+      return t("forge.bitbucket.tokenHint");
+    },
     prName: "Pull Requests",
     prShort: "PR",
   },
   "bitbucket-server": {
-    addressLabel: "Adresse der Instanz",
-    addressPlaceholder: "https://bitbucket.firma.de",
+    get addressLabel() {
+      return t("forge.bitbucket-server.addressLabel");
+    },
+    get addressPlaceholder() {
+      return t("forge.bitbucket-server.addressPlaceholder");
+    },
     addressRequired: true,
     needsEmail: false,
     needsUsername: true,
-    tokenHint: "HTTP-Zugangstoken aus deinem Profil (Projekte und Repositories: Schreiben).",
+    get tokenHint() {
+      return t("forge.bitbucket-server.tokenHint");
+    },
     prName: "Pull Requests",
     prShort: "PR",
   },
   "azure-devops": {
-    addressLabel: "Adresse der Organisation",
-    addressPlaceholder: "https://dev.azure.com/deine-organisation",
+    get addressLabel() {
+      return t("forge.azure-devops.addressLabel");
+    },
+    get addressPlaceholder() {
+      return t("forge.azure-devops.addressPlaceholder");
+    },
     addressRequired: true,
     needsEmail: false,
-    tokenHint: "Persönliches Zugangstoken (PAT) mit den Bereichen „Code: Lesen und Schreiben“ und „Work Items: Lesen und Schreiben“.",
+    get tokenHint() {
+      return t("forge.azure-devops.tokenHint");
+    },
     prName: "Pull Requests",
     prShort: "PR",
   },
@@ -136,4 +213,21 @@ export const forge = {
     invoke<PullRequest[]>("forge_pull_requests", { accountId, repo, state }),
   createPullRequest: (accountId: string, repo: string, pr: NewPullRequest) =>
     invoke<PullRequest>("forge_create_pull_request", { accountId, repo, pr }),
+  prDetail: (accountId: string, repo: string, number: number) =>
+    invoke<PullRequestDetail>("forge_pr_detail", { accountId, repo, number }),
+  prComment: (accountId: string, repo: string, number: number, body: string) =>
+    invoke<void>("forge_pr_comment", { accountId, repo, number, body }),
+  prMerge: (accountId: string, repo: string, number: number, method: MergeMethod) =>
+    invoke<void>("forge_pr_merge", { accountId, repo, number, method }),
+  issues: (accountId: string, repo: string) =>
+    invoke<Issue[]>("forge_issues", { accountId, repo }),
+  createIssue: (accountId: string, repo: string, title: string, body: string, labels: string[]) =>
+    invoke<Issue>("forge_create_issue", { accountId, repo, title, body, labels }),
+  cloneRepo: (accountId: string, cloneUrl: string, destination: string, registerProject: boolean) =>
+    invoke<{ id: string; path: string; name: string } | null>("forge_clone_repo", {
+      accountId,
+      cloneUrl,
+      destination,
+      registerProject,
+    }),
 };

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import type { HarnessInfo, HarnessKind } from "$lib/harness";
   import {
@@ -133,7 +134,7 @@
       const saved = name;
       form = null;
       await load();
-      notice = `„${saved}“ ist eingerichtet. Neue Sitzungen können ihn nutzen.`;
+      notice = t("mcp.saved", { name: saved });
     });
   }
 
@@ -141,7 +142,7 @@
     run(async () => {
       await mcp.remove(s.name, s.placements, projectPath);
       await load();
-      notice = `„${s.name}“ entfernt.`;
+      notice = t("mcp.removed", { name: s.name });
     });
   }
 
@@ -150,7 +151,7 @@
     return (["user", "project"] as McpScope[])
       .map((scope) => {
         const names = s.placements.filter((p) => p.scope === scope).map((p) => labels[p.harness] ?? p.harness);
-        return names.length ? `${scope === "user" ? "Alle Projekte" : "Dieses Projekt"}: ${names.join(", ")}` : "";
+        return names.length ? t(scope === "user" ? "mcp.allProjects" : "mcp.thisProject", { agents: names.join(", ") }) : "";
       })
       .filter(Boolean);
   }
@@ -163,25 +164,24 @@
 </script>
 
 <header>
-  <h1>MCP-Server</h1>
-  <button class="secondary" onclick={openCustom} disabled={busy}>Eigenen Server hinzufügen …</button>
+  <h1>{t("mcp.title")}</h1>
+  <button class="secondary" onclick={openCustom} disabled={busy}>{t("mcp.addOwn")}</button>
 </header>
 <p class="muted intro">
-  Zusätzliche Werkzeuge für deine Agenten, etwa GitHub, Datenbanken oder Dokumentation. Zugangsschlüssel liegen nur
-  im Schlüsselbund deines Systems; DEVwerft gibt sie den Agenten beim Start einer Sitzung mit.
+  {t("mcp.intro")}
 </p>
 
 {#if error}<div class="notice error" role="alert" style="white-space: pre-line">{error}</div>{/if}
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
 {#if form}
-  <section class="card mcp-form" aria-label="Server einrichten">
-    <h2 style="margin-top: 0">{form === "catalog" ? `${entry?.id} einrichten` : "Eigenen Server hinzufügen"}</h2>
+  <section class="card mcp-form" aria-label={t("mcp.formLabel")}>
+    <h2 style="margin-top: 0">{form === "catalog" ? t("mcp.setUp", { name: entry?.id ?? "" }) : t("mcp.addOwnTitle")}</h2>
     {#if entry?.description}<p class="muted" style="margin: -4px 0 0">{entry.description}</p>{/if}
 
-    <label>Name
-      <input type="text" bind:value={name} placeholder="z. B. github" />
-      {#if name && !validName(name)}<span class="hint">Nur Buchstaben, Ziffern, - und _.</span>{/if}
+    <label>{t("mcp.name")}
+      <input type="text" bind:value={name} placeholder={t("mcp.namePlaceholder")} />
+      {#if name && !validName(name)}<span class="hint">{t("mcp.nameHint")}</span>{/if}
     </label>
 
     {#if form === "catalog" && entry}
@@ -191,67 +191,67 @@
             type={field.secret ? "password" : "text"}
             autocomplete="off"
             bind:value={values[field.id]}
-            placeholder={field.secret ? "wird im Schlüsselbund gespeichert" : ""}
+            placeholder={field.secret ? t("mcp.keychain") : ""}
           />
         </label>
       {/each}
     {:else}
-      <div class="segmented" role="radiogroup" aria-label="Art">
-        <button role="radio" aria-checked={kind === "stdio"} class:selected={kind === "stdio"} onclick={() => (kind = "stdio")}>Programm auf diesem Rechner</button>
-        <button role="radio" aria-checked={kind === "http"} class:selected={kind === "http"} onclick={() => (kind = "http")}>Adresse im Netz</button>
+      <div class="segmented" role="radiogroup" aria-label={t("mcp.kind")}>
+        <button role="radio" aria-checked={kind === "stdio"} class:selected={kind === "stdio"} onclick={() => (kind = "stdio")}>{t("mcp.local")}</button>
+        <button role="radio" aria-checked={kind === "http"} class:selected={kind === "http"} onclick={() => (kind = "http")}>{t("mcp.remote")}</button>
       </div>
       {#if kind === "stdio"}
-        <label>Befehl
+        <label>{t("mcp.command")}
           <input type="text" class="mono" bind:value={commandLine} placeholder="npx -y @modelcontextprotocol/server-memory" />
         </label>
         <div class="env">
-          <span class="label">Umgebungsvariablen</span>
+          <span class="label">{t("mcp.env")}</span>
           {#each envRows as row, i (i)}
             <div class="row env-row">
-              <input type="text" class="mono" placeholder="NAME" bind:value={row.key} oninput={() => (row.secret = row.secret || looksSecret(row.key))} aria-label="Name der Variable" />
-              <input type={row.secret ? "password" : "text"} autocomplete="off" placeholder="Wert" bind:value={row.value} aria-label="Wert der Variable" />
-              <label class="inline"><input type="checkbox" bind:checked={row.secret} /> geheim</label>
-              <button class="icon-btn" onclick={() => (envRows = envRows.filter((_, j) => j !== i))} aria-label="Variable entfernen">×</button>
+              <input type="text" class="mono" placeholder="NAME" bind:value={row.key} oninput={() => (row.secret = row.secret || looksSecret(row.key))} aria-label={t("mcp.varName")} />
+              <input type={row.secret ? "password" : "text"} autocomplete="off" placeholder={t("mcp.value")} bind:value={row.value} aria-label={t("mcp.varValue")} />
+              <label class="inline"><input type="checkbox" bind:checked={row.secret} /> {t("mcp.secret")}</label>
+              <button class="icon-btn" onclick={() => (envRows = envRows.filter((_, j) => j !== i))} aria-label={t("mcp.removeVar")}>×</button>
             </div>
           {/each}
-          <button class="link" onclick={addEnvRow}>+ Variable</button>
+          <button class="link" onclick={addEnvRow}>{t("mcp.addVar")}</button>
         </div>
       {:else}
-        <label>Adresse
+        <label>{t("mcp.url")}
           <input type="text" class="mono" bind:value={url} placeholder="https://mcp.example.com/mcp" />
         </label>
-        <label>Zugangsschlüssel (optional)
-          <input type="password" autocomplete="off" bind:value={token} placeholder="wird im Schlüsselbund gespeichert" />
+        <label>{t("mcp.token")}
+          <input type="password" autocomplete="off" bind:value={token} placeholder={t("mcp.keychain")} />
         </label>
       {/if}
     {/if}
 
     <fieldset>
-      <legend>Gilt für</legend>
-      <label class="inline"><input type="radio" bind:group={scope} value="user" /> alle Projekte</label>
+      <legend>{t("mcp.appliesTo")}</legend>
+      <label class="inline"><input type="radio" bind:group={scope} value="user" /> {t("mcp.scopeAll")}</label>
       <label class="inline" class:off={!project}>
         <input type="radio" bind:group={scope} value="project" disabled={!project} />
-        {project ? `nur „${project.name}“` : "nur ein Projekt (erst ein Projekt wählen)"}
+        {project ? t("mcp.scopeOnly", { name: project.name }) : t("mcp.scopeNone")}
       </label>
     </fieldset>
     <fieldset>
-      <legend>Agenten</legend>
+      <legend>{t("mcp.agents")}</legend>
       {#each available as h (h.kind)}
         <label class="inline">
           <input type="checkbox" checked={targets.includes(h.kind)} onchange={() => toggleTarget(h.kind)} />
-          {h.label}{#if !h.installed}<span class="muted"> (nicht installiert)</span>{/if}
+          {h.label}{#if !h.installed}<span class="muted">{t("mcp.notInstalled")}</span>{/if}
         </label>
       {/each}
     </fieldset>
 
     <div class="row">
-      <button class="primary" onclick={save} disabled={busy || !canSave}>Einrichten</button>
-      <button class="secondary" onclick={() => (form = null)} disabled={busy}>Abbrechen</button>
+      <button class="primary" onclick={save} disabled={busy || !canSave}>{t("mcp.setUpButton")}</button>
+      <button class="secondary" onclick={() => (form = null)} disabled={busy}>{t("mcp.cancel")}</button>
     </div>
   </section>
 {/if}
 
-<h2>Eingerichtet</h2>
+<h2>{t("mcp.installed")}</h2>
 {#if overview.servers.length}
   <div class="servers">
     {#each overview.servers as s (s.name)}
@@ -261,35 +261,35 @@
             <strong>{s.name}</strong>
             <span class="mono muted">{s.summary}</span>
           </div>
-          <button class="secondary" onclick={() => remove(s)} disabled={busy}>Entfernen</button>
+          <button class="secondary" onclick={() => remove(s)} disabled={busy}>{t("mcp.remove")}</button>
         </div>
         <div class="row places">
           {#each where(s) as place}<span class="ui-badge ui-neutral">{place}</span>{/each}
-          {#if s.secret_vars.length}<span class="ui-badge ui-ok" title="Wert liegt im Schlüsselbund">Schlüssel geschützt</span>{/if}
+          {#if s.secret_vars.length}<span class="ui-badge ui-ok" title={t("mcp.keyHint")}>{t("mcp.keyProtected")}</span>{/if}
         </div>
       </section>
     {/each}
   </div>
 {:else if loaded}
-  <section class="card empty"><p class="muted">Noch keine MCP-Server. Wähle unten einen aus dem Katalog.</p></section>
+  <section class="card empty"><p class="muted">{t("mcp.empty")}</p></section>
 {/if}
 
 {#if overview.catalog.length}
   <div class="row catalog-head">
-    <h2>Katalog</h2>
-    <input type="text" placeholder="Suchen …" bind:value={query} aria-label="Katalog durchsuchen" />
+    <h2>{t("mcp.catalog")}</h2>
+    <input type="text" placeholder={t("mcp.search")} bind:value={query} aria-label={t("mcp.searchLabel")} />
   </div>
   <div class="catalog">
     {#each catalog as e (e.id)}
       <section class="card entry">
         <div class="row top">
           <strong>{e.id}</strong>
-          {#if installedNames.has(e.id)}<span class="ui-badge ui-ok">eingerichtet</span>
-          {:else if e.builtin}<span class="ui-badge ui-neutral">empfohlen</span>{/if}
+          {#if installedNames.has(e.id)}<span class="ui-badge ui-ok">{t("mcp.isInstalled")}</span>
+          {:else if e.builtin}<span class="ui-badge ui-neutral">{t("mcp.recommended")}</span>{/if}
         </div>
         <p class="muted desc">{e.description}</p>
         <button class="secondary" onclick={() => openCatalog(e)} disabled={busy}>
-          {installedNames.has(e.id) ? "Erneut einrichten …" : "Einrichten …"}
+          {installedNames.has(e.id) ? t("mcp.again") : t("mcp.setUpDots")}
         </button>
       </section>
     {/each}
