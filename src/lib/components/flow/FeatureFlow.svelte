@@ -14,14 +14,17 @@
     applyEvent,
     emptyView,
     flowApi,
+    issueLabel,
     replay,
     type FlowEvent,
     type FlowRecord,
     type FlowRequest,
     type FlowResult,
     type FlowSummary,
+    type LinkedIssue,
     type NextTask,
   } from "$lib/flow";
+  import { pendingIssue } from "$lib/flowIssue.svelte";
   import { newHistoryId, spentLine, statusClass, statusLabel, when } from "$lib/history";
 
   type Result = FlowResult;
@@ -37,6 +40,9 @@
   let goal = $state("");
   let tasks = $state<NextTask[]>([]);
   let selected = $state<NextTask | null>(null);
+  let openIssues = $state<LinkedIssue[]>([]);
+  let selectedIssue = $state<LinkedIssue | null>(null);
+  let currentIssue = $state<LinkedIssue | null>(null);
 
   let view = $state(emptyView());
   let started = $state(false);
@@ -68,13 +74,18 @@
     harnesses?.filter((h) => h.installed && !h.autonomy.includes("read-only")) ?? [],
   );
   const canStart = $derived(
-    !running && harness !== null && workdir.trim() !== "" && (selected !== null || goal.trim() !== ""),
+    !running && harness !== null && workdir.trim() !== "" && (selected !== null || selectedIssue !== null || goal.trim() !== ""),
   );
 
-  // Aufgaben aus der Roadmap des Projekts, falls es eine gibt.
+  // Aufgaben aus der Roadmap und offene Issues des Projekts, falls vorhanden.
   $effect(() => {
     const repo = workdir.trim();
     if (!repo || started) return;
+    const handedOff = pendingIssue.take(repo);
+    if (handedOff) {
+      selected = null;
+      selectedIssue = handedOff;
+    }
     const timer = setTimeout(async () => {
       try {
         tasks = await invoke<NextTask[]>("roadmap_next_tasks", { repo, limit: 4 });
@@ -82,6 +93,11 @@
         tasks = [];
       }
       if (selected && !tasks.some((task) => task.id === selected!.id)) selected = null;
+      try {
+        openIssues = await flowApi.openIssues(repo);
+      } catch {
+        openIssues = [];
+      }
     }, 300);
     return () => clearTimeout(timer);
   });
@@ -125,6 +141,7 @@
     plan = r.plan;
     result = r.result;
     currentGoal = record.title;
+    currentIssue = record.issue ?? null;
     historyId = record.id;
     started = true;
     error = null;
@@ -179,6 +196,7 @@
     flowId = null;
     historyId = null;
     viewing = null;
+    currentIssue = null;
     result = null;
     plan = null;
     view = emptyView();
@@ -193,7 +211,8 @@
     publish = summary.publish;
     const task = summary.task ? tasks.find((t) => t.id === summary.task) : undefined;
     selected = task ?? null;
-    goal = task ? "" : summary.goal || summary.title;
+    selectedIssue = task ? null : (summary.issue ?? null);
+    goal = task || summary.issue ? summary.goal : summary.goal || summary.title;
     overview();
   }
 
@@ -226,7 +245,12 @@
     view = emptyView();
     plan = null;
     result = null;
-    currentGoal = selected ? `${selected.id}: ${selected.title}` : goal.trim();
+    currentIssue = selected ? null : selectedIssue;
+    currentGoal = selected
+      ? `${selected.id}: ${selected.title}`
+      : selectedIssue
+        ? issueLabel(selectedIssue)
+        : goal.trim();
     globalThis.localStorage?.setItem(PUBLISH_KEY, String(publish));
     viewing = null;
     historyId = newHistoryId();
@@ -234,10 +258,11 @@
     const request: FlowRequest = {
       harness,
       workdir: workdir.trim(),
-      goal: selected ? "" : currentGoal,
+      goal: selected ? "" : goal.trim(),
       autonomy,
       publish,
       task: selected?.id ?? null,
+      issue: selected ? null : selectedIssue,
     };
     running = true;
     started = true;
@@ -268,7 +293,8 @@
     if (result?.success) {
       goal = "";
       selected = null;
-    } else if (!selected) {
+      selectedIssue = null;
+    } else if (!selected && !selectedIssue) {
       goal = currentGoal;
     }
     overview();
@@ -316,6 +342,20 @@
           <button class="ui-btn small" onclick={() => (selected = null)}>{t("flow.otherTask")}</button>
         </div>
       </div>
+    {:else if selectedIssue}
+      <div class="field">
+        <span>{t("flow.issueTask")}</span>
+        <div class="chosen">
+          <div>
+            <strong>#{selectedIssue.number} · {selectedIssue.title}</strong>
+            <p class="ui-muted">
+              {t("flow.closesHint", { n: selectedIssue.number })}
+              {#if selectedIssue.labels.length} · {selectedIssue.labels.join(", ")}{/if}
+            </p>
+          </div>
+          <button class="ui-btn small" onclick={() => (selectedIssue = null)}>{t("flow.otherTask")}</button>
+        </div>
+      </div>
     {:else}
       <label class="field">
         <span>{t("flow.what")}</span>
@@ -340,6 +380,22 @@
                   {#if task.resume}<span class="ui-badge ui-warn">{t("home.roadmap.started")}</span>{/if}
                 </span>
                 <span class="ui-muted">{task.id} · {task.phase_name} · {t("flow.estimate", { hours: task.estimate_hours })}</span>
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/if}
+      {#if openIssues.length > 0}
+        <div class="field">
+          <span>{t("flow.orIssue")}</span>
+          <div class="tasks">
+            {#each openIssues.slice(0, 4) as issue (issue.number)}
+              <button class="task" onclick={() => (selectedIssue = issue)}>
+                <span class="task-head">
+                  <strong>{issue.title}</strong>
+                  <span class="ui-badge ui-neutral">#{issue.number}</span>
+                </span>
+                {#if issue.labels.length}<span class="ui-muted">{issue.labels.join(", ")}</span>{/if}
               </button>
             {/each}
           </div>
@@ -386,6 +442,7 @@
           <li>
             <button class="open" onclick={() => openFlow(f)}>
               <span class="row-head">
+                {#if f.issue}<span class="ui-badge ui-neutral">#{f.issue.number}</span>{/if}
                 <strong>{f.title}</strong>
                 <span class="ui-badge {statusClass[f.status]}">{statusLabel[f.status]}</span>
               </span>
@@ -412,7 +469,9 @@
   <section class="goal ui-card">
     <div>
       <span class="ui-muted label">{t("flow.feature")}</span>
-      <p>{currentGoal}</p>
+      <p>
+        {#if currentIssue}<span class="ui-badge ui-neutral">#{currentIssue.number}</span> {/if}{currentGoal}
+      </p>
     </div>
     <span class="ui-badge {result ? (result.success ? 'ui-ok' : 'ui-err') : 'ui-neutral'}">
       {result ? (result.success ? t("sessions.done") : t("flow.stopped")) : t("flow.progress", { done: doneCount, total: PHASES.length })}

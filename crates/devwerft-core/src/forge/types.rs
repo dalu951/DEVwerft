@@ -130,3 +130,40 @@ pub struct NewRelease {
     pub name: String,
     pub body: String,
 }
+
+/// Wie ein Pull/Merge Request zusammengeführt wird.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MergeMethod {
+    Merge,
+    Squash,
+    Rebase,
+}
+
+/// Ein Kommentar in einem Pull/Merge Request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PrComment {
+    pub id: String,
+    pub author: String,
+    pub body: String,
+    pub created_at: String,
+}
+
+/// Vollständige Detailansicht eines Pull/Merge Requests.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PullRequestDetail {
+    pub pr: PullRequest,
+    pub body: String,
+    pub mergeable: Option<bool>,
+    pub comments: Vec<PrComment>,
+}
+
+/// Eingabe zum Anlegen eines neuen Issues.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewIssue {
+    pub title: String,
+    #[serde(default)]
+    pub body: String,
+    #[serde(default)]
+    pub labels: Vec<String>,
+}
