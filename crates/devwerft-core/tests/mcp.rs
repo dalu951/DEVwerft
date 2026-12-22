@@ -364,7 +364,7 @@ fn ungueltige_namen_und_fehlendes_projekt() {
     assert!(overview(&files, None).unwrap().is_empty());
     assert_eq!(
         files.path(HarnessKind::Kimi, McpScope::User, None),
-        Some(home.path().join(".kimi/mcp.json"))
+        Some(home.path().join(".kimi-code/mcp.json"))
     );
 }
 
@@ -404,4 +404,74 @@ fn ludmanager_ist_mitgebracht() {
             "lm_live_x".into()
         )]
     );
+}
+
+#[test]
+fn kimi_bekommt_geheime_werte_ueber_umgebung_statt_platzhalter() {
+    let home = tempfile::tempdir().unwrap();
+    let files = ConfigFiles::new(home.path());
+    for server in [github(), memxus()] {
+        write_server(
+            &files,
+            &FakeRunner::default(),
+            HarnessKind::Kimi,
+            McpScope::User,
+            None,
+            &server,
+        )
+        .unwrap();
+    }
+    let text = fs::read_to_string(home.path().join(".kimi-code/mcp.json")).unwrap();
+    // Kimi ersetzt keine Platzhalter, sie kämen wörtlich beim Server an.
+    assert!(!text.contains("${"), "{text}");
+    let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(json["mcpServers"]["github"]["env"]["LOG"], "info");
+    assert_eq!(
+        json["mcpServers"]["memxus"]["bearerTokenEnvVar"],
+        "DEVWERFT_MCP_MEMXUS_AUTHORIZATION"
+    );
+
+    // Beim Lesen sind die Verweise wieder da, sonst fehlt der Wert beim Sitzungsstart.
+    let servers = overview(&files, None).unwrap();
+    assert_eq!(servers[0].server, github());
+    assert_eq!(servers[1].server, memxus());
+}
+
+#[test]
+fn kimi_lehnt_verweise_ab_die_es_nicht_aufloesen_kann() {
+    let home = tempfile::tempdir().unwrap();
+    let files = ConfigFiles::new(home.path());
+    let stdio = |args: &[&str], env: &[(&str, &str)]| Transport::Stdio {
+        command: "npx".into(),
+        args: args.iter().map(|a| a.to_string()).collect(),
+        env: env
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect(),
+    };
+    let http = |url: &str, header: &str| Transport::Http {
+        url: url.into(),
+        headers: BTreeMap::from([("X-Key".into(), header.into())]),
+    };
+    for transport in [
+        stdio(&["--key", "${KEY}"], &[]),
+        stdio(&[], &[("A", "${B}")]),
+        http("https://example.com/${KEY}", "x"),
+        http("https://example.com", "${KEY}"),
+    ] {
+        let server = McpServer {
+            name: "x".into(),
+            transport,
+        };
+        let result = write_server(
+            &files,
+            &FakeRunner::default(),
+            HarnessKind::Kimi,
+            McpScope::User,
+            None,
+            &server,
+        );
+        assert!(matches!(result, Err(McpError::Unsupported("Kimi Code", _))));
+    }
+    assert!(!home.path().join(".kimi-code/mcp.json").exists());
 }

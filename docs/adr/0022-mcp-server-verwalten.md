@@ -41,6 +41,10 @@
     blockiert gefährliche/reservierte Variablennamen (`PATH`, `LD_*`, `DYLD_*`, `GIT_*`, `DEVWERFT_*`, …).
   - `mcp_remove` und `ludmanager_disconnect` entfernen verwaiste Einträge sowohl aus dem
     Schlüsselbund als auch aus `mcp-secrets.json`.
-- **Nachtrag (Kimi Code):** DEVwerft trägt Server seit PR #80 auch für Kimi Code ein, derzeit nach
-  `.kimi/mcp.json`. Offen: Kimi Code 2.9 liest stattdessen `~/.kimi-code/mcp.json` und
-  `.kimi-code/mcp.json` und ersetzt dort keine `${VAR}`-Verweise.
+- **Nachtrag (Kimi Code):** Kimi Code liest `~/.kimi-code/mcp.json` und je Projekt
+  `.kimi-code/mcp.json`, ersetzt darin aber keine `${VAR}`-Verweise. DEVwerft schreibt deshalb
+  Bearer-Token als `bearerTokenEnvVar`. Geheime Umgebungsvariablen erben die Programme aus der
+  Sitzung; ihre Namen stehen im Feld `devwerftEnv`, das Kimi überliest und an dem DEVwerft erkennt,
+  welche Werte die Sitzung braucht. Andere Verweise meldet DEVwerft als nicht unterstützt.
+  Server für nur ein Projekt lädt Kimi erst, wenn man dem Ordner in Kimi vertraut. DEVwerft umgeht
+  das nicht, weil ein fremdes Repository sonst eigene Programme starten könnte.
