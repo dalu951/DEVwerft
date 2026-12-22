@@ -13,12 +13,17 @@ on:
         type: boolean
         default: true
 
+concurrency:
+  group: ios-release-${{ github.ref }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
 jobs:
   ios:
     runs-on: macos-latest
+    timeout-minutes: 45
     env:
       APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
       APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
@@ -27,6 +32,7 @@ jobs:
     steps:
       - name: Secrets prüfen
         run: |
+          set -euo pipefail
           missing=()
           for name in APPLE_API_KEY APPLE_API_ISSUER APPLE_API_PRIVATE_KEY APPLE_DEVELOPMENT_TEAM; do
             [ -n "${!name}" ] || missing+=("$name")
@@ -36,18 +42,22 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: ". -> target"
       - run: npm ci
 
       - name: API-Schlüssel ablegen
         run: |
+          set -euo pipefail
           mkdir -p ~/.appstoreconnect/private_keys
           key=~/.appstoreconnect/private_keys/AuthKey_${APPLE_API_KEY}.p8
           printf '%s' "$APPLE_API_PRIVATE_KEY" > "$key"
@@ -61,10 +71,11 @@ jobs:
         working-directory: mobile
         # Jede Hochladung braucht eine neue Build-Nummer, die Laufnummer steigt immer.
         run: |
+          set -euo pipefail
           echo '{"bundle":{"iOS":{"bundleVersion":"${{ github.run_number }}"}}}' > "$RUNNER_TEMP/ios.json"
           npx tauri ios build --export-method app-store-connect --ci --config "$RUNNER_TEMP/ios.json"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: devwerft-begleiter-ios
           path: mobile/src-tauri/gen/apple/build/**/*.ipa
@@ -73,7 +84,9 @@ jobs:
       - name: Zu TestFlight hochladen
         if: inputs.testflight
         run: |
-          ipa=$(find mobile/src-tauri/gen/apple/build -name '*.ipa' | head -1)
+          set -euo pipefail
+          ipa=$(find mobile/src-tauri/gen/apple/build -name '*.ipa' | head -1 || true)
+          [ -n "$ipa" ] || { echo "::error::Keine IPA-Datei gefunden."; exit 1; }
           xcrun altool --upload-app --type ios --file "$ipa" --apiKey "$APPLE_API_KEY" --apiIssuer "$APPLE_API_ISSUER"
 
       - name: API-Schlüssel entfernen

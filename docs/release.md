@@ -77,3 +77,15 @@ Vorher in App Store Connect eine App mit der Bundle ID `dev.devwerft.begleiter` 
 | Variable | `RELEASE_REPO` | z. B. `dalu951/devwerft-releases`. Nötig, solange das Quell-Repo privat ist, denn Updates brauchen öffentlich abrufbare Dateien. |
 | Secret | `RELEASE_TOKEN` | Fine-grained Token mit „Contents: Read and write“ auf `RELEASE_REPO` |
 | Variable | `UPDATER_ENDPOINT` | Eigene Adresse der `latest.json` statt GitHub (muss https sein) |
+
+## Hinweise zu CI-Runnern & Mobile
+
+- **GitHub-Actions-Kontingent (`runner_id: 0`):** Schlagen Jobs im privaten Repo nach wenigen
+  Sekunden ohne gestartete Schritte (`steps: []`) fehl, ist das Actions-Minutenkontingent erschöpft
+  oder gesperrt. Dann lokal gegen dieselben Befehle wie `.github/workflows/ci.yml` prüfen oder
+  einen Self-Hosted-Runner anbinden. Alle Workflows nutzen `Swatinem/rust-cache`, `concurrency` und
+  SHA-gepinnte Actions, um Verbrauch und Lieferkettenrisiko gering zu halten.
+- **Versionen:** Desktop-Release-Tags prüfen gegen `src-tauri/tauri.conf.json`; weicht
+  `mobile/src-tauri/tauri.conf.json` ab, gibt `scripts/release-config.mjs` einen Hinweis aus.
+- **Android-Release:** `.github/workflows/mobile.yml` baut aktuell Debug-APKs; ein signierter
+  Play-/Release-Build folgt erst mit Android-Release-Keystore.
