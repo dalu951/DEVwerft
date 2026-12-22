@@ -440,6 +440,7 @@ fn run(
             spent.model.clone().or_else(|| usage.model.clone()),
             spent.cost_usd,
             spent.tokens,
+            Some("flow"),
         );
     }
 }
