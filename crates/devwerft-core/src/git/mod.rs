@@ -2,6 +2,7 @@
 //! damit ein späterer Wechsel auf gitoxide die Aufrufer nicht berührt (ADR-0004).
 
 mod cleanup;
+mod clone;
 mod error;
 mod history;
 mod repo;
@@ -9,6 +10,7 @@ mod sync;
 mod types;
 mod worktree;
 
+pub use clone::{clone_repo, validate_clone_url};
 pub use error::GitError;
 pub use history::{CommitMessage, TagRef};
 pub use repo::Repo;

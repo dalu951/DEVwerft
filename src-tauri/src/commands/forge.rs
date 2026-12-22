@@ -3,13 +3,18 @@
 
 use std::path::PathBuf;
 
+use devwerft_core::care::GitAuth;
 use devwerft_core::forge::{
-    Account, AccountStore, AddedAccount, ForgeError, ForgeKind, ForgeRepo, NewPullRequest, PrState,
-    PullRequest, SecretStore, UreqClient, client_for,
+    Account, AccountStore, AddedAccount, ForgeError, ForgeKind, ForgeRepo, Issue, MergeMethod,
+    NewIssue, NewPullRequest, PrState, PullRequest, PullRequestDetail, SecretStore, UreqClient,
+    client_for,
 };
+use devwerft_core::git::clone_repo;
+use devwerft_core::project::ProjectEntry;
 use tauri::{AppHandle, Manager};
 
 use super::blocking;
+use super::projects::registry;
 
 const KEYRING_SERVICE: &str = "dev.devwerft.app";
 
@@ -131,6 +136,114 @@ pub async fn forge_create_pull_request(
 ) -> Result<PullRequest, String> {
     with_forge(app, account_id, move |forge| {
         forge.create_pull_request(&repo, &pr)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn forge_pr_detail(
+    app: AppHandle,
+    account_id: String,
+    repo: String,
+    number: u64,
+) -> Result<PullRequestDetail, String> {
+    with_forge(app, account_id, move |forge| {
+        forge.get_pull_request_detail(&repo, number)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn forge_pr_comment(
+    app: AppHandle,
+    account_id: String,
+    repo: String,
+    number: u64,
+    body: String,
+) -> Result<(), String> {
+    with_forge(app, account_id, move |forge| {
+        forge.comment_on_pull_request(&repo, number, &body)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn forge_pr_merge(
+    app: AppHandle,
+    account_id: String,
+    repo: String,
+    number: u64,
+    method: MergeMethod,
+) -> Result<(), String> {
+    with_forge(app, account_id, move |forge| {
+        forge.merge_pull_request(&repo, number, method)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn forge_issues(
+    app: AppHandle,
+    account_id: String,
+    repo: String,
+) -> Result<Vec<Issue>, String> {
+    with_forge(app, account_id, move |forge| {
+        let items = forge.list_open_issues(&repo)?;
+        Ok(items.into_iter().filter(|i| !i.is_pull_request).collect())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn forge_create_issue(
+    app: AppHandle,
+    account_id: String,
+    repo: String,
+    title: String,
+    body: String,
+    labels: Vec<String>,
+) -> Result<Issue, String> {
+    with_forge(app, account_id, move |forge| {
+        forge.create_issue(
+            &repo,
+            &NewIssue {
+                title,
+                body,
+                labels,
+            },
+        )
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn forge_clone_repo(
+    app: AppHandle,
+    account_id: String,
+    clone_url: String,
+    destination: String,
+    register_project: bool,
+) -> Result<Option<ProjectEntry>, String> {
+    let file = accounts_file(&app)?;
+    let reg = registry(&app)?;
+    blocking(move || {
+        let store = AccountStore::new(&file, &Keyring);
+        let account = store.find(&account_id).map_err(|e| e.to_string())?;
+        let token = store.token(&account).map_err(|e| e.to_string())?;
+        let login = account.username.as_deref().unwrap_or_default();
+        let auth = GitAuth::for_account(account.kind, login, &token);
+        let dest = PathBuf::from(&destination);
+        clone_repo(&clone_url, &dest, Some(&auth)).map_err(|e| e.to_string())?;
+        if register_project {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or_default();
+            let entry = reg.add(&dest, None, now).map_err(|e| e.to_string())?;
+            Ok::<_, String>(Some(entry))
+        } else {
+            Ok::<_, String>(None)
+        }
     })
     .await
 }
