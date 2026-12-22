@@ -119,7 +119,7 @@ pub enum Route {
 }
 
 /// Liest den JSON-Bericht aus der Antwort des Agenten: bevorzugt aus einem
-/// ```json-Block, sonst das erste vollständige JSON-Objekt.
+/// `json`-Codeblock, sonst das erste vollständige JSON-Objekt.
 pub fn parse_report(text: &str) -> Result<ResearchReport, String> {
     let candidates = fenced_blocks(text)
         .into_iter()

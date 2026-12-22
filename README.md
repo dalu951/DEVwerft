@@ -45,13 +45,14 @@ Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anfo
 ## Enthaltene Bereiche
 
 - **Projekt-Zentrale & Cockpit:** Mehrere Projekte verwalten, Projektwechsel, Startseite mit Git-Stand, Roadmap-Fortschritt, Ideen, laufenden Agenten, offenen PRs, CI-Status und Pflege-Hinweisen; Multi-Projekt-Überblick per Modal.
-- **Sitzungen & Feature-Ablauf:** Geführte Abläufe (Plan → Branch → TDD → Review → Verify → PR), freie Sitzungen mit Live-Rückfragen, parallele Arbeitskopien sowie Verlauf & Kostenüberblick.
+- **Sitzungen, Forschung & Feature-Ablauf:** Geführte Abläufe (optional mit vorgeschalteter Implementierungsforschung → Plan → Branch → TDD → Review → Verify → PR), direkt aus einem Issue heraus, freie Sitzungen mit Live-Rückfragen, parallele Arbeitskopien sowie Verlauf, Budgets & CSV-Export.
+- **Änderungen prüfen & Terminal:** Abschnittsweises Review von Agenten-Änderungen (Annehmen, Ablehnen mit Rückgängig, Zeilenkommentare als Agent-Rückmeldung) sowie eingebautes Terminal (PTY) mit erkannten Projektaufgaben und Dev-Server-Vorschau.
 - **Dateien & Editor:** CodeMirror-Editor mit Schnellsuche, Suchen & Ersetzen, Markdown-/Bildvorschau und Live-Einstellungen.
 - **Roadmap & Ideen:** Termin- und Prognoseplanung, Bearbeiten mit Rückgängig, Ideen-Suche mit Übernahme in die Roadmap.
 - **Git & Git-Dienste:** Status, Diff, Stage, Commit/Amend, Stash, Verwerfen, Branches, Sync/Konflikthilfe sowie GitHub, GitLab, Gitea/Forgejo, Bitbucket (Cloud & Server) und Azure DevOps.
 - **Repo-Pflege:** Branch-Aufräumarbeiten, Abhängigkeiten, CI-/Sicherheits-Wächter, PR-Reviews, Releases und Issue-Triage.
 - **Agenten, Modelle & Werkzeuge:** ECC-treue Einrichtung und Skill-Verwaltung (global und projektbezogen), Lernschleife mit `AGENTS.md`-Regel-Editor, MCP-Server (Schlüsselbund), eigene Modell-Backends, Modell-Evals sowie Offline-Projektvorlagen.
-- **Desktop und Mobile:** Windows, macOS, Linux und Mobile-Begleiter (iOS/Android) mit Ende-zu-Ende-Verschlüsselung direkt zum eigenen Rechner.
+- **Desktop, Releases & Mobile:** Windows, macOS, Linux (signierte Releases & Auto-Update über GitHub Releases) sowie Mobile-Begleiter (iOS/Android) mit Ende-zu-Ende-Verschlüsselung direkt zum eigenen Rechner.
 - **Deine Daten bleiben bei dir:** Kein zentraler Server, keine Telemetrie, Zugangsdaten nur im Schlüsselbund.
 
 ## Technik
