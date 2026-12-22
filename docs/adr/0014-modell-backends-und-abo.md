@@ -24,4 +24,5 @@
 - **Folgen:** Jeder kompatible Server funktioniert (vLLM, llama.cpp, Ollama, LM Studio, LiteLLM,
   eigene Gateways). Der Abo-Server selbst ist nicht Teil dieses Repos. Qwen Codes
   Nutzungsstatistik lässt sich nur in `~/.qwen/settings.json` abschalten
-  (`privacy.usageStatisticsEnabled`); das übernimmt später die Einrichtung.
+  (`privacy.usageStatisticsEnabled`); das erledigt DEVwerft vor jeder Qwen-Sitzung
+  (`mcp::ensure_qwen_privacy`).
