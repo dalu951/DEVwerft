@@ -6,6 +6,7 @@ mod clone;
 mod error;
 mod history;
 mod repo;
+mod review;
 mod stash;
 mod sync;
 mod types;
@@ -15,6 +16,10 @@ pub use clone::{clone_repo, validate_clone_url};
 pub use error::GitError;
 pub use history::{CommitMessage, TagRef};
 pub use repo::Repo;
+pub use review::{
+    LineKind, NewReviewNote, RejectUndo, ReviewFile, ReviewHunk, ReviewLine, ReviewNote,
+    ReviewSide, feedback_prompt,
+};
 pub use stash::{stash_apply, stash_drop, stash_list, stash_pop, stash_save};
 pub use sync::{
     ConflictFile, Operation, PullMode, Remote, Segment, SyncOutcome, SyncState,

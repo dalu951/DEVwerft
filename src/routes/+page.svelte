@@ -11,6 +11,7 @@
   import ModelsView from "$lib/components/ModelsView.svelte";
   import ProjectHome from "$lib/components/ProjectHome.svelte";
   import ProjectSwitcher from "$lib/components/ProjectSwitcher.svelte";
+  import ReviewView from "$lib/components/ReviewView.svelte";
   import RoadmapView from "$lib/components/RoadmapView.svelte";
   import Sessions from "$lib/Sessions.svelte";
   import Setup from "$lib/Setup.svelte";
@@ -28,7 +29,7 @@
   import { theme, type ThemeMode } from "$lib/theme.svelte";
 
   // Bereiche, die auf dem gewählten Projekt arbeiten, und solche für alle Projekte.
-  const projectSections = ["Übersicht", "Sitzungen", "Dateien", "Roadmap", "Ideen", "Git", "Repo-Pflege", "Gelernt"] as const;
+  const projectSections = ["Übersicht", "Sitzungen", "Prüfen", "Dateien", "Roadmap", "Ideen", "Git", "Repo-Pflege", "Gelernt"] as const;
   const globalSections = ["Neues Projekt", "Skills", "MCP-Server", "Dienste", "Modelle", "Handy", "Einrichtung"] as const;
   type Section = (typeof projectSections)[number] | (typeof globalSections)[number];
   const needsProject = (s: Section) => (projectSections as readonly string[]).includes(s);
@@ -36,6 +37,7 @@
     Übersicht: "nav.overview",
     Sitzungen: "nav.sessions",
     Dateien: "nav.files",
+    "Prüfen": "nav.review",
     Roadmap: "nav.roadmap",
     Ideen: "nav.ideas",
     Git: "nav.git",
@@ -52,6 +54,8 @@
 
   let active = $state<Section>("Übersicht");
   let agents = $state<RunningAgent[]>([]);
+  // Rückmeldung aus der Prüfung, die als nächste Aufgabe in der Sitzung landet.
+  let sessionDraft = $state<string | null>(null);
   let showAllProjects = $state(false);
   const project = $derived(workspace.active);
   const projectAgents = $derived(project ? agents.filter((a) => belongsTo(project.path, a.workdir)) : []);
@@ -217,9 +221,18 @@
         {#if active === "Übersicht"}
           <ProjectHome {project} agents={projectAgents} onNavigate={(s) => (active = s)} />
         {:else if active === "Sitzungen"}
-          <Sessions {project} />
+          <Sessions {project} draft={sessionDraft} onDraftTaken={() => (sessionDraft = null)} />
         {:else if active === "Dateien"}
           <FilesView root={project.path} />
+        {:else if active === "Prüfen"}
+          <ReviewView
+            repo={project.path}
+            onSendToAgent={(prompt) => {
+              sessionDraft = prompt;
+              active = "Sitzungen";
+            }}
+            onCommit={() => (active = "Git")}
+          />
         {:else if active === "Roadmap"}
           <RoadmapView repo={project.path} />
         {:else if active === "Ideen"}

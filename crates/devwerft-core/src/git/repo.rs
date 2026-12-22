@@ -434,7 +434,7 @@ impl Repo {
             .map(String::from)
     }
 
-    fn workdir(&self) -> Result<&Path, GitError> {
+    pub(super) fn workdir(&self) -> Result<&Path, GitError> {
         self.inner
             .workdir()
             .ok_or_else(|| GitError::Git("Bare-Repositories werden nicht unterstützt".to_string()))
@@ -450,7 +450,7 @@ impl Repo {
         }
     }
 
-    fn head_tree(&self) -> Result<Option<git2::Tree<'_>>, GitError> {
+    pub(super) fn head_tree(&self) -> Result<Option<git2::Tree<'_>>, GitError> {
         Ok(match self.head_commit()? {
             Some(commit) => Some(commit.tree()?),
             None => None,
