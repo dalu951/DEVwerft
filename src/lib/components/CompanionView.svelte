@@ -211,6 +211,7 @@
   ul.devices li:last-child { border-bottom: 0; }
   ul.devices li div { display: grid; gap: 2px; }
   @media (prefers-color-scheme: dark) {
-    ul.devices li { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) ul.devices li { border-color: #27272a; }
   }
+  :global(:root[data-theme="dark"]) ul.devices li { border-color: #27272a; }
 </style>

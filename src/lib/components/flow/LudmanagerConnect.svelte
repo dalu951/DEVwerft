@@ -103,6 +103,7 @@
   .err { color: #b91c1c; font-size: 12px; margin: 0; }
   .ui-btn.small { padding: 2px 8px; font-size: 12px; }
   @media (prefers-color-scheme: dark) {
-    .lm { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .lm { border-color: #27272a; }
   }
+  :global(:root[data-theme="dark"]) .lm { border-color: #27272a; }
 </style>

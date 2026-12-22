@@ -78,9 +78,13 @@
   .minus { color: #991b1b; }
   .truncated { padding: 8px 16px 0; }
   @media (prefers-color-scheme: dark) {
-    .detail-head, .body, .changed-files { border-color: #27272a; }
-    .changed-files .file-btn:hover { background: #27272a; }
-    .plus { color: #4ade80; }
-    .minus { color: #f87171; }
+    :global(:root:not([data-theme="light"])) .detail-head, :global(:root:not([data-theme="light"])) .body, :global(:root:not([data-theme="light"])) .changed-files { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .changed-files .file-btn:hover { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .plus { color: #4ade80; }
+    :global(:root:not([data-theme="light"])) .minus { color: #f87171; }
   }
+  :global(:root[data-theme="dark"]) .detail-head, :global(:root[data-theme="dark"]) .body, :global(:root[data-theme="dark"]) .changed-files { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .changed-files .file-btn:hover { background: #27272a; }
+  :global(:root[data-theme="dark"]) .plus { color: #4ade80; }
+  :global(:root[data-theme="dark"]) .minus { color: #f87171; }
 </style>

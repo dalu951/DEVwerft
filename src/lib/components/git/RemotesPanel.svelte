@@ -105,8 +105,11 @@
   .danger { border: 0; background: #dc2626; color: #fff; border-radius: 8px; padding: 7px 14px; cursor: pointer; }
   .muted { color: #71717a; }
   @media (prefers-color-scheme: dark) {
-    .remotes li { border-color: #27272a; }
-    .add { background: #111113; }
-    .url { color: #a1a1aa; }
+    :global(:root:not([data-theme="light"])) .remotes li { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .add { background: #111113; }
+    :global(:root:not([data-theme="light"])) .url { color: #a1a1aa; }
   }
+  :global(:root[data-theme="dark"]) .remotes li { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .add { background: #111113; }
+  :global(:root[data-theme="dark"]) .url { color: #a1a1aa; }
 </style>

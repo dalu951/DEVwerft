@@ -804,16 +804,27 @@
   .meta { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row-actions { display: flex; gap: 6px; flex: none; }
   @media (prefers-color-scheme: dark) {
-    .history li { border-color: #27272a; }
-    .preview { border-color: #27272a; }
-    .task { border-color: #27272a; }
-    .task:hover, .chosen { border-color: #fafafa; }
-    .num { background: #27272a; }
-    .step:not(:last-child)::before { background: #27272a; }
-    .dot { background: #18181b; border-color: #3f3f46; }
-    .step.running .dot, .spin { border-color: #fafafa; }
-    .spin { border-right-color: transparent; }
-    .detail { color: #d4d4d8; }
-    pre { background: #09090b; border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .history li { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .preview { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .task { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .task:hover, :global(:root:not([data-theme="light"])) .chosen { border-color: #fafafa; }
+    :global(:root:not([data-theme="light"])) .num { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .step:not(:last-child)::before { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .dot { background: #18181b; border-color: #3f3f46; }
+    :global(:root:not([data-theme="light"])) .step.running .dot, :global(:root:not([data-theme="light"])) .spin { border-color: #fafafa; }
+    :global(:root:not([data-theme="light"])) .spin { border-right-color: transparent; }
+    :global(:root:not([data-theme="light"])) .detail { color: #d4d4d8; }
+    :global(:root:not([data-theme="light"])) pre { background: #09090b; border-color: #27272a; }
   }
+  :global(:root[data-theme="dark"]) .history li { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .preview { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .task { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .task:hover, :global(:root[data-theme="dark"]) .chosen { border-color: #fafafa; }
+  :global(:root[data-theme="dark"]) .num { background: #27272a; }
+  :global(:root[data-theme="dark"]) .step:not(:last-child)::before { background: #27272a; }
+  :global(:root[data-theme="dark"]) .dot { background: #18181b; border-color: #3f3f46; }
+  :global(:root[data-theme="dark"]) .step.running .dot, :global(:root[data-theme="dark"]) .spin { border-color: #fafafa; }
+  :global(:root[data-theme="dark"]) .spin { border-right-color: transparent; }
+  :global(:root[data-theme="dark"]) .detail { color: #d4d4d8; }
+  :global(:root[data-theme="dark"]) pre { background: #09090b; border-color: #27272a; }
 </style>

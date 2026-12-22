@@ -290,11 +290,9 @@
   dt { color: #71717a; }
   dd { margin: 0; }
   @media (prefers-color-scheme: dark) {
-    .row { border-color: #27272a; }
-    kbd { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .row { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) kbd { border-color: #27272a; }
   }
   :global(:root[data-theme="dark"]) .row { border-color: #27272a; }
   :global(:root[data-theme="dark"]) kbd { border-color: #27272a; }
-  :global(:root[data-theme="light"]) .row { border-color: #f4f4f5; }
-  :global(:root[data-theme="light"]) kbd { border-color: #e4e4e7; }
 </style>

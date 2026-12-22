@@ -53,5 +53,8 @@
   .tabs button { all: unset; padding: 8px 12px; cursor: pointer; color: #71717a; border-bottom: 2px solid transparent; margin-bottom: -1px; }
   .tabs button.active { color: inherit; font-weight: 500; border-bottom-color: currentColor; }
   .tabs button:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
-  @media (prefers-color-scheme: dark) { .tabs { border-color: #27272a; } }
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme="light"])) .tabs { border-color: #27272a; }
+  }
+  :global(:root[data-theme="dark"]) .tabs { border-color: #27272a; }
 </style>

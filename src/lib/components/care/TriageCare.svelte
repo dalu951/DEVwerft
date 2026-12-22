@@ -183,8 +183,11 @@
   .close-box { margin-top: 10px; }
   .row-end { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
   @media (prefers-color-scheme: dark) {
-    .chips > button[role="tab"], .label { border-color: #27272a; color: inherit; }
-    .chips > button.active { background: #fafafa; color: #09090b; }
-    ul.items li { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .chips > button[role="tab"], :global(:root:not([data-theme="light"])) .label { border-color: #27272a; color: inherit; }
+    :global(:root:not([data-theme="light"])) .chips > button.active { background: #fafafa; color: #09090b; }
+    :global(:root:not([data-theme="light"])) ul.items li { border-color: #27272a; }
   }
+  :global(:root[data-theme="dark"]) .chips > button[role="tab"], :global(:root[data-theme="dark"]) .label { border-color: #27272a; color: inherit; }
+  :global(:root[data-theme="dark"]) .chips > button.active { background: #fafafa; color: #09090b; }
+  :global(:root[data-theme="dark"]) ul.items li { border-color: #27272a; }
 </style>

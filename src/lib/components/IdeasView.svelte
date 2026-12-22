@@ -288,11 +288,17 @@
   @keyframes pulse { 50% { opacity: 0.3; } }
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-color-scheme: dark) {
-    .segments { background: #27272a; }
-    .segments button.active { background: #09090b; }
-    .n { background: #3f3f46; }
-    .kind-next { background: #1e3a8a; color: #dbeafe; }
-    .kind-improve { background: #4c1d95; color: #ede9fe; }
-    .kind-quality { background: #14532d; color: #dcfce7; }
+    :global(:root:not([data-theme="light"])) .segments { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .segments button.active { background: #09090b; }
+    :global(:root:not([data-theme="light"])) .n { background: #3f3f46; }
+    :global(:root:not([data-theme="light"])) .kind-next { background: #1e3a8a; color: #dbeafe; }
+    :global(:root:not([data-theme="light"])) .kind-improve { background: #4c1d95; color: #ede9fe; }
+    :global(:root:not([data-theme="light"])) .kind-quality { background: #14532d; color: #dcfce7; }
   }
+  :global(:root[data-theme="dark"]) .segments { background: #27272a; }
+  :global(:root[data-theme="dark"]) .segments button.active { background: #09090b; }
+  :global(:root[data-theme="dark"]) .n { background: #3f3f46; }
+  :global(:root[data-theme="dark"]) .kind-next { background: #1e3a8a; color: #dbeafe; }
+  :global(:root[data-theme="dark"]) .kind-improve { background: #4c1d95; color: #ede9fe; }
+  :global(:root[data-theme="dark"]) .kind-quality { background: #14532d; color: #dcfce7; }
 </style>

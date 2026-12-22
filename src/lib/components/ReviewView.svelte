@@ -429,46 +429,28 @@
   ul.accepted .path { font-weight: 500; }
   ul.accepted .stat { margin-left: auto; }
   @media (prefers-color-scheme: dark) {
-    .file-head { background: #18181b; border-color: #27272a; }
-    .bar { background: #27272a; }
-    .hunk + .hunk { border-color: #27272a; }
-    .hunk-head { background: #172554; color: #93c5fd; }
-    .line.added { background: #052e16; }
-    .line.added .sign, .line.added .code { background: #14532d; }
-    .line.removed { background: #450a0a; }
-    .line.removed .sign, .line.removed .code { background: #7f1d1d; }
-    .note { background: #422006; border-color: #713f12; }
-    kbd, .composer code { background: #27272a; border-color: #3f3f46; }
-    ul.accepted li { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .file-head { background: #18181b; border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .bar { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .hunk + .hunk { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .hunk-head { background: #172554; color: #93c5fd; }
+    :global(:root:not([data-theme="light"])) .line.added { background: #052e16; }
+    :global(:root:not([data-theme="light"])) .line.added .sign, :global(:root:not([data-theme="light"])) .line.added .code { background: #14532d; }
+    :global(:root:not([data-theme="light"])) .line.removed { background: #450a0a; }
+    :global(:root:not([data-theme="light"])) .line.removed .sign, :global(:root:not([data-theme="light"])) .line.removed .code { background: #7f1d1d; }
+    :global(:root:not([data-theme="light"])) .note { background: #422006; border-color: #713f12; }
+    :global(:root:not([data-theme="light"])) kbd, :global(:root:not([data-theme="light"])) .composer code { background: #27272a; border-color: #3f3f46; }
+    :global(:root:not([data-theme="light"])) ul.accepted li { border-color: #27272a; }
   }
   :global(:root[data-theme="dark"]) .file-head { background: #18181b; border-color: #27272a; }
   :global(:root[data-theme="dark"]) .bar { background: #27272a; }
   :global(:root[data-theme="dark"]) .hunk + .hunk { border-color: #27272a; }
   :global(:root[data-theme="dark"]) .hunk-head { background: #172554; color: #93c5fd; }
   :global(:root[data-theme="dark"]) .line.added { background: #052e16; }
-  :global(:root[data-theme="dark"]) .line.added .sign,
-  :global(:root[data-theme="dark"]) .line.added .code { background: #14532d; }
+  :global(:root[data-theme="dark"]) .line.added .sign, :global(:root[data-theme="dark"]) .line.added .code { background: #14532d; }
   :global(:root[data-theme="dark"]) .line.removed { background: #450a0a; }
-  :global(:root[data-theme="dark"]) .line.removed .sign,
-  :global(:root[data-theme="dark"]) .line.removed .code { background: #7f1d1d; }
+  :global(:root[data-theme="dark"]) .line.removed .sign, :global(:root[data-theme="dark"]) .line.removed .code { background: #7f1d1d; }
   :global(:root[data-theme="dark"]) .note { background: #422006; border-color: #713f12; }
-  :global(:root[data-theme="dark"]) kbd,
-  :global(:root[data-theme="dark"]) .composer code { background: #27272a; border-color: #3f3f46; }
+  :global(:root[data-theme="dark"]) kbd, :global(:root[data-theme="dark"]) .composer code { background: #27272a; border-color: #3f3f46; }
   :global(:root[data-theme="dark"]) ul.accepted li { border-color: #27272a; }
 
-  :global(:root[data-theme="light"]) .file-head { background: #fafafa; border-color: #e4e4e7; }
-  :global(:root[data-theme="light"]) .bar { background: #f4f4f5; }
-  :global(:root[data-theme="light"]) .hunk + .hunk { border-color: #e4e4e7; }
-  :global(:root[data-theme="light"]) .hunk-head { background: #eff6ff; color: #2563eb; }
-  :global(:root[data-theme="light"]) .line.added { background: #f0fdf4; }
-  :global(:root[data-theme="light"]) .line.added .sign,
-  :global(:root[data-theme="light"]) .line.added .code { background: #dcfce7; }
-  :global(:root[data-theme="light"]) .line.removed { background: #fef2f2; }
-  :global(:root[data-theme="light"]) .line.removed .sign,
-  :global(:root[data-theme="light"]) .line.removed .code { background: #fee2e2; }
-  :global(:root[data-theme="light"]) .note { background: #fefce8; border-color: #fde68a; }
-  :global(:root[data-theme="light"]) kbd,
-  :global(:root[data-theme="light"]) .composer code { background: #fff; border-color: #e4e4e7; }
-  :global(:root[data-theme="light"]) .composer code { background: #f4f4f5; }
-  :global(:root[data-theme="light"]) ul.accepted li { border-color: #f4f4f5; }
 </style>

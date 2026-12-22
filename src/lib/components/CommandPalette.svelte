@@ -132,14 +132,11 @@
   .empty { color: #71717a; cursor: default; }
   .footer { font-size: 12px; color: #a1a1aa; padding: 8px 14px; border-top: 1px solid #f4f4f5; }
   @media (prefers-color-scheme: dark) {
-    .palette { background: #18181b; border-color: #27272a; }
-    input, .footer { border-color: #27272a; }
-    li.selected { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .palette { background: #18181b; border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) input, :global(:root:not([data-theme="light"])) .footer { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) li.selected { background: #27272a; }
   }
-  :global(:root[data-theme="dark"]) .palette { background: #18181b; border-color: #27272a; color: #fafafa; }
+  :global(:root[data-theme="dark"]) .palette { background: #18181b; border-color: #27272a; }
   :global(:root[data-theme="dark"]) input, :global(:root[data-theme="dark"]) .footer { border-color: #27272a; }
   :global(:root[data-theme="dark"]) li.selected { background: #27272a; }
-  :global(:root[data-theme="light"]) .palette { background: #fff; border-color: #e4e4e7; color: #18181b; }
-  :global(:root[data-theme="light"]) input, :global(:root[data-theme="light"]) .footer { border-color: #f4f4f5; }
-  :global(:root[data-theme="light"]) li.selected { background: #f4f4f5; }
 </style>

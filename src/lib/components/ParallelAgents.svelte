@@ -360,10 +360,15 @@
   .spacer { flex: 1; }
   .link { all: unset; cursor: pointer; font-size: 12px; color: #52525b; text-decoration: underline; }
   @media (prefers-color-scheme: dark) {
-    .wt.working { border-color: #14532d; }
-    .conflict { background: #422006; color: #fef9c3; }
-    .task { background: #fafafa; color: #09090b; }
-    .tool { border-color: #27272a; }
-    .verb, .link { color: #a1a1aa; }
+    :global(:root:not([data-theme="light"])) .wt.working { border-color: #14532d; }
+    :global(:root:not([data-theme="light"])) .conflict { background: #422006; color: #fef9c3; }
+    :global(:root:not([data-theme="light"])) .task { background: #fafafa; color: #09090b; }
+    :global(:root:not([data-theme="light"])) .tool { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .verb, :global(:root:not([data-theme="light"])) .link { color: #a1a1aa; }
   }
+  :global(:root[data-theme="dark"]) .wt.working { border-color: #14532d; }
+  :global(:root[data-theme="dark"]) .conflict { background: #422006; color: #fef9c3; }
+  :global(:root[data-theme="dark"]) .task { background: #fafafa; color: #09090b; }
+  :global(:root[data-theme="dark"]) .tool { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .verb, :global(:root[data-theme="dark"]) .link { color: #a1a1aa; }
 </style>

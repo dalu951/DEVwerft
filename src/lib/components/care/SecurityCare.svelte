@@ -399,7 +399,9 @@
   .row-end { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 12px; }
   @media (max-width: 960px) { .watch-grid { grid-template-columns: 1fr; } .watch-actions { margin-left: 0; } }
   @media (prefers-color-scheme: dark) {
-    pre.ci { background: #27272a; }
-    .watch-grid, .watch-history li { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) pre.ci { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .watch-grid, :global(:root:not([data-theme="light"])) .watch-history li { border-color: #27272a; }
   }
+  :global(:root[data-theme="dark"]) pre.ci { background: #27272a; }
+  :global(:root[data-theme="dark"]) .watch-grid, :global(:root[data-theme="dark"]) .watch-history li { border-color: #27272a; }
 </style>

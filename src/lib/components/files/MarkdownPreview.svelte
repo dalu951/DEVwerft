@@ -90,8 +90,11 @@
   }
   .md-preview hr { border: 0; border-top: 1px solid #e4e4e7; margin: 16px 0; }
   @media (prefers-color-scheme: dark) {
-    .md-preview code, .md-preview pre { background: #27272a; }
-    .md-preview blockquote { border-color: #3f3f46; color: #a1a1aa; }
-    .md-preview hr { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .md-preview code, :global(:root:not([data-theme="light"])) .md-preview pre { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .md-preview blockquote { border-color: #3f3f46; color: #a1a1aa; }
+    :global(:root:not([data-theme="light"])) .md-preview hr { border-color: #27272a; }
   }
+  :global(:root[data-theme="dark"]) .md-preview code, :global(:root[data-theme="dark"]) .md-preview pre { background: #27272a; }
+  :global(:root[data-theme="dark"]) .md-preview blockquote { border-color: #3f3f46; color: #a1a1aa; }
+  :global(:root[data-theme="dark"]) .md-preview hr { border-color: #27272a; }
 </style>

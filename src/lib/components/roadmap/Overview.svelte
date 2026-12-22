@@ -610,9 +610,13 @@
   .history { list-style: none; padding: 0; margin: 0; }
   .history li { display: flex; gap: 12px; padding: 6px 0; border-bottom: 1px solid #f4f4f5; }
   @media (prefers-color-scheme: dark) {
-    .goal, .note, .toc button, .next, .findings, .req-group, .chip { background: #18181b; border-color: #27272a; }
-    .stage-head { border-color: #fafafa; }
-    .eyebrow, .sub, .lede, .goal .detail, .facts .k, .facts .h, .col-h, .meta { color: #a1a1aa; }
-    .rm :global(code) { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .goal, :global(:root:not([data-theme="light"])) .note, :global(:root:not([data-theme="light"])) .toc button, :global(:root:not([data-theme="light"])) .next, :global(:root:not([data-theme="light"])) .findings, :global(:root:not([data-theme="light"])) .req-group, :global(:root:not([data-theme="light"])) .chip { background: #18181b; border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .stage-head { border-color: #fafafa; }
+    :global(:root:not([data-theme="light"])) .eyebrow, :global(:root:not([data-theme="light"])) .sub, :global(:root:not([data-theme="light"])) .lede, :global(:root:not([data-theme="light"])) .goal .detail, :global(:root:not([data-theme="light"])) .facts .k, :global(:root:not([data-theme="light"])) .facts .h, :global(:root:not([data-theme="light"])) .col-h, :global(:root:not([data-theme="light"])) .meta { color: #a1a1aa; }
+    :global(:root:not([data-theme="light"])) .rm :global(code) { background: #27272a; }
   }
+  :global(:root[data-theme="dark"]) .goal, :global(:root[data-theme="dark"]) .note, :global(:root[data-theme="dark"]) .toc button, :global(:root[data-theme="dark"]) .next, :global(:root[data-theme="dark"]) .findings, :global(:root[data-theme="dark"]) .req-group, :global(:root[data-theme="dark"]) .chip { background: #18181b; border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .stage-head { border-color: #fafafa; }
+  :global(:root[data-theme="dark"]) .eyebrow, :global(:root[data-theme="dark"]) .sub, :global(:root[data-theme="dark"]) .lede, :global(:root[data-theme="dark"]) .goal .detail, :global(:root[data-theme="dark"]) .facts .k, :global(:root[data-theme="dark"]) .facts .h, :global(:root[data-theme="dark"]) .col-h, :global(:root[data-theme="dark"]) .meta { color: #a1a1aa; }
+  :global(:root[data-theme="dark"]) .rm :global(code) { background: #27272a; }
 </style>

@@ -161,13 +161,21 @@
   .empty-list { margin: 8px; color: #71717a; font-size: 13px; }
   .error { color: #991b1b; font-size: 12px; margin: 6px 2px 0; }
   @media (prefers-color-scheme: dark) {
-    .current, .popover { background: #09090b; box-shadow: 0 0 0 1px #27272a; }
-    .popover { box-shadow: 0 0 0 1px #27272a, 0 12px 32px rgba(0, 0, 0, 0.5); }
-    .avatar { background: #fafafa; color: #09090b; }
-    .avatar.small { background: #3f3f46; color: #fafafa; }
-    .item:hover, .item.selected, .action:hover { background: #18181b; }
-    .tag { background: #27272a; }
-    .remove:hover { background: #27272a; color: #fafafa; }
-    .actions { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .current, :global(:root:not([data-theme="light"])) .popover { background: #09090b; box-shadow: 0 0 0 1px #27272a; }
+    :global(:root:not([data-theme="light"])) .popover { box-shadow: 0 0 0 1px #27272a, 0 12px 32px rgba(0, 0, 0, 0.5); }
+    :global(:root:not([data-theme="light"])) .avatar { background: #fafafa; color: #09090b; }
+    :global(:root:not([data-theme="light"])) .avatar.small { background: #3f3f46; color: #fafafa; }
+    :global(:root:not([data-theme="light"])) .item:hover, :global(:root:not([data-theme="light"])) .item.selected, :global(:root:not([data-theme="light"])) .action:hover { background: #18181b; }
+    :global(:root:not([data-theme="light"])) .tag { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .remove:hover { background: #27272a; color: #fafafa; }
+    :global(:root:not([data-theme="light"])) .actions { border-color: #27272a; }
   }
+  :global(:root[data-theme="dark"]) .current, :global(:root[data-theme="dark"]) .popover { background: #09090b; box-shadow: 0 0 0 1px #27272a; }
+  :global(:root[data-theme="dark"]) .popover { box-shadow: 0 0 0 1px #27272a, 0 12px 32px rgba(0, 0, 0, 0.5); }
+  :global(:root[data-theme="dark"]) .avatar { background: #fafafa; color: #09090b; }
+  :global(:root[data-theme="dark"]) .avatar.small { background: #3f3f46; color: #fafafa; }
+  :global(:root[data-theme="dark"]) .item:hover, :global(:root[data-theme="dark"]) .item.selected, :global(:root[data-theme="dark"]) .action:hover { background: #18181b; }
+  :global(:root[data-theme="dark"]) .tag { background: #27272a; }
+  :global(:root[data-theme="dark"]) .remove:hover { background: #27272a; color: #fafafa; }
+  :global(:root[data-theme="dark"]) .actions { border-color: #27272a; }
 </style>

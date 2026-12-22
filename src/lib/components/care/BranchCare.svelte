@@ -129,5 +129,8 @@
   .actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 16px; }
   .warn-text { color: #854d0e; font-size: 13px; }
   .link { all: unset; cursor: pointer; color: #2563eb; font-weight: 500; margin-left: 8px; }
-  @media (prefers-color-scheme: dark) { .warn-text { color: #fde68a; } }
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme="light"])) .warn-text { color: #fde68a; }
+  }
+  :global(:root[data-theme="dark"]) .warn-text { color: #fde68a; }
 </style>

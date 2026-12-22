@@ -334,10 +334,15 @@
   .meter { height: 6px; border-radius: 999px; background: #f4f4f5; overflow: hidden; margin-top: 6px; max-width: 320px; }
   .meter span { display: block; height: 100%; background: #18181b; }
   @media (prefers-color-scheme: dark) {
-    .templates button, .models-form input[type="password"] { border-color: #27272a; }
-    .templates button.selected { border-color: #fafafa; box-shadow: 0 0 0 1px #fafafa; }
-    .neutral, .meter { background: #27272a; color: #d4d4d8; }
-    .meter span { background: #fafafa; }
-    .abo { background: #2e1065; color: #ddd6fe; }
+    :global(:root:not([data-theme="light"])) .templates button, :global(:root:not([data-theme="light"])) .models-form input[type="password"] { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .templates button.selected { border-color: #fafafa; box-shadow: 0 0 0 1px #fafafa; }
+    :global(:root:not([data-theme="light"])) .neutral, :global(:root:not([data-theme="light"])) .meter { background: #27272a; color: #d4d4d8; }
+    :global(:root:not([data-theme="light"])) .meter span { background: #fafafa; }
+    :global(:root:not([data-theme="light"])) .abo { background: #2e1065; color: #ddd6fe; }
   }
+  :global(:root[data-theme="dark"]) .templates button, :global(:root[data-theme="dark"]) .models-form input[type="password"] { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .templates button.selected { border-color: #fafafa; box-shadow: 0 0 0 1px #fafafa; }
+  :global(:root[data-theme="dark"]) .neutral, :global(:root[data-theme="dark"]) .meter { background: #27272a; color: #d4d4d8; }
+  :global(:root[data-theme="dark"]) .meter span { background: #fafafa; }
+  :global(:root[data-theme="dark"]) .abo { background: #2e1065; color: #ddd6fe; }
 </style>

@@ -326,7 +326,9 @@
   .entry button { justify-self: start; }
   .desc { margin: 0; font-size: 13px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   @media (prefers-color-scheme: dark) {
-    .mcp-form input[type="password"], .segmented { border-color: #27272a; }
-    .segmented button.selected { background: #fafafa; color: #09090b; }
+    :global(:root:not([data-theme="light"])) .mcp-form input[type="password"], :global(:root:not([data-theme="light"])) .segmented { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .segmented button.selected { background: #fafafa; color: #09090b; }
   }
+  :global(:root[data-theme="dark"]) .mcp-form input[type="password"], :global(:root[data-theme="dark"]) .segmented { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .segmented button.selected { background: #fafafa; color: #09090b; }
 </style>

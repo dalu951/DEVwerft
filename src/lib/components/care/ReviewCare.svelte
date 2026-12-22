@@ -288,8 +288,11 @@
   .ghost:focus-visible { outline: 2px solid #2563eb; }
   .row-end { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 12px; }
   @media (prefers-color-scheme: dark) {
-    ul.items > li { border-color: #27272a; }
-    .result { background: #18181b; }
-    .finding code { color: #a1a1aa; }
+    :global(:root:not([data-theme="light"])) ul.items > li { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .result { background: #18181b; }
+    :global(:root:not([data-theme="light"])) .finding code { color: #a1a1aa; }
   }
+  :global(:root[data-theme="dark"]) ul.items > li { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .result { background: #18181b; }
+  :global(:root[data-theme="dark"]) .finding code { color: #a1a1aa; }
 </style>

@@ -169,5 +169,8 @@
   pre.ci { margin: 6px 0 0; padding: 12px; background: #f4f4f5; border-radius: 8px; overflow: auto; max-height: 260px; font-size: 12px; }
   .ci-only { margin-top: 16px; }
   .small { font-size: 12px; margin: 8px 0 0; }
-  @media (prefers-color-scheme: dark) { pre.ci { background: #27272a; } }
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme="light"])) pre.ci { background: #27272a; }
+  }
+  :global(:root[data-theme="dark"]) pre.ci { background: #27272a; }
 </style>

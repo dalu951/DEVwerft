@@ -110,8 +110,11 @@
   .muted { color: #71717a; }
   .small { font-size: 12px; }
   @media (prefers-color-scheme: dark) {
-    .integrate { border-color: #27272a; }
-    .count { background: #312e81; color: #e0e7ff; }
-    .count.zero { background: #27272a; color: #71717a; }
+    :global(:root:not([data-theme="light"])) .integrate { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .count { background: #312e81; color: #e0e7ff; }
+    :global(:root:not([data-theme="light"])) .count.zero { background: #27272a; color: #71717a; }
   }
+  :global(:root[data-theme="dark"]) .integrate { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .count { background: #312e81; color: #e0e7ff; }
+  :global(:root[data-theme="dark"]) .count.zero { background: #27272a; color: #71717a; }
 </style>

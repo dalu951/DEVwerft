@@ -608,12 +608,19 @@
   .small-btn:hover { color: inherit; }
   .small-btn.confirm { color: #b91c1c; }
   @media (prefers-color-scheme: dark) {
-    .segments { background: #27272a; }
-    .segments button.active { background: #09090b; }
-    .task { background: #fafafa; color: #09090b; }
-    .tool { border-color: #27272a; }
-    .verb { color: #a1a1aa; }
-    .history-list { border-color: #27272a; }
-    .history-list li { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .segments { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .segments button.active { background: #09090b; }
+    :global(:root:not([data-theme="light"])) .task { background: #fafafa; color: #09090b; }
+    :global(:root:not([data-theme="light"])) .tool { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .verb { color: #a1a1aa; }
+    :global(:root:not([data-theme="light"])) .history-list { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .history-list li { border-color: #27272a; }
   }
+  :global(:root[data-theme="dark"]) .segments { background: #27272a; }
+  :global(:root[data-theme="dark"]) .segments button.active { background: #09090b; }
+  :global(:root[data-theme="dark"]) .task { background: #fafafa; color: #09090b; }
+  :global(:root[data-theme="dark"]) .tool { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .verb { color: #a1a1aa; }
+  :global(:root[data-theme="dark"]) .history-list { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .history-list li { border-color: #27272a; }
 </style>

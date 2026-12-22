@@ -352,14 +352,23 @@
   .danger { background: #dc2626; color: #fff; border: 1px solid #dc2626; }
   button:disabled { opacity: 0.6; cursor: default; }
   @media (prefers-color-scheme: dark) {
-    select, input[type="search"], .list, .card, .secondary { background: #18181b; border-color: #27272a; }
-    .list li { border-color: #27272a; }
-    .segments { background: #27272a; }
-    .segments button.active { background: #09090b; }
-    .description, .description-full { color: #a1a1aa; }
-    .skill-body { background: #09090b; border-color: #27272a; }
-    .neutral { background: #27272a; color: #d4d4d8; }
-    .primary { background: #fafafa; color: #09090b; border-color: #fafafa; }
-    .confirm { border-color: #7f1d1d; }
+    :global(:root:not([data-theme="light"])) select, :global(:root:not([data-theme="light"])) input[type="search"], :global(:root:not([data-theme="light"])) .list, :global(:root:not([data-theme="light"])) .card, :global(:root:not([data-theme="light"])) .secondary { background: #18181b; border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .list li { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .segments { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .segments button.active { background: #09090b; }
+    :global(:root:not([data-theme="light"])) .description, :global(:root:not([data-theme="light"])) .description-full { color: #a1a1aa; }
+    :global(:root:not([data-theme="light"])) .skill-body { background: #09090b; border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .neutral { background: #27272a; color: #d4d4d8; }
+    :global(:root:not([data-theme="light"])) .primary { background: #fafafa; color: #09090b; border-color: #fafafa; }
+    :global(:root:not([data-theme="light"])) .confirm { border-color: #7f1d1d; }
   }
+  :global(:root[data-theme="dark"]) select, :global(:root[data-theme="dark"]) input[type="search"], :global(:root[data-theme="dark"]) .list, :global(:root[data-theme="dark"]) .card, :global(:root[data-theme="dark"]) .secondary { background: #18181b; border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .list li { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .segments { background: #27272a; }
+  :global(:root[data-theme="dark"]) .segments button.active { background: #09090b; }
+  :global(:root[data-theme="dark"]) .description, :global(:root[data-theme="dark"]) .description-full { color: #a1a1aa; }
+  :global(:root[data-theme="dark"]) .skill-body { background: #09090b; border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .neutral { background: #27272a; color: #d4d4d8; }
+  :global(:root[data-theme="dark"]) .primary { background: #fafafa; color: #09090b; border-color: #fafafa; }
+  :global(:root[data-theme="dark"]) .confirm { border-color: #7f1d1d; }
 </style>

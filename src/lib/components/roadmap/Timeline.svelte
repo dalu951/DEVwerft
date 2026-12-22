@@ -149,9 +149,13 @@
   .dia { display: inline-block; width: 9px; height: 9px; background: #18181b; transform: rotate(45deg); }
   .dia.golive { background: #b91c1c; }
   @media (prefers-color-scheme: dark) {
-    .timeline, .label { background: #18181b; border-color: #27272a; }
-    .row, .week { border-color: #27272a; }
-    .pause span { background: #18181b; }
-    .gate { background: #fafafa; }
+    :global(:root:not([data-theme="light"])) .timeline, :global(:root:not([data-theme="light"])) .label { background: #18181b; border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .row, :global(:root:not([data-theme="light"])) .week { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .pause span { background: #18181b; }
+    :global(:root:not([data-theme="light"])) .gate { background: #fafafa; }
   }
+  :global(:root[data-theme="dark"]) .timeline, :global(:root[data-theme="dark"]) .label { background: #18181b; border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .row, :global(:root[data-theme="dark"]) .week { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .pause span { background: #18181b; }
+  :global(:root[data-theme="dark"]) .gate { background: #fafafa; }
 </style>

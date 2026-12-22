@@ -319,7 +319,7 @@
   .count.unsaved { background: #2563eb; }
   main.wide { padding: 0; max-width: none; }
   .palette-btn { margin-top: 14px; color: #71717a; }
-  kbd { font: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid #e4e4e7; border-radius: 5px; color: #71717a; }
+  kbd { font: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 5px; color: var(--text-muted); }
   .welcome { max-width: 560px; margin: 40px auto; }
   .welcome h1 { margin: 16px 0 8px; }
   .welcome-actions { display: flex; gap: 10px; justify-content: center; margin-top: 20px; }
