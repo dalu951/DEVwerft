@@ -15,6 +15,7 @@ export default defineMessages({
     "palette.switchTo": "Wechseln zu {name}",
     "palette.addFolder": "Vorhandenen Ordner hinzufügen …",
     "palette.newProject": "Neues Projekt anlegen",
+    "palette.allProjects": "Alle Projekte im Überblick",
     "palette.language": "Sprache: {language}",
   },
   en: {
@@ -30,6 +31,7 @@ export default defineMessages({
     "palette.switchTo": "Switch to {name}",
     "palette.addFolder": "Add existing folder …",
     "palette.newProject": "Create new project",
+    "palette.allProjects": "All projects overview",
     "palette.language": "Language: {language}",
   },
 });

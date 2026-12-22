@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use devwerft_core::ecc::{SystemRunner, locate_package_root};
 use devwerft_core::learn::{
     AdoptedRule, Dismissed, Insight, Learning, LearningSwitch, adopt_rule, adopted_rules, data_dir,
-    remove_rule, rule_id_for,
+    read_rules_file, remove_rule, rule_id_for, update_rule,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
@@ -102,6 +102,20 @@ pub async fn learning_adopt(
             .ok_or_else(|| std::io::Error::other("Die Regel wurde nicht gespeichert."))
     })
     .await
+}
+
+#[tauri::command]
+pub async fn learning_update_rule(
+    project: PathBuf,
+    id: String,
+    text: String,
+) -> Result<AdoptedRule, String> {
+    blocking(move || update_rule(&project, &id, &text)).await
+}
+
+#[tauri::command]
+pub async fn learning_raw_file(project: PathBuf) -> Result<String, String> {
+    blocking(move || read_rules_file(&project)).await
 }
 
 #[tauri::command]

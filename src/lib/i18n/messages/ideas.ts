@@ -66,6 +66,7 @@ export default defineMessages({
     "ideas.homeReview": "Ansehen und übernehmen",
     "ideas.homeSearching": "Ein Agent schaut sich das Projekt gerade an und sammelt Vorschläge.",
     "ideas.homeEmpty": "Gerade keine offenen Vorschläge. Nach dem nächsten Arbeitsschritt schlägt ein Agent von selbst vor, was als Nächstes kommt.",
+    "ideas.more": "und {count} weitere",
   },
   en: {
     "ideas.kind.next_step": "Next step",
@@ -131,5 +132,6 @@ export default defineMessages({
     "ideas.homeReview": "Review and adopt",
     "ideas.homeSearching": "An agent is looking at the project and collecting suggestions.",
     "ideas.homeEmpty": "No open suggestions right now. After the next work step an agent suggests on its own what comes next.",
+    "ideas.more": "and {count} more",
   },
 });

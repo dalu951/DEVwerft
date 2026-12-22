@@ -105,8 +105,23 @@ export interface RunningAgent {
   started: number;
 }
 
+export interface ProjectSummaryItem {
+  id: string;
+  name: string;
+  path: string;
+  kind: ProjectKind | null;
+  missing: boolean;
+  branch: string | null;
+  dirty: number;
+  roadmap_progress: number | null;
+  hints_total: number;
+  hints_critical: number;
+  running: number;
+}
+
 export const projectApi = {
   list: () => invoke<Projects>("projects_list"),
+  summary: () => invoke<ProjectSummaryItem[]>("projects_summary"),
   add: (path: string, name: string | null = null) => invoke<ProjectView>("projects_add", { path, name }),
   activate: (id: string) => invoke("projects_activate", { id }),
   rename: (id: string, name: string) => invoke("projects_rename", { id, name }),

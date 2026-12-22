@@ -20,3 +20,15 @@
   entfernt und als „im Paket mit“ angezeigt. Zunächst nur Harnesses mit Installation im
   Benutzerverzeichnis; projektbezogene Ziele folgen mit der Repo-Ansicht. Bietet ECC später ein
   Entfernen einzelner Skills, wird dieser Weg ersetzt.
+- **Nachtrag (2026-12-22, Projektziele und Detailvorschau):**
+  - `SkillBrowser` unterstützt neben `HOME_TARGETS` nun auch projektbezogene Ziele
+    (`PROJECT_TARGETS`: `claude-project`, `gemini`, `kimi`, `cursor`, `antigravity`, `zed`).
+    Dafür wird `with_workdir(dir)` gesetzt und `ecc list-installed`, `ecc install` sowie
+    `ecc uninstall` laufen über `CommandRunner::run_in(Some(dir), "ecc", …)`. Fehlt ein
+    Projektordner, liefert `SkillBrowser` `SkillError::MissingProject`. Der Katalog-Aufruf läuft
+    weiter global. Es werden weiterhin keinerlei ECC-Dateien direkt kopiert oder gelöscht.
+  - Für die Detailansicht liest `SkillBrowser::detail(target, skill_id)` die Datei
+    `skills/<name>/SKILL.md` im installierten `ecc-universal`-Paket ausschließlich lesend aus,
+    entfernt den YAML-Kopf und begrenzt den Text auf 64 KiB. Die Oberfläche zeigt ihn als
+    Klartext (`pre-wrap`, ohne `{@html}`).
+

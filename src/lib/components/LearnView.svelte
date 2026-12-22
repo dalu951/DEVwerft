@@ -12,6 +12,9 @@
   // Erkenntnis, deren Regeltext gerade bearbeitet wird.
   let editing = $state<string | null>(null);
   let draft = $state("");
+  let editingRule = $state<string | null>(null);
+  let ruleDraft = $state("");
+  let rawFile = $state<string | null>(null);
   let ownRule = $state("");
 
   async function run(action: () => Promise<void>) {
@@ -29,6 +32,13 @@
 
   async function load() {
     overview = await learning.overview(repo);
+    if (rawFile !== null) {
+      rawFile = await learning.rawFile(repo).catch(() => null);
+    }
+  }
+
+  async function loadRaw() {
+    rawFile = await learning.rawFile(repo).catch(() => "");
   }
 
   function toggle() {
@@ -86,6 +96,20 @@
     });
   }
 
+  function startEditRule(id: string, text: string) {
+    editingRule = id;
+    ruleDraft = text;
+  }
+
+  function saveRule(id: string) {
+    run(async () => {
+      await learning.updateRule(repo, id, ruleDraft);
+      editingRule = null;
+      await load();
+      notice = t("learn.updated");
+    });
+  }
+
   function removeRule(id: string) {
     run(async () => {
       await learning.removeRule(repo, id);
@@ -131,7 +155,7 @@
         <section class="card insight" aria-label={insight.action}>
           <div class="row top">
             <div class="text">
-              {#if insight.trigger}<span class="when">{insight.trigger}</span>{/if}
+              {#if insight.trigger}<span class="when"><strong>{t("learn.when")}</strong> {insight.trigger}</span>{/if}
               <strong>{insight.action}</strong>
             </div>
             <div class="row badges">
@@ -167,8 +191,19 @@
       <ul class="rules">
         {#each overview.rules as rule (rule.id)}
           <li>
-            <span>{rule.text}</span>
-            <button class="secondary" onclick={() => removeRule(rule.id)} disabled={busy} aria-label={t("learn.removeRule", { rule: rule.text })}>{t("learn.remove")}</button>
+            {#if editingRule === rule.id}
+              <form class="row edit-rule" onsubmit={(e) => { e.preventDefault(); saveRule(rule.id); }}>
+                <input type="text" bind:value={ruleDraft} aria-label={t("learn.ruleText")} />
+                <button class="primary" type="submit" disabled={busy || !ruleDraft.trim()}>{t("learn.save")}</button>
+                <button class="secondary" type="button" onclick={() => (editingRule = null)} disabled={busy}>{t("learn.cancel")}</button>
+              </form>
+            {:else}
+              <span>{rule.text}</span>
+              <div class="row rule-actions">
+                <button class="secondary" onclick={() => startEditRule(rule.id, rule.text)} disabled={busy}>{t("learn.edit")}</button>
+                <button class="secondary" onclick={() => removeRule(rule.id)} disabled={busy} aria-label={t("learn.removeRule", { rule: rule.text })}>{t("learn.remove")}</button>
+              </div>
+            {/if}
           </li>
         {/each}
       </ul>
@@ -180,6 +215,17 @@
       <button class="secondary" type="submit" disabled={busy || !ownRule.trim()}>{t("learn.add")}</button>
     </form>
   </section>
+
+  <details class="raw" ontoggle={(e) => (e.currentTarget as HTMLDetailsElement).open && loadRaw()}>
+    <summary class="muted">{t("learn.rawTitle", { file: "AGENTS.md" })}</summary>
+    {#if rawFile === null}
+      <p class="muted">{t("common.loading")}</p>
+    {:else if rawFile}
+      <pre class="raw-body">{rawFile}</pre>
+    {:else}
+      <p class="muted">{t("learn.rawEmpty")}</p>
+    {/if}
+  </details>
 {/if}
 
 <style>
@@ -194,14 +240,24 @@
   .top { justify-content: space-between; align-items: flex-start; }
   .text { display: grid; gap: 4px; }
   .when { font-size: 12px; color: #71717a; }
-  .when::before { content: "Wenn: "; font-weight: 600; }
   .badges { gap: 6px; flex-shrink: 0; }
   .edit { display: grid; gap: 4px; font-weight: 500; }
   ul.rules { list-style: none; margin: 0 0 12px; padding: 0; }
   ul.rules li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid #f4f4f5; }
+  .rule-actions { gap: 6px; flex-shrink: 0; }
+  .edit-rule { flex: 1; }
+  .edit-rule input { flex: 1; }
   .own input { flex: 1; }
+  .raw { margin-top: 18px; }
+  .raw summary { cursor: pointer; font-size: 13px; }
+  .raw-body {
+    margin: 10px 0 0; padding: 12px; border-radius: 8px; background: #fff; border: 1px solid #e4e4e7;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.5;
+    white-space: pre-wrap; max-height: 360px; overflow: auto;
+  }
   @media (prefers-color-scheme: dark) {
     ul.rules li { border-color: #27272a; }
     .switch input { background: #3f3f46; }
+    .raw-body { background: #18181b; border-color: #27272a; }
   }
 </style>

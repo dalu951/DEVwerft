@@ -232,3 +232,85 @@ pub async fn agents_running(
     })
     .await
 }
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ProjectSummaryItem {
+    pub id: String,
+    pub name: String,
+    pub path: PathBuf,
+    pub kind: Option<devwerft_core::project::ProjectKind>,
+    pub missing: bool,
+    pub branch: Option<String>,
+    pub dirty: usize,
+    pub roadmap_progress: Option<f32>,
+    pub hints_total: usize,
+    pub hints_critical: usize,
+    pub running: usize,
+}
+
+#[tauri::command]
+pub async fn projects_summary(
+    app: AppHandle,
+    agents: State<'_, Arc<Agents>>,
+) -> Result<Vec<ProjectSummaryItem>, String> {
+    let reg = registry(&app)?;
+    let running_agents = agents.list();
+    let today = chrono::Local::now().date_naive();
+    let timestamp = now();
+    blocking(move || {
+        let view = reg.view().map_err(|e| e.to_string())?;
+        let items = view
+            .projects
+            .into_iter()
+            .map(|p| {
+                let running = running_agents
+                    .iter()
+                    .filter(|a| belongs_to(&p.path, &a.workdir))
+                    .count();
+                if p.missing {
+                    return ProjectSummaryItem {
+                        id: p.id,
+                        name: p.name,
+                        path: p.path,
+                        kind: p.kind,
+                        missing: true,
+                        branch: None,
+                        dirty: 0,
+                        roadmap_progress: None,
+                        hints_total: 0,
+                        hints_critical: 0,
+                        running,
+                    };
+                }
+                let ov = overview(&p.path, today, timestamp);
+                let (branch, dirty) = ov
+                    .git
+                    .as_ref()
+                    .map(|g| (g.branch.clone(), g.changes))
+                    .unwrap_or((None, 0));
+                let roadmap_progress = ov.roadmap.as_ref().map(|r| r.progress);
+                let hints_total = ov.hints.len();
+                let hints_critical = ov
+                    .hints
+                    .iter()
+                    .filter(|h| h.severity == devwerft_core::roadmap::Severity::Critical)
+                    .count();
+                ProjectSummaryItem {
+                    id: p.id,
+                    name: p.name,
+                    path: p.path,
+                    kind: p.kind,
+                    missing: false,
+                    branch,
+                    dirty,
+                    roadmap_progress,
+                    hints_total,
+                    hints_critical,
+                    running,
+                }
+            })
+            .collect();
+        Ok::<_, String>(items)
+    })
+    .await
+}

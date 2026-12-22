@@ -10,10 +10,21 @@ use serde::{Deserialize, Serialize};
 
 use super::runner::{CommandOutput, CommandRunner, RunError};
 
-/// Harnesses, deren ECC-Installation im Benutzerverzeichnis liegt. Projektbezogene
-/// Ziele (z. B. `claude-project`, `cursor`) hängen vom Arbeitsverzeichnis ab und
-/// kommen mit der Repo-Ansicht.
+/// Harnesses, deren ECC-Installation im Benutzerverzeichnis liegt.
 pub const HOME_TARGETS: &[&str] = &["claude", "codex", "opencode", "qwen", "hermes", "openclaw"];
+
+/// Projektbezogene Ziele, für die ein Projektordner (`workdir`) nötig ist.
+pub const PROJECT_TARGETS: &[&str] = &[
+    "claude-project",
+    "gemini",
+    "kimi",
+    "cursor",
+    "antigravity",
+    "zed",
+];
+
+/// Höchstgröße für den Vorschaubereich von `SKILL.md` (64 KiB).
+const MAX_SKILL_BODY: usize = 64 * 1024;
 
 /// Module, die ECC bei jeder Installation selbst ergänzt.
 const AUTO_MODULES: &[&str] = &["platform-configs"];
@@ -34,6 +45,19 @@ pub struct Skill {
     /// Andere Skills im selben ECC-Modul. Sie werden gemeinsam installiert und
     /// entfernt.
     pub bundled_with: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SkillDetail {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub origin: Option<String>,
+    pub module_ids: Vec<String>,
+    pub bundled_with: Vec<String>,
+    pub installed: bool,
+    /// Volltext aus `SKILL.md` ohne YAML-Kopf (auf 64 KiB begrenzt).
+    pub body: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -63,6 +87,8 @@ pub enum SkillError {
     EccMissing,
     #[error("Unbekanntes Harness: {0}")]
     InvalidTarget(String),
+    #[error("Für dieses Ziel wird ein Projektordner gebraucht.")]
+    MissingProject,
     #[error("Skill nicht im ECC-Katalog: {0}")]
     UnknownSkill(String),
     #[error("Skill ist nicht installiert: {0}")]
@@ -76,6 +102,7 @@ pub enum SkillError {
 pub struct SkillBrowser<'a, R: CommandRunner> {
     runner: &'a R,
     package_root: Option<PathBuf>,
+    workdir: Option<PathBuf>,
 }
 
 impl<'a, R: CommandRunner> SkillBrowser<'a, R> {
@@ -83,6 +110,7 @@ impl<'a, R: CommandRunner> SkillBrowser<'a, R> {
         Self {
             runner,
             package_root: None,
+            workdir: None,
         }
     }
 
@@ -93,10 +121,16 @@ impl<'a, R: CommandRunner> SkillBrowser<'a, R> {
         self
     }
 
+    /// Arbeitsordner für projektbezogene Ziele ([`PROJECT_TARGETS`]).
+    pub fn with_workdir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.workdir = Some(dir.into());
+        self
+    }
+
     pub fn overview(&self, target: &str) -> Result<SkillOverview, SkillError> {
-        let target = checked_target(target)?;
+        let (target, dir) = self.resolve_target(target)?;
         let catalog = self.catalog()?;
-        let state = self.installed(target)?;
+        let state = self.installed(target, dir)?;
         let skills = build_skills(&catalog, target, &state, self.package_root.as_deref());
         Ok(SkillOverview {
             target: target.to_string(),
@@ -105,21 +139,49 @@ impl<'a, R: CommandRunner> SkillBrowser<'a, R> {
         })
     }
 
+    pub fn detail(&self, target: &str, skill_id: &str) -> Result<SkillDetail, SkillError> {
+        let (target, dir) = self.resolve_target(target)?;
+        let catalog = self.catalog()?;
+        let state = self.installed(target, dir)?;
+        let entry = find_skill(&catalog, target, skill_id)?;
+        let skills = build_skills(&catalog, target, &state, self.package_root.as_deref());
+        let skill = skills
+            .into_iter()
+            .find(|s| s.id == entry.id)
+            .ok_or_else(|| SkillError::UnknownSkill(skill_id.to_string()))?;
+        let body = self
+            .package_root
+            .as_deref()
+            .and_then(|root| read_skill_body(root, &skill.name))
+            .unwrap_or_default();
+        Ok(SkillDetail {
+            id: skill.id,
+            name: skill.name,
+            description: skill.description,
+            origin: skill.origin,
+            module_ids: skill.module_ids,
+            bundled_with: skill.bundled_with,
+            installed: skill.installed,
+            body,
+        })
+    }
+
     pub fn install(&self, target: &str, skill_id: &str) -> Result<(), SkillError> {
-        let target = checked_target(target)?;
+        let (target, dir) = self.resolve_target(target)?;
         let catalog = self.catalog()?;
         let entry = find_skill(&catalog, target, skill_id)?;
         let name = skill_name(&entry.id).to_string();
-        self.run_ecc(
+        self.run_ecc_in(
+            dir,
             "ecc install",
             &["install", "--target", target, "--skills", &name, "--json"],
         )
     }
 
     pub fn removal_plan(&self, target: &str, skill_id: &str) -> Result<RemovalPlan, SkillError> {
-        let target = checked_target(target)?;
+        let (target, dir) = self.resolve_target(target)?;
         let catalog = self.catalog()?;
-        let state = self.installed(target)?;
+        let state = self.installed(target, dir)?;
         let entry = find_skill(&catalog, target, skill_id)?;
         if !is_installed(entry, &state.modules) {
             return Err(SkillError::NotInstalled(skill_id.to_string()));
@@ -153,6 +215,7 @@ impl<'a, R: CommandRunner> SkillBrowser<'a, R> {
     /// ECC kann einzelne Skills nicht deinstallieren. Deshalb: Restinstallation
     /// trocken prüfen, Harness über ECC deinstallieren, Rest neu installieren.
     pub fn remove(&self, target: &str, skill_id: &str) -> Result<RemovalPlan, SkillError> {
+        let (_, dir) = self.resolve_target(target)?;
         let plan = self.removal_plan(target, skill_id)?;
         let target = plan.target.as_str();
         let modules = plan
@@ -166,10 +229,11 @@ impl<'a, R: CommandRunner> SkillBrowser<'a, R> {
             let mut dry: Vec<&str> = args.iter().map(String::as_str).collect();
             dry.push("--dry-run");
             dry.push("--json");
-            self.run_ecc("ecc install (Probelauf)", &dry)?;
+            self.run_ecc_in(dir, "ecc install (Probelauf)", &dry)?;
         }
 
-        self.run_ecc(
+        self.run_ecc_in(
+            dir,
             "ecc uninstall",
             &["uninstall", "--target", target, "--json"],
         )?;
@@ -177,22 +241,38 @@ impl<'a, R: CommandRunner> SkillBrowser<'a, R> {
         if let Some(args) = &reinstall {
             let mut real: Vec<&str> = args.iter().map(String::as_str).collect();
             real.push("--json");
-            self.run_ecc("ecc install", &real).map_err(|err| match err {
-                SkillError::Failed { step, message } => SkillError::Failed {
-                    step,
-                    message: format!(
-                        "{message}\nDie übrigen ECC-Inhalte fehlen jetzt. Nachholen mit: ecc {}",
-                        args.join(" ")
-                    ),
-                },
-                other => other,
-            })?;
+            self.run_ecc_in(dir, "ecc install", &real)
+                .map_err(|err| match err {
+                    SkillError::Failed { step, message } => SkillError::Failed {
+                        step,
+                        message: format!(
+                            "{message}\nDie übrigen ECC-Inhalte fehlen jetzt. Nachholen mit: ecc {}",
+                            args.join(" ")
+                        ),
+                    },
+                    other => other,
+                })?;
         }
         Ok(plan)
     }
 
+    fn resolve_target<'t>(
+        &'t self,
+        target: &'t str,
+    ) -> Result<(&'t str, Option<&'t Path>), SkillError> {
+        if let Some(found) = HOME_TARGETS.iter().copied().find(|t| *t == target) {
+            return Ok((found, None));
+        }
+        if let Some(found) = PROJECT_TARGETS.iter().copied().find(|t| *t == target) {
+            let dir = self.workdir.as_deref().ok_or(SkillError::MissingProject)?;
+            return Ok((found, Some(dir)));
+        }
+        Err(SkillError::InvalidTarget(target.to_string()))
+    }
+
     fn catalog(&self) -> Result<Vec<CatalogComponent>, SkillError> {
-        let output = self.run_json(
+        let output = self.run_json_in(
+            None,
             "ecc catalog",
             &["catalog", "components", "--family", "skill", "--json"],
         )?;
@@ -204,8 +284,9 @@ impl<'a, R: CommandRunner> SkillBrowser<'a, R> {
             })
     }
 
-    fn installed(&self, target: &str) -> Result<InstalledState, SkillError> {
-        let output = self.run_json(
+    fn installed(&self, target: &str, dir: Option<&Path>) -> Result<InstalledState, SkillError> {
+        let output = self.run_json_in(
+            dir,
             "ecc list-installed",
             &["list-installed", "--target", target, "--json"],
         )?;
@@ -215,14 +296,22 @@ impl<'a, R: CommandRunner> SkillBrowser<'a, R> {
         })
     }
 
-    fn run_json(&self, step: &str, args: &[&str]) -> Result<CommandOutput, SkillError> {
-        let output = self.runner.run("ecc", args).map_err(|err| match err {
-            RunError::NotFound(_) => SkillError::EccMissing,
-            RunError::Io(message) => SkillError::Failed {
-                step: step.into(),
-                message,
-            },
-        })?;
+    fn run_json_in(
+        &self,
+        dir: Option<&Path>,
+        step: &str,
+        args: &[&str],
+    ) -> Result<CommandOutput, SkillError> {
+        let output = self
+            .runner
+            .run_in(dir, "ecc", args)
+            .map_err(|err| match err {
+                RunError::NotFound(_) => SkillError::EccMissing,
+                RunError::Io(message) => SkillError::Failed {
+                    step: step.into(),
+                    message,
+                },
+            })?;
         if output.success {
             Ok(output)
         } else {
@@ -233,8 +322,8 @@ impl<'a, R: CommandRunner> SkillBrowser<'a, R> {
         }
     }
 
-    fn run_ecc(&self, step: &str, args: &[&str]) -> Result<(), SkillError> {
-        self.run_json(step, args).map(|_| ())
+    fn run_ecc_in(&self, dir: Option<&Path>, step: &str, args: &[&str]) -> Result<(), SkillError> {
+        self.run_json_in(dir, step, args).map(|_| ())
     }
 }
 
@@ -276,14 +365,6 @@ fn failure_message(output: &CommandOutput) -> String {
     } else {
         text.to_string()
     }
-}
-
-fn checked_target(target: &str) -> Result<&str, SkillError> {
-    HOME_TARGETS
-        .iter()
-        .copied()
-        .find(|t| *t == target)
-        .ok_or_else(|| SkillError::InvalidTarget(target.to_string()))
 }
 
 fn find_skill<'c>(
@@ -461,6 +542,40 @@ fn read_skill_doc(package_root: &Path, name: &str) -> Option<SkillDoc> {
     let path = package_root.join("skills").join(name).join("SKILL.md");
     let text = std::fs::read_to_string(path).ok()?;
     Some(parse_front_matter(&text))
+}
+
+fn read_skill_body(package_root: &Path, name: &str) -> Option<String> {
+    if !is_safe_name(name) {
+        return None;
+    }
+    let path = package_root.join("skills").join(name).join("SKILL.md");
+    let text = std::fs::read_to_string(path).ok()?;
+    let body = strip_front_matter(&text).trim();
+    if body.len() <= MAX_SKILL_BODY {
+        return Some(body.to_string());
+    }
+    let mut end = MAX_SKILL_BODY;
+    while !body.is_char_boundary(end) {
+        end -= 1;
+    }
+    Some(format!("{}\n\n…", body[..end].trim_end()))
+}
+
+fn strip_front_matter(text: &str) -> &str {
+    let Some(rest) = text
+        .strip_prefix("---\r\n")
+        .or_else(|| text.strip_prefix("---\n"))
+    else {
+        return text;
+    };
+    let mut offset = 0;
+    for line in rest.split_inclusive('\n') {
+        offset += line.len();
+        if line.trim() == "---" {
+            return &rest[offset..];
+        }
+    }
+    text
 }
 
 /// Liest die zwei Felder, die der Browser braucht, aus dem YAML-Kopf. Bewusst
