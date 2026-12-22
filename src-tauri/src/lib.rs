@@ -162,6 +162,8 @@ pub fn run() {
             evals::evals_history,
             evals::evals_load,
             evals::evals_remove,
+            evals::evals_export_markdown,
+            evals::evals_save_markdown,
             evals::evals_running,
             evals::evals_stop,
             evals::evals_start,
