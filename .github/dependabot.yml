@@ -7,6 +7,12 @@ updates:
     groups:
       npm-minor-patch:
         update-types: ["minor", "patch"]
+    ignore:
+      # typescript-eslint 8.x verlangt peer typescript >=4.8.4 <6.1.0; TS 7 exportiert auf "."
+      # keine Legacy-Compiler-API (nur ./lib/version.cjs). Tracking: typescript-eslint#10940.
+      # Re-review nach kompatiblem typescript-eslint-Release (s. PR #73).
+      - dependency-name: "typescript"
+        versions: [">= 6.1.0"]
   - package-ecosystem: "cargo"
     directory: "/"
     schedule:
