@@ -11,9 +11,9 @@ use std::sync::{Arc, Mutex};
 use devwerft_core::care::SystemDirRunner;
 use devwerft_core::flow::{
     Delivery, Flow, FlowEvent, FlowLimits, FlowRequest, ForgeDelivery, GitWorkspace, HarnessAgent,
-    Phase, PhaseState, RoadmapTask, SystemChecker, TaskTracker,
+    LinkedIssue, Phase, PhaseState, RoadmapTask, SystemChecker, TaskTracker,
 };
-use devwerft_core::forge::{AccountStore, UreqClient};
+use devwerft_core::forge::{AccountStore, UreqClient, client_for};
 use devwerft_core::harness::{Autonomy, Tokens};
 use devwerft_core::history::{FlowRecord, FlowStore, FlowSummary, is_valid_id};
 use devwerft_core::models::HarnessEnv;
@@ -21,6 +21,7 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
 use super::blocking;
+use super::care::remote_account;
 use super::forge::{Keyring, accounts_file};
 use super::history::now;
 use super::sessions::ensure_ready;
@@ -121,7 +122,7 @@ pub fn flow_start(
             return Err("Dieser Ablauf läuft schon.".into());
         }
     }
-    if request.goal.trim().is_empty() && request.task.is_none() {
+    if request.goal.trim().is_empty() && request.task.is_none() && request.issue.is_none() {
         return Err("Beschreibe zuerst, was entstehen soll.".into());
     }
     if !request.workdir.is_dir() {
@@ -161,12 +162,17 @@ pub fn flow_start(
         .map_err(|e| e.to_string())?
         .insert(id, Arc::clone(&cancel));
 
+    let issue_title = request
+        .issue
+        .as_ref()
+        .map(|i| format!("#{}: {}", i.number, i.title));
     let sink = match history_id {
         Some(hid) => {
             let store = FlowStore::new(&flows_dir(&app)?);
             let title = title
                 .filter(|t| !t.trim().is_empty())
                 .or_else(|| request.task.clone())
+                .or_else(|| issue_title.clone())
                 .unwrap_or_else(|| request.goal.clone());
             let mut record = FlowRecord::new(&hid, &request, &title, now());
             record.model.clone_from(&profile_model);
@@ -189,7 +195,11 @@ pub fn flow_start(
     // Für Startseite und Seitenleiste: wer arbeitet gerade in welchem Projekt.
     let agents = app.state::<Arc<super::projects::Agents>>().inner().clone();
     let key = format!("flow-{id}");
-    let task = request.task.clone().unwrap_or_else(|| request.goal.clone());
+    let task = request
+        .task
+        .clone()
+        .or(issue_title)
+        .unwrap_or_else(|| request.goal.clone());
     agents.started(key.clone(), "flow", request.workdir.clone(), &task);
     feed.started_flow(id, &task);
 
@@ -290,6 +300,33 @@ pub async fn flow_history_delete(
     blocking(move || FlowStore::new(&dir).delete(&id)).await
 }
 
+/// Offene Issues (ohne Pull Requests) des verbundenen Git-Dienstes.
+#[tauri::command]
+pub async fn flow_open_issues(app: AppHandle, repo: String) -> Result<Vec<LinkedIssue>, String> {
+    let accounts = accounts_file(&app)?;
+    blocking(move || {
+        let (account, token, forge_repo) = remote_account(&accounts, &repo)?;
+        let http = UreqClient::default();
+        let forge = client_for(&account, &token, &http).map_err(|e| e.to_string())?;
+        let issues = forge
+            .list_open_issues(&forge_repo)
+            .map_err(|e| e.to_string())?;
+        Ok::<_, String>(
+            issues
+                .into_iter()
+                .filter(|i| !i.is_pull_request)
+                .map(|i| LinkedIssue {
+                    number: i.number,
+                    title: i.title,
+                    url: i.html_url,
+                    labels: i.labels,
+                })
+                .collect(),
+        )
+    })
+    .await
+}
+
 /// Wohin der Verbrauch des Ablaufs geht (ADR-0018).
 struct Usage<'a> {
     ledger: std::path::PathBuf,
@@ -377,6 +414,7 @@ fn run(
             .publish
             .then_some(&mut delivery as &mut dyn Delivery),
         task: task.as_mut().map(|t| t as &mut dyn TaskTracker),
+        issue: request.issue.as_ref(),
         cancel,
         limits: FlowLimits::default(),
     }
@@ -402,6 +440,7 @@ fn run(
             spent.model.clone().or_else(|| usage.model.clone()),
             spent.cost_usd,
             spent.tokens,
+            Some("flow"),
         );
     }
 }

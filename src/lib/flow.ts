@@ -8,6 +8,13 @@ export type Phase = "prepare" | "plan" | "tests" | "implement" | "review" | "ver
 export type PhaseState = "running" | "done" | "failed" | "skipped";
 export type CheckOutcome = "passed" | "failed" | "unavailable";
 
+export interface LinkedIssue {
+  number: number;
+  title: string;
+  url: string;
+  labels: string[];
+}
+
 export interface FlowRequest {
   harness: HarnessKind;
   workdir: string;
@@ -16,6 +23,13 @@ export interface FlowRequest {
   publish: boolean;
   /** ID einer Roadmap-Aufgabe; dann kommen Ziel und Branch aus der Roadmap. */
   task: string | null;
+  /** Verknüpftes Issue (ADR-0032). */
+  issue: LinkedIssue | null;
+}
+
+/** Branch-Vorschau für ein verknüpftes Issue (wie im Rust-Kern). */
+export function issueLabel(issue: LinkedIssue): string {
+  return `#${issue.number}: ${issue.title}`;
 }
 
 /** Spiegel von devwerft_core::roadmap::NextTask */
@@ -124,6 +138,7 @@ export interface FlowSummary {
   title: string;
   goal: string;
   task: string | null;
+  issue: LinkedIssue | null;
   autonomy: Autonomy;
   publish: boolean;
   started_at: number;
@@ -142,6 +157,7 @@ export const flowApi = {
   list: (project: string) => invoke<FlowSummary[]>("flow_history_list", { project }),
   get: (id: string) => invoke<FlowRecord>("flow_history_get", { id }),
   remove: (id: string) => invoke<void>("flow_history_delete", { id }),
+  openIssues: (repo: string) => invoke<LinkedIssue[]>("flow_open_issues", { repo }),
   attach: (historyId: string, onEvent: Channel<FlowEvent>) =>
     invoke<{ record: FlowRecord; flow_id: number } | null>("flow_attach", { historyId, onEvent }),
 };

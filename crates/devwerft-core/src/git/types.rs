@@ -46,6 +46,39 @@ pub struct CommitInfo {
     pub time: i64,
 }
 
+/// Eine geänderte Datei innerhalb eines Commits.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CommitFile {
+    pub path: String,
+    pub kind: ChangeKind,
+    pub additions: usize,
+    pub deletions: usize,
+}
+
+/// Vollständige Ansicht eines Commits inklusive (begrenztem) Unified Diff.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct CommitDetail {
+    pub id: String,
+    pub summary: String,
+    pub body: String,
+    pub author: String,
+    pub email: String,
+    pub time: i64,
+    pub files: Vec<CommitFile>,
+    pub diff: String,
+    pub truncated: bool,
+}
+
+/// Ein Eintrag aus `git stash list`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StashEntry {
+    pub index: usize,
+    pub reference: String,
+    pub branch: String,
+    pub message: String,
+    pub time: i64,
+}
+
 /// Warum ein Branch zum Aufräumen vorgeschlagen wird.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]

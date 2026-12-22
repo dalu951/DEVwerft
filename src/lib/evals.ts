@@ -3,7 +3,23 @@ import type { HarnessKind } from "$lib/harness";
 import { i18n } from "$lib/i18n/index.svelte";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/evals
-export type TaskId = "plan" | "tdd-red" | "tdd-green" | "build-fix" | "review" | "security" | "rename";
+export type TaskId = "plan" | "tdd-red" | "tdd-green" | "build-fix" | "review" | "security" | "rename" | "handoff";
+
+export interface RubricScores {
+  correctness: number;
+  completeness: number;
+  quality: number;
+  security: number;
+  efficiency: number;
+}
+
+export interface RubricAverages {
+  correctness: number;
+  completeness: number;
+  quality: number;
+  security: number;
+  efficiency: number;
+}
 
 export interface TaskInfo {
   id: TaskId;
@@ -35,6 +51,7 @@ export interface RunResult {
   cost_usd: number | null;
   steps: number;
   failed_steps: number;
+  rubric?: RubricScores | null;
 }
 
 export interface TaskScore {
@@ -53,6 +70,7 @@ export interface ContenderSummary {
   tasks: TaskScore[];
   avg_duration_ms: number;
   cost_usd: number | null;
+  avg_rubric?: RubricAverages | null;
 }
 
 export interface EvalReport {
@@ -88,6 +106,8 @@ export const evals = {
   history: () => invoke<ReportInfo[]>("evals_history"),
   load: (id: string) => invoke<EvalReport>("evals_load", { id }),
   remove: (id: string) => invoke<void>("evals_remove", { id }),
+  exportMarkdown: (id: string) => invoke<string>("evals_export_markdown", { id }),
+  saveMarkdown: (id: string, path: string) => invoke<void>("evals_save_markdown", { id, path }),
   running: () => invoke<boolean>("evals_running"),
   stop: () => invoke<void>("evals_stop"),
   start(plan: EvalPlan, onEvent: (e: EvalEvent) => void): Promise<string> {

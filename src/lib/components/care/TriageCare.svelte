@@ -2,7 +2,7 @@
   import { t } from "$lib/i18n/index.svelte";
   import { triage, type TriageItem, type TriageReport } from "$lib/care";
 
-  let { repo }: { repo: string } = $props();
+  let { repo, onBuildIssue }: { repo: string; onBuildIssue?: (item: TriageItem) => void } = $props();
 
   const filters = ["all", "unlabeled", "stale", "prs"] as const;
   let filter = $state<(typeof filters)[number]>("all");
@@ -139,6 +139,9 @@
             {/if}
           </div>
           <div class="side">
+            {#if !item.issue.is_pull_request && onBuildIssue}
+              <button class="primary" onclick={() => onBuildIssue(item)} disabled={busy}>{t("triage.buildFeature")}</button>
+            {/if}
             {#if item.suggested_labels.length}
               <button class="secondary" onclick={() => applyLabels([item])} disabled={busy} title={t("triage.suggested")}>
                 + {item.suggested_labels.join(", ")}

@@ -9,7 +9,10 @@ use super::client::{Forge, checked_repo};
 use super::error::ForgeError;
 use super::http::HttpClient;
 use super::rest::Rest;
-use super::types::{ForgeRepo, ForgeUser, Issue, NewPullRequest, NewRelease, PrState, PullRequest};
+use super::types::{
+    ForgeRepo, ForgeUser, Issue, MergeMethod, NewIssue, NewPullRequest, NewRelease, PrComment,
+    PrState, PullRequest, PullRequestDetail,
+};
 
 const PAGE_SIZE: u32 = 50;
 
@@ -248,6 +251,80 @@ impl<H: HttpClient> Forge for GitHubLike<'_, H> {
         self.rest
             .get_text(&format!("/repos/{repo}/actions/jobs/{id}/logs"))
     }
+
+    fn get_pull_request_detail(
+        &self,
+        repo: &str,
+        number: u64,
+    ) -> Result<PullRequestDetail, ForgeError> {
+        let repo = checked_repo(repo)?;
+        let raw: RawPull = self.rest.get(&format!("/repos/{repo}/pulls/{number}"))?;
+        let raw_comments: Vec<Value> = self
+            .rest
+            .get(&format!("/repos/{repo}/issues/{number}/comments"))?;
+        let comments = raw_comments
+            .into_iter()
+            .map(|c| PrComment {
+                id: c["id"]
+                    .as_u64()
+                    .map(|n| n.to_string())
+                    .or_else(|| c["id"].as_str().map(String::from))
+                    .unwrap_or_default(),
+                author: c
+                    .pointer("/user/login")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_string(),
+                body: c["body"].as_str().unwrap_or_default().to_string(),
+                created_at: c["created_at"].as_str().unwrap_or_default().to_string(),
+            })
+            .collect();
+        let body = raw.body.clone().unwrap_or_default();
+        let mergeable = raw.mergeable;
+        Ok(PullRequestDetail {
+            pr: raw.into_pull(),
+            body,
+            mergeable,
+            comments,
+        })
+    }
+
+    fn merge_pull_request(
+        &self,
+        repo: &str,
+        number: u64,
+        method: MergeMethod,
+    ) -> Result<(), ForgeError> {
+        let repo = checked_repo(repo)?;
+        let name = match method {
+            MergeMethod::Merge => "merge",
+            MergeMethod::Squash => "squash",
+            MergeMethod::Rebase => "rebase",
+        };
+        let path = format!("/repos/{repo}/pulls/{number}/merge");
+        match self.dialect {
+            Dialect::GitHub => {
+                let _: Value = self.rest.put(&path, &json!({ "merge_method": name }))?;
+            }
+            Dialect::Gitea => {
+                let _: Value = self.rest.post(&path, &json!({ "Do": name }))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn create_issue(&self, repo: &str, issue: &NewIssue) -> Result<Issue, ForgeError> {
+        let repo = checked_repo(repo)?;
+        let mut payload = json!({
+            "title": issue.title,
+            "body": issue.body,
+        });
+        if !issue.labels.is_empty() && matches!(self.dialect, Dialect::GitHub) {
+            payload["labels"] = json!(issue.labels);
+        }
+        let raw: RawIssue = self.rest.post(&format!("/repos/{repo}/issues"), &payload)?;
+        Ok(raw.into_issue())
+    }
 }
 
 impl<H: HttpClient> GitHubLike<'_, H> {
@@ -356,6 +433,10 @@ struct RawLogin {
 struct RawPull {
     number: u64,
     title: String,
+    #[serde(default)]
+    body: Option<String>,
+    #[serde(default)]
+    mergeable: Option<bool>,
     state: String,
     #[serde(default)]
     draft: bool,
