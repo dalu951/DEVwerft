@@ -170,6 +170,9 @@ const darkExtras = EditorView.theme(
 );
 
 export function prefersDark(): boolean {
+  const attr = globalThis.document?.documentElement?.getAttribute("data-theme");
+  if (attr === "dark") return true;
+  if (attr === "light") return false;
   return typeof matchMedia !== "undefined" && matchMedia("(prefers-color-scheme: dark)").matches;
 }
 

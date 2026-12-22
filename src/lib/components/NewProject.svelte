@@ -10,18 +10,26 @@
     type CreatedProject,
     type ProjectKind,
     type PrerequisiteReport,
+    type StarterInfo,
+    type StarterTemplate,
   } from "$lib/project";
+  import { prefs } from "$lib/prefs.svelte";
 
   let {
     onStartSession,
     onCreated,
-  }: { onStartSession: (path: string) => void; onCreated?: (path: string) => void } = $props();
-
-  const PARENT_KEY = "devwerft.projectParent";
+    onOpenSection,
+  }: {
+    onStartSession: (path: string) => void;
+    onCreated?: (path: string) => void;
+    onOpenSection?: (path: string, section: "Dateien" | "Roadmap") => void;
+  } = $props();
 
   let kind = $state<ProjectKind>("app");
+  let starter = $state<StarterTemplate>("blank");
+  let starters = $state<StarterInfo[]>([]);
   let name = $state("");
-  let parent = $state(globalThis.localStorage?.getItem(PARENT_KEY) ?? "");
+  let parent = $state(prefs.projectParent);
   let report = $state<PrerequisiteReport | null>(null);
   let hasClaude = $state<boolean | null>(null);
   let checking = $state(false);
@@ -40,6 +48,8 @@
       parent.trim() !== "" &&
       (kind === "app" || (report !== null && !gitMissing)),
   );
+
+  project.starters().then((list) => (starters = list)).catch(() => {});
 
   $effect(() => {
     if (!parent) project.defaultParent().then((p) => (parent ||= p ?? ""));
@@ -85,10 +95,10 @@
     creating = true;
     error = null;
     try {
-      created = await project.create(kind, parent, name);
+      created = await project.create(kind, parent, name, kind === "app" ? starter : "blank");
       // Gleich in die Projektliste aufnehmen und wählen (ADR-0016).
       onCreated?.(created.path);
-      globalThis.localStorage?.setItem(PARENT_KEY, parent);
+      prefs.setProjectParent(parent);
     } catch (err) {
       error = String(err);
     } finally {
@@ -124,8 +134,12 @@
     {#if created.kind === "game"}
       <p class="hint">{t("newProject.gameHint")}</p>
     {/if}
-    <div class="actions">
+    <div class="actions wrap">
       <button class="ui-btn" onclick={again}>{t("newProject.another")}</button>
+      {#if onOpenSection}
+        <button class="ui-btn" onclick={() => onOpenSection(created!.path, "Dateien")}>{t("newProject.openFiles")}</button>
+        <button class="ui-btn" onclick={() => onOpenSection(created!.path, "Roadmap")}>{t("newProject.openRoadmap")}</button>
+      {/if}
       <button class="ui-btn primary" onclick={() => onStartSession(created!.path)}>{t("newProject.firstSession")}</button>
     </div>
   </section>
@@ -156,6 +170,32 @@
         </button>
       {/each}
     </div>
+
+    {#if kind === "app" && starters.length > 0}
+      <div class="field" role="radiogroup" aria-label={t("newProject.starter")}>
+        <span class="label">{t("newProject.starter")}</span>
+        <span class="ui-muted small">{t("newProject.starterHint")}</span>
+        <div class="starter-grid">
+          {#each starters as s (s.id)}
+            <button
+              type="button"
+              role="radio"
+              aria-checked={starter === s.id}
+              class="starter-card"
+              class:selected={starter === s.id}
+              onclick={() => (starter = s.id)}
+            >
+              <div class="starter-top">
+                <strong>{s.label}</strong>
+                <span class="ui-badge ui-neutral">{s.stack}</span>
+              </div>
+              <span class="ui-muted small">{s.summary}</span>
+              <span class="ui-muted tiny">{t("newProject.starterFiles", { files: s.files.join(", ") })}</span>
+            </button>
+          {/each}
+        </div>
+      </div>
+    {/if}
 
     <div class="field">
       <span class="label">{t("newProject.location")}</span>
@@ -232,24 +272,31 @@
   h1 { font-size: 22px; margin: 0; }
   .intro { margin: 4px 0 16px; }
   .banner { display: block; padding: 10px 14px; border-radius: 8px; margin: 0 0 12px; white-space: pre-wrap; }
-  .form-card, .done { max-width: 620px; display: flex; flex-direction: column; gap: 20px; }
+  .form-card, .done { max-width: 720px; display: flex; flex-direction: column; gap: 20px; }
   .field { display: flex; flex-direction: column; gap: 8px; }
   .label { font-weight: 500; }
   .field-error { color: #b91c1c; font-size: 12px; }
   .small { font-size: 12px; }
+  .tiny { font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   .option {
     all: unset; box-sizing: border-box; display: flex; gap: 14px; align-items: flex-start; padding: 14px 16px;
     border: 1px solid #e4e4e7; border-radius: 10px; cursor: pointer;
   }
-  .option:hover { border-color: #a1a1aa; }
-  .option.selected { border-color: #18181b; box-shadow: 0 0 0 1px #18181b; }
-  .option:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
+  .option:hover, .starter-card:hover { border-color: #a1a1aa; }
+  .option.selected, .starter-card.selected { border-color: #18181b; box-shadow: 0 0 0 1px #18181b; }
+  .option:focus-visible, .starter-card:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
   .option-icon {
     flex: none; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center;
     background: #f4f4f5; font-size: 16px;
   }
   .selected .option-icon { background: #18181b; color: #fff; }
   .option-text { display: flex; flex-direction: column; gap: 2px; }
+  .starter-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }
+  .starter-card {
+    all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px;
+    border: 1px solid #e4e4e7; border-radius: 10px; cursor: pointer;
+  }
+  .starter-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .pick { display: flex; gap: 8px; }
   .grow { flex: 1; min-width: 0; }
   .prereqs { border: 1px solid #e4e4e7; border-radius: 10px; padding: 0 14px; }
@@ -267,6 +314,7 @@
   .hints { margin: 0; padding-left: 18px; font-size: 13px; }
   .note { margin: 0; padding: 10px 12px; border-radius: 8px; font-size: 13px; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .actions.wrap { flex-wrap: wrap; }
   .done { align-items: center; text-align: center; padding: 32px; }
   .done h2 { margin: 0; font-size: 18px; }
   .done .actions { justify-content: center; }
@@ -277,10 +325,27 @@
   .path { margin: -12px 0 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; word-break: break-all; }
   .hint { margin: 0; max-width: 460px; }
   @media (prefers-color-scheme: dark) {
-    .option, .prereqs { border-color: #27272a; }
-    .option.selected { border-color: #fafafa; box-shadow: 0 0 0 1px #fafafa; }
+    .option, .starter-card, .prereqs { border-color: #27272a; }
+    .option.selected, .starter-card.selected { border-color: #fafafa; box-shadow: 0 0 0 1px #fafafa; }
     .option-icon { background: #27272a; }
     .selected .option-icon { background: #fafafa; color: #09090b; }
     .prereq { border-color: #27272a; }
   }
+  :global(:root[data-theme="dark"]) .option,
+  :global(:root[data-theme="dark"]) .starter-card,
+  :global(:root[data-theme="dark"]) .prereqs { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .option.selected,
+  :global(:root[data-theme="dark"]) .starter-card.selected { border-color: #fafafa; box-shadow: 0 0 0 1px #fafafa; }
+  :global(:root[data-theme="dark"]) .option-icon { background: #27272a; }
+  :global(:root[data-theme="dark"]) .selected .option-icon { background: #fafafa; color: #09090b; }
+  :global(:root[data-theme="dark"]) .prereq { border-color: #27272a; }
+
+  :global(:root[data-theme="light"]) .option,
+  :global(:root[data-theme="light"]) .starter-card,
+  :global(:root[data-theme="light"]) .prereqs { border-color: #e4e4e7; }
+  :global(:root[data-theme="light"]) .option.selected,
+  :global(:root[data-theme="light"]) .starter-card.selected { border-color: #18181b; box-shadow: 0 0 0 1px #18181b; }
+  :global(:root[data-theme="light"]) .option-icon { background: #f4f4f5; color: #18181b; }
+  :global(:root[data-theme="light"]) .selected .option-icon { background: #18181b; color: #fff; }
+  :global(:root[data-theme="light"]) .prereq { border-color: #f4f4f5; }
 </style>

@@ -19,3 +19,14 @@
   .ui-btn.primary { background: #fafafa; color: #09090b; border-color: #fafafa; }
   .ui-neutral { background: #27272a; color: #d4d4d8; }
 }
+:root[data-theme="dark"] .ui-card,
+:root[data-theme="dark"] .ui-input,
+:root[data-theme="dark"] .ui-btn { background: #18181b; border-color: #27272a; color: #fafafa; }
+:root[data-theme="dark"] .ui-btn.primary { background: #fafafa; color: #09090b; border-color: #fafafa; }
+:root[data-theme="dark"] .ui-neutral { background: #27272a; color: #d4d4d8; }
+
+:root[data-theme="light"] .ui-card,
+:root[data-theme="light"] .ui-input,
+:root[data-theme="light"] .ui-btn { background: #fff; border-color: #e4e4e7; color: #18181b; }
+:root[data-theme="light"] .ui-btn.primary { background: #18181b; color: #fff; border-color: #18181b; }
+:root[data-theme="light"] .ui-neutral { background: #f4f4f5; color: #52525b; }

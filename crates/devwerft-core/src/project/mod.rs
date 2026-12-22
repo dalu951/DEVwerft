@@ -6,6 +6,7 @@ mod create;
 mod overview;
 mod prereq;
 mod registry;
+mod templates;
 
 pub use create::{
     CreateError, CreatedProject, NewProject, ProjectKind, Template, create_project, project_kind,
@@ -22,3 +23,4 @@ pub use prereq::{
 pub use registry::{
     ProjectEntry, ProjectList, ProjectRegistry, ProjectView, Projects, RegistryError, belongs_to,
 };
+pub use templates::{StarterInfo, StarterTemplate, package_slug, starter_infos, write_starter};
