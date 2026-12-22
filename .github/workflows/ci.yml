@@ -49,7 +49,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run check
-      - run: npm test
+      - run: npm run lint
+      - run: npm run coverage
       - run: npm audit --omit=dev
       - name: Secret-Grep
         run: |

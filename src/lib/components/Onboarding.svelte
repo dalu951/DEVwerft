@@ -114,7 +114,7 @@
   <div class="dialog ui-card" role="dialog" aria-modal="true" aria-label={t("onboarding.label")} bind:this={dialog}>
     <div class="top">
       <div class="dots" aria-label={t("onboarding.step", { n: stepIndex + 1, total: STEPS.length })}>
-        {#each STEPS as s, i}<span class:on={i <= stepIndex}></span>{/each}
+        {#each STEPS as s, i (s)}<span class:on={i <= stepIndex}></span>{/each}
       </div>
       {#if onboarding.step !== "done"}
         <button class="link" onclick={() => onboarding.finish()}>{t("onboarding.skip")}</button>

@@ -27,6 +27,12 @@ export default defineConfig(() => ({
   // (crates/…/evals/fixtures) bringen eigene node:test-Dateien mit.
   test: {
     include: ["src/**/*.{test,spec}.{js,ts}", "scripts/**/*.{test,spec}.{js,mjs,ts}"],
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "json-summary"],
+      include: ["src/lib/**/*.ts"],
+      exclude: ["src/lib/**/*.test.ts", "src/lib/i18n/messages/**"],
+    },
   },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`

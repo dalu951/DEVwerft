@@ -1,0 +1,9 @@
+.agents
+.svelte-kit
+build
+coverage
+crates
+mobile/src-tauri
+node_modules
+package-lock.json
+src-tauri

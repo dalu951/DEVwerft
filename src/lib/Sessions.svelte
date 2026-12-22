@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { formatNumber, t } from "$lib/i18n/index.svelte";
+  import { t } from "$lib/i18n/index.svelte";
   import { Channel, invoke } from "@tauri-apps/api/core";
   import {
     agentNames,
