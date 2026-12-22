@@ -19,6 +19,7 @@ pub mod project;
 pub mod projects;
 pub mod review;
 pub mod roadmap;
+pub mod security_watch;
 pub mod sessions;
 pub mod setup;
 pub mod skills;

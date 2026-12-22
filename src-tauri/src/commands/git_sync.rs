@@ -170,3 +170,15 @@ pub async fn git_rename_remote(repo: String, name: String, new_name: String) -> 
 pub async fn git_remove_remote(repo: String, name: String) -> Result<(), String> {
     blocking(move || open(&repo)?.remove_remote(&name).map_err(|e| e.to_string())).await
 }
+
+#[tauri::command]
+pub async fn git_conflict_brief(repo: String) -> Result<String, String> {
+    blocking(move || {
+        let state = open(&repo)?.sync_state().map_err(|e| e.to_string())?;
+        Ok::<_, String>(devwerft_core::git::conflict_agent_brief(
+            &state.conflicts,
+            state.operation,
+        ))
+    })
+    .await
+}

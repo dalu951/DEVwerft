@@ -810,6 +810,36 @@ pub fn parse_conflicts(text: &str) -> Vec<Segment> {
     segments
 }
 
+/// Erstellt einen sicheren Auftrag für einen Agenten zur Konfliktlösung im Projektordner.
+pub fn conflict_agent_brief(conflicts: &[String], operation: Operation) -> String {
+    let op = match operation {
+        Operation::Merge => "Merge",
+        Operation::Rebase => "Rebase",
+        Operation::CherryPick => "Cherry-Pick",
+        Operation::Revert => "Revert",
+        _ => "Git-Vorgang",
+    };
+    let files = if conflicts.is_empty() {
+        "- (keine Konfliktdateien gemeldet)".to_string()
+    } else {
+        conflicts
+            .iter()
+            .map(|f| format!("- {f}"))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    format!(
+        "A {op} is currently paused with conflicts in this repository.\n\
+         Resolve the conflicts in these files carefully while preserving the intent of both sides:\n\
+         {files}\n\n\
+         Rules:\n\
+         - Inspect each conflict marker (`<<<<<<<`, `=======`, `>>>>>>>`) and resolve it cleanly.\n\
+         - Run the project's tests/checks after resolving to verify nothing broke.\n\
+         - Stage the resolved files (`git add <file>`).\n\
+         - Do NOT run `git push`, `git reset --hard`, or abort the {op}. Stop after staging and summarize the resolution in German."
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
