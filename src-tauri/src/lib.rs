@@ -5,7 +5,7 @@ use tauri::Manager;
 use commands::{
     autopilot, care, ecc, evals, files, flow, forge, git, git_sync, history, hunks, ideas, learn,
     link, mcp, models, parallel, project, projects, review, roadmap, security_watch, sessions,
-    setup, skills,
+    setup, skills, terminal,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -18,11 +18,13 @@ pub fn run() {
             autopilot::show_main(app);
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--hidden"]),
         ))
+        .manage(terminal::Terminals::default())
         .manage(autopilot::Autopilot::default())
         .manage(security_watch::SecurityWatch::default())
         .manage(sessions::Sessions::new(std::sync::Arc::clone(&processes)))
@@ -250,6 +252,15 @@ pub fn run() {
             projects::project_overview,
             projects::project_remote,
             projects::agents_running,
+            terminal::terminal_scripts,
+            terminal::terminal_list,
+            terminal::terminal_open,
+            terminal::terminal_attach,
+            terminal::terminal_write,
+            terminal::terminal_resize,
+            terminal::terminal_stop,
+            terminal::terminal_close,
+            terminal::preview_open_browser,
             commands::ciwatch::ci_watch_overview,
             commands::ciwatch::ci_watch_settings_save,
             commands::ciwatch::ci_watch_check,

@@ -16,6 +16,7 @@
   import Sessions from "$lib/Sessions.svelte";
   import Setup from "$lib/Setup.svelte";
   import SkillBrowser from "$lib/SkillBrowser.svelte";
+  import TerminalView from "$lib/components/TerminalView.svelte";
   import { editors } from "$lib/files.svelte";
   import { belongsTo, projectApi, workspace, type RunningAgent } from "$lib/projects.svelte";
   import CommandPalette from "$lib/components/CommandPalette.svelte";
@@ -29,7 +30,7 @@
   import { theme, type ThemeMode } from "$lib/theme.svelte";
 
   // Bereiche, die auf dem gewählten Projekt arbeiten, und solche für alle Projekte.
-  const projectSections = ["Übersicht", "Sitzungen", "Prüfen", "Dateien", "Roadmap", "Ideen", "Git", "Repo-Pflege", "Gelernt"] as const;
+  const projectSections = ["Übersicht", "Sitzungen", "Prüfen", "Dateien", "Roadmap", "Ideen", "Git", "Terminal", "Repo-Pflege", "Gelernt"] as const;
   const globalSections = ["Neues Projekt", "Skills", "MCP-Server", "Dienste", "Modelle", "Handy", "Einrichtung"] as const;
   type Section = (typeof projectSections)[number] | (typeof globalSections)[number];
   const needsProject = (s: Section) => (projectSections as readonly string[]).includes(s);
@@ -41,6 +42,7 @@
     Roadmap: "nav.roadmap",
     Ideen: "nav.ideas",
     Git: "nav.git",
+    Terminal: "nav.terminal",
     "Repo-Pflege": "nav.care",
     Gelernt: "nav.learned",
     "Neues Projekt": "nav.newProject",
@@ -239,6 +241,8 @@
           <IdeasView repo={project.path} onNavigate={(s) => (active = s)} />
         {:else if active === "Git"}
           <GitView repo={project.path} onNavigate={(s) => (active = s)} />
+        {:else if active === "Terminal"}
+          <TerminalView repo={project.path} />
         {:else if active === "Repo-Pflege"}
           <CareView
             repo={project.path}

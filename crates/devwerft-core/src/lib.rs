@@ -17,3 +17,4 @@ pub mod models;
 pub mod project;
 pub mod review;
 pub mod roadmap;
+pub mod terminal;
