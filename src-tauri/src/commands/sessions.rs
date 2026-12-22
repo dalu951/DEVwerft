@@ -157,6 +157,7 @@ pub async fn session_start(
                 model.clone(),
                 *cost_usd,
                 *tokens,
+                Some("session"),
             );
         }
         match &live {
