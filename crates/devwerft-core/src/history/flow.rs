@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::{HistoryError, SessionStatus, is_valid_id};
-use crate::flow::{FlowEvent, FlowRequest};
+use crate::flow::{FlowEvent, FlowRequest, LinkedIssue};
 use crate::harness::{Autonomy, HarnessKind, Tokens};
 
 /// Längster Titel in der Liste.
@@ -39,6 +39,9 @@ pub struct FlowRecord {
     pub goal: String,
     /// ID der Roadmap-Aufgabe, falls der Ablauf eine bearbeitet.
     pub task: Option<String>,
+    /// Verknüpftes Issue (ADR-0032), falls der Ablauf eines bearbeitet.
+    #[serde(default)]
+    pub issue: Option<LinkedIssue>,
     pub autonomy: Autonomy,
     pub publish: bool,
     /// Unix-Zeit in Sekunden.
@@ -61,6 +64,8 @@ pub struct FlowSummary {
     pub title: String,
     pub goal: String,
     pub task: Option<String>,
+    #[serde(default)]
+    pub issue: Option<LinkedIssue>,
     pub autonomy: Autonomy,
     pub publish: bool,
     pub started_at: i64,
@@ -84,6 +89,7 @@ impl FlowRecord {
             title: crate::harness::shorten(title.trim(), MAX_TITLE),
             goal: request.goal.clone(),
             task: request.task.clone(),
+            issue: request.issue.clone(),
             autonomy: request.autonomy,
             publish: request.publish,
             started_at: now,
@@ -156,6 +162,7 @@ impl FlowRecord {
             title: self.title.clone(),
             goal: self.goal.clone(),
             task: self.task.clone(),
+            issue: self.issue.clone(),
             autonomy: self.autonomy,
             publish: self.publish,
             started_at: self.started_at,
