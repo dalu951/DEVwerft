@@ -59,6 +59,18 @@ impl<'a, H: HttpClient> Rest<'a, H> {
         self.send(Method::Put, path, Some(body))
     }
 
+    /// POST mit eigenem Inhaltstyp, z. B. `application/json-patch+json` bei Azure DevOps.
+    pub(crate) fn post_as<B: Serialize, T: DeserializeOwned>(
+        &self,
+        path: &str,
+        body: &B,
+        content_type: &str,
+    ) -> Result<T, ForgeError> {
+        let body =
+            serde_json::to_string(body).map_err(|e| ForgeError::InvalidConfig(e.to_string()))?;
+        self.send_as(Method::Post, path, Some(body), content_type)
+    }
+
     /// PATCH mit eigenem Inhaltstyp, z. B. `application/json-patch+json` bei Azure DevOps.
     pub(crate) fn patch_as<B: Serialize, T: DeserializeOwned>(
         &self,

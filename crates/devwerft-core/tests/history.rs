@@ -229,6 +229,7 @@ fn usage(
             input: tokens,
             output: tokens / 10,
         }),
+        kind: None,
     }
 }
 
@@ -356,4 +357,98 @@ fn rueckfragen_bleiben_im_verlauf_mit_antwort() {
     let json = serde_json::to_string(&record).unwrap();
     let back: SessionRecord = serde_json::from_str(&json).unwrap();
     assert_eq!(back.entries, record.entries);
+}
+
+#[test]
+fn tagesverlauf_aufgabenarten_und_sicherer_csv_export() {
+    let dir = tempfile::tempdir().unwrap();
+    let ledger = UsageLedger::new(&dir.path().join("usage.jsonl"));
+    // 2024-02-29T12:00:00Z (Schaltjahr) = 1709208000
+    let mut leap = usage(
+        1_709_208_000,
+        "=SUM(A1:A2)",
+        HarnessKind::Claude,
+        Some("opus"),
+        Some(1.25),
+        1000,
+    );
+    leap.kind = Some("session".into());
+    ledger.record(&leap).unwrap();
+
+    // 2024-03-01T01:00:00Z = 1709254800
+    let mut next = usage(
+        1_709_254_800,
+        "/proj/with,comma",
+        HarnessKind::Codex,
+        None,
+        Some(0.75),
+        500,
+    );
+    next.kind = Some("flow".into());
+    ledger.record(&next).unwrap();
+
+    // Alt-Zeile ohne Feld `kind` muss lesbar bleiben.
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(dir.path().join("usage.jsonl"))
+        .and_then(|mut f| {
+            std::io::Write::write_all(
+                &mut f,
+                br#"{"at":1709254800,"project":"/legacy","harness":"qwen","model":null,"cost_usd":null,"tokens":null}"#,
+            )
+            .and_then(|()| std::io::Write::write_all(&mut f, b"\n"))
+        })
+        .unwrap();
+
+    let summary = ledger.summary(None, None);
+    assert_eq!(summary.daily.len(), 2);
+    assert_eq!(summary.daily[0].date, "2024-02-29");
+    assert_eq!(summary.daily[1].date, "2024-03-01");
+    assert_eq!(summary.daily[1].totals.runs, 2);
+    assert_eq!(summary.by_kind.len(), 3);
+
+    let csv = ledger.export_csv(None, None);
+    assert!(csv.starts_with(
+        "date,timestamp,project,harness,model,kind,cost_usd,input_tokens,output_tokens\n"
+    ));
+    assert!(
+        csv.contains("'=SUM(A1:A2)"),
+        "Formelzeichen muss neutralisiert werden: {csv}"
+    );
+    assert!(
+        csv.contains("\"/proj/with,comma\""),
+        "Komma muss gequotet werden: {csv}"
+    );
+}
+
+#[test]
+fn budget_stufen_speichern_und_validieren() {
+    use devwerft_core::history::{BudgetConfig, BudgetLevel, BudgetStore, evaluate_budget};
+    let dir = tempfile::tempdir().unwrap();
+    let store = BudgetStore::new(&dir.path().join("budget.json"));
+    assert_eq!(store.load().warn_percent, 80);
+
+    let ok = evaluate_budget(10.0, 50.0, 80).unwrap();
+    assert_eq!(ok.level, BudgetLevel::Ok);
+    let warn = evaluate_budget(40.0, 50.0, 80).unwrap();
+    assert_eq!(warn.level, BudgetLevel::Warn);
+    let over = evaluate_budget(55.0, 50.0, 80).unwrap();
+    assert_eq!(over.level, BudgetLevel::Exceeded);
+    assert!(evaluate_budget(1.0, 0.0, 80).is_none());
+
+    let mut cfg = BudgetConfig {
+        monthly_usd: Some(-5.0),
+        ..Default::default()
+    };
+    assert!(store.save(&cfg).is_err());
+    cfg.monthly_usd = Some(f64::NAN);
+    assert!(store.save(&cfg).is_err());
+    cfg.monthly_usd = Some(25.0);
+    cfg.warn_percent = 0;
+    assert!(store.save(&cfg).is_err());
+
+    cfg.warn_percent = 75;
+    cfg.per_project_usd.insert("/proj".into(), 10.0);
+    store.save(&cfg).unwrap();
+    assert_eq!(store.load(), cfg);
 }

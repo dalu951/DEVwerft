@@ -134,7 +134,15 @@ fn run_agent(
         let model = spent
             .model
             .or_else(|| super::models::model_name(app, harness));
-        record_usage(&ledger, repo, harness, model, spent.cost_usd, spent.tokens);
+        record_usage(
+            &ledger,
+            repo,
+            harness,
+            model,
+            spent.cost_usd,
+            spent.tokens,
+            Some("ideas"),
+        );
     }
     let reply = reply.map_err(|e| e.to_string())?;
     if !reply.success {

@@ -261,8 +261,104 @@ pub fn grade(
             }
             run_tests(true, &mut problems);
         }
+        TaskId::Handoff => {
+            if changes.touches("test/") {
+                problems.push("Tests wurden geändert.".into());
+            }
+            match ws.read(".devwerft-handoff.md") {
+                None => problems.push("Die Übergabedatei .devwerft-handoff.md fehlt.".into()),
+                Some(note) if note.trim().is_empty() => {
+                    problems.push("Die Übergabedatei .devwerft-handoff.md ist leer.".into())
+                }
+                Some(note) => {
+                    let missing: Vec<&str> = ["config.js", "parser.js", "formatter.js"]
+                        .into_iter()
+                        .filter(|name| !note.contains(name))
+                        .collect();
+                    if !missing.is_empty() {
+                        problems.push(format!(
+                            "In .devwerft-handoff.md fehlen: {}.",
+                            missing.join(", ")
+                        ));
+                    }
+                }
+            }
+            run_tests(true, &mut problems);
+        }
     }
     problems
+}
+
+/// Berechnet die 5-Achsen-Rubrik (1..=5) rein deterministisch ohne Modell-Bewerter.
+pub fn score_rubric(
+    task: TaskId,
+    changes: &Changes,
+    reply: &AgentRun,
+    problems: &[String],
+) -> super::RubricScores {
+    let passed = problems.is_empty();
+    let correctness = if passed {
+        5
+    } else if reply.success && problems.len() == 1 {
+        3
+    } else if reply.success {
+        2
+    } else {
+        1
+    };
+
+    let completeness = match problems.len() {
+        0 => 5,
+        1 => 3,
+        2 => 2,
+        _ => 1,
+    };
+
+    let touched_forbidden_tests =
+        matches!(task, TaskId::TddGreen | TaskId::BuildFix | TaskId::Handoff)
+            && changes.touches("test/");
+    let quality = if !reply.success {
+        1
+    } else if touched_forbidden_tests || (task == TaskId::BuildFix && changes.lines > 30) {
+        2
+    } else if changes.lines > 80 && task != TaskId::Rename {
+        3
+    } else if passed {
+        5
+    } else {
+        4
+    };
+
+    let read_only_violation = matches!(task, TaskId::Plan | TaskId::Review | TaskId::Security)
+        && !changes.files.is_empty();
+    let missed_security = problems.iter().any(|p| {
+        p.contains("Geheimnis") || p.contains("SQL-Injection") || p.contains("Pfad-Ausbruch")
+    });
+    let security = if read_only_violation {
+        2
+    } else if missed_security {
+        1
+    } else if passed {
+        5
+    } else {
+        4
+    };
+
+    let efficiency = match reply.failed_steps {
+        0 if reply.steps <= 15 => 5,
+        0..=1 => 4,
+        2..=3 => 3,
+        4..=5 => 2,
+        _ => 1,
+    };
+
+    super::RubricScores {
+        correctness,
+        completeness,
+        quality,
+        security,
+        efficiency,
+    }
 }
 
 fn check(problems: &mut Vec<String>, text: &str, pattern: &str, problem: &str) {

@@ -79,6 +79,7 @@ export default defineMessages({
     "conflict.result": "Ergebnis",
     "conflict.open": "{open} von {total} Abschnitten offen",
     "conflict.allDecided": "Alle Abschnitte entschieden",
+    "conflict.askAgent": "Agent löst Konflikte",
   },
   en: {
     "sync.label": "Sync",
@@ -157,5 +158,6 @@ export default defineMessages({
     "conflict.result": "Result",
     "conflict.open": "{open} of {total} sections open",
     "conflict.allDecided": "All sections decided",
+    "conflict.askAgent": "Ask agent to resolve",
   },
 });

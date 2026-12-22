@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { save } from "@tauri-apps/plugin-dialog";
   import type { HarnessInfo, HarnessKind } from "$lib/harness";
   import { t, type MessageKey } from "$lib/i18n/index.svelte";
   import { harnessApis, harnessLabels, type ModelProfile } from "$lib/models";
@@ -14,6 +15,7 @@
     type EvalEvent,
     type EvalReport,
     type ReportInfo,
+    type RubricAverages,
     type RunResult,
     type TaskId,
     type TaskInfo,
@@ -36,6 +38,7 @@
   let attempts = $state(3);
   let history = $state<ReportInfo[]>([]);
   let error = $state<string | null>(null);
+  let notice = $state<string | null>(null);
 
   // Laufender oder geöffneter Vergleich
   let running = $state(false);
@@ -239,6 +242,61 @@
     }
   }
 
+  function rubricOf(c: number): RubricAverages | null {
+    const saved = report?.summary.find((s) => s.contender === c)?.avg_rubric;
+    if (saved) return saved;
+    const items = results.filter((r) => r.contender === c && r.rubric).map((r) => r.rubric!);
+    if (!items.length) return null;
+    const avg = (pick: (r: (typeof items)[number]) => number) => items.reduce((sum, r) => sum + pick(r), 0) / items.length;
+    return {
+      correctness: avg((r) => r.correctness),
+      completeness: avg((r) => r.completeness),
+      quality: avg((r) => r.quality),
+      security: avg((r) => r.security),
+      efficiency: avg((r) => r.efficiency),
+    };
+  }
+
+  function formatRubric(r: RubricAverages): string {
+    return t("evals.rubricLine", {
+      k: r.correctness.toFixed(1),
+      v: r.completeness.toFixed(1),
+      q: r.quality.toFixed(1),
+      s: r.security.toFixed(1),
+      e: r.efficiency.toFixed(1),
+    });
+  }
+
+  async function copyMarkdown() {
+    if (!report) return;
+    error = null;
+    notice = null;
+    try {
+      const md = await evals.exportMarkdown(report.id);
+      await navigator.clipboard.writeText(md);
+      notice = t("evals.copiedMarkdown");
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
+  async function saveMarkdown() {
+    if (!report) return;
+    error = null;
+    notice = null;
+    try {
+      const path = await save({
+        defaultPath: `eval-${report.id}.md`,
+        filters: [{ name: "Markdown", extensions: ["md"] }],
+      });
+      if (!path) return;
+      await evals.saveMarkdown(report.id, path);
+      notice = t("evals.savedMarkdown", { path });
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
   async function refreshHistory() {
     history = await evals.history().catch(() => []);
     if (elsewhere) elsewhere = await evals.running().catch(() => false);
@@ -274,6 +332,7 @@
   </p>
 
   {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+  {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
   <fieldset disabled={running}>
     <legend>{t("evals.contenders")}</legend>
@@ -353,11 +412,17 @@
 
 {#if current && (results.length || report)}
   <section class="card result" aria-label={t("evals.result")}>
-    <div class="row" style="justify-content: space-between">
+    <div class="row" style="justify-content: space-between; flex-wrap: wrap; gap: 8px">
       <h3>
         {#if running}{t("evals.interim")}{:else if report}{t("evals.resultFrom", { date: formatDate(report.created_at) })}{/if}
       </h3>
-      {#if report?.cancelled}<span class="badge needs-setup">{t("evals.cancelled")}</span>{/if}
+      <div class="row" style="gap: 6px; flex-wrap: wrap">
+        {#if report?.cancelled}<span class="badge needs-setup">{t("evals.cancelled")}</span>{/if}
+        {#if report && !running}
+          <button class="secondary" onclick={copyMarkdown}>{t("evals.copyMarkdown")}</button>
+          <button class="secondary" onclick={saveMarkdown}>{t("evals.saveMarkdown")}</button>
+        {/if}
+      </div>
     </div>
     <div class="scroll">
       <table class="matrix">
@@ -398,6 +463,15 @@
               <td><strong>{sum.runs ? percent(sum.score) : "–"}</strong></td>
             {/each}
           </tr>
+          {#if current.contenders.some((_, i) => rubricOf(i) !== null)}
+            <tr>
+              <th scope="row" title={t("evals.rubricHint")}>{t("evals.rubric")}</th>
+              {#each current.contenders as _, i (i)}
+                {@const rub = rubricOf(i)}
+                <td class="small mono" title={t("evals.rubricHint")}>{rub ? formatRubric(rub) : "–"}</td>
+              {/each}
+            </tr>
+          {/if}
           <tr>
             <th scope="row">{t("evals.avgDuration")}</th>
             {#each current.contenders as _, i (i)}

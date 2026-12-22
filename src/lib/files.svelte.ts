@@ -1,7 +1,34 @@
 import type { EditorState, Text } from "@codemirror/state";
-import { relativeTo } from "./files";
+import { normalizeEditorPrefs, relativeTo, type EditorPrefs } from "./files";
 
 export * from "./files";
+
+const PREFS_KEY = "devwerft.editor";
+
+function loadEditorPrefs(): EditorPrefs {
+  try {
+    const raw = globalThis.localStorage?.getItem(PREFS_KEY);
+    if (!raw) return normalizeEditorPrefs({});
+    return normalizeEditorPrefs(JSON.parse(raw) as Partial<EditorPrefs>);
+  } catch {
+    return normalizeEditorPrefs({});
+  }
+}
+
+class EditorPrefsStore {
+  value = $state<EditorPrefs>(loadEditorPrefs());
+
+  update(patch: Partial<EditorPrefs>) {
+    this.value = normalizeEditorPrefs({ ...this.value, ...patch });
+    try {
+      globalThis.localStorage?.setItem(PREFS_KEY, JSON.stringify(this.value));
+    } catch {
+      // Speicher voll oder gesperrt: nur im Arbeitsspeicher behalten.
+    }
+  }
+}
+
+export const editorPrefs = new EditorPrefsStore();
 
 /** Ein geöffneter Tab. `state` hält Text, Auswahl und Rückgängig-Verlauf von CodeMirror. */
 export interface Tab {

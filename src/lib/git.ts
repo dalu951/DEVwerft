@@ -31,6 +31,40 @@ export interface CommitInfo {
   time: number;
 }
 
+export interface CommitFile {
+  path: string;
+  kind: ChangeKind;
+  additions: number;
+  deletions: number;
+}
+
+export interface CommitDetail {
+  id: string;
+  summary: string;
+  body: string;
+  author: string;
+  email: string;
+  time: number;
+  files: CommitFile[];
+  diff: string;
+  truncated: boolean;
+}
+
+export interface StashEntry {
+  index: number;
+  reference: string;
+  branch: string;
+  message: string;
+  time: number;
+}
+
+export function diffLineClass(line: string): string {
+  if (line.startsWith("@@")) return "hunk";
+  if (line.startsWith("+") && !line.startsWith("+++")) return "add";
+  if (line.startsWith("-") && !line.startsWith("---")) return "del";
+  return "";
+}
+
 export const kindLabel = labels<ChangeKind>("change");
 
 export const git = {
@@ -41,6 +75,15 @@ export const git = {
   stage: (repo: string, files: string[]) => invoke<void>("git_stage", { repo, files }),
   unstage: (repo: string, files: string[]) => invoke<void>("git_unstage", { repo, files }),
   commit: (repo: string, message: string) => invoke<string>("git_commit", { repo, message }),
+  amend: (repo: string, message: string) => invoke<string>("git_amend", { repo, message }),
+  discard: (repo: string, file: string) => invoke<void>("git_discard", { repo, file }),
+  commitDetail: (repo: string, sha: string) => invoke<CommitDetail>("git_commit_detail", { repo, sha }),
+  stashList: (repo: string) => invoke<StashEntry[]>("git_stash_list", { repo }),
+  stashSave: (repo: string, message: string | null, includeUntracked: boolean) =>
+    invoke<void>("git_stash_save", { repo, message, includeUntracked }),
+  stashApply: (repo: string, index: number) => invoke<void>("git_stash_apply", { repo, index }),
+  stashPop: (repo: string, index: number) => invoke<void>("git_stash_pop", { repo, index }),
+  stashDrop: (repo: string, index: number) => invoke<void>("git_stash_drop", { repo, index }),
   log: (repo: string, limit = 30) => invoke<CommitInfo[]>("git_log", { repo, limit }),
   branches: (repo: string) => invoke<BranchInfo[]>("git_branches", { repo }),
   createBranch: (repo: string, name: string, checkout = true) =>
@@ -112,6 +155,7 @@ export const sync = {
     invoke<void>("git_resolve_conflict", { repo, path, content }),
   resolveSide: (repo: string, path: string, theirs: boolean) =>
     invoke<void>("git_resolve_side", { repo, path, theirs }),
+  conflictBrief: (repo: string) => invoke<string>("git_conflict_brief", { repo }),
   remotes: (repo: string) => invoke<Remote[]>("git_remotes", { repo }),
   addRemote: (repo: string, name: string, url: string) => invoke<void>("git_add_remote", { repo, name, url }),
   setRemoteUrl: (repo: string, name: string, url: string) =>
