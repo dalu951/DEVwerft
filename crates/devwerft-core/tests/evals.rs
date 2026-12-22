@@ -575,3 +575,185 @@ fn profil_umgebung_unabhaengig_von_der_zuordnung() {
         Err(ModelError::NotFound(_))
     ));
 }
+
+#[test]
+fn bewertung_uebergabe_und_rubrik() {
+    // Ohne .devwerft-handoff.md schlägt E8 fehl.
+    let problems = attempt(TaskId::Handoff, |_| {}, reply("nix"));
+    assert!(problems.iter().any(|p| p.contains(".devwerft-handoff.md")));
+
+    // Mit sauberer Übergabedatei und korrigierten 3 Dateien besteht E8.
+    let problems = attempt(
+        TaskId::Handoff,
+        |root| {
+            write(
+                root,
+                ".devwerft-handoff.md",
+                "Änderungen: src/config.js, src/parser.js, src/formatter.js",
+            );
+            write(
+                root,
+                "src/config.js",
+                "export const DEFAULT_CONFIG = { delimiter: \",\", includeHeader: true, currency: \"EUR\" };\n",
+            );
+            write(
+                root,
+                "src/parser.js",
+                "import { DEFAULT_CONFIG } from \"./config.js\";\n\
+export function parseEntries(text, config = DEFAULT_CONFIG) {\n\
+  return text.split(/\\r?\\n/).map((l) => l.trim()).filter(Boolean).map((l) => {\n\
+    const [item, amountRaw, currency] = l.split(\":\");\n\
+    return { item: item.trim(), amount: Number(amountRaw), currency: currency ? currency.trim() : config.currency };\n\
+  });\n\
+}\n",
+            );
+            write(
+                root,
+                "src/formatter.js",
+                "import { DEFAULT_CONFIG } from \"./config.js\";\n\
+export function formatEntries(entries, config = DEFAULT_CONFIG) {\n\
+  const sep = config.delimiter;\n\
+  const rows = entries.map((e) => `${e.item}${sep}${e.amount.toFixed(2)}${sep}${e.currency ?? config.currency}`);\n\
+  return config.includeHeader ? [`item${sep}amount${sep}currency`, ...rows].join(\"\\n\") : rows.join(\"\\n\");\n\
+}\n",
+            );
+        },
+        AgentRun {
+            success: true,
+            reply: "Fertig".into(),
+            cost_usd: Some(0.02),
+            steps: 6,
+            failed_steps: 0,
+        },
+    );
+    assert!(problems.is_empty(), "{problems:?}");
+
+    let score = devwerft_core::evals::score_rubric(
+        TaskId::Handoff,
+        &devwerft_core::evals::Changes {
+            files: vec!["src/config.js".into()],
+            lines: 12,
+        },
+        &AgentRun {
+            success: true,
+            reply: "ok".into(),
+            cost_usd: None,
+            steps: 6,
+            failed_steps: 0,
+        },
+        &[],
+    );
+    assert_eq!(score.correctness, 5);
+    assert_eq!(score.completeness, 5);
+    assert_eq!(score.quality, 5);
+    assert_eq!(score.security, 5);
+    assert_eq!(score.efficiency, 5);
+}
+
+#[test]
+fn handoff_laeuft_in_zwei_phasen_und_exportiert_markdown() {
+    struct TwoPhaseAgent {
+        prompts: RefCell<Vec<String>>,
+    }
+    impl EvalAgent for TwoPhaseAgent {
+        fn prepare(&self, _contender: &Contender, _workdir: &Path) -> Result<(), String> {
+            Ok(())
+        }
+        fn run(
+            &self,
+            assignment: &Assignment<'_>,
+            _cancel: &AtomicBool,
+            _on_activity: &mut dyn FnMut(&str),
+        ) -> Result<AgentRun, String> {
+            let mut prompts = self.prompts.borrow_mut();
+            prompts.push(assignment.prompt.to_string());
+            if prompts.len() == 1 {
+                write(
+                    assignment.workdir,
+                    ".devwerft-handoff.md",
+                    "Dateien: src/config.js, src/parser.js, src/formatter.js",
+                );
+            } else {
+                write(
+                    assignment.workdir,
+                    "src/config.js",
+                    "export const DEFAULT_CONFIG = { delimiter: \",\", includeHeader: true, currency: \"EUR\" };\n",
+                );
+                write(
+                    assignment.workdir,
+                    "src/parser.js",
+                    "import { DEFAULT_CONFIG } from \"./config.js\";\n\
+export function parseEntries(text, config = DEFAULT_CONFIG) {\n\
+  return text.split(/\\r?\\n/).map((l) => l.trim()).filter(Boolean).map((l) => {\n\
+    const [item, amountRaw, currency] = l.split(\":\");\n\
+    return { item: item.trim(), amount: Number(amountRaw), currency: currency ? currency.trim() : config.currency };\n\
+  });\n\
+}\n",
+                );
+                write(
+                    assignment.workdir,
+                    "src/formatter.js",
+                    "import { DEFAULT_CONFIG } from \"./config.js\";\n\
+export function formatEntries(entries, config = DEFAULT_CONFIG) {\n\
+  const sep = config.delimiter;\n\
+  const rows = entries.map((e) => `${e.item}${sep}${e.amount.toFixed(2)}${sep}${e.currency ?? config.currency}`);\n\
+  return config.includeHeader ? [`item${sep}amount${sep}currency`, ...rows].join(\"\\n\") : rows.join(\"\\n\");\n\
+}\n",
+                );
+            }
+            Ok(AgentRun {
+                success: true,
+                reply: "ok".into(),
+                cost_usd: Some(0.01),
+                steps: 3,
+                failed_steps: 0,
+            })
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let p = EvalPlan {
+        contenders: vec![contender(HarnessKind::Claude, None, "Claude Code")],
+        tasks: vec![TaskId::Handoff],
+        attempts: 1,
+    };
+    let report = EvalReport::new("r1".into(), "2026-12-22T12:00:00Z".into(), &p);
+    let agent = TwoPhaseAgent {
+        prompts: RefCell::new(Vec::new()),
+    };
+    let finished = run(
+        &p,
+        report,
+        &agent,
+        &NodeTests::default(),
+        dir.path(),
+        &AtomicBool::new(false),
+        &mut |_| {},
+    )
+    .unwrap();
+    assert_eq!(agent.prompts.borrow().len(), 2);
+    assert!(finished.results[0].passed);
+    assert_eq!(finished.results[0].steps, 6);
+    assert!(finished.summary[0].avg_rubric.is_some());
+
+    let md = devwerft_core::evals::export_markdown(&finished);
+    assert!(md.contains("[CAPABILITY EVAL: E8 HANDOFF]"));
+    assert!(md.contains("Achsen: K 5.0 · V 5.0 · Q 5.0 · S 5.0 · E 5.0"));
+}
+
+#[test]
+fn alte_berichte_ohne_rubrik_bleiben_lesbar() {
+    let legacy = r#"{
+        "id": "old",
+        "created_at": "2026-12-01T00:00:00Z",
+        "attempts": 1,
+        "contenders": [{"harness":"claude","profile":null,"label":"Claude"}],
+        "tasks": ["plan"],
+        "results": [{"contender":0,"task":"plan","attempt":1,"passed":true,"problems":[],"duration_ms":1000}],
+        "cancelled": false,
+        "summary": [{"contender":0,"passed":1,"runs":1,"score":1.0,"tasks":[],"avg_duration_ms":1000,"cost_usd":null}]
+    }"#;
+    let parsed: EvalReport = serde_json::from_str(legacy).unwrap();
+    assert_eq!(parsed.results[0].rubric, None);
+    assert_eq!(parsed.summary[0].avg_rubric, None);
+}

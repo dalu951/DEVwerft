@@ -8,6 +8,7 @@
 //! oder Antworten der Modelle.
 
 mod agent;
+mod export;
 mod grade;
 mod runner;
 mod store;
@@ -15,7 +16,8 @@ mod tasks;
 mod workspace;
 
 pub use agent::{AgentRun, Assignment, EvalAgent, HarnessEvalAgent};
-pub use grade::{NodeTests, TestRun, TestRunner, grade};
+pub use export::export_markdown;
+pub use grade::{NodeTests, TestRun, TestRunner, grade, score_rubric};
 pub use runner::{EvalEvent, run};
 pub use store::{EvalStore, ReportInfo};
 pub use tasks::{EvalTask, TaskInfo, task, task_infos};
@@ -25,7 +27,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::harness::HarnessKind;
 
-/// Die eingebauten Aufgaben, Kennungen wie im Testplan (E1 …).
+/// Die eingebauten Aufgaben, Kennungen wie im Testplan (E1 … E8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum TaskId {
@@ -36,10 +38,11 @@ pub enum TaskId {
     Review,
     Security,
     Rename,
+    Handoff,
 }
 
 impl TaskId {
-    pub const ALL: [TaskId; 7] = [
+    pub const ALL: [TaskId; 8] = [
         TaskId::Plan,
         TaskId::TddRed,
         TaskId::TddGreen,
@@ -47,6 +50,7 @@ impl TaskId {
         TaskId::Review,
         TaskId::Security,
         TaskId::Rename,
+        TaskId::Handoff,
     ];
 
     pub fn slug(self) -> &'static str {
@@ -58,6 +62,7 @@ impl TaskId {
             TaskId::Review => "review",
             TaskId::Security => "security",
             TaskId::Rename => "rename",
+            TaskId::Handoff => "handoff",
         }
     }
 }
@@ -127,6 +132,26 @@ impl EvalPlan {
     }
 }
 
+/// Deterministische 5-Achsen-Bewertung eines Durchgangs (1 bis 5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RubricScores {
+    pub correctness: u8,
+    pub completeness: u8,
+    pub quality: u8,
+    pub security: u8,
+    pub efficiency: u8,
+}
+
+/// Durchschnittliche 5-Achsen-Bewertung eines Teilnehmers.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct RubricAverages {
+    pub correctness: f64,
+    pub completeness: f64,
+    pub quality: f64,
+    pub security: f64,
+    pub efficiency: f64,
+}
+
 /// Ergebnis eines einzelnen Durchgangs.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RunResult {
@@ -148,6 +173,9 @@ pub struct RunResult {
     /// Davon fehlgeschlagen.
     #[serde(default)]
     pub failed_steps: u32,
+    /// 5-Achsen-Rubrik (1–5), `None` bei älteren Berichten oder Abbruch vor Bewertung.
+    #[serde(default)]
+    pub rubric: Option<RubricScores>,
 }
 
 /// Bewertung einer Aufgabe für einen Teilnehmer.
@@ -173,6 +201,8 @@ pub struct ContenderSummary {
     pub avg_duration_ms: u64,
     /// Summe der gemeldeten Kosten, `None`, wenn der Agent keine meldet.
     pub cost_usd: Option<f64>,
+    #[serde(default)]
+    pub avg_rubric: Option<RubricAverages>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -231,6 +261,26 @@ impl EvalReport {
                 let runs = mine.len() as u32;
                 let passed = mine.iter().filter(|r| r.passed).count() as u32;
                 let costs: Vec<f64> = mine.iter().filter_map(|r| r.cost_usd).collect();
+                let rubrics: Vec<RubricScores> = mine.iter().filter_map(|r| r.rubric).collect();
+                let avg_rubric = (!rubrics.is_empty()).then(|| {
+                    let n = rubrics.len() as f64;
+                    RubricAverages {
+                        correctness: rubrics
+                            .iter()
+                            .map(|r| f64::from(r.correctness))
+                            .sum::<f64>()
+                            / n,
+                        completeness: rubrics
+                            .iter()
+                            .map(|r| f64::from(r.completeness))
+                            .sum::<f64>()
+                            / n,
+                        quality: rubrics.iter().map(|r| f64::from(r.quality)).sum::<f64>() / n,
+                        security: rubrics.iter().map(|r| f64::from(r.security)).sum::<f64>() / n,
+                        efficiency: rubrics.iter().map(|r| f64::from(r.efficiency)).sum::<f64>()
+                            / n,
+                    }
+                });
                 ContenderSummary {
                     contender,
                     passed,
@@ -247,6 +297,7 @@ impl EvalReport {
                         mine.iter().map(|r| r.duration_ms).sum::<u64>() / u64::from(runs)
                     },
                     cost_usd: (!costs.is_empty()).then(|| costs.iter().sum()),
+                    avg_rubric,
                 }
             })
             .collect();

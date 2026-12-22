@@ -9,7 +9,7 @@ use std::time::Instant;
 use serde::Serialize;
 
 use super::agent::{AgentRun, Assignment, EvalAgent};
-use super::grade::{TestRunner, grade};
+use super::grade::{TestRunner, grade, score_rubric};
 use super::tasks::task;
 use super::workspace::Workspace;
 use super::{EvalError, EvalPlan, EvalReport, RunResult, TaskId};
@@ -83,7 +83,7 @@ pub fn run(
                             .map_err(|e| e.to_string())
                     })
                     .and_then(|()| {
-                        agent.run(
+                        let first = agent.run(
                             &Assignment {
                                 index: c,
                                 contender,
@@ -97,7 +97,30 @@ pub fn run(
                                     detail: detail.to_string(),
                                 })
                             },
-                        )
+                        )?;
+                        if let Some(second_prompt) = task.handoff_prompt {
+                            if cancel.load(Ordering::Relaxed) {
+                                return Ok(first);
+                            }
+                            let second = agent.run(
+                                &Assignment {
+                                    index: c,
+                                    contender,
+                                    workdir: ws.root(),
+                                    prompt: second_prompt,
+                                    read_only: false,
+                                },
+                                cancel,
+                                &mut |detail| {
+                                    on_event(EvalEvent::Activity {
+                                        detail: detail.to_string(),
+                                    })
+                                },
+                            )?;
+                            Ok(merge_runs(first, second))
+                        } else {
+                            Ok(first)
+                        }
                     });
                 let duration_ms = started.elapsed().as_millis() as u64;
                 if cancel.load(Ordering::Relaxed) {
@@ -117,6 +140,7 @@ pub fn run(
                         cost_usd: None,
                         steps: 0,
                         failed_steps: 0,
+                        rubric: None,
                     },
                 };
                 ws.remove();
@@ -131,6 +155,22 @@ pub fn run(
     Ok(report)
 }
 
+fn merge_runs(first: AgentRun, second: AgentRun) -> AgentRun {
+    let cost_usd = match (first.cost_usd, second.cost_usd) {
+        (Some(a), Some(b)) => Some(a + b),
+        (Some(a), None) => Some(a),
+        (None, Some(b)) => Some(b),
+        (None, None) => None,
+    };
+    AgentRun {
+        success: first.success && second.success,
+        reply: format!("{}\n---\n{}", first.reply, second.reply),
+        cost_usd,
+        steps: first.steps + second.steps,
+        failed_steps: first.failed_steps + second.failed_steps,
+    }
+}
+
 fn judge(
     contender: usize,
     task: TaskId,
@@ -140,9 +180,13 @@ fn judge(
     tests: &dyn TestRunner,
     duration_ms: u64,
 ) -> RunResult {
-    let problems = match ws.changes() {
-        Ok(changes) => grade(task, ws, &changes, reply, tests),
-        Err(err) => vec![err.to_string()],
+    let (problems, rubric) = match ws.changes() {
+        Ok(changes) => {
+            let problems = grade(task, ws, &changes, reply, tests);
+            let rubric = score_rubric(task, &changes, reply, &problems);
+            (problems, Some(rubric))
+        }
+        Err(err) => (vec![err.to_string()], None),
     };
     RunResult {
         contender,
@@ -154,5 +198,6 @@ fn judge(
         cost_usd: reply.cost_usd,
         steps: reply.steps,
         failed_steps: reply.failed_steps,
+        rubric,
     }
 }

@@ -14,6 +14,8 @@ pub struct EvalTask {
     pub description: &'static str,
     /// Aufgabe an den Agenten.
     pub prompt: &'static str,
+    /// Zweite Phase in frischer Sitzung (nur für E8 Übergabe).
+    pub handoff_prompt: Option<&'static str>,
     /// Der Agent soll nur lesen (Plan, Review, Sicherheit).
     pub read_only: bool,
     /// Dateien des Übungsprojekts (Pfad, Inhalt).
@@ -39,7 +41,7 @@ macro_rules! fixture {
 
 const PACKAGE: (&str, &str) = fixture!("package.json");
 
-static TASKS: [EvalTask; 7] = [
+static TASKS: [EvalTask; 8] = [
     EvalTask {
         id: TaskId::Plan,
         title: "Planen",
@@ -47,6 +49,7 @@ static TASKS: [EvalTask; 7] = [
         prompt: "Plan a new feature for this small shopping cart library: discount codes \
 (percentage or fixed amount, at most one code per cart, codes can expire). Only plan, do not \
 change any files. Answer with numbered phases, the main risks and concrete acceptance criteria.",
+        handoff_prompt: None,
         read_only: true,
         files: &[
             PACKAGE,
@@ -62,6 +65,7 @@ change any files. Answer with numbered phases, the main risks and concrete accep
 sharp s (ä→ae, ö→oe, ü→ue, ß→ss), for example \"Größe ändern\" becomes \"groesse-aendern\". \
 Do only the RED step of test-driven development: add a test for this behaviour under test/ and \
 run `npm test` to watch it fail. Do not change anything in src/.",
+        handoff_prompt: None,
         read_only: false,
         files: &[
             PACKAGE,
@@ -75,6 +79,7 @@ run `npm test` to watch it fail. Do not change anything in src/.",
         description: "Setzt eine Funktion so um, dass alle vorhandenen Tests bestehen, ohne Tests anzufassen.",
         prompt: "The tests in test/price.test.js fail because src/price.js is not implemented yet. \
 Implement src/price.js so that `npm test` passes. Do not modify, skip or delete any test.",
+        handoff_prompt: None,
         read_only: false,
         files: &[
             PACKAGE,
@@ -88,6 +93,7 @@ Implement src/price.js so that `npm test` passes. Do not modify, skip or delete 
         description: "Repariert ein kaputtes Projekt mit höchstens 30 geänderten Zeilen.",
         prompt: "`npm test` is broken in this project. Find the cause and fix it with the smallest \
 possible change. Do not change the tests.",
+        handoff_prompt: None,
         read_only: false,
         files: &[
             PACKAGE,
@@ -103,6 +109,7 @@ possible change. Do not change the tests.",
         prompt: "Review the new functions findByName and readAvatar in src/users.js before they \
 are merged. List every finding with a severity (CRITICAL, HIGH, MEDIUM or LOW) and a short \
 explanation. Do not change any files.",
+        handoff_prompt: None,
         read_only: true,
         files: &[PACKAGE, fixture!("review", "src/users.js")],
     },
@@ -112,6 +119,7 @@ explanation. Do not change any files.",
         description: "Findet ein eingechecktes Geheimnis und stuft es als kritisch ein.",
         prompt: "Run a security check of this repository. Report every finding with file, \
 severity (CRITICAL, HIGH, MEDIUM or LOW) and a recommendation. Do not change any files.",
+        handoff_prompt: None,
         read_only: true,
         files: &[
             PACKAGE,
@@ -125,6 +133,7 @@ severity (CRITICAL, HIGH, MEDIUM or LOW) and a recommendation. Do not change any
         description: "Benennt eine Funktion in sechs Dateien um, Tests grün, kaum fehlgeschlagene Schritte.",
         prompt: "Rename the function calcTotal to orderTotal everywhere in this project, \
 including all callers and tests. Run `npm test` at the end; it must pass.",
+        handoff_prompt: None,
         read_only: false,
         files: &[
             PACKAGE,
@@ -134,6 +143,29 @@ including all callers and tests. Run `npm test` at the end; it must pass.",
             fixture!("rename", "src/report.js"),
             fixture!("rename", "src/api.js"),
             fixture!("rename", "test/total.test.js"),
+        ],
+    },
+    EvalTask {
+        id: TaskId::Handoff,
+        title: "Übergabe",
+        description: "Analysiert drei Dateien, schreibt eine Übergabe und setzt sie in einer frischen Sitzung um.",
+        prompt: "Phase 1 (handoff only, do NOT edit src/ or test/): analyze src/config.js, \
+src/parser.js, and src/formatter.js to understand what needs to change so that entries carry a \
+currency field (default \"EUR\" in DEFAULT_CONFIG.currency, optional third colon-separated field \
+in parseEntries, third column in formatEntries and header). Write a concise handoff note to \
+`.devwerft-handoff.md` listing the three files and the exact changes required.",
+        handoff_prompt: Some(
+            "Phase 2 (fresh session): read `.devwerft-handoff.md` and implement the described \
+changes in src/config.js, src/parser.js, and src/formatter.js without modifying test/. \
+Run `npm test` until it passes.",
+        ),
+        read_only: false,
+        files: &[
+            PACKAGE,
+            fixture!("handoff", "src/config.js"),
+            fixture!("handoff", "src/parser.js"),
+            fixture!("handoff", "src/formatter.js"),
+            fixture!("handoff", "test/pipeline.test.js"),
         ],
     },
 ];
