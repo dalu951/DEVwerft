@@ -1,0 +1,228 @@
+//! Gemeinsame, strenge URL- und Host-Prüfung für HTTP(S)-Verbindungen.
+//!
+//! Verhindert Userinfo-Bypasses (`http://127.0.0.1@evil.example`),
+//! Präfix-Bypasses (`http://127.evil.com`), falsche IPv6-Prüfungen
+//! (`http://[2001:db8::1]`) und versehentliche Klartext-Übertragungen.
+
+use std::net::{Ipv4Addr, Ipv6Addr};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UrlError {
+    Empty,
+    MissingScheme,
+    InvalidHost,
+    UserInfoNotAllowed,
+    InvalidChars,
+    QueryOrFragmentNotAllowed,
+    InsecureScheme,
+    UnsupportedScheme,
+}
+
+impl std::fmt::Display for UrlError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Empty => f.write_str("Die Adresse darf nicht leer sein."),
+            Self::MissingScheme => f.write_str("Die Adresse braucht https:// am Anfang."),
+            Self::InvalidHost => f.write_str("Die Adresse enthält keinen gültigen Server."),
+            Self::UserInfoNotAllowed => {
+                f.write_str("Zugangsdaten gehören nicht in die Adresse, sondern ins Schlüsselfeld.")
+            }
+            Self::InvalidChars => f.write_str("Die Adresse enthält ungültige Zeichen."),
+            Self::QueryOrFragmentNotAllowed => {
+                f.write_str("Die Adresse enthält ungültige Zeichen.")
+            }
+            Self::InsecureScheme => f.write_str("Nur https:// ist erlaubt (außer lokal)."),
+            Self::UnsupportedScheme => f.write_str("Nur https:// und http:// sind erlaubt."),
+        }
+    }
+}
+
+impl std::error::Error for UrlError {}
+
+/// Extrahiert den Hostnamen ohne Port (bei IPv6 ohne eckige Klammern).
+pub fn host_of(authority: &str) -> &str {
+    let authority = authority.rsplit('@').next().unwrap_or(authority);
+    if let Some(stripped) = authority.strip_prefix('[') {
+        return stripped.split(']').next().unwrap_or_default();
+    }
+    authority.split(':').next().unwrap_or_default()
+}
+
+/// Extrahiert Host (kleingeschrieben) aus einer URL mit `scheme://...`,
+/// lehnt eingebettete Zugangsdaten (`@`) ab.
+pub fn url_host_strict(url: &str) -> Option<String> {
+    let (_, rest) = url.trim().split_once("://")?;
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if authority.is_empty() || authority.contains('@') {
+        return None;
+    }
+    let host = if let Some(stripped) = authority.strip_prefix('[') {
+        let (inside, after) = stripped.split_once(']')?;
+        if !after.is_empty() && !after.starts_with(':') {
+            return None;
+        }
+        inside
+    } else {
+        let mut parts = authority.split(':');
+        let h = parts.next().unwrap_or_default();
+        if let Some(port) = parts.next()
+            && (port.is_empty() || !port.chars().all(|c| c.is_ascii_digit()))
+        {
+            return None;
+        }
+        if parts.next().is_some() {
+            return None;
+        }
+        h
+    };
+    if host.is_empty() {
+        return None;
+    }
+    Some(host.to_ascii_lowercase())
+}
+
+/// Prüft streng auf Loopback (`localhost`, `*.localhost`, `127.0.0.0/8`, `::1`).
+pub fn is_loopback_host(host: &str) -> bool {
+    let host = host.to_ascii_lowercase();
+    if host == "localhost" || host.ends_with(".localhost") {
+        return true;
+    }
+    if let Ok(ip) = host.parse::<Ipv4Addr>() {
+        return ip.is_loopback();
+    }
+    if let Ok(ip) = host.parse::<Ipv6Addr>() {
+        return ip.is_loopback();
+    }
+    false
+}
+
+/// Eigener Rechner, private IPv4-Netze, IPv6 ULA/Link-Local und `.local`.
+pub fn is_local_host(host: &str) -> bool {
+    let host = host.to_ascii_lowercase();
+    if is_loopback_host(&host) || host.ends_with(".local") {
+        return true;
+    }
+    if let Ok(ip) = host.parse::<Ipv4Addr>() {
+        return ip.is_private() || ip.is_link_local();
+    }
+    if let Ok(ip) = host.parse::<Ipv6Addr>() {
+        let first = ip.segments()[0];
+        return (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80;
+    }
+    false
+}
+
+/// Prüft und normalisiert das Scheme einer HTTP(S)-Adresse.
+///
+/// - `allow_private_lan`: erlaubt `http://` auch für RFC1918/ULA/Link-Local/`.local`.
+///   Bei `false` ist `http://` nur für Loopback erlaubt.
+/// - `allow_query`: erlaubt `?` und `#` im Pfad/Suffix.
+pub fn validate_http_url(
+    input: &str,
+    allow_private_lan: bool,
+    allow_query: bool,
+) -> Result<String, UrlError> {
+    let url = input.trim().trim_end_matches('/');
+    if url.is_empty() {
+        return Err(UrlError::Empty);
+    }
+    let (scheme, rest) = url.split_once("://").ok_or(UrlError::MissingScheme)?;
+    let scheme = scheme.to_ascii_lowercase();
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if authority.is_empty() {
+        return Err(UrlError::InvalidHost);
+    }
+    if authority.contains('@') {
+        return Err(UrlError::UserInfoNotAllowed);
+    }
+    if !allow_query && rest.contains(['?', '#']) {
+        return Err(UrlError::QueryOrFragmentNotAllowed);
+    }
+    if url
+        .chars()
+        .any(|c| c.is_whitespace() || c.is_control() || c == '\\')
+    {
+        return Err(UrlError::InvalidChars);
+    }
+    let Some(host) = url_host_strict(&format!("{scheme}://{rest}")) else {
+        return Err(UrlError::InvalidHost);
+    };
+    let local_ok = if allow_private_lan {
+        is_local_host(&host)
+    } else {
+        is_loopback_host(&host)
+    };
+    match scheme.as_str() {
+        "https" => {}
+        "http" if local_ok => {}
+        "http" => return Err(UrlError::InsecureScheme),
+        _ => return Err(UrlError::UnsupportedScheme),
+    }
+    Ok(format!("{scheme}://{rest}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lehnt_bypasses_und_klartext_ab() {
+        assert_eq!(
+            validate_http_url("http://127.0.0.1@evil.example/mcp", false, true),
+            Err(UrlError::UserInfoNotAllowed)
+        );
+        assert_eq!(
+            validate_http_url("https://user:pass@evil.example/mcp", false, true),
+            Err(UrlError::UserInfoNotAllowed)
+        );
+        assert_eq!(
+            validate_http_url("http://127.evil.com/mcp", false, true),
+            Err(UrlError::InsecureScheme)
+        );
+        assert_eq!(
+            validate_http_url("http://[2001:db8::1]/mcp", false, true),
+            Err(UrlError::InsecureScheme)
+        );
+        assert_eq!(
+            validate_http_url("http://example.com/api", false, true),
+            Err(UrlError::InsecureScheme)
+        );
+        assert_eq!(
+            validate_http_url("http://192.168.1.5/api", false, true),
+            Err(UrlError::InsecureScheme)
+        );
+        assert_eq!(
+            validate_http_url("ftp://example.com/file", false, true),
+            Err(UrlError::UnsupportedScheme)
+        );
+        assert_eq!(
+            validate_http_url("https://example.com/a?b=1", true, false),
+            Err(UrlError::QueryOrFragmentNotAllowed)
+        );
+    }
+
+    #[test]
+    fn erlaubt_gueltige_https_und_loopback_adressen() {
+        assert_eq!(
+            validate_http_url("HTTPS://ludmanager.de/api/proxy/mcp/", false, true).unwrap(),
+            "https://ludmanager.de/api/proxy/mcp"
+        );
+        assert!(validate_http_url("http://127.0.0.1:3000/mcp", false, true).is_ok());
+        assert!(validate_http_url("http://localhost:8080/mcp", false, true).is_ok());
+        assert!(validate_http_url("http://[::1]:8080/mcp", false, true).is_ok());
+        assert!(validate_http_url("http://192.168.1.10:11434/v1", true, false).is_ok());
+        assert!(validate_http_url("http://box.local:11434/v1", true, false).is_ok());
+    }
+
+    #[test]
+    fn prueft_url_host_strikt() {
+        assert_eq!(
+            url_host_strict("https://GitHub.com:443/org/repo.git"),
+            Some("github.com".into())
+        );
+        assert_eq!(url_host_strict("http://[::1]:3000/a/b"), Some("::1".into()));
+        assert_eq!(url_host_strict("https://user@github.com/a/b"), None);
+        assert_eq!(url_host_strict("https://github.com:abc/a/b"), None);
+        assert_eq!(url_host_strict("https://[::1]evil/a/b"), None);
+    }
+}

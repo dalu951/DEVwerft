@@ -1,6 +1,6 @@
 //! Befehle für die MCP-Verwaltung (ADR-0022). Server werden in die Dateien
 //! der Agenten eingetragen; geheime Werte liegen im Schlüsselbund und werden
-//! beim Start einer Sitzung als Umgebungsvariablen gesetzt.
+//! beim Start einer Sitzung gezielt als Umgebungsvariablen gesetzt.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -10,8 +10,10 @@ use devwerft_core::forge::SecretStore;
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::mcp::{
     CatalogEntry, ConfigFiles, McpError, McpScope, McpServer, Placement, ServerOverview, Transport,
-    builtin_catalog, header_var, load_catalog, overview, remove_server, secret_ref, write_server,
+    builtin_catalog, header_var, is_safe_secret_env, load_catalog, overview, remove_server,
+    secret_ref, secret_vars, write_server,
 };
+use devwerft_core::url::validate_http_url;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
@@ -49,6 +51,14 @@ fn read_index(file: &Path) -> BTreeSet<String> {
         .unwrap_or_default()
 }
 
+fn write_index(file: &Path, index: &BTreeSet<String>) -> Result<(), String> {
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
+    }
+    let json = serde_json::to_string_pretty(index).map_err(|err| err.to_string())?;
+    std::fs::write(file, json).map_err(|err| err.to_string())
+}
+
 /// Legt geheime Werte im Schlüsselbund ab und merkt sich ihre Namen.
 pub(crate) fn store_secrets(file: &Path, secrets: &[(String, String)]) -> Result<(), String> {
     if secrets.is_empty() {
@@ -61,20 +71,60 @@ pub(crate) fn store_secrets(file: &Path, secrets: &[(String, String)]) -> Result
             .map_err(|err| err.to_string())?;
         index.insert(var.clone());
     }
-    if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir).map_err(|err| err.to_string())?;
-    }
-    let json = serde_json::to_string_pretty(&index).map_err(|err| err.to_string())?;
-    std::fs::write(file, json).map_err(|err| err.to_string())
+    write_index(file, &index)
 }
 
-/// Geheime Werte der MCP-Server für eine Sitzung (für `session_start` und
-/// `flow_start`). Fehlende Einträge werden übersprungen.
-pub fn session_secrets(app: &AppHandle) -> Vec<(String, String)> {
-    let Ok(file) = index_file(app) else {
+/// Löscht geheime Werte aus dem Schlüsselbund und entfernt ihre Namen aus dem Index.
+pub(crate) fn remove_secret_names(file: &Path, names: &[String]) -> Result<(), String> {
+    if names.is_empty() {
+        return Ok(());
+    }
+    let mut index = read_index(file);
+    let mut changed = false;
+    for var in names {
+        Keyring
+            .delete(&keychain_key(var))
+            .map_err(|err| err.to_string())?;
+        changed |= index.remove(var);
+    }
+    if changed {
+        write_index(file, &index)?;
+    }
+    Ok(())
+}
+
+/// Berechnet die Variablennamen, die ein gegebener Agent im Projekt tatsächlich referenziert.
+fn referenced_vars(
+    servers: &[ServerOverview],
+    harness: HarnessKind,
+    index: &BTreeSet<String>,
+) -> BTreeSet<String> {
+    servers
+        .iter()
+        .filter(|entry| entry.placements.iter().any(|p| p.harness == harness))
+        .flat_map(|entry| secret_vars(&entry.server))
+        .filter(|var| index.contains(var))
+        .collect()
+}
+
+/// Geheime Werte der MCP-Server, die für genau diesen Agenten im Projekt
+/// eingerichtet sind (für `session_start` und `flow_start`).
+pub fn session_secrets(
+    app: &AppHandle,
+    harness: HarnessKind,
+    workdir: &Path,
+) -> Vec<(String, String)> {
+    let (Ok(file), Ok(cfg)) = (index_file(app), files(app)) else {
         return Vec::new();
     };
-    read_index(&file)
+    let index = read_index(&file);
+    if index.is_empty() {
+        return Vec::new();
+    }
+    let Ok(servers) = overview(&cfg, Some(workdir)) else {
+        return Vec::new();
+    };
+    referenced_vars(&servers, harness, &index)
         .into_iter()
         .filter_map(|var| {
             let value = Keyring.get(&keychain_key(&var)).ok().flatten()?;
@@ -128,7 +178,8 @@ fn install(
     }
 }
 
-/// Richtet einen Server aus dem Katalog ein.
+/// Richtet einen Server aus dem Katalog ein. Geheimnisse werden erst nach
+/// erfolgreicher Installation gespeichert.
 #[tauri::command]
 pub async fn mcp_add_catalog(
     app: AppHandle,
@@ -147,8 +198,8 @@ pub async fn mcp_add_catalog(
             .find(|entry| entry.id == id)
             .ok_or_else(|| format!("„{id}“ steht nicht im Katalog."))?;
         let (server, secrets) = entry.fill(&name, &values).map_err(|e| e.to_string())?;
-        store_secrets(&index, &secrets)?;
-        install(&files, &server, &targets, scope, project.as_deref())
+        install(&files, &server, &targets, scope, project.as_deref())?;
+        store_secrets(&index, &secrets)
     })
     .await
 }
@@ -177,11 +228,17 @@ pub async fn mcp_add_custom(
                     if value.trim().is_empty() {
                         continue;
                     }
+                    if !is_safe_secret_env(&key) {
+                        return Err(format!(
+                            "Der Variablenname „{key}“ ist aus Sicherheitsgründen nicht erlaubt."
+                        ));
+                    }
                     env.insert(key.clone(), secret_ref(&key));
                     secrets.push((key, value));
                 }
             }
-            Transport::Http { headers, .. } => {
+            Transport::Http { url, headers } => {
+                validate_http_url(url, false, true).map_err(|err| err.to_string())?;
                 if let Some(token) = token.filter(|t| !t.trim().is_empty()) {
                     let var = header_var(&server.name, "Authorization");
                     headers.insert(
@@ -192,13 +249,14 @@ pub async fn mcp_add_custom(
                 }
             }
         }
-        store_secrets(&index, &secrets)?;
-        install(&files, &server, &targets, scope, project.as_deref())
+        install(&files, &server, &targets, scope, project.as_deref())?;
+        store_secrets(&index, &secrets)
     })
     .await
 }
 
-/// Entfernt einen Server an den angegebenen Stellen.
+/// Entfernt einen Server an den angegebenen Stellen und räumt nicht mehr
+/// referenzierte Geheimnisse aus Schlüsselbund und Index auf.
 #[tauri::command]
 pub async fn mcp_remove(
     app: AppHandle,
@@ -207,7 +265,15 @@ pub async fn mcp_remove(
     project: Option<PathBuf>,
 ) -> Result<(), String> {
     let files = files(&app)?;
+    let index = index_file(&app)?;
     blocking(move || {
+        let before = overview(&files, project.as_deref()).unwrap_or_default();
+        let candidate_vars: BTreeSet<String> = before
+            .iter()
+            .filter(|entry| entry.server.name == name)
+            .flat_map(|entry| secret_vars(&entry.server))
+            .collect();
+
         let mut failed = Vec::new();
         for place in placements {
             if let Err(err) = remove_server(
@@ -221,6 +287,20 @@ pub async fn mcp_remove(
                 failed.push(format!("{}: {err}", place.harness.label()));
             }
         }
+
+        if failed.is_empty() && !candidate_vars.is_empty() {
+            let after = overview(&files, project.as_deref()).unwrap_or_default();
+            let still_used: BTreeSet<String> = after
+                .iter()
+                .flat_map(|entry| secret_vars(&entry.server))
+                .collect();
+            let orphan_vars: Vec<String> = candidate_vars
+                .into_iter()
+                .filter(|v| !still_used.contains(v))
+                .collect();
+            let _ = remove_secret_names(&index, &orphan_vars);
+        }
+
         if failed.is_empty() {
             Ok(())
         } else {
@@ -228,4 +308,40 @@ pub async fn mcp_remove(
         }
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use devwerft_core::mcp::McpServer;
+
+    #[test]
+    fn filtert_session_secrets_nach_agent_und_server() {
+        let mut index = BTreeSet::new();
+        index.insert("DEVWERFT_MCP_LUDMANAGER_AUTHORIZATION".to_string());
+        index.insert("NOTION_API_KEY".to_string());
+
+        let servers = vec![ServerOverview {
+            name: "notion".into(),
+            summary: "npx".into(),
+            server: McpServer {
+                name: "notion".into(),
+                transport: Transport::Stdio {
+                    command: "npx".into(),
+                    args: vec![],
+                    env: BTreeMap::from([("NOTION_API_KEY".into(), "${NOTION_API_KEY}".into())]),
+                },
+            },
+            placements: vec![Placement {
+                harness: HarnessKind::Claude,
+                scope: McpScope::User,
+            }],
+            secret_vars: vec!["NOTION_API_KEY".into()],
+        }];
+
+        let claude = referenced_vars(&servers, HarnessKind::Claude, &index);
+        assert_eq!(claude, BTreeSet::from(["NOTION_API_KEY".to_string()]));
+        let codex = referenced_vars(&servers, HarnessKind::Codex, &index);
+        assert!(codex.is_empty());
+    }
 }

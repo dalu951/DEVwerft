@@ -71,8 +71,12 @@ pub async fn session_start(
     }
     // Eigenes Modell-Backend, falls für dieses Harness eines gewählt ist.
     let mut env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
-    // Geheime Werte der MCP-Server aus dem Schlüsselbund (ADR-0022).
-    env.set.extend(super::mcp::session_secrets(&app));
+    // Geheime Werte der MCP-Server nur für diesen Agenten und dieses Projekt (ADR-0022).
+    env.set.extend(super::mcp::session_secrets(
+        &app,
+        request.harness,
+        std::path::Path::new(&request.workdir),
+    ));
     let command = build_command_with(&request, &env).map_err(|err| err.to_string())?;
     let harness = request.harness;
     let workdir = request.workdir.clone();
@@ -264,7 +268,11 @@ pub(crate) fn start_headless(
     request: SessionRequest,
 ) -> Result<u64, String> {
     let mut env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
-    env.set.extend(super::mcp::session_secrets(&app));
+    env.set.extend(super::mcp::session_secrets(
+        &app,
+        request.harness,
+        std::path::Path::new(&request.workdir),
+    ));
     let command = build_command_with(&request, &env).map_err(|err| err.to_string())?;
     let harness = request.harness;
     let workdir = request.workdir.clone();

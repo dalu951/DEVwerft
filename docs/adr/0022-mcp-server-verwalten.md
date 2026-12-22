@@ -32,4 +32,12 @@
     selbst gebauten Programm werden ausgelassen.
 - **Folgen:** Ein Server wird mit einem Klick bei allen gewählten Agenten eingetragen. Außerhalb
   von DEVwerft gestartete Agenten sehen die geheimen Werte nicht, bis sie in der Umgebung stehen.
-  Beim Entfernen bleiben Schlüssel im Schlüsselbund, weil andere Projekte sie nutzen können.
+- **Nachtrag (Sicherheitshärtung):**
+  - `session_secrets` liefert nur Variablen, die tatsächlich von MCP-Servern des gewählten
+    Agenten (global oder im Projektordner) referenziert werden; der Ludmanager-Schlüssel wird
+    nicht mehr blind an jede Sitzung/jeden Flow durchgereicht.
+  - `mcp_add_catalog` und `mcp_add_custom` speichern Geheimnisse erst *nach* erfolgreicher
+    Installation; `mcp_add_custom` prüft HTTP-URLs (HTTPS oder Loopback, keine Userinfo) und
+    blockiert gefährliche/reservierte Variablennamen (`PATH`, `LD_*`, `DYLD_*`, `GIT_*`, `DEVWERFT_*`, …).
+  - `mcp_remove` und `ludmanager_disconnect` entfernen verwaiste Einträge sowohl aus dem
+    Schlüsselbund als auch aus `mcp-secrets.json`.

@@ -114,6 +114,9 @@ impl<'a, H: HttpClient> Ludmanager<'a, H> {
     /// Eine JSON-RPC-Anfrage. Fehler werden als Status gemeldet; Inhalte der
     /// Anfrage tauchen in keiner Meldung auf.
     fn call(&self, method: &str, params: Value) -> Result<Value, LudmanagerStatus> {
+        if let Err(reason) = check_url(&self.url) {
+            return Err(LudmanagerStatus::Unavailable { reason });
+        }
         let body = json!({"jsonrpc": "2.0", "id": 1, "method": method, "params": params});
         let response = self
             .http
@@ -211,19 +214,11 @@ pub fn status_text(status: &LudmanagerStatus) -> String {
     }
 }
 
-/// Nur HTTPS, außer für den eigenen Rechner (wie bei den Modell-Backends).
+/// Nur HTTPS, außer für Loopback (`localhost`, `*.localhost`, `127.0.0.0/8`, `::1`).
 pub fn check_url(url: &str) -> Result<(), String> {
-    let lower = url.to_lowercase();
-    if lower.starts_with("https://") {
-        return Ok(());
-    }
-    if let Some(rest) = lower.strip_prefix("http://") {
-        let host = rest.split(['/', ':']).next().unwrap_or("");
-        if matches!(host, "localhost" | "127.0.0.1" | "[") || host.starts_with("127.") {
-            return Ok(());
-        }
-    }
-    Err("Die Ludmanager-Adresse muss mit https:// beginnen.".into())
+    crate::url::validate_http_url(url, false, true)
+        .map(|_| ())
+        .map_err(|_| "Die Ludmanager-Adresse muss mit https:// beginnen und gültig sein.".into())
 }
 
 /// Liest eine JSON-RPC-Antwort, entweder als JSON oder als Server-Sent Events

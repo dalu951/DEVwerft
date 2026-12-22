@@ -95,11 +95,10 @@ pub async fn ludmanager_connect(app: AppHandle, key: String) -> Result<Ludmanage
 }
 
 #[tauri::command]
-pub async fn ludmanager_disconnect() -> Result<LudmanagerInfo, String> {
-    blocking(|| {
-        Keyring
-            .delete(LUDMANAGER_SECRET)
-            .map_err(|e| e.to_string())?;
+pub async fn ludmanager_disconnect(app: AppHandle) -> Result<LudmanagerInfo, String> {
+    let index = super::mcp::index_file(&app)?;
+    blocking(move || {
+        super::mcp::remove_secret_names(&index, &[LUDMANAGER_VAR.to_string()])?;
         Ok::<_, String>(info(LudmanagerStatus::Locked))
     })
     .await

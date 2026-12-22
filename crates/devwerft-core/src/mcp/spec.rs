@@ -110,3 +110,80 @@ pub fn valid_name(name: &str) -> bool {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
+
+/// Prüft, ob ein vom Nutzer angegebener geheimer Umgebungsname sicher gesetzt werden darf.
+pub fn is_safe_secret_env(name: &str) -> bool {
+    if name.is_empty() || name.len() > 64 {
+        return false;
+    }
+    let mut chars = name.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if !(first.is_ascii_uppercase() || first == '_')
+        || !chars.all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+    {
+        return false;
+    }
+    const BLOCKED_EXACT: &[&str] = &[
+        "PATH",
+        "HOME",
+        "USER",
+        "LOGNAME",
+        "SHELL",
+        "TMPDIR",
+        "TEMP",
+        "TMP",
+        "IFS",
+        "NODE_OPTIONS",
+        "RUBYOPT",
+        "PERL5OPT",
+        "HTTPS_PROXY",
+        "HTTP_PROXY",
+        "ALL_PROXY",
+        "NO_PROXY",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_BASE_URL",
+        "OPENAI_API_KEY",
+        "OPENAI_BASE_URL",
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY",
+    ];
+    if BLOCKED_EXACT.contains(&name) {
+        return false;
+    }
+    const BLOCKED_PREFIXES: &[&str] = &["LD_", "DYLD_", "PYTHON", "GIT_", "SSH_", "DEVWERFT_"];
+    !BLOCKED_PREFIXES.iter().any(|p| name.starts_with(p))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blockiert_gefaehrliche_secret_env_namen() {
+        for bad in [
+            "",
+            "lower_case",
+            "1ABC",
+            "A-B",
+            "PATH",
+            "HOME",
+            "LD_PRELOAD",
+            "LD_LIBRARY_PATH",
+            "DYLD_INSERT_LIBRARIES",
+            "NODE_OPTIONS",
+            "PYTHONPATH",
+            "GIT_SSH_COMMAND",
+            "ANTHROPIC_API_KEY",
+            "DEVWERFT_GIT_TOKEN",
+            "DEVWERFT_MCP_FOO_AUTHORIZATION",
+        ] {
+            assert!(!is_safe_secret_env(bad), "erwartet abgelehnt: {bad}");
+        }
+        assert!(is_safe_secret_env("MY_SERVICE_TOKEN"));
+        assert!(is_safe_secret_env("NOTION_API_KEY"));
+    }
+}

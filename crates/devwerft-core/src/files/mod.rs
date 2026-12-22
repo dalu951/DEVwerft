@@ -193,18 +193,45 @@ impl ProjectFiles {
         Ok(())
     }
 
-    /// Löscht eine Datei oder einen Ordner samt Inhalt. Der Projektordner selbst bleibt.
+    /// Löscht eine Datei, einen Symlink (ohne dem Ziel zu folgen) oder einen Ordner samt Inhalt.
+    /// Der Projektordner selbst bleibt erhalten.
     pub fn delete(&self, path: &str) -> Result<(), FilesError> {
-        let target = self.resolve_writable(path)?;
+        let clean = clean_relative(path)?;
+        if clean.as_os_str().is_empty() {
+            return Err(FilesError::InvalidPath(path.to_string()));
+        }
+        if contains_git_dir(&clean) {
+            return Err(FilesError::InvalidPath(path.to_string()));
+        }
+        let joined = self.root.join(&clean);
+        let parent = joined
+            .parent()
+            .ok_or_else(|| FilesError::InvalidPath(path.to_string()))?;
+        let real_parent = parent
+            .canonicalize()
+            .map_err(|_| FilesError::OutsideProject(path.to_string()))?;
+        if !real_parent.starts_with(&self.root) {
+            return Err(FilesError::OutsideProject(path.to_string()));
+        }
+        let inside_parent = real_parent.strip_prefix(&self.root).unwrap_or(&real_parent);
+        if contains_git_dir(inside_parent) {
+            return Err(FilesError::InvalidPath(path.to_string()));
+        }
+        let name = joined
+            .file_name()
+            .ok_or_else(|| FilesError::InvalidPath(path.to_string()))?;
+        let target = real_parent.join(name);
         if target == self.root {
             return Err(FilesError::InvalidPath(path.to_string()));
         }
         let meta =
             fs::symlink_metadata(&target).map_err(|_| FilesError::NotFound(path.to_string()))?;
-        if meta.is_dir() {
-            fs::remove_dir_all(target)?;
+        if meta.file_type().is_symlink() {
+            fs::remove_file(&target)?;
+        } else if meta.is_dir() {
+            fs::remove_dir_all(&target)?;
         } else {
-            fs::remove_file(target)?;
+            fs::remove_file(&target)?;
         }
         Ok(())
     }
@@ -277,15 +304,20 @@ impl ProjectFiles {
         Ok(real)
     }
 
-    /// Wie `resolve`, verbietet aber Änderungen in `.git`.
+    /// Wie `resolve`, verbietet aber Änderungen in `.git` (groß-/kleinschreibungsunabhängig).
     fn resolve_writable(&self, rel: &str) -> Result<PathBuf, FilesError> {
         let path = self.resolve(rel)?;
         let inside = path.strip_prefix(&self.root).unwrap_or(&path);
-        if inside.components().any(|c| c.as_os_str() == ".git") {
+        if contains_git_dir(inside) {
             return Err(FilesError::InvalidPath(rel.to_string()));
         }
         Ok(path)
     }
+}
+
+fn contains_git_dir(path: &Path) -> bool {
+    path.components()
+        .any(|c| c.as_os_str().to_string_lossy().eq_ignore_ascii_case(".git"))
 }
 
 /// Prüft einen relativen Pfad: keine absoluten Pfade, kein `..`.

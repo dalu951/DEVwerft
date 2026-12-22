@@ -314,3 +314,33 @@ fn search_stops_at_the_limit_and_shortens_long_lines() {
     assert!(chars.len() <= 240);
     assert_eq!(chars[hit.start..hit.end].iter().collect::<String>(), "ziel");
 }
+
+#[test]
+fn blockiert_grossgeschriebenes_git_verzeichnis() {
+    let (dir, files) = project();
+    fs::create_dir_all(dir.path().join(".GIT")).unwrap();
+    fs::write(dir.path().join(".GIT/config"), "x").unwrap();
+    assert!(matches!(
+        files.delete(".GIT/config"),
+        Err(FilesError::InvalidPath(_))
+    ));
+    assert!(matches!(
+        files.write(".GIT/config", "evil", None),
+        Err(FilesError::InvalidPath(_))
+    ));
+}
+
+#[cfg(unix)]
+#[test]
+fn delete_loescht_internen_symlink_ohne_ziel_zu_loeschen() {
+    let (dir, files) = project();
+    let target = dir.path().join("src/main.rs");
+    let link = dir.path().join("link-to-main.rs");
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    files.delete("link-to-main.rs").unwrap();
+    assert!(!link.exists() && fs::symlink_metadata(&link).is_err());
+    assert!(
+        target.exists(),
+        "Ziel des Symlinks darf nicht gelöscht werden"
+    );
+}

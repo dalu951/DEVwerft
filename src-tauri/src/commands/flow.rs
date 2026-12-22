@@ -164,8 +164,12 @@ pub fn flow_start(
     let profile_model = super::models::model_name(&app, request.harness);
     // Eigenes Modell-Backend wie bei Sitzungen (ADR-0014).
     let mut env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
-    // Geheime Werte der MCP-Server aus dem Schlüsselbund (ADR-0022).
-    env.set.extend(super::mcp::session_secrets(&app));
+    // Geheime Werte der MCP-Server nur für diesen Agenten und dieses Projekt (ADR-0022).
+    env.set.extend(super::mcp::session_secrets(
+        &app,
+        request.harness,
+        &request.workdir,
+    ));
     let cancel = Arc::new(AtomicBool::new(false));
     // Das gekoppelte Handy sieht Fortschritt und Ergebnis (ADR-0026).
     let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
@@ -281,7 +285,11 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
     let ledger = super::history::usage_file(&app)?;
     let profile_model = super::models::model_name(&app, request.harness);
     let mut env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
-    env.set.extend(super::mcp::session_secrets(&app));
+    env.set.extend(super::mcp::session_secrets(
+        &app,
+        request.harness,
+        &request.workdir,
+    ));
     let cancel = Arc::new(AtomicBool::new(false));
     let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
     let id = feed.next_id();
