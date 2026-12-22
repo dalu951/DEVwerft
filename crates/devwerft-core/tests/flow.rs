@@ -15,6 +15,8 @@ use devwerft_core::flow::{
 #[derive(Default)]
 struct State {
     dirty_at_start: bool,
+    design: Option<String>,
+    broken_design_rounds: u32,
     files: BTreeMap<String, String>,
     implemented: bool,
     branch: Option<String>,
@@ -88,6 +90,17 @@ impl Workspace for FakeWorkspace {
         s.commits.push(message.to_string());
         s.files.clear();
         Ok("abcdef1234567".into())
+    }
+    fn design_brief(&self) -> Option<String> {
+        self.0.borrow().design.clone()
+    }
+    fn refresh_design(&mut self) -> Result<(), FlowError> {
+        let mut s = self.0.borrow_mut();
+        if s.broken_design_rounds > 0 {
+            s.broken_design_rounds -= 1;
+            return Err(FlowError::Workspace("design.json ist ungültig".into()));
+        }
+        Ok(())
     }
 }
 
@@ -723,4 +736,37 @@ fn gescheiterte_roadmap_aufgabe_wird_blockiert_angehalten_nicht() {
         Some(&mut task),
     );
     assert_eq!(task.log.len(), 1, "{:?}", task.log);
+}
+
+#[test]
+fn agent_bekommt_die_design_regeln_und_bessert_ein_kaputtes_design_nach() {
+    let state = Shared::default();
+    state.borrow_mut().design = Some("<design>nur Variablen</design>".into());
+    state.borrow_mut().broken_design_rounds = 1;
+    let checker = FakeChecker::new(&state);
+    let (h, outcome) = run_flow(
+        state,
+        vec![
+            plan_step(),
+            write_tests(),
+            implement(),
+            Box::new(|_| ok("Design repariert")),
+            review(),
+        ],
+        checker,
+        false,
+        not_cancelled(),
+        None,
+    );
+
+    assert!(outcome.success, "{}", outcome.summary);
+    let state = h.state.borrow();
+    let with_rules: Vec<bool> = state
+        .prompts
+        .iter()
+        .map(|(_, _, prompt)| prompt.contains("nur Variablen"))
+        .collect();
+    // Plan, Tests, Umsetzen, Nachbessern, Review.
+    assert_eq!(with_rules, [true, false, true, false, true]);
+    assert!(state.prompts[3].2.contains("design.json ist ungültig"));
 }

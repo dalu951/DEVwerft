@@ -2,6 +2,8 @@
   import { t } from "#lib/i18n/index.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
+  import StylePicker from "#lib/components/design/StylePicker.svelte";
+  import type { DesignChoice } from "#lib/design";
   import type { HarnessInfo } from "#lib/harness";
   import {
     joinPath,
@@ -27,6 +29,7 @@
 
   let kind = $state<ProjectKind>("app");
   let starter = $state<StarterTemplate>("blank");
+  let design = $state<DesignChoice | null>(null);
   let starters = $state<StarterInfo[]>([]);
   let name = $state("");
   let parent = $state(prefs.projectParent);
@@ -38,6 +41,7 @@
   let created = $state<CreatedProject | null>(null);
   let error = $state<string | null>(null);
 
+  const withDesign = $derived(kind === "app" && (starters.find((s) => s.id === starter)?.has_ui ?? false));
   const problem = $derived(nameProblem(name));
   const missing = $derived(report?.items.filter((p) => !p.found) ?? []);
   const gitMissing = $derived(report?.items.some((p) => p.tool === "git" && !p.found) ?? true);
@@ -95,7 +99,7 @@
     creating = true;
     error = null;
     try {
-      created = await project.create(kind, parent, name, kind === "app" ? starter : "blank");
+      created = await project.create(kind, parent, name, kind === "app" ? starter : "blank", withDesign ? design : null);
       // Gleich in die Projektliste aufnehmen und wählen (ADR-0016).
       onCreated?.(created.path);
       prefs.setProjectParent(parent);
@@ -194,6 +198,14 @@
             </button>
           {/each}
         </div>
+      </div>
+    {/if}
+
+    {#if withDesign}
+      <div class="field">
+        <span class="label">{t("design.pickTitle")}</span>
+        <span class="ui-muted small">{t("design.pickHint")}</span>
+        <StylePicker bind:value={design} label={t("design.pickTitle")} />
       </div>
     {/if}
 

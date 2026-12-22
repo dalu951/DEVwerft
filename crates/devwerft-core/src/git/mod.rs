@@ -10,6 +10,7 @@ mod review;
 mod stash;
 mod sync;
 mod types;
+mod versions;
 mod worktree;
 
 pub use clone::{clone_repo, validate_clone_url};
@@ -29,4 +30,5 @@ pub use types::{
     BranchCleanup, BranchInfo, ChangeKind, CleanupReason, CommitDetail, CommitFile, CommitInfo,
     DeletedBranch, FileChange, MergeOutcome, RepoInfo, StashEntry, Worktree,
 };
+pub use versions::FileVersion;
 pub use worktree::{WORKTREE_BRANCH_PREFIX, slugify};

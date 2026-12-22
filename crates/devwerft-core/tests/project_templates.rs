@@ -4,6 +4,7 @@ use std::fs;
 use std::path::Path;
 
 use devwerft_core::care::DirRunner;
+use devwerft_core::design::{self, DesignChoice};
 use devwerft_core::ecc::{CommandOutput, RunError};
 use devwerft_core::git::Repo;
 use devwerft_core::project::{
@@ -86,6 +87,7 @@ fn jede_vorlage_erzeugt_dateien_und_sauberen_commit() {
             parent: parent.clone(),
             name: "123 Demo".into(),
             starter: *starter,
+            design: None,
         };
         let created = create_project(&req, &NoRunner, None, &Template::game_studios()).unwrap();
         for rel in expected {
@@ -111,8 +113,50 @@ fn web_static_escaped_html_im_namen() {
         parent: dir.path().to_path_buf(),
         name: "A & B".into(),
         starter: StarterTemplate::WebStatic,
+        design: None,
     };
     let created = create_project(&req, &NoRunner, None, &Template::game_studios()).unwrap();
     let html = fs::read_to_string(created.path.join("index.html")).unwrap();
     assert!(html.contains("A &amp; B"));
+}
+
+#[test]
+fn projekte_mit_oberflaeche_starten_mit_dem_gewuenschten_design() {
+    let dir = TempDir::new().unwrap();
+    let create = |name: &str, starter, design| {
+        let request = NewProject {
+            kind: ProjectKind::App,
+            parent: dir.path().to_path_buf(),
+            name: name.into(),
+            starter,
+            design,
+        };
+        create_project(&request, &NoRunner, None, &Template::game_studios())
+            .unwrap()
+            .path
+    };
+    let wanted = DesignChoice {
+        primary: "#15803d".into(),
+        ..DesignChoice::default()
+    };
+    let web = create("Web", StarterTemplate::WebStatic, Some(wanted.clone()));
+    assert_eq!(design::load(&web).unwrap(), Some(wanted));
+    let html = fs::read_to_string(web.join("index.html")).unwrap();
+    assert!(
+        html.find("design/tokens.css").unwrap() < html.find("styles.css").unwrap(),
+        "{html}"
+    );
+    // Die Vorlage geht mit gutem Beispiel voran.
+    let usage = design::usage(&web);
+    assert!(usage.linked);
+    assert_eq!(usage.hardcoded, 0, "{usage:?}");
+    assert!(Repo::open(&web).unwrap().status().unwrap().is_empty());
+
+    let blank = create("Leer", StarterTemplate::Blank, None);
+    assert_eq!(design::load(&blank).unwrap(), Some(DesignChoice::default()));
+    let agents = fs::read_to_string(blank.join("AGENTS.md")).unwrap();
+    assert!(agents.contains("Search first") && agents.contains("## Design"));
+
+    let cli = create("Cli", StarterTemplate::RustCli, None);
+    assert!(!cli.join("design").exists());
 }

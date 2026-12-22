@@ -65,6 +65,7 @@ fn request(kind: ProjectKind, parent: &Path, name: &str) -> NewProject {
         parent: parent.to_path_buf(),
         name: name.into(),
         starter: StarterTemplate::Blank,
+        design: None,
     }
 }
 

@@ -19,8 +19,18 @@ pub enum StarterTemplate {
     WebStatic,
 }
 
+impl StarterTemplate {
+    /// Vorlagen, aus denen etwas mit Oberfläche entsteht. Sie starten mit einem
+    /// wandelbaren Design (ADR-0041).
+    pub fn has_ui(self) -> bool {
+        matches!(self, Self::Blank | Self::WebStatic)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct StarterInfo {
+    /// Bekommt beim Anlegen ein Design.
+    pub has_ui: bool,
     pub id: StarterTemplate,
     pub label: &'static str,
     pub summary: &'static str,
@@ -33,6 +43,7 @@ pub fn starter_infos() -> Vec<StarterInfo> {
     vec![
         StarterInfo {
             id: StarterTemplate::Blank,
+            has_ui: StarterTemplate::Blank.has_ui(),
             label: "Leer",
             summary: "Nur README, .gitignore und Arbeitsregeln.",
             stack: "Basis",
@@ -40,6 +51,7 @@ pub fn starter_infos() -> Vec<StarterInfo> {
         },
         StarterInfo {
             id: StarterTemplate::RustCli,
+            has_ui: StarterTemplate::RustCli.has_ui(),
             label: "Rust CLI",
             summary: "Schlankes Rust-Programm mit Unit-Test.",
             stack: "Rust 2024",
@@ -47,6 +59,7 @@ pub fn starter_infos() -> Vec<StarterInfo> {
         },
         StarterInfo {
             id: StarterTemplate::NodeTs,
+            has_ui: StarterTemplate::NodeTs.has_ui(),
             label: "Node & TypeScript",
             summary: "ESM-Paket mit tsconfig und node:test.",
             stack: "Node.js",
@@ -60,6 +73,7 @@ pub fn starter_infos() -> Vec<StarterInfo> {
         },
         StarterInfo {
             id: StarterTemplate::PythonPkg,
+            has_ui: StarterTemplate::PythonPkg.has_ui(),
             label: "Python-Paket",
             summary: "src-Layout mit pyproject.toml und unittest.",
             stack: "Python 3",
@@ -72,6 +86,7 @@ pub fn starter_infos() -> Vec<StarterInfo> {
         },
         StarterInfo {
             id: StarterTemplate::GoApp,
+            has_ui: StarterTemplate::GoApp.has_ui(),
             label: "Go-Anwendung",
             summary: "go.mod, Einstiegspunkt und Go-Test.",
             stack: "Go",
@@ -79,6 +94,7 @@ pub fn starter_infos() -> Vec<StarterInfo> {
         },
         StarterInfo {
             id: StarterTemplate::WebStatic,
+            has_ui: StarterTemplate::WebStatic.has_ui(),
             label: "Statische Webseite",
             summary: "HTML, CSS und JavaScript ohne Build-Schritt.",
             stack: "HTML/CSS/JS",
@@ -245,13 +261,10 @@ pub fn write_starter(starter: StarterTemplate, name: &str, root: &Path) -> io::R
             write_file(
                 &root.join("index.html"),
                 &format!(
-                    "<!doctype html>\n<html lang=\"de\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>{escaped}</title>\n  <link rel=\"stylesheet\" href=\"styles.css\">\n</head>\n<body>\n  <main class=\"card\">\n    <h1>{escaped}</h1>\n    <p id=\"status\">Bereit.</p>\n  </main>\n  <script src=\"app.js\"></script>\n</body>\n</html>\n"
+                    "<!doctype html>\n<html lang=\"de\">\n<head>\n  <meta charset=\"utf-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n  <title>{escaped}</title>\n  <link rel=\"stylesheet\" href=\"design/tokens.css\">\n  <link rel=\"stylesheet\" href=\"styles.css\">\n</head>\n<body>\n  <main class=\"card\">\n    <h1>{escaped}</h1>\n    <p id=\"status\">Bereit.</p>\n  </main>\n  <script src=\"app.js\"></script>\n</body>\n</html>\n"
                 ),
             )?;
-            write_file(
-                &root.join("styles.css"),
-                ":root { color-scheme: light dark; font-family: system-ui, sans-serif; }\nbody { margin: 0; min-height: 100vh; display: grid; place-items: center; }\n.card { padding: 2rem; border-radius: 12px; border: 1px solid #8884; text-align: center; }\n",
-            )?;
+            write_file(&root.join("styles.css"), WEB_STYLES)?;
             write_file(
                 &root.join("app.js"),
                 "const status = document.getElementById(\"status\");\nif (status) status.textContent = \"App geladen.\";\n",
@@ -265,6 +278,40 @@ pub fn write_starter(starter: StarterTemplate, name: &str, root: &Path) -> io::R
         }
     }
 }
+
+/// Nennt nur Variablen aus `design/tokens.css`, keine festen Werte.
+const WEB_STYLES: &str = "\
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-body);
+  font-size: var(--text-md);
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+
+h1 {
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-heading);
+  font-size: var(--text-2xl);
+}
+
+.card {
+  padding: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+  text-align: center;
+}
+
+#status {
+  margin: 0;
+  color: var(--color-text-muted);
+}
+";
 
 fn escape_html(text: &str) -> String {
     text.replace('&', "&amp;")
