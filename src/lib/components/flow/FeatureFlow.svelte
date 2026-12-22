@@ -623,7 +623,7 @@
   </section>
 
   {#if stage === "research"}
-    <ol class="steps" aria-live="polite" aria-label="Forschung">
+    <ol class="steps" aria-live="polite" aria-label={t("research.badge")}>
       {#each RESEARCH_STEPS as s}
         {@const r = research[s]}
         <li class="step {r.state}">

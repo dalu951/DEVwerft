@@ -399,7 +399,11 @@
   <section class="ui-card" aria-labelledby="h-git">
     <div class="card-head">
       <h2 id="h-git">{t("nav.git")}</h2>
-      <button class="link" onclick={() => onNavigate("Git")}>{t("common.open")}</button>
+      <div class="card-links">
+        {#if git?.changes}<button class="link" onclick={() => onNavigate("Prüfen")}>{t("nav.review")}</button>{/if}
+        <button class="link" onclick={() => onNavigate("Terminal")}>{t("nav.terminal")}</button>
+        <button class="link" onclick={() => onNavigate("Git")}>{t("common.open")}</button>
+      </div>
     </div>
     {#if git}
       <dl class="git">
@@ -438,6 +442,7 @@
   .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
   .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 12px; }
   .card-head h2 { margin: 0; }
+  .card-links { display: flex; gap: 12px; align-items: center; }
   h3 { font-size: 12px; font-weight: 600; color: #71717a; text-transform: uppercase; letter-spacing: .03em; margin: 16px 0 6px; }
   .link { all: unset; cursor: pointer; color: #2563eb; font-weight: 500; font-size: 13px; }
   .small { font-size: 12px; }
