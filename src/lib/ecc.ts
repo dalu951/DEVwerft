@@ -1,3 +1,4 @@
+import { t } from "$lib/i18n/index.svelte";
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/ecc/manager.rs
 export type Health = "healthy" | "needs-setup" | "warnings" | "errors" | "blocked";
 
@@ -32,9 +33,19 @@ export interface EccStatus {
 }
 
 export const healthLabel: Record<Health, string> = {
-  healthy: "Alles in Ordnung",
-  "needs-setup": "Einrichtung nötig",
-  warnings: "Hinweise",
-  errors: "Fehler",
-  blocked: "Blockiert",
+  get healthy() {
+    return t("health.healthy");
+  },
+  get "needs-setup"() {
+    return t("health.needs-setup");
+  },
+  get warnings() {
+    return t("health.warnings");
+  },
+  get errors() {
+    return t("health.errors");
+  },
+  get blocked() {
+    return t("health.blocked");
+  },
 };

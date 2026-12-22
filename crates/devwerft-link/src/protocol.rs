@@ -28,6 +28,40 @@ pub enum ToDesktop {
         request: String,
         answer: serde_json::Value,
     },
+    /// Projekt-Übersicht und aktuellen Fernsteuerungs-Schalter anfordern.
+    Projects,
+    /// Eine neue Sitzung oder einen Feature-Ablauf in einem bekannten Projekt starten.
+    /// Das Handy schickt niemals Pfade, nur `project_id`.
+    Start {
+        project_id: String,
+        kind: RemoteStartKind,
+        task: String,
+        #[serde(default)]
+        harness: Option<String>,
+    },
+    /// Eine laufende Sitzung oder einen laufenden Feature-Ablauf anhalten.
+    Stop {
+        session: u64,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RemoteStartKind {
+    Session,
+    Flow,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectBrief {
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub branch: Option<String>,
+    #[serde(default)]
+    pub dirty: usize,
+    #[serde(default)]
+    pub running: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -44,6 +78,18 @@ pub enum ToCompanion {
     Event {
         session: u64,
         event: serde_json::Value,
+    },
+    /// Übersicht über die bekannten Projekte und ob Fernsteuerung aktiv ist.
+    Projects {
+        projects: Vec<ProjectBrief>,
+        remote_control: bool,
+    },
+    /// Rückmeldung auf `Start` oder `Stop`.
+    ActionResult {
+        ok: bool,
+        #[serde(default)]
+        session: Option<u64>,
+        message: String,
     },
     /// Eine Anfrage des Handys ging nicht durch, z. B. weil die Frage schon
     /// am Desktop beantwortet wurde.

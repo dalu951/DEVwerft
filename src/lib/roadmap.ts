@@ -1,3 +1,4 @@
+import { i18n, labels, t } from "$lib/i18n/index.svelte";
 import { invoke } from "@tauri-apps/api/core";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/roadmap
@@ -182,7 +183,10 @@ export const roadmap = {
 
 // Datumshilfen (alle Daten als JJJJ-MM-TT, gerechnet in UTC)
 const DAY = 86_400_000;
-const WD = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+const WD: Record<"de" | "en", string[]> = {
+  de: ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"],
+  en: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
+};
 export const parse = (s: string) => {
   const [y, m, d] = s.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d));
@@ -191,56 +195,48 @@ export const iso = (d: Date) => d.toISOString().slice(0, 10);
 const pad = (n: number) => String(n).padStart(2, "0");
 export const fmt = (s: string) => {
   const d = parse(s);
+  if (i18n.locale === "en") return d.toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
   return `${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)}.${d.getUTCFullYear()}`;
 };
 export const fmtShort = (s: string) => {
   const d = parse(s);
+  if (i18n.locale === "en") return d.toLocaleDateString("en", { day: "numeric", month: "short", timeZone: "UTC" });
   return `${pad(d.getUTCDate())}.${pad(d.getUTCMonth() + 1)}.`;
 };
-export const weekday = (s: string) => WD[parse(s).getUTCDay()];
+export const weekday = (s: string) => WD[i18n.locale][parse(s).getUTCDay()];
 export const addDays = (d: Date, n: number) => new Date(d.getTime() + n * DAY);
 export const monday = (d: Date) => addDays(d, -((d.getUTCDay() + 6) % 7));
 export const kw = (d: Date) => {
-  const t = addDays(d, 3 - ((d.getUTCDay() + 6) % 7));
-  const y0 = Date.UTC(t.getUTCFullYear(), 0, 1);
-  return Math.ceil(((t.getTime() - y0) / DAY + 1) / 7);
+  const thursday = addDays(d, 3 - ((d.getUTCDay() + 6) % 7));
+  const y0 = Date.UTC(thursday.getUTCFullYear(), 0, 1);
+  return Math.ceil(((thursday.getTime() - y0) / DAY + 1) / 7);
 };
 export const daysBetween = (a: string, b: string) => Math.round((parse(b).getTime() - parse(a).getTime()) / DAY);
 export const relative = (date: string, today: string) => {
   const x = daysBetween(today, date);
-  if (x === 0) return "heute";
-  if (x === 1) return "morgen";
-  if (x === -1) return "gestern";
-  return x > 0 ? `in ${x} Tagen` : `vor ${-x} Tagen`;
+  if (x === 0) return t("date.today");
+  if (x === 1) return t("date.tomorrow");
+  if (x === -1) return t("date.yesterday");
+  return x > 0 ? t("date.inDays", { count: x }) : t("date.daysAgo", { count: -x });
 };
 export const range = (a: string, b: string) =>
-  `${weekday(a)} ${parse(a).getUTCFullYear() === parse(b).getUTCFullYear() ? fmtShort(a) : fmt(a)} bis ${weekday(b)} ${fmt(b)}`;
+  t("date.range", {
+    from: `${weekday(a)} ${parse(a).getUTCFullYear() === parse(b).getUTCFullYear() ? fmtShort(a) : fmt(a)}`,
+    to: `${weekday(b)} ${fmt(b)}`,
+  });
 
-export const statusLabel: Record<TaskStatus, string> = {
-  open: "offen",
-  in_progress: "in Arbeit",
-  done: "erledigt",
-  blocked: "blockiert",
-};
-export const levelLabel: Record<Level, string> = { low: "niedrig", medium: "mittel", high: "hoch" };
-export const healthLabel: Record<Health, string> = {
-  on_track: "im Plan",
-  tight: "knapp",
-  late: "im Verzug",
-  open: "ohne Termin",
-};
+export const statusLabel = labels<TaskStatus>("status");
+export const levelLabel = labels<Level>("level");
+export const healthLabel = labels<Health>("rhealth");
 export const placementLabel = (p: Placement, stages: Stage[]) => {
   switch (p.kind) {
     case "stage":
-      return stages.find((s) => s.id === p.stage)?.short ?? `Stufe ${p.stage}`;
+      return stages.find((s) => s.id === p.stage)?.short ?? t("placement.stage", { n: p.stage });
     case "ongoing":
-      return "laufend";
     case "later":
-      return "später";
     case "clarify":
-      return "Klärung";
     case "out_of_scope":
-      return "nicht geplant";
+      return t(`placement.${p.kind}`);
   }
 };
 
@@ -283,7 +279,7 @@ export const roadmapEdit = {
 export function agentLine(event: { kind: string; name?: string; detail?: string; text?: string; message?: string }) {
   switch (event.kind) {
     case "tool":
-      return `${event.name ?? "Arbeitet"} ${event.detail ?? ""}`.trim();
+      return `${event.name ?? t("roadmap.working")} ${event.detail ?? ""}`.trim();
     case "text":
       return (event.text ?? "").split("\n")[0].slice(0, 140);
     case "notice":

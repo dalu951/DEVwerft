@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { labels, t } from "$lib/i18n/index.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import {
     AUTONOMY_LEVELS,
@@ -129,8 +130,8 @@
         const files = outcome.outcome === "merged" ? outcome.files.length : 0;
         notice =
           outcome.outcome === "merged"
-            ? `„${wt.task}“ ist in ${wt.base ?? "dein Projekt"} übernommen (${files === 1 ? "1 Datei" : `${files} Dateien`}). Die Arbeitskopie ist aufgeräumt.`
-            : `„${wt.task}“ war schon vollständig übernommen. Die Arbeitskopie ist aufgeräumt.`;
+            ? t("parallel.merged", { task: wt.task, base: wt.base ?? t("parallel.yourProject"), count: files })
+            : t("parallel.alreadyMerged", { task: wt.task });
         forget(wt.path);
       }
       await refresh();
@@ -160,8 +161,8 @@
       await parallelApi.remove(repo, wt.name, keepBranch);
       forget(wt.path);
       notice = keepBranch
-        ? `Arbeitskopie entfernt. Die Arbeit liegt weiter im Branch ${wt.branch}.`
-        : `„${wt.task}“ wurde verworfen.`;
+        ? t("parallel.removedKeep", { branch: wt.branch })
+        : t("parallel.discarded", { task: wt.task });
       await refresh();
     } catch (err) {
       error = String(err);
@@ -170,33 +171,32 @@
     }
   }
 
-  const stateLabel = { working: "Arbeitet", done: "Fertig", failed: "Abgebrochen", idle: "Bereit" } as const;
+  const stateLabel = labels<"working" | "done" | "failed" | "idle">("parallel.state");
   const stateClass = { working: "ui-neutral", done: "ui-ok", failed: "ui-err", idle: "ui-neutral" } as const;
 </script>
 
 {#if error}<p class="ui-badge ui-err banner" role="alert">{error}</p>{/if}
 {#if notice}<p class="ui-badge ui-ok banner" role="status">{notice}</p>{/if}
 
-<section class="ui-card starter" aria-label="Agent parallel starten">
+<section class="ui-card starter" aria-label={t("parallel.startLabel")}>
   <div class="starter-head">
-    <h2>Agenten parallel arbeiten lassen</h2>
+    <h2>{t("parallel.title")}</h2>
     <p class="ui-muted">
-      Jeder Agent bekommt eine eigene Arbeitskopie mit eigenem Branch. Dein Projektordner bleibt unberührt, bis du
-      die Arbeit übernimmst.
+      {t("parallel.intro")}
     </p>
   </div>
   {#if harnesses.length && installed.length === 0}
-    <p class="ui-muted">Kein Agent installiert. Öffne „Einrichtung“.</p>
+    <p class="ui-muted">{t("parallel.noAgent")}</p>
   {:else}
     <div class="starter-row">
       <label class="field">
-        <span>Agent</span>
+        <span>{t("sessions.agent")}</span>
         <select class="ui-input" bind:value={harness}>
           {#each installed as h}<option value={h.kind}>{h.label}</option>{/each}
         </select>
       </label>
       <label class="field">
-        <span>Freiheit</span>
+        <span>{t("sessions.autonomy")}</span>
         <select class="ui-input" bind:value={autonomy}>
           {#each AUTONOMY_LEVELS as level}
             <option value={level.value} disabled={current ? !current.autonomy.includes(level.value) : false}>{level.label}</option>
@@ -207,23 +207,23 @@
     <textarea
       class="ui-input"
       rows="2"
-      placeholder="Aufgabe für diesen Agenten, zum Beispiel: Baue einen CSV-Export für die Berichte."
+      placeholder={t("parallel.placeholder")}
       bind:value={task}
       onkeydown={(e) => {
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) start();
       }}
     ></textarea>
     <div class="actions">
-      {#if working}<span class="ui-muted small">{working === 1 ? "1 Agent arbeitet" : `${working} Agenten arbeiten`}</span>{/if}
+      {#if working}<span class="ui-muted small">{t("parallel.working", { count: working })}</span>{/if}
       <button class="ui-btn primary" disabled={starting || !harness || !task.trim()} onclick={start}>
-        {starting ? "Lege Arbeitskopie an …" : "Parallel starten"}
+        {starting ? t("parallel.creating") : t("parallel.start")}
       </button>
     </div>
   {/if}
 </section>
 
 {#if loaded && worktrees.length === 0}
-  <p class="ui-muted empty">Noch keine parallelen Agenten. Starte oben den ersten, dann gleich den nächsten.</p>
+  <p class="ui-muted empty">{t("parallel.empty")}</p>
 {/if}
 
 <div class="grid">
@@ -241,7 +241,7 @@
       </header>
 
       {#if wt.missing}
-        <p class="ui-badge ui-warn">Der Ordner der Arbeitskopie fehlt. Verwerfen räumt sie auf.</p>
+        <p class="ui-badge ui-warn">{t("parallel.missing")}</p>
       {:else}
         <p class="progress ui-muted">{progressLine(wt)}</p>
       {/if}
@@ -252,9 +252,9 @@
 
       {#if run?.conflicts.length}
         <div class="conflict" role="alert">
-          <strong>Konflikt beim Übernehmen.</strong>
-          <span>Diese Dateien wurden auch im Projekt geändert: {run.conflicts.join(", ")}. Es wurde nichts verändert.</span>
-          <button class="ui-btn" onclick={() => solveConflicts(wt)}>Agent löst den Konflikt</button>
+          <strong>{t("parallel.conflict")}</strong>
+          <span>{t("parallel.conflictFiles", { files: run.conflicts.join(", ") })}</span>
+          <button class="ui-btn" onclick={() => solveConflicts(wt)}>{t("parallel.solve")}</button>
         </div>
       {/if}
 
@@ -270,7 +270,7 @@
             {:else if entry.type === "notice"}
               <p class="ui-muted small">{entry.text}</p>
             {:else}
-              <p class="result" class:bad={!entry.success}>{entry.summary || (entry.success ? "Fertig." : "Abgebrochen.")}</p>
+              <p class="result" class:bad={!entry.success}>{entry.summary || (entry.success ? t("parallel.done") : t("parallel.aborted"))}</p>
             {/if}
           {/each}
         </div>
@@ -278,39 +278,39 @@
           <div class="follow">
             <input
               class="ui-input"
-              placeholder="Nachfrage oder nächster Auftrag für diesen Agenten"
+              placeholder={t("parallel.followUp")}
               bind:value={followUps[wt.path]}
               onkeydown={(e) => e.key === "Enter" && followUp(wt)}
             />
-            <button class="ui-btn" disabled={!followUps[wt.path]?.trim()} onclick={() => followUp(wt)}>Weiter</button>
+            <button class="ui-btn" disabled={!followUps[wt.path]?.trim()} onclick={() => followUp(wt)}>{t("sessions.continue")}</button>
           </div>
         {/if}
       {/if}
 
       {#if confirmDiscard === wt.path}
         <div class="confirm">
-          <span>Arbeitskopie entfernen?</span>
-          <button class="ui-btn danger" onclick={() => discard(wt, false)}>Alles verwerfen</button>
-          {#if hasWork(wt)}<button class="ui-btn" onclick={() => discard(wt, true)}>Branch behalten</button>{/if}
-          <button class="ui-btn" onclick={() => (confirmDiscard = null)}>Abbrechen</button>
+          <span>{t("parallel.removeAsk")}</span>
+          <button class="ui-btn danger" onclick={() => discard(wt, false)}>{t("parallel.discardAll")}</button>
+          {#if hasWork(wt)}<button class="ui-btn" onclick={() => discard(wt, true)}>{t("parallel.keepBranch")}</button>{/if}
+          <button class="ui-btn" onclick={() => (confirmDiscard = null)}>{t("common.cancel")}</button>
         </div>
       {:else}
         <footer>
           {#if run}
-            <button class="link" onclick={() => (open = expanded ? null : wt.path)}>{expanded ? "Verlauf zuklappen" : "Verlauf"}</button>
+            <button class="link" onclick={() => (open = expanded ? null : wt.path)}>{expanded ? t("parallel.collapse") : t("parallel.history")}</button>
           {/if}
           <span class="spacer"></span>
           {#if state === "working"}
-            <button class="ui-btn danger" onclick={() => stopRun(wt.path)}>Anhalten</button>
+            <button class="ui-btn danger" onclick={() => stopRun(wt.path)}>{t("sessions.stop")}</button>
           {:else}
-            <button class="ui-btn" disabled={busy === wt.path} onclick={() => (confirmDiscard = wt.path)}>Verwerfen</button>
+            <button class="ui-btn" disabled={busy === wt.path} onclick={() => (confirmDiscard = wt.path)}>{t("parallel.discard")}</button>
             <button
               class="ui-btn primary"
               disabled={busy === wt.path || wt.missing || !hasWork(wt)}
-              title={hasWork(wt) ? `Arbeit in ${wt.base ?? "das Projekt"} übernehmen` : "Noch nichts zu übernehmen"}
+              title={hasWork(wt) ? t("parallel.mergeTitle", { base: wt.base ?? t("parallel.theProject") }) : t("parallel.nothing")}
               onclick={() => merge(wt)}
             >
-              {busy === wt.path ? "Übernehme …" : `In ${wt.base ?? "Projekt"} übernehmen`}
+              {busy === wt.path ? t("parallel.merging") : t("parallel.mergeInto", { base: wt.base ?? t("parallel.project") })}
             </button>
           {/if}
         </footer>

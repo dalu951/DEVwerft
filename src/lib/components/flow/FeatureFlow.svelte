@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { Channel, invoke } from "@tauri-apps/api/core";
   import {
-    AGENT_NAMES,
+    agentNames,
     hooksConsent,
     toolLabel,
     type Autonomy,
@@ -13,14 +14,17 @@
     applyEvent,
     emptyView,
     flowApi,
+    issueLabel,
     replay,
     type FlowEvent,
     type FlowRecord,
     type FlowRequest,
     type FlowResult,
     type FlowSummary,
+    type LinkedIssue,
     type NextTask,
   } from "$lib/flow";
+  import { pendingIssue } from "$lib/flowIssue.svelte";
   import { newHistoryId, spentLine, statusClass, statusLabel, when } from "$lib/history";
 
   type Result = FlowResult;
@@ -36,6 +40,9 @@
   let goal = $state("");
   let tasks = $state<NextTask[]>([]);
   let selected = $state<NextTask | null>(null);
+  let openIssues = $state<LinkedIssue[]>([]);
+  let selectedIssue = $state<LinkedIssue | null>(null);
+  let currentIssue = $state<LinkedIssue | null>(null);
 
   let view = $state(emptyView());
   let started = $state(false);
@@ -67,20 +74,30 @@
     harnesses?.filter((h) => h.installed && !h.autonomy.includes("read-only")) ?? [],
   );
   const canStart = $derived(
-    !running && harness !== null && workdir.trim() !== "" && (selected !== null || goal.trim() !== ""),
+    !running && harness !== null && workdir.trim() !== "" && (selected !== null || selectedIssue !== null || goal.trim() !== ""),
   );
 
-  // Aufgaben aus der Roadmap des Projekts, falls es eine gibt.
+  // Aufgaben aus der Roadmap und offene Issues des Projekts, falls vorhanden.
   $effect(() => {
     const repo = workdir.trim();
     if (!repo || started) return;
+    const handedOff = pendingIssue.take(repo);
+    if (handedOff) {
+      selected = null;
+      selectedIssue = handedOff;
+    }
     const timer = setTimeout(async () => {
       try {
         tasks = await invoke<NextTask[]>("roadmap_next_tasks", { repo, limit: 4 });
       } catch {
         tasks = [];
       }
-      if (selected && !tasks.some((t) => t.id === selected!.id)) selected = null;
+      if (selected && !tasks.some((task) => task.id === selected!.id)) selected = null;
+      try {
+        openIssues = await flowApi.openIssues(repo);
+      } catch {
+        openIssues = [];
+      }
     }, 300);
     return () => clearTimeout(timer);
   });
@@ -124,6 +141,7 @@
     plan = r.plan;
     result = r.result;
     currentGoal = record.title;
+    currentIssue = record.issue ?? null;
     historyId = record.id;
     started = true;
     error = null;
@@ -178,6 +196,7 @@
     flowId = null;
     historyId = null;
     viewing = null;
+    currentIssue = null;
     result = null;
     plan = null;
     view = emptyView();
@@ -192,7 +211,8 @@
     publish = summary.publish;
     const task = summary.task ? tasks.find((t) => t.id === summary.task) : undefined;
     selected = task ?? null;
-    goal = task ? "" : summary.goal || summary.title;
+    selectedIssue = task ? null : (summary.issue ?? null);
+    goal = task || summary.issue ? summary.goal : summary.goal || summary.title;
     overview();
   }
 
@@ -225,7 +245,12 @@
     view = emptyView();
     plan = null;
     result = null;
-    currentGoal = selected ? `${selected.id}: ${selected.title}` : goal.trim();
+    currentIssue = selected ? null : selectedIssue;
+    currentGoal = selected
+      ? `${selected.id}: ${selected.title}`
+      : selectedIssue
+        ? issueLabel(selectedIssue)
+        : goal.trim();
     globalThis.localStorage?.setItem(PUBLISH_KEY, String(publish));
     viewing = null;
     historyId = newHistoryId();
@@ -233,10 +258,11 @@
     const request: FlowRequest = {
       harness,
       workdir: workdir.trim(),
-      goal: selected ? "" : currentGoal,
+      goal: selected ? "" : goal.trim(),
       autonomy,
       publish,
       task: selected?.id ?? null,
+      issue: selected ? null : selectedIssue,
     };
     running = true;
     started = true;
@@ -267,7 +293,8 @@
     if (result?.success) {
       goal = "";
       selected = null;
-    } else if (!selected) {
+      selectedIssue = null;
+    } else if (!selected && !selectedIssue) {
       goal = currentGoal;
     }
     overview();
@@ -293,36 +320,49 @@
 
 {#if harnesses && installed.length === 0}
   <section class="ui-card">
-    <h2>Kein Agent gefunden</h2>
+    <h2>{t("sessions.noAgent")}</h2>
     <p class="ui-muted">
       {#if freeOnly.length > 0}
-        {freeOnly.map((h) => h.label).join(", ")} arbeitet nur in der freien Sitzung. Für den geführten
-        Ablauf installiere einen weiteren Agenten ({AGENT_NAMES}).
+        {t("flow.freeOnly", { names: freeOnly.map((h) => h.label).join(", "), agents: agentNames() })}
       {:else}
-        Installiere {AGENT_NAMES} und starte Devwerft neu. Alles Weitere richtet Devwerft selbst ein.
+        {t("sessions.noAgentText", { agents: agentNames() })}
       {/if}
     </p>
   </section>
 {:else if !started}
-  <section class="ui-card start" aria-label="Feature beschreiben">
+  <section class="ui-card start" aria-label={t("flow.describe")}>
     {#if selected}
       <div class="field">
-        <span>Aufgabe aus der Roadmap</span>
+        <span>{t("flow.roadmapTask")}</span>
         <div class="chosen">
           <div>
             <strong>{selected.id} · {selected.title}</strong>
-            <p class="ui-muted">{selected.phase_name}{selected.stage ? ` · ${selected.stage}` : ""} · Branch {selected.branch}</p>
+            <p class="ui-muted">{selected.phase_name}{selected.stage ? ` · ${selected.stage}` : ""} · {t("home.git.branch")} {selected.branch}</p>
           </div>
-          <button class="ui-btn small" onclick={() => (selected = null)}>Andere Aufgabe</button>
+          <button class="ui-btn small" onclick={() => (selected = null)}>{t("flow.otherTask")}</button>
+        </div>
+      </div>
+    {:else if selectedIssue}
+      <div class="field">
+        <span>{t("flow.issueTask")}</span>
+        <div class="chosen">
+          <div>
+            <strong>#{selectedIssue.number} · {selectedIssue.title}</strong>
+            <p class="ui-muted">
+              {t("flow.closesHint", { n: selectedIssue.number })}
+              {#if selectedIssue.labels.length} · {selectedIssue.labels.join(", ")}{/if}
+            </p>
+          </div>
+          <button class="ui-btn small" onclick={() => (selectedIssue = null)}>{t("flow.otherTask")}</button>
         </div>
       </div>
     {:else}
       <label class="field">
-        <span>Was soll entstehen?</span>
+        <span>{t("flow.what")}</span>
         <textarea
           class="ui-input"
           rows="3"
-          placeholder="Zum Beispiel: Füge eine Suche über alle Repos hinzu, die auch Branches findet."
+          placeholder={t("flow.placeholder")}
           bind:value={goal}
           onkeydown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canStart) start();
@@ -331,15 +371,31 @@
       </label>
       {#if tasks.length > 0}
         <div class="field">
-          <span>Oder als Nächstes laut Roadmap</span>
+          <span>{t("flow.orNext")}</span>
           <div class="tasks">
-            {#each tasks as t}
-              <button class="task" onclick={() => (selected = t)}>
+            {#each tasks as task}
+              <button class="task" onclick={() => (selected = task)}>
                 <span class="task-head">
-                  <strong>{t.title}</strong>
-                  {#if t.resume}<span class="ui-badge ui-warn">begonnen</span>{/if}
+                  <strong>{task.title}</strong>
+                  {#if task.resume}<span class="ui-badge ui-warn">{t("home.roadmap.started")}</span>{/if}
                 </span>
-                <span class="ui-muted">{t.id} · {t.phase_name} · ca. {t.estimate_hours} h</span>
+                <span class="ui-muted">{task.id} · {task.phase_name} · {t("flow.estimate", { hours: task.estimate_hours })}</span>
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/if}
+      {#if openIssues.length > 0}
+        <div class="field">
+          <span>{t("flow.orIssue")}</span>
+          <div class="tasks">
+            {#each openIssues.slice(0, 4) as issue (issue.number)}
+              <button class="task" onclick={() => (selectedIssue = issue)}>
+                <span class="task-head">
+                  <strong>{issue.title}</strong>
+                  <span class="ui-badge ui-neutral">#{issue.number}</span>
+                </span>
+                {#if issue.labels.length}<span class="ui-muted">{issue.labels.join(", ")}</span>{/if}
               </button>
             {/each}
           </div>
@@ -348,7 +404,7 @@
     {/if}
     <div class="grid">
       <label class="field">
-        <span>Agent</span>
+        <span>{t("sessions.agent")}</span>
         <select class="ui-input" bind:value={harness}>
           {#each installed as h}
             <option value={h.kind}>{h.label}</option>
@@ -356,21 +412,21 @@
         </select>
       </label>
       <label class="field">
-        <span>Freiheit</span>
+        <span>{t("sessions.autonomy")}</span>
         <select class="ui-input" bind:value={autonomy}>
-          <option value="careful">Vorsichtig: nur Dateien bearbeiten</option>
-          <option value="autonomous">Selbstständig: auch Befehle ausführen</option>
+          <option value="careful">{t("autonomy.careful")}</option>
+          <option value="autonomous">{t("autonomy.autonomous")}</option>
         </select>
       </label>
     </div>
     <div class="actions">
       <label class="toggle">
         <input type="checkbox" bind:checked={publish} />
-        Am Ende pushen und Pull Request öffnen
+        {t("flow.publish")}
       </label>
-      <button class="ui-btn primary" disabled={!canStart} onclick={start}>Feature bauen</button>
+      <button class="ui-btn primary" disabled={!canStart} onclick={start}>{t("sessions.modeFlow")}</button>
     </div>
-    <ol class="preview ui-muted" aria-label="Ablauf">
+    <ol class="preview ui-muted" aria-label={t("flow.steps")}>
       {#each PHASES as p, i}
         <li><span class="num">{i + 1}</span>{p.title}</li>
       {/each}
@@ -378,14 +434,15 @@
   </section>
 
   {#if flows && flows.length > 0}
-    <section class="history" aria-label="Letzte Abläufe">
-      <h2>Letzte Abläufe</h2>
+    <section class="history" aria-label={t("flow.recent")}>
+      <h2>{t("flow.recent")}</h2>
       <ul>
         {#each flows as f (f.id)}
           {@const spent = spentLine(f.cost_usd, f.tokens)}
           <li>
             <button class="open" onclick={() => openFlow(f)}>
               <span class="row-head">
+                {#if f.issue}<span class="ui-badge ui-neutral">#{f.issue.number}</span>{/if}
                 <strong>{f.title}</strong>
                 <span class="ui-badge {statusClass[f.status]}">{statusLabel[f.status]}</span>
               </span>
@@ -395,11 +452,11 @@
             </button>
             <div class="row-actions">
               {#if f.status === "failed" || f.status === "interrupted"}
-                <button class="ui-btn small" onclick={() => retry(f)}>Erneut versuchen</button>
+                <button class="ui-btn small" onclick={() => retry(f)}>{t("flow.retry")}</button>
               {/if}
               {#if f.status !== "running"}
                 <button class="ui-btn small" class:danger={confirmDelete === f.id} onclick={() => removeFlow(f.id)}>
-                  {confirmDelete === f.id ? "Wirklich entfernen?" : "Entfernen"}
+                  {confirmDelete === f.id ? t("flow.confirmRemove") : t("flow.remove")}
                 </button>
               {/if}
             </div>
@@ -411,11 +468,13 @@
 {:else}
   <section class="goal ui-card">
     <div>
-      <span class="ui-muted label">Feature</span>
-      <p>{currentGoal}</p>
+      <span class="ui-muted label">{t("flow.feature")}</span>
+      <p>
+        {#if currentIssue}<span class="ui-badge ui-neutral">#{currentIssue.number}</span> {/if}{currentGoal}
+      </p>
     </div>
     <span class="ui-badge {result ? (result.success ? 'ui-ok' : 'ui-err') : 'ui-neutral'}">
-      {result ? (result.success ? "Fertig" : "Angehalten") : `${doneCount} von ${PHASES.length}`}
+      {result ? (result.success ? t("sessions.done") : t("flow.stopped")) : t("flow.progress", { done: doneCount, total: PHASES.length })}
     </span>
   </section>
 
@@ -429,7 +488,7 @@
         <div class="body">
           <div class="title">
             <strong>{p.title}</strong>
-            {#if s.round > 1}<span class="ui-badge ui-warn">Runde {s.round}</span>{/if}
+            {#if s.round > 1}<span class="ui-badge ui-warn">{t("flow.round", { n: s.round })}</span>{/if}
           </div>
           {#if s.detail}
             <p class="detail" class:err={s.state === "failed"}>{s.detail}</p>
@@ -443,14 +502,14 @@
             <div class="checks">
               {#each s.checks as c}
                 <span class="ui-badge {c.outcome === 'passed' ? 'ui-ok' : c.outcome === 'failed' ? (p.id === 'tests' ? 'ui-warn' : 'ui-err') : 'ui-neutral'}">
-                  {c.name}{c.outcome === "unavailable" ? " · nicht verfügbar" : ""}
+                  {c.name}{c.outcome === "unavailable" ? ` · ${t("flow.unavailable")}` : ""}
                 </span>
               {/each}
             </div>
           {/if}
           {#if p.id === "plan" && plan}
             <details>
-              <summary>Plan ansehen</summary>
+              <summary>{t("flow.showPlan")}</summary>
               <pre>{plan}</pre>
             </details>
           {/if}
@@ -461,8 +520,8 @@
 
   {#if result}
     <section class="result ui-card" class:bad={!result.success}>
-      <h2>{result.success ? "Das Feature ist fertig und geprüft." : "Der Ablauf hat angehalten."}</h2>
-      <p class="summary">{result.summary || "Keine Zusammenfassung."}</p>
+      <h2>{result.success ? t("flow.success") : t("flow.halted")}</h2>
+      <p class="summary">{result.summary || t("sessions.noSummary")}</p>
       <dl>
         {#if result.branch}<dt>Branch</dt><dd><code>{result.branch}</code></dd>{/if}
         {#if result.commit}<dt>Commit</dt><dd><code>{result.commit.slice(0, 7)}</code></dd>{/if}
@@ -470,34 +529,34 @@
           <dt>Pull Request</dt>
           <dd>
             <code>{result.pr_url}</code>
-            <button class="ui-btn small" onclick={() => copy(result!.pr_url!)}>{copied ? "Kopiert" : "Kopieren"}</button>
+            <button class="ui-btn small" onclick={() => copy(result!.pr_url!)}>{copied ? t("common.copied") : t("flow.copy")}</button>
           </dd>
         {/if}
       </dl>
       <div class="actions">
         {#if viewing}
           {#if !result.success}
-            <button class="ui-btn" onclick={() => retry(viewing!)}>Erneut versuchen</button>
+            <button class="ui-btn" onclick={() => retry(viewing!)}>{t("flow.retry")}</button>
           {/if}
-          <button class="ui-btn primary" onclick={overview}>Zur Übersicht</button>
+          <button class="ui-btn primary" onclick={overview}>{t("flow.toOverview")}</button>
         {:else}
-          <button class="ui-btn primary" onclick={reset}>{result.success ? "Nächstes Feature" : "Zurück zur Eingabe"}</button>
+          <button class="ui-btn primary" onclick={reset}>{result.success ? t("flow.next") : t("flow.backToInput")}</button>
         {/if}
       </div>
     </section>
   {:else if viewing}
     <section class="result ui-card bad">
-      <h2>Der Ablauf wurde unterbrochen.</h2>
-      <p class="ui-muted">DEVwerft wurde beendet, bevor der Ablauf fertig war.</p>
+      <h2>{t("flow.interrupted")}</h2>
+      <p class="ui-muted">{t("flow.interruptedHint")}</p>
       <div class="actions">
-        <button class="ui-btn" onclick={() => retry(viewing!)}>Erneut versuchen</button>
-        <button class="ui-btn primary" onclick={overview}>Zur Übersicht</button>
+        <button class="ui-btn" onclick={() => retry(viewing!)}>{t("flow.retry")}</button>
+        <button class="ui-btn primary" onclick={overview}>{t("flow.toOverview")}</button>
       </div>
     </section>
   {:else}
     <div class="actions">
-      <button class="ui-btn" onclick={overview} title="Der Ablauf arbeitet im Hintergrund weiter.">Alle Abläufe</button>
-      <button class="ui-btn danger" onclick={stop} disabled={stopping || flowId === null}>{stopping ? "Hält an …" : "Anhalten"}</button>
+      <button class="ui-btn" onclick={overview} title={t("flow.allRunsHint")}>{t("flow.allRuns")}</button>
+      <button class="ui-btn danger" onclick={stop} disabled={stopping || flowId === null}>{stopping ? t("flow.stopping") : t("sessions.stop")}</button>
     </div>
   {/if}
 {/if}

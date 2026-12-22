@@ -136,4 +136,10 @@
     input, .footer { border-color: #27272a; }
     li.selected { background: #27272a; }
   }
+  :global(:root[data-theme="dark"]) .palette { background: #18181b; border-color: #27272a; color: #fafafa; }
+  :global(:root[data-theme="dark"]) input, :global(:root[data-theme="dark"]) .footer { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) li.selected { background: #27272a; }
+  :global(:root[data-theme="light"]) .palette { background: #fff; border-color: #e4e4e7; color: #18181b; }
+  :global(:root[data-theme="light"]) input, :global(:root[data-theme="light"]) .footer { border-color: #f4f4f5; }
+  :global(:root[data-theme="light"]) li.selected { background: #f4f4f5; }
 </style>

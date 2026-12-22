@@ -14,6 +14,7 @@ fn request(project: &str) -> FlowRequest {
         autonomy: Autonomy::Careful,
         publish: true,
         task: None,
+        issue: None,
     }
 }
 

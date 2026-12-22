@@ -1,3 +1,4 @@
+import { t } from "$lib/i18n/index.svelte";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { hooksConsent, type Autonomy, type HarnessKind, type SessionEvent, type SessionRequest } from "$lib/harness";
 
@@ -78,10 +79,10 @@ export function lastText(run: Run | undefined): string | null {
 /** Kurzer Stand, z. B. „2 Commits · 3 Dateien offen“. */
 export function progressLine(wt: Worktree): string {
   const parts: string[] = [];
-  if (wt.ahead) parts.push(wt.ahead === 1 ? "1 Commit" : `${wt.ahead} Commits`);
-  if (wt.changes.length) parts.push(wt.changes.length === 1 ? "1 Datei offen" : `${wt.changes.length} Dateien offen`);
-  if (!parts.length) parts.push("noch keine Änderungen");
-  if (wt.behind && wt.base) parts.push(`${wt.base} ist ${wt.behind} ${wt.behind === 1 ? "Commit" : "Commits"} weiter`);
+  if (wt.ahead) parts.push(t("parallel.commits", { count: wt.ahead }));
+  if (wt.changes.length) parts.push(t("parallel.openFiles", { count: wt.changes.length }));
+  if (!parts.length) parts.push(t("parallel.noChanges"));
+  if (wt.behind && wt.base) parts.push(t("parallel.behind", { base: wt.base, count: wt.behind }));
   return parts.join(" · ");
 }
 

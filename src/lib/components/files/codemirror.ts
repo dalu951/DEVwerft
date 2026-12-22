@@ -15,7 +15,7 @@ import {
   type StreamParser,
 } from "@codemirror/language";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
-import { EditorState, StateEffect, StateField, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { oneDark } from "@codemirror/theme-one-dark";
 import {
   crosshairCursor,
@@ -170,7 +170,37 @@ const darkExtras = EditorView.theme(
 );
 
 export function prefersDark(): boolean {
+  const attr = globalThis.document?.documentElement?.getAttribute("data-theme");
+  if (attr === "dark") return true;
+  if (attr === "light") return false;
   return typeof matchMedia !== "undefined" && matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
+export const fontSizeCompartment = new Compartment();
+export const wordWrapCompartment = new Compartment();
+export const tabSizeCompartment = new Compartment();
+
+export function fontSizeExtension(fontSize: number): Extension {
+  const clamped = Math.min(18, Math.max(12, Math.round(fontSize || 13)));
+  return EditorView.theme({ "&": { fontSize: `${clamped}px` } });
+}
+
+export function wordWrapExtension(wordWrap: boolean): Extension {
+  return wordWrap ? EditorView.lineWrapping : [];
+}
+
+export function tabSizeExtension(tabSize: 2 | 4): Extension {
+  return [EditorState.tabSize.of(tabSize), indentUnit.of(" ".repeat(tabSize))];
+}
+
+export function reconfigurePrefs(view: EditorView, prefs: { fontSize: number; wordWrap: boolean; tabSize: 2 | 4 }) {
+  view.dispatch({
+    effects: [
+      fontSizeCompartment.reconfigure(fontSizeExtension(prefs.fontSize)),
+      wordWrapCompartment.reconfigure(wordWrapExtension(prefs.wordWrap)),
+      tabSizeCompartment.reconfigure(tabSizeExtension(prefs.tabSize)),
+    ],
+  });
 }
 
 export interface EditorOptions {
@@ -180,12 +210,16 @@ export interface EditorOptions {
   indent: string;
   readOnly?: boolean;
   dark?: boolean;
+  fontSize?: number;
+  wordWrap?: boolean;
+  tabSize?: 2 | 4;
   onSave: () => void;
   onChange: (state: EditorState) => void;
 }
 
 /** Baut einen neuen Editorzustand mit allem, was der Editor braucht. */
 export function createState(options: EditorOptions): EditorState {
+  const tabSize: 2 | 4 = options.tabSize === 4 ? 4 : 2;
   return EditorState.create({
     doc: options.text,
     extensions: [
@@ -199,7 +233,9 @@ export function createState(options: EditorOptions): EditorState {
       EditorState.allowMultipleSelections.of(true),
       EditorState.lineSeparator.of(options.lineSeparator),
       EditorState.readOnly.of(options.readOnly ?? false),
-      indentUnit.of(options.indent),
+      tabSizeCompartment.of([EditorState.tabSize.of(tabSize), indentUnit.of(options.indent)]),
+      wordWrapCompartment.of(wordWrapExtension(options.wordWrap ?? false)),
+      fontSizeCompartment.of(fontSizeExtension(options.fontSize ?? 13)),
       indentOnInput(),
       syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
       bracketMatching(),

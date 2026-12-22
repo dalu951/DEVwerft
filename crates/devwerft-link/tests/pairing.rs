@@ -1,17 +1,24 @@
 //! Echte iroh-Endpunkte im selben Prozess, nur direkte Verbindungen.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use devwerft_link::{
-    CompanionLink, DesktopLink, DesktopState, LinkError, Network, PairedDevice, SessionSummary,
-    Ticket, ToCompanion, ToDesktop, new_secret_key,
+    CompanionLink, DesktopLink, DesktopState, LinkError, Network, PairedDevice, ProjectBrief,
+    RemoteStartKind, SessionSummary, Ticket, ToCompanion, ToDesktop, new_secret_key,
+    validate_relay_url,
 };
 use tokio::sync::broadcast;
+
+type StartedLog = Arc<Mutex<Vec<(String, RemoteStartKind, String, Option<String>)>>>;
 
 struct FakeState {
     events: broadcast::Sender<(u64, serde_json::Value)>,
     answers: Arc<Mutex<Vec<(u64, String, serde_json::Value)>>>,
+    remote_control: Arc<AtomicBool>,
+    started: StartedLog,
+    stopped: Arc<Mutex<Vec<u64>>>,
 }
 
 impl DesktopState for FakeState {
@@ -35,6 +42,40 @@ impl DesktopState for FakeState {
         answers.push((session, request.to_string(), answer));
         Ok(())
     }
+    fn projects(&self) -> Vec<ProjectBrief> {
+        vec![ProjectBrief {
+            id: "proj-1".into(),
+            name: "DEVwerft".into(),
+            branch: Some("main".into()),
+            dirty: 2,
+            running: 1,
+        }]
+    }
+    fn remote_control_enabled(&self) -> bool {
+        self.remote_control.load(Ordering::Relaxed)
+    }
+    fn start_remote(
+        &self,
+        project_id: &str,
+        kind: RemoteStartKind,
+        task: &str,
+        harness: Option<&str>,
+    ) -> Result<u64, String> {
+        if project_id != "proj-1" {
+            return Err("Unbekanntes Projekt.".into());
+        }
+        self.started.lock().unwrap().push((
+            project_id.to_string(),
+            kind,
+            task.to_string(),
+            harness.map(String::from),
+        ));
+        Ok(42)
+    }
+    fn stop_session(&self, session: u64) -> Result<(), String> {
+        self.stopped.lock().unwrap().push(session);
+        Ok(())
+    }
 }
 
 struct Setup {
@@ -42,6 +83,9 @@ struct Setup {
     saved: Arc<Mutex<Vec<PairedDevice>>>,
     events: broadcast::Sender<(u64, serde_json::Value)>,
     answers: Arc<Mutex<Vec<(u64, String, serde_json::Value)>>>,
+    remote_control: Arc<AtomicBool>,
+    started: StartedLog,
+    stopped: Arc<Mutex<Vec<u64>>>,
 }
 
 async fn desktop(devices: Vec<PairedDevice>) -> Setup {
@@ -49,6 +93,9 @@ async fn desktop(devices: Vec<PairedDevice>) -> Setup {
     let saved = Arc::new(Mutex::new(devices.clone()));
     let store = Arc::clone(&saved);
     let answers = Arc::new(Mutex::new(Vec::new()));
+    let remote_control = Arc::new(AtomicBool::new(false));
+    let started = Arc::new(Mutex::new(Vec::new()));
+    let stopped = Arc::new(Mutex::new(Vec::new()));
     let desktop = DesktopLink::start(
         new_secret_key(),
         "Werkstatt-PC".into(),
@@ -57,6 +104,9 @@ async fn desktop(devices: Vec<PairedDevice>) -> Setup {
         Arc::new(FakeState {
             events: events.clone(),
             answers: Arc::clone(&answers),
+            remote_control: Arc::clone(&remote_control),
+            started: Arc::clone(&started),
+            stopped: Arc::clone(&stopped),
         }),
         Network::LocalOnly,
     )
@@ -67,6 +117,9 @@ async fn desktop(devices: Vec<PairedDevice>) -> Setup {
         saved,
         events,
         answers,
+        remote_control,
+        started,
+        stopped,
     }
 }
 
@@ -272,5 +325,146 @@ fn kaputte_tickets_werden_abgelehnt() {
         "DEVWERFT1:e30",
     ] {
         assert_eq!(Ticket::decode(bad), Err(LinkError::InvalidTicket), "{bad}");
+    }
+}
+
+#[tokio::test]
+async fn projekte_und_fernsteuerung_opt_in() {
+    let phone = new_secret_key();
+    let known = PairedDevice {
+        id: phone.public().to_string(),
+        name: "Pixel 9".into(),
+        paired_at: 0,
+    };
+    let s = desktop(vec![known]).await;
+    let ticket = Ticket {
+        addr: s.desktop.addr(),
+        code: String::new(),
+        desktop: String::new(),
+    };
+    let mut link = connect(&ticket, phone, None).await.unwrap();
+
+    // Standard: Fernsteuerung ist deaktiviert, Projekt-Übersicht geht trotzdem.
+    link.send(ToDesktop::Projects).await.unwrap();
+    let msg = tokio::time::timeout(Duration::from_secs(5), link.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        msg,
+        ToCompanion::Projects {
+            projects: vec![ProjectBrief {
+                id: "proj-1".into(),
+                name: "DEVwerft".into(),
+                branch: Some("main".into()),
+                dirty: 2,
+                running: 1,
+            }],
+            remote_control: false,
+        }
+    );
+
+    // Start und Stop werden abgewiesen, solange remote_control == false.
+    link.send(ToDesktop::Start {
+        project_id: "proj-1".into(),
+        kind: RemoteStartKind::Session,
+        task: "Tests ergänzen".into(),
+        harness: Some("claude".into()),
+    })
+    .await
+    .unwrap();
+    let ToCompanion::ActionResult { ok, session, .. } = link.recv().await.unwrap() else {
+        panic!("ActionResult erwartet")
+    };
+    assert!(!ok);
+    assert_eq!(session, None);
+
+    link.send(ToDesktop::Stop { session: 7 }).await.unwrap();
+    let ToCompanion::ActionResult { ok, session, .. } = link.recv().await.unwrap() else {
+        panic!("ActionResult erwartet")
+    };
+    assert!(!ok);
+    assert_eq!(session, Some(7));
+    assert!(s.started.lock().unwrap().is_empty());
+    assert!(s.stopped.lock().unwrap().is_empty());
+
+    // Nach Opt-in klappen Start, unbekanntes Projekt (Fehler) und Stop.
+    s.remote_control.store(true, Ordering::Relaxed);
+    link.send(ToDesktop::Projects).await.unwrap();
+    let ToCompanion::Projects { remote_control, .. } = link.recv().await.unwrap() else {
+        panic!("Projects erwartet")
+    };
+    assert!(remote_control);
+
+    link.send(ToDesktop::Start {
+        project_id: "proj-1".into(),
+        kind: RemoteStartKind::Flow,
+        task: "Feature bauen".into(),
+        harness: None,
+    })
+    .await
+    .unwrap();
+    let ToCompanion::ActionResult { ok, session, .. } = link.recv().await.unwrap() else {
+        panic!("ActionResult erwartet")
+    };
+    assert!(ok);
+    assert_eq!(session, Some(42));
+    assert_eq!(
+        s.started.lock().unwrap().as_slice(),
+        &[(
+            "proj-1".into(),
+            RemoteStartKind::Flow,
+            "Feature bauen".into(),
+            None
+        )]
+    );
+
+    link.send(ToDesktop::Start {
+        project_id: "../etc".into(),
+        kind: RemoteStartKind::Session,
+        task: "Lesen".into(),
+        harness: None,
+    })
+    .await
+    .unwrap();
+    let ToCompanion::ActionResult { ok, session, .. } = link.recv().await.unwrap() else {
+        panic!("ActionResult erwartet")
+    };
+    assert!(!ok);
+    assert_eq!(session, None);
+
+    link.send(ToDesktop::Stop { session: 42 }).await.unwrap();
+    let ToCompanion::ActionResult { ok, session, .. } = link.recv().await.unwrap() else {
+        panic!("ActionResult erwartet")
+    };
+    assert!(ok);
+    assert_eq!(session, Some(42));
+    assert_eq!(s.stopped.lock().unwrap().as_slice(), &[42]);
+
+    link.close().await;
+    s.desktop.shutdown().await;
+}
+
+#[test]
+fn relay_url_pruefung() {
+    for ok in [
+        "https://relay.example.org",
+        "https://relay.example.org:8443/path",
+        "http://localhost:3340",
+        "http://127.0.0.1:3340",
+        "http://[::1]:3340",
+    ] {
+        assert!(validate_relay_url(ok).is_ok(), "sollte gelten: {ok}");
+    }
+    for bad in [
+        "",
+        "   ",
+        "http://relay.example.org",
+        "http://localhost.evil.com",
+        "ftp://relay.example.org",
+        "https://user:pass@relay.example.org",
+        "nicht-eine-url",
+    ] {
+        assert!(validate_relay_url(bad).is_err(), "sollte ablehnen: {bad}");
     }
 }

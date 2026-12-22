@@ -2,11 +2,12 @@
   import { EditorView } from "@codemirror/view";
   import type { EditorState } from "@codemirror/state";
   import { onDestroy } from "svelte";
-  import { revealLine } from "./codemirror";
+  import type { EditorPrefs } from "$lib/files";
+  import { reconfigurePrefs, revealLine } from "./codemirror";
 
   // Zeigt einen Editorzustand an. Beim Tabwechsel wird nur der Zustand getauscht,
   // so bleiben Auswahl und Rückgängig-Verlauf jedes Tabs erhalten.
-  let { state }: { state: EditorState } = $props();
+  let { state, prefs }: { state: EditorState; prefs?: EditorPrefs } = $props();
 
   let host: HTMLDivElement;
   let view: EditorView | null = null;
@@ -17,6 +18,10 @@
     } else if (view.state !== state) {
       view.setState(state);
     }
+  });
+
+  $effect(() => {
+    if (view && prefs) reconfigurePrefs(view, prefs);
   });
 
   onDestroy(() => view?.destroy());

@@ -1,0 +1,400 @@
+//! Befunde eines Autopilot-Laufs und wann daraus eine Benachrichtigung wird.
+//! Jeder Befund hat einen stabilen Schlüssel: Gemeldet wird nur, was beim
+//! vorigen Lauf noch nicht da war.
+
+use serde::{Deserialize, Serialize};
+
+use crate::care::{Outdated, SecretFinding, Severity, TriageItem, UpdateKind, Vulnerability};
+use crate::git::BranchCleanup;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Level {
+    Info,
+    Warning,
+    Critical,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Finding {
+    /// Bereich wie in der Repo-Pflege: `dependencies`, `security`, `branches`, `triage`.
+    pub area: String,
+    pub level: Level,
+    /// Stabiler Schlüssel zum Vergleich mit dem vorigen Lauf.
+    pub key: String,
+    pub text: String,
+}
+
+impl Finding {
+    fn new(area: &str, level: Level, key: String, text: String) -> Self {
+        Self {
+            area: area.to_string(),
+            level,
+            key,
+            text,
+        }
+    }
+
+    /// Ein Bereich ließ sich nicht prüfen, z. B. weil ein Werkzeug fehlt.
+    pub fn error(area: &str, text: impl Into<String>) -> Self {
+        Self::new(area, Level::Warning, format!("{area}:fehler"), text.into())
+    }
+}
+
+/// Ein vorgeschlagener Pull Request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Proposal {
+    pub title: String,
+    pub branch: String,
+    pub url: String,
+    /// `true`, wenn der Vorschlag schon von einem früheren Lauf stammt.
+    #[serde(default)]
+    pub existing: bool,
+}
+
+/// Ergebnis eines Laufs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct RunReport {
+    /// Beginn, Sekunden seit 1970-01-01 UTC.
+    pub started: i64,
+    pub finished: i64,
+    /// `true` bei einem Lauf nach Zeitplan, `false` bei „Jetzt prüfen“.
+    pub scheduled: bool,
+    pub findings: Vec<Finding>,
+    pub proposal: Option<Proposal>,
+}
+
+/// Text für die Benachrichtigung des Systems.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Notice {
+    pub title: String,
+    pub body: String,
+}
+
+fn plural(n: usize, one: &str, many: &str) -> String {
+    if n == 1 {
+        format!("1 {one}")
+    } else {
+        format!("{n} {many}")
+    }
+}
+
+pub fn dependency_findings(outdated: &[Outdated]) -> Vec<Finding> {
+    let mut out = Vec::new();
+    let mut compatible: Vec<&Outdated> = outdated
+        .iter()
+        .filter(|o| o.kind == UpdateKind::Compatible)
+        .collect();
+    compatible.sort_by(|a, b| a.name.cmp(&b.name));
+    if !compatible.is_empty() {
+        let key = compatible
+            .iter()
+            .map(|o| format!("{}@{}", o.name, o.target))
+            .collect::<Vec<_>>()
+            .join(",");
+        out.push(Finding::new(
+            "dependencies",
+            Level::Info,
+            format!("deps:compatible:{key}"),
+            format!(
+                "{} gefahrlos aktualisierbar",
+                plural(compatible.len(), "Abhängigkeit ist", "Abhängigkeiten sind")
+            ),
+        ));
+    }
+    for o in outdated.iter().filter(|o| o.kind == UpdateKind::Major) {
+        out.push(Finding::new(
+            "dependencies",
+            Level::Info,
+            format!("deps:major:{}@{}", o.name, o.target),
+            format!(
+                "{}: neue Hauptversion {} (jetzt {})",
+                o.name, o.target, o.current
+            ),
+        ));
+    }
+    out
+}
+
+pub fn vulnerability_findings(list: &[Vulnerability]) -> Vec<Finding> {
+    list.iter()
+        .map(|v| {
+            let level = match v.severity {
+                Severity::Critical | Severity::High => Level::Critical,
+                _ => Level::Warning,
+            };
+            let fix = v
+                .fixed
+                .as_ref()
+                .map(|f| format!(", behoben in {f}"))
+                .unwrap_or_default();
+            Finding::new(
+                "security",
+                level,
+                format!("vuln:{}:{}@{}", v.id, v.package, v.version),
+                format!("Sicherheitslücke in {} {}{fix}", v.package, v.version),
+            )
+        })
+        .collect()
+}
+
+pub fn secret_findings(list: &[SecretFinding]) -> Vec<Finding> {
+    list.iter()
+        .map(|s| {
+            Finding::new(
+                "security",
+                Level::Critical,
+                format!("secret:{}:{}", s.file, s.rule),
+                format!("Mögliches Geheimnis in {} (Zeile {})", s.file, s.line),
+            )
+        })
+        .collect()
+}
+
+pub fn branch_findings(list: &[BranchCleanup]) -> Vec<Finding> {
+    if list.is_empty() {
+        return Vec::new();
+    }
+    let mut names: Vec<&str> = list.iter().map(|b| b.name.as_str()).collect();
+    names.sort_unstable();
+    vec![Finding::new(
+        "branches",
+        Level::Info,
+        format!("branches:{}", names.join(",")),
+        format!(
+            "{} aufräumen",
+            plural(list.len(), "alten Branch", "alte Branches")
+        ),
+    )]
+}
+
+pub fn triage_findings(items: &[TriageItem]) -> Vec<Finding> {
+    let mut out = Vec::new();
+    let numbers = |pick: &dyn Fn(&TriageItem) -> bool| -> Vec<String> {
+        items
+            .iter()
+            .filter(|i| pick(i))
+            .map(|i| i.issue.number.to_string())
+            .collect()
+    };
+    let unlabeled = numbers(&|i| !i.suggested_labels.is_empty());
+    if !unlabeled.is_empty() {
+        out.push(Finding::new(
+            "triage",
+            Level::Info,
+            format!("triage:labels:{}", unlabeled.join(",")),
+            format!(
+                "{} ohne Label",
+                plural(unlabeled.len(), "Eintrag", "Einträge")
+            ),
+        ));
+    }
+    let stale = numbers(&|i| i.stale);
+    if !stale.is_empty() {
+        out.push(Finding::new(
+            "triage",
+            Level::Info,
+            format!("triage:stale:{}", stale.join(",")),
+            format!(
+                "{} lange ohne Bewegung",
+                plural(stale.len(), "Eintrag", "Einträge")
+            ),
+        ));
+    }
+    out
+}
+
+/// Befunde aus `current`, die es im vorigen Lauf nicht gab.
+pub fn new_findings<'a>(previous: Option<&RunReport>, current: &'a RunReport) -> Vec<&'a Finding> {
+    current
+        .findings
+        .iter()
+        .filter(|f| previous.is_none_or(|p| p.findings.iter().all(|old| old.key != f.key)))
+        .collect()
+}
+
+/// Benachrichtigung nur bei neuen Warnungen oder einem neuen Vorschlag.
+/// Reine Hinweise (veraltete Pakete, alte Branches) landen still im Verlauf.
+pub fn notice_for(
+    project: &str,
+    previous: Option<&RunReport>,
+    current: &RunReport,
+) -> Option<Notice> {
+    let mut lines: Vec<String> = new_findings(previous, current)
+        .into_iter()
+        .filter(|f| f.level >= Level::Warning)
+        .map(|f| f.text.clone())
+        .collect();
+    let critical = current.findings.iter().any(|f| f.level == Level::Critical);
+    if let Some(p) = current.proposal.as_ref().filter(|p| !p.existing) {
+        lines.push(format!("Vorschlag zum Prüfen: {}", p.title));
+    }
+    if lines.is_empty() {
+        return None;
+    }
+    let more = lines.len().saturating_sub(3);
+    lines.truncate(3);
+    if more > 0 {
+        lines.push(format!("… und {more} weitere"));
+    }
+    Some(Notice {
+        title: if critical {
+            format!("{project}: bitte ansehen")
+        } else {
+            format!("{project}: Repo-Pflege")
+        },
+        body: lines.join("\n"),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::forge::Issue;
+    use crate::git::CleanupReason;
+
+    fn outdated(name: &str, target: &str, kind: UpdateKind) -> Outdated {
+        Outdated {
+            name: name.into(),
+            current: "1.0.0".into(),
+            target: target.into(),
+            kind,
+        }
+    }
+
+    fn vuln(id: &str, severity: Severity) -> Vulnerability {
+        Vulnerability {
+            id: id.into(),
+            aliases: vec![],
+            summary: String::new(),
+            severity,
+            package: "serde".into(),
+            version: "1.0.0".into(),
+            file: "Cargo.lock".into(),
+            fixed: Some("1.0.1".into()),
+        }
+    }
+
+    fn report(findings: Vec<Finding>) -> RunReport {
+        RunReport {
+            findings,
+            ..RunReport::default()
+        }
+    }
+
+    #[test]
+    fn kompatible_updates_werden_zusammengefasst() {
+        let list = [
+            outdated("b", "1.2.0", UpdateKind::Compatible),
+            outdated("a", "1.1.0", UpdateKind::Compatible),
+            outdated("c", "2.0.0", UpdateKind::Major),
+        ];
+        let f = dependency_findings(&list);
+        assert_eq!(f.len(), 2);
+        assert_eq!(f[0].key, "deps:compatible:a@1.1.0,b@1.2.0");
+        assert_eq!(f[0].text, "2 Abhängigkeiten sind gefahrlos aktualisierbar");
+        assert_eq!(f[1].key, "deps:major:c@2.0.0");
+        assert!(dependency_findings(&[]).is_empty());
+    }
+
+    #[test]
+    fn schwere_luecken_sind_kritisch() {
+        let f = vulnerability_findings(&[vuln("A", Severity::High), vuln("B", Severity::Low)]);
+        assert_eq!(f[0].level, Level::Critical);
+        assert_eq!(f[1].level, Level::Warning);
+        assert!(f[0].text.contains("behoben in 1.0.1"));
+    }
+
+    #[test]
+    fn geheimnisse_und_branches() {
+        let s = secret_findings(&[SecretFinding {
+            file: ".env".into(),
+            line: 3,
+            rule: "aws".into(),
+            preview: String::new(),
+        }]);
+        assert_eq!(s[0].key, "secret:.env:aws");
+        let b = branch_findings(&[BranchCleanup {
+            name: "alt".into(),
+            reason: CleanupReason::Merged,
+            unique_commits: 0,
+            last_commit: 0,
+            summary: String::new(),
+        }]);
+        assert_eq!(b[0].text, "1 alten Branch aufräumen");
+        assert!(branch_findings(&[]).is_empty());
+    }
+
+    #[test]
+    fn triage_zaehlt_ohne_label_und_liegengebliebene() {
+        let item = |number, labels: Vec<&str>, stale| TriageItem {
+            issue: Issue {
+                number,
+                title: String::new(),
+                body: String::new(),
+                labels: vec![],
+                author: String::new(),
+                updated_at: String::new(),
+                comments: 0,
+                is_pull_request: false,
+                draft: false,
+                html_url: String::new(),
+            },
+            suggested_labels: labels.into_iter().map(String::from).collect(),
+            stale,
+            idle_days: 0,
+        };
+        let f = triage_findings(&[item(1, vec!["bug"], true), item(2, vec![], true)]);
+        assert_eq!(f[0].key, "triage:labels:1");
+        assert_eq!(f[1].key, "triage:stale:1,2");
+        assert_eq!(f[1].text, "2 Einträge lange ohne Bewegung");
+    }
+
+    #[test]
+    fn nur_neue_warnungen_melden() {
+        let old = report(vulnerability_findings(&[vuln("A", Severity::Low)]));
+        // Gleicher Stand wie zuvor: still.
+        assert_eq!(notice_for("p", Some(&old), &old), None);
+        // Neue Lücke: melden.
+        let new = report(vulnerability_findings(&[
+            vuln("A", Severity::Low),
+            vuln("B", Severity::Critical),
+        ]));
+        let n = notice_for("p", Some(&old), &new).unwrap();
+        assert_eq!(n.title, "p: bitte ansehen");
+        assert_eq!(n.body, "Sicherheitslücke in serde 1.0.0, behoben in 1.0.1");
+        // Reine Hinweise bleiben still, auch beim ersten Lauf.
+        let info = report(dependency_findings(&[outdated(
+            "a",
+            "1.1.0",
+            UpdateKind::Compatible,
+        )]));
+        assert_eq!(notice_for("p", None, &info), None);
+    }
+
+    #[test]
+    fn neuer_vorschlag_wird_gemeldet_alter_nicht() {
+        let mut r = report(vec![]);
+        r.proposal = Some(Proposal {
+            title: "Abhängigkeiten aktualisieren".into(),
+            branch: "b".into(),
+            url: "u".into(),
+            existing: false,
+        });
+        let n = notice_for("p", None, &r).unwrap();
+        assert_eq!(n.title, "p: Repo-Pflege");
+        assert!(n.body.starts_with("Vorschlag zum Prüfen"));
+        r.proposal.as_mut().unwrap().existing = true;
+        assert_eq!(notice_for("p", None, &r), None);
+    }
+
+    #[test]
+    fn lange_listen_werden_gekuerzt() {
+        let list: Vec<_> = (0..5)
+            .map(|i| vuln(&i.to_string(), Severity::Low))
+            .collect();
+        let n = notice_for("p", None, &report(vulnerability_findings(&list))).unwrap();
+        assert_eq!(n.body.lines().count(), 4);
+        assert!(n.body.ends_with("… und 2 weitere"));
+    }
+}
