@@ -10,6 +10,9 @@
   let notice = $state<string | null>(null);
   let busy = $state(false);
   let copied = $state(false);
+  let remoteControl = $state(false);
+  let relayUrl = $state("");
+  let settingsLoaded = $state(false);
   let timer: ReturnType<typeof setInterval> | undefined;
 
   async function run(action: () => Promise<void>) {
@@ -27,12 +30,28 @@
   async function refresh() {
     const before = status?.devices.length ?? 0;
     status = await link.status();
+    if (!settingsLoaded) {
+      remoteControl = status.remote_control;
+      relayUrl = status.relay_url ?? "";
+      settingsLoaded = true;
+    }
     // Neues Gerät gekoppelt: QR-Code schließen.
     if (pairing && status.devices.length > before) {
       const device = status.devices[status.devices.length - 1];
       stopPairing();
       notice = t("companion.paired", { name: device.name });
     }
+  }
+
+  function saveSettings(event: SubmitEvent) {
+    event.preventDefault();
+    run(async () => {
+      notice = null;
+      status = await link.saveSettings(remoteControl, relayUrl);
+      remoteControl = status.remote_control;
+      relayUrl = status.relay_url ?? "";
+      notice = t("companion.settingsSaved");
+    });
   }
 
   function stopPairing() {
@@ -148,6 +167,32 @@
   </p>
 {/if}
 
+<h2>{t("companion.settingsTitle")}</h2>
+<form class="card settings" onsubmit={saveSettings}>
+  <label class="toggle">
+    <input type="checkbox" bind:checked={remoteControl} disabled={busy} />
+    <span>
+      <strong>{t("companion.remoteToggle")}</strong>
+      <span class="muted small">{t("companion.remoteWarning")}</span>
+    </span>
+  </label>
+
+  <label class="field">
+    <span>{t("companion.relayLabel")}</span>
+    <input
+      type="url"
+      bind:value={relayUrl}
+      placeholder={t("companion.relayPlaceholder")}
+      disabled={busy}
+    />
+    <span class="muted small">{t("companion.relayHint")}</span>
+  </label>
+
+  <div class="row">
+    <button type="submit" disabled={busy}>{t("companion.save")}</button>
+  </div>
+</form>
+
 <style>
   .intro { max-width: 640px; margin-top: 0; }
   .pairing { display: grid; grid-template-columns: 260px 1fr; gap: 24px; align-items: start; max-width: 760px; }
@@ -155,6 +200,12 @@
   .qr :global(svg) { width: 100%; height: auto; }
   .steps ol { padding-left: 20px; line-height: 1.8; margin: 0 0 12px; }
   .small { font-size: 12px; }
+  .settings { display: grid; gap: 16px; max-width: 640px; }
+  .toggle { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+  .toggle input { margin-top: 3px; width: auto; }
+  .toggle span { display: grid; gap: 3px; }
+  .field { display: grid; gap: 6px; }
+  .field input { font-family: ui-monospace, monospace; font-size: 12.5px; }
   ul.devices { list-style: none; margin: 0; padding: 0; }
   ul.devices li { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #f4f4f5; }
   ul.devices li:last-child { border-bottom: 0; }

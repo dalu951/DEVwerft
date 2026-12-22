@@ -4,17 +4,23 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use devwerft_core::flow::FlowEvent;
+use devwerft_core::ecc::SystemRunner;
+use devwerft_core::flow::{FlowEvent, FlowRequest};
 use devwerft_core::forge::SecretStore;
-use devwerft_core::harness::{Answer, SessionEvent, SessionProcess};
-use devwerft_link::{
-    DesktopLink, DesktopState, Network, PairedDevice, SecretKey, SessionSummary, new_secret_key,
+use devwerft_core::git::Repo;
+use devwerft_core::harness::{
+    Answer, Autonomy, HarnessKind, SessionEvent, SessionProcess, SessionRequest, detect,
 };
-use serde::Serialize;
+use devwerft_core::project::belongs_to;
+use devwerft_link::{
+    DesktopLink, DesktopState, Network, PairedDevice, ProjectBrief, RemoteStartKind, SecretKey,
+    SessionSummary, new_secret_key, validate_relay_url,
+};
+use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::broadcast;
 
@@ -25,6 +31,17 @@ const PAIRING_VALID: Duration = Duration::from_secs(300);
 
 /// Laufende Agenten-Prozesse, geteilt zwischen Oberfläche und Handy.
 pub type SessionMap = Arc<Mutex<HashMap<u64, SessionProcess>>>;
+
+/// Einstellungen der Mobile-Kopplung (`link-settings.json`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LinkSettings {
+    /// Opt-in: Erst wenn `true`, darf das Handy Sitzungen/Abläufe starten oder stoppen.
+    #[serde(default)]
+    pub remote_control: bool,
+    /// Optionales eigenes Relay (`https://…` oder lokal).
+    #[serde(default)]
+    pub relay_url: Option<String>,
+}
 
 /// Was das Handy über eine Sitzung oder einen Ablauf weiß.
 struct FeedEntry {
@@ -42,6 +59,8 @@ pub struct SessionFeed {
     tasks: Mutex<BTreeMap<u64, FeedEntry>>,
     events: broadcast::Sender<(u64, serde_json::Value)>,
     processes: SessionMap,
+    remote_control: AtomicBool,
+    app: Mutex<Option<AppHandle>>,
 }
 
 impl SessionFeed {
@@ -51,7 +70,28 @@ impl SessionFeed {
             tasks: Mutex::new(BTreeMap::new()),
             events: broadcast::channel(256).0,
             processes,
+            remote_control: AtomicBool::new(false),
+            app: Mutex::new(None),
         }
+    }
+
+    /// Verbindet den Feed mit dem `AppHandle`, damit er Projekte auflisten und
+    /// Fernstarts an die Befehlsmodule übergeben kann. Lädt dabei auch die
+    /// gespeicherte Opt-in-Einstellung.
+    pub fn attach_app(&self, app: AppHandle) {
+        if let Ok(settings) = load_settings(&app) {
+            self.remote_control
+                .store(settings.remote_control, Ordering::Relaxed);
+        }
+        *self.app.lock().unwrap_or_else(|e| e.into_inner()) = Some(app);
+    }
+
+    pub fn set_remote_control(&self, enabled: bool) {
+        self.remote_control.store(enabled, Ordering::Relaxed);
+    }
+
+    fn app_handle(&self) -> Option<AppHandle> {
+        self.app.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// Gemeinsame Nummern für Sitzungen und Abläufe, damit das Handy sie
@@ -138,6 +178,20 @@ impl SessionFeed {
     }
 }
 
+fn pick_harness(requested: Option<&str>) -> Result<HarnessKind, String> {
+    if let Some(raw) = requested.map(str::trim).filter(|s| !s.is_empty()) {
+        return HarnessKind::ALL
+            .into_iter()
+            .find(|k| k.program() == raw)
+            .ok_or_else(|| format!("Unbekannter Agent: {raw}"));
+    }
+    detect(&SystemRunner)
+        .into_iter()
+        .find(|info| info.installed && info.kind.supports(Autonomy::Careful))
+        .map(|info| info.kind)
+        .ok_or_else(|| "Kein unterstützter Agent ist auf dem Desktop installiert.".into())
+}
+
 impl DesktopState for SessionFeed {
     fn sessions(&self) -> Vec<SessionSummary> {
         self.lock()
@@ -162,11 +216,137 @@ impl DesktopState for SessionFeed {
             serde_json::from_value(answer).map_err(|_| "Unbekannte Antwort.".to_string())?;
         SessionFeed::answer(self, session, request, &answer)
     }
+
+    fn projects(&self) -> Vec<ProjectBrief> {
+        let Some(app) = self.app_handle() else {
+            return Vec::new();
+        };
+        let Ok(reg) = super::projects::registry(&app) else {
+            return Vec::new();
+        };
+        let Ok(list) = reg.load() else {
+            return Vec::new();
+        };
+        let running_agents = app.state::<Arc<super::projects::Agents>>().list();
+        list.projects
+            .into_iter()
+            .map(|entry| {
+                let (branch, dirty) = match Repo::open(&entry.path) {
+                    Ok(repo) => {
+                        let branch = repo.info().ok().and_then(|i| i.head_branch);
+                        let dirty = repo.status().map(|s| s.len()).unwrap_or(0);
+                        (branch, dirty)
+                    }
+                    Err(_) => (None, 0),
+                };
+                let running = running_agents
+                    .iter()
+                    .filter(|a| belongs_to(&entry.path, &a.workdir))
+                    .count();
+                ProjectBrief {
+                    id: entry.id,
+                    name: entry.name,
+                    branch,
+                    dirty,
+                    running,
+                }
+            })
+            .collect()
+    }
+
+    fn remote_control_enabled(&self) -> bool {
+        self.remote_control.load(Ordering::Relaxed)
+    }
+
+    fn start_remote(
+        &self,
+        project_id: &str,
+        kind: RemoteStartKind,
+        task: &str,
+        harness: Option<&str>,
+    ) -> Result<u64, String> {
+        if !self.remote_control_enabled() {
+            return Err("Fernsteuerung ist am Desktop deaktiviert.".into());
+        }
+        let task = task.trim();
+        if task.is_empty() {
+            return Err("Die Aufgabe darf nicht leer sein.".into());
+        }
+        let app = self
+            .app_handle()
+            .ok_or_else(|| "Desktop ist noch nicht bereit.".to_string())?;
+        let reg = super::projects::registry(&app)?;
+        let list = reg.load().map_err(|e| e.to_string())?;
+        let project = list
+            .projects
+            .into_iter()
+            .find(|p| p.id == project_id)
+            .ok_or_else(|| "Dieses Projekt ist auf dem Desktop nicht bekannt.".to_string())?;
+        if !project.path.is_dir() {
+            return Err("Der Projektordner existiert nicht mehr.".into());
+        }
+        let harness = pick_harness(harness)?;
+        match kind {
+            RemoteStartKind::Session => super::sessions::start_headless(
+                app,
+                SessionRequest {
+                    harness,
+                    workdir: project.path,
+                    task: task.to_string(),
+                    autonomy: Autonomy::Careful,
+                    resume: None,
+                    ask: true,
+                },
+            ),
+            RemoteStartKind::Flow => super::flow::start_headless(
+                app,
+                FlowRequest {
+                    harness,
+                    workdir: project.path,
+                    goal: task.to_string(),
+                    autonomy: Autonomy::Careful,
+                    publish: false,
+                    task: None,
+                },
+            ),
+        }
+    }
+
+    fn stop_session(&self, session: u64) -> Result<(), String> {
+        if !self.remote_control_enabled() {
+            return Err("Fernsteuerung ist am Desktop deaktiviert.".into());
+        }
+        if let Ok(processes) = self.processes.lock()
+            && let Some(process) = processes.get(&session)
+        {
+            process.stop();
+            return Ok(());
+        }
+        if let Some(app) = self.app_handle()
+            && app.state::<super::flow::Flows>().stop_by_id(session)
+        {
+            return Ok(());
+        }
+        Err("Diese Sitzung läuft nicht mehr.".into())
+    }
+}
+
+struct LinkState {
+    desktop: Option<DesktopLink>,
+    relay_url: Option<String>,
 }
 
 /// Der laufende iroh-Endpunkt, sobald er gebraucht wird.
-#[derive(Default)]
-pub struct Link(tokio::sync::Mutex<Option<DesktopLink>>);
+pub struct Link(tokio::sync::Mutex<LinkState>);
+
+impl Default for Link {
+    fn default() -> Self {
+        Self(tokio::sync::Mutex::new(LinkState {
+            desktop: None,
+            relay_url: None,
+        }))
+    }
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct PairingInfo {
@@ -184,13 +364,52 @@ pub struct LinkStatus {
     pub pairing: bool,
     pub desktop: String,
     pub devices: Vec<PairedDevice>,
+    pub remote_control: bool,
+    pub relay_url: Option<String>,
+}
+
+fn config_file(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
+    app.path()
+        .app_config_dir()
+        .map(|dir| dir.join(name))
+        .map_err(|e| e.to_string())
 }
 
 fn devices_file(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_config_dir()
-        .map(|dir| dir.join("devices.json"))
-        .map_err(|e| e.to_string())
+    config_file(app, "devices.json")
+}
+
+fn settings_file(app: &AppHandle) -> Result<PathBuf, String> {
+    config_file(app, "link-settings.json")
+}
+
+fn normalize_relay(raw: Option<String>) -> Result<Option<String>, String> {
+    let Some(trimmed) = raw.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    validate_relay_url(&trimmed).map_err(|e| e.to_string())?;
+    Ok(Some(trimmed))
+}
+
+fn load_settings(app: &AppHandle) -> Result<LinkSettings, String> {
+    match std::fs::read_to_string(settings_file(app)?) {
+        Ok(text) => {
+            serde_json::from_str(&text).map_err(|e| format!("Kopplungs-Einstellungen defekt: {e}"))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(LinkSettings::default()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+fn save_settings(app: &AppHandle, settings: &LinkSettings) -> Result<(), String> {
+    let file = settings_file(app)?;
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
+    let tmp = file.with_extension("json.tmp");
+    std::fs::write(&tmp, text + "\n").map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, &file).map_err(|e| e.to_string())
 }
 
 fn load_devices(app: &AppHandle) -> Result<Vec<PairedDevice>, String> {
@@ -207,6 +426,13 @@ fn save_devices(file: &PathBuf, devices: &[PairedDevice]) {
     }
     if let Ok(text) = serde_json::to_string_pretty(devices) {
         let _ = std::fs::write(file, text);
+    }
+}
+
+fn network_for(relay_url: Option<&str>) -> Network {
+    match relay_url.map(str::trim).filter(|s| !s.is_empty()) {
+        Some(url) => Network::CustomRelay(url.to_string()),
+        None => Network::Internet,
     }
 }
 
@@ -245,26 +471,30 @@ fn desktop_name() -> String {
 async fn ensure_running<'a>(
     app: &AppHandle,
     link: &'a Link,
-) -> Result<tokio::sync::MutexGuard<'a, Option<DesktopLink>>, String> {
+) -> Result<tokio::sync::MutexGuard<'a, LinkState>, String> {
     let mut guard = link.0.lock().await;
-    if guard.is_none() {
+    if guard.desktop.is_none() {
         let devices = load_devices(app)?;
         let file = devices_file(app)?;
+        let settings = load_settings(app).unwrap_or_default();
         let key = tauri::async_runtime::spawn_blocking(desktop_key)
             .await
             .map_err(|e| e.to_string())??;
         let feed: Arc<SessionFeed> = app.state::<Arc<SessionFeed>>().inner().clone();
+        feed.attach_app(app.clone());
+        feed.set_remote_control(settings.remote_control);
         let started = DesktopLink::start(
             key,
             desktop_name(),
             devices,
             move |d| save_devices(&file, d),
             feed,
-            Network::Internet,
+            network_for(settings.relay_url.as_deref()),
         )
         .await
         .map_err(|e| e.to_string())?;
-        *guard = Some(started);
+        guard.desktop = Some(started);
+        guard.relay_url = settings.relay_url;
     }
     Ok(guard)
 }
@@ -282,29 +512,42 @@ pub fn start_if_paired(app: &AppHandle) {
     });
 }
 
-#[tauri::command]
-pub async fn link_status(app: AppHandle, link: State<'_, Link>) -> Result<LinkStatus, String> {
-    let guard = link.0.lock().await;
-    Ok(match guard.as_ref() {
+fn build_status(
+    app: &AppHandle,
+    guard: &LinkState,
+    settings: &LinkSettings,
+) -> Result<LinkStatus, String> {
+    Ok(match guard.desktop.as_ref() {
         Some(l) => LinkStatus {
             running: true,
             pairing: l.pairing_active(),
             desktop: desktop_name(),
             devices: l.devices(),
+            remote_control: settings.remote_control,
+            relay_url: settings.relay_url.clone(),
         },
         None => LinkStatus {
             running: false,
             pairing: false,
             desktop: desktop_name(),
-            devices: load_devices(&app)?,
+            devices: load_devices(app)?,
+            remote_control: settings.remote_control,
+            relay_url: settings.relay_url.clone(),
         },
     })
 }
 
 #[tauri::command]
+pub async fn link_status(app: AppHandle, link: State<'_, Link>) -> Result<LinkStatus, String> {
+    let settings = load_settings(&app).unwrap_or_default();
+    let guard = link.0.lock().await;
+    build_status(&app, &guard, &settings)
+}
+
+#[tauri::command]
 pub async fn link_pair(app: AppHandle, link: State<'_, Link>) -> Result<PairingInfo, String> {
     let guard = ensure_running(&app, &link).await?;
-    let desktop = guard.as_ref().expect("läuft");
+    let desktop = guard.desktop.as_ref().expect("läuft");
     let ticket = desktop.begin_pairing(PAIRING_VALID).await;
     let text = ticket.encode();
     let qr = qrcode::QrCode::with_error_correction_level(text.as_bytes(), qrcode::EcLevel::M)
@@ -324,7 +567,7 @@ pub async fn link_pair(app: AppHandle, link: State<'_, Link>) -> Result<PairingI
 
 #[tauri::command]
 pub async fn link_cancel_pairing(link: State<'_, Link>) -> Result<(), String> {
-    if let Some(l) = link.0.lock().await.as_ref() {
+    if let Some(l) = link.0.lock().await.desktop.as_ref() {
         l.cancel_pairing();
     }
     Ok(())
@@ -336,7 +579,7 @@ pub async fn link_remove_device(
     link: State<'_, Link>,
     id: String,
 ) -> Result<(), String> {
-    match link.0.lock().await.as_ref() {
+    match link.0.lock().await.desktop.as_ref() {
         Some(l) => l.revoke(&id),
         None => {
             let mut devices = load_devices(&app)?;
@@ -345,4 +588,41 @@ pub async fn link_remove_device(
         }
     }
     Ok(())
+}
+
+/// Speichert Opt-in-Fernsteuerung und optionales eigenes Relay. Ändert sich
+/// das Relay bei laufendem Endpunkt, wird dieser sauber neu gestartet.
+#[tauri::command]
+pub async fn link_settings_save(
+    app: AppHandle,
+    link: State<'_, Link>,
+    remote_control: bool,
+    relay_url: Option<String>,
+) -> Result<LinkStatus, String> {
+    let relay_url = normalize_relay(relay_url)?;
+    let settings = LinkSettings {
+        remote_control,
+        relay_url: relay_url.clone(),
+    };
+    save_settings(&app, &settings)?;
+    app.state::<Arc<SessionFeed>>()
+        .set_remote_control(remote_control);
+
+    let need_restart = {
+        let mut guard = link.0.lock().await;
+        if guard.desktop.is_some() && guard.relay_url != relay_url {
+            if let Some(old) = guard.desktop.take() {
+                old.shutdown().await;
+            }
+            true
+        } else {
+            false
+        }
+    };
+    if need_restart {
+        let guard = ensure_running(&app, &link).await?;
+        return build_status(&app, &guard, &settings);
+    }
+    let guard = link.0.lock().await;
+    build_status(&app, &guard, &settings)
 }
