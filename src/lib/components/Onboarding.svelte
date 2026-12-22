@@ -1,9 +1,9 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { HOOKS_KEY, hooksConsent, type HarnessInfo, type HarnessKind, type Readiness } from "$lib/harness";
-  import { LOCALES, i18n, t, type MessageKey } from "$lib/i18n/index.svelte";
-  import { STEPS, onboarding } from "$lib/onboarding.svelte";
-  import { workspace } from "$lib/projects.svelte";
+  import { HOOKS_KEY, hooksConsent, type HarnessInfo, type HarnessKind, type Readiness } from "#lib/harness";
+  import { LOCALES, i18n, t, type MessageKey } from "#lib/i18n/index.svelte";
+  import { STEPS, onboarding } from "#lib/onboarding.svelte";
+  import { workspace } from "#lib/projects.svelte";
 
   type Target = "Neues Projekt" | "Dienste" | "Modelle" | "Handy";
   let { onNavigate }: { onNavigate: (section: Target) => void } = $props();

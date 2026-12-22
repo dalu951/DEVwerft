@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import { t } from "$lib/i18n/index.svelte";
-  import { security, severityLabel, type CiSystem, type SecurityCiPreview, type SecurityReport } from "$lib/care";
+  import { t } from "#lib/i18n/index.svelte";
+  import { security, severityLabel, type CiSystem, type SecurityCiPreview, type SecurityReport } from "#lib/care";
   import {
     WATCH_INTERVALS,
     formatCursor,
@@ -14,7 +14,7 @@
     triggerLabel,
     type WatchProjectStatus,
     type WatchSettings,
-  } from "$lib/securityWatch";
+  } from "#lib/securityWatch";
 
   let { repo }: { repo: string } = $props();
 

@@ -1,12 +1,12 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { healthLabel, type EccStatus } from "$lib/ecc";
-  import { workspace } from "$lib/projects.svelte";
-  import { LOCALES, i18n, t } from "$lib/i18n/index.svelte";
-  import { onboarding } from "$lib/onboarding.svelte";
-  import { theme, type ThemeMode } from "$lib/theme.svelte";
-  import { prefs, type DefaultAutonomy } from "$lib/prefs.svelte";
+  import { healthLabel, type EccStatus } from "#lib/ecc";
+  import { workspace } from "#lib/projects.svelte";
+  import { LOCALES, i18n, t } from "#lib/i18n/index.svelte";
+  import { onboarding } from "#lib/onboarding.svelte";
+  import { theme, type ThemeMode } from "#lib/theme.svelte";
+  import { prefs, type DefaultAutonomy } from "#lib/prefs.svelte";
   import {
     HOOKS_KEY,
     hooksConsent,
@@ -14,11 +14,11 @@
     type HarnessInfo,
     type HarnessKind,
     type Readiness,
-  } from "$lib/harness";
+  } from "#lib/harness";
 
   const THEME_MODES: readonly ThemeMode[] = ["system", "light", "dark"];
   const isMac = globalThis.navigator?.platform?.startsWith("Mac") ?? false;
-  const mod = isMac ? "⌘" : "Strg+";
+  const mod = $derived(isMac ? "⌘" : `${t("palette.ctrl")}+`);
 
   let harnesses = $state<HarnessInfo[] | null>(null);
   let readiness = $state<Record<string, Readiness | null>>({});

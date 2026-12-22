@@ -19,8 +19,8 @@ where
     F: FnOnce(&ProjectFiles) -> Result<T, FilesError> + Send + 'static,
 {
     blocking(move || {
-        let files = ProjectFiles::open(&PathBuf::from(root))?;
-        work(&files)
+        let files = ProjectFiles::open(&PathBuf::from(root)).map_err(|e| e.to_wire())?;
+        work(&files).map_err(|e| e.to_wire())
     })
 }
 

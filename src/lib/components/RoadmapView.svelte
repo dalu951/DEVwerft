@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
+  import { t } from "#lib/i18n/index.svelte";
   import { open, save } from "@tauri-apps/plugin-dialog";
   import {
     fmt, roadmap as api, roadmapEdit, type Change, type Draft, type Edited, type NextTask, type PlanRequest, type Refresh,
-  } from "$lib/roadmap";
+  } from "#lib/roadmap";
   import Overview from "./roadmap/Overview.svelte";
   import PlanForm from "./roadmap/PlanForm.svelte";
   import { runAgent } from "./roadmap/agent";

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
+  import { t } from "#lib/i18n/index.svelte";
   import {
     diffLineClass,
     git,
@@ -14,10 +14,10 @@
     type StashEntry,
     type SyncState,
     sync,
-  } from "$lib/git";
-  import { diffLineTargets, openInEditor } from "$lib/files.svelte";
-  import { pendingTask } from "$lib/pendingTask.svelte";
-  import type { Section } from "$lib/projects.svelte";
+  } from "#lib/git";
+  import { diffLineTargets, openInEditor } from "#lib/files.svelte";
+  import { pendingTask } from "#lib/pendingTask.svelte";
+  import type { Section } from "#lib/projects.svelte";
   import SyncBar from "./git/SyncBar.svelte";
   import ConflictEditor from "./git/ConflictEditor.svelte";
   import RemotesPanel from "./git/RemotesPanel.svelte";

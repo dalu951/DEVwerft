@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { openInEditor } from "$lib/files.svelte";
-  import { i18n, t } from "$lib/i18n/index.svelte";
-  import { kindForm } from "$lib/forge";
-  import { hooksConsent, toolLabel, type HarnessKind } from "$lib/harness";
-  import { harnessLabels } from "$lib/models";
+  import { openInEditor } from "#lib/files.svelte";
+  import { i18n, t } from "#lib/i18n/index.svelte";
+  import { kindForm } from "#lib/forge";
+  import { hooksConsent, toolLabel, type HarnessKind } from "#lib/harness";
+  import { harnessLabels } from "#lib/models";
   import {
     reviewApi,
     severityLabel,
@@ -12,7 +12,7 @@
     type ReviewItem,
     type ReviewOverview,
     type ReviewSettings,
-  } from "$lib/review";
+  } from "#lib/review";
 
   let { repo }: { repo: string } = $props();
 

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { filesApi, fileName, parentDir, type SearchResult } from "$lib/files.svelte";
-  import { t } from "$lib/i18n/index.svelte";
+  import { filesApi, fileName, parentDir, parseFileError, type SearchResult } from "#lib/files.svelte";
+  import { t } from "#lib/i18n/index.svelte";
 
   let {
     root,
@@ -148,7 +148,7 @@
 
   {#if replaceNote}<p class="note ok">{replaceNote}</p>{/if}
   {#if error}
-    <p class="note error">{t("files.badPattern", { error: error.replace(/^Ungültiger Suchausdruck: /, "") })}</p>
+    <p class="note error">{t("files.badPattern", { error: parseFileError(error).message })}</p>
   {:else if result}
     <p class="note">{busy ? t("files.searching") : result.total ? summary(result) : t("files.noHits")}</p>
   {:else if busy}

@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { HarnessKind } from "$lib/harness";
+import type { HarnessKind } from "#lib/harness";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/mcp
 export type Transport =

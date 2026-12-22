@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
-  import { iso, type PlanRequest } from "$lib/roadmap";
+  import { t } from "#lib/i18n/index.svelte";
+  import { iso, type PlanRequest } from "#lib/roadmap";
 
   let { busy = false, onsubmit }: { busy?: boolean; onsubmit: (req: PlanRequest) => void } = $props();
 

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
-  import { triage, type TriageItem, type TriageReport } from "$lib/care";
+  import { t } from "#lib/i18n/index.svelte";
+  import { triage, type TriageItem, type TriageReport } from "#lib/care";
 
   let { repo, onBuildIssue }: { repo: string; onBuildIssue?: (item: TriageItem) => void } = $props();
 

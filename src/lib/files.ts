@@ -94,6 +94,14 @@ export function isImagePath(path: string): boolean {
   return /\.(png|jpe?g|gif|webp|ico|svg)$/i.test(path);
 }
 
+/** Zerlegt einen `[code] nachricht`-Fehlerstring aus dem Datei-Backend. */
+export function parseFileError(err: unknown): { code: string | null; message: string } {
+  const raw = String(err).replace(/^Error:\s*/, "");
+  const match = raw.match(/^\[([a-z0-9_]+)\]\s*(.*)$/s);
+  if (match) return { code: match[1], message: match[2] };
+  return { code: null, message: raw };
+}
+
 export const filesApi = {
   list: (root: string, dir: string) => invoke<Entry[]>("files_list", { root, dir }),
   all: (root: string) => invoke<string[]>("files_all", { root }),

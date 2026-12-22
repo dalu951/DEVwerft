@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
-  import { sideLabels, sync, type ConflictFile, type SyncState } from "$lib/git";
+  import { t } from "#lib/i18n/index.svelte";
+  import { sideLabels, sync, type ConflictFile, type SyncState } from "#lib/git";
 
   // Laufender Merge oder Rebase: Konflikte Abschnitt für Abschnitt lösen,
   // dann abschließen oder alles abbrechen.

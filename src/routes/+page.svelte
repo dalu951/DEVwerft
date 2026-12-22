@@ -1,19 +1,19 @@
 <script lang="ts">
-  import LazyView from "$lib/components/LazyView.svelte";
-  import ProjectHome from "$lib/components/ProjectHome.svelte";
-  import ProjectSwitcher from "$lib/components/ProjectSwitcher.svelte";
-  import { editors } from "$lib/files.svelte";
-  import UpdateNotice from "$lib/components/UpdateNotice.svelte";
-  import { belongsTo, projectApi, workspace, type RunningAgent } from "$lib/projects.svelte";
-  import CommandPalette from "$lib/components/CommandPalette.svelte";
-  import AllProjectsModal from "$lib/components/AllProjectsModal.svelte";
-  import Onboarding from "$lib/components/Onboarding.svelte";
-  import { onboarding } from "$lib/onboarding.svelte";
-  import { pendingIssue } from "$lib/flowIssue.svelte";
-  import type { TriageItem } from "$lib/care";
-  import type { Command } from "$lib/commands";
-  import { LOCALES, i18n, t, tIn, type MessageKey } from "$lib/i18n/index.svelte";
-  import { theme, type ThemeMode } from "$lib/theme.svelte";
+  import LazyView from "#lib/components/LazyView.svelte";
+  import ProjectHome from "#lib/components/ProjectHome.svelte";
+  import ProjectSwitcher from "#lib/components/ProjectSwitcher.svelte";
+  import { editors } from "#lib/files.svelte";
+  import UpdateNotice from "#lib/components/UpdateNotice.svelte";
+  import { belongsTo, projectApi, workspace, type RunningAgent } from "#lib/projects.svelte";
+  import CommandPalette from "#lib/components/CommandPalette.svelte";
+  import AllProjectsModal from "#lib/components/AllProjectsModal.svelte";
+  import Onboarding from "#lib/components/Onboarding.svelte";
+  import { onboarding } from "#lib/onboarding.svelte";
+  import { pendingIssue } from "#lib/flowIssue.svelte";
+  import type { TriageItem } from "#lib/care";
+  import type { Command } from "#lib/commands";
+  import { LOCALES, i18n, t, tIn, type MessageKey } from "#lib/i18n/index.svelte";
+  import { theme, type ThemeMode } from "#lib/theme.svelte";
 
   // Bereiche, die auf dem gewählten Projekt arbeiten, und solche für alle Projekte.
   const projectSections = ["Übersicht", "Sitzungen", "Prüfen", "Dateien", "Roadmap", "Ideen", "Git", "Terminal", "Repo-Pflege", "Gelernt"] as const;
@@ -250,15 +250,15 @@
         {#if active === "Übersicht"}
           <ProjectHome {project} agents={projectAgents} onNavigate={(s) => (active = s)} />
         {:else if active === "Sitzungen"}
-          <LazyView name="Sessions" load={() => import("$lib/Sessions.svelte").then((m) => m.default)}>
+          <LazyView name="Sessions" load={() => import("#lib/Sessions.svelte").then((m) => m.default)}>
             {#snippet children(Comp)}<Comp {project} draft={sessionDraft} onDraftTaken={() => (sessionDraft = null)} />{/snippet}
           </LazyView>
         {:else if active === "Dateien"}
-          <LazyView name="FilesView" load={() => import("$lib/components/FilesView.svelte").then((m) => m.default)}>
+          <LazyView name="FilesView" load={() => import("#lib/components/FilesView.svelte").then((m) => m.default)}>
             {#snippet children(Comp)}<Comp root={project.path} />{/snippet}
           </LazyView>
         {:else if active === "Prüfen"}
-          <LazyView name="ReviewView" load={() => import("$lib/components/ReviewView.svelte").then((m) => m.default)}>
+          <LazyView name="ReviewView" load={() => import("#lib/components/ReviewView.svelte").then((m) => m.default)}>
             {#snippet children(Comp)}
               <Comp
                 repo={project.path}
@@ -271,23 +271,23 @@
             {/snippet}
           </LazyView>
         {:else if active === "Roadmap"}
-          <LazyView name="RoadmapView" load={() => import("$lib/components/RoadmapView.svelte").then((m) => m.default)}>
+          <LazyView name="RoadmapView" load={() => import("#lib/components/RoadmapView.svelte").then((m) => m.default)}>
             {#snippet children(Comp)}<Comp repo={project.path} />{/snippet}
           </LazyView>
         {:else if active === "Ideen"}
-          <LazyView name="IdeasView" load={() => import("$lib/components/IdeasView.svelte").then((m) => m.default)}>
+          <LazyView name="IdeasView" load={() => import("#lib/components/IdeasView.svelte").then((m) => m.default)}>
             {#snippet children(Comp)}<Comp repo={project.path} onNavigate={(s) => (active = s)} />{/snippet}
           </LazyView>
         {:else if active === "Git"}
-          <LazyView name="GitView" load={() => import("$lib/components/GitView.svelte").then((m) => m.default)}>
+          <LazyView name="GitView" load={() => import("#lib/components/GitView.svelte").then((m) => m.default)}>
             {#snippet children(Comp)}<Comp repo={project.path} onNavigate={(s) => (active = s)} />{/snippet}
           </LazyView>
         {:else if active === "Terminal"}
-          <LazyView name="TerminalView" load={() => import("$lib/components/TerminalView.svelte").then((m) => m.default)}>
+          <LazyView name="TerminalView" load={() => import("#lib/components/TerminalView.svelte").then((m) => m.default)}>
             {#snippet children(Comp)}<Comp repo={project.path} />{/snippet}
           </LazyView>
         {:else if active === "Repo-Pflege"}
-          <LazyView name="CareView" load={() => import("$lib/components/CareView.svelte").then((m) => m.default)}>
+          <LazyView name="CareView" load={() => import("#lib/components/CareView.svelte").then((m) => m.default)}>
             {#snippet children(Comp)}
               <Comp
                 repo={project.path}
@@ -304,39 +304,39 @@
             {/snippet}
           </LazyView>
         {:else if active === "Gelernt"}
-          <LazyView name="LearnView" load={() => import("$lib/components/LearnView.svelte").then((m) => m.default)}>
+          <LazyView name="LearnView" load={() => import("#lib/components/LearnView.svelte").then((m) => m.default)}>
             {#snippet children(Comp)}<Comp repo={project.path} />{/snippet}
           </LazyView>
         {/if}
       {/key}
     {:else if active === "Neues Projekt"}
-      <LazyView name="NewProject" load={() => import("$lib/components/NewProject.svelte").then((m) => m.default)}>
+      <LazyView name="NewProject" load={() => import("#lib/components/NewProject.svelte").then((m) => m.default)}>
         {#snippet children(Comp)}<Comp onStartSession={startSession} onCreated={addCreated} onOpenSection={openCreatedSection} />{/snippet}
       </LazyView>
     {:else if active === "Einrichtung"}
-      <LazyView name="Setup" load={() => import("$lib/Setup.svelte").then((m) => m.default)}>
+      <LazyView name="Setup" load={() => import("#lib/Setup.svelte").then((m) => m.default)}>
         {#snippet children(Comp)}<Comp />{/snippet}
       </LazyView>
     {:else if active === "Skills"}
-      <LazyView name="SkillBrowser" load={() => import("$lib/SkillBrowser.svelte").then((m) => m.default)}>
+      <LazyView name="SkillBrowser" load={() => import("#lib/SkillBrowser.svelte").then((m) => m.default)}>
         {#snippet children(Comp)}<Comp {project} />{/snippet}
       </LazyView>
     {:else if active === "MCP-Server"}
       {#key project?.id}
-        <LazyView name="McpView" load={() => import("$lib/components/McpView.svelte").then((m) => m.default)}>
+        <LazyView name="McpView" load={() => import("#lib/components/McpView.svelte").then((m) => m.default)}>
           {#snippet children(Comp)}<Comp {project} />{/snippet}
         </LazyView>
       {/key}
     {:else if active === "Dienste"}
-      <LazyView name="ForgeView" load={() => import("$lib/components/ForgeView.svelte").then((m) => m.default)}>
+      <LazyView name="ForgeView" load={() => import("#lib/components/ForgeView.svelte").then((m) => m.default)}>
         {#snippet children(Comp)}<Comp />{/snippet}
       </LazyView>
     {:else if active === "Modelle"}
-      <LazyView name="ModelsView" load={() => import("$lib/components/ModelsView.svelte").then((m) => m.default)}>
+      <LazyView name="ModelsView" load={() => import("#lib/components/ModelsView.svelte").then((m) => m.default)}>
         {#snippet children(Comp)}<Comp />{/snippet}
       </LazyView>
     {:else if active === "Handy"}
-      <LazyView name="CompanionView" load={() => import("$lib/components/CompanionView.svelte").then((m) => m.default)}>
+      <LazyView name="CompanionView" load={() => import("#lib/components/CompanionView.svelte").then((m) => m.default)}>
         {#snippet children(Comp)}<Comp />{/snippet}
       </LazyView>
     {/if}

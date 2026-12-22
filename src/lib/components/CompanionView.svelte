@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { i18n, t } from "$lib/i18n/index.svelte";
+  import { i18n, t } from "#lib/i18n/index.svelte";
   import { onDestroy } from "svelte";
-  import { link, type LinkStatus, type PairingInfo } from "$lib/link";
+  import { link, type LinkStatus, type PairingInfo } from "#lib/link";
 
   let status = $state<LinkStatus | null>(null);
   let pairing = $state<PairingInfo | null>(null);

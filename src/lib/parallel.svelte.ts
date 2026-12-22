@@ -1,6 +1,6 @@
-import { t } from "$lib/i18n/index.svelte";
+import { t } from "#lib/i18n/index.svelte";
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { hooksConsent, type Autonomy, type HarnessKind, type SessionEvent, type SessionRequest } from "$lib/harness";
+import { hooksConsent, type Autonomy, type HarnessKind, type SessionEvent, type SessionRequest } from "#lib/harness";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/git/types.rs (ADR-0019)
 

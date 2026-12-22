@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { isPaletteShortcut, loadRecent, remember, saveRecent, search, type Command } from "$lib/commands";
-  import { t } from "$lib/i18n/index.svelte";
+  import { isPaletteShortcut, loadRecent, remember, saveRecent, search, type Command } from "#lib/commands";
+  import { t } from "#lib/i18n/index.svelte";
 
   let { commands }: { commands: () => Command[] } = $props();
 

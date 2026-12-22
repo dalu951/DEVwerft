@@ -1,6 +1,6 @@
 <script lang="ts">
   import { open } from "@tauri-apps/plugin-dialog";
-  import { t } from "$lib/i18n/index.svelte";
+  import { t } from "#lib/i18n/index.svelte";
   import {
     filterRepos,
     forge,
@@ -16,9 +16,9 @@
     type PullRequest,
     type PullRequestDetail,
     type RepoVisibility,
-  } from "$lib/forge";
-  import { workspace } from "$lib/projects.svelte";
-  import Dialog from "$lib/components/Dialog.svelte";
+  } from "#lib/forge";
+  import { workspace } from "#lib/projects.svelte";
+  import Dialog from "#lib/components/Dialog.svelte";
 
   let accounts = $state<Account[]>([]);
   let activeId = $state<string | null>(null);

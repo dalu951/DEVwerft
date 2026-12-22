@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
-  import { sync, type Remote } from "$lib/git";
+  import { t } from "#lib/i18n/index.svelte";
+  import { sync, type Remote } from "#lib/git";
 
   // Remotes eines Repositorys: anlegen, Adresse ändern, umbenennen, entfernen.
   let {

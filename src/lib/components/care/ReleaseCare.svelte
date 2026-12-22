@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
-  import { bumpLabel, groupLabel, releases, type ChangeGroup, type ReleaseView } from "$lib/care";
+  import { t } from "#lib/i18n/index.svelte";
+  import { bumpLabel, groupLabel, releases, type ChangeGroup, type ReleaseView } from "#lib/care";
 
   let { repo }: { repo: string } = $props();
 

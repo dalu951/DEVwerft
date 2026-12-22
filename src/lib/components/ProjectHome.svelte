@@ -1,18 +1,18 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
-  import CiGuard from "$lib/components/CiGuard.svelte";
-  import { onReport } from "$lib/ciwatch";
-  import { kindForm, kindName } from "$lib/forge";
-  import { relativeTime } from "$lib/git";
-  import { fmt } from "$lib/roadmap";
-  import { byStatus, ideasApi, kindLabel, type Idea } from "$lib/ideas";
+  import CiGuard from "#lib/components/CiGuard.svelte";
+  import { onReport } from "#lib/ciwatch";
+  import { kindForm, kindName } from "#lib/forge";
+  import { relativeTime } from "#lib/git";
+  import { fmt } from "#lib/roadmap";
+  import { byStatus, ideasApi, kindLabel, type Idea } from "#lib/ideas";
   import {
     formatWatchTime,
     securityWatch,
     totalFindings,
     type WatchProjectStatus,
-  } from "$lib/securityWatch";
-  import { t } from "$lib/i18n/index.svelte";
+  } from "#lib/securityWatch";
+  import { t } from "#lib/i18n/index.svelte";
   import {
     ciLabel,
     projectApi,
@@ -25,7 +25,7 @@
     type RunningAgent,
     type Section,
     type StageForecast,
-  } from "$lib/projects.svelte";
+  } from "#lib/projects.svelte";
 
   let {
     project,

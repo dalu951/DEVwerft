@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { labels, t } from "$lib/i18n/index.svelte";
+  import { labels, t } from "#lib/i18n/index.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import {
     AUTONOMY_LEVELS,
@@ -8,7 +8,7 @@
     type Autonomy,
     type HarnessInfo,
     type HarnessKind,
-  } from "$lib/harness";
+  } from "#lib/harness";
   import {
     conflictTask,
     forget,
@@ -22,7 +22,7 @@
     startParallel,
     stopRun,
     type Worktree,
-  } from "$lib/parallel.svelte";
+  } from "#lib/parallel.svelte";
 
   // Mehrere Agenten gleichzeitig, jeder in seiner eigenen Arbeitskopie (ADR-0019).
   let { repo }: { repo: string } = $props();

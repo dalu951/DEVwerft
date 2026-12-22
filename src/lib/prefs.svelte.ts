@@ -1,4 +1,4 @@
-import type { HarnessKind } from "$lib/harness";
+import type { HarnessKind } from "#lib/harness";
 
 export const PARENT_KEY = "devwerft.projectParent";
 export const DEFAULT_AGENT_KEY = "devwerft.prefs.agent";

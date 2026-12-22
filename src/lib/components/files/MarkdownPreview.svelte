@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { parseMarkdown, type InlineNode } from "$lib/markdown";
+  import { parseMarkdown, type InlineNode } from "#lib/markdown";
 
   let { text }: { text: string } = $props();
   const blocks = $derived(parseMarkdown(text));

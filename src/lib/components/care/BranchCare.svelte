@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
-  import { relativeTime } from "$lib/git";
-  import { care, reasonLabel, type BranchCleanup, type DeletedBranch } from "$lib/care";
+  import { t } from "#lib/i18n/index.svelte";
+  import { relativeTime } from "#lib/git";
+  import { care, reasonLabel, type BranchCleanup, type DeletedBranch } from "#lib/care";
 
   let { repo }: { repo: string } = $props();
 

@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
+  import { t } from "#lib/i18n/index.svelte";
   // Ideen und nächste Schritte (ADR-0031): Ein Agent schaut sich das Projekt
   // nach jedem Arbeitsschritt, nach Merges und regelmäßig nur lesend an und
   // schlägt vor, was als Nächstes kommt. Per Klick wird daraus eine Aufgabe in
   // der Roadmap, die der Agent dann im Hintergrund einplant.
   import { invoke } from "@tauri-apps/api/core";
-  import type { HarnessInfo } from "$lib/harness";
+  import type { HarnessInfo } from "#lib/harness";
   import {
     INTERVALS,
     ago,
@@ -18,8 +18,8 @@
     type IdeaSettings,
     type IdeaStatus,
     type IdeasOut,
-  } from "$lib/ideas";
-  import type { Section } from "$lib/projects.svelte";
+  } from "#lib/ideas";
+  import type { Section } from "#lib/projects.svelte";
 
   let { repo, onNavigate }: { repo: string; onNavigate?: (section: Section) => void } = $props();
 

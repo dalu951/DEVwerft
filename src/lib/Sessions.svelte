@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
+  import { t } from "#lib/i18n/index.svelte";
   import { Channel, invoke } from "@tauri-apps/api/core";
   import {
     agentNames,
@@ -14,14 +14,14 @@
     type HarnessKind,
     type SessionEvent,
     type SessionRequest,
-  } from "$lib/harness";
-  import FeatureFlow from "$lib/components/flow/FeatureFlow.svelte";
-  import ParallelAgents from "$lib/components/ParallelAgents.svelte";
-  import AgentRequest from "$lib/components/AgentRequest.svelte";
-  import type { ProjectView } from "$lib/projects.svelte";
-  import { prefs } from "$lib/prefs.svelte";
-  import { pendingTask } from "$lib/pendingTask.svelte";
-  import { pendingIssue } from "$lib/flowIssue.svelte";
+  } from "#lib/harness";
+  import FeatureFlow from "#lib/components/flow/FeatureFlow.svelte";
+  import ParallelAgents from "#lib/components/ParallelAgents.svelte";
+  import AgentRequest from "#lib/components/AgentRequest.svelte";
+  import type { ProjectView } from "#lib/projects.svelte";
+  import { prefs } from "#lib/prefs.svelte";
+  import { pendingTask } from "#lib/pendingTask.svelte";
+  import { pendingIssue } from "#lib/flowIssue.svelte";
   import {
     historyApi,
     newHistoryId,
@@ -35,7 +35,7 @@
     type SessionSummary,
     type Tokens,
     type UsageTotals,
-  } from "$lib/history";
+  } from "#lib/history";
 
   // Agenten arbeiten immer im gewählten Projekt (ADR-0016).
   // `draft` ist eine vorbereitete Aufgabe, z. B. die Rückmeldung aus „Prüfen“.

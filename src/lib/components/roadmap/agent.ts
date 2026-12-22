@@ -1,7 +1,7 @@
-import { t } from "$lib/i18n/index.svelte";
+import { t } from "#lib/i18n/index.svelte";
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { hooksConsent, toolLabel, type HarnessInfo, type SessionEvent, type SessionRequest } from "$lib/harness";
-import { agentLine } from "$lib/roadmap";
+import { hooksConsent, toolLabel, type HarnessInfo, type SessionEvent, type SessionRequest } from "#lib/harness";
+import { agentLine } from "#lib/roadmap";
 
 const HARNESS_KEY = "devwerft.harness";
 

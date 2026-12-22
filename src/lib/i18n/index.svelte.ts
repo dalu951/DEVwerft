@@ -1,7 +1,7 @@
 // Übersetzung der Oberfläche. Texte liegen je Bereich in `messages/`, jede
 // Datei enthält Deutsch und Englisch. Neue Bereiche hier eintragen.
 //
-//   import { t } from "$lib/i18n/index.svelte";
+//   import { t } from "#lib/i18n/index.svelte";
 //   {t("nav.overview")}            → „Übersicht“ / „Overview“
 //   {t("x.count", { count: 3 })}   → Pluralform nach Sprache
 

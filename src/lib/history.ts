@@ -1,6 +1,6 @@
-import { formatNumber, i18n, labels, t } from "$lib/i18n/index.svelte";
+import { formatNumber, i18n, labels, t } from "#lib/i18n/index.svelte";
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { HarnessKind, SessionEvent } from "$lib/harness";
+import type { HarnessKind, SessionEvent } from "#lib/harness";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/history (ADR-0018)
 

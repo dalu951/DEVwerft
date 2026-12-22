@@ -1,11 +1,11 @@
 <script lang="ts">
   // `t` heißt hier oft eine Aufgabe, daher der Übersetzer als `tr`.
-  import { formatNumber, t as tr } from "$lib/i18n/index.svelte";
+  import { formatNumber, t as tr } from "#lib/i18n/index.svelte";
   import Timeline from "./Timeline.svelte";
   import {
     fmt, healthLabel, kw, weekday, levelLabel, parse, placementLabel, range, relative, statusLabel,
     type Change, type Finding, type Goal, type Level, type NextTask, type Phase, type Roadmap, type Schedule, type Task,
-  } from "$lib/roadmap";
+  } from "#lib/roadmap";
 
   let { roadmap, schedule, findings = [], next = [], onanswer, onedit, nextId }: {
     roadmap: Roadmap;

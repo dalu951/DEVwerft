@@ -2,9 +2,9 @@
 // src-tauri/src/commands/ciwatch.rs (CI-Wächter, ADR-0025).
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import type { HarnessKind } from "$lib/harness";
-import { t } from "$lib/i18n/index.svelte";
-import type { CiState, CiStatus } from "$lib/projects.svelte";
+import type { HarnessKind } from "#lib/harness";
+import { t } from "#lib/i18n/index.svelte";
+import type { CiState, CiStatus } from "#lib/projects.svelte";
 
 export interface CiCheck {
   name: string;

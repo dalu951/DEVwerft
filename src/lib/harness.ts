@@ -1,5 +1,5 @@
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/harness und ecc/setup.rs
-import { t } from "$lib/i18n/index.svelte";
+import { t } from "#lib/i18n/index.svelte";
 
 export type HarnessKind = "claude" | "codex" | "kimi" | "opencode" | "gemini" | "qwen";
 export type Autonomy = "read-only" | "careful" | "autonomous";

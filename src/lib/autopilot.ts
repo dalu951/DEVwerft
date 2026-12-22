@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { i18n } from "$lib/i18n/index.svelte";
+import { i18n } from "#lib/i18n/index.svelte";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/care/autopilot und src-tauri/src/commands/autopilot.rs
 

@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
-  import { relativeTime, sync, type BranchInfo, type PullMode, type SyncOutcome, type SyncState } from "$lib/git";
+  import { t } from "#lib/i18n/index.svelte";
+  import { relativeTime, sync, type BranchInfo, type PullMode, type SyncOutcome, type SyncState } from "#lib/git";
 
   // Abgleich des aktuellen Branches: holen, pullen, pushen, Merge und Rebase.
   let {

@@ -1,7 +1,7 @@
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/research (ADR-0030)
-import type { HarnessKind } from "$lib/harness";
-import type { PhaseState } from "$lib/flow";
-import { t, type MessageKey } from "$lib/i18n/index.svelte";
+import type { HarnessKind } from "#lib/harness";
+import type { PhaseState } from "#lib/flow";
+import { t, type MessageKey } from "#lib/i18n/index.svelte";
 
 export type ResearchStep = "inventory" | "knowledge" | "explore" | "decide";
 export type Route = "direct" | "roadmap";

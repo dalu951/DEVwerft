@@ -1,7 +1,7 @@
-import { t } from "$lib/i18n/index.svelte";
+import { t } from "#lib/i18n/index.svelte";
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { Answer, SessionEvent } from "$lib/harness";
-import type { FlowEvent } from "$lib/flow";
+import type { Answer, SessionEvent } from "#lib/harness";
+import type { FlowEvent } from "#lib/flow";
 
 // Spiegel der Rust-Typen aus mobile/src-tauri und crates/devwerft-link
 export interface SessionSummary {

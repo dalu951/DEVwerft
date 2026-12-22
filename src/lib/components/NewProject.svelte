@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
+  import { t } from "#lib/i18n/index.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
-  import type { HarnessInfo } from "$lib/harness";
+  import type { HarnessInfo } from "#lib/harness";
   import {
     joinPath,
     nameProblem,
@@ -12,8 +12,8 @@
     type PrerequisiteReport,
     type StarterInfo,
     type StarterTemplate,
-  } from "$lib/project";
-  import { prefs } from "$lib/prefs.svelte";
+  } from "#lib/project";
+  import { prefs } from "#lib/prefs.svelte";
 
   let {
     onStartSession,

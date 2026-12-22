@@ -1,8 +1,8 @@
 <script lang="ts">
   import { save } from "@tauri-apps/plugin-dialog";
-  import type { HarnessInfo, HarnessKind } from "$lib/harness";
-  import { t, type MessageKey } from "$lib/i18n/index.svelte";
-  import { harnessApis, harnessLabels, type ModelProfile } from "$lib/models";
+  import type { HarnessInfo, HarnessKind } from "#lib/harness";
+  import { t, type MessageKey } from "#lib/i18n/index.svelte";
+  import { harnessApis, harnessLabels, type ModelProfile } from "#lib/models";
   import {
     cellTone,
     evals,
@@ -20,7 +20,7 @@
     type TaskId,
     type TaskInfo,
     type TaskScore,
-  } from "$lib/evals";
+  } from "#lib/evals";
 
   let { profiles, harnesses }: { profiles: ModelProfile[]; harnesses: HarnessInfo[] } = $props();
 

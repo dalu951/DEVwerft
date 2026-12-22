@@ -1,4 +1,4 @@
-import type { LinkedIssue } from "$lib/flow";
+import type { LinkedIssue } from "#lib/flow";
 
 /**
  * Hält ein aus der Repo-Pflege (Triage) übergebenes Issue fest, bis

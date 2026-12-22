@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from "$lib/i18n/index.svelte";
+  import { t } from "#lib/i18n/index.svelte";
   import AutopilotCare from "./care/AutopilotCare.svelte";
   import BranchCare from "./care/BranchCare.svelte";
   import DepsCare from "./care/DepsCare.svelte";
@@ -8,7 +8,7 @@
   import SecurityCare from "./care/SecurityCare.svelte";
   import TriageCare from "./care/TriageCare.svelte";
 
-  import type { TriageItem } from "$lib/care";
+  import type { TriageItem } from "#lib/care";
 
   // Der Ordner kommt aus dem gewählten Projekt (ADR-0016).
   let { repo, onBuildIssue }: { repo: string; onBuildIssue?: (item: TriageItem) => void } = $props();

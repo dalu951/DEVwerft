@@ -1,4 +1,4 @@
-import { i18n, labels, t } from "$lib/i18n/index.svelte";
+import { i18n, labels, t } from "#lib/i18n/index.svelte";
 import { invoke } from "@tauri-apps/api/core";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/roadmap
