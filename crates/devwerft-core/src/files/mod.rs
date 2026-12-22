@@ -5,6 +5,7 @@
 //! nichts wird in `.git` geschrieben.
 
 mod error;
+mod replace;
 mod search;
 mod tree;
 
@@ -13,14 +14,27 @@ use std::hash::Hasher;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
+use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use serde::Serialize;
 
 pub use error::FilesError;
+pub use replace::{ReplaceFileResult, ReplaceOptions, ReplaceResult};
 pub use search::{SearchFile, SearchHit, SearchOptions, SearchResult};
 pub use tree::Entry;
 
 /// Größte Datei, die der Editor öffnet.
 pub const MAX_EDIT_BYTES: u64 = 4 * 1024 * 1024;
+/// Größtes Bild für die sichere Bildvorschau (5 MiB).
+pub const MAX_IMAGE_BYTES: u64 = 5 * 1024 * 1024;
+
+/// Bildvorschau als Data-URI-Bausteine.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct ImagePreview {
+    pub path: String,
+    pub mime: String,
+    pub base64: String,
+    pub size: u64,
+}
 
 /// Inhalt einer Datei für den Editor.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -197,6 +211,45 @@ impl ProjectFiles {
 
     pub fn search(&self, options: &SearchOptions) -> Result<SearchResult, FilesError> {
         search::search(&self.root, options)
+    }
+
+    /// Liest ein Bild aus der festen Allowlist bis maximal [`MAX_IMAGE_BYTES`] als Base64.
+    pub fn read_image(&self, file: &str) -> Result<ImagePreview, FilesError> {
+        let path = self.resolve(file)?;
+        if !path.is_file() {
+            return Err(FilesError::NotFound(file.to_string()));
+        }
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| e.to_ascii_lowercase())
+            .unwrap_or_default();
+        let mime = match ext.as_str() {
+            "png" => "image/png",
+            "jpg" | "jpeg" => "image/jpeg",
+            "gif" => "image/gif",
+            "webp" => "image/webp",
+            "ico" => "image/x-icon",
+            "svg" => "image/svg+xml",
+            _ => {
+                return Err(FilesError::InvalidPath(format!(
+                    "Kein unterstütztes Bildformat: {file}"
+                )));
+            }
+        };
+        let size = fs::metadata(&path)?.len();
+        if size > MAX_IMAGE_BYTES {
+            return Err(FilesError::InvalidPath(format!(
+                "Das Bild ist größer als 5 MB: {file}"
+            )));
+        }
+        let bytes = fs::read(&path)?;
+        Ok(ImagePreview {
+            path: file.to_string(),
+            mime: mime.to_string(),
+            base64: BASE64.encode(bytes),
+            size,
+        })
     }
 
     /// Macht aus einem relativen Pfad einen geprüften Pfad im Projekt.
