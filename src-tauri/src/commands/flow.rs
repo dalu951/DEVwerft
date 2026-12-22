@@ -50,6 +50,18 @@ impl Flows {
             .map(|live| live.keys().cloned().collect())
             .unwrap_or_default()
     }
+
+    /// Setzt den Anhalte-Schalter eines laufenden Ablaufs. Gibt `true` zurück,
+    /// wenn der Ablauf gefunden wurde.
+    pub fn stop_by_id(&self, id: u64) -> bool {
+        if let Ok(running) = self.running.lock()
+            && let Some(cancel) = running.get(&id)
+        {
+            cancel.store(true, Ordering::Relaxed);
+            return true;
+        }
+        false
+    }
 }
 
 pub fn flows_dir(app: &AppHandle) -> Result<PathBuf, String> {
@@ -59,14 +71,15 @@ pub fn flows_dir(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|err| err.to_string())
 }
 
-/// Wohin die Meldungen eines Ablaufs gehen: direkt an die Oberfläche oder,
-/// mit Verlauf, erst in den Verlauf und dann an den gerade angehängten Kanal.
+/// Wohin die Meldungen eines Ablaufs gehen: direkt an die Oberfläche, in den
+/// Verlauf oder nur an den Mobile-Begleiter (`None`).
 enum Sink {
     Direct(Channel<FlowEvent>),
     History {
         live: Arc<Mutex<LiveFlow>>,
         store: FlowStore,
     },
+    None,
 }
 
 impl Sink {
@@ -85,6 +98,7 @@ impl Sink {
                 }
                 let _ = live.channel.send(event);
             }
+            Sink::None => {}
         }
     }
 
@@ -238,6 +252,68 @@ pub fn flow_stop(id: u64, flows: State<'_, Flows>) -> Result<(), String> {
         cancel.store(true, Ordering::Relaxed);
     }
     Ok(())
+}
+
+/// Startet einen geführten Ablauf ohne Desktop-Kanal (für den Mobile-Begleiter).
+pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64, String> {
+    if request.goal.trim().is_empty() && request.task.is_none() {
+        return Err("Beschreibe zuerst, was entstehen soll.".into());
+    }
+    if !request.workdir.is_dir() {
+        return Err(format!(
+            "Der Projektordner existiert nicht: {}",
+            request.workdir.display()
+        ));
+    }
+    if !request.harness.supports(Autonomy::ReadOnly) {
+        return Err(format!(
+            "{} kann im Hintergrund nicht nur lesend planen.",
+            request.harness.label()
+        ));
+    }
+    if !request.harness.supports(request.autonomy) {
+        return Err(format!(
+            "{} unterstützt diese Freiheitsstufe nicht.",
+            request.harness.label()
+        ));
+    }
+    let accounts = accounts_file(&app)?;
+    let ledger = super::history::usage_file(&app)?;
+    let profile_model = super::models::model_name(&app, request.harness);
+    let mut env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
+    env.set.extend(super::mcp::session_secrets(&app));
+    let cancel = Arc::new(AtomicBool::new(false));
+    let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
+    let id = feed.next_id();
+    app.state::<Flows>()
+        .running
+        .lock()
+        .map_err(|e| e.to_string())?
+        .insert(id, Arc::clone(&cancel));
+    let agents = app.state::<Arc<super::projects::Agents>>().inner().clone();
+    let key = format!("flow-{id}");
+    let task = request.task.clone().unwrap_or_else(|| request.goal.clone());
+    agents.started(key.clone(), "flow", request.workdir.clone(), &task);
+    feed.started_flow(id, &task);
+
+    std::thread::spawn(move || {
+        let sink = Sink::None;
+        let usage = Usage {
+            ledger,
+            model: profile_model,
+            sink: &sink,
+        };
+        let emit = |event: FlowEvent| {
+            feed.publish_flow(id, &event);
+        };
+        run(request, env, true, &accounts, &usage, &cancel, &emit);
+        agents.finished(&key);
+        let flows = app.state::<Flows>();
+        if let Ok(mut running) = flows.running.lock() {
+            running.remove(&id);
+        }
+    });
+    Ok(id)
 }
 
 /// Hängt die Oberfläche wieder an einen laufenden Ablauf an. Liefert den

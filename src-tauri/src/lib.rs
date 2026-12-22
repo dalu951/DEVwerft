@@ -35,6 +35,8 @@ pub fn run() {
         .manage(std::sync::Arc::new(review::Reviews::default()))
         .manage(ideas::Ideas::default())
         .setup(|app| {
+            app.state::<std::sync::Arc<link::SessionFeed>>()
+                .attach_app(app.handle().clone());
             link::start_if_paired(app.handle());
             commands::ciwatch::start(app.handle());
             review::start_watcher(app.handle());
@@ -176,6 +178,7 @@ pub fn run() {
             link::link_pair,
             link::link_cancel_pairing,
             link::link_remove_device,
+            link::link_settings_save,
             models::models_settings,
             models::models_save,
             models::models_remove,

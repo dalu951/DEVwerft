@@ -14,6 +14,16 @@ export interface SessionSummary {
   open: SessionEvent[];
 }
 
+export type RemoteStartKind = "session" | "flow";
+
+export interface ProjectBrief {
+  id: string;
+  name: string;
+  branch: string | null;
+  dirty: number;
+  running: number;
+}
+
 /** Ereignis einer Sitzung oder, eingepackt, eines Feature-Ablaufs. */
 export type FeedEvent = SessionEvent | { kind: "flow"; event: FlowEvent };
 
@@ -22,6 +32,8 @@ export type ToCompanion =
   | { type: "rejected"; reason: string }
   | { type: "status"; desktop: string; sessions: SessionSummary[] }
   | { type: "event"; session: number; event: FeedEvent }
+  | { type: "projects"; projects: ProjectBrief[]; remote_control: boolean }
+  | { type: "action-result"; ok: boolean; session: number | null; message: string }
   | { type: "error"; message: string };
 
 export type Update =
@@ -53,6 +65,10 @@ export const companion = {
     return invoke<void>("companion_connect", { device: deviceName(), updates });
   },
   refresh: () => invoke<void>("companion_refresh"),
+  projects: () => invoke<void>("companion_projects"),
+  start: (projectId: string, kind: RemoteStartKind, task: string, harness: string | null) =>
+    invoke<void>("companion_start", { projectId, kind, task, harness }),
+  stop: (session: number) => invoke<void>("companion_stop", { session }),
   answer: (session: number, request: string, answer: Answer) =>
     invoke<void>("companion_answer", { session, request, answer }),
   disconnect: () => invoke<void>("companion_disconnect"),
