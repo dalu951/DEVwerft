@@ -330,6 +330,7 @@ pub(crate) fn start_headless(
                     model.clone(),
                     *cost_usd,
                     *tokens,
+                    Some("session"),
                 );
             }
         });
