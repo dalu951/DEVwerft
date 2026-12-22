@@ -17,12 +17,12 @@
   import { theme, type ThemeMode } from "#lib/theme.svelte";
 
   // Bereiche, die auf dem gewählten Projekt arbeiten, und solche für alle Projekte.
-  const projectSections = ["Mein Produkt", "Übersicht", "Sitzungen", "Prüfen", "Dateien", "Roadmap", "Ideen", "Git", "Terminal", "Repo-Pflege", "Gelernt"] as const;
+  const projectSections = ["Mein Produkt", "Übersicht", "Sitzungen", "Prüfen", "Dateien", "Roadmap", "Ideen", "Design", "Git", "Terminal", "Repo-Pflege", "Gelernt"] as const;
   const globalSections = ["Neues Projekt", "Skills", "MCP-Server", "Dienste", "Modelle", "Handy", "Einrichtung"] as const;
   type Section = (typeof projectSections)[number] | (typeof globalSections)[number];
   // Einsteiger sehen nur, was sie brauchen (ADR-0039). Alles andere bleibt einen
   // Klick und die Befehlspalette entfernt.
-  const simpleSections: readonly Section[] = ["Mein Produkt", "Übersicht", "Einrichtung"];
+  const simpleSections: readonly Section[] = ["Mein Produkt", "Übersicht", "Design", "Einrichtung"];
   const visible = (s: Section) => !prefs.simple || simpleSections.includes(s) || s === active;
   // „Mein Produkt“ beginnt mit der Idee, ein Projekt entsteht erst daraus.
   const needsProject = (s: Section) => s !== "Mein Produkt" && (projectSections as readonly string[]).includes(s);
@@ -34,6 +34,7 @@
     "Prüfen": "nav.review",
     Roadmap: "nav.roadmap",
     Ideen: "nav.ideas",
+    Design: "nav.design",
     Git: "nav.git",
     Terminal: "nav.terminal",
     "Repo-Pflege": "nav.care",
@@ -292,6 +293,10 @@
           </LazyView>
         {:else if active === "Ideen"}
           <LazyView name="IdeasView" load={() => import("#lib/components/IdeasView.svelte").then((m) => m.default)}>
+            {#snippet children(Comp)}<Comp repo={project.path} onNavigate={(s) => (active = s)} />{/snippet}
+          </LazyView>
+        {:else if active === "Design"}
+          <LazyView name="DesignView" load={() => import("#lib/components/DesignView.svelte").then((m) => m.default)}>
             {#snippet children(Comp)}<Comp repo={project.path} onNavigate={(s) => (active = s)} />{/snippet}
           </LazyView>
         {:else if active === "Git"}

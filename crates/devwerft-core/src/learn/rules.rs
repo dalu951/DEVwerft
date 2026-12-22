@@ -180,7 +180,7 @@ fn write_rules(project: &Path, rules: &[AdoptedRule]) -> io::Result<()> {
 
 /// Claude Code liest `AGENTS.md` nur ohne `CLAUDE.md`. Gibt es eine, wird die
 /// Regeldatei dort eingebunden.
-fn link_claude_md(project: &Path) -> io::Result<()> {
+pub(crate) fn link_claude_md(project: &Path) -> io::Result<()> {
     let path = project.join("CLAUDE.md");
     let content = read_optional(&path)?;
     if content.is_empty() || content.contains(RULES_FILE) {

@@ -10,6 +10,7 @@ use git2::{IndexAddOption, Repository, RepositoryInitOptions, Signature};
 use serde::{Deserialize, Serialize};
 
 use crate::care::DirRunner;
+use crate::design::{self, DesignChoice, DesignError};
 use crate::ecc::RunError;
 
 use super::guide::{write_gemini_import, write_guide};
@@ -53,6 +54,10 @@ pub struct NewProject {
     /// Offline-Startervorlage für App-Projekte (ADR-0037).
     #[serde(default)]
     pub starter: StarterTemplate,
+    /// Gewünschtes Aussehen (ADR-0041). Ohne Angabe bekommen Projekte mit
+    /// Oberfläche den Standardstil.
+    #[serde(default)]
+    pub design: Option<DesignChoice>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -87,6 +92,12 @@ pub enum CreateError {
 
 impl From<std::io::Error> for CreateError {
     fn from(err: std::io::Error) -> Self {
+        CreateError::Io(err.to_string())
+    }
+}
+
+impl From<DesignError> for CreateError {
+    fn from(err: DesignError) -> Self {
         CreateError::Io(err.to_string())
     }
 }
@@ -137,15 +148,7 @@ pub fn create_project(
         return Err(CreateError::GitMissing);
     }
 
-    let result = fill_project(
-        request.kind,
-        request.starter,
-        &name,
-        &path,
-        runner,
-        git,
-        template,
-    );
+    let result = fill_project(request, &name, &path, runner, git, template);
     if result.is_err() && path.exists() {
         // Nur der eben angelegte Ordner wird entfernt.
         let _ = fs::remove_dir_all(&path);
@@ -160,14 +163,14 @@ pub fn create_project(
 }
 
 fn fill_project(
-    kind: ProjectKind,
-    starter: StarterTemplate,
+    request: &NewProject,
     name: &str,
     path: &Path,
     runner: &impl DirRunner,
     git: Option<&str>,
     template: &Template,
 ) -> Result<String, CreateError> {
+    let NewProject { kind, starter, .. } = *request;
     match kind {
         ProjectKind::App => {
             fs::create_dir(path)?;
@@ -175,6 +178,11 @@ fn fill_project(
             fs::write(path.join(".gitignore"), APP_GITIGNORE)?;
             write_starter(starter, name, path)?;
             write_guide(starter, name, path)?;
+            // Danach, weil das Design seinen Abschnitt an die Anleitung anhängt.
+            let wanted = request.design.clone();
+            if let Some(choice) = wanted.or_else(|| starter.has_ui().then(DesignChoice::default)) {
+                design::write(path, &choice)?;
+            }
         }
         ProjectKind::Game => {
             clone_template(path, runner, git.unwrap_or("git"), template)?;

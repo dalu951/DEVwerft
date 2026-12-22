@@ -31,6 +31,7 @@ Arbeit läuft über `commands::blocking`, nicht im UI-Thread.
 |---|---|
 | `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
 | `ciwatch` | Rote CI erkennen und vom Agenten reparieren lassen, mit Schutz vor Schleifen |
+| `design` | Aussehen der gebauten Software: Wahl, abgeleitete Variablen, Regeln für Agenten |
 | `ecc` | ECC finden, einrichten, prüfen; Skills verwalten |
 | `evals` | Agenten und Modelle mit gleichen Übungsaufgaben vergleichen |
 | `files` | Dateibaum, Editor, Suchen und Ersetzen; hält jeden Pfad im Projektordner |
@@ -61,6 +62,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `autopilot` | `care::autopilot` | Hintergrund: Zeitplan, Tray, Benachrichtigungen |
 | `care` | `care` | |
 | `ciwatch` | `ciwatch` | Hintergrund: prüft CI aller Projekte |
+| `design` | `design` | |
 | `ecc` | `ecc` | nur Status |
 | `evals` | `evals` | |
 | `files` | `files` | |

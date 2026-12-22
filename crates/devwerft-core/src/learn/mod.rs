@@ -12,6 +12,7 @@ mod rules;
 mod switch;
 
 pub use insights::{Insight, InsightScope, Learning, LearningError, parse_export};
+pub(crate) use rules::link_claude_md;
 pub use rules::{
     AdoptedRule, Dismissed, RULES_FILE, adopt_rule, adopted_rules, read_rules_file, remove_rule,
     rule_id_for, update_rule,

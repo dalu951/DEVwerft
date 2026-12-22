@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::care::DirRunner;
+use crate::design;
 use crate::forge::{AccountStore, HttpClient, NewPullRequest, SecretStore, client_for};
 use crate::git::{GitError, Repo};
 
@@ -86,6 +87,16 @@ impl Workspace for GitWorkspace {
         let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
         repo.stage(&refs).map_err(git_err)?;
         repo.commit(message).map_err(git_err)
+    }
+
+    fn design_brief(&self) -> Option<String> {
+        design::brief(&self.root)
+    }
+
+    fn refresh_design(&mut self) -> Result<(), FlowError> {
+        design::sync(&self.root)
+            .map(|_| ())
+            .map_err(|err| FlowError::Workspace(err.to_string()))
     }
 }
 

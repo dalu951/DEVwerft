@@ -1,4 +1,5 @@
 import { t } from "#lib/i18n/index.svelte";
+import type { DesignChoice } from "#lib/design";
 import { invoke } from "@tauri-apps/api/core";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/project und src-tauri/src/commands/project.rs
@@ -8,6 +9,8 @@ export type Tool = "git" | "python" | "bash" | "browser";
 
 export interface StarterInfo {
   id: StarterTemplate;
+  /** Bekommt beim Anlegen ein Design (ADR-0041). */
+  has_ui: boolean;
   label: string;
   summary: string;
   stack: string;
@@ -55,8 +58,8 @@ export const project = {
   prerequisites: () => invoke<PrerequisiteReport>("project_prerequisites"),
   installPrerequisites: () => invoke<PrerequisiteReport>("project_install_prerequisites"),
   starters: () => invoke<StarterInfo[]>("project_starters"),
-  create: (kind: ProjectKind, parent: string, name: string, starter: StarterTemplate = "blank") =>
-    invoke<CreatedProject>("project_create", { request: { kind, parent, name, starter } }),
+  create: (kind: ProjectKind, parent: string, name: string, starter: StarterTemplate = "blank", design: DesignChoice | null = null) =>
+    invoke<CreatedProject>("project_create", { request: { kind, parent, name, starter, design } }),
   defaultParent: () => invoke<string | null>("project_default_parent"),
 };
 

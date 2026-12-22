@@ -19,6 +19,14 @@ pub trait Workspace {
     fn changed_files(&self) -> Result<Vec<String>, FlowError>;
     fn read_file(&self, path: &str) -> Option<String>;
     fn commit_all(&mut self, message: &str) -> Result<String, FlowError>;
+    /// Regeln für das wandelbare Design des Projekts (ADR-0041), falls es eins hat.
+    fn design_brief(&self) -> Option<String> {
+        None
+    }
+    /// Zieht aus dem Design erzeugte Dateien nach, wenn der Agent es geändert hat.
+    fn refresh_design(&mut self) -> Result<(), FlowError> {
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -207,6 +215,15 @@ impl Run<'_, '_> {
         }
     }
 
+    /// Hängt die Design-Regeln an einen Auftrag, damit jeder Agent sie kennt.
+    fn with_design(&self, mut prompt: String) -> String {
+        if let Some(brief) = self.flow.workspace.design_brief() {
+            prompt.push_str("\n\n");
+            prompt.push_str(&brief);
+        }
+        prompt
+    }
+
     fn run_checks(&mut self, checks: &[Check]) -> Result<Vec<CheckResult>, FlowError> {
         let mut results = Vec::new();
         for check in checks {
@@ -255,7 +272,7 @@ impl Run<'_, '_> {
 
         // 2. Planen, ohne etwas zu ändern.
         self.begin(Phase::Plan)?;
-        let plan = self.ask(prompts::plan(&effective_goal), true)?;
+        let plan = self.ask(self.with_design(prompts::plan(&effective_goal)), true)?;
         if plan.summary.trim().is_empty() {
             return Err(FlowError::Agent(
                 "Der Agent hat keinen Plan geliefert.".into(),
@@ -328,13 +345,13 @@ impl Run<'_, '_> {
 
         // 4. Umsetzen, bis Tests, Lint und Typprüfung grün sind.
         self.begin(Phase::Implement)?;
-        let implemented = self.ask(prompts::implement(&effective_goal), false)?;
+        let implemented = self.ask(self.with_design(prompts::implement(&effective_goal)), false)?;
         let detail = self.until_green(self.flow.limits.fix_rounds, false)?;
         self.done(detail);
 
         // 5. Review durch den Agenten.
         self.begin(Phase::Review)?;
-        let review = self.ask(prompts::review(), false)?;
+        let review = self.ask(self.with_design(prompts::review()), false)?;
         self.done(first_line(&review.summary));
 
         // 6. Abschluss-Prüfung durch Devwerft: alle Prüfungen und Secret-Scan.
@@ -444,6 +461,8 @@ impl Run<'_, '_> {
     /// oder die Runden aufgebraucht sind.
     fn until_green(&mut self, rounds: u32, final_check: bool) -> Result<String, FlowError> {
         for round in 0..=rounds {
+            // Ein kaputtes Design bessert der Agent nach wie jede andere Prüfung.
+            let design = self.flow.workspace.refresh_design().err();
             let mut secrets = Vec::new();
             if final_check {
                 let files = self.agent_changes()?;
@@ -458,7 +477,15 @@ impl Run<'_, '_> {
             let mut checks = self.flow.checker.checks();
             checks.retain(|c| final_check || c.kind != CheckKind::Build);
             let results = self.run_checks(&checks)?;
-            let failures: Vec<CheckResult> = results.into_iter().filter(|r| r.failed()).collect();
+            let failures: Vec<CheckResult> = results
+                .into_iter()
+                .filter(|r| r.failed())
+                .chain(design.map(|err| CheckResult {
+                    name: "Design".into(),
+                    outcome: CheckOutcome::Failed,
+                    output: err.to_string(),
+                }))
+                .collect();
             if failures.is_empty() && secrets.is_empty() {
                 let mut detail = match checks.len() {
                     0 => "Keine automatischen Prüfungen vorhanden".to_string(),

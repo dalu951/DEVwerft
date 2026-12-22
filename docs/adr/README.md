@@ -57,3 +57,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0038 | [Lint-, Coverage- und E2E-Smoke-Strategie](0038-test-lint-und-smoke-strategie.md) |
 | 0039 | [„Mein Produkt“, der durchgehende Weg von der Idee zum gepflegten Produkt](0039-mein-produkt.md) |
 | 0040 | [Repositories, die jeder Agent versteht](0040-verstaendlich-fuer-jeden-agenten.md) |
+| 0041 | [Wandelbares Design der gebauten Software](0041-wandelbares-design-gebauter-software.md) |

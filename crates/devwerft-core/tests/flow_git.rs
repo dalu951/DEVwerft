@@ -70,6 +70,27 @@ fn committet_alle_aenderungen_auch_neue_ordner() {
     assert_eq!(log[0].summary, "feat: neu");
 }
 
+#[test]
+fn design_kommt_aus_dem_projekt_und_zieht_nach() {
+    use devwerft_core::design::{DesignChoice, write};
+    let dir = tempfile::tempdir().unwrap();
+    repo_with_commit(dir.path());
+    let mut ws = GitWorkspace::open(dir.path()).unwrap();
+    assert_eq!(ws.design_brief(), None);
+    ws.refresh_design().unwrap();
+
+    write(dir.path(), &DesignChoice::default()).unwrap();
+    assert!(ws.design_brief().unwrap().contains("design/tokens.css"));
+    let file = dir.path().join("design/design.json");
+    let json = fs::read_to_string(&file).unwrap();
+    fs::write(&file, json.replace("#2563eb", "#15803d")).unwrap();
+    ws.refresh_design().unwrap();
+    let css = fs::read_to_string(dir.path().join("design/tokens.css")).unwrap();
+    assert!(css.contains("--color-primary: #15803d;"));
+    fs::write(&file, "kaputt").unwrap();
+    assert!(ws.refresh_design().is_err());
+}
+
 struct NoSecrets;
 impl SecretStore for NoSecrets {
     fn get(&self, _: &str) -> Result<Option<String>, ForgeError> {

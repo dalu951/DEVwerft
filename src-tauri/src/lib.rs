@@ -3,8 +3,8 @@ mod commands;
 use tauri::Manager;
 
 use commands::{
-    autopilot, care, ecc, evals, files, flow, forge, git, git_sync, history, hunks, ideas, journey,
-    learn, link, mcp, models, parallel, project, projects, research, review, roadmap,
+    autopilot, care, design, ecc, evals, files, flow, forge, git, git_sync, history, hunks, ideas,
+    journey, learn, link, mcp, models, parallel, project, projects, research, review, roadmap,
     security_watch, sessions, setup, skills, terminal, updates,
 };
 
@@ -68,6 +68,12 @@ pub fn run() {
         })
         .on_window_event(autopilot::on_window_event)
         .invoke_handler(tauri::generate_handler![
+            design::design_styles,
+            design::design_preview,
+            design::design_overview,
+            design::design_save,
+            design::design_migrate_brief,
+            design::design_wish_brief,
             ecc::ecc_status,
             setup::harnesses,
             setup::setup_check,
