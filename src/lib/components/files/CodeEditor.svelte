@@ -3,25 +3,43 @@
   import type { EditorState } from "@codemirror/state";
   import { onDestroy } from "svelte";
   import type { EditorPrefs } from "$lib/files";
-  import { reconfigurePrefs, revealLine } from "./codemirror";
+  import { reconfigurePrefs, reconfigureTheme, revealLine } from "./codemirror";
+  import { theme } from "$lib/theme.svelte";
 
   // Zeigt einen Editorzustand an. Beim Tabwechsel wird nur der Zustand getauscht,
   // so bleiben Auswahl und Rückgängig-Verlauf jedes Tabs erhalten.
   let { state, prefs }: { state: EditorState; prefs?: EditorPrefs } = $props();
 
   let host: HTMLDivElement;
+  // Nicht `$state`, weil die Prop `state` heißt und das Rune überdeckt.
   let view: EditorView | null = null;
+
+  function applyTheme() {
+    if (view) reconfigureTheme(view, theme.resolved() === "dark");
+  }
 
   $effect(() => {
     if (!view) {
       view = new EditorView({ state, parent: host });
+      applyTheme();
     } else if (view.state !== state) {
       view.setState(state);
+      applyTheme();
     }
   });
 
   $effect(() => {
     if (view && prefs) reconfigurePrefs(view, prefs);
+  });
+
+  $effect(() => {
+    const mode = theme.mode;
+    void mode;
+    applyTheme();
+    if (typeof matchMedia === "undefined") return;
+    const mq = matchMedia("(prefers-color-scheme: dark)");
+    mq.addEventListener?.("change", applyTheme);
+    return () => mq.removeEventListener?.("change", applyTheme);
   });
 
   onDestroy(() => view?.destroy());

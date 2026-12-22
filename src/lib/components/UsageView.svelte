@@ -340,11 +340,17 @@
     .figures, .breakdown { grid-template-columns: 1fr; }
   }
   @media (prefers-color-scheme: dark) {
-    .segments { background: #27272a; }
-    .segments button.active { background: #09090b; }
-    .figure { background: #18181b; border-color: #27272a; }
-    .bar { background: #27272a; }
-    .bar span, .trend-bar { fill: #60a5fa; background: #60a5fa; }
-    .trend-label { fill: #a1a1aa; }
+    :global(:root:not([data-theme="light"])) .segments { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .segments button.active { background: #09090b; }
+    :global(:root:not([data-theme="light"])) .figure { background: #18181b; border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .bar { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .bar span, :global(:root:not([data-theme="light"])) .trend-bar { fill: #60a5fa; background: #60a5fa; }
+    :global(:root:not([data-theme="light"])) .trend-label { fill: #a1a1aa; }
   }
+  :global(:root[data-theme="dark"]) .segments { background: #27272a; }
+  :global(:root[data-theme="dark"]) .segments button.active { background: #09090b; }
+  :global(:root[data-theme="dark"]) .figure { background: #18181b; border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .bar { background: #27272a; }
+  :global(:root[data-theme="dark"]) .bar span, :global(:root[data-theme="dark"]) .trend-bar { fill: #60a5fa; background: #60a5fa; }
+  :global(:root[data-theme="dark"]) .trend-label { fill: #a1a1aa; }
 </style>

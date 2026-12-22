@@ -244,12 +244,12 @@
   .empty-term { text-align: center; padding: 40px 20px; }
   .empty-term p { margin: 0 0 8px; }
   @media (prefers-color-scheme: dark) {
-    .task-list li:hover { background: #27272a; }
-    .task-list li.running { background: #052e16; }
-    .tab { background: #18181b; border-color: #27272a; }
-    .tab.active { border-color: #fafafa; box-shadow: 0 0 0 1px #fafafa; }
-    .term-box { background: #09090b; }
-    .preview-bar { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .task-list li:hover { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .task-list li.running { background: #052e16; }
+    :global(:root:not([data-theme="light"])) .tab { background: #18181b; border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .tab.active { border-color: #fafafa; box-shadow: 0 0 0 1px #fafafa; }
+    :global(:root:not([data-theme="light"])) .term-box { background: #09090b; }
+    :global(:root:not([data-theme="light"])) .preview-bar { border-color: #27272a; }
   }
   :global(:root[data-theme="dark"]) .task-list li:hover { background: #27272a; }
   :global(:root[data-theme="dark"]) .task-list li.running { background: #052e16; }
@@ -258,10 +258,4 @@
   :global(:root[data-theme="dark"]) .term-box { background: #09090b; }
   :global(:root[data-theme="dark"]) .preview-bar { border-color: #27272a; }
 
-  :global(:root[data-theme="light"]) .task-list li:hover { background: #f4f4f5; }
-  :global(:root[data-theme="light"]) .task-list li.running { background: #f0fdf4; }
-  :global(:root[data-theme="light"]) .tab { background: #fff; border-color: #e4e4e7; }
-  :global(:root[data-theme="light"]) .tab.active { border-color: #18181b; box-shadow: 0 0 0 1px #18181b; }
-  :global(:root[data-theme="light"]) .term-box { background: #fff; }
-  :global(:root[data-theme="light"]) .preview-bar { border-color: #e4e4e7; }
 </style>

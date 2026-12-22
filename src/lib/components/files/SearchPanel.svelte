@@ -221,10 +221,15 @@
   .hit .text { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   mark { background: #fde68a; color: inherit; border-radius: 2px; }
   @media (prefers-color-scheme: dark) {
-    .toggles button.on, .mini.primary-mini { background: #fafafa; color: #09090b; border-color: #fafafa; }
-    .mini { background: #18181b; border-color: #27272a; }
-    .file:hover, .hit:hover, .file .count { background: #27272a; }
-    .file .count { color: #d4d4d8; }
-    mark { background: #854d0e; }
+    :global(:root:not([data-theme="light"])) .toggles button.on, :global(:root:not([data-theme="light"])) .mini.primary-mini { background: #fafafa; color: #09090b; border-color: #fafafa; }
+    :global(:root:not([data-theme="light"])) .mini { background: #18181b; border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .file:hover, :global(:root:not([data-theme="light"])) .hit:hover, :global(:root:not([data-theme="light"])) .file .count { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .file .count { color: #d4d4d8; }
+    :global(:root:not([data-theme="light"])) mark { background: #854d0e; }
   }
+  :global(:root[data-theme="dark"]) .toggles button.on, :global(:root[data-theme="dark"]) .mini.primary-mini { background: #fafafa; color: #09090b; border-color: #fafafa; }
+  :global(:root[data-theme="dark"]) .mini { background: #18181b; border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .file:hover, :global(:root[data-theme="dark"]) .hit:hover, :global(:root[data-theme="dark"]) .file .count { background: #27272a; }
+  :global(:root[data-theme="dark"]) .file .count { color: #d4d4d8; }
+  :global(:root[data-theme="dark"]) mark { background: #854d0e; }
 </style>

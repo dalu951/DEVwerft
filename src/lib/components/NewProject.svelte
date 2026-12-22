@@ -325,27 +325,16 @@
   .path { margin: -12px 0 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; word-break: break-all; }
   .hint { margin: 0; max-width: 460px; }
   @media (prefers-color-scheme: dark) {
-    .option, .starter-card, .prereqs { border-color: #27272a; }
-    .option.selected, .starter-card.selected { border-color: #fafafa; box-shadow: 0 0 0 1px #fafafa; }
-    .option-icon { background: #27272a; }
-    .selected .option-icon { background: #fafafa; color: #09090b; }
-    .prereq { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .option, :global(:root:not([data-theme="light"])) .starter-card, :global(:root:not([data-theme="light"])) .prereqs { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .option.selected, :global(:root:not([data-theme="light"])) .starter-card.selected { border-color: #fafafa; box-shadow: 0 0 0 1px #fafafa; }
+    :global(:root:not([data-theme="light"])) .option-icon { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .selected .option-icon { background: #fafafa; color: #09090b; }
+    :global(:root:not([data-theme="light"])) .prereq { border-color: #27272a; }
   }
-  :global(:root[data-theme="dark"]) .option,
-  :global(:root[data-theme="dark"]) .starter-card,
-  :global(:root[data-theme="dark"]) .prereqs { border-color: #27272a; }
-  :global(:root[data-theme="dark"]) .option.selected,
-  :global(:root[data-theme="dark"]) .starter-card.selected { border-color: #fafafa; box-shadow: 0 0 0 1px #fafafa; }
+  :global(:root[data-theme="dark"]) .option, :global(:root[data-theme="dark"]) .starter-card, :global(:root[data-theme="dark"]) .prereqs { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .option.selected, :global(:root[data-theme="dark"]) .starter-card.selected { border-color: #fafafa; box-shadow: 0 0 0 1px #fafafa; }
   :global(:root[data-theme="dark"]) .option-icon { background: #27272a; }
   :global(:root[data-theme="dark"]) .selected .option-icon { background: #fafafa; color: #09090b; }
   :global(:root[data-theme="dark"]) .prereq { border-color: #27272a; }
 
-  :global(:root[data-theme="light"]) .option,
-  :global(:root[data-theme="light"]) .starter-card,
-  :global(:root[data-theme="light"]) .prereqs { border-color: #e4e4e7; }
-  :global(:root[data-theme="light"]) .option.selected,
-  :global(:root[data-theme="light"]) .starter-card.selected { border-color: #18181b; box-shadow: 0 0 0 1px #18181b; }
-  :global(:root[data-theme="light"]) .option-icon { background: #f4f4f5; color: #18181b; }
-  :global(:root[data-theme="light"]) .selected .option-icon { background: #18181b; color: #fff; }
-  :global(:root[data-theme="light"]) .prereq { border-color: #f4f4f5; }
 </style>

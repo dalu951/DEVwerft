@@ -126,7 +126,9 @@
   summary { cursor: pointer; color: #52525b; }
   code { font-size: 12px; }
   @media (prefers-color-scheme: dark) {
-    h3, summary { color: #a1a1aa; }
-    .subtasks li::before { background: #27272a; }
+    :global(:root:not([data-theme="light"])) h3, :global(:root:not([data-theme="light"])) summary { color: #a1a1aa; }
+    :global(:root:not([data-theme="light"])) .subtasks li::before { background: #27272a; }
   }
+  :global(:root[data-theme="dark"]) h3, :global(:root[data-theme="dark"]) summary { color: #a1a1aa; }
+  :global(:root[data-theme="dark"]) .subtasks li::before { background: #27272a; }
 </style>

@@ -467,9 +467,13 @@
     .grid { grid-template-columns: 1fr; }
   }
   @media (prefers-color-scheme: dark) {
-    .tile { background: #18181b; border-color: #27272a; }
-    .bar { background: #27272a; }
-    .list li { border-color: #27272a; }
-    .icon:hover { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .tile { background: #18181b; border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .bar { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .list li { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .icon:hover { background: #27272a; }
   }
+  :global(:root[data-theme="dark"]) .tile { background: #18181b; border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .bar { background: #27272a; }
+  :global(:root[data-theme="dark"]) .list li { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .icon:hover { background: #27272a; }
 </style>

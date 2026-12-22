@@ -31,16 +31,36 @@ function applyTheme(mode: ThemeMode): void {
 
 class ThemeState {
   mode = $state<ThemeMode>(parseTheme(globalThis.localStorage?.getItem(THEME_KEY)));
+  #unlisten: (() => void) | null = null;
+
+  #watchSystem(): void {
+    this.#unlisten?.();
+    this.#unlisten = null;
+    if (this.mode !== "system" || typeof matchMedia === "undefined") return;
+    const mq = matchMedia("(prefers-color-scheme: dark)");
+    const onChange = () => {
+      if (this.mode === "system") applyTheme("system");
+    };
+    mq.addEventListener?.("change", onChange);
+    this.#unlisten = () => mq.removeEventListener?.("change", onChange);
+  }
 
   init(): void {
     this.mode = parseTheme(globalThis.localStorage?.getItem(THEME_KEY));
     applyTheme(this.mode);
+    this.#watchSystem();
   }
 
   set(next: ThemeMode): void {
     this.mode = next;
     globalThis.localStorage?.setItem(THEME_KEY, next);
     applyTheme(next);
+    this.#watchSystem();
+  }
+
+  dispose(): void {
+    this.#unlisten?.();
+    this.#unlisten = null;
   }
 
   resolved(): "light" | "dark" {

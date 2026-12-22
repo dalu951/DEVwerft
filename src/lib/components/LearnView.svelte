@@ -256,8 +256,11 @@
     white-space: pre-wrap; max-height: 360px; overflow: auto;
   }
   @media (prefers-color-scheme: dark) {
-    ul.rules li { border-color: #27272a; }
-    .switch input { background: #3f3f46; }
-    .raw-body { background: #18181b; border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) ul.rules li { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .switch input { background: #3f3f46; }
+    :global(:root:not([data-theme="light"])) .raw-body { background: #18181b; border-color: #27272a; }
   }
+  :global(:root[data-theme="dark"]) ul.rules li { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .switch input { background: #3f3f46; }
+  :global(:root[data-theme="dark"]) .raw-body { background: #18181b; border-color: #27272a; }
 </style>

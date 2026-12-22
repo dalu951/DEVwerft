@@ -343,6 +343,7 @@
   .log-btn:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; border-radius: 4px; }
   ul.log li.selected { background: #f4f4f5; }
   @media (prefers-color-scheme: dark) {
-    ul.log li.selected { background: #27272a; }
+    :global(:root:not([data-theme="light"])) ul.log li.selected { background: #27272a; }
   }
+  :global(:root[data-theme="dark"]) ul.log li.selected { background: #27272a; }
 </style>

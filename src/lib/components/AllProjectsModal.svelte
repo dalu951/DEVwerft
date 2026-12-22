@@ -128,8 +128,11 @@
   .fill { height: 100%; background: #16a34a; }
   .small { font-size: 12px; }
   @media (prefers-color-scheme: dark) {
-    .modal, .filter { background: #18181b; border-color: #27272a; color: #fafafa; }
-    .item.active { border-color: #fafafa; }
-    .bar { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .modal, :global(:root:not([data-theme="light"])) .filter { background: #18181b; border-color: #27272a; color: #fafafa; }
+    :global(:root:not([data-theme="light"])) .item.active { border-color: #fafafa; }
+    :global(:root:not([data-theme="light"])) .bar { background: #27272a; }
   }
+  :global(:root[data-theme="dark"]) .modal, :global(:root[data-theme="dark"]) .filter { background: #18181b; border-color: #27272a; color: #fafafa; }
+  :global(:root[data-theme="dark"]) .item.active { border-color: #fafafa; }
+  :global(:root[data-theme="dark"]) .bar { background: #27272a; }
 </style>

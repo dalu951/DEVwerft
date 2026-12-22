@@ -580,24 +580,43 @@
   .link { all: unset; display: block; margin: 32px auto 0; color: #71717a; cursor: pointer; font-size: 13px; }
   .link.danger { color: #dc2626; }
   @media (prefers-color-scheme: dark) {
-    :global(body) { background: #09090b; }
-    .frame { background: #27272a; }
-    .big.ghost { border-color: #27272a; }
-    .tabs { background: #18181b; }
-    .tabs button { color: #a1a1aa; }
-    .tabs button.active { background: #27272a; color: #fafafa; }
-    .start-form { border-color: #27272a; }
-    ul.sessions { background: #18181b; border-color: #27272a; }
-    ul.sessions li + li { border-color: #27272a; }
-    .state { background: #27272a; color: #d4d4d8; }
-    .state.running { background: #422006; color: #fde68a; }
-    .spin { border-color: #3f3f46; border-top-color: #fafafa; }
-    .result { background: #052e16; color: #bbf7d0; }
-    .result.failed { background: #450a0a; color: #fecaca; }
-    .state.ask { background: #422006; color: #fde68a; }
-    .kind { border-color: #27272a; }
-    .needs-you { background: #1c1408; border-color: #78350f; }
-    .pdot { border-color: #3f3f46; }
-    .phase.running .pdot { border-color: #fafafa; border-top-color: transparent; }
+    :global(:root:not([data-theme="light"])) :global(body) { background: #09090b; }
+    :global(:root:not([data-theme="light"])) .frame { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .big.ghost { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .tabs { background: #18181b; }
+    :global(:root:not([data-theme="light"])) .tabs button { color: #a1a1aa; }
+    :global(:root:not([data-theme="light"])) .tabs button.active { background: #27272a; color: #fafafa; }
+    :global(:root:not([data-theme="light"])) .start-form { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) ul.sessions { background: #18181b; border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) ul.sessions li + li { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .state { background: #27272a; color: #d4d4d8; }
+    :global(:root:not([data-theme="light"])) .state.running { background: #422006; color: #fde68a; }
+    :global(:root:not([data-theme="light"])) .spin { border-color: #3f3f46; border-top-color: #fafafa; }
+    :global(:root:not([data-theme="light"])) .result { background: #052e16; color: #bbf7d0; }
+    :global(:root:not([data-theme="light"])) .result.failed { background: #450a0a; color: #fecaca; }
+    :global(:root:not([data-theme="light"])) .state.ask { background: #422006; color: #fde68a; }
+    :global(:root:not([data-theme="light"])) .kind { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .needs-you { background: #1c1408; border-color: #78350f; }
+    :global(:root:not([data-theme="light"])) .pdot { border-color: #3f3f46; }
+    :global(:root:not([data-theme="light"])) .phase.running .pdot { border-color: #fafafa; border-top-color: transparent; }
   }
+  :global(:root[data-theme="dark"]) :global(body) { background: #09090b; }
+  :global(:root[data-theme="dark"]) .frame { background: #27272a; }
+  :global(:root[data-theme="dark"]) .big.ghost { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .tabs { background: #18181b; }
+  :global(:root[data-theme="dark"]) .tabs button { color: #a1a1aa; }
+  :global(:root[data-theme="dark"]) .tabs button.active { background: #27272a; color: #fafafa; }
+  :global(:root[data-theme="dark"]) .start-form { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) ul.sessions { background: #18181b; border-color: #27272a; }
+  :global(:root[data-theme="dark"]) ul.sessions li + li { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .state { background: #27272a; color: #d4d4d8; }
+  :global(:root[data-theme="dark"]) .state.running { background: #422006; color: #fde68a; }
+  :global(:root[data-theme="dark"]) .spin { border-color: #3f3f46; border-top-color: #fafafa; }
+  :global(:root[data-theme="dark"]) .result { background: #052e16; color: #bbf7d0; }
+  :global(:root[data-theme="dark"]) .result.failed { background: #450a0a; color: #fecaca; }
+  :global(:root[data-theme="dark"]) .state.ask { background: #422006; color: #fde68a; }
+  :global(:root[data-theme="dark"]) .kind { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .needs-you { background: #1c1408; border-color: #78350f; }
+  :global(:root[data-theme="dark"]) .pdot { border-color: #3f3f46; }
+  :global(:root[data-theme="dark"]) .phase.running .pdot { border-color: #fafafa; border-top-color: transparent; }
 </style>

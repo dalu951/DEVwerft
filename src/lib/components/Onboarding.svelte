@@ -274,10 +274,15 @@
   .nav { display: flex; gap: 8px; margin-top: 24px; }
   .spacer { flex: 1; }
   @media (prefers-color-scheme: dark) {
-    .overlay { background: rgba(9, 9, 11, 0.92); }
-    .dots span { background: #3f3f46; }
-    .dots span.on, .choice.selected { background: #fafafa; border-color: #fafafa; }
-    .choice.selected { background: transparent; box-shadow: inset 0 0 0 1px #fafafa; }
-    .choice, .list, .row { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .overlay { background: rgba(9, 9, 11, 0.92); }
+    :global(:root:not([data-theme="light"])) .dots span { background: #3f3f46; }
+    :global(:root:not([data-theme="light"])) .dots span.on, :global(:root:not([data-theme="light"])) .choice.selected { background: #fafafa; border-color: #fafafa; }
+    :global(:root:not([data-theme="light"])) .choice.selected { background: transparent; box-shadow: inset 0 0 0 1px #fafafa; }
+    :global(:root:not([data-theme="light"])) .choice, :global(:root:not([data-theme="light"])) .list, :global(:root:not([data-theme="light"])) .row { border-color: #27272a; }
   }
+  :global(:root[data-theme="dark"]) .overlay { background: rgba(9, 9, 11, 0.92); }
+  :global(:root[data-theme="dark"]) .dots span { background: #3f3f46; }
+  :global(:root[data-theme="dark"]) .dots span.on, :global(:root[data-theme="dark"]) .choice.selected { background: #fafafa; border-color: #fafafa; }
+  :global(:root[data-theme="dark"]) .choice.selected { background: transparent; box-shadow: inset 0 0 0 1px #fafafa; }
+  :global(:root[data-theme="dark"]) .choice, :global(:root[data-theme="dark"]) .list, :global(:root[data-theme="dark"]) .row { border-color: #27272a; }
 </style>

@@ -94,5 +94,8 @@
   input[type="date"], input[type="number"] { font: inherit; border: 1px solid #e4e4e7; border-radius: 8px; padding: 6px 10px; background: #fff; color: inherit; }
   .link { all: unset; cursor: pointer; color: #2563eb; font-size: 13px; width: fit-content; }
   .actions { display: flex; justify-content: flex-end; }
-  @media (prefers-color-scheme: dark) { input[type="date"], input[type="number"] { background: #18181b; border-color: #27272a; } }
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme="light"])) input[type="date"], :global(:root:not([data-theme="light"])) input[type="number"] { background: #18181b; border-color: #27272a; }
+  }
+  :global(:root[data-theme="dark"]) input[type="date"], :global(:root[data-theme="dark"]) input[type="number"] { background: #18181b; border-color: #27272a; }
 </style>

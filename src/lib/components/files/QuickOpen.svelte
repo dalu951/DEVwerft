@@ -89,8 +89,11 @@
   .dir { color: #a1a1aa; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .none { padding: 10px; }
   @media (prefers-color-scheme: dark) {
-    .palette { background: #18181b; border-color: #27272a; }
-    input { border-color: #27272a !important; }
-    button.selected { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .palette { background: #18181b; border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) input { border-color: #27272a !important; }
+    :global(:root:not([data-theme="light"])) button.selected { background: #27272a; }
   }
+  :global(:root[data-theme="dark"]) .palette { background: #18181b; border-color: #27272a; }
+  :global(:root[data-theme="dark"]) input { border-color: #27272a !important; }
+  :global(:root[data-theme="dark"]) button.selected { background: #27272a; }
 </style>

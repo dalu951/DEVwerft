@@ -238,13 +238,21 @@
   .muted { color: #71717a; }
   .small { font-size: 12px; }
   @media (prefers-color-scheme: dark) {
-    .op { background: #1c1917; border-color: #78350f; }
-    .file, textarea, .choose button { background: #18181b; border-color: #27272a; }
-    .side.ours { background: #172554; }
-    .side.base { background: #18181b; }
-    .side.theirs { background: #052e16; }
-    .side + .side, .choose, textarea { border-color: #27272a; }
-    .choose button.on { background: #fafafa; color: #18181b; }
-    .label { color: #a1a1aa; }
+    :global(:root:not([data-theme="light"])) .op { background: #1c1917; border-color: #78350f; }
+    :global(:root:not([data-theme="light"])) .file, :global(:root:not([data-theme="light"])) textarea, :global(:root:not([data-theme="light"])) .choose button { background: #18181b; border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .side.ours { background: #172554; }
+    :global(:root:not([data-theme="light"])) .side.base { background: #18181b; }
+    :global(:root:not([data-theme="light"])) .side.theirs { background: #052e16; }
+    :global(:root:not([data-theme="light"])) .side + .side, :global(:root:not([data-theme="light"])) .choose, :global(:root:not([data-theme="light"])) textarea { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .choose button.on { background: #fafafa; color: #18181b; }
+    :global(:root:not([data-theme="light"])) .label { color: #a1a1aa; }
   }
+  :global(:root[data-theme="dark"]) .op { background: #1c1917; border-color: #78350f; }
+  :global(:root[data-theme="dark"]) .file, :global(:root[data-theme="dark"]) textarea, :global(:root[data-theme="dark"]) .choose button { background: #18181b; border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .side.ours { background: #172554; }
+  :global(:root[data-theme="dark"]) .side.base { background: #18181b; }
+  :global(:root[data-theme="dark"]) .side.theirs { background: #052e16; }
+  :global(:root[data-theme="dark"]) .side + .side, :global(:root[data-theme="dark"]) .choose, :global(:root[data-theme="dark"]) textarea { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .choose button.on { background: #fafafa; color: #18181b; }
+  :global(:root[data-theme="dark"]) .label { color: #a1a1aa; }
 </style>

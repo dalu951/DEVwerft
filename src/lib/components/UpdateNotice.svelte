@@ -135,7 +135,7 @@
   .actions { display: flex; gap: 6px; }
   .actions .ui-btn { flex: 1 1 auto; min-width: 0; padding: 6px 8px; font-size: 13px; text-align: center; }
   progress { width: 100%; }
-  .err { color: #b91c1c; }
+  .err { color: var(--err-fg); }
   .footer { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
   .footer label { display: inline-flex; gap: 4px; align-items: center; }
   .link { all: unset; cursor: pointer; text-decoration: underline; }

@@ -153,12 +153,19 @@
   .compact .actions .link { flex-basis: 100%; text-align: center; padding: 4px; }
   .compact .option { padding: 12px 14px; }
   @media (prefers-color-scheme: dark) {
-    .req { background: #1c1408; border-color: #78350f; }
-    .tag { background: #422006; color: #fde68a; }
-    pre, .option { background: #18181b; border-color: #27272a; }
-    .chip { background: #27272a; color: #d4d4d8; }
-    .option.on { border-color: #fafafa; box-shadow: 0 0 0 1px #fafafa; }
-    .option.on .mark { border-color: #fafafa; }
-    .done { border-color: #166534; }
+    :global(:root:not([data-theme="light"])) .req { background: #1c1408; border-color: #78350f; }
+    :global(:root:not([data-theme="light"])) .tag { background: #422006; color: #fde68a; }
+    :global(:root:not([data-theme="light"])) pre, :global(:root:not([data-theme="light"])) .option { background: #18181b; border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .chip { background: #27272a; color: #d4d4d8; }
+    :global(:root:not([data-theme="light"])) .option.on { border-color: #fafafa; box-shadow: 0 0 0 1px #fafafa; }
+    :global(:root:not([data-theme="light"])) .option.on .mark { border-color: #fafafa; }
+    :global(:root:not([data-theme="light"])) .done { border-color: #166534; }
   }
+  :global(:root[data-theme="dark"]) .req { background: #1c1408; border-color: #78350f; }
+  :global(:root[data-theme="dark"]) .tag { background: #422006; color: #fde68a; }
+  :global(:root[data-theme="dark"]) pre, :global(:root[data-theme="dark"]) .option { background: #18181b; border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .chip { background: #27272a; color: #d4d4d8; }
+  :global(:root[data-theme="dark"]) .option.on { border-color: #fafafa; box-shadow: 0 0 0 1px #fafafa; }
+  :global(:root[data-theme="dark"]) .option.on .mark { border-color: #fafafa; }
+  :global(:root[data-theme="dark"]) .done { border-color: #166534; }
 </style>

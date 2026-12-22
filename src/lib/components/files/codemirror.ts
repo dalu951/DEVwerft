@@ -179,6 +179,17 @@ export function prefersDark(): boolean {
 export const fontSizeCompartment = new Compartment();
 export const wordWrapCompartment = new Compartment();
 export const tabSizeCompartment = new Compartment();
+export const themeCompartment = new Compartment();
+
+export function themeExtension(dark: boolean): Extension {
+  return dark ? [oneDark, darkExtras] : lightTheme;
+}
+
+export function reconfigureTheme(view: EditorView, dark: boolean) {
+  view.dispatch({
+    effects: themeCompartment.reconfigure(themeExtension(dark)),
+  });
+}
 
 export function fontSizeExtension(fontSize: number): Extension {
   const clamped = Math.min(18, Math.max(12, Math.round(fontSize || 13)));
@@ -256,7 +267,7 @@ export function createState(options: EditorOptions): EditorState {
         ...completionKeymap,
         indentWithTab,
       ]),
-      options.dark ? [oneDark, darkExtras] : lightTheme,
+      themeCompartment.of(themeExtension(options.dark ?? false)),
       options.language,
       EditorView.updateListener.of((update) => {
         if (update.docChanged || update.selectionSet) options.onChange(update.state);

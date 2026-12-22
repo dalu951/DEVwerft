@@ -289,5 +289,8 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   .draft-bar { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 20px; border-color: #1e4f7a; }
   .draft-bar p { margin: 4px 0 0; }
-  @media (prefers-color-scheme: dark) { .agent { background: #172554; border-color: #1e3a8a; } }
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme="light"])) .agent { background: #172554; border-color: #1e3a8a; }
+  }
+  :global(:root[data-theme="dark"]) .agent { background: #172554; border-color: #1e3a8a; }
 </style>

@@ -730,20 +730,35 @@
   kbd { font-family: inherit; font-size: 11.5px; border: 1px solid #e4e4e7; border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; background: #fafafa; }
 
   @media (prefers-color-scheme: dark) {
-    .side, .tabs { background: #111113; border-color: #27272a; }
-    .side-tabs { border-color: #27272a; }
-    .side-tabs button.on, .tab.active, .editor-area { background: #18181b; box-shadow: 0 0 0 1px #27272a; }
-    .tab.active { box-shadow: inset 0 -2px 0 #fafafa; }
-    .tab { border-color: #27272a; }
-    .row:hover, .row.selected, .tool:hover, .tab-close:hover, .actions .mini:hover { background: #27272a; }
-    .tab-name { color: #a1a1aa; }
-    .mini { background: #18181b; border-color: #27272a; }
-    .mini.primary-mini { background: #fafafa; color: #09090b; }
-    .crumbs, .status { border-color: #27272a; }
-    .bar.warn { background: #422006; color: #fde68a; }
-    .row[data-git="modified"] .label, .row[data-git="renamed"] .label { color: #fbbf24; }
-    .row[data-git="added"] .label, .row[data-git="untracked"] .label { color: #4ade80; }
-    .bar.error { background: #450a0a; color: #fecaca; }
-    kbd { background: #27272a; border-color: #3f3f46; }
+    :global(:root:not([data-theme="light"])) .side, :global(:root:not([data-theme="light"])) .tabs { background: #111113; border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .side-tabs { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .side-tabs button.on, :global(:root:not([data-theme="light"])) .tab.active, :global(:root:not([data-theme="light"])) .editor-area { background: #18181b; box-shadow: 0 0 0 1px #27272a; }
+    :global(:root:not([data-theme="light"])) .tab.active { box-shadow: inset 0 -2px 0 #fafafa; }
+    :global(:root:not([data-theme="light"])) .tab { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .row:hover, :global(:root:not([data-theme="light"])) .row.selected, :global(:root:not([data-theme="light"])) .tool:hover, :global(:root:not([data-theme="light"])) .tab-close:hover, :global(:root:not([data-theme="light"])) .actions .mini:hover { background: #27272a; }
+    :global(:root:not([data-theme="light"])) .tab-name { color: #a1a1aa; }
+    :global(:root:not([data-theme="light"])) .mini { background: #18181b; border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .mini.primary-mini { background: #fafafa; color: #09090b; }
+    :global(:root:not([data-theme="light"])) .crumbs, :global(:root:not([data-theme="light"])) .status { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .bar.warn { background: #422006; color: #fde68a; }
+    :global(:root:not([data-theme="light"])) .row[data-git="modified"] .label, :global(:root:not([data-theme="light"])) .row[data-git="renamed"] .label { color: #fbbf24; }
+    :global(:root:not([data-theme="light"])) .row[data-git="added"] .label, :global(:root:not([data-theme="light"])) .row[data-git="untracked"] .label { color: #4ade80; }
+    :global(:root:not([data-theme="light"])) .bar.error { background: #450a0a; color: #fecaca; }
+    :global(:root:not([data-theme="light"])) kbd { background: #27272a; border-color: #3f3f46; }
   }
+  :global(:root[data-theme="dark"]) .side, :global(:root[data-theme="dark"]) .tabs { background: #111113; border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .side-tabs { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .side-tabs button.on, :global(:root[data-theme="dark"]) .tab.active, :global(:root[data-theme="dark"]) .editor-area { background: #18181b; box-shadow: 0 0 0 1px #27272a; }
+  :global(:root[data-theme="dark"]) .tab.active { box-shadow: inset 0 -2px 0 #fafafa; }
+  :global(:root[data-theme="dark"]) .tab { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .row:hover, :global(:root[data-theme="dark"]) .row.selected, :global(:root[data-theme="dark"]) .tool:hover, :global(:root[data-theme="dark"]) .tab-close:hover, :global(:root[data-theme="dark"]) .actions .mini:hover { background: #27272a; }
+  :global(:root[data-theme="dark"]) .tab-name { color: #a1a1aa; }
+  :global(:root[data-theme="dark"]) .mini { background: #18181b; border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .mini.primary-mini { background: #fafafa; color: #09090b; }
+  :global(:root[data-theme="dark"]) .crumbs, :global(:root[data-theme="dark"]) .status { border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .bar.warn { background: #422006; color: #fde68a; }
+  :global(:root[data-theme="dark"]) .row[data-git="modified"] .label, :global(:root[data-theme="dark"]) .row[data-git="renamed"] .label { color: #fbbf24; }
+  :global(:root[data-theme="dark"]) .row[data-git="added"] .label, :global(:root[data-theme="dark"]) .row[data-git="untracked"] .label { color: #4ade80; }
+  :global(:root[data-theme="dark"]) .bar.error { background: #450a0a; color: #fecaca; }
+  :global(:root[data-theme="dark"]) kbd { background: #27272a; border-color: #3f3f46; }
 </style>

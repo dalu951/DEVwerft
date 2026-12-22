@@ -117,6 +117,7 @@
   .small { font-size: 12px; }
   .empty-msg { margin: 0; }
   @media (prefers-color-scheme: dark) {
-    .entries li { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .entries li { border-color: #27272a; }
   }
+  :global(:root[data-theme="dark"]) .entries li { border-color: #27272a; }
 </style>

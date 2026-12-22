@@ -266,9 +266,13 @@
   .pulse { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; flex: none; animation: pulse 1.6s ease-in-out infinite; }
   @keyframes pulse { 50% { box-shadow: 0 0 0 5px rgba(22, 163, 74, 0.15); } }
   @media (prefers-color-scheme: dark) {
-    .settings, .fix { background: #18181b; border-color: #27272a; }
-    .fix.ok { background: #052e16; border-color: #14532d; }
-    .fix.bad { background: #450a0a; border-color: #7f1d1d; }
-    .failure { border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .settings, :global(:root:not([data-theme="light"])) .fix { background: #18181b; border-color: #27272a; }
+    :global(:root:not([data-theme="light"])) .fix.ok { background: #052e16; border-color: #14532d; }
+    :global(:root:not([data-theme="light"])) .fix.bad { background: #450a0a; border-color: #7f1d1d; }
+    :global(:root:not([data-theme="light"])) .failure { border-color: #27272a; }
   }
+  :global(:root[data-theme="dark"]) .settings, :global(:root[data-theme="dark"]) .fix { background: #18181b; border-color: #27272a; }
+  :global(:root[data-theme="dark"]) .fix.ok { background: #052e16; border-color: #14532d; }
+  :global(:root[data-theme="dark"]) .fix.bad { background: #450a0a; border-color: #7f1d1d; }
+  :global(:root[data-theme="dark"]) .failure { border-color: #27272a; }
 </style>
