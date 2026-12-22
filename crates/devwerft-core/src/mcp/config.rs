@@ -93,7 +93,7 @@ impl ConfigFiles {
             (HarnessKind::Qwen, _) => ".qwen/settings.json",
             (HarnessKind::OpenCode, McpScope::User) => ".config/opencode/opencode.json",
             (HarnessKind::OpenCode, McpScope::Project) => "opencode.json",
-            (HarnessKind::Kimi, _) => ".kimi/mcp.json",
+            (HarnessKind::Kimi, _) => ".kimi-code/mcp.json",
         };
         Some(base.join(relative))
     }
@@ -173,6 +173,7 @@ pub fn write_server<R: CommandRunner>(
             let value = match harness {
                 HarnessKind::OpenCode => to_opencode_json(server),
                 HarnessKind::Gemini | HarnessKind::Qwen => to_gemini_json(server),
+                HarnessKind::Kimi => to_kimi_json(server)?,
                 _ => to_claude_json(server),
             };
             json_container(harness, &mut root)?.insert(server.name.clone(), value);
@@ -272,6 +273,7 @@ fn read_servers(harness: HarnessKind, path: &Path) -> Result<Vec<McpServer>, Mcp
         .filter_map(|(name, value)| match harness {
             HarnessKind::OpenCode => from_opencode_json(name, value),
             HarnessKind::Gemini | HarnessKind::Qwen => from_gemini_json(name, value),
+            HarnessKind::Kimi => from_kimi_json(name, value),
             _ => from_claude_json(name, value),
         })
         .collect())
@@ -500,6 +502,89 @@ fn to_opencode_json(server: &McpServer) -> Value {
     }
 }
 
+// ---- Kimi Code ----
+
+/// Eigenes Feld für die Namen durchgereichter Variablen. Kimi überliest es;
+/// DEVwerft erkennt daran, welche Werte die Sitzung in der Umgebung braucht.
+const KIMI_ENV: &str = "devwerftEnv";
+
+fn from_kimi_json(name: &str, value: &Value) -> Option<McpServer> {
+    let mut server = from_claude_json(name, value)?;
+    match &mut server.transport {
+        Transport::Stdio { env, .. } => {
+            for var in strings(value.get(KIMI_ENV)) {
+                let reference = secret_ref(&var);
+                env.insert(var, reference);
+            }
+        }
+        Transport::Http { headers, .. } => {
+            if let Some(var) = value.get("bearerTokenEnvVar").and_then(Value::as_str) {
+                headers.insert(
+                    "Authorization".into(),
+                    format!("Bearer {}", secret_ref(var)),
+                );
+            }
+        }
+    }
+    Some(server)
+}
+
+/// Kimi ersetzt keine `${VAR}`-Verweise. Programme erben aber die Umgebung der
+/// Sitzung, und für Bearer-Token gibt es `bearerTokenEnvVar`.
+fn to_kimi_json(server: &McpServer) -> Result<Value, McpError> {
+    let unsupported = |what: &str| McpError::Unsupported("Kimi Code", what.to_string());
+    match &server.transport {
+        Transport::Stdio { command, args, env } => {
+            if has_ref(command) || args.iter().any(|a| has_ref(a)) {
+                return Err(unsupported("geheimer Wert im Befehl"));
+            }
+            let mut plain = BTreeMap::new();
+            let mut inherited = Vec::new();
+            for (key, text) in env {
+                match whole_ref(text) {
+                    Some(var) if var == key => inherited.push(var),
+                    _ if has_ref(text) => return Err(unsupported(key)),
+                    _ => {
+                        plain.insert(key, text);
+                    }
+                }
+            }
+            let mut value = json!({ "command": command, "args": args });
+            if !plain.is_empty() {
+                value["env"] = json!(plain);
+            }
+            if !inherited.is_empty() {
+                value[KIMI_ENV] = json!(inherited);
+            }
+            Ok(value)
+        }
+        Transport::Http { url, headers } => {
+            if has_ref(url) {
+                return Err(unsupported("geheimer Wert in der Adresse"));
+            }
+            let mut value = json!({ "url": url });
+            let mut plain = BTreeMap::new();
+            for (key, text) in headers {
+                let bearer = text
+                    .strip_prefix("Bearer ")
+                    .and_then(whole_ref)
+                    .filter(|_| key.eq_ignore_ascii_case("authorization"));
+                if let Some(var) = bearer {
+                    value["bearerTokenEnvVar"] = json!(var);
+                } else if has_ref(text) {
+                    return Err(unsupported(key));
+                } else {
+                    plain.insert(key, text);
+                }
+            }
+            if !plain.is_empty() {
+                value["headers"] = json!(plain);
+            }
+            Ok(value)
+        }
+    }
+}
+
 // ---- Codex (TOML) ----
 
 fn has_ref(text: &str) -> bool {
@@ -671,7 +756,7 @@ mod tests {
         let files = ConfigFiles::new(dir.path());
         assert_eq!(
             files.path(HarnessKind::Kimi, McpScope::Project, Some(&proj)),
-            Some(proj.join(".kimi/mcp.json"))
+            Some(proj.join(".kimi-code/mcp.json"))
         );
         let server = McpServer {
             name: "context7".into(),
