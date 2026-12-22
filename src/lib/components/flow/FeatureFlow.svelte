@@ -1,7 +1,8 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   import { Channel, invoke } from "@tauri-apps/api/core";
   import {
-    AGENT_NAMES,
+    agentNames,
     hooksConsent,
     toolLabel,
     type Autonomy,
@@ -13,19 +14,38 @@
     applyEvent,
     emptyView,
     flowApi,
+    issueLabel,
     replay,
     type FlowEvent,
     type FlowRecord,
     type FlowRequest,
     type FlowResult,
     type FlowSummary,
+    type LinkedIssue,
     type NextTask,
   } from "$lib/flow";
+  import { pendingIssue } from "$lib/flowIssue.svelte";
   import { newHistoryId, spentLine, statusClass, statusLabel, when } from "$lib/history";
+  import {
+    RESEARCH_STEPS,
+    stepHint,
+    stepTitle,
+    applyResearchEvent,
+    emptyResearch,
+    type KnowledgeHit,
+    type Planned,
+    type ResearchEvent,
+    type ResearchReport,
+    type ResearchRequest,
+    type Route,
+  } from "$lib/research";
+  import LudmanagerConnect from "./LudmanagerConnect.svelte";
+  import ResearchResult from "./ResearchResult.svelte";
 
   type Result = FlowResult;
 
   const PUBLISH_KEY = "devwerft.flow.publish";
+  const RESEARCH_KEY = "devwerft.flow.research";
 
   let harnesses = $state<HarnessInfo[] | null>(null);
   let harness = $state<HarnessKind | null>(null);
@@ -36,6 +56,9 @@
   let goal = $state("");
   let tasks = $state<NextTask[]>([]);
   let selected = $state<NextTask | null>(null);
+  let openIssues = $state<LinkedIssue[]>([]);
+  let selectedIssue = $state<LinkedIssue | null>(null);
+  let currentIssue = $state<LinkedIssue | null>(null);
 
   let view = $state(emptyView());
   let started = $state(false);
@@ -47,6 +70,21 @@
   let currentGoal = $state("");
   let error = $state<string | null>(null);
   let copied = $state(false);
+
+  // Forschung vor dem Ablauf (ADR-0030): Devwerft entscheidet selbst, was nötig ist.
+  let researchFirst = $state(globalThis.localStorage?.getItem(RESEARCH_KEY) !== "false");
+  let stage = $state<"research" | "flow">("flow");
+  let research = $state(emptyResearch());
+  let researchActivity = $state<string | null>(null);
+  let researchId = $state<number | null>(null);
+  let report = $state<ResearchReport | null>(null);
+  let route = $state<Route>("direct");
+  let context = $state<string | null>(null);
+  let hits = $state<KnowledgeHit[]>([]);
+  let planned = $state<Planned | null>(null);
+  /** Roadmap-Aufgaben aus der Forschung, die noch gebaut werden. */
+  let queue = $state<string[]>([]);
+  let taskIndex = $state(0);
 
   // Verlauf (ADR-0024): jeder Ablauf bleibt erhalten. Ein laufender Ablauf
   // arbeitet beim Ansichtswechsel weiter und wird wieder angehängt.
@@ -67,20 +105,30 @@
     harnesses?.filter((h) => h.installed && !h.autonomy.includes("read-only")) ?? [],
   );
   const canStart = $derived(
-    !running && harness !== null && workdir.trim() !== "" && (selected !== null || goal.trim() !== ""),
+    !running && harness !== null && workdir.trim() !== "" && (selected !== null || selectedIssue !== null || goal.trim() !== ""),
   );
 
-  // Aufgaben aus der Roadmap des Projekts, falls es eine gibt.
+  // Aufgaben aus der Roadmap und offene Issues des Projekts, falls vorhanden.
   $effect(() => {
     const repo = workdir.trim();
     if (!repo || started) return;
+    const handedOff = pendingIssue.take(repo);
+    if (handedOff) {
+      selected = null;
+      selectedIssue = handedOff;
+    }
     const timer = setTimeout(async () => {
       try {
         tasks = await invoke<NextTask[]>("roadmap_next_tasks", { repo, limit: 4 });
       } catch {
         tasks = [];
       }
-      if (selected && !tasks.some((t) => t.id === selected!.id)) selected = null;
+      if (selected && !tasks.some((task) => task.id === selected!.id)) selected = null;
+      try {
+        openIssues = await flowApi.openIssues(repo);
+      } catch {
+        openIssues = [];
+      }
     }, 300);
     return () => clearTimeout(timer);
   });
@@ -120,10 +168,14 @@
 
   function show(record: FlowRecord, interrupted: boolean) {
     const r = replay(record.events, toolLabel, interrupted);
+    stage = "flow";
+    report = null;
+    queue = [];
     view = r.view;
     plan = r.plan;
     result = r.result;
     currentGoal = record.title;
+    currentIssue = record.issue ?? null;
     historyId = record.id;
     started = true;
     error = null;
@@ -172,12 +224,18 @@
   /** Zurück zur Übersicht. Ein laufender Ablauf arbeitet im Hintergrund weiter. */
   function overview() {
     activeChannel = null;
+    stage = "flow";
+    report = null;
+    planned = null;
+    queue = [];
+    taskIndex = 0;
     started = false;
     running = false;
     stopping = false;
     flowId = null;
     historyId = null;
     viewing = null;
+    currentIssue = null;
     result = null;
     plan = null;
     view = emptyView();
@@ -192,7 +250,8 @@
     publish = summary.publish;
     const task = summary.task ? tasks.find((t) => t.id === summary.task) : undefined;
     selected = task ?? null;
-    goal = task ? "" : summary.goal || summary.title;
+    selectedIssue = task ? null : (summary.issue ?? null);
+    goal = task || summary.issue ? summary.goal : summary.goal || summary.title;
     overview();
   }
 
@@ -208,11 +267,18 @@
     if (event.kind === "plan") {
       plan = event.text;
     } else if (event.kind === "finished") {
+      flowId = null;
+      // Große Features: nächste eingeplante Aufgabe automatisch bauen.
+      if (event.success && !stopping && planned && taskIndex + 1 < queue.length) {
+        taskIndex += 1;
+        loadFlows();
+        startFlow(queue[taskIndex]);
+        return;
+      }
       const { kind: _, ...rest } = event;
       result = rest;
       running = false;
       stopping = false;
-      flowId = null;
       loadFlows();
     } else {
       applyEvent(view, event, toolLabel);
@@ -225,30 +291,42 @@
     view = emptyView();
     plan = null;
     result = null;
-    currentGoal = selected ? `${selected.id}: ${selected.title}` : goal.trim();
+    report = null;
+    context = null;
+    hits = [];
+    planned = null;
+    queue = [];
+    taskIndex = 0;
+    currentIssue = selected ? null : selectedIssue;
+    currentGoal = selected
+      ? `${selected.id}: ${selected.title}`
+      : selectedIssue
+        ? issueLabel(selectedIssue)
+        : goal.trim();
     globalThis.localStorage?.setItem(PUBLISH_KEY, String(publish));
+    globalThis.localStorage?.setItem(RESEARCH_KEY, String(researchFirst));
     viewing = null;
-    historyId = newHistoryId();
-    const channel = listen();
-    const request: FlowRequest = {
-      harness,
-      workdir: workdir.trim(),
-      goal: selected ? "" : currentGoal,
-      autonomy,
-      publish,
-      task: selected?.id ?? null,
-    };
+
     running = true;
     started = true;
-    view.prepare.state = "running";
+    if (researchFirst && !selected) {
+      await startResearch();
+    } else {
+      await startFlow(selected?.id ?? null);
+    }
+  }
+
+  async function startResearch() {
+    if (!harness) return;
+    stage = "research";
+    research = emptyResearch();
+    research.inventory.state = "running";
+    researchActivity = null;
+    const channel = new Channel<ResearchEvent>();
+    channel.onmessage = onResearchEvent;
+    const request: ResearchRequest = { harness, workdir: workdir.trim(), goal: currentGoal };
     try {
-      flowId = await invoke<number>("flow_start", {
-        request,
-        hooks: hooksConsent(),
-        onEvent: channel,
-        historyId,
-        title: currentGoal,
-      });
+      researchId = await invoke<number>("research_start", { request, hooks: hooksConsent(), onEvent: channel });
     } catch (err) {
       running = false;
       started = false;
@@ -256,10 +334,90 @@
     }
   }
 
+  function onResearchEvent(event: ResearchEvent) {
+    switch (event.kind) {
+      case "activity":
+        researchActivity = event.detail ? `${toolLabel(event.tool)} ${event.detail}` : toolLabel(event.tool);
+        break;
+      case "knowledge":
+        hits = event.hits;
+        break;
+      case "report":
+        report = event.report;
+        route = event.route;
+        context = event.context;
+        break;
+      case "finished":
+        researchId = null;
+        researchActivity = null;
+        if (event.success && report && !stopping) {
+          continueAfterResearch();
+        } else {
+          result = { success: false, summary: event.summary, branch: null, commit: null, pr_url: null };
+          running = false;
+          stopping = false;
+        }
+        break;
+      default:
+        applyResearchEvent(research, event);
+    }
+  }
+
+  /** Devwerft entscheidet: klein direkt bauen, groß erst in die Roadmap. */
+  async function continueAfterResearch() {
+    if (!report) return;
+    if (route === "roadmap") {
+      try {
+        planned = await invoke<Planned>("research_plan", { repo: workdir.trim(), report, goal: currentGoal });
+        queue = planned.tasks;
+        taskIndex = 0;
+        await startFlow(queue[0]);
+      } catch (err) {
+        result = { success: false, summary: String(err), branch: null, commit: null, pr_url: null };
+        running = false;
+      }
+    } else {
+      await startFlow(null);
+    }
+  }
+
+  async function startFlow(task: string | null) {
+    if (!harness) return;
+    stage = "flow";
+    view = emptyView();
+    plan = null;
+    historyId = newHistoryId();
+    const channel = listen();
+    const request: FlowRequest = {
+      harness,
+      workdir: workdir.trim(),
+      goal: task ? "" : currentGoal,
+      autonomy,
+      publish,
+      task,
+      research: context,
+      issue: task ? null : currentIssue,
+    };
+    view.prepare.state = "running";
+    try {
+      flowId = await invoke<number>("flow_start", {
+        request,
+        hooks: hooksConsent(),
+        onEvent: channel,
+        historyId,
+        title: task && report ? `${currentGoal} · ${task}` : currentGoal,
+      });
+    } catch (err) {
+      running = false;
+      if (!report) started = false;
+      error = String(err);
+    }
+  }
+
   async function stop() {
-    if (flowId === null) return;
     stopping = true;
-    await invoke("flow_stop", { id: flowId });
+    if (researchId !== null) await invoke("research_stop", { id: researchId });
+    if (flowId !== null) await invoke("flow_stop", { id: flowId });
   }
 
   function reset() {
@@ -267,7 +425,8 @@
     if (result?.success) {
       goal = "";
       selected = null;
-    } else if (!selected) {
+      selectedIssue = null;
+    } else if (!selected && !selectedIssue) {
       goal = currentGoal;
     }
     overview();
@@ -293,36 +452,49 @@
 
 {#if harnesses && installed.length === 0}
   <section class="ui-card">
-    <h2>Kein Agent gefunden</h2>
+    <h2>{t("sessions.noAgent")}</h2>
     <p class="ui-muted">
       {#if freeOnly.length > 0}
-        {freeOnly.map((h) => h.label).join(", ")} arbeitet nur in der freien Sitzung. Für den geführten
-        Ablauf installiere einen weiteren Agenten ({AGENT_NAMES}).
+        {t("flow.freeOnly", { names: freeOnly.map((h) => h.label).join(", "), agents: agentNames() })}
       {:else}
-        Installiere {AGENT_NAMES} und starte Devwerft neu. Alles Weitere richtet Devwerft selbst ein.
+        {t("sessions.noAgentText", { agents: agentNames() })}
       {/if}
     </p>
   </section>
 {:else if !started}
-  <section class="ui-card start" aria-label="Feature beschreiben">
+  <section class="ui-card start" aria-label={t("flow.describe")}>
     {#if selected}
       <div class="field">
-        <span>Aufgabe aus der Roadmap</span>
+        <span>{t("flow.roadmapTask")}</span>
         <div class="chosen">
           <div>
             <strong>{selected.id} · {selected.title}</strong>
-            <p class="ui-muted">{selected.phase_name}{selected.stage ? ` · ${selected.stage}` : ""} · Branch {selected.branch}</p>
+            <p class="ui-muted">{selected.phase_name}{selected.stage ? ` · ${selected.stage}` : ""} · {t("home.git.branch")} {selected.branch}</p>
           </div>
-          <button class="ui-btn small" onclick={() => (selected = null)}>Andere Aufgabe</button>
+          <button class="ui-btn small" onclick={() => (selected = null)}>{t("flow.otherTask")}</button>
+        </div>
+      </div>
+    {:else if selectedIssue}
+      <div class="field">
+        <span>{t("flow.issueTask")}</span>
+        <div class="chosen">
+          <div>
+            <strong>#{selectedIssue.number} · {selectedIssue.title}</strong>
+            <p class="ui-muted">
+              {t("flow.closesHint", { n: selectedIssue.number })}
+              {#if selectedIssue.labels.length} · {selectedIssue.labels.join(", ")}{/if}
+            </p>
+          </div>
+          <button class="ui-btn small" onclick={() => (selectedIssue = null)}>{t("flow.otherTask")}</button>
         </div>
       </div>
     {:else}
       <label class="field">
-        <span>Was soll entstehen?</span>
+        <span>{t("flow.what")}</span>
         <textarea
           class="ui-input"
           rows="3"
-          placeholder="Zum Beispiel: Füge eine Suche über alle Repos hinzu, die auch Branches findet."
+          placeholder={t("flow.placeholder")}
           bind:value={goal}
           onkeydown={(e) => {
             if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canStart) start();
@@ -331,15 +503,31 @@
       </label>
       {#if tasks.length > 0}
         <div class="field">
-          <span>Oder als Nächstes laut Roadmap</span>
+          <span>{t("flow.orNext")}</span>
           <div class="tasks">
-            {#each tasks as t}
-              <button class="task" onclick={() => (selected = t)}>
+            {#each tasks as task}
+              <button class="task" onclick={() => (selected = task)}>
                 <span class="task-head">
-                  <strong>{t.title}</strong>
-                  {#if t.resume}<span class="ui-badge ui-warn">begonnen</span>{/if}
+                  <strong>{task.title}</strong>
+                  {#if task.resume}<span class="ui-badge ui-warn">{t("home.roadmap.started")}</span>{/if}
                 </span>
-                <span class="ui-muted">{t.id} · {t.phase_name} · ca. {t.estimate_hours} h</span>
+                <span class="ui-muted">{task.id} · {task.phase_name} · {t("flow.estimate", { hours: task.estimate_hours })}</span>
+              </button>
+            {/each}
+          </div>
+        </div>
+      {/if}
+      {#if openIssues.length > 0}
+        <div class="field">
+          <span>{t("flow.orIssue")}</span>
+          <div class="tasks">
+            {#each openIssues.slice(0, 4) as issue (issue.number)}
+              <button class="task" onclick={() => (selectedIssue = issue)}>
+                <span class="task-head">
+                  <strong>{issue.title}</strong>
+                  <span class="ui-badge ui-neutral">#{issue.number}</span>
+                </span>
+                {#if issue.labels.length}<span class="ui-muted">{issue.labels.join(", ")}</span>{/if}
               </button>
             {/each}
           </div>
@@ -348,7 +536,7 @@
     {/if}
     <div class="grid">
       <label class="field">
-        <span>Agent</span>
+        <span>{t("sessions.agent")}</span>
         <select class="ui-input" bind:value={harness}>
           {#each installed as h}
             <option value={h.kind}>{h.label}</option>
@@ -356,21 +544,29 @@
         </select>
       </label>
       <label class="field">
-        <span>Freiheit</span>
+        <span>{t("sessions.autonomy")}</span>
         <select class="ui-input" bind:value={autonomy}>
-          <option value="careful">Vorsichtig: nur Dateien bearbeiten</option>
-          <option value="autonomous">Selbstständig: auch Befehle ausführen</option>
+          <option value="careful">{t("autonomy.careful")}</option>
+          <option value="autonomous">{t("autonomy.autonomous")}</option>
         </select>
       </label>
     </div>
+    {#if !selected}
+      <label class="toggle research-toggle">
+        <input type="checkbox" bind:checked={researchFirst} />
+        {t("research.toggle")}
+      </label>
+      {#if researchFirst}<LudmanagerConnect />{/if}
+    {/if}
     <div class="actions">
       <label class="toggle">
         <input type="checkbox" bind:checked={publish} />
-        Am Ende pushen und Pull Request öffnen
+        {t("flow.publish")}
       </label>
-      <button class="ui-btn primary" disabled={!canStart} onclick={start}>Feature bauen</button>
+      <button class="ui-btn primary" disabled={!canStart} onclick={start}>{t("sessions.modeFlow")}</button>
     </div>
-    <ol class="preview ui-muted" aria-label="Ablauf">
+    <ol class="preview ui-muted" aria-label={t("flow.steps")}>
+      {#if researchFirst && !selected}<li><span class="num">0</span>{t("research.previewStep")}</li>{/if}
       {#each PHASES as p, i}
         <li><span class="num">{i + 1}</span>{p.title}</li>
       {/each}
@@ -378,14 +574,15 @@
   </section>
 
   {#if flows && flows.length > 0}
-    <section class="history" aria-label="Letzte Abläufe">
-      <h2>Letzte Abläufe</h2>
+    <section class="history" aria-label={t("flow.recent")}>
+      <h2>{t("flow.recent")}</h2>
       <ul>
         {#each flows as f (f.id)}
           {@const spent = spentLine(f.cost_usd, f.tokens)}
           <li>
             <button class="open" onclick={() => openFlow(f)}>
               <span class="row-head">
+                {#if f.issue}<span class="ui-badge ui-neutral">#{f.issue.number}</span>{/if}
                 <strong>{f.title}</strong>
                 <span class="ui-badge {statusClass[f.status]}">{statusLabel[f.status]}</span>
               </span>
@@ -395,11 +592,11 @@
             </button>
             <div class="row-actions">
               {#if f.status === "failed" || f.status === "interrupted"}
-                <button class="ui-btn small" onclick={() => retry(f)}>Erneut versuchen</button>
+                <button class="ui-btn small" onclick={() => retry(f)}>{t("flow.retry")}</button>
               {/if}
               {#if f.status !== "running"}
                 <button class="ui-btn small" class:danger={confirmDelete === f.id} onclick={() => removeFlow(f.id)}>
-                  {confirmDelete === f.id ? "Wirklich entfernen?" : "Entfernen"}
+                  {confirmDelete === f.id ? t("flow.confirmRemove") : t("flow.remove")}
                 </button>
               {/if}
             </div>
@@ -411,14 +608,49 @@
 {:else}
   <section class="goal ui-card">
     <div>
-      <span class="ui-muted label">Feature</span>
-      <p>{currentGoal}</p>
+      <span class="ui-muted label">{t("flow.feature")}</span>
+      <p>
+        {#if currentIssue}<span class="ui-badge ui-neutral">#{currentIssue.number}</span> {/if}{currentGoal}
+      </p>
     </div>
     <span class="ui-badge {result ? (result.success ? 'ui-ok' : 'ui-err') : 'ui-neutral'}">
-      {result ? (result.success ? "Fertig" : "Angehalten") : `${doneCount} von ${PHASES.length}`}
+      {result
+        ? result.success ? t("sessions.done") : t("flow.stopped")
+        : stage === "research" ? t("research.badge")
+        : queue.length > 1 ? `${t("research.taskOf", { n: taskIndex + 1, total: queue.length })} · ${t("flow.progress", { done: doneCount, total: PHASES.length })}`
+        : t("flow.progress", { done: doneCount, total: PHASES.length })}
     </span>
   </section>
 
+  {#if stage === "research"}
+    <ol class="steps" aria-live="polite" aria-label="Forschung">
+      {#each RESEARCH_STEPS as s}
+        {@const r = research[s]}
+        <li class="step {r.state}">
+          <span class="dot" aria-hidden="true">
+            {#if r.state === "done"}✓{:else if r.state === "failed"}✕{:else if r.state === "skipped"}–{:else if r.state === "running"}<span class="spin"></span>{/if}
+          </span>
+          <div class="body">
+            <div class="title"><strong>{stepTitle(s)}</strong></div>
+            {#if r.detail}
+              <p class="detail" class:err={r.state === "failed"}>{r.detail}</p>
+            {:else if r.state === "waiting"}
+              <p class="detail ui-muted">{stepHint(s)}</p>
+            {/if}
+            {#if r.state === "running" && s === "explore" && researchActivity}
+              <p class="activity ui-muted">{researchActivity}</p>
+            {/if}
+          </div>
+        </li>
+      {/each}
+    </ol>
+  {/if}
+
+  {#if report}
+    <ResearchResult {report} {route} {hits} planned={planned?.tasks ?? null} />
+  {/if}
+
+  {#if stage === "flow"}
   <ol class="steps" aria-live="polite">
     {#each PHASES as p}
       {@const s = view[p.id]}
@@ -429,7 +661,7 @@
         <div class="body">
           <div class="title">
             <strong>{p.title}</strong>
-            {#if s.round > 1}<span class="ui-badge ui-warn">Runde {s.round}</span>{/if}
+            {#if s.round > 1}<span class="ui-badge ui-warn">{t("flow.round", { n: s.round })}</span>{/if}
           </div>
           {#if s.detail}
             <p class="detail" class:err={s.state === "failed"}>{s.detail}</p>
@@ -443,14 +675,14 @@
             <div class="checks">
               {#each s.checks as c}
                 <span class="ui-badge {c.outcome === 'passed' ? 'ui-ok' : c.outcome === 'failed' ? (p.id === 'tests' ? 'ui-warn' : 'ui-err') : 'ui-neutral'}">
-                  {c.name}{c.outcome === "unavailable" ? " · nicht verfügbar" : ""}
+                  {c.name}{c.outcome === "unavailable" ? ` · ${t("flow.unavailable")}` : ""}
                 </span>
               {/each}
             </div>
           {/if}
           {#if p.id === "plan" && plan}
             <details>
-              <summary>Plan ansehen</summary>
+              <summary>{t("flow.showPlan")}</summary>
               <pre>{plan}</pre>
             </details>
           {/if}
@@ -458,11 +690,16 @@
       </li>
     {/each}
   </ol>
+  {/if}
 
   {#if result}
     <section class="result ui-card" class:bad={!result.success}>
-      <h2>{result.success ? "Das Feature ist fertig und geprüft." : "Der Ablauf hat angehalten."}</h2>
-      <p class="summary">{result.summary || "Keine Zusammenfassung."}</p>
+      <h2>
+        {result.success
+          ? queue.length > 1 ? t("research.allDone", { count: queue.length }) : t("flow.success")
+          : t("flow.halted")}
+      </h2>
+      <p class="summary">{result.summary || t("sessions.noSummary")}</p>
       <dl>
         {#if result.branch}<dt>Branch</dt><dd><code>{result.branch}</code></dd>{/if}
         {#if result.commit}<dt>Commit</dt><dd><code>{result.commit.slice(0, 7)}</code></dd>{/if}
@@ -470,34 +707,34 @@
           <dt>Pull Request</dt>
           <dd>
             <code>{result.pr_url}</code>
-            <button class="ui-btn small" onclick={() => copy(result!.pr_url!)}>{copied ? "Kopiert" : "Kopieren"}</button>
+            <button class="ui-btn small" onclick={() => copy(result!.pr_url!)}>{copied ? t("common.copied") : t("flow.copy")}</button>
           </dd>
         {/if}
       </dl>
       <div class="actions">
         {#if viewing}
           {#if !result.success}
-            <button class="ui-btn" onclick={() => retry(viewing!)}>Erneut versuchen</button>
+            <button class="ui-btn" onclick={() => retry(viewing!)}>{t("flow.retry")}</button>
           {/if}
-          <button class="ui-btn primary" onclick={overview}>Zur Übersicht</button>
+          <button class="ui-btn primary" onclick={overview}>{t("flow.toOverview")}</button>
         {:else}
-          <button class="ui-btn primary" onclick={reset}>{result.success ? "Nächstes Feature" : "Zurück zur Eingabe"}</button>
+          <button class="ui-btn primary" onclick={reset}>{result.success ? t("flow.next") : t("flow.backToInput")}</button>
         {/if}
       </div>
     </section>
   {:else if viewing}
     <section class="result ui-card bad">
-      <h2>Der Ablauf wurde unterbrochen.</h2>
-      <p class="ui-muted">DEVwerft wurde beendet, bevor der Ablauf fertig war.</p>
+      <h2>{t("flow.interrupted")}</h2>
+      <p class="ui-muted">{t("flow.interruptedHint")}</p>
       <div class="actions">
-        <button class="ui-btn" onclick={() => retry(viewing!)}>Erneut versuchen</button>
-        <button class="ui-btn primary" onclick={overview}>Zur Übersicht</button>
+        <button class="ui-btn" onclick={() => retry(viewing!)}>{t("flow.retry")}</button>
+        <button class="ui-btn primary" onclick={overview}>{t("flow.toOverview")}</button>
       </div>
     </section>
   {:else}
     <div class="actions">
-      <button class="ui-btn" onclick={overview} title="Der Ablauf arbeitet im Hintergrund weiter.">Alle Abläufe</button>
-      <button class="ui-btn danger" onclick={stop} disabled={stopping || flowId === null}>{stopping ? "Hält an …" : "Anhalten"}</button>
+      <button class="ui-btn" onclick={overview} title={t("flow.allRunsHint")}>{t("flow.allRuns")}</button>
+      <button class="ui-btn danger" onclick={stop} disabled={stopping || flowId === null}>{stopping ? t("flow.stopping") : t("sessions.stop")}</button>
     </div>
   {/if}
 {/if}
@@ -511,6 +748,9 @@
   .field textarea { font-size: 14px; color: inherit; resize: vertical; min-height: 76px; }
   .field.wide { grid-column: 1 / -1; }
   .actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 4px; }
+  .research-toggle { margin: 0; font-size: 13px; line-height: 1.4; align-items: flex-start; }
+  .research-toggle input { margin-top: 3px; }
+  .step.skipped { opacity: 0.7; }
   .toggle { margin-right: auto; display: flex; gap: 8px; align-items: center; font-size: 13px; }
   .preview { display: flex; flex-wrap: wrap; gap: 6px 14px; list-style: none; padding: 12px 0 0; margin: 0; border-top: 1px solid #f4f4f5; font-size: 12px; }
   .preview li { display: flex; align-items: center; gap: 6px; }

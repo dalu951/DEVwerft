@@ -1,8 +1,18 @@
+import { t } from "$lib/i18n/index.svelte";
 import { invoke } from "@tauri-apps/api/core";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/project und src-tauri/src/commands/project.rs
 export type ProjectKind = "app" | "game";
+export type StarterTemplate = "blank" | "rust-cli" | "node-ts" | "python-pkg" | "go-app" | "web-static";
 export type Tool = "git" | "python" | "bash" | "browser";
+
+export interface StarterInfo {
+  id: StarterTemplate;
+  label: string;
+  summary: string;
+  stack: string;
+  files: string[];
+}
 
 export interface Prerequisite {
   tool: Tool;
@@ -44,8 +54,9 @@ export interface CreatedProject {
 export const project = {
   prerequisites: () => invoke<PrerequisiteReport>("project_prerequisites"),
   installPrerequisites: () => invoke<PrerequisiteReport>("project_install_prerequisites"),
-  create: (kind: ProjectKind, parent: string, name: string) =>
-    invoke<CreatedProject>("project_create", { request: { kind, parent, name } }),
+  starters: () => invoke<StarterInfo[]>("project_starters"),
+  create: (kind: ProjectKind, parent: string, name: string, starter: StarterTemplate = "blank") =>
+    invoke<CreatedProject>("project_create", { request: { kind, parent, name, starter } }),
   defaultParent: () => invoke<string | null>("project_default_parent"),
 };
 
@@ -53,10 +64,10 @@ export const project = {
 export function nameProblem(name: string): string | null {
   const trimmed = name.trim();
   if (!trimmed) return null;
-  if ([...trimmed].length > 100) return "Höchstens 100 Zeichen.";
+  if ([...trimmed].length > 100) return t("newProject.tooLong");
   // eslint-disable-next-line no-control-regex
   if (/[<>:"/\\|?*\u0000-\u001f]/.test(trimmed) || trimmed === "." || trimmed === ".." || trimmed.endsWith(".")) {
-    return 'Ohne < > : " / \\ | ? * und nicht mit Punkt am Ende.';
+    return t("newProject.badChars");
   }
   return null;
 }

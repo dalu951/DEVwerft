@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
+  import AutopilotCare from "./care/AutopilotCare.svelte";
   import BranchCare from "./care/BranchCare.svelte";
   import DepsCare from "./care/DepsCare.svelte";
   import ReleaseCare from "./care/ReleaseCare.svelte";
@@ -6,36 +8,40 @@
   import SecurityCare from "./care/SecurityCare.svelte";
   import TriageCare from "./care/TriageCare.svelte";
 
-  // Der Ordner kommt aus dem gewählten Projekt (ADR-0016).
-  let { repo }: { repo: string } = $props();
+  import type { TriageItem } from "$lib/care";
 
-  const tabs = ["Branches", "Abhängigkeiten", "Sicherheit", "Releases", "Issues & PRs", "Reviews"] as const;
-  let tab = $state<(typeof tabs)[number]>("Branches");
+  // Der Ordner kommt aus dem gewählten Projekt (ADR-0016).
+  let { repo, onBuildIssue }: { repo: string; onBuildIssue?: (item: TriageItem) => void } = $props();
+
+  const tabs = ["autopilot", "branches", "deps", "security", "releases", "triage", "reviews"] as const;
+  let tab = $state<(typeof tabs)[number]>("autopilot");
 </script>
 
 <header>
-  <h1>Repo-Pflege</h1>
+  <h1>{t("care.title")}</h1>
 </header>
 
 {#if repo}
-  <p class="muted care-path">Alte Branches, Abhängigkeiten, Sicherheit, Releases und Reviews eingehender Pull Requests. Alles läuft auf deinem Rechner.</p>
+  <p class="muted care-path">{t("care.intro")}</p>
   <div class="tabs" role="tablist">
     {#each tabs as name}
-      <button role="tab" aria-selected={tab === name} class:active={tab === name} onclick={() => (tab = name)}>{name}</button>
+      <button role="tab" aria-selected={tab === name} class:active={tab === name} onclick={() => (tab = name)}>{t(`care.tab.${name}`)}</button>
     {/each}
   </div>
   {#key repo}
-    {#if tab === "Branches"}
+    {#if tab === "autopilot"}
+      <AutopilotCare {repo} />
+    {:else if tab === "branches"}
       <BranchCare {repo} />
-    {:else if tab === "Abhängigkeiten"}
+    {:else if tab === "deps"}
       <DepsCare {repo} />
-    {:else if tab === "Sicherheit"}
+    {:else if tab === "security"}
       <SecurityCare {repo} />
-    {:else if tab === "Releases"}
+    {:else if tab === "releases"}
       <ReleaseCare {repo} />
-    {:else if tab === "Issues & PRs"}
-      <TriageCare {repo} />
-    {:else if tab === "Reviews"}
+    {:else if tab === "triage"}
+      <TriageCare {repo} {onBuildIssue} />
+    {:else if tab === "reviews"}
       <ReviewCare {repo} />
     {/if}
   {/key}

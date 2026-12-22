@@ -22,3 +22,19 @@
 - **Folgen:** Kein Konto, kein Server, keine Telemetrie. Seit ADR-0026 beantwortet das Handy auch
   Rückfragen und Freigaben;
   Aufgaben vom Handy starten folgt als eigene Protokollversion.
+- **Nachtrag (2026-12-22, Projekt-Übersicht, Fernsteuerung & eigenes Relay):**
+  - Das Protokoll wird abwärtskompatibel erweitert um `projects` (Desktop liefert `ProjectBrief`
+    mit `id`, `name`, `branch`, `dirty`, `running` sowie den Schalter `remote_control`),
+    `start` (`project_id`, `kind`: `session` | `flow`, `task`, optional `harness`) und
+    `stop` (`session`). Antworten kommen als `action-result` (`ok`, optional `session`, `message`).
+  - **Opt-in-Fernsteuerung:** Standardmäßig ist `remote_control` deaktiviert (`false`) und wird in
+    `link-settings.json` gespeichert. Solange sie aus ist, weist der Desktop `start` und `stop`
+    explizit ab; Status, Live-Ereignisse, Projekt-Übersicht und Antworten auf Rückfragen bleiben
+    nutzbar.
+  - **Pfad-Sicherheit:** Das Handy sendet niemals Dateisystempfade. Der Desktop löst `project_id`
+    ausschließlich über `ProjectRegistry` auf und startet Fern-Sitzungen und -Abläufe mit
+    vorsichtiger Autonomie (`Careful`) und aktiven Rückfragen (`ask = true`).
+  - **Eigenes Relay:** Optional lässt sich eine eigene Relay-URL (`https://…` oder lokal
+    `http://localhost`/`127.0.0.1`/`[::1]`, ohne eingebettete Zugangsdaten) einstellen. Sie wird
+    vor dem Speichern über `validate_relay_url` geprüft und per `iroh::RelayMode::Custom` genutzt.
+

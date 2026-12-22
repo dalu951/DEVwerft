@@ -1,3 +1,4 @@
+import { labels, t, type MessageKey } from "$lib/i18n/index.svelte";
 // Ideen und nächste Schritte (ADR-0031). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/ideas und src-tauri/src/commands/ideas.rs.
 import { invoke } from "@tauri-apps/api/core";
@@ -58,32 +59,19 @@ export const ideasApi = {
   saveSettings: (settings: IdeaSettings) => invoke<void>("ideas_save_settings", { settings }),
 };
 
-export const kindLabel: Record<IdeaKind, string> = {
-  next_step: "Nächster Schritt",
-  improvement: "Verbesserung",
-  quality: "Qualität",
-};
+export const kindLabel = labels<IdeaKind>("ideas.kind");
 
-export const effortLabel: Record<Effort, string> = {
-  small: "klein",
-  medium: "mittel",
-  large: "groß",
-};
+export const effortLabel = labels<Effort>("ideas.effort");
 
-export const triggerLabel: Record<Trigger, string> = {
-  manual: "auf Wunsch",
-  after_step: "nach einem Arbeitsschritt",
-  merge: "nach neuen Änderungen",
-  interval: "beim regelmäßigen Blick",
-};
+export const triggerLabel = labels<Trigger>("ideas.trigger");
 
 /** Abstände für den regelmäßigen Blick. */
-export const INTERVALS: { hours: number; label: string }[] = [
-  { hours: 0, label: "nie" },
-  { hours: 6, label: "alle 6 Stunden" },
-  { hours: 24, label: "täglich" },
-  { hours: 168, label: "wöchentlich" },
-];
+export const INTERVALS: { hours: number; readonly label: string }[] = [0, 6, 24, 168].map((hours) => ({
+  hours,
+  get label() {
+    return t(`ideas.interval.${hours}` as MessageKey);
+  },
+}));
 
 /** Ideen eines Status; offene neueste zuerst, erledigte zuletzt entschiedene zuerst. */
 export function byStatus(ideas: Idea[], status: IdeaStatus): Idea[] {
@@ -95,9 +83,9 @@ export function byStatus(ideas: Idea[], status: IdeaStatus): Idea[] {
 /** „vor 5 Min.“, „vor 3 Std.“, „vor 2 Tagen“. `now` in Sekunden. */
 export function ago(at: number, now = Date.now() / 1000): string {
   const s = Math.max(0, now - at);
-  if (s < 60) return "gerade eben";
-  if (s < 3600) return `vor ${Math.floor(s / 60)} Min.`;
-  if (s < 86_400) return `vor ${Math.floor(s / 3600)} Std.`;
+  if (s < 60) return t("time.justNow");
+  if (s < 3600) return t("time.minutesAgo", { n: Math.floor(s / 60) });
+  if (s < 86_400) return t("time.hoursAgo", { n: Math.floor(s / 3600) });
   const days = Math.floor(s / 86_400);
-  return days === 1 ? "gestern" : `vor ${days} Tagen`;
+  return days === 1 ? t("ideas.yesterday") : t("time.daysAgo", { count: days });
 }

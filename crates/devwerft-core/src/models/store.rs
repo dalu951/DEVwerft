@@ -134,6 +134,15 @@ impl<'a, S: SecretStore> ModelStore<'a, S> {
         harness_env(harness, profile, &key).map(Some)
     }
 
+    /// Umgebung für `harness` mit dem Profil `id`, unabhängig davon, welches
+    /// Profil dem Harness sonst zugeordnet ist (z. B. für Modell-Vergleiche).
+    pub fn profile_env(&self, harness: HarnessKind, id: &str) -> Result<HarnessEnv, ModelError> {
+        let profile = self.profile(id)?;
+        harness_env(harness, &profile, "x")?;
+        let key = self.key(&profile)?;
+        harness_env(harness, &profile, &key)
+    }
+
     fn write(&self, settings: &ModelSettings) -> Result<(), ModelError> {
         let io = |e: std::io::Error| ModelError::Storage(e.to_string());
         if let Some(dir) = self.file.parent() {

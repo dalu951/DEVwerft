@@ -1,3 +1,4 @@
+import { formatNumber, t } from "$lib/i18n/index.svelte";
 import { invoke } from "@tauri-apps/api/core";
 import type { HarnessKind } from "$lib/harness";
 
@@ -61,15 +62,18 @@ export const harnessLabels: { kind: HarnessKind; label: string }[] = [
 /** Hinweis, wenn kein gespeichertes Modell zum Agenten passt. */
 export function fitHint(kind: HarnessKind): string {
   const apis = harnessApis[kind];
-  if (apis.length === 0) return "nutzt nur die eigene Anmeldung";
-  const names = apis.map((a) => (a === "anthropic" ? "Anthropic" : "OpenAI")).join(" oder ");
-  const extra = kind === "codex" ? " (mit Responses-API)" : "";
-  return `braucht ein Modell mit ${names}-kompatibler Adresse${extra}`;
+  if (apis.length === 0) return t("models.fit.ownOnly");
+  const names = apis.map((a) => (a === "anthropic" ? "Anthropic" : "OpenAI")).join(t("models.fit.or"));
+  return t(kind === "codex" ? "models.fit.codex" : "models.fit.needs", { names });
 }
 
 export const apiName: Record<ApiKind, string> = {
-  openai: "OpenAI-kompatibel",
-  anthropic: "Anthropic-kompatibel",
+  get openai() {
+    return t("models.api.openai");
+  },
+  get anthropic() {
+    return t("models.api.anthropic");
+  },
 };
 
 /** Vorlagen für das Formular. Die Abo-Adresse kann beim Bauen gesetzt werden. */
@@ -88,17 +92,27 @@ const aboUrl = (import.meta.env.VITE_DEVWERFT_ABO_URL as string | undefined) ?? 
 export const templates: Template[] = [
   {
     id: "abo",
-    label: "DEVwerft-Abo",
-    hint: "Monatlicher Zugang zu gehosteten Modellen. Ohne Speicherung von Eingaben und Antworten.",
+    get label() {
+      return t("models.tpl.abo");
+    },
+    get hint() {
+      return t("models.tpl.aboHint");
+    },
     api: "openai",
-    name: "DEVwerft-Abo",
+    get name() {
+      return t("models.tpl.abo");
+    },
     base_url: aboUrl,
     subscription: true,
   },
   {
     id: "openai",
-    label: "Eigener Server",
-    hint: "vLLM, llama.cpp, Ollama, LM Studio, LiteLLM oder jeder andere OpenAI-kompatible Endpunkt.",
+    get label() {
+      return t("models.tpl.openai");
+    },
+    get hint() {
+      return t("models.tpl.openaiHint");
+    },
     api: "openai",
     name: "",
     base_url: "",
@@ -106,8 +120,12 @@ export const templates: Template[] = [
   },
   {
     id: "anthropic",
-    label: "Anthropic-kompatibel",
-    hint: "Für Claude Code: ein Gateway oder Server mit Anthropic-Messages-API.",
+    get label() {
+      return t("models.tpl.anthropic");
+    },
+    get hint() {
+      return t("models.tpl.anthropicHint");
+    },
     api: "anthropic",
     name: "",
     base_url: "",
@@ -116,9 +134,10 @@ export const templates: Template[] = [
 ];
 
 export function formatTokens(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toLocaleString("de-DE", { maximumFractionDigits: 1 })} Mio.`;
-  if (n >= 1_000) return `${(n / 1_000).toLocaleString("de-DE", { maximumFractionDigits: 1 })} Tsd.`;
-  return n.toLocaleString("de-DE");
+  const one = { maximumFractionDigits: 1 };
+  if (n >= 1_000_000) return t("models.million", { n: formatNumber(n / 1_000_000, one) });
+  if (n >= 1_000) return t("models.thousand", { n: formatNumber(n / 1_000, one) });
+  return formatNumber(n);
 }
 
 export const models = {

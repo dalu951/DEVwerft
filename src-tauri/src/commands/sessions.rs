@@ -70,7 +70,9 @@ pub async fn session_start(
         }
     }
     // Eigenes Modell-Backend, falls für dieses Harness eines gewählt ist.
-    let env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
+    let mut env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
+    // Geheime Werte der MCP-Server aus dem Schlüsselbund (ADR-0022).
+    env.set.extend(super::mcp::session_secrets(&app));
     let command = build_command_with(&request, &env).map_err(|err| err.to_string())?;
     let harness = request.harness;
     let workdir = request.workdir.clone();
@@ -155,6 +157,7 @@ pub async fn session_start(
                 model.clone(),
                 *cost_usd,
                 *tokens,
+                Some("session"),
             );
         }
         match &live {
@@ -252,6 +255,117 @@ pub fn session_stop(id: u64, sessions: State<'_, Sessions>) -> Result<(), String
         process.stop();
     }
     Ok(())
+}
+
+/// Startet eine Sitzung ohne Desktop-Kanal (für den Mobile-Begleiter).
+/// Validiert synchron und führt Vorbereitung und Prozessstart in einem Thread aus.
+pub(crate) fn start_headless(
+    app: tauri::AppHandle,
+    request: SessionRequest,
+) -> Result<u64, String> {
+    let mut env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
+    env.set.extend(super::mcp::session_secrets(&app));
+    let command = build_command_with(&request, &env).map_err(|err| err.to_string())?;
+    let harness = request.harness;
+    let workdir = request.workdir.clone();
+    let task = request.task.clone();
+
+    let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
+    let id = feed.next_id();
+    let ledger = usage_file(&app)?;
+    let profile_model = super::models::model_name(&app, harness);
+    let agents = app.state::<Arc<super::projects::Agents>>().inner().clone();
+    let key = format!("session-{id}");
+    let project_dir = devwerft_core::git::Repo::open(&workdir)
+        .and_then(|repo| repo.main_root())
+        .unwrap_or_else(|_| workdir.clone());
+
+    feed.started(id, &task);
+    agents.started(key.clone(), "session", project_dir.clone(), &task);
+
+    std::thread::spawn(move || {
+        let ready = ensure_ready(harness, &workdir, true, || {
+            feed.publish(
+                id,
+                &SessionEvent::Notice {
+                    message: "Der Agent wird vorbereitet …".into(),
+                },
+            );
+        });
+        if let Err(message) = ready {
+            agents.finished(&key);
+            feed.publish(
+                id,
+                &SessionEvent::Finished {
+                    success: false,
+                    summary: message,
+                    session_id: None,
+                    cost_usd: None,
+                    tokens: None,
+                },
+            );
+            return;
+        }
+        let feed_ev = Arc::clone(&feed);
+        let agents_ev = Arc::clone(&agents);
+        let key_ev = key.clone();
+        let project = project_dir;
+        let mut model = profile_model;
+        let started = SessionProcess::start_command(&command, move |event| {
+            feed_ev.publish(id, &event);
+            if let SessionEvent::Started { model: Some(m), .. } = &event
+                && !m.is_empty()
+            {
+                model = Some(m.clone());
+            }
+            if let SessionEvent::Finished {
+                cost_usd, tokens, ..
+            } = &event
+            {
+                agents_ev.finished(&key_ev);
+                record_usage(
+                    &ledger,
+                    &project,
+                    harness,
+                    model.clone(),
+                    *cost_usd,
+                    *tokens,
+                    Some("session"),
+                );
+            }
+        });
+        match started {
+            Ok(process) => {
+                let sessions = app.state::<Sessions>();
+                if let Ok(mut running) = sessions.running.lock() {
+                    running.retain(|_, p| p.is_running());
+                    running.insert(id, process);
+                }
+            }
+            Err(err) => {
+                agents.finished(&key);
+                let message = match err.kind() {
+                    std::io::ErrorKind::NotFound => format!(
+                        "{} ist nicht installiert oder nicht im PATH.",
+                        harness.label()
+                    ),
+                    _ => format!("Der Agent konnte nicht gestartet werden: {err}"),
+                };
+                feed.publish(
+                    id,
+                    &SessionEvent::Finished {
+                        success: false,
+                        summary: message,
+                        session_id: None,
+                        cost_usd: None,
+                        tokens: None,
+                    },
+                );
+            }
+        }
+    });
+
+    Ok(id)
 }
 
 /// Prüft die Einrichtung des Harness für `workdir` und holt sie bei Bedarf

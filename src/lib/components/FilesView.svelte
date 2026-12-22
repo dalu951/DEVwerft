@@ -2,17 +2,22 @@
   import { tick, untrack } from "svelte";
   import type { EditorState } from "@codemirror/state";
   import {
+    editorPrefs,
     editors,
     filesApi,
     fileName,
     formatSize,
+    isImagePath,
+    isMarkdownPath,
     parentDir,
     type Entry,
+    type ImagePreview,
     type Tab,
   } from "$lib/files.svelte";
   import { git, type ChangeKind } from "$lib/git";
   import { t } from "$lib/i18n/index.svelte";
   import CodeEditor from "./files/CodeEditor.svelte";
+  import MarkdownPreview from "./files/MarkdownPreview.svelte";
   import QuickOpen from "./files/QuickOpen.svelte";
   import SearchPanel from "./files/SearchPanel.svelte";
   import { createState, detectIndent, languageFor, languageLabel, prefersDark } from "./files/codemirror";
@@ -30,6 +35,9 @@
   let deleting = $state<string | null>(null);
   let closing = $state<string | null>(null);
   let quickOpen = $state(false);
+  let mdMode = $state<"code" | "preview" | "split">("code");
+  let showPrefs = $state(false);
+  let images = $state<Record<string, ImagePreview>>({});
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
   let cursor = $state({ line: 1, column: 1 });
@@ -37,6 +45,11 @@
   let search = $state<SearchPanel | null>(null);
 
   const activeTab = $derived(project.tabs.find((t) => t.path === project.active) ?? null);
+  const activeIsMarkdown = $derived(activeTab ? isMarkdownPath(activeTab.path) : false);
+  const activeIsImage = $derived(activeTab ? isImagePath(activeTab.path) : false);
+  const activeText = $derived(
+    activeTab?.state ? (activeTab.path === project.active ? (editor?.current()?.sliceDoc() ?? activeTab.state.sliceDoc()) : activeTab.state.sliceDoc()) : "",
+  );
 
   type Row = { entry: Entry; depth: number };
   const rows = $derived.by(() => {
@@ -127,6 +140,13 @@
       tab.version = content.version;
       sizes[path] = content.size;
     }
+    if (isImagePath(path)) {
+      try {
+        images[path] = await filesApi.readImage(root, path);
+      } catch {
+        // Bild zu groß oder ungültig: Platzhalter anzeigen.
+      }
+    }
     return tab;
   }
 
@@ -173,6 +193,9 @@
       lineSeparator: tab.lineSeparator,
       indent: detectIndent(text),
       dark: prefersDark(),
+      fontSize: editorPrefs.value.fontSize,
+      wordWrap: editorPrefs.value.wordWrap,
+      tabSize: editorPrefs.value.tabSize,
       onSave: () => save(tab.path),
       onChange: (s) => {
         const live = project.tabs.find((t) => t.path === tab.path);
@@ -509,7 +532,18 @@
         {/each}
       </ul>
     {:else}
-      <SearchPanel bind:this={search} {root} onOpen={(path, line, column, length) => openFile(path, line, column, length)} />
+      <SearchPanel
+        bind:this={search}
+        {root}
+        onOpen={(path, line, column, length) => openFile(path, line, column, length)}
+        onReplaced={async (paths) => {
+          for (const p of paths) {
+            const openTab = tabFor(p);
+            if (openTab && !openTab.dirty) await reload(p);
+          }
+          loadGitState();
+        }}
+      />
     {/if}
   </aside>
 
@@ -554,11 +588,50 @@
         </div>
       {/if}
 
-      <div class="crumbs">{activeTab.path.split("/").join(" › ")}</div>
+      <div class="crumbs-row">
+        <div class="crumbs">{activeTab.path.split("/").join(" › ")}</div>
+        <div class="crumbs-actions">
+          {#if activeIsMarkdown}
+            <button class="mini" class:primary-mini={mdMode === "code"} onclick={() => (mdMode = "code")}>{t("files.viewCode")}</button>
+            <button class="mini" class:primary-mini={mdMode === "split"} onclick={() => (mdMode = "split")}>{t("files.viewSplit")}</button>
+            <button class="mini" class:primary-mini={mdMode === "preview"} onclick={() => (mdMode = "preview")}>{t("files.viewPreview")}</button>
+          {/if}
+          <button class="mini" onclick={() => (showPrefs = !showPrefs)}>{t("files.editorPrefs")}</button>
+        </div>
+      </div>
 
-      {#if activeTab.state}
-        <div class="code">
-          <CodeEditor bind:this={editor} state={activeTab.state} />
+      {#if showPrefs}
+        <div class="prefs-bar">
+          <label>{t("files.fontSize")}
+            <input type="number" min="12" max="18" value={editorPrefs.value.fontSize} oninput={(e) => editorPrefs.update({ fontSize: Number(e.currentTarget.value) })} />
+          </label>
+          <label class="prefs-check">
+            <input type="checkbox" checked={editorPrefs.value.wordWrap} onchange={(e) => editorPrefs.update({ wordWrap: e.currentTarget.checked })} />
+            {t("files.wordWrap")}
+          </label>
+          <label>{t("files.tabSize")}
+            <select value={String(editorPrefs.value.tabSize)} onchange={(e) => editorPrefs.update({ tabSize: e.currentTarget.value === "4" ? 4 : 2 })}>
+              <option value="2">2</option>
+              <option value="4">4</option>
+            </select>
+          </label>
+        </div>
+      {/if}
+
+      {#if activeIsImage && images[activeTab.path] && !activeTab.state}
+        {@const img = images[activeTab.path]}
+        <div class="image-preview">
+          <img src={`data:${img.mime};base64,${img.base64}`} alt={fileName(activeTab.path)} />
+          <p class="muted">{fileName(activeTab.path)} · {formatSize(img.size)}</p>
+        </div>
+      {:else if activeTab.state}
+        <div class="code" class:split-md={activeIsMarkdown && mdMode === "split"}>
+          {#if !activeIsMarkdown || mdMode !== "preview"}
+            <div class="pane"><CodeEditor bind:this={editor} state={activeTab.state} prefs={editorPrefs.value} /></div>
+          {/if}
+          {#if activeIsMarkdown && mdMode !== "code"}
+            <div class="pane preview-pane"><MarkdownPreview text={activeText} /></div>
+          {/if}
         </div>
         <footer class="status">
           <span>{t("files.cursor", cursor)}</span>
@@ -570,7 +643,7 @@
         </footer>
       {:else}
         <div class="placeholder">
-          <p><strong>{activeTab.binary ? t("files.binary") : t("files.tooLarge")}</strong></p>
+          <p><strong>{activeTab.binary ? t("files.binary") : activeIsImage ? t("files.imageTooLarge") : t("files.tooLarge")}</strong></p>
           <p class="muted">{fileName(activeTab.path)}{sizes[activeTab.path] !== undefined ? ` · ${formatSize(sizes[activeTab.path])}` : ""}</p>
         </div>
       {/if}
@@ -639,8 +712,17 @@
   .bar span { flex: 1; }
   .bar.warn { background: #fef9c3; color: #713f12; }
   .bar.error { background: #fee2e2; color: #991b1b; }
-  .crumbs { font-size: 12px; color: #71717a; padding: 6px 14px; border-bottom: 1px solid #f4f4f5; flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .code { flex: 1; min-height: 0; }
+  .crumbs-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 14px; border-bottom: 1px solid #f4f4f5; flex: none; }
+  .crumbs { font-size: 12px; color: #71717a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .crumbs-actions { display: flex; gap: 4px; flex: none; }
+  .prefs-bar { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding: 6px 14px; border-bottom: 1px solid #f4f4f5; font-size: 12px; background: #fafafa; }
+  .prefs-bar label { display: flex; align-items: center; gap: 6px; }
+  .prefs-bar input[type="number"] { width: 54px; padding: 2px 4px; }
+  .code { flex: 1; min-height: 0; display: flex; }
+  .code .pane { flex: 1; min-width: 0; min-height: 0; height: 100%; }
+  .code.split-md .preview-pane { border-left: 1px solid #e4e4e7; }
+  .image-preview { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; overflow: auto; }
+  .image-preview img { max-width: 100%; max-height: 75vh; object-fit: contain; border-radius: 6px; border: 1px solid #e4e4e7; }
   .status { display: flex; gap: 16px; align-items: center; font-size: 12px; color: #71717a; padding: 5px 14px; border-top: 1px solid #f4f4f5; flex: none; }
   .status .unsaved { color: #2563eb; font-weight: 500; }
   .status .saved { color: #15803d; }

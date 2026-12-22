@@ -15,7 +15,7 @@ use tauri::{AppHandle, Manager};
 use super::blocking;
 use super::forge::Keyring;
 
-fn models_file(app: &AppHandle) -> Result<PathBuf, String> {
+pub fn models_file(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
         .app_config_dir()
         .map(|dir| dir.join("models.json"))

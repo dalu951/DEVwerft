@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "$lib/i18n/index.svelte";
   // Ideen und nächste Schritte (ADR-0031): Ein Agent schaut sich das Projekt
   // nach jedem Arbeitsschritt, nach Merges und regelmäßig nur lesend an und
   // schlägt vor, was als Nächstes kommt. Per Klick wird daraus eine Aufgabe in
@@ -22,12 +23,7 @@
 
   let { repo, onNavigate }: { repo: string; onNavigate?: (section: Section) => void } = $props();
 
-  const tabs: { status: IdeaStatus; label: string }[] = [
-    { status: "new", label: "Offen" },
-    { status: "later", label: "Später" },
-    { status: "adopted", label: "In der Roadmap" },
-    { status: "dismissed", label: "Verworfen" },
-  ];
+  const tabs: IdeaStatus[] = ["new", "later", "adopted", "dismissed"];
 
   let data = $state<IdeasOut | null>(null);
   let tab = $state<IdeaStatus>("new");
@@ -70,7 +66,7 @@
     notice = null;
     try {
       const started = await ideasApi.search(repo);
-      if (!started) notice = "Der Agent sucht schon.";
+      if (!started) notice = t("ideas.alreadySearching");
       await load();
     } catch (err) {
       error = String(err);
@@ -83,8 +79,8 @@
     try {
       const out = await ideasApi.adopt(repo, idea.id);
       notice = out.planning
-        ? `Als Aufgabe ${out.task} in der Roadmap. Der Agent plant sie gerade im Hintergrund ein.`
-        : `Als Aufgabe ${out.task} in der Roadmap.`;
+        ? t("ideas.adoptedPlanning", { task: out.task })
+        : t("ideas.adopted", { task: out.task });
       error = null;
       await load();
     } catch (err) {
@@ -117,26 +113,25 @@
 
   const kindClass = (k: Idea["kind"]) => (k === "next_step" ? "kind-next" : k === "improvement" ? "kind-improve" : "kind-quality");
   const statusLine = $derived.by(() => {
-    if (searching) return "Der Agent schaut sich das Projekt gerade an …";
-    if (!data?.last_run) return "Noch nicht gesucht.";
+    if (searching) return t("ideas.searchingNow");
+    if (!data?.last_run) return t("ideas.neverSearched");
     const why = data.last_trigger ? ` ${triggerLabel[data.last_trigger]}` : "";
-    return `Zuletzt gesucht ${ago(data.last_run)}${why}.`;
+    return t("ideas.lastSearch", { when: ago(data.last_run), why });
   });
 </script>
 
 <section class="ideas" aria-labelledby="h-ideas">
   <header class="head">
     <div>
-      <h1 id="h-ideas">Ideen</h1>
+      <h1 id="h-ideas">{t("ideas.title")}</h1>
       <p class="ui-muted sub">
-        Nach jedem Arbeitsschritt, nach Merges und regelmäßig schlägt ein Agent vor, was als Nächstes kommt und was sich
-        verbessern lässt. Er liest nur und ändert nichts.
+        {t("ideas.intro")}
       </p>
     </div>
     <div class="actions">
-      <button class="ui-btn" onclick={() => (showSettings = !showSettings)} aria-expanded={showSettings}>Automatik</button>
+      <button class="ui-btn" onclick={() => (showSettings = !showSettings)} aria-expanded={showSettings}>{t("ideas.automation")}</button>
       <button class="ui-btn primary" onclick={search} disabled={searching}>
-        {#if searching}<span class="spinner" aria-hidden="true"></span>Sucht …{:else}Jetzt Ideen suchen{/if}
+        {#if searching}<span class="spinner" aria-hidden="true"></span>{t("ideas.searching")}{:else}{t("ideas.searchNow")}{/if}
       </button>
     </div>
   </header>
@@ -147,26 +142,27 @@
 
   {#if showSettings && settings}
     <div class="ui-card settings">
-      <label class="check"><input type="checkbox" bind:checked={settings.enabled} onchange={saveSettings} /> Von selbst Ideen suchen</label>
+      <label class="check"><input type="checkbox" bind:checked={settings.enabled} onchange={saveSettings} /> {t("ideas.enabled")}</label>
       <div class="opts" class:off={!settings.enabled}>
-        <label class="check"><input type="checkbox" bind:checked={settings.after_steps} disabled={!settings.enabled} onchange={saveSettings} /> Wenn ein Agent mit einem Arbeitsschritt fertig ist</label>
-        <label class="check"><input type="checkbox" bind:checked={settings.on_merge} disabled={!settings.enabled} onchange={saveSettings} /> Wenn auf dem Hauptbranch Neues ankommt</label>
+        <label class="check"><input type="checkbox" bind:checked={settings.after_steps} disabled={!settings.enabled} onchange={saveSettings} /> {t("ideas.afterSteps")}</label>
+        <label class="check"><input type="checkbox" bind:checked={settings.on_merge} disabled={!settings.enabled} onchange={saveSettings} /> {t("ideas.onMerge")}</label>
         <label class="field">
-          <span>Regelmäßig</span>
+          <span>{t("ideas.regularly")}</span>
           <select class="ui-input" bind:value={settings.interval_hours} disabled={!settings.enabled} onchange={saveSettings}>
             {#each INTERVALS as i}<option value={i.hours}>{i.label}</option>{/each}
           </select>
         </label>
         <label class="field">
-          <span>Agent</span>
+          <span>{t("ideas.agent")}</span>
           <select class="ui-input" bind:value={settings.harness} onchange={saveSettings}>
-            <option value={null}>automatisch</option>
+            <option value={null}>{t("ideas.automatic")}</option>
             {#each harnesses as h}<option value={h.kind}>{h.label}</option>{/each}
           </select>
         </label>
         <p class="ui-muted small">
-          {settings.cooldown_minutes > 0 ? `Höchstens alle ${settings.cooldown_minutes} Minuten und nur, solange` : "Nur, solange"}
-          weniger als {settings.max_open} Ideen offen sind. Gilt für alle Projekte.
+          {settings.cooldown_minutes > 0
+            ? t("ideas.limitCooldown", { minutes: settings.cooldown_minutes, max: settings.max_open })
+            : t("ideas.limit", { max: settings.max_open })}
         </p>
       </div>
     </div>
@@ -176,34 +172,34 @@
   {#if notice}
     <div class="notice ok" role="status">
       {notice}
-      {#if onNavigate}<button class="link" onclick={() => onNavigate?.("Roadmap")}>Zur Roadmap</button>{/if}
+      {#if onNavigate}<button class="link" onclick={() => onNavigate?.("Roadmap")}>{t("ideas.toRoadmap")}</button>{/if}
     </div>
   {/if}
   {#if data?.last_error && !searching}
-    <div class="notice warn" role="status">Die letzte Suche hat nicht geklappt: {data.last_error}</div>
+    <div class="notice warn" role="status">{t("ideas.lastError", { error: data.last_error })}</div>
   {/if}
 
-  <div class="segments" role="tablist" aria-label="Status">
-    {#each tabs as t}
-      <button role="tab" aria-selected={tab === t.status} class:active={tab === t.status} onclick={() => (tab = t.status)}>
-        {t.label}{#if count(t.status)}<span class="n">{count(t.status)}</span>{/if}
+  <div class="segments" role="tablist" aria-label={t("ideas.status")}>
+    {#each tabs as status}
+      <button role="tab" aria-selected={tab === status} class:active={tab === status} onclick={() => (tab = status)}>
+        {t(`ideas.tab.${status}`)}{#if count(status)}<span class="n">{count(status)}</span>{/if}
       </button>
     {/each}
   </div>
 
   {#if !data}
-    <p class="ui-muted">Lädt …</p>
+    <p class="ui-muted">{t("ideas.loading")}</p>
   {:else if list.length === 0}
     <div class="ui-card empty">
       {#if tab === "new"}
-        <p><strong>Gerade keine offenen Ideen.</strong></p>
+        <p><strong>{t("ideas.noneOpen")}</strong></p>
         <p class="ui-muted">
           {searching
-            ? "Sobald der Agent fertig ist, erscheinen seine Vorschläge hier."
-            : "Neue Vorschläge kommen von selbst, wenn ein Agent fertig ist oder Neues gemergt wird. Du kannst auch jetzt suchen lassen."}
+            ? t("ideas.soon")
+            : t("ideas.howNew")}
         </p>
       {:else}
-        <p class="ui-muted">Hier ist noch nichts.</p>
+        <p class="ui-muted">{t("ideas.nothing")}</p>
       {/if}
     </div>
   {:else}
@@ -212,16 +208,16 @@
         <li class="ui-card idea">
           <div class="meta">
             <span class="ui-badge {kindClass(idea.kind)}">{kindLabel[idea.kind]}</span>
-            <span class="ui-badge ui-neutral">Aufwand {effortLabel[idea.effort]}</span>
-            {#if idea.task}<span class="ui-badge ui-ok">Aufgabe {idea.task}</span>{/if}
+            <span class="ui-badge ui-neutral">{t("ideas.effort", { effort: effortLabel[idea.effort] })}</span>
+            {#if idea.task}<span class="ui-badge ui-ok">{t("ideas.task", { task: idea.task })}</span>{/if}
             <span class="ui-muted small grow">{ago(idea.created)} · {triggerLabel[idea.trigger]}</span>
           </div>
           <h2>{idea.title}</h2>
           {#if idea.detail}<p class="detail">{idea.detail}</p>{/if}
-          {#if idea.why}<p class="why"><span class="ui-muted">Warum:</span> {idea.why}</p>{/if}
+          {#if idea.why}<p class="why"><span class="ui-muted">{t("ideas.why")}</span> {idea.why}</p>{/if}
           {#if idea.acceptance.length}
             <button class="link small" onclick={() => (expanded[idea.id] = !expanded[idea.id])} aria-expanded={!!expanded[idea.id]}>
-              {expanded[idea.id] ? "Weniger" : `Fertig, wenn … (${idea.acceptance.length})`}
+              {expanded[idea.id] ? t("ideas.less") : t("ideas.doneWhen", { count: idea.acceptance.length })}
             </button>
             {#if expanded[idea.id]}
               <ul class="accept">
@@ -232,18 +228,18 @@
           <div class="buttons">
             {#if idea.status === "new" || idea.status === "later"}
               <button class="ui-btn primary" onclick={() => adopt(idea)} disabled={busy === idea.id}>
-                {busy === idea.id ? "Übernimmt …" : "In die Roadmap"}
+                {busy === idea.id ? t("ideas.adopting") : t("ideas.adopt")}
               </button>
               {#if idea.status === "new"}
-                <button class="ui-btn" onclick={() => setStatus(idea, "later")} disabled={busy === idea.id}>Später</button>
+                <button class="ui-btn" onclick={() => setStatus(idea, "later")} disabled={busy === idea.id}>{t("ideas.later")}</button>
               {:else}
-                <button class="ui-btn" onclick={() => setStatus(idea, "new")} disabled={busy === idea.id}>Wieder öffnen</button>
+                <button class="ui-btn" onclick={() => setStatus(idea, "new")} disabled={busy === idea.id}>{t("ideas.reopen")}</button>
               {/if}
-              <button class="ui-btn quiet" onclick={() => setStatus(idea, "dismissed")} disabled={busy === idea.id}>Verwerfen</button>
+              <button class="ui-btn quiet" onclick={() => setStatus(idea, "dismissed")} disabled={busy === idea.id}>{t("ideas.dismiss")}</button>
             {:else if idea.status === "dismissed"}
-              <button class="ui-btn" onclick={() => setStatus(idea, "new")} disabled={busy === idea.id}>Wiederherstellen</button>
+              <button class="ui-btn" onclick={() => setStatus(idea, "new")} disabled={busy === idea.id}>{t("ideas.restore")}</button>
             {:else if onNavigate}
-              <button class="ui-btn" onclick={() => onNavigate?.("Roadmap")}>In der Roadmap ansehen</button>
+              <button class="ui-btn" onclick={() => onNavigate?.("Roadmap")}>{t("ideas.viewInRoadmap")}</button>
             {/if}
           </div>
         </li>

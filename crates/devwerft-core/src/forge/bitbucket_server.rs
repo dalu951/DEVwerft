@@ -9,11 +9,15 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::ci::{CiCheck, checked_sha};
 use super::client::{Forge, encode_segment};
 use super::error::ForgeError;
 use super::http::HttpClient;
 use super::rest::Rest;
-use super::types::{ForgeRepo, ForgeUser, Issue, NewPullRequest, NewRelease, PrState, PullRequest};
+use super::types::{
+    ForgeRepo, ForgeUser, Issue, MergeMethod, NewPullRequest, NewRelease, PrComment, PrState,
+    PullRequest, PullRequestDetail,
+};
 
 const PAGE_SIZE: u32 = 50;
 
@@ -196,6 +200,83 @@ impl<H: HttpClient> Forge for BitbucketServer<'_, H> {
             self.base,
             encode_segment(&format!("refs/tags/{}", release.tag))
         ))
+    }
+
+    /// Build-Status eines Commits (Jenkins, Bamboo usw. melden ihn hier). Die
+    /// Protokolle liegen beim jeweiligen CI-Server, nicht bei Bitbucket.
+    fn ci_checks(&self, repo: &str, sha: &str) -> Result<Vec<CiCheck>, ForgeError> {
+        let (project, slug) = repo_path(repo)?;
+        let sha = checked_sha(sha)?;
+        let page: Value = self.rest.get(&format!(
+            "/projects/{project}/repos/{slug}/commits/{sha}/builds?limit=100"
+        ))?;
+        Ok(page["values"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|b| {
+                let name = b["name"].as_str().or(b["key"].as_str()).unwrap_or_default();
+                CiCheck::new(
+                    name,
+                    b["state"].as_str().unwrap_or(""),
+                    b["url"].as_str(),
+                    None,
+                )
+            })
+            .collect())
+    }
+
+    fn get_pull_request_detail(
+        &self,
+        repo: &str,
+        number: u64,
+    ) -> Result<PullRequestDetail, ForgeError> {
+        let (path, _, _) = self.pulls_path(repo)?;
+        let raw: RawPull = self.rest.get(&format!("{path}/{number}"))?;
+        let activities: Page<Value> = self
+            .rest
+            .get(&format!("{path}/{number}/activities?limit={PAGE_SIZE}"))?;
+        let comments = activities
+            .values
+            .into_iter()
+            .filter(|a| a["action"].as_str() == Some("COMMENTED"))
+            .filter_map(|a| {
+                let c = a.get("comment")?;
+                Some(PrComment {
+                    id: c["id"].as_u64().map(|v| v.to_string()).unwrap_or_default(),
+                    author: c
+                        .pointer("/author/name")
+                        .or_else(|| c.pointer("/author/displayName"))
+                        .and_then(Value::as_str)
+                        .unwrap_or_default()
+                        .to_string(),
+                    body: c["text"].as_str().unwrap_or_default().to_string(),
+                    created_at: rfc3339_from_millis(c["createdDate"].as_i64().unwrap_or_default()),
+                })
+            })
+            .collect();
+        let body = raw.description.clone().unwrap_or_default();
+        Ok(PullRequestDetail {
+            pr: raw.into_pull(),
+            body,
+            mergeable: None,
+            comments,
+        })
+    }
+
+    fn merge_pull_request(
+        &self,
+        repo: &str,
+        number: u64,
+        _method: MergeMethod,
+    ) -> Result<(), ForgeError> {
+        let (path, _, _) = self.pulls_path(repo)?;
+        let current: RawPull = self.rest.get(&format!("{path}/{number}"))?;
+        let _: Value = self.rest.post(
+            &format!("{path}/{number}/merge?version={}", current.version),
+            &json!({}),
+        )?;
+        Ok(())
     }
 }
 
