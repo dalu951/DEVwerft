@@ -178,7 +178,7 @@
       </div>
       <div class="term-box card">
         {#key current.id}
-          <XTerm id={current.id} onEvent={(e) => onEvent(current.id, e)} />
+          <XTerm id={current.id} {repo} onEvent={(e) => onEvent(current.id, e)} />
         {/key}
       </div>
 

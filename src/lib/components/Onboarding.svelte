@@ -110,6 +110,15 @@
   const stepIndex = $derived(STEPS.indexOf(onboarding.step));
 </script>
 
+<svelte:window
+  onkeydown={(e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      onboarding.finish();
+    }
+  }}
+/>
+
 <div class="overlay">
   <div class="dialog ui-card" role="dialog" aria-modal="true" aria-label={t("onboarding.label")} bind:this={dialog}>
     <div class="top">

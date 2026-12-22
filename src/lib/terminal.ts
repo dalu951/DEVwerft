@@ -86,3 +86,41 @@ export function statusText(info: TerminalInfo): string {
 
 /** Zuletzt gewählter Reiter je Projekt, überlebt den Ansichtswechsel. */
 export const selectedTab: Record<string, number | undefined> = {};
+
+export interface FileLinkMatch {
+  text: string;
+  path: string;
+  line: number;
+  column: number;
+  start: number;
+  end: number;
+}
+
+const FILE_LINK_RE = /(?<![:/\w])((?:\.{1,2}\/)?(?:[A-Za-z0-9_@.-]+\/)*[A-Za-z0-9_.-]+\.[A-Za-z0-9]{1,10}):(\d+)(?::(\d+))?/g;
+
+/** Findet klickbare `datei:zeile[:spalte]`-Verweise in einer Terminalzeile. */
+export function findFileLinks(line: string): FileLinkMatch[] {
+  const out: FileLinkMatch[] = [];
+  for (const match of line.matchAll(FILE_LINK_RE)) {
+    const raw = match[0];
+    const start = match.index ?? 0;
+    const tokenStart = line.lastIndexOf(" ", start) + 1;
+    const spaceAfter = line.indexOf(" ", start + raw.length);
+    const token = line.slice(tokenStart, spaceAfter === -1 ? line.length : spaceAfter);
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(token)) continue;
+    const path = match[1];
+    if (/^\d+\.\d+$/.test(path)) continue;
+    const lineNo = Number.parseInt(match[2], 10);
+    const colNo = match[3] ? Number.parseInt(match[3], 10) : 1;
+    if (!Number.isFinite(lineNo) || lineNo < 1) continue;
+    out.push({
+      text: raw,
+      path,
+      line: lineNo,
+      column: Number.isFinite(colNo) && colNo > 0 ? colNo : 1,
+      start,
+      end: start + raw.length,
+    });
+  }
+  return out;
+}
