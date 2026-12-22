@@ -167,3 +167,11 @@ pub struct NewIssue {
     #[serde(default)]
     pub labels: Vec<String>,
 }
+
+/// Ein Inline-Review-Kommentar an einer Datei-Zeile eines Pull Requests.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InlineComment {
+    pub path: String,
+    pub line: u32,
+    pub body: String,
+}

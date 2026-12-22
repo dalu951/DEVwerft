@@ -221,8 +221,17 @@ fn post(
     let store = ReviewStore::open(root)?;
     store.record(review)?;
     let http = UreqClient::default();
+    let rendered = render_comment(review);
+    let inline = devwerft_core::review::inline_comments(review);
     client_for(account, token, &http)
-        .and_then(|f| f.comment_on_pull_request(path, review.number, &render_comment(review)))
+        .and_then(|f| {
+            if !inline.is_empty()
+                && f.post_inline_review(path, review.number, &review.head_sha, &rendered, &inline)?
+            {
+                return Ok(());
+            }
+            f.comment_on_pull_request(path, review.number, &rendered)
+        })
         .map_err(|e| e.to_string())?;
     store.mark_posted(review.number, &review.head_sha)
 }

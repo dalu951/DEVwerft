@@ -329,7 +329,20 @@
   </section>
 
   {#if selectedCommit}
-    <CommitDetail repo={repoPath} root={info.root} detail={selectedCommit} onClose={() => (selectedCommit = null)} />
+    <CommitDetail
+      repo={repoPath}
+      root={info.root}
+      detail={selectedCommit}
+      {busy}
+      onCherryPick={(sha) =>
+        runSync(async () => {
+          const outcome = await sync.cherryPick(repoPath, sha);
+          if (outcome.outcome === "done") return t("git.cherryPickDone", { sha: sha.slice(0, 7) });
+          if (outcome.outcome === "conflicts") return t("conflict.needDecision", { count: outcome.files.length });
+          return t("sync.upToDate");
+        })}
+      onClose={() => (selectedCommit = null)}
+    />
   {/if}
 
   <h2>Remotes</h2>

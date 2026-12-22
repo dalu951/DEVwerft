@@ -23,6 +23,8 @@
     stopRun,
     type Worktree,
   } from "#lib/parallel.svelte";
+  import ConflictEditor from "#lib/components/git/ConflictEditor.svelte";
+  import { sync, type SyncState } from "#lib/git";
 
   // Mehrere Agenten gleichzeitig, jeder in seiner eigenen Arbeitskopie (ADR-0019).
   let { repo }: { repo: string } = $props();
@@ -153,6 +155,52 @@
     await runIn(wt.path, conflictTask(wt, files), kind, fitAutonomy(info, "autonomous"), false);
   }
 
+  let conflictPath = $state<string | null>(null);
+  let conflictState = $state<SyncState | null>(null);
+  let conflictBusy = $state(false);
+
+  async function openConflictEditor(wt: Worktree) {
+    if (conflictPath === wt.path) {
+      conflictPath = null;
+      conflictState = null;
+      return;
+    }
+    conflictBusy = true;
+    error = null;
+    try {
+      const state = await sync.state(wt.path);
+      conflictPath = wt.path;
+      conflictState = state;
+    } catch (err) {
+      error = String(err);
+    } finally {
+      conflictBusy = false;
+    }
+  }
+
+  function runConflictAction(wt: Worktree, action: () => Promise<string | void>) {
+    conflictBusy = true;
+    error = null;
+    action()
+      .then(async (msg) => {
+        if (msg) notice = msg;
+        const next = await sync.state(wt.path);
+        conflictState = next;
+        if (next.operation === "none" && next.conflicts.length === 0) {
+          conflictPath = null;
+          const run = parallel.runs[wt.path];
+          if (run) run.conflicts = [];
+          await refresh();
+        }
+      })
+      .catch((err) => {
+        error = String(err);
+      })
+      .finally(() => {
+        conflictBusy = false;
+      });
+  }
+
   async function discard(wt: Worktree, keepBranch: boolean) {
     busy = wt.path;
     confirmDiscard = null;
@@ -254,8 +302,22 @@
         <div class="conflict" role="alert">
           <strong>{t("parallel.conflict")}</strong>
           <span>{t("parallel.conflictFiles", { files: run.conflicts.join(", ") })}</span>
-          <button class="ui-btn" onclick={() => solveConflicts(wt)}>{t("parallel.solve")}</button>
+          <div class="row">
+            <button class="ui-btn" onclick={() => openConflictEditor(wt)} disabled={conflictBusy}>
+              {conflictPath === wt.path ? t("common.cancel") : t("conflict.choose")}
+            </button>
+            <button class="ui-btn" onclick={() => solveConflicts(wt)}>{t("parallel.solve")}</button>
+          </div>
         </div>
+        {#if conflictPath === wt.path && conflictState && conflictState.conflicts.length > 0}
+          <ConflictEditor
+            repo={wt.path}
+            status={conflictState}
+            busy={conflictBusy}
+            run={(action) => runConflictAction(wt, action)}
+            onAskAgent={() => solveConflicts(wt)}
+          />
+        {/if}
       {/if}
 
       {#if expanded && run}

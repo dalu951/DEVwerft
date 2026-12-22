@@ -180,10 +180,83 @@ pub fn render_comment(review: &Review) -> String {
     out
 }
 
+/// Extrahiert Inline-Kommentare für Befunde mit Datei und Zeilennummer.
+pub fn inline_comments(review: &Review) -> Vec<crate::forge::InlineComment> {
+    review
+        .findings
+        .iter()
+        .filter_map(|f| {
+            let line = f.line.filter(|&l| l > 0)?;
+            let path = f.file.trim();
+            if path.is_empty() {
+                return None;
+            }
+            let icon = match f.severity {
+                Severity::Critical => "🔴",
+                Severity::High => "🟠",
+                Severity::Medium => "🟡",
+                Severity::Low => "🔵",
+            };
+            Some(crate::forge::InlineComment {
+                path: path.to_string(),
+                line,
+                body: format!("{icon} **{}:** {}", f.severity.label(), f.message.trim()),
+            })
+        })
+        .collect()
+}
+
 /// Tabellenzelle: keine Zeilenumbrüche, `|` maskiert.
 fn cell(text: &str) -> String {
     text.split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
         .replace('|', "\\|")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::harness::HarnessKind;
+    use crate::review::Finding;
+
+    #[test]
+    fn inline_comments_filtert_befunde_mit_datei_und_zeile() {
+        let review = Review {
+            number: 7,
+            title: "Test".into(),
+            head_sha: "abc1234".into(),
+            harness: HarnessKind::Claude,
+            verdict: Verdict::Comment,
+            summary: "Zusammenfassung".into(),
+            findings: vec![
+                Finding {
+                    severity: Severity::High,
+                    file: "src/lib.rs".into(),
+                    line: Some(42),
+                    message: "Prüfung fehlt".into(),
+                },
+                Finding {
+                    severity: Severity::Low,
+                    file: "".into(),
+                    line: Some(1),
+                    message: "Ohne Datei".into(),
+                },
+                Finding {
+                    severity: Severity::Medium,
+                    file: "README.md".into(),
+                    line: None,
+                    message: "Ohne Zeile".into(),
+                },
+            ],
+            truncated: false,
+            reviewed_at: 0,
+            posted: false,
+        };
+        let comments = inline_comments(&review);
+        assert_eq!(comments.len(), 1);
+        assert_eq!(comments[0].path, "src/lib.rs");
+        assert_eq!(comments[0].line, 42);
+        assert!(comments[0].body.contains("Prüfung fehlt"));
+    }
 }

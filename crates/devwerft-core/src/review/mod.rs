@@ -10,7 +10,7 @@ mod store;
 mod watch;
 
 pub use report::ParsedReply;
-pub use report::{parse_reply, render_comment, review_prompt};
+pub use report::{inline_comments, parse_reply, render_comment, review_prompt};
 pub use source::{GitPrSource, PrDiff, PrSource, pr_ref};
 pub use store::{ReviewSettings, ReviewStore};
 pub use watch::{Candidate, candidates};

@@ -23,6 +23,6 @@ pub use client::{Forge, client_for, default_host};
 pub use error::ForgeError;
 pub use http::{HttpClient, HttpRequest, HttpResponse, Method, UreqClient};
 pub use types::{
-    Account, ForgeKind, ForgeRepo, ForgeUser, Issue, MergeMethod, NewIssue, NewPullRequest,
-    NewRelease, PrComment, PrState, PullRequest, PullRequestDetail,
+    Account, ForgeKind, ForgeRepo, ForgeUser, InlineComment, Issue, MergeMethod, NewIssue,
+    NewPullRequest, NewRelease, PrComment, PrState, PullRequest, PullRequestDetail,
 };

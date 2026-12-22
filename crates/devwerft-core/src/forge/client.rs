@@ -9,8 +9,8 @@ use super::github::{Dialect, GitHubLike};
 use super::gitlab::GitLab;
 use super::http::HttpClient;
 use super::types::{
-    Account, ForgeKind, ForgeRepo, ForgeUser, Issue, MergeMethod, NewIssue, NewPullRequest,
-    NewRelease, PrState, PullRequest, PullRequestDetail,
+    Account, ForgeKind, ForgeRepo, ForgeUser, InlineComment, Issue, MergeMethod, NewIssue,
+    NewPullRequest, NewRelease, PrState, PullRequest, PullRequestDetail,
 };
 
 /// Gemeinsame Schnittstelle aller Anbieter.
@@ -69,6 +69,20 @@ pub trait Forge {
         _body: &str,
     ) -> Result<(), ForgeError> {
         Err(ForgeError::Unsupported("Kommentare"))
+    }
+
+    /// Schreibt Inline-Kommentare als Pull-Request-Review. Gibt `Ok(false)` zurück,
+    /// wenn der Dienst keine Inline-Kommentare unterstützt und auf einen normalen
+    /// Kommentar ausgewichen werden soll.
+    fn post_inline_review(
+        &self,
+        _repo: &str,
+        _number: u64,
+        _head_sha: &str,
+        _summary: &str,
+        _comments: &[InlineComment],
+    ) -> Result<bool, ForgeError> {
+        Ok(false)
     }
 
     /// Legt ein Release zu einem schon übertragenen Tag an und gibt dessen Adresse zurück.

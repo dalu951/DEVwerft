@@ -80,6 +80,9 @@ export default defineMessages({
     "conflict.open": "{open} von {total} Abschnitten offen",
     "conflict.allDecided": "Alle Abschnitte entschieden",
     "conflict.askAgent": "Agent löst Konflikte",
+    "conflict.cherryPick": "Cherry-Pick",
+    "git.cherryPick": "Übernehmen (Cherry-Pick)",
+    "git.cherryPickDone": "Commit {sha} übernommen.",
   },
   en: {
     "sync.label": "Sync",
@@ -159,5 +162,8 @@ export default defineMessages({
     "conflict.open": "{open} of {total} sections open",
     "conflict.allDecided": "All sections decided",
     "conflict.askAgent": "Ask agent to resolve",
+    "conflict.cherryPick": "Cherry-pick",
+    "git.cherryPick": "Cherry-pick",
+    "git.cherryPickDone": "Cherry-picked commit {sha}.",
   },
 });

@@ -314,7 +314,21 @@ impl Repo {
         self.outcome(result, before)
     }
 
-    /// Schließt einen angehaltenen Merge oder Rebase ab, sobald alle
+    /// Wendet einen einzelnen Commit per Cherry-Pick auf den aktuellen Branch an.
+    pub fn cherry_pick(&self, commit: &str) -> Result<SyncOutcome, GitError> {
+        let rev = commit.trim();
+        if rev.is_empty() || rev.starts_with('-') {
+            return Err(GitError::InvalidName(commit.to_string()));
+        }
+        let before = self.head_id();
+        let result = self.git(
+            &["-c", "merge.conflictStyle=diff3", "cherry-pick", rev],
+            None,
+        );
+        self.outcome(result, before)
+    }
+
+    /// Schließt einen angehaltenen Merge, Rebase oder Cherry-Pick ab, sobald alle
     /// Konflikte gelöst sind. Ein Rebase kann am nächsten Commit erneut anhalten.
     pub fn continue_operation(&self) -> Result<SyncOutcome, GitError> {
         let conflicts = self.conflicted_paths()?;
@@ -324,6 +338,16 @@ impl Repo {
         let before = self.head_id();
         let result = match self.sync_state()?.operation {
             Operation::Merge => self.git(&["commit", "--no-edit"], None),
+            Operation::CherryPick => self.git(
+                &[
+                    "-c",
+                    "merge.conflictStyle=diff3",
+                    "cherry-pick",
+                    "--continue",
+                    "--no-edit",
+                ],
+                None,
+            ),
             Operation::Rebase => {
                 let first = self.git(
                     &["-c", "merge.conflictStyle=diff3", "rebase", "--continue"],
@@ -883,5 +907,52 @@ mod tests {
         assert!(check_url("").is_err());
         assert!(check_url("https://example.com/a/b.git").is_ok());
         assert!(check_url("git@example.com:a/b.git").is_ok());
+    }
+
+    #[test]
+    fn cherry_pick_uebernimmt_commit_und_lehnt_optionen_ab() {
+        let dir = tempfile::tempdir().unwrap();
+        let run = |args: &[&str]| {
+            let status = Command::new("git")
+                .args(args)
+                .current_dir(dir.path())
+                .env("GIT_AUTHOR_NAME", "T")
+                .env("GIT_AUTHOR_EMAIL", "t@example.com")
+                .env("GIT_COMMITTER_NAME", "T")
+                .env("GIT_COMMITTER_EMAIL", "t@example.com")
+                .status()
+                .unwrap();
+            assert!(status.success(), "git {args:?}");
+        };
+        run(&["init", "-b", "main"]);
+        std::fs::write(dir.path().join("a.txt"), "base\n").unwrap();
+        run(&["add", "."]);
+        run(&["commit", "-m", "init"]);
+        run(&["checkout", "-b", "feature"]);
+        std::fs::write(dir.path().join("b.txt"), "pick\n").unwrap();
+        run(&["add", "."]);
+        run(&["commit", "-m", "feat"]);
+        let sha = String::from_utf8(
+            Command::new("git")
+                .args(["rev-parse", "HEAD"])
+                .current_dir(dir.path())
+                .output()
+                .unwrap()
+                .stdout,
+        )
+        .unwrap();
+        let sha = sha.trim().to_string();
+        run(&["checkout", "main"]);
+        assert!(!dir.path().join("b.txt").exists());
+
+        let repo = Repo::open(dir.path()).unwrap();
+        assert!(repo.cherry_pick("--abort").is_err());
+        assert!(repo.cherry_pick("").is_err());
+        let outcome = repo.cherry_pick(&sha).unwrap();
+        assert!(matches!(outcome, SyncOutcome::Done { .. }));
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("b.txt")).unwrap(),
+            "pick\n"
+        );
     }
 }
