@@ -39,7 +39,6 @@
     type ResearchRequest,
     type Route,
   } from "$lib/research";
-  import { t } from "$lib/i18n/index.svelte";
   import LudmanagerConnect from "./LudmanagerConnect.svelte";
   import ResearchResult from "./ResearchResult.svelte";
 
