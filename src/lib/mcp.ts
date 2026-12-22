@@ -47,7 +47,7 @@ export interface McpOverview {
 }
 
 /** Agenten, deren MCP-Server DEVwerft verwaltet (wie `mcp::SUPPORTED`). */
-export const mcpHarnesses: HarnessKind[] = ["claude", "codex", "gemini", "qwen", "opencode"];
+export const mcpHarnesses: HarnessKind[] = ["claude", "codex", "gemini", "qwen", "opencode", "kimi"];
 
 /** Zerlegt eine Befehlszeile in Programm und Argumente (Anführungszeichen erlaubt). */
 export function splitCommand(line: string): string[] {

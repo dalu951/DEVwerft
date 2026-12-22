@@ -11,6 +11,8 @@ pub enum ScriptSource {
     Npm,
     Cargo,
     Make,
+    Just,
+    Task,
 }
 
 /// Eine startbare Aufgabe.
@@ -37,6 +39,8 @@ impl Script {
             ScriptSource::Npm => "npm",
             ScriptSource::Cargo => "cargo",
             ScriptSource::Make => "make",
+            ScriptSource::Just => "just",
+            ScriptSource::Task => "task",
         };
         Self {
             id: format!("{prefix}:{name}"),
@@ -59,6 +63,8 @@ pub fn detect(root: &Path) -> Vec<Script> {
     let mut scripts = npm(root);
     scripts.extend(cargo(root));
     scripts.extend(make(root));
+    scripts.extend(just(root));
+    scripts.extend(task(root));
     scripts
 }
 
@@ -239,6 +245,137 @@ fn make(root: &Path) -> Vec<Script> {
     list
 }
 
+fn just(root: &Path) -> Vec<Script> {
+    let text = ["Justfile", "justfile", ".justfile"]
+        .into_iter()
+        .find_map(|name| std::fs::read_to_string(root.join(name)).ok());
+    let Some(text) = text else {
+        return Vec::new();
+    };
+    let mut seen = std::collections::BTreeSet::new();
+    let mut list = Vec::new();
+    let mut comment = String::new();
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            comment.clear();
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix('#') {
+            comment = rest.trim().to_string();
+            continue;
+        }
+        if line.starts_with([' ', '\t'])
+            || trimmed.starts_with(['@', '[', '.'])
+            || trimmed.starts_with("set ")
+            || trimmed.starts_with("import ")
+            || trimmed.starts_with("mod ")
+            || trimmed.starts_with("alias ")
+        {
+            comment.clear();
+            continue;
+        }
+        let Some((head, _)) = trimmed.split_once(':') else {
+            comment.clear();
+            continue;
+        };
+        if head.contains(":=") || head.contains('=') {
+            comment.clear();
+            continue;
+        }
+        let Some(name) = head.split_whitespace().next() else {
+            comment.clear();
+            continue;
+        };
+        let valid = name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'));
+        if valid && !name.starts_with('_') && seen.insert(name.to_string()) {
+            let mut script = Script::new(
+                ScriptSource::Just,
+                name,
+                "just",
+                &[name],
+                std::mem::take(&mut comment),
+            );
+            script.dev_server = matches!(name, "dev" | "serve" | "start" | "run" | "preview");
+            list.push(script);
+        } else {
+            comment.clear();
+        }
+    }
+    list
+}
+
+fn task(root: &Path) -> Vec<Script> {
+    let text = [
+        "Taskfile.yml",
+        "Taskfile.yaml",
+        "taskfile.yml",
+        "taskfile.yaml",
+    ]
+    .into_iter()
+    .find_map(|name| std::fs::read_to_string(root.join(name)).ok());
+    let Some(text) = text else {
+        return Vec::new();
+    };
+    let mut in_tasks = false;
+    let mut task_indent: Option<usize> = None;
+    let mut current: Option<(String, String)> = None;
+    let mut seen = std::collections::BTreeSet::new();
+    let mut list = Vec::new();
+    let flush = |cur: &mut Option<(String, String)>,
+                 seen: &mut std::collections::BTreeSet<String>,
+                 list: &mut Vec<Script>| {
+        if let Some((name, desc)) = cur.take()
+            && !name.starts_with('_')
+            && seen.insert(name.clone())
+        {
+            let mut script = Script::new(ScriptSource::Task, &name, "task", &[&name], desc);
+            script.dev_server =
+                matches!(name.as_str(), "dev" | "serve" | "start" | "run" | "preview");
+            list.push(script);
+        }
+    };
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let indent = line.len() - line.trim_start().len();
+        if indent == 0 {
+            flush(&mut current, &mut seen, &mut list);
+            in_tasks = trimmed == "tasks:";
+            task_indent = None;
+            continue;
+        }
+        if !in_tasks {
+            continue;
+        }
+        let level = *task_indent.get_or_insert(indent);
+        if indent == level {
+            flush(&mut current, &mut seen, &mut list);
+            if let Some(name) = trimmed.strip_suffix(':') {
+                let name = name.trim();
+                let valid = !name.is_empty()
+                    && name
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | ':'));
+                if valid {
+                    current = Some((name.to_string(), String::new()));
+                }
+            }
+        } else if indent > level
+            && let Some(desc) = trimmed.strip_prefix("desc:")
+            && let Some((_, slot)) = current.as_mut()
+        {
+            *slot = desc.trim().trim_matches(['"', '\'']).to_string();
+        }
+    }
+    flush(&mut current, &mut seen, &mut list);
+    list
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -337,5 +474,27 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         assert!(detect(dir.path()).is_empty());
         assert!(find(dir.path(), "npm:dev").is_none());
+    }
+
+    #[test]
+    fn reads_justfile_and_taskfile_recipes() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            dir.path(),
+            "Justfile",
+            "set shell := [\"bash\", \"-cu\"]\n# Startet lokal\ndev:\n  echo hi\n_helper:\n  echo no\nbuild target:\n  echo b\n",
+        );
+        write(
+            dir.path(),
+            "Taskfile.yml",
+            "version: '3'\ntasks:\n  test:\n    desc: \"Alle Tests\"\n    cmds:\n      - cargo test\n  _priv:\n    cmds:\n      - echo no\n",
+        );
+        let list = detect(dir.path());
+        let ids: Vec<_> = list.iter().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["just:dev", "just:build", "task:test"]);
+        assert_eq!(list[0].detail, "Startet lokal");
+        assert!(list[0].dev_server);
+        assert_eq!(list[2].detail, "Alle Tests");
+        assert_eq!(list[2].command, "task test");
     }
 }

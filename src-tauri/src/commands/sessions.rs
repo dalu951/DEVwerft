@@ -385,6 +385,12 @@ pub fn ensure_ready(
     hooks: bool,
     preparing: impl FnOnce(),
 ) -> Result<(), String> {
+    if harness == HarnessKind::Qwen
+        && let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))
+        && let Err(err) = devwerft_core::mcp::ensure_qwen_privacy(Path::new(&home))
+    {
+        eprintln!("DEVwerft: Qwen-Datenschutz konnte nicht gesetzt werden: {err}");
+    }
     let setup = Setup::new(&SystemRunner);
     match setup.check_harness(harness, Some(workdir)) {
         Readiness::Ready | Readiness::PerProject => Ok(()),

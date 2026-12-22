@@ -16,8 +16,8 @@ pub use catalog::{
     CatalogEntry, CatalogField, FieldPlace, builtin_catalog, load_catalog, parse_catalog,
 };
 pub use config::{
-    ConfigFiles, McpError, McpScope, Placement, SUPPORTED, ServerOverview, overview, remove_server,
-    write_server,
+    ConfigFiles, McpError, McpScope, Placement, SUPPORTED, ServerOverview, ensure_qwen_privacy,
+    overview, remove_server, write_server,
 };
 pub use spec::{
     McpServer, Transport, header_var, is_safe_secret_env, secret_ref, secret_vars, valid_name,

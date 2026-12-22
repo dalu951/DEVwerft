@@ -14,12 +14,13 @@ use crate::ecc::{CommandRunner, RunError};
 use crate::harness::HarnessKind;
 
 /// Agenten, deren MCP-Server Devwerft verwaltet.
-pub const SUPPORTED: [HarnessKind; 5] = [
+pub const SUPPORTED: [HarnessKind; 6] = [
     HarnessKind::Claude,
     HarnessKind::Codex,
     HarnessKind::Gemini,
     HarnessKind::Qwen,
     HarnessKind::OpenCode,
+    HarnessKind::Kimi,
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -92,7 +93,7 @@ impl ConfigFiles {
             (HarnessKind::Qwen, _) => ".qwen/settings.json",
             (HarnessKind::OpenCode, McpScope::User) => ".config/opencode/opencode.json",
             (HarnessKind::OpenCode, McpScope::Project) => "opencode.json",
-            (HarnessKind::Kimi, _) => return None,
+            (HarnessKind::Kimi, _) => ".kimi/mcp.json",
         };
         Some(base.join(relative))
     }
@@ -627,4 +628,94 @@ fn from_codex_item(name: &str, item: &toml_edit::Item) -> Option<McpServer> {
         name: name.to_string(),
         transport,
     })
+}
+
+/// Setzt `privacy.usageStatisticsEnabled = false` in `~/.qwen/settings.json`
+/// (AGENTS.md Regel 7, ADR-0014), ohne andere Einstellungen zu verändern.
+/// Gibt `Ok(true)` zurück, wenn die Datei geändert wurde.
+pub fn ensure_qwen_privacy(home: &Path) -> Result<bool, McpError> {
+    let path = home.join(".qwen/settings.json");
+    let mut root = read_json(&path)?;
+    let obj = root
+        .as_object_mut()
+        .ok_or_else(|| McpError::Invalid("Die Datei enthält kein JSON-Objekt.".into()))?;
+    let privacy = obj.entry("privacy").or_insert_with(|| json!({}));
+    let privacy_obj = privacy
+        .as_object_mut()
+        .ok_or_else(|| McpError::Invalid("„privacy“ ist kein Objekt.".into()))?;
+    if privacy_obj.get("usageStatisticsEnabled") == Some(&Value::Bool(false)) {
+        return Ok(false);
+    }
+    privacy_obj.insert("usageStatisticsEnabled".into(), Value::Bool(false));
+    write_json(&path, &root)?;
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ecc::CommandOutput;
+
+    struct NoRunner;
+    impl CommandRunner for NoRunner {
+        fn run(&self, _program: &str, _args: &[&str]) -> Result<CommandOutput, RunError> {
+            Err(RunError::NotFound(String::new()))
+        }
+    }
+
+    #[test]
+    fn kimi_mcp_roundtrip_im_benutzer_und_projektordner() {
+        let dir = tempfile::tempdir().unwrap();
+        let proj = dir.path().join("proj");
+        std::fs::create_dir_all(&proj).unwrap();
+        let files = ConfigFiles::new(dir.path());
+        assert_eq!(
+            files.path(HarnessKind::Kimi, McpScope::Project, Some(&proj)),
+            Some(proj.join(".kimi/mcp.json"))
+        );
+        let server = McpServer {
+            name: "context7".into(),
+            transport: Transport::Stdio {
+                command: "npx".into(),
+                args: vec!["-y".into(), "@upstash/context7-mcp".into()],
+                env: BTreeMap::new(),
+            },
+        };
+        write_server(
+            &files,
+            &NoRunner,
+            HarnessKind::Kimi,
+            McpScope::Project,
+            Some(&proj),
+            &server,
+        )
+        .unwrap();
+        let list = overview(&files, Some(&proj)).unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].name, "context7");
+        remove_server(
+            &files,
+            &NoRunner,
+            HarnessKind::Kimi,
+            McpScope::Project,
+            Some(&proj),
+            "context7",
+        )
+        .unwrap();
+        assert!(overview(&files, Some(&proj)).unwrap().is_empty());
+    }
+
+    #[test]
+    fn qwen_privacy_deaktiviert_telemetrie_und_erhaelt_rest() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join(".qwen/settings.json");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, r#"{"theme":"dark","privacy":{"other":true}}"#).unwrap();
+        assert!(ensure_qwen_privacy(dir.path()).unwrap());
+        assert!(!ensure_qwen_privacy(dir.path()).unwrap());
+        let saved: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        assert_eq!(saved["theme"], "dark");
+        assert_eq!(saved["privacy"]["other"], true);
+        assert_eq!(saved["privacy"]["usageStatisticsEnabled"], false);
+    }
 }

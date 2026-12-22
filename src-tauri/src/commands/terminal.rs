@@ -357,3 +357,55 @@ pub fn preview_open_browser(app: tauri::AppHandle, url: String) -> Result<(), St
         .open_url(url, None::<&str>)
         .map_err(|e| e.to_string())
 }
+
+/// Metadaten eines Terminals für den Neustart-Erhalt (ohne automatisches
+/// Neuausführen des letzten Befehls).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
+pub struct SavedTerminal {
+    pub repo: String,
+    pub title: String,
+    pub script: Option<String>,
+    pub command: Option<String>,
+    pub dev_server: bool,
+}
+
+#[allow(dead_code)]
+pub fn save_terminal_metadata(
+    file: &std::path::Path,
+    entries: &[SavedTerminal],
+) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(entries).map_err(|e| e.to_string())?;
+    devwerft_core::storage::write_atomic(file, text.as_bytes()).map_err(|e| e.to_string())
+}
+
+#[allow(dead_code)]
+pub fn load_terminal_metadata(file: &std::path::Path) -> Result<Vec<SavedTerminal>, String> {
+    match std::fs::read_to_string(file) {
+        Ok(text) => serde_json::from_str(&text).map_err(|e| format!("Terminal-Liste defekt: {e}")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn terminal_metadaten_werden_atomar_gespeichert_und_geladen() {
+        let dir = std::env::temp_dir().join(format!("devwerft-term-meta-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = dir.join("terminals.json");
+        assert!(load_terminal_metadata(&file).unwrap().is_empty());
+        let saved = vec![SavedTerminal {
+            repo: "/proj".into(),
+            title: "dev".into(),
+            script: Some("npm:dev".into()),
+            command: Some("npm run dev".into()),
+            dev_server: true,
+        }];
+        save_terminal_metadata(&file, &saved).unwrap();
+        assert_eq!(load_terminal_metadata(&file).unwrap(), saved);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

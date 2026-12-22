@@ -4,7 +4,7 @@ import { t } from "#lib/i18n/index.svelte";
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/terminal und
 // src-tauri/src/commands/terminal.rs (ADR-0020).
 
-export type ScriptSource = "npm" | "cargo" | "make";
+export type ScriptSource = "npm" | "cargo" | "make" | "just" | "task";
 
 export interface Script {
   id: string;
@@ -58,11 +58,13 @@ export const sourceLabel: Record<ScriptSource, string> = {
   npm: "package.json",
   cargo: "Cargo",
   make: "Makefile",
+  just: "Justfile",
+  task: "Taskfile",
 };
 
 /** Gruppiert Aufgaben nach Herkunft, in fester Reihenfolge. */
 export function groupScripts(scripts: Script[]): { source: ScriptSource; scripts: Script[] }[] {
-  return (["npm", "cargo", "make"] as const)
+  return (["npm", "cargo", "make", "just", "task"] as const)
     .map((source) => ({ source, scripts: scripts.filter((s) => s.source === source) }))
     .filter((g) => g.scripts.length > 0);
 }

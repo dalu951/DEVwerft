@@ -362,10 +362,9 @@ fn ungueltige_namen_und_fehlendes_projekt() {
     );
     // Kein Projekt: nur Benutzerebene in der Übersicht, kein Fehler.
     assert!(overview(&files, None).unwrap().is_empty());
-    assert!(
-        files
-            .path(HarnessKind::Kimi, McpScope::User, None)
-            .is_none()
+    assert_eq!(
+        files.path(HarnessKind::Kimi, McpScope::User, None),
+        Some(home.path().join(".kimi/mcp.json"))
     );
 }
 
