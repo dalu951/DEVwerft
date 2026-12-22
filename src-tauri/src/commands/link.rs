@@ -307,6 +307,7 @@ impl DesktopState for SessionFeed {
                     autonomy: Autonomy::Careful,
                     publish: false,
                     task: None,
+                    research: None,
                     issue: None,
                 },
             ),

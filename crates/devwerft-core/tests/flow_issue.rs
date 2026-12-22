@@ -213,6 +213,7 @@ fn verlauf_speichert_issue_und_liest_alte_eintraege() {
         autonomy: Autonomy::Careful,
         publish: true,
         task: None,
+        research: None,
         issue: Some(issue.clone()),
     };
     let record = FlowRecord::new("flow-42", &req, "#42: Suche", 100);

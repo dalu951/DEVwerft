@@ -57,10 +57,30 @@ pub struct FlowRequest {
     /// aus der Roadmap, und der Fortschritt wird dort festgehalten.
     #[serde(default)]
     pub task: Option<String>,
+    /// Ergebnis der vorgeschalteten Forschung (ADR-0030) als Kontext für
+    /// alle Schritte.
+    #[serde(default)]
+    pub research: Option<String>,
     /// Verknüpftes Issue (ADR-0032). Branch heißt `issue-<n>-<slug>`, der PR
     /// schließt es mit `Closes #<n>`.
     #[serde(default)]
     pub issue: Option<LinkedIssue>,
+}
+
+impl FlowRequest {
+    /// Ziel samt Forschungskontext. Die erste Zeile bleibt das Ziel, damit
+    /// Branch und Commit-Titel daraus entstehen.
+    pub fn goal_with_research(&self, goal: &str) -> String {
+        match self
+            .research
+            .as_deref()
+            .map(str::trim)
+            .filter(|r| !r.is_empty())
+        {
+            Some(research) => format!("{goal}\n\n<research>\n{research}\n</research>"),
+            None => goal.to_string(),
+        }
+    }
 }
 
 /// Die Schritte des Ablaufs in fester Reihenfolge.

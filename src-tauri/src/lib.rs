@@ -4,8 +4,8 @@ use tauri::Manager;
 
 use commands::{
     autopilot, care, ecc, evals, files, flow, forge, git, git_sync, history, hunks, ideas, learn,
-    link, mcp, models, parallel, project, projects, review, roadmap, security_watch, sessions,
-    setup, skills, terminal,
+    link, mcp, models, parallel, project, projects, research, review, roadmap, security_watch,
+    sessions, setup, skills, terminal,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -29,6 +29,7 @@ pub fn run() {
         .manage(security_watch::SecurityWatch::default())
         .manage(sessions::Sessions::new(std::sync::Arc::clone(&processes)))
         .manage(flow::Flows::default())
+        .manage(research::Researches::default())
         .manage(evals::Evals::default())
         .manage(std::sync::Arc::new(link::SessionFeed::new(processes)))
         .manage(link::Link::default())
@@ -83,6 +84,12 @@ pub fn run() {
             flow::flow_history_list,
             flow::flow_history_get,
             flow::flow_history_delete,
+            research::research_start,
+            research::research_stop,
+            research::research_plan,
+            research::ludmanager_status,
+            research::ludmanager_connect,
+            research::ludmanager_disconnect,
             flow::flow_open_issues,
             skills::skills_overview,
             skills::skills_detail,

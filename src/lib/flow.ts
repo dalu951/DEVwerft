@@ -23,6 +23,8 @@ export interface FlowRequest {
   publish: boolean;
   /** ID einer Roadmap-Aufgabe; dann kommen Ziel und Branch aus der Roadmap. */
   task: string | null;
+  /** Ergebnis der Forschung als Kontext für alle Schritte (ADR-0030). */
+  research?: string | null;
   /** Verknüpftes Issue (ADR-0032). */
   issue: LinkedIssue | null;
 }

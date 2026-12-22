@@ -15,6 +15,7 @@ pub mod learn;
 pub mod mcp;
 pub mod models;
 pub mod project;
+pub mod research;
 pub mod review;
 pub mod roadmap;
 pub mod terminal;

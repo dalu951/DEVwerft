@@ -463,6 +463,8 @@ fn run(
         Some(task) => task.brief().to_string(),
         None => request.goal.clone(),
     };
+    // Ergebnis der Forschung geht als Kontext in jeden Schritt (ADR-0030).
+    let goal = request.goal_with_research(&goal);
     let checker = SystemChecker::new(&root, SystemDirRunner);
     let mut agent = HarnessAgent::new(
         request.harness,

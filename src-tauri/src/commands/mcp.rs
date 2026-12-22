@@ -31,7 +31,7 @@ fn files(app: &AppHandle) -> Result<ConfigFiles, String> {
         .map_err(|err| err.to_string())
 }
 
-fn index_file(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn index_file(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
         .app_config_dir()
         .map(|dir| dir.join("mcp-secrets.json"))
