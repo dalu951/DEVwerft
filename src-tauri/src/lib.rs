@@ -228,6 +228,7 @@ pub fn run() {
             project::project_install_prerequisites,
             project::project_create,
             project::project_default_parent,
+            project::project_starters,
             projects::projects_list,
             projects::projects_add,
             projects::projects_activate,

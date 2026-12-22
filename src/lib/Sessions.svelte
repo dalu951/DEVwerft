@@ -19,6 +19,7 @@
   import ParallelAgents from "$lib/components/ParallelAgents.svelte";
   import AgentRequest from "$lib/components/AgentRequest.svelte";
   import type { ProjectView } from "$lib/projects.svelte";
+  import { prefs } from "$lib/prefs.svelte";
   import { pendingTask } from "$lib/pendingTask.svelte";
   import { pendingIssue } from "$lib/flowIssue.svelte";
   import {
@@ -56,7 +57,7 @@
 
   let harnesses = $state<HarnessInfo[] | null>(null);
   let harness = $state<HarnessKind | null>(null);
-  let autonomy = $state<Autonomy>("careful");
+  let autonomy = $state<Autonomy>(prefs.defaultAutonomy);
   let task = $state("");
   $effect(() => {
     const handedOff = pendingTask.take(workdir);
@@ -126,7 +127,11 @@
   async function loadHarnesses() {
     try {
       harnesses = await invoke<HarnessInfo[]>("harnesses");
-      harness ??= harnesses.find((h) => h.installed)?.kind ?? null;
+      const preferred =
+        prefs.defaultAgent && harnesses.some((h) => h.installed && h.kind === prefs.defaultAgent)
+          ? prefs.defaultAgent
+          : null;
+      harness ??= preferred ?? harnesses.find((h) => h.installed)?.kind ?? null;
     } catch (err) {
       error = String(err);
     }

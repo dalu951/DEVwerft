@@ -24,6 +24,7 @@
   import type { TriageItem } from "$lib/care";
   import type { Command } from "$lib/commands";
   import { LOCALES, i18n, t, tIn, type MessageKey } from "$lib/i18n/index.svelte";
+  import { theme, type ThemeMode } from "$lib/theme.svelte";
 
   // Bereiche, die auf dem gewählten Projekt arbeiten, und solche für alle Projekte.
   const projectSections = ["Übersicht", "Sitzungen", "Dateien", "Roadmap", "Ideen", "Git", "Repo-Pflege", "Gelernt"] as const;
@@ -122,6 +123,15 @@
       keywords: [tIn(other, "onboarding.restart")],
       run: () => onboarding.start(),
     });
+    for (const mode of (["system", "light", "dark"] as ThemeMode[]).filter((m) => m !== theme.mode)) {
+      commands.push({
+        id: `theme:${mode}`,
+        title: t("palette.theme", { theme: t(`setup.theme.${mode}`) }),
+        group: t("palette.group.settings"),
+        keywords: [tIn(other, "palette.theme", { theme: tIn(other, `setup.theme.${mode}`) }), mode],
+        run: () => theme.set(mode),
+      });
+    }
     for (const l of LOCALES.filter((l) => l !== i18n.locale)) {
       commands.push({
         id: `language:${l}`,
@@ -134,10 +144,15 @@
     return commands;
   }
 
-  // Neue Projekte werden aufgenommen, gewählt und in der Sitzungsansicht geöffnet.
+  // Neue Projekte werden aufgenommen, gewählt und in der gewünschten Ansicht geöffnet.
   async function startSession(path: string) {
     await workspace.add(path);
     active = "Sitzungen";
+  }
+
+  async function openCreatedSection(path: string, section: "Dateien" | "Roadmap") {
+    await workspace.add(path);
+    active = section;
   }
 
   function addCreated(path: string) {
@@ -220,7 +235,7 @@
         {/if}
       {/key}
     {:else if active === "Neues Projekt"}
-      <NewProject onStartSession={startSession} onCreated={addCreated} />
+      <NewProject onStartSession={startSession} onCreated={addCreated} onOpenSection={openCreatedSection} />
     {:else if active === "Einrichtung"}
       <Setup />
     {:else if active === "Skills"}
