@@ -86,6 +86,8 @@ pub fn run() {
             files::files_rename,
             files::files_delete,
             files::files_search,
+            files::files_replace,
+            files::files_read_image,
             git::git_open,
             git::git_status,
             git::git_diff,
