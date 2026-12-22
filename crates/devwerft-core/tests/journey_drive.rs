@@ -1,0 +1,472 @@
+//! Der Weg von der Idee zum Produkt, ohne Agent und Git (ADR-0039).
+
+use std::cell::Cell;
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use devwerft_core::ciwatch::FailedCheck;
+use devwerft_core::harness::HarnessKind;
+use devwerft_core::journey::{
+    Built, CARE_EVERY, Crew, Feature, Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney, Problem,
+    ProductPicture, Stage, Status, StuckTask, TaskRef, Trouble, WaitReason, drive, should_run,
+};
+
+const NOW: i64 = 1_000_000;
+
+fn picture() -> ProductPicture {
+    ProductPicture {
+        title: "Rezeptbuch".into(),
+        summary: "Sammelt Rezepte.".into(),
+        features: vec![Feature {
+            title: "Anlegen".into(),
+            detail: String::new(),
+        }],
+        ..ProductPicture::default()
+    }
+}
+
+fn journey(trust: bool) -> Journey {
+    Journey::new(
+        NewJourney {
+            project: "/p".into(),
+            name: "Rezepte".into(),
+            idea: "Rezeptbuch".into(),
+            harness: HarnessKind::Claude,
+            language: "de".into(),
+            trust,
+            hooks: false,
+        },
+        "main",
+        NOW,
+    )
+}
+
+/// Eine Mannschaft nach Drehbuch. Ohne Vorgabe gelingt alles.
+#[derive(Default)]
+struct Script {
+    calls: Vec<String>,
+    tasks: VecDeque<TaskRef>,
+    parked: Vec<StuckTask>,
+    build: VecDeque<Result<(), Trouble>>,
+    inspect: VecDeque<Vec<Problem>>,
+    repair: VecDeque<Result<(), Trouble>>,
+    plan: VecDeque<Result<usize, Trouble>>,
+    polish: usize,
+    update: VecDeque<Result<bool, Trouble>>,
+    budget: Option<String>,
+    settle: Option<Trouble>,
+    commits: u32,
+    planned: u32,
+}
+
+impl Script {
+    fn commit(&mut self, summary: &str) -> Built {
+        self.commits += 1;
+        Built {
+            commit: format!("c{}", self.commits),
+            summary: summary.into(),
+        }
+    }
+
+    fn enqueue(&mut self, count: usize) {
+        for _ in 0..count {
+            self.planned += 1;
+            self.tasks.push_back(TaskRef {
+                id: format!("T-{}", self.planned),
+                title: format!("Aufgabe {}", self.planned),
+            });
+        }
+    }
+
+    fn count(&self, name: &str) -> usize {
+        self.calls.iter().filter(|c| c.starts_with(name)).count()
+    }
+}
+
+impl Crew for Script {
+    fn allowance(&mut self) -> Result<(), Trouble> {
+        self.budget
+            .clone()
+            .map_or(Ok(()), |b| Err(Trouble::Budget(b)))
+    }
+    fn settle(&mut self, _: &Journey) -> Result<bool, Trouble> {
+        self.settle.clone().map_or(Ok(false), Err)
+    }
+    fn picture(&mut self, _: &Journey) -> Result<ProductPicture, Trouble> {
+        self.calls.push("picture".into());
+        Ok(picture())
+    }
+    fn plan(&mut self, _: &Journey, wish: Option<&str>) -> Result<usize, Trouble> {
+        self.calls.push(format!("plan {}", wish.unwrap_or("-")));
+        let count = self.plan.pop_front().unwrap_or(Ok(2))?;
+        self.enqueue(count);
+        Ok(count)
+    }
+    fn next_task(&mut self) -> Result<Option<TaskRef>, Trouble> {
+        Ok(self.tasks.front().cloned())
+    }
+    fn build(&mut self, _: &Journey, task: &TaskRef, hint: Option<&str>) -> Result<Built, Trouble> {
+        self.calls
+            .push(format!("build {} {}", task.id, hint.unwrap_or("-")));
+        self.build.pop_front().unwrap_or(Ok(()))?;
+        self.tasks.pop_front();
+        Ok(self.commit(&task.title))
+    }
+    fn park(&mut self, task: &TaskRef, reason: &str) -> Result<(), Trouble> {
+        self.calls.push(format!("park {}", task.id));
+        self.tasks.pop_front();
+        self.parked.push(StuckTask {
+            id: task.id.clone(),
+            title: task.title.clone(),
+            reason: reason.into(),
+        });
+        Ok(())
+    }
+    fn parked(&mut self) -> Result<Vec<StuckTask>, Trouble> {
+        Ok(self.parked.clone())
+    }
+    fn inspect(&mut self) -> Result<Vec<Problem>, Trouble> {
+        self.calls.push("inspect".into());
+        Ok(self.inspect.pop_front().unwrap_or_default())
+    }
+    fn repair(&mut self, _: &Journey, problems: &[FailedCheck]) -> Result<Built, Trouble> {
+        self.calls.push(format!("repair {}", problems[0].name));
+        self.repair.pop_front().unwrap_or(Ok(()))?;
+        Ok(self.commit("repariert"))
+    }
+    fn polish(&mut self, _: &Journey) -> Result<usize, Trouble> {
+        self.calls.push("polish".into());
+        let count = self.polish;
+        self.enqueue(count);
+        Ok(count)
+    }
+    fn update(&mut self, _: &Journey) -> Result<Option<Built>, Trouble> {
+        self.calls.push("update".into());
+        match self.update.pop_front().unwrap_or(Ok(false))? {
+            true => Ok(Some(self.commit("Bausteine aktualisiert"))),
+            false => Ok(None),
+        }
+    }
+}
+
+fn run(journey: &mut Journey, crew: &mut Script) {
+    run_at(journey, crew, NOW);
+}
+
+fn run_at(journey: &mut Journey, crew: &mut Script, now: i64) {
+    let cancel = AtomicBool::new(false);
+    drive(journey, crew, &cancel, &|| now, &mut |j| {
+        let inbox = std::mem::take(&mut j.inbox);
+        j.wishes.extend(inbox);
+    });
+}
+
+fn kinds(journey: &Journey) -> Vec<LogKind> {
+    journey.log.iter().rev().map(|e| e.kind).collect()
+}
+
+#[test]
+fn von_der_idee_bis_zum_fertigen_produkt_mit_einem_einzigen_halt() {
+    let mut j = journey(false);
+    let mut crew = Script::default();
+    run(&mut j, &mut crew);
+    assert_eq!(j.stage, Stage::Confirm);
+    assert_eq!(j.needs(), Some(&Need::Confirm));
+    assert_eq!(crew.calls, ["picture"]);
+    assert!(!should_run(&j, NOW + CARE_EVERY));
+
+    j.confirm(picture(), NOW);
+    run(&mut j, &mut crew);
+    assert_eq!(
+        crew.calls,
+        [
+            "picture",
+            "plan -",
+            "build T-1 -",
+            "build T-2 -",
+            "inspect",
+            "polish"
+        ]
+    );
+    assert_eq!((j.stage, &j.status), (Stage::Live, &Status::Idle));
+    assert!(j.released && j.polished);
+    assert_eq!(j.savepoints.len(), 2);
+    assert_eq!(j.savepoints[0].commit, "c2");
+    assert_eq!(
+        kinds(&j),
+        [
+            LogKind::Started,
+            LogKind::PictureReady,
+            LogKind::Confirmed,
+            LogKind::Planned,
+            LogKind::TaskDone,
+            LogKind::TaskDone,
+            LogKind::Finished,
+        ]
+    );
+}
+
+#[test]
+fn mit_vertrauen_ganz_ohne_halt_und_feinschliff_nur_einmal() {
+    let mut j = journey(true);
+    let mut crew = Script {
+        polish: 1,
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    assert_eq!(j.stage, Stage::Live);
+    assert_eq!(crew.count("build"), 3);
+    assert_eq!(crew.count("polish"), 1);
+    assert_eq!(crew.count("inspect"), 2);
+}
+
+#[test]
+fn gescheiterte_aufgabe_bekommt_den_grund_mit_und_haelt_andere_nicht_auf() {
+    let mut j = journey(true);
+    let fail = || Err(Trouble::Failed("Tests rot".into()));
+    let mut crew = Script {
+        build: VecDeque::from([fail(), fail(), fail()]),
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    let builds: Vec<&String> = crew
+        .calls
+        .iter()
+        .filter(|c| c.starts_with("build"))
+        .collect();
+    assert_eq!(builds.len(), MAX_ATTEMPTS as usize + 1);
+    assert_eq!(builds[0], "build T-1 -");
+    assert!(builds[1].contains("Tests rot"));
+    assert_eq!(builds[3], "build T-2 -");
+    let Some(Need::Stuck { tasks }) = j.needs() else {
+        panic!("{:?}", j.status)
+    };
+    assert_eq!(tasks[0].id, "T-1");
+
+    // Der Mensch gibt einen Hinweis, danach läuft es bis zum Ende.
+    crew.parked.clear();
+    crew.tasks.push_back(TaskRef {
+        id: "T-1".into(),
+        title: "Aufgabe 1".into(),
+    });
+    j.retry(&["T-1".into()], "Nimm die Farbe Blau");
+    run(&mut j, &mut crew);
+    assert!(crew.calls.iter().any(|c| c.contains("Nimm die Farbe Blau")));
+    assert_eq!(j.stage, Stage::Live);
+}
+
+#[test]
+fn nutzungsgrenze_wartet_immer_laenger_und_macht_von_selbst_weiter() {
+    let mut j = journey(true);
+    let limit = || Err(Trouble::Limit("usage limit".into()));
+    let mut crew = Script {
+        build: VecDeque::from([limit(), limit()]),
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    let Status::Waiting { until, reason } = j.status else {
+        panic!("{:?}", j.status)
+    };
+    assert_eq!((until, reason), (NOW + 300, WaitReason::Limit));
+    assert!(!should_run(&j, until - 1));
+    assert!(should_run(&j, until));
+    run_at(&mut j, &mut crew, until);
+    assert!(matches!(j.status, Status::Waiting { until: u, .. } if u == until + 900));
+    run_at(&mut j, &mut crew, until + 900);
+    assert_eq!(j.stage, Stage::Live);
+    assert_eq!(j.waits, 0);
+    // Warten zählt nicht als Fehlversuch und steht nur einmal im Verlauf.
+    assert_eq!(
+        kinds(&j).iter().filter(|k| **k == LogKind::Waiting).count(),
+        1
+    );
+    assert_eq!(crew.count("park"), 0);
+}
+
+#[test]
+fn was_nur_der_mensch_loesen_kann_wird_gesagt() {
+    let cases: [(Script, fn(&Need) -> bool); 4] = [
+        (
+            Script {
+                budget: Some("aufgebraucht".into()),
+                ..Script::default()
+            },
+            |n| matches!(n, Need::Budget { .. }),
+        ),
+        (
+            Script {
+                plan: VecDeque::from([Err(Trouble::Agent("not logged in".into()))]),
+                ..Script::default()
+            },
+            |n| matches!(n, Need::Agent { .. }),
+        ),
+        (
+            Script {
+                settle: Some(Trouble::Secrets(vec![".env".into()])),
+                ..Script::default()
+            },
+            |n| matches!(n, Need::Secrets { files } if files[0] == ".env"),
+        ),
+        (
+            Script {
+                plan: (0..3)
+                    .map(|_| Err(Trouble::Failed("unlesbar".into())))
+                    .collect(),
+                ..Script::default()
+            },
+            |n| matches!(n, Need::Problem { message } if message == "unlesbar"),
+        ),
+    ];
+    for (mut crew, expected) in cases {
+        let mut j = journey(true);
+        run(&mut j, &mut crew);
+        assert!(expected(j.needs().expect("braucht den Menschen")));
+        assert!(!should_run(&j, i64::MAX));
+    }
+}
+
+#[test]
+fn netzfehler_wartet_kurz() {
+    let mut j = journey(true);
+    let mut crew = Script {
+        plan: VecDeque::from([Err(Trouble::Network("weg".into()))]),
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    assert_eq!(
+        j.status,
+        Status::Waiting {
+            until: NOW + 60,
+            reason: WaitReason::Network
+        }
+    );
+}
+
+#[test]
+fn anhalten_und_fortsetzen() {
+    let mut j = journey(true);
+    let mut crew = Script::default();
+    let cancel = AtomicBool::new(false);
+    let syncs = Cell::new(0);
+    drive(&mut j, &mut crew, &cancel, &|| NOW, &mut |_| {
+        syncs.set(syncs.get() + 1);
+        if syncs.get() == 3 {
+            cancel.store(true, Ordering::Relaxed);
+        }
+    });
+    assert_eq!(j.status, Status::Paused);
+    assert_eq!(j.stage, Stage::Build);
+    assert!(!should_run(&j, i64::MAX));
+    j.resume();
+    run(&mut j, &mut crew);
+    assert_eq!(j.stage, Stage::Live);
+    assert_eq!(crew.count("picture"), 1);
+}
+
+#[test]
+fn endkontrolle_repariert_und_fragt_erst_nach_drei_versuchen() {
+    let red = || vec![Problem::blocking("Tests", "kaputt")];
+    let mut j = journey(true);
+    let mut crew = Script {
+        inspect: VecDeque::from([red(), red()]),
+        repair: VecDeque::from([Err(Trouble::Failed("x".into())), Ok(())]),
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    assert_eq!(j.stage, Stage::Live);
+    assert_eq!(crew.count("repair"), 2);
+
+    let mut j = journey(true);
+    let mut crew = Script {
+        inspect: (0..10).map(|_| red()).collect(),
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    assert_eq!(crew.count("repair"), MAX_ATTEMPTS as usize);
+    assert!(matches!(j.needs(), Some(Need::Problem { message }) if message == "Tests"));
+    assert_eq!(j.stage, Stage::Check);
+}
+
+#[test]
+fn unloesbare_schwachstelle_haelt_nicht_auf_wird_aber_genannt() {
+    let hole = || {
+        let mut p = Problem::blocking("Sicherheitslücke in x", "alt");
+        p.blocking = false;
+        vec![p]
+    };
+    let mut j = journey(true);
+    let mut crew = Script {
+        inspect: (0..20).map(|_| hole()).collect(),
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    assert_eq!(j.stage, Stage::Live);
+    assert_eq!(j.known, ["Sicherheitslücke in x"]);
+    assert!(kinds(&j).contains(&LogKind::OpenIssue));
+    // Die nächste Pflege verbrennt dafür keine neuen Versuche.
+    run_at(&mut j, &mut crew, NOW + CARE_EVERY);
+    assert_eq!(crew.count("repair"), MAX_ATTEMPTS as usize);
+    // Ist sie weg, wird sie auch vergessen.
+    crew.inspect.clear();
+    run_at(&mut j, &mut crew, NOW + 2 * CARE_EVERY);
+    assert!(j.known.is_empty());
+}
+
+#[test]
+fn wunsch_nach_dem_fertigwerden_wird_gebaut() {
+    let mut j = journey(true);
+    let mut crew = Script::default();
+    run(&mut j, &mut crew);
+    j.inbox.push("Dunkler Modus".into());
+    assert!(should_run(&j, NOW));
+    crew.plan.push_back(Ok(1));
+    run(&mut j, &mut crew);
+    assert!(crew.calls.contains(&"plan Dunkler Modus".to_string()));
+    assert_eq!(j.stage, Stage::Live);
+    assert!(j.wishes.is_empty());
+    // Ein kleiner Wunsch braucht keinen neuen Feinschliff.
+    assert_eq!(crew.count("polish"), 1);
+
+    j.inbox.push("Mehrere Nutzer".into());
+    crew.plan.push_back(Ok(5));
+    run(&mut j, &mut crew);
+    assert_eq!(crew.count("polish"), 2);
+}
+
+#[test]
+fn ein_gescheiterter_wunsch_bleibt_erhalten() {
+    let mut j = journey(true);
+    let mut crew = Script::default();
+    run(&mut j, &mut crew);
+    j.wishes.push("Suche".into());
+    crew.plan = VecDeque::from([Err(Trouble::Limit("usage limit".into()))]);
+    run(&mut j, &mut crew);
+    assert_eq!(j.wishes, ["Suche"]);
+}
+
+#[test]
+fn taegliche_pflege_ohne_verlauf_vollzuschreiben() {
+    let mut j = journey(true);
+    let mut crew = Script::default();
+    run(&mut j, &mut crew);
+    assert!(!should_run(&j, NOW + CARE_EVERY - 1));
+    assert!(should_run(&j, NOW + CARE_EVERY));
+
+    crew.update.push_back(Ok(true));
+    run_at(&mut j, &mut crew, NOW + CARE_EVERY);
+    assert_eq!(j.savepoints[0].label, "Bausteine aktualisiert");
+    for day in 2..5 {
+        run_at(&mut j, &mut crew, NOW + day * CARE_EVERY);
+    }
+    assert_eq!(crew.count("update"), 4);
+    assert_eq!(
+        kinds(&j).iter().filter(|k| **k == LogKind::CareOk).count(),
+        1
+    );
+    // Ein schädliches Update wird nicht übernommen, das Produkt bleibt gesund.
+    crew.update.push_back(Err(Trouble::Failed("Tests".into())));
+    run_at(&mut j, &mut crew, NOW + 5 * CARE_EVERY);
+    assert!(kinds(&j).contains(&LogKind::CareSkipped));
+    assert_eq!((j.stage, &j.status), (Stage::Live, &Status::Idle));
+    assert_eq!(crew.count("polish"), 1);
+}

@@ -1,0 +1,238 @@
+//! Das Produktbild: was der Agent aus der Idee verstanden hat, in einfacher
+//! Sprache. Der Mensch bestätigt es einmal, danach ist es die Grundlage für
+//! Plan und Bau.
+
+use serde::{Deserialize, Serialize};
+
+use crate::research::report::{fenced_blocks, first_object};
+
+const MAX_QUESTIONS: usize = 3;
+const MAX_FEATURES: usize = 12;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Feature {
+    pub title: String,
+    #[serde(default)]
+    pub detail: String,
+}
+
+/// Eine Frage mit fertiger Empfehlung. Wer nichts wählt, bekommt sie.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Question {
+    pub question: String,
+    #[serde(default)]
+    pub options: Vec<String>,
+    /// Index der Empfehlung in `options`.
+    #[serde(default)]
+    pub recommended: usize,
+    #[serde(default)]
+    pub answer: Option<String>,
+}
+
+impl Question {
+    pub fn decided(&self) -> Option<&str> {
+        self.answer
+            .as_deref()
+            .map(str::trim)
+            .filter(|a| !a.is_empty())
+            .or_else(|| self.options.get(self.recommended).map(String::as_str))
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProductPicture {
+    pub title: String,
+    pub summary: String,
+    #[serde(default)]
+    pub audience: String,
+    #[serde(default)]
+    pub features: Vec<Feature>,
+    /// Bewusst nicht in der ersten Fassung.
+    #[serde(default)]
+    pub later: Vec<String>,
+    /// Womit gebaut wird und warum, in einem verständlichen Satz.
+    #[serde(default)]
+    pub technology: String,
+    #[serde(default)]
+    pub questions: Vec<Question>,
+}
+
+impl ProductPicture {
+    fn tidy(mut self) -> Self {
+        self.features.retain(|f| !f.title.trim().is_empty());
+        self.features.truncate(MAX_FEATURES);
+        self.questions
+            .retain(|q| !q.question.trim().is_empty() && !q.options.is_empty());
+        self.questions.truncate(MAX_QUESTIONS);
+        for q in &mut self.questions {
+            if q.recommended >= q.options.len() {
+                q.recommended = 0;
+            }
+            q.answer = None;
+        }
+        self
+    }
+
+    /// Das Ziel für Planung und Bau, englisch gerahmt wie alle Aufträge.
+    pub fn brief(&self, idea: &str) -> String {
+        let mut text = format!(
+            "{}\n\n{}\n\nThe user's own words:\n{}\n",
+            self.title.trim(),
+            self.summary.trim(),
+            idea.trim()
+        );
+        if !self.audience.trim().is_empty() {
+            text.push_str(&format!("\nFor: {}\n", self.audience.trim()));
+        }
+        if !self.features.is_empty() {
+            text.push_str("\nThe first version contains exactly these features:\n");
+            for f in &self.features {
+                text.push_str(&format!("- {}", f.title.trim()));
+                if !f.detail.trim().is_empty() {
+                    text.push_str(&format!(": {}", f.detail.trim()));
+                }
+                text.push('\n');
+            }
+        }
+        if !self.technology.trim().is_empty() {
+            text.push_str(&format!("\nTechnology: {}\n", self.technology.trim()));
+        }
+        let decided: Vec<String> = self
+            .questions
+            .iter()
+            .filter_map(|q| Some(format!("- {} {}\n", q.question.trim(), q.decided()?)))
+            .collect();
+        if !decided.is_empty() {
+            text.push_str("\nDecisions:\n");
+            text.push_str(&decided.concat());
+        }
+        if !self.later.is_empty() {
+            text.push_str(&format!(
+                "\nNot in the first version: {}\n",
+                self.later.join(", ")
+            ));
+        }
+        text
+    }
+}
+
+/// Liest das Bild aus der Antwort des Agenten.
+pub fn parse_picture(text: &str) -> Result<ProductPicture, String> {
+    let mut reason = "no JSON object found".to_string();
+    for candidate in fenced_blocks(text).into_iter().chain(first_object(text)) {
+        match serde_json::from_str::<ProductPicture>(&candidate) {
+            Ok(p) if p.title.trim().is_empty() || p.summary.trim().is_empty() => {
+                reason = "title or summary is empty".into();
+            }
+            Ok(p) => {
+                let p = p.tidy();
+                if p.features.is_empty() {
+                    reason = "features is empty".into();
+                } else {
+                    return Ok(p);
+                }
+            }
+            Err(err) => reason = err.to_string(),
+        }
+    }
+    Err(reason)
+}
+
+pub(super) fn language_name(code: &str) -> &'static str {
+    if code == "en" { "English" } else { "German" }
+}
+
+const SCHEMA: &str = r#"
+Reply with a single JSON object in a ```json block:
+{
+  "title": "short product name",
+  "summary": "2-3 sentences: what it is and what it does for the user",
+  "audience": "who uses it",
+  "features": [{"title": "what the user can do", "detail": "one sentence"}],
+  "later": ["things you deliberately leave out of the first version"],
+  "technology": "one plain sentence: what it is built with and why that is a good fit",
+  "questions": [{"question": "...", "options": ["...", "..."], "recommended": 0}]
+}"#;
+
+pub(super) fn prompt(idea: &str, language: &str, tools: &[String]) -> String {
+    let tools = if tools.is_empty() {
+        "none besides Git".to_string()
+    } else {
+        tools.join(", ")
+    };
+    format!(
+        "A person without any programming knowledge describes what they want to have. Work out \
+         what product they mean. Do not edit files and do not run commands. If the repository \
+         already contains software, read it first and describe how it should develop.\n\
+         <idea>\n{idea}\n</idea>\n\n\
+         Rules:\n\
+         - Write every text in {language}, in plain everyday words without any technical jargon.\n\
+         - Keep the first version small but genuinely useful: 3 to 7 features.\n\
+         - Decide technical matters yourself. Prefer mature, simple technology with few \
+           dependencies that can be built and tested with the tools installed on this computer: \
+           {tools}. A web page or web app is the right default when nothing else is asked for.\n\
+         - Plan for security and privacy from the start: collect no data that is not needed.\n\
+         - Ask at most 3 questions, only when the answer really changes the product, never about \
+           technology. Every question has 2 to 4 options, and you recommend one.\n{SCHEMA}",
+        language = language_name(language)
+    )
+}
+
+pub(super) fn format_prompt(reason: &str) -> String {
+    format!(
+        "Devwerft could not read your answer ({reason}). Reply again with ONLY the JSON object in \
+         a ```json block, exactly in this schema, nothing else.\n{SCHEMA}"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ANSWER: &str = r#"Gern!
+```json
+{"title":"Rezeptbuch","summary":"Sammelt Rezepte.","audience":"Familie",
+ "features":[{"title":"Rezepte anlegen"},{"title":"  "}],
+ "later":["Einkaufsliste"],"technology":"Webseite",
+ "questions":[{"question":"Nur für dich?","options":["Ja","Nein"],"recommended":7,"answer":"x"},
+              {"question":"Leer","options":[]}]}
+```"#;
+
+    #[test]
+    fn liest_und_bereinigt_das_bild() {
+        let p = parse_picture(ANSWER).unwrap();
+        assert_eq!(p.features.len(), 1);
+        assert_eq!(p.questions.len(), 1);
+        assert_eq!(p.questions[0].decided(), Some("Ja"));
+        assert!(p.questions[0].answer.is_none());
+    }
+
+    #[test]
+    fn unvollstaendige_antworten_werden_begruendet_abgelehnt() {
+        assert!(parse_picture("Klar, mache ich").is_err());
+        let err = parse_picture(r#"{"title":"","summary":"x"}"#).unwrap_err();
+        assert!(err.contains("title"));
+        let err = parse_picture(r#"{"title":"A","summary":"x"}"#).unwrap_err();
+        assert!(err.contains("features"));
+    }
+
+    #[test]
+    fn auftrag_nennt_entscheidungen_und_grenzen() {
+        let mut p = parse_picture(ANSWER).unwrap();
+        p.questions[0].answer = Some("Nein".into());
+        let brief = p.brief("ein Rezeptbuch");
+        assert!(brief.starts_with("Rezeptbuch\n"));
+        assert!(brief.contains("- Nur für dich? Nein"));
+        assert!(brief.contains("Not in the first version: Einkaufsliste"));
+        assert!(brief.contains("ein Rezeptbuch"));
+    }
+
+    #[test]
+    fn frage_nennt_sprache_und_werkzeuge() {
+        let text = prompt("Idee", "en", &["Node.js".into()]);
+        assert!(text.contains("in English"));
+        assert!(text.contains("Node.js"));
+        assert!(prompt("Idee", "de", &[]).contains("none besides Git"));
+        assert!(format_prompt("kaputt").contains("kaputt"));
+    }
+}

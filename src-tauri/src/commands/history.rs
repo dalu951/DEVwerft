@@ -3,10 +3,11 @@
 
 use std::path::{Path, PathBuf};
 
+use chrono::Datelike;
 use devwerft_core::harness::{HarnessKind, Tokens};
 use devwerft_core::history::{
-    BudgetConfig, BudgetStore, HistoryStore, SessionRecord, SessionSummary, UsageEntry,
-    UsageLedger, UsageSummary,
+    BudgetConfig, BudgetLevel, BudgetStore, HistoryStore, SessionRecord, SessionSummary,
+    UsageEntry, UsageLedger, UsageSummary, evaluate_budget,
 };
 use tauri::{AppHandle, Manager, State};
 
@@ -60,6 +61,41 @@ pub fn record_usage(
     };
     if let Err(err) = UsageLedger::new(ledger).record(&entry) {
         eprintln!("Verbrauch nicht gespeichert: {err}");
+    }
+}
+
+/// Fehler, wenn das eingestellte Monatsbudget (gesamt oder für dieses Projekt)
+/// aufgebraucht ist. Arbeit ohne Aufsicht hält sich strikt daran.
+pub fn within_budget(app: &AppHandle, project: &Path) -> Result<(), String> {
+    let config = BudgetStore::new(&budget_file(app)?)
+        .load()
+        .map_err(|e| e.to_string())?;
+    let today = chrono::Local::now();
+    let month = today
+        .date_naive()
+        .with_day(1)
+        .and_then(|d| d.and_hms_opt(0, 0, 0))
+        .and_then(|t| t.and_local_timezone(chrono::Local).earliest())
+        .map(|t| t.timestamp());
+    let ledger = UsageLedger::new(&usage_file(app)?);
+    let used_up = |limit: Option<f64>, scope: Option<&Path>| {
+        limit
+            .and_then(|limit| {
+                let spent = ledger.summary(month, scope).total.cost_usd;
+                evaluate_budget(spent, limit, config.warn_percent)
+            })
+            .filter(|status| status.level == BudgetLevel::Exceeded)
+    };
+    let own = config
+        .per_project_usd
+        .get(project.to_string_lossy().as_ref())
+        .copied();
+    match used_up(config.monthly_usd, None).or_else(|| used_up(own, Some(project))) {
+        Some(status) => Err(format!(
+            "{:.2} $ / {:.2} $",
+            status.spent_usd, status.limit_usd
+        )),
+        None => Ok(()),
     }
 }
 

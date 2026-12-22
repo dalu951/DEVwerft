@@ -11,6 +11,7 @@ pub mod git;
 pub mod harness;
 pub mod history;
 pub mod ideas;
+pub mod journey;
 pub mod learn;
 pub mod mcp;
 pub mod models;

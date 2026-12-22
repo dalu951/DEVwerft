@@ -77,6 +77,11 @@ fn load(app: &AppHandle) -> Result<AutopilotState, String> {
     store(app)?.load().map_err(|e| e.to_string())
 }
 
+/// Hat der Mensch die selbstständige Pflege insgesamt angehalten?
+pub fn paused(app: &AppHandle) -> bool {
+    load(app).is_ok_and(|state| state.paused)
+}
+
 /// Anzeigename aus der Projektliste, sonst der Ordnername.
 fn project_name(app: &AppHandle, path: &str) -> String {
     registry(app)
@@ -598,7 +603,8 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
     };
     let app = window.app_handle();
     let Ok(state) = load(app) else { return };
-    if !(state.background && state.any_enabled()) || app.try_state::<TrayMenu>().is_none() {
+    let busy = state.any_enabled() || super::journey::cares(app);
+    if !(state.background && busy) || app.try_state::<TrayMenu>().is_none() {
         return;
     }
     api.prevent_close();
@@ -614,7 +620,7 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
             .notification()
             .builder()
             .title("DEVwerft läuft im Hintergrund weiter")
-            .body("Der Autopilot pflegt deine Projekte nach Zeitplan. Beenden über das Symbol im Infobereich.")
+            .body("Deine Projekte werden weiter gebaut und gepflegt. Beenden über das Symbol im Infobereich.")
             .show();
     }
 }

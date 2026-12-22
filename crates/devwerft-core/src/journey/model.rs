@@ -1,0 +1,321 @@
+//! Der gespeicherte Stand eines Wegs. Texte für Menschen stehen hier nur als
+//! Schlüssel ([`LogKind`]) mit Einzelheit, damit die Oberfläche sie übersetzt.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+use super::picture::ProductPicture;
+use crate::harness::HarnessKind;
+
+const MAX_LOG: usize = 200;
+const MAX_SAVEPOINTS: usize = 50;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Stage {
+    /// Die Idee verstehen und als Produktbild beschreiben.
+    Picture,
+    /// Der Mensch bestätigt das Bild. Einziger geplanter Halt.
+    Confirm,
+    Plan,
+    Build,
+    /// Endkontrolle: Prüfungen, Sicherheit, Feinschliff.
+    Check,
+    /// Fertig und in laufender Pflege.
+    Live,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum WaitReason {
+    /// Nutzungsgrenze des Modells erreicht.
+    Limit,
+    /// Netz oder Dienst nicht erreichbar.
+    Network,
+}
+
+/// Eine Aufgabe, an der der Agent mehrfach gescheitert ist.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StuckTask {
+    pub id: String,
+    pub title: String,
+    pub reason: String,
+}
+
+/// Wofür der Mensch gebraucht wird.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "need", rename_all = "kebab-case")]
+pub enum Need {
+    Confirm,
+    Stuck {
+        tasks: Vec<StuckTask>,
+    },
+    /// Der Agent fehlt oder ist nicht angemeldet.
+    Agent {
+        message: String,
+    },
+    /// Das eigene Budget ist aufgebraucht.
+    Budget {
+        message: String,
+    },
+    /// In eigenen Änderungen stehen Zugangsdaten; nichts wird gesichert.
+    Secrets {
+        files: Vec<String>,
+    },
+    Problem {
+        message: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "kebab-case")]
+pub enum Status {
+    Working,
+    Paused,
+    /// Geht von selbst weiter, sobald `until` (Unix-Zeit) erreicht ist.
+    Waiting {
+        until: i64,
+        reason: WaitReason,
+    },
+    NeedsYou {
+        #[serde(flatten)]
+        need: Need,
+    },
+    /// Nichts zu tun, die Pflege meldet sich nach Plan.
+    Idle,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LogKind {
+    Started,
+    PictureReady,
+    Confirmed,
+    Planned,
+    WishPlanned,
+    TaskDone,
+    TaskRetry,
+    TaskStuck,
+    TaskSkipped,
+    Polishing,
+    Repaired,
+    Finished,
+    CareUpdated,
+    CareOk,
+    CareSkipped,
+    /// Bleibt vorerst offen, weil es noch keine Lösung gibt.
+    OpenIssue,
+    Waiting,
+    Paused,
+    Restored,
+    OwnChangesSaved,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LogEntry {
+    pub at: i64,
+    pub kind: LogKind,
+    #[serde(default)]
+    pub detail: String,
+}
+
+/// Ein geprüfter Stand, zu dem man jederzeit zurückkann.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Savepoint {
+    pub commit: String,
+    pub label: String,
+    pub at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TaskRef {
+    pub id: String,
+    pub title: String,
+}
+
+/// Was der Mensch am Anfang angibt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewJourney {
+    pub project: PathBuf,
+    pub name: String,
+    pub idea: String,
+    pub harness: HarnessKind,
+    /// Sprache der Oberfläche (`de` oder `en`).
+    pub language: String,
+    /// Ohne Halt beim Produktbild gleich weiterbauen.
+    #[serde(default)]
+    pub trust: bool,
+    /// Zustimmung zu Prüfungen im Hintergrund bei der Agenten-Einrichtung.
+    #[serde(default)]
+    pub hooks: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Journey {
+    pub project: PathBuf,
+    pub name: String,
+    pub idea: String,
+    pub harness: HarnessKind,
+    pub language: String,
+    #[serde(default)]
+    pub trust: bool,
+    #[serde(default)]
+    pub hooks: bool,
+    /// Der Branch, auf dem nur Geprüftes landet.
+    pub base: String,
+    pub stage: Stage,
+    pub status: Status,
+    #[serde(default)]
+    pub picture: Option<ProductPicture>,
+    /// Wünsche, die noch eingeplant werden.
+    #[serde(default)]
+    pub wishes: Vec<String>,
+    /// Eingang für neue Wünsche. Nur die Befehle schreiben hier hinein, der
+    /// laufende Weg leert ihn beim Speichern (siehe [`super::JourneyStore::sync`]).
+    #[serde(default)]
+    pub inbox: Vec<String>,
+    /// Fehlversuche je Aufgabe und der letzte Grund.
+    #[serde(default)]
+    pub attempts: BTreeMap<String, u32>,
+    #[serde(default)]
+    pub hints: BTreeMap<String, String>,
+    /// Wartezeiten in Folge, bestimmt den Abstand bis zum nächsten Versuch.
+    #[serde(default)]
+    pub waits: u32,
+    /// Fehlschläge des aktuellen Schritts (außer einzelner Aufgaben).
+    #[serde(default)]
+    pub failures: u32,
+    #[serde(default)]
+    pub repairs: u32,
+    /// Der Feinschliff für diese Fassung ist gelaufen.
+    #[serde(default)]
+    pub polished: bool,
+    /// Die erste Fassung war schon einmal fertig.
+    #[serde(default)]
+    pub released: bool,
+    /// Offene Punkte, die der Agent nicht beheben konnte.
+    #[serde(default)]
+    pub known: Vec<String>,
+    #[serde(default)]
+    pub last_care: i64,
+    /// Neuester Eintrag zuerst.
+    #[serde(default)]
+    pub log: Vec<LogEntry>,
+    #[serde(default)]
+    pub savepoints: Vec<Savepoint>,
+    pub created: i64,
+}
+
+impl Journey {
+    pub fn new(new: NewJourney, base: &str, now: i64) -> Self {
+        let mut journey = Self {
+            project: new.project,
+            name: new.name.trim().to_string(),
+            idea: new.idea.trim().to_string(),
+            harness: new.harness,
+            language: new.language,
+            trust: new.trust,
+            hooks: new.hooks,
+            base: base.to_string(),
+            stage: Stage::Picture,
+            status: Status::Working,
+            picture: None,
+            wishes: Vec::new(),
+            inbox: Vec::new(),
+            attempts: BTreeMap::new(),
+            hints: BTreeMap::new(),
+            waits: 0,
+            failures: 0,
+            repairs: 0,
+            polished: false,
+            released: false,
+            known: Vec::new(),
+            last_care: 0,
+            log: Vec::new(),
+            savepoints: Vec::new(),
+            created: now,
+        };
+        journey.note(now, LogKind::Started, "");
+        journey
+    }
+
+    pub fn note(&mut self, now: i64, kind: LogKind, detail: impl Into<String>) {
+        let detail = detail.into();
+        self.log.insert(
+            0,
+            LogEntry {
+                at: now,
+                kind,
+                detail,
+            },
+        );
+        self.log.truncate(MAX_LOG);
+    }
+
+    pub fn savepoint(&mut self, now: i64, commit: &str, label: &str) {
+        if self.savepoints.first().is_some_and(|s| s.commit == commit) {
+            return;
+        }
+        self.savepoints.insert(
+            0,
+            Savepoint {
+                commit: commit.to_string(),
+                label: label.to_string(),
+                at: now,
+            },
+        );
+        self.savepoints.truncate(MAX_SAVEPOINTS);
+    }
+
+    pub fn needs(&self) -> Option<&Need> {
+        match &self.status {
+            Status::NeedsYou { need } => Some(need),
+            _ => None,
+        }
+    }
+
+    /// Das Bild ist bestätigt, ab jetzt geht es ohne Halt weiter.
+    pub fn confirm(&mut self, picture: ProductPicture, now: i64) {
+        self.picture = Some(picture);
+        self.stage = Stage::Plan;
+        self.status = Status::Working;
+        self.note(now, LogKind::Confirmed, "");
+    }
+
+    /// Etwas am Bild stimmt nicht: mit dem Hinweis neu beschreiben.
+    pub fn revise(&mut self, text: &str) {
+        self.idea = format!("{}\n\n{}", self.idea, text.trim());
+        self.stage = Stage::Picture;
+        self.status = Status::Working;
+    }
+
+    /// Gescheiterte Aufgaben mit frischen Versuchen und dem Hinweis des
+    /// Menschen erneut angehen.
+    pub fn retry(&mut self, ids: &[String], hint: &str) {
+        for id in ids {
+            self.attempts.remove(id);
+            if !hint.trim().is_empty() {
+                self.hints
+                    .insert(id.clone(), format!("Hint from the user: {}", hint.trim()));
+            }
+        }
+        self.resume();
+    }
+
+    pub fn resume(&mut self) {
+        self.status = Status::Working;
+        self.failures = 0;
+        self.repairs = 0;
+        self.waits = 0;
+    }
+
+    /// Worum es insgesamt geht, für jeden Auftrag an den Agenten.
+    pub fn goal(&self) -> String {
+        match &self.picture {
+            Some(picture) => picture.brief(&self.idea),
+            None => self.idea.clone(),
+        }
+    }
+}

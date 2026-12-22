@@ -112,6 +112,101 @@ impl Sink {
     }
 }
 
+/// Verlauf für einen Ablauf, den nicht `flow_start` steuert, sondern der Weg
+/// zum Produkt (ADR-0039). Er erscheint wie jeder andere in „Sitzungen“ und auf
+/// dem gekoppelten Handy und lässt sich von dort anhalten.
+pub(crate) struct Recorder {
+    app: AppHandle,
+    id: u64,
+    sink: Sink,
+    /// Das Ergebnis wartet, bis der Verbrauch feststeht.
+    finished: Option<FlowEvent>,
+}
+
+impl Recorder {
+    pub(crate) fn start(
+        app: &AppHandle,
+        request: &FlowRequest,
+        title: &str,
+        cancel: &Arc<AtomicBool>,
+    ) -> Result<Self, String> {
+        let feed = app.state::<Arc<super::link::SessionFeed>>();
+        let flows = app.state::<Flows>();
+        let id = feed.next_id();
+        let store = FlowStore::new(&flows_dir(app)?);
+        let history_id = format!("weg-{}-{id}", now());
+        let mut record = FlowRecord::new(&history_id, request, title, now());
+        record.model = super::models::model_name(app, request.harness);
+        save(&store, &record);
+        let live = Arc::new(Mutex::new(LiveFlow {
+            record,
+            channel: Channel::new(|_| Ok(())),
+            flow: id,
+        }));
+        flows
+            .running
+            .lock()
+            .map_err(|e| e.to_string())?
+            .insert(id, Arc::clone(cancel));
+        flows
+            .live
+            .lock()
+            .map_err(|e| e.to_string())?
+            .insert(history_id, Arc::clone(&live));
+        feed.started_flow(id, title);
+        Ok(Self {
+            app: app.clone(),
+            id,
+            sink: Sink::History { live, store },
+            finished: None,
+        })
+    }
+
+    pub(crate) fn send(&mut self, event: FlowEvent) {
+        if matches!(event, FlowEvent::Finished { .. }) {
+            self.finished = Some(event);
+        } else {
+            self.publish(event);
+        }
+    }
+
+    fn publish(&self, event: FlowEvent) {
+        self.app
+            .state::<Arc<super::link::SessionFeed>>()
+            .publish_flow(self.id, &event);
+        self.sink.send(event);
+    }
+
+    pub(crate) fn spent(
+        &self,
+        model: Option<String>,
+        cost_usd: Option<f64>,
+        tokens: Option<Tokens>,
+    ) {
+        self.sink.spent(model, cost_usd, tokens);
+    }
+}
+
+impl Drop for Recorder {
+    fn drop(&mut self) {
+        if let Some(event) = self.finished.take() {
+            self.publish(event);
+        }
+        let flows = self.app.state::<Flows>();
+        if let Ok(mut running) = flows.running.lock() {
+            running.remove(&self.id);
+        }
+        if let Sink::History { live, store } = &self.sink
+            && let Ok(live) = live.lock()
+        {
+            save(store, &live.record);
+            if let Ok(mut map) = flows.live.lock() {
+                map.remove(&live.record.id);
+            }
+        }
+    }
+}
+
 fn save(store: &FlowStore, record: &FlowRecord) {
     if let Err(err) = store.save(record) {
         eprintln!("Verlauf nicht gespeichert: {err}");

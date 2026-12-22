@@ -1,0 +1,770 @@
+//! Die echte Mannschaft hinter dem Weg: Agent, Git und Prüfungen. Jede Arbeit
+//! läuft auf einem eigenen Branch; auf den Hauptstand kommt nur, was alle
+//! Prüfungen bestanden hat.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use chrono::NaiveDate;
+use serde::Serialize;
+
+use super::drive::{Crew, MAX_ATTEMPTS, Problem};
+use super::model::{Journey, StuckTask, TaskRef};
+use super::picture::{self, ProductPicture, language_name, parse_picture};
+use super::runner::ReadyChecker;
+use super::trouble::{Trouble, classify};
+use crate::care::{
+    DepsError, DirRunner, LockedPackage, Vulnerability, commit_updates, detect_projects,
+    find_secrets, git_command, locked_packages, scan_secrets,
+};
+use crate::ciwatch::{FailedCheck, FixTarget, Repair, RepairEvent};
+use crate::flow::{
+    Agent, AgentStep, Checker, Flow, FlowEvent, FlowLimits, GitWorkspace, Phase, RoadmapTask,
+};
+use crate::git::{GitError, Repo};
+use crate::harness::Autonomy;
+use crate::research::{
+    Knowledge, Research, ResearchEvent, ResearchReport, Subtask, parse_report, plan_into_roadmap,
+};
+use crate::roadmap::{self, Change, TaskStatus, next_tasks, store, task_blocked};
+
+/// Branches, die DEVwerft selbst anlegt und deshalb aufräumen darf.
+const OWN_BRANCHES: [&str; 3] = ["roadmap/", "devwerft/", "pflege/"];
+const REPAIR_BRANCH: &str = "devwerft/reparatur";
+const CARE_BRANCH: &str = "pflege/bausteine";
+const MAX_POLISH_TASKS: usize = 5;
+/// Was nie in einen Commit gehört, auch wenn das Projekt es nicht ausschließt.
+const EXCLUDES: [&str; 5] = [
+    "node_modules/",
+    "__pycache__/",
+    ".venv/",
+    "target/",
+    ".pytest_cache/",
+];
+
+const QUALITY: &str = "\
+Rules for this product:
+- The user cannot program. Decide technical details yourself and never leave open questions.
+- Security: validate every input, escape every output, no secrets in the code, no telemetry, \
+only the data that is really needed.
+- Stability: handle errors with a message the user understands, never lose user data.
+- Efficiency: few dependencies, small files, no needless work.
+- Accessibility and design: keyboard operable, readable contrast, works on phone and desktop. \
+Keep colours, fonts and spacing in one central place so the look can be changed at any time.
+- Every command in package.json or similar must exit on its own (no watch mode, no server) \
+except the one that starts the product.";
+
+/// Ein übernommener, geprüfter Stand.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Built {
+    pub commit: String,
+    pub summary: String,
+}
+
+/// Was die Oberfläche während der Arbeit miterlebt.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum CrewEvent {
+    /// Eine Aufgabe beginnt.
+    Task { task: TaskRef },
+    /// Schritt im geführten Ablauf dieser Aufgabe.
+    Flow { event: FlowEvent },
+    /// Ein Arbeitsschritt des Agenten außerhalb einer Aufgabe.
+    Activity { tool: String, detail: String },
+}
+
+type FindVulnerabilities<'a> = dyn Fn(&[LockedPackage]) -> Result<Vec<Vulnerability>, String> + 'a;
+
+/// Alles, was die Werkstatt von außen braucht.
+pub struct Supplies<'a> {
+    pub agent: &'a dyn Fn(Autonomy) -> Box<dyn Agent>,
+    pub knowledge: Option<&'a dyn Knowledge>,
+    /// Sucht bekannte Schwachstellen. Ohne Netz ein Fehler, dann entfällt sie.
+    pub vulnerabilities: &'a FindVulnerabilities<'a>,
+    /// Fehler, wenn das Budget aufgebraucht ist.
+    pub budget: &'a dyn Fn() -> Result<(), String>,
+    pub today: &'a dyn Fn() -> NaiveDate,
+    pub cancel: &'a AtomicBool,
+}
+
+pub struct Workshop<'a, R: DirRunner + Clone> {
+    root: PathBuf,
+    runner: R,
+    checker: ReadyChecker<R>,
+    supplies: Supplies<'a>,
+    emit: &'a mut dyn FnMut(CrewEvent),
+}
+
+fn failed(err: impl std::fmt::Display) -> Trouble {
+    Trouble::Failed(err.to_string())
+}
+
+fn git(root: &Path, args: &[&str]) -> Result<String, Trouble> {
+    let out = git_command(root, None)
+        .args(args)
+        .output()
+        .map_err(|e| failed(format!("git: {e}")))?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    } else {
+        Err(failed(format!(
+            "git {}: {}",
+            args.first().unwrap_or(&""),
+            String::from_utf8_lossy(&out.stderr).trim()
+        )))
+    }
+}
+
+fn commit_all(repo: &Repo, message: &str) -> Result<Option<String>, Trouble> {
+    let paths: Vec<String> = repo
+        .status()
+        .map_err(failed)?
+        .into_iter()
+        .map(|c| c.path)
+        .collect();
+    if paths.is_empty() {
+        return Ok(None);
+    }
+    let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+    repo.stage(&refs).map_err(failed)?;
+    match repo.commit(message) {
+        Ok(id) => Ok(Some(id)),
+        Err(GitError::NothingToCommit) => Ok(None),
+        Err(err) => Err(failed(err)),
+    }
+}
+
+/// Macht einen Ordner bereit für den Weg: Repository, Autor, erster Commit.
+/// Gibt den Branch zurück, auf dem das Produkt entsteht.
+pub fn prepare(root: &Path) -> Result<String, String> {
+    let work = || -> Result<String, Trouble> {
+        let repo = match Repo::open(root) {
+            Ok(repo) => {
+                let top = repo.info().map_err(failed)?.root;
+                let same = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_path_buf());
+                // Ein Unterordner eines anderen Projekts würde dieses mitändern.
+                if same(&top) != same(root) {
+                    return Err(failed(format!(
+                        "Der Ordner gehört zu einem anderen Projekt: {}",
+                        top.display()
+                    )));
+                }
+                repo
+            }
+            Err(_) => Repo::init(root).map_err(failed)?,
+        };
+        if git(root, &["config", "user.email"]).is_err()
+            || git(root, &["config", "user.name"]).is_err()
+        {
+            repo.set_identity("DEVwerft", "devwerft@localhost")
+                .map_err(failed)?;
+        }
+        exclude_generated(root)?;
+        if repo.log(1).map_err(failed)?.is_empty() {
+            guard_secrets(&repo, root)?;
+            if commit_all(&repo, "chore: Projekt angelegt")?.is_none() {
+                git(
+                    root,
+                    &["commit", "--allow-empty", "-m", "chore: Projekt angelegt"],
+                )?;
+            }
+        }
+        repo.info().map_err(failed)?.head_branch.ok_or_else(|| {
+            failed("Das Projekt steht auf einem alten Stand statt auf einem Branch.")
+        })
+    };
+    work().map_err(|t| t.to_string())
+}
+
+/// Erzeugte Ordner nur lokal ausschließen, ohne Dateien des Projekts zu ändern.
+fn exclude_generated(root: &Path) -> Result<(), Trouble> {
+    let file = root.join(git(root, &["rev-parse", "--git-path", "info/exclude"])?);
+    let mut text = std::fs::read_to_string(&file).unwrap_or_default();
+    let missing: Vec<&str> = EXCLUDES
+        .into_iter()
+        .filter(|e| !text.lines().any(|l| l.trim() == *e))
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    if !text.is_empty() && !text.ends_with('\n') {
+        text.push('\n');
+    }
+    text.push_str(&missing.join("\n"));
+    text.push('\n');
+    crate::storage::write_atomic(&file, text.as_bytes()).map_err(failed)
+}
+
+/// Sichert nichts, was Zugangsdaten enthält.
+fn guard_secrets(repo: &Repo, root: &Path) -> Result<(), Trouble> {
+    let files: Vec<String> = repo
+        .status()
+        .map_err(failed)?
+        .into_iter()
+        .filter(|c| {
+            std::fs::read_to_string(root.join(&c.path))
+                .is_ok_and(|text| !scan_secrets(&c.path, &text).is_empty())
+        })
+        .map(|c| c.path)
+        .collect();
+    if files.is_empty() {
+        Ok(())
+    } else {
+        Err(Trouble::Secrets(files))
+    }
+}
+
+/// Werkzeuge, mit denen auf diesem Rechner gebaut werden kann.
+pub fn available_tools(runner: &impl DirRunner, dir: &Path) -> Vec<String> {
+    let python = if cfg!(windows) { "python" } else { "python3" };
+    [
+        ("Node.js with npm", "npm", vec!["--version"]),
+        (
+            "Python with pytest",
+            python,
+            vec!["-m", "pytest", "--version"],
+        ),
+        ("Rust with Cargo", "cargo", vec!["--version"]),
+        ("Go", "go", vec!["version"]),
+    ]
+    .into_iter()
+    .filter(|(_, program, args)| {
+        runner
+            .run_in(dir, program, args)
+            .is_ok_and(|out| out.success)
+    })
+    .map(|(name, ..)| name.to_string())
+    .collect()
+}
+
+/// Holt einen früheren Stand als neuen Commit zurück. Der Verlauf und der Plan
+/// bleiben erhalten, auch das lässt sich also wieder rückgängig machen.
+pub fn restore_savepoint(root: &Path, base: &str, commit: &str) -> Result<String, String> {
+    if commit.len() < 7 || !commit.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err("Dieser Stand ist nicht bekannt.".into());
+    }
+    let repo = Repo::open(root).map_err(|e| e.to_string())?;
+    settle_repo(&repo, root, base).map_err(|t| t.to_string())?;
+    git(
+        root,
+        &[
+            "restore",
+            &format!("--source={commit}"),
+            "--staged",
+            "--worktree",
+            "--",
+            ".",
+            ":(exclude).devwerft",
+        ],
+    )
+    .map_err(|t| t.to_string())?;
+    let short: String = commit.chars().take(7).collect();
+    let made = commit_all(
+        &repo,
+        &format!("revert: Zurück zum gesicherten Stand {short}"),
+    )
+    .map_err(|t| t.to_string())?;
+    Ok(made.unwrap_or_else(|| commit.to_string()))
+}
+
+/// Gibt eine zurückgestellte Aufgabe wieder frei.
+pub fn unpark(root: &Path, id: &str) -> Result<(), String> {
+    store::update(root, |r| {
+        let task = r.task_mut(id)?;
+        if task.status == TaskStatus::Blocked {
+            task.status = TaskStatus::Open;
+            task.blocked_reason = None;
+        }
+        Ok(())
+    })
+    .map_err(|e| e.to_string())
+}
+
+/// Lässt eine zurückgestellte Aufgabe weg.
+pub fn drop_task(root: &Path, id: &str, today: NaiveDate) -> Result<(), String> {
+    roadmap::edit(root, &[Change::RemoveTask { id: id.into() }], today)
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Bringt das Repository auf den Hauptstand. `true`, wenn dabei Änderungen des
+/// Menschen gesichert wurden.
+fn settle_repo(repo: &Repo, root: &Path, base: &str) -> Result<bool, Trouble> {
+    let head = repo.info().map_err(failed)?.head_branch.unwrap_or_default();
+    let changed: Vec<String> = repo
+        .status()
+        .map_err(failed)?
+        .into_iter()
+        .map(|c| c.path)
+        .collect();
+    let own_branch = OWN_BRANCHES.iter().any(|p| head.starts_with(p));
+    let mut saved = false;
+    if !changed.is_empty() {
+        if head == base {
+            guard_secrets(repo, root)?;
+            let plan = format!("{}/", store::DIR);
+            saved = changed.iter().any(|f| !f.starts_with(&plan));
+            let message = if saved {
+                "chore: Eigene Änderungen gesichert"
+            } else {
+                "chore: Plan aktualisiert"
+            };
+            commit_all(repo, message)?;
+        } else if own_branch {
+            // Angefangenes eines abgebrochenen Laufs. Der Branch bleibt lokal.
+            commit_all(repo, "wip: Unterbrochener Versuch")?;
+        } else {
+            return Err(failed(format!(
+                "Auf dem Branch „{head}“ liegen ungesicherte Änderungen. Sichere sie zuerst."
+            )));
+        }
+    }
+    if head != base {
+        repo.switch_branch(base).map_err(failed)?;
+    }
+    Ok(saved)
+}
+
+impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
+    pub fn new(
+        root: &Path,
+        runner: R,
+        supplies: Supplies<'a>,
+        emit: &'a mut dyn FnMut(CrewEvent),
+    ) -> Self {
+        Self {
+            root: root.to_path_buf(),
+            checker: ReadyChecker::new(root, runner.clone()),
+            runner,
+            supplies,
+            emit,
+        }
+    }
+
+    fn repo(&self) -> Result<Repo, Trouble> {
+        Repo::open(&self.root).map_err(failed)
+    }
+
+    fn stopped(&self) -> Result<(), Trouble> {
+        if self.supplies.cancel.load(Ordering::Relaxed) {
+            Err(Trouble::Cancelled)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Der Grund eines Fehlschlags. Anhalten geht immer vor.
+    fn trouble(&self, summary: &str) -> Trouble {
+        match self.stopped() {
+            Err(cancelled) => cancelled,
+            Ok(()) => classify(summary),
+        }
+    }
+
+    /// Fragt nur lesend und lässt eine unlesbare Antwort einmal wiederholen.
+    fn ask<T>(
+        &mut self,
+        prompt: String,
+        read: impl Fn(&str) -> Result<T, String>,
+        again: impl Fn(&str) -> String,
+    ) -> Result<T, Trouble> {
+        let mut agent = (self.supplies.agent)(Autonomy::ReadOnly);
+        let mut prompt = prompt;
+        for last in [false, true] {
+            self.stopped()?;
+            let step = AgentStep {
+                phase: Phase::Plan,
+                prompt,
+                read_only: true,
+            };
+            let emit = &mut *self.emit;
+            let reply = agent.run(&step, &mut |tool, detail| {
+                emit(CrewEvent::Activity {
+                    tool: tool.into(),
+                    detail: detail.into(),
+                })
+            })?;
+            if !reply.success {
+                return Err(self.trouble(if reply.summary.trim().is_empty() {
+                    "Der Agent hat abgebrochen."
+                } else {
+                    &reply.summary
+                }));
+            }
+            match read(&reply.summary) {
+                Ok(value) => return Ok(value),
+                Err(reason) if last => return Err(self.trouble(&reason)),
+                Err(reason) => prompt = again(&reason),
+            }
+        }
+        unreachable!("die zweite Runde kehrt immer zurück")
+    }
+
+    /// Nimmt einen geprüften Branch in den Hauptstand auf.
+    fn adopt(&self, base: &str, branch: &str, attempts_of: &str) -> Result<String, Trouble> {
+        let repo = self.repo()?;
+        repo.switch_branch(base).map_err(failed)?;
+        git(&self.root, &["merge", "--ff-only", "--quiet", branch])?;
+        let numbered = format!("{attempts_of}-");
+        let stale: Vec<String> = repo
+            .branches()
+            .map_err(failed)?
+            .into_iter()
+            .map(|b| b.name)
+            .filter(|n| {
+                n == branch
+                    || n == attempts_of
+                    || n.strip_prefix(&numbered)
+                        .is_some_and(|rest| rest.parse::<u32>().is_ok())
+            })
+            .collect();
+        let refs: Vec<&str> = stale.iter().map(String::as_str).collect();
+        // Aufräumen ist Kür, der Stand ist schon übernommen.
+        let _ = repo.delete_branches(&refs, base, true);
+        git(&self.root, &["rev-parse", "HEAD"])
+    }
+
+    /// Plant einen Bericht ein und sichert den Plan.
+    fn enter(&self, report: &ResearchReport, wish: &str) -> Result<usize, Trouble> {
+        let planned =
+            plan_into_roadmap(&self.root, report, wish, (self.supplies.today)()).map_err(failed)?;
+        commit_all(
+            &self.repo()?,
+            &format!("chore: Plan um {} Aufgaben ergänzt", planned.tasks.len()),
+        )?;
+        Ok(planned.tasks.len())
+    }
+}
+
+fn plan_goal(journey: &Journey, wish: Option<&str>, tools: &[String]) -> String {
+    let language = language_name(&journey.language);
+    let head = match wish {
+        None => format!(
+            "Plan the complete first version of this product:\n<product>\n{}\n</product>",
+            journey.goal()
+        ),
+        Some(wish) => format!(
+            "The product already exists. Plan this change the user asks for:\n<wish>\n{wish}\n\
+             </wish>\n\nFor context, the product:\n<product>\n{}\n</product>",
+            journey.goal()
+        ),
+    };
+    let first = if wish.is_none() {
+        "- The first sub-task creates a runnable skeleton: project manifest, .gitignore, an \
+         automated test command that really runs, a start command and a first visible result. If \
+         AGENTS.md exists, it also fills in the commands and the structure there.\n"
+    } else {
+        ""
+    };
+    let tools = if tools.is_empty() {
+        "none besides Git".into()
+    } else {
+        tools.join(", ")
+    };
+    format!(
+        "{head}\n\n{QUALITY}\n\nRules for the sub-tasks:\n{first}\
+         - Work in thin vertical slices: after every sub-task the product runs and can do \
+           something more.\n\
+         - Every sub-task contains behaviour that automated tests can prove. Documentation is \
+           never a sub-task of its own; it belongs to the sub-task it describes. The README \
+           explains in plain words how to start and use the product.\n\
+         - Between 1 and 12 sub-tasks, each completed by one agent in one go.\n\
+         - Installed tools on this computer: {tools}. Use nothing else.\n\
+         - Decide every open question yourself; nobody will answer.\n\
+         - Write titles as short results the user understands, in {language}, without jargon."
+    )
+}
+
+impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
+    fn allowance(&mut self) -> Result<(), Trouble> {
+        (self.supplies.budget)().map_err(Trouble::Budget)
+    }
+
+    fn settle(&mut self, journey: &Journey) -> Result<bool, Trouble> {
+        settle_repo(&self.repo()?, &self.root, &journey.base)
+    }
+
+    fn picture(&mut self, journey: &Journey) -> Result<ProductPicture, Trouble> {
+        let tools = available_tools(&self.runner, &self.root);
+        self.ask(
+            picture::prompt(&journey.idea, &journey.language, &tools),
+            parse_picture,
+            picture::format_prompt,
+        )
+    }
+
+    fn plan(&mut self, journey: &Journey, wish: Option<&str>) -> Result<usize, Trouble> {
+        let tools = available_tools(&self.runner, &self.root);
+        let goal = plan_goal(journey, wish, &tools);
+        let mut agent = (self.supplies.agent)(Autonomy::ReadOnly);
+        let emit = &mut *self.emit;
+        let outcome = Research {
+            agent: agent.as_mut(),
+            root: &self.root,
+            knowledge: self.supplies.knowledge,
+            skills: None,
+            install_skills: false,
+            cancel: self.supplies.cancel,
+        }
+        .run(&goal, &mut |event| {
+            if let ResearchEvent::Activity { tool, detail } = event {
+                emit(CrewEvent::Activity { tool, detail });
+            }
+        })?;
+        let mut report = outcome.report;
+        let short = wish.unwrap_or(&journey.idea);
+        if report.subtasks.is_empty() {
+            report.subtasks.push(Subtask {
+                title: if report.title.trim().is_empty() {
+                    short.chars().take(80).collect()
+                } else {
+                    report.title.clone()
+                },
+                description: report.summary.clone(),
+                estimate_hours: 4.0,
+                ..Subtask::default()
+            });
+        }
+        self.enter(&report, short)
+    }
+
+    fn next_task(&mut self) -> Result<Option<TaskRef>, Trouble> {
+        let Some(plan) = store::load(&self.root).map_err(failed)? else {
+            return Ok(None);
+        };
+        Ok(next_tasks(&plan, 1).into_iter().next().map(|t| TaskRef {
+            id: t.id,
+            title: t.title,
+        }))
+    }
+
+    fn build(
+        &mut self,
+        journey: &Journey,
+        task: &TaskRef,
+        hint: Option<&str>,
+    ) -> Result<Built, Trouble> {
+        let mut tracker = RoadmapTask::load(&self.root, &task.id, (self.supplies.today)())?;
+        let wanted = crate::flow::TaskTracker::branch(&tracker).to_string();
+        let mut goal = format!(
+            "{}\nThis is one step of the following product. Build only this step.\n<product>\n{}\
+             \n</product>\n\n{QUALITY}\n- All texts inside the product are in {}.",
+            tracker.brief(),
+            journey.goal(),
+            language_name(&journey.language)
+        );
+        if let Some(hint) = hint {
+            goal.push_str(&format!("\n\n<hint>\n{hint}\n</hint>"));
+        }
+        (self.emit)(CrewEvent::Task { task: task.clone() });
+        let mut agent = (self.supplies.agent)(Autonomy::Careful);
+        let mut workspace = GitWorkspace::open(&self.root)?;
+        let emit = &mut *self.emit;
+        let outcome = Flow {
+            agent: agent.as_mut(),
+            workspace: &mut workspace,
+            checker: &self.checker,
+            delivery: None,
+            task: Some(&mut tracker),
+            issue: None,
+            cancel: self.supplies.cancel,
+            limits: FlowLimits::default(),
+        }
+        .run(&goal, &mut |event| emit(CrewEvent::Flow { event }));
+        match (outcome.success, outcome.branch) {
+            (true, Some(branch)) => Ok(Built {
+                commit: self.adopt(&journey.base, &branch, &wanted)?,
+                summary: outcome.summary,
+            }),
+            _ => Err(self.trouble(&outcome.summary)),
+        }
+    }
+
+    fn park(&mut self, task: &TaskRef, reason: &str) -> Result<(), Trouble> {
+        let today = (self.supplies.today)();
+        store::update(&self.root, |r| task_blocked(r, &task.id, reason, today)).map_err(failed)?;
+        commit_all(
+            &self.repo()?,
+            &format!("chore: Aufgabe {} zurückgestellt", task.id),
+        )?;
+        Ok(())
+    }
+
+    fn parked(&mut self) -> Result<Vec<StuckTask>, Trouble> {
+        Ok(store::load(&self.root)
+            .map_err(failed)?
+            .map(|plan| {
+                plan.tasks
+                    .iter()
+                    .filter(|t| t.status == TaskStatus::Blocked)
+                    .map(|t| StuckTask {
+                        id: t.id.clone(),
+                        title: t.title.clone(),
+                        reason: t.blocked_reason.clone().unwrap_or_default(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
+    fn inspect(&mut self) -> Result<Vec<Problem>, Trouble> {
+        let mut problems = Vec::new();
+        for check in self.checker.checks() {
+            self.stopped()?;
+            let result = self.checker.run(&check);
+            if result.failed() {
+                problems.push(Problem::blocking(result.name, result.output));
+            }
+        }
+        self.stopped()?;
+        let repo = self.repo()?;
+        // Prüfungen dürfen Sperrdateien oder Erzeugtes hinterlassen. Das ist
+        // keine Änderung des Menschen und soll auch nicht so heißen.
+        guard_secrets(&repo, &self.root)?;
+        commit_all(&repo, "chore: Stand nach der Endkontrolle")?;
+
+        let secrets = find_secrets(&repo).map_err(failed)?;
+        if !secrets.is_empty() {
+            let list: Vec<String> = secrets
+                .iter()
+                .map(|s| format!("{}:{} ({})", s.file, s.line, s.rule))
+                .collect();
+            problems.push(Problem::blocking(
+                "Zugangsdaten im Code",
+                format!(
+                    "Remove these from the code and read them from configuration instead:\n{}",
+                    list.join("\n")
+                ),
+            ));
+        }
+        let packages = locked_packages(&self.root, &detect_projects(&self.root));
+        if !packages.is_empty() {
+            // Ohne Netz holt die nächste Pflege das nach.
+            for v in (self.supplies.vulnerabilities)(&packages).unwrap_or_default() {
+                // Ohne verfügbare Korrektur gibt es nichts zu tun.
+                let Some(fixed) = v.fixed else { continue };
+                problems.push(Problem {
+                    check: FailedCheck {
+                        name: format!("Sicherheitslücke in {}", v.package),
+                        url: None,
+                        excerpt: Some(format!(
+                            "{} {} in {} has a known vulnerability: {} {}. Raise it to at least \
+                             {fixed} in the manifest (use overrides if it is a transitive \
+                             dependency). Devwerft installs it afterwards.",
+                            v.package, v.version, v.file, v.id, v.summary
+                        )),
+                    },
+                    blocking: false,
+                });
+            }
+        }
+        Ok(problems)
+    }
+
+    fn repair(&mut self, journey: &Journey, problems: &[FailedCheck]) -> Result<Built, Trouble> {
+        let mut agent = (self.supplies.agent)(Autonomy::Careful);
+        let mut workspace = GitWorkspace::open(&self.root)?;
+        let emit = &mut *self.emit;
+        let outcome = Repair {
+            agent: agent.as_mut(),
+            workspace: &mut workspace,
+            checker: &self.checker,
+            delivery: None,
+            cancel: self.supplies.cancel,
+            rounds: MAX_ATTEMPTS,
+        }
+        .run(
+            &FixTarget::NewBranch {
+                branch: REPAIR_BRANCH.into(),
+                base: journey.base.clone(),
+            },
+            problems,
+            &mut |event| {
+                if let RepairEvent::Activity { tool, detail } = event {
+                    emit(CrewEvent::Activity { tool, detail });
+                }
+            },
+        );
+        match (outcome.success, outcome.branch) {
+            (true, Some(branch)) => Ok(Built {
+                commit: self.adopt(&journey.base, &branch, REPAIR_BRANCH)?,
+                summary: outcome.summary,
+            }),
+            _ => Err(self.trouble(&outcome.summary)),
+        }
+    }
+
+    fn polish(&mut self, journey: &Journey) -> Result<usize, Trouble> {
+        let prompt = format!(
+            "All planned work on this product is done:\n<product>\n{}\n</product>\n\n{QUALITY}\n\n\
+             You are the final reviewer before it reaches a user who cannot program. Read the \
+             code and compare it with the product description and the rules. Do not edit files. \
+             Report only serious gaps: missing features from the description, security holes, \
+             crashes or data loss, clearly slow parts, unusable without mouse or on a phone, or a \
+             README that does not explain how to start it. No matters of taste.\n\
+             Reply with a single JSON object in a ```json block, texts in {}:\n\
+             {{\"title\": \"short title\", \"summary\": \"one sentence verdict\", \"subtasks\": \
+             [{{\"title\": \"...\", \"description\": \"what is wrong, where, and how to fix it\", \
+             \"acceptance\": [\"provable by an automated test\"], \"estimate_hours\": 2}}]}}\n\
+             At most {MAX_POLISH_TASKS} sub-tasks, most important first. An empty list means the \
+             product is ready.",
+            journey.goal(),
+            language_name(&journey.language)
+        );
+        let mut report = self.ask(prompt, parse_report, |reason| {
+            format!(
+                "Devwerft could not read your answer ({reason}). Reply again with ONLY the JSON \
+                 object in a ```json block: title, summary, subtasks."
+            )
+        })?;
+        report.subtasks.truncate(MAX_POLISH_TASKS);
+        if report.subtasks.is_empty() {
+            return Ok(0);
+        }
+        self.enter(&report, "Feinschliff")
+    }
+
+    fn update(&mut self, journey: &Journey) -> Result<Option<Built>, Trouble> {
+        let projects = detect_projects(&self.root);
+        if !projects.iter().any(|p| p.ecosystem.local_support()) {
+            return Ok(None);
+        }
+        let repo = self.repo()?;
+        let mut workspace = GitWorkspace::open(&self.root)?;
+        let (branch, _) = crate::flow::Workspace::start_branch(&mut workspace, CARE_BRANCH)?;
+        let result = match commit_updates(&repo, &projects, &[], &self.runner) {
+            Err(DepsError::NothingToUpdate) => Ok(None),
+            Err(err) => Err(self.trouble(&err.to_string())),
+            Ok(_) => {
+                let broken: Vec<String> = self
+                    .checker
+                    .checks()
+                    .iter()
+                    .map(|c| self.checker.run(c))
+                    .filter(|r| r.failed())
+                    .map(|r| r.name)
+                    .collect();
+                self.stopped().and(if broken.is_empty() {
+                    Ok(Some(()))
+                } else {
+                    Err(failed(broken.join(", ")))
+                })
+            }
+        };
+        match result {
+            Ok(Some(())) => {
+                // Was die Prüfungen erzeugt haben, gehört nicht zum Update.
+                commit_all(&repo, "chore: Stand nach der Aktualisierung")?;
+                Ok(Some(Built {
+                    commit: self.adopt(&journey.base, &branch, CARE_BRANCH)?,
+                    summary: "Bausteine aktualisiert".into(),
+                }))
+            }
+            other => {
+                repo.abandon_branch(&branch, &journey.base)
+                    .map_err(failed)?;
+                other.map(|_| None)
+            }
+        }
+    }
+}

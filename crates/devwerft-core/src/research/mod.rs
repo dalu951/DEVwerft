@@ -11,7 +11,7 @@ mod inventory;
 mod knowledge;
 mod plan;
 mod prompts;
-mod report;
+pub(crate) mod report;
 
 pub use engine::{
     KNOWLEDGE_HITS, Research, ResearchEvent, ResearchOutcome, ResearchStep, SkillSource,

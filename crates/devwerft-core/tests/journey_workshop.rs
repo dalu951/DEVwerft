@@ -1,0 +1,452 @@
+//! Die Werkstatt mit echtem Git und einem Agenten nach Drehbuch (ADR-0039).
+
+use std::cell::RefCell;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::rc::Rc;
+use std::sync::atomic::AtomicBool;
+
+use chrono::NaiveDate;
+use devwerft_core::care::{DirRunner, LockedPackage, Severity, Vulnerability};
+use devwerft_core::ecc::{CommandOutput, RunError};
+use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, Phase};
+use devwerft_core::harness::{Autonomy, HarnessKind};
+use devwerft_core::journey::{
+    Crew, CrewEvent, Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney, Stage, Status, Supplies,
+    Trouble, Workshop, drive, drop_task, prepare, restore_savepoint, unpark,
+};
+use devwerft_core::roadmap::{TaskStatus, store};
+
+const PICTURE: &str = r#"```json
+{"title":"Zähler","summary":"Zählt Dinge.","features":[{"title":"Zählen"}]}
+```"#;
+const PLAN: &str = r#"```json
+{"title":"Zähler","summary":"Zwei Schritte.","scope":"large","subtasks":[
+ {"title":"Grundgerüst","acceptance":["startet"]},
+ {"title":"Zählen","depends_on":[1]}]}
+```"#;
+const READY: &str = r#"{"title":"Prüfung","summary":"Alles gut.","subtasks":[]}"#;
+
+/// Tests sind grün, wenn es zu jeder Datei in `test/` eine in `src/` gibt.
+#[derive(Clone, Default)]
+struct Npm {
+    calls: Rc<RefCell<Vec<String>>>,
+    update_breaks: bool,
+}
+
+impl DirRunner for Npm {
+    fn run_in(&self, dir: &Path, program: &str, args: &[&str]) -> Result<CommandOutput, RunError> {
+        if program != "npm" {
+            return Err(RunError::NotFound(program.into()));
+        }
+        self.calls.borrow_mut().push(args.join(" "));
+        let mut ok = true;
+        match args {
+            ["run", "test"] => {
+                ok = !dir.join("kaputt").exists()
+                    && fs::read_dir(dir.join("test"))
+                        .into_iter()
+                        .flatten()
+                        .flatten()
+                        .all(|t| dir.join("src").join(t.file_name()).exists());
+            }
+            ["update"] => {
+                fs::write(dir.join("package-lock.json"), "{\"neu\":1}").unwrap();
+                if self.update_breaks {
+                    fs::write(dir.join("kaputt"), "").unwrap();
+                }
+            }
+            _ => {}
+        }
+        Ok(CommandOutput {
+            success: ok,
+            stdout: String::new(),
+            stderr: if ok { "" } else { "not ok 1" }.into(),
+        })
+    }
+}
+
+#[derive(Clone, Default)]
+struct Worker {
+    root: PathBuf,
+    prompts: Rc<RefCell<Vec<String>>>,
+    /// So viele Umsetzungen gehen im ersten Anlauf schief. Nachbessern hilft
+    /// erst bei der letzten.
+    failing: Rc<RefCell<u32>>,
+    limit: Rc<RefCell<bool>>,
+}
+
+impl Agent for Worker {
+    fn run(
+        &mut self,
+        step: &AgentStep,
+        activity: &mut dyn FnMut(&str, &str),
+    ) -> Result<AgentReply, FlowError> {
+        self.prompts.borrow_mut().push(step.prompt.clone());
+        activity("Read", "README.md");
+        let reply = |summary: &str| {
+            Ok(AgentReply {
+                success: true,
+                summary: summary.into(),
+            })
+        };
+        let p = &step.prompt;
+        if step.read_only {
+            return if p.contains("describes what they want to have") {
+                reply(PICTURE)
+            } else if p.contains("RESEARCH step") {
+                reply(PLAN)
+            } else if p.contains("final reviewer") {
+                reply(READY)
+            } else {
+                reply("Ziel: bauen")
+            };
+        }
+        if *self.limit.borrow() {
+            return Ok(AgentReply {
+                success: false,
+                summary: "Claude usage limit reached.".into(),
+            });
+        }
+        let number = fs::read_dir(self.root.join("test")).map_or(0, |d| d.count());
+        match step.phase {
+            Phase::Tests => {
+                fs::create_dir_all(self.root.join("test")).unwrap();
+                fs::write(self.root.join(format!("test/{number}.js")), "test('x')").unwrap();
+                fs::write(
+                    self.root.join("package.json"),
+                    r#"{"scripts":{"test":"node --test"}}"#,
+                )
+                .unwrap();
+            }
+            Phase::Implement if p.contains("CI pipeline") => {
+                fs::remove_file(self.root.join("kaputt")).unwrap();
+            }
+            Phase::Implement => {
+                if *self.failing.borrow() > 0 {
+                    if p.contains("IMPLEMENT step") {
+                        *self.failing.borrow_mut() -= 1;
+                    }
+                    return reply("versucht");
+                }
+                fs::create_dir_all(self.root.join("src")).unwrap();
+                for t in fs::read_dir(self.root.join("test")).unwrap().flatten() {
+                    fs::write(self.root.join("src").join(t.file_name()), "1").unwrap();
+                }
+            }
+            _ => {}
+        }
+        reply("Fertig.")
+    }
+}
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "git {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+struct Site {
+    dir: tempfile::TempDir,
+    worker: Worker,
+    npm: Npm,
+    journey: Journey,
+    holes: Vec<Vulnerability>,
+    events: Vec<CrewEvent>,
+}
+
+impl Site {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("README.md"), "# Zähler\n").unwrap();
+        let base = prepare(dir.path()).unwrap();
+        // Unabhängig von der Git-Einrichtung des Rechners.
+        git(dir.path(), &["config", "user.name", "Test"]);
+        git(dir.path(), &["config", "user.email", "test@example.org"]);
+        let journey = Journey::new(
+            NewJourney {
+                project: dir.path().into(),
+                name: "Zähler".into(),
+                idea: "Ich möchte Dinge zählen".into(),
+                harness: HarnessKind::Claude,
+                language: "de".into(),
+                trust: true,
+                hooks: false,
+            },
+            &base,
+            1,
+        );
+        Self {
+            worker: Worker {
+                root: dir.path().into(),
+                ..Worker::default()
+            },
+            npm: Npm::default(),
+            holes: Vec::new(),
+            events: Vec::new(),
+            journey,
+            dir,
+        }
+    }
+
+    fn root(&self) -> &Path {
+        self.dir.path()
+    }
+
+    fn with<T>(&mut self, work: impl FnOnce(&mut Journey, &mut dyn Crew) -> T) -> T {
+        let root = self.dir.path().to_path_buf();
+        let cancel = AtomicBool::new(false);
+        let (worker, holes) = (self.worker.clone(), self.holes.clone());
+        let events = &mut self.events;
+        let mut emit = |e| events.push(e);
+        let agent = |_: Autonomy| Box::new(worker.clone()) as Box<dyn Agent>;
+        let find = |_: &[LockedPackage]| Ok(holes.clone());
+        let mut shop = Workshop::new(
+            &root,
+            self.npm.clone(),
+            Supplies {
+                agent: &agent,
+                knowledge: None,
+                vulnerabilities: &find,
+                budget: &|| Ok(()),
+                today: &|| NaiveDate::from_ymd_opt(2026, 12, 22).unwrap(),
+                cancel: &cancel,
+            },
+            &mut emit,
+        );
+        work(&mut self.journey, &mut shop)
+    }
+
+    fn drive(&mut self, now: i64) {
+        self.with(|journey, crew| {
+            drive(journey, crew, &AtomicBool::new(false), &|| now, &mut |_| {})
+        });
+    }
+
+    fn branches(&self) -> String {
+        git(self.root(), &["branch", "--format=%(refname:short)"])
+    }
+}
+
+#[test]
+fn baut_aus_einem_leeren_ordner_ein_geprueftes_produkt() {
+    let mut site = Site::new();
+    site.drive(10);
+    assert_eq!(
+        (site.journey.stage, &site.journey.status),
+        (Stage::Live, &Status::Idle),
+        "{:?}",
+        site.journey.log
+    );
+    // Alles liegt geprüft auf dem Hauptstand, die Arbeitsbranches sind weg.
+    assert_eq!(site.branches(), site.journey.base);
+    assert_eq!(git(site.root(), &["status", "--porcelain"]), "");
+    assert!(site.root().join("src/1.js").exists());
+    let plan = store::load(site.root()).unwrap().unwrap();
+    assert!(plan.tasks.iter().all(|t| t.status == TaskStatus::Done));
+    assert_eq!(site.journey.savepoints.len(), 2);
+    assert_eq!(
+        site.journey.savepoints[0].commit,
+        git(site.root(), &["rev-parse", "HEAD"])
+    );
+    // Schon die erste Aufgabe wurde gegen die gerade entstandenen Tests geprüft.
+    assert!(site.npm.calls.borrow().iter().any(|c| c == "run test"));
+    let prompts = site.worker.prompts.borrow().join("\n");
+    assert!(prompts.contains("Ich möchte Dinge zählen"));
+    assert!(prompts.contains("Node.js with npm"));
+    assert!(
+        site.events
+            .iter()
+            .any(|e| matches!(e, CrewEvent::Task { task } if task.title == "Zählen"))
+    );
+}
+
+#[test]
+fn gescheiterte_aufgabe_beruehrt_den_hauptstand_nicht_und_laesst_sich_loesen() {
+    let mut site = Site::new();
+    *site.worker.failing.borrow_mut() = MAX_ATTEMPTS + 1;
+    site.drive(10);
+    let Some(Need::Stuck { tasks }) = site.journey.needs().cloned() else {
+        panic!("{:?}", site.journey.status)
+    };
+    assert_eq!(tasks[0].title, "Grundgerüst");
+    assert!(!site.root().join("test").exists());
+    assert_eq!(git(site.root(), &["status", "--porcelain"]), "");
+
+    unpark(site.root(), &tasks[0].id).unwrap();
+    site.journey.retry(&[tasks[0].id.clone()], "einfacher");
+    site.drive(20);
+    assert_eq!(site.journey.stage, Stage::Live);
+    // Auch die Reste der alten Versuche sind aufgeräumt.
+    assert_eq!(site.branches(), site.journey.base);
+}
+
+#[test]
+fn zurueckgestellte_aufgabe_weglassen() {
+    let mut site = Site::new();
+    *site.worker.failing.borrow_mut() = MAX_ATTEMPTS + 1;
+    site.drive(10);
+    let Some(Need::Stuck { tasks }) = site.journey.needs().cloned() else {
+        panic!("{:?}", site.journey.status)
+    };
+    drop_task(
+        site.root(),
+        &tasks[0].id,
+        NaiveDate::from_ymd_opt(2026, 12, 22).unwrap(),
+    )
+    .unwrap();
+    site.journey.resume();
+    site.drive(20);
+    assert_eq!(site.journey.stage, Stage::Live);
+    // Den Plan zu ändern ist keine „eigene Änderung“ im Verlauf.
+    assert!(
+        !site
+            .journey
+            .log
+            .iter()
+            .any(|e| e.kind == LogKind::OwnChangesSaved)
+    );
+}
+
+#[test]
+fn grenze_mitten_in_der_arbeit_laesst_einen_sauberen_stand() {
+    let mut site = Site::new();
+    *site.worker.limit.borrow_mut() = true;
+    site.drive(10);
+    assert!(matches!(site.journey.status, Status::Waiting { .. }));
+    assert_eq!(
+        git(site.root(), &["branch", "--show-current"]),
+        site.journey.base
+    );
+    *site.worker.limit.borrow_mut() = false;
+    site.drive(1000);
+    assert_eq!(site.journey.stage, Stage::Live);
+}
+
+#[test]
+fn eigene_aenderungen_werden_gesichert_zugangsdaten_nicht() {
+    let mut site = Site::new();
+    fs::write(site.root().join("notiz.txt"), "von mir").unwrap();
+    assert!(site.with(|j, crew| crew.settle(j)).unwrap());
+    assert!(git(site.root(), &["log", "-1", "--format=%s"]).contains("Eigene Änderungen"));
+
+    let key = format!("AKIA{}", "ABCDEFGHIJKLMNOP");
+    fs::write(site.root().join("zugang.txt"), key).unwrap();
+    let head = git(site.root(), &["rev-parse", "HEAD"]);
+    assert_eq!(
+        site.with(|j, crew| crew.settle(j)),
+        Err(Trouble::Secrets(vec!["zugang.txt".into()]))
+    );
+    assert_eq!(git(site.root(), &["rev-parse", "HEAD"]), head);
+}
+
+#[test]
+fn fremder_branch_mit_aenderungen_bleibt_unangetastet() {
+    let mut site = Site::new();
+    git(site.root(), &["switch", "-q", "-c", "meins"]);
+    fs::write(site.root().join("notiz.txt"), "von mir").unwrap();
+    assert!(matches!(
+        site.with(|j, crew| crew.settle(j)),
+        Err(Trouble::Failed(m)) if m.contains("meins")
+    ));
+    assert_eq!(git(site.root(), &["branch", "--show-current"]), "meins");
+}
+
+#[test]
+fn endkontrolle_repariert_kaputten_stand() {
+    let mut site = Site::new();
+    site.drive(10);
+    fs::write(site.root().join("kaputt"), "").unwrap();
+    site.journey.stage = Stage::Check;
+    site.drive(20);
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.status);
+    assert!(!site.root().join("kaputt").exists());
+    assert!(site.journey.log.iter().any(|e| e.kind == LogKind::Repaired));
+}
+
+#[test]
+fn schwachstellen_nur_mit_verfuegbarer_korrektur() {
+    let mut site = Site::new();
+    fs::write(site.root().join("package.json"), r#"{"name":"x"}"#).unwrap();
+    fs::write(
+        site.root().join("package-lock.json"),
+        r#"{"lockfileVersion":3,"packages":{"node_modules/alt":{"version":"1.0.0"}}}"#,
+    )
+    .unwrap();
+    site.with(|j, crew| crew.settle(j)).unwrap();
+    let hole = |fixed: Option<&str>| Vulnerability {
+        id: "GHSA-1".into(),
+        aliases: vec![],
+        summary: "böse".into(),
+        severity: Severity::High,
+        package: "alt".into(),
+        version: "1.0.0".into(),
+        file: "package-lock.json".into(),
+        fixed: fixed.map(Into::into),
+    };
+    site.holes = vec![hole(None)];
+    assert!(site.with(|_, crew| crew.inspect()).unwrap().is_empty());
+    site.holes = vec![hole(Some("1.0.1"))];
+    let found = site.with(|_, crew| crew.inspect()).unwrap();
+    assert!(!found[0].blocking);
+    assert!(found[0].check.excerpt.as_ref().unwrap().contains("1.0.1"));
+}
+
+#[test]
+fn pflege_uebernimmt_nur_gesunde_updates() {
+    let mut site = Site::new();
+    site.drive(10);
+    let built = site.with(|j, crew| crew.update(j)).unwrap().unwrap();
+    assert_eq!(git(site.root(), &["rev-parse", "HEAD"]), built.commit);
+    assert_eq!(site.with(|j, crew| crew.update(j)), Ok(None));
+
+    fs::write(site.root().join("package-lock.json"), "{}").unwrap();
+    site.with(|j, crew| crew.settle(j)).unwrap();
+    let head = git(site.root(), &["rev-parse", "HEAD"]);
+    site.npm.update_breaks = true;
+    assert!(matches!(
+        site.with(|j, crew| crew.update(j)),
+        Err(Trouble::Failed(m)) if m.contains("Tests")
+    ));
+    assert_eq!(git(site.root(), &["rev-parse", "HEAD"]), head);
+    assert_eq!(site.branches(), site.journey.base);
+    assert!(!site.root().join("kaputt").exists());
+}
+
+#[test]
+fn zurueck_zu_einem_gesicherten_stand_ist_selbst_umkehrbar() {
+    let mut site = Site::new();
+    site.drive(10);
+    let base = site.journey.base.clone();
+    let [late, early] = [0, 1].map(|i| site.journey.savepoints[i].commit.clone());
+    restore_savepoint(site.root(), &base, &early).unwrap();
+    assert!(!site.root().join("src/1.js").exists());
+    assert!(site.root().join("src/0.js").exists());
+    assert_eq!(git(site.root(), &["status", "--porcelain"]), "");
+    restore_savepoint(site.root(), &base, &late).unwrap();
+    assert!(site.root().join("src/1.js").exists());
+    assert!(restore_savepoint(site.root(), &base, "--help").is_err());
+}
+
+#[test]
+fn vorbereiten_legt_repository_an_und_meidet_fremde() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = prepare(dir.path()).unwrap();
+    assert_eq!(git(dir.path(), &["branch", "--show-current"]), base);
+    assert_eq!(prepare(dir.path()).unwrap(), base);
+    fs::create_dir_all(dir.path().join("node_modules/a")).unwrap();
+    fs::write(dir.path().join("node_modules/a/i.js"), "").unwrap();
+    assert_eq!(git(dir.path(), &["status", "--porcelain"]), "");
+    let sub = dir.path().join("unter");
+    fs::create_dir(&sub).unwrap();
+    assert!(prepare(&sub).unwrap_err().contains("anderen Projekt"));
+}
