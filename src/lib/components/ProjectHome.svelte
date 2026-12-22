@@ -284,7 +284,7 @@
           </li>
         {/each}
       </ul>
-      {#if ideas.length > 3}<p class="ui-muted small">und {ideas.length - 3} weitere</p>{/if}
+      {#if ideas.length > 3}<p class="ui-muted small">{t("ideas.more", { count: ideas.length - 3 })}</p>{/if}
       <button class="ui-btn" onclick={() => onNavigate("Ideen")}>{t("ideas.homeReview")}</button>
     {:else}
       <p class="ui-muted">

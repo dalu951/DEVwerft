@@ -5,7 +5,7 @@ use std::path::Path;
 use devwerft_core::ecc::{CommandOutput, CommandRunner, RunError};
 use devwerft_core::learn::{
     Dismissed, InsightScope, Learning, LearningError, LearningSwitch, adopt_rule, adopted_rules,
-    data_dir, parse_export, remove_rule, rule_id_for,
+    data_dir, parse_export, read_rules_file, remove_rule, rule_id_for, update_rule,
 };
 
 const EXPORT: &str = r#"# Instincts export
@@ -327,4 +327,21 @@ fn findet_das_werkzeug() {
     );
     assert_eq!(found, Some(script));
     assert_eq!(Learning::<FakeRunner>::locate_script(None, None), None);
+}
+
+#[test]
+fn aktualisiert_und_liest_regeln_datei() {
+    let dir = tempfile::tempdir().unwrap();
+    assert_eq!(read_rules_file(dir.path()).unwrap(), "");
+
+    adopt_rule(dir.path(), "r1", "Alte Regel").unwrap();
+    let updated = update_rule(dir.path(), "r1", "Neue\nRegel <!-- x -->").unwrap();
+    assert_eq!(updated.id, "r1");
+    assert_eq!(updated.text, "Neue Regel ‹!-- x --›");
+    assert!(update_rule(dir.path(), "r1", "   ").is_err());
+    assert!(update_rule(dir.path(), "fehlt", "Text").is_err());
+
+    let raw = read_rules_file(dir.path()).unwrap();
+    assert!(raw.contains("Neue Regel ‹!-- x --›"));
+    assert!(!raw.contains("Alte Regel"));
 }

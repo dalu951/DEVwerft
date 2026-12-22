@@ -42,6 +42,9 @@ export const learning = {
   setEnabled: (enabled: boolean) => invoke<void>("learning_set_enabled", { enabled }),
   adopt: (project: string, id: string | null, text: string) =>
     invoke<AdoptedRule>("learning_adopt", { project, id, text }),
+  updateRule: (project: string, id: string, text: string) =>
+    invoke<AdoptedRule>("learning_update_rule", { project, id, text }),
+  rawFile: (project: string) => invoke<string>("learning_raw_file", { project }),
   removeRule: (project: string, id: string) => invoke<void>("learning_remove_rule", { project, id }),
   dismiss: (project: string, id: string) => invoke<void>("learning_dismiss", { project, id }),
   share: (project: string, id: string) => invoke<void>("learning_share", { project, id }),

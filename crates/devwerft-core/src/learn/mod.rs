@@ -13,6 +13,7 @@ mod switch;
 
 pub use insights::{Insight, InsightScope, Learning, LearningError, parse_export};
 pub use rules::{
-    AdoptedRule, Dismissed, RULES_FILE, adopt_rule, adopted_rules, remove_rule, rule_id_for,
+    AdoptedRule, Dismissed, RULES_FILE, adopt_rule, adopted_rules, read_rules_file, remove_rule,
+    rule_id_for, update_rule,
 };
 pub use switch::{LearningSwitch, data_dir};

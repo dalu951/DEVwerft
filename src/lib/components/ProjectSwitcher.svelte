@@ -2,7 +2,11 @@
   import { belongsTo, workspace, type RunningAgent } from "$lib/projects.svelte";
   import { t } from "$lib/i18n/index.svelte";
 
-  let { agents = [], onNewProject }: { agents?: RunningAgent[]; onNewProject: () => void } = $props();
+  let {
+    agents = [],
+    onNewProject,
+    onShowAll,
+  }: { agents?: RunningAgent[]; onNewProject: () => void; onShowAll?: () => void } = $props();
 
   let openList = $state(false);
   let confirmRemove = $state<string | null>(null);
@@ -34,6 +38,11 @@
   function newProject() {
     openList = false;
     onNewProject();
+  }
+
+  function showAll() {
+    openList = false;
+    onShowAll?.();
   }
 
   function onWindowClick(event: MouseEvent) {
@@ -108,6 +117,9 @@
         <p class="empty-list">{t("switcher.empty")}</p>
       {/each}
       <div class="actions">
+        {#if onShowAll}
+          <button class="action" onclick={showAll}>{t("switcher.showAll")}</button>
+        {/if}
         <button class="action" onclick={addFolder}>{t("switcher.addFolder")}</button>
         <button class="action" onclick={newProject}>{t("switcher.newProject")}</button>
       </div>

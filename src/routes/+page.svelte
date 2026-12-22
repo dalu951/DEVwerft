@@ -18,6 +18,7 @@
   import { editors } from "$lib/files.svelte";
   import { belongsTo, projectApi, workspace, type RunningAgent } from "$lib/projects.svelte";
   import CommandPalette from "$lib/components/CommandPalette.svelte";
+  import AllProjectsModal from "$lib/components/AllProjectsModal.svelte";
   import Onboarding from "$lib/components/Onboarding.svelte";
   import { onboarding } from "$lib/onboarding.svelte";
   import { pendingIssue } from "$lib/flowIssue.svelte";
@@ -51,6 +52,7 @@
 
   let active = $state<Section>("Übersicht");
   let agents = $state<RunningAgent[]>([]);
+  let showAllProjects = $state(false);
   const project = $derived(workspace.active);
   const projectAgents = $derived(project ? agents.filter((a) => belongsTo(project.path, a.workdir)) : []);
 
@@ -107,6 +109,13 @@
       });
     }
     commands.push(
+      {
+        id: "project:all",
+        title: t("palette.allProjects"),
+        group: projects,
+        keywords: [tIn(other, "palette.allProjects")],
+        run: () => (showAllProjects = true),
+      },
       { id: "project:add", title: t("palette.addFolder"), group: projects, keywords: [tIn(other, "palette.addFolder")], run: addFolder },
       {
         id: "project:new",
@@ -171,7 +180,7 @@
 <div class="shell" inert={onboarding.open}>
   <nav aria-label={t("nav.label")}>
     <div class="brand"><img src="/favicon.svg" alt="" width="22" height="22" />DEVwerft</div>
-    <ProjectSwitcher agents={agents} onNewProject={() => (active = "Neues Projekt")} />
+    <ProjectSwitcher agents={agents} onNewProject={() => (active = "Neues Projekt")} onShowAll={() => (showAllProjects = true)} />
     {#each projectSections as section}
       <button class:active={active === section} onclick={() => (active = section)} disabled={!project && section !== "Übersicht"}>
         {t(sectionLabel[section])}
@@ -239,7 +248,7 @@
     {:else if active === "Einrichtung"}
       <Setup />
     {:else if active === "Skills"}
-      <SkillBrowser />
+      <SkillBrowser {project} />
     {:else if active === "MCP-Server"}
       {#key project?.id}<McpView {project} />{/key}
     {:else if active === "Dienste"}
@@ -253,6 +262,7 @@
 </div>
 
 <CommandPalette bind:this={palette} commands={paletteCommands} />
+<AllProjectsModal open={showAllProjects} onClose={() => (showAllProjects = false)} />
 {#if onboarding.open}
   <Onboarding onNavigate={(s) => (active = s)} />
 {/if}

@@ -8,27 +8,28 @@
 > Die Werft für deine Repos: ein natives Entwickler-Cockpit rund um
 > [Everything Claude Code (ECC)](https://github.com/affaan-m/ECC).
 
-**Status:** Frühe Entwicklung. Lauffähig ist bisher die ECC-Statusseite.
+**Status:** Aktive Entwicklung. Alle Kernbereiche laufen als Desktop-App (Tauri 2 + Rust + Svelte 5) samt Mobile-Begleiter (`devwerft-link`/iroh).
 
 ## Entwickeln
 
-Voraussetzungen: Rust (stable), Node.js 18+, die [Tauri-Systemvoraussetzungen](https://tauri.app/start/prerequisites/).
+Voraussetzungen: Rust (stable), Node.js 22+, die [Tauri-Systemvoraussetzungen](https://tauri.app/start/prerequisites/).
 
 ```bash
 npm install
-npm run tauri dev      # App starten
-cargo test --workspace # Rust-Tests
+npm run tauri dev      # Desktop-App starten
+cargo test --workspace # Rust-Tests (Kern, Link, Desktop, Mobile)
 npm run check          # Typprüfung der Oberfläche
+npm test               # Frontend-Tests (Vitest)
 ```
 
 | Ordner | Inhalt |
 |---|---|
-| `crates/devwerft-core` | Rust-Kern (ECC-Manager, später Git und Harnesses) |
-| `crates/devwerft-link` | Kopplung Desktop ↔ Handy per iroh |
+| `crates/devwerft-core` | Rust-Kern (ECC-Manager, Git, Harnesses, Feature-Ablauf, Roadmap, Ideen, Repo-Pflege, Lernen, Evals, Vorlagen, Verlauf/Budgets, MCP, Modelle, Git-Dienste) |
+| `crates/devwerft-link` | Kopplung Desktop ↔ Handy per iroh (QUIC, QR-Ticket, Opt-in-Fernsteuerung, eigenes Relay) |
 | `src-tauri` | Tauri-App, verbindet Kern und Oberfläche |
 | `mobile/src-tauri` | Mobile-Begleiter für iOS und Android (Oberfläche: `src/routes/begleiter`) |
-| `src` | Oberfläche in Svelte 5 |
-| `docs/adr` | Architekturentscheidungen |
+| `src` | Oberfläche in Svelte 5 (zweisprachig DE/EN, Hell/Dunkel/System) |
+| `docs/adr` | Architekturentscheidungen (ADRs) |
 
 ### Mobile-Begleiter
 
@@ -41,25 +42,17 @@ npx tauri ios init && npx tauri ios dev           # iOS (macOS + Xcode nötig)
 
 Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anforderung.
 
-## Was Devwerft werden soll
+## Enthaltene Bereiche
 
-- **Projekt-Zentrale:** Alle Projekte in einer Liste, Wechsel in der Seitenleiste und je
-  Projekt eine Startseite mit Roadmap-Fortschritt, laufenden Agenten, offenen PRs,
-  CI-Status und Pflege-Hinweisen.
-- **ECC-treu:** Installiert und pflegt ECC ausschließlich über das offizielle Paket
-  `ecc-universal` und führt dessen Workflows (Plan → Branch → TDD → Review →
-  Verification → PR) als geführte Abläufe.
-- **Modellagnostisch:** Steuert vorhandene Harnesses (Claude Code, Codex, Kimi Code, OpenCode,
-  Gemini CLI, Qwen Code). Jedes Modell-Backend mit kompatiblem Endpunkt lässt sich
-  anbinden, auch selbstgehostete.
-- **Skills:** Skill-Browser mit Installation, Herkunft und Version.
-- **Git:** Lokales Git eingebaut, dazu GitHub, GitLab, Gitea/Forgejo, Bitbucket (Cloud und Data Center),
-  Azure DevOps und selbstgehostete Instanzen.
-- **Sorglose Repo-Pflege:** Abhängigkeiten, Branches, Releases, Issues/PRs,
-  Sicherheits-Scans automatisiert.
-- **Desktop und Mobile:** Windows, macOS, Linux, dazu ein Mobile-Begleiter für iOS
-  und Android, der sich direkt mit dem eigenen Desktop koppelt.
-- **Deine Daten bleiben bei dir:** Kein zentraler Server, keine Telemetrie.
+- **Projekt-Zentrale & Cockpit:** Mehrere Projekte verwalten, Projektwechsel, Startseite mit Git-Stand, Roadmap-Fortschritt, Ideen, laufenden Agenten, offenen PRs, CI-Status und Pflege-Hinweisen; Multi-Projekt-Überblick per Modal.
+- **Sitzungen & Feature-Ablauf:** Geführte Abläufe (Plan → Branch → TDD → Review → Verify → PR), freie Sitzungen mit Live-Rückfragen, parallele Arbeitskopien sowie Verlauf & Kostenüberblick.
+- **Dateien & Editor:** CodeMirror-Editor mit Schnellsuche, Suchen & Ersetzen, Markdown-/Bildvorschau und Live-Einstellungen.
+- **Roadmap & Ideen:** Termin- und Prognoseplanung, Bearbeiten mit Rückgängig, Ideen-Suche mit Übernahme in die Roadmap.
+- **Git & Git-Dienste:** Status, Diff, Stage, Commit/Amend, Stash, Verwerfen, Branches, Sync/Konflikthilfe sowie GitHub, GitLab, Gitea/Forgejo, Bitbucket (Cloud & Server) und Azure DevOps.
+- **Repo-Pflege:** Branch-Aufräumarbeiten, Abhängigkeiten, CI-/Sicherheits-Wächter, PR-Reviews, Releases und Issue-Triage.
+- **Agenten, Modelle & Werkzeuge:** ECC-treue Einrichtung und Skill-Verwaltung (global und projektbezogen), Lernschleife mit `AGENTS.md`-Regel-Editor, MCP-Server (Schlüsselbund), eigene Modell-Backends, Modell-Evals sowie Offline-Projektvorlagen.
+- **Desktop und Mobile:** Windows, macOS, Linux und Mobile-Begleiter (iOS/Android) mit Ende-zu-Ende-Verschlüsselung direkt zum eigenen Rechner.
+- **Deine Daten bleiben bei dir:** Kein zentraler Server, keine Telemetrie, Zugangsdaten nur im Schlüsselbund.
 
 ## Technik
 
