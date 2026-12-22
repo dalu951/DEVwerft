@@ -22,7 +22,7 @@
     Codex-TOML wird mit `toml_edit` bearbeitet, Kommentare und Reihenfolge bleiben. In JSON-Dateien
     bleiben alle anderen Einstellungen erhalten, die Schlüssel werden aber alphabetisch sortiert
     (`serde_json` ohne `preserve_order`, das würde andere JSON-Ausgaben im Workspace ändern).
-    OpenCode 2 (`mcp.servers`) wird erkannt. Kimi Code ist noch nicht dabei.
+    OpenCode 2 (`mcp.servers`) wird erkannt.
   - **Geheime Werte** liegen im Schlüsselbund (`mcp:<VAR>`), ihre Namen in `mcp-secrets.json`
     im App-Ordner. Sitzungen und geführte Abläufe bekommen sie als Umgebungsvariablen. Für
     Umgebungsvariablen eines Programms ist `VAR` der Name der Variable selbst (Codex kann nur
@@ -41,3 +41,6 @@
     blockiert gefährliche/reservierte Variablennamen (`PATH`, `LD_*`, `DYLD_*`, `GIT_*`, `DEVWERFT_*`, …).
   - `mcp_remove` und `ludmanager_disconnect` entfernen verwaiste Einträge sowohl aus dem
     Schlüsselbund als auch aus `mcp-secrets.json`.
+- **Nachtrag (Kimi Code):** DEVwerft trägt Server seit PR #80 auch für Kimi Code ein, derzeit nach
+  `.kimi/mcp.json`. Offen: Kimi Code 2.9 liest stattdessen `~/.kimi-code/mcp.json` und
+  `.kimi-code/mcp.json` und ersetzt dort keine `${VAR}`-Verweise.

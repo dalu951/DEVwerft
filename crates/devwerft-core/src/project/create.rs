@@ -1,6 +1,6 @@
 //! Projekt-Anlage (ADR-0011): „App oder Website“ startet leer, „Spiel“ lädt die
 //! Vorlage Claude Code Game Studios in fester Version. Beide bekommen ein
-//! frisches Git-Repository, eine `AGENTS.md` mit der Arbeitsweise und
+//! frisches Git-Repository, eine `AGENTS.md`, die jeder Agent findet (ADR-0040), und
 //! `.devwerft/project.json` mit der Projektart.
 
 use std::fs;
@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::care::DirRunner;
 use crate::ecc::RunError;
 
+use super::guide::{write_gemini_import, write_guide};
 use super::templates::{StarterTemplate, write_starter};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -172,13 +173,14 @@ fn fill_project(
             fs::create_dir(path)?;
             fs::write(path.join("README.md"), format!("# {name}\n"))?;
             fs::write(path.join(".gitignore"), APP_GITIGNORE)?;
-            fs::write(path.join("AGENTS.md"), APP_AGENTS)?;
             write_starter(starter, name, path)?;
+            write_guide(starter, name, path)?;
         }
         ProjectKind::Game => {
             clone_template(path, runner, git.unwrap_or("git"), template)?;
             add_agents(path, GAME_AGENTS)?;
             import_agents_into_claude_md(path)?;
+            write_gemini_import(path)?;
         }
     }
     write_marker(path, kind, starter, template)?;
@@ -328,6 +330,8 @@ target/
 dist/
 build/
 .venv/
+__pycache__/
+*.egg-info/
 
 # Lokale Geheimnisse
 .env
@@ -336,19 +340,6 @@ build/
 # Systemdateien
 .DS_Store
 Thumbs.db
-";
-
-const APP_AGENTS: &str = "\
-# AGENTS.md
-
-This project follows the Everything Claude Code (ECC) way of working.
-
-1. Plan first: goal, phases, risks and acceptance criteria before editing code.
-2. Search first: check the codebase and existing packages before writing new code.
-3. Test-driven: RED, GREEN, REFACTOR. New code has at least 80 % test coverage.
-4. Review your own diff and fix every CRITICAL or HIGH finding before finishing.
-5. Verification loop before every hand-off: build, lint, type check, tests, secret scan.
-6. Never commit secrets. Conventional commits, feature branches, pull requests against `main`.
 ";
 
 const GAME_AGENTS: &str = "\

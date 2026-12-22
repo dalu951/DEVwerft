@@ -1,0 +1,119 @@
+# Architektur
+
+Landkarte für Menschen und Agenten. Regeln und Befehle stehen in [AGENTS.md](../AGENTS.md),
+Begründungen in den [ADRs](adr/README.md).
+
+## Ein Aufruf durch die Schichten
+
+```text
+Svelte-Komponente   src/lib/components/GitView.svelte
+  → Aufruf          src/lib/git.ts                      invoke("git_status", …)
+  → Tauri-Befehl    src-tauri/src/commands/git.rs       #[tauri::command], ohne Fachlogik
+  → Kern            crates/devwerft-core/src/git/       Fachlogik, getestet in tests/git_repo.rs
+```
+
+Lang laufende Arbeit (Sitzungen, Abläufe, Forschung) meldet Fortschritt über einen Tauri-Kanal.
+Die Oberfläche hängt sich nach einem Ansichtswechsel mit `…_attach` wieder an. Blockierende
+Arbeit läuft über `commands::blocking`, nicht im UI-Thread.
+
+### Einen Befehl hinzufügen
+
+1. Test und Funktion im passenden Kernmodul.
+2. Befehl in `src-tauri/src/commands/<bereich>.rs`.
+3. Eintragen in `tauri::generate_handler!` in `src-tauri/src/lib.rs`. Neue Bereiche zusätzlich
+   in `src-tauri/src/commands/mod.rs` und in der Tabelle unten.
+4. Typisierter Aufruf in `src/lib/<bereich>.ts`. Rust-Typen werden dort von Hand gespiegelt.
+5. Komponente und Texte in `src/lib/i18n/messages/`.
+
+## Kernmodule (`crates/devwerft-core/src`)
+
+| Modul | Zuständig für |
+|---|---|
+| `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
+| `ciwatch` | Rote CI erkennen und vom Agenten reparieren lassen, mit Schutz vor Schleifen |
+| `ecc` | ECC finden, einrichten, prüfen; Skills verwalten |
+| `evals` | Agenten und Modelle mit gleichen Übungsaufgaben vergleichen |
+| `files` | Dateibaum, Editor, Suchen und Ersetzen; hält jeden Pfad im Projektordner |
+| `flow` | Geführter Feature-Ablauf: Plan, Branch, Tests zuerst, Umsetzung, Review, Prüfung, Übergabe |
+| `forge` | Git-Dienste hinter dem Trait `Forge`: GitHub, Gitea/Forgejo, GitLab, Bitbucket, Azure DevOps |
+| `git` | Lokales Git hinter `Repo`: Status, Diff, Stash, Abgleich, Konflikte, Worktrees |
+| `harness` | Agenten starten und ihre Ausgabe in einheitliche `SessionEvent` übersetzen |
+| `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets |
+| `ideas` | Vorschläge für nächste Schritte und ihre Übernahme in die Roadmap |
+| `learn` | Gelernte Regeln in der `AGENTS.md` eines Projekts |
+| `mcp` | MCP-Server für alle Agenten eintragen |
+| `models` | Eigene Modell-Backends (OpenAI- oder Anthropic-kompatibel) |
+| `project` | Projekte anlegen, Startvorlagen, Projektliste, Startseite |
+| `research` | Forschung vor dem Feature-Ablauf, Ludmanager-Wissen |
+| `review` | Eingehende Pull Requests prüfen |
+| `roadmap` | Roadmap planen, ändern, terminieren, exportieren |
+| `storage` | Atomar schreiben, Dateien sperren, Ausgaben begrenzen |
+| `terminal` | Pseudo-Terminal, erkannte Projektaufgaben, Dev-Server-Adresse |
+| `url` | Strenge Prüfung von Adressen |
+
+## Befehlsbereiche (`src-tauri/src/commands`)
+
+Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste:
+
+| Datei | Kern | Besonderheit |
+|---|---|---|
+| `autopilot` | `care::autopilot` | Hintergrund: Zeitplan, Tray, Benachrichtigungen |
+| `care` | `care` | |
+| `ciwatch` | `ciwatch` | Hintergrund: prüft CI aller Projekte |
+| `ecc` | `ecc` | nur Status |
+| `evals` | `evals` | |
+| `files` | `files` | |
+| `flow` | `flow` | eigener Thread je Ablauf |
+| `forge` | `forge` | Konten und Tokens (Schlüsselbund) |
+| `git` | `git` | |
+| `git_sync` | `git::sync` | Holen, Pull, Push, Merge, Rebase, Remotes |
+| `history` | `history` | |
+| `hunks` | `git::review` | Ansicht „Prüfen“ |
+| `ideas` | `ideas` | Hintergrund: sucht nach Schritten und Merges |
+| `learn` | `learn` | |
+| `link` | Crate `devwerft-link` | Kopplung und Fernsteuerung vom Handy |
+| `mcp` | `mcp` | |
+| `models` | `models` | |
+| `parallel` | `git::worktree` | Agenten in eigenen Arbeitskopien |
+| `project` | `project::create` | Projekt anlegen, Voraussetzungen |
+| `projects` | `project::registry` | Projektliste, Startseite, laufende Agenten |
+| `research` | `research` | |
+| `review` | `review` | Hintergrund: neue Pull Requests |
+| `roadmap` | `roadmap` | |
+| `security_watch` | `care::watch` | Hintergrund: OSV-Abgleich |
+| `sessions` | `harness` | freie Sitzungen, Rückfragen live |
+| `setup` | `ecc::setup` | Agenten einrichten |
+| `skills` | `ecc::skills` | |
+| `terminal` | `terminal` | |
+| `updates` | | App-Updates, nur in Release-Builds |
+
+## Oberfläche (`src`)
+
+- `routes/+page.svelte` ist die Hülle mit Navigation. Ansichten werden mit `LazyView` erst bei
+  Bedarf geladen.
+- `routes/begleiter` ist die Oberfläche der Handy-App.
+- `lib/*.svelte.ts` hält geteilten Zustand, `lib/*.ts` typisierte Aufrufe und reine Funktionen
+  mit Tests daneben (`*.test.ts`).
+
+## Wo liegen Daten?
+
+| Ort | Inhalt |
+|---|---|
+| Repository des Nutzers, `.devwerft/` | `project.json` (Projektart), `roadmap.json` |
+| Repository des Nutzers, `.git/devwerft/` | Kommentare aus „Prüfen“, PR-Reviews |
+| Konfigordner der App | Projektliste, Konten ohne Tokens, Einstellungen, Budgets |
+| Datenordner der App | Verlauf, Verbrauch, Ideen, Evals, Arbeitskopien |
+| Schlüsselbund | alle Tokens und Schlüssel |
+| `localStorage` | Sprache, Erscheinungsbild, Voreinstellungen |
+
+## Welcher Agent liest welche Regeldatei?
+
+| Agent | Liest von sich aus | Hier gelöst durch |
+|---|---|---|
+| Codex, OpenCode, Kimi Code, Qwen Code | `AGENTS.md` | nichts nötig |
+| Claude Code | `CLAUDE.md`, neuere Versionen ersatzweise `AGENTS.md` | `CLAUDE.md` bindet `AGENTS.md` ein |
+| Gemini CLI | `GEMINI.md` | `GEMINI.md` bindet `AGENTS.md` ein |
+| andere | je nach Werkzeug | `README.md` verweist auf `AGENTS.md` |
+
+Projekte, die DEVwerft anlegt, bekommen dieselben drei Dateien
+([ADR-0040](adr/0040-verstaendlich-fuer-jeden-agenten.md)).

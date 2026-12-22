@@ -170,7 +170,7 @@ pub fn write_starter(starter: StarterTemplate, name: &str, root: &Path) -> io::R
             write_file(
                 &root.join("package.json"),
                 &format!(
-                    "{{\n  \"name\": \"{slug}\",\n  \"version\": \"0.1.0\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": {{\n    \"build\": \"tsc\",\n    \"test\": \"node --test test/*.test.ts\"\n  }}\n}}\n"
+                    "{{\n  \"name\": \"{slug}\",\n  \"version\": \"0.1.0\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": {{\n    \"build\": \"tsc\",\n    \"test\": \"node --test test/*.test.ts\"\n  }},\n  \"devDependencies\": {{\n    \"typescript\": \"~6.0.3\"\n  }}\n}}\n"
                 ),
             )?;
             write_file(
@@ -191,7 +191,7 @@ pub fn write_starter(starter: StarterTemplate, name: &str, root: &Path) -> io::R
             )?;
             write_file(
                 &root.join("README.md"),
-                &format!("# {name}\n\n```sh\nnpm test\nnpm run build\n```\n"),
+                &format!("# {name}\n\n```sh\nnpm install\nnpm test\nnpm run build\n```\n"),
             )
         }
         StarterTemplate::PythonPkg => {
@@ -199,7 +199,7 @@ pub fn write_starter(starter: StarterTemplate, name: &str, root: &Path) -> io::R
             write_file(
                 &root.join("pyproject.toml"),
                 &format!(
-                    "[project]\nname = \"{slug}\"\nversion = \"0.1.0\"\nrequires-python = \">=3.11\"\n\n[build-system]\nrequires = [\"setuptools>=68\"]\nbuild-backend = \"setuptools.build_meta\"\n\n[tool.setuptools.packages.find]\nwhere = [\"src\"]\n"
+                    "[project]\nname = \"{slug}\"\nversion = \"0.1.0\"\nrequires-python = \">=3.11\"\n\n[build-system]\nrequires = [\"setuptools>=68\"]\nbuild-backend = \"setuptools.build_meta\"\n\n[tool.setuptools.packages.find]\nwhere = [\"src\"]\n\n[tool.pytest.ini_options]\npythonpath = [\"src\"]\n"
                 ),
             )?;
             write_file(
