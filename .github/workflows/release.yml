@@ -47,7 +47,7 @@ jobs:
       name: ${{ steps.repo.outputs.name }}
       matrix: ${{ steps.matrix.outputs.include }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Plattformen wählen
         id: matrix
         # Pull Requests bauen nur Linux, weil macOS- und Windows-Minuten in privaten
@@ -114,7 +114,7 @@ jobs:
       TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
       UPDATER_ENDPOINT: ${{ vars.UPDATER_ENDPOINT }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Linux-Systembibliotheken
         if: matrix.platform == 'linux'
