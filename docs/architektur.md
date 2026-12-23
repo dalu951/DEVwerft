@@ -92,6 +92,7 @@ Agenten darin stehen, nimm `diagnostics::private_fault`
 | `roadmap` | Roadmap planen, ändern, terminieren, exportieren |
 | `sandbox` | Agenten und ihre Tests abgeschottet starten: Regeln, bubblewrap, Landlock, Seatbelt (ADR-0043). Beendet Läufe samt Kindprozessen (ADR-0050) |
 | `storage` | Atomar schreiben, Dateien sperren, Ausgaben begrenzen |
+| `stranger` | Fremdenblick vor dem Veröffentlichen: Zeilenrechte lesen, als Fremder und zweiter Nutzer nachsehen (ADR-0053) |
 | `terminal` | Pseudo-Terminal, erkannte Projektaufgaben, Dev-Server-Adresse |
 | `trust` | Hooks, MCP-Server, Plugins und Skills eines Projekts finden, freigeben lassen und bis dahin jeden Agentenstart anhalten (ADR-0051) |
 | `url` | Strenge Prüfung von Adressen |
@@ -130,7 +131,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `parallel` | `git::worktree` | Agenten in eigenen Arbeitskopien |
 | `project` | `project::create` | Projekt anlegen, Voraussetzungen |
 | `projects` | `project::registry` | Projektliste, Startseite, laufende Agenten |
-| `publish` | `publish` | Vorbereiten und Übertragen getrennt, Zugänge im Schlüsselbund |
+| `publish` | `publish` | Vorbereiten und Übertragen getrennt, Zugänge im Schlüsselbund; offene Daten brauchen ein eigenes Ja |
 | `research` | `research` | |
 | `review` | `review` | Hintergrund: neue Pull Requests |
 | `roadmap` | `roadmap` | |

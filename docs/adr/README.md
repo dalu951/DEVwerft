@@ -68,5 +68,6 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0049 | [Budget als Bremse vor jedem Agentenstart](0049-budget-bremst-jeden-agentenstart.md) |
 | 0050 | [Zeitlimit und Anhalten für jeden Lauf](0050-zeitlimit-und-anhalten.md) |
 | 0051 | [Projekte vor dem ersten Agentenstart freigeben](0051-vertrauenspruefung-fuer-projekte.md) |
+| 0053 | [Fremdenblick vor dem Veröffentlichen](0053-fremdenblick.md) |
 | 0054 | [Windows-Signierung für ein Open-Source-Projekt aus der EU](0054-windows-signierung.md) |
 | 0055 | [Fehlerbericht ohne Telemetrie](0055-fehlerbericht-ohne-telemetrie.md) |

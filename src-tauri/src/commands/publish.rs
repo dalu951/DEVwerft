@@ -15,6 +15,7 @@ use devwerft_core::publish::{
     Host, Netlify, Obstacle, Publication, PublishStore, Reach, Release, Site, Target, Webspace,
     WebspaceTarget, changed_since, connect, export, prepare, reach,
 };
+use devwerft_core::stranger::{Guest, Report, WebVisitor};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
@@ -50,6 +51,8 @@ pub struct Review {
     pub no_legal: bool,
     /// Fremde Dateien auf dem Webspace, die ersetzt würden.
     pub conflicts: Vec<String>,
+    /// Was Fremde sehen könnten (ADR-0053).
+    pub stranger: Report,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -74,6 +77,8 @@ pub struct Publishing {
     jobs: Mutex<HashMap<PathBuf, Job>>,
     waiting: Mutex<HashMap<PathBuf, Waiting>>,
     next: AtomicU64,
+    /// Das Testkonto für den Blick eines zweiten Nutzers.
+    guest: Guest,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -102,7 +107,13 @@ impl Publishing {
     }
 
     /// Hält einen vorbereiteten Stand bereit und ersetzt den vorigen.
-    fn offer(&self, project: &Path, site: Site, conflicts: Vec<String>) -> Review {
+    fn offer(
+        &self,
+        project: &Path,
+        site: Site,
+        conflicts: Vec<String>,
+        stranger: Report,
+    ) -> Review {
         let review = Review {
             id: self.next.fetch_add(1, Ordering::Relaxed) + 1,
             commit: site.commit.clone(),
@@ -111,6 +122,7 @@ impl Publishing {
             needs_server: site.needs_server,
             no_legal: site.no_legal,
             conflicts,
+            stranger,
         };
         lock(&self.waiting).insert(
             project.to_path_buf(),
@@ -123,12 +135,36 @@ impl Publishing {
     }
 
     /// Der Stand, den der Mensch gesehen hat, und kein anderer.
-    fn confirmed(&self, project: &Path, id: u64) -> Result<Arc<Site>, String> {
+    fn seen(&self, project: &Path, id: u64) -> Result<(Arc<Site>, Review), String> {
         lock(&self.waiting)
             .get(project)
             .filter(|w| w.review.id == id)
-            .map(|w| Arc::clone(&w.site))
+            .map(|w| (Arc::clone(&w.site), w.review.clone()))
             .ok_or_else(|| "Dieser Stand ist nicht mehr aktuell. Bereite ihn neu vor.".into())
+    }
+
+    /// Gibt den Stand heraus. Sind Daten offen oder ungeklärt, braucht es dafür
+    /// ein eigenes Ja.
+    fn confirmed(&self, project: &Path, id: u64, accept_open: bool) -> Result<Arc<Site>, String> {
+        let (site, review) = self.seen(project, id)?;
+        if review.stranger.clear() || accept_open {
+            Ok(site)
+        } else {
+            Err("Fremde könnten an Daten kommen. Bestätige zuerst, dass das so sein soll.".into())
+        }
+    }
+
+    /// Ergänzt, was beim Nachsehen herauskam. Die Kennung wird neu, denn ein
+    /// früheres Ja galt einem anderen Bericht.
+    fn looked(&self, project: &Path, id: u64, stranger: Report) -> Result<Review, String> {
+        let mut waiting = lock(&self.waiting);
+        let entry = waiting
+            .get_mut(project)
+            .filter(|w| w.review.id == id)
+            .ok_or("Dieser Stand ist nicht mehr aktuell. Bereite ihn neu vor.")?;
+        entry.review.id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
+        entry.review.stranger = stranger;
+        Ok(entry.review.clone())
     }
 
     fn discard(&self, project: &Path) {
@@ -404,8 +440,36 @@ pub async fn publish_prepare(
             Some(entry) => with_host(entry, |host| host.conflicts(&site, entry).map_err(text))?,
             None => Vec::new(),
         };
-        let review = app.state::<Publishing>().offer(&project, site, conflicts);
+        let stranger = look(&app, &project, &site, false);
+        let review = app
+            .state::<Publishing>()
+            .offer(&project, site, conflicts, stranger);
         Ok(Prepared::Ready { review })
+    })
+    .await
+}
+
+/// Sieht nach, was Fremde zu sehen bekommen (ADR-0053).
+fn look(app: &AppHandle, project: &Path, site: &Site, remote: bool) -> Report {
+    let product = app.state::<super::terminal::Terminals>().product(project);
+    site.survey.visit(
+        &WebVisitor::default(),
+        &app.state::<Publishing>().guest,
+        product.as_deref(),
+        remote,
+    )
+}
+
+/// Fragt auch die Datenbank im Netz, nur auf ausdrücklichen Wunsch und nur lesend.
+#[tauri::command]
+pub async fn publish_look(app: AppHandle, project: PathBuf, id: u64) -> Result<Review, String> {
+    blocking(move || {
+        let (site, _) = app.state::<Publishing>().seen(&project, id)?;
+        let report = look(&app, &project, &site, true);
+        if report.remote.is_some() {
+            return Err("Die Datenbank hat nicht geantwortet.".to_string());
+        }
+        app.state::<Publishing>().looked(&project, id, report)
     })
     .await
 }
@@ -435,9 +499,12 @@ pub async fn publish_go(
     project: PathBuf,
     id: u64,
     replace: bool,
+    accept_open: bool,
 ) -> Result<Reach, String> {
     blocking(move || {
-        let site = app.state::<Publishing>().confirmed(&project, id)?;
+        let site = app
+            .state::<Publishing>()
+            .confirmed(&project, id, accept_open)?;
         let shift = Shift::begin(&app, &project, Progress::Uploading { done: 0, total: 0 })?;
         let store = store(&app)?;
         let mut entry = load(&app, &project)?;
@@ -467,9 +534,12 @@ pub async fn publish_export(
     project: PathBuf,
     id: u64,
     folder: PathBuf,
+    accept_open: bool,
 ) -> Result<PathBuf, String> {
     blocking(move || {
-        let site = app.state::<Publishing>().confirmed(&project, id)?;
+        let site = app
+            .state::<Publishing>()
+            .confirmed(&project, id, accept_open)?;
         let name = view(&app, &project)?.suggested_name;
         let made = export(&site, &folder, &format!("{name}-online")).map_err(text)?;
         let _ = app.opener().open_path(made.to_string_lossy(), None::<&str>);
@@ -540,6 +610,7 @@ impl Publishing {
 mod tests {
     use super::*;
     use devwerft_core::care::SystemDirRunner;
+    use devwerft_core::stranger::Doubt;
     use std::process::Command;
 
     fn site() -> Site {
@@ -570,16 +641,36 @@ mod tests {
     fn online_geht_nur_der_bestaetigte_stand() {
         let state = Publishing::default();
         let project = Path::new("/p");
-        assert!(state.confirmed(project, 1).is_err());
-        let seen = state.offer(project, site(), Vec::new());
-        assert!(state.confirmed(project, seen.id).is_ok());
-        assert!(state.confirmed(Path::new("/q"), seen.id).is_err());
+        let offer = || state.offer(project, site(), Vec::new(), Report::default());
+        assert!(state.confirmed(project, 1, false).is_err());
+        let seen = offer();
+        assert!(state.confirmed(project, seen.id, false).is_ok());
+        assert!(state.confirmed(Path::new("/q"), seen.id, false).is_err());
         // Wird neu vorbereitet, gilt das alte Okay nicht mehr.
-        let newer = state.offer(project, site(), Vec::new());
-        assert!(state.confirmed(project, seen.id).is_err());
-        assert!(state.confirmed(project, newer.id).is_ok());
+        let newer = offer();
+        assert!(state.confirmed(project, seen.id, false).is_err());
+        assert!(state.confirmed(project, newer.id, false).is_ok());
         state.discard(project);
-        assert!(state.confirmed(project, newer.id).is_err());
+        assert!(state.confirmed(project, newer.id, false).is_err());
+    }
+
+    #[test]
+    fn offene_daten_brauchen_ein_eigenes_ja() {
+        let state = Publishing::default();
+        let project = Path::new("/p");
+        let open = Report {
+            doubts: vec![Doubt::Rules],
+            ..Report::default()
+        };
+        let first = state.offer(project, site(), Vec::new(), open.clone());
+        assert!(state.confirmed(project, first.id, false).is_err());
+        assert!(state.confirmed(project, first.id, true).is_ok());
+        // Nach dem Nachsehen gilt das alte Ja nicht mehr.
+        let looked = state.looked(project, first.id, open).unwrap();
+        assert!(state.confirmed(project, first.id, true).is_err());
+        assert!(state.looked(project, first.id, Report::default()).is_err());
+        let safe = state.looked(project, looked.id, Report::default()).unwrap();
+        assert!(state.confirmed(project, safe.id, false).is_ok());
     }
 
     #[test]

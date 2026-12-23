@@ -22,6 +22,7 @@ You find the app folder here:
 - **Setup and building blocks:** Setting up agents and building loads packages from public registries, for example npm.
 - **Git services:** Only the ones you connect. Mirrors send your commits there once you turn them on.
 - **Netlify or your web space:** Only when you publish your product. The finished files of the page are sent, and anyone with the address can see them afterwards.
+- **Your database on the internet:** Only when you click “It is mine, have a look” before publishing. DEVwerft then asks what a stranger could see and keeps only the names of the fields.
 - **osv.dev:** To look for vulnerabilities, the names and versions of the packages used are sent there, never your code. “My product” does this during the check and daily afterwards. Otherwise it only happens when you start the check or turn it on.
 - **GitHub:** Looking for DEVwerft updates. You can turn this off at the bottom left.
 - **Relay servers for your phone:** Only if you pair a phone, and only encrypted.
