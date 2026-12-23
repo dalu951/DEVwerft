@@ -80,4 +80,5 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0063 | [Fertige Produkte im echten Browser vorführen](0063-probelauf-im-browser.md) |
 | 0064 | [Bausteine „Daten“ und „Anmeldung“ ohne Cloud-Konto](0064-bausteine-daten-und-anmeldung.md) |
 | 0065 | [Bilder und Dateien an Aufträge anhängen](0065-anhaenge-an-auftraegen.md) |
+| 0066 | [Verlauf durchsuchen, aufräumen und übernehmen](0066-verlauf-durchsuchen-und-aufraeumen.md) |
 | 0067 | [Claude Code mit eigenem Modell führt Befehle hinter der Abschottung aus](0067-claude-code-mit-eigenem-modell.md) |

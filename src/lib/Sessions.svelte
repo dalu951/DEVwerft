@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from "#lib/i18n/index.svelte";
+  import { i18n, t } from "#lib/i18n/index.svelte";
   import { Channel, invoke } from "@tauri-apps/api/core";
   import { AttachmentDraft } from "#lib/attachments.svelte";
   import { withBudget } from "#lib/budget.svelte";
@@ -26,6 +26,8 @@
   import type { ProjectView } from "#lib/projects.svelte";
   import { prefs } from "#lib/prefs.svelte";
   import { pendingTask } from "#lib/pendingTask.svelte";
+  import { archiveApi } from "#lib/archive";
+  import { handover } from "#lib/handover.svelte";
   import { pendingIssue } from "#lib/flowIssue.svelte";
   import { inbox } from "#lib/inbox.svelte";
   import {
@@ -50,12 +52,15 @@
     draft = null,
     onDraftTaken,
     onReview,
+    onHistory,
   }: {
     project: ProjectView;
     draft?: string | null;
     onDraftTaken?: () => void;
     /** Führt nach einer Sitzung zu „Prüfen“, um die Änderungen abschnittsweise anzusehen. */
     onReview?: () => void;
+    /** Führt zum ganzen Verlauf. */
+    onHistory?: () => void;
   } = $props();
   const workdir = $derived(project.path);
 
@@ -93,6 +98,22 @@
       attached.reset();
       task = handedOff;
     }
+  });
+  // Übergabe an einen anderen Agenten (ADR-0066): Der Mensch prüft die
+  // Kurzfassung, erst dann startet eine neue Sitzung.
+  let briefFrom = $state<HarnessKind | null>(null);
+  let handedOver = false;
+  $effect(() => {
+    const what = handover.take(workdir);
+    if (!what) return;
+    handedOver = true;
+    mode = "free";
+    if (what.kind === "open") openSession(what.summary);
+    else showBrief(what.brief, what.from);
+  });
+  // Die Agenten sind beim Eintreffen der Kurzfassung vielleicht noch nicht geladen.
+  $effect(() => {
+    if (briefFrom && harness === briefFrom) harness = installed.find((h) => h.kind !== briefFrom)?.kind ?? harness;
   });
   // Rückfragen live (ADR-0026): standardmäßig an, abschaltbar.
   let ask = $state(globalThis.localStorage?.getItem(ASK_KEY) !== "false");
@@ -214,6 +235,7 @@
     historyId = record.id;
     attached.reset(record.attachments);
     task = "";
+    briefFrom = null;
     error = null;
   }
 
@@ -250,6 +272,24 @@
     try {
       await historyApi.remove(id);
       history = history?.filter((h) => h.id !== id) ?? null;
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
+  function showBrief(brief: string, from: HarnessKind) {
+    newSession();
+    task = brief;
+    briefFrom = from;
+    harness = installed.find((h) => h.kind !== from)?.kind ?? harness;
+  }
+
+  async function handOver() {
+    if (!historyId) return;
+    error = null;
+    try {
+      const { brief, from } = await archiveApi.handoff({ kind: "session", id: historyId }, i18n.locale);
+      showBrief(brief, from);
     } catch (err) {
       error = String(err);
     }
@@ -327,6 +367,7 @@
     const attachments = attached.selection();
     entries.push({ type: "task", text, files: attachments?.files });
     task = "";
+    briefFrom = null;
     const channel = listen();
     const request: SessionRequest = {
       harness,
@@ -379,6 +420,7 @@
     running = false;
     processId = null;
     task = "";
+    briefFrom = null;
     attached.reset();
     loadHistory();
   }
@@ -397,7 +439,7 @@
     const next = wanted?.record
       ? history?.find((h) => h.id === wanted.record)
       : history?.find((h) => h.status === "running");
-    if (next && mode === "free" && entries.length === 0) openSession(next);
+    if (next && mode === "free" && entries.length === 0 && !handedOver && !task.trim()) openSession(next);
   });
 </script>
 
@@ -424,7 +466,7 @@
 </header>
 
 {#if mode === "flow"}
-  <FeatureFlow {workdir} />
+  <FeatureFlow {workdir} {onHistory} />
 {:else if mode === "parallel"}
   <ParallelAgents repo={workdir} />
 {:else}
@@ -526,11 +568,17 @@
     </section>
   {/if}
 
+  {#if briefFrom}
+    <div class="brief" role="status">
+      <strong>{t("archive.briefTitle", { agent: agentLabel(briefFrom) })}</strong>
+      <p>{t("archive.briefHint")}</p>
+    </div>
+  {/if}
   <section class="composer">
     <Attachments draft={attached} {harness} disabled={running}>
     <textarea
       class="ui-input"
-      rows="3"
+      rows={briefFrom ? 16 : 3}
       placeholder={entries.length > 0
         ? t("sessions.followUp")
         : t("sessions.prompt")}
@@ -546,6 +594,9 @@
       {#if running}
         <button class="ui-btn danger" onclick={stop}>{t("sessions.stop")}</button>
       {:else}
+        {#if entries.length > 0 && historyId && installed.some((h) => h.kind !== harness)}
+          <button class="ui-btn" onclick={handOver}>{t("archive.handoff")}</button>
+        {/if}
         <button class="ui-btn primary" disabled={!canStart} onclick={() => start(entries.length > 0 && sessionId !== null)}>
           {starting ? t("sessions.starting") : entries.length > 0 ? t("sessions.continue") : t("sessions.start")}
         </button>
@@ -562,6 +613,7 @@
             {t("history.month", { line: monthLine })}
           </span>
         {/if}
+        {#if onHistory}<button class="ui-btn small-btn" onclick={onHistory}>{t("archive.all")}</button>{/if}
       </div>
       {#if history.length === 0}
         <p class="ui-muted small empty-history">
@@ -640,6 +692,7 @@
   .working { font-size: 12px; animation: pulse 1.6s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.4; } }
   .composer { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+  .brief { margin-top: 16px; background: var(--accent-soft); border-radius: 10px; padding: 12px 16px; line-height: 1.55; }
   .composer textarea { width: 100%; resize: vertical; min-height: 72px; }
   .actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
   .hint { font-size: 12px; }

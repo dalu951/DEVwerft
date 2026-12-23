@@ -21,11 +21,11 @@ pub use command::{
 pub use opencode::OPENCODE_CONFIG;
 pub use process::{SessionProcess, StopHandle};
 pub(crate) use shim::resolve;
-pub(crate) use stream::shorten;
 pub use stream::{
     OpenRequest, QUESTION_TOOL, Question, QuestionOption, SessionEvent, StreamFormat, StreamParser,
     Tokens, own_cost,
 };
+pub(crate) use stream::{shorten, tool_detail};
 pub use unchecked::{CommandAccess, command_access, effective_autonomy};
 pub use versions::Compat;
 
