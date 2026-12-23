@@ -169,6 +169,8 @@ pub struct HarnessCommand {
     /// (Rückfragen live, ADR-0026). Dann bleibt stdin offen, bis der Lauf
     /// fertig ist; sonst ist stdin leer.
     pub stdin: Option<String>,
+    /// Nur lesen: Die Abschottung sperrt dann auch das Projekt (ADR-0043).
+    pub read_only: bool,
 }
 
 /// Die ECC-Arbeitsweise, die jede Sitzung im Hintergrund mitbekommt. Die
@@ -248,6 +250,7 @@ pub fn build_command_with(
         workdir: req.workdir.clone(),
         env,
         stdin: live.then(|| user_message(task)),
+        read_only: req.autonomy == Autonomy::ReadOnly,
     })
 }
 
@@ -345,6 +348,20 @@ fn codex_args(req: &SessionRequest, task: &str, backend: &HarnessEnv) -> Vec<Str
         args.extend(["resume".into(), id.clone()]);
     }
     args.extend(["--".into(), task.to_string()]);
+    args
+}
+
+/// Schaltet die eigene Sandbox von Codex ab, wo die Abschottung der App sie
+/// ersetzt (ADR-0043).
+pub(super) fn without_codex_sandbox(args: &[String]) -> Vec<String> {
+    let mut args = args.to_vec();
+    // Nur die Option vor der Aufgabe, nie Text aus der Aufgabe selbst.
+    if let Some(at) = args.iter().position(|a| a == "--sandbox" || a == "--")
+        && args[at] == "--sandbox"
+        && let Some(mode) = args.get_mut(at + 1)
+    {
+        *mode = "danger-full-access".into();
+    }
     args
 }
 
@@ -482,4 +499,20 @@ fn is_session_id(id: &str) -> bool {
         && id
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn codex_sandbox_wird_nur_als_option_ersetzt() {
+        let args = |list: &[&str]| list.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            without_codex_sandbox(&args(&["exec", "--sandbox", "read-only", "--", "x"])),
+            args(&["exec", "--sandbox", "danger-full-access", "--", "x"])
+        );
+        let task = args(&["exec", "--", "--sandbox", "x"]);
+        assert_eq!(without_codex_sandbox(&task), task);
+    }
 }

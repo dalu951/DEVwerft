@@ -2,6 +2,7 @@
   import Dialog from "#lib/components/Dialog.svelte";
   import NeedCard from "#lib/components/journey/NeedCard.svelte";
   import PictureCard from "#lib/components/journey/PictureCard.svelte";
+  import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
   import { ago } from "#lib/ideas";
   import { i18n, t } from "#lib/i18n/index.svelte";
   import {
@@ -153,6 +154,7 @@
       {#if subline}<p class="ui-muted sub">{subline}</p>{/if}
     </div>
     <div class="actions">
+      <ProtectionBadge project={path} />
       {#if j.released || p.done > 0}
         <button class="ui-btn" class:primary={status.state === "idle"} onclick={openProduct} disabled={opening}>
           {t(opening ? "journey.opening" : "journey.open")}

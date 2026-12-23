@@ -3,7 +3,7 @@
 //! Review, Sicherheit), wird die Antwort auf feste Merkmale geprüft.
 
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 use regex::Regex;
@@ -11,6 +11,7 @@ use regex::Regex;
 use super::TaskId;
 use super::agent::AgentRun;
 use super::workspace::{Changes, Workspace};
+use crate::sandbox::{self, Job};
 
 /// Ergebnis von `node --test`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,14 +39,22 @@ impl Default for NodeTests {
 
 impl TestRunner for NodeTests {
     fn run_tests(&self, dir: &Path) -> Result<TestRun, String> {
-        let mut child = Command::new(if cfg!(windows) { "node.exe" } else { "node" })
-            .arg("--test")
-            .current_dir(dir)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| format!("Node.js konnte nicht gestartet werden: {e}"))?;
+        let cannot_start =
+            |e: std::io::Error| format!("Node.js konnte nicht gestartet werden: {e}");
+        // Die Tests führen aus, was ein Agent geschrieben hat.
+        let mut child = sandbox::command(&Job {
+            program: if cfg!(windows) { "node.exe" } else { "node" },
+            args: &["--test".to_string()],
+            workdir: dir,
+            harness: None,
+            read_only: false,
+        })
+        .map_err(cannot_start)?
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(cannot_start)?;
         const MAX_OUTPUT: usize = 2 * 1024 * 1024;
         let stdout = child.stdout.take().expect("stdout ist umgeleitet");
         let stderr = child.stderr.take().expect("stderr ist umgeleitet");

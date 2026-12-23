@@ -16,6 +16,7 @@
     type SessionRequest,
   } from "#lib/harness";
   import FeatureFlow from "#lib/components/flow/FeatureFlow.svelte";
+  import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
   import ParallelAgents from "#lib/components/ParallelAgents.svelte";
   import AgentRequest from "#lib/components/AgentRequest.svelte";
   import type { ProjectView } from "#lib/projects.svelte";
@@ -367,6 +368,7 @@
     </p>
   </div>
   <div class="head-actions">
+    <ProtectionBadge project={workdir} />
     {#if mode === "free" && entries.length > 0}
       <button class="ui-btn" onclick={newSession} title={running ? t("sessions.keepsRunning") : undefined}>
         {running ? t("sessions.all") : t("sessions.new")}

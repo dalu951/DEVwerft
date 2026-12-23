@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use devwerft_core::care::{DirRunner, SystemDirRunner};
+use devwerft_core::care::{DirRunner, SandboxedDirRunner, SystemDirRunner};
 use devwerft_core::ciwatch::{
     FailedCheck, FixContext, FixLedger, FixTarget, Repair, RepairEvent, RepairOutcome, Verdict,
     failures_with_logs,
@@ -511,7 +511,7 @@ fn repair(
     };
     let mut agent =
         HarnessAgent::new(harness, autonomy, root.clone(), Arc::clone(cancel)).with_env(env);
-    let checker = SystemChecker::new(&root, SystemDirRunner);
+    let checker = SystemChecker::new(&root, SandboxedDirRunner);
     let http = UreqClient::default();
     let keyring = Keyring;
     let mut delivery = ForgeDelivery {
