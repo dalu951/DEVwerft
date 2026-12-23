@@ -20,6 +20,7 @@ const KNOWN = [
   "crates/devwerft-core/src/review/mod.rs", // Pull Requests: foreign
   "src-tauri/src/commands/ideas.rs", // Commits: foreign
   "src-tauri/src/commands/link.rs", // Worte des Nutzers vom Handy
+  "src-tauri/src/commands/sessions.rs", // eingereihte Worte des Nutzers
 ];
 
 const rustFiles = (dir) =>

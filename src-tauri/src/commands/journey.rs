@@ -22,8 +22,8 @@ use devwerft_core::history::BudgetRule;
 use devwerft_core::inbox::{Item, sources};
 use devwerft_core::journey::{
     CrewEvent, Journey, JourneyStore, LogKind, Need, NewJourney, Outlook, PackageRules,
-    PatientRunner, ProductPicture, Stage, Status, Supplies, TaskRef, Trip, Workshop, drive,
-    drop_task, outlook, prepare, should_run, travel, unpark,
+    PatientRunner, ProductPicture, Retouch, Stage, Status, Supplies, TaskRef, Trip, Workshop,
+    drive, drop_task, outlook, prepare, should_run, travel, unpark,
 };
 use devwerft_core::models::HarnessEnv;
 use devwerft_core::roadmap::{TaskStatus, store as plan_store};
@@ -686,17 +686,64 @@ pub async fn journey_wish(
     blocking(move || {
         let english = english(&store(&app)?, &project)?;
         let text = with_files(&app, &project, text, attachments, english)?;
-        let idle = edit(&store(&app)?, &project, |j| {
-            j.inbox.push(text);
-            j.status == Status::Idle
-        })?;
-        if idle {
-            launch(&app, &project);
-        }
-        changed(&app, &project);
-        view(&app, &project)
+        add_wish(&app, &project, text)
     })
     .await
+}
+
+/// Legt einen Wunsch in den Eingang. Ruht der Weg, geht es gleich los.
+pub fn add_wish(
+    app: &AppHandle,
+    project: &Path,
+    text: String,
+) -> Result<Option<JourneyView>, String> {
+    let idle = edit(&store(app)?, project, |j| {
+        j.inbox.push(text);
+        j.status == Status::Idle
+    })?;
+    if idle {
+        launch(app, project);
+    }
+    changed(app, project);
+    view(app, project)
+}
+
+/// Sprache des Produkts (`de` oder `en`).
+pub fn language(app: &AppHandle, project: &Path) -> Result<String, String> {
+    edit(&store(app)?, project, |j| j.language.clone())
+}
+
+/// Eine kleine Änderung aus der Vorschau, ohne Agent (ADR-0071). Solange ist
+/// das Projekt vergeben, damit nicht gerade jetzt die Pflege beginnt.
+pub fn retouch(
+    app: &AppHandle,
+    project: &Path,
+    change: &Retouch,
+    label: &str,
+) -> Result<Option<JourneyView>, String> {
+    struct Reserved<'a>(&'a Journeys, &'a Path);
+    impl Drop for Reserved<'_> {
+        fn drop(&mut self) {
+            self.0.lock().remove(self.1);
+        }
+    }
+    let busy = app.state::<Arc<super::projects::Agents>>().workdirs();
+    if busy.iter().any(|dir| dir.starts_with(project)) {
+        return Err(BUSY.into());
+    }
+    let journeys = app.state::<Arc<Journeys>>().inner().clone();
+    journeys.begin(project).ok_or(BUSY)?;
+    let reserved = Reserved(&journeys, project);
+    let store = store(app)?;
+    let mut journey = store
+        .get(project)
+        .map_err(|e| e.to_string())?
+        .ok_or("Für dieses Projekt läuft noch kein Weg.")?;
+    devwerft_core::journey::retouch(&mut journey, change, label, now())?;
+    store.sync(&mut journey).map_err(|e| e.to_string())?;
+    drop(reserved);
+    changed(app, project);
+    view(app, project)
 }
 
 #[tauri::command]
@@ -841,7 +888,7 @@ pub async fn journey_open_page(app: AppHandle, project: PathBuf) -> Result<bool,
 }
 
 /// Hier liegt ein nachgeladener Browser für den Probelauf (ADR-0063).
-fn browser_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub fn browser_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
         .app_local_data_dir()
         .map(|dir| dir.join("browser"))

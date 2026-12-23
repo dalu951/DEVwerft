@@ -11,16 +11,16 @@
 //!   und ein Durchgang nur mit der Tastatur (ADR-0072).
 //! - [`visit`] ist ein ganzer Besuch: Produkt bereitstellen, ansehen, abbauen.
 
-mod browser;
+pub(crate) mod browser;
 mod fetch;
 mod find;
 mod model;
-mod page;
+pub(crate) mod page;
 mod route;
 mod serve;
-mod stage;
+pub(crate) mod stage;
 mod usable;
-mod visit;
+pub(crate) mod visit;
 
 pub use fetch::{FetchError, Source, WebSource, fetch};
 pub use find::find_browser;

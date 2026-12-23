@@ -95,7 +95,7 @@ describe("Mein Produkt", () => {
 
   it("hat für jeden Verlaufseintrag einen Text", () => {
     const kinds: LogKind[] = [
-      "started", "picture-ready", "confirmed", "planned", "wish-planned", "task-done", "task-retry", "task-stuck",
+      "started", "picture-ready", "confirmed", "planned", "wish-planned", "marks-planned", "edited", "task-done", "task-retry", "task-stuck",
       "task-skipped", "polishing", "repaired", "finished", "care-updated", "care-ok", "care-skipped", "open-issue", "unchecked",
       "waiting", "paused", "restored", "own-changes-saved",
     ];

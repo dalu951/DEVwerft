@@ -32,6 +32,7 @@ use crate::foreign::{NOTICE, Source, fence};
 use crate::forge::HttpClient;
 use crate::git::{GitError, Repo};
 use crate::harness::Autonomy;
+use crate::preview::split;
 use crate::project::{Block, add_block, node_is_enough};
 use crate::publish::inspect_access;
 use crate::research::{
@@ -742,6 +743,23 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
     }
 
     fn plan(&mut self, journey: &Journey, wish: Option<&str>) -> Result<usize, Trouble> {
+        // Markierte Stellen sind schon genau beschrieben: eine Aufgabe, ohne
+        // dass ein Agent erst planen muss (ADR-0071).
+        if let Some((text, Some(brief))) = wish.map(split) {
+            let title = text.lines().next().unwrap_or_default().to_string();
+            let task = Subtask {
+                title: title.trim_end_matches(':').to_string(),
+                description: brief.to_string(),
+                estimate_hours: 1.0,
+                ..Subtask::default()
+            };
+            let report = ResearchReport {
+                title: task.title.clone(),
+                subtasks: vec![task],
+                ..ResearchReport::default()
+            };
+            return self.enter(&report, text);
+        }
         let tools = available_tools(&self.runner, &self.root);
         if wish.is_none() {
             self.lay_foundation(journey)?;

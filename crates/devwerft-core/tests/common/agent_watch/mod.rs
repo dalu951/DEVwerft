@@ -15,6 +15,7 @@ use devwerft_core::ecc::{CommandOutput, CommandRunner, RunError, SystemRunner};
 use devwerft_core::harness::{
     Answer, Autonomy, HarnessKind, SessionEvent, SessionProcess, SessionRequest, build_command_with,
 };
+use devwerft_core::history::message_id;
 use devwerft_core::mcp::{
     ConfigFiles, McpScope, McpServer, Transport, overview, remove_server, write_server,
 };
@@ -90,6 +91,9 @@ impl Watch {
         faults.extend(self.unauthorized());
         if self.harness.live_questions() {
             faults.extend(self.live());
+        }
+        if self.harness.steerable() {
+            faults.extend(self.steered());
         }
         faults.extend(self.tools());
         faults
@@ -216,6 +220,26 @@ impl Watch {
         prefixed("Rückfragen", faults)
     }
 
+    /// Mitten in der Arbeit etwas sagen (ADR-0070).
+    fn steered(&self) -> Vec<String> {
+        let files = self.fresh();
+        let steps = ["eins.txt", "zwei.txt"]
+            .map(|name| Step::Write(files.project.join(name).display().to_string()));
+        let script = Script::Steered(steps.to_vec(), Arc::default());
+        let faults = match self.session(&files, Autonomy::Careful, None, false, script) {
+            Err(err) => vec![format!("startet nicht: {err}")],
+            Ok(run) => {
+                let mut faults = self.expect_success(&run, DONE);
+                let heard = |e: &&SessionEvent| matches!(e, SessionEvent::Heard { .. });
+                if run.events.iter().filter(heard).count() != 1 {
+                    faults.push("bestätigt das Gesagte nicht genau einmal".into());
+                }
+                faults
+            }
+        };
+        prefixed("Zwischenruf", faults)
+    }
+
     /// Verwaltungsbefehle, die die App bei der Einrichtung braucht.
     fn tools(&self) -> Vec<String> {
         let runner = Renamed(self.program);
@@ -297,6 +321,11 @@ impl Watch {
         ask: bool,
         script: Script,
     ) -> Result<Run, String> {
+        // Dann bekommt der Agent nach seinem ersten Schritt etwas gesagt.
+        let told = match &script {
+            Script::Steered(_, told) => Some(Arc::clone(told)),
+            _ => None,
+        };
         let (port, count) = model::start(script);
         let marker = if resume.is_some() { SECOND } else { FIRST };
         let request = SessionRequest {
@@ -306,6 +335,7 @@ impl Watch {
             autonomy,
             resume,
             ask,
+            steerable: told.is_some(),
             attachments: Default::default(),
         };
         let mut env = self.backend(port)?;
@@ -317,9 +347,13 @@ impl Watch {
         let events = Arc::new(Mutex::new(Vec::new()));
         let seen = Arc::clone(&events);
         let (approvals, open) = mpsc::channel();
+        let (steps, worked) = mpsc::channel();
         let process = SessionProcess::start_command(&command, move |event| {
             if let SessionEvent::Approval { request_id, .. } = &event {
                 let _ = approvals.send(request_id.clone());
+            }
+            if matches!(event, SessionEvent::Tool { .. }) {
+                let _ = steps.send(());
             }
             seen.lock().unwrap().push(event);
         })
@@ -336,6 +370,15 @@ impl Watch {
             }
         });
         while process.is_running() {
+            if let Some(told) = &told
+                && !told.load(Ordering::Relaxed)
+                && worked.try_recv().is_ok()
+            {
+                process
+                    .say(&message_id(), "Bitte auf Deutsch")
+                    .map_err(|err| err.to_string())?;
+                told.store(true, Ordering::Relaxed);
+            }
             if let Ok(id) = open.recv_timeout(Duration::from_millis(50)) {
                 let _ = process.answer(&id, &Answer::Allow);
             }

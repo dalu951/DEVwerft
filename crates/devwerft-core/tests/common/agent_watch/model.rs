@@ -5,7 +5,9 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
@@ -46,6 +48,10 @@ pub enum Step {
 #[derive(Clone, Debug)]
 pub enum Script {
     Steps(Vec<Step>),
+    /// Wie `Steps`, antwortet nach dem ersten Schritt aber erst, wenn der Agent
+    /// etwas gesagt bekommen hat. Sonst wäre er auf langsamen Rechnern vorher
+    /// fertig.
+    Steered(Vec<Step>, Arc<AtomicBool>),
     /// Jede Anfrage wird abgelehnt wie bei einem falschen Schlüssel.
     Unauthorized,
 }
@@ -132,7 +138,21 @@ fn serve(stream: TcpStream, script: &Script, counter: &Mutex<usize>) -> Option<(
         return respond(&mut out, 404, "application/json", "{}");
     };
     *counter.lock().unwrap() += 1;
-    let Script::Steps(steps) = script else {
+    let steps = match script {
+        Script::Steps(steps) => Some(steps),
+        Script::Steered(steps, told) => {
+            let since = Instant::now();
+            while results(api, &request) > 0
+                && !told.load(Ordering::Relaxed)
+                && since.elapsed() < Duration::from_secs(20)
+            {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Some(steps)
+        }
+        Script::Unauthorized => None,
+    };
+    let Some(steps) = steps else {
         let error = json!({ "type": "error", "error": {
             "type": "authentication_error", "code": 401, "status": "UNAUTHENTICATED",
             "message": "WAECHTER-ABGELEHNT"

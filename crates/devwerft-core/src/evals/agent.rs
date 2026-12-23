@@ -93,6 +93,7 @@ where
             resume: None,
             // Keine Rückfragen: der Vergleich läuft ohne Menschen.
             ask: false,
+            steerable: false,
             attachments: Default::default(),
         };
         let env = self.envs.get(job.index).cloned().unwrap_or_default();

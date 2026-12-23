@@ -71,6 +71,7 @@ fn command(kind: HarnessKind, dir: &Path, task: &str) -> HarnessCommand {
         autonomy: Autonomy::Autonomous,
         resume: None,
         ask: false,
+        steerable: false,
         attachments: Default::default(),
     })
     .unwrap()
@@ -163,6 +164,7 @@ fn own_scripts_never_reach_the_shell(base: &Path) {
         autonomy: Autonomy::ReadOnly,
         resume: None,
         ask: false,
+        steerable: false,
         attachments: Default::default(),
     })
     .unwrap();

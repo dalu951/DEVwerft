@@ -54,6 +54,33 @@ pub struct Route {
     pub steps: Vec<Step>,
 }
 
+impl Route {
+    /// Zieht den Klickweg nach, wenn der Mensch einen Text selbst geändert hat.
+    /// Sonst müsste ein Agent ihn neu suchen.
+    pub fn follow(&mut self, old: &str, new: &str) {
+        let norm = |s: &str| {
+            s.split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase()
+        };
+        let old = norm(old);
+        for step in &mut self.steps {
+            let (Step::Click { on: name }
+            | Step::Type { on: name, .. }
+            | Step::Choose { on: name, .. }
+            | Step::Expect { text: name }
+            | Step::Gone { text: name }) = step
+            else {
+                continue;
+            };
+            if norm(name) == old {
+                *name = new.to_string();
+            }
+        }
+    }
+}
+
 #[derive(Deserialize)]
 struct Answer {
     routes: Vec<Entry>,
