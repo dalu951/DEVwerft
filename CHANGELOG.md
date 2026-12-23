@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
+## [0.1.2] – in Vorbereitung
+
+### Neue Funktionen
+
+- **Verlauf durchsuchen:** Im neuen Bereich „Verlauf“ findest du jeden Satz aus früheren Sitzungen und Abläufen wieder, auch über alle Projekte. Unterhaltungen aus dem Terminal lassen sich übernehmen, und eine Sitzung kann mit einer prüfbaren Kurzfassung an einen anderen Agenten gehen. Entferntes landet jetzt im Papierkorb, auf Wunsch räumt DEVwerft Altes von selbst dorthin.
+
 ## [0.1.1] – 23.12.2026
 
 Mehr Schutz, bevor etwas schiefgeht, und viele Korrekturen aus den ersten Durchläufen mit echten Modellen. Agenten starten jetzt auch unter Windows zuverlässig.
@@ -10,7 +16,6 @@ Mehr Schutz, bevor etwas schiefgeht, und viele Korrekturen aus den ersten Durchl
 
 ### Neue Funktionen
 
-- **Verlauf durchsuchen:** Im neuen Bereich „Verlauf“ findest du jeden Satz aus früheren Sitzungen und Abläufen wieder, auch über alle Projekte. Unterhaltungen aus dem Terminal lassen sich übernehmen, und eine Sitzung kann mit einer prüfbaren Kurzfassung an einen anderen Agenten gehen. Entferntes landet jetzt im Papierkorb, auf Wunsch räumt DEVwerft Altes von selbst dorthin.
 - **Eigene Modelle prüfen:** DEVwerft stellt fest, wie viel Text ein eigenes Modell wirklich liest, ob es Werkzeuge richtig aufruft und wie schnell es ist, und nennt bei Problemen die passende Einstellung. Kontext und Zeitlimit bekommt danach jeder Agent passend zum Modell.
 - **Fremdenblick vor dem Veröffentlichen:** DEVwerft sieht nach, ob Unbekannte oder andere angemeldete Nutzer an die Daten deines Produkts kommen, erklärt Funde in Alltagssprache und lässt sie auf Wunsch reparieren. Offenes geht nur mit deiner ausdrücklichen Bestätigung online
 - **Alle Repositories, Pull Requests und Issues:** Unter „Dienste“ fehlt nichts mehr, auch nicht hinter den ersten 50 Einträgen. Pull Requests und Issues lassen sich durchsuchen. Begrenzt ein Dienst die Anfragen, sagt DEVwerft, ab wann es weitergeht.
