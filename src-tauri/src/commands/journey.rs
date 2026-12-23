@@ -18,9 +18,9 @@ use devwerft_core::forge::UreqClient;
 use devwerft_core::harness::{Autonomy, HarnessKind, detect};
 use devwerft_core::history::BudgetRule;
 use devwerft_core::journey::{
-    CrewEvent, Journey, JourneyStore, LogKind, Need, NewJourney, PatientRunner, ProductPicture,
-    Stage, Status, Supplies, TaskRef, Workshop, drive, drop_task, prepare, restore_savepoint,
-    should_run, unpark,
+    CrewEvent, Journey, JourneyStore, LogKind, Need, NewJourney, PackageRules, PatientRunner,
+    ProductPicture, Stage, Status, Supplies, TaskRef, Workshop, drive, drop_task, prepare,
+    restore_savepoint, should_run, unpark,
 };
 use devwerft_core::models::HarnessEnv;
 use devwerft_core::roadmap::{TaskStatus, store as plan_store};
@@ -411,6 +411,10 @@ fn work(
             agent: &agent,
             knowledge: ludmanager.as_deref(),
             vulnerabilities: &vulnerabilities,
+            packages: PackageRules {
+                http: &http,
+                cooldown: super::packages::cooldown(app),
+            },
             budget: &budget,
             today: &|| chrono::Local::now().date_naive(),
             cancel,

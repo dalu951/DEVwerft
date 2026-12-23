@@ -1,0 +1,510 @@
+//! Abhängigkeiten eines Projekts im erlaubten Bereich aktualisieren, ohne dass
+//! eine zu junge oder gemeldete Version hineinkommt. Es ändern sich nur Manifest
+//! und Sperrdatei. Installiert und ausgeführt wird dabei nichts.
+//!
+//! Jeder Schritt gilt nur, wenn alles bestanden hat, was er neu hineinbringt.
+//! Sonst kommt der Stand davor zurück.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use chrono::{DateTime, Duration, SecondsFormat, Utc};
+
+use super::{Held, HoldReason, Inspector, added, same};
+use crate::care::deps::{DepsError, Outdated, UpdateKind, outdated, run};
+use crate::care::ecosystem::{Ecosystem, Project};
+use crate::care::lockfiles::{LockedPackage, locked_in};
+use crate::care::security::version_key;
+use crate::care::tool::DirRunner;
+use crate::storage::write_atomic;
+
+const FILES: [&str; 7] = [
+    "Cargo.lock",
+    "package.json",
+    "package-lock.json",
+    "npm-shrinkwrap.json",
+    "pnpm-lock.yaml",
+    "go.mod",
+    "go.sum",
+];
+/// So viele Pakete werden höchstens einzeln versucht, wenn alle zusammen nicht
+/// gehen.
+const MAX_SINGLE: usize = 60;
+
+struct Bench<'a, 'h, R> {
+    dir: PathBuf,
+    ecosystem: Ecosystem,
+    runner: &'a R,
+    inspector: &'a Inspector<'h>,
+}
+
+enum Attempt {
+    Kept,
+    /// Zurückgenommen, mit den Gründen. Leer, wenn etwas älter geworden wäre.
+    Undone(Vec<Held>),
+}
+
+fn unreachable_registry(err: crate::forge::ForgeError) -> DepsError {
+    DepsError::Registry(err.to_string())
+}
+
+/// Aktualisiert ein Projekt. Gibt zurück, was warten muss.
+pub(in crate::care) fn refresh<R: DirRunner>(
+    root: &Path,
+    project: &Project,
+    runner: &R,
+    inspector: &Inspector<'_>,
+) -> Result<Vec<Held>, DepsError> {
+    let bench = Bench {
+        dir: root.join(&project.dir),
+        ecosystem: project.ecosystem,
+        runner,
+        inspector,
+    };
+    let start = bench.locked();
+    let mut held = match project.ecosystem {
+        Ecosystem::Cargo => bench.cargo()?,
+        Ecosystem::Npm | Ecosystem::Pnpm => bench.node()?,
+        Ecosystem::Go => bench.go(&outdated(root, project, runner)?)?,
+        _ => Vec::new(),
+    };
+    let now = bench.locked();
+    bench.install(&start, &now);
+    // Was am Ende doch in einer anderen Version ankam, wartet nicht mehr.
+    held.retain(|h| {
+        !now.iter()
+            .any(|p| p.name == h.name && same(&p.version, &h.version))
+    });
+    let mut seen = BTreeSet::new();
+    held.retain(|h| seen.insert((h.name.clone(), h.version.clone())));
+    Ok(held)
+}
+
+/// Ist ein Paket durch den Schritt älter geworden? Dann bliebe eine schon
+/// eingespielte junge Korrektur auf der Strecke.
+fn downgraded(old: &[LockedPackage], new: &[LockedPackage]) -> bool {
+    let top = |list: &[LockedPackage]| {
+        let mut out: BTreeMap<String, Vec<u64>> = BTreeMap::new();
+        for p in list {
+            let key = version_key(&p.version);
+            let best = out.entry(p.name.clone()).or_default();
+            if key > *best {
+                *best = key;
+            }
+        }
+        out
+    };
+    let (old, new) = (top(old), top(new));
+    new.iter()
+        .any(|(name, version)| old.get(name).is_some_and(|before| version < before))
+}
+
+impl<R: DirRunner> Bench<'_, '_, R> {
+    fn locked(&self) -> Vec<LockedPackage> {
+        locked_in(&self.dir)
+    }
+
+    fn call(&self, tool: &str, args: &[&str]) -> Result<(), DepsError> {
+        run(self.runner, &self.dir, tool, args, false).map(|_| ())
+    }
+
+    /// Zieht vorhandene `node_modules` nach, damit sie zur Sperrdatei passen.
+    /// Erst jetzt, weil nun alles geprüft ist, und ohne Installationsskripte.
+    fn install(&self, before: &[LockedPackage], now: &[LockedPackage]) {
+        let tool = match self.ecosystem {
+            Ecosystem::Npm => "npm",
+            Ecosystem::Pnpm => "pnpm",
+            _ => return,
+        };
+        if before != now && self.dir.join("node_modules").is_dir() {
+            // Der neue Stand gilt auch, wenn das Herunterladen gerade scheitert.
+            let _ = self.call(tool, &["install", "--ignore-scripts"]);
+        }
+    }
+
+    fn snapshot(&self) -> Vec<(PathBuf, Option<Vec<u8>>)> {
+        FILES
+            .iter()
+            .map(|file| self.dir.join(file))
+            .map(|path| (path.clone(), fs::read(path).ok()))
+            .collect()
+    }
+
+    fn restore(&self, files: &[(PathBuf, Option<Vec<u8>>)]) -> Result<(), DepsError> {
+        for (path, content) in files {
+            if fs::read(path).ok() == *content {
+                continue;
+            }
+            match content {
+                Some(bytes) => write_atomic(path, bytes),
+                None => fs::remove_file(path),
+            }
+            .map_err(|err| DepsError::Tool {
+                tool: path.display().to_string(),
+                message: err.to_string(),
+            })?;
+        }
+        Ok(())
+    }
+
+    /// Führt einen Schritt aus und nimmt ihn zurück, wenn er etwas
+    /// hineinbringt, das warten muss.
+    fn attempt(
+        &self,
+        step: impl FnOnce(&[LockedPackage]) -> Result<(), DepsError>,
+    ) -> Result<Attempt, DepsError> {
+        let files = self.snapshot();
+        let old = self.locked();
+        let judged = step(&old).and_then(|()| {
+            let new = self.locked();
+            if downgraded(&old, &new) {
+                return Ok(Attempt::Undone(Vec::new()));
+            }
+            let held = self
+                .inspector
+                .judge(&added(&old, &new), &old)
+                .map_err(unreachable_registry)?;
+            Ok(if held.is_empty() {
+                Attempt::Kept
+            } else {
+                Attempt::Undone(held)
+            })
+        });
+        if !matches!(judged, Ok(Attempt::Kept)) {
+            self.restore(&files)?;
+        }
+        judged
+    }
+
+    /// Nach dem Versuch mit allen zusammen (`first`) notfalls Paket für Paket,
+    /// damit ein einzelnes nicht alle anderen aufhält.
+    fn then_single(
+        &self,
+        first: Attempt,
+        names: impl FnOnce() -> Result<Vec<String>, DepsError>,
+        single: impl Fn(&str, &[LockedPackage]) -> Result<(), DepsError>,
+    ) -> Result<Vec<Held>, DepsError> {
+        let mut held = match first {
+            Attempt::Kept => return Ok(Vec::new()),
+            Attempt::Undone(held) => held,
+        };
+        for name in names()?.iter().take(MAX_SINGLE) {
+            // Scheitert eins für sich, bleibt es einfach, wie es war.
+            if let Ok(Attempt::Undone(more)) = self.attempt(|old| single(name, old)) {
+                held.extend(more);
+            }
+        }
+        Ok(held)
+    }
+
+    fn cargo(&self) -> Result<Vec<Held>, DepsError> {
+        let changed = std::cell::RefCell::new(BTreeSet::new());
+        let first = self.attempt(|old| {
+            self.call("cargo", &["update"])?;
+            changed
+                .borrow_mut()
+                .extend(added(old, &self.locked()).into_iter().map(|p| p.name));
+            self.pin_young(old)
+        })?;
+        self.then_single(
+            first,
+            || Ok(changed.borrow().iter().cloned().collect()),
+            |name, old| {
+                for package in old.iter().filter(|p| p.name == name) {
+                    let spec = format!("{name}@{}", package.version);
+                    // Ein früherer Schritt kann diese Version schon ersetzt haben.
+                    let _ = self.call("cargo", &["update", &spec]);
+                }
+                self.pin_young(old)
+            },
+        )
+    }
+
+    /// Setzt zu junge Crates auf die neueste reife Version. Das kann wieder
+    /// andere junge hineinbringen, daher mehrere Durchgänge.
+    fn pin_young(&self, old: &[LockedPackage]) -> Result<(), DepsError> {
+        pin_crates(self.runner, &self.dir, self.inspector, old, || {
+            self.locked()
+        })
+    }
+
+    fn node(&self) -> Result<Vec<Held>, DepsError> {
+        let limit = self.inspector.cutoff();
+        let mut first = self.attempt(|_| self.node_update(&[], limit, &[]));
+        // Steht schon Junges im Projekt, etwa von Hand geholt, erfüllt es die
+        // Frist nicht. Bei pnpm lässt es sich ausnehmen, npm lässt es in Ruhe,
+        // solange nur einzelne Pakete an der Reihe sind.
+        let mut stays = Vec::new();
+        if self.ecosystem == Ecosystem::Pnpm && blocked_by_young(&first) {
+            stays = self.young_locked()?;
+            if !stays.is_empty() {
+                first = self.attempt(|_| self.node_update(&[], limit, &stays));
+            }
+        }
+        if blocked_by_young(&first) {
+            first = Ok(Attempt::Undone(Vec::new()));
+        }
+        let mut held = self.then_single(
+            first?,
+            || {
+                let project = Project {
+                    ecosystem: self.ecosystem,
+                    dir: String::new(),
+                };
+                Ok(outdated(&self.dir, &project, self.runner)?
+                    .into_iter()
+                    .filter(|o| o.kind == UpdateKind::Compatible)
+                    .map(|o| o.name)
+                    .collect())
+            },
+            |name, _| self.node_update(&[name], limit, &stays),
+        )?;
+
+        // Sicherheitskorrekturen warten nicht. Als Grenze gilt der Zeitpunkt
+        // der Korrektur: So kommt sie hinein, aber nichts noch Neueres.
+        let fixes = self
+            .inspector
+            .fixes(&self.locked())
+            .map_err(unreachable_registry)?;
+        for ((ecosystem, name), fixed) in fixes {
+            let at = self
+                .inspector
+                .published(&ecosystem, &name, &fixed)
+                .map_err(unreachable_registry)?;
+            // Reife Korrekturen hat schon der erste Schritt geholt, soweit der
+            // erlaubte Bereich sie zulässt.
+            let Some(at) = at.filter(|at| self.inspector.young(*at)) else {
+                continue;
+            };
+            let limit = at + Duration::seconds(1);
+            let attempt = self.attempt(|_| self.node_update(&[&name], limit, &stays));
+            if blocked_by_young(&attempt) {
+                continue;
+            }
+            if let Attempt::Undone(more) = attempt? {
+                held.extend(more);
+            }
+        }
+        Ok(held)
+    }
+
+    /// Was schon im Projekt steht und noch zu jung ist, als `name@version`.
+    fn young_locked(&self) -> Result<Vec<String>, DepsError> {
+        Ok(self
+            .inspector
+            .judge(&self.locked(), &[])
+            .map_err(unreachable_registry)?
+            .into_iter()
+            .filter(|h| matches!(h.reason, HoldReason::TooYoung { .. }))
+            .map(|h| format!("{}@{}", h.name, h.version))
+            .collect())
+    }
+
+    fn node_update(
+        &self,
+        names: &[&str],
+        before: DateTime<Utc>,
+        stays: &[String],
+    ) -> Result<(), DepsError> {
+        let (dir, ecosystem) = (&self.dir, self.ecosystem);
+        if ecosystem != Ecosystem::Pnpm || stays.is_empty() {
+            return update_node(self.runner, dir, ecosystem, names, before, true);
+        }
+        let mut args: Vec<String> = stays
+            .iter()
+            // Erst ab zwei Angaben liest pnpm eine Liste.
+            .chain(stays.first())
+            .map(|package| format!("--config.minimumReleaseAgeExclude={package}"))
+            .collect();
+        args.extend(update_args(ecosystem, names, before, true));
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        self.call("pnpm", &args)
+    }
+
+    fn go(&self, list: &[Outdated]) -> Result<Vec<Held>, DepsError> {
+        let locked = self.locked();
+        let fixes = self
+            .inspector
+            .fixes(&locked)
+            .map_err(unreachable_registry)?;
+        let mut held = Vec::new();
+        let mut wanted: BTreeMap<String, String> = BTreeMap::new();
+        for package in &locked {
+            let fix = fixes
+                .get(&(package.ecosystem.clone(), package.name.clone()))
+                .map(String::as_str);
+            let newer = list.iter().find(|o| o.name == package.name);
+            let Some(target) = newer.map(|o| o.target.as_str()).or(fix) else {
+                continue;
+            };
+            let choice = self
+                .inspector
+                .choices("Go", &package.name, target, Some(&package.version), fix)
+                .map_err(unreachable_registry)?
+                .into_iter()
+                .next();
+            match choice {
+                Some(version) => {
+                    wanted.insert(package.name.clone(), version);
+                }
+                None => {
+                    let candidate = LockedPackage {
+                        version: target.into(),
+                        ..package.clone()
+                    };
+                    held.extend(
+                        self.inspector
+                            .judge(&[candidate], &locked)
+                            .map_err(unreachable_registry)?,
+                    );
+                }
+            }
+        }
+        if wanted.is_empty() {
+            return Ok(held);
+        }
+        let get = |names: &[&String]| {
+            let specs: Vec<String> = names
+                .iter()
+                .map(|name| format!("{name}@v{}", wanted[*name]))
+                .collect();
+            let mut args = vec!["get"];
+            args.extend(specs.iter().map(String::as_str));
+            self.call("go", &args)?;
+            self.call("go", &["mod", "tidy"])
+        };
+        let first = self.attempt(|_| get(&wanted.keys().collect::<Vec<_>>()))?;
+        held.extend(self.then_single(
+            first,
+            || Ok(wanted.keys().cloned().collect()),
+            |name, _| get(&[&name.to_string()]),
+        )?);
+        Ok(held)
+    }
+}
+
+/// Steht etwas im Weg, das schon im Projekt ist und selbst noch wartet? Dann
+/// bricht das Werkzeug ab oder setzt es zurück.
+fn blocked_by_young(attempt: &Result<Attempt, DepsError>) -> bool {
+    match attempt {
+        Ok(Attempt::Undone(held)) => held.is_empty(),
+        Err(DepsError::Tool { message, .. }) => {
+            message.contains("No matching version")
+                || message.contains("NO_MATURE_MATCHING_VERSION")
+        }
+        _ => false,
+    }
+}
+
+/// `npm update` oder `pnpm update` mit einer Grenze: Was danach erschien,
+/// kommt nicht infrage. Installationsskripte bleiben immer aus.
+pub(super) fn update_node<R: DirRunner>(
+    runner: &R,
+    dir: &Path,
+    ecosystem: Ecosystem,
+    names: &[&str],
+    before: DateTime<Utc>,
+    lock_only: bool,
+) -> Result<(), DepsError> {
+    let args = update_args(ecosystem, names, before, lock_only);
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let tool = if ecosystem == Ecosystem::Pnpm {
+        "pnpm"
+    } else {
+        "npm"
+    };
+    run(runner, dir, tool, &args, false).map(|_| ())
+}
+
+fn update_args(
+    ecosystem: Ecosystem,
+    names: &[&str],
+    before: DateTime<Utc>,
+    lock_only: bool,
+) -> Vec<String> {
+    let pnpm = ecosystem == Ecosystem::Pnpm;
+    let limit = if pnpm {
+        let minutes = (Utc::now() - before).num_minutes().max(0);
+        format!("--config.minimumReleaseAge={minutes}")
+    } else {
+        before_flag(before)
+    };
+    let mut args = vec!["update"];
+    args.extend(names);
+    if lock_only {
+        args.push(if pnpm {
+            "--lockfile-only"
+        } else {
+            "--package-lock-only"
+        });
+    }
+    args.extend(["--ignore-scripts", &limit]);
+    args.into_iter().map(String::from).collect()
+}
+
+pub(super) fn before_flag(before: DateTime<Utc>) -> String {
+    format!(
+        "--before={}",
+        before.to_rfc3339_opts(SecondsFormat::Secs, true)
+    )
+}
+
+/// Setzt Crates, die seit `old` neu und zu jung sind, auf eine reife Version.
+pub(super) fn pin_crates<R: DirRunner>(
+    runner: &R,
+    dir: &Path,
+    inspector: &Inspector<'_>,
+    old: &[LockedPackage],
+    locked: impl Fn() -> Vec<LockedPackage>,
+) -> Result<(), DepsError> {
+    const ROUNDS: usize = 4;
+    let mut stuck: BTreeSet<(String, String)> = BTreeSet::new();
+    for _ in 0..ROUNDS {
+        let held = inspector
+            .judge(&added(old, &locked()), old)
+            .map_err(unreachable_registry)?;
+        let open: Vec<Held> = held
+            .into_iter()
+            .filter(|h| matches!(h.reason, HoldReason::TooYoung { .. }))
+            .filter(|h| !stuck.contains(&(h.name.clone(), h.version.clone())))
+            .collect();
+        if open.is_empty() {
+            break;
+        }
+        for h in open {
+            let current = locked();
+            if !current
+                .iter()
+                .any(|p| p.name == h.name && p.version == h.version)
+            {
+                continue; // Eine andere Festlegung hat sie schon ersetzt.
+            }
+            // `instead` ist die Korrektur, wenn es um eine Lücke geht.
+            let mut choices: Vec<String> = h.instead.iter().cloned().collect();
+            for choice in inspector
+                .choices(&h.ecosystem, &h.name, &h.version, None, None)
+                .map_err(unreachable_registry)?
+            {
+                if !choices.contains(&choice) {
+                    choices.push(choice);
+                }
+            }
+            let spec = format!("{}@{}", h.name, h.version);
+            let pinned = choices.iter().any(|version| {
+                run(
+                    runner,
+                    dir,
+                    "cargo",
+                    &["update", &spec, "--precise", version],
+                    false,
+                )
+                .is_ok()
+            });
+            if !pinned {
+                stuck.insert((h.name, h.version));
+            }
+        }
+    }
+    Ok(())
+}

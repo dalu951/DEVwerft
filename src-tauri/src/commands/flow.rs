@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use devwerft_core::care::{Cooldown, PackageGate};
 use devwerft_core::diagnostics;
 use devwerft_core::flow::{
     Delivery, Flow, FlowEvent, FlowLimits, FlowRequest, ForgeDelivery, GitWorkspace, HarnessAgent,
@@ -328,6 +329,7 @@ pub fn flow_start(
     agents.started(key.clone(), "flow", request.workdir.clone(), &task);
     feed.started_flow(id, &task);
 
+    let cooldown = super::packages::cooldown(&app);
     std::thread::spawn(move || {
         let usage = Usage {
             meter,
@@ -341,6 +343,7 @@ pub fn flow_start(
         };
         let means = Means {
             hooks,
+            cooldown,
             checks: &checks,
             accounts: &accounts,
         };
@@ -425,6 +428,7 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
     agents.started(key.clone(), "flow", request.workdir.clone(), &task);
     feed.started_flow(id, &task);
 
+    let cooldown = super::packages::cooldown(&app);
     std::thread::spawn(move || {
         let sink = Sink::None;
         let usage = Usage {
@@ -437,6 +441,7 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
         };
         let means = Means {
             hooks: true,
+            cooldown,
             checks: &checks,
             accounts: &accounts,
         };
@@ -551,6 +556,8 @@ struct Usage<'a> {
 struct Means<'a> {
     /// Ob die Einrichtung des Agenten Hooks mitbringen darf.
     hooks: bool,
+    /// Wartefrist für Pakete, die der Agent hinzufügt.
+    cooldown: Cooldown,
     /// Führt Tests, Lint und Build aus.
     checks: &'a PatientRunner,
     accounts: &'a std::path::Path,
@@ -608,7 +615,12 @@ fn run(
     };
     // Ergebnis der Forschung geht als Kontext in jeden Schritt (ADR-0030).
     let goal = request.goal_with_research(&goal);
-    let checker = SystemChecker::new(&root, means.checks.clone());
+    let http = UreqClient::default();
+    let checker = SystemChecker::new(&root, means.checks.clone()).guarded(PackageGate::new(
+        &root,
+        &http,
+        means.cooldown,
+    ));
     let mut agent = HarnessAgent::new(
         request.harness,
         request.autonomy,
@@ -617,7 +629,6 @@ fn run(
         usage.meter,
     )
     .with_env(env);
-    let http = UreqClient::default();
     let keyring = Keyring;
     let mut delivery = ForgeDelivery {
         cancel: Arc::clone(cancel),

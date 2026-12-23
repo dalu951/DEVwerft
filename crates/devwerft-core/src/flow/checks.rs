@@ -8,10 +8,14 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::care::{DirRunner, Ecosystem, detect_projects};
+use super::FlowError;
+use crate::care::{DirRunner, Ecosystem, PackageGate, detect_projects};
 use crate::ecc::RunError;
 
 use crate::ciwatch::log_excerpt;
+
+/// So beginnt der Name des Ergebnisses der Paket-Schranke.
+pub(crate) const GATE_NAME: &str = "Neue Pakete";
 
 const MAX_OUTPUT: usize = 8000;
 
@@ -54,6 +58,11 @@ pub struct CheckResult {
 }
 
 impl CheckResult {
+    /// Hat die Schranke für neue Pakete angehalten?
+    pub(super) fn stops_packages(&self) -> bool {
+        self.failed() && self.name.starts_with(GATE_NAME)
+    }
+
     pub fn failed(&self) -> bool {
         matches!(self.outcome, CheckOutcome::Failed | CheckOutcome::TimedOut)
     }
@@ -77,23 +86,44 @@ impl CheckResult {
 pub trait Checker {
     fn checks(&self) -> Vec<Check>;
     fn run(&self, check: &Check) -> CheckResult;
+    /// Läuft vor allen Prüfungen: Sind seit Beginn Pakete dazugekommen, und
+    /// dürfen sie hinein (ADR-0052)? Scheitert das, darf keine Prüfung starten,
+    /// sie würde den Code der Pakete ausführen. `None`, wenn nichts neu ist.
+    fn gate(&self) -> Result<Option<CheckResult>, FlowError> {
+        Ok(None)
+    }
 }
 
-pub struct SystemChecker<R: DirRunner> {
+pub struct SystemChecker<'a, R: DirRunner> {
     root: PathBuf,
     runner: R,
+    gate: Option<PackageGate<'a>>,
 }
 
-impl<R: DirRunner> SystemChecker<R> {
+impl<'a, R: DirRunner> SystemChecker<'a, R> {
     pub fn new(root: &Path, runner: R) -> Self {
         Self {
             root: root.to_path_buf(),
             runner,
+            gate: None,
         }
+    }
+
+    /// Hält neue Pakete an, bis sie geprüft sind.
+    pub fn guarded(mut self, gate: PackageGate<'a>) -> Self {
+        self.gate = Some(gate);
+        self
     }
 }
 
-impl<R: DirRunner> Checker for SystemChecker<R> {
+impl<R: DirRunner> Checker for SystemChecker<'_, R> {
+    fn gate(&self) -> Result<Option<CheckResult>, FlowError> {
+        match &self.gate {
+            Some(gate) => gate.check(&self.runner),
+            None => Ok(None),
+        }
+    }
+
     fn checks(&self) -> Vec<Check> {
         detect_checks(&self.root)
     }
