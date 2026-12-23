@@ -61,7 +61,7 @@ impl DirRunner for PatientRunner {
             // Testläufer warten sonst auf Änderungen, statt zu enden.
             .env("CI", "true")
             // Fremde Pakete dürfen beim Installieren nichts ausführen.
-            .env("npm_config_ignore_scripts", "true")
+            .env("npm_config_ignore_scripts", ignore_scripts(&args))
             .env("npm_config_audit", "false")
             .env("npm_config_fund", "false");
         let done = sandbox::finish(command, None, self.limit, &self.cancel)
@@ -82,6 +82,17 @@ impl DirRunner for PatientRunner {
             stdout: done.stdout,
             stderr,
         })
+    }
+}
+
+/// Beim Installieren bleiben Skripte aus. Beim Start eines Projektskripts würde
+/// npm damit aber auch `pretest` und `prebuild` still übergehen, und erzeugte
+/// Dateien fehlten.
+fn ignore_scripts(args: &[String]) -> &'static str {
+    if args.first().is_some_and(|a| a == "run") {
+        "false"
+    } else {
+        "true"
     }
 }
 
@@ -236,6 +247,15 @@ mod tests {
                 .unwrap()
                 .success
         );
+    }
+
+    #[test]
+    fn projektskripte_behalten_vorbereitung_installationen_nicht() {
+        let args = |list: &[&str]| list.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        assert_eq!(ignore_scripts(&args(&["run", "test"])), "false");
+        assert_eq!(ignore_scripts(&args(&["install"])), "true");
+        assert_eq!(ignore_scripts(&args(&["update", "run"])), "true");
+        assert_eq!(ignore_scripts(&[]), "true");
     }
 
     #[derive(Clone, Default)]

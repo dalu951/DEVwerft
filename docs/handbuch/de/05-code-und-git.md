@@ -53,3 +53,5 @@ Danach kannst du Repositories klonen, Pull Requests öffnen, kommentieren und zu
 ## Terminal
 
 Unter **Terminal** startest du erkannte Aufgaben deines Projekts mit einem Klick oder öffnest eine normale Eingabezeile. Startet dabei eine Website, zeigt DEVwerft sie gleich daneben.
+
+Nach einem Neustart von DEVwerft siehst du oben „Beim letzten Mal offen“. Dort öffnest du einzelne Terminals oder alle wieder, oder du verwirfst die Liste. Von selbst startet nichts, und die Ausgabe wird nicht gespeichert.

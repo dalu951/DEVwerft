@@ -29,6 +29,15 @@ export interface TerminalInfo {
   url: string | null;
 }
 
+/** Ein Terminal aus der letzten Sitzung, das man wieder öffnen kann. */
+export interface SavedTerminal {
+  repo: string;
+  title: string;
+  script: string | null;
+  command: string | null;
+  dev_server: boolean;
+}
+
 export type TerminalEvent =
   | { type: "output"; data: string }
   | { type: "url"; url: string }
@@ -52,6 +61,9 @@ export const terminalApi = {
   stop: (id: number) => invoke<void>("terminal_stop", { id }),
   close: (id: number) => invoke<void>("terminal_close", { id }),
   openInBrowser: (url: string) => invoke<void>("preview_open_browser", { url }),
+  restorable: (repo: string) => invoke<SavedTerminal[]>("terminal_restorable", { repo }),
+  forgetRestorable: (repo: string, index: number | null) =>
+    invoke<void>("terminal_forget_restorable", { repo, index }),
 };
 
 export const sourceLabel: Record<ScriptSource, string> = {

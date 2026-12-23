@@ -53,3 +53,5 @@ After that you can clone repositories, open, comment on and merge pull requests,
 ## Terminal
 
 Under **Terminal** you start tasks found in your project with one click, or open a normal command line. If that starts a website, DEVwerft shows it right next to it.
+
+After DEVwerft restarts, you see “Open last time” at the top. There you reopen single terminals or all of them, or dismiss the list. Nothing starts on its own, and the output is not saved.

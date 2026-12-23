@@ -308,6 +308,8 @@ pub fn run() {
             terminal::terminal_stop,
             terminal::terminal_close,
             terminal::preview_open_browser,
+            terminal::terminal_restorable,
+            terminal::terminal_forget_restorable,
             commands::ciwatch::ci_watch_overview,
             commands::ciwatch::ci_watch_settings_save,
             commands::ciwatch::ci_watch_check,
