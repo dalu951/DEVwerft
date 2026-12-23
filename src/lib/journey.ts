@@ -6,6 +6,7 @@ import type { Phase } from "#lib/flow";
 import type { HarnessKind } from "#lib/harness";
 import { t, type MessageKey } from "#lib/i18n/index.svelte";
 import type { Script, TerminalInfo } from "#lib/terminal";
+import { trialOpen, type TrialReport } from "#lib/trial";
 
 export type Stage = "picture" | "confirm" | "plan" | "build" | "check" | "live";
 
@@ -122,6 +123,8 @@ export interface Journey {
   wishes: string[];
   inbox: string[];
   released: boolean;
+  /** Der letzte Probelauf im Browser. */
+  trial: TrialReport | null;
   log: LogEntry[];
   savepoints: Savepoint[];
 }
@@ -176,6 +179,7 @@ export const journeyApi = {
   skip: (project: string) => invoke<View>("journey_skip", { project }),
   outlook: (project: string, commit: string) => invoke<Outlook>("journey_outlook", { project, commit }),
   restore: (project: string, trip: Trip) => invoke<View>("journey_restore", { project, trip }),
+  show: (project: string) => invoke<View>("journey_show", { project }),
   remove: (project: string) => invoke<void>("journey_remove", { project }),
   openPage: (project: string) => invoke<boolean>("journey_open_page", { project }),
 };
@@ -197,6 +201,7 @@ export function progress(steps: Step[]): { done: number; total: number; percent:
 export function nowText(view: JourneyState): string {
   const { journey, live } = view;
   if (journey.stage === "build" && live.task) return t(`journey.phase.${live.phase ?? "prepare"}`);
+  if (journey.stage === "check" && live.tool === "browser") return t("journey.now.trial");
   return t(`journey.now.${journey.stage}`);
 }
 
@@ -220,6 +225,12 @@ export function headline(view: JourneyState): string {
 /** Blieb bei der letzten Prüfung etwas offen? Der Verlauf beginnt mit dem Neuesten. */
 export function partlyChecked(log: LogEntry[]): boolean {
   return log.find((e) => ["unchecked", "care-ok", "finished"].includes(e.kind))?.kind === "unchecked";
+}
+
+/** Was unter „fertig“ steht: nur dann „alles geprüft“, wenn es stimmt. */
+export function readyText({ log, trial }: Journey): string {
+  if (partlyChecked(log)) return t("journey.sub.readyPartial");
+  return t(trialOpen(trial) ? "journey.sub.readyOpen" : "journey.sub.ready");
 }
 
 export function logText(entry: LogEntry): string {

@@ -43,6 +43,7 @@ function view(status: Status, more: Partial<JourneyState["journey"]> = {}): Jour
       wishes: [],
       inbox: [],
       released: false,
+      trial: null,
       log: [],
       savepoints: [],
       ...more,

@@ -38,6 +38,7 @@ use crate::research::{
 };
 use crate::roadmap::{self, Change, TaskStatus, next_tasks, store, task_blocked};
 use crate::stranger::Audience;
+use crate::trial::{Look, Visit};
 use crate::vault::{self, DATA, Vault};
 
 /// Branches, die DEVwerft selbst anlegt und deshalb aufräumen darf.
@@ -112,6 +113,8 @@ pub enum CrewEvent {
 
 type FindVulnerabilities<'a> = dyn Fn(&[LockedPackage]) -> Result<Vec<Vulnerability>, String> + 'a;
 
+type ShowProduct<'a> = dyn Fn(&Look<'_>) -> Visit + 'a;
+
 /// Alles, was die Werkstatt von außen braucht.
 pub struct Supplies<'a> {
     pub agent: &'a dyn Fn(Autonomy) -> Box<dyn Agent>,
@@ -125,6 +128,9 @@ pub struct Supplies<'a> {
     pub today: &'a dyn Fn() -> NaiveDate,
     /// Kopien der Daten, außerhalb der Reichweite des Agenten (ADR-0069).
     pub vault: Vault,
+    /// Öffnet das fertige Produkt im Browser (ADR-0063). `None` lässt den
+    /// Probelauf aus.
+    pub show: Option<&'a ShowProduct<'a>>,
     pub cancel: &'a Arc<AtomicBool>,
 }
 
@@ -139,8 +145,8 @@ pub struct Workshop<'a, R: DirRunner + Clone> {
     root: PathBuf,
     runner: R,
     checker: ReadyChecker<'a, R>,
-    supplies: Supplies<'a>,
-    emit: &'a mut dyn FnMut(CrewEvent),
+    pub(super) supplies: Supplies<'a>,
+    pub(super) emit: &'a mut dyn FnMut(CrewEvent),
 }
 
 pub(super) fn failed(err: impl std::fmt::Display) -> Trouble {
@@ -379,7 +385,7 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
             .map_err(failed)
     }
 
-    fn stopped(&self) -> Result<(), Trouble> {
+    pub(super) fn stopped(&self) -> Result<(), Trouble> {
         if self.supplies.cancel.load(Ordering::Relaxed) {
             Err(Trouble::Cancelled)
         } else {
@@ -400,7 +406,7 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
     }
 
     /// Fragt nur lesend und lässt eine unlesbare Antwort einmal wiederholen.
-    fn ask<T>(
+    pub(super) fn ask<T>(
         &mut self,
         prompt: String,
         read: impl Fn(&str) -> Result<T, String>,
@@ -764,7 +770,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             .unwrap_or_default())
     }
 
-    fn inspect(&mut self) -> Result<Inspection, Trouble> {
+    fn inspect(&mut self, journey: &Journey) -> Result<Inspection, Trouble> {
         let mut problems = Vec::new();
         let gate = self.checker.gate()?.filter(CheckResult::failed);
         let checks = if gate.is_none() {
@@ -834,9 +840,19 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
                 });
             }
         }
+        // Erst wenn Bauen und Tests gelingen, lohnt der Blick in den Browser.
+        let mut trial = None;
+        if !problems.iter().any(|p| p.blocking) {
+            let commit = git(&self.root, &["rev-parse", "HEAD"])?;
+            if let Some((report, found)) = self.demonstrate(journey, &commit)? {
+                trial = Some(report);
+                problems.extend(found);
+            }
+        }
         Ok(Inspection {
             problems,
             unchecked: unchecked.into_iter().collect(),
+            trial,
         })
     }
 

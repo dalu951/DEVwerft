@@ -3,6 +3,7 @@
   import Attachments from "#lib/components/Attachments.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
   import NeedCard from "#lib/components/journey/NeedCard.svelte";
+  import TrialCard from "#lib/components/journey/TrialCard.svelte";
   import PictureCard from "#lib/components/journey/PictureCard.svelte";
   import TravelDialog from "#lib/components/journey/TravelDialog.svelte";
   import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
@@ -15,8 +16,8 @@
     journeyApi,
     logText,
     nowText,
-    partlyChecked,
     progress,
+    readyText,
     runningProduct,
     startScript,
     station,
@@ -60,7 +61,7 @@
       case "working":
         return t("journey.sub.working");
       case "idle":
-        return t(partlyChecked(j.log) ? "journey.sub.readyPartial" : "journey.sub.ready");
+        return readyText(j);
       case "paused":
         return t("journey.sub.paused");
       case "waiting":
@@ -212,6 +213,10 @@
         <span class:ui-muted={!!view!.live.task}>{nowText(view!)}</span>
       </div>
     </div>
+  {/if}
+
+  {#if j.trial || status.state === "idle"}
+    <TrialCard report={j.trial} {path} ready={status.state === "idle" && !view!.running} onShow={() => act(() => journeyApi.show(path))} />
   {/if}
 
   {#if view!.steps.length}

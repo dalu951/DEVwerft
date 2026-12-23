@@ -13,6 +13,7 @@ use devwerft_core::journey::{
 };
 use devwerft_core::project::{NewProject, ProjectKind, StarterTemplate, Template, create_project};
 use devwerft_core::roadmap::{self, Phase, Roadmap, Task, TaskStatus, store};
+use devwerft_core::trial::Report;
 use devwerft_core::vault::{Vault, now};
 use rusqlite::Connection;
 use tempfile::TempDir;
@@ -350,4 +351,19 @@ fn unbekannte_staende_werden_abgelehnt() {
         assert!(travel(&mut p.journey, &trip, &p.vault, day(), 1).is_err());
     }
     assert!(outlook(&p.journey, "--help", &p.vault).is_err());
+}
+
+#[test]
+fn bilder_vom_spaeteren_stand_verschwinden_mit_ihm() {
+    let mut p = Product::new();
+    let report = Report {
+        commit: p.commit("Schritt 3"),
+        ..Report::default()
+    };
+    p.journey.trial = Some(report.clone());
+    // Nur andere Daten: Das Produkt selbst ist noch dasselbe.
+    p.go("Schritt 3", DataChoice::Empty, false).unwrap();
+    assert_eq!(p.journey.trial, Some(report));
+    p.go("Schritt 2", DataChoice::Keep, false).unwrap();
+    assert_eq!(p.journey.trial, None);
 }

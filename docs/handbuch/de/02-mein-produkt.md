@@ -52,6 +52,17 @@ Das passiert nur selten. Oben steht dann „Ich brauche dich kurz“ und darunte
 - **Pflege:** Einmal am Tag sieht DEVwerft nach, ob alles sicher und aktuell ist. Macht eine Aktualisierung etwas kaputt, lässt es sie weg.
 - **Zurückgehen:** Unter „Gesicherte Stände“ holst du jeden früheren Stand zurück. Auch das lässt sich wieder umkehren.
 
+### Im Browser ausprobiert
+
+Vor dem Fertigmelden öffnet DEVwerft dein Produkt unsichtbar in einem echten Browser und benutzt jede Funktion einmal, so wie du es tun würdest.
+
+- **Bilder:** Du siehst die Startseite am Computer und auf dem Handy. Klicke auf eine Funktion, dann siehst du die einzelnen Schritte und je ein Bild vorher und nachher.
+- **Etwas klappt nicht:** Der Agent bessert bis zu dreimal nach. Bleibt eine Seite leer, wird das Produkt nicht fertig gemeldet. Klappt nur eine einzelne Funktion nicht, steht das offen da.
+- **Deine Daten:** Ausprobiert wird mit einem leeren Browser und ohne deine gespeicherten Einträge.
+- **Kein Browser da:** Gebraucht wird Chrome, Chromium, Edge oder ein verwandter Browser. Fehlt er, holst du mit „Browser laden (rund 130 MB)“ einen kleinen nach, der nur dafür da ist.
+- **Noch einmal:** Mit „Noch einmal ausprobieren“ startest du den Durchgang selbst. Bei der täglichen Pflege läuft er mit.
+- **Grenze:** Manches lässt sich so nicht zeigen, zum Beispiel E-Mails, Downloads oder die Kamera. Das steht dann dabei.
+
 ### Zurück zu einem früheren Stand
 
 1. Halte an, falls gerade gebaut wird, und klappe „Für Neugierige“ auf.

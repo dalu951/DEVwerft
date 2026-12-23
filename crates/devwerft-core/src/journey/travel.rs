@@ -386,6 +386,8 @@ pub fn travel(
         journey.hints.remove(id);
     }
     if !only_data {
+        // Bilder und Klickwege zeigen den Stand, der eben noch galt (ADR-0063).
+        journey.trial = None;
         let open = !rewound.undone.is_empty() && !trip.leave_out;
         if open && matches!(journey.stage, Stage::Check | Stage::Live) {
             journey.stage = Stage::Build;

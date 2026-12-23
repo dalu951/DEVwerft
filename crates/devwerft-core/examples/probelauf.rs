@@ -45,6 +45,7 @@ use devwerft_core::journey::{
 use devwerft_core::models::{ApiKind, HarnessEnv, NewProfile, harness_env};
 use devwerft_core::project::{NewProject, ProjectKind, StarterTemplate, Template, create_project};
 use devwerft_core::sandbox::{self, Sandbox};
+use devwerft_core::trial::{Look, visit};
 use devwerft_core::vault::Vault;
 use serde_json::{Value, json};
 
@@ -298,6 +299,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         journey.resume();
     }
     loop {
+        let show = |look: &Look<'_>| visit(look, None, &cancel);
         let mut emit = |event| log.write(json!({ "ereignis": event }));
         let mut crew = Workshop::new(
             &project,
@@ -313,6 +315,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 budget: &budget,
                 today: &|| chrono::Local::now().date_naive(),
                 vault: Vault::new(&root.join("produktdaten"), &project),
+                show: Some(&show),
                 cancel: &cancel,
             },
             &mut emit,
