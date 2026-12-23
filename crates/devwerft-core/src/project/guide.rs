@@ -15,6 +15,23 @@ pub(super) fn write_guide(starter: StarterTemplate, name: &str, root: &Path) -> 
     write_gemini_import(root)
 }
 
+/// Tauscht in der Anleitung eines leeren Projekts aus, was die Vorlage betrifft.
+/// Eigene Ergänzungen bleiben.
+pub(super) fn refit_guide(starter: StarterTemplate, name: &str, root: &Path) -> io::Result<()> {
+    let file = root.join("AGENTS.md");
+    let Ok(text) = fs::read_to_string(&file) else {
+        return write_guide(starter, name, root);
+    };
+    let blank = about(StarterTemplate::Blank, name);
+    let fresh = about(starter, name);
+    let text = if text.contains(&blank) {
+        text.replace(&blank, &fresh)
+    } else {
+        format!("{}\n\n{fresh}\n", text.trim_end())
+    };
+    fs::write(file, text)
+}
+
 /// Gemini CLI liest von sich aus nur `GEMINI.md`. Eine vorhandene bleibt.
 pub(super) fn write_gemini_import(root: &Path) -> io::Result<()> {
     let path = root.join("GEMINI.md");
@@ -25,14 +42,20 @@ pub(super) fn write_gemini_import(root: &Path) -> io::Result<()> {
 }
 
 fn agents_md(starter: StarterTemplate, name: &str) -> String {
-    let facts = facts(starter, &package_slug(name));
     format!(
         "# AGENTS.md\n\n\
          Instructions for every coding agent and model working on {name}. This file is the single\n\
          source: `CLAUDE.md` and `GEMINI.md` only import it.\n\n\
-         ## Project\n\n{}\n\n\
-         ## Commands\n\n{}\n\n\
-         ## Layout\n\n{}\n\n{RULES}",
+         {}\n\n{RULES}",
+        about(starter, name)
+    )
+}
+
+/// Der Teil, der von der Vorlage abhängt.
+fn about(starter: StarterTemplate, name: &str) -> String {
+    let facts = facts(starter, &package_slug(name));
+    format!(
+        "## Project\n\n{}\n\n## Commands\n\n{}\n\n## Layout\n\n{}",
         facts.project, facts.commands, facts.layout
     )
 }
@@ -108,8 +131,52 @@ fn facts(starter: StarterTemplate, slug: &str) -> Facts {
                      - `app.js`: behaviour"
                 .into(),
         },
+        StarterTemplate::WebData => Facts {
+            project: "Web app with its own server and a SQLite database, in plain JavaScript for Node.js 22.13 or\n\
+                      newer. No packages, no build step, no cloud account. It has no login and therefore only\n\
+                      answers this computer. Never loosen that in `server/config.js`; if other people shall use\n\
+                      it, add accounts first.",
+            commands: SERVER_COMMANDS,
+            layout: format!("{SERVER_LAYOUT}{SERVER_RULES}"),
+        },
+        StarterTemplate::WebLogin => Facts {
+            project: "Web app with accounts, its own server and a SQLite database, in plain JavaScript for Node.js\n\
+                      22.13 or newer. No packages, no build step, no cloud account. Everyone sees only their own\n\
+                      entries. `Dockerfile` and `compose.yaml` put it on a server of one's own.",
+            commands: SERVER_COMMANDS,
+            layout: format!(
+                "{SERVER_LAYOUT}\
+                 - `server/accounts.js`, `server/passwords.js`: accounts, sessions, throttling. Reuse, never rebuild.\n\
+                 {SERVER_RULES}\
+                 - Every address needs a signed-in user. `{{ open: true }}` lifts that for one address; never use it\n  \
+                   for addresses that return or change data of people.\n\
+                 - Every table with data of people has `user_id TEXT NOT NULL REFERENCES users (id) ON DELETE\n  \
+                   CASCADE`, and every query on it names the owner, as in `server/entries.js`. Answer 404 for\n  \
+                   entries of others. Test each new address with a stranger and a second user."
+            ),
+        },
     }
 }
+
+const SERVER_COMMANDS: &str = "```sh\n\
+    npm start  # run, then open the printed address\n\
+    npm test   # test, no setup needed\n\
+    ```\n\n\
+    The environment variables `PORT` (0 picks a free one), `HOST` and `DATA_DIR` must keep working:\n\
+    DEVwerft starts the app with them to check that strangers get no data.";
+
+const SERVER_LAYOUT: &str = "- `server/app.js`: all addresses, written as `app.get(\"/api/…\", …)`, `app.put(\"/api/…/:id\", …)`\n\
+    - `server/entries.js`: example table; copy its pattern for new ones\n\
+    - `server/http.js`, `server/db.js`, `server/check.js`: web server, database, input checks\n\
+    - `migrations/`: the database, one numbered SQL file per change. Never edit an existing file.\n\
+    - `public/`: the page. `test/`: tests with `node:test`, `test/help.js` starts the app for them.\n\
+    - `data/`: the user's data, never in Git and never touched by tests\n";
+
+const SERVER_RULES: &str = "\n\
+    Rules for this layout:\n\n\
+    - Values reach SQL only as `?` parameters and the page only through `textContent`.\n\
+    - Check every input with `server/check.js`; report problems with `new Problem(status, text)`.\n\
+    - Keep the page free of inline scripts and foreign addresses, the content security policy blocks them.\n";
 
 /// Arbeitsweise nach ECC, vollständig auch ohne installiertes ECC.
 const RULES: &str = "\
@@ -139,13 +206,15 @@ belongs to DEVwerft: `project.json` marks the project type, `roadmap.json` (if p
 mod tests {
     use super::*;
 
-    const ALL: [StarterTemplate; 6] = [
+    const ALL: [StarterTemplate; 8] = [
         StarterTemplate::Blank,
         StarterTemplate::RustCli,
         StarterTemplate::NodeTs,
         StarterTemplate::PythonPkg,
         StarterTemplate::GoApp,
         StarterTemplate::WebStatic,
+        StarterTemplate::WebData,
+        StarterTemplate::WebLogin,
     ];
 
     #[test]

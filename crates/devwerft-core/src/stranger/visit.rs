@@ -120,7 +120,7 @@ fn local(url: &str) -> bool {
 /// Das Testkonto. Je Start der App eines, mit zufälligem Passwort, damit in
 /// einer Testdatenbank kein Konto mit bekanntem Zugang liegen bleibt.
 pub struct Guest {
-    email: String,
+    pub(super) email: String,
     password: String,
 }
 
@@ -135,8 +135,13 @@ impl Default for Guest {
 }
 
 impl Guest {
+    /// Der Teil vor dem `@`. Steht nirgends sonst und dient als Markierung.
+    pub(super) fn name(&self) -> &str {
+        self.email.split('@').next().unwrap_or_default()
+    }
+
     fn form(&self) -> Value {
-        let name = self.email.split('@').next().unwrap_or_default();
+        let name = self.name();
         json!({
             "email": self.email, "username": name, "name": name,
             "password": self.password, "passwordConfirm": self.password,
@@ -145,8 +150,8 @@ impl Guest {
 }
 
 /// Als wer gefragt wird, wenn das Testkonto angemeldet ist.
-struct Pass {
-    headers: Vec<(&'static str, String)>,
+pub(super) struct Pass {
+    pub(super) headers: Vec<(&'static str, String)>,
     /// Woran eigene Einträge zu erkennen sind.
     own: Vec<Value>,
 }
@@ -367,7 +372,7 @@ fn own_server(
     }
 }
 
-fn server_member(
+pub(super) fn server_member(
     visitor: &dyn Visitor,
     guest: &Guest,
     server: &Server,
