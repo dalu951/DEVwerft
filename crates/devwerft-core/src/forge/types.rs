@@ -107,6 +107,30 @@ pub struct NewPullRequest {
     pub body: String,
 }
 
+/// Eine Liste vom Dienst. `truncated` heißt: Dort gibt es noch mehr Einträge.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Listing<T> {
+    pub items: Vec<T>,
+    pub truncated: bool,
+}
+
+impl<T> Listing<T> {
+    pub(crate) fn map<U>(self, f: impl FnMut(T) -> U) -> Listing<U> {
+        Listing {
+            items: self.items.into_iter().map(f).collect(),
+            truncated: self.truncated,
+        }
+    }
+}
+
+impl Listing<Issue> {
+    /// Älteste Änderung zuerst.
+    pub(crate) fn oldest_first(mut self) -> Self {
+        self.items.sort_by(|a, b| a.updated_at.cmp(&b.updated_at));
+        self
+    }
+}
+
 /// Ein offenes Issue oder ein Pull/Merge Request, für das Sortieren.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Issue {
@@ -156,6 +180,8 @@ pub struct PullRequestDetail {
     pub body: String,
     pub mergeable: Option<bool>,
     pub comments: Vec<PrComment>,
+    /// Es gibt mehr Kommentare, als geladen wurden.
+    pub comments_truncated: bool,
 }
 
 /// Eingabe zum Anlegen eines neuen Issues.

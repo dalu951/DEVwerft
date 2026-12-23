@@ -11,7 +11,8 @@ use devwerft_core::care::{
     plan_release, push_release, release_notes, scan_packages, security_ci, triage, update_all,
 };
 use devwerft_core::forge::{
-    Account, AccountStore, Forge, ForgeError, NewRelease, UreqClient, client_for,
+    Account, AccountStore, Forge, ForgeError, LIST_LIMIT, NewRelease, PoliteClient, UreqClient,
+    client_for,
 };
 use tauri::AppHandle;
 
@@ -375,7 +376,7 @@ where
     let file = accounts_file(&app)?;
     blocking(move || {
         let (account, token, path) = remote_account(&file, &repo)?;
-        let http = UreqClient::default();
+        let http = PoliteClient::default();
         let forge = client_for(&account, &token, &http).map_err(|e| e.to_string())?;
         work(forge.as_ref(), &account, &path).map_err(|e| e.to_string())
     })
@@ -389,6 +390,8 @@ pub struct TriageReport {
     pub items: Vec<TriageItem>,
     /// Kennt der Dienst Labels? Bei Bitbucket nicht, dann gibt es keine Vorschläge.
     pub labels: bool,
+    /// Beim Dienst gibt es mehr offene Einträge, als geladen wurden.
+    pub truncated: bool,
 }
 
 #[tauri::command]
@@ -399,7 +402,9 @@ pub async fn care_triage(
 ) -> Result<TriageReport, String> {
     with_remote_forge(app, repo, move |forge, account, path| {
         let labels = forge.supports_labels();
-        let mut items = triage(forge.list_open_issues(path)?, stale_days, now());
+        let list = forge.load_open_issues(path, LIST_LIMIT)?;
+        let truncated = list.truncated;
+        let mut items = triage(list.items, stale_days, now());
         if !labels {
             items.iter_mut().for_each(|i| i.suggested_labels.clear());
         }
@@ -408,6 +413,7 @@ pub async fn care_triage(
             repo: path.to_string(),
             items,
             labels,
+            truncated,
         })
     })
     .await
@@ -495,7 +501,7 @@ pub async fn care_release_publish(app: AppHandle, repo: String) -> Result<Publis
                     name: tag.clone(),
                     body: release_notes(&changelog, &tag).unwrap_or_default(),
                 };
-                let http = UreqClient::default();
+                let http = PoliteClient::default();
                 let attempt = || {
                     client_for(&account, &token, &http)
                         .and_then(|f| f.create_release(&path, &release))

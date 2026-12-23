@@ -8,35 +8,61 @@ use super::error::ForgeError;
 use super::github::{Dialect, GitHubLike};
 use super::gitlab::GitLab;
 use super::http::HttpClient;
+use super::paging::LIST_LIMIT;
 use super::types::{
-    Account, ForgeKind, ForgeRepo, ForgeUser, InlineComment, Issue, MergeMethod, NewIssue,
+    Account, ForgeKind, ForgeRepo, ForgeUser, InlineComment, Issue, Listing, MergeMethod, NewIssue,
     NewPullRequest, NewRelease, PrState, PullRequest, PullRequestDetail,
 };
 
 /// Gemeinsame Schnittstelle aller Anbieter.
 pub trait Forge {
     fn current_user(&self) -> Result<ForgeUser, ForgeError>;
-    fn list_repos(&self) -> Result<Vec<ForgeRepo>, ForgeError>;
+
+    /// Alle Repositories des Kontos, höchstens `limit`.
+    fn load_repos(&self, limit: usize) -> Result<Listing<ForgeRepo>, ForgeError>;
+
+    /// [`Self::load_repos`] mit der üblichen Obergrenze.
+    fn list_repos(&self) -> Result<Vec<ForgeRepo>, ForgeError> {
+        Ok(self.load_repos(LIST_LIMIT)?.items)
+    }
 
     /// Legt ein leeres, privates Repository im eigenen Bereich an.
     fn create_repo(&self, _name: &str) -> Result<ForgeRepo, ForgeError> {
         Err(ForgeError::Unsupported("Repositories anlegen"))
     }
 
+    /// Pull Requests in diesem Zustand, höchstens `limit`.
+    fn load_pull_requests(
+        &self,
+        repo: &str,
+        state: PrState,
+        limit: usize,
+    ) -> Result<Listing<PullRequest>, ForgeError>;
+
+    /// [`Self::load_pull_requests`] mit der üblichen Obergrenze.
     fn list_pull_requests(
         &self,
         repo: &str,
         state: PrState,
-    ) -> Result<Vec<PullRequest>, ForgeError>;
+    ) -> Result<Vec<PullRequest>, ForgeError> {
+        Ok(self.load_pull_requests(repo, state, LIST_LIMIT)?.items)
+    }
+
     fn create_pull_request(
         &self,
         repo: &str,
         pr: &NewPullRequest,
     ) -> Result<PullRequest, ForgeError>;
 
-    /// Offene Issues und Pull Requests, älteste Änderung zuerst.
-    fn list_open_issues(&self, _repo: &str) -> Result<Vec<Issue>, ForgeError> {
+    /// Offene Issues und Pull Requests, älteste Änderung zuerst. Führt der Dienst
+    /// beide getrennt, gilt `limit` für jede Liste.
+    fn load_open_issues(&self, _repo: &str, _limit: usize) -> Result<Listing<Issue>, ForgeError> {
         Err(ForgeError::Unsupported("Issues sortieren"))
+    }
+
+    /// [`Self::load_open_issues`] mit der üblichen Obergrenze.
+    fn list_open_issues(&self, repo: &str) -> Result<Vec<Issue>, ForgeError> {
+        Ok(self.load_open_issues(repo, LIST_LIMIT)?.items)
     }
 
     /// Kennt der Dienst Labels (bzw. Tags) für Issues und Pull Requests?

@@ -268,6 +268,8 @@ export interface TriageReport {
   items: TriageItem[];
   /** Kennt der Dienst Labels? Bitbucket nicht. */
   labels: boolean;
+  /** Beim Dienst gibt es mehr offene Einträge, als geladen wurden. */
+  truncated: boolean;
 }
 
 export const triage = {

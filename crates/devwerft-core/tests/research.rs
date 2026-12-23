@@ -283,10 +283,10 @@ impl HttpClient for FakeServer {
             other => panic!("unerwartet: {other}"),
         };
         let message = serde_json::json!({"jsonrpc":"2.0","id":1,"result":result});
-        Ok(HttpResponse {
-            status: self.status,
-            body: format!("event: message\ndata: {message}\n\n"),
-        })
+        Ok(HttpResponse::new(
+            self.status,
+            format!("event: message\ndata: {message}\n\n"),
+        ))
     }
 }
 
