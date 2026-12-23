@@ -108,7 +108,7 @@ mod tests {
                 })
                 .to_string()
             };
-            Ok(HttpResponse { status: 200, body })
+            Ok(HttpResponse::new(200, body))
         }
     }
 

@@ -302,12 +302,8 @@ impl HttpClient for FakeNetlify {
         self.log
             .borrow_mut()
             .push(format!("{:?} {path}", request.method));
-        let answer = |status, body: serde_json::Value| {
-            Ok(HttpResponse {
-                status,
-                body: body.to_string(),
-            })
-        };
+        let answer =
+            |status, body: serde_json::Value| Ok(HttpResponse::new(status, body.to_string()));
         if let Some(status) = self.status {
             return answer(status, serde_json::json!({"message": "nein"}));
         }
@@ -347,10 +343,7 @@ impl HttpClient for FakeNetlify {
             (Method::Get, "/deploys/d1") => {
                 answer(200, serde_json::json!({"id": "d1", "state": "ready"}))
             }
-            (Method::Put, _) => Ok(HttpResponse {
-                status: 204,
-                body: String::new(),
-            }),
+            (Method::Put, _) => Ok(HttpResponse::new(204, String::new())),
             other => panic!("unerwartet: {other:?}"),
         }
     }
@@ -364,10 +357,7 @@ impl HttpClient for FakeNetlify {
         self.log.borrow_mut().push(format!("hoch {path}"));
         let sha = self.manifest.borrow()[&path].as_str().unwrap().to_string();
         self.stored.borrow_mut().insert(sha, content.to_vec());
-        Ok(HttpResponse {
-            status: 200,
-            body: "{}".into(),
-        })
+        Ok(HttpResponse::new(200, "{}"))
     }
 }
 
@@ -475,10 +465,10 @@ struct Visitor(BTreeMap<&'static str, &'static str>);
 impl HttpClient for Visitor {
     fn send(&self, request: HttpRequest) -> Result<HttpResponse, ForgeError> {
         let body = self.0.get(request.url.as_str());
-        Ok(HttpResponse {
-            status: if body.is_some() { 200 } else { 404 },
-            body: body.unwrap_or(&"").to_string(),
-        })
+        Ok(HttpResponse::new(
+            if body.is_some() { 200 } else { 404 },
+            body.unwrap_or(&"").to_string(),
+        ))
     }
 }
 

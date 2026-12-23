@@ -50,6 +50,8 @@ Unter **Dienste** verbindest du GitHub, GitLab, Gitea oder Forgejo, Bitbucket un
 
 Danach kannst du Repositories klonen, Pull Requests öffnen, kommentieren und zusammenführen sowie Issues anlegen.
 
+DEVwerft lädt bis zu 1.000 Einträge je Liste. Gibt es beim Dienst mehr, steht das darunter, und „Weitere laden“ holt den Rest. Die Suche findet nur, was geladen ist.
+
 ## Terminal
 
 Unter **Terminal** startest du erkannte Aufgaben deines Projekts mit einem Klick oder öffnest eine normale Eingabezeile. Startet dabei eine Website, zeigt DEVwerft sie gleich daneben.

@@ -397,7 +397,7 @@ fn data_center_listet_und_erstellt_pull_requests() {
     assert!(
         http.request(0)
             .url
-            .ends_with("/projects/WEB/repos/shop/pull-requests?state=OPEN&limit=50")
+            .ends_with("/projects/WEB/repos/shop/pull-requests?state=OPEN&limit=100")
     );
 
     let pr = forge
