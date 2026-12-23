@@ -45,5 +45,7 @@ pub async fn trust_approve(
     seen: Vec<Seen>,
 ) -> Result<Report, String> {
     let store = store(&app)?;
-    blocking(move || store.approve(&project, &seen)).await
+    let report = blocking(move || store.approve(&project, &seen)).await?;
+    super::inbox::poke(&app);
+    Ok(report)
 }
