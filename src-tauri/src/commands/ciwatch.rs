@@ -487,7 +487,7 @@ fn repair(
         }));
     };
     let root = PathBuf::from(path);
-    if let Err(reason) = ensure_ready(harness, &root, true, || {}) {
+    if let Err(reason) = ensure_ready(harness, &root, false, || {}) {
         return fail(emit, reason);
     }
     let env = match super::models::session_env(app, harness) {

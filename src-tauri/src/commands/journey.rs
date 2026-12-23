@@ -104,6 +104,13 @@ impl Journeys {
     }
 }
 
+/// Von selbst nach Ideen suchen? Ist der Stand nicht lesbar, lieber nicht.
+pub fn open_for_ideas(app: &AppHandle, project: &Path) -> bool {
+    store(app)
+        .and_then(|s| s.get(project).map_err(|e| e.to_string()))
+        .is_ok_and(|found| found.is_none_or(|j| devwerft_core::journey::open_for_ideas(&j)))
+}
+
 fn store(app: &AppHandle) -> Result<JourneyStore, String> {
     app.path()
         .app_data_dir()
@@ -460,8 +467,8 @@ fn notice(journey: &Journey) -> (String, &'static str) {
                 format!("{name} ist fertig")
             },
             pick(
-                "Alles ist geprüft. Du kannst es dir jetzt ansehen.",
-                "Everything has been checked. You can take a look now.",
+                "Gebaut und getestet. Du kannst es dir jetzt ansehen.",
+                "Built and tested. You can take a look now.",
             ),
         ),
         Some(need) => (

@@ -9,11 +9,14 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Schutz vor versteckten Anweisungen:** Unsichtbares in Issues, Pull Requests und CI-Protokollen wird entfernt, bevor ein Agent sie liest, und dir angezeigt
 - **Terminals nach dem Neustart:** was offen war, bietet DEVwerft wieder an, ohne etwas von selbst zu starten
 - **Regeln deines Repositorys:** Commits laufen durch die Hooks des Projekts, werden bei Bedarf signiert und legen große Dateien in Git LFS ab, auch wenn ein Agent oder der Autopilot sie macht
+- **Sicherheitsprüfung für alle gängigen Paketmanager:** liest auch pnpm, Yarn, Bun, uv, Poetry, Composer und Bundler und zeigt, was nicht geprüft werden konnte
 
 ### Behoben
 
 - **Mein Produkt:** Im ersten Durchlauf mit einem echten Modell fielen Schwächen auf. Kosten fortgesetzter Unterhaltungen zählten mehrfach, bei vielen Tests kamen die Fehler nicht beim Agenten an, und eine fehlende Anmeldung führte zu vergeblichen Anläufen statt zu einer Rückfrage.
 - **Vorbereitende Skripte:** Prüfungen führen jetzt auch `pretest` und `prebuild` eines Projekts aus. Vorher fehlten erzeugte Dateien, und fertige Teile galten als fehlerhaft.
+- **Ruhe, wenn du anhältst:** Solange ein Produkt entsteht oder angehalten ist, sucht DEVwerft dort nicht mehr von selbst nach Ideen.
+- **Einrichtung:** Läufe im Hintergrund richten für die Ideensuche nichts mehr ein. Kann Claude Code nicht sagen, was schon da ist, fragt DEVwerft nach, statt die Grundausstattung doppelt zu installieren. Automatische Prüfungen des Agenten kommen nur noch mit deiner Zustimmung dazu.
 
 ## [0.1.0] – 23.12.2026
 

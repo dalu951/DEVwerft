@@ -9,11 +9,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use devwerft_core::care::autopilot::AutopilotStore;
+use devwerft_core::care::scan_packages;
 use devwerft_core::care::watch::{
     CheckRecord, FeedState, Trigger, WatchSettings, WatchState, WatchStore, check_due,
     check_project, feed_due, notice_for, update_feed, watched_ecosystems,
 };
-use devwerft_core::care::{detect_projects, locked_packages};
 use devwerft_core::forge::UreqClient;
 use devwerft_core::git::Repo;
 use serde::Serialize;
@@ -188,7 +188,7 @@ pub(crate) fn collect_ecosystems(state: &WatchState, projects: &[PathBuf]) -> BT
         }
         if let Ok(repo) = Repo::open(path) {
             let root = repo.info().map(|i| i.root).unwrap_or_else(|_| path.clone());
-            for pkg in locked_packages(&root, &detect_projects(&root)) {
+            for pkg in scan_packages(&root).packages {
                 ecos.insert(pkg.ecosystem);
             }
         }
@@ -269,7 +269,7 @@ async fn sync_feed_inner(app: &AppHandle) -> Result<FeedSyncResult, String> {
             for path in &projects {
                 if let Ok(repo) = Repo::open(path) {
                     let root = repo.info().map(|i| i.root).unwrap_or_else(|_| path.clone());
-                    for pkg in locked_packages(&root, &detect_projects(&root)) {
+                    for pkg in scan_packages(&root).packages {
                         ecos.insert(pkg.ecosystem);
                     }
                 }

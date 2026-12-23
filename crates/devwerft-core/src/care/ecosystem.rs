@@ -113,7 +113,7 @@ fn walk(root: &Path, dir: &Path, depth: usize, out: &mut Vec<Project>) {
     }
 }
 
-fn relative(root: &Path, dir: &Path) -> String {
+pub(super) fn relative(root: &Path, dir: &Path) -> String {
     dir.strip_prefix(root)
         .unwrap_or(dir)
         .components()
