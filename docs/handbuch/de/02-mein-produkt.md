@@ -1,0 +1,61 @@
+# Mein Produkt: von der Idee zur fertigen Software
+
+Dieser Bereich ist für alle, die etwas haben möchten und nicht programmieren wollen. Du beschreibst deine Idee, den Rest erledigt DEVwerft.
+
+![Das Eingabefeld für die Idee in „Mein Produkt“](../bilder/de-idee.png)
+
+## So geht's
+
+1. Öffne **Mein Produkt** und beschreibe deine Idee, so wie du sie einem Freund erzählen würdest.
+2. Wähle, wie es aussehen soll. Das ist nur ein Startpunkt, du kannst es später ändern.
+3. Klicke auf „Los geht's“.
+4. DEVwerft fasst zusammen, was es verstanden hat. Lass weg, was du nicht brauchst, beantworte die kurzen Fragen und klicke auf „Genau so bauen“.
+5. Jetzt wird geplant, gebaut und geprüft. Du kannst das Fenster schließen oder etwas anderes tun.
+6. Wenn alles fertig ist, öffnest du dein Produkt mit „Ansehen“.
+
+### Eine gute Beschreibung
+
+- **Wer** benutzt es? Zum Beispiel: nur ich, meine Familie, meine Kunden.
+- **Was** soll man damit tun können? Zwei oder drei Dinge reichen für den Anfang.
+- **Was** ist dir besonders wichtig? Zum Beispiel: muss auf dem Handy gut aussehen.
+
+## Während gebaut wird
+
+- **Der Rechner muss an sein** und DEVwerft muss laufen. Das Fenster darf zu sein.
+- Mit „Anhalten“ und „Weiter“ unterbrichst du, wann du willst. Fertiges bleibt gesichert.
+- Ist das Kontingent deines Agenten aufgebraucht oder das Netz weg, wartet DEVwerft und macht von selbst weiter.
+- Nach einem Neustart geht es dort weiter, wo es aufgehört hat.
+
+## Wenn DEVwerft dich braucht
+
+Das passiert nur selten. Oben steht dann „Ich brauche dich kurz“ und darunter, worum es geht:
+
+- **Ein Teil klappt nicht:** Gib einen Tipp, versuche es noch einmal, oder lass den Teil weg und baue weiter.
+- **Der Agent ist abgemeldet:** Öffne ihn einmal im Terminal und melde dich neu an.
+- **Das Budget ist aufgebraucht:** Erhöhe es unter **Modelle**, Abschnitt „Verbrauch“, oder warte bis zum nächsten Monat.
+- **Passwörter in einer Datei:** Nimm sie heraus. DEVwerft sichert solche Dateien nicht, damit nichts versehentlich weitergegeben wird.
+
+## Wenn es fertig ist
+
+- **Wünsche:** Unter „Was wünschst du dir noch?“ beschreibst du, was dazukommen oder anders werden soll. Der Weg beginnt dann im Kleinen von vorn.
+- **Pflege:** Einmal am Tag sieht DEVwerft nach, ob alles sicher und aktuell ist. Macht eine Aktualisierung etwas kaputt, lässt es sie weg.
+- **Zurückgehen:** Unter „Gesicherte Stände“ holst du jeden früheren Stand zurück. Auch das lässt sich wieder umkehren.
+
+## Online stellen
+
+Mit „Veröffentlichen“ bekommt dein Produkt eine Adresse im Internet, die du weitergeben kannst.
+
+1. Wähle, wo es stehen soll: in deinem eigenen Konto bei Netlify, auf deinem Webspace (er muss SFTP können) oder als Ordner zum Selbst-Hochladen.
+2. DEVwerft baut die Seite auf deinem Rechner und prüft sie auf Passwörter.
+3. Du siehst die Adresse und mögliche Hinweise, zum Beispiel ein fehlendes Impressum. Erst „Jetzt online stellen“ überträgt etwas.
+
+- **Neue Fassung:** Hat sich dein Produkt verändert, erscheint „Neue Fassung veröffentlichen“. Von selbst geht nie etwas online.
+- **Frühere Fassung:** Unter „Frühere Fassungen und Einstellungen“ holst du sie mit „Wieder online stellen“ zurück. Dort nimmst du die Seite auch offline.
+- **Grenze:** Online geht nur, was vollständig im Browser läuft. Braucht dein Produkt einen eigenen Server, sagt DEVwerft dir das.
+
+## Gut zu wissen
+
+- Dein Produkt liegt als normaler Ordner auf deinem Rechner. Den Ort siehst du unter „Für Neugierige“.
+- „Mein Produkt“ stellt nichts von selbst ins Internet und überträgt nichts zu einem Git-Dienst.
+- Der Agent schickt deine Beschreibung und Teile des Codes an das Modell, das du nutzt. Mehr dazu unter [Datenschutz](10-datenschutz.md).
+- „Begleitung beenden“ lässt dein Produkt, wie es ist. DEVwerft baut und pflegt es dann nur nicht mehr.

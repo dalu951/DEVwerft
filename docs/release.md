@@ -12,6 +12,22 @@ veröffentlicht. Installierte Apps finden neue Versionen selbst (ADR-0020).
 3. Probelauf ohne Veröffentlichung: Actions → Release → „Run workflow“ mit `dry_run`. Die Pakete
    liegen dann als Artefakte am Lauf.
 
+Den Text der Release-Seite baut `scripts/release-notes.mjs` aus dem Abschnitt der Version in
+`CHANGELOG.md`. Fehlt der Abschnitt, bricht der Lauf vor dem Bauen ab. Dazu kommen die Hinweise, was
+nicht signiert ist und ob die Version Updates selbst findet.
+
+### Das erste Release (0.1.0)
+
+Die Version steht schon überall auf 0.1.0, „Release vorbereiten“ ist dafür nicht nötig:
+
+1. **Schlüssel für Updates zuerst:** Die drei Secrets unter „Auto-Update“ eintragen. Wer eine Version
+   ohne sie installiert, bekommt nie automatische Updates und muss einmal von Hand neu installieren.
+2. Entscheiden, wohin die Downloads gehen: Repo öffentlich, oder `RELEASE_REPO` (siehe unten).
+3. Ist das Repo öffentlich: Settings → Code security → „Private vulnerability reporting“ einschalten,
+   sonst führt der Weg aus `SECURITY.md` ins Leere.
+4. Probelauf mit `dry_run`, Pakete auf Windows, macOS und Linux einmal installieren und starten.
+5. In `CHANGELOG.md` „in Vorbereitung“ durch das Datum ersetzen, dann `v0.1.0` setzen und pushen.
+
 Fehlen Secrets, wird trotzdem gebaut, nur unsigniert bzw. ohne Updater. Die Zusammenfassung des
 Laufs zeigt je Plattform, was signiert wurde.
 
