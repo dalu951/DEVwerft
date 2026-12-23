@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Das fertige Produkt online stellen (ADR-0042). Vorbereiten geschieht auf
+  // Das fertige Produkt online stellen (ADR-0043). Vorbereiten geschieht auf
   // dem Rechner, übertragen wird erst nach dem Okay im Dialog.
   import { untrack } from "svelte";
   import { listen } from "@tauri-apps/api/event";

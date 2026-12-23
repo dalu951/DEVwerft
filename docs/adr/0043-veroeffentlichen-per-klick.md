@@ -1,4 +1,4 @@
-# ADR-0042: Fertiges Produkt per Klick veröffentlichen
+# ADR-0043: Fertiges Produkt per Klick veröffentlichen
 
 - **Status:** angenommen (2026-12-23), ergänzt ADR-0039
 - **Kontext:** „Mein Produkt“ endet bisher auf dem eigenen Rechner. Wer das Ergebnis anderen
