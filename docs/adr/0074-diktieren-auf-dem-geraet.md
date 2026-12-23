@@ -53,4 +53,7 @@
   - „Umwandeln abbrechen“ verwirft den Text sofort. whisper.cpp prüft den Abbruch aber erst nach dem
     Encoder-Durchgang eines Stücks und rechnet so lange weiter, mit `small` gemessen 1,4 Sekunden, mit
     `large-v3-turbo` auf 4 Kernen bis zu 40 Sekunden.
+  - Das Bauskript von `whisper-rs-sys` meldet jeden Bauordner als Suchpfad. Unter Windows wird `PATH`
+    dadurch bei `cargo test` und `tauri dev` zu lang für `cmd.exe`. `process::command` nimmt diese Ordner
+    in Debug-Fassungen wieder heraus.
   - Neue Fassungen prüft `cargo run --release -p devwerft-speech --example erkennen` mit echten Dateien.
