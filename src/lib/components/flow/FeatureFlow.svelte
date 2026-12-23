@@ -28,6 +28,7 @@
   } from "#lib/flow";
   import { mergeHidden, type Hidden } from "#lib/foreign";
   import { pendingIssue } from "#lib/flowIssue.svelte";
+  import { inbox, inboxApi } from "#lib/inbox.svelte";
   import { newHistoryId, spentLine, statusClass, statusLabel, when } from "#lib/history";
   import {
     RESEARCH_STEPS,
@@ -230,6 +231,16 @@
     }
   }
 
+  // Aus dem Posteingang: genau diesen Ablauf öffnen (ADR-0062).
+  const wanted = inbox.take(workdir, ["flow"]);
+  // Was hier zu sehen ist, wartet nicht mehr.
+  $effect(() => {
+    // Die Forschung davor hat noch keinen Verlauf.
+    if (!historyId && stage !== "research") return;
+    inbox.show({ place: "flow", project: workdir, record: stage === "research" ? null : historyId });
+    return () => inbox.show(null);
+  });
+
   /** Zurück zur Übersicht. Ein laufender Ablauf arbeitet im Hintergrund weiter. */
   function overview() {
     activeChannel = null;
@@ -283,6 +294,8 @@
       // Große Features: nächste eingeplante Aufgabe automatisch bauen.
       if (event.success && !stopping && planned && taskIndex + 1 < queue.length) {
         taskIndex += 1;
+        // Ein Zwischenschritt, gemeldet wird erst das Ende.
+        if (historyId) inboxApi.dismiss([`done:${historyId}`]).catch(() => {});
         loadFlows();
         startFlow(queue[taskIndex]);
         return;
@@ -466,8 +479,10 @@
   loadHarnesses();
   // Läuft in diesem Projekt noch ein Ablauf, wird er gleich wieder angezeigt.
   loadFlows().then(() => {
-    const live = flows?.find((f) => f.status === "running");
-    if (live && !started) openFlow(live);
+    const next = wanted?.record
+      ? flows?.find((f) => f.id === wanted.record)
+      : flows?.find((f) => f.status === "running");
+    if (next && !started) openFlow(next);
   });
 </script>
 

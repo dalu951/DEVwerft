@@ -57,6 +57,20 @@ Die Freigabe ersetzt kein Lesen: DEVwerft sagt dir, dass etwas neu ist, nicht, o
 
 Mehrere Agenten arbeiten gleichzeitig an verschiedenen Aufgaben. Jeder bekommt seine eigene Kopie des Projekts, dein Ordner bleibt unberührt. Fertiges übernimmst du mit einem Klick. Haben zwei dieselbe Stelle geändert, kann ein Agent den Konflikt lösen.
 
+## Alles, was auf dich wartet
+
+Ganz oben in der Seitenleiste steht **Wartet auf dich**, mit einer Zahl, sobald es etwas gibt. Dort findest du aus allen Projekten:
+
+- **Fragen und Freigaben:** Hier steht Arbeit still, bis du etwas tust. Fragen aus einer Sitzung beantwortest du mit „Hier antworten“, zu allem anderen bringt dich „Öffnen“.
+- **Rote CI und geprüfte Pull Requests**, deren Ergebnis du noch nicht gesendet hast.
+- **Fertiges:** Es verschwindet, sobald du es geöffnet hast, oder mit „Erledigt“.
+
+Passt es gerade nicht, wähle „In einer Stunde“ oder „Morgen früh“. Was du verschoben hast, steht unten in der Liste.
+
+### Mitteilungen
+
+Ist DEVwerft nicht im Vordergrund, meldet es sich auf deinem Rechner. Unter „Mitteilungen“ schaltest du das ab oder schickst zusätzlich einen Hinweis [aufs Handy](09-handy.md).
+
 ## Verlauf, Verbrauch und Budget
 
 - Sitzungen und Abläufe laufen weiter, wenn du den Bereich wechselst. Alles steht unter „Letzte Sitzungen“ und „Letzte Abläufe“.
