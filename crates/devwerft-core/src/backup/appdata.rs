@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::BackupError;
+use crate::automation::portable;
 use crate::care::scan_secrets;
 use crate::forge::{Account, account_host, default_host};
 use crate::models::ModelSettings;
@@ -21,7 +22,10 @@ const VERSION: u32 = 1;
 const ACCOUNTS: &str = "config/accounts.json";
 const MODELS: &str = "config/models.json";
 
-const FILES: [&str; 13] = [
+/// Bekannt nur ohne Berichte und ausgeschaltet, siehe [`portable`].
+const AUTOMATIONS: &str = "data/automationen.json";
+
+const FILES: [&str; 14] = [
     ACCOUNTS,
     MODELS,
     "config/projects.json",
@@ -33,6 +37,7 @@ const FILES: [&str; 13] = [
     "config/pruefungen.json",
     "config/security-watch.json",
     "config/verlauf.json",
+    AUTOMATIONS,
     "data/journeys.json",
     "data/usage.jsonl",
 ];
@@ -107,7 +112,12 @@ impl AppData {
             let Some(path) = dirs.locate(&name) else {
                 continue;
             };
-            match fs::read_to_string(&path) {
+            let text = fs::read_to_string(&path).map(|text| match name.as_str() {
+                AUTOMATIONS => portable(&text).unwrap_or_default(),
+                _ => text,
+            });
+            match text {
+                Ok(text) if text.is_empty() && name == AUTOMATIONS => data.left_out.push(name),
                 Ok(text) if scan_secrets(&name, &text).is_empty() => {
                     data.files.insert(name, text);
                 }
@@ -161,6 +171,9 @@ impl AppData {
             let content = match name.as_str() {
                 ACCOUNTS => safe_accounts(content, &path)?,
                 MODELS => safe_models(content, &path)?,
+                AUTOMATIONS => portable(content).ok_or_else(|| {
+                    BackupError::InvalidAppData(format!("{AUTOMATIONS}: nicht lesbar"))
+                })?,
                 _ => content.clone(),
             };
             ready.push((path, content));

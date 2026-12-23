@@ -100,11 +100,19 @@ impl<H: HttpClient> AzureDevOps<'_, H> {
         ))
     }
 
-    fn open_work_items(&self, project: &str, limit: usize) -> Result<Listing<Issue>, ForgeError> {
+    /// `order` ist ein Feld mit Richtung, z. B. `[System.Id] DESC`.
+    fn open_work_items(
+        &self,
+        project: &str,
+        order: &str,
+        limit: usize,
+    ) -> Result<Listing<RawWorkItem>, ForgeError> {
         // Erledigte Zustände der mitgelieferten Prozesse (Basic, Agile, Scrum, CMMI).
-        let query = "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project \
+        let query = format!(
+            "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project \
             AND [System.State] NOT IN ('Done', 'Closed', 'Removed', 'Resolved', 'Completed') \
-            ORDER BY [System.ChangedDate] ASC";
+            ORDER BY {order}"
+        );
         let found: Value = self.rest.post(
             &format!("/{project}/_apis/wit/wiql?$top={}&{API_VERSION}", limit + 1),
             &json!({ "query": query }),
@@ -123,11 +131,7 @@ impl<H: HttpClient> AzureDevOps<'_, H> {
                 "/{project}/_apis/wit/workitems?ids={}&fields={WORK_ITEM_FIELDS}&{API_VERSION}",
                 batch.join(",")
             ))?;
-            items.extend(
-                list.value
-                    .into_iter()
-                    .map(|w| w.into_issue(&self.org_url, project)),
-            );
+            items.extend(list.value);
         }
         Ok(Listing {
             items,
@@ -291,10 +295,28 @@ impl<H: HttpClient> Forge for AzureDevOps<'_, H> {
         let pulls = self
             .pulls(&project, &repo, "active", limit)?
             .map(RawPull::into_issue);
-        let mut list = self.open_work_items(&project, limit)?;
+        let mut list = self
+            .open_work_items(&project, "[System.ChangedDate] ASC", limit)?
+            .map(|w| w.into_issue(&self.org_url, &project));
         list.items.extend(pulls.items);
         list.truncated |= pulls.truncated;
         Ok(list.oldest_first())
+    }
+
+    fn newest_issues(&self, repo: &str, limit: usize) -> Result<Listing<Issue>, ForgeError> {
+        let (project, _) = project_and_repo(repo)?;
+        let raw = self.open_work_items(&project, "[System.Id] DESC", limit)?;
+        Ok(raw.map(|w| {
+            // Den Anzeigenamen kann jeder frei wählen, das Konto nicht.
+            let account = w
+                .fields
+                .get("System.CreatedBy")
+                .and_then(|c| c.get("uniqueName")?.as_str())
+                .map(str::to_string);
+            let mut issue = w.into_issue(&self.org_url, &project);
+            issue.author = account.unwrap_or_default();
+            issue
+        }))
     }
 
     fn add_labels(

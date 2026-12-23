@@ -15,7 +15,7 @@ use super::paging::LIST_LIMIT;
 use super::rest::Rest;
 use super::types::{
     ForgeRepo, ForgeUser, InlineComment, Issue, Listing, MergeMethod, NewIssue, NewPullRequest,
-    NewRelease, PrComment, PrState, PullRequest, PullRequestDetail,
+    NewRelease, PrComment, PrState, PullRequest, PullRequestDetail, RepoComment, Since,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -120,6 +120,39 @@ impl<H: HttpClient> Forge for GitHubLike<'_, H> {
         let path = format!("/repos/{repo}/issues?state=open&{sort}");
         let raw = self.pages(&path, "", limit, |i: &RawIssue| i.number)?;
         Ok(raw.map(RawIssue::into_issue).oldest_first())
+    }
+
+    fn newest_issues(&self, repo: &str, limit: usize) -> Result<Listing<Issue>, ForgeError> {
+        let repo = checked_repo(repo)?;
+        // Gitea sortiert von sich aus so und kann Pull Requests weglassen.
+        let query = match self.dialect {
+            Dialect::GitHub => "sort=created&direction=desc&",
+            Dialect::Gitea => "type=issues&",
+        };
+        let path = format!("/repos/{repo}/issues?state=open&{query}");
+        let raw = self.pages(&path, "", limit, |i: &RawIssue| i.number)?;
+        let mut list = raw.map(RawIssue::into_issue);
+        list.items.retain(|i| !i.is_pull_request);
+        Ok(list)
+    }
+
+    fn recent_comments(
+        &self,
+        repo: &str,
+        since: Since,
+        limit: usize,
+    ) -> Result<Listing<RepoComment>, ForgeError> {
+        let repo = checked_repo(repo)?;
+        let sort = match self.dialect {
+            Dialect::GitHub => "sort=created&direction=asc&",
+            Dialect::Gitea => "",
+        };
+        let path = format!(
+            "/repos/{repo}/issues/comments?since={}&{sort}",
+            since.rfc3339()
+        );
+        let raw = self.pages(&path, "", limit, |c: &RawComment| c.id)?;
+        Ok(raw.map(RawComment::into_comment))
     }
 
     fn add_labels(
@@ -474,6 +507,42 @@ impl RawIssue {
             author: self.user.login,
             updated_at: self.updated_at,
             comments: self.comments,
+            html_url: self.html_url,
+        }
+    }
+}
+
+#[derive(Deserialize)]
+struct RawComment {
+    id: u64,
+    #[serde(default)]
+    body: Option<String>,
+    /// Fehlt bei gelöschten Konten.
+    #[serde(default)]
+    user: Option<RawLogin>,
+    #[serde(default)]
+    created_at: String,
+    #[serde(default)]
+    html_url: String,
+    #[serde(default)]
+    issue_url: Option<String>,
+    /// Gitea nennt bei Pull Requests diese Adresse statt `issue_url`.
+    #[serde(default)]
+    pull_request_url: Option<String>,
+}
+
+impl RawComment {
+    fn into_comment(self) -> RepoComment {
+        let number = [self.issue_url, self.pull_request_url]
+            .into_iter()
+            .flatten()
+            .find_map(|url| url.rsplit('/').next()?.parse::<u64>().ok());
+        RepoComment {
+            id: self.id,
+            on: number.map(|n| format!("#{n}")).unwrap_or_default(),
+            author: self.user.map(|u| u.login).unwrap_or_default(),
+            body: self.body.unwrap_or_default(),
+            created_at: self.created_at,
             html_url: self.html_url,
         }
     }

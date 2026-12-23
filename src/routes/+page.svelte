@@ -24,7 +24,7 @@
   import { theme, type ThemeMode } from "#lib/theme.svelte";
 
   // Bereiche, die auf dem gewählten Projekt arbeiten, und solche für alle Projekte.
-  const projectSections = ["Mein Produkt", "Übersicht", "Sitzungen", "Verlauf", "Prüfen", "Dateien", "Roadmap", "Ideen", "Design", "Git", "Terminal", "Repo-Pflege", "Gelernt"] as const;
+  const projectSections = ["Mein Produkt", "Übersicht", "Sitzungen", "Verlauf", "Prüfen", "Dateien", "Roadmap", "Ideen", "Design", "Git", "Terminal", "Automationen", "Repo-Pflege", "Gelernt"] as const;
   // Steht über allem: was in irgendeinem Projekt auf den Menschen wartet (ADR-0062).
   const INBOX = "Wartet auf dich";
   const globalSections = ["Neues Projekt", "Skills", "MCP-Server", "Dienste", "Modelle", "Sicherung", "Handy", "Einrichtung", "Handbuch"] as const;
@@ -48,6 +48,7 @@
     Design: "nav.design",
     Git: "nav.git",
     Terminal: "nav.terminal",
+    Automationen: "nav.automations",
     "Repo-Pflege": "nav.care",
     Gelernt: "nav.learned",
     "Neues Projekt": "nav.newProject",
@@ -356,6 +357,10 @@
         {:else if active === "Terminal"}
           <LazyView name="TerminalView" load={() => import("#lib/components/TerminalView.svelte").then((m) => m.default)}>
             {#snippet children(Comp)}<Comp repo={project.path} />{/snippet}
+          </LazyView>
+        {:else if active === "Automationen"}
+          <LazyView name="AutomationsView" load={() => import("#lib/components/AutomationsView.svelte").then((m) => m.default)}>
+            {#snippet children(Comp)}<Comp project={project.path} onNavigate={(s) => (active = s)} />{/snippet}
           </LazyView>
         {:else if active === "Repo-Pflege"}
           <LazyView name="CareView" load={() => import("#lib/components/CareView.svelte").then((m) => m.default)}>

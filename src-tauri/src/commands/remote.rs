@@ -152,7 +152,7 @@ fn checks(app: &AppHandle, project: &Path) -> Result<Checks, String> {
     // Der Wächter kennt Einzelheiten, aber vielleicht noch zum vorigen Commit.
     let watched = app
         .state::<Arc<CiWatch>>()
-        .report(&path)
+        .report(project)
         .filter(|r| r.sha.is_some() && r.sha == head);
     let red = remote
         .ci

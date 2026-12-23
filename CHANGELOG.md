@@ -10,6 +10,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Am Handy weiterschreiben:** In der Begleiter-App liest du ganze Unterhaltungen, auch frühere, und schreibst dem Agenten weiter. Arbeitet er noch, wartet deine Nachricht. Vom Handy aus arbeitet er immer vorsichtig und fragt nach. Beides schaltest du am Rechner unter „Handy“ frei. Dort gestartete Sitzungen stehen jetzt im Verlauf und gehen am Rechner weiter.
 - **„Mein Produkt“ am Handy:** Unterwegs siehst du, wie weit dein Produkt ist, samt Bildern vom Ausprobieren. Du bestätigst, was entstehen soll, beantwortest Fragen und schickst Wünsche. Beides schaltest du am Rechner unter „Handy“ frei.
 - **Änderungen am Handy ansehen:** Unterwegs liest du, was ein Agent im Code geändert hat, und siehst offene Pull Requests und den Stand der CI, bei Rot mit dem Protokoll. Zugangsdaten werden ausgeblendet. Auch das schaltest du am Rechner erst frei.
+- **Eigene Automationen:** Schreib in eigenen Worten auf, was ein Agent regelmäßig tun soll, nach Zeitplan oder bei einem neuen Issue, Kommentar oder CI-Lauf. Jede Automation hat Budget, Freiheitsstufe und einen Probelauf. Ergebnisse stehen unter „Wartet auf dich“. Nach dem Ruhezustand wird höchstens ein Lauf nachgeholt, und nichts startet doppelt.
 
 ### Behoben
 
