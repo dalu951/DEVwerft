@@ -527,3 +527,17 @@ fn altes_wird_vergessen_und_fertiges_begrenzt() {
     }
     assert_eq!(state.view(Vec::new(), NOW).open.len(), 100);
 }
+
+#[test]
+fn lokales_modell_meldet_ergebnis_ohne_projekt() {
+    let ready = sources::local_model("qwen", "Qwen", None, NOW);
+    assert_eq!(
+        (ready.kind, ready.reason, ready.place, ready.project.clone()),
+        (Kind::Done, Reason::ModelReady, Place::Models, None)
+    );
+    let failed = sources::local_model("qwen", "Qwen", Some("Netz weg"), NOW);
+    assert_eq!(
+        (failed.reason, failed.detail.as_str(), failed.id.as_str()),
+        (Reason::ModelFailed, "Netz weg", ready.id.as_str())
+    );
+}

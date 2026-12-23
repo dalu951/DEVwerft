@@ -22,6 +22,7 @@ Den App-Ordner findest du hier:
 
 - **Dein Agent und sein Modell:** Der Agent schickt deine Aufträge mit ihren Anhängen und die Teile des Projekts, die er liest, an seinen Anbieter. Dafür gelten dessen Regeln. Mit einem eigenen Modell bleibt alles auf dem Server, den du einträgst. „Modell prüfen“ schickt nur festen Beispieltext und ein Beispielbild dorthin.
 - **Einrichtung und Bausteine:** Beim Einrichten der Agenten und beim Bauen werden Pakete aus öffentlichen Verzeichnissen geladen, zum Beispiel von npm.
+- **Ollama und GitHub:** Nur, wenn du ein Modell auf deinem Rechner einrichtest. Das Modell kommt aus dem Verzeichnis von Ollama, das Programm dazu von GitHub. Was du dem Modell schreibst, bleibt auf deinem Rechner.
 - **Git-Dienste:** Nur die, die du verbindest. Spiegel übertragen deine Commits dorthin, sobald du sie einschaltest.
 - **Netlify oder dein Webspace:** Nur, wenn du dein Produkt veröffentlichst. Übertragen werden die fertigen Dateien der Seite, die danach jeder mit der Adresse sehen kann.
 - **Deine Datenbank im Netz:** Nur, wenn du vor dem Veröffentlichen auf „Das ist meine, sieh nach“ klickst. DEVwerft fragt dann, was ein Fremder sehen könnte, und behält davon nur die Namen der Felder.
@@ -47,4 +48,4 @@ Agenten arbeiten abgeschottet. Sie sehen dein Projekt, die Werkzeuge zum Bauen u
 
 ## Alles entfernen
 
-Deinstalliere DEVwerft wie jedes andere Programm und lösche den App-Ordner. Damit verschwinden auch Sicherungen, die noch darin liegen. Zugangsdaten entfernst du am besten vorher in DEVwerft unter **Dienste**, **Modelle** und **MCP-Server**. Deine Projekte bleiben erhalten.
+Deinstalliere DEVwerft wie jedes andere Programm und lösche den App-Ordner. Damit verschwinden auch Sicherungen, die noch darin liegen. Zugangsdaten entfernst du am besten vorher in DEVwerft unter **Dienste**, **Modelle** und **MCP-Server**. Deine Projekte bleiben erhalten. Lokale Modelle liegen unter Windows im zweiten der oben genannten Ordner. Am einfachsten löschst du sie vorher unter **Modelle**.
