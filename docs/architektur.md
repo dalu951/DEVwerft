@@ -29,9 +29,23 @@ Arbeit läuft über `commands::blocking`, nicht im UI-Thread.
 
 Alles, was ein Agent ist oder was ein Agent geschrieben hat (Tests, Builds), startet über
 `sandbox::command` oder einen Weg, der es nutzt: `SessionProcess::start_command`,
-`SandboxedDirRunner`, `PatientRunner`. Nie direkt mit `Command::new`, sonst fehlt der Schutz
+`PatientRunner`. Nie direkt mit `Command::new`, sonst fehlt der Schutz
 ([ADR-0043](adr/0043-agenten-abschotten.md)). `SystemDirRunner` ist für eigene Aufrufe der App,
 etwa Git.
+
+Wer selbst wartet, nutzt `sandbox::finish`: mit Zeitgrenze, anhaltbar und samt allen Kindprozessen
+([ADR-0050](adr/0050-zeitlimit-und-anhalten.md)).
+
+Jeder Agentenlauf braucht außerdem einen Zähler aus `commands::history::meter`. `HarnessAgent`
+verlangt ihn beim Anlegen, fragt vor jedem Schritt das Budget und schreibt den Verbrauch auf. Wer
+`SessionProcess` direkt startet, ruft vorher `Meter::allow` und danach `Meter::add`
+([ADR-0049](adr/0049-budget-bremst-jeden-agentenstart.md)). `tests/budget.rs` kennt alle
+Startwege und schlägt bei einem neuen fehl. Startet der Mensch den Agenten, ruft die Oberfläche
+den Befehl über `withBudget` (`src/lib/budget.svelte.ts`) auf.
+
+Schreibt die App selbst Agenten-Einstellungen ins Projekt, weil der Mensch es gerade veranlasst
+hat, geschieht das in `trust::keep`. Sonst hält der nächste Start an und fragt nach
+([ADR-0051](adr/0051-vertrauenspruefung-fuer-projekte.md)).
 
 ### Fremde Texte in Aufträgen
 
@@ -46,7 +60,7 @@ Anweisungen. Sie kommen nur über `foreign::clean`, `clean_line` oder `clean_dif
 | Modul | Zuständig für |
 |---|---|
 | `backup` | Sicherung: Stände je Projekt, Wiederherstellung, Spiegel bei weiteren Diensten, Daten der App (ADR-0042) |
-| `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
+| `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `lockfiles` (Sperrdateien aller Paketmanager, ADR-0047), `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
 | `ciwatch` | Rote CI erkennen und vom Agenten reparieren lassen, mit Schutz vor Schleifen |
 | `design` | Aussehen der gebauten Software: Wahl, abgeleitete Variablen, Regeln für Agenten |
 | `ecc` | ECC finden, einrichten, prüfen; Skills verwalten |
@@ -56,8 +70,8 @@ Anweisungen. Sie kommen nur über `foreign::clean`, `clean_line` oder `clean_dif
 | `foreign` | Texte von Dritten bereinigen und kennzeichnen, bevor sie in Aufträge kommen (ADR-0046) |
 | `forge` | Git-Dienste hinter dem Trait `Forge`: GitHub, Gitea/Forgejo, GitLab, Bitbucket, Azure DevOps |
 | `git` | Lokales Git hinter `Repo`: Status, Diff, Commit mit Hooks, Signatur und LFS (ADR-0045), Stash, Abgleich, Konflikte, Worktrees |
-| `harness` | Agenten starten und ihre Ausgabe in einheitliche `SessionEvent` übersetzen |
-| `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets |
+| `harness` | Agenten starten und ihre Ausgabe in einheitliche `SessionEvent` übersetzen; `opencode.rs` gleicht Version 1 und 2 an (ADR-0048) |
+| `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets; `meter` bremst jeden Agentenstart (ADR-0049) |
 | `ideas` | Vorschläge für nächste Schritte und ihre Übernahme in die Roadmap |
 | `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039) |
 | `learn` | Gelernte Regeln in der `AGENTS.md` eines Projekts |
@@ -68,9 +82,10 @@ Anweisungen. Sie kommen nur über `foreign::clean`, `clean_line` oder `clean_dif
 | `research` | Forschung vor dem Feature-Ablauf, Ludmanager-Wissen |
 | `review` | Eingehende Pull Requests prüfen |
 | `roadmap` | Roadmap planen, ändern, terminieren, exportieren |
-| `sandbox` | Agenten und ihre Tests abgeschottet starten: Regeln, bubblewrap, Landlock, Seatbelt (ADR-0043) |
+| `sandbox` | Agenten und ihre Tests abgeschottet starten: Regeln, bubblewrap, Landlock, Seatbelt (ADR-0043). Beendet Läufe samt Kindprozessen (ADR-0050) |
 | `storage` | Atomar schreiben, Dateien sperren, Ausgaben begrenzen |
 | `terminal` | Pseudo-Terminal, erkannte Projektaufgaben, Dev-Server-Adresse |
+| `trust` | Hooks, MCP-Server, Plugins und Skills eines Projekts finden, freigeben lassen und bis dahin jeden Agentenstart anhalten (ADR-0051) |
 | `url` | Strenge Prüfung von Adressen |
 
 „Mein Produkt“ ohne Oberfläche mit einem echten Agenten durchspielen: Beispiel
@@ -85,6 +100,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `autopilot` | `care::autopilot` | Hintergrund: Zeitplan, Tray, Benachrichtigungen |
 | `backup` | `backup` | Hintergrund: sichert und spiegelt, spielt App-Daten ein |
 | `care` | `care` | |
+| `checks` | `flow` | Zeitlimit für Prüfungen und ihr Ausführer |
 | `ciwatch` | `ciwatch` | Hintergrund: prüft CI aller Projekte |
 | `design` | `design` | |
 | `ecc` | `ecc` | nur Status |
@@ -115,6 +131,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `setup` | `ecc::setup` | Agenten einrichten |
 | `skills` | `ecc::skills` | |
 | `terminal` | `terminal` | |
+| `trust` | `trust` | schaltet die Prüfung beim App-Start ein |
 | `updates` | | App-Updates, nur in Release-Builds |
 
 ## Oberfläche (`src`)
@@ -132,7 +149,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 |---|---|
 | Repository des Nutzers, `.devwerft/` | `project.json` (Projektart), `roadmap.json` |
 | Repository des Nutzers, `.git/devwerft/` | Kommentare aus „Prüfen“, PR-Reviews |
-| Konfigordner der App | Projektliste, Konten ohne Tokens, Einstellungen, Budgets, Schutz je Projekt |
+| Konfigordner der App | Projektliste, Konten ohne Tokens, Einstellungen, Budgets, Schutz je Projekt, Freigaben (`trust.json`) |
 | Datenordner der App | Veröffentlichungen, Verlauf, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
 | Sicherungsordner, sonst Datenordner der App | je Projekt ein Bare-Repository mit Ständen unter `refs/devwerft/<zeit>/`, tägliche App-Daten |
 | Schlüsselbund | alle Tokens und Schlüssel |

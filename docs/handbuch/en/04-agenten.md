@@ -16,6 +16,12 @@ The guided way for everything that is meant to stay. Describe what you want, and
 
 The task can also come from the roadmap or from an open issue. For larger plans, turn on research: DEVwerft then first finds out what is needed and schedules big things into the roadmap.
 
+### Stopping and time limit
+
+“Stop” ends the agent and everything it started, including running tests. This takes a few seconds at most. Whatever has been changed so far stays on the branch.
+
+If a test run or build does not finish, DEVwerft ends it after 30 minutes, shows “did not finish” and has the agent fix it. If your checks always take longer, raise the “Time limit for checks” under **Setup**.
+
 ### When something is hidden in the issue
 
 Issues can contain text that the Git service does not show. Strangers use this to secretly give agents instructions. DEVwerft removes such passages before the agent receives the issue. “1 hidden passage removed” shows you what was there. It is often harmless, such as a note from a template. DEVwerft does not judge visible text: read an issue from a stranger before you have it built.
@@ -30,7 +36,20 @@ For questions, experiments and small changes. You write, the agent answers and w
 - **Careful:** It edits files but runs no commands.
 - **Autonomous:** It also runs commands.
 
+In “Read only” and “Careful”, OpenCode changes nothing outside your project, whether you use version 1 or 2. In “Careful” it also leaves its own settings in the project alone. Plugins and MCP servers are the exception: they do not follow the autonomy level.
+
 With “Ask me questions”, Claude Code asks instead of silently giving up when something goes beyond that level. You answer in the session or on your [phone](09-handy.md). The other agents can't do this yet. Kimi Code always works autonomously and is therefore only available here.
+
+## When DEVwerft asks whether you trust a project
+
+Some projects come with files that agents load or run on their own: settings with automatic commands, MCP servers, plugins and skills. In someone else's project they can contain something harmful. That is why no agent starts before you have seen them.
+
+- DEVwerft shows you each file and what it starts. “View content” opens the text. If you know where the project comes from, choose “Approve”, otherwise “Do not approve”.
+- If any of it changes later, for example through a pull or merge, DEVwerft asks again. “View change” shows you what is different.
+- Work in the background waits as well. The project overview then shows a note with “View”.
+- What you set up in DEVwerft yourself, such as an MCP server, does not need another approval.
+
+Approving does not replace reading: DEVwerft tells you that something is new, not whether it is harmless. It does not ask about instructions such as `AGENTS.md`.
 
 ## Parallel
 
@@ -40,4 +59,7 @@ Several agents work on different tasks at the same time. Each gets its own copy 
 
 - Sessions and runs keep going when you switch to another area. You find everything under “Recent sessions” and “Recent runs”.
 - Under **Models**, section “Usage”, you see cost and tokens by model, project and day. Only some agents report cost. These are the agent's estimates, not a bill. With a subscription they only show how much of your allowance you use. For your own models you only see tokens.
-- There you also set a monthly budget, overall and per project. DEVwerft warns you before you reach it.
+- With “Edit budget” you set a monthly budget there, for all projects and for the open one, in dollars, in tokens or both. With a subscription or your own models, the token limit fits better.
+- Once a budget is used up, no agent starts by itself: no CI repair, no pull request review, no idea search and no further step in “My product”. A run in progress stops before its next step. Its changes so far stay on its branch.
+- When you start an agent yourself, DEVwerft asks first. “Start anyway” only covers that one task. It is not available from the phone.
+- A step that is already running is not interrupted, so the budget can be exceeded slightly. Codex and Gemini CLI only report tokens, so only the token limit applies to them. Kimi Code reports neither cost nor tokens, so the budget cannot count it.

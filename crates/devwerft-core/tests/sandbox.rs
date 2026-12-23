@@ -306,3 +306,72 @@ fn fehlendes_programm_meldet_nicht_gefunden() {
         assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
     }
 }
+
+#[test]
+fn abbruch_erreicht_auch_abgesetzte_prozesse() {
+    use devwerft_core::sandbox::{Stopped, finish};
+    use std::sync::atomic::AtomicBool;
+    use std::time::Duration;
+    let world = world();
+    let project = world.home.join("proj");
+    let script = "trap '' TERM; (setsid sh -c 'while :; do echo x >> beat; sleep 0.05; done' &); \
+                  while :; do sleep 0.1; done";
+    let args = ["-c".to_string(), script.to_string()];
+    for level in levels() {
+        let command = world
+            .sandbox
+            .command(
+                &Job {
+                    program: "sh",
+                    args: &args,
+                    workdir: &project,
+                    harness: None,
+                    read_only: false,
+                    reads: &[],
+                },
+                level,
+            )
+            .unwrap();
+        let done = finish(
+            command,
+            None,
+            Duration::from_secs(1),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(done.stopped, Some(Stopped::TimedOut));
+        let beats = || fs::metadata(project.join("beat")).unwrap().len();
+        let before = beats();
+        std::thread::sleep(Duration::from_millis(500));
+        assert_eq!(beats(), before, "{level:?}: ein Kindprozess läuft weiter");
+        fs::remove_file(project.join("beat")).unwrap();
+    }
+}
+
+#[test]
+fn zugang_zum_dienst_von_opencode_ist_verborgen() {
+    let world = world();
+    let file = world.home.join(".local/state/opencode/service.json");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(&file, "GEHEIM").unwrap();
+    let args = [file.display().to_string()];
+    for level in levels().into_iter().filter(|l| runs(&world, *l)) {
+        let out = world
+            .sandbox
+            .command(
+                &Job {
+                    program: "cat",
+                    args: &args,
+                    workdir: &world.home.join("proj"),
+                    harness: Some(HarnessKind::OpenCode),
+                    read_only: false,
+                    reads: &[],
+                },
+                level,
+            )
+            .unwrap()
+            .output()
+            .unwrap();
+        assert!(!String::from_utf8_lossy(&out.stdout).contains("GEHEIM"));
+    }
+}

@@ -51,7 +51,7 @@ pub struct PolicyInput<'a> {
 }
 
 /// Zugangsdaten im Benutzerordner.
-const SECRETS: [&str; 40] = [
+const SECRETS: [&str; 42] = [
     ".ssh",
     ".gnupg",
     ".aws",
@@ -86,6 +86,9 @@ const SECRETS: [&str; 40] = [
     ".config/chromium",
     ".config/BraveSoftware",
     ".config/dev.devwerft.app",
+    // Zugang zum Dienst von OpenCode 2: Er läuft außerhalb der Abschottung.
+    ".config/opencode/service.json",
+    ".local/state/opencode/service.json",
     ".local/share/keyrings",
     ".local/share/kwalletd",
     ".mozilla",
@@ -186,7 +189,7 @@ fn agent_config(harness: HarnessKind) -> &'static [&'static str] {
 }
 
 /// Ob `path` den ganzen Benutzerordner (oder mehr) umfasst.
-pub(super) fn is_broad(path: &Path, home: &Path) -> bool {
+pub(crate) fn is_broad(path: &Path, home: &Path) -> bool {
     path.parent().is_none() || home.starts_with(path)
 }
 
@@ -359,7 +362,7 @@ impl GitPlaces {
 
 /// Das Projekt, dessen Einstellungen für `workdir` gelten: bei einer
 /// Arbeitskopie das Haupt-Repository.
-pub(super) fn project_of(workdir: &Path) -> PathBuf {
+pub(crate) fn project_of(workdir: &Path) -> PathBuf {
     let git = GitPlaces::find(workdir);
     match (git.link, git.common) {
         (Some(_), Some(common)) => common.parent().unwrap_or(workdir).to_path_buf(),

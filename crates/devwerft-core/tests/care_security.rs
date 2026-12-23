@@ -6,9 +6,7 @@ mod common;
 use std::fs;
 
 use common::FakeHttp;
-use devwerft_core::care::{
-    Severity, detect_projects, find_secrets, find_vulnerabilities, locked_packages,
-};
+use devwerft_core::care::{Severity, find_secrets, find_vulnerabilities, scan_packages};
 use devwerft_core::forge::Method;
 use devwerft_core::git::Repo;
 use tempfile::TempDir;
@@ -30,7 +28,7 @@ fn schwachstellen_werden_mit_schwere_und_fix_gemeldet() {
     let dir = TempDir::new().unwrap();
     fs::write(dir.path().join("package.json"), "{}").unwrap();
     fs::write(dir.path().join("package-lock.json"), LOCK).unwrap();
-    let packages = locked_packages(dir.path(), &detect_projects(dir.path()));
+    let packages = scan_packages(dir.path()).packages;
     assert_eq!(packages.len(), 2);
 
     // Reihenfolge der Pakete: chalk, lodash (sortiert)
@@ -68,7 +66,7 @@ fn ohne_treffer_gibt_es_keine_detailabfragen() {
         let dir = TempDir::new().unwrap();
         fs::write(dir.path().join("package.json"), "{}").unwrap();
         fs::write(dir.path().join("package-lock.json"), LOCK).unwrap();
-        locked_packages(dir.path(), &detect_projects(dir.path()))
+        scan_packages(dir.path()).packages
     };
     let http = FakeHttp::with(vec![(200, r#"{"results": [{}, {}]}"#)]);
     assert!(find_vulnerabilities(&packages, &http).unwrap().is_empty());
@@ -96,4 +94,27 @@ fn geheimnisse_nur_in_versionierten_dateien() {
     assert_eq!(found[0].file, "config.py");
     assert_eq!(found[0].rule, "AWS-Zugangsschlüssel");
     assert!(!found[0].preview.contains(&key));
+}
+
+#[test]
+fn treffer_auf_der_naechsten_seite_gehen_nicht_verloren() {
+    let dir = TempDir::new().unwrap();
+    fs::write(dir.path().join("package-lock.json"), LOCK).unwrap();
+    let packages = scan_packages(dir.path()).packages;
+    let http = FakeHttp::with(vec![
+        (200, r#"{"results": [{}, {"next_page_token": "weiter"}]}"#),
+        (
+            200,
+            r#"{"results": [{"vulns": [{"id": "GHSA-p6mc-m468-83gw"}]}]}"#,
+        ),
+        (200, LODASH),
+    ]);
+    let found = find_vulnerabilities(&packages, &http).unwrap();
+    assert_eq!(found[0].package, "lodash");
+    let second = http.request(1).body.unwrap();
+    assert!(second.contains(r#""page_token":"weiter""#) && !second.contains("chalk"));
+
+    // Fehlen Antworten, ist das ein Fehler und kein sauberes Ergebnis.
+    let http = FakeHttp::with(vec![(200, r#"{"results": [{}]}"#)]);
+    assert!(find_vulnerabilities(&packages, &http).is_err());
 }

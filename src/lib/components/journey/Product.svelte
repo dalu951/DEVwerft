@@ -12,6 +12,7 @@
     journeyApi,
     logText,
     nowText,
+    partlyChecked,
     progress,
     runningProduct,
     startScript,
@@ -21,6 +22,7 @@
   } from "#lib/journey";
   import type { Section } from "#lib/projects.svelte";
   import { terminalApi } from "#lib/terminal";
+  import { ensureTrusted } from "#lib/trust.svelte";
 
   let {
     view = $bindable(),
@@ -53,7 +55,7 @@
       case "working":
         return t("journey.sub.working");
       case "idle":
-        return t("journey.sub.ready");
+        return t(partlyChecked(j.log) ? "journey.sub.readyPartial" : "journey.sub.ready");
       case "paused":
         return t("journey.sub.paused");
       case "waiting":
@@ -186,7 +188,11 @@
         {busy}
         onRetry={(tip) => act(() => journeyApi.retry(path, tip))}
         onSkip={() => act(() => journeyApi.skip(path))}
-        onContinue={() => act(() => journeyApi.resume(path))}
+        onContinue={() =>
+          act(async () => {
+            await ensureTrusted(path);
+            return journeyApi.resume(path);
+          })}
         onSetup={() => onNavigate("Einrichtung")}
       />
     {/if}

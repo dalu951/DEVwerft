@@ -39,7 +39,7 @@ export interface StuckTask {
 export type Need =
   | { need: "confirm" }
   | { need: "stuck"; tasks: StuckTask[] }
-  | { need: "agent" | "budget" | "problem"; message: string }
+  | { need: "agent" | "budget" | "trust" | "problem"; message: string }
   | { need: "secrets"; files: string[] };
 
 export type Status =
@@ -64,6 +64,7 @@ export type LogKind =
   | "care-ok"
   | "care-skipped"
   | "open-issue"
+  | "unchecked"
   | "waiting"
   | "paused"
   | "restored"
@@ -179,6 +180,11 @@ export function headline(view: JourneyState): string {
     case "working":
       return t(released ? "journey.head.improving" : "journey.head.working", { name });
   }
+}
+
+/** Blieb bei der letzten Prüfung etwas offen? Der Verlauf beginnt mit dem Neuesten. */
+export function partlyChecked(log: LogEntry[]): boolean {
+  return log.find((e) => ["unchecked", "care-ok", "finished"].includes(e.kind))?.kind === "unchecked";
 }
 
 export function logText(entry: LogEntry): string {

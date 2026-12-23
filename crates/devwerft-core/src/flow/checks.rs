@@ -41,6 +41,8 @@ pub enum CheckOutcome {
     Failed,
     /// Werkzeug fehlt auf diesem Rechner, z. B. Clippy oder pytest.
     Unavailable,
+    /// Nicht fertig geworden und deshalb beendet, siehe [`super::CheckLimit`].
+    TimedOut,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -53,7 +55,20 @@ pub struct CheckResult {
 
 impl CheckResult {
     pub fn failed(&self) -> bool {
-        self.outcome == CheckOutcome::Failed
+        matches!(self.outcome, CheckOutcome::Failed | CheckOutcome::TimedOut)
+    }
+
+    pub fn timed_out(&self) -> bool {
+        self.outcome == CheckOutcome::TimedOut
+    }
+
+    /// Name für Meldungen, mit dem Hinweis auf das Zeitlimit.
+    pub(crate) fn label(&self) -> String {
+        if self.timed_out() {
+            format!("{} (Zeitlimit erreicht)", self.name)
+        } else {
+            self.name.clone()
+        }
     }
 }
 
@@ -91,6 +106,7 @@ impl<R: DirRunner> Checker for SystemChecker<R> {
                 format!("{program} ist nicht installiert."),
             ),
             Err(RunError::Io(err)) => (CheckOutcome::Failed, err),
+            Err(RunError::TimedOut(output)) => (CheckOutcome::TimedOut, output.trim().to_string()),
             Ok(out) => {
                 let text = format!("{}\n{}", out.stdout, out.stderr);
                 let outcome = if out.success {
@@ -112,6 +128,15 @@ impl<R: DirRunner> Checker for SystemChecker<R> {
                 output
             },
         }
+    }
+}
+
+/// Zusatz für die Schlussmeldung, wenn eine Prüfung am Zeitlimit scheitert.
+pub(crate) fn limit_hint(failures: &[CheckResult]) -> &'static str {
+    if failures.iter().any(CheckResult::timed_out) {
+        ". Braucht eine Prüfung immer so lange, erhöhe das Zeitlimit unter „Einrichtung“."
+    } else {
+        ""
     }
 }
 

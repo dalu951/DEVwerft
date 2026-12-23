@@ -6,12 +6,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::harness::{
     Autonomy, HarnessKind, SessionEvent, SessionProcess, SessionRequest, Tokens,
     build_command_with, own_cost,
 };
+use crate::history::Meter;
 use crate::models::HarnessEnv;
 
 use super::{FlowError, Phase};
@@ -40,6 +41,9 @@ pub trait Agent {
     ) -> Result<AgentReply, FlowError>;
 }
 
+/// Reichlich bemessen: Während ein langer Befehl läuft, meldet ein Agent nichts.
+const SILENCE_LIMIT: Duration = Duration::from_secs(60 * 60);
+
 pub struct HarnessAgent {
     pub harness: HarnessKind,
     pub autonomy: Autonomy,
@@ -47,8 +51,12 @@ pub struct HarnessAgent {
     pub cancel: Arc<AtomicBool>,
     /// Umgebung für das gewählte Modell-Backend (ADR-0014).
     pub env: HarnessEnv,
+    /// Ohne jedes Lebenszeichen gilt der Agent nach dieser Zeit als hängen
+    /// geblieben.
+    pub patience: Duration,
     session_id: Option<String>,
     spent: Spent,
+    meter: Meter,
 }
 
 /// Was der Agent über alle Schritte verbraucht hat (für den Verbrauch, ADR-0018).
@@ -60,8 +68,15 @@ pub struct Spent {
 }
 
 impl Spent {
-    fn add(&mut self, harness: HarnessKind, reported: Option<f64>, tokens: Option<Tokens>) {
-        if let Some(cost) = own_cost(harness, self.cost_usd, reported) {
+    /// Zählt einen Schritt dazu und liefert, was er selbst gekostet hat.
+    fn add(
+        &mut self,
+        harness: HarnessKind,
+        reported: Option<f64>,
+        tokens: Option<Tokens>,
+    ) -> Option<f64> {
+        let own = own_cost(harness, self.cost_usd, reported);
+        if let Some(cost) = own {
             *self.cost_usd.get_or_insert(0.0) += cost;
         }
         if let Some(t) = tokens {
@@ -69,6 +84,7 @@ impl Spent {
             total.input += t.input;
             total.output += t.output;
         }
+        own
     }
 }
 
@@ -101,11 +117,13 @@ fn with_limits(prompt: &str, autonomy: Autonomy) -> String {
 }
 
 impl HarnessAgent {
+    /// `meter` prüft vor jedem Schritt das Budget und schreibt den Verbrauch auf.
     pub fn new(
         harness: HarnessKind,
         autonomy: Autonomy,
         workdir: PathBuf,
         cancel: Arc<AtomicBool>,
+        meter: Meter,
     ) -> Self {
         Self {
             harness,
@@ -113,8 +131,10 @@ impl HarnessAgent {
             workdir,
             cancel,
             env: HarnessEnv::default(),
+            patience: SILENCE_LIMIT,
             session_id: None,
             spent: Spent::default(),
+            meter,
         }
     }
 
@@ -153,6 +173,11 @@ impl Agent for HarnessAgent {
             &quiet_guard(self.env.clone(), self.harness, autonomy),
         )
         .map_err(|e| FlowError::Agent(e.to_string()))?;
+        self.meter
+            .allow()
+            .map_err(|stop| FlowError::Budget(stop.to_string()))?;
+        // `start_command` prüft selbst; hier nur, damit der Grund erkennbar bleibt.
+        crate::trust::check(&command.workdir).map_err(|e| FlowError::Untrusted(e.to_string()))?;
         let (tx, rx) = mpsc::channel();
         let process = SessionProcess::start_command(&command, move |e| {
             let _ = tx.send(e);
@@ -170,14 +195,21 @@ impl Agent for HarnessAgent {
         })?;
         let stopper = process.stopper();
         let mut stopped = false;
+        let mut silent = false;
+        let mut heard = Instant::now();
         let mut reply = None;
         loop {
-            match rx.recv_timeout(Duration::from_millis(200)) {
+            let event = rx.recv_timeout(Duration::from_millis(200));
+            if event.is_ok() {
+                heard = Instant::now();
+            }
+            match event {
                 Ok(SessionEvent::Started { session_id, model }) => {
                     if !session_id.is_empty() {
                         self.session_id = Some(session_id);
                     }
                     if let Some(model) = model.filter(|m| !m.is_empty()) {
+                        self.meter.uses(&model);
                         self.spent.model = Some(model);
                     }
                 }
@@ -192,13 +224,15 @@ impl Agent for HarnessAgent {
                     if let Some(id) = session_id.filter(|id| !id.is_empty()) {
                         self.session_id = Some(id);
                     }
-                    self.spent.add(self.harness, cost_usd, tokens);
+                    let own = self.spent.add(self.harness, cost_usd, tokens);
+                    self.meter.add(own, tokens);
                     reply = Some(AgentReply { success, summary });
                     break;
                 }
                 Ok(_) => {}
                 Err(mpsc::RecvTimeoutError::Timeout) => {
-                    if !stopped && self.cancel.load(Ordering::Relaxed) {
+                    silent |= !stopped && heard.elapsed() > self.patience;
+                    if !stopped && (silent || self.cancel.load(Ordering::Relaxed)) {
                         stopper.stop();
                         stopped = true;
                     }
@@ -206,9 +240,15 @@ impl Agent for HarnessAgent {
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
             }
         }
-        process.wait();
+        process.wait_or_stop(&self.cancel);
         if self.cancel.load(Ordering::Relaxed) {
             return Err(FlowError::Cancelled);
+        }
+        if silent {
+            return Err(FlowError::Agent(format!(
+                "Der Agent hat sich {} Minuten lang nicht gemeldet und wurde beendet.",
+                self.patience.as_secs().div_ceil(60)
+            )));
         }
         reply.ok_or_else(|| FlowError::Agent("Der Agent hat sich ohne Ergebnis beendet.".into()))
     }

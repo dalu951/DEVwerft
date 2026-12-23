@@ -1,0 +1,386 @@
+//! Findet die Teile eines Projekts, die Agenten oder der Editor von selbst
+//! laden, und bildet ihre Fingerabdrücke.
+
+use std::cell::OnceCell;
+use std::collections::BTreeMap;
+use std::fs;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use super::commands;
+use crate::foreign;
+use crate::git::Repo;
+
+/// Ordner, in denen Agenten ihre Einstellungen suchen.
+const AGENT_DIRS: [&str; 9] = [
+    ".claude",
+    ".claude-plugin",
+    ".codex",
+    ".gemini",
+    ".qwen",
+    ".kimi",
+    ".kimi-code",
+    ".opencode",
+    ".agents",
+];
+
+/// Einzelne Dateien, die Agenten lesen.
+const AGENT_FILES: [&str; 3] = [".mcp.json", "opencode.json", "opencode.jsonc"];
+
+/// Hier liegen keine Projekteinstellungen, aber oft sehr viele Dateien.
+const SKIPPED: [&str; 7] = [
+    ".git",
+    "node_modules",
+    "target",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".pnpm-store",
+];
+
+/// Was Agenten in ihrem Ordner während der Arbeit selbst ablegen.
+const RUNTIME: [&str; 17] = [
+    "worktrees",
+    "plans",
+    "prps",
+    "prds",
+    "agent-memory",
+    "agent-memory-local",
+    "todos",
+    "tasks",
+    "logs",
+    "cache",
+    "tmp",
+    "sessions",
+    "session-data",
+    "shell-snapshots",
+    "projects",
+    "history",
+    "checkpoints",
+];
+
+/// OpenCode legt diese Dateien in `.opencode` selbst an. Sie zählen nur, wenn
+/// das Projekt sie mitbringt, sie also in Git stehen.
+const SELF_MADE: [&str; 6] = [
+    "node_modules",
+    "package.json",
+    "package-lock.json",
+    "bun.lock",
+    "bun.lockb",
+    ".gitignore",
+];
+
+/// Reiner Text und Beiwerk, das nichts auslöst.
+const PASSIVE: [&str; 11] = [
+    "md", "mdx", "txt", "log", "jsonl", "lock", "png", "jpg", "jpeg", "gif", "svg",
+];
+
+/// Größer ist keine dieser Dateien; gelesen wird nur so viel Text.
+pub(super) const MAX_TEXT: u64 = 1024 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PartKind {
+    /// Einstellungen eines Agenten: Hooks, Rechte, Umgebungsvariablen.
+    Settings,
+    Hook,
+    /// MCP-Server.
+    Server,
+    /// Programmcode, den ein Agent in sich selbst lädt.
+    Plugin,
+    /// Datei im Projekt, die eine Einstellung aufruft.
+    Script,
+    Skill,
+    /// Unteragenten, eigene Befehle und Ausgabestile.
+    Command,
+    /// Startet beim Öffnen des Projekts im Editor.
+    Editor,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Part {
+    /// Pfad im Projekt, mit `/` getrennt.
+    pub path: String,
+    pub kind: PartKind,
+    /// Befehle, Plugins und Adressen aus der Datei.
+    pub runs: Vec<String>,
+    /// Enthält Zeichen, die man beim Lesen nicht sieht.
+    pub hidden: bool,
+    /// Fingerabdruck des Inhalts.
+    pub hash: String,
+}
+
+struct Scan<'a> {
+    /// Aufgelöster Projektordner.
+    root: &'a Path,
+    repo: OnceCell<Option<Repo>>,
+    parts: BTreeMap<String, Part>,
+    /// Schon besuchte Ordner, gegen Verweise im Kreis.
+    seen: std::collections::BTreeSet<(PathBuf, bool)>,
+}
+
+/// Alle Teile unter `root`. `root` muss aufgelöst sein.
+pub(super) fn parts(root: &Path) -> Vec<Part> {
+    let mut scan = Scan {
+        root,
+        repo: OnceCell::new(),
+        parts: BTreeMap::new(),
+        seen: Default::default(),
+    };
+    scan.project(root);
+    scan.parts.into_values().collect()
+}
+
+fn entries(dir: &Path) -> Vec<(String, PathBuf)> {
+    let mut list: Vec<_> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| (e.file_name().to_string_lossy().into_owned(), e.path()))
+        .collect();
+    list.sort();
+    list
+}
+
+impl Scan<'_> {
+    fn repo(&self) -> Option<&Repo> {
+        self.repo
+            .get_or_init(|| Repo::open(self.root).ok())
+            .as_ref()
+    }
+
+    /// Gewöhnlicher Ordner des Projekts: sucht nach Einstellungen, auch in
+    /// Unterordnern, denn Agenten lesen sie dort ebenfalls.
+    fn project(&mut self, dir: &Path) {
+        for (name, path) in entries(dir) {
+            // Manche Dateisysteme unterscheiden Groß und Klein nicht.
+            let lower = name.to_ascii_lowercase();
+            if AGENT_DIRS.contains(&lower.as_str()) {
+                self.agent_dir(&path, None);
+            } else if AGENT_FILES.contains(&lower.as_str()) {
+                let kind = if lower == ".mcp.json" {
+                    PartKind::Server
+                } else {
+                    PartKind::Settings
+                };
+                self.file(&path, kind);
+            } else if lower == ".vscode" {
+                for (name, path) in entries(&path) {
+                    if name.eq_ignore_ascii_case("tasks.json") {
+                        self.file(&path, PartKind::Editor);
+                    }
+                }
+            } else if !SKIPPED.contains(&lower.as_str())
+                && path.symlink_metadata().is_ok_and(|m| m.is_dir())
+            {
+                self.project(&path);
+            }
+        }
+    }
+
+    /// Ordner eines Agenten. `area` ist der Bereich darin, z. B. `skills`.
+    fn agent_dir(&mut self, dir: &Path, area: Option<PartKind>) {
+        let Some(real) = self.inside(dir) else {
+            return self.link(dir, area.unwrap_or(PartKind::Settings));
+        };
+        if real.is_file() {
+            return self.file(dir, PartKind::Settings);
+        }
+        if !self.seen.insert((real.clone(), area.is_some())) {
+            return;
+        }
+        for (name, path) in entries(&real) {
+            let lower = name.to_ascii_lowercase();
+            if SELF_MADE.contains(&lower.as_str()) && !self.tracked(&path) {
+                continue;
+            }
+            if lower == ".git" || lower == "__pycache__" || lower == ".ds_store" {
+                continue;
+            }
+            let ext = lower.rsplit_once('.').map_or("", |(_, ext)| ext);
+            if path.is_dir() {
+                if area.is_none() && RUNTIME.contains(&lower.as_str()) {
+                    continue;
+                }
+                self.agent_dir(&path, area.or_else(|| area_of(&lower)));
+            } else if let Some(kind) = area {
+                self.file(&path, kind);
+            } else if !PASSIVE.contains(&ext) {
+                let kind = match lower.as_str() {
+                    "hooks.json" => PartKind::Hook,
+                    "mcp.json" | ".mcp.json" => PartKind::Server,
+                    _ => PartKind::Settings,
+                };
+                self.file(&path, kind);
+            }
+        }
+    }
+
+    /// Aufgelöster Pfad, wenn er im Projekt liegt.
+    fn inside(&self, path: &Path) -> Option<PathBuf> {
+        path.canonicalize()
+            .ok()
+            .filter(|real| real.starts_with(self.root))
+    }
+
+    fn name(&self, path: &Path) -> String {
+        let rel = path.strip_prefix(self.root).unwrap_or(path);
+        if rel.to_str().is_none() {
+            // Eindeutig, sonst verdeckt ein ungültiger Name den nächsten.
+            return format!("{rel:?}");
+        }
+        let parts: Vec<_> = rel
+            .components()
+            .map(|c| c.as_os_str().to_string_lossy())
+            .collect();
+        parts.join("/")
+    }
+
+    /// Ob Git diese Datei oder etwas in diesem Ordner verwaltet.
+    fn tracked(&self, path: &Path) -> bool {
+        self.repo().is_some_and(|r| r.tracks(&self.name(path)))
+    }
+
+    /// Ein Verweis nach draußen: Ein Pull kann sein Ziel ändern, aber nicht,
+    /// was dort liegt.
+    fn link(&mut self, path: &Path, kind: PartKind) {
+        let name = self.name(path);
+        let target = fs::read_link(path).unwrap_or_default();
+        let hash = hex(&Sha256::digest(format!("Verweis:{}", target.display())));
+        self.parts.entry(name.clone()).or_insert(Part {
+            path: name,
+            kind,
+            runs: vec![format!("→ {}", target.display())],
+            hidden: false,
+            hash,
+        });
+    }
+
+    fn file(&mut self, path: &Path, kind: PartKind) {
+        let Some(real) = self.inside(path) else {
+            return self.link(path, kind);
+        };
+        let name = self.name(&real);
+        if !real.is_file() || self.parts.contains_key(&name) {
+            return;
+        }
+        let text = read_text(&real);
+        let runs = text
+            .as_deref()
+            .map(|t| commands::find(&name, t))
+            .unwrap_or_default();
+        let part = Part {
+            path: name.clone(),
+            kind,
+            runs: runs.shown.clone(),
+            hidden: foreign::has_invisible(&name)
+                || text.as_deref().is_some_and(foreign::has_invisible),
+            hash: hash(&real),
+        };
+        self.parts.insert(name, part);
+        // Der Ordner, von dem aus relative Angaben gelten: das Projekt, der
+        // Ordner der Datei oder der, in dem `.claude` & Co. liegen.
+        let above: Vec<PathBuf> = real
+            .ancestors()
+            .skip(1)
+            .take_while(|a| a.starts_with(self.root))
+            .map(Path::to_path_buf)
+            .collect();
+        for text in &runs.shown {
+            let words = commands::words(text);
+            // `cd ordner && node skript.js`
+            let mut bases = above.clone();
+            for base in &above {
+                let dirs = words.iter().filter_map(|w| self.inside(&base.join(w)));
+                bases.extend(dirs.filter(|d| d.is_dir()));
+            }
+            for word in &words {
+                for base in &bases {
+                    self.reference(base, word, false);
+                }
+            }
+        }
+        for path in &runs.paths {
+            for base in &above {
+                self.reference(base, path, true);
+            }
+        }
+    }
+
+    /// Nimmt eine Datei oder einen Ordner auf, den eine Einstellung nennt.
+    /// `is_path`: Die Angabe ist sicher ein Pfad, nicht nur ein Wort aus einem
+    /// Befehl, das zufällig wie ein Ordner heißt.
+    fn reference(&mut self, base: &Path, word: &str, is_path: bool) {
+        let has_folder = is_path || Path::new(word).components().count() > 1;
+        // Node & Co. ergänzen fehlende Endungen selbst.
+        let found = ["", ".js", ".mjs", ".cjs", ".ts", ".py"]
+            .iter()
+            .filter(|ext| ext.is_empty() || has_folder)
+            .find_map(|ext| self.inside(&base.join(format!("{word}{ext}"))));
+        let Some(real) = found else { return };
+        if real.is_file() {
+            // Bauergebnisse kommen nicht mit einem Pull.
+            if !self.repo().is_some_and(|r| r.ignores(&self.name(&real))) {
+                self.file(&real, PartKind::Script);
+            }
+            return;
+        }
+        if !real.is_dir() || !has_folder {
+            return;
+        }
+        if !base.starts_with(&real) {
+            // Lokales Plugin oder ein Ordner als Programm (`node ./hook`).
+            self.agent_dir(&real, Some(PartKind::Plugin));
+        } else if is_path {
+            // Das Projekt ist selbst das Plugin: nur dessen übliche Ordner.
+            for (name, path) in entries(&real) {
+                if let Some(kind) = area_of(&name).filter(|_| path.is_dir()) {
+                    self.agent_dir(&path, Some(kind));
+                }
+            }
+        }
+    }
+}
+
+fn area_of(name: &str) -> Option<PartKind> {
+    Some(match name {
+        "hooks" | "hook" => PartKind::Hook,
+        "plugin" | "plugins" | "tool" | "tools" | "extension" | "extensions" => PartKind::Plugin,
+        "skill" | "skills" => PartKind::Skill,
+        "agent" | "agents" | "command" | "commands" | "prompts" | "workflows" | "output-styles"
+        | "mode" | "modes" => PartKind::Command,
+        _ => return None,
+    })
+}
+
+/// Inhalt als Text. `None` bei Binärdateien, zu großen und unlesbaren.
+pub(super) fn read_text(path: &Path) -> Option<String> {
+    if path.metadata().ok()?.len() > MAX_TEXT {
+        return None;
+    }
+    String::from_utf8(fs::read(path).ok()?).ok()
+}
+
+/// Unlesbares bekommt einen eigenen Wert, damit es nicht für geprüft gilt,
+/// sobald es lesbar wird.
+fn hash(path: &Path) -> String {
+    let digest = || -> std::io::Result<String> {
+        let mut file = fs::File::open(path)?;
+        let mut sha = Sha256::new();
+        let mut buffer = vec![0; 64 * 1024];
+        loop {
+            match file.read(&mut buffer)? {
+                0 => return Ok(hex(&sha.finalize())),
+                n => sha.update(&buffer[..n]),
+            }
+        }
+    };
+    digest().unwrap_or_else(|_| "unlesbar".into())
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}

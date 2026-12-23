@@ -12,6 +12,7 @@ use devwerft_core::flow::HarnessAgent;
 use devwerft_core::forge::{Account, ForgeKind, PrState, PullRequest, UreqClient, client_for};
 use devwerft_core::git::Repo;
 use devwerft_core::harness::{Autonomy, HarnessKind};
+use devwerft_core::history::BudgetRule;
 use devwerft_core::review::{
     Candidate, GitPrSource, PrSource, Review, ReviewSettings, ReviewStore, candidates,
     render_comment, review_diff,
@@ -154,6 +155,7 @@ pub fn review_start(
     number: u64,
     hooks: bool,
     on_event: Channel<ReviewEvent>,
+    over_budget: Option<bool>,
 ) -> Result<(), String> {
     let root = root_of(&repo)?;
     let file = accounts_file(&app)?;
@@ -179,6 +181,7 @@ pub fn review_start(
                 token: &token,
                 path: &path,
                 hooks,
+                rule: super::history::rule(over_budget),
             };
             job.run(&pr, None, &mut |tool, detail| {
                 let _ = on_event.send(ReviewEvent::Activity {
@@ -244,6 +247,7 @@ struct Job<'a> {
     token: &'a str,
     path: &'a str,
     hooks: bool,
+    rule: BudgetRule,
 }
 
 impl Job<'_> {
@@ -282,6 +286,7 @@ impl Job<'_> {
             Autonomy::ReadOnly,
             self.root.to_path_buf(),
             Arc::new(AtomicBool::new(false)),
+            super::history::meter(self.app, self.root, harness, "review", self.rule),
         )
         .with_env(env);
 
@@ -337,7 +342,12 @@ fn watch_once(app: &AppHandle) {
             continue;
         };
         let settings = store.settings();
-        if !settings.auto {
+        // Mit aufgebrauchtem Budget oder ohne Freigabe (ADR-0051) gar nicht erst
+        // Änderungen holen.
+        if !settings.auto
+            || super::history::within_budget(app, &root).is_err()
+            || devwerft_core::trust::check(&root).is_err()
+        {
             continue;
         }
         let Ok((account, token, path)) = remote_account(&file, &repo) else {
@@ -358,6 +368,7 @@ fn watch_once(app: &AppHandle) {
             token: &token,
             path: &path,
             hooks: false,
+            rule: BudgetRule::Strict,
         };
         for candidate in candidates(prs, &store.reviews(), &settings, me.as_deref())
             .into_iter()

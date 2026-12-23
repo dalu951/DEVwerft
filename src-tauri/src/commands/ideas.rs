@@ -14,16 +14,18 @@ use chrono::Local;
 use devwerft_core::ecc::SystemRunner;
 use devwerft_core::flow::{Agent, AgentStep, HarnessAgent, Phase};
 use devwerft_core::harness::{self, Autonomy, HarnessKind};
+use devwerft_core::history::BudgetRule;
 use devwerft_core::ideas::{
     self, Idea, IdeaBook, IdeaError, IdeaSettings, IdeaStatus, Trigger, branch_signature, due,
 };
 use devwerft_core::project::belongs_to;
 use devwerft_core::roadmap::{apply_agent_changes, ripple_brief};
+use devwerft_core::trust;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
 use super::blocking;
-use super::history::{now, record_usage, usage_file};
+use super::history::{meter, now, rule, within_budget};
 use super::projects::Agents;
 use super::sessions::{already_ready, ensure_ready};
 
@@ -101,6 +103,7 @@ fn pick_harness(settings: &IdeaSettings) -> Result<HarnessKind, String> {
 
 /// Lässt einen Agenten im Hintergrund `prompt` im Projekt erledigen und
 /// liefert seine Schlussantwort. Meldet ihn solange als laufend an.
+#[allow(clippy::too_many_arguments)]
 fn run_agent(
     app: &AppHandle,
     repo: &Path,
@@ -109,7 +112,10 @@ fn run_agent(
     kind: &'static str,
     label: &str,
     prompt: String,
+    rule: BudgetRule,
 ) -> Result<String, String> {
+    let meter = meter(app, repo, harness, "ideas", rule);
+    meter.allow().map_err(|stop| stop.to_string())?;
     let env = super::models::session_env(app, harness)?.unwrap_or_default();
     let agents = app.state::<Arc<Agents>>().inner().clone();
     let key = format!("{kind}-{}-{}", now(), repo.display());
@@ -119,6 +125,7 @@ fn run_agent(
         autonomy,
         repo.to_path_buf(),
         Arc::new(AtomicBool::new(false)),
+        meter,
     )
     .with_env(env);
     let step = AgentStep {
@@ -128,21 +135,7 @@ fn run_agent(
     };
     let reply = agent.run(&step, &mut |_, _| {});
     agents.finished(&key);
-    let spent = agent.spent().clone();
-    if let Ok(ledger) = usage_file(app) {
-        let model = spent
-            .model
-            .or_else(|| super::models::model_name(app, harness));
-        record_usage(
-            &ledger,
-            repo,
-            harness,
-            model,
-            spent.cost_usd,
-            spent.tokens,
-            Some("ideas"),
-        );
-    }
+    drop(agent);
     let reply = reply.map_err(|e| e.to_string())?;
     if !reply.success {
         return Err(if reply.summary.trim().is_empty() {
@@ -156,7 +149,7 @@ fn run_agent(
 
 /// Startet eine Suche im Hintergrund, falls für das Projekt keine läuft.
 /// `false`, wenn schon eine läuft.
-fn start_search(app: &AppHandle, repo: PathBuf, trigger: Trigger) -> bool {
+fn start_search(app: &AppHandle, repo: PathBuf, trigger: Trigger, rule: BudgetRule) -> bool {
     let state = app.state::<Ideas>();
     {
         let Ok(mut running) = state.running.lock() else {
@@ -168,7 +161,7 @@ fn start_search(app: &AppHandle, repo: PathBuf, trigger: Trigger) -> bool {
     }
     let app = app.clone();
     std::thread::spawn(move || {
-        let result = search(&app, &repo, trigger);
+        let result = search(&app, &repo, trigger, rule);
         let error = result.err();
         if let Some(err) = &error {
             eprintln!("Ideen-Suche in {}: {err}", repo.display());
@@ -184,7 +177,7 @@ fn start_search(app: &AppHandle, repo: PathBuf, trigger: Trigger) -> bool {
     true
 }
 
-fn search(app: &AppHandle, repo: &Path, trigger: Trigger) -> Result<(), String> {
+fn search(app: &AppHandle, repo: &Path, trigger: Trigger, rule: BudgetRule) -> Result<(), String> {
     let settings = load_settings(&settings_file(app)?);
     let harness = pick_harness(&settings)?;
     if trigger == Trigger::Manual {
@@ -203,6 +196,7 @@ fn search(app: &AppHandle, repo: &Path, trigger: Trigger) -> Result<(), String> 
         "ideas",
         "Sucht nächste Schritte und Ideen",
         prompt,
+        rule,
     )?;
     let proposals = ideas::parse_reply(&reply).map_err(|e| e.to_string())?;
     update_book(app, repo, |book| Ok(book.add(proposals, trigger, now())))?;
@@ -290,8 +284,10 @@ fn watch_once(app: &AppHandle, seen: &mut HashMap<String, (&'static str, PathBuf
         };
         if let Some(trigger) = trigger
             && due(&settings, &book, trigger, stamp)
+            && within_budget(app, path).is_ok()
+            && trust::check(path).is_ok()
         {
-            start_search(app, path.clone(), trigger);
+            start_search(app, path.clone(), trigger, BudgetRule::Strict);
         }
     }
 }
@@ -332,12 +328,20 @@ pub async fn ideas_list(
 
 /// Jetzt nach Ideen suchen. `false`, wenn schon gesucht wird.
 #[tauri::command]
-pub fn ideas_search(app: AppHandle, repo: String) -> Result<bool, String> {
+pub fn ideas_search(
+    app: AppHandle,
+    repo: String,
+    over_budget: Option<bool>,
+) -> Result<bool, String> {
     let root = PathBuf::from(repo);
     if !root.is_dir() {
         return Err("Der Projektordner existiert nicht.".into());
     }
-    Ok(start_search(&app, root, Trigger::Manual))
+    let rule = rule(over_budget);
+    if rule == BudgetRule::Strict {
+        within_budget(&app, &root)?;
+    }
+    Ok(start_search(&app, root, Trigger::Manual, rule))
 }
 
 /// Verwerfen, zurückstellen oder wieder öffnen.
@@ -363,7 +367,8 @@ pub async fn ideas_set_status(
 pub struct AdoptedOut {
     pub task: String,
     pub lines: Vec<String>,
-    /// Plant ein Agent die Nachbarn im Hintergrund ein?
+    /// Plant ein Agent die Nachbarn im Hintergrund ein? Nicht, wenn das Budget
+    /// aufgebraucht ist.
     pub planning: bool,
 }
 
@@ -379,7 +384,7 @@ pub async fn ideas_adopt(app: AppHandle, repo: String, id: String) -> Result<Ado
         })
     })
     .await?;
-    let planning = applied.needs_ripple;
+    let planning = applied.needs_ripple && within_budget(&app, Path::new(&repo)).is_ok();
     if planning {
         let brief = ripple_brief(&roadmap, &applied.lines, &applied.phases);
         let root = PathBuf::from(repo);
@@ -412,6 +417,7 @@ fn plan_in(app: &AppHandle, repo: &Path, brief: String) -> Result<(), String> {
             "roadmap",
             "Plant eine übernommene Idee ein",
             prompt,
+            BudgetRule::Strict,
         )?;
         match apply_agent_changes(repo, Local::now().date_naive()) {
             Ok(_) => return Ok(()),

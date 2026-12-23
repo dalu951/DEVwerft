@@ -10,16 +10,19 @@
 mod agent;
 mod checks;
 mod engine;
+mod limit;
 mod prompts;
 mod remote;
 mod roadmap_task;
 mod workspace;
 
 pub use agent::{Agent, AgentReply, AgentStep, HarnessAgent, Spent};
+pub(crate) use checks::limit_hint;
 pub use checks::{
     Check, CheckKind, CheckOutcome, CheckResult, Checker, SystemChecker, detect_checks,
 };
 pub use engine::{Delivery, DeliveryReport, Flow, FlowLimits, FlowOutcome, TaskTracker, Workspace};
+pub use limit::{CheckLimit, CheckLimitStore};
 pub(crate) use prompts::IssueBrief;
 pub use prompts::{branch_name, issue_branch_name};
 pub use remote::{RemoteRepo, parse_remote, repo_for_account};
@@ -175,6 +178,12 @@ pub enum FlowError {
     /// Ein Hook des Projekts lehnt den Commit ab.
     #[error("Der Hook „{hook}“ hat den Commit abgelehnt: {reason}")]
     Hook { hook: String, reason: String },
+    /// Das Budget ist aufgebraucht, der Agent wurde nicht gestartet (ADR-0049).
+    #[error("{0}")]
+    Budget(String),
+    /// Das Projekt enthält Teile, die noch niemand freigegeben hat (ADR-0051).
+    #[error("{0}")]
+    Untrusted(String),
     #[error("Der Ablauf wurde angehalten.")]
     Cancelled,
 }

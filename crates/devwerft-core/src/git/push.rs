@@ -50,7 +50,15 @@ impl Repo {
         }
         args.push(remote);
         args.extend(refspecs.iter().map(String::as_str));
-        match self.git(&args, auth) {
+        let sent = self.git_with(
+            &args,
+            &Extra {
+                auth,
+                network: true,
+                ..Extra::default()
+            },
+        );
+        match sent {
             Ok(_) => Ok(()),
             Err(out) if out.stdout.lines().any(|l| l.starts_with('!')) => Err(rejected(&out)),
             Err(out) => Err(network_error(out)),
@@ -106,6 +114,7 @@ impl Repo {
             &args,
             &Extra {
                 input: Some(input.as_bytes()),
+                network: true,
                 ..Extra::default()
             },
             auth,

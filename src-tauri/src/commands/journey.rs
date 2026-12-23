@@ -15,6 +15,7 @@ use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, FlowEvent, Fl
 use devwerft_core::flow::{HarnessAgent, Phase, PhaseState};
 use devwerft_core::forge::UreqClient;
 use devwerft_core::harness::{Autonomy, HarnessKind, detect};
+use devwerft_core::history::BudgetRule;
 use devwerft_core::journey::{
     CrewEvent, Journey, JourneyStore, LogKind, Need, NewJourney, PatientRunner, ProductPicture,
     Stage, Status, Supplies, TaskRef, Workshop, drive, drop_task, prepare, restore_savepoint,
@@ -37,8 +38,6 @@ const CHANGED: &str = "journey-changed";
 /// Ein Arbeitsschritt, für die laufende Anzeige.
 const LIVE: &str = "journey-live";
 const TICK: Duration = Duration::from_secs(30);
-/// So lange darf ein einzelner Prüflauf oder eine Installation dauern.
-const COMMAND_LIMIT: Duration = Duration::from_secs(15 * 60);
 const BUSY: &str = "Gerade wird gearbeitet. Halte zuerst an.";
 
 /// Was gerade geschieht.
@@ -182,8 +181,8 @@ fn changed(app: &AppHandle, project: &Path) {
     let _ = app.emit(CHANGED, project);
 }
 
-/// Der Agent samt Verbrauchserfassung. Beim Ende eines Auftrags landet der
-/// Verbrauch im Verlauf, wie bei jedem anderen Ablauf (ADR-0018).
+/// Beim Ende eines Auftrags landet der Verbrauch im Verlauf, wie bei jedem
+/// anderen Ablauf (ADR-0018). Die Übersicht füllt der Agent selbst.
 struct Metered {
     inner: HarnessAgent,
     app: AppHandle,
@@ -210,19 +209,6 @@ impl Drop for Metered {
             && let Some(recorder) = recorder.take()
         {
             recorder.spent(model.clone(), spent.cost_usd, spent.tokens);
-        }
-        if (spent.cost_usd.is_some() || spent.tokens.is_some())
-            && let Ok(ledger) = super::history::usage_file(&self.app)
-        {
-            super::history::record_usage(
-                &ledger,
-                &self.inner.workdir,
-                self.inner.harness,
-                model,
-                spent.cost_usd,
-                spent.tokens,
-                Some("flow"),
-            );
         }
     }
 }
@@ -323,6 +309,10 @@ fn work(
         let message = format!("Der Ordner fehlt: {}", project.display());
         return stop_early(journey, Need::Problem { message });
     }
+    if let Err(blocked) = devwerft_core::trust::check(project) {
+        let message = blocked.to_string();
+        return stop_early(journey, Need::Trust { message });
+    }
     if let Err(message) = ensure_ready(journey.harness, project, journey.hooks, || {}) {
         return stop_early(journey, Need::Agent { message });
     }
@@ -335,8 +325,14 @@ fn work(
     let harness = journey.harness;
     let agent = |autonomy: Autonomy| -> Box<dyn Agent> {
         Box::new(Metered {
-            inner: HarnessAgent::new(harness, autonomy, project.to_path_buf(), Arc::clone(cancel))
-                .with_env(env.clone()),
+            inner: HarnessAgent::new(
+                harness,
+                autonomy,
+                project.to_path_buf(),
+                Arc::clone(cancel),
+                super::history::meter(app, project, harness, "flow", BudgetRule::Strict),
+            )
+            .with_env(env.clone()),
             app: app.clone(),
             recorder: Arc::clone(&recorder),
         })
@@ -409,7 +405,7 @@ fn work(
     let budget = || super::history::within_budget(app, project);
     let mut crew = Workshop::new(
         project,
-        PatientRunner::new(Arc::clone(cancel), COMMAND_LIMIT),
+        PatientRunner::new(Arc::clone(cancel), super::checks::limit(app)),
         Supplies {
             agent: &agent,
             knowledge: ludmanager.as_deref(),
@@ -467,8 +463,8 @@ fn notice(journey: &Journey) -> (String, &'static str) {
                 format!("{name} ist fertig")
             },
             pick(
-                "Alles ist geprüft. Du kannst es dir jetzt ansehen.",
-                "Everything has been checked. You can take a look now.",
+                "Gebaut und getestet. Du kannst es dir jetzt ansehen.",
+                "Built and tested. You can take a look now.",
             ),
         ),
         Some(need) => (
@@ -493,6 +489,10 @@ fn notice(journey: &Journey) -> (String, &'static str) {
                 Need::Budget { .. } => {
                     pick("Dein Budget ist aufgebraucht.", "Your budget is used up.")
                 }
+                Need::Trust { .. } => pick(
+                    "Im Projekt gibt es Neues, das du dir erst ansehen solltest.",
+                    "There is something new in the project you should look at first.",
+                ),
                 Need::Secrets { .. } => pick(
                     "In deinen Dateien stehen Zugangsdaten.",
                     "Your files contain credentials.",

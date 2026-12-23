@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use chrono::NaiveDate;
@@ -14,8 +15,8 @@ use devwerft_core::ecc::{CommandOutput, RunError};
 use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, Phase};
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::journey::{
-    Crew, CrewEvent, Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney, Stage, Status, Supplies,
-    Trouble, Workshop, drive, drop_task, prepare, restore_savepoint, unpark,
+    Crew, CrewEvent, Inspection, Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney, Stage, Status,
+    Supplies, Trouble, Workshop, drive, drop_task, prepare, restore_savepoint, unpark,
 };
 use devwerft_core::roadmap::{TaskStatus, store};
 
@@ -76,6 +77,8 @@ struct Worker {
     /// erst bei der letzten.
     failing: Rc<RefCell<u32>>,
     limit: Rc<RefCell<bool>>,
+    /// Das Budget geht aus, sobald die Umsetzung beginnt.
+    broke: Rc<RefCell<bool>>,
     /// Der Mensch ändert das Aussehen, während ein Versuch läuft.
     redesign: Rc<RefCell<Option<DesignChoice>>>,
 }
@@ -111,6 +114,9 @@ impl Agent for Worker {
                 success: false,
                 summary: "Claude usage limit reached.".into(),
             });
+        }
+        if *self.broke.borrow() {
+            return Err(FlowError::Budget("aufgebraucht".into()));
         }
         let number = fs::read_dir(self.root.join("test")).map_or(0, |d| d.count());
         match step.phase {
@@ -167,6 +173,7 @@ struct Site {
     npm: Npm,
     journey: Journey,
     holes: Vec<Vulnerability>,
+    offline: bool,
     events: Vec<CrewEvent>,
 }
 
@@ -198,6 +205,7 @@ impl Site {
             },
             npm: Npm::default(),
             holes: Vec::new(),
+            offline: false,
             events: Vec::new(),
             journey,
             dir,
@@ -210,12 +218,29 @@ impl Site {
 
     fn with<T>(&mut self, work: impl FnOnce(&mut Journey, &mut dyn Crew) -> T) -> T {
         let root = self.dir.path().to_path_buf();
-        let cancel = AtomicBool::new(false);
+        let cancel = Arc::new(AtomicBool::new(false));
         let (worker, holes) = (self.worker.clone(), self.holes.clone());
+        let offline = self.offline;
         let events = &mut self.events;
         let mut emit = |e| events.push(e);
         let agent = |_: Autonomy| Box::new(worker.clone()) as Box<dyn Agent>;
-        let find = |_: &[LockedPackage]| Ok(holes.clone());
+        let broke = Rc::clone(&worker.broke);
+        let began = Rc::clone(&worker.prompts);
+        let budget = || {
+            // Vor dem ersten Bauauftrag ist noch Geld da.
+            if *broke.borrow() && began.borrow().iter().any(|p| p.contains("TESTS")) {
+                Err("aufgebraucht".to_string())
+            } else {
+                Ok(())
+            }
+        };
+        let find = |_: &[LockedPackage]| {
+            if offline {
+                Err("kein Netz".to_string())
+            } else {
+                Ok(holes.clone())
+            }
+        };
         let mut shop = Workshop::new(
             &root,
             self.npm.clone(),
@@ -223,7 +248,7 @@ impl Site {
                 agent: &agent,
                 knowledge: None,
                 vulnerabilities: &find,
-                budget: &|| Ok(()),
+                budget: &budget,
                 today: &|| NaiveDate::from_ymd_opt(2026, 12, 22).unwrap(),
                 cancel: &cancel,
             },
@@ -370,6 +395,30 @@ fn grenze_mitten_in_der_arbeit_laesst_einen_sauberen_stand() {
 }
 
 #[test]
+fn budget_mitten_im_schritt_fragt_den_menschen_statt_den_schritt_zu_verwerfen() {
+    let mut site = Site::new();
+    *site.worker.broke.borrow_mut() = true;
+    site.drive(10);
+    assert!(
+        matches!(
+            site.journey.status,
+            Status::NeedsYou {
+                need: Need::Budget { .. }
+            }
+        ),
+        "{:?}",
+        site.journey.status
+    );
+    let plan = store::load(site.root()).unwrap().unwrap();
+    assert!(plan.leaves().all(|t| t.status != TaskStatus::Blocked));
+
+    *site.worker.broke.borrow_mut() = false;
+    site.journey.resume();
+    site.drive(1000);
+    assert_eq!(site.journey.stage, Stage::Live);
+}
+
+#[test]
 fn eigene_aenderungen_werden_gesichert_zugangsdaten_nicht() {
     let mut site = Site::new();
     fs::write(site.root().join("notiz.txt"), "von mir").unwrap();
@@ -431,11 +480,19 @@ fn schwachstellen_nur_mit_verfuegbarer_korrektur() {
         fixed: fixed.map(Into::into),
     };
     site.holes = vec![hole(None)];
-    assert!(site.with(|_, crew| crew.inspect()).unwrap().is_empty());
+    let clean = site.with(|_, crew| crew.inspect()).unwrap();
+    assert_eq!(clean, Inspection::default());
     site.holes = vec![hole(Some("1.0.1"))];
-    let found = site.with(|_, crew| crew.inspect()).unwrap();
+    let found = site.with(|_, crew| crew.inspect()).unwrap().problems;
     assert!(!found[0].blocking);
     assert!(found[0].check.excerpt.as_ref().unwrap().contains("1.0.1"));
+
+    // Ohne Netz und bei fremden Formaten bleibt sichtbar, was offen ist.
+    site.offline = true;
+    fs::write(site.root().join("mix.lock"), "%{}").unwrap();
+    let found = site.with(|_, crew| crew.inspect()).unwrap();
+    assert!(found.problems.is_empty());
+    assert_eq!(found.unchecked, ["mix.lock", "package-lock.json"]);
 }
 
 #[test]

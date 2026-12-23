@@ -4,7 +4,6 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use super::error::GitError;
@@ -74,17 +73,19 @@ impl Repo {
                 command.env("GIT_INDEX_FILE", index);
             }
             let input = call.input.clone().map(String::into_bytes);
-            let done = sandbox::finish(command, input, LIMIT, &AtomicBool::new(false))
+            let done = sandbox::finish(command, input, LIMIT, &self.cancel)
                 .map_err(|e| failed(e.to_string()))?;
             // Hooks wie lint-staged stellen selbst Dateien bereit.
             if let Ok(mut index) = self.inner.index() {
                 let _ = index.read(false);
             }
-            if done.stopped == Some(Stopped::TimedOut) {
-                return Err(failed(format!(
-                    "nach {} Minuten nicht fertig",
-                    LIMIT.as_secs() / 60
-                )));
+            match done.stopped {
+                Some(Stopped::TimedOut) => {
+                    let minutes = LIMIT.as_secs() / 60;
+                    return Err(failed(format!("nach {minutes} Minuten nicht fertig")));
+                }
+                Some(Stopped::Cancelled) => return Err(failed("angehalten".into())),
+                None => {}
             }
             if !done.success {
                 return Err(failed(reason(&done.stdout, &done.stderr)));

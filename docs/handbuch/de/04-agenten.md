@@ -16,6 +16,12 @@ Der geführte Weg für alles, was bleiben soll. Beschreibe, was entstehen soll, 
 
 Die Aufgabe kann auch aus der Roadmap oder aus einem offenen Issue kommen. Bei größeren Vorhaben schaltest du die Forschung ein: Dann klärt DEVwerft erst, was nötig ist, und plant Großes in die Roadmap ein.
 
+### Anhalten und Zeitlimit
+
+„Anhalten“ beendet den Agenten und alles, was er gestartet hat, auch laufende Tests. Das dauert höchstens ein paar Sekunden. Was schon geändert wurde, bleibt auf dem Branch liegen.
+
+Wird ein Testlauf oder Build nicht fertig, beendet DEVwerft ihn nach 30 Minuten, zeigt „nicht fertig geworden“ und lässt den Agenten nachbessern. Brauchen deine Prüfungen immer länger, erhöhe unter **Einrichtung** das „Zeitlimit für Prüfungen“.
+
 ### Wenn etwas im Issue versteckt ist
 
 Issues können Text enthalten, den der Git-Dienst nicht anzeigt. So versuchen Fremde, Agenten heimlich Anweisungen zu geben. DEVwerft entfernt solche Stellen, bevor der Agent das Issue bekommt. „1 versteckte Stelle entfernt“ zeigt dir, was dort stand. Oft ist es harmlos, etwa ein Hinweis aus einer Vorlage. Sichtbaren Text prüft DEVwerft nicht: Lies ein fremdes Issue, bevor du es bauen lässt.
@@ -30,7 +36,20 @@ Bei „Freiheit“ legst du fest, was er darf:
 - **Vorsichtig:** Er bearbeitet Dateien, führt aber keine Befehle aus.
 - **Selbstständig:** Er führt auch Befehle aus.
 
+OpenCode ändert in „Nur lesen“ und „Vorsichtig“ nichts außerhalb deines Projekts, egal ob Version 1 oder 2. In „Vorsichtig“ lässt es außerdem seine eigenen Einstellungen im Projekt in Ruhe. Plugins und MCP-Server sind davon ausgenommen: Sie halten sich nicht an die Freiheit.
+
 Mit „Rückfragen an mich“ fragt Claude Code nach, statt still abzulehnen, wenn etwas über die Freiheit hinausgeht. Du antwortest in der Sitzung oder auf dem [Handy](09-handy.md). Die anderen Agenten können das noch nicht. Kimi Code arbeitet immer selbstständig und steht deshalb nur hier zur Wahl.
+
+## Wenn DEVwerft nach deinem Vertrauen fragt
+
+Manche Projekte bringen Dateien mit, die Agenten von selbst laden oder ausführen: Einstellungen mit automatischen Befehlen, MCP-Server, Plugins und Skills. In einem fremden Projekt kann darin Schädliches stecken. Deshalb startet kein Agent, bevor du sie gesehen hast.
+
+- DEVwerft zeigt dir jede Datei und was sie startet. „Inhalt ansehen“ öffnet den Text. Kennst du die Herkunft des Projekts, wähle „Freigeben“, sonst „Nicht freigeben“.
+- Ändert sich später etwas daran, etwa durch einen Pull oder Merge, fragt DEVwerft erneut. „Änderung ansehen“ zeigt dir, was anders ist.
+- Auch Arbeit im Hintergrund wartet so lange. In der Übersicht des Projekts steht dann ein Hinweis mit „Ansehen“.
+- Was du selbst in DEVwerft einrichtest, etwa einen MCP-Server, musst du nicht noch einmal freigeben.
+
+Die Freigabe ersetzt kein Lesen: DEVwerft sagt dir, dass etwas neu ist, nicht, ob es harmlos ist. Anleitungen wie `AGENTS.md` fragt es nicht ab.
 
 ## Parallel
 
@@ -40,4 +59,7 @@ Mehrere Agenten arbeiten gleichzeitig an verschiedenen Aufgaben. Jeder bekommt s
 
 - Sitzungen und Abläufe laufen weiter, wenn du den Bereich wechselst. Alles steht unter „Letzte Sitzungen“ und „Letzte Abläufe“.
 - Unter **Modelle**, Abschnitt „Verbrauch“, siehst du Kosten und Tokens nach Modell, Projekt und Tag. Kosten melden nur manche Agenten. Es sind Schätzungen des Agenten, keine Rechnung. Mit einem Abo zeigen sie nur, wie stark du dein Kontingent nutzt. Bei eigenen Modellen erscheinen nur Tokens.
-- Dort legst du auch ein Monatsbudget fest, insgesamt und je Projekt. Vor dem Erreichen warnt DEVwerft.
+- Mit „Budget ändern“ legst du dort ein Monatsbudget fest, für alle Projekte und für das geöffnete, in Dollar, in Tokens oder beidem. Mit einem Abo oder eigenen Modellen passt das Token-Limit besser.
+- Ist ein Budget aufgebraucht, startet von selbst kein Agent mehr: keine CI-Reparatur, keine Prüfung von Pull Requests, keine Ideensuche und kein weiterer Schritt in „Mein Produkt“. Läuft gerade ein Ablauf, hält er vor seinem nächsten Schritt an. Seine bisherigen Änderungen bleiben auf seinem Branch.
+- Startest du selbst einen Agenten, fragt DEVwerft nach. „Trotzdem starten“ gilt nur für diesen einen Auftrag. Vom Handy aus geht das nicht.
+- Ein Schritt, der schon läuft, wird nicht abgebrochen. Das Budget kann deshalb etwas überschritten werden. Codex und Gemini CLI melden nur Tokens, für sie wirkt nur das Token-Limit. Kimi Code meldet weder Kosten noch Tokens, dort kann das Budget nicht mitzählen.

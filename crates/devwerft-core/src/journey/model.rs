@@ -60,6 +60,10 @@ pub enum Need {
     Budget {
         message: String,
     },
+    /// Neues im Projekt könnte von selbst laufen und ist nicht freigegeben.
+    Trust {
+        message: String,
+    },
     /// In eigenen Änderungen stehen Zugangsdaten; nichts wird gesichert.
     Secrets {
         files: Vec<String>,
@@ -107,6 +111,8 @@ pub enum LogKind {
     CareSkipped,
     /// Bleibt vorerst offen, weil es noch keine Lösung gibt.
     OpenIssue,
+    /// Diese Dateien ließen sich nicht auf Sicherheitslücken prüfen.
+    Unchecked,
     Waiting,
     Paused,
     Restored,

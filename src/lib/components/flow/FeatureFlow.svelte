@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from "#lib/i18n/index.svelte";
   import { Channel, invoke } from "@tauri-apps/api/core";
+  import { withBudget } from "#lib/budget.svelte";
   import {
     agentNames,
     hooksConsent,
@@ -66,6 +67,7 @@
   let view = $state(emptyView());
   let started = $state(false);
   let running = $state(false);
+  let overBudget = false;
   let stopping = $state(false);
   let flowId = $state<number | null>(null);
   let plan = $state<string | null>(null);
@@ -297,6 +299,7 @@
   async function start() {
     if (!harness) return;
     error = null;
+    overBudget = false;
     view = emptyView();
     plan = null;
     result = null;
@@ -326,6 +329,15 @@
     }
   }
 
+  /** Eine Zustimmung gilt für den ganzen Auftrag: Forschung und alle Aufgaben daraus. */
+  function launch(begin: (overBudget: boolean) => Promise<number>): Promise<number> {
+    if (overBudget) return begin(true);
+    return withBudget(workdir.trim(), (approved) => {
+      overBudget = approved;
+      return begin(approved);
+    });
+  }
+
   async function startResearch() {
     if (!harness) return;
     stage = "research";
@@ -336,7 +348,9 @@
     channel.onmessage = onResearchEvent;
     const request: ResearchRequest = { harness, workdir: workdir.trim(), goal: ownGoal(currentGoal, currentIssue), issue: $state.snapshot(currentIssue) };
     try {
-      researchId = await invoke<number>("research_start", { request, hooks: hooksConsent(), onEvent: channel });
+      researchId = await launch((overBudget) =>
+        invoke<number>("research_start", { request, hooks: hooksConsent(), onEvent: channel, overBudget }),
+      );
     } catch (err) {
       running = false;
       started = false;
@@ -413,13 +427,10 @@
     };
     view.prepare.state = "running";
     try {
-      flowId = await invoke<number>("flow_start", {
-        request,
-        hooks: hooksConsent(),
-        onEvent: channel,
-        historyId,
-        title: task && report ? `${currentGoal} · ${task}` : currentGoal,
-      });
+      const title = task && report ? `${currentGoal} · ${task}` : currentGoal;
+      flowId = await launch((overBudget) =>
+        invoke<number>("flow_start", { request, hooks: hooksConsent(), onEvent: channel, historyId, title, overBudget }),
+      );
     } catch (err) {
       running = false;
       if (!report) started = false;
@@ -689,8 +700,10 @@
           {#if s.checks.length > 0}
             <div class="checks">
               {#each s.checks as c}
-                <span class="ui-badge {c.outcome === 'passed' ? 'ui-ok' : c.outcome === 'failed' ? (p.id === 'tests' ? 'ui-warn' : 'ui-err') : 'ui-neutral'}">
-                  {c.name}{c.outcome === "unavailable" ? ` · ${t("flow.unavailable")}` : ""}
+                <span class="ui-badge {c.outcome === 'passed' ? 'ui-ok' : c.outcome === 'failed' || c.outcome === 'timed-out' ? (p.id === 'tests' ? 'ui-warn' : 'ui-err') : 'ui-neutral'}">
+                  {c.name}{c.outcome === "unavailable"
+                    ? ` · ${t("flow.unavailable")}`
+                    : c.outcome === "timed-out" ? ` · ${t("flow.timedOut")}` : ""}
                 </span>
               {/each}
             </div>

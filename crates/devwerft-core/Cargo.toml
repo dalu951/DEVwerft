@@ -20,6 +20,7 @@ git2 = { version = "0.21", default-features = false, features = ["vendored-libgi
 ignore = "0.4"
 tempfile = "3"
 sha1 = "0.10"
+sha2 = "0.10"
 # Eigener Webspace (ADR-0044): SFTP ohne fremdes Programm und ohne C-Bibliothek.
 russh = { version = "0.67", default-features = false, features = ["ring", "cipher-aes-ctr", "cipher-aes-gcm", "kex-ecdh", "kex-dh", "key-rsa", "key-ecdsa"] }
 russh-sftp = "4"
@@ -35,3 +36,7 @@ libc = "0.2"
 [target.'cfg(target_os = "linux")'.dependencies]
 landlock = "0.4"
 seccompiler = "0.5"
+
+# Agenten samt allen Kindprozessen beenden (ADR-0050).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }

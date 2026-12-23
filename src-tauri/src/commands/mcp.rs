@@ -13,6 +13,7 @@ use devwerft_core::mcp::{
     builtin_catalog, header_var, is_safe_secret_env, load_catalog, overview, remove_server,
     secret_ref, secret_vars, write_server,
 };
+use devwerft_core::trust;
 use devwerft_core::url::validate_http_url;
 use serde::Serialize;
 use tauri::{AppHandle, Manager};
@@ -163,11 +164,14 @@ fn install(
         return Err("Wähle mindestens einen Agenten.".into());
     }
     let mut failed = Vec::new();
-    for &harness in targets {
-        if let Err(err) = write_server(files, &SystemRunner, harness, scope, project, server) {
-            failed.push(format!("{}: {err}", harness.label()));
+    // Der Mensch trägt den Server gerade selbst ein (ADR-0051).
+    trust::keep(project, || {
+        for &harness in targets {
+            if let Err(err) = write_server(files, &SystemRunner, harness, scope, project, server) {
+                failed.push(format!("{}: {err}", harness.label()));
+            }
         }
-    }
+    });
     if failed.is_empty() {
         Ok(())
     } else {
@@ -272,18 +276,20 @@ pub async fn mcp_remove(
             .collect();
 
         let mut failed = Vec::new();
-        for place in placements {
-            if let Err(err) = remove_server(
-                &files,
-                &SystemRunner,
-                place.harness,
-                place.scope,
-                project.as_deref(),
-                &name,
-            ) {
-                failed.push(format!("{}: {err}", place.harness.label()));
+        trust::keep(project.as_deref(), || {
+            for place in placements {
+                if let Err(err) = remove_server(
+                    &files,
+                    &SystemRunner,
+                    place.harness,
+                    place.scope,
+                    project.as_deref(),
+                    &name,
+                ) {
+                    failed.push(format!("{}: {err}", place.harness.label()));
+                }
             }
-        }
+        });
 
         if failed.is_empty() && !candidate_vars.is_empty() {
             let after = overview(&files, project.as_deref()).unwrap_or_default();

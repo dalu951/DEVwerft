@@ -1,32 +1,46 @@
 //! Startet ein Harness als Kindprozess, liest stdout zeilenweise und meldet
-//! jedes Ereignis sofort weiter. Unter Unix läuft der Prozess in einer eigenen
-//! Prozessgruppe, damit Abbrechen auch die Befehle beendet, die der Agent
-//! gestartet hat.
+//! jedes Ereignis sofort weiter. Ein Aufseher sorgt dafür, dass jeder Lauf ein
+//! Ende findet und nichts übrig bleibt, was der Agent gestartet hat (ADR-0050).
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
-use std::process::{Child, ChildStdin, Stdio};
+use std::process::{Child, ChildStdin, ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use super::answer::{Answer, AnswerError, control_response};
 use super::command::{HarnessCommand, HarnessKind, without_codex_sandbox};
+use super::opencode;
 use super::stream::{OpenRequest, SessionEvent, StreamFormat, StreamParser};
 use crate::models::HarnessEnv;
-use crate::sandbox::{self, Job};
+use crate::sandbox::{self, GRACE, Job, Tree};
 
 type Sink = Arc<Mutex<Box<dyn FnMut(SessionEvent) + Send>>>;
 
+const TICK: Duration = Duration::from_millis(50);
+/// So lange darf ein Agent nach seinem Ergebnis noch schweigend weiterlaufen,
+/// etwa für eigene Aufräumarbeiten.
+const AFTER_RESULT: Duration = Duration::from_secs(30);
+
 pub struct SessionProcess {
-    child: Arc<Mutex<Child>>,
-    pid: u32,
+    control: Arc<Control>,
     reader: Option<JoinHandle<()>>,
     /// Offen, solange der Agent im Steuer-Modus auf Antworten wartet.
     stdin: Arc<Mutex<Option<ChildStdin>>>,
     /// Offene Freigaben und Fragen nach Anfrage-ID.
     open: Arc<Mutex<HashMap<String, OpenRequest>>>,
     sink: Sink,
+}
+
+/// Was Aufseher, Leser und [`StopHandle`] voneinander wissen.
+struct Control {
+    stop: AtomicBool,
+    running: AtomicBool,
+    /// Das Ergebnis ist da, seit dieser letzten Ausgabe ist Ruhe.
+    done: Mutex<Option<Instant>>,
 }
 
 impl SessionProcess {
@@ -69,31 +83,49 @@ impl SessionProcess {
 
     /// Startet einen mit [`crate::harness::build_command_with`] gebauten
     /// Befehl und liest die Ausgabe im Format des jeweiligen Harness.
-    pub fn start_command<F>(command: &HarnessCommand, on_event: F) -> std::io::Result<Self>
+    pub fn start_command<F>(command: &HarnessCommand, mut on_event: F) -> std::io::Result<Self>
     where
         F: FnMut(SessionEvent) + Send + 'static,
     {
-        let args = if command.harness == HarnessKind::Codex
-            && sandbox::replaces_own_sandbox(&command.workdir)
-        {
-            without_codex_sandbox(&command.args)
-        } else {
-            command.args.clone()
+        // Vor allem anderen: Schon das Abfragen der Einstellungen lädt bei
+        // OpenCode die Plugins des Projekts (ADR-0051).
+        crate::trust::check(&command.workdir).map_err(std::io::Error::other)?;
+        let program = resolve_program(command.program);
+        let mut policies = None;
+        let (args, env) = match command.harness {
+            HarnessKind::OpenCode => {
+                let launch = opencode::prepare(command, &program)?;
+                policies = launch.policies;
+                (launch.args, launch.env)
+            }
+            HarnessKind::Codex if sandbox::replaces_own_sandbox(&command.workdir) => {
+                (without_codex_sandbox(&command.args), command.env.clone())
+            }
+            _ => (command.args.clone(), command.env.clone()),
         };
+        // Aufgelöst, denn unter macOS ist der Ordner für Temporäres ein Verweis.
+        let reads: Vec<_> = policies
+            .iter()
+            .filter_map(|file| file.path().canonicalize().ok())
+            .collect();
         let job = Job {
-            program: &resolve_program(command.program),
+            program: &program,
             args: &args,
             workdir: &command.workdir,
             harness: Some(command.harness),
             read_only: command.read_only,
-            reads: &[],
+            reads: &reads,
         };
         Self::spawn(
             &job,
-            &command.env,
+            &env,
             command.harness.stream_format(),
             command.stdin.as_deref(),
-            on_event,
+            move |event| {
+                // Die Datei verschwindet erst mit dem Lauf.
+                let _keep = &policies;
+                on_event(event);
+            },
         )
     }
 
@@ -121,13 +153,12 @@ impl SessionProcess {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         let guesses_cost = env.guesses_cost();
-        let mut child = command.spawn()?;
-        let pid = child.id();
+        let (mut child, tree) = sandbox::spawn(&mut command)?;
         let mut stdin = child.stdin.take();
         if let (Some(pipe), Some(line)) = (stdin.as_mut(), first_input)
             && let Err(err) = writeln!(pipe, "{line}").and_then(|_| pipe.flush())
         {
-            let _ = child.kill();
+            tree.kill();
             let _ = child.wait();
             return Err(err);
         }
@@ -136,12 +167,18 @@ impl SessionProcess {
         let sink: Sink = Arc::new(Mutex::new(Box::new(on_event)));
         let stdout = child.stdout.take().expect("stdout ist umgeleitet");
         let stderr = child.stderr.take().expect("stderr ist umgeleitet");
-        let child = Arc::new(Mutex::new(child));
+        let control = Arc::new(Control {
+            stop: AtomicBool::new(false),
+            running: AtomicBool::new(true),
+            done: Mutex::new(None),
+        });
 
         let stderr_reader =
             std::thread::spawn(move || crate::storage::read_capped(stderr, 2 * 1024 * 1024));
 
-        let waiter = Arc::clone(&child);
+        let watched = Arc::clone(&control);
+        let supervisor = std::thread::spawn(move || supervise(child, &tree, &watched));
+        let progress = Arc::clone(&control);
         let (pipe, requests, out) = (Arc::clone(&stdin), Arc::clone(&open), Arc::clone(&sink));
         let reader = std::thread::spawn(move || {
             let on_event = |event: SessionEvent| {
@@ -150,6 +187,7 @@ impl SessionProcess {
                     // und offene Anfragen verwerfen.
                     lock(&pipe).take();
                     lock(&requests).clear();
+                    lock(&progress.done).get_or_insert_with(Instant::now);
                 }
                 if let SessionEvent::Answered { request_id, .. } = &event
                     && lock(&requests).remove(request_id).is_none()
@@ -163,6 +201,9 @@ impl SessionProcess {
             let mut finished = false;
             let mut buffered = BufReader::new(stdout);
             while let Some(line) = read_line_capped(&mut buffered, 4 * 1024 * 1024) {
+                if let Some(quiet_since) = lock(&progress.done).as_mut() {
+                    *quiet_since = Instant::now();
+                }
                 let events = parser.line(&line);
                 {
                     let mut open = lock(&requests);
@@ -178,11 +219,7 @@ impl SessionProcess {
                     on_event(event);
                 }
             }
-            let status = waiter
-                .lock()
-                .map(|mut c| c.wait())
-                .ok()
-                .and_then(Result::ok);
+            let status = supervisor.join().ok().flatten();
             let stderr_text = stderr_reader.join().unwrap_or_default();
             if !finished {
                 let exit_ok = status.is_some_and(|s| s.success());
@@ -194,8 +231,7 @@ impl SessionProcess {
         });
 
         Ok(Self {
-            child,
-            pid,
+            control,
             reader: Some(reader),
             stdin,
             open,
@@ -235,12 +271,12 @@ impl SessionProcess {
     /// werden kann (z. B. an einen anderen Thread).
     pub fn stopper(&self) -> StopHandle {
         StopHandle {
-            child: Arc::clone(&self.child),
-            pid: self.pid,
+            control: Arc::clone(&self.control),
         }
     }
 
-    /// Bittet den Agenten, aufzuhören, und beendet seine Prozessgruppe.
+    /// Bittet den Agenten, aufzuhören. Tut er das nicht, wird er samt allem
+    /// beendet, was er gestartet hat.
     pub fn stop(&self) {
         self.stopper().stop();
     }
@@ -252,13 +288,58 @@ impl SessionProcess {
         }
     }
 
-    pub fn is_running(&self) -> bool {
-        self.child
-            .lock()
-            .ok()
-            .and_then(|mut c| c.try_wait().ok())
-            .is_some_and(|status| status.is_none())
+    /// Wie [`SessionProcess::wait`], hält aber an, sobald `cancel` gesetzt ist.
+    pub fn wait_or_stop(self, cancel: &AtomicBool) {
+        while self.reader.as_ref().is_some_and(|r| !r.is_finished()) {
+            if cancel.load(Ordering::Relaxed) {
+                self.stop();
+                break;
+            }
+            std::thread::sleep(TICK);
+        }
+        self.wait();
     }
+
+    pub fn is_running(&self) -> bool {
+        self.control.running.load(Ordering::Relaxed)
+    }
+}
+
+/// Wartet auf das Ende des Agenten und hilft nach, wenn es ausbleibt.
+fn supervise(mut child: Child, tree: &Tree, control: &Control) -> Option<ExitStatus> {
+    let mut asked: Option<Instant> = None;
+    let mut killed = false;
+    let mut status = None;
+    loop {
+        match child.try_wait() {
+            Ok(None) => {}
+            Ok(Some(exit)) => {
+                status = Some(exit);
+                break;
+            }
+            Err(_) => break,
+        }
+        let finished = lock(&control.done).is_some_and(|quiet| quiet.elapsed() > AFTER_RESULT);
+        if asked.is_none() && (finished || control.stop.load(Ordering::Relaxed)) {
+            tree.ask();
+            asked = Some(Instant::now());
+        }
+        if !killed && asked.is_some_and(|since| since.elapsed() > GRACE) {
+            tree.kill();
+            killed = true;
+        }
+        std::thread::sleep(TICK);
+    }
+    // Wer angehalten wurde, darf noch aufräumen: Mit bubblewrap endet zuerst
+    // die Hülle und dann erst der Agent.
+    if let Some(since) = asked {
+        while since.elapsed() < GRACE && !tree.is_empty() {
+            std::thread::sleep(TICK);
+        }
+    }
+    tree.kill();
+    control.running.store(false, Ordering::Relaxed);
+    status
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -268,26 +349,12 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 /// Hält einen laufenden Agenten an, siehe [`SessionProcess::stopper`].
 #[derive(Clone)]
 pub struct StopHandle {
-    #[cfg_attr(unix, allow(dead_code))]
-    child: Arc<Mutex<Child>>,
-    pid: u32,
+    control: Arc<Control>,
 }
 
 impl StopHandle {
     pub fn stop(&self) {
-        #[cfg(unix)]
-        {
-            // SIGTERM an die ganze Gruppe: der Agent beendet seine Befehle sauber.
-            let _ = std::process::Command::new("kill")
-                .args(["-TERM", "--", &format!("-{}", self.pid)])
-                .status();
-        }
-        #[cfg(not(unix))]
-        {
-            if let Ok(mut child) = self.child.lock() {
-                let _ = child.kill();
-            }
-        }
+        self.control.stop.store(true, Ordering::Relaxed);
     }
 }
 

@@ -102,7 +102,9 @@ impl<'a, R: CommandRunner> Learning<'a, R> {
             .run_env(Some(project), &env, python(), &full)
             .map_err(|err| match err {
                 RunError::NotFound(_) => LearningError::NoPython,
-                RunError::Io(message) => LearningError::Failed(message),
+                RunError::Io(message) | RunError::TimedOut(message) => {
+                    LearningError::Failed(message)
+                }
             })
     }
 }

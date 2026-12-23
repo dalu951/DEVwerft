@@ -2,20 +2,22 @@
 //! läuft auf einem eigenen Branch; auf den Hauptstand kommt nur, was alle
 //! Prüfungen bestanden hat.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use chrono::NaiveDate;
 use serde::Serialize;
 
-use super::drive::{Crew, MAX_ATTEMPTS, Problem};
+use super::drive::{Crew, Inspection, MAX_ATTEMPTS, Problem};
 use super::model::{Journey, StuckTask, TaskRef};
 use super::picture::{self, ProductPicture, language_name, parse_picture};
 use super::runner::ReadyChecker;
 use super::trouble::{Trouble, classify};
 use crate::care::{
     DepsError, DirRunner, LockedPackage, Vulnerability, commit_updates, detect_projects,
-    find_secrets, git_command, locked_packages, scan_secrets,
+    find_secrets, git_command, scan_packages, scan_secrets,
 };
 use crate::ciwatch::{FailedCheck, FixTarget, Repair, RepairEvent};
 use crate::design;
@@ -92,7 +94,7 @@ pub struct Supplies<'a> {
     /// Fehler, wenn das Budget aufgebraucht ist.
     pub budget: &'a dyn Fn() -> Result<(), String>,
     pub today: &'a dyn Fn() -> NaiveDate,
-    pub cancel: &'a AtomicBool,
+    pub cancel: &'a Arc<AtomicBool>,
 }
 
 pub struct Workshop<'a, R: DirRunner + Clone> {
@@ -360,7 +362,9 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
     }
 
     fn repo(&self) -> Result<Repo, Trouble> {
-        Repo::open(&self.root).map_err(failed)
+        Repo::open(&self.root)
+            .map(|repo| repo.stoppable(self.supplies.cancel))
+            .map_err(failed)
     }
 
     fn stopped(&self) -> Result<(), Trouble> {
@@ -371,10 +375,14 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
         }
     }
 
-    /// Der Grund eines Fehlschlags. Anhalten geht immer vor.
+    /// Der Grund eines Fehlschlags. Anhalten geht immer vor, dann das Budget:
+    /// Ist es mitten im Schritt aufgebraucht, war nicht der Schritt schuld.
     fn trouble(&self, summary: &str) -> Trouble {
-        match self.stopped() {
-            Err(cancelled) => cancelled,
+        if let Err(cancelled) = self.stopped() {
+            return cancelled;
+        }
+        match (self.supplies.budget)() {
+            Err(message) => Trouble::Budget(message),
             Ok(()) => classify(summary),
         }
     }
@@ -586,7 +594,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         }
         (self.emit)(CrewEvent::Task { task: task.clone() });
         let mut agent = (self.supplies.agent)(Autonomy::Careful);
-        let mut workspace = GitWorkspace::open(&self.root)?;
+        let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
         let emit = &mut *self.emit;
         let outcome = Flow {
             agent: agent.as_mut(),
@@ -635,7 +643,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             .unwrap_or_default())
     }
 
-    fn inspect(&mut self) -> Result<Vec<Problem>, Trouble> {
+    fn inspect(&mut self) -> Result<Inspection, Trouble> {
         let mut problems = Vec::new();
         for check in self.checker.checks() {
             self.stopped()?;
@@ -665,10 +673,16 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
                 ),
             ));
         }
-        let packages = locked_packages(&self.root, &detect_projects(&self.root));
-        if !packages.is_empty() {
-            // Ohne Netz holt die nächste Pflege das nach.
-            for v in (self.supplies.vulnerabilities)(&packages).unwrap_or_default() {
+        let scan = scan_packages(&self.root);
+        let mut unchecked: BTreeSet<String> = scan.unchecked.into_iter().map(|u| u.file).collect();
+        if !scan.packages.is_empty() {
+            let holes = (self.supplies.vulnerabilities)(&scan.packages).unwrap_or_else(|_| {
+                // Ohne Netz holt die nächste Pflege das nach. Bis dahin gilt
+                // keine der Dateien als geprüft.
+                unchecked.extend(scan.packages.iter().map(|p| p.file.clone()));
+                Vec::new()
+            });
+            for v in holes {
                 // Ohne verfügbare Korrektur gibt es nichts zu tun.
                 let Some(fixed) = v.fixed else { continue };
                 problems.push(Problem {
@@ -689,12 +703,15 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
                 });
             }
         }
-        Ok(problems)
+        Ok(Inspection {
+            problems,
+            unchecked: unchecked.into_iter().collect(),
+        })
     }
 
     fn repair(&mut self, journey: &Journey, problems: &[FailedCheck]) -> Result<Built, Trouble> {
         let mut agent = (self.supplies.agent)(Autonomy::Careful);
-        let mut workspace = GitWorkspace::open(&self.root)?;
+        let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
         let emit = &mut *self.emit;
         let outcome = Repair {
             agent: agent.as_mut(),
@@ -763,7 +780,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             return Ok(None);
         }
         let repo = self.repo()?;
-        let mut workspace = GitWorkspace::open(&self.root)?;
+        let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
         let (branch, _) = crate::flow::Workspace::start_branch(&mut workspace, CARE_BRANCH)?;
         let result = match commit_updates(&repo, &projects, &[], &self.runner) {
             Err(DepsError::NothingToUpdate) => Ok(None),

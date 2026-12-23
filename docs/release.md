@@ -16,20 +16,16 @@ Den Text der Release-Seite baut `scripts/release-notes.mjs` aus dem Abschnitt de
 `CHANGELOG.md`. Fehlt der Abschnitt, bricht der Lauf vor dem Bauen ab. Dazu kommen die Hinweise, was
 nicht signiert ist und ob die Version Updates selbst findet.
 
-### Das erste Release (0.1.0)
+### Vor dem Tag
 
-Die Version steht schon überall auf 0.1.0, „Release vorbereiten“ ist dafür nicht nötig:
-
-1. **Schlüssel für Updates zuerst:** Die drei Secrets unter „Auto-Update“ eintragen. Wer eine Version
-   ohne sie installiert, bekommt nie automatische Updates und muss einmal von Hand neu installieren.
-2. Entscheiden, wohin die Downloads gehen: Repo öffentlich, oder `RELEASE_REPO` (siehe unten).
-3. Ist das Repo öffentlich: Settings → Code security → „Private vulnerability reporting“ einschalten,
-   sonst führt der Weg aus `SECURITY.md` ins Leere.
-4. Probelauf mit `dry_run`, Pakete auf Windows, macOS und Linux einmal installieren und starten.
-5. In `CHANGELOG.md` „in Vorbereitung“ durch das Datum ersetzen, dann `v0.1.0` setzen und pushen.
+1. In `CHANGELOG.md` „in Vorbereitung“ durch das Datum ersetzen. Der Abschnitt wird zum Text der
+   Release-Seite.
+2. Bei Änderungen an Workflow oder Paketen: Probelauf mit `dry_run`, Pakete einmal starten.
+3. Nach dem Tag Neues nur noch in den nächsten Abschnitt schreiben, auch bei älteren Branches.
 
 Fehlen Secrets, wird trotzdem gebaut, nur unsigniert bzw. ohne Updater. Die Zusammenfassung des
-Laufs zeigt je Plattform, was signiert wurde.
+Laufs zeigt je Plattform, was signiert wurde. Findet GitHub keinen macOS-Rechner, genügt es, die
+fehlgeschlagenen Jobs neu zu starten: Der Entwurf bleibt bis dahin unsichtbar.
 
 ## Secrets (Settings → Secrets and variables → Actions)
 
@@ -57,9 +53,18 @@ bestehende Installationen keine Updates mehr an.
 
 Ohne Zertifikat wird ad-hoc signiert: Die App startet, Gatekeeper fragt aber beim ersten Öffnen.
 
-### Windows (eine der beiden Varianten)
+### Windows
 
-Azure Artifact Signing (empfohlen):
+Zurzeit unsigniert. Geplant ist SignPath, die Gründe und Kosten aller Wege stehen in
+[ADR-0054](adr/0054-windows-signierung.md), die Regeln in der
+[Code signing policy](code-signing-policy.md). Die SignPath-Anbindung kommt in den Workflow, sobald das
+Projekt dort aufgenommen ist.
+
+Eingebaut sind zwei andere Varianten. Sie greifen, sobald ihre Secrets gesetzt sind.
+
+Azure Artifact Signing, für Organisationen in der EU. Einzelpersonen werden nur in den USA und Kanada
+angenommen, und ob ein Einzelunternehmen als Organisation zählt, ist
+[nicht verbindlich geklärt](https://learn.microsoft.com/en-us/answers/questions/6074190/artifact-signing-for-a-sole-proprietor-in-germany):
 
 | Art | Name | Inhalt |
 | --- | --- | --- |
@@ -68,7 +73,8 @@ Azure Artifact Signing (empfohlen):
 | Variable | `AZURE_SIGNING_ACCOUNT` | Name des Signing-Kontos |
 | Variable | `AZURE_CERT_PROFILE` | Name des Zertifikatprofils |
 
-Oder ein Zertifikat als Datei:
+Oder ein Zertifikat als Datei. Neue Zertifikate gibt es seit Juni 2023 nur noch auf Hardware oder in
+der Cloud, das hilft also nur mit einem älteren .pfx:
 
 | Secret | Inhalt |
 | --- | --- |

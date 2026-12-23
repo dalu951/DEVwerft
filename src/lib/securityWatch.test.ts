@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { uncheckedText } from "./care";
+import { i18n } from "./i18n/index.svelte";
 import {
+  checkState,
   formatCursor,
   formatWatchTime,
   isProjectExcluded,
@@ -44,6 +47,7 @@ describe("securityWatch", () => {
       trigger: "manual",
       ecosystems: ["npm"],
       packages: 5,
+      unchecked: [],
       vulnerabilities: [
         {
           id: "GHSA-1",
@@ -63,5 +67,25 @@ describe("securityWatch", () => {
     };
     expect(totalFindings(null)).toBe(0);
     expect(totalFindings(record)).toBe(2);
+  });
+
+  it("nennt eine Prüfung nur sauber, wenn alles geprüft wurde", () => {
+    const record = { vulnerabilities: [], secrets: [], errors: [], unchecked: [] } as unknown as CheckRecord;
+    const open = [{ file: "mix.lock", reason: "unknown-format" as const, count: 0 }];
+    expect(checkState(record)).toBe("clean");
+    expect(checkState({ ...record, unchecked: open })).toBe("partial");
+    expect(checkState({ ...record, unchecked: open, errors: ["kein Netz"] })).toBe("issues");
+  });
+
+  it("hat für jeden Grund einen Text in beiden Sprachen", () => {
+    const reasons = ["no-lockfile", "unknown-format", "unreadable", "unpinned", "foreign-source"] as const;
+    for (const locale of ["de", "en"] as const) {
+      i18n.set(locale);
+      for (const reason of reasons) {
+        expect(uncheckedText({ file: "x", reason, count: 2 })).not.toMatch(/security\.|\{/);
+      }
+    }
+    i18n.set("de");
+    expect(uncheckedText({ file: "x", reason: "unpinned", count: 1 })).toBe("1 Paket ohne feste Version.");
   });
 });

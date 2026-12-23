@@ -8,14 +8,14 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use devwerft_core::care::SandboxedDirRunner;
 use devwerft_core::flow::{
     Delivery, Flow, FlowEvent, FlowLimits, FlowRequest, ForgeDelivery, GitWorkspace, HarnessAgent,
     LinkedIssue, Phase, PhaseState, RoadmapTask, SystemChecker, TaskTracker,
 };
 use devwerft_core::forge::{AccountStore, UreqClient, client_for};
 use devwerft_core::harness::{Autonomy, Tokens};
-use devwerft_core::history::{FlowRecord, FlowStore, FlowSummary, is_valid_id};
+use devwerft_core::history::{BudgetRule, FlowRecord, FlowStore, FlowSummary, Meter, is_valid_id};
+use devwerft_core::journey::PatientRunner;
 use devwerft_core::models::HarnessEnv;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
@@ -213,6 +213,8 @@ fn save(store: &FlowStore, record: &FlowRecord) {
     }
 }
 
+// Jeder Parameter ist ein Feld des Aufrufs aus der Oberfläche.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub fn flow_start(
     app: AppHandle,
@@ -221,6 +223,7 @@ pub fn flow_start(
     on_event: Channel<FlowEvent>,
     history_id: Option<String>,
     title: Option<String>,
+    over_budget: Option<bool>,
     flows: State<'_, Flows>,
 ) -> Result<u64, String> {
     if let Some(hid) = &history_id {
@@ -254,8 +257,15 @@ pub fn flow_start(
             request.harness.label()
         ));
     }
+    let meter = super::history::meter(
+        &app,
+        &request.workdir,
+        request.harness,
+        "flow",
+        super::history::rule(over_budget),
+    );
+    meter.allow().map_err(|stop| stop.to_string())?;
     let accounts = accounts_file(&app)?;
-    let ledger = super::history::usage_file(&app)?;
     let profile_model = super::models::model_name(&app, request.harness);
     // Eigenes Modell-Backend wie bei Sitzungen (ADR-0014).
     let mut env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
@@ -266,6 +276,7 @@ pub fn flow_start(
         &request.workdir,
     ));
     let cancel = Arc::new(AtomicBool::new(false));
+    let checks = super::checks::runner(&app, &cancel);
     // Das gekoppelte Handy sieht Fortschritt und Ergebnis (ADR-0026).
     let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
     let id = feed.next_id();
@@ -318,7 +329,7 @@ pub fn flow_start(
 
     std::thread::spawn(move || {
         let usage = Usage {
-            ledger,
+            meter,
             model: profile_model,
             sink: &sink,
         };
@@ -327,7 +338,12 @@ pub fn flow_start(
             feed.publish_flow(id, &event);
             sink.send(event);
         };
-        run(request, env, hooks, &accounts, &usage, &cancel, &emit);
+        let means = Means {
+            hooks,
+            checks: &checks,
+            accounts: &accounts,
+        };
+        run(request, env, &means, usage, &cancel, &emit);
         agents.finished(&key);
         let flows = app.state::<Flows>();
         if let Ok(mut running) = flows.running.lock() {
@@ -376,8 +392,16 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
             request.harness.label()
         ));
     }
+    // Vom Handy aus kann niemand nachfragen, deshalb gilt das Budget streng.
+    let meter = super::history::meter(
+        &app,
+        &request.workdir,
+        request.harness,
+        "flow",
+        BudgetRule::Strict,
+    );
+    meter.allow().map_err(|stop| stop.to_string())?;
     let accounts = accounts_file(&app)?;
-    let ledger = super::history::usage_file(&app)?;
     let profile_model = super::models::model_name(&app, request.harness);
     let mut env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
     env.set.extend(super::mcp::session_secrets(
@@ -386,6 +410,7 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
         &request.workdir,
     ));
     let cancel = Arc::new(AtomicBool::new(false));
+    let checks = super::checks::runner(&app, &cancel);
     let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
     let id = feed.next_id();
     app.state::<Flows>()
@@ -402,14 +427,19 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
     std::thread::spawn(move || {
         let sink = Sink::None;
         let usage = Usage {
-            ledger,
+            meter,
             model: profile_model,
             sink: &sink,
         };
         let emit = |event: FlowEvent| {
             feed.publish_flow(id, &event);
         };
-        run(request, env, true, &accounts, &usage, &cancel, &emit);
+        let means = Means {
+            hooks: true,
+            checks: &checks,
+            accounts: &accounts,
+        };
+        run(request, env, &means, usage, &cancel, &emit);
         agents.finished(&key);
         let flows = app.state::<Flows>();
         if let Ok(mut running) = flows.running.lock() {
@@ -509,19 +539,27 @@ pub async fn flow_open_issues(app: AppHandle, repo: String) -> Result<Vec<Linked
 
 /// Wohin der Verbrauch des Ablaufs geht (ADR-0018).
 struct Usage<'a> {
-    ledger: std::path::PathBuf,
+    meter: Meter,
     /// Modell aus dem eigenen Profil, falls das Harness keins meldet.
     model: Option<String>,
     /// Der Verlauf des Ablaufs bekommt den Verbrauch ebenfalls.
     sink: &'a Sink,
 }
 
+/// Was der Ablauf auf diesem Rechner nutzt.
+struct Means<'a> {
+    /// Ob die Einrichtung des Agenten Hooks mitbringen darf.
+    hooks: bool,
+    /// Führt Tests, Lint und Build aus.
+    checks: &'a PatientRunner,
+    accounts: &'a std::path::Path,
+}
+
 fn run(
     request: FlowRequest,
     env: HarnessEnv,
-    hooks: bool,
-    accounts: &std::path::Path,
-    usage: &Usage<'_>,
+    means: &Means<'_>,
+    usage: Usage<'_>,
     cancel: &Arc<AtomicBool>,
     send: &dyn Fn(FlowEvent),
 ) {
@@ -540,7 +578,7 @@ fn run(
         });
     };
 
-    let ready = ensure_ready(request.harness, &request.workdir, hooks, || {
+    let ready = ensure_ready(request.harness, &request.workdir, means.hooks, || {
         send(FlowEvent::Phase {
             phase: Phase::Prepare,
             state: PhaseState::Running,
@@ -551,7 +589,7 @@ fn run(
         return fail(reason);
     }
     let mut workspace = match GitWorkspace::open(&request.workdir) {
-        Ok(ws) => ws,
+        Ok(ws) => ws.stoppable(cancel),
         Err(err) => return fail(format!("{err} Der Ablauf braucht ein Git-Repository.")),
     };
     let root = workspace.root().to_path_buf();
@@ -569,19 +607,21 @@ fn run(
     };
     // Ergebnis der Forschung geht als Kontext in jeden Schritt (ADR-0030).
     let goal = request.goal_with_research(&goal);
-    let checker = SystemChecker::new(&root, SandboxedDirRunner);
+    let checker = SystemChecker::new(&root, means.checks.clone());
     let mut agent = HarnessAgent::new(
         request.harness,
         request.autonomy,
         request.workdir.clone(),
         Arc::clone(cancel),
+        usage.meter,
     )
     .with_env(env);
     let http = UreqClient::default();
     let keyring = Keyring;
     let mut delivery = ForgeDelivery {
+        cancel: Arc::clone(cancel),
         root,
-        accounts: AccountStore::new(accounts, &keyring),
+        accounts: AccountStore::new(means.accounts, &keyring),
         http: &http,
     };
     // Das Ergebnis geht erst raus, wenn der Verbrauch feststeht, damit der
@@ -612,16 +652,5 @@ fn run(
     );
     if let Some(event) = finished {
         send(event);
-    }
-    if spent.cost_usd.is_some() || spent.tokens.is_some() || spent.model.is_some() {
-        super::history::record_usage(
-            &usage.ledger,
-            &request.workdir,
-            request.harness,
-            spent.model.clone().or_else(|| usage.model.clone()),
-            spent.cost_usd,
-            spent.tokens,
-            Some("flow"),
-        );
     }
 }

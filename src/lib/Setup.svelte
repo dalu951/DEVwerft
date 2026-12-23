@@ -4,6 +4,7 @@
   import { healthLabel, type EccStatus } from "#lib/ecc";
   import { workspace } from "#lib/projects.svelte";
   import { LOCALES, i18n, t } from "#lib/i18n/index.svelte";
+  import CheckLimitCard from "#lib/components/CheckLimitCard.svelte";
   import ProtectionCard from "#lib/components/ProtectionCard.svelte";
   import { onboarding } from "#lib/onboarding.svelte";
   import { theme, type ThemeMode } from "#lib/theme.svelte";
@@ -137,6 +138,8 @@
 </section>
 
 <ProtectionCard project={workspace.active} />
+
+<CheckLimitCard />
 
 <section class="ui-card option language">
   <div>

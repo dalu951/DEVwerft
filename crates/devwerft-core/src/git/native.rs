@@ -5,14 +5,15 @@
 //! damit von einem Agenten. Was ein Hook zu sagen hat, fragt [`super::hooks`]
 //! abgeschottet ab.
 
-use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::OnceLock;
+use std::sync::atomic::AtomicBool;
 
 use super::error::GitError;
 use super::repo::Repo;
 use crate::care::{GitAuth, git_command};
+use crate::sandbox::finish_gently;
 
 /// Diesen Ordner gibt es nie, also auch keine Hooks darin.
 const NO_HOOKS: &str = "core.hooksPath=/dev/null";
@@ -57,6 +58,9 @@ pub(super) struct Extra<'a> {
     pub auth: Option<&'a GitAuth>,
     pub input: Option<&'a [u8]>,
     pub index: Option<&'a Path>,
+    /// Überträgt über das Netz. Nur das kann lange dauern und lässt sich
+    /// gefahrlos abbrechen; lokale Schritte laufen immer zu Ende.
+    pub network: bool,
 }
 
 /// Fassung des installierten `git`. `None`, solange keines gefunden wurde.
@@ -208,52 +212,29 @@ impl Repo {
         cmd.env("GIT_EDITOR", "true")
             .env("GIT_SEQUENCE_EDITOR", "true")
             .env("LC_ALL", "C")
-            .args(args)
-            .stdin(if extra.input.is_some() {
-                Stdio::piped()
-            } else {
-                Stdio::null()
-            })
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
+            .args(args);
         if let Some(index) = extra.index {
             cmd.env("GIT_INDEX_FILE", index);
         }
         prepare(&mut cmd);
-        let mut child = cmd.spawn().map_err(|e| {
+        let never = AtomicBool::new(false);
+        let cancel = if extra.network { &*self.cancel } else { &never };
+        let output = finish_gently(cmd, extra.input.map(<[u8]>::to_vec), cancel).map_err(|e| {
             GitOutput::failed(if e.kind() == std::io::ErrorKind::NotFound {
                 "git ist nicht installiert".to_string()
             } else {
                 e.to_string()
             })
         })?;
-        let writer = child
-            .stdin
-            .take()
-            .zip(extra.input)
-            .map(|(mut pipe, bytes)| {
-                let bytes = bytes.to_vec();
-                std::thread::spawn(move || pipe.write_all(&bytes))
-            });
-        let output = child
-            .wait_with_output()
-            .map_err(|e| GitOutput::failed(e.to_string()))?;
-        if let Some(writer) = writer {
-            let _ = writer.join();
-        }
         // libgit2 hält den Index im Speicher und würde den alten Stand sehen.
         if let Ok(mut index) = self.inner.index() {
             let _ = index.read(false);
         }
         let out = GitOutput {
-            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
-            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+            stdout: output.stdout,
+            stderr: output.stderr,
         };
-        if output.status.success() {
-            Ok(out)
-        } else {
-            Err(out)
-        }
+        if output.success { Ok(out) } else { Err(out) }
     }
 
     /// Wie [`Repo::git_with`], gibt das Token aber nur in die Umgebung. Wer es

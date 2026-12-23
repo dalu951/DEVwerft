@@ -1,6 +1,7 @@
 pub mod autopilot;
 pub mod backup;
 pub mod care;
+pub mod checks;
 pub mod ciwatch;
 pub mod design;
 pub mod ecc;
@@ -31,6 +32,7 @@ pub mod sessions;
 pub mod setup;
 pub mod skills;
 pub mod terminal;
+pub mod trust;
 pub mod updates;
 
 /// Führt blockierende Arbeit außerhalb des UI-Threads aus und wandelt Fehler
