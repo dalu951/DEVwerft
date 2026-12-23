@@ -1,5 +1,6 @@
 import { t } from "#lib/i18n/index.svelte";
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { withBudget } from "#lib/budget.svelte";
 import { hooksConsent, type Autonomy, type HarnessKind, type SessionEvent, type SessionRequest } from "#lib/harness";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/git/types.rs (ADR-0019)
@@ -141,7 +142,9 @@ export async function runIn(path: string, task: string, harness: HarnessKind, au
     ask: false,
   };
   try {
-    run.processId = await invoke<number>("session_start", { request, hooks: hooksConsent(), onEvent: channel });
+    run.processId = await withBudget(path, (overBudget) =>
+      invoke<number>("session_start", { request, hooks: hooksConsent(), onEvent: channel, overBudget }),
+    );
   } catch (err) {
     run.running = false;
     run.entries.push({ type: "result", success: false, summary: String(err), cost: null });

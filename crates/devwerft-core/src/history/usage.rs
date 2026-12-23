@@ -104,19 +104,43 @@ impl UsageLedger {
     }
 
     fn entries(&self) -> Vec<UsageEntry> {
-        fs::read_to_string(&self.file)
-            .unwrap_or_default()
+        self.read().unwrap_or_default()
+    }
+
+    /// Ein beschädigtes Zeichen kostet nur seine Zeile, nicht die ganze Datei.
+    fn read(&self) -> std::io::Result<Vec<UsageEntry>> {
+        let bytes = match fs::read(&self.file) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(e),
+        };
+        Ok(String::from_utf8_lossy(&bytes)
             .lines()
             .filter_map(|line| serde_json::from_str(line).ok())
-            .collect()
+            .collect())
+    }
+
+    /// Nur die Summe. Anders als [`UsageLedger::summary`] meldet sie eine
+    /// unlesbare Datei, statt sie für leer zu halten.
+    pub fn totals(
+        &self,
+        since: Option<i64>,
+        project: Option<&Path>,
+    ) -> Result<UsageTotals, HistoryError> {
+        let entries = self
+            .read()
+            .map_err(|e| HistoryError::Storage(e.to_string()))?;
+        let mut totals = UsageTotals::default();
+        for entry in entries.iter().filter(|e| matches(e, since, project)) {
+            totals.add(entry);
+        }
+        Ok(totals)
     }
 
     fn filtered(&self, since: Option<i64>, project: Option<&Path>) -> Vec<UsageEntry> {
         self.entries()
             .into_iter()
-            .filter(|entry| {
-                !since.is_some_and(|s| entry.at < s) && !project.is_some_and(|p| entry.project != p)
-            })
+            .filter(|entry| matches(entry, since, project))
             .collect()
     }
 
@@ -179,6 +203,10 @@ impl UsageLedger {
     pub fn export_csv(&self, since: Option<i64>, project: Option<&Path>) -> String {
         export_csv(&self.filtered(since, project))
     }
+}
+
+fn matches(entry: &UsageEntry, since: Option<i64>, project: Option<&Path>) -> bool {
+    !since.is_some_and(|s| entry.at < s) && !project.is_some_and(|p| entry.project != p)
 }
 
 /// Exportiert Verbrauchszeilen als RFC-4180-CSV und neutralisiert führende Formelzeichen.

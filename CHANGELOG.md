@@ -10,6 +10,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Terminals nach dem Neustart:** was offen war, bietet DEVwerft wieder an, ohne etwas von selbst zu starten
 - **Regeln deines Repositorys:** Commits laufen durch die Hooks des Projekts, werden bei Bedarf signiert und legen große Dateien in Git LFS ab, auch wenn ein Agent oder der Autopilot sie macht
 - **Sicherheitsprüfung für alle gängigen Paketmanager:** liest auch pnpm, Yarn, Bun, uv, Poetry, Composer und Bundler und zeigt, was nicht geprüft werden konnte
+- **Budget, das wirklich bremst:** Ist das Monatsbudget aufgebraucht, startet von selbst kein Agent mehr, und bei jedem Start von Hand fragt DEVwerft nach. Neu sind Grenzen in Tokens für Abos und eigene Modelle und Grenzen je Projekt. PR-Prüfungen, CI-Reparaturen, Forschung und Modellvergleiche zählen jetzt mit.
 - **Zeitlimit für Prüfungen:** Tests und Builds, die nicht enden, werden nach einer einstellbaren Zeit beendet und verständlich gemeldet
 
 ### Behoben

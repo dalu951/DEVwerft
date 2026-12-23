@@ -77,6 +77,8 @@ struct Worker {
     /// erst bei der letzten.
     failing: Rc<RefCell<u32>>,
     limit: Rc<RefCell<bool>>,
+    /// Das Budget geht aus, sobald die Umsetzung beginnt.
+    broke: Rc<RefCell<bool>>,
     /// Der Mensch ändert das Aussehen, während ein Versuch läuft.
     redesign: Rc<RefCell<Option<DesignChoice>>>,
 }
@@ -112,6 +114,9 @@ impl Agent for Worker {
                 success: false,
                 summary: "Claude usage limit reached.".into(),
             });
+        }
+        if *self.broke.borrow() {
+            return Err(FlowError::Budget("aufgebraucht".into()));
         }
         let number = fs::read_dir(self.root.join("test")).map_or(0, |d| d.count());
         match step.phase {
@@ -219,6 +224,16 @@ impl Site {
         let events = &mut self.events;
         let mut emit = |e| events.push(e);
         let agent = |_: Autonomy| Box::new(worker.clone()) as Box<dyn Agent>;
+        let broke = Rc::clone(&worker.broke);
+        let began = Rc::clone(&worker.prompts);
+        let budget = || {
+            // Vor dem ersten Bauauftrag ist noch Geld da.
+            if *broke.borrow() && began.borrow().iter().any(|p| p.contains("TESTS")) {
+                Err("aufgebraucht".to_string())
+            } else {
+                Ok(())
+            }
+        };
         let find = |_: &[LockedPackage]| {
             if offline {
                 Err("kein Netz".to_string())
@@ -233,7 +248,7 @@ impl Site {
                 agent: &agent,
                 knowledge: None,
                 vulnerabilities: &find,
-                budget: &|| Ok(()),
+                budget: &budget,
                 today: &|| NaiveDate::from_ymd_opt(2026, 12, 22).unwrap(),
                 cancel: &cancel,
             },
@@ -375,6 +390,30 @@ fn grenze_mitten_in_der_arbeit_laesst_einen_sauberen_stand() {
         site.journey.base
     );
     *site.worker.limit.borrow_mut() = false;
+    site.drive(1000);
+    assert_eq!(site.journey.stage, Stage::Live);
+}
+
+#[test]
+fn budget_mitten_im_schritt_fragt_den_menschen_statt_den_schritt_zu_verwerfen() {
+    let mut site = Site::new();
+    *site.worker.broke.borrow_mut() = true;
+    site.drive(10);
+    assert!(
+        matches!(
+            site.journey.status,
+            Status::NeedsYou {
+                need: Need::Budget { .. }
+            }
+        ),
+        "{:?}",
+        site.journey.status
+    );
+    let plan = store::load(site.root()).unwrap().unwrap();
+    assert!(plan.leaves().all(|t| t.status != TaskStatus::Blocked));
+
+    *site.worker.broke.borrow_mut() = false;
+    site.journey.resume();
     site.drive(1000);
     assert_eq!(site.journey.stage, Stage::Live);
 }

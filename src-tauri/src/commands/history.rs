@@ -2,12 +2,13 @@
 //! Datenordner der App.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use chrono::Datelike;
-use devwerft_core::harness::{HarnessKind, Tokens};
+use devwerft_core::git::Repo;
+use devwerft_core::harness::HarnessKind;
 use devwerft_core::history::{
-    BudgetConfig, BudgetLevel, BudgetStore, HistoryStore, SessionRecord, SessionSummary,
-    UsageEntry, UsageLedger, UsageSummary, evaluate_budget,
+    Books, BudgetBlock, BudgetConfig, BudgetRule, BudgetStop, BudgetStore, HistoryStore, Meter,
+    SessionRecord, SessionSummary, UsageLedger, UsageSummary,
 };
 use tauri::{AppHandle, Manager, State};
 
@@ -39,64 +40,69 @@ pub fn now() -> i64 {
     chrono::Utc::now().timestamp()
 }
 
-/// Hält einen abgeschlossenen Agentenlauf im Verbrauch fest. Fehler beim
-/// Schreiben dürfen die Arbeit nicht stören und werden nur geloggt.
-pub fn record_usage(
-    ledger: &Path,
-    project: &Path,
-    harness: HarnessKind,
-    model: Option<String>,
-    cost_usd: Option<f64>,
-    tokens: Option<Tokens>,
-    kind: Option<&str>,
-) {
-    let entry = UsageEntry {
-        at: now(),
-        project: project.to_path_buf(),
-        harness,
-        model,
-        cost_usd,
-        tokens,
-        kind: kind.map(String::from),
-    };
-    if let Err(err) = UsageLedger::new(ledger).record(&entry) {
-        eprintln!("Verbrauch nicht gespeichert: {err}");
+/// Budget und Verbrauch der App, von allen Läufen geteilt (ADR-0049).
+pub fn books(app: &AppHandle) -> Result<Arc<Books>, String> {
+    Ok(Books::new(&budget_file(app)?, &usage_file(app)?))
+}
+
+/// Das Projekt, zu dem ein Ordner zählt: Arbeitskopien (ADR-0019) gehören zum
+/// Hauptprojekt. Sonst bleibt es beim Ordner selbst, denn unter ihm steht das
+/// Projekt in der Liste und im Budget.
+pub fn project_of(dir: &Path) -> PathBuf {
+    Repo::open(dir)
+        .and_then(|repo| Ok((repo.info()?.root, repo.main_root()?)))
+        .ok()
+        .filter(|(own, main)| own != main)
+        .map_or_else(|| dir.to_path_buf(), |(_, main)| main)
+}
+
+/// `true`, wenn der Mensch dem Start trotz aufgebrauchtem Budget zugestimmt hat.
+pub fn rule(over_budget: Option<bool>) -> BudgetRule {
+    if over_budget == Some(true) {
+        BudgetRule::Approved
+    } else {
+        BudgetRule::Strict
     }
 }
 
-/// Fehler, wenn das eingestellte Monatsbudget (gesamt oder für dieses Projekt)
-/// aufgebraucht ist. Arbeit ohne Aufsicht hält sich strikt daran.
-pub fn within_budget(app: &AppHandle, project: &Path) -> Result<(), String> {
-    let config = BudgetStore::new(&budget_file(app)?)
-        .load()
-        .map_err(|e| e.to_string())?;
-    let today = chrono::Local::now();
-    let month = today
-        .date_naive()
-        .with_day(1)
-        .and_then(|d| d.and_hms_opt(0, 0, 0))
-        .and_then(|t| t.and_local_timezone(chrono::Local).earliest())
-        .map(|t| t.timestamp());
-    let ledger = UsageLedger::new(&usage_file(app)?);
-    let used_up = |limit: Option<f64>, scope: Option<&Path>| {
-        limit
-            .and_then(|limit| {
-                let spent = ledger.summary(month, scope).total.cost_usd;
-                evaluate_budget(spent, limit, config.warn_percent)
-            })
-            .filter(|status| status.level == BudgetLevel::Exceeded)
-    };
-    let own = config
-        .per_project_usd
-        .get(project.to_string_lossy().as_ref())
-        .copied();
-    match used_up(config.monthly_usd, None).or_else(|| used_up(own, Some(project))) {
-        Some(status) => Err(format!(
-            "{:.2} $ / {:.2} $",
-            status.spent_usd, status.limit_usd
-        )),
-        None => Ok(()),
-    }
+/// Der Zähler, den jeder Agentenlauf braucht. Er prüft das Budget vor dem Start
+/// und schreibt den Verbrauch auf.
+pub fn meter(
+    app: &AppHandle,
+    dir: &Path,
+    harness: HarnessKind,
+    kind: &'static str,
+    rule: BudgetRule,
+) -> Meter {
+    let model = super::models::model_name(app, harness);
+    app.state::<Arc<Books>>()
+        .meter(&project_of(dir), harness, model, kind, rule)
+}
+
+/// Fehler, wenn ein Monatsbudget (gesamt oder für dieses Projekt) aufgebraucht
+/// ist. Arbeit ohne Aufsicht fragt schon vor ihrer Vorbereitung.
+pub fn within_budget(app: &AppHandle, dir: &Path) -> Result<(), String> {
+    app.state::<Arc<Books>>()
+        .check(&project_of(dir))
+        .map_err(|stop| stop.to_string())
+}
+
+/// Welche Grenze erreicht ist, damit die Oberfläche vor dem Start nachfragen
+/// kann. Ohne `project` zählt nur das Budget für alles.
+#[tauri::command]
+pub async fn usage_budget_check(
+    app: AppHandle,
+    project: Option<PathBuf>,
+) -> Result<Option<BudgetBlock>, String> {
+    blocking(move || {
+        let project = project.map(|p| project_of(&p)).unwrap_or_default();
+        match app.state::<Arc<Books>>().check(&project) {
+            Ok(()) => Ok(None),
+            Err(BudgetStop::Exceeded(block)) => Ok(Some(block)),
+            Err(stop) => Err(stop.to_string()),
+        }
+    })
+    .await
 }
 
 #[tauri::command]
