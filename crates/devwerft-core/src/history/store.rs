@@ -12,6 +12,8 @@ pub enum HistoryError {
     InvalidId,
     #[error("Diese Sitzung gibt es nicht mehr.")]
     NotFound,
+    #[error("Dieser Eintrag steht schon im Verlauf.")]
+    Exists,
     #[error("Der Verlauf konnte nicht gespeichert werden: {0}")]
     Storage(String),
 }

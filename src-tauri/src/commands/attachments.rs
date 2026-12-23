@@ -12,7 +12,6 @@ use devwerft_core::attachments::{
 };
 use devwerft_core::diagnostics;
 use devwerft_core::harness::HarnessKind;
-use devwerft_core::history::{FlowStore, HistoryStore};
 use devwerft_core::journey::JourneyStore;
 use devwerft_core::models::ModelStore;
 use serde::Serialize;
@@ -76,14 +75,10 @@ fn sees_images(app: &AppHandle, harness: HarnessKind) -> Result<Option<bool>, St
 
 /// Ordner, die zu einem Auftrag gehören.
 fn used(app: &AppHandle) -> Result<HashSet<String>, String> {
-    let mut sets = HistoryStore::new(&super::history::history_dir(app)?)
+    // Auch der Papierkorb zählt: Zurückgeholtes braucht seine Dateien (ADR-0066).
+    let mut sets = super::archive::archive(app)?
         .attachment_sets()
         .map_err(|e| e.to_string())?;
-    sets.extend(
-        FlowStore::new(&super::flow::flows_dir(app)?)
-            .attachment_sets()
-            .map_err(|e| e.to_string())?,
-    );
     let journeys = app
         .path()
         .app_data_dir()
@@ -110,14 +105,18 @@ pub fn sweep(app: &AppHandle) {
     });
 }
 
-/// Löscht einen Ordner, sobald kein Eintrag im Verlauf ihn mehr nennt.
-pub fn forget(app: &AppHandle, set: Option<String>) {
-    let Some(set) = set else { return };
+/// Löscht die Ordner, die kein Eintrag im Verlauf oder Papierkorb mehr nennt.
+pub fn forget(app: &AppHandle, sets: impl IntoIterator<Item = String>) {
+    let mut sets = sets.into_iter().peekable();
+    if sets.peek().is_none() {
+        return;
+    }
     let done = used(app).and_then(|used| {
-        if used.contains(&set) {
-            return Ok(());
+        let store = store(app)?;
+        for set in sets.filter(|set| !used.contains(set)) {
+            store.delete(&set).map_err(|e| e.to_string())?;
         }
-        store(app)?.delete(&set).map_err(|e| e.to_string())
+        Ok(())
     });
     if let Err(err) = done {
         diagnostics::fault("Anhänge nicht gelöscht", err);

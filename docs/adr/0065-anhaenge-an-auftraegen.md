@@ -28,9 +28,9 @@
     Profil. OpenCode und Qwen Code erfahren es über ihre Einstellungen, sonst halten sie Bilder zurück.
   - **Hinweis vor dem Start:** Versteht das Modell keine Bilder, steht das unter dem Anhang. Der Start
     bleibt möglich, das Bild geht dann nicht mit, und der Agent weiß, dass er es nicht sehen kann.
-  - **Aufräumen:** Der Ordner verschwindet mit dem Eintrag im Verlauf. Was nie zu einem Auftrag wurde,
-    räumt die App nach zwei Tagen beim Start weg. „Mein Produkt“ behält einen Ordner je Projekt, weil
-    spätere Schritte die Vorlage noch brauchen.
+  - **Aufräumen:** Der Ordner verschwindet, wenn der Mensch den Eintrag endgültig aus dem Papierkorb
+    löscht (ADR-0066). Was nie zu einem Auftrag wurde, räumt die App nach zwei Tagen beim Start weg.
+    „Mein Produkt“ behält einen Ordner je Projekt, weil spätere Schritte die Vorlage noch brauchen.
   - **Zwischenablage unter Linux:** WebKitGTK verrät der Seite beim Einfügen weder Bild noch Datei.
     Dann liest die App die Zwischenablage selbst über GTK, das Tauri ohnehin mitbringt. Das geschieht
     nur beim Einfügen durch den Nutzer.

@@ -57,7 +57,7 @@
   let harnesses = $state<HarnessInfo[] | null>(null);
   let harness = $state<HarnessKind | null>(null);
   // Der Ablauf arbeitet im gewählten Projekt (ADR-0016).
-  let { workdir }: { workdir: string } = $props();
+  let { workdir, onHistory }: { workdir: string; onHistory?: () => void } = $props();
   let autonomy = $state<Autonomy>("careful");
   let publish = $state(globalThis.localStorage?.getItem(PUBLISH_KEY) !== "false");
   let goal = $state("");
@@ -624,7 +624,10 @@
 
   {#if flows && flows.length > 0}
     <section class="history" aria-label={t("flow.recent")}>
-      <h2>{t("flow.recent")}</h2>
+      <div class="history-head">
+        <h2>{t("flow.recent")}</h2>
+        {#if onHistory}<button class="ui-btn small" onclick={onHistory}>{t("archive.all")}</button>{/if}
+      </div>
       <ul>
         {#each flows as f (f.id)}
           {@const spent = spentLine(f.cost_usd, f.tokens)}
@@ -848,6 +851,7 @@
   .chosen { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid #18181b; border-radius: 10px; color: inherit; font-size: 13px; }
   .chosen p { margin-top: 2px; font-size: 12px; }
   .history { margin-top: 22px; }
+  .history-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .history ul { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 6px; }
   .history li { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #e4e4e7; border-radius: 10px; }
   .open { all: unset; cursor: pointer; flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
