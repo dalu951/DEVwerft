@@ -104,7 +104,7 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             features: shown,
         };
         if let Err(err) = save(&journey.project, &report) {
-            eprintln!("Probelauf nicht abgelegt: {err}");
+            crate::diagnostics::fault("Probelauf nicht abgelegt", err);
         }
         Ok(Some((report, problems)))
     }

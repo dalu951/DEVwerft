@@ -50,6 +50,8 @@ Under **Services** you connect GitHub, GitLab, Gitea or Forgejo, Bitbucket and A
 
 After that you can clone repositories, open, comment on and merge pull requests, and create issues.
 
+DEVwerft loads up to 1,000 entries per list. If the service has more, a note below the list says so, and “Load more” fetches the rest. Search only finds what has been loaded.
+
 ## Terminal
 
 Under **Terminal** you start tasks found in your project with one click, or open a normal command line. If that starts a website, DEVwerft shows it right next to it.

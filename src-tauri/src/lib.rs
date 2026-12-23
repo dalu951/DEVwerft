@@ -1,18 +1,23 @@
+// Fehler gehören ins Protokoll, sonst sieht sie niemand (ADR-0055).
+#![cfg_attr(not(test), warn(clippy::print_stderr))]
+
 mod commands;
 
 use tauri::Manager;
 
 use commands::{
-    autopilot, backup, care, checks, design, ecc, evals, files, flow, forge, git, git_sync,
-    history, hunks, ideas, journey, learn, link, mcp, models, packages, parallel, project,
-    projects, publish, research, review, roadmap, sandbox, security_watch, sessions, setup, skills,
-    terminal, trust, updates,
+    autopilot, backup, care, checks, design, diagnostics, ecc, evals, files, flow, forge, git,
+    git_sync, history, hunks, ideas, journey, learn, link, mcp, models, packages, parallel,
+    project, projects, publish, research, review, roadmap, sandbox, security_watch, sessions,
+    setup, skills, terminal, trust, updates,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let processes = link::SessionMap::default();
     let context = tauri::generate_context!();
+    // Vor allem anderen, damit auch ein Absturz beim Start einen Bericht ergibt.
+    diagnostics::install(&context);
     let mut builder = tauri::Builder::default()
         // Muss als Erstes kommen: Ein zweiter Start holt das laufende Fenster
         // nach vorn, auch wenn der Infobereich kein Symbol zeigen kann.
@@ -50,6 +55,10 @@ pub fn run() {
         .manage(publish::Publishing::default())
         .manage(std::sync::Arc::new(journey::Journeys::default()))
         .setup(|app| {
+            devwerft_core::diagnostics::note(concat!(
+                "Gestartet, Version ",
+                env!("CARGO_PKG_VERSION")
+            ));
             // Vor allen Hintergrunddiensten: Ohne Budget startet kein Agent (ADR-0049).
             app.manage(history::books(app.handle())?);
             // Vor allen Hintergrunddiensten, die Agenten starten können.
@@ -64,7 +73,7 @@ pub fn run() {
             security_watch::start_watcher(app.handle());
             // Ohne Infobereich (z. B. fehlende Bibliothek) läuft alles andere weiter.
             if let Err(err) = autopilot::create_tray(app.handle()) {
-                eprintln!("Kein Symbol im Infobereich: {err}");
+                devwerft_core::diagnostics::fault("Kein Symbol im Infobereich", err);
             }
             if autopilot::started_hidden()
                 && let Some(window) = app.get_webview_window("main")
@@ -84,6 +93,10 @@ pub fn run() {
             design::design_save,
             design::design_migrate_brief,
             design::design_wish_brief,
+            diagnostics::diagnostics_report,
+            diagnostics::diagnostics_seen,
+            diagnostics::diagnostics_open_issue,
+            diagnostics::diagnostics_ui_error,
             ecc::ecc_status,
             packages::cooldown_get,
             packages::cooldown_save,
@@ -376,6 +389,7 @@ pub fn run() {
         .run(|_, event| {
             if let tauri::RunEvent::Exit = event {
                 devwerft_core::sandbox::stop_all();
+                devwerft_core::diagnostics::note("Beendet");
             }
         });
 }

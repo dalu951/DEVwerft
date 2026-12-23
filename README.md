@@ -78,6 +78,7 @@ Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anfo
 - **Schutz vor versteckten Anweisungen:** Text in Issues, Pull Requests und CI-Protokollen, den beim Git-Dienst niemand sieht, geht nicht an den Agenten. DEVwerft zeigt dir, was dort stand.
 - **Neue Pakete mit Vorsicht:** Aktualisierungen warten drei Tage, Sicherheitskorrekturen nicht. Fügt ein Agent ein Paket hinzu, das es nicht gibt, das gerade erst erschienen ist oder als Schadsoftware gemeldet wurde, hält DEVwerft an, bevor etwas davon in Prüfungen läuft.
 - **Geschützter Rechner:** Agenten arbeiten abgeschottet und sehen nur das Projekt und ihre Werkzeuge, nicht deine Passwörter, Schlüssel oder andere Ordner. Unter Linux und macOS ohne Einrichtung und ohne Docker, unter Windows bisher nur teilweise.
+- **Fehlerbericht ohne Telemetrie:** Nach einem Absturz zeigt DEVwerft einen Bericht ohne Schlüssel, Aufträge und Ordner. Ob du ihn meldest, entscheidest du.
 - **Deine Daten bleiben bei dir:** Kein zentraler Server, keine Telemetrie, Zugangsdaten nur im Schlüsselbund.
 
 ## Technik

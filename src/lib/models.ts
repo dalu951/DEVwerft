@@ -79,7 +79,7 @@ export const apiName: Record<ApiKind, string> = {
   },
 };
 
-/** Vorlagen für das Formular. Die Abo-Adresse kann beim Bauen gesetzt werden. */
+/** Vorlagen für das Formular. */
 export interface Template {
   id: "abo" | "openai" | "anthropic";
   label: string;
@@ -90,6 +90,7 @@ export interface Template {
   subscription: boolean;
 }
 
+/** Adresse des Abos. Erst wenn sie beim Bauen gesetzt ist, bietet die App das Abo an. */
 const aboUrl = (import.meta.env.VITE_DEVWERFT_ABO_URL as string | undefined) ?? "";
 
 export const templates: Template[] = [
@@ -135,6 +136,14 @@ export const templates: Template[] = [
     subscription: false,
   },
 ];
+
+/**
+ * Vorlagen, die das Formular anbietet. Das Abo fehlt, solange keine Adresse dafür
+ * eingebaut ist. Beim Bearbeiten eines vorhandenen Abo-Profils bleibt es sichtbar.
+ */
+export function offeredTemplates(editingAbo = false, url = aboUrl): Template[] {
+  return templates.filter((tpl) => tpl.id !== "abo" || editingAbo || url !== "");
+}
 
 export function formatTokens(n: number): string {
   const one = { maximumFractionDigits: 1 };

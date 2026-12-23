@@ -79,8 +79,9 @@ impl CommandRunner for SystemRunner {
         program: &str,
         args: &[&str],
     ) -> Result<CommandOutput, RunError> {
-        let mut command = Command::new(platform_program(program));
-        command.args(args);
+        let found = crate::harness::resolve(program);
+        let mut command = Command::new(&found.name);
+        command.args(found.args(args.iter().map(|a| a.to_string())));
         command.envs(env.iter().copied());
         if let Some(dir) = dir {
             command.current_dir(dir);
@@ -97,15 +98,5 @@ impl CommandRunner for SystemRunner {
             stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
             stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
         })
-    }
-}
-
-/// npm legt globale Befehle unter Windows als `.cmd`-Datei an, die `Command`
-/// ohne Endung nicht findet.
-fn platform_program(program: &str) -> String {
-    if cfg!(windows) && matches!(program, "ecc" | "npm" | "codex") {
-        format!("{program}.cmd")
-    } else {
-        program.to_string()
     }
 }

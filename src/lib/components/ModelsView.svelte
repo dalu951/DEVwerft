@@ -13,6 +13,7 @@
     harnessApis,
     harnessLabels,
     models,
+    offeredTemplates,
     templates,
     type ModelProfile,
     type ModelSettings,
@@ -32,7 +33,9 @@
   // Formular
   let showForm = $state(false);
   let editId = $state<string | null>(null);
-  let template = $state<Template>(templates[0]);
+  let template = $state<Template>(offeredTemplates()[0]);
+  /** Das bearbeitete Profil gehört zum Abo, dann bleibt diese Art wählbar. */
+  let editsAbo = $state(false);
   let name = $state("");
   let baseUrl = $state("");
   let key = $state("");
@@ -87,14 +90,16 @@
 
   function openNew() {
     editId = null;
+    editsAbo = false;
     key = "";
     model = "";
-    pick(templates[0]);
+    pick(offeredTemplates()[0]);
     showForm = true;
   }
 
   function openEdit(p: ModelProfile) {
     editId = p.id;
+    editsAbo = p.subscription;
     template =
       templates.find((tpl) => (p.subscription ? tpl.id === "abo" : tpl.api === p.api && tpl.id !== "abo")) ?? templates[1];
     name = p.name;
@@ -213,7 +218,7 @@
   <section class="card models-form" aria-label={t("models.addTitle")}>
     <h2 style="margin-top: 0">{editId ? t("models.editTitle") : t("models.addTitle")}</h2>
     <div class="templates" role="radiogroup" aria-label={t("models.kind")}>
-      {#each templates as tpl (tpl.id)}
+      {#each offeredTemplates(editsAbo) as tpl (tpl.id)}
         <button
           role="radio"
           aria-checked={template.id === tpl.id}
@@ -363,7 +368,7 @@
   .models-form input[type="password"] {
     font: inherit; border: 1px solid #e4e4e7; border-radius: 8px; padding: 6px 10px; background: inherit; color: inherit;
   }
-  .templates { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .templates { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
   .templates button {
     all: unset; display: grid; gap: 4px; padding: 12px; border: 1px solid #e4e4e7; border-radius: 10px; cursor: pointer;
     font-size: 13px;

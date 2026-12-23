@@ -82,12 +82,16 @@ cargo test --workspace
   einzelnen Argumenten.
 - **Agenten und ihren Code** (Tests, Builds) nie direkt mit `Command::new` starten, sondern über
   `sandbox::command`, sonst fehlt die Abschottung (ADR-0043).
+- **Programme aus npm** (Agenten, `ecc`, `npm`) erst mit `harness::resolve` auflösen, nie `.cmd`
+  anhängen: Über `cmd.exe` scheitern mehrzeilige Aufträge unter Windows (ADR-0061).
 - **Fremde Texte** (Issues, Pull Requests, Kommentare, CI-Protokolle, Notizen) kommen nur über
   `devwerft_core::foreign` in Aufträge an Agenten, nie roh und nie als Ziel des Nutzers (ADR-0046).
 - **Git, das etwas ändert,** nur über `git::Repo` oder `care::git_command`, nie mit
   `Command::new("git")`: Hooks sind Code aus dem Projekt und laufen nur abgeschottet (ADR-0045).
 - **Agenten-Einstellungen im Projekt** (Hooks, MCP, Skills) schreibt die App nur in `trust::keep`,
   sonst wartet der nächste Agent auf eine Freigabe (ADR-0051).
+- **Fehler im Hintergrund** mit `diagnostics::fault` festhalten, nicht mit `eprintln!`. Stehen darin
+  Worte von Nutzer oder Agent, mit `private_fault` (ADR-0055).
 - **Dialoge** mit `Dialog.svelte`, nicht mit `window.confirm`.
 - **Tests ohne Netz und ohne echte Agenten:** HTTP, Programme und Agenten sind austauschbar.
   Vorlagen dafür stehen in `crates/devwerft-core/tests`.

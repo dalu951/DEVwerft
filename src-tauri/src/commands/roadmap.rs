@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use chrono::{Local, NaiveDate};
-use devwerft_core::forge::{PrState, UreqClient, client_for};
+use devwerft_core::forge::{PoliteClient, PrState, client_for};
 use devwerft_core::roadmap::{
     Applied, Change, Draft, Evidence, EvidenceKind, NextTask, OpenPr, PlanRequest, Refresh,
     Roadmap, RoadmapError, TemplateImport, accept_draft, apply_agent_changes, check, discard_draft,
@@ -42,7 +42,7 @@ pub struct RefreshOut {
 /// Offene Pull Requests des Dienstes, dem `origin` gehört.
 fn fetch_open_prs(accounts: &std::path::Path, repo: &str) -> Result<Vec<OpenPr>, String> {
     let (account, token, path) = remote_account(accounts, repo)?;
-    let http = UreqClient::default();
+    let http = PoliteClient::default();
     let forge = client_for(&account, &token, &http).map_err(|e| e.to_string())?;
     let prs = forge
         .list_pull_requests(&path, PrState::Open)

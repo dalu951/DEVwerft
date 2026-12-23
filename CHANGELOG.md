@@ -9,24 +9,31 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Im Browser ausprobiert:** Bevor „Mein Produkt“ fertig meldet, öffnet DEVwerft das Ergebnis in einem echten Browser, benutzt jede Funktion einmal und zeigt dir Bilder von vorher und nachher. Leere Seiten gelten nicht mehr als fertig.
 - **Eigene Modelle prüfen:** DEVwerft stellt fest, wie viel Text ein eigenes Modell wirklich liest, ob es Werkzeuge richtig aufruft und wie schnell es ist, und nennt bei Problemen die passende Einstellung. Kontext und Zeitlimit bekommt danach jeder Agent passend zum Modell.
 - **Fremdenblick vor dem Veröffentlichen:** DEVwerft sieht nach, ob Unbekannte oder andere angemeldete Nutzer an die Daten deines Produkts kommen, erklärt Funde in Alltagssprache und lässt sie auf Wunsch reparieren. Offenes geht nur mit deiner ausdrücklichen Bestätigung online
+- **Alle Repositories, Pull Requests und Issues:** Unter „Dienste“ fehlt nichts mehr, auch nicht hinter den ersten 50 Einträgen. Pull Requests und Issues lassen sich durchsuchen. Begrenzt ein Dienst die Anfragen, sagt DEVwerft, ab wann es weitergeht.
 - **Vertrauensprüfung für Projekte:** Bringt ein Projekt Dateien mit, die Agenten von selbst ausführen, oder ändert ein Pull sie, startet kein Agent, bis du sie gesehen und freigegeben hast. Vorhandene Projekte mit solchen Dateien fragen nach dem Update einmal nach.
 - **Schutz vor versteckten Anweisungen:** Unsichtbares in Issues, Pull Requests und CI-Protokollen wird entfernt, bevor ein Agent sie liest, und dir angezeigt
 - **Terminals nach dem Neustart:** was offen war, bietet DEVwerft wieder an, ohne etwas von selbst zu starten
 - **Regeln deines Repositorys:** Commits laufen durch die Hooks des Projekts, werden bei Bedarf signiert und legen große Dateien in Git LFS ab, auch wenn ein Agent oder der Autopilot sie macht
 - **Sicherheitsprüfung für alle gängigen Paketmanager:** liest auch pnpm, Yarn, Bun, uv, Poetry, Composer und Bundler und zeigt, was nicht geprüft werden konnte
 - **Budget, das wirklich bremst:** Ist das Monatsbudget aufgebraucht, startet von selbst kein Agent mehr, und bei jedem Start von Hand fragt DEVwerft nach. Neu sind Grenzen in Tokens für Abos und eigene Modelle und Grenzen je Projekt. PR-Prüfungen, CI-Reparaturen, Forschung und Modellvergleiche zählen jetzt mit.
+- **Fehlerbericht, der bei dir bleibt:** Nach einem Absturz zeigt DEVwerft beim nächsten Start einen bereinigten Bericht zum Lesen, Kopieren oder Melden. Von selbst wird nichts gesendet
 - **Vorsicht bei neuen Paketen:** Aktualisierungen warten drei Tage, bis untergeschobene Versionen aufgefallen sind, Sicherheitskorrekturen kommen sofort. Fügt ein Agent ein erfundenes, ganz frisches oder als Schadsoftware gemeldetes Paket hinzu, hält DEVwerft an und sagt warum. Die Frist ist einstellbar.
 - **Zeitlimit für Prüfungen:** Tests und Builds, die nicht enden, werden nach einer einstellbaren Zeit beendet und verständlich gemeldet
 
 ### Behoben
 
+- **Bitbucket Cloud:** Die Liste der Repositories lädt wieder, nachdem Atlassian die alte Abfrage abgeschaltet hat. Das Token braucht dafür zusätzlich Leserecht für Workspaces.
+- **Öffentliche Repositories:** Der Filter „Öffentlich“ unter „Dienste“ wirkt jetzt.
+- **Agenten unter Windows:** Mit npm oder pnpm installierte Agenten werden erkannt und starten. Vorher galten sie als nicht installiert oder brachen mit „batch file arguments are invalid“ ab. Aufträge mit mehreren Zeilen und Sonderzeichen kommen unverändert an und können keine Windows-Befehle auslösen.
 - **Anhalten:** beendet jetzt wirklich alles, auch Agenten, die nicht reagieren, laufende Tests, Git-Hooks und unter Windows sämtliche Kindprozesse. Auch wer DEVwerft beendet, lässt keinen Agenten mehr zurück
+- **Codex:** startet in der Stufe „Selbstständig“ wieder und schreibt dabei weiter nur im Projekt.
 - **Mein Produkt:** Im ersten Durchlauf mit einem echten Modell fielen Schwächen auf. Kosten fortgesetzter Unterhaltungen zählten mehrfach, bei vielen Tests kamen die Fehler nicht beim Agenten an, und eine fehlende Anmeldung führte zu vergeblichen Anläufen statt zu einer Rückfrage.
 - **Vorbereitende Skripte:** Prüfungen führen jetzt auch `pretest` und `prebuild` eines Projekts aus. Vorher fehlten erzeugte Dateien, und fertige Teile galten als fehlerhaft.
 - **OpenCode 1 und 2:** „Nur lesen“ und „Vorsichtig“ ändern nichts mehr außerhalb des Projekts, auch nicht über Verweise oder Einstellungen, die ein fremdes Projekt mitbringt. OpenCode 2 nutzt immer das gewählte Modell, auch wenn sein eigener Hintergrunddienst schon läuft.
 - **Ruhe, wenn du anhältst:** Solange ein Produkt entsteht oder angehalten ist, sucht DEVwerft dort nicht mehr von selbst nach Ideen.
 - **Einrichtung:** Läufe im Hintergrund richten für die Ideensuche nichts mehr ein. Kann Claude Code nicht sagen, was schon da ist, fragt DEVwerft nach, statt die Grundausstattung doppelt zu installieren. Automatische Prüfungen des Agenten kommen nur noch mit deiner Zustimmung dazu.
 - **Abhängigkeiten mit pnpm:** Die Übersicht zeigt jetzt auch Aktualisierungen innerhalb des erlaubten Bereichs, vorher nur neue Hauptversionen.
+- **Kein Abo zur Auswahl:** Unter „Modelle“ stand ein „DEVwerft-Abo“, das es noch nicht gibt. Die Auswahl ist weg, eigene Server stehen an erster Stelle.
 - **Eigene Modelle:** Ein Modell im eigenen Netz lässt sich ohne Zugangsschlüssel eintragen. Claude Code mit eigenem Modell zählt keine erfundenen Kosten mehr zu deinem Budget.
 
 ## [0.1.0] – 23.12.2026

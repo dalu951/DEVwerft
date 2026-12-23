@@ -10,6 +10,7 @@ use serde_json::json;
 use super::host::{Host, PublishError};
 use super::model::{Publication, Target};
 use super::prepare::Site;
+use crate::forge::limits::limited;
 use crate::forge::{ForgeError, HttpClient, HttpRequest, HttpResponse, Method};
 
 const API: &str = "https://api.netlify.com/api/v1";
@@ -137,7 +138,10 @@ impl<'a, H: HttpClient> Netlify<'a, H> {
             200..=299 => Ok(response),
             401 => Err(PublishError::NetlifyAccess),
             404 => Err(PublishError::NetlifyGone),
-            429 => Err(ForgeError::RateLimited.into()),
+            429 => Err(ForgeError::RateLimited {
+                until: limited(&response, chrono::Utc::now().timestamp()).and_then(|l| l.until),
+            }
+            .into()),
             _ => Err(PublishError::Netlify(message(&response))),
         }
     }

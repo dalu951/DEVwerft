@@ -17,7 +17,7 @@ use devwerft_core::ciwatch::{
 };
 use devwerft_core::flow::{ForgeDelivery, GitWorkspace, HarnessAgent, SystemChecker};
 use devwerft_core::forge::{
-    AccountStore, CiCheck, CiState, CiStatus, ForgeError, UreqClient, client_for,
+    AccountStore, CiCheck, CiState, CiStatus, ForgeError, PoliteClient, UreqClient, client_for,
 };
 use devwerft_core::git::Repo;
 use devwerft_core::harness::{Autonomy, HarnessKind};
@@ -308,7 +308,7 @@ fn check(app: &AppHandle, watch: &CiWatch, path: &str, manual: Option<BudgetRule
             return watch.store(app, report);
         }
     };
-    let http = UreqClient::default();
+    let http = PoliteClient::default();
     let forge = match client_for(&account, &token, &http) {
         Ok(forge) => forge,
         Err(err) => {

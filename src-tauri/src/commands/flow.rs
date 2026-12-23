@@ -9,11 +9,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use devwerft_core::care::{Cooldown, PackageGate};
+use devwerft_core::diagnostics;
 use devwerft_core::flow::{
     Delivery, Flow, FlowEvent, FlowLimits, FlowRequest, ForgeDelivery, GitWorkspace, HarnessAgent,
     LinkedIssue, Phase, PhaseState, RoadmapTask, SystemChecker, TaskTracker,
 };
-use devwerft_core::forge::{AccountStore, UreqClient, client_for};
+use devwerft_core::forge::{AccountStore, PoliteClient, UreqClient, client_for};
 use devwerft_core::harness::{Autonomy, Tokens};
 use devwerft_core::history::{BudgetRule, FlowRecord, FlowStore, FlowSummary, Meter, is_valid_id};
 use devwerft_core::journey::PatientRunner;
@@ -210,7 +211,7 @@ impl Drop for Recorder {
 
 fn save(store: &FlowStore, record: &FlowRecord) {
     if let Err(err) = store.save(record) {
-        eprintln!("Verlauf nicht gespeichert: {err}");
+        diagnostics::fault("Verlauf nicht gespeichert", err);
     }
 }
 
@@ -520,7 +521,7 @@ pub async fn flow_open_issues(app: AppHandle, repo: String) -> Result<Vec<Linked
     let accounts = accounts_file(&app)?;
     blocking(move || {
         let (account, token, forge_repo) = remote_account(&accounts, &repo)?;
-        let http = UreqClient::default();
+        let http = PoliteClient::default();
         let forge = client_for(&account, &token, &http).map_err(|e| e.to_string())?;
         let issues = forge
             .list_open_issues(&forge_repo)

@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use devwerft_core::care::{LockedPackage, find_vulnerabilities};
+use devwerft_core::diagnostics;
 use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, FlowEvent, FlowRequest};
 use devwerft_core::flow::{HarnessAgent, Phase, PhaseState};
 use devwerft_core::forge::UreqClient;
@@ -261,7 +262,7 @@ fn launch(app: &AppHandle, project: &Path) {
         let again = match work(&app, &project, &cancel, key) {
             Ok(again) => again,
             Err(err) => {
-                eprintln!("Mein Produkt: {err}");
+                diagnostics::private_fault("Mein Produkt unterbrochen", err);
                 false
             }
         };
@@ -388,7 +389,7 @@ fn work(
                 *slot = match Recorder::start(app, &request, &title, cancel) {
                     Ok(recorder) => Some(recorder),
                     Err(err) => {
-                        eprintln!("Mein Produkt, Verlauf: {err}");
+                        diagnostics::fault("Mein Produkt, Verlauf nicht begonnen", err);
                         None
                     }
                 };
@@ -427,7 +428,7 @@ fn work(
     );
     drive(&mut journey, &mut crew, cancel, &now, &mut |journey| {
         if let Err(err) = store.sync(journey) {
-            eprintln!("Mein Produkt nicht gespeichert: {err}");
+            diagnostics::fault("Mein Produkt nicht gespeichert", err);
         }
         changed(app, project);
     });

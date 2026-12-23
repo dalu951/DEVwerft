@@ -12,7 +12,7 @@ use devwerft_core::backup::{
     save_daily, saved_projects,
 };
 use devwerft_core::care::parse_remote;
-use devwerft_core::forge::{AccountStore, UreqClient, auth_for_url, client_for};
+use devwerft_core::forge::{AccountStore, MAX_LIST_LIMIT, PoliteClient, auth_for_url, client_for};
 use devwerft_core::git::{Repo, slugify};
 use devwerft_core::project::ProjectEntry;
 use serde::Serialize;
@@ -399,13 +399,14 @@ pub async fn mirror_add(
         let accounts = AccountStore::new(&file, &Keyring);
         let account = accounts.find(&account_id).map_err(|e| e.to_string())?;
         let token = accounts.token(&account).map_err(|e| e.to_string())?;
-        let http = UreqClient::default();
+        let http = PoliteClient::default();
         let forge = client_for(&account, &token, &http).map_err(|e| e.to_string())?;
         let project = Repo::open(Path::new(&path)).map_err(|e| e.to_string())?;
         let target = match repo {
             Some(name) => forge
-                .list_repos()
+                .load_repos(MAX_LIST_LIMIT)
                 .map_err(|e| e.to_string())?
+                .items
                 .into_iter()
                 .find(|r| r.full_name == name)
                 .ok_or_else(|| format!("Repository nicht gefunden: {name}"))?,

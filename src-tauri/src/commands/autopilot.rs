@@ -17,7 +17,7 @@ use devwerft_core::care::{
     Cooldown, DepsError, GitPush, Inspector, Outdated, SystemDirRunner, SystemGit, check_outdated,
     detect_projects, find_secrets, find_vulnerabilities, scan_packages, triage,
 };
-use devwerft_core::forge::{NewPullRequest, PrState, UreqClient, client_for};
+use devwerft_core::forge::{NewPullRequest, PoliteClient, PrState, UreqClient, client_for};
 use devwerft_core::git::Repo;
 use serde::Serialize;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
@@ -338,7 +338,7 @@ fn run_checks(
     // Dienst-Teil nur, wenn ein Konto zum Remote passt; sonst still überspringen.
     let needs_forge = settings.triage || (settings.propose_updates && compatible);
     if needs_forge && let Ok((account, token, forge_repo)) = remote_account(accounts, path) {
-        let http = UreqClient::default();
+        let http = PoliteClient::default();
         match client_for(&account, &token, &http) {
             Ok(forge) => {
                 if settings.triage {

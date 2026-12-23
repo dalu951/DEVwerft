@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use devwerft_core::diagnostics;
 use devwerft_core::ecc::SystemRunner;
 use devwerft_core::flow::{FlowEvent, FlowRequest};
 use devwerft_core::forge::SecretStore;
@@ -490,7 +491,7 @@ async fn ensure_running<'a>(
             devices,
             move |d| {
                 if let Err(err) = save_devices(&file, d) {
-                    eprintln!("DEVwerft: Geräteliste konnte nicht gespeichert werden: {err}");
+                    diagnostics::fault("Geräteliste konnte nicht gespeichert werden", err);
                 }
             },
             feed,
@@ -511,7 +512,7 @@ pub fn start_if_paired(app: &AppHandle) {
         Ok(d) if d.is_empty() => return,
         Ok(_) => {}
         Err(err) => {
-            eprintln!("DEVwerft: Geräteliste konnte nicht geladen werden: {err}");
+            diagnostics::fault("Geräteliste konnte nicht geladen werden", err);
             return;
         }
     }
@@ -519,7 +520,7 @@ pub fn start_if_paired(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         let link = app.state::<Link>();
         if let Err(err) = ensure_running(&app, &link).await {
-            eprintln!("DEVwerft: Mobile-Kopplung konnte nicht gestartet werden: {err}");
+            diagnostics::fault("Mobile-Kopplung konnte nicht gestartet werden", err);
         }
     });
 }

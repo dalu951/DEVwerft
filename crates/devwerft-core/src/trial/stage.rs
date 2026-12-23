@@ -130,15 +130,10 @@ impl Program {
             .and_then(|l| l.local_addr())
             .map_err(unusable)?
             .port();
-        let program = if cfg!(windows) && matches!(script.program.as_str(), "npm" | "pnpm" | "yarn")
-        {
-            format!("{}.cmd", script.program)
-        } else {
-            script.program.clone()
-        };
+        let found = crate::harness::resolve(&script.program);
         let mut command = sandbox::command(&Job {
-            program: &program,
-            args: &script.args,
+            program: &found.name,
+            args: &found.args(script.args.iter().cloned()),
             workdir: &place,
             harness: None,
             read_only: false,

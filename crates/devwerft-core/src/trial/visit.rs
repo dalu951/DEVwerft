@@ -87,6 +87,9 @@ pub fn visit(look: &Look<'_>, own: Option<&Path>, cancel: &AtomicBool) -> Visit 
     visit
 }
 
+/// Legt ein Bild unter diesem Namen ab. `None`, wenn das nicht ging.
+type Keep<'a> = dyn Fn(&mut Browser, String) -> Result<Option<String>, Broken> + 'a;
+
 /// `None`: Es gibt keinen Browser. Sonst die letzte Meldung.
 type Stopped = Option<String>;
 
@@ -161,7 +164,7 @@ fn start_page(
     url: &str,
     locale: &str,
     visit: &mut Visit,
-    keep: &dyn Fn(&mut Browser, String) -> Result<Option<String>, Broken>,
+    keep: &Keep<'_>,
 ) -> Result<bool, Stopped> {
     for (size, name) in [(COMPUTER, "start-computer.png"), (PHONE, "start-handy.png")] {
         match browser.open(url, size, locale) {

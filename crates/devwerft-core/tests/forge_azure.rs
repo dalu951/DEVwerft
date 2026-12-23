@@ -123,7 +123,7 @@ fn azure_pull_requests_mit_leerzeichen_im_namen() {
     );
     assert_eq!(
         http.request(0).url,
-        "https://dev.azure.com/werft/Werft%20Projekt/_apis/git/repositories/App%20Server/pullrequests?searchCriteria.status=active&$top=50&api-version=7.1"
+        "https://dev.azure.com/werft/Werft%20Projekt/_apis/git/repositories/App%20Server/pullrequests?searchCriteria.status=active&$top=100&api-version=7.1"
     );
 }
 
