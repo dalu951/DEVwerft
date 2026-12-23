@@ -7,13 +7,12 @@ use devwerft_core::ecc::{Readiness, Setup, SystemRunner};
 use devwerft_core::harness::{
     Answer, HarnessKind, SessionEvent, SessionProcess, SessionRequest, build_command_with,
 };
-use devwerft_core::history::{HistoryStore, SessionRecord, is_valid_id};
+use devwerft_core::history::{BudgetRule, HistoryStore, SessionRecord, is_valid_id};
 use tauri::ipc::Channel;
 use tauri::{Manager, State};
 
 use super::blocking;
 use super::history::{history_dir, meter, now, project_of, rule};
-use devwerft_core::history::BudgetRule;
 
 /// Laufende Agenten-Sitzungen, nach ID. Das Handy greift über
 /// [`super::link::SessionFeed`] auf dieselbe Liste zu, um zu antworten.

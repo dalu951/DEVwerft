@@ -213,6 +213,8 @@ fn save(store: &FlowStore, record: &FlowRecord) {
     }
 }
 
+// Jeder Parameter ist ein Feld des Aufrufs aus der Oberfläche.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub fn flow_start(
     app: AppHandle,

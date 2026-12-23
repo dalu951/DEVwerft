@@ -102,6 +102,7 @@ fn pick_harness(settings: &IdeaSettings) -> Result<HarnessKind, String> {
 
 /// Lässt einen Agenten im Hintergrund `prompt` im Projekt erledigen und
 /// liefert seine Schlussantwort. Meldet ihn solange als laufend an.
+#[allow(clippy::too_many_arguments)]
 fn run_agent(
     app: &AppHandle,
     repo: &Path,
