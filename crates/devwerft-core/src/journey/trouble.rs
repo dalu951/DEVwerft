@@ -36,6 +36,7 @@ impl From<FlowError> for Trouble {
     fn from(err: FlowError) -> Self {
         match err {
             FlowError::Cancelled => Trouble::Cancelled,
+            FlowError::Budget(message) => Trouble::Budget(message),
             FlowError::Agent(message) => classify(&message),
             other => Trouble::Failed(other.to_string()),
         }

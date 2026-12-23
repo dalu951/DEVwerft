@@ -30,6 +30,8 @@ For questions, experiments and small changes. You write, the agent answers and w
 - **Careful:** It edits files but runs no commands.
 - **Autonomous:** It also runs commands.
 
+In “Read only” and “Careful”, OpenCode changes nothing outside your project, whether you use version 1 or 2. In “Careful” it also leaves its own settings in the project alone. Plugins and MCP servers are the exception: they do not follow the autonomy level.
+
 With “Ask me questions”, Claude Code asks instead of silently giving up when something goes beyond that level. You answer in the session or on your [phone](09-handy.md). The other agents can't do this yet. Kimi Code always works autonomously and is therefore only available here.
 
 ## Parallel
@@ -40,4 +42,7 @@ Several agents work on different tasks at the same time. Each gets its own copy 
 
 - Sessions and runs keep going when you switch to another area. You find everything under “Recent sessions” and “Recent runs”.
 - Under **Models**, section “Usage”, you see cost and tokens by model, project and day. Only some agents report cost. These are the agent's estimates, not a bill. With a subscription they only show how much of your allowance you use.
-- There you also set a monthly budget, overall and per project. DEVwerft warns you before you reach it.
+- With “Edit budget” you set a monthly budget there, for all projects and for the open one, in dollars, in tokens or both. With a subscription or your own models, the token limit fits better.
+- Once a budget is used up, no agent starts by itself: no CI repair, no pull request review, no idea search and no further step in “My product”. A run in progress stops before its next step. Its changes so far stay on its branch.
+- When you start an agent yourself, DEVwerft asks first. “Start anyway” only covers that one task. It is not available from the phone.
+- A step that is already running is not interrupted, so the budget can be exceeded slightly. Codex and Gemini CLI only report tokens, so only the token limit applies to them. Kimi Code reports neither cost nor tokens, so the budget cannot count it.

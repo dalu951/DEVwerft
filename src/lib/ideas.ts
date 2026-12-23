@@ -2,6 +2,7 @@ import { labels, t, type MessageKey } from "#lib/i18n/index.svelte";
 // Ideen und nächste Schritte (ADR-0031). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/ideas und src-tauri/src/commands/ideas.rs.
 import { invoke } from "@tauri-apps/api/core";
+import { withBudget } from "#lib/budget.svelte";
 import type { HarnessKind } from "#lib/harness";
 
 export type IdeaKind = "next_step" | "improvement" | "quality";
@@ -51,7 +52,7 @@ export interface AdoptedOut {
 
 export const ideasApi = {
   list: (repo: string) => invoke<IdeasOut>("ideas_list", { repo }),
-  search: (repo: string) => invoke<boolean>("ideas_search", { repo }),
+  search: (repo: string) => withBudget(repo, (overBudget) => invoke<boolean>("ideas_search", { repo, overBudget })),
   setStatus: (repo: string, id: string, status: Exclude<IdeaStatus, "adopted">) =>
     invoke<void>("ideas_set_status", { repo, id, status }),
   adopt: (repo: string, id: string) => invoke<AdoptedOut>("ideas_adopt", { repo, id }),

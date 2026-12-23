@@ -18,6 +18,12 @@ pub struct BudgetConfig {
     pub warn_percent: u8,
     #[serde(default)]
     pub per_project_usd: BTreeMap<String, f64>,
+    /// Für Abos und lokale Modelle, bei denen Dollar nichts aussagen. Zählt
+    /// Ein- und Ausgabe zusammen (ADR-0049).
+    #[serde(default)]
+    pub monthly_tokens: Option<u64>,
+    #[serde(default)]
+    pub per_project_tokens: BTreeMap<String, u64>,
 }
 
 fn default_warn() -> u8 {
@@ -30,6 +36,8 @@ impl Default for BudgetConfig {
             monthly_usd: None,
             warn_percent: DEFAULT_WARN_PERCENT,
             per_project_usd: BTreeMap::new(),
+            monthly_tokens: None,
+            per_project_tokens: BTreeMap::new(),
         }
     }
 }
@@ -46,6 +54,11 @@ impl BudgetConfig {
         }
         for (project, &limit) in &self.per_project_usd {
             check_amount(&format!("Projektbudget ({project})"), limit)?;
+        }
+        if self.monthly_tokens == Some(0) || self.per_project_tokens.values().any(|&t| t == 0) {
+            return Err(HistoryError::Storage(
+                "Ein Token-Budget muss größer als null sein.".into(),
+            ));
         }
         Ok(())
     }

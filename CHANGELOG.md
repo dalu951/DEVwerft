@@ -11,11 +11,13 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Terminals nach dem Neustart:** was offen war, bietet DEVwerft wieder an, ohne etwas von selbst zu starten
 - **Regeln deines Repositorys:** Commits laufen durch die Hooks des Projekts, werden bei Bedarf signiert und legen große Dateien in Git LFS ab, auch wenn ein Agent oder der Autopilot sie macht
 - **Sicherheitsprüfung für alle gängigen Paketmanager:** liest auch pnpm, Yarn, Bun, uv, Poetry, Composer und Bundler und zeigt, was nicht geprüft werden konnte
+- **Budget, das wirklich bremst:** Ist das Monatsbudget aufgebraucht, startet von selbst kein Agent mehr, und bei jedem Start von Hand fragt DEVwerft nach. Neu sind Grenzen in Tokens für Abos und eigene Modelle und Grenzen je Projekt. PR-Prüfungen, CI-Reparaturen, Forschung und Modellvergleiche zählen jetzt mit.
 
 ### Behoben
 
 - **Mein Produkt:** Im ersten Durchlauf mit einem echten Modell fielen Schwächen auf. Kosten fortgesetzter Unterhaltungen zählten mehrfach, bei vielen Tests kamen die Fehler nicht beim Agenten an, und eine fehlende Anmeldung führte zu vergeblichen Anläufen statt zu einer Rückfrage.
 - **Vorbereitende Skripte:** Prüfungen führen jetzt auch `pretest` und `prebuild` eines Projekts aus. Vorher fehlten erzeugte Dateien, und fertige Teile galten als fehlerhaft.
+- **OpenCode 1 und 2:** „Nur lesen“ und „Vorsichtig“ ändern nichts mehr außerhalb des Projekts, auch nicht über Verweise oder Einstellungen, die ein fremdes Projekt mitbringt. OpenCode 2 nutzt immer das gewählte Modell, auch wenn sein eigener Hintergrunddienst schon läuft.
 - **Ruhe, wenn du anhältst:** Solange ein Produkt entsteht oder angehalten ist, sucht DEVwerft dort nicht mehr von selbst nach Ideen.
 - **Einrichtung:** Läufe im Hintergrund richten für die Ideensuche nichts mehr ein. Kann Claude Code nicht sagen, was schon da ist, fragt DEVwerft nach, statt die Grundausstattung doppelt zu installieren. Automatische Prüfungen des Agenten kommen nur noch mit deiner Zustimmung dazu.
 

@@ -10,6 +10,7 @@ use devwerft_core::evals::{
     EvalEvent, EvalPlan, EvalReport, EvalStore, HarnessEvalAgent, NodeTests, ReportInfo, TaskInfo,
     export_markdown, run, task_infos,
 };
+use devwerft_core::history::{Books, BudgetRule};
 use devwerft_core::models::{HarnessEnv, ModelStore};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
@@ -103,9 +104,15 @@ pub async fn evals_start(
     app: AppHandle,
     plan: EvalPlan,
     on_event: Channel<EvalEvent>,
+    over_budget: Option<bool>,
     evals: State<'_, Evals>,
 ) -> Result<String, String> {
     plan.validate().map_err(|e| e.to_string())?;
+    let rule = super::history::rule(over_budget);
+    if rule == BudgetRule::Strict {
+        // Übungsprojekte gehören zu keinem Projekt, es zählt das Budget für alles.
+        super::history::within_budget(&app, &PathBuf::new())?;
+    }
     let models = super::models::models_file(&app)?;
     let checked = plan.clone();
     let envs = blocking(move || -> Result<Vec<HarnessEnv>, String> {
@@ -145,6 +152,8 @@ pub async fn evals_start(
     let store = store(&app)?;
     let scratch = scratch_dir(&id);
     let handle = app.clone();
+    let labels: Vec<_> = plan.contenders.iter().map(|c| c.label.clone()).collect();
+    let books = app.state::<Arc<Books>>().inner().clone();
     std::thread::spawn(move || {
         struct RunGuard {
             app: AppHandle,
@@ -168,6 +177,16 @@ pub async fn evals_start(
                 super::sessions::ensure_ready(harness, workdir, false, || {})
             },
             timeout: RUN_TIMEOUT,
+            meter: Box::new(move |i, harness| {
+                books.meter(
+                    &PathBuf::new(),
+                    harness,
+                    labels.get(i).cloned(),
+                    "eval",
+                    rule,
+                )
+            }),
+            budget_stop: Mutex::default(),
         };
         let outcome = run(
             &plan,
@@ -185,7 +204,15 @@ pub async fn evals_start(
             if !report.results.is_empty() {
                 store.save(&report).map_err(|e| e.to_string())?;
             }
-            Ok(report)
+            match agent
+                .budget_stop
+                .lock()
+                .ok()
+                .and_then(|mut stop| stop.take())
+            {
+                Some(message) => Err(message),
+                None => Ok(report),
+            }
         });
         let _ = on_event.send(match outcome {
             Ok(report) => EvalEvent::Done { report },

@@ -1,7 +1,7 @@
 //! Verhaltenstests für Codex, Kimi Code, OpenCode und Gemini CLI (ADR-0017):
 //! Befehlsaufbau je Freiheitsstufe, Modell-Backends und das Lesen echter
 //! Ausgaben. Die Ausgaben unter `fixtures/streams` stammen aus echten Läufen
-//! der CLIs (Codex 0.179, Kimi Code 2.9, OpenCode 1.19, Gemini CLI 0.74)
+//! der CLIs (Codex 0.179, Kimi Code 2.9, OpenCode 1.19 und 2.6, Gemini CLI 0.74)
 //! gegen ein Test-Modell.
 
 use devwerft_core::harness::{
@@ -478,6 +478,61 @@ fn opencode_werkzeugfehler_und_fehlerereignisse() {
     assert!(matches!(
         &end[0],
         SessionEvent::Finished { success: false, summary, .. } if summary == "Invalid API key"
+    ));
+}
+
+#[test]
+fn opencode_2_ausgabe_wird_uebersetzt() {
+    let events = parse_and_finish(
+        StreamFormat::OpenCode,
+        include_str!("fixtures/streams/opencode2-erfolg.jsonl"),
+        true,
+    );
+    assert!(
+        matches!(&events[0], SessionEvent::Started { session_id, .. }
+        if session_id == "ses_d5d30df8dffeLjmMzBVDiONPjs")
+    );
+    assert!(events.contains(&SessionEvent::Tool {
+        name: "shell".into(),
+        detail: "ls".into()
+    }));
+    assert!(matches!(
+        events.last().unwrap(),
+        SessionEvent::Finished { success: true, summary, tokens: Some(t), .. }
+            if summary == "Fertig." && *t == Tokens { input: 20, output: 10 }
+    ));
+
+    let blocked = parse(
+        StreamFormat::OpenCode,
+        include_str!("fixtures/streams/opencode2-werkzeugfehler.jsonl"),
+    );
+    let tool = blocked
+        .iter()
+        .position(|e| matches!(e, SessionEvent::Tool { name, .. } if name == "write"))
+        .unwrap();
+    assert_eq!(blocked[tool + 1], SessionEvent::ToolFailed);
+}
+
+#[test]
+fn opencode_2_meldet_wiederholungen_nur_einmal() {
+    let events = parse(
+        StreamFormat::OpenCode,
+        include_str!("fixtures/streams/opencode2-wiederholung.jsonl"),
+    );
+    let notices: Vec<_> = events
+        .iter()
+        .filter(|e| matches!(e, SessionEvent::Notice { .. }))
+        .collect();
+    assert_eq!(notices.len(), 1);
+    assert!(matches!(notices[0], SessionEvent::Notice { message }
+        if message.starts_with("ECONNREFUSED")));
+
+    let mut parser = StreamParser::new(StreamFormat::OpenCode);
+    parser.line(r#"{"type":"error","sessionID":"ses_1","error":{"type":"provider.free-limit","message":"Free usage limit reached.","status":429}}"#);
+    assert!(matches!(
+        &parser.finish(true, Some(0), "")[0],
+        SessionEvent::Finished { success: false, summary, .. }
+            if summary == "Free usage limit reached."
     ));
 }
 
