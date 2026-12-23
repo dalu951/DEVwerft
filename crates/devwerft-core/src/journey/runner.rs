@@ -55,6 +55,7 @@ impl DirRunner for PatientRunner {
             workdir: dir,
             harness: None,
             read_only: false,
+            fenced: false,
             reads: &[],
         })
         .map_err(|err| start_error(program, &err))?;

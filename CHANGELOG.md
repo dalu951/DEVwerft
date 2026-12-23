@@ -6,7 +6,9 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Neue Funktionen
 
+- **Nachsteuern, während der Agent arbeitet:** In der freien Sitzung schreibst du weiter, während der Agent arbeitet. Nachrichten reihen sich ein, lassen sich umordnen und zurückholen und gehen danach von selbst los. Claude Code hört mit „Sofort sagen“ schon beim nächsten Arbeitsschritt zu. Bricht ein Lauf ab, geht nichts verloren.
 - **Im Browser ausprobiert:** Bevor „Mein Produkt“ fertig meldet, öffnet DEVwerft das Ergebnis in einem echten Browser, benutzt jede Funktion einmal und zeigt dir Bilder von vorher und nachher. Leere Seiten gelten nicht mehr als fertig.
+- **Für alle bedienbar:** „Mein Produkt“ misst im Browser, ob Schrift gut lesbar ist (hell und dunkel), ob alles auch ohne Maus geht und ob Knöpfe, Felder und Bilder Namen haben. Funde behebt der Agent in einem kleinen, eigenen Schritt. Geht dabei eine Funktion kaputt, wird der Versuch verworfen. Du siehst, was offen bleibt und was nur Menschen prüfen können.
 - **Bilder und Dateien anhängen:** In Sitzungen, „Feature bauen“ und „Mein Produkt“ fügst du Bildschirmfotos ein, ziehst Dateien hinein oder wählst sie aus. Jeder Agent bekommt sie so, wie er sie versteht. Kann ein Modell keine Bilder sehen, sagt DEVwerft das vor dem Start. Ins Projekt kommt davon nichts von selbst.
 - **KI-Antwort melden:** Schreibt ein Agent etwas Anstößiges oder Gefährliches, führt ein Knopf unter „Einrichtung“ zum passenden Formular
 - **Geprüfte Agentenversionen:** Die Einrichtung zeigt zu jedem Agenten, ob DEVwerft mit deiner Version geprüft ist. Die neuesten Versionen werden täglich getestet, damit Brüche auffallen, bevor du sie bemerkst.
@@ -18,10 +20,12 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Behoben
 
+- **Claude Code mit eigenem Modell:** In „Selbstständig“ laufen Tests, Installationen und Commits jetzt, statt wegzufallen und den Lauf scheitern zu lassen. Das gilt unter Linux mit vollem Schutz. Wo er fehlt, sagt DEVwerft vor dem Start, dass nur Dateien bearbeitet werden.
 - **Keine schwarzen Fenster unter Windows:** Agenten, Git und Prüfungen laufen unsichtbar im Hintergrund. Vorher konnte ein Konsolenfenster aufgehen, und wer es schloss, beendete den Agenten.
 - **Windows:** Git-Hooks laufen, bei Projekten mit Git LFS entsteht kein Ordner `dev/null` mehr, ein gespeichertes Design wird wieder als eigener Stand gesichert, wiederhergestellte Dateien behalten ihre Zeilenenden, und die Vertrauensprüfung zeigt, was sich geändert hat.
 - **Anhalten unter macOS:** beendet auch eine hängende Übertragung zum Git-Server.
 - **Vertrauensprüfung:** zeigt auch bei Verweisen ins Leere, wohin sie führen.
+- **Updates nicht mehr übersehen:** Der Hinweis auf eine neue Version bleibt unten in der Seitenleiste sichtbar. In kleinen Fenstern musste man bisher dorthin scrollen.
 - **Codex unter Ubuntu ab 24.04:** kann in abgeschotteten Projekten wieder Dateien ändern und Befehle ausführen.
 - **Qwen Code:** Scheitert ein Lauf, etwa an der Anmeldung, steht jetzt der Grund dabei.
 

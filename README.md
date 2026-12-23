@@ -60,13 +60,13 @@ Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anfo
 
 ## Enthaltene Bereiche
 
-- **Mein Produkt:** Von der Idee in eigenen Worten zum fertigen Produkt: DEVwerft plant, baut, prüft und pflegt von selbst, mit gesicherten Ständen für Code, Daten und Plan und einer einfachen Ansicht für Einsteiger. Am Ende benutzt es jede Funktion im echten Browser und zeigt dir Bilder davon.
+- **Mein Produkt:** Von der Idee in eigenen Worten zum fertigen Produkt: DEVwerft plant, baut, prüft und pflegt von selbst, mit gesicherten Ständen für Code, Daten und Plan und einer einfachen Ansicht für Einsteiger. Am Ende benutzt es jede Funktion im echten Browser und zeigt dir Bilder davon. Dabei misst es auch, ob alle Menschen es bedienen können, und bessert nach.
 - **Wartet auf dich:** Fragen, Freigaben, rote CI, geprüfte Pull Requests und Ergebnisse aus allen Projekten an einem Ort, mit Schlummern und Mitteilungen; auf Wunsch ein Hinweis ohne Inhalt aufs Handy über ntfy.
 - **Fremdenblick:** Vor dem Veröffentlichen nachsehen, ob Unbekannte oder ein zweiter Nutzer an die Daten kommen (Zeilenrechte bei Supabase, Adressen des eigenen Servers, Dateien mit Personendaten). Produkte aus den Bausteinen startet DEVwerft selbst und probiert sie mit zwei Testkonten aus. Offenes geht nur nach ausdrücklicher Bestätigung online.
 - **Bausteine „Daten“ und „Anmeldung“:** Web-Apps mit eigener SQLite-Datenbank und Konten, ohne Internet, ohne fremde Pakete und ohne Cloud-Konto startbar (Node.js ab 22.13); mit Anmeldung auch als Paket für den eigenen Server.
 - **Veröffentlichen per Klick:** Das fertige Produkt nach ausdrücklichem Okay online stellen, im eigenen Netlify-Konto, auf dem eigenen Webspace (SFTP) oder als Ordner zum Selbst-Hochladen; frühere Fassungen zurückholen und jederzeit offline nehmen.
 - **Projekt-Zentrale & Cockpit:** Mehrere Projekte verwalten, Projektwechsel, Startseite mit Git-Stand, Roadmap-Fortschritt, Ideen, laufenden Agenten, offenen PRs, CI-Status und Pflege-Hinweisen; Multi-Projekt-Überblick per Modal.
-- **Sitzungen, Forschung & Feature-Ablauf:** Geführte Abläufe (optional mit vorgeschalteter Implementierungsforschung → Plan → Branch → TDD → Review → Verify → PR), direkt aus einem Issue heraus, freie Sitzungen mit Live-Rückfragen, parallele Arbeitskopien sowie Budgets & CSV-Export.
+- **Sitzungen, Forschung & Feature-Ablauf:** Geführte Abläufe (optional mit vorgeschalteter Implementierungsforschung → Plan → Branch → TDD → Review → Verify → PR), direkt aus einem Issue heraus, freie Sitzungen mit Live-Rückfragen, Nachsteuern während der Agent arbeitet, parallele Arbeitskopien sowie Budgets & CSV-Export.
 - **Verlauf:** Alle Sitzungen und Abläufe im Volltext durchsuchen, Arbeit aus dem Terminal übernehmen, an einen anderen Agenten übergeben und Altes über einen Papierkorb aufräumen.
 - **Bilder & Dateien anhängen:** Bildschirmfotos einfügen, Dateien hineinziehen oder auswählen, in Sitzungen, Abläufen und „Mein Produkt“. Anhänge bleiben außerhalb des Projekts, und bei reinen Textmodellen kommt der Hinweis vor dem Start.
 - **Änderungen prüfen & Terminal:** Abschnittsweises Review von Agenten-Änderungen (Annehmen, Ablehnen mit Rückgängig, Zeilenkommentare als Agent-Rückmeldung) sowie eingebautes Terminal (PTY) mit erkannten Projektaufgaben und Dev-Server-Vorschau.
@@ -93,7 +93,7 @@ Tauri 2 · Rust-Kern · Svelte 5 mit SvelteKit 3 · libgit2 (git2) · iroh. Begr
 
 ## Lizenz
 
-[MIT](LICENSE)
+[MIT](LICENSE). Eingebettet ist [axe-core](https://github.com/dequelabs/axe-core) unter [MPL-2.0](crates/devwerft-core/src/trial/axe/LICENSE).
 
 ## Logo
 

@@ -56,6 +56,7 @@ impl Repo {
                 workdir: &root,
                 harness: None,
                 read_only: false,
+                fenced: false,
                 reads: &outside(&hook, &root),
             });
             let failed = |reason: String| GitError::Hook {

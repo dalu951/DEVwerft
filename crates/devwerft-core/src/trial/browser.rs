@@ -204,6 +204,16 @@ impl<'a> Browser<'a> {
         Ok(answer["result"]["value"].clone())
     }
 
+    /// Zeigt die Seite so, wie sie auf einem hellen oder dunklen Gerät aussieht.
+    pub fn dark(&mut self, dark: bool) -> Result<(), Broken> {
+        let value = if dark { "dark" } else { "light" };
+        self.call(
+            "Emulation.setEmulatedMedia",
+            json!({"features": [{"name": "prefers-color-scheme", "value": value}]}),
+        )
+        .map(drop)
+    }
+
     pub fn screenshot(&mut self) -> Result<Vec<u8>, Broken> {
         let answer = self.call("Page.captureScreenshot", json!({"format": "png"}))?;
         base64::engine::general_purpose::STANDARD

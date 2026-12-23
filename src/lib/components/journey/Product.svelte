@@ -4,6 +4,7 @@
   import Dialog from "#lib/components/Dialog.svelte";
   import NeedCard from "#lib/components/journey/NeedCard.svelte";
   import TrialCard from "#lib/components/journey/TrialCard.svelte";
+  import UsableCard from "#lib/components/journey/UsableCard.svelte";
   import PictureCard from "#lib/components/journey/PictureCard.svelte";
   import TravelDialog from "#lib/components/journey/TravelDialog.svelte";
   import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
@@ -218,6 +219,7 @@
   {#if j.trial || status.state === "idle"}
     <TrialCard report={j.trial} {path} ready={status.state === "idle" && !view!.running} onShow={() => act(() => journeyApi.show(path))} />
   {/if}
+  {#if j.trial && !j.trial.unseen && j.trial.pictures.length}<UsableCard usability={j.trial.usability ?? null} ready={status.state === "idle" && !view!.running} />{/if}
 
   {#if view!.steps.length}
     <div class="ui-card">

@@ -154,6 +154,7 @@ impl Computer {
             autonomy: Autonomy::Autonomous,
             resume: record.resume_id.clone(),
             ask: false,
+            steerable: false,
         })
         .unwrap();
         // Einmal übernommen, wird sie nicht noch einmal angeboten, auch nicht

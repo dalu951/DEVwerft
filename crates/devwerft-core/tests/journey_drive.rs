@@ -50,6 +50,8 @@ struct Script {
     parked: Vec<StuckTask>,
     build: VecDeque<Result<(), Trouble>>,
     inspect: VecDeque<Vec<Problem>>,
+    barriers: VecDeque<Vec<&'static str>>,
+    smooth: VecDeque<Result<(), Trouble>>,
     unchecked: Vec<String>,
     repair: VecDeque<Result<(), Trouble>>,
     plan: VecDeque<Result<usize, Trouble>>,
@@ -131,6 +133,16 @@ impl Crew for Script {
         self.calls.push("inspect".into());
         Ok(Inspection {
             problems: self.inspect.pop_front().unwrap_or_default(),
+            barriers: self
+                .barriers
+                .pop_front()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|name| FailedCheck {
+                    name: name.into(),
+                    ..FailedCheck::default()
+                })
+                .collect(),
             unchecked: self.unchecked.clone(),
             trial: None,
         })
@@ -139,6 +151,19 @@ impl Crew for Script {
         self.calls.push(format!("repair {}", problems[0].name));
         self.repair.pop_front().unwrap_or(Ok(()))?;
         Ok(self.commit("repariert"))
+    }
+    fn smooth(
+        &mut self,
+        _: &Journey,
+        barriers: &[FailedCheck],
+        hint: Option<&str>,
+    ) -> Result<Built, Trouble> {
+        let names: Vec<&str> = barriers.iter().map(|b| b.name.as_str()).collect();
+        let hint = hint.unwrap_or("-");
+        self.calls
+            .push(format!("smooth {} {hint}", names.join("+")));
+        self.smooth.pop_front().unwrap_or(Ok(()))?;
+        Ok(self.commit("bedienbar"))
     }
     fn polish(&mut self, _: &Journey) -> Result<usize, Trouble> {
         self.calls.push("polish".into());
@@ -417,6 +442,77 @@ fn unloesbare_schwachstelle_haelt_nicht_auf_wird_aber_genannt() {
     crew.inspect.clear();
     run_at(&mut j, &mut crew, NOW + 2 * CARE_EVERY);
     assert!(j.known.is_empty());
+}
+
+#[test]
+fn bedienbarkeit_kommt_erst_dran_wenn_alles_klappt() {
+    let mut j = journey(true);
+    let mut crew = Script {
+        inspect: [vec![Problem::blocking("Tests", "rot")], vec![]].into(),
+        barriers: [
+            vec!["Schrift", "Maus"],
+            vec!["Schrift", "Maus"],
+            vec!["Maus"],
+        ]
+        .into(),
+        smooth: [Err(Trouble::Failed("„Suchen“ stopped working.".into()))].into(),
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    let calls: Vec<&str> = crew.calls.iter().skip(4).map(String::as_str).collect();
+    assert_eq!(
+        calls,
+        [
+            "inspect",
+            "repair Tests",
+            "inspect",
+            "smooth Schrift+Maus -",
+            "inspect",
+            "smooth Maus „Suchen“ stopped working.",
+            "inspect",
+            "polish",
+        ]
+    );
+    assert_eq!((j.stage, &j.status), (Stage::Live, &Status::Idle));
+    assert!(j.hints.is_empty());
+}
+
+#[test]
+fn offene_huerden_halten_nicht_auf_und_kosten_nur_einmal() {
+    let mut j = journey(true);
+    let mut crew = Script {
+        barriers: vec![vec!["Schrift"]; 10].into(),
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    assert_eq!(crew.count("smooth"), 2);
+    assert_eq!((j.stage, &j.status), (Stage::Live, &Status::Idle));
+    assert!(kinds(&j).contains(&LogKind::OpenIssue));
+    run_at(&mut j, &mut crew, NOW + CARE_EVERY);
+    assert_eq!(
+        crew.count("smooth"),
+        2,
+        "die Pflege versucht es nicht täglich"
+    );
+    crew.barriers = [vec!["Schrift", "Neu"]].into();
+    run_at(&mut j, &mut crew, NOW + 2 * CARE_EVERY);
+    assert_eq!(
+        crew.calls.iter().filter(|c| *c == "smooth Neu -").count(),
+        1
+    );
+}
+
+#[test]
+fn nutzungsgrenze_verbraucht_keinen_versuch_an_der_bedienbarkeit() {
+    let mut j = journey(true);
+    let mut crew = Script {
+        barriers: vec![vec!["Schrift"]; 10].into(),
+        smooth: [Err(Trouble::Limit("voll".into()))].into(),
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    assert!(matches!(j.status, Status::Waiting { .. }));
+    assert_eq!(j.smoothings, 0);
 }
 
 #[test]
