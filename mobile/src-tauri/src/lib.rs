@@ -308,6 +308,20 @@ async fn companion_stop(session: u64, connection: State<'_, Connection>) -> Resu
         .map_err(|_| "Nicht verbunden.".to_string())
 }
 
+/// Schickt eine Anfrage (ADR-0078). Die Antwort kommt über `updates` unter
+/// derselben `id`.
+#[tauri::command]
+async fn companion_ask(
+    id: u64,
+    ask: serde_json::Value,
+    connection: State<'_, Connection>,
+) -> Result<(), String> {
+    sender(&connection)?
+        .send(ToDesktop::Ask { id, ask })
+        .await
+        .map_err(|_| "Nicht verbunden.".to_string())
+}
+
 /// Beantwortet eine Freigabe oder Frage eines Agenten auf dem Desktop
 /// (ADR-0026). Klappt es dort nicht, kommt eine Fehlermeldung über `updates`.
 #[tauri::command]
@@ -366,6 +380,7 @@ pub fn run() {
             companion_start,
             companion_stop,
             companion_answer,
+            companion_ask,
             companion_disconnect,
             companion_forget,
         ])

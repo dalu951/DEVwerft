@@ -18,8 +18,19 @@ Der Code gilt fünf Minuten und nur für ein Gerät. Ohne Kamera kopierst du den
 - Rückfragen beantworten und Freigaben erteilen
 - den Stand deiner Projekte ansehen
 - Aufgaben starten und anhalten, wenn du die Fernsteuerung am Rechner erlaubt hast
+- ganze Unterhaltungen lesen und dem Agenten weiterschreiben, wenn du beides freigibst
 
 Dein Rechner muss dafür eingeschaltet sein und DEVwerft muss laufen.
+
+## Weiterschreiben
+
+1. Öffne auf dem Rechner **Handy** und schalte unter „Sicherheit & Verbindung“ die Punkte „Fernsteuerung vom gekoppelten Handy erlauben“, „Verlauf am Handy zeigen“ und „Nachrichten vom Handy annehmen“ ein. Klicke auf „Speichern“.
+2. Tippe auf dem Handy auf eine Sitzung. Frühere findest du unter „Projekte“ mit „Verlauf“.
+3. Schreib unten deine Nachricht und tippe auf „Senden“.
+
+Arbeitet der Agent noch, wartet deine Nachricht, bis er fertig ist. So lange kannst du sie zurückziehen. Vom Handy aus arbeitet der Agent immer in der Stufe „Vorsichtig“, auch wenn die Sitzung am Rechner mehr darf. Kimi Code kennt diese Stufe nicht, seine Sitzungen setzt du nur am Rechner fort.
+
+Was du am Handy schreibst, steht auch am Rechner im Verlauf. Dort machst du einfach weiter. Das Handy speichert keine Unterhaltungen.
 
 ## Bescheid bekommen, wenn etwas wartet
 
@@ -35,5 +46,5 @@ Auf dem Handy steht nur „Etwas wartet auf dich.“, nie ein Projekt oder Auftr
 ## Sicherheit
 
 - Die Verbindung ist verschlüsselt und geht wenn möglich direkt zu deinem Rechner. Klappt das nicht, leitet ein Vermittlungsserver des Projekts iroh die verschlüsselten Daten weiter. Mitlesen kann er nicht. Du kannst auch einen eigenen eintragen.
-- Die Fernsteuerung ist aus, bis du sie einschaltest.
+- Fernsteuerung, Verlauf und Nachrichten sind aus, bis du sie einschaltest. Du kannst jeden Punkt jederzeit wieder ausschalten, das gilt sofort.
 - Handy verloren? Klicke am Rechner auf „Entfernen“. Das Gerät ist sofort getrennt.

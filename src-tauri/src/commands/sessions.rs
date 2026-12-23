@@ -12,13 +12,13 @@ use devwerft_core::harness::{
 };
 use devwerft_core::history::{
     BudgetRule, HistoryError, HistoryStore, ItemRef, Kind, Meter, Queued, SessionRecord,
-    is_valid_id,
+    is_valid_id, message_id,
 };
 use devwerft_core::inbox::Place;
 use devwerft_core::models::ModelStore;
 use devwerft_core::trust;
 use tauri::ipc::Channel;
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 
 use super::blocking;
 use super::history::{history_dir, meter, now, project_of, rule};
@@ -150,6 +150,11 @@ impl Sessions {
             .unwrap_or_default()
     }
 
+    /// Die Sitzung mit dieser Verlaufs-ID, falls sie gerade läuft.
+    pub(super) fn live(&self, history_id: &str) -> Option<SharedLive> {
+        self.live.lock().ok()?.get(history_id).cloned()
+    }
+
     /// Sagt einem laufenden Agenten etwas (ADR-0070).
     pub(super) fn say(&self, process: u64, id: &str, text: &str) -> Result<(), String> {
         let running = self.running.lock().map_err(|e| e.to_string())?;
@@ -270,13 +275,14 @@ pub async fn session_start(
                 over: false,
             };
             live.checkpoint(checkpoint);
+            let mut map = sessions.live.lock().map_err(|e| e.to_string())?;
+            // Während der Vorbereitung kann das Handy weitergemacht haben.
+            if map.contains_key(hid) {
+                return Err("Diese Sitzung läuft schon.".into());
+            }
             save(&store, &live.record);
             let live = Arc::new(Mutex::new(live));
-            sessions
-                .live
-                .lock()
-                .map_err(|e| e.to_string())?
-                .insert(hid.clone(), Arc::clone(&live));
+            map.insert(hid.clone(), Arc::clone(&live));
             Out::Live(live)
         }
         None => Out::Plain(on_event),
@@ -333,7 +339,11 @@ fn prepare(
         std::path::Path::new(&request.workdir),
     ));
     request.attachments = super::attachments::resolve(app, request.harness, attachments)?;
-    let command = build_command_with(&request, &env).map_err(|err| err.to_string())?;
+    // In einer Arbeitskopie: eigener Port. Verlauf und Anzeige behalten den
+    // Auftrag, wie der Mensch ihn geschrieben hat (ADR-0076).
+    let mut told = request.clone();
+    super::parallel::brief(app, &mut told, &mut env);
+    let command = build_command_with(&told, &env).map_err(|err| err.to_string())?;
     Ok(Turn {
         request,
         command,
@@ -440,7 +450,13 @@ fn run(
             After::Over(history) => handle.state::<Sessions>().end(&history),
             After::Next(live) => {
                 // Hier läuft noch der Leser des alten Prozesses.
-                tauri::async_runtime::spawn(next_turn(handle.clone(), live, BudgetRule::Strict));
+                let next = feed.next_id();
+                tauri::async_runtime::spawn(next_turn(
+                    handle.clone(),
+                    next,
+                    live,
+                    BudgetRule::Strict,
+                ));
             }
         }
     })
@@ -529,13 +545,13 @@ fn pass_on(
 
 /// Startet die vorderste Nachricht der Warteschlange als nächsten Auftrag.
 /// Startet der Agent nicht, wartet sie wieder, und der Grund steht im Verlauf.
-async fn next_turn(app: tauri::AppHandle, shared: SharedLive, rule: BudgetRule) {
+/// `id` ist die Nummer des neuen Laufs.
+async fn next_turn(app: tauri::AppHandle, id: u64, shared: SharedLive, rule: BudgetRule) {
     let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
     let store = match history_dir(&app) {
         Ok(dir) => HistoryStore::new(&dir),
         Err(err) => return diagnostics::fault("Verlauf nicht gefunden", err),
     };
-    let id = feed.next_id();
     let (item, mut request, told, hooks, attachments, history) = {
         let mut live = shared.lock().unwrap_or_else(|e| e.into_inner());
         let history = live.record.id.clone();
@@ -567,9 +583,13 @@ async fn next_turn(app: tauri::AppHandle, shared: SharedLive, rule: BudgetRule) 
             harness: live.record.harness,
             workdir: live.record.project.clone(),
             task: item.text.clone(),
-            autonomy: live.setup.autonomy,
+            autonomy: if item.from_phone {
+                Autonomy::Careful
+            } else {
+                live.setup.autonomy
+            },
             resume: live.record.resume_id.clone(),
-            ask: live.setup.ask,
+            ask: live.setup.ask || item.from_phone,
             steerable: true,
             attachments: Default::default(),
         };
@@ -680,7 +700,8 @@ pub async fn session_queue_send(
         map.insert(history_id, Arc::clone(&live));
         live
     };
-    next_turn(app.clone(), live, rule(over_budget)).await;
+    let id = app.state::<Arc<super::link::SessionFeed>>().next_id();
+    next_turn(app.clone(), id, live, rule(over_budget)).await;
     Ok(())
 }
 
@@ -756,121 +777,137 @@ pub fn session_stop(
     Ok(())
 }
 
-/// Startet eine Sitzung ohne Desktop-Kanal (für den Mobile-Begleiter).
-/// Validiert synchron und führt Vorbereitung und Prozessstart in einem Thread aus.
-pub(crate) fn start_headless(
-    app: tauri::AppHandle,
-    request: SessionRequest,
+/// Das Handy hat eine Sitzung begonnen oder fortgesetzt. Wer sie am Rechner
+/// offen hat, hängt sich daran an.
+const FROM_PHONE: &str = "session-from-phone";
+
+#[derive(Clone, serde::Serialize)]
+struct FromPhone {
+    project: std::path::PathBuf,
+    id: String,
+}
+
+/// Was sich gleich sagen lässt, erfährt das Handy als Antwort und nicht erst aus
+/// einem gescheiterten Lauf. Nachfragen kann dort niemand, deshalb gilt das
+/// Budget streng.
+fn phone_may_start(
+    app: &tauri::AppHandle,
+    harness: HarnessKind,
+    workdir: &Path,
+) -> Result<(), String> {
+    phone_may_use(harness)?;
+    if !workdir.is_dir() {
+        return Err("Der Projektordner existiert nicht mehr.".into());
+    }
+    super::history::within_budget(app, workdir)?;
+    trust::check(workdir).map_err(|e| e.to_string())
+}
+
+fn phone_may_use(harness: HarnessKind) -> Result<(), String> {
+    if harness.supports(Autonomy::Careful) {
+        return Ok(());
+    }
+    Err(format!(
+        "{} kennt keine vorsichtige Stufe. Vom Handy aus geht das deshalb nicht.",
+        harness.label()
+    ))
+}
+
+/// Beginnt vom Handy aus eine neue Unterhaltung und nennt die Nummer des Laufs.
+/// Sie steht im Verlauf wie jede andere (ADR-0078).
+pub(crate) fn start_from_phone(
+    app: &tauri::AppHandle,
+    harness: HarnessKind,
+    project: &Path,
+    task: &str,
 ) -> Result<u64, String> {
-    // Vom Handy aus kann niemand nachfragen, deshalb gilt das Budget streng.
-    let mut meter = meter(
-        &app,
-        &request.workdir,
-        request.harness,
-        "session",
-        BudgetRule::Strict,
-    );
-    meter.allow().map_err(|stop| stop.to_string())?;
-    let mut env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
-    env.set.extend(super::mcp::session_secrets(
-        &app,
-        request.harness,
-        std::path::Path::new(&request.workdir),
-    ));
-    let command = build_command_with(&request, &env).map_err(|err| err.to_string())?;
-    let harness = request.harness;
-    let workdir = request.workdir.clone();
-    let task = request.task.clone();
+    phone_may_start(app, harness, project)?;
+    let mut record = SessionRecord::new(&message_id(), project.to_path_buf(), harness, now());
+    record.model = super::models::model_name(app, harness);
+    record
+        .enqueue_from_phone(&message_id(), task)
+        .map_err(|e| e.to_string())?;
+    let sessions = app.state::<Sessions>();
+    let mut map = sessions.live.lock().map_err(|e| e.to_string())?;
+    go_from_phone(app, &mut map, record)
+}
 
-    let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
-    let id = feed.next_id();
-    let agents = app.state::<Arc<super::projects::Agents>>().inner().clone();
-    let key = format!("session-{id}");
-    let project_dir = project_of(&workdir);
-
-    feed.started(
-        id,
-        &task,
-        super::link::FeedJob {
-            project: project_dir.clone(),
-            place: Place::Session,
-            record: None,
-            part: false,
-        },
-    );
-    agents.started(key.clone(), "session", project_dir, &task);
-
-    std::thread::spawn(move || {
-        let ready = ensure_ready(harness, &workdir, false, || {
-            feed.publish(
-                id,
-                &SessionEvent::Notice {
-                    message: "Der Agent wird vorbereitet …".into(),
-                },
-            );
-        });
-        if let Err(message) = ready {
-            agents.finished(&key);
-            feed.publish(
-                id,
-                &SessionEvent::Finished {
-                    success: false,
-                    summary: message,
-                    session_id: None,
-                    cost_usd: None,
-                    tokens: None,
-                },
-            );
-            return;
-        }
-        let feed_ev = Arc::clone(&feed);
-        let agents_ev = Arc::clone(&agents);
-        let key_ev = key.clone();
-        let started = SessionProcess::start_command(&command, move |event| {
-            feed_ev.publish(id, &event);
-            if let SessionEvent::Started { model: Some(m), .. } = &event {
-                meter.uses(m);
-            }
-            if let SessionEvent::Finished {
-                cost_usd, tokens, ..
-            } = &event
-            {
-                agents_ev.finished(&key_ev);
-                meter.add(*cost_usd, *tokens);
-                meter.finish();
-            }
-        });
-        match started {
-            Ok(process) => {
-                let sessions = app.state::<Sessions>();
-                if let Ok(mut running) = sessions.running.lock() {
-                    running.retain(|_, p| p.is_running());
-                    running.insert(id, process);
+/// Schickt eine Nachricht in eine bestehende Unterhaltung. Arbeitet der Agent
+/// noch, wartet sie, sonst geht es gleich weiter. Ohne `text` geht es mit dem
+/// weiter, was schon wartet.
+pub(crate) fn follow_from_phone(
+    app: &tauri::AppHandle,
+    history_id: &str,
+    text: Option<&str>,
+) -> Result<(), String> {
+    let store = HistoryStore::new(&history_dir(app)?);
+    let sessions = app.state::<Sessions>();
+    // Ein Lauf, der eben endet, gibt die Sitzung gleich frei.
+    for _ in 0..40 {
+        let mut map = sessions.live.lock().map_err(|e| e.to_string())?;
+        let Some(live) = map.get(history_id) else {
+            let mut record = store.load(history_id).map_err(|e| e.to_string())?;
+            phone_may_start(app, record.harness, &record.project)?;
+            match text {
+                Some(_) if record.resume_id.is_none() && record.queue.is_empty() => {
+                    return Err("Der Agent kann diese Unterhaltung nicht fortsetzen.".into());
                 }
+                Some(text) => record
+                    .enqueue_from_phone(&message_id(), text)
+                    .map_err(|e| e.to_string())?,
+                None if record.queue.is_empty() => return Err("Es wartet nichts mehr.".into()),
+                None => {}
             }
-            Err(err) => {
-                agents.finished(&key);
-                let message = match err.kind() {
-                    std::io::ErrorKind::NotFound => format!(
-                        "{} ist nicht installiert oder nicht im PATH.",
-                        harness.label()
-                    ),
-                    _ => format!("Der Agent konnte nicht gestartet werden: {err}"),
-                };
-                feed.publish(
-                    id,
-                    &SessionEvent::Finished {
-                        success: false,
-                        summary: message,
-                        session_id: None,
-                        cost_usd: None,
-                        tokens: None,
-                    },
-                );
+            return go_from_phone(app, &mut map, record).map(|_| ());
+        };
+        let mut live = live.lock().map_err(|e| e.to_string())?;
+        if !live.over {
+            if let Some(text) = text {
+                phone_may_use(live.record.harness)?;
+                live.record
+                    .enqueue_from_phone(&message_id(), text)
+                    .map_err(|e| e.to_string())?;
+                store.save(&live.record).map_err(|e| e.to_string())?;
+                live.tell_queue();
             }
+            return Ok(());
         }
-    });
+        drop(live);
+        drop(map);
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    Err("Die Sitzung wird gerade beendet. Versuch es gleich noch einmal.".into())
+}
 
+/// Startet mit der vordersten Nachricht, ohne dass am Rechner jemand zusieht.
+fn go_from_phone(
+    app: &tauri::AppHandle,
+    map: &mut HashMap<String, SharedLive>,
+    record: SessionRecord,
+) -> Result<u64, String> {
+    HistoryStore::new(&history_dir(app)?)
+        .save(&record)
+        .map_err(|e| e.to_string())?;
+    let told = FromPhone {
+        project: record.project.clone(),
+        id: record.id.clone(),
+    };
+    let live = Arc::new(Mutex::new(Live {
+        record,
+        channel: Channel::new(|_| Ok(())),
+        process: 0,
+        setup: TurnSetup {
+            autonomy: Autonomy::Careful,
+            ask: true,
+            hooks: false,
+        },
+        goes_on: false,
+        over: false,
+    }));
+    map.insert(told.id.clone(), Arc::clone(&live));
+    let id = app.state::<Arc<super::link::SessionFeed>>().next_id();
+    tauri::async_runtime::spawn(next_turn(app.clone(), id, live, BudgetRule::Strict));
+    let _ = app.emit(FROM_PHONE, told);
     Ok(id)
 }
 

@@ -44,8 +44,9 @@
 - **Folgen und Grenzen:**
   - Nicht enthalten sind ignorierte Dateien, eigene Repositories und Submodule im Projekt sowie lose
     Dateien über 100 MB. Eine Datenbank außerhalb des Projekts geht auch nicht mit zurück.
-  - Gibt es nur in Git-Projekten und nur in der freien Sitzung am Rechner. Aufträge vom Handy, in
-    „Parallel“ und „Feature bauen“ haben keine Stände, mit „Sofort sagen“ Gesagtes hat keinen eigenen.
+  - Gibt es nur in Git-Projekten und nur in der freien Sitzung, seit ADR-0078 auch für Aufträge
+    vom Handy. „Parallel“ und „Feature bauen“ haben keine Stände, mit „Sofort sagen“ Gesagtes hat
+    keinen eigenen.
   - Ist eine Datei teilweise bereitgestellt, bleibt die bereitgestellte Fassung stehen.
   - Von den Rechten einer Datei kommt nur zurück, ob sie ausführbar ist.
   - Die Stände sind nicht verschlüsselt und belegen beim ersten Mal so viel Platz wie das Projekt,

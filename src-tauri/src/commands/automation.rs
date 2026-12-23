@@ -16,6 +16,7 @@ use devwerft_core::automation::{
     Trigger,
 };
 use devwerft_core::care::PackageGate;
+use devwerft_core::copies::SetupRun;
 use devwerft_core::diagnostics;
 use devwerft_core::flow::{FlowError, HarnessAgent, Spent, SystemChecker};
 use devwerft_core::forge::{Forge, PoliteClient, UreqClient, client_for};
@@ -31,6 +32,7 @@ use super::blocking;
 use super::care::remote_account;
 use super::ciwatch::{CiReport, CiWatch};
 use super::history::{meter, rule, within_budget};
+use super::parallel::Setups;
 use super::projects::Agents;
 use super::sessions::{already_ready, ensure_ready};
 
@@ -381,15 +383,19 @@ impl Shift {
         autonomy: Autonomy,
         cancel: &Arc<AtomicBool>,
         rule: BudgetRule,
+        port: Option<u16>,
     ) -> Result<HarnessAgent, FlowError> {
         let draft = &self.automation.draft;
         let meter = meter(&self.app, &draft.project, draft.harness, "automation", rule);
         meter
             .allow()
             .map_err(|stop| FlowError::Budget(stop.to_string()))?;
-        let env = super::models::session_env(&self.app, draft.harness)
+        let mut env = super::models::session_env(&self.app, draft.harness)
             .map_err(FlowError::Agent)?
             .unwrap_or_default();
+        if let Some(port) = port {
+            env.put("PORT", &port.to_string());
+        }
         self.app.state::<Arc<Agents>>().started(
             agent_key(&self.run),
             "automation",
@@ -401,6 +407,20 @@ impl Shift {
             HarnessAgent::new(draft.harness, autonomy, workdir, Arc::clone(cancel), meter)
                 .with_env(env),
         )
+    }
+
+    /// Solange die Einrichtung läuft, bleibt die Kopie für alles andere gesperrt.
+    fn set_up(&self, desk: &Desk<'_>, cancel: &Arc<AtomicBool>) -> Result<(), FlowError> {
+        let setups = self.app.state::<Setups>();
+        let _busy = setups
+            .begin_with(&desk.path, Arc::clone(cancel))
+            .ok_or_else(|| {
+                FlowError::Workspace("Diese Arbeitskopie wird gerade eingerichtet.".into())
+            })?;
+        desk.set_up(&SetupRun {
+            limit: super::checks::limit(&self.app),
+            cancel,
+        })
     }
 
     fn job(
@@ -420,7 +440,7 @@ impl Shift {
             already_ready(draft.harness, project).map_err(FlowError::Agent)?;
         }
         if self.run.cause == Cause::Trial || draft.autonomy == Autonomy::ReadOnly {
-            let mut agent = self.agent(project, Autonomy::ReadOnly, cancel, rule)?;
+            let mut agent = self.agent(project, Autonomy::ReadOnly, cancel, rule, None)?;
             let result = read(&mut agent, prompt, cancel);
             spent.clone_from(agent.spent());
             self.outcome = result?;
@@ -430,14 +450,19 @@ impl Shift {
 
         let workspace = |e: &dyn std::fmt::Display| FlowError::Workspace(e.to_string());
         let repo = Repo::open(project).map_err(|e| workspace(&e))?;
-        let root = repo.main_root().map_err(|e| workspace(&e))?;
-        let base = super::parallel::worktree_base(&self.app, &root).map_err(|e| workspace(&e))?;
-        let mut desk = Desk::open(&repo, &base, &draft.name, draft.harness.program())
+        let copies = super::parallel::copies(&self.app).map_err(FlowError::Workspace)?;
+        let agent_name = draft.harness.program();
+        let mut desk = Desk::open(&copies, &repo, &draft.name, agent_name, self.run.cause)
             .map_err(|e| workspace(&e))?;
         let result = (|| {
-            ensure_ready(draft.harness, &desk.path, false, || {}).map_err(FlowError::Agent)?;
+            let ready = self.set_up(&desk, cancel).and_then(|()| {
+                ensure_ready(draft.harness, &desk.path, false, || {}).map_err(FlowError::Agent)
+            });
+            // Auch nach einem Fehler: Reste der Einrichtung sind keine Arbeit.
             desk.settle().map_err(|e| workspace(&e))?;
-            let mut agent = self.agent(&desk.path, draft.autonomy, cancel, rule)?;
+            ready?;
+            let prompt = desk.brief(prompt);
+            let mut agent = self.agent(&desk.path, draft.autonomy, cancel, rule, desk.port())?;
             let http = UreqClient::default();
             let checker =
                 SystemChecker::new(&desk.path, super::checks::runner(&self.app, cancel)).guarded(

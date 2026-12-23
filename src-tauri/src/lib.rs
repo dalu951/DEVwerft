@@ -41,6 +41,7 @@ pub fn run() {
         .manage(updates::Updates::default())
         .manage(terminal::Terminals::default())
         .manage(automation::Automations::default())
+        .manage(parallel::Setups::default())
         .manage(autopilot::Autopilot::default())
         .manage(backup::Backups::default())
         .manage(security_watch::SecurityWatch::default())
@@ -138,6 +139,13 @@ pub fn run() {
             parallel::parallel_create,
             parallel::parallel_merge,
             parallel::parallel_remove,
+            parallel::parallel_purge,
+            parallel::parallel_options,
+            parallel::parallel_save_settings,
+            parallel::parallel_setup,
+            parallel::parallel_setup_stop,
+            parallel::parallel_space,
+            parallel::parallel_slim,
             sessions::session_answer,
             sessions::session_attach,
             sessions::session_queue_send,

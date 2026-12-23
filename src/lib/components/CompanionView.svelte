@@ -1,7 +1,7 @@
 <script lang="ts">
   import { i18n, t } from "#lib/i18n/index.svelte";
   import { onDestroy } from "svelte";
-  import { link, type LinkStatus, type PairingInfo } from "#lib/link";
+  import { link, type LinkSettings, type LinkStatus, type PairingInfo } from "#lib/link";
 
   let status = $state<LinkStatus | null>(null);
   let pairing = $state<PairingInfo | null>(null);
@@ -10,8 +10,7 @@
   let notice = $state<string | null>(null);
   let busy = $state(false);
   let copied = $state(false);
-  let remoteControl = $state(false);
-  let relayUrl = $state("");
+  let settings = $state<LinkSettings>({ remote_control: false, history: false, follow_up: false, relay_url: "" });
   let settingsLoaded = $state(false);
   let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -31,8 +30,7 @@
     const before = status?.devices.length ?? 0;
     status = await link.status();
     if (!settingsLoaded) {
-      remoteControl = status.remote_control;
-      relayUrl = status.relay_url ?? "";
+      settings = { ...status.settings };
       settingsLoaded = true;
     }
     // Neues Gerät gekoppelt: QR-Code schließen.
@@ -47,9 +45,8 @@
     event.preventDefault();
     run(async () => {
       notice = null;
-      status = await link.saveSettings(remoteControl, relayUrl);
-      remoteControl = status.remote_control;
-      relayUrl = status.relay_url ?? "";
+      status = await link.saveSettings(settings);
+      settings = { ...status.settings };
       notice = t("companion.settingsSaved");
     });
   }
@@ -170,10 +167,30 @@
 <h2>{t("companion.settingsTitle")}</h2>
 <form class="card settings" onsubmit={saveSettings}>
   <label class="toggle">
-    <input type="checkbox" bind:checked={remoteControl} disabled={busy} />
+    <input type="checkbox" bind:checked={settings.remote_control} disabled={busy} />
     <span>
       <strong>{t("companion.remoteToggle")}</strong>
       <span class="muted small">{t("companion.remoteWarning")}</span>
+    </span>
+  </label>
+
+  <label class="toggle">
+    <input type="checkbox" bind:checked={settings.history} disabled={busy} />
+    <span>
+      <strong>{t("companion.historyToggle")}</strong>
+      <span class="muted small">{t("companion.historyHint")}</span>
+    </span>
+  </label>
+
+  <label class="toggle">
+    <input
+      type="checkbox"
+      bind:checked={settings.follow_up}
+      disabled={busy || !settings.remote_control || !settings.history}
+    />
+    <span>
+      <strong>{t("companion.followToggle")}</strong>
+      <span class="muted small">{t("companion.followHint")}</span>
     </span>
   </label>
 
@@ -181,7 +198,7 @@
     <span>{t("companion.relayLabel")}</span>
     <input
       type="url"
-      bind:value={relayUrl}
+      bind:value={settings.relay_url}
       placeholder={t("companion.relayPlaceholder")}
       disabled={busy}
     />

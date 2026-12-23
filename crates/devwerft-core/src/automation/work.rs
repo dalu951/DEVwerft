@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use super::brief::follow_up;
 use super::{Cause, CheckNote, Outcome};
 use crate::care::scan_secrets;
+use crate::copies::{Copies, CopyError, SetupRun};
 use crate::flow::{Agent, AgentStep, Check, CheckOutcome, Checker, FlowError, Phase};
 use crate::git::{GitError, Repo};
 
@@ -74,27 +75,83 @@ pub fn read(
 
 /// Die Arbeitskopie eines Laufs, der ändern darf.
 pub struct Desk<'a> {
+    copies: &'a Copies,
     repo: &'a Repo,
     name: String,
     pub path: PathBuf,
     /// Was schon vor dem Agenten offen war, z. B. aus der Einrichtung.
     before: BTreeSet<String>,
+    needs_setup: bool,
 }
 
 impl<'a> Desk<'a> {
+    /// Nach Zeitplan ist die Kopie so ausgestattet, wie es für parallele Agenten
+    /// eingestellt ist (ADR-0076). Nach einem Ereignis schreiben Fremde mit:
+    /// Dann kommen keine Geheimdateien mit und es läuft keine Einrichtung.
     pub fn open(
+        copies: &'a Copies,
         repo: &'a Repo,
-        base_dir: &Path,
         title: &str,
         agent: &str,
-    ) -> Result<Self, GitError> {
-        let worktree = repo.add_worktree(base_dir, title, agent)?;
+        cause: Cause,
+    ) -> Result<Self, CopyError> {
+        let equipped = cause == Cause::Schedule;
+        let copy = if equipped {
+            copies.create(repo, title, agent, None)?.copy
+        } else {
+            copies.create_bare(repo, title, agent)?
+        };
         Ok(Self {
+            copies,
             repo,
-            name: worktree.name,
-            path: worktree.path,
+            name: copy.worktree.name,
+            path: copy.worktree.path,
             before: BTreeSet::new(),
+            needs_setup: equipped && copy.needs_setup,
         })
+    }
+
+    /// Richtet die Kopie ein, falls das für das Projekt eingestellt ist. Ohne
+    /// Einrichtung würde der Agent nur Geld verbrauchen, deshalb endet der Lauf
+    /// hier, wenn sie scheitert.
+    pub fn set_up(&self, run: &SetupRun<'_>) -> Result<(), FlowError> {
+        if !self.needs_setup {
+            return Ok(());
+        }
+        let report = self
+            .copies
+            .set_up(self.repo, &self.name, run)
+            .map_err(|err| match err {
+                CopyError::Untrusted(why) => FlowError::Untrusted(why.to_string()),
+                err => FlowError::Workspace(err.to_string()),
+            })?;
+        if report.success {
+            return Ok(());
+        }
+        if report.cancelled {
+            return Err(FlowError::Cancelled);
+        }
+        let command = report.failed.unwrap_or_default();
+        let reason = if report.timed_out {
+            "Die Einrichtung der Arbeitskopie dauerte zu lange"
+        } else {
+            "Die Einrichtung der Arbeitskopie ist gescheitert"
+        };
+        let text = format!("{reason}: {command}\n\n{}", report.output);
+        Err(FlowError::Workspace(text.trim_end().to_string()))
+    }
+
+    /// Eigener Port der Kopie.
+    pub fn port(&self) -> Option<u16> {
+        self.copies.port(&self.path)
+    }
+
+    /// Der Auftrag samt dem, was der Agent über seine Kopie wissen muss.
+    pub fn brief(&self, prompt: String) -> String {
+        match self.copies.note(&self.path) {
+            Some(note) => format!("{prompt}\n\n{note}"),
+            None => prompt,
+        }
     }
 
     /// Alles, was jetzt schon anders ist, stammt nicht vom Agenten.
@@ -132,7 +189,7 @@ impl<'a> Desk<'a> {
     pub fn close(self) -> (Option<String>, Vec<String>) {
         match self.changed() {
             Ok(files) if files.is_empty() => {
-                if let Err(err) = self.repo.remove_worktree(&self.name, true) {
+                if let Err(err) = self.copies.remove(self.repo, &self.name, None) {
                     crate::diagnostics::fault("Leere Arbeitskopie nicht entfernt", err);
                 }
                 (None, files)

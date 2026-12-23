@@ -30,7 +30,7 @@ pub use finish::{Finished, Stopped, finish};
 pub(crate) use finish::{GRACE, finish_gently};
 pub use launch::{Fence, Job, Sandbox, command, configure, fence, replaces_own_sandbox};
 pub use policy::{Access, Policy, PolicyInput};
-pub(crate) use policy::{is_broad, project_of};
+pub(crate) use policy::{is_broad, is_secret_place, project_of};
 pub use settings::{ExtraFolder, ProjectSandbox, SandboxError, SandboxStore};
 #[cfg(windows)]
 pub(crate) use tree::kill_tree;

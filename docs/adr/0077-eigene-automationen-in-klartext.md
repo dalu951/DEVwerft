@@ -1,6 +1,6 @@
 # ADR-0077: Eigene Automationen in Klartext
 
-- **Status:** angenommen (2026-12-23), ergänzt ADR-0010, ADR-0046, ADR-0049, ADR-0051 und ADR-0062
+- **Status:** angenommen (2026-12-23), ergänzt ADR-0010, ADR-0046, ADR-0049, ADR-0051, ADR-0062 und ADR-0076
 - **Kontext:** Autopilot und Wächter erledigen feste Aufgaben. Wer jeden Morgen einen Bericht oder
   einen ersten Blick auf neue Issues will, musste daran denken und selbst eine Sitzung öffnen. Einen
   Server, der Ereignisse annimmt, betreibt das Projekt nicht und will es auch nicht.
@@ -23,6 +23,11 @@
   - **Änderungen nur in einer eigenen Arbeitskopie,** nie im Projektordner, nie übertragen, nie
     zusammengeführt. Nach Zeitplan laufen danach die Prüfungen, höchstens mit einem Schritt zum Nachbessern.
     Ohne Änderung verschwindet die Kopie wieder.
+  - **Ausstattung der Arbeitskopie (ADR-0076):** Nach Zeitplan bekommt sie, was für parallele Agenten
+    eingestellt ist: Einrichtung, mitgenommene Dateien, eigenen Port. Scheitert die Einrichtung, endet
+    der Lauf, bevor der Agent Geld kostet. Nach Ereignissen gibt es nur den Port: keine
+    Geheimdateien in der Kopie und keine Skripte des Projekts, die ein fremder Text anstößt. Das
+    verkleinert die Angriffsfläche, ist aber keine Lesesperre für den Projektordner.
   - **Grenzen:** Läufe am Tag, Dollar und Tokens im Monat je Automation, zusätzlich zum Budget aus
     ADR-0049. Hält eine Grenze, die Vertrauensprüfung oder die Pause des Autopiloten den Start auf,
     bleibt der Termin oder das Ereignis offen, statt verloren zu gehen.

@@ -110,34 +110,41 @@ pub async fn usage_budget_check(
     .await
 }
 
+/// Sitzungen eines Projekts für die kurzen Listen, neueste zuerst.
+pub fn sessions_of(
+    app: &AppHandle,
+    project: &Path,
+    live: &[String],
+) -> Result<Vec<SessionSummary>, String> {
+    let list = archive(app)?
+        .list(Some(Kind::Session), Some(project), live)
+        .map(|items| {
+            items
+                .into_iter()
+                .filter_map(|item| match item.summary {
+                    Summary::Session(s) => Some(s),
+                    Summary::Flow(_) => None,
+                })
+                .collect()
+        });
+    let list = match list {
+        Ok(list) => list,
+        Err(err) => {
+            diagnostics::fault("Verzeichnis des Verlaufs nicht nutzbar", err);
+            HistoryStore::new(&history_dir(app)?).list(project, live)
+        }
+    };
+    Ok(recent(list, |s| s.status))
+}
+
 #[tauri::command]
 pub async fn history_list(
     app: AppHandle,
     project: PathBuf,
     sessions: State<'_, Sessions>,
 ) -> Result<Vec<SessionSummary>, String> {
-    let dir = history_dir(&app)?;
-    let archive = archive(&app)?;
     let live = sessions.live_ids();
-    blocking(move || {
-        let list = archive
-            .list(Some(Kind::Session), Some(&project), &live)
-            .map(|items| {
-                items
-                    .into_iter()
-                    .filter_map(|item| match item.summary {
-                        Summary::Session(s) => Some(s),
-                        Summary::Flow(_) => None,
-                    })
-                    .collect()
-            })
-            .unwrap_or_else(|err| {
-                diagnostics::fault("Verzeichnis des Verlaufs nicht nutzbar", err);
-                HistoryStore::new(&dir).list(&project, &live)
-            });
-        Ok::<_, String>(recent(list, |s| s.status))
-    })
-    .await
+    blocking(move || sessions_of(&app, &project, &live)).await
 }
 
 /// Die Listen in „Sitzungen“ zeigen nur die letzten Einträge und alles, was

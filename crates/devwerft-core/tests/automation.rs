@@ -16,6 +16,7 @@ use devwerft_core::automation::{
     Limits, Moment, Outcome, Run, RunStatus, Times, Trigger, portable,
 };
 use devwerft_core::ciwatch::FailedCheck;
+use devwerft_core::copies::{Copies, CopySettings, SetupRun};
 use devwerft_core::flow::{
     Agent, AgentReply, AgentStep, Check, CheckKind, CheckOutcome, CheckResult, Checker, FlowError,
 };
@@ -1016,6 +1017,7 @@ fn git(dir: &Path, args: &[&str]) {
 struct Project {
     dir: tempfile::TempDir,
     repo: Repo,
+    copies: Copies,
 }
 
 impl Project {
@@ -1028,12 +1030,38 @@ impl Project {
         git(&root, &["add", "."]);
         git(&root, &["commit", "-qm", "start"]);
         let repo = Repo::open(&root).unwrap();
-        Self { dir, repo }
+        let copies = Copies::new(
+            dir.path().join("config/arbeitskopien.json"),
+            dir.path().join("home"),
+            dir.path().join("kopien"),
+        );
+        Self { dir, repo, copies }
     }
 
     fn desk(&self) -> Desk<'_> {
-        let copies = self.dir.path().join("kopien");
-        Desk::open(&self.repo, &copies, "Täglich aufräumen", "claude").unwrap()
+        self.desk_for(Cause::Schedule)
+    }
+
+    fn desk_for(&self, cause: Cause) -> Desk<'_> {
+        Desk::open(
+            &self.copies,
+            &self.repo,
+            "Täglich aufräumen",
+            "claude",
+            cause,
+        )
+        .unwrap()
+    }
+
+    /// Geheimdatei und Einrichtung, wie sie für parallele Agenten eingestellt sind.
+    fn equip(&self, setup: &str) {
+        std::fs::write(self.dir.path().join("projekt/.env"), "KEY=geheim\n").unwrap();
+        let settings = CopySettings {
+            setup: setup.into(),
+            carry: vec![".env".into()],
+            place: None,
+        };
+        self.copies.save(&self.repo, &settings).unwrap();
     }
 
     fn copies(&self) -> usize {
@@ -1279,4 +1307,57 @@ fn eine_untergeschobene_automation_laesst_sich_nicht_einschalten() {
     std::fs::write(shelf.file(), text.replace("read-only", "autonomous")).unwrap();
     assert!(shelf.store.set_enabled(&id, true, now).is_err());
     assert!(!shelf.get(&id).enabled);
+}
+
+fn set_up(desk: &Desk<'_>) -> Result<(), FlowError> {
+    desk.set_up(&SetupRun {
+        limit: std::time::Duration::from_secs(60),
+        cancel: &AtomicBool::new(false),
+    })
+}
+
+#[test]
+fn nach_zeitplan_ist_die_kopie_ausgestattet_und_die_geheimdatei_keine_aenderung() {
+    let project = Project::new();
+    project.equip("git init -q eingerichtet");
+    let mut desk = project.desk();
+    set_up(&desk).unwrap();
+    desk.settle().unwrap();
+    assert!(desk.path.join("eingerichtet/.git").exists());
+    assert!(desk.path.join(".env").exists());
+    let port = desk.port().unwrap().to_string();
+    let told = desk.brief("Auftrag".into());
+    assert!(told.starts_with("Auftrag\n\n") && told.contains(&port) && told.contains(".env"));
+    let (kept, files) = desk.close();
+    assert_eq!((kept, files), (None, vec![]));
+    assert_eq!(project.copies(), 0);
+}
+
+#[test]
+fn nach_ereignissen_kommt_keine_geheimdatei_mit_und_nichts_wird_eingerichtet() {
+    let project = Project::new();
+    project.equip("git init -q eingerichtet");
+    for cause in [Cause::Issue, Cause::Comment, Cause::Ci] {
+        let desk = project.desk_for(cause);
+        set_up(&desk).unwrap();
+        assert!(!desk.path.join(".env").exists());
+        assert!(!desk.path.join("eingerichtet").exists());
+        assert!(desk.port().is_some());
+        assert_eq!(desk.close().0, None);
+    }
+}
+
+#[test]
+fn gescheiterte_einrichtung_beendet_den_lauf_mit_grund() {
+    let project = Project::new();
+    project.equip("git gibt-es-nicht");
+    let mut desk = project.desk();
+    let err = set_up(&desk).unwrap_err().to_string();
+    assert!(
+        err.contains("gescheitert: git gibt-es-nicht"),
+        "Grund fehlt: {err}"
+    );
+    desk.settle().unwrap();
+    assert_eq!(desk.close().0, None);
+    assert_eq!(project.copies(), 0);
 }

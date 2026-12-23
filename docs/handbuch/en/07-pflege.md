@@ -41,7 +41,7 @@ Under **Automations** you write down in your own words what an agent should do f
 4. Do a “Trial run”. The agent only reads and describes what it would do.
 5. Switch the automation on. Until then nothing runs by itself.
 
-- **Changes** are made in a separate working copy. You see them under **Sessions** in the “Parallel” tab and take them over yourself.
+- **Changes** are made in a separate working copy. You see them under **Sessions** in the “Parallel” tab and take them over yourself. On a schedule, the settings you chose there for working copies apply. For issues, comments and CI runs, files such as `.env` are not brought along and no setup runs.
 - **Computer off:** Automations only run while the computer is on and DEVwerft is running. Afterwards one missed run at most is made up for. If DEVwerft was cut off in the middle of a run, it does not start again by itself.
 - **Budget:** In addition to your budget under **Models**, you limit each automation separately. A step that is already running is not cut off. Some agents report no costs; then use tokens or runs as the limit.
 - **Texts by others:** The agent gets issues and comments as data only, and DEVwerft removes hidden text. With these triggers the agent may not run commands. DEVwerft does not start tests afterwards either; you do that yourself once you have looked at the changes.

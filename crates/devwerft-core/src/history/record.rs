@@ -14,7 +14,7 @@ use super::queue::Queued;
 const MAX_TITLE: usize = 90;
 /// Mehr Einträge hebt der Verlauf je Sitzung nicht auf. Ältere Arbeitsschritte
 /// fallen zuerst weg, Aufträge und Ergebnisse bleiben.
-const MAX_ENTRIES: usize = 1500;
+pub(super) const MAX_ENTRIES: usize = 1500;
 
 /// Ein Eintrag im Verlauf. Gleiche Form wie in der Oberfläche.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
