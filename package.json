@@ -1,6 +1,6 @@
 {
   "name": "devwerft",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Natives Entwickler-Cockpit rund um Everything Claude Code (ECC)",
   "type": "module",
   "imports": {
