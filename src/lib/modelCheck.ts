@@ -59,7 +59,7 @@ export function stepResult(step: CheckStep, check?: ModelCheck): string {
     });
   }
   if (step.kind === "context" && check && check.context > 0) {
-    return t("modelCheck.contextResult", { tokens: formatNumber(check.context) });
+    return t(step.grade === "good" ? "modelCheck.contextFine" : "modelCheck.contextResult", { tokens: formatNumber(check.context) });
   }
   return t(`modelCheck.found.${step.finding}`);
 }
