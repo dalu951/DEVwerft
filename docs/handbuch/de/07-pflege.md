@@ -11,6 +11,17 @@ Software altert, auch wenn niemand sie anfasst. Unter **Repo-Pflege** hält DEVw
 - **Reviews:** Ein Agent prüft eingehende Pull Requests. Du entscheidest, was als Kommentar abgeschickt wird. Versteckter Text geht nicht an den Agenten, sondern wird dir angezeigt. Einen solchen Pull Request gibt DEVwerft nicht von sich aus frei.
 - **Releases:** Bereitet eine neue Version vor, samt Liste der Änderungen. „Veröffentlichen“ überträgt sie zu deinem Git-Dienst.
 
+## Neue Pakete
+
+Bausteine aus dem Netz heißen Pakete. Manchmal schmuggelt jemand Schadcode in eine neue Version, und Agenten erfinden gelegentlich Paketnamen. DEVwerft ist deshalb vorsichtig.
+
+- **Wartefrist:** Neue Versionen übernimmt DEVwerft erst nach drei Tagen, denn bis dahin fällt Schadcode meist auf. Im Reiter „Abhängigkeiten“ siehst du, was noch wartet und bis wann. Unter „Wartefrist für neue Versionen“ stellst du die Dauer für alle Projekte ein.
+- **Sicherheitskorrekturen:** Schließt eine Version eine bekannte Lücke, kommt sie sofort.
+- **Neues vom Agenten:** Fügt ein Agent beim Bauen ein Paket hinzu, sieht DEVwerft nach, ob es existiert, wie alt es ist und ob es als Schadsoftware gemeldet wurde. Besteht es nicht, muss der Agent eine andere Lösung finden, bevor Tests und Builds laufen. Klappt das nicht, hält der Ablauf an und nennt dir das Paket und den Grund.
+- **Grenzen:** In freien Sitzungen und im Terminal wird nicht geprüft. Pakete, die direkt aus Git oder von einer Internetadresse kommen, prüft DEVwerft auch nicht.
+
+Beim Aktualisieren laufen keine Installationsskripte. Fehlt danach einem Node-Projekt etwas, hilft `npm rebuild` im Terminal.
+
 ## Autopilot
 
 Der Autopilot erledigt die Prüfungen nach Zeitplan. Er ist aus, bis du ihn im Reiter „Autopilot“ für ein Projekt einschaltest.

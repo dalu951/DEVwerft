@@ -84,10 +84,7 @@ fn plural(n: usize, one: &str, many: &str) -> String {
 
 pub fn dependency_findings(outdated: &[Outdated]) -> Vec<Finding> {
     let mut out = Vec::new();
-    let mut compatible: Vec<&Outdated> = outdated
-        .iter()
-        .filter(|o| o.kind == UpdateKind::Compatible)
-        .collect();
+    let mut compatible: Vec<&Outdated> = outdated.iter().filter(|o| o.ready()).collect();
     compatible.sort_by(|a, b| a.name.cmp(&b.name));
     if !compatible.is_empty() {
         let key = compatible
@@ -288,6 +285,8 @@ mod tests {
             current: "1.0.0".into(),
             target: target.into(),
             kind,
+            ready_on: None,
+            security: false,
         }
     }
 
@@ -351,6 +350,9 @@ mod tests {
         assert_eq!(f[0].key, "deps:compatible:a@1.1.0,b@1.2.0");
         assert_eq!(f[0].text, "2 Abhängigkeiten sind gefahrlos aktualisierbar");
         assert_eq!(f[1].key, "deps:major:c@2.0.0");
+        let mut waiting = list[0].clone();
+        waiting.ready_on = chrono::NaiveDate::from_ymd_opt(2026, 12, 26);
+        assert!(dependency_findings(&[waiting]).is_empty());
         assert!(dependency_findings(&[]).is_empty());
     }
 

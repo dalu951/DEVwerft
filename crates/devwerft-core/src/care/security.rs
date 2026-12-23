@@ -54,12 +54,12 @@ pub struct SecretFinding {
     pub preview: String,
 }
 
-/// Fragt die OSV-Datenbank nach bekannten Schwachstellen.
-pub fn find_vulnerabilities<H: HttpClient>(
+/// Kennungen aller Einträge der OSV-Datenbank zu diesen Paketen: Paket-Index und
+/// Kennung.
+fn database_hits<H: HttpClient + ?Sized>(
     packages: &[LockedPackage],
     http: &H,
-) -> Result<Vec<Vulnerability>, ForgeError> {
-    // Paket-Index → IDs der Schwachstellen
+) -> Result<Vec<(usize, String)>, ForgeError> {
     let mut hits: Vec<(usize, String)> = Vec::new();
     for (chunk_no, chunk) in packages.chunks(BATCH).enumerate() {
         // Offene Anfragen: Paket-Index und Seite. OSV teilt lange Antworten auf,
@@ -109,7 +109,25 @@ pub fn find_vulnerabilities<H: HttpClient>(
             ));
         }
     }
+    Ok(hits)
+}
 
+/// Pakete, die als Schadsoftware gemeldet sind: Paket-Index und Kennung.
+pub(super) fn find_malware<H: HttpClient + ?Sized>(
+    packages: &[LockedPackage],
+    http: &H,
+) -> Result<Vec<(usize, String)>, ForgeError> {
+    let mut hits = database_hits(packages, http)?;
+    hits.retain(|(_, id)| id.starts_with("MAL-"));
+    Ok(hits)
+}
+
+/// Fragt die OSV-Datenbank nach bekannten Schwachstellen.
+pub fn find_vulnerabilities<H: HttpClient + ?Sized>(
+    packages: &[LockedPackage],
+    http: &H,
+) -> Result<Vec<Vulnerability>, ForgeError> {
+    let hits = database_hits(packages, http)?;
     let ids: BTreeSet<&String> = hits.iter().map(|(_, id)| id).collect();
     let mut details: BTreeMap<String, OsvVuln> = BTreeMap::new();
     for id in ids.into_iter().take(MAX_DETAILS) {
@@ -320,7 +338,7 @@ impl OsvVuln {
 }
 
 /// Grober Versionsvergleich über die Zahlen vor einem Vorab-Kennzeichen.
-fn version_key(version: &str) -> Vec<u64> {
+pub(super) fn version_key(version: &str) -> Vec<u64> {
     version
         .trim_start_matches('v')
         .split(['-', '+'])
@@ -331,14 +349,14 @@ fn version_key(version: &str) -> Vec<u64> {
         .collect()
 }
 
-fn get<T: serde::de::DeserializeOwned, H: HttpClient>(
+fn get<T: serde::de::DeserializeOwned, H: HttpClient + ?Sized>(
     http: &H,
     url: &str,
 ) -> Result<T, ForgeError> {
     request(http, Method::Get, url, None)
 }
 
-fn post<T: serde::de::DeserializeOwned, H: HttpClient>(
+fn post<T: serde::de::DeserializeOwned, H: HttpClient + ?Sized>(
     http: &H,
     url: &str,
     body: String,
@@ -346,7 +364,7 @@ fn post<T: serde::de::DeserializeOwned, H: HttpClient>(
     request(http, Method::Post, url, Some(body))
 }
 
-fn request<T: serde::de::DeserializeOwned, H: HttpClient>(
+pub(super) fn request<T: serde::de::DeserializeOwned, H: HttpClient + ?Sized>(
     http: &H,
     method: Method,
     url: &str,
