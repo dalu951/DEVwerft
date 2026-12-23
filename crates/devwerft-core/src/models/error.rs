@@ -16,6 +16,12 @@ pub enum ModelError {
     Http(u16),
     #[error("Der Server ist nicht erreichbar: {0}")]
     Network(String),
+    #[error("Der Server hat zu lange nicht geantwortet.")]
+    TooSlow,
+    #[error("Der Server kennt dieses Modell oder diese Adresse nicht.")]
+    NoSuchModel,
+    #[error("Die Prüfung wurde angehalten.")]
+    Stopped,
     #[error("Unerwartete Antwort vom Server: {0}")]
     InvalidResponse(String),
     #[error("Modell-Profil nicht gefunden: {0}")]
