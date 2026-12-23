@@ -1,4 +1,6 @@
 <script lang="ts">
+  import StylePicker from "#lib/components/design/StylePicker.svelte";
+  import type { DesignChoice } from "#lib/design";
   import { open } from "@tauri-apps/plugin-dialog";
   import { invoke } from "@tauri-apps/api/core";
   import { hooksConsent, type HarnessInfo, type HarnessKind } from "#lib/harness";
@@ -22,6 +24,7 @@
   let typedName = $state<string | null>(null);
   let parent = $state(prefs.projectParent);
   let here = $state(false);
+  let design = $state<DesignChoice | null>(null);
   let trust = $state(false);
   let agents = $state<HarnessInfo[] | null>(null);
   let harness = $state<HarnessKind | null>(null);
@@ -65,7 +68,7 @@
       let label = project?.name ?? name.trim();
       if (!here || !path) {
         label = name.trim();
-        created ??= (await projects.create("app", parent, label)).path;
+        created ??= (await projects.create("app", parent, label, "blank", design)).path;
         path = created;
         prefs.setProjectParent(parent);
       }
@@ -89,7 +92,7 @@
 
   <label class="idea">
     <span class="sr">{t("journey.new.idea")}</span>
-    <textarea bind:value={idea} rows="6" placeholder={t("journey.new.placeholder")} disabled={busy}></textarea>
+    <textarea bind:value={idea} rows="4" placeholder={t("journey.new.placeholder")} disabled={busy}></textarea>
   </label>
 
   {#if project}
@@ -106,6 +109,11 @@
       <input type="text" value={name} oninput={(e) => (typedName = e.currentTarget.value)} disabled={busy || !!created} />
     </label>
     {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+    <section class="look">
+      <h2>{t("design.pickTitle")}</h2>
+      <p class="ui-muted">{t("design.pickHint")}</p>
+      <StylePicker bind:value={design} label={t("design.pickTitle")} />
+    </section>
   {/if}
 
   {#if agents?.length === 0}
@@ -156,6 +164,8 @@
   .field > :first-child { min-width: 80px; font-weight: 500; }
   .field input, .field select { flex: 1; min-width: 0; }
   .problem { color: var(--err-fg); margin: 0; }
+  .look h2 { font-size: 15px; margin: 0; }
+  .look p { margin: 4px 0 12px; font-size: 13px; }
   summary { cursor: pointer; color: var(--text-muted); }
   .options { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; }
   .check { display: flex; gap: 10px; align-items: flex-start; }

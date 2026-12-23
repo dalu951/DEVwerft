@@ -9,6 +9,7 @@ use std::sync::atomic::AtomicBool;
 
 use chrono::NaiveDate;
 use devwerft_core::care::{DirRunner, LockedPackage, Severity, Vulnerability};
+use devwerft_core::design::{self, DesignChoice};
 use devwerft_core::ecc::{CommandOutput, RunError};
 use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, Phase};
 use devwerft_core::harness::{Autonomy, HarnessKind};
@@ -75,6 +76,8 @@ struct Worker {
     /// erst bei der letzten.
     failing: Rc<RefCell<u32>>,
     limit: Rc<RefCell<bool>>,
+    /// Der Mensch ändert das Aussehen, während ein Versuch läuft.
+    redesign: Rc<RefCell<Option<DesignChoice>>>,
 }
 
 impl Agent for Worker {
@@ -124,6 +127,9 @@ impl Agent for Worker {
                 fs::remove_file(self.root.join("kaputt")).unwrap();
             }
             Phase::Implement => {
+                if let Some(choice) = self.redesign.borrow_mut().take() {
+                    design::save(&self.root, &choice).unwrap();
+                }
                 if *self.failing.borrow() > 0 {
                     if p.contains("IMPLEMENT step") {
                         *self.failing.borrow_mut() -= 1;
@@ -268,6 +274,37 @@ fn baut_aus_einem_leeren_ordner_ein_geprueftes_produkt() {
             .iter()
             .any(|e| matches!(e, CrewEvent::Task { task } if task.title == "Zählen"))
     );
+}
+
+#[test]
+fn gewaehltes_aussehen_gilt_in_jedem_auftrag() {
+    let mut site = Site::new();
+    let style = design::styles().remove(1);
+    design::write(site.root(), &style.choice).unwrap();
+    git(site.root(), &["add", "-A"]);
+    git(site.root(), &["commit", "-qm", "design"]);
+    let brief = design::brief(site.root()).unwrap();
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.log);
+    let prompts = site.worker.prompts.borrow();
+    let find = |mark: &str| prompts.iter().find(|p| p.contains(mark)).unwrap();
+    assert!(find("describes what they want to have").contains("already chosen the look"));
+    for mark in ["RESEARCH step", "IMPLEMENT step", "final reviewer"] {
+        assert_eq!(find(mark).matches(brief.trim()).count(), 1, "{mark}");
+    }
+}
+
+#[test]
+fn neues_aussehen_ueberlebt_einen_gescheiterten_versuch() {
+    let mut site = Site::new();
+    let [before, after] = [0, 1].map(|i| design::styles().remove(i).choice);
+    design::save(site.root(), &before).unwrap();
+    *site.worker.redesign.borrow_mut() = Some(after.clone());
+    *site.worker.failing.borrow_mut() = MAX_ATTEMPTS + 1;
+    site.drive(10);
+    assert!(matches!(site.journey.needs(), Some(Need::Stuck { .. })));
+    assert_eq!(design::load(site.root()).unwrap(), Some(after));
+    assert_eq!(git(site.root(), &["status", "--porcelain"]), "");
 }
 
 #[test]

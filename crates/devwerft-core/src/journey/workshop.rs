@@ -18,6 +18,7 @@ use crate::care::{
     find_secrets, git_command, locked_packages, scan_secrets,
 };
 use crate::ciwatch::{FailedCheck, FixTarget, Repair, RepairEvent};
+use crate::design;
 use crate::flow::{
     Agent, AgentStep, Checker, Flow, FlowEvent, FlowLimits, GitWorkspace, Phase, RoadmapTask,
 };
@@ -320,7 +321,17 @@ fn settle_repo(repo: &Repo, root: &Path, base: &str) -> Result<bool, Trouble> {
         }
     }
     if head != base {
+        // Wer das Aussehen während der Arbeit ändert, tut das auf dem
+        // Arbeitsbranch. Scheitert der Versuch, soll die Wahl trotzdem gelten.
+        let chosen = own_branch
+            .then(|| design::load(root).ok().flatten())
+            .flatten();
         repo.switch_branch(base).map_err(failed)?;
+        if let Some(choice) = chosen
+            && design::load(root).ok().flatten().as_ref() != Some(&choice)
+        {
+            design::save(root, &choice).map_err(failed)?;
+        }
     }
     Ok(saved)
 }
@@ -436,6 +447,12 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
     }
 }
 
+/// Das gewählte Aussehen (ADR-0041) als Anhang für eigene Aufträge. Den
+/// Ablauf selbst versorgt der Arbeitsbereich.
+fn look(root: &Path) -> String {
+    design::brief(root).map_or_else(String::new, |brief| format!("\n\n{brief}"))
+}
+
 fn plan_goal(journey: &Journey, wish: Option<&str>, tools: &[String]) -> String {
     let language = language_name(&journey.language);
     let head = match wish {
@@ -486,16 +503,19 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
 
     fn picture(&mut self, journey: &Journey) -> Result<ProductPicture, Trouble> {
         let tools = available_tools(&self.runner, &self.root);
-        self.ask(
-            picture::prompt(&journey.idea, &journey.language, &tools),
-            parse_picture,
-            picture::format_prompt,
-        )
+        let mut prompt = picture::prompt(&journey.idea, &journey.language, &tools);
+        if design::brief(&self.root).is_some() {
+            prompt.push_str(
+                "\n\nThe user has already chosen the look and can change it at any time. Ask \
+                 nothing about colours, fonts or style.",
+            );
+        }
+        self.ask(prompt, parse_picture, picture::format_prompt)
     }
 
     fn plan(&mut self, journey: &Journey, wish: Option<&str>) -> Result<usize, Trouble> {
         let tools = available_tools(&self.runner, &self.root);
-        let goal = plan_goal(journey, wish, &tools);
+        let goal = plan_goal(journey, wish, &tools) + &look(&self.root);
         let mut agent = (self.supplies.agent)(Autonomy::ReadOnly);
         let emit = &mut *self.emit;
         let outcome = Research {
@@ -707,9 +727,10 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
              [{{\"title\": \"...\", \"description\": \"what is wrong, where, and how to fix it\", \
              \"acceptance\": [\"provable by an automated test\"], \"estimate_hours\": 2}}]}}\n\
              At most {MAX_POLISH_TASKS} sub-tasks, most important first. An empty list means the \
-             product is ready.",
+             product is ready.{}",
             journey.goal(),
-            language_name(&journey.language)
+            language_name(&journey.language),
+            look(&self.root)
         );
         let mut report = self.ask(prompt, parse_report, |reason| {
             format!(
