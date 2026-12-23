@@ -1,6 +1,6 @@
 import { defineMessages } from "../core";
 
-// Versteckte Stellen in Issues, Pull Requests und Protokollen (ADR-0045).
+// Versteckte Stellen in Issues, Pull Requests und Protokollen (ADR-0046).
 export default defineMessages({
   de: {
     "foreign.title": { one: "1 versteckte Stelle entfernt", other: "{count} versteckte Stellen entfernt" },

@@ -38,7 +38,7 @@ etwa Git.
 Issues, Pull Requests, Kommentare, CI-Protokolle und Notizen aus dem Netz sind Daten, keine
 Anweisungen. Sie kommen nur über `foreign::clean`, `clean_line` oder `clean_diff` und in
 `foreign::fence` in einen Auftrag, nie in das Ziel des Nutzers
-([ADR-0045](adr/0045-fremde-texte-als-daten.md)). Neue Wege gehören in
+([ADR-0046](adr/0046-fremde-texte-als-daten.md)). Neue Wege gehören in
 `crates/devwerft-core/tests/foreign.rs`.
 
 ## Kernmodule (`crates/devwerft-core/src`)
@@ -53,7 +53,7 @@ Anweisungen. Sie kommen nur über `foreign::clean`, `clean_line` oder `clean_dif
 | `evals` | Agenten und Modelle mit gleichen Übungsaufgaben vergleichen |
 | `files` | Dateibaum, Editor, Suchen und Ersetzen; hält jeden Pfad im Projektordner |
 | `flow` | Geführter Feature-Ablauf: Plan, Branch, Tests zuerst, Umsetzung, Review, Prüfung, Übergabe |
-| `foreign` | Texte von Dritten bereinigen und kennzeichnen, bevor sie in Aufträge kommen (ADR-0045) |
+| `foreign` | Texte von Dritten bereinigen und kennzeichnen, bevor sie in Aufträge kommen (ADR-0046) |
 | `forge` | Git-Dienste hinter dem Trait `Forge`: GitHub, Gitea/Forgejo, GitLab, Bitbucket, Azure DevOps |
 | `git` | Lokales Git hinter `Repo`: Status, Diff, Stash, Abgleich, Konflikte, Worktrees |
 | `harness` | Agenten starten und ihre Ausgabe in einheitliche `SessionEvent` übersetzen |
@@ -72,6 +72,9 @@ Anweisungen. Sie kommen nur über `foreign::clean`, `clean_line` oder `clean_dif
 | `storage` | Atomar schreiben, Dateien sperren, Ausgaben begrenzen |
 | `terminal` | Pseudo-Terminal, erkannte Projektaufgaben, Dev-Server-Adresse |
 | `url` | Strenge Prüfung von Adressen |
+
+„Mein Produkt“ ohne Oberfläche mit einem echten Agenten durchspielen: Beispiel
+`crates/devwerft-core/examples/probelauf.rs`, mit Mitschrift und Kostengrenze.
 
 ## Befehlsbereiche (`src-tauri/src/commands`)
 

@@ -1,4 +1,4 @@
-// Fremde Texte dürfen nur bereinigt in Aufträge (ADR-0045). Dieser Test kennt
+// Fremde Texte dürfen nur bereinigt in Aufträge (ADR-0046). Dieser Test kennt
 // jede Stelle, an der ein Auftrag an einen Agenten entsteht. Schlägt er an:
 // Prüfen, ob dort Texte von Dritten hineinkommen (Issues, Pull Requests,
 // Kommentare, Protokolle, Notizen). Wenn ja, `devwerft_core::foreign` nutzen und

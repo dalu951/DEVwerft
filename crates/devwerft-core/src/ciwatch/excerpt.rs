@@ -22,9 +22,10 @@ static MARKER: LazyLock<Regex> = LazyLock::new(|| {
     )
     .expect("regex")
 });
-/// „0 failed“, „errors: 0“ und Ähnliches ist keine Fehlermeldung.
+/// „0 failed“, „errors: 0“ und bestandene Tests, die „error“ im Namen tragen,
+/// sind keine Fehlermeldung.
 static HARMLESS: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)\b0 (failed|errors?|failures?)\b|\b(errors?|failures?|failed):? 0\b")
+    Regex::new(r"(?i)\b0 (failed|errors?|failures?)\b|\b(errors?|failures?|failed):? 0\b|^\s*(ok \d+|✔|✓|# Subtest:)|\.\.\. ok$")
         .expect("regex")
 });
 
@@ -142,6 +143,10 @@ mod tests {
         assert!(is_error_line("test result: FAILED. 11 passed; 1 failed"));
         assert!(is_error_line("thread 'main' panicked at src/x.rs:1"));
         assert!(!is_error_line("Compiling errorkit v1.0"));
+        assert!(!is_error_line("    ok 3 - meldet einen error"));
+        assert!(!is_error_line("# Subtest: zeigt failed an"));
+        assert!(!is_error_line("test parse::error_case ... ok"));
+        assert!(is_error_line("    not ok 13 - Löschen: Escape bricht ab"));
     }
 
     #[test]

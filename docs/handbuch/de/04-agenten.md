@@ -39,5 +39,5 @@ Mehrere Agenten arbeiten gleichzeitig an verschiedenen Aufgaben. Jeder bekommt s
 ## Verlauf, Verbrauch und Budget
 
 - Sitzungen und Abläufe laufen weiter, wenn du den Bereich wechselst. Alles steht unter „Letzte Sitzungen“ und „Letzte Abläufe“.
-- Unter **Modelle**, Abschnitt „Verbrauch“, siehst du Kosten und Tokens nach Modell, Projekt und Tag. Kosten melden nur manche Agenten.
+- Unter **Modelle**, Abschnitt „Verbrauch“, siehst du Kosten und Tokens nach Modell, Projekt und Tag. Kosten melden nur manche Agenten. Es sind Schätzungen des Agenten, keine Rechnung. Mit einem Abo zeigen sie nur, wie stark du dein Kontingent nutzt.
 - Dort legst du auch ein Monatsbudget fest, insgesamt und je Projekt. Vor dem Erreichen warnt DEVwerft.

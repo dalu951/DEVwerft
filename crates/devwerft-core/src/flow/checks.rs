@@ -11,7 +11,7 @@ use serde_json::Value;
 use crate::care::{DirRunner, Ecosystem, detect_projects};
 use crate::ecc::RunError;
 
-use super::prompts::tail;
+use crate::ciwatch::log_excerpt;
 
 const MAX_OUTPUT: usize = 8000;
 
@@ -47,7 +47,7 @@ pub enum CheckOutcome {
 pub struct CheckResult {
     pub name: String,
     pub outcome: CheckOutcome,
-    /// Ende der Ausgabe, für den Agenten und zum Nachlesen.
+    /// Fehlerstellen und Ende der Ausgabe, für den Agenten und zum Nachlesen.
     pub output: String,
 }
 
@@ -106,7 +106,11 @@ impl<R: DirRunner> Checker for SystemChecker<R> {
         CheckResult {
             name: check.name.clone(),
             outcome,
-            output: tail(&output, MAX_OUTPUT),
+            output: if output.chars().count() > MAX_OUTPUT {
+                log_excerpt(&output, MAX_OUTPUT)
+            } else {
+                output
+            },
         }
     }
 }
@@ -306,6 +310,30 @@ mod tests {
             stdout: String::new(),
             stderr: stderr.into(),
         })
+    }
+
+    /// Aus dem ersten Probelauf mit echtem Modell: Bei vielen Tests stand der
+    /// Fehler weit vor dem Ende, der Agent sah nur „fail 1“.
+    #[test]
+    fn fehler_in_langer_ausgabe_erreicht_den_agenten() {
+        let mut tap = String::from("TAP version 13\n");
+        for i in 1..=200 {
+            let state = if i == 13 { "not ok" } else { "ok" };
+            tap.push_str(&format!(
+                "# Subtest: zeigt error {i}\n{state} {i} - zeigt error {i}\n  ---\n  \
+                 duration_ms: 0.1\n  type: 'test'\n"
+            ));
+            if i == 13 {
+                tap.push_str("  error: |-\n    + null\n    - undefined\n");
+            }
+            tap.push_str("  ...\n");
+        }
+        tap.push_str("# pass 199\n# fail 1\n");
+        let result = SystemChecker::new(Path::new("."), Fake(out(false, &tap))).run(&check());
+        let report = crate::flow::prompts::failure_report(&[result]);
+        assert!(report.contains("not ok 13 - zeigt error 13"), "{report}");
+        assert!(report.contains("- undefined"));
+        assert!(report.contains("# fail 1"));
     }
 
     #[test]

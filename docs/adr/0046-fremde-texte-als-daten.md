@@ -1,4 +1,4 @@
-# ADR-0045: Fremde Texte als Daten behandeln
+# ADR-0046: Fremde Texte als Daten behandeln
 
 - **Status:** angenommen (2026-12-23), ergänzt ADR-0018, ADR-0025, ADR-0030, ADR-0032 und ADR-0043
 - **Kontext:** Issues, Pull Requests und CI-Protokolle schreiben andere Menschen. Ihr Text ging

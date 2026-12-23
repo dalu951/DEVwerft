@@ -42,7 +42,7 @@ pub fn failures_with_logs(forge: &dyn Forge, repo: &str, checks: &[CiCheck]) -> 
                     .ok()
                     .map(|raw| {
                         // Vor dem Kürzen bereinigen, solange Anfang und Ende
-                        // eines Kommentars noch beisammen sind (ADR-0045).
+                        // eines Kommentars noch beisammen sind (ADR-0046).
                         let log = clean(Source::CiLog, &excerpt::plain(&raw));
                         (log_excerpt(&log.text, EXCERPT_CHARS), log.hidden)
                     })

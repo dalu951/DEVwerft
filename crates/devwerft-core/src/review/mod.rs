@@ -79,7 +79,7 @@ pub struct Review {
     /// Der Diff war zu groß und wurde gekürzt.
     #[serde(default)]
     pub truncated: bool,
-    /// Was im PR versteckt war und deshalb nicht zum Agenten ging (ADR-0045).
+    /// Was im PR versteckt war und deshalb nicht zum Agenten ging (ADR-0046).
     #[serde(default)]
     pub hidden: Vec<Hidden>,
 }

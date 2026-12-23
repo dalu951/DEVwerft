@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Zeigt, was aus fremden Texten entfernt wurde (ADR-0045). Der Inhalt
+  // Zeigt, was aus fremden Texten entfernt wurde (ADR-0046). Der Inhalt
   // erscheint nur als Text, nie als HTML.
   import type { Hidden } from "#lib/foreign";
   import { t } from "#lib/i18n/index.svelte";

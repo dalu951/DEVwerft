@@ -14,7 +14,7 @@ export interface LinkedIssue {
   title: string;
   url: string;
   labels: string[];
-  /** Beschreibung vom Dienst. In Aufträge kommt sie nur bereinigt (ADR-0045). */
+  /** Beschreibung vom Dienst. In Aufträge kommt sie nur bereinigt (ADR-0046). */
   body?: string;
 }
 
@@ -39,7 +39,7 @@ export function issueLabel(issue: LinkedIssue): string {
 
 /**
  * Das Ziel für Forschung und Ablauf: nur Worte des Nutzers. Der Titel eines
- * Issues ist fremder Text und geht allein über `issue` (ADR-0045).
+ * Issues ist fremder Text und geht allein über `issue` (ADR-0046).
  */
 export function ownGoal(goal: string, issue: LinkedIssue | null, task: string | null = null): string {
   return task || issue ? "" : goal;

@@ -11,7 +11,7 @@ use crate::forge::PullRequest;
 
 const MAX_FINDINGS: usize = 30;
 
-/// Der Auftrag und was dafür aus dem Pull Request entfernt wurde (ADR-0045).
+/// Der Auftrag und was dafür aus dem Pull Request entfernt wurde (ADR-0046).
 pub fn review_prompt(pr: &PullRequest, diff: &PrDiff) -> (String, Vec<Hidden>) {
     let source = Source::PullRequest;
     let mut hidden = Vec::new();

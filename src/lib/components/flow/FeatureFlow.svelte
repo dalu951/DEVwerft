@@ -84,7 +84,7 @@
   let route = $state<Route>("direct");
   let context = $state<string | null>(null);
   let hits = $state<KnowledgeHit[]>([]);
-  /** Was im Issue oder im Wissen versteckt war (ADR-0045). */
+  /** Was im Issue oder im Wissen versteckt war (ADR-0046). */
   let hidden = $state<Hidden[]>([]);
   let planned = $state<Planned | null>(null);
   /** Roadmap-Aufgaben aus der Forschung, die noch gebaut werden. */

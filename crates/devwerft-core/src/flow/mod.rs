@@ -42,7 +42,7 @@ pub struct LinkedIssue {
     #[serde(default)]
     pub labels: Vec<String>,
     /// Beschreibung, wie sie der Dienst liefert. In Aufträge kommt sie nur
-    /// bereinigt (ADR-0045).
+    /// bereinigt (ADR-0046).
     #[serde(default)]
     pub body: String,
 }

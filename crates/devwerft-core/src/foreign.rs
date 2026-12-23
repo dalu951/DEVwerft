@@ -1,4 +1,4 @@
-//! Fremde Texte als Daten behandeln (ADR-0045).
+//! Fremde Texte als Daten behandeln (ADR-0046).
 //!
 //! Issues, Pull Requests, CI-Protokolle und Notizen aus dem Netz schreiben
 //! andere Menschen. Bevor so ein Text in einen Auftrag an einen Agenten kommt,

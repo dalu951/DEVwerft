@@ -7,6 +7,8 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use super::command::HarnessKind;
+
 const MAX_DETAIL: usize = 120;
 /// Bei Freigaben zeigt Devwerft mehr vom Befehl, damit man weiß, was man erlaubt.
 const MAX_APPROVAL_DETAIL: usize = 600;
@@ -780,6 +782,29 @@ fn result_event(value: &Value) -> SessionEvent {
                 + u64_at(u, "/cache_read_input_tokens"),
             output: u64_at(u, "/output_tokens"),
         }),
+    }
+}
+
+impl SessionEvent {
+    /// Ersetzt gemeldete Kosten durch die dieses Laufs, siehe [`own_cost`].
+    pub fn with_own_cost(mut self, harness: HarnessKind, earlier: Option<f64>) -> Self {
+        if let SessionEvent::Finished { cost_usd, .. } = &mut self {
+            *cost_usd = own_cost(harness, earlier, *cost_usd);
+        }
+        self
+    }
+}
+
+/// Was ein Lauf selbst gekostet hat. Claude Code meldet beim Fortsetzen seit
+/// 2.1.277 die Summe der ganzen Unterhaltung, `earlier` ist deren Stand davor.
+/// Meldet es weniger als bisher, zählte es nur diesen Lauf (ältere Versionen).
+pub fn own_cost(harness: HarnessKind, earlier: Option<f64>, reported: Option<f64>) -> Option<f64> {
+    let reported = reported?;
+    match earlier {
+        Some(earlier) if harness == HarnessKind::Claude && reported >= earlier => {
+            Some(reported - earlier)
+        }
+        _ => Some(reported),
     }
 }
 

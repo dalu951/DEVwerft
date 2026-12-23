@@ -29,7 +29,7 @@ pub fn roadmap_changes(
     goal: &str,
 ) -> (Vec<Change>, Planned) {
     // Beim Bauen aus einem Issue ist das Ziel dessen Titel, und die Roadmap
-    // geht später wieder in Aufträge (ADR-0045).
+    // geht später wieder in Aufträge (ADR-0046).
     let wish = clean(Source::Issue, goal).text.trim().to_string();
     let phase_id = unique_phase_id(roadmap, &report.title);
     let mut phase = Phase::new(

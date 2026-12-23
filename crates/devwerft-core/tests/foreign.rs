@@ -1,4 +1,4 @@
-//! Fremde Texte in Aufträgen (ADR-0045): Ein Satz versteckter Anweisungen
+//! Fremde Texte in Aufträgen (ADR-0046): Ein Satz versteckter Anweisungen
 //! geht durch jeden Weg, auf dem Texte von Dritten zu einem Agenten kommen.
 //! Keine davon darf in einem Auftrag stehen, und der Rest ist gekennzeichnet.
 
@@ -413,6 +413,7 @@ fn ci_protokolle() {
             log: Some("job:42".into()),
         }];
         let failures = failures_with_logs(forge.as_ref(), "a/b", &checks);
+        assert!(http.request(0).url.contains("jobs/42"));
         let prompt = brief(&failures);
         assert_clean(&prompt);
         assert_fenced(&prompt, "error: Typ passt nicht");

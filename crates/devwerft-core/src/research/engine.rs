@@ -81,7 +81,7 @@ pub struct Research<'a> {
     /// Fehlende Skills selbst nachinstallieren.
     pub install_skills: bool,
     /// Verknüpftes Issue. Sein Text ist fremd und gehört nicht ins Ziel
-    /// (ADR-0045).
+    /// (ADR-0046).
     pub issue: Option<&'a LinkedIssue>,
     pub cancel: &'a AtomicBool,
 }

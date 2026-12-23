@@ -39,5 +39,5 @@ Several agents work on different tasks at the same time. Each gets its own copy 
 ## History, usage and budget
 
 - Sessions and runs keep going when you switch to another area. You find everything under “Recent sessions” and “Recent runs”.
-- Under **Models**, section “Usage”, you see cost and tokens by model, project and day. Only some agents report cost.
+- Under **Models**, section “Usage”, you see cost and tokens by model, project and day. Only some agents report cost. These are the agent's estimates, not a bill. With a subscription they only show how much of your allowance you use.
 - There you also set a monthly budget, overall and per project. DEVwerft warns you before you reach it.

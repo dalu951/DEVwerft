@@ -1,4 +1,4 @@
-// Spiegel von devwerft_core::foreign (ADR-0045): was in fremden Texten versteckt
+// Spiegel von devwerft_core::foreign (ADR-0046): was in fremden Texten versteckt
 // war und deshalb nicht zum Agenten ging.
 export type ForeignSource = "issue" | "pull-request" | "comment" | "ci-log" | "knowledge" | "commits";
 

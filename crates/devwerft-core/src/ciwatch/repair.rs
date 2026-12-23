@@ -26,7 +26,7 @@ pub struct FailedCheck {
     /// Auszug aus dem Protokoll, falls der Dienst es herausgibt.
     pub excerpt: Option<String>,
     /// Von DEVwerft selbst festgestellt, nicht vom Git-Dienst gemeldet. Nur
-    /// solche Befunde gehen ohne Kennzeichnung in den Auftrag (ADR-0045).
+    /// solche Befunde gehen ohne Kennzeichnung in den Auftrag (ADR-0046).
     pub own: bool,
     /// Was im Protokoll versteckt war und deshalb nicht zum Agenten geht.
     pub hidden: Vec<Hidden>,
