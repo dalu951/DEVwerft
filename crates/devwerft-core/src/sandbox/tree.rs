@@ -111,9 +111,15 @@ mod unix {
             }
         }
 
+        /// Merkt sich, wer gerade dazugehört. Ohne Markierung ist das nach dem
+        /// Ende des ersten Prozesses nicht mehr zu sehen.
+        pub(crate) fn remember(&self) {
+            self.members();
+        }
+
         /// Bittet um ein geordnetes Ende.
         pub(crate) fn ask(&self) {
-            self.members();
+            self.remember();
             signal(-self.pid, libc::SIGTERM);
         }
 
@@ -300,6 +306,9 @@ mod windows {
             };
             Ok((child, tree))
         }
+
+        /// Der Job behält alle im Blick.
+        pub(crate) fn remember(&self) {}
 
         /// Ein geordnetes Ende kennt Windows für Programme ohne Fenster nicht.
         pub(crate) fn ask(&self) {
