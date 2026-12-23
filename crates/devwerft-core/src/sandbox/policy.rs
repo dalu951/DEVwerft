@@ -1,0 +1,566 @@
+//! Was ein abgeschotteter Prozess sehen und ändern darf. Reine Berechnung
+//! ohne Betriebssystem-Aufrufe zum Einsperren; die Umsetzung liegt in
+//! `bwrap`, `landlock` und `seatbelt`.
+//!
+//! Grundsatz: Es zählt, was erlaubt ist. Alles andere im Benutzerordner und
+//! außerhalb der Systemordner gibt es für den Agenten nicht.
+
+use std::collections::BTreeMap;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+
+use super::env::Cloud;
+use super::settings::ExtraFolder;
+use crate::harness::HarnessKind;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Access {
+    Read,
+    Write,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Policy {
+    pub home: PathBuf,
+    pub workdir: PathBuf,
+    /// Erlaubte Pfade, übergeordnete zuerst. Tiefere Einträge gelten vor.
+    pub grants: BTreeMap<PathBuf, Access>,
+    /// Innerhalb erlaubter Ordner nur lesbar, z. B. Git-Hooks: Sie laufen
+    /// später außerhalb der Abschottung.
+    pub protect: Vec<PathBuf>,
+    /// Nie sichtbar, auch wenn ein erlaubter Ordner sie enthält.
+    pub hide: Vec<PathBuf>,
+}
+
+pub struct PolicyInput<'a> {
+    pub home: &'a Path,
+    pub workdir: &'a Path,
+    pub harness: Option<HarnessKind>,
+    pub cloud: Option<Cloud>,
+    /// Der Agent soll nur lesen (Planung).
+    pub read_only: bool,
+    pub folders: &'a [ExtraFolder],
+    /// Eigener Zwischenspeicher für Pakete, getrennt von dem des Nutzers.
+    pub cache: &'a Path,
+    /// Ordner aus `PATH` und Dateien mit eigenen Zertifikaten.
+    pub path: &'a [PathBuf],
+    /// Das zu startende Programm mit vollem Pfad.
+    pub program: &'a Path,
+}
+
+/// Zugangsdaten im Benutzerordner.
+const SECRETS: [&str; 40] = [
+    ".ssh",
+    ".gnupg",
+    ".aws",
+    ".azure",
+    ".kube",
+    ".docker",
+    ".netrc",
+    ".npmrc",
+    ".yarnrc.yml",
+    ".pypirc",
+    ".pgpass",
+    ".my.cnf",
+    ".vault-token",
+    ".git-credentials",
+    ".gem/credentials",
+    ".cargo/credentials",
+    ".cargo/credentials.toml",
+    ".m2/settings.xml",
+    ".m2/settings-security.xml",
+    ".gradle/gradle.properties",
+    ".terraform.d",
+    ".password-store",
+    ".config/git/credentials",
+    ".config/gh",
+    ".config/glab-cli",
+    ".config/hub",
+    ".config/gcloud",
+    ".config/op",
+    ".config/Bitwarden",
+    ".config/keepassxc",
+    ".config/google-chrome",
+    ".config/chromium",
+    ".config/BraveSoftware",
+    ".config/dev.devwerft.app",
+    ".local/share/keyrings",
+    ".local/share/kwalletd",
+    ".mozilla",
+    ".thunderbird",
+    ".electrum",
+    "Library",
+];
+
+/// Werkzeuge im Benutzerordner, nur lesbar.
+const TOOLS: [&str; 45] = [
+    ".gitconfig",
+    ".config/git/config",
+    ".config/git/ignore",
+    ".config/git/attributes",
+    ".editorconfig",
+    ".tool-versions",
+    ".asdfrc",
+    ".nvm",
+    ".volta",
+    ".fnm",
+    ".n",
+    ".asdf",
+    ".proto",
+    ".pyenv",
+    ".rbenv",
+    ".jenv",
+    ".sdkman",
+    ".rustup",
+    ".cargo",
+    ".bun",
+    ".deno",
+    ".dotnet",
+    ".npm-global",
+    ".npm-packages",
+    ".opencode/bin",
+    ".agents",
+    ".config/mise",
+    ".local/bin",
+    ".local/lib",
+    ".local/share/claude",
+    ".local/share/fnm",
+    ".local/share/mise",
+    ".local/share/pnpm",
+    ".local/share/uv",
+    ".local/share/pipx",
+    ".cache/ms-playwright",
+    ".cache/puppeteer",
+    "go",
+    "miniconda3",
+    "miniforge3",
+    "Library/pnpm",
+    "Library/Python",
+    "Library/Application Support/fnm",
+    "Library/Caches/ms-playwright",
+    "Library/Developer",
+];
+
+/// Eigene Ordner und Dateien eines Agenten (Anmeldung, Verlauf, Skills).
+fn agent_dirs(harness: HarnessKind) -> &'static [&'static str] {
+    match harness {
+        HarnessKind::Claude => &[
+            ".claude",
+            ".claude.json",
+            ".config/claude",
+            ".local/state/claude",
+        ],
+        HarnessKind::Codex => &[".codex"],
+        HarnessKind::Kimi => &[".kimi-code", ".kimi"],
+        HarnessKind::OpenCode => &[
+            ".config/opencode",
+            ".local/share/opencode",
+            ".local/state/opencode",
+        ],
+        HarnessKind::Gemini => &[".gemini"],
+        HarnessKind::Qwen => &[".qwen"],
+    }
+}
+
+/// Ordner, die es vor dem Start geben muss: Der Agent kann sie im gesperrten
+/// Benutzerordner nicht selbst anlegen, und ohne sie ginge sein Stand verloren.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(super) fn needed_dirs(harness: HarnessKind) -> &'static [&'static str] {
+    match harness {
+        HarnessKind::Claude => &[".claude"],
+        HarnessKind::Kimi => &[".kimi-code"],
+        other => agent_dirs(other),
+    }
+}
+
+/// Dateien, über die ein Agent Befehle für spätere Läufe außerhalb der
+/// Abschottung hinterlegen könnte.
+fn agent_config(harness: HarnessKind) -> &'static [&'static str] {
+    match harness {
+        HarnessKind::Claude => &[".claude/settings.json"],
+        HarnessKind::Codex => &[".codex/config.toml"],
+        _ => &[],
+    }
+}
+
+/// Ob `path` den ganzen Benutzerordner (oder mehr) umfasst.
+pub(super) fn is_broad(path: &Path, home: &Path) -> bool {
+    path.parent().is_none() || home.starts_with(path)
+}
+
+/// Ob `path` in einem Ordner mit Zugangsdaten liegt.
+pub(super) fn is_secret_place(path: &Path, home: &Path) -> bool {
+    SECRETS.iter().any(|s| path.starts_with(home.join(s)))
+}
+
+/// Ordner des Betriebssystems: lesbar, nie beschreibbar.
+#[cfg(any(target_os = "linux", test))]
+pub(super) const SYSTEM: [&str; 13] = [
+    "/bin", "/etc", "/gnu", "/lib", "/lib32", "/lib64", "/libx32", "/nix", "/opt", "/sbin",
+    "/snap", "/sys", "/usr",
+];
+
+impl Policy {
+    /// Baut die Regeln. Alle Eingabepfade müssen aufgelöst (ohne symbolische
+    /// Verweise) sein.
+    pub fn build(input: &PolicyInput<'_>) -> Policy {
+        let home = input.home;
+        let mut grants: BTreeMap<PathBuf, Access> = BTreeMap::new();
+        let mut allow = |path: PathBuf, access: Access| {
+            if path.exists() {
+                let entry = grants.entry(path).or_insert(access);
+                *entry = (*entry).max(access);
+            }
+        };
+
+        for tool in TOOLS {
+            allow(home.join(tool), Access::Read);
+        }
+        for dir in tool_dirs(input) {
+            allow(dir, Access::Read);
+        }
+        let mut protect = Vec::new();
+        if let Some(harness) = input.harness {
+            for dir in agent_dirs(harness) {
+                allow(home.join(dir), Access::Write);
+            }
+            // Lernschleife von ECC (ADR-0021).
+            allow(home.join(".local/share/ecc-homunculus"), Access::Write);
+            protect.extend(agent_config(harness).iter().map(|f| home.join(f)));
+        }
+        match input.cloud {
+            Some(Cloud::Aws) => allow(home.join(".aws"), Access::Read),
+            Some(Cloud::Google) => allow(home.join(".config/gcloud"), Access::Read),
+            None => {}
+        }
+        for folder in input.folders {
+            if !is_broad(&folder.path, home) && !is_secret_place(&folder.path, home) {
+                allow(
+                    folder.path.clone(),
+                    if folder.write {
+                        Access::Write
+                    } else {
+                        Access::Read
+                    },
+                );
+            }
+        }
+        allow(input.cache.to_path_buf(), Access::Write);
+
+        let project = if input.read_only {
+            Access::Read
+        } else {
+            Access::Write
+        };
+        let git = GitPlaces::find(input.workdir);
+        if let Some(root) = git.root.filter(|root| !is_broad(root, home)) {
+            allow(root, project);
+        }
+        if let Some(common) = git.common {
+            // Eigener Eintrag, damit sich der Ordner nicht umbenennen lässt.
+            protect.push(common.join("hooks"));
+            protect.push(common.join("config"));
+            allow(common, project);
+        }
+        protect.extend(git.link);
+        allow(input.workdir.to_path_buf(), project);
+
+        let mut hide: Vec<PathBuf> = SECRETS.iter().map(|s| home.join(s)).collect();
+        hide.retain(|secret| {
+            secret.exists()
+                && !grants.contains_key(secret)
+                && grants.keys().any(|g| secret.starts_with(g))
+        });
+        // Ein Verweis könnte auf fremde Dateien zeigen: nie auflösen.
+        protect.retain(|p| p.symlink_metadata().is_ok_and(|m| !m.is_symlink()));
+
+        Policy {
+            home: home.to_path_buf(),
+            workdir: input.workdir.to_path_buf(),
+            grants,
+            protect,
+            hide,
+        }
+    }
+}
+
+/// Ordner aus `PATH` und der Ort des Programms, soweit sie nicht ohnehin zum
+/// System gehören.
+fn tool_dirs(input: &PolicyInput<'_>) -> Vec<PathBuf> {
+    let home = input.home;
+    let fits = |p: &Path| p.is_absolute() && !is_broad(p, home) && !is_secret_place(p, home);
+    let mut dirs = Vec::new();
+    for dir in input.path.iter().filter(|d| fits(d)) {
+        // `…/node/bin`: Programme verweisen auf `…/node/lib`.
+        let parent = dir.parent().filter(|p| {
+            dir.file_name() == Some(OsStr::new("bin"))
+                && ["node", "python3", "go", "java"]
+                    .iter()
+                    .any(|tool| dir.join(tool).exists())
+                && fits(p)
+                && *p != home.join(".local")
+        });
+        dirs.push(parent.unwrap_or(dir).to_path_buf());
+    }
+    if let Ok(real) = input.program.canonicalize() {
+        // Paket in `node_modules`: alle Pakete daneben gehören dazu.
+        let package = real
+            .ancestors()
+            .filter(|a| a.file_name() == Some(OsStr::new("node_modules")))
+            .last();
+        if let Some(dir) = package.or(real.parent()).filter(|d| fits(d)) {
+            dirs.push(dir.to_path_buf());
+        }
+    }
+    dirs
+}
+
+/// Git-Ordner, die zum Arbeitsordner gehören.
+#[derive(Default)]
+struct GitPlaces {
+    root: Option<PathBuf>,
+    common: Option<PathBuf>,
+    /// `.git`-Datei einer Arbeitskopie.
+    link: Option<PathBuf>,
+}
+
+impl GitPlaces {
+    fn find(workdir: &Path) -> Self {
+        let Some(root) = workdir
+            .ancestors()
+            .find(|dir| dir.join(".git").symlink_metadata().is_ok())
+        else {
+            return Self::default();
+        };
+        let dot = root.join(".git");
+        let Ok(meta) = dot.symlink_metadata() else {
+            return Self::default();
+        };
+        let mut places = Self {
+            root: Some(root.to_path_buf()),
+            ..Self::default()
+        };
+        if meta.is_dir() {
+            places.common = Some(dot);
+        } else if meta.is_file() {
+            places.common = worktree_common(&dot);
+            places.link = Some(dot);
+        }
+        places
+    }
+}
+
+/// Das Projekt, dessen Einstellungen für `workdir` gelten: bei einer
+/// Arbeitskopie das Haupt-Repository.
+pub(super) fn project_of(workdir: &Path) -> PathBuf {
+    let git = GitPlaces::find(workdir);
+    match (git.link, git.common) {
+        (Some(_), Some(common)) => common.parent().unwrap_or(workdir).to_path_buf(),
+        _ => workdir.to_path_buf(),
+    }
+}
+
+/// Gemeinsamer Git-Ordner einer Arbeitskopie. Ein Agent könnte die `.git`-Datei
+/// auf ein fremdes Repository umbiegen; deshalb muss dieses auf genau diese
+/// Arbeitskopie zurückverweisen.
+fn worktree_common(link: &Path) -> Option<PathBuf> {
+    let read = |file: PathBuf| std::fs::read_to_string(file).ok();
+    let text = read(link.to_path_buf())?;
+    let target = Path::new(text.strip_prefix("gitdir:")?.trim());
+    let gitdir = link.parent()?.join(target).canonicalize().ok()?;
+    let back = read(gitdir.join("gitdir"))?;
+    if gitdir.join(back.trim()).canonicalize().ok()? != link.canonicalize().ok()? {
+        return None;
+    }
+    let common = read(gitdir.join("commondir"))?;
+    gitdir.join(common.trim()).canonicalize().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    struct Place {
+        _dir: tempfile::TempDir,
+        home: PathBuf,
+        cache: PathBuf,
+        workdir: PathBuf,
+    }
+
+    fn place(files: &[&str]) -> Place {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        let home = base.join("home");
+        for file in files {
+            let path = home.join(file);
+            if file.ends_with('/') {
+                fs::create_dir_all(path).unwrap();
+            } else {
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(path, "x").unwrap();
+            }
+        }
+        let cache = base.join("cache");
+        fs::create_dir_all(&cache).unwrap();
+        Place {
+            _dir: dir,
+            workdir: home.join("proj"),
+            home,
+            cache,
+        }
+    }
+
+    impl Place {
+        fn policy<'a>(&'a self, change: impl FnOnce(&mut PolicyInput<'a>)) -> Policy {
+            let mut input = PolicyInput {
+                home: &self.home,
+                workdir: &self.workdir,
+                harness: Some(HarnessKind::Claude),
+                cloud: None,
+                read_only: false,
+                folders: &[],
+                cache: &self.cache,
+                path: &[],
+                program: Path::new("/usr/bin/true"),
+            };
+            change(&mut input);
+            Policy::build(&input)
+        }
+
+        fn access(&self, policy: &Policy, path: &str) -> Option<Access> {
+            policy.grants.get(&self.home.join(path)).copied()
+        }
+    }
+
+    #[test]
+    fn projekt_und_eigene_anmeldung_ja_fremdes_nein() {
+        let p = place(&[
+            "proj/.git/hooks/",
+            "proj/.git/config",
+            ".claude/settings.json",
+            ".claude.json",
+            ".codex/auth.json",
+            ".nvm/x",
+            ".ssh/id_rsa",
+            "fremd/a",
+        ]);
+        let policy = p.policy(|_| {});
+        assert_eq!(p.access(&policy, "proj"), Some(Access::Write));
+        assert_eq!(p.access(&policy, "proj/.git"), Some(Access::Write));
+        assert_eq!(p.access(&policy, ".claude"), Some(Access::Write));
+        assert_eq!(p.access(&policy, ".nvm"), Some(Access::Read));
+        for hidden in [".codex", ".ssh", "fremd", ""] {
+            assert_eq!(p.access(&policy, hidden), None, "{hidden}");
+        }
+        for file in [
+            "proj/.git/hooks",
+            "proj/.git/config",
+            ".claude/settings.json",
+        ] {
+            assert!(policy.protect.contains(&p.home.join(file)), "{file}");
+        }
+        assert!(policy.hide.is_empty());
+    }
+
+    #[test]
+    fn nur_lesen_macht_das_projekt_schreibgeschuetzt() {
+        let p = place(&["proj/.git/config"]);
+        let policy = p.policy(|i| i.read_only = true);
+        assert_eq!(p.access(&policy, "proj"), Some(Access::Read));
+        assert_eq!(p.access(&policy, "proj/.git"), Some(Access::Read));
+    }
+
+    #[test]
+    fn zugangsdaten_bleiben_auch_in_erlaubten_ordnern_verborgen() {
+        let p = place(&["proj/", ".cargo/credentials.toml", ".ssh/id", "daten/"]);
+        let policy = p.policy(|_| {});
+        assert_eq!(policy.hide, [p.home.join(".cargo/credentials.toml")]);
+        // Projekt ist der Benutzerordner selbst.
+        let home = p.home.clone();
+        let policy = p.policy(|i| i.workdir = &home);
+        assert!(policy.hide.contains(&p.home.join(".ssh")));
+        // Ein nachträglich eingetragener geheimer Ordner wird übergangen.
+        let folders = [
+            ExtraFolder {
+                path: p.home.join(".ssh"),
+                write: false,
+            },
+            ExtraFolder {
+                path: p.home.join("daten"),
+                write: false,
+            },
+        ];
+        let policy = p.policy(|i| i.folders = &folders);
+        assert_eq!(p.access(&policy, ".ssh"), None);
+        assert_eq!(p.access(&policy, "daten"), Some(Access::Read));
+    }
+
+    #[test]
+    fn cloud_zugang_nur_bei_bedarf() {
+        let p = place(&["proj/", ".aws/credentials"]);
+        assert_eq!(p.access(&p.policy(|_| {}), ".aws"), None);
+        let policy = p.policy(|i| i.cloud = Some(Cloud::Aws));
+        assert_eq!(p.access(&policy, ".aws"), Some(Access::Read));
+        assert!(policy.hide.is_empty());
+    }
+
+    #[test]
+    fn werkzeuge_aus_path_samt_paketordner() {
+        let p = place(&["proj/", "node22/bin/node", "skripte/x", ".ssh/x"]);
+        let path = [
+            p.home.join("node22/bin"),
+            p.home.join("skripte"),
+            p.home.join(".ssh"),
+            p.home.clone(),
+            PathBuf::from("bin"),
+        ];
+        let policy = p.policy(|i| i.path = &path);
+        assert_eq!(p.access(&policy, "node22"), Some(Access::Read));
+        assert_eq!(p.access(&policy, "skripte"), Some(Access::Read));
+        assert_eq!(p.access(&policy, ".ssh"), None);
+        assert_eq!(p.access(&policy, ""), None);
+    }
+
+    #[test]
+    fn unterordner_eines_repos_bekommt_das_ganze_repo() {
+        let p = place(&["proj/.git/config", "proj/teil/"]);
+        let part = p.home.join("proj/teil");
+        let policy = p.policy(|i| i.workdir = &part);
+        assert_eq!(p.access(&policy, "proj"), Some(Access::Write));
+        // Dotfiles-Repo im Benutzerordner öffnet nicht alles.
+        let p = place(&[".git/config", "proj/"]);
+        assert_eq!(p.access(&p.policy(|_| {}), ""), None);
+    }
+
+    #[test]
+    fn arbeitskopie_nur_mit_gueltigem_rueckverweis() {
+        let p = place(&["haupt/.git/config", "haupt/.git/worktrees/w/", "proj/"]);
+        let gitdir = p.home.join("haupt/.git/worktrees/w");
+        fs::write(gitdir.join("commondir"), "../..\n").unwrap();
+        let link = p.home.join("proj/.git");
+        fs::write(&link, format!("gitdir: {}\n", gitdir.display())).unwrap();
+        fs::write(gitdir.join("gitdir"), format!("{}\n", link.display())).unwrap();
+        let policy = p.policy(|_| {});
+        assert_eq!(p.access(&policy, "haupt/.git"), Some(Access::Write));
+        assert_eq!(p.access(&policy, "haupt"), None);
+        assert!(policy.protect.contains(&link));
+        assert_eq!(project_of(&p.home.join("proj")), p.home.join("haupt"));
+
+        fs::write(gitdir.join("gitdir"), "/anderswo/.git\n").unwrap();
+        assert_eq!(p.access(&p.policy(|_| {}), "haupt/.git"), None);
+        assert_eq!(project_of(&p.home.join("proj")), p.home.join("proj"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn verweise_an_geschuetzter_stelle_werden_nicht_aufgeloest() {
+        let p = place(&["proj/", ".claude/", ".ssh/id_rsa"]);
+        std::os::unix::fs::symlink(
+            p.home.join(".ssh/id_rsa"),
+            p.home.join(".claude/settings.json"),
+        )
+        .unwrap();
+        assert!(p.policy(|_| {}).protect.is_empty());
+    }
+}

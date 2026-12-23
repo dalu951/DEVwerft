@@ -21,10 +21,12 @@ Die erste Version von DEVwerft: Du sagst, was du haben möchtest. DEVwerft plant
 - **Repo-Pflege:** Abhängigkeiten, Sicherheit, Branches, Reviews und Releases, auf Wunsch per Autopilot
 - **Sicherung und Spiegel:** Projekte täglich sichern, in einen neuen Ordner wiederherstellen und auf Wunsch zu weiteren Git-Diensten spiegeln
 - **Modelle:** eigene Server anbinden, Agenten vergleichen, Verbrauch und Budget im Blick
+- **Schutz deines Rechners:** Agenten arbeiten abgeschottet und sehen nur das Projekt und ihre Werkzeuge, ohne Einrichtung und ohne Docker
 - **Handbuch:** auf Deutsch und Englisch, direkt in der App
 
 ### Bekannte Grenzen
 
 - Die Begleiter-App fürs Handy muss man noch selbst bauen.
+- Unter Windows sind Agenten nur teilweise abgeschottet.
 - Rückfragen während der Arbeit stellt bisher nur Claude Code.
 - Einige Meldungen erscheinen auch in der englischen Oberfläche noch auf Deutsch.

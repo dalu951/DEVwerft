@@ -59,3 +59,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0040 | [Repositories, die jeder Agent versteht](0040-verstaendlich-fuer-jeden-agenten.md) |
 | 0041 | [Wandelbares Design der gebauten Software](0041-wandelbares-design-gebauter-software.md) |
 | 0042 | [Sicherung und Spiegel](0042-sicherung-und-spiegel.md) |
+| 0043 | [Agenten abgeschottet arbeiten lassen](0043-agenten-abschotten.md) |

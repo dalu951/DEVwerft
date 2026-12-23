@@ -32,6 +32,8 @@
     Sicherungsordner und von Hand exportierbar. Tokens, MCP-Schlüsselnamen, Handy-Kopplung und
     Spiegel sind nie dabei, der Verlauf nur auf Wunsch. Beim Einspielen behalten vorhandene
     Konten und Modelle ihre Adresse, damit eine fremde Datei kein Token umlenken kann.
+  - **Abschottung (ADR-0043):** `sandbox.json` zieht nicht mit um, damit eine fremde Datei den
+    Schutz der Agenten nicht lockern kann. An den Sicherungsordner kommen Agenten nicht heran.
 - **Grenzen:**
   - Dateien aus der Ignorierliste (etwa `.env`), Stashes, eigene Repositories innerhalb des
     Projekts und lose Dateien über 100 MB sind nicht enthalten. Die beiden letzten werden
