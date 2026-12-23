@@ -1,0 +1,1 @@
+{"app": {"windows": [{"title": "Devwerft", "width": 1200, "height": 800, "minWidth": 900, "minHeight": 600, "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --remote-debugging-port=9222 --remote-allow-origins=*"}]}, "plugins": {"updater": {"pubkey": "cHJvYmU=", "endpoints": ["https://127.0.0.1/latest.json"]}}}
