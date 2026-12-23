@@ -16,6 +16,8 @@ use devwerft_core::git::Repo;
 use devwerft_core::harness::{
     Answer, Autonomy, HarnessKind, SessionEvent, SessionProcess, SessionRequest, detect,
 };
+use devwerft_core::inbox::sources::Job;
+use devwerft_core::inbox::{Item, Place};
 use devwerft_core::project::belongs_to;
 use devwerft_link::{
     DesktopLink, DesktopState, Network, PairedDevice, ProjectBrief, RemoteStartKind, SecretKey,
@@ -48,9 +50,34 @@ pub struct LinkSettings {
 struct FeedEntry {
     task: String,
     running: bool,
-    flow: bool,
-    /// Offene Freigaben und Fragen (Anfrage-ID → Ereignis).
-    open: BTreeMap<String, serde_json::Value>,
+    job: FeedJob,
+    /// Der Mensch hat selbst angehalten.
+    stopped: bool,
+    /// Offene Freigaben und Fragen (Anfrage-ID → Ereignis und seit wann).
+    open: BTreeMap<String, (SessionEvent, i64)>,
+}
+
+/// Woher ein Auftrag kommt, für Handy und Posteingang.
+pub struct FeedJob {
+    /// Der Projektordner, auch wenn in einer Arbeitskopie gearbeitet wird.
+    pub project: PathBuf,
+    pub place: Place,
+    /// Verlaufs-ID, falls es einen Verlauf gibt.
+    pub record: Option<String>,
+    /// Ein Schritt eines größeren Wegs, der sein Ende selbst meldet.
+    pub part: bool,
+}
+
+impl FeedEntry {
+    fn job(&self, id: u64) -> Job<'_> {
+        Job {
+            id,
+            project: &self.job.project,
+            task: &self.task,
+            place: self.job.place,
+            record: self.job.record.as_deref(),
+        }
+    }
 }
 
 /// Sitzungen und Feature-Abläufe, wie das Handy sie sieht. Wird von
@@ -109,63 +136,115 @@ impl SessionFeed {
         self.tasks.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    fn insert(&self, id: u64, task: &str, flow: bool) {
+    pub fn started(&self, id: u64, task: &str, job: FeedJob) {
         let mut tasks = self.lock();
-        tasks.insert(
-            id,
-            FeedEntry {
-                task: task.chars().take(200).collect(),
-                running: true,
-                flow,
-                open: BTreeMap::new(),
-            },
-        );
-        // Nur die letzten 20 merken.
+        let entry = FeedEntry {
+            task: task.chars().take(200).collect(),
+            running: true,
+            job,
+            stopped: false,
+            open: BTreeMap::new(),
+        };
+        // Geht eine Sitzung weiter, ist ihr letztes Ergebnis überholt.
+        let old = entry.job.record.is_some().then(|| entry.job(id).done_id());
+        tasks.insert(id, entry);
+        // Nur die letzten 20 merken. Was läuft, bleibt, sonst ginge eine
+        // offene Frage verloren.
         while tasks.len() > 20 {
-            let first = *tasks.keys().next().expect("nicht leer");
+            let Some(first) = tasks.iter().find(|(_, e)| !e.running).map(|(id, _)| *id) else {
+                break;
+            };
             tasks.remove(&first);
+        }
+        drop(tasks);
+        if let (Some(app), Some(old)) = (self.app_handle(), old) {
+            super::inbox::forget(&app, &old);
         }
     }
 
-    pub fn started(&self, id: u64, task: &str) {
-        self.insert(id, task, false);
+    /// Der Mensch hält selbst an. Das Ende ist dann keine Neuigkeit.
+    pub fn stopped(&self, id: u64) {
+        if let Some(entry) = self.lock().get_mut(&id) {
+            entry.stopped = true;
+        }
     }
 
-    pub fn started_flow(&self, id: u64, goal: &str) {
-        self.insert(id, goal, true);
+    /// Offene Fragen und Freigaben für den Posteingang.
+    pub fn waiting(&self) -> Vec<Item> {
+        self.lock()
+            .iter()
+            .flat_map(|(id, entry)| {
+                entry
+                    .open
+                    .values()
+                    .filter_map(|(event, at)| entry.job(*id).asks(event, *at))
+            })
+            .collect()
+    }
+
+    /// Schließt einen Auftrag ab und meldet das Ergebnis dem Posteingang.
+    fn finish(&self, id: u64, success: bool, summary: &str) {
+        let done = {
+            let mut tasks = self.lock();
+            let Some(entry) = tasks.get_mut(&id) else {
+                return;
+            };
+            entry.running = false;
+            entry.open.clear();
+            (!entry.stopped && !entry.job.part)
+                .then(|| entry.job(id).done(success, summary, super::history::now()))
+        };
+        if let Some(app) = self.app_handle() {
+            match done {
+                Some(item) => super::inbox::finished(&app, item),
+                None => super::inbox::poke(&app),
+            }
+        }
     }
 
     pub fn publish(&self, id: u64, event: &SessionEvent) {
         let Ok(value) = serde_json::to_value(event) else {
             return;
         };
-        if let Some(entry) = self.lock().get_mut(&id) {
-            match event {
-                SessionEvent::Approval { request_id, .. }
-                | SessionEvent::Question { request_id, .. } => {
-                    entry.open.insert(request_id.clone(), value.clone());
+        match event {
+            SessionEvent::Approval { request_id, .. }
+            | SessionEvent::Question { request_id, .. } => {
+                if let Some(entry) = self.lock().get_mut(&id) {
+                    let since = super::history::now();
+                    entry
+                        .open
+                        .insert(request_id.clone(), (event.clone(), since));
                 }
-                SessionEvent::Answered { request_id, .. } => {
+                self.poke();
+            }
+            SessionEvent::Answered { request_id, .. } => {
+                if let Some(entry) = self.lock().get_mut(&id) {
                     entry.open.remove(request_id);
                 }
-                SessionEvent::Finished { .. } => {
-                    entry.running = false;
-                    entry.open.clear();
-                }
-                _ => {}
+                self.poke();
             }
+            SessionEvent::Finished {
+                success, summary, ..
+            } => self.finish(id, *success, summary),
+            _ => {}
         }
         // Kein Empfänger verbunden ist kein Fehler.
         let _ = self.events.send((id, value));
     }
 
+    fn poke(&self) {
+        if let Some(app) = self.app_handle() {
+            super::inbox::poke(&app);
+        }
+    }
+
     /// Meldungen des geführten Ablaufs (ADR-0012) als `{"kind":"flow", …}`.
     pub fn publish_flow(&self, id: u64, event: &FlowEvent) {
-        if matches!(event, FlowEvent::Finished { .. })
-            && let Some(entry) = self.lock().get_mut(&id)
+        if let FlowEvent::Finished {
+            success, summary, ..
+        } = event
         {
-            entry.running = false;
-            entry.open.clear();
+            self.finish(id, *success, summary);
         }
         if let Ok(event) = serde_json::to_value(event) {
             let _ = self
@@ -207,8 +286,12 @@ impl DesktopState for SessionFeed {
                 id: *id,
                 task: entry.task.clone(),
                 running: entry.running,
-                flow: entry.flow,
-                open: entry.open.values().cloned().collect(),
+                flow: entry.job.place == Place::Flow,
+                open: entry
+                    .open
+                    .values()
+                    .filter_map(|(event, _)| serde_json::to_value(event).ok())
+                    .collect(),
             })
             .collect()
     }
@@ -324,6 +407,7 @@ impl DesktopState for SessionFeed {
         if !self.remote_control_enabled() {
             return Err("Fernsteuerung ist am Desktop deaktiviert.".into());
         }
+        self.stopped(session);
         if let Ok(processes) = self.processes.lock()
             && let Some(process) = processes.get(&session)
         {

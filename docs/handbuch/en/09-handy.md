@@ -21,6 +21,17 @@ The code is valid for five minutes and for one device only. Without a camera, co
 
 Your computer has to be on and DEVwerft has to be running.
 
+## Getting a hint when something is waiting
+
+You don't need the companion app for this, but the free app ntfy from your phone's app store.
+
+1. Open **Waiting for you** and turn on “Also notify my phone” under “Notifications”.
+2. Click “Suggest an address” and then “Save notifications”.
+3. In the ntfy app, subscribe to exactly this topic. It is the last part of the address.
+4. Click “Send a test to my phone”.
+
+Your phone only shows “Something is waiting for you.”, never a project or task. Anyone who knows the address can see when a hint arrives, so keep it to yourself. If you run your own ntfy server, enter its address.
+
 ## Security
 
 - The connection is encrypted and goes directly to your computer where possible. If that doesn't work, a relay server of the iroh project passes on the encrypted data. It cannot read along. You can also enter your own.

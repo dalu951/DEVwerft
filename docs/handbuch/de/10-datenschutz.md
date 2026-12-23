@@ -26,6 +26,7 @@ Den App-Ordner findest du hier:
 - **osv.dev:** Für die Suche nach Sicherheitslücken gehen Namen und Versionen der verwendeten Pakete dorthin, nie dein Code. „Mein Produkt“ macht das bei der Prüfung und danach täglich, sonst nur, wenn du die Prüfung startest oder einschaltest.
 - **GitHub:** Die Suche nach DEVwerft-Updates. Du kannst sie unten links abschalten.
 - **Vermittlungsserver für das Handy:** Nur, wenn du ein Handy koppelst, und nur verschlüsselt.
+- **ntfy:** Nur, wenn du Hinweise aufs Handy einschaltest. Dorthin geht immer nur derselbe Satz, kein Projekt und kein Auftrag. Der Dienst sieht aber, wann ein Hinweis kommt und von welcher Internetadresse.
 - **MCP-Server und Ludmanager:** Nur, wenn du sie einrichtest.
 
 ## Was DEVwerft mit den Agenten macht
