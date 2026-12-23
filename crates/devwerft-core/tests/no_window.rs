@@ -150,6 +150,7 @@ mod windows {
             autonomy: Autonomy::Careful,
             resume: None,
             ask: false,
+            attachments: Default::default(),
         })
         .unwrap();
         SessionProcess::start_command(&command, |_| {})
