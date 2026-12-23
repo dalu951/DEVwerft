@@ -1,6 +1,6 @@
 # ADR-0053: Fremdenblick vor dem Veröffentlichen
 
-- **Status:** angenommen (2026-12-23), ergänzt ADR-0044
+- **Status:** angenommen (2026-12-23), ergänzt ADR-0044, ergänzt durch ADR-0064
 - **Kontext:** Seiten, die ganz im Browser laufen, sprechen oft direkt mit einer Datenbank im Netz.
   Der Schlüssel dafür steht in der Seite, jeder Besucher hat ihn. Allein die Zeilenrechte der
   Datenbank entscheiden, wer was sieht. Fehlen sie, funktioniert alles, und niemand merkt etwas.
@@ -29,6 +29,7 @@
     DEVwerft deshalb nur aus den Regeln.
   - *Den eigenen Server selbst starten:* braucht Zugangsdaten und Testdaten, die im Commit fehlen.
     Gefragt wird das Produkt, das der Mensch mit „Ansehen“ gestartet hat.
+    Für Produkte aus einem Baustein gilt das seit ADR-0064 nicht mehr.
   - *Ein vollständiger SQL-Leser:* Der eigene kleine Leser wurde gegen Postgres 16 mit PostgREST
     abgeglichen. Unverstandenes gilt nicht als Schutz.
 - **Grenzen:** Firebase, PocketBase, Appwrite, Convex und andere werden nur erkannt und als

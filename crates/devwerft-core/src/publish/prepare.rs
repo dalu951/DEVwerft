@@ -6,6 +6,7 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
+use std::sync::atomic::AtomicBool;
 
 use regex::Regex;
 use serde::Serialize;
@@ -16,7 +17,8 @@ use super::host::PublishError;
 use crate::care::{DirRunner, git_command, scan_secrets};
 use crate::ecc::RunError;
 use crate::journey::has_dependencies;
-use crate::stranger::{Survey, master_key, survey};
+use crate::project::{Block, SERVER_FILES, package_slug};
+use crate::stranger::{Report, Survey, master_key, survey, trial};
 
 const MAX_FILES: usize = 10_000;
 const MAX_BYTES: u64 = 500 * 1024 * 1024;
@@ -72,6 +74,9 @@ pub struct SiteFile {
 pub struct Site {
     _work: TempDir,
     root: PathBuf,
+    /// Das Produkt hat einen eigenen Server (ADR-0064). Es geht nur als Paket
+    /// für einen eigenen Rechner im Netz hinaus, nicht zu einem Seitenanbieter.
+    pub server: bool,
     pub commit: String,
     pub files: Vec<SiteFile>,
     /// Ein Teil der Seite spricht mit einem Server, den es online nicht gibt.
@@ -85,6 +90,13 @@ pub struct Site {
 impl Site {
     pub fn bytes(&self) -> u64 {
         self.files.iter().map(|f| f.size).sum()
+    }
+
+    /// Startet ein Produkt mit eigenem Server in dieser Kopie und probiert aus, was
+    /// Fremde und ein zweites Konto erreichen.
+    pub fn trial(&self, cancel: &AtomicBool) -> Option<Report> {
+        self.server
+            .then(|| trial(&self.root, &self.survey, cancel))?
     }
 
     pub fn read(&self, path: &str) -> Result<Vec<u8>, PublishError> {
@@ -104,6 +116,8 @@ pub enum Obstacle {
     NoPage,
     /// Das Produkt läuft nur mit einem eigenen Server.
     NeedsServer,
+    /// Ein eigener Server ohne Anmeldung: Online käme jeder an die Daten.
+    NeedsLogin,
     Build {
         output: String,
     },
@@ -160,13 +174,8 @@ pub fn changed_since(project: &Path, released: &str, revision: &str) -> bool {
         .is_err()
 }
 
-/// Baut den Stand `revision` und prüft das Ergebnis. Offene Änderungen und
-/// unversionierte Dateien bleiben außen vor.
-pub fn prepare(
-    project: &Path,
-    revision: &str,
-    runner: &impl DirRunner,
-) -> Result<Result<Site, Obstacle>, PublishError> {
+/// Der gesicherte Stand als Wegwerfkopie: Ordner, Arbeitskopie und Commit.
+fn checkout(project: &Path, revision: &str) -> Result<(TempDir, PathBuf, String), PublishError> {
     let commit = commit_of(project, revision)
         .ok_or_else(|| local("Hier gibt es noch keinen gesicherten Stand zum Veröffentlichen."))?;
     let work = tempfile::Builder::new()
@@ -188,6 +197,169 @@ pub fn prepare(
         ],
     )?;
     git(&copy, &["checkout", "--quiet", "--detach", &commit])?;
+    Ok((work, copy, commit))
+}
+
+fn tracked(copy: &Path) -> Result<Vec<String>, PublishError> {
+    let list = git(copy, &["ls-files", "-z"])?;
+    Ok(list
+        .split('\0')
+        .filter(|p| !p.is_empty())
+        .map(str::to_string)
+        .collect())
+}
+
+/// Lesbare Texte aus `paths`. Verlinkungen könnten aus dem Projekt hinausführen.
+fn readable(dir: &Path, path: &str) -> Option<String> {
+    let file = dir.join(path);
+    fs::symlink_metadata(&file)
+        .is_ok_and(|meta| meta.is_file() && meta.len() <= MAX_TEXT)
+        .then(|| fs::read_to_string(&file).ok())?
+}
+
+/// Was der eigene Server nicht braucht.
+fn only_for_work(path: &str) -> bool {
+    let top = path.split('/').next().unwrap_or_default();
+    [
+        ".devwerft",
+        ".github",
+        "test",
+        "tests",
+        "docs",
+        "AGENTS.md",
+        "CLAUDE.md",
+        "GEMINI.md",
+        ".gitignore",
+    ]
+    .contains(&top)
+}
+
+/// Ein Produkt mit eigenem Server geht als Quelltext hinaus, nicht als Seite.
+fn prepare_server(
+    slug: &str,
+    (work, copy, commit): (TempDir, PathBuf, String),
+    runner: &impl DirRunner,
+) -> Result<Result<Site, Obstacle>, PublishError> {
+    let done = if has_build(&copy) {
+        build(&copy, runner)
+    } else {
+        install(&copy, runner)
+    };
+    if let Err(output) = done {
+        return Ok(Err(Obstacle::Build { output }));
+    }
+    let tracked = tracked(&copy)?;
+    let names: Vec<&str> = tracked.iter().map(String::as_str).collect();
+    let texts: Vec<(&str, String)> = names
+        .iter()
+        .filter_map(|path| Some((*path, readable(&copy, path)?)))
+        .collect();
+    let leaks: Vec<String> = texts
+        .iter()
+        .filter(|(path, text)| leaky(path, text))
+        .map(|(path, _)| path.to_string())
+        .collect();
+    if !leaks.is_empty() {
+        return Ok(Err(Obstacle::Secrets { files: leaks }));
+    }
+    let page: Vec<(&str, String)> = texts
+        .into_iter()
+        .filter(|(path, _)| path.starts_with("public/"))
+        .collect();
+    let survey = survey(&copy, &names, &page, true);
+    if !survey.has_accounts() {
+        return Ok(Err(Obstacle::NeedsLogin));
+    }
+    let mut paths: Vec<String> = Vec::new();
+    for path in names.iter().filter(|p| !only_for_work(p)) {
+        let name = path.rsplit('/').next().unwrap_or_default();
+        let real = fs::symlink_metadata(copy.join(path)).is_ok_and(|m| m.is_file());
+        if real && !private(name) {
+            paths.push(path.to_string());
+        }
+    }
+    for (path, text) in SERVER_FILES {
+        if !copy.join(path).exists() {
+            fs::write(copy.join(path), text.replace("{{slug}}", slug))
+                .map_err(|e| local(e.to_string()))?;
+            paths.push(path.to_string());
+        }
+    }
+    let no_legal = !legal(&page);
+    let files = digests(&copy, paths)?;
+    if files.len() > MAX_FILES || files.iter().map(|f| f.size).sum::<u64>() > MAX_BYTES {
+        return Ok(Err(Obstacle::TooBig));
+    }
+    Ok(Ok(Site {
+        _work: work,
+        root: copy,
+        server: true,
+        commit,
+        files,
+        needs_server: false,
+        no_legal,
+        survey,
+    }))
+}
+
+/// Stehen Impressum und Datenschutzhinweis irgendwo?
+fn legal(texts: &[(&str, String)]) -> bool {
+    let mentions = |pattern: &Regex| {
+        texts
+            .iter()
+            .any(|(path, text)| pattern.is_match(path) || pattern.is_match(text))
+    };
+    mentions(&IMPRINT) && mentions(&PRIVACY)
+}
+
+fn digests(root: &Path, paths: Vec<String>) -> Result<Vec<SiteFile>, PublishError> {
+    paths
+        .into_iter()
+        .map(|path| {
+            let failed = |e: std::io::Error| local(format!("{path}: {e}"));
+            let file = root.join(&path);
+            Ok(SiteFile {
+                size: fs::metadata(&file).map_err(failed)?.len(),
+                sha1: digest(&file).map_err(failed)?,
+                path,
+            })
+        })
+        .collect()
+}
+
+/// Kommen im Stand `revision` Fremde oder andere Konten an Daten? Nur für
+/// Produkte aus einem Baustein, sonst `None`.
+pub fn inspect_access(
+    project: &Path,
+    revision: &str,
+    runner: &impl DirRunner,
+    cancel: &AtomicBool,
+) -> Option<Report> {
+    Block::of(project)?;
+    let (_work, copy, _) = checkout(project, revision).ok()?;
+    install(&copy, runner).ok()?;
+    let tracked = tracked(&copy).ok()?;
+    let names: Vec<&str> = tracked.iter().map(String::as_str).collect();
+    let page: Vec<(&str, String)> = names
+        .iter()
+        .filter(|path| path.starts_with("public/"))
+        .filter_map(|path| Some((*path, readable(&copy, path)?)))
+        .collect();
+    trial(&copy, &survey(&copy, &names, &page, true), cancel)
+}
+
+/// Baut den Stand `revision` und prüft das Ergebnis. Offene Änderungen und
+/// unversionierte Dateien bleiben außen vor.
+pub fn prepare(
+    project: &Path,
+    revision: &str,
+    runner: &impl DirRunner,
+) -> Result<Result<Site, Obstacle>, PublishError> {
+    let (work, copy, commit) = checkout(project, revision)?;
+    if Block::of(&copy).is_some() {
+        let folder = project.file_name().unwrap_or_default().to_string_lossy();
+        return prepare_server(&package_slug(&folder), (work, copy, commit), runner);
+    }
 
     let built = has_build(&copy);
     if built && let Err(output) = build(&copy, runner) {
@@ -224,16 +396,13 @@ pub fn prepare(
             texts.push((path.as_str(), text));
         }
     }
-    let tracked = git(&copy, &["ls-files", "-z"])?;
-    let tracked: Vec<&str> = tracked.split('\0').filter(|p| !p.is_empty()).collect();
+    let tracked = tracked(&copy)?;
+    let tracked: Vec<&str> = tracked.iter().map(String::as_str).collect();
     if built {
         // Im fertigen Paket stehen Zugangsdaten oft in einer einzigen langen
         // Zeile, im Quelltext sind sie zuverlässig zu finden.
         for path in &tracked {
-            let file = copy.join(path);
-            let readable = fs::symlink_metadata(&file)
-                .is_ok_and(|meta| meta.is_file() && meta.len() <= MAX_TEXT);
-            if readable && fs::read_to_string(&file).is_ok_and(|text| leaky(path, &text)) {
+            if readable(&copy, path).is_some_and(|text| leaky(path, &text)) {
                 leaks.insert(path.to_string());
             }
         }
@@ -248,28 +417,15 @@ pub fn prepare(
     let needs_server = texts.iter().any(|(path, text)| {
         [".js", ".mjs", ".html"].iter().any(|e| path.ends_with(e)) && calls_server(text, &known)
     });
-    let mentions = |pattern: &Regex| {
-        texts
-            .iter()
-            .any(|(path, text)| pattern.is_match(path) || pattern.is_match(text))
-    };
-    let no_legal = !(mentions(&IMPRINT) && mentions(&PRIVACY));
+    let no_legal = !legal(&texts);
     let survey = survey(&copy, &tracked, &texts, needs_server);
     drop(texts);
 
-    let files = paths
-        .into_iter()
-        .map(|(path, size)| {
-            Ok(SiteFile {
-                sha1: digest(&root.join(&path)).map_err(|e| local(format!("{path}: {e}")))?,
-                path,
-                size,
-            })
-        })
-        .collect::<Result<Vec<_>, PublishError>>()?;
+    let files = digests(&root, paths.into_iter().map(|(path, _)| path).collect())?;
     Ok(Ok(Site {
         _work: work,
         root,
+        server: false,
         commit,
         files,
         needs_server,
@@ -332,9 +488,24 @@ fn uses_server(dir: &Path) -> bool {
     node || other
 }
 
-fn build(dir: &Path, runner: &impl DirRunner) -> Result<(), String> {
+/// Führt das Paketwerkzeug des Projekts aus.
+fn package_tool(
+    dir: &Path,
+    runner: &impl DirRunner,
+    tool: &str,
+    args: &[&str],
+) -> Result<(), String> {
+    match runner.run_in(dir, tool, args) {
+        Ok(out) if out.success => Ok(()),
+        Ok(out) => Err(tail(&format!("{}\n{}", out.stdout, out.stderr))),
+        Err(RunError::NotFound(tool)) => Err(format!("{tool} ist nicht installiert.")),
+        Err(RunError::Io(err) | RunError::TimedOut(err)) => Err(err),
+    }
+}
+
+fn install_command(dir: &Path) -> (&'static str, &'static [&'static str]) {
     let has = |file: &str| dir.join(file).is_file();
-    let (tool, install): (&str, &[&str]) = if has("pnpm-lock.yaml") {
+    if has("pnpm-lock.yaml") {
         ("pnpm", &["install", "--frozen-lockfile"])
     } else if has("yarn.lock") {
         ("yarn", &["install"])
@@ -342,17 +513,20 @@ fn build(dir: &Path, runner: &impl DirRunner) -> Result<(), String> {
         ("npm", &["ci"])
     } else {
         ("npm", &["install"])
-    };
-    let run = |args: &[&str]| match runner.run_in(dir, tool, args) {
-        Ok(out) if out.success => Ok(()),
-        Ok(out) => Err(tail(&format!("{}\n{}", out.stdout, out.stderr))),
-        Err(RunError::NotFound(tool)) => Err(format!("{tool} ist nicht installiert.")),
-        Err(RunError::Io(err) | RunError::TimedOut(err)) => Err(err),
-    };
-    if has_dependencies(dir) {
-        run(install)?;
     }
-    run(&["run", "build"])
+}
+
+fn install(dir: &Path, runner: &impl DirRunner) -> Result<(), String> {
+    if !has_dependencies(dir) {
+        return Ok(());
+    }
+    let (tool, args) = install_command(dir);
+    package_tool(dir, runner, tool, args)
+}
+
+fn build(dir: &Path, runner: &impl DirRunner) -> Result<(), String> {
+    install(dir, runner)?;
+    package_tool(dir, runner, install_command(dir).0, &["run", "build"])
 }
 
 /// Das Ende einer Ausgabe, dort steht der Fehler.

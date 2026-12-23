@@ -1,0 +1,7 @@
+.git
+.devwerft
+data
+node_modules
+test
+.env
+.env.*
