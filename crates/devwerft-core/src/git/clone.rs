@@ -5,7 +5,6 @@
 //! (`care::publish::HELPER`) und steht weder in der URL noch in Argumenten.
 
 use std::path::Path;
-use std::process::Command;
 
 use super::error::GitError;
 use crate::care::GitAuth;
@@ -78,7 +77,7 @@ fn clone_checked(url: &str, dest: &Path, auth: Option<&GitAuth>) -> Result<(), G
         std::fs::create_dir_all(parent).map_err(|e| GitError::Git(e.to_string()))?;
     }
 
-    let mut cmd = Command::new("git");
+    let mut cmd = crate::process::command("git");
     cmd.env("GIT_TERMINAL_PROMPT", "0");
     if let Some(auth) = auth
         && url.starts_with("https://")
@@ -123,6 +122,7 @@ fn clone_checked(url: &str, dest: &Path, auth: Option<&GitAuth>) -> Result<(), G
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process::Command;
 
     #[test]
     fn lehnt_unsichere_klon_adressen_ab() {

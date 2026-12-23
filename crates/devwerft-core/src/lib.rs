@@ -23,6 +23,7 @@ pub mod journey;
 pub mod learn;
 pub mod mcp;
 pub mod models;
+pub mod process;
 pub mod project;
 pub mod publish;
 pub mod research;

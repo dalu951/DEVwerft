@@ -66,7 +66,7 @@ pub fn replaces_own_sandbox(workdir: &Path) -> bool {
 }
 
 fn plain(job: &Job<'_>) -> Command {
-    let mut command = Command::new(job.program);
+    let mut command = crate::process::command(job.program);
     command.args(job.args).current_dir(job.workdir);
     own_group(&mut command);
     command
