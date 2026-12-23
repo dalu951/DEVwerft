@@ -36,7 +36,8 @@
 - **Folgen und Grenzen:**
   - Ein Server, den ein Agent im Hintergrund startet, überlebt die Sitzung nicht. Dafür gibt es das
     Terminal.
-  - Stürzt die App ab, laufen Agenten unter Linux und macOS weiter.
+  - Stürzt die App ab, laufen Agenten unter Linux und macOS weiter. Der Browser für Probelauf und
+    Vorschau endet auch dann, eine kleine Wache beendet ihn.
   - macOS: Wer sich absetzt und dessen Starter schon vor dem Anhalten beendet war, wird nicht
     erkannt. Die Tests zum Anhalten laufen seit ADR-0056 auch auf einem Mac.
   - Windows kennt keine Bitte zum Aufräumen, Agenten enden dort sofort.

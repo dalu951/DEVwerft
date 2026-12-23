@@ -47,6 +47,8 @@ pub(crate) struct Browser<'a> {
     socket: WebSocket<TcpStream>,
     child: Child,
     tree: Tree,
+    #[cfg(unix)]
+    guard: Option<Guard>,
     cancel: &'a AtomicBool,
     next: u64,
     session: Option<String>,
@@ -59,7 +61,41 @@ pub(crate) struct Browser<'a> {
 impl Drop for Browser<'_> {
     fn drop(&mut self) {
         self.tree.kill();
+        // Vor dem Abholen: Danach kann die Nummer des Browsers neu vergeben sein.
+        #[cfg(unix)]
+        drop(self.guard.take());
         let _ = self.child.wait();
+    }
+}
+
+/// Beendet den Browser, wenn DEVwerft abstürzt und selbst nicht mehr aufräumt.
+/// Mit der App schließt sich die Eingabe der Wache, darauf wartet sie. Unter
+/// Windows erledigt das der Job (`sandbox::tree`).
+#[cfg(unix)]
+struct Guard(Child);
+
+#[cfg(unix)]
+impl Guard {
+    fn over(browser: &Child) -> std::io::Result<Self> {
+        use std::os::unix::process::CommandExt;
+        crate::process::command("/bin/sh")
+            .args(["-c", "read -r _; kill -s KILL -- \"-$1\"", "sh"])
+            .arg(browser.id().to_string())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            // Ein Signal an die Gruppe der App soll die Wache nicht treffen.
+            .process_group(0)
+            .spawn()
+            .map(Self)
+    }
+}
+
+#[cfg(unix)]
+impl Drop for Guard {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
     }
 }
 
@@ -105,6 +141,9 @@ impl<'a> Browser<'a> {
             command.process_group(0);
         }
         let (mut child, tree) = sandbox::spawn(&mut command).map_err(lost)?;
+        // Ohne Wache fehlt nur die Vorsorge für einen Absturz.
+        #[cfg(unix)]
+        let guard = Guard::over(&child).ok();
         let stderr = child.stderr.take().expect("stderr ist umgeleitet");
         let started = await_address(stderr, cancel).and_then(connect);
         match started {
@@ -112,6 +151,8 @@ impl<'a> Browser<'a> {
                 socket,
                 child,
                 tree,
+                #[cfg(unix)]
+                guard,
                 cancel,
                 next: 0,
                 session: None,
@@ -122,6 +163,8 @@ impl<'a> Browser<'a> {
             }),
             Err(err) => {
                 tree.kill();
+                #[cfg(unix)]
+                drop(guard);
                 let _ = child.wait();
                 Err(err)
             }
