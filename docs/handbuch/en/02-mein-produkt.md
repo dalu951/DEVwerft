@@ -59,7 +59,7 @@ If your product stores data outside the browser, DEVwerft looks at what a strang
 
 - **Something is open or unclear:** You read what it is about. “Have it repaired” passes it to your agent as a wish. It only goes online if you tick “I know this and want it that way anyway.”
 - **Database on the internet:** At first DEVwerft only reads the rules in your project. With “It is mine, have a look” it asks the database itself, reading only.
-- **Your own server:** Open your product with “Take a look” first, so that DEVwerft can check it. For this it creates a test account there and in a database on your computer, with a name that starts with “fremdenblick”.
+- **Your own server:** Open your product with “Take a look” first, so that DEVwerft can check it. For this it creates a test account there and in a database on your computer, with a name that starts with `fremdenblick`.
 - **Limit:** Supabase, your own server and files of the page are checked. For other services, such as PocketBase, DEVwerft tells you that it cannot look. The check is not a guarantee.
 
 ## Good to know

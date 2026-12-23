@@ -59,7 +59,7 @@ Speichert dein Produkt Daten außerhalb des Browsers, sieht DEVwerft vor dem Ver
 
 - **Etwas ist offen oder unklar:** Du liest, worum es geht. „Reparieren lassen“ gibt es als Wunsch an deinen Agenten. Online geht es nur, wenn du „Ich weiß das und möchte es trotzdem so.“ ankreuzt.
 - **Datenbank im Netz:** DEVwerft liest zuerst nur die Regeln in deinem Projekt. Mit „Das ist meine, sieh nach“ fragt es die Datenbank selbst, nur lesend.
-- **Eigener Server:** Öffne dein Produkt vorher mit „Ansehen“, damit DEVwerft nachsehen kann. Dafür legt es dort und in einer Datenbank auf deinem Rechner ein Testkonto an, dessen Name mit „fremdenblick“ beginnt.
+- **Eigener Server:** Öffne dein Produkt vorher mit „Ansehen“, damit DEVwerft nachsehen kann. Dafür legt es dort und in einer Datenbank auf deinem Rechner ein Testkonto an, dessen Name mit `fremdenblick` beginnt.
 - **Grenze:** Geprüft werden Supabase, dein eigener Server und Dateien der Seite. Bei anderen Diensten, etwa PocketBase, sagt DEVwerft, dass es nicht nachsehen kann. Eine Garantie ist die Prüfung nicht.
 
 ## Gut zu wissen

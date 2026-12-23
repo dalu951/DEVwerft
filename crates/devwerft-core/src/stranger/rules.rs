@@ -539,7 +539,7 @@ fn statements(sql: &str) -> Vec<Vec<String>> {
 fn comment(chars: &mut Peekable<Chars>) {
     let mut depth = 0;
     let mut before = '/';
-    while let Some(c) = chars.next() {
+    for c in chars.by_ref() {
         match (before, c) {
             ('/', '*') => depth += 1,
             ('*', '/') => depth -= 1,
