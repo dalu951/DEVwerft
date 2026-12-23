@@ -87,11 +87,12 @@ fn dependabot(projects: &[Project], has_workflows: bool) -> CiFile {
     let mut content = String::from(
         "# Von Devwerft erzeugt: wöchentliche PRs für Abhängigkeiten.\n\
          # Kleine Aktualisierungen werden gebündelt, damit wenige PRs entstehen.\n\
+         # Neue Versionen warten drei Tage, Sicherheitskorrekturen nicht.\n\
          version: 2\nupdates:\n",
     );
     for (ecosystem, dir) in entries {
         content.push_str(&format!(
-            "  - package-ecosystem: \"{ecosystem}\"\n    directory: \"{dir}\"\n    schedule:\n      interval: \"weekly\"\n    groups:\n      kleine-updates:\n        update-types: [\"minor\", \"patch\"]\n"
+            "  - package-ecosystem: \"{ecosystem}\"\n    directory: \"{dir}\"\n    schedule:\n      interval: \"weekly\"\n    cooldown:\n      default-days: 3\n    groups:\n      kleine-updates:\n        update-types: [\"minor\", \"patch\"]\n"
         ));
     }
     CiFile {
@@ -118,6 +119,7 @@ fn renovate() -> CiFile {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended"],
   "schedule": ["before 6am on monday"],
+  "minimumReleaseAge": "3 days",
   "packageRules": [
     {
       "groupName": "kleine Aktualisierungen",
@@ -163,6 +165,7 @@ mod tests {
         );
         assert!(file.content.contains("github-actions"));
         assert_eq!(file.content.matches("package-ecosystem").count(), 4);
+        assert_eq!(file.content.matches("default-days: 3").count(), 4);
     }
 
     #[test]
@@ -195,5 +198,6 @@ mod tests {
         assert_eq!(file.path, "renovate.json");
         let json: serde_json::Value = serde_json::from_str(&file.content).unwrap();
         assert_eq!(json["extends"][0], "config:recommended");
+        assert_eq!(json["minimumReleaseAge"], "3 days");
     }
 }

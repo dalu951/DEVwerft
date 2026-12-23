@@ -47,6 +47,9 @@ pub trait HttpClient {
     }
 }
 
+/// npm liefert zu großen Paketen fast 40 MB, mehr als die Vorgabe von ureq.
+const MAX_BODY: u64 = 256 * 1024 * 1024;
+
 /// Echter HTTP-Client (rustls mit den Zertifikaten des Betriebssystems, damit
 /// auch selbst gehostete Dienste mit eigener CA funktionieren; 30 s Timeout). HTTP-Fehlerstatus werden nicht
 /// als Fehler behandelt, damit der Adapter sie auswerten kann.
@@ -116,6 +119,11 @@ fn read(
     let network = |err: ureq::Error| ForgeError::Network(err.to_string());
     let mut response = result.map_err(network)?;
     let status = response.status().as_u16();
-    let body = response.body_mut().read_to_string().map_err(network)?;
+    let body = response
+        .body_mut()
+        .with_config()
+        .limit(MAX_BODY)
+        .read_to_string()
+        .map_err(network)?;
     Ok(HttpResponse { status, body })
 }

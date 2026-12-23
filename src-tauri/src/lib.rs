@@ -4,9 +4,9 @@ use tauri::Manager;
 
 use commands::{
     autopilot, backup, care, checks, design, ecc, evals, files, flow, forge, git, git_sync,
-    history, hunks, ideas, journey, learn, link, mcp, models, parallel, project, projects, publish,
-    research, review, roadmap, sandbox, security_watch, sessions, setup, skills, terminal, trust,
-    updates,
+    history, hunks, ideas, journey, learn, link, mcp, models, packages, parallel, project,
+    projects, publish, research, review, roadmap, sandbox, security_watch, sessions, setup, skills,
+    terminal, trust, updates,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -85,6 +85,8 @@ pub fn run() {
             design::design_migrate_brief,
             design::design_wish_brief,
             ecc::ecc_status,
+            packages::cooldown_get,
+            packages::cooldown_save,
             checks::check_limit_get,
             checks::check_limit_save,
             sandbox::sandbox_status,

@@ -1,5 +1,8 @@
 //! Die Werkstatt mit echtem Git und einem Agenten nach Drehbuch (ADR-0039).
 
+#[path = "common/registry.rs"]
+mod registry;
+
 use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -9,16 +12,18 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use chrono::NaiveDate;
-use devwerft_core::care::{DirRunner, LockedPackage, Severity, Vulnerability};
+use devwerft_core::care::{Cooldown, DirRunner, LockedPackage, Severity, Vulnerability};
 use devwerft_core::design::{self, DesignChoice};
 use devwerft_core::ecc::{CommandOutput, RunError};
 use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, Phase};
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::journey::{
-    Crew, CrewEvent, Inspection, Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney, Stage, Status,
-    Supplies, Trouble, Workshop, drive, drop_task, prepare, restore_savepoint, unpark,
+    Crew, CrewEvent, Inspection, Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney, PackageRules,
+    Stage, Status, Supplies, Trouble, Workshop, drive, drop_task, prepare, restore_savepoint,
+    unpark,
 };
 use devwerft_core::roadmap::{TaskStatus, store};
+use registry::Registry;
 
 const PICTURE: &str = r#"```json
 {"title":"Zähler","summary":"Zählt Dinge.","features":[{"title":"Zählen"}]}
@@ -53,7 +58,7 @@ impl DirRunner for Npm {
                         .flatten()
                         .all(|t| dir.join("src").join(t.file_name()).exists());
             }
-            ["update"] => {
+            ["update", ..] => {
                 fs::write(dir.join("package-lock.json"), "{\"neu\":1}").unwrap();
                 if self.update_breaks {
                     fs::write(dir.join("kaputt"), "").unwrap();
@@ -222,6 +227,7 @@ impl Site {
         let (worker, holes) = (self.worker.clone(), self.holes.clone());
         let offline = self.offline;
         let events = &mut self.events;
+        let registry = Registry::default();
         let mut emit = |e| events.push(e);
         let agent = |_: Autonomy| Box::new(worker.clone()) as Box<dyn Agent>;
         let broke = Rc::clone(&worker.broke);
@@ -248,6 +254,10 @@ impl Site {
                 agent: &agent,
                 knowledge: None,
                 vulnerabilities: &find,
+                packages: PackageRules {
+                    http: &registry,
+                    cooldown: Cooldown::default(),
+                },
                 budget: &budget,
                 today: &|| NaiveDate::from_ymd_opt(2026, 12, 22).unwrap(),
                 cancel: &cancel,

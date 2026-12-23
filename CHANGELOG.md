@@ -14,6 +14,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Regeln deines Repositorys:** Commits laufen durch die Hooks des Projekts, werden bei Bedarf signiert und legen große Dateien in Git LFS ab, auch wenn ein Agent oder der Autopilot sie macht
 - **Sicherheitsprüfung für alle gängigen Paketmanager:** liest auch pnpm, Yarn, Bun, uv, Poetry, Composer und Bundler und zeigt, was nicht geprüft werden konnte
 - **Budget, das wirklich bremst:** Ist das Monatsbudget aufgebraucht, startet von selbst kein Agent mehr, und bei jedem Start von Hand fragt DEVwerft nach. Neu sind Grenzen in Tokens für Abos und eigene Modelle und Grenzen je Projekt. PR-Prüfungen, CI-Reparaturen, Forschung und Modellvergleiche zählen jetzt mit.
+- **Vorsicht bei neuen Paketen:** Aktualisierungen warten drei Tage, bis untergeschobene Versionen aufgefallen sind, Sicherheitskorrekturen kommen sofort. Fügt ein Agent ein erfundenes, ganz frisches oder als Schadsoftware gemeldetes Paket hinzu, hält DEVwerft an und sagt warum. Die Frist ist einstellbar.
 - **Zeitlimit für Prüfungen:** Tests und Builds, die nicht enden, werden nach einer einstellbaren Zeit beendet und verständlich gemeldet
 
 ### Behoben
@@ -24,6 +25,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **OpenCode 1 und 2:** „Nur lesen“ und „Vorsichtig“ ändern nichts mehr außerhalb des Projekts, auch nicht über Verweise oder Einstellungen, die ein fremdes Projekt mitbringt. OpenCode 2 nutzt immer das gewählte Modell, auch wenn sein eigener Hintergrunddienst schon läuft.
 - **Ruhe, wenn du anhältst:** Solange ein Produkt entsteht oder angehalten ist, sucht DEVwerft dort nicht mehr von selbst nach Ideen.
 - **Einrichtung:** Läufe im Hintergrund richten für die Ideensuche nichts mehr ein. Kann Claude Code nicht sagen, was schon da ist, fragt DEVwerft nach, statt die Grundausstattung doppelt zu installieren. Automatische Prüfungen des Agenten kommen nur noch mit deiner Zustimmung dazu.
+- **Abhängigkeiten mit pnpm:** Die Übersicht zeigt jetzt auch Aktualisierungen innerhalb des erlaubten Bereichs, vorher nur neue Hauptversionen.
 - **Eigene Modelle:** Ein Modell im eigenen Netz lässt sich ohne Zugangsschlüssel eintragen. Claude Code mit eigenem Modell zählt keine erfundenen Kosten mehr zu deinem Budget.
 
 ## [0.1.0] – 23.12.2026
