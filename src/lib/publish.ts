@@ -1,0 +1,98 @@
+// Veröffentlichen (ADR-0042). Spiegel der Rust-Typen aus
+// crates/devwerft-core/src/publish und src-tauri/src/commands/publish.rs.
+import { invoke } from "@tauri-apps/api/core";
+import { t } from "#lib/i18n/index.svelte";
+
+export interface WebspaceTarget {
+  host: string;
+  port: number;
+  user: string;
+  folder: string;
+  url: string;
+  fingerprint: string | null;
+}
+
+export type Target = { kind: "netlify"; name: string; site_id: string | null } | ({ kind: "webspace" } & WebspaceTarget);
+
+export type Progress = { step: "preparing" | "taking-offline" } | { step: "uploading"; done: number; total: number };
+
+export interface Review {
+  id: number;
+  commit: string;
+  files: number;
+  bytes: number;
+  needs_server: boolean;
+  no_legal: boolean;
+  conflicts: string[];
+}
+
+export type Obstacle =
+  | { reason: "no-page" | "needs-server" | "too-big" }
+  | { reason: "build"; output: string }
+  | { reason: "secrets"; files: string[] };
+
+export type Prepared = { result: "ready"; review: Review } | { result: "blocked"; obstacle: Obstacle };
+
+export type Reach = "fine" | "elsewhere" | "incomplete";
+
+export interface PublishState {
+  target: Target | null;
+  url: string | null;
+  online: boolean;
+  releases: { at: number; commit: string }[];
+  newer: boolean;
+  netlify_account: string | null;
+  suggested_name: string;
+  progress: Progress | null;
+  review: Review | null;
+}
+
+export const publishApi = {
+  get: (project: string) => invoke<PublishState>("publish_get", { project }),
+  netlifyLogin: (token: string) => invoke<string>("publish_netlify_login", { token }),
+  netlifyLogout: () => invoke<void>("publish_netlify_logout"),
+  netlifyHelp: () => invoke<void>("publish_netlify_help"),
+  chooseNetlify: (project: string, name: string) => invoke<PublishState>("publish_choose_netlify", { project, name }),
+  connectWebspace: (project: string, target: WebspaceTarget, password: string) =>
+    invoke<PublishState>("publish_connect_webspace", { project, target, password }),
+  prepare: (project: string, commit: string | null = null) => invoke<Prepared>("publish_prepare", { project, commit }),
+  cancel: (project: string) => invoke<void>("publish_cancel", { project }),
+  discard: (project: string) => invoke<void>("publish_discard", { project }),
+  go: (project: string, id: number, replace: boolean) => invoke<Reach>("publish_go", { project, id, replace }),
+  export: (project: string, id: number, folder: string) => invoke<string>("publish_export", { project, id, folder }),
+  offline: (project: string) => invoke<PublishState>("publish_offline", { project }),
+  forget: (project: string) => invoke<PublishState>("publish_forget", { project }),
+  open: (project: string) => invoke<void>("publish_open", { project }),
+};
+
+/** Die Adresse, unter der das Produkt erscheint oder erscheinen soll. */
+export function address(state: PublishState): string {
+  if (state.url) return state.url.replace(/^https?:\/\//, "");
+  return state.target?.kind === "netlify" ? `${state.target.name}.netlify.app` : "";
+}
+
+/** Ist die Adresse nur ein Wunsch? Der Name kann bei Netlify vergeben sein. */
+export function addressOpen(state: PublishState): boolean {
+  return state.target?.kind === "netlify" && !state.url;
+}
+
+export function sizeText(bytes: number, locale: string): string {
+  const [value, unit] = bytes < 1024 * 1024 ? [Math.max(bytes / 1024, 0.1), "KB"] : [bytes / 1024 / 1024, "MB"];
+  return `${value.toLocaleString(locale, { maximumFractionDigits: value < 10 ? 1 : 0 })} ${unit}`;
+}
+
+export function progressText(progress: Progress): string {
+  if (progress.step !== "uploading") return t(`publish.now.${progress.step}`);
+  if (!progress.total) return t("publish.now.connecting");
+  if (progress.done === progress.total) return t("publish.now.finishing");
+  return t("publish.now.uploading", { done: progress.done, total: progress.total });
+}
+
+/** Name einer früheren Fassung: der gesicherte Schritt dahinter, falls bekannt. */
+export function releaseLabel(commit: string, savepoints: { commit: string; label: string }[]): string {
+  return savepoints.find((s) => s.commit === commit)?.label ?? t("publish.version", { id: commit.slice(0, 7) });
+}
+
+export function emptyWebspace(): WebspaceTarget {
+  return { host: "", port: 22, user: "", folder: "", url: "https://", fingerprint: null };
+}

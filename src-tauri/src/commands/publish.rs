@@ -1,0 +1,594 @@
+//! Fertige Produkte veröffentlichen (ADR-0042). Vorbereiten und Übertragen
+//! sind zwei Befehle: Online geht nur ein vorbereiteter Stand, den der Mensch
+//! gesehen und mit seiner Kennung bestätigt hat.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
+
+use devwerft_core::forge::{SecretStore, UreqClient};
+use devwerft_core::journey::PatientRunner;
+use devwerft_core::project::package_slug;
+use devwerft_core::publish::{
+    Host, Netlify, Obstacle, Publication, PublishStore, Reach, Release, Site, Target, Webspace,
+    WebspaceTarget, changed_since, connect, export, prepare, reach,
+};
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_opener::OpenerExt;
+
+use super::blocking;
+use super::forge::Keyring;
+use super::history::now;
+
+const CHANGED: &str = "publish-changed";
+const BUILD_LIMIT: Duration = Duration::from_secs(15 * 60);
+const NETLIFY_TOKEN: &str = "publish:netlify";
+const NETLIFY_ACCOUNT: &str = "publish:netlify-account";
+const NETLIFY_TOKEN_PAGE: &str = "https://app.netlify.com/user/applications#personal-access-tokens";
+
+/// Was gerade geschieht.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "step", rename_all = "kebab-case")]
+pub enum Progress {
+    Preparing,
+    Uploading { done: usize, total: usize },
+    TakingOffline,
+}
+
+/// Was der Mensch vor seinem Okay sieht.
+#[derive(Debug, Clone, Serialize)]
+pub struct Review {
+    /// Kennung genau dieses vorbereiteten Stands.
+    pub id: u64,
+    pub commit: String,
+    pub files: usize,
+    pub bytes: u64,
+    pub needs_server: bool,
+    pub no_legal: bool,
+    /// Fremde Dateien auf dem Webspace, die ersetzt würden.
+    pub conflicts: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "result", rename_all = "kebab-case")]
+pub enum Prepared {
+    Ready { review: Review },
+    Blocked { obstacle: Obstacle },
+}
+
+struct Waiting {
+    site: Arc<Site>,
+    review: Review,
+}
+
+struct Job {
+    cancel: Arc<AtomicBool>,
+    progress: Progress,
+}
+
+#[derive(Default)]
+pub struct Publishing {
+    jobs: Mutex<HashMap<PathBuf, Job>>,
+    waiting: Mutex<HashMap<PathBuf, Waiting>>,
+    next: AtomicU64,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+impl Publishing {
+    pub fn busy(&self) -> bool {
+        !lock(&self.jobs).is_empty()
+    }
+
+    fn begin(&self, project: &Path, progress: Progress) -> Result<Arc<AtomicBool>, String> {
+        let mut jobs = lock(&self.jobs);
+        if jobs.contains_key(project) {
+            return Err("Das Veröffentlichen läuft schon.".into());
+        }
+        let cancel = Arc::new(AtomicBool::new(false));
+        jobs.insert(
+            project.to_path_buf(),
+            Job {
+                cancel: Arc::clone(&cancel),
+                progress,
+            },
+        );
+        Ok(cancel)
+    }
+
+    /// Hält einen vorbereiteten Stand bereit und ersetzt den vorigen.
+    fn offer(&self, project: &Path, site: Site, conflicts: Vec<String>) -> Review {
+        let review = Review {
+            id: self.next.fetch_add(1, Ordering::Relaxed) + 1,
+            commit: site.commit.clone(),
+            files: site.files.len(),
+            bytes: site.bytes(),
+            needs_server: site.needs_server,
+            no_legal: site.no_legal,
+            conflicts,
+        };
+        lock(&self.waiting).insert(
+            project.to_path_buf(),
+            Waiting {
+                site: Arc::new(site),
+                review: review.clone(),
+            },
+        );
+        review
+    }
+
+    /// Der Stand, den der Mensch gesehen hat, und kein anderer.
+    fn confirmed(&self, project: &Path, id: u64) -> Result<Arc<Site>, String> {
+        lock(&self.waiting)
+            .get(project)
+            .filter(|w| w.review.id == id)
+            .map(|w| Arc::clone(&w.site))
+            .ok_or_else(|| "Dieser Stand ist nicht mehr aktuell. Bereite ihn neu vor.".into())
+    }
+
+    fn discard(&self, project: &Path) {
+        lock(&self.waiting).remove(project);
+    }
+}
+
+/// Meldet das Projekt am Ende wieder frei, auch nach einem Fehler.
+struct Shift<'a> {
+    app: &'a AppHandle,
+    project: &'a Path,
+    cancel: Arc<AtomicBool>,
+}
+
+impl<'a> Shift<'a> {
+    fn begin(app: &'a AppHandle, project: &'a Path, step: Progress) -> Result<Self, String> {
+        let cancel = app.state::<Publishing>().begin(project, step)?;
+        changed(app, project);
+        Ok(Self {
+            app,
+            project,
+            cancel,
+        })
+    }
+
+    fn progress(&self, step: Progress) {
+        if let Some(job) = lock(&self.app.state::<Publishing>().jobs).get_mut(self.project) {
+            job.progress = step;
+        }
+        changed(self.app, self.project);
+    }
+}
+
+impl Drop for Shift<'_> {
+    fn drop(&mut self) {
+        lock(&self.app.state::<Publishing>().jobs).remove(self.project);
+        changed(self.app, self.project);
+    }
+}
+
+fn changed(app: &AppHandle, project: &Path) {
+    let _ = app.emit(CHANGED, project);
+}
+
+fn store(app: &AppHandle) -> Result<PublishStore, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| PublishStore::new(&dir.join("publications.json")))
+        .map_err(|e| e.to_string())
+}
+
+fn text(err: impl std::fmt::Display) -> String {
+    err.to_string()
+}
+
+fn webspace_key(project: &Path) -> String {
+    format!("publish:webspace:{}", project.display())
+}
+
+fn load(app: &AppHandle, project: &Path) -> Result<Publication, String> {
+    store(app)?
+        .get(project)
+        .map_err(text)?
+        .ok_or_else(|| "Wähle zuerst, wo dein Produkt stehen soll.".into())
+}
+
+/// In Entwicklungsbauten lässt sich Netlify durch eine Attrappe ersetzen.
+fn netlify<'a>(http: &'a UreqClient, token: &'a str) -> Netlify<'a, UreqClient> {
+    let client = Netlify::new(http, token);
+    match std::env::var("DEVWERFT_NETLIFY_API") {
+        Ok(api) if cfg!(debug_assertions) => client.with_api(&api),
+        _ => client,
+    }
+}
+
+/// Öffnet den Zugang zum gewählten Ziel.
+fn with_host<T>(
+    publication: &Publication,
+    work: impl FnOnce(&dyn Host) -> Result<T, String>,
+) -> Result<T, String> {
+    let secret = |key: &str| {
+        Keyring
+            .get(key)
+            .map_err(text)?
+            .ok_or_else(|| "Der Zugang fehlt. Verbinde dich neu.".to_string())
+    };
+    match &publication.target {
+        Target::Netlify { .. } => {
+            let token = secret(NETLIFY_TOKEN)?;
+            work(&netlify(&UreqClient::default(), &token))
+        }
+        Target::Webspace(_) => {
+            let password = secret(&webspace_key(&publication.project))?;
+            work(&Webspace::new(&password))
+        }
+    }
+}
+
+/// Der Stand, der als fertig gilt: der Hauptstand von „Mein Produkt“, sonst
+/// der zuletzt gesicherte. Angefangenes liegt auf eigenen Branches.
+fn revision(app: &AppHandle, project: &Path) -> String {
+    super::journey::base(app, project).unwrap_or_else(|| "HEAD".into())
+}
+
+/// Alles, was die Oberfläche zeigt.
+#[derive(Debug, Clone, Serialize)]
+pub struct PublishView {
+    pub target: Option<Target>,
+    pub url: Option<String>,
+    pub online: bool,
+    pub releases: Vec<Release>,
+    /// Es gibt einen neueren gesicherten Stand als den veröffentlichten.
+    pub newer: bool,
+    pub netlify_account: Option<String>,
+    pub suggested_name: String,
+    pub progress: Option<Progress>,
+    pub review: Option<Review>,
+}
+
+fn view(app: &AppHandle, project: &Path) -> Result<PublishView, String> {
+    let entry = store(app)?.get(project).map_err(text)?;
+    let state = app.state::<Publishing>();
+    let shown = entry.as_ref().and_then(|e| e.releases.first());
+    Ok(PublishView {
+        newer: shown.is_some_and(|r| changed_since(project, &r.commit, &revision(app, project))),
+        target: entry.as_ref().map(|e| e.target.clone()),
+        url: entry.as_ref().and_then(|e| e.url.clone()),
+        online: entry.as_ref().is_some_and(|e| e.online),
+        releases: entry.map(|e| e.releases).unwrap_or_default(),
+        netlify_account: Keyring.get(NETLIFY_ACCOUNT).ok().flatten(),
+        suggested_name: package_slug(
+            &project
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+        ),
+        progress: lock(&state.jobs).get(project).map(|j| j.progress),
+        review: lock(&state.waiting).get(project).map(|w| w.review.clone()),
+    })
+}
+
+#[tauri::command]
+pub async fn publish_get(app: AppHandle, project: PathBuf) -> Result<PublishView, String> {
+    blocking(move || view(&app, &project)).await
+}
+
+/// Prüft den Zugang bei Netlify und legt ihn in den Schlüsselbund.
+#[tauri::command]
+pub async fn publish_netlify_login(token: String) -> Result<String, String> {
+    blocking(move || {
+        let token = token.trim();
+        if token.is_empty() || token.chars().any(|c| c.is_whitespace() || c.is_control()) {
+            return Err("Das sieht nicht wie ein Zugangsschlüssel aus.".to_string());
+        }
+        let account = netlify(&UreqClient::default(), token)
+            .account()
+            .map_err(text)?;
+        Keyring.set(NETLIFY_TOKEN, token).map_err(text)?;
+        Keyring.set(NETLIFY_ACCOUNT, &account).map_err(text)?;
+        Ok(account)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn publish_netlify_logout() -> Result<(), String> {
+    blocking(|| {
+        Keyring.delete(NETLIFY_TOKEN)?;
+        Keyring.delete(NETLIFY_ACCOUNT)
+    })
+    .await
+}
+
+/// Ein Ziel ersetzt nie eine Seite, die noch online ist.
+fn choose(app: &AppHandle, project: &Path, target: Target) -> Result<PublishView, String> {
+    let store = store(app)?;
+    if app.state::<Publishing>().busy_with(project) {
+        return Err("Das Veröffentlichen läuft gerade.".into());
+    }
+    if store.get(project).map_err(text)?.is_some_and(|p| p.online) {
+        return Err("Dein Produkt ist schon online. Nimm es zuerst offline.".into());
+    }
+    app.state::<Publishing>().discard(project);
+    store
+        .put(&Publication::new(project, target))
+        .map_err(text)?;
+    changed(app, project);
+    view(app, project)
+}
+
+#[tauri::command]
+pub async fn publish_choose_netlify(
+    app: AppHandle,
+    project: PathBuf,
+    name: String,
+) -> Result<PublishView, String> {
+    blocking(move || {
+        let target = Target::Netlify {
+            name: package_slug(&name),
+            site_id: None,
+        };
+        let view = choose(&app, &project, target)?;
+        Keyring.delete(&webspace_key(&project)).map_err(text)?;
+        Ok::<_, String>(view)
+    })
+    .await
+}
+
+/// Verbindet den eigenen Webspace. Das erneute Verbinden mit demselben Ort
+/// behält, was über die hochgeladenen Dateien bekannt ist.
+#[tauri::command]
+pub async fn publish_connect_webspace(
+    app: AppHandle,
+    project: PathBuf,
+    target: WebspaceTarget,
+    password: String,
+) -> Result<PublishView, String> {
+    blocking(move || {
+        // Wer sich bewusst neu verbindet, nimmt den Server, wie er jetzt ist.
+        let fresh = WebspaceTarget {
+            fingerprint: None,
+            ..target
+        };
+        let known = connect(fresh, &password).map_err(text)?;
+        let store = store(&app)?;
+        let same = store
+            .get(&project)
+            .map_err(text)?
+            .filter(|p| matches!(&p.target, Target::Webspace(old) if old.same_place(&known)));
+        let key = webspace_key(&project);
+        if let Some(mut entry) = same {
+            if app.state::<Publishing>().busy_with(&project) {
+                return Err("Das Veröffentlichen läuft gerade.".to_string());
+            }
+            // Das Okay galt der bisherigen Adresse.
+            app.state::<Publishing>().discard(&project);
+            Keyring.set(&key, &password).map_err(text)?;
+            entry.url = Some(known.url.clone());
+            entry.target = Target::Webspace(known);
+            store.put(&entry).map_err(text)?;
+            changed(&app, &project);
+            return view(&app, &project);
+        }
+        let view = choose(&app, &project, Target::Webspace(known))?;
+        Keyring.set(&key, &password).map_err(text)?;
+        Ok(view)
+    })
+    .await
+}
+
+/// Baut und prüft. Dabei wird nichts übertragen.
+#[tauri::command]
+pub async fn publish_prepare(
+    app: AppHandle,
+    project: PathBuf,
+    commit: Option<String>,
+) -> Result<Prepared, String> {
+    blocking(move || {
+        app.state::<Publishing>().discard(&project);
+        let shift = Shift::begin(&app, &project, Progress::Preparing)?;
+        let entry = store(&app)?.get(&project).map_err(text)?;
+        let wanted = commit.unwrap_or_else(|| revision(&app, &project));
+        let runner = PatientRunner::new(Arc::clone(&shift.cancel), BUILD_LIMIT);
+        let result = prepare(&project, &wanted, &runner).map_err(text)?;
+        if shift.cancel.load(Ordering::Relaxed) {
+            return Err("Angehalten.".to_string());
+        }
+        let site = match result {
+            Ok(site) => site,
+            Err(obstacle) => return Ok(Prepared::Blocked { obstacle }),
+        };
+        let conflicts = match &entry {
+            Some(entry) => with_host(entry, |host| host.conflicts(&site, entry).map_err(text))?,
+            None => Vec::new(),
+        };
+        let review = app.state::<Publishing>().offer(&project, site, conflicts);
+        Ok(Prepared::Ready { review })
+    })
+    .await
+}
+
+/// Hält das Vorbereiten an. Eine laufende Übertragung wird zu Ende geführt,
+/// damit keine halbe Seite online steht.
+#[tauri::command]
+pub fn publish_cancel(project: PathBuf, state: State<'_, Publishing>) {
+    if let Some(job) = lock(&state.jobs).get(&project)
+        && job.progress == Progress::Preparing
+    {
+        job.cancel.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Verwirft einen vorbereiteten Stand.
+#[tauri::command]
+pub fn publish_discard(app: AppHandle, project: PathBuf, state: State<'_, Publishing>) {
+    state.discard(&project);
+    changed(&app, &project);
+}
+
+/// Stellt genau den bestätigten Stand online.
+#[tauri::command]
+pub async fn publish_go(
+    app: AppHandle,
+    project: PathBuf,
+    id: u64,
+    replace: bool,
+) -> Result<Reach, String> {
+    blocking(move || {
+        let site = app.state::<Publishing>().confirmed(&project, id)?;
+        let shift = Shift::begin(&app, &project, Progress::Uploading { done: 0, total: 0 })?;
+        let store = store(&app)?;
+        let mut entry = load(&app, &project)?;
+        with_host(&entry.clone(), |host| {
+            host.upload(
+                &site,
+                &mut entry,
+                replace,
+                &mut |done, total| shift.progress(Progress::Uploading { done, total }),
+                &mut |entry| store.put(entry),
+            )
+            .map_err(text)
+        })?;
+        entry.released(now(), &site.commit);
+        store.put(&entry).map_err(text)?;
+        app.state::<Publishing>().discard(&project);
+        let url = entry.url.unwrap_or_default();
+        Ok::<_, String>(reach(&UreqClient::default(), &url, &site))
+    })
+    .await
+}
+
+/// Legt die vorbereiteten Dateien in einen Ordner, zum Selbst-Hochladen.
+#[tauri::command]
+pub async fn publish_export(
+    app: AppHandle,
+    project: PathBuf,
+    id: u64,
+    folder: PathBuf,
+) -> Result<PathBuf, String> {
+    blocking(move || {
+        let site = app.state::<Publishing>().confirmed(&project, id)?;
+        let name = view(&app, &project)?.suggested_name;
+        let made = export(&site, &folder, &format!("{name}-online")).map_err(text)?;
+        let _ = app.opener().open_path(made.to_string_lossy(), None::<&str>);
+        Ok::<_, String>(made)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn publish_offline(app: AppHandle, project: PathBuf) -> Result<PublishView, String> {
+    blocking(move || {
+        {
+            let _shift = Shift::begin(&app, &project, Progress::TakingOffline)?;
+            let store = store(&app)?;
+            let mut entry = load(&app, &project)?;
+            with_host(&entry.clone(), |host| {
+                host.take_offline(&mut entry).map_err(text)
+            })?;
+            store.put(&entry).map_err(text)?;
+        }
+        view(&app, &project)
+    })
+    .await
+}
+
+/// Vergisst das Ziel. Was online ist, bleibt online.
+#[tauri::command]
+pub async fn publish_forget(app: AppHandle, project: PathBuf) -> Result<PublishView, String> {
+    blocking(move || {
+        if app.state::<Publishing>().busy_with(&project) {
+            return Err("Das Veröffentlichen läuft gerade.".to_string());
+        }
+        app.state::<Publishing>().discard(&project);
+        store(&app)?.remove(&project).map_err(text)?;
+        Keyring.delete(&webspace_key(&project)).map_err(text)?;
+        changed(&app, &project);
+        view(&app, &project)
+    })
+    .await
+}
+
+/// Öffnet die veröffentlichte Seite im Browser.
+#[tauri::command]
+pub async fn publish_open(app: AppHandle, project: PathBuf) -> Result<(), String> {
+    blocking(move || {
+        let url = load(&app, &project)?.url.unwrap_or_default();
+        let url = devwerft_core::url::validate_http_url(&url, true, false).map_err(text)?;
+        app.opener().open_url(url, None::<&str>).map_err(text)
+    })
+    .await
+}
+
+/// Öffnet die Seite, auf der man bei Netlify einen Zugangsschlüssel anlegt.
+#[tauri::command]
+pub fn publish_netlify_help(app: AppHandle) -> Result<(), String> {
+    app.opener()
+        .open_url(NETLIFY_TOKEN_PAGE, None::<&str>)
+        .map_err(text)
+}
+
+impl Publishing {
+    fn busy_with(&self, project: &Path) -> bool {
+        lock(&self.jobs).contains_key(project)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use devwerft_core::care::SystemDirRunner;
+    use std::process::Command;
+
+    fn site() -> Site {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("index.html"), "<title>x</title>").unwrap();
+        for args in [
+            &["init", "-q"][..],
+            &["add", "-A"],
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-qm",
+                "x",
+            ],
+        ] {
+            let status = Command::new("git").current_dir(&dir).args(args).status();
+            assert!(status.unwrap().success());
+        }
+        prepare(dir.path(), "HEAD", &SystemDirRunner)
+            .unwrap()
+            .unwrap()
+    }
+
+    #[test]
+    fn online_geht_nur_der_bestaetigte_stand() {
+        let state = Publishing::default();
+        let project = Path::new("/p");
+        assert!(state.confirmed(project, 1).is_err());
+        let seen = state.offer(project, site(), Vec::new());
+        assert!(state.confirmed(project, seen.id).is_ok());
+        assert!(state.confirmed(Path::new("/q"), seen.id).is_err());
+        // Wird neu vorbereitet, gilt das alte Okay nicht mehr.
+        let newer = state.offer(project, site(), Vec::new());
+        assert!(state.confirmed(project, seen.id).is_err());
+        assert!(state.confirmed(project, newer.id).is_ok());
+        state.discard(project);
+        assert!(state.confirmed(project, newer.id).is_err());
+    }
+
+    #[test]
+    fn je_projekt_nur_ein_lauf() {
+        let state = Publishing::default();
+        assert!(!state.busy());
+        assert!(state.begin(Path::new("/p"), Progress::Preparing).is_ok());
+        assert!(state.begin(Path::new("/p"), Progress::Preparing).is_err());
+        assert!(state.begin(Path::new("/q"), Progress::Preparing).is_ok());
+        assert!(state.busy() && state.busy_with(Path::new("/p")));
+    }
+}

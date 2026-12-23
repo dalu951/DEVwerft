@@ -198,7 +198,7 @@ impl<R: DirRunner + Clone> ReadyChecker<R> {
     }
 }
 
-fn has_dependencies(dir: &Path) -> bool {
+pub(crate) fn has_dependencies(dir: &Path) -> bool {
     fs::read_to_string(dir.join("package.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())

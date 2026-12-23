@@ -4,8 +4,8 @@ use tauri::Manager;
 
 use commands::{
     autopilot, care, design, ecc, evals, files, flow, forge, git, git_sync, history, hunks, ideas,
-    journey, learn, link, mcp, models, parallel, project, projects, research, review, roadmap,
-    security_watch, sessions, setup, skills, terminal, updates,
+    journey, learn, link, mcp, models, parallel, project, projects, publish, research, review,
+    roadmap, security_watch, sessions, setup, skills, terminal, updates,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -44,6 +44,7 @@ pub fn run() {
         .manage(std::sync::Arc::new(commands::ciwatch::CiWatch::default()))
         .manage(std::sync::Arc::new(review::Reviews::default()))
         .manage(ideas::Ideas::default())
+        .manage(publish::Publishing::default())
         .manage(std::sync::Arc::new(journey::Journeys::default()))
         .setup(|app| {
             app.state::<std::sync::Arc<link::SessionFeed>>()
@@ -309,6 +310,20 @@ pub fn run() {
             journey::journey_remove,
             journey::journey_agents,
             journey::journey_open_page,
+            publish::publish_get,
+            publish::publish_netlify_login,
+            publish::publish_netlify_logout,
+            publish::publish_choose_netlify,
+            publish::publish_connect_webspace,
+            publish::publish_prepare,
+            publish::publish_cancel,
+            publish::publish_discard,
+            publish::publish_go,
+            publish::publish_export,
+            publish::publish_offline,
+            publish::publish_forget,
+            publish::publish_open,
+            publish::publish_netlify_help,
             updates::updates_check,
             updates::updates_progress,
             updates::updates_install,

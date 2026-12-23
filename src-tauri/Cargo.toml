@@ -31,3 +31,6 @@ gethostname = "1.1.0"
 tokio = { version = "1", features = ["sync", "time"] }
 devwerft-link = { path = "../crates/devwerft-link" }
 tauri-plugin-updater = "2"
+
+[dev-dependencies]
+tempfile = "3"

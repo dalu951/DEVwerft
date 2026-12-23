@@ -19,6 +19,15 @@ toml_edit = "0.25"
 git2 = { version = "0.21", default-features = false, features = ["vendored-libgit2"] }
 ignore = "0.4"
 tempfile = "3"
+sha1 = "0.10"
+# Eigener Webspace (ADR-0042): SFTP ohne fremdes Programm und ohne C-Bibliothek.
+russh = { version = "0.67", default-features = false, features = ["ring", "cipher-aes-ctr", "cipher-aes-gcm", "kex-ecdh", "kex-dh", "key-rsa", "key-ecdsa"] }
+russh-sftp = "4"
+tokio = { version = "1", features = ["rt", "net", "time", "io-util"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt", "net", "time", "io-util", "sync"] }
+rand = "0.10"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

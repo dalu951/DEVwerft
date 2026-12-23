@@ -20,6 +20,7 @@ pub mod models;
 pub mod parallel;
 pub mod project;
 pub mod projects;
+pub mod publish;
 pub mod research;
 pub mod review;
 pub mod roadmap;

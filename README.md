@@ -49,6 +49,7 @@ Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anfo
 ## Enthaltene Bereiche
 
 - **Mein Produkt:** Von der Idee in eigenen Worten zum fertigen Produkt: DEVwerft plant, baut, prüft und pflegt von selbst, mit gesicherten Ständen und einer einfachen Ansicht für Einsteiger.
+- **Veröffentlichen per Klick:** Das fertige Produkt nach ausdrücklichem Okay online stellen, im eigenen Netlify-Konto, auf dem eigenen Webspace (SFTP) oder als Ordner zum Selbst-Hochladen; frühere Fassungen zurückholen und jederzeit offline nehmen.
 - **Projekt-Zentrale & Cockpit:** Mehrere Projekte verwalten, Projektwechsel, Startseite mit Git-Stand, Roadmap-Fortschritt, Ideen, laufenden Agenten, offenen PRs, CI-Status und Pflege-Hinweisen; Multi-Projekt-Überblick per Modal.
 - **Sitzungen, Forschung & Feature-Ablauf:** Geführte Abläufe (optional mit vorgeschalteter Implementierungsforschung → Plan → Branch → TDD → Review → Verify → PR), direkt aus einem Issue heraus, freie Sitzungen mit Live-Rückfragen, parallele Arbeitskopien sowie Verlauf, Budgets & CSV-Export.
 - **Änderungen prüfen & Terminal:** Abschnittsweises Review von Agenten-Änderungen (Annehmen, Ablehnen mit Rückgängig, Zeilenkommentare als Agent-Rückmeldung) sowie eingebautes Terminal (PTY) mit erkannten Projektaufgaben und Dev-Server-Vorschau.
