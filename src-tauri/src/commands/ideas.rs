@@ -285,10 +285,12 @@ fn watch_once(app: &AppHandle, seen: &mut HashMap<String, (&'static str, PathBuf
         };
         if let Some(trigger) = trigger
             && due(&settings, &book, trigger, stamp)
-            && within_budget(app, path).is_ok()
-            && trust::check(path).is_ok()
         {
-            start_search(app, path.clone(), trigger, BudgetRule::Strict);
+            if within_budget(app, path).is_ok() && trust::check(path).is_ok() {
+                start_search(app, path.clone(), trigger, BudgetRule::Strict);
+            } else {
+                super::inbox::held(app, path);
+            }
         }
     }
 }

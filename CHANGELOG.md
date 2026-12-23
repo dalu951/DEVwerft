@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ## [0.1.2] – in Vorbereitung
 
+### Neue Funktionen
+
+- **Wartet auf dich:** Fragen, Freigaben, rote CI, geprüfte Pull Requests und Ergebnisse aus allen Projekten stehen an einem Ort. Du antwortest direkt dort oder verschiebst es. DEVwerft meldet sich auf dem Rechner und auf Wunsch über ntfy auf dem Handy, dort ohne Projekt und Auftrag
+
 ### Behoben
 
 - **Windows:** Git-Hooks laufen, bei Projekten mit Git LFS entsteht kein Ordner `dev/null` mehr, ein gespeichertes Design wird wieder als eigener Stand gesichert, wiederhergestellte Dateien behalten ihre Zeilenenden, und die Vertrauensprüfung zeigt, was sich geändert hat.

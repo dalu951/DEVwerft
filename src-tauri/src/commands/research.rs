@@ -10,6 +10,8 @@ use devwerft_core::ecc::{HOME_TARGETS, SkillBrowser, SystemRunner, locate_packag
 use devwerft_core::flow::{GitWorkspace, HarnessAgent, LinkedIssue, Workspace};
 use devwerft_core::forge::{SecretStore, UreqClient};
 use devwerft_core::harness::{Autonomy, HarnessKind};
+use devwerft_core::inbox::sources::Job;
+use devwerft_core::inbox::{Item, Place};
 use devwerft_core::research::{
     Knowledge, LUDMANAGER_DEFAULT_URL, LUDMANAGER_KEY_PREFIX, Ludmanager, LudmanagerStatus,
     Planned, Research, ResearchEvent, ResearchReport, SkillSource, plan_into_roadmap, status_text,
@@ -20,6 +22,7 @@ use tauri::{AppHandle, Manager, State};
 
 use super::blocking;
 use super::forge::Keyring;
+use super::history::now;
 use super::sessions::ensure_ready;
 
 /// Derselbe Schlüsselbund-Eintrag wie in der MCP-Verwaltung, damit es nur
@@ -261,6 +264,27 @@ pub fn research_start(
                 .map_err(|e| e.to_string())
             }
         };
+        // Nach Erfolg geht der Ablauf von selbst weiter, ein Fehler braucht den
+        // Menschen.
+        if let Err(reason) = &finished
+            && !cancel.load(Ordering::Relaxed)
+        {
+            let at = now();
+            let job = Job {
+                id,
+                project: &request.workdir,
+                task: &label,
+                place: Place::Flow,
+                record: None,
+            };
+            super::inbox::finished(
+                &app,
+                Item {
+                    id: format!("done:research:{at}:{id}"),
+                    ..job.done(false, reason, at)
+                },
+            );
+        }
         send(match finished {
             Ok(summary) => ResearchEvent::Finished {
                 success: true,
