@@ -70,4 +70,6 @@
   In einer Sitzung auf „Selbstständig“ lief der Auftrag vom Handy vorsichtig, der nächste vom Rechner
   wieder selbstständig. Unterwegs eine Frage zu
   „Mein Produkt“ beantwortet, das Ergebnisbild angesehen und einen Wunsch geschickt, dann Änderungen,
-  Pull Request und rote CI eines nachgestellten Gitea angesehen. Nicht auf echten Telefonen geprüft.
+  Pull Request und rote CI eines nachgestellten Gitea angesehen. Von zwei
+  vorgemerkten Sitzungen (ADR-0079) lief die mit einer Nachricht vom Handy nur einmal, die andere ging zur
+  vereinbarten Zeit von selbst weiter. Nicht auf echten Telefonen geprüft.

@@ -10,10 +10,11 @@ use std::sync::{Arc, Mutex};
 
 use devwerft_core::attachments::Attached;
 use devwerft_core::care::{Cooldown, PackageGate};
+use devwerft_core::checkpoint::Checkpoints;
 use devwerft_core::diagnostics;
 use devwerft_core::flow::{
     Delivery, Flow, FlowEvent, FlowLimits, FlowRequest, ForgeDelivery, GitWorkspace, HarnessAgent,
-    LinkedIssue, Phase, PhaseState, RoadmapTask, SystemChecker, TaskTracker,
+    Journal, LinkedIssue, Phase, PhaseState, Progress, RoadmapTask, SystemChecker, TaskTracker,
 };
 use devwerft_core::forge::{AccountStore, PoliteClient, UreqClient, client_for};
 use devwerft_core::harness::{Autonomy, Tokens};
@@ -109,6 +110,16 @@ impl Sink {
         }
     }
 
+    /// Hält den Zwischenstand im Verlauf fest (ADR-0079).
+    fn keep(&self, progress: &Progress) {
+        if let Sink::History { live, store } = self
+            && let Ok(mut live) = live.lock()
+        {
+            live.record.progress = Some(progress.clone());
+            save(store, &live.record);
+        }
+    }
+
     /// Hält den Verbrauch im Verlauf fest.
     fn spent(&self, model: Option<String>, cost_usd: Option<f64>, tokens: Option<Tokens>) {
         if let Sink::History { live, .. } = self
@@ -117,6 +128,28 @@ impl Sink {
             live.record.spent(model, cost_usd, tokens);
         }
     }
+}
+
+struct Keeper<'a>(&'a Sink);
+
+impl Journal for Keeper<'_> {
+    fn keep(&mut self, progress: &Progress) {
+        self.0.keep(progress);
+    }
+}
+
+/// Kennzeichnet Verläufe vom Weg zum Produkt.
+const PRODUCT: &str = "weg-";
+
+/// Der Eintrag des letzten Anlaufs dieser Produktaufgabe.
+fn earlier(store: &FlowStore, request: &FlowRequest) -> Option<FlowRecord> {
+    let last = store
+        .list(&request.workdir, &[])
+        .into_iter()
+        .find(|s| s.id.starts_with(PRODUCT) && s.task == request.task)?;
+    let mut record = store.load(&last.id).ok()?;
+    record.reopen();
+    Some(record)
 }
 
 /// Verlauf für einen Ablauf, den nicht `flow_start` steuert, sondern der Weg
@@ -135,15 +168,23 @@ impl Recorder {
         app: &AppHandle,
         request: &FlowRequest,
         title: &str,
+        resumed: bool,
         cancel: &Arc<AtomicBool>,
     ) -> Result<Self, String> {
         let feed = app.state::<Arc<super::link::SessionFeed>>();
         let flows = app.state::<Flows>();
         let id = feed.next_id();
         let store = FlowStore::new(&flows_dir(app)?);
-        let history_id = format!("weg-{}-{id}", now());
-        let mut record = FlowRecord::new(&history_id, request, title, now());
-        record.model = super::models::model_name(app, request.harness);
+        // Der Agent zählt den Verbrauch einer fortgesetzten Aufgabe weiter.
+        // In einem zweiten Eintrag stünde er doppelt.
+        let earlier = resumed.then(|| earlier(&store, request)).flatten();
+        let record = earlier.unwrap_or_else(|| {
+            let history_id = format!("{PRODUCT}{}-{id}", now());
+            let mut record = FlowRecord::new(&history_id, request, title, now());
+            record.model = super::models::model_name(app, request.harness);
+            record
+        });
+        let history_id = record.id.clone();
         save(&store, &record);
         let live = Arc::new(Mutex::new(LiveFlow {
             record,
@@ -229,6 +270,27 @@ fn save(store: &FlowStore, record: &FlowRecord) {
     }
 }
 
+/// Der Verlauf, in dem ein Ablauf festgehalten wird.
+enum Book {
+    None,
+    New {
+        id: String,
+        title: Option<String>,
+    },
+    /// Ein unterbrochener Ablauf geht weiter.
+    Resumed(Box<FlowRecord>),
+}
+
+impl Book {
+    fn id(&self) -> Option<&str> {
+        match self {
+            Book::None => None,
+            Book::New { id, .. } => Some(id),
+            Book::Resumed(record) => Some(&record.id),
+        }
+    }
+}
+
 // Jeder Parameter ist ein Feld des Aufrufs aus der Oberfläche.
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
@@ -240,13 +302,54 @@ pub fn flow_start(
     history_id: Option<String>,
     title: Option<String>,
     over_budget: Option<bool>,
-    flows: State<'_, Flows>,
 ) -> Result<u64, String> {
-    if let Some(hid) = &history_id {
+    let book = match history_id {
+        Some(id) => Book::New { id, title },
+        None => Book::None,
+    };
+    let rule = super::history::rule(over_budget);
+    begin(&app, request, hooks, on_event, book, rule)
+}
+
+/// Setzt einen unterbrochenen Ablauf am letzten geprüften Stand fort.
+pub(super) fn resume(
+    app: &AppHandle,
+    id: &str,
+    hooks: bool,
+    on_event: Channel<FlowEvent>,
+    rule: BudgetRule,
+) -> Result<u64, String> {
+    let record = FlowStore::new(&flows_dir(app)?)
+        .load(id)
+        .map_err(|e| e.to_string())?;
+    if record.resumable().is_none() {
+        return Err("Hier gibt es nichts fortzusetzen. Starte den Ablauf neu.".into());
+    }
+    let request = record.request();
+    begin(
+        app,
+        request,
+        hooks,
+        on_event,
+        Book::Resumed(Box::new(record)),
+        rule,
+    )
+}
+
+fn begin(
+    app: &AppHandle,
+    request: FlowRequest,
+    hooks: bool,
+    on_event: Channel<FlowEvent>,
+    book: Book,
+    rule: BudgetRule,
+) -> Result<u64, String> {
+    let flows = app.state::<Flows>();
+    if let Some(hid) = book.id() {
         if !is_valid_id(hid) {
             return Err("Ungültige Ablauf-ID.".into());
         }
-        if flows.live_ids().contains(hid) {
+        if flows.live_ids().iter().any(|id| id == hid) {
             return Err("Dieser Ablauf läuft schon.".into());
         }
     }
@@ -273,28 +376,21 @@ pub fn flow_start(
             request.harness.label()
         ));
     }
-    let meter = super::history::meter(
-        &app,
-        &request.workdir,
-        request.harness,
-        "flow",
-        super::history::rule(over_budget),
-    );
+    let meter = super::history::meter(app, &request.workdir, request.harness, "flow", rule);
     meter.allow().map_err(|stop| stop.to_string())?;
-    let attached =
-        super::attachments::resolve(&app, request.harness, request.attachments.as_ref())?;
-    let accounts = accounts_file(&app)?;
-    let profile_model = super::models::model_name(&app, request.harness);
+    let attached = super::attachments::resolve(app, request.harness, request.attachments.as_ref())?;
+    let accounts = accounts_file(app)?;
+    let profile_model = super::models::model_name(app, request.harness);
     // Eigenes Modell-Backend wie bei Sitzungen (ADR-0014).
-    let mut env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
+    let mut env = super::models::session_env(app, request.harness)?.unwrap_or_default();
     // Geheime Werte der MCP-Server nur für diesen Agenten und dieses Projekt (ADR-0022).
     env.set.extend(super::mcp::session_secrets(
-        &app,
+        app,
         request.harness,
         &request.workdir,
     ));
     let cancel = Arc::new(AtomicBool::new(false));
-    let checks = super::checks::runner(&app, &cancel);
+    let checks = super::checks::runner(app, &cancel);
     // Das gekoppelte Handy sieht Fortschritt und Ergebnis (ADR-0026).
     let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
     let id = feed.next_id();
@@ -308,18 +404,34 @@ pub fn flow_start(
         .issue
         .as_ref()
         .map(|i| format!("#{}: {}", i.number, i.title));
-    let record = history_id.clone();
-    let sink = match history_id {
-        Some(hid) => {
-            let store = FlowStore::new(&flows_dir(&app)?);
+    let history = book.id().map(str::to_string);
+    let from = match &book {
+        Book::Resumed(record) => record.progress.clone(),
+        _ => None,
+    };
+    let record = match book {
+        Book::None => None,
+        Book::New { id, title } => {
             let title = title
                 .filter(|t| !t.trim().is_empty())
                 .or_else(|| request.task.clone())
                 .or_else(|| issue_title.clone())
                 .unwrap_or_else(|| request.goal.clone());
-            let mut record = FlowRecord::new(&hid, &request, &title, now());
+            let mut record = FlowRecord::new(&id, &request, &title, now());
             record.model.clone_from(&profile_model);
+            Some(record)
+        }
+        Book::Resumed(mut record) => {
+            record.reopen();
+            Some(*record)
+        }
+    };
+    let sink = match record {
+        Some(record) => {
+            super::resume::cancel(app, &record.id);
+            let store = FlowStore::new(&flows_dir(app)?);
             save(&store, &record);
+            let hid = record.id.clone();
             let live = Arc::new(Mutex::new(LiveFlow {
                 record,
                 channel: on_event,
@@ -329,7 +441,7 @@ pub fn flow_start(
                 .live
                 .lock()
                 .map_err(|e| e.to_string())?
-                .insert(hid.clone(), Arc::clone(&live));
+                .insert(hid, Arc::clone(&live));
             Sink::History { live, store }
         }
         None => Sink::Direct(on_event),
@@ -350,12 +462,14 @@ pub fn flow_start(
         super::link::FeedJob {
             project: request.workdir.clone(),
             place: Place::Flow,
-            record,
+            record: history,
             part: false,
         },
     );
 
-    let cooldown = super::packages::cooldown(&app);
+    let cooldown = super::packages::cooldown(app);
+    let stands = Some(super::checkpoints::store(app)?);
+    let app = app.clone();
     std::thread::spawn(move || {
         let usage = Usage {
             meter,
@@ -367,14 +481,16 @@ pub fn flow_start(
             feed.publish_flow(id, &event);
             sink.send(event);
         };
-        let means = Means {
+        let mut means = Means {
             hooks,
             cooldown,
             checks: &checks,
             accounts: &accounts,
             attached,
+            from,
+            stands,
         };
-        run(request, env, &means, usage, &cancel, &emit);
+        run(request, env, &mut means, usage, &cancel, &emit);
         agents.finished(&key);
         let flows = app.state::<Flows>();
         if let Ok(mut running) = flows.running.lock() {
@@ -482,14 +598,16 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
         let emit = |event: FlowEvent| {
             feed.publish_flow(id, &event);
         };
-        let means = Means {
+        let mut means = Means {
             hooks: true,
             cooldown,
             checks: &checks,
             accounts: &accounts,
             attached,
+            from: None,
+            stands: None,
         };
-        run(request, env, &means, usage, &cancel, &emit);
+        run(request, env, &mut means, usage, &cancel, &emit);
         agents.finished(&key);
         let flows = app.state::<Flows>();
         if let Ok(mut running) = flows.running.lock() {
@@ -613,12 +731,16 @@ struct Means<'a> {
     accounts: &'a std::path::Path,
     /// Bilder und Dateien zum Ziel.
     attached: Attached,
+    /// Der Stand, an dem ein unterbrochener Ablauf weitergeht (ADR-0079).
+    from: Option<Progress>,
+    /// Wohin die Dateien nach jedem Schritt gesichert werden.
+    stands: Option<Checkpoints>,
 }
 
 fn run(
     request: FlowRequest,
     env: HarnessEnv,
-    means: &Means<'_>,
+    means: &mut Means<'_>,
     usage: Usage<'_>,
     cancel: &Arc<AtomicBool>,
     send: &dyn Fn(FlowEvent),
@@ -652,10 +774,23 @@ fn run(
         Ok(ws) => ws.stoppable(cancel),
         Err(err) => return fail(format!("{err} Der Ablauf braucht ein Git-Repository.")),
     };
+    // Nur wer im Verlauf steht, lässt sich später fortsetzen.
+    let history = match usage.sink {
+        Sink::History { live, .. } => live.lock().ok().map(|live| live.record.id.clone()),
+        _ => None,
+    };
+    if let (Some(id), Some(stands)) = (&history, means.stands.take()) {
+        workspace = workspace.with_stands(stands, id);
+    }
     let root = workspace.root().to_path_buf();
     // Roadmap-Aufgabe: Ziel, Titel und Branch kommen aus der Roadmap (ADR-0013).
+    let today = chrono::Local::now().date_naive();
     let mut task = match &request.task {
-        Some(id) => match RoadmapTask::load(&root, id, chrono::Local::now().date_naive()) {
+        Some(id) => match if means.from.is_some() {
+            RoadmapTask::resume(&root, id, today)
+        } else {
+            RoadmapTask::load(&root, id, today)
+        } {
             Ok(task) => Some(task),
             Err(err) => return fail(err.to_string()),
         },
@@ -692,6 +827,7 @@ fn run(
     // Das Ergebnis geht erst raus, wenn der Verbrauch feststeht, damit der
     // Verlauf beim Abschluss vollständig ist.
     let mut finished = None;
+    let mut keeper = Keeper(usage.sink);
     Flow {
         agent: &mut agent,
         workspace: &mut workspace,
@@ -703,6 +839,8 @@ fn run(
         issue: request.issue.as_ref(),
         cancel,
         limits: FlowLimits::default(),
+        journal: history.is_some().then_some(&mut keeper as &mut dyn Journal),
+        from: means.from.take(),
     }
     .run(&goal, &mut |event| match event {
         FlowEvent::Finished { .. } => finished = Some(event),

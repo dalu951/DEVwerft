@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use super::agent::{Agent, AgentReply, AgentStep};
 use super::checks::{Check, CheckKind, CheckOutcome, CheckResult, Checker, limit_hint};
+use super::progress::{Journal, Progress};
 use super::prompts::{self, IssueBrief, branch_name, issue_branch_name, title};
 use super::{FlowError, FlowEvent, LinkedIssue, Phase, PhaseState};
 use crate::care::{SecretFinding, scan_secrets};
@@ -16,6 +17,23 @@ pub trait Workspace {
     /// Prüft, dass nichts Ungespeichertes herumliegt, und wechselt auf einen
     /// neuen Branch. Gibt den tatsächlichen Namen und den Basis-Branch zurück.
     fn start_branch(&mut self, name: &str) -> Result<(String, Option<String>), FlowError>;
+    /// Bringt das Projekt nach einer Unterbrechung wieder auf den Branch des
+    /// Ablaufs und auf dessen Dateien. Angefangenes bleibt, wo es noch liegt.
+    fn resume(&mut self, _progress: &Progress) -> Result<(), FlowError> {
+        Ok(())
+    }
+    /// Der aktuelle Commit.
+    fn head(&self) -> Option<String> {
+        None
+    }
+    /// Hält die Dateien von jetzt fest und nennt die Kennung.
+    fn snapshot(&mut self) -> Option<String> {
+        None
+    }
+    /// Ob die Dateien noch so sind wie bei [`Workspace::snapshot`].
+    fn unchanged_since(&self, _snapshot: &str) -> bool {
+        false
+    }
     fn changed_files(&self) -> Result<Vec<String>, FlowError>;
     fn read_file(&self, path: &str) -> Option<String>;
     fn commit_all(&mut self, message: &str) -> Result<String, FlowError>;
@@ -97,28 +115,39 @@ pub struct Flow<'a> {
     pub issue: Option<&'a LinkedIssue>,
     pub cancel: &'a AtomicBool,
     pub limits: FlowLimits,
+    /// Bewahrt den Zwischenstand nach jedem Schritt auf.
+    pub journal: Option<&'a mut dyn Journal>,
+    /// Setzt hier fort, statt neu zu beginnen.
+    pub from: Option<Progress>,
 }
 
 struct Run<'f, 'a> {
     flow: Flow<'a>,
     emit: &'f mut dyn FnMut(FlowEvent),
     phase: Phase,
-    branch: Option<String>,
-    commit: Option<String>,
+    /// Fehlt, bis der Branch steht.
+    progress: Option<Progress>,
     task_started: bool,
+    /// Was der Agent nach einer Unterbrechung vor dem ersten Auftrag wissen muss.
+    note: Option<String>,
+    /// Der nächste Auftrag setzt eine frühere Unterhaltung fort. Ob es sie noch
+    /// gibt, zeigt sich erst dann.
+    recalled: bool,
 }
 
 impl<'a> Flow<'a> {
     /// Führt den ganzen Ablauf aus. Meldet jeden Schritt über `emit` und zum
     /// Schluss immer genau ein [`FlowEvent::Finished`].
-    pub fn run(self, goal: &str, emit: &mut dyn FnMut(FlowEvent)) -> FlowOutcome {
+    pub fn run(mut self, goal: &str, emit: &mut dyn FnMut(FlowEvent)) -> FlowOutcome {
+        let progress = self.from.take();
         let mut run = Run {
             flow: self,
             emit,
             phase: Phase::Prepare,
-            branch: None,
-            commit: None,
+            progress,
             task_started: false,
+            note: None,
+            recalled: false,
         };
         let outcome = match run.steps(goal.trim()) {
             Ok(outcome) => outcome,
@@ -128,19 +157,33 @@ impl<'a> Flow<'a> {
                 if run.task_started
                     && !matches!(
                         err,
-                        FlowError::Cancelled | FlowError::Budget(_) | FlowError::Untrusted(_)
+                        FlowError::Cancelled
+                            | FlowError::Limit { .. }
+                            | FlowError::Budget(_)
+                            | FlowError::Untrusted(_)
                     )
                     && let Some(task) = run.flow.task.as_deref_mut()
                 {
                     task.blocked(&err.to_string());
                 }
+                // Der angefangene Schritt zählt nicht als fertig, aber die
+                // Unterhaltung und ihre Kosten gehen weiter.
+                if let Some(progress) = &mut run.progress
+                    && let Some(journal) = run.flow.journal.as_deref_mut()
+                {
+                    progress.memory = run.flow.agent.memory();
+                    journal.keep(progress);
+                }
                 let phase = run.phase;
                 run.state(phase, PhaseState::Failed, err.to_string());
+                if let FlowError::Limit { until, .. } = err {
+                    (run.emit)(FlowEvent::Limit { until });
+                }
                 FlowOutcome {
                     success: false,
                     summary: err.to_string(),
-                    branch: run.branch.clone(),
-                    commit: run.commit.clone(),
+                    branch: run.progress.as_ref().map(|p| p.branch.clone()),
+                    commit: run.progress.as_ref().and_then(|p| p.commit.clone()),
                     pr_url: None,
                 }
             }
@@ -193,17 +236,70 @@ impl Run<'_, '_> {
         });
     }
 
+    /// Schreibt fest, dass der laufende Schritt fertig ist.
+    fn keep(&mut self, change: impl FnOnce(&mut Progress)) {
+        let phase = self.phase;
+        self.keep_open(|progress| {
+            change(progress);
+            progress.done = phase;
+        });
+    }
+
+    /// Schreibt den Zwischenstand mitten in einem Schritt fest.
+    fn keep_open(&mut self, change: impl FnOnce(&mut Progress)) {
+        let Some(progress) = &mut self.progress else {
+            return;
+        };
+        change(progress);
+        if let Some(journal) = self.flow.journal.as_deref_mut() {
+            progress.files = self.flow.workspace.snapshot();
+            progress.memory = self.flow.agent.memory();
+            journal.keep(progress);
+        }
+    }
+
     /// Ein Auftrag an den Agenten. Scheitert der Agent, endet der Ablauf.
     fn ask(&mut self, prompt: String, read_only: bool) -> Result<AgentReply, FlowError> {
+        let prompt = match self.note.take() {
+            Some(note) => note + &prompt,
+            None => prompt,
+        };
+        let recalled = std::mem::take(&mut self.recalled);
+        let (reply, worked) = self.ask_once(&prompt, read_only);
+        match reply {
+            // Agenten räumen alte Unterhaltungen weg. Dann beginnt eine neue;
+            // was sie wissen muss, steht im Auftrag.
+            Err(FlowError::Agent(_)) if recalled && !worked => {
+                self.flow.agent.forget();
+                self.ask_once(&prompt, read_only).0
+            }
+            reply => reply,
+        }
+    }
+
+    /// Dazu, ob der Agent überhaupt etwas getan hat.
+    fn ask_once(&mut self, prompt: &str, read_only: bool) -> (Result<AgentReply, FlowError>, bool) {
+        let mut worked = false;
+        let reply = self.request(prompt, read_only, &mut worked);
+        (reply, worked)
+    }
+
+    fn request(
+        &mut self,
+        prompt: &str,
+        read_only: bool,
+        worked: &mut bool,
+    ) -> Result<AgentReply, FlowError> {
         self.cancelled()?;
         let phase = self.phase;
         let emit = &mut self.emit;
         let step = AgentStep {
             phase,
-            prompt,
+            prompt: prompt.to_string(),
             read_only,
         };
         let reply = self.flow.agent.run(&step, &mut |tool, detail| {
+            *worked = true;
             emit(FlowEvent::Activity {
                 phase,
                 tool: tool.to_string(),
@@ -257,8 +353,9 @@ impl Run<'_, '_> {
     }
 
     fn steps(&mut self, goal: &str) -> Result<FlowOutcome, FlowError> {
-        // 1. Vorbereiten: eigener Branch, Prüfungen erkennen.
-        self.begin(Phase::Prepare)?;
+        if self.progress.is_none() {
+            self.begin(Phase::Prepare)?;
+        }
         if goal.is_empty() && self.flow.issue.is_none() {
             return Err(FlowError::Agent(
                 "Beschreibe zuerst, was entstehen soll.".into(),
@@ -276,13 +373,77 @@ impl Run<'_, '_> {
                 items: issue.hidden.clone(),
             });
         }
+        if self.progress.is_some() {
+            self.pick_up()?;
+        } else {
+            self.prepare(goal)?;
+        }
+        let finished = self.progress().done;
+
+        if finished < Phase::Plan {
+            self.plan(&effective_goal)?;
+        }
+        if finished < Phase::Tests {
+            self.tests(&effective_goal)?;
+        }
+        if finished < Phase::Implement {
+            self.implement(&effective_goal)?;
+        }
+        if finished < Phase::Review {
+            self.review()?;
+        }
+        if finished < Phase::Verify {
+            self.verify()?;
+        }
+        self.deliver(goal, issue.as_ref())
+    }
+
+    /// Den Branch gibt es ab hier immer.
+    fn progress(&self) -> &Progress {
+        self.progress.as_ref().expect("der Branch steht")
+    }
+
+    /// Nimmt einen unterbrochenen Ablauf wieder auf.
+    fn pick_up(&mut self) -> Result<(), FlowError> {
+        let mut progress = self.progress().clone();
+        self.phase = progress.next();
+        self.cancelled()?;
+        // Zuerst, damit die bisherigen Kosten auch dann stimmen, wenn es hier endet.
+        self.flow.agent.recall(&progress.memory);
+        self.recalled = progress.memory.conversation.is_some();
+        self.flow.workspace.resume(&progress)?;
+        // Übergeben wird nur, was geprüft ist. Hat inzwischen jemand Dateien
+        // geändert, laufen die Prüfungen noch einmal.
+        let untouched = |files: &String| self.flow.workspace.unchanged_since(files);
+        if progress.done == Phase::Verify
+            && progress.commit.is_none()
+            && !progress.files.as_ref().is_some_and(untouched)
+        {
+            progress.done = Phase::Review;
+        }
+        self.note = progress.note();
+        self.phase = progress.next();
+        (self.emit)(FlowEvent::Resumed { phase: self.phase });
+        if !progress.closed
+            && let Some(task) = self.flow.task.as_deref_mut()
+        {
+            task.started(&progress.branch)?;
+            self.task_started = true;
+        }
+        self.progress = Some(progress);
+        Ok(())
+    }
+
+    /// 1. Vorbereiten: eigener Branch, Prüfungen erkennen.
+    fn prepare(&mut self, goal: &str) -> Result<(), FlowError> {
         let wanted = match (self.flow.task.as_deref(), self.flow.issue) {
             (Some(task), _) => task.branch().to_string(),
             (None, Some(issue)) => issue_branch_name(issue),
             (None, None) => branch_name(goal),
         };
         let (branch, base) = self.flow.workspace.start_branch(&wanted)?;
-        self.branch = Some(branch.clone());
+        let start = self.flow.workspace.head();
+        self.progress = Some(Progress::new(branch.clone(), base, start));
         if let Some(task) = self.flow.task.as_deref_mut() {
             task.started(&branch)?;
             self.task_started = true;
@@ -293,11 +454,15 @@ impl Run<'_, '_> {
             1 => "1 Prüfung erkannt".to_string(),
             n => format!("{n} Prüfungen erkannt"),
         };
+        self.keep(|_| {});
         self.done(format!("Branch {branch} · {found}"));
+        Ok(())
+    }
 
-        // 2. Planen, ohne etwas zu ändern.
+    /// 2. Planen, ohne etwas zu ändern.
+    fn plan(&mut self, effective_goal: &str) -> Result<(), FlowError> {
         self.begin(Phase::Plan)?;
-        let plan = self.ask(self.with_design(prompts::plan(&effective_goal)), true)?;
+        let plan = self.ask(self.with_design(prompts::plan(effective_goal)), true)?;
         if plan.summary.trim().is_empty() {
             return Err(FlowError::Agent(
                 "Der Agent hat keinen Plan geliefert.".into(),
@@ -311,9 +476,13 @@ impl Run<'_, '_> {
         (self.emit)(FlowEvent::Plan {
             text: plan.summary.clone(),
         });
+        self.keep(|p| p.plan.clone_from(&plan.summary));
         self.done(first_line(&plan.summary));
+        Ok(())
+    }
 
-        // 3. Tests zuerst: Es muss Testcode geben, und er muss scheitern.
+    /// 3. Tests zuerst: Es muss Testcode geben, und er muss scheitern.
+    fn tests(&mut self, effective_goal: &str) -> Result<(), FlowError> {
         self.begin(Phase::Tests)?;
         let mut feedback: Option<String> = None;
         let mut red = None;
@@ -324,7 +493,7 @@ impl Run<'_, '_> {
             if let Some(reason) = &feedback {
                 self.retry(round, first_line(reason));
             }
-            self.ask(prompts::tests(&effective_goal, feedback.as_deref()), false)?;
+            self.ask(prompts::tests(effective_goal, feedback.as_deref()), false)?;
             let test_files = self.test_changes()?;
             let with_tests = match test_files {
                 1 => "1 Datei mit Tests".to_string(),
@@ -397,29 +566,47 @@ impl Run<'_, '_> {
                     .into(),
             ));
         };
+        self.keep(|_| {});
         self.done(red);
+        Ok(())
+    }
 
-        // 4. Umsetzen, bis Tests, Lint und Typprüfung grün sind.
+    /// 4. Umsetzen, bis Tests, Lint und Typprüfung grün sind.
+    fn implement(&mut self, effective_goal: &str) -> Result<(), FlowError> {
         self.begin(Phase::Implement)?;
-        let implemented = self.ask(self.with_design(prompts::implement(&effective_goal)), false)?;
+        let implemented = self.ask(self.with_design(prompts::implement(effective_goal)), false)?;
         let detail = self.until_green(self.flow.limits.fix_rounds, false)?;
+        self.keep(|p| p.implemented = implemented.summary);
         self.done(detail);
+        Ok(())
+    }
 
-        // 5. Review durch den Agenten.
+    /// 5. Review durch den Agenten.
+    fn review(&mut self) -> Result<(), FlowError> {
         self.begin(Phase::Review)?;
         let review = self.ask(self.with_design(prompts::review()), false)?;
+        self.keep(|_| {});
         self.done(first_line(&review.summary));
+        Ok(())
+    }
 
-        // 6. Abschluss-Prüfung durch Devwerft: alle Prüfungen und Secret-Scan.
+    /// 6. Abschluss-Prüfung durch Devwerft: alle Prüfungen und Secret-Scan.
+    fn verify(&mut self) -> Result<(), FlowError> {
         self.begin(Phase::Verify)?;
         let detail = self.until_green(self.flow.limits.verify_rounds, true)?;
+        self.keep(|_| {});
         self.done(detail);
+        Ok(())
+    }
 
-        // 7. Übergeben: Commit, optional Push und Pull Request.
+    /// 7. Übergeben: Commit, optional Push und Pull Request.
+    fn deliver(
+        &mut self,
+        goal: &str,
+        issue: Option<&IssueBrief>,
+    ) -> Result<FlowOutcome, FlowError> {
         self.begin(Phase::Deliver)?;
-        let heading = issue
-            .as_ref()
-            .map_or_else(|| title(goal), IssueBrief::heading);
+        let heading = issue.map_or_else(|| title(goal), IssueBrief::heading);
         let (pr_title, trailer) = match (self.flow.task.as_deref(), self.flow.issue) {
             (Some(task), Some(issue)) => (
                 title(task.title()),
@@ -432,10 +619,21 @@ impl Run<'_, '_> {
             (None, Some(issue)) => (heading, format!("\n\nCloses #{}", issue.number)),
             (None, None) => (heading, String::new()),
         };
-        let commit = self.commit(&format!("feat: {pr_title}{trailer}"))?;
-        self.commit = Some(commit.clone());
+        let commit = match self.progress().commit.clone() {
+            Some(commit) => commit,
+            None => {
+                let commit = match self.already_committed()? {
+                    Some(commit) => commit,
+                    None => self.commit(&format!("feat: {pr_title}{trailer}"))?,
+                };
+                self.keep_open(|p| p.commit = Some(commit.clone()));
+                commit
+            }
+        };
         // Fortschritt im Plan festhalten und mitliefern.
-        if let Some(task) = self.flow.task.as_deref_mut() {
+        if let Some(task) = self.flow.task.as_deref_mut()
+            && !self.progress.as_ref().is_some_and(|p| p.closed)
+        {
             task.finished(&commit)?;
             let id = task.id().to_string();
             if !self.flow.workspace.changed_files()?.is_empty() {
@@ -443,16 +641,22 @@ impl Run<'_, '_> {
                     "chore: Roadmap-Aufgabe {id} erledigt\n\nRoadmap-Task: {id}"
                 ))?;
             }
+            self.keep_open(|p| p.closed = true);
         }
+        let Progress {
+            branch,
+            base,
+            plan,
+            implemented,
+            ..
+        } = self.progress().clone();
         let short = &commit[..commit.len().min(7)];
         let (detail, pr_url) = match self.flow.delivery.as_deref_mut() {
             Some(delivery) => {
                 let body = pr_body(
-                    &issue
-                        .as_ref()
-                        .map_or_else(|| goal.to_string(), IssueBrief::plain),
-                    &plan.summary,
-                    &implemented.summary,
+                    &issue.map_or_else(|| goal.to_string(), IssueBrief::plain),
+                    &plan,
+                    &implemented,
                     self.flow.issue,
                 );
                 let report = delivery.publish(&branch, base.as_deref(), &pr_title, &body)?;
@@ -464,11 +668,24 @@ impl Run<'_, '_> {
 
         Ok(FlowOutcome {
             success: true,
-            summary: implemented.summary,
+            summary: implemented,
             branch: Some(branch),
             commit: Some(commit),
             pr_url,
         })
+    }
+
+    /// Der Commit, falls die App genau zwischen Commit und Merken endete.
+    fn already_committed(&self) -> Result<Option<String>, FlowError> {
+        let start = &self.progress().start;
+        if start.is_none() || !self.agent_changes()?.is_empty() {
+            return Ok(None);
+        }
+        Ok(self
+            .flow
+            .workspace
+            .head()
+            .filter(|h| Some(h) != start.as_ref()))
     }
 
     /// Geänderte Dateien ohne die, die der Tracker selbst schreibt.

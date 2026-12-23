@@ -14,6 +14,10 @@ pub enum HistoryError {
     NotFound,
     #[error("Dieser Eintrag steht schon im Verlauf.")]
     Exists,
+    #[error("{0} darf nur weiterarbeiten, wenn du dabei bist. Setze die Arbeit von Hand fort.")]
+    Attended(&'static str),
+    #[error("So weit im Voraus lässt sich nichts vormerken.")]
+    TooFar,
     #[error("Der Verlauf konnte nicht gespeichert werden: {0}")]
     Storage(String),
 }
@@ -111,6 +115,21 @@ impl HistoryStore {
             .collect();
         list.sort_by_key(|s| std::cmp::Reverse(s.updated_at));
         list
+    }
+
+    /// Alle Sitzungen in diesem Ordner, zuletzt benutzte zuerst. Was unlesbar
+    /// ist, fehlt.
+    pub fn all(&self) -> Vec<SessionRecord> {
+        let mut records: Vec<SessionRecord> = fs::read_dir(&self.dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+            .filter_map(|e| fs::read_to_string(e.path()).ok())
+            .filter_map(|text| serde_json::from_str(&text).ok())
+            .collect();
+        records.sort_by_key(|r| std::cmp::Reverse(r.updated_at));
+        records
     }
 
     /// Ordner mit Anhängen, die in diesem Verlauf vorkommen.

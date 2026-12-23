@@ -9,6 +9,7 @@ use super::picture::ProductPicture;
 use super::trouble::Trouble;
 use super::workshop::Built;
 use crate::ciwatch::FailedCheck;
+use crate::harness::recognize_limit;
 use crate::preview::split;
 use crate::trial::Report;
 
@@ -23,6 +24,7 @@ const POLISH_FROM: usize = 3;
 const MAX_SMOOTHINGS: u32 = 2;
 /// Schlüssel für den Hinweis aus einem verworfenen Versuch.
 const SMOOTHING: &str = "bedienbarkeit";
+/// Falls der Agent nicht sagt, wann er wieder kann.
 const LIMIT_WAITS: [i64; 4] = [5, 15, 30, 60];
 const NETWORK_WAITS: [i64; 4] = [1, 5, 15, 30];
 
@@ -196,10 +198,17 @@ fn halt(journey: &mut Journey, crew: &mut dyn Crew, trouble: Trouble, now: i64) 
             journey.note(now, LogKind::Paused, "");
         }
         Trouble::Limit(message) => {
+            let known = recognize_limit(&message, now).and_then(|limit| limit.until);
             if journey.waits == 0 {
                 journey.note(now, LogKind::Waiting, message);
             }
             wait(journey, &LIMIT_WAITS, WaitReason::Limit);
+            if let Some(free) = known {
+                journey.status = Status::Waiting {
+                    until: free + 60,
+                    reason: WaitReason::Limit,
+                };
+            }
         }
         Trouble::Network(message) => {
             if journey.waits == 0 {

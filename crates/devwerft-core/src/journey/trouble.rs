@@ -2,6 +2,7 @@
 //! Menschen fragen oder anders versuchen.
 
 use crate::flow::FlowError;
+use crate::harness::is_limit;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Trouble {
@@ -39,6 +40,7 @@ impl From<FlowError> for Trouble {
     fn from(err: FlowError) -> Self {
         match err {
             FlowError::Cancelled => Trouble::Cancelled,
+            FlowError::Limit { message, .. } => Trouble::Limit(message),
             FlowError::Budget(message) => Trouble::Budget(message),
             FlowError::Untrusted(message) => Trouble::Untrusted(message),
             FlowError::Agent(message) => classify(&message),
@@ -78,18 +80,7 @@ pub fn classify(message: &str) -> Trouble {
         ]) {
             return Trouble::Agent(message.to_string());
         }
-        if has(&[
-            "usage limit",
-            "session limit",
-            "weekly limit",
-            "rate limit",
-            "rate_limit",
-            "too many requests",
-            "quota exceeded",
-            "overloaded",
-            "hit your limit",
-        ]) || (text.contains("reached your") && text.contains("limit"))
-        {
+        if is_limit(message) || has(&["overloaded"]) {
             return Trouble::Limit(message.to_string());
         }
         if has(&[

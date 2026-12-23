@@ -4,8 +4,8 @@
   import PictureCard from "#lib/components/journey/PictureCard.svelte";
   import TrialCard from "#lib/components/journey/TrialCard.svelte";
   import { ago } from "#lib/ideas";
-  import { i18n, t } from "#lib/i18n/index.svelte";
-  import { headline, logText, nowText, progress, readyText, station } from "#lib/journey";
+  import { t } from "#lib/i18n/index.svelte";
+  import { headline, logText, nowText, progress, readyText, station, waitingText } from "#lib/journey";
   import { wishText } from "#lib/preview.svelte";
   import { MAX_MESSAGE } from "#lib/talk.svelte";
 
@@ -34,9 +34,7 @@
   const subline = $derived.by(() => {
     if (j && status?.state === "idle") return readyText(j);
     if (status?.state === "paused") return t("journey.sub.paused");
-    if (status?.state !== "waiting") return null;
-    const time = new Date(status.until * 1000).toLocaleTimeString(i18n.locale, { hour: "2-digit", minute: "2-digit" });
-    return t(`journey.sub.waiting.${status.reason}`, { time });
+    return status?.state === "waiting" ? waitingText(status) : null;
   });
 
   async function send(event: SubmitEvent) {

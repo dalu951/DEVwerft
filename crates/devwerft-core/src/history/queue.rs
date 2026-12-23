@@ -171,6 +171,35 @@ impl SessionRecord {
         }
     }
 
+    /// Stellt ganz nach vorn, dass der unterbrochene Auftrag weitergeht
+    /// (ADR-0079). Kennt der Agent die Unterhaltung nicht mehr, bekommt er den
+    /// Auftrag noch einmal, samt seinen Dateien. Nennt die Kennung der Nachricht.
+    pub fn carry_on(&mut self, text: &str) -> String {
+        let id = message_id();
+        let last = self.standing().into_iter().rev().find_map(|e| match e {
+            Entry::Task { text, files, .. } => Some((text.clone(), files.clone())),
+            _ => None,
+        });
+        let (text, files) = match last {
+            Some((task, files)) if self.resume_id.is_none() && !task.starts_with(text) => {
+                (format!("{text}\n\n{task}"), files)
+            }
+            Some((task, files)) if self.resume_id.is_none() => (task, files),
+            _ => (text.to_string(), Vec::new()),
+        };
+        self.queue.insert(
+            0,
+            Queued {
+                id: id.clone(),
+                text,
+                files,
+                said: false,
+                from_phone: false,
+            },
+        );
+        id
+    }
+
     /// Macht die vorderste Nachricht zum nächsten Auftrag.
     pub fn begin_queued(&mut self, now: i64) -> Option<Queued> {
         if self.queue.is_empty() {

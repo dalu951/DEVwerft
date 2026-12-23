@@ -10,8 +10,8 @@ use commands::{
     archive, attachments, automation, autopilot, backup, care, checkpoints, checks, design,
     diagnostics, ecc, evals, files, flow, forge, git, git_sync, history, hunks, ideas, inbox,
     journey, learn, link, local_models, mcp, models, packages, parallel, preview, project,
-    projects, publish, queue, research, review, roadmap, sandbox, security_watch, sessions, setup,
-    skills, speech, terminal, trust, updates, uptime,
+    projects, publish, queue, research, resume, review, roadmap, sandbox, security_watch, sessions,
+    setup, skills, speech, terminal, trust, updates, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -97,6 +97,7 @@ pub fn run() {
             attachments::sweep(app.handle());
             uptime::start(app.handle());
             inbox::start(app.handle());
+            resume::start(app.handle());
             Ok(())
         })
         .on_window_event(autopilot::on_window_event)
@@ -152,6 +153,12 @@ pub fn run() {
             checkpoints::checkpoint_outlook,
             checkpoints::checkpoint_restore,
             checkpoints::checkpoint_branch,
+            resume::resume_now,
+            resume::resume_flow,
+            resume::resume_plan,
+            resume::resume_cancel,
+            resume::resume_list,
+            resume::resume_copies,
             queue::session_queue_add,
             queue::session_queue_move,
             queue::session_queue_remove,

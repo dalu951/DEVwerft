@@ -34,7 +34,7 @@ Beides braucht Node.js ab Version 22.13, aber kein Internet und kein Konto bei e
 
 - **Der Rechner muss an sein** und DEVwerft muss laufen. Das Fenster darf zu sein.
 - Mit „Anhalten“ und „Weiter“ unterbrichst du, wann du willst. Fertiges bleibt gesichert.
-- Ist das Kontingent deines Agenten aufgebraucht oder das Netz weg, wartet DEVwerft und macht von selbst weiter.
+- Ist das Kontingent deines Agenten aufgebraucht oder das Netz weg, wartet DEVwerft und macht von selbst weiter. Auch nach einem Neustart bleibt fertig, was schon geprüft ist. Hast du inzwischen selbst etwas geändert, beginnt nur die angefangene Aufgabe neu.
 - Nach einem Neustart geht es dort weiter, wo es aufgehört hat.
 
 ## Wenn DEVwerft dich braucht

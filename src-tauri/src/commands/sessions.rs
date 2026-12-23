@@ -7,12 +7,12 @@ use devwerft_core::attachments::Selection;
 use devwerft_core::diagnostics;
 use devwerft_core::ecc::{Readiness, Setup, SystemRunner};
 use devwerft_core::harness::{
-    Answer, Autonomy, CommandAccess, HarnessCommand, HarnessKind, SessionEvent, SessionProcess,
-    SessionRequest, build_command_with, command_access,
+    Answer, Autonomy, CommandAccess, HarnessCommand, HarnessKind, Limit, SessionEvent,
+    SessionProcess, SessionRequest, build_command_with, command_access,
 };
 use devwerft_core::history::{
-    BudgetRule, HistoryError, HistoryStore, ItemRef, Kind, Meter, Queued, SessionRecord,
-    is_valid_id, message_id,
+    BudgetRule, HistoryError, HistoryStore, ItemRef, Kind, Meter, PlannedStore, Queued,
+    SessionRecord, is_valid_id, message_id,
 };
 use devwerft_core::inbox::Place;
 use devwerft_core::models::ModelStore;
@@ -44,6 +44,9 @@ pub(super) struct Live {
     pub(super) process: u64,
     /// Womit die nächste Nachricht startet.
     setup: TurnSetup,
+    /// Die Nachricht in der Warteschlange, die nur sagt, dass es weitergeht,
+    /// und die Grenze, an der die Sitzung davor stand (ADR-0079).
+    carried: Option<(String, Option<Limit>)>,
     /// Nach dem letzten Ende folgt von selbst der nächste Auftrag.
     goes_on: bool,
     /// Der letzte Lauf ist zu Ende, es folgt keiner mehr.
@@ -54,10 +57,10 @@ pub(super) type SharedLive = Arc<Mutex<Live>>;
 
 /// Einstellungen der Sitzung, die für jede ihrer Nachrichten gelten.
 #[derive(Clone)]
-struct TurnSetup {
-    autonomy: Autonomy,
-    ask: bool,
-    hooks: bool,
+pub(super) struct TurnSetup {
+    pub(super) autonomy: Autonomy,
+    pub(super) ask: bool,
+    pub(super) hooks: bool,
 }
 
 /// Was die Oberfläche von einer Sitzung erfährt: die Ereignisse des Agenten
@@ -199,7 +202,8 @@ pub async fn session_start(
             return Err("Diese Sitzung läuft schon.".into());
         }
     }
-    let store = HistoryStore::new(&history_dir(&app)?);
+    let store = store_for(&app, &request.workdir)?;
+    let copy = is_copy(&request.workdir);
     // Lag die Sitzung schon im Papierkorb, kommt sie zurück. Sonst finge hier
     // ein leerer Verlauf ohne ihre Anhänge an.
     if let Some(id) = &history_id
@@ -221,7 +225,8 @@ pub async fn session_start(
             files: Vec::new(),
         })
     });
-    request.steerable = history_id.is_some();
+    // Agenten in Arbeitskopien haben keine Warteschlange in der Oberfläche.
+    request.steerable = history_id.is_some() && !copy;
     let task = request.task.clone();
     if let Some(record) = &earlier {
         request.task = record.brief_agent(&task);
@@ -238,9 +243,13 @@ pub async fn session_start(
     })
     .await?;
     let checkpoint = match &history_id {
-        Some(id) => super::checkpoints::take(&app, &request.workdir, id).await,
-        None => Ok(None),
+        // Eine Arbeitskopie lässt sich als Ganzes verwerfen.
+        Some(id) if !copy => super::checkpoints::take(&app, &request.workdir, id).await,
+        _ => Ok(None),
     };
+    if let Some(id) = &history_id {
+        super::resume::cancel(&app, id);
+    }
 
     let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
     let id = feed.next_id();
@@ -271,6 +280,7 @@ pub async fn session_start(
                     ask: request.ask,
                     hooks,
                 },
+                carried: None,
                 goes_on: false,
                 over: false,
             };
@@ -279,6 +289,14 @@ pub async fn session_start(
             // Während der Vorbereitung kann das Handy weitergemacht haben.
             if map.contains_key(hid) {
                 return Err("Diese Sitzung läuft schon.".into());
+            }
+            if copy {
+                // Je Arbeitskopie zählt nur ihr letzter Verlauf.
+                for old in store.all() {
+                    if old.project == live.record.project && old.id != *hid {
+                        let _ = store.delete(&old.id);
+                    }
+                }
             }
             save(&store, &live.record);
             let live = Arc::new(Mutex::new(live));
@@ -299,6 +317,37 @@ pub async fn session_start(
 fn preparing() -> SessionEvent {
     SessionEvent::Notice {
         message: "Der Agent wird vorbereitet …".into(),
+    }
+}
+
+/// Ob dort ein paralleler Agent in seiner eigenen Arbeitskopie arbeitet.
+fn is_copy(workdir: &Path) -> bool {
+    project_of(workdir) != workdir
+}
+
+/// Der Verlauf paralleler Agenten. Er gehört zu ihrer Arbeitskopie und
+/// verschwindet mit ihr, deshalb steht er nicht unter „Sitzungen“.
+pub(super) fn copies_store(app: &tauri::AppHandle) -> Result<HistoryStore, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| HistoryStore::new(&dir.join("parallel")))
+        .map_err(|e| e.to_string())
+}
+
+fn store_for(app: &tauri::AppHandle, workdir: &Path) -> Result<HistoryStore, String> {
+    if is_copy(workdir) {
+        copies_store(app)
+    } else {
+        Ok(HistoryStore::new(&history_dir(app)?))
+    }
+}
+
+/// Sucht eine Sitzung im Verlauf und bei den Arbeitskopien.
+pub(super) fn load(app: &tauri::AppHandle, id: &str) -> Result<SessionRecord, HistoryError> {
+    let storage = HistoryError::Storage;
+    match HistoryStore::new(&history_dir(app).map_err(storage)?).load(id) {
+        Err(HistoryError::NotFound) => copies_store(app).map_err(storage)?.load(id),
+        found => found,
     }
 }
 
@@ -404,7 +453,7 @@ fn run(
         mut meter,
     } = turn;
     let harness = request.harness;
-    let store = HistoryStore::new(&history_dir(app)?);
+    let store = store_for(app, &request.workdir)?;
     let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
     let agents = app.state::<Arc<super::projects::Agents>>().inner().clone();
     let key = format!("session-{id}");
@@ -548,8 +597,13 @@ fn pass_on(
 /// `id` ist die Nummer des neuen Laufs.
 async fn next_turn(app: tauri::AppHandle, id: u64, shared: SharedLive, rule: BudgetRule) {
     let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
-    let store = match history_dir(&app) {
-        Ok(dir) => HistoryStore::new(&dir),
+    let workdir = {
+        let live = shared.lock().unwrap_or_else(|e| e.into_inner());
+        live.record.project.clone()
+    };
+    let copy = is_copy(&workdir);
+    let store = match store_for(&app, &workdir) {
+        Ok(store) => store,
         Err(err) => return diagnostics::fault("Verlauf nicht gefunden", err),
     };
     let (item, mut request, told, hooks, attachments, history) = {
@@ -590,7 +644,7 @@ async fn next_turn(app: tauri::AppHandle, id: u64, shared: SharedLive, rule: Bud
             },
             resume: live.record.resume_id.clone(),
             ask: live.setup.ask || item.from_phone,
-            steerable: true,
+            steerable: !copy,
             attachments: Default::default(),
         };
         // Ohne neue Dateien bleiben die früheren der Sitzung lesbar.
@@ -625,7 +679,11 @@ async fn next_turn(app: tauri::AppHandle, id: u64, shared: SharedLive, rule: Bud
             })
         })
         .await?;
-        let made = super::checkpoints::take(&app, &turn.request.workdir, &history).await;
+        let made = if copy {
+            Ok(None)
+        } else {
+            super::checkpoints::take(&app, &turn.request.workdir, &history).await
+        };
         {
             let mut live = shared.lock().unwrap_or_else(|e| e.into_inner());
             live.checkpoint(made);
@@ -648,12 +706,23 @@ async fn next_turn(app: tauri::AppHandle, id: u64, shared: SharedLive, rule: Bud
         };
         {
             let mut live = shared.lock().unwrap_or_else(|e| e.into_inner());
-            live.record.give_back(item);
+            // Ein Wunsch weiterzumachen wartet nicht als Nachricht: Der Mensch
+            // äußert ihn neu, und die Grenze steht wieder da.
+            let carried = live.carried.take().filter(|(id, _)| *id == item.id);
+            if let Some((_, limit)) = &carried {
+                if let Some(limit) = limit {
+                    let event = SessionEvent::Limit { until: limit.until };
+                    live.record.apply(&event, now());
+                    live.tell(event);
+                }
+            } else {
+                live.record.give_back(item);
+                let _ = live.channel.send(Update::Own(OwnUpdate::Returned));
+            }
             live.record.apply(&failed, now());
             live.goes_on = false;
             live.over = true;
             save(&store, &live.record);
-            let _ = live.channel.send(Update::Own(OwnUpdate::Returned));
             live.tell_queue();
             live.tell(failed.clone());
         }
@@ -676,32 +745,49 @@ pub async fn session_queue_send(
     on_event: Channel<Update>,
     history_id: String,
     over_budget: Option<bool>,
-    sessions: State<'_, Sessions>,
 ) -> Result<(), String> {
-    let store = HistoryStore::new(&history_dir(&app)?);
+    let setup = TurnSetup {
+        autonomy: request.autonomy,
+        ask: request.ask,
+        hooks,
+    };
+    go_on(app, &history_id, setup, None, on_event, rule(over_budget)).await
+}
+
+/// Macht mit einer Sitzung weiter: mit `carry` am unterbrochenen Auftrag
+/// (ADR-0079), sonst mit der vordersten wartenden Nachricht. Was danach
+/// scheitert, steht im Verlauf.
+pub(super) async fn go_on(
+    app: tauri::AppHandle,
+    history_id: &str,
+    setup: TurnSetup,
+    carry: Option<&str>,
+    channel: Channel<Update>,
+    rule: BudgetRule,
+) -> Result<(), String> {
     let live = {
+        let sessions = app.state::<Sessions>();
         let mut map = sessions.live.lock().map_err(|e| e.to_string())?;
-        if map.contains_key(&history_id) {
+        if map.contains_key(history_id) {
             return Err("Diese Sitzung läuft schon.".into());
         }
-        let record = store.load(&history_id).map_err(|e| e.to_string())?;
+        let mut record = load(&app, history_id).map_err(|e| e.to_string())?;
+        let limit = record.limit;
         let live = Arc::new(Mutex::new(Live {
+            carried: carry.map(|text| (record.carry_on(text), limit)),
             record,
-            channel: on_event,
+            channel,
             process: 0,
-            setup: TurnSetup {
-                autonomy: request.autonomy,
-                ask: request.ask,
-                hooks,
-            },
+            setup,
             goes_on: false,
             over: false,
         }));
-        map.insert(history_id, Arc::clone(&live));
+        map.insert(history_id.to_string(), Arc::clone(&live));
         live
     };
+    super::resume::cancel(&app, history_id);
     let id = app.state::<Arc<super::link::SessionFeed>>().next_id();
-    next_turn(app.clone(), id, live, rule(over_budget)).await;
+    next_turn(app, id, live, rule).await;
     Ok(())
 }
 
@@ -885,14 +971,30 @@ fn go_from_phone(
     map: &mut HashMap<String, SharedLive>,
     record: SessionRecord,
 ) -> Result<u64, String> {
-    HistoryStore::new(&history_dir(app)?)
-        .save(&record)
-        .map_err(|e| e.to_string())?;
     let told = FromPhone {
         project: record.project.clone(),
         id: record.id.clone(),
     };
-    let live = Arc::new(Mutex::new(Live {
+    let history = HistoryStore::new(&history_dir(app)?);
+    let live = taken_by_phone(&history, &super::resume::store(app)?, record)?;
+    let live = Arc::new(Mutex::new(live));
+    map.insert(told.id.clone(), Arc::clone(&live));
+    let id = app.state::<Arc<super::link::SessionFeed>>().next_id();
+    tauri::async_runtime::spawn(next_turn(app.clone(), id, live, BudgetRule::Strict));
+    let _ = app.emit(FROM_PHONE, told);
+    Ok(id)
+}
+
+/// Hält fest, dass es vom Handy aus weitergeht. Eine Vormerkung gilt dann nicht
+/// mehr, sonst ginge dieselbe Arbeit später noch einmal los (ADR-0079).
+fn taken_by_phone(
+    history: &HistoryStore,
+    planned: &PlannedStore,
+    record: SessionRecord,
+) -> Result<Live, String> {
+    history.save(&record).map_err(|e| e.to_string())?;
+    planned.cancel(&record.id).map_err(|e| e.to_string())?;
+    Ok(Live {
         record,
         channel: Channel::new(|_| Ok(())),
         process: 0,
@@ -901,14 +1003,10 @@ fn go_from_phone(
             ask: true,
             hooks: false,
         },
+        carried: None,
         goes_on: false,
         over: false,
-    }));
-    map.insert(told.id.clone(), Arc::clone(&live));
-    let id = app.state::<Arc<super::link::SessionFeed>>().next_id();
-    tauri::async_runtime::spawn(next_turn(app.clone(), id, live, BudgetRule::Strict));
-    let _ = app.emit(FROM_PHONE, told);
-    Ok(id)
+    })
 }
 
 /// Für Läufe, die niemand angestoßen hat: prüft nur und richtet nichts ein.
@@ -958,5 +1056,57 @@ pub fn ensure_ready(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use devwerft_core::history::{Entry, Planned, Work};
+
+    #[test]
+    fn eine_nachricht_vom_handy_hebt_die_vormerkung_auf() {
+        let dir = tempfile::tempdir().unwrap();
+        let history = HistoryStore::new(&dir.path().join("verlauf"));
+        let planned = PlannedStore::new(&dir.path().join("geplant.json"));
+        let mut record = SessionRecord::new("s1", "/projekt".into(), HarnessKind::Claude, 1);
+        record.begin_turn("Baue die Suche", 1);
+        record.apply(&SessionEvent::Limit { until: Some(100) }, 2);
+        for id in ["s1", "andere"] {
+            let work = Planned {
+                work: Work::Session,
+                id: id.into(),
+                workdir: "/projekt".into(),
+                harness: HarnessKind::Claude,
+                at: 100,
+                autonomy: Autonomy::Autonomous,
+                ask: false,
+                hooks: true,
+                text: "Mach weiter.".into(),
+            };
+            planned.set(work, 2).unwrap();
+        }
+
+        record
+            .enqueue_from_phone("n1", "Lieber mit Filter")
+            .unwrap();
+        let mut live = taken_by_phone(&history, &planned, record).unwrap();
+
+        // Zur vorgemerkten Zeit startet nur noch die andere Sitzung.
+        let ready = planned.take_due(100).unwrap().ready;
+        assert_eq!(ready.len(), 1);
+        assert_eq!(ready[0].id, "andere");
+        // Es geht mit der Nachricht weiter, vorsichtig und mit Rückfragen, auch
+        // wenn für später „Selbstständig“ vorgemerkt war.
+        assert!(live.setup.autonomy == Autonomy::Careful && live.setup.ask && !live.setup.hooks);
+        assert!(live.carried.is_none());
+        let next = live.record.begin_queued(3).unwrap();
+        assert_eq!((next.id.as_str(), next.from_phone), ("n1", true));
+        assert!(live.record.limit.is_none() && live.record.queue.is_empty());
+        let tasks = live.record.entries.iter();
+        let tasks = tasks.filter(|e| matches!(e, Entry::Task { .. })).count();
+        assert_eq!(tasks, 2);
+        // Bräche die App jetzt ab, läge die Nachricht noch im Verlauf.
+        assert_eq!(history.load("s1").unwrap().queue.len(), 1);
     }
 }

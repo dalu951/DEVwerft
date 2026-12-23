@@ -70,7 +70,7 @@
       {@const request = item.ask?.request}
       <li class="ui-card">
         <div class="meta ui-muted">
-          <span class="ui-badge {item.reason === 'failed' ? 'ui-err' : tone[item.kind]}">{kindLabel(item.kind)}</span>
+          <span class="ui-badge {item.reason === 'failed' ? 'ui-err' : item.reason === 'limit-reached' ? 'ui-warn' : tone[item.kind]}">{item.reason === "limit-reached" ? t("inbox.kind.paused") : kindLabel(item.kind)}</span>
           <span class="project">{item.project_name || t("inbox.allProjects")}</span>
           <span class="time">{when(item.at)}</span>
         </div>

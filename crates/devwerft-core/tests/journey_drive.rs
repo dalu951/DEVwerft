@@ -315,6 +315,21 @@ fn nutzungsgrenze_wartet_immer_laenger_und_macht_von_selbst_weiter() {
 }
 
 #[test]
+fn sagt_der_agent_wann_es_weitergeht_wird_vorher_nicht_probiert() {
+    let mut j = journey(true);
+    let message = "You've hit your usage limit. Try again in 3 hours.";
+    let mut crew = Script {
+        build: VecDeque::from([Err(Trouble::Limit(message.into()))]),
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    let free = NOW + 3 * 60 * 60 + 60;
+    assert!(matches!(j.status, Status::Waiting { until, .. } if until == free));
+    run_at(&mut j, &mut crew, free);
+    assert_eq!(j.stage, Stage::Live);
+}
+
+#[test]
 fn was_nur_der_mensch_loesen_kann_wird_gesagt() {
     type Expected = fn(&Need) -> bool;
     let cases: [(Script, Expected); 4] = [

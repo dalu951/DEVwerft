@@ -239,12 +239,13 @@ impl Archive {
         Ok(sets)
     }
 
-    /// IDs aller Sitzungen im Verlauf und im Papierkorb. Ist ein Ordner nicht
+    /// IDs aller Sitzungen und Abläufe im Verlauf und im Papierkorb. Ist ein Ordner nicht
     /// lesbar, ist die Antwort ein Fehler: Sonst gälten ihre Stände als
     /// herrenlos (ADR-0075).
     pub fn session_ids(&self) -> Result<HashSet<String>, HistoryError> {
         let mut ids = self.trashed_sessions()?;
-        ids.extend(self.ids(false)?);
+        ids.extend(self.ids(Kind::Session, false)?);
+        ids.extend(self.ids(Kind::Flow, false)?);
         // Noch einmal, falls eine gerade umzieht.
         ids.extend(self.trashed_sessions()?);
         Ok(ids)
@@ -252,12 +253,14 @@ impl Archive {
 
     /// Nur die aus dem Papierkorb.
     pub fn trashed_sessions(&self) -> Result<HashSet<String>, HistoryError> {
-        self.ids(true)
+        let mut ids = self.ids(Kind::Session, true)?;
+        ids.extend(self.ids(Kind::Flow, true)?);
+        Ok(ids)
     }
 
-    fn ids(&self, trashed: bool) -> Result<HashSet<String>, HistoryError> {
+    fn ids(&self, kind: Kind, trashed: bool) -> Result<HashSet<String>, HistoryError> {
         let storage = |e: std::io::Error| HistoryError::Storage(e.to_string());
-        let entries = match fs::read_dir(self.dir(Kind::Session, trashed)) {
+        let entries = match fs::read_dir(self.dir(kind, trashed)) {
             Ok(entries) => entries,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(HashSet::new()),
             Err(e) => return Err(storage(e)),

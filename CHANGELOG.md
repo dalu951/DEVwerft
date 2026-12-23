@@ -11,6 +11,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **„Mein Produkt“ am Handy:** Unterwegs siehst du, wie weit dein Produkt ist, samt Bildern vom Ausprobieren. Du bestätigst, was entstehen soll, beantwortest Fragen und schickst Wünsche. Beides schaltest du am Rechner unter „Handy“ frei.
 - **Änderungen am Handy ansehen:** Unterwegs liest du, was ein Agent im Code geändert hat, und siehst offene Pull Requests und den Stand der CI, bei Rot mit dem Protokoll. Zugangsdaten werden ausgeblendet. Auch das schaltest du am Rechner erst frei.
 - **Eigene Automationen:** Schreib in eigenen Worten auf, was ein Agent regelmäßig tun soll, nach Zeitplan oder bei einem neuen Issue, Kommentar oder CI-Lauf. Jede Automation hat Budget, Freiheitsstufe und einen Probelauf. Ergebnisse stehen unter „Wartet auf dich“. Nach dem Ruhezustand wird höchstens ein Lauf nachgeholt, und nichts startet doppelt.
+- **Weitermachen statt neu anfangen:** Erreicht dein Agent seine Nutzungsgrenze, zeigt DEVwerft, wann es weitergeht, und macht auf Wunsch zur passenden Zeit von selbst weiter, einmal und nur im Budget. „Feature bauen“ merkt sich jeden fertigen Schritt: Nach einer Grenze, einem Fehler oder dem Beenden der App geht es dort weiter, ohne Fertiges zu wiederholen. „Mein Produkt“ setzt eine angefangene Aufgabe ebenso fort. Auch parallele Agenten behalten ihren Verlauf nach einem Neustart.
 
 ### Behoben
 

@@ -94,3 +94,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0076 | [Arbeitskopien sofort startklar](0076-arbeitskopien-sofort-startklar.md) |
 | 0077 | [Eigene Automationen in Klartext](0077-eigene-automationen-in-klartext.md) |
 | 0078 | [Begleiter 2: unterwegs nachfragen, ansehen, abnehmen](0078-begleiter-nachfragen-und-verlauf.md) |
+| 0079 | [Unterbrochene Arbeit fortsetzen](0079-unterbrochene-arbeit-fortsetzen.md) |

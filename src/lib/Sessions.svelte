@@ -27,6 +27,8 @@
   import AgentRequest from "#lib/components/AgentRequest.svelte";
   import RewindDialog from "#lib/components/RewindDialog.svelte";
   import MessageQueue from "#lib/components/MessageQueue.svelte";
+  import ResumeCard from "#lib/components/ResumeCard.svelte";
+  import { resumeApi, type Limit } from "#lib/resume.svelte";
   import type { ProjectView } from "#lib/projects.svelte";
   import { prefs } from "#lib/prefs.svelte";
   import { pendingTask } from "#lib/pendingTask.svelte";
@@ -147,6 +149,9 @@
   // Nachrichten, die der Agent noch nicht hat (ADR-0070).
   let queued = $state<Queued[]>([]);
   let steering = $state(false);
+  // Fortsetzen (ADR-0079): an einer Nutzungsgrenze oder nach dem Ende der App.
+  let limit = $state<Limit | null>(null);
+  let interrupted = $state(false);
   let error = $state<string | null>(null);
   let feed = $state<HTMLElement | null>(null);
 
@@ -250,6 +255,9 @@
     sessionId = record.resume_id;
     historyId = record.id;
     queued = record.queue ?? [];
+    limit = record.limit ?? null;
+    // Hängt sich die Ansicht an, läuft die Sitzung.
+    interrupted = record.status === "interrupted" || record.status === "running";
     attached.reset(record.attachments);
     task = "";
     briefFrom = null;
@@ -353,6 +361,8 @@
         return;
       case "task":
         entries.push({ type: "task", text: event.text, files: event.files });
+        limit = null;
+        interrupted = false;
         if (event.process_id !== null) turns.start(event.process_id);
         break;
       case "returned": {
@@ -383,6 +393,9 @@
       case "notice":
         entries.push({ type: "notice", text: event.message });
         break;
+      case "limit":
+        limit = { until: event.until };
+        break;
       case "approval":
       case "question":
         entries.push({ type: "request", event, answered: null });
@@ -399,6 +412,7 @@
         break;
       }
       case "finished":
+        interrupted = false;
         // Was beim Ende noch offen war, hat sich erledigt.
         for (const e of entries) if (e.type === "request" && e.answered === null) e.answered = t("req.obsolete");
         sessionId = event.session_id ?? sessionId;
@@ -427,6 +441,8 @@
       queued = [];
       historyId = newHistoryId();
     }
+    limit = null;
+    interrupted = false;
     const attachments = attached.selection();
     entries.push({ type: "task", text, files: attachments?.files });
     task = "";
@@ -544,6 +560,47 @@
     }
   }
 
+  /** Setzt den unterbrochenen Auftrag fort. */
+  async function resume() {
+    const id = historyId;
+    if (!harness || !id) return;
+    error = null;
+    starting = true;
+    const before = { limit, interrupted };
+    const channel = listen();
+    try {
+      turns.expect();
+      const { autonomy, ask } = requestFor(harness, "", null);
+      await withBudget(workdir, (overBudget) => resumeApi.session(id, { autonomy, ask }, channel, overBudget));
+    } catch (err) {
+      turns.stop();
+      ({ limit, interrupted } = before);
+      error = String(err);
+    } finally {
+      starting = false;
+    }
+  }
+
+  // Ging die gezeigte Sitzung gerade von selbst weiter, hängt sich die Ansicht an.
+  $effect(() => {
+    const listening = resumeApi.onResumed(async ({ id }) => {
+      if (mode !== "free" || running) return;
+      if (entries.length === 0) return loadHistory();
+      if (id !== historyId) return;
+      const draft = task;
+      const now = await historyApi.attach(id, listen()).catch(() => null);
+      // Ein kurzer Lauf kann schon zu Ende sein.
+      show(now?.record ?? (await historyApi.get(id)));
+      if (now) {
+        turns.start(now.process_id);
+        turns.between = now.record.status !== "running";
+      }
+      task = draft;
+      scrollDown();
+    });
+    return () => void listening.then((stop) => stop()).catch(() => {});
+  });
+
   async function answer(requestId: string, value: Answer) {
     if (turns.processId === null) throw new Error(t("req.notRunning"));
     await invoke("session_answer", { id: turns.processId, request: requestId, answer: value });
@@ -562,6 +619,8 @@
     historyId = null;
     model = null;
     queued = [];
+    limit = null;
+    interrupted = false;
     turns.stop();
     task = "";
     briefFrom = null;
@@ -740,6 +799,10 @@
         <p class="ui-muted working">{waiting ? t("sessions.waiting") : t("sessions.working")}</p>
       {/if}
     </section>
+  {/if}
+
+  {#if historyId && entries.length > 0 && !running && !starting && (limit || interrupted)}
+    <ResumeCard work="session" id={historyId} agent={current} {limit} {interrupted} setup={{ autonomy, ask: ask && (current?.live_questions ?? false) }} onnow={resume} />
   {/if}
 
   {#if queued.length > 0}

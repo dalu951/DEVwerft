@@ -106,6 +106,8 @@ struct Worker {
     /// erst bei der letzten.
     failing: Rc<RefCell<u32>>,
     limit: Rc<RefCell<bool>>,
+    /// Einmal bricht dieser Schritt mittendrin an einer Nutzungsgrenze ab.
+    pause: Rc<RefCell<Option<Phase>>>,
     /// Antwort auf die Frage nach Klickwegen.
     routes: Rc<RefCell<String>>,
     /// Das Budget geht aus, sobald die Umsetzung beginnt.
@@ -154,6 +156,14 @@ impl Agent for Worker {
             return Ok(AgentReply {
                 success: false,
                 summary: "Claude usage limit reached.".into(),
+            });
+        }
+        if self.pause.borrow().is_some_and(|phase| phase == step.phase) {
+            self.pause.borrow_mut().take();
+            fs::write(self.root.join("halb.txt"), "angefangen").unwrap();
+            return Err(FlowError::Limit {
+                message: "usage limit reached".into(),
+                until: None,
             });
         }
         if *self.broke.borrow() {
@@ -349,6 +359,7 @@ impl Site {
                 budget: &budget,
                 today: &|| NaiveDate::from_ymd_opt(2026, 12, 22).unwrap(),
                 vault,
+                draft: self.copies.path().join("angefangen.json"),
                 show: if trial { Some(&show) } else { None },
                 cancel: &cancel,
             },
@@ -395,9 +406,9 @@ fn baut_aus_einem_leeren_ordner_ein_geprueftes_produkt() {
     assert!(prompts.contains("Ich möchte Dinge zählen"));
     assert!(prompts.contains("Node.js with npm"));
     assert!(
-        site.events
-            .iter()
-            .any(|e| matches!(e, CrewEvent::Task { task } if task.title == "Zählen"))
+        site.events.iter().any(
+            |e| matches!(e, CrewEvent::Task { task, resumed: false } if task.title == "Zählen")
+        )
     );
 }
 
@@ -492,6 +503,83 @@ fn grenze_mitten_in_der_arbeit_laesst_einen_sauberen_stand() {
     *site.worker.limit.borrow_mut() = false;
     site.drive(1000);
     assert_eq!(site.journey.stage, Stage::Live);
+}
+
+/// Wie oft der Agent diesen Schritt der ersten Aufgabe bekam.
+fn asked(site: &Site, step: &str) -> usize {
+    let prompts = site.worker.prompts.borrow();
+    prompts
+        .iter()
+        .filter(|p| p.contains(&format!("{step} step")) && p.contains("Grundgerüst"))
+        .count()
+}
+
+fn resumed(site: &Site) -> usize {
+    let again = |e: &&CrewEvent| matches!(e, CrewEvent::Task { resumed: true, .. });
+    site.events.iter().filter(again).count()
+}
+
+/// Ein Produkt, dessen erste Aufgabe beim Umsetzen unterbrochen wurde.
+fn interrupted() -> Site {
+    let mut site = Site::new();
+    *site.worker.pause.borrow_mut() = Some(Phase::Implement);
+    site.drive(10);
+    assert!(matches!(site.journey.status, Status::Waiting { .. }));
+    assert_eq!(
+        git(site.root(), &["branch", "--show-current"]),
+        site.journey.base
+    );
+    // Auf dem Hauptstand liegt nichts Angefangenes.
+    assert!(!site.root().join("test").exists());
+    site
+}
+
+#[test]
+fn unterbrochene_aufgabe_geht_am_letzten_geprueften_schritt_weiter() {
+    let mut site = interrupted();
+    site.drive(1000);
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.status);
+    assert_eq!(resumed(&site), 1);
+    assert_eq!((asked(&site, "PLAN"), asked(&site, "TESTS-FIRST")), (1, 1));
+    // Auch das Angefangene lag wieder da.
+    assert!(site.root().join("halb.txt").exists());
+    // Das Aufräumen dazwischen hinterlässt keine Spuren im Verlauf.
+    assert!(!git(site.root(), &["log", "--format=%s"]).contains("wip"));
+    assert_eq!(site.branches(), site.journey.base);
+    assert!(!site.copies.path().join("angefangen.json").exists());
+    assert!(site.journey.attempts.is_empty());
+}
+
+#[test]
+fn nach_eigenen_aenderungen_beginnt_die_aufgabe_neu() {
+    let mut site = interrupted();
+    fs::write(site.root().join("notiz.txt"), "von mir").unwrap();
+    site.drive(1000);
+    assert_eq!(site.journey.stage, Stage::Live);
+    assert_eq!(resumed(&site), 0);
+    assert_eq!(asked(&site, "TESTS-FIRST"), 2);
+    assert!(site.root().join("notiz.txt").exists());
+}
+
+#[test]
+fn ohne_den_arbeitsbranch_beginnt_die_aufgabe_neu() {
+    let mut site = interrupted();
+    for branch in site.branches().lines().filter(|b| *b != site.journey.base) {
+        git(site.root(), &["branch", "-D", branch]);
+    }
+    site.drive(1000);
+    assert_eq!(site.journey.stage, Stage::Live);
+    assert_eq!(resumed(&site), 0);
+}
+
+#[test]
+fn ein_gescheiterter_versuch_wird_nicht_fortgesetzt() {
+    let mut site = Site::new();
+    *site.worker.failing.borrow_mut() = 2;
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.log);
+    assert_eq!(resumed(&site), 0);
+    assert_eq!(asked(&site, "PLAN"), 2);
 }
 
 #[test]
