@@ -74,8 +74,9 @@ impl Problem {
         Self {
             check: FailedCheck {
                 name: name.into(),
-                url: None,
                 excerpt: Some(excerpt.into()),
+                own: true,
+                ..Default::default()
             },
             blocking: true,
         }

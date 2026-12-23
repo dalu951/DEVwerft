@@ -7,6 +7,7 @@ use std::path::Path;
 use chrono::NaiveDate;
 
 use super::report::ResearchReport;
+use crate::foreign::{Source, clean};
 use crate::roadmap::{
     Change, Origin, Phase, Roadmap, RoadmapError, Task, apply_changes, next_task_id, store,
 };
@@ -27,6 +28,9 @@ pub fn roadmap_changes(
     report: &ResearchReport,
     goal: &str,
 ) -> (Vec<Change>, Planned) {
+    // Beim Bauen aus einem Issue ist das Ziel dessen Titel, und die Roadmap
+    // geht später wieder in Aufträge (ADR-0046).
+    let wish = clean(Source::Issue, goal).text.trim().to_string();
     let phase_id = unique_phase_id(roadmap, &report.title);
     let mut phase = Phase::new(
         &phase_id,
@@ -42,7 +46,7 @@ pub fn roadmap_changes(
         .risks
         .iter()
         .map(|r| format!("Risiko: {r}"))
-        .chain(std::iter::once(format!("Wunsch: {}", goal.trim())))
+        .chain(std::iter::once(format!("Wunsch: {wish}")))
         .collect();
     let after = roadmap.phases.last().map(|p| p.id.clone());
 

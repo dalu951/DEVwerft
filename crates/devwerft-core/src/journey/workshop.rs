@@ -54,7 +54,9 @@ only the data that is really needed.
 - Accessibility and design: keyboard operable, readable contrast, works on phone and desktop. \
 Keep colours, fonts and spacing in one central place so the look can be changed at any time.
 - README.md always describes the product as it is now, in plain words without jargon: what it \
-can do, how to start it, and what does not work yet.
+can do, how to start it, and what does not work yet. The start command only reaches this \
+computer. If the product is meant for a phone or for other people, say that it has to be put online \
+first, in DEVwerft under „Mein Produkt“ with „Online stellen“.
 - Reach: whenever the idea allows it, build a web page that runs completely in the browser, \
 without a server of its own, so it can be put online as plain files. `npm run build` (if there is \
 one) writes them to `dist/`. Load files with relative addresses and use hash routes.
@@ -530,6 +532,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             knowledge: self.supplies.knowledge,
             skills: None,
             install_skills: false,
+            issue: None,
             cancel: self.supplies.cancel,
         }
         .run(&goal, &mut |event| {
@@ -678,13 +681,16 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
                 problems.push(Problem {
                     check: FailedCheck {
                         name: format!("Sicherheitslücke in {}", v.package),
-                        url: None,
+                        // Die Kurzbeschreibung der Datenbank ist fremder
+                        // Text und bleibt draußen, die Kennung genügt.
                         excerpt: Some(format!(
-                            "{} {} in {} has a known vulnerability: {} {}. Raise it to at least \
+                            "{} {} in {} has a known vulnerability: {}. Raise it to at least \
                              {fixed} in the manifest (use overrides if it is a transitive \
                              dependency). Devwerft installs it afterwards.",
-                            v.package, v.version, v.file, v.id, v.summary
+                            v.package, v.version, v.file, v.id
                         )),
+                        own: true,
+                        ..Default::default()
                     },
                     blocking: false,
                 });

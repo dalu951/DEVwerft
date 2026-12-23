@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HiddenNotes from "#lib/components/HiddenNotes.svelte";
   import { onDestroy } from "svelte";
   import {
     STEPS,
@@ -173,6 +174,7 @@
                 <button class="link small" onclick={() => copy(failure.url!)}>{copied === failure.url ? t("ciwatch.copied") : t("ciwatch.link")}</button>
               {/if}
             </div>
+            <HiddenNotes items={failure.hidden} />
             {#if open === failure.name && failure.excerpt}
               <pre class="log">{failure.excerpt}</pre>
             {/if}
