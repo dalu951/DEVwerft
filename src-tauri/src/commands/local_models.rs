@@ -184,6 +184,11 @@ impl LocalSetup {
         Ok(stop)
     }
 
+    /// Das Ergebnis eines gelöschten Modells stimmt nicht mehr.
+    fn drop_result(&self, id: &str) {
+        self.lock().take_if(|run| run.status.model == id);
+    }
+
     fn idle(&self) -> Result<(), LocalError> {
         if self.is_running() {
             return Err(LocalError::Busy);
@@ -265,7 +270,12 @@ pub async fn local_models_remove(app: AppHandle, id: String) -> Result<(), Strin
     blocking(move || {
         let setup = app.state::<LocalSetup>();
         setup.idle()?;
-        setup.models.remove(&id, &ModelStore::new(&file, &Keyring))
+        setup
+            .models
+            .remove(&id, &ModelStore::new(&file, &Keyring))?;
+        setup.drop_result(&id);
+        inbox::forget(&app, &sources::local_model_id(&id));
+        Ok::<_, LocalError>(())
     })
     .await
 }
@@ -350,6 +360,10 @@ mod tests {
         assert_eq!(setup.idle(), Err(LocalError::Busy));
         setup.update(|status| status.finish(Err(LocalError::Checksum)));
         assert!(setup.status().unwrap().error.is_some());
+        setup.drop_result("anderes");
+        assert!(setup.status().is_some());
+        setup.drop_result("winzig");
+        assert!(setup.status().is_none());
         assert!(setup.begin(&request()).is_ok());
     }
 }

@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import catalog from "../../crates/devwerft-core/src/models/local/catalog.rs?raw";
 import { i18n } from "#lib/i18n/index.svelte";
 import localModelTexts from "#lib/i18n/messages/localModel";
-import { Remaining, adviceAgainst, blocked, gigabytes, hardwareText, memory, type Offer, type Overview } from "./localModels";
+import { Remaining, adviceAgainst, blocked, bringsEngine, gigabytes, hardwareText, memory, type Offer, type Overview } from "./localModels";
 
 const GIB = 2 ** 30;
 
@@ -14,6 +14,7 @@ const offer = (change: Partial<Offer> = {}): Offer => ({
   policy_url: null,
   fit: "good",
   context: 65_536,
+  size: 7.16e9,
   needs: 10.3e9,
   download: 9e9,
   missing_space: 0,
@@ -81,6 +82,12 @@ describe("Lokales Modell", () => {
     // Eine neue Phase beginnt von vorn.
     rest.add(5, 11_000);
     expect(rest.minutes(1300)).toBeNull();
+  });
+
+  it("nennt Ollama nur, wenn es wirklich mitgeladen wird", () => {
+    expect(bringsEngine(offer())).toBe(true);
+    expect(bringsEngine(offer({ download: 7.16e9 }))).toBe(false);
+    expect(bringsEngine(offer({ download: 0 }))).toBe(false);
   });
 
   it("hat zu jedem Modell der Liste eine Beschreibung", () => {

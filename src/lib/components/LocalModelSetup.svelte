@@ -8,6 +8,7 @@
     Remaining,
     adviceAgainst,
     blocked,
+    bringsEngine,
     fitBadge,
     gigabytes,
     hardwareText,
@@ -324,8 +325,10 @@
         {#if offer.download > 0}
           <p class="ui-muted small">
             {t("localModel.source")}
-            {#if oldOllama}{t("localModel.oldOllama", { version: oldOllama.version ?? "" })}
-            {:else}{t(overview.uses ? "localModel.usesYours" : "localModel.withEngine")}{/if}
+            {#if overview.uses}{t("localModel.usesYours")}
+            {:else if bringsEngine(offer)}
+              {oldOllama ? t("localModel.oldOllama", { version: oldOllama.version ?? "" }) : t("localModel.withEngine")}
+            {/if}
           </p>
         {/if}
         <div>

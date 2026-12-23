@@ -22,6 +22,8 @@ export interface Offer {
   policy_url: string | null;
   fit: Fit;
   context: number;
+  /** Größe des Modells in Byte. */
+  size: number;
   /** Speicherbedarf in Byte. */
   needs: number;
   /** Was noch zu laden ist, in Byte. */
@@ -156,3 +158,6 @@ export const localModels = {
   discard: () => invoke<void>("local_models_discard"),
   open: (id: string, policy: boolean) => invoke<void>("local_models_open", { id, policy }),
 };
+
+/** Zum Modell kommt noch das Programm, in dem es läuft. */
+export const bringsEngine = (offer: Offer) => offer.download > offer.size;
