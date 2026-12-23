@@ -130,8 +130,9 @@ impl Repo {
     }
 }
 
+/// Ohne `\\?\`: Der Pfad geht an eine Shell.
 fn real(path: &Path) -> PathBuf {
-    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+    dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 fn is_executable(file: &Path) -> bool {

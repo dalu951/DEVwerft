@@ -13,6 +13,10 @@ use devwerft_core::ecc::{CommandOutput, RunError};
 use devwerft_core::git::Repo;
 use tempfile::TempDir;
 
+#[path = "common/lines.rs"]
+mod lines;
+use lines::text;
+
 /// Führt nichts aus, sondern ruft für jeden Aufruf eine Aktion auf.
 struct FakeTool<F: Fn(&Path, &str, &[&str]) -> Result<CommandOutput, RunError>> {
     action: F,
@@ -213,10 +217,7 @@ fn fehler_des_werkzeugs_stellt_den_alten_stand_her() {
 
     assert!(matches!(err, DepsError::Tool { message, .. } if message.contains("failed to select")));
     assert_eq!(repo.info().unwrap().head_branch.as_deref(), Some("main"));
-    assert_eq!(
-        fs::read_to_string(dir.path().join("Cargo.lock")).unwrap(),
-        "version = 4\n"
-    );
+    assert_eq!(text(dir.path().join("Cargo.lock")), "version = 4\n");
     assert!(!dir.path().join("neu.tmp").exists());
     assert!(repo.status().unwrap().is_empty());
 }

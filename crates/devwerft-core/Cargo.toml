@@ -18,6 +18,8 @@ portable-pty = "0.9"
 toml_edit = "0.25"
 git2 = { version = "0.21", default-features = false, features = ["vendored-libgit2"] }
 ignore = "0.4"
+# Aufgelöste Pfade ohne `\\?\`, das Git und Shells unter Windows nicht verstehen.
+dunce = "1"
 tempfile = "3"
 sha1 = "0.10"
 sha2 = "0.10"

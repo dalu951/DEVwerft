@@ -211,8 +211,10 @@ mod tests {
     use super::*;
     use std::cell::RefCell;
     use std::rc::Rc;
+    #[cfg(unix)]
     use std::time::Instant;
 
+    #[cfg(unix)]
     fn runner(limit: u64) -> PatientRunner {
         PatientRunner::new(
             Arc::new(AtomicBool::new(false)),

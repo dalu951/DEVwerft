@@ -8,6 +8,7 @@ mod answer;
 mod command;
 mod opencode;
 mod process;
+mod shim;
 mod stream;
 
 pub use answer::{Answer, AnswerError, control_response};

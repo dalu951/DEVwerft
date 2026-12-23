@@ -15,7 +15,7 @@ struct Place {
 
 fn place() -> Place {
     let dir = tempfile::tempdir().unwrap();
-    let base = dir.path().canonicalize().unwrap();
+    let base = dunce::canonicalize(dir.path()).unwrap();
     let project = base.join("home/proj");
     fs::create_dir_all(&project).unwrap();
     Place {
@@ -186,6 +186,12 @@ fn umwege_zum_skript_zaehlen_auch() {
 
 #[test]
 fn ein_pull_haelt_an_bis_zur_neuen_freigabe() {
+    pull_mit_zeilenenden("false");
+    // So richtet Git für Windows sich üblicherweise ein.
+    pull_mit_zeilenenden("true");
+}
+
+fn pull_mit_zeilenenden(autocrlf: &str) {
     let p = place();
     let origin = p.base.join("origin");
     fs::create_dir_all(&origin).unwrap();
@@ -199,7 +205,18 @@ fn ein_pull_haelt_an_bis_zur_neuen_freigabe() {
     git(&origin, &["add", "."]);
     git(&origin, &["commit", "-qm", "a"]);
     let clone = p.base.join("home/klon");
-    git(&p.base, &["clone", "-q", "origin", clone.to_str().unwrap()]);
+    let crlf = format!("core.autocrlf={autocrlf}");
+    git(
+        &p.base,
+        &[
+            "clone",
+            "-q",
+            "-c",
+            &crlf,
+            "origin",
+            clone.to_str().unwrap(),
+        ],
+    );
 
     let blocked = p.trust.check(&clone).unwrap_err();
     assert_eq!(blocked.files, [".claude/settings.json"]);

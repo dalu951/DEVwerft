@@ -1,9 +1,9 @@
 //! OpenCode 1 und 2 sicher starten (ADR-0048). Ein nachgestelltes `opencode`
 //! hält fest, womit es aufgerufen wird. Was die echten Versionen daraus
 //! machen, prüft `examples/opencode_grenzen.rs`.
-#![cfg(unix)]
 
 use std::fs;
+#[cfg(unix)]
 use std::os::unix::fs::symlink;
 use std::path::PathBuf;
 
@@ -30,7 +30,7 @@ struct Call {
 /// `version` ist die Ausgabe von `--version`, `agents` die von `debug config`.
 fn place(version: &str, agents: &str) -> Place {
     let dir = tempfile::tempdir().unwrap();
-    let base = dir.path().canonicalize().unwrap();
+    let base = dunce::canonicalize(dir.path()).unwrap();
     let project = base.join("proj");
     fs::create_dir_all(project.join(".git")).unwrap();
     fs::create_dir_all(base.join("neben")).unwrap();
@@ -43,27 +43,45 @@ fn place(version: &str, agents: &str) -> Place {
     }
 }
 
+/// Aufträge haben Zeilen, Anführungszeichen und Zeichen, die `cmd.exe` deutet.
+const TASK: &str = "Baue \"Suche\" für 100 % der Fälle\n\n- %PATH% & 'schnell'\n- <fertig> | ^";
+
 impl Place {
+    /// Unter Windows so, wie npm es anlegt: eine `.cmd`-Datei vor dem Skript.
+    fn program(&self) -> &'static str {
+        let fake = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/fake-opencode.mjs"
+        );
+        if !cfg!(windows) {
+            return fake;
+        }
+        let bin = self.base.join("npm");
+        fs::create_dir_all(&bin).unwrap();
+        fs::copy(fake, bin.join("opencode.mjs")).unwrap();
+        let shim = "@ECHO off\r\nSET \"_prog=node\"\r\n\
+                    endLocal & \"%_prog%\"  \"%dp0%\\opencode.mjs\" %*\r\n";
+        fs::write(bin.join("opencode.cmd"), shim).unwrap();
+        Box::leak(bin.join("opencode").display().to_string().into_boxed_str())
+    }
+
     fn run(&self, autonomy: Autonomy) -> Call {
         let mut command = build_command(&SessionRequest {
             harness: HarnessKind::OpenCode,
             workdir: self.project.clone(),
-            task: "Aufgabe".into(),
+            task: TASK.into(),
             autonomy,
             resume: None,
             ask: false,
         })
         .unwrap();
-        command.program = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/tests/fixtures/fake-opencode.sh"
-        );
+        command.program = self.program();
         SessionProcess::start_command(&command, |_| {})
             .unwrap()
             .wait();
         let read = |name: &str| fs::read_to_string(self.base.join(name)).unwrap();
         Call {
-            args: read("args").lines().map(str::to_string).collect(),
+            args: serde_json::from_str(&read("args")).unwrap(),
             config: serde_json::from_str(&read("config")).unwrap(),
             rules: serde_json::from_str(&read("rules")).unwrap(),
             pwd: read("pwd"),
@@ -86,6 +104,7 @@ fn version_2_laeuft_ohne_gemeinsamen_dienst() {
             let call = place.run(autonomy);
             assert_eq!(call.args[..2], ["run", "--standalone"], "{version}");
             assert_eq!(call.password, "");
+            assert!(call.args.last().unwrap().ends_with(TASK), "{:?}", call.args);
         }
     }
     let one = place("1.19.6", "{}");
@@ -137,6 +156,7 @@ fn version_1_ohne_agentenliste_startet_keine_unteragenten() {
     assert_eq!(config["default_agent"], "build");
 }
 
+#[cfg(unix)]
 #[test]
 fn verweise_nach_draussen_sind_gesperrt() {
     let two = place("opencode v2.6.7", "");
@@ -159,6 +179,7 @@ fn verweise_nach_draussen_sind_gesperrt() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn verweise_im_projekt_bleiben_bearbeitbar() {
     let place = place("opencode v2.6.7", "");

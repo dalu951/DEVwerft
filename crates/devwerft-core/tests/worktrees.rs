@@ -6,6 +6,10 @@ use std::path::Path;
 use devwerft_core::git::{GitError, MergeOutcome, Repo};
 use tempfile::TempDir;
 
+#[path = "common/lines.rs"]
+mod lines;
+use lines::text;
+
 fn schreibe(dir: &Path, name: &str, inhalt: &str) {
     fs::write(dir.join(name), inhalt).unwrap();
 }
@@ -115,10 +119,7 @@ fn fuehrt_per_vorspulen_zusammen() {
         }
         other => panic!("unerwartet: {other:?}"),
     }
-    assert_eq!(
-        fs::read_to_string(dir.path().join("neu.txt")).unwrap(),
-        "neu\n"
-    );
+    assert_eq!(text(dir.path().join("neu.txt")), "neu\n");
     assert!(repo.status().unwrap().is_empty());
     assert_eq!(repo.merge_worktree("neu").unwrap(), MergeOutcome::UpToDate);
 }
@@ -175,10 +176,7 @@ fn konflikt_laesst_alles_unveraendert() {
         }
     );
     assert_eq!(repo.log(1).unwrap()[0].id, head);
-    assert_eq!(
-        fs::read_to_string(dir.path().join("app.txt")).unwrap(),
-        "eins\nA\ndrei\n"
-    );
+    assert_eq!(text(dir.path().join("app.txt")), "eins\nA\ndrei\n");
     assert!(repo.status().unwrap().is_empty());
 }
 
