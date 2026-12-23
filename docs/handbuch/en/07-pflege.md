@@ -24,6 +24,12 @@ The autopilot runs the checks on a schedule. It is off until you turn it on for 
 
 The security watch in the “Security” tab looks for newly published vulnerabilities every hour and then checks your projects right away. It is also off until you turn it on.
 
+### What gets checked
+
+For this, DEVwerft reads your project's lockfiles. They list which building blocks are used in which version. This works with Cargo, npm, pnpm, Yarn, Bun, Go, uv, Poetry, `requirements.txt`, Composer and Bundler.
+
+Whatever can't be checked is listed under “Not checked” with the reason, for example because a lockfile is missing or DEVwerft doesn't know the package manager yet. “No known problems” only appears if everything has really been checked.
+
 ## When CI turns red
 
 CI is the name for the automatic checks on your Git service. If they fail, DEVwerft shows the log, and an agent can find and fix the cause. With “Repair red CI automatically” this happens by itself: as another commit on feature branches, as a pull request on the main branch. After two unsuccessful attempts DEVwerft stops and tells you. DEVwerft also removes hidden text from logs before an agent reads them.

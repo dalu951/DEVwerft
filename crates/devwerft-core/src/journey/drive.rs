@@ -42,13 +42,22 @@ pub trait Crew {
     /// Stellt eine gescheiterte Aufgabe zurück.
     fn park(&mut self, task: &TaskRef, reason: &str) -> Result<(), Trouble>;
     fn parked(&mut self) -> Result<Vec<StuckTask>, Trouble>;
-    /// Endkontrolle des ganzen Produkts. Leer heißt: alles in Ordnung.
-    fn inspect(&mut self) -> Result<Vec<Problem>, Trouble>;
+    /// Endkontrolle des ganzen Produkts.
+    fn inspect(&mut self) -> Result<Inspection, Trouble>;
     fn repair(&mut self, journey: &Journey, problems: &[FailedCheck]) -> Result<Built, Trouble>;
     /// Sucht nach Schwächen und plant ihre Behebung ein.
     fn polish(&mut self, journey: &Journey) -> Result<usize, Trouble>;
     /// Aktualisiert Bausteine, `None` wenn alles aktuell ist.
     fn update(&mut self, journey: &Journey) -> Result<Option<Built>, Trouble>;
+}
+
+/// Ergebnis der Endkontrolle.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Inspection {
+    /// Leer heißt: nichts zu beanstanden.
+    pub problems: Vec<Problem>,
+    /// Dateien, deren Bausteine sich nicht auf Sicherheitslücken prüfen ließen.
+    pub unchecked: Vec<String>,
 }
 
 /// Was die Endkontrolle beanstandet.
@@ -326,7 +335,10 @@ fn check(
     crew: &mut dyn Crew,
     clock: &dyn Fn() -> i64,
 ) -> Result<Next, Trouble> {
-    let found = crew.inspect()?;
+    let Inspection {
+        problems: found,
+        unchecked,
+    } = crew.inspect()?;
     let names = |list: &[Problem]| {
         let mut names: Vec<String> = list.iter().map(|p| p.check.name.clone()).collect();
         names.dedup();
@@ -387,17 +399,22 @@ fn check(
             .take_while(|e| e.at >= journey.last_care)
             .all(|e| e.kind != LogKind::TaskDone);
     if caring {
-        // Nicht jeden Tag eine neue Zeile „alles in Ordnung“.
-        if journey
-            .log
-            .first()
-            .is_some_and(|e| e.kind == LogKind::CareOk)
-        {
+        // „Alles sicher“ nur, wenn wirklich alles geprüft wurde.
+        let kind = if unchecked.is_empty() {
+            LogKind::CareOk
+        } else {
+            LogKind::Unchecked
+        };
+        // Nicht jeden Tag eine neue Zeile mit demselben Ergebnis.
+        if journey.log.first().is_some_and(|e| e.kind == kind) {
             journey.log.remove(0);
         }
-        journey.note(now, LogKind::CareOk, "");
+        journey.note(now, kind, unchecked.join(", "));
     } else {
         journey.note(now, LogKind::Finished, journey.name.clone());
+        if !unchecked.is_empty() {
+            journey.note(now, LogKind::Unchecked, unchecked.join(", "));
+        }
         journey.last_care = now;
     }
     journey.released = true;

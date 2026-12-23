@@ -2,20 +2,21 @@
 //! läuft auf einem eigenen Branch; auf den Hauptstand kommt nur, was alle
 //! Prüfungen bestanden hat.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use chrono::NaiveDate;
 use serde::Serialize;
 
-use super::drive::{Crew, MAX_ATTEMPTS, Problem};
+use super::drive::{Crew, Inspection, MAX_ATTEMPTS, Problem};
 use super::model::{Journey, StuckTask, TaskRef};
 use super::picture::{self, ProductPicture, language_name, parse_picture};
 use super::runner::ReadyChecker;
 use super::trouble::{Trouble, classify};
 use crate::care::{
     DepsError, DirRunner, LockedPackage, Vulnerability, commit_updates, detect_projects,
-    find_secrets, git_command, locked_packages, scan_secrets,
+    find_secrets, git_command, scan_packages, scan_secrets,
 };
 use crate::ciwatch::{FailedCheck, FixTarget, Repair, RepairEvent};
 use crate::design;
@@ -639,7 +640,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             .unwrap_or_default())
     }
 
-    fn inspect(&mut self) -> Result<Vec<Problem>, Trouble> {
+    fn inspect(&mut self) -> Result<Inspection, Trouble> {
         let mut problems = Vec::new();
         for check in self.checker.checks() {
             self.stopped()?;
@@ -669,10 +670,16 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
                 ),
             ));
         }
-        let packages = locked_packages(&self.root, &detect_projects(&self.root));
-        if !packages.is_empty() {
-            // Ohne Netz holt die nächste Pflege das nach.
-            for v in (self.supplies.vulnerabilities)(&packages).unwrap_or_default() {
+        let scan = scan_packages(&self.root);
+        let mut unchecked: BTreeSet<String> = scan.unchecked.into_iter().map(|u| u.file).collect();
+        if !scan.packages.is_empty() {
+            let holes = (self.supplies.vulnerabilities)(&scan.packages).unwrap_or_else(|_| {
+                // Ohne Netz holt die nächste Pflege das nach. Bis dahin gilt
+                // keine der Dateien als geprüft.
+                unchecked.extend(scan.packages.iter().map(|p| p.file.clone()));
+                Vec::new()
+            });
+            for v in holes {
                 // Ohne verfügbare Korrektur gibt es nichts zu tun.
                 let Some(fixed) = v.fixed else { continue };
                 problems.push(Problem {
@@ -693,7 +700,10 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
                 });
             }
         }
-        Ok(problems)
+        Ok(Inspection {
+            problems,
+            unchecked: unchecked.into_iter().collect(),
+        })
     }
 
     fn repair(&mut self, journey: &Journey, problems: &[FailedCheck]) -> Result<Built, Trouble> {

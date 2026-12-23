@@ -4,14 +4,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
-use std::path::Path;
 use std::sync::LazyLock;
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::ecosystem::{Ecosystem, Project};
+use super::lockfiles::LockedPackage;
 use crate::forge::{ForgeError, HttpClient, HttpRequest, Method};
 use crate::git::{GitError, Repo};
 
@@ -19,18 +18,9 @@ const OSV_API: &str = "https://api.osv.dev/v1";
 const BATCH: usize = 500;
 /// Obergrenze für Detailabfragen, damit riesige Lockfiles den Scan nicht lähmen.
 const MAX_DETAILS: usize = 200;
+/// So viele Seiten einer Antwort werden höchstens geholt.
+const MAX_PAGES: usize = 20;
 const MAX_FILE_SIZE: u64 = 1024 * 1024;
-
-/// Ein Paket aus einer Sperrdatei.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-pub struct LockedPackage {
-    /// Ökosystem-Name wie bei OSV: `crates.io`, `npm`, `Go`, `PyPI`.
-    pub ecosystem: String,
-    pub name: String,
-    pub version: String,
-    /// Sperrdatei relativ zur Wurzel.
-    pub file: String,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -64,46 +54,6 @@ pub struct SecretFinding {
     pub preview: String,
 }
 
-/// Liest die Pakete aller Sperrdateien der erkannten Projekte.
-pub fn locked_packages(root: &Path, projects: &[Project]) -> Vec<LockedPackage> {
-    let mut out = BTreeSet::new();
-    for project in projects {
-        let dir = root.join(&project.dir);
-        let rel = |file: &str| {
-            if project.dir.is_empty() {
-                file.to_string()
-            } else {
-                format!("{}/{file}", project.dir)
-            }
-        };
-        let read = |file: &str| fs::read_to_string(dir.join(file)).ok();
-        match project.ecosystem {
-            Ecosystem::Cargo => {
-                if let Some(text) = read("Cargo.lock") {
-                    out.extend(parse_cargo_lock(&text, &rel("Cargo.lock")));
-                }
-            }
-            Ecosystem::Npm => {
-                if let Some(text) = read("package-lock.json") {
-                    out.extend(parse_package_lock(&text, &rel("package-lock.json")));
-                }
-            }
-            Ecosystem::Go => {
-                if let Some(text) = read("go.mod") {
-                    out.extend(parse_go_mod(&text, &rel("go.mod")));
-                }
-            }
-            Ecosystem::Python => {
-                if let Some(text) = read("requirements.txt") {
-                    out.extend(parse_requirements(&text, &rel("requirements.txt")));
-                }
-            }
-            _ => {}
-        }
-    }
-    out.into_iter().collect()
-}
-
 /// Fragt die OSV-Datenbank nach bekannten Schwachstellen.
 pub fn find_vulnerabilities<H: HttpClient>(
     packages: &[LockedPackage],
@@ -112,16 +62,51 @@ pub fn find_vulnerabilities<H: HttpClient>(
     // Paket-Index → IDs der Schwachstellen
     let mut hits: Vec<(usize, String)> = Vec::new();
     for (chunk_no, chunk) in packages.chunks(BATCH).enumerate() {
-        let queries: Vec<_> = chunk
-            .iter()
-            .map(|p| json!({"package": {"name": p.name, "ecosystem": p.ecosystem}, "version": p.version}))
-            .collect();
-        let body = json!({ "queries": queries }).to_string();
-        let response: BatchResponse = post(http, &format!("{OSV_API}/querybatch"), body)?;
-        for (i, result) in response.results.into_iter().enumerate() {
-            for vuln in result.vulns {
-                hits.push((chunk_no * BATCH + i, vuln.id));
+        // Offene Anfragen: Paket-Index und Seite. OSV teilt lange Antworten auf,
+        // die Treffer können dann ganz auf der nächsten Seite stehen.
+        let mut open: Vec<(usize, Option<String>)> = (0..chunk.len()).map(|i| (i, None)).collect();
+        for _ in 0..MAX_PAGES {
+            if open.is_empty() {
+                break;
             }
+            let queries: Vec<_> = open
+                .iter()
+                .map(|(i, page)| {
+                    let p = &chunk[*i];
+                    let mut query = json!({
+                        "package": {"name": p.name, "ecosystem": p.ecosystem},
+                        "version": p.version,
+                    });
+                    if let Some(page) = page {
+                        query["page_token"] = json!(page);
+                    }
+                    query
+                })
+                .collect();
+            let body = json!({ "queries": queries }).to_string();
+            let response: BatchResponse = post(http, &format!("{OSV_API}/querybatch"), body)?;
+            if response.results.len() != open.len() {
+                return Err(ForgeError::InvalidResponse(format!(
+                    "{} Antworten auf {} Anfragen",
+                    response.results.len(),
+                    open.len()
+                )));
+            }
+            let mut next = Vec::new();
+            for ((i, _), result) in open.into_iter().zip(response.results) {
+                for vuln in result.vulns {
+                    hits.push((chunk_no * BATCH + i, vuln.id));
+                }
+                if let Some(page) = result.next_page_token.filter(|p| !p.is_empty()) {
+                    next.push((i, Some(page)));
+                }
+            }
+            open = next;
+        }
+        if !open.is_empty() {
+            return Err(ForgeError::InvalidResponse(
+                "Die Datenbank liefert kein Ende der Trefferliste".into(),
+            ));
         }
     }
 
@@ -250,107 +235,6 @@ fn redact(line: &str, start: usize, end: usize) -> String {
     }
 }
 
-fn parse_cargo_lock(text: &str, file: &str) -> Vec<LockedPackage> {
-    let mut out = Vec::new();
-    for block in text.split("[[package]]").skip(1) {
-        let field = |key: &str| {
-            block.lines().find_map(|l| {
-                let (k, v) = l.split_once('=')?;
-                (k.trim() == key).then(|| v.trim().trim_matches('"').to_string())
-            })
-        };
-        // Nur Pakete aus einer Registry, nicht die eigenen Workspace-Crates.
-        let from_registry = field("source").is_some_and(|s| s.starts_with("registry+"));
-        if let (true, Some(name), Some(version)) = (from_registry, field("name"), field("version"))
-        {
-            out.push(LockedPackage {
-                ecosystem: "crates.io".into(),
-                name,
-                version,
-                file: file.into(),
-            });
-        }
-    }
-    out
-}
-
-fn parse_package_lock(text: &str, file: &str) -> Vec<LockedPackage> {
-    #[derive(Deserialize)]
-    struct Lock {
-        #[serde(default)]
-        packages: BTreeMap<String, Entry>,
-    }
-    #[derive(Deserialize)]
-    struct Entry {
-        version: Option<String>,
-        #[serde(default)]
-        link: bool,
-    }
-    let Ok(lock) = serde_json::from_str::<Lock>(text) else {
-        return Vec::new();
-    };
-    lock.packages
-        .into_iter()
-        .filter(|(path, entry)| !path.is_empty() && !entry.link)
-        .filter_map(|(path, entry)| {
-            let name = path.rsplit_once("node_modules/")?.1.to_string();
-            Some(LockedPackage {
-                ecosystem: "npm".into(),
-                name,
-                version: entry.version?,
-                file: file.into(),
-            })
-        })
-        .collect()
-}
-
-fn parse_go_mod(text: &str, file: &str) -> Vec<LockedPackage> {
-    let mut out = Vec::new();
-    let mut in_block = false;
-    for line in text.lines() {
-        let line = line.split("//").next().unwrap_or_default().trim();
-        let spec = if line.starts_with("require (") {
-            in_block = true;
-            continue;
-        } else if in_block && line == ")" {
-            in_block = false;
-            continue;
-        } else if in_block {
-            line
-        } else if let Some(rest) = line.strip_prefix("require ") {
-            rest
-        } else {
-            continue;
-        };
-        let mut parts = spec.split_whitespace();
-        if let (Some(name), Some(version)) = (parts.next(), parts.next()) {
-            out.push(LockedPackage {
-                ecosystem: "Go".into(),
-                name: name.into(),
-                version: version.trim_start_matches('v').into(),
-                file: file.into(),
-            });
-        }
-    }
-    out
-}
-
-fn parse_requirements(text: &str, file: &str) -> Vec<LockedPackage> {
-    text.lines()
-        .filter_map(|line| {
-            let line = line.split('#').next()?.split(';').next()?.trim();
-            let (name, version) = line.split_once("==")?;
-            let name = name.split('[').next()?.trim();
-            (!name.is_empty()).then(|| LockedPackage {
-                ecosystem: "PyPI".into(),
-                name: name.to_lowercase(),
-                version: version.trim().into(),
-                file: file.into(),
-            })
-        })
-        .collect()
-}
-
 #[derive(Deserialize)]
 struct BatchResponse {
     #[serde(default)]
@@ -361,6 +245,8 @@ struct BatchResponse {
 struct BatchResult {
     #[serde(default)]
     vulns: Vec<VulnRef>,
+    #[serde(default)]
+    next_page_token: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -494,54 +380,6 @@ fn request<T: serde::de::DeserializeOwned, H: HttpClient>(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn cargo_lock_liest_nur_registry_pakete() {
-        let text = r#"version = 4
-
-[[package]]
-name = "app"
-version = "0.1.0"
-
-[[package]]
-name = "serde"
-version = "1.0.200"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "abc"
-"#;
-        let list = parse_cargo_lock(text, "Cargo.lock");
-        assert_eq!(list.len(), 1);
-        assert_eq!(list[0].name, "serde");
-        assert_eq!(list[0].version, "1.0.200");
-    }
-
-    #[test]
-    fn package_lock_liest_verschachtelte_pakete() {
-        let text = r#"{"packages": {
-            "": {"name": "shop"},
-            "node_modules/lodash": {"version": "4.17.15"},
-            "node_modules/a/node_modules/@scope/b": {"version": "1.0.0"},
-            "node_modules/lokal": {"link": true}
-        }}"#;
-        let names: Vec<_> = parse_package_lock(text, "package-lock.json")
-            .into_iter()
-            .map(|p| format!("{}@{}", p.name, p.version))
-            .collect();
-        assert_eq!(names, vec!["@scope/b@1.0.0", "lodash@4.17.15"]);
-    }
-
-    #[test]
-    fn go_mod_und_requirements() {
-        let go = "module x\n\nrequire golang.org/x/net v0.1.0\nrequire (\n\tgithub.com/a/b v1.2.3 // indirect\n)\n";
-        let list = parse_go_mod(go, "go.mod");
-        assert_eq!(list.len(), 2);
-        assert_eq!(list[1].version, "1.2.3");
-
-        let req = "Django[argon2]==4.2.0 ; python_version > '3'\nrequests>=2\n# kommentar\n";
-        let list = parse_requirements(req, "requirements.txt");
-        assert_eq!(list.len(), 1);
-        assert_eq!(list[0].name, "django");
-    }
 
     #[test]
     fn geheimnisse_werden_gefunden_und_unkenntlich() {

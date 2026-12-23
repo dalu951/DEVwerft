@@ -4,7 +4,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::care::{Outdated, SecretFinding, Severity, TriageItem, UpdateKind, Vulnerability};
+use crate::care::{
+    Outdated, SecretFinding, Severity, TriageItem, Unchecked, UncheckedReason, UpdateKind,
+    Vulnerability,
+};
 use crate::git::BranchCleanup;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -138,6 +141,32 @@ pub fn vulnerability_findings(list: &[Vulnerability]) -> Vec<Finding> {
         .collect()
 }
 
+/// Was der Abgleich nicht erfasst hat. Steht still im Verlauf, damit ein Lauf
+/// ohne Sicherheitslücken nicht nach vollständiger Prüfung aussieht.
+pub fn unchecked_findings(list: &[Unchecked]) -> Vec<Finding> {
+    list.iter()
+        .map(|u| {
+            let why = match u.reason {
+                UncheckedReason::NoLockfile => "keine Sperrdatei".to_string(),
+                UncheckedReason::UnknownFormat => "unbekanntes Format".to_string(),
+                UncheckedReason::Unreadable => "nicht lesbar".to_string(),
+                UncheckedReason::Unpinned => {
+                    plural(u.count, "Paket ohne", "Pakete ohne") + " feste Version"
+                }
+                UncheckedReason::ForeignSource => {
+                    plural(u.count, "Paket", "Pakete") + " aus fremder Quelle"
+                }
+            };
+            Finding::new(
+                "security",
+                Level::Info,
+                format!("unchecked:{}:{:?}", u.file, u.reason),
+                format!("Nicht auf Sicherheitslücken geprüft: {} ({why})", u.file),
+            )
+        })
+        .collect()
+}
+
 pub fn secret_findings(list: &[SecretFinding]) -> Vec<Finding> {
     list.iter()
         .map(|s| {
@@ -260,6 +289,34 @@ mod tests {
             target: target.into(),
             kind,
         }
+    }
+
+    #[test]
+    fn ungeprueftes_steht_im_lauf_ohne_zu_stoeren() {
+        let list = [
+            (UncheckedReason::UnknownFormat, 0),
+            (UncheckedReason::Unpinned, 1),
+            (UncheckedReason::ForeignSource, 2),
+        ]
+        .map(|(reason, count)| Unchecked {
+            file: "x".into(),
+            reason,
+            count,
+        });
+        let report = RunReport {
+            findings: unchecked_findings(&list),
+            ..RunReport::default()
+        };
+        let texts: Vec<&str> = report.findings.iter().map(|f| f.text.as_str()).collect();
+        assert_eq!(
+            texts,
+            [
+                "Nicht auf Sicherheitslücken geprüft: x (unbekanntes Format)",
+                "Nicht auf Sicherheitslücken geprüft: x (1 Paket ohne feste Version)",
+                "Nicht auf Sicherheitslücken geprüft: x (2 Pakete aus fremder Quelle)",
+            ]
+        );
+        assert_eq!(notice_for("App", None, &report), None);
     }
 
     fn vuln(id: &str, severity: Severity) -> Vulnerability {

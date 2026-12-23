@@ -7,9 +7,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use devwerft_core::ciwatch::FailedCheck;
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::journey::{
-    Built, CARE_EVERY, Crew, Feature, Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney, Problem,
-    ProductPicture, Stage, Status, StuckTask, TaskRef, Trouble, WaitReason, drive, open_for_ideas,
-    should_run,
+    Built, CARE_EVERY, Crew, Feature, Inspection, Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney,
+    Problem, ProductPicture, Stage, Status, StuckTask, TaskRef, Trouble, WaitReason, drive,
+    open_for_ideas, should_run,
 };
 
 const NOW: i64 = 1_000_000;
@@ -50,6 +50,7 @@ struct Script {
     parked: Vec<StuckTask>,
     build: VecDeque<Result<(), Trouble>>,
     inspect: VecDeque<Vec<Problem>>,
+    unchecked: Vec<String>,
     repair: VecDeque<Result<(), Trouble>>,
     plan: VecDeque<Result<usize, Trouble>>,
     polish: usize,
@@ -126,9 +127,12 @@ impl Crew for Script {
     fn parked(&mut self) -> Result<Vec<StuckTask>, Trouble> {
         Ok(self.parked.clone())
     }
-    fn inspect(&mut self) -> Result<Vec<Problem>, Trouble> {
+    fn inspect(&mut self) -> Result<Inspection, Trouble> {
         self.calls.push("inspect".into());
-        Ok(self.inspect.pop_front().unwrap_or_default())
+        Ok(Inspection {
+            problems: self.inspect.pop_front().unwrap_or_default(),
+            unchecked: self.unchecked.clone(),
+        })
     }
     fn repair(&mut self, _: &Journey, problems: &[FailedCheck]) -> Result<Built, Trouble> {
         self.calls.push(format!("repair {}", problems[0].name));
@@ -412,6 +416,36 @@ fn unloesbare_schwachstelle_haelt_nicht_auf_wird_aber_genannt() {
     crew.inspect.clear();
     run_at(&mut j, &mut crew, NOW + 2 * CARE_EVERY);
     assert!(j.known.is_empty());
+}
+
+#[test]
+fn ungepruefte_bausteine_heissen_nicht_alles_sicher() {
+    let mut j = journey(true);
+    let mut crew = Script {
+        unchecked: vec!["mix.lock".into()],
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    assert_eq!(j.stage, Stage::Live);
+    assert_eq!(crew.count("repair"), 0);
+    assert_eq!(j.log[0].kind, LogKind::Unchecked);
+    assert_eq!(j.log[0].detail, "mix.lock");
+    assert_eq!(j.log[1].kind, LogKind::Finished);
+    for day in 1..4 {
+        run_at(&mut j, &mut crew, NOW + day * CARE_EVERY);
+    }
+    assert!(!kinds(&j).contains(&LogKind::CareOk));
+    let count = |j: &Journey| {
+        kinds(j)
+            .iter()
+            .filter(|k| **k == LogKind::Unchecked)
+            .count()
+    };
+    assert_eq!(count(&j), 1);
+    // Sobald alles gelesen wird, heißt es wieder „alles sicher“.
+    crew.unchecked.clear();
+    run_at(&mut j, &mut crew, NOW + 4 * CARE_EVERY);
+    assert_eq!(j.log[0].kind, LogKind::CareOk);
 }
 
 #[test]

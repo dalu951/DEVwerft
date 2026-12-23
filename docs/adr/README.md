@@ -63,4 +63,5 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0044 | [Fertiges Produkt per Klick veröffentlichen](0044-veroeffentlichen-per-klick.md) |
 | 0045 | [Commits nach den Regeln des Repositorys](0045-commits-nach-den-regeln-des-repositorys.md) |
 | 0046 | [Fremde Texte als Daten behandeln](0046-fremde-texte-als-daten.md) |
+| 0047 | [Sperrdateien aller Paketmanager lesen, Ungeprüftes nennen](0047-sperrdateien-aller-paketmanager.md) |
 | 0049 | [Budget als Bremse vor jedem Agentenstart](0049-budget-bremst-jeden-agentenstart.md) |

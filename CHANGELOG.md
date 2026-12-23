@@ -7,6 +7,9 @@ Alle nennenswerten Änderungen an diesem Projekt.
 ### Neue Funktionen
 
 - **Schutz vor versteckten Anweisungen:** Unsichtbares in Issues, Pull Requests und CI-Protokollen wird entfernt, bevor ein Agent sie liest, und dir angezeigt
+- **Terminals nach dem Neustart:** was offen war, bietet DEVwerft wieder an, ohne etwas von selbst zu starten
+- **Regeln deines Repositorys:** Commits laufen durch die Hooks des Projekts, werden bei Bedarf signiert und legen große Dateien in Git LFS ab, auch wenn ein Agent oder der Autopilot sie macht
+- **Sicherheitsprüfung für alle gängigen Paketmanager:** liest auch pnpm, Yarn, Bun, uv, Poetry, Composer und Bundler und zeigt, was nicht geprüft werden konnte
 - **Budget, das wirklich bremst:** Ist das Monatsbudget aufgebraucht, startet von selbst kein Agent mehr, und bei jedem Start von Hand fragt DEVwerft nach. Neu sind Grenzen in Tokens für Abos und eigene Modelle und Grenzen je Projekt. PR-Prüfungen, CI-Reparaturen, Forschung und Modellvergleiche zählen jetzt mit.
 
 ### Behoben
@@ -30,9 +33,7 @@ Die erste Version von DEVwerft: Du sagst, was du haben möchtest. DEVwerft plant
 - **Feature bauen:** geführter Ablauf mit Plan, Tests, Umsetzung, Review und Abschluss-Prüfung, auch aus Issues und der Roadmap
 - **Parallele Agenten:** jeder in seiner eigenen Arbeitskopie
 - **Prüfen, Dateien, Git und Terminal:** alles zum Ansehen, Bearbeiten und Sichern von Code, mit Hilfe bei Konflikten
-- **Terminals nach dem Neustart:** was offen war, bietet DEVwerft wieder an, ohne etwas von selbst zu starten
 - **Nach einer Sitzung prüfen:** das Ergebnis einer freien Sitzung führt mit „Änderungen prüfen“ direkt zu den Änderungen des Agenten
-- **Regeln deines Repositorys:** Commits laufen durch die Hooks des Projekts, werden bei Bedarf signiert und legen große Dateien in Git LFS ab, auch wenn ein Agent oder der Autopilot sie macht
 - **Git-Dienste:** GitHub, GitLab, Gitea und Forgejo, Bitbucket und Azure DevOps, auch selbst gehostet
 - **Roadmap und Ideen:** Planung, die sich mit Git abgleicht, und Vorschläge für nächste Schritte
 - **Design:** Aussehen der gebauten Software wählen und jederzeit wechseln

@@ -461,8 +461,8 @@ fn notice(journey: &Journey) -> (String, &'static str) {
                 format!("{name} ist fertig")
             },
             pick(
-                "Alles ist geprüft. Du kannst es dir jetzt ansehen.",
-                "Everything has been checked. You can take a look now.",
+                "Gebaut und getestet. Du kannst es dir jetzt ansehen.",
+                "Built and tested. You can take a look now.",
             ),
         ),
         Some(need) => (

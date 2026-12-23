@@ -106,8 +106,19 @@ export interface SecretFinding {
   preview: string;
 }
 
+export type UncheckedReason = "no-lockfile" | "unknown-format" | "unreadable" | "unpinned" | "foreign-source";
+
+/** Was sich nicht mit der Datenbank abgleichen ließ. */
+export interface Unchecked {
+  file: string;
+  reason: UncheckedReason;
+  /** Zahl betroffener Pakete, 0 wenn die ganze Datei betroffen ist. */
+  count: number;
+}
+
 export interface SecurityReport {
   packages: number;
+  unchecked: Unchecked[];
   vulnerabilities: Vulnerability[];
   database_error: string | null;
   secrets: SecretFinding[];
@@ -132,6 +143,13 @@ export const severityLabel = new Proxy({} as Record<Severity, [string, string]>,
   get: (_, key) =>
     typeof key === "string" ? [t(`severity.${key as Severity}`), severityTone[key as Severity]] : undefined,
 });
+
+/** Grund in Worten, warum etwas ungeprüft bleibt. */
+export function uncheckedText(entry: Unchecked): string {
+  return entry.reason === "unpinned" || entry.reason === "foreign-source"
+    ? t(`security.unchecked.${entry.reason}`, { count: entry.count })
+    : t(`security.unchecked.${entry.reason}`);
+}
 
 export const security = {
   scan: (repo: string) => invoke<SecurityReport>("care_security_scan", { repo }),
