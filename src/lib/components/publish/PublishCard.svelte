@@ -200,7 +200,7 @@
         <button class="ui-btn" class:primary={!view.newer} onclick={() => act(() => publishApi.open(path))}>{t("publish.visit")}</button>
       </div>
       <p class="ui-muted">{view.newer ? t("publish.newer", { time: ago(view.releases[0].at) }) : t("publish.current")}</p>
-    {:else if !choosing}
+    {:else if !choosing && obstacle?.reason !== "needs-login"}
       <p class="ui-muted">{t(view.releases.length ? "publish.wasOnline" : view.server ? "publish.server.intro" : "publish.intro")}</p>
     {/if}
 
