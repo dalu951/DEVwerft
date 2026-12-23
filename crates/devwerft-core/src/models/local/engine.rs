@@ -187,7 +187,7 @@ impl Engine {
             let _ = child.wait();
         }
         let log = self.root.join("ollama.log");
-        let mut command = Command::new(program);
+        let mut command = crate::process::command(program);
         command
             .arg("serve")
             .stdin(Stdio::null())
@@ -196,11 +196,6 @@ impl Engine {
         self.environment(&mut command)?;
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut command, 0);
-        #[cfg(windows)]
-        std::os::windows::process::CommandExt::creation_flags(
-            &mut command,
-            windows_sys::Win32::System::Threading::CREATE_NO_WINDOW,
-        );
         let (mut child, tree) =
             spawn(&mut command).map_err(|e| LocalError::Start(e.to_string()))?;
         fs::write(self.pid_file(), child.id().to_string())?;
@@ -289,7 +284,7 @@ impl Engine {
             };
             let _ = fs::remove_file(self.pid_file());
             // Die Nummer kann inzwischen einem fremden Programm gehören.
-            let ours = Command::new("ps")
+            let ours = crate::process::command("ps")
                 .args(["-ww", "-o", "args=", "-p", &pid.to_string()])
                 .output()
                 .is_ok_and(|out| {

@@ -230,7 +230,7 @@ fn scratch_dir(id: &str) -> PathBuf {
 /// Die Übungsprojekte prüfen ihre Tests mit Node.js.
 fn node_available() -> Result<(), String> {
     let program = if cfg!(windows) { "node.exe" } else { "node" };
-    match std::process::Command::new(program)
+    match devwerft_core::process::command(program)
         .arg("--version")
         .output()
     {
