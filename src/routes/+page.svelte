@@ -268,7 +268,7 @@
           <ProjectHome {project} agents={projectAgents} onNavigate={(s) => (active = s)} />
         {:else if active === "Sitzungen"}
           <LazyView name="Sessions" load={() => import("#lib/Sessions.svelte").then((m) => m.default)}>
-            {#snippet children(Comp)}<Comp {project} draft={sessionDraft} onDraftTaken={() => (sessionDraft = null)} />{/snippet}
+            {#snippet children(Comp)}<Comp {project} draft={sessionDraft} onDraftTaken={() => (sessionDraft = null)} onReview={() => (active = "Prüfen")} />{/snippet}
           </LazyView>
         {:else if active === "Dateien"}
           <LazyView name="FilesView" load={() => import("#lib/components/FilesView.svelte").then((m) => m.default)}>
