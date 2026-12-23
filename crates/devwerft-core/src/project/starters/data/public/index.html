@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{name}}</title>
+  <link rel="stylesheet" href="design/tokens.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main>
+    <header><h1>{{name}}</h1></header>
+    <section class="card">
+      <h2>Neuer Eintrag</h2>
+      <form id="add">
+        <label class="field">Titel <input name="title" maxlength="200" required></label>
+        <label class="field">Notiz <input name="note" maxlength="5000"></label>
+        <button>Hinzufügen</button>
+      </form>
+    </section>
+    <section class="card">
+      <h2>Einträge</h2>
+      <p id="message" class="error" role="alert"></p>
+      <p id="empty" class="muted">Noch nichts da. Füge oben den ersten Eintrag hinzu.</p>
+      <ul id="entries"></ul>
+    </section>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

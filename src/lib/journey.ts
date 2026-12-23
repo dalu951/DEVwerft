@@ -28,6 +28,8 @@ export interface ProductPicture {
   features: Feature[];
   later: string[];
   technology: string;
+  /** Wo die Daten liegen (ADR-0064). Fehlt bei älteren Bildern. */
+  storage?: "browser" | "data" | "accounts";
   questions: Question[];
 }
 

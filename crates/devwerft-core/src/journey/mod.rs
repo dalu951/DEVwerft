@@ -28,7 +28,7 @@ pub use model::{
     Journey, LogEntry, LogKind, Need, NewJourney, Savepoint, Stage, Status, StuckTask, TaskRef,
     WaitReason,
 };
-pub use picture::{Feature, ProductPicture, Question, parse_picture};
+pub use picture::{Feature, ProductPicture, Question, Storage, parse_picture};
 pub(crate) use runner::has_dependencies;
 pub use runner::{PatientRunner, ReadyChecker};
 pub use store::{JourneyStore, StoreError};

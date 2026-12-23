@@ -4,6 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::project::Block;
 use crate::research::report::{fenced_blocks, first_object};
 
 const MAX_QUESTIONS: usize = 3;
@@ -39,6 +40,30 @@ impl Question {
     }
 }
 
+/// Wo die Daten des Produkts liegen (ADR-0064).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Storage {
+    /// In einer eigenen Datenbank auf diesem Rechner.
+    Data,
+    /// Dazu Konten, jeder mit eigenen Einträgen.
+    Accounts,
+    /// Im Browser oder nirgends. So geht es als einfache Seite online.
+    #[default]
+    #[serde(other)]
+    Browser,
+}
+
+impl Storage {
+    pub fn block(self) -> Option<Block> {
+        match self {
+            Self::Browser => None,
+            Self::Data => Some(Block::Data),
+            Self::Accounts => Some(Block::Login),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProductPicture {
     pub title: String,
@@ -53,6 +78,8 @@ pub struct ProductPicture {
     /// Womit gebaut wird und warum, in einem verständlichen Satz.
     #[serde(default)]
     pub technology: String,
+    #[serde(default)]
+    pub storage: Storage,
     #[serde(default)]
     pub questions: Vec<Question>,
 }
@@ -151,10 +178,23 @@ Reply with a single JSON object in a ```json block:
   "features": [{"title": "what the user can do", "detail": "one sentence"}],
   "later": ["things you deliberately leave out of the first version"],
   "technology": "one plain sentence: what it is built with and why that is a good fit",
+  "storage": "browser",
   "questions": [{"question": "...", "options": ["...", "..."], "recommended": 0}]
 }"#;
 
-pub(super) fn prompt(idea: &str, language: &str, tools: &[String]) -> String {
+/// Nur, wenn die Bausteine hier laufen. Sonst bleibt es bei Seiten im Browser.
+const STORAGE_RULE: &str = "\n\n\
+Choose \"storage\" for where the data lives:\n\
+- \"browser\": the right choice for most products. One person per device; can be put online as a \
+simple page.\n\
+- \"accounts\": several people sign in and each has their own entries, or the same person needs them \
+on several devices. Runs on the user's own computer, for others only on a server of their own.\n\
+- \"data\": one person on this computer needs a real database, for example thousands of entries or \
+files to import. Cannot go online.\n\
+If it is not \"browser\", say in \"technology\" in plain words where the data lives and where the \
+product can run.";
+
+pub(super) fn prompt(idea: &str, language: &str, tools: &[String], blocks: bool) -> String {
     let tools = if tools.is_empty() {
         "none besides Git".to_string()
     } else {
@@ -173,7 +213,8 @@ pub(super) fn prompt(idea: &str, language: &str, tools: &[String]) -> String {
            {tools}. A web page or web app is the right default when nothing else is asked for.\n\
          - Plan for security and privacy from the start: collect no data that is not needed.\n\
          - Ask at most 3 questions, only when the answer really changes the product, never about \
-           technology. Every question has 2 to 4 options, and you recommend one.\n{SCHEMA}",
+           technology. Every question has 2 to 4 options, and you recommend one.{storage}\n{SCHEMA}",
+        storage = if blocks { STORAGE_RULE } else { "" },
         language = language_name(language)
     )
 }
@@ -208,6 +249,18 @@ mod tests {
     }
 
     #[test]
+    fn ablage_waehlt_den_baustein_und_ist_im_zweifel_der_browser() {
+        let with = |storage: &str| {
+            let text = ANSWER.replacen('{', &format!("{{\"storage\":\"{storage}\","), 1);
+            parse_picture(&text).unwrap().storage
+        };
+        assert_eq!(with("accounts").block(), Some(Block::Login));
+        assert_eq!(with("data").block(), Some(Block::Data));
+        assert_eq!(with("cloud"), Storage::Browser);
+        assert_eq!(parse_picture(ANSWER).unwrap().storage.block(), None);
+    }
+
+    #[test]
     fn unvollstaendige_antworten_werden_begruendet_abgelehnt() {
         assert!(parse_picture("Klar, mache ich").is_err());
         let err = parse_picture(r#"{"title":"","summary":"x"}"#).unwrap_err();
@@ -229,10 +282,12 @@ mod tests {
 
     #[test]
     fn frage_nennt_sprache_und_werkzeuge() {
-        let text = prompt("Idee", "en", &["Node.js".into()]);
+        let text = prompt("Idee", "en", &["Node.js".into()], true);
         assert!(text.contains("in English"));
         assert!(text.contains("Node.js"));
-        assert!(prompt("Idee", "de", &[]).contains("none besides Git"));
+        assert!(text.contains("\"accounts\""));
+        let plain = prompt("Idee", "de", &[], false);
+        assert!(plain.contains("none besides Git") && !plain.contains("\"accounts\""));
         assert!(format_prompt("kaputt").contains("kaputt"));
     }
 }

@@ -198,7 +198,8 @@ fn fill_project(
             write_gemini_import(path)?;
         }
     }
-    write_marker(path, kind, starter, template)?;
+    let used = (kind == ProjectKind::Game).then_some(template);
+    write_marker(path, kind, starter, used)?;
     let message = match kind {
         ProjectKind::App => "chore: Projekt angelegt".to_string(),
         ProjectKind::Game => format!(
@@ -295,11 +296,11 @@ struct Marker<'a> {
     template: Option<&'a Template>,
 }
 
-fn write_marker(
+pub(super) fn write_marker(
     path: &Path,
     kind: ProjectKind,
     starter: StarterTemplate,
-    template: &Template,
+    template: Option<&Template>,
 ) -> Result<(), CreateError> {
     let dir = path.join(".devwerft");
     fs::create_dir_all(&dir)?;
@@ -307,7 +308,7 @@ fn write_marker(
         schema: 1,
         kind,
         starter: (kind == ProjectKind::App && starter != StarterTemplate::Blank).then_some(starter),
-        template: (kind == ProjectKind::Game).then_some(template),
+        template,
     };
     let json = serde_json::to_string_pretty(&marker).map_err(|e| CreateError::Io(e.to_string()))?;
     fs::write(dir.join("project.json"), json + "\n")?;
