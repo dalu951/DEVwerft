@@ -8,7 +8,7 @@ use devwerft_core::forge::UreqClient;
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::models::{
     ApiKind, HarnessEnv, ModelError, ModelProfile, ModelSettings, ModelStore, NewProfile,
-    ProbeResult, Usage, probe, usage,
+    ProbeResult, Usage, keyless, probe, usage,
 };
 use tauri::{AppHandle, Manager};
 
@@ -74,7 +74,7 @@ pub async fn models_probe(
 ) -> Result<ProbeResult, String> {
     let file = models_file(&app)?;
     blocking(move || {
-        let key = resolve_key(&file, key, id)?;
+        let key = resolve_key(&file, &base_url, key, id)?;
         probe(&UreqClient::default(), api, &base_url, &key)
     })
     .await
@@ -94,13 +94,18 @@ pub async fn models_usage(app: AppHandle, id: String) -> Result<Option<Usage>, S
 
 fn resolve_key(
     file: &std::path::Path,
+    base_url: &str,
     key: Option<String>,
     id: Option<String>,
 ) -> Result<String, ModelError> {
     if let Some(key) = key.filter(|k| !k.trim().is_empty()) {
         return Ok(key.trim().to_string());
     }
-    let id = id.ok_or_else(|| ModelError::Invalid("Bitte den Zugangsschlüssel angeben.".into()))?;
+    let Some(id) = id else {
+        return keyless(base_url)
+            .map(String::from)
+            .ok_or_else(|| ModelError::Invalid("Bitte den Zugangsschlüssel angeben.".into()));
+    };
     let store = ModelStore::new(file, &Keyring);
     store.key(&store.profile(&id)?)
 }
