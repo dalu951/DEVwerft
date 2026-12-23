@@ -7,11 +7,12 @@ DEVwerft has no server of its own, no account and no telemetry. Your projects an
 - **Your projects** are in the folders you chose.
 - **Credentials** such as tokens and keys are kept only in your operating system's keychain.
 - **Settings, history and usage** are in the app folder `dev.devwerft.app`.
+- **The error log** is there in the folder `diagnose`, limited to about 250 KB. It holds the time and kind of errors, but no keys, tasks or folders. DEVwerft never sends it.
 - **Backups** of your projects are kept there too, until you choose another folder under **Backup**.
 
 You find the app folder here:
 
-- Windows: `%APPDATA%\dev.devwerft.app`, working copies of parallel agents under `%LOCALAPPDATA%\dev.devwerft.app`
+- Windows: `%APPDATA%\dev.devwerft.app`, working copies of parallel agents and the error log under `%LOCALAPPDATA%\dev.devwerft.app`
 - macOS: `~/Library/Application Support/dev.devwerft.app`
 - Linux: `~/.config/dev.devwerft.app` and `~/.local/share/dev.devwerft.app`
 

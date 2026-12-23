@@ -39,4 +39,4 @@ seccompiler = "0.5"
 
 # Agenten samt allen Kindprozessen beenden (ADR-0050).
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_JobObjects", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel", "Win32_System_JobObjects", "Win32_System_Threading"] }

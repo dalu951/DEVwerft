@@ -240,6 +240,13 @@ pub fn scan_text(file: &str, text: &str) -> Vec<SecretFinding> {
     out
 }
 
+/// Ersetzt alles, was nach Zugangsdaten aussieht, restlos durch `mark`.
+pub fn mask_secrets(text: &str, mark: &str) -> String {
+    RULES.iter().fold(text.to_string(), |text, rule| {
+        rule.pattern.replace_all(&text, mark).into_owned()
+    })
+}
+
 /// Zeigt höchstens die ersten vier Zeichen des Treffers.
 fn redact(line: &str, start: usize, end: usize) -> String {
     let secret = &line[start..end];

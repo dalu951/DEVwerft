@@ -257,7 +257,7 @@ impl Meter {
             Ok(()) => {
                 running.1.remove(&self.id);
             }
-            Err(err) => eprintln!("Verbrauch nicht gespeichert: {err}"),
+            Err(err) => crate::diagnostics::fault("Verbrauch nicht gespeichert", err),
         }
     }
 }

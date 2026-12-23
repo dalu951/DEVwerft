@@ -41,7 +41,13 @@ Neue Versionen meldet DEVwerft unten links. „Installieren“ lädt sie und sta
 
 ## Einen Fehler melden
 
-Öffne `github.com/dalu951/devwerft/issues` und beschreibe, was du getan hast, was passiert ist und was du erwartet hast. Füge keine Passwörter, Tokens oder privaten Code ein. Eine Sicherheitslücke meldest du bitte vertraulich, wie in der Datei SECURITY.md beschrieben.
+Ist DEVwerft abgestürzt, zeigt es dir beim nächsten Start einen Fehlerbericht. Sonst findest du ihn unter **Einrichtung** mit „Fehlerbericht ansehen“.
+
+1. Lies den Bericht und lösche, was du nicht teilen möchtest. Schlüssel, Aufträge und Ordner sind schon entfernt.
+2. „Auf GitHub melden“ kopiert den Bericht und öffnet ein Formular im Browser. Mit „Bericht kopieren“ kannst du ihn auch anders weitergeben.
+3. Füge den Bericht dort ein und beschreibe, was du getan hast, was passiert ist und was du erwartet hast.
+
+DEVwerft selbst sendet nichts. Was du auf GitHub absendest, ist für alle sichtbar. Füge keine Passwörter, Tokens oder privaten Code ein. Eine Sicherheitslücke meldest du bitte vertraulich, wie in der Datei SECURITY.md beschrieben.
 
 ## Kleines Wörterbuch
 
