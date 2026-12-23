@@ -38,7 +38,8 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 
-  # Anhalten, Zeitlimit und Programme aus npm hängen am Betriebssystem (ADR-0050, ADR-0061).
+  # Anhalten, Zeitlimit, Absturzfänger und Programme aus npm hängen am
+  # Betriebssystem (ADR-0050, ADR-0055, ADR-0061).
   stopping-windows:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -52,7 +53,7 @@ jobs:
         with:
           node-version: 22
       - run: cargo test -p devwerft-core --lib shim
-      - run: cargo test -p devwerft-core --test stopping --test npm_agents
+      - run: cargo test -p devwerft-core --test stopping --test diagnostics --test npm_agents
 
   frontend:
     runs-on: ubuntu-latest

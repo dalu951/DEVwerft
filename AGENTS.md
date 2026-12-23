@@ -90,6 +90,8 @@ cargo test --workspace
   `Command::new("git")`: Hooks sind Code aus dem Projekt und laufen nur abgeschottet (ADR-0045).
 - **Agenten-Einstellungen im Projekt** (Hooks, MCP, Skills) schreibt die App nur in `trust::keep`,
   sonst wartet der nächste Agent auf eine Freigabe (ADR-0051).
+- **Fehler im Hintergrund** mit `diagnostics::fault` festhalten, nicht mit `eprintln!`. Stehen darin
+  Worte von Nutzer oder Agent, mit `private_fault` (ADR-0055).
 - **Dialoge** mit `Dialog.svelte`, nicht mit `window.confirm`.
 - **Tests ohne Netz und ohne echte Agenten:** HTTP, Programme und Agenten sind austauschbar.
   Vorlagen dafür stehen in `crates/devwerft-core/tests`.

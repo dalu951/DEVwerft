@@ -91,12 +91,9 @@ fn agenten_aus_npm_werden_gefunden_und_bekommen_den_auftrag_unveraendert() {
     let base = tempfile::tempdir().unwrap();
     let bin = install(base.path());
     let path = std::env::var_os("PATH").unwrap();
-    let with = |dir: &Path| {
-        let dirs = std::iter::once(dir.to_path_buf()).chain(std::env::split_paths(&path));
-        std::env::join_paths(dirs).unwrap()
-    };
+    let dirs = std::iter::once(bin).chain(std::env::split_paths(&path));
     // SAFETY: Dieser Test ist der einzige in dieser Datei.
-    unsafe { std::env::set_var("PATH", with(&bin)) };
+    unsafe { std::env::set_var("PATH", std::env::join_paths(dirs).unwrap()) };
 
     let mut wrong = Vec::new();
     for info in detect(&SystemRunner) {
@@ -123,14 +120,14 @@ fn agenten_aus_npm_werden_gefunden_und_bekommen_den_auftrag_unveraendert() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 
     #[cfg(windows)]
-    own_scripts_never_reach_the_shell(base.path(), &with);
+    own_scripts_never_reach_the_shell(base.path());
 }
 
 /// Was DEVwerft in einer `.cmd`-Datei nicht erkennt, läuft weiter über
 /// `cmd.exe`. Dort bleibt der Schutz von Rust: mehrere Zeilen lehnt er ab,
 /// eine Zeile zitiert er so, dass kein Befehl daraus wird.
 #[cfg(windows)]
-fn own_scripts_never_reach_the_shell(base: &Path, with: &dyn Fn(&Path) -> std::ffi::OsString) {
+fn own_scripts_never_reach_the_shell(base: &Path) {
     let bin = base.join("eigene");
     fs::create_dir(&bin).unwrap();
     fs::write(
@@ -138,8 +135,11 @@ fn own_scripts_never_reach_the_shell(base: &Path, with: &dyn Fn(&Path) -> std::f
         "@echo off\r\necho x> lief.txt\r\necho %*> nul\r\n",
     )
     .unwrap();
+    // Vor den Ordner von npm, der schon im Suchpfad steht.
+    let path = std::env::var_os("PATH").unwrap();
+    let dirs = std::iter::once(bin.clone()).chain(std::env::split_paths(&path));
     // SAFETY: wie oben.
-    unsafe { std::env::set_var("PATH", with(&bin)) };
+    unsafe { std::env::set_var("PATH", std::env::join_paths(dirs).unwrap()) };
     let dir = base.join("projekt");
     fs::create_dir(&dir).unwrap();
 
