@@ -98,4 +98,19 @@ impl Report {
     pub fn clear(&self) -> bool {
         self.exposures.is_empty() && self.doubts.is_empty()
     }
+
+    /// Ergänzt einen Besuch in der Datenbank im Netz um das, was beim
+    /// Ausprobieren des eigenen Servers schon herauskam.
+    pub fn with_trial(mut self, tried: &Report) -> Self {
+        let server = |d: &Doubt| matches!(d, Doubt::Server | Doubt::Untried { .. });
+        self.doubts.retain(|d| !server(d));
+        self.doubts
+            .extend(tried.doubts.iter().filter(|d| server(d)).cloned());
+        self.exposures.retain(|e| e.place != Place::Address);
+        let addresses = tried.exposures.iter().filter(|e| e.place == Place::Address);
+        self.exposures.extend(addresses.cloned());
+        self.no_second_user = tried.no_second_user;
+        self.only_here = tried.only_here;
+        self
+    }
 }

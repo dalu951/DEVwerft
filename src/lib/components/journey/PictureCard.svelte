@@ -79,6 +79,9 @@
   <dl>
     {#if picture.audience}<dt>{t("journey.picture.audience")}</dt><dd>{picture.audience}</dd>{/if}
     {#if picture.technology}<dt>{t("journey.picture.technology")}</dt><dd>{picture.technology}</dd>{/if}
+    {#if picture.storage === "data" || picture.storage === "accounts"}
+      <dt>{t("journey.picture.storage")}</dt><dd>{t(`journey.picture.storage.${picture.storage}`)}</dd>
+    {/if}
     {#if picture.later.length}<dt>{t("journey.picture.later")}</dt><dd>{picture.later.join(", ")}</dd>{/if}
   </dl>
 

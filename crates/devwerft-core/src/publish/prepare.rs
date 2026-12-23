@@ -17,7 +17,7 @@ use super::host::PublishError;
 use crate::care::{DirRunner, git_command, scan_secrets};
 use crate::ecc::RunError;
 use crate::journey::has_dependencies;
-use crate::project::{Block, SERVER_FILES};
+use crate::project::{Block, SERVER_FILES, package_slug};
 use crate::stranger::{Report, Survey, master_key, survey, trial};
 
 const MAX_FILES: usize = 10_000;
@@ -236,9 +236,8 @@ fn only_for_work(path: &str) -> bool {
 
 /// Ein Produkt mit eigenem Server geht als Quelltext hinaus, nicht als Seite.
 fn prepare_server(
-    work: TempDir,
-    copy: PathBuf,
-    commit: String,
+    slug: &str,
+    (work, copy, commit): (TempDir, PathBuf, String),
     runner: &impl DirRunner,
 ) -> Result<Result<Site, Obstacle>, PublishError> {
     let done = if has_build(&copy) {
@@ -281,7 +280,8 @@ fn prepare_server(
     }
     for (path, text) in SERVER_FILES {
         if !copy.join(path).exists() {
-            fs::write(copy.join(path), text).map_err(|e| local(e.to_string()))?;
+            fs::write(copy.join(path), text.replace("{{slug}}", slug))
+                .map_err(|e| local(e.to_string()))?;
             paths.push(path.to_string());
         }
     }
@@ -357,7 +357,8 @@ pub fn prepare(
 ) -> Result<Result<Site, Obstacle>, PublishError> {
     let (work, copy, commit) = checkout(project, revision)?;
     if Block::of(&copy).is_some() {
-        return prepare_server(work, copy, commit, runner);
+        let folder = project.file_name().unwrap_or_default().to_string_lossy();
+        return prepare_server(&package_slug(&folder), (work, copy, commit), runner);
     }
 
     let built = has_build(&copy);

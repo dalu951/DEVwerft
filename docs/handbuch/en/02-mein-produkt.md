@@ -19,6 +19,15 @@ This area is for everyone who wants to have something and does not want to progr
 - **What** should people be able to do with it? Two or three things are enough to begin with.
 - **What** matters most to you? For example: it has to look good on a phone.
 
+### Where your data lives
+
+Most products store data in the browser, and every device has its own. If your idea needs more, you see it under “Where the data lives” before building starts:
+
+- **Database on your computer:** for many entries that only you use. The product only runs on this computer.
+- **With sign-in:** Everyone creates an account and only sees their own entries. Before the product is finished, DEVwerft tries out with two test accounts whether that is true.
+
+Both need Node.js 22.13 or later, but no internet and no account with a provider. Your entries are in the `data` folder of your product.
+
 ## While it is being built
 
 - **Your computer has to be on** and DEVwerft has to be running. The window may be closed.
@@ -51,7 +60,17 @@ This rarely happens. The top then says “I need you for a moment”, with the r
 
 - **New version:** If your product has changed, “Publish new version” appears. Nothing ever goes online by itself.
 - **Earlier version:** Under “Earlier versions and settings”, “Put back online” brings one back. You can also take the page offline there.
-- **Limit:** Only what runs completely in the browser can go online. If your product needs a server of its own, DEVwerft tells you.
+- **Limit:** Only what runs completely in the browser can go to Netlify or your web space. If your product needs a server of its own, DEVwerft tells you.
+
+### Products with sign-in
+
+They need a server of your own on the internet that runs Docker, and an address that points to it.
+
+1. Click “Package for my server”. DEVwerft checks everything and creates a finished folder.
+2. Copy the folder to your server and start it with the command DEVwerft shows you. It sets up the encrypted connection itself.
+3. For a new version, do the same again. The entries on the server are kept.
+
+Entries from your computer do not go along. A product with a database but without sign-in stays on your computer, because otherwise anyone could get at your entries. “Have sign-in added” passes that to your agent as a wish.
 
 ### Can strangers get at your data?
 
@@ -59,7 +78,8 @@ If your product stores data outside the browser, DEVwerft looks at what a strang
 
 - **Something is open or unclear:** You read what it is about. “Have it repaired” passes it to your agent as a wish. It only goes online if you tick “I know this and want it that way anyway.”
 - **Database on the internet:** At first DEVwerft only reads the rules in your project. With “It is mine, have a look” it asks the database itself, reading only.
-- **Your own server:** Open your product with “Take a look” first, so that DEVwerft can check it. For this it creates a test account there and in a database on your computer, with a name that starts with `fremdenblick`.
+- **Product with sign-in:** DEVwerft starts a copy with an empty database and tries out with two test accounts whether one can get at the other's entries. Your own entries are never involved.
+- **Another server of your own:** Open your product with “Take a look” first, so that DEVwerft can check it. For this it creates a test account there and in a database on your computer, with a name that starts with `fremdenblick`.
 - **Limit:** Supabase, your own server and files of the page are checked. For other services, such as PocketBase, DEVwerft tells you that it cannot look. The check is not a guarantee.
 
 ## Good to know

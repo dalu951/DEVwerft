@@ -1,5 +1,8 @@
 # Startet das Produkt auf dem eigenen Server, mit https von allein:
-#   DOMAIN=notizen.example.de docker compose up -d
+#   DOMAIN=notizen.example.de docker compose up -d --build
+# Der feste Name sorgt dafür, dass eine neue Fassung aus einem anderen Ordner
+# dieselben Daten weiterbenutzt.
+name: {{slug}}
 services:
   app:
     build: .

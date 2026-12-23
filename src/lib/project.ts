@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/project und src-tauri/src/commands/project.rs
 export type ProjectKind = "app" | "game";
-export type StarterTemplate = "blank" | "rust-cli" | "node-ts" | "python-pkg" | "go-app" | "web-static";
+export type StarterTemplate = "blank" | "rust-cli" | "node-ts" | "python-pkg" | "go-app" | "web-static" | "web-data" | "web-login";
 export type Tool = "git" | "python" | "bash" | "browser";
 
 export interface StarterInfo {

@@ -167,6 +167,14 @@ fn neue_tabellen_werden_mitgeprueft() {
         name: "hidden".into(),
     };
     assert_eq!(report.doubts, [untried]);
+    // Ein späterer Blick in eine Datenbank im Netz vergisst davon nichts.
+    let asleep = Report {
+        doubts: vec![Doubt::Server],
+        ..Report::default()
+    };
+    let both = asleep.with_trial(&report);
+    assert_eq!(found(&both), found(&report));
+    assert_eq!(both.doubts, report.doubts);
 }
 
 #[test]
@@ -206,6 +214,9 @@ fn online_geht_nur_mit_anmeldung_und_als_paket_fuer_den_eigenen_server() {
     ] {
         assert!(folder.join(file).is_file(), "{file}");
     }
+    // Ein fester Name, damit die nächste Fassung dieselben Daten findet.
+    let compose = fs::read_to_string(folder.join("compose.yaml")).unwrap();
+    assert!(compose.lines().any(|l| l.starts_with("name: ")) && !compose.contains("{{"));
     for file in ["test", ".git", ".devwerft", "AGENTS.md"] {
         assert!(!folder.join(file).exists(), "{file}");
     }
