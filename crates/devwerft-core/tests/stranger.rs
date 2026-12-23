@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::path::Path;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -378,7 +377,7 @@ fn verlinkte_dateien_werden_nicht_gelesen() {
     let dir = tempfile::tempdir().unwrap();
     std::os::unix::fs::symlink(outside.path(), dir.path().join("a.sql")).unwrap();
     let site = [("app.js", page("https://abc.supabase.co"))];
-    let report = survey(Path::new(dir.path()), &["a.sql"], &site, false).report;
+    let report = survey(dir.path(), &["a.sql"], &site, false).report;
     assert_eq!(
         report.doubts,
         [Doubt::Table {
