@@ -53,9 +53,18 @@ bestehende Installationen keine Updates mehr an.
 
 Ohne Zertifikat wird ad-hoc signiert: Die App startet, Gatekeeper fragt aber beim ersten Öffnen.
 
-### Windows (eine der beiden Varianten)
+### Windows
 
-Azure Artifact Signing (empfohlen):
+Zurzeit unsigniert. Geplant ist SignPath, die Gründe und Kosten aller Wege stehen in
+[ADR-0054](adr/0054-windows-signierung.md), die Regeln in der
+[Code signing policy](code-signing-policy.md). Die SignPath-Anbindung kommt in den Workflow, sobald das
+Projekt dort aufgenommen ist.
+
+Eingebaut sind zwei andere Varianten. Sie greifen, sobald ihre Secrets gesetzt sind.
+
+Azure Artifact Signing, für Organisationen in der EU. Einzelpersonen werden nur in den USA und Kanada
+angenommen, und ob ein Einzelunternehmen als Organisation zählt, ist
+[nicht verbindlich geklärt](https://learn.microsoft.com/en-us/answers/questions/6074190/artifact-signing-for-a-sole-proprietor-in-germany):
 
 | Art | Name | Inhalt |
 | --- | --- | --- |
@@ -64,7 +73,8 @@ Azure Artifact Signing (empfohlen):
 | Variable | `AZURE_SIGNING_ACCOUNT` | Name des Signing-Kontos |
 | Variable | `AZURE_CERT_PROFILE` | Name des Zertifikatprofils |
 
-Oder ein Zertifikat als Datei:
+Oder ein Zertifikat als Datei. Neue Zertifikate gibt es seit Juni 2023 nur noch auf Hardware oder in
+der Cloud, das hilft also nur mit einem älteren .pfx:
 
 | Secret | Inhalt |
 | --- | --- |
