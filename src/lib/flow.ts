@@ -122,7 +122,6 @@ export function applyEvent(view: FlowView, event: FlowEvent, toolLabel: (name: s
     case "retry":
       view[event.phase].round = event.round;
       view[event.phase].activity = event.reason;
-      view[event.phase].checks = [];
       break;
     case "check": {
       const checks = view[event.phase].checks;
