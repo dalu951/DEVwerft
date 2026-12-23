@@ -7,6 +7,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use super::blocks::{Block, write_block};
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum StarterTemplate {
@@ -17,13 +19,20 @@ pub enum StarterTemplate {
     PythonPkg,
     GoApp,
     WebStatic,
+    /// Baustein „Daten“ (ADR-0064).
+    WebData,
+    /// Baustein „Anmeldung“ (ADR-0064).
+    WebLogin,
 }
 
 impl StarterTemplate {
     /// Vorlagen, aus denen etwas mit Oberfläche entsteht. Sie starten mit einem
     /// wandelbaren Design (ADR-0041).
     pub fn has_ui(self) -> bool {
-        matches!(self, Self::Blank | Self::WebStatic)
+        matches!(
+            self,
+            Self::Blank | Self::WebStatic | Self::WebData | Self::WebLogin
+        )
     }
 }
 
@@ -100,6 +109,29 @@ pub fn starter_infos() -> Vec<StarterInfo> {
             stack: "HTML/CSS/JS",
             files: &["index.html", "styles.css", "app.js", "README.md"],
         },
+        StarterInfo {
+            id: StarterTemplate::WebData,
+            has_ui: StarterTemplate::WebData.has_ui(),
+            label: "Web-App mit Daten",
+            summary: "Eigene Datenbank ohne Konto bei einem Anbieter. Läuft nur auf deinem Rechner, mit Node.js ab 22.13.",
+            stack: "SQLite",
+            files: &["server/", "public/", "migrations/", "test/", "README.md"],
+        },
+        StarterInfo {
+            id: StarterTemplate::WebLogin,
+            has_ui: StarterTemplate::WebLogin.has_ui(),
+            label: "Web-App mit Anmeldung",
+            summary: "Eigene Konten und Datenbank. Jeder sieht nur seine Einträge. Braucht Node.js ab 22.13.",
+            stack: "SQLite",
+            files: &[
+                "server/",
+                "public/",
+                "migrations/",
+                "test/",
+                "compose.yaml",
+                "README.md",
+            ],
+        },
     ]
 }
 
@@ -154,7 +186,7 @@ pub fn package_slug(name: &str) -> String {
     }
 }
 
-fn write_file(path: &Path, content: &str) -> io::Result<()> {
+pub(super) fn write_file(path: &Path, content: &str) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -166,6 +198,8 @@ pub fn write_starter(starter: StarterTemplate, name: &str, root: &Path) -> io::R
     let slug = package_slug(name);
     match starter {
         StarterTemplate::Blank => Ok(()),
+        StarterTemplate::WebData => write_block(Block::Data, name, root),
+        StarterTemplate::WebLogin => write_block(Block::Login, name, root),
         StarterTemplate::RustCli => {
             write_file(
                 &root.join("Cargo.toml"),
@@ -313,7 +347,7 @@ h1 {
 }
 ";
 
-fn escape_html(text: &str) -> String {
+pub(super) fn escape_html(text: &str) -> String {
     text.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")

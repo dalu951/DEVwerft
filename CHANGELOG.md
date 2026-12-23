@@ -2,11 +2,22 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
-## [0.1.1] – in Vorbereitung
+## [0.1.2] – in Vorbereitung
 
 ### Neue Funktionen
 
+- **Wartet auf dich:** Fragen, Freigaben, rote CI, geprüfte Pull Requests und Ergebnisse aus allen Projekten stehen an einem Ort. Du antwortest direkt dort oder verschiebst es. DEVwerft meldet sich auf dem Rechner und auf Wunsch über ntfy auf dem Handy, dort ohne Projekt und Auftrag
+- **Produkte mit Datenbank und Anmeldung:** Zwei neue Vorlagen, „Web-App mit Daten“ und „Web-App mit Anmeldung“, laufen ohne Internet und ohne Konto bei einem Anbieter. „Mein Produkt“ wählt sie, wenn deine Idee sie braucht. DEVwerft startet das Produkt selbst und probiert mit zwei Testkonten aus, ob jeder nur seine eigenen Einträge sieht. Mit Anmeldung bekommst du ein fertiges Paket für deinen eigenen Server.
 - **Modell auf deinem Rechner:** DEVwerft sieht nach, was dein Rechner schafft, empfiehlt ein passendes Modell und lädt, startet, prüft und verbindet es auf einen Klick. Reicht der Rechner nicht, rät die App ab und sagt warum.
+
+## [0.1.1] – 23.12.2026
+
+Mehr Schutz, bevor etwas schiefgeht, und viele Korrekturen aus den ersten Durchläufen mit echten Modellen. Agenten starten jetzt auch unter Windows zuverlässig.
+
+*More protection before something goes wrong, and many fixes from the first runs with real models. Agents now start reliably on Windows, too.*
+
+### Neue Funktionen
+
 - **Eigene Modelle prüfen:** DEVwerft stellt fest, wie viel Text ein eigenes Modell wirklich liest, ob es Werkzeuge richtig aufruft und wie schnell es ist, und nennt bei Problemen die passende Einstellung. Kontext und Zeitlimit bekommt danach jeder Agent passend zum Modell.
 - **Fremdenblick vor dem Veröffentlichen:** DEVwerft sieht nach, ob Unbekannte oder andere angemeldete Nutzer an die Daten deines Produkts kommen, erklärt Funde in Alltagssprache und lässt sie auf Wunsch reparieren. Offenes geht nur mit deiner ausdrücklichen Bestätigung online
 - **Alle Repositories, Pull Requests und Issues:** Unter „Dienste“ fehlt nichts mehr, auch nicht hinter den ersten 50 Einträgen. Pull Requests und Issues lassen sich durchsuchen. Begrenzt ein Dienst die Anfragen, sagt DEVwerft, ab wann es weitergeht.
@@ -29,6 +40,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Codex:** startet in der Stufe „Selbstständig“ wieder und schreibt dabei weiter nur im Projekt.
 - **Mein Produkt:** Im ersten Durchlauf mit einem echten Modell fielen Schwächen auf. Kosten fortgesetzter Unterhaltungen zählten mehrfach, bei vielen Tests kamen die Fehler nicht beim Agenten an, und eine fehlende Anmeldung führte zu vergeblichen Anläufen statt zu einer Rückfrage.
 - **Vorbereitende Skripte:** Prüfungen führen jetzt auch `pretest` und `prebuild` eines Projekts aus. Vorher fehlten erzeugte Dateien, und fertige Teile galten als fehlerhaft.
+- **Kleinere Modelle:** Sie hören, welche Werte die Design-Datei erlaubt, und wiederholen falsch geschriebene Werkzeugnamen, statt aufzugeben.
 - **OpenCode 1 und 2:** „Nur lesen“ und „Vorsichtig“ ändern nichts mehr außerhalb des Projekts, auch nicht über Verweise oder Einstellungen, die ein fremdes Projekt mitbringt. OpenCode 2 nutzt immer das gewählte Modell, auch wenn sein eigener Hintergrunddienst schon läuft.
 - **Ruhe, wenn du anhältst:** Solange ein Produkt entsteht oder angehalten ist, sucht DEVwerft dort nicht mehr von selbst nach Ideen.
 - **Einrichtung:** Läufe im Hintergrund richten für die Ideensuche nichts mehr ein. Kann Claude Code nicht sagen, was schon da ist, fragt DEVwerft nach, statt die Grundausstattung doppelt zu installieren. Automatische Prüfungen des Agenten kommen nur noch mit deiner Zustimmung dazu.

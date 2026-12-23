@@ -27,6 +27,7 @@ You find the app folder here:
 - **osv.dev:** To look for vulnerabilities, the names and versions of the packages used are sent there, never your code. “My product” does this during the check and daily afterwards. Otherwise it only happens when you start the check or turn it on.
 - **GitHub:** Looking for DEVwerft updates. You can turn this off at the bottom left.
 - **Relay servers for your phone:** Only if you pair a phone, and only encrypted.
+- **ntfy:** Only if you turn on hints for your phone. It always receives the same sentence, no project and no task. The service does see when a hint arrives and from which internet address.
 - **MCP servers and Ludmanager:** Only if you set them up.
 
 ## What DEVwerft does with the agents

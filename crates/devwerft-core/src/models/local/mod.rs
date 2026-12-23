@@ -161,6 +161,11 @@ impl LocalModels {
         Self { config, engine }
     }
 
+    pub fn name(&self, id: &str) -> String {
+        let known = self.config.catalog.iter().find(|m| m.id == id);
+        known.map_or_else(|| id.to_string(), |m| m.name.clone())
+    }
+
     /// Lizenz oder Nutzungsregeln (`policy`) eines Modells aus der Liste.
     pub fn page(&self, id: &str, policy: bool) -> Option<String> {
         let model = self.config.catalog.iter().find(|m| m.id == id)?;

@@ -8,16 +8,19 @@ use std::sync::{Arc, Mutex};
 use devwerft_core::diagnostics::fault;
 use devwerft_core::forge::UreqClient;
 use devwerft_core::harness::HarnessKind;
+use devwerft_core::inbox::{Item, sources};
 use devwerft_core::models::local::{
     Config, LocalError, LocalModels, Outcome, Overview, Phase, SetupEvent, SetupRequest,
 };
-use devwerft_core::models::{CheckEvent, CheckStep, ModelStore, StepKind};
+use devwerft_core::models::{CheckEvent, CheckStep, Grade, ModelStore, StepKind};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 use super::blocking;
 use super::forge::Keyring;
+use super::history::now;
+use super::inbox;
 use super::models::{ModelChecks, models_file};
 
 pub struct LocalSetup {
@@ -89,6 +92,19 @@ impl Status {
             Err(err) => self.error = Some(err.to_string()),
         }
     }
+}
+
+/// Was der Posteingang erfährt. Das Laden dauert oft Stunden, da sieht niemand zu.
+fn news(status: &Status, name: &str, at: i64) -> Option<Item> {
+    let problem = match (&status.outcome, &status.error) {
+        // Was genau stört, steht unter „Modelle“ in der Sprache der Oberfläche.
+        (Some(outcome), _) if outcome.grade == Grade::Bad => Some(""),
+        (Some(_), _) => None,
+        (None, Some(error)) => Some(error.as_str()),
+        // Selbst angehalten, das weiß der Mensch schon.
+        (None, None) => return None,
+    };
+    Some(sources::local_model(&status.model, name, problem, at))
 }
 
 /// Zum Ausprobieren in Entwicklungsständen: andere Modelle und ein gedachter
@@ -202,6 +218,7 @@ pub fn local_models_setup(
     }
     let file = models_file(&app)?;
     let stop = setup.begin(&request).map_err(|e| e.to_string())?;
+    inbox::forget(&app, &sources::local_model_id(&request.model));
     std::thread::spawn(move || {
         /// Auch nach einem Absturz darf der nächste Versuch beginnen.
         struct Guard(AppHandle);
@@ -222,6 +239,10 @@ pub fn local_models_setup(
             &mut |event| setup.update(|status| status.note(event)),
         );
         setup.update(|status| status.finish(result));
+        let name = setup.models.name(&request.model);
+        if let Some(item) = setup.status().and_then(|s| news(&s, &name, now())) {
+            inbox::finished(&app, item);
+        }
     });
     Ok(())
 }
@@ -309,6 +330,11 @@ mod tests {
         assert_eq!(status.checking, Some(StepKind::Tools));
         status.finish(Err(LocalError::Stopped));
         assert!(status.stopped && !status.running && status.error.is_none());
+        assert!(news(&status, "Winzig", 1).is_none());
+        status.finish(Err(LocalError::Checksum));
+        let item = news(&status, "Winzig", 1).unwrap();
+        assert_eq!(item.subject, "Winzig");
+        assert!(!item.detail.is_empty());
     }
 
     #[test]

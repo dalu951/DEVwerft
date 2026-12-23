@@ -2,6 +2,7 @@
   // Lokales Modell in einem Schritt: Rechner ansehen, vorschlagen, laden, prüfen.
   import Dialog from "#lib/components/Dialog.svelte";
   import { t } from "#lib/i18n/index.svelte";
+  import { inbox } from "#lib/inbox.svelte";
   import type { HarnessInfo, HarnessKind } from "#lib/harness";
   import {
     Remaining,
@@ -96,6 +97,11 @@
       minutes = null;
     }
   }
+
+  $effect(() => {
+    inbox.show({ place: "models", project: null, record: null });
+    return () => inbox.show(null);
+  });
 
   // Das Einrichten läuft weiter, wenn man den Bereich verlässt.
   $effect(() => {
