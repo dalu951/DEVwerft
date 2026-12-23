@@ -302,6 +302,44 @@ fn text_und_farbe_aendern_sich_ohne_agent() {
     assert!(design.overrides.is_empty());
 }
 
+/// Mitten in einem Übergang stimmt keine Farbe. Gezeigt wird, was am Ende gilt.
+#[test]
+fn bilder_warten_nicht_auf_langsame_uebergaenge() {
+    let slow = PAGE.replace("background .1s", "background 5s");
+    assert_ne!(slow, PAGE);
+    let (dir, _) = product(&[("index.html", &slow)]);
+    let Some(preview) = open(dir.path()) else {
+        return;
+    };
+    let was = design::load(dir.path()).unwrap().unwrap();
+    let knob = Knob::Color {
+        token: "color-primary".into(),
+        value: "#0f766e".into(),
+        dark: false,
+    };
+    let next = adjust(&was, &knob).unwrap();
+    let tried = next.clone();
+    let (before, trying, back) = preview
+        .run(move |s| {
+            let before = s.scene()?.picture;
+            s.try_out(Some(&tried))?;
+            let trying = s.scene()?.picture;
+            s.try_out(None)?;
+            Ok((before, trying, s.scene()?.picture))
+        })
+        .unwrap();
+    assert_ne!(before, trying);
+    assert!(before == back, "Zurückgenommene Farbe ist noch zu sehen");
+    design::write(dir.path(), &next).unwrap();
+    let saved = preview
+        .run(|s| {
+            s.refresh()?;
+            s.scene()
+        })
+        .unwrap();
+    assert!(saved.picture == trying, "Vorschau zeigt eine andere Farbe");
+}
+
 #[test]
 fn server_startet_nach_einer_aenderung_neu_und_endet_mit_der_vorschau() {
     let server = r#"
