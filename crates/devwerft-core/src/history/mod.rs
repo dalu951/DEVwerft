@@ -1,16 +1,23 @@
 //! Sitzungsverlauf und Verbrauch (ADR-0018). Beides liegt nur lokal im
 //! App-Ordner: der Verlauf als eine JSON-Datei je Sitzung, der Verbrauch als
-//! Zeilen in `usage.jsonl`. Nichts davon verlässt den Rechner.
+//! Zeilen in `usage.jsonl`. Nichts davon verlässt den Rechner. [`Archive`]
+//! findet, räumt auf und holt zurück (ADR-0066).
 
+pub mod adopt;
+mod archive;
 mod budget;
 mod flow;
+pub mod handoff;
+mod index;
 mod meter;
 mod record;
 mod store;
 mod usage;
 
+pub use archive::{Amount, Amounts, Archive, Item, ItemRef, Kind, Summary, TidyRule};
 pub use budget::{BudgetConfig, BudgetLevel, BudgetStatus, BudgetStore, evaluate_budget};
 pub use flow::{FlowRecord, FlowResult, FlowStore, FlowSummary};
+pub use index::SnippetPart;
 pub use meter::{Books, BudgetBlock, BudgetRule, BudgetScope, BudgetStop, BudgetUnit, Meter};
 pub use record::{Entry, SessionRecord, SessionStatus, SessionSummary};
 pub use store::{HistoryError, HistoryStore, is_valid_id};
