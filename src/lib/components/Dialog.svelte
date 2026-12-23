@@ -32,6 +32,8 @@
     (first ?? panel).focus();
 
     const onKeyDown = (event: KeyboardEvent) => {
+      // Tasten gehören dem obersten Dialog.
+      if (panel?.querySelector('[role="dialog"]')) return;
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();

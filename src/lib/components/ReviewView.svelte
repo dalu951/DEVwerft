@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dictate from "#lib/components/Dictate.svelte";
   import { openInEditor } from "#lib/files.svelte";
   import { t } from "#lib/i18n/index.svelte";
   import {
@@ -301,6 +302,7 @@
                 {draft.line ? t("hunks.commentLine", { line: draft.line }) : t("hunks.commentHunk")}
                 {#if draft.excerpt}<code>{draft.excerpt.trim()}</code>{/if}
               </span>
+              <Dictate bind:value={draft.text}>
               <!-- svelte-ignore a11y_autofocus -->
               <textarea
                 autofocus
@@ -311,6 +313,7 @@
                   if (e.key === "Escape") draft = null;
                 }}
               ></textarea>
+              </Dictate>
               <div class="composer-actions">
                 <button class="secondary" onclick={() => (draft = null)}>{t("common.cancel")}</button>
                 <button class="primary" onclick={saveNote} disabled={busy || !draft.text.trim()}>{t("hunks.saveComment")}</button>

@@ -181,6 +181,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `sessions` | `harness` | freie Sitzungen, Rückfragen live, startet eingereihte Nachrichten nacheinander (ADR-0070) |
 | `setup` | `ecc::setup` | Agenten einrichten |
 | `skills` | `ecc::skills` | |
+| `speech` | Crate `devwerft-speech` | Diktieren; höchstens ein Diktat und ein Download gleichzeitig, das Schließen des Fensters schließt das Mikrofon |
 | `system` | | Autostart, Meldungen und die Erkennung des Store-Pakets unter Windows (ADR-0054) |
 | `terminal` | `terminal` | |
 | `trust` | `trust` | schaltet die Prüfung beim App-Start ein |

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dictate from "#lib/components/Dictate.svelte";
   import { i18n, t } from "#lib/i18n/index.svelte";
   import { tick } from "svelte";
   import { Channel, invoke } from "@tauri-apps/api/core";
@@ -754,6 +755,7 @@
   {/if}
   <section class="composer">
     <Attachments draft={attached} {harness} disabled={starting}>
+    <Dictate bind:value={task} disabled={starting}>
     <textarea
       class="ui-input"
       bind:this={input}
@@ -770,6 +772,7 @@
         else if (canStart) start(entries.length > 0);
       }}
     ></textarea>
+    </Dictate>
     </Attachments>
     <div class="actions">
       <span class="ui-muted hint">

@@ -1,6 +1,7 @@
 <script lang="ts">
   // Der einzige geplante Halt: Stimmt das Bild? Alles ist vorausgewählt, ein
   // Klick genügt.
+  import Dictate from "#lib/components/Dictate.svelte";
   import { AttachmentDraft, type Selection } from "#lib/attachments.svelte";
   import Attachments from "#lib/components/Attachments.svelte";
   import type { HarnessKind } from "#lib/harness";
@@ -93,10 +94,12 @@
 
   {#if changing}
     <Attachments draft={attached} {harness} disabled={busy}>
+    <Dictate bind:value={text} disabled={busy}>
     <label class="change">
       {t("journey.picture.changeHint")}
       <textarea bind:value={text} rows="3" disabled={busy}></textarea>
     </label>
+    </Dictate>
     </Attachments>
     <div class="actions">
       <button class="ui-btn primary" onclick={() => onRevise(text, attached.selection())} disabled={busy || attached.pending > 0 || !text.trim()}>{t("journey.picture.send")}</button>

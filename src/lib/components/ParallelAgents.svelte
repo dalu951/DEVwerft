@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dictate from "#lib/components/Dictate.svelte";
   import { labels, t } from "#lib/i18n/index.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import {
@@ -254,6 +255,7 @@
       </label>
       <CommandNote {harness} project={repo} {autonomy} />
     </div>
+    <Dictate bind:value={task}>
     <textarea
       class="ui-input"
       rows="2"
@@ -263,6 +265,7 @@
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) start();
       }}
     ></textarea>
+    </Dictate>
     <div class="actions">
       {#if working}<span class="ui-muted small">{t("parallel.working", { count: working })}</span>{/if}
       <button class="ui-btn primary" disabled={starting || !harness || !task.trim()} onclick={start}>
