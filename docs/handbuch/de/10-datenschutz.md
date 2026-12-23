@@ -20,6 +20,7 @@ Den App-Ordner findest du hier:
 - **Dein Agent und sein Modell:** Der Agent schickt deine Aufträge und die Teile des Projekts, die er liest, an seinen Anbieter. Dafür gelten dessen Regeln. Mit einem eigenen Modell bleibt alles auf dem Server, den du einträgst.
 - **Einrichtung und Bausteine:** Beim Einrichten der Agenten und beim Bauen werden Pakete aus öffentlichen Verzeichnissen geladen, zum Beispiel von npm.
 - **Git-Dienste:** Nur die, die du verbindest. Spiegel übertragen deine Commits dorthin, sobald du sie einschaltest.
+- **Netlify oder dein Webspace:** Nur, wenn du dein Produkt veröffentlichst. Übertragen werden die fertigen Dateien der Seite, die danach jeder mit der Adresse sehen kann.
 - **osv.dev:** Für die Suche nach Sicherheitslücken gehen Namen und Versionen der verwendeten Pakete dorthin, nie dein Code. „Mein Produkt“ macht das bei der Prüfung und danach täglich, sonst nur, wenn du die Prüfung startest oder einschaltest.
 - **GitHub:** Die Suche nach DEVwerft-Updates. Du kannst sie unten links abschalten.
 - **Vermittlungsserver für das Handy:** Nur, wenn du ein Handy koppelst, und nur verschlüsselt.

@@ -52,6 +52,9 @@ only the data that is really needed.
 - Efficiency: few dependencies, small files, no needless work.
 - Accessibility and design: keyboard operable, readable contrast, works on phone and desktop. \
 Keep colours, fonts and spacing in one central place so the look can be changed at any time.
+- Reach: whenever the idea allows it, build a web page that runs completely in the browser, \
+without a server of its own, so it can be put online as plain files. `npm run build` (if there is \
+one) writes them to `dist/`. Load files with relative addresses and use hash routes.
 - Every command in package.json or similar must exit on its own (no watch mode, no server) \
 except the one that starts the product.";
 

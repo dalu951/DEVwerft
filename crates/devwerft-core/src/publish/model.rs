@@ -1,0 +1,198 @@
+//! Was wo online ist, je Projekt ein Eintrag in einer Datei im Datenordner.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use super::host::PublishError;
+
+/// So viele frühere Fassungen bleiben zum Zurückholen in der Liste.
+const KEEP: usize = 10;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WebspaceTarget {
+    pub host: String,
+    pub port: u16,
+    pub user: String,
+    /// Ordner auf dem Server, dessen Inhalt unter `url` erscheint.
+    pub folder: String,
+    pub url: String,
+    /// Schlüssel des Servers vom ersten Verbinden. Passwörter gehen danach nur
+    /// noch an genau diesen Server.
+    #[serde(default)]
+    pub fingerprint: Option<String>,
+}
+
+impl WebspaceTarget {
+    /// Derselbe Ordner im selben Zugang? Nur dann gilt, was über die
+    /// hochgeladenen Dateien bekannt ist. `htdocs` hat jeder Benutzer.
+    pub fn same_place(&self, other: &Self) -> bool {
+        (&self.host, self.port, &self.user, &self.folder)
+            == (&other.host, other.port, &other.user, &other.folder)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum Target {
+    Netlify {
+        /// Gewünschter Name in der Adresse.
+        name: String,
+        /// Fehlt, bis die Seite bei Netlify angelegt ist.
+        #[serde(default)]
+        site_id: Option<String>,
+    },
+    Webspace(WebspaceTarget),
+}
+
+/// Eine veröffentlichte Fassung.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Release {
+    pub at: i64,
+    pub commit: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Publication {
+    pub project: PathBuf,
+    pub target: Target,
+    pub url: Option<String>,
+    pub online: bool,
+    /// Pfad und Prüfsumme der Dateien, die DEVwerft auf den Webspace gelegt hat.
+    #[serde(default)]
+    pub uploaded: BTreeMap<String, String>,
+    /// Neueste zuerst.
+    #[serde(default)]
+    pub releases: Vec<Release>,
+}
+
+impl Publication {
+    pub fn new(project: &Path, target: Target) -> Self {
+        let url = match &target {
+            Target::Netlify { .. } => None,
+            Target::Webspace(space) => Some(space.url.clone()),
+        };
+        Self {
+            project: project.to_path_buf(),
+            target,
+            url,
+            online: false,
+            uploaded: BTreeMap::new(),
+            releases: Vec::new(),
+        }
+    }
+
+    pub fn released(&mut self, at: i64, commit: &str) {
+        self.online = true;
+        self.releases.retain(|r| r.commit != commit);
+        self.releases.insert(
+            0,
+            Release {
+                at,
+                commit: commit.to_string(),
+            },
+        );
+        self.releases.truncate(KEEP);
+    }
+}
+
+pub struct PublishStore {
+    file: PathBuf,
+}
+
+type Entries = BTreeMap<String, Publication>;
+
+fn key(project: &Path) -> String {
+    project.to_string_lossy().into_owned()
+}
+
+fn io(err: impl std::fmt::Display) -> PublishError {
+    PublishError::Local(format!("Der Stand konnte nicht gespeichert werden: {err}"))
+}
+
+impl PublishStore {
+    pub fn new(file: &Path) -> Self {
+        Self {
+            file: file.to_path_buf(),
+        }
+    }
+
+    fn read(&self) -> Result<Entries, PublishError> {
+        match std::fs::read_to_string(&self.file) {
+            Ok(text) => serde_json::from_str(&text).map_err(|e| {
+                PublishError::Local(format!("Der gespeicherte Stand ist nicht lesbar: {e}"))
+            }),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Entries::new()),
+            Err(e) => Err(io(e)),
+        }
+    }
+
+    fn change(&self, work: impl FnOnce(&mut Entries)) -> Result<(), PublishError> {
+        crate::storage::with_path_lock(&self.file, || {
+            let mut entries = self.read()?;
+            work(&mut entries);
+            let text = serde_json::to_string_pretty(&entries).map_err(io)?;
+            crate::storage::write_atomic(&self.file, text.as_bytes()).map_err(io)
+        })
+    }
+
+    pub fn get(&self, project: &Path) -> Result<Option<Publication>, PublishError> {
+        Ok(self.read()?.remove(&key(project)))
+    }
+
+    pub fn put(&self, publication: &Publication) -> Result<(), PublishError> {
+        self.change(|all| {
+            all.insert(key(&publication.project), publication.clone());
+        })
+    }
+
+    pub fn remove(&self, project: &Path) -> Result<(), PublishError> {
+        self.change(|all| {
+            all.remove(&key(project));
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gleicher_ordner_bei_anderem_benutzer_ist_ein_anderer_ort() {
+        let place = WebspaceTarget {
+            host: "a.de".into(),
+            port: 22,
+            user: "ich".into(),
+            folder: "htdocs".into(),
+            url: "https://a.de".into(),
+            fingerprint: Some("x".into()),
+        };
+        let moved = WebspaceTarget {
+            url: "https://b.de".into(),
+            fingerprint: None,
+            ..place.clone()
+        };
+        assert!(place.same_place(&moved));
+        for other in [
+            WebspaceTarget {
+                user: "du".into(),
+                ..place.clone()
+            },
+            WebspaceTarget {
+                port: 2222,
+                ..place.clone()
+            },
+            WebspaceTarget {
+                folder: "html".into(),
+                ..place.clone()
+            },
+            WebspaceTarget {
+                host: "b.de".into(),
+                ..place.clone()
+            },
+        ] {
+            assert!(!place.same_place(&other));
+        }
+    }
+}

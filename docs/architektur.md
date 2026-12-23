@@ -55,6 +55,7 @@ etwa Git.
 | `mcp` | MCP-Server für alle Agenten eintragen |
 | `models` | Eigene Modell-Backends (OpenAI- oder Anthropic-kompatibel) |
 | `project` | Projekte anlegen, Startvorlagen, Projektliste, Startseite |
+| `publish` | Fertige Produkte online stellen: sauber bauen, prüfen, Netlify oder eigener Webspace (ADR-0044) |
 | `research` | Forschung vor dem Feature-Ablauf, Ludmanager-Wissen |
 | `review` | Eingehende Pull Requests prüfen |
 | `roadmap` | Roadmap planen, ändern, terminieren, exportieren |
@@ -92,6 +93,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `parallel` | `git::worktree` | Agenten in eigenen Arbeitskopien |
 | `project` | `project::create` | Projekt anlegen, Voraussetzungen |
 | `projects` | `project::registry` | Projektliste, Startseite, laufende Agenten |
+| `publish` | `publish` | Vorbereiten und Übertragen getrennt, Zugänge im Schlüsselbund |
 | `research` | `research` | |
 | `review` | `review` | Hintergrund: neue Pull Requests |
 | `roadmap` | `roadmap` | |
@@ -119,7 +121,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | Repository des Nutzers, `.devwerft/` | `project.json` (Projektart), `roadmap.json` |
 | Repository des Nutzers, `.git/devwerft/` | Kommentare aus „Prüfen“, PR-Reviews |
 | Konfigordner der App | Projektliste, Konten ohne Tokens, Einstellungen, Budgets, Schutz je Projekt |
-| Datenordner der App | Verlauf, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
+| Datenordner der App | Veröffentlichungen, Verlauf, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
 | Sicherungsordner, sonst Datenordner der App | je Projekt ein Bare-Repository mit Ständen unter `refs/devwerft/<zeit>/`, tägliche App-Daten |
 | Schlüsselbund | alle Tokens und Schlüssel |
 | `localStorage` | Sprache, Erscheinungsbild, Voreinstellungen |

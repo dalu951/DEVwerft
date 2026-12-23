@@ -1,0 +1,331 @@
+<script lang="ts">
+  // Das fertige Produkt online stellen (ADR-0044). Vorbereiten geschieht auf
+  // dem Rechner, übertragen wird erst nach dem Okay im Dialog.
+  import { untrack } from "svelte";
+  import { listen } from "@tauri-apps/api/event";
+  import { open } from "@tauri-apps/plugin-dialog";
+  import Dialog from "#lib/components/Dialog.svelte";
+  import TargetForm from "#lib/components/publish/TargetForm.svelte";
+  import { i18n, t } from "#lib/i18n/index.svelte";
+  import { ago } from "#lib/ideas";
+  import {
+    address,
+    addressOpen,
+    progressText,
+    publishApi,
+    releaseLabel,
+    sizeText,
+    type Obstacle,
+    type PublishState,
+    type Reach,
+    type Review,
+  } from "#lib/publish";
+
+  let {
+    path,
+    savepoints,
+    onWish,
+  }: {
+    path: string;
+    savepoints: { commit: string; label: string }[];
+    /** Gibt einen Wunsch an den Weg weiter. `false`, wenn das nicht ging. */
+    onWish: (text: string) => Promise<boolean>;
+  } = $props();
+
+  const SHOWN = 5;
+
+  let view = $state<PublishState | null>(null);
+  let choosing = $state(false);
+  let review = $state<Review | null>(null);
+  let toFolder = $state(false);
+  let replace = $state(false);
+  let noted = $state(false);
+  let obstacle = $state<Obstacle | null>(null);
+  let done = $state<Reach | null>(null);
+  let folder = $state<string | null>(null);
+  let stopping = $state(false);
+  let copied = $state(false);
+  let busy = $state(false);
+  let error = $state<string | null>(null);
+
+  const working = $derived(busy || !!view?.progress);
+
+  async function load() {
+    try {
+      view = await publishApi.get(path);
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
+  $effect(() => {
+    const project = path;
+    untrack(load);
+    const stop = listen<string>("publish-changed", (e) => {
+      if (e.payload === project) load();
+    });
+    return () => void stop.then((off) => off()).catch(() => {});
+  });
+
+  function reset() {
+    error = null;
+    obstacle = null;
+    done = null;
+    folder = null;
+    noted = false;
+    replace = false;
+  }
+
+  async function act(work: () => Promise<void>) {
+    busy = true;
+    error = null;
+    try {
+      await work();
+    } catch (err) {
+      error = String(err);
+    } finally {
+      busy = false;
+      await load();
+    }
+  }
+
+  async function prepare(commit: string | null = null, asFolder = false) {
+    reset();
+    choosing = false;
+    toFolder = asFolder;
+    await act(async () => {
+      const out = await publishApi.prepare(path, commit);
+      if (out.result === "ready") review = out.review;
+      else obstacle = out.obstacle;
+    });
+  }
+
+  function start() {
+    reset();
+    if (view?.target) prepare();
+    else choosing = true;
+  }
+
+  function chosen(next: PublishState) {
+    const renewed = !!view?.releases.length;
+    view = next;
+    choosing = false;
+    if (!renewed) prepare();
+  }
+
+  async function go() {
+    const id = review?.id;
+    review = null;
+    if (id !== undefined) await act(async () => void (done = await publishApi.go(path, id, replace)));
+  }
+
+  async function saveFolder() {
+    const id = review?.id;
+    const into = await open({ directory: true });
+    if (id === undefined || typeof into !== "string") return;
+    await act(async () => {
+      folder = await publishApi.export(path, id, into);
+      dismiss();
+    });
+  }
+
+  function dismiss() {
+    review = null;
+    publishApi.discard(path).catch(() => {});
+  }
+
+  async function wish(text: string) {
+    if (await onWish(text)) noted = true;
+  }
+
+  async function takeOffline() {
+    stopping = false;
+    reset();
+    await act(async () => void (view = await publishApi.offline(path)));
+  }
+
+  async function copy() {
+    if (!view?.url) return;
+    await navigator.clipboard.writeText(view.url).catch((err) => (error = String(err)));
+    copied = true;
+    setTimeout(() => (copied = false), 2000);
+  }
+</script>
+
+{#if view}
+  <section class="ui-card" aria-labelledby="publish-title">
+    <div class="head">
+      <h2 id="publish-title">{t("publish.title")}</h2>
+      {#if view.releases.length}
+        <span class="ui-badge {view.online ? 'ui-ok' : 'ui-neutral'}">{t(view.online ? "publish.online" : "publish.offline")}</span>
+      {/if}
+    </div>
+
+    {#if view.online && view.url}
+      <div class="live">
+        <span class="url">{address(view)}</span>
+        <button class="ui-btn" onclick={copy}>{t(copied ? "publish.copied" : "publish.copy")}</button>
+        <button class="ui-btn" class:primary={!view.newer} onclick={() => act(() => publishApi.open(path))}>{t("publish.visit")}</button>
+      </div>
+      <p class="ui-muted">{view.newer ? t("publish.newer", { time: ago(view.releases[0].at) }) : t("publish.current")}</p>
+    {:else if !choosing}
+      <p class="ui-muted">{t(view.releases.length ? "publish.wasOnline" : "publish.intro")}</p>
+    {/if}
+
+    {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+    {#if done}<div class="notice {done === 'fine' ? 'good' : 'warn'}" role="status">{t(`publish.done.${done}`)}</div>{/if}
+    {#if folder}<div class="notice good" role="status">{t("publish.done.folder", { path: folder })}</div>{/if}
+    {#if obstacle}
+      <div class="notice warn" role="alert">
+        <p>{t(`publish.blocked.${obstacle.reason}`)}</p>
+        {#if obstacle.reason === "secrets"}
+          <ul>{#each obstacle.files as file (file)}<li><code>{file}</code></li>{/each}</ul>
+        {:else if obstacle.reason === "build"}
+          <details><summary>{t("publish.why")}</summary><pre>{obstacle.output}</pre></details>
+        {:else if obstacle.reason === "needs-server"}
+          {#if noted}<p>{t("publish.blocked.rebuildNoted")}</p>
+          {:else}<button class="ui-btn" onclick={() => wish(t("publish.wish.server"))}>{t("publish.blocked.rebuild")}</button>{/if}
+        {/if}
+      </div>
+    {/if}
+
+    {#if view.progress}
+      <div class="progress" aria-live="polite">
+        <span class="pulse" aria-hidden="true"></span>
+        <span class="grow">{progressText(view.progress)}</span>
+        {#if view.progress.step === "preparing"}
+          <button class="ui-btn" onclick={() => publishApi.cancel(path)}>{t("publish.stop")}</button>
+        {/if}
+      </div>
+    {:else if choosing}
+      <TargetForm {path} state={view} onChosen={chosen} onFolder={() => prepare(null, true)} onClose={() => (choosing = false)} />
+    {:else if !view.online || view.newer}
+      <div class="actions">
+        <button class="ui-btn primary" onclick={start} disabled={working}>
+          {t(view.online ? "publish.update" : view.releases.length ? "publish.again" : "publish.start")}
+        </button>
+        <span class="ui-muted small">{t("publish.promise")}</span>
+      </div>
+    {/if}
+
+    {#if view.target && !choosing}
+      <details>
+        <summary>{t("publish.more")}</summary>
+        {#if view.releases.length}
+          <h3>{t("publish.versions")}</h3>
+          <p class="ui-muted small">{t("publish.versionsHint")}</p>
+          <ul class="versions">
+            {#each view.releases as release, i (release.commit)}
+              <li>
+                <span class="grow">{releaseLabel(release.commit, savepoints)} <span class="ui-muted small">{ago(release.at)}</span></span>
+                {#if i === 0}
+                  <span class="ui-badge {view.online ? 'ui-ok' : 'ui-neutral'}">{t(view.online ? "publish.version.now" : "publish.version.last")}</span>
+                {:else}
+                  <button class="ui-btn" onclick={() => prepare(release.commit)} disabled={working}>{t("publish.version.back")}</button>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        <p class="ui-muted small">
+          {t("publish.target")}: {view.target.kind === "netlify" ? "Netlify" : `${view.target.host}, ${view.target.folder}`}
+        </p>
+        <div class="actions">
+          <button class="ui-btn" onclick={() => { reset(); choosing = true; }} disabled={working}>{t("publish.reconnect")}</button>
+          <button class="ui-btn" onclick={() => prepare(null, true)} disabled={working}>{t("publish.export")}</button>
+          {#if view.online}
+            <button class="ui-btn" onclick={() => (stopping = true)} disabled={working}>{t("publish.takeOffline")}</button>
+          {:else}
+            <button class="ui-btn" onclick={() => act(async () => { view = await publishApi.forget(path); choosing = true; })} disabled={working}>{t("publish.forget")}</button>
+          {/if}
+        </div>
+      </details>
+    {/if}
+  </section>
+
+  <Dialog open={review !== null} label={t(toFolder ? "publish.review.exportTitle" : "publish.review.title")} onClose={dismiss}>
+    {#if review}
+      <h2>{t(toFolder ? "publish.review.exportTitle" : "publish.review.title")}</h2>
+      <dl>
+        {#if !toFolder}
+          <dt>{t("publish.review.where")}</dt>
+          <dd><strong>{addressOpen(view) ? t("publish.review.whereOpen", { address: address(view) }) : address(view)}</strong></dd>
+        {/if}
+        <dt>{t("publish.review.what")}</dt>
+        <dd>{t("publish.review.files", { count: review.files, size: sizeText(review.bytes, i18n.locale) })}</dd>
+      </dl>
+      <p>✓ {t("publish.review.built")}</p>
+      {#if review.needs_server}<div class="notice warn">{t("publish.review.server")}</div>{/if}
+      {#if review.no_legal}
+        <div class="notice warn">
+          <p>{t("publish.review.legal")}</p>
+          {#if noted}<p>{t("publish.review.noted")}</p>
+          {:else}<button class="ui-btn" onclick={() => wish(t("publish.wish.legal"))}>{t("publish.review.legalAdd")}</button>{/if}
+        </div>
+      {/if}
+      {#if !toFolder && review.conflicts.length}
+        <div class="notice warn">
+          <p>{t("publish.review.conflicts", { count: review.conflicts.length })}</p>
+          <ul>
+            {#each review.conflicts.slice(0, SHOWN) as file (file)}<li><code>{file}</code></li>{/each}
+            {#if review.conflicts.length > SHOWN}<li>{t("publish.review.more", { count: review.conflicts.length - SHOWN })}</li>{/if}
+          </ul>
+          <label class="check"><input type="checkbox" bind:checked={replace} /> {t("publish.review.replace")}</label>
+        </div>
+      {/if}
+      {#if !toFolder}
+        <p>{t("publish.review.public")}</p>
+        {#if view.target?.kind === "netlify"}<p class="ui-muted small">{t("publish.review.credits")}</p>{/if}
+      {/if}
+      <div class="actions">
+        {#if toFolder}
+          <button class="ui-btn primary" onclick={saveFolder} disabled={busy}>{t("publish.review.export")}</button>
+        {:else}
+          <button class="ui-btn primary" onclick={go} disabled={busy || (review.conflicts.length > 0 && !replace)}>{t("publish.review.go")}</button>
+        {/if}
+        <button class="ui-btn" onclick={dismiss}>{t(toFolder ? "publish.cancel" : "publish.review.cancel")}</button>
+      </div>
+    {/if}
+  </Dialog>
+
+  <Dialog open={stopping} label={t("publish.takeOfflineAsk")} onClose={() => (stopping = false)}>
+    <h2>{t("publish.takeOfflineAsk")}</h2>
+    <p>{t(view.target?.kind === "webspace" ? "publish.takeOfflineWebspace" : "publish.takeOfflineNetlify")}</p>
+    <div class="actions">
+      <button class="ui-btn danger" onclick={takeOffline}>{t("publish.takeOffline")}</button>
+      <button class="ui-btn" onclick={() => (stopping = false)}>{t("publish.cancel")}</button>
+    </div>
+  </Dialog>
+{/if}
+
+<style>
+  section { display: flex; flex-direction: column; gap: 12px; }
+  .head { display: flex; align-items: center; gap: 10px; }
+  h2 { font-size: 15px; margin: 0; }
+  h3 { font-size: 14px; margin: 16px 0 4px; }
+  p { margin: 0; line-height: 1.55; }
+  .live { display: flex; align-items: center; gap: 10px; }
+  .url { flex: 1; min-width: 0; font-size: 17px; font-weight: 600; overflow-wrap: anywhere; user-select: text; }
+  .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+  .small { font-size: 12px; }
+  .grow { flex: 1; min-width: 0; }
+  .progress { display: flex; align-items: center; gap: 14px; }
+  .pulse { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); animation: pulse 1.6s infinite; }
+  @keyframes pulse { 50% { opacity: 0.25; } }
+  .notice { margin: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; line-height: 1.5; overflow-wrap: anywhere; }
+  .good { background: var(--ok-bg); color: var(--ok-fg); }
+  .warn { background: var(--warn-bg); color: var(--warn-fg); }
+  .notice ul { margin: 0; padding-left: 18px; }
+  .notice details { width: 100%; }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-height: 220px; overflow: auto; margin: 8px 0 0; }
+  summary { cursor: pointer; font-weight: 500; }
+  .versions { list-style: none; margin: 0 0 10px; padding: 0; }
+  .versions li { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
+  .check { display: flex; gap: 8px; align-items: center; font-weight: 500; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 14px 0; }
+  dt { color: var(--text-muted); }
+  dd { margin: 0; overflow-wrap: anywhere; }
+  :global(.dialog-panel) h2 { font-size: 17px; }
+  :global(.dialog-panel) > p, :global(.dialog-panel) .notice { margin-top: 12px; }
+  :global(.dialog-panel) > .actions { margin-top: 18px; }
+</style>

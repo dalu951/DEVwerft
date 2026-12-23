@@ -11,6 +11,7 @@ Die erste Version von DEVwerft: Du sagst, was du haben möchtest. DEVwerft plant
 ### Neue Funktionen
 
 - **Mein Produkt:** von der Idee in eigenen Worten zur fertigen, gepflegten Software, mit gesicherten Ständen zum Zurückgehen
+- **Online stellen:** das fertige Produkt nach deinem Okay veröffentlichen, bei Netlify, auf dem eigenen Webspace oder als Ordner
 - **Sechs Agenten:** Claude Code, Codex, Kimi Code, OpenCode, Gemini CLI und Qwen Code, von DEVwerft eingerichtet
 - **Feature bauen:** geführter Ablauf mit Plan, Tests, Umsetzung, Review und Abschluss-Prüfung, auch aus Issues und der Roadmap
 - **Parallele Agenten:** jeder in seiner eigenen Arbeitskopie
