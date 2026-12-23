@@ -422,11 +422,14 @@ fn waehrend_eines_merges_geht_es_nicht() {
     lab.write("a.txt", "main\n");
     lab.commit("b");
     let merge = Command::new("git")
+        // Ohne Namen bräche `git` schon vor dem Merge ab.
+        .args(["-c", "user.name=Ada", "-c", "user.email=ada@example.org"])
         .args(["merge", "zweig"])
         .current_dir(&p)
         .output()
         .unwrap();
     assert!(!merge.status.success());
+    assert!(p.join(".git/MERGE_HEAD").is_file(), "{merge:?}");
     assert_eq!(lab.back(&id, 200), Err(CheckpointError::Busy));
 }
 
