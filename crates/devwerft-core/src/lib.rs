@@ -8,6 +8,7 @@ pub mod ecc;
 pub mod evals;
 pub mod files;
 pub mod flow;
+pub mod foreign;
 pub mod forge;
 pub mod git;
 pub mod harness;

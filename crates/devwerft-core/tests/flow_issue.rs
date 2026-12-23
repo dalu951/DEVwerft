@@ -19,6 +19,7 @@ fn sample_issue() -> LinkedIssue {
         title: "Suche für Branches ergänzen!".into(),
         url: "https://github.com/org/repo/issues/42".into(),
         labels: vec!["enhancement".into(), "ui".into()],
+        body: String::new(),
     }
 }
 
@@ -150,6 +151,7 @@ fn issue_branch_name_ist_kurz_und_ascii() {
         title: "???".into(),
         url: String::new(),
         labels: vec![],
+        body: String::new(),
     };
     assert_eq!(issue_branch_name(&empty), "issue-7-task");
 }

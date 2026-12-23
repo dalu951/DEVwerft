@@ -200,6 +200,7 @@ fn review() -> Review {
         reviewed_at: 1,
         posted: false,
         truncated: true,
+        hidden: vec![],
     }
 }
 

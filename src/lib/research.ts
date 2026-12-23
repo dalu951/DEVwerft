@@ -1,6 +1,7 @@
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/research (ADR-0030)
 import type { HarnessKind } from "#lib/harness";
-import type { PhaseState } from "#lib/flow";
+import type { LinkedIssue, PhaseState } from "#lib/flow";
+import type { Hidden } from "#lib/foreign";
 import { t, type MessageKey } from "#lib/i18n/index.svelte";
 
 export type ResearchStep = "inventory" | "knowledge" | "explore" | "decide";
@@ -11,6 +12,7 @@ export interface ResearchRequest {
   harness: HarnessKind;
   workdir: string;
   goal: string;
+  issue: LinkedIssue | null;
 }
 
 export interface KnowledgeHit {
@@ -42,6 +44,7 @@ export type ResearchEvent =
   | { kind: "step"; step: ResearchStep; state: PhaseState; detail: string }
   | { kind: "activity"; tool: string; detail: string }
   | { kind: "knowledge"; source: string; hits: KnowledgeHit[] }
+  | { kind: "hidden"; items: Hidden[] }
   | { kind: "report"; report: ResearchReport; route: Route; context: string }
   | { kind: "finished"; success: boolean; summary: string };
 

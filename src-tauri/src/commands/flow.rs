@@ -499,6 +499,7 @@ pub async fn flow_open_issues(app: AppHandle, repo: String) -> Result<Vec<Linked
                     title: i.title,
                     url: i.html_url,
                     labels: i.labels,
+                    body: i.body,
                 })
                 .collect(),
         )

@@ -320,6 +320,7 @@
                     title: item.issue.title,
                     url: item.issue.html_url,
                     labels: item.issue.labels,
+                    body: item.issue.body,
                   });
                   active = "Sitzungen";
                 }}
