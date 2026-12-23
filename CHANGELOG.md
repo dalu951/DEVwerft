@@ -14,6 +14,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Produkte mit Datenbank und Anmeldung:** Zwei neue Vorlagen, „Web-App mit Daten“ und „Web-App mit Anmeldung“, laufen ohne Internet und ohne Konto bei einem Anbieter. „Mein Produkt“ wählt sie, wenn deine Idee sie braucht. DEVwerft startet das Produkt selbst und probiert mit zwei Testkonten aus, ob jeder nur seine eigenen Einträge sieht. Mit Anmeldung bekommst du ein fertiges Paket für deinen eigenen Server.
 - **Modell auf deinem Rechner:** DEVwerft sieht nach, was dein Rechner schafft, empfiehlt ein passendes Modell und lädt, startet, prüft und verbindet es auf einen Klick. Reicht der Rechner nicht, rät die App ab und sagt warum.
 - **Zurück mit allem, was dazugehört:** Gehst du bei „Mein Produkt“ zu einem früheren Stand, passen Code, Daten und Plan wieder zusammen. Du siehst vorher, welche Schritte wegfallen und welche Daten gelten. DEVwerft hebt vor jedem Schritt eine Kopie deiner Einträge auf und probiert Änderungen an der Datenbank zuerst an einer Kopie aus.
+- **Aufträge diktieren:** Unter den Auftragsfeldern steht jetzt ein Mikrofonknopf. Du lädst einmal ein Sprachmodell, danach erkennt DEVwerft Deutsch und Englisch ohne Internet auf deinem Rechner. Der Text erscheint zum Bearbeiten und wird nie von selbst abgeschickt, die Aufnahme wird nicht gespeichert.
 
 ### Behoben
 

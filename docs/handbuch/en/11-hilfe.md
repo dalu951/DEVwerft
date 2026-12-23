@@ -25,6 +25,13 @@ The reason is shown below the agent. Usually Node.js is missing or older than ve
 
 Usually the server's context is too small. Click “Check model” under **Models**. DEVwerft tells you the right setting.
 
+## Dictation does not understand me
+
+- **No sound:** Check whether the microphone is muted and selected in your system's sound settings. On macOS and Windows you have to allow DEVwerft to use the microphone, in the system settings under privacy.
+- **Many mistakes:** Check the chosen language and speak closer to the microphone. The speech model “Accurate” understands more.
+- **Takes too long:** Use the speech model “Fast” or dictate in shorter pieces.
+- **Processor too old:** Recognition needs a processor with AVX2, which almost all have had since about 2015.
+
 ## “My product” is stuck
 
 - Give a simple hint under “Do you have a tip?”, for example what is enough or what may be dropped.

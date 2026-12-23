@@ -3,6 +3,7 @@
   import { t } from "#lib/i18n/index.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import type { HarnessInfo, HarnessKind } from "#lib/harness";
+  import SpeechSetup from "#lib/components/SpeechSetup.svelte";
   import LocalModelSetup from "#lib/components/LocalModelSetup.svelte";
   import ModelCheck from "#lib/components/ModelCheck.svelte";
   import { gradeBadge, gradeOf, modelChecks } from "#lib/modelCheck";
@@ -226,6 +227,11 @@
 
 <LocalModelSetup {harnesses} profiles={settings.profiles} onChanged={load} onUseServer={openServer} />
 
+<section class="ui-card speech" aria-labelledby="speech-title">
+  <h2 id="speech-title">{t("speech.title")}</h2>
+  <SpeechSetup />
+</section>
+
 {#if showForm || (!busy && settings.profiles.length === 0)}
   <section class="card models-form" aria-label={t("models.addTitle")}>
     <h2 style="margin-top: 0">{editId ? t("models.editTitle") : t("models.addTitle")}</h2>
@@ -375,6 +381,8 @@
 <EvalsView profiles={settings.profiles} {harnesses} />
 
 <style>
+  .speech { margin: 16px 0; }
+  .speech h2 { margin: 0 0 10px; }
   .models-form { display: grid; gap: 12px; max-width: 640px; }
   .models-form label { display: grid; gap: 4px; font-weight: 500; }
   .models-form input[type="password"] {

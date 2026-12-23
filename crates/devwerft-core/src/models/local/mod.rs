@@ -20,12 +20,12 @@ pub use catalog::{LocalModel, catalog};
 pub use engine::{Package, VERSION};
 pub use error::LocalError;
 pub use fit::{Fit, Rating, rate};
-pub use hardware::{Gpu, Hardware};
+pub use hardware::{Gpu, Hardware, free_space};
+pub use net::Net;
 pub use servers::{Found, Places};
 
 use engine::Engine;
-use hardware::{free_space, used_space};
-use net::Net;
+use hardware::used_space;
 
 use super::check::{CheckEvent, Grade, check};
 use super::env::accepted_apis;

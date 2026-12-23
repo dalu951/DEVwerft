@@ -37,6 +37,14 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "macOS": {
+      "minimumSystemVersion": "10.15",
+      "entitlements": "Entitlements.plist"
+    },
+    "linux": {
+      "deb": { "depends": ["libasound2t64 | libasound2"] },
+      "rpm": { "depends": ["alsa-lib"] }
+    }
   }
 }

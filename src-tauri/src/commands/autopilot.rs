@@ -616,6 +616,8 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
         return;
     };
     let app = window.app_handle();
+    // Mit dem Fenster verschwindet auch der Hinweis, dass das Mikrofon offen ist.
+    app.state::<super::speech::Speech>().silence();
     let Ok(state) = load(app) else { return };
     let busy = state.any_enabled()
         || super::journey::cares(app)

@@ -25,6 +25,13 @@ Unter dem Agenten steht der Grund. Meist fehlt Node.js oder ist älter als Versi
 
 Meist ist der Kontext des Servers zu klein. Klicke unter **Modelle** auf „Modell prüfen“. DEVwerft nennt dir die passende Einstellung.
 
+## Das Diktieren versteht mich nicht
+
+- **Kein Ton:** Prüfe, ob das Mikrofon stummgeschaltet ist und in den Toneinstellungen deines Systems ausgewählt ist. Unter macOS und Windows musst du DEVwerft das Mikrofon erlauben, in den Systemeinstellungen unter Datenschutz.
+- **Viele Fehler:** Prüfe die gewählte Sprache und sprich näher am Mikrofon. Das Sprachmodell „Genau“ versteht mehr.
+- **Dauert zu lange:** Nimm das Sprachmodell „Schnell“ oder diktiere in kürzeren Stücken.
+- **Prozessor zu alt:** Die Erkennung braucht einen Prozessor mit AVX2, das haben fast alle seit etwa 2015.
+
 ## „Mein Produkt“ kommt nicht weiter
 
 - Gib unter „Hast du einen Tipp?“ einen einfachen Hinweis, zum Beispiel was reicht oder was wegfallen darf.

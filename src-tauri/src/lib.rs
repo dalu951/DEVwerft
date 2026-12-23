@@ -9,7 +9,7 @@ use commands::{
     archive, attachments, autopilot, backup, care, checks, design, diagnostics, ecc, evals, files,
     flow, forge, git, git_sync, history, hunks, ideas, inbox, journey, learn, link, local_models,
     mcp, models, packages, parallel, project, projects, publish, research, review, roadmap,
-    sandbox, security_watch, sessions, setup, skills, terminal, trust, updates,
+    sandbox, security_watch, sessions, setup, skills, speech, terminal, trust, updates,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -64,6 +64,7 @@ pub fn run() {
             app.manage(history::books(app.handle())?);
             // Agenten mit lokalem Modell wecken beim Start dessen Laufzeit.
             app.manage(local_models::create(app.handle())?);
+            app.manage(speech::create(app.handle())?);
             // Vor allen Hintergrunddiensten, die Agenten starten können.
             sandbox::activate(app.handle())?;
             trust::activate(app.handle())?;
@@ -162,6 +163,16 @@ pub fn run() {
             research::ludmanager_connect,
             research::ludmanager_disconnect,
             flow::flow_open_issues,
+            speech::speech_status,
+            speech::speech_install,
+            speech::speech_install_stop,
+            speech::speech_choose,
+            speech::speech_remove,
+            speech::speech_open_source,
+            speech::speech_start,
+            speech::speech_progress,
+            speech::speech_finish,
+            speech::speech_cancel,
             skills::skills_overview,
             skills::skills_detail,
             skills::skills_install,

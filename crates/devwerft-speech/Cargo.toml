@@ -1,0 +1,19 @@
+[package]
+name = "devwerft-speech"
+version = "0.1.1"
+description = "Diktieren auf dem Gerät: Aufnahme im Arbeitsspeicher und Erkennung mit whisper.cpp"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+devwerft-core = { path = "../devwerft-core" }
+cpal = "0.18"
+whisper-rs = "0.16"
+
+[dev-dependencies]
+hound = "3.5"
+tempfile = "3"
