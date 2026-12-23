@@ -14,17 +14,14 @@ describe("link API", () => {
   });
 
   it("trimmt Relay-URL und wandelt Leerstrings in null um", async () => {
-    await link.saveSettings(true, "  https://relay.example.org  ");
+    const settings = { remote_control: true, history: true, follow_up: false };
+    await link.saveSettings({ ...settings, relay_url: "  https://relay.example.org  " });
     expect(invoke).toHaveBeenLastCalledWith("link_settings_save", {
-      remoteControl: true,
-      relayUrl: "https://relay.example.org",
+      settings: { ...settings, relay_url: "https://relay.example.org" },
     });
 
-    await link.saveSettings(false, "   ");
-    expect(invoke).toHaveBeenLastCalledWith("link_settings_save", {
-      remoteControl: false,
-      relayUrl: null,
-    });
+    await link.saveSettings({ ...settings, relay_url: "   " });
+    expect(invoke).toHaveBeenLastCalledWith("link_settings_save", { settings: { ...settings, relay_url: null } });
   });
 
   it("ruft Status-, Kopplungs- und Entfern-Kommandos auf", async () => {

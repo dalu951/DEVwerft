@@ -1,7 +1,8 @@
 <script lang="ts">
   import { i18n, t } from "#lib/i18n/index.svelte";
-  import { tick } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import { Channel, invoke } from "@tauri-apps/api/core";
+  import { listen as listenApp } from "@tauri-apps/api/event";
   import { AttachmentDraft } from "#lib/attachments.svelte";
   import { withBudget } from "#lib/budget.svelte";
   import {
@@ -277,6 +278,20 @@
       error = String(err);
     }
   }
+
+  /** Am Handy ging es weiter (ADR-0078). Wer diese Sitzung offen hat, sieht mit. */
+  async function followPhone(id: string) {
+    await loadHistory();
+    const summary = history?.find((h) => h.id === id);
+    if (historyId !== id || running || starting || !summary) return;
+    const draft = task;
+    await openSession(summary);
+    task = draft;
+  }
+  const phone = listenApp<{ project: string; id: string }>("session-from-phone", ({ payload }) => {
+    if (payload.project === workdir) followPhone(payload.id);
+  }).catch(() => null);
+  onDestroy(() => phone.then((stop) => stop?.()));
 
   async function removeSession(id: string) {
     if (confirmDelete !== id) {

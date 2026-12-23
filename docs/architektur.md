@@ -102,7 +102,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `forge` | Git-Dienste hinter dem Trait `Forge`: GitHub, Gitea/Forgejo, GitLab, Bitbucket, Azure DevOps; `paging` lädt ganze Listen, `polite` hält Wartezeiten ein (ADR-0060) |
 | `git` | Lokales Git hinter `Repo`: Status, Diff, Commit mit Hooks, Signatur und LFS (ADR-0045), Stash, Abgleich, Konflikte, Worktrees |
 | `harness` | Agenten starten und ihre Ausgabe in einheitliche `SessionEvent` übersetzen; `opencode.rs` gleicht Version 1 und 2 an (ADR-0048), `versions.rs` ordnet die installierte Version ein (ADR-0059), `shim.rs` findet Programme aus npm unter Windows (ADR-0061), `unchecked.rs` ersetzt die Prüfung von Claude Code bei eigenen Modellen (ADR-0067) |
-| `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets; `meter` bremst jeden Agentenstart (ADR-0049), `queue` hält Nachrichten an arbeitende Agenten (ADR-0070). `archive` sucht und räumt auf, `adopt` übernimmt aus dem Terminal, `handoff` übergibt an andere Agenten (ADR-0066); `reset` weiß, was nach einem Zurücksetzen noch gilt (ADR-0075) |
+| `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets; `meter` bremst jeden Agentenstart (ADR-0049), `queue` hält Nachrichten an arbeitende Agenten (ADR-0070), `excerpt` schneidet Stücke fürs Handy (ADR-0078). `archive` sucht und räumt auf, `adopt` übernimmt aus dem Terminal, `handoff` übergibt an andere Agenten (ADR-0066); `reset` weiß, was nach einem Zurücksetzen noch gilt (ADR-0075) |
 | `ideas` | Vorschläge für nächste Schritte und ihre Übernahme in die Roadmap |
 | `inbox` | Posteingang „Wartet auf dich“: Einträge aus allen Bereichen, Schlummern, Mitteilungen, Hinweis über ntfy (ADR-0062) |
 | `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039); `travel` geht mit Code, Daten und Plan zurück, `rehearse` probiert Umstellungen an einer Kopie (ADR-0069) |
@@ -164,6 +164,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `journey` | `journey`, `trial` | arbeitet im Hintergrund, setzt nach Neustart fort; zeigt Bilder des Probelaufs und lädt auf Klick einen Browser |
 | `learn` | `learn` | |
 | `link` | Crate `devwerft-link` | Kopplung und Fernsteuerung vom Handy |
+| `remote` | `history`, Crate `devwerft-link` | Anfragen des Handys: Verlauf, Unterhaltung, Folgenachrichten (ADR-0078) |
 | `local_models` | `models::local` | lokales Modell einrichten, läuft im Hintergrund weiter; jeder Agentenstart weckt die Laufzeit |
 | `mcp` | `mcp` | |
 | `models` | `models` | höchstens eine Probe gleichzeitig |
@@ -192,7 +193,9 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 - `routes/+page.svelte` ist die Hülle mit Navigation. Ansichten werden mit `LazyView` erst bei
   Bedarf geladen.
 - `lib/handbook.ts` baut das Handbuch aus `docs/handbuch` in die App ein (Ansicht „Handbuch“).
-- `routes/begleiter` ist die Oberfläche der Handy-App.
+- `routes/begleiter` ist die Oberfläche der Handy-App. Was das Handy neu können soll, wird eine `Ask`
+  mit einer `Ability` in `devwerft-link` (ADR-0078): Antwort in `commands/remote.rs`, Schalter in
+  `CompanionView`. Neue Nachrichten, die der Rechner ungefragt schickt, verstehen ältere Handys nicht.
 - `lib/*.svelte.ts` hält geteilten Zustand, `lib/*.ts` typisierte Aufrufe und reine Funktionen
   mit Tests daneben (`*.test.ts`).
 

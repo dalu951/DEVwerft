@@ -90,3 +90,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0072 | [Gebaute Produkte auf Bedienbarkeit messen](0072-bedienbarkeit-messen.md) |
 | 0073 | [Wächter für veröffentlichte Produkte](0073-waechter-fuer-veroeffentlichte-produkte.md) |
 | 0075 | [Zurück und abzweigen in jeder Sitzung](0075-zurueck-und-abzweigen-in-sitzungen.md) |
+| 0078 | [Begleiter 2: unterwegs nachfragen, ansehen, abnehmen](0078-begleiter-nachfragen-und-verlauf.md) |

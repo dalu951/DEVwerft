@@ -2,17 +2,16 @@
 
 use iroh::endpoint::{Connection, RecvStream, SendStream};
 use iroh::{Endpoint, EndpointAddr, SecretKey};
-use tokio::io::BufReader;
 
 use crate::error::LinkError;
-use crate::protocol::{ToCompanion, ToDesktop, read_msg, write_msg};
+use crate::protocol::{Reader, ToCompanion, ToDesktop, write_msg};
 use crate::{ALPN, Network, bind};
 
 pub struct CompanionLink {
     endpoint: Endpoint,
     conn: Connection,
     send: SendStream,
-    recv: BufReader<RecvStream>,
+    recv: Reader<RecvStream>,
     desktop: String,
 }
 
@@ -34,7 +33,7 @@ impl CompanionLink {
             .open_bi()
             .await
             .map_err(|e| LinkError::Network(e.to_string()))?;
-        let mut recv = BufReader::new(recv);
+        let mut recv = Reader::new(recv);
         write_msg(
             &mut send,
             &ToDesktop::Hello {
@@ -43,7 +42,7 @@ impl CompanionLink {
             },
         )
         .await?;
-        match read_msg::<_, ToCompanion>(&mut recv).await? {
+        match recv.next::<ToCompanion>().await? {
             ToCompanion::Welcome { desktop } => Ok(Self {
                 endpoint,
                 conn,
@@ -67,9 +66,9 @@ impl CompanionLink {
         write_msg(&mut self.send, &msg).await
     }
 
-    /// Nächste Nachricht vom Desktop (Status oder Ereignis).
+    /// Nächste Nachricht vom Desktop. Darf in `tokio::select!` unterbrochen werden.
     pub async fn recv(&mut self) -> Result<ToCompanion, LinkError> {
-        read_msg(&mut self.recv).await
+        self.recv.next().await
     }
 
     pub async fn close(self) {

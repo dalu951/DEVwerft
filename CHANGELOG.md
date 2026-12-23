@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Neue Funktionen
 
+- **Am Handy weiterschreiben:** In der Begleiter-App liest du ganze Unterhaltungen, auch frühere, und schreibst dem Agenten weiter. Arbeitet er noch, wartet deine Nachricht. Vom Handy aus arbeitet er immer vorsichtig und fragt nach. Beides schaltest du am Rechner unter „Handy“ frei. Dort gestartete Sitzungen stehen jetzt im Verlauf und gehen am Rechner weiter.
 - **Ändern per Klick:** In „Mein Produkt“ klickst du auf die Stelle, die anders werden soll, heftest Wünsche an und schickst sie zusammen ab. Dein Agent ändert nur diese Stellen. Texte, Farben, Ecken und Schrift änderst du sofort selbst, ohne Agent und ohne Kosten.
 - **Nachsteuern, während der Agent arbeitet:** In der freien Sitzung schreibst du weiter, während der Agent arbeitet. Nachrichten reihen sich ein, lassen sich umordnen und zurückholen und gehen danach von selbst los. Claude Code hört mit „Sofort sagen“ schon beim nächsten Arbeitsschritt zu. Bricht ein Lauf ab, geht nichts verloren.
 - **Zurück in jeder Sitzung:** Vor jedem Auftrag in der freien Sitzung hält DEVwerft deine Dateien fest, auch die ungesicherten. Mit „Hierher zurück“ holst du jeden Zwischenstand genau wieder oder beginnst dort eine neue Sitzung, die nur kennt, was davor war. Vorher siehst du, welche Dateien sich ändern, und auch das Zurücksetzen lässt sich rückgängig machen.

@@ -32,6 +32,7 @@ pub mod project;
 pub mod projects;
 pub mod publish;
 pub mod queue;
+pub mod remote;
 pub mod research;
 pub mod review;
 pub mod roadmap;
