@@ -259,9 +259,19 @@ pub fn private_fault(what: &'static str, err: impl Display) {
 /// Das leere Formular für Fehler. Der Bericht selbst steht nicht in der Adresse,
 /// sonst bekäme GitHub ihn schon vor dem Absenden.
 pub fn issue_url(version: &str) -> String {
+    form_url("fehler.yml", version)
+}
+
+/// Das leere Formular für unangemessene Inhalte einer KI. Der Microsoft Store
+/// verlangt einen solchen Weg (Richtlinie 11.16, ADR-0054).
+pub fn content_url(version: &str) -> String {
+    form_url("ki-inhalt.yml", version)
+}
+
+fn form_url(form: &str, version: &str) -> String {
     let version: String = version
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-'))
         .collect();
-    format!("{ISSUE_PAGE}?template=fehler.yml&version={version}")
+    format!("{ISSUE_PAGE}?template={form}&version={version}")
 }

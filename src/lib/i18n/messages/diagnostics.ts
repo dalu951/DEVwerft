@@ -6,6 +6,9 @@ export default defineMessages({
     "diagnostics.title": "Fehlerbericht",
     "diagnostics.hint": "DEVwerft merkt sich Fehler nur auf diesem Rechner. Du entscheidest, ob du sie meldest.",
     "diagnostics.show": "Fehlerbericht ansehen",
+    "diagnostics.contentTitle": "Unangemessene KI-Antwort",
+    "diagnostics.contentHint": "Hat ein Agent etwas Anstößiges oder Gefährliches geschrieben? Das Formular auf GitHub öffnet sich leer, dort ist es für alle sichtbar.",
+    "diagnostics.contentReport": "KI-Antwort melden",
     "diagnostics.crashed": "DEVwerft ist beim letzten Mal abgestürzt",
     "diagnostics.crashedText": "Mit diesem Bericht lässt sich die Ursache finden.",
     "diagnostics.privacy":
@@ -27,6 +30,9 @@ export default defineMessages({
     "diagnostics.title": "Error report",
     "diagnostics.hint": "DEVwerft keeps track of errors on this computer only. You decide whether to report them.",
     "diagnostics.show": "View error report",
+    "diagnostics.contentTitle": "Inappropriate AI response",
+    "diagnostics.contentHint": "Did an agent write something offensive or dangerous? The form on GitHub opens empty, and everyone can see it there.",
+    "diagnostics.contentReport": "Report AI response",
     "diagnostics.crashed": "DEVwerft crashed last time",
     "diagnostics.crashedText": "This report helps to find the cause.",
     "diagnostics.privacy":

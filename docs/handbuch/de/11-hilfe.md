@@ -50,6 +50,10 @@ Das ist Absicht, solange es ein Produkt baut oder pflegt oder der Autopilot an i
 
 Neue Versionen meldet DEVwerft unten links. „Installieren“ lädt sie und startet neu. Fehlt diese Anzeige, enthält deine Version keine automatischen Updates. Lade neue Versionen dann von der Release-Seite.
 
+## Eine KI-Antwort melden
+
+Schreibt ein Agent etwas Anstößiges oder Gefährliches, klicke unter **Einrichtung** auf „KI-Antwort melden“. Im Browser öffnet sich ein leeres Formular auf GitHub. Beschreibe dort, was passiert ist. DEVwerft schickt nichts mit, und was du absendest, ist für alle sichtbar.
+
 ## Einen Fehler melden
 
 Ist DEVwerft abgestürzt, zeigt es dir beim nächsten Start einen Fehlerbericht. Sonst findest du ihn unter **Einrichtung** mit „Fehlerbericht ansehen“.

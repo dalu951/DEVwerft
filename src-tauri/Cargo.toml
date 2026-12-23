@@ -34,6 +34,11 @@ tokio = { version = "1", features = ["sync", "time"] }
 devwerft-link = { path = "../crates/devwerft-link" }
 tauri-plugin-updater = "2"
 
+# Nur für die Fassung aus dem Microsoft Store (ADR-0054). Beide bringt Tauri schon mit.
+[target.'cfg(windows)'.dependencies]
+tauri-winrt-notification = "0.8"
+windows = { version = "0.62", features = ["ApplicationModel", "Foundation"] }
+
 # Für Bilder aus der Zwischenablage, die WebKitGTK der Seite nicht gibt. Tauri
 # bringt dieselbe Version schon mit.
 [target.'cfg(target_os = "linux")'.dependencies]
