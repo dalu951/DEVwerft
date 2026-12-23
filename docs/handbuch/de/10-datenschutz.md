@@ -7,6 +7,7 @@ DEVwerft hat keinen eigenen Server, kein Konto und keine Telemetrie. Deine Proje
 - **Deine Projekte** liegen in den Ordnern, die du gewählt hast.
 - **Zugangsdaten** wie Tokens und Schlüssel liegen nur im Schlüsselbund deines Betriebssystems.
 - **Einstellungen, Verlauf und Verbrauch** liegen im App-Ordner `dev.devwerft.app`.
+- **Entferntes aus dem Verlauf** liegt dort im Papierkorb, bis du es unter **Verlauf** endgültig löschst. Für die Suche führt DEVwerft ein Verzeichnis im Cache-Ordner, das nur dein Benutzerkonto lesen kann.
 - **Das Fehlerprotokoll** liegt dort im Ordner `diagnose`, auf höchstens etwa 250 KB begrenzt. Darin stehen Zeitpunkt und Art von Fehlern, aber keine Schlüssel, Aufträge oder Ordner. DEVwerft verschickt es nie.
 - **Sicherungen** deiner Projekte liegen dort ebenfalls, bis du unter **Sicherung** einen anderen Ordner wählst.
 

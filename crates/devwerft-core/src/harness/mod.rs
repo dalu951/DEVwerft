@@ -17,11 +17,11 @@ pub use command::{
 };
 pub use opencode::OPENCODE_CONFIG;
 pub use process::{SessionProcess, StopHandle};
-pub(crate) use stream::shorten;
 pub use stream::{
     OpenRequest, QUESTION_TOOL, Question, QuestionOption, SessionEvent, StreamFormat, StreamParser,
     Tokens, own_cost,
 };
+pub(crate) use stream::{shorten, tool_detail};
 
 use serde::Serialize;
 

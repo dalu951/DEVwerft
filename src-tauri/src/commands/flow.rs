@@ -16,16 +16,19 @@ use devwerft_core::flow::{
 };
 use devwerft_core::forge::{AccountStore, UreqClient, client_for};
 use devwerft_core::harness::{Autonomy, Tokens};
-use devwerft_core::history::{BudgetRule, FlowRecord, FlowStore, FlowSummary, Meter, is_valid_id};
+use devwerft_core::history::{
+    BudgetRule, FlowRecord, FlowStore, FlowSummary, Kind, Meter, Summary, is_valid_id,
+};
 use devwerft_core::journey::PatientRunner;
 use devwerft_core::models::HarnessEnv;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
+use super::archive::archive;
 use super::blocking;
 use super::care::remote_account;
 use super::forge::{Keyring, accounts_file};
-use super::history::now;
+use super::history::{now, recent};
 use super::sessions::ensure_ready;
 
 /// Laufende Abläufe mit ihrem Anhalte-Schalter.
@@ -492,27 +495,33 @@ pub async fn flow_history_list(
     flows: State<'_, Flows>,
 ) -> Result<Vec<FlowSummary>, String> {
     let dir = flows_dir(&app)?;
+    let archive = archive(&app)?;
     let live = flows.live_ids();
-    blocking(move || Ok::<_, String>(FlowStore::new(&dir).list(&project, &live))).await
+    blocking(move || {
+        let list = archive
+            .list(Some(Kind::Flow), Some(&project), &live)
+            .map(|items| {
+                items
+                    .into_iter()
+                    .filter_map(|item| match item.summary {
+                        Summary::Flow(f) => Some(*f),
+                        Summary::Session(_) => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_else(|err| {
+                diagnostics::fault("Verzeichnis des Verlaufs nicht nutzbar", err);
+                FlowStore::new(&dir).list(&project, &live)
+            });
+        Ok::<_, String>(recent(list, |f| f.status))
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn flow_history_get(app: AppHandle, id: String) -> Result<FlowRecord, String> {
     let dir = flows_dir(&app)?;
     blocking(move || FlowStore::new(&dir).load(&id)).await
-}
-
-#[tauri::command]
-pub async fn flow_history_delete(
-    app: AppHandle,
-    id: String,
-    flows: State<'_, Flows>,
-) -> Result<(), String> {
-    if flows.live_ids().contains(&id) {
-        return Err("Der Ablauf läuft noch. Halte ihn zuerst an.".into());
-    }
-    let dir = flows_dir(&app)?;
-    blocking(move || FlowStore::new(&dir).delete(&id)).await
 }
 
 /// Offene Issues (ohne Pull Requests) des verbundenen Git-Dienstes.

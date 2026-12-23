@@ -169,7 +169,8 @@ export interface FlowRecord extends FlowSummary {
 export const flowApi = {
   list: (project: string) => invoke<FlowSummary[]>("flow_history_list", { project }),
   get: (id: string) => invoke<FlowRecord>("flow_history_get", { id }),
-  remove: (id: string) => invoke<void>("flow_history_delete", { id }),
+  /** Legt den Ablauf in den Papierkorb (ADR-0066). */
+  remove: (id: string) => invoke<void>("archive_discard", { item: { kind: "flow", id } }),
   openIssues: (repo: string) => invoke<LinkedIssue[]>("flow_open_issues", { repo }),
   attach: (historyId: string, onEvent: Channel<FlowEvent>) =>
     invoke<{ record: FlowRecord; flow_id: number } | null>("flow_attach", { historyId, onEvent }),

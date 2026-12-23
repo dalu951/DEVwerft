@@ -6,8 +6,8 @@ mod commands;
 use tauri::Manager;
 
 use commands::{
-    autopilot, backup, care, checks, design, diagnostics, ecc, evals, files, flow, forge, git,
-    git_sync, history, hunks, ideas, journey, learn, link, mcp, models, packages, parallel,
+    archive, autopilot, backup, care, checks, design, diagnostics, ecc, evals, files, flow, forge,
+    git, git_sync, history, hunks, ideas, journey, learn, link, mcp, models, packages, parallel,
     project, projects, publish, research, review, roadmap, sandbox, security_watch, sessions,
     setup, skills, terminal, trust, updates,
 };
@@ -83,6 +83,7 @@ pub fn run() {
             autopilot::start_scheduler(app.handle());
             journey::start_scheduler(app.handle());
             backup::start_scheduler(app.handle());
+            archive::start_keeper(app.handle());
             Ok(())
         })
         .on_window_event(autopilot::on_window_event)
@@ -120,7 +121,18 @@ pub fn run() {
             sessions::session_attach,
             history::history_list,
             history::history_get,
-            history::history_delete,
+            archive::archive_list,
+            archive::archive_search,
+            archive::archive_discard,
+            archive::archive_trash,
+            archive::archive_restore,
+            archive::archive_purge,
+            archive::archive_settings,
+            archive::archive_due,
+            archive::archive_set_rule,
+            archive::archive_handoff,
+            archive::terminal_offers,
+            archive::terminal_adopt,
             history::usage_summary,
             history::usage_budget_get,
             history::usage_budget_save,
@@ -131,7 +143,6 @@ pub fn run() {
             flow::flow_attach,
             flow::flow_history_list,
             flow::flow_history_get,
-            flow::flow_history_delete,
             research::research_start,
             research::research_stop,
             research::research_plan,

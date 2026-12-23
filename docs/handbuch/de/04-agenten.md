@@ -55,9 +55,29 @@ Die Freigabe ersetzt kein Lesen: DEVwerft sagt dir, dass etwas neu ist, nicht, o
 
 Mehrere Agenten arbeiten gleichzeitig an verschiedenen Aufgaben. Jeder bekommt seine eigene Kopie des Projekts, dein Ordner bleibt unberührt. Fertiges übernimmst du mit einem Klick. Haben zwei dieselbe Stelle geändert, kann ein Agent den Konflikt lösen.
 
+## Frühere Arbeit wiederfinden
+
+Unter **Verlauf** stehen alle Sitzungen und Abläufe. Gib ein Wort oder einen Satz ein, an den du dich erinnerst, und wähle „Dieses Projekt“ oder „Alle Projekte“. DEVwerft durchsucht deine Aufträge, die Antworten und die bearbeiteten Dateien. Es zeigt Einträge, in denen alle Wörter vorkommen. Text in Anführungszeichen muss genau so dastehen.
+
+Ein Klick öffnet den Eintrag an der Fundstelle. Mit „Fortsetzen“ arbeitest du in derselben Sitzung weiter.
+
+### Aus dem Terminal übernehmen
+
+Hast du mit einem Agenten direkt im Terminal gearbeitet, findest du die Unterhaltungen zu diesem Projekt unter „Aus dem Terminal“. „Übernehmen“ legt eine Kopie in den Verlauf. Das Original bleibt, wie es ist. Arbeitest du danach im Terminal weiter, erscheint das Neue nicht in DEVwerft.
+
+### An einen anderen Agenten übergeben
+
+Kommt ein Agent nicht weiter oder ist sein Kontingent aufgebraucht, wähle „An anderen Agenten übergeben“. DEVwerft schreibt eine Kurzfassung: deine Aufträge, die letzte Antwort und den Stand laut Git. Lies sie durch und ergänze, was fehlt, etwa eine Entscheidung aus der Mitte des Gesprächs. Der neue Agent beginnt erst, wenn du startest.
+
+### Aufräumen
+
+- „Entfernen“ legt einen Eintrag in den Papierkorb. Dort holst du ihn mit „Zurückholen“ wieder.
+- Unter „Aufräumen“ legst du fest, ob alte Einträge nach 30, 90, 180 oder 365 Tagen von selbst in den Papierkorb kommen. Ohne deine Wahl geschieht das nicht. Vorher siehst du, wie viele es sind.
+- Endgültig gelöscht wird nur, was du im Papierkorb selbst löschst. Die Zahlen zu Kosten und Verbrauch bleiben erhalten.
+
 ## Verlauf, Verbrauch und Budget
 
-- Sitzungen und Abläufe laufen weiter, wenn du den Bereich wechselst. Alles steht unter „Letzte Sitzungen“ und „Letzte Abläufe“.
+- Sitzungen und Abläufe laufen weiter, wenn du den Bereich wechselst. Die neuesten stehen unter „Letzte Sitzungen“ und „Letzte Abläufe“, alle im Bereich **Verlauf**.
 - Unter **Modelle**, Abschnitt „Verbrauch“, siehst du Kosten und Tokens nach Modell, Projekt und Tag. Kosten melden nur manche Agenten. Es sind Schätzungen des Agenten, keine Rechnung. Mit einem Abo zeigen sie nur, wie stark du dein Kontingent nutzt. Bei eigenen Modellen erscheinen nur Tokens.
 - Mit „Budget ändern“ legst du dort ein Monatsbudget fest, für alle Projekte und für das geöffnete, in Dollar, in Tokens oder beidem. Mit einem Abo oder eigenen Modellen passt das Token-Limit besser.
 - Ist ein Budget aufgebraucht, startet von selbst kein Agent mehr: keine CI-Reparatur, keine Prüfung von Pull Requests, keine Ideensuche und kein weiterer Schritt in „Mein Produkt“. Läuft gerade ein Ablauf, hält er vor seinem nächsten Schritt an. Seine bisherigen Änderungen bleiben auf seinem Branch.

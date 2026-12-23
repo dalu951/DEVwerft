@@ -55,7 +55,7 @@ pub struct FlowRecord {
 }
 
 /// Kurzform für die Liste, ohne Meldungen.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FlowSummary {
     pub id: String,
     pub project: PathBuf,

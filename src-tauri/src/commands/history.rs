@@ -4,16 +4,21 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use devwerft_core::diagnostics;
 use devwerft_core::git::Repo;
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::history::{
-    Books, BudgetBlock, BudgetConfig, BudgetRule, BudgetStop, BudgetStore, HistoryStore, Meter,
-    SessionRecord, SessionSummary, UsageLedger, UsageSummary,
+    Books, BudgetBlock, BudgetConfig, BudgetRule, BudgetStop, BudgetStore, HistoryStore, Kind,
+    Meter, SessionRecord, SessionStatus, SessionSummary, Summary, UsageLedger, UsageSummary,
 };
 use tauri::{AppHandle, Manager, State};
 
+use super::archive::archive;
 use super::blocking;
 use super::sessions::Sessions;
+
+/// So viele Einträge zeigt „Sitzungen“.
+const RECENT: usize = 10;
 
 pub fn history_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
@@ -112,27 +117,45 @@ pub async fn history_list(
     sessions: State<'_, Sessions>,
 ) -> Result<Vec<SessionSummary>, String> {
     let dir = history_dir(&app)?;
+    let archive = archive(&app)?;
     let live = sessions.live_ids();
-    blocking(move || Ok::<_, String>(HistoryStore::new(&dir).list(&project, &live))).await
+    blocking(move || {
+        let list = archive
+            .list(Some(Kind::Session), Some(&project), &live)
+            .map(|items| {
+                items
+                    .into_iter()
+                    .filter_map(|item| match item.summary {
+                        Summary::Session(s) => Some(s),
+                        Summary::Flow(_) => None,
+                    })
+                    .collect()
+            })
+            .unwrap_or_else(|err| {
+                diagnostics::fault("Verzeichnis des Verlaufs nicht nutzbar", err);
+                HistoryStore::new(&dir).list(&project, &live)
+            });
+        Ok::<_, String>(recent(list, |s| s.status))
+    })
+    .await
+}
+
+/// Die Listen in „Sitzungen“ zeigen nur die letzten Einträge und alles, was
+/// läuft. Der ganze Verlauf steht im Bereich „Verlauf“.
+pub fn recent<T>(list: Vec<T>, status: impl Fn(&T) -> SessionStatus) -> Vec<T> {
+    let mut place = 0;
+    list.into_iter()
+        .filter(|item| {
+            place += 1;
+            place <= RECENT || status(item) == SessionStatus::Running
+        })
+        .collect()
 }
 
 #[tauri::command]
 pub async fn history_get(app: AppHandle, id: String) -> Result<SessionRecord, String> {
     let dir = history_dir(&app)?;
     blocking(move || HistoryStore::new(&dir).load(&id)).await
-}
-
-#[tauri::command]
-pub async fn history_delete(
-    app: AppHandle,
-    id: String,
-    sessions: State<'_, Sessions>,
-) -> Result<(), String> {
-    if sessions.live_ids().contains(&id) {
-        return Err("Die Sitzung läuft noch. Halte sie zuerst an.".into());
-    }
-    let dir = history_dir(&app)?;
-    blocking(move || HistoryStore::new(&dir).delete(&id)).await
 }
 
 /// Verbrauch ab `since` (Unix-Sekunden), optional nur für ein Projekt.

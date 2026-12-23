@@ -749,7 +749,7 @@ fn approval_detail(tool: &str, input: &Value) -> String {
 }
 
 /// Das aussagekräftigste Feld der Werkzeug-Eingabe, z. B. Pfad oder Befehl.
-fn tool_detail(input: &Value) -> String {
+pub(crate) fn tool_detail(input: &Value) -> String {
     detail_from(input, MAX_DETAIL)
 }
 

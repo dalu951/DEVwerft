@@ -8,7 +8,9 @@ use devwerft_core::ecc::{Readiness, Setup, SystemRunner};
 use devwerft_core::harness::{
     Answer, HarnessKind, SessionEvent, SessionProcess, SessionRequest, build_command_with,
 };
-use devwerft_core::history::{BudgetRule, HistoryStore, SessionRecord, is_valid_id};
+use devwerft_core::history::{
+    BudgetRule, HistoryError, HistoryStore, ItemRef, Kind, SessionRecord, is_valid_id,
+};
 use devwerft_core::trust;
 use tauri::ipc::Channel;
 use tauri::{Manager, State};
@@ -119,6 +121,15 @@ pub async fn session_start(
         .and_then(|id| sessions.reported.lock().ok()?.get(id).copied());
     let live = match &history_id {
         Some(hid) => {
+            // Lag die Sitzung schon im Papierkorb, kommt sie zurück. Sonst finge
+            // hier ein leerer Verlauf an.
+            let item = ItemRef {
+                kind: Kind::Session,
+                id: hid.clone(),
+            };
+            if matches!(store.load(hid), Err(HistoryError::NotFound)) {
+                let _ = super::archive::archive(&app)?.restore(&item);
+            }
             let mut record = match store.load(hid) {
                 Ok(record) if record.project == request.workdir => record,
                 _ => SessionRecord::new(hid, request.workdir.clone(), harness, now()),
