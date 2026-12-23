@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::RwLock;
 
-use super::detect::{Level, detect};
+use super::detect::{Level, detect, must_replace, nests};
 use super::env::{cloud, is_withheld};
 use super::policy::project_of;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
@@ -58,15 +58,15 @@ pub fn command(job: &Job<'_>) -> io::Result<Command> {
     }
 }
 
-/// Codex sperrt seine Befehle selbst ein. In Landlock und Seatbelt lässt sich
-/// das nicht verschachteln; dort übernimmt die Abschottung der App.
+/// Codex sperrt seine Befehle selbst ein. In Landlock, in Seatbelt und in
+/// bubblewrap unter Ubuntu ab 24.04 lässt sich das nicht verschachteln; dort
+/// übernimmt die Abschottung der App.
 pub fn replaces_own_sandbox(workdir: &Path) -> bool {
-    let nests = cfg!(target_os = "linux") && detect() == Level::Full;
-    !nests && detect() != Level::Limited && active().is_some_and(|s| s.applies(workdir))
+    must_replace(detect(), nests()) && active().is_some_and(|s| s.applies(workdir))
 }
 
 fn plain(job: &Job<'_>) -> Command {
-    let mut command = Command::new(job.program);
+    let mut command = crate::process::command(job.program);
     command.args(job.args).current_dir(job.workdir);
     own_group(&mut command);
     command

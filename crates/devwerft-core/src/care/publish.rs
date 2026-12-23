@@ -63,7 +63,7 @@ pub(crate) const HELPER: &str = r#"!f() { test "$1" = get && echo "username=$DEV
 /// `git` im Ordner `root`, ohne Rückfragen im Terminal, ohne Hooks und, falls angegeben,
 /// mit dem Token nur für diesen Aufruf.
 pub(crate) fn git_command(root: &Path, auth: Option<&GitAuth>) -> Command {
-    let mut cmd = Command::new("git");
+    let mut cmd = crate::process::command("git");
     cmd.current_dir(root).env("GIT_TERMINAL_PROMPT", "0");
     without_hooks(&mut cmd, root);
     if let Some(auth) = auth {

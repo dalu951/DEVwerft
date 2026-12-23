@@ -33,3 +33,9 @@
   - `NODE_PATH` aus pnpm-Dateien wird nicht übernommen.
   - OpenCode 1 setzt den Auftrag auf jedem System selbst in Anführungszeichen und stellt
     Anführungszeichen darin einen Schrägstrich voran.
+- **Nachtrag (2026-12-23), kein Konsolenfenster:** Die App hat unter Windows keine Konsole. Deshalb gab
+  Windows jedem Agenten, jedem `git` und jedem `npm` ein eigenes Fenster, und wer es schloss, beendete
+  das Programm. Alle Starts gehen jetzt über `process::command` mit `CREATE_NO_WINDOW`. Kindprozesse
+  erben die unsichtbare Konsole. Das Job-Objekt, das Läufe samt Kindern beendet (ADR-0050), bleibt
+  davon unberührt. `tests/no_window.rs` prüft beides: kein Fenster unter Windows, kein direktes
+  `Command::new` im Code der App.

@@ -2,7 +2,7 @@
 //! eine Shell gestartet: Programm und Argumente gehen getrennt an das System.
 
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
 
 use crate::ecc::{CommandOutput, RunError};
 
@@ -16,7 +16,7 @@ pub struct SystemDirRunner;
 impl DirRunner for SystemDirRunner {
     fn run_in(&self, dir: &Path, program: &str, args: &[&str]) -> Result<CommandOutput, RunError> {
         let found = crate::harness::resolve(program);
-        let mut command = Command::new(&found.name);
+        let mut command = crate::process::command(&found.name);
         command
             .args(found.args(args.iter().map(|a| a.to_string())))
             .current_dir(dir);

@@ -273,7 +273,6 @@ mod unix {
 #[cfg(windows)]
 mod windows {
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-    use std::os::windows::process::CommandExt;
     use std::process::Stdio;
 
     use windows_sys::Win32::System::JobObjects::{
@@ -281,7 +280,6 @@ mod windows {
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
         SetInformationJobObject, TerminateJobObject,
     };
-    use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
     use super::{Child, Command, io};
 
@@ -355,12 +353,11 @@ mod windows {
     }
 
     pub(super) fn taskkill(pid: u32) {
-        let _ = Command::new("taskkill")
+        let _ = crate::process::command("taskkill")
             .args(["/T", "/F", "/PID", &pid.to_string()])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
             .status();
     }
 }
