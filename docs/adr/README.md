@@ -73,8 +73,11 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0054 | [Windows-Signierung für ein Open-Source-Projekt aus der EU](0054-windows-signierung.md) |
 | 0055 | [Fehlerbericht ohne Telemetrie](0055-fehlerbericht-ohne-telemetrie.md) |
 | 0057 | [Eigene Modelle vor dem Einsatz prüfen](0057-eigene-modelle-pruefen.md) |
+| 0059 | [Verträglichkeit mit Agentenversionen überwachen](0059-vertraeglichkeitswaechter.md) |
 | 0060 | [Listen der Git-Dienste vollständig laden](0060-dienst-listen-vollstaendig.md) |
 | 0061 | [Programme aus npm unter Windows ohne `cmd.exe` starten](0061-programme-aus-npm-unter-windows.md) |
 | 0062 | [Posteingang „Wartet auf dich“ über alle Projekte](0062-posteingang.md) |
+| 0063 | [Fertige Produkte im echten Browser vorführen](0063-probelauf-im-browser.md) |
 | 0064 | [Bausteine „Daten“ und „Anmeldung“ ohne Cloud-Konto](0064-bausteine-daten-und-anmeldung.md) |
+| 0065 | [Bilder und Dateien an Aufträge anhängen](0065-anhaenge-an-auftraegen.md) |
 | 0068 | [Lokales Modell in einem Schritt einrichten](0068-lokales-modell-in-einem-schritt.md) |

@@ -13,7 +13,7 @@ mod store;
 
 pub use check::{
     CheckEvent, CheckStep, Finding, GOOD_CONTEXT, Grade, MIN_CONTEXT, ModelCheck, ModelLimits,
-    ServerKind, StepKind, check,
+    ServerKind, StepKind, check, sees_images,
 };
 pub use env::{HarnessEnv, MODEL_KEY_VAR, accepted_apis, harness_env};
 pub use error::ModelError;

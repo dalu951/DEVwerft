@@ -1,0 +1,29 @@
+//! Probelauf im echten Browser (ADR-0063). Tests und Builds beweisen nicht,
+//! dass ein Mensch etwas sieht. Dieses Modul öffnet das fertige Produkt so,
+//! wie es ein Besucher täte, klickt jede Funktion einmal durch und hält das
+//! Ergebnis mit Bildern fest.
+//!
+//! - [`find_browser`] nimmt einen vorhandenen Browser, [`fetch`] lädt auf
+//!   Wunsch einen nach.
+//! - [`Route`] ist ein Klickweg. Der Agent schlägt ihn vor, ausgeführt und
+//!   beurteilt wird er hier, ohne Modell.
+//! - [`visit`] ist ein ganzer Besuch: Produkt bereitstellen, ansehen, abbauen.
+
+mod browser;
+mod fetch;
+mod find;
+mod model;
+mod page;
+mod route;
+mod serve;
+mod stage;
+mod visit;
+
+pub use fetch::{FetchError, Source, WebSource, fetch};
+pub use find::find_browser;
+pub use model::{
+    DIR, Failure, FailureKind, Fault, FaultKind, Report, Shown, Unseen, picture_file, save,
+};
+pub use route::{Route, Step, parse_routes};
+pub(crate) use route::{ask_again, ask_routes};
+pub use visit::{Look, Tried, Visit, visit};

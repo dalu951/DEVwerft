@@ -1,6 +1,9 @@
 <script lang="ts">
+  import { AttachmentDraft } from "#lib/attachments.svelte";
+  import Attachments from "#lib/components/Attachments.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
   import NeedCard from "#lib/components/journey/NeedCard.svelte";
+  import TrialCard from "#lib/components/journey/TrialCard.svelte";
   import PictureCard from "#lib/components/journey/PictureCard.svelte";
   import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
   import PublishCard from "#lib/components/publish/PublishCard.svelte";
@@ -12,8 +15,8 @@
     journeyApi,
     logText,
     nowText,
-    partlyChecked,
     progress,
+    readyText,
     runningProduct,
     startScript,
     station,
@@ -40,6 +43,7 @@
   let error = $state<string | null>(null);
   let hint = $state<string | null>(null);
   let wish = $state("");
+  const attached = new AttachmentDraft();
   let back = $state<Savepoint | null>(null);
   let stopping = $state(false);
 
@@ -55,7 +59,7 @@
       case "working":
         return t("journey.sub.working");
       case "idle":
-        return t(partlyChecked(j.log) ? "journey.sub.readyPartial" : "journey.sub.ready");
+        return readyText(j);
       case "paused":
         return t("journey.sub.paused");
       case "waiting":
@@ -93,7 +97,10 @@
 
   async function sendWish(event: SubmitEvent) {
     event.preventDefault();
-    if (await act(() => journeyApi.wish(path, wish))) wish = "";
+    if (await act(() => journeyApi.wish(path, wish, attached.selection()))) {
+      wish = "";
+      attached.reset();
+    }
   }
 
   async function restore() {
@@ -179,8 +186,9 @@
       <PictureCard
         picture={j.picture}
         {busy}
+        harness={j.harness}
         onConfirm={(picture) => act(() => journeyApi.confirm(path, picture))}
-        onRevise={(text) => act(() => journeyApi.revise(path, text))}
+        onRevise={(text, files) => act(() => journeyApi.revise(path, text, files))}
       />
     {:else}
       <NeedCard
@@ -204,6 +212,10 @@
         <span class:ui-muted={!!view!.live.task}>{nowText(view!)}</span>
       </div>
     </div>
+  {/if}
+
+  {#if j.trial || status.state === "idle"}
+    <TrialCard report={j.trial} {path} ready={status.state === "idle" && !view!.running} onShow={() => act(() => journeyApi.show(path))} />
   {/if}
 
   {#if view!.steps.length}
@@ -233,12 +245,14 @@
     <form class="ui-card" onsubmit={sendWish}>
       <h2><label for="journey-wish">{t("journey.wish.title")}</label></h2>
       <div class="wish">
-        <textarea id="journey-wish" rows="2" bind:value={wish} placeholder={t("journey.wish.placeholder")}></textarea>
-        <button class="ui-btn primary" disabled={busy || !wish.trim()}>{t("journey.wish.send")}</button>
+        <Attachments draft={attached} harness={j.harness}>
+          <textarea id="journey-wish" rows="2" bind:value={wish} placeholder={t("journey.wish.placeholder")}></textarea>
+        </Attachments>
+        <button class="ui-btn primary" disabled={busy || attached.pending > 0 || !wish.trim()}>{t("journey.wish.send")}</button>
       </div>
       {#if waitingWishes.length}
         <ul class="wishes">
-          {#each waitingWishes as w, i (i)}<li><span class="ui-badge ui-neutral">{t("journey.wish.waiting")}</span> {w}</li>{/each}
+          {#each waitingWishes as w, i (i)}<li><span class="ui-badge ui-neutral">{t("journey.wish.waiting")}</span> <span class="wish-text">{w}</span></li>{/each}
         </ul>
       {/if}
     </form>
@@ -335,7 +349,8 @@
   .small { font-size: 12px; white-space: nowrap; }
   p.small { white-space: normal; line-height: 1.5; }
   .history { margin-top: 8px; }
-  .wish { display: flex; gap: 10px; align-items: flex-end; margin-top: 10px; }
+  .wish { display: flex; gap: 10px; align-items: flex-start; margin-top: 10px; }
+  .wish-text { white-space: pre-line; }
   .wishes { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
   summary { cursor: pointer; font-weight: 500; }
   details h2 { margin-top: 18px; }

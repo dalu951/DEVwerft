@@ -7,6 +7,7 @@ DEVwerft hat keinen eigenen Server, kein Konto und keine Telemetrie. Deine Proje
 - **Deine Projekte** liegen in den Ordnern, die du gewählt hast.
 - **Zugangsdaten** wie Tokens und Schlüssel liegen nur im Schlüsselbund deines Betriebssystems.
 - **Einstellungen, Verlauf und Verbrauch** liegen im App-Ordner `dev.devwerft.app`.
+- **Anhänge** an Aufträgen liegen dort im Ordner `anhaenge`, bis du den Eintrag im Verlauf löschst.
 - **Das Fehlerprotokoll** liegt dort im Ordner `diagnose`, auf höchstens etwa 250 KB begrenzt. Darin stehen Zeitpunkt und Art von Fehlern, aber keine Schlüssel, Aufträge oder Ordner. DEVwerft verschickt es nie.
 - **Sicherungen** deiner Projekte liegen dort ebenfalls, bis du unter **Sicherung** einen anderen Ordner wählst.
 
@@ -18,13 +19,14 @@ Den App-Ordner findest du hier:
 
 ## Wohin DEVwerft Verbindungen aufbaut
 
-- **Dein Agent und sein Modell:** Der Agent schickt deine Aufträge und die Teile des Projekts, die er liest, an seinen Anbieter. Dafür gelten dessen Regeln. Mit einem eigenen Modell bleibt alles auf dem Server, den du einträgst. „Modell prüfen“ schickt nur festen Beispieltext dorthin.
+- **Dein Agent und sein Modell:** Der Agent schickt deine Aufträge mit ihren Anhängen und die Teile des Projekts, die er liest, an seinen Anbieter. Dafür gelten dessen Regeln. Mit einem eigenen Modell bleibt alles auf dem Server, den du einträgst. „Modell prüfen“ schickt nur festen Beispieltext und ein Beispielbild dorthin.
 - **Einrichtung und Bausteine:** Beim Einrichten der Agenten und beim Bauen werden Pakete aus öffentlichen Verzeichnissen geladen, zum Beispiel von npm.
 - **Ollama und GitHub:** Nur, wenn du ein Modell auf deinem Rechner einrichtest. Das Modell kommt aus dem Verzeichnis von Ollama, das Programm dazu von GitHub. Was du dem Modell schreibst, bleibt auf deinem Rechner.
 - **Git-Dienste:** Nur die, die du verbindest. Spiegel übertragen deine Commits dorthin, sobald du sie einschaltest.
 - **Netlify oder dein Webspace:** Nur, wenn du dein Produkt veröffentlichst. Übertragen werden die fertigen Dateien der Seite, die danach jeder mit der Adresse sehen kann.
 - **Deine Datenbank im Netz:** Nur, wenn du vor dem Veröffentlichen auf „Das ist meine, sieh nach“ klickst. DEVwerft fragt dann, was ein Fremder sehen könnte, und behält davon nur die Namen der Felder.
 - **osv.dev:** Für die Suche nach Sicherheitslücken gehen Namen und Versionen der verwendeten Pakete dorthin, nie dein Code. „Mein Produkt“ macht das bei der Prüfung und danach täglich, sonst nur, wenn du die Prüfung startest oder einschaltest.
+- **Google:** Nur, wenn du in „Mein Produkt“ einen Browser zum Ausprobieren laden lässt. Beim Ausprobieren selbst lädt der Browser, was dein Produkt aus dem Netz einbindet.
 - **GitHub:** Die Suche nach DEVwerft-Updates. Du kannst sie unten links abschalten.
 - **Vermittlungsserver für das Handy:** Nur, wenn du ein Handy koppelst, und nur verschlüsselt.
 - **ntfy:** Nur, wenn du Hinweise aufs Handy einschaltest. Dorthin geht immer nur derselbe Satz, kein Projekt und kein Auftrag. Der Dienst sieht aber, wann ein Hinweis kommt und von welcher Internetadresse.

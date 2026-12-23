@@ -1212,11 +1212,13 @@ dependencies = [
 name = "devwerft"
 version = "0.1.1"
 dependencies = [
+ "base64 0.23.1",
  "chrono",
  "devwerft-core",
  "devwerft-link",
  "dirs 6.0.0",
  "gethostname",
+ "gtk",
  "keyring",
  "qrcode",
  "serde",
@@ -1244,6 +1246,7 @@ dependencies = [
  "ignore",
  "landlock",
  "libc",
+ "png",
  "portable-pty",
  "rand 0.10.5",
  "regex",
@@ -1259,6 +1262,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "toml_edit",
+ "tungstenite",
  "ureq",
  "windows-sys 0.61.2",
  "zip",
@@ -6998,6 +7002,22 @@ name = "try-lock"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e421abadd41a4225275504ea4d6566923418b7f05506fbc9c0fe86ba7396114b"
+
+[[package]]
+name = "tungstenite"
+version = "0.30.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e48ac77174b19c110a50ab2128b24215ac9cb40e0e12e093fb602d175c569d22"
+dependencies = [
+ "bytes",
+ "data-encoding",
+ "http",
+ "httparse",
+ "log",
+ "rand 0.10.5",
+ "sha1 0.11.0",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "typed-path"

@@ -180,8 +180,14 @@ pub fn harness_env(
     if let Some(limits) = profile.check.as_ref().and_then(ModelCheck::limits) {
         apply_limits(harness, profile.api, limits, &mut env);
     }
+    if profile.images == Some(true) {
+        allow_images(harness, &mut env);
+    }
     Ok(env)
 }
+
+/// Datei mit Grundeinstellungen, die der Nutzer überschreiben kann.
+const QWEN_DEFAULTS: &str = "QWEN_CODE_SYSTEM_DEFAULTS_PATH";
 
 /// Gibt die Werte aus der Probe weiter (ADR-0057). Ohne sie nimmt jeder Agent
 /// für ein unbekanntes Modell eigene, oft viel zu große Werte an.
@@ -245,12 +251,37 @@ fn apply_limits(harness: HarnessKind, api: ApiKind, limits: ModelLimits, env: &m
             let settings = json!({
                 "model": { "generationConfig": { "contextWindowSize": limits.context } }
             });
-            env.defaults = Some((
-                "QWEN_CODE_SYSTEM_DEFAULTS_PATH".into(),
-                settings.to_string(),
-            ));
+            env.defaults = Some((QWEN_DEFAULTS.into(), settings.to_string()));
         }
         HarnessKind::Gemini => {}
+    }
+}
+
+/// Unbekannte Modelle gelten bei OpenCode und Qwen Code als blind, Bilder
+/// kämen dort sonst nie an (ADR-0065).
+fn allow_images(harness: HarnessKind, env: &mut HarnessEnv) {
+    let parse = |raw: &str| serde_json::from_str::<Value>(raw).ok();
+    match harness {
+        HarnessKind::OpenCode => {
+            if let Some(mut config) = env.get(OPENCODE_CONFIG).and_then(parse) {
+                let models = &mut config["provider"]["devwerft"]["models"];
+                for (_, model) in models.as_object_mut().into_iter().flatten() {
+                    model["attachment"] = json!(true);
+                    model["modalities"] = json!({ "input": ["text", "image"], "output": ["text"] });
+                }
+                env.put(OPENCODE_CONFIG, &config.to_string());
+            }
+        }
+        HarnessKind::Qwen => {
+            let mut settings = env
+                .defaults
+                .as_ref()
+                .and_then(|(_, raw)| parse(raw))
+                .unwrap_or_else(|| json!({}));
+            settings["model"]["generationConfig"]["modalities"] = json!({ "image": true });
+            env.defaults = Some((QWEN_DEFAULTS.into(), settings.to_string()));
+        }
+        _ => {}
     }
 }
 
@@ -285,6 +316,7 @@ mod tests {
             model: "qwen3-coder".into(),
             subscription: true,
             check: None,
+            images: None,
         }
     }
 
@@ -332,6 +364,24 @@ mod tests {
                 .guesses_cost()
         );
         assert!(!HarnessEnv::default().guesses_cost());
+    }
+
+    #[test]
+    fn bilder_werden_nur_nach_bestandener_probe_freigeschaltet() {
+        let mut profile = profile(ApiKind::OpenAi);
+        for (images, open) in [(None, false), (Some(false), false), (Some(true), true)] {
+            profile.images = images;
+            let env = harness_env(HarnessKind::OpenCode, &profile, "k").unwrap();
+            let config: Value = serde_json::from_str(env.get(OPENCODE_CONFIG).unwrap()).unwrap();
+            let model = &config["provider"]["devwerft"]["models"]["qwen3-coder"];
+            assert_eq!(model["attachment"] == true, open);
+            let env = harness_env(HarnessKind::Qwen, &profile, "k").unwrap();
+            assert_eq!(
+                env.defaults
+                    .is_some_and(|(_, text)| text.contains(r#""image":true"#)),
+                open
+            );
+        }
     }
 
     #[test]

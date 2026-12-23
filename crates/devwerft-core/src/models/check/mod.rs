@@ -249,6 +249,59 @@ pub fn check<H: HttpClient>(
 
 type Rating = (Grade, Finding);
 
+// ---------- Bilder ----------
+
+/// Bild mit der Zahl darauf. Zeigt es sich nicht in der Antwort, hat das Modell
+/// es nicht gesehen, auch wenn der Server keinen Fehler meldet.
+const PICTURE: &[u8] = include_bytes!("zahl.png");
+const PICTURE_NUMBER: &str = "4729";
+const PICTURE_TASK: &str = "Which number is shown in the picture? Answer with the number only. If you cannot see a \
+     picture, answer with: none";
+
+/// Versteht das Modell Bilder (ADR-0065)? `None`: Es ließ sich nicht klären,
+/// etwa weil der Server zu lange braucht.
+pub fn sees_images(
+    api: ApiKind,
+    base_url: &str,
+    key: &str,
+    model: &str,
+    stop: Arc<AtomicBool>,
+) -> Result<Option<bool>, ModelError> {
+    let endpoint = Endpoint {
+        api,
+        base: normalize_base_url(base_url)?,
+        key: key.trim().to_string(),
+        model: model.to_string(),
+        stop,
+    };
+    let picture = Message::Picture {
+        png: PICTURE,
+        question: PICTURE_TASK,
+    };
+    // Denkende Modelle brauchen Platz vor der Antwort.
+    match endpoint.ask(&[picture], &[], 2048, FIRST_LIMIT) {
+        Ok(reply) => {
+            // „4 7 2 9“ und „4,729“ zählen auch.
+            let digits: String = format!("{} {}", reply.text, reply.reasoning)
+                .chars()
+                .filter(char::is_ascii_digit)
+                .collect();
+            let seen = digits.contains(PICTURE_NUMBER);
+            Ok((seen || !reply.cut_off).then_some(seen))
+        }
+        Err(TalkError::TimedOut) => Ok(None),
+        Err(err) => {
+            refused(err)?;
+            // Lehnt der Server nur das Bild ab oder gerade jede Anfrage?
+            let plain = Message::User(PICTURE_TASK.into());
+            match endpoint.ask(&[plain], &[], 2048, FIRST_LIMIT) {
+                Ok(_) => Ok(Some(false)),
+                Err(err) => refused(err).map(|_| None),
+            }
+        }
+    }
+}
+
 /// Fehler, bei denen die übrigen Proben keinen Sinn haben.
 fn fatal(err: TalkError) -> ModelError {
     match err {

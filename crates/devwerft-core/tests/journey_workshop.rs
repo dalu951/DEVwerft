@@ -4,6 +4,7 @@
 mod registry;
 
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -24,6 +25,9 @@ use devwerft_core::journey::{
 };
 use devwerft_core::project::{Block, add_block};
 use devwerft_core::roadmap::{TaskStatus, store};
+use devwerft_core::trial::{
+    Failure, FailureKind, Fault, FaultKind, Look, Route, Step, Tried, Unseen, Visit,
+};
 use registry::Registry;
 
 const PICTURE: &str = r#"```json
@@ -92,6 +96,8 @@ struct Worker {
     /// erst bei der letzten.
     failing: Rc<RefCell<u32>>,
     limit: Rc<RefCell<bool>>,
+    /// Antwort auf die Frage nach Klickwegen.
+    routes: Rc<RefCell<String>>,
     /// Das Budget geht aus, sobald die Umsetzung beginnt.
     broke: Rc<RefCell<bool>>,
     /// Der Mensch ändert das Aussehen, während ein Versuch läuft.
@@ -124,6 +130,8 @@ impl Agent for Worker {
                 })
             } else if p.contains("RESEARCH step") {
                 reply(PLAN)
+            } else if p.contains("real browser and uses every feature") {
+                reply(&self.routes.borrow())
             } else if p.contains("final reviewer") {
                 reply(READY)
             } else {
@@ -151,7 +159,8 @@ impl Agent for Worker {
                 .unwrap();
             }
             Phase::Implement if p.contains("CI pipeline") => {
-                fs::remove_file(self.root.join("kaputt")).unwrap();
+                // Bei Funden aus dem Browser gibt es die Datei nicht.
+                let _ = fs::remove_file(self.root.join("kaputt"));
             }
             Phase::Implement => {
                 if let Some(choice) = self.redesign.borrow_mut().take() {
@@ -195,6 +204,9 @@ struct Site {
     journey: Journey,
     holes: Vec<Vulnerability>,
     offline: bool,
+    /// Was der Browser bei jedem Besuch findet. Leer heißt: ohne Probelauf.
+    visits: RefCell<VecDeque<Visit>>,
+    looked: RefCell<Vec<Vec<Route>>>,
     events: Vec<CrewEvent>,
 }
 
@@ -227,6 +239,8 @@ impl Site {
             npm: Npm::default(),
             holes: Vec::new(),
             offline: false,
+            visits: RefCell::default(),
+            looked: RefCell::default(),
             events: Vec::new(),
             journey,
             dir,
@@ -243,6 +257,15 @@ impl Site {
         let (worker, holes) = (self.worker.clone(), self.holes.clone());
         let offline = self.offline;
         let events = &mut self.events;
+        let (visits, looked) = (&self.visits, &self.looked);
+        let show = |look: &Look<'_>| {
+            looked.borrow_mut().push(look.routes.to_vec());
+            visits
+                .borrow_mut()
+                .pop_front()
+                .expect("unerwarteter Besuch")
+        };
+        let trial = !visits.borrow().is_empty();
         let registry = Registry::default();
         let mut emit = |e| events.push(e);
         let agent = |_: Autonomy| Box::new(worker.clone()) as Box<dyn Agent>;
@@ -276,6 +299,7 @@ impl Site {
                 },
                 budget: &budget,
                 today: &|| NaiveDate::from_ymd_opt(2026, 12, 22).unwrap(),
+                show: if trial { Some(&show) } else { None },
                 cancel: &cancel,
             },
             &mut emit,
@@ -541,7 +565,7 @@ fn endkontrolle_meldet_was_fremde_und_andere_konten_erreichen() {
     );
     git(site.root(), &["add", "-A"]);
     git(site.root(), &["commit", "-qm", "mit Lücken"]);
-    let found = site.with(|_, crew| crew.inspect()).unwrap().problems;
+    let found = site.with(|j, crew| crew.inspect(j)).unwrap().problems;
     let find = |name: &str| found.iter().find(|p| p.check.name.contains(name)).unwrap();
     let strangers = find("ohne Anmeldung");
     assert!(strangers.blocking);
@@ -586,17 +610,17 @@ fn schwachstellen_nur_mit_verfuegbarer_korrektur() {
         fixed: fixed.map(Into::into),
     };
     site.holes = vec![hole(None)];
-    let clean = site.with(|_, crew| crew.inspect()).unwrap();
+    let clean = site.with(|j, crew| crew.inspect(j)).unwrap();
     assert_eq!(clean, Inspection::default());
     site.holes = vec![hole(Some("1.0.1"))];
-    let found = site.with(|_, crew| crew.inspect()).unwrap().problems;
+    let found = site.with(|j, crew| crew.inspect(j)).unwrap().problems;
     assert!(!found[0].blocking);
     assert!(found[0].check.excerpt.as_ref().unwrap().contains("1.0.1"));
 
     // Ohne Netz und bei fremden Formaten bleibt sichtbar, was offen ist.
     site.offline = true;
     fs::write(site.root().join("mix.lock"), "%{}").unwrap();
-    let found = site.with(|_, crew| crew.inspect()).unwrap();
+    let found = site.with(|j, crew| crew.inspect(j)).unwrap();
     assert!(found.problems.is_empty());
     assert_eq!(found.unchecked, ["mix.lock", "package-lock.json"]);
 }
@@ -649,4 +673,190 @@ fn vorbereiten_legt_repository_an_und_meidet_fremde() {
     let sub = dir.path().join("unter");
     fs::create_dir(&sub).unwrap();
     assert!(prepare(&sub).unwrap_err().contains("anderen Projekt"));
+}
+
+fn steps(text: &str) -> Route {
+    Route {
+        feature: "Zählen".into(),
+        steps: vec![
+            Step::Click { on: "Plus".into() },
+            Step::Expect { text: text.into() },
+        ],
+    }
+}
+
+fn tried(route: Route, kind: Option<FailureKind>) -> Tried {
+    Tried {
+        failure: kind.map(|kind| Failure {
+            step: 2,
+            kind,
+            what: "1".into(),
+            detail: "not visible".into(),
+        }),
+        route,
+        before: Some("a-vorher.png".into()),
+        after: Some("a-nachher.png".into()),
+    }
+}
+
+fn saw(tried: Vec<Tried>) -> Visit {
+    Visit {
+        tried,
+        ..Visit::default()
+    }
+}
+
+/// Fertig gebaut, steht vor der Endkontrolle.
+fn checked_site() -> Site {
+    let mut site = Site::new();
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live);
+    site
+}
+
+fn route_prompts(site: &Site) -> usize {
+    let prompts = site.worker.prompts.borrow();
+    prompts
+        .iter()
+        .filter(|p| p.contains("uses every feature once"))
+        .count()
+}
+
+const ROUTE: &str = r#"{"routes":[{"feature":1,"steps":[
+    {"do":"click","on":"Plus"},{"do":"expect","text":"1"}]}]}"#;
+
+#[test]
+fn fuehrt_jede_funktion_vor_und_fragt_nur_bei_neuem_code() {
+    let mut site = checked_site();
+    *site.worker.routes.borrow_mut() = ROUTE.into();
+    let good = || saw(vec![tried(steps("1"), None)]);
+    site.visits = RefCell::new([Visit::default(), good()].into());
+    let found = site.with(|j, crew| crew.inspect(j)).unwrap();
+    assert_eq!(found.problems, []);
+    let report = found.trial.unwrap();
+    assert_eq!(report.features[0].feature, "Zählen");
+    assert_eq!(report.features[0].route, Some(steps("1")));
+    assert_eq!(route_prompts(&site), 1);
+    let result = site.root().join(".devwerft/probelauf/ergebnis.json");
+    assert!(result.is_file());
+    assert_eq!(git(site.root(), &["status", "--porcelain"]), "");
+
+    // Bei der Pflege läuft derselbe Weg ohne Modell. Auch ein Fehlschlag
+    // kostet ohne neuen Code keine Frage.
+    site.journey.trial = Some(report);
+    let bad = saw(vec![tried(steps("1"), Some(FailureKind::NotShown))]);
+    site.visits = RefCell::new([bad].into());
+    let found = site.with(|j, crew| crew.inspect(j)).unwrap();
+    assert_eq!(route_prompts(&site), 1);
+    assert_eq!(site.looked.borrow().last().unwrap(), &[steps("1")]);
+    assert!(!found.problems[0].blocking);
+    assert_eq!(
+        found.problems[0].check.name,
+        "„Zählen“ klappt im Browser nicht"
+    );
+
+    // Wer selbst darum bittet, bekommt eine neue Antwort.
+    site.journey.trial = found.trial;
+    assert!(site.journey.show_again());
+    let bad = saw(vec![tried(steps("1"), Some(FailureKind::NotShown))]);
+    site.visits = RefCell::new([bad].into());
+    site.with(|j, crew| crew.inspect(j)).unwrap();
+    assert_eq!(route_prompts(&site), 2);
+}
+
+#[test]
+fn ein_falscher_klickweg_wird_einmal_berichtigt() {
+    let mut site = checked_site();
+    let mut report = devwerft_core::trial::Report::default();
+    report.features.push(devwerft_core::trial::Shown {
+        feature: "Zählen".into(),
+        route: Some(steps("eins")),
+        ..Default::default()
+    });
+    site.journey.trial = Some(report);
+    // Beim letzten Mal fehlte der Browser, also darf wieder gefragt werden.
+    site.journey.trial.as_mut().unwrap().unseen = Some(Unseen::NoBrowser);
+    *site.worker.routes.borrow_mut() = ROUTE.into();
+    site.visits = RefCell::new(
+        [
+            saw(vec![tried(steps("eins"), Some(FailureKind::NotShown))]),
+            saw(vec![tried(steps("1"), None)]),
+        ]
+        .into(),
+    );
+    let found = site.with(|j, crew| crew.inspect(j)).unwrap();
+    assert_eq!(found.problems, []);
+    assert_eq!(found.trial.unwrap().features[0].route, Some(steps("1")));
+    assert!(
+        site.worker
+            .prompts
+            .borrow()
+            .last()
+            .unwrap()
+            .contains("just failed")
+    );
+
+    // Beweist auch der neue Weg nichts, gilt die Funktion als nicht vorgeführt.
+    site.visits = RefCell::new(
+        [
+            Visit::default(),
+            saw(vec![tried(steps("1"), Some(FailureKind::ProvesNothing))]),
+        ]
+        .into(),
+    );
+    site.journey.trial = None;
+    let found = site.with(|j, crew| crew.inspect(j)).unwrap();
+    assert_eq!(found.problems, []);
+    assert_eq!(found.trial.unwrap().features[0].route, None);
+
+    // Unlesbare Antworten halten ein fertiges Produkt nicht auf.
+    *site.worker.routes.borrow_mut() = "Klar!".into();
+    site.visits = RefCell::new([Visit::default()].into());
+    let found = site.with(|j, crew| crew.inspect(j)).unwrap();
+    assert_eq!(found.problems, []);
+}
+
+#[test]
+fn eine_leere_seite_wird_nicht_fertig() {
+    let mut site = Site::new();
+    let blank = || Visit {
+        faults: vec![Fault {
+            kind: FaultKind::Blank,
+            detail: "stays empty".into(),
+        }],
+        ..Visit::default()
+    };
+    site.visits = RefCell::new((0..=MAX_ATTEMPTS).map(|_| blank()).collect());
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Check);
+    assert!(!site.journey.released);
+    assert!(
+        matches!(&site.journey.status, Status::NeedsYou { need: Need::Problem { message } }
+            if message == "Die Seite bleibt leer"),
+        "{:?}",
+        site.journey.status
+    );
+    let trial = site.journey.trial.as_ref().unwrap();
+    assert_eq!(trial.faults[0].kind, FaultKind::Blank);
+    assert_eq!(route_prompts(&site), 0, "erst muss etwas zu sehen sein");
+    let prompts = site.worker.prompts.borrow();
+    assert!(prompts.iter().any(|p| p.contains("stays empty")));
+}
+
+#[test]
+fn ohne_browser_wird_es_fertig_aber_offen_gesagt() {
+    let mut site = checked_site();
+    site.visits = RefCell::new(
+        [Visit {
+            unseen: Some(Unseen::NoBrowser),
+            ..Visit::default()
+        }]
+        .into(),
+    );
+    assert!(site.journey.show_again());
+    assert!(!site.journey.show_again());
+    site.drive(20);
+    assert_eq!(site.journey.stage, Stage::Live);
+    let trial = site.journey.trial.unwrap();
+    assert_eq!(trial.unseen, Some(Unseen::NoBrowser));
 }

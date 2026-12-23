@@ -12,7 +12,7 @@ use devwerft_core::inbox::{Item, sources};
 use devwerft_core::models::local::{
     Config, LocalError, LocalModels, Outcome, Overview, Phase, SetupEvent, SetupRequest,
 };
-use devwerft_core::models::{CheckEvent, CheckStep, Grade, ModelStore, StepKind};
+use devwerft_core::models::{CheckEvent, CheckStep, Grade, ModelError, ModelStore, StepKind};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
@@ -21,7 +21,7 @@ use super::blocking;
 use super::forge::Keyring;
 use super::history::now;
 use super::inbox;
-use super::models::{ModelChecks, models_file};
+use super::models::{ModelChecks, look, models_file};
 
 pub struct LocalSetup {
     models: LocalModels,
@@ -236,13 +236,27 @@ pub fn local_models_setup(
         }
         let guard = Guard(app.clone());
         let setup = guard.0.state::<LocalSetup>();
+        let store = ModelStore::new(&file, &Keyring);
         let result = setup.models.setup(
             &request,
-            &ModelStore::new(&file, &Keyring),
+            &store,
             &UreqClient::default(),
             &stop,
             &mut |event| setup.update(|status| status.note(event)),
         );
+        if let Ok(outcome) = &result
+            && outcome.assigned
+        {
+            // Bilder sind eine Zugabe: Das Ergebnis steht schon.
+            let seen = store
+                .key(&outcome.profile)
+                .and_then(|key| look(&store, &outcome.profile, &key, &stop));
+            if let Err(err) = seen
+                && err != ModelError::Stopped
+            {
+                fault("Bilder nicht geprüft", err);
+            }
+        }
         setup.update(|status| status.finish(result));
         let name = setup.models.name(&request.model);
         if let Some(item) = setup.status().and_then(|s| news(&s, &name, now())) {

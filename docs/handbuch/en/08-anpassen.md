@@ -6,6 +6,8 @@ DEVwerft works without these settings. Here you get more out of it.
 
 **Setup** shows which agents are ready. You also set the language, light or dark appearance, the default agent and the folder for new projects.
 
+Each version is marked “tested” or “untested”. DEVwerft regularly tests how it works together with the agents. But agents are released so often that your version may already be newer than the last test. So “untested” is not an error, and the agent starts as always. If something doesn't work, first look for a DEVwerft update. Tests run on Linux.
+
 ## Skills
 
 **Skills** are abilities an agent uses while working, for example for a programming language or for security. Search, read the description and install with one click, for all projects or only the current one.
@@ -54,6 +56,7 @@ The check sends fixed sample text to your server and finds out whether agents ca
 - **Context:** How much text the model really reads at once. Many servers cut long texts without saying so. At least 64,000 tokens are recommended, and below 32,000 agents hardly manage.
 - **Tools:** Whether the model calls tools correctly several times in a row.
 - **Reply in parts and speed:** Whether the server answers continuously and how fast.
+- **Images:** Whether the model understands images. A text-only model is still useful, it just cannot look at screenshots.
 
 If something does not work, the next step is shown beside it, for Ollama for example the right setting. If the context is large enough, DEVwerft sets it for every agent, together with the time limit. If you change the address or the model, check again. The same goes for changes on the server.
 

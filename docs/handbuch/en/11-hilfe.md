@@ -13,6 +13,7 @@ The reason is shown below the agent. Usually Node.js is missing or older than ve
 
 - Open the agent once in a terminal and sign in there.
 - Your quota with the provider may be used up. “My product” then continues by itself, sessions you start again later.
+- If the version under **Setup** is marked “untested”, look for a DEVwerft update. The agent may be newer than DEVwerft knows.
 
 ## The model on my computer does not download or start
 

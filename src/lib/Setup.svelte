@@ -12,8 +12,10 @@
   import { prefs, type DefaultAutonomy } from "#lib/prefs.svelte";
   import {
     HOOKS_KEY,
+    compatHint,
     hooksConsent,
     readinessLabel,
+    versionLabel,
     type HarnessInfo,
     type HarnessKind,
     type Readiness,
@@ -98,7 +100,8 @@
       <div class="row">
         <div class="info">
           <span class="name">{h.label}</span>
-          <span class="ui-muted small">{h.installed ? (h.version ?? t("setup.installed")) : t("setup.notInstalled")}</span>
+          <span class="ui-muted small">{versionLabel(h)}</span>
+          {#if compatHint(h)}<span class="ui-muted small">{compatHint(h)}</span>{/if}
         </div>
         {#if h.installed}
           <span

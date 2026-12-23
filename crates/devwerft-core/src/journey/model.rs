@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::picture::ProductPicture;
 use crate::harness::HarnessKind;
+use crate::trial::Report;
 
 const MAX_LOG: usize = 200;
 const MAX_SAVEPOINTS: usize = 50;
@@ -204,6 +205,9 @@ pub struct Journey {
     /// Offene Punkte, die der Agent nicht beheben konnte.
     #[serde(default)]
     pub known: Vec<String>,
+    /// Der letzte Probelauf im Browser (ADR-0063).
+    #[serde(default)]
+    pub trial: Option<Report>,
     #[serde(default)]
     pub last_care: i64,
     /// Neuester Eintrag zuerst.
@@ -238,6 +242,7 @@ impl Journey {
             polished: false,
             released: false,
             known: Vec::new(),
+            trial: None,
             last_care: 0,
             log: Vec::new(),
             savepoints: Vec::new(),
@@ -315,6 +320,21 @@ impl Journey {
         self.failures = 0;
         self.repairs = 0;
         self.waits = 0;
+    }
+
+    /// Das fertige Produkt noch einmal prüfen und vorführen. `false`, wenn es
+    /// noch nicht so weit ist.
+    pub fn show_again(&mut self) -> bool {
+        let ready = self.stage == Stage::Live && self.status == Status::Idle;
+        if ready {
+            self.stage = Stage::Check;
+            // Wer selbst darum bittet, bekommt auch offene Klickwege neu.
+            if let Some(trial) = &mut self.trial {
+                trial.commit.clear();
+            }
+            self.resume();
+        }
+        ready
     }
 
     /// Worum es insgesamt geht, für jeden Auftrag an den Agenten.

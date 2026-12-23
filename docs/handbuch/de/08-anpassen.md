@@ -6,6 +6,8 @@ DEVwerft funktioniert ohne diese Einstellungen. Hier holst du mehr heraus.
 
 Unter **Einrichtung** siehst du, welche Agenten bereit sind. Außerdem stellst du Sprache, helles oder dunkles Erscheinungsbild, den Standard-Agenten und den Ordner für neue Projekte ein.
 
+Neben jeder Version steht „geprüft“ oder „ungeprüft“. DEVwerft testet seine Zusammenarbeit mit den Agenten regelmäßig. Agenten erscheinen aber so oft neu, dass deine Version schon neuer sein kann als die letzte Prüfung. Steht dort „ungeprüft“, ist das deshalb kein Fehler, und der Agent startet wie immer. Klappt etwas nicht, sieh zuerst nach einem Update von DEVwerft. Geprüft wird unter Linux.
+
 ## Skills
 
 **Skills** sind Fähigkeiten, die ein Agent bei der Arbeit nutzt, etwa für eine Programmiersprache oder für Sicherheit. Suche, lies die Beschreibung und installiere mit einem Klick, für alle Projekte oder nur für das aktuelle.
@@ -54,6 +56,7 @@ Die Prüfung schickt festen Beispieltext an deinen Server und stellt fest, ob Ag
 - **Kontext:** Wie viel Text das Modell wirklich auf einmal liest. Viele Server kürzen zu lange Texte, ohne es zu melden. Empfohlen sind mindestens 64.000 Tokens, unter 32.000 kommen Agenten kaum zurecht.
 - **Werkzeuge:** Ob das Modell Werkzeuge mehrmals hintereinander richtig aufruft.
 - **Antwort in Teilen und Tempo:** Ob der Server laufend antwortet und wie schnell.
+- **Bilder:** Ob das Modell Bilder versteht. Ein reines Textmodell ist trotzdem brauchbar, nur Bildschirmfotos kann es nicht ansehen.
 
 Klappt etwas nicht, steht der nächste Schritt daneben, bei Ollama zum Beispiel die passende Einstellung. Reicht der Kontext, stellt DEVwerft ihn zusammen mit dem Zeitlimit für jeden Agenten passend ein. Änderst du Adresse oder Modell, prüfe erneut. Dasselbe gilt, wenn du am Server etwas umstellst.
 

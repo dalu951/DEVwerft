@@ -9,6 +9,12 @@ export default defineMessages({
     "setup.searching": "Suche Agenten …",
     "setup.installed": "installiert",
     "setup.notInstalled": "nicht installiert",
+    "setup.compat.checked": "geprüft",
+    "setup.compat.unchecked": "ungeprüft",
+    "setup.compat.uncheckedHint":
+      "DEVwerft ist mit dieser Version von {name} noch nicht geprüft. Meist läuft alles wie gewohnt. Hakt etwas, sieh nach einem Update von DEVwerft.",
+    "setup.compat.outdatedHint":
+      "Diese Version von {name} ist älter als alle, mit denen DEVwerft geprüft ist. Am besten erneuerst du {name}.",
     "setup.setupNow": "Jetzt einrichten",
     "setup.settingUp": "Richte ein …",
     "setup.optional": "Optional",
@@ -60,6 +66,12 @@ export default defineMessages({
     "setup.searching": "Looking for agents …",
     "setup.installed": "installed",
     "setup.notInstalled": "not installed",
+    "setup.compat.checked": "tested",
+    "setup.compat.unchecked": "untested",
+    "setup.compat.uncheckedHint":
+      "DEVwerft has not been tested with this version of {name} yet. Usually everything works as before. If something gets stuck, look for a DEVwerft update.",
+    "setup.compat.outdatedHint":
+      "This version of {name} is older than all versions DEVwerft was tested with. It is best to update {name}.",
     "setup.setupNow": "Set up now",
     "setup.settingUp": "Setting up …",
     "setup.optional": "Optional",
