@@ -9,7 +9,7 @@ use common::FakeHttp;
 use devwerft_core::forge::{ForgeError, Method, SecretStore};
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::models::{
-    ApiKind, ModelCheck, ModelError, ModelStore, NewProfile, probe, usage,
+    ApiKind, HarnessEnv, ModelCheck, ModelError, ModelStore, NewProfile, probe, usage,
 };
 
 #[derive(Default)]
@@ -280,4 +280,20 @@ fn probe_gilt_bis_sich_das_modell_aendert() {
     assert_eq!(store.save_profile(&edit, None).unwrap().check, None);
     // Eine Probe, die noch für das alte Modell lief, zählt nicht mehr.
     assert!(!store.save_check(&saved, result).unwrap());
+}
+
+#[test]
+fn auskunft_zum_modell_braucht_keinen_schluessel() {
+    let dir = tempfile::tempdir().unwrap();
+    let secrets = MemorySecrets::default();
+    let store = ModelStore::new(&dir.path().join("m.json"), &secrets);
+    let claude = HarnessKind::Claude;
+    assert_eq!(store.outline(claude).unwrap(), HarnessEnv::default());
+    let saved = store
+        .save_profile(&form("Xeon", ApiKind::Anthropic), Some("geheim"))
+        .unwrap();
+    store.use_for(claude, Some(&saved.id)).unwrap();
+    let env = store.outline(claude).unwrap();
+    assert_eq!(env.get("ANTHROPIC_MODEL"), Some(saved.model.as_str()));
+    assert!(!env.set.iter().any(|(_, value)| value == "geheim"));
 }

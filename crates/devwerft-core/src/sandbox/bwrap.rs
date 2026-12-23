@@ -72,6 +72,9 @@ pub(super) fn arguments(policy: &Policy, links: &[(PathBuf, PathBuf)]) -> Vec<Os
     for path in &policy.protect {
         mounts.push(Mount::Bind(path.clone(), Access::Read));
     }
+    for path in &policy.scratch {
+        mounts.push(Mount::Empty(path.clone()));
+    }
     for path in policy.hide.iter().chain(&policy.veil) {
         mounts.push(Mount::Hidden(path.clone()));
     }
@@ -128,6 +131,7 @@ mod tests {
             ]),
             protect: vec!["/home/u/go/proj/.git/hooks".into()],
             hide: vec!["/home/u/go/geheim".into()],
+            scratch: vec![],
             veil: None,
         };
         let args = text(&policy);
@@ -154,6 +158,7 @@ mod tests {
             grants: BTreeMap::new(),
             protect: vec![],
             hide: vec![],
+            scratch: vec![],
             veil: None,
         };
         let args = text(&policy);

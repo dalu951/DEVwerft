@@ -125,6 +125,7 @@ pub fn run() {
             attachments::attachments_preview,
             attachments::attachments_images,
             sessions::session_start,
+            sessions::session_command_access,
             sessions::session_stop,
             parallel::parallel_list,
             parallel::parallel_create,

@@ -159,6 +159,7 @@ impl Stage {
             workdir: self.path(),
             harness: None,
             read_only: false,
+            fenced: false,
             reads: &[],
         })
         .unwrap()
