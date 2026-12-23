@@ -1,3 +1,4 @@
+import { mergeHidden, type Hidden } from "#lib/foreign";
 import { t } from "#lib/i18n/index.svelte";
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/flow
 import { Channel, invoke } from "@tauri-apps/api/core";
@@ -13,6 +14,8 @@ export interface LinkedIssue {
   title: string;
   url: string;
   labels: string[];
+  /** Beschreibung vom Dienst. In Aufträge kommt sie nur bereinigt (ADR-0046). */
+  body?: string;
 }
 
 export interface FlowRequest {
@@ -32,6 +35,14 @@ export interface FlowRequest {
 /** Branch-Vorschau für ein verknüpftes Issue (wie im Rust-Kern). */
 export function issueLabel(issue: LinkedIssue): string {
   return `#${issue.number}: ${issue.title}`;
+}
+
+/**
+ * Das Ziel für Forschung und Ablauf: nur Worte des Nutzers. Der Titel eines
+ * Issues ist fremder Text und geht allein über `issue` (ADR-0046).
+ */
+export function ownGoal(goal: string, issue: LinkedIssue | null, task: string | null = null): string {
+  return task || issue ? "" : goal;
 }
 
 /** Spiegel von devwerft_core::roadmap::NextTask */
@@ -55,6 +66,7 @@ export type FlowEvent =
   | { kind: "retry"; phase: Phase; round: number; reason: string }
   | { kind: "check"; phase: Phase; name: string; outcome: CheckOutcome }
   | { kind: "plan"; text: string }
+  | { kind: "hidden"; items: Hidden[] }
   | {
       kind: "finished";
       success: boolean;
@@ -168,6 +180,7 @@ export interface Replayed {
   view: FlowView;
   plan: string | null;
   result: FlowResult | null;
+  hidden: Hidden[];
 }
 
 /**
@@ -178,8 +191,10 @@ export function replay(events: FlowEvent[], toolLabel: (name: string) => string,
   const view = emptyView();
   let plan: string | null = null;
   let result: FlowResult | null = null;
+  let hidden: Hidden[] = [];
   for (const event of events) {
     if (event.kind === "plan") plan = event.text;
+    else if (event.kind === "hidden") hidden = mergeHidden(hidden, event.items);
     else if (event.kind === "finished") {
       const { kind: _, ...rest } = event;
       result = rest;
@@ -195,5 +210,5 @@ export function replay(events: FlowEvent[], toolLabel: (name: string) => string,
       }
     }
   }
-  return { view, plan, result };
+  return { view, plan, result, hidden };
 }

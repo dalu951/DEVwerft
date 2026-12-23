@@ -349,7 +349,7 @@ fn check(app: &AppHandle, watch: &CiWatch, path: &str, manual_fix: bool) -> CiRe
         report.failures.push(FailedCheck {
             name: "CI".into(),
             url: report.status.as_ref().and_then(|s| s.url.clone()),
-            excerpt: None,
+            ..Default::default()
         });
     }
 

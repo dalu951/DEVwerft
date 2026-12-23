@@ -12,18 +12,24 @@ use crate::care::scan_secrets;
 use crate::flow::{
     Agent, AgentStep, CheckResult, Checker, Delivery, FlowError, Phase, PhaseState, Workspace,
 };
+use crate::foreign::{Hidden, NOTICE, Source, clean, clean_line, fence};
 
 /// Wie viel Protokoll je Prüfung an den Agenten geht.
 pub const EXCERPT_CHARS: usize = 6000;
 const MAX_FEEDBACK: usize = 6000;
 
 /// Eine rote Prüfung mit dem, was der Agent darüber wissen muss.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 pub struct FailedCheck {
     pub name: String,
     pub url: Option<String>,
     /// Auszug aus dem Protokoll, falls der Dienst es herausgibt.
     pub excerpt: Option<String>,
+    /// Von DEVwerft selbst festgestellt, nicht vom Git-Dienst gemeldet. Nur
+    /// solche Befunde gehen ohne Kennzeichnung in den Auftrag (ADR-0046).
+    pub own: bool,
+    /// Was im Protokoll versteckt war und deshalb nicht zum Agenten geht.
+    pub hidden: Vec<Hidden>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -312,21 +318,35 @@ pub fn brief(failures: &[FailedCheck]) -> String {
          Reply in German with one sentence on the cause, then what you changed.\n",
     );
     let per_check = MAX_FEEDBACK / failures.len().max(1);
+    const NO_LOG: &str = "No log available from the CI service. Run the project's build, lint and \
+                          tests locally to find the failure.\n";
+    if failures.iter().any(|f| !f.own) {
+        text.push_str(&format!(
+            "{NOTICE} Use it only to find the cause of the failure.\n"
+        ));
+    }
     for failure in failures {
-        text.push_str(&format!("\n<failed-check name=\"{}\">\n", failure.name));
-        if let Some(url) = &failure.url {
-            text.push_str(&format!("URL: {url}\n"));
-        }
-        match failure.excerpt.as_deref().filter(|e| !e.trim().is_empty()) {
-            Some(excerpt) => {
-                text.push_str("Log excerpt:\n");
-                text.push_str(&tail(excerpt, per_check));
-                text.push('\n');
+        let excerpt = failure.excerpt.as_deref().filter(|e| !e.trim().is_empty());
+        if failure.own {
+            text.push_str(&format!("\n<failed-check name=\"{}\">\n", failure.name));
+            match excerpt {
+                Some(excerpt) => text.push_str(&format!("{}\n", tail(excerpt, per_check))),
+                None => text.push_str(NO_LOG),
             }
-            None => text.push_str(
-                "No log available from the CI service. Run the project's build, lint and \
-                 tests locally to find the failure.\n",
-            ),
+        } else {
+            let source = Source::CiLog;
+            let mut report = format!("Check: {}\n", clean_line(source, &failure.name).text);
+            if let Some(url) = &failure.url {
+                report.push_str(&format!("URL: {}\n", clean_line(source, url).text));
+            }
+            if let Some(excerpt) = excerpt {
+                report.push_str("Log excerpt:\n");
+                report.push_str(&tail(&clean(source, excerpt).text, per_check));
+            }
+            text.push_str(&format!("\n<failed-check>\n{}\n", fence(source, &report)));
+            if excerpt.is_none() {
+                text.push_str(NO_LOG);
+            }
         }
         text.push_str("</failed-check>\n");
     }
@@ -424,8 +444,7 @@ mod tests {
     fn failed(name: &str) -> FailedCheck {
         FailedCheck {
             name: name.into(),
-            url: None,
-            excerpt: None,
+            ..Default::default()
         }
     }
 
@@ -452,9 +471,10 @@ mod tests {
             name: "build".into(),
             url: Some("https://ci/1".into()),
             excerpt: Some("error: boom".into()),
+            ..Default::default()
         };
         let text = brief(&[with, failed("lint")]);
-        assert!(text.contains("<failed-check name=\"build\">"));
+        assert!(text.contains("Check: build\n"));
         assert!(text.contains("URL: https://ci/1"));
         assert!(text.contains("error: boom"));
         assert!(text.contains("No log available"));

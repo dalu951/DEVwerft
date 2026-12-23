@@ -18,6 +18,7 @@ pub use watch::{Candidate, candidates};
 use serde::{Deserialize, Serialize};
 
 use crate::flow::{Agent, AgentStep, FlowError, Phase};
+use crate::foreign::Hidden;
 use crate::forge::PullRequest;
 use crate::harness::HarnessKind;
 
@@ -78,6 +79,9 @@ pub struct Review {
     /// Der Diff war zu groß und wurde gekürzt.
     #[serde(default)]
     pub truncated: bool,
+    /// Was im PR versteckt war und deshalb nicht zum Agenten ging (ADR-0046).
+    #[serde(default)]
+    pub hidden: Vec<Hidden>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -120,6 +124,7 @@ pub fn review_diff(
         reviewed_at: now,
         posted: false,
         truncated: diff.truncated,
+        hidden: Vec::new(),
     };
     if diff.diff.trim().is_empty() {
         return Ok(Review {
@@ -127,9 +132,10 @@ pub fn review_diff(
             ..base
         });
     }
+    let (prompt, hidden) = review_prompt(pr, diff);
     let step = AgentStep {
         phase: Phase::Review,
-        prompt: review_prompt(pr, diff),
+        prompt,
         read_only: true,
     };
     let reply = agent.run(&step, activity)?;
@@ -141,8 +147,14 @@ pub fn review_diff(
         }));
     }
     let parsed = parse_reply(&reply.summary);
+    // Was der Agent nicht sehen konnte, darf er nicht freigeben.
+    let verdict = match parsed.verdict {
+        Verdict::Approve if !hidden.is_empty() => Verdict::Comment,
+        verdict => verdict,
+    };
     Ok(Review {
-        verdict: parsed.verdict,
+        verdict,
+        hidden,
         summary: parsed.summary,
         findings: parsed.findings,
         ..base

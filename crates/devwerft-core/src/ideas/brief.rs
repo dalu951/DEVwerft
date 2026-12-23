@@ -4,6 +4,7 @@ use std::path::Path;
 
 use super::book::{IdeaBook, IdeaStatus, MAX_PER_RUN};
 use super::trigger::Trigger;
+use crate::foreign::{NOTICE_DE, Source, clean_line, fence};
 use crate::roadmap::{Roadmap, TaskStatus, next_tasks, store};
 
 /// Was der Agent über das Projekt mitbekommt. Den Rest liest er selbst.
@@ -91,10 +92,16 @@ pub fn brief(ctx: &BriefContext) -> String {
         out.push_str(&format!("Anlass: {}.\n", trigger.label()));
     }
     if !ctx.commits.is_empty() {
-        out.push_str("\nLetzte Änderungen (neueste zuerst):\n");
-        for c in &ctx.commits {
-            out.push_str(&format!("- {c}\n"));
-        }
+        let source = Source::Commits;
+        let list: Vec<String> = ctx
+            .commits
+            .iter()
+            .map(|c| format!("- {}", clean_line(source, c).text))
+            .collect();
+        out.push_str(&format!(
+            "\nLetzte Änderungen (neueste zuerst). {NOTICE_DE}\n{}\n",
+            fence(source, &list.join("\n"))
+        ));
     }
     if !ctx.goals.is_empty() {
         out.push_str("\nZiele des Projekts:\n");
