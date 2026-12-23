@@ -14,6 +14,10 @@ Unter dem Agenten steht der Grund. Meist fehlt Node.js oder ist älter als Versi
 - Öffne den Agenten einmal im Terminal und melde dich dort an.
 - Vielleicht ist dein Kontingent beim Anbieter aufgebraucht. In „Mein Produkt“ geht es dann von selbst weiter, in Sitzungen startest du später neu.
 
+## Mein eigenes Modell vergisst alles oder macht Unsinn
+
+Meist ist der Kontext des Servers zu klein. Klicke unter **Modelle** auf „Modell prüfen“. DEVwerft nennt dir die passende Einstellung.
+
 ## „Mein Produkt“ kommt nicht weiter
 
 - Gib unter „Hast du einen Tipp?“ einen einfachen Hinweis, zum Beispiel was reicht oder was wegfallen darf.

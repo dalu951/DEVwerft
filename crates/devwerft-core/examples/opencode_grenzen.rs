@@ -147,6 +147,7 @@ mod unix {
             base_url: format!("http://127.0.0.1:{port}/v1"),
             model: "test".into(),
             subscription: true,
+            check: None,
         };
         let mut env = harness_env(HarnessKind::OpenCode, &profile, "k").unwrap();
         for (name, value) in [

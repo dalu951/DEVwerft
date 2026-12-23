@@ -18,7 +18,7 @@ Den App-Ordner findest du hier:
 
 ## Wohin DEVwerft Verbindungen aufbaut
 
-- **Dein Agent und sein Modell:** Der Agent schickt deine Aufträge und die Teile des Projekts, die er liest, an seinen Anbieter. Dafür gelten dessen Regeln. Mit einem eigenen Modell bleibt alles auf dem Server, den du einträgst.
+- **Dein Agent und sein Modell:** Der Agent schickt deine Aufträge und die Teile des Projekts, die er liest, an seinen Anbieter. Dafür gelten dessen Regeln. Mit einem eigenen Modell bleibt alles auf dem Server, den du einträgst. „Modell prüfen“ schickt nur festen Beispieltext dorthin.
 - **Einrichtung und Bausteine:** Beim Einrichten der Agenten und beim Bauen werden Pakete aus öffentlichen Verzeichnissen geladen, zum Beispiel von npm.
 - **Git-Dienste:** Nur die, die du verbindest. Spiegel übertragen deine Commits dorthin, sobald du sie einschaltest.
 - **Netlify oder dein Webspace:** Nur, wenn du dein Produkt veröffentlichst. Übertragen werden die fertigen Dateien der Seite, die danach jeder mit der Adresse sehen kann.

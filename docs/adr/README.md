@@ -72,3 +72,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0053 | [Fremdenblick vor dem Veröffentlichen](0053-fremdenblick.md) |
 | 0054 | [Windows-Signierung für ein Open-Source-Projekt aus der EU](0054-windows-signierung.md) |
 | 0055 | [Fehlerbericht ohne Telemetrie](0055-fehlerbericht-ohne-telemetrie.md) |
+| 0057 | [Eigene Modelle vor dem Einsatz prüfen](0057-eigene-modelle-pruefen.md) |
