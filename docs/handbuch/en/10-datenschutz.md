@@ -7,6 +7,7 @@ DEVwerft has no server of its own, no account and no telemetry. Your projects an
 - **Your projects** are in the folders you chose.
 - **Credentials** such as tokens and keys are kept only in your operating system's keychain.
 - **Settings, history and usage** are in the app folder `dev.devwerft.app`.
+- **Backups** of your projects are kept there too, until you choose another folder under **Backup**.
 
 You find the app folder here:
 
@@ -18,7 +19,7 @@ You find the app folder here:
 
 - **Your agent and its model:** The agent sends your tasks and the parts of the project it reads to its provider. The provider's rules apply. With your own model, everything stays on the server you enter.
 - **Setup and building blocks:** Setting up agents and building loads packages from public registries, for example npm.
-- **Git services:** Only the ones you connect.
+- **Git services:** Only the ones you connect. Mirrors send your commits there once you turn them on.
 - **Netlify or your web space:** Only when you publish your product. The finished files of the page are sent, and anyone with the address can see them afterwards.
 - **osv.dev:** To look for vulnerabilities, the names and versions of the packages used are sent there, never your code. “My product” does this during the check and daily afterwards. Otherwise it only happens when you start the check or turn it on.
 - **GitHub:** Looking for DEVwerft updates. You can turn this off at the bottom left.
@@ -40,4 +41,4 @@ Agents work in isolation. They see your project, the tools for building and thei
 
 ## Remove everything
 
-Uninstall DEVwerft like any other program and delete the app folder. It is best to remove credentials first, in DEVwerft under **Services**, **Models** and **MCP servers**. Your projects stay.
+Uninstall DEVwerft like any other program and delete the app folder. This also removes backups that are still in it. It is best to remove credentials first, in DEVwerft under **Services**, **Models** and **MCP servers**. Your projects stay.

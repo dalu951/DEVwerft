@@ -69,6 +69,13 @@ impl<H: HttpClient> Forge for GitHubLike<'_, H> {
         ))
     }
 
+    fn create_repo(&self, name: &str) -> Result<ForgeRepo, ForgeError> {
+        self.rest.post(
+            "/user/repos",
+            &json!({ "name": name, "private": true, "auto_init": false }),
+        )
+    }
+
     fn list_pull_requests(
         &self,
         repo: &str,

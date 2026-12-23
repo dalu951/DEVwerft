@@ -17,6 +17,12 @@ use super::types::{
 pub trait Forge {
     fn current_user(&self) -> Result<ForgeUser, ForgeError>;
     fn list_repos(&self) -> Result<Vec<ForgeRepo>, ForgeError>;
+
+    /// Legt ein leeres, privates Repository im eigenen Bereich an.
+    fn create_repo(&self, _name: &str) -> Result<ForgeRepo, ForgeError> {
+        Err(ForgeError::Unsupported("Repositories anlegen"))
+    }
+
     fn list_pull_requests(
         &self,
         repo: &str,

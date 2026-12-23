@@ -21,7 +21,7 @@ The reason is shown below the agent. Usually Node.js is missing or older than ve
 
 ## I don't like the result any more
 
-Open **My product** and choose an earlier one under “Saved states”. In other projects, **Git** shows the history of all commits.
+Open **My product** and choose an earlier one under “Saved states”. In other projects, **Git** shows the history of all commits and **Backup** shows earlier versions.
 
 ## Credentials can't be saved on Linux
 

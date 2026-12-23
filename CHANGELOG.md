@@ -20,6 +20,7 @@ Die erste Version von DEVwerft: Du sagst, was du haben möchtest. DEVwerft plant
 - **Roadmap und Ideen:** Planung, die sich mit Git abgleicht, und Vorschläge für nächste Schritte
 - **Design:** Aussehen der gebauten Software wählen und jederzeit wechseln
 - **Repo-Pflege:** Abhängigkeiten, Sicherheit, Branches, Reviews und Releases, auf Wunsch per Autopilot
+- **Sicherung und Spiegel:** Projekte täglich sichern, in einen neuen Ordner wiederherstellen und auf Wunsch zu weiteren Git-Diensten spiegeln
 - **Modelle:** eigene Server anbinden, Agenten vergleichen, Verbrauch und Budget im Blick
 - **Schutz deines Rechners:** Agenten arbeiten abgeschottet und sehen nur das Projekt und ihre Werkzeuge, ohne Einrichtung und ohne Docker
 - **Handbuch:** auf Deutsch und Englisch, direkt in der App

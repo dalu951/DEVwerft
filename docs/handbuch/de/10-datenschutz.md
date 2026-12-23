@@ -7,6 +7,7 @@ DEVwerft hat keinen eigenen Server, kein Konto und keine Telemetrie. Deine Proje
 - **Deine Projekte** liegen in den Ordnern, die du gewählt hast.
 - **Zugangsdaten** wie Tokens und Schlüssel liegen nur im Schlüsselbund deines Betriebssystems.
 - **Einstellungen, Verlauf und Verbrauch** liegen im App-Ordner `dev.devwerft.app`.
+- **Sicherungen** deiner Projekte liegen dort ebenfalls, bis du unter **Sicherung** einen anderen Ordner wählst.
 
 Den App-Ordner findest du hier:
 
@@ -18,7 +19,7 @@ Den App-Ordner findest du hier:
 
 - **Dein Agent und sein Modell:** Der Agent schickt deine Aufträge und die Teile des Projekts, die er liest, an seinen Anbieter. Dafür gelten dessen Regeln. Mit einem eigenen Modell bleibt alles auf dem Server, den du einträgst.
 - **Einrichtung und Bausteine:** Beim Einrichten der Agenten und beim Bauen werden Pakete aus öffentlichen Verzeichnissen geladen, zum Beispiel von npm.
-- **Git-Dienste:** Nur die, die du verbindest.
+- **Git-Dienste:** Nur die, die du verbindest. Spiegel übertragen deine Commits dorthin, sobald du sie einschaltest.
 - **Netlify oder dein Webspace:** Nur, wenn du dein Produkt veröffentlichst. Übertragen werden die fertigen Dateien der Seite, die danach jeder mit der Adresse sehen kann.
 - **osv.dev:** Für die Suche nach Sicherheitslücken gehen Namen und Versionen der verwendeten Pakete dorthin, nie dein Code. „Mein Produkt“ macht das bei der Prüfung und danach täglich, sonst nur, wenn du die Prüfung startest oder einschaltest.
 - **GitHub:** Die Suche nach DEVwerft-Updates. Du kannst sie unten links abschalten.
@@ -40,4 +41,4 @@ Agenten arbeiten abgeschottet. Sie sehen dein Projekt, die Werkzeuge zum Bauen u
 
 ## Alles entfernen
 
-Deinstalliere DEVwerft wie jedes andere Programm und lösche den App-Ordner. Zugangsdaten entfernst du am besten vorher in DEVwerft unter **Dienste**, **Modelle** und **MCP-Server**. Deine Projekte bleiben erhalten.
+Deinstalliere DEVwerft wie jedes andere Programm und lösche den App-Ordner. Damit verschwinden auch Sicherungen, die noch darin liegen. Zugangsdaten entfernst du am besten vorher in DEVwerft unter **Dienste**, **Modelle** und **MCP-Server**. Deine Projekte bleiben erhalten.

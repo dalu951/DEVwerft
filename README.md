@@ -66,6 +66,7 @@ Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anfo
 - **Änderungen prüfen & Terminal:** Abschnittsweises Review von Agenten-Änderungen (Annehmen, Ablehnen mit Rückgängig, Zeilenkommentare als Agent-Rückmeldung) sowie eingebautes Terminal (PTY) mit erkannten Projektaufgaben und Dev-Server-Vorschau.
 - **Dateien & Editor:** CodeMirror-Editor mit Schnellsuche, Suchen & Ersetzen, Markdown-/Bildvorschau und Live-Einstellungen.
 - **Roadmap & Ideen:** Termin- und Prognoseplanung, Bearbeiten mit Rückgängig, Ideen-Suche mit Übernahme in die Roadmap.
+- **Sicherung & Spiegel:** Projekte werden automatisch gesichert, auch noch nicht committete Änderungen. Jeder Stand lässt sich in einen neuen Ordner zurückholen. Auf Wunsch hält DEVwerft Kopien bei weiteren Git-Diensten aktuell und nimmt Projektliste und Einstellungen auf einen neuen Rechner mit.
 - **Wandelbares Design:** Aussehen der gebauten Software per Stil, Farbe und Schrift wählen, live ansehen und jederzeit wechseln oder zurückholen; Lesbarkeit und Dunkelmodus entstehen automatisch, Agenten halten sich an dieselben Design-Variablen.
 - **Git & Git-Dienste:** Status, Diff, Stage, Commit/Amend, Stash, Verwerfen, Branches, Cherry-Pick, Sync/Konflikthilfe sowie GitHub, GitLab, Gitea/Forgejo, Bitbucket (Cloud & Server) und Azure DevOps.
 - **Repo-Pflege:** Branch-Aufräumarbeiten, Abhängigkeiten, CI-/Sicherheits-Wächter, PR-Reviews, Releases und Issue-Triage; auf Wunsch per Autopilot nach Zeitplan im Hintergrund.

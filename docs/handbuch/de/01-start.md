@@ -61,6 +61,6 @@ Du kannst jeden Schritt überspringen. Die Ersteinrichtung startest du unter **E
 
 ## Einfache Ansicht oder alle Werkzeuge
 
-Wer mit einer Idee beginnt, sieht nur die Bereiche, die man dafür braucht: **Mein Produkt**, **Übersicht**, **Design**, **Einrichtung** und dieses Handbuch. Unten links schaltest du mit „Alle Werkzeuge zeigen“ um und mit „Einfache Ansicht“ wieder zurück.
+Wer mit einer Idee beginnt, sieht nur die Bereiche, die man dafür braucht: **Mein Produkt**, **Übersicht**, **Design**, **Sicherung**, **Einrichtung** und dieses Handbuch. Unten links schaltest du mit „Alle Werkzeuge zeigen“ um und mit „Einfache Ansicht“ wieder zurück.
 
 Weiter geht es mit [Mein Produkt](02-mein-produkt.md).

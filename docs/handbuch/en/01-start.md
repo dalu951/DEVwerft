@@ -61,6 +61,6 @@ You can skip any step. You can run the first-run setup again at any time under *
 
 ## Simple view or all tools
 
-If you start with an idea, you only see the areas you need for it: **My product**, **Overview**, **Design**, **Setup** and this handbook. At the bottom left, “Show all tools” switches over and “Simple view” switches back.
+If you start with an idea, you only see the areas you need for it: **My product**, **Overview**, **Design**, **Backup**, **Setup** and this handbook. At the bottom left, “Show all tools” switches over and “Simple view” switches back.
 
 Continue with [My product](02-mein-produkt.md).
