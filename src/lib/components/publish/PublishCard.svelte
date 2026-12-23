@@ -5,6 +5,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { open } from "@tauri-apps/plugin-dialog";
   import Dialog from "#lib/components/Dialog.svelte";
+  import UptimeCard from "#lib/components/publish/UptimeCard.svelte";
   import TargetForm from "#lib/components/publish/TargetForm.svelte";
   import { i18n, t } from "#lib/i18n/index.svelte";
   import { ago } from "#lib/ideas";
@@ -247,6 +248,16 @@
         </button>
         <span class="ui-muted small">{t("publish.promise")}</span>
       </div>
+    {/if}
+
+    {#if !choosing}
+      <UptimeCard
+        {path}
+        ask={view.server}
+        onRepublish={view.online && view.releases.length ? () => prepare(view!.releases[0].commit) : null}
+        busy={working}
+        {onWish}
+      />
     {/if}
 
     {#if view.target && !choosing}

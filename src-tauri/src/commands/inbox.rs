@@ -208,6 +208,11 @@ fn collect(app: &AppHandle, inbox: &Inbox) -> Result<Vec<Item>, String> {
             }
         }
     }
+    // Ist der Stand des Wächters nicht lesbar, sollen die anderen Einträge bleiben.
+    match super::uptime::waiting(app) {
+        Ok(live) => items.extend(live),
+        Err(err) => fault("Wächter für Produkte", err),
+    }
     items.extend(holds(app, inbox));
     Ok(sources::one_cause(items))
 }

@@ -95,6 +95,18 @@ If your product stores data outside the browser, DEVwerft looks at what a strang
 - **Another server of your own:** Open your product with “Take a look” first, so that DEVwerft can check it. For this it creates a test account there and in a database on your computer, with a name that starts with `fremdenblick`.
 - **Limit:** Supabase, your own server and files of the page are checked. For other services, such as PocketBase, DEVwerft tells you that it cannot look. The check is not a guarantee.
 
+### Is it still running?
+
+Once your product is online, DEVwerft checks every 15 minutes whether it can be reached and whether it is really your page that appears. If something is wrong, it shows up under **Waiting for you** and next to your product, together with what helps. Once it is fixed, the message disappears by itself.
+
+- **Only while DEVwerft is running:** If your computer is off, nobody notices an outage. “Check now” checks right away.
+- **Certificate:** If it expires soon or is no longer valid, you find out before browsers warn your visitors.
+- **Domain:** Under “What I watch” you can have DEVwerft ask for the expiry date of the domain too. Some endings, such as `.de`, have no public date.
+- **Not reachable:** “Put the last version back online” transfers it once more after your okay.
+- **Your own server:** After the first start, enter the address of your product and click “Watch address”.
+- **Errors in live use:** Products with accounts count in their database when something crashes: kind, place in the code and address, never what people entered or their accounts. “Have the errors repaired” passes them to your agent as a wish. The message ends as soon as the new version is running on your server.
+- **False alarm:** If your own internet connection is disrupted, that can look like an outage. That is why DEVwerft tries several times before it tells you.
+
 ## Good to know
 
 - Your product is a normal folder on your computer. You find its location under “For the curious”.

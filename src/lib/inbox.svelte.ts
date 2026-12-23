@@ -6,7 +6,7 @@ import { t, type MessageKey } from "#lib/i18n/index.svelte";
 // Posteingang „Wartet auf dich“ (ADR-0062). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/inbox und src-tauri/src/commands/inbox.rs.
 
-export type InboxKind = "question" | "approval" | "ci" | "review" | "done";
+export type InboxKind = "question" | "approval" | "live" | "ci" | "review" | "done";
 export type InboxReason =
   | "agent-asks"
   | "agent-wants-permission"
@@ -23,8 +23,14 @@ export type InboxReason =
   | "failed"
   | "product-ready"
   | "model-ready"
-  | "model-failed";
-export type InboxPlace = "session" | "flow" | "parallel" | "product" | "ci" | "reviews" | "trust" | "budget" | "models";
+  | "model-failed"
+  | "site-down"
+  | "site-elsewhere"
+  | "certificate-invalid"
+  | "certificate-soon"
+  | "domain-soon"
+  | "site-faults";
+export type InboxPlace = "session" | "flow" | "parallel" | "product" | "ci" | "reviews" | "trust" | "budget" | "models" | "live";
 
 export interface InboxItem {
   id: string;
@@ -83,6 +89,7 @@ export const kindLabel = (kind: InboxKind) => t(`inbox.kind.${kind}`);
 export function sectionOf(place: InboxPlace) {
   switch (place) {
     case "product":
+    case "live":
       return "Mein Produkt";
     case "ci":
     case "trust":

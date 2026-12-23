@@ -66,14 +66,14 @@ describe("Posteingang", () => {
   });
 
   it("lässt nur abhaken, wo keine Arbeit stillsteht", () => {
-    const kinds = ["question", "approval", "ci", "review", "done"] as const;
+    const kinds = ["question", "approval", "live", "ci", "review", "done"] as const;
     expect(kinds.filter((kind) => blocks(item({ kind })))).toEqual(["question", "approval"]);
     for (const kind of kinds) expect(kindLabel(kind)).not.toContain("inbox.");
   });
 
   it("hat für jeden Grund einen Satz", () => {
     const reasons = Object.keys(messages.de).filter((k) => k.startsWith("inbox.reason."));
-    expect(reasons).toHaveLength(16);
+    expect(reasons).toHaveLength(22);
     for (const key of reasons) {
       const label = reasonLabel(key.slice(13) as InboxReason);
       expect([tIn("de", key as MessageKey), tIn("en", key as MessageKey)]).toContain(label);
@@ -82,7 +82,7 @@ describe("Posteingang", () => {
   });
 
   it("führt jeden Eintrag in den passenden Bereich", () => {
-    const places: InboxPlace[] = ["session", "flow", "parallel", "product", "ci", "reviews", "trust", "budget", "models"];
+    const places: InboxPlace[] = ["session", "flow", "parallel", "product", "ci", "reviews", "trust", "budget", "models", "live"];
     expect(places.map(sectionOf)).toEqual([
       "Sitzungen",
       "Sitzungen",
@@ -93,6 +93,7 @@ describe("Posteingang", () => {
       "Übersicht",
       "Modelle",
       "Modelle",
+      "Mein Produkt",
     ]);
   });
 
