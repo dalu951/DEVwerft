@@ -25,7 +25,7 @@ pub fn run() {
             autopilot::show_main(app);
         }));
     // Der Updater braucht einen Schlüssel, den nur die Release-Pipeline einträgt.
-    if updates::configured(context.config()) {
+    if updates::enabled(context.config()) {
         builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     }
     builder
@@ -102,6 +102,7 @@ pub fn run() {
             diagnostics::diagnostics_report,
             diagnostics::diagnostics_seen,
             diagnostics::diagnostics_open_issue,
+            diagnostics::diagnostics_report_content,
             diagnostics::diagnostics_ui_error,
             ecc::ecc_status,
             packages::cooldown_get,
@@ -124,6 +125,7 @@ pub fn run() {
             attachments::attachments_preview,
             attachments::attachments_images,
             sessions::session_start,
+            sessions::session_command_access,
             sessions::session_stop,
             parallel::parallel_list,
             parallel::parallel_create,
@@ -400,6 +402,7 @@ pub fn run() {
             journey::journey_resume,
             journey::journey_retry,
             journey::journey_skip,
+            journey::journey_outlook,
             journey::journey_restore,
             journey::journey_remove,
             journey::journey_agents,

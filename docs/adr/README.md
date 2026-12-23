@@ -81,5 +81,8 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0064 | [Bausteine „Daten“ und „Anmeldung“ ohne Cloud-Konto](0064-bausteine-daten-und-anmeldung.md) |
 | 0065 | [Bilder und Dateien an Aufträge anhängen](0065-anhaenge-an-auftraegen.md) |
 | 0066 | [Verlauf durchsuchen, aufräumen und übernehmen](0066-verlauf-durchsuchen-und-aufraeumen.md) |
+| 0067 | [Claude Code mit eigenem Modell führt Befehle hinter der Abschottung aus](0067-claude-code-mit-eigenem-modell.md) |
 | 0068 | [Lokales Modell in einem Schritt einrichten](0068-lokales-modell-in-einem-schritt.md) |
+| 0069 | [Code, Daten und Plan gemeinsam zurücksetzen](0069-code-daten-und-plan-gemeinsam-zuruecksetzen.md) |
 | 0070 | [Nachsteuern, während der Agent arbeitet](0070-nachsteuern-waehrend-der-arbeit.md) |
+| 0072 | [Gebaute Produkte auf Bedienbarkeit messen](0072-bedienbarkeit-messen.md) |

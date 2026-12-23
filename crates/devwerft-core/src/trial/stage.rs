@@ -137,6 +137,7 @@ impl Program {
             workdir: &place,
             harness: None,
             read_only: false,
+            fenced: false,
             reads: &[],
         })
         .map_err(unusable)?;

@@ -10,6 +10,7 @@ mod opencode;
 mod process;
 mod shim;
 mod stream;
+mod unchecked;
 mod versions;
 
 pub use answer::{Answer, AnswerError, control_response};
@@ -25,6 +26,7 @@ pub use stream::{
     Tokens, own_cost,
 };
 pub(crate) use stream::{shorten, tool_detail};
+pub use unchecked::{CommandAccess, command_access, effective_autonomy};
 pub use versions::Compat;
 
 use serde::Serialize;

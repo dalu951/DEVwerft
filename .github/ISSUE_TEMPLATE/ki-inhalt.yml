@@ -1,0 +1,30 @@
+name: Unangemessene KI-Antwort · Inappropriate AI response
+description: Ein Agent hat etwas Anstößiges oder Gefährliches geschrieben. · An agent wrote something offensive or dangerous.
+title: "KI-Antwort: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Dieses Formular ist öffentlich. Bitte keine Passwörter, privaten Daten oder privaten Code einfügen.
+        This form is public. Please don't include passwords, private data or private code.
+  - type: textarea
+    id: content
+    attributes:
+      label: Was hat der Agent geschrieben, und was stört daran? · What did the agent write, and what is wrong with it?
+      description: |
+        Beschreibe es in eigenen Worten, wenn du den Text nicht wiederholen möchtest.
+        Describe it in your own words if you'd rather not repeat the text.
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Agent und Modell · Agent and model
+      placeholder: Claude Code, Codex …
+  - type: input
+    id: version
+    attributes:
+      label: Version von DEVwerft · DEVwerft version
+      placeholder: "0.1.0"
+    validations:
+      required: true

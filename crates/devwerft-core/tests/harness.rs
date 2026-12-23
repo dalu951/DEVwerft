@@ -446,6 +446,22 @@ fn kosten_beim_fortsetzen_zaehlen_nur_den_neuen_lauf() {
     ));
 }
 
+#[test]
+fn claude_nennt_den_grund_wenn_schritte_ungeprueft_wegfielen() {
+    let line = r#"{"type":"result","subtype":"success","is_error":true,"result":"Fast fertig","errors":["Auto mode could not check some actions Claude tried, so they did not run: Bash (8 calls). [auto_mode_unchecked]"]}"#;
+    let events = StreamParser::default().line(line);
+    let Some(SessionEvent::Finished {
+        success: false,
+        summary,
+        ..
+    }) = events.last()
+    else {
+        panic!("{events:?}");
+    };
+    assert!(summary.starts_with("Fast fertig\n\n"), "{summary}");
+    assert!(summary.contains("weggelassen"), "{summary}");
+}
+
 /// Mitschnitt von Qwen Code 0.31.0 und Claude Code 2.1.357, gekürzt.
 #[test]
 fn ein_fehler_ohne_antwort_nennt_seinen_grund() {

@@ -130,6 +130,7 @@ const RULES: &str = r#"Rules for the steps:
 - Each route starts on the start page as a brand-new visitor with empty browser storage. If the product has a sign-in, the route signs up first with invented data. Products with their own server share one initially empty database between the routes, so use a different invented text in each route.
 - "on" names an element the way the visitor sees it: the button text, the label or the placeholder of a field. Only if it has no visible name, use "css:" followed by a CSS selector.
 - "text" of expect and gone is short text that is literally visible on the page.
+- Text that only stands in the field you typed it into does not count as visible. Expect it where the product shows it, or reload first.
 - The last step must be expect or gone, and it must prove the feature: the text must not already be true before the first step. A route may consist of expect alone only if the feature is nothing but showing something.
 - Confirmation dialogs of the browser are accepted automatically. New windows, downloads, file uploads, camera and other websites are not available.
 - Do exactly what the current code supports. Never describe what it should do.

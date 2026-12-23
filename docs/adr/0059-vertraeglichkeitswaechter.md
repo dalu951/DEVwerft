@@ -39,7 +39,7 @@
   - Qwen Code nennt den Grund eines Fehlers in einem Feld, das die App nicht las. Behoben.
   - Claude Code 2.1.357 lässt in „Selbstständig“ mit eigenem Modell Schritte weg, die seine
     Sicherheitsprüfung bräuchten, und meldet den Lauf als gescheitert. Diese Prüfung gibt es nur bei
-    Anthropic. Offen, der Wächter lässt den Fall aus.
+    Anthropic. Behoben in [ADR-0067](0067-claude-code-mit-eigenem-modell.md), der Wächter prüft den Fall mit.
   - Unter Ubuntu ab 24.04 mit bubblewrap konnte Codex abgeschottet nichts schreiben, weil sich seine
     Sandbox dort nicht verschachteln lässt. Behoben (Nachtrag in ADR-0043).
   - Qwen Code schreibt in „Vorsichtig“ auch neben das Projekt. Dort schützt nur die Abschottung.

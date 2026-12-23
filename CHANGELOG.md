@@ -8,19 +8,20 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 - **Nachsteuern, während der Agent arbeitet:** In der freien Sitzung schreibst du weiter, während der Agent arbeitet. Nachrichten reihen sich ein, lassen sich umordnen und zurückholen und gehen danach von selbst los. Claude Code hört mit „Sofort sagen“ schon beim nächsten Arbeitsschritt zu. Bricht ein Lauf ab, geht nichts verloren.
 - **Im Browser ausprobiert:** Bevor „Mein Produkt“ fertig meldet, öffnet DEVwerft das Ergebnis in einem echten Browser, benutzt jede Funktion einmal und zeigt dir Bilder von vorher und nachher. Leere Seiten gelten nicht mehr als fertig.
+- **Für alle bedienbar:** „Mein Produkt“ misst im Browser, ob Schrift gut lesbar ist (hell und dunkel), ob alles auch ohne Maus geht und ob Knöpfe, Felder und Bilder Namen haben. Funde behebt der Agent in einem kleinen, eigenen Schritt. Geht dabei eine Funktion kaputt, wird der Versuch verworfen. Du siehst, was offen bleibt und was nur Menschen prüfen können.
 - **Bilder und Dateien anhängen:** In Sitzungen, „Feature bauen“ und „Mein Produkt“ fügst du Bildschirmfotos ein, ziehst Dateien hinein oder wählst sie aus. Jeder Agent bekommt sie so, wie er sie versteht. Kann ein Modell keine Bilder sehen, sagt DEVwerft das vor dem Start. Ins Projekt kommt davon nichts von selbst.
+- **KI-Antwort melden:** Schreibt ein Agent etwas Anstößiges oder Gefährliches, führt ein Knopf unter „Einrichtung“ zum passenden Formular
 - **Geprüfte Agentenversionen:** Die Einrichtung zeigt zu jedem Agenten, ob DEVwerft mit deiner Version geprüft ist. Die neuesten Versionen werden täglich getestet, damit Brüche auffallen, bevor du sie bemerkst.
 - **Wartet auf dich:** Fragen, Freigaben, rote CI, geprüfte Pull Requests und Ergebnisse aus allen Projekten stehen an einem Ort. Du antwortest direkt dort oder verschiebst es. DEVwerft meldet sich auf dem Rechner und auf Wunsch über ntfy auf dem Handy, dort ohne Projekt und Auftrag
 - **Verlauf durchsuchen:** Im neuen Bereich „Verlauf“ findest du jeden Satz aus früheren Sitzungen und Abläufen wieder, auch über alle Projekte. Unterhaltungen aus dem Terminal lassen sich übernehmen, und eine Sitzung kann mit einer prüfbaren Kurzfassung an einen anderen Agenten gehen. Entferntes landet jetzt im Papierkorb, auf Wunsch räumt DEVwerft Altes von selbst dorthin.
 - **Produkte mit Datenbank und Anmeldung:** Zwei neue Vorlagen, „Web-App mit Daten“ und „Web-App mit Anmeldung“, laufen ohne Internet und ohne Konto bei einem Anbieter. „Mein Produkt“ wählt sie, wenn deine Idee sie braucht. DEVwerft startet das Produkt selbst und probiert mit zwei Testkonten aus, ob jeder nur seine eigenen Einträge sieht. Mit Anmeldung bekommst du ein fertiges Paket für deinen eigenen Server.
 - **Modell auf deinem Rechner:** DEVwerft sieht nach, was dein Rechner schafft, empfiehlt ein passendes Modell und lädt, startet, prüft und verbindet es auf einen Klick. Reicht der Rechner nicht, rät die App ab und sagt warum.
+- **Zurück mit allem, was dazugehört:** Gehst du bei „Mein Produkt“ zu einem früheren Stand, passen Code, Daten und Plan wieder zusammen. Du siehst vorher, welche Schritte wegfallen und welche Daten gelten. DEVwerft hebt vor jedem Schritt eine Kopie deiner Einträge auf und probiert Änderungen an der Datenbank zuerst an einer Kopie aus.
 
 ### Behoben
 
+- **Claude Code mit eigenem Modell:** In „Selbstständig“ laufen Tests, Installationen und Commits jetzt, statt wegzufallen und den Lauf scheitern zu lassen. Das gilt unter Linux mit vollem Schutz. Wo er fehlt, sagt DEVwerft vor dem Start, dass nur Dateien bearbeitet werden.
 - **Keine schwarzen Fenster unter Windows:** Agenten, Git und Prüfungen laufen unsichtbar im Hintergrund. Vorher konnte ein Konsolenfenster aufgehen, und wer es schloss, beendete den Agenten.
-
-### Behoben
-
 - **Codex unter Ubuntu ab 24.04:** kann in abgeschotteten Projekten wieder Dateien ändern und Befehle ausführen.
 - **Qwen Code:** Scheitert ein Lauf, etwa an der Anmeldung, steht jetzt der Grund dabei.
 

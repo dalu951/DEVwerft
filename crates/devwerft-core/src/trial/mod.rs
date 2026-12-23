@@ -7,6 +7,8 @@
 //!   Wunsch einen nach.
 //! - [`Route`] ist ein Klickweg. Der Agent schlägt ihn vor, ausgeführt und
 //!   beurteilt wird er hier, ohne Modell.
+//! - [`Usability`] sagt, wo das Produkt Menschen aussperrt: automatische Regeln
+//!   und ein Durchgang nur mit der Tastatur (ADR-0072).
 //! - [`visit`] ist ein ganzer Besuch: Produkt bereitstellen, ansehen, abbauen.
 
 mod browser;
@@ -17,6 +19,7 @@ mod page;
 mod route;
 mod serve;
 mod stage;
+mod usable;
 mod visit;
 
 pub use fetch::{FetchError, Source, WebSource, fetch};
@@ -26,4 +29,5 @@ pub use model::{
 };
 pub use route::{Route, Step, parse_routes};
 pub(crate) use route::{ask_again, ask_routes};
+pub use usable::{Barrier, BarrierKind, Place, Usability};
 pub use visit::{Look, Tried, Visit, visit};

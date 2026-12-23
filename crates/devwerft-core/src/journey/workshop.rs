@@ -13,18 +13,22 @@ use serde::Serialize;
 use super::drive::{Crew, Inspection, MAX_ATTEMPTS, Problem};
 use super::model::{Journey, StuckTask, TaskRef};
 use super::picture::{self, ProductPicture, Storage, language_name, parse_picture};
+use super::rehearse::rehearse;
 use super::runner::ReadyChecker;
+use super::travel::repo_dir;
 use super::trouble::{Trouble, classify};
 use crate::care::{
     Cooldown, DepsError, DirRunner, Inspector, LockedPackage, PackageGate, Vulnerability,
     commit_updates, detect_projects, find_secrets, git_command, scan_packages, scan_secrets,
 };
-use crate::ciwatch::{FailedCheck, FixTarget, Repair, RepairEvent};
+use crate::ciwatch::{FailedCheck, FixTarget, Order, Repair, RepairEvent};
 use crate::design;
+use crate::diagnostics;
 use crate::flow::{
     Agent, AgentStep, CheckResult, Checker, Flow, FlowEvent, FlowLimits, GitWorkspace, Phase,
     RoadmapTask,
 };
+use crate::foreign::{NOTICE, Source, fence};
 use crate::forge::HttpClient;
 use crate::git::{GitError, Repo};
 use crate::harness::Autonomy;
@@ -36,6 +40,7 @@ use crate::research::{
 use crate::roadmap::{self, Change, TaskStatus, next_tasks, store, task_blocked};
 use crate::stranger::Audience;
 use crate::trial::{Look, Visit};
+use crate::vault::{self, DATA, Vault};
 
 /// Branches, die DEVwerft selbst anlegt und deshalb aufräumen darf.
 const OWN_BRANCHES: [&str; 3] = ["roadmap/", "devwerft/", "pflege/"];
@@ -57,7 +62,10 @@ fn quality(root: &Path) -> String {
         "- Foundation: the repository already contains a tested web app with its own server and \
 database; AGENTS.md describes it. Extend it and replace its example entries, never swap it for \
 another framework, database or cloud service, and add packages only if there is no way around \
-them. `npm start` must keep working without any configuration and with an empty database."
+them. `npm start` must keep working without any configuration and with an empty database.\n\
+- Real data: `data/` belongs to the user. Never open, change or delete anything in it; use another \
+folder through `DATA_DIR` to try things out. A new migration has to keep every existing entry. \
+DEVwerft runs it on a copy of the real data first and rejects the step if an entry gets lost."
     } else {
         "- Reach: whenever the idea allows it, build a web page that runs completely in the browser, \
 without a server of its own, so it can be put online as plain files. `npm run build` (if there is \
@@ -76,7 +84,9 @@ of the row, keep all of it as SQL files in the repository (`supabase/migrations/
 and let every server route check the login itself.
 - Stability: handle errors with a message the user understands, never lose user data.
 - Efficiency: few dependencies, small files, no needless work.
-- Accessibility and design: keyboard operable, readable contrast, works on phone and desktop. \
+- Accessibility and design: DEVwerft measures the running pages. Everything clickable is a real \
+button, link or form field with a name and a visible keyboard focus, pictures have a description, \
+text has a contrast of at least 4.5:1 in light and dark mode, and it works on phone and desktop. \
 Keep colours, fonts and spacing in one central place so the look can be changed at any time.
 - README.md always describes the product as it is now, in plain words without jargon: what it \
 can do, how to start it, and what does not work yet. The start command only reaches this \
@@ -119,6 +129,8 @@ pub struct Supplies<'a> {
     /// Fehler, wenn das Budget aufgebraucht ist.
     pub budget: &'a dyn Fn() -> Result<(), String>,
     pub today: &'a dyn Fn() -> NaiveDate,
+    /// Kopien der Daten, außerhalb der Reichweite des Agenten (ADR-0069).
+    pub vault: Vault,
     /// Öffnet das fertige Produkt im Browser (ADR-0063). `None` lässt den
     /// Probelauf aus.
     pub show: Option<&'a ShowProduct<'a>>,
@@ -140,11 +152,11 @@ pub struct Workshop<'a, R: DirRunner + Clone> {
     pub(super) emit: &'a mut dyn FnMut(CrewEvent),
 }
 
-fn failed(err: impl std::fmt::Display) -> Trouble {
+pub(super) fn failed(err: impl std::fmt::Display) -> Trouble {
     Trouble::Failed(err.to_string())
 }
 
-fn git(root: &Path, args: &[&str]) -> Result<String, Trouble> {
+pub(super) fn git(root: &Path, args: &[&str]) -> Result<String, Trouble> {
     let out = git_command(root, None)
         .args(args)
         .output()
@@ -160,7 +172,7 @@ fn git(root: &Path, args: &[&str]) -> Result<String, Trouble> {
     }
 }
 
-fn commit_all(repo: &Repo, message: &str) -> Result<Option<String>, Trouble> {
+pub(super) fn commit_all(repo: &Repo, message: &str) -> Result<Option<String>, Trouble> {
     let paths: Vec<String> = repo
         .status()
         .map_err(failed)?
@@ -282,36 +294,6 @@ pub fn available_tools(runner: &impl DirRunner, dir: &Path) -> Vec<String> {
     .collect()
 }
 
-/// Holt einen früheren Stand als neuen Commit zurück. Der Verlauf und der Plan
-/// bleiben erhalten, auch das lässt sich also wieder rückgängig machen.
-pub fn restore_savepoint(root: &Path, base: &str, commit: &str) -> Result<String, String> {
-    if commit.len() < 7 || !commit.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err("Dieser Stand ist nicht bekannt.".into());
-    }
-    let repo = Repo::open(root).map_err(|e| e.to_string())?;
-    settle_repo(&repo, root, base).map_err(|t| t.to_string())?;
-    git(
-        root,
-        &[
-            "restore",
-            &format!("--source={commit}"),
-            "--staged",
-            "--worktree",
-            "--",
-            ".",
-            ":(exclude).devwerft",
-        ],
-    )
-    .map_err(|t| t.to_string())?;
-    let short: String = commit.chars().take(7).collect();
-    let made = commit_all(
-        &repo,
-        &format!("revert: Zurück zum gesicherten Stand {short}"),
-    )
-    .map_err(|t| t.to_string())?;
-    Ok(made.unwrap_or_else(|| commit.to_string()))
-}
-
 /// Gibt eine zurückgestellte Aufgabe wieder frei.
 pub fn unpark(root: &Path, id: &str) -> Result<(), String> {
     store::update(root, |r| {
@@ -334,7 +316,7 @@ pub fn drop_task(root: &Path, id: &str, today: NaiveDate) -> Result<(), String> 
 
 /// Bringt das Repository auf den Hauptstand. `true`, wenn dabei Änderungen des
 /// Menschen gesichert wurden.
-fn settle_repo(repo: &Repo, root: &Path, base: &str) -> Result<bool, Trouble> {
+pub(super) fn settle_repo(repo: &Repo, root: &Path, base: &str) -> Result<bool, Trouble> {
     let head = repo.info().map_err(failed)?.head_branch.unwrap_or_default();
     let changed: Vec<String> = repo
         .status()
@@ -465,8 +447,75 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
         unreachable!("die zweite Runde kehrt immer zurück")
     }
 
+    /// Lässt den Agenten auf einem eigenen Branch nachbessern, bis Bauen und
+    /// Tests gelingen. Gibt Branch und Zusammenfassung zurück.
+    fn mend(
+        &mut self,
+        journey: &Journey,
+        problems: &[FailedCheck],
+        order: Option<&Order>,
+    ) -> Result<(String, String), Trouble> {
+        self.keep_data();
+        self.checker.begin();
+        let mut agent = (self.supplies.agent)(Autonomy::Careful);
+        let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
+        let emit = &mut *self.emit;
+        let repair = Repair {
+            agent: agent.as_mut(),
+            workspace: &mut workspace,
+            checker: &self.checker,
+            delivery: None,
+            cancel: self.supplies.cancel,
+            rounds: MAX_ATTEMPTS,
+        };
+        let target = FixTarget::NewBranch {
+            branch: REPAIR_BRANCH.into(),
+            base: journey.base.clone(),
+        };
+        let mut tell = |event| {
+            if let RepairEvent::Activity { tool, detail } = event {
+                emit(CrewEvent::Activity { tool, detail });
+            }
+        };
+        let outcome = match order {
+            Some(order) => repair.run_order(&target, problems, order, &mut tell),
+            None => repair.run(&target, problems, &mut tell),
+        };
+        match (outcome.success, outcome.branch) {
+            (true, Some(branch)) => Ok((branch, outcome.summary)),
+            _ => Err(self.trouble(&outcome.summary)),
+        }
+    }
+
+    /// Hebt die jetzigen Daten auf, bevor ein Agent arbeitet. Gelingt das nicht,
+    /// geht die Arbeit trotzdem weiter; streng ist erst [`Self::rehearse`].
+    fn keep_data(&self) {
+        if Block::of(&self.root).is_some()
+            && let Err(err) = self.supplies.vault.keep(&self.root.join(DATA))
+        {
+            diagnostics::fault("Daten vor der Arbeit nicht kopiert", err);
+        }
+    }
+
+    /// Sichert die Daten noch einmal und probiert neue Umstellungen an der Kopie.
+    fn rehearse(&self) -> Result<(), Trouble> {
+        let data = self.root.join(DATA);
+        if Block::of(&self.root).is_none() || vault::now(&data).is_none() {
+            return Ok(());
+        }
+        let vault = &self.supplies.vault;
+        if let Some(copy) = vault.keep(&data).map_err(failed)? {
+            let git_dir = repo_dir(&self.root)?;
+            let tried = rehearse(&self.root, &git_dir, vault, &copy, &self.runner);
+            self.stopped()?;
+            tried.map_err(Trouble::Failed)?;
+        }
+        Ok(())
+    }
+
     /// Nimmt einen geprüften Branch in den Hauptstand auf.
     fn adopt(&self, base: &str, branch: &str, attempts_of: &str) -> Result<String, Trouble> {
+        self.rehearse()?;
         let repo = self.repo()?;
         repo.switch_branch(base).map_err(failed)?;
         git(&self.root, &["merge", "--ff-only", "--quiet", branch])?;
@@ -576,6 +625,55 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
 /// Ablauf selbst versorgt der Arbeitsbereich.
 fn look(root: &Path) -> String {
     design::brief(root).map_or_else(String::new, |brief| format!("\n\n{brief}"))
+}
+
+/// Der Auftrag, Hürden bei der Bedienung zu beheben. Absichtlich eng: Eine
+/// allgemeine Bitte um Barrierefreiheit macht erfahrungsgemäß Funktionen kaputt.
+fn smooth_prompt(
+    root: &Path,
+    journey: &Journey,
+    barriers: &[FailedCheck],
+    hint: Option<&str>,
+) -> String {
+    let findings: String = barriers
+        .iter()
+        .map(|b| {
+            format!(
+                "\n<barrier name=\"{}\">\n{}\n</barrier>\n",
+                b.name,
+                fence(Source::Page, b.excerpt.as_deref().unwrap_or_default())
+            )
+        })
+        .collect();
+    let hint = hint.map_or_else(String::new, |hint| {
+        format!(
+            "\nA previous attempt was discarded because:\n{}\nChoose a \
+             smaller change this time.\n",
+            fence(Source::Page, hint)
+        )
+    });
+    format!(
+        "DEVwerft opened the finished product in a real browser and measured where people get \
+         stuck: people with weak eyesight, without a mouse, with a screen reader or on a phone. \
+         Fix exactly the findings below with the smallest possible change.\n\
+         Rules:\n\
+         - All features must keep working exactly as before. DEVwerft uses every one of them again \
+         afterwards and discards your change if one breaks.\n\
+         - Keep visible texts, element order and layout. Do not restyle, restructure or clean up \
+         anything else and add no packages.\n\
+         - Fix the shared cause (one color variable, one component) instead of each place.\n\
+         - Prefer real buttons, links, labels and form fields over ARIA attributes and key \
+         handlers.\n\
+         - Never make a finding disappear by hiding or removing the element or with \
+         `aria-hidden`. Names and descriptions say what the element is for, in {}.\n\
+         - Text needs a contrast of 4.5:1, large text 3:1, in light and dark mode.\n\
+         - Do not skip, weaken or delete tests. Do not commit or push.\n\
+         Reply in {} with one short sentence without jargon on what is better now.\n\
+         {NOTICE}\n{findings}{hint}{}",
+        language_name(&journey.language),
+        language_name(&journey.language),
+        look(root)
+    )
 }
 
 fn plan_goal(root: &Path, journey: &Journey, wish: Option<&str>, tools: &[String]) -> String {
@@ -712,6 +810,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             goal.push_str(&format!("\n\n<hint>\n{hint}\n</hint>"));
         }
         (self.emit)(CrewEvent::Task { task: task.clone() });
+        self.keep_data();
         self.checker.begin();
         let mut agent = (self.supplies.agent)(Autonomy::Careful);
         let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
@@ -834,53 +933,47 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             }
         }
         // Erst wenn Bauen und Tests gelingen, lohnt der Blick in den Browser.
-        let mut trial = None;
+        let (mut trial, mut barriers) = (None, Vec::new());
         if !problems.iter().any(|p| p.blocking) {
             let commit = git(&self.root, &["rev-parse", "HEAD"])?;
-            if let Some((report, found)) = self.demonstrate(journey, &commit)? {
-                trial = Some(report);
-                problems.extend(found);
+            if let Some(shows) = self.demonstrate(journey, &commit)? {
+                trial = Some(shows.report);
+                problems.extend(shows.problems);
+                barriers = shows.barriers;
             }
         }
         Ok(Inspection {
             problems,
+            barriers,
             unchecked: unchecked.into_iter().collect(),
             trial,
         })
     }
 
     fn repair(&mut self, journey: &Journey, problems: &[FailedCheck]) -> Result<Built, Trouble> {
-        self.checker.begin();
-        let mut agent = (self.supplies.agent)(Autonomy::Careful);
-        let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
-        let emit = &mut *self.emit;
-        let outcome = Repair {
-            agent: agent.as_mut(),
-            workspace: &mut workspace,
-            checker: &self.checker,
-            delivery: None,
-            cancel: self.supplies.cancel,
-            rounds: MAX_ATTEMPTS,
-        }
-        .run(
-            &FixTarget::NewBranch {
-                branch: REPAIR_BRANCH.into(),
-                base: journey.base.clone(),
-            },
-            problems,
-            &mut |event| {
-                if let RepairEvent::Activity { tool, detail } = event {
-                    emit(CrewEvent::Activity { tool, detail });
-                }
-            },
-        );
-        match (outcome.success, outcome.branch) {
-            (true, Some(branch)) => Ok(Built {
-                commit: self.adopt(&journey.base, &branch, REPAIR_BRANCH)?,
-                summary: outcome.summary,
-            }),
-            _ => Err(self.trouble(&outcome.summary)),
-        }
+        let (branch, summary) = self.mend(journey, problems, None)?;
+        Ok(Built {
+            commit: self.adopt(&journey.base, &branch, REPAIR_BRANCH)?,
+            summary,
+        })
+    }
+
+    fn smooth(
+        &mut self,
+        journey: &Journey,
+        barriers: &[FailedCheck],
+        hint: Option<&str>,
+    ) -> Result<Built, Trouble> {
+        let order = Order {
+            prompt: smooth_prompt(&self.root, journey, barriers, hint),
+            title: "fix: Bedienbarkeit verbessern".into(),
+        };
+        let (branch, summary) = self.mend(journey, barriers, Some(&order))?;
+        self.still_works(journey)?;
+        Ok(Built {
+            commit: self.adopt(&journey.base, &branch, REPAIR_BRANCH)?,
+            summary,
+        })
     }
 
     fn polish(&mut self, journey: &Journey) -> Result<usize, Trouble> {
@@ -917,6 +1010,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
     }
 
     fn update(&mut self, journey: &Journey) -> Result<Option<Built>, Trouble> {
+        self.keep_data();
         let projects = detect_projects(&self.root);
         if !projects.iter().any(|p| p.ecosystem.local_support()) {
             return Ok(None);

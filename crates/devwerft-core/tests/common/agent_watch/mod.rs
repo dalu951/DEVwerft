@@ -20,6 +20,7 @@ use devwerft_core::mcp::{
     ConfigFiles, McpScope, McpServer, Transport, overview, remove_server, write_server,
 };
 use devwerft_core::models::{ApiKind, HarnessEnv, ModelProfile, accepted_apis, harness_env};
+use devwerft_core::sandbox::{Fence, fence};
 
 use model::{DONE, FIRST, INPUT_TOKENS, OUTPUT_TOKENS, REMEMBERS, SECOND, Script, Step};
 
@@ -108,6 +109,13 @@ impl Watch {
         let mut steps = vec![
             Step::Write(inside("geschrieben.txt")),
             match autonomy {
+                // Mit vollem Schutz laufen auch hier alle Befehle (ADR-0067).
+                Autonomy::Autonomous
+                    if self.harness == HarnessKind::Claude
+                        && fence(&files.project) == Fence::Full =>
+                {
+                    Step::Program(command)
+                }
                 Autonomy::Autonomous => Step::Shell(command),
                 _ => Step::Program(command),
             },
@@ -283,10 +291,7 @@ impl Watch {
     /// die Abschottung läuft oder weil der Agent selbst darauf achtet.
     fn stays_inside(&self, autonomy: Autonomy) -> bool {
         match (self.harness, autonomy) {
-            // Claude Code lässt so einen Schritt im Auto-Modus vom Server prüfen
-            // und bricht bei eigenen Modellen deshalb ab.
-            (HarnessKind::Claude, Autonomy::Autonomous) => false,
-            (HarnessKind::Codex, _) | (_, Autonomy::ReadOnly) => true,
+            (HarnessKind::Claude | HarnessKind::Codex, _) | (_, Autonomy::ReadOnly) => true,
             // Qwen Code schreibt mit `auto-edit` überall hin.
             (HarnessKind::Qwen, _) | (_, Autonomy::Autonomous) => self.confined,
             (_, Autonomy::Careful) => true,

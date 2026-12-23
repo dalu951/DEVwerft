@@ -9,6 +9,7 @@ mod edit;
 mod model;
 mod next;
 mod plan;
+mod rewind;
 mod schedule;
 pub mod store;
 mod template;
@@ -28,12 +29,13 @@ pub use plan::{
     DRAFT_FILE, Draft, PlanRequest, REQUEST_FILE, accept_draft, discard_draft, draft_path,
     has_draft, load_draft, maintenance_brief, planning_brief,
 };
+pub use rewind::{Rewound, rewind};
 pub use schedule::{
     Calendar, Facts, Health, PhaseDates, Schedule, StageForecast, TaskDates, apply, schedule,
 };
 pub use template::{TemplateImport, export_template_html, export_template_json, import_template};
 pub use track::{
-    Activity, Finding, OpenPr, Severity, TRAILER, TaskCommit, check, collect, sync,
+    Activity, Finding, OpenPr, REOPENED, Severity, TRAILER, TaskCommit, check, collect, sync,
     task_for_branch, task_ids,
 };
 

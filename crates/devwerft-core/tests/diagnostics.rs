@@ -4,7 +4,9 @@
 use std::path::Path;
 use std::process::Command;
 
-use devwerft_core::diagnostics::{Cleaner, CrashKind, Diagnostics, Report, install, issue_url};
+use devwerft_core::diagnostics::{
+    Cleaner, CrashKind, Diagnostics, Report, content_url, install, issue_url,
+};
 use devwerft_core::diagnostics::{fault, note, private_fault};
 
 const CRASH: &str = "DEVWERFT_TESTABSTURZ";
@@ -204,5 +206,9 @@ fn die_adresse_traegt_nur_die_version() {
     assert_eq!(
         issue_url("0.1.1&body=x"),
         "https://github.com/dalu951/devwerft/issues/new?template=fehler.yml&version=0.1.1bodyx"
+    );
+    assert_eq!(
+        content_url("0.1.1&body=x"),
+        "https://github.com/dalu951/devwerft/issues/new?template=ki-inhalt.yml&version=0.1.1bodyx"
     );
 }

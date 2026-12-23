@@ -19,6 +19,7 @@ use super::command::{HarnessCommand, HarnessKind, steering_message, without_code
 use super::opencode;
 use super::shim;
 use super::stream::{OpenRequest, SessionEvent, StreamFormat, StreamParser, Tokens};
+use super::unchecked;
 use crate::models::HarnessEnv;
 use crate::sandbox::{self, GRACE, Job, Tree};
 
@@ -157,6 +158,7 @@ impl SessionProcess {
             workdir,
             harness: None,
             read_only: false,
+            fenced: false,
             reads: &[],
         };
         Self::spawn(&job, env, StreamFormat::Claude, None, false, on_event)
@@ -174,6 +176,7 @@ impl SessionProcess {
         crate::trust::check(&command.workdir).map_err(std::io::Error::other)?;
         let program = shim::resolve(command.program);
         let mut policies = None;
+        let mut fenced = false;
         let (args, env) = match command.harness {
             HarnessKind::OpenCode => {
                 let launch = opencode::prepare(command, &program)?;
@@ -183,7 +186,21 @@ impl SessionProcess {
             HarnessKind::Codex if sandbox::replaces_own_sandbox(&command.workdir) => {
                 (without_codex_sandbox(&command.args), command.env.clone())
             }
-            _ => (command.args.clone(), command.env.clone()),
+            _ => match unchecked::replacement(command) {
+                Some(guard) => {
+                    fenced = guard.fenced;
+                    if !fenced && !guard.asks {
+                        on_event(SessionEvent::Notice {
+                            message: "Der Agent bearbeitet nur Dateien: Mit deinem eigenen Modell \
+                                      braucht er für Befehle den vollen Schutz, und der ist hier \
+                                      nicht aktiv."
+                                .into(),
+                        });
+                    }
+                    (guard.args, command.env.clone())
+                }
+                None => (command.args.clone(), command.env.clone()),
+            },
         };
         let (env, defaults) = with_defaults(env)?;
         // Aufgelöst, denn unter macOS ist der Ordner für Temporäres ein Verweis.
@@ -200,6 +217,7 @@ impl SessionProcess {
             workdir: &command.workdir,
             harness: Some(command.harness),
             read_only: command.read_only,
+            fenced,
             reads: &reads,
         };
         Self::spawn(
