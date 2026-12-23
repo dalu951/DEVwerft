@@ -69,3 +69,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0050 | [Zeitlimit und Anhalten für jeden Lauf](0050-zeitlimit-und-anhalten.md) |
 | 0051 | [Projekte vor dem ersten Agentenstart freigeben](0051-vertrauenspruefung-fuer-projekte.md) |
 | 0054 | [Windows-Signierung für ein Open-Source-Projekt aus der EU](0054-windows-signierung.md) |
+| 0056 | [Jede Änderung unter Windows und macOS prüfen](0056-windows-und-macos-bei-jeder-aenderung.md) |
