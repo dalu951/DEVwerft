@@ -120,6 +120,7 @@ impl SessionProcess {
             })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        let guesses_cost = env.guesses_cost();
         let mut child = command.spawn()?;
         let pid = child.id();
         let mut stdin = child.stdin.take();
@@ -169,7 +170,10 @@ impl SessionProcess {
                         open.insert(request.request_id.clone(), request);
                     }
                 }
-                for event in events {
+                for mut event in events {
+                    if guesses_cost && let SessionEvent::Finished { cost_usd, .. } = &mut event {
+                        *cost_usd = None;
+                    }
                     finished |= matches!(event, SessionEvent::Finished { .. });
                     on_event(event);
                 }

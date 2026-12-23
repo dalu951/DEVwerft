@@ -43,7 +43,8 @@
     checked = false;
   });
 
-  const canProbe = $derived(!!baseUrl.trim() && (!!key.trim() || !!editId));
+  // Ob es ohne Schlüssel geht, entscheidet der Kern an der Adresse.
+  const canProbe = $derived(!!baseUrl.trim());
   const canSave = $derived(!!name.trim() && !!model.trim() && canProbe);
 
   async function run(action: () => Promise<void>) {
@@ -211,7 +212,7 @@
       <input
         type="password"
         autocomplete="off"
-        placeholder={editId ? t("models.keepKey") : ""}
+        placeholder={editId ? t("models.keepKey") : t("models.noKey")}
         bind:value={key}
       />
     </label>
