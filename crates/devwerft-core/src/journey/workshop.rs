@@ -52,6 +52,8 @@ only the data that is really needed.
 - Efficiency: few dependencies, small files, no needless work.
 - Accessibility and design: keyboard operable, readable contrast, works on phone and desktop. \
 Keep colours, fonts and spacing in one central place so the look can be changed at any time.
+- README.md always describes the product as it is now, in plain words without jargon: what it \
+can do, how to start it, and what does not work yet.
 - Every command in package.json or similar must exit on its own (no watch mode, no server) \
 except the one that starts the product.";
 
@@ -720,7 +722,8 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
              You are the final reviewer before it reaches a user who cannot program. Read the \
              code and compare it with the product description and the rules. Do not edit files. \
              Report only serious gaps: missing features from the description, security holes, \
-             crashes or data loss, clearly slow parts, unusable without mouse or on a phone, or a \
+             crashes or data loss, promises that break in everyday use over several days or after a \
+             restart, clearly slow parts, unusable without mouse or on a phone, or a \
              README that does not explain how to start it. No matters of taste.\n\
              Reply with a single JSON object in a ```json block, texts in {}:\n\
              {{\"title\": \"short title\", \"summary\": \"one sentence verdict\", \"subtasks\": \
