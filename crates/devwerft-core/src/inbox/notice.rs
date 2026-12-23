@@ -105,5 +105,29 @@ fn sentence(reason: Reason) -> (&'static str, &'static str) {
             "Eine Automation wurde unterbrochen, weil DEVwerft beendet wurde.",
             "An automation was interrupted because DEVwerft was closed.",
         ),
+        Reason::SiteDown => (
+            "Dein Produkt ist gerade nicht erreichbar.",
+            "Your product cannot be reached right now.",
+        ),
+        Reason::SiteElsewhere => (
+            "Unter der Adresse deines Produkts erscheint etwas anderes.",
+            "Something else appears at the address of your product.",
+        ),
+        Reason::CertificateInvalid => (
+            "Browser warnen vor deinem Produkt, weil das Zertifikat nicht gilt.",
+            "Browsers warn about your product because its certificate is not valid.",
+        ),
+        Reason::CertificateSoon => (
+            "Das Zertifikat deines Produkts läuft bald ab.",
+            "Your product's certificate expires soon.",
+        ),
+        Reason::DomainSoon => (
+            "Die Domain deines Produkts läuft bald ab.",
+            "Your product's domain expires soon.",
+        ),
+        Reason::SiteFaults => (
+            "In deinem Produkt sind Fehler aufgetreten.",
+            "Errors have occurred in your product.",
+        ),
     }
 }

@@ -1,0 +1,115 @@
+// Wächter für veröffentlichte Produkte (ADR-0073). Spiegel der Rust-Typen aus
+// crates/devwerft-core/src/uptime und src-tauri/src/commands/uptime.rs.
+import { invoke } from "@tauri-apps/api/core";
+import { i18n, t } from "#lib/i18n/index.svelte";
+
+export interface Fault {
+  name: string;
+  code: string | null;
+  place: string | null;
+  route: string | null;
+  count: number;
+  first: number;
+  last: number;
+}
+
+export type Trouble =
+  | { trouble: "down"; code: number | null; since: number }
+  | { trouble: "elsewhere"; since: number }
+  | { trouble: "untrusted"; until: number | null; since: number }
+  | { trouble: "certificate-soon"; until: number }
+  | { trouble: "domain-soon"; name: string; until: number }
+  | { trouble: "faults"; faults: Fault[] };
+
+export interface UptimeState {
+  /** `null`, solange DEVwerft keine Adresse kennt. */
+  url: string | null;
+  own_address: boolean;
+  enabled: boolean;
+  domain: boolean;
+  can_ask_domain: boolean;
+  checked_at: number | null;
+  /** Zuletzt klappte es nicht, der nächste Blick entscheidet. */
+  unsure: boolean;
+  certificate: { from: number; until: number } | null;
+  /** `until` fehlt, wenn die Vergabestelle kein Datum nennt. */
+  registration: { name: string; until: number | null } | null;
+  tells_faults: boolean;
+  troubles: Trouble[];
+}
+
+export interface UptimeChoice {
+  enabled: boolean;
+  domain: boolean;
+  address: string | null;
+}
+
+export const uptimeApi = {
+  get: (project: string) => invoke<UptimeState>("uptime_get", { project }),
+  check: (project: string) => invoke<UptimeState>("uptime_check", { project }),
+  save: (project: string, choice: UptimeChoice) => invoke<UptimeState>("uptime_save", { project, ...choice }),
+};
+
+export function day(seconds: number): string {
+  return new Date(seconds * 1000).toLocaleDateString(i18n.locale, { day: "numeric", month: "long", year: "numeric" });
+}
+
+/** Was los ist, in einem Satz. */
+export function troubleTitle(trouble: Trouble): string {
+  switch (trouble.trouble) {
+    case "down":
+      return trouble.code === null ? t("uptime.down") : t("uptime.downCode", { code: trouble.code });
+    case "untrusted":
+      return trouble.until === null ? t("uptime.untrusted") : t("uptime.expired", { date: day(trouble.until) });
+    case "certificate-soon":
+      return t("uptime.certificateSoon", { date: day(trouble.until) });
+    case "domain-soon":
+      return t("uptime.domainSoon", { name: trouble.name, date: day(trouble.until) });
+    default:
+      return t(`uptime.${trouble.trouble}`);
+  }
+}
+
+/** Was hilft. Beim eigenen Server kann nur der Mensch selbst etwas tun. */
+export function troubleHelp(trouble: Trouble, server: boolean): string {
+  switch (trouble.trouble) {
+    case "down":
+    case "elsewhere":
+      return t(server ? "uptime.help.server" : `uptime.help.${trouble.trouble}`);
+    case "untrusted":
+    case "certificate-soon":
+      return t(server ? "uptime.help.certificateServer" : "uptime.help.certificate");
+    default:
+      return t(`uptime.help.${trouble.trouble}`);
+  }
+}
+
+/** Hilft es, die Seite noch einmal zu übertragen? */
+export function republishHelps(trouble: Trouble): boolean {
+  return trouble.trouble === "down" || trouble.trouble === "elsewhere";
+}
+
+/** Startet ein Paket auf dem eigenen Server neu. Ohne `DOMAIN` lehnt Docker ab. */
+export function restartCommand(url: string): string {
+  return `DOMAIN=${new URL(url).hostname} docker compose up -d --force-recreate`;
+}
+
+export function faultText(fault: Fault): string {
+  const name = fault.code ? `${fault.name} (${fault.code})` : fault.name;
+  return [
+    name,
+    fault.place && t("uptime.fault.place", { place: fault.place }),
+    fault.route && t("uptime.fault.route", { route: fault.route }),
+    t("uptime.fault.count", { count: fault.count }),
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+/**
+ * Der Wunsch, aus dem der Agent die Reparatur baut. Die Angaben kommen aus dem
+ * Netz; der Kern lässt nur durch, was es im Projekt wirklich gibt.
+ */
+export function faultWish(faults: Fault[]): string {
+  return `${t("uptime.wish")}\n${faults.map((f) => `- ${faultText(f)}`).join("\n")}`;
+}

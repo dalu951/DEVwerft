@@ -80,7 +80,7 @@ static ASSET: LazyLock<Regex> = LazyLock::new(|| {
 static TITLE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?is)<title[^>]*>(.*?)</title>").expect("gültiges Muster"));
 
-fn title(html: &str) -> Option<&str> {
+pub(crate) fn title(html: &str) -> Option<&str> {
     TITLE
         .captures(html)
         .and_then(|c| c.get(1))

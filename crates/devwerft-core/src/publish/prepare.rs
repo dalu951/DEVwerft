@@ -103,6 +103,11 @@ impl Site {
         fs::read(self.root.join(path)).map_err(|e| local(format!("{path}: {e}")))
     }
 
+    /// Titel der Startseite, woran sich die Seite später wiedererkennen lässt.
+    pub fn title(&self) -> Option<String> {
+        super::title(&self.read_text("index.html")?).map(str::to_string)
+    }
+
     pub fn read_text(&self, path: &str) -> Option<String> {
         fs::read_to_string(self.root.join(path)).ok()
     }

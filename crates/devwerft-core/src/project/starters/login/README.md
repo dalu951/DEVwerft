@@ -31,4 +31,6 @@ Daten bleiben erhalten.
 - **Passwort vergessen:** `npm run new-password -- name@beispiel.de` vergibt ein neues. Auf dem
   Server: `docker compose exec app node server/reset-password.js name@beispiel.de`. E-Mails
   verschickt die App nicht.
+- **Fehler im Betrieb** zählt die App in ihrer Datenbank, damit DEVwerft sie abholen kann: Art, Stelle im
+  Quelltext und Adresse, nie Eingaben oder Konten. Das geschieht nur im Paket, das DEVwerft anlegt.
 - **Jeder kann ein Konto anlegen,** der die Adresse kennt. Fremde Einträge sieht er nicht.

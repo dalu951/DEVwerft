@@ -43,9 +43,9 @@ const DATA: Files = files!("data":
 );
 const LOGIN: Files = files!("login":
     "package.json", "README.md", "server/app.js", "server/config.js", "server/entries.js",
-    "server/accounts.js", "server/passwords.js", "server/reset-password.js",
+    "server/accounts.js", "server/faults.js", "server/passwords.js", "server/reset-password.js",
     "migrations/0001_accounts.sql", "migrations/0002_entries.sql",
-    "public/index.html", "public/app.js", "test/accounts.test.js",
+    "public/index.html", "public/app.js", "test/accounts.test.js", "test/faults.test.js",
     "Dockerfile", "compose.yaml", "dockerignore",
 );
 

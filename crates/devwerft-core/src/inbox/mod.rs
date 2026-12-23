@@ -26,6 +26,8 @@ pub use state::{InboxStore, Later, PushSettings, Settings, State, View};
 pub enum Kind {
     Question,
     Approval,
+    /// Ein veröffentlichtes Produkt hat eine Störung (ADR-0073).
+    Live,
     Ci,
     Review,
     Done,
@@ -64,6 +66,13 @@ pub enum Reason {
     ModelFailed,
     /// Die App endete mitten in einer Automation (ADR-0077).
     Interrupted,
+    /// Ein veröffentlichtes Produkt (ADR-0073).
+    SiteDown,
+    SiteElsewhere,
+    CertificateInvalid,
+    CertificateSoon,
+    DomainSoon,
+    SiteFaults,
 }
 
 /// Wo der Mensch weitermacht.
@@ -80,6 +89,8 @@ pub enum Place {
     Budget,
     Models,
     Automation,
+    /// Der Wächter in „Mein Produkt“.
+    Live,
 }
 
 /// Eine Rückfrage, die sich gleich im Posteingang beantworten lässt.

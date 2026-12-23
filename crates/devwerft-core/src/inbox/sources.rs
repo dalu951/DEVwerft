@@ -10,6 +10,7 @@ use crate::harness::{SessionEvent, shorten};
 use crate::history::{BudgetScope, BudgetStop};
 use crate::journey::{Journey, Need};
 use crate::review::Review;
+use crate::uptime::Trouble;
 
 /// Länge von Titel und Einzelheit in der Liste.
 const SUBJECT: usize = 140;
@@ -258,6 +259,38 @@ pub fn reviews(project: &Path, reviews: &[Review], open: Option<&HashSet<u64>>) 
             )
         })
         .collect()
+}
+
+/// Ein veröffentlichtes Produkt hat eine Störung. `host` ist seine Adresse.
+pub fn live(project: &Path, host: &str, trouble: &Trouble, at: i64) -> Item {
+    let (reason, name, mark) = match trouble {
+        Trouble::Down { since, .. } => (Reason::SiteDown, "down", *since),
+        Trouble::Elsewhere { since } => (Reason::SiteElsewhere, "elsewhere", *since),
+        Trouble::Untrusted { since, .. } => (Reason::CertificateInvalid, "untrusted", *since),
+        Trouble::CertificateSoon { until } => (Reason::CertificateSoon, "certificate", *until),
+        Trouble::DomainSoon { until, .. } => (Reason::DomainSoon, "domain", *until),
+        // Kommt eine neue Art Fehler dazu, ist es eine neue Sache.
+        Trouble::Faults { faults } => (
+            Reason::SiteFaults,
+            "faults",
+            faults.iter().map(|f| f.first).max().unwrap_or_default(),
+        ),
+    };
+    let subject = match trouble {
+        Trouble::DomainSoon { name, .. } => name,
+        _ => host,
+    };
+    Item {
+        project: Some(project.to_path_buf()),
+        subject: shorten(subject, SUBJECT),
+        ..item(
+            format!("live:{}:{name}:{mark}", project.display()),
+            Kind::Live,
+            reason,
+            Place::Live,
+            at,
+        )
+    }
 }
 
 /// Arbeit im Hintergrund wartet, weil im Projekt Neues nicht freigegeben ist.

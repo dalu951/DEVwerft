@@ -454,6 +454,11 @@ fn work(
         .is_some_and(|j| j.status == Status::Idle && !j.inbox.is_empty()))
 }
 
+/// Begleitet „Mein Produkt“ dieses Projekt?
+pub fn exists(app: &AppHandle, project: &Path) -> bool {
+    store(app).is_ok_and(|s| s.get(project).is_ok_and(|j| j.is_some()))
+}
+
 /// Wege, die den Menschen brauchen, für den Posteingang.
 pub fn waiting(app: &AppHandle) -> Vec<Item> {
     let running = app.state::<Arc<Journeys>>();
