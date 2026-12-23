@@ -2,7 +2,11 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
-## [0.1.1] – in Vorbereitung
+## [0.1.1] – 23.12.2026
+
+Mehr Schutz, bevor etwas schiefgeht, und viele Korrekturen aus den ersten Durchläufen mit echten Modellen. Agenten starten jetzt auch unter Windows zuverlässig.
+
+*More protection before something goes wrong, and many fixes from the first runs with real models. Agents now start reliably on Windows, too.*
 
 ### Neue Funktionen
 
