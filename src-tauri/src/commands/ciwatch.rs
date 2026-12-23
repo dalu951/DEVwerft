@@ -21,6 +21,7 @@ use devwerft_core::forge::{
 };
 use devwerft_core::git::Repo;
 use devwerft_core::harness::{Autonomy, HarnessKind};
+use devwerft_core::history::{BudgetRule, Meter};
 use devwerft_core::project::{ProjectRegistry, belongs_to};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -224,7 +225,7 @@ pub fn start(app: &AppHandle) {
                 let settings = watch.settings(&app);
                 let mut busy = false;
                 for path in project_paths(&app) {
-                    let report = check(&app, &watch, &path, false);
+                    let report = check(&app, &watch, &path, None);
                     busy |= report
                         .status
                         .as_ref()
@@ -273,8 +274,11 @@ fn default_branch(root: &Path) -> Option<String> {
 }
 
 /// Ein Durchgang für ein Projekt. Startet bei roter CI eine Reparatur, wenn
-/// die Einstellungen und die Lage es erlauben.
-fn check(app: &AppHandle, watch: &CiWatch, path: &str, manual_fix: bool) -> CiReport {
+/// die Einstellungen und die Lage es erlauben. `manual` ist gesetzt, wenn der
+/// Mensch die Reparatur angestoßen hat.
+fn check(app: &AppHandle, watch: &CiWatch, path: &str, manual: Option<BudgetRule>) -> CiReport {
+    let manual_fix = manual.is_some();
+    let rule = manual.unwrap_or(BudgetRule::Strict);
     let mut report = CiReport::empty(path);
     let root = PathBuf::from(path);
     let head = Repo::open(&root).ok().and_then(|repo| {
@@ -374,18 +378,17 @@ fn check(app: &AppHandle, watch: &CiWatch, path: &str, manual_fix: bool) -> CiRe
     match verdict {
         Verdict::Hold { reason } => report.hold = Some(reason),
         Verdict::Fix { target } if settings.auto_fix || manual_fix => {
+            // Vor dem Eintrag, damit der Versuch später nicht als verbraucht gilt.
+            if rule == BudgetRule::Strict
+                && let Err(reason) = super::history::within_budget(app, &root)
+            {
+                report.hold = Some(reason);
+                return watch.store(app, report);
+            }
             let failures = report.failures.clone();
             let branch = branch.unwrap_or_default();
             watch.with_ledger(app, |l| l.record(path, &branch, &sha));
-            start_fix(
-                app,
-                watch,
-                path,
-                target,
-                failures,
-                settings.harness,
-                manual_fix,
-            );
+            start_fix(app, watch, path, target, failures, settings.harness, manual);
         }
         Verdict::Fix { .. } => {
             report.hold = Some("Automatisch reparieren ist ausgeschaltet.".into());
@@ -401,7 +404,7 @@ fn start_fix(
     target: FixTarget,
     failures: Vec<FailedCheck>,
     harness: HarnessKind,
-    manual: bool,
+    manual: Option<BudgetRule>,
 ) {
     let id = watch.next.fetch_add(1, Ordering::Relaxed);
     let cancel = Arc::new(AtomicBool::new(false));
@@ -412,7 +415,7 @@ fn start_fix(
                 view: FixView {
                     id,
                     running: true,
-                    manual,
+                    manual: manual.is_some(),
                     target: target.clone(),
                     started: now(),
                     events: Vec::new(),
@@ -462,18 +465,29 @@ fn start_fix(
                 },
             );
         };
-        repair(&app, &path, &target, &failures, harness, &cancel, &mut emit);
+        let meter = super::history::meter(
+            &app,
+            Path::new(&path),
+            harness,
+            "ci-fix",
+            manual.unwrap_or(BudgetRule::Strict),
+        );
+        repair(
+            &app, &path, &target, &failures, harness, meter, &cancel, &mut emit,
+        );
         // Gleich neu nachsehen: Die CI läuft jetzt für den neuen Commit.
         watch.wake_up();
     });
 }
 
+#[allow(clippy::too_many_arguments)]
 fn repair(
     app: &AppHandle,
     path: &str,
     target: &FixTarget,
     failures: &[FailedCheck],
     harness: HarnessKind,
+    meter: Meter,
     cancel: &Arc<AtomicBool>,
     emit: &mut dyn FnMut(RepairEvent),
 ) {
@@ -510,7 +524,7 @@ fn repair(
         Autonomy::Careful
     };
     let mut agent =
-        HarnessAgent::new(harness, autonomy, root.clone(), Arc::clone(cancel)).with_env(env);
+        HarnessAgent::new(harness, autonomy, root.clone(), Arc::clone(cancel), meter).with_env(env);
     let checker = SystemChecker::new(&root, SandboxedDirRunner);
     let http = UreqClient::default();
     let keyring = Keyring;
@@ -589,7 +603,7 @@ pub fn ci_watch_settings_save(
 pub async fn ci_watch_check(app: AppHandle, path: String) -> Result<CiReport, String> {
     blocking(move || {
         let watch = app.state::<Arc<CiWatch>>().inner().clone();
-        Ok::<_, String>(check(&app, &watch, &path, false))
+        Ok::<_, String>(check(&app, &watch, &path, None))
     })
     .await
 }
@@ -597,13 +611,18 @@ pub async fn ci_watch_check(app: AppHandle, path: String) -> Result<CiReport, St
 /// Reparatur von Hand anstoßen: Die Grenze der Versuche gilt dann nicht, die
 /// Schutzregeln (ungespeicherte Änderungen, anderer Agent) schon.
 #[tauri::command]
-pub async fn ci_fix_start(app: AppHandle, path: String) -> Result<CiReport, String> {
+pub async fn ci_fix_start(
+    app: AppHandle,
+    path: String,
+    over_budget: Option<bool>,
+) -> Result<CiReport, String> {
     blocking(move || {
+        let rule = super::history::rule(over_budget);
         let watch = app.state::<Arc<CiWatch>>().inner().clone();
         if watch.fixing(&path) {
             return Err("Die Reparatur läuft schon.".to_string());
         }
-        let report = check(&app, &watch, &path, true);
+        let report = check(&app, &watch, &path, Some(rule));
         match report.status.as_ref().map(|s| s.state) {
             Some(CiState::Failure) => match (&report.fix, &report.hold) {
                 (Some(fix), _) if fix.running => Ok(report),

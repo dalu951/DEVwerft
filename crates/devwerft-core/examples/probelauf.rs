@@ -25,6 +25,7 @@ use devwerft_core::ecc::{Readiness, Setup, SystemRunner};
 use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, HarnessAgent};
 use devwerft_core::forge::UreqClient;
 use devwerft_core::harness::{Autonomy, HarnessKind};
+use devwerft_core::history::{Books, BudgetRule};
 use devwerft_core::journey::{
     Journey, JourneyStore, Need, NewJourney, PatientRunner, Stage, Status, Supplies, Workshop,
     drive, prepare,
@@ -177,6 +178,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         None => begin(&root, &store)?,
     };
     let log = Rc::new(Log::open(root.join("ereignisse.jsonl")));
+    let books = Books::new(&root.join("budget.json"), &root.join("usage.jsonl"));
     let cancel = Arc::new(AtomicBool::new(false));
     let env = HarnessEnv {
         args: rest
@@ -192,6 +194,13 @@ fn main() -> Result<(), Box<dyn Error>> {
                 autonomy,
                 project.clone(),
                 Arc::clone(&cancel),
+                books.meter(
+                    &project,
+                    HarnessKind::Claude,
+                    None,
+                    "flow",
+                    BudgetRule::Strict,
+                ),
             )
             .with_env(env.clone()),
             log: Rc::clone(&log),

@@ -15,6 +15,7 @@ use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, FlowEvent, Fl
 use devwerft_core::flow::{HarnessAgent, Phase, PhaseState};
 use devwerft_core::forge::UreqClient;
 use devwerft_core::harness::{Autonomy, HarnessKind, detect};
+use devwerft_core::history::BudgetRule;
 use devwerft_core::journey::{
     CrewEvent, Journey, JourneyStore, LogKind, Need, NewJourney, PatientRunner, ProductPicture,
     Stage, Status, Supplies, TaskRef, Workshop, drive, drop_task, prepare, restore_savepoint,
@@ -175,8 +176,8 @@ fn changed(app: &AppHandle, project: &Path) {
     let _ = app.emit(CHANGED, project);
 }
 
-/// Der Agent samt Verbrauchserfassung. Beim Ende eines Auftrags landet der
-/// Verbrauch im Verlauf, wie bei jedem anderen Ablauf (ADR-0018).
+/// Beim Ende eines Auftrags landet der Verbrauch im Verlauf, wie bei jedem
+/// anderen Ablauf (ADR-0018). Die Übersicht füllt der Agent selbst.
 struct Metered {
     inner: HarnessAgent,
     app: AppHandle,
@@ -203,19 +204,6 @@ impl Drop for Metered {
             && let Some(recorder) = recorder.take()
         {
             recorder.spent(model.clone(), spent.cost_usd, spent.tokens);
-        }
-        if (spent.cost_usd.is_some() || spent.tokens.is_some())
-            && let Ok(ledger) = super::history::usage_file(&self.app)
-        {
-            super::history::record_usage(
-                &ledger,
-                &self.inner.workdir,
-                self.inner.harness,
-                model,
-                spent.cost_usd,
-                spent.tokens,
-                Some("flow"),
-            );
         }
     }
 }
@@ -328,8 +316,14 @@ fn work(
     let harness = journey.harness;
     let agent = |autonomy: Autonomy| -> Box<dyn Agent> {
         Box::new(Metered {
-            inner: HarnessAgent::new(harness, autonomy, project.to_path_buf(), Arc::clone(cancel))
-                .with_env(env.clone()),
+            inner: HarnessAgent::new(
+                harness,
+                autonomy,
+                project.to_path_buf(),
+                Arc::clone(cancel),
+                super::history::meter(app, project, harness, "flow", BudgetRule::Strict),
+            )
+            .with_env(env.clone()),
             app: app.clone(),
             recorder: Arc::clone(&recorder),
         })

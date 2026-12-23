@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t, type MessageKey } from "#lib/i18n/index.svelte";
-  // Verbrauch je Modell, Projekt, Aufgabenart und Tag (ADR-0018, ADR-0035). Die Daten liegen nur lokal.
+  // Verbrauch je Modell, Projekt, Aufgabenart und Tag (ADR-0018, ADR-0035, ADR-0048). Die Daten liegen nur lokal.
+  import { amounts, parseLimit } from "#lib/budget.svelte";
   import { harnessLabels } from "#lib/models";
   import { workspace } from "#lib/projects.svelte";
   import {
@@ -25,11 +26,26 @@
 
   let period = $state<Period>("month");
   let summary = $state<UsageSummary | null>(null);
-  let monthSpent = $state(0);
-  let budget = $state<BudgetConfig>({ monthly_usd: null, warn_percent: 80, per_project_usd: {} });
+  let month = $state<{ all: UsageTotals; project: UsageTotals | null } | null>(null);
+  let budget = $state<BudgetConfig>({
+    monthly_usd: null,
+    warn_percent: 80,
+    per_project_usd: {},
+    monthly_tokens: null,
+    per_project_tokens: {},
+  });
   let editingBudget = $state(false);
-  let limitInput = $state("");
-  let warnInput = $state("80");
+  // Zahlenfelder liefern Zahlen, leere Felder `null`.
+  type Input = string | number | null;
+  const MILLION = 1_000_000;
+  let limits = $state<Record<"usd" | "tokens" | "projectUsd" | "projectTokens", Input>>({
+    usd: "",
+    tokens: "",
+    projectUsd: "",
+    projectTokens: "",
+  });
+  const project = $derived(workspace.active);
+  let warnInput = $state<Input>("80");
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
 
@@ -47,32 +63,65 @@
       });
   });
 
-  async function loadBudget() {
+  async function loadBudget(path: string | null) {
     try {
-      const [cfg, month] = await Promise.all([
+      const since = periodStart("month");
+      const [cfg, all, own] = await Promise.all([
         historyApi.budgetGet(),
-        historyApi.usage(periodStart("month")),
+        historyApi.usage(since),
+        path ? historyApi.usage(since, path) : null,
       ]);
+      if (path !== (project?.path ?? null)) return;
       budget = cfg;
-      monthSpent = month.total.cost_usd;
-      limitInput = cfg.monthly_usd !== null ? String(cfg.monthly_usd) : "";
-      warnInput = String(cfg.warn_percent);
+      month = { all: all.total, project: own?.total ?? null };
+      fillForm();
     } catch (err) {
       error = String(err);
     }
   }
 
+  function fillForm() {
+    const own = project?.path ?? "";
+    const millions = (n: number | null | undefined) => (n ? n / MILLION : "");
+    limits = {
+      usd: budget.monthly_usd ?? "",
+      tokens: millions(budget.monthly_tokens),
+      projectUsd: budget.per_project_usd[own] ?? "",
+      projectTokens: millions(budget.per_project_tokens[own]),
+    };
+    warnInput = budget.warn_percent;
+  }
+
+  $effect(() => {
+    void loadBudget(project?.path ?? null);
+  });
+
+  function toggleBudget() {
+    fillForm();
+    editingBudget = !editingBudget;
+  }
+
   async function saveBudget() {
     error = null;
     notice = null;
-    const trimmed = limitInput.trim();
-    const monthly_usd = trimmed ? Number(trimmed.replace(",", ".")) : null;
-    const warn_percent = Math.round(Number(warnInput));
-    const next: BudgetConfig = {
-      monthly_usd,
-      warn_percent,
-      per_project_usd: { ...budget.per_project_usd },
+    const tokenLimit = (input: Input) => {
+      const value = parseLimit(input, MILLION);
+      return value === null ? null : Math.round(value);
     };
+    const next: BudgetConfig = {
+      monthly_usd: parseLimit(limits.usd),
+      warn_percent: Math.round(Number(warnInput)),
+      per_project_usd: { ...budget.per_project_usd },
+      monthly_tokens: tokenLimit(limits.tokens),
+      per_project_tokens: { ...budget.per_project_tokens },
+    };
+    if (project) {
+      const own = { usd: parseLimit(limits.projectUsd), tokens: tokenLimit(limits.projectTokens) };
+      if (own.usd === null) delete next.per_project_usd[project.path];
+      else next.per_project_usd[project.path] = own.usd;
+      if (own.tokens === null) delete next.per_project_tokens[project.path];
+      else next.per_project_tokens[project.path] = own.tokens;
+    }
     try {
       await historyApi.budgetSave(next);
       budget = next;
@@ -104,7 +153,32 @@
   const tokens = (u: UsageTotals) => u.input_tokens + u.output_tokens;
   const byCost = $derived((summary?.total.cost_usd ?? 0) > 0);
   const measure = (u: UsageTotals) => (byCost ? u.cost_usd : tokens(u));
-  const budgetStatus = $derived(evaluateBudget(monthSpent, budget.monthly_usd, budget.warn_percent));
+  /** Eine Zeile je gesetzter Grenze. */
+  const budgetLines = $derived.by(() => {
+    if (!month) return [];
+    const own = project?.path ?? "";
+    const rows = [
+      { name: t("usage.budgetAll"), totals: month.all, usd: budget.monthly_usd, tokens: budget.monthly_tokens },
+      {
+        name: project?.name ?? "",
+        totals: month.project,
+        usd: budget.per_project_usd[own] ?? null,
+        tokens: budget.per_project_tokens[own] ?? null,
+      },
+    ];
+    const line = (name: string, spent: number, limit: number | null, unit: "usd" | "tokens") => {
+      const status = evaluateBudget(spent, limit, budget.warn_percent);
+      return status ? [{ name, status, ...amounts(unit, spent, status.limit_usd) }] : [];
+    };
+    return rows.flatMap(({ name, totals, usd, tokens: limit }) =>
+      totals
+        ? [
+            ...line(name, totals.cost_usd, usd, "usd"),
+            ...line(name, tokens(totals), limit, "tokens"),
+          ]
+        : [],
+    );
+  });
   const daily = $derived(summary?.daily ?? []);
   const maxDaily = $derived(Math.max(...daily.map((d) => measure(d.totals)), 0));
 
@@ -120,7 +194,7 @@
 
   function kindLabel(key: string | null): string {
     if (!key) return t("usage.kind.legacy");
-    const known = ["session", "flow", "ideas", "review", "care", "eval"];
+    const known = ["session", "flow", "ideas", "review", "care", "eval", "ci-fix", "research"];
     return known.includes(key) ? t(`usage.kind.${key}` as MessageKey) : key;
   }
 
@@ -144,7 +218,6 @@
     return maxDaily > 0 ? Math.max(3, (measure(day.totals) / maxDaily) * 80) : 0;
   }
 
-  loadBudget();
 </script>
 
 <section class="usage" aria-labelledby="h-usage">
@@ -168,30 +241,50 @@
   <div class="card budget-card">
     <div class="row">
       <strong>{t("usage.budgetTitle")}</strong>
-      <button class="secondary" onclick={() => (editingBudget = !editingBudget)}>
+      <button class="secondary" onclick={toggleBudget}>
         {editingBudget ? t("usage.budgetCancel") : t("usage.budgetEdit")}
       </button>
     </div>
     {#if editingBudget}
-      <div class="budget-form">
-        <label>{t("usage.budgetLimit")}
-          <input type="number" min="0" step="0.5" bind:value={limitInput} placeholder="50" />
-        </label>
+      <form class="budget-form" onsubmit={(e) => { e.preventDefault(); saveBudget(); }}>
+        <fieldset>
+          <legend>{t("usage.budgetAll")}</legend>
+          <label>{t("usage.budgetLimit")}
+            <input type="number" min="0" step="any" bind:value={limits.usd} />
+          </label>
+          <label>{t("usage.budgetTokens")}
+            <input type="number" min="0" step="any" bind:value={limits.tokens} />
+          </label>
+        </fieldset>
+        {#if project}
+          <fieldset>
+            <legend>{project.name}</legend>
+            <label>{t("usage.budgetLimit")}
+              <input type="number" min="0" step="any" bind:value={limits.projectUsd} />
+            </label>
+            <label>{t("usage.budgetTokens")}
+              <input type="number" min="0" step="any" bind:value={limits.projectTokens} />
+            </label>
+          </fieldset>
+        {/if}
         <label>{t("usage.budgetWarn")}
           <input type="number" min="1" max="100" step="1" bind:value={warnInput} />
         </label>
-        <button class="primary" onclick={saveBudget}>{t("usage.budgetSave")}</button>
-      </div>
-    {:else if budgetStatus}
-      <div class="row budget-meta">
-        <span>{t("usage.budgetStatus", { spent: formatCost(budgetStatus.spent_usd), limit: formatCost(budgetStatus.limit_usd), percent: Math.round(budgetStatus.percent) })}</span>
-        <span class={`budget-badge ${budgetStatus.level}`}>{t(`usage.budgetLevel.${budgetStatus.level}` as MessageKey)}</span>
-      </div>
-      <div class="bar budget-bar" aria-hidden="true">
-        <span class={budgetStatus.level} style:width="{Math.min(100, budgetStatus.percent)}%"></span>
-      </div>
+        <button class="primary">{t("usage.budgetSave")}</button>
+      </form>
+      <p class="muted budget-hint">{t("usage.budgetHint")}</p>
     {:else}
-      <p class="muted" style="margin: 6px 0 0">{t("usage.budgetUnset")}</p>
+      {#each budgetLines as { name, status, spent, limit }, i (i)}
+        <div class="row budget-meta">
+          <span>{name}: {t("usage.budgetStatus", { spent, limit, percent: Math.round(status.percent) })}</span>
+          <span class={`budget-badge ${status.level}`}>{t(`usage.budgetLevel.${status.level}` as MessageKey)}</span>
+        </div>
+        <div class="bar budget-bar" aria-hidden="true">
+          <span class={status.level} style:width="{Math.min(100, status.percent)}%"></span>
+        </div>
+      {:else}
+        <p class="muted" style="margin: 6px 0 0">{t("usage.budgetUnset")}</p>
+      {/each}
     {/if}
   </div>
 
@@ -307,6 +400,9 @@
   .budget-card { padding: 14px 16px; }
   .budget-form { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; margin-top: 10px; }
   .budget-form label { display: grid; gap: 4px; font-size: 12px; }
+  .budget-form fieldset { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; border: 0; margin: 0; padding: 0; flex-basis: 100%; }
+  .budget-form legend { font-size: 13px; font-weight: 600; padding: 0; margin-bottom: 6px; }
+  .budget-hint { font-size: 12px; margin: 12px 0 0; line-height: 1.55; }
   .budget-meta { margin-top: 8px; align-items: center; }
   .budget-badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 600; }
   .budget-badge.ok { background: #dcfce7; color: #166534; }

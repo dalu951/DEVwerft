@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ## [0.1.1] – in Vorbereitung
 
+### Neue Funktionen
+
+- **Budget, das wirklich bremst:** Ist das Monatsbudget aufgebraucht, startet von selbst kein Agent mehr, und bei jedem Start von Hand fragt DEVwerft nach. Neu sind Grenzen in Tokens für Abos und eigene Modelle und Grenzen je Projekt. PR-Prüfungen, CI-Reparaturen, Forschung und Modellvergleiche zählen jetzt mit.
+
 ### Behoben
 
 - **Mein Produkt:** Im ersten Durchlauf mit einem echten Modell fielen Schwächen auf. Kosten fortgesetzter Unterhaltungen zählten mehrfach, bei vielen Tests kamen die Fehler nicht beim Agenten an, und eine fehlende Anmeldung führte zu vergeblichen Anläufen statt zu einer Rückfrage.

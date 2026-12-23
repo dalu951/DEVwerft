@@ -12,6 +12,7 @@ use crate::harness::{
     Autonomy, HarnessKind, SessionEvent, SessionProcess, SessionRequest, Tokens,
     build_command_with, own_cost,
 };
+use crate::history::Meter;
 use crate::models::HarnessEnv;
 
 use super::{FlowError, Phase};
@@ -49,6 +50,7 @@ pub struct HarnessAgent {
     pub env: HarnessEnv,
     session_id: Option<String>,
     spent: Spent,
+    meter: Meter,
 }
 
 /// Was der Agent über alle Schritte verbraucht hat (für den Verbrauch, ADR-0018).
@@ -60,8 +62,15 @@ pub struct Spent {
 }
 
 impl Spent {
-    fn add(&mut self, harness: HarnessKind, reported: Option<f64>, tokens: Option<Tokens>) {
-        if let Some(cost) = own_cost(harness, self.cost_usd, reported) {
+    /// Zählt einen Schritt dazu und liefert, was er selbst gekostet hat.
+    fn add(
+        &mut self,
+        harness: HarnessKind,
+        reported: Option<f64>,
+        tokens: Option<Tokens>,
+    ) -> Option<f64> {
+        let own = own_cost(harness, self.cost_usd, reported);
+        if let Some(cost) = own {
             *self.cost_usd.get_or_insert(0.0) += cost;
         }
         if let Some(t) = tokens {
@@ -69,6 +78,7 @@ impl Spent {
             total.input += t.input;
             total.output += t.output;
         }
+        own
     }
 }
 
@@ -89,11 +99,13 @@ fn with_limits(prompt: &str, autonomy: Autonomy) -> String {
 }
 
 impl HarnessAgent {
+    /// `meter` prüft vor jedem Schritt das Budget und schreibt den Verbrauch auf.
     pub fn new(
         harness: HarnessKind,
         autonomy: Autonomy,
         workdir: PathBuf,
         cancel: Arc<AtomicBool>,
+        meter: Meter,
     ) -> Self {
         Self {
             harness,
@@ -103,6 +115,7 @@ impl HarnessAgent {
             env: HarnessEnv::default(),
             session_id: None,
             spent: Spent::default(),
+            meter,
         }
     }
 
@@ -138,6 +151,9 @@ impl Agent for HarnessAgent {
         };
         let command =
             build_command_with(&request, &self.env).map_err(|e| FlowError::Agent(e.to_string()))?;
+        self.meter
+            .allow()
+            .map_err(|stop| FlowError::Budget(stop.to_string()))?;
         let (tx, rx) = mpsc::channel();
         let process = SessionProcess::start_command(&command, move |e| {
             let _ = tx.send(e);
@@ -163,6 +179,7 @@ impl Agent for HarnessAgent {
                         self.session_id = Some(session_id);
                     }
                     if let Some(model) = model.filter(|m| !m.is_empty()) {
+                        self.meter.uses(&model);
                         self.spent.model = Some(model);
                     }
                 }
@@ -177,7 +194,8 @@ impl Agent for HarnessAgent {
                     if let Some(id) = session_id.filter(|id| !id.is_empty()) {
                         self.session_id = Some(id);
                     }
-                    self.spent.add(self.harness, cost_usd, tokens);
+                    let own = self.spent.add(self.harness, cost_usd, tokens);
+                    self.meter.add(own, tokens);
                     reply = Some(AgentReply { success, summary });
                     break;
                 }

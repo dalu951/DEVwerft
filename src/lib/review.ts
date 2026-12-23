@@ -1,5 +1,6 @@
 import { labels } from "#lib/i18n/index.svelte";
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { withBudget } from "#lib/budget.svelte";
 import type { ForgeKind, PullRequest } from "./forge";
 import type { HarnessKind } from "./harness";
 
@@ -66,6 +67,8 @@ export const reviewApi = {
   start: (repo: string, number: number, hooks: boolean, onEvent: (e: ReviewEvent) => void) => {
     const channel = new Channel<ReviewEvent>();
     channel.onmessage = onEvent;
-    return invoke<void>("review_start", { repo, number, hooks, onEvent: channel });
+    return withBudget(repo, (overBudget) =>
+      invoke<void>("review_start", { repo, number, hooks, onEvent: channel, overBudget }),
+    );
   },
 };

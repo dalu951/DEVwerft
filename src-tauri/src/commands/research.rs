@@ -157,6 +157,7 @@ pub fn research_start(
     request: ResearchRequest,
     hooks: bool,
     on_event: Channel<ResearchEvent>,
+    over_budget: Option<bool>,
     researches: State<'_, Researches>,
 ) -> Result<u64, String> {
     if request.goal.trim().is_empty() {
@@ -174,6 +175,14 @@ pub fn research_start(
             request.harness.label()
         ));
     }
+    let meter = super::history::meter(
+        &app,
+        &request.workdir,
+        request.harness,
+        "research",
+        super::history::rule(over_budget),
+    );
+    meter.allow().map_err(|stop| stop.to_string())?;
     let env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
     let cancel = Arc::new(AtomicBool::new(false));
     let id = researches.next.fetch_add(1, Ordering::Relaxed);
@@ -219,6 +228,7 @@ pub fn research_start(
                     Autonomy::ReadOnly,
                     request.workdir.clone(),
                     Arc::clone(&cancel),
+                    meter,
                 )
                 .with_env(env);
                 let http = UreqClient::default();

@@ -71,6 +71,9 @@ export interface BudgetConfig {
   monthly_usd: number | null;
   warn_percent: number;
   per_project_usd: Record<string, number>;
+  /** Ein- und Ausgabe zusammen, für Abos und lokale Modelle (ADR-0048). */
+  monthly_tokens: number | null;
+  per_project_tokens: Record<string, number>;
 }
 
 export type BudgetLevel = "ok" | "warn" | "exceeded";
@@ -82,6 +85,7 @@ export interface BudgetStatus {
   level: BudgetLevel;
 }
 
+/** Bewertet Dollar oder Tokens gegen eine Grenze. */
 export function evaluateBudget(spentUsd: number, limitUsd: number | null, warnPercent: number): BudgetStatus | null {
   if (limitUsd === null || !Number.isFinite(limitUsd) || limitUsd <= 0 || !Number.isFinite(spentUsd)) return null;
   const spent = Math.max(0, spentUsd);

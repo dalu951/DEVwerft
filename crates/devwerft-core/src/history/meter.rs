@@ -1,0 +1,279 @@
+//! Die Bremse vor jedem Agentenstart (ADR-0048). [`Books`] kennt das Budget und
+//! allen Verbrauch, auch den noch laufender Agenten. Jeder Lauf bekommt daraus
+//! einen [`Meter`]: Er fragt vor dem Start, ob noch Budget da ist, zählt mit und
+//! schreibt den Verbrauch am Ende genau einmal auf.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use chrono::{DateTime, Datelike, Local};
+use serde::Serialize;
+
+use super::{BudgetLevel, BudgetStore, UsageEntry, UsageLedger, evaluate_budget};
+use crate::harness::{HarnessKind, Tokens};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BudgetScope {
+    Total,
+    Project,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BudgetUnit {
+    Usd,
+    Tokens,
+}
+
+/// Welche Grenze erreicht ist.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct BudgetBlock {
+    pub scope: BudgetScope,
+    pub unit: BudgetUnit,
+    pub spent: f64,
+    pub limit: f64,
+}
+
+/// Warum kein Agent starten darf.
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub enum BudgetStop {
+    #[error("{}", used_up(.0))]
+    Exceeded(BudgetBlock),
+    /// Ohne lesbare Zahlen gibt es keine Bremse, also startet nichts.
+    #[error("Das Budget lässt sich nicht prüfen: {0}")]
+    Unreadable(String),
+}
+
+fn used_up(block: &BudgetBlock) -> String {
+    let scope = match block.scope {
+        BudgetScope::Total => "Das Monatsbudget",
+        BudgetScope::Project => "Das Monatsbudget dieses Projekts",
+    };
+    match block.unit {
+        BudgetUnit::Usd => format!(
+            "{scope} ist aufgebraucht ({:.2} $ von {:.2} $).",
+            block.spent, block.limit
+        ),
+        BudgetUnit::Tokens => format!(
+            "{scope} ist aufgebraucht ({:.0} von {:.0} Tokens).",
+            block.spent, block.limit
+        ),
+    }
+}
+
+/// Darf der Lauf über das Budget hinaus arbeiten?
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BudgetRule {
+    /// Kein Agent startet, sobald eine Grenze erreicht ist.
+    Strict,
+    /// Der Mensch hat diesem einen Lauf ausdrücklich zugestimmt.
+    Approved,
+}
+
+/// Verbrauch eines Laufs, der noch nicht in der Verbrauchsdatei steht.
+struct Running {
+    project: PathBuf,
+    cost_usd: Option<f64>,
+    tokens: Option<Tokens>,
+}
+
+/// Budget und Verbrauch der ganzen App. Es darf nur eines davon geben, sonst
+/// sehen gleichzeitige Läufe einander nicht.
+pub struct Books {
+    budget: PathBuf,
+    ledger: PathBuf,
+    running: Mutex<(u64, HashMap<u64, Running>)>,
+}
+
+impl Books {
+    pub fn new(budget: &Path, ledger: &Path) -> Arc<Self> {
+        Arc::new(Self {
+            budget: budget.to_path_buf(),
+            ledger: ledger.to_path_buf(),
+            running: Mutex::default(),
+        })
+    }
+
+    fn lock(&self) -> MutexGuard<'_, (u64, HashMap<u64, Running>)> {
+        self.running.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Fehler, wenn eine Grenze für diesen Monat erreicht ist: insgesamt oder
+    /// für `project`.
+    pub fn check(&self, project: &Path) -> Result<(), BudgetStop> {
+        let unreadable = |e: super::HistoryError| BudgetStop::Unreadable(e.to_string());
+        let config = BudgetStore::new(&self.budget).load().map_err(unreadable)?;
+        let own = project.to_string_lossy();
+        let own = own.as_ref();
+        let limits = [
+            (
+                BudgetScope::Total,
+                config.monthly_usd,
+                config.monthly_tokens,
+            ),
+            (
+                BudgetScope::Project,
+                config.per_project_usd.get(own).copied(),
+                config.per_project_tokens.get(own).copied(),
+            ),
+        ];
+        if limits
+            .iter()
+            .all(|(_, usd, t)| usd.is_none() && t.is_none())
+        {
+            return Ok(());
+        }
+        // Unter der Sperre, damit ein Lauf beim Aufschreiben weder fehlt noch
+        // doppelt zählt.
+        let running = self.lock();
+        let ledger = UsageLedger::new(&self.ledger);
+        let since = month_start(Local::now());
+        for (scope, usd, tokens) in limits {
+            if usd.is_none() && tokens.is_none() {
+                continue;
+            }
+            let filter = (scope == BudgetScope::Project).then_some(project);
+            let mut spent = ledger.totals(since, filter).map_err(unreadable)?;
+            for run in running.1.values() {
+                if filter.is_none_or(|p| p == run.project) {
+                    spent.cost_usd += run.cost_usd.unwrap_or_default();
+                    let t = run.tokens.unwrap_or_default();
+                    spent.input_tokens += t.input;
+                    spent.output_tokens += t.output;
+                }
+            }
+            let used = (spent.input_tokens + spent.output_tokens) as f64;
+            for (unit, spent, limit) in [
+                (BudgetUnit::Usd, spent.cost_usd, usd),
+                (BudgetUnit::Tokens, used, tokens.map(|t| t as f64)),
+            ] {
+                let Some(limit) = limit else { continue };
+                if evaluate_budget(spent, limit, config.warn_percent)
+                    .is_some_and(|s| s.level == BudgetLevel::Exceeded)
+                {
+                    return Err(BudgetStop::Exceeded(BudgetBlock {
+                        scope,
+                        unit,
+                        spent,
+                        limit,
+                    }));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Der Zähler für einen Lauf. `kind` ist die Aufgabenart in der Übersicht,
+    /// `model` gilt, solange der Agent selbst keines meldet.
+    pub fn meter(
+        self: &Arc<Self>,
+        project: &Path,
+        harness: HarnessKind,
+        model: Option<String>,
+        kind: &'static str,
+        rule: BudgetRule,
+    ) -> Meter {
+        let mut running = self.lock();
+        running.0 += 1;
+        Meter {
+            books: Arc::clone(self),
+            id: running.0,
+            project: project.to_path_buf(),
+            harness,
+            model,
+            kind,
+            rule,
+        }
+    }
+}
+
+/// Zählt einen Lauf, auch über mehrere Schritte. Der Verbrauch wird mit
+/// [`Meter::finish`] aufgeschrieben, spätestens beim Verwerfen.
+pub struct Meter {
+    books: Arc<Books>,
+    id: u64,
+    project: PathBuf,
+    harness: HarnessKind,
+    model: Option<String>,
+    kind: &'static str,
+    rule: BudgetRule,
+}
+
+impl Meter {
+    /// Vor jedem Start des Agenten zu fragen.
+    pub fn allow(&self) -> Result<(), BudgetStop> {
+        match self.rule {
+            BudgetRule::Approved => Ok(()),
+            BudgetRule::Strict => self.books.check(&self.project),
+        }
+    }
+
+    /// Das Modell, das der Agent meldet.
+    pub fn uses(&mut self, model: &str) {
+        if !model.is_empty() {
+            self.model = Some(model.to_string());
+        }
+    }
+
+    /// Verbrauch eines beendeten Agentenlaufs (nur sein eigener, siehe
+    /// [`crate::harness::own_cost`]).
+    pub fn add(&self, cost_usd: Option<f64>, tokens: Option<Tokens>) {
+        let mut running = self.books.lock();
+        let run = running.1.entry(self.id).or_insert_with(|| Running {
+            project: self.project.clone(),
+            cost_usd: None,
+            tokens: None,
+        });
+        if let Some(cost) = cost_usd {
+            *run.cost_usd.get_or_insert(0.0) += cost;
+        }
+        if let Some(t) = tokens {
+            let total = run.tokens.get_or_insert_default();
+            total.input += t.input;
+            total.output += t.output;
+        }
+    }
+
+    /// Schreibt den Verbrauch auf. Lief kein Agent, geschieht nichts. Fehler
+    /// dürfen die Arbeit nicht stören; der Lauf zählt dann bis zum Neustart
+    /// aus dem Speicher weiter.
+    pub fn finish(&mut self) {
+        let mut running = self.books.lock();
+        let Some(run) = running.1.get(&self.id) else {
+            return;
+        };
+        let entry = UsageEntry {
+            at: chrono::Utc::now().timestamp(),
+            project: self.project.clone(),
+            harness: self.harness,
+            model: self.model.clone(),
+            cost_usd: run.cost_usd,
+            tokens: run.tokens,
+            kind: Some(self.kind.to_string()),
+        };
+        match UsageLedger::new(&self.books.ledger).record(&entry) {
+            Ok(()) => {
+                running.1.remove(&self.id);
+            }
+            Err(err) => eprintln!("Verbrauch nicht gespeichert: {err}"),
+        }
+    }
+}
+
+impl Drop for Meter {
+    fn drop(&mut self) {
+        self.finish();
+    }
+}
+
+/// Mitternacht am Monatsersten in der Zeitzone des Rechners.
+fn month_start(now: DateTime<Local>) -> Option<i64> {
+    now.date_naive()
+        .with_day(1)?
+        .and_hms_opt(0, 0, 0)?
+        .and_local_timezone(Local)
+        .earliest()
+        .map(|t| t.timestamp())
+}

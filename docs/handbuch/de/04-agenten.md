@@ -36,4 +36,7 @@ Mehrere Agenten arbeiten gleichzeitig an verschiedenen Aufgaben. Jeder bekommt s
 
 - Sitzungen und Abläufe laufen weiter, wenn du den Bereich wechselst. Alles steht unter „Letzte Sitzungen“ und „Letzte Abläufe“.
 - Unter **Modelle**, Abschnitt „Verbrauch“, siehst du Kosten und Tokens nach Modell, Projekt und Tag. Kosten melden nur manche Agenten. Es sind Schätzungen des Agenten, keine Rechnung. Mit einem Abo zeigen sie nur, wie stark du dein Kontingent nutzt.
-- Dort legst du auch ein Monatsbudget fest, insgesamt und je Projekt. Vor dem Erreichen warnt DEVwerft.
+- Mit „Budget ändern“ legst du dort ein Monatsbudget fest, für alle Projekte und für das geöffnete, in Dollar, in Tokens oder beidem. Mit einem Abo oder eigenen Modellen passt das Token-Limit besser.
+- Ist ein Budget aufgebraucht, startet von selbst kein Agent mehr: keine CI-Reparatur, keine Prüfung von Pull Requests, keine Ideensuche und kein weiterer Schritt in „Mein Produkt“. Läuft gerade ein Ablauf, hält er vor seinem nächsten Schritt an. Seine bisherigen Änderungen bleiben auf seinem Branch.
+- Startest du selbst einen Agenten, fragt DEVwerft nach. „Trotzdem starten“ gilt nur für diesen einen Auftrag. Vom Handy aus geht das nicht.
+- Ein Schritt, der schon läuft, wird nicht abgebrochen. Das Budget kann deshalb etwas überschritten werden. Codex und Gemini CLI melden nur Tokens, für sie wirkt nur das Token-Limit. Kimi Code meldet weder Kosten noch Tokens, dort kann das Budget nicht mitzählen.

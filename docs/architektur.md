@@ -33,6 +33,13 @@ Alles, was ein Agent ist oder was ein Agent geschrieben hat (Tests, Builds), sta
 ([ADR-0043](adr/0043-agenten-abschotten.md)). `SystemDirRunner` ist für eigene Aufrufe der App,
 etwa Git.
 
+Jeder Agentenlauf braucht außerdem einen Zähler aus `commands::history::meter`. `HarnessAgent`
+verlangt ihn beim Anlegen, fragt vor jedem Schritt das Budget und schreibt den Verbrauch auf. Wer
+`SessionProcess` direkt startet, ruft vorher `Meter::allow` und danach `Meter::add`
+([ADR-0048](adr/0048-budget-bremst-jeden-agentenstart.md)). `tests/budget.rs` kennt alle
+Startwege und schlägt bei einem neuen fehl. Startet der Mensch den Agenten, ruft die Oberfläche
+den Befehl über `withBudget` (`src/lib/budget.svelte.ts`) auf.
+
 ## Kernmodule (`crates/devwerft-core/src`)
 
 | Modul | Zuständig für |
@@ -48,7 +55,7 @@ etwa Git.
 | `forge` | Git-Dienste hinter dem Trait `Forge`: GitHub, Gitea/Forgejo, GitLab, Bitbucket, Azure DevOps |
 | `git` | Lokales Git hinter `Repo`: Status, Diff, Commit mit Hooks, Signatur und LFS (ADR-0045), Stash, Abgleich, Konflikte, Worktrees |
 | `harness` | Agenten starten und ihre Ausgabe in einheitliche `SessionEvent` übersetzen |
-| `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets |
+| `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets; `meter` bremst jeden Agentenstart (ADR-0048) |
 | `ideas` | Vorschläge für nächste Schritte und ihre Übernahme in die Roadmap |
 | `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039) |
 | `learn` | Gelernte Regeln in der `AGENTS.md` eines Projekts |
