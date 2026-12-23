@@ -4,6 +4,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use super::{Ask, Item, Kind, Place, Reason};
+use crate::automation::{Automation, Cause, Run, RunStatus};
 use crate::foreign::{Source, clean_line};
 use crate::harness::{SessionEvent, shorten};
 use crate::history::{BudgetScope, BudgetStop};
@@ -165,6 +166,34 @@ pub fn local_model(model: &str, name: &str, problem: Option<&str>, at: i64) -> I
         detail: shorten(problem.unwrap_or_default(), DETAIL),
         ..item(local_model_id(model), Kind::Done, reason, Place::Models, at)
     }
+}
+
+/// Ergebnis einer Automation (ADR-0077). Nach Zeitplan zählt nur das jüngste,
+/// jedes Ereignis dagegen für sich. Was der Mensch selbst anhielt, weiß er.
+pub fn automation(automation: &Automation, run: &Run) -> Option<Item> {
+    let reason = match run.status {
+        RunStatus::Done => Reason::Finished,
+        RunStatus::Failed => Reason::Failed,
+        RunStatus::Interrupted => Reason::Interrupted,
+        RunStatus::Running | RunStatus::Cancelled => return None,
+    };
+    let id = match run.cause {
+        Cause::Schedule | Cause::Trial => &automation.id,
+        Cause::Issue | Cause::Comment | Cause::Ci => &run.id,
+    };
+    Some(Item {
+        project: Some(automation.draft.project.clone()),
+        subject: shorten(&automation.draft.name, SUBJECT),
+        detail: shorten(run.outcome.report.trim(), DETAIL),
+        record: Some(automation.id.clone()),
+        ..item(
+            format!("done:automation:{id}"),
+            Kind::Done,
+            reason,
+            Place::Automation,
+            run.finished.unwrap_or(run.started),
+        )
+    })
 }
 
 /// Rote CI für einen Commit. `note` sagt, warum nicht repariert wurde oder was

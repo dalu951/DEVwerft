@@ -1,0 +1,627 @@
+//! Eigene Automationen (ADR-0077): schaut im Hintergrund nach, welche dran ist,
+//! und lässt den Agenten arbeiten. Wer wann starten darf, entscheidet allein
+//! `devwerft_core::automation::AutomationStore`.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
+
+use devwerft_core::automation::brief::brief;
+use devwerft_core::automation::events::{self, Batch, CiLook, Event};
+use devwerft_core::automation::work::{Desk, change, read};
+use devwerft_core::automation::{
+    Automation, AutomationStore, Cause, Claim, Draft, Hold, Moment, Outcome, Run, RunStatus, Tally,
+    Trigger,
+};
+use devwerft_core::care::PackageGate;
+use devwerft_core::diagnostics;
+use devwerft_core::flow::{FlowError, HarnessAgent, Spent, SystemChecker};
+use devwerft_core::forge::{Forge, PoliteClient, UreqClient, client_for};
+use devwerft_core::git::Repo;
+use devwerft_core::harness::Autonomy;
+use devwerft_core::history::BudgetRule;
+use devwerft_core::inbox::sources;
+use devwerft_core::trust;
+use serde::Serialize;
+use tauri::{AppHandle, Emitter, Manager};
+
+use super::blocking;
+use super::care::remote_account;
+use super::ciwatch::{CiReport, CiWatch};
+use super::history::{meter, rule, within_budget};
+use super::projects::Agents;
+use super::sessions::{already_ready, ensure_ready};
+
+/// Ereignis an die Oberfläche: Etwas an den Automationen hat sich geändert.
+const CHANGED: &str = "automations-changed";
+/// Wie oft der Zeitplan geprüft wird.
+const TICK: Duration = Duration::from_secs(20);
+/// So oft fragt die App beim Git-Dienst nach. Auch nach einem Hindernis wartet
+/// eine Automation so lange bis zum nächsten Versuch.
+const POLL: Duration = Duration::from_secs(5 * 60);
+/// Mehr Automationen auf einmal würden den Rechner lahmlegen.
+const AT_ONCE: usize = 2;
+/// Niemand sieht zu, deshalb endet jeder Lauf irgendwann.
+const LONGEST: Duration = Duration::from_secs(2 * 60 * 60);
+
+struct Turn {
+    cancel: Arc<AtomicBool>,
+    started: Instant,
+    too_long: bool,
+}
+
+/// Laufende Automationen, nach ihrer Kennung.
+#[derive(Default)]
+pub struct Automations {
+    running: Mutex<HashMap<String, Turn>>,
+}
+
+impl Automations {
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, Turn>> {
+        self.running.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+fn store(app: &AppHandle) -> Result<AutomationStore, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| AutomationStore::new(&dir.join("automationen.json")))
+        .map_err(|e| e.to_string())
+}
+
+fn changed(app: &AppHandle) {
+    let _ = app.emit(CHANGED, ());
+}
+
+/// Braucht eine Automation die App auch bei geschlossenem Fenster?
+pub fn cares(app: &AppHandle) -> bool {
+    store(app)
+        .and_then(|s| s.list().map_err(|e| e.to_string()))
+        .is_ok_and(|all| all.iter().any(|a| a.enabled))
+}
+
+/// Der Wächter: läuft für die ganze App-Laufzeit.
+pub fn start(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        // Vor dem ersten Lauf: Was noch als laufend gilt, brach mit der App ab.
+        match store(&app).and_then(|s| s.recover(Moment::now()).map_err(|e| e.to_string())) {
+            Ok(broken) => {
+                for automation in broken {
+                    report(&app, &automation, automation.runs.first());
+                }
+            }
+            Err(err) => diagnostics::fault("Automationen nicht lesbar", err),
+        }
+        let mut later = HashMap::new();
+        loop {
+            std::thread::sleep(TICK);
+            stop_overdue(&app);
+            if !super::autopilot::paused(&app)
+                && let Err(err) = tick(&app, &mut later)
+            {
+                diagnostics::fault("Automationen nicht geprüft", err);
+            }
+        }
+    });
+}
+
+fn stop_overdue(app: &AppHandle) {
+    for turn in app.state::<Automations>().lock().values_mut() {
+        if !turn.too_long && turn.started.elapsed() > LONGEST {
+            turn.too_long = true;
+            turn.cancel.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+/// Ein Blick auf alle Automationen. `later` merkt sich, welche erst wieder
+/// später an der Reihe ist.
+fn tick(app: &AppHandle, later: &mut HashMap<String, Instant>) -> Result<(), String> {
+    let store = store(app)?;
+    let all = store.list().map_err(|e| e.to_string())?;
+    later.retain(|id, _| all.iter().any(|a| a.id == *id));
+    if !all.iter().any(|a| a.enabled) {
+        return Ok(());
+    }
+    // Aus der Projektliste entfernte Projekte laufen nicht weiter.
+    let projects: Vec<PathBuf> = super::projects::registry(app)?
+        .load()
+        .map_err(|e| e.to_string())?
+        .projects
+        .into_iter()
+        .map(|p| p.path)
+        .collect();
+    for a in all.iter().filter(|a| a.enabled && !a.running()) {
+        if app.state::<Automations>().lock().len() >= AT_ONCE {
+            break;
+        }
+        let project = &a.draft.project;
+        let waits = later.get(&a.id).is_some_and(|t| *t > Instant::now());
+        if waits || !projects.contains(project) || !project.is_dir() {
+            continue;
+        }
+        let begun = match &a.draft.trigger {
+            Trigger::Schedule(_) => on_schedule(app, &store, a),
+            Trigger::Ci { .. } => on_ci(app, &store, a),
+            Trigger::Issue(_) | Trigger::Comment(_) => {
+                later.insert(a.id.clone(), Instant::now() + POLL);
+                on_news(app, &store, a)
+            }
+        };
+        if let Err(problem) = begun {
+            later.insert(a.id.clone(), Instant::now() + POLL);
+            if a.problem.as_deref() != Some(&problem) {
+                store.trouble(&a.id, &problem).map_err(|e| e.to_string())?;
+                changed(app);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn on_schedule(app: &AppHandle, store: &AutomationStore, a: &Automation) -> Result<(), String> {
+    let now = Moment::now();
+    if a.due(now) && a.hold(now).is_none() {
+        unobstructed(app, a)?;
+    }
+    let claim = store.claim_slot(&a.id, now).map_err(|e| e.to_string())?;
+    begin(app, claim, Vec::new(), BudgetRule::Strict);
+    Ok(())
+}
+
+fn on_news(app: &AppHandle, store: &AutomationStore, a: &Automation) -> Result<(), String> {
+    let now = Moment::now();
+    let seen = a.marks.events.as_ref();
+    let batch = with_forge(app, &a.draft.project, |forge, repo| {
+        events::poll(forge, repo, &a.draft.trigger, seen, now.unix)
+    })?;
+    match batch {
+        Some(batch) => take(app, store, a, batch, now),
+        None => Ok(()),
+    }
+}
+
+fn on_ci(app: &AppHandle, store: &AutomationStore, a: &Automation) -> Result<(), String> {
+    let Trigger::Ci { on } = a.draft.trigger else {
+        return Ok(());
+    };
+    let now = Moment::now();
+    let seen = a.marks.events.as_ref();
+    let report = ci_report(app, &a.draft.project);
+    if let Some(problem) = report.as_ref().and_then(|r| r.0.problem.clone()) {
+        return Err(problem);
+    }
+    let batch = match &report {
+        Some((report, committed)) => {
+            events::ci(look(report, *committed).as_ref(), on, seen, now.unix)
+        }
+        None => events::ci(None, on, seen, now.unix),
+    };
+    take(app, store, a, batch, now)
+}
+
+/// Nimmt an, was ein Blick ergab, und beginnt damit einen Lauf.
+fn take(
+    app: &AppHandle,
+    store: &AutomationStore,
+    a: &Automation,
+    batch: Batch,
+    now: Moment,
+) -> Result<(), String> {
+    if !batch.events.is_empty() && a.hold(now).is_none() {
+        unobstructed(app, a)?;
+    }
+    let claim = store
+        .claim_events(a, &batch, now)
+        .map_err(|e| e.to_string())?;
+    begin(app, claim, batch.events, BudgetRule::Strict);
+    Ok(())
+}
+
+/// Vor dem Vergeben: Ein Lauf, der gar nicht starten kann, soll weder Termin
+/// noch Ereignis verbrauchen.
+fn unobstructed(app: &AppHandle, a: &Automation) -> Result<(), String> {
+    let project = &a.draft.project;
+    let free =
+        within_budget(app, project).and_then(|()| trust::check(project).map_err(|e| e.to_string()));
+    if free.is_err() {
+        super::inbox::held(app, project);
+    }
+    free?;
+    already_ready(a.draft.harness, project)
+}
+
+fn with_forge<T>(
+    app: &AppHandle,
+    project: &Path,
+    work: impl FnOnce(&dyn Forge, &str) -> Result<T, devwerft_core::forge::ForgeError>,
+) -> Result<T, String> {
+    let accounts = super::forge::accounts_file(app)?;
+    let (account, token, repo) = remote_account(&accounts, &project.to_string_lossy())?;
+    let http = PoliteClient::default();
+    let forge = client_for(&account, &token, &http).map_err(|e| e.to_string())?;
+    work(forge.as_ref(), &repo).map_err(|e| e.to_string())
+}
+
+/// Was der CI-Wächter zum aktuellen Commit weiß, mit dessen Zeitpunkt. `None`,
+/// solange er noch nicht nachgesehen hat oder der Commit schon ein anderer ist.
+fn ci_report(app: &AppHandle, project: &Path) -> Option<(CiReport, i64)> {
+    let report = app.state::<Arc<CiWatch>>().report(project)?;
+    let head = Repo::open(project).ok()?.log(1).ok()?.pop()?;
+    (report.sha.as_deref().is_none_or(|sha| sha == head.id)).then_some((report, head.time))
+}
+
+fn look(report: &CiReport, committed: i64) -> Option<CiLook<'_>> {
+    let status = report.status.as_ref()?;
+    Some(CiLook {
+        branch: report.branch.as_deref(),
+        sha: report.sha.as_deref()?,
+        committed,
+        state: status.state,
+        url: status.url.as_deref(),
+        failures: &report.failures,
+    })
+}
+
+/// Lässt einen vergebenen Lauf im Hintergrund arbeiten.
+fn begin(app: &AppHandle, claim: Claim, events: Vec<Event>, rule: BudgetRule) {
+    let Claim::Run(automation, run) = claim else {
+        return;
+    };
+    let cancel = Arc::new(AtomicBool::new(false));
+    app.state::<Automations>().lock().insert(
+        automation.id.clone(),
+        Turn {
+            cancel: Arc::clone(&cancel),
+            started: Instant::now(),
+            too_long: false,
+        },
+    );
+    changed(app);
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let mut shift = Shift {
+            app,
+            automation: *automation,
+            run: *run,
+            status: RunStatus::Failed,
+            outcome: Outcome {
+                report: "Der Lauf brach unerwartet ab.".into(),
+                ..Outcome::default()
+            },
+        };
+        shift.work(&events, &cancel, rule);
+    });
+}
+
+/// Ein Lauf. Endet auf jeden Fall mit einem Ergebnis, auch wenn etwas abstürzt.
+struct Shift {
+    app: AppHandle,
+    automation: Automation,
+    run: Run,
+    status: RunStatus,
+    outcome: Outcome,
+}
+
+impl Drop for Shift {
+    fn drop(&mut self) {
+        let id = &self.automation.id;
+        self.app
+            .state::<Arc<Agents>>()
+            .finished(&agent_key(&self.run));
+        let outcome = std::mem::take(&mut self.outcome);
+        let done = store(&self.app).and_then(|s| {
+            s.finish(&self.run.id, self.status, outcome, Moment::now())
+                .map_err(|e| e.to_string())
+        });
+        self.app.state::<Automations>().lock().remove(id);
+        match done {
+            Ok(a) => report(&self.app, &a, a.runs.iter().find(|r| r.id == self.run.id)),
+            Err(err) => diagnostics::fault("Ergebnis einer Automation nicht gespeichert", err),
+        }
+    }
+}
+
+fn agent_key(run: &Run) -> String {
+    format!("automation-{}", run.id)
+}
+
+/// Legt das Ergebnis in den Posteingang.
+fn report(app: &AppHandle, automation: &Automation, run: Option<&Run>) {
+    if let Some(item) = run.and_then(|run| sources::automation(automation, run)) {
+        super::inbox::finished(app, item);
+    }
+    changed(app);
+}
+
+impl Shift {
+    fn work(&mut self, events: &[Event], cancel: &Arc<AtomicBool>, rule: BudgetRule) {
+        let mut spent = Spent::default();
+        let result = self.job(events, cancel, rule, &mut spent);
+        let failed = match result {
+            Ok(()) => None,
+            Err(FlowError::Cancelled) if !self.too_long() => {
+                self.status = RunStatus::Cancelled;
+                self.outcome.report.clear();
+                None
+            }
+            Err(FlowError::Cancelled) => Some(
+                "Nach zwei Stunden war noch kein Ende in Sicht, deshalb endet der Lauf.".into(),
+            ),
+            Err(err) => {
+                if matches!(err, FlowError::Budget(_) | FlowError::Untrusted(_)) {
+                    super::inbox::held(&self.app, &self.automation.draft.project);
+                }
+                Some(err.to_string())
+            }
+        };
+        if let Some(reason) = failed {
+            self.status = RunStatus::Failed;
+            self.outcome.report = reason;
+        }
+        self.outcome.cost_usd = spent.cost_usd;
+        self.outcome.tokens = spent.tokens;
+    }
+
+    fn too_long(&self) -> bool {
+        self.app
+            .state::<Automations>()
+            .lock()
+            .get(&self.automation.id)
+            .is_some_and(|turn| turn.too_long)
+    }
+
+    /// Meldet den Agenten als laufend an und gibt ihm Budget und Umgebung.
+    fn agent(
+        &self,
+        workdir: &Path,
+        autonomy: Autonomy,
+        cancel: &Arc<AtomicBool>,
+        rule: BudgetRule,
+    ) -> Result<HarnessAgent, FlowError> {
+        let draft = &self.automation.draft;
+        let meter = meter(&self.app, &draft.project, draft.harness, "automation", rule);
+        meter
+            .allow()
+            .map_err(|stop| FlowError::Budget(stop.to_string()))?;
+        let env = super::models::session_env(&self.app, draft.harness)
+            .map_err(FlowError::Agent)?
+            .unwrap_or_default();
+        self.app.state::<Arc<Agents>>().started(
+            agent_key(&self.run),
+            "automation",
+            workdir.to_path_buf(),
+            &draft.name,
+        );
+        let workdir = workdir.to_path_buf();
+        Ok(
+            HarnessAgent::new(draft.harness, autonomy, workdir, Arc::clone(cancel), meter)
+                .with_env(env),
+        )
+    }
+
+    fn job(
+        &mut self,
+        events: &[Event],
+        cancel: &Arc<AtomicBool>,
+        rule: BudgetRule,
+        spent: &mut Spent,
+    ) -> Result<(), FlowError> {
+        let draft = self.automation.draft.clone();
+        let project = &draft.project;
+        let prompt = brief(&self.automation, self.run.cause, events);
+        if self.run.cause == Cause::Trial {
+            // Der Mensch steht davor, da darf die Einrichtung nachgeholt werden.
+            ensure_ready(draft.harness, project, false, || {}).map_err(FlowError::Agent)?;
+        } else {
+            already_ready(draft.harness, project).map_err(FlowError::Agent)?;
+        }
+        if self.run.cause == Cause::Trial || draft.autonomy == Autonomy::ReadOnly {
+            let mut agent = self.agent(project, Autonomy::ReadOnly, cancel, rule)?;
+            let result = read(&mut agent, prompt, cancel);
+            spent.clone_from(agent.spent());
+            self.outcome = result?;
+            self.status = RunStatus::Done;
+            return Ok(());
+        }
+
+        let workspace = |e: &dyn std::fmt::Display| FlowError::Workspace(e.to_string());
+        let repo = Repo::open(project).map_err(|e| workspace(&e))?;
+        let root = repo.main_root().map_err(|e| workspace(&e))?;
+        let base = super::parallel::worktree_base(&self.app, &root).map_err(|e| workspace(&e))?;
+        let mut desk = Desk::open(&repo, &base, &draft.name, draft.harness.program())
+            .map_err(|e| workspace(&e))?;
+        let result = (|| {
+            ensure_ready(draft.harness, &desk.path, false, || {}).map_err(FlowError::Agent)?;
+            desk.settle().map_err(|e| workspace(&e))?;
+            let mut agent = self.agent(&desk.path, draft.autonomy, cancel, rule)?;
+            let http = UreqClient::default();
+            let checker =
+                SystemChecker::new(&desk.path, super::checks::runner(&self.app, cancel)).guarded(
+                    PackageGate::new(&desk.path, &http, super::packages::cooldown(&self.app)),
+                );
+            let result = change(&mut agent, prompt, &desk, &checker, cancel);
+            spent.clone_from(agent.spent());
+            result
+        })();
+        // Auch nach einem Fehler bleibt angefangene Arbeit erhalten.
+        let (worktree, files) = desk.close();
+        let result = result.map(|outcome| self.outcome = outcome);
+        self.outcome.worktree = worktree;
+        self.outcome.files = files;
+        if result.is_ok() {
+            self.status = RunStatus::Done;
+        }
+        result
+    }
+}
+
+/// Eine Automation, wie die Oberfläche sie braucht.
+#[derive(Debug, Serialize)]
+pub struct AutomationView {
+    #[serde(flatten)]
+    automation: Automation,
+    /// Nächster Termin in Unix-Sekunden.
+    next_run: Option<i64>,
+    hold: Option<Hold>,
+    /// Stand von heute und diesem Monat.
+    used: Tally,
+}
+
+#[derive(Debug, Serialize)]
+pub struct AutomationsOverview {
+    automations: Vec<AutomationView>,
+    /// Der Autopilot ist insgesamt angehalten, dann ruhen auch Automationen.
+    paused: bool,
+    /// Läuft die App bei geschlossenem Fenster weiter?
+    background: bool,
+}
+
+/// Automationen eines Projekts, die älteste zuerst.
+#[tauri::command]
+pub async fn automations_list(
+    app: AppHandle,
+    project: PathBuf,
+) -> Result<AutomationsOverview, String> {
+    blocking(move || {
+        let now = Moment::now();
+        let all = store(&app)?.list().map_err(|e| e.to_string())?;
+        let (paused, background) = super::autopilot::standing(&app);
+        Ok::<_, String>(AutomationsOverview {
+            automations: all
+                .into_iter()
+                .filter(|a| a.draft.project == project)
+                .map(|a| AutomationView {
+                    next_run: a.next_slot(now.local).and_then(super::autopilot::unix),
+                    hold: a.hold(now),
+                    used: a.tally(now),
+                    automation: a,
+                })
+                .collect(),
+            paused,
+            background,
+        })
+    })
+    .await
+}
+
+/// Legt eine Automation an oder ändert sie. Neue sind ausgeschaltet.
+#[tauri::command]
+pub async fn automation_save(
+    app: AppHandle,
+    id: Option<String>,
+    draft: Draft,
+) -> Result<String, String> {
+    blocking(move || {
+        let store = store(&app)?;
+        let now = Moment::now();
+        let before = id
+            .as_deref()
+            .map(|id| store.get(id))
+            .transpose()
+            .map_err(|e| e.to_string())?;
+        let saved = match &before {
+            Some(before) => store.edit(&before.id, draft, now),
+            None => store.create(draft, now),
+        }
+        .map_err(|e| e.to_string())?;
+        changed(&app);
+        Ok::<_, String>(saved.id)
+    })
+    .await
+}
+
+/// Schaltet ein oder aus. Beim Einschalten nimmt der erste Blick den Stand beim
+/// Git-Dienst auf. Geht das nicht, bleibt sie aus und der Mensch erfährt es.
+#[tauri::command]
+pub async fn automation_enable(app: AppHandle, id: String, enabled: bool) -> Result<(), String> {
+    blocking(move || {
+        let store = store(&app)?;
+        let now = Moment::now();
+        if enabled {
+            let a = store.get(&id).map_err(|e| e.to_string())?;
+            if a.draft.trigger.is_event() {
+                // Prüft Konto und Dienst, bevor sich etwas ändert.
+                with_forge(&app, &a.draft.project, |forge, repo| {
+                    events::poll(forge, repo, &a.draft.trigger, None, now.unix)
+                })?;
+            }
+        }
+        let a = store
+            .set_enabled(&id, enabled, now)
+            .map_err(|e| e.to_string())?;
+        if enabled && let Err(problem) = first_look(&app, &store, &a) {
+            store.trouble(&id, &problem).map_err(|e| e.to_string())?;
+        }
+        changed(&app);
+        Ok::<_, String>(())
+    })
+    .await
+}
+
+fn first_look(app: &AppHandle, store: &AutomationStore, a: &Automation) -> Result<(), String> {
+    match a.draft.trigger {
+        Trigger::Schedule(_) => Ok(()),
+        Trigger::Ci { .. } => on_ci(app, store, a),
+        Trigger::Issue(_) | Trigger::Comment(_) => on_news(app, store, a),
+    }
+}
+
+#[tauri::command]
+pub async fn automation_remove(app: AppHandle, id: String) -> Result<(), String> {
+    blocking(move || {
+        store(&app)?.remove(&id).map_err(|e| e.to_string())?;
+        super::inbox::forget(&app, &format!("done:automation:{id}"));
+        changed(&app);
+        Ok::<_, String>(())
+    })
+    .await
+}
+
+/// Probelauf: Der Agent liest nur und beschreibt, was er tun würde.
+#[tauri::command]
+pub async fn automation_trial(
+    app: AppHandle,
+    id: String,
+    over_budget: Option<bool>,
+) -> Result<(), String> {
+    blocking(move || {
+        let rule = rule(over_budget);
+        let store = store(&app)?;
+        let a = store.get(&id).map_err(|e| e.to_string())?;
+        let project = &a.draft.project;
+        if rule == BudgetRule::Strict {
+            within_budget(&app, project)?;
+        }
+        let now = Moment::now();
+        let example = match &a.draft.trigger {
+            Trigger::Schedule(_) => None,
+            Trigger::Ci { .. } => ci_report(&app, project)
+                .and_then(|(report, committed)| events::ci_example(&look(&report, committed)?)),
+            trigger => with_forge(&app, project, |forge, repo| {
+                events::example(forge, repo, trigger, now.unix)
+            })?,
+        };
+        let claim = store
+            .claim_trial(&id, example.as_ref(), now)
+            .map_err(|e| e.to_string())?;
+        if matches!(claim, Claim::Held(_)) {
+            return Err::<(), String>(
+                "Das eigene Budget dieser Automation ist für diesen Monat aufgebraucht.".into(),
+            );
+        }
+        begin(&app, claim, example.into_iter().collect(), rule);
+        Ok(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn automation_stop(app: AppHandle, id: String) {
+    if let Some(turn) = app.state::<Automations>().lock().get(&id) {
+        turn.cancel.store(true, Ordering::Relaxed);
+    }
+}

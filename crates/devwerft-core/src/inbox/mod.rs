@@ -62,6 +62,8 @@ pub enum Reason {
     /// Ein lokales Modell ist eingerichtet (ADR-0068).
     ModelReady,
     ModelFailed,
+    /// Die App endete mitten in einer Automation (ADR-0077).
+    Interrupted,
 }
 
 /// Wo der Mensch weitermacht.
@@ -77,6 +79,7 @@ pub enum Place {
     Trust,
     Budget,
     Models,
+    Automation,
 }
 
 /// Eine Rückfrage, die sich gleich im Posteingang beantworten lässt.

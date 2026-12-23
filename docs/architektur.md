@@ -89,6 +89,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 |---|---|
 | `attachments` | Bilder und Dateien an Aufträgen: Ablage je Auftrag außerhalb des Projekts, Art und Größe prüfen, Weitergabe an jeden Agenten (ADR-0065) |
 | `backup` | Sicherung: Stände je Projekt, Wiederherstellung, Spiegel bei weiteren Diensten, Daten der App (ADR-0042) |
+| `automation` | Eigene Automationen in Klartext: `schedule` (Termine), `events` (Neues beim Git-Dienst), `store` (wer wann starten darf), `brief` und `work` (Auftrag und Ausführung) (ADR-0077) |
 | `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `lockfiles` (Sperrdateien aller Paketmanager, ADR-0047), `packages` (neue Pakete prüfen, Wartefrist, ADR-0052), `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
 | `checkpoint` | Stand aller Dateien vor jedem Auftrag einer freien Sitzung, in einem eigenen Repository außerhalb des Projekts; Vorschau und genaues Zurücksetzen (ADR-0075) |
 | `ciwatch` | Rote CI erkennen und vom Agenten reparieren lassen, mit Schutz vor Schleifen |
@@ -140,6 +141,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 |---|---|---|
 | `archive` | `history::archive`, `adopt`, `handoff` | Bereich „Verlauf“. Hintergrund: hält die Suche bereit, wendet die Aufräumregel an |
 | `attachments` | `attachments` | liest unter Linux die Zwischenablage selbst, räumt beim Start auf |
+| `automation` | `automation` | Hintergrund: prüft Termine und fragt den Git-Dienst ab, startet Agenten, meldet an den Posteingang |
 | `autopilot` | `care::autopilot` | Hintergrund: Zeitplan, Tray, Benachrichtigungen |
 | `backup` | `backup` | Hintergrund: sichert und spiegelt, spielt App-Daten ein |
 | `care` | `care` | |
@@ -205,7 +207,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | Lokaler Datenordner der App, `lokale-modelle/` | eigenes Ollama mit Modellen und Protokoll, Liste des Eingerichteten |
 | Cache-Ordner der App | `verlauf.sqlite`: Verzeichnis für Liste und Suche, jederzeit neu aufbaubar |
 | Datenordner der App, `sitzungsstaende/` | je Ordner ein Bare-Repository mit den Ständen freier Sitzungen unter `refs/sitzung/<id>/`, für Agenten gesperrt |
-| Datenordner der App | Veröffentlichungen, Posteingang (`inbox.json`), Verlauf, `papierkorb/`, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
+| Datenordner der App | Veröffentlichungen, Posteingang (`inbox.json`), Automationen (`automationen.json`), Verlauf, `papierkorb/`, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
 | Sicherungsordner, sonst Datenordner der App | je Projekt ein Bare-Repository mit Ständen unter `refs/devwerft/<zeit>/`, tägliche App-Daten |
 | Schlüsselbund | alle Tokens und Schlüssel |
 | `localStorage` | Sprache, Erscheinungsbild, Voreinstellungen |

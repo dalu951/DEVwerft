@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use common::FakeHttp;
-use devwerft_core::harness::{HarnessKind, Question, SessionEvent};
+use devwerft_core::harness::{Autonomy, HarnessKind, Question, SessionEvent};
 use devwerft_core::history::{BudgetBlock, BudgetScope, BudgetStop, BudgetUnit};
 use devwerft_core::inbox::sources::{self, Job};
 use devwerft_core::inbox::{InboxStore, Item, Kind, Place, Reason, State, notices, push};
@@ -540,4 +540,60 @@ fn lokales_modell_meldet_ergebnis_ohne_projekt() {
         (failed.reason, failed.detail.as_str(), failed.id.as_str()),
         (Reason::ModelFailed, "Netz weg", ready.id.as_str())
     );
+}
+
+#[test]
+fn ergebnisse_von_automationen() {
+    use devwerft_core::automation::{
+        AutomationStore, Cause, Claim, Draft, Limits, Moment, Outcome, RunStatus, Times, Trigger,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let store = AutomationStore::new(&dir.path().join("a.json"));
+    let now = Moment::now();
+    let draft = Draft {
+        project: "/p".into(),
+        name: "Morgens".into(),
+        task: "Berichte".into(),
+        trigger: Trigger::Schedule(Times {
+            days: vec![0],
+            hour: 9,
+            minute: 0,
+        }),
+        harness: HarnessKind::Claude,
+        autonomy: Autonomy::ReadOnly,
+        limits: Limits::default(),
+    };
+    let id = store.create(draft, now).unwrap().id;
+    let Claim::Run(found, mut run) = store.claim_trial(&id, None, now).unwrap() else {
+        panic!()
+    };
+    assert_eq!(sources::automation(&found, &run), None, "läuft noch");
+    run.outcome = Outcome {
+        report: "Alles gut.".into(),
+        ..Outcome::default()
+    };
+    for (status, reason) in [
+        (RunStatus::Done, Some(Reason::Finished)),
+        (RunStatus::Failed, Some(Reason::Failed)),
+        (RunStatus::Interrupted, Some(Reason::Interrupted)),
+        (RunStatus::Cancelled, None),
+    ] {
+        run.status = status;
+        let item = sources::automation(&found, &run);
+        assert_eq!(item.as_ref().map(|i| i.reason), reason);
+        if let Some(item) = item {
+            assert_eq!((item.place, item.kind), (Place::Automation, Kind::Done));
+            assert_eq!(
+                (item.subject.as_str(), item.detail.as_str()),
+                ("Morgens", "Alles gut.")
+            );
+            assert_eq!(item.id, format!("done:automation:{id}"));
+            assert_eq!(item.record.as_deref(), Some(id.as_str()));
+        }
+    }
+    // Zwei Issues sind zwei Ergebnisse.
+    run.cause = Cause::Issue;
+    run.status = RunStatus::Done;
+    let item = sources::automation(&found, &run).unwrap();
+    assert_eq!(item.id, format!("done:automation:{}", run.id));
 }

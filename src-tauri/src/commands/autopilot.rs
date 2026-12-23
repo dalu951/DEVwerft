@@ -81,6 +81,11 @@ pub fn paused(app: &AppHandle) -> bool {
     load(app).is_ok_and(|state| state.paused)
 }
 
+/// Angehalten, und läuft die App bei geschlossenem Fenster weiter?
+pub fn standing(app: &AppHandle) -> (bool, bool) {
+    load(app).map_or((false, true), |state| (state.paused, state.background))
+}
+
 /// Anzeigename aus der Projektliste, sonst der Ordnername.
 fn project_name(app: &AppHandle, path: &str) -> String {
     registry(app)
@@ -100,7 +105,7 @@ fn project_name(app: &AppHandle, path: &str) -> String {
         })
 }
 
-fn unix(time: chrono::NaiveDateTime) -> Option<i64> {
+pub fn unix(time: chrono::NaiveDateTime) -> Option<i64> {
     Local
         .from_local_datetime(&time)
         .earliest()
@@ -605,6 +610,7 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
     let app = window.app_handle();
     let Ok(state) = load(app) else { return };
     let busy = state.any_enabled()
+        || super::automation::cares(app)
         || super::journey::cares(app)
         || app.state::<super::publish::Publishing>().busy();
     if !(state.background && busy) || app.try_state::<TrayMenu>().is_none() {

@@ -37,7 +37,7 @@ const TICK: Duration = Duration::from_secs(20);
 const RECENT: i64 = 14 * 24 * 3600;
 
 /// Agenten-Arten, die selbst keinen Ideen-Lauf auslösen.
-const QUIET_KINDS: [&str; 2] = ["ideas", "roadmap"];
+const QUIET_KINDS: [&str; 3] = ["automation", "ideas", "roadmap"];
 
 /// Welche Projekte gerade nach Ideen suchen.
 #[derive(Default)]

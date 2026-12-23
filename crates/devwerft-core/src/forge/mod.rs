@@ -29,5 +29,6 @@ pub use paging::{LIST_LIMIT, MAX_LIST_LIMIT};
 pub use polite::{ForgeMemory, PoliteClient};
 pub use types::{
     Account, ForgeKind, ForgeRepo, ForgeUser, InlineComment, Issue, Listing, MergeMethod, NewIssue,
-    NewPullRequest, NewRelease, PrComment, PrState, PullRequest, PullRequestDetail,
+    NewPullRequest, NewRelease, PrComment, PrState, PullRequest, PullRequestDetail, RepoComment,
+    Since,
 };

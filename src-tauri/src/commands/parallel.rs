@@ -12,7 +12,7 @@ use super::blocking;
 
 /// Ordner für die Arbeitskopien eines Projekts, außerhalb des Projektordners,
 /// damit sie dort weder in `git status` noch in Suchen auftauchen.
-fn worktree_base(app: &AppHandle, root: &Path) -> Result<PathBuf, String> {
+pub(super) fn worktree_base(app: &AppHandle, root: &Path) -> Result<PathBuf, String> {
     let data = app
         .path()
         .app_local_data_dir()

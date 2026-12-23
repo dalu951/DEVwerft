@@ -623,3 +623,38 @@ fn taegliche_app_daten_werden_begrenzt() {
     save_daily(&folder, &same, "2026-12-21").unwrap();
     assert!(!folder.join("app-daten/2026-12-21.json").exists());
 }
+
+/// Mit altem Stand würde eine zurückgespielte Automation Erledigtes noch
+/// einmal erledigen (ADR-0077).
+#[test]
+fn automationen_kommen_ohne_berichte_und_ausgeschaltet_zurueck() {
+    let entry = |enabled| {
+        format!(
+            r#"{{"automations":[{{"id":"1","project":"/p","name":"A","task":"T",
+            "trigger":{{"kind":"issue"}},"harness":"claude","autonomy":"read-only",
+            "enabled":{enabled},"created":1,"runs":[{{"id":"1-1","started":1,"finished":2,
+            "cause":"issue","status":"done","report":"vertraulich"}}]}}]}}"#
+        )
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let old = app(&dir.path().join("alt"));
+    let file = old.data.join("automationen.json");
+    fs::write(&file, entry(true)).unwrap();
+    let data = AppData::collect(&old, false, "0", 5).unwrap();
+    let text = data.to_text().unwrap();
+    assert!(text.contains("automationen.json") && !text.contains("vertraulich"));
+
+    // Auch eine von Hand veränderte Sicherung schaltet nichts ein.
+    let mut forged: serde_json::Value = serde_json::from_str(&text).unwrap();
+    forged["files"]["data/automationen.json"] = entry(true).into();
+    AppData::parse(&forged.to_string())
+        .unwrap()
+        .apply(&old)
+        .unwrap();
+    let back = fs::read_to_string(&file).unwrap();
+    assert!(back.contains(r#""enabled": false"#), "{back}");
+
+    fs::write(&file, "{kaputt").unwrap();
+    let data = AppData::collect(&old, false, "0", 5).unwrap();
+    assert_eq!(data.left_out, ["data/automationen.json"]);
+}

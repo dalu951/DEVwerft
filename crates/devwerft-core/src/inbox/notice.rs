@@ -101,5 +101,9 @@ fn sentence(reason: Reason) -> (&'static str, &'static str) {
             "Das lokale Modell ist nicht einsatzbereit.",
             "The local model is not ready to use.",
         ),
+        Reason::Interrupted => (
+            "Eine Automation wurde unterbrochen, weil DEVwerft beendet wurde.",
+            "An automation was interrupted because DEVwerft was closed.",
+        ),
     }
 }

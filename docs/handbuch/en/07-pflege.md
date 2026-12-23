@@ -31,6 +31,22 @@ The autopilot runs the checks on a schedule. It is off until you turn it on for 
 - It catches up on missed runs as soon as your computer is running again.
 - If you want, DEVwerft keeps running in the system tray when closed, or starts with your computer.
 
+## Your own automations
+
+Under **Automations** you write down in your own words what an agent should do for you regularly, such as a daily report. The result appears under “Waiting for you”.
+
+1. Choose “New automation” and describe the job.
+2. Decide when it runs: on a schedule, on a new issue, a new comment or a finished CI run. For the last three, the project must be connected under **Services**.
+3. Choose the agent, the level of freedom and the limits.
+4. Do a “Trial run”. The agent only reads and describes what it would do.
+5. Switch the automation on. Until then nothing runs by itself.
+
+- **Changes** are made in a separate working copy. You see them under **Sessions** in the “Parallel” tab and take them over yourself.
+- **Computer off:** Automations only run while the computer is on and DEVwerft is running. Afterwards one missed run at most is made up for. If DEVwerft was cut off in the middle of a run, it does not start again by itself.
+- **Budget:** In addition to your budget under **Models**, you limit each automation separately. A step that is already running is not cut off. Some agents report no costs; then use tokens or runs as the limit.
+- **Texts by others:** The agent gets issues and comments as data only, and DEVwerft removes hidden text. With these triggers the agent may not run commands.
+- **Not everywhere:** Comments work with GitHub, GitLab, Gitea and Forgejo, issues also with Azure DevOps. With Bitbucket only CI runs work.
+
 ## Security watch
 
 The security watch in the “Security” tab looks for newly published vulnerabilities every hour and then checks your projects right away. It is also off until you turn it on.

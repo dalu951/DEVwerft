@@ -7,11 +7,11 @@ mod start_check;
 use tauri::Manager;
 
 use commands::{
-    archive, attachments, autopilot, backup, care, checkpoints, checks, design, diagnostics, ecc,
-    evals, files, flow, forge, git, git_sync, history, hunks, ideas, inbox, journey, learn, link,
-    local_models, mcp, models, packages, parallel, preview, project, projects, publish, queue,
-    research, review, roadmap, sandbox, security_watch, sessions, setup, skills, terminal, trust,
-    updates,
+    archive, attachments, automation, autopilot, backup, care, checkpoints, checks, design,
+    diagnostics, ecc, evals, files, flow, forge, git, git_sync, history, hunks, ideas, inbox,
+    journey, learn, link, local_models, mcp, models, packages, parallel, preview, project,
+    projects, publish, queue, research, review, roadmap, sandbox, security_watch, sessions, setup,
+    skills, terminal, trust, updates,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -40,6 +40,7 @@ pub fn run() {
         ))
         .manage(updates::Updates::default())
         .manage(terminal::Terminals::default())
+        .manage(automation::Automations::default())
         .manage(autopilot::Autopilot::default())
         .manage(backup::Backups::default())
         .manage(security_watch::SecurityWatch::default())
@@ -87,6 +88,7 @@ pub fn run() {
                 let _ = window.hide();
             }
             autopilot::start_scheduler(app.handle());
+            automation::start(app.handle());
             journey::start_scheduler(app.handle());
             backup::start_scheduler(app.handle());
             archive::start_keeper(app.handle());
@@ -319,6 +321,12 @@ pub fn run() {
             inbox::inbox_settings_save,
             inbox::inbox_push_test,
             inbox::inbox_language,
+            automation::automations_list,
+            automation::automation_save,
+            automation::automation_enable,
+            automation::automation_remove,
+            automation::automation_trial,
+            automation::automation_stop,
             autopilot::autopilot_status,
             autopilot::autopilot_save,
             autopilot::autopilot_global,
