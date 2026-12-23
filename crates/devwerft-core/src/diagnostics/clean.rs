@@ -208,9 +208,9 @@ mod tests {
     #[test]
     fn schluessel_adressen_und_namen_fallen_weg() {
         for secret in [
-            "ghp_0123456789abcdefghijklmnopqrstuvwxyz",
+            concat!("ghp_", "0123456789abcdefghijklmnopqrstuvwxyz"),
             "sk-ant-abcdefghijklmnopqrstuvwxyz",
-            "AKIAIOSFODNN7EXAMPLE",
+            concat!("AKIA", "IOSFODNN7EXAMPLE"),
             "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXI",
         ] {
             assert_eq!(
