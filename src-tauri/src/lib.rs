@@ -7,7 +7,7 @@ use tauri::Manager;
 
 use commands::{
     autopilot, backup, care, checks, design, diagnostics, ecc, evals, files, flow, forge, git,
-    git_sync, history, hunks, ideas, journey, learn, link, mcp, models, packages, parallel,
+    git_sync, history, hunks, ideas, inbox, journey, learn, link, mcp, models, packages, parallel,
     project, projects, publish, research, review, roadmap, sandbox, security_watch, sessions,
     setup, skills, terminal, trust, updates,
 };
@@ -52,6 +52,7 @@ pub fn run() {
         .manage(std::sync::Arc::new(commands::ciwatch::CiWatch::default()))
         .manage(std::sync::Arc::new(review::Reviews::default()))
         .manage(ideas::Ideas::default())
+        .manage(std::sync::Arc::new(inbox::Inbox::default()))
         .manage(publish::Publishing::default())
         .manage(std::sync::Arc::new(journey::Journeys::default()))
         .setup(|app| {
@@ -83,6 +84,7 @@ pub fn run() {
             autopilot::start_scheduler(app.handle());
             journey::start_scheduler(app.handle());
             backup::start_scheduler(app.handle());
+            inbox::start(app.handle());
             Ok(())
         })
         .on_window_event(autopilot::on_window_event)
@@ -269,6 +271,13 @@ pub fn run() {
             evals::evals_running,
             evals::evals_stop,
             evals::evals_start,
+            inbox::inbox_view,
+            inbox::inbox_snooze,
+            inbox::inbox_dismiss,
+            inbox::inbox_settings,
+            inbox::inbox_settings_save,
+            inbox::inbox_push_test,
+            inbox::inbox_language,
             autopilot::autopilot_status,
             autopilot::autopilot_save,
             autopilot::autopilot_global,

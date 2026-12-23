@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { t } from "#lib/i18n/index.svelte";
   import AutopilotCare from "./care/AutopilotCare.svelte";
   import BranchCare from "./care/BranchCare.svelte";
@@ -8,13 +9,16 @@
   import SecurityCare from "./care/SecurityCare.svelte";
   import TriageCare from "./care/TriageCare.svelte";
 
+  import { inbox } from "#lib/inbox.svelte";
   import type { TriageItem } from "#lib/care";
 
   // Der Ordner kommt aus dem gewählten Projekt (ADR-0016).
   let { repo, onBuildIssue }: { repo: string; onBuildIssue?: (item: TriageItem) => void } = $props();
 
   const tabs = ["autopilot", "branches", "deps", "security", "releases", "triage", "reviews"] as const;
-  let tab = $state<(typeof tabs)[number]>("autopilot");
+  let tab = $state<(typeof tabs)[number]>(
+    untrack(() => inbox.take(repo, ["reviews"])) ? "reviews" : "autopilot",
+  );
 </script>
 
 <header>

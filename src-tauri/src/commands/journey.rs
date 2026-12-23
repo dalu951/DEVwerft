@@ -17,6 +17,7 @@ use devwerft_core::flow::{HarnessAgent, Phase, PhaseState};
 use devwerft_core::forge::UreqClient;
 use devwerft_core::harness::{Autonomy, HarnessKind, detect};
 use devwerft_core::history::BudgetRule;
+use devwerft_core::inbox::{Item, sources};
 use devwerft_core::journey::{
     CrewEvent, Journey, JourneyStore, LogKind, Need, NewJourney, PackageRules, PatientRunner,
     ProductPicture, Stage, Status, Supplies, TaskRef, Workshop, drive, drop_task, prepare,
@@ -179,6 +180,7 @@ fn view(app: &AppHandle, project: &Path) -> Result<Option<JourneyView>, String> 
 
 fn changed(app: &AppHandle, project: &Path) {
     let _ = app.emit(CHANGED, project);
+    super::inbox::poke(app);
 }
 
 /// Beim Ende eines Auftrags landet der Verbrauch im Verlauf, wie bei jedem
@@ -287,7 +289,6 @@ fn work(
         project.to_path_buf(),
         &journey.name,
     );
-    let before = journey.status.clone();
     let was_released = journey
         .log
         .iter()
@@ -300,9 +301,6 @@ fn work(
     let stop_early = |mut journey: Journey, need: Need| {
         journey.status = Status::NeedsYou { need };
         store.sync(&mut journey).map_err(|e| e.to_string())?;
-        if !matches!(before, Status::NeedsYou { .. }) {
-            notify(app, &journey);
-        }
         Ok(false)
     };
     if !project.is_dir() {
@@ -431,8 +429,8 @@ fn work(
         .iter()
         .filter(|e| e.kind == LogKind::Finished)
         .count();
-    if journey.needs().is_some() || finished > was_released {
-        notify(app, &journey);
+    if finished > was_released && journey.needs().is_none() {
+        super::inbox::finished(app, sources::product_ready(&journey, now()));
     }
     // Zwischen dem letzten Speichern und dem Ende kann ein Wunsch eingegangen
     // sein; sein eigener Start lief dann ins Leere.
@@ -443,68 +441,16 @@ fn work(
         .is_some_and(|j| j.status == Status::Idle && !j.inbox.is_empty()))
 }
 
-/// Meldet sich nur, wenn das Fenster gerade nicht im Blick ist.
-fn notify(app: &AppHandle, journey: &Journey) {
-    let watching = app
-        .get_webview_window("main")
-        .is_some_and(|w| w.is_focused().unwrap_or(false));
-    if watching {
-        return;
-    }
-    let (title, body) = notice(journey);
-    super::system::notify(app, &title, body);
-}
-
-fn notice(journey: &Journey) -> (String, &'static str) {
-    let name = &journey.name;
-    let english = journey.language == "en";
-    let pick = |de, en| if english { en } else { de };
-    match journey.needs() {
-        None => (
-            if english {
-                format!("{name} is ready")
-            } else {
-                format!("{name} ist fertig")
-            },
-            pick(
-                "Gebaut und getestet. Du kannst es dir jetzt ansehen.",
-                "Built and tested. You can take a look now.",
-            ),
-        ),
-        Some(need) => (
-            if english {
-                format!("{name} needs you for a moment")
-            } else {
-                format!("{name} braucht dich kurz")
-            },
-            match need {
-                Need::Confirm => pick(
-                    "Schau dir an, was entstehen soll. Danach geht es von selbst weiter.",
-                    "See what is going to be built. After that it carries on by itself.",
-                ),
-                Need::Stuck { .. } => pick(
-                    "Ein Schritt klappt so nicht. Du entscheidest, wie es weitergeht.",
-                    "One step does not work this way. You decide how to go on.",
-                ),
-                Need::Agent { .. } => pick(
-                    "Der Agent muss neu angemeldet oder eingerichtet werden.",
-                    "The agent needs to be signed in or set up again.",
-                ),
-                Need::Budget { .. } => {
-                    pick("Dein Budget ist aufgebraucht.", "Your budget is used up.")
-                }
-                Need::Trust { .. } => pick(
-                    "Im Projekt gibt es Neues, das du dir erst ansehen solltest.",
-                    "There is something new in the project you should look at first.",
-                ),
-                Need::Secrets { .. } => pick(
-                    "In deinen Dateien stehen Zugangsdaten.",
-                    "Your files contain credentials.",
-                ),
-                Need::Problem { .. } => pick("Es gibt ein Problem.", "There is a problem."),
-            },
-        ),
-    }
+/// Wege, die den Menschen brauchen, für den Posteingang.
+pub fn waiting(app: &AppHandle) -> Vec<Item> {
+    let running = app.state::<Arc<Journeys>>();
+    store(app)
+        .and_then(|s| s.list().map_err(|e| e.to_string()))
+        .unwrap_or_default()
+        .iter()
+        .filter(|j| !running.is_running(&j.project))
+        .filter_map(sources::journey)
+        .collect()
 }
 
 /// Setzt Wege von selbst fort: nach einem Neustart, nach Wartezeiten und zur
@@ -832,22 +778,6 @@ pub async fn journey_remove(app: AppHandle, project: PathBuf) -> Result<(), Stri
 mod tests {
     use super::*;
 
-    fn journey(language: &str) -> Journey {
-        Journey::new(
-            NewJourney {
-                project: "/p".into(),
-                name: "Rezepte".into(),
-                idea: "Rezeptbuch".into(),
-                harness: HarnessKind::Claude,
-                language: language.into(),
-                trust: false,
-                hooks: false,
-            },
-            "main",
-            1,
-        )
-    }
-
     #[test]
     fn ein_projekt_wird_nie_doppelt_bearbeitet() {
         let journeys = Journeys::default();
@@ -863,18 +793,6 @@ mod tests {
         journeys.lock().remove(project);
         assert!(!journeys.stop(project));
         assert!(journeys.update(project, |_| ()).is_none());
-    }
-
-    #[test]
-    fn meldungen_in_der_sprache_des_menschen() {
-        let mut j = journey("de");
-        assert_eq!(notice(&j).0, "Rezepte ist fertig");
-        j.status = Status::NeedsYou {
-            need: Need::Confirm,
-        };
-        assert!(notice(&j).0.contains("braucht dich kurz"));
-        j.language = "en".into();
-        assert!(notice(&j).0.contains("needs you"));
     }
 
     #[test]

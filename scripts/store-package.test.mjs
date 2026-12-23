@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { AUTOSTART_TASK, manifest, storeIdentity, storeVersion, TEST_IDENTITY } from "./store-package.mjs";
 
@@ -49,5 +49,13 @@ describe("manifest", () => {
   it("nennt den Autostart wie die App", () => {
     const rust = readFileSync(new URL("../src-tauri/src/commands/system.rs", import.meta.url), "utf8");
     expect(rust).toContain(`AUTOSTART_TASK: &str = "${AUTOSTART_TASK}"`);
+  });
+
+  it("Meldungen und Autostart laufen nur über system.rs, sonst fehlen sie im Store-Paket", () => {
+    const dir = new URL("../src-tauri/src/commands/", import.meta.url);
+    const direct = readdirSync(dir).filter(
+      (file) => file !== "system.rs" && /\.notification\(\)|\.autolaunch\(\)/.test(readFileSync(new URL(file, dir), "utf8")),
+    );
+    expect(direct).toEqual([]);
   });
 });

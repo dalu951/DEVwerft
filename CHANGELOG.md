@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Neue Funktionen
 
+- **Wartet auf dich:** Fragen, Freigaben, rote CI, geprüfte Pull Requests und Ergebnisse aus allen Projekten stehen an einem Ort. Du antwortest direkt dort oder verschiebst es. DEVwerft meldet sich auf dem Rechner und auf Wunsch über ntfy auf dem Handy, dort ohne Projekt und Auftrag
 - **KI-Antwort melden:** Schreibt ein Agent etwas Anstößiges oder Gefährliches, führt ein Knopf unter „Einrichtung“ zum passenden Formular
 
 ## [0.1.1] – 23.12.2026

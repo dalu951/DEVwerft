@@ -22,6 +22,7 @@ use devwerft_core::forge::{
 use devwerft_core::git::Repo;
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::history::{BudgetRule, Meter};
+use devwerft_core::inbox::{Item, sources};
 use devwerft_core::project::{ProjectRegistry, belongs_to};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -208,7 +209,41 @@ impl CiWatch {
             reports.insert(report.path.clone(), report.clone());
         }
         let _ = app.emit("ci-watch", &report);
+        super::inbox::poke(app);
         report
+    }
+
+    /// Rote CI, die auf den Menschen wartet. Solange repariert wird oder ein
+    /// Agent im Projekt arbeitet, ist es noch nicht so weit.
+    pub fn waiting(&self, app: &AppHandle) -> Vec<Item> {
+        let reports: Vec<CiReport> = self
+            .reports
+            .lock()
+            .map(|r| r.values().cloned().collect())
+            .unwrap_or_default();
+        let agents = app.state::<Arc<Agents>>();
+        reports
+            .into_iter()
+            .filter(|r| {
+                r.status
+                    .as_ref()
+                    .is_some_and(|s| s.state == CiState::Failure)
+                    && !self.fixing(&r.path)
+                    && !agents.busy_in(Path::new(&r.path))
+            })
+            .filter_map(|r| {
+                let outcome = self.fix_view(&r.path).and_then(|fix| fix.outcome);
+                let names: Vec<&str> = r.failures.iter().map(|f| f.name.as_str()).collect();
+                Some(sources::red_ci(
+                    Path::new(&r.path),
+                    r.branch.as_deref(),
+                    r.sha.as_deref()?,
+                    &names,
+                    outcome.map(|o| o.summary).or(r.hold).as_deref(),
+                    r.checked_at,
+                ))
+            })
+            .collect()
     }
 }
 
@@ -382,10 +417,12 @@ fn check(app: &AppHandle, watch: &CiWatch, path: &str, manual: Option<BudgetRule
             if rule == BudgetRule::Strict
                 && let Err(reason) = super::history::within_budget(app, &root)
             {
+                super::inbox::held(app, &root);
                 report.hold = Some(reason);
                 return watch.store(app, report);
             }
             if let Err(blocked) = devwerft_core::trust::check(&root) {
+                super::inbox::held(app, &root);
                 report.hold = Some(blocked.to_string());
                 return watch.store(app, report);
             }

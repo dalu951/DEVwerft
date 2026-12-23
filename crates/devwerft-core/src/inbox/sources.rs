@@ -1,0 +1,276 @@
+//! Macht aus dem Stand der einzelnen Bereiche Einträge für den Posteingang.
+
+use std::collections::HashSet;
+use std::path::Path;
+
+use super::{Ask, Item, Kind, Place, Reason};
+use crate::foreign::{Source, clean_line};
+use crate::harness::{SessionEvent, shorten};
+use crate::history::{BudgetScope, BudgetStop};
+use crate::journey::{Journey, Need};
+use crate::review::Review;
+
+/// Länge von Titel und Einzelheit in der Liste.
+const SUBJECT: usize = 140;
+const DETAIL: usize = 400;
+
+fn item(id: String, kind: Kind, reason: Reason, place: Place, at: i64) -> Item {
+    Item {
+        id,
+        kind,
+        reason,
+        project: None,
+        project_name: String::new(),
+        subject: String::new(),
+        detail: String::new(),
+        at,
+        place,
+        record: None,
+        ask: None,
+    }
+}
+
+/// Eine Sitzung oder ein Ablauf, wie der Posteingang sie braucht.
+#[derive(Debug, Clone, Copy)]
+pub struct Job<'a> {
+    /// Nummer des laufenden Auftrags.
+    pub id: u64,
+    pub project: &'a Path,
+    pub task: &'a str,
+    pub place: Place,
+    pub record: Option<&'a str>,
+}
+
+impl Job<'_> {
+    fn item(&self, id: String, kind: Kind, reason: Reason, at: i64) -> Item {
+        Item {
+            project: Some(self.project.to_path_buf()),
+            subject: first_line(self.task, SUBJECT),
+            record: self.record.map(str::to_string),
+            ..item(id, kind, reason, self.place, at)
+        }
+    }
+
+    /// Kennung des Ergebnisses. Eine fortgesetzte Sitzung behält sie.
+    pub fn done_id(&self) -> String {
+        match self.record {
+            Some(record) => format!("done:{record}"),
+            None => format!("done:{}", self.id),
+        }
+    }
+
+    /// Eine offene Frage oder Freigabe, sonst `None`.
+    pub fn asks(&self, event: &SessionEvent, at: i64) -> Option<Item> {
+        let (request_id, kind, reason) = match event {
+            SessionEvent::Question { request_id, .. } => {
+                (request_id, Kind::Question, Reason::AgentAsks)
+            }
+            SessionEvent::Approval { request_id, .. } => {
+                (request_id, Kind::Approval, Reason::AgentWantsPermission)
+            }
+            _ => return None,
+        };
+        Some(Item {
+            ask: Some(Ask {
+                session: self.id,
+                request: event.clone(),
+            }),
+            ..self.item(format!("ask:{}:{request_id}", self.id), kind, reason, at)
+        })
+    }
+
+    pub fn done(&self, success: bool, summary: &str, at: i64) -> Item {
+        let reason = if success {
+            Reason::Finished
+        } else {
+            Reason::Failed
+        };
+        Item {
+            detail: shorten(summary.trim(), DETAIL),
+            ..self.item(self.done_id(), Kind::Done, reason, at)
+        }
+    }
+}
+
+fn first_line(text: &str, max: usize) -> String {
+    let line = text.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
+    shorten(line.trim(), max)
+}
+
+/// „Mein Produkt“ braucht den Menschen.
+pub fn journey(journey: &Journey) -> Option<Item> {
+    let need = journey.needs()?;
+    let (kind, reason, name, detail) = match need {
+        Need::Confirm => (Kind::Approval, Reason::Confirm, "confirm", String::new()),
+        Need::Stuck { tasks } => (
+            Kind::Question,
+            Reason::Stuck,
+            "stuck",
+            tasks
+                .iter()
+                .map(|t| t.title.as_str())
+                .collect::<Vec<_>>()
+                .join(", "),
+        ),
+        Need::Agent { message } => (Kind::Question, Reason::Agent, "agent", message.clone()),
+        Need::Budget { message } => (Kind::Question, Reason::Budget, "budget", message.clone()),
+        Need::Trust { message } => (Kind::Approval, Reason::Trust, "trust", message.clone()),
+        Need::Secrets { files } => (Kind::Question, Reason::Secrets, "secrets", files.join(", ")),
+        Need::Problem { message } => (Kind::Question, Reason::Problem, "problem", message.clone()),
+    };
+    // Der letzte Eintrag im Protokoll unterscheidet ein neues Mal vom alten.
+    let since = journey.log.first().map_or(journey.created, |e| e.at);
+    Some(Item {
+        project: Some(journey.project.clone()),
+        subject: shorten(&journey.name, SUBJECT),
+        detail: shorten(&detail, DETAIL),
+        ..item(
+            format!("journey:{}:{name}:{since}", journey.project.display()),
+            kind,
+            reason,
+            Place::Product,
+            since,
+        )
+    })
+}
+
+/// „Mein Produkt“ ist fertig.
+pub fn product_ready(journey: &Journey, at: i64) -> Item {
+    Item {
+        project: Some(journey.project.clone()),
+        subject: shorten(&journey.name, SUBJECT),
+        ..item(
+            format!("done:product:{}", journey.project.display()),
+            Kind::Done,
+            Reason::ProductReady,
+            Place::Product,
+            at,
+        )
+    }
+}
+
+/// Rote CI für einen Commit. `note` sagt, warum nicht repariert wurde oder was
+/// die Reparatur ergab.
+pub fn red_ci(
+    project: &Path,
+    branch: Option<&str>,
+    sha: &str,
+    checks: &[&str],
+    note: Option<&str>,
+    at: i64,
+) -> Item {
+    let mut subject = checks.join(", ");
+    if let Some(branch) = branch {
+        subject = format!("{branch}: {subject}");
+    }
+    Item {
+        project: Some(project.to_path_buf()),
+        subject: shorten(&subject, SUBJECT),
+        detail: shorten(note.unwrap_or_default(), DETAIL),
+        ..item(
+            format!("ci:{}:{sha}", project.display()),
+            Kind::Ci,
+            Reason::CiRed,
+            Place::Ci,
+            at,
+        )
+    }
+}
+
+/// Geprüfte Pull Requests, deren Ergebnis noch nicht beim Dienst ist. `open`
+/// sind die offenen Nummern, soweit bekannt: Was geschlossen wurde, wartet nicht.
+pub fn reviews(project: &Path, reviews: &[Review], open: Option<&HashSet<u64>>) -> Vec<Item> {
+    let mut newest: Vec<&Review> = Vec::new();
+    for review in reviews {
+        match newest.iter_mut().find(|r| r.number == review.number) {
+            Some(known) if known.reviewed_at < review.reviewed_at => *known = review,
+            Some(_) => {}
+            None => newest.push(review),
+        }
+    }
+    newest
+        .into_iter()
+        .filter(|r| !r.posted && open.is_none_or(|open| open.contains(&r.number)))
+        .map(|r| Item {
+            project: Some(project.to_path_buf()),
+            subject: shorten(
+                &format!(
+                    "#{} {}",
+                    r.number,
+                    clean_line(Source::PullRequest, &r.title).text
+                ),
+                SUBJECT,
+            ),
+            detail: shorten(&r.summary, DETAIL),
+            ..item(
+                format!("review:{}:{}:{}", project.display(), r.number, r.head_sha),
+                Kind::Review,
+                Reason::ReviewReady,
+                Place::Reviews,
+                r.reviewed_at,
+            )
+        })
+        .collect()
+}
+
+/// Arbeit im Hintergrund wartet, weil im Projekt Neues nicht freigegeben ist.
+pub fn trust(project: &Path, files: &[String], at: i64) -> Item {
+    Item {
+        project: Some(project.to_path_buf()),
+        subject: shorten(&files.join(", "), SUBJECT),
+        ..item(
+            format!("trust:{}", project.display()),
+            Kind::Approval,
+            Reason::Trust,
+            Place::Trust,
+            at,
+        )
+    }
+}
+
+/// Arbeit im Hintergrund wartet auf Budget. `month` (z. B. `2026-12`) gehört
+/// zur Kennung, damit es im nächsten Monat eine neue Sache ist.
+pub fn budget(project: &Path, stop: &BudgetStop, month: &str, at: i64) -> Item {
+    let total = matches!(stop, BudgetStop::Exceeded(block) if block.scope == BudgetScope::Total);
+    let scope = if total {
+        "alles".to_string()
+    } else {
+        project.display().to_string()
+    };
+    Item {
+        project: (!total).then(|| project.to_path_buf()),
+        detail: stop.to_string(),
+        ..item(
+            format!("budget:{month}:{scope}"),
+            Kind::Question,
+            Reason::Budget,
+            Place::Budget,
+            at,
+        )
+    }
+}
+
+/// Dieselbe Ursache zeigt sich manchmal an zwei Stellen: „Mein Produkt“ wartet
+/// auf Freigabe oder Budget und nebenher auch der Hintergrund. Dann bleibt nur
+/// der Eintrag des Produkts, denn dort geht es weiter.
+pub fn one_cause(items: Vec<Item>) -> Vec<Item> {
+    let product = |reason: Reason, project: Option<&Path>| {
+        items.iter().any(|i| {
+            i.place == Place::Product
+                && i.reason == reason
+                && project.is_none_or(|p| i.project.as_deref() == Some(p))
+        })
+    };
+    let keep: Vec<bool> = items
+        .iter()
+        .map(|i| match i.place {
+            Place::Trust | Place::Budget => !product(i.reason, i.project.as_deref()),
+            _ => true,
+        })
+        .collect();
+    items
+        .into_iter()
+        .zip(keep)
+        .filter_map(|(item, keep)| keep.then_some(item))
+        .collect()
+}

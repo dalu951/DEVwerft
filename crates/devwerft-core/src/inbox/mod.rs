@@ -1,0 +1,107 @@
+//! Posteingang „Wartet auf dich“ (ADR-0062): alles, wofür DEVwerft den Menschen
+//! braucht, aus allen Projekten an einer Stelle.
+//!
+//! Die App sammelt, was gerade offen ist ([`sources`] macht daraus Einträge).
+//! [`State`] ordnet sie, merkt sich Schlummern und Erledigtes und entscheidet,
+//! wann eine Mitteilung fällig ist. [`push`] schickt auf Wunsch einen Hinweis
+//! ohne Inhalt aufs Handy.
+
+mod notice;
+pub mod push;
+pub mod sources;
+mod state;
+
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+use crate::harness::SessionEvent;
+
+pub use notice::{Notice, notices};
+pub use state::{InboxStore, Later, PushSettings, Settings, State, View};
+
+/// Art eines Eintrags, das Dringendste zuerst.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Kind {
+    Question,
+    Approval,
+    Ci,
+    Review,
+    Done,
+}
+
+impl Kind {
+    /// Hier steht Arbeit still. Solche Einträge verschwinden nur durch die
+    /// Antwort selbst, nicht durch Abhaken.
+    pub fn blocks(self) -> bool {
+        matches!(self, Kind::Question | Kind::Approval)
+    }
+}
+
+/// Worum es genau geht. Die Oberfläche übersetzt das in einen Satz.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Reason {
+    AgentAsks,
+    AgentWantsPermission,
+    /// „Mein Produkt“: Das Produktbild wartet auf ein Ja.
+    Confirm,
+    Stuck,
+    /// Der Agent fehlt oder ist nicht angemeldet.
+    Agent,
+    Secrets,
+    Problem,
+    Budget,
+    Trust,
+    CiRed,
+    ReviewReady,
+    Finished,
+    Failed,
+    ProductReady,
+}
+
+/// Wo der Mensch weitermacht.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Place {
+    Session,
+    Flow,
+    Parallel,
+    Product,
+    Ci,
+    Reviews,
+    Trust,
+    Budget,
+}
+
+/// Eine Rückfrage, die sich gleich im Posteingang beantworten lässt.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Ask {
+    /// Laufende Sitzung, an die die Antwort geht.
+    pub session: u64,
+    pub request: SessionEvent,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Item {
+    /// Bleibt für dieselbe Sache gleich, damit sie nur einmal erscheint.
+    pub id: String,
+    pub kind: Kind,
+    pub reason: Reason,
+    /// `None`, wenn es alle Projekte betrifft.
+    pub project: Option<PathBuf>,
+    #[serde(default)]
+    pub project_name: String,
+    /// Auftrag, Pull Request oder Prüfung, um die es geht.
+    pub subject: String,
+    pub detail: String,
+    /// Seit wann es wartet (Unix-Sekunden).
+    pub at: i64,
+    pub place: Place,
+    /// Verlaufs-ID, um genau diese Sitzung oder diesen Ablauf zu öffnen.
+    #[serde(default)]
+    pub record: Option<String>,
+    #[serde(default)]
+    pub ask: Option<Ask>,
+}
