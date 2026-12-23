@@ -1,0 +1,52 @@
+# Hilfe bei Problemen
+
+## Kein Agent gefunden
+
+- Prüfe, ob der Agent installiert ist: Öffne ein neues Terminal und tippe zum Beispiel `claude --version`.
+- Klicke unter **Einrichtung** auf „Erneut prüfen“. Hilft das nicht, starte DEVwerft neu.
+
+## Der Agent steht auf „Braucht dich“
+
+Unter dem Agenten steht der Grund. Meist fehlt Node.js oder ist älter als Version 18. Installiere die aktuelle Version von `nodejs.org` und starte DEVwerft neu.
+
+## Der Agent bricht sofort ab
+
+- Öffne den Agenten einmal im Terminal und melde dich dort an.
+- Vielleicht ist dein Kontingent beim Anbieter aufgebraucht. In „Mein Produkt“ geht es dann von selbst weiter, in Sitzungen startest du später neu.
+
+## „Mein Produkt“ kommt nicht weiter
+
+- Gib unter „Hast du einen Tipp?“ einen einfachen Hinweis, zum Beispiel was reicht oder was wegfallen darf.
+- Mit „Weglassen und weiterbauen“ geht es ohne diesen Teil weiter. Du kannst ihn dir später noch einmal wünschen.
+
+## Mir gefällt das Ergebnis nicht mehr
+
+Öffne **Mein Produkt** und wähle unter „Gesicherte Stände“ einen früheren. In anderen Projekten siehst du unter **Git** den Verlauf aller Commits und unter **Sicherung** frühere Stände.
+
+## Zugangsdaten lassen sich unter Linux nicht speichern
+
+DEVwerft braucht einen Schlüsselbund-Dienst, zum Beispiel GNOME-Schlüsselbund oder KWallet. Installiere und entsperre ihn, dann versuche es erneut.
+
+## DEVwerft ist nach dem Schließen noch da
+
+Das ist Absicht, solange es ein Produkt baut oder pflegt oder der Autopilot an ist. Beenden kannst du es über das Symbol im Infobereich.
+
+## Updates
+
+Neue Versionen meldet DEVwerft unten links. „Installieren“ lädt sie und startet neu. Fehlt diese Anzeige, enthält deine Version keine automatischen Updates. Lade neue Versionen dann von der Release-Seite.
+
+## Einen Fehler melden
+
+Öffne `github.com/dalu951/devwerft/issues` und beschreibe, was du getan hast, was passiert ist und was du erwartet hast. Füge keine Passwörter, Tokens oder privaten Code ein. Eine Sicherheitslücke meldest du bitte vertraulich, wie in der Datei SECURITY.md beschrieben.
+
+## Kleines Wörterbuch
+
+- **Agent:** Ein KI-Programm, das Dateien liest und ändert und Befehle ausführen kann.
+- **Branch:** Ein eigener Arbeitsstand neben dem Hauptstand. Fertiges wird in den Hauptstand übernommen.
+- **CI:** Automatische Prüfungen beim Git-Dienst.
+- **Commit:** Ein gesicherter Stand mit kurzer Beschreibung.
+- **Issue:** Ein Eintrag für einen Fehler oder Wunsch beim Git-Dienst.
+- **Modell:** Das Sprachmodell, mit dem ein Agent denkt.
+- **Pull Request:** Der Vorschlag, einen Branch in den Hauptstand zu übernehmen.
+- **Repository:** Ein Projektordner samt seiner Git-Geschichte.
+- **Token:** Zwei Bedeutungen: ein Zugangsschlüssel für einen Dienst, oder die Einheit, in der Modelle Text abrechnen.

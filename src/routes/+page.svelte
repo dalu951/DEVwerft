@@ -18,11 +18,11 @@
 
   // Bereiche, die auf dem gewählten Projekt arbeiten, und solche für alle Projekte.
   const projectSections = ["Mein Produkt", "Übersicht", "Sitzungen", "Prüfen", "Dateien", "Roadmap", "Ideen", "Design", "Git", "Terminal", "Repo-Pflege", "Gelernt"] as const;
-  const globalSections = ["Neues Projekt", "Skills", "MCP-Server", "Dienste", "Modelle", "Sicherung", "Handy", "Einrichtung"] as const;
+  const globalSections = ["Neues Projekt", "Skills", "MCP-Server", "Dienste", "Modelle", "Sicherung", "Handy", "Einrichtung", "Handbuch"] as const;
   type Section = (typeof projectSections)[number] | (typeof globalSections)[number];
   // Einsteiger sehen nur, was sie brauchen (ADR-0039). Alles andere bleibt einen
   // Klick und die Befehlspalette entfernt.
-  const simpleSections: readonly Section[] = ["Mein Produkt", "Übersicht", "Design", "Sicherung", "Einrichtung"];
+  const simpleSections: readonly Section[] = ["Mein Produkt", "Übersicht", "Design", "Sicherung", "Einrichtung", "Handbuch"];
   const visible = (s: Section) => !prefs.simple || simpleSections.includes(s) || s === active;
   // „Mein Produkt“ beginnt mit der Idee, ein Projekt entsteht erst daraus.
   const needsProject = (s: Section) => s !== "Mein Produkt" && (projectSections as readonly string[]).includes(s);
@@ -47,6 +47,7 @@
     Sicherung: "nav.backup",
     Handy: "nav.companion",
     Einrichtung: "nav.setup",
+    Handbuch: "nav.handbook",
   };
 
   const allSections: readonly Section[] = [...projectSections, ...globalSections];
@@ -345,6 +346,10 @@
       </LazyView>
     {:else if active === "Einrichtung"}
       <LazyView name="Setup" load={() => import("#lib/Setup.svelte").then((m) => m.default)}>
+        {#snippet children(Comp)}<Comp />{/snippet}
+      </LazyView>
+    {:else if active === "Handbuch"}
+      <LazyView name="HandbookView" load={() => import("#lib/components/HandbookView.svelte").then((m) => m.default)}>
         {#snippet children(Comp)}<Comp />{/snippet}
       </LazyView>
     {:else if active === "Skills"}

@@ -1,0 +1,52 @@
+# Troubleshooting
+
+## No agent found
+
+- Check that the agent is installed: open a new terminal and type, for example, `claude --version`.
+- Click “Check again” under **Setup**. If that doesn't help, restart DEVwerft.
+
+## The agent shows “Needs you”
+
+The reason is shown below the agent. Usually Node.js is missing or older than version 18. Install the current version from `nodejs.org` and restart DEVwerft.
+
+## The agent stops right away
+
+- Open the agent once in a terminal and sign in there.
+- Your quota with the provider may be used up. “My product” then continues by itself, sessions you start again later.
+
+## “My product” is stuck
+
+- Give a simple hint under “Do you have a tip?”, for example what is enough or what may be dropped.
+- “Leave it out and continue” goes on without that part. You can wish for it again later.
+
+## I don't like the result any more
+
+Open **My product** and choose an earlier one under “Saved states”. In other projects, **Git** shows the history of all commits and **Backup** shows earlier versions.
+
+## Credentials can't be saved on Linux
+
+DEVwerft needs a keychain service, for example GNOME Keyring or KWallet. Install and unlock it, then try again.
+
+## DEVwerft is still there after closing
+
+That is intended while it is building or looking after a product, or while the autopilot is on. You can quit it from its icon in the system tray.
+
+## Updates
+
+DEVwerft announces new versions at the bottom left. “Install” downloads the new version and restarts. If that display is missing, your version has no automatic updates. In that case, download new versions from the release page.
+
+## Report a problem
+
+Open `github.com/dalu951/devwerft/issues` and describe what you did, what happened and what you expected. Don't include passwords, tokens or private code. Please report security vulnerabilities confidentially, as described in the file SECURITY.md.
+
+## Small glossary
+
+- **Agent:** An AI program that can read and change files and run commands.
+- **Branch:** A separate working state next to the main one. Finished work is merged into the main state.
+- **CI:** Automatic checks on your Git service.
+- **Commit:** A saved state with a short description.
+- **Issue:** An entry for a bug or a wish on your Git service.
+- **Model:** The language model an agent thinks with.
+- **Pull request:** The proposal to merge a branch into the main state.
+- **Repository:** A project folder including its Git history.
+- **Token:** Two meanings: an access key for a service, or the unit in which models bill text.
