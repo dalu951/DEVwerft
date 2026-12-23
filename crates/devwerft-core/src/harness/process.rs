@@ -12,6 +12,7 @@ use std::thread::JoinHandle;
 
 use super::answer::{Answer, AnswerError, control_response};
 use super::command::{HarnessCommand, HarnessKind, without_codex_sandbox};
+use super::opencode;
 use super::stream::{OpenRequest, SessionEvent, StreamFormat, StreamParser};
 use crate::models::HarnessEnv;
 use crate::sandbox::{self, Job};
@@ -69,31 +70,46 @@ impl SessionProcess {
 
     /// Startet einen mit [`crate::harness::build_command_with`] gebauten
     /// Befehl und liest die Ausgabe im Format des jeweiligen Harness.
-    pub fn start_command<F>(command: &HarnessCommand, on_event: F) -> std::io::Result<Self>
+    pub fn start_command<F>(command: &HarnessCommand, mut on_event: F) -> std::io::Result<Self>
     where
         F: FnMut(SessionEvent) + Send + 'static,
     {
-        let args = if command.harness == HarnessKind::Codex
-            && sandbox::replaces_own_sandbox(&command.workdir)
-        {
-            without_codex_sandbox(&command.args)
-        } else {
-            command.args.clone()
+        let program = resolve_program(command.program);
+        let mut policies = None;
+        let (args, env) = match command.harness {
+            HarnessKind::OpenCode => {
+                let launch = opencode::prepare(command, &program)?;
+                policies = launch.policies;
+                (launch.args, launch.env)
+            }
+            HarnessKind::Codex if sandbox::replaces_own_sandbox(&command.workdir) => {
+                (without_codex_sandbox(&command.args), command.env.clone())
+            }
+            _ => (command.args.clone(), command.env.clone()),
         };
+        // Aufgelöst, denn unter macOS ist der Ordner für Temporäres ein Verweis.
+        let reads: Vec<_> = policies
+            .iter()
+            .filter_map(|file| file.path().canonicalize().ok())
+            .collect();
         let job = Job {
-            program: &resolve_program(command.program),
+            program: &program,
             args: &args,
             workdir: &command.workdir,
             harness: Some(command.harness),
             read_only: command.read_only,
-            reads: &[],
+            reads: &reads,
         };
         Self::spawn(
             &job,
-            &command.env,
+            &env,
             command.harness.stream_format(),
             command.stdin.as_deref(),
-            on_event,
+            move |event| {
+                // Die Datei verschwindet erst mit dem Lauf.
+                let _keep = &policies;
+                on_event(event);
+            },
         )
     }
 

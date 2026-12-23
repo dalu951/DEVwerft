@@ -30,6 +30,8 @@ Bei „Freiheit“ legst du fest, was er darf:
 - **Vorsichtig:** Er bearbeitet Dateien, führt aber keine Befehle aus.
 - **Selbstständig:** Er führt auch Befehle aus.
 
+OpenCode ändert in „Nur lesen“ und „Vorsichtig“ nichts außerhalb deines Projekts, egal ob Version 1 oder 2. In „Vorsichtig“ lässt es außerdem seine eigenen Einstellungen im Projekt in Ruhe. Plugins und MCP-Server sind davon ausgenommen: Sie halten sich nicht an die Freiheit.
+
 Mit „Rückfragen an mich“ fragt Claude Code nach, statt still abzulehnen, wenn etwas über die Freiheit hinausgeht. Du antwortest in der Sitzung oder auf dem [Handy](09-handy.md). Die anderen Agenten können das noch nicht. Kimi Code arbeitet immer selbstständig und steht deshalb nur hier zur Wahl.
 
 ## Parallel
