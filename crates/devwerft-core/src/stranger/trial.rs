@@ -61,9 +61,9 @@ fn job<'a>(dir: &'a Path, program: &'a str, args: &'a [String]) -> Job<'a> {
 }
 
 fn start(dir: &Path, data: &Path, host: &str, cancel: &AtomicBool) -> Start {
-    let npm = if cfg!(windows) { "npm.cmd" } else { "npm" };
-    let args = ["run".to_string(), "start".to_string()];
-    let Ok(mut command) = sandbox::command(&job(dir, npm, &args)) else {
+    let npm = crate::harness::resolve("npm");
+    let args = npm.args(["run", "start"].map(String::from));
+    let Ok(mut command) = sandbox::command(&job(dir, &npm.name, &args)) else {
         return Start::Failed;
     };
     command
