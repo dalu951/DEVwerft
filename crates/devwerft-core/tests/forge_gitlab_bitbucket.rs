@@ -119,7 +119,7 @@ fn gitlab_merge_requests_mit_verschachtelter_gruppe() {
     assert_eq!(prs[0].base, "main");
     assert_eq!(
         http.request(0).url,
-        "https://gitlab.com/api/v4/projects/g%2Fu%2Fp/merge_requests?state=opened&per_page=50"
+        "https://gitlab.com/api/v4/projects/g%2Fu%2Fp/merge_requests?state=opened&per_page=100"
     );
 }
 
@@ -226,7 +226,9 @@ fn bitbucket_repositories_werden_einheitlich_abgebildet() {
       {"full_name":"werft/leer","is_private":false,"mainbranch":null,
        "links":{"html":{"href":"https://bitbucket.org/werft/leer"},"clone":[]}}
     ]}"#;
-    let http = FakeHttp::with(vec![(200, body)]);
+    let workspaces = r#"{"values":[{"type":"workspace_access","administrator":true,
+        "workspace":{"type":"workspace_base","slug":"werft"}}]}"#;
+    let http = FakeHttp::with(vec![(200, workspaces), (200, body)]);
     let repos = client_for(&bitbucket(), "t", &http)
         .unwrap()
         .list_repos()
@@ -245,9 +247,9 @@ fn bitbucket_repositories_werden_einheitlich_abgebildet() {
         "leere Beschreibung wird zu None"
     );
     assert_eq!(repos[1].default_branch, "");
-    let url = http.request(0).url;
+    let url = http.request(1).url;
     assert!(
-        url.starts_with("https://api.bitbucket.org/2.0/repositories?role=member"),
+        url.starts_with("https://api.bitbucket.org/2.0/repositories/werft?role=member"),
         "{url}"
     );
 }
@@ -366,5 +368,8 @@ fn zu_viele_anfragen_werden_verstaendlich_gemeldet() {
         .unwrap()
         .current_user()
         .unwrap_err();
-    assert!(matches!(err, ForgeError::RateLimited), "{err:?}");
+    assert!(
+        matches!(err, ForgeError::RateLimited { until: None }),
+        "{err:?}"
+    );
 }

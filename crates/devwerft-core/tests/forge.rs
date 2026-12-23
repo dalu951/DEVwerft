@@ -139,7 +139,7 @@ fn pull_requests_auflisten() {
     assert_eq!(prs[0].base, "main");
     assert_eq!(
         http.request(0).url,
-        "https://api.github.com/repos/dalu951/devwerft/pulls?state=open&per_page=50"
+        "https://api.github.com/repos/dalu951/devwerft/pulls?state=open&per_page=100"
     );
 }
 

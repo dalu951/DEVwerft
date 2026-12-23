@@ -34,7 +34,7 @@ For questions, experiments and small changes. You write, the agent answers and w
 
 - **Read only:** It looks around and changes nothing.
 - **Careful:** It edits files but runs no commands.
-- **Autonomous:** It also runs commands.
+- **Autonomous:** It also runs commands. Codex already does so at “Careful”, but only inside the project.
 
 In “Read only” and “Careful”, OpenCode changes nothing outside your project, whether you use version 1 or 2. In “Careful” it also leaves its own settings in the project alone. Plugins and MCP servers are the exception: they do not follow the autonomy level.
 

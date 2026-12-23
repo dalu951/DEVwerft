@@ -34,7 +34,7 @@ Bei „Freiheit“ legst du fest, was er darf:
 
 - **Nur lesen:** Er schaut sich um und ändert nichts.
 - **Vorsichtig:** Er bearbeitet Dateien, führt aber keine Befehle aus.
-- **Selbstständig:** Er führt auch Befehle aus.
+- **Selbstständig:** Er führt auch Befehle aus. Codex tut das schon bei „Vorsichtig“, aber nur im Projekt.
 
 OpenCode ändert in „Nur lesen“ und „Vorsichtig“ nichts außerhalb deines Projekts, egal ob Version 1 oder 2. In „Vorsichtig“ lässt es außerdem seine eigenen Einstellungen im Projekt in Ruhe. Plugins und MCP-Server sind davon ausgenommen: Sie halten sich nicht an die Freiheit.
 

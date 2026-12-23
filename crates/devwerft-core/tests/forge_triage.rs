@@ -30,7 +30,7 @@ fn github_liefert_issues_und_prs_aelteste_zuerst() {
     assert_eq!(list[1].body, "");
     assert_eq!(
         http.request(0).url,
-        "https://api.github.com/repos/o/r/issues?state=open&per_page=100&sort=updated&direction=asc"
+        "https://api.github.com/repos/o/r/issues?state=open&sort=updated&direction=asc&per_page=100"
     );
 }
 

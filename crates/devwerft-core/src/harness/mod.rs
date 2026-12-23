@@ -8,6 +8,7 @@ mod answer;
 mod command;
 mod opencode;
 mod process;
+mod shim;
 mod stream;
 
 pub use answer::{Answer, AnswerError, control_response};
@@ -17,6 +18,7 @@ pub use command::{
 };
 pub use opencode::OPENCODE_CONFIG;
 pub use process::{SessionProcess, StopHandle};
+pub(crate) use shim::resolve;
 pub use stream::{
     OpenRequest, QUESTION_TOOL, Question, QuestionOption, SessionEvent, StreamFormat, StreamParser,
     Tokens, own_cost,

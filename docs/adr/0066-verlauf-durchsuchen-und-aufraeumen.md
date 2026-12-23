@@ -1,8 +1,8 @@
 # ADR-0066: Verlauf durchsuchen, aufräumen und übernehmen
 
 - **Status:** angenommen (2026-12-23), ergänzt ADR-0018 und ADR-0024
-- **Kontext:** Jede Liste las alle Verlaufsdateien vollständig. Bei Tausenden Sitzungen dauert das
-  Sekunden. Eine Suche fehlte, alte Einträge blieben für immer oder waren mit „Entfernen“ sofort weg.
+- **Kontext:** Jede Liste las alle Verlaufsdateien vollständig. Mit jeder Sitzung dauert das
+  länger. Eine Suche fehlte, alte Einträge blieben für immer oder waren mit „Entfernen“ sofort weg.
   Arbeit, die im Terminal begonnen hat, kannte die App nicht, und ein Wechsel des Agenten hieß, alles
   neu zu erklären.
 - **Entscheidung:**
@@ -23,7 +23,7 @@
     |---|---|---|
     | Claude Code | `~/.claude/projects/<ordner>/*.jsonl` | 2.1.357 |
     | Codex | `~/.codex/sessions/<jahr>/<monat>/<tag>/*.jsonl` | 0.180.0 |
-    | Gemini CLI | `~/.gemini/tmp/*/chats/session-*` | aktuelle Fassung und ältere JSON-Dateien |
+    | Gemini CLI | `~/.gemini/tmp/*/chats/session-*` | 0.74.1, dazu ältere JSON-Dateien |
     | Qwen Code | `~/.qwen/projects/<ordner>/chats/*.jsonl` | 0.31.0 |
     | Kimi Code | `~/.kimi-code/session_index.jsonl` und `wire.jsonl` | 2.9.1 |
     | OpenCode | `~/.local/share/opencode/opencode.db`, nur lesend | 1.19.6 und 2.6.7 |

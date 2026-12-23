@@ -1,6 +1,9 @@
 //! GitLab (gitlab.com und selbst gehostet), REST-API v4. Merge Requests werden
 //! auf die gemeinsamen Pull-Request-Typen abgebildet.
 
+use std::hash::Hash;
+
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -8,13 +11,14 @@ use super::ci::{CiCheck, checked_sha, log_id, number_after};
 use super::client::{Forge, checked_path};
 use super::error::ForgeError;
 use super::http::HttpClient;
+use super::paging::LIST_LIMIT;
 use super::rest::Rest;
 use super::types::{
-    ForgeRepo, ForgeUser, Issue, MergeMethod, NewIssue, NewPullRequest, NewRelease, PrComment,
-    PrState, PullRequest, PullRequestDetail,
+    ForgeRepo, ForgeUser, Issue, Listing, MergeMethod, NewIssue, NewPullRequest, NewRelease,
+    PrComment, PrState, PullRequest, PullRequestDetail,
 };
 
-const PAGE_SIZE: u32 = 50;
+const PAGE_SIZE: usize = 100;
 
 pub(crate) struct GitLab<'a, H: HttpClient> {
     rest: Rest<'a, H>,
@@ -25,6 +29,19 @@ impl<'a, H: HttpClient> GitLab<'a, H> {
         Self {
             rest: Rest::new(api_base, format!("Bearer {token}"), http),
         }
+    }
+}
+
+impl<H: HttpClient> GitLab<'_, H> {
+    /// Alle Seiten einer Liste. `path` endet auf `?` oder `&`.
+    fn pages<T: DeserializeOwned, K: Hash + Eq>(
+        &self,
+        path: &str,
+        limit: usize,
+        key: impl Fn(&T) -> K,
+    ) -> Result<Listing<T>, ForgeError> {
+        let path = format!("{path}per_page={PAGE_SIZE}");
+        self.rest.numbered(&path, PAGE_SIZE, "", limit, key)
     }
 }
 
@@ -43,11 +60,13 @@ impl<H: HttpClient> Forge for GitLab<'_, H> {
         })
     }
 
-    fn list_repos(&self) -> Result<Vec<ForgeRepo>, ForgeError> {
-        let raw: Vec<RawProject> = self.rest.get(&format!(
-            "/projects?membership=true&order_by=last_activity_at&per_page={PAGE_SIZE}"
-        ))?;
-        Ok(raw.into_iter().map(RawProject::into_repo).collect())
+    fn load_repos(&self, limit: usize) -> Result<Listing<ForgeRepo>, ForgeError> {
+        let raw = self.pages(
+            "/projects?membership=true&order_by=last_activity_at&",
+            limit,
+            |p: &RawProject| p.path_with_namespace.clone(),
+        )?;
+        Ok(raw.map(RawProject::into_repo))
     }
 
     fn create_repo(&self, name: &str) -> Result<ForgeRepo, ForgeError> {
@@ -58,21 +77,21 @@ impl<H: HttpClient> Forge for GitLab<'_, H> {
         Ok(raw.into_repo())
     }
 
-    fn list_pull_requests(
+    fn load_pull_requests(
         &self,
         repo: &str,
         state: PrState,
-    ) -> Result<Vec<PullRequest>, ForgeError> {
+        limit: usize,
+    ) -> Result<Listing<PullRequest>, ForgeError> {
         let id = project_id(repo)?;
         let state = match state {
             PrState::Open => "opened",
             PrState::Closed => "closed",
             PrState::All => "all",
         };
-        let raw: Vec<RawMergeRequest> = self.rest.get(&format!(
-            "/projects/{id}/merge_requests?state={state}&per_page={PAGE_SIZE}"
-        ))?;
-        Ok(raw.into_iter().map(RawMergeRequest::into_pull).collect())
+        let path = format!("/projects/{id}/merge_requests?state={state}&");
+        let raw = self.pages(&path, limit, |m: &RawMergeRequest| m.iid)?;
+        Ok(raw.map(RawMergeRequest::into_pull))
     }
 
     fn create_pull_request(
@@ -93,20 +112,17 @@ impl<H: HttpClient> Forge for GitLab<'_, H> {
         Ok(raw.into_pull())
     }
 
-    fn list_open_issues(&self, repo: &str) -> Result<Vec<Issue>, ForgeError> {
+    fn load_open_issues(&self, repo: &str, limit: usize) -> Result<Listing<Issue>, ForgeError> {
         let id = project_id(repo)?;
-        let query = "state=opened&per_page=100&order_by=updated_at&sort=asc";
-        let issues: Vec<RawItem> = self.rest.get(&format!("/projects/{id}/issues?{query}"))?;
-        let merges: Vec<RawItem> = self
-            .rest
-            .get(&format!("/projects/{id}/merge_requests?{query}"))?;
-        let mut list: Vec<Issue> = issues
-            .into_iter()
-            .map(|i| i.into_issue(false))
-            .chain(merges.into_iter().map(|m| m.into_issue(true)))
-            .collect();
-        list.sort_by(|a, b| a.updated_at.cmp(&b.updated_at));
-        Ok(list)
+        let load = |kind: &str| {
+            let path = format!("/projects/{id}/{kind}?state=opened&order_by=updated_at&sort=asc&");
+            self.pages(&path, limit, |i: &RawItem| i.iid)
+        };
+        let mut list = load("issues")?.map(|i| i.into_issue(false));
+        let merges = load("merge_requests")?.map(|m| m.into_issue(true));
+        list.items.extend(merges.items);
+        list.truncated |= merges.truncated;
+        Ok(list.oldest_first())
     }
 
     fn add_labels(
@@ -172,10 +188,13 @@ impl<H: HttpClient> Forge for GitLab<'_, H> {
     fn ci_checks(&self, repo: &str, sha: &str) -> Result<Vec<CiCheck>, ForgeError> {
         let id = project_id(repo)?;
         let sha = checked_sha(sha)?;
-        let list: Vec<Value> = self.rest.get(&format!(
-            "/projects/{id}/repository/commits/{sha}/statuses?per_page=100"
-        ))?;
+        let list = self.pages(
+            &format!("/projects/{id}/repository/commits/{sha}/statuses?"),
+            LIST_LIMIT,
+            Value::to_string,
+        )?;
         Ok(list
+            .items
             .iter()
             .filter_map(|s| {
                 let url = s["target_url"].as_str();
@@ -209,10 +228,14 @@ impl<H: HttpClient> Forge for GitLab<'_, H> {
         let raw: RawMergeRequest = self
             .rest
             .get(&format!("/projects/{id}/merge_requests/{number}"))?;
-        let raw_notes: Vec<Value> = self
-            .rest
-            .get(&format!("/projects/{id}/merge_requests/{number}/notes"))?;
+        let raw_notes = self.pages(
+            &format!("/projects/{id}/merge_requests/{number}/notes?"),
+            LIST_LIMIT,
+            |n: &Value| n["id"].to_string(),
+        )?;
+        let comments_truncated = raw_notes.truncated;
         let comments = raw_notes
+            .items
             .into_iter()
             .filter(|n| !n["system"].as_bool().unwrap_or(false))
             .map(|n| PrComment {
@@ -237,6 +260,7 @@ impl<H: HttpClient> Forge for GitLab<'_, H> {
             body,
             mergeable,
             comments,
+            comments_truncated,
         })
     }
 
