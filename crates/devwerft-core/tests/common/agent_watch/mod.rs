@@ -217,8 +217,8 @@ impl Watch {
         let files = self.fresh();
         let steps = ["eins.txt", "zwei.txt"]
             .map(|name| Step::Write(files.project.join(name).display().to_string()));
-        let script = Script::Steps(steps.to_vec());
-        let faults = match self.steered_session(&files, script) {
+        let script = Script::Steered(steps.to_vec(), Arc::default());
+        let faults = match self.session(&files, Autonomy::Careful, None, false, script) {
             Err(err) => vec![format!("startet nicht: {err}")],
             Ok(run) => {
                 let mut faults = self.expect_success(&run, DONE);
@@ -316,23 +316,11 @@ impl Watch {
         ask: bool,
         script: Script,
     ) -> Result<Run, String> {
-        self.drive(files, autonomy, resume, ask, false, script)
-    }
-
-    /// Sagt dem Agenten nach seinem ersten Arbeitsschritt etwas.
-    fn steered_session(&self, files: &Files, script: Script) -> Result<Run, String> {
-        self.drive(files, Autonomy::Careful, None, false, true, script)
-    }
-
-    fn drive(
-        &self,
-        files: &Files,
-        autonomy: Autonomy,
-        resume: Option<String>,
-        ask: bool,
-        steerable: bool,
-        script: Script,
-    ) -> Result<Run, String> {
+        // Dann bekommt der Agent nach seinem ersten Schritt etwas gesagt.
+        let told = match &script {
+            Script::Steered(_, told) => Some(Arc::clone(told)),
+            _ => None,
+        };
         let (port, count) = model::start(script);
         let marker = if resume.is_some() { SECOND } else { FIRST };
         let request = SessionRequest {
@@ -342,7 +330,7 @@ impl Watch {
             autonomy,
             resume,
             ask,
-            steerable,
+            steerable: told.is_some(),
             attachments: Default::default(),
         };
         let mut env = self.backend(port)?;
@@ -376,13 +364,15 @@ impl Watch {
                 stopper.stop();
             }
         });
-        let mut told = !steerable;
         while process.is_running() {
-            if !told && worked.try_recv().is_ok() {
-                told = true;
+            if let Some(told) = &told
+                && !told.load(Ordering::Relaxed)
+                && worked.try_recv().is_ok()
+            {
                 process
                     .say(&message_id(), "Bitte auf Deutsch")
                     .map_err(|err| err.to_string())?;
+                told.store(true, Ordering::Relaxed);
             }
             if let Ok(id) = open.recv_timeout(Duration::from_millis(50)) {
                 let _ = process.answer(&id, &Answer::Allow);
