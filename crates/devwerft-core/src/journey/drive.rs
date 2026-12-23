@@ -94,6 +94,13 @@ pub fn should_run(journey: &Journey, now: i64) -> bool {
     }
 }
 
+/// Darf nebenher ein Agent von selbst nach Ideen suchen? Erst, wenn das
+/// Produkt fertig ist und nichts ansteht: Angehalten heißt angehalten, und im
+/// Bau plant der Weg selbst.
+pub fn open_for_ideas(journey: &Journey) -> bool {
+    journey.stage == Stage::Live && journey.status == Status::Idle
+}
+
 /// Arbeitet, bis das Produkt fertig ist, der Mensch gebraucht wird oder
 /// jemand anhält. `sync` speichert den Stand und holt neue Wünsche.
 pub fn drive(

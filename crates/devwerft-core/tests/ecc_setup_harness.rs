@@ -62,6 +62,14 @@ fn ok(stdout: &str) -> Result<CommandOutput, RunError> {
     })
 }
 
+fn failed(stderr: &str) -> Result<CommandOutput, RunError> {
+    Ok(CommandOutput {
+        success: false,
+        stdout: String::new(),
+        stderr: stderr.into(),
+    })
+}
+
 fn doctor(targets: &[&str]) -> String {
     let results: Vec<String> = targets
         .iter()
@@ -319,4 +327,32 @@ fn abgeschaltetes_oder_fremdes_plugin_ersetzt_die_einrichtung_nicht() {
             "{list}"
         );
     }
+}
+
+#[test]
+fn ohne_auskunft_ueber_plugins_wird_nichts_eingerichtet() {
+    let runner = node()
+        .answer("ecc doctor --json", vec![ok(&doctor(&[]))])
+        .answer(CLAUDE_PLUGINS, vec![failed("gesperrt")]);
+    assert!(matches!(
+        Setup::new(&runner)
+            .prepare_harness(HarnessKind::Claude, None, false)
+            .unwrap(),
+        Readiness::Blocked { .. }
+    ));
+    assert!(!runner.calls().iter().any(|c| c.starts_with("ecc install")));
+}
+
+#[test]
+fn altes_claude_ohne_plugin_abfrage_wird_eingerichtet() {
+    let runner = node()
+        .answer("ecc doctor --json", vec![ok(&doctor(&[]))])
+        .answer(
+            CLAUDE_PLUGINS,
+            vec![failed("error: unknown option '--json'")],
+        );
+    assert!(matches!(
+        Setup::new(&runner).check_harness(HarnessKind::Claude, None),
+        Readiness::NeedsSetup { .. }
+    ));
 }

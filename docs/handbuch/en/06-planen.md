@@ -16,7 +16,7 @@ Under **Ideas** an agent suggests what comes next and what could be better. It o
 
 - “Add to roadmap” turns an idea into a task.
 - “Later” and “Dismiss” tidy up. You can restore dismissed ideas.
-- Under “Automation” you set when DEVwerft looks for ideas by itself. That also uses your agent's quota.
+- Under “Automation” you set when DEVwerft looks for ideas by itself. That also uses your agent's quota. While “My product” is being built or paused, it doesn't search there by itself.
 
 ## Design
 
