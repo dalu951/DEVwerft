@@ -77,7 +77,7 @@ mod windows {
 
     use devwerft_core::care::{DirRunner, GitPush, SystemDirRunner, SystemGit};
     use devwerft_core::ecc::{CommandRunner, SystemRunner};
-    use devwerft_core::git::clone_repo;
+    use devwerft_core::git::{Repo, clone_repo};
     use devwerft_core::harness::{
         Autonomy, HarnessKind, SessionProcess, SessionRequest, build_command,
     };
@@ -133,7 +133,7 @@ mod windows {
         // SAFETY: Fragt nur ab.
         assert!(unsafe { GetConsoleWindow() }.is_null());
         let dir = stage.join("projekt");
-        fs::create_dir(&dir).unwrap();
+        Repo::init(&dir).unwrap();
         SystemRunner.run("claude", &["--version"]).unwrap();
         SystemDirRunner.run_in(&dir, "npm", &["outdated"]).unwrap();
         PatientRunner::new(Arc::new(AtomicBool::new(false)), Duration::from_secs(60))
@@ -175,9 +175,9 @@ mod windows {
             .status()
             .unwrap();
         let errors = fs::read_to_string(stage.join("fehler")).unwrap();
-        assert!(status.success(), "{errors}");
-        let log = fs::read_to_string(stage.join("log")).unwrap();
+        let log = fs::read_to_string(stage.join("log")).unwrap_or_default();
         println!("{log}");
+        assert!(status.success(), "{errors}");
         // Sechs Wege, jedes Programm mit einem Kind.
         assert!(log.lines().count() >= 12, "{log}");
         let windows: Vec<_> = log.lines().filter(|l| l.starts_with("true")).collect();
