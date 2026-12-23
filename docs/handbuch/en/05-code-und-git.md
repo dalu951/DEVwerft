@@ -40,7 +40,7 @@ The history shows all commits with their branches, even in very large projects. 
 Something used to work and no longer does? Under **Git**, “Find a bug” finds the commit that broke it.
 
 1. Describe what goes wrong and name a command that fails while the bug exists, for example a test.
-2. If you have no suitable test, click “Let an agent write a test”. So that old versions know it too, then enter the new file under “More settings” in “Files to put into every version”.
+2. If you have no suitable test, click “Let an agent write a test”. New files named in your command are put into every version. If the test is already in a commit, enter it under “More settings” in “Files to put into every version”.
 3. Click “Start search”. DEVwerft tests earlier versions and narrows the bug down step by step.
 4. Once found, “View change” shows the commit. “Let an agent explain it” opens a session in which your agent explains the cause.
 

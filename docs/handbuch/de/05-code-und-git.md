@@ -40,7 +40,7 @@ Der Verlauf zeigt alle Commits mit ihren Zweigen, auch in sehr großen Projekten
 Etwas hat früher funktioniert und jetzt nicht mehr? Unter **Git** findet „Fehler suchen“ den Commit, seit dem es nicht mehr geht.
 
 1. Beschreibe, was schiefgeht, und nenne einen Befehl, der scheitert, solange der Fehler da ist, zum Beispiel einen Test.
-2. Hast du keinen passenden Test, klicke auf „Agent einen Test schreiben lassen“. Damit auch alte Stände ihn kennen, trage die neue Datei danach unter „Mehr einstellen“ bei „Dateien in alle Stände mitnehmen“ ein.
+2. Hast du keinen passenden Test, klicke auf „Agent einen Test schreiben lassen“. Neue Dateien, die dein Befehl nennt, nimmt DEVwerft in alle Stände mit. Ist der Test schon in einem Commit, trage ihn unter „Mehr einstellen“ bei „Dateien in alle Stände mitnehmen“ ein.
 3. Klicke auf „Suche starten“. DEVwerft prüft frühere Stände und grenzt den Fehler Schritt für Schritt ein.
 4. Beim Fund zeigt „Änderung ansehen“ den Commit. „Agent erklären lassen“ öffnet eine Sitzung, in der dein Agent die Ursache erklärt.
 

@@ -171,6 +171,17 @@ pub fn hunt<R: DirRunner>(
     for path in request.carry.iter().filter(|p| !p.trim().is_empty()) {
         carry.push(carried_file(hunt.project, path)?);
     }
+    // Ein Test, den es erst seit eben gibt, fehlte sonst in jedem alten Stand, und
+    // der sähe kaputt aus.
+    for path in options::new_files(repo, hunt.project)? {
+        let named = check
+            .iter()
+            .skip(1)
+            .any(|arg| arg.strip_prefix("./").unwrap_or(arg) == path);
+        if named && !request.carry.iter().any(|p| p.trim() == path) {
+            carry.push(carried_file(hunt.project, &path)?);
+        }
+    }
     let line = repo.straight_line()?;
     let head = line.first().ok_or(HuntError::NoCommits)?.clone();
     let good = match request.good.as_deref().map(str::trim) {
@@ -246,6 +257,13 @@ struct Range {
     good: String,
 }
 
+fn range(line: &[String], bad: usize, good: usize) -> Range {
+    Range {
+        bad: line[bad].clone(),
+        good: line[good].clone(),
+    }
+}
+
 impl<R: DirRunner> Search<'_, R> {
     fn run(
         &mut self,
@@ -277,7 +295,7 @@ impl<R: DirRunner> Search<'_, R> {
             Verdict::Unclear => return Err(Stop::Early(Outcome::Unusable { step })),
         }
         let Some(good) = good else {
-            return self.look_back(line, head);
+            return self.look_back(line);
         };
         let step = self.test(&good)?;
         match step.verdict {
@@ -290,23 +308,31 @@ impl<R: DirRunner> Search<'_, R> {
     }
 
     /// Geht in immer größeren Schritten zurück, bis der Fehler nicht mehr da ist.
-    fn look_back(&mut self, line: &[String], mut bad: String) -> Result<Range, Stop> {
+    fn look_back(&mut self, line: &[String]) -> Result<Range, Stop> {
         let last = line.len() - 1;
-        let mut back = 1;
-        let mut at = 0;
+        let (mut bad, mut back, mut at) = (0, 1, 0);
+        // Der jüngste unklare Stand vor allen, die den Fehler sicher haben.
+        let mut unclear = None;
         while at < last {
             at = back.min(last);
             back *= 2;
             match self.test(&line[at])?.verdict {
-                Verdict::Good => {
-                    let good = line[at].clone();
-                    return Ok(Range { bad, good });
-                }
-                Verdict::Bad => bad = line[at].clone(),
-                Verdict::Unclear => {}
+                Verdict::Good => return Ok(range(line, bad, at)),
+                Verdict::Bad => (bad, unclear) = (at, None),
+                Verdict::Unclear => unclear = unclear.or(Some(at)),
             }
         }
-        let oldest = self.repo.commit_info(&bad)?;
+        // Ganz alte Stände lassen sich oft nicht mehr prüfen, weil es den Test oder
+        // die Datei noch nicht gab. Der gute Stand kann trotzdem kurz davor liegen.
+        while let Some(edge) = unclear.filter(|edge| edge - bad > 1) {
+            let middle = bad + (edge - bad) / 2;
+            match self.test(&line[middle])?.verdict {
+                Verdict::Good => return Ok(range(line, bad, middle)),
+                Verdict::Bad => bad = middle,
+                Verdict::Unclear => unclear = Some(middle),
+            }
+        }
+        let oldest = self.repo.commit_info(&line[bad])?;
         Err(Stop::Early(Outcome::Always { oldest }))
     }
 

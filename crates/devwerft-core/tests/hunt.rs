@@ -308,6 +308,30 @@ fn staende_die_nicht_bauen_werden_uebersprungen() {
 }
 
 #[test]
+fn guter_stand_findet_sich_auch_kurz_nach_unpruefbaren_staenden() {
+    let mut states = history(20, 40);
+    for (n, state) in states.iter_mut().enumerate().take(19) {
+        *state = format!("{n} baut nicht");
+    }
+    let p = Place::new(&states.iter().map(String::as_str).collect::<Vec<_>>());
+    let exact = HuntRequest {
+        message: Some("Summe ist 3".into()),
+        ..request("prüfe")
+    };
+    let state = p.hunt(&Fake::default(), &exact).unwrap();
+    assert_eq!(p.found(&state), 20);
+
+    // Gibt es dort keinen guten Stand, nennt das Ergebnis den ältesten mit Fehler.
+    states[19] = "19 baut nicht".into();
+    let p = Place::new(&states.iter().map(String::as_str).collect::<Vec<_>>());
+    let state = p.hunt(&Fake::default(), &exact).unwrap();
+    match state.outcome {
+        Some(Outcome::Always { oldest }) => assert_eq!(oldest.id, p.ids[20]),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
 fn wackliger_test_wird_gemeldet() {
     let p = place(4, 8);
     let fake = Fake::default();
@@ -330,9 +354,15 @@ fn neuer_test_kommt_in_alte_staende_mit() {
     let state = p.hunt(&Fake::default(), &carried).unwrap();
     assert_eq!(p.found(&state), 3);
 
-    // Ohne ihn fehlt den alten Ständen das Skript. Das zählt nicht als Fehler.
+    // Nennt der Befehl die neue Datei, geht sie auch ohne Angabe mit.
+    for check in ["test neuer-test.txt", "test ./neuer-test.txt"] {
+        let state = p.hunt(&Fake::default(), &request(check)).unwrap();
+        assert_eq!(p.found(&state), 3);
+    }
+
+    // Fehlt den Ständen das Skript ganz, zählt das nicht als Fehler.
     let state = p
-        .hunt(&Fake::default(), &request("test neuer-test.txt"))
+        .hunt(&Fake::default(), &request("test gibt-es-nicht.txt"))
         .unwrap();
     assert!(matches!(state.outcome, Some(Outcome::Unusable { .. })));
 
