@@ -352,6 +352,11 @@ pub fn run() {
             updates::updates_progress,
             updates::updates_install,
         ])
-        .run(context)
-        .expect("Devwerft konnte nicht gestartet werden");
+        .build(context)
+        .expect("Devwerft konnte nicht gestartet werden")
+        .run(|_, event| {
+            if let tauri::RunEvent::Exit = event {
+                devwerft_core::sandbox::stop_all();
+            }
+        });
 }

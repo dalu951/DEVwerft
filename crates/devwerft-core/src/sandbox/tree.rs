@@ -15,9 +15,22 @@ pub(crate) use unix::Tree;
 #[cfg(windows)]
 pub(crate) use windows::Tree;
 
-/// Startet `command` und behält alles im Blick, was daraus entsteht.
+/// Startet `command` und behält alles im Blick, was daraus entsteht. Es endet
+/// spätestens mit der App.
 pub(crate) fn spawn(command: &mut Command) -> io::Result<(Child, Tree)> {
-    Tree::spawn(command)
+    Tree::spawn(command, true)
+}
+
+/// Für eigene Aufrufe wie `git`: Sie dürfen Helfer hinterlassen und beim
+/// Beenden der App noch fertig werden.
+pub(crate) fn spawn_own(command: &mut Command) -> io::Result<(Child, Tree)> {
+    Tree::spawn(command, false)
+}
+
+/// Beendet alle Agenten, Prüfungen und Hooks. Für das Ende der App: Danach
+/// könnte sie niemand mehr sehen oder anhalten.
+pub fn stop_all() {
+    Tree::kill_all();
 }
 
 #[cfg(unix)]
@@ -42,6 +55,18 @@ mod unix {
         marked: bool,
     }
 
+    /// Läufe, die mit der App enden: Prozess und Markierung.
+    static RUNNING: Mutex<Running> = Mutex::new(Running {
+        runs: Vec::new(),
+        closed: false,
+    });
+
+    struct Running {
+        runs: Vec<(i32, String)>,
+        /// Die App endet, es fängt nichts Neues mehr an.
+        closed: bool,
+    }
+
     pub(crate) struct Tree {
         pid: i32,
         mark: String,
@@ -50,17 +75,40 @@ mod unix {
     }
 
     impl Tree {
-        pub(super) fn spawn(command: &mut Command) -> io::Result<(Child, Self)> {
+        pub(super) fn spawn(command: &mut Command, tied: bool) -> io::Result<(Child, Self)> {
             let mark = unique();
             #[cfg(target_os = "linux")]
             command.env(MARK, &mark);
+            // Unter der Sperre, damit `kill_all` keinen Start übersieht.
+            let mut running = running();
+            if tied && running.closed {
+                return Err(io::Error::other("DEVwerft wird gerade beendet."));
+            }
             let child = command.spawn()?;
-            let tree = Self {
-                pid: child.id() as i32,
+            let tree = Self::known(child.id() as i32, mark);
+            if tied {
+                running.runs.push((tree.pid, tree.mark.clone()));
+            }
+            Ok((child, tree))
+        }
+
+        fn known(pid: i32, mark: String) -> Self {
+            Self {
+                pid,
                 mark,
                 seen: Mutex::default(),
+            }
+        }
+
+        pub(super) fn kill_all() {
+            let runs = {
+                let mut running = running();
+                running.closed = true;
+                std::mem::take(&mut running.runs)
             };
-            Ok((child, tree))
+            for (pid, mark) in runs {
+                Self::known(pid, mark).kill();
+            }
         }
 
         /// Bittet um ein geordnetes Ende.
@@ -85,9 +133,6 @@ mod unix {
                 members = self.members();
             }
         }
-
-        /// Lässt weiterlaufen, was das Programm hinterlassen hat.
-        pub(crate) fn release(self) {}
 
         /// Ob nichts mehr davon läuft.
         pub(crate) fn is_empty(&self) -> bool {
@@ -123,6 +168,16 @@ mod unix {
             seen.clone_from(&found);
             found.into_iter().collect()
         }
+    }
+
+    impl Drop for Tree {
+        fn drop(&mut self) {
+            running().runs.retain(|(_, mark)| *mark != self.mark);
+        }
+    }
+
+    fn running() -> std::sync::MutexGuard<'static, Running> {
+        RUNNING.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn unique() -> String {
@@ -222,9 +277,9 @@ mod windows {
     use std::process::Stdio;
 
     use windows_sys::Win32::System::JobObjects::{
-        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT,
-        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-        JobObjectExtendedLimitInformation, SetInformationJobObject, TerminateJobObject,
+        AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
+        SetInformationJobObject, TerminateJobObject,
     };
     use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
@@ -237,11 +292,11 @@ mod windows {
     }
 
     impl Tree {
-        pub(super) fn spawn(command: &mut Command) -> io::Result<(Child, Self)> {
+        pub(super) fn spawn(command: &mut Command, tied: bool) -> io::Result<(Child, Self)> {
             let child = command.spawn()?;
             let tree = Self {
                 pid: child.id(),
-                job: job_for(&child),
+                job: job_for(&child, tied),
             };
             Ok((child, tree))
         }
@@ -260,11 +315,8 @@ mod windows {
             }
         }
 
-        pub(crate) fn release(self) {
-            if let Some(job) = &self.job {
-                limit(job, 0);
-            }
-        }
+        /// Schließt Windows beim Ende der App die Jobs, enden ihre Prozesse.
+        pub(super) fn kill_all() {}
 
         /// Hier räumt niemand geordnet auf, es gibt nichts abzuwarten.
         pub(crate) fn is_empty(&self) -> bool {
@@ -272,7 +324,7 @@ mod windows {
         }
     }
 
-    fn job_for(child: &Child) -> Option<OwnedHandle> {
+    fn job_for(child: &Child, tied: bool) -> Option<OwnedHandle> {
         // SAFETY: Ohne Namen und Rechte entsteht ein neuer, eigener Job. Der
         // zurückgegebene Griff gehört nur uns.
         let job = unsafe {
@@ -283,14 +335,14 @@ mod windows {
             OwnedHandle::from_raw_handle(raw)
         };
         // SAFETY: Beide Griffe sind offen.
-        let assigned = limit(&job, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
+        let assigned = (!tied || end_with_handle(&job))
             && unsafe { AssignProcessToJobObject(job.as_raw_handle(), child.as_raw_handle()) != 0 };
         assigned.then_some(job)
     }
 
-    fn limit(job: &OwnedHandle, flags: JOB_OBJECT_LIMIT) -> bool {
+    fn end_with_handle(job: &OwnedHandle) -> bool {
         let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-        info.BasicLimitInformation.LimitFlags = flags;
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
         // SAFETY: `info` passt in Art und Größe zur angegebenen Klasse.
         unsafe {
             SetInformationJobObject(

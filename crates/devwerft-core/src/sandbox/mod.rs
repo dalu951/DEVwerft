@@ -32,4 +32,5 @@ pub use policy::{Access, Policy, PolicyInput};
 pub use settings::{ExtraFolder, ProjectSandbox, SandboxError, SandboxStore};
 #[cfg(windows)]
 pub(crate) use tree::kill_tree;
+pub use tree::stop_all;
 pub(crate) use tree::{Tree, spawn};

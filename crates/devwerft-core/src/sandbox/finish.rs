@@ -66,7 +66,11 @@ fn run(
         })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let (mut child, tree) = tree::spawn(&mut command)?;
+    let (mut child, tree) = if gentle {
+        tree::spawn_own(&mut command)?
+    } else {
+        tree::spawn(&mut command)?
+    };
     if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
         // Wer nicht liest, darf uns nicht aufhalten.
         std::thread::spawn(move || stdin.write_all(&input));
@@ -106,8 +110,6 @@ fn run(
     // Aufrufe hinterlassen dagegen gewollt Helfer (z. B. für die Anmeldung).
     if !gentle || stopped.is_some() {
         tree.kill();
-    } else {
-        tree.release();
     }
     Ok(Finished {
         success: status.success() && stopped.is_none(),

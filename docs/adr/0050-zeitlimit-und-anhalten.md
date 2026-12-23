@@ -22,6 +22,8 @@
   - **Ein Aufseher je Agent** wartet auf das Ende und hilft nach, auch wenn ein Agent 30 Sekunden
     nach seinem Ergebnis schweigend weiterläuft. Im geführten Ablauf gilt ein Agent nach 60 Minuten
     ohne Lebenszeichen als hängen geblieben.
+  - **Beenden der App** beendet alle Agenten, Prüfungen und Hooks (`sandbox::stop_all`). Vorher liefen
+    sie unsichtbar weiter, während die App den Ablauf schon als unterbrochen zeigte.
   - **Zeitlimit je Prüfung**, einstellbar von 1 bis 240 Minuten, üblich sind 30
     (`pruefungen.json`). Es gilt für den geführten Ablauf, den CI-Wächter und „Mein Produkt“.
     Ausführer ist überall `PatientRunner`; er setzt `CI=true`, damit Testläufer nicht auf
@@ -34,6 +36,7 @@
 - **Folgen und Grenzen:**
   - Ein Server, den ein Agent im Hintergrund startet, überlebt die Sitzung nicht. Dafür gibt es das
     Terminal.
+  - Stürzt die App ab, laufen Agenten unter Linux und macOS weiter.
   - macOS: Wer sich absetzt und dessen Starter schon vor dem Anhalten beendet war, wird nicht
     erkannt. Auf einem echten Mac ist das nicht getestet.
   - Windows kennt keine Bitte zum Aufräumen, Agenten enden dort sofort.
