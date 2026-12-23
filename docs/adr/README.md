@@ -83,3 +83,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0066 | [Verlauf durchsuchen, aufräumen und übernehmen](0066-verlauf-durchsuchen-und-aufraeumen.md) |
 | 0068 | [Lokales Modell in einem Schritt einrichten](0068-lokales-modell-in-einem-schritt.md) |
 | 0069 | [Code, Daten und Plan gemeinsam zurücksetzen](0069-code-daten-und-plan-gemeinsam-zuruecksetzen.md) |
+| 0072 | [Gebaute Produkte auf Bedienbarkeit messen](0072-bedienbarkeit-messen.md) |

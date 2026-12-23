@@ -281,3 +281,199 @@ fn ohne_seite_gibt_es_nichts_zu_sehen() {
     let visit = visit(&look, None, &AtomicBool::new(false));
     assert_eq!(visit.unseen, Some(Unseen::NoPage));
 }
+
+/// Der eingetippte Text steht noch im Feld. Das beweist nicht, dass der Knopf
+/// etwas tut.
+#[test]
+fn eingetipptes_allein_ist_kein_beweis() {
+    if no_browser() {
+        return;
+    }
+    let page = |script: &str| {
+        let html = format!(
+            "<label>Was? <input id=i></label><button id=b>Los</button><p id=p></p><script>{script}</script>"
+        );
+        let dir = product(&[("index.html", &html)]);
+        let steps = vec![enter("Was?", "Milch"), click("Los"), expect("Milch")];
+        let visit = look(dir.path(), &[route("Eintragen", steps)]);
+        visit.tried[0].failure.as_ref().map(|f| f.kind)
+    };
+    assert_eq!(page(""), Some(FailureKind::NotShown));
+    assert_eq!(page("b.onclick = () => { p.textContent = i.value; }"), None);
+}
+
+/// Zehn Verstöße, die eine Maschine erkennt, jeder von anderer Art.
+const BARRIERS: &str = r##"<!doctype html><html><head>
+<meta name=viewport content="width=device-width, user-scalable=no">
+<style>
+body { background: #fff; color: #222; font: 16px sans-serif }
+.pale { color: #bbb } .none:focus-visible { outline: 2px solid transparent } .fake { cursor: pointer; width: 6em }
+.tiny { display: inline-block; width: 12px; height: 12px; overflow: hidden; padding: 0; border: 0; margin: 0 }
+@media (prefers-color-scheme: dark) { .night { color: #444; background: #333 } }
+</style></head><body><main>
+<h1>Einkauf</h1>
+<p class=pale>Noch nichts eingetragen</p>
+<p class=night>Nur nachts schlecht zu lesen</p>
+<img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width=40 height=40>
+<input id=i> <button id=b class=none>Hinzufügen</button>
+<button id=n><svg width=20 height=20><circle r=9 cx=10 cy=10 /></svg></button>
+<div class=fake id=f>Leeren</div>
+<button class=tiny>a</button><button class=tiny>b</button>
+<ul id=l></ul>
+</main><script>
+b.onclick = () => { const li = document.createElement("li"); li.textContent = i.value; l.append(li); };
+f.onclick = () => { l.innerHTML = ""; };
+</script></body></html>"##;
+
+const REPAIRED: &str = r##"<!doctype html><html lang=de><head><title>Einkauf</title>
+<meta name=viewport content="width=device-width">
+<style>
+body { background: #fff; color: #222; font: 16px sans-serif } button { min-width: 32px; min-height: 32px }
+</style></head><body><main>
+<h1>Einkauf</h1><p>Noch nichts eingetragen</p><p>Nur nachts schlecht zu lesen</p>
+<img alt="Einkaufskorb" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width=40 height=40>
+<label>Was fehlt? <input id=i></label> <button id=b>Hinzufügen</button>
+<button id=n aria-label="Hilfe"><svg width=20 height=20><circle r=9 cx=10 cy=10 /></svg></button>
+<button id=f>Leeren</button><button>a</button><button>b</button>
+<ul id=l></ul>
+</main><script>
+b.onclick = () => { const li = document.createElement("li"); li.textContent = i.value; l.append(li); };
+f.onclick = () => { l.innerHTML = ""; };
+</script></body></html>"##;
+
+fn rules(visit: &Visit) -> Vec<&str> {
+    let usability = visit.usability.as_ref().unwrap();
+    assert!(!usability.partial);
+    let mut rules: Vec<&str> = usability.barriers.iter().map(|b| b.rule.as_str()).collect();
+    rules.sort_unstable();
+    rules
+}
+
+#[test]
+fn findet_zehn_verstoesse_und_keinen_nach_der_reparatur() {
+    if no_browser() {
+        return;
+    }
+    let add = |field: &str| {
+        let steps = vec![enter(field, "Milch"), click("Hinzufügen"), expect("Milch")];
+        [route("Eintragen", steps)]
+    };
+    let bad = look(
+        product(&[("index.html", BARRIERS)]).path(),
+        &add("css:input"),
+    );
+    assert_eq!(
+        rules(&bad),
+        [
+            "button-name",
+            "color-contrast",
+            "document-title",
+            "focus-hidden",
+            "html-has-lang",
+            "image-alt",
+            "keyboard-unreachable",
+            "label",
+            "meta-viewport",
+            "target-size",
+        ]
+    );
+    let of = |rule: &str| {
+        let all = &bad.usability.as_ref().unwrap().barriers;
+        &all.iter().find(|b| b.rule == rule).unwrap().places
+    };
+    let labels = |rule| {
+        of(rule)
+            .iter()
+            .map(|p| p.label.as_str())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(labels("keyboard-unreachable"), ["Leeren"]);
+    assert_eq!(labels("focus-hidden"), ["Hinzufügen"]);
+    let contrast = of("color-contrast");
+    assert_eq!(contrast.len(), 2);
+    assert!(!contrast[0].dark && contrast[1].dark);
+    assert_eq!(of("button-name")[0].element, "button");
+    assert_eq!(of("html-has-lang")[0].element, "page");
+
+    let good = look(
+        product(&[("index.html", REPAIRED)]).path(),
+        &add("Was fehlt?"),
+    );
+    assert_eq!(rules(&good), [""; 0]);
+    assert_eq!((good.faults, &good.tried[0].failure), (vec![], &None));
+}
+
+/// Bedienbares, das anders gebaut ist als üblich, ist kein Verstoß.
+#[test]
+fn tastaturdurchgang_kennt_die_ueblichen_muster() {
+    if no_browser() {
+        return;
+    }
+    let page = |body: &str| {
+        let head = "<!doctype html><html lang=de><title>T</title>\
+                    <meta name=viewport content='width=device-width'>";
+        let dir = product(&[("index.html", &format!("{head}<body><main>{body}</main>"))]);
+        let visit = look(dir.path(), &[]);
+        rules(&visit).join(" ")
+    };
+    let fine = r##"
+<div role=tablist aria-label=Ansicht><button role=tab aria-selected=true>Eins</button><button role=tab tabindex=-1 aria-selected=false>Zwei</button></div>
+<fieldset><legend>Art</legend><label><input type=radio name=a checked> Obst</label><br><label><input type=radio name=a> Gemüse</label></fieldset>
+<label>Tag <input type=datetime-local></label>
+<style>.s{position:absolute;opacity:0;width:44px;height:24px} .k{display:inline-block;width:44px;height:24px;background:#777;transition:box-shadow .3s} .s:focus-visible+.k{box-shadow:0 0 0 3px #005} .card{cursor:pointer}</style>
+<label class=card style="display:inline-block;margin:20px"><input class=s type=checkbox><span class=k></span> Erinnern</label>
+<div class=card><h2>Karte</h2><a href="#x">Öffnen</a></div>
+<button disabled>Gesperrt</button>"##;
+    assert_eq!(page(fine), "");
+    let modal = r#"<button>Dahinter</button><dialog id=d aria-label=Frage><button>Ja</button></dialog><script>d.showModal()</script>"#;
+    assert_eq!(page(modal), "");
+    let trap = r#"<label>Code <textarea id=t></textarea></label> <button>Weiter</button>
+<script>t.onkeydown = (e) => { if (e.key === "Tab") { e.preventDefault(); t.value += " "; } }</script>"#;
+    assert_eq!(page(trap), "keyboard-trap");
+}
+
+/// Was DEVwerft selbst als Grundlage liefert, besteht die eigene Messung.
+#[test]
+fn eigene_vorlagen_sind_bedienbar() {
+    if no_browser() {
+        return;
+    }
+    let add = || {
+        vec![
+            enter("Titel", "Hafermilch"),
+            click("Hinzufügen"),
+            expect("Hafermilch"),
+        ]
+    };
+    let mut join = vec![
+        click("Neues Konto anlegen"),
+        enter("E-Mail-Adresse", "mia@example.org"),
+        enter("Passwort", "vier kleine Enten"),
+        click("css:#submit"),
+        expect("Neuer Eintrag"),
+        click("Konto"),
+        expect("Passwort ändern"),
+    ];
+    join.extend(add());
+    for (template, steps) in [
+        (StarterTemplate::WebStatic, None),
+        (StarterTemplate::WebData, Some(add())),
+        (StarterTemplate::WebLogin, Some(join)),
+    ] {
+        let dir = product(&[]);
+        write_starter(template, "Zettel", dir.path()).unwrap();
+        devwerft_core::design::write(dir.path(), &Default::default()).unwrap();
+        let routes: Vec<Route> = steps.map(|s| route("Eintragen", s)).into_iter().collect();
+        let visit = look(dir.path(), &routes);
+        assert!(
+            visit.tried.iter().all(|t| t.failure.is_none()),
+            "{visit:#?}"
+        );
+        assert_eq!(
+            rules(&visit),
+            [""; 0],
+            "{template:?}: {:#?}",
+            visit.usability
+        );
+    }
+}

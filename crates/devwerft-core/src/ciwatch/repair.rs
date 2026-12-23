@@ -67,6 +67,12 @@ pub struct RepairOutcome {
     pub pr_url: Option<String>,
 }
 
+/// Was der Agent tun soll und wie der Commit danach heißt.
+pub struct Order {
+    pub prompt: String,
+    pub title: String,
+}
+
 pub struct Repair<'a> {
     pub agent: &'a mut dyn Agent,
     pub workspace: &'a mut dyn Workspace,
@@ -94,6 +100,21 @@ impl<'a> Repair<'a> {
         failures: &[FailedCheck],
         emit: &mut dyn FnMut(RepairEvent),
     ) -> RepairOutcome {
+        let order = Order {
+            prompt: brief(failures),
+            title: commit_title(failures),
+        };
+        self.run_order(target, failures, &order, emit)
+    }
+
+    /// Wie [`Repair::run`], aber mit eigenem Auftrag.
+    pub fn run_order(
+        self,
+        target: &FixTarget,
+        failures: &[FailedCheck],
+        order: &Order,
+        emit: &mut dyn FnMut(RepairEvent),
+    ) -> RepairOutcome {
         let mut run = Run {
             repair: self,
             emit,
@@ -101,7 +122,7 @@ impl<'a> Repair<'a> {
             branch: None,
             commit: None,
         };
-        let outcome = match run.steps(target, failures) {
+        let outcome = match run.steps(target, failures, order) {
             Ok(outcome) => outcome,
             Err(err) => {
                 // Was nach dem Anhalten scheitert, scheitert am Anhalten.
@@ -171,6 +192,7 @@ impl Run<'_, '_> {
         &mut self,
         target: &FixTarget,
         failures: &[FailedCheck],
+        order: &Order,
     ) -> Result<RepairOutcome, FlowError> {
         // 1. Branch
         let (branch, base) = match target {
@@ -203,7 +225,7 @@ impl Run<'_, '_> {
             .collect::<Vec<_>>()
             .join(", ");
         self.state(RepairStep::Fix, PhaseState::Running, names.clone());
-        let summary = self.ask(brief(failures))?;
+        let summary = self.ask(order.prompt.clone())?;
         if self.repair.workspace.changed_files()?.is_empty() {
             return Err(FlowError::Agent(format!(
                 "Der Agent hat nichts geändert. {}",
@@ -219,7 +241,7 @@ impl Run<'_, '_> {
 
         // 4. Commit
         self.state(RepairStep::Commit, PhaseState::Running, "");
-        let title = commit_title(failures);
+        let title = order.title.clone();
         let message = format!("{title}\n\n{}", first_line(&summary));
         let commit = self.repair.workspace.commit_all(&message)?;
         self.commit = Some(commit.clone());
