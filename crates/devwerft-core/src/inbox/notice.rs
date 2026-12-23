@@ -93,5 +93,13 @@ fn sentence(reason: Reason) -> (&'static str, &'static str) {
             "Gebaut und getestet. Du kannst es dir jetzt ansehen.",
             "Built and tested. You can take a look now.",
         ),
+        Reason::ModelReady => (
+            "Dein lokales Modell ist eingerichtet und geprüft.",
+            "Your local model is set up and checked.",
+        ),
+        Reason::ModelFailed => (
+            "Das lokale Modell ist nicht einsatzbereit.",
+            "The local model is not ready to use.",
+        ),
     }
 }

@@ -15,6 +15,12 @@ Unter dem Agenten steht der Grund. Meist fehlt Node.js oder ist älter als Versi
 - Vielleicht ist dein Kontingent beim Anbieter aufgebraucht. In „Mein Produkt“ geht es dann von selbst weiter, in Sitzungen startest du später neu.
 - Steht unter **Einrichtung** neben der Version „ungeprüft“, sieh nach einem Update von DEVwerft. Der Agent kann neuer sein, als DEVwerft ihn kennt.
 
+## Das Modell auf meinem Rechner lädt nicht oder startet nicht
+
+- **Der Download bricht ab:** Klicke noch einmal auf „Laden und einrichten“. Was schon da ist, wird nicht neu geladen.
+- **Ollama startet nicht:** Ein anderes Programm belegt vielleicht den Anschluss 21434, oder ein Virenscanner sperrt es. Einzelheiten stehen in `ollama.log` im Ordner `lokale-modelle` von DEVwerft.
+- **Deine Grafikkarte fehlt in der Anzeige:** Aktualisiere den Treiber und klicke auf „Noch einmal nachsehen“.
+
 ## Mein eigenes Modell vergisst alles oder macht Unsinn
 
 Meist ist der Kontext des Servers zu klein. Klicke unter **Modelle** auf „Modell prüfen“. DEVwerft nennt dir die passende Einstellung.

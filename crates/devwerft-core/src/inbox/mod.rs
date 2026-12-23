@@ -59,6 +59,9 @@ pub enum Reason {
     Finished,
     Failed,
     ProductReady,
+    /// Ein lokales Modell ist eingerichtet (ADR-0068).
+    ModelReady,
+    ModelFailed,
 }
 
 /// Wo der Mensch weitermacht.
@@ -73,6 +76,7 @@ pub enum Place {
     Reviews,
     Trust,
     Budget,
+    Models,
 }
 
 /// Eine Rückfrage, die sich gleich im Posteingang beantworten lässt.

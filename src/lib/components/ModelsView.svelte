@@ -3,6 +3,7 @@
   import { t } from "#lib/i18n/index.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import type { HarnessInfo, HarnessKind } from "#lib/harness";
+  import LocalModelSetup from "#lib/components/LocalModelSetup.svelte";
   import ModelCheck from "#lib/components/ModelCheck.svelte";
   import { gradeBadge, gradeOf, modelChecks } from "#lib/modelCheck";
   import EvalsView from "#lib/components/EvalsView.svelte";
@@ -95,6 +96,15 @@
     model = "";
     pick(offeredTemplates()[0]);
     showForm = true;
+  }
+
+  /** Ein Server, der auf diesem Rechner schon läuft: nur noch Modell wählen. */
+  function openServer(address: string, serverName: string) {
+    openNew();
+    pick(templates.find((tpl) => tpl.id === "openai") ?? template);
+    name = serverName;
+    baseUrl = address;
+    probe();
   }
 
   function openEdit(p: ModelProfile) {
@@ -213,6 +223,8 @@
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
 <UsageView />
+
+<LocalModelSetup {harnesses} profiles={settings.profiles} onChanged={load} onUseServer={openServer} />
 
 {#if showForm || (!busy && settings.profiles.length === 0)}
   <section class="card models-form" aria-label={t("models.addTitle")}>

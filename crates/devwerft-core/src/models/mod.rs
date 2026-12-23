@@ -6,6 +6,7 @@
 mod check;
 mod env;
 mod error;
+pub mod local;
 mod probe;
 mod profile;
 mod store;
