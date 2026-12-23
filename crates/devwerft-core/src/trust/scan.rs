@@ -122,8 +122,9 @@ struct Scan<'a> {
     seen: std::collections::BTreeSet<(PathBuf, bool)>,
 }
 
-/// Alle Teile unter `root`. `root` muss aufgelöst sein.
-pub(super) fn parts(root: &Path) -> Vec<Part> {
+/// Alle Teile unter `root`. `root` muss aufgelöst sein. `setup` sind Befehle,
+/// die die App dort selbst ausführt; Skripte des Projekts darin zählen mit.
+pub(super) fn parts(root: &Path, setup: &[String]) -> Vec<Part> {
     let mut scan = Scan {
         root,
         repo: OnceCell::new(),
@@ -131,6 +132,11 @@ pub(super) fn parts(root: &Path) -> Vec<Part> {
         seen: Default::default(),
     };
     scan.project(root);
+    for command in setup {
+        for word in commands::words(command) {
+            scan.reference(root, &word, false);
+        }
+    }
     scan.parts.into_values().collect()
 }
 

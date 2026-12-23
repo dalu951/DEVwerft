@@ -241,7 +241,7 @@ pub(crate) fn is_broad(path: &Path, home: &Path) -> bool {
 }
 
 /// Ob `path` in einem Ordner mit Zugangsdaten liegt.
-pub(super) fn is_secret_place(path: &Path, home: &Path) -> bool {
+pub(crate) fn is_secret_place(path: &Path, home: &Path) -> bool {
     SECRETS.iter().any(|s| path.starts_with(home.join(s)))
 }
 

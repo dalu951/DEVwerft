@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { labels, t } from "#lib/i18n/index.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import {
@@ -11,19 +12,29 @@
   } from "#lib/harness";
   import {
     conflictTask,
+    emptyRun,
     forget,
     hasWork,
     lastText,
     parallel,
     parallelApi,
     progressLine,
+    resumeWaiting,
     runIn,
     runState,
+    setUpOnly,
+    setupFailure,
+    skippedText,
     startParallel,
     stopRun,
+    type CopyOptions,
+    type RunState,
+    type Space,
     type Worktree,
   } from "#lib/parallel.svelte";
+  import { formatBytes } from "#lib/backup";
   import CommandNote from "#lib/components/CommandNote.svelte";
+  import CopySettings from "#lib/components/CopySettings.svelte";
   import ConflictEditor from "#lib/components/git/ConflictEditor.svelte";
   import { sync, type SyncState } from "#lib/git";
 
@@ -45,6 +56,10 @@
   let busy = $state<string | null>(null);
   let followUps = $state<Record<string, string>>({});
 
+  let options = $state<CopyOptions | null>(null);
+  let base = $state<string | null>(null);
+  let space = $state<Space[]>([]);
+
   const installed = $derived(harnesses.filter((h) => h.installed));
   const current = $derived(installed.find((h) => h.kind === harness));
   $effect(() => {
@@ -64,6 +79,88 @@
     } finally {
       loaded = true;
     }
+  }
+
+  /** Der gewählte Branch, solange es ihn noch gibt, sonst der des Projekts. */
+  async function loadOptions() {
+    try {
+      const next = await parallelApi.options(repo);
+      if (!base || !next.branches.includes(base)) base = next.current;
+      options = next;
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
+  /** Zählt alle Dateien, deshalb nur nach Änderungen und nicht im Takt. */
+  async function loadSpace() {
+    space = await parallelApi.space(repo).catch(() => []);
+  }
+
+  const spaceOf = (wt: Worktree) => space.find((s) => s.name === wt.name);
+  const idle = (wt: Worktree) => !["working", "setup"].includes(runState(parallel.runs[wt.path]));
+  const total = $derived(space.reduce((sum, s) => sum + s.total, 0));
+  /** Was sich gerade löschen lässt, ohne einen Agenten zu stören. */
+  const spare = $derived(worktrees.filter((w) => idle(w) && (spaceOf(w)?.rebuildable ?? 0) > 0));
+  const spareBytes = $derived(spare.reduce((sum, w) => sum + (spaceOf(w)?.rebuildable ?? 0), 0));
+
+  // Nach jedem Ende eines Laufs oder einer Einrichtung neu messen.
+  const settled = $derived(worktrees.filter(idle).map((w) => w.path).join("\n"));
+  $effect(() => {
+    void settled;
+    void repo;
+    loadSpace();
+  });
+  $effect(() => {
+    void repo;
+    untrack(() => (base = null));
+    loadOptions();
+  });
+
+  async function freeSpace(list: Worktree[]) {
+    busy = list.length === 1 ? list[0].path : "all";
+    error = null;
+    try {
+      for (const wt of list) await parallelApi.slim(repo, wt.name);
+      notice = t("parallel.freed");
+    } catch (err) {
+      error = String(err);
+    } finally {
+      busy = null;
+      await Promise.all([refresh(), loadSpace()]);
+    }
+  }
+
+  async function prepare(wt: Worktree) {
+    const kind = parallel.runs[wt.path]?.harness ?? wt.agent ?? harness;
+    if (!kind) return;
+    error = null;
+    try {
+      await setUpOnly(repo, wt, kind, autonomy);
+    } catch (err) {
+      error = String(err);
+    }
+    await refresh();
+  }
+
+  async function resume(wt: Worktree, skipSetup: boolean) {
+    await resumeWaiting(repo, wt, skipSetup);
+    await refresh();
+  }
+
+  /** Nimmt Geheimdateien aus den Commits und versucht das Übernehmen noch einmal. */
+  async function takeOutSecrets(wt: Worktree) {
+    busy = wt.path;
+    error = null;
+    try {
+      await parallelApi.purge(repo, wt.name);
+      parallel.runs[wt.path].secrets = [];
+    } catch (err) {
+      error = String(err);
+      busy = null;
+      return;
+    }
+    await merge(wt);
   }
 
   async function loadHarnesses() {
@@ -89,7 +186,8 @@
     error = null;
     notice = null;
     try {
-      const wt = await startParallel(repo, task.trim(), harness, autonomy);
+      const wt = await startParallel(repo, task.trim(), harness, autonomy, base);
+      notice = skippedText(wt.skipped);
       task = "";
       open = wt.path;
       await refresh();
@@ -106,7 +204,7 @@
     const kind = run?.harness ?? wt.agent ?? harness;
     if (!text || !kind) return;
     followUps[wt.path] = "";
-    await runIn(wt.path, text, kind, run?.autonomy ?? autonomy, run?.sessionId != null);
+    await runIn(repo, wt, text, kind, run?.autonomy ?? autonomy, run?.sessionId != null);
   }
 
   async function merge(wt: Worktree) {
@@ -116,19 +214,12 @@
     try {
       const outcome = await parallelApi.merge(repo, wt.name);
       if (outcome.outcome === "conflicts") {
-        const run = parallel.runs[wt.path];
-        if (run) run.conflicts = outcome.files;
-        else
-          parallel.runs[wt.path] = {
-            harness: wt.agent ?? harness ?? "claude",
-            autonomy,
-            entries: [],
-            running: false,
-            processId: null,
-            sessionId: null,
-            conflicts: outcome.files,
-          };
+        parallel.runs[wt.path] ??= emptyRun(wt.agent ?? harness ?? "claude", autonomy);
+        parallel.runs[wt.path].conflicts = outcome.files;
         open = wt.path;
+      } else if (outcome.outcome === "secrets") {
+        parallel.runs[wt.path] ??= emptyRun(wt.agent ?? harness ?? "claude", autonomy);
+        parallel.runs[wt.path].secrets = outcome.files;
       } else {
         const files = outcome.outcome === "merged" ? outcome.files.length : 0;
         notice =
@@ -153,7 +244,7 @@
     const files = run.conflicts;
     run.conflicts = [];
     // Zum Zusammenführen muss der Agent Befehle ausführen dürfen.
-    await runIn(wt.path, conflictTask(wt, files), kind, fitAutonomy(info, "autonomous"), false);
+    await runIn(repo, wt, conflictTask(wt, files), kind, fitAutonomy(info, "autonomous"), false);
   }
 
   let conflictPath = $state<string | null>(null);
@@ -220,8 +311,16 @@
     }
   }
 
-  const stateLabel = labels<"working" | "done" | "failed" | "idle">("parallel.state");
-  const stateClass = { working: "ui-neutral", done: "ui-ok", failed: "ui-err", idle: "ui-neutral" } as const;
+  function details(wt: Worktree): string {
+    const parts = [progressLine(wt)];
+    if (wt.port) parts.push(t("parallel.port", { port: String(wt.port) }));
+    const used = spaceOf(wt);
+    if (used) parts.push(formatBytes(used.total));
+    return parts.join(" · ");
+  }
+
+  const stateLabel = labels<RunState>("parallel.state");
+  const stateClass = { setup: "ui-neutral", working: "ui-neutral", done: "ui-ok", failed: "ui-err", idle: "ui-neutral" } as const;
 </script>
 
 {#if error}<p class="ui-badge ui-err banner" role="alert">{error}</p>{/if}
@@ -252,6 +351,14 @@
           {/each}
         </select>
       </label>
+      {#if options && options.branches.length > 1}
+        <label class="field">
+          <span>{t("parallel.base")}</span>
+          <select class="ui-input" bind:value={base}>
+            {#each options.branches as name}<option value={name}>{name}</option>{/each}
+          </select>
+        </label>
+      {/if}
       <CommandNote {harness} project={repo} {autonomy} />
     </div>
     <textarea
@@ -269,6 +376,7 @@
         {starting ? t("parallel.creating") : t("parallel.start")}
       </button>
     </div>
+    {#if options}<CopySettings {repo} {options} onSaved={async () => { await Promise.all([loadOptions(), refresh()]); }} />{/if}
   {/if}
 </section>
 
@@ -276,24 +384,63 @@
   <p class="ui-muted empty">{t("parallel.empty")}</p>
 {/if}
 
+{#if worktrees.length && total}
+  <div class="space ui-muted">
+    <span>{t("parallel.space", { size: formatBytes(total) })}</span>
+    {#if spare.length}
+      <button class="ui-btn" disabled={busy !== null} title={t("parallel.freeTitle")} onclick={() => freeSpace(spare)}>
+        {t("parallel.free", { size: formatBytes(spareBytes) })}
+      </button>
+    {/if}
+  </div>
+{/if}
+
 <div class="grid">
   {#each worktrees as wt (wt.path)}
     {@const run = parallel.runs[wt.path]}
     {@const state = runState(run)}
     {@const expanded = open === wt.path}
-    <article class="ui-card wt" class:working={state === "working"} aria-label={wt.task}>
+    <article class="ui-card wt" class:working={!idle(wt)} aria-label={wt.task}>
       <header>
         <div class="title">
           <h3>{wt.task}</h3>
           <span class="meta ui-muted">{label(run?.harness ?? wt.agent)} · <code>{wt.branch}</code></span>
         </div>
-        <span class="ui-badge {stateClass[state]}" class:pulse={state === "working"}>{stateLabel[state]}</span>
+        <span class="ui-badge {stateClass[state]}" class:pulse={!idle(wt)}>{stateLabel[state]}</span>
       </header>
 
       {#if wt.missing}
         <p class="ui-badge ui-warn">{t("parallel.missing")}</p>
       {:else}
-        <p class="progress ui-muted">{progressLine(wt)}</p>
+        <p class="progress ui-muted">{details(wt)}</p>
+      {/if}
+
+      {#if run?.setupReport}
+        <div class="conflict" role="alert">
+          <strong>{setupFailure(run.setupReport)}</strong>
+          {#if run.setupReport.output}<pre>{run.setupReport.output}</pre>{/if}
+          <div class="row">
+            {#if run.waiting}
+              <button class="ui-btn" onclick={() => resume(wt, false)}>{t("parallel.setupRetry")}</button>
+              <button class="ui-btn" onclick={() => resume(wt, true)}>{t("parallel.setupSkip")}</button>
+            {:else}
+              <button class="ui-btn" onclick={() => prepare(wt)}>{t("parallel.setupRetry")}</button>
+            {/if}
+          </div>
+        </div>
+      {:else if wt.needs_setup && idle(wt)}
+        <div class="row small">
+          <span class="ui-muted">{t("parallel.setupMissing")}</span>
+          <button class="ui-btn" onclick={() => prepare(wt)}>{t("parallel.setupNow")}</button>
+        </div>
+      {/if}
+
+      {#if run?.secrets.length}
+        <div class="conflict" role="alert">
+          <strong>{t("parallel.secrets")}</strong>
+          <span>{t("parallel.secretsText", { files: run.secrets.join(", ") })}</span>
+          <button class="ui-btn" disabled={busy === wt.path} onclick={() => takeOutSecrets(wt)}>{t("parallel.secretsOut")}</button>
+        </div>
       {/if}
 
       {#if lastText(run) && !expanded}
@@ -338,7 +485,7 @@
             {/if}
           {/each}
         </div>
-        {#if state !== "working"}
+        {#if idle(wt) && !run.waiting}
           <div class="follow">
             <input
               class="ui-input"
@@ -364,7 +511,7 @@
             <button class="link" onclick={() => (open = expanded ? null : wt.path)}>{expanded ? t("parallel.collapse") : t("parallel.history")}</button>
           {/if}
           <span class="spacer"></span>
-          {#if state === "working"}
+          {#if !idle(wt)}
             <button class="ui-btn danger" onclick={() => stopRun(wt.path)}>{t("sessions.stop")}</button>
           {:else}
             <button class="ui-btn" disabled={busy === wt.path} onclick={() => (confirmDiscard = wt.path)}>{t("parallel.discard")}</button>
@@ -388,7 +535,10 @@
   .starter { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
   .starter-head h2 { font-size: 15px; margin: 0 0 4px; }
   .starter-head p { margin: 0; font-size: 13px; }
-  .starter-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .starter-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+  .space { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; font-size: 13px; }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .conflict pre { max-height: 160px; max-width: 100%; overflow: auto; margin: 0; font-size: 11px; white-space: pre-wrap; }
   .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #71717a; }
   textarea { width: 100%; resize: vertical; box-sizing: border-box; }
   .actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
