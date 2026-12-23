@@ -26,7 +26,7 @@ pub fn run() {
             autopilot::show_main(app);
         }));
     // Der Updater braucht einen Schlüssel, den nur die Release-Pipeline einträgt.
-    if updates::configured(context.config()) {
+    if updates::enabled(context.config()) {
         builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     }
     builder
@@ -103,6 +103,7 @@ pub fn run() {
             diagnostics::diagnostics_report,
             diagnostics::diagnostics_seen,
             diagnostics::diagnostics_open_issue,
+            diagnostics::diagnostics_report_content,
             diagnostics::diagnostics_ui_error,
             ecc::ecc_status,
             packages::cooldown_get,
