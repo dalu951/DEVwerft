@@ -6,6 +6,9 @@ use std::fs;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use devwerft_core::care::DirRunner;
 use devwerft_core::care::autopilot::{PROPOSAL_PREFIX, prepare_update_proposal};
@@ -644,4 +647,83 @@ fn nur_ausgewaehlte_dateien_laufen_durch_die_regeln() {
     );
     write(&work, "design.css", "b{}\n");
     assert!(repo.commit_only(&["design.css"], "style: y").is_err());
+}
+
+/// Setzt den Schalter, sobald `ready` gilt, und misst, wie lange `work` danach
+/// noch braucht.
+fn cancel_when<T: Send>(
+    cancel: &AtomicBool,
+    ready: impl Fn() -> bool + Sync,
+    work: impl FnOnce() -> T + Send,
+) -> (T, Duration) {
+    std::thread::scope(|s| {
+        let run = s.spawn(work);
+        let since = Instant::now();
+        while !ready() {
+            assert!(since.elapsed() < Duration::from_secs(30), "startet nicht");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        cancel.store(true, Ordering::Relaxed);
+        let since = Instant::now();
+        (run.join().unwrap(), since.elapsed())
+    })
+}
+
+#[test]
+fn anhalten_bricht_einen_laufenden_hook_ab() {
+    let (_tmp, work, repo) = project();
+    hook(&work, "pre-commit", "touch laeuft; sleep 60");
+    let before = head(&work);
+    let cancel = Arc::new(AtomicBool::new(false));
+    let repo = repo.stoppable(&cancel);
+    write(&work, "a.txt", "a");
+    repo.stage(&["a.txt"]).unwrap();
+    let (result, took) = cancel_when(
+        &cancel,
+        || work.join("laeuft").exists(),
+        move || repo.commit("feat: a"),
+    );
+    assert!(
+        matches!(&result, Err(GitError::Hook { reason, .. }) if reason == "angehalten"),
+        "{result:?}"
+    );
+    assert!(took < Duration::from_secs(5), "{took:?}");
+    assert_eq!(head(&work), before);
+
+    // Danach geht es normal weiter, nichts ist gesperrt.
+    hook(&work, "pre-commit", "exit 0");
+    Repo::open(&work).unwrap().commit("feat: a").unwrap();
+    assert_ne!(head(&work), before);
+}
+
+#[test]
+fn anhalten_bricht_eine_haengende_uebertragung_ab() {
+    let (_tmp, work, repo) = project();
+    // Nimmt Verbindungen an und antwortet nie.
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/a.git", server.local_addr().unwrap());
+    git(&work, &["config", "http.proxy", ""]);
+    git(&work, &["remote", "add", "origin", &url]);
+    server.set_nonblocking(true).unwrap();
+    let held = std::sync::Mutex::new(Vec::new());
+    let cancel = Arc::new(AtomicBool::new(false));
+    let repo = repo.stoppable(&cancel);
+    let (result, took) = cancel_when(
+        &cancel,
+        || {
+            let mut held = held.lock().unwrap();
+            held.extend(server.accept().ok());
+            !held.is_empty()
+        },
+        move || {
+            repo.push_refs(
+                "origin",
+                &["refs/heads/main:refs/heads/main".into()],
+                false,
+                None,
+            )
+        },
+    );
+    assert!(result.is_err());
+    assert!(took < Duration::from_secs(8), "{took:?}");
 }

@@ -338,7 +338,7 @@ fn build(dir: &Path, runner: &impl DirRunner) -> Result<(), String> {
         Ok(out) if out.success => Ok(()),
         Ok(out) => Err(tail(&format!("{}\n{}", out.stdout, out.stderr))),
         Err(RunError::NotFound(tool)) => Err(format!("{tool} ist nicht installiert.")),
-        Err(RunError::Io(err)) => Err(err),
+        Err(RunError::Io(err) | RunError::TimedOut(err)) => Err(err),
     };
     if has_dependencies(dir) {
         run(install)?;

@@ -3,6 +3,8 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use crate::design;
 use crate::forge::{AccountStore, HttpClient, NewPullRequest, SecretStore, client_for};
@@ -21,13 +23,23 @@ fn git_err(err: GitError) -> FlowError {
 
 pub struct GitWorkspace {
     root: PathBuf,
+    cancel: Arc<AtomicBool>,
 }
 
 impl GitWorkspace {
     pub fn open(path: &Path) -> Result<Self, FlowError> {
         let repo = Repo::open(path).map_err(git_err)?;
         let root = repo.info().map_err(git_err)?.root;
-        Ok(Self { root })
+        Ok(Self {
+            root,
+            cancel: Arc::default(),
+        })
+    }
+
+    /// Anhalten bricht damit auch einen laufenden Hook ab.
+    pub fn stoppable(mut self, cancel: &Arc<AtomicBool>) -> Self {
+        self.cancel = Arc::clone(cancel);
+        self
     }
 
     pub fn root(&self) -> &Path {
@@ -35,7 +47,9 @@ impl GitWorkspace {
     }
 
     fn repo(&self) -> Result<Repo, FlowError> {
-        Repo::open(&self.root).map_err(git_err)
+        Repo::open(&self.root)
+            .map(|repo| repo.stoppable(&self.cancel))
+            .map_err(git_err)
     }
 }
 
@@ -111,6 +125,8 @@ pub struct ForgeDelivery<'a, S: SecretStore, H: HttpClient> {
     pub root: PathBuf,
     pub accounts: AccountStore<'a, S>,
     pub http: &'a H,
+    /// Bricht einen laufenden Push ab.
+    pub cancel: Arc<AtomicBool>,
 }
 
 impl<S: SecretStore, H: HttpClient> Delivery for ForgeDelivery<'_, S, H> {
@@ -121,7 +137,9 @@ impl<S: SecretStore, H: HttpClient> Delivery for ForgeDelivery<'_, S, H> {
         title: &str,
         body: &str,
     ) -> Result<DeliveryReport, FlowError> {
-        let repo = Repo::open(&self.root).map_err(git_err)?;
+        let repo = Repo::open(&self.root)
+            .map_err(git_err)?
+            .stoppable(&self.cancel);
         let Some(url) = repo.remote_url("origin") else {
             return Ok(DeliveryReport {
                 pr_url: None,

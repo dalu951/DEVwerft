@@ -30,6 +30,13 @@ describe("replay", () => {
     expect(replay(events, label).hidden).toEqual([]);
   });
 
+  it("zeigt beim Nachbessern weiter, welche Prüfung nicht fertig wurde", () => {
+    const check = (outcome: "timed-out" | "passed"): FlowEvent => ({ kind: "check", phase: "implement", name: "Tests", outcome });
+    const hung: FlowEvent[] = [check("timed-out"), { kind: "retry", phase: "implement", round: 2, reason: "Tests" }];
+    expect(replay(hung, label).view.implement.checks).toEqual([{ name: "Tests", outcome: "timed-out" }]);
+    expect(replay([...hung, check("passed")], label).view.implement.checks).toEqual([{ name: "Tests", outcome: "passed" }]);
+  });
+
   it("baut Phasen und Plan aus den Meldungen auf", () => {
     const r = replay(events, label);
     expect(r.view.prepare.state).toBe("done");

@@ -164,7 +164,7 @@ where
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
             }
         }
-        process.wait();
+        process.wait_or_stop(cancel);
         if let Some(reason) = stopped {
             return Err(reason.to_string());
         }

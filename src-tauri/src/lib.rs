@@ -3,9 +3,10 @@ mod commands;
 use tauri::Manager;
 
 use commands::{
-    autopilot, backup, care, design, ecc, evals, files, flow, forge, git, git_sync, history, hunks,
-    ideas, journey, learn, link, mcp, models, parallel, project, projects, publish, research,
-    review, roadmap, sandbox, security_watch, sessions, setup, skills, terminal, trust, updates,
+    autopilot, backup, care, checks, design, ecc, evals, files, flow, forge, git, git_sync,
+    history, hunks, ideas, journey, learn, link, mcp, models, parallel, project, projects, publish,
+    research, review, roadmap, sandbox, security_watch, sessions, setup, skills, terminal, trust,
+    updates,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -83,6 +84,8 @@ pub fn run() {
             design::design_migrate_brief,
             design::design_wish_brief,
             ecc::ecc_status,
+            checks::check_limit_get,
+            checks::check_limit_save,
             sandbox::sandbox_status,
             sandbox::sandbox_save,
             trust::trust_report,
@@ -357,6 +360,11 @@ pub fn run() {
             updates::updates_progress,
             updates::updates_install,
         ])
-        .run(context)
-        .expect("Devwerft konnte nicht gestartet werden");
+        .build(context)
+        .expect("Devwerft konnte nicht gestartet werden")
+        .run(|_, event| {
+            if let tauri::RunEvent::Exit = event {
+                devwerft_core::sandbox::stop_all();
+            }
+        });
 }

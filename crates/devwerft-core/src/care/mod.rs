@@ -29,5 +29,5 @@ pub use security::{
     SecretFinding, Severity, Vulnerability, find_secrets, find_vulnerabilities,
     scan_text as scan_secrets,
 };
-pub use tool::{DirRunner, SandboxedDirRunner, SystemDirRunner};
+pub use tool::{DirRunner, SystemDirRunner};
 pub use triage::{TriageItem, account_for_remote, parse_remote, suggest_labels, triage};

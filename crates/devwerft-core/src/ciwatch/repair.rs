@@ -11,6 +11,7 @@ use super::guard::FixTarget;
 use crate::care::scan_secrets;
 use crate::flow::{
     Agent, AgentStep, CheckResult, Checker, Delivery, FlowError, Phase, PhaseState, Workspace,
+    limit_hint,
 };
 use crate::foreign::{Hidden, NOTICE, Source, clean, clean_line, fence};
 
@@ -103,6 +104,8 @@ impl<'a> Repair<'a> {
         let outcome = match run.steps(target, failures) {
             Ok(outcome) => outcome,
             Err(err) => {
+                // Was nach dem Anhalten scheitert, scheitert am Anhalten.
+                let err = run.cancelled().err().unwrap_or(err);
                 let step = run.step;
                 run.state(step, PhaseState::Failed, err.to_string());
                 RepairOutcome {
@@ -270,11 +273,14 @@ impl Run<'_, '_> {
                 .flatten()
                 .map(|s| format!("{}:{} ({})", s.file, s.line, s.rule))
                 .collect();
-            let failed: Vec<CheckResult> = checks
-                .iter()
-                .map(|c| self.repair.checker.run(c))
-                .filter(CheckResult::failed)
-                .collect();
+            let mut failed: Vec<CheckResult> = Vec::new();
+            for check in &checks {
+                let result = self.repair.checker.run(check);
+                self.cancelled()?;
+                if result.failed() {
+                    failed.push(result);
+                }
+            }
             if failed.is_empty() && secrets.is_empty() {
                 return Ok(match checks.len() {
                     0 => "Keine lokalen Prüfungen vorhanden · keine Secrets".to_string(),
@@ -284,13 +290,14 @@ impl Run<'_, '_> {
             }
             let names: Vec<String> = failed
                 .iter()
-                .map(|f| f.name.clone())
+                .map(CheckResult::label)
                 .chain((!secrets.is_empty()).then(|| "Secret-Scan".to_string()))
                 .collect();
             if round == self.repair.rounds {
                 return Err(FlowError::Agent(format!(
-                    "Lokal scheitert noch: {}",
-                    names.join(", ")
+                    "Lokal scheitert noch: {}{}",
+                    names.join(", "),
+                    limit_hint(&failed)
                 )));
             }
             (self.emit)(RepairEvent::Step {

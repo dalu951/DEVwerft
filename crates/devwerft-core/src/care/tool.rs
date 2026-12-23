@@ -5,7 +5,6 @@ use std::path::Path;
 use std::process::{Command, Output};
 
 use crate::ecc::{CommandOutput, RunError};
-use crate::sandbox::{self, Job};
 
 pub trait DirRunner {
     fn run_in(&self, dir: &Path, program: &str, args: &[&str]) -> Result<CommandOutput, RunError>;
@@ -19,26 +18,6 @@ impl DirRunner for SystemDirRunner {
         let mut command = Command::new(platform_program(program));
         command.args(args).current_dir(dir);
         finish(program, command.output())
-    }
-}
-
-/// Wie [`SystemDirRunner`], aber abgeschottet (ADR-0043). Für alles, was Code
-/// aus dem Projekt ausführt, den ein Agent geschrieben haben kann.
-#[derive(Debug, Default, Clone, Copy)]
-pub struct SandboxedDirRunner;
-
-impl DirRunner for SandboxedDirRunner {
-    fn run_in(&self, dir: &Path, program: &str, args: &[&str]) -> Result<CommandOutput, RunError> {
-        let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
-        let command = sandbox::command(&Job {
-            program: &platform_program(program),
-            args: &args,
-            workdir: dir,
-            harness: None,
-            read_only: false,
-            reads: &[],
-        });
-        finish(program, command.and_then(|mut c| c.output()))
     }
 }
 

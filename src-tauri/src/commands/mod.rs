@@ -1,6 +1,7 @@
 pub mod autopilot;
 pub mod backup;
 pub mod care;
+pub mod checks;
 pub mod ciwatch;
 pub mod design;
 pub mod ecc;

@@ -119,6 +119,9 @@ struct FakeChecker {
     checks: Vec<Check>,
     tests_always_pass: bool,
     lint_failures: RefCell<u32>,
+    /// Rote Tests werden nicht fertig, statt zu scheitern.
+    tests_hang: bool,
+    cancel_in_check: Option<&'static AtomicBool>,
 }
 
 fn check(name: &str, kind: CheckKind) -> Check {
@@ -142,6 +145,8 @@ impl FakeChecker {
             ],
             tests_always_pass: false,
             lint_failures: RefCell::new(0),
+            tests_hang: false,
+            cancel_in_check: None,
         }
     }
 }
@@ -151,6 +156,9 @@ impl Checker for FakeChecker {
         self.checks.clone()
     }
     fn run(&self, check: &Check) -> CheckResult {
+        if let Some(flag) = self.cancel_in_check {
+            flag.store(true, Ordering::Relaxed);
+        }
         let passed = match check.kind {
             CheckKind::Test => self.tests_always_pass || self.state.borrow().implemented,
             CheckKind::Lint => {
@@ -168,6 +176,8 @@ impl Checker for FakeChecker {
             name: check.name.clone(),
             outcome: if passed {
                 CheckOutcome::Passed
+            } else if self.tests_hang {
+                CheckOutcome::TimedOut
             } else {
                 CheckOutcome::Failed
             },
@@ -599,6 +609,66 @@ fn anhalten_wirkt_nach_dem_laufenden_schritt() {
     assert_eq!(outcome.summary, "Der Ablauf wurde angehalten.");
     assert_eq!(h.state.borrow().prompts.len(), 2);
     assert!(h.state.borrow().commits.is_empty());
+}
+
+#[test]
+fn anhalten_waehrend_einer_pruefung_meldet_keinen_fehlschlag() {
+    let state = Shared::default();
+    let mut checker = FakeChecker::new(&state);
+    let cancel = not_cancelled();
+    checker.cancel_in_check = Some(cancel);
+    let steps = vec![plan_step(), write_tests()];
+    let (h, outcome) = run_flow(state, steps, checker, true, cancel, None);
+    assert_eq!(outcome.summary, "Der Ablauf wurde angehalten.");
+    assert!(
+        !h.events
+            .iter()
+            .any(|e| matches!(e, FlowEvent::Check { .. } | FlowEvent::Retry { .. }))
+    );
+}
+
+#[test]
+fn endlose_tests_beweisen_nichts_und_enden_mit_dem_grund() {
+    let state = Shared::default();
+    let mut checker = FakeChecker::new(&state);
+    checker.tests_hang = true;
+    let steps = vec![plan_step(), write_tests(), write_tests()];
+    let (h, outcome) = run_flow(state, steps, checker, true, not_cancelled(), None);
+    assert!(!outcome.success);
+    assert!(
+        outcome.summary.contains("nicht fertig"),
+        "{}",
+        outcome.summary
+    );
+    assert!(outcome.summary.contains("Zeitlimit"), "{}", outcome.summary);
+    assert_eq!(retries(&h.events), [(Phase::Tests, 2)]);
+    assert!(
+        h.state.borrow().prompts[2]
+            .2
+            .contains("did not finish in time")
+    );
+}
+
+#[test]
+fn haengende_pruefung_nach_der_umsetzung_nennt_das_zeitlimit() {
+    let state = Shared::default();
+    let mut checker = FakeChecker::new(&state);
+    checker.checks.retain(|c| c.kind == CheckKind::Lint);
+    *checker.lint_failures.borrow_mut() = 100;
+    checker.tests_hang = true;
+    let mut steps = vec![plan_step(), write_tests(), implement()];
+    for _ in 0..FlowLimits::default().fix_rounds {
+        steps.push(Box::new(|_| ok("versucht")));
+    }
+    let (_, outcome) = run_flow(state, steps, checker, true, not_cancelled(), None);
+    assert!(!outcome.success);
+    assert!(
+        outcome
+            .summary
+            .contains("Lint (Clippy) (Zeitlimit erreicht). Braucht eine Prüfung"),
+        "{}",
+        outcome.summary
+    );
 }
 
 #[test]

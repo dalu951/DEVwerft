@@ -16,6 +16,12 @@ Der geführte Weg für alles, was bleiben soll. Beschreibe, was entstehen soll, 
 
 Die Aufgabe kann auch aus der Roadmap oder aus einem offenen Issue kommen. Bei größeren Vorhaben schaltest du die Forschung ein: Dann klärt DEVwerft erst, was nötig ist, und plant Großes in die Roadmap ein.
 
+### Anhalten und Zeitlimit
+
+„Anhalten“ beendet den Agenten und alles, was er gestartet hat, auch laufende Tests. Das dauert höchstens ein paar Sekunden. Was schon geändert wurde, bleibt auf dem Branch liegen.
+
+Wird ein Testlauf oder Build nicht fertig, beendet DEVwerft ihn nach 30 Minuten, zeigt „nicht fertig geworden“ und lässt den Agenten nachbessern. Brauchen deine Prüfungen immer länger, erhöhe unter **Einrichtung** das „Zeitlimit für Prüfungen“.
+
 ### Wenn etwas im Issue versteckt ist
 
 Issues können Text enthalten, den der Git-Dienst nicht anzeigt. So versuchen Fremde, Agenten heimlich Anweisungen zu geben. DEVwerft entfernt solche Stellen, bevor der Agent das Issue bekommt. „1 versteckte Stelle entfernt“ zeigt dir, was dort stand. Oft ist es harmlos, etwa ein Hinweis aus einer Vorlage. Sichtbaren Text prüft DEVwerft nicht: Lies ein fremdes Issue, bevor du es bauen lässt.
