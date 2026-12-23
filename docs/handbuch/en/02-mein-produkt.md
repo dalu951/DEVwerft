@@ -72,6 +72,17 @@ In the same run DEVwerft measures whether people with weak eyesight, without a m
 - **Something stays open:** Your product is still reported as ready. Click an entry to see who is affected and where it is. If it matters to you, describe it as a wish.
 - **Limit:** A machine only finds part of it. “What only people can check” shows you what to try yourself. This is not a legal certificate.
 
+### Back to an earlier state
+
+1. Pause if something is being built, and open “For the curious”.
+2. Click “Go back here” next to the state you want. Nothing changes yet.
+3. You see which steps will no longer be included. Keep them in the plan and “Continue” builds them again, or leave them out for good.
+4. If your product has a database, you choose which data to use. If the current data fits the state, it stays. Otherwise DEVwerft suggests a copy from back then.
+
+Before every step DEVwerft saves a copy of your entries in a place agents can't reach. On Windows this protection is not complete yet. If a step changes the database, DEVwerft tries that on a copy first. If entries got lost, the step does not make it into your product.
+
+Have entries disappeared although the product is fine? Then click “Bring back data” next to the current state. Close your product first.
+
 ## Put it online
 
 “Publish” gives your product an address on the internet that you can pass on.

@@ -6,6 +6,7 @@
   import TrialCard from "#lib/components/journey/TrialCard.svelte";
   import UsableCard from "#lib/components/journey/UsableCard.svelte";
   import PictureCard from "#lib/components/journey/PictureCard.svelte";
+  import TravelDialog from "#lib/components/journey/TravelDialog.svelte";
   import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
   import PublishCard from "#lib/components/publish/PublishCard.svelte";
   import { ago } from "#lib/ideas";
@@ -23,6 +24,7 @@
     station,
     type JourneyState,
     type Savepoint,
+    type Trip,
   } from "#lib/journey";
   import type { Section } from "#lib/projects.svelte";
   import { terminalApi } from "#lib/terminal";
@@ -104,10 +106,9 @@
     }
   }
 
-  async function restore() {
-    const target = back;
+  async function restore(trip: Trip) {
     back = null;
-    if (target) await act(() => journeyApi.restore(path, target.commit));
+    await act(() => journeyApi.restore(path, trip));
   }
 
   async function remove() {
@@ -280,6 +281,9 @@
             <span class="grow">{s.label} <span class="ui-muted small">{ago(s.at)}</span></span>
             {#if i === 0}
               <span class="ui-badge ui-ok">{t("journey.saved.current")}</span>
+              {#if view!.has_copies}
+                <button class="ui-btn" onclick={() => (back = s)} disabled={busy || view!.running}>{t("journey.travel.open")}</button>
+              {/if}
             {:else}
               <button class="ui-btn" onclick={() => (back = s)} disabled={busy || view!.running}>{t("journey.saved.back")}</button>
             {/if}
@@ -298,14 +302,7 @@
   </details>
 </section>
 
-<Dialog open={back !== null} label={t("journey.saved.ask", { name: back?.label ?? "" })} onClose={() => (back = null)}>
-  <h2>{t("journey.saved.ask", { name: back?.label ?? "" })}</h2>
-  <p>{t("journey.saved.askText")}</p>
-  <div class="actions">
-    <button class="ui-btn primary" onclick={restore}>{t("journey.saved.back")}</button>
-    <button class="ui-btn" onclick={() => (back = null)}>{t("journey.cancel")}</button>
-  </div>
-</Dialog>
+<TravelDialog {path} target={back} current={back !== null && back.commit === j.savepoints[0]?.commit} onGo={restore} onClose={() => (back = null)} />
 
 <Dialog open={stopping} label={t("journey.stopAsk")} onClose={() => (stopping = false)}>
   <h2>{t("journey.stopAsk")}</h2>

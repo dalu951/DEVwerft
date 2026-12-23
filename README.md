@@ -60,7 +60,7 @@ Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anfo
 
 ## Enthaltene Bereiche
 
-- **Mein Produkt:** Von der Idee in eigenen Worten zum fertigen Produkt: DEVwerft plant, baut, prüft und pflegt von selbst, mit gesicherten Ständen und einer einfachen Ansicht für Einsteiger. Am Ende benutzt es jede Funktion im echten Browser und zeigt dir Bilder davon. Dabei misst es auch, ob alle Menschen es bedienen können, und bessert nach.
+- **Mein Produkt:** Von der Idee in eigenen Worten zum fertigen Produkt: DEVwerft plant, baut, prüft und pflegt von selbst, mit gesicherten Ständen für Code, Daten und Plan und einer einfachen Ansicht für Einsteiger. Am Ende benutzt es jede Funktion im echten Browser und zeigt dir Bilder davon. Dabei misst es auch, ob alle Menschen es bedienen können, und bessert nach.
 - **Wartet auf dich:** Fragen, Freigaben, rote CI, geprüfte Pull Requests und Ergebnisse aus allen Projekten an einem Ort, mit Schlummern und Mitteilungen; auf Wunsch ein Hinweis ohne Inhalt aufs Handy über ntfy.
 - **Fremdenblick:** Vor dem Veröffentlichen nachsehen, ob Unbekannte oder ein zweiter Nutzer an die Daten kommen (Zeilenrechte bei Supabase, Adressen des eigenen Servers, Dateien mit Personendaten). Produkte aus den Bausteinen startet DEVwerft selbst und probiert sie mit zwei Testkonten aus. Offenes geht nur nach ausdrücklicher Bestätigung online.
 - **Bausteine „Daten“ und „Anmeldung“:** Web-Apps mit eigener SQLite-Datenbank und Konten, ohne Internet, ohne fremde Pakete und ohne Cloud-Konto startbar (Node.js ab 22.13); mit Anmeldung auch als Paket für den eigenen Server.

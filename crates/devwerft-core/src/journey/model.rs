@@ -117,6 +117,8 @@ pub enum LogKind {
     Waiting,
     Paused,
     Restored,
+    /// Nur die Daten kamen aus einer Kopie zurück.
+    DataRestored,
     OwnChangesSaved,
 }
 
