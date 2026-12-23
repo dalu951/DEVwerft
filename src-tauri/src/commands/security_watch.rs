@@ -18,7 +18,6 @@ use devwerft_core::forge::UreqClient;
 use devwerft_core::git::Repo;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_notification::NotificationExt;
 
 use super::blocking;
 use super::care::now;
@@ -330,12 +329,7 @@ async fn run_project_and_record(
     if state.settings.notify
         && let Some(notice) = notice_for(&project_name(app, repo), previous.as_ref(), &record)
     {
-        let _ = app
-            .notification()
-            .builder()
-            .title(notice.title)
-            .body(notice.body)
-            .show();
+        super::system::notify(app, &notice.title, &notice.body);
     }
     Ok(record)
 }

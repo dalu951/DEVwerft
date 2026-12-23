@@ -3,7 +3,8 @@
 //! Der Updater ist nur in Release-Builds aktiv: Die Release-Pipeline trägt den
 //! öffentlichen Schlüssel und die Adresse der `latest.json` in die Konfiguration
 //! ein. Fehlt der Eintrag (Entwicklung, eigene Builds), meldet `updates_check`
-//! einfach „nicht eingerichtet“ und die Oberfläche zeigt nichts an.
+//! einfach „nicht eingerichtet“ und die Oberfläche zeigt nichts an. Dasselbe gilt
+//! für die Fassung aus dem Microsoft Store (ADR-0054).
 
 use std::sync::Mutex;
 
@@ -20,6 +21,11 @@ pub fn configured(config: &Config) -> bool {
         .and_then(|value| value.get("pubkey"))
         .and_then(|key| key.as_str())
         .is_some_and(|key| !key.trim().is_empty())
+}
+
+/// Ob DEVwerft sich selbst aktualisiert. Aus dem Microsoft Store tut das Windows.
+pub fn enabled(config: &Config) -> bool {
+    configured(config) && !super::system::store_package()
 }
 
 #[derive(Default)]
@@ -90,7 +96,7 @@ pub async fn updates_check<R: Runtime>(
     state: State<'_, Updates>,
 ) -> Result<UpdateCheck, String> {
     let current = app.package_info().version.to_string();
-    if !configured(app.config()) {
+    if !enabled(app.config()) {
         return Ok(UpdateCheck {
             configured: false,
             current,

@@ -23,8 +23,6 @@ use serde::Serialize;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
-use tauri_plugin_autostart::ManagerExt;
-use tauri_plugin_notification::NotificationExt;
 
 use super::blocking;
 use super::care::{https_auth, now, remote_account, today};
@@ -145,7 +143,7 @@ fn global_status(app: &AppHandle) -> Result<GlobalStatus, String> {
     Ok(GlobalStatus {
         paused: state.paused,
         background: state.background,
-        autostart: app.autolaunch().is_enabled().unwrap_or(false),
+        autostart: super::system::autostart(app),
         enabled_projects: state
             .projects
             .values()
@@ -190,14 +188,8 @@ pub async fn autopilot_set_global(
             state.background = background;
         })
         .map_err(|e| e.to_string())?;
-    let launcher = app.autolaunch();
-    if autostart != launcher.is_enabled().unwrap_or(false) {
-        let result = if autostart {
-            launcher.enable()
-        } else {
-            launcher.disable()
-        };
-        result.map_err(|e| format!("Autostart: {e}"))?;
+    if autostart != super::system::autostart(&app) {
+        super::system::set_autostart(&app, autostart)?;
     }
     sync_tray(&app);
     let _ = app.emit(CHANGED, "");
@@ -247,12 +239,7 @@ async fn run_and_record(app: &AppHandle, path: &str, scheduled: bool) -> Result<
     if state.projects.get(path).is_some_and(|p| p.settings.notify)
         && let Some(notice) = notice_for(&project_name(app, path), previous.as_ref(), &report)
     {
-        let _ = app
-            .notification()
-            .builder()
-            .title(notice.title)
-            .body(notice.body)
-            .show();
+        super::system::notify(app, &notice.title, &notice.body);
     }
     Ok(report)
 }
@@ -632,12 +619,11 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
         .map(|mut shown| !std::mem::replace(&mut *shown, true))
         .unwrap_or(false);
     if first {
-        let _ = app
-            .notification()
-            .builder()
-            .title("DEVwerft läuft im Hintergrund weiter")
-            .body("Deine Projekte werden weiter gebaut und gepflegt. Beenden über das Symbol im Infobereich.")
-            .show();
+        super::system::notify(
+            app,
+            "DEVwerft läuft im Hintergrund weiter",
+            "Deine Projekte werden weiter gebaut und gepflegt. Beenden über das Symbol im Infobereich.",
+        );
     }
 }
 
