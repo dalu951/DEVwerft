@@ -217,6 +217,36 @@ fn zugangsdaten_verhindern_die_veroeffentlichung() {
 }
 
 #[test]
+fn der_generalschluessel_einer_datenbank_geht_nie_online() {
+    // {"role":"service_role"} und {"role":"anon"}
+    for (payload, blocked) in [
+        ("eyJyb2xlIjoic2VydmljZV9yb2xlIn0", true),
+        ("eyJyb2xlIjoiYW5vbiJ9", false),
+    ] {
+        let script = format!("start('eyJhbGciOiJIUzI1NiJ9.{payload}.c2lnbmF0dXI')");
+        let dir = project(&[("index.html", PAGE), ("app.js", &script)]);
+        let result = prepare(dir.path(), "HEAD", &Builder::default()).unwrap();
+        assert_eq!(matches!(result, Err(Obstacle::Secrets { .. })), blocked);
+    }
+}
+
+#[test]
+fn offene_tabellen_stehen_am_vorbereiteten_stand() {
+    let sql = "create table notes (id int);";
+    let dir = project(&[
+        ("index.html", PAGE),
+        ("app.js", "db.from('notes')"),
+        ("supabase/migrations/1.sql", sql),
+        ("schema.sql", sql),
+    ]);
+    let site = ready(dir.path());
+    assert_eq!(paths(&site), ["app.js", "index.html"]);
+    assert_eq!(site.survey.report.exposures[0].name, "notes");
+    let plain = project(&[("index.html", PAGE)]);
+    assert!(ready(plain.path()).survey.report.clear());
+}
+
+#[test]
 fn hinweis_auf_impressum_und_datenschutz() {
     let dir = project(&[("index.html", PAGE)]);
     assert!(ready(dir.path()).no_legal);

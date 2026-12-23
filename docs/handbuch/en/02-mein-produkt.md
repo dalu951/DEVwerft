@@ -46,12 +46,21 @@ This rarely happens. The top then says “I need you for a moment”, with the r
 “Publish” gives your product an address on the internet that you can pass on.
 
 1. Choose where it should be: in your own account at Netlify, on your web space (it has to support SFTP) or as a folder to upload yourself.
-2. DEVwerft builds the page on your computer and checks it for passwords.
+2. DEVwerft builds the page on your computer and checks it for passwords and open data.
 3. You see the address and possible notes, for example a missing imprint. Nothing is sent until you click “Put it online now”.
 
 - **New version:** If your product has changed, “Publish new version” appears. Nothing ever goes online by itself.
 - **Earlier version:** Under “Earlier versions and settings”, “Put back online” brings one back. You can also take the page offline there.
 - **Limit:** Only what runs completely in the browser can go online. If your product needs a server of its own, DEVwerft tells you.
+
+### Can strangers get at your data?
+
+If your product stores data outside the browser, DEVwerft looks at what a stranger and what a second user gets to see before you publish.
+
+- **Something is open or unclear:** You read what it is about. “Have it repaired” passes it to your agent as a wish. It only goes online if you tick “I know this and want it that way anyway.”
+- **Database on the internet:** At first DEVwerft only reads the rules in your project. With “It is mine, have a look” it asks the database itself, reading only.
+- **Your own server:** Open your product with “Take a look” first, so that DEVwerft can check it. For this it creates a test account there and in a database on your computer, with a name that starts with `fremdenblick`.
+- **Limit:** Supabase, your own server and files of the page are checked. For other services, such as PocketBase, DEVwerft tells you that it cannot look. The check is not a guarantee.
 
 ## Good to know
 
