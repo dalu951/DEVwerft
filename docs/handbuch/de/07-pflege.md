@@ -31,6 +31,23 @@ Der Autopilot erledigt die Prüfungen nach Zeitplan. Er ist aus, bis du ihn im R
 - Verpasste Termine holt er nach, sobald der Rechner wieder läuft.
 - Auf Wunsch läuft DEVwerft beim Schließen im Infobereich weiter oder startet mit dem Rechner.
 
+## Eigene Automationen
+
+Unter **Automationen** schreibst du in eigenen Worten auf, was ein Agent regelmäßig für dich tun soll, zum Beispiel einen täglichen Bericht. Das Ergebnis steht unter „Wartet auf dich“.
+
+1. Wähle „Neue Automation“ und beschreibe die Aufgabe.
+2. Lege fest, wann sie läuft: nach Zeitplan, bei einem neuen Issue, einem neuen Kommentar oder einem fertigen CI-Lauf. Für die letzten drei muss das Projekt unter **Dienste** verbunden sein.
+3. Wähle Agent, Freiheitsstufe und Grenzen.
+4. Mach einen „Probelauf“. Der Agent liest dabei nur und beschreibt, was er tun würde.
+5. Schalte die Automation ein. Vorher läuft nichts von selbst.
+
+- **Änderungen** entstehen in einer eigenen Arbeitskopie. Du siehst sie unter **Sitzungen** im Reiter „Parallel“ und übernimmst sie selbst. Nach Zeitplan gelten dabei die Einstellungen, die du dort für Arbeitskopien gewählt hast. Bei Issues, Kommentaren und CI-Läufen kommen Dateien wie `.env` nicht mit und es läuft keine Einrichtung.
+- **Rechner aus:** Automationen laufen nur, solange der Rechner an ist und DEVwerft läuft. Danach wird höchstens ein versäumter Lauf nachgeholt. Brach DEVwerft mitten in einem Lauf ab, beginnt er nicht von selbst neu.
+- **Nutzungsgrenze erreicht:** Der Lauf endet und steht mit dem Grund unter „Wartet auf dich“. Weiter geht es erst zum nächsten Termin oder Ereignis.
+- **Budget:** Zusätzlich zu deinem Budget unter **Modelle** begrenzt du jede Automation für sich. Ein laufender Schritt wird nicht abgebrochen. Manche Agenten melden keine Kosten, dann helfen Tokens oder Läufe als Grenze.
+- **Texte von anderen:** Issues und Kommentare bekommt der Agent nur als Daten, versteckten Text entfernt DEVwerft. Befehle ausführen darf der Agent bei solchen Auslösern nicht. Auch Tests startet DEVwerft danach nicht, das machst du nach dem Ansehen selbst.
+- **Nicht überall:** Kommentare gehen bei GitHub, GitLab, Gitea und Forgejo, Issues auch bei Azure DevOps. Bei Bitbucket gehen nur CI-Läufe.
+
 ## Sicherheitswache
 
 Die Sicherheitswache im Reiter „Sicherheit“ sieht stündlich nach, ob neue Sicherheitslücken bekannt wurden, und prüft dann sofort deine Projekte. Auch sie ist aus, bis du sie einschaltest.

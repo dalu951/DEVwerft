@@ -1,5 +1,6 @@
 pub mod archive;
 pub mod attachments;
+pub mod automation;
 pub mod autopilot;
 pub mod backup;
 pub mod care;
@@ -32,6 +33,7 @@ pub mod project;
 pub mod projects;
 pub mod publish;
 pub mod queue;
+pub mod remote;
 pub mod research;
 pub mod resume;
 pub mod review;

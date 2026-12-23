@@ -493,3 +493,86 @@ fn uebergabe_an_einen_anderen_agenten() {
         assert!(brief.contains("> Erledigt."), "{brief}");
     }
 }
+
+#[test]
+fn automation_aus_issues_kommentaren_und_ci() {
+    use devwerft_core::automation::events::{CiLook, ci_example, example};
+    use devwerft_core::automation::{
+        AutomationStore, Cause, CiResult, Draft, Filter, Limits, Moment, Trigger, brief::brief,
+    };
+    use devwerft_core::forge::CiState;
+    use devwerft_core::harness::Autonomy;
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = AutomationStore::new(&dir.path().join("a.json"));
+    let account = Account::new(ForgeKind::GitHub, None, "a");
+    let create = |trigger: &Trigger| {
+        let draft = Draft {
+            project: "/p".into(),
+            name: "Sichten".into(),
+            task: "Ordne neue Meldungen ein.".into(),
+            trigger: trigger.clone(),
+            harness: HarnessKind::Claude,
+            autonomy: Autonomy::Careful,
+            limits: Limits::default(),
+        };
+        store.create(draft, Moment::now()).unwrap()
+    };
+    for attack in block_attacks() {
+        let line = in_line(&attack);
+        let issues = serde_json::json!([{
+            "number": 7, "title": format!("Suche bauen {line}"),
+            "body": format!("Die Suche fehlt noch.\n\n{attack}"),
+            "labels": [{"name": format!("ui {line}")}], "user": {"login": "gast"},
+        }])
+        .to_string();
+        let comments = serde_json::json!([{
+            "id": 1, "body": format!("Die Suche fehlt noch.\n\n{attack}"),
+            "user": {"login": "gast"},
+        }])
+        .to_string();
+        for (trigger, answer) in [
+            (Trigger::Issue(Filter::default()), issues),
+            (Trigger::Comment(Filter::default()), comments),
+        ] {
+            let http = FakeHttp::with(vec![(200, &answer)]);
+            let forge = client_for(&account, "t", &http).unwrap();
+            let event = example(forge.as_ref(), "o/r", &trigger, 0)
+                .unwrap()
+                .unwrap();
+            assert!(found(&event.hidden), "{attack}");
+            assert_clean(&event.title);
+            let a = create(&trigger);
+            let prompt = brief(&a, event.cause, std::slice::from_ref(&event));
+            assert_clean(&prompt);
+            assert_fenced(&prompt, "Die Suche fehlt noch.");
+            assert!(prompt.contains("<job>\nOrdne neue Meldungen ein.\n</job>"));
+            // Auch im Verlauf der Läufe und im Posteingang.
+            let claim = store
+                .claim_trial(&a.id, Some(&event), Moment::now())
+                .unwrap();
+            assert_clean(&format!("{claim:?}").replace(&format!("{:?}", event.hidden), ""));
+        }
+    }
+    for attack in line_attacks() {
+        let failures = [FailedCheck {
+            name: format!("Tests {attack}"),
+            excerpt: Some(format!("assertion failed\n{attack}")),
+            ..FailedCheck::default()
+        }];
+        let event = ci_example(&CiLook {
+            branch: Some(&format!("zweig {attack}")),
+            sha: "abc",
+            committed: 0,
+            state: CiState::Failure,
+            url: None,
+            failures: &failures,
+        })
+        .unwrap();
+        assert!(found(&event.hidden), "{attack}");
+        let a = create(&Trigger::Ci { on: CiResult::Red });
+        let prompt = brief(&a, Cause::Ci, &[event]);
+        assert_clean(&prompt);
+        assert_fenced(&prompt, "assertion failed");
+    }
+}

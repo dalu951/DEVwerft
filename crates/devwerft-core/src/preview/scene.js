@@ -177,6 +177,10 @@
   const ops = {
     dark,
     ready: () => document.readyState === "complete",
+    // Übergänge zu Ende bringen, sonst zeigt das Bild eine Farbe dazwischen.
+    calm: () => {
+      for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish();
+    },
     scene: () => {
       const found = [];
       const kept = [];

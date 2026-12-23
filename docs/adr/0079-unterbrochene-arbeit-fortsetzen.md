@@ -48,4 +48,7 @@
     gewöhnlicher Fehler gezeigt. Außer bei Claude Code sind sie aus Doku und Quellcode übernommen.
   - Die Forschung vor dem Ablauf beginnt nach einer Unterbrechung neu. Wurden mehrere Aufgaben der
     Roadmap auf einmal gestartet, geht nach einem Neustart nur die angefangene weiter.
-  - Sitzungen vom Handy lassen sich nicht fortsetzen.
+  - Am Handy gibt es keine Schaltfläche zum Fortsetzen. Eine neue Nachricht von dort macht weiter und
+    hebt eine Vormerkung auf, damit dieselbe Arbeit nicht zweimal läuft.
+  - Automationen (ADR-0077) werden nicht fortgesetzt. Ein Lauf an der Nutzungsgrenze endet mit einem
+    Ergebnis im Posteingang, der nächste kommt erst zum nächsten Termin oder Ereignis.

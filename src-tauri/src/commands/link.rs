@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -13,15 +13,13 @@ use devwerft_core::ecc::SystemRunner;
 use devwerft_core::flow::{FlowEvent, FlowRequest};
 use devwerft_core::forge::SecretStore;
 use devwerft_core::git::Repo;
-use devwerft_core::harness::{
-    Answer, Autonomy, HarnessKind, SessionEvent, SessionProcess, SessionRequest, detect,
-};
+use devwerft_core::harness::{Answer, Autonomy, HarnessKind, SessionEvent, SessionProcess, detect};
 use devwerft_core::inbox::sources::Job;
 use devwerft_core::inbox::{Item, Place};
 use devwerft_core::project::belongs_to;
 use devwerft_link::{
-    DesktopLink, DesktopState, Network, PairedDevice, ProjectBrief, RemoteStartKind, SecretKey,
-    SessionSummary, new_secret_key, validate_relay_url,
+    Ability, Ask, DesktopLink, DesktopState, Network, PairedDevice, ProjectBrief, RemoteStartKind,
+    SecretKey, SessionSummary, new_secret_key, validate_relay_url,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
@@ -41,9 +39,25 @@ pub struct LinkSettings {
     /// Opt-in: Erst wenn `true`, darf das Handy Sitzungen/Abläufe starten oder stoppen.
     #[serde(default)]
     pub remote_control: bool,
+    /// Frühere Sitzungen und ganze Unterhaltungen am Handy zeigen (ADR-0078).
+    #[serde(default)]
+    pub history: bool,
+    /// Nachrichten in bestehende Sitzungen annehmen. Braucht beides darüber.
+    #[serde(default)]
+    pub follow_up: bool,
     /// Optionales eigenes Relay (`https://…` oder lokal).
     #[serde(default)]
     pub relay_url: Option<String>,
+}
+
+impl LinkSettings {
+    fn allows(&self, ability: Ability) -> bool {
+        match ability {
+            Ability::History => self.history,
+            // Ohne Verlauf sähe man nicht, worauf man antwortet.
+            Ability::FollowUp => self.remote_control && self.history && self.follow_up,
+        }
+    }
 }
 
 /// Was das Handy über eine Sitzung oder einen Ablauf weiß.
@@ -89,7 +103,7 @@ pub struct SessionFeed {
     tasks: Mutex<BTreeMap<u64, FeedEntry>>,
     events: broadcast::Sender<(u64, serde_json::Value)>,
     processes: SessionMap,
-    remote_control: AtomicBool,
+    settings: Mutex<LinkSettings>,
     app: Mutex<Option<AppHandle>>,
 }
 
@@ -104,7 +118,7 @@ impl SessionFeed {
             tasks: Mutex::new(BTreeMap::new()),
             events: broadcast::channel(256).0,
             processes,
-            remote_control: AtomicBool::new(false),
+            settings: Mutex::default(),
             app: Mutex::new(None),
         }
     }
@@ -114,14 +128,17 @@ impl SessionFeed {
     /// gespeicherte Opt-in-Einstellung.
     pub fn attach_app(&self, app: AppHandle) {
         if let Ok(settings) = load_settings(&app) {
-            self.remote_control
-                .store(settings.remote_control, Ordering::Relaxed);
+            self.set_settings(settings);
         }
         *self.app.lock().unwrap_or_else(|e| e.into_inner()) = Some(app);
     }
 
-    pub fn set_remote_control(&self, enabled: bool) {
-        self.remote_control.store(enabled, Ordering::Relaxed);
+    fn set_settings(&self, settings: LinkSettings) {
+        *self.settings.lock().unwrap_or_else(|e| e.into_inner()) = settings;
+    }
+
+    fn settings(&self) -> std::sync::MutexGuard<'_, LinkSettings> {
+        self.settings.lock().unwrap_or_else(|e| e.into_inner())
     }
 
     fn app_handle(&self) -> Option<AppHandle> {
@@ -316,6 +333,10 @@ impl DesktopState for SessionFeed {
                 task: entry.task.clone(),
                 running: entry.running,
                 flow: entry.job.place == Place::Flow,
+                conversation: match entry.job.place {
+                    Place::Session | Place::Parallel => entry.job.record.clone(),
+                    _ => None,
+                },
                 open: entry
                     .open
                     .values()
@@ -373,7 +394,7 @@ impl DesktopState for SessionFeed {
     }
 
     fn remote_control_enabled(&self) -> bool {
-        self.remote_control.load(Ordering::Relaxed)
+        self.settings().remote_control
     }
 
     fn start_remote(
@@ -405,19 +426,9 @@ impl DesktopState for SessionFeed {
         }
         let harness = pick_harness(harness)?;
         match kind {
-            RemoteStartKind::Session => super::sessions::start_headless(
-                app,
-                SessionRequest {
-                    harness,
-                    workdir: project.path,
-                    task: task.to_string(),
-                    autonomy: Autonomy::Careful,
-                    resume: None,
-                    ask: true,
-                    steerable: false,
-                    attachments: Default::default(),
-                },
-            ),
+            RemoteStartKind::Session => {
+                super::sessions::start_from_phone(&app, harness, &project.path, task)
+            }
             RemoteStartKind::Flow => super::flow::start_headless(
                 app,
                 FlowRequest {
@@ -451,7 +462,22 @@ impl DesktopState for SessionFeed {
         {
             return Ok(());
         }
+        // Wird noch vorbereitet: Der Start sieht nach, ob angehalten wurde.
+        if self.lock().get(&session).is_some_and(|e| e.running) {
+            return Ok(());
+        }
         Err("Diese Sitzung läuft nicht mehr.".into())
+    }
+
+    fn allows(&self, ability: Ability) -> Option<bool> {
+        Some(self.settings().allows(ability))
+    }
+
+    fn ask(&self, ask: Ask) -> Result<serde_json::Value, String> {
+        let app = self
+            .app_handle()
+            .ok_or_else(|| "Desktop ist noch nicht bereit.".to_string())?;
+        super::remote::answer(&app, ask)
     }
 }
 
@@ -488,8 +514,7 @@ pub struct LinkStatus {
     pub pairing: bool,
     pub desktop: String,
     pub devices: Vec<PairedDevice>,
-    pub remote_control: bool,
-    pub relay_url: Option<String>,
+    pub settings: LinkSettings,
 }
 
 fn config_file(app: &AppHandle, name: &str) -> Result<PathBuf, String> {
@@ -600,7 +625,7 @@ async fn ensure_running<'a>(
             .map_err(|e| e.to_string())??;
         let feed: Arc<SessionFeed> = app.state::<Arc<SessionFeed>>().inner().clone();
         feed.attach_app(app.clone());
-        feed.set_remote_control(settings.remote_control);
+        feed.set_settings(settings.clone());
         let started = DesktopLink::start(
             key,
             desktop_name(),
@@ -652,16 +677,14 @@ fn build_status(
             pairing: l.pairing_active(),
             desktop: desktop_name(),
             devices: l.devices(),
-            remote_control: settings.remote_control,
-            relay_url: settings.relay_url.clone(),
+            settings: settings.clone(),
         },
         None => LinkStatus {
             running: false,
             pairing: false,
             desktop: desktop_name(),
             devices: load_devices(app)?,
-            remote_control: settings.remote_control,
-            relay_url: settings.relay_url.clone(),
+            settings: settings.clone(),
         },
     })
 }
@@ -722,23 +745,19 @@ pub async fn link_remove_device(
     Ok(())
 }
 
-/// Speichert Opt-in-Fernsteuerung und optionales eigenes Relay. Ändert sich
+/// Speichert, was das Handy darf, und ein eigenes Relay. Ändert sich
 /// das Relay bei laufendem Endpunkt, wird dieser sauber neu gestartet.
 #[tauri::command]
 pub async fn link_settings_save(
     app: AppHandle,
     link: State<'_, Link>,
-    remote_control: bool,
-    relay_url: Option<String>,
+    mut settings: LinkSettings,
 ) -> Result<LinkStatus, String> {
-    let relay_url = normalize_relay(relay_url)?;
-    let settings = LinkSettings {
-        remote_control,
-        relay_url: relay_url.clone(),
-    };
+    let relay_url = normalize_relay(settings.relay_url.take())?;
+    settings.relay_url.clone_from(&relay_url);
     save_settings(&app, &settings)?;
     app.state::<Arc<SessionFeed>>()
-        .set_remote_control(remote_control);
+        .set_settings(settings.clone());
 
     let need_restart = {
         let mut guard = link.0.lock().await;
@@ -757,4 +776,37 @@ pub async fn link_settings_save(
     }
     let guard = link.0.lock().await;
     build_status(&app, &guard, &settings)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn neues_ist_nach_einem_update_erst_einmal_aus() {
+        let old: LinkSettings = serde_json::from_str(r#"{"remote_control": true}"#).unwrap();
+        assert!(old.remote_control);
+        for ability in Ability::ALL {
+            assert!(!old.allows(ability), "{}", ability.name());
+        }
+    }
+
+    #[test]
+    fn nachrichten_brauchen_auch_verlauf_und_fernsteuerung() {
+        let all = LinkSettings {
+            remote_control: true,
+            history: true,
+            follow_up: true,
+            relay_url: None,
+        };
+        assert!(all.allows(Ability::FollowUp));
+        let without = |change: fn(&mut LinkSettings)| {
+            let mut settings = all.clone();
+            change(&mut settings);
+            settings.allows(Ability::FollowUp)
+        };
+        assert!(!without(|s| s.remote_control = false));
+        assert!(!without(|s| s.history = false));
+        assert!(!without(|s| s.follow_up = false));
+    }
 }

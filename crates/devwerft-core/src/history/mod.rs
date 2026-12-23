@@ -6,6 +6,7 @@
 pub mod adopt;
 mod archive;
 mod budget;
+mod excerpt;
 mod flow;
 pub mod handoff;
 mod index;
@@ -19,6 +20,7 @@ mod usage;
 
 pub use archive::{Amount, Amounts, Archive, Item, ItemRef, Kind, Summary, TidyRule};
 pub use budget::{BudgetConfig, BudgetLevel, BudgetStatus, BudgetStore, evaluate_budget};
+pub use excerpt::{Excerpt, Window};
 pub use flow::{FlowRecord, FlowResult, FlowStore, FlowSummary};
 pub use index::SnippetPart;
 pub use meter::{Books, BudgetBlock, BudgetRule, BudgetScope, BudgetStop, BudgetUnit, Meter};

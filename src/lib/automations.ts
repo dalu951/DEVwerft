@@ -1,0 +1,226 @@
+import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { parseLimit, withBudget } from "#lib/budget.svelte";
+import type { Hidden } from "#lib/foreign";
+import type { Autonomy, HarnessInfo, HarnessKind } from "#lib/harness";
+import { i18n, t } from "#lib/i18n/index.svelte";
+
+// Eigene Automationen (ADR-0077). Spiegel der Rust-Typen aus
+// crates/devwerft-core/src/automation und src-tauri/src/commands/automation.rs.
+
+export type CiResult = "red" | "green" | "any";
+
+export type Trigger =
+  | { kind: "schedule"; days: number[]; hour: number; minute: number }
+  | { kind: "issue" | "comment"; contains: string; mine_only: boolean }
+  | { kind: "ci"; on: CiResult };
+
+export interface Limits {
+  runs_per_day: number;
+  monthly_usd: number | null;
+  monthly_tokens: number | null;
+}
+
+export interface Draft {
+  project: string;
+  name: string;
+  task: string;
+  trigger: Trigger;
+  harness: HarnessKind;
+  autonomy: Autonomy;
+  limits: Limits;
+}
+
+export type RunStatus = "running" | "done" | "failed" | "cancelled" | "interrupted";
+export type Cause = "schedule" | "issue" | "comment" | "ci" | "trial";
+
+export interface Run {
+  id: string;
+  started: number;
+  finished: number | null;
+  cause: Cause;
+  status: RunStatus;
+  /** Planmäßiger Termin in Ortszeit, z. B. `2026-12-23T09:00:00`. */
+  slot: string | null;
+  subjects: string[];
+  more: number;
+  hidden: Hidden[];
+  report: string;
+  cost_usd: number | null;
+  tokens: { input: number; output: number } | null;
+  worktree: string | null;
+  files: string[];
+  checks: { name: string; outcome: "passed" | "failed" | "unavailable" | "timed-out" }[];
+}
+
+export interface Automation extends Draft {
+  id: string;
+  enabled: boolean;
+  problem: string | null;
+  runs: Run[];
+  next_run: number | null;
+  hold: "runs-per-day" | "budget" | null;
+  used: { runs: number; usd: number; tokens: number };
+}
+
+export interface Overview {
+  automations: Automation[];
+  /** Der Autopilot ist angehalten, dann ruhen auch Automationen. */
+  paused: boolean;
+  /** Läuft die App bei geschlossenem Fenster weiter? */
+  background: boolean;
+}
+
+export const automationsApi = {
+  list: (project: string) => invoke<Overview>("automations_list", { project }),
+  save: (id: string | null, draft: Draft) => invoke<string>("automation_save", { id, draft }),
+  enable: (id: string, enabled: boolean) => invoke("automation_enable", { id, enabled }),
+  remove: (id: string) => invoke("automation_remove", { id }),
+  trial: (project: string, id: string) =>
+    withBudget(project, (overBudget) => invoke("automation_trial", { id, overBudget })),
+  stop: (id: string) => invoke("automation_stop", { id }),
+  onChanged: (changed: () => void) => listen("automations-changed", changed),
+};
+
+/** Eingaben im Formular. */
+export interface Form {
+  name: string;
+  task: string;
+  kind: Trigger["kind"];
+  days: number[];
+  time: string;
+  contains: string;
+  mineOnly: boolean;
+  ciOn: CiResult;
+  harness: HarnessKind | null;
+  autonomy: Autonomy;
+  runsPerDay: string | number;
+  usd: string | number;
+  /** In Millionen, wie beim Budget unter „Modelle“. */
+  tokens: string | number;
+}
+
+const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6];
+
+export function emptyForm(harness: HarnessKind | null = null): Form {
+  return {
+    name: "",
+    task: "",
+    kind: "schedule",
+    days: [...EVERY_DAY],
+    time: "09:00",
+    contains: "",
+    mineOnly: false,
+    ciOn: "red",
+    harness,
+    autonomy: "read-only",
+    runsPerDay: 5,
+    usd: 5,
+    tokens: "",
+  };
+}
+
+export function formOf(a: Draft): Form {
+  const { trigger, limits } = a;
+  const form: Form = {
+    ...emptyForm(a.harness),
+    name: a.name,
+    task: a.task,
+    kind: trigger.kind,
+    autonomy: a.autonomy,
+    runsPerDay: limits.runs_per_day,
+    usd: limits.monthly_usd ?? "",
+    tokens: limits.monthly_tokens === null ? "" : limits.monthly_tokens / 1_000_000,
+  };
+  if (trigger.kind === "schedule") return { ...form, days: [...trigger.days], time: clock(trigger) };
+  if (trigger.kind === "ci") return { ...form, ciOn: trigger.on };
+  return { ...form, contains: trigger.contains, mineOnly: trigger.mine_only };
+}
+
+/** `NaN` und Ähnliches weist erst das Backend zurück, dort stehen die Regeln. */
+export function draftOf(form: Form, project: string, harness: HarnessKind): Draft {
+  const tokens = parseLimit(form.tokens, 1_000_000);
+  return {
+    project,
+    name: form.name.trim(),
+    task: form.task.trim(),
+    trigger: triggerOf(form),
+    harness,
+    autonomy: form.autonomy,
+    limits: {
+      runs_per_day: Math.round(Number(form.runsPerDay)) || 0,
+      monthly_usd: parseLimit(form.usd),
+      monthly_tokens: tokens === null ? null : Math.round(tokens),
+    },
+  };
+}
+
+function triggerOf(form: Form): Trigger {
+  if (form.kind === "ci") return { kind: "ci", on: form.ciOn };
+  if (form.kind !== "schedule") return { kind: form.kind, contains: form.contains.trim(), mine_only: form.mineOnly };
+  const [hour, minute] = form.time.split(":").map(Number);
+  return { kind: "schedule", days: [...form.days].sort(), hour: hour || 0, minute: minute || 0 };
+}
+
+/** Nur Agenten, die auch bloß lesen können: Das braucht der Probelauf. */
+export const usable = (all: HarnessInfo[]) => all.filter((h) => h.installed && h.autonomy.includes("read-only"));
+
+/** Bei Ereignissen schreiben andere mit, deshalb dort nie mit freier Hand. */
+export function levels(info: HarnessInfo | undefined, kind: Trigger["kind"]): Autonomy[] {
+  const all = info?.autonomy ?? [];
+  return kind === "schedule" ? all : all.filter((level) => level !== "autonomous");
+}
+
+const clock = (at: { hour: number; minute: number }) =>
+  `${String(at.hour).padStart(2, "0")}:${String(at.minute).padStart(2, "0")}`;
+
+/** Wochentag in der Sprache der Oberfläche, 0 = Montag. */
+export function dayName(day: number, length: "short" | "long" = "short"): string {
+  // Der 1. Januar 2024 war ein Montag.
+  return new Date(2024, 0, 1 + day).toLocaleDateString(i18n.locale, { weekday: length });
+}
+
+/** Der Auslöser als Satz, z. B. „Jeden Tag um 09:00 Uhr“. */
+export function triggerText(trigger: Trigger): string {
+  if (trigger.kind === "ci") return t(`automations.when.ci.${trigger.on}`);
+  if (trigger.kind === "schedule") {
+    const time = clock(trigger);
+    const days = trigger.days.join("");
+    if (days === "0123456") return t("automations.when.daily", { time });
+    if (days === "01234") return t("automations.when.workdays", { time });
+    if (trigger.days.length === 1) return t("automations.when.day", { day: dayName(trigger.days[0], "long"), time });
+    return t("automations.when.days", { days: trigger.days.map((d) => dayName(d)).join(", "), time });
+  }
+  const { contains, mine_only } = trigger;
+  const parts = [t(`automations.when.${trigger.kind}`)];
+  if (contains) parts.push(t("automations.when.contains", { text: contains }));
+  if (mine_only) parts.push(t("automations.when.mine"));
+  return parts.join(", ");
+}
+
+export type State = "running" | "off" | "paused" | "problem" | "budget" | "runs-per-day" | "on";
+
+export function stateOf(a: Automation, paused: boolean): State {
+  if (a.runs.some((r) => r.status === "running")) return "running";
+  if (!a.enabled) return "off";
+  if (paused) return "paused";
+  return a.hold ?? (a.problem ? "problem" : "on");
+}
+
+export const stateTone: Record<State, string> = {
+  running: "ui-neutral",
+  off: "ui-neutral",
+  paused: "ui-warn",
+  problem: "ui-warn",
+  budget: "ui-warn",
+  "runs-per-day": "ui-warn",
+  on: "ui-ok",
+};
+
+/** Lief der Lauf deutlich nach seinem Termin, weil der Rechner aus war? */
+export function late(run: Run): boolean {
+  return run.slot !== null && run.started - new Date(run.slot).getTime() / 1000 > 10 * 60;
+}
+
+/** Nach Änderungen ist etwas rot: Das soll niemand übersehen. */
+export const troubled = (run: Run) => run.checks.some((c) => c.outcome === "failed" || c.outcome === "timed-out");

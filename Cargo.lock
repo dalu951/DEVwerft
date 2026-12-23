@@ -1397,7 +1397,7 @@ dependencies = [
 
 [[package]]
 name = "devwerft"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -1427,7 +1427,7 @@ dependencies = [
 
 [[package]]
 name = "devwerft-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -1466,7 +1466,7 @@ dependencies = [
 
 [[package]]
 name = "devwerft-link"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.4",
@@ -1479,7 +1479,7 @@ dependencies = [
 
 [[package]]
 name = "devwerft-mobile"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "devwerft-link",
  "serde",
@@ -1493,7 +1493,7 @@ dependencies = [
 
 [[package]]
 name = "devwerft-speech"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "cpal",
  "devwerft-core",
