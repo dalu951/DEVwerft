@@ -344,6 +344,7 @@ fn modell_backend_kommt_als_umgebung_an_und_alte_variablen_fallen_weg() {
         set: vec![("OPENAI_MODEL".into(), "qwen3-coder".into())],
         remove: vec!["QWEN_MODEL".into()],
         args: Vec::new(),
+        ..HarnessEnv::default()
     };
     let script = r#"printf '{"type":"result","subtype":"success","is_error":false,"result":"%s|%s","session_id":"e"}\n' "$OPENAI_MODEL" "$QWEN_MODEL""#;
     // SAFETY: Nur dieser Test setzt QWEN_MODEL; der Wert soll im Kindprozess fehlen.

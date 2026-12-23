@@ -3,14 +3,17 @@
 //! Antworten der Modelle.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 
 use devwerft_core::forge::UreqClient;
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::models::{
-    ApiKind, HarnessEnv, ModelError, ModelProfile, ModelSettings, ModelStore, NewProfile,
-    ProbeResult, Usage, keyless, probe, usage,
+    ApiKind, CheckEvent, HarnessEnv, ModelCheck, ModelError, ModelProfile, ModelSettings,
+    ModelStore, NewProfile, ProbeResult, Usage, check, keyless, probe, usage,
 };
-use tauri::{AppHandle, Manager};
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager, State};
 
 use super::blocking;
 use super::forge::Keyring;
@@ -90,6 +93,71 @@ pub async fn models_usage(app: AppHandle, id: String) -> Result<Option<Usage>, S
         usage(&UreqClient::default(), profile.api, &profile.base_url, &key)
     })
     .await
+}
+
+/// Höchstens eine Probe gleichzeitig, sonst verfälschen sie einander das Tempo.
+#[derive(Default)]
+pub struct ModelChecks {
+    /// Profil und Schalter zum Anhalten.
+    running: Mutex<Option<(String, Arc<AtomicBool>)>>,
+}
+
+/// Prüft ein gespeichertes Modell mit festem Beispieltext (ADR-0057) und hält
+/// das Ergebnis am Profil fest.
+#[tauri::command]
+pub async fn models_check(
+    app: AppHandle,
+    id: String,
+    on_event: Channel<CheckEvent>,
+    checks: State<'_, ModelChecks>,
+) -> Result<ModelCheck, String> {
+    let file = models_file(&app)?;
+    let stop = Arc::new(AtomicBool::new(false));
+    {
+        let mut running = checks.running.lock().map_err(|e| e.to_string())?;
+        if running.is_some() {
+            return Err("Es wird schon ein Modell geprüft.".into());
+        }
+        *running = Some((id.clone(), Arc::clone(&stop)));
+    }
+    let result = blocking(move || {
+        let store = ModelStore::new(&file, &Keyring);
+        let profile = store.profile(&id)?;
+        let key = store.key(&profile)?;
+        let result = check(
+            &UreqClient::default(),
+            profile.api,
+            &profile.base_url,
+            &key,
+            &profile.model,
+            stop,
+            &mut |event| {
+                let _ = on_event.send(event);
+            },
+        )?;
+        store.save_check(&profile, result.clone())?;
+        Ok::<_, ModelError>(result)
+    })
+    .await;
+    if let Ok(mut running) = checks.running.lock() {
+        *running = None;
+    }
+    result
+}
+
+/// Profil, das gerade geprüft wird.
+#[tauri::command]
+pub fn models_check_running(checks: State<'_, ModelChecks>) -> Option<String> {
+    let running = checks.running.lock().ok()?;
+    running.as_ref().map(|(id, _)| id.clone())
+}
+
+#[tauri::command]
+pub fn models_check_stop(checks: State<'_, ModelChecks>) -> Result<(), String> {
+    if let Some((_, stop)) = checks.running.lock().map_err(|e| e.to_string())?.as_ref() {
+        stop.store(true, Ordering::Relaxed);
+    }
+    Ok(())
 }
 
 fn resolve_key(

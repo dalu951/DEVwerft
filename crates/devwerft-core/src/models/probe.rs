@@ -1,5 +1,6 @@
 //! Verbindungstest und Verbrauchsanzeige. Es werden nur Metadaten abgefragt
 //! (Modellliste, Verbrauch), nie Eingaben gesendet.
+//! Ob das Modell für Agenten taugt, prüft [`super::check()`].
 
 use serde::{Deserialize, Serialize};
 

@@ -3,6 +3,8 @@
   import { t } from "#lib/i18n/index.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import type { HarnessInfo, HarnessKind } from "#lib/harness";
+  import ModelCheck from "#lib/components/ModelCheck.svelte";
+  import { gradeBadge, gradeOf, modelChecks } from "#lib/modelCheck";
   import EvalsView from "#lib/components/EvalsView.svelte";
   import {
     apiName,
@@ -24,6 +26,8 @@
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
   let busy = $state(false);
+  /** Profil, dessen Probe gerade läuft, auch wenn sie vor dem Öffnen begann. */
+  let checking = $state<string | null>(null);
 
   // Formular
   let showForm = $state(false);
@@ -169,6 +173,30 @@
   });
 
   run(load);
+
+  // Eine Probe läuft weiter, wenn man den Bereich verlässt. Dann hier nachsehen,
+  // bis sie fertig ist.
+  $effect(() => {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    let gone = false;
+    modelChecks
+      .running()
+      .then((id) => {
+        if (!id || checking || gone) return;
+        checking = id;
+        timer = setInterval(async () => {
+          if (await modelChecks.running().catch(() => null)) return;
+          clearInterval(timer);
+          checking = null;
+          settings = await models.settings();
+        }, 2000);
+      })
+      .catch(() => {});
+    return () => {
+      gone = true;
+      clearInterval(timer);
+    };
+  });
 </script>
 
 <header>
@@ -248,6 +276,7 @@
       <tbody>
         {#each harnessList as h (h.kind)}
           {@const fitting = settings.profiles.filter((p) => harnessApis[h.kind].includes(p.api))}
+          {@const used = settings.profiles.find((p) => p.id === settings.use_for[h.kind])}
           <tr>
             <td>{h.label}</td>
             <td>
@@ -262,6 +291,11 @@
               </select>
               {#if fitting.length === 0}
                 <span class="muted small">{fitHint(h.kind)}</span>
+              {/if}
+              {#if used && !used.check}
+                <span class="muted small">{t("modelCheck.usedNone")}</span>
+              {:else if used?.check && gradeOf(used.check) === "bad"}
+                <span class="used-bad small">{t("modelCheck.usedBad")}</span>
               {/if}
             </td>
           </tr>
@@ -280,6 +314,11 @@
             <strong>{p.name}</strong>
             {#if p.subscription}<span class="badge abo">{t("models.abo")}</span>{/if}
             <span class="badge neutral">{apiName[p.api]}</span>
+            {#if p.check}
+              <span class="ui-badge {gradeBadge[gradeOf(p.check)]}">{t(`modelCheck.grade.${gradeOf(p.check)}`)}</span>
+            {:else}
+              <span class="badge neutral">{t("modelCheck.none")}</span>
+            {/if}
           </div>
           <div class="row" style="gap: 6px">
             <button class="secondary" onclick={() => openEdit(p)} disabled={busy}>{t("models.edit")}</button>
@@ -303,6 +342,14 @@
             </dd>
           {/if}
         </dl>
+        <ModelCheck
+          profile={p}
+          running={checking}
+          onRunning={(id) => (checking = id)}
+          onDone={async () => {
+            settings = await models.settings();
+          }}
+        />
       </section>
     {/each}
   </div>
@@ -330,6 +377,7 @@
   .profile dl { margin-top: 12px; grid-template-columns: 90px 1fr; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; word-break: break-all; }
   .small { font-size: 12px; display: block; margin-top: 4px; }
+  .used-bad { color: var(--err-fg); }
   .abo { background: #ede9fe; color: #5b21b6; }
   .neutral { background: #f4f4f5; color: #52525b; }
   .meter { height: 6px; border-radius: 999px; background: #f4f4f5; overflow: hidden; margin-top: 6px; max-width: 320px; }
