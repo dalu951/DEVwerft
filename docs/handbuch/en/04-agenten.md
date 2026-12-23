@@ -30,6 +30,8 @@ For questions, experiments and small changes. You write, the agent answers and w
 - **Careful:** It edits files but runs no commands.
 - **Autonomous:** It also runs commands.
 
+In “Read only” and “Careful”, OpenCode changes nothing outside your project, whether you use version 1 or 2. In “Careful” it also leaves its own settings in the project alone. Plugins and MCP servers are the exception: they do not follow the autonomy level.
+
 With “Ask me questions”, Claude Code asks instead of silently giving up when something goes beyond that level. You answer in the session or on your [phone](09-handy.md). The other agents can't do this yet. Kimi Code always works autonomously and is therefore only available here.
 
 ## Parallel

@@ -6,14 +6,16 @@
 
 mod answer;
 mod command;
+mod opencode;
 mod process;
 mod stream;
 
 pub use answer::{Answer, AnswerError, control_response};
 pub use command::{
-    Autonomy, CommandError, HarnessCommand, HarnessKind, OPENCODE_CONFIG, SessionRequest,
-    SetupChannel, SetupScope, WORKFLOW_PROMPT, build_command, build_command_with, user_message,
+    Autonomy, CommandError, HarnessCommand, HarnessKind, SessionRequest, SetupChannel, SetupScope,
+    WORKFLOW_PROMPT, build_command, build_command_with, user_message,
 };
+pub use opencode::OPENCODE_CONFIG;
 pub use process::{SessionProcess, StopHandle};
 pub(crate) use stream::shorten;
 pub use stream::{

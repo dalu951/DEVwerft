@@ -51,7 +51,7 @@ pub struct PolicyInput<'a> {
 }
 
 /// Zugangsdaten im Benutzerordner.
-const SECRETS: [&str; 40] = [
+const SECRETS: [&str; 42] = [
     ".ssh",
     ".gnupg",
     ".aws",
@@ -86,6 +86,9 @@ const SECRETS: [&str; 40] = [
     ".config/chromium",
     ".config/BraveSoftware",
     ".config/dev.devwerft.app",
+    // Zugang zum Dienst von OpenCode 2: Er läuft außerhalb der Abschottung.
+    ".config/opencode/service.json",
+    ".local/state/opencode/service.json",
     ".local/share/keyrings",
     ".local/share/kwalletd",
     ".mozilla",
