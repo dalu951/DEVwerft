@@ -9,6 +9,7 @@ use super::picture::ProductPicture;
 use super::trouble::Trouble;
 use super::workshop::Built;
 use crate::ciwatch::FailedCheck;
+use crate::trial::Report;
 
 /// So oft wird eine Aufgabe versucht, bevor der Mensch gefragt wird. Andere
 /// Aufgaben laufen solange weiter.
@@ -43,7 +44,7 @@ pub trait Crew {
     fn park(&mut self, task: &TaskRef, reason: &str) -> Result<(), Trouble>;
     fn parked(&mut self) -> Result<Vec<StuckTask>, Trouble>;
     /// Endkontrolle des ganzen Produkts.
-    fn inspect(&mut self) -> Result<Inspection, Trouble>;
+    fn inspect(&mut self, journey: &Journey) -> Result<Inspection, Trouble>;
     fn repair(&mut self, journey: &Journey, problems: &[FailedCheck]) -> Result<Built, Trouble>;
     /// Sucht nach Schwächen und plant ihre Behebung ein.
     fn polish(&mut self, journey: &Journey) -> Result<usize, Trouble>;
@@ -58,6 +59,8 @@ pub struct Inspection {
     pub problems: Vec<Problem>,
     /// Dateien, deren Bausteine sich nicht auf Sicherheitslücken prüfen ließen.
     pub unchecked: Vec<String>,
+    /// Der Probelauf im Browser, falls es so weit kam.
+    pub trial: Option<Report>,
 }
 
 /// Was die Endkontrolle beanstandet.
@@ -339,7 +342,11 @@ fn check(
     let Inspection {
         problems: found,
         unchecked,
-    } = crew.inspect()?;
+        trial,
+    } = crew.inspect(journey)?;
+    if trial.is_some() {
+        journey.trial = trial;
+    }
     let names = |list: &[Problem]| {
         let mut names: Vec<String> = list.iter().map(|p| p.check.name.clone()).collect();
         names.dedup();

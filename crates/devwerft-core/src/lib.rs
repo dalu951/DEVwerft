@@ -33,5 +33,6 @@ pub mod sandbox;
 pub mod storage;
 pub mod stranger;
 pub mod terminal;
+pub mod trial;
 pub mod trust;
 pub mod url;
