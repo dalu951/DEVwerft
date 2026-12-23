@@ -201,7 +201,11 @@ fn jeder_agent_bekommt_bilder_in_seinem_format() {
     for harness in HarnessKind::ALL {
         let request = order(dir.path(), harness);
         let folder = request.attachments.dir.display().to_string();
-        let image = format!("{folder}/bild.png");
+        let image = request.attachments.dir.join("bild.png");
+        let image = image.display().to_string();
+        // Claude bekommt JSON, darin sind Windows-Pfade maskiert.
+        let quoted = serde_json::to_string(&image).unwrap();
+        let quoted = quoted.trim_matches('"');
         let command = build_command(&request).unwrap();
         let args = &command.args;
         // Lesen darf jeder den Ordner, und jeder kennt die Pfade.
@@ -212,7 +216,7 @@ fn jeder_agent_bekommt_bilder_in_seinem_format() {
         let told = args
             .iter()
             .chain(&command.stdin)
-            .any(|a| a.contains(&image));
+            .any(|a| a.contains(&image) || a.contains(quoted));
         assert!(told, "{harness:?} kennt den Pfad nicht");
         match harness {
             HarnessKind::Claude => {
