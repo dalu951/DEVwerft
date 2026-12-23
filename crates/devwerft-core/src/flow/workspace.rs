@@ -6,12 +6,15 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
+use crate::checkpoint::Checkpoints;
 use crate::design;
+use crate::diagnostics;
 use crate::forge::{AccountStore, HttpClient, NewPullRequest, SecretStore, client_for};
 use crate::git::{GitError, Repo};
 
 use super::FlowError;
 use super::engine::{Delivery, DeliveryReport, Workspace};
+use super::progress::Progress;
 use super::remote::{parse_remote, repo_for_account};
 
 fn git_err(err: GitError) -> FlowError {
@@ -21,9 +24,15 @@ fn git_err(err: GitError) -> FlowError {
     }
 }
 
+fn now() -> i64 {
+    chrono::Utc::now().timestamp()
+}
+
 pub struct GitWorkspace {
     root: PathBuf,
     cancel: Arc<AtomicBool>,
+    /// Ablage für die Stände und die Kennung des Ablaufs darin.
+    stands: Option<(Checkpoints, String)>,
 }
 
 impl GitWorkspace {
@@ -33,12 +42,19 @@ impl GitWorkspace {
         Ok(Self {
             root,
             cancel: Arc::default(),
+            stands: None,
         })
     }
 
     /// Anhalten bricht damit auch einen laufenden Hook ab.
     pub fn stoppable(mut self, cancel: &Arc<AtomicBool>) -> Self {
         self.cancel = Arc::clone(cancel);
+        self
+    }
+
+    /// Hält nach jedem Schritt die Dateien fest (ADR-0079).
+    pub fn with_stands(mut self, stands: Checkpoints, flow: &str) -> Self {
+        self.stands = Some((stands, flow.to_string()));
         self
     }
 
@@ -80,6 +96,57 @@ impl Workspace for GitWorkspace {
         }
         repo.create_branch(&branch, true).map_err(git_err)?;
         Ok((branch, info.head_branch))
+    }
+
+    fn resume(&mut self, progress: &Progress) -> Result<(), FlowError> {
+        let repo = self.repo()?;
+        let clean = repo.status().map_err(git_err)?.is_empty();
+        let elsewhere =
+            repo.info().map_err(git_err)?.head_branch.as_ref() != Some(&progress.branch);
+        if elsewhere {
+            if !clean {
+                return Err(FlowError::Workspace(format!(
+                    "Im Projekt gibt es ungespeicherte Änderungen, die nicht zu diesem Ablauf \
+                     gehören. Committe oder verwirf sie zuerst, dann geht es auf „{}“ weiter.",
+                    progress.branch
+                )));
+            }
+            repo.switch_branch(&progress.branch).map_err(git_err)?;
+        }
+        // Angefangenes auf dem Branch bleibt liegen, der Agent macht damit
+        // weiter. Nur wenn dort nichts mehr liegt, kommt der letzte Stand zurück.
+        if clean
+            && progress.commit.is_none()
+            && self.head() == progress.start
+            && let (Some((stands, flow)), Some(files)) = (&self.stands, &progress.files)
+        {
+            stands
+                .restore(&self.root, flow, files, now())
+                .map_err(|err| FlowError::Workspace(err.to_string()))?;
+        }
+        Ok(())
+    }
+
+    fn head(&self) -> Option<String> {
+        Some(self.repo().ok()?.log(1).ok()?.first()?.id.clone())
+    }
+
+    fn snapshot(&mut self) -> Option<String> {
+        let (stands, flow) = self.stands.as_ref()?;
+        stands
+            .create(&self.root, flow, now())
+            .unwrap_or_else(|err| {
+                diagnostics::fault("Stand nach dem Schritt nicht festgehalten", err);
+                None
+            })
+    }
+
+    fn unchanged_since(&self, snapshot: &str) -> bool {
+        self.stands.as_ref().is_some_and(|(stands, flow)| {
+            stands
+                .outlook(&self.root, flow, snapshot)
+                .is_ok_and(|outlook| outlook.total == 0)
+        })
     }
 
     fn changed_files(&self) -> Result<Vec<String>, FlowError> {

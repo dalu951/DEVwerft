@@ -628,7 +628,10 @@ fn text_of(kind: Kind, path: &Path) -> Option<(String, String)> {
                         add(summary);
                         add(branch.unwrap_or_default());
                     }
-                    FlowEvent::Check { .. } | FlowEvent::Hidden { .. } => {}
+                    FlowEvent::Check { .. }
+                    | FlowEvent::Hidden { .. }
+                    | FlowEvent::Limit { .. }
+                    | FlowEvent::Resumed { .. } => {}
                 }
             }
             record.title

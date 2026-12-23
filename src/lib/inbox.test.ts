@@ -73,7 +73,7 @@ describe("Posteingang", () => {
 
   it("hat für jeden Grund einen Satz", () => {
     const reasons = Object.keys(messages.de).filter((k) => k.startsWith("inbox.reason."));
-    expect(reasons).toHaveLength(22);
+    expect(reasons).toHaveLength(23);
     for (const key of reasons) {
       const label = reasonLabel(key.slice(13) as InboxReason);
       expect([tIn("de", key as MessageKey), tIn("en", key as MessageKey)]).toContain(label);

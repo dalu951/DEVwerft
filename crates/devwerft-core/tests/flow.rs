@@ -272,6 +272,8 @@ fn run_flow_with(
         issue: None,
         cancel,
         limits: FlowLimits::default(),
+        journal: None,
+        from: None,
     }
     .run("Füge eine Suche hinzu", &mut |e| events.push(e));
     (Harness { state, events }, outcome)

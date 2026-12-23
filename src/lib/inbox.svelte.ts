@@ -21,6 +21,7 @@ export type InboxReason =
   | "review-ready"
   | "finished"
   | "failed"
+  | "limit-reached"
   | "product-ready"
   | "model-ready"
   | "model-failed"

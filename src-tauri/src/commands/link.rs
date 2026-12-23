@@ -53,6 +53,8 @@ struct FeedEntry {
     job: FeedJob,
     /// Der Mensch hat selbst angehalten.
     stopped: bool,
+    /// Der Agent steht an einer Nutzungsgrenze.
+    limited: bool,
     /// Offene Freigaben und Fragen (Anfrage-ID → Ereignis und seit wann).
     open: BTreeMap<String, (SessionEvent, i64)>,
 }
@@ -143,6 +145,7 @@ impl SessionFeed {
             running: true,
             job,
             stopped: false,
+            limited: false,
             open: BTreeMap::new(),
         };
         // Geht eine Sitzung weiter, ist ihr letztes Ergebnis überholt.
@@ -181,6 +184,12 @@ impl SessionFeed {
         }
     }
 
+    fn limited(&self, id: u64) {
+        if let Some(entry) = self.lock().get_mut(&id) {
+            entry.limited = true;
+        }
+    }
+
     /// Offene Fragen und Freigaben für den Posteingang.
     pub fn waiting(&self) -> Vec<Item> {
         self.lock()
@@ -203,8 +212,14 @@ impl SessionFeed {
             };
             entry.running = false;
             entry.open.clear();
-            (!entry.stopped && !entry.job.part)
-                .then(|| entry.job(id).done(success, summary, super::history::now()))
+            let now = super::history::now();
+            (!entry.stopped && !entry.job.part).then(|| {
+                if entry.limited {
+                    entry.job(id).limited(summary, now)
+                } else {
+                    entry.job(id).done(success, summary, now)
+                }
+            })
         };
         if let Some(app) = self.app_handle() {
             match done {
@@ -235,6 +250,7 @@ impl SessionFeed {
                 }
                 self.poke();
             }
+            SessionEvent::Limit { .. } => self.limited(id),
             SessionEvent::Finished {
                 success, summary, ..
             } => self.finish(id, *success, summary),
@@ -252,11 +268,12 @@ impl SessionFeed {
 
     /// Meldungen des geführten Ablaufs (ADR-0012) als `{"kind":"flow", …}`.
     pub fn publish_flow(&self, id: u64, event: &FlowEvent) {
-        if let FlowEvent::Finished {
-            success, summary, ..
-        } = event
-        {
-            self.finish(id, *success, summary);
+        match event {
+            FlowEvent::Limit { .. } => self.limited(id),
+            FlowEvent::Finished {
+                success, summary, ..
+            } => self.finish(id, *success, summary),
+            _ => {}
         }
         if let Ok(event) = serde_json::to_value(event) {
             let _ = self

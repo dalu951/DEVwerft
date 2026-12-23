@@ -7,8 +7,8 @@ use std::path::{Path, PathBuf};
 use chrono::NaiveDate;
 
 use crate::roadmap::{
-    Evidence, EvidenceKind, NextTask, RoadmapError, next_tasks, store, task_blocked, task_finished,
-    task_started,
+    Evidence, EvidenceKind, NextTask, RoadmapError, find_task, next_tasks, store, task_blocked,
+    task_finished, task_started,
 };
 
 use super::FlowError;
@@ -38,6 +38,21 @@ impl RoadmapTask {
                     "Die Aufgabe {id} ist gerade nicht bereit (erledigt, blockiert oder wartet auf andere)."
                 ))
             })?;
+        Ok(Self {
+            root: root.to_path_buf(),
+            task,
+            today,
+        })
+    }
+
+    /// Die Aufgabe eines unterbrochenen Ablaufs. Sie darf inzwischen blockiert
+    /// oder schon als erledigt eingetragen sein.
+    pub fn resume(root: &Path, id: &str, today: NaiveDate) -> Result<Self, FlowError> {
+        let task = store::load(root)
+            .map_err(roadmap_err)?
+            .as_ref()
+            .and_then(|roadmap| find_task(roadmap, id))
+            .ok_or_else(|| roadmap_err(RoadmapError::UnknownTask(id.into())))?;
         Ok(Self {
             root: root.to_path_buf(),
             task,

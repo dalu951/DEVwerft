@@ -2,6 +2,7 @@ import { formatNumber, i18n, labels, t } from "#lib/i18n/index.svelte";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { HarnessKind, SessionEvent } from "#lib/harness";
 import type { Queued, SessionUpdate } from "#lib/queue.svelte";
+import type { Limit } from "#lib/resume.svelte";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/history (ADR-0018)
 
@@ -37,6 +38,8 @@ export interface SessionSummary {
   tokens: Tokens | null;
   turns: number;
   can_resume: boolean;
+  /** Die Sitzung steht an einer Nutzungsgrenze (ADR-0079). */
+  limit?: Limit | null;
 }
 
 export interface SessionRecord extends Omit<SessionSummary, "turns" | "can_resume"> {

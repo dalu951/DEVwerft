@@ -47,6 +47,8 @@
   import Attachments from "#lib/components/Attachments.svelte";
   import CommandNote from "#lib/components/CommandNote.svelte";
   import HiddenNotes from "#lib/components/HiddenNotes.svelte";
+  import ResumeCard from "#lib/components/ResumeCard.svelte";
+  import { resumeApi } from "#lib/resume.svelte";
   import LudmanagerConnect from "./LudmanagerConnect.svelte";
   import ResearchResult from "./ResearchResult.svelte";
 
@@ -178,11 +180,15 @@
     return channel;
   }
 
-  function show(record: FlowRecord, interrupted: boolean) {
+  /** `goesOn`: Es ist der Ablauf, der schon zu sehen ist, samt seinen nächsten Aufgaben. */
+  function show(record: FlowRecord, interrupted: boolean, goesOn = false) {
     const r = replay(record.events, toolLabel, interrupted);
     stage = "flow";
-    report = null;
-    queue = [];
+    if (!goesOn) {
+      report = null;
+      planned = null;
+      queue = [];
+    }
     view = r.view;
     plan = r.plan;
     result = r.result;
@@ -219,6 +225,49 @@
       error = String(err);
     }
   }
+
+  /** Der gezeigte Ablauf, wie ihn der Verlauf kennt. */
+  const shown = $derived(viewing ?? flows?.find((f) => f.id === historyId) ?? null);
+  /** Dann ist „Jetzt fortsetzen“ der wichtigste Knopf. */
+  const resumable = $derived(!!shown?.resume && shown.status !== "running" && stage === "flow");
+
+  /** Macht am letzten geprüften Stand weiter (ADR-0079). */
+  async function resume(summary: FlowSummary) {
+    if (summary.id !== historyId) await openFlow(summary);
+    if (error || running) return;
+    const before = { result, viewing };
+    result = null;
+    viewing = null;
+    stopping = false;
+    running = true;
+    if (installed.some((h) => h.kind === summary.harness)) harness = summary.harness;
+    autonomy = summary.autonomy;
+    publish = summary.publish;
+    const channel = listen();
+    try {
+      flowId = await withBudget(workdir.trim(), (overBudget) => resumeApi.flow(summary.id, channel, overBudget));
+    } catch (err) {
+      running = false;
+      ({ result, viewing } = before);
+      error = String(err);
+    }
+  }
+
+  // Ging der gezeigte Ablauf von selbst weiter, hängt sich die Ansicht an.
+  $effect(() => {
+    const listening = resumeApi.onResumed(async ({ work, id }) => {
+      if (work !== "flow" || running) return;
+      await loadFlows();
+      if (id !== historyId) return;
+      const now = await flowApi.attach(id, listen()).catch(() => null);
+      // Ein kurzer Lauf kann schon zu Ende sein.
+      show(now?.record ?? (await flowApi.get(id)), false, true);
+      viewing = null;
+      running = now !== null;
+      flowId = now?.flow_id ?? null;
+    });
+    return () => void listening.then((stop) => stop()).catch(() => {});
+  });
 
   async function removeFlow(id: string) {
     if (confirmDelete !== id) {
@@ -493,6 +542,21 @@
   });
 </script>
 
+{#snippet carryOn()}
+  {#if shown && resumable}
+    {@const flow = shown}
+    <ResumeCard
+      work="flow"
+      id={flow.id}
+      agent={harnesses?.find((h) => h.kind === flow.harness)}
+      limit={flow.limit}
+      phase={PHASES.find((p) => p.id === flow.resume)?.title}
+      setup={{ autonomy: flow.autonomy, ask: false }}
+      onnow={() => resume(flow)}
+    />
+  {/if}
+{/snippet}
+
 {#if error}
   <p class="ui-badge ui-err" role="alert">{error}</p>
 {/if}
@@ -645,7 +709,9 @@
               </span>
             </button>
             <div class="row-actions">
-              {#if f.status === "failed" || f.status === "interrupted"}
+              {#if f.resume && f.status !== "running"}
+                <button class="ui-btn small" onclick={() => resume(f)}>{t("resume.now")}</button>
+              {:else if f.status === "failed" || f.status === "interrupted"}
                 <button class="ui-btn small" onclick={() => retry(f)}>{t("flow.retry")}</button>
               {/if}
               {#if f.status !== "running"}
@@ -774,21 +840,23 @@
           {#if !result.success}
             <button class="ui-btn" onclick={() => retry(viewing!)}>{t("flow.retry")}</button>
           {/if}
-          <button class="ui-btn primary" onclick={overview}>{t("flow.toOverview")}</button>
+          <button class="ui-btn" class:primary={!resumable} onclick={overview}>{t("flow.toOverview")}</button>
         {:else}
-          <button class="ui-btn primary" onclick={reset}>{result.success ? t("flow.next") : t("flow.backToInput")}</button>
+          <button class="ui-btn" class:primary={!resumable} onclick={reset}>{result.success ? t("flow.next") : t("flow.backToInput")}</button>
         {/if}
       </div>
     </section>
+    {@render carryOn()}
   {:else if viewing}
     <section class="result ui-card bad">
       <h2>{t("flow.interrupted")}</h2>
       <p class="ui-muted">{t("flow.interruptedHint")}</p>
       <div class="actions">
         <button class="ui-btn" onclick={() => retry(viewing!)}>{t("flow.retry")}</button>
-        <button class="ui-btn primary" onclick={overview}>{t("flow.toOverview")}</button>
+        <button class="ui-btn" class:primary={!resumable} onclick={overview}>{t("flow.toOverview")}</button>
       </div>
     </section>
+    {@render carryOn()}
   {:else}
     <div class="actions">
       <button class="ui-btn" onclick={overview} title={t("flow.allRunsHint")}>{t("flow.allRuns")}</button>

@@ -541,3 +541,16 @@ fn lokales_modell_meldet_ergebnis_ohne_projekt() {
         (Reason::ModelFailed, "Netz weg", ready.id.as_str())
     );
 }
+
+#[test]
+fn an_der_nutzungsgrenze_ist_nichts_gescheitert() {
+    let mut state = State::default();
+    let project = Path::new("/p");
+    state.finished(job(project, Some("s1")).limited("You've hit your limit", 10));
+    let open = state.view(Vec::new(), 11).open;
+    assert_eq!(open.len(), 1);
+    assert_eq!(open[0].reason, Reason::LimitReached);
+    // Wer sie öffnet oder etwas vormerkt, hat sich gekümmert.
+    state.dismiss(&open[0]).unwrap();
+    assert!(state.view(Vec::new(), 12).open.is_empty());
+}

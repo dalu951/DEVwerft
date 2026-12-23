@@ -842,6 +842,9 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             issue: None,
             cancel: self.supplies.cancel,
             limits: FlowLimits::default(),
+            // Der Weg zum Produkt räumt nach jedem Anlauf selbst auf (`settle`).
+            journal: None,
+            from: None,
         }
         .run(&goal, &mut |event| emit(CrewEvent::Flow { event }));
         match (outcome.success, outcome.branch) {

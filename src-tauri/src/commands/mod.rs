@@ -33,6 +33,7 @@ pub mod projects;
 pub mod publish;
 pub mod queue;
 pub mod research;
+pub mod resume;
 pub mod review;
 pub mod roadmap;
 pub mod sandbox;
