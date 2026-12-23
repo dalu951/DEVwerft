@@ -11,7 +11,7 @@ use super::http::HttpClient;
 use super::paging::LIST_LIMIT;
 use super::types::{
     Account, ForgeKind, ForgeRepo, ForgeUser, InlineComment, Issue, Listing, MergeMethod, NewIssue,
-    NewPullRequest, NewRelease, PrState, PullRequest, PullRequestDetail,
+    NewPullRequest, NewRelease, PrState, PullRequest, PullRequestDetail, RepoComment, Since,
 };
 
 /// Gemeinsame Schnittstelle aller Anbieter.
@@ -63,6 +63,23 @@ pub trait Forge {
     /// [`Self::load_open_issues`] mit der üblichen Obergrenze.
     fn list_open_issues(&self, repo: &str) -> Result<Vec<Issue>, ForgeError> {
         Ok(self.load_open_issues(repo, LIST_LIMIT)?.items)
+    }
+
+    /// Die neuesten offenen Issues ohne Pull Requests, höchstens `limit`. Liefert
+    /// der Dienst beides gemischt, zählen Pull Requests beim Limit mit.
+    fn newest_issues(&self, _repo: &str, _limit: usize) -> Result<Listing<Issue>, ForgeError> {
+        Err(ForgeError::Unsupported("Neue Issues"))
+    }
+
+    /// Kommentare an Issues und Pull Requests seit einem Zeitpunkt, älteste
+    /// zuerst. Dienste, die nur Tage kennen, liefern auch etwas frühere.
+    fn recent_comments(
+        &self,
+        _repo: &str,
+        _since: Since,
+        _limit: usize,
+    ) -> Result<Listing<RepoComment>, ForgeError> {
+        Err(ForgeError::Unsupported("Neue Kommentare"))
     }
 
     /// Kennt der Dienst Labels (bzw. Tags) für Issues und Pull Requests?

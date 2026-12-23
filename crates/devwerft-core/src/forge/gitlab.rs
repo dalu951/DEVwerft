@@ -15,7 +15,7 @@ use super::paging::LIST_LIMIT;
 use super::rest::Rest;
 use super::types::{
     ForgeRepo, ForgeUser, Issue, Listing, MergeMethod, NewIssue, NewPullRequest, NewRelease,
-    PrComment, PrState, PullRequest, PullRequestDetail,
+    PrComment, PrState, PullRequest, PullRequestDetail, RepoComment, Since,
 };
 
 const PAGE_SIZE: usize = 100;
@@ -123,6 +123,38 @@ impl<H: HttpClient> Forge for GitLab<'_, H> {
         list.items.extend(merges.items);
         list.truncated |= merges.truncated;
         Ok(list.oldest_first())
+    }
+
+    fn newest_issues(&self, repo: &str, limit: usize) -> Result<Listing<Issue>, ForgeError> {
+        let id = project_id(repo)?;
+        let path = format!("/projects/{id}/issues?state=opened&order_by=created_at&sort=desc&");
+        let raw = self.pages(&path, limit, |i: &RawItem| i.iid)?;
+        Ok(raw.map(|i| i.into_issue(false)))
+    }
+
+    /// GitLab kennt Kommentare des ganzen Projekts nur als Ereignisse und
+    /// filtert dort nach Tagen.
+    fn recent_comments(
+        &self,
+        repo: &str,
+        since: Since,
+        limit: usize,
+    ) -> Result<Listing<RepoComment>, ForgeError> {
+        let id = project_id(repo)?;
+        let path = format!(
+            "/projects/{id}/events?action=commented&sort=asc&after={}&",
+            since.day_before()
+        );
+        let raw = self.pages(&path, limit, |e: &RawEvent| e.id)?;
+        let truncated = raw.truncated;
+        Ok(Listing {
+            items: raw
+                .items
+                .into_iter()
+                .filter_map(RawEvent::comment)
+                .collect(),
+            truncated,
+        })
     }
 
     fn add_labels(
@@ -338,6 +370,52 @@ impl RawItem {
             draft: self.draft,
             html_url: self.web_url,
         }
+    }
+}
+
+#[derive(Deserialize)]
+struct RawEvent {
+    id: u64,
+    #[serde(default)]
+    note: Option<RawNote>,
+}
+
+#[derive(Deserialize)]
+struct RawNote {
+    id: u64,
+    #[serde(default)]
+    body: String,
+    author: RawAuthor,
+    #[serde(default)]
+    created_at: String,
+    /// Von GitLab selbst geschrieben, z. B. „closed“.
+    #[serde(default)]
+    system: bool,
+    #[serde(default)]
+    noteable_type: String,
+    #[serde(default)]
+    noteable_iid: Option<u64>,
+}
+
+impl RawEvent {
+    fn comment(self) -> Option<RepoComment> {
+        let note = self.note.filter(|n| !n.system)?;
+        let mark = if note.noteable_type == "MergeRequest" {
+            '!'
+        } else {
+            '#'
+        };
+        Some(RepoComment {
+            id: note.id,
+            on: note
+                .noteable_iid
+                .map(|n| format!("{mark}{n}"))
+                .unwrap_or_default(),
+            author: note.author.username,
+            body: note.body,
+            created_at: note.created_at,
+            html_url: String::new(),
+        })
     }
 }
 

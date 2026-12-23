@@ -3,6 +3,7 @@
 #![cfg_attr(not(test), warn(clippy::print_stderr))]
 
 pub mod attachments;
+pub mod automation;
 pub mod backup;
 pub mod care;
 pub mod checkpoint;

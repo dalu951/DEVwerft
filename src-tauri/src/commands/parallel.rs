@@ -25,11 +25,15 @@ pub struct Setups(Mutex<HashMap<PathBuf, Arc<AtomicBool>>>);
 impl Setups {
     /// `None`, wenn dort schon eine Einrichtung läuft.
     fn begin(&self, path: &Path) -> Option<Running<'_>> {
+        self.begin_with(path, Arc::new(AtomicBool::new(false)))
+    }
+
+    /// Wie [`Setups::begin`], hält aber über ein vorhandenes `cancel` an.
+    pub(super) fn begin_with(&self, path: &Path, cancel: Arc<AtomicBool>) -> Option<Running<'_>> {
         let mut running = self.0.lock().unwrap_or_else(|e| e.into_inner());
         if running.contains_key(path) {
             return None;
         }
-        let cancel = Arc::new(AtomicBool::new(false));
         running.insert(path.to_path_buf(), Arc::clone(&cancel));
         Some(Running {
             setups: self,
@@ -47,7 +51,7 @@ impl Setups {
 }
 
 /// Hält die Arbeitskopie belegt, bis es verworfen wird.
-struct Running<'a> {
+pub(super) struct Running<'a> {
     setups: &'a Setups,
     path: PathBuf,
     cancel: Arc<AtomicBool>,

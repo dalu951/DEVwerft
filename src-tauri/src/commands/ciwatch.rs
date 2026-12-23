@@ -213,6 +213,12 @@ impl CiWatch {
         report
     }
 
+    /// Der letzte bekannte Stand eines Projekts.
+    pub fn report(&self, project: &Path) -> Option<CiReport> {
+        let reports = self.reports.lock().ok()?;
+        reports.get(project.to_string_lossy().as_ref()).cloned()
+    }
+
     /// Rote CI, die auf den Menschen wartet. Solange repariert wird oder ein
     /// Agent im Projekt arbeitet, ist es noch nicht so weit.
     pub fn waiting(&self, app: &AppHandle) -> Vec<Item> {

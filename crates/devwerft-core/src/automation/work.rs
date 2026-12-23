@@ -1,0 +1,333 @@
+//! Ein Lauf: Der Agent arbeitet, DEVwerft prüft danach selbst nach.
+//!
+//! Wer nur liest, arbeitet im Projektordner. Wer ändern darf, bekommt eine
+//! eigene Arbeitskopie (ADR-0019), damit nichts den Menschen bei der Arbeit
+//! stört. Sie wird nie von selbst zusammengeführt oder übertragen.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use super::brief::follow_up;
+use super::{Cause, CheckNote, Outcome};
+use crate::care::scan_secrets;
+use crate::copies::{Copies, CopyError, SetupRun};
+use crate::flow::{Agent, AgentStep, Check, CheckOutcome, Checker, FlowError, Phase};
+use crate::git::{GitError, Repo};
+
+/// Mehr Bericht wird nicht aufgehoben.
+const REPORT: usize = 20_000;
+/// Name der Suche nach Zugangsdaten in der Liste der Prüfungen.
+pub const SECRET_SCAN: &str = "Secret-Scan";
+
+/// Fragt den Agenten und liefert seinen Bericht.
+fn ask(
+    agent: &mut dyn Agent,
+    prompt: String,
+    read_only: bool,
+    cancel: &AtomicBool,
+) -> Result<String, FlowError> {
+    if cancel.load(Ordering::Relaxed) {
+        return Err(FlowError::Cancelled);
+    }
+    let phase = if read_only {
+        Phase::Plan
+    } else {
+        Phase::Implement
+    };
+    let step = AgentStep {
+        phase,
+        prompt,
+        read_only,
+    };
+    let reply = agent.run(&step, &mut |_, _| {})?;
+    let report = shortened(reply.summary.trim());
+    if reply.success {
+        Ok(report)
+    } else if report.is_empty() {
+        Err(FlowError::Agent("Der Agent hat abgebrochen.".into()))
+    } else {
+        Err(FlowError::Agent(report))
+    }
+}
+
+fn shortened(text: &str) -> String {
+    if text.chars().count() <= REPORT {
+        return text.to_string();
+    }
+    let mut cut: String = text.chars().take(REPORT).collect();
+    cut.push('…');
+    cut
+}
+
+/// Ein Lauf, der nur liest.
+pub fn read(
+    agent: &mut dyn Agent,
+    prompt: String,
+    cancel: &AtomicBool,
+) -> Result<Outcome, FlowError> {
+    Ok(Outcome {
+        report: ask(agent, prompt, true, cancel)?,
+        ..Outcome::default()
+    })
+}
+
+/// Die Arbeitskopie eines Laufs, der ändern darf.
+pub struct Desk<'a> {
+    copies: &'a Copies,
+    repo: &'a Repo,
+    name: String,
+    pub path: PathBuf,
+    /// Was schon vor dem Agenten offen war, z. B. aus der Einrichtung.
+    before: BTreeSet<String>,
+    needs_setup: bool,
+}
+
+impl<'a> Desk<'a> {
+    /// Nach Zeitplan ist die Kopie so ausgestattet, wie es für parallele Agenten
+    /// eingestellt ist (ADR-0076). Nach einem Ereignis schreiben Fremde mit:
+    /// Dann kommen keine Geheimdateien mit und es läuft keine Einrichtung.
+    pub fn open(
+        copies: &'a Copies,
+        repo: &'a Repo,
+        title: &str,
+        agent: &str,
+        cause: Cause,
+    ) -> Result<Self, CopyError> {
+        let equipped = cause == Cause::Schedule;
+        let copy = if equipped {
+            copies.create(repo, title, agent, None)?.copy
+        } else {
+            copies.create_bare(repo, title, agent)?
+        };
+        Ok(Self {
+            copies,
+            repo,
+            name: copy.worktree.name,
+            path: copy.worktree.path,
+            before: BTreeSet::new(),
+            needs_setup: equipped && copy.needs_setup,
+        })
+    }
+
+    /// Richtet die Kopie ein, falls das für das Projekt eingestellt ist. Ohne
+    /// Einrichtung würde der Agent nur Geld verbrauchen, deshalb endet der Lauf
+    /// hier, wenn sie scheitert.
+    pub fn set_up(&self, run: &SetupRun<'_>) -> Result<(), FlowError> {
+        if !self.needs_setup {
+            return Ok(());
+        }
+        let report = self
+            .copies
+            .set_up(self.repo, &self.name, run)
+            .map_err(|err| match err {
+                CopyError::Untrusted(why) => FlowError::Untrusted(why.to_string()),
+                err => FlowError::Workspace(err.to_string()),
+            })?;
+        if report.success {
+            return Ok(());
+        }
+        if report.cancelled {
+            return Err(FlowError::Cancelled);
+        }
+        let command = report.failed.unwrap_or_default();
+        let reason = if report.timed_out {
+            "Die Einrichtung der Arbeitskopie dauerte zu lange"
+        } else {
+            "Die Einrichtung der Arbeitskopie ist gescheitert"
+        };
+        let text = format!("{reason}: {command}\n\n{}", report.output);
+        Err(FlowError::Workspace(text.trim_end().to_string()))
+    }
+
+    /// Eigener Port der Kopie.
+    pub fn port(&self) -> Option<u16> {
+        self.copies.port(&self.path)
+    }
+
+    /// Der Auftrag samt dem, was der Agent über seine Kopie wissen muss.
+    pub fn brief(&self, prompt: String) -> String {
+        match self.copies.note(&self.path) {
+            Some(note) => format!("{prompt}\n\n{note}"),
+            None => prompt,
+        }
+    }
+
+    /// Alles, was jetzt schon anders ist, stammt nicht vom Agenten.
+    pub fn settle(&mut self) -> Result<(), GitError> {
+        self.before = self
+            .repo
+            .worktree(&self.name)?
+            .changes
+            .into_iter()
+            .collect();
+        Ok(())
+    }
+
+    /// Vom Agenten geänderte Dateien, auch wenn er sie gegen die Absprache
+    /// selbst gesichert hat.
+    fn changed(&self) -> Result<Vec<String>, GitError> {
+        let worktree = self.repo.worktree(&self.name)?;
+        let mut files: BTreeSet<String> = worktree
+            .changes
+            .into_iter()
+            .filter(|f| !self.before.contains(f))
+            .collect();
+        if worktree.ahead > 0 {
+            let copy = Repo::open(&self.path)?;
+            for commit in copy.log(worktree.ahead)? {
+                let detail = copy.commit_detail(&commit.id)?;
+                files.extend(detail.files.into_iter().map(|f| f.path));
+            }
+        }
+        Ok(files.into_iter().collect())
+    }
+
+    /// Räumt auf und liefert den Namen der Arbeitskopie, falls darin Arbeit
+    /// steckt. Lässt sich das nicht feststellen, bleibt sie stehen.
+    pub fn close(self) -> (Option<String>, Vec<String>) {
+        match self.changed() {
+            Ok(files) if files.is_empty() => {
+                if let Err(err) = self.copies.remove(self.repo, &self.name, None) {
+                    crate::diagnostics::fault("Leere Arbeitskopie nicht entfernt", err);
+                }
+                (None, files)
+            }
+            Ok(files) => (Some(self.name), files),
+            Err(_) => (Some(self.name), Vec::new()),
+        }
+    }
+}
+
+/// Ein Lauf, der in der Arbeitskopie ändern darf. Prüft danach und lässt einmal
+/// nachbessern. Bleibt etwas rot, steht das im Ergebnis; verworfen wird nichts.
+///
+/// Code aus der Arbeitskopie startet nur bei einem Lauf nach Zeitplan. Nach einem
+/// Ereignis könnte ein fremder Text den Agenten dazu gebracht haben, einen Test
+/// zu schreiben, der Schaden anrichtet.
+pub fn change(
+    agent: &mut dyn Agent,
+    prompt: String,
+    cause: Cause,
+    desk: &Desk<'_>,
+    checker: &dyn Checker,
+    cancel: &AtomicBool,
+) -> Result<Outcome, FlowError> {
+    let changed = || {
+        desk.changed()
+            .map_err(|e| FlowError::Workspace(e.to_string()))
+    };
+    let mut report = ask(agent, prompt, false, cancel)?;
+    let mut files = changed()?;
+    if files.is_empty() {
+        return Ok(Outcome {
+            report,
+            ..Outcome::default()
+        });
+    }
+    let mut verdict = verify(&desk.path, &files, cause, checker, cancel)?;
+    if !verdict.clean() {
+        let failures = crate::flow::failure_report(&verdict.failures);
+        let prompt = follow_up(&failures, &verdict.secrets);
+        match ask(agent, prompt, false, cancel) {
+            Ok(better) => {
+                if !better.is_empty() {
+                    report = better;
+                }
+                files = changed()?;
+                verdict = verify(&desk.path, &files, cause, checker, cancel)?;
+            }
+            Err(FlowError::Cancelled) => return Err(FlowError::Cancelled),
+            // Die Arbeit ist da, nur das Nachbessern ging nicht. Der Bericht
+            // und die roten Prüfungen sagen, wie es steht.
+            Err(err) => report = format!("{report}\n\n{err}"),
+        }
+    }
+    Ok(Outcome {
+        report,
+        files,
+        checks: verdict.notes,
+        ..Outcome::default()
+    })
+}
+
+struct Verdict {
+    notes: Vec<CheckNote>,
+    failures: Vec<crate::flow::CheckResult>,
+    secrets: Vec<String>,
+}
+
+impl Verdict {
+    fn clean(&self) -> bool {
+        self.failures.is_empty() && self.secrets.is_empty()
+    }
+}
+
+fn verify(
+    root: &Path,
+    files: &[String],
+    cause: Cause,
+    checker: &dyn Checker,
+    cancel: &AtomicBool,
+) -> Result<Verdict, FlowError> {
+    let stopped = || {
+        if cancel.load(Ordering::Relaxed) {
+            Err(FlowError::Cancelled)
+        } else {
+            Ok(())
+        }
+    };
+    let secrets: Vec<String> = files
+        .iter()
+        .filter_map(|f| Some((f, fs::read_to_string(root.join(f)).ok()?)))
+        .flat_map(|(f, text)| scan_secrets(f, &text))
+        .map(|s| format!("{}:{} ({})", s.file, s.line, s.rule))
+        .collect();
+    let mut verdict = Verdict {
+        notes: vec![CheckNote {
+            name: SECRET_SCAN.into(),
+            outcome: if secrets.is_empty() {
+                CheckOutcome::Passed
+            } else {
+                CheckOutcome::Failed
+            },
+        }],
+        failures: Vec::new(),
+        secrets,
+    };
+    // Hält ein neues Paket auf, läuft sein Code auch in keiner Prüfung.
+    let gate = checker.gate();
+    stopped()?;
+    let gate = gate?;
+    let held = gate.as_ref().is_some_and(|g| g.failed());
+    let mut results: Vec<_> = gate.into_iter().collect();
+    for check in checker.checks().iter().filter(|_| !held) {
+        if cause != Cause::Schedule || missing_packages(check) {
+            verdict.notes.push(CheckNote {
+                name: check.name.clone(),
+                outcome: CheckOutcome::Unavailable,
+            });
+            continue;
+        }
+        results.push(checker.run(check));
+        stopped()?;
+    }
+    for result in results {
+        verdict.notes.push(CheckNote {
+            name: result.name.clone(),
+            outcome: result.outcome,
+        });
+        if result.failed() {
+            verdict.failures.push(result);
+        }
+    }
+    Ok(verdict)
+}
+
+/// Eine frische Arbeitskopie hat noch keine Pakete von npm. Ohne sie scheitert
+/// jede Prüfung, ohne dass am Code etwas falsch wäre.
+fn missing_packages(check: &Check) -> bool {
+    matches!(check.program.as_str(), "npm" | "pnpm" | "yarn" | "bun")
+        && !check.dir.join("node_modules").exists()
+}

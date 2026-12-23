@@ -186,9 +186,33 @@ impl Copies {
     ) -> Result<Created, CopyError> {
         let root = repo.main_root()?;
         let settings = self.store.settings(&root).unwrap_or_default();
-        let base = self.base_dir(&root, &settings)?;
+        self.create_with(repo, &root, &settings, task, agent, from)
+    }
+
+    /// Eine Arbeitskopie ohne mitgenommene Dateien, für Arbeit, bei der fremde
+    /// Texte im Spiel sind. Die Einrichtung gilt als noch offen.
+    pub fn create_bare(&self, repo: &Repo, task: &str, agent: &str) -> Result<Copy, CopyError> {
+        let root = repo.main_root()?;
+        let settings = CopySettings {
+            carry: Vec::new(),
+            ..self.store.settings(&root).unwrap_or_default()
+        };
+        let created = self.create_with(repo, &root, &settings, task, agent, None)?;
+        Ok(created.copy)
+    }
+
+    fn create_with(
+        &self,
+        repo: &Repo,
+        root: &Path,
+        settings: &CopySettings,
+        task: &str,
+        agent: &str,
+        from: Option<&str>,
+    ) -> Result<Created, CopyError> {
+        let base = self.base_dir(root, settings)?;
         let worktree = repo.add_worktree_from(&base, task, agent, from)?;
-        let prepared = self.prepare(repo, &root, &worktree, &settings);
+        let prepared = self.prepare(repo, root, &worktree, settings);
         if prepared.is_err() {
             // Eine halbe Arbeitskopie nützt niemandem.
             let _ = self.forget(repo, &worktree);
@@ -196,7 +220,7 @@ impl Copies {
         }
         let skipped = prepared?;
         Ok(Created {
-            copy: self.describe(worktree, &settings),
+            copy: self.describe(worktree, settings),
             skipped,
         })
     }

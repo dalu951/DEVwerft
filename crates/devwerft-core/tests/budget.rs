@@ -436,6 +436,7 @@ fn jeder_startweg_ist_bekannt_und_gebremst() {
     assert_eq!(
         agents,
         [
+            "automation.rs",
             "ciwatch.rs",
             "evals.rs",
             "flow.rs",

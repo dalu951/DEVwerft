@@ -1,5 +1,6 @@
 pub mod archive;
 pub mod attachments;
+pub mod automation;
 pub mod autopilot;
 pub mod backup;
 pub mod care;
