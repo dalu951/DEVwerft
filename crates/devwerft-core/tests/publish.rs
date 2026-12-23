@@ -1,4 +1,4 @@
-//! Veröffentlichen (ADR-0043): vorbereiten, Netlify, Gegenprobe. Ohne Netz.
+//! Veröffentlichen (ADR-0044): vorbereiten, Netlify, Gegenprobe. Ohne Netz.
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;

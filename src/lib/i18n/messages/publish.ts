@@ -1,6 +1,6 @@
 import { defineMessages } from "../core";
 
-// Veröffentlichen (ADR-0043). Hier liest, wer noch nie eine Webseite online
+// Veröffentlichen (ADR-0044). Hier liest, wer noch nie eine Webseite online
 // gestellt hat. Keine Fachwörter, wo es ohne geht.
 export default defineMessages({
   de: {

@@ -1,4 +1,4 @@
-//! Fertige Produkte veröffentlichen (ADR-0043). Vorbereiten und Übertragen
+//! Fertige Produkte veröffentlichen (ADR-0044). Vorbereiten und Übertragen
 //! sind zwei Befehle: Online geht nur ein vorbereiteter Stand, den der Mensch
 //! gesehen und mit seiner Kennung bestätigt hat.
 

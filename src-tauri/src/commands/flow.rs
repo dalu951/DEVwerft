@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use devwerft_core::care::SystemDirRunner;
+use devwerft_core::care::{SandboxedDirRunner, SystemDirRunner};
 use devwerft_core::flow::{
     Delivery, Flow, FlowEvent, FlowLimits, FlowRequest, ForgeDelivery, GitWorkspace, HarnessAgent,
     LinkedIssue, Phase, PhaseState, RoadmapTask, SystemChecker, TaskTracker,
@@ -568,7 +568,7 @@ fn run(
     };
     // Ergebnis der Forschung geht als Kontext in jeden Schritt (ADR-0030).
     let goal = request.goal_with_research(&goal);
-    let checker = SystemChecker::new(&root, SystemDirRunner);
+    let checker = SystemChecker::new(&root, SandboxedDirRunner);
     let mut agent = HarnessAgent::new(
         request.harness,
         request.autonomy,

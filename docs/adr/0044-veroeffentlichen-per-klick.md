@@ -1,4 +1,4 @@
-# ADR-0043: Fertiges Produkt per Klick veröffentlichen
+# ADR-0044: Fertiges Produkt per Klick veröffentlichen
 
 - **Status:** angenommen (2026-12-23), ergänzt ADR-0039
 - **Kontext:** „Mein Produkt“ endet bisher auf dem eigenen Rechner. Wer das Ergebnis anderen
@@ -13,6 +13,8 @@
     Änderungen, `.env`-Dateien und Unversioniertes sind darin nicht enthalten. Verlinkungen,
     versteckte Dateien, Projektdateien und Datenbanken werden ausgelassen, gefundene
     Zugangsdaten verhindern die Veröffentlichung.
+    Der Bauschritt läuft abgeschottet (ADR-0043), immer mit den Standardregeln: Ausnahmen des
+    Projekts gelten für die vorübergehende Kopie nicht.
   - **Ziele:**
     1. *Netlify* für den leichten Einstieg: eigenes Konto des Nutzers, dokumentierte
        Schnittstelle, Adresse mit HTTPS ohne eigene Domain.

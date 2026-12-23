@@ -21,10 +21,12 @@ Die erste Version von DEVwerft: Du sagst, was du haben möchtest. DEVwerft plant
 - **Design:** Aussehen der gebauten Software wählen und jederzeit wechseln
 - **Repo-Pflege:** Abhängigkeiten, Sicherheit, Branches, Reviews und Releases, auf Wunsch per Autopilot
 - **Modelle:** eigene Server anbinden, Agenten vergleichen, Verbrauch und Budget im Blick
+- **Schutz deines Rechners:** Agenten arbeiten abgeschottet und sehen nur das Projekt und ihre Werkzeuge, ohne Einrichtung und ohne Docker
 - **Handbuch:** auf Deutsch und Englisch, direkt in der App
 
 ### Bekannte Grenzen
 
 - Die Begleiter-App fürs Handy muss man noch selbst bauen.
+- Unter Windows sind Agenten nur teilweise abgeschottet.
 - Rückfragen während der Arbeit stellt bisher nur Claude Code.
 - Einige Meldungen erscheinen auch in der englischen Oberfläche noch auf Deutsch.

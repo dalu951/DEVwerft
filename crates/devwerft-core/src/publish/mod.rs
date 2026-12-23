@@ -1,4 +1,4 @@
-//! Fertige Produkte veröffentlichen (ADR-0043).
+//! Fertige Produkte veröffentlichen (ADR-0044).
 //!
 //! - [`prepare`] baut aus einem gesicherten Stand die fertigen Dateien und
 //!   prüft sie. Dabei verlässt nichts den Rechner.
