@@ -66,6 +66,8 @@ pub(super) struct Replacement {
     pub args: Vec<String>,
     /// Befehle sind frei, die Abschottung muss sie auffangen.
     pub fenced: bool,
+    /// Claude Code fragt vor jedem Befehl nach (ADR-0026).
+    pub asks: bool,
 }
 
 pub(super) fn replacement(command: &HarnessCommand) -> Option<Replacement> {
@@ -86,7 +88,8 @@ pub(super) fn replacement(command: &HarnessCommand) -> Option<Replacement> {
     if fenced {
         args.insert(at + 2, "--allowedTools=Bash,WebFetch".into());
     }
-    Some(Replacement { args, fenced })
+    let asks = args[2..].iter().any(|a| a == "--permission-prompt-tool");
+    Some(Replacement { args, fenced, asks })
 }
 
 #[cfg(test)]
@@ -111,6 +114,7 @@ mod tests {
             env: env.clone(),
             stdin: None,
             read_only: false,
+            reads: Vec::new(),
         }
     }
 
@@ -126,6 +130,19 @@ mod tests {
         ] {
             assert!(!unchecked(HarnessKind::Claude, &env(url, model)), "{url}");
         }
+    }
+
+    #[test]
+    fn nur_rueckfragen_zaehlen_nicht_die_eingabe_ueber_stdin() {
+        let own = env("http://10.0.0.2:8000", "qwen3-coder");
+        // Bilder kommen auch ohne Rückfragen über stdin (ADR-0065).
+        let mut images = command("--permission-prompt-tool", "auto", &own);
+        images.stdin = Some("{}".into());
+        assert!(!replacement(&images).unwrap().asks);
+        images
+            .args
+            .extend(["--permission-prompt-tool".into(), "stdio".into()]);
+        assert!(replacement(&images).unwrap().asks);
     }
 
     #[test]

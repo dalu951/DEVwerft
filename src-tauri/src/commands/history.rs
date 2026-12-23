@@ -132,7 +132,14 @@ pub async fn history_delete(
         return Err("Die Sitzung läuft noch. Halte sie zuerst an.".into());
     }
     let dir = history_dir(&app)?;
-    blocking(move || HistoryStore::new(&dir).delete(&id)).await
+    blocking(move || {
+        let store = HistoryStore::new(&dir);
+        let set = store.load(&id).ok().and_then(|r| r.attachments);
+        store.delete(&id).map_err(|e| e.to_string())?;
+        super::attachments::forget(&app, set);
+        Ok::<_, String>(())
+    })
+    .await
 }
 
 /// Verbrauch ab `since` (Unix-Sekunden), optional nur für ein Projekt.

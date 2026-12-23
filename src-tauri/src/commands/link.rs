@@ -385,6 +385,7 @@ impl DesktopState for SessionFeed {
                     autonomy: Autonomy::Careful,
                     resume: None,
                     ask: true,
+                    attachments: Default::default(),
                 },
             ),
             RemoteStartKind::Flow => super::flow::start_headless(
@@ -398,6 +399,7 @@ impl DesktopState for SessionFeed {
                     task: None,
                     research: None,
                     issue: None,
+                    attachments: None,
                 },
             ),
         }

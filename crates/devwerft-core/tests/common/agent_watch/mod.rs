@@ -306,6 +306,7 @@ impl Watch {
             autonomy,
             resume,
             ask,
+            attachments: Default::default(),
         };
         let mut env = self.backend(port)?;
         // Claude Code versucht es sonst minutenlang erneut.
@@ -380,6 +381,7 @@ impl Watch {
             model: "test".into(),
             subscription: true,
             check: None,
+            images: None,
         };
         harness_env(self.harness, &profile, "k").map_err(|err| err.to_string())
     }

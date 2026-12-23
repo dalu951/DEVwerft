@@ -15,6 +15,7 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+base64 = "0.23"
 tauri = { version = "2", features = ["tray-icon"] }
 serde.workspace = true
 serde_json.workspace = true
@@ -32,6 +33,11 @@ gethostname = "1.1.0"
 tokio = { version = "1", features = ["sync", "time"] }
 devwerft-link = { path = "../crates/devwerft-link" }
 tauri-plugin-updater = "2"
+
+# Für Bilder aus der Zwischenablage, die WebKitGTK der Seite nicht gibt. Tauri
+# bringt dieselbe Version schon mit.
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
 
 [dev-dependencies]
 tempfile = "3"

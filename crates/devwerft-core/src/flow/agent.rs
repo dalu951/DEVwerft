@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+use crate::attachments::Attached;
 use crate::harness::{
     Autonomy, HarnessKind, SessionEvent, SessionProcess, SessionRequest, Tokens,
     build_command_with, effective_autonomy, own_cost,
@@ -54,6 +55,8 @@ pub struct HarnessAgent {
     /// Ohne jedes Lebenszeichen gilt der Agent nach dieser Zeit als hängen
     /// geblieben.
     pub patience: Duration,
+    /// Bilder und Dateien zum Auftrag (ADR-0065).
+    attachments: Attached,
     session_id: Option<String>,
     spent: Spent,
     meter: Meter,
@@ -148,6 +151,7 @@ impl HarnessAgent {
             cancel,
             env: HarnessEnv::default(),
             patience: SILENCE_LIMIT,
+            attachments: Attached::default(),
             session_id: None,
             spent: Spent::default(),
             meter,
@@ -156,6 +160,13 @@ impl HarnessAgent {
 
     pub fn spent(&self) -> &Spent {
         &self.spent
+    }
+
+    /// Der Agent bekommt die Dateien mit dem ersten Schritt und wird in jedem
+    /// weiteren an sie erinnert.
+    pub fn with_attachments(mut self, attachments: Attached) -> Self {
+        self.attachments = attachments;
+        self
     }
 
     /// Startet den Agenten mit der Umgebung eines Modell-Backends.
@@ -183,6 +194,10 @@ impl Agent for HarnessAgent {
             autonomy,
             resume: self.session_id.clone(),
             ask: false,
+            attachments: Attached {
+                shown: self.session_id.is_some(),
+                ..self.attachments.clone()
+            },
         };
         let command = build_command_with(
             &request,

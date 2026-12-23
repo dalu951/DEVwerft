@@ -1,4 +1,5 @@
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/research (ADR-0030)
+import type { Selection } from "#lib/attachments.svelte";
 import type { HarnessKind } from "#lib/harness";
 import type { LinkedIssue, PhaseState } from "#lib/flow";
 import type { Hidden } from "#lib/foreign";
@@ -13,6 +14,7 @@ export interface ResearchRequest {
   workdir: string;
   goal: string;
   issue: LinkedIssue | null;
+  attachments?: Selection | null;
 }
 
 export interface KnowledgeHit {

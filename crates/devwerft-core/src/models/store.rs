@@ -83,6 +83,7 @@ impl<'a, S: SecretStore> ModelStore<'a, S> {
                 let old = &settings.profiles[index];
                 if old.same_model(&profile) {
                     profile.check = old.check.clone();
+                    profile.images = old.images;
                 }
                 settings.profiles[index] = profile.clone();
             }
@@ -104,6 +105,19 @@ impl<'a, S: SecretStore> ModelStore<'a, S> {
         checked: &ModelProfile,
         check: ModelCheck,
     ) -> Result<bool, ModelError> {
+        self.note(checked, |profile| profile.check = Some(check))
+    }
+
+    /// Wie [`Self::save_check`], für die Frage, ob das Modell Bilder versteht.
+    pub fn save_images(&self, checked: &ModelProfile, images: bool) -> Result<bool, ModelError> {
+        self.note(checked, |profile| profile.images = Some(images))
+    }
+
+    fn note(
+        &self,
+        checked: &ModelProfile,
+        change: impl FnOnce(&mut ModelProfile),
+    ) -> Result<bool, ModelError> {
         let mut settings = self.load()?;
         let Some(profile) = settings
             .profiles
@@ -112,7 +126,7 @@ impl<'a, S: SecretStore> ModelStore<'a, S> {
         else {
             return Ok(false);
         };
-        profile.check = Some(check);
+        change(profile);
         self.write(&settings)?;
         Ok(true)
     }
@@ -171,6 +185,21 @@ impl<'a, S: SecretStore> ModelStore<'a, S> {
         match settings.use_for.get(&harness) {
             Some(id) => harness_env(harness, find(&settings, id)?, "x"),
             None => Ok(HarnessEnv::default()),
+        }
+    }
+
+    /// Ob Bilder beim Modell ankommen, das `harness` gerade nutzt. `None`:
+    /// unbekannt, weil das eigene Modell noch nicht geprüft ist oder der Agent
+    /// mit seiner eigenen Anmeldung selbst eines wählt.
+    pub fn sees_images(&self, harness: HarnessKind) -> Result<Option<bool>, ModelError> {
+        let settings = self.load()?;
+        match settings.use_for.get(&harness) {
+            Some(id) => Ok(find(&settings, id)?.images),
+            None => Ok(match harness {
+                // Die Standardmodelle hinter diesen Anmeldungen verstehen Bilder.
+                HarnessKind::Claude | HarnessKind::Codex | HarnessKind::Gemini => Some(true),
+                HarnessKind::Qwen | HarnessKind::Kimi | HarnessKind::OpenCode => None,
+            }),
         }
     }
 

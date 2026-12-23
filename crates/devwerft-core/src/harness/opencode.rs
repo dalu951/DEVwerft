@@ -13,6 +13,7 @@ use tempfile::NamedTempFile;
 
 use super::command::{Autonomy, HarnessCommand, HarnessKind, SessionRequest, with_workflow};
 use super::shim::Program;
+use crate::attachments::Kind;
 use crate::models::HarnessEnv;
 use crate::sandbox::{self, Job};
 
@@ -90,6 +91,9 @@ pub(super) fn args(
     args.extend(backend.args.iter().cloned());
     if let Some(id) = &req.resume {
         args.extend(["--session".into(), id.clone()]);
+    }
+    for file in req.attachments.fresh(|kind| kind != Kind::Other) {
+        args.extend(["--file".into(), file.display().to_string()]);
     }
     args.extend(["--".into(), with_workflow(task, req.resume.is_some())]);
     args

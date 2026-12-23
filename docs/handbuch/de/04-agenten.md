@@ -42,6 +42,20 @@ OpenCode ändert in „Nur lesen“ und „Vorsichtig“ nichts außerhalb deine
 
 Mit „Rückfragen an mich“ fragt Claude Code nach, statt still abzulehnen, wenn etwas über die Freiheit hinausgeht. Du antwortest in der Sitzung oder auf dem [Handy](09-handy.md). Die anderen Agenten können das noch nicht. Kimi Code arbeitet immer selbstständig und steht deshalb nur hier zur Wahl.
 
+## Bilder und Dateien anhängen
+
+Oft zeigt ein Bild schneller, was du meinst: ein Bildschirmfoto vom Fehler, eine Skizze oder eine Liste als Datei. Bei „Feature bauen“, in der freien Sitzung und in [Mein Produkt](02-mein-produkt.md) hängst du sie so an:
+
+- **Einfügen:** Bildschirmfoto oder Datei kopieren und im Textfeld mit Strg+V einfügen, am Mac mit Cmd+V.
+- **Ziehen:** Dateien aus dem Dateimanager auf das Textfeld ziehen.
+- **Auswählen:** Klicke auf „Datei anhängen“.
+
+Es gehen bis zu 10 Dateien mit je 25 MB. Text, PDF und Bilder verstehen Agenten am besten. Eine Word- oder Excel-Datei speicherst du besser vorher als PDF.
+
+**Nicht jedes Modell kann Bilder sehen.** Dann sagt DEVwerft das vor dem Start. Du kannst trotzdem loslegen, der Agent bekommt aber nur den Dateinamen. Beschreibe in dem Fall, was zu sehen ist. Bei einem eigenen Modell prüft DEVwerft das mit einem Beispielbild.
+
+Anhänge liegen als Kopie im App-Ordner und kommen nicht von selbst in dein Projekt. Soll ein Bild Teil des Projekts werden, schreibe das in den Auftrag. Löschst du den Eintrag im Verlauf, sind auch seine Anhänge weg.
+
 ## Wenn DEVwerft nach deinem Vertrauen fragt
 
 Manche Projekte bringen Dateien mit, die Agenten von selbst laden oder ausführen: Einstellungen mit automatischen Befehlen, MCP-Server, Plugins und Skills. In einem fremden Projekt kann darin Schädliches stecken. Deshalb startet kein Agent, bevor du sie gesehen hast.

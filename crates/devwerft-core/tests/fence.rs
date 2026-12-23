@@ -118,6 +118,7 @@ fn run(world: &World) -> (Vec<SessionEvent>, String) {
         autonomy: Autonomy::Autonomous,
         resume: None,
         ask: false,
+        attachments: Default::default(),
     };
     let command = build_command_with(&request, &own_model(world)).unwrap();
     let (tx, rx) = mpsc::channel();

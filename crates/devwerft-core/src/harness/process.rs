@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -130,7 +130,7 @@ impl SessionProcess {
             _ => match unchecked::replacement(command) {
                 Some(guard) => {
                     fenced = guard.fenced;
-                    if !fenced && command.stdin.is_none() {
+                    if !fenced && !guard.asks {
                         on_event(SessionEvent::Notice {
                             message: "Der Agent bearbeitet nur Dateien: Mit deinem eigenen Modell \
                                       braucht er für Befehle den vollen Schutz, und der ist hier \
@@ -148,7 +148,9 @@ impl SessionProcess {
         let reads: Vec<_> = policies
             .iter()
             .chain(&defaults)
-            .filter_map(|file| file.path().canonicalize().ok())
+            .map(|file| file.path())
+            .chain(command.reads.iter().map(PathBuf::as_path))
+            .filter_map(|path| path.canonicalize().ok())
             .collect();
         let job = Job {
             program: &program.name,
@@ -198,15 +200,18 @@ impl SessionProcess {
             .stderr(Stdio::piped());
         let guesses_cost = env.guesses_cost();
         let (mut child, tree) = sandbox::spawn(&mut command)?;
-        let mut stdin = child.stdin.take();
-        if let (Some(pipe), Some(line)) = (stdin.as_mut(), first_input)
-            && let Err(err) = writeln!(pipe, "{line}").and_then(|_| pipe.flush())
-        {
-            tree.kill();
-            let _ = child.wait();
-            return Err(err);
+        let stdin = Arc::new(Mutex::new(child.stdin.take()));
+        if let Some(line) = first_input.map(str::to_string) {
+            // Eigener Thread: Mit Bildern ist die Zeile viele MB lang, und der
+            // Agent darf schon schreiben, bevor er sie ganz gelesen hat. Endet
+            // er vorher, meldet das der Leser.
+            let pipe = Arc::clone(&stdin);
+            std::thread::spawn(move || {
+                if let Some(pipe) = lock(&pipe).as_mut() {
+                    let _ = writeln!(pipe, "{line}").and_then(|_| pipe.flush());
+                }
+            });
         }
-        let stdin = Arc::new(Mutex::new(stdin));
         let open: Arc<Mutex<HashMap<String, OpenRequest>>> = Arc::default();
         let sink: Sink = Arc::new(Mutex::new(Box::new(on_event)));
         let stdout = child.stdout.take().expect("stdout ist umgeleitet");
