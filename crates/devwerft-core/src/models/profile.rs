@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::check::ModelCheck;
 use super::error::ModelError;
 
 /// Welche API der Endpunkt spricht. Claude Code braucht Anthropic, Qwen Code
@@ -37,6 +38,16 @@ pub struct ModelProfile {
     /// Abo-Zugang (z. B. die DEVwerft-Modelle). Zeigt dann den Verbrauch an.
     #[serde(default)]
     pub subscription: bool,
+    /// Letzte Probe. Verfällt, sobald sich Adresse, API oder Modell ändern.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check: Option<ModelCheck>,
+}
+
+impl ModelProfile {
+    /// Dasselbe Modell am selben Ort, eine Probe gilt also für beide.
+    pub fn same_model(&self, other: &Self) -> bool {
+        (self.api, &self.base_url, &self.model) == (other.api, &other.base_url, &other.model)
+    }
 }
 
 /// Eingaben aus dem Formular, bevor daraus ein Profil wird.
@@ -82,6 +93,7 @@ impl NewProfile {
             base_url,
             model: model.to_string(),
             subscription: self.subscription,
+            check: None,
         })
     }
 }

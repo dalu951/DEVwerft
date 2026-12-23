@@ -84,7 +84,7 @@ Anweisungen. Sie kommen nur über `foreign::clean`, `clean_line` oder `clean_dif
 | `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039) |
 | `learn` | Gelernte Regeln in der `AGENTS.md` eines Projekts |
 | `mcp` | MCP-Server für alle Agenten eintragen |
-| `models` | Eigene Modell-Backends (OpenAI- oder Anthropic-kompatibel) |
+| `models` | Eigene Modell-Backends (OpenAI- oder Anthropic-kompatibel); `check` prüft Kontext, Streaming, Werkzeuge und Tempo und liefert die Werte für jeden Agenten (ADR-0057) |
 | `project` | Projekte anlegen, Startvorlagen, Projektliste, Startseite |
 | `publish` | Fertige Produkte online stellen: sauber bauen, prüfen, Netlify oder eigener Webspace (ADR-0044) |
 | `research` | Forschung vor dem Feature-Ablauf, Ludmanager-Wissen |
@@ -126,7 +126,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `learn` | `learn` | |
 | `link` | Crate `devwerft-link` | Kopplung und Fernsteuerung vom Handy |
 | `mcp` | `mcp` | |
-| `models` | `models` | |
+| `models` | `models` | höchstens eine Probe gleichzeitig |
 | `packages` | `care::packages` | Wartefrist für neue Paketversionen, gemeinsam für alle Projekte |
 | `parallel` | `git::worktree` | Agenten in eigenen Arbeitskopien |
 | `project` | `project::create` | Projekt anlegen, Voraussetzungen |

@@ -1,6 +1,7 @@
 import { formatNumber, t } from "#lib/i18n/index.svelte";
 import { invoke } from "@tauri-apps/api/core";
 import type { HarnessKind } from "#lib/harness";
+import type { ModelCheck } from "#lib/modelCheck";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/models
 export type ApiKind = "openai" | "anthropic";
@@ -12,6 +13,8 @@ export interface ModelProfile {
   base_url: string;
   model: string;
   subscription: boolean;
+  /** Letzte Probe, fehlt vor der ersten. */
+  check?: ModelCheck;
 }
 
 export interface NewProfile {

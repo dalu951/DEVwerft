@@ -22,6 +22,16 @@ Normalerweise nutzt jeder Agent die Anmeldung bei seinem Anbieter. Unter **Model
 2. Trage Adresse und Zugangsschlüssel ein und klicke auf „Verbindung prüfen“.
 3. Wähle unter „Verwendung“, welcher Agent welches Modell nutzt.
 
+4. Klicke unter „Deine Modelle“ auf „Modell prüfen“, bevor du damit arbeitest.
+
+Die Prüfung schickt festen Beispieltext an deinen Server und stellt fest, ob Agenten mit dem Modell arbeiten können:
+
+- **Kontext:** Wie viel Text das Modell wirklich auf einmal liest. Viele Server kürzen zu lange Texte, ohne es zu melden. Empfohlen sind mindestens 64.000 Tokens, unter 32.000 kommen Agenten kaum zurecht.
+- **Werkzeuge:** Ob das Modell Werkzeuge mehrmals hintereinander richtig aufruft.
+- **Antwort in Teilen und Tempo:** Ob der Server laufend antwortet und wie schnell.
+
+Klappt etwas nicht, steht der nächste Schritt daneben, bei Ollama zum Beispiel die passende Einstellung. Reicht der Kontext, stellt DEVwerft ihn zusammen mit dem Zeitlimit für jeden Agenten passend ein. Änderst du Adresse oder Modell, prüfe erneut. Dasselbe gilt, wenn du am Server etwas umstellst.
+
 Nicht jeder Agent kann mit jedem Server sprechen. DEVwerft zeigt, was zusammenpasst. Gemini CLI nutzt nur die eigene Anmeldung.
 
 ## Modelle vergleichen

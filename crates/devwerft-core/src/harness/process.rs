@@ -11,6 +11,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use tempfile::NamedTempFile;
+
 use super::answer::{Answer, AnswerError, control_response};
 use super::command::{HarnessCommand, HarnessKind, without_codex_sandbox};
 use super::opencode;
@@ -25,6 +27,24 @@ const TICK: Duration = Duration::from_millis(50);
 /// So lange darf ein Agent nach seinem Ergebnis noch schweigend weiterlaufen,
 /// etwa für eigene Aufräumarbeiten.
 const AFTER_RESULT: Duration = Duration::from_secs(30);
+
+/// Legt Vorgaben, die der Agent nur aus einer Datei liest, für diesen Lauf ab.
+/// Hat jemand selbst eine solche Datei eingestellt, gilt weiter diese.
+fn with_defaults(mut env: HarnessEnv) -> std::io::Result<(HarnessEnv, Option<NamedTempFile>)> {
+    let Some((name, content)) = env.defaults.take() else {
+        return Ok((env, None));
+    };
+    if std::env::var_os(&name).is_some() {
+        return Ok((env, None));
+    }
+    let mut file = tempfile::Builder::new()
+        .prefix("devwerft-vorgaben-")
+        .suffix(".json")
+        .tempfile()?;
+    file.write_all(content.as_bytes())?;
+    env.put(&name, &file.path().display().to_string());
+    Ok((env, Some(file)))
+}
 
 pub struct SessionProcess {
     control: Arc<Control>,
@@ -105,9 +125,11 @@ impl SessionProcess {
             }
             _ => (command.args.clone(), command.env.clone()),
         };
+        let (env, defaults) = with_defaults(env)?;
         // Aufgelöst, denn unter macOS ist der Ordner für Temporäres ein Verweis.
         let reads: Vec<_> = policies
             .iter()
+            .chain(&defaults)
             .filter_map(|file| file.path().canonicalize().ok())
             .collect();
         let job = Job {
@@ -125,7 +147,7 @@ impl SessionProcess {
             command.stdin.as_deref(),
             move |event| {
                 // Die Datei verschwindet erst mit dem Lauf.
-                let _keep = &policies;
+                let _keep = (&policies, &defaults);
                 on_event(event);
             },
         )

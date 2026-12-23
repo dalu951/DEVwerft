@@ -14,6 +14,10 @@ The reason is shown below the agent. Usually Node.js is missing or older than ve
 - Open the agent once in a terminal and sign in there.
 - Your quota with the provider may be used up. “My product” then continues by itself, sessions you start again later.
 
+## My own model forgets everything or produces nonsense
+
+Usually the server's context is too small. Click “Check model” under **Models**. DEVwerft tells you the right setting.
+
 ## “My product” is stuck
 
 - Give a simple hint under “Do you have a tip?”, for example what is enough or what may be dropped.

@@ -41,6 +41,7 @@ pub fn run() {
         .manage(flow::Flows::default())
         .manage(research::Researches::default())
         .manage(evals::Evals::default())
+        .manage(commands::models::ModelChecks::default())
         .manage(std::sync::Arc::new(link::SessionFeed::new(processes)))
         .manage(link::Link::default())
         .manage(std::sync::Arc::new(projects::Agents::default()))
@@ -243,6 +244,9 @@ pub fn run() {
             models::models_use_for,
             models::models_probe,
             models::models_usage,
+            models::models_check,
+            models::models_check_running,
+            models::models_check_stop,
             evals::evals_tasks,
             evals::evals_history,
             evals::evals_load,

@@ -38,6 +38,7 @@ fn profile(api: ApiKind) -> ModelProfile {
         base_url: "https://models.example.org/v1".into(),
         model: "qwen3-coder".into(),
         subscription: true,
+        check: None,
     }
 }
 
@@ -626,4 +627,78 @@ fn harness_namen_sind_stabil() {
         assert_eq!(serde_json::to_string(&kind).unwrap(), name);
         assert_eq!(serde_json::from_str::<HarnessKind>(name).unwrap(), kind);
     }
+}
+
+// ---------- Werte aus der Probe (ADR-0057) ----------
+
+fn checked(api: ApiKind, context: u32) -> ModelProfile {
+    ModelProfile {
+        check: Some(devwerft_core::models::ModelCheck {
+            checked_at: "2026-12-23T12:00:00Z".into(),
+            server: Default::default(),
+            steps: vec![],
+            context,
+            declared: None,
+            first_ms: 300_000,
+            speed: 40,
+        }),
+        ..profile(api)
+    }
+}
+
+#[test]
+fn geprueftes_modell_gibt_jedem_agenten_seine_werte() {
+    let own = checked(ApiKind::OpenAi, 64_000);
+
+    let claude = harness_env(
+        HarnessKind::Claude,
+        &checked(ApiKind::Anthropic, 64_000),
+        "k",
+    )
+    .unwrap();
+    assert_eq!(claude.get("CLAUDE_CODE_MAX_CONTEXT_TOKENS"), Some("64000"));
+    assert_eq!(claude.get("CLAUDE_CODE_MAX_OUTPUT_TOKENS"), Some("16000"));
+    assert_eq!(claude.get("API_TIMEOUT_MS"), Some("900000"));
+
+    let codex = harness_env(HarnessKind::Codex, &own, "k").unwrap();
+    assert!(has_pair(&codex.args, "-c", "model_context_window=64000"));
+    assert!(
+        codex
+            .args
+            .iter()
+            .any(|a| a.ends_with("wire_api=\"responses\",stream_idle_timeout_ms=900000}"))
+    );
+
+    let kimi = harness_env(HarnessKind::Kimi, &own, "k").unwrap();
+    // Kimi Code hält sonst fast alles frei.
+    assert_eq!(kimi.get("KIMI_MODEL_MAX_CONTEXT_SIZE"), Some("50000"));
+    let large = harness_env(HarnessKind::Kimi, &checked(ApiKind::OpenAi, 128_000), "k").unwrap();
+    assert_eq!(large.get("KIMI_MODEL_MAX_CONTEXT_SIZE"), Some("128000"));
+
+    let opencode = harness_env(HarnessKind::OpenCode, &own, "k").unwrap();
+    let config: serde_json::Value =
+        serde_json::from_str(opencode.get("OPENCODE_CONFIG_CONTENT").unwrap()).unwrap();
+    let provider = &config["provider"]["devwerft"];
+    assert_eq!(
+        provider["models"]["qwen3-coder"]["limit"]["context"],
+        64_000
+    );
+    assert_eq!(provider["options"]["headerTimeout"], 900_000);
+
+    let qwen = harness_env(HarnessKind::Qwen, &own, "k").unwrap();
+    assert_eq!(qwen.get("QWEN_CODE_API_TIMEOUT_MS"), Some("900000"));
+    let (name, content) = qwen.defaults.unwrap();
+    assert_eq!(name, "QWEN_CODE_SYSTEM_DEFAULTS_PATH");
+    assert!(content.contains("\"contextWindowSize\":64000"));
+}
+
+#[test]
+fn zu_kleiner_kontext_wird_nicht_eingestellt() {
+    let env = harness_env(
+        HarnessKind::Claude,
+        &checked(ApiKind::Anthropic, 4_000),
+        "k",
+    )
+    .unwrap();
+    assert_eq!(env.get("CLAUDE_CODE_MAX_CONTEXT_TOKENS"), None);
 }
