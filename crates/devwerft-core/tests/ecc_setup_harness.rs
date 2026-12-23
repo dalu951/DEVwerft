@@ -277,3 +277,46 @@ fn das_paket_wird_nie_im_projektordner_installiert() {
             .contains(&"npm install -g ecc-universal".to_string())
     );
 }
+
+const CLAUDE_PLUGINS: &str = "claude plugin list --json";
+
+#[test]
+fn claude_mit_ecc_plugin_wird_nicht_doppelt_eingerichtet() {
+    let runner = node()
+        .answer("ecc doctor --json", vec![ok(&doctor(&[]))])
+        .answer(
+            CLAUDE_PLUGINS,
+            vec![ok(
+                r#"[{"id":"x@y","enabled":true},{"id":"ecc@ecc","scope":"user","enabled":true}]"#,
+            )],
+        );
+    let setup = Setup::new(&runner);
+    assert_eq!(
+        setup
+            .prepare_harness(HarnessKind::Claude, None, false)
+            .unwrap(),
+        Readiness::Ready
+    );
+    assert!(!runner.calls().iter().any(|c| c.starts_with("ecc install")));
+}
+
+#[test]
+fn abgeschaltetes_oder_fremdes_plugin_ersetzt_die_einrichtung_nicht() {
+    for list in [
+        r#"[{"id":"ecc@ecc","scope":"user","enabled":false}]"#,
+        r#"[{"id":"ecc@ecc","scope":"project","enabled":true}]"#,
+        r#"[{"id":"eccentric@x","scope":"user","enabled":true}]"#,
+        "No plugins installed.",
+    ] {
+        let runner = node()
+            .answer("ecc doctor --json", vec![ok(&doctor(&[]))])
+            .answer(CLAUDE_PLUGINS, vec![ok(list)]);
+        assert!(
+            matches!(
+                Setup::new(&runner).check_harness(HarnessKind::Claude, None),
+                Readiness::NeedsSetup { .. }
+            ),
+            "{list}"
+        );
+    }
+}
