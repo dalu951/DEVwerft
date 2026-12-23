@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use chrono::Local;
+use devwerft_core::diagnostics;
 use devwerft_core::ecc::SystemRunner;
 use devwerft_core::flow::{Agent, AgentStep, HarnessAgent, Phase};
 use devwerft_core::harness::{self, Autonomy, HarnessKind};
@@ -164,7 +165,7 @@ fn start_search(app: &AppHandle, repo: PathBuf, trigger: Trigger, rule: BudgetRu
         let result = search(&app, &repo, trigger, rule);
         let error = result.err();
         if let Some(err) = &error {
-            eprintln!("Ideen-Suche in {}: {err}", repo.display());
+            diagnostics::private_fault("Ideen-Suche fehlgeschlagen", err);
         }
         let _ = update_book(&app, &repo, |book| {
             book.finish_run(trigger, now(), error);
@@ -390,7 +391,7 @@ pub async fn ideas_adopt(app: AppHandle, repo: String, id: String) -> Result<Ado
         let root = PathBuf::from(repo);
         std::thread::spawn(move || {
             if let Err(err) = plan_in(&app, &root, brief) {
-                eprintln!("Einplanen der übernommenen Idee: {err}");
+                diagnostics::private_fault("Einplanen der übernommenen Idee fehlgeschlagen", err);
             }
         });
     }

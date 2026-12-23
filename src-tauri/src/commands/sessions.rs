@@ -3,6 +3,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex;
 
+use devwerft_core::diagnostics;
 use devwerft_core::ecc::{Readiness, Setup, SystemRunner};
 use devwerft_core::harness::{
     Answer, HarnessKind, SessionEvent, SessionProcess, SessionRequest, build_command_with,
@@ -131,7 +132,7 @@ pub async fn session_start(
             }
             record.begin_turn(&request.task, now());
             if let Err(err) = store.save(&record) {
-                eprintln!("Verlauf nicht gespeichert: {err}");
+                diagnostics::fault("Verlauf nicht gespeichert", err);
             }
             let live = Arc::new(Mutex::new(Live {
                 record,
@@ -191,7 +192,7 @@ pub async fn session_start(
                 if (finished || matches!(event, SessionEvent::Started { .. }))
                     && let Err(err) = store.save(&live.record)
                 {
-                    eprintln!("Verlauf nicht gespeichert: {err}");
+                    diagnostics::fault("Verlauf nicht gespeichert", err);
                 }
                 let _ = live.channel.send(event);
             }
@@ -416,7 +417,7 @@ pub fn ensure_ready(
         && let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))
         && let Err(err) = devwerft_core::mcp::ensure_qwen_privacy(Path::new(&home))
     {
-        eprintln!("DEVwerft: Qwen-Datenschutz konnte nicht gesetzt werden: {err}");
+        diagnostics::fault("Qwen-Datenschutz konnte nicht gesetzt werden", err);
     }
     let setup = Setup::new(&SystemRunner);
     match setup.check_harness(harness, Some(workdir)) {

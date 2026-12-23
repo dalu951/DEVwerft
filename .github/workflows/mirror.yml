@@ -1,0 +1,52 @@
+name: Spiegel
+
+# Überträgt main und alle Tags nach git.ludmann.eu/daniel/DEVwerft.
+#
+# - Gearbeitet wird nur auf GitHub, der eigene Server ist die Kopie.
+# - Ohne Force: Liegt dort Arbeit, die hier fehlt, schlägt der Lauf fehl und
+#   überschreibt nichts. Andere Branches dort bleiben unberührt.
+# - Kein Auslöser für Pull Requests, damit fremde Forks das Token nie bekommen.
+# - Secret FORGEJO_MIRROR_TOKEN: Zugangstoken von git.ludmann.eu, nur für dieses
+#   Repo, mit dem Recht write:repository.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+concurrency:
+  group: mirror
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    if: github.repository == 'dalu951/devwerft'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Immer der neueste Stand von main, damit auch verspätete Läufe passen.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+      - name: main und Tags übertragen
+        env:
+          MIRROR_URL: https://git.ludmann.eu/daniel/DEVwerft.git
+          MIRROR_TOKEN: ${{ secrets.FORGEJO_MIRROR_TOKEN }}
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          set -euo pipefail
+          if [ -z "$MIRROR_TOKEN" ]; then
+            echo "::error::Das Secret FORGEJO_MIRROR_TOKEN fehlt."
+            exit 1
+          fi
+          # Git holt das Token aus der Umgebung, es steht in keiner Adresse und keinem Befehl.
+          git -c credential.helper= \
+            -c credential.helper='!f() { echo username=daniel; echo "password=$MIRROR_TOKEN"; }; f' \
+            push "$MIRROR_URL" refs/heads/main:refs/heads/main 'refs/tags/*:refs/tags/*'

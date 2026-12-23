@@ -28,7 +28,7 @@
 
     | Agent | Nur lesen | Vorsichtig | Selbstständig |
     |---|---|---|---|
-    | Codex | Sandbox `read-only` | Sandbox `workspace-write`, keine Rückfragen | `workspace-write` + `--approve-for-me` |
+    | Codex | Sandbox `read-only` | Sandbox `workspace-write`, keine Rückfragen | wie Vorsichtig (Nachtrag) |
     | OpenCode | Agent `plan`, Bearbeiten und Befehle verboten | Bearbeiten ja, Befehle nein | `--auto` |
     | Gemini CLI | `plan` | `auto_edit` | `yolo` |
     | Kimi Code | – | – | immer (der Hintergrundmodus kennt keine Stufen) |
@@ -53,3 +53,13 @@
   Test-Modell. Ändern die CLIs ihr Format, fallen die Tests mit neuen Mitschnitten auf.
   Selbst gehostete Server ohne Responses-API funktionieren mit Codex nicht; Qwen Code, Kimi
   Code und OpenCode bleiben dort die Wahl.
+- **Nachtrag (2026-12-23), Codex „Selbstständig“:** Ursprünglich lief diese Stufe mit
+  `--sandbox workspace-write --approve-for-me`. Codex lehnt diese Kombination ab (nachgestellt mit
+  0.150 bis 0.180), ältere Versionen (bis mindestens 0.145) kennen die Option gar nicht.
+  `--approve-for-me` allein startet, führt aber Befehle, die der automatische Prüfer freigibt, ohne
+  Sandbox aus: Im Versuch mit 0.180 entstand so eine Datei außerhalb des Projekts. Deshalb nutzt
+  „Selbstständig“ `workspace-write` mit `approval_policy="never"`. Codex arbeitet ohne Rückfragen im
+  Projekt, und Wünsche nach mehr Rechten lehnt es ab, auch in fortgesetzten Sitzungen. Geprüft mit
+  0.100, 0.130, 0.145, 0.150, 0.170, 0.179 und 0.180. Preis: Bei Codex sind „Vorsichtig“ und
+  „Selbstständig“ gleich, und solange seine eigene Sandbox läuft, haben seine Befehle kein Netz
+  (etwa für `npm install`).

@@ -38,7 +38,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 
-  # Anhalten und Zeitlimit hängen am Betriebssystem (ADR-0050).
+  # Anhalten, Zeitlimit und Absturzfänger hängen am Betriebssystem (ADR-0050, ADR-0055).
   stopping-windows:
     runs-on: windows-latest
     timeout-minutes: 30
@@ -51,7 +51,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - run: cargo test -p devwerft-core --test stopping
+      - run: cargo test -p devwerft-core --test stopping --test diagnostics
 
   frontend:
     runs-on: ubuntu-latest

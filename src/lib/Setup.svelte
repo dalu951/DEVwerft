@@ -6,6 +6,7 @@
   import { LOCALES, i18n, t } from "#lib/i18n/index.svelte";
   import CheckLimitCard from "#lib/components/CheckLimitCard.svelte";
   import ProtectionCard from "#lib/components/ProtectionCard.svelte";
+  import { crashReport } from "#lib/crashReport.svelte";
   import { onboarding } from "#lib/onboarding.svelte";
   import { theme, type ThemeMode } from "#lib/theme.svelte";
   import { prefs, type DefaultAutonomy } from "#lib/prefs.svelte";
@@ -229,6 +230,14 @@
 <section class="ui-card option privacy">
   <strong>{t("setup.privacyTitle")}</strong>
   <p class="ui-muted small" style="margin: 6px 0 0; line-height: 1.5">{t("setup.privacyText")}</p>
+</section>
+
+<section class="ui-card option language">
+  <div>
+    <strong>{t("diagnostics.title")}</strong>
+    <span class="ui-muted small block">{t("diagnostics.hint")}</span>
+  </div>
+  <button class="ui-btn" onclick={() => crashReport.show().catch((err) => (error = String(err)))}>{t("diagnostics.show")}</button>
 </section>
 
 <details>

@@ -21,6 +21,9 @@
     `GET …/devwerft/usage` anbieten (siehe `docs/abo-gateway.md`), dann zeigt Devwerft den Verbrauch.
   - Die Abo-Adresse kann beim Bauen über `VITE_DEVWERFT_ABO_URL` vorbelegt werden. Im Code
     steht keine feste Adresse.
+  - **Nachtrag 23.12.2026:** Das Abo ist ausgeblendet, bis die rechtlichen Fragen geklärt sind.
+    Die Auswahl „DEVwerft-Abo“ erscheint nur, wenn diese Variable beim Bauen gesetzt ist, oder
+    beim Bearbeiten eines vorhandenen Abo-Profils. Solche Profile funktionieren weiter.
 - **Folgen:** Jeder kompatible Server funktioniert (vLLM, llama.cpp, Ollama, LM Studio, LiteLLM,
   eigene Gateways). Der Abo-Server selbst ist nicht Teil dieses Repos. Qwen Codes
   Nutzungsstatistik lässt sich nur in `~/.qwen/settings.json` abschalten
