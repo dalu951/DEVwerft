@@ -1,6 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { HOOKS_KEY, hooksConsent, type HarnessInfo, type HarnessKind, type Readiness } from "#lib/harness";
+  import { HOOKS_KEY, hooksConsent, versionLabel, type HarnessInfo, type HarnessKind, type Readiness } from "#lib/harness";
   import { LOCALES, i18n, t, type MessageKey } from "#lib/i18n/index.svelte";
   import { STEPS, onboarding } from "#lib/onboarding.svelte";
   import { prefs } from "#lib/prefs.svelte";
@@ -172,7 +172,7 @@
             <div class="row">
               <div class="info">
                 <span class="name">{h.label}</span>
-                {#if h.version}<span class="ui-muted small">{h.version}</span>{/if}
+                <span class="ui-muted small">{versionLabel(h)}</span>
               </div>
               <span class="ui-badge {b.tone}">{t(b.key)}</span>
             </div>

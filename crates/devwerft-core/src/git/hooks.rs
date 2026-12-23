@@ -3,7 +3,6 @@
 //! Hooks nur abgeschottet (ADR-0043, ADR-0045), während Git selbst sie nie startet.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::Duration;
 
 use super::error::GitError;
@@ -113,7 +112,7 @@ impl Repo {
     fn hooks_dir(&self, root: &Path) -> PathBuf {
         let asked = self.has_git().then(|| {
             // Ohne die eigene Abschaltung fragen, sonst käme immer `/dev/null`.
-            let out = Command::new("git")
+            let out = crate::process::command("git")
                 .current_dir(root)
                 .args(["rev-parse", "--git-path", "hooks"])
                 .output()

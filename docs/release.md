@@ -20,8 +20,11 @@ nicht signiert ist und ob die Version Updates selbst findet.
 
 1. In `CHANGELOG.md` „in Vorbereitung“ durch das Datum ersetzen. Der Abschnitt wird zum Text der
    Release-Seite.
-2. Bei Änderungen an Workflow oder Paketen: Probelauf mit `dry_run`, Pakete einmal starten.
-3. Nach dem Tag Neues nur noch in den nächsten Abschnitt schreiben, auch bei älteren Branches.
+2. Geprüfte Agentenversionen auffrischen: `node scripts/agent-watch.mjs --add` (Linux oder macOS,
+   Node.js ab 24) und `checked-versions.json` einchecken. Offene Issues mit dem Label
+   `agentenversion` vorher beheben.
+3. Bei Änderungen an Workflow oder Paketen: Probelauf mit `dry_run`, Pakete einmal starten.
+4. Nach dem Tag Neues nur noch in den nächsten Abschnitt schreiben, auch bei älteren Branches.
 
 Fehlen Secrets, wird trotzdem gebaut, nur unsigniert bzw. ohne Updater. Die Zusammenfassung des
 Laufs zeigt je Plattform, was signiert wurde. Findet GitHub keinen macOS-Rechner, genügt es, die
