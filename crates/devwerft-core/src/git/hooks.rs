@@ -112,7 +112,7 @@ impl Repo {
     /// Ordner der Hooks, auch mit `core.hooksPath` (z. B. Husky).
     fn hooks_dir(&self, root: &Path) -> PathBuf {
         let asked = self.has_git().then(|| {
-            // Ohne die eigene Abschaltung fragen, sonst käme immer `/dev/null`.
+            // Ohne die eigene Abschaltung fragen, sonst käme immer der leere Ordner.
             let out = crate::process::command("git")
                 .current_dir(root)
                 .args(["rev-parse", "--git-path", "hooks"])
@@ -130,8 +130,9 @@ impl Repo {
     }
 }
 
+/// Ohne `\\?\`: Der Pfad geht an eine Shell.
 fn real(path: &Path) -> PathBuf {
-    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+    dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 fn is_executable(file: &Path) -> bool {

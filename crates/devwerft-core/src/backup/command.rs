@@ -43,10 +43,6 @@ pub(crate) fn git(dir: &Path, git_dir: Option<&Path>, auth: Option<&GitAuth>) ->
     }
     cmd.env("LC_ALL", "C").args([
         "-c",
-        "core.hooksPath=/dev/null",
-        "-c",
-        "core.fsmonitor=false",
-        "-c",
         "gc.autoDetach=false",
         "-c",
         "maintenance.autoDetach=false",

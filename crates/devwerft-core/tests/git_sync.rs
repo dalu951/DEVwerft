@@ -9,6 +9,10 @@ use std::process::Command;
 use devwerft_core::git::{Operation, PullMode, Repo, Segment, SyncOutcome};
 use tempfile::TempDir;
 
+#[path = "common/lines.rs"]
+mod lines;
+use lines::text;
+
 fn git(dir: &Path, args: &[&str]) {
     let out = Command::new("git")
         .current_dir(dir)
@@ -152,6 +156,7 @@ fn pull_ohne_upstream_erklaert_sich() {
 #[test]
 fn merge_konflikt_loesen_und_abschliessen() {
     let s = aufbau();
+    git(&s.a, &["config", "core.autocrlf", "false"]);
     commit(&s.b, "text.txt", "eins\nB\ndrei\n", "b ändert zwei");
     git(&s.b, &["push"]);
     commit(&s.a, "text.txt", "eins\nA\ndrei\n", "a ändert zwei");
@@ -198,10 +203,37 @@ fn merge_konflikt_loesen_und_abschliessen() {
     let stand = repo.sync_state().unwrap();
     assert_eq!(stand.operation, Operation::None);
     assert_eq!((stand.ahead, stand.behind), (2, 0));
-    assert_eq!(
-        fs::read_to_string(s.a.join("text.txt")).unwrap(),
-        "eins\nA und B\ndrei\n"
+    assert_eq!(text(s.a.join("text.txt")), "eins\nA und B\ndrei\n");
+}
+
+/// So richtet Git für Windows sich üblicherweise ein.
+#[test]
+fn konflikt_mit_windows_zeilenenden_loesen() {
+    let s = aufbau();
+    git(&s.a, &["config", "core.autocrlf", "true"]);
+    commit(&s.b, "text.txt", "eins\nB\ndrei\n", "b ändert zwei");
+    git(&s.b, &["push"]);
+    commit(&s.a, "text.txt", "eins\r\nA\r\ndrei\r\n", "a ändert zwei");
+
+    let repo = Repo::open(&s.a).unwrap();
+    repo.pull(PullMode::Merge, None).unwrap();
+    let datei = repo.conflict_file("text.txt").unwrap();
+    assert_eq!(datei.segments.len(), 3, "{:?}", datei.segments);
+    assert!(
+        matches!(&datei.segments[1], Segment::Conflict { ours, .. } if ours == "A\r\n"),
+        "{:?}",
+        datei.segments
     );
+    repo.resolve_conflict("text.txt", Some("eins\r\nA und B\r\ndrei\r\n"))
+        .unwrap();
+    repo.continue_operation().unwrap();
+    assert!(repo.status().unwrap().is_empty());
+    let raw = Command::new("git")
+        .current_dir(&s.a)
+        .args(["cat-file", "blob", "HEAD:text.txt"])
+        .output()
+        .unwrap();
+    assert_eq!(raw.stdout, b"eins\nA und B\ndrei\n");
 }
 
 #[test]
@@ -264,10 +296,7 @@ fn abbrechen_stellt_alten_stand_her() {
     let stand = repo.sync_state().unwrap();
     assert_eq!(stand.operation, Operation::None);
     assert!(stand.conflicts.is_empty());
-    assert_eq!(
-        fs::read_to_string(s.a.join("text.txt")).unwrap(),
-        "eins\nA\ndrei\n"
-    );
+    assert_eq!(text(s.a.join("text.txt")), "eins\nA\ndrei\n");
 }
 
 #[test]

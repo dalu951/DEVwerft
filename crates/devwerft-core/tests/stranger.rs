@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::path::Path;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -284,6 +283,24 @@ fn serve(answer: impl Fn(&str, bool) -> String + Send + 'static) -> String {
                 }
                 text.push_str(&String::from_utf8_lossy(&buffer[..n]));
             }
+            // Auch den Inhalt lesen: Bleibt etwas ungelesen, bricht Windows die
+            // Verbindung ab, bevor die Antwort ankommt.
+            while let Some((head, body)) = text.split_once("\r\n\r\n") {
+                let length = head
+                    .lines()
+                    .filter_map(|l| l.split_once(':'))
+                    .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+                    .and_then(|(_, n)| n.trim().parse().ok())
+                    .unwrap_or(0);
+                if body.len() >= length {
+                    break;
+                }
+                let n = stream.read(&mut buffer).unwrap_or(0);
+                if n == 0 {
+                    break;
+                }
+                text.push_str(&String::from_utf8_lossy(&buffer[..n]));
+            }
             let line = text.lines().next().unwrap_or_default();
             let request = line.rsplit_once(' ').map_or("", |(r, _)| r);
             let inside = text.to_lowercase().contains("cookie: sid=1");
@@ -378,7 +395,7 @@ fn verlinkte_dateien_werden_nicht_gelesen() {
     let dir = tempfile::tempdir().unwrap();
     std::os::unix::fs::symlink(outside.path(), dir.path().join("a.sql")).unwrap();
     let site = [("app.js", page("https://abc.supabase.co"))];
-    let report = survey(Path::new(dir.path()), &["a.sql"], &site, false).report;
+    let report = survey(dir.path(), &["a.sql"], &site, false).report;
     assert_eq!(
         report.doubts,
         [Doubt::Table {
