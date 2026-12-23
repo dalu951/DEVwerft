@@ -1,7 +1,7 @@
 <script lang="ts">
   import Dialog from "#lib/components/Dialog.svelte";
   import { backup, badge, mirrorHealth, type Mirror, type ProjectState } from "#lib/backup";
-  import { forge, kindName, type Account, type ForgeKind, type ForgeRepo } from "#lib/forge";
+  import { forge, MAX_LIST_LIMIT, kindName, type Account, type ForgeKind, type ForgeRepo } from "#lib/forge";
   import { relativeTime } from "#lib/git";
   import { t } from "#lib/i18n/index.svelte";
 
@@ -70,8 +70,8 @@
   async function loadRepos() {
     const id = accountId;
     try {
-      const list = await forge.repos(id);
-      if (id === accountId) repos = list;
+      const list = await forge.repos(id, MAX_LIST_LIMIT);
+      if (id === accountId) repos = list.items;
     } catch (err) {
       error = String(err);
     }

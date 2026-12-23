@@ -15,7 +15,10 @@ const MAX_ACCOUNTS = 20;
 
 const fingerprint = (token) => createHash("sha256").update(token).digest("hex");
 
-/** Zählt Versuche je Schlüssel und bremst, wer zu viele macht. */
+/**
+ * Zählt Versuche je Schlüssel und bremst, wer zu viele macht. Gezählt wird vor der langsamen
+ * Prüfung, sonst kämen viele gleichzeitige Versuche an der Bremse vorbei.
+ */
 function brake(max) {
   const seen = new Map();
   return {
@@ -89,8 +92,8 @@ export function createAccounts(db, { publicUrl }) {
   async function confirm(user, password) {
     const known = byId.get(user.id);
     accounts.check(user.email);
+    accounts.count(user.email);
     if (!known || typeof password !== "string" || !(await checkPassword(password, known.password_hash))) {
-      accounts.count(user.email);
       throw new Problem(403, "Das Passwort stimmt nicht.");
     }
     accounts.forget(user.email);
@@ -123,13 +126,11 @@ export function createAccounts(db, { publicUrl }) {
       const from = sender(context.request);
       logins.check(from);
       accounts.check(email);
+      logins.count(from);
+      accounts.count(email);
       const user = byEmail.get(email);
       const right = await checkPassword(password, user?.password_hash ?? (await nobody));
-      if (!user || !right) {
-        logins.count(from);
-        accounts.count(email);
-        throw new Problem(401, "E-Mail-Adresse oder Passwort stimmt nicht.");
-      }
+      if (!user || !right) throw new Problem(401, "E-Mail-Adresse oder Passwort stimmt nicht.");
       logins.forget(from);
       accounts.forget(email);
       return signIn(context, user);

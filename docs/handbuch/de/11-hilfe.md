@@ -31,6 +31,10 @@ Meist ist der Kontext des Servers zu klein. Klicke unter **Modelle** auf „Mode
 
 DEVwerft braucht einen Schlüsselbund-Dienst, zum Beispiel GNOME-Schlüsselbund oder KWallet. Installiere und entsperre ihn, dann versuche es erneut.
 
+## Der Git-Dienst begrenzt die Anfragen
+
+Git-Dienste erlauben nur eine bestimmte Zahl von Anfragen je Stunde. Warte bis zur genannten Uhrzeit, so lange fragt DEVwerft dort auch im Hintergrund nicht mehr nach. Kommt die Meldung oft, nutzt vielleicht ein anderes Programm dasselbe Konto.
+
 ## DEVwerft ist nach dem Schließen noch da
 
 Das ist Absicht, solange es ein Produkt baut oder pflegt oder der Autopilot an ist. Beenden kannst du es über das Symbol im Infobereich.

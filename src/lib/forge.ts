@@ -58,7 +58,20 @@ export interface PullRequestDetail {
   body: string;
   mergeable: boolean | null;
   comments: PrComment[];
+  /** Es gibt mehr Kommentare, als geladen wurden. */
+  comments_truncated: boolean;
 }
+
+/** Eine Liste vom Dienst. `truncated`: Dort gibt es noch mehr Einträge. */
+export interface Listing<T> {
+  items: T[];
+  truncated: boolean;
+}
+
+/** So viele Einträge kommen auf einmal dazu (LIST_LIMIT im Kern). */
+export const LIST_STEP = 1000;
+/** Mehr lädt der Kern nie (MAX_LIST_LIMIT). */
+export const MAX_LIST_LIMIT = 10_000;
 
 export interface Issue {
   number: number;
@@ -83,6 +96,21 @@ export function filterRepos(repos: ForgeRepo[], query: string, visibility: RepoV
     if (!q) return true;
     return r.full_name.toLowerCase().includes(q) || (r.description ?? "").toLowerCase().includes(q);
   });
+}
+
+/** Alle Wörter der Suche müssen vorkommen. „#12“ sucht genau diese Nummer. */
+function matches(query: string, number: number, fields: string[]): boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const text = fields.join("\n").toLowerCase();
+  return words.every((w) => (/^#\d+$/.test(w) ? w === `#${number}` : text.includes(w) || String(number) === w));
+}
+
+export function filterPulls(pulls: PullRequest[], query: string): PullRequest[] {
+  return pulls.filter((p) => matches(query, p.number, [p.title, p.author, p.head, p.base]));
+}
+
+export function filterIssues(issues: Issue[], query: string): Issue[] {
+  return issues.filter((i) => matches(query, i.number, [i.title, i.author, ...i.labels]));
 }
 
 export function repoDirName(fullName: string): string {
@@ -208,9 +236,9 @@ export const forge = {
   addAccount: (kind: ForgeKind, baseUrl: string | null, username: string | null, token: string) =>
     invoke<{ account: Account; user: ForgeUser }>("forge_add_account", { kind, baseUrl, username, token }),
   removeAccount: (id: string) => invoke<void>("forge_remove_account", { id }),
-  repos: (accountId: string) => invoke<ForgeRepo[]>("forge_repos", { accountId }),
-  pullRequests: (accountId: string, repo: string, state: PrState = "open") =>
-    invoke<PullRequest[]>("forge_pull_requests", { accountId, repo, state }),
+  repos: (accountId: string, limit = LIST_STEP) => invoke<Listing<ForgeRepo>>("forge_repos", { accountId, limit }),
+  pullRequests: (accountId: string, repo: string, state: PrState = "open", limit = LIST_STEP) =>
+    invoke<Listing<PullRequest>>("forge_pull_requests", { accountId, repo, state, limit }),
   createPullRequest: (accountId: string, repo: string, pr: NewPullRequest) =>
     invoke<PullRequest>("forge_create_pull_request", { accountId, repo, pr }),
   prDetail: (accountId: string, repo: string, number: number) =>
@@ -219,8 +247,8 @@ export const forge = {
     invoke<void>("forge_pr_comment", { accountId, repo, number, body }),
   prMerge: (accountId: string, repo: string, number: number, method: MergeMethod) =>
     invoke<void>("forge_pr_merge", { accountId, repo, number, method }),
-  issues: (accountId: string, repo: string) =>
-    invoke<Issue[]>("forge_issues", { accountId, repo }),
+  issues: (accountId: string, repo: string, limit = LIST_STEP) =>
+    invoke<Listing<Issue>>("forge_issues", { accountId, repo, limit }),
   createIssue: (accountId: string, repo: string, title: string, body: string, labels: string[]) =>
     invoke<Issue>("forge_create_issue", { accountId, repo, title, body, labels }),
   cloneRepo: (accountId: string, cloneUrl: string, destination: string, registerProject: boolean) =>

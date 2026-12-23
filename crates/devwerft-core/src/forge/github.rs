@@ -1,20 +1,22 @@
 //! GitHub (inkl. Enterprise) und Gitea/Forgejo. Beide APIs sind für die
 //! genutzten Endpunkte fast gleich, Unterschiede stecken in `Dialect`.
 
+use std::hash::Hash;
+
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 
 use super::ci::{CiCheck, CiState, checked_sha, log_id};
 use super::client::{Forge, checked_repo};
 use super::error::ForgeError;
 use super::http::HttpClient;
+use super::paging::LIST_LIMIT;
 use super::rest::Rest;
 use super::types::{
-    ForgeRepo, ForgeUser, InlineComment, Issue, MergeMethod, NewIssue, NewPullRequest, NewRelease,
-    PrComment, PrState, PullRequest, PullRequestDetail,
+    ForgeRepo, ForgeUser, InlineComment, Issue, Listing, MergeMethod, NewIssue, NewPullRequest,
+    NewRelease, PrComment, PrState, PullRequest, PullRequestDetail,
 };
-
-const PAGE_SIZE: u32 = 50;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Dialect {
@@ -27,6 +29,14 @@ impl Dialect {
         match self {
             Dialect::GitHub => "per_page",
             Dialect::Gitea => "limit",
+        }
+    }
+
+    /// Größte erlaubte Seite. Gitea kürzt in der Voreinstellung auf 50.
+    fn page_size(self) -> usize {
+        match self {
+            Dialect::GitHub => 100,
+            Dialect::Gitea => 50,
         }
     }
 }
@@ -58,15 +68,17 @@ impl<H: HttpClient> Forge for GitHubLike<'_, H> {
         })
     }
 
-    fn list_repos(&self) -> Result<Vec<ForgeRepo>, ForgeError> {
+    fn load_repos(&self, limit: usize) -> Result<Listing<ForgeRepo>, ForgeError> {
         let sort = match self.dialect {
-            Dialect::GitHub => "&sort=updated",
+            Dialect::GitHub => "sort=updated&",
             Dialect::Gitea => "",
         };
-        self.rest.get(&format!(
-            "/user/repos?{}={PAGE_SIZE}{sort}",
-            self.dialect.page_param()
-        ))
+        self.pages(
+            &format!("/user/repos?{sort}"),
+            "",
+            limit,
+            |r: &ForgeRepo| r.full_name.clone(),
+        )
     }
 
     fn create_repo(&self, name: &str) -> Result<ForgeRepo, ForgeError> {
@@ -76,19 +88,16 @@ impl<H: HttpClient> Forge for GitHubLike<'_, H> {
         )
     }
 
-    fn list_pull_requests(
+    fn load_pull_requests(
         &self,
         repo: &str,
         state: PrState,
-    ) -> Result<Vec<PullRequest>, ForgeError> {
+        limit: usize,
+    ) -> Result<Listing<PullRequest>, ForgeError> {
         let repo = checked_repo(repo)?;
-        let path = format!(
-            "/repos/{repo}/pulls?state={}&{}={PAGE_SIZE}",
-            state.as_str(),
-            self.dialect.page_param()
-        );
-        let raw: Vec<RawPull> = self.rest.get(&path)?;
-        Ok(raw.into_iter().map(RawPull::into_pull).collect())
+        let path = format!("/repos/{repo}/pulls?state={}&", state.as_str());
+        let raw = self.pages(&path, "", limit, |p: &RawPull| p.number)?;
+        Ok(raw.map(RawPull::into_pull))
     }
 
     fn create_pull_request(
@@ -101,20 +110,16 @@ impl<H: HttpClient> Forge for GitHubLike<'_, H> {
         Ok(raw.into_pull())
     }
 
-    fn list_open_issues(&self, repo: &str) -> Result<Vec<Issue>, ForgeError> {
+    fn load_open_issues(&self, repo: &str, limit: usize) -> Result<Listing<Issue>, ForgeError> {
         let repo = checked_repo(repo)?;
         // Der Issues-Endpunkt liefert bei beiden Diensten auch Pull Requests.
         let sort = match self.dialect {
-            Dialect::GitHub => "&sort=updated&direction=asc",
+            Dialect::GitHub => "sort=updated&direction=asc&",
             Dialect::Gitea => "",
         };
-        let raw: Vec<RawIssue> = self.rest.get(&format!(
-            "/repos/{repo}/issues?state=open&{}=100{sort}",
-            self.dialect.page_param()
-        ))?;
-        let mut list: Vec<Issue> = raw.into_iter().map(RawIssue::into_issue).collect();
-        list.sort_by(|a, b| a.updated_at.cmp(&b.updated_at));
-        Ok(list)
+        let path = format!("/repos/{repo}/issues?state=open&{sort}");
+        let raw = self.pages(&path, "", limit, |i: &RawIssue| i.number)?;
+        Ok(raw.map(RawIssue::into_issue).oldest_first())
     }
 
     fn add_labels(
@@ -225,13 +230,15 @@ impl<H: HttpClient> Forge for GitHubLike<'_, H> {
         let repo = checked_repo(repo)?;
         let sha = checked_sha(sha)?;
         // Klassische Statusmeldungen (beide Dienste, bei Gitea auch Actions).
-        let combined: Value = self
-            .rest
-            .get(&format!("/repos/{repo}/commits/{sha}/status"))?;
-        let mut checks: Vec<CiCheck> = combined["statuses"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        let statuses = self.pages(
+            &format!("/repos/{repo}/commits/{sha}/status?"),
+            "statuses",
+            LIST_LIMIT,
+            Value::to_string,
+        )?;
+        let mut checks: Vec<CiCheck> = statuses
+            .items
+            .iter()
             .filter_map(|s| {
                 let word = s["state"].as_str().or(s["status"].as_str()).unwrap_or("");
                 CiCheck::new(
@@ -246,32 +253,29 @@ impl<H: HttpClient> Forge for GitHubLike<'_, H> {
             // GitHub Actions melden sich nur als Check-Runs. Bei Actions ist die
             // ID des Check-Runs zugleich die des Jobs, dessen Protokoll es gibt.
             Dialect::GitHub => {
-                let runs: Value = self.rest.get(&format!(
-                    "/repos/{repo}/commits/{sha}/check-runs?per_page=100"
-                ))?;
-                checks.extend(
-                    runs["check_runs"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|r| {
-                            let word = match r["status"].as_str() {
-                                Some("completed") => r["conclusion"].as_str().unwrap_or("neutral"),
-                                other => other.unwrap_or("pending"),
-                            };
-                            let log = (r.pointer("/app/slug").and_then(Value::as_str)
-                                == Some("github-actions"))
-                            .then(|| r["id"].as_u64())
-                            .flatten()
-                            .map(|id| format!("job:{id}"));
-                            CiCheck::new(
-                                r["name"].as_str().unwrap_or_default(),
-                                word,
-                                r["html_url"].as_str(),
-                                log,
-                            )
-                        }),
-                );
+                let runs = self.pages(
+                    &format!("/repos/{repo}/commits/{sha}/check-runs?"),
+                    "check_runs",
+                    LIST_LIMIT,
+                    Value::to_string,
+                )?;
+                checks.extend(runs.items.iter().filter_map(|r| {
+                    let word = match r["status"].as_str() {
+                        Some("completed") => r["conclusion"].as_str().unwrap_or("neutral"),
+                        other => other.unwrap_or("pending"),
+                    };
+                    let log = (r.pointer("/app/slug").and_then(Value::as_str)
+                        == Some("github-actions"))
+                    .then(|| r["id"].as_u64())
+                    .flatten()
+                    .map(|id| format!("job:{id}"));
+                    CiCheck::new(
+                        r["name"].as_str().unwrap_or_default(),
+                        word,
+                        r["html_url"].as_str(),
+                        log,
+                    )
+                }));
             }
             // Gitea Actions: Jobs zum Commit suchen, damit ihr Protokoll
             // geladen werden kann. Ältere Versionen ohne diese API bleiben
@@ -305,10 +309,15 @@ impl<H: HttpClient> Forge for GitHubLike<'_, H> {
     ) -> Result<PullRequestDetail, ForgeError> {
         let repo = checked_repo(repo)?;
         let raw: RawPull = self.rest.get(&format!("/repos/{repo}/pulls/{number}"))?;
-        let raw_comments: Vec<Value> = self
-            .rest
-            .get(&format!("/repos/{repo}/issues/{number}/comments"))?;
+        let raw_comments = self.pages(
+            &format!("/repos/{repo}/issues/{number}/comments?"),
+            "",
+            LIST_LIMIT,
+            |c: &Value| c["id"].to_string(),
+        )?;
+        let comments_truncated = raw_comments.truncated;
         let comments = raw_comments
+            .items
             .into_iter()
             .map(|c| PrComment {
                 id: c["id"]
@@ -332,6 +341,7 @@ impl<H: HttpClient> Forge for GitHubLike<'_, H> {
             body,
             mergeable,
             comments,
+            comments_truncated,
         })
     }
 
@@ -374,6 +384,19 @@ impl<H: HttpClient> Forge for GitHubLike<'_, H> {
 }
 
 impl<H: HttpClient> GitHubLike<'_, H> {
+    /// Alle Seiten einer Liste. `path` endet auf `?` oder `&`.
+    fn pages<T: DeserializeOwned, K: Hash + Eq>(
+        &self,
+        path: &str,
+        field: &str,
+        limit: usize,
+        key: impl Fn(&T) -> K,
+    ) -> Result<Listing<T>, ForgeError> {
+        let size = self.dialect.page_size();
+        let path = format!("{path}{}={size}", self.dialect.page_param());
+        self.rest.numbered(&path, size, field, limit, key)
+    }
+
     /// Fehlgeschlagene Actions-Jobs (ID, Name) aller Läufe zu einem Commit.
     fn gitea_failed_jobs(&self, repo: &str, sha: &str) -> Result<Vec<(u64, String)>, ForgeError> {
         let runs: Value = self.rest.get(&format!(
@@ -384,14 +407,15 @@ impl<H: HttpClient> GitHubLike<'_, H> {
             let Some(run) = run["id"].as_u64() else {
                 continue;
             };
-            let list: Value = self
-                .rest
-                .get(&format!("/repos/{repo}/actions/runs/{run}/jobs"))?;
+            let list = self.pages(
+                &format!("/repos/{repo}/actions/runs/{run}/jobs?"),
+                "jobs",
+                LIST_LIMIT,
+                Value::to_string,
+            )?;
             jobs.extend(
-                list["jobs"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
+                list.items
+                    .iter()
                     .filter(|j| {
                         let word = j["conclusion"].as_str().or(j["status"].as_str());
                         word.and_then(CiState::from_word) == Some(CiState::Failure)

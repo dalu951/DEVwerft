@@ -15,14 +15,16 @@ use super::ci::{CiCheck, CiState, checked_sha, log_id, number_after};
 use super::client::{Forge, checked_repo, encode_segment};
 use super::error::ForgeError;
 use super::http::HttpClient;
+use super::paging::LIST_LIMIT;
 use super::rest::Rest;
 use super::types::{
-    ForgeRepo, ForgeUser, Issue, MergeMethod, NewPullRequest, NewRelease, PrComment, PrState,
-    PullRequest, PullRequestDetail,
+    ForgeRepo, ForgeUser, Issue, Listing, MergeMethod, NewPullRequest, NewRelease, PrComment,
+    PrState, PullRequest, PullRequestDetail,
 };
 
 pub(crate) const API_BASE: &str = "https://api.bitbucket.org/2.0";
-const PAGE_SIZE: u32 = 50;
+/// Mehr Pull Requests je Seite erlaubt Bitbucket nicht.
+const PAGE_SIZE: usize = 50;
 
 pub(crate) struct Bitbucket<'a, H: HttpClient> {
     rest: Rest<'a, H>,
@@ -60,28 +62,65 @@ impl<H: HttpClient> Forge for Bitbucket<'_, H> {
         })
     }
 
-    fn list_repos(&self) -> Result<Vec<ForgeRepo>, ForgeError> {
-        let page: Page<RawRepo> = self.rest.get(&format!(
-            "/repositories?role=member&sort=-updated_on&pagelen={PAGE_SIZE}"
-        ))?;
-        Ok(page.values.into_iter().map(RawRepo::into_repo).collect())
+    fn load_repos(&self, limit: usize) -> Result<Listing<ForgeRepo>, ForgeError> {
+        // Eine Liste über alle Workspaces gibt es seit April 2026 nicht mehr.
+        let workspaces = self
+            .rest
+            .linked(
+                "/user/workspaces?pagelen=100",
+                LIST_LIMIT,
+                |w: &RawAccess| w.workspace.slug.clone(),
+            )
+            .map_err(|err| match err {
+                ForgeError::Api { status: 403, .. } => ForgeError::InvalidConfig(
+                    "Das Bitbucket-Token darf deine Workspaces nicht lesen. \
+                     Erstelle eines, das zusätzlich „read:workspace:bitbucket“ erlaubt."
+                        .into(),
+                ),
+                other => other,
+            })?;
+        let mut found: Vec<RawRepo> = Vec::new();
+        let mut truncated = workspaces.truncated;
+        for access in workspaces.items {
+            let left = limit - found.len();
+            if left == 0 {
+                truncated = true;
+                break;
+            }
+            let list = self.rest.linked(
+                &format!(
+                    "/repositories/{}?role=member&sort=-updated_on&pagelen=100",
+                    encode_segment(&access.workspace.slug)
+                ),
+                left,
+                |r: &RawRepo| r.full_name.clone(),
+            )?;
+            truncated |= list.truncated;
+            found.extend(list.items);
+        }
+        // Wie bisher: zuletzt geändert zuerst, über alle Workspaces.
+        found.sort_by(|a, b| b.updated_on.cmp(&a.updated_on));
+        Ok(Listing {
+            items: found.into_iter().map(RawRepo::into_repo).collect(),
+            truncated,
+        })
     }
 
-    fn list_pull_requests(
+    fn load_pull_requests(
         &self,
         repo: &str,
         state: PrState,
-    ) -> Result<Vec<PullRequest>, ForgeError> {
+        limit: usize,
+    ) -> Result<Listing<PullRequest>, ForgeError> {
         let repo = checked_repo(repo)?;
         let states = match state {
             PrState::Open => "&state=OPEN",
             PrState::Closed => "&state=MERGED&state=DECLINED&state=SUPERSEDED",
             PrState::All => "&state=OPEN&state=MERGED&state=DECLINED&state=SUPERSEDED",
         };
-        let page: Page<RawPull> = self.rest.get(&format!(
-            "/repositories/{repo}/pullrequests?pagelen={PAGE_SIZE}{states}"
-        ))?;
-        Ok(page.values.into_iter().map(RawPull::into_pull).collect())
+        let path = format!("/repositories/{repo}/pullrequests?pagelen={PAGE_SIZE}{states}");
+        let raw = self.rest.linked(&path, limit, |p: &RawPull| p.id)?;
+        Ok(raw.map(RawPull::into_pull))
     }
 
     fn create_pull_request(
@@ -105,11 +144,13 @@ impl<H: HttpClient> Forge for Bitbucket<'_, H> {
     fn ci_checks(&self, repo: &str, sha: &str) -> Result<Vec<CiCheck>, ForgeError> {
         let repo = checked_repo(repo)?;
         let sha = checked_sha(sha)?;
-        let page: Page<serde_json::Value> = self.rest.get(&format!(
-            "/repositories/{repo}/commit/{sha}/statuses?pagelen=100"
-        ))?;
-        Ok(page
-            .values
+        let list = self.rest.linked(
+            &format!("/repositories/{repo}/commit/{sha}/statuses?pagelen=100"),
+            LIST_LIMIT,
+            Value::to_string,
+        )?;
+        Ok(list
+            .items
             .iter()
             .filter_map(|s| {
                 let url = s["url"].as_str();
@@ -165,14 +206,13 @@ impl<H: HttpClient> Forge for Bitbucket<'_, H> {
         Ok(text)
     }
 
-    fn list_open_issues(&self, repo: &str) -> Result<Vec<Issue>, ForgeError> {
+    fn load_open_issues(&self, repo: &str, limit: usize) -> Result<Listing<Issue>, ForgeError> {
         let repo = checked_repo(repo)?;
-        let page: Page<RawPull> = self.rest.get(&format!(
+        let path = format!(
             "/repositories/{repo}/pullrequests?state=OPEN&sort=updated_on&pagelen={PAGE_SIZE}"
-        ))?;
-        let mut list: Vec<Issue> = page.values.into_iter().map(RawPull::into_issue).collect();
-        list.sort_by(|a, b| a.updated_at.cmp(&b.updated_at));
-        Ok(list)
+        );
+        let raw = self.rest.linked(&path, limit, |p: &RawPull| p.id)?;
+        Ok(raw.map(RawPull::into_issue).oldest_first())
     }
 
     fn supports_labels(&self) -> bool {
@@ -223,11 +263,14 @@ impl<H: HttpClient> Forge for Bitbucket<'_, H> {
         let raw: RawPull = self
             .rest
             .get(&format!("/repositories/{repo}/pullrequests/{number}"))?;
-        let page: Page<Value> = self.rest.get(&format!(
-            "/repositories/{repo}/pullrequests/{number}/comments?pagelen={PAGE_SIZE}"
-        ))?;
-        let comments = page
-            .values
+        let list = self.rest.linked(
+            &format!("/repositories/{repo}/pullrequests/{number}/comments?pagelen=100"),
+            LIST_LIMIT,
+            |c: &Value| c["id"].to_string(),
+        )?;
+        let comments_truncated = list.truncated;
+        let comments = list
+            .items
             .into_iter()
             .map(|c| PrComment {
                 id: c["id"].as_u64().map(|v| v.to_string()).unwrap_or_default(),
@@ -251,6 +294,7 @@ impl<H: HttpClient> Forge for Bitbucket<'_, H> {
             body,
             mergeable: None,
             comments,
+            comments_truncated,
         })
     }
 
@@ -339,8 +383,20 @@ struct Named {
 }
 
 #[derive(Deserialize)]
+struct RawAccess {
+    workspace: RawWorkspace,
+}
+
+#[derive(Deserialize)]
+struct RawWorkspace {
+    slug: String,
+}
+
+#[derive(Deserialize)]
 struct RawRepo {
     full_name: String,
+    #[serde(default)]
+    updated_on: String,
     #[serde(default)]
     is_private: bool,
     #[serde(default)]

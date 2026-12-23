@@ -82,6 +82,16 @@ test("Raten wird gebremst", () =>
     assert.equal(tries[10], 429);
   }));
 
+test("Raten wird auch gebremst, wenn alle Versuche gleichzeitig kommen", () =>
+  withApp(async (app) => {
+    await member(app, "anna");
+    const guess = visitor(app);
+    const attempt = (_, i) => guess("POST", "/api/login", { email: "anna@example.com", password: `Versuch ${i}` });
+    const answers = await Promise.all(Array.from({ length: 16 }, attempt));
+    assert.equal(answers.filter((a) => a.status === 401).length, 10);
+    assert.equal(answers.filter((a) => a.status === 429).length, 6);
+  }));
+
 test("neues Passwort meldet andere Geräte ab, gelöschte Konten nehmen alles mit", () =>
   withApp(async (app) => {
     const phone = await member(app, "anna");

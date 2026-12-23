@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use devwerft_core::care::GitAuth;
 use devwerft_core::flow::HarnessAgent;
-use devwerft_core::forge::{Account, ForgeKind, PrState, PullRequest, UreqClient, client_for};
+use devwerft_core::forge::{Account, ForgeKind, PoliteClient, PrState, PullRequest, client_for};
 use devwerft_core::git::Repo;
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::history::BudgetRule;
@@ -117,7 +117,7 @@ pub async fn review_overview(
         let root = root_of(&repo)?;
         let (account, token, path) = remote_account(&file, &repo)?;
         let store = ReviewStore::open(&root)?;
-        let http = UreqClient::default();
+        let http = PoliteClient::default();
         let forge = client_for(&account, &token, &http).map_err(|e| e.to_string())?;
         let prs = forge
             .list_pull_requests(&path, PrState::Open)
@@ -166,7 +166,7 @@ pub fn review_start(
     std::thread::spawn(move || {
         let result = (|| {
             let (account, token, path) = remote_account(&file, &repo)?;
-            let http = UreqClient::default();
+            let http = PoliteClient::default();
             let forge = client_for(&account, &token, &http).map_err(|e| e.to_string())?;
             let pr = forge
                 .list_pull_requests(&path, PrState::Open)
@@ -223,7 +223,7 @@ fn post(
 ) -> Result<(), String> {
     let store = ReviewStore::open(root)?;
     store.record(review)?;
-    let http = UreqClient::default();
+    let http = PoliteClient::default();
     let rendered = render_comment(review);
     let inline = devwerft_core::review::inline_comments(review);
     client_for(account, token, &http)
@@ -353,7 +353,7 @@ fn watch_once(app: &AppHandle) {
         let Ok((account, token, path)) = remote_account(&file, &repo) else {
             continue;
         };
-        let http = UreqClient::default();
+        let http = PoliteClient::default();
         let Ok(forge) = client_for(&account, &token, &http) else {
             continue;
         };
