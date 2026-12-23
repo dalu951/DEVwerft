@@ -198,6 +198,12 @@ pub(super) fn is_secret_place(path: &Path, home: &Path) -> bool {
     SECRETS.iter().any(|s| path.starts_with(home.join(s)))
 }
 
+/// Ob `path` zu den Anhängen der App gehört (ADR-0065). Unter macOS liegen sie
+/// in `Library`, das sonst als Ganzes gesperrt ist.
+fn is_attachment(path: &Path, home: &Path) -> bool {
+    path.starts_with(home.join("Library/Application Support/dev.devwerft.app/anhaenge"))
+}
+
 /// Ordner des Betriebssystems: lesbar, nie beschreibbar.
 #[cfg(any(target_os = "linux", test))]
 pub(super) const SYSTEM: [&str; 13] = [
@@ -250,10 +256,11 @@ impl Policy {
                 );
             }
         }
-        // Diese Pfade nennt nur die App selbst. Unter macOS liegen ihre Daten in
-        // `Library`, das sonst als Ganzes gesperrt ist.
+        // Auch hier kann ein fremder Ort stehen: Den der Hooks bestimmt
+        // `core.hooksPath`.
         for path in input.reads {
-            if !is_broad(path, home) {
+            let secret = is_secret_place(path, home) && !is_attachment(path, home);
+            if !is_broad(path, home) && !secret {
                 allow(path.clone(), Access::Read);
             }
         }
@@ -507,6 +514,26 @@ mod tests {
         let policy = p.policy(|i| i.folders = &folders);
         assert_eq!(p.access(&policy, ".ssh"), None);
         assert_eq!(p.access(&policy, "daten"), Some(Access::Read));
+    }
+
+    #[test]
+    fn einzelne_leserechte_oeffnen_keine_zugangsdaten() {
+        let attached = "Library/Application Support/dev.devwerft.app/anhaenge/a1";
+        let p = place(&[
+            "proj/",
+            ".ssh/hooks/pre-commit",
+            "hooks/pre-commit",
+            "Library/Application Support/dev.devwerft.app/anhaenge/a1/bild.png",
+            "Library/Application Support/dev.devwerft.app/projects.json",
+        ]);
+        let app = "Library/Application Support/dev.devwerft.app";
+        // Den Ordner der Hooks bestimmt `core.hooksPath`, nicht die App.
+        let reads = [".ssh/hooks", "hooks", attached, app].map(|dir| p.home.join(dir));
+        let policy = p.policy(|i| i.reads = &reads);
+        assert_eq!(p.access(&policy, ".ssh/hooks"), None);
+        assert_eq!(p.access(&policy, "hooks"), Some(Access::Read));
+        assert_eq!(p.access(&policy, attached), Some(Access::Read));
+        assert_eq!(p.access(&policy, app), None);
     }
 
     #[test]

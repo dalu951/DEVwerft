@@ -9,7 +9,9 @@ use devwerft_core::ecc::{Readiness, Setup, SystemRunner};
 use devwerft_core::harness::{
     Answer, HarnessKind, SessionEvent, SessionProcess, SessionRequest, build_command_with,
 };
-use devwerft_core::history::{BudgetRule, HistoryStore, SessionRecord, is_valid_id};
+use devwerft_core::history::{
+    BudgetRule, HistoryError, HistoryStore, ItemRef, Kind, SessionRecord, is_valid_id,
+};
 use devwerft_core::inbox::Place;
 use devwerft_core::trust;
 use tauri::ipc::Channel;
@@ -100,6 +102,16 @@ pub async fn session_start(
         std::path::Path::new(&request.workdir),
     ));
     let store = HistoryStore::new(&history_dir(&app)?);
+    // Lag die Sitzung schon im Papierkorb, kommt sie zurück. Sonst finge hier
+    // ein leerer Verlauf ohne ihre Anhänge an.
+    if let Some(id) = &history_id
+        && matches!(store.load(id), Err(HistoryError::NotFound))
+    {
+        let _ = super::archive::archive(&app)?.restore(&ItemRef {
+            kind: Kind::Session,
+            id: id.clone(),
+        });
+    }
     let earlier = history_id
         .as_ref()
         .and_then(|id| store.load(id).ok())

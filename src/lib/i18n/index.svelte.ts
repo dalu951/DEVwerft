@@ -7,6 +7,7 @@
 
 import { DEFAULT_LOCALE, LOCALE_KEY, detectLocale, render, type Locale, type Message, type Params } from "./core";
 import activity from "./messages/activity";
+import archive from "./messages/archive";
 import attachments from "./messages/attachments";
 import autopilot from "./messages/autopilot";
 import backup from "./messages/backup";
@@ -55,7 +56,7 @@ import updates from "./messages/updates";
 export { LOCALES, type Locale } from "./core";
 
 /** Alle Bereiche. Neue Dateien aus `messages/` hier anhängen. */
-export const modules = [shell, files, palette, onboarding, common, projects, sandbox, checkLimit, setup, sessions, attachments, skills, newProject, git, forges, models, modelCheck, companion, care, roadmap, activity, review, hunks, gitsync, requests, research, ideas, inbox, design, journey, publish, learnmcp, evals, autopilot, backup, ciwatch, securityWatch, terminal, updates, handbook, foreign, trust, diagnostics, trial, preview] as const;
+export const modules = [shell, files, palette, onboarding, common, projects, sandbox, checkLimit, setup, sessions, attachments, skills, newProject, git, forges, models, modelCheck, companion, care, roadmap, activity, archive, review, hunks, gitsync, requests, research, ideas, inbox, design, journey, publish, learnmcp, evals, autopilot, backup, ciwatch, securityWatch, terminal, updates, handbook, foreign, trust, diagnostics, trial, preview] as const;
 
 const catalogs = {
   de: Object.assign({}, ...modules.map((m) => m.de)) as Record<string, Message>,
