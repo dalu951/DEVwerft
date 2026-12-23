@@ -4,7 +4,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::care::DirRunner;
 use crate::design;
 use crate::forge::{AccountStore, HttpClient, NewPullRequest, SecretStore, client_for};
 use crate::git::{GitError, Repo};
@@ -14,7 +13,10 @@ use super::engine::{Delivery, DeliveryReport, Workspace};
 use super::remote::{parse_remote, repo_for_account};
 
 fn git_err(err: GitError) -> FlowError {
-    FlowError::Workspace(err.to_string())
+    match err {
+        GitError::Hook { hook, reason } => FlowError::Hook { hook, reason },
+        err => FlowError::Workspace(err.to_string()),
+    }
 }
 
 pub struct GitWorkspace {
@@ -47,6 +49,8 @@ impl Workspace for GitWorkspace {
                     .into(),
             ));
         }
+        // Lieber jetzt anhalten als nach getaner Arbeit am Commit scheitern.
+        repo.require_committable().map_err(git_err)?;
         let info = repo.info().map_err(git_err)?;
         let existing: Vec<String> = repo
             .branches()
@@ -103,14 +107,13 @@ impl Workspace for GitWorkspace {
 /// Pusht mit dem Git des Systems (nutzt die vorhandene Anmeldung des Nutzers)
 /// und öffnet den Pull Request über das verbundene Konto, dessen Host zum
 /// Remote `origin` passt.
-pub struct ForgeDelivery<'a, S: SecretStore, H: HttpClient, R: DirRunner> {
+pub struct ForgeDelivery<'a, S: SecretStore, H: HttpClient> {
     pub root: PathBuf,
     pub accounts: AccountStore<'a, S>,
     pub http: &'a H,
-    pub runner: R,
 }
 
-impl<S: SecretStore, H: HttpClient, R: DirRunner> Delivery for ForgeDelivery<'_, S, H, R> {
+impl<S: SecretStore, H: HttpClient> Delivery for ForgeDelivery<'_, S, H> {
     fn publish(
         &mut self,
         branch: &str,
@@ -125,20 +128,13 @@ impl<S: SecretStore, H: HttpClient, R: DirRunner> Delivery for ForgeDelivery<'_,
                 note: "Kein Remote „origin“: Der Branch bleibt lokal.".into(),
             });
         };
-        let pushed = self
-            .runner
-            .run_in(
-                &self.root,
-                "git",
-                &["push", "--set-upstream", "origin", branch],
-            )
-            .map_err(|e| FlowError::Delivery(format!("Push nicht möglich: {e}")))?;
-        if !pushed.success {
-            return Err(FlowError::Delivery(format!(
-                "Push abgelehnt: {}",
-                super::prompts::tail(pushed.stderr.trim(), 400)
-            )));
-        }
+        repo.push_refs(
+            "origin",
+            &[format!("refs/heads/{branch}:refs/heads/{branch}")],
+            true,
+            None,
+        )
+        .map_err(|e| FlowError::Delivery(format!("Push nicht möglich: {e}")))?;
         let Some(remote) = parse_remote(&url) else {
             return Ok(DeliveryReport {
                 pr_url: None,

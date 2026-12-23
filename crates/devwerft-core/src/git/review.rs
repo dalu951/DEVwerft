@@ -5,11 +5,12 @@
 //! abgelehnt (im Arbeitsverzeichnis zurückgesetzt) oder kommentiert werden.
 //! Kommentare liegen im Git-Ordner des Repos und werden nie committet.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use git2::{ApplyLocation, ApplyOptions, Delta, Diff, DiffOptions, Patch, build::CheckoutBuilder};
+use git2::{ApplyLocation, ApplyOptions, Delta, Diff, DiffOptions, Patch};
 use serde::{Deserialize, Serialize};
 
 use super::error::GitError;
@@ -101,14 +102,32 @@ impl Repo {
     /// Alle Änderungen einer Seite, zerlegt in Abschnitte.
     pub fn review(&self, side: ReviewSide) -> Result<Vec<ReviewFile>, GitError> {
         let diff = self.review_diff(side, None, false)?;
+        let same = match side {
+            ReviewSide::Open => {
+                let paths: Vec<String> = diff
+                    .deltas()
+                    .filter(|d| d.status() == Delta::Modified)
+                    .filter_map(|d| delta_path(&d))
+                    .collect();
+                self.only_seemingly_changed(paths.iter().map(String::as_str))
+            }
+            ReviewSide::Accepted => HashSet::new(),
+        };
         let mut files = Vec::new();
         for index in 0..diff.deltas().len() {
             let delta = diff.get_delta(index).expect("Index aus deltas().len()");
             let Some(path) = delta_path(&delta) else {
                 continue;
             };
+            if same.contains(&path) {
+                continue;
+            }
             let change = change_kind(delta.status());
-            let patch = Patch::from_diff(&diff, index)?;
+            // Mit Filter (Git LFS) stünde Inhalt gegen Zeiger: nur im Ganzen.
+            let patch = match self.filter_of(&path) {
+                Some(_) => None,
+                None => Patch::from_diff(&diff, index)?,
+            };
             let binary = delta.flags().is_binary() || patch.is_none();
             let mut hunks = match patch {
                 Some(patch) => hunks_of(&path, &patch, false)?,
@@ -141,7 +160,7 @@ impl Repo {
     pub fn accept_hunk(&self, path: &str, hunk: &str) -> Result<(), GitError> {
         check_relative(path)?;
         let diff = self.review_diff(ReviewSide::Open, Some(path), false)?;
-        let (status, position) = find_hunk(&diff, path, hunk, false)?;
+        let (status, position) = self.find_hunk(&diff, path, hunk)?;
         if is_whole_file(status) || position.is_none() {
             return self.stage(&[path]);
         }
@@ -152,7 +171,7 @@ impl Repo {
     pub fn reject_hunk(&self, path: &str, hunk: &str) -> Result<RejectUndo, GitError> {
         check_relative(path)?;
         let forward = self.review_diff(ReviewSide::Open, Some(path), false)?;
-        let (status, position) = find_hunk(&forward, path, hunk, false)?;
+        let (status, position) = self.find_hunk(&forward, path, hunk)?;
         let file = self.workdir_path(path)?;
         let undo = RejectUndo {
             path: path.to_string(),
@@ -166,9 +185,7 @@ impl Repo {
                 self.apply_one(&reverse, position, ApplyLocation::WorkDir)?;
             }
             _ => {
-                let mut checkout = CheckoutBuilder::new();
-                checkout.force().path(path);
-                self.inner.checkout_index(None, Some(&mut checkout))?;
+                self.restore_from_index(path)?;
             }
         }
         Ok(undo)
@@ -200,7 +217,7 @@ impl Repo {
     pub fn unaccept_hunk(&self, path: &str, hunk: &str) -> Result<(), GitError> {
         check_relative(path)?;
         let diff = self.review_diff(ReviewSide::Accepted, Some(path), false)?;
-        let (status, position) = find_hunk(&diff, path, hunk, false)?;
+        let (status, position) = self.find_hunk(&diff, path, hunk)?;
         match position {
             Some(position) if !is_whole_file(status) => {
                 let reverse = self.review_diff(ReviewSide::Accepted, Some(path), true)?;
@@ -301,6 +318,22 @@ impl Repo {
         })
     }
 
+    /// Wie [`find_hunk`]. Dateien mit Filter haben nur einen Abschnitt, nämlich
+    /// die ganze Datei.
+    fn find_hunk(
+        &self,
+        diff: &Diff<'_>,
+        path: &str,
+        id: &str,
+    ) -> Result<(Delta, Option<usize>), GitError> {
+        if let (Some(_), Some(delta)) = (self.filter_of(path), diff.get_delta(0))
+            && id == whole_file_id(path)
+        {
+            return Ok((delta.status(), None));
+        }
+        find_hunk(diff, path, id)
+    }
+
     /// Wendet genau den Abschnitt an Stelle `position` eines Ein-Datei-Diffs an.
     fn apply_one(
         &self,
@@ -371,18 +404,13 @@ fn is_whole_file(status: Delta) -> bool {
 
 /// Sucht den Abschnitt in einem Ein-Datei-Diff. Liefert Status und Position;
 /// keine Position heißt: die Datei hat keine Abschnitte (z. B. binär).
-fn find_hunk(
-    diff: &Diff<'_>,
-    path: &str,
-    id: &str,
-    reverse: bool,
-) -> Result<(Delta, Option<usize>), GitError> {
+fn find_hunk(diff: &Diff<'_>, path: &str, id: &str) -> Result<(Delta, Option<usize>), GitError> {
     let not_found = || GitError::HunkNotFound(format!("{path}: {id}"));
     let delta = diff.get_delta(0).ok_or_else(not_found)?;
     let status = delta.status();
     match Patch::from_diff(diff, 0)? {
         Some(patch) if patch.num_hunks() > 0 => {
-            let hunks = hunks_of(path, &patch, reverse)?;
+            let hunks = hunks_of(path, &patch, false)?;
             let position = hunks
                 .iter()
                 .position(|h| h.id == id)

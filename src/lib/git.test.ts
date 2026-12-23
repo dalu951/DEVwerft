@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffLineClass } from "./git";
+import { commitProblemText, commitRuleNotes, diffLineClass, type CommitProblem } from "./git";
 
 describe("git helpers", () => {
   it("klassifiziert Diff-Zeilen korrekt", () => {
@@ -9,5 +9,21 @@ describe("git helpers", () => {
     expect(diffLineClass("-removed")).toBe("del");
     expect(diffLineClass("--- a/file.rs")).toBe("");
     expect(diffLineClass(" context")).toBe("");
+  });
+
+  it("nennt nur Regeln, die beim Commit gelten", () => {
+    expect(commitRuleNotes({ hooks: [], signed: false, lfs: false, problems: [] })).toEqual([]);
+    const notes = commitRuleNotes({ hooks: ["pre-commit", "commit-msg"], signed: true, lfs: true, problems: [] });
+    expect(notes).toHaveLength(3);
+    expect(notes[0]).toContain("pre-commit, commit-msg");
+  });
+
+  it("erklärt jedes Hindernis mit der betroffenen Datei", () => {
+    const kinds = ["lfs-missing", "dirty-submodule", "nested-repository"] as const;
+    for (const kind of kinds) {
+      const problem: CommitProblem = { kind, path: "teile/lib" };
+      expect(commitProblemText(problem)).toContain("teile/lib");
+    }
+    expect(commitProblemText({ kind: "git-missing" })).toContain("Git");
   });
 });

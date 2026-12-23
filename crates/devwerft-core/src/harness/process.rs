@@ -62,6 +62,7 @@ impl SessionProcess {
             workdir,
             harness: None,
             read_only: false,
+            reads: &[],
         };
         Self::spawn(&job, env, StreamFormat::Claude, None, on_event)
     }
@@ -85,6 +86,7 @@ impl SessionProcess {
             workdir: &command.workdir,
             harness: Some(command.harness),
             read_only: command.read_only,
+            reads: &[],
         };
         Self::spawn(
             &job,

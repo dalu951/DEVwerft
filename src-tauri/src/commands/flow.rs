@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use devwerft_core::care::{SandboxedDirRunner, SystemDirRunner};
+use devwerft_core::care::SandboxedDirRunner;
 use devwerft_core::flow::{
     Delivery, Flow, FlowEvent, FlowLimits, FlowRequest, ForgeDelivery, GitWorkspace, HarnessAgent,
     LinkedIssue, Phase, PhaseState, RoadmapTask, SystemChecker, TaskTracker,
@@ -582,7 +582,6 @@ fn run(
         root,
         accounts: AccountStore::new(accounts, &keyring),
         http: &http,
-        runner: SystemDirRunner,
     };
     // Das Ergebnis geht erst raus, wenn der Verbrauch feststeht, damit der
     // Verlauf beim Abschluss vollständig ist.

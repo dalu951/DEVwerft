@@ -4,8 +4,9 @@
 
 use std::path::Path;
 
-use crate::care::{DepsError, DirRunner, UpdateOutcome, commit_updates, detect_projects};
-use crate::ecc::RunError;
+use crate::care::{
+    DepsError, DirRunner, UpdateOutcome, commit_updates, detect_projects, git_command,
+};
 use crate::forge::PullRequest;
 use crate::git::{GitError, Repo};
 
@@ -20,20 +21,25 @@ pub fn open_proposal(prs: &[PullRequest]) -> Option<&PullRequest> {
     })
 }
 
-fn git<R: DirRunner>(runner: &R, dir: &Path, args: &[&str]) -> Result<String, DepsError> {
-    let out = runner.run_in(dir, "git", args).map_err(|err| match err {
-        RunError::NotFound(_) => DepsError::ToolMissing("git".into()),
-        RunError::Io(message) => DepsError::Tool {
-            tool: "git".into(),
-            message,
-        },
+/// Git über die App, nie über den Ausführer der Prüfungen: So bleiben Hooks aus
+/// dem Projekt aus (ADR-0045).
+fn git(dir: &Path, args: &[&str]) -> Result<String, DepsError> {
+    let out = git_command(dir, None).args(args).output().map_err(|err| {
+        if err.kind() == std::io::ErrorKind::NotFound {
+            DepsError::ToolMissing("git".into())
+        } else {
+            DepsError::Tool {
+                tool: "git".into(),
+                message: err.to_string(),
+            }
+        }
     })?;
-    if out.success {
-        Ok(out.stdout.trim().to_string())
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
     } else {
         Err(DepsError::Tool {
             tool: "git".into(),
-            message: out.stderr.trim().to_string(),
+            message: String::from_utf8_lossy(&out.stderr).trim().to_string(),
         })
     }
 }
@@ -50,20 +56,13 @@ pub fn prepare_update_proposal<R: DirRunner>(
     runner: &R,
 ) -> Result<UpdateOutcome, DepsError> {
     let remote_base = format!("refs/remotes/origin/{base}");
-    let start = if git(
-        runner,
-        root,
-        &["rev-parse", "--verify", "--quiet", &remote_base],
-    )
-    .is_ok()
-    {
+    let start = if git(root, &["rev-parse", "--verify", "--quiet", &remote_base]).is_ok() {
         format!("origin/{base}")
     } else {
         base.to_string()
     };
     let scratch_arg = scratch.to_string_lossy();
     git(
-        runner,
         root,
         &[
             "worktree",
@@ -86,13 +85,9 @@ pub fn prepare_update_proposal<R: DirRunner>(
         })
     })();
 
-    let removed = git(
-        runner,
-        root,
-        &["worktree", "remove", "--force", &scratch_arg],
-    );
+    let removed = git(root, &["worktree", "remove", "--force", &scratch_arg]);
     if result.is_err() {
-        let _ = discard_branch(root, branch, runner);
+        let _ = discard_branch(root, branch);
     }
     let outcome = result?;
     removed?;
@@ -100,26 +95,21 @@ pub fn prepare_update_proposal<R: DirRunner>(
 }
 
 /// Löscht den lokalen Vorschlags-Branch, z. B. nachdem er übertragen wurde.
-pub fn discard_branch<R: DirRunner>(
-    root: &Path,
-    branch: &str,
-    runner: &R,
-) -> Result<(), DepsError> {
+pub fn discard_branch(root: &Path, branch: &str) -> Result<(), DepsError> {
     if !branch.starts_with(PROPOSAL_PREFIX) {
         return Err(DepsError::Git(GitError::Git(format!(
             "{branch} ist kein Vorschlags-Branch"
         ))));
     }
-    git(runner, root, &["branch", "-D", branch]).map(|_| ())
+    git(root, &["branch", "-D", branch]).map(|_| ())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::care::SystemDirRunner;
-    use crate::ecc::CommandOutput;
+    use crate::ecc::{CommandOutput, RunError};
 
-    /// Echtes git, aber `cargo update` schreibt nur eine neue Sperrdatei.
+    /// `cargo update` schreibt nur eine neue Sperrdatei.
     struct FakeCargo {
         changes: bool,
     }
@@ -131,9 +121,6 @@ mod tests {
             program: &str,
             args: &[&str],
         ) -> Result<CommandOutput, RunError> {
-            if program == "git" {
-                return SystemDirRunner.run_in(dir, program, args);
-            }
             assert_eq!((program, args), ("cargo", &["update"][..]));
             if self.changes {
                 std::fs::write(dir.join("Cargo.lock"), "version = 4\n# neu\n").unwrap();
@@ -200,7 +187,7 @@ mod tests {
         let repo = Repo::open(&root).unwrap();
         assert!(repo.branches().unwrap().iter().any(|b| b.name == branch));
 
-        discard_branch(&root, &branch, &SystemDirRunner).unwrap();
+        discard_branch(&root, &branch).unwrap();
         assert!(!repo.branches().unwrap().iter().any(|b| b.name == branch));
     }
 
@@ -226,7 +213,7 @@ mod tests {
     fn nur_vorschlags_branches_werden_geloescht() {
         let (_dir, root) = repo_with_cargo();
         let base = head_branch(&root);
-        assert!(discard_branch(&root, &base, &SystemDirRunner).is_err());
+        assert!(discard_branch(&root, &base).is_err());
     }
 
     #[test]

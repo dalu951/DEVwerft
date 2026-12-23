@@ -1,11 +1,12 @@
 use std::path::{Component, Path};
 
 use git2::{
-    BranchType, Delta, DiffFormat, DiffOptions, ErrorCode, Oid, Repository, RepositoryState,
-    Status, StatusOptions, build::CheckoutBuilder,
+    BranchType, Delta, DiffFormat, DiffOptions, ErrorCode, Oid, Repository, Status, StatusOptions,
+    build::CheckoutBuilder,
 };
 
 use super::error::GitError;
+use super::native::{GitOutput, command_error};
 use super::types::{
     BranchInfo, ChangeKind, CommitDetail, CommitFile, CommitInfo, FileChange, RepoInfo,
 };
@@ -14,6 +15,8 @@ const MAX_COMMIT_DIFF_BYTES: usize = 200 * 1024;
 
 pub struct Repo {
     pub(super) inner: Repository,
+    /// Für Tests: so tun, als wäre kein `git` installiert.
+    pub(super) without_git: bool,
 }
 
 impl std::fmt::Debug for Repo {
@@ -24,18 +27,25 @@ impl std::fmt::Debug for Repo {
     }
 }
 
+impl From<Repository> for Repo {
+    fn from(inner: Repository) -> Self {
+        Self {
+            inner,
+            without_git: false,
+        }
+    }
+}
+
 impl Repo {
     /// Öffnet das Repository, in dem `path` liegt (sucht auch in Elternordnern).
     pub fn open(path: &Path) -> Result<Self, GitError> {
         Repository::discover(path)
-            .map(|inner| Self { inner })
+            .map(Self::from)
             .map_err(|_| GitError::NotARepository(path.display().to_string()))
     }
 
     pub fn init(path: &Path) -> Result<Self, GitError> {
-        Ok(Self {
-            inner: Repository::init(path)?,
-        })
+        Ok(Repository::init(path)?.into())
     }
 
     /// Setzt Autor und E-Mail nur für dieses Repository.
@@ -65,7 +75,7 @@ impl Repo {
         let mut options = StatusOptions::new();
         options.include_untracked(true).recurse_untracked_dirs(true);
         let statuses = self.inner.statuses(Some(&mut options))?;
-        Ok(statuses
+        let mut changes: Vec<FileChange> = statuses
             .iter()
             .filter_map(|entry| {
                 let status = entry.status();
@@ -78,7 +88,20 @@ impl Repo {
                     unstaged,
                 })
             })
-            .collect())
+            .collect();
+        let same = self.only_seemingly_changed(
+            changes
+                .iter()
+                .filter(|c| c.unstaged == Some(ChangeKind::Modified))
+                .map(|c| c.path.as_str()),
+        );
+        changes.retain_mut(|change| {
+            if same.contains(&change.path) {
+                change.unstaged = None;
+            }
+            change.staged.is_some() || change.unstaged.is_some()
+        });
+        Ok(changes)
     }
 
     /// Unified Diff einer Datei: `staged` vergleicht HEAD mit dem Index,
@@ -106,22 +129,6 @@ impl Repo {
         Ok(text)
     }
 
-    /// Stellt Dateien bereit. Gelöschte Dateien werden aus dem Index entfernt.
-    pub fn stage(&self, paths: &[&str]) -> Result<(), GitError> {
-        let root = self.workdir()?.to_path_buf();
-        let mut index = self.inner.index()?;
-        for path in paths {
-            check_relative(path)?;
-            if root.join(path).exists() {
-                index.add_path(Path::new(path))?;
-            } else {
-                index.remove_path(Path::new(path))?;
-            }
-        }
-        index.write()?;
-        Ok(())
-    }
-
     pub fn unstage(&self, paths: &[&str]) -> Result<(), GitError> {
         for path in paths {
             check_relative(path)?;
@@ -139,69 +146,6 @@ impl Repo {
         Ok(())
     }
 
-    /// Erstellt einen Commit aus dem Index und gibt die Commit-ID zurück.
-    pub fn commit(&self, message: &str) -> Result<String, GitError> {
-        if message.trim().is_empty() {
-            return Err(GitError::EmptyMessage);
-        }
-        let mut index = self.inner.index()?;
-        let tree_id = index.write_tree()?;
-        let parent = self.head_commit()?;
-        let unchanged = match &parent {
-            Some(commit) => commit.tree_id() == tree_id,
-            None => index.is_empty(),
-        };
-        if unchanged {
-            return Err(GitError::NothingToCommit);
-        }
-        let signature = self
-            .inner
-            .signature()
-            .map_err(|_| GitError::MissingIdentity)?;
-        let tree = self.inner.find_tree(tree_id)?;
-        let parents: Vec<_> = parent.iter().collect();
-        let id = self.inner.commit(
-            Some("HEAD"),
-            &signature,
-            &signature,
-            message,
-            &tree,
-            &parents,
-        )?;
-        Ok(id.to_string())
-    }
-
-    /// Bessert den letzten Commit (HEAD) nach. Lehnt laufende Merges/Rebases ab.
-    pub fn commit_amend(&self, message: &str) -> Result<String, GitError> {
-        if message.trim().is_empty() {
-            return Err(GitError::EmptyMessage);
-        }
-        if self.inner.state() != RepositoryState::Clean {
-            return Err(GitError::Git(
-                "Ein Merge oder Rebase läuft noch. Amend ist jetzt nicht möglich.".into(),
-            ));
-        }
-        let head = self
-            .head_commit()?
-            .ok_or_else(|| GitError::Git("Es gibt noch keinen Commit zum Ändern.".into()))?;
-        let mut index = self.inner.index()?;
-        let tree_id = index.write_tree()?;
-        let tree = self.inner.find_tree(tree_id)?;
-        let signature = self
-            .inner
-            .signature()
-            .map_err(|_| GitError::MissingIdentity)?;
-        let id = head.amend(
-            Some("HEAD"),
-            Some(&signature),
-            Some(&signature),
-            None,
-            Some(message),
-            Some(&tree),
-        )?;
-        Ok(id.to_string())
-    }
-
     /// Verwirft ungesicherte Änderungen einer einzelnen Datei (oder löscht eine
     /// ungetrackte Datei). Schützt `.git` und Pfade außerhalb des Repos.
     pub fn discard_file(&self, path: &str) -> Result<(), GitError> {
@@ -215,9 +159,7 @@ impl Repo {
         let tracked = index.get_path(Path::new(path), 0).is_some();
         drop(index);
         if tracked {
-            let mut checkout = CheckoutBuilder::new();
-            checkout.path(path).force().remove_untracked(false);
-            self.inner.checkout_index(None, Some(&mut checkout))?;
+            self.restore_from_index(path)?;
         } else if target.is_file() || target.is_symlink() {
             std::fs::remove_file(&target)
                 .map_err(|e| GitError::Git(format!("Datei konnte nicht gelöscht werden: {e}")))?;
@@ -398,6 +340,12 @@ impl Repo {
             .find_branch(name, BranchType::Local)
             .map_err(|_| GitError::BranchNotFound(name.to_string()))?;
         let reference = branch.get();
+        if self.has_git() {
+            return self
+                .git(&["switch", "--quiet", "--no-guess", name], None)
+                .map(drop)
+                .map_err(switch_error);
+        }
         let refname = reference
             .name()
             .map_err(|_| GitError::InvalidName(name.to_string()))?
@@ -412,6 +360,23 @@ impl Repo {
                 _ => GitError::from(err),
             })?;
         self.inner.set_head(&refname)?;
+        Ok(())
+    }
+
+    /// Holt eine Datei aus dem Index zurück, bei Git LFS mit vollem Inhalt.
+    pub(super) fn restore_from_index(&self, path: &str) -> Result<(), GitError> {
+        if self.has_git() {
+            return self
+                .git(
+                    &["--literal-pathspecs", "checkout", "--quiet", "--", path],
+                    None,
+                )
+                .map(drop)
+                .map_err(command_error);
+        }
+        let mut checkout = CheckoutBuilder::new();
+        checkout.path(path).force().remove_untracked(false);
+        self.inner.checkout_index(None, Some(&mut checkout))?;
         Ok(())
     }
 
@@ -462,6 +427,19 @@ impl Repo {
         let target = head.symbolic_target().ok()??;
         Some(target.trim_start_matches("refs/heads/").to_string())
     }
+}
+
+/// `git switch` nennt die betroffenen Dateien eingerückt.
+fn switch_error(out: GitOutput) -> GitError {
+    if !out.stderr.contains("would be overwritten") {
+        return command_error(out);
+    }
+    let files: Vec<&str> = out
+        .stderr
+        .lines()
+        .filter_map(|l| l.strip_prefix('\t'))
+        .collect();
+    GitError::Conflict(files.join(", "))
 }
 
 /// Nur relative Pfade innerhalb des Repositorys sind erlaubt.

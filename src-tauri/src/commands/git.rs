@@ -4,8 +4,8 @@
 use std::path::PathBuf;
 
 use devwerft_core::git::{
-    BranchInfo, CommitDetail, CommitInfo, FileChange, Repo, RepoInfo, StashEntry, stash_apply,
-    stash_drop, stash_list, stash_pop, stash_save,
+    BranchInfo, CommitDetail, CommitInfo, CommitRules, FileChange, Repo, RepoInfo, StashEntry,
+    stash_apply, stash_drop, stash_list, stash_pop, stash_save,
 };
 
 use super::blocking;
@@ -55,6 +55,11 @@ pub async fn git_unstage(repo: String, files: Vec<String>) -> Result<(), String>
 #[tauri::command]
 pub async fn git_commit(repo: String, message: String) -> Result<String, String> {
     with_repo(repo, move |r| r.commit(&message)).await
+}
+
+#[tauri::command]
+pub async fn git_commit_rules(repo: String) -> Result<CommitRules, String> {
+    with_repo(repo, Repo::commit_rules).await
 }
 
 #[tauri::command]

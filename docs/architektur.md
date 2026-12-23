@@ -46,7 +46,7 @@ etwa Git.
 | `files` | Dateibaum, Editor, Suchen und Ersetzen; hält jeden Pfad im Projektordner |
 | `flow` | Geführter Feature-Ablauf: Plan, Branch, Tests zuerst, Umsetzung, Review, Prüfung, Übergabe |
 | `forge` | Git-Dienste hinter dem Trait `Forge`: GitHub, Gitea/Forgejo, GitLab, Bitbucket, Azure DevOps |
-| `git` | Lokales Git hinter `Repo`: Status, Diff, Stash, Abgleich, Konflikte, Worktrees |
+| `git` | Lokales Git hinter `Repo`: Status, Diff, Commit mit Hooks, Signatur und LFS (ADR-0045), Stash, Abgleich, Konflikte, Worktrees |
 | `harness` | Agenten starten und ihre Ausgabe in einheitliche `SessionEvent` übersetzen |
 | `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets |
 | `ideas` | Vorschläge für nächste Schritte und ihre Übernahme in die Roadmap |
