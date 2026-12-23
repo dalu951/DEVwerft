@@ -8,7 +8,8 @@ use devwerft_core::ciwatch::FailedCheck;
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::journey::{
     Built, CARE_EVERY, Crew, Feature, Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney, Problem,
-    ProductPicture, Stage, Status, StuckTask, TaskRef, Trouble, WaitReason, drive, should_run,
+    ProductPicture, Stage, Status, StuckTask, TaskRef, Trouble, WaitReason, drive, open_for_ideas,
+    should_run,
 };
 
 const NOW: i64 = 1_000_000;
@@ -470,4 +471,15 @@ fn taegliche_pflege_ohne_verlauf_vollzuschreiben() {
     assert!(kinds(&j).contains(&LogKind::CareSkipped));
     assert_eq!((j.stage, &j.status), (Stage::Live, &Status::Idle));
     assert_eq!(crew.count("polish"), 1);
+}
+
+#[test]
+fn ideen_sucht_devwerft_erst_bei_einem_fertigen_ruhigen_produkt() {
+    let mut j = journey(false);
+    assert!(!open_for_ideas(&j), "im Bau");
+    j.stage = Stage::Live;
+    j.status = Status::Paused;
+    assert!(!open_for_ideas(&j), "angehalten");
+    j.status = Status::Idle;
+    assert!(open_for_ideas(&j));
 }
