@@ -69,7 +69,10 @@ fn version() -> Option<(u32, u32)> {
     if let Some(version) = FOUND.get() {
         return Some(*version);
     }
-    let out = Command::new("git").arg("--version").output().ok()?;
+    let out = crate::process::command("git")
+        .arg("--version")
+        .output()
+        .ok()?;
     if !out.status.success() {
         return None;
     }
@@ -100,7 +103,7 @@ pub(super) fn config_hooks(root: &Path) -> Vec<ConfigHook> {
     if version().is_none_or(|v| v < CONFIG_HOOKS_SINCE) {
         return Vec::new();
     }
-    let out = Command::new("git")
+    let out = crate::process::command("git")
         .current_dir(root)
         .args(["config", "-z", "--get-regexp", r"^hook\."])
         .output();

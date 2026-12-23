@@ -93,6 +93,7 @@ Agenten darin stehen, nimm `diagnostics::private_fault`
 | `learn` | Gelernte Regeln in der `AGENTS.md` eines Projekts |
 | `mcp` | MCP-Server für alle Agenten eintragen |
 | `models` | Eigene Modell-Backends (OpenAI- oder Anthropic-kompatibel); `check` prüft Kontext, Streaming, Werkzeuge und Tempo und liefert die Werte für jeden Agenten (ADR-0057) |
+| `process` | Der eine Weg, Programme zu starten, unter Windows ohne Konsolenfenster (ADR-0061) |
 | `project` | Projekte anlegen, Startvorlagen, Projektliste, Startseite |
 | `publish` | Fertige Produkte online stellen: sauber bauen, prüfen, Netlify oder eigener Webspace (ADR-0044) |
 | `research` | Forschung vor dem Feature-Ablauf, Ludmanager-Wissen |

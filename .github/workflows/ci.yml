@@ -53,7 +53,7 @@ jobs:
         with:
           node-version: 22
       - run: cargo test -p devwerft-core --lib shim
-      - run: cargo test -p devwerft-core --test stopping --test diagnostics --test npm_agents
+      - run: cargo test -p devwerft-core --test stopping --test diagnostics --test npm_agents --test no_window
 
   frontend:
     runs-on: ubuntu-latest

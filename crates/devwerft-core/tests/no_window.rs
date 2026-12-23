@@ -1,5 +1,5 @@
 //! Kein Programm, das DEVwerft unter Windows startet, öffnet ein
-//! Konsolenfenster (ADR-0062). Die App hat selbst keine Konsole, deshalb gibt
+//! Konsolenfenster (ADR-0061). Die App hat selbst keine Konsole, deshalb gibt
 //! Windows sonst jedem Agenten und jedem `git` ein eigenes schwarzes Fenster.
 //!
 //! Diese Datei spielt alle Rollen: Sie startet sich ohne Konsole neu, wie die
