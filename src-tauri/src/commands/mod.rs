@@ -41,6 +41,7 @@ pub mod security_watch;
 pub mod sessions;
 pub mod setup;
 pub mod skills;
+pub mod speech;
 pub mod system;
 pub mod terminal;
 pub mod trust;

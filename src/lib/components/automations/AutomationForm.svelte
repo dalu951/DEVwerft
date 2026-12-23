@@ -13,6 +13,7 @@
     type Trigger,
   } from "#lib/automations";
   import CommandNote from "#lib/components/CommandNote.svelte";
+  import Dictate from "#lib/components/Dictate.svelte";
   import type { HarnessInfo } from "#lib/harness";
   import { t } from "#lib/i18n/index.svelte";
 
@@ -76,10 +77,12 @@
 <form class="card automation-form" onsubmit={save}>
   <h2>{t(automation ? "automations.edit" : "automations.new")}</h2>
 
-  <label class="field">
-    <span class="name">{t("automations.task")}</span>
-    <textarea rows="4" bind:value={form.task} placeholder={t("automations.taskHint")} required></textarea>
-  </label>
+  <div class="field">
+    <label class="name" for="automation-task">{t("automations.task")}</label>
+    <Dictate bind:value={form.task} disabled={busy}>
+      <textarea id="automation-task" rows="4" bind:value={form.task} placeholder={t("automations.taskHint")} required></textarea>
+    </Dictate>
+  </div>
   <label class="field">
     <span class="name">{t("automations.name")}</span>
     <input type="text" bind:value={form.name} maxlength="80" placeholder={t("automations.nameHint")} />

@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
+## [Unveröffentlicht]
+
+### Neue Funktionen
+
+- **Eigene Automationen:** Schreib in eigenen Worten auf, was ein Agent regelmäßig tun soll, nach Zeitplan oder bei einem neuen Issue, Kommentar oder CI-Lauf. Jede Automation hat Budget, Freiheitsstufe und einen Probelauf. Ergebnisse stehen unter „Wartet auf dich“. Nach dem Ruhezustand wird höchstens ein Lauf nachgeholt, und nichts startet doppelt.
+
 ## [0.1.2] – in Vorbereitung
 
 ### Neue Funktionen
@@ -9,7 +15,6 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Ändern per Klick:** In „Mein Produkt“ klickst du auf die Stelle, die anders werden soll, heftest Wünsche an und schickst sie zusammen ab. Dein Agent ändert nur diese Stellen. Texte, Farben, Ecken und Schrift änderst du sofort selbst, ohne Agent und ohne Kosten.
 - **Nachsteuern, während der Agent arbeitet:** In der freien Sitzung schreibst du weiter, während der Agent arbeitet. Nachrichten reihen sich ein, lassen sich umordnen und zurückholen und gehen danach von selbst los. Claude Code hört mit „Sofort sagen“ schon beim nächsten Arbeitsschritt zu. Bricht ein Lauf ab, geht nichts verloren.
 - **Zurück in jeder Sitzung:** Vor jedem Auftrag in der freien Sitzung hält DEVwerft deine Dateien fest, auch die ungesicherten. Mit „Hierher zurück“ holst du jeden Zwischenstand genau wieder oder beginnst dort eine neue Sitzung, die nur kennt, was davor war. Vorher siehst du, welche Dateien sich ändern, und auch das Zurücksetzen lässt sich rückgängig machen.
-- **Eigene Automationen:** Schreib in eigenen Worten auf, was ein Agent regelmäßig tun soll, nach Zeitplan oder bei einem neuen Issue, Kommentar oder CI-Lauf. Jede Automation hat Budget, Freiheitsstufe und einen Probelauf. Ergebnisse stehen unter „Wartet auf dich“. Nach dem Ruhezustand wird höchstens ein Lauf nachgeholt, und nichts startet doppelt.
 - **Im Browser ausprobiert:** Bevor „Mein Produkt“ fertig meldet, öffnet DEVwerft das Ergebnis in einem echten Browser, benutzt jede Funktion einmal und zeigt dir Bilder von vorher und nachher. Leere Seiten gelten nicht mehr als fertig.
 - **Für alle bedienbar:** „Mein Produkt“ misst im Browser, ob Schrift gut lesbar ist (hell und dunkel), ob alles auch ohne Maus geht und ob Knöpfe, Felder und Bilder Namen haben. Funde behebt der Agent in einem kleinen, eigenen Schritt. Geht dabei eine Funktion kaputt, wird der Versuch verworfen. Du siehst, was offen bleibt und was nur Menschen prüfen können.
 - **Bilder und Dateien anhängen:** In Sitzungen, „Feature bauen“ und „Mein Produkt“ fügst du Bildschirmfotos ein, ziehst Dateien hinein oder wählst sie aus. Jeder Agent bekommt sie so, wie er sie versteht. Kann ein Modell keine Bilder sehen, sagt DEVwerft das vor dem Start. Ins Projekt kommt davon nichts von selbst.
@@ -21,6 +26,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Läuft es noch?** DEVwerft sieht regelmäßig nach, ob dein veröffentlichtes Produkt erreichbar ist, ob das Zertifikat gilt und auf Wunsch, wann die Domain abläuft. Produkte mit Anmeldung zählen Fehler im Betrieb bei sich, ohne Eingaben oder Konten zu speichern. Stimmt etwas nicht, steht es mit Hilfe zur Reparatur unter „Wartet auf dich“ und verschwindet von selbst, wenn es behoben ist. Nachgesehen wird nur, solange DEVwerft läuft.
 - **Modell auf deinem Rechner:** DEVwerft sieht nach, was dein Rechner schafft, empfiehlt ein passendes Modell und lädt, startet, prüft und verbindet es auf einen Klick. Reicht der Rechner nicht, rät die App ab und sagt warum.
 - **Zurück mit allem, was dazugehört:** Gehst du bei „Mein Produkt“ zu einem früheren Stand, passen Code, Daten und Plan wieder zusammen. Du siehst vorher, welche Schritte wegfallen und welche Daten gelten. DEVwerft hebt vor jedem Schritt eine Kopie deiner Einträge auf und probiert Änderungen an der Datenbank zuerst an einer Kopie aus.
+- **Aufträge diktieren:** Unter den Auftragsfeldern steht jetzt ein Mikrofonknopf. Du lädst einmal ein Sprachmodell, danach erkennt DEVwerft Deutsch und Englisch ohne Internet auf deinem Rechner. Der Text erscheint zum Bearbeiten und wird nie von selbst abgeschickt, die Aufnahme wird nicht gespeichert.
 
 ### Behoben
 
