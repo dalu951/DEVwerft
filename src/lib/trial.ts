@@ -2,6 +2,7 @@
 // crates/devwerft-core/src/trial.
 import { invoke } from "@tauri-apps/api/core";
 import { t } from "#lib/i18n/index.svelte";
+import { barrierPlaces, type Usability } from "#lib/usable";
 
 export type TrialStep =
   | { do: "click"; on: string }
@@ -34,6 +35,8 @@ export interface TrialReport {
   faults: { kind: "start" | "load" | "blank" | "errors" | "missing" | "phone"; detail: string }[];
   pictures: string[];
   features: TrialFeature[];
+  /** Bedienbarkeit (ADR-0072). Fehlt, solange nichts gemessen wurde. */
+  usability?: Usability | null;
 }
 
 export const trialApi = {
@@ -55,6 +58,7 @@ export function trialOpen(report: TrialReport | null): boolean {
   if (!report) return false;
   // Ohne Seite gibt es im Browser nichts zu sehen, das ist kein Mangel.
   if (report.unseen) return report.unseen.reason !== "no-page";
+  if (report.usability && (report.usability.partial || barrierPlaces(report.usability) > 0)) return true;
   return report.faults.length > 0 || report.features.some((f) => ["fails", "untried"].includes(featureState(f)));
 }
 

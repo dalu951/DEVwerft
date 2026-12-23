@@ -31,6 +31,8 @@ pub struct Policy {
     pub protect: Vec<PathBuf>,
     /// Nie sichtbar, auch wenn ein erlaubter Ordner sie enthält.
     pub hide: Vec<PathBuf>,
+    /// Leer und nur für diesen Lauf beschreibbar. Kann nur bubblewrap.
+    pub scratch: Vec<PathBuf>,
     /// Echte Daten eines Produkts im Projekt (ADR-0069). Verborgen, wo das geht,
     /// ohne den Rest des Projekts einzuschränken; Landlock kann es nicht.
     pub veil: Option<PathBuf>,
@@ -43,6 +45,8 @@ pub struct PolicyInput<'a> {
     pub cloud: Option<Cloud>,
     /// Der Agent soll nur lesen (Planung).
     pub read_only: bool,
+    /// Eigene Ordner des Agenten nur lesen, siehe [`super::Job::fenced`].
+    pub fenced: bool,
     pub folders: &'a [ExtraFolder],
     /// Zusätzlich lesbar, nur für diesen Start.
     pub reads: &'a [PathBuf],
@@ -194,6 +198,41 @@ fn agent_config(harness: HarnessKind) -> &'static [&'static str] {
     }
 }
 
+/// Was Claude Code während eines Laufs in seinem Ordner ablegt. Einiges davon
+/// (`shell-snapshots`, `session-env`) führt es vor jedem Befehl aus, auch in
+/// anderen Sitzungen außerhalb der Abschottung. Deshalb bekommt ein Lauf mit
+/// freien Befehlen hier leere Ordner statt der echten.
+pub(super) const CLAUDE_SCRATCH: [&str; 14] = [
+    ".claude/backups",
+    ".claude/debug",
+    ".claude/file-history",
+    ".claude/metrics",
+    ".claude/plan-canvas",
+    ".claude/plans",
+    ".claude/rm-guard",
+    ".claude/session-data",
+    ".claude/session-env",
+    ".claude/sessions",
+    ".claude/shell-snapshots",
+    ".claude/tasks",
+    ".claude/teams",
+    ".claude/todos",
+];
+
+/// Wo Claude Code den Verlauf für `workdir` ablegt, damit sich eine Sitzung
+/// fortsetzen lässt. `None` bei sehr langen Pfaden: Die kürzt es selbst.
+pub(super) fn transcripts(workdir: &Path) -> Option<PathBuf> {
+    let name: String = workdir
+        .to_str()?
+        .encode_utf16()
+        .map(|unit| match u8::try_from(unit) {
+            Ok(b) if b.is_ascii_alphanumeric() => b as char,
+            _ => '-',
+        })
+        .collect();
+    (name.len() <= 200).then(|| Path::new(".claude/projects").join(name))
+}
+
 /// Ob `path` den ganzen Benutzerordner (oder mehr) umfasst.
 pub(crate) fn is_broad(path: &Path, home: &Path) -> bool {
     path.parent().is_none() || home.starts_with(path)
@@ -237,9 +276,21 @@ impl Policy {
             allow(dir, Access::Read);
         }
         let mut protect = Vec::new();
+        let mut scratch = Vec::new();
         if let Some(harness) = input.harness {
+            let own = if input.fenced {
+                Access::Read
+            } else {
+                Access::Write
+            };
             for dir in agent_dirs(harness) {
-                allow(home.join(dir), Access::Write);
+                allow(home.join(dir), own);
+            }
+            if input.fenced && harness == HarnessKind::Claude {
+                if let Some(dir) = transcripts(input.workdir) {
+                    allow(home.join(dir), Access::Write);
+                }
+                scratch.extend(CLAUDE_SCRATCH.iter().map(|d| home.join(d)));
             }
             // Lernschleife von ECC (ADR-0021).
             allow(home.join(".local/share/ecc-homunculus"), Access::Write);
@@ -296,6 +347,12 @@ impl Policy {
                 && !grants.contains_key(secret)
                 && grants.keys().any(|g| secret.starts_with(g))
         });
+        if input.fenced && input.harness == Some(HarnessKind::Claude) {
+            // Das eigene Modell braucht die Anmeldung bei Anthropic nicht.
+            hide.push(home.join(".claude/.credentials.json"));
+            hide.retain(|p| p.exists());
+        }
+        scratch.retain(|p| p.is_dir());
         // Ein Verweis könnte auf fremde Dateien zeigen: nie auflösen.
         protect.retain(|p| p.symlink_metadata().is_ok_and(|m| !m.is_symlink()));
 
@@ -310,6 +367,7 @@ impl Policy {
             grants,
             protect,
             hide,
+            scratch,
         }
     }
 }
@@ -449,6 +507,7 @@ mod tests {
                 harness: Some(HarnessKind::Claude),
                 cloud: None,
                 read_only: false,
+                fenced: false,
                 reads: &[],
                 folders: &[],
                 cache: &self.cache,
@@ -492,6 +551,38 @@ mod tests {
             assert!(policy.protect.contains(&p.home.join(file)), "{file}");
         }
         assert!(policy.hide.is_empty());
+    }
+
+    #[test]
+    fn freie_befehle_lassen_vom_ordner_des_agenten_nur_den_verlauf_offen() {
+        let p = place(&[
+            "proj/",
+            ".claude/.credentials.json",
+            ".claude/shell-snapshots/",
+            ".claude.json",
+        ]);
+        let own = transcripts(&p.workdir).unwrap();
+        fs::create_dir_all(p.home.join(&own)).unwrap();
+        let policy = p.policy(|i| i.fenced = true);
+        assert_eq!(p.access(&policy, "proj"), Some(Access::Write));
+        assert_eq!(p.access(&policy, ".claude"), Some(Access::Read));
+        assert_eq!(p.access(&policy, ".claude.json"), Some(Access::Read));
+        assert_eq!(
+            p.access(&policy, own.to_str().unwrap()),
+            Some(Access::Write)
+        );
+        assert_eq!(policy.scratch, [p.home.join(".claude/shell-snapshots")]);
+        assert_eq!(policy.hide, [p.home.join(".claude/.credentials.json")]);
+    }
+
+    #[test]
+    fn verlauf_heisst_wie_bei_claude_code() {
+        let name = |path: &str| transcripts(Path::new(path));
+        assert_eq!(
+            name("/home/u/prö jekt_1"),
+            Some(".claude/projects/-home-u-pr--jekt-1".into())
+        );
+        assert_eq!(name(&format!("/{}", "x".repeat(200))), None);
     }
 
     #[test]

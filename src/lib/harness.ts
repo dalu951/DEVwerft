@@ -1,4 +1,5 @@
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/harness und ecc/setup.rs
+import { invoke } from "@tauri-apps/api/core";
 import { t } from "#lib/i18n/index.svelte";
 
 export type HarnessKind = "claude" | "codex" | "kimi" | "opencode" | "gemini" | "qwen";
@@ -45,6 +46,18 @@ export function fitAutonomy(info: HarnessInfo | undefined, wanted: Autonomy): Au
 export function autonomyHint(info: HarnessInfo | undefined): string | null {
   if (!info || info.autonomy.length === AUTONOMY_LEVELS.length) return null;
   return t("autonomy.alwaysAutonomous", { name: info.label });
+}
+
+/** Ob „Selbstständig“ in einem Projekt auch Befehle umfasst (ADR-0067). */
+export type CommandAccess = "open" | "needs-protection" | "protection-off";
+
+export const commandAccess = (harness: HarnessKind, project: string) =>
+  invoke<CommandAccess>("session_command_access", { harness, project });
+
+/** Sagt vor dem Start, dass der Agent hier keine Befehle ausführt, und warum. */
+export function commandNote(access: CommandAccess, asks: boolean): string | null {
+  if (access === "open") return null;
+  return `${t(`autonomy.${access}`)} ${t(asks ? "autonomy.commandsAsk" : "autonomy.commandsSkipped")}`;
 }
 
 /** Version und Prüfstand, zum Beispiel „2.1.357 · geprüft“. */

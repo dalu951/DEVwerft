@@ -1,6 +1,19 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+
+const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+
 import { i18n } from "#lib/i18n/index.svelte";
-import { approvalTitle, autonomyHint, compatHint, fitAutonomy, versionLabel, type HarnessInfo } from "./harness";
+import {
+  approvalTitle,
+  autonomyHint,
+  commandAccess,
+  commandNote,
+  compatHint,
+  fitAutonomy,
+  versionLabel,
+  type HarnessInfo,
+} from "./harness";
 
 beforeAll(() => i18n.set("de"));
 
@@ -28,6 +41,15 @@ describe("harness helpers", () => {
     expect(autonomyHint(base)).toBeNull();
     expect(autonomyHint(undefined)).toBeNull();
     expect(autonomyHint({ ...base, autonomy: ["autonomous"] })).toContain("Claude Code");
+  });
+
+  it("sagt vor dem Start, wenn Befehle gesperrt bleiben", async () => {
+    expect(commandNote("open", false)).toBeNull();
+    expect(commandNote("protection-off", false)).toMatch(/ausgeschaltet.*nur Dateien/);
+    expect(commandNote("needs-protection", true)).toMatch(/vollem Schutz.*fragt dich/);
+    invoke.mockResolvedValue("open");
+    await commandAccess("claude", "/p");
+    expect(invoke).toHaveBeenCalledWith("session_command_access", { harness: "claude", project: "/p" });
   });
 
   it("liefert verständliche Titel für Freigaben", () => {

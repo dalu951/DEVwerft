@@ -63,6 +63,15 @@ Before reporting your product as ready, DEVwerft opens it invisibly in a real br
 - **Once more:** “Try it out again” starts the run yourself. It is also part of the daily care.
 - **Limit:** Some things cannot be shown this way, for example e-mails, downloads or the camera. It then says so.
 
+### Usable for everyone
+
+In the same run DEVwerft measures whether people with weak eyesight, without a mouse, with a screen reader or on a phone can use your product, too.
+
+- **What is measured:** How readable the text is in light and dark mode, the size of buttons, names and descriptions, and whether everything can be reached with the Tab key.
+- **Something stands out:** The agent fixes it, up to twice, in a small step just for this. DEVwerft then uses every feature once more. If one no longer works, the attempt is discarded.
+- **Something stays open:** Your product is still reported as ready. Click an entry to see who is affected and where it is. If it matters to you, describe it as a wish.
+- **Limit:** A machine only finds part of it. “What only people can check” shows you what to try yourself. This is not a legal certificate.
+
 ### Back to an earlier state
 
 1. Pause if something is being built, and open “For the curious”.

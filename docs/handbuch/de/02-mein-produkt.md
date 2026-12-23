@@ -63,6 +63,15 @@ Vor dem Fertigmelden öffnet DEVwerft dein Produkt unsichtbar in einem echten Br
 - **Noch einmal:** Mit „Noch einmal ausprobieren“ startest du den Durchgang selbst. Bei der täglichen Pflege läuft er mit.
 - **Grenze:** Manches lässt sich so nicht zeigen, zum Beispiel E-Mails, Downloads oder die Kamera. Das steht dann dabei.
 
+### Für alle bedienbar
+
+Im selben Durchgang misst DEVwerft, ob auch Menschen mit schwachen Augen, ohne Maus, mit Vorleseprogramm oder auf dem Handy zurechtkommen.
+
+- **Gemessen wird:** Lesbarkeit der Schrift im hellen und dunklen Aussehen, Größe der Knöpfe, Namen und Beschreibungen, und ob sich alles mit der Tabulatortaste erreichen lässt.
+- **Etwas fällt auf:** Der Agent bessert bis zu zweimal nach, in einem kleinen Schritt nur dafür. Danach benutzt DEVwerft jede Funktion noch einmal. Klappt eine nicht mehr, wird der Versuch verworfen.
+- **Etwas bleibt offen:** Dein Produkt wird trotzdem fertig. Klicke auf einen Eintrag, dann siehst du, wen es betrifft und wo es ist. Ist es dir wichtig, beschreibe es als Wunsch.
+- **Grenze:** Eine Maschine findet nur einen Teil. „Was nur Menschen prüfen können“ zeigt dir, was du selbst ausprobieren solltest. Eine Bescheinigung nach dem Gesetz ist das nicht.
+
 ### Zurück zu einem früheren Stand
 
 1. Halte an, falls gerade gebaut wird, und klappe „Für Neugierige“ auf.

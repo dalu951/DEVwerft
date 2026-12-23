@@ -36,6 +36,8 @@ Bei „Freiheit“ legst du fest, was er darf:
 - **Vorsichtig:** Er bearbeitet Dateien, führt aber keine Befehle aus.
 - **Selbstständig:** Er führt auch Befehle aus. Codex tut das schon bei „Vorsichtig“, aber nur im Projekt.
 
+Claude Code lässt in „Selbstständig“ jeden Befehl bei Anthropic prüfen. Mit einem eigenen Modell geht das nicht, dort fängt der Schutz von DEVwerft die Befehle auf. Nötig ist der volle Schutz, den es bisher nur unter Linux gibt, und auch dort nicht auf jedem System: Ubuntu 24.04 etwa sperrt ihn ab Werk. Fehlt er oder ist er ausgeschaltet, steht vor dem Start unter „Freiheit“ ein Hinweis. Claude Code bearbeitet dann nur Dateien oder fragt dich vor jedem Befehl.
+
 OpenCode ändert in „Nur lesen“ und „Vorsichtig“ nichts außerhalb deines Projekts, egal ob Version 1 oder 2. In „Vorsichtig“ lässt es außerdem seine eigenen Einstellungen im Projekt in Ruhe. Plugins und MCP-Server sind davon ausgenommen: Sie halten sich nicht an die Freiheit.
 
 Mit „Rückfragen an mich“ fragt Claude Code nach, statt still abzulehnen, wenn etwas über die Freiheit hinausgeht. Du antwortest in der Sitzung oder auf dem [Handy](09-handy.md). Die anderen Agenten können das noch nicht. Kimi Code arbeitet immer selbstständig und steht deshalb nur hier zur Wahl.

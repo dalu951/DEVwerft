@@ -56,6 +56,7 @@ fn job<'a>(dir: &'a Path, program: &'a str, args: &'a [String]) -> Job<'a> {
         workdir: dir,
         harness: None,
         read_only: false,
+        fenced: false,
         reads: &[],
     }
 }
