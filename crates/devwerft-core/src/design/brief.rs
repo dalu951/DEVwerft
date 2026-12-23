@@ -52,7 +52,10 @@ pub fn brief(root: &Path) -> Option<String> {
     })
     .map(|name| format!("`--{name}`"))
     .collect();
-    let mut text = format!("<design>\n{RULES}");
+    let mut text = format!(
+        "<design>\n{RULES}\n- Valid values in `design/design.json`, nothing else: {}.",
+        super::choice::allowed_values()
+    );
     if !own.is_empty() {
         text.push_str(&format!(
             "\n- Additional variables in this project: {}.",

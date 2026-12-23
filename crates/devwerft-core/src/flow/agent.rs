@@ -109,6 +109,22 @@ fn quiet_guard(mut env: HarnessEnv, harness: HarnessKind, autonomy: Autonomy) ->
     env
 }
 
+/// Manche eigenen Modelle verdoppeln Werkzeugnamen („Read.Read“) und halten
+/// danach alle Werkzeuge für abgeschaltet.
+const EXACT_TOOLS: &str = "\
+Call tools by their exact name, for example `Read`, never `Read.Read`. If a call fails with \"No \
+such tool available\", the name was misspelled: repeat it with the exact name. Your tools stay \
+available for the whole session.";
+
+/// Claude Code mit fremdem Modell bekommt den Hinweis zu Werkzeugnamen.
+fn with_tool_names(prompt: String, env: &HarnessEnv) -> String {
+    if env.guesses_cost() {
+        format!("{prompt}\n\n{EXACT_TOOLS}")
+    } else {
+        prompt
+    }
+}
+
 fn with_limits(prompt: &str, autonomy: Autonomy) -> String {
     match autonomy {
         Autonomy::Careful => format!("{prompt}\n\n{NO_COMMANDS}"),
@@ -163,7 +179,7 @@ impl Agent for HarnessAgent {
         let request = SessionRequest {
             harness: self.harness,
             workdir: self.workdir.clone(),
-            task: with_limits(&step.prompt, autonomy),
+            task: with_tool_names(with_limits(&step.prompt, autonomy), &self.env),
             autonomy,
             resume: self.session_id.clone(),
             ask: false,
@@ -291,5 +307,13 @@ mod tests {
         assert!(with_limits("Baue", Autonomy::Careful).starts_with("Baue\n\nYou cannot run tests"));
         assert_eq!(with_limits("Baue", Autonomy::Autonomous), "Baue");
         assert_eq!(with_limits("Plane", Autonomy::ReadOnly), "Plane");
+    }
+
+    #[test]
+    fn nur_eigene_modelle_bekommen_den_hinweis_zu_werkzeugnamen() {
+        let mut env = HarnessEnv::default();
+        assert_eq!(with_tool_names("Baue".into(), &env), "Baue");
+        env.put("ANTHROPIC_BASE_URL", "http://192.168.1.20:8096");
+        assert!(with_tool_names("Baue".into(), &env).contains("never `Read.Read`"));
     }
 }
