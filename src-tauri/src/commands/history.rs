@@ -179,7 +179,9 @@ pub async fn usage_budget_get(app: AppHandle) -> Result<BudgetConfig, String> {
 #[tauri::command]
 pub async fn usage_budget_save(app: AppHandle, config: BudgetConfig) -> Result<(), String> {
     let file = budget_file(&app)?;
-    blocking(move || BudgetStore::new(&file).save(&config)).await
+    blocking(move || BudgetStore::new(&file).save(&config)).await?;
+    super::inbox::poke(&app);
+    Ok(())
 }
 
 #[tauri::command]

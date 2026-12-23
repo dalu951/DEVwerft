@@ -18,13 +18,17 @@
   import type { TriageItem } from "#lib/care";
   import type { Command } from "#lib/commands";
   import { LOCALES, i18n, t, tIn, type MessageKey } from "#lib/i18n/index.svelte";
+  import { inbox, inboxApi, sectionOf, type InboxItem } from "#lib/inbox.svelte";
+  import { ensureTrusted } from "#lib/trust.svelte";
   import { prefs } from "#lib/prefs.svelte";
   import { theme, type ThemeMode } from "#lib/theme.svelte";
 
   // Bereiche, die auf dem gewählten Projekt arbeiten, und solche für alle Projekte.
   const projectSections = ["Mein Produkt", "Übersicht", "Sitzungen", "Verlauf", "Prüfen", "Dateien", "Roadmap", "Ideen", "Design", "Git", "Terminal", "Repo-Pflege", "Gelernt"] as const;
+  // Steht über allem: was in irgendeinem Projekt auf den Menschen wartet (ADR-0062).
+  const INBOX = "Wartet auf dich";
   const globalSections = ["Neues Projekt", "Skills", "MCP-Server", "Dienste", "Modelle", "Sicherung", "Handy", "Einrichtung", "Handbuch"] as const;
-  type Section = (typeof projectSections)[number] | (typeof globalSections)[number];
+  type Section = (typeof projectSections)[number] | (typeof globalSections)[number] | typeof INBOX;
   // Einsteiger sehen nur, was sie brauchen (ADR-0039). Alles andere bleibt einen
   // Klick und die Befehlspalette entfernt.
   const simpleSections: readonly Section[] = ["Mein Produkt", "Übersicht", "Design", "Sicherung", "Einrichtung", "Handbuch"];
@@ -32,6 +36,7 @@
   // „Mein Produkt“ beginnt mit der Idee, ein Projekt entsteht erst daraus.
   const needsProject = (s: Section) => s !== "Mein Produkt" && (projectSections as readonly string[]).includes(s);
   const sectionLabel: Record<Section, MessageKey> = {
+    [INBOX]: "nav.inbox",
     "Mein Produkt": "nav.product",
     Übersicht: "nav.overview",
     Sitzungen: "nav.sessions",
@@ -56,7 +61,7 @@
     Handbuch: "nav.handbook",
   };
 
-  const allSections: readonly Section[] = [...projectSections, ...globalSections];
+  const allSections: readonly Section[] = [INBOX, ...projectSections, ...globalSections];
   function sectionFromHash(): Section | null {
     const raw = globalThis.location?.hash?.replace(/^#/, "");
     if (!raw) return null;
@@ -95,6 +100,32 @@
   });
 
   workspace.load().then(() => onboarding.check(workspace.projects.length));
+
+  $effect(() => inbox.start());
+  // Mitteilungen erscheinen in der Sprache der Oberfläche.
+  $effect(() => {
+    inboxApi.language(i18n.locale).catch(() => {});
+  });
+  // „Mein Produkt“ zeigt sein Ergebnis selbst, dann ist es gesehen.
+  $effect(() => {
+    if (active !== "Mein Produkt" || !project) return;
+    inbox.show({ place: "product", project: project.path, record: null });
+    return () => inbox.show(null);
+  });
+
+  /** Vom Posteingang dorthin, wo es weitergeht. */
+  async function openWaiting(item: InboxItem) {
+    if (item.project) {
+      const found = workspace.projects.find((p) => p.path === item.project);
+      if (!found) throw new Error(t("inbox.gone"));
+      // Die Freigabe braucht keinen Umweg über eine andere Ansicht.
+      if (item.place === "trust") return ensureTrusted(item.project);
+      await workspace.activate(found.id);
+      inbox.target = { place: item.place, project: item.project, record: item.record };
+    }
+    active = sectionOf(item.place);
+    if (item.kind === "done") await inbox.dismiss([item.id]).catch(() => {});
+  }
 
   crashReport.check();
   $effect(() => watchUiErrors(window));
@@ -139,7 +170,7 @@
   function paletteCommands(): Command[] {
     const other = i18n.locale === "de" ? "en" : "de";
     const goto = t("palette.group.goto");
-    const sections = [...(project ? projectSections : (["Mein Produkt", "Übersicht"] as const)), ...globalSections];
+    const sections: Section[] = [INBOX, ...(project ? projectSections : (["Mein Produkt", "Übersicht"] as const)), ...globalSections];
     const commands: Command[] = sections.map((s) => ({
       id: `goto:${s}`,
       title: t(sectionLabel[s]),
@@ -238,6 +269,10 @@
   <nav aria-label={t("nav.label")}>
     <div class="brand"><img src="/favicon.svg" alt="" width="22" height="22" />DEVwerft</div>
     <ProjectSwitcher agents={agents} onNewProject={() => (active = "Neues Projekt")} onShowAll={() => (showAllProjects = true)} />
+    <button class="inbox" class:active={active === INBOX} onclick={() => (active = INBOX)}>
+      {t("nav.inbox")}
+      {#if inbox.open.length}<span class="count waiting">{inbox.open.length}</span>{/if}
+    </button>
     {#each projectSections.filter(visible) as section (section)}
       <button class:active={active === section} onclick={() => (active = section)} disabled={!project && section !== "Übersicht" && section !== "Mein Produkt"}>
         {t(sectionLabel[section])}
@@ -354,6 +389,10 @@
           </LazyView>
         {/key}
       {/if}
+    {:else if active === INBOX}
+      <LazyView name="InboxView" load={() => import("#lib/components/InboxView.svelte").then((m) => m.default)}>
+        {#snippet children(Comp)}<Comp onOpen={openWaiting} />{/snippet}
+      </LazyView>
     {:else if active === "Neues Projekt"}
       <LazyView name="NewProject" load={() => import("#lib/components/NewProject.svelte").then((m) => m.default)}>
         {#snippet children(Comp)}<Comp onStartSession={startSession} onCreated={addCreated} onOpenSection={openCreatedSection} />{/snippet}
@@ -413,6 +452,8 @@
   nav button:disabled:hover { background: transparent; }
   .count { font-size: 11px; font-weight: 600; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: #16a34a; color: #fff; display: grid; place-items: center; }
   .count.unsaved { background: #2563eb; }
+  .count.waiting { background: var(--warn-bg); color: var(--warn-fg); }
+  nav .inbox { margin-bottom: 8px; }
   main.wide { padding: 0; max-width: none; }
   .view-btn { margin-top: 14px; color: var(--text-muted); }
   .palette-btn { margin-top: 14px; color: #71717a; }

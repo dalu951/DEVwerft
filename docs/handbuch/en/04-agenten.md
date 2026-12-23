@@ -55,6 +55,20 @@ Approving does not replace reading: DEVwerft tells you that something is new, no
 
 Several agents work on different tasks at the same time. Each gets its own copy of the project, your folder stays untouched. You take over finished work with one click. If two of them changed the same place, an agent can resolve the conflict.
 
+## Everything that is waiting for you
+
+At the very top of the sidebar you find **Waiting for you**, with a number as soon as there is something. It lists, from all projects:
+
+- **Questions and approvals:** Work stands still here until you do something. Answer questions from a session with “Answer here”. For everything else, “Open” takes you there.
+- **Red CI and reviewed pull requests** whose result you have not sent yet.
+- **Finished work:** It disappears once you have opened it, or with “Done with it”.
+
+If now is not a good time, choose “In an hour” or “Tomorrow morning”. What you postponed is at the bottom of the list.
+
+### Notifications
+
+While DEVwerft is not in the foreground, it notifies you on your computer. Under “Notifications” you can turn that off or also send a hint [to your phone](09-handy.md).
+
 ## Find earlier work again
 
 **History** lists all sessions and runs. Enter a word or sentence you remember and choose “This project” or “All projects”. DEVwerft searches your tasks, the answers and the edited files. It shows entries that contain all words. Text in quotation marks has to appear exactly like that.

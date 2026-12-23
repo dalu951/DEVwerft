@@ -11,6 +11,7 @@ use devwerft_core::harness::{
 use devwerft_core::history::{
     BudgetRule, HistoryError, HistoryStore, ItemRef, Kind, SessionRecord, is_valid_id,
 };
+use devwerft_core::inbox::Place;
 use devwerft_core::trust;
 use tauri::ipc::Channel;
 use tauri::{Manager, State};
@@ -160,12 +161,26 @@ pub async fn session_start(
         None => None,
     };
 
-    feed.started(id, &request.task);
+    let project_dir = project_of(&request.workdir);
+    feed.started(
+        id,
+        &request.task,
+        super::link::FeedJob {
+            // Arbeitskopien gehören zu „Parallel“ (ADR-0019).
+            place: if project_dir == request.workdir {
+                Place::Session
+            } else {
+                Place::Parallel
+            },
+            project: project_dir.clone(),
+            record: history_id.clone(),
+            part: false,
+        },
+    );
     // Für Startseite und Seitenleiste: wer arbeitet gerade in welchem Projekt.
     let agents = app.state::<Arc<super::projects::Agents>>().inner().clone();
     let key = format!("session-{id}");
     // Arbeitet der Agent in einer Arbeitskopie (ADR-0019), zählt er zum Projekt.
-    let project_dir = project_of(&request.workdir);
     agents.started(key.clone(), "session", project_dir, &request.task);
     let tracker = Arc::clone(&agents);
     let handle = app.clone();
@@ -283,7 +298,12 @@ pub struct Attached {
 }
 
 #[tauri::command]
-pub fn session_stop(id: u64, sessions: State<'_, Sessions>) -> Result<(), String> {
+pub fn session_stop(
+    id: u64,
+    sessions: State<'_, Sessions>,
+    feed: State<'_, Arc<super::link::SessionFeed>>,
+) -> Result<(), String> {
+    feed.stopped(id);
     let running = sessions.running.lock().map_err(|e| e.to_string())?;
     if let Some(process) = running.get(&id) {
         process.stop();
@@ -323,7 +343,16 @@ pub(crate) fn start_headless(
     let key = format!("session-{id}");
     let project_dir = project_of(&workdir);
 
-    feed.started(id, &task);
+    feed.started(
+        id,
+        &task,
+        super::link::FeedJob {
+            project: project_dir.clone(),
+            place: Place::Session,
+            record: None,
+            part: false,
+        },
+    );
     agents.started(key.clone(), "session", project_dir, &task);
 
     std::thread::spawn(move || {

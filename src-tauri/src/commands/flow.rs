@@ -19,6 +19,7 @@ use devwerft_core::harness::{Autonomy, Tokens};
 use devwerft_core::history::{
     BudgetRule, FlowRecord, FlowStore, FlowSummary, Kind, Meter, Summary, is_valid_id,
 };
+use devwerft_core::inbox::Place;
 use devwerft_core::journey::PatientRunner;
 use devwerft_core::models::HarnessEnv;
 use tauri::ipc::Channel;
@@ -157,8 +158,17 @@ impl Recorder {
             .live
             .lock()
             .map_err(|e| e.to_string())?
-            .insert(history_id, Arc::clone(&live));
-        feed.started_flow(id, title);
+            .insert(history_id.clone(), Arc::clone(&live));
+        feed.started(
+            id,
+            title,
+            super::link::FeedJob {
+                project: request.workdir.clone(),
+                place: Place::Flow,
+                record: Some(history_id),
+                part: true,
+            },
+        );
         Ok(Self {
             app: app.clone(),
             id,
@@ -295,6 +305,7 @@ pub fn flow_start(
         .issue
         .as_ref()
         .map(|i| format!("#{}: {}", i.number, i.title));
+    let record = history_id.clone();
     let sink = match history_id {
         Some(hid) => {
             let store = FlowStore::new(&flows_dir(&app)?);
@@ -330,7 +341,16 @@ pub fn flow_start(
         .or(issue_title)
         .unwrap_or_else(|| request.goal.clone());
     agents.started(key.clone(), "flow", request.workdir.clone(), &task);
-    feed.started_flow(id, &task);
+    feed.started(
+        id,
+        &task,
+        super::link::FeedJob {
+            project: request.workdir.clone(),
+            place: Place::Flow,
+            record,
+            part: false,
+        },
+    );
 
     let cooldown = super::packages::cooldown(&app);
     std::thread::spawn(move || {
@@ -369,7 +389,12 @@ pub fn flow_start(
 }
 
 #[tauri::command]
-pub fn flow_stop(id: u64, flows: State<'_, Flows>) -> Result<(), String> {
+pub fn flow_stop(
+    id: u64,
+    flows: State<'_, Flows>,
+    feed: State<'_, Arc<super::link::SessionFeed>>,
+) -> Result<(), String> {
+    feed.stopped(id);
     if let Some(cancel) = flows.running.lock().map_err(|e| e.to_string())?.get(&id) {
         cancel.store(true, Ordering::Relaxed);
     }
@@ -429,7 +454,16 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
     let key = format!("flow-{id}");
     let task = request.task.clone().unwrap_or_else(|| request.goal.clone());
     agents.started(key.clone(), "flow", request.workdir.clone(), &task);
-    feed.started_flow(id, &task);
+    feed.started(
+        id,
+        &task,
+        super::link::FeedJob {
+            project: request.workdir.clone(),
+            place: Place::Flow,
+            record: None,
+            part: false,
+        },
+    );
 
     let cooldown = super::packages::cooldown(&app);
     std::thread::spawn(move || {

@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Neue Funktionen
 
+- **Wartet auf dich:** Fragen, Freigaben, rote CI, geprüfte Pull Requests und Ergebnisse aus allen Projekten stehen an einem Ort. Du antwortest direkt dort oder verschiebst es. DEVwerft meldet sich auf dem Rechner und auf Wunsch über ntfy auf dem Handy, dort ohne Projekt und Auftrag
 - **Verlauf durchsuchen:** Im neuen Bereich „Verlauf“ findest du jeden Satz aus früheren Sitzungen und Abläufen wieder, auch über alle Projekte. Unterhaltungen aus dem Terminal lassen sich übernehmen, und eine Sitzung kann mit einer prüfbaren Kurzfassung an einen anderen Agenten gehen. Entferntes landet jetzt im Papierkorb, auf Wunsch räumt DEVwerft Altes von selbst dorthin.
 
 ## [0.1.1] – 23.12.2026

@@ -26,6 +26,7 @@
   import { archiveApi } from "#lib/archive";
   import { handover } from "#lib/handover.svelte";
   import { pendingIssue } from "#lib/flowIssue.svelte";
+  import { inbox } from "#lib/inbox.svelte";
   import {
     historyApi,
     newHistoryId,
@@ -73,6 +74,11 @@
   $effect(() => {
     globalThis.localStorage?.setItem(MODE_KEY, mode);
   });
+
+  // Aus dem Posteingang: genau diese Sitzung öffnen (ADR-0062).
+  const wanted = inbox.take(project.path, ["session", "parallel"]);
+  if (wanted) mode = wanted.place === "parallel" ? "parallel" : "free";
+  else if (inbox.target?.place === "flow") mode = "flow";
 
   let harnesses = $state<HarnessInfo[] | null>(null);
   let harness = $state<HarnessKind | null>(null);
@@ -134,6 +140,17 @@
   let confirmDelete = $state<string | null>(null);
   // Nur Ereignisse des aktuell angezeigten Kanals zählen.
   let activeChannel: Channel<SessionEvent> | null = null;
+
+  // Was hier zu sehen ist, wartet nicht mehr.
+  $effect(() => {
+    if (mode === "flow") return;
+    inbox.show({
+      place: mode === "parallel" ? "parallel" : "session",
+      project: workdir,
+      record: mode === "parallel" ? null : historyId,
+    });
+    return () => inbox.show(null);
+  });
 
   const spent = $derived.by(() => {
     let cost: number | null = null;
@@ -408,8 +425,10 @@
   loadHarnesses();
   // Läuft in diesem Projekt noch eine Sitzung, wird sie gleich wieder angezeigt.
   loadHistory().then(() => {
-    const live = history?.find((h) => h.status === "running");
-    if (live && mode === "free" && entries.length === 0 && !handedOver && !task.trim()) openSession(live);
+    const next = wanted?.record
+      ? history?.find((h) => h.id === wanted.record)
+      : history?.find((h) => h.status === "running");
+    if (next && mode === "free" && entries.length === 0 && !handedOver && !task.trim()) openSession(next);
   });
 </script>
 
