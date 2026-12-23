@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
+## [0.1.2] – in Vorbereitung
+
+### Neue Funktionen
+
+- **KI-Antwort melden:** Schreibt ein Agent etwas Anstößiges oder Gefährliches, führt ein Knopf unter „Einrichtung“ zum passenden Formular
+
 ## [0.1.1] – 23.12.2026
 
 Mehr Schutz, bevor etwas schiefgeht, und viele Korrekturen aus den ersten Durchläufen mit echten Modellen. Agenten starten jetzt auch unter Windows zuverlässig.

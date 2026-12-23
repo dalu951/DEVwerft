@@ -57,6 +57,14 @@ pub fn diagnostics_open_issue(app: AppHandle) -> Result<(), String> {
         .map_err(|err| err.to_string())
 }
 
+/// Öffnet das Formular für unangemessene Inhalte einer KI.
+#[tauri::command]
+pub fn diagnostics_report_content(app: AppHandle) -> Result<(), String> {
+    app.opener()
+        .open_url(diagnostics::content_url(VERSION), None::<&str>)
+        .map_err(|err| err.to_string())
+}
+
 /// Hält einen Fehler fest, den die Oberfläche nicht abgefangen hat.
 #[tauri::command]
 pub async fn diagnostics_ui_error(detail: String) -> Result<(), String> {

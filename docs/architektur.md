@@ -149,9 +149,10 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `sessions` | `harness` | freie Sitzungen, Rückfragen live |
 | `setup` | `ecc::setup` | Agenten einrichten |
 | `skills` | `ecc::skills` | |
+| `system` | | Autostart, Meldungen und die Erkennung des Store-Pakets unter Windows (ADR-0054) |
 | `terminal` | `terminal` | |
 | `trust` | `trust` | schaltet die Prüfung beim App-Start ein |
-| `updates` | | App-Updates, nur in Release-Builds |
+| `updates` | | App-Updates, nur in Release-Builds und nicht aus dem Microsoft Store |
 
 ## Oberfläche (`src`)
 

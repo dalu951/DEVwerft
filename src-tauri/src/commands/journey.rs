@@ -26,7 +26,6 @@ use devwerft_core::models::HarnessEnv;
 use devwerft_core::roadmap::{TaskStatus, store as plan_store};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
 use super::blocking;
@@ -453,7 +452,7 @@ fn notify(app: &AppHandle, journey: &Journey) {
         return;
     }
     let (title, body) = notice(journey);
-    let _ = app.notification().builder().title(title).body(body).show();
+    super::system::notify(app, &title, body);
 }
 
 fn notice(journey: &Journey) -> (String, &'static str) {

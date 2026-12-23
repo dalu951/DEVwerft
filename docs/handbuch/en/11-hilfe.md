@@ -43,6 +43,10 @@ That is intended while it is building or looking after a product, or while the a
 
 DEVwerft announces new versions at the bottom left. “Install” downloads the new version and restarts. If that display is missing, your version has no automatic updates. In that case, download new versions from the release page.
 
+## Report an AI response
+
+If an agent writes something offensive or dangerous, click “Report AI response” under **Setup**. An empty form on GitHub opens in your browser. Describe there what happened. DEVwerft sends nothing along, and what you submit is visible to everyone.
+
 ## Report a problem
 
 If DEVwerft crashed, it shows you an error report the next time it starts. Otherwise you find it under **Setup** with “View error report”.
