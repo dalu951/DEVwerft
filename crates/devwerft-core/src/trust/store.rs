@@ -92,6 +92,20 @@ fn real(path: &Path) -> PathBuf {
     path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
 }
 
+fn unix_lines(text: &str) -> String {
+    text.replace("\r\n", "\n")
+}
+
+/// Unter welcher Kennung Git den Text führt. Unter Windows liegt eine Datei oft
+/// mit CRLF im Ordner, aber mit LF im Repository.
+fn committed_as(root: &Path, text: &str) -> Option<String> {
+    let id = blob_id(text.as_bytes())?;
+    if !text.contains("\r\n") || Repo::open(root).is_ok_and(|r| r.blob_text(&id).is_some()) {
+        return Some(id);
+    }
+    blob_id(unix_lines(text).as_bytes())
+}
+
 impl Trust {
     pub fn new(file: impl Into<PathBuf>, home: impl AsRef<Path>) -> Self {
         Self {
@@ -137,7 +151,8 @@ impl Trust {
         let stored = self.load();
         let known = stored.projects.get(&place.project);
         let mut report = Report {
-            project: place.project.clone(),
+            // Steht so in der Oberfläche, unter Windows also ohne `\\?\`.
+            project: dunce::simplified(&place.project).to_path_buf(),
             open: Vec::new(),
             approved: Vec::new(),
         };
@@ -196,7 +211,7 @@ impl Trust {
                 versions.push(Version {
                     hash: part.hash.clone(),
                     blob: read_text(&place.root.join(&part.path))
-                        .and_then(|t| blob_id(t.as_bytes())),
+                        .and_then(|t| committed_as(&place.root, &t)),
                 });
                 let excess = versions.len().saturating_sub(VERSIONS);
                 versions.drain(..excess);
@@ -248,8 +263,10 @@ impl Trust {
             .find(|p| p.path == path)
             .ok_or_else(|| TrustError::Unknown(path.to_string()))?;
         let file = place.root.join(path);
-        // Ein Verweis nach draußen zeigt nur sein Ziel.
-        let outside = !real(&file).starts_with(&place.root);
+        // Ein Verweis nach draußen oder ins Leere zeigt nur sein Ziel.
+        let outside = !file
+            .canonicalize()
+            .is_ok_and(|real| real.starts_with(&place.root));
         let text = if outside {
             part.runs.first().cloned()
         } else {
@@ -261,7 +278,9 @@ impl Trust {
             .get(&place.project)
             .and_then(|files| files.get(path)?.last()?.blob.clone());
         let before = blob.and_then(|id| Repo::open(&place.root).ok()?.blob_text(&id));
-        let diff = match (&before, &text) {
+        // Andere Zeilenenden sollen nicht jede Zeile als geändert zeigen.
+        let lines = |text: &Option<String>| text.as_deref().map(unix_lines);
+        let diff = match (&lines(&before), &lines(&text)) {
             (Some(old), Some(new)) if old != new => text_diff(path, old, new),
             _ => None,
         };

@@ -50,6 +50,9 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
+Die CI prüft Clippy, Tests und den Start der App auch unter Windows und macOS (ADR-0056). Pfade,
+Programme und Zeilenenden in Tests deshalb nicht auf Linux zuschneiden.
+
 ## Regeln
 
 1. **Plan vor Code:** Größere Änderungen erst planen: Ziel, Schritte, Risiken, Abnahmekriterien.

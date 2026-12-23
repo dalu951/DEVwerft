@@ -2,6 +2,7 @@
 #![cfg_attr(not(test), warn(clippy::print_stderr))]
 
 mod commands;
+mod start_check;
 
 use tauri::Manager;
 
@@ -93,7 +94,7 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(autopilot::on_window_event)
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(start_check::watch(tauri::generate_handler![
             design::design_styles,
             design::design_preview,
             design::design_overview,
@@ -438,7 +439,7 @@ pub fn run() {
             updates::updates_check,
             updates::updates_progress,
             updates::updates_install,
-        ])
+        ]))
         .build(context)
         .expect("Devwerft konnte nicht gestartet werden")
         .run(|_, event| {

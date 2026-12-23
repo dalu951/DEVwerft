@@ -9,6 +9,10 @@ use devwerft_core::git::{
     stash_list, stash_pop, stash_save,
 };
 
+#[path = "common/lines.rs"]
+mod lines;
+use lines::text;
+
 fn git(dir: &Path, args: &[&str]) {
     let out = Command::new("git")
         .args(args)
@@ -74,10 +78,7 @@ fn discard_file_stellt_wieder_her_loescht_ungetrackte_und_blockt_traversal() {
     fs::write(dir.path().join("temp.txt"), "weg\n").unwrap();
 
     repo.discard_file("a.txt").unwrap();
-    assert_eq!(
-        fs::read_to_string(dir.path().join("a.txt")).unwrap(),
-        "zeile 1\nzeile 2\n"
-    );
+    assert_eq!(text(dir.path().join("a.txt")), "zeile 1\nzeile 2\n");
 
     repo.discard_file("temp.txt").unwrap();
     assert!(!dir.path().join("temp.txt").exists());
@@ -122,10 +123,7 @@ fn stash_save_list_apply_pop_und_drop() {
     fs::write(dir.path().join("neu.txt"), "ungetrackt\n").unwrap();
 
     stash_save(dir.path(), Some("WIP suche"), true).unwrap();
-    assert_eq!(
-        fs::read_to_string(dir.path().join("a.txt")).unwrap(),
-        "zeile 1\nzeile 2\n"
-    );
+    assert_eq!(text(dir.path().join("a.txt")), "zeile 1\nzeile 2\n");
     assert!(!dir.path().join("neu.txt").exists());
 
     let list = stash_list(dir.path()).unwrap();
@@ -134,10 +132,7 @@ fn stash_save_list_apply_pop_und_drop() {
     assert!(list[0].message.contains("WIP suche"));
 
     stash_apply(dir.path(), 0).unwrap();
-    assert_eq!(
-        fs::read_to_string(dir.path().join("a.txt")).unwrap(),
-        "geaendert\n"
-    );
+    assert_eq!(text(dir.path().join("a.txt")), "geaendert\n");
     assert!(dir.path().join("neu.txt").exists());
     assert_eq!(stash_list(dir.path()).unwrap().len(), 1);
 

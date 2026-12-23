@@ -15,7 +15,7 @@ struct Place {
 
 fn place() -> Place {
     let dir = tempfile::tempdir().unwrap();
-    let base = dir.path().canonicalize().unwrap();
+    let base = dunce::canonicalize(dir.path()).unwrap();
     let project = base.join("home/proj");
     fs::create_dir_all(&project).unwrap();
     Place {
@@ -186,6 +186,12 @@ fn umwege_zum_skript_zaehlen_auch() {
 
 #[test]
 fn ein_pull_haelt_an_bis_zur_neuen_freigabe() {
+    pull_mit_zeilenenden("false");
+    // So richtet Git für Windows sich üblicherweise ein.
+    pull_mit_zeilenenden("true");
+}
+
+fn pull_mit_zeilenenden(autocrlf: &str) {
     let p = place();
     let origin = p.base.join("origin");
     fs::create_dir_all(&origin).unwrap();
@@ -199,7 +205,18 @@ fn ein_pull_haelt_an_bis_zur_neuen_freigabe() {
     git(&origin, &["add", "."]);
     git(&origin, &["commit", "-qm", "a"]);
     let clone = p.base.join("home/klon");
-    git(&p.base, &["clone", "-q", "origin", clone.to_str().unwrap()]);
+    let crlf = format!("core.autocrlf={autocrlf}");
+    git(
+        &p.base,
+        &[
+            "clone",
+            "-q",
+            "-c",
+            &crlf,
+            "origin",
+            clone.to_str().unwrap(),
+        ],
+    );
 
     let blocked = p.trust.check(&clone).unwrap_err();
     assert_eq!(blocked.files, [".claude/settings.json"]);
@@ -346,13 +363,19 @@ fn verweise_verstecken_nichts() {
     fs::create_dir_all(p.project.join(".claude")).unwrap();
     symlink("../gemeinsam", p.project.join(".claude/skills")).unwrap();
     symlink("..", p.project.join("gemeinsam/kreis")).unwrap();
-    symlink("/etc/hostname", p.project.join(".mcp.json")).unwrap();
+    symlink("/etc/hosts", p.project.join(".mcp.json")).unwrap();
+    symlink("/gibt/es/nicht", p.project.join("opencode.json")).unwrap();
     let found = p.trust.report(&p.project);
     let found = open(&found);
     assert!(found.contains(&"gemeinsam/x/SKILL.md"), "{found:?}");
     assert!(found.contains(&".mcp.json"), "{found:?}");
-    let detail = p.trust.detail(&p.project, ".mcp.json").unwrap();
-    assert_eq!(detail.text.unwrap(), "→ /etc/hostname");
+    for (name, target) in [
+        (".mcp.json", "→ /etc/hosts"),
+        ("opencode.json", "→ /gibt/es/nicht"),
+    ] {
+        let detail = p.trust.detail(&p.project, name).unwrap();
+        assert_eq!(detail.text.unwrap(), target);
+    }
     approve_all(&p, &p.project);
     write(&p.project, "gemeinsam/x/SKILL.md", "b");
     assert!(p.trust.check(&p.project).is_err());
