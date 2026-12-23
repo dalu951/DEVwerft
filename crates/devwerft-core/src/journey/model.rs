@@ -100,6 +100,10 @@ pub enum LogKind {
     Confirmed,
     Planned,
     WishPlanned,
+    /// Angeheftete Wünsche aus der Vorschau (ADR-0071). Einzelheit: der Wunsch.
+    MarksPlanned,
+    /// Der Mensch hat einen Text oder das Aussehen selbst geändert.
+    Edited,
     TaskDone,
     TaskRetry,
     TaskStuck,

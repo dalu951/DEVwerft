@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Neue Funktionen
 
+- **Ändern per Klick:** In „Mein Produkt“ klickst du auf die Stelle, die anders werden soll, heftest Wünsche an und schickst sie zusammen ab. Dein Agent ändert nur diese Stellen. Texte, Farben, Ecken und Schrift änderst du sofort selbst, ohne Agent und ohne Kosten.
 - **Im Browser ausprobiert:** Bevor „Mein Produkt“ fertig meldet, öffnet DEVwerft das Ergebnis in einem echten Browser, benutzt jede Funktion einmal und zeigt dir Bilder von vorher und nachher. Leere Seiten gelten nicht mehr als fertig.
 - **Bilder und Dateien anhängen:** In Sitzungen, „Feature bauen“ und „Mein Produkt“ fügst du Bildschirmfotos ein, ziehst Dateien hinein oder wählst sie aus. Jeder Agent bekommt sie so, wie er sie versteht. Kann ein Modell keine Bilder sehen, sagt DEVwerft das vor dem Start. Ins Projekt kommt davon nichts von selbst.
 - **Geprüfte Agentenversionen:** Die Einrichtung zeigt zu jedem Agenten, ob DEVwerft mit deiner Version geprüft ist. Die neuesten Versionen werden täglich getestet, damit Brüche auffallen, bevor du sie bemerkst.

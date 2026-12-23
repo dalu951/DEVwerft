@@ -11,7 +11,7 @@ use std::time::Duration;
 
 const MAX_HEAD: u64 = 64 * 1024;
 
-pub(super) struct Server {
+pub(crate) struct Server {
     address: SocketAddr,
     stop: Arc<AtomicBool>,
 }

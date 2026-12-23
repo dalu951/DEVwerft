@@ -10,6 +10,7 @@
     MOTIONS,
     RADII,
     SHADOWS,
+    SWATCHES,
     TEXT_SIZES,
     TINTS,
     WIDTHS,
@@ -29,8 +30,6 @@
 
   // Aussehen der Software, die in diesem Projekt entsteht (ADR-0041).
   let { repo, onNavigate }: { repo: string; onNavigate: (section: "Sitzungen") => void } = $props();
-
-  const SWATCHES = ["#2563eb", "#7c3aed", "#c026d3", "#e11d48", "#ea580c", "#ca8a04", "#15803d", "#0f766e", "#334155"];
 
   let overview = $state<DesignOverview | null>(null);
   let draft = $state<DesignChoice | null>(null);

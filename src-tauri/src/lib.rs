@@ -8,7 +8,7 @@ use tauri::Manager;
 use commands::{
     attachments, autopilot, backup, care, checks, design, diagnostics, ecc, evals, files, flow,
     forge, git, git_sync, history, hunks, ideas, inbox, journey, learn, link, mcp, models,
-    packages, parallel, project, projects, publish, research, review, roadmap, sandbox,
+    packages, parallel, preview, project, projects, publish, research, review, roadmap, sandbox,
     security_watch, sessions, setup, skills, terminal, trust, updates,
 };
 
@@ -55,6 +55,7 @@ pub fn run() {
         .manage(std::sync::Arc::new(inbox::Inbox::default()))
         .manage(publish::Publishing::default())
         .manage(std::sync::Arc::new(journey::Journeys::default()))
+        .manage(std::sync::Arc::new(preview::Previews::default()))
         .setup(|app| {
             devwerft_core::diagnostics::note(concat!(
                 "Gestartet, Version ",
@@ -383,6 +384,14 @@ pub fn run() {
             journey::journey_picture,
             journey::journey_browser,
             journey::journey_fetch_browser,
+            preview::preview_open,
+            preview::preview_close,
+            preview::preview_act,
+            preview::preview_inspect,
+            preview::preview_mark,
+            preview::preview_send,
+            preview::preview_try,
+            preview::preview_save,
             publish::publish_get,
             publish::publish_netlify_login,
             publish::publish_netlify_logout,

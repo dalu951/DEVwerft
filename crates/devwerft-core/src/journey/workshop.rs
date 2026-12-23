@@ -28,6 +28,7 @@ use crate::flow::{
 use crate::forge::HttpClient;
 use crate::git::{GitError, Repo};
 use crate::harness::Autonomy;
+use crate::preview::split;
 use crate::project::{Block, add_block, node_is_enough};
 use crate::publish::inspect_access;
 use crate::research::{
@@ -144,7 +145,7 @@ fn failed(err: impl std::fmt::Display) -> Trouble {
     Trouble::Failed(err.to_string())
 }
 
-fn git(root: &Path, args: &[&str]) -> Result<String, Trouble> {
+pub(super) fn git(root: &Path, args: &[&str]) -> Result<String, Trouble> {
     let out = git_command(root, None)
         .args(args)
         .output()
@@ -160,7 +161,7 @@ fn git(root: &Path, args: &[&str]) -> Result<String, Trouble> {
     }
 }
 
-fn commit_all(repo: &Repo, message: &str) -> Result<Option<String>, Trouble> {
+pub(super) fn commit_all(repo: &Repo, message: &str) -> Result<Option<String>, Trouble> {
     let paths: Vec<String> = repo
         .status()
         .map_err(failed)?
@@ -334,7 +335,7 @@ pub fn drop_task(root: &Path, id: &str, today: NaiveDate) -> Result<(), String> 
 
 /// Bringt das Repository auf den Hauptstand. `true`, wenn dabei Änderungen des
 /// Menschen gesichert wurden.
-fn settle_repo(repo: &Repo, root: &Path, base: &str) -> Result<bool, Trouble> {
+pub(super) fn settle_repo(repo: &Repo, root: &Path, base: &str) -> Result<bool, Trouble> {
     let head = repo.info().map_err(failed)?.head_branch.unwrap_or_default();
     let changed: Vec<String> = repo
         .status()
@@ -644,6 +645,23 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
     }
 
     fn plan(&mut self, journey: &Journey, wish: Option<&str>) -> Result<usize, Trouble> {
+        // Markierte Stellen sind schon genau beschrieben: eine Aufgabe, ohne
+        // dass ein Agent erst planen muss (ADR-0071).
+        if let Some((text, Some(brief))) = wish.map(split) {
+            let title = text.lines().next().unwrap_or_default().to_string();
+            let task = Subtask {
+                title: title.trim_end_matches(':').to_string(),
+                description: brief.to_string(),
+                estimate_hours: 1.0,
+                ..Subtask::default()
+            };
+            let report = ResearchReport {
+                title: task.title.clone(),
+                subtasks: vec![task],
+                ..ResearchReport::default()
+            };
+            return self.enter(&report, text);
+        }
         let tools = available_tools(&self.runner, &self.root);
         if wish.is_none() {
             self.lay_foundation(journey)?;

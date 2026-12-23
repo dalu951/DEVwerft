@@ -16,6 +16,7 @@ mod demonstrate;
 mod drive;
 mod model;
 mod picture;
+mod retouch;
 mod runner;
 mod store;
 mod trouble;
@@ -30,6 +31,7 @@ pub use model::{
     WaitReason,
 };
 pub use picture::{Feature, ProductPicture, Question, Storage, parse_picture};
+pub use retouch::{Retouch, retouch};
 pub(crate) use runner::has_dependencies;
 pub use runner::{PatientRunner, ReadyChecker};
 pub use store::{JourneyStore, StoreError};

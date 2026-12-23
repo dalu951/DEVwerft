@@ -23,6 +23,7 @@ use devwerft_core::journey::{
     Stage, Status, Supplies, Trouble, Workshop, drive, drop_task, prepare, restore_savepoint,
     unpark,
 };
+use devwerft_core::preview::{Clues, Pin, Spot, compose, locate};
 use devwerft_core::project::{Block, add_block};
 use devwerft_core::roadmap::{TaskStatus, store};
 use devwerft_core::trial::{
@@ -172,6 +173,7 @@ impl Agent for Worker {
                     }
                     return reply("versucht");
                 }
+                rename_marked(&self.root, p);
                 fs::create_dir_all(self.root.join("src")).unwrap();
                 for t in fs::read_dir(self.root.join("test")).unwrap().flatten() {
                     fs::write(self.root.join("src").join(t.file_name()), "1").unwrap();
@@ -180,6 +182,29 @@ impl Agent for Worker {
             _ => {}
         }
         reply("Fertig.")
+    }
+}
+
+/// Setzt angeheftete Wünsche der Form „heißt: X“ um und kennt dafür nur den
+/// Auftrag, wie ein echter Agent.
+fn rename_marked(root: &Path, prompt: &str) {
+    for place in prompt.split("\nPlace ").skip(1) {
+        let after = |mark: &str| {
+            let rest = place.split_once(mark).unwrap().1;
+            rest.lines().next().unwrap().to_string()
+        };
+        let (new, source) = (after("heißt: "), after("comes from: "));
+        let (file, line) = source.split_once(':').unwrap();
+        let path = root.join(file);
+        let mut lines: Vec<String> = fs::read_to_string(&path)
+            .unwrap()
+            .lines()
+            .map(String::from)
+            .collect();
+        let old = &mut lines[line.parse::<usize>().unwrap() - 1];
+        let (start, end) = (old.find('>').unwrap() + 1, old.rfind('<').unwrap());
+        old.replace_range(start..end, &new);
+        fs::write(&path, lines.join("\n") + "\n").unwrap();
     }
 }
 
@@ -859,4 +884,87 @@ fn ohne_browser_wird_es_fertig_aber_offen_gesagt() {
     assert_eq!(site.journey.stage, Stage::Live);
     let trial = site.journey.trial.unwrap();
     assert_eq!(trial.unseen, Some(Unseen::NoBrowser));
+}
+
+#[test]
+fn drei_angeheftete_wuensche_aendern_genau_drei_stellen_ohne_planung() {
+    let mut site = Site::new();
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live);
+    let page = "<h1>Zähler</h1>\n<button>Weg</button>\n<button>Plus</button>\n\
+                <button>Weg</button>\n<p>Offen</p>\n<button>Weg</button>\n";
+    fs::write(site.root().join("index.html"), page).unwrap();
+    git(site.root(), &["add", "-A"]);
+    git(site.root(), &["commit", "-qm", "feat: Seite"]);
+
+    let pin = |number: usize, tag: &str, text: &str, nth: usize, of: usize, new: &str| {
+        let clues = Clues {
+            text: Some(text.into()),
+            tag: tag.into(),
+            nth,
+            of,
+            ..Clues::default()
+        };
+        let (_, places) = locate(site.root(), &clues);
+        assert_eq!(places.len(), 1, "{text}: {places:?}");
+        Pin {
+            number,
+            spot: Spot {
+                kind: "button".into(),
+                label: text.into(),
+                selector: format!("body > {tag}"),
+                html: format!("<{tag}>{text}</{tag}>"),
+                page: "/".into(),
+                phone: false,
+                dark: false,
+                clues,
+                paints: Vec::new(),
+                places,
+                direct: None,
+            },
+            name: format!("Knopf „{text}“"),
+            wish: format!("heißt: {new}"),
+            picture: format!("stelle-{number}.png"),
+        }
+    };
+    let pins = [
+        pin(1, "h1", "Zähler", 1, 1, "Mein Zähler"),
+        // Der zweite von drei gleichen Knöpfen.
+        pin(2, "button", "Weg", 2, 3, "Löschen"),
+        pin(3, "p", "Offen", 1, 1, "Noch offen"),
+    ];
+    let pictures: Vec<String> = pins.iter().map(|p| p.picture.clone()).collect();
+    let wish = compose(&pins, &pictures, false).unwrap();
+    site.worker.prompts.borrow_mut().clear();
+    site.journey.wishes.push(wish);
+    site.journey.status = Status::Working;
+    site.drive(20);
+
+    assert_eq!(site.journey.stage, Stage::Live);
+    let wanted = page
+        .replacen("Zähler", "Mein Zähler", 1)
+        .replacen(
+            "Plus</button>\n<button>Weg",
+            "Plus</button>\n<button>Löschen",
+            1,
+        )
+        .replacen("Offen", "Noch offen", 1);
+    let after = fs::read_to_string(site.root().join("index.html")).unwrap();
+    assert_eq!(after, wanted);
+    let prompts = site.worker.prompts.borrow();
+    assert!(!prompts.iter().any(|p| p.contains("RESEARCH step")));
+    // Eine einzige Aufgabe, und im Verlauf nur, was der Mensch geschrieben hat.
+    let built = prompts.iter().filter(|p| p.contains("IMPLEMENT step"));
+    assert_eq!(built.count(), 1);
+    let log = &site.journey.log;
+    let entry = log
+        .iter()
+        .find(|e| e.kind == LogKind::MarksPlanned)
+        .unwrap();
+    assert!(
+        entry
+            .detail
+            .ends_with("3. Knopf „Offen“: heißt: Noch offen")
+    );
+    assert!(!log.iter().any(|e| e.detail.contains("marked-places")));
 }

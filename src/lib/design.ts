@@ -13,6 +13,9 @@ export const MODES = ["auto", "light", "dark"] as const;
 export const WIDTHS = ["narrow", "normal", "wide"] as const;
 export const RADII = [0, 6, 10, 16, 24] as const;
 
+/** Farben zum Anklicken, dazu geht jede eigene. */
+export const SWATCHES = ["#2563eb", "#7c3aed", "#c026d3", "#e11d48", "#ea580c", "#ca8a04", "#15803d", "#0f766e", "#334155"] as const;
+
 export type FontKind = (typeof FONTS)[number];
 
 export interface Overrides {

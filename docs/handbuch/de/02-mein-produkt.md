@@ -52,6 +52,20 @@ Das passiert nur selten. Oben steht dann „Ich brauche dich kurz“ und darunte
 - **Pflege:** Einmal am Tag sieht DEVwerft nach, ob alles sicher und aktuell ist. Macht eine Aktualisierung etwas kaputt, lässt es sie weg.
 - **Zurückgehen:** Unter „Gesicherte Stände“ holst du jeden früheren Stand zurück. Auch das lässt sich wieder umkehren.
 
+### Per Klick ändern
+
+Mit „Ändern per Klick“ öffnet sich dein Produkt groß in DEVwerft. Du zeigst auf das, was anders werden soll, und musst die Stelle nicht beschreiben.
+
+1. Lass „Auswählen“ eingestellt und klicke auf einen Knopf, einen Text oder einen Bereich. Mit „Größeren Bereich wählen“ nimmst du das, was darum herum liegt.
+2. Schreib deinen Wunsch dazu und klicke auf „Wunsch anheften“. So sammelst du bis zu zehn Wünsche, auch auf verschiedenen Seiten.
+3. Schicke alle zusammen ab. Dein Agent bekommt zu jedem Wunsch ein Bild mit markierter Stelle und ändert nur diese Stellen.
+
+- **Sofort ändern:** Viele Texte sowie Farben, Ecken und Schrift änderst du selbst, ohne Agent und ohne Kosten. Das neue Aussehen siehst du gleich, gespeichert wird es erst mit „Aussehen übernehmen“.
+- **Überall gleich:** Eine Farbe gilt überall, wo dein Produkt sie benutzt. Soll nur eine einzige Stelle anders aussehen, hefte einen Wunsch an.
+- **Andere Seiten:** Unter „Benutzen“ gehen Klicks und Tasten an dein Produkt. Du siehst eine Kopie ohne deine Einträge.
+- **Zurück:** Jede Änderung ist ein eigener Stand unter „Gesicherte Stände“.
+- **Grenze:** Setzt dein Produkt einen Text selbst zusammen oder steht er mehrfach da, geht es nur als Wunsch. Das steht dann dabei. Es braucht denselben Browser wie das Ausprobieren unten.
+
 ### Im Browser ausprobiert
 
 Vor dem Fertigmelden öffnet DEVwerft dein Produkt unsichtbar in einem echten Browser und benutzt jede Funktion einmal, so wie du es tun würdest.

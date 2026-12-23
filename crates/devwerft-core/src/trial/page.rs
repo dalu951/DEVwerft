@@ -33,7 +33,7 @@ fn ask_patiently(browser: &mut Browser, op: &str, args: &[Value]) -> Result<Valu
 }
 
 /// Wartet, bis etwas zu sehen ist. `true`, wenn die Seite leer bleibt.
-pub(super) fn stays_empty(browser: &mut Browser) -> Result<bool, Broken> {
+pub(crate) fn stays_empty(browser: &mut Browser) -> Result<bool, Broken> {
     let started = Instant::now();
     loop {
         // Nachgeladenes und Einblendungen abwarten.
@@ -59,7 +59,7 @@ pub(super) fn outline(browser: &mut Browser) -> Result<String, Broken> {
     Ok(text.as_str().unwrap_or_default().to_string())
 }
 
-fn has(browser: &mut Browser, text: &str) -> Result<bool, Broken> {
+pub(crate) fn has(browser: &mut Browser, text: &str) -> Result<bool, Broken> {
     Ok(ask_patiently(browser, "has", &[json!(text)])? == true)
 }
 

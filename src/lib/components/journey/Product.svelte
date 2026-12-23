@@ -3,6 +3,7 @@
   import Attachments from "#lib/components/Attachments.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
   import NeedCard from "#lib/components/journey/NeedCard.svelte";
+  import LazyView from "#lib/components/LazyView.svelte";
   import TrialCard from "#lib/components/journey/TrialCard.svelte";
   import PictureCard from "#lib/components/journey/PictureCard.svelte";
   import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
@@ -23,6 +24,7 @@
     type JourneyState,
     type Savepoint,
   } from "#lib/journey";
+  import { wishText } from "#lib/preview.svelte";
   import type { Section } from "#lib/projects.svelte";
   import { terminalApi } from "#lib/terminal";
   import { ensureTrusted } from "#lib/trust.svelte";
@@ -46,6 +48,8 @@
   const attached = new AttachmentDraft();
   let back = $state<Savepoint | null>(null);
   let stopping = $state(false);
+  let changing = $state(false);
+  let sent = $state(false);
 
   // Rust-Stand und Oberfläche teilen sich `view`; nach dem Beenden ist es leer.
   const j = $derived(view!.journey);
@@ -53,7 +57,7 @@
   const p = $derived(progress(view!.steps));
   const status = $derived(j.status);
   const working = $derived(status.state === "working" || view!.running);
-  const waitingWishes = $derived([...j.wishes, ...j.inbox]);
+  const waitingWishes = $derived([...j.wishes, ...j.inbox].map(wishText));
   const subline = $derived.by(() => {
     switch (status.state) {
       case "working":
@@ -73,6 +77,7 @@
 
   $effect(() => {
     if (!view?.running) pausing = false;
+    if (!working) sent = false;
   });
 
   async function act(work: () => Promise<JourneyState | null>): Promise<boolean> {
@@ -169,6 +174,7 @@
         <button class="ui-btn" class:primary={status.state === "idle"} onclick={openProduct} disabled={opening}>
           {t(opening ? "journey.opening" : "journey.open")}
         </button>
+        <button class="ui-btn" onclick={() => ((changing = true), (hint = null))} disabled={working || busy}>{t("preview.start")}</button>
       {/if}
       {#if working || status.state === "waiting"}
         <button class="ui-btn" onclick={pause} disabled={busy || pausing}>{t(pausing ? "journey.pausing" : "journey.pause")}</button>
@@ -179,6 +185,7 @@
   </div>
 
   {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+  {#if sent && working}<div class="notice info" role="status">{t("preview.sent")}</div>{/if}
   {#if hint}<div class="notice info" role="status">{hint}</div>{/if}
 
   {#if status.state === "needs-you"}
@@ -296,6 +303,22 @@
   </details>
 </section>
 
+{#if changing}
+  <LazyView name="PreviewEditor" load={() => import("#lib/components/journey/PreviewEditor.svelte").then((m) => m.default)}>
+    {#snippet children(PreviewEditor)}
+      <PreviewEditor
+        {path}
+        {working}
+        onView={(next) => (view = next)}
+        onClose={(wished) => {
+          changing = false;
+          sent = wished;
+        }}
+      />
+    {/snippet}
+  </LazyView>
+{/if}
+
 <Dialog open={back !== null} label={t("journey.saved.ask", { name: back?.label ?? "" })} onClose={() => (back = null)}>
   <h2>{t("journey.saved.ask", { name: back?.label ?? "" })}</h2>
   <p>{t("journey.saved.askText")}</p>
@@ -328,7 +351,7 @@
   h1 { font-size: 26px; margin: 0; }
   h2 { font-size: 15px; margin: 0; }
   .sub { margin: 6px 0 0; line-height: 1.6; max-width: 520px; }
-  .actions { display: flex; gap: 8px; flex-shrink: 0; }
+  .actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
   .notice { margin: 0; }
   .notice.info { background: var(--accent-soft); }
   .ui-card.now { display: flex; align-items: center; gap: 16px; }
