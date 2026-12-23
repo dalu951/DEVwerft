@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Neue Funktionen
 
+- **Eigene Modelle prüfen:** DEVwerft stellt fest, wie viel Text ein eigenes Modell wirklich liest, ob es Werkzeuge richtig aufruft und wie schnell es ist, und nennt bei Problemen die passende Einstellung. Kontext und Zeitlimit bekommt danach jeder Agent passend zum Modell.
 - **Fremdenblick vor dem Veröffentlichen:** DEVwerft sieht nach, ob Unbekannte oder andere angemeldete Nutzer an die Daten deines Produkts kommen, erklärt Funde in Alltagssprache und lässt sie auf Wunsch reparieren. Offenes geht nur mit deiner ausdrücklichen Bestätigung online
 - **Vertrauensprüfung für Projekte:** Bringt ein Projekt Dateien mit, die Agenten von selbst ausführen, oder ändert ein Pull sie, startet kein Agent, bis du sie gesehen und freigegeben hast. Vorhandene Projekte mit solchen Dateien fragen nach dem Update einmal nach.
 - **Schutz vor versteckten Anweisungen:** Unsichtbares in Issues, Pull Requests und CI-Protokollen wird entfernt, bevor ein Agent sie liest, und dir angezeigt

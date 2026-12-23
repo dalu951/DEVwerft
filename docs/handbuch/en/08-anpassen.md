@@ -22,6 +22,16 @@ Normally every agent uses its own sign-in with its provider. Under **Models** yo
 2. Enter the address and access key and test the connection.
 3. Choose which agent uses which model.
 
+4. Click “Check model” under “Your models” before you work with it.
+
+The check sends fixed sample text to your server and finds out whether agents can work with the model:
+
+- **Context:** How much text the model really reads at once. Many servers cut long texts without saying so. At least 64,000 tokens are recommended, and below 32,000 agents hardly manage.
+- **Tools:** Whether the model calls tools correctly several times in a row.
+- **Reply in parts and speed:** Whether the server answers continuously and how fast.
+
+If something does not work, the next step is shown beside it, for Ollama for example the right setting. If the context is large enough, DEVwerft sets it for every agent, together with the time limit. If you change the address or the model, check again. The same goes for changes on the server.
+
 Not every agent can talk to every server. DEVwerft shows what fits together. Gemini CLI only uses its own sign-in.
 
 ## Compare models
