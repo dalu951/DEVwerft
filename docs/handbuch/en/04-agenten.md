@@ -63,7 +63,7 @@ You can attach up to 10 files of 25 MB each. Agents understand text, PDF and ima
 
 **Not every model can see images.** DEVwerft then tells you before the start. You can still go ahead, but the agent only gets the file name. In that case, describe what the picture shows. For your own model, DEVwerft finds out with a sample image.
 
-Attachments are kept as copies in the app folder and are not added to your project by themselves. If an image should become part of the project, say so in the task. When you delete the entry in the history, its attachments are gone too.
+Attachments are kept as copies in the app folder and are not added to your project by themselves. If an image should become part of the project, say so in the task. When you remove the entry, they stay with it in the trash. Only when you delete it there for good are its attachments gone too.
 
 ## When DEVwerft asks whether you trust a project
 
@@ -94,9 +94,29 @@ If now is not a good time, choose “In an hour” or “Tomorrow morning”. Wh
 
 While DEVwerft is not in the foreground, it notifies you on your computer. Under “Notifications” you can turn that off or also send a hint [to your phone](09-handy.md).
 
+## Find earlier work again
+
+**History** lists all sessions and runs. Enter a word or sentence you remember and choose “This project” or “All projects”. DEVwerft searches your tasks, the answers and the edited files. It shows entries that contain all words. Text in quotation marks has to appear exactly like that.
+
+A click opens the entry at the match. With “Continue” you carry on in the same session.
+
+### Take over from the terminal
+
+If you worked with an agent directly in the terminal, you find the conversations for this project under “From the terminal”. “Take over” puts a copy into the history. The original stays as it is. If you continue in the terminal afterwards, the new part does not appear in DEVwerft.
+
+### Hand over to another agent
+
+If an agent is stuck or its allowance is used up, choose “Hand over to another agent”. DEVwerft writes a summary: your tasks, the last answer and the state according to Git. Read it and add what is missing, such as a decision from the middle of the conversation. The new agent begins only when you start it.
+
+### Tidy up
+
+- “Remove” puts an entry into the trash. “Restore” brings it back from there.
+- Under “Tidy up” you decide whether old entries move to the trash on their own after 30, 90, 180 or 365 days. Without your choice this does not happen. You see beforehand how many there are.
+- Only what you delete in the trash yourself is deleted for good. The figures on cost and usage are kept.
+
 ## History, usage and budget
 
-- Sessions and runs keep going when you switch to another area. You find everything under “Recent sessions” and “Recent runs”.
+- Sessions and runs keep going when you switch to another area. The latest are under “Recent sessions” and “Recent runs”, all of them under **History**.
 - Under **Models**, section “Usage”, you see cost and tokens by model, project and day. Only some agents report cost. These are the agent's estimates, not a bill. With a subscription they only show how much of your allowance you use. For your own models you only see tokens.
 - With “Edit budget” you set a monthly budget there, for all projects and for the open one, in dollars, in tokens or both. With a subscription or your own models, the token limit fits better.
 - Once a budget is used up, no agent starts by itself: no CI repair, no pull request review, no idea search and no further step in “My product”. A run in progress stops before its next step. Its changes so far stay on its branch.

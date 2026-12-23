@@ -103,7 +103,8 @@ export function evaluateBudget(spentUsd: number, limitUsd: number | null, warnPe
 export const historyApi = {
   list: (project: string) => invoke<SessionSummary[]>("history_list", { project }),
   get: (id: string) => invoke<SessionRecord>("history_get", { id }),
-  remove: (id: string) => invoke<void>("history_delete", { id }),
+  /** Legt die Sitzung in den Papierkorb (ADR-0066). */
+  remove: (id: string) => invoke<void>("archive_discard", { item: { kind: "session", id } }),
   attach: (historyId: string, onEvent: Channel<SessionUpdate>) =>
     invoke<{ record: SessionRecord; process_id: number } | null>("session_attach", { historyId, onEvent }),
   usage: (since: number | null, project: string | null = null) =>
