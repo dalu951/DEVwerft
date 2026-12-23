@@ -7,6 +7,7 @@ DEVwerft has no server of its own, no account and no telemetry. Your projects an
 - **Your projects** are in the folders you chose.
 - **Credentials** such as tokens and keys are kept only in your operating system's keychain.
 - **Settings, history and usage** are in the app folder `dev.devwerft.app`.
+- **Backups** of your projects are kept there too, until you choose another folder under **Backup**.
 
 You find the app folder here:
 
@@ -18,7 +19,8 @@ You find the app folder here:
 
 - **Your agent and its model:** The agent sends your tasks and the parts of the project it reads to its provider. The provider's rules apply. With your own model, everything stays on the server you enter.
 - **Setup and building blocks:** Setting up agents and building loads packages from public registries, for example npm.
-- **Git services:** Only the ones you connect.
+- **Git services:** Only the ones you connect. Mirrors send your commits there once you turn them on.
+- **Netlify or your web space:** Only when you publish your product. The finished files of the page are sent, and anyone with the address can see them afterwards.
 - **osv.dev:** To look for vulnerabilities, the names and versions of the packages used are sent there, never your code. “My product” does this during the check and daily afterwards. Otherwise it only happens when you start the check or turn it on.
 - **GitHub:** Looking for DEVwerft updates. You can turn this off at the bottom left.
 - **Relay servers for your phone:** Only if you pair a phone, and only encrypted.
@@ -28,6 +30,15 @@ You find the app folder here:
 
 Where an agent allows it, DEVwerft turns off its usage statistics: always for Kimi Code, Gemini CLI and Qwen Code, and for Claude Code when you use your own model.
 
+## What agents see on your computer
+
+Agents work in isolation. They see your project, the tools for building and their own login. Passwords, keys and other folders stay invisible to them. There is nothing to set up.
+
+- **Setup** shows under “Protection for your computer” whether the protection is active. You can also allow more folders there or turn it off for a project.
+- On Windows it says “Partly protected”: agents do not get credentials from the environment, but they could read your folders.
+- The protection covers files, not the internet. An agent can read and send whatever is in the project, including an `.env` file with passwords.
+- Commands you start yourself in the terminal run without this protection.
+
 ## Remove everything
 
-Uninstall DEVwerft like any other program and delete the app folder. It is best to remove credentials first, in DEVwerft under **Services**, **Models** and **MCP servers**. Your projects stay.
+Uninstall DEVwerft like any other program and delete the app folder. This also removes backups that are still in it. It is best to remove credentials first, in DEVwerft under **Services**, **Models** and **MCP servers**. Your projects stay.

@@ -603,7 +603,9 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
     };
     let app = window.app_handle();
     let Ok(state) = load(app) else { return };
-    let busy = state.any_enabled() || super::journey::cares(app);
+    let busy = state.any_enabled()
+        || super::journey::cares(app)
+        || app.state::<super::publish::Publishing>().busy();
     if !(state.background && busy) || app.try_state::<TrayMenu>().is_none() {
         return;
     }

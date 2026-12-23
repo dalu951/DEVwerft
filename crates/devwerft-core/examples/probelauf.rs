@@ -31,6 +31,7 @@ use devwerft_core::journey::{
 };
 use devwerft_core::models::HarnessEnv;
 use devwerft_core::project::{NewProject, ProjectKind, StarterTemplate, Template, create_project};
+use devwerft_core::sandbox::{self, Sandbox};
 use serde_json::{Value, json};
 
 /// Schreibt mit, was geschieht, und zählt die Kosten.
@@ -158,6 +159,17 @@ fn main() -> Result<(), Box<dyn Error>> {
     if ready != Readiness::Ready {
         return Err("Claude Code ist für DEVwerft noch nicht eingerichtet.".into());
     }
+
+    // Derselbe Schutz wie in der App (ADR-0043).
+    sandbox::configure(Sandbox {
+        home: std::env::var_os("HOME")
+            .or_else(|| std::env::var_os("USERPROFILE"))
+            .map(PathBuf::from)
+            .ok_or("Der Benutzerordner ist unbekannt.")?,
+        settings: root.join("sandbox.json"),
+        cache: root.join("agenten-cache"),
+    });
+    println!("Schutz: {:?}", sandbox::detect());
 
     let store = JourneyStore::new(&root.join("journeys.json"));
     let project = match store.list()?.first() {

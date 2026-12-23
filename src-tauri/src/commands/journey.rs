@@ -111,6 +111,11 @@ fn store(app: &AppHandle) -> Result<JourneyStore, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Der Branch, auf dem nur Geprüftes liegt, falls es ein „Mein Produkt“ ist.
+pub fn base(app: &AppHandle, project: &Path) -> Option<String> {
+    store(app).ok()?.get(project).ok()?.map(|j| j.base)
+}
+
 /// Arbeitet oder pflegt DEVwerft gerade ein Produkt? Dann läuft es beim
 /// Schließen des Fensters im Hintergrund weiter.
 pub fn cares(app: &AppHandle) -> bool {

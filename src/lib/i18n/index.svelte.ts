@@ -8,6 +8,7 @@
 import { DEFAULT_LOCALE, LOCALE_KEY, detectLocale, render, type Locale, type Message, type Params } from "./core";
 import activity from "./messages/activity";
 import autopilot from "./messages/autopilot";
+import backup from "./messages/backup";
 import ciwatch from "./messages/ciwatch";
 import care from "./messages/care";
 import common from "./messages/common";
@@ -20,6 +21,7 @@ import hunks from "./messages/hunks";
 import handbook from "./messages/handbook";
 import ideas from "./messages/ideas";
 import journey from "./messages/journey";
+import publish from "./messages/publish";
 import learnmcp from "./messages/learnmcp";
 import forges from "./messages/forges";
 import git from "./messages/git";
@@ -29,6 +31,7 @@ import onboarding from "./messages/onboarding";
 import projects from "./messages/projects";
 import roadmap from "./messages/roadmap";
 import sessions from "./messages/sessions";
+import sandbox from "./messages/sandbox";
 import setup from "./messages/setup";
 import skills from "./messages/skills";
 import palette from "./messages/palette";
@@ -43,7 +46,7 @@ import updates from "./messages/updates";
 export { LOCALES, type Locale } from "./core";
 
 /** Alle Bereiche. Neue Dateien aus `messages/` hier anhängen. */
-export const modules = [shell, files, palette, onboarding, common, projects, setup, sessions, skills, newProject, git, forges, models, companion, care, roadmap, activity, review, hunks, gitsync, requests, research, ideas, design, journey, learnmcp, evals, autopilot, ciwatch, securityWatch, terminal, updates, handbook] as const;
+export const modules = [shell, files, palette, onboarding, common, projects, sandbox, setup, sessions, skills, newProject, git, forges, models, companion, care, roadmap, activity, review, hunks, gitsync, requests, research, ideas, design, journey, publish, learnmcp, evals, autopilot, backup, ciwatch, securityWatch, terminal, updates, handbook] as const;
 
 const catalogs = {
   de: Object.assign({}, ...modules.map((m) => m.de)) as Record<string, Message>,

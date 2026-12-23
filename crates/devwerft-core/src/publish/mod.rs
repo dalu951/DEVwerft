@@ -1,0 +1,19 @@
+//! Fertige Produkte veröffentlichen (ADR-0044).
+//!
+//! - [`prepare`] baut aus einem gesicherten Stand die fertigen Dateien und
+//!   prüft sie. Dabei verlässt nichts den Rechner.
+//! - [`Host`] ist ein Ziel: [`Netlify`] oder der eigene [`Webspace`]. Es bekommt
+//!   genau die vorbereiteten Dateien, nachdem der Mensch zugestimmt hat.
+//! - [`PublishStore`] merkt sich, was wo online ist.
+
+mod host;
+mod model;
+mod netlify;
+mod prepare;
+mod webspace;
+
+pub use host::{Host, PublishError, Reach, reach};
+pub use model::{Publication, PublishStore, Release, Target, WebspaceTarget};
+pub use netlify::Netlify;
+pub use prepare::{Obstacle, Site, SiteFile, changed_since, export, prepare};
+pub use webspace::{Webspace, connect};

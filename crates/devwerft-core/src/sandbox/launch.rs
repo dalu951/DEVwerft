@@ -1,0 +1,275 @@
+//! Startet Programme abgeschottet. Einziger Einstieg für alles, was ein Agent
+//! ist oder was ein Agent geschrieben hat.
+
+use std::io;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::RwLock;
+
+use super::detect::{Level, detect};
+use super::env::{cloud, is_withheld};
+use super::policy::project_of;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+use super::policy::{Policy, PolicyInput, needed_dirs};
+use super::settings::SandboxStore;
+use crate::harness::HarnessKind;
+
+/// Ein Programmstart.
+pub struct Job<'a> {
+    pub program: &'a str,
+    pub args: &'a [String],
+    pub workdir: &'a Path,
+    /// Agent, der startet. `None` für Tests und Builds des Projekts.
+    pub harness: Option<HarnessKind>,
+    /// Nur lesen, nichts ändern (Planung).
+    pub read_only: bool,
+}
+
+/// Wo Einstellungen und Zwischenspeicher der Abschottung liegen.
+#[derive(Debug, Clone)]
+pub struct Sandbox {
+    pub home: PathBuf,
+    /// Datei mit den Einstellungen je Projekt.
+    pub settings: PathBuf,
+    /// Eigener Paket-Zwischenspeicher der Agenten.
+    pub cache: PathBuf,
+}
+
+static ACTIVE: RwLock<Option<Sandbox>> = RwLock::new(None);
+
+/// Schaltet den Schutz für die ganze App ein. Ohne diesen Aufruf (Tests,
+/// Werkzeuge) starten Programme unverändert.
+pub fn configure(sandbox: Sandbox) {
+    *ACTIVE.write().unwrap_or_else(|e| e.into_inner()) = Some(sandbox);
+}
+
+fn active() -> Option<Sandbox> {
+    ACTIVE.read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// Bereitet den Start vor, mit dem Schutz, der für dieses Projekt gilt. Der
+/// Prozess führt danach seine eigene Prozessgruppe.
+pub fn command(job: &Job<'_>) -> io::Result<Command> {
+    match active().filter(|s| s.applies(job.workdir)) {
+        Some(sandbox) => sandbox.command(job, detect()),
+        None => Ok(plain(job)),
+    }
+}
+
+/// Codex sperrt seine Befehle selbst ein. In Landlock und Seatbelt lässt sich
+/// das nicht verschachteln; dort übernimmt die Abschottung der App.
+pub fn replaces_own_sandbox(workdir: &Path) -> bool {
+    let nests = cfg!(target_os = "linux") && detect() == Level::Full;
+    !nests && detect() != Level::Limited && active().is_some_and(|s| s.applies(workdir))
+}
+
+fn plain(job: &Job<'_>) -> Command {
+    let mut command = Command::new(job.program);
+    command.args(job.args).current_dir(job.workdir);
+    own_group(&mut command);
+    command
+}
+
+/// Eigene Prozessgruppe, damit Anhalten auch die Kindprozesse beendet.
+fn own_group(command: &mut Command) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    #[cfg(not(unix))]
+    let _ = command;
+}
+
+/// Eigene Sitzung (und damit Prozessgruppe): Der Agent kann keine Tasten in
+/// das Terminal schicken, aus dem die App gestartet wurde.
+#[cfg(unix)]
+fn own_session(command: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    // SAFETY: `setsid` darf zwischen fork und exec aufgerufen werden.
+    unsafe {
+        command.pre_exec(|| {
+            if libc::setsid() == -1 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+}
+
+impl Sandbox {
+    pub fn store(&self) -> SandboxStore {
+        SandboxStore::new(&self.settings, real(&self.home))
+    }
+
+    fn applies(&self, workdir: &Path) -> bool {
+        self.store().get(&project_of(&real(workdir))).enabled
+    }
+
+    /// Der Start mit einer bestimmten Stufe.
+    pub fn command(&self, job: &Job<'_>, level: Level) -> io::Result<Command> {
+        let mut command = match level {
+            Level::Limited => plain(job),
+            _ => self.confined(job, level)?,
+        };
+        self.environment(&mut command, job, level);
+        Ok(command)
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn confined(&self, job: &Job<'_>, level: Level) -> io::Result<Command> {
+        let program = find_program(job.program, job.workdir)?;
+        let policy = self.policy(job, &program)?;
+        #[cfg(target_os = "macos")]
+        {
+            let _ = level;
+            let mut command = Command::new("/usr/bin/sandbox-exec");
+            command
+                .arg("-p")
+                .arg(super::seatbelt::profile(&policy, job.harness))
+                .arg(&program)
+                .args(job.args)
+                .current_dir(&policy.workdir);
+            own_session(&mut command);
+            Ok(command)
+        }
+        #[cfg(target_os = "linux")]
+        {
+            let mut command;
+            if level == Level::Full {
+                command = Command::new("bwrap");
+                command
+                    .args(super::bwrap::arguments(
+                        &policy,
+                        &super::bwrap::root_links(),
+                    ))
+                    .arg(&program);
+                own_session(&mut command);
+            } else {
+                command = Command::new(&program);
+                own_session(&mut command);
+                super::landlock::confine(&mut command, &policy)?;
+            }
+            command.args(job.args).current_dir(&policy.workdir);
+            Ok(command)
+        }
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    fn confined(&self, job: &Job<'_>, _level: Level) -> io::Result<Command> {
+        Ok(plain(job))
+    }
+
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn policy(&self, job: &Job<'_>, program: &Path) -> io::Result<Policy> {
+        std::fs::create_dir_all(&self.cache)?;
+        let home = real(&self.home);
+        if let Some(harness) = job.harness {
+            for dir in needed_dirs(harness) {
+                let _ = std::fs::create_dir_all(home.join(dir));
+            }
+        }
+        let workdir = job.workdir.canonicalize()?;
+        // Damit ein Agent dort keine Hooks anlegt, die später draußen laufen.
+        let git = workdir.join(".git");
+        if git.is_dir() && !git.join("hooks").exists() {
+            let _ = std::fs::create_dir(git.join("hooks"));
+        }
+        let mut path: Vec<PathBuf> = std::env::var_os("PATH")
+            .map(|p| std::env::split_paths(&p).map(|d| real(&d)).collect())
+            .unwrap_or_default();
+        // Eigene Zertifikate, z. B. hinter einem Firmen-Proxy.
+        path.extend(
+            ["NODE_EXTRA_CA_CERTS", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE"]
+                .iter()
+                .filter_map(std::env::var_os)
+                .map(PathBuf::from),
+        );
+        let settings = self.store().get(&project_of(&workdir));
+        Ok(Policy::build(&PolicyInput {
+            home: &home,
+            workdir: &workdir,
+            harness: job.harness,
+            cloud: cloud(job.harness, |n| std::env::var(n).ok()),
+            read_only: job.read_only,
+            folders: &settings.folders,
+            cache: &real(&self.cache),
+            path: &path,
+            program,
+        }))
+    }
+
+    /// Entfernt fremde Geheimnisse und lenkt Paket-Zwischenspeicher um. So
+    /// kann ein Agent keine Pakete verändern, die der Nutzer später selbst
+    /// ausführt.
+    fn environment(&self, command: &mut Command, job: &Job<'_>, level: Level) {
+        let cloud = cloud(job.harness, |n| std::env::var(n).ok());
+        for (name, _) in std::env::vars_os() {
+            if let Some(name) = name.to_str()
+                && is_withheld(name, job.harness, cloud)
+            {
+                command.env_remove(name);
+            }
+        }
+        // Eigene Sandboxen (Docker, Seatbelt) der Agenten lassen sich hier
+        // nicht verschachteln.
+        command.env("GEMINI_SANDBOX", "false");
+        command.env("QWEN_SANDBOX", "false");
+        command.env("DISABLE_AUTOUPDATER", "1");
+        if level == Level::Limited {
+            return;
+        }
+        let cache = real(&self.cache);
+        for (name, dir) in [
+            ("XDG_CACHE_HOME", "xdg"),
+            ("npm_config_cache", "npm"),
+            ("npm_config_store_dir", "pnpm"),
+            ("YARN_CACHE_FOLDER", "yarn"),
+            ("BUN_INSTALL_CACHE_DIR", "bun"),
+            ("DENO_DIR", "deno"),
+            ("PIP_CACHE_DIR", "pip"),
+            ("UV_CACHE_DIR", "uv"),
+            ("CARGO_HOME", "cargo"),
+            ("GOCACHE", "go-build"),
+            ("GOMODCACHE", "go-mod"),
+            ("GOBIN", "go-bin"),
+            ("GRADLE_USER_HOME", "gradle"),
+            ("NUGET_PACKAGES", "nuget"),
+        ] {
+            command.env(name, cache.join(dir));
+        }
+        // Schon geladene Browser weiter nutzen.
+        for dir in [".cache/ms-playwright", "Library/Caches/ms-playwright"] {
+            let dir = self.home.join(dir);
+            if dir.is_dir() && std::env::var_os("PLAYWRIGHT_BROWSERS_PATH").is_none() {
+                command.env("PLAYWRIGHT_BROWSERS_PATH", dir);
+            }
+        }
+    }
+}
+
+fn real(path: &Path) -> PathBuf {
+    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// Voller Pfad des Programms. Fehlt es, kommt derselbe Fehler wie beim
+/// direkten Start, damit die Meldung verständlich bleibt.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn find_program(program: &str, workdir: &Path) -> io::Result<PathBuf> {
+    use std::os::unix::fs::PermissionsExt;
+    let runs = |p: &Path| {
+        p.metadata()
+            .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    };
+    let found = if program.contains('/') {
+        Some(workdir.join(program)).filter(|p| runs(p))
+    } else {
+        std::env::var_os("PATH").and_then(|path| {
+            std::env::split_paths(&path)
+                .filter(|dir| dir.is_absolute())
+                .map(|dir| real(&dir).join(program))
+                .find(|p| runs(p))
+        })
+    };
+    found.ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+}

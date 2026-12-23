@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import CiGuard from "#lib/components/CiGuard.svelte";
+  import { backup, badge, health, type BackupOverview } from "#lib/backup";
   import { onReport } from "#lib/ciwatch";
   import { kindForm, kindName } from "#lib/forge";
   import { relativeTime } from "#lib/git";
@@ -45,6 +46,9 @@
   let ideasSearching = $state(false);
   let watchStatus = $state<WatchProjectStatus | null>(null);
 
+  let saving = $state<BackupOverview | null>(null);
+  const saved = $derived(saving?.projects.find((p) => p.path === project.path) ?? null);
+
   const roadmap = $derived(local?.roadmap ?? null);
   const git = $derived(local?.git ?? null);
   const percent = $derived(roadmap ? Math.round(roadmap.progress * 100) : 0);
@@ -84,6 +88,10 @@
     watchStatus = await securityWatch.status(project.path).catch(() => null);
   }
 
+  async function loadBackup() {
+    saving = await backup.overview().catch(() => null);
+  }
+
   async function loadRemote() {
     loadingRemote = true;
     try {
@@ -100,6 +108,7 @@
     loadRemote();
     loadIdeas();
     loadWatch();
+    loadBackup();
   }
 
   // Lokales alle 30 s, der Dienst seltener, damit keine Rate-Limits drohen.
@@ -133,6 +142,9 @@
     if (!changedRepo || changedRepo === project.path) void loadWatch();
   });
   onDestroy(() => stopSecWatch.then((f) => f()));
+
+  const stopBackup = backup.onChanged(() => void loadBackup());
+  onDestroy(() => stopBackup.then((f) => f()));
 
   function startRename() {
     newName = project.name;
@@ -392,6 +404,15 @@
         {:else}
           <span class="ui-badge ui-ok">{t("secwatch.homeClean", { when: formatWatchTime(last.started) })}</span>
         {/if}
+      </p>
+    {/if}
+    {#if saving && saved}
+      {@const state = health(saved, saving.enabled)}
+      <p class="watch-line small">
+        <span class="ui-muted">{t("backup.home")}:</span>
+        <span class="ui-badge {badge[state]}">{t(`backup.health.${state}`)}</span>
+        {#if saved.last_ok}<span class="ui-muted">{relativeTime(saved.last_ok)}</span>{/if}
+        <button class="link small" onclick={() => onNavigate("Sicherung")}>{t("common.view")}</button>
       </p>
     {/if}
   </section>

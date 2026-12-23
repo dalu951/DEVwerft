@@ -1,0 +1,106 @@
+//! macOS: Regeln für `sandbox-exec`. Wie bei den anderen Umsetzungen ist der
+//! Benutzerordner gesperrt und nur Erlaubtes geöffnet. Bei Seatbelt gilt die
+//! letzte passende Regel.
+
+use std::path::Path;
+
+use super::policy::{Access, Policy};
+use crate::harness::HarnessKind;
+
+/// Zeichenkette in der Regelsprache.
+fn quote(path: &Path) -> String {
+    let text = path.to_string_lossy();
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+fn matcher(path: &Path) -> String {
+    let kind = if path.is_file() { "literal" } else { "subpath" };
+    format!("({kind} {})", quote(path))
+}
+
+pub(super) fn profile(policy: &Policy, harness: Option<HarnessKind>) -> String {
+    let mut rules = vec![
+        "(version 1)".to_string(),
+        "(allow default)".into(),
+        "(deny file-write*)".into(),
+        "(allow file-write* (subpath \"/dev\") (subpath \"/private/tmp\") \
+         (subpath \"/private/var/tmp\") (subpath \"/private/var/folders\"))"
+            .into(),
+        "(deny file-read* (subpath \"/Users\") (subpath \"/Volumes\"))".into(),
+        format!("(deny file-read* (subpath {}))", quote(&policy.home)),
+        // Namen auflösen ja, Inhalte nein.
+        "(allow file-read-metadata)".into(),
+        // Keine fremden Programme steuern oder außerhalb starten.
+        "(deny appleevent-send)".into(),
+        "(deny mach-lookup (global-name \"com.apple.coreservices.launchservicesd\"))".into(),
+        // SSH-Agent, Docker und andere Dienste.
+        "(deny network-outbound (remote unix-socket))".into(),
+        "(allow network-outbound (literal \"/private/var/run/mDNSResponder\") \
+         (subpath \"/private/var/folders\"))"
+            .into(),
+    ];
+    for (path, access) in &policy.grants {
+        rules.push(format!("(allow file-read* {})", matcher(path)));
+        rules.push(match access {
+            Access::Write => format!("(allow file-write* {})", matcher(path)),
+            Access::Read => format!("(deny file-write* {})", matcher(path)),
+        });
+    }
+    for path in &policy.protect {
+        rules.push(format!("(deny file-write* {})", matcher(path)));
+    }
+    for path in &policy.hide {
+        rules.push(format!("(deny file-read* file-write* {})", matcher(path)));
+    }
+    if harness == Some(HarnessKind::Claude) {
+        // Claude Code legt seine Anmeldung im Schlüsselbund ab. Einträge
+        // anderer Programme schützt macOS weiter mit einer Rückfrage.
+        rules.push(format!(
+            "(allow file-read* file-write* (subpath {}))",
+            quote(&policy.home.join("Library/Keychains"))
+        ));
+    } else {
+        rules.push(
+            "(deny mach-lookup (global-name \"com.apple.SecurityServer\") \
+             (global-name \"com.apple.securityd.xpc\"))"
+                .into(),
+        );
+    }
+    rules.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn sperrt_den_benutzerordner_und_oeffnet_nur_erlaubtes() {
+        let policy = Policy {
+            home: "/Users/u".into(),
+            workdir: "/Users/u/a\"b".into(),
+            grants: BTreeMap::from([
+                ("/Users/u/.nvm".into(), Access::Read),
+                ("/Users/u/a\"b".into(), Access::Write),
+            ]),
+            protect: vec!["/Users/u/a\"b/.git/hooks".into()],
+            hide: vec!["/Users/u/.ssh".into()],
+        };
+        let text = profile(&policy, None);
+        let at = |needle: &str| {
+            text.find(needle)
+                .unwrap_or_else(|| panic!("{needle}: {text}"))
+        };
+        assert!(
+            at("(deny file-read* (subpath \"/Users/u\"))")
+                < at("(allow file-read* (subpath \"/Users/u/.nvm\"))")
+        );
+        assert!(
+            at("(allow file-write* (subpath \"/Users/u/a\\\"b\"))")
+                < at("(deny file-write* (subpath \"/Users/u/a\\\"b/.git/hooks\"))")
+        );
+        at("(deny file-read* file-write* (subpath \"/Users/u/.ssh\"))");
+        at("com.apple.SecurityServer");
+        assert!(profile(&policy, Some(HarnessKind::Claude)).contains("Library/Keychains"));
+    }
+}

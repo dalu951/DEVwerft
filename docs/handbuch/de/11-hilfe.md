@@ -21,7 +21,7 @@ Unter dem Agenten steht der Grund. Meist fehlt Node.js oder ist älter als Versi
 
 ## Mir gefällt das Ergebnis nicht mehr
 
-Öffne **Mein Produkt** und wähle unter „Gesicherte Stände“ einen früheren. In anderen Projekten siehst du unter **Git** den Verlauf aller Commits.
+Öffne **Mein Produkt** und wähle unter „Gesicherte Stände“ einen früheren. In anderen Projekten siehst du unter **Git** den Verlauf aller Commits und unter **Sicherung** frühere Stände.
 
 ## Zugangsdaten lassen sich unter Linux nicht speichern
 

@@ -18,11 +18,11 @@
 
   // Bereiche, die auf dem gewählten Projekt arbeiten, und solche für alle Projekte.
   const projectSections = ["Mein Produkt", "Übersicht", "Sitzungen", "Prüfen", "Dateien", "Roadmap", "Ideen", "Design", "Git", "Terminal", "Repo-Pflege", "Gelernt"] as const;
-  const globalSections = ["Neues Projekt", "Skills", "MCP-Server", "Dienste", "Modelle", "Handy", "Einrichtung", "Handbuch"] as const;
+  const globalSections = ["Neues Projekt", "Skills", "MCP-Server", "Dienste", "Modelle", "Sicherung", "Handy", "Einrichtung", "Handbuch"] as const;
   type Section = (typeof projectSections)[number] | (typeof globalSections)[number];
   // Einsteiger sehen nur, was sie brauchen (ADR-0039). Alles andere bleibt einen
   // Klick und die Befehlspalette entfernt.
-  const simpleSections: readonly Section[] = ["Mein Produkt", "Übersicht", "Design", "Einrichtung", "Handbuch"];
+  const simpleSections: readonly Section[] = ["Mein Produkt", "Übersicht", "Design", "Sicherung", "Einrichtung", "Handbuch"];
   const visible = (s: Section) => !prefs.simple || simpleSections.includes(s) || s === active;
   // „Mein Produkt“ beginnt mit der Idee, ein Projekt entsteht erst daraus.
   const needsProject = (s: Section) => s !== "Mein Produkt" && (projectSections as readonly string[]).includes(s);
@@ -44,6 +44,7 @@
     "MCP-Server": "nav.mcp",
     Dienste: "nav.forges",
     Modelle: "nav.models",
+    Sicherung: "nav.backup",
     Handy: "nav.companion",
     Einrichtung: "nav.setup",
     Handbuch: "nav.handbook",
@@ -269,7 +270,7 @@
           <ProjectHome {project} agents={projectAgents} onNavigate={(s) => (active = s)} />
         {:else if active === "Sitzungen"}
           <LazyView name="Sessions" load={() => import("#lib/Sessions.svelte").then((m) => m.default)}>
-            {#snippet children(Comp)}<Comp {project} draft={sessionDraft} onDraftTaken={() => (sessionDraft = null)} />{/snippet}
+            {#snippet children(Comp)}<Comp {project} draft={sessionDraft} onDraftTaken={() => (sessionDraft = null)} onReview={() => (active = "Prüfen")} />{/snippet}
           </LazyView>
         {:else if active === "Dateien"}
           <LazyView name="FilesView" load={() => import("#lib/components/FilesView.svelte").then((m) => m.default)}>
@@ -368,6 +369,10 @@
     {:else if active === "Modelle"}
       <LazyView name="ModelsView" load={() => import("#lib/components/ModelsView.svelte").then((m) => m.default)}>
         {#snippet children(Comp)}<Comp />{/snippet}
+      </LazyView>
+    {:else if active === "Sicherung"}
+      <LazyView name="BackupView" load={() => import("#lib/components/BackupView.svelte").then((m) => m.default)}>
+        {#snippet children(Comp)}<Comp onNavigate={(s) => (active = s)} />{/snippet}
       </LazyView>
     {:else if active === "Handy"}
       <LazyView name="CompanionView" load={() => import("#lib/components/CompanionView.svelte").then((m) => m.default)}>

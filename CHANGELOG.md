@@ -11,19 +11,28 @@ Die erste Version von DEVwerft: Du sagst, was du haben möchtest. DEVwerft plant
 ### Neue Funktionen
 
 - **Mein Produkt:** von der Idee in eigenen Worten zur fertigen, gepflegten Software, mit gesicherten Ständen zum Zurückgehen
+- **Online stellen:** das fertige Produkt nach deinem Okay veröffentlichen, bei Netlify, auf dem eigenen Webspace oder als Ordner
 - **Sechs Agenten:** Claude Code, Codex, Kimi Code, OpenCode, Gemini CLI und Qwen Code, von DEVwerft eingerichtet
 - **Feature bauen:** geführter Ablauf mit Plan, Tests, Umsetzung, Review und Abschluss-Prüfung, auch aus Issues und der Roadmap
 - **Parallele Agenten:** jeder in seiner eigenen Arbeitskopie
 - **Prüfen, Dateien, Git und Terminal:** alles zum Ansehen, Bearbeiten und Sichern von Code, mit Hilfe bei Konflikten
+- **Nach einer Sitzung prüfen:** das Ergebnis einer freien Sitzung führt mit „Änderungen prüfen“ direkt zu den Änderungen des Agenten
 - **Git-Dienste:** GitHub, GitLab, Gitea und Forgejo, Bitbucket und Azure DevOps, auch selbst gehostet
 - **Roadmap und Ideen:** Planung, die sich mit Git abgleicht, und Vorschläge für nächste Schritte
 - **Design:** Aussehen der gebauten Software wählen und jederzeit wechseln
 - **Repo-Pflege:** Abhängigkeiten, Sicherheit, Branches, Reviews und Releases, auf Wunsch per Autopilot
+- **Sicherung und Spiegel:** Projekte täglich sichern, in einen neuen Ordner wiederherstellen und auf Wunsch zu weiteren Git-Diensten spiegeln
 - **Modelle:** eigene Server anbinden, Agenten vergleichen, Verbrauch und Budget im Blick
+- **Schutz deines Rechners:** Agenten arbeiten abgeschottet und sehen nur das Projekt und ihre Werkzeuge, ohne Einrichtung und ohne Docker
 - **Handbuch:** auf Deutsch und Englisch, direkt in der App
+
+### Behoben
+
+- **Mein Produkt:** Im ersten Durchlauf mit einem echten Modell fielen Schwächen auf. Kosten fortgesetzter Unterhaltungen zählten mehrfach, bei vielen Tests kamen die Fehler nicht beim Agenten an, und eine fehlende Anmeldung führte zu vergeblichen Anläufen statt zu einer Rückfrage.
 
 ### Bekannte Grenzen
 
 - Die Begleiter-App fürs Handy muss man noch selbst bauen.
+- Unter Windows sind Agenten nur teilweise abgeschottet.
 - Rückfragen während der Arbeit stellt bisher nur Claude Code.
 - Einige Meldungen erscheinen auch in der englischen Oberfläche noch auf Deutsch.

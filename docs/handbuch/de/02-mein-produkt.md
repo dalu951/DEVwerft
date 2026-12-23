@@ -41,6 +41,18 @@ Das passiert nur selten. Oben steht dann „Ich brauche dich kurz“ und darunte
 - **Pflege:** Einmal am Tag sieht DEVwerft nach, ob alles sicher und aktuell ist. Macht eine Aktualisierung etwas kaputt, lässt es sie weg.
 - **Zurückgehen:** Unter „Gesicherte Stände“ holst du jeden früheren Stand zurück. Auch das lässt sich wieder umkehren.
 
+## Online stellen
+
+Mit „Veröffentlichen“ bekommt dein Produkt eine Adresse im Internet, die du weitergeben kannst.
+
+1. Wähle, wo es stehen soll: in deinem eigenen Konto bei Netlify, auf deinem Webspace (er muss SFTP können) oder als Ordner zum Selbst-Hochladen.
+2. DEVwerft baut die Seite auf deinem Rechner und prüft sie auf Passwörter.
+3. Du siehst die Adresse und mögliche Hinweise, zum Beispiel ein fehlendes Impressum. Erst „Jetzt online stellen“ überträgt etwas.
+
+- **Neue Fassung:** Hat sich dein Produkt verändert, erscheint „Neue Fassung veröffentlichen“. Von selbst geht nie etwas online.
+- **Frühere Fassung:** Unter „Frühere Fassungen und Einstellungen“ holst du sie mit „Wieder online stellen“ zurück. Dort nimmst du die Seite auch offline.
+- **Grenze:** Online geht nur, was vollständig im Browser läuft. Braucht dein Produkt einen eigenen Server, sagt DEVwerft dir das.
+
 ## Gut zu wissen
 
 - Dein Produkt liegt als normaler Ordner auf deinem Rechner. Den Ort siehst du unter „Für Neugierige“.
