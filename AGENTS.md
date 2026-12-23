@@ -82,7 +82,7 @@ Programme und Zeilenenden in Tests deshalb nicht auf Linux zuschneiden.
 - **Dateien schreiben** mit `storage::write_atomic`; Lesen-Ändern-Schreiben in
   `storage::with_path_lock`.
 - **Adressen** aus Eingaben prüft `devwerft_core::url`. Programme starten ohne Shell, mit
-  einzelnen Argumenten.
+  einzelnen Argumenten und über `process::command`, sonst öffnet Windows ein Fenster (ADR-0061).
 - **Agenten und ihren Code** (Tests, Builds) nie direkt mit `Command::new` starten, sondern über
   `sandbox::command`, sonst fehlt die Abschottung (ADR-0043).
 - **Programme aus npm** (Agenten, `ecc`, `npm`) erst mit `harness::resolve` auflösen, nie `.cmd`

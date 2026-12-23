@@ -2,7 +2,6 @@
 //! Programm und Argumente gehen getrennt an das Betriebssystem.
 
 use std::path::Path;
-use std::process::Command;
 
 /// Ergebnis eines beendeten Programms.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,7 +79,7 @@ impl CommandRunner for SystemRunner {
         args: &[&str],
     ) -> Result<CommandOutput, RunError> {
         let found = crate::harness::resolve(program);
-        let mut command = Command::new(&found.name);
+        let mut command = crate::process::command(&found.name);
         command.args(found.args(args.iter().map(|a| a.to_string())));
         command.envs(env.iter().copied());
         if let Some(dir) = dir {

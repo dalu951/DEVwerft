@@ -1,0 +1,223 @@
+//! Die Bausteine „Daten“ und „Anmeldung“ vor dem Fremdenblick (ADR-0064): Beide
+//! bestehen ihn, und eingebaute Lücken fallen auf. Das Produkt läuft dabei wirklich.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::sync::atomic::AtomicBool;
+
+use devwerft_core::care::SystemDirRunner;
+use devwerft_core::project::{NewProject, ProjectKind, StarterTemplate, Template, create_project};
+use devwerft_core::publish::{Obstacle, export, inspect_access, prepare};
+use devwerft_core::stranger::{Audience, Doubt, Report};
+use tempfile::TempDir;
+
+struct Product {
+    _dir: TempDir,
+    root: PathBuf,
+}
+
+fn product(starter: StarterTemplate) -> Product {
+    let dir = TempDir::new().unwrap();
+    let request = NewProject {
+        kind: ProjectKind::App,
+        parent: dir.path().to_path_buf(),
+        name: "Notizen".into(),
+        starter,
+        design: None,
+    };
+    let made = create_project(&request, &SystemDirRunner, None, &Template::game_studios());
+    Product {
+        root: made.unwrap().path,
+        _dir: dir,
+    }
+}
+
+impl Product {
+    fn change(&self, file: &str, from: &str, to: &str) -> &Self {
+        let path = self.root.join(file);
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains(from), "{file}: {from}");
+        fs::write(path, text.replace(from, to)).unwrap();
+        self
+    }
+
+    fn add(&self, file: &str, text: &str) -> &Self {
+        fs::write(self.root.join(file), text).unwrap();
+        self
+    }
+
+    fn save(&self) {
+        for args in [
+            &["add", "-A"][..],
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-qm",
+                "x",
+            ],
+        ] {
+            let status = Command::new("git")
+                .current_dir(&self.root)
+                .args(args)
+                .status();
+            assert!(status.unwrap().success());
+        }
+    }
+
+    fn look(&self) -> Report {
+        look(&self.root).expect("das Produkt startet")
+    }
+}
+
+fn look(root: &Path) -> Option<Report> {
+    inspect_access(root, "HEAD", &SystemDirRunner, &AtomicBool::new(false))
+}
+
+fn found(report: &Report) -> Vec<(&str, Audience, bool, bool)> {
+    report
+        .exposures
+        .iter()
+        .map(|e| (e.name.as_str(), e.audience, e.change, e.seen))
+        .collect()
+}
+
+#[test]
+fn der_baustein_anmeldung_trennt_zwei_nutzer() {
+    let app = product(StarterTemplate::WebLogin);
+    let report = app.look();
+    assert!(report.clear(), "{report:?}");
+    assert!(report.visited && report.shared && !report.no_second_user && !report.only_here);
+    // Weder im Projekt noch in dessen Daten bleibt etwas zurück.
+    assert!(!app.root.join("data").exists());
+}
+
+#[test]
+fn der_baustein_daten_antwortet_nur_diesem_rechner() {
+    let app = product(StarterTemplate::WebData);
+    let report = app.look();
+    assert!(report.clear() && report.only_here, "{report:?}");
+
+    // Wer die Sperre lockert, macht alles für jeden auf.
+    app.change("server/config.js", "!LOCAL.includes(host)", "false")
+        .save();
+    let report = app.look();
+    assert!(!report.only_here);
+    let all = Audience::Everyone;
+    assert_eq!(
+        found(&report),
+        [
+            ("/api/entries", all, false, true),
+            ("/api/entries/:id", all, true, true)
+        ]
+    );
+    assert!(report.exposures[0].fields.contains(&"title".to_string()));
+}
+
+#[test]
+fn luecken_zwischen_nutzern_fallen_auf() {
+    let app = product(StarterTemplate::WebLogin);
+    app.change(
+        "server/entries.js",
+        "FROM entries WHERE user_id = ? AND id = ?\"",
+        "FROM entries WHERE ? IS NOT NULL AND id = ?\"",
+    )
+    .save();
+    // Die Liste ist dicht, der einzelne Eintrag und sein Löschen nicht.
+    let report = app.look();
+    assert_eq!(
+        found(&report),
+        [("/api/entries/:id", Audience::Members, true, true)]
+    );
+}
+
+#[test]
+fn neue_tabellen_werden_mitgeprueft() {
+    let app = product(StarterTemplate::WebLogin);
+    app.add(
+        "migrations/0003_more.sql",
+        "CREATE TABLE lists (id INTEGER PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users (id),
+           kind TEXT NOT NULL CHECK (kind IN ('privat', 'geteilt')), label TEXT NOT NULL);
+         CREATE TABLE points (id TEXT PRIMARY KEY, list_id INTEGER NOT NULL REFERENCES lists (id), label TEXT);
+         CREATE TABLE hidden (id TEXT PRIMARY KEY, label TEXT NOT NULL);",
+    )
+    .change(
+        "server/app.js",
+        "  const close = async",
+        "  app.get(\"/api/lists/:list/points\", ({ params }) =>
+             db.prepare(\"SELECT * FROM points WHERE list_id = ?\").all(params.list), { open: true });
+         app.get(\"/api/lists\", ({ user }) => db.prepare(\"SELECT * FROM lists WHERE owner_id = ?\").all(user.id));
+         app.delete(\"/api/lists\", () => { db.exec(\"DELETE FROM points\"); });
+         const close = async",
+    )
+    .save();
+    let report = app.look();
+    assert_eq!(
+        found(&report),
+        [
+            ("/api/lists/:list/points", Audience::Everyone, false, true),
+            ("/api/lists", Audience::Members, true, false),
+        ],
+        "{report:?}"
+    );
+    let untried = Doubt::Untried {
+        name: "hidden".into(),
+    };
+    assert_eq!(report.doubts, [untried]);
+    // Ein späterer Blick in eine Datenbank im Netz vergisst davon nichts.
+    let asleep = Report {
+        doubts: vec![Doubt::Server],
+        ..Report::default()
+    };
+    let both = asleep.with_trial(&report);
+    assert_eq!(found(&both), found(&report));
+    assert_eq!(both.doubts, report.doubts);
+}
+
+#[test]
+fn was_nicht_startet_gilt_nicht_als_geprueft() {
+    let app = product(StarterTemplate::WebLogin);
+    app.add("server/db.js", "kaputt").save();
+    assert_eq!(look(&app.root), None);
+    let other = product(StarterTemplate::NodeTs);
+    assert_eq!(look(&other.root), None);
+}
+
+#[test]
+fn online_geht_nur_mit_anmeldung_und_als_paket_fuer_den_eigenen_server() {
+    let app = product(StarterTemplate::WebData);
+    let blocked = prepare(&app.root, "HEAD", &SystemDirRunner).unwrap();
+    assert_eq!(blocked.unwrap_err(), Obstacle::NeedsLogin);
+
+    let app = product(StarterTemplate::WebLogin);
+    fs::remove_file(app.root.join("compose.yaml")).unwrap();
+    app.save();
+    let site = prepare(&app.root, "HEAD", &SystemDirRunner)
+        .unwrap()
+        .unwrap();
+    assert!(site.server && !site.needs_server && site.no_legal);
+    assert!(site.survey.report.doubts.contains(&Doubt::Server));
+    assert!(site.trial(&AtomicBool::new(false)).unwrap().clear());
+
+    let folder = export(&site, app.root.parent().unwrap(), "paket").unwrap();
+    for file in [
+        "server/main.js",
+        "public/index.html",
+        "design/tokens.css",
+        "Dockerfile",
+        "compose.yaml",
+        ".dockerignore",
+        "README.md",
+    ] {
+        assert!(folder.join(file).is_file(), "{file}");
+    }
+    // Ein fester Name, damit die nächste Fassung dieselben Daten findet.
+    let compose = fs::read_to_string(folder.join("compose.yaml")).unwrap();
+    assert!(compose.lines().any(|l| l.starts_with("name: ")) && !compose.contains("{{"));
+    for file in ["test", ".git", ".devwerft", "AGENTS.md"] {
+        assert!(!folder.join(file).exists(), "{file}");
+    }
+}

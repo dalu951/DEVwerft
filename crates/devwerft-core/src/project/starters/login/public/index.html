@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{name}}</title>
+  <link rel="stylesheet" href="design/tokens.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main>
+    <header>
+      <h1>{{name}}</h1>
+      <span id="who" class="muted" hidden></span>
+      <button id="logout" class="quiet" type="button" hidden>Abmelden</button>
+    </header>
+
+    <section id="welcome" class="card" hidden>
+      <h2 id="welcome-title">Anmelden</h2>
+      <p id="welcome-message" class="error" role="alert"></p>
+      <form id="enter">
+        <label class="field">E-Mail-Adresse <input name="email" type="email" autocomplete="username" maxlength="254" required></label>
+        <label class="field">Passwort <input name="password" type="password" autocomplete="current-password" maxlength="200" required></label>
+        <p id="rule" class="muted" hidden>Mindestens 10 Zeichen. Mehrere Wörter hintereinander sind leicht zu merken.</p>
+        <button id="submit">Anmelden</button>
+        <button id="switch" class="quiet" type="button">Neues Konto anlegen</button>
+      </form>
+    </section>
+
+    <div id="home" hidden>
+      <section class="card">
+        <h2>Neuer Eintrag</h2>
+        <form id="add">
+          <label class="field">Titel <input name="title" maxlength="200" required></label>
+          <label class="field">Notiz <input name="note" maxlength="5000"></label>
+          <button>Hinzufügen</button>
+        </form>
+      </section>
+      <section class="card">
+        <h2>Deine Einträge</h2>
+        <p id="message" class="error" role="alert"></p>
+        <p id="empty" class="muted">Noch nichts da. Füge oben den ersten Eintrag hinzu.</p>
+        <ul id="entries"></ul>
+      </section>
+      <details class="card">
+        <summary>Konto</summary>
+        <p id="account-message" class="error" role="alert"></p>
+        <p id="account-done" class="muted" role="status"></p>
+        <form id="change">
+          <h2>Passwort ändern</h2>
+          <label class="field">Bisheriges Passwort <input name="password" type="password" autocomplete="current-password" required></label>
+          <label class="field">Neues Passwort <input name="newPassword" type="password" autocomplete="new-password" minlength="10" maxlength="200" required></label>
+          <button>Ändern</button>
+        </form>
+        <form id="remove">
+          <h2>Konto löschen</h2>
+          <p class="muted">Damit verschwinden auch alle deine Einträge. Das lässt sich nicht rückgängig machen.</p>
+          <label class="field">Passwort <input name="password" type="password" autocomplete="current-password" required></label>
+          <button class="quiet">Konto endgültig löschen</button>
+        </form>
+      </details>
+    </div>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
