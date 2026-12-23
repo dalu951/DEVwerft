@@ -16,6 +16,10 @@ Der geführte Weg für alles, was bleiben soll. Beschreibe, was entstehen soll, 
 
 Die Aufgabe kann auch aus der Roadmap oder aus einem offenen Issue kommen. Bei größeren Vorhaben schaltest du die Forschung ein: Dann klärt DEVwerft erst, was nötig ist, und plant Großes in die Roadmap ein.
 
+### Wenn etwas im Issue versteckt ist
+
+Issues können Text enthalten, den der Git-Dienst nicht anzeigt. So versuchen Fremde, Agenten heimlich Anweisungen zu geben. DEVwerft entfernt solche Stellen, bevor der Agent das Issue bekommt. „1 versteckte Stelle entfernt“ zeigt dir, was dort stand. Oft ist es harmlos, etwa ein Hinweis aus einer Vorlage. Sichtbaren Text prüft DEVwerft nicht: Lies ein fremdes Issue, bevor du es bauen lässt.
+
 ## Freie Sitzung
 
 Für Fragen, Experimente und kleine Änderungen. Du schreibst, der Agent antwortet und arbeitet. Nachfragen gehen in derselben Sitzung.

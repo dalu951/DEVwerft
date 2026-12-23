@@ -105,6 +105,13 @@ impl Journeys {
     }
 }
 
+/// Von selbst nach Ideen suchen? Ist der Stand nicht lesbar, lieber nicht.
+pub fn open_for_ideas(app: &AppHandle, project: &Path) -> bool {
+    store(app)
+        .and_then(|s| s.get(project).map_err(|e| e.to_string()))
+        .is_ok_and(|found| found.is_none_or(|j| devwerft_core::journey::open_for_ideas(&j)))
+}
+
 fn store(app: &AppHandle) -> Result<JourneyStore, String> {
     app.path()
         .app_data_dir()

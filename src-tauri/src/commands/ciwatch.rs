@@ -353,7 +353,7 @@ fn check(app: &AppHandle, watch: &CiWatch, path: &str, manual: Option<BudgetRule
         report.failures.push(FailedCheck {
             name: "CI".into(),
             url: report.status.as_ref().and_then(|s| s.url.clone()),
-            excerpt: None,
+            ..Default::default()
         });
     }
 
@@ -501,7 +501,7 @@ fn repair(
         }));
     };
     let root = PathBuf::from(path);
-    if let Err(reason) = ensure_ready(harness, &root, true, || {}) {
+    if let Err(reason) = ensure_ready(harness, &root, false, || {}) {
         return fail(emit, reason);
     }
     let env = match super::models::session_env(app, harness) {

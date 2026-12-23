@@ -16,6 +16,7 @@
     emptyView,
     flowApi,
     issueLabel,
+    ownGoal,
     replay,
     type FlowEvent,
     type FlowRecord,
@@ -25,6 +26,7 @@
     type LinkedIssue,
     type NextTask,
   } from "#lib/flow";
+  import { mergeHidden, type Hidden } from "#lib/foreign";
   import { pendingIssue } from "#lib/flowIssue.svelte";
   import { newHistoryId, spentLine, statusClass, statusLabel, when } from "#lib/history";
   import {
@@ -40,6 +42,7 @@
     type ResearchRequest,
     type Route,
   } from "#lib/research";
+  import HiddenNotes from "#lib/components/HiddenNotes.svelte";
   import LudmanagerConnect from "./LudmanagerConnect.svelte";
   import ResearchResult from "./ResearchResult.svelte";
 
@@ -83,6 +86,8 @@
   let route = $state<Route>("direct");
   let context = $state<string | null>(null);
   let hits = $state<KnowledgeHit[]>([]);
+  /** Was im Issue oder im Wissen versteckt war (ADR-0046). */
+  let hidden = $state<Hidden[]>([]);
   let planned = $state<Planned | null>(null);
   /** Roadmap-Aufgaben aus der Forschung, die noch gebaut werden. */
   let queue = $state<string[]>([]);
@@ -176,6 +181,7 @@
     view = r.view;
     plan = r.plan;
     result = r.result;
+    hidden = r.hidden;
     currentGoal = record.title;
     currentIssue = record.issue ?? null;
     historyId = record.id;
@@ -240,6 +246,7 @@
     currentIssue = null;
     result = null;
     plan = null;
+    hidden = [];
     view = emptyView();
     loadFlows();
   }
@@ -268,6 +275,8 @@
   function onEvent(event: FlowEvent) {
     if (event.kind === "plan") {
       plan = event.text;
+    } else if (event.kind === "hidden") {
+      hidden = mergeHidden(hidden, event.items);
     } else if (event.kind === "finished") {
       flowId = null;
       // Große Features: nächste eingeplante Aufgabe automatisch bauen.
@@ -297,6 +306,7 @@
     report = null;
     context = null;
     hits = [];
+    hidden = [];
     planned = null;
     queue = [];
     taskIndex = 0;
@@ -336,7 +346,7 @@
     researchActivity = null;
     const channel = new Channel<ResearchEvent>();
     channel.onmessage = onResearchEvent;
-    const request: ResearchRequest = { harness, workdir: workdir.trim(), goal: currentGoal };
+    const request: ResearchRequest = { harness, workdir: workdir.trim(), goal: ownGoal(currentGoal, currentIssue), issue: $state.snapshot(currentIssue) };
     try {
       researchId = await launch((overBudget) =>
         invoke<number>("research_start", { request, hooks: hooksConsent(), onEvent: channel, overBudget }),
@@ -355,6 +365,9 @@
         break;
       case "knowledge":
         hits = event.hits;
+        break;
+      case "hidden":
+        hidden = mergeHidden(hidden, event.items);
         break;
       case "report":
         report = event.report;
@@ -405,7 +418,7 @@
     const request: FlowRequest = {
       harness,
       workdir: workdir.trim(),
-      goal: task ? "" : currentGoal,
+      goal: ownGoal(currentGoal, currentIssue, task),
       autonomy,
       publish,
       task,
@@ -632,6 +645,8 @@
         : t("flow.progress", { done: doneCount, total: PHASES.length })}
     </span>
   </section>
+
+  <HiddenNotes items={hidden} />
 
   {#if stage === "research"}
     <ol class="steps" aria-live="polite" aria-label={t("research.badge")}>

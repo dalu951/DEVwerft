@@ -16,6 +16,10 @@ The guided way for everything that is meant to stay. Describe what you want, and
 
 The task can also come from the roadmap or from an open issue. For larger plans, turn on research: DEVwerft then first finds out what is needed and schedules big things into the roadmap.
 
+### When something is hidden in the issue
+
+Issues can contain text that the Git service does not show. Strangers use this to secretly give agents instructions. DEVwerft removes such passages before the agent receives the issue. “1 hidden passage removed” shows you what was there. It is often harmless, such as a note from a template. DEVwerft does not judge visible text: read an issue from a stranger before you have it built.
+
 ## Free session
 
 For questions, experiments and small changes. You write, the agent answers and works. Follow-ups go into the same session.

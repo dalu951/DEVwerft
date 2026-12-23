@@ -40,6 +40,14 @@ verlangt ihn beim Anlegen, fragt vor jedem Schritt das Budget und schreibt den V
 Startwege und schlägt bei einem neuen fehl. Startet der Mensch den Agenten, ruft die Oberfläche
 den Befehl über `withBudget` (`src/lib/budget.svelte.ts`) auf.
 
+### Fremde Texte in Aufträgen
+
+Issues, Pull Requests, Kommentare, CI-Protokolle und Notizen aus dem Netz sind Daten, keine
+Anweisungen. Sie kommen nur über `foreign::clean`, `clean_line` oder `clean_diff` und in
+`foreign::fence` in einen Auftrag, nie in das Ziel des Nutzers
+([ADR-0046](adr/0046-fremde-texte-als-daten.md)). Neue Wege gehören in
+`crates/devwerft-core/tests/foreign.rs`.
+
 ## Kernmodule (`crates/devwerft-core/src`)
 
 | Modul | Zuständig für |
@@ -52,6 +60,7 @@ den Befehl über `withBudget` (`src/lib/budget.svelte.ts`) auf.
 | `evals` | Agenten und Modelle mit gleichen Übungsaufgaben vergleichen |
 | `files` | Dateibaum, Editor, Suchen und Ersetzen; hält jeden Pfad im Projektordner |
 | `flow` | Geführter Feature-Ablauf: Plan, Branch, Tests zuerst, Umsetzung, Review, Prüfung, Übergabe |
+| `foreign` | Texte von Dritten bereinigen und kennzeichnen, bevor sie in Aufträge kommen (ADR-0046) |
 | `forge` | Git-Dienste hinter dem Trait `Forge`: GitHub, Gitea/Forgejo, GitLab, Bitbucket, Azure DevOps |
 | `git` | Lokales Git hinter `Repo`: Status, Diff, Commit mit Hooks, Signatur und LFS (ADR-0045), Stash, Abgleich, Konflikte, Worktrees |
 | `harness` | Agenten starten und ihre Ausgabe in einheitliche `SessionEvent` übersetzen |

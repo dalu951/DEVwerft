@@ -314,7 +314,7 @@ pub(crate) fn start_headless(
     agents.started(key.clone(), "session", project_dir, &task);
 
     std::thread::spawn(move || {
-        let ready = ensure_ready(harness, &workdir, true, || {
+        let ready = ensure_ready(harness, &workdir, false, || {
             feed.publish(
                 id,
                 &SessionEvent::Notice {
@@ -385,6 +385,18 @@ pub(crate) fn start_headless(
     });
 
     Ok(id)
+}
+
+/// Für Läufe, die niemand angestoßen hat: prüft nur und richtet nichts ein.
+pub fn already_ready(harness: HarnessKind, workdir: &Path) -> Result<(), String> {
+    match Setup::new(&SystemRunner).check_harness(harness, Some(workdir)) {
+        Readiness::Ready | Readiness::PerProject => Ok(()),
+        Readiness::Blocked { reason } => Err(reason),
+        Readiness::NeedsSetup { .. } => Err(format!(
+            "{} ist noch nicht eingerichtet. Öffne „Einrichtung“.",
+            harness.label()
+        )),
+    }
 }
 
 /// Prüft die Einrichtung des Harness für `workdir` und holt sie bei Bedarf

@@ -3,6 +3,7 @@
   import { openInEditor } from "#lib/files.svelte";
   import { i18n, t } from "#lib/i18n/index.svelte";
   import { kindForm } from "#lib/forge";
+  import HiddenNotes from "#lib/components/HiddenNotes.svelte";
   import { hooksConsent, toolLabel, type HarnessKind } from "#lib/harness";
   import { harnessLabels } from "#lib/models";
   import {
@@ -213,6 +214,7 @@
             <div class="result">
               <p class="summary">{draft.summary || t("review.noSummary")}</p>
               {#if draft.truncated}<p class="muted small">{t("review.truncated")}</p>{/if}
+              <HiddenNotes items={draft.hidden} />
               {#if draft.findings.length}
                 <ul class="findings">
                   {#each draft.findings as f, i}

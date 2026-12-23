@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { withBudget } from "#lib/budget.svelte";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { Hidden } from "#lib/foreign";
 import type { HarnessKind } from "#lib/harness";
 import { t } from "#lib/i18n/index.svelte";
 import type { CiState, CiStatus } from "#lib/projects.svelte";
@@ -18,6 +19,7 @@ export interface FailedCheck {
   name: string;
   url: string | null;
   excerpt: string | null;
+  hidden: Hidden[];
 }
 
 export type FixTarget =

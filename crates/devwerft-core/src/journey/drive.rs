@@ -65,8 +65,9 @@ impl Problem {
         Self {
             check: FailedCheck {
                 name: name.into(),
-                url: None,
                 excerpt: Some(excerpt.into()),
+                own: true,
+                ..Default::default()
             },
             blocking: true,
         }
@@ -92,6 +93,13 @@ pub fn should_run(journey: &Journey, now: i64) -> bool {
         }
         Status::Paused | Status::NeedsYou { .. } => false,
     }
+}
+
+/// Darf nebenher ein Agent von selbst nach Ideen suchen? Erst, wenn das
+/// Produkt fertig ist und nichts ansteht: Angehalten heißt angehalten, und im
+/// Bau plant der Weg selbst.
+pub fn open_for_ideas(journey: &Journey) -> bool {
+    journey.stage == Stage::Live && journey.status == Status::Idle
 }
 
 /// Arbeitet, bis das Produkt fertig ist, der Mensch gebraucht wird oder

@@ -8,8 +8,20 @@
 //! Der Ordner enthält danach das Projekt (`produkt/`), den Stand
 //! (`journeys.json`) und den Ablauf (`ereignisse.jsonl`). Ein zweiter Aufruf
 //! setzt fort. Das Produktbild wird mit den Empfehlungen bestätigt.
+//!
+//! Eigenes oder lokales Modell, auf demselben Weg wie im Bereich „Modelle“:
+//!
+//! ```bash
+//! PROBELAUF_AGENT=opencode PROBELAUF_API=openai \
+//! PROBELAUF_ADRESSE=http://127.0.0.1:11434/v1 PROBELAUF_MINUTEN=120 \
+//!   cargo run -p devwerft-core --example probelauf -- <ordner> 1000 <modell> < idee.txt
+//! ```
+//!
+//! Lokale Modelle kosten nichts, deshalb begrenzt `PROBELAUF_MINUTEN` die
+//! Arbeitszeit des Agenten (aus allen Aufrufen zusammen). Einen Schlüssel nimmt
+//! `PROBELAUF_SCHLUESSEL` an.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::error::Error;
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
@@ -30,7 +42,7 @@ use devwerft_core::journey::{
     Journey, JourneyStore, Need, NewJourney, PatientRunner, Stage, Status, Supplies, Workshop,
     drive, prepare,
 };
-use devwerft_core::models::HarnessEnv;
+use devwerft_core::models::{ApiKind, HarnessEnv, NewProfile, harness_env};
 use devwerft_core::project::{NewProject, ProjectKind, StarterTemplate, Template, create_project};
 use devwerft_core::sandbox::{self, Sandbox};
 use serde_json::{Value, json};
@@ -39,6 +51,7 @@ use serde_json::{Value, json};
 struct Log {
     file: PathBuf,
     spent: RefCell<f64>,
+    seconds: Cell<u64>,
 }
 
 impl Log {
@@ -55,23 +68,44 @@ impl Log {
 
     /// Kosten früherer Aufrufe zählen zur selben Grenze.
     fn open(file: PathBuf) -> Self {
-        let spent = std::fs::read_to_string(&file)
+        let entries: Vec<Value> = std::fs::read_to_string(&file)
             .unwrap_or_default()
             .lines()
-            .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+            .filter_map(|l| serde_json::from_str(l).ok())
+            .collect();
+        let spent = entries
+            .iter()
             .filter_map(|v| v["eintrag"]["kosten_usd"].as_f64())
+            .sum();
+        let seconds = entries
+            .iter()
+            .filter_map(|v| v["eintrag"]["sekunden"].as_u64())
             .sum();
         Self {
             file,
             spent: RefCell::new(spent),
+            seconds: Cell::new(seconds),
         }
     }
+
+    fn exhausted(&self, limits: Limits) -> bool {
+        *self.spent.borrow() >= limits.usd
+            || limits
+                .minutes
+                .is_some_and(|m| self.seconds.get() >= m.saturating_mul(60))
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Limits {
+    usd: f64,
+    minutes: Option<u64>,
 }
 
 struct Metered {
     inner: HarnessAgent,
     log: Rc<Log>,
-    limit: f64,
+    limits: Limits,
     cancel: Arc<AtomicBool>,
 }
 
@@ -90,18 +124,20 @@ impl Agent for Metered {
         });
         let cost = self.inner.spent().cost_usd.unwrap_or_default() - before;
         *self.log.spent.borrow_mut() += cost;
+        let seconds = started.elapsed().as_secs();
+        self.log.seconds.set(self.log.seconds.get() + seconds);
         self.log.write(json!({
             "phase": step.phase,
             "auftrag": step.prompt,
             "antwort": reply.as_ref().map(|r| &r.summary).map_err(ToString::to_string),
             "erfolg": reply.as_ref().is_ok_and(|r| r.success),
             "werkzeuge": tools,
-            "sekunden": started.elapsed().as_secs(),
+            "sekunden": seconds,
             "kosten_usd": cost,
             "modell": self.inner.spent().model,
         }));
-        if *self.log.spent.borrow() >= self.limit {
-            eprintln!("Kostengrenze erreicht, halte an.");
+        if self.log.exhausted(self.limits) {
+            eprintln!("Grenze erreicht, halte an.");
             self.cancel.store(true, Ordering::Relaxed);
         }
         reply
@@ -113,7 +149,11 @@ fn now() -> i64 {
 }
 
 /// Wie in der App: neues, leeres Projekt mit Standardaussehen.
-fn begin(root: &Path, store: &JourneyStore) -> Result<PathBuf, Box<dyn Error>> {
+fn begin(
+    root: &Path,
+    store: &JourneyStore,
+    harness: HarnessKind,
+) -> Result<PathBuf, Box<dyn Error>> {
     let mut idea = String::new();
     std::io::stdin().read_to_string(&mut idea)?;
     if idea.trim().is_empty() {
@@ -136,7 +176,7 @@ fn begin(root: &Path, store: &JourneyStore) -> Result<PathBuf, Box<dyn Error>> {
         project: created.path.clone(),
         name: "Produkt".into(),
         idea,
-        harness: HarnessKind::Claude,
+        harness,
         language: "de".into(),
         trust: false,
         hooks: false,
@@ -145,20 +185,66 @@ fn begin(root: &Path, store: &JourneyStore) -> Result<PathBuf, Box<dyn Error>> {
     Ok(created.path)
 }
 
+fn setting(name: &str) -> Option<String> {
+    std::env::var(name).ok().filter(|v| !v.trim().is_empty())
+}
+
+/// Umgebung für das Modell: die eigene Anmeldung oder ein Endpunkt.
+fn model_env(harness: HarnessKind, model: Option<&String>) -> Result<HarnessEnv, Box<dyn Error>> {
+    let Some(base_url) = setting("PROBELAUF_ADRESSE") else {
+        return Ok(HarnessEnv {
+            args: model
+                .map(|m| vec!["--model".into(), m.clone()])
+                .unwrap_or_default(),
+            ..HarnessEnv::default()
+        });
+    };
+    let api = match setting("PROBELAUF_API").as_deref() {
+        Some("anthropic") => ApiKind::Anthropic,
+        Some("openai") | None => ApiKind::OpenAi,
+        Some(other) => return Err(format!("Unbekannte API: {other}").into()),
+    };
+    let profile = NewProfile {
+        id: None,
+        name: "Probelauf".into(),
+        api,
+        base_url,
+        model: model.ok_or("Zur Adresse fehlt das Modell.")?.clone(),
+        subscription: false,
+    }
+    .validate()?;
+    let key = setting("PROBELAUF_SCHLUESSEL").unwrap_or_else(|| "lokal".into());
+    Ok(harness_env(harness, &profile, &key)?)
+}
+
 fn main() -> Result<(), Box<dyn Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [root, limit, rest @ ..] = args.as_slice() else {
         return Err("Aufruf: probelauf <ordner> <grenze-usd> [modell] < idee.txt".into());
     };
-    let limit: f64 = limit.parse()?;
+    let limits = Limits {
+        usd: limit.parse()?,
+        minutes: setting("PROBELAUF_MINUTEN")
+            .map(|m| m.parse())
+            .transpose()?,
+    };
+    let harness: HarnessKind = match setting("PROBELAUF_AGENT") {
+        Some(name) => serde_json::from_value(Value::String(name))?,
+        None => HarnessKind::Claude,
+    };
+    let env = model_env(harness, rest.first())?;
     std::fs::create_dir_all(root)?;
     let root = Path::new(root).canonicalize()?;
 
     // Nur nachsehen: Ein Probelauf richtet auf fremden Rechnern nichts ein.
-    let ready = Setup::new(&SystemRunner).check_harness(HarnessKind::Claude, None);
+    let ready = Setup::new(&SystemRunner).check_harness(harness, None);
     println!("Einrichtung: {ready:?}");
     if ready != Readiness::Ready {
-        return Err("Claude Code ist für DEVwerft noch nicht eingerichtet.".into());
+        return Err(format!(
+            "{} ist für DEVwerft noch nicht eingerichtet.",
+            harness.label()
+        )
+        .into());
     }
 
     // Derselbe Schutz wie in der App (ADR-0043).
@@ -175,36 +261,23 @@ fn main() -> Result<(), Box<dyn Error>> {
     let store = JourneyStore::new(&root.join("journeys.json"));
     let project = match store.list()?.first() {
         Some(journey) => journey.project.clone(),
-        None => begin(&root, &store)?,
+        None => begin(&root, &store, harness)?,
     };
     let log = Rc::new(Log::open(root.join("ereignisse.jsonl")));
     let books = Books::new(&root.join("budget.json"), &root.join("usage.jsonl"));
     let cancel = Arc::new(AtomicBool::new(false));
-    let env = HarnessEnv {
-        args: rest
-            .first()
-            .map(|m| vec!["--model".into(), m.clone()])
-            .unwrap_or_default(),
-        ..HarnessEnv::default()
-    };
     let agent = |autonomy: Autonomy| -> Box<dyn Agent> {
         Box::new(Metered {
             inner: HarnessAgent::new(
-                HarnessKind::Claude,
+                harness,
                 autonomy,
                 project.clone(),
                 Arc::clone(&cancel),
-                books.meter(
-                    &project,
-                    HarnessKind::Claude,
-                    None,
-                    "flow",
-                    BudgetRule::Strict,
-                ),
+                books.meter(&project, harness, None, "flow", BudgetRule::Strict),
             )
             .with_env(env.clone()),
             log: Rc::clone(&log),
-            limit,
+            limits,
             cancel: Arc::clone(&cancel),
         })
     };
@@ -213,8 +286,8 @@ fn main() -> Result<(), Box<dyn Error>> {
         find_vulnerabilities(packages, &http).map_err(|e| e.to_string())
     };
     let budget = || {
-        if *log.spent.borrow() >= limit {
-            Err(format!("Kostengrenze von {limit} $ erreicht."))
+        if log.exhausted(limits) {
+            Err("Grenze des Probelaufs erreicht.".to_string())
         } else {
             Ok(())
         }
