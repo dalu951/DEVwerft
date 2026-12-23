@@ -7,6 +7,9 @@
   import { belongsTo, projectApi, workspace, type RunningAgent } from "#lib/projects.svelte";
   import BudgetDialog from "#lib/components/BudgetDialog.svelte";
   import TrustDialog from "#lib/components/TrustDialog.svelte";
+  import CrashReportDialog from "#lib/components/CrashReportDialog.svelte";
+  import { crashReport } from "#lib/crashReport.svelte";
+  import { watchUiErrors } from "#lib/diagnostics";
   import CommandPalette from "#lib/components/CommandPalette.svelte";
   import AllProjectsModal from "#lib/components/AllProjectsModal.svelte";
   import Onboarding from "#lib/components/Onboarding.svelte";
@@ -91,6 +94,9 @@
   });
 
   workspace.load().then(() => onboarding.check(workspace.projects.length));
+
+  crashReport.check();
+  $effect(() => watchUiErrors(window));
 
   // „Im Editor öffnen“ aus Git, Prüfen oder Reviews wechselt in die Dateiansicht.
   $effect(() => {
@@ -387,6 +393,7 @@
 
 <BudgetDialog />
 <TrustDialog />
+{#if !onboarding.open}<CrashReportDialog />{/if}
 <CommandPalette bind:this={palette} commands={paletteCommands} />
 <AllProjectsModal open={showAllProjects} onClose={() => (showAllProjects = false)} />
 {#if onboarding.open}
