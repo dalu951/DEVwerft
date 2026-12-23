@@ -3,6 +3,7 @@
 //! ECC-Skills englisch arbeiten; die Antworten an den Menschen sollen deutsch sein.
 
 use super::checks::CheckResult;
+use crate::ciwatch::log_excerpt;
 
 const MAX_FEEDBACK: usize = 6000;
 
@@ -49,7 +50,10 @@ pub(crate) fn fix(failures: &[CheckResult]) -> String {
 pub(crate) fn review() -> String {
     "You are in the REVIEW step. Review your complete diff like a strict senior reviewer \
      (code-review, security-review): correctness, edge cases, error handling, security, naming, \
-     test coverage of at least 80 % for new code. Fix every CRITICAL and HIGH finding directly. \
+     test coverage of at least 80 % for new code. Walk through the feature the way a user would, \
+     over several days and restarts where time or stored data matter. If it then does not do what \
+     was promised, that is CRITICAL even when all tests pass or an earlier step caused it. \
+     Fix every CRITICAL and HIGH finding directly, with a test, instead of only reporting it. \
      Do not commit. Reply in German with the findings and what you fixed."
         .to_string()
 }
@@ -61,13 +65,20 @@ pub(crate) fn remove_secrets(findings: &str) -> String {
     )
 }
 
-/// Kurzer Bericht über fehlgeschlagene Prüfungen, gekürzt auf das Ende der
-/// Ausgabe, wo Compiler und Testläufer die Ursache nennen.
+/// Kurzer Bericht über fehlgeschlagene Prüfungen. Lange Ausgaben schrumpfen auf
+/// die Fehlerstellen und das Ende.
 pub(crate) fn failure_report(failures: &[CheckResult]) -> String {
     let per_check = MAX_FEEDBACK / failures.len().max(1);
     failures
         .iter()
-        .map(|f| format!("## {}\n{}", f.name, tail(&f.output, per_check)))
+        .map(|f| {
+            let output = if f.output.chars().count() > per_check {
+                log_excerpt(&f.output, per_check)
+            } else {
+                f.output.clone()
+            };
+            format!("## {}\n{output}", f.name)
+        })
         .collect::<Vec<_>>()
         .join("\n\n")
 }
