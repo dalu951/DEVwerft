@@ -3,8 +3,8 @@
 //! Review, Sicherheit), wird die Antwort auf feste Merkmale geprüft.
 
 use std::path::Path;
-use std::process::Stdio;
-use std::time::{Duration, Instant};
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 use regex::Regex;
 
@@ -42,7 +42,7 @@ impl TestRunner for NodeTests {
         let cannot_start =
             |e: std::io::Error| format!("Node.js konnte nicht gestartet werden: {e}");
         // Die Tests führen aus, was ein Agent geschrieben hat.
-        let mut child = sandbox::command(&Job {
+        let command = sandbox::command(&Job {
             program: if cfg!(windows) { "node.exe" } else { "node" },
             args: &["--test".to_string()],
             workdir: dir,
@@ -50,41 +50,17 @@ impl TestRunner for NodeTests {
             read_only: false,
             reads: &[],
         })
-        .map_err(cannot_start)?
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
         .map_err(cannot_start)?;
-        const MAX_OUTPUT: usize = 2 * 1024 * 1024;
-        let stdout = child.stdout.take().expect("stdout ist umgeleitet");
-        let stderr = child.stderr.take().expect("stderr ist umgeleitet");
-        let out = std::thread::spawn(move || crate::storage::read_capped(stdout, MAX_OUTPUT));
-        let err = std::thread::spawn(move || crate::storage::read_capped(stderr, MAX_OUTPUT));
-        let started = Instant::now();
-        let status = loop {
-            if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-                break Some(status);
-            }
-            if started.elapsed() > self.timeout {
-                let _ = child.kill();
-                let _ = child.wait();
-                break None;
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        };
-        let mut output = out.join().unwrap_or_default();
-        output.push_str(&err.join().unwrap_or_default());
-        match status {
-            Some(status) => Ok(TestRun {
-                passed: status.success(),
-                output,
-            }),
-            None => Ok(TestRun {
-                passed: false,
-                output: "Zeitlimit der Tests überschritten".into(),
-            }),
-        }
+        let done = sandbox::finish(command, None, self.timeout, &AtomicBool::new(false))
+            .map_err(cannot_start)?;
+        Ok(TestRun {
+            passed: done.success,
+            output: if done.stopped.is_some() {
+                "Zeitlimit der Tests überschritten".into()
+            } else {
+                done.stdout + &done.stderr
+            },
+        })
     }
 }
 

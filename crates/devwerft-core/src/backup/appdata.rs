@@ -21,7 +21,7 @@ const VERSION: u32 = 1;
 const ACCOUNTS: &str = "config/accounts.json";
 const MODELS: &str = "config/models.json";
 
-const FILES: [&str; 11] = [
+const FILES: [&str; 12] = [
     ACCOUNTS,
     MODELS,
     "config/projects.json",
@@ -30,6 +30,7 @@ const FILES: [&str; 11] = [
     "config/ci-waechter.json",
     "config/ideen.json",
     "config/learning.json",
+    "config/pruefungen.json",
     "config/security-watch.json",
     "data/journeys.json",
     "data/usage.jsonl",

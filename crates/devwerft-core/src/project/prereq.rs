@@ -495,7 +495,7 @@ pub fn run_install(runner: &impl CommandRunner, plan: &InstallPlan) -> Result<()
             Err(RunError::NotFound(p)) => {
                 return Err(fail(format!("Programm nicht gefunden: {p}")));
             }
-            Err(RunError::Io(m)) => return Err(fail(m)),
+            Err(RunError::Io(m) | RunError::TimedOut(m)) => return Err(fail(m)),
         }
     }
     Ok(())

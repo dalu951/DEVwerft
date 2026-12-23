@@ -63,3 +63,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0044 | [Fertiges Produkt per Klick veröffentlichen](0044-veroeffentlichen-per-klick.md) |
 | 0045 | [Commits nach den Regeln des Repositorys](0045-commits-nach-den-regeln-des-repositorys.md) |
 | 0046 | [Fremde Texte als Daten behandeln](0046-fremde-texte-als-daten.md) |
+| 0050 | [Zeitlimit und Anhalten für jeden Lauf](0050-zeitlimit-und-anhalten.md) |

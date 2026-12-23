@@ -7,9 +7,11 @@ Alle nennenswerten Änderungen an diesem Projekt.
 ### Neue Funktionen
 
 - **Schutz vor versteckten Anweisungen:** Unsichtbares in Issues, Pull Requests und CI-Protokollen wird entfernt, bevor ein Agent sie liest, und dir angezeigt
+- **Zeitlimit für Prüfungen:** Tests und Builds, die nicht enden, werden nach einer einstellbaren Zeit beendet und verständlich gemeldet
 
 ### Behoben
 
+- **Anhalten:** beendet jetzt wirklich alles, auch Agenten, die nicht reagieren, laufende Tests, Git-Hooks und unter Windows sämtliche Kindprozesse
 - **Mein Produkt:** Im ersten Durchlauf mit einem echten Modell fielen Schwächen auf. Kosten fortgesetzter Unterhaltungen zählten mehrfach, bei vielen Tests kamen die Fehler nicht beim Agenten an, und eine fehlende Anmeldung führte zu vergeblichen Anläufen statt zu einer Rückfrage.
 - **Vorbereitende Skripte:** Prüfungen führen jetzt auch `pretest` und `prebuild` eines Projekts aus. Vorher fehlten erzeugte Dateien, und fertige Teile galten als fehlerhaft.
 

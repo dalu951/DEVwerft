@@ -22,9 +22,14 @@ mod policy;
 #[cfg(any(target_os = "macos", test))]
 mod seatbelt;
 mod settings;
+mod tree;
 
 pub use detect::{Level, detect};
 pub use finish::{Finished, Stopped, finish};
+pub(crate) use finish::{GRACE, finish_gently};
 pub use launch::{Job, Sandbox, command, configure, replaces_own_sandbox};
 pub use policy::{Access, Policy, PolicyInput};
 pub use settings::{ExtraFolder, ProjectSandbox, SandboxError, SandboxStore};
+#[cfg(windows)]
+pub(crate) use tree::kill_tree;
+pub(crate) use tree::{Tree, spawn};

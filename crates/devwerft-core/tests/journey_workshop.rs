@@ -5,6 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use chrono::NaiveDate;
@@ -210,7 +211,7 @@ impl Site {
 
     fn with<T>(&mut self, work: impl FnOnce(&mut Journey, &mut dyn Crew) -> T) -> T {
         let root = self.dir.path().to_path_buf();
-        let cancel = AtomicBool::new(false);
+        let cancel = Arc::new(AtomicBool::new(false));
         let (worker, holes) = (self.worker.clone(), self.holes.clone());
         let events = &mut self.events;
         let mut emit = |e| events.push(e);

@@ -242,7 +242,9 @@ fn clone_template(
             ));
         }
         Err(RunError::NotFound(_)) => return Err(CreateError::GitMissing),
-        Err(RunError::Io(message)) => return Err(CreateError::Template(message)),
+        Err(RunError::Io(message) | RunError::TimedOut(message)) => {
+            return Err(CreateError::Template(message));
+        }
     }
     if !path.join("CLAUDE.md").is_file() {
         return Err(CreateError::Template(

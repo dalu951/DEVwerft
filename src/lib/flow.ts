@@ -7,7 +7,7 @@ import type { SessionStatus, Tokens } from "#lib/history";
 
 export type Phase = "prepare" | "plan" | "tests" | "implement" | "review" | "verify" | "deliver";
 export type PhaseState = "running" | "done" | "failed" | "skipped";
-export type CheckOutcome = "passed" | "failed" | "unavailable";
+export type CheckOutcome = "passed" | "failed" | "unavailable" | "timed-out";
 
 export interface LinkedIssue {
   number: number;

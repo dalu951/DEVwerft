@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use devwerft_core::care::{DirRunner, SandboxedDirRunner, SystemDirRunner};
+use devwerft_core::care::{DirRunner, SystemDirRunner};
 use devwerft_core::ciwatch::{
     FailedCheck, FixContext, FixLedger, FixTarget, Repair, RepairEvent, RepairOutcome, Verdict,
     failures_with_logs,
@@ -499,7 +499,7 @@ fn repair(
         Err(err) => return fail(emit, err),
     };
     let mut workspace = match GitWorkspace::open(&root) {
-        Ok(ws) => ws,
+        Ok(ws) => ws.stoppable(cancel),
         Err(err) => return fail(emit, err.to_string()),
     };
     let root = workspace.root().to_path_buf();
@@ -511,10 +511,11 @@ fn repair(
     };
     let mut agent =
         HarnessAgent::new(harness, autonomy, root.clone(), Arc::clone(cancel)).with_env(env);
-    let checker = SystemChecker::new(&root, SandboxedDirRunner);
+    let checker = SystemChecker::new(&root, super::checks::runner(app, cancel));
     let http = UreqClient::default();
     let keyring = Keyring;
     let mut delivery = ForgeDelivery {
+        cancel: Arc::clone(cancel),
         root: root.clone(),
         accounts: AccountStore::new(&accounts, &keyring),
         http: &http,

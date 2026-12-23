@@ -2,14 +2,17 @@
 //! Zeitgrenze, abbrechbar und samt allem, was es selbst gestartet hat.
 
 use std::io::{self, Write};
-use std::process::{Child, Command, Stdio};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use crate::storage::read_capped;
+use super::tree;
+use crate::storage::read_ends;
 
 const MAX_OUTPUT: usize = 1024 * 1024;
 const TICK: Duration = Duration::from_millis(20);
+/// So lange darf ein Programm nach einer Bitte noch aufräumen.
+pub(crate) const GRACE: Duration = Duration::from_secs(5);
 
 /// Warum ein Programm nicht von selbst geendet hat.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,29 +29,34 @@ pub struct Finished {
     pub stopped: Option<Stopped>,
 }
 
-/// Beendet das Programm samt allem, was es gestartet hat.
-fn stop(child: &mut Child) {
-    #[cfg(unix)]
-    let _ = Command::new("kill")
-        .args(["-KILL", "--", &format!("-{}", child.id())])
-        .stderr(Stdio::null())
-        .status();
-    #[cfg(windows)]
-    let _ = Command::new("taskkill")
-        .args(["/T", "/F", "/PID", &child.id().to_string()])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-    let _ = child.kill();
-}
-
 /// Startet `command` (von [`super::command`], führt also seine eigene
-/// Prozessgruppe) und wartet auf das Ende.
+/// Prozessgruppe) und wartet auf das Ende. Was danach noch läuft, wird beendet.
 pub fn finish(
-    mut command: Command,
+    command: Command,
     input: Option<Vec<u8>>,
     limit: Duration,
     cancel: &AtomicBool,
+) -> io::Result<Finished> {
+    run(command, input, Some(limit), cancel, MAX_OUTPUT, false)
+}
+
+/// Wie [`finish`], für eigene Aufrufe wie `git push`: ohne Zeitgrenze, und wer
+/// angehalten wird, darf seine Sperrdateien noch wegräumen.
+pub(crate) fn finish_gently(
+    command: Command,
+    input: Option<Vec<u8>>,
+    cancel: &AtomicBool,
+) -> io::Result<Finished> {
+    run(command, input, None, cancel, usize::MAX, true)
+}
+
+fn run(
+    mut command: Command,
+    input: Option<Vec<u8>>,
+    limit: Option<Duration>,
+    cancel: &AtomicBool,
+    max_output: usize,
+    gentle: bool,
 ) -> io::Result<Finished> {
     command
         .stdin(if input.is_some() {
@@ -58,17 +66,18 @@ pub fn finish(
         })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = command.spawn()?;
+    let (mut child, tree) = tree::spawn(&mut command)?;
     if let (Some(input), Some(mut stdin)) = (input, child.stdin.take()) {
         // Wer nicht liest, darf uns nicht aufhalten.
         std::thread::spawn(move || stdin.write_all(&input));
     }
     let stdout = child.stdout.take().expect("stdout ist umgeleitet");
     let stderr = child.stderr.take().expect("stderr ist umgeleitet");
-    let out = std::thread::spawn(move || read_capped(stdout, MAX_OUTPUT));
-    let err = std::thread::spawn(move || read_capped(stderr, MAX_OUTPUT));
+    let out = std::thread::spawn(move || read_ends(stdout, max_output));
+    let err = std::thread::spawn(move || read_ends(stderr, max_output));
     let started = Instant::now();
     let mut stopped = None;
+    let mut asked: Option<Instant> = None;
     let status = loop {
         if let Some(status) = child.try_wait()? {
             break status;
@@ -76,18 +85,30 @@ pub fn finish(
         if stopped.is_none() {
             if cancel.load(Ordering::Relaxed) {
                 stopped = Some(Stopped::Cancelled);
-            } else if started.elapsed() > limit {
+            } else if limit.is_some_and(|limit| started.elapsed() > limit) {
                 stopped = Some(Stopped::TimedOut);
             }
-            if stopped.is_some() {
-                stop(&mut child);
+            if stopped.is_some() && gentle {
+                // Ohne eigene Prozessgruppe, daher nur das Programm selbst.
+                ask(&child);
+                asked = Some(Instant::now());
+            } else if stopped.is_some() {
+                tree.kill();
             }
+        }
+        if asked.is_some_and(|since| since.elapsed() > GRACE) {
+            tree.kill();
+            asked = None;
         }
         std::thread::sleep(TICK);
     };
-    // Übrig gebliebene Kindprozesse würden die Ausgabe offen halten.
-    #[cfg(unix)]
-    stop(&mut child);
+    // Übrig gebliebene Kindprozesse würden die Ausgabe offen halten. Eigene
+    // Aufrufe hinterlassen dagegen gewollt Helfer (z. B. für die Anmeldung).
+    if !gentle || stopped.is_some() {
+        tree.kill();
+    } else {
+        tree.release();
+    }
     Ok(Finished {
         success: status.success() && stopped.is_none(),
         stdout: out.join().unwrap_or_default(),
@@ -95,3 +116,13 @@ pub fn finish(
         stopped,
     })
 }
+
+#[cfg(unix)]
+fn ask(child: &std::process::Child) {
+    // SAFETY: Das Kind ist noch nicht abgeholt, seine Nummer also gültig.
+    unsafe { libc::kill(child.id() as i32, libc::SIGTERM) };
+}
+
+/// Windows kennt keine Bitte; nach der Wartezeit wird beendet.
+#[cfg(not(unix))]
+fn ask(_child: &std::process::Child) {}

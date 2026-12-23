@@ -29,9 +29,12 @@ Arbeit läuft über `commands::blocking`, nicht im UI-Thread.
 
 Alles, was ein Agent ist oder was ein Agent geschrieben hat (Tests, Builds), startet über
 `sandbox::command` oder einen Weg, der es nutzt: `SessionProcess::start_command`,
-`SandboxedDirRunner`, `PatientRunner`. Nie direkt mit `Command::new`, sonst fehlt der Schutz
+`PatientRunner`. Nie direkt mit `Command::new`, sonst fehlt der Schutz
 ([ADR-0043](adr/0043-agenten-abschotten.md)). `SystemDirRunner` ist für eigene Aufrufe der App,
 etwa Git.
+
+Wer selbst wartet, nutzt `sandbox::finish`: mit Zeitgrenze, anhaltbar und samt allen Kindprozessen
+([ADR-0050](adr/0050-zeitlimit-und-anhalten.md)).
 
 ### Fremde Texte in Aufträgen
 
@@ -68,7 +71,7 @@ Anweisungen. Sie kommen nur über `foreign::clean`, `clean_line` oder `clean_dif
 | `research` | Forschung vor dem Feature-Ablauf, Ludmanager-Wissen |
 | `review` | Eingehende Pull Requests prüfen |
 | `roadmap` | Roadmap planen, ändern, terminieren, exportieren |
-| `sandbox` | Agenten und ihre Tests abgeschottet starten: Regeln, bubblewrap, Landlock, Seatbelt (ADR-0043) |
+| `sandbox` | Agenten und ihre Tests abgeschottet starten: Regeln, bubblewrap, Landlock, Seatbelt (ADR-0043). Beendet Läufe samt Kindprozessen (ADR-0050) |
 | `storage` | Atomar schreiben, Dateien sperren, Ausgaben begrenzen |
 | `terminal` | Pseudo-Terminal, erkannte Projektaufgaben, Dev-Server-Adresse |
 | `url` | Strenge Prüfung von Adressen |
@@ -85,6 +88,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `autopilot` | `care::autopilot` | Hintergrund: Zeitplan, Tray, Benachrichtigungen |
 | `backup` | `backup` | Hintergrund: sichert und spiegelt, spielt App-Daten ein |
 | `care` | `care` | |
+| `checks` | `flow` | Zeitlimit für Prüfungen und ihr Ausführer |
 | `ciwatch` | `ciwatch` | Hintergrund: prüft CI aller Projekte |
 | `design` | `design` | |
 | `ecc` | `ecc` | nur Status |

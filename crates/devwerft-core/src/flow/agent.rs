@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::harness::{
     Autonomy, HarnessKind, SessionEvent, SessionProcess, SessionRequest, Tokens,
@@ -40,6 +40,9 @@ pub trait Agent {
     ) -> Result<AgentReply, FlowError>;
 }
 
+/// Reichlich bemessen: Während ein langer Befehl läuft, meldet ein Agent nichts.
+const SILENCE_LIMIT: Duration = Duration::from_secs(60 * 60);
+
 pub struct HarnessAgent {
     pub harness: HarnessKind,
     pub autonomy: Autonomy,
@@ -47,6 +50,9 @@ pub struct HarnessAgent {
     pub cancel: Arc<AtomicBool>,
     /// Umgebung für das gewählte Modell-Backend (ADR-0014).
     pub env: HarnessEnv,
+    /// Ohne jedes Lebenszeichen gilt der Agent nach dieser Zeit als hängen
+    /// geblieben.
+    pub patience: Duration,
     session_id: Option<String>,
     spent: Spent,
 }
@@ -113,6 +119,7 @@ impl HarnessAgent {
             workdir,
             cancel,
             env: HarnessEnv::default(),
+            patience: SILENCE_LIMIT,
             session_id: None,
             spent: Spent::default(),
         }
@@ -170,9 +177,15 @@ impl Agent for HarnessAgent {
         })?;
         let stopper = process.stopper();
         let mut stopped = false;
+        let mut silent = false;
+        let mut heard = Instant::now();
         let mut reply = None;
         loop {
-            match rx.recv_timeout(Duration::from_millis(200)) {
+            let event = rx.recv_timeout(Duration::from_millis(200));
+            if event.is_ok() {
+                heard = Instant::now();
+            }
+            match event {
                 Ok(SessionEvent::Started { session_id, model }) => {
                     if !session_id.is_empty() {
                         self.session_id = Some(session_id);
@@ -198,7 +211,8 @@ impl Agent for HarnessAgent {
                 }
                 Ok(_) => {}
                 Err(mpsc::RecvTimeoutError::Timeout) => {
-                    if !stopped && self.cancel.load(Ordering::Relaxed) {
+                    silent |= !stopped && heard.elapsed() > self.patience;
+                    if !stopped && (silent || self.cancel.load(Ordering::Relaxed)) {
                         stopper.stop();
                         stopped = true;
                     }
@@ -206,9 +220,15 @@ impl Agent for HarnessAgent {
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
             }
         }
-        process.wait();
+        process.wait_or_stop(&self.cancel);
         if self.cancel.load(Ordering::Relaxed) {
             return Err(FlowError::Cancelled);
+        }
+        if silent {
+            return Err(FlowError::Agent(format!(
+                "Der Agent hat sich {} Minuten lang nicht gemeldet und wurde beendet.",
+                self.patience.as_secs().div_ceil(60)
+            )));
         }
         reply.ok_or_else(|| FlowError::Agent("Der Agent hat sich ohne Ergebnis beendet.".into()))
     }

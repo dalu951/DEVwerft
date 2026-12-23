@@ -145,6 +145,11 @@ impl Terminal {
             }
             return;
         }
+        // Sonst liefe unter Windows weiter, was z. B. `npm` gestartet hat.
+        #[cfg(windows)]
+        if let Some(pid) = child.process_id() {
+            crate::sandbox::kill_tree(pid);
+        }
         let _ = child.kill();
     }
 }

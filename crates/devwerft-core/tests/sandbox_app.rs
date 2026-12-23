@@ -5,9 +5,11 @@
 use std::fs;
 use std::path::PathBuf;
 use std::sync::mpsc;
+use std::time::Duration;
 
-use devwerft_core::care::{DirRunner, SandboxedDirRunner};
+use devwerft_core::care::DirRunner;
 use devwerft_core::harness::{SessionEvent, SessionProcess};
+use devwerft_core::journey::PatientRunner;
 use devwerft_core::sandbox::{self, Level, ProjectSandbox, Sandbox};
 
 #[test]
@@ -24,7 +26,7 @@ fn gilt_fuer_pruefungen_und_sitzungen_bis_das_projekt_ihn_abschaltet() {
         cache: dir.path().join("cache"),
     };
     let read = || {
-        let out = SandboxedDirRunner
+        let out = PatientRunner::new(Default::default(), Duration::from_secs(60))
             .run_in(&project, "cat", &["../fremd.txt"])
             .unwrap();
         out.stdout

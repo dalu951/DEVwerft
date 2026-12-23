@@ -249,7 +249,7 @@ impl<'a, R: CommandRunner> Setup<'a, R> {
                 step: label.into(),
                 message: match err {
                     RunError::NotFound(p) => format!("Programm nicht gefunden: {p}"),
-                    RunError::Io(m) => m,
+                    RunError::Io(m) | RunError::TimedOut(m) => m,
                 },
             })?;
         if !output.success {

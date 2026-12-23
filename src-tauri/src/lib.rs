@@ -3,9 +3,9 @@ mod commands;
 use tauri::Manager;
 
 use commands::{
-    autopilot, backup, care, design, ecc, evals, files, flow, forge, git, git_sync, history, hunks,
-    ideas, journey, learn, link, mcp, models, parallel, project, projects, publish, research,
-    review, roadmap, sandbox, security_watch, sessions, setup, skills, terminal, updates,
+    autopilot, backup, care, checks, design, ecc, evals, files, flow, forge, git, git_sync,
+    history, hunks, ideas, journey, learn, link, mcp, models, parallel, project, projects, publish,
+    research, review, roadmap, sandbox, security_watch, sessions, setup, skills, terminal, updates,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -80,6 +80,8 @@ pub fn run() {
             design::design_migrate_brief,
             design::design_wish_brief,
             ecc::ecc_status,
+            checks::check_limit_get,
+            checks::check_limit_save,
             sandbox::sandbox_status,
             sandbox::sandbox_save,
             setup::harnesses,

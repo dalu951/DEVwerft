@@ -37,8 +37,6 @@ const CHANGED: &str = "journey-changed";
 /// Ein Arbeitsschritt, für die laufende Anzeige.
 const LIVE: &str = "journey-live";
 const TICK: Duration = Duration::from_secs(30);
-/// So lange darf ein einzelner Prüflauf oder eine Installation dauern.
-const COMMAND_LIMIT: Duration = Duration::from_secs(15 * 60);
 const BUSY: &str = "Gerade wird gearbeitet. Halte zuerst an.";
 
 /// Was gerade geschieht.
@@ -402,7 +400,7 @@ fn work(
     let budget = || super::history::within_budget(app, project);
     let mut crew = Workshop::new(
         project,
-        PatientRunner::new(Arc::clone(cancel), COMMAND_LIMIT),
+        PatientRunner::new(Arc::clone(cancel), super::checks::limit(app)),
         Supplies {
             agent: &agent,
             knowledge: ludmanager.as_deref(),

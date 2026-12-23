@@ -689,8 +689,10 @@
           {#if s.checks.length > 0}
             <div class="checks">
               {#each s.checks as c}
-                <span class="ui-badge {c.outcome === 'passed' ? 'ui-ok' : c.outcome === 'failed' ? (p.id === 'tests' ? 'ui-warn' : 'ui-err') : 'ui-neutral'}">
-                  {c.name}{c.outcome === "unavailable" ? ` · ${t("flow.unavailable")}` : ""}
+                <span class="ui-badge {c.outcome === 'passed' ? 'ui-ok' : c.outcome === 'failed' || c.outcome === 'timed-out' ? (p.id === 'tests' ? 'ui-warn' : 'ui-err') : 'ui-neutral'}">
+                  {c.name}{c.outcome === "unavailable"
+                    ? ` · ${t("flow.unavailable")}`
+                    : c.outcome === "timed-out" ? ` · ${t("flow.timedOut")}` : ""}
                 </span>
               {/each}
             </div>
