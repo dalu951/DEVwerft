@@ -287,10 +287,7 @@ pub(crate) mod tests {
                 .trim_end_matches("/modified_id.csv")
                 .replace("%20", " ");
             let Some(text) = self.files.get(&ecosystem) else {
-                return Ok(HttpResponse {
-                    status: 404,
-                    body: String::new(),
-                });
+                return Ok(HttpResponse::new(404, String::new()));
             };
             let end: usize = range
                 .trim_start_matches("bytes=0-")
@@ -298,15 +295,9 @@ pub(crate) mod tests {
                 .map(|e| e + 1)
                 .unwrap_or(text.len());
             if end >= text.len() {
-                return Ok(HttpResponse {
-                    status: 200,
-                    body: text.clone(),
-                });
+                return Ok(HttpResponse::new(200, text.clone()));
             }
-            Ok(HttpResponse {
-                status: 206,
-                body: text[..end].to_string(),
-            })
+            Ok(HttpResponse::new(206, text[..end].to_string()))
         }
     }
 

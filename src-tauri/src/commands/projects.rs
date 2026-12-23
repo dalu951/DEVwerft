@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use devwerft_core::forge::{CiStatus, ForgeKind, PrState, PullRequest, UreqClient, client_for};
+use devwerft_core::forge::{CiStatus, ForgeKind, PoliteClient, PrState, PullRequest, client_for};
 use devwerft_core::git::Repo;
 use devwerft_core::project::{
     Overview, ProjectEntry, ProjectRegistry, Projects, belongs_to, overview,
@@ -115,7 +115,7 @@ pub async fn project_remote(app: AppHandle, path: String) -> Result<RemoteOvervi
         };
         out.kind = Some(account.kind);
         out.repo = Some(repo_path.clone());
-        let http = UreqClient::default();
+        let http = PoliteClient::default();
         let forge = match client_for(&account, &token, &http) {
             Ok(forge) => forge,
             Err(err) => {

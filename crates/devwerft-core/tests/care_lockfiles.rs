@@ -65,10 +65,7 @@ impl HttpClient for Osv {
                 "package": {"name": name, "ecosystem": eco},
                 "ranges": [{"events": [{"introduced": "0"}, {"fixed": fixed}]}]}]})
         };
-        Ok(HttpResponse {
-            status: 200,
-            body: body.to_string(),
-        })
+        Ok(HttpResponse::new(200, body.to_string()))
     }
 }
 

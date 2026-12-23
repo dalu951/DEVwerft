@@ -13,13 +13,14 @@ use super::ci::{CiCheck, checked_sha};
 use super::client::{Forge, encode_segment};
 use super::error::ForgeError;
 use super::http::HttpClient;
+use super::paging::LIST_LIMIT;
 use super::rest::Rest;
 use super::types::{
-    ForgeRepo, ForgeUser, Issue, MergeMethod, NewPullRequest, NewRelease, PrComment, PrState,
-    PullRequest, PullRequestDetail,
+    ForgeRepo, ForgeUser, Issue, Listing, MergeMethod, NewPullRequest, NewRelease, PrComment,
+    PrState, PullRequest, PullRequestDetail,
 };
 
-const PAGE_SIZE: u32 = 50;
+const PAGE_SIZE: usize = 100;
 
 pub(crate) struct BitbucketServer<'a, H: HttpClient> {
     rest: Rest<'a, H>,
@@ -101,30 +102,32 @@ impl<H: HttpClient> Forge for BitbucketServer<'_, H> {
         })
     }
 
-    fn list_repos(&self) -> Result<Vec<ForgeRepo>, ForgeError> {
-        let page: Page<RawRepo> = self.rest.get(&format!("/repos?limit={PAGE_SIZE}"))?;
-        Ok(page.values.into_iter().map(RawRepo::into_repo).collect())
+    fn load_repos(&self, limit: usize) -> Result<Listing<ForgeRepo>, ForgeError> {
+        let raw = self.rest.started(
+            &format!("/repos?limit={PAGE_SIZE}"),
+            limit,
+            |r: &RawRepo| (r.project.key.clone(), r.slug.clone()),
+        )?;
+        Ok(raw.map(RawRepo::into_repo))
     }
 
-    fn list_pull_requests(
+    fn load_pull_requests(
         &self,
         repo: &str,
         state: PrState,
-    ) -> Result<Vec<PullRequest>, ForgeError> {
+        limit: usize,
+    ) -> Result<Listing<PullRequest>, ForgeError> {
         let (path, _, _) = self.pulls_path(repo)?;
         let filter = match state {
             PrState::Open => "OPEN",
             PrState::Closed | PrState::All => "ALL",
         };
-        let page: Page<RawPull> = self
-            .rest
-            .get(&format!("{path}?state={filter}&limit={PAGE_SIZE}"))?;
-        Ok(page
-            .values
-            .into_iter()
-            .map(RawPull::into_pull)
-            .filter(|pr| state != PrState::Closed || pr.state != "open")
-            .collect())
+        let path = format!("{path}?state={filter}&limit={PAGE_SIZE}");
+        let raw = self.rest.started(&path, limit, |p: &RawPull| p.id)?;
+        let mut list = raw.map(RawPull::into_pull);
+        list.items
+            .retain(|pr| state != PrState::Closed || pr.state != "open");
+        Ok(list)
     }
 
     fn create_pull_request(
@@ -149,14 +152,11 @@ impl<H: HttpClient> Forge for BitbucketServer<'_, H> {
         Ok(raw.into_pull())
     }
 
-    fn list_open_issues(&self, repo: &str) -> Result<Vec<Issue>, ForgeError> {
+    fn load_open_issues(&self, repo: &str, limit: usize) -> Result<Listing<Issue>, ForgeError> {
         let (path, _, _) = self.pulls_path(repo)?;
-        let page: Page<RawPull> = self
-            .rest
-            .get(&format!("{path}?state=OPEN&limit={PAGE_SIZE}"))?;
-        let mut list: Vec<Issue> = page.values.into_iter().map(RawPull::into_issue).collect();
-        list.sort_by(|a, b| a.updated_at.cmp(&b.updated_at));
-        Ok(list)
+        let path = format!("{path}?state=OPEN&limit={PAGE_SIZE}");
+        let raw = self.rest.started(&path, limit, |p: &RawPull| p.id)?;
+        Ok(raw.map(RawPull::into_issue).oldest_first())
     }
 
     fn supports_labels(&self) -> bool {
@@ -207,13 +207,14 @@ impl<H: HttpClient> Forge for BitbucketServer<'_, H> {
     fn ci_checks(&self, repo: &str, sha: &str) -> Result<Vec<CiCheck>, ForgeError> {
         let (project, slug) = repo_path(repo)?;
         let sha = checked_sha(sha)?;
-        let page: Value = self.rest.get(&format!(
-            "/projects/{project}/repos/{slug}/commits/{sha}/builds?limit=100"
-        ))?;
-        Ok(page["values"]
-            .as_array()
-            .into_iter()
-            .flatten()
+        let list = self.rest.started(
+            &format!("/projects/{project}/repos/{slug}/commits/{sha}/builds?limit={PAGE_SIZE}"),
+            LIST_LIMIT,
+            Value::to_string,
+        )?;
+        Ok(list
+            .items
+            .iter()
             .filter_map(|b| {
                 let name = b["name"].as_str().or(b["key"].as_str()).unwrap_or_default();
                 CiCheck::new(
@@ -233,11 +234,14 @@ impl<H: HttpClient> Forge for BitbucketServer<'_, H> {
     ) -> Result<PullRequestDetail, ForgeError> {
         let (path, _, _) = self.pulls_path(repo)?;
         let raw: RawPull = self.rest.get(&format!("{path}/{number}"))?;
-        let activities: Page<Value> = self
-            .rest
-            .get(&format!("{path}/{number}/activities?limit={PAGE_SIZE}"))?;
+        let activities = self.rest.started(
+            &format!("{path}/{number}/activities?limit={PAGE_SIZE}"),
+            LIST_LIMIT,
+            |a: &Value| a["id"].to_string(),
+        )?;
+        let comments_truncated = activities.truncated;
         let comments = activities
-            .values
+            .items
             .into_iter()
             .filter(|a| a["action"].as_str() == Some("COMMENTED"))
             .filter_map(|a| {
@@ -261,6 +265,7 @@ impl<H: HttpClient> Forge for BitbucketServer<'_, H> {
             body,
             mergeable: None,
             comments,
+            comments_truncated,
         })
     }
 
@@ -278,12 +283,6 @@ impl<H: HttpClient> Forge for BitbucketServer<'_, H> {
         )?;
         Ok(())
     }
-}
-
-#[derive(Deserialize)]
-struct Page<T> {
-    #[serde(default = "Vec::new")]
-    values: Vec<T>,
 }
 
 #[derive(Deserialize)]
