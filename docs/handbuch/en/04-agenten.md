@@ -1,0 +1,39 @@
+# Working with agents
+
+Under **Sessions** you give tasks directly to agents. There are three ways of working.
+
+## Build a feature
+
+The guided way for everything that is meant to stay. Describe what you want, and DEVwerft takes the same steps every time:
+
+1. **Prepare:** A separate branch, so your main state stays clean.
+2. **Plan:** The agent reads the code and plans without changing anything.
+3. **Tests first:** It writes tests that still fail.
+4. **Implement:** It builds until all checks are green.
+5. **Review:** It reads its own changes critically and fixes mistakes.
+6. **Final check:** DEVwerft checks once more itself, including for passwords in the code.
+7. **Deliver:** Commit and, if you want, push and pull request.
+
+The task can also come from the roadmap or from an open issue. For larger plans, turn on research: DEVwerft then first finds out what is needed and schedules big things into the roadmap.
+
+## Free session
+
+For questions, experiments and small changes. You write, the agent answers and works. Follow-ups go into the same session.
+
+“Autonomy” sets what it may do:
+
+- **Read only:** It looks around and changes nothing.
+- **Careful:** It edits files but runs no commands.
+- **Autonomous:** It also runs commands.
+
+With “Ask me questions”, Claude Code asks instead of silently giving up when something goes beyond that level. You answer in the session or on your [phone](09-handy.md). The other agents can't do this yet. Kimi Code always works autonomously and is therefore only available here.
+
+## Parallel
+
+Several agents work on different tasks at the same time. Each gets its own copy of the project, your folder stays untouched. You take over finished work with one click. If two of them changed the same place, an agent can resolve the conflict.
+
+## History, usage and budget
+
+- Sessions and runs keep going when you switch to another area. You find everything under “Recent sessions” and “Recent runs”.
+- Under **Models**, section “Usage”, you see cost and tokens by model, project and day. Only some agents report cost.
+- There you also set a monthly budget, overall and per project. DEVwerft warns you before you reach it.

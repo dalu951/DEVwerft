@@ -26,6 +26,11 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "category": "DeveloperTool",
+    "shortDescription": "Von der Idee zur fertigen, gepflegten Software",
+    "longDescription": "DEVwerft plant, lässt Coding-Agenten bauen, prüft das Ergebnis und pflegt es danach. Alles bleibt auf deinem Rechner.",
+    "homepage": "https://github.com/dalu951/devwerft",
+    "license": "MIT",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
