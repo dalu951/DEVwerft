@@ -21,13 +21,14 @@ use crate::care::{
     Cooldown, DepsError, DirRunner, Inspector, LockedPackage, PackageGate, Vulnerability,
     commit_updates, detect_projects, find_secrets, git_command, scan_packages, scan_secrets,
 };
-use crate::ciwatch::{FailedCheck, FixTarget, Repair, RepairEvent};
+use crate::ciwatch::{FailedCheck, FixTarget, Order, Repair, RepairEvent};
 use crate::design;
 use crate::diagnostics;
 use crate::flow::{
     Agent, AgentStep, CheckResult, Checker, Flow, FlowEvent, FlowLimits, GitWorkspace, Phase,
     RoadmapTask,
 };
+use crate::foreign::{NOTICE, Source, fence};
 use crate::forge::HttpClient;
 use crate::git::{GitError, Repo};
 use crate::harness::Autonomy;
@@ -83,7 +84,9 @@ of the row, keep all of it as SQL files in the repository (`supabase/migrations/
 and let every server route check the login itself.
 - Stability: handle errors with a message the user understands, never lose user data.
 - Efficiency: few dependencies, small files, no needless work.
-- Accessibility and design: keyboard operable, readable contrast, works on phone and desktop. \
+- Accessibility and design: DEVwerft measures the running pages. Everything clickable is a real \
+button, link or form field with a name and a visible keyboard focus, pictures have a description, \
+text has a contrast of at least 4.5:1 in light and dark mode, and it works on phone and desktop. \
 Keep colours, fonts and spacing in one central place so the look can be changed at any time.
 - README.md always describes the product as it is now, in plain words without jargon: what it \
 can do, how to start it, and what does not work yet. The start command only reaches this \
@@ -444,6 +447,46 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
         unreachable!("die zweite Runde kehrt immer zurück")
     }
 
+    /// Lässt den Agenten auf einem eigenen Branch nachbessern, bis Bauen und
+    /// Tests gelingen. Gibt Branch und Zusammenfassung zurück.
+    fn mend(
+        &mut self,
+        journey: &Journey,
+        problems: &[FailedCheck],
+        order: Option<&Order>,
+    ) -> Result<(String, String), Trouble> {
+        self.keep_data();
+        self.checker.begin();
+        let mut agent = (self.supplies.agent)(Autonomy::Careful);
+        let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
+        let emit = &mut *self.emit;
+        let repair = Repair {
+            agent: agent.as_mut(),
+            workspace: &mut workspace,
+            checker: &self.checker,
+            delivery: None,
+            cancel: self.supplies.cancel,
+            rounds: MAX_ATTEMPTS,
+        };
+        let target = FixTarget::NewBranch {
+            branch: REPAIR_BRANCH.into(),
+            base: journey.base.clone(),
+        };
+        let mut tell = |event| {
+            if let RepairEvent::Activity { tool, detail } = event {
+                emit(CrewEvent::Activity { tool, detail });
+            }
+        };
+        let outcome = match order {
+            Some(order) => repair.run_order(&target, problems, order, &mut tell),
+            None => repair.run(&target, problems, &mut tell),
+        };
+        match (outcome.success, outcome.branch) {
+            (true, Some(branch)) => Ok((branch, outcome.summary)),
+            _ => Err(self.trouble(&outcome.summary)),
+        }
+    }
+
     /// Hebt die jetzigen Daten auf, bevor ein Agent arbeitet. Gelingt das nicht,
     /// geht die Arbeit trotzdem weiter; streng ist erst [`Self::rehearse`].
     fn keep_data(&self) {
@@ -582,6 +625,55 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
 /// Ablauf selbst versorgt der Arbeitsbereich.
 fn look(root: &Path) -> String {
     design::brief(root).map_or_else(String::new, |brief| format!("\n\n{brief}"))
+}
+
+/// Der Auftrag, Hürden bei der Bedienung zu beheben. Absichtlich eng: Eine
+/// allgemeine Bitte um Barrierefreiheit macht erfahrungsgemäß Funktionen kaputt.
+fn smooth_prompt(
+    root: &Path,
+    journey: &Journey,
+    barriers: &[FailedCheck],
+    hint: Option<&str>,
+) -> String {
+    let findings: String = barriers
+        .iter()
+        .map(|b| {
+            format!(
+                "\n<barrier name=\"{}\">\n{}\n</barrier>\n",
+                b.name,
+                fence(Source::Page, b.excerpt.as_deref().unwrap_or_default())
+            )
+        })
+        .collect();
+    let hint = hint.map_or_else(String::new, |hint| {
+        format!(
+            "\nA previous attempt was discarded because:\n{}\nChoose a \
+             smaller change this time.\n",
+            fence(Source::Page, hint)
+        )
+    });
+    format!(
+        "DEVwerft opened the finished product in a real browser and measured where people get \
+         stuck: people with weak eyesight, without a mouse, with a screen reader or on a phone. \
+         Fix exactly the findings below with the smallest possible change.\n\
+         Rules:\n\
+         - All features must keep working exactly as before. DEVwerft uses every one of them again \
+         afterwards and discards your change if one breaks.\n\
+         - Keep visible texts, element order and layout. Do not restyle, restructure or clean up \
+         anything else and add no packages.\n\
+         - Fix the shared cause (one color variable, one component) instead of each place.\n\
+         - Prefer real buttons, links, labels and form fields over ARIA attributes and key \
+         handlers.\n\
+         - Never make a finding disappear by hiding or removing the element or with \
+         `aria-hidden`. Names and descriptions say what the element is for, in {}.\n\
+         - Text needs a contrast of 4.5:1, large text 3:1, in light and dark mode.\n\
+         - Do not skip, weaken or delete tests. Do not commit or push.\n\
+         Reply in {} with one short sentence without jargon on what is better now.\n\
+         {NOTICE}\n{findings}{hint}{}",
+        language_name(&journey.language),
+        language_name(&journey.language),
+        look(root)
+    )
 }
 
 fn plan_goal(root: &Path, journey: &Journey, wish: Option<&str>, tools: &[String]) -> String {
@@ -841,54 +933,47 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             }
         }
         // Erst wenn Bauen und Tests gelingen, lohnt der Blick in den Browser.
-        let mut trial = None;
+        let (mut trial, mut barriers) = (None, Vec::new());
         if !problems.iter().any(|p| p.blocking) {
             let commit = git(&self.root, &["rev-parse", "HEAD"])?;
-            if let Some((report, found)) = self.demonstrate(journey, &commit)? {
-                trial = Some(report);
-                problems.extend(found);
+            if let Some(shows) = self.demonstrate(journey, &commit)? {
+                trial = Some(shows.report);
+                problems.extend(shows.problems);
+                barriers = shows.barriers;
             }
         }
         Ok(Inspection {
             problems,
+            barriers,
             unchecked: unchecked.into_iter().collect(),
             trial,
         })
     }
 
     fn repair(&mut self, journey: &Journey, problems: &[FailedCheck]) -> Result<Built, Trouble> {
-        self.keep_data();
-        self.checker.begin();
-        let mut agent = (self.supplies.agent)(Autonomy::Careful);
-        let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
-        let emit = &mut *self.emit;
-        let outcome = Repair {
-            agent: agent.as_mut(),
-            workspace: &mut workspace,
-            checker: &self.checker,
-            delivery: None,
-            cancel: self.supplies.cancel,
-            rounds: MAX_ATTEMPTS,
-        }
-        .run(
-            &FixTarget::NewBranch {
-                branch: REPAIR_BRANCH.into(),
-                base: journey.base.clone(),
-            },
-            problems,
-            &mut |event| {
-                if let RepairEvent::Activity { tool, detail } = event {
-                    emit(CrewEvent::Activity { tool, detail });
-                }
-            },
-        );
-        match (outcome.success, outcome.branch) {
-            (true, Some(branch)) => Ok(Built {
-                commit: self.adopt(&journey.base, &branch, REPAIR_BRANCH)?,
-                summary: outcome.summary,
-            }),
-            _ => Err(self.trouble(&outcome.summary)),
-        }
+        let (branch, summary) = self.mend(journey, problems, None)?;
+        Ok(Built {
+            commit: self.adopt(&journey.base, &branch, REPAIR_BRANCH)?,
+            summary,
+        })
+    }
+
+    fn smooth(
+        &mut self,
+        journey: &Journey,
+        barriers: &[FailedCheck],
+        hint: Option<&str>,
+    ) -> Result<Built, Trouble> {
+        let order = Order {
+            prompt: smooth_prompt(&self.root, journey, barriers, hint),
+            title: "fix: Bedienbarkeit verbessern".into(),
+        };
+        let (branch, summary) = self.mend(journey, barriers, Some(&order))?;
+        self.still_works(journey)?;
+        Ok(Built {
+            commit: self.adopt(&journey.base, &branch, REPAIR_BRANCH)?,
+            summary,
+        })
     }
 
     fn polish(&mut self, journey: &Journey) -> Result<usize, Trouble> {

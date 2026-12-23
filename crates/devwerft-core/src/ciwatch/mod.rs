@@ -10,7 +10,8 @@ mod repair;
 pub use excerpt::log_excerpt;
 pub use guard::{FixContext, FixLedger, FixTarget, MAX_ATTEMPTS, Verdict};
 pub use repair::{
-    EXCERPT_CHARS, FailedCheck, Repair, RepairEvent, RepairOutcome, RepairStep, brief, commit_title,
+    EXCERPT_CHARS, FailedCheck, Order, Repair, RepairEvent, RepairOutcome, RepairStep, brief,
+    commit_title,
 };
 
 use crate::foreign::{Hidden, Source, clean, clean_line};
