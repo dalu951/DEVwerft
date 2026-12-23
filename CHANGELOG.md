@@ -1,0 +1,29 @@
+# Changelog
+
+Alle nennenswerten Änderungen an diesem Projekt.
+
+## [0.1.0] – in Vorbereitung
+
+Die erste Version von DEVwerft: Du sagst, was du haben möchtest. DEVwerft plant, lässt bauen, prüft und pflegt es, und alles bleibt auf deinem Rechner.
+
+*The first version of DEVwerft: you say what you would like to have. DEVwerft plans it, has it built, checks it and looks after it, and everything stays on your computer. The app and the handbook are available in English.*
+
+### Neue Funktionen
+
+- **Mein Produkt:** von der Idee in eigenen Worten zur fertigen, gepflegten Software, mit gesicherten Ständen zum Zurückgehen
+- **Sechs Agenten:** Claude Code, Codex, Kimi Code, OpenCode, Gemini CLI und Qwen Code, von DEVwerft eingerichtet
+- **Feature bauen:** geführter Ablauf mit Plan, Tests, Umsetzung, Review und Abschluss-Prüfung, auch aus Issues und der Roadmap
+- **Parallele Agenten:** jeder in seiner eigenen Arbeitskopie
+- **Prüfen, Dateien, Git und Terminal:** alles zum Ansehen, Bearbeiten und Sichern von Code, mit Hilfe bei Konflikten
+- **Git-Dienste:** GitHub, GitLab, Gitea und Forgejo, Bitbucket und Azure DevOps, auch selbst gehostet
+- **Roadmap und Ideen:** Planung, die sich mit Git abgleicht, und Vorschläge für nächste Schritte
+- **Design:** Aussehen der gebauten Software wählen und jederzeit wechseln
+- **Repo-Pflege:** Abhängigkeiten, Sicherheit, Branches, Reviews und Releases, auf Wunsch per Autopilot
+- **Modelle:** eigene Server anbinden, Agenten vergleichen, Verbrauch und Budget im Blick
+- **Handbuch:** auf Deutsch und Englisch, direkt in der App
+
+### Bekannte Grenzen
+
+- Die Begleiter-App fürs Handy muss man noch selbst bauen.
+- Rückfragen während der Arbeit stellt bisher nur Claude Code.
+- Einige Meldungen erscheinen auch in der englischen Oberfläche noch auf Deutsch.

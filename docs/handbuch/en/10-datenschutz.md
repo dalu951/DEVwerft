@@ -1,0 +1,33 @@
+# Privacy
+
+DEVwerft has no server of its own, no account and no telemetry. Your projects and data stay on your computer.
+
+## Where things are kept
+
+- **Your projects** are in the folders you chose.
+- **Credentials** such as tokens and keys are kept only in your operating system's keychain.
+- **Settings, history and usage** are in the app folder `dev.devwerft.app`.
+
+You find the app folder here:
+
+- Windows: `%APPDATA%\dev.devwerft.app`, working copies of parallel agents under `%LOCALAPPDATA%\dev.devwerft.app`
+- macOS: `~/Library/Application Support/dev.devwerft.app`
+- Linux: `~/.config/dev.devwerft.app` and `~/.local/share/dev.devwerft.app`
+
+## What DEVwerft connects to
+
+- **Your agent and its model:** The agent sends your tasks and the parts of the project it reads to its provider. The provider's rules apply. With your own model, everything stays on the server you enter.
+- **Setup and building blocks:** Setting up agents and building loads packages from public registries, for example npm.
+- **Git services:** Only the ones you connect.
+- **osv.dev:** To look for vulnerabilities, the names and versions of the packages used are sent there, never your code. “My product” does this during the check and daily afterwards. Otherwise it only happens when you start the check or turn it on.
+- **GitHub:** Looking for DEVwerft updates. You can turn this off at the bottom left.
+- **Relay servers for your phone:** Only if you pair a phone, and only encrypted.
+- **MCP servers and Ludmanager:** Only if you set them up.
+
+## What DEVwerft does with the agents
+
+Where an agent allows it, DEVwerft turns off its usage statistics: always for Kimi Code, Gemini CLI and Qwen Code, and for Claude Code when you use your own model.
+
+## Remove everything
+
+Uninstall DEVwerft like any other program and delete the app folder. It is best to remove credentials first, in DEVwerft under **Services**, **Models** and **MCP servers**. Your projects stay.
