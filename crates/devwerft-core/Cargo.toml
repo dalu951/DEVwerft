@@ -32,6 +32,14 @@ rusqlite = { version = "0.44", default-features = false, features = ["bundled"] 
 tokio = { version = "1", features = ["rt", "net", "time", "io-util", "sync"] }
 rand = "0.10"
 
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
+
+# Startet sich selbst als Agent, Git und npm und braucht dafür ein eigenes `main`.
+[[test]]
+name = "no_window"
+harness = false
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 

@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { approvalTitle, autonomyHint, fitAutonomy, type HarnessInfo } from "./harness";
+import { beforeAll, describe, expect, it } from "vitest";
+import { i18n } from "#lib/i18n/index.svelte";
+import { approvalTitle, autonomyHint, compatHint, fitAutonomy, versionLabel, type HarnessInfo } from "./harness";
+
+beforeAll(() => i18n.set("de"));
 
 const base: HarnessInfo = {
   kind: "claude",
@@ -7,6 +10,7 @@ const base: HarnessInfo = {
   target: "claude",
   installed: true,
   version: "1.0",
+  compat: "checked",
   autonomy: ["read-only", "careful", "autonomous"],
   model_apis: ["anthropic"],
   setup_scope: "home",
@@ -34,5 +38,19 @@ describe("harness helpers", () => {
     expect(approvalTitle("WebSearch")).toBeTruthy();
     expect(approvalTitle("ExitPlanMode")).toBeTruthy();
     expect(approvalTitle("CustomTool")).toBeTruthy();
+  });
+
+  it("zeigt zu jeder installierten Version, ob sie geprüft ist", () => {
+    expect(versionLabel(base)).toBe("1.0 · geprüft");
+    expect(compatHint(base)).toBeNull();
+    const newer: HarnessInfo = { ...base, compat: "unchecked" };
+    expect(versionLabel(newer)).toBe("1.0 · ungeprüft");
+    expect(compatHint(newer)).toContain("Update von DEVwerft");
+    const older: HarnessInfo = { ...base, compat: "outdated" };
+    expect(versionLabel(older)).toBe("1.0 · ungeprüft");
+    expect(compatHint(older)).toContain("erneuerst du Claude Code");
+    const missing: HarnessInfo = { ...base, installed: false, version: null, compat: null };
+    expect(versionLabel(missing)).toBe("nicht installiert");
+    expect(compatHint(missing)).toBeNull();
   });
 });
