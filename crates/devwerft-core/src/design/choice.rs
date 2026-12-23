@@ -19,12 +19,24 @@ macro_rules! options {
 
 options!(
     /// Färbung der Flächen und Grautöne.
-    Tint { Neutral, Cool, Warm, Brand }
+    Tint {
+        Neutral,
+        Cool,
+        Warm,
+        Brand
+    }
 );
 options!(
     /// Schriftfamilie. Nur Schriften, die auf den Systemen schon vorhanden
     /// sind: kein Download, keine Anfrage an fremde Server.
-    Font { Sans, Humanist, Geometric, Rounded, Serif, Mono }
+    Font {
+        Sans,
+        Humanist,
+        Geometric,
+        Rounded,
+        Serif,
+        Mono
+    }
 );
 options!(TextSize {
     Normal,

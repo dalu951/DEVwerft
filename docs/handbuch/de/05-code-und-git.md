@@ -10,6 +10,8 @@ Unter **Prüfen** siehst du, was ein Agent geändert hat, Abschnitt für Abschni
 - **Ablehnen** setzt ihn zurück. Das lässt sich rückgängig machen.
 - **Kommentieren** sammelt Anmerkungen, auch zu einzelnen Zeilen. „Rückmeldung an den Agenten“ schickt sie gebündelt als nächsten Auftrag.
 
+Ist eine freie Sitzung fertig, führt dich „Änderungen prüfen“ im Ergebnis direkt hierher.
+
 ## Dateien
 
 Unter **Dateien** findest du den Dateibaum, einen Editor und die Suche im ganzen Projekt, auch mit Ersetzen. Markdown und Bilder zeigt die Vorschau.
