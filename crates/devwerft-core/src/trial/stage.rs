@@ -28,13 +28,13 @@ const MAX_LOG: usize = 6000;
 const ORDER: [&str; 5] = ["start", "dev", "serve", "preview", "run"];
 
 /// Warum es nichts zu sehen gibt.
-pub(super) enum Closed {
+pub(crate) enum Closed {
     Unseen(Unseen),
     Fault(Fault),
     Cancelled,
 }
 
-pub(super) enum Stage {
+pub(crate) enum Stage {
     Page(Server),
     Program(Program),
 }
@@ -81,7 +81,7 @@ fn start_script(project: &Path) -> Option<Script> {
         })
 }
 
-pub(super) struct Program {
+pub(crate) struct Program {
     url: String,
     child: Child,
     tree: Tree,
