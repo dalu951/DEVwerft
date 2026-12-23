@@ -1,0 +1,25 @@
+# Startet das Produkt auf dem eigenen Server, mit https von allein:
+#   DOMAIN=notizen.example.de docker compose up -d
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      PUBLIC_URL: https://${DOMAIN:?Bitte DOMAIN angeben, zum Beispiel DOMAIN=notizen.example.de}
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  web:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN} --to app:3000
+    ports: ["80:80", "443:443"]
+    volumes:
+      - certificates:/data
+    depends_on: [app]
+volumes:
+  data:
+  certificates:
