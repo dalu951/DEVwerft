@@ -11,6 +11,7 @@ DEVwerft hat keinen eigenen Server, kein Konto und keine Telemetrie. Deine Proje
 - **Anhänge** an Aufträgen liegen dort im Ordner `anhaenge`, bis du den Eintrag im Papierkorb endgültig löschst.
 - **Das Fehlerprotokoll** liegt dort im Ordner `diagnose`, auf höchstens etwa 250 KB begrenzt. Darin stehen Zeitpunkt und Art von Fehlern, aber keine Schlüssel, Aufträge oder Ordner. DEVwerft verschickt es nie.
 - **Kopien der Einträge** aus Produkten mit Datenbank liegen dort im Ordner `produktdaten`, unverschlüsselt und nur für deinen Benutzer lesbar. Es bleiben höchstens 30 je Produkt, auch wenn du die Begleitung beendest.
+- **Dateien wie `.env`**, die du parallelen Agenten mitgibst, liegen als Kopie in deren Arbeitskopie, bis du sie übernimmst oder verwirfst.
 - **Sicherungen** deiner Projekte liegen dort ebenfalls, bis du unter **Sicherung** einen anderen Ordner wählst.
 
 Den App-Ordner findest du hier:

@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
+## [0.1.3] – in Vorbereitung
+
+### Neue Funktionen
+
+- **Parallele Agenten sofort startklar:** Je Projekt stellst du einmal ein, was vor dem Start läuft (etwa `npm ci`) und welche Dateien wie `.env` mitkommen. Jeder Agent bekommt einen eigenen Port, damit mehrere dieselbe Web-App gleichzeitig starten können. Mitgenommene Dateien kommen nicht in Commits: Hat ein Agent sie doch gesichert, hält DEVwerft das Übernehmen an. Du wählst den Ausgangs-Branch und den Ort und siehst den belegten Speicherplatz. Neu ist auch: „Branch behalten“ sichert offene Änderungen vorher, und übernommen wird nur, wenn das Projekt auf dem Ausgangs-Branch steht.
+
 ## [0.1.2] – 23.12.2026
 
 Mehr Kontrolle während der Arbeit: nachsteuern, zurückgehen, per Klick ändern und diktieren. „Mein Produkt“ probiert Fertiges jetzt selbst im Browser aus. Unter Windows öffnen sich keine schwarzen Fenster mehr.

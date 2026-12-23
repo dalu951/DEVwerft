@@ -11,6 +11,7 @@ use super::error::GitError;
 use super::native::command_error;
 use super::repo::Repo;
 use super::types::{ChangeKind, MergeOutcome, Worktree};
+use super::withheld::Withheld;
 
 /// Präfix der Branches, die Devwerft für parallele Agenten anlegt.
 pub const WORKTREE_BRANCH_PREFIX: &str = "devwerft/";
@@ -39,15 +40,36 @@ impl Repo {
         task: &str,
         agent: &str,
     ) -> Result<Worktree, GitError> {
+        self.add_worktree_from(base_dir, task, agent, None)
+    }
+
+    /// Wie [`Repo::add_worktree`], startet aber beim Branch `from`. Gibt es ihn
+    /// nur auf einem Server (`origin/thema`), fließt die Arbeit später in den
+    /// gleichnamigen Branch hier zurück.
+    pub fn add_worktree_from(
+        &self,
+        base_dir: &Path,
+        task: &str,
+        agent: &str,
+        from: Option<&str>,
+    ) -> Result<Worktree, GitError> {
         let main = self.main()?;
-        let head = main
-            .head()
-            .ok()
-            .and_then(|h| h.peel_to_commit().ok())
-            .ok_or_else(|| {
-                GitError::Git("Parallele Agenten brauchen mindestens einen Commit".into())
-            })?;
-        let base = head_branch(&main);
+        let (head, base) = match from {
+            Some(name) => {
+                let (branch, base) = start_branch(&main, name)?;
+                (branch.get().peel_to_commit()?, Some(base))
+            }
+            None => {
+                let head = main
+                    .head()
+                    .ok()
+                    .and_then(|h| h.peel_to_commit().ok())
+                    .ok_or_else(|| {
+                        GitError::Git("Parallele Agenten brauchen mindestens einen Commit".into())
+                    })?;
+                (head, head_branch(&main))
+            }
+        };
 
         let slug = slugify(task);
         let mut name = slug.clone();
@@ -84,6 +106,37 @@ impl Repo {
             config.set_str(&format!("branch.{branch_name}.{BASE_KEY}"), base)?;
         }
         self.worktree(&name)
+    }
+
+    /// Branches, bei denen eine Arbeitskopie starten kann: alle hier und die,
+    /// die es nur auf einem Server gibt. Die der Arbeitskopien selbst fehlen.
+    pub fn start_points(&self) -> Result<Vec<String>, GitError> {
+        let main = self.main()?;
+        let mut local = Vec::new();
+        for entry in main.branches(Some(BranchType::Local))? {
+            if let Some(name) = entry?.0.name()? {
+                local.push(name.to_string());
+            }
+        }
+        let mut remote = Vec::new();
+        for entry in main.branches(Some(BranchType::Remote))? {
+            let (branch, _) = entry?;
+            // `origin/HEAD` verweist nur auf einen anderen Branch.
+            if branch.get().symbolic_target()?.is_some() {
+                continue;
+            }
+            if let Some(name) = branch.name()?
+                && let Ok((_, here)) = start_branch(&main, name)
+                && !local.contains(&here)
+            {
+                remote.push(name.to_string());
+            }
+        }
+        local.sort();
+        remote.sort();
+        local.extend(remote);
+        local.retain(|name| !name.contains(WORKTREE_BRANCH_PREFIX));
+        Ok(local)
     }
 
     fn check_out_worktree(
@@ -164,12 +217,30 @@ impl Repo {
     /// Sichert alle offenen Änderungen der Arbeitskopie als einen Commit.
     /// Gibt `None` zurück, wenn es nichts zu sichern gab.
     pub fn commit_worktree(&self, name: &str, message: &str) -> Result<Option<String>, GitError> {
+        self.commit_worktree_without(name, message, &Withheld::default())
+    }
+
+    /// Wie [`Repo::commit_worktree`], lässt aber Geheimdateien liegen, auch wenn
+    /// der Agent sie schon bereitgestellt hat.
+    pub fn commit_worktree_without(
+        &self,
+        name: &str,
+        message: &str,
+        withheld: &Withheld,
+    ) -> Result<Option<String>, GitError> {
         let wt = self.worktree(name)?;
-        if wt.changes.is_empty() {
+        let repo = Repo::open(&wt.path)?;
+        let (secret, paths): (Vec<&str>, Vec<&str>) = wt
+            .changes
+            .iter()
+            .map(String::as_str)
+            .partition(|path| withheld.covers(&wt.path, path));
+        if !secret.is_empty() {
+            repo.unstage(&secret)?;
+        }
+        if paths.is_empty() {
             return Ok(None);
         }
-        let repo = Repo::open(&wt.path)?;
-        let paths: Vec<&str> = wt.changes.iter().map(String::as_str).collect();
         repo.stage(&paths)?;
         repo.commit(message).map(Some)
     }
@@ -177,8 +248,18 @@ impl Repo {
     /// Führt den Branch der Arbeitskopie in den aktuellen Branch des
     /// Hauptordners zusammen. Bei Konflikten bleibt alles unverändert.
     pub fn merge_worktree(&self, name: &str) -> Result<MergeOutcome, GitError> {
+        self.merge_worktree_without(name, &Withheld::default())
+    }
+
+    /// Wie [`Repo::merge_worktree`]. Steht eine Geheimdatei in einem Commit der
+    /// Arbeitskopie, wird nichts übernommen.
+    pub fn merge_worktree_without(
+        &self,
+        name: &str,
+        withheld: &Withheld,
+    ) -> Result<MergeOutcome, GitError> {
         let wt = self.worktree(name)?;
-        if !wt.changes.is_empty() {
+        if wt.changes.iter().any(|c| !withheld.covers(&wt.path, c)) {
             return Err(GitError::Git(
                 "Die Arbeitskopie hat noch ungesicherte Änderungen".into(),
             ));
@@ -188,6 +269,19 @@ impl Repo {
             return Err(GitError::Git(
                 "Im Projekt ist kein Branch ausgecheckt. Wechsle zuerst auf einen Branch.".into(),
             ));
+        }
+        // Sonst käme mit der Arbeit auch alles andere aus ihrem Basis-Branch mit.
+        if let (Some(base), Some(current)) = (&wt.base, head_branch(&main))
+            && *base != current
+        {
+            return Err(GitError::Git(format!(
+                "Diese Arbeit gehört zu „{base}“, im Projekt ist aber „{current}“ aktiv. \
+                 Wechsle dort zuerst auf „{base}“."
+            )));
+        }
+        let files = self.committed_secrets(&wt, withheld)?;
+        if !files.is_empty() {
+            return Ok(MergeOutcome::Secrets { files });
         }
         let main_repo = Repo::from(self.main()?);
         let dirty = main_repo
@@ -342,9 +436,33 @@ impl Repo {
         Ok(())
     }
 
-    fn main(&self) -> Result<Repository, GitError> {
+    pub(super) fn main(&self) -> Result<Repository, GitError> {
         Ok(Repository::open(self.main_root()?)?)
     }
+}
+
+/// Branch, bei dem eine Arbeitskopie startet, und der Name hier im Projekt, in
+/// den ihre Arbeit zurückfließt.
+fn start_branch<'r>(
+    repo: &'r Repository,
+    name: &str,
+) -> Result<(git2::Branch<'r>, String), GitError> {
+    if let Ok(branch) = repo.find_branch(name, BranchType::Local) {
+        return Ok((branch, name.to_string()));
+    }
+    let missing = || GitError::BranchNotFound(name.to_string());
+    let branch = repo
+        .find_branch(name, BranchType::Remote)
+        .map_err(|_| missing())?;
+    let local = repo
+        .remotes()?
+        .iter()
+        .flatten()
+        .flatten()
+        .find_map(|remote| name.strip_prefix(&format!("{remote}/")))
+        .ok_or_else(missing)?
+        .to_string();
+    Ok((branch, local))
 }
 
 fn checkout_err(err: git2::Error) -> GitError {
@@ -360,16 +478,29 @@ fn head_branch(repo: &Repository) -> Option<String> {
     Some(target.trim_start_matches("refs/heads/").to_string())
 }
 
-fn branch_tip(repo: &Repository, branch: &str) -> Option<git2::Oid> {
+pub(super) fn branch_tip(repo: &Repository, branch: &str) -> Option<git2::Oid> {
     repo.find_branch(branch, BranchType::Local)
         .ok()?
         .get()
         .target()
 }
 
-fn base_tip(repo: &Repository, base: Option<&str>) -> Option<git2::Oid> {
+pub(super) fn base_tip(repo: &Repository, base: Option<&str>) -> Option<git2::Oid> {
     match base {
-        Some(b) => branch_tip(repo, b),
+        // Den Basis-Branch gibt es vielleicht erst auf dem Server.
+        Some(b) => branch_tip(repo, b).or_else(|| {
+            repo.remotes()
+                .ok()?
+                .iter()
+                .flatten()
+                .flatten()
+                .find_map(|remote| {
+                    repo.find_branch(&format!("{remote}/{b}"), BranchType::Remote)
+                        .ok()?
+                        .get()
+                        .target()
+                })
+        }),
         None => repo.head().ok()?.target(),
     }
 }
