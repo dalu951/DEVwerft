@@ -37,8 +37,12 @@ pub fn load(root: &Path) -> Result<Option<DesignChoice>, DesignError> {
 }
 
 fn parse_choice(text: &str) -> Result<DesignChoice, DesignError> {
-    let choice: DesignChoice =
-        serde_json::from_str(text).map_err(|err| DesignError::Invalid(err.to_string()))?;
+    let choice: DesignChoice = serde_json::from_str(text).map_err(|err| {
+        DesignError::Invalid(format!(
+            "{err}. Gültiges JSON mit diesen Werten ist erlaubt: {}",
+            super::choice::allowed_values()
+        ))
+    })?;
     choice.validate()?;
     Ok(choice)
 }
