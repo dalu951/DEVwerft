@@ -16,6 +16,9 @@ use crate::harness::{
 use crate::history::Meter;
 use crate::models::HarnessEnv;
 
+use serde::{Deserialize, Serialize};
+
+use super::progress::Memory;
 use super::{FlowError, Phase};
 
 pub struct AgentStep {
@@ -40,6 +43,15 @@ pub trait Agent {
         step: &AgentStep,
         activity: &mut dyn FnMut(&str, &str),
     ) -> Result<AgentReply, FlowError>;
+
+    /// Was nötig ist, um später dort weiterzumachen.
+    fn memory(&self) -> Memory {
+        Memory::default()
+    }
+    /// Setzt mit dem nächsten Schritt eine frühere Unterhaltung fort.
+    fn recall(&mut self, _memory: &Memory) {}
+    /// Beginnt mit dem nächsten Schritt eine neue Unterhaltung.
+    fn forget(&mut self) {}
 }
 
 /// Reichlich bemessen: Während ein langer Befehl läuft, meldet ein Agent nichts.
@@ -63,7 +75,7 @@ pub struct HarnessAgent {
 }
 
 /// Was der Agent über alle Schritte verbraucht hat (für den Verbrauch, ADR-0018).
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Spent {
     pub model: Option<String>,
     pub cost_usd: Option<f64>,
@@ -177,6 +189,22 @@ impl HarnessAgent {
 }
 
 impl Agent for HarnessAgent {
+    fn memory(&self) -> Memory {
+        Memory {
+            conversation: self.session_id.clone(),
+            spent: self.spent.clone(),
+        }
+    }
+
+    fn recall(&mut self, memory: &Memory) {
+        self.session_id.clone_from(&memory.conversation);
+        self.spent.clone_from(&memory.spent);
+    }
+
+    fn forget(&mut self) {
+        self.session_id = None;
+    }
+
     fn run(
         &mut self,
         step: &AgentStep,
@@ -230,6 +258,7 @@ impl Agent for HarnessAgent {
         let mut silent = false;
         let mut heard = Instant::now();
         let mut reply = None;
+        let mut limit = None;
         loop {
             let event = rx.recv_timeout(Duration::from_millis(200));
             if event.is_ok() {
@@ -246,6 +275,7 @@ impl Agent for HarnessAgent {
                     }
                 }
                 Ok(SessionEvent::Tool { name, detail }) => activity(&name, &detail),
+                Ok(SessionEvent::Limit { until }) => limit = Some(until),
                 Ok(SessionEvent::Finished {
                     success,
                     summary,
@@ -258,7 +288,13 @@ impl Agent for HarnessAgent {
                     }
                     let own = self.spent.add(self.harness, cost_usd, tokens);
                     self.meter.add(own, tokens);
-                    reply = Some(AgentReply { success, summary });
+                    reply = Some(match limit {
+                        Some(until) => Err(FlowError::Limit {
+                            message: summary,
+                            until,
+                        }),
+                        None => Ok(AgentReply { success, summary }),
+                    });
                     break;
                 }
                 Ok(_) => {}
@@ -282,7 +318,11 @@ impl Agent for HarnessAgent {
                 self.patience.as_secs().div_ceil(60)
             )));
         }
-        reply.ok_or_else(|| FlowError::Agent("Der Agent hat sich ohne Ergebnis beendet.".into()))
+        reply.unwrap_or_else(|| {
+            Err(FlowError::Agent(
+                "Der Agent hat sich ohne Ergebnis beendet.".into(),
+            ))
+        })
     }
 }
 

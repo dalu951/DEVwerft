@@ -13,6 +13,7 @@
   } from "#lib/harness";
   import {
     conflictTask,
+    continueRun,
     emptyRun,
     forget,
     hasWork,
@@ -20,11 +21,13 @@
     parallel,
     parallelApi,
     progressLine,
+    restoreRuns,
     resumeWaiting,
     runIn,
     runState,
     setUpOnly,
     setupFailure,
+    showResumed,
     skippedText,
     startParallel,
     stopRun,
@@ -38,6 +41,8 @@
   import CopySettings from "#lib/components/CopySettings.svelte";
   import ConflictEditor from "#lib/components/git/ConflictEditor.svelte";
   import { sync, type SyncState } from "#lib/git";
+  import ResumeCard from "#lib/components/ResumeCard.svelte";
+  import { resumeApi } from "#lib/resume.svelte";
 
   // Mehrere Agenten gleichzeitig, jeder in seiner eigenen Arbeitskopie (ADR-0019).
   let { repo }: { repo: string } = $props();
@@ -73,7 +78,9 @@
 
   async function refresh() {
     try {
-      worktrees = await parallelApi.list(repo);
+      const list = await parallelApi.list(repo);
+      await restoreRuns(untrack(() => list.map((wt) => wt.path)), untrack(() => autonomy)).catch(() => {});
+      worktrees = list;
       error = null;
     } catch (err) {
       error = String(err);
@@ -180,6 +187,10 @@
     return () => clearInterval(timer);
   });
   loadHarnesses();
+  $effect(() => {
+    const listening = resumeApi.onResumed(({ id }) => void showResumed(id).catch((err) => (error = String(err))));
+    return () => void listening.then((stop) => stop()).catch(() => {});
+  });
 
   async function start() {
     if (!harness || !task.trim()) return;
@@ -448,6 +459,18 @@
 
       {#if lastText(run) && !expanded}
         <p class="last">{lastText(run)}</p>
+      {/if}
+
+      {#if run && idle(wt) && !wt.missing && (run.limit || run.interrupted)}
+        <ResumeCard
+          work="parallel"
+          id={run.historyId}
+          agent={harnesses.find((h) => h.kind === run.harness)}
+          limit={run.limit}
+          interrupted={run.interrupted}
+          setup={{ autonomy: run.autonomy, ask: false }}
+          onnow={() => continueRun(wt.path)}
+        />
       {/if}
 
       {#if run?.conflicts.length}

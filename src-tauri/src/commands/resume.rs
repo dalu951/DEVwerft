@@ -1,0 +1,327 @@
+//! Unterbrochene Arbeit fortsetzen (ADR-0079): sofort oder auf Wunsch von
+//! selbst, sobald eine Nutzungsgrenze vorbei ist. Von selbst geht es nur einmal
+//! weiter und nur im Budget.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use devwerft_core::diagnostics::fault;
+use devwerft_core::flow::FlowEvent;
+use devwerft_core::harness::Autonomy;
+use devwerft_core::history::{
+    BudgetRule, FlowStore, Planned, PlannedStore, SessionRecord, SessionStatus, Work,
+};
+use devwerft_core::inbox::{Item, Place, sources::Job};
+use devwerft_core::journey::draft_file;
+use serde::{Deserialize, Serialize};
+use tauri::ipc::Channel;
+use tauri::{AppHandle, Emitter, Manager, State};
+
+use super::blocking;
+use super::flow::{Flows, flows_dir};
+use super::history::{now, project_of, rule};
+use super::sessions::{Sessions, TurnSetup, Update, copies_store, go_on, load};
+
+/// Arbeit geht gerade von selbst weiter. Wer sie zeigt, hängt sich an.
+const RESUMED: &str = "work-resumed";
+const TICK: Duration = Duration::from_secs(15);
+
+fn store(app: &AppHandle) -> Result<PlannedStore, String> {
+    Ok(PlannedStore::new(&dir(app)?.join("geplant.json")))
+}
+
+/// Dieser Ordner ist für Agenten gesperrt.
+fn dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| dir.join("fortsetzen"))
+        .map_err(|e| e.to_string())
+}
+
+/// Die angefangene Aufgabe von „Mein Produkt“.
+pub(super) fn product_draft(app: &AppHandle, project: &Path) -> Result<PathBuf, String> {
+    Ok(draft_file(&dir(app)?.join("produkte"), project))
+}
+
+/// Was vorgemerkt war, gilt nicht mehr: Der Mensch macht selbst weiter.
+pub(super) fn cancel(app: &AppHandle, id: &str) {
+    if let Err(err) = store(app).and_then(|s| s.cancel(id).map_err(|e| e.to_string())) {
+        fault("Vormerkung nicht gelöscht", err);
+    }
+}
+
+/// Einstellungen, mit denen es weitergeht.
+#[derive(Deserialize)]
+pub struct Setup {
+    autonomy: Autonomy,
+    ask: bool,
+    hooks: bool,
+}
+
+impl From<Setup> for TurnSetup {
+    fn from(setup: Setup) -> Self {
+        Self {
+            autonomy: setup.autonomy,
+            ask: setup.ask,
+            hooks: setup.hooks,
+        }
+    }
+}
+
+/// Setzt eine Sitzung sofort fort. `text` sagt dem Agenten, dass er
+/// weitermachen soll.
+#[tauri::command]
+pub async fn resume_now(
+    app: AppHandle,
+    history_id: String,
+    setup: Setup,
+    text: String,
+    on_event: Channel<Update>,
+    over_budget: Option<bool>,
+) -> Result<(), String> {
+    let rule = rule(over_budget);
+    go_on(app, &history_id, setup.into(), Some(&text), on_event, rule).await
+}
+
+/// Setzt einen geführten Ablauf sofort fort und nennt die ID zum Anhalten.
+#[tauri::command]
+pub async fn resume_flow(
+    app: AppHandle,
+    history_id: String,
+    hooks: bool,
+    on_event: Channel<FlowEvent>,
+    over_budget: Option<bool>,
+) -> Result<u64, String> {
+    let rule = rule(over_budget);
+    blocking(move || super::flow::resume(&app, &history_id, hooks, on_event, rule)).await
+}
+
+/// Merkt vor, dass die Arbeit um `at` (Unix-Sekunden) von selbst weitergeht.
+#[tauri::command]
+pub async fn resume_plan(
+    app: AppHandle,
+    work: Work,
+    id: String,
+    at: i64,
+    setup: Setup,
+    text: String,
+) -> Result<Vec<Planned>, String> {
+    blocking(move || {
+        let (workdir, harness) = match work {
+            Work::Session | Work::Parallel => {
+                let record = load(&app, &id).map_err(|e| e.to_string())?;
+                (record.project, record.harness)
+            }
+            Work::Flow => {
+                let record = FlowStore::new(&flows_dir(&app)?)
+                    .load(&id)
+                    .map_err(|e| e.to_string())?;
+                (record.project, record.harness)
+            }
+        };
+        let store = store(&app)?;
+        store
+            .set(
+                Planned {
+                    work,
+                    id: id.clone(),
+                    workdir,
+                    harness,
+                    at,
+                    autonomy: setup.autonomy,
+                    ask: setup.ask,
+                    hooks: setup.hooks,
+                    text,
+                },
+                now(),
+            )
+            .map_err(|e| e.to_string())?;
+        // Darum hat sich der Mensch jetzt gekümmert.
+        super::inbox::forget(&app, &format!("done:{id}"));
+        store.list().map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn resume_cancel(app: AppHandle, id: String) -> Result<Vec<Planned>, String> {
+    blocking(move || {
+        let store = store(&app)?;
+        store.cancel(&id).map_err(|e| e.to_string())?;
+        store.list().map_err(|e| e.to_string())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn resume_list(app: AppHandle) -> Result<Vec<Planned>, String> {
+    blocking(move || store(&app)?.list().map_err(|e| e.to_string())).await
+}
+
+/// Der letzte Verlauf in jeder dieser Arbeitskopien. Verläufe, deren
+/// Arbeitskopie es nicht mehr gibt, verschwinden dabei.
+#[tauri::command]
+pub async fn resume_copies(
+    app: AppHandle,
+    paths: Vec<PathBuf>,
+    sessions: State<'_, Sessions>,
+) -> Result<Vec<SessionRecord>, String> {
+    let live = sessions.live_ids();
+    blocking(move || {
+        let store = copies_store(&app)?;
+        let mut found = Vec::new();
+        for mut record in store.all() {
+            let running = live.contains(&record.id);
+            if !running && !record.project.exists() {
+                cancel(&app, &record.id);
+                store.delete(&record.id).map_err(|e| e.to_string())?;
+            } else if paths.contains(&record.project) {
+                if record.status == SessionStatus::Running && !running {
+                    record.status = SessionStatus::Interrupted;
+                }
+                found.push(record);
+            }
+        }
+        Ok::<_, String>(found)
+    })
+    .await
+}
+
+pub fn start(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        loop {
+            match store(&app).and_then(|s| s.take_due(now()).map_err(|e| e.to_string())) {
+                Ok(due) => {
+                    for planned in due.ready {
+                        begin(&app, planned);
+                    }
+                    for planned in due.missed {
+                        remind(&app, &planned, "DEVwerft war zur vereinbarten Zeit aus.");
+                    }
+                }
+                Err(err) => fault("Vormerkungen nicht lesbar", err),
+            }
+            std::thread::sleep(TICK);
+        }
+    });
+}
+
+#[derive(Clone, Serialize)]
+struct Resumed {
+    work: Work,
+    id: String,
+}
+
+/// Startet Vorgemerktes. Niemand schaut zu, deshalb gilt das Budget streng.
+fn begin(app: &AppHandle, planned: Planned) {
+    // Der Mensch war schneller.
+    let running = match planned.work {
+        Work::Flow => app.state::<Flows>().live_ids(),
+        Work::Session | Work::Parallel => app.state::<Sessions>().live_ids(),
+    };
+    if running.contains(&planned.id) {
+        return;
+    }
+    let nobody = Resumed {
+        work: planned.work,
+        id: planned.id.clone(),
+    };
+    if planned.work == Work::Flow {
+        let quiet = Channel::new(|_| Ok(()));
+        match super::flow::resume(app, &planned.id, planned.hooks, quiet, BudgetRule::Strict) {
+            Ok(_) => {
+                let _ = app.emit(RESUMED, nobody);
+            }
+            Err(reason) => remind(app, &planned, &reason),
+        }
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let setup = TurnSetup {
+            autonomy: planned.autonomy,
+            ask: planned.ask,
+            hooks: planned.hooks,
+        };
+        let quiet = Channel::new(|_| Ok(()));
+        let text = Some(planned.text.as_str());
+        let work = go_on(
+            app.clone(),
+            &planned.id,
+            setup,
+            text,
+            quiet,
+            BudgetRule::Strict,
+        );
+        if let Err(reason) = work.await {
+            remind(&app, &planned, &reason);
+        }
+        let _ = app.emit(RESUMED, nobody);
+    });
+}
+
+/// Es ging nicht von selbst weiter. Jetzt ist wieder der Mensch dran.
+fn remind(app: &AppHandle, planned: &Planned, reason: &str) {
+    let Some(title) = title(app, planned) else {
+        // Inzwischen gelöscht.
+        return;
+    };
+    super::inbox::finished(app, waiting(planned, &title, reason));
+}
+
+fn title(app: &AppHandle, planned: &Planned) -> Option<String> {
+    match planned.work {
+        Work::Flow => FlowStore::new(&flows_dir(app).ok()?)
+            .load(&planned.id)
+            .ok()
+            .map(|r| r.title),
+        Work::Session | Work::Parallel => load(app, &planned.id).ok().map(|r| r.title),
+    }
+}
+
+fn waiting(planned: &Planned, title: &str, reason: &str) -> Item {
+    Job {
+        id: 0,
+        project: &project_of(&planned.workdir),
+        task: title,
+        place: match planned.work {
+            Work::Session => Place::Session,
+            Work::Parallel => Place::Parallel,
+            Work::Flow => Place::Flow,
+        },
+        record: Some(&planned.id),
+    }
+    .limited(reason, now())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use devwerft_core::harness::HarnessKind;
+    use devwerft_core::inbox::Reason;
+
+    #[test]
+    fn der_posteingang_fuehrt_zur_liegen_gebliebenen_arbeit() {
+        let planned = Planned {
+            work: Work::Flow,
+            id: "ablauf".into(),
+            workdir: "/projekt".into(),
+            harness: HarnessKind::Claude,
+            at: 0,
+            autonomy: Autonomy::Careful,
+            ask: false,
+            hooks: false,
+            text: String::new(),
+        };
+        let item = waiting(&planned, "Suche", "Das Budget ist aufgebraucht.");
+        assert_eq!(item.id, "done:ablauf");
+        assert_eq!(
+            (item.reason, item.place),
+            (Reason::LimitReached, Place::Flow)
+        );
+        assert_eq!(item.subject, "Suche");
+        assert_eq!(item.record.as_deref(), Some("ablauf"));
+        assert_eq!(item.detail, "Das Budget ist aufgebraucht.");
+    }
+}

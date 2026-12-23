@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 
 use crate::attachments::Selection;
-use crate::harness::{HarnessKind, SessionEvent, Tokens};
+use crate::harness::{HarnessKind, Limit, SessionEvent, Tokens};
 
 use super::queue::Queued;
 
@@ -98,6 +98,9 @@ pub struct SessionRecord {
     /// Nachrichten, die noch auf den Agenten warten (ADR-0070).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub queue: Vec<Queued>,
+    /// Der letzte Lauf endete an einer Nutzungsgrenze (ADR-0079).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<Limit>,
 }
 
 /// Kurzform für die Verlaufsliste, ohne Einträge.
@@ -116,6 +119,8 @@ pub struct SessionSummary {
     /// Anzahl der Aufträge in dieser Sitzung.
     pub turns: usize,
     pub can_resume: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<Limit>,
 }
 
 impl SessionRecord {
@@ -135,6 +140,7 @@ impl SessionRecord {
             attachments: None,
             entries: Vec::new(),
             queue: Vec::new(),
+            limit: None,
         }
     }
 
@@ -161,6 +167,7 @@ impl SessionRecord {
             checkpoint: None,
         });
         self.status = SessionStatus::Running;
+        self.limit = None;
         self.updated_at = now;
     }
 
@@ -217,6 +224,7 @@ impl SessionRecord {
                     *answered = Some(summary.clone());
                 }
             }
+            SessionEvent::Limit { until } => self.limit = Some(Limit { until: *until }),
             SessionEvent::Heard { id } => self.heard(id),
             SessionEvent::Finished {
                 success,
@@ -298,6 +306,7 @@ impl SessionRecord {
                 .filter(|e| matches!(e, Entry::Task { .. }))
                 .count(),
             can_resume: self.resume_id.is_some(),
+            limit: self.limit,
         }
     }
 

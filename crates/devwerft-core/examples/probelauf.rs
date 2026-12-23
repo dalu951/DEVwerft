@@ -315,6 +315,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 budget: &budget,
                 today: &|| chrono::Local::now().date_naive(),
                 vault: Vault::new(&root.join("produktdaten"), &project),
+                draft: root.join("angefangen.json"),
                 show: Some(&show),
                 cancel: &cancel,
             },

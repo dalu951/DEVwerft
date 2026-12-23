@@ -60,6 +60,8 @@ pub enum Reason {
     ReviewReady,
     Finished,
     Failed,
+    /// Der Agent steht an einer Nutzungsgrenze (ADR-0079).
+    LimitReached,
     ProductReady,
     /// Ein lokales Modell ist eingerichtet (ADR-0068).
     ModelReady,

@@ -24,7 +24,9 @@ pub use model::{
     HistoryEntry, Lane, Level, Meta, Pause, Phase, PhaseKind, Placement, Priority, Requirement,
     RequirementGroup, Risk, Roadmap, SCHEMA_VERSION, Stage, Task, TaskStatus,
 };
-pub use next::{NextTask, branch_name, next_tasks, task_blocked, task_finished, task_started};
+pub use next::{
+    NextTask, branch_name, find_task, next_tasks, task_blocked, task_finished, task_started,
+};
 pub use plan::{
     DRAFT_FILE, Draft, PlanRequest, REQUEST_FILE, accept_draft, discard_draft, draft_path,
     has_draft, load_draft, maintenance_brief, planning_brief,

@@ -10,8 +10,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{HistoryError, SessionStatus, is_valid_id};
 use crate::attachments::Selection;
-use crate::flow::{FlowEvent, FlowRequest, LinkedIssue};
-use crate::harness::{Autonomy, HarnessKind, Tokens};
+use crate::flow::{FlowEvent, FlowRequest, LinkedIssue, Phase, Progress};
+use crate::harness::{Autonomy, HarnessKind, Limit, Tokens};
 
 /// Längster Titel in der Liste.
 const MAX_TITLE: usize = 90;
@@ -49,6 +49,15 @@ pub struct FlowRecord {
     pub attachments: Option<Selection>,
     pub autonomy: Autonomy,
     pub publish: bool,
+    /// Ergebnis der Forschung, das jeder Schritt mitbekommt (ADR-0030).
+    #[serde(default)]
+    pub research: Option<String>,
+    /// Der letzte geprüfte Stand (ADR-0079). Fehlt, bis der Branch steht.
+    #[serde(default)]
+    pub progress: Option<Progress>,
+    /// Gesetzt, wenn der Ablauf an einer Nutzungsgrenze steht.
+    #[serde(default)]
+    pub limit: Option<Limit>,
     /// Unix-Zeit in Sekunden.
     pub started_at: i64,
     pub updated_at: i64,
@@ -80,6 +89,11 @@ pub struct FlowSummary {
     pub result: Option<FlowResult>,
     pub cost_usd: Option<f64>,
     pub tokens: Option<Tokens>,
+    #[serde(default)]
+    pub limit: Option<Limit>,
+    /// Mit diesem Schritt ginge es weiter. Fehlt, wenn es nichts fortzusetzen gibt.
+    #[serde(default)]
+    pub resume: Option<Phase>,
 }
 
 impl FlowRecord {
@@ -99,6 +113,9 @@ impl FlowRecord {
             attachments: request.attachments.clone(),
             autonomy: request.autonomy,
             publish: request.publish,
+            research: request.research.clone(),
+            progress: None,
+            limit: None,
             started_at: now,
             updated_at: now,
             status: SessionStatus::Running,
@@ -133,6 +150,11 @@ impl FlowRecord {
                 pr_url: pr_url.clone(),
             });
         }
+        match event {
+            FlowEvent::Limit { until } => self.limit = Some(Limit { until: *until }),
+            FlowEvent::Resumed { .. } => self.reopen(),
+            _ => {}
+        }
         self.events.push(event.clone());
         if self.events.len() > MAX_EVENTS
             && let Some(drop) = self
@@ -141,6 +163,35 @@ impl FlowRecord {
                 .position(|e| matches!(e, FlowEvent::Activity { .. }))
         {
             self.events.remove(drop);
+        }
+    }
+
+    /// Der Zwischenstand, falls der Ablauf nicht fertig wurde.
+    pub fn resumable(&self) -> Option<&Progress> {
+        self.progress
+            .as_ref()
+            .filter(|_| self.status != SessionStatus::Done)
+    }
+
+    /// Der Ablauf läuft wieder.
+    pub fn reopen(&mut self) {
+        self.status = SessionStatus::Running;
+        self.result = None;
+        self.limit = None;
+    }
+
+    /// Der ursprüngliche Auftrag.
+    pub fn request(&self) -> FlowRequest {
+        FlowRequest {
+            harness: self.harness,
+            workdir: self.project.clone(),
+            goal: self.goal.clone(),
+            autonomy: self.autonomy,
+            publish: self.publish,
+            task: self.task.clone(),
+            research: self.research.clone(),
+            issue: self.issue.clone(),
+            attachments: self.attachments.clone(),
         }
     }
 
@@ -179,6 +230,8 @@ impl FlowRecord {
             result: self.result.clone(),
             cost_usd: self.cost_usd,
             tokens: self.tokens,
+            limit: self.limit,
+            resume: self.resumable().map(Progress::next),
         }
     }
 }

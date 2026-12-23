@@ -215,6 +215,8 @@ fn build(issue: &LinkedIssue, goal: &str) -> (Stub, Vec<FlowEvent>) {
         issue: Some(issue),
         cancel: &AtomicBool::new(false),
         limits: FlowLimits::default(),
+        journal: None,
+        from: None,
     }
     .run(goal, &mut |e| events.push(e));
     assert!(outcome.success, "{}", outcome.summary);

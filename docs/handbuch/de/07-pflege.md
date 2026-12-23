@@ -43,6 +43,7 @@ Unter **Automationen** schreibst du in eigenen Worten auf, was ein Agent regelm�
 
 - **Änderungen** entstehen in einer eigenen Arbeitskopie. Du siehst sie unter **Sitzungen** im Reiter „Parallel“ und übernimmst sie selbst. Nach Zeitplan gelten dabei die Einstellungen, die du dort für Arbeitskopien gewählt hast. Bei Issues, Kommentaren und CI-Läufen kommen Dateien wie `.env` nicht mit und es läuft keine Einrichtung.
 - **Rechner aus:** Automationen laufen nur, solange der Rechner an ist und DEVwerft läuft. Danach wird höchstens ein versäumter Lauf nachgeholt. Brach DEVwerft mitten in einem Lauf ab, beginnt er nicht von selbst neu.
+- **Nutzungsgrenze erreicht:** Der Lauf endet und steht mit dem Grund unter „Wartet auf dich“. Weiter geht es erst zum nächsten Termin oder Ereignis.
 - **Budget:** Zusätzlich zu deinem Budget unter **Modelle** begrenzt du jede Automation für sich. Ein laufender Schritt wird nicht abgebrochen. Manche Agenten melden keine Kosten, dann helfen Tokens oder Läufe als Grenze.
 - **Texte von anderen:** Issues und Kommentare bekommt der Agent nur als Daten, versteckten Text entfernt DEVwerft. Befehle ausführen darf der Agent bei solchen Auslösern nicht. Auch Tests startet DEVwerft danach nicht, das machst du nach dem Ansehen selbst.
 - **Nicht überall:** Kommentare gehen bei GitHub, GitLab, Gitea und Forgejo, Issues auch bei Azure DevOps. Bei Bitbucket gehen nur CI-Läufe.

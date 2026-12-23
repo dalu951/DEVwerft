@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::command::HarnessKind;
+use super::limit;
 
 const MAX_DETAIL: usize = 120;
 /// Bei Freigaben zeigt Devwerft mehr vom Befehl, damit man weiß, was man erlaubt.
@@ -54,6 +55,9 @@ pub enum SessionEvent {
     /// Eine Freigabe oder Frage ist erledigt: beantwortet (am Desktop oder
     /// auf dem Handy) oder vom Agenten zurückgezogen.
     Answered { request_id: String, summary: String },
+    /// Der Anbieter des Agenten nimmt gerade nichts mehr an (ADR-0079). Kommt
+    /// unmittelbar vor dem gescheiterten [`SessionEvent::Finished`].
+    Limit { until: Option<i64> },
     /// Der Agent hat eine Nachricht gelesen, die ihm während der Arbeit
     /// gesagt wurde (ADR-0070).
     Heard { id: String },
@@ -145,6 +149,8 @@ pub struct StreamParser {
     cost_usd: f64,
     tokens: Option<Tokens>,
     error: Option<String>,
+    /// Bis wann die Nutzungsgrenze gilt, die der Agent zuletzt gemeldet hat.
+    limited_until: Option<i64>,
     /// Neue Anfragen seit dem letzten [`StreamParser::take_requests`].
     requests: Vec<OpenRequest>,
 }
@@ -167,7 +173,7 @@ impl StreamParser {
                 message: shorten(line, 300),
             }];
         };
-        let events = match self.format {
+        let mut events = match self.format {
             StreamFormat::Claude => self.claude_line(&value),
             StreamFormat::Codex => self.codex_line(&value),
             StreamFormat::Kimi => self.kimi_line(&value),
@@ -179,6 +185,7 @@ impl StreamParser {
                 self.last_text = Some(text.clone());
             }
         }
+        self.name_limit(&mut events);
         events
     }
 
@@ -217,7 +224,27 @@ impl StreamParser {
             cost_usd: (self.cost_usd > 0.0).then_some(self.cost_usd),
             tokens: self.tokens,
         });
+        self.name_limit(&mut events);
         events
+    }
+
+    /// Stellt einem Ende wegen einer Nutzungsgrenze [`SessionEvent::Limit`]
+    /// voran.
+    fn name_limit(&self, events: &mut Vec<SessionEvent>) {
+        let now = chrono::Utc::now().timestamp();
+        let found = events.iter().enumerate().find_map(|(at, e)| match e {
+            SessionEvent::Finished {
+                success: false,
+                summary,
+                ..
+            } => Some((at, limit::recognize(summary, now)?)),
+            _ => None,
+        });
+        if let Some((at, limit)) = found {
+            let told = self.limited_until.and_then(|t| limit::plausible(t, now));
+            let until = told.or(limit.until);
+            events.insert(at, SessionEvent::Limit { until });
+        }
     }
 
     /// Anfragen, die seit dem letzten Aufruf dazugekommen sind, mit ihrer
@@ -230,6 +257,15 @@ impl StreamParser {
 
     fn claude_line(&mut self, value: &Value) -> Vec<SessionEvent> {
         match value.get("type").and_then(Value::as_str) {
+            Some("rate_limit_event") => {
+                let info = value.get("rate_limit_info").unwrap_or(&Value::Null);
+                let refused = info.get("status").and_then(Value::as_str) == Some("rejected");
+                self.limited_until = info
+                    .get("resetsAt")
+                    .and_then(Value::as_i64)
+                    .filter(|_| refused);
+                Vec::new()
+            }
             Some("control_request") => self.control_request(value).into_iter().collect(),
             Some("control_cancel_request") => str_field(value, "request_id")
                 .map(|request_id| SessionEvent::Answered {

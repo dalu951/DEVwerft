@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { i18n } from "./i18n/index.svelte";
 import {
   conflictTask,
+  continueRun,
   emptyRun,
   forget,
   hasWork,
@@ -10,11 +11,13 @@ import {
   parallelApi,
   parseLines,
   progressLine,
+  restoreRuns,
   resumeWaiting,
   runIn,
   runState,
   setUpOnly,
   setupFailure,
+  showResumed,
   skippedText,
   startParallel,
   stopRun,
@@ -25,6 +28,7 @@ import type { SessionEvent } from "./harness";
 
 const invoke = vi.hoisted(() => vi.fn());
 const channels = vi.hoisted(() => [] as { onmessage?: (event: unknown) => void }[]);
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({
   invoke,
   Channel: class {
@@ -176,5 +180,68 @@ describe("Ereignisse und Texte", () => {
     await parallelApi.slim("/p", "a");
     expect(invoke.mock.calls.every(([, args]) => args.repo === "/p")).toBe(true);
     expect(invoke.mock.calls[2]).toEqual(["parallel_remove", { repo: "/p", name: "a", keepBranch: true }]);
+  });
+});
+
+describe("Fortsetzen (ADR-0079)", () => {
+  const record = (more = {}) => ({
+    id: "v1", project: "/k/suche", harness: "claude", model: null, title: "Suche", started_at: 1, updated_at: 2,
+    status: "failed", cost_usd: null, tokens: null, resume_id: "g1", limit: { until: 900 },
+    entries: [
+      { type: "task", text: "Suche" },
+      { type: "request", event: { kind: "tool-failed" }, answered: null },
+      { type: "result", success: false, summary: "Grenze", cost: null, tokens: null },
+    ],
+    ...more,
+  });
+
+  it("merkt sich die Grenze und macht im selben Verlauf weiter", async () => {
+    await runIn("/p", wt(), "Suche", "claude", "careful", false);
+    const run = parallel.runs["/k/suche"];
+    emit({ kind: "limit", until: 900 });
+    emit({ kind: "finished", success: false, summary: "Grenze", session_id: "g1", cost_usd: null });
+    expect(run.limit).toEqual({ until: 900 });
+    await continueRun("/k/suche");
+    const [, args] = invoke.mock.calls.find(([c]) => c === "resume_now")!;
+    expect(args).toMatchObject({ historyId: run.historyId, setup: { autonomy: "careful", ask: false }, overBudget: false });
+    emit({ kind: "task", text: "Mach weiter", process_id: 9 } as never);
+    expect(run).toMatchObject({ limit: null, processId: 9, running: true });
+  });
+
+  it("zeigt einen Fehler beim Fortsetzen und bleibt bedienbar", async () => {
+    parallel.runs["/k/suche"] = emptyRun("claude", "careful");
+    answers.resume_now = () => Promise.reject("Diese Sitzung läuft schon.");
+    await continueRun("/k/suche");
+    expect(runState(parallel.runs["/k/suche"])).toBe("failed");
+    expect(lastText(parallel.runs["/k/suche"])).toBe("Diese Sitzung läuft schon.");
+    await continueRun("/k/gibt-es-nicht");
+  });
+
+  it("holt nach einem Neustart zurück, was in der Arbeitskopie geschah", async () => {
+    answers.resume_copies = () => [record()];
+    await restoreRuns(["/k/suche"], "careful");
+    const run = parallel.runs["/k/suche"];
+    expect(run).toMatchObject({ historyId: "v1", sessionId: "g1", limit: { until: 900 }, interrupted: false, running: false });
+    expect(run.entries.map((e) => e.type)).toEqual(["task", "result"]);
+    invoke.mockClear();
+    await restoreRuns(["/k/suche"], "careful");
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("hängt sich an, wenn ein Lauf von selbst weiterging", async () => {
+    answers.resume_copies = () => [record()];
+    await restoreRuns(["/k/suche"], "careful");
+    await showResumed("fremd");
+    answers.session_attach = () => ({ record: record({ status: "running", limit: null }), process_id: 4 });
+    await showResumed("v1");
+    expect(parallel.runs["/k/suche"]).toMatchObject({ running: true, processId: 4, limit: null });
+  });
+
+  it("zeigt das Ergebnis, wenn der Lauf schon zu Ende ist", async () => {
+    answers.resume_copies = () => [record()];
+    await restoreRuns(["/k/suche"], "careful");
+    answers.resume_copies = () => [record({ status: "done", limit: null })];
+    await showResumed("v1");
+    expect(parallel.runs["/k/suche"]).toMatchObject({ running: false, limit: null });
   });
 });

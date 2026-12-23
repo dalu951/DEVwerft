@@ -20,7 +20,7 @@ use super::sessions::{PARALLEL, Sessions};
 /// Unter Linux sperrt `sandbox::policy` diesen Ordner für Agenten.
 const FOLDER: &str = "sitzungsstaende";
 
-fn store(app: &AppHandle) -> Result<Checkpoints, String> {
+pub(super) fn store(app: &AppHandle) -> Result<Checkpoints, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     Ok(Checkpoints::new(&dir.join(FOLDER)))
 }

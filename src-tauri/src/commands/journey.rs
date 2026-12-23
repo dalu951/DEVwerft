@@ -14,7 +14,9 @@ use base64::Engine;
 use devwerft_core::attachments::{Selection, set_for_project};
 use devwerft_core::care::{LockedPackage, find_vulnerabilities};
 use devwerft_core::diagnostics;
-use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, FlowEvent, FlowRequest};
+use devwerft_core::flow::{
+    Agent, AgentReply, AgentStep, FlowError, FlowEvent, FlowRequest, Memory,
+};
 use devwerft_core::flow::{HarnessAgent, Phase, PhaseState};
 use devwerft_core::forge::UreqClient;
 use devwerft_core::harness::{Autonomy, HarnessKind, detect};
@@ -206,6 +208,18 @@ impl Agent for Metered {
     ) -> Result<AgentReply, FlowError> {
         self.inner.run(step, activity)
     }
+
+    fn memory(&self) -> Memory {
+        self.inner.memory()
+    }
+
+    fn recall(&mut self, memory: &Memory) {
+        self.inner.recall(memory);
+    }
+
+    fn forget(&mut self) {
+        self.inner.forget();
+    }
 }
 
 impl Drop for Metered {
@@ -348,7 +362,7 @@ fn work(
     let journeys = app.state::<Arc<Journeys>>().inner().clone();
     let mut emit = |event: CrewEvent| {
         let live = journeys.update(project, |live| match &event {
-            CrewEvent::Task { task } => {
+            CrewEvent::Task { task, .. } => {
                 *live = Live {
                     task: Some(task.clone()),
                     ..Live::default()
@@ -377,7 +391,7 @@ fn work(
             return;
         };
         match event {
-            CrewEvent::Task { task } => {
+            CrewEvent::Task { task, resumed } => {
                 let title = format!("{}: {}", task.id, task.title);
                 let request = FlowRequest {
                     harness,
@@ -390,7 +404,7 @@ fn work(
                     issue: None,
                     attachments: None,
                 };
-                *slot = match Recorder::start(app, &request, &title, cancel) {
+                *slot = match Recorder::start(app, &request, &title, resumed, cancel) {
                     Ok(recorder) => Some(recorder),
                     Err(err) => {
                         diagnostics::fault("Mein Produkt, Verlauf nicht begonnen", err);
@@ -426,6 +440,7 @@ fn work(
             budget: &budget,
             today: &|| chrono::Local::now().date_naive(),
             vault: vault(app, project)?,
+            draft: super::resume::product_draft(app, project)?,
             show: Some(&show),
             cancel,
         },
@@ -948,6 +963,10 @@ pub async fn journey_remove(app: AppHandle, project: PathBuf) -> Result<(), Stri
     change(app, project, false, move |store, project| {
         store.remove(project).map_err(|e| e.to_string())?;
         super::attachments::forget(&handle, Some(set_for_project(project)));
+        if let Ok(draft) = super::resume::product_draft(&handle, project) {
+            // Fehlt meist, dann ist nichts zu tun.
+            let _ = std::fs::remove_file(draft);
+        }
         Ok(())
     })
     .await

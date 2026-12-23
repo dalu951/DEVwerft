@@ -2,7 +2,10 @@ import { t } from "#lib/i18n/index.svelte";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { withBudget } from "#lib/budget.svelte";
 import { ensureTrusted } from "#lib/trust.svelte";
-import { hooksConsent, type Autonomy, type HarnessKind, type SessionEvent, type SessionRequest } from "#lib/harness";
+import { hooksConsent, type Autonomy, type HarnessKind, type SessionRequest } from "#lib/harness";
+import { historyApi, newHistoryId, type Entry, type SessionRecord } from "#lib/history";
+import type { SessionUpdate } from "#lib/queue.svelte";
+import { resumeApi, type Limit } from "#lib/resume.svelte";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/git/types.rs (ADR-0019)
 // und crates/devwerft-core/src/copies (ADR-0076)
@@ -77,6 +80,11 @@ export interface Run {
   running: boolean;
   processId: number | null;
   sessionId: string | null;
+  /** Verlauf dieser Arbeitskopie, damit es nach einem Neustart weitergeht (ADR-0079). */
+  historyId: string;
+  limit: Limit | null;
+  /** Die App endete, während der Agent arbeitete. */
+  interrupted: boolean;
   /** Dateien, bei denen das letzte Zusammenführen auf Konflikte stieß. */
   conflicts: string[];
   /** Geheimdateien, die der Agent committet hat. */
@@ -104,6 +112,9 @@ export function emptyRun(harness: HarnessKind, autonomy: Autonomy): Run {
     running: false,
     processId: null,
     sessionId: null,
+    historyId: newHistoryId(),
+    limit: null,
+    interrupted: false,
     conflicts: [],
     secrets: [],
     settingUp: false,
@@ -173,8 +184,18 @@ export function hasWork(wt: Worktree): boolean {
   return wt.ahead > 0 || wt.changes.length > 0;
 }
 
-function onEvent(run: Run, event: SessionEvent) {
+function onEvent(run: Run, event: SessionUpdate) {
   switch (event.kind) {
+    // Beim Fortsetzen meldet die App den Auftrag und seinen Lauf.
+    case "task":
+      run.entries.push({ type: "task", text: event.text });
+      run.limit = null;
+      run.interrupted = false;
+      if (event.process_id !== null) run.processId = event.process_id;
+      break;
+    case "limit":
+      run.limit = { until: event.until };
+      break;
     case "started":
       run.sessionId = event.session_id || run.sessionId;
       break;
@@ -240,8 +261,9 @@ export async function resumeWaiting(repo: string, wt: Worktree, skipSetup: boole
 async function launch(repo: string, wt: Worktree, run: Run, order: Waiting) {
   const path = wt.path;
   run.running = true;
-  const channel = new Channel<SessionEvent>();
-  channel.onmessage = (event) => onEvent(run, event);
+  run.limit = null;
+  run.interrupted = false;
+  const channel = listen(run);
   const request: SessionRequest = {
     harness: run.harness,
     workdir: path,
@@ -258,12 +280,98 @@ async function launch(repo: string, wt: Worktree, run: Run, order: Waiting) {
         run.waiting = order;
         return null;
       }
-      return invoke<number>("session_start", { request, hooks: hooksConsent(), onEvent: channel, overBudget });
+      return invoke<number>("session_start", { request, hooks: hooksConsent(), onEvent: channel, historyId: run.historyId, overBudget });
     });
   } catch (err) {
     run.running = false;
     run.entries.push({ type: "result", success: false, summary: String(err), cost: null });
   }
+}
+
+function listen(run: Run): Channel<SessionUpdate> {
+  const channel = new Channel<SessionUpdate>();
+  channel.onmessage = (event) => onEvent(run, event);
+  return channel;
+}
+
+/** Setzt den unterbrochenen Auftrag in einer Arbeitskopie fort. */
+export async function continueRun(path: string) {
+  const run = parallel.runs[path];
+  if (!run || run.running) return;
+  run.running = true;
+  try {
+    await withBudget(path, (overBudget) =>
+      resumeApi.session(run.historyId, { autonomy: run.autonomy, ask: false }, listen(run), overBudget),
+    );
+  } catch (err) {
+    run.running = false;
+    run.entries.push({ type: "result", success: false, summary: String(err), cost: null });
+  }
+}
+
+/** Was die Karte einer Arbeitskopie aus dem Verlauf zeigt. */
+export function toRunEntries(entries: Entry[]): RunEntry[] {
+  return entries.flatMap((e): RunEntry[] => {
+    switch (e.type) {
+      case "task":
+        return [{ type: "task", text: e.text }];
+      case "result":
+        return [{ type: "result", success: e.success, summary: e.summary, cost: e.cost }];
+      case "text":
+      case "tool":
+      case "notice":
+        return [e];
+      default:
+        return [];
+    }
+  });
+}
+
+function restore(record: SessionRecord, autonomy: Autonomy): Run {
+  parallel.runs[record.project] ??= emptyRun(record.harness, autonomy);
+  const run = parallel.runs[record.project];
+  run.harness = record.harness;
+  run.historyId = record.id;
+  run.sessionId = record.resume_id;
+  run.entries = toRunEntries(record.entries);
+  run.limit = record.limit ?? null;
+  run.interrupted = record.status === "interrupted";
+  return run;
+}
+
+/** Zeigt einen Lauf, den die App von selbst begonnen hat. */
+async function follow(run: Run) {
+  const now = await historyApi.attach(run.historyId, listen(run));
+  if (!now) return false;
+  run.entries = toRunEntries(now.record.entries);
+  run.limit = null;
+  run.interrupted = false;
+  run.running = true;
+  run.processId = now.process_id;
+  return true;
+}
+
+/** Holt nach einem Neustart zurück, was in den Arbeitskopien geschah. */
+export async function restoreRuns(paths: string[], autonomy: Autonomy) {
+  const unknown = paths.filter((path) => !parallel.runs[path]);
+  if (unknown.length === 0) return;
+  const records = await invoke<SessionRecord[]>("resume_copies", { paths: unknown });
+  for (const record of records) {
+    // Inzwischen kann der Mensch dort selbst begonnen haben.
+    if (parallel.runs[record.project]) continue;
+    const run = restore(record, autonomy);
+    if (record.status === "running") await follow(run);
+  }
+}
+
+/** Eine Arbeitskopie ging von selbst weiter. */
+export async function showResumed(id: string) {
+  const found = Object.entries(parallel.runs).find(([, run]) => run.historyId === id);
+  if (!found || found[1].running) return;
+  const [path, run] = found;
+  if (await follow(run)) return;
+  const [record] = await invoke<SessionRecord[]>("resume_copies", { paths: [path] });
+  if (record) restore(record, run.autonomy);
 }
 
 async function setUp(repo: string, wt: Worktree, run: Run): Promise<boolean> {

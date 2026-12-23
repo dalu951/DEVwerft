@@ -71,31 +71,38 @@ pub fn next_tasks(roadmap: &Roadmap, limit: usize) -> Vec<NextTask> {
     ready
         .into_iter()
         .take(limit)
-        .map(|(_, t)| {
-            let phase = roadmap.phase(&t.phase);
-            let stage = phase
-                .and_then(|p| p.stage)
-                .and_then(|s| roadmap.stage(s))
-                .map(|s| s.short.clone())
-                .unwrap_or_default();
-            NextTask {
-                id: t.id.clone(),
-                title: t.title.clone(),
-                description: t.description.clone(),
-                acceptance: t.acceptance.clone(),
-                estimate_hours: t.estimate_hours,
-                phase_id: t.phase.clone(),
-                phase_name: phase.map(|p| p.name.clone()).unwrap_or_default(),
-                stage,
-                resume: t.status == TaskStatus::InProgress,
-                branch: t
-                    .branch
-                    .clone()
-                    .unwrap_or_else(|| branch_name(&t.id, &t.title)),
-                brief: brief(roadmap, t),
-            }
-        })
+        .map(|(_, t)| describe(roadmap, t))
         .collect()
+}
+
+/// Eine bestimmte Aufgabe in jedem Zustand, um begonnene Arbeit fortzusetzen.
+pub fn find_task(roadmap: &Roadmap, id: &str) -> Option<NextTask> {
+    roadmap.task(id).map(|t| describe(roadmap, t))
+}
+
+fn describe(roadmap: &Roadmap, t: &super::model::Task) -> NextTask {
+    let phase = roadmap.phase(&t.phase);
+    let stage = phase
+        .and_then(|p| p.stage)
+        .and_then(|s| roadmap.stage(s))
+        .map(|s| s.short.clone())
+        .unwrap_or_default();
+    NextTask {
+        id: t.id.clone(),
+        title: t.title.clone(),
+        description: t.description.clone(),
+        acceptance: t.acceptance.clone(),
+        estimate_hours: t.estimate_hours,
+        phase_id: t.phase.clone(),
+        phase_name: phase.map(|p| p.name.clone()).unwrap_or_default(),
+        stage,
+        resume: t.status == TaskStatus::InProgress,
+        branch: t
+            .branch
+            .clone()
+            .unwrap_or_else(|| branch_name(&t.id, &t.title)),
+        brief: brief(roadmap, t),
+    }
 }
 
 /// Alle Phasen, von denen `phase` abhängt, sind erledigt (alle Blätter fertig).

@@ -130,6 +130,23 @@ Under “Starting from” you choose the branch an agent builds on. You can merg
 
 Installed packages take up a lot of space. DEVwerft shows how much the copies use and deletes packages and build output with one click. The work stays, and setup runs again before the next task.
 
+## When work is interrupted
+
+Below the work you then see why it stopped and how it can continue. This applies to “Build a feature”, free sessions and parallel agents.
+
+### Usage limit reached
+
+Subscriptions allow only a certain amount of work within a few hours. When it is used up, DEVwerft shows from when your agent accepts tasks again, provided the agent says so. The choice is yours:
+
+- **Continue by itself:** DEVwerft continues at the time shown, or in an hour if the agent names none. This happens once, and only while your budget lasts. DEVwerft has to be running then. If it does not work out, the reason is listed under **Waiting for you**. “Never mind” takes it back.
+- **Continue now:** for example after you have raised your allowance.
+
+DEVwerft never continues Kimi Code by itself, because Kimi's subscription requires you to be present.
+
+### DEVwerft was closed
+
+Open the work again and choose “Continue now”. You find a feature under “Recent runs”. Finished steps stay finished, only the one in progress starts over. If you have changed files in the meantime, DEVwerft checks them again first. Research before a feature starts from the beginning.
+
 ## Everything that is waiting for you
 
 At the very top of the sidebar you find **Waiting for you**, with a number as soon as there is something. It lists, from all projects:
