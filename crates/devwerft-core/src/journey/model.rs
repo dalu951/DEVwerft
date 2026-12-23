@@ -107,6 +107,8 @@ pub enum LogKind {
     CareSkipped,
     /// Bleibt vorerst offen, weil es noch keine Lösung gibt.
     OpenIssue,
+    /// Diese Dateien ließen sich nicht auf Sicherheitslücken prüfen.
+    Unchecked,
     Waiting,
     Paused,
     Restored,

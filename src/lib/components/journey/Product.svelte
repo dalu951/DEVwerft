@@ -12,6 +12,7 @@
     journeyApi,
     logText,
     nowText,
+    partlyChecked,
     progress,
     runningProduct,
     startScript,
@@ -53,7 +54,7 @@
       case "working":
         return t("journey.sub.working");
       case "idle":
-        return t("journey.sub.ready");
+        return t(partlyChecked(j.log) ? "journey.sub.readyPartial" : "journey.sub.ready");
       case "paused":
         return t("journey.sub.paused");
       case "waiting":

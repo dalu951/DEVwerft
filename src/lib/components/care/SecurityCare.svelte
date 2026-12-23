@@ -1,16 +1,23 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { t } from "#lib/i18n/index.svelte";
-  import { security, severityLabel, type CiSystem, type SecurityCiPreview, type SecurityReport } from "#lib/care";
+  import {
+    security,
+    severityLabel,
+    uncheckedText,
+    type CiSystem,
+    type SecurityCiPreview,
+    type SecurityReport,
+  } from "#lib/care";
   import {
     WATCH_INTERVALS,
+    checkState,
     formatCursor,
     formatWatchTime,
     intervalLabel,
     isProjectExcluded,
     securityWatch,
     toggleProjectExcluded,
-    totalFindings,
     triggerLabel,
     type WatchProjectStatus,
     type WatchSettings,
@@ -27,6 +34,8 @@
   let notice = $state<string | null>(null);
 
   const problems = $derived(report ? report.vulnerabilities.length + report.secrets.length : 0);
+  // Ohne Funde heißt es nur dann „keine Probleme“, wenn alles geprüft wurde.
+  const partial = $derived(!!report && (report.unchecked.length > 0 || !!report.database_error));
   const watchProjectOn = $derived(watch ? !isProjectExcluded(watch.settings, repo) : true);
   const ecosystems = $derived(watch ? Object.entries(watch.feed.ecosystems).sort(([a], [b]) => a.localeCompare(b)) : []);
 
@@ -132,6 +141,11 @@
     {#if !report}
       <strong>{t("security.checking")}</strong>
       <p class="muted">{t("security.checkingText")}</p>
+    {:else if problems === 0 && partial}
+      <strong>{t("security.partial")}</strong>
+      <p class="muted">
+        {report.database_error ? t("security.partialOffline") : t("security.partialText", { n: report.packages })}
+      </p>
     {:else if problems === 0}
       <strong>{t("security.none")}</strong>
       <p class="muted">{t("security.noneText", { n: report.packages })}</p>
@@ -259,14 +273,16 @@
         {#if watch.history.length}
           <ul class="watch-history">
             {#each watch.history as rec (rec.started + "-" + rec.trigger)}
-              {@const count = totalFindings(rec)}
+              {@const state = checkState(rec)}
               <li>
                 <div class="hist-row">
                   <strong>{formatWatchTime(rec.started)}</strong>
                   <span class="ui-badge ui-neutral">{triggerLabel(rec.trigger)}</span>
-                  <span class="ui-badge {count > 0 || rec.errors.length > 0 ? 'ui-err' : 'ui-ok'}">
-                    {#if count === 0 && rec.errors.length === 0}
+                  <span class="ui-badge {state === 'issues' ? 'ui-err' : state === 'partial' ? 'ui-warn' : 'ui-ok'}">
+                    {#if state === "clean"}
                       {t("secwatch.clean")}
+                    {:else if state === "partial"}
+                      {t("secwatch.partial")}
                     {:else if rec.vulnerabilities.length > 0}
                       {t("secwatch.findings", { count: rec.vulnerabilities.length })}
                     {:else if rec.secrets.length > 0}
@@ -278,6 +294,7 @@
                 </div>
                 <div class="muted small">
                   {t("secwatch.packages", { count: rec.packages })}
+                  {#if rec.unchecked.length > 0} · {t("secwatch.unchecked", { count: rec.unchecked.length })}{/if}
                   {#if rec.new_advisories > 0} · {t("secwatch.advisories", { count: rec.new_advisories })}{/if}
                   {#if rec.secrets.length > 0} · {t("secwatch.secrets", { count: rec.secrets.length })}{/if}
                 </div>
@@ -297,6 +314,22 @@
 
 {#if report?.database_error}
   <div class="notice error" style="margin-top: 12px">{t("security.dbError", { error: report.database_error })}</div>
+{/if}
+
+{#if report && report.unchecked.length}
+  <h2>{t("security.uncheckedTitle")}</h2>
+  <table class="sec open">
+    <thead><tr><th>{t("security.colFile")}</th><th>{t("security.colReason")}</th></tr></thead>
+    <tbody>
+      {#each report.unchecked as u (u.file + u.reason)}
+        <tr>
+          <td class="mono path">{u.file}</td>
+          <td>{uncheckedText(u)}</td>
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+  <p class="muted small">{t("security.uncheckedHint")}</p>
 {/if}
 
 {#if report && report.vulnerabilities.length}
@@ -388,6 +421,8 @@
   table.vuln th:nth-child(1) { width: 96px; }
   table.vuln th:nth-child(2) { width: 190px; }
   table.vuln th:nth-child(4) { width: 110px; }
+  table.open th:nth-child(1) { width: 40%; }
+  .path { word-break: break-all; }
   table.leak th:nth-child(1) { width: 200px; }
   table.leak th:nth-child(2) { width: 190px; }
   .small { font-size: 12px; margin: 8px 0 0; }

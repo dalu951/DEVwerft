@@ -1,0 +1,26 @@
+lockfileVersion: 5.4
+
+specifiers:
+  '@hapi/hoek': 8.5.0
+  alt: npm:minimist@1.2.0
+  lodash: 4.17.15
+
+dependencies:
+  '@hapi/hoek': 8.5.0
+  alt: /minimist/1.2.0
+  lodash: 4.17.15
+
+packages:
+
+  /@hapi/hoek/8.5.0:
+    resolution: {integrity: sha512-7XYT10CZfPsH7j9F1Jmg1+d0ezOux2oM2GfArAzLwWe4mE2Dr3hVjsAL6+TFY49RRJlCdJDMw3nJsLFroTc8Kw==}
+    deprecated: This version has been deprecated and is no longer supported or maintained
+    dev: false
+
+  /lodash/4.17.15:
+    resolution: {integrity: sha512-8xOcRHvCjnocdS5cpwXQXVzmmh5e5+saE2QGoeQmbKmRS6J3VQppPOIt0MnmE+4xlZoumy0GPG0D0MVIQbNA1A==}
+    dev: false
+
+  /minimist/1.2.0:
+    resolution: {integrity: sha512-7Wl+Jz+IGWuSdgsQEJ4JunV0si/iMhg42MnQQG6h1R6TNeVenp4U9x5CC5v/gYqz/fENLQITAWXidNtVL0NNbw==}
+    dev: false

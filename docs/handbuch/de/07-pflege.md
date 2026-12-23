@@ -24,6 +24,12 @@ Der Autopilot erledigt die Prüfungen nach Zeitplan. Er ist aus, bis du ihn im R
 
 Die Sicherheitswache im Reiter „Sicherheit“ sieht stündlich nach, ob neue Sicherheitslücken bekannt wurden, und prüft dann sofort deine Projekte. Auch sie ist aus, bis du sie einschaltest.
 
+### Was geprüft wird
+
+DEVwerft liest dafür die Sperrdateien deines Projekts. Darin steht, welche Bausteine in welcher Version verwendet werden. Das klappt mit Cargo, npm, pnpm, Yarn, Bun, Go, uv, Poetry, `requirements.txt`, Composer und Bundler.
+
+Was sich nicht prüfen lässt, steht unter „Nicht geprüft“ mit dem Grund, zum Beispiel weil eine Sperrdatei fehlt oder DEVwerft die Paketverwaltung noch nicht kennt. „Keine bekannten Probleme“ erscheint nur, wenn wirklich alles geprüft wurde.
+
 ## Wenn die CI rot wird
 
 CI nennt man die automatischen Prüfungen beim Git-Dienst. Schlagen sie fehl, zeigt DEVwerft das Protokoll. „Jetzt reparieren“ lässt einen Agenten die Ursache beheben. Mit „Rote CI selbst reparieren“ geschieht das von allein: auf Feature-Branches als weiterer Commit, auf dem Hauptbranch als Pull Request. Nach zwei erfolglosen Versuchen hört DEVwerft auf und meldet sich.
