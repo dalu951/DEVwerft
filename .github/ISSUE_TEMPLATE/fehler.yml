@@ -1,0 +1,43 @@
+name: Fehler · Bug
+description: Etwas funktioniert nicht wie erwartet. · Something doesn't work as expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Bitte keine Passwörter, Tokens oder privaten Code einfügen. Deutsch oder Englisch, beides ist in Ordnung.
+        Please don't include passwords, tokens or private code. German or English are both fine.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Was ist passiert, und was hast du erwartet? · What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Schritte zum Nachstellen · Steps to reproduce
+      placeholder: |
+        1. …
+        2. …
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version von DEVwerft · DEVwerft version
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Betriebssystem · Operating system
+      options: [Windows, macOS, Linux]
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Agent, falls beteiligt · Agent, if involved
+      placeholder: Claude Code, Codex …

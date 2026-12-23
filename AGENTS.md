@@ -20,6 +20,7 @@ Svelte 5 (SvelteKit 3 als SPA), dazu ein Handy-Begleiter über iroh.
 | `mobile/src-tauri` | Handy-Begleiter, Oberfläche in `src/routes/begleiter` |
 | `src/lib` | Oberfläche: Komponenten, typisierte Aufrufe (`*.ts`), Texte (`i18n/messages`) |
 | `docs/adr` | Entscheidungen, Übersicht in [docs/adr/README.md](docs/adr/README.md) |
+| `docs/handbuch` | Nutzerhandbuch auf Deutsch und Englisch, steht auch in der App |
 
 Welches Modul wofür zuständig ist, wie ein Aufruf durch die Schichten läuft und wo Daten
 liegen, steht in [docs/architektur.md](docs/architektur.md). Vor Änderungen dort nachsehen.
@@ -88,5 +89,8 @@ cargo test --workspace
 ## Doku gehört zur Änderung
 
 Neues Modul oder neuer Befehlsbereich: Zeile in `docs/architektur.md`. Neue ADR: nächste freie
-Nummer und Zeile in `docs/adr/README.md`. Neue Funktion für Nutzer: `README.md`.
+Nummer und Zeile in `docs/adr/README.md`. Neue Funktion für Nutzer: `README.md`, das passende
+Kapitel in `docs/handbuch/de` und `docs/handbuch/en` und eine Zeile in `CHANGELOG.md`.
+`src/lib/handbook.test.ts` prüft, dass beide Sprachen dieselben Abschnitte haben, jeder Bereich
+der Seitenleiste vorkommt und zitierte Schaltflächen stimmen.
 `scripts/agent-docs.test.mjs` schlägt fehl, wenn Einstieg und Quellcode auseinanderlaufen.

@@ -1,0 +1,39 @@
+# Mit Agenten arbeiten
+
+Im Bereich **Sitzungen** gibst du Agenten direkt Aufträge. Es gibt drei Arbeitsweisen.
+
+## Feature bauen
+
+Der geführte Weg für alles, was bleiben soll. Beschreibe, was entstehen soll, und DEVwerft geht jedes Mal dieselben Schritte:
+
+1. **Vorbereiten:** Ein eigener Branch, damit dein Hauptstand sauber bleibt.
+2. **Planen:** Der Agent liest den Code und plant, ohne etwas zu ändern.
+3. **Tests zuerst:** Er schreibt Tests, die noch scheitern.
+4. **Umsetzen:** Er baut, bis alle Prüfungen grün sind.
+5. **Review:** Er liest seine Änderungen kritisch durch und behebt Fehler.
+6. **Abschluss-Prüfung:** DEVwerft prüft selbst noch einmal, auch auf Passwörter im Code.
+7. **Übergeben:** Commit und auf Wunsch Push und Pull Request.
+
+Die Aufgabe kann auch aus der Roadmap oder aus einem offenen Issue kommen. Bei größeren Vorhaben schaltest du die Forschung ein: Dann klärt DEVwerft erst, was nötig ist, und plant Großes in die Roadmap ein.
+
+## Freie Sitzung
+
+Für Fragen, Experimente und kleine Änderungen. Du schreibst, der Agent antwortet und arbeitet. Nachfragen gehen in derselben Sitzung.
+
+Bei „Freiheit“ legst du fest, was er darf:
+
+- **Nur lesen:** Er schaut sich um und ändert nichts.
+- **Vorsichtig:** Er bearbeitet Dateien, führt aber keine Befehle aus.
+- **Selbstständig:** Er führt auch Befehle aus.
+
+Mit „Rückfragen an mich“ fragt Claude Code nach, statt still abzulehnen, wenn etwas über die Freiheit hinausgeht. Du antwortest in der Sitzung oder auf dem [Handy](09-handy.md). Die anderen Agenten können das noch nicht. Kimi Code arbeitet immer selbstständig und steht deshalb nur hier zur Wahl.
+
+## Parallel
+
+Mehrere Agenten arbeiten gleichzeitig an verschiedenen Aufgaben. Jeder bekommt seine eigene Kopie des Projekts, dein Ordner bleibt unberührt. Fertiges übernimmst du mit einem Klick. Haben zwei dieselbe Stelle geändert, kann ein Agent den Konflikt lösen.
+
+## Verlauf, Verbrauch und Budget
+
+- Sitzungen und Abläufe laufen weiter, wenn du den Bereich wechselst. Alles steht unter „Letzte Sitzungen“ und „Letzte Abläufe“.
+- Unter **Modelle**, Abschnitt „Verbrauch“, siehst du Kosten und Tokens nach Modell, Projekt und Tag. Kosten melden nur manche Agenten.
+- Dort legst du auch ein Monatsbudget fest, insgesamt und je Projekt. Vor dem Erreichen warnt DEVwerft.

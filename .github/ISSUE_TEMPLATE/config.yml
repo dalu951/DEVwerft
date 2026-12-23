@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Sicherheitslücke · Vulnerability
+    url: https://github.com/dalu951/devwerft/security/advisories/new
+    about: Bitte vertraulich melden. · Please report privately.

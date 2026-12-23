@@ -8,7 +8,18 @@
 > Die Werft für deine Repos: ein natives Entwickler-Cockpit rund um
 > [Everything Claude Code (ECC)](https://github.com/affaan-m/ECC).
 
-**Status:** Aktive Entwicklung. Alle Kernbereiche laufen als Desktop-App (Tauri 2 + Rust + Svelte 5) samt Mobile-Begleiter (`devwerft-link`/iroh).
+Du sagst, was du haben möchtest. DEVwerft plant, lässt vorhandene Coding-Agenten bauen, prüft das
+Ergebnis und pflegt es danach. Für Windows, macOS und Linux, kostenlos und quelloffen, ohne Konto
+und ohne Telemetrie.
+
+![Die Übersicht eines Projekts in DEVwerft](docs/handbuch/bilder/de-uebersicht.png)
+
+- **Herunterladen:** [Release-Seite](https://github.com/dalu951/devwerft/releases)
+- **Handbuch:** [Deutsch](docs/handbuch/de/01-start.md) · [English](docs/handbuch/en/01-start.md), auch in der App unter „Handbuch“
+- **Mitmachen:** [CONTRIBUTING.md](CONTRIBUTING.md) · **Sicherheitslücke melden:** [SECURITY.md](SECURITY.md)
+
+*In English: DEVwerft is a desktop app that turns ideas into finished, maintained software using the
+coding agents you already have. The app and the [handbook](docs/handbuch/en/01-start.md) are available in English.*
 
 ## Entwickeln
 
@@ -33,7 +44,7 @@ Aufbau, Befehle und Regeln. Claude Code und Gemini CLI finden sie über `CLAUDE.
 | `src-tauri` | Tauri-App, verbindet Kern und Oberfläche |
 | `mobile/src-tauri` | Mobile-Begleiter für iOS und Android (Oberfläche: `src/routes/begleiter`) |
 | `src` | Oberfläche in Svelte 5 (zweisprachig DE/EN, Hell/Dunkel/System) |
-| `docs` | [Architektur](docs/architektur.md), [Entscheidungen (ADRs)](docs/adr/README.md), [Releases](docs/release.md) |
+| `docs` | [Architektur](docs/architektur.md), [Entscheidungen (ADRs)](docs/adr/README.md), [Releases](docs/release.md), [Handbuch](docs/handbuch/README.md) |
 
 ### Mobile-Begleiter
 

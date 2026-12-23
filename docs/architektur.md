@@ -105,6 +105,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 
 - `routes/+page.svelte` ist die Hülle mit Navigation. Ansichten werden mit `LazyView` erst bei
   Bedarf geladen.
+- `lib/handbook.ts` baut das Handbuch aus `docs/handbuch` in die App ein (Ansicht „Handbuch“).
 - `routes/begleiter` ist die Oberfläche der Handy-App.
 - `lib/*.svelte.ts` hält geteilten Zustand, `lib/*.ts` typisierte Aufrufe und reine Funktionen
   mit Tests daneben (`*.test.ts`).
