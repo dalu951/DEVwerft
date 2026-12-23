@@ -92,7 +92,6 @@ pub(super) fn replacement(command: &HarnessCommand) -> Option<Replacement> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::harness::{SessionRequest, build_command_with};
 
     fn env(url: &str, model: &str) -> HarnessEnv {
         let mut env = HarnessEnv::default();
@@ -101,16 +100,18 @@ mod tests {
         env
     }
 
-    fn command(task: &str, autonomy: Autonomy, env: &HarnessEnv) -> HarnessCommand {
-        let request = SessionRequest {
+    /// Wie `build_command_with` ihn baut, in Kurzform.
+    fn command(task: &str, mode: &str, env: &HarnessEnv) -> HarnessCommand {
+        let args = ["-p", task, "--verbose", "--permission-mode", mode];
+        HarnessCommand {
             harness: HarnessKind::Claude,
+            program: "claude",
+            args: args.map(String::from).to_vec(),
             workdir: std::env::temp_dir(),
-            task: task.into(),
-            autonomy,
-            resume: None,
-            ask: false,
-        };
-        build_command_with(&request, env).unwrap()
+            env: env.clone(),
+            stdin: None,
+            read_only: false,
+        }
     }
 
     #[test]
@@ -130,7 +131,7 @@ mod tests {
     #[test]
     fn ohne_abschottung_bleiben_befehle_gesperrt() {
         let own = env("http://10.0.0.2:8000", "qwen3-coder");
-        let out = replacement(&command("Los", Autonomy::Autonomous, &own)).unwrap();
+        let out = replacement(&command("Los", "auto", &own)).unwrap();
         assert!(!out.fenced);
         let args = out.args.join(" ");
         assert!(args.contains("--permission-mode acceptEdits"), "{args}");
@@ -149,12 +150,12 @@ mod tests {
     #[test]
     fn andere_stufen_und_der_auftrag_bleiben_unveraendert() {
         let own = env("http://10.0.0.2:8000", "qwen3-coder");
-        for autonomy in [Autonomy::Careful, Autonomy::ReadOnly] {
-            assert!(replacement(&command("Los", autonomy, &own)).is_none());
+        for mode in ["acceptEdits", "default"] {
+            assert!(replacement(&command("Los", mode, &own)).is_none());
         }
         let task = "--permission-mode";
-        let out = replacement(&command(task, Autonomy::Autonomous, &own)).unwrap();
+        let out = replacement(&command(task, "auto", &own)).unwrap();
         assert_eq!(out.args[1], task);
-        assert_eq!(out.args[2], "--output-format");
+        assert_eq!(out.args[2], "--verbose");
     }
 }

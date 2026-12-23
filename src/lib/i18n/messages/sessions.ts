@@ -43,8 +43,8 @@ export default defineMessages({
       "Mit deinem eigenen Modell führt Claude Code Befehle nur mit vollem Schutz aus. Den bietet DEVwerft auf diesem Rechner noch nicht.",
     "autonomy.protection-off":
       "Mit deinem eigenen Modell führt Claude Code Befehle nur mit Schutz aus. Er ist für dieses Projekt ausgeschaltet, du kannst ihn unter „Einrichtung“ einschalten.",
-    "autonomy.commandsAsk": "Vor jedem Befehl fragt es dich deshalb.",
-    "autonomy.commandsSkipped": "Es bearbeitet deshalb nur Dateien, wie bei „Vorsichtig“.",
+    "autonomy.commandsAsk": "Claude Code fragt dich deshalb vor jedem Befehl.",
+    "autonomy.commandsSkipped": "Claude Code bearbeitet deshalb nur Dateien, wie bei „Vorsichtig“.",
     "autonomy.alwaysAutonomous": "{name} arbeitet im Hintergrund immer selbstständig.",
     "tool.edit": "Bearbeitet",
     "tool.write": "Schreibt",
@@ -148,8 +148,8 @@ export default defineMessages({
       "With your own model, Claude Code only runs commands under full protection. DEVwerft does not offer that on this computer yet.",
     "autonomy.protection-off":
       "With your own model, Claude Code only runs commands under protection. It is turned off for this project; you can turn it on under “Setup”.",
-    "autonomy.commandsAsk": "It therefore asks you before each command.",
-    "autonomy.commandsSkipped": "It therefore only edits files, as with “Careful”.",
+    "autonomy.commandsAsk": "Claude Code therefore asks you before each command.",
+    "autonomy.commandsSkipped": "Claude Code therefore only edits files, as with “Careful”.",
     "autonomy.alwaysAutonomous": "{name} always works autonomously in the background.",
     "tool.edit": "Edits",
     "tool.write": "Writes",
