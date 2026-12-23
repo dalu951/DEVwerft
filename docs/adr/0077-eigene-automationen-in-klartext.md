@@ -18,9 +18,10 @@
     Vorhandenes löst nichts aus. Alles Neue eines Blicks wird ein einziger Lauf.
   - **Fremde Texte sind Daten.** Sie laufen durch `foreign` (ADR-0046) und stehen nie im Auftrag des
     Nutzers. Bei Ereignissen ist „Selbstständig“ nicht wählbar: Wer ein Issue schreibt, soll auf dem
-    Rechner keine Befehle auslösen können.
+    Rechner keine Befehle auslösen können. Aus demselben Grund startet DEVwerft nach solchen Läufen
+    auch keine Tests und Builds. Die Suche nach Zugangsdaten und die Paketprüfung laufen trotzdem.
   - **Änderungen nur in einer eigenen Arbeitskopie,** nie im Projektordner, nie übertragen, nie
-    zusammengeführt. Danach laufen die Prüfungen, höchstens mit einem Schritt zum Nachbessern.
+    zusammengeführt. Nach Zeitplan laufen danach die Prüfungen, höchstens mit einem Schritt zum Nachbessern.
     Ohne Änderung verschwindet die Kopie wieder.
   - **Grenzen:** Läufe am Tag, Dollar und Tokens im Monat je Automation, zusätzlich zum Budget aus
     ADR-0049. Hält eine Grenze, die Vertrauensprüfung oder die Pause des Autopiloten den Start auf,

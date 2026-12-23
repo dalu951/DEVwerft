@@ -1097,7 +1097,15 @@ fn aenderungen_bleiben_in_der_arbeitskopie_und_werden_geprueft() {
         ],
     );
     let cancel = AtomicBool::new(false);
-    let done = change(&mut agent, "Auftrag".into(), &desk, &checker, &cancel).unwrap();
+    let done = change(
+        &mut agent,
+        "Auftrag".into(),
+        Cause::Schedule,
+        &desk,
+        &checker,
+        &cancel,
+    )
+    .unwrap();
     assert_eq!(done.report, "Zweiter Bericht");
     assert_eq!(done.files, ["a.txt"], "ohne die Einrichtung");
     assert_eq!(
@@ -1128,7 +1136,15 @@ fn ohne_aenderung_bleibt_keine_arbeitskopie() {
     let checker = Inspector::new(&desk.path);
     let mut agent = Script::new(&desk.path, vec![Box::new(|_| says("Nichts zu tun"))]);
     let cancel = AtomicBool::new(false);
-    let done = change(&mut agent, "x".into(), &desk, &checker, &cancel).unwrap();
+    let done = change(
+        &mut agent,
+        "x".into(),
+        Cause::Schedule,
+        &desk,
+        &checker,
+        &cancel,
+    )
+    .unwrap();
     assert!(done.files.is_empty() && done.checks.is_empty());
     assert_eq!(checker.ran.get(), 0);
     assert_eq!(desk.close(), (None, Vec::new()));
@@ -1155,11 +1171,39 @@ fn zugangsdaten_fallen_auch_in_eigenen_commits_des_agenten_auf() {
         ],
     );
     let cancel = AtomicBool::new(false);
-    let done = change(&mut agent, "x".into(), &desk, &checker, &cancel).unwrap();
+    let done = change(
+        &mut agent,
+        "x".into(),
+        Cause::Schedule,
+        &desk,
+        &checker,
+        &cancel,
+    )
+    .unwrap();
     assert_eq!(done.files, ["k.txt"]);
     assert_eq!(outcomes(&done)[0], (SECRET_SCAN, CheckOutcome::Failed));
     assert!(agent.prompts[1].0.contains("k.txt:1"));
     assert_eq!(done.report, "Fertig\n\nBudget leer");
+}
+
+#[test]
+fn nach_fremden_texten_startet_kein_code_aus_dem_projekt() {
+    let project = Project::new();
+    for cause in [Cause::Issue, Cause::Comment, Cause::Ci] {
+        let desk = project.desk();
+        let checker = Inspector::new(&desk.path);
+        let mut agent = Script::new(&desk.path, vec![writes("a.txt", "ROT\n", "Bericht")]);
+        let cancel = AtomicBool::new(false);
+        let done = change(&mut agent, "x".into(), cause, &desk, &checker, &cancel).unwrap();
+        assert_eq!(checker.ran.get(), 0, "{cause:?}");
+        assert_eq!(
+            outcomes(&done),
+            [
+                (SECRET_SCAN, CheckOutcome::Passed),
+                ("Tests", CheckOutcome::Unavailable)
+            ]
+        );
+    }
 }
 
 #[test]
@@ -1169,7 +1213,14 @@ fn ohne_pakete_ist_die_pruefung_nicht_moeglich_statt_rot() {
     let cancel = AtomicBool::new(false);
     let work = |checker: &Inspector, steps| {
         let mut agent = Script::new(&desk.path, steps);
-        change(&mut agent, "x".into(), &desk, checker, &cancel)
+        change(
+            &mut agent,
+            "x".into(),
+            Cause::Schedule,
+            &desk,
+            checker,
+            &cancel,
+        )
     };
     let mut checker = Inspector::new(&desk.path);
     checker.program = "npm";
@@ -1204,7 +1255,15 @@ fn anhalten_wirkt_auch_beim_nachbessern() {
             Box::new(|_| Err(FlowError::Cancelled)),
         ],
     );
-    let err = change(&mut agent, "x".into(), &desk, &checker, &cancel).unwrap_err();
+    let err = change(
+        &mut agent,
+        "x".into(),
+        Cause::Schedule,
+        &desk,
+        &checker,
+        &cancel,
+    )
+    .unwrap_err();
     assert_eq!(err, FlowError::Cancelled);
     // Was schon geändert wurde, geht nicht verloren.
     assert_eq!(desk.close().1, ["a.txt"]);

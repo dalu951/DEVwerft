@@ -443,7 +443,7 @@ impl Shift {
                 SystemChecker::new(&desk.path, super::checks::runner(&self.app, cancel)).guarded(
                     PackageGate::new(&desk.path, &http, super::packages::cooldown(&self.app)),
                 );
-            let result = change(&mut agent, prompt, &desk, &checker, cancel);
+            let result = change(&mut agent, prompt, self.run.cause, &desk, &checker, cancel);
             spent.clone_from(agent.spent());
             result
         })();

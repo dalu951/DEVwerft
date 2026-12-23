@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::brief::follow_up;
-use super::{CheckNote, Outcome};
+use super::{Cause, CheckNote, Outcome};
 use crate::care::scan_secrets;
 use crate::flow::{Agent, AgentStep, Check, CheckOutcome, Checker, FlowError, Phase};
 use crate::git::{GitError, Repo};
@@ -145,9 +145,14 @@ impl<'a> Desk<'a> {
 
 /// Ein Lauf, der in der Arbeitskopie ändern darf. Prüft danach und lässt einmal
 /// nachbessern. Bleibt etwas rot, steht das im Ergebnis; verworfen wird nichts.
+///
+/// Code aus der Arbeitskopie startet nur bei einem Lauf nach Zeitplan. Nach einem
+/// Ereignis könnte ein fremder Text den Agenten dazu gebracht haben, einen Test
+/// zu schreiben, der Schaden anrichtet.
 pub fn change(
     agent: &mut dyn Agent,
     prompt: String,
+    cause: Cause,
     desk: &Desk<'_>,
     checker: &dyn Checker,
     cancel: &AtomicBool,
@@ -164,7 +169,7 @@ pub fn change(
             ..Outcome::default()
         });
     }
-    let mut verdict = verify(&desk.path, &files, checker, cancel)?;
+    let mut verdict = verify(&desk.path, &files, cause, checker, cancel)?;
     if !verdict.clean() {
         let failures = crate::flow::failure_report(&verdict.failures);
         let prompt = follow_up(&failures, &verdict.secrets);
@@ -174,7 +179,7 @@ pub fn change(
                     report = better;
                 }
                 files = changed()?;
-                verdict = verify(&desk.path, &files, checker, cancel)?;
+                verdict = verify(&desk.path, &files, cause, checker, cancel)?;
             }
             Err(FlowError::Cancelled) => return Err(FlowError::Cancelled),
             // Die Arbeit ist da, nur das Nachbessern ging nicht. Der Bericht
@@ -205,6 +210,7 @@ impl Verdict {
 fn verify(
     root: &Path,
     files: &[String],
+    cause: Cause,
     checker: &dyn Checker,
     cancel: &AtomicBool,
 ) -> Result<Verdict, FlowError> {
@@ -240,7 +246,7 @@ fn verify(
     let held = gate.as_ref().is_some_and(|g| g.failed());
     let mut results: Vec<_> = gate.into_iter().collect();
     for check in checker.checks().iter().filter(|_| !held) {
-        if missing_packages(check) {
+        if cause != Cause::Schedule || missing_packages(check) {
             verdict.notes.push(CheckNote {
                 name: check.name.clone(),
                 outcome: CheckOutcome::Unavailable,
