@@ -8,6 +8,7 @@ mod agent_watch;
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
+use std::process::Command;
 use std::time::Duration;
 
 use agent_watch::Watch;
@@ -18,7 +19,13 @@ fn watch(limit: u64, change: impl Fn(String) -> String) -> (Option<String>, Vec<
     let dir = tempfile::tempdir().unwrap();
     let script = change(include_str!("fixtures/fake-kimi.sh").to_string());
     let program = dir.path().join("kimi");
-    fs::write(&program, script).unwrap();
+    // Ein eigener Prozess legt das Programm an: Schriebe dieser hier selbst, könnte ein
+    // gleichzeitig startender Test die offene Datei erben, und der Start scheitert mit
+    // „Text file busy“.
+    let source = dir.path().join("kimi.sh");
+    fs::write(&source, script).unwrap();
+    let copied = Command::new("cp").arg(&source).arg(&program).status();
+    assert!(copied.unwrap().success());
     fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
     let watch = Watch {
         harness: HarnessKind::Kimi,

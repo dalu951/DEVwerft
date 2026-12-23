@@ -15,13 +15,13 @@ use super::stage::{Closed, Stage};
 use super::usable::{Spot, Usability, survey};
 use crate::storage::write_atomic;
 
-const COMPUTER: Size = Size {
+pub(crate) const COMPUTER: Size = Size {
     width: 1280,
     height: 800,
     scale: 1,
     mobile: false,
 };
-const PHONE: Size = Size {
+pub(crate) const PHONE: Size = Size {
     width: 390,
     height: 844,
     scale: 2,
@@ -90,13 +90,20 @@ pub fn visit(look: &Look<'_>, own: Option<&Path>, cancel: &AtomicBool) -> Visit 
     visit
 }
 
+pub(crate) fn locale(language: &str) -> &'static str {
+    if language == "en" { "en-US" } else { "de-DE" }
+}
+
 /// Legt ein Bild unter diesem Namen ab. `None`, wenn das nicht ging.
 type Keep<'a> = dyn Fn(&mut Browser, String) -> Result<Option<String>, Broken> + 'a;
 
 /// `None`: Es gibt keinen Browser. Sonst die letzte Meldung.
-type Stopped = Option<String>;
+pub(crate) type Stopped = Option<String>;
 
-fn first_working(found: Vec<PathBuf>, cancel: &AtomicBool) -> Result<Browser<'_>, Stopped> {
+pub(crate) fn first_working(
+    found: Vec<PathBuf>,
+    cancel: &AtomicBool,
+) -> Result<Browser<'_>, Stopped> {
     let mut last = None;
     for program in found {
         match Browser::start(&program, cancel) {
@@ -107,7 +114,7 @@ fn first_working(found: Vec<PathBuf>, cancel: &AtomicBool) -> Result<Browser<'_>
     Err(last)
 }
 
-fn message(err: Broken) -> Stopped {
+pub(crate) fn message(err: Broken) -> Stopped {
     Some(match err {
         Broken::Cancelled => String::new(),
         Broken::Lost(text) | Broken::Refused(text) => text,
@@ -121,11 +128,7 @@ fn tour(
     visit: &mut Visit,
 ) -> Result<(), Stopped> {
     let dir = folder(look.project).map_err(|e| Some(e.to_string()))?;
-    let locale = if look.language == "en" {
-        "en-US"
-    } else {
-        "de-DE"
-    };
+    let locale = locale(look.language);
     let keep = |browser: &mut Browser, name: String| -> Result<Option<String>, Broken> {
         let png = browser.screenshot()?;
         Ok(write_atomic(&dir.join(&name), &png).is_ok().then_some(name))

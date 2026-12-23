@@ -52,6 +52,20 @@ This rarely happens. The top then says “I need you for a moment”, with the r
 - **Care:** Once a day DEVwerft checks that everything is safe and up to date. If an update breaks something, it leaves it out.
 - **Going back:** “Saved states” brings back any earlier state. Even that can be undone.
 
+### Change by clicking
+
+“Change by clicking” opens your product large inside DEVwerft. You point at what should be different and do not have to describe the place.
+
+1. Keep “Select” switched on and click on a button, a text or an area. “Select a larger area” takes what lies around it.
+2. Add your wish and click “Pin wish”. You can collect up to ten wishes this way, even on different pages.
+3. Send them all together. For each wish, your agent gets a picture with the place marked and changes only these places.
+
+- **Change right away:** You change many texts as well as colours, corners and fonts yourself, without an agent and at no cost. You see the new look at once, it is only saved with “Apply look”.
+- **The same everywhere:** A colour applies everywhere your product uses it. If only one single place should look different, pin a wish.
+- **Other pages:** With “Use”, clicks and keys go to your product. You see a copy without your entries.
+- **Going back:** Every change is a state of its own under “Saved states”.
+- **Limit:** If your product puts a text together itself, or it appears several times, it only works as a wish. DEVwerft tells you so. It needs the same browser as the trial below.
+
 ### Tried out in the browser
 
 Before reporting your product as ready, DEVwerft opens it invisibly in a real browser and uses every feature once, the way you would.

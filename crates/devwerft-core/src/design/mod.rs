@@ -4,6 +4,7 @@
 //! `design/tokens.json`. Der Code des Projekts nennt nur Variablen, nie feste
 //! Farben oder Schriften, deshalb lässt sich das Aussehen jederzeit wechseln.
 
+mod adjust;
 mod brief;
 mod choice;
 mod color;
@@ -13,6 +14,7 @@ mod usage;
 
 use std::io;
 
+pub use adjust::{Knob, adjust};
 pub use brief::{brief, migrate_brief, wish_brief};
 pub use choice::{
     Density, DesignChoice, Font, MAX_RADIUS, Mode, Motion, Overrides, Shadow, Style, TextSize,
