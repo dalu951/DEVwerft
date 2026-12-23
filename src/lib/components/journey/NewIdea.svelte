@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dictate from "#lib/components/Dictate.svelte";
   import StylePicker from "#lib/components/design/StylePicker.svelte";
   import type { DesignChoice } from "#lib/design";
   import { open } from "@tauri-apps/plugin-dialog";
@@ -94,10 +95,12 @@
   {#if error}<p class="notice error" role="alert">{error}</p>{/if}
 
   <Attachments draft={attached} {harness} disabled={busy}>
+  <Dictate bind:value={idea} disabled={busy}>
   <label class="idea">
     <span class="sr">{t("journey.new.idea")}</span>
     <textarea bind:value={idea} rows="4" placeholder={t("journey.new.placeholder")} disabled={busy}></textarea>
   </label>
+  </Dictate>
   </Attachments>
 
   {#if project}

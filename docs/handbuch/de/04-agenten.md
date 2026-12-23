@@ -84,6 +84,21 @@ Es gehen bis zu 10 Dateien mit je 25 MB. Text, PDF und Bilder verstehen Agenten 
 
 Anhänge liegen als Kopie im App-Ordner und kommen nicht von selbst in dein Projekt. Soll ein Bild Teil des Projekts werden, schreibe das in den Auftrag. Entfernst du den Eintrag, bleiben sie bei ihm im Papierkorb. Erst wenn du ihn dort endgültig löschst, sind auch seine Anhänge weg.
 
+## Aufträge diktieren
+
+Unter den Feldern für Aufträge, Wünsche und Anmerkungen steht der Knopf „Diktieren“. Beim ersten Mal lädst du dafür ein Sprachmodell:
+
+- **Schnell** (264 MB) reicht für die meisten Aufträge und läuft auf jedem neueren Rechner flott.
+- **Genau** (574 MB) macht weniger Fehler, braucht zum Umwandeln aber etwa fünfmal so lange.
+
+Danach geht es ohne Internet:
+
+1. Klicke auf „Diktieren“ und sprich. Beim ersten Mal fragt dein System vielleicht, ob DEVwerft das Mikrofon benutzen darf.
+2. Klicke auf „Fertig gesprochen“. Kurz darauf steht der Text dort, wo die Schreibmarke war.
+3. Lies ihn durch, verbessere ihn und schick ihn selbst ab. Von selbst startet nichts.
+
+DEVwerft versteht Deutsch und Englisch, die Sprache wählst du neben der Aufnahme. Eine Aufnahme dauert höchstens fünf Minuten. Sie bleibt im Arbeitsspeicher und ist nach dem Umwandeln weg. Unter **Modelle** wechselst oder löschst du das Sprachmodell. Am Handy diktierst du mit der Tastatur deines Geräts.
+
 ## Wenn DEVwerft nach deinem Vertrauen fragt
 
 Manche Projekte bringen Dateien mit, die Agenten von selbst laden oder ausführen: Einstellungen mit automatischen Befehlen, MCP-Server, Plugins und Skills. In einem fremden Projekt kann darin Schädliches stecken. Deshalb startet kein Agent, bevor du sie gesehen hast.

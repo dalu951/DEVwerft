@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dictate from "#lib/components/Dictate.svelte";
   import { t } from "#lib/i18n/index.svelte";
   import { Channel, invoke } from "@tauri-apps/api/core";
   import { AttachmentDraft } from "#lib/attachments.svelte";
@@ -601,6 +602,7 @@
       </div>
     {:else}
       <Attachments draft={attached} {harness}>
+        <Dictate bind:value={goal}>
         <label class="field">
           <span>{t("flow.what")}</span>
           <textarea
@@ -613,6 +615,7 @@
             }}
           ></textarea>
         </label>
+        </Dictate>
       </Attachments>
       {#if tasks.length > 0}
         <div class="field">

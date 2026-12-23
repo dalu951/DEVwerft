@@ -113,6 +113,7 @@ Bei der Einreichung angeben:
 - Begründung für `runFullTrust`: Desktop-Programm, das Entwicklerwerkzeuge des Nutzers startet.
 - Begründung für `unvirtualizedResources`: Diese Werkzeuge installieren Programme und Einstellungen,
   die auch außerhalb von DEVwerft gelten müssen, zum Beispiel mit `npm install -g`.
+- Mikrofon: nur zum Diktieren auf Knopfdruck, die Aufnahme verlässt den Rechner nicht (ADR-0074).
 
 ### iOS-Begleiter (TestFlight, `.github/workflows/ios-release.yml`)
 

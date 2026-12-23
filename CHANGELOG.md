@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Neue Funktionen
 
+- **Parallele Agenten sofort startklar:** Je Projekt stellst du einmal ein, was vor dem Start läuft (etwa `npm ci`) und welche Dateien wie `.env` mitkommen. Jeder Agent bekommt einen eigenen Port, damit mehrere dieselbe Web-App gleichzeitig starten können. Mitgenommene Dateien kommen nicht in Commits: Hat ein Agent sie doch gesichert, hält DEVwerft das Übernehmen an. Du wählst den Ausgangs-Branch und den Ort und siehst den belegten Speicherplatz. Neu ist auch: „Branch behalten“ sichert offene Änderungen vorher, und übernommen wird nur, wenn das Projekt auf dem Ausgangs-Branch steht.
 - **Weitermachen statt neu anfangen:** Erreicht dein Agent seine Nutzungsgrenze, zeigt DEVwerft, wann es weitergeht, und macht auf Wunsch zur passenden Zeit von selbst weiter, einmal und nur im Budget. „Feature bauen“ merkt sich jeden fertigen Schritt: Nach einer Grenze, einem Fehler oder dem Beenden der App geht es dort weiter, ohne Fertiges zu wiederholen. „Mein Produkt“ setzt eine angefangene Aufgabe ebenso fort. Auch parallele Agenten behalten ihren Verlauf nach einem Neustart.
 
 ## [0.1.2] – in Vorbereitung
@@ -26,7 +27,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Läuft es noch?** DEVwerft sieht regelmäßig nach, ob dein veröffentlichtes Produkt erreichbar ist, ob das Zertifikat gilt und auf Wunsch, wann die Domain abläuft. Produkte mit Anmeldung zählen Fehler im Betrieb bei sich, ohne Eingaben oder Konten zu speichern. Stimmt etwas nicht, steht es mit Hilfe zur Reparatur unter „Wartet auf dich“ und verschwindet von selbst, wenn es behoben ist. Nachgesehen wird nur, solange DEVwerft läuft.
 - **Modell auf deinem Rechner:** DEVwerft sieht nach, was dein Rechner schafft, empfiehlt ein passendes Modell und lädt, startet, prüft und verbindet es auf einen Klick. Reicht der Rechner nicht, rät die App ab und sagt warum.
 - **Zurück mit allem, was dazugehört:** Gehst du bei „Mein Produkt“ zu einem früheren Stand, passen Code, Daten und Plan wieder zusammen. Du siehst vorher, welche Schritte wegfallen und welche Daten gelten. DEVwerft hebt vor jedem Schritt eine Kopie deiner Einträge auf und probiert Änderungen an der Datenbank zuerst an einer Kopie aus.
-- **Parallele Agenten sofort startklar:** Je Projekt stellst du einmal ein, was vor dem Start läuft (etwa `npm ci`) und welche Dateien wie `.env` mitkommen. Jeder Agent bekommt einen eigenen Port, damit mehrere dieselbe Web-App gleichzeitig starten können. Mitgenommene Dateien kommen nicht in Commits: Hat ein Agent sie doch gesichert, hält DEVwerft das Übernehmen an. Du wählst den Ausgangs-Branch und den Ort und siehst den belegten Speicherplatz. Neu ist auch: „Branch behalten“ sichert offene Änderungen vorher, und übernommen wird nur, wenn das Projekt auf dem Ausgangs-Branch steht.
+- **Aufträge diktieren:** Unter den Auftragsfeldern steht jetzt ein Mikrofonknopf. Du lädst einmal ein Sprachmodell, danach erkennt DEVwerft Deutsch und Englisch ohne Internet auf deinem Rechner. Der Text erscheint zum Bearbeiten und wird nie von selbst abgeschickt, die Aufnahme wird nicht gespeichert.
 
 ### Behoben
 

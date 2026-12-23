@@ -84,6 +84,21 @@ You can attach up to 10 files of 25 MB each. Agents understand text, PDF and ima
 
 Attachments are kept as copies in the app folder and are not added to your project by themselves. If an image should become part of the project, say so in the task. When you remove the entry, they stay with it in the trash. Only when you delete it there for good are its attachments gone too.
 
+## Dictating tasks
+
+Below the fields for tasks, wishes and notes you find the button “Dictate”. The first time, you download a speech model for it:
+
+- **Fast** (264 MB) is good enough for most tasks and quick on any recent computer.
+- **Accurate** (574 MB) makes fewer mistakes, but takes about five times as long to turn speech into text.
+
+After that it works without internet:
+
+1. Click “Dictate” and speak. The first time, your system may ask whether DEVwerft may use the microphone.
+2. Click “Done speaking”. Shortly after, the text appears where the cursor was.
+3. Read it, improve it and send it yourself. Nothing starts on its own.
+
+DEVwerft understands German and English. You choose the language next to the recording. A recording lasts five minutes at most. It stays in memory and is gone once it has been turned into text. Under **Models** you change or delete the speech model. On your phone, you dictate with your device's keyboard.
+
 ## When DEVwerft asks whether you trust a project
 
 Some projects come with files that agents load or run on their own: settings with automatic commands, MCP servers, plugins and skills. In someone else's project they can contain something harmful. That is why no agent starts before you have seen them.

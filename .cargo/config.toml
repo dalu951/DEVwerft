@@ -1,0 +1,4 @@
+# whisper.cpp (ADR-0074) sonst mit allen Befehlen des Prozessors übersetzt, auf
+# dem gebaut wird. Auf älteren Rechnern stürzte die App dann ab.
+[env]
+GGML_NATIVE = "OFF"

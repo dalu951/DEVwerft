@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dictate from "#lib/components/Dictate.svelte";
   import { t } from "#lib/i18n/index.svelte";
   import { iso, type PlanRequest } from "#lib/roadmap";
 
@@ -74,7 +75,9 @@
     <button type="button" class="link" onclick={() => pauses.push({ label: "", from: "", to: "" })}>{t("plan.addPause")}</button>
   </fieldset>
 
-  <label>{t("plan.context")}<textarea bind:value={context} rows="3" placeholder={t("plan.contextPlaceholder")}></textarea></label>
+  <Dictate bind:value={context}>
+    <label>{t("plan.context")}<textarea bind:value={context} rows="3" placeholder={t("plan.contextPlaceholder")}></textarea></label>
+  </Dictate>
 
   <div class="actions">
     <button class="primary" disabled={!valid || busy}>{busy ? t("plan.planning") : t("plan.submit")}</button>
