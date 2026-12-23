@@ -6,7 +6,7 @@
 //! Gesendet wird nur fester Beispieltext, nie etwas aus Projekten. Antworten
 //! werden ausgewertet und verworfen.
 
-mod client;
+pub(super) mod client;
 mod server;
 mod talk;
 

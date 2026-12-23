@@ -149,6 +149,24 @@ pub fn product_ready(journey: &Journey, at: i64) -> Item {
     }
 }
 
+/// Kennung für das Ergebnis beim Einrichten eines lokalen Modells.
+pub fn local_model_id(model: &str) -> String {
+    format!("done:model:{model}")
+}
+
+/// Ein lokales Modell ist geladen und geprüft, oder `problem` sagt, warum nicht.
+pub fn local_model(model: &str, name: &str, problem: Option<&str>, at: i64) -> Item {
+    let reason = match problem {
+        None => Reason::ModelReady,
+        Some(_) => Reason::ModelFailed,
+    };
+    Item {
+        subject: shorten(name, SUBJECT),
+        detail: shorten(problem.unwrap_or_default(), DETAIL),
+        ..item(local_model_id(model), Kind::Done, reason, Place::Models, at)
+    }
+}
+
 /// Rote CI für einen Commit. `note` sagt, warum nicht repariert wurde oder was
 /// die Reparatur ergab.
 pub fn red_ci(

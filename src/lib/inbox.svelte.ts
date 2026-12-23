@@ -21,8 +21,10 @@ export type InboxReason =
   | "review-ready"
   | "finished"
   | "failed"
-  | "product-ready";
-export type InboxPlace = "session" | "flow" | "parallel" | "product" | "ci" | "reviews" | "trust" | "budget";
+  | "product-ready"
+  | "model-ready"
+  | "model-failed";
+export type InboxPlace = "session" | "flow" | "parallel" | "product" | "ci" | "reviews" | "trust" | "budget" | "models";
 
 export interface InboxItem {
   id: string;
@@ -88,6 +90,7 @@ export function sectionOf(place: InboxPlace) {
     case "reviews":
       return "Repo-Pflege";
     case "budget":
+    case "models":
       return "Modelle";
     default:
       return "Sitzungen";
@@ -114,7 +117,8 @@ export function suggestAddress(): string {
 /** Was gerade auf dem Bildschirm ist. */
 export interface Shown {
   place: InboxPlace;
-  project: string;
+  /** `null` bei Bereichen für alle Projekte. */
+  project: string | null;
   record: string | null;
 }
 
