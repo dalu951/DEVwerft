@@ -54,6 +54,9 @@ pub enum SessionEvent {
     /// Eine Freigabe oder Frage ist erledigt: beantwortet (am Desktop oder
     /// auf dem Handy) oder vom Agenten zurückgezogen.
     Answered { request_id: String, summary: String },
+    /// Der Agent hat eine Nachricht gelesen, die ihm während der Arbeit
+    /// gesagt wurde (ADR-0070).
+    Heard { id: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -235,6 +238,12 @@ impl StreamParser {
                 })
                 .into_iter()
                 .collect(),
+            Some("user") if value.get("isReplay").and_then(Value::as_bool) == Some(true) => {
+                str_field(value, "uuid")
+                    .map(|id| SessionEvent::Heard { id })
+                    .into_iter()
+                    .collect()
+            }
             _ => claude_line(value),
         }
     }

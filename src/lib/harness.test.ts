@@ -28,6 +28,7 @@ const base: HarnessInfo = {
   model_apis: ["anthropic"],
   setup_scope: "home",
   live_questions: true,
+  steerable: true,
 };
 
 describe("harness helpers", () => {

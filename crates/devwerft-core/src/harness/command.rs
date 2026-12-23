@@ -111,6 +111,12 @@ impl HarnessKind {
         matches!(self, HarnessKind::Claude)
     }
 
+    /// Ob das Harness mitten in der Arbeit eine Nachricht annimmt und sagt,
+    /// wann der Agent sie gelesen hat (ADR-0070).
+    pub fn steerable(self) -> bool {
+        matches!(self, HarnessKind::Claude)
+    }
+
     pub fn supports(self, autonomy: Autonomy) -> bool {
         self.autonomy_levels().contains(&autonomy)
     }
@@ -158,6 +164,10 @@ pub struct SessionRequest {
     /// (ADR-0026). Wirkt nur bei Harnesses mit [`HarnessKind::live_questions`].
     #[serde(default)]
     pub ask: bool,
+    /// Während der Arbeit Nachrichten annehmen (ADR-0070). Setzt nur die App.
+    /// Wirkt nur bei Harnesses mit [`HarnessKind::steerable`].
+    #[serde(skip)]
+    pub steerable: bool,
     /// Bilder und Dateien (ADR-0065). Die Pfade setzt nur die App, nie die
     /// Oberfläche.
     #[serde(skip)]
@@ -253,7 +263,8 @@ pub fn build_command_with(
         HarnessKind::Claude => image_blocks(&req.attachments)?,
         _ => Vec::new(),
     };
-    let stdin = (live || !images.is_empty()).then(|| message_with(images, task));
+    let steerable = req.steerable && req.harness.steerable();
+    let stdin = (live || steerable || !images.is_empty()).then(|| message_with(images, task));
     let args = match req.harness {
         HarnessKind::Claude | HarnessKind::Qwen => {
             claude_like_args(req, task, backend, live, stdin.is_some())
@@ -284,6 +295,17 @@ pub fn build_command_with(
 /// Eine Nachricht des Nutzers im Stream-JSON-Format von Claude Code.
 pub fn user_message(text: &str) -> String {
     message_with(Vec::new(), text)
+}
+
+/// Eine Nachricht mitten in der Arbeit. Unter `id` meldet Claude Code, dass
+/// der Agent sie gelesen hat ([`super::SessionEvent::Heard`]).
+pub(super) fn steering_message(id: &str, text: &str) -> String {
+    json!({
+        "type": "user",
+        "uuid": id,
+        "message": { "role": "user", "content": text },
+    })
+    .to_string()
 }
 
 /// Wie [`user_message`], mit Bildern vor dem Text.
@@ -342,6 +364,10 @@ fn claude_like_args(
     args.extend(["--output-format".into(), "stream-json".into()]);
     if req.harness == HarnessKind::Claude {
         args.push("--verbose".into());
+        if req.steerable {
+            // Wiederholt jede Nachricht, sobald der Agent sie gelesen hat.
+            args.push("--replay-user-messages".into());
+        }
         args.extend([
             "--permission-mode".into(),
             match req.autonomy {

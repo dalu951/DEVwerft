@@ -194,6 +194,7 @@ impl Agent for HarnessAgent {
             autonomy,
             resume: self.session_id.clone(),
             ask: false,
+            steerable: false,
             attachments: Attached {
                 shown: self.session_id.is_some(),
                 ..self.attachments.clone()

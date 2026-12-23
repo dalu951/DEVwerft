@@ -8,7 +8,7 @@ use tauri::Manager;
 use commands::{
     archive, attachments, autopilot, backup, care, checks, design, diagnostics, ecc, evals, files,
     flow, forge, git, git_sync, history, hunks, ideas, inbox, journey, learn, link, local_models,
-    mcp, models, packages, parallel, project, projects, publish, research, review, roadmap,
+    mcp, models, packages, parallel, project, projects, publish, queue, research, review, roadmap,
     sandbox, security_watch, sessions, setup, skills, terminal, trust, updates,
 };
 
@@ -133,6 +133,11 @@ pub fn run() {
             parallel::parallel_remove,
             sessions::session_answer,
             sessions::session_attach,
+            sessions::session_queue_send,
+            queue::session_queue_add,
+            queue::session_queue_move,
+            queue::session_queue_remove,
+            queue::session_queue_say,
             history::history_list,
             history::history_get,
             archive::archive_list,

@@ -18,7 +18,7 @@
     | Freiheit | erlaubte Schritte wirken und verbotene nicht, auch neben dem Projekt |
     | Nachfrage | eine fortgesetzte Sitzung die vorige kennt |
     | Anmeldung | eine Ablehnung als Fehler mit Grund ankommt |
-    | Claude Code | Rückfragen live gehen (ADR-0026) und MCP-Server sich eintragen lassen |
+    | Claude Code | Rückfragen live gehen (ADR-0026), Zwischenrufe ankommen (ADR-0070) und MCP-Server sich eintragen lassen |
 
   - **Spannen im Repo:** `harness/checked-versions.json` nennt je npm-Paket die älteste und neueste
     geprüfte Version. Die App zeigt danach „geprüft“ oder „ungeprüft“. Sie fragt dafür nichts im Netz

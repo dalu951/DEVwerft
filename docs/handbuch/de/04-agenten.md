@@ -42,6 +42,17 @@ OpenCode ändert in „Nur lesen“ und „Vorsichtig“ nichts außerhalb deine
 
 Mit „Rückfragen an mich“ fragt Claude Code nach, statt still abzulehnen, wenn etwas über die Freiheit hinausgeht. Du antwortest in der Sitzung oder auf dem [Handy](09-handy.md). Die anderen Agenten können das noch nicht. Kimi Code arbeitet immer selbstständig und steht deshalb nur hier zur Wahl.
 
+### Nachsteuern, während der Agent arbeitet
+
+Dir fällt etwas ein, während der Agent noch beschäftigt ist? Schreib einfach weiter, du musst ihn nicht anhalten.
+
+- **Einreihen:** Die Nachricht wartet unter „Danach dran“ und geht los, sobald der Agent mit dem laufenden Auftrag fertig ist. Bis zu 20 Nachrichten können warten, auch mit Bildern und Dateien. Mit den Pfeilen änderst du die Reihenfolge, „Ändern“ holt eine Nachricht zurück ins Textfeld, ✕ entfernt sie.
+- **Sofort sagen:** Der Agent liest es nach seinem nächsten Arbeitsschritt und berücksichtigt es gleich. So lenkst du um, wenn er in die falsche Richtung läuft. Das kann bisher nur Claude Code, und nur ohne Anhang.
+
+Schlägt ein Auftrag fehl oder hältst du ihn an, geht nichts von selbst weiter. Die Nachrichten stehen dann unter „Wartet noch“, auch nach einem Neustart von DEVwerft. „Jetzt senden“ macht mit der ersten weiter.
+
+Jede eingereihte Nachricht zählt als eigener Auftrag. Ist dein Budget aufgebraucht, wartet sie, bis du „Jetzt senden“ wählst und zustimmst.
+
 ## Bilder und Dateien anhängen
 
 Oft zeigt ein Bild schneller, was du meinst: ein Bildschirmfoto vom Fehler, eine Skizze oder eine Liste als Datei. Bei „Feature bauen“, in der freien Sitzung und in [Mein Produkt](02-mein-produkt.md) hängst du sie so an:

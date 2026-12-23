@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Neue Funktionen
 
+- **Nachsteuern, während der Agent arbeitet:** In der freien Sitzung schreibst du weiter, während der Agent arbeitet. Nachrichten reihen sich ein, lassen sich umordnen und zurückholen und gehen danach von selbst los. Claude Code hört mit „Sofort sagen“ schon beim nächsten Arbeitsschritt zu. Bricht ein Lauf ab, geht nichts verloren.
 - **Im Browser ausprobiert:** Bevor „Mein Produkt“ fertig meldet, öffnet DEVwerft das Ergebnis in einem echten Browser, benutzt jede Funktion einmal und zeigt dir Bilder von vorher und nachher. Leere Seiten gelten nicht mehr als fertig.
 - **Für alle bedienbar:** „Mein Produkt“ misst im Browser, ob Schrift gut lesbar ist (hell und dunkel), ob alles auch ohne Maus geht und ob Knöpfe, Felder und Bilder Namen haben. Funde behebt der Agent in einem kleinen, eigenen Schritt. Geht dabei eine Funktion kaputt, wird der Versuch verworfen. Du siehst, was offen bleibt und was nur Menschen prüfen können.
 - **Bilder und Dateien anhängen:** In Sitzungen, „Feature bauen“ und „Mein Produkt“ fügst du Bildschirmfotos ein, ziehst Dateien hinein oder wählst sie aus. Jeder Agent bekommt sie so, wie er sie versteht. Kann ein Modell keine Bilder sehen, sagt DEVwerft das vor dem Start. Ins Projekt kommt davon nichts von selbst.

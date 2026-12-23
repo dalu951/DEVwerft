@@ -169,6 +169,18 @@ impl SessionFeed {
         }
     }
 
+    pub fn was_stopped(&self, id: u64) -> bool {
+        self.lock().get(&id).is_some_and(|entry| entry.stopped)
+    }
+
+    /// Nach diesem Auftrag folgt gleich der nächste (ADR-0070). Erst dessen
+    /// Ende ist eine Neuigkeit.
+    pub fn goes_on(&self, id: u64) {
+        if let Some(entry) = self.lock().get_mut(&id) {
+            entry.job.part = true;
+        }
+    }
+
     /// Offene Fragen und Freigaben für den Posteingang.
     pub fn waiting(&self) -> Vec<Item> {
         self.lock()
@@ -385,6 +397,7 @@ impl DesktopState for SessionFeed {
                     autonomy: Autonomy::Careful,
                     resume: None,
                     ask: true,
+                    steerable: false,
                     attachments: Default::default(),
                 },
             ),

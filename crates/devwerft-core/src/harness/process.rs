@@ -2,7 +2,8 @@
 //! jedes Ereignis sofort weiter. Ein Aufseher sorgt dafür, dass jeder Lauf ein
 //! Ende findet und nichts übrig bleibt, was der Agent gestartet hat (ADR-0050).
 
-use std::collections::HashMap;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ExitStatus, Stdio};
@@ -14,10 +15,10 @@ use std::time::{Duration, Instant};
 use tempfile::NamedTempFile;
 
 use super::answer::{Answer, AnswerError, control_response};
-use super::command::{HarnessCommand, HarnessKind, without_codex_sandbox};
+use super::command::{HarnessCommand, HarnessKind, steering_message, without_codex_sandbox};
 use super::opencode;
 use super::shim;
-use super::stream::{OpenRequest, SessionEvent, StreamFormat, StreamParser};
+use super::stream::{OpenRequest, SessionEvent, StreamFormat, StreamParser, Tokens};
 use super::unchecked;
 use crate::models::HarnessEnv;
 use crate::sandbox::{self, GRACE, Job, Tree};
@@ -28,6 +29,16 @@ const TICK: Duration = Duration::from_millis(50);
 /// So lange darf ein Agent nach seinem Ergebnis noch schweigend weiterlaufen,
 /// etwa für eigene Aufräumarbeiten.
 const AFTER_RESULT: Duration = Duration::from_secs(30);
+
+type Pipe = Arc<Mutex<Option<ChildStdin>>>;
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum SayError {
+    #[error("Dieser Agent nimmt während der Arbeit keine Nachrichten an.")]
+    Deaf,
+    #[error("Der Agent ist schon fertig.")]
+    Finished,
+}
 
 /// Legt Vorgaben, die der Agent nur aus einer Datei liest, für diesen Lauf ab.
 /// Hat jemand selbst eine solche Datei eingestellt, gilt weiter diese.
@@ -51,7 +62,11 @@ pub struct SessionProcess {
     control: Arc<Control>,
     reader: Option<JoinHandle<()>>,
     /// Offen, solange der Agent im Steuer-Modus auf Antworten wartet.
-    stdin: Arc<Mutex<Option<ChildStdin>>>,
+    stdin: Pipe,
+    /// Gesagtes, das der Agent noch nicht gelesen hat.
+    unheard: Arc<Mutex<HashSet<String>>>,
+    /// Der Agent bestätigt Nachrichten, die er während der Arbeit liest.
+    steerable: bool,
     /// Offene Freigaben und Fragen nach Anfrage-ID.
     open: Arc<Mutex<HashMap<String, OpenRequest>>>,
     sink: Sink,
@@ -63,6 +78,50 @@ struct Control {
     running: AtomicBool,
     /// Das Ergebnis ist da, seit dieser letzten Ausgabe ist Ruhe.
     done: Mutex<Option<Instant>>,
+    /// Ein Ergebnis ist da, aber der Agent hat noch nicht alles gelesen. Bis
+    /// dahin fängt er dafür noch einmal an.
+    encore: Mutex<Option<Instant>>,
+}
+
+/// Zwischenergebnis eines Laufs, der für eine späte Nachricht weitergeht.
+#[derive(Default)]
+struct Held {
+    event: Option<SessionEvent>,
+    tokens: Option<Tokens>,
+    cost: Option<f64>,
+}
+
+impl Held {
+    /// Legt ein Ergebnis zurück. Kosten zählt der Agent selbst fort, Tokens
+    /// meldet er je Durchgang.
+    fn keep(&mut self, event: SessionEvent) {
+        if let SessionEvent::Finished {
+            cost_usd, tokens, ..
+        } = &event
+        {
+            self.cost = cost_usd.or(self.cost);
+            if let Some(tokens) = tokens {
+                let sum = self.tokens.get_or_insert_default();
+                sum.input += tokens.input;
+                sum.output += tokens.output;
+            }
+        }
+        self.event = Some(event);
+    }
+
+    /// Ergänzt `event` um den Verbrauch der Durchgänge davor.
+    fn total(&mut self, event: SessionEvent) -> SessionEvent {
+        self.keep(event);
+        let mut event = self.event.take().expect("gerade abgelegt");
+        if let SessionEvent::Finished {
+            cost_usd, tokens, ..
+        } = &mut event
+        {
+            *cost_usd = self.cost;
+            *tokens = self.tokens;
+        }
+        event
+    }
 }
 
 impl SessionProcess {
@@ -102,7 +161,7 @@ impl SessionProcess {
             fenced: false,
             reads: &[],
         };
-        Self::spawn(&job, env, StreamFormat::Claude, None, on_event)
+        Self::spawn(&job, env, StreamFormat::Claude, None, false, on_event)
             .map_err(|err| shim::explain(err, &program))
     }
 
@@ -166,6 +225,7 @@ impl SessionProcess {
             &env,
             command.harness.stream_format(),
             command.stdin.as_deref(),
+            command.args.iter().any(|a| a == "--replay-user-messages"),
             move |event| {
                 // Die Datei verschwindet erst mit dem Lauf.
                 let _keep = (&policies, &defaults);
@@ -180,6 +240,7 @@ impl SessionProcess {
         env: &HarnessEnv,
         format: StreamFormat,
         first_input: Option<&str>,
+        steerable: bool,
         on_event: F,
     ) -> std::io::Result<Self>
     where
@@ -200,7 +261,7 @@ impl SessionProcess {
             .stderr(Stdio::piped());
         let guesses_cost = env.guesses_cost();
         let (mut child, tree) = sandbox::spawn(&mut command)?;
-        let stdin = Arc::new(Mutex::new(child.stdin.take()));
+        let stdin: Pipe = Arc::new(Mutex::new(child.stdin.take()));
         if let Some(line) = first_input.map(str::to_string) {
             // Eigener Thread: Mit Bildern ist die Zeile viele MB lang, und der
             // Agent darf schon schreiben, bevor er sie ganz gelesen hat. Endet
@@ -220,18 +281,45 @@ impl SessionProcess {
             stop: AtomicBool::new(false),
             running: AtomicBool::new(true),
             done: Mutex::new(None),
+            encore: Mutex::new(None),
         });
 
         let stderr_reader =
             std::thread::spawn(move || crate::storage::read_capped(stderr, 2 * 1024 * 1024));
 
         let watched = Arc::clone(&control);
-        let supervisor = std::thread::spawn(move || supervise(child, &tree, &watched));
+        let supervisor_pipe = Arc::clone(&stdin);
+        let supervisor =
+            std::thread::spawn(move || supervise(child, &tree, &watched, &supervisor_pipe));
+        let unheard: Arc<Mutex<HashSet<String>>> = Arc::default();
+        let said = Arc::clone(&unheard);
         let progress = Arc::clone(&control);
         let (pipe, requests, out) = (Arc::clone(&stdin), Arc::clone(&open), Arc::clone(&sink));
         let reader = std::thread::spawn(move || {
-            let on_event = |event: SessionEvent| {
+            let held = RefCell::new(Held::default());
+            let on_event = |mut event: SessionEvent| {
+                match &event {
+                    SessionEvent::Heard { id } if !lock(&said).remove(id) => return,
+                    // Der nächste Durchgang hat begonnen.
+                    SessionEvent::Started { .. } if held.borrow().event.is_some() => {
+                        lock(&progress.encore).take();
+                        lock(&progress.done).take();
+                    }
+                    _ => {}
+                }
                 if matches!(event, SessionEvent::Finished { .. }) {
+                    // Unter derselben Sperre wie `say`: Danach nimmt der Lauf
+                    // nichts mehr an, davor Gesagtes liest der Agent noch.
+                    let said = lock(&said);
+                    if !said.is_empty()
+                        && progress.running.load(Ordering::Relaxed)
+                        && !progress.stop.load(Ordering::Relaxed)
+                    {
+                        held.borrow_mut().keep(event);
+                        *lock(&progress.encore) = Some(Instant::now());
+                        return;
+                    }
+                    event = held.borrow_mut().total(event);
                     // Lauf fertig: stdin schließen, damit der Agent endet,
                     // und offene Anfragen verwerfen.
                     lock(&pipe).take();
@@ -264,8 +352,8 @@ impl SessionProcess {
                     if guesses_cost && let SessionEvent::Finished { cost_usd, .. } = &mut event {
                         *cost_usd = None;
                     }
-                    finished |= matches!(event, SessionEvent::Finished { .. });
                     on_event(event);
+                    finished = lock(&progress.done).is_some() && held.borrow().event.is_none();
                 }
             }
             let status = supervisor.join().ok().flatten();
@@ -273,8 +361,27 @@ impl SessionProcess {
             if !finished {
                 let exit_ok = status.is_some_and(|s| s.success());
                 let code = status.and_then(|s| s.code());
-                for event in parser.finish(exit_ok, code, &stderr_text) {
-                    on_event(event);
+                let early = held.borrow_mut().event.take();
+                let stopped = progress.stop.load(Ordering::Relaxed);
+                match early.filter(|_| !stopped && !lock(&said).is_empty()) {
+                    // Der Auftrag war fertig, nur das Nachgereichte blieb liegen.
+                    Some(SessionEvent::Finished {
+                        success,
+                        summary,
+                        session_id,
+                        ..
+                    }) => on_event(SessionEvent::Finished {
+                        success,
+                        summary,
+                        session_id,
+                        cost_usd: None,
+                        tokens: None,
+                    }),
+                    _ => {
+                        for event in parser.finish(exit_ok, code, &stderr_text) {
+                            on_event(event);
+                        }
+                    }
                 }
             }
         });
@@ -283,9 +390,28 @@ impl SessionProcess {
             control,
             reader: Some(reader),
             stdin,
+            unheard,
+            steerable,
             open,
             sink,
         })
+    }
+
+    /// Sagt dem Agenten etwas, während er arbeitet (ADR-0070). Er liest es
+    /// nach dem nächsten Arbeitsschritt, dann kommt [`SessionEvent::Heard`] mit
+    /// `id` (eine UUID). Endet der Lauf vorher, bleibt die Meldung aus.
+    pub fn say(&self, id: &str, text: &str) -> Result<(), SayError> {
+        if !self.steerable {
+            return Err(SayError::Deaf);
+        }
+        let mut unheard = lock(&self.unheard);
+        let mut stdin = lock(&self.stdin);
+        let pipe = stdin.as_mut().ok_or(SayError::Finished)?;
+        writeln!(pipe, "{}", steering_message(id, text))
+            .and_then(|_| pipe.flush())
+            .map_err(|_| SayError::Finished)?;
+        unheard.insert(id.to_string());
+        Ok(())
     }
 
     /// Beantwortet eine offene Freigabe oder Frage (ADR-0026). Die erste
@@ -355,7 +481,12 @@ impl SessionProcess {
 }
 
 /// Wartet auf das Ende des Agenten und hilft nach, wenn es ausbleibt.
-fn supervise(mut child: Child, tree: &Tree, control: &Control) -> Option<ExitStatus> {
+fn supervise(
+    mut child: Child,
+    tree: &Tree,
+    control: &Control,
+    stdin: &Mutex<Option<ChildStdin>>,
+) -> Option<ExitStatus> {
     let mut asked: Option<Instant> = None;
     let mut killed = false;
     let mut status = None;
@@ -367,6 +498,12 @@ fn supervise(mut child: Child, tree: &Tree, control: &Control) -> Option<ExitSta
                 break;
             }
             Err(_) => break,
+        }
+        // Fängt der Agent nicht noch einmal an, hat er das Gesagte übersehen.
+        if lock(&control.encore).is_some_and(|since| since.elapsed() > AFTER_RESULT) {
+            lock(&control.encore).take();
+            lock(stdin).take();
+            lock(&control.done).get_or_insert_with(Instant::now);
         }
         let finished = lock(&control.done).is_some_and(|quiet| quiet.elapsed() > AFTER_RESULT);
         if asked.is_none() && (finished || control.stop.load(Ordering::Relaxed)) {
