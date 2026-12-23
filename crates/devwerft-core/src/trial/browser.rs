@@ -1,0 +1,556 @@
+//! Steuert einen Browser über das Chrome DevTools Protocol. Nur das Nötige:
+//! eine Seite öffnen, bedienen, fotografieren und mithören, was schiefgeht.
+
+use std::io::{self, BufRead, BufReader};
+use std::net::TcpStream;
+use std::path::Path;
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{RecvTimeoutError, channel};
+use std::time::{Duration, Instant};
+
+use base64::Engine;
+use serde_json::{Value, json};
+use tempfile::TempDir;
+use tungstenite::{Message, WebSocket};
+
+use crate::sandbox::{self, Tree};
+
+const START_LIMIT: Duration = Duration::from_secs(30);
+const CALL_LIMIT: Duration = Duration::from_secs(30);
+const TICK: Duration = Duration::from_millis(25);
+/// Mehr Meldungen helfen niemandem.
+const MAX_NOISE: usize = 10;
+
+#[derive(Debug)]
+pub(super) enum Broken {
+    Cancelled,
+    /// Der Browser antwortet nicht mehr.
+    Lost(String),
+    /// Der Browser lehnt einen Befehl ab.
+    Refused(String),
+}
+
+/// Was auf der Seite schiefging, seit sie geöffnet wurde.
+#[derive(Debug, Default)]
+pub(super) struct Noise {
+    /// Abgebrochene Skripte und Fehlermeldungen.
+    pub errors: Vec<String>,
+    /// Eigene Dateien, die es nicht gibt.
+    pub missing: Vec<String>,
+    /// HTTP-Status der Seite selbst.
+    pub status: Option<u64>,
+    pub loaded: bool,
+}
+
+pub(super) struct Browser<'a> {
+    socket: WebSocket<TcpStream>,
+    child: Child,
+    tree: Tree,
+    cancel: &'a AtomicBool,
+    next: u64,
+    session: Option<String>,
+    context: Option<String>,
+    origin: String,
+    pub noise: Noise,
+    _profile: TempDir,
+}
+
+impl Drop for Browser<'_> {
+    fn drop(&mut self) {
+        self.tree.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn lost(err: impl std::fmt::Display) -> Broken {
+    Broken::Lost(err.to_string())
+}
+
+impl<'a> Browser<'a> {
+    /// Startet `program` ohne Fenster und mit einem leeren Wegwerfprofil. Die
+    /// eigenen Anmeldungen und Daten des Nutzers sind darin nicht vorhanden.
+    pub fn start(program: &Path, cancel: &'a AtomicBool) -> Result<Self, Broken> {
+        let profile = tempfile::Builder::new()
+            .prefix("devwerft-browser-")
+            .tempdir()
+            .map_err(lost)?;
+        let mut command = Command::new(program);
+        command
+            .arg("--headless")
+            .arg("--remote-debugging-port=0")
+            .arg(format!("--user-data-dir={}", profile.path().display()))
+            .args([
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--disable-background-networking",
+                "--disable-component-update",
+                "--disable-default-apps",
+                "--disable-extensions",
+                "--disable-sync",
+                "--hide-scrollbars",
+                "--mute-audio",
+                "--password-store=basic",
+                "--use-mock-keychain",
+                // Spiele brauchen WebGL auch ohne Grafikkarte.
+                "--enable-unsafe-swiftshader",
+                "about:blank",
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+        #[cfg(unix)]
+        {
+            use std::os::unix::process::CommandExt;
+            command.process_group(0);
+        }
+        let (mut child, tree) = sandbox::spawn(&mut command).map_err(lost)?;
+        let stderr = child.stderr.take().expect("stderr ist umgeleitet");
+        let started = await_address(stderr, cancel).and_then(connect);
+        match started {
+            Ok(socket) => Ok(Self {
+                socket,
+                child,
+                tree,
+                cancel,
+                next: 0,
+                session: None,
+                context: None,
+                origin: String::new(),
+                noise: Noise::default(),
+                _profile: profile,
+            }),
+            Err(err) => {
+                tree.kill();
+                let _ = child.wait();
+                Err(err)
+            }
+        }
+    }
+
+    /// Öffnet `url` als neuer Besucher: ohne Speicher früherer Seiten.
+    pub fn open(&mut self, url: &str, size: Size, locale: &str) -> Result<(), Broken> {
+        self.close_page();
+        let context = self.call("Target.createBrowserContext", json!({}))?;
+        let context = text(&context["browserContextId"]);
+        self.context = Some(context.clone());
+        let target = self.call(
+            "Target.createTarget",
+            json!({"url": "about:blank", "browserContextId": context}),
+        )?;
+        let attached = self.call(
+            "Target.attachToTarget",
+            json!({"targetId": target["targetId"], "flatten": true}),
+        )?;
+        self.session = Some(text(&attached["sessionId"]));
+        self.noise = Noise::default();
+        self.origin = origin(url);
+        for domain in [
+            "Page.enable",
+            "Runtime.enable",
+            "Network.enable",
+            "Log.enable",
+        ] {
+            self.call(domain, json!({}))?;
+        }
+        self.call(
+            "Emulation.setDeviceMetricsOverride",
+            json!({
+                "width": size.width, "height": size.height,
+                "deviceScaleFactor": size.scale, "mobile": size.mobile,
+            }),
+        )?;
+        self.call("Emulation.setLocaleOverride", json!({"locale": locale}))?;
+        self.navigate("Page.navigate", json!({"url": url}))
+    }
+
+    pub fn reload(&mut self) -> Result<(), Broken> {
+        self.navigate("Page.reload", json!({}))
+    }
+
+    fn navigate(&mut self, method: &str, params: Value) -> Result<(), Broken> {
+        self.noise.loaded = false;
+        let answer = self.call(method, params)?;
+        if let Some(err) = answer["errorText"].as_str() {
+            return Err(Broken::Refused(err.to_string()));
+        }
+        let started = Instant::now();
+        // Manche Seiten laden endlos nach. Beurteilt wird, was zu sehen ist.
+        while !self.noise.loaded && started.elapsed() < Duration::from_secs(20) {
+            self.pause(TICK)?;
+        }
+        Ok(())
+    }
+
+    fn close_page(&mut self) {
+        self.session = None;
+        if let Some(context) = self.context.take() {
+            let _ = self.call(
+                "Target.disposeBrowserContext",
+                json!({"browserContextId": context}),
+            );
+        }
+    }
+
+    /// Wertet einen Ausdruck auf der Seite aus.
+    pub fn evaluate(&mut self, expression: &str) -> Result<Value, Broken> {
+        let answer = self.call(
+            "Runtime.evaluate",
+            json!({"expression": expression, "returnByValue": true, "awaitPromise": true}),
+        )?;
+        if let Some(details) = answer.get("exceptionDetails") {
+            return Err(Broken::Refused(describe(details)));
+        }
+        Ok(answer["result"]["value"].clone())
+    }
+
+    pub fn screenshot(&mut self) -> Result<Vec<u8>, Broken> {
+        let answer = self.call("Page.captureScreenshot", json!({"format": "png"}))?;
+        base64::engine::general_purpose::STANDARD
+            .decode(answer["data"].as_str().unwrap_or_default())
+            .map_err(lost)
+    }
+
+    pub fn click(&mut self, x: f64, y: f64) -> Result<(), Broken> {
+        for (kind, buttons) in [("mouseMoved", 0), ("mousePressed", 1), ("mouseReleased", 0)] {
+            let button = if kind == "mouseMoved" { "none" } else { "left" };
+            self.call(
+                "Input.dispatchMouseEvent",
+                json!({
+                    "type": kind, "x": x, "y": y, "button": button,
+                    "buttons": buttons, "clickCount": 1,
+                }),
+            )?;
+        }
+        Ok(())
+    }
+
+    pub fn insert(&mut self, text: &str) -> Result<(), Broken> {
+        self.call("Input.insertText", json!({"text": text}))
+            .map(drop)
+    }
+
+    pub fn press(&mut self, key: &str) -> Result<(), Broken> {
+        let (key, code, number, typed) = key_of(key);
+        for kind in ["keyDown", "keyUp"] {
+            let mut event = json!({
+                "type": kind, "key": key, "code": code,
+                "windowsVirtualKeyCode": number, "nativeVirtualKeyCode": number,
+            });
+            if kind == "keyDown" && !typed.is_empty() {
+                event["text"] = json!(typed);
+            }
+            self.call("Input.dispatchKeyEvent", event)?;
+        }
+        Ok(())
+    }
+
+    fn call(&mut self, method: &str, params: Value) -> Result<Value, Broken> {
+        let id = self.send(method, params)?;
+        let started = Instant::now();
+        loop {
+            let Some(message) = self.receive()? else {
+                if started.elapsed() > CALL_LIMIT {
+                    return Err(Broken::Lost(format!("{method}: keine Antwort")));
+                }
+                continue;
+            };
+            if message["id"] == id {
+                return match message.get("error") {
+                    Some(err) => Err(Broken::Refused(format!(
+                        "{method}: {}",
+                        text(&err["message"])
+                    ))),
+                    None => Ok(message["result"].clone()),
+                };
+            }
+        }
+    }
+
+    fn send(&mut self, method: &str, params: Value) -> Result<u64, Broken> {
+        self.next += 1;
+        let mut message = json!({"id": self.next, "method": method, "params": params});
+        if let Some(session) = &self.session {
+            message["sessionId"] = json!(session);
+        }
+        self.socket
+            .send(Message::text(message.to_string()))
+            .map_err(lost)?;
+        Ok(self.next)
+    }
+
+    /// Hört eine Weile nur zu.
+    pub fn pause(&mut self, time: Duration) -> Result<(), Broken> {
+        let started = Instant::now();
+        while started.elapsed() < time {
+            self.receive()?;
+        }
+        Ok(())
+    }
+
+    /// Eine Nachricht, falls gerade eine da ist. Ereignisse werden vermerkt.
+    fn receive(&mut self) -> Result<Option<Value>, Broken> {
+        if self.cancel.load(Ordering::Relaxed) {
+            return Err(Broken::Cancelled);
+        }
+        let message = match self.socket.read() {
+            Ok(Message::Text(text)) => text,
+            Ok(_) => return Ok(None),
+            Err(tungstenite::Error::Io(err))
+                if matches!(
+                    err.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                return Ok(None);
+            }
+            Err(err) => return Err(lost(err)),
+        };
+        let message: Value = serde_json::from_str(message.as_str()).map_err(lost)?;
+        // Nur die offene Seite zählt, nicht die gerade geschlossene.
+        if message.get("method").is_some()
+            && message["sessionId"].as_str() == self.session.as_deref()
+        {
+            self.notice(&message)?;
+        }
+        Ok(Some(message))
+    }
+
+    fn notice(&mut self, message: &Value) -> Result<(), Broken> {
+        let params = &message["params"];
+        match message["method"].as_str().unwrap_or_default() {
+            "Page.loadEventFired" => self.noise.loaded = true,
+            // Ein offenes Dialogfenster hielte die Seite an.
+            "Page.javascriptDialogOpening" => {
+                self.send("Page.handleJavaScriptDialog", json!({"accept": true}))?;
+            }
+            "Runtime.exceptionThrown" => {
+                self.error(describe(&params["exceptionDetails"]));
+            }
+            "Runtime.consoleAPICalled" if params["type"] == "error" => {
+                let parts: Vec<String> = params["args"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|a| match &a["value"] {
+                        Value::Null => text(&a["description"]),
+                        Value::String(s) => s.clone(),
+                        other => other.to_string(),
+                    })
+                    .collect();
+                self.error(parts.join(" "));
+            }
+            // Verweigerte Module und Verstöße gegen Regeln der Seite. Fehlende
+            // Dateien meldet schon das Netz.
+            "Log.entryAdded"
+                if params["entry"]["level"] == "error"
+                    && params["entry"]["source"] != "network" =>
+            {
+                self.error(text(&params["entry"]["text"]));
+            }
+            "Network.responseReceived" => {
+                let url = text(&params["response"]["url"]);
+                let status = params["response"]["status"].as_u64().unwrap_or_default();
+                let kind = params["type"].as_str().unwrap_or_default();
+                if kind == "Document" && self.noise.status.is_none() {
+                    self.noise.status = Some(status);
+                }
+                if let Some(path) = url.strip_prefix(&self.origin)
+                    && status >= 400
+                    && path != "/favicon.ico"
+                {
+                    // Eine abgelehnte Abfrage kann gewollt sein („nicht
+                    // angemeldet“), eine fehlende Datei nie.
+                    let file = matches!(
+                        kind,
+                        "Script" | "Stylesheet" | "Image" | "Font" | "Media" | "Manifest"
+                    );
+                    if file {
+                        add(&mut self.noise.missing, format!("{status} {path}"));
+                    } else if status >= 500 {
+                        self.error(format!("{status} {path}"));
+                    }
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn error(&mut self, text: String) {
+        add(&mut self.noise.errors, text.chars().take(600).collect());
+    }
+}
+
+fn add(list: &mut Vec<String>, text: String) {
+    if list.len() < MAX_NOISE && !text.trim().is_empty() && !list.contains(&text) {
+        list.push(text);
+    }
+}
+
+fn text(value: &Value) -> String {
+    value.as_str().unwrap_or_default().to_string()
+}
+
+fn describe(details: &Value) -> String {
+    let what = details["exception"]["description"]
+        .as_str()
+        .or_else(|| details["exception"]["value"].as_str())
+        .or_else(|| details["text"].as_str())
+        .unwrap_or("Fehler");
+    match details["url"].as_str().filter(|u| !u.is_empty()) {
+        Some(url) if !what.contains(url) => format!(
+            "{what} ({url}:{})",
+            details["lineNumber"].as_u64().unwrap_or_default() + 1
+        ),
+        _ => what.to_string(),
+    }
+}
+
+/// `http://localhost:1234` aus einer Adresse.
+fn origin(url: &str) -> String {
+    let start = url.find("://").map_or(0, |i| i + 3);
+    let end = url[start..].find('/').map_or(url.len(), |i| start + i);
+    url[..end].to_string()
+}
+
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Size {
+    pub width: u32,
+    pub height: u32,
+    pub scale: u32,
+    pub mobile: bool,
+}
+
+/// Der Browser nennt seine Adresse in der Fehlerausgabe.
+fn await_address(
+    stderr: impl io::Read + Send + 'static,
+    cancel: &AtomicBool,
+) -> Result<String, Broken> {
+    let (tell, hear) = channel();
+    std::thread::spawn(move || {
+        // Bis zum Ende lesen, sonst hält eine volle Leitung den Browser an.
+        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+            let _ = tell.send(line);
+        }
+    });
+    let started = Instant::now();
+    let mut last = String::new();
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(Broken::Cancelled);
+        }
+        match hear.recv_timeout(TICK) {
+            Ok(line) => {
+                if let Some(url) = line.trim().strip_prefix("DevTools listening on ") {
+                    return Ok(url.to_string());
+                }
+                if !line.trim().is_empty() {
+                    last = line.chars().take(300).collect();
+                }
+            }
+            Err(RecvTimeoutError::Timeout) if started.elapsed() < START_LIMIT => {}
+            Err(_) => {
+                return Err(Broken::Lost(format!("Der Browser startet nicht. {last}")));
+            }
+        }
+    }
+}
+
+fn connect(url: String) -> Result<WebSocket<TcpStream>, Broken> {
+    let address = url
+        .strip_prefix("ws://")
+        .and_then(|rest| rest.split('/').next())
+        .ok_or_else(|| lost("unerwartete Adresse"))?;
+    let stream = TcpStream::connect(address).map_err(lost)?;
+    stream.set_nodelay(true).map_err(lost)?;
+    stream.set_read_timeout(Some(CALL_LIMIT)).map_err(lost)?;
+    let (socket, _) = tungstenite::client(&url, stream).map_err(lost)?;
+    // Ab jetzt nur kurz warten, damit Anhalten sofort wirkt.
+    socket
+        .get_ref()
+        .set_read_timeout(Some(TICK))
+        .map_err(lost)?;
+    Ok(socket)
+}
+
+fn key_of(key: &str) -> (String, String, u32, String) {
+    let named = |name: &str, number, typed: &str| {
+        (
+            name.to_string(),
+            name.to_string(),
+            number,
+            typed.to_string(),
+        )
+    };
+    match key {
+        "Enter" => named("Enter", 13, "\r"),
+        "Tab" => named("Tab", 9, ""),
+        "Escape" | "Esc" => named("Escape", 27, ""),
+        "Backspace" => named("Backspace", 8, ""),
+        "Delete" => named("Delete", 46, ""),
+        "ArrowLeft" => named("ArrowLeft", 37, ""),
+        "ArrowUp" => named("ArrowUp", 38, ""),
+        "ArrowRight" => named("ArrowRight", 39, ""),
+        "ArrowDown" => named("ArrowDown", 40, ""),
+        "Home" => named("Home", 36, ""),
+        "End" => named("End", 35, ""),
+        "PageUp" => named("PageUp", 33, ""),
+        "PageDown" => named("PageDown", 34, ""),
+        "Space" | " " => (" ".into(), "Space".into(), 32, " ".into()),
+        other => {
+            let first = other.chars().next().unwrap_or_default();
+            let upper = first.to_ascii_uppercase();
+            let code = if upper.is_ascii_alphabetic() {
+                format!("Key{upper}")
+            } else if upper.is_ascii_digit() {
+                format!("Digit{upper}")
+            } else {
+                String::new()
+            };
+            (first.to_string(), code, upper as u32, first.to_string())
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn liest_adressen_und_tasten() {
+        assert_eq!(origin("http://localhost:80/a/b"), "http://localhost:80");
+        assert_eq!(origin("http://localhost:80"), "http://localhost:80");
+        assert_eq!(key_of("Enter").3, "\r");
+        assert_eq!(key_of("a").1, "KeyA");
+        assert_eq!(key_of("7").1, "Digit7");
+        assert_eq!(key_of("Space").0, " ");
+    }
+
+    #[test]
+    fn findet_die_adresse_oder_nennt_die_letzte_meldung() {
+        let go = AtomicBool::new(false);
+        let text = "Warnung\nDevTools listening on ws://127.0.0.1:5/x\n";
+        assert_eq!(
+            await_address(text.as_bytes(), &go).unwrap(),
+            "ws://127.0.0.1:5/x"
+        );
+        let Err(Broken::Lost(why)) = await_address("No usable sandbox!\n".as_bytes(), &go) else {
+            panic!()
+        };
+        assert!(why.contains("No usable sandbox!"));
+        assert!(connect("http://x".into()).is_err());
+    }
+
+    #[test]
+    fn beschreibt_fehler_mit_ort() {
+        let details = json!({"text":"Uncaught","url":"http://l/a.js","lineNumber":4,
+            "exception":{"description":"TypeError: x"}});
+        assert_eq!(describe(&details), "TypeError: x (http://l/a.js:5)");
+        let mut list = vec![];
+        for _ in 0..3 {
+            add(&mut list, "gleich".into());
+        }
+        assert_eq!(list.len(), 1);
+    }
+}

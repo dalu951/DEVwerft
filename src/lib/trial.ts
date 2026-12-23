@@ -1,0 +1,104 @@
+// Probelauf im Browser (ADR-0063). Spiegel der Rust-Typen aus
+// crates/devwerft-core/src/trial.
+import { invoke } from "@tauri-apps/api/core";
+import { t } from "#lib/i18n/index.svelte";
+
+export type TrialStep =
+  | { do: "click"; on: string }
+  | { do: "type" | "choose"; on: string; text: string }
+  | { do: "press"; key: string }
+  | { do: "reload" }
+  | { do: "expect" | "gone"; text: string };
+
+export interface TrialFailure {
+  step: number;
+  kind: "not-found" | "covered" | "disabled" | "not-shown" | "still-shown" | "proves-nothing" | "page";
+  what: string;
+  detail: string;
+}
+
+export interface TrialFeature {
+  feature: string;
+  route: { feature: string; steps: TrialStep[] } | null;
+  failure: TrialFailure | null;
+  /** Warum sie sich im Browser nicht vorführen lässt. */
+  skip: string | null;
+  before: string | null;
+  after: string | null;
+}
+
+export interface TrialReport {
+  at: number;
+  commit: string;
+  unseen: { reason: "no-browser" | "no-page" | "needs-setup" } | { reason: "browser"; message: string } | null;
+  faults: { kind: "start" | "load" | "blank" | "errors" | "missing" | "phone"; detail: string }[];
+  pictures: string[];
+  features: TrialFeature[];
+}
+
+export const trialApi = {
+  picture: (project: string, name: string) => invoke<string>("journey_picture", { project, name }),
+  browser: () => invoke<boolean>("journey_browser"),
+  fetchBrowser: () => invoke<void>("journey_fetch_browser"),
+};
+
+export type FeatureState = "works" | "fails" | "skipped" | "untried";
+
+export function featureState(f: TrialFeature): FeatureState {
+  if (f.failure) return "fails";
+  if (f.route) return "works";
+  return f.skip ? "skipped" : "untried";
+}
+
+/** Hat der Probelauf etwas offen gelassen, das der Mensch wissen sollte? */
+export function trialOpen(report: TrialReport | null): boolean {
+  if (!report) return false;
+  // Ohne Seite gibt es im Browser nichts zu sehen, das ist kein Mangel.
+  if (report.unseen) return report.unseen.reason !== "no-page";
+  return report.faults.length > 0 || report.features.some((f) => ["fails", "untried"].includes(featureState(f)));
+}
+
+/** Das Ergebnis in einem Satz. */
+export function trialSummary(report: TrialReport): string {
+  if (report.unseen) return t(`trial.unseen.${report.unseen.reason}`);
+  // Dieselben Arten wie `FaultKind::blocking` im Kern.
+  if (report.faults.some((f) => ["start", "load", "blank"].includes(f.kind))) return t("trial.unusable");
+  const states = report.features.map(featureState);
+  const works = states.filter((s) => s === "works").length;
+  if (states.length === 0 || (works === 0 && !states.includes("fails"))) return t("trial.onlyStart");
+  if (works === states.length) return t("trial.all", { count: works });
+  return t("trial.some", { works, total: states.length });
+}
+
+/** Elemente ohne sichtbaren Namen nennt der Klickweg nach ihrem Aufbau. */
+function named(on: string): string {
+  return on.startsWith("css:") ? t("trial.element") : t("trial.quoted", { text: on });
+}
+
+export function stepText(step: TrialStep): string {
+  switch (step.do) {
+    case "click":
+      return t("trial.step.click", { on: named(step.on) });
+    case "type":
+    case "choose":
+      return t(`trial.step.${step.do}`, { on: named(step.on), text: step.text });
+    case "press":
+      return t("trial.step.press", { key: step.key });
+    case "reload":
+      return t("trial.step.reload");
+    case "expect":
+    case "gone":
+      return t(`trial.step.${step.do}`, { text: step.text });
+  }
+}
+
+/** Nur was wirklich geschah. Den Schritt, an dem es scheiterte, nennt `failureText`. */
+export function doneSteps(f: TrialFeature): TrialStep[] {
+  const steps = f.route?.steps ?? [];
+  if (!f.failure) return steps;
+  return f.failure.kind === "proves-nothing" ? [] : steps.slice(0, f.failure.step - 1);
+}
+
+export function failureText(f: TrialFailure): string {
+  return t(`trial.fail.${f.kind}`, { step: f.step, what: named(f.what) });
+}

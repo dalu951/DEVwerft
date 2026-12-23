@@ -400,6 +400,14 @@ fn find_page(root: &Path, built: bool) -> Option<String> {
     candidates.into_iter().find(|folder| ready(folder))
 }
 
+/// Der Ordner mit der fertigen Startseite, so wie er gerade im Projekt liegt.
+pub(crate) fn page_folder(project: &Path) -> Option<PathBuf> {
+    find_page(project, has_build(project)).map(|folder| match folder.as_str() {
+        "" => project.to_path_buf(),
+        folder => project.join(folder),
+    })
+}
+
 /// Dateien, die zum Projekt gehören, aber nicht zur Seite.
 fn belongs_to_project(name: &str, folder: bool) -> bool {
     if folder {

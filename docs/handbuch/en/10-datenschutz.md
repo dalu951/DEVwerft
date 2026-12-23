@@ -23,6 +23,7 @@ You find the app folder here:
 - **Netlify or your web space:** Only when you publish your product. The finished files of the page are sent, and anyone with the address can see them afterwards.
 - **Your database on the internet:** Only when you click “It is mine, have a look” before publishing. DEVwerft then asks what a stranger could see and keeps only the names of the fields.
 - **osv.dev:** To look for vulnerabilities, the names and versions of the packages used are sent there, never your code. “My product” does this during the check and daily afterwards. Otherwise it only happens when you start the check or turn it on.
+- **Google:** Only if you have a browser for trying things out downloaded in “My product”. During the trial itself, the browser loads whatever your product includes from the web.
 - **GitHub:** Looking for DEVwerft updates. You can turn this off at the bottom left.
 - **Relay servers for your phone:** Only if you pair a phone, and only encrypted.
 - **MCP servers and Ludmanager:** Only if you set them up.

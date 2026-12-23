@@ -15,5 +15,6 @@ mod webspace;
 pub use host::{Host, PublishError, Reach, reach};
 pub use model::{Publication, PublishStore, Release, Target, WebspaceTarget};
 pub use netlify::Netlify;
+pub(crate) use prepare::page_folder;
 pub use prepare::{Obstacle, Site, SiteFile, changed_since, export, prepare};
 pub use webspace::{Webspace, connect};

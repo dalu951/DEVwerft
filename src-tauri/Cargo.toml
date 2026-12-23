@@ -17,6 +17,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
 serde.workspace = true
+base64 = "0.23"
 serde_json.workspace = true
 devwerft-core = { path = "../crates/devwerft-core" }
 tauri-plugin-dialog = "2"

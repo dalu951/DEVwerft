@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use base64::Engine;
 use devwerft_core::care::{LockedPackage, find_vulnerabilities};
 use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, FlowEvent, FlowRequest};
 use devwerft_core::flow::{HarnessAgent, Phase, PhaseState};
@@ -23,6 +24,7 @@ use devwerft_core::journey::{
 };
 use devwerft_core::models::HarnessEnv;
 use devwerft_core::roadmap::{TaskStatus, store as plan_store};
+use devwerft_core::trial::{Look, WebSource, fetch, find_browser, picture_file, visit};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_notification::NotificationExt;
@@ -403,6 +405,8 @@ fn work(
         find_vulnerabilities(packages, &http).map_err(|e| e.to_string())
     };
     let budget = || super::history::within_budget(app, project);
+    let browser = browser_dir(app)?;
+    let show = |look: &Look<'_>| visit(look, Some(&browser), cancel);
     let mut crew = Workshop::new(
         project,
         PatientRunner::new(Arc::clone(cancel), super::checks::limit(app)),
@@ -416,6 +420,7 @@ fn work(
             },
             budget: &budget,
             today: &|| chrono::Local::now().date_naive(),
+            show: Some(&show),
             cancel,
         },
         &mut emit,
@@ -816,6 +821,60 @@ pub async fn journey_open_page(app: AppHandle, project: PathBuf) -> Result<bool,
         .open_path(page.to_string_lossy(), None::<&str>)
         .map(|()| true)
         .map_err(|e| e.to_string())
+}
+
+/// Hier liegt ein nachgeladener Browser für den Probelauf (ADR-0063).
+fn browser_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_local_data_dir()
+        .map(|dir| dir.join("browser"))
+        .map_err(|e| e.to_string())
+}
+
+/// Prüft das fertige Produkt noch einmal und führt es im Browser vor.
+#[tauri::command]
+pub async fn journey_show(app: AppHandle, project: PathBuf) -> Result<Option<JourneyView>, String> {
+    change(app, project, true, |store, project| {
+        if edit(store, project, Journey::show_again)? {
+            Ok(())
+        } else {
+            Err("Vorführen geht erst, wenn das Produkt fertig ist.".into())
+        }
+    })
+    .await
+}
+
+/// Ein Bild des letzten Probelaufs als `data:`-Adresse.
+#[tauri::command]
+pub async fn journey_picture(project: PathBuf, name: String) -> Result<String, String> {
+    blocking(move || {
+        let file = picture_file(&project, &name).ok_or("Dieses Bild gibt es nicht mehr.")?;
+        let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
+        Ok::<_, String>(format!(
+            "data:image/png;base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        ))
+    })
+    .await
+}
+
+/// Gibt es auf diesem Rechner einen Browser für den Probelauf?
+#[tauri::command]
+pub async fn journey_browser(app: AppHandle) -> Result<bool, String> {
+    blocking(move || Ok::<_, String>(!find_browser(Some(&browser_dir(&app)?)).is_empty())).await
+}
+
+/// Lädt einen Browser ohne Fenster nach. Nur auf Klick, rund 100 MB.
+#[tauri::command]
+pub async fn journey_fetch_browser(app: AppHandle) -> Result<(), String> {
+    static BUSY: Mutex<()> = Mutex::new(());
+    blocking(move || {
+        let _one = BUSY.lock().unwrap_or_else(|e| e.into_inner());
+        fetch(&browser_dir(&app)?, &WebSource)
+            .map(drop)
+            .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 /// Beendet die Begleitung. Das Produkt selbst bleibt, wie es ist.
