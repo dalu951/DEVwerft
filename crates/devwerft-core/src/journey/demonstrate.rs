@@ -12,8 +12,8 @@ use crate::ciwatch::FailedCheck;
 use crate::foreign::{Source, clean};
 use crate::publish::changed_since;
 use crate::trial::{
-    DIR, Failure, FailureKind, Fault, FaultKind, Look, Report, Route, Shown, Tried, Visit,
-    ask_again, ask_routes, parse_routes, save,
+    BarrierKind, DIR, Failure, FailureKind, Fault, FaultKind, Look, Report, Route, Shown, Tried,
+    Usability, Visit, ask_again, ask_routes, parse_routes, save,
 };
 
 /// So viele Wünsche werden zusätzlich zu den Funktionen vorgeführt.
@@ -22,13 +22,20 @@ const MAX_WISHES: usize = 8;
 /// Name des Arbeitsschritts für die laufende Anzeige.
 const TOOL: &str = "browser";
 
+/// Was die Vorführung ergab.
+pub(super) struct Shows {
+    pub report: Report,
+    pub problems: Vec<Problem>,
+    pub barriers: Vec<FailedCheck>,
+}
+
 impl<R: DirRunner + Clone> Workshop<'_, R> {
     /// Führt das Produkt vor. `None`, wenn hier kein Probelauf vorgesehen ist.
     pub(super) fn demonstrate(
         &mut self,
         journey: &Journey,
         commit: &str,
-    ) -> Result<Option<(Report, Vec<Problem>)>, Trouble> {
+    ) -> Result<Option<Shows>, Trouble> {
         if self.supplies.show.is_none() {
             return Ok(None);
         }
@@ -54,6 +61,7 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
         let routes: Vec<Route> = shown.iter().filter_map(|s| s.route.clone()).collect();
         let first = self.watch(journey, &routes)?;
         let mut faults = first.faults;
+        let mut usability = first.usability;
         enter(&mut shown, first.tried);
         // Ohne neuen Code gibt es keine neuen Klickwege. Sonst kostete jede
         // tägliche Pflege Tokens für dieselbe Antwort. Ohne Stand hat der Mensch
@@ -70,6 +78,9 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
                 let second = self.watch(journey, &asked)?;
                 enter(&mut shown, second.tried);
                 merge(&mut faults, second.faults);
+                if let Some(more) = second.usability {
+                    usability.get_or_insert_default().merge(more);
+                }
             }
         }
         for entry in &mut shown {
@@ -102,11 +113,65 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             faults,
             pictures: first.pictures,
             features: shown,
+            usability,
         };
         if let Err(err) = save(&journey.project, &report) {
             crate::diagnostics::fault("Probelauf nicht abgelegt", err);
         }
-        Ok(Some((report, problems)))
+        let barriers = report
+            .usability
+            .as_ref()
+            .map(|u| barrier_checks(u, &journey.language))
+            .unwrap_or_default();
+        Ok(Some(Shows {
+            report,
+            problems,
+            barriers,
+        }))
+    }
+
+    /// Prüft eine Nachbesserung an der Bedienbarkeit, bevor sie in den
+    /// Hauptstand kommt: Jede Funktion klappt noch, und es ist besser als vorher.
+    pub(super) fn still_works(&mut self, journey: &Journey) -> Result<(), Trouble> {
+        let Some(before) = &journey.trial else {
+            return Ok(());
+        };
+        let routes: Vec<Route> = before
+            .features
+            .iter()
+            .filter(|s| s.failure.is_none())
+            .filter_map(|s| s.route.clone())
+            .collect();
+        let after = self.watch(journey, &routes)?;
+        let broken: Vec<String> = after
+            .tried
+            .iter()
+            .filter_map(|t| {
+                let failure = t.failure.as_ref()?;
+                let detail = clean(Source::Page, &failure.detail).text;
+                Some(format!("„{}“ stopped working. {detail}", t.route.feature))
+            })
+            .chain(
+                after
+                    .faults
+                    .iter()
+                    .filter(|f| before.faults.iter().all(|b| b.kind != f.kind))
+                    .map(|f| clean(Source::Page, &f.detail).text),
+            )
+            .collect();
+        if !broken.is_empty() {
+            return Err(Trouble::Failed(broken.join("\n")));
+        }
+        let places = |u: &Option<Usability>| u.as_ref().map(Usability::places);
+        match (places(&before.usability), places(&after.usability)) {
+            (Some(old), Some(new)) if new < old => Ok(()),
+            (_, None) => Err(Trouble::Failed(
+                "The browser could not measure the page afterwards.".into(),
+            )),
+            _ => Err(Trouble::Failed(
+                "The measurement afterwards found just as many barriers.".into(),
+            )),
+        }
     }
 
     fn watch(&mut self, journey: &Journey, routes: &[Route]) -> Result<Visit, Trouble> {
@@ -260,6 +325,58 @@ fn problem(name: String, excerpt: String, blocking: bool) -> Problem {
         },
         blocking,
     }
+}
+
+/// Je Art der Hürde ein Befund, damit bekannte Lücken einzeln bekannt bleiben.
+fn barrier_checks(usability: &Usability, language: &str) -> Vec<FailedCheck> {
+    let mut kinds: Vec<BarrierKind> = usability.barriers.iter().map(|b| b.kind).collect();
+    kinds.sort_unstable();
+    kinds.dedup();
+    kinds
+        .into_iter()
+        .map(|kind| {
+            let parts: Vec<String> = usability
+                .barriers
+                .iter()
+                .filter(|b| b.kind == kind)
+                .map(|b| b.brief())
+                .collect();
+            problem(barrier_name(kind, language).into(), parts.join("\n"), false).check
+        })
+        .collect()
+}
+
+fn barrier_name(kind: BarrierKind, language: &str) -> &'static str {
+    let (de, en) = match kind {
+        BarrierKind::Contrast => ("Schrift ist schwer zu lesen", "Text is hard to read"),
+        BarrierKind::Names => (
+            "Knöpfe oder Felder ohne Namen",
+            "Buttons or fields without a name",
+        ),
+        BarrierKind::Pictures => ("Bilder ohne Beschreibung", "Pictures without a description"),
+        BarrierKind::Keyboard => (
+            "Nicht alles geht ohne Maus",
+            "Not everything works without a mouse",
+        ),
+        BarrierKind::Focus => (
+            "Ohne Maus sieht man nicht, wo man ist",
+            "Without a mouse you cannot see where you are",
+        ),
+        BarrierKind::Touch => (
+            "Knöpfe sind zu klein für Finger",
+            "Buttons are too small for fingers",
+        ),
+        BarrierKind::Zoom => ("Vergrößern ist gesperrt", "Zooming is blocked"),
+        BarrierKind::Language => (
+            "Sprache oder Titel der Seite fehlt",
+            "The page has no language or title",
+        ),
+        BarrierKind::Structure => (
+            "Vorleseprogramme verstehen Teile falsch",
+            "Screen readers misunderstand parts",
+        ),
+    };
+    if language == "en" { en } else { de }
 }
 
 fn fault_problem(fault: &Fault, language: &str) -> Problem {

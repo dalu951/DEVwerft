@@ -26,7 +26,8 @@ use devwerft_core::journey::{
 use devwerft_core::project::{Block, add_block};
 use devwerft_core::roadmap::{TaskStatus, store};
 use devwerft_core::trial::{
-    Failure, FailureKind, Fault, FaultKind, Look, Route, Step, Tried, Unseen, Visit,
+    Barrier, BarrierKind, Failure, FailureKind, Fault, FaultKind, Look, Place, Route, Step, Tried,
+    Unseen, Usability, Visit,
 };
 use registry::Registry;
 
@@ -161,6 +162,9 @@ impl Agent for Worker {
             Phase::Implement if p.contains("CI pipeline") => {
                 // Bei Funden aus dem Browser gibt es die Datei nicht.
                 let _ = fs::remove_file(self.root.join("kaputt"));
+            }
+            Phase::Implement if p.contains("where people get stuck") => {
+                fs::write(self.root.join("lesbar.css"), "p{color:#222}").unwrap();
             }
             Phase::Implement => {
                 if let Some(choice) = self.redesign.borrow_mut().take() {
@@ -859,4 +863,101 @@ fn ohne_browser_wird_es_fertig_aber_offen_gesagt() {
     assert_eq!(site.journey.stage, Stage::Live);
     let trial = site.journey.trial.unwrap();
     assert_eq!(trial.unseen, Some(Unseen::NoBrowser));
+}
+
+/// Ein Besuch, bei dem Zählen klappt und so viele Texte schlecht lesbar sind.
+fn pale(places: usize, failure: Option<FailureKind>) -> Visit {
+    let barrier = Barrier {
+        kind: BarrierKind::Contrast,
+        rule: "color-contrast".into(),
+        help: "Elements must have enough contrast".into(),
+        places: (0..places)
+            .map(|i| Place {
+                selector: format!("#p{i}"),
+                detail: "1.9:1".into(),
+                ..Place::default()
+            })
+            .collect(),
+    };
+    Visit {
+        usability: Some(Usability {
+            barriers: (places > 0).then_some(barrier).into_iter().collect(),
+            ..Usability::default()
+        }),
+        ..saw(vec![tried(steps("1"), failure)])
+    }
+}
+
+fn smoothings(site: &Site) -> Vec<String> {
+    let prompts = site.worker.prompts.borrow();
+    let wanted = prompts
+        .iter()
+        .filter(|p| p.contains("where people get stuck"));
+    wanted.cloned().collect()
+}
+
+/// Fertig, mit bekanntem Klickweg, vor einem neuen Durchgang.
+fn site_with_route(visits: Vec<Visit>) -> Site {
+    let mut site = checked_site();
+    let mut report = devwerft_core::trial::Report::default();
+    report.features.push(devwerft_core::trial::Shown {
+        feature: "Zählen".into(),
+        route: Some(steps("1")),
+        ..Default::default()
+    });
+    report.commit = git(site.root(), &["rev-parse", "HEAD"]);
+    site.journey.trial = Some(report);
+    site.journey.stage = Stage::Check;
+    site.journey.status = Status::Working;
+    site.visits = RefCell::new(visits.into());
+    *site.worker.routes.borrow_mut() = ROUTE.into();
+    site
+}
+
+#[test]
+fn bessert_die_bedienbarkeit_nach_ohne_eine_funktion_zu_brechen() {
+    // Prüfen, nachbessern und dabei nachsehen, noch einmal prüfen.
+    let mut site = site_with_route(vec![pale(2, None), pale(0, None), pale(0, None)]);
+    site.drive(20);
+    assert_eq!(site.journey.stage, Stage::Live);
+    let prompts = smoothings(&site);
+    assert_eq!(prompts.len(), 1);
+    for part in ["Schrift ist schwer zu lesen", "`#p1`", "in German"] {
+        assert!(prompts[0].contains(part), "{part}: {}", prompts[0]);
+    }
+    assert!(site.root().join("lesbar.css").is_file());
+    assert_eq!(
+        git(site.root(), &["log", "-1", "--format=%s"]),
+        "fix: Bedienbarkeit verbessern"
+    );
+    assert_eq!(site.looked.borrow()[1], [steps("1")]);
+    assert_eq!(site.journey.trial.unwrap().usability.unwrap().places(), 0);
+}
+
+#[test]
+fn verwirft_nachbesserungen_die_etwas_kaputt_machen_oder_nichts_bringen() {
+    let mut site = site_with_route(vec![
+        pale(2, None),
+        pale(0, Some(FailureKind::NotFound)),
+        pale(2, None),
+        pale(2, None),
+        pale(2, None),
+    ]);
+    let before = git(site.root(), &["rev-parse", "HEAD"]);
+    site.drive(20);
+    let prompts = smoothings(&site);
+    assert_eq!(prompts.len(), 2);
+    assert!(
+        prompts[1].contains("„Zählen“ stopped working"),
+        "{}",
+        prompts[1]
+    );
+    assert!(!site.root().join("lesbar.css").exists());
+    assert_eq!(git(site.root(), &["rev-parse", "HEAD"]), before);
+    assert_eq!(
+        (site.journey.stage, &site.journey.status),
+        (Stage::Live, &Status::Idle)
+    );
+    assert_eq!(site.journey.known, ["Schrift ist schwer zu lesen"]);
+    assert_eq!(site.journey.trial.unwrap().usability.unwrap().places(), 2);
 }
