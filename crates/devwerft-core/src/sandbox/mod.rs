@@ -27,4 +27,5 @@ pub use detect::{Level, detect};
 pub use finish::{Finished, Stopped, finish};
 pub use launch::{Job, Sandbox, command, configure, replaces_own_sandbox};
 pub use policy::{Access, Policy, PolicyInput};
+pub(crate) use policy::{is_broad, project_of};
 pub use settings::{ExtraFolder, ProjectSandbox, SandboxError, SandboxStore};

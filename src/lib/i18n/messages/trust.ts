@@ -1,0 +1,73 @@
+import { defineMessages } from "../core";
+
+// Vertrauensprüfung: was ein Projekt mitbringt und von selbst laufen könnte.
+export default defineMessages({
+  de: {
+    "trust.title": "Vertraust du diesem Projekt?",
+    "trust.titleChanged": "Im Projekt hat sich etwas geändert",
+    "trust.intro":
+      "Dieses Projekt bringt Dateien mit, die Agenten von selbst laden oder ausführen. Bei fremden Projekten kann darin Schädliches stecken. Gib sie nur frei, wenn du weißt, woher das Projekt kommt.",
+    "trust.introChanged":
+      "Seit deiner letzten Freigabe gibt es Neues, das Agenten von selbst laden oder ausführen, zum Beispiel durch einen Pull. Kommt dir etwas unbekannt vor, gib es nicht frei.",
+    "trust.new": "Neu",
+    "trust.changed": "Geändert",
+    "trust.runs": "Startet oder verbindet:",
+    "trust.hidden": "Enthält Zeichen, die man beim Lesen nicht sieht. Das ist ungewöhnlich.",
+    "trust.showText": "Inhalt ansehen",
+    "trust.showDiff": "Änderung ansehen",
+    "trust.noText": "Der Inhalt lässt sich nicht als Text zeigen.",
+    "trust.moved": "Die Datei hat sich gerade geändert. Schließe das Fenster und sieh sie dir neu an.",
+    "trust.guides": { one: "{count} Anleitung für Agenten", other: "{count} Anleitungen für Agenten" },
+    "trust.kind.settings": "Einstellungen eines Agenten",
+    "trust.kind.hook": "Läuft automatisch, während der Agent arbeitet",
+    "trust.kind.server": "Zusätzliche Werkzeuge (MCP-Server)",
+    "trust.kind.plugin": "Erweiterung des Agenten",
+    "trust.kind.script": "Skript, das eine Einstellung startet",
+    "trust.kind.skill": "Anleitung (Skill)",
+    "trust.kind.command": "Anleitung (eigener Befehl oder Unteragent)",
+    "trust.kind.editor": "Kann beim Öffnen in VS Code starten",
+    "trust.ignoresFreedom": "Hält sich nicht an „Nur lesen“ oder „Vorsichtig“.",
+    "trust.approve": "Freigeben",
+    "trust.decline": "Nicht freigeben",
+    "trust.declined": "Nicht gestartet: Du hast die Dateien im Projekt nicht freigegeben.",
+    "trust.hint": {
+      one: "Agenten warten: {count} Datei könnte von selbst laufen und ist noch nicht freigegeben.",
+      other: "Agenten warten: {count} Dateien könnten von selbst laufen und sind noch nicht freigegeben.",
+    },
+    "trust.look": "Ansehen",
+  },
+  en: {
+    "trust.title": "Do you trust this project?",
+    "trust.titleChanged": "Something changed in this project",
+    "trust.intro":
+      "This project comes with files that agents load or run on their own. In projects from others they can contain something harmful. Only approve them if you know where the project comes from.",
+    "trust.introChanged":
+      "Since your last approval there is something new that agents load or run on their own, for example from a pull. If anything looks unfamiliar, do not approve it.",
+    "trust.new": "New",
+    "trust.changed": "Changed",
+    "trust.runs": "Starts or connects to:",
+    "trust.hidden": "Contains characters you cannot see when reading. That is unusual.",
+    "trust.showText": "View content",
+    "trust.showDiff": "View change",
+    "trust.noText": "The content cannot be shown as text.",
+    "trust.moved": "The file has just changed. Close this window and look at it again.",
+    "trust.guides": { one: "{count} guide for agents", other: "{count} guides for agents" },
+    "trust.kind.settings": "Settings of an agent",
+    "trust.kind.hook": "Runs automatically while the agent works",
+    "trust.kind.server": "Additional tools (MCP servers)",
+    "trust.kind.plugin": "Extension of the agent",
+    "trust.kind.script": "Script started by a setting",
+    "trust.kind.skill": "Guide (skill)",
+    "trust.kind.command": "Guide (custom command or subagent)",
+    "trust.kind.editor": "Can start when opened in VS Code",
+    "trust.ignoresFreedom": "Does not respect “Read only” or “Careful”.",
+    "trust.approve": "Approve",
+    "trust.decline": "Do not approve",
+    "trust.declined": "Not started: you did not approve the files in the project.",
+    "trust.hint": {
+      one: "Agents are waiting: {count} file could run on its own and is not approved yet.",
+      other: "Agents are waiting: {count} files could run on their own and are not approved yet.",
+    },
+    "trust.look": "View",
+  },
+});

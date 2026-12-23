@@ -385,6 +385,10 @@ fn check(app: &AppHandle, watch: &CiWatch, path: &str, manual: Option<BudgetRule
                 report.hold = Some(reason);
                 return watch.store(app, report);
             }
+            if let Err(blocked) = devwerft_core::trust::check(&root) {
+                report.hold = Some(blocked.to_string());
+                return watch.store(app, report);
+            }
             let failures = report.failures.clone();
             let branch = branch.unwrap_or_default();
             watch.with_ledger(app, |l| l.record(path, &branch, &sha));

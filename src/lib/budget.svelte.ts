@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { formatCost, formatTokens } from "#lib/history";
 import { t } from "#lib/i18n/index.svelte";
+import { ensureTrusted } from "#lib/trust.svelte";
 
 // Bremse vor jedem Agentenstart (ADR-0049). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/history/meter.rs.
@@ -53,15 +54,17 @@ class Question {
 export const budgetQuestion = new Question();
 
 /**
- * Startet einen Agenten auf Wunsch des Menschen. Ist das Budget aufgebraucht,
- * fragt die App erst nach; `start` erfährt, ob er zugestimmt hat. Die
- * Zustimmung gilt nur für diesen Start. Das Backend prüft selbst noch einmal,
+ * Startet einen Agenten auf Wunsch des Menschen. Neues im Projekt, das von
+ * selbst laufen könnte, muss er vorher freigeben (ADR-0051). Ist das Budget
+ * aufgebraucht, fragt die App erst nach; `start` erfährt, ob er zugestimmt hat.
+ * Die Zustimmung gilt nur für diesen Start. Das Backend prüft selbst noch einmal,
  * eine gescheiterte Vorabfrage darf den Start deshalb nicht verhindern.
  */
 export async function withBudget<T>(
   project: string | null,
   start: (overBudget: boolean) => Promise<T>,
 ): Promise<T> {
+  await ensureTrusted(project);
   const block = await checkBudget(project).catch(() => null);
   if (!block) return start(false);
   if (!(await budgetQuestion.ask(block))) throw t("budget.declined");

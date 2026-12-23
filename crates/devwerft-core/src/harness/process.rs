@@ -74,6 +74,9 @@ impl SessionProcess {
     where
         F: FnMut(SessionEvent) + Send + 'static,
     {
+        // Vor allem anderen: Schon das Abfragen der Einstellungen lädt bei
+        // OpenCode die Plugins des Projekts (ADR-0051).
+        crate::trust::check(&command.workdir).map_err(std::io::Error::other)?;
         let program = resolve_program(command.program);
         let mut policies = None;
         let (args, env) = match command.harness {

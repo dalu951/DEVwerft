@@ -20,6 +20,7 @@ use devwerft_core::ideas::{
 };
 use devwerft_core::project::belongs_to;
 use devwerft_core::roadmap::{apply_agent_changes, ripple_brief};
+use devwerft_core::trust;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
@@ -284,6 +285,7 @@ fn watch_once(app: &AppHandle, seen: &mut HashMap<String, (&'static str, PathBuf
         if let Some(trigger) = trigger
             && due(&settings, &book, trigger, stamp)
             && within_budget(app, path).is_ok()
+            && trust::check(path).is_ok()
         {
             start_search(app, path.clone(), trigger, BudgetRule::Strict);
         }

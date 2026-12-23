@@ -167,6 +167,23 @@ pub fn clean_diff(text: &str) -> Cleaned {
     limited(out.join("\n"), hidden)
 }
 
+/// Ob ein Text Zeichen enthält, die man beim Lesen nicht sieht.
+pub(crate) fn has_invisible(text: &str) -> bool {
+    let mut hidden = Vec::new();
+    strip_characters(Source::Commits, text, "", &mut hidden);
+    !hidden.is_empty()
+}
+
+/// Text zum Ansehen: Unsichtbare Zeichen sind sichtbar markiert.
+pub(crate) fn reveal(text: &str) -> String {
+    strip_characters(
+        Source::Commits,
+        text,
+        "[unsichtbare Zeichen]",
+        &mut Vec::new(),
+    )
+}
+
 /// Kennzeichnet schon bereinigten Text als fremd. Der Auftrag braucht dazu
 /// [`NOTICE`].
 pub fn fence(source: Source, text: &str) -> String {
