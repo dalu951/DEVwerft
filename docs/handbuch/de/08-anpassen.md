@@ -29,6 +29,7 @@ Die Prüfung schickt festen Beispieltext an deinen Server und stellt fest, ob Ag
 - **Kontext:** Wie viel Text das Modell wirklich auf einmal liest. Viele Server kürzen zu lange Texte, ohne es zu melden. Empfohlen sind mindestens 64.000 Tokens, unter 32.000 kommen Agenten kaum zurecht.
 - **Werkzeuge:** Ob das Modell Werkzeuge mehrmals hintereinander richtig aufruft.
 - **Antwort in Teilen und Tempo:** Ob der Server laufend antwortet und wie schnell.
+- **Bilder:** Ob das Modell Bilder versteht. Ein reines Textmodell ist trotzdem brauchbar, nur Bildschirmfotos kann es nicht ansehen.
 
 Klappt etwas nicht, steht der nächste Schritt daneben, bei Ollama zum Beispiel die passende Einstellung. Reicht der Kontext, stellt DEVwerft ihn zusammen mit dem Zeitlimit für jeden Agenten passend ein. Änderst du Adresse oder Modell, prüfe erneut. Dasselbe gilt, wenn du am Server etwas umstellst.
 

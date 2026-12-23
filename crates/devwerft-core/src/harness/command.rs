@@ -3,11 +3,14 @@
 
 use std::path::PathBuf;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::opencode;
 use super::stream::StreamFormat;
+use crate::attachments::{Attached, Kind, read_image};
 use crate::models::HarnessEnv;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -155,6 +158,10 @@ pub struct SessionRequest {
     /// (ADR-0026). Wirkt nur bei Harnesses mit [`HarnessKind::live_questions`].
     #[serde(default)]
     pub ask: bool,
+    /// Bilder und Dateien (ADR-0065). Die Pfade setzt nur die App, nie die
+    /// Oberfläche.
+    #[serde(skip)]
+    pub attachments: Attached,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -172,6 +179,8 @@ pub struct HarnessCommand {
     pub stdin: Option<String>,
     /// Nur lesen: Die Abschottung sperrt dann auch das Projekt (ADR-0043).
     pub read_only: bool,
+    /// Ordner mit Anhängen, die dieser Lauf lesen darf.
+    pub reads: Vec<PathBuf>,
 }
 
 /// Die ECC-Arbeitsweise, die jede Sitzung im Hintergrund mitbekommt. Die
@@ -193,6 +202,8 @@ pub enum CommandError {
     EmptyTask,
     #[error("Der Projektordner existiert nicht: {0}")]
     MissingWorkdir(String),
+    #[error("Dieser Anhang lässt sich nicht lesen: {0}")]
+    MissingAttachment(String),
     #[error("Ungültige Sitzungs-ID: {0}")]
     InvalidResume(String),
     #[error(
@@ -236,8 +247,17 @@ pub fn build_command_with(
     let mut env = backend.clone();
     env.args.clear();
     let live = req.ask && req.harness.live_questions();
+    let task = &*req.attachments.describe(task);
+    // Bilder nimmt Claude Code nur auf diesem Weg gleich mit dem Auftrag an.
+    let images = match req.harness {
+        HarnessKind::Claude => image_blocks(&req.attachments)?,
+        _ => Vec::new(),
+    };
+    let stdin = (live || !images.is_empty()).then(|| message_with(images, task));
     let args = match req.harness {
-        HarnessKind::Claude | HarnessKind::Qwen => claude_like_args(req, task, backend, live),
+        HarnessKind::Claude | HarnessKind::Qwen => {
+            claude_like_args(req, task, backend, live, stdin.is_some())
+        }
         HarnessKind::Codex => codex_args(req, task, backend),
         HarnessKind::Kimi => kimi_args(req, task, backend, &mut env),
         HarnessKind::OpenCode => opencode::args(req, task, backend, &mut env),
@@ -250,34 +270,74 @@ pub fn build_command_with(
         args,
         workdir: req.workdir.clone(),
         env,
-        stdin: live.then(|| user_message(task)),
+        stdin,
         read_only: req.autonomy == Autonomy::ReadOnly,
+        reads: req
+            .attachments
+            .dir()
+            .map(PathBuf::from)
+            .into_iter()
+            .collect(),
     })
 }
 
 /// Eine Nachricht des Nutzers im Stream-JSON-Format von Claude Code.
 pub fn user_message(text: &str) -> String {
+    message_with(Vec::new(), text)
+}
+
+/// Wie [`user_message`], mit Bildern vor dem Text.
+fn message_with(mut blocks: Vec<Value>, text: &str) -> String {
+    let content = if blocks.is_empty() {
+        json!(text)
+    } else {
+        blocks.push(json!({ "type": "text", "text": text }));
+        json!(blocks)
+    };
     json!({
         "type": "user",
-        "message": { "role": "user", "content": text },
+        "message": { "role": "user", "content": content },
     })
     .to_string()
 }
 
+/// Bilder als Inhaltsblöcke. Zu große verkleinert Claude Code selbst.
+fn image_blocks(attached: &Attached) -> Result<Vec<Value>, CommandError> {
+    attached
+        .fresh(|kind| kind == Kind::Image)
+        .filter_map(|path| match read_image(path) {
+            Ok(image) => image.map(|(mime, bytes)| {
+                Ok(json!({
+                    "type": "image",
+                    "source": {
+                        "type": "base64",
+                        "media_type": mime,
+                        "data": BASE64.encode(bytes),
+                    },
+                }))
+            }),
+            Err(_) => Some(Err(CommandError::MissingAttachment(
+                path.display().to_string(),
+            ))),
+        })
+        .collect()
+}
+
 /// Claude Code und Qwen Code: `-p <aufgabe>` steht vorne, der Wert direkt
 /// nach `-p` wird immer als Aufgabe gelesen, auch wenn er mit `--` beginnt.
-/// Mit `live` kommt die Aufgabe über stdin, und Freigaben gehen über das
-/// Steuerprotokoll an Devwerft (`--permission-prompt-tool stdio`).
+/// Mit `stdin` kommt die Aufgabe über stdin. Mit `live` gehen außerdem
+/// Freigaben über das Steuerprotokoll an Devwerft (`--permission-prompt-tool stdio`).
 fn claude_like_args(
     req: &SessionRequest,
     task: &str,
     backend: &HarnessEnv,
     live: bool,
+    stdin: bool,
 ) -> Vec<String> {
-    let mut args: Vec<String> = if live {
+    let mut args: Vec<String> = if stdin {
         vec!["-p".into(), "--input-format".into(), "stream-json".into()]
     } else {
-        vec!["-p".into(), task.to_string()]
+        vec!["-p".into(), with_mentions(req, task)]
     };
     args.extend(["--output-format".into(), "stream-json".into()]);
     if req.harness == HarnessKind::Claude {
@@ -309,6 +369,7 @@ fn claude_like_args(
         ]);
     }
     args.extend(backend.args.iter().cloned());
+    args.extend(folder("--add-dir", req));
     args.extend(["--append-system-prompt".into(), WORKFLOW_PROMPT.into()]);
     if let Some(id) = &req.resume {
         args.extend(["--resume".into(), id.clone()]);
@@ -342,6 +403,9 @@ fn codex_args(req: &SessionRequest, task: &str, backend: &HarnessEnv) -> Vec<Str
     args.extend(backend.args.iter().cloned());
     if let Some(id) = &req.resume {
         args.extend(["resume".into(), id.clone()]);
+    }
+    for image in req.attachments.fresh(|kind| kind == Kind::Image) {
+        args.extend(["--image".into(), image.display().to_string()]);
     }
     args.extend(["--".into(), task.to_string()]);
     args
@@ -381,6 +445,7 @@ fn kimi_args(
     if let Some(id) = &req.resume {
         args.push(format!("--session={id}"));
     }
+    args.extend(folder("--add-dir", req));
     args
 }
 
@@ -411,7 +476,46 @@ fn gemini_args(
     if let Some(id) = &req.resume {
         args.extend(["--resume".into(), id.clone()]);
     }
+    args.extend(folder("--include-directories", req));
     args
+}
+
+/// Gibt dem Agenten den Ordner mit den Anhängen frei. Sonst lehnt er schon das
+/// Lesen außerhalb des Projekts ab.
+fn folder(option: &str, req: &SessionRequest) -> Vec<String> {
+    match req.attachments.dir() {
+        Some(dir) => vec![option.into(), dir.display().to_string()],
+        None => Vec::new(),
+    }
+}
+
+/// Qwen Code schickt Dateien gleich mit, die als `@pfad` im Auftrag stehen.
+/// Unter Windows kennt es keine Schreibweise für Leerzeichen; dort bleibt es
+/// dann beim Pfad, den der Agent selbst öffnet.
+fn with_mentions(req: &SessionRequest, task: &str) -> String {
+    let mut text = task.to_string();
+    if req.harness != HarnessKind::Qwen {
+        return text;
+    }
+    for path in req
+        .attachments
+        .fresh(|kind| matches!(kind, Kind::Image | Kind::Pdf))
+    {
+        let path = path.display().to_string();
+        let special = |c: char| c.is_whitespace() || " ()[]{};|*?$`'\"#&<>!~,".contains(c);
+        if !cfg!(windows) {
+            text.push_str("\n@");
+            for c in path.chars() {
+                if special(c) || c == '\\' {
+                    text.push('\\');
+                }
+                text.push(c);
+            }
+        } else if !path.contains(special) {
+            text.push_str(&format!("\n@{path}"));
+        }
+    }
+    text
 }
 
 /// Harnesses ohne eigene Systemanweisung bekommen die Arbeitsweise vor die

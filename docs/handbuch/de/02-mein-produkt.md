@@ -19,6 +19,8 @@ Dieser Bereich ist für alle, die etwas haben möchten und nicht programmieren w
 - **Was** soll man damit tun können? Zwei oder drei Dinge reichen für den Anfang.
 - **Was** ist dir besonders wichtig? Zum Beispiel: muss auf dem Handy gut aussehen.
 
+Eine Skizze oder ein Bildschirmfoto hilft auch: einfach einfügen, hineinziehen oder auf „Datei anhängen“ klicken. Mehr dazu unter [Mit Agenten arbeiten](04-agenten.md).
+
 ## Während gebaut wird
 
 - **Der Rechner muss an sein** und DEVwerft muss laufen. Das Fenster darf zu sein.

@@ -3,6 +3,8 @@
 
 use std::time::{Duration, Instant};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use serde_json::{Value, json};
 
 use super::client::TalkError;
@@ -25,6 +27,11 @@ pub struct Call {
 
 pub enum Message {
     User(String),
+    /// Ein PNG und die Frage dazu.
+    Picture {
+        png: &'static [u8],
+        question: &'static str,
+    },
     Assistant {
         text: String,
         calls: Vec<Call>,
@@ -100,6 +107,21 @@ fn tool(api: ApiKind, tool: &Tool) -> Value {
 fn message(api: ApiKind, message: &Message) -> Vec<Value> {
     match (api, message) {
         (_, Message::User(text)) => vec![json!({ "role": "user", "content": text })],
+        (_, Message::Picture { png, question }) => {
+            let data = BASE64.encode(png);
+            let image = match api {
+                ApiKind::OpenAi => json!({
+                    "type": "image_url",
+                    "image_url": { "url": format!("data:image/png;base64,{data}") },
+                }),
+                ApiKind::Anthropic => json!({
+                    "type": "image",
+                    "source": { "type": "base64", "media_type": "image/png", "data": data },
+                }),
+            };
+            let text = json!({ "type": "text", "text": question });
+            vec![json!({ "role": "user", "content": [image, text] })]
+        }
         (ApiKind::OpenAi, Message::Assistant { text, calls }) => {
             let calls: Vec<_> = calls
                 .iter()

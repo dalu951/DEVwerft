@@ -21,6 +21,14 @@ pub enum Tools {
     GivesUp,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Images {
+    Seen,
+    /// Der Server lässt das Bild still weg.
+    Dropped,
+    Rejected,
+}
+
 #[derive(Clone, Debug)]
 pub struct Behavior {
     /// Kontext in Tokens, ein Wort zählt als eines.
@@ -29,6 +37,7 @@ pub struct Behavior {
     pub reject: bool,
     pub stream: bool,
     pub tools: Tools,
+    pub images: Images,
     /// Pause vor jeder Antwort.
     pub delay: Duration,
     /// Auskunft des Servers, Pfad und Antwort.
@@ -42,6 +51,7 @@ impl Default for Behavior {
             reject: false,
             stream: true,
             tools: Tools::Good,
+            images: Images::Seen,
             delay: Duration::ZERO,
             facts: None,
         }
@@ -154,6 +164,14 @@ fn answer(behavior: &Behavior, request: &Value) -> (u16, Answer) {
     };
     if behavior.reject && words.len() + output > behavior.context {
         return (400, result);
+    }
+    if messages[0]["content"].is_array() {
+        match behavior.images {
+            Images::Seen => result.text = "The number is 4 7 2 9.".into(),
+            Images::Dropped => result.text = "none".into(),
+            Images::Rejected => return (500, result),
+        }
+        return (200, result);
     }
     // Wie Ollama: Der Anfang fällt weg, eine Fehlermeldung gibt es nicht.
     let kept = &words[words.len().saturating_sub(behavior.context)..];

@@ -19,6 +19,8 @@ This area is for everyone who wants to have something and does not want to progr
 - **What** should people be able to do with it? Two or three things are enough to begin with.
 - **What** matters most to you? For example: it has to look good on a phone.
 
+A sketch or a screenshot helps too: just paste it, drag it in or click “Attach file”. More about this under [Working with agents](04-agenten.md).
+
 ## While it is being built
 
 - **Your computer has to be on** and DEVwerft has to be running. The window may be closed.

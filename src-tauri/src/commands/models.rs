@@ -6,11 +6,12 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use devwerft_core::diagnostics;
 use devwerft_core::forge::UreqClient;
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::models::{
     ApiKind, CheckEvent, HarnessEnv, ModelCheck, ModelError, ModelProfile, ModelSettings,
-    ModelStore, NewProfile, ProbeResult, Usage, check, keyless, probe, usage,
+    ModelStore, NewProfile, ProbeResult, Usage, check, keyless, probe, sees_images, usage,
 };
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
@@ -102,6 +103,63 @@ pub struct ModelChecks {
     running: Mutex<Option<(String, Arc<AtomicBool>)>>,
 }
 
+impl ModelChecks {
+    /// Reserviert die Probe für `id` und lässt sie ohne die Oberfläche laufen.
+    async fn run<T: Send + 'static>(
+        &self,
+        file: PathBuf,
+        id: String,
+        work: impl FnOnce(
+            &ModelStore<'_, Keyring>,
+            &ModelProfile,
+            &str,
+            &Arc<AtomicBool>,
+        ) -> Result<T, ModelError>
+        + Send
+        + 'static,
+    ) -> Result<T, String> {
+        let stop = Arc::new(AtomicBool::new(false));
+        {
+            let mut running = self.running.lock().map_err(|e| e.to_string())?;
+            if running.is_some() {
+                return Err("Es wird schon ein Modell geprüft.".into());
+            }
+            *running = Some((id.clone(), Arc::clone(&stop)));
+        }
+        let result = blocking(move || {
+            let store = ModelStore::new(&file, &Keyring);
+            let profile = store.profile(&id)?;
+            let key = store.key(&profile)?;
+            work(&store, &profile, &key, &stop)
+        })
+        .await;
+        if let Ok(mut running) = self.running.lock() {
+            *running = None;
+        }
+        result
+    }
+}
+
+/// Fragt mit einem festen Beispielbild nach und hält die Antwort am Profil fest.
+fn look(
+    store: &ModelStore<'_, Keyring>,
+    profile: &ModelProfile,
+    key: &str,
+    stop: &Arc<AtomicBool>,
+) -> Result<Option<bool>, ModelError> {
+    let seen = sees_images(
+        profile.api,
+        &profile.base_url,
+        key,
+        &profile.model,
+        Arc::clone(stop),
+    )?;
+    if let Some(seen) = seen {
+        store.save_images(profile, seen)?;
+    }
+    Ok(seen)
+}
+
 /// Prüft ein gespeichertes Modell mit festem Beispieltext (ADR-0057) und hält
 /// das Ergebnis am Profil fest.
 #[tauri::command]
@@ -111,38 +169,39 @@ pub async fn models_check(
     on_event: Channel<CheckEvent>,
     checks: State<'_, ModelChecks>,
 ) -> Result<ModelCheck, String> {
-    let file = models_file(&app)?;
-    let stop = Arc::new(AtomicBool::new(false));
-    {
-        let mut running = checks.running.lock().map_err(|e| e.to_string())?;
-        if running.is_some() {
-            return Err("Es wird schon ein Modell geprüft.".into());
-        }
-        *running = Some((id.clone(), Arc::clone(&stop)));
-    }
-    let result = blocking(move || {
-        let store = ModelStore::new(&file, &Keyring);
-        let profile = store.profile(&id)?;
-        let key = store.key(&profile)?;
-        let result = check(
-            &UreqClient::default(),
-            profile.api,
-            &profile.base_url,
-            &key,
-            &profile.model,
-            stop,
-            &mut |event| {
-                let _ = on_event.send(event);
-            },
-        )?;
-        store.save_check(&profile, result.clone())?;
-        Ok::<_, ModelError>(result)
-    })
-    .await;
-    if let Ok(mut running) = checks.running.lock() {
-        *running = None;
-    }
-    result
+    checks
+        .run(models_file(&app)?, id, move |store, profile, key, stop| {
+            let result = check(
+                &UreqClient::default(),
+                profile.api,
+                &profile.base_url,
+                key,
+                &profile.model,
+                Arc::clone(stop),
+                &mut |event| {
+                    let _ = on_event.send(event);
+                },
+            )?;
+            store.save_check(profile, result.clone())?;
+            // Bilder sind eine Zugabe: Das Ergebnis steht schon.
+            if let Err(err) = look(store, profile, key, stop)
+                && err != ModelError::Stopped
+            {
+                diagnostics::fault("Bilder nicht geprüft", err);
+            }
+            Ok(result)
+        })
+        .await
+}
+
+/// Prüft nur, ob das Modell Bilder versteht (ADR-0065). Dauert meist Sekunden.
+#[tauri::command]
+pub async fn models_check_images(
+    app: AppHandle,
+    id: String,
+    checks: State<'_, ModelChecks>,
+) -> Result<Option<bool>, String> {
+    checks.run(models_file(&app)?, id, look).await
 }
 
 /// Profil, das gerade geprüft wird.

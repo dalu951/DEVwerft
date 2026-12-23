@@ -1,25 +1,31 @@
 <script lang="ts">
   // Der einzige geplante Halt: Stimmt das Bild? Alles ist vorausgewählt, ein
   // Klick genügt.
+  import { AttachmentDraft, type Selection } from "#lib/attachments.svelte";
+  import Attachments from "#lib/components/Attachments.svelte";
+  import type { HarnessKind } from "#lib/harness";
   import { t } from "#lib/i18n/index.svelte";
   import type { ProductPicture } from "#lib/journey";
 
   let {
     picture,
     busy,
+    harness,
     onConfirm,
     onRevise,
   }: {
     picture: ProductPicture;
     busy: boolean;
+    harness: HarnessKind;
     onConfirm: (picture: ProductPicture) => void;
-    onRevise: (text: string) => void;
+    onRevise: (text: string, files: Selection | null) => void;
   } = $props();
 
   let left = $state<string[]>([]);
   let answers = $state<Record<number, string>>({});
   let changing = $state(false);
   let text = $state("");
+  const attached = new AttachmentDraft();
 
   const kept = $derived(picture.features.filter((f) => !left.includes(f.title)));
 
@@ -83,12 +89,14 @@
   </dl>
 
   {#if changing}
+    <Attachments draft={attached} {harness} disabled={busy}>
     <label class="change">
       {t("journey.picture.changeHint")}
       <textarea bind:value={text} rows="3" disabled={busy}></textarea>
     </label>
+    </Attachments>
     <div class="actions">
-      <button class="ui-btn primary" onclick={() => onRevise(text)} disabled={busy || !text.trim()}>{t("journey.picture.send")}</button>
+      <button class="ui-btn primary" onclick={() => onRevise(text, attached.selection())} disabled={busy || attached.pending > 0 || !text.trim()}>{t("journey.picture.send")}</button>
       <button class="ui-btn" onclick={() => (changing = false)} disabled={busy}>{t("journey.cancel")}</button>
     </div>
   {:else}

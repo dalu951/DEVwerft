@@ -45,6 +45,7 @@ fn kein_agent_startet_vor_der_freigabe() {
             autonomy: Autonomy::ReadOnly,
             resume: None,
             ask: false,
+            attachments: Default::default(),
         })
         .unwrap();
         SessionProcess::start_command(&command, |_| {}).map(SessionProcess::wait)
