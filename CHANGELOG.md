@@ -18,6 +18,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 ### Behoben
 
 - **Anhalten:** beendet jetzt wirklich alles, auch Agenten, die nicht reagieren, laufende Tests, Git-Hooks und unter Windows sämtliche Kindprozesse. Auch wer DEVwerft beendet, lässt keinen Agenten mehr zurück
+- **Codex:** startet in der Stufe „Selbstständig“ wieder und schreibt dabei weiter nur im Projekt.
 - **Mein Produkt:** Im ersten Durchlauf mit einem echten Modell fielen Schwächen auf. Kosten fortgesetzter Unterhaltungen zählten mehrfach, bei vielen Tests kamen die Fehler nicht beim Agenten an, und eine fehlende Anmeldung führte zu vergeblichen Anläufen statt zu einer Rückfrage.
 - **Vorbereitende Skripte:** Prüfungen führen jetzt auch `pretest` und `prebuild` eines Projekts aus. Vorher fehlten erzeugte Dateien, und fertige Teile galten als fehlerhaft.
 - **OpenCode 1 und 2:** „Nur lesen“ und „Vorsichtig“ ändern nichts mehr außerhalb des Projekts, auch nicht über Verweise oder Einstellungen, die ein fremdes Projekt mitbringt. OpenCode 2 nutzt immer das gewählte Modell, auch wenn sein eigener Hintergrunddienst schon läuft.

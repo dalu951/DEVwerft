@@ -133,8 +133,8 @@ pub enum Autonomy {
     /// Dateien bearbeiten ja, beliebige Befehle nein.
     Careful,
     /// Der Agent arbeitet selbstständig (Claude: Auto-Modus mit Prüfung,
-    /// Codex: automatische Prüfung der Freigaben, Qwen/Gemini/OpenCode/Kimi:
-    /// alles erlaubt).
+    /// Codex: Befehle in seiner Sandbox, nur im Projekt, Qwen/Gemini/OpenCode/
+    /// Kimi: alles erlaubt).
     Autonomous,
     /// Nur lesen, nichts ändern: Standardmodus ohne Rückfragen, Änderungen
     /// und Befehle werden also abgelehnt.
@@ -326,20 +326,15 @@ fn codex_args(req: &SessionRequest, task: &str, backend: &HarnessEnv) -> Vec<Str
         "--color".into(),
         "never".into(),
     ];
-    match req.autonomy {
-        Autonomy::ReadOnly => {
-            args.extend(["--sandbox".into(), "read-only".into()]);
-            args.extend(["-c".into(), "approval_policy=\"never\"".into()]);
-        }
-        Autonomy::Careful => {
-            args.extend(["--sandbox".into(), "workspace-write".into()]);
-            args.extend(["-c".into(), "approval_policy=\"never\"".into()]);
-        }
-        Autonomy::Autonomous => {
-            args.extend(["--sandbox".into(), "workspace-write".into()]);
-            args.push("--approve-for-me".into());
-        }
-    }
+    // Befehle laufen in beiden Schreibstufen schon selbstständig. Nicht
+    // `--approve-for-me`: Damit freigegebene Befehle laufen ohne Sandbox und
+    // schreiben auch außerhalb des Projekts (ADR-0017).
+    let sandbox = match req.autonomy {
+        Autonomy::ReadOnly => "read-only",
+        Autonomy::Careful | Autonomy::Autonomous => "workspace-write",
+    };
+    args.extend(["--sandbox".into(), sandbox.into()]);
+    args.extend(["-c".into(), "approval_policy=\"never\"".into()]);
     args.extend([
         "-c".into(),
         format!("developer_instructions={}", toml_string(WORKFLOW_PROMPT)),

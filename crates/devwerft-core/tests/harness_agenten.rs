@@ -58,8 +58,23 @@ fn codex_laeuft_als_exec_mit_json_und_sandbox_je_stufe() {
 
     let auto = args(HarnessKind::Codex, Autonomy::Autonomous);
     assert!(has_pair(&auto, "--sandbox", "workspace-write"));
-    assert!(auto.contains(&"--approve-for-me".to_string()));
     assert!(!auto.iter().any(|a| a.contains("dangerously")));
+}
+
+/// Codex lehnt `--approve-for-me` zusammen mit `--sandbox` ab. Allein lässt es
+/// freigegebene Befehle außerhalb der Sandbox laufen, also auch außerhalb des
+/// Projekts schreiben (nachgestellt mit 0.180.0).
+#[test]
+fn codex_selbststaendig_startet_und_verlaesst_das_projekt_nicht() {
+    let mut req = request(HarnessKind::Codex, Autonomy::Autonomous);
+    for resume in [None, Some("01a28a60-ce1d-7282-bbf9-f855ec9e4ced".into())] {
+        req.resume = resume;
+        let auto = build_command(&req).unwrap().args;
+        assert!(has_pair(&auto, "--sandbox", "workspace-write"));
+        assert!(has_pair(&auto, "-c", "approval_policy=\"never\""));
+        assert!(!auto.contains(&"--approve-for-me".to_string()));
+        assert!(!auto.iter().any(|a| a.contains("approvals")));
+    }
 }
 
 #[test]
