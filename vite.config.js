@@ -40,6 +40,8 @@ export default defineConfig(() => ({
   server: {
     port: 1420,
     strictPort: true,
+    // Das Handbuch in der App kommt aus docs/ (src/lib/handbook.ts).
+    fs: { allow: ["docs/handbuch"] },
     host: host || "127.0.0.1",
     hmr: host
       ? {

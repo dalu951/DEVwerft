@@ -84,7 +84,7 @@ export default defineMessages({
     "journey.need.skip": "Weglassen und weiterbauen",
     "journey.need.why": "Woran es hing",
     "journey.need.agent": "Dein Agent lässt sich gerade nicht nutzen. Meist hilft es, ihn neu anzumelden.",
-    "journey.need.budget": "Das Budget, das du festgelegt hast, ist aufgebraucht. Erhöhe es unter Sitzungen, Verbrauch, oder warte bis zum nächsten Monat.",
+    "journey.need.budget": "Das Budget, das du festgelegt hast, ist aufgebraucht. Erhöhe es unter Modelle, Verbrauch, oder warte bis zum nächsten Monat.",
     "journey.need.secrets":
       "In diesen Dateien stehen Passwörter oder Zugangsschlüssel. Damit sie nicht versehentlich weitergegeben werden, sichere ich sie nicht. Nimm sie heraus und mach dann weiter.",
     "journey.need.problem": "Hier komme ich allein nicht weiter. Der letzte gute Stand ist gesichert.",
@@ -225,7 +225,7 @@ export default defineMessages({
     "journey.need.skip": "Leave it out and continue",
     "journey.need.why": "What got in the way",
     "journey.need.agent": "Your agent can't be used right now. Signing in again usually helps.",
-    "journey.need.budget": "The budget you set is used up. Raise it under Sessions, Usage, or wait until next month.",
+    "journey.need.budget": "The budget you set is used up. Raise it under Models, Usage, or wait until next month.",
     "journey.need.secrets":
       "These files contain passwords or access keys. I don't save them so they can't be passed on by accident. Take them out, then continue.",
     "journey.need.problem": "I can't get any further here on my own. The last good state is saved.",

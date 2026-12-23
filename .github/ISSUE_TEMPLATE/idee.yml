@@ -1,0 +1,14 @@
+name: Idee · Idea
+description: Etwas fehlt oder könnte besser sein. · Something is missing or could be better.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Was möchtest du erreichen? · What would you like to achieve?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Wie könnte es aussehen? · What could it look like?
