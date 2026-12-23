@@ -5,20 +5,25 @@ import { createAccounts } from "./accounts.js";
 import { text, yesNo } from "./check.js";
 import { openDatabase } from "./db.js";
 import { entryStore } from "./entries.js";
+import { createFaults, readLabel } from "./faults.js";
 import { Problem, createApp } from "./http.js";
 
 const at = (place) => fileURLToPath(new URL(place, import.meta.url));
 
-export async function startApp({ port, host, publicUrl = null, dataDir }) {
+export async function startApp({ port, host, publicUrl = null, dataDir, label = readLabel() }) {
   const db = openDatabase(dataDir, at("../migrations"));
   const accounts = createAccounts(db, { publicUrl });
   const entries = entryStore(db);
+  const faults = createFaults(db, label);
   const app = createApp({
     publicUrl,
     folders: { "/": at("../public"), "/design/": at("../design") },
     whoIs: accounts.whoIs,
+    onFault: faults.note,
   });
 
+  // Hier holt DEVwerft Fehler ab, nur mit seinem Schlüssel.
+  app.get("/api/faults", faults.list, { open: true });
   app.post("/api/register", accounts.register, { open: true });
   app.post("/api/login", accounts.login, { open: true });
   app.post("/api/logout", accounts.logout, { open: true });

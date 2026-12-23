@@ -22,6 +22,7 @@
   const tone: Record<InboxKind, string> = {
     question: "ui-warn",
     approval: "ui-warn",
+    live: "ui-err",
     ci: "ui-err",
     review: "ui-neutral",
     done: "ui-ok",

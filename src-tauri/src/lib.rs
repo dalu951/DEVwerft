@@ -11,7 +11,7 @@ use commands::{
     evals, files, flow, forge, git, git_sync, history, hunks, ideas, inbox, journey, learn, link,
     local_models, mcp, models, packages, parallel, preview, project, projects, publish, queue,
     research, review, roadmap, sandbox, security_watch, sessions, setup, skills, speech, terminal,
-    trust, updates,
+    trust, updates, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -92,6 +92,7 @@ pub fn run() {
             backup::start_scheduler(app.handle());
             archive::start_keeper(app.handle());
             attachments::sweep(app.handle());
+            uptime::start(app.handle());
             inbox::start(app.handle());
             Ok(())
         })
@@ -451,6 +452,9 @@ pub fn run() {
             publish::publish_forget,
             publish::publish_open,
             publish::publish_netlify_help,
+            uptime::uptime_get,
+            uptime::uptime_check,
+            uptime::uptime_save,
             updates::updates_check,
             updates::updates_progress,
             updates::updates_install,

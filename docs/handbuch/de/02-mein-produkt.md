@@ -129,6 +129,18 @@ Speichert dein Produkt Daten außerhalb des Browsers, sieht DEVwerft vor dem Ver
 - **Anderer eigener Server:** Öffne dein Produkt vorher mit „Ansehen“, damit DEVwerft nachsehen kann. Dafür legt es dort und in einer Datenbank auf deinem Rechner ein Testkonto an, dessen Name mit `fremdenblick` beginnt.
 - **Grenze:** Geprüft werden Supabase, dein eigener Server und Dateien der Seite. Bei anderen Diensten, etwa PocketBase, sagt DEVwerft, dass es nicht nachsehen kann. Eine Garantie ist die Prüfung nicht.
 
+### Läuft es noch?
+
+Ist dein Produkt online, sieht DEVwerft alle 15 Minuten nach, ob es erreichbar ist und ob wirklich deine Seite erscheint. Stimmt etwas nicht, steht es unter **Wartet auf dich** und bei deinem Produkt, zusammen mit dem, was hilft. Ist es behoben, verschwindet die Meldung von selbst.
+
+- **Nur solange DEVwerft läuft:** Ist dein Rechner aus, merkt niemand einen Ausfall. „Jetzt nachsehen“ prüft sofort.
+- **Zertifikat:** Läuft es bald ab oder gilt es nicht mehr, erfährst du es, bevor Browser deine Besucher warnen.
+- **Domain:** Unter „Was ich beobachte“ schaltest du ein, dass DEVwerft auch nach dem Ablaufdatum der Domain fragt. Manche Endungen, zum Beispiel `.de`, haben kein öffentliches Datum.
+- **Nicht erreichbar:** „Letzte Fassung wieder online stellen“ überträgt sie nach deinem Okay noch einmal.
+- **Eigener Server:** Trage nach dem ersten Start die Adresse deines Produkts ein und klicke auf „Adresse beobachten“.
+- **Fehler im Betrieb:** Produkte mit Anmeldung zählen in ihrer Datenbank, wenn etwas abstürzt: Art, Stelle im Code und Adresse, nie Eingaben oder Konten. „Fehler reparieren lassen“ gibt sie als Wunsch an deinen Agenten. Die Meldung endet, sobald die neue Fassung auf deinem Server läuft.
+- **Fehlalarm:** Ist dein eigener Internetanschluss gestört, kann das wie ein Ausfall aussehen. DEVwerft versucht es deshalb mehrmals, bevor es sich meldet.
+
 ## Gut zu wissen
 
 - Dein Produkt liegt als normaler Ordner auf deinem Rechner. Den Ort siehst du unter „Für Neugierige“.

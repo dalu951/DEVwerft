@@ -1,0 +1,68 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+
+import { i18n, t } from "./i18n/index.svelte";
+import { day, faultText, faultWish, republishHelps, restartCommand, troubleHelp, troubleTitle, uptimeApi, type Fault, type Trouble } from "./uptime";
+
+const AT = Date.UTC(2027, 0, 15, 12) / 1000;
+const fault = (over: Partial<Fault> = {}): Fault => ({ name: "TypeError", code: null, place: null, route: null, count: 1, first: AT, last: AT, ...over });
+const all: Trouble[] = [
+  { trouble: "down", code: null, since: AT },
+  { trouble: "down", code: 502, since: AT },
+  { trouble: "elsewhere", since: AT },
+  { trouble: "untrusted", until: null, since: AT },
+  { trouble: "untrusted", until: AT, since: AT },
+  { trouble: "certificate-soon", until: AT },
+  { trouble: "domain-soon", name: "notizen.com", until: AT },
+  { trouble: "faults", faults: [fault()] },
+];
+
+afterEach(() => i18n.set("de"));
+
+describe("Wächter", () => {
+  it("ruft die Befehle mit den richtigen Namen auf", async () => {
+    await uptimeApi.get("/p");
+    await uptimeApi.check("/p");
+    await uptimeApi.save("/p", { enabled: true, domain: false, address: null });
+    expect(invoke.mock.calls).toEqual([
+      ["uptime_get", { project: "/p" }],
+      ["uptime_check", { project: "/p" }],
+      ["uptime_save", { project: "/p", enabled: true, domain: false, address: null }],
+    ]);
+  });
+
+  it("hat für jede Störung Titel und Hilfe in beiden Sprachen", () => {
+    for (const locale of ["de", "en"] as const) {
+      i18n.set(locale);
+      const titles = all.map(troubleTitle);
+      expect(new Set(titles).size).toBe(all.length);
+      const help = all.flatMap((x) => [troubleHelp(x, true), troubleHelp(x, false)]);
+      for (const text of [...titles, ...help]) expect(text).not.toMatch(/uptime\.|\{/);
+    }
+  });
+
+  it("nennt Datum und Fehlernummer", () => {
+    i18n.set("de");
+    expect(day(AT)).toBe("15. Januar 2027");
+    expect(troubleTitle(all[1])).toContain("502");
+    expect(troubleTitle(all[6])).toContain("notizen.com läuft am 15. Januar 2027 ab");
+  });
+
+  it("bietet erneutes Übertragen nur an, wo es hilft", () => {
+    expect(all.filter(republishHelps).map((x) => x.trouble)).toEqual(["down", "down", "elsewhere"]);
+    expect(troubleHelp(all[0], true)).toBe(t("uptime.help.server"));
+    expect(restartCommand("https://notizen.example.de/app")).toBe("DOMAIN=notizen.example.de docker compose up -d --force-recreate");
+  });
+
+  it("macht aus Fehlern einen Wunsch", () => {
+    i18n.set("de");
+    expect(faultText(fault())).toBe("TypeError, 1 Mal");
+    const full = fault({ code: "ERR_X", place: "server/app.js:12", route: "GET /api/entries/:id", count: 3 });
+    expect(faultWish([full, fault()]).split("\n").slice(1)).toEqual([
+      "- TypeError (ERR_X), in server/app.js:12, bei GET /api/entries/:id, 3 Mal",
+      "- TypeError, 1 Mal",
+    ]);
+  });
+});

@@ -65,6 +65,9 @@ pub struct Publication {
     /// Neueste zuerst.
     #[serde(default)]
     pub releases: Vec<Release>,
+    /// Titel der Seite, die online steht. Fehlt bei älteren Veröffentlichungen.
+    #[serde(default)]
+    pub title: Option<String>,
 }
 
 impl Publication {
@@ -80,6 +83,7 @@ impl Publication {
             online: false,
             uploaded: BTreeMap::new(),
             releases: Vec::new(),
+            title: None,
         }
     }
 
