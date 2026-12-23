@@ -311,6 +311,10 @@ fn work(
         let message = format!("Der Ordner fehlt: {}", project.display());
         return stop_early(journey, Need::Problem { message });
     }
+    if let Err(blocked) = devwerft_core::trust::check(project) {
+        let message = blocked.to_string();
+        return stop_early(journey, Need::Trust { message });
+    }
     if let Err(message) = ensure_ready(journey.harness, project, journey.hooks, || {}) {
         return stop_early(journey, Need::Agent { message });
     }
@@ -487,6 +491,10 @@ fn notice(journey: &Journey) -> (String, &'static str) {
                 Need::Budget { .. } => {
                     pick("Dein Budget ist aufgebraucht.", "Your budget is used up.")
                 }
+                Need::Trust { .. } => pick(
+                    "Im Projekt gibt es Neues, das du dir erst ansehen solltest.",
+                    "There is something new in the project you should look at first.",
+                ),
                 Need::Secrets { .. } => pick(
                     "In deinen Dateien stehen Zugangsdaten.",
                     "Your files contain credentials.",

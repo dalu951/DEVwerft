@@ -23,6 +23,7 @@ pub use error::GitError;
 pub use history::{CommitMessage, TagRef};
 pub(crate) use native::without_hooks;
 pub use repo::Repo;
+pub(crate) use repo::{blob_id, text_diff};
 pub use review::{
     LineKind, NewReviewNote, RejectUndo, ReviewFile, ReviewHunk, ReviewLine, ReviewNote,
     ReviewSide, feedback_prompt,

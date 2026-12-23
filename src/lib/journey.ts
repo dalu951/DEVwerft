@@ -39,7 +39,7 @@ export interface StuckTask {
 export type Need =
   | { need: "confirm" }
   | { need: "stuck"; tasks: StuckTask[] }
-  | { need: "agent" | "budget" | "problem"; message: string }
+  | { need: "agent" | "budget" | "trust" | "problem"; message: string }
   | { need: "secrets"; files: string[] };
 
 export type Status =

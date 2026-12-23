@@ -190,6 +190,7 @@ fn halt(journey: &mut Journey, crew: &mut dyn Crew, trouble: Trouble, now: i64) 
         }
         Trouble::Agent(message) => journey.status = need(Need::Agent { message }),
         Trouble::Budget(message) => journey.status = need(Need::Budget { message }),
+        Trouble::Untrusted(message) => journey.status = need(Need::Trust { message }),
         Trouble::Secrets(files) => journey.status = need(Need::Secrets { files }),
         Trouble::Failed(message) => {
             journey.failures += 1;

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import BudgetHint from "#lib/components/BudgetHint.svelte";
+  import TrustHint from "#lib/components/TrustHint.svelte";
   import CiGuard from "#lib/components/CiGuard.svelte";
   import { backup, badge, health, type BackupOverview } from "#lib/backup";
   import { onReport } from "#lib/ciwatch";
@@ -208,6 +209,7 @@
 {/if}
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 <BudgetHint project={project.path} />
+<TrustHint project={project.path} />
 
 <section class="tiles" aria-label={t("home.metrics")}>
   <button class="tile" onclick={() => onNavigate("Roadmap")}>

@@ -4,6 +4,7 @@ use devwerft_core::ecc::{
     RemovalPlan, SkillBrowser, SkillDetail, SkillError, SkillOverview, SystemRunner,
     locate_package_root,
 };
+use devwerft_core::trust;
 
 use super::blocking;
 
@@ -50,7 +51,11 @@ pub async fn skills_install(
     skill: String,
     project_dir: Option<PathBuf>,
 ) -> Result<(), String> {
-    with_browser(project_dir, move |b| b.install(&target, &skill)).await
+    let dir = project_dir.clone();
+    with_browser(project_dir, move |b| {
+        trust::keep(dir.as_deref(), || b.install(&target, &skill))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -68,5 +73,9 @@ pub async fn skills_remove(
     skill: String,
     project_dir: Option<PathBuf>,
 ) -> Result<RemovalPlan, String> {
-    with_browser(project_dir, move |b| b.remove(&target, &skill)).await
+    let dir = project_dir.clone();
+    with_browser(project_dir, move |b| {
+        trust::keep(dir.as_deref(), || b.remove(&target, &skill))
+    })
+    .await
 }

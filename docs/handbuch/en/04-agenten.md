@@ -34,6 +34,17 @@ In “Read only” and “Careful”, OpenCode changes nothing outside your proj
 
 With “Ask me questions”, Claude Code asks instead of silently giving up when something goes beyond that level. You answer in the session or on your [phone](09-handy.md). The other agents can't do this yet. Kimi Code always works autonomously and is therefore only available here.
 
+## When DEVwerft asks whether you trust a project
+
+Some projects come with files that agents load or run on their own: settings with automatic commands, MCP servers, plugins and skills. In someone else's project they can contain something harmful. That is why no agent starts before you have seen them.
+
+- DEVwerft shows you each file and what it starts. “View content” opens the text. If you know where the project comes from, choose “Approve”, otherwise “Do not approve”.
+- If any of it changes later, for example through a pull or merge, DEVwerft asks again. “View change” shows you what is different.
+- Work in the background waits as well. The project overview then shows a note with “View”.
+- What you set up in DEVwerft yourself, such as an MCP server, does not need another approval.
+
+Approving does not replace reading: DEVwerft tells you that something is new, not whether it is harmless. It does not ask about instructions such as `AGENTS.md`.
+
 ## Parallel
 
 Several agents work on different tasks at the same time. Each gets its own copy of the project, your folder stays untouched. You take over finished work with one click. If two of them changed the same place, an agent can resolve the conflict.
