@@ -1,6 +1,6 @@
 [package]
 name = "devwerft-mobile"
-version = "0.1.1"
+version = "0.1.2"
 description = "DEVwerft-Begleiter für iOS und Android"
 authors = ["Devwerft contributors"]
 edition.workspace = true
