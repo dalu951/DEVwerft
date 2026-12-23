@@ -97,10 +97,10 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets; `meter` bremst jeden Agentenstart (ADR-0049). `archive` sucht und räumt auf, `adopt` übernimmt aus dem Terminal, `handoff` übergibt an andere Agenten (ADR-0066) |
 | `ideas` | Vorschläge für nächste Schritte und ihre Übernahme in die Roadmap |
 | `inbox` | Posteingang „Wartet auf dich“: Einträge aus allen Bereichen, Schlummern, Mitteilungen, Hinweis über ntfy (ADR-0062) |
-| `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039) |
+| `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039); `travel` geht mit Code, Daten und Plan zurück, `rehearse` probiert Umstellungen an einer Kopie (ADR-0069) |
 | `learn` | Gelernte Regeln in der `AGENTS.md` eines Projekts |
 | `mcp` | MCP-Server für alle Agenten eintragen |
-| `models` | Eigene Modell-Backends (OpenAI- oder Anthropic-kompatibel); `check` prüft Kontext, Streaming, Werkzeuge, Tempo und ob das Modell Bilder versteht, und liefert die Werte für jeden Agenten (ADR-0057) |
+| `models` | Eigene Modell-Backends (OpenAI- oder Anthropic-kompatibel); `check` prüft Kontext, Streaming, Werkzeuge, Tempo und ob das Modell Bilder versteht, und liefert die Werte für jeden Agenten (ADR-0057); `local` richtet ein Modell auf diesem Rechner ein und betreibt dafür ein eigenes Ollama (ADR-0068) |
 | `process` | Der eine Weg, Programme zu starten, unter Windows ohne Konsolenfenster (ADR-0061) |
 | `project` | Projekte anlegen, Startvorlagen, Projektliste, Startseite; `blocks` = Web-Apps mit Datenbank und Anmeldung (ADR-0064) |
 | `publish` | Fertige Produkte online stellen: sauber bauen, prüfen, Netlify, eigener Webspace oder Paket für den eigenen Server (ADR-0044, ADR-0064) |
@@ -114,6 +114,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `trial` | Probelauf im echten Browser: Browser finden oder laden, Produkt bereitstellen, Klickwege gehen, Bilder festhalten (ADR-0063) |
 | `trust` | Hooks, MCP-Server, Plugins und Skills eines Projekts finden, freigeben lassen und bis dahin jeden Agentenstart anhalten (ADR-0051) |
 | `url` | Strenge Prüfung von Adressen |
+| `vault` | Kopien der Produktdaten außerhalb der Reichweite des Agenten (ADR-0069) |
 
 Ob die neuesten Agenten noch zur App passen, prüft `scripts/agent-watch.mjs` mit echten Programmen
 und einem nachgebauten Modell, täglich in der CI. Nach Änderungen an `harness` lokal ausführen:
@@ -151,6 +152,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `journey` | `journey`, `trial` | arbeitet im Hintergrund, setzt nach Neustart fort; zeigt Bilder des Probelaufs und lädt auf Klick einen Browser |
 | `learn` | `learn` | |
 | `link` | Crate `devwerft-link` | Kopplung und Fernsteuerung vom Handy |
+| `local_models` | `models::local` | lokales Modell einrichten, läuft im Hintergrund weiter; jeder Agentenstart weckt die Laufzeit |
 | `mcp` | `mcp` | |
 | `models` | `models` | höchstens eine Probe gleichzeitig |
 | `packages` | `care::packages` | Wartefrist für neue Paketversionen, gemeinsam für alle Projekte |
@@ -187,6 +189,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | Repository des Nutzers, `.git/devwerft/` | Kommentare aus „Prüfen“, PR-Reviews |
 | Konfigordner der App | Projektliste, Konten ohne Tokens, Einstellungen, Budgets, Aufräumregel (`verlauf.json`), Schutz je Projekt, Freigaben (`trust.json`) |
 | Lokaler Datenordner der App, `diagnose/` | Protokoll und letzter Absturz, ohne Schlüssel, Aufträge und Pfade |
+| Lokaler Datenordner der App, `lokale-modelle/` | eigenes Ollama mit Modellen und Protokoll, Liste des Eingerichteten |
 | Cache-Ordner der App | `verlauf.sqlite`: Verzeichnis für Liste und Suche, jederzeit neu aufbaubar |
 | Datenordner der App | Veröffentlichungen, Posteingang (`inbox.json`), Verlauf, `papierkorb/`, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
 | Sicherungsordner, sonst Datenordner der App | je Projekt ein Bare-Repository mit Ständen unter `refs/devwerft/<zeit>/`, tägliche App-Daten |

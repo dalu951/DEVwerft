@@ -15,6 +15,12 @@ The reason is shown below the agent. Usually Node.js is missing or older than ve
 - Your quota with the provider may be used up. “My product” then continues by itself, sessions you start again later.
 - If the version under **Setup** is marked “untested”, look for a DEVwerft update. The agent may be newer than DEVwerft knows.
 
+## The model on my computer does not download or start
+
+- **The download stops:** Click “Download and set up” again. What is already there is not downloaded again.
+- **Ollama does not start:** Another program may be using port 21434, or a virus scanner blocks it. Details are in `ollama.log` in DEVwerft's folder `lokale-modelle`.
+- **Your graphics card is missing:** Update its driver and click “Look again”.
+
 ## My own model forgets everything or produces nonsense
 
 Usually the server's context is too small. Click “Check model” under **Models**. DEVwerft tells you the right setting.
@@ -26,7 +32,7 @@ Usually the server's context is too small. Click “Check model” under **Model
 
 ## I don't like the result any more
 
-Open **My product** and choose an earlier one under “Saved states”. In other projects, **Git** shows the history of all commits and **Backup** shows earlier versions.
+Open **My product** and choose an earlier one under “Saved states”. Code, data and plan go back together. In other projects, **Git** shows the history of all commits and **Backup** shows earlier versions.
 
 ## Credentials can't be saved on Linux
 

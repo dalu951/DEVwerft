@@ -1,5 +1,6 @@
 //! Nachgebauter Modell-Server mit beiden APIs. Er rechnet nichts, kürzt aber
 //! wie Ollama und macht auf Wunsch die Fehler, die echte Server machen.
+#![allow(dead_code)]
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};

@@ -58,7 +58,10 @@ impl Endpoint {
                     .build(),
             )
             .build();
-        let connector = DefaultConnector::new().chain(Stoppable(Arc::clone(&self.stop)));
+        let connector = DefaultConnector::new().chain(Stoppable {
+            stop: Arc::clone(&self.stop),
+            silence: None,
+        });
         let agent = ureq::Agent::with_parts(config, connector, DefaultResolver::default());
 
         let mut call = agent
@@ -109,7 +112,11 @@ impl Endpoint {
 /// Hängt sich hinter die fertige Verbindung (auch mit TLS) und wartet in
 /// kurzen Schritten.
 #[derive(Debug)]
-struct Stoppable(Arc<AtomicBool>);
+pub struct Stoppable {
+    pub stop: Arc<AtomicBool>,
+    /// So lange darf die Gegenseite schweigen, auch mitten in der Antwort.
+    pub silence: Option<Duration>,
+}
 
 impl<In: Transport> Connector<In> for Stoppable {
     type Out = StoppableTransport<In>;
@@ -121,15 +128,17 @@ impl<In: Transport> Connector<In> for Stoppable {
     ) -> Result<Option<Self::Out>, ureq::Error> {
         Ok(chained.map(|inner| StoppableTransport {
             inner,
-            stop: Arc::clone(&self.0),
+            stop: Arc::clone(&self.stop),
+            silence: self.silence,
         }))
     }
 }
 
 #[derive(Debug)]
-struct StoppableTransport<T> {
+pub struct StoppableTransport<T> {
     inner: T,
     stop: Arc<AtomicBool>,
+    silence: Option<Duration>,
 }
 
 impl<T: Transport> Transport for StoppableTransport<T> {
@@ -146,6 +155,9 @@ impl<T: Transport> Transport for StoppableTransport<T> {
         loop {
             if self.stop.load(Ordering::Relaxed) {
                 return Err(std::io::Error::other("angehalten").into());
+            }
+            if self.silence.is_some_and(|limit| started.elapsed() > limit) {
+                return Err(ureq::Error::Timeout(timeout.reason));
             }
             let left = timeout.after.saturating_sub(started.elapsed());
             let step = NextTimeout {
@@ -169,7 +181,7 @@ impl<T: Transport> Transport for StoppableTransport<T> {
 }
 
 /// Mit TLS steckt das Zeitlimit in einem Ein-/Ausgabefehler.
-fn is_timeout(err: &ureq::Error) -> bool {
+pub fn is_timeout(err: &ureq::Error) -> bool {
     match err {
         ureq::Error::Timeout(_) => true,
         ureq::Error::Io(err) => {
