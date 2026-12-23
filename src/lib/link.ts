@@ -7,13 +7,21 @@ export interface PairedDevice {
   paired_at: number;
 }
 
+/** Was ein gekoppeltes Handy darf (ADR-0078), und ein eigenes Relay. */
+export interface LinkSettings {
+  remote_control: boolean;
+  history: boolean;
+  /** Wirkt nur zusammen mit den beiden darüber. */
+  follow_up: boolean;
+  relay_url: string | null;
+}
+
 export interface LinkStatus {
   running: boolean;
   pairing: boolean;
   desktop: string;
   devices: PairedDevice[];
-  remote_control: boolean;
-  relay_url: string | null;
+  settings: LinkSettings;
 }
 
 export interface PairingInfo {
@@ -28,9 +36,8 @@ export const link = {
   pair: () => invoke<PairingInfo>("link_pair"),
   cancel: () => invoke<void>("link_cancel_pairing"),
   removeDevice: (id: string) => invoke<void>("link_remove_device", { id }),
-  saveSettings: (remoteControl: boolean, relayUrl: string | null) =>
+  saveSettings: (settings: LinkSettings) =>
     invoke<LinkStatus>("link_settings_save", {
-      remoteControl,
-      relayUrl: relayUrl && relayUrl.trim() ? relayUrl.trim() : null,
+      settings: { ...settings, relay_url: settings.relay_url?.trim() || null },
     }),
 };

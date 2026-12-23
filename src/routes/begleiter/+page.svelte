@@ -1,11 +1,12 @@
 <script lang="ts">
   import { t } from "#lib/i18n/index.svelte";
-  import { onDestroy } from "svelte";
+  import { onDestroy, untrack } from "svelte";
   import {
     companion,
     isMobile,
     notify,
     scanTicket,
+    type Abilities,
     type FeedEvent,
     type ProjectBrief,
     type RemoteStartKind,
@@ -15,6 +16,9 @@
   import { approvalTitle, toolLabel, type Answer, type SessionEvent } from "#lib/harness";
   import { PHASES, applyEvent, emptyView, type FlowEvent, type FlowView } from "#lib/flow";
   import AgentRequest from "#lib/components/AgentRequest.svelte";
+  import Conversation from "#lib/components/companion/Conversation.svelte";
+  import PastSessions from "#lib/components/companion/PastSessions.svelte";
+  import { rows, Talk } from "#lib/talk.svelte";
 
   type Request = Extract<SessionEvent, { kind: "approval" } | { kind: "question" }>;
   type Line =
@@ -36,6 +40,8 @@
   let sessions = $state<SessionSummary[]>([]);
   let projects = $state<ProjectBrief[]>([]);
   let remoteControl = $state(false);
+  /** Was der Rechner darüber hinaus freigibt (ADR-0078). */
+  let abilities = $state<Abilities>({});
   let tab = $state<"sessions" | "projects">("sessions");
   let startProject = $state<string | null>(null);
   let startKind = $state<RemoteStartKind>("session");
@@ -44,6 +50,12 @@
   let feeds = $state<Record<number, Line[]>>({});
   let flows = $state<Record<number, FlowState>>({});
   let open = $state<number | null>(null);
+  /** Eine Unterhaltung aus dem Verlauf eines Projekts. */
+  let past = $state<string | null>(null);
+  let historyOf = $state<string | null>(null);
+  /** Von selbst öffnet sich eine Sitzung nur einmal, nicht gegen „Zurück“. */
+  let opened = false;
+  const talk = new Talk(companion.ask);
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
   let busy = $state(false);
@@ -97,11 +109,30 @@
   }
 
   const current = $derived(sessions.find((s) => s.id === open) ?? null);
+  /** Diese Unterhaltung kommt ganz vom Rechner, statt nur mitzulaufen. */
+  const talking = $derived(past ?? (abilities.history ? (current?.conversation ?? null) : null));
+  $effect(() => {
+    const id = talking;
+    untrack(() => talk.open(id));
+  });
   /** Sitzungen mit offenen Rückfragen, für Hinweis und Liste. */
   const waiting = $derived(
     sessions.filter((s) => (feeds[s.id] ?? []).some((l) => l.type === "request" && l.answered === null)),
   );
   const isWaiting = (id: number) => waiting.some((s) => s.id === id);
+
+  function openSession(s: SessionSummary) {
+    notice = null;
+    open = s.id;
+    // Der nächste Auftrag hat eine andere Nummer, die Unterhaltung bleibt.
+    past = (abilities.history && s.conversation) || null;
+  }
+
+  function goBack() {
+    notice = null;
+    open = null;
+    past = null;
+  }
 
   async function guard(action: () => Promise<void>) {
     busy = true;
@@ -152,6 +183,7 @@
   }
 
   function push(id: number, event: FeedEvent) {
+    if (talking && sessions.find((s) => s.id === id)?.conversation === talking) talk.touch();
     if (event.kind === "flow") {
       pushFlow(id, event.event);
       if (!sessions.some((s) => s.id === id)) companion.refresh().catch(() => {});
@@ -209,11 +241,16 @@
           for (const s of sessions) {
             for (const e of s.open) if (e.kind === "approval" || e.kind === "question") addRequest(s.id, e, false);
           }
-          open ??= (sessions.find((s) => s.open.length > 0) ?? sessions.find((s) => s.running))?.id ?? null;
+          if (!opened && open === null && past === null) {
+            open = (sessions.find((s) => s.open.length > 0) ?? sessions.find((s) => s.running))?.id ?? null;
+          }
+          opened = true;
+          talk.touch();
           saveSnapshot();
         } else if (u.message.type === "projects") {
           projects = u.message.projects;
           remoteControl = u.message.remote_control;
+          abilities = u.message.abilities ?? {};
           fromCache = false;
           saveSnapshot();
         } else if (u.message.type === "rejected") {
@@ -350,7 +387,9 @@
       remoteControl = false;
       feeds = {};
       flows = {};
-      open = null;
+      goBack();
+      abilities = {};
+      opened = false;
       startProject = null;
       notice = null;
     });
@@ -403,10 +442,23 @@
       {/if}
       <p class="muted small">{t("mobile.privacy")}</p>
     </section>
+  {:else if talking}
+    <section>
+      <div class="detail-bar">
+        <button class="back" onclick={goBack}>{t("mobile.back")}</button>
+        {#if talk.view?.session && remoteControl}
+          {@const running = talk.view.session}
+          <button class="secondary stop-btn" onclick={() => stopRemote(running)} disabled={busy}>
+            {confirmStopId === running ? t("mobile.confirmStop") : t("mobile.stopBtn")}
+          </button>
+        {/if}
+      </div>
+      <Conversation {talk} online={connection === "on"} canWrite={abilities["follow-up"]} onAnswer={answer} />
+    </section>
   {:else if current}
     <section>
       <div class="detail-bar">
-        <button class="back" onclick={() => (open = null)}>{t("mobile.back")}</button>
+        <button class="back" onclick={goBack}>{t("mobile.back")}</button>
         {#if current.running && remoteControl}
           <button class="secondary stop-btn" onclick={() => stopRemote(current.id)} disabled={busy}>
             {confirmStopId === current.id ? t("mobile.confirmStop") : t("mobile.stopBtn")}
@@ -463,6 +515,7 @@
           {#if !current.flow}
             <li class="muted small">
               {current.running ? t("mobile.waiting") : t("mobile.historyDesktop")}
+              {#if abilities.history === false}{t("mobile.historyOff")}{/if}
             </li>
           {/if}
         {/each}
@@ -484,7 +537,7 @@
       </div>
 
       {#if waiting.length > 0}
-        <button class="needs-you card" onclick={() => (open = waiting[0].id)}>
+        <button class="needs-you card" onclick={() => openSession(waiting[0])}>
           <span class="bell" aria-hidden="true">!</span>
           <span>
             <strong>{t("mobile.needsYou", { count: waiting.length })}</strong>
@@ -510,9 +563,9 @@
       {#if tab === "sessions"}
         <h2>{t("mobile.sessions")}</h2>
         <ul class="sessions">
-          {#each sessions as s (s.id)}
+          {#each rows(sessions) as s (s.id)}
             <li>
-              <button onclick={() => (open = s.id)}>
+              <button onclick={() => openSession(s)}>
                 {#if isWaiting(s.id)}
                   <span class="state ask">{t("mobile.needsYouShort")}</span>
                 {:else}
@@ -545,6 +598,15 @@
                     {#if p.running > 0} · {t("mobile.projectRunning", { count: p.running })}{/if}
                   </span>
                 </div>
+                {#if abilities.history}
+                  <button
+                    class="secondary"
+                    aria-expanded={historyOf === p.id}
+                    onclick={() => (historyOf = historyOf === p.id ? null : p.id)}
+                  >
+                    {t("mobile.history")}
+                  </button>
+                {/if}
                 {#if remoteControl}
                   <button
                     class="secondary"
@@ -583,6 +645,9 @@
                     <button type="button" class="secondary" onclick={() => (startProject = null)}>{t("common.cancel")}</button>
                   </div>
                 </form>
+              {/if}
+              {#if abilities.history && historyOf === p.id}
+                <PastSessions project={p.id} onOpen={(id) => (past = id)} />
               {/if}
             </article>
           {:else}
@@ -627,8 +692,9 @@
   .tabs button.active { background: #fff; color: #18181b; box-shadow: 0 1px 2px rgba(0, 0, 0, .06); }
   .project-list { display: grid; gap: 10px; }
   .project-card { display: grid; gap: 12px; padding: 14px 16px; }
-  .project-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .project-head div { display: grid; gap: 2px; min-width: 0; }
+  .project-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .project-head div { display: grid; gap: 2px; min-width: 0; flex: 1 1 150px; }
+  .project-head button { white-space: nowrap; }
   .start-form { display: grid; gap: 8px; border-top: 1px solid #f4f4f5; padding-top: 10px; }
   .start-row { display: flex; gap: 8px; }
   .start-row select { flex: 1; }

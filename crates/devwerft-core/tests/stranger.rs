@@ -403,3 +403,19 @@ fn verlinkte_dateien_werden_nicht_gelesen() {
         }]
     );
 }
+
+/// Eine Anmeldung rechnet absichtlich lange. Auf einem ausgelasteten Rechner darf
+/// daraus nicht „nicht ausprobiert“ werden.
+#[test]
+fn wartet_auf_ein_langsames_produkt() {
+    let base = serve(|_, _| {
+        std::thread::sleep(std::time::Duration::from_secs(6));
+        reply("200 OK", "", "{}")
+    });
+    let answer = WebVisitor::default().ask(&Ask {
+        url: format!("{base}/api/login"),
+        headers: Vec::new(),
+        post: Some(json!({})),
+    });
+    assert_eq!(answer.expect("Antwort nach 6 Sekunden").status, 200);
+}

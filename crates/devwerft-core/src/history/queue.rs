@@ -27,6 +27,10 @@ pub struct Queued {
     /// der App wartet die Nachricht wieder.
     #[serde(default, skip_deserializing)]
     pub said: bool,
+    /// Vom Handy geschickt. Damit startet der Agent höchstens „Vorsichtig“,
+    /// egal wie die Sitzung eingestellt ist (ADR-0078).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub from_phone: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -92,7 +96,17 @@ impl SessionRecord {
             text: text.to_string(),
             files,
             said: false,
+            from_phone: false,
         });
+        Ok(())
+    }
+
+    /// Reiht eine Nachricht vom Handy ein.
+    pub fn enqueue_from_phone(&mut self, id: &str, text: &str) -> Result<(), QueueError> {
+        self.enqueue(id, text, None)?;
+        if let Some(item) = self.queue.last_mut() {
+            item.from_phone = true;
+        }
         Ok(())
     }
 
