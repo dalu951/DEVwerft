@@ -241,7 +241,7 @@ impl Trust {
             .collect();
         if let Err(err) = self.remember(&place, &made) {
             // Schlimmstenfalls fragt die App später noch einmal nach.
-            eprintln!("{err}");
+            crate::diagnostics::fault("Freigabe nicht gespeichert", err);
         }
         result
     }

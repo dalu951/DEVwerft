@@ -101,6 +101,7 @@ impl SessionProcess {
             reads: &[],
         };
         Self::spawn(&job, env, StreamFormat::Claude, None, on_event)
+            .map_err(|err| shim::explain(err, &program))
     }
 
     /// Startet einen mit [`crate::harness::build_command_with`] gebauten
@@ -151,6 +152,7 @@ impl SessionProcess {
                 on_event(event);
             },
         )
+        .map_err(|err| shim::explain(err, &program))
     }
 
     fn spawn<F>(

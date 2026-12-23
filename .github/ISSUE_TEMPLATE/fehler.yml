@@ -22,6 +22,14 @@ body:
         2. …
     validations:
       required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: Fehlerbericht · Error report
+      description: |
+        In DEVwerft unter „Einrichtung“, „Fehlerbericht ansehen“. Bitte vorher durchlesen, er ist hier öffentlich.
+        In DEVwerft under “Setup”, “View error report”. Please read it first, it is public here.
+      render: text
   - type: input
     id: version
     attributes:

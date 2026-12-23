@@ -71,5 +71,7 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0052 | [Neue Pakete prüfen und eine Wartefrist einhalten](0052-neue-pakete-pruefen-und-wartefrist.md) |
 | 0053 | [Fremdenblick vor dem Veröffentlichen](0053-fremdenblick.md) |
 | 0054 | [Windows-Signierung für ein Open-Source-Projekt aus der EU](0054-windows-signierung.md) |
+| 0055 | [Fehlerbericht ohne Telemetrie](0055-fehlerbericht-ohne-telemetrie.md) |
 | 0056 | [Jede Änderung unter Windows und macOS prüfen](0056-windows-und-macos-bei-jeder-aenderung.md) |
 | 0057 | [Eigene Modelle vor dem Einsatz prüfen](0057-eigene-modelle-pruefen.md) |
+| 0061 | [Programme aus npm unter Windows ohne `cmd.exe` starten](0061-programme-aus-npm-unter-windows.md) |

@@ -1,14 +1,15 @@
-//! Agenten aus npm finden. Unter Windows legt npm dafür `.cmd`-Dateien an, und
+//! Programme aus npm finden. Unter Windows legt npm dafür `.cmd`-Dateien an, und
 //! die laufen über `cmd.exe`: Zeilenumbrüche sind dort nicht möglich, bei 8191
-//! Zeichen ist Schluss. Aufträge haben fast immer mehrere Zeilen. Deshalb
-//! startet DEVwerft, was in der Datei steht, direkt (ADR-0056).
+//! Zeichen ist Schluss, und Text aus Aufträgen könnte Befehle auslösen. Deshalb
+//! startet DEVwerft, was in der Datei steht, direkt (ADR-0061).
 
 use std::ffi::OsStr;
+use std::io;
 use std::path::{Path, PathBuf};
 
 /// Ein Programm samt den Argumenten, die vor allen anderen stehen müssen.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Program {
+pub(crate) struct Program {
     pub name: String,
     lead: Vec<String>,
 }
@@ -28,7 +29,7 @@ impl Program {
 }
 
 /// Wie `program` auf diesem System zu starten ist.
-pub(super) fn resolve(program: &str) -> Program {
+pub(crate) fn resolve(program: &str) -> Program {
     match std::env::var_os("PATH") {
         Some(path) if cfg!(windows) => resolve_in(program, &path),
         _ => Program::plain(program),
@@ -37,17 +38,53 @@ pub(super) fn resolve(program: &str) -> Program {
 
 /// Der erste Ordner im Suchpfad entscheidet, wie im Terminal des Nutzers.
 fn resolve_in(program: &str, path: &OsStr) -> Program {
-    for dir in std::env::split_paths(path) {
-        if dir.join(format!("{program}.exe")).is_file() {
+    // Relative Einträge hingen vom Ordner ab, in dem die App gerade läuft.
+    for dir in std::env::split_paths(path).filter(|dir| dir.is_absolute()) {
+        // Ohne dem Verweis zu folgen: Programme aus dem Store sind Verweise,
+        // die sich nur starten, aber nicht öffnen lassen.
+        if dir
+            .join(format!("{program}.exe"))
+            .symlink_metadata()
+            .is_ok()
+        {
             return Program::plain(program);
         }
         let shim = dir.join(format!("{program}.cmd"));
-        if let (Ok(text), Some(dir)) = (std::fs::read_to_string(&shim), shim.parent()) {
-            return target(&text, dir)
+        if let (Ok(raw), Some(dir)) = (std::fs::read(&shim), shim.parent()) {
+            return target(&String::from_utf8_lossy(&raw), dir)
                 .unwrap_or_else(|| Program::plain(shim.display().to_string()));
         }
     }
-    Program::plain(format!("{program}.cmd"))
+    Program::plain(program)
+}
+
+/// Macht aus zwei Windows-Fehlern beim Start eines Agenten etwas, das weiterhilft.
+/// Rust lehnt Zeilenumbrüche für `.cmd`-Dateien ab, weil `cmd.exe` sie nicht
+/// sicher annimmt. Dabei bleibt es.
+pub(super) fn explain(err: io::Error, program: &Program) -> io::Error {
+    /// `ERROR_FILENAME_EXCED_RANGE`: Die Befehlszeile ist länger als erlaubt.
+    const TOO_LONG: i32 = 206;
+    let script = [".cmd", ".bat"]
+        .iter()
+        .any(|end| program.name.to_ascii_lowercase().ends_with(end));
+    if script && err.kind() == io::ErrorKind::InvalidInput {
+        return io::Error::new(
+            err.kind(),
+            format!(
+                "{} ist ein eigenes Startskript und kann keine mehrzeiligen Aufträge annehmen. \
+                 Installiere den Agenten mit npm oder dem Installationsprogramm des Herstellers.",
+                program.name
+            ),
+        );
+    }
+    if cfg!(windows) && err.raw_os_error() == Some(TOO_LONG) {
+        return io::Error::new(
+            io::ErrorKind::ArgumentListTooLong,
+            "Der Auftrag ist zu lang für Windows. Kürze ihn, oder lege den Text als Datei ins \
+             Projekt und verweise darauf.",
+        );
+    }
+    err
 }
 
 /// Was eine von npm oder pnpm erzeugte `.cmd`-Datei startet. `None`, wenn sie
@@ -93,7 +130,8 @@ fn place(word: &str, dir: &Path) -> Option<String> {
             || word.to_string(),
             |rest| format!("{}\\{rest}", dir.display()),
         );
-    (!word.contains('%')).then_some(word)
+    // Das Ersatzzeichen steht für etwas, das kein UTF-8 war.
+    (!word.contains(['%', char::REPLACEMENT_CHARACTER])).then_some(word)
 }
 
 fn words(line: &str) -> Vec<String> {
@@ -176,6 +214,7 @@ mod tests {
             "node %SKRIPT% %*",
             "node %*",
             "\"%_prog%\" \"%dp0%\\x.js\" %*",
+            "node \"%~dp0\\M\u{fffd}ller\\x.js\" %*",
         ] {
             assert_eq!(found(text), None, "{text}");
         }
@@ -184,7 +223,7 @@ mod tests {
         let get = |name| resolve_in(name, dir.path().as_os_str());
         let file = dir.path().join("a.cmd");
         assert_eq!(get("a"), Program::plain(file.display().to_string()));
-        assert_eq!(get("fehlt"), Program::plain("fehlt.cmd"));
+        assert_eq!(get("fehlt"), Program::plain("fehlt"));
         std::fs::write(dir.path().join("a.cmd"), npm(r#""%_prog%" "%dp0%\a.js""#)).unwrap();
         std::fs::write(dir.path().join("node.exe"), "").unwrap();
         let own = get("a");
@@ -192,5 +231,25 @@ mod tests {
         assert_eq!(own.args(["x".to_string()]).len(), 2);
         std::fs::write(dir.path().join("a.exe"), "").unwrap();
         assert_eq!(get("a"), Program::plain("a"));
+    }
+
+    #[test]
+    fn relative_ordner_im_suchpfad_zaehlen_nicht() {
+        let path = std::env::join_paths(["", ".", "src"]).unwrap();
+        assert_eq!(resolve_in("a", &path), Program::plain("a"));
+    }
+
+    #[test]
+    fn fehler_beim_start_sind_verstaendlich() {
+        let refused = || io::Error::new(io::ErrorKind::InvalidInput, "batch file arguments");
+        let own = explain(refused(), &Program::plain(r"C:\x\claude.CMD"));
+        assert!(own.to_string().contains("eigenes Startskript"), "{own}");
+        let other = explain(refused(), &Program::plain("claude"));
+        assert_eq!(other.to_string(), "batch file arguments");
+        let missing = explain(
+            io::Error::from(io::ErrorKind::NotFound),
+            &Program::plain("claude.cmd"),
+        );
+        assert_eq!(missing.kind(), io::ErrorKind::NotFound);
     }
 }

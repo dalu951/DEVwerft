@@ -15,8 +15,11 @@ pub struct SystemDirRunner;
 
 impl DirRunner for SystemDirRunner {
     fn run_in(&self, dir: &Path, program: &str, args: &[&str]) -> Result<CommandOutput, RunError> {
-        let mut command = Command::new(platform_program(program));
-        command.args(args).current_dir(dir);
+        let found = crate::harness::resolve(program);
+        let mut command = Command::new(&found.name);
+        command
+            .args(found.args(args.iter().map(|a| a.to_string())))
+            .current_dir(dir);
         finish(program, command.output())
     }
 }
@@ -34,13 +37,4 @@ fn finish(program: &str, output: std::io::Result<Output>) -> Result<CommandOutpu
         stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
         stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
     })
-}
-
-/// Node-Werkzeuge liegen unter Windows als `.cmd`-Datei vor.
-fn platform_program(program: &str) -> String {
-    if cfg!(windows) && matches!(program, "npm" | "pnpm" | "yarn") {
-        format!("{program}.cmd")
-    } else {
-        program.to_string()
-    }
 }

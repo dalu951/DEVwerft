@@ -18,6 +18,7 @@ pub use command::{
 };
 pub use opencode::OPENCODE_CONFIG;
 pub use process::{SessionProcess, StopHandle};
+pub(crate) use shim::resolve;
 pub(crate) use stream::shorten;
 pub use stream::{
     OpenRequest, QUESTION_TOOL, Question, QuestionOption, SessionEvent, StreamFormat, StreamParser,
