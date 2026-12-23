@@ -165,6 +165,9 @@ impl Engine {
     /// sie bereit ist.
     pub fn wake(&self, net: &Net) -> Result<(), LocalError> {
         let mut running = self.running.lock().unwrap_or_else(|e| e.into_inner());
+        if running.is_none() {
+            self.end_orphan();
+        }
         if self.answers(net) {
             return Ok(());
         }
@@ -200,6 +203,7 @@ impl Engine {
         );
         let (mut child, tree) =
             spawn(&mut command).map_err(|e| LocalError::Start(e.to_string()))?;
+        fs::write(self.pid_file(), child.id().to_string())?;
         let deadline = Instant::now() + START_LIMIT;
         loop {
             if self.answers(net) {
@@ -261,6 +265,42 @@ impl Engine {
         if let Some((mut child, tree)) = running.take() {
             tree.kill();
             let _ = child.wait();
+        } else {
+            self.end_orphan();
+        }
+        let _ = fs::remove_file(self.pid_file());
+    }
+
+    fn pid_file(&self) -> PathBuf {
+        self.root.join("ollama.pid")
+    }
+
+    /// Stürzt die App ab, läuft Ollama unter Linux und macOS allein weiter und
+    /// hält den Speicher besetzt. Unter Windows endet es mit der App.
+    fn end_orphan(&self) {
+        #[cfg(unix)]
+        {
+            let Some(pid) = fs::read_to_string(self.pid_file())
+                .ok()
+                .and_then(|text| text.trim().parse::<i32>().ok())
+                .filter(|pid| *pid > 1)
+            else {
+                return;
+            };
+            let _ = fs::remove_file(self.pid_file());
+            // Die Nummer kann inzwischen einem fremden Programm gehören.
+            let ours = Command::new("ps")
+                .args(["-ww", "-o", "args=", "-p", &pid.to_string()])
+                .output()
+                .is_ok_and(|out| {
+                    String::from_utf8_lossy(&out.stdout)
+                        .contains(&*self.programs().to_string_lossy())
+                });
+            if ours {
+                // SAFETY: `kill` greift auf keinen Speicher zu. Ollama führt seine
+                // eigene Prozessgruppe, dazu gehört auch das geladene Modell.
+                unsafe { libc::kill(-pid, libc::SIGKILL) };
+            }
         }
     }
 }
@@ -326,6 +366,37 @@ mod tests {
             assert!(package.unpacked > package.size);
         }
         assert_eq!(Package::of("freebsd", "x86_64"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn beendet_nur_das_eigene_ollama_nach_einem_absturz() {
+        use std::os::unix::process::CommandExt;
+        let dir = tempfile::tempdir().unwrap();
+        let engine = Engine::new(dir.path().into(), 1);
+        let program = engine.programs().join("alt/ollama");
+        fs::create_dir_all(program.parent().unwrap()).unwrap();
+        fs::write(&program, "sleep 60; true").unwrap();
+        let start = |script: &Path| {
+            let mut command = Command::new("sh");
+            command.arg(script).process_group(0).spawn().unwrap()
+        };
+
+        let mut ours = start(&program);
+        fs::write(engine.pid_file(), ours.id().to_string()).unwrap();
+        engine.stop();
+        assert!(!ours.wait().unwrap().success());
+        assert!(!engine.pid_file().exists());
+
+        let other = dir.path().join("fremd.sh");
+        fs::write(&other, "sleep 60; true").unwrap();
+        let mut foreign = start(&other);
+        fs::write(engine.pid_file(), foreign.id().to_string()).unwrap();
+        engine.stop();
+        assert!(foreign.try_wait().unwrap().is_none());
+        // SAFETY: `kill` greift auf keinen Speicher zu.
+        unsafe { libc::kill(-(foreign.id() as i32), libc::SIGKILL) };
+        foreign.wait().unwrap();
     }
 
     #[test]

@@ -16,7 +16,8 @@
     LM Studio und llama.cpp bietet die App zum Eintragen an.
   - **Die eigene Laufzeit** antwortet nur auf `127.0.0.1:21434`, kennt keine Cloud-Modelle, legt keine
     Gespräche auf der Festplatte ab, bekommt keine Zugangsdaten aus der Umgebung und endet mit der
-    App. Jeder Agentenstart mit einem solchen Profil weckt sie.
+    App. Bleibt sie nach einem Absturz übrig, beendet der nächste Start sie. Jeder Agentenstart mit
+    einem solchen Profil weckt sie.
   - **Kontext am Modell.** DEVwerft legt in Ollama eine Fassung mit festem `num_ctx` an (65.536, bei
     genug Speicher 131.072). Sie teilt sich die Daten mit dem Original. Einstellungen des Nutzers
     bleiben, wie sie sind.
