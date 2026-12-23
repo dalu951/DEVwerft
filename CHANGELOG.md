@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
-## [0.1.0] – in Vorbereitung
+## [0.1.0] – 23.12.2026
 
 Die erste Version von DEVwerft: Du sagst, was du haben möchtest. DEVwerft plant, lässt bauen, prüft und pflegt es, und alles bleibt auf deinem Rechner.
 
