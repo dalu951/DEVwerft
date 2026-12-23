@@ -8,12 +8,15 @@
     label,
     onClose,
     wide = false,
+    full = false,
     children,
   }: {
     open: boolean;
     label: string;
     onClose: () => void;
     wide?: boolean;
+    /** Füllt das ganze Fenster, für einen eigenen Arbeitsbereich. */
+    full?: boolean;
     children: Snippet;
   } = $props();
 
@@ -29,6 +32,8 @@
     (first ?? panel).focus();
 
     const onKeyDown = (event: KeyboardEvent) => {
+      // Tasten gehören dem obersten Dialog.
+      if (panel?.querySelector('[role="dialog"]')) return;
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();
@@ -65,6 +70,7 @@
   <div
     class="dialog-panel card"
     class:wide
+    class:full
     role="dialog"
     aria-modal="true"
     aria-label={label}
@@ -95,5 +101,16 @@
   }
   .dialog-panel.wide {
     width: min(720px, calc(100vw - 32px));
+  }
+  /* Ohne `transform`, sonst richten sich Dialoge darin nicht am Fenster aus. */
+  .dialog-panel.full {
+    inset: 0;
+    transform: none;
+    width: auto;
+    max-height: none;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    overflow: hidden;
   }
 </style>

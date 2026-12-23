@@ -85,5 +85,6 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0068 | [Lokales Modell in einem Schritt einrichten](0068-lokales-modell-in-einem-schritt.md) |
 | 0069 | [Code, Daten und Plan gemeinsam zurücksetzen](0069-code-daten-und-plan-gemeinsam-zuruecksetzen.md) |
 | 0070 | [Nachsteuern, während der Agent arbeitet](0070-nachsteuern-waehrend-der-arbeit.md) |
+| 0071 | [Produkte per Klick in der Vorschau ändern](0071-aendern-per-klick.md) |
 | 0072 | [Gebaute Produkte auf Bedienbarkeit messen](0072-bedienbarkeit-messen.md) |
 | 0074 | [Diktieren auf dem Gerät](0074-diktieren-auf-dem-geraet.md) |
