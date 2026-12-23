@@ -21,6 +21,7 @@ struct State {
     implemented: bool,
     branch: Option<String>,
     commits: Vec<String>,
+    hook_rejections: u32,
     prompts: Vec<(Phase, bool, String)>,
     published: Vec<(String, Option<String>, String)>,
 }
@@ -87,6 +88,13 @@ impl Workspace for FakeWorkspace {
     }
     fn commit_all(&mut self, message: &str) -> Result<String, FlowError> {
         let mut s = self.0.borrow_mut();
+        if s.hook_rejections > 0 {
+            s.hook_rejections -= 1;
+            return Err(FlowError::Hook {
+                hook: "pre-commit".into(),
+                reason: "Zeile 3 ist zu lang".into(),
+            });
+        }
         s.commits.push(message.to_string());
         s.files.clear();
         Ok("abcdef1234567".into())
@@ -769,4 +777,30 @@ fn agent_bekommt_die_design_regeln_und_bessert_ein_kaputtes_design_nach() {
     // Plan, Tests, Umsetzen, Nachbessern, Review.
     assert_eq!(with_rules, [true, false, true, false, true]);
     assert!(state.prompts[3].2.contains("design.json ist ungültig"));
+}
+
+#[test]
+fn ein_ablehnender_hook_geht_wie_eine_rote_pruefung_an_den_agenten() {
+    let run = |rejections: u32, fixes: usize| {
+        let state = Shared::default();
+        state.borrow_mut().hook_rejections = rejections;
+        let checker = FakeChecker::new(&state);
+        let mut steps = vec![plan_step(), write_tests(), implement(), review()];
+        for _ in 0..fixes {
+            steps.push(Box::new(|_| ok("gekürzt")));
+        }
+        run_flow(state, steps, checker, false, not_cancelled(), None)
+    };
+    let (h, outcome) = run(1, 1);
+    assert!(outcome.success, "{}", outcome.summary);
+    assert_eq!(retries(&h.events), [(Phase::Deliver, 1)]);
+    let s = h.state.borrow();
+    assert!(s.prompts[4].2.contains("Zeile 3 ist zu lang"));
+    assert_eq!(s.commits.len(), 1);
+
+    // Lehnt er immer weiter ab, hält der Ablauf mit seiner Begründung an.
+    let rounds = FlowLimits::default().verify_rounds;
+    let (_, outcome) = run(100, rounds as usize);
+    assert!(!outcome.success);
+    assert!(outcome.summary.contains("Zeile 3 ist zu lang"));
 }

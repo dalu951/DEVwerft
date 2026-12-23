@@ -8,15 +8,16 @@
 //! libgit2 direkt.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use git2::{IndexConflict, RepositoryState};
 use serde::Serialize;
 
 use super::error::GitError;
+use super::hooks::HookCall;
+use super::native::{GitOutput, command_error};
+use super::push::network_error;
 use super::repo::{Repo, check_relative};
 use crate::care::GitAuth;
-use crate::care::publish::HELPER as CREDENTIAL_HELPER;
 
 /// Ein eingetragenes Remote.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -267,20 +268,8 @@ impl Repo {
             None => branch.clone(),
         };
         let refspec = format!("refs/heads/{branch}:refs/heads/{target}");
-        let mut args = vec!["push", "--porcelain"];
-        if state.upstream.is_none() {
-            args.push("--set-upstream");
-        }
-        args.push(&remote);
-        args.push(&refspec);
-        match self.git(&args, auth) {
-            Ok(_) => Ok(format!("{remote}/{target}")),
-            Err(out) if out.stdout.lines().any(|l| l.starts_with('!')) => Err(GitError::Git(
-                "Auf dem Server gibt es neuere Commits. Hole sie zuerst (Pull) und pushe dann erneut."
-                    .into(),
-            )),
-            Err(out) => Err(network_error(out)),
-        }
+        self.push_refs(&remote, &[refspec], state.upstream.is_none(), auth)?;
+        Ok(format!("{remote}/{target}"))
     }
 
     /// Führt `target` (Branch, `origin/main` …) in den aktuellen Branch zusammen.
@@ -296,11 +285,30 @@ impl Repo {
                 "merge.conflictStyle=diff3",
                 "merge",
                 "--no-edit",
+                // Erst fragen die Hooks, dann wird committet.
+                "--no-commit",
                 target,
             ],
             None,
         );
+        if result.is_ok() && self.inner.state() == RepositoryState::Merge {
+            return self.finish_merge(before);
+        }
         self.outcome(result, before)
+    }
+
+    /// Committet einen konfliktfreien Merge. Lehnt ein Hook ab, bleibt der Merge
+    /// offen und lässt sich fortsetzen oder abbrechen.
+    fn finish_merge(&self, before: Option<git2::Oid>) -> Result<SyncOutcome, GitError> {
+        self.commit_merge()?;
+        let _ = self.run_hook(
+            "post-merge",
+            &HookCall {
+                args: &["0"],
+                ..HookCall::default()
+            },
+        );
+        self.outcome(Ok(GitOutput::failed("")), before)
     }
 
     /// Setzt die eigenen Commits auf `onto` neu auf.
@@ -309,6 +317,13 @@ impl Repo {
         if onto.starts_with('-') {
             return Err(GitError::InvalidName(onto.to_string()));
         }
+        self.run_hook(
+            "pre-rebase",
+            &HookCall {
+                args: &[onto],
+                ..HookCall::default()
+            },
+        )?;
         let before = self.head_id();
         let result = self.git(&["-c", "merge.conflictStyle=diff3", "rebase", onto], None);
         self.outcome(result, before)
@@ -337,7 +352,7 @@ impl Repo {
         }
         let before = self.head_id();
         let result = match self.sync_state()?.operation {
-            Operation::Merge => self.git(&["commit", "--no-edit"], None),
+            Operation::Merge => return self.finish_merge(before),
             Operation::CherryPick => self.git(
                 &[
                     "-c",
@@ -435,24 +450,20 @@ impl Repo {
             return Err(GitError::Git(format!("{path} hat keinen Konflikt")));
         }
         let file = self.root()?.join(path);
-        let mut index = self.fresh_index()?;
         match content {
             Some(text) => {
                 if let Some(dir) = file.parent() {
                     std::fs::create_dir_all(dir).map_err(io_error)?;
                 }
                 std::fs::write(&file, text).map_err(io_error)?;
-                index.add_path(Path::new(path))?;
             }
             None => {
                 if file.exists() {
                     std::fs::remove_file(&file).map_err(io_error)?;
                 }
-                index.remove_path(Path::new(path))?;
             }
         }
-        index.write()?;
-        Ok(())
+        self.stage(&[path])
     }
 
     /// Wählt eine ganze Fassung (auch für Binärdateien).
@@ -463,7 +474,6 @@ impl Repo {
             .ok_or_else(|| GitError::Git(format!("{path} hat keinen Konflikt")))?;
         let entry = if theirs { conflict.their } else { conflict.our };
         let file = self.root()?.join(path);
-        let mut index = self.fresh_index()?;
         match entry {
             Some(e) => {
                 let blob = self.inner.find_blob(e.id)?;
@@ -471,16 +481,19 @@ impl Repo {
                     std::fs::create_dir_all(dir).map_err(io_error)?;
                 }
                 std::fs::write(&file, blob.content()).map_err(io_error)?;
-                index.add_path(Path::new(path))?;
             }
             None => {
                 if file.exists() {
                     std::fs::remove_file(&file).map_err(io_error)?;
                 }
-                index.remove_path(Path::new(path))?;
+                return self.stage(&[path]);
             }
         }
-        index.write()?;
+        self.stage(&[path])?;
+        // Bei Git LFS steht in der Datei jetzt der Zeiger: Inhalt holen.
+        if self.filter_of(path).is_some() {
+            self.restore_from_index(path)?;
+        }
         Ok(())
     }
 
@@ -511,7 +524,7 @@ impl Repo {
         }
     }
 
-    fn conflicted_paths(&self) -> Result<Vec<String>, GitError> {
+    pub(super) fn conflicted_paths(&self) -> Result<Vec<String>, GitError> {
         let index = self.fresh_index()?;
         if !index.has_conflicts() {
             return Ok(Vec::new());
@@ -590,110 +603,6 @@ impl Repo {
             Err(out) => Err(command_error(out)),
         }
     }
-
-    /// Ruft `git` im Arbeitsordner auf. Fragen an den Nutzer sind abgeschaltet,
-    /// damit nichts im Hintergrund hängen bleibt.
-    fn git(&self, args: &[&str], auth: Option<&GitAuth>) -> Result<GitOutput, GitOutput> {
-        let root = self.root().map_err(|e| GitOutput::failed(e.to_string()))?;
-        let mut cmd = Command::new("git");
-        cmd.current_dir(&root)
-            .env("GIT_TERMINAL_PROMPT", "0")
-            .env("GIT_EDITOR", "true")
-            .env("GIT_SEQUENCE_EDITOR", "true")
-            .env("LC_ALL", "C");
-        if let Some(auth) = auth {
-            cmd.args(["-c", "credential.helper=", "-c"])
-                .arg(format!("credential.helper={CREDENTIAL_HELPER}"))
-                .env("DEVWERFT_GIT_USER", &auth.username)
-                .env("DEVWERFT_GIT_TOKEN", &auth.token);
-        }
-        cmd.args(args);
-        let output = cmd.output().map_err(|e| {
-            GitOutput::failed(if e.kind() == std::io::ErrorKind::NotFound {
-                "git ist nicht installiert".to_string()
-            } else {
-                e.to_string()
-            })
-        })?;
-        let out = GitOutput {
-            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
-            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-        };
-        if output.status.success() {
-            Ok(out)
-        } else {
-            Err(out)
-        }
-    }
-}
-
-#[derive(Debug)]
-struct GitOutput {
-    stdout: String,
-    stderr: String,
-}
-
-impl GitOutput {
-    fn failed(message: String) -> Self {
-        Self {
-            stdout: String::new(),
-            stderr: message,
-        }
-    }
-
-    fn last_line(&self) -> String {
-        let pick = |text: &str| {
-            text.lines()
-                .rev()
-                .map(str::trim)
-                .find(|l| !l.is_empty() && !l.starts_with("hint:"))
-                .map(String::from)
-        };
-        pick(&self.stderr)
-            .or_else(|| pick(&self.stdout))
-            .unwrap_or_else(|| "git ist fehlgeschlagen".to_string())
-    }
-}
-
-fn command_error(out: GitOutput) -> GitError {
-    let all = format!("{}\n{}", out.stdout, out.stderr);
-    if all.contains("would be overwritten") || all.contains("Your local changes") {
-        return GitError::Conflict(
-            "Ungesicherte Änderungen wären betroffen. Committe sie zuerst.".into(),
-        );
-    }
-    if all.contains("cannot rebase: You have unstaged changes")
-        || all.contains("cannot rebase: Your index contains uncommitted changes")
-    {
-        return GitError::Conflict(
-            "Für einen Rebase muss der Arbeitsordner sauber sein. Committe zuerst.".into(),
-        );
-    }
-    if all.contains("refusing to merge unrelated histories") {
-        return GitError::Git("Die Branches haben keinen gemeinsamen Ursprung.".into());
-    }
-    if all.contains("not something we can merge") || all.contains("invalid upstream") {
-        return GitError::BranchNotFound(out.last_line());
-    }
-    GitError::Git(out.last_line())
-}
-
-fn network_error(out: GitOutput) -> GitError {
-    let all = format!("{}\n{}", out.stdout, out.stderr);
-    if all.contains("Authentication failed")
-        || all.contains("could not read Username")
-        || all.contains("Permission denied (publickey")
-        || all.contains("403")
-    {
-        return GitError::Git(
-            "Anmeldung beim Dienst fehlgeschlagen. Prüfe das Konto unter „Dienste“ oder deinen SSH-Schlüssel."
-                .into(),
-        );
-    }
-    if all.contains("Could not resolve host") || all.contains("unable to access") {
-        return GitError::Git(format!("Dienst nicht erreichbar: {}", out.last_line()));
-    }
-    command_error(out)
 }
 
 fn is_empty_step(out: &GitOutput) -> bool {
@@ -858,6 +767,7 @@ pub fn conflict_agent_brief(conflicts: &[String], operation: Operation) -> Strin
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::process::Command;
 
     #[test]
     fn zerlegt_diff3_konflikt() {

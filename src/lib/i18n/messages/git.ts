@@ -4,6 +4,13 @@ import { defineMessages } from "../core";
 export default defineMessages({
   de: {
     "git.title": "Git",
+    "git.ruleHooks": "Vor dem Commit prüfen die Hooks des Projekts: {hooks}.",
+    "git.ruleSigned": "Der Commit wird signiert.",
+    "git.ruleLfs": "Große Dateien gehen an Git LFS.",
+    "git.problemGitMissing": "Dieses Projekt hat Regeln für Commits (Hooks, Signatur oder Git LFS). Dafür muss Git installiert sein.",
+    "git.problemLfsMissing": "{path} gehört zu Git LFS, das hier nicht installiert ist. Installiere Git LFS, bevor du die Datei bereitstellst.",
+    "git.problemDirtySubmodule": "Im Submodul {path} liegen ungesicherte Änderungen. Committe sie zuerst dort, sonst fehlen sie hier.",
+    "git.problemNestedRepository": "{path} ist ein eigenes Git-Repository. Binde es als Submodul ein oder entferne den Ordner .git darin, sonst fehlt sein Inhalt.",
     "git.commitCreated": "Commit {id} erstellt.",
     "git.switched": "Gewechselt zu {name}.",
     "git.branchCreated": "Branch {name} angelegt.",
@@ -66,6 +73,13 @@ export default defineMessages({
   },
   en: {
     "git.title": "Git",
+    "git.ruleHooks": "The project's hooks check the commit first: {hooks}.",
+    "git.ruleSigned": "The commit will be signed.",
+    "git.ruleLfs": "Large files go to Git LFS.",
+    "git.problemGitMissing": "This project has rules for commits (hooks, signing or Git LFS). They need Git to be installed.",
+    "git.problemLfsMissing": "{path} belongs to Git LFS, which is not installed here. Install Git LFS before you stage the file.",
+    "git.problemDirtySubmodule": "The submodule {path} has unsaved changes. Commit them there first, otherwise they will be missing here.",
+    "git.problemNestedRepository": "{path} is a Git repository of its own. Add it as a submodule or remove the .git folder inside it, otherwise its content will be missing.",
     "git.commitCreated": "Commit {id} created.",
     "git.switched": "Switched to {name}.",
     "git.branchCreated": "Branch {name} created.",

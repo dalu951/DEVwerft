@@ -60,6 +60,7 @@ impl World {
                     workdir: &self.home.join("proj"),
                     harness: Some(HarnessKind::Claude),
                     read_only,
+                    reads: &[],
                 },
                 level,
             )
@@ -90,6 +91,7 @@ fn runs(world: &World, level: Level) -> bool {
         workdir: &home,
         harness: None,
         read_only: false,
+        reads: &[],
     };
     let works = world
         .sandbox
@@ -239,6 +241,7 @@ fn anhalten_laesst_den_agenten_aufraeumen_und_beendet_alles() {
         workdir: &project,
         harness: Some(HarnessKind::Claude),
         read_only: false,
+        reads: &[],
     };
     for level in levels() {
         let mut child = world
@@ -273,6 +276,7 @@ fn legt_ordner_fuer_den_stand_des_agenten_an() {
         workdir: &project,
         harness: Some(HarnessKind::OpenCode),
         read_only: false,
+        reads: &[],
     };
     for level in levels() {
         world.sandbox.command(&job, level).unwrap();
@@ -294,6 +298,7 @@ fn fehlendes_programm_meldet_nicht_gefunden() {
                     workdir: &world.home,
                     harness: None,
                     read_only: false,
+                    reads: &[],
                 },
                 level,
             )

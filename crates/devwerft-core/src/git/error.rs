@@ -26,6 +26,26 @@ pub enum GitError {
     HunkNotFound(String),
     #[error("Der Kommentar ist leer")]
     EmptyNote,
+    #[error("Der Hook „{hook}“ hat abgelehnt: {reason}")]
+    Hook { hook: String, reason: String },
+    #[error(
+        "Dieses Projekt verlangt signierte Commits, das Signieren hat aber nicht geklappt: {0}"
+    )]
+    Signing(String),
+    #[error(
+        "Das Projekt nutzt Git LFS für große Dateien, es ist hier aber nicht installiert ({0})"
+    )]
+    LfsMissing(String),
+    #[error("Für dieses Projekt muss Git installiert sein, sonst würden seine Regeln übergangen")]
+    GitNeeded,
+    #[error("Im Submodul {0} liegen ungesicherte Änderungen. Committe sie zuerst dort")]
+    DirtySubmodule(String),
+    #[error("Der Stand des Submoduls {0} liegt nur auf diesem Rechner. Pushe zuerst das Submodul")]
+    UnpushedSubmodule(String),
+    #[error(
+        "Der Ordner {0} ist ein eigenes Git-Repository, sein Inhalt würde im Commit fehlen. Binde ihn als Submodul ein oder entferne den Ordner .git darin"
+    )]
+    NestedRepository(String),
     #[error("Git-Fehler: {0}")]
     Git(String),
 }

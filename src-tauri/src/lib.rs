@@ -135,6 +135,7 @@ pub fn run() {
             git::git_stage,
             git::git_unstage,
             git::git_commit,
+            git::git_commit_rules,
             git::git_amend,
             git::git_discard,
             git::git_commit_detail,

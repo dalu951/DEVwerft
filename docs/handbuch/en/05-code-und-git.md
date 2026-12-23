@@ -31,6 +31,15 @@ Git remembers every state of your project. Under **Git** you do the most importa
 
 If there are conflicts, DEVwerft shows both versions side by side. You choose one, take both, or click “Ask agent to resolve”. Nothing is final until you finish, and aborting restores the old state.
 
+## Rules for commits
+
+Some projects check commits with hooks, require a signature or keep large files in Git LFS. DEVwerft follows these rules, even when an agent, “Build feature” or the autopilot makes the commit. Below the commit button you see beforehand what applies.
+
+- **A hook says no:** you see its reason, and no commit is made. In “Build feature” the agent fixes the problem itself. Hooks run shielded and only see your project.
+- **Signing fails:** check that your key is set up in Git. DEVwerft does not make an unsigned commit instead.
+- **Git LFS is missing:** install [Git LFS](https://git-lfs.com), and large files end up in the project the right way.
+- **Submodule with changes:** commit and push in the submodule first, then in the project.
+
 ## Services
 
 Under **Services** you connect GitHub, GitLab, Gitea or Forgejo, Bitbucket and Azure DevOps, including self-hosted ones.

@@ -23,6 +23,8 @@ pub struct Job<'a> {
     pub harness: Option<HarnessKind>,
     /// Nur lesen, nichts ändern (Planung).
     pub read_only: bool,
+    /// Weitere Ordner, die nur dieser Start lesen darf.
+    pub reads: &'a [PathBuf],
 }
 
 /// Wo Einstellungen und Zwischenspeicher der Abschottung liegen.
@@ -193,6 +195,7 @@ impl Sandbox {
             cloud: cloud(job.harness, |n| std::env::var(n).ok()),
             read_only: job.read_only,
             folders: &settings.folders,
+            reads: job.reads,
             cache: &real(&self.cache),
             path: &path,
             program,

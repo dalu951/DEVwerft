@@ -7,19 +7,14 @@ use std::collections::hash_map::DefaultHasher;
 use std::fs;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 use crate::care::{DirRunner, Ecosystem, detect_projects};
 use crate::ecc::{CommandOutput, RunError};
 use crate::flow::{Check, CheckOutcome, CheckResult, Checker, SystemChecker};
-use crate::sandbox::{self, Job};
-use crate::storage::read_capped;
-
-const MAX_OUTPUT: usize = 1024 * 1024;
-const TICK: Duration = Duration::from_millis(50);
+use crate::sandbox::{self, Job, Stopped};
 
 #[derive(Clone)]
 pub struct PatientRunner {
@@ -49,25 +44,8 @@ fn start_error(program: &str, err: &std::io::Error) -> RunError {
     }
 }
 
-/// Beendet das Programm samt allem, was es gestartet hat.
-fn stop(child: &mut Child) {
-    #[cfg(unix)]
-    let _ = Command::new("kill")
-        .args(["-KILL", "--", &format!("-{}", child.id())])
-        .stderr(Stdio::null())
-        .status();
-    #[cfg(windows)]
-    let _ = Command::new("taskkill")
-        .args(["/T", "/F", "/PID", &child.id().to_string()])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-    let _ = child.kill();
-}
-
 impl DirRunner for PatientRunner {
     fn run_in(&self, dir: &Path, program: &str, args: &[&str]) -> Result<CommandOutput, RunError> {
-        let io = |e: std::io::Error| RunError::Io(e.to_string());
         let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
         // Tests und Builds führen aus, was ein Agent geschrieben hat.
         let mut command = sandbox::command(&Job {
@@ -76,6 +54,7 @@ impl DirRunner for PatientRunner {
             workdir: dir,
             harness: None,
             read_only: false,
+            reads: &[],
         })
         .map_err(|err| start_error(program, &err))?;
         command
@@ -84,49 +63,23 @@ impl DirRunner for PatientRunner {
             // Fremde Pakete dürfen beim Installieren nichts ausführen.
             .env("npm_config_ignore_scripts", "true")
             .env("npm_config_audit", "false")
-            .env("npm_config_fund", "false")
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        let mut child = command.spawn().map_err(|err| start_error(program, &err))?;
-        let stdout = child.stdout.take().expect("stdout ist umgeleitet");
-        let stderr = child.stderr.take().expect("stderr ist umgeleitet");
-        let out = std::thread::spawn(move || read_capped(stdout, MAX_OUTPUT));
-        let err = std::thread::spawn(move || read_capped(stderr, MAX_OUTPUT));
-        let started = Instant::now();
-        let mut stopped = None;
-        let status = loop {
-            if let Some(status) = child.try_wait().map_err(io)? {
-                break status;
-            }
-            if stopped.is_none() {
-                if self.cancel.load(Ordering::Relaxed) {
-                    stopped = Some("Angehalten.".to_string());
-                } else if started.elapsed() > self.limit {
-                    stopped = Some(format!(
-                        "Nach {} Sekunden abgebrochen: `{program} {}` wurde nicht fertig. \
-                         The command must exit on its own (no watch mode, no server).",
-                        self.limit.as_secs(),
-                        args.join(" ")
-                    ));
-                }
-                if stopped.is_some() {
-                    stop(&mut child);
-                }
-            }
-            std::thread::sleep(TICK);
-        };
-        // Übrig gebliebene Kindprozesse würden die Ausgabe offen halten.
-        #[cfg(unix)]
-        stop(&mut child);
-        let stdout = out.join().unwrap_or_default();
-        let mut stderr = err.join().unwrap_or_default();
-        if let Some(reason) = &stopped {
-            stderr.push_str(&format!("\n{reason}"));
+            .env("npm_config_fund", "false");
+        let done = sandbox::finish(command, None, self.limit, &self.cancel)
+            .map_err(|err| start_error(program, &err))?;
+        let mut stderr = done.stderr;
+        match done.stopped {
+            Some(Stopped::Cancelled) => stderr.push_str("\nAngehalten."),
+            Some(Stopped::TimedOut) => stderr.push_str(&format!(
+                "\nNach {} Sekunden abgebrochen: `{program} {}` wurde nicht fertig. \
+                 The command must exit on its own (no watch mode, no server).",
+                self.limit.as_secs(),
+                args.join(" ")
+            )),
+            None => {}
         }
         Ok(CommandOutput {
-            success: status.success() && stopped.is_none(),
-            stdout,
+            success: done.success,
+            stdout: done.stdout,
             stderr,
         })
     }
@@ -236,6 +189,7 @@ mod tests {
     use super::*;
     use std::cell::RefCell;
     use std::rc::Rc;
+    use std::time::Instant;
 
     fn runner(limit: u64) -> PatientRunner {
         PatientRunner::new(

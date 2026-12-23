@@ -17,6 +17,7 @@ Die erste Version von DEVwerft: Du sagst, was du haben möchtest. DEVwerft plant
 - **Parallele Agenten:** jeder in seiner eigenen Arbeitskopie
 - **Prüfen, Dateien, Git und Terminal:** alles zum Ansehen, Bearbeiten und Sichern von Code, mit Hilfe bei Konflikten
 - **Nach einer Sitzung prüfen:** das Ergebnis einer freien Sitzung führt mit „Änderungen prüfen“ direkt zu den Änderungen des Agenten
+- **Regeln deines Repositorys:** Commits laufen durch die Hooks des Projekts, werden bei Bedarf signiert und legen große Dateien in Git LFS ab, auch wenn ein Agent oder der Autopilot sie macht
 - **Git-Dienste:** GitHub, GitLab, Gitea und Forgejo, Bitbucket und Azure DevOps, auch selbst gehostet
 - **Roadmap und Ideen:** Planung, die sich mit Git abgleicht, und Vorschläge für nächste Schritte
 - **Design:** Aussehen der gebauten Software wählen und jederzeit wechseln
