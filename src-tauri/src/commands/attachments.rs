@@ -171,6 +171,7 @@ pub async fn attachments_paste(
 }
 
 /// Was gerade kopiert ist: ein Bild oder Dateien aus dem Dateimanager.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 enum Copied {
     Image(Vec<u8>),
     Files(Vec<PathBuf>),
