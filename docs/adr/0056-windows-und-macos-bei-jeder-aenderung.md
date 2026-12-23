@@ -6,7 +6,7 @@
   Abschottung, Zeilenenden und Schlüsselbund verhalten sich dort aber anders.
 - **Entscheidung:**
   - Der Job `native` in `ci.yml` lässt Clippy und alle Rust-Tests bei jedem Pull Request auch unter
-    `windows-latest` und `macos-latest` laufen. Beide sind für öffentliche Repositories kostenlos.
+    `windows-latest` und `macos-15-intel` laufen. Beide sind für öffentliche Repositories kostenlos.
     Größere Runner kosten immer Geld und werden nicht benutzt.
   - **Startversuch auf allen drei Systemen:** `src-tauri/tests/start.rs` startet die App mit
     eingebetteter Oberfläche. Bestanden ist er erst, wenn das Fenster sichtbar ist und die Oberfläche
@@ -22,6 +22,10 @@
 - **Folgen und Grenzen:**
   - GitHub lässt im kostenlosen Tarif höchstens fünf macOS-Jobs gleichzeitig laufen. Bei vielen
     offenen Pull Requests warten sie.
+  - Auf `macos-latest` (Apple-Chip) fand GitHub in zwei Versuchen innerhalb von 15 Minuten keinen
+    freien Rechner und brach ab. Deshalb prüft die CI auf einem Intel-Mac, der sofort bereitstand.
+    Der Code unterscheidet nicht nach Prozessor; für Apple-Chips baut der Release-Workflow. Endet
+    das Angebot an Intel-Runnern, muss der Job umziehen.
   - Tests, deren Attrappen Shell-Skripte sind, laufen weiter nur unter Linux und macOS
     (`#[cfg(unix)]`).
   - Installer und Signatur prüft weiter nur der Release-Workflow.

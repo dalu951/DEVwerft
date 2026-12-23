@@ -31,12 +31,20 @@ fn kein_agent_startet_vor_der_freigabe() {
             fs::write(&file, format!("#!/bin/sh\necho x >> '{}'\n", ran.display())).unwrap();
             fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
         }
+        // Wie von npm angelegt: eine `.cmd`-Datei vor dem Skript.
         #[cfg(windows)]
-        fs::write(
-            bin.join(format!("{program}.cmd")),
-            format!("@echo x>>\"{}\"\r\n", ran.display()),
-        )
-        .unwrap();
+        {
+            let script = format!(
+                "import {{ appendFileSync }} from 'node:fs';\nappendFileSync({:?}, 'x');\n",
+                ran.display().to_string()
+            );
+            fs::write(bin.join(format!("{program}.mjs")), script).unwrap();
+            let shim = format!(
+                "@ECHO off\r\nSET \"_prog=node\"\r\n\
+                 endLocal & \"%_prog%\"  \"%dp0%\\{program}.mjs\" %*\r\n"
+            );
+            fs::write(bin.join(format!("{program}.cmd")), shim).unwrap();
+        }
     }
     let path = std::env::var_os("PATH").unwrap();
     let path =

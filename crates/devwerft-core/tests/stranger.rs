@@ -283,6 +283,24 @@ fn serve(answer: impl Fn(&str, bool) -> String + Send + 'static) -> String {
                 }
                 text.push_str(&String::from_utf8_lossy(&buffer[..n]));
             }
+            // Auch den Inhalt lesen: Bleibt etwas ungelesen, bricht Windows die
+            // Verbindung ab, bevor die Antwort ankommt.
+            while let Some((head, body)) = text.split_once("\r\n\r\n") {
+                let length = head
+                    .lines()
+                    .filter_map(|l| l.split_once(':'))
+                    .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+                    .and_then(|(_, n)| n.trim().parse().ok())
+                    .unwrap_or(0);
+                if body.len() >= length {
+                    break;
+                }
+                let n = stream.read(&mut buffer).unwrap_or(0);
+                if n == 0 {
+                    break;
+                }
+                text.push_str(&String::from_utf8_lossy(&buffer[..n]));
+            }
             let line = text.lines().next().unwrap_or_default();
             let request = line.rsplit_once(' ').map_or("", |(r, _)| r);
             let inside = text.to_lowercase().contains("cookie: sid=1");

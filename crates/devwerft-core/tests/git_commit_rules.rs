@@ -199,7 +199,7 @@ fn lfs_datei_liegt_als_zeiger_im_commit() {
         fs::read_to_string(work.join("bild.bin")).unwrap(),
         "viele Daten\n"
     );
-    assert!(repo.status().unwrap().is_empty());
+    assert_eq!(repo.status().unwrap(), []);
 }
 
 #[test]
@@ -250,7 +250,7 @@ fn hook_darf_dateien_nachbessern_und_bereitstellen() {
     hook(&work, "pre-commit", "echo schoen > a.txt; git add a.txt");
     commit_file(&repo, &work, "a.txt", "haesslich\n").unwrap();
     assert_eq!(git(&work, &["show", "HEAD:a.txt"]), "schoen");
-    assert!(repo.status().unwrap().is_empty());
+    assert_eq!(repo.status().unwrap(), []);
 }
 
 #[test]
@@ -412,7 +412,7 @@ fn lfs_ueberlebt_branchwechsel_pruefen_und_verwerfen() {
     file.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(1_000_000_000))
         .unwrap();
     drop(file);
-    assert!(repo.status().unwrap().is_empty());
+    assert_eq!(repo.status().unwrap(), []);
     assert!(repo.review(ReviewSide::Open).unwrap().is_empty());
 
     write(&work, "bild.bin", "drei\n");
@@ -503,7 +503,7 @@ fn arbeitskopie_laesst_submodule_unberuehrt() {
     repo.remove_worktree(&wt.name, true).unwrap();
     assert!(git(&work, &["ls-tree", "HEAD", "lib"]).starts_with("160000"));
     assert!(work.join("lib/README.md").is_file());
-    assert!(repo.status().unwrap().is_empty());
+    assert_eq!(repo.status().unwrap(), []);
 }
 
 // --- Dieselben Regeln auf allen Wegen ---
@@ -529,7 +529,7 @@ fn parallele_agenten_uebernehmen_nach_den_regeln() {
         Err(GitError::Hook { .. })
     ));
     assert_eq!(head(&work), before);
-    assert!(repo.status().unwrap().is_empty());
+    assert_eq!(repo.status().unwrap(), []);
     fs::remove_file(work.join(".git/hooks/pre-merge-commit")).unwrap();
     let outcome = repo.merge_worktree(&wt.name).unwrap();
     assert!(matches!(
