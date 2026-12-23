@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use devwerft_core::attachments::{AttachmentStore, Selection};
@@ -14,6 +15,18 @@ use devwerft_core::history::{
 };
 
 const DAY: i64 = 86_400;
+
+/// Zeitmessungen mit Tausenden Dateien laufen nacheinander. Gleichzeitig messen
+/// sie auf langsamen Rechnern nur, wie sie sich gegenseitig bremsen.
+fn alone() -> MutexGuard<'static, ()> {
+    static TURN: Mutex<()> = Mutex::new(());
+    TURN.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn within(start: Instant, seconds: u64) {
+    let took = start.elapsed();
+    assert!(took < Duration::from_secs(seconds), "dauerte {took:?}");
+}
 
 struct Place {
     dir: tempfile::TempDir,
@@ -457,6 +470,7 @@ fn verbrauch_bleibt_nach_dem_aufraeumen_gleich() {
 /// Abnahme: 5.000 Sitzungen, Liste und Suche unter einer Sekunde.
 #[test]
 fn fuenftausend_sitzungen_bleiben_schnell() {
+    let _turn = alone();
     let p = Place::new();
     let dir = p.path("history");
     fs::create_dir_all(&dir).unwrap();
@@ -492,7 +506,8 @@ fn fuenftausend_sitzungen_bleiben_schnell() {
         let n = run();
         println!("{what}: {:?}", start.elapsed());
         if let Some(limit) = limit {
-            assert!(start.elapsed() < Duration::from_millis(limit), "{what}");
+            let took = start.elapsed();
+            assert!(took < Duration::from_millis(limit), "{what}: {took:?}");
         }
         n
     };
@@ -519,6 +534,7 @@ fn fuenftausend_sitzungen_bleiben_schnell() {
 
 #[test]
 fn viele_eintraege_wandern_zuegig_und_werden_gruendlich_vergessen() {
+    let _turn = alone();
     let p = Place::new();
     let filler = "Lager Rechnung Filter Tabelle ".repeat(60);
     for i in 0..1_500 {
@@ -545,7 +561,7 @@ fn viele_eintraege_wandern_zuegig_und_werden_gruendlich_vergessen() {
             .unwrap()
             .is_empty()
     );
-    assert!(start.elapsed() < Duration::from_secs(10));
+    within(start, 10);
 
     // Zurückgeholtes ist gleich wieder auffindbar.
     archive.restore(&session("s7")).unwrap();
@@ -557,7 +573,7 @@ fn viele_eintraege_wandern_zuegig_und_werden_gruendlich_vergessen() {
 
     let start = Instant::now();
     assert_eq!(archive.purge(None).unwrap(), 1_500);
-    assert!(start.elapsed() < Duration::from_secs(20));
+    within(start, 20);
     let left: Vec<u8> = fs::read_dir(p.path("cache"))
         .unwrap()
         .flat_map(|e| fs::read(e.unwrap().path()).unwrap())
