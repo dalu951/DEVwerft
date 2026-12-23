@@ -9,6 +9,7 @@ use super::picture::ProductPicture;
 use super::trouble::Trouble;
 use super::workshop::Built;
 use crate::ciwatch::FailedCheck;
+use crate::preview::split;
 use crate::trial::Report;
 
 /// So oft wird eine Aufgabe versucht, bevor der Mensch gefragt wird. Andere
@@ -246,7 +247,13 @@ fn step(
         journey.failures = 0;
         journey.stage = Stage::Build;
         journey.polished = journey.polished && tasks < POLISH_FROM;
-        journey.note(clock(), LogKind::WishPlanned, wish);
+        // Angaben für den Agenten gehören nicht in den Verlauf. Und was an einer
+        // markierten Stelle anders aussieht, ist keine neue Funktion für den
+        // Probelauf.
+        match split(&wish) {
+            (text, Some(_)) => journey.note(clock(), LogKind::MarksPlanned, text),
+            (text, None) => journey.note(clock(), LogKind::WishPlanned, text),
+        }
         return Ok(Next::Continue);
     }
 

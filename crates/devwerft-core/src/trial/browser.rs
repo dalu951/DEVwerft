@@ -23,7 +23,7 @@ const TICK: Duration = Duration::from_millis(25);
 const MAX_NOISE: usize = 10;
 
 #[derive(Debug)]
-pub(super) enum Broken {
+pub(crate) enum Broken {
     Cancelled,
     /// Der Browser antwortet nicht mehr.
     Lost(String),
@@ -33,7 +33,7 @@ pub(super) enum Broken {
 
 /// Was auf der Seite schiefging, seit sie geöffnet wurde.
 #[derive(Debug, Default)]
-pub(super) struct Noise {
+pub(crate) struct Noise {
     /// Abgebrochene Skripte und Fehlermeldungen.
     pub errors: Vec<String>,
     /// Eigene Dateien, die es nicht gibt.
@@ -43,7 +43,7 @@ pub(super) struct Noise {
     pub loaded: bool,
 }
 
-pub(super) struct Browser<'a> {
+pub(crate) struct Browser<'a> {
     socket: WebSocket<TcpStream>,
     child: Child,
     tree: Tree,
@@ -153,19 +153,29 @@ impl<'a> Browser<'a> {
         ] {
             self.call(domain, json!({}))?;
         }
+        self.resize(size)?;
+        self.call("Emulation.setLocaleOverride", json!({"locale": locale}))?;
+        self.navigate("Page.navigate", json!({"url": url}))
+    }
+
+    pub fn resize(&mut self, size: Size) -> Result<(), Broken> {
         self.call(
             "Emulation.setDeviceMetricsOverride",
             json!({
                 "width": size.width, "height": size.height,
                 "deviceScaleFactor": size.scale, "mobile": size.mobile,
             }),
-        )?;
-        self.call("Emulation.setLocaleOverride", json!({"locale": locale}))?;
-        self.navigate("Page.navigate", json!({"url": url}))
+        )
+        .map(drop)
     }
 
     pub fn reload(&mut self) -> Result<(), Broken> {
         self.navigate("Page.reload", json!({}))
+    }
+
+    /// Lädt auch, was der Browser sich gemerkt hat, neu.
+    pub fn reload_fresh(&mut self) -> Result<(), Broken> {
+        self.navigate("Page.reload", json!({"ignoreCache": true}))
     }
 
     fn navigate(&mut self, method: &str, params: Value) -> Result<(), Broken> {
@@ -233,6 +243,15 @@ impl<'a> Browser<'a> {
             )?;
         }
         Ok(())
+    }
+
+    /// Nimmt den Zeiger von der Seite, damit nichts hervorgehoben bleibt.
+    pub fn leave(&mut self) -> Result<(), Broken> {
+        self.call(
+            "Input.dispatchMouseEvent",
+            json!({"type": "mouseMoved", "x": -1, "y": -1, "button": "none"}),
+        )
+        .map(drop)
     }
 
     pub fn insert(&mut self, text: &str) -> Result<(), Broken> {
@@ -425,7 +444,7 @@ fn origin(url: &str) -> String {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Size {
+pub(crate) struct Size {
     pub width: u32,
     pub height: u32,
     pub scale: u32,

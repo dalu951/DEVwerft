@@ -26,6 +26,7 @@ pub mod mcp;
 pub mod models;
 pub mod packages;
 pub mod parallel;
+pub mod preview;
 pub mod project;
 pub mod projects;
 pub mod publish;
