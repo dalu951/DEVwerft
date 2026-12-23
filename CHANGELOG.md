@@ -21,6 +21,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 - **Claude Code mit eigenem Modell:** In „Selbstständig“ laufen Tests, Installationen und Commits jetzt, statt wegzufallen und den Lauf scheitern zu lassen. Das gilt unter Linux mit vollem Schutz. Wo er fehlt, sagt DEVwerft vor dem Start, dass nur Dateien bearbeitet werden.
 - **Keine schwarzen Fenster unter Windows:** Agenten, Git und Prüfungen laufen unsichtbar im Hintergrund. Vorher konnte ein Konsolenfenster aufgehen, und wer es schloss, beendete den Agenten.
+- **Updates nicht mehr übersehen:** Der Hinweis auf eine neue Version bleibt unten in der Seitenleiste sichtbar. In kleinen Fenstern musste man bisher dorthin scrollen.
 - **Codex unter Ubuntu ab 24.04:** kann in abgeschotteten Projekten wieder Dateien ändern und Befehle ausführen.
 - **Qwen Code:** Scheitert ein Lauf, etwa an der Anmeldung, steht jetzt der Grund dabei.
 
