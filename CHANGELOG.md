@@ -24,6 +24,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **OpenCode 1 und 2:** „Nur lesen“ und „Vorsichtig“ ändern nichts mehr außerhalb des Projekts, auch nicht über Verweise oder Einstellungen, die ein fremdes Projekt mitbringt. OpenCode 2 nutzt immer das gewählte Modell, auch wenn sein eigener Hintergrunddienst schon läuft.
 - **Ruhe, wenn du anhältst:** Solange ein Produkt entsteht oder angehalten ist, sucht DEVwerft dort nicht mehr von selbst nach Ideen.
 - **Einrichtung:** Läufe im Hintergrund richten für die Ideensuche nichts mehr ein. Kann Claude Code nicht sagen, was schon da ist, fragt DEVwerft nach, statt die Grundausstattung doppelt zu installieren. Automatische Prüfungen des Agenten kommen nur noch mit deiner Zustimmung dazu.
+- **Eigene Modelle:** Ein Modell im eigenen Netz lässt sich ohne Zugangsschlüssel eintragen. Claude Code mit eigenem Modell zählt keine erfundenen Kosten mehr zu deinem Budget.
 
 ## [0.1.0] – 23.12.2026
 
