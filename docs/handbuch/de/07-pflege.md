@@ -8,7 +8,7 @@ Software altert, auch wenn niemand sie anfasst. Unter **Repo-Pflege** hält DEVw
 - **Abhängigkeiten:** Findet neue Versionen der Bausteine. „Sicher aktualisieren“ arbeitet auf einem eigenen Branch.
 - **Sicherheit:** Gleicht die Bausteine mit bekannten Sicherheitslücken ab und sucht nach Passwörtern im Code.
 - **Issues & PRs:** Schlägt Labels vor und findet, was lange liegt.
-- **Reviews:** Ein Agent prüft eingehende Pull Requests. Du entscheidest, was als Kommentar abgeschickt wird.
+- **Reviews:** Ein Agent prüft eingehende Pull Requests. Du entscheidest, was als Kommentar abgeschickt wird. Versteckter Text geht nicht an den Agenten, sondern wird dir angezeigt. Einen solchen Pull Request gibt DEVwerft nicht von sich aus frei.
 - **Releases:** Bereitet eine neue Version vor, samt Liste der Änderungen. „Veröffentlichen“ überträgt sie zu deinem Git-Dienst.
 
 ## Autopilot
@@ -26,7 +26,7 @@ Die Sicherheitswache im Reiter „Sicherheit“ sieht stündlich nach, ob neue S
 
 ## Wenn die CI rot wird
 
-CI nennt man die automatischen Prüfungen beim Git-Dienst. Schlagen sie fehl, zeigt DEVwerft das Protokoll. „Jetzt reparieren“ lässt einen Agenten die Ursache beheben. Mit „Rote CI selbst reparieren“ geschieht das von allein: auf Feature-Branches als weiterer Commit, auf dem Hauptbranch als Pull Request. Nach zwei erfolglosen Versuchen hört DEVwerft auf und meldet sich.
+CI nennt man die automatischen Prüfungen beim Git-Dienst. Schlagen sie fehl, zeigt DEVwerft das Protokoll. „Jetzt reparieren“ lässt einen Agenten die Ursache beheben. Mit „Rote CI selbst reparieren“ geschieht das von allein: auf Feature-Branches als weiterer Commit, auf dem Hauptbranch als Pull Request. Nach zwei erfolglosen Versuchen hört DEVwerft auf und meldet sich. Auch aus Protokollen entfernt DEVwerft versteckten Text, bevor ein Agent sie liest.
 
 ## Sicherung
 

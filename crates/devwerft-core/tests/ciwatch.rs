@@ -160,6 +160,7 @@ fn failure() -> FailedCheck {
         name: "build".into(),
         url: Some("https://ci/run/1".into()),
         excerpt: Some("error[E0308]: mismatched types\n --> src/lib.rs:3".into()),
+        ..Default::default()
     }
 }
 

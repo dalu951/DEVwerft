@@ -45,6 +45,11 @@ fn clean_line(line: &str) -> String {
     line.to_string()
 }
 
+/// Das ganze Protokoll ohne Farbcodes und Zeitstempel.
+pub(super) fn plain(log: &str) -> String {
+    log.lines().map(clean_line).collect::<Vec<_>>().join("\n")
+}
+
 fn is_error_line(line: &str) -> bool {
     MARKER.is_match(line) && !HARMLESS.is_match(line)
 }

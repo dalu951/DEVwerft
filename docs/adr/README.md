@@ -61,3 +61,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0042 | [Sicherung und Spiegel](0042-sicherung-und-spiegel.md) |
 | 0043 | [Agenten abgeschottet arbeiten lassen](0043-agenten-abschotten.md) |
 | 0044 | [Fertiges Produkt per Klick veröffentlichen](0044-veroeffentlichen-per-klick.md) |
+| 0045 | [Fremde Texte als Daten behandeln](0045-fremde-texte-als-daten.md) |

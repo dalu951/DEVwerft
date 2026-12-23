@@ -20,6 +20,7 @@ pub use checks::{
     Check, CheckKind, CheckOutcome, CheckResult, Checker, SystemChecker, detect_checks,
 };
 pub use engine::{Delivery, DeliveryReport, Flow, FlowLimits, FlowOutcome, TaskTracker, Workspace};
+pub(crate) use prompts::IssueBrief;
 pub use prompts::{branch_name, issue_branch_name};
 pub use remote::{RemoteRepo, parse_remote, repo_for_account};
 pub use roadmap_task::RoadmapTask;
@@ -29,6 +30,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::foreign::Hidden;
 use crate::harness::{Autonomy, HarnessKind};
 
 /// Verknüpftes Issue eines Git-Dienstes (D6, ADR-0032).
@@ -39,6 +41,10 @@ pub struct LinkedIssue {
     pub url: String,
     #[serde(default)]
     pub labels: Vec<String>,
+    /// Beschreibung, wie sie der Dienst liefert. In Aufträge kommt sie nur
+    /// bereinigt (ADR-0045).
+    #[serde(default)]
+    pub body: String,
 }
 
 /// Auftrag für einen geführten Ablauf.
@@ -147,6 +153,8 @@ pub enum FlowEvent {
     },
     /// Der Plan des Agenten, zum Nachlesen.
     Plan { text: String },
+    /// Was im Issue versteckt war und deshalb nicht zum Agenten ging.
+    Hidden { items: Vec<Hidden> },
     Finished {
         success: bool,
         summary: String,

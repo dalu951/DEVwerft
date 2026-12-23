@@ -24,6 +24,7 @@ Die erste Version von DEVwerft: Du sagst, was du haben möchtest. DEVwerft plant
 - **Sicherung und Spiegel:** Projekte täglich sichern, in einen neuen Ordner wiederherstellen und auf Wunsch zu weiteren Git-Diensten spiegeln
 - **Modelle:** eigene Server anbinden, Agenten vergleichen, Verbrauch und Budget im Blick
 - **Schutz deines Rechners:** Agenten arbeiten abgeschottet und sehen nur das Projekt und ihre Werkzeuge, ohne Einrichtung und ohne Docker
+- **Schutz vor versteckten Anweisungen:** Unsichtbares in Issues, Pull Requests und CI-Protokollen wird entfernt, bevor ein Agent sie liest, und dir angezeigt
 - **Handbuch:** auf Deutsch und Englisch, direkt in der App
 
 ### Bekannte Grenzen

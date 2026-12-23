@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use devwerft_core::ecc::{HOME_TARGETS, SkillBrowser, SystemRunner, locate_package_root};
-use devwerft_core::flow::{GitWorkspace, HarnessAgent, Workspace};
+use devwerft_core::flow::{GitWorkspace, HarnessAgent, LinkedIssue, Workspace};
 use devwerft_core::forge::{SecretStore, UreqClient};
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::research::{
@@ -148,7 +148,10 @@ pub struct Researches {
 pub struct ResearchRequest {
     pub harness: HarnessKind,
     pub workdir: PathBuf,
+    /// Die Worte des Nutzers. Ein Issue steht nicht hier, sondern in `issue`.
     pub goal: String,
+    #[serde(default)]
+    pub issue: Option<LinkedIssue>,
 }
 
 #[tauri::command]
@@ -159,7 +162,7 @@ pub fn research_start(
     on_event: Channel<ResearchEvent>,
     researches: State<'_, Researches>,
 ) -> Result<u64, String> {
-    if request.goal.trim().is_empty() {
+    if request.goal.trim().is_empty() && request.issue.is_none() {
         return Err("Beschreibe zuerst, was entstehen soll.".into());
     }
     if !request.workdir.is_dir() {
@@ -185,7 +188,11 @@ pub fn research_start(
 
     let agents = app.state::<Arc<super::projects::Agents>>().inner().clone();
     let key = format!("research-{id}");
-    agents.started(key.clone(), "flow", request.workdir.clone(), &request.goal);
+    let label = match &request.issue {
+        Some(issue) => format!("#{}: {}", issue.number, issue.title),
+        None => request.goal.clone(),
+    };
+    agents.started(key.clone(), "flow", request.workdir.clone(), &label);
 
     std::thread::spawn(move || {
         struct CleanupGuard {
@@ -236,6 +243,7 @@ pub fn research_start(
                     knowledge: ludmanager.as_ref().map(|l| l as &dyn Knowledge),
                     skills: skills.as_ref().map(|s| s as &dyn SkillSource),
                     install_skills: true,
+                    issue: request.issue.as_ref(),
                     cancel: &cancel,
                 }
                 .run(&request.goal, &mut |e| send(e))

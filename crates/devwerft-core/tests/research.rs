@@ -108,6 +108,7 @@ fn forschung_entscheidet_und_installiert_fehlende_skills() {
         knowledge: Some(&knowledge),
         skills: Some(&skills),
         install_skills: true,
+        issue: None,
         cancel: &cancel,
     }
     .run("Suche über alle Repos", &mut |e| events.push(e))
@@ -167,6 +168,7 @@ fn ohne_abo_und_mit_falschem_format_zweite_runde() {
         knowledge: None,
         skills: None,
         install_skills: true,
+        issue: None,
         cancel: &cancel,
     }
     .run("Suche", &mut |e| events.push(e))
@@ -199,6 +201,7 @@ fn wissensfehler_haelt_nicht_an_leeres_ziel_schon() {
             knowledge: Some(&knowledge),
             skills: None,
             install_skills: false,
+            issue: None,
             cancel: &cancel,
         }
         .run("Suche", &mut |e| events.push(e))
@@ -221,6 +224,7 @@ fn wissensfehler_haelt_nicht_an_leeres_ziel_schon() {
         knowledge: None,
         skills: None,
         install_skills: false,
+        issue: None,
         cancel: &cancel,
     }
     .run("  ", &mut |e| events.push(e))
@@ -246,6 +250,7 @@ fn wissensfehler_haelt_nicht_an_leeres_ziel_schon() {
         knowledge: None,
         skills: None,
         install_skills: false,
+        issue: None,
         cancel: &stopped,
     }
     .run("Suche", &mut |_| {})

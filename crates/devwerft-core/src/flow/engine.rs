@@ -7,7 +7,7 @@ use serde::Serialize;
 
 use super::agent::{Agent, AgentReply, AgentStep};
 use super::checks::{Check, CheckKind, CheckOutcome, CheckResult, Checker};
-use super::prompts::{self, branch_name, issue_branch_name, title};
+use super::prompts::{self, IssueBrief, branch_name, issue_branch_name, title};
 use super::{FlowError, FlowEvent, LinkedIssue, Phase, PhaseState};
 use crate::care::{SecretFinding, scan_secrets};
 
@@ -247,10 +247,18 @@ impl Run<'_, '_> {
                 "Beschreibe zuerst, was entstehen soll.".into(),
             ));
         }
-        let effective_goal = match self.flow.issue {
-            Some(issue) => prompts::issue_goal(goal, issue),
+        let issue = self.flow.issue.map(|issue| IssueBrief::new(goal, issue));
+        let effective_goal = match &issue {
+            Some(issue) => issue.goal.clone(),
             None => goal.to_string(),
         };
+        if let Some(issue) = &issue
+            && !issue.hidden.is_empty()
+        {
+            (self.emit)(FlowEvent::Hidden {
+                items: issue.hidden.clone(),
+            });
+        }
         let wanted = match (self.flow.task.as_deref(), self.flow.issue) {
             (Some(task), _) => task.branch().to_string(),
             (None, Some(issue)) => issue_branch_name(issue),
@@ -361,6 +369,9 @@ impl Run<'_, '_> {
 
         // 7. Übergeben: Commit, optional Push und Pull Request.
         self.begin(Phase::Deliver)?;
+        let heading = issue
+            .as_ref()
+            .map_or_else(|| title(goal), IssueBrief::heading);
         let (pr_title, trailer) = match (self.flow.task.as_deref(), self.flow.issue) {
             (Some(task), Some(issue)) => (
                 title(task.title()),
@@ -370,15 +381,8 @@ impl Run<'_, '_> {
                 title(task.title()),
                 format!("\n\nRoadmap-Task: {}", task.id()),
             ),
-            (None, Some(issue)) => {
-                let heading = if goal.is_empty() {
-                    title(&issue.title)
-                } else {
-                    title(goal)
-                };
-                (heading, format!("\n\nCloses #{}", issue.number))
-            }
-            (None, None) => (title(goal), String::new()),
+            (None, Some(issue)) => (heading, format!("\n\nCloses #{}", issue.number)),
+            (None, None) => (heading, String::new()),
         };
         let commit = self
             .flow
@@ -399,11 +403,9 @@ impl Run<'_, '_> {
         let (detail, pr_url) = match self.flow.delivery.as_deref_mut() {
             Some(delivery) => {
                 let body = pr_body(
-                    if goal.is_empty() {
-                        &effective_goal
-                    } else {
-                        goal
-                    },
+                    &issue
+                        .as_ref()
+                        .map_or_else(|| goal.to_string(), IssueBrief::plain),
                     &plan.summary,
                     &implemented.summary,
                     self.flow.issue,

@@ -1,5 +1,6 @@
 import { labels } from "#lib/i18n/index.svelte";
 import { Channel, invoke } from "@tauri-apps/api/core";
+import type { Hidden } from "./foreign";
 import type { ForgeKind, PullRequest } from "./forge";
 import type { HarnessKind } from "./harness";
 
@@ -25,6 +26,7 @@ export interface Review {
   reviewed_at: number;
   posted: boolean;
   truncated: boolean;
+  hidden: Hidden[];
 }
 
 export interface ReviewSettings {

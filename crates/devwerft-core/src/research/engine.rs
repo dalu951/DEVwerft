@@ -10,7 +10,10 @@ use super::inventory::Inventory;
 use super::knowledge::{Knowledge, KnowledgeHit};
 use super::prompts;
 use super::report::{ResearchReport, Route, SkillState, parse_report};
-use crate::flow::{Agent, AgentStep, FlowError, Phase as FlowPhase, PhaseState};
+use crate::flow::{
+    Agent, AgentStep, FlowError, IssueBrief, LinkedIssue, Phase as FlowPhase, PhaseState,
+};
+use crate::foreign::{Hidden, Source, clean, clean_line};
 
 /// Wissenstreffer, die höchstens in den Auftrag gehen.
 pub const KNOWLEDGE_HITS: usize = 6;
@@ -53,6 +56,10 @@ pub enum ResearchEvent {
         /// Fertiger Kontext für den geführten Ablauf.
         context: String,
     },
+    /// Was in Issue oder Wissen versteckt war und deshalb nicht zum Agenten ging.
+    Hidden {
+        items: Vec<Hidden>,
+    },
     /// Schluss der Forschung; sendet die Oberflächen-Schicht.
     Finished {
         success: bool,
@@ -73,6 +80,9 @@ pub struct Research<'a> {
     pub skills: Option<&'a dyn SkillSource>,
     /// Fehlende Skills selbst nachinstallieren.
     pub install_skills: bool,
+    /// Verknüpftes Issue. Sein Text ist fremd und gehört nicht ins Ziel
+    /// (ADR-0045).
+    pub issue: Option<&'a LinkedIssue>,
     pub cancel: &'a AtomicBool,
 }
 
@@ -107,8 +117,19 @@ impl Research<'_> {
             knowledge,
             skills,
             install_skills,
+            issue,
             cancel,
         } = self;
+        let issue = issue.map(|issue| IssueBrief::new(goal, issue));
+        let mut hidden = Vec::new();
+        // Gesucht wird mit kurzen Worten, der Auftrag bekommt das ganze Issue.
+        let (goal, query) = match &issue {
+            Some(issue) => {
+                hidden.clone_from(&issue.hidden);
+                (issue.goal.as_str(), issue.plain())
+            }
+            None => (goal, goal.to_string()),
+        };
         let cancelled = || {
             if cancel.load(Ordering::Relaxed) {
                 Err(FlowError::Cancelled)
@@ -187,8 +208,12 @@ impl Research<'_> {
                 "Ludmanager nicht verbunden (nur mit Abo)".into(),
                 emit,
             ),
-            Some(source) => match source.search(goal, KNOWLEDGE_HITS) {
-                Ok(found) => {
+            Some(source) => match source.search(&query, KNOWLEDGE_HITS) {
+                Ok(mut found) => {
+                    for hit in &mut found {
+                        hit.title = clean_line(Source::Knowledge, &hit.title).collect(&mut hidden);
+                        hit.snippet = clean(Source::Knowledge, &hit.snippet).collect(&mut hidden);
+                    }
                     let detail = match found.len() {
                         0 => format!("{}: nichts Passendes gefunden", source.label()),
                         1 => format!("{}: 1 Eintrag gefunden", source.label()),
@@ -204,6 +229,9 @@ impl Research<'_> {
                 // Ohne Wissen geht es weiter; die Forschung hängt nicht daran.
                 Err(reason) => done(ResearchStep::Knowledge, PhaseState::Skipped, reason, emit),
             },
+        }
+        if !hidden.is_empty() {
+            emit(ResearchEvent::Hidden { items: hidden });
         }
         cancelled()?;
 

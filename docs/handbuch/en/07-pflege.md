@@ -8,7 +8,7 @@ Software ages even if nobody touches it. Under **Repo care** DEVwerft keeps your
 - **Dependencies:** Finds new versions of the building blocks. “Update safely” works on a separate branch.
 - **Security:** Compares the building blocks with known vulnerabilities and looks for passwords in the code.
 - **Issues & PRs:** Suggests labels and finds what has been sitting for a long time.
-- **Reviews:** An agent reviews incoming pull requests. You decide what gets sent as a comment.
+- **Reviews:** An agent reviews incoming pull requests. You decide what gets sent as a comment. Hidden text does not go to the agent but is shown to you. DEVwerft never approves such a pull request on its own.
 - **Releases:** Prepares a new version including the list of changes. “Publish” sends it to your Git service.
 
 ## Autopilot
@@ -26,7 +26,7 @@ The security watch in the “Security” tab looks for newly published vulnerabi
 
 ## When CI turns red
 
-CI is the name for the automatic checks on your Git service. If they fail, DEVwerft shows the log, and an agent can find and fix the cause. With “Repair red CI automatically” this happens by itself: as another commit on feature branches, as a pull request on the main branch. After two unsuccessful attempts DEVwerft stops and tells you.
+CI is the name for the automatic checks on your Git service. If they fail, DEVwerft shows the log, and an agent can find and fix the cause. With “Repair red CI automatically” this happens by itself: as another commit on feature branches, as a pull request on the main branch. After two unsuccessful attempts DEVwerft stops and tells you. DEVwerft also removes hidden text from logs before an agent reads them.
 
 ## Backup
 
