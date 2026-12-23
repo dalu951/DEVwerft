@@ -101,14 +101,14 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `mcp` | MCP-Server für alle Agenten eintragen |
 | `models` | Eigene Modell-Backends (OpenAI- oder Anthropic-kompatibel); `check` prüft Kontext, Streaming, Werkzeuge und Tempo und liefert die Werte für jeden Agenten (ADR-0057) |
 | `process` | Der eine Weg, Programme zu starten, unter Windows ohne Konsolenfenster (ADR-0061) |
-| `project` | Projekte anlegen, Startvorlagen, Projektliste, Startseite |
-| `publish` | Fertige Produkte online stellen: sauber bauen, prüfen, Netlify oder eigener Webspace (ADR-0044) |
+| `project` | Projekte anlegen, Startvorlagen, Projektliste, Startseite; `blocks` = Web-Apps mit Datenbank und Anmeldung (ADR-0064) |
+| `publish` | Fertige Produkte online stellen: sauber bauen, prüfen, Netlify, eigener Webspace oder Paket für den eigenen Server (ADR-0044, ADR-0064) |
 | `research` | Forschung vor dem Feature-Ablauf, Ludmanager-Wissen |
 | `review` | Eingehende Pull Requests prüfen |
 | `roadmap` | Roadmap planen, ändern, terminieren, exportieren |
 | `sandbox` | Agenten und ihre Tests abgeschottet starten: Regeln, bubblewrap, Landlock, Seatbelt (ADR-0043). Beendet Läufe samt Kindprozessen (ADR-0050) |
 | `storage` | Atomar schreiben, Dateien sperren, Ausgaben begrenzen |
-| `stranger` | Fremdenblick vor dem Veröffentlichen: Zeilenrechte lesen, als Fremder und zweiter Nutzer nachsehen (ADR-0053) |
+| `stranger` | Fremdenblick vor dem Veröffentlichen: Zeilenrechte lesen, als Fremder und zweiter Nutzer nachsehen (ADR-0053); `trial` startet Bausteine selbst und probiert sie mit zwei Testkonten aus (ADR-0064) |
 | `terminal` | Pseudo-Terminal, erkannte Projektaufgaben, Dev-Server-Adresse |
 | `trust` | Hooks, MCP-Server, Plugins und Skills eines Projekts finden, freigeben lassen und bis dahin jeden Agentenstart anhalten (ADR-0051) |
 | `url` | Strenge Prüfung von Adressen |

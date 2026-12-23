@@ -14,7 +14,7 @@ Ein Projekt ist ein Ordner auf deinem Rechner. DEVwerft kann beliebig viele verw
 
 Unter **Neues Projekt** hast du zwei Möglichkeiten:
 
-- **App oder Website:** Ein leeres Projekt oder eine Starter-Vorlage, zum Beispiel für eine Website, Node und TypeScript, Python, Rust oder Go. Das Anlegen klappt ohne Internet.
+- **App oder Website:** Ein leeres Projekt oder eine Starter-Vorlage, zum Beispiel für eine Website, Node und TypeScript, Python, Rust oder Go. Zwei Vorlagen bringen eine eigene Datenbank mit, eine davon auch eine Anmeldung mit Konten. Das Anlegen klappt ohne Internet.
 - **Spiel:** Startet mit einem kompletten Spielstudio, das nach deiner Spielidee fragt und einen Prototyp baut. Am besten geht das mit Claude Code.
 
 DEVwerft richtet Git gleich mit ein und schreibt eine Anleitung ins Projekt, die jeder Agent versteht.

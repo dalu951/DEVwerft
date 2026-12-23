@@ -14,7 +14,7 @@ A project is a folder on your computer. DEVwerft can manage as many as you like.
 
 **New project** gives you two options:
 
-- **App or website:** An empty project or a starter template, for example for a website, Node and TypeScript, Python, Rust or Go. Creating it works without internet.
+- **App or website:** An empty project or a starter template, for example for a website, Node and TypeScript, Python, Rust or Go. Two templates bring their own database, one of them also a sign-in with accounts. Creating it works without internet.
 - **Game:** Starts with a complete game studio that asks about your game idea and builds a prototype. This works best with Claude Code.
 
 DEVwerft sets up Git right away and adds a guide to the project that every agent understands.

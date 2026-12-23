@@ -49,6 +49,14 @@ static ROUTES: LazyLock<[Regex; 4]> = LazyLock::new(|| {
         pattern(r#"(?:url|path|pathname)\s*===?\s*["'`](/[^"'`\s]*)["'`]"#),
     ]
 });
+/// Jede Adresse samt Methode, auf dem Server und beim Aufruf aus der Seite.
+static CALLS: LazyLock<[Regex; 2]> = LazyLock::new(|| {
+    [
+        pattern(r#"\.(get|post|put|patch|delete)\(\s*["'`](/[^"'`\s]*)["'`]"#),
+        pattern(r#"["'`](GET|POST|PUT|PATCH|DELETE)["'`]\s*,\s*["'`](/[^"'`\s]*)["'`]"#),
+    ]
+});
+static INSERTED: LazyLock<Regex> = LazyLock::new(|| pattern(r"\$\{[^}]*\}"));
 static ENTRY: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
         r#"["'`](/[\w/-]*?(?:(register|registrieren|sign-?up)|(login|sign-?in|anmelden)))["'`]"#,
@@ -95,6 +103,9 @@ impl std::fmt::Debug for Backend {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct Server {
     pub routes: Vec<String>,
+    /// Methode und Adresse, Platzhalter als `:name`. Für die Probe in der
+    /// Wegwerf-Datenbank, dort darf alles gefragt werden.
+    pub calls: Vec<(String, String)>,
     pub register: Option<String>,
     pub login: Option<String>,
 }
@@ -110,6 +121,13 @@ pub struct Survey {
 }
 
 impl Survey {
+    /// Gibt es Adressen zum Anmelden oder Registrieren?
+    pub fn has_accounts(&self) -> bool {
+        self.server
+            .as_ref()
+            .is_some_and(|s| s.login.is_some() || s.register.is_some())
+    }
+
     /// Muss für ein vollständiges Bild das Produkt laufen?
     pub fn wants_server(&self) -> bool {
         self.server.is_some()
@@ -306,6 +324,7 @@ fn asked_tables(text: &str) -> impl Iterator<Item = &str> {
 fn server<'a>(texts: impl Iterator<Item = &'a str>) -> Server {
     let mut found = Server::default();
     let mut routes = BTreeSet::new();
+    let mut calls = BTreeSet::new();
     for text in texts {
         for c in ROUTES.iter().flat_map(|p| p.captures_iter(text)) {
             let path = c[1].trim_end_matches('/');
@@ -319,6 +338,13 @@ fn server<'a>(texts: impl Iterator<Item = &'a str>) -> Server {
                 && !last.contains('.');
             if fixed && !RISKY.is_match(path) && !ENTRY.is_match(&format!("\"{path}\"")) {
                 routes.insert(path.to_string());
+            }
+        }
+        for c in CALLS.iter().flat_map(|p| p.captures_iter(text)) {
+            let path = INSERTED.replace_all(&c[2], ":id").into_owned();
+            let entry = ENTRY.is_match(&format!("\"{path}\""));
+            if !entry && !path.starts_with("//") && !path.contains(['?', '*', '#']) {
+                calls.insert((c[1].to_uppercase(), path));
             }
         }
         for c in ENTRY.captures_iter(text) {
@@ -336,6 +362,7 @@ fn server<'a>(texts: impl Iterator<Item = &'a str>) -> Server {
             }
         }
     }
+    found.calls = calls.into_iter().take(MAX_ROUTES * 2).collect();
     found.routes = routes.into_iter().take(MAX_ROUTES).collect();
     found
 }
