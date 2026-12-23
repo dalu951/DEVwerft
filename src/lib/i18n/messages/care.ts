@@ -174,6 +174,7 @@ export default defineMessages({
     "triage.applyAll": "{n} Label-Vorschläge übernehmen",
     "triage.noLabels":
       "Dieser Dienst kennt keine Labels und keine eigenen Issues. Hier geht es um liegen gebliebene Pull Requests.",
+    "triage.truncated": "Hier stehen {n} offene Einträge. Beim Dienst gibt es noch mehr.",
     "triage.nothing": "Nichts zu tun",
     "triage.nothingText": "In dieser Ansicht gibt es keine offenen Einträge.",
     "triage.prDraft": "PR-Entwurf",
@@ -352,6 +353,7 @@ export default defineMessages({
     "triage.reload": "Reload",
     "triage.applyAll": "Apply {n} label suggestions",
     "triage.noLabels": "This service has no labels and no issues of its own. This is about pull requests that got stuck.",
+    "triage.truncated": "This list shows {n} open entries. The service has more.",
     "triage.nothing": "Nothing to do",
     "triage.nothingText": "There are no open items in this view.",
     "triage.prDraft": "Draft PR",

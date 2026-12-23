@@ -108,6 +108,10 @@
     <p class="muted hint">{t("triage.noLabels")}</p>
   {/if}
 
+  {#if report.truncated}
+    <p class="muted hint">{t("triage.truncated", { n: items.length })}</p>
+  {/if}
+
   {#if visible.length === 0}
     <section class="card empty">
       <p><strong>{t("triage.nothing")}</strong></p>

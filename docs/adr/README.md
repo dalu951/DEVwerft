@@ -74,4 +74,5 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0055 | [Fehlerbericht ohne Telemetrie](0055-fehlerbericht-ohne-telemetrie.md) |
 | 0056 | [Jede Änderung unter Windows und macOS prüfen](0056-windows-und-macos-bei-jeder-aenderung.md) |
 | 0057 | [Eigene Modelle vor dem Einsatz prüfen](0057-eigene-modelle-pruefen.md) |
+| 0060 | [Listen der Git-Dienste vollständig laden](0060-dienst-listen-vollstaendig.md) |
 | 0061 | [Programme aus npm unter Windows ohne `cmd.exe` starten](0061-programme-aus-npm-unter-windows.md) |

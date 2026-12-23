@@ -17,16 +17,16 @@ use super::error::ForgeError;
 use super::http::HttpClient;
 use super::rest::Rest;
 use super::types::{
-    ForgeRepo, ForgeUser, Issue, MergeMethod, NewIssue, NewPullRequest, NewRelease, PrComment,
-    PrState, PullRequest, PullRequestDetail,
+    ForgeRepo, ForgeUser, Issue, Listing, MergeMethod, NewIssue, NewPullRequest, NewRelease,
+    PrComment, PrState, PullRequest, PullRequestDetail,
 };
 
 const API_VERSION: &str = "api-version=7.1";
-const PAGE_SIZE: u32 = 50;
+const PAGE_SIZE: usize = 100;
 const BRANCH_PREFIX: &str = "refs/heads/";
 const JSON_PATCH: &str = "application/json-patch+json";
-/// Höchstens so viele offene Work Items werden für die Triage geladen.
-const WORK_ITEM_LIMIT: usize = 100;
+/// Mehr Work Items liefert Azure in einem Aufruf nicht.
+const WORK_ITEM_BATCH: usize = 200;
 const WORK_ITEM_FIELDS: &str = "System.Title,System.Description,System.Tags,System.CreatedBy,System.ChangedDate,System.CommentCount,System.WorkItemType";
 
 pub(crate) struct AzureDevOps<'a, H: HttpClient> {
@@ -80,19 +80,33 @@ impl<H: HttpClient> AzureDevOps<'_, H> {
         format!("/{project}/_apis/git/repositories/{repo}/pullrequests/{number}")
     }
 
+    fn pulls(
+        &self,
+        project: &str,
+        repo: &str,
+        status: &str,
+        limit: usize,
+    ) -> Result<Listing<RawPull>, ForgeError> {
+        let path = format!(
+            "/{project}/_apis/git/repositories/{repo}/pullrequests?searchCriteria.status={status}&$top={PAGE_SIZE}&{API_VERSION}"
+        );
+        self.rest
+            .skipped(&path, PAGE_SIZE, limit, |p: &RawPull| p.pull_request_id)
+    }
+
     fn work_item(&self, project: &str, id: u64, fields: &str) -> Result<Value, ForgeError> {
         self.rest.get(&format!(
             "/{project}/_apis/wit/workitems/{id}?fields={fields}&{API_VERSION}"
         ))
     }
 
-    fn open_work_items(&self, project: &str) -> Result<Vec<Issue>, ForgeError> {
+    fn open_work_items(&self, project: &str, limit: usize) -> Result<Listing<Issue>, ForgeError> {
         // Erledigte Zustände der mitgelieferten Prozesse (Basic, Agile, Scrum, CMMI).
         let query = "SELECT [System.Id] FROM WorkItems WHERE [System.TeamProject] = @project \
             AND [System.State] NOT IN ('Done', 'Closed', 'Removed', 'Resolved', 'Completed') \
             ORDER BY [System.ChangedDate] ASC";
         let found: Value = self.rest.post(
-            &format!("/{project}/_apis/wit/wiql?$top={WORK_ITEM_LIMIT}&{API_VERSION}"),
+            &format!("/{project}/_apis/wit/wiql?$top={}&{API_VERSION}", limit + 1),
             &json!({ "query": query }),
         )?;
         let ids: Vec<String> = found
@@ -101,21 +115,24 @@ impl<H: HttpClient> AzureDevOps<'_, H> {
             .into_iter()
             .flatten()
             .filter_map(|w| w.get("id").and_then(Value::as_u64))
-            .take(WORK_ITEM_LIMIT)
             .map(|id| id.to_string())
             .collect();
-        if ids.is_empty() {
-            return Ok(Vec::new());
+        let mut items = Vec::new();
+        for batch in ids[..ids.len().min(limit)].chunks(WORK_ITEM_BATCH) {
+            let list: ValueList<RawWorkItem> = self.rest.get(&format!(
+                "/{project}/_apis/wit/workitems?ids={}&fields={WORK_ITEM_FIELDS}&{API_VERSION}",
+                batch.join(",")
+            ))?;
+            items.extend(
+                list.value
+                    .into_iter()
+                    .map(|w| w.into_issue(&self.org_url, project)),
+            );
         }
-        let items: ValueList<RawWorkItem> = self.rest.get(&format!(
-            "/{project}/_apis/wit/workitems?ids={}&fields={WORK_ITEM_FIELDS}&{API_VERSION}",
-            ids.join(",")
-        ))?;
-        Ok(items
-            .value
-            .into_iter()
-            .map(|w| w.into_issue(&self.org_url, project))
-            .collect())
+        Ok(Listing {
+            items,
+            truncated: ids.len() > limit,
+        })
     }
 }
 
@@ -159,32 +176,36 @@ impl<H: HttpClient> Forge for AzureDevOps<'_, H> {
         })
     }
 
-    fn list_repos(&self) -> Result<Vec<ForgeRepo>, ForgeError> {
-        let list: ValueList<RawRepo> = self
+    fn load_repos(&self, limit: usize) -> Result<Listing<ForgeRepo>, ForgeError> {
+        // Azure liefert alle Repositories auf einmal.
+        let mut list: ValueList<RawRepo> = self
             .rest
             .get(&format!("/_apis/git/repositories?{API_VERSION}"))?;
-        Ok(list.value.into_iter().map(RawRepo::into_repo).collect())
+        let truncated = list.value.len() > limit;
+        list.value.truncate(limit);
+        Ok(Listing {
+            items: list.value.into_iter().map(RawRepo::into_repo).collect(),
+            truncated,
+        })
     }
 
-    fn list_pull_requests(
+    fn load_pull_requests(
         &self,
         repo: &str,
         state: PrState,
-    ) -> Result<Vec<PullRequest>, ForgeError> {
+        limit: usize,
+    ) -> Result<Listing<PullRequest>, ForgeError> {
         let (project, repo) = project_and_repo(repo)?;
         let status = match state {
             PrState::Open => "active",
             PrState::Closed | PrState::All => "all",
         };
-        let list: ValueList<RawPull> = self.rest.get(&format!(
-            "/{project}/_apis/git/repositories/{repo}/pullrequests?searchCriteria.status={status}&$top={PAGE_SIZE}&{API_VERSION}"
-        ))?;
-        Ok(list
-            .value
-            .into_iter()
-            .map(RawPull::into_pull)
-            .filter(|pr| state != PrState::Closed || pr.state != "open")
-            .collect())
+        let mut list = self
+            .pulls(&project, &repo, status, limit)?
+            .map(RawPull::into_pull);
+        list.items
+            .retain(|pr| state != PrState::Closed || pr.state != "open");
+        Ok(list)
     }
 
     fn create_pull_request(
@@ -265,15 +286,15 @@ impl<H: HttpClient> Forge for AzureDevOps<'_, H> {
         Ok(text)
     }
 
-    fn list_open_issues(&self, repo: &str) -> Result<Vec<Issue>, ForgeError> {
+    fn load_open_issues(&self, repo: &str, limit: usize) -> Result<Listing<Issue>, ForgeError> {
         let (project, repo) = project_and_repo(repo)?;
-        let pulls: ValueList<RawPull> = self.rest.get(&format!(
-            "/{project}/_apis/git/repositories/{repo}/pullrequests?searchCriteria.status=active&$top={PAGE_SIZE}&{API_VERSION}"
-        ))?;
-        let mut list = self.open_work_items(&project)?;
-        list.extend(pulls.value.into_iter().map(RawPull::into_issue));
-        list.sort_by(|a, b| a.updated_at.cmp(&b.updated_at));
-        Ok(list)
+        let pulls = self
+            .pulls(&project, &repo, "active", limit)?
+            .map(RawPull::into_issue);
+        let mut list = self.open_work_items(&project, limit)?;
+        list.items.extend(pulls.items);
+        list.truncated |= pulls.truncated;
+        Ok(list.oldest_first())
     }
 
     fn add_labels(
@@ -430,6 +451,8 @@ impl<H: HttpClient> Forge for AzureDevOps<'_, H> {
             body,
             mergeable,
             comments,
+            // Azure liefert die Diskussionen vollständig.
+            comments_truncated: false,
         })
     }
 

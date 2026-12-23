@@ -169,11 +169,8 @@ impl HttpClient for Registry {
             return Err(ForgeError::Network("offline".into()));
         }
         Ok(match self.answer(&request) {
-            Some(body) => HttpResponse { status: 200, body },
-            None => HttpResponse {
-                status: 404,
-                body: "nicht gefunden".into(),
-            },
+            Some(body) => HttpResponse::new(200, body),
+            None => HttpResponse::new(404, "nicht gefunden"),
         })
     }
 }

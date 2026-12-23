@@ -31,6 +31,10 @@ Open **My product** and choose an earlier one under “Saved states”. In other
 
 DEVwerft needs a keychain service, for example GNOME Keyring or KWallet. Install and unlock it, then try again.
 
+## The Git service limits requests
+
+Git services allow only a certain number per hour. Wait until the time given; until then DEVwerft does not ask that service again, not even in the background. If you see this often, another program may be using the same account.
+
 ## DEVwerft is still there after closing
 
 That is intended while it is building or looking after a product, or while the autopilot is on. You can quit it from its icon in the system tray.

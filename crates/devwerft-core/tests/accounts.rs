@@ -29,10 +29,7 @@ struct StaticHttp(u16, &'static str);
 
 impl HttpClient for StaticHttp {
     fn send(&self, _: HttpRequest) -> Result<HttpResponse, ForgeError> {
-        Ok(HttpResponse {
-            status: self.0,
-            body: self.1.to_string(),
-        })
+        Ok(HttpResponse::new(self.0, self.1.to_string()))
     }
 }
 

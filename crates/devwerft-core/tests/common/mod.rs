@@ -16,10 +16,7 @@ impl FakeHttp {
         let responses = responses
             .into_iter()
             .rev()
-            .map(|(status, body)| HttpResponse {
-                status,
-                body: body.to_string(),
-            })
+            .map(|(status, body)| HttpResponse::new(status, body.to_string()))
             .collect();
         Self {
             responses: RefCell::new(responses),

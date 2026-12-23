@@ -4,9 +4,9 @@
 use std::path::PathBuf;
 
 use devwerft_core::forge::{
-    Account, AccountStore, AddedAccount, ForgeError, ForgeKind, ForgeRepo, Issue, MergeMethod,
-    NewIssue, NewPullRequest, PrState, PullRequest, PullRequestDetail, SecretStore, UreqClient,
-    client_for,
+    Account, AccountStore, AddedAccount, ForgeError, ForgeKind, ForgeRepo, Issue, LIST_LIMIT,
+    Listing, MAX_LIST_LIMIT, MergeMethod, NewIssue, NewPullRequest, PoliteClient, PrState,
+    PullRequest, PullRequestDetail, SecretStore, client_for,
 };
 use devwerft_core::git::clone_repo;
 use devwerft_core::project::ProjectEntry;
@@ -68,7 +68,7 @@ where
         let store = AccountStore::new(&file, &Keyring);
         let account = store.find(&account_id)?;
         let token = store.token(&account)?;
-        let http = UreqClient::default();
+        let http = PoliteClient::default();
         let forge = client_for(&account, &token, &http)?;
         work(forge.as_ref())
     })
@@ -96,7 +96,7 @@ pub async fn forge_add_account(
             base_url,
             username,
             &token,
-            &UreqClient::default(),
+            &PoliteClient::default(),
         )
     })
     .await
@@ -108,9 +108,21 @@ pub async fn forge_remove_account(app: AppHandle, id: String) -> Result<(), Stri
     blocking(move || AccountStore::new(&file, &Keyring).remove(&id)).await
 }
 
+/// Wie viele Einträge die Oberfläche haben möchte, in erlaubten Grenzen.
+fn list_limit(wanted: Option<usize>) -> usize {
+    wanted.unwrap_or(LIST_LIMIT).clamp(1, MAX_LIST_LIMIT)
+}
+
 #[tauri::command]
-pub async fn forge_repos(app: AppHandle, account_id: String) -> Result<Vec<ForgeRepo>, String> {
-    with_forge(app, account_id, |forge| forge.list_repos()).await
+pub async fn forge_repos(
+    app: AppHandle,
+    account_id: String,
+    limit: Option<usize>,
+) -> Result<Listing<ForgeRepo>, String> {
+    with_forge(app, account_id, move |forge| {
+        forge.load_repos(list_limit(limit))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -119,9 +131,10 @@ pub async fn forge_pull_requests(
     account_id: String,
     repo: String,
     state: PrState,
-) -> Result<Vec<PullRequest>, String> {
+    limit: Option<usize>,
+) -> Result<Listing<PullRequest>, String> {
     with_forge(app, account_id, move |forge| {
-        forge.list_pull_requests(&repo, state)
+        forge.load_pull_requests(&repo, state, list_limit(limit))
     })
     .await
 }
@@ -185,10 +198,12 @@ pub async fn forge_issues(
     app: AppHandle,
     account_id: String,
     repo: String,
-) -> Result<Vec<Issue>, String> {
+    limit: Option<usize>,
+) -> Result<Listing<Issue>, String> {
     with_forge(app, account_id, move |forge| {
-        let items = forge.list_open_issues(&repo)?;
-        Ok(items.into_iter().filter(|i| !i.is_pull_request).collect())
+        let mut list = forge.load_open_issues(&repo, list_limit(limit))?;
+        list.items.retain(|i| !i.is_pull_request);
+        Ok(list)
     })
     .await
 }
