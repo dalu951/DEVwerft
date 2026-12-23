@@ -3,6 +3,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex;
 
+use devwerft_core::attachments::Selection;
 use devwerft_core::diagnostics;
 use devwerft_core::ecc::{Readiness, Setup, SystemRunner};
 use devwerft_core::harness::{
@@ -61,15 +62,19 @@ impl Sessions {
 /// selbst nach (ADR-0008). Alle Ereignisse gehen über `on_event` an die
 /// Oberfläche. Mit `history_id` landet die Sitzung im Verlauf (ADR-0018);
 /// eine vorhandene ID setzt den Verlauf fort. `over_budget`: Der Mensch hat dem
-/// Start trotz aufgebrauchtem Budget zugestimmt (ADR-0049).
+/// Start trotz aufgebrauchtem Budget zugestimmt (ADR-0049). `attachments` nennt
+/// die neuen Bilder und Dateien; frühere der Sitzung bleiben lesbar (ADR-0065).
+// Jeder Parameter ist ein Feld des Aufrufs aus der Oberfläche.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn session_start(
     app: tauri::AppHandle,
-    request: SessionRequest,
+    mut request: SessionRequest,
     hooks: bool,
     on_event: Channel<SessionEvent>,
     history_id: Option<String>,
     over_budget: Option<bool>,
+    attachments: Option<Selection>,
     sessions: State<'_, Sessions>,
 ) -> Result<u64, String> {
     if let Some(id) = &history_id {
@@ -96,6 +101,29 @@ pub async fn session_start(
         request.harness,
         std::path::Path::new(&request.workdir),
     ));
+    let store = HistoryStore::new(&history_dir(&app)?);
+    // Lag die Sitzung schon im Papierkorb, kommt sie zurück. Sonst finge hier
+    // ein leerer Verlauf ohne ihre Anhänge an.
+    if let Some(id) = &history_id
+        && matches!(store.load(id), Err(HistoryError::NotFound))
+    {
+        let _ = super::archive::archive(&app)?.restore(&ItemRef {
+            kind: Kind::Session,
+            id: id.clone(),
+        });
+    }
+    let earlier = history_id
+        .as_ref()
+        .and_then(|id| store.load(id).ok())
+        .filter(|record| record.project == request.workdir);
+    let attachments = attachments.or_else(|| {
+        let set = earlier.as_ref()?.attachments.clone()?;
+        Some(Selection {
+            set,
+            files: Vec::new(),
+        })
+    });
+    request.attachments = super::attachments::resolve(&app, request.harness, attachments.as_ref())?;
     let command = build_command_with(&request, &env).map_err(|err| err.to_string())?;
     let harness = request.harness;
     let workdir = request.workdir.clone();
@@ -114,7 +142,6 @@ pub async fn session_start(
     let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
     let id = feed.next_id();
     // Verlauf: vorhandene Sitzung fortsetzen oder neu anlegen.
-    let store = HistoryStore::new(&history_dir(&app)?);
     let profile_model = super::models::model_name(&app, harness);
     let mut earlier_cost = request
         .resume
@@ -122,19 +149,9 @@ pub async fn session_start(
         .and_then(|id| sessions.reported.lock().ok()?.get(id).copied());
     let live = match &history_id {
         Some(hid) => {
-            // Lag die Sitzung schon im Papierkorb, kommt sie zurück. Sonst finge
-            // hier ein leerer Verlauf an.
-            let item = ItemRef {
-                kind: Kind::Session,
-                id: hid.clone(),
-            };
-            if matches!(store.load(hid), Err(HistoryError::NotFound)) {
-                let _ = super::archive::archive(&app)?.restore(&item);
-            }
-            let mut record = match store.load(hid) {
-                Ok(record) if record.project == request.workdir => record,
-                _ => SessionRecord::new(hid, request.workdir.clone(), harness, now()),
-            };
+            let mut record = earlier.unwrap_or_else(|| {
+                SessionRecord::new(hid, request.workdir.clone(), harness, now())
+            });
             record.harness = harness;
             if request.resume.is_some() && earlier_cost.is_none() {
                 earlier_cost = record.cost_usd;
@@ -143,6 +160,9 @@ pub async fn session_start(
                 record.model.clone_from(&profile_model);
             }
             record.begin_turn(&request.task, now());
+            if let Some(chosen) = &attachments {
+                record.attach(chosen);
+            }
             if let Err(err) = store.save(&record) {
                 diagnostics::fault("Verlauf nicht gespeichert", err);
             }

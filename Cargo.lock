@@ -1212,11 +1212,13 @@ dependencies = [
 name = "devwerft"
 version = "0.1.1"
 dependencies = [
+ "base64 0.23.1",
  "chrono",
  "devwerft-core",
  "devwerft-link",
  "dirs 6.0.0",
  "gethostname",
+ "gtk",
  "keyring",
  "qrcode",
  "serde",

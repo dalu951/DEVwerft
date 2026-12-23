@@ -5,14 +5,16 @@
 //! Papierkorb; endgültig entfernt ausschließlich [`Archive::purge`], und das
 //! ruft nur der Mensch auf.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use super::index::{Index, Row, SnippetPart};
-use super::{FlowSummary, HistoryError, SessionStatus, SessionSummary, is_valid_id};
+use super::{
+    FlowStore, FlowSummary, HistoryError, HistoryStore, SessionStatus, SessionSummary, is_valid_id,
+};
 use crate::storage::{with_path_lock, write_atomic};
 
 const TRASH: &str = "papierkorb";
@@ -214,6 +216,27 @@ impl Archive {
             history: amount(false)?,
             trash: amount(true)?,
         })
+    }
+
+    /// Ordner mit Anhängen, die ein Eintrag im Verlauf oder im Papierkorb nennt.
+    /// Der Papierkorb kommt zweimal dran: So fehlt auch keiner, der gerade
+    /// zwischen beiden umzieht.
+    pub fn attachment_sets(&self) -> Result<HashSet<String>, HistoryError> {
+        let mut sets = self.trashed_attachments()?;
+        sets.extend(self.sets(false)?);
+        sets.extend(self.trashed_attachments()?);
+        Ok(sets)
+    }
+
+    /// Nur die aus dem Papierkorb.
+    pub fn trashed_attachments(&self) -> Result<HashSet<String>, HistoryError> {
+        self.sets(true)
+    }
+
+    fn sets(&self, trashed: bool) -> Result<HashSet<String>, HistoryError> {
+        let mut sets = HistoryStore::new(&self.dir(Kind::Session, trashed)).attachment_sets()?;
+        sets.extend(FlowStore::new(&self.dir(Kind::Flow, trashed)).attachment_sets()?);
+        Ok(sets)
     }
 
     /// Legt einen Eintrag in den Papierkorb.

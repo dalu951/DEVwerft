@@ -8,6 +8,7 @@ DEVwerft hat keinen eigenen Server, kein Konto und keine Telemetrie. Deine Proje
 - **Zugangsdaten** wie Tokens und Schlüssel liegen nur im Schlüsselbund deines Betriebssystems.
 - **Einstellungen, Verlauf und Verbrauch** liegen im App-Ordner `dev.devwerft.app`.
 - **Entferntes aus dem Verlauf** liegt dort im Papierkorb, bis du es unter **Verlauf** endgültig löschst. Für die Suche führt DEVwerft ein Verzeichnis im Cache-Ordner, das nur dein Benutzerkonto lesen kann.
+- **Anhänge** an Aufträgen liegen dort im Ordner `anhaenge`, bis du den Eintrag im Papierkorb endgültig löschst.
 - **Das Fehlerprotokoll** liegt dort im Ordner `diagnose`, auf höchstens etwa 250 KB begrenzt. Darin stehen Zeitpunkt und Art von Fehlern, aber keine Schlüssel, Aufträge oder Ordner. DEVwerft verschickt es nie.
 - **Sicherungen** deiner Projekte liegen dort ebenfalls, bis du unter **Sicherung** einen anderen Ordner wählst.
 
@@ -19,7 +20,7 @@ Den App-Ordner findest du hier:
 
 ## Wohin DEVwerft Verbindungen aufbaut
 
-- **Dein Agent und sein Modell:** Der Agent schickt deine Aufträge und die Teile des Projekts, die er liest, an seinen Anbieter. Dafür gelten dessen Regeln. Mit einem eigenen Modell bleibt alles auf dem Server, den du einträgst. „Modell prüfen“ schickt nur festen Beispieltext dorthin.
+- **Dein Agent und sein Modell:** Der Agent schickt deine Aufträge mit ihren Anhängen und die Teile des Projekts, die er liest, an seinen Anbieter. Dafür gelten dessen Regeln. Mit einem eigenen Modell bleibt alles auf dem Server, den du einträgst. „Modell prüfen“ schickt nur festen Beispieltext und ein Beispielbild dorthin.
 - **Einrichtung und Bausteine:** Beim Einrichten der Agenten und beim Bauen werden Pakete aus öffentlichen Verzeichnissen geladen, zum Beispiel von npm.
 - **Git-Dienste:** Nur die, die du verbindest. Spiegel übertragen deine Commits dorthin, sobald du sie einschaltest.
 - **Netlify oder dein Webspace:** Nur, wenn du dein Produkt veröffentlichst. Übertragen werden die fertigen Dateien der Seite, die danach jeder mit der Adresse sehen kann.

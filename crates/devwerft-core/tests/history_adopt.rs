@@ -145,6 +145,7 @@ impl Computer {
             harness,
             workdir: self.project.clone(),
             task: "Weiter".into(),
+            attachments: Default::default(),
             autonomy: Autonomy::Autonomous,
             resume: record.resume_id.clone(),
             ask: false,
@@ -211,7 +212,8 @@ fn claude_code_ohne_eingefuegtes_und_unteragenten() {
         record.entries[..3],
         [
             Entry::Task {
-                text: "Der echte Auftrag".into()
+                text: "Der echte Auftrag".into(),
+                files: Vec::new(),
             },
             Entry::Tool {
                 name: "Edit".into(),
@@ -219,7 +221,8 @@ fn claude_code_ohne_eingefuegtes_und_unteragenten() {
                 failed: true
             },
             Entry::Task {
-                text: "<div>Warum bricht das um?</div>".into()
+                text: "<div>Warum bricht das um?</div>".into(),
+                files: Vec::new(),
             },
         ]
     );

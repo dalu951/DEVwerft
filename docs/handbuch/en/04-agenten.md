@@ -40,6 +40,20 @@ In “Read only” and “Careful”, OpenCode changes nothing outside your proj
 
 With “Ask me questions”, Claude Code asks instead of silently giving up when something goes beyond that level. You answer in the session or on your [phone](09-handy.md). The other agents can't do this yet. Kimi Code always works autonomously and is therefore only available here.
 
+## Attaching images and files
+
+A picture often shows faster what you mean: a screenshot of the error, a sketch or a list as a file. In “Build a feature”, in the free session and in [My product](02-mein-produkt.md) you attach them like this:
+
+- **Paste:** Copy a screenshot or file and paste it into the text field with Ctrl+V, on a Mac with Cmd+V.
+- **Drag:** Drag files from your file manager onto the text field.
+- **Choose:** Click “Attach file”.
+
+You can attach up to 10 files of 25 MB each. Agents understand text, PDF and images best. Save a Word or Excel file as PDF first.
+
+**Not every model can see images.** DEVwerft then tells you before the start. You can still go ahead, but the agent only gets the file name. In that case, describe what the picture shows. For your own model, DEVwerft finds out with a sample image.
+
+Attachments are kept as copies in the app folder and are not added to your project by themselves. If an image should become part of the project, say so in the task. When you remove the entry, they stay with it in the trash. Only when you delete it there for good are its attachments gone too.
+
 ## When DEVwerft asks whether you trust a project
 
 Some projects come with files that agents load or run on their own: settings with automatic commands, MCP servers, plugins and skills. In someone else's project they can contain something harmful. That is why no agent starts before you have seen them.

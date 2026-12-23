@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use devwerft_core::attachments::Attached;
 use devwerft_core::care::{Cooldown, PackageGate};
 use devwerft_core::diagnostics;
 use devwerft_core::flow::{
@@ -280,6 +281,8 @@ pub fn flow_start(
         super::history::rule(over_budget),
     );
     meter.allow().map_err(|stop| stop.to_string())?;
+    let attached =
+        super::attachments::resolve(&app, request.harness, request.attachments.as_ref())?;
     let accounts = accounts_file(&app)?;
     let profile_model = super::models::model_name(&app, request.harness);
     // Eigenes Modell-Backend wie bei Sitzungen (ADR-0014).
@@ -369,6 +372,7 @@ pub fn flow_start(
             cooldown,
             checks: &checks,
             accounts: &accounts,
+            attached,
         };
         run(request, env, &means, usage, &cancel, &emit);
         agents.finished(&key);
@@ -433,6 +437,8 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
         BudgetRule::Strict,
     );
     meter.allow().map_err(|stop| stop.to_string())?;
+    let attached =
+        super::attachments::resolve(&app, request.harness, request.attachments.as_ref())?;
     let accounts = accounts_file(&app)?;
     let profile_model = super::models::model_name(&app, request.harness);
     let mut env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
@@ -481,6 +487,7 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
             cooldown,
             checks: &checks,
             accounts: &accounts,
+            attached,
         };
         run(request, env, &means, usage, &cancel, &emit);
         agents.finished(&key);
@@ -604,6 +611,8 @@ struct Means<'a> {
     /// Führt Tests, Lint und Build aus.
     checks: &'a PatientRunner,
     accounts: &'a std::path::Path,
+    /// Bilder und Dateien zum Ziel.
+    attached: Attached,
 }
 
 fn run(
@@ -671,7 +680,8 @@ fn run(
         Arc::clone(cancel),
         usage.meter,
     )
-    .with_env(env);
+    .with_env(env)
+    .with_attachments(means.attached.clone());
     let keyring = Keyring;
     let mut delivery = ForgeDelivery {
         cancel: Arc::clone(cancel),

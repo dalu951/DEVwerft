@@ -10,7 +10,7 @@ export interface Tokens {
 }
 
 export type Entry =
-  | { type: "task"; text: string }
+  | { type: "task"; text: string; files?: string[] }
   | { type: "text"; text: string }
   | { type: "tool"; name: string; detail: string; failed: boolean }
   | { type: "notice"; text: string }
@@ -37,6 +37,8 @@ export interface SessionSummary {
 
 export interface SessionRecord extends Omit<SessionSummary, "turns" | "can_resume"> {
   resume_id: string | null;
+  /** Ordner mit den Anhängen der Sitzung (ADR-0065). */
+  attachments?: string | null;
   entries: Entry[];
 }
 

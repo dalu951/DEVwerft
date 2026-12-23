@@ -1,6 +1,7 @@
 <script lang="ts">
   import { i18n, t } from "#lib/i18n/index.svelte";
   import { Channel, invoke } from "@tauri-apps/api/core";
+  import { AttachmentDraft } from "#lib/attachments.svelte";
   import { withBudget } from "#lib/budget.svelte";
   import {
     agentNames,
@@ -19,6 +20,7 @@
   import FeatureFlow from "#lib/components/flow/FeatureFlow.svelte";
   import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
   import ParallelAgents from "#lib/components/ParallelAgents.svelte";
+  import Attachments from "#lib/components/Attachments.svelte";
   import AgentRequest from "#lib/components/AgentRequest.svelte";
   import type { ProjectView } from "#lib/projects.svelte";
   import { prefs } from "#lib/prefs.svelte";
@@ -84,6 +86,7 @@
   let harness = $state<HarnessKind | null>(null);
   let autonomy = $state<Autonomy>(prefs.defaultAutonomy);
   let task = $state("");
+  const attached = new AttachmentDraft();
   $effect(() => {
     const handedOff = pendingTask.take(workdir);
     if (handedOff) {
@@ -91,6 +94,7 @@
       entries = [];
       sessionId = null;
       historyId = null;
+      attached.reset();
       task = handedOff;
     }
   });
@@ -179,7 +183,7 @@
     if (fitted !== autonomy) autonomy = fitted;
   });
   const canStart = $derived(
-    !running && !starting && harness !== null && workdir.trim() !== "" && task.trim() !== "",
+    !running && !starting && harness !== null && workdir.trim() !== "" && task.trim() !== "" && attached.pending === 0,
   );
 
   async function loadHarnesses() {
@@ -228,6 +232,7 @@
     model = record.model;
     sessionId = record.resume_id;
     historyId = record.id;
+    attached.reset(record.attachments);
     task = "";
     briefFrom = null;
     error = null;
@@ -358,7 +363,8 @@
       model = null;
       historyId = newHistoryId();
     }
-    entries.push({ type: "task", text });
+    const attachments = attached.selection();
+    entries.push({ type: "task", text, files: attachments?.files });
     task = "";
     briefFrom = null;
     const channel = listen();
@@ -379,8 +385,11 @@
           onEvent: channel,
           historyId,
           overBudget,
+          attachments,
         }),
       );
+      // Spätere Dateien dieser Unterhaltung kommen in denselben Ordner.
+      attached.reset(attached.set);
     } catch (err) {
       running = false;
       task = text;
@@ -411,6 +420,7 @@
     processId = null;
     task = "";
     briefFrom = null;
+    attached.reset();
     loadHistory();
   }
 
@@ -512,7 +522,10 @@
     <section class="feed" bind:this={feed} aria-live="polite">
       {#each entries as entry}
         {#if entry.type === "task"}
-          <div class="task">{entry.text}</div>
+          <div class="task">
+            {entry.text}
+            {#if entry.files?.length}<small>{t("attach.entry", { names: entry.files.join(", ") })}</small>{/if}
+          </div>
         {:else if entry.type === "text"}
           <p class="text">{entry.text}</p>
         {:else if entry.type === "tool"}
@@ -560,6 +573,7 @@
     </div>
   {/if}
   <section class="composer">
+    <Attachments draft={attached} {harness} disabled={running}>
     <textarea
       class="ui-input"
       rows={briefFrom ? 16 : 3}
@@ -572,6 +586,7 @@
         if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canStart) start(entries.length > 0);
       }}
     ></textarea>
+    </Attachments>
     <div class="actions">
       <span class="ui-muted hint">{t("sessions.shortcut", { ctrl: isMac ? "⌘" : t("palette.ctrl") })}</span>
       {#if running}
@@ -661,6 +676,7 @@
   .hint-small { font-size: 11px; color: #a1a1aa; }
   .feed { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; max-height: 45vh; overflow-y: auto; padding-right: 4px; }
   .task { align-self: flex-end; max-width: 80%; background: #18181b; color: #fff; padding: 10px 14px; border-radius: 14px 14px 4px 14px; white-space: pre-wrap; }
+  .task small { display: block; margin-top: 6px; opacity: 0.75; font-size: 12px; }
   .text { line-height: 1.55; white-space: pre-wrap; }
   .tool { display: flex; align-items: center; gap: 8px; font-size: 12px; padding: 4px 10px; border-left: 2px solid #e4e4e7; }
   .tool.failed { border-color: #fca5a5; }

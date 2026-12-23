@@ -604,7 +604,7 @@ fn text_of(kind: Kind, path: &Path) -> Option<(String, String)> {
             let record: SessionRecord = serde_json::from_slice(&bytes).ok()?;
             for entry in record.entries {
                 match entry {
-                    Entry::Task { text } | Entry::Text { text } => add(text),
+                    Entry::Task { text, .. } | Entry::Text { text } => add(text),
                     Entry::Tool { detail, .. } => add(detail),
                     Entry::Result { summary, .. } => add(summary),
                     Entry::Notice { .. } | Entry::Request { .. } => {}

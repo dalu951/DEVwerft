@@ -8,6 +8,7 @@ DEVwerft has no server of its own, no account and no telemetry. Your projects an
 - **Credentials** such as tokens and keys are kept only in your operating system's keychain.
 - **Settings, history and usage** are in the app folder `dev.devwerft.app`.
 - **What you remove from the history** stays there in the trash until you delete it for good under **History**. For the search, DEVwerft keeps an index in the cache folder that only your user account can read.
+- **Attachments** to tasks are kept there in the folder `anhaenge` until you delete the entry in the trash for good.
 - **The error log** is there in the folder `diagnose`, limited to about 250 KB. It holds the time and kind of errors, but no keys, tasks or folders. DEVwerft never sends it.
 - **Backups** of your projects are kept there too, until you choose another folder under **Backup**.
 
@@ -19,7 +20,7 @@ You find the app folder here:
 
 ## What DEVwerft connects to
 
-- **Your agent and its model:** The agent sends your tasks and the parts of the project it reads to its provider. The provider's rules apply. With your own model, everything stays on the server you enter. “Check model” only sends fixed sample text there.
+- **Your agent and its model:** The agent sends your tasks with their attachments and the parts of the project it reads to its provider. The provider's rules apply. With your own model, everything stays on the server you enter. “Check model” only sends fixed sample text and a sample image there.
 - **Setup and building blocks:** Setting up agents and building loads packages from public registries, for example npm.
 - **Git services:** Only the ones you connect. Mirrors send your commits there once you turn them on.
 - **Netlify or your web space:** Only when you publish your product. The finished files of the page are sent, and anyone with the address can see them afterwards.

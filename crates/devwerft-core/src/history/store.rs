@@ -1,5 +1,6 @@
 //! Ablage des Verlaufs: eine JSON-Datei je Sitzung in einem Ordner.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -21,6 +22,32 @@ pub enum HistoryError {
 /// Ziffern und Bindestriche.
 pub fn is_valid_id(id: &str) -> bool {
     (1..=64).contains(&id.len()) && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+/// Ordner mit Anhängen, die in den Verläufen unter `dir` stehen. Ist einer
+/// nicht lesbar, ist die Antwort ein Fehler: Sonst würden seine Dateien als
+/// herrenlos gelten.
+pub(super) fn sets_in(
+    dir: &Path,
+    set: impl Fn(&serde_json::Value) -> Option<&str>,
+) -> Result<HashSet<String>, HistoryError> {
+    let storage = |e: std::io::Error| HistoryError::Storage(e.to_string());
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(HashSet::new()),
+        Err(err) => return Err(storage(err)),
+    };
+    let mut sets = HashSet::new();
+    for entry in entries {
+        let path = entry.map_err(storage)?.path();
+        if path.extension().is_some_and(|x| x == "json") {
+            let text = fs::read_to_string(&path).map_err(storage)?;
+            let record: serde_json::Value =
+                serde_json::from_str(&text).map_err(|e| HistoryError::Storage(e.to_string()))?;
+            sets.extend(set(&record["attachments"]).map(String::from));
+        }
+    }
+    Ok(sets)
 }
 
 pub struct HistoryStore {
@@ -84,6 +111,11 @@ impl HistoryStore {
             .collect();
         list.sort_by_key(|s| std::cmp::Reverse(s.updated_at));
         list
+    }
+
+    /// Ordner mit Anhängen, die in diesem Verlauf vorkommen.
+    pub fn attachment_sets(&self) -> Result<HashSet<String>, HistoryError> {
+        sets_in(&self.dir, |attachments| attachments.as_str())
     }
 
     pub fn delete(&self, id: &str) -> Result<(), HistoryError> {

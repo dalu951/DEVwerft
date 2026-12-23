@@ -68,6 +68,7 @@ Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anfo
 - **Projekt-Zentrale & Cockpit:** Mehrere Projekte verwalten, Projektwechsel, Startseite mit Git-Stand, Roadmap-Fortschritt, Ideen, laufenden Agenten, offenen PRs, CI-Status und Pflege-Hinweisen; Multi-Projekt-Überblick per Modal.
 - **Sitzungen, Forschung & Feature-Ablauf:** Geführte Abläufe (optional mit vorgeschalteter Implementierungsforschung → Plan → Branch → TDD → Review → Verify → PR), direkt aus einem Issue heraus, freie Sitzungen mit Live-Rückfragen, parallele Arbeitskopien sowie Budgets & CSV-Export.
 - **Verlauf:** Alle Sitzungen und Abläufe im Volltext durchsuchen, Arbeit aus dem Terminal übernehmen, an einen anderen Agenten übergeben und Altes über einen Papierkorb aufräumen.
+- **Bilder & Dateien anhängen:** Bildschirmfotos einfügen, Dateien hineinziehen oder auswählen, in Sitzungen, Abläufen und „Mein Produkt“. Anhänge bleiben außerhalb des Projekts, und bei reinen Textmodellen kommt der Hinweis vor dem Start.
 - **Änderungen prüfen & Terminal:** Abschnittsweises Review von Agenten-Änderungen (Annehmen, Ablehnen mit Rückgängig, Zeilenkommentare als Agent-Rückmeldung) sowie eingebautes Terminal (PTY) mit erkannten Projektaufgaben und Dev-Server-Vorschau.
 - **Dateien & Editor:** CodeMirror-Editor mit Schnellsuche, Suchen & Ersetzen, Markdown-/Bildvorschau und Live-Einstellungen.
 - **Roadmap & Ideen:** Termin- und Prognoseplanung, Bearbeiten mit Rückgängig, Ideen-Suche mit Übernahme in die Roadmap.

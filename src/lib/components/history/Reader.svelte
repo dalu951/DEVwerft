@@ -119,7 +119,7 @@
       {:else if line.type === "plan"}
         <div class="ui-card result"><strong>{t("archive.plan")}</strong><p><Marked text={line.text} {words} /></p></div>
       {:else}
-        <p class={line.type}><Marked text={line.text} {words} /></p>
+        <p class={line.type}><Marked text={line.text} {words} />{#if line.files}<br /><small>{t("attach.entry", { names: line.files.join(", ") })}</small>{/if}</p>
       {/if}
     {/each}
   </div>

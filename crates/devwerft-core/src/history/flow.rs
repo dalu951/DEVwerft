@@ -2,12 +2,14 @@
 //! seinen Fortschrittsmeldungen als eine JSON-Datei abgelegt, damit er nach
 //! einem Ansichtswechsel oder Neustart wieder angezeigt werden kann.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use super::{HistoryError, SessionStatus, is_valid_id};
+use crate::attachments::Selection;
 use crate::flow::{FlowEvent, FlowRequest, LinkedIssue};
 use crate::harness::{Autonomy, HarnessKind, Tokens};
 
@@ -42,6 +44,9 @@ pub struct FlowRecord {
     /// Verknüpftes Issue (ADR-0032), falls der Ablauf eines bearbeitet.
     #[serde(default)]
     pub issue: Option<LinkedIssue>,
+    /// Bilder und Dateien, damit ein neuer Versuch sie wieder mitbekommt.
+    #[serde(default)]
+    pub attachments: Option<Selection>,
     pub autonomy: Autonomy,
     pub publish: bool,
     /// Unix-Zeit in Sekunden.
@@ -66,6 +71,7 @@ pub struct FlowSummary {
     pub task: Option<String>,
     #[serde(default)]
     pub issue: Option<LinkedIssue>,
+    pub attachments: Option<Selection>,
     pub autonomy: Autonomy,
     pub publish: bool,
     pub started_at: i64,
@@ -90,6 +96,7 @@ impl FlowRecord {
             goal: request.goal.clone(),
             task: request.task.clone(),
             issue: request.issue.clone(),
+            attachments: request.attachments.clone(),
             autonomy: request.autonomy,
             publish: request.publish,
             started_at: now,
@@ -163,6 +170,7 @@ impl FlowRecord {
             goal: self.goal.clone(),
             task: self.task.clone(),
             issue: self.issue.clone(),
+            attachments: self.attachments.clone(),
             autonomy: self.autonomy,
             publish: self.publish,
             started_at: self.started_at,
@@ -237,6 +245,11 @@ impl FlowStore {
             .collect();
         list.sort_by_key(|s| std::cmp::Reverse(s.started_at));
         list
+    }
+
+    /// Ordner mit Anhängen, die in diesem Verlauf vorkommen.
+    pub fn attachment_sets(&self) -> Result<HashSet<String>, HistoryError> {
+        super::store::sets_in(&self.dir, |attachments| attachments["set"].as_str())
     }
 
     pub fn delete(&self, id: &str) -> Result<(), HistoryError> {

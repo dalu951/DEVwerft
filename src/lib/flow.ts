@@ -2,6 +2,7 @@ import { mergeHidden, type Hidden } from "#lib/foreign";
 import { t } from "#lib/i18n/index.svelte";
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/flow
 import { Channel, invoke } from "@tauri-apps/api/core";
+import type { Selection } from "#lib/attachments.svelte";
 import type { Autonomy, HarnessKind } from "#lib/harness";
 import type { SessionStatus, Tokens } from "#lib/history";
 
@@ -30,6 +31,8 @@ export interface FlowRequest {
   research?: string | null;
   /** Verknüpftes Issue (ADR-0032). */
   issue: LinkedIssue | null;
+  /** Bilder und Dateien zum Ziel (ADR-0065). */
+  attachments?: Selection | null;
 }
 
 /** Branch-Vorschau für ein verknüpftes Issue (wie im Rust-Kern). */
@@ -152,6 +155,7 @@ export interface FlowSummary {
   goal: string;
   task: string | null;
   issue: LinkedIssue | null;
+  attachments?: Selection | null;
   autonomy: Autonomy;
   publish: boolean;
   started_at: number;

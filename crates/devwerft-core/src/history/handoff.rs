@@ -91,7 +91,7 @@ pub fn session_brief(record: &SessionRecord, state: Option<&State>, lang: Langua
         _ => None,
     });
     let tasks = record.entries.iter().filter_map(|e| match e {
-        Entry::Task { text } => Some(text.as_str()),
+        Entry::Task { text, .. } => Some(text.as_str()),
         _ => None,
     });
     let work = Work {

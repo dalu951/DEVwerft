@@ -77,6 +77,7 @@ impl Draft {
         if !text.trim().is_empty() && !is_injected(text) {
             self.entries.push(Entry::Task {
                 text: text.trim().to_string(),
+                files: Vec::new(),
             });
         }
     }
@@ -111,7 +112,7 @@ impl Draft {
 
     fn title(&self) -> Option<&str> {
         self.entries.iter().find_map(|e| match e {
-            Entry::Task { text } => Some(text.as_str()),
+            Entry::Task { text, .. } => Some(text.as_str()),
             _ => None,
         })
     }

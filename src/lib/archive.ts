@@ -132,13 +132,14 @@ export function marks(text: string, words: string[]): SnippetPart[] {
 }
 
 export type Line =
-  | { type: "task" | "text" | "note" | "plan"; text: string }
+  | { type: "task" | "text" | "note" | "plan"; text: string; /** Namen der Anhänge (ADR-0065). */ files?: string[] }
   | { type: "tool"; name: string; text: string; failed: boolean }
   | { type: "result"; success: boolean; text: string };
 
 function sessionLine(entry: Entry): Line[] {
   switch (entry.type) {
     case "task":
+      return [entry.files?.length ? { type: "task", text: entry.text, files: entry.files } : { type: "task", text: entry.text }];
     case "text":
       return [{ type: entry.type, text: entry.text }];
     case "tool":

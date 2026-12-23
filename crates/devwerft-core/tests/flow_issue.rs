@@ -217,6 +217,7 @@ fn verlauf_speichert_issue_und_liest_alte_eintraege() {
         task: None,
         research: None,
         issue: Some(issue.clone()),
+        attachments: None,
     };
     let record = FlowRecord::new("flow-42", &req, "#42: Suche", 100);
     store.save(&record).unwrap();

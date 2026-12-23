@@ -1,9 +1,11 @@
 //! Verlauf durchsuchen und aufräumen (ADR-0066).
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use devwerft_core::attachments::{AttachmentStore, Selection};
 use devwerft_core::flow::{FlowEvent, FlowRequest};
 use devwerft_core::harness::{Autonomy, HarnessKind, SessionEvent, Tokens};
 use devwerft_core::history::{
@@ -575,4 +577,60 @@ fn geaenderte_sitzung_ersetzt_ihren_alten_text() {
     // Wird die Datei unlesbar, verschwindet der Eintrag aus der Suche.
     fs::write(p.path("history/s1.json"), "{").unwrap();
     assert!(archive.search("Tabulator", None, &[]).unwrap().is_empty());
+}
+
+/// Anhänge gehören zum Eintrag, solange er sich zurückholen lässt (ADR-0065).
+#[test]
+fn papierkorb_behaelt_anhaenge_bis_zum_endgueltigen_loeschen() {
+    let place = Place::new();
+    let archive = place.archive();
+    let files = AttachmentStore::new(&place.path("anhaenge"));
+    let choose = |set: &str| Selection {
+        set: set.into(),
+        files: vec![files.add_bytes(set, "notiz.txt", b"wichtig").unwrap().name],
+    };
+
+    let mut session = SessionRecord::new("s1", "/p".into(), HarnessKind::Claude, 1);
+    session.begin_turn("Baue", 1);
+    session.attach(&choose("a"));
+    HistoryStore::new(&place.path("history"))
+        .save(&session)
+        .unwrap();
+    let request = FlowRequest {
+        attachments: Some(choose("b")),
+        ..flow_request()
+    };
+    FlowStore::new(&place.path("flows"))
+        .save(&FlowRecord::new("f1", &request, "x", 1))
+        .unwrap();
+    let both = HashSet::from(["a".to_string(), "b".to_string()]);
+    let items = [(Kind::Session, "s1"), (Kind::Flow, "f1")].map(|(kind, id)| ItemRef {
+        kind,
+        id: id.into(),
+    });
+    assert_eq!(archive.attachment_sets().unwrap(), both);
+    assert!(archive.trashed_attachments().unwrap().is_empty());
+
+    for item in &items {
+        archive.discard(item).unwrap();
+    }
+    assert_eq!(archive.trashed_attachments().unwrap(), both);
+    // So räumt die App beim Start auf.
+    files.sweep(&archive.attachment_sets().unwrap(), Duration::ZERO);
+    archive.restore(&items[0]).unwrap();
+    assert_eq!(files.list("a").unwrap().len(), 1);
+    assert_eq!(files.list("b").unwrap().len(), 1);
+
+    archive.purge(None).unwrap();
+    assert_eq!(
+        archive.attachment_sets().unwrap(),
+        HashSet::from(["a".to_string()])
+    );
+    files.sweep(&archive.attachment_sets().unwrap(), Duration::ZERO);
+    assert_eq!(files.list("a").unwrap().len(), 1);
+    assert!(files.list("b").unwrap().is_empty());
+
+    // Im Zweifel gilt nichts als herrenlos.
+    fs::write(place.path("papierkorb/flows/kaputt.json"), "{").unwrap();
+    assert!(archive.attachment_sets().is_err());
 }

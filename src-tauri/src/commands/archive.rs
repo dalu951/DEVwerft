@@ -133,7 +133,19 @@ pub async fn archive_restore(app: AppHandle, item: ItemRef) -> Result<(), String
 /// Entfernt endgültig aus dem Papierkorb. Nur nach Rückfrage in der Oberfläche.
 #[tauri::command]
 pub async fn archive_purge(app: AppHandle, items: Option<Vec<ItemRef>>) -> Result<usize, String> {
-    blocking(move || archive(&app)?.purge(items.as_deref()).map_err(text)).await
+    blocking(move || {
+        let archive = archive(&app)?;
+        // Vorher merken: Danach nennt sie niemand mehr.
+        let sets = archive.trashed_attachments();
+        let removed = archive.purge(items.as_deref()).map_err(text)?;
+        match sets {
+            Ok(sets) => super::attachments::forget(&app, sets),
+            // Den Rest holt das Aufräumen beim nächsten Start.
+            Err(err) => diagnostics::fault("Anhänge nicht gelöscht", err),
+        }
+        Ok::<_, String>(removed)
+    })
+    .await
 }
 
 #[derive(serde::Serialize)]

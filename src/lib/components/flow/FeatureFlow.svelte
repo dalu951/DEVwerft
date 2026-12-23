@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from "#lib/i18n/index.svelte";
   import { Channel, invoke } from "@tauri-apps/api/core";
+  import { AttachmentDraft } from "#lib/attachments.svelte";
   import { withBudget } from "#lib/budget.svelte";
   import {
     agentNames,
@@ -43,6 +44,7 @@
     type ResearchRequest,
     type Route,
   } from "#lib/research";
+  import Attachments from "#lib/components/Attachments.svelte";
   import HiddenNotes from "#lib/components/HiddenNotes.svelte";
   import LudmanagerConnect from "./LudmanagerConnect.svelte";
   import ResearchResult from "./ResearchResult.svelte";
@@ -59,6 +61,7 @@
   let autonomy = $state<Autonomy>("careful");
   let publish = $state(globalThis.localStorage?.getItem(PUBLISH_KEY) !== "false");
   let goal = $state("");
+  const attached = new AttachmentDraft();
   let tasks = $state<NextTask[]>([]);
   let selected = $state<NextTask | null>(null);
   let openIssues = $state<LinkedIssue[]>([]);
@@ -113,7 +116,7 @@
     harnesses?.filter((h) => h.installed && !h.autonomy.includes("read-only")) ?? [],
   );
   const canStart = $derived(
-    !running && harness !== null && workdir.trim() !== "" && (selected !== null || selectedIssue !== null || goal.trim() !== ""),
+    !running && attached.pending === 0 && harness !== null && workdir.trim() !== "" && (selected !== null || selectedIssue !== null || goal.trim() !== ""),
   );
 
   // Aufgaben aus der Roadmap und offene Issues des Projekts, falls vorhanden.
@@ -272,6 +275,7 @@
     selected = task ?? null;
     selectedIssue = task ? null : (summary.issue ?? null);
     goal = task || summary.issue ? summary.goal : summary.goal || summary.title;
+    attached.restore(summary.attachments);
     overview();
   }
 
@@ -359,7 +363,7 @@
     researchActivity = null;
     const channel = new Channel<ResearchEvent>();
     channel.onmessage = onResearchEvent;
-    const request: ResearchRequest = { harness, workdir: workdir.trim(), goal: ownGoal(currentGoal, currentIssue), issue: $state.snapshot(currentIssue) };
+    const request: ResearchRequest = { harness, workdir: workdir.trim(), goal: ownGoal(currentGoal, currentIssue), issue: $state.snapshot(currentIssue), attachments: attached.selection() };
     try {
       researchId = await launch((overBudget) =>
         invoke<number>("research_start", { request, hooks: hooksConsent(), onEvent: channel, overBudget }),
@@ -437,6 +441,7 @@
       task,
       research: context,
       issue: task ? null : currentIssue,
+      attachments: attached.selection(),
     };
     view.prepare.state = "running";
     try {
@@ -444,6 +449,7 @@
       flowId = await launch((overBudget) =>
         invoke<number>("flow_start", { request, hooks: hooksConsent(), onEvent: channel, historyId, title, overBudget }),
       );
+      attached.sent();
     } catch (err) {
       running = false;
       if (!report) started = false;
@@ -463,6 +469,7 @@
       goal = "";
       selected = null;
       selectedIssue = null;
+      attached.reset();
     } else if (!selected && !selectedIssue) {
       goal = currentGoal;
     }
@@ -528,18 +535,20 @@
         </div>
       </div>
     {:else}
-      <label class="field">
-        <span>{t("flow.what")}</span>
-        <textarea
-          class="ui-input"
-          rows="3"
-          placeholder={t("flow.placeholder")}
-          bind:value={goal}
-          onkeydown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canStart) start();
-          }}
-        ></textarea>
-      </label>
+      <Attachments draft={attached} {harness}>
+        <label class="field">
+          <span>{t("flow.what")}</span>
+          <textarea
+            class="ui-input"
+            rows="3"
+            placeholder={t("flow.placeholder")}
+            bind:value={goal}
+            onkeydown={(e) => {
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canStart) start();
+            }}
+          ></textarea>
+        </label>
+      </Attachments>
       {#if tasks.length > 0}
         <div class="field">
           <span>{t("flow.orNext")}</span>
@@ -573,6 +582,7 @@
         </div>
       {/if}
     {/if}
+    {#if selected || selectedIssue}<Attachments draft={attached} {harness} />{/if}
     <div class="grid">
       <label class="field">
         <span>{t("sessions.agent")}</span>

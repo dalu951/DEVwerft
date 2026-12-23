@@ -12,7 +12,7 @@
     Änderungszeit und Größe mit den Ordnern ab. Trigramme finden auch Wortteile, etwa in
     zusammengesetzten Wörtern, ohne Rücksicht auf Akzente.
   - **Entfernen heißt Papierkorb.** Endgültig löscht nur der Mensch nach einer Rückfrage. Dann
-    verschwindet der Text auch aus dem Verzeichnis.
+    verschwindet der Text auch aus dem Verzeichnis, und die Anhänge (ADR-0065) gehen mit.
   - **Aufräumregel** (30, 90, 180 oder 365 Tage), ab Werk aus. Sie legt nur in den Papierkorb und
     zeigt vor dem Speichern, wie viel sie trifft. Laufendes und Zurückgeholtes fasst sie nicht an.
     Der Verbrauch steht in einer eigenen Datei und ändert sich nie.

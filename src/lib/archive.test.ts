@@ -79,7 +79,7 @@ describe("Nachlesen", () => {
       ...summary,
       resume_id: null,
       entries: [
-        { type: "task", text: "Los" },
+        { type: "task", text: "Los", files: ["bild.png"] },
         { type: "text", text: "Gut" },
         { type: "tool", name: "Bash", detail: "npm test", failed: true },
         { type: "notice", text: "Hinweis" },
@@ -94,7 +94,7 @@ describe("Nachlesen", () => {
       ],
     } as unknown as SessionRecord;
     expect(sessionLines(record)).toEqual([
-      { type: "task", text: "Los" },
+      { type: "task", text: "Los", files: ["bild.png"] },
       { type: "text", text: "Gut" },
       { type: "tool", name: "Bash", text: "npm test", failed: true },
       { type: "note", text: "Hinweis" },
