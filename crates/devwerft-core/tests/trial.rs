@@ -6,6 +6,7 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::atomic::AtomicBool;
 
+use devwerft_core::project::{StarterTemplate, write_starter};
 use devwerft_core::trial::{
     DIR, FailureKind, FaultKind, Look, Route, Step, Unseen, Visit, find_browser, visit,
 };
@@ -199,6 +200,28 @@ createServer((q, r) => {
         "{:?}",
         served.faults
     );
+}
+
+/// Vorlage mit eigener Datenbank (ADR-0064): Was eingetragen wird, übersteht
+/// das Neuladen, und die Daten des Nutzers bleiben unberührt.
+#[test]
+fn fuehrt_die_vorlage_mit_datenbank_vor() {
+    if no_browser() {
+        return;
+    }
+    // Das Design kommt beim Anlegen aus der Wahl des Nutzers dazu.
+    let dir = product(&[("design/tokens.css", "")]);
+    write_starter(StarterTemplate::WebData, "Zettel", dir.path()).unwrap();
+    let steps = vec![
+        enter("Titel", "Hafermilch"),
+        click("Hinzufügen"),
+        expect("Hafermilch"),
+        Step::Reload,
+        expect("Hafermilch"),
+    ];
+    let seen = look(dir.path(), &[route("Eintragen", steps)]);
+    assert_eq!((seen.faults, &seen.tried[0].failure), (vec![], &None));
+    assert!(!dir.path().join("data").exists());
 }
 
 #[test]

@@ -23,6 +23,7 @@ use devwerft_core::journey::{
     Stage, Status, Supplies, Trouble, Workshop, drive, drop_task, prepare, restore_savepoint,
     unpark,
 };
+use devwerft_core::project::{Block, add_block};
 use devwerft_core::roadmap::{TaskStatus, store};
 use devwerft_core::trial::{
     Failure, FailureKind, Fault, FaultKind, Look, Route, Step, Tried, Unseen, Visit,
@@ -44,10 +45,19 @@ const READY: &str = r#"{"title":"Prüfung","summary":"Alles gut.","subtasks":[]}
 struct Npm {
     calls: Rc<RefCell<Vec<String>>>,
     update_breaks: bool,
+    /// Antwort auf `node --version`. Ohne sie fehlt Node.js.
+    node: Option<&'static str>,
 }
 
 impl DirRunner for Npm {
     fn run_in(&self, dir: &Path, program: &str, args: &[&str]) -> Result<CommandOutput, RunError> {
+        if let ("node", Some(version)) = (program, self.node) {
+            return Ok(CommandOutput {
+                success: true,
+                stdout: version.into(),
+                stderr: String::new(),
+            });
+        }
         if program != "npm" {
             return Err(RunError::NotFound(program.into()));
         }
@@ -92,6 +102,8 @@ struct Worker {
     broke: Rc<RefCell<bool>>,
     /// Der Mensch ändert das Aussehen, während ein Versuch läuft.
     redesign: Rc<RefCell<Option<DesignChoice>>>,
+    /// Das Produkt braucht Konten.
+    accounts: bool,
 }
 
 impl Agent for Worker {
@@ -111,7 +123,11 @@ impl Agent for Worker {
         let p = &step.prompt;
         if step.read_only {
             return if p.contains("describes what they want to have") {
-                reply(PICTURE)
+                reply(&if self.accounts {
+                    PICTURE.replacen('{', r#"{"storage":"accounts","#, 1)
+                } else {
+                    PICTURE.into()
+                })
             } else if p.contains("RESEARCH step") {
                 reply(PLAN)
             } else if p.contains("real browser and uses every feature") {
@@ -491,6 +507,86 @@ fn endkontrolle_repariert_kaputten_stand() {
     assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.status);
     assert!(!site.root().join("kaputt").exists());
     assert!(site.journey.log.iter().any(|e| e.kind == LogKind::Repaired));
+}
+
+#[test]
+fn produkt_mit_konten_beginnt_mit_dem_geprueften_baustein() {
+    let mut site = Site::new();
+    site.npm.node = Some("v24.1.0\n");
+    site.worker.accounts = true;
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.log);
+    assert_eq!(Block::of(site.root()), Some(Block::Login));
+    assert!(git(site.root(), &["log", "--format=%s"]).contains("Grundlage mit eigener Datenbank"));
+    let prompts = site.worker.prompts.borrow();
+    let find = |mark: &str| prompts.iter().find(|p| p.contains(mark)).unwrap();
+    assert!(find("describes what they want to have").contains("Choose \"storage\""));
+    for mark in ["RESEARCH step", "IMPLEMENT step", "final reviewer"] {
+        let prompt = find(mark);
+        assert!(
+            prompt.contains("- Foundation:") && !prompt.contains("- Reach:"),
+            "{mark}"
+        );
+    }
+}
+
+#[test]
+fn ohne_passendes_node_bleibt_es_beim_bisherigen_weg() {
+    let mut site = Site::new();
+    site.npm.node = Some("v20.19.0");
+    site.worker.accounts = true;
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live);
+    assert_eq!(Block::of(site.root()), None);
+    let prompts = site.worker.prompts.borrow().join("\n");
+    assert!(prompts.contains("- Reach:") && !prompts.contains("Choose \"storage\""));
+}
+
+#[test]
+fn endkontrolle_meldet_was_fremde_und_andere_konten_erreichen() {
+    let mut site = Site::new();
+    add_block(site.root(), "Zähler", Block::Login).unwrap();
+    let change = |file: &str, from: &str, to: &str| {
+        let path = site.dir.path().join(file);
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains(from), "{from}");
+        fs::write(path, text.replace(from, to)).unwrap();
+    };
+    change(
+        "server/entries.js",
+        "WHERE user_id = ? ORDER",
+        "WHERE ? <> '' ORDER",
+    );
+    change(
+        "server/app.js",
+        "  const close = async",
+        "  app.get(\"/api/all\", () => db.prepare(\"SELECT * FROM entries\").all(), { open: true });
+  const close = async",
+    );
+    git(site.root(), &["add", "-A"]);
+    git(site.root(), &["commit", "-qm", "mit Lücken"]);
+    let found = site.with(|j, crew| crew.inspect(j)).unwrap().problems;
+    let find = |name: &str| found.iter().find(|p| p.check.name.contains(name)).unwrap();
+    let strangers = find("ohne Anmeldung");
+    assert!(strangers.blocking);
+    assert!(
+        strangers
+            .check
+            .excerpt
+            .as_ref()
+            .unwrap()
+            .contains("- /api/all: can read")
+    );
+    let members = find("Einträge anderer");
+    assert!(!members.blocking);
+    assert!(
+        members
+            .check
+            .excerpt
+            .as_ref()
+            .unwrap()
+            .contains("- /api/entries: can read")
+    );
 }
 
 #[test]

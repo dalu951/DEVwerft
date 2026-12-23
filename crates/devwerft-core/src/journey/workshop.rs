@@ -12,7 +12,7 @@ use serde::Serialize;
 
 use super::drive::{Crew, Inspection, MAX_ATTEMPTS, Problem};
 use super::model::{Journey, StuckTask, TaskRef};
-use super::picture::{self, ProductPicture, language_name, parse_picture};
+use super::picture::{self, ProductPicture, Storage, language_name, parse_picture};
 use super::runner::ReadyChecker;
 use super::trouble::{Trouble, classify};
 use crate::care::{
@@ -28,10 +28,13 @@ use crate::flow::{
 use crate::forge::HttpClient;
 use crate::git::{GitError, Repo};
 use crate::harness::Autonomy;
+use crate::project::{Block, add_block, node_is_enough};
+use crate::publish::inspect_access;
 use crate::research::{
     Knowledge, Research, ResearchEvent, ResearchReport, Subtask, parse_report, plan_into_roadmap,
 };
 use crate::roadmap::{self, Change, TaskStatus, next_tasks, store, task_blocked};
+use crate::stranger::Audience;
 use crate::trial::{Look, Visit};
 
 /// Branches, die DEVwerft selbst anlegt und deshalb aufräumen darf.
@@ -47,6 +50,21 @@ const EXCLUDES: [&str; 5] = [
     "target/",
     ".pytest_cache/",
 ];
+
+/// Regeln für jeden Auftrag, passend dazu, ob das Produkt einen Server hat.
+fn quality(root: &Path) -> String {
+    let reach = if Block::of(root).is_some() {
+        "- Foundation: the repository already contains a tested web app with its own server and \
+database; AGENTS.md describes it. Extend it and replace its example entries, never swap it for \
+another framework, database or cloud service, and add packages only if there is no way around \
+them. `npm start` must keep working without any configuration and with an empty database."
+    } else {
+        "- Reach: whenever the idea allows it, build a web page that runs completely in the browser, \
+without a server of its own, so it can be put online as plain files. `npm run build` (if there is \
+one) writes them to `dist/`. Load files with relative addresses and use hash routes."
+    };
+    format!("{QUALITY}\n{reach}")
+}
 
 const QUALITY: &str = "\
 Rules for this product:
@@ -64,9 +82,6 @@ Keep colours, fonts and spacing in one central place so the look can be changed 
 can do, how to start it, and what does not work yet. The start command only reaches this \
 computer. If the product is meant for a phone or for other people, say that it has to be put online \
 first, in DEVwerft under „Mein Produkt“ with „Online stellen“.
-- Reach: whenever the idea allows it, build a web page that runs completely in the browser, \
-without a server of its own, so it can be put online as plain files. `npm run build` (if there is \
-one) writes them to `dist/`. Load files with relative addresses and use hash routes.
 - Every command in package.json or similar must exit on its own (no watch mode, no server) \
 except the one that starts the product.";
 
@@ -474,6 +489,77 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
         git(&self.root, &["rev-parse", "HEAD"])
     }
 
+    /// Laufen die Bausteine mit Datenbank auf diesem Rechner?
+    fn blocks_work(&self) -> bool {
+        self.runner
+            .run_in(&self.root, "node", &["--version"])
+            .is_ok_and(|out| out.success && node_is_enough(&out.stdout))
+    }
+
+    /// Baut den Baustein ein, den das Produktbild verlangt. Danach ist er ein
+    /// gesicherter Stand wie jeder andere.
+    fn lay_foundation(&self, journey: &Journey) -> Result<(), Trouble> {
+        let storage = journey.picture.as_ref().map(|p| p.storage);
+        let Some(block) = storage.and_then(Storage::block) else {
+            return Ok(());
+        };
+        if Block::of(&self.root).is_some() || !self.blocks_work() {
+            return Ok(());
+        }
+        if add_block(&self.root, &journey.name, block).map_err(failed)? {
+            commit_all(
+                &self.repo()?,
+                "feat: Grundlage mit eigener Datenbank eingebaut",
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Kommen Fremde oder andere Konten an Daten? Probiert es am fertigen Stand
+    /// aus (ADR-0064).
+    fn open_data(&self) -> Vec<Problem> {
+        let report = inspect_access(&self.root, "HEAD", &self.runner, self.supplies.cancel);
+        let list = |audience: Audience| {
+            let found: Vec<String> = report
+                .iter()
+                .flat_map(|r| &r.exposures)
+                .filter(|e| e.audience == audience)
+                .map(|e| {
+                    let what = match (e.seen, e.change) {
+                        (true, true) => "read and change",
+                        (false, true) => "change",
+                        _ => "read",
+                    };
+                    format!("- {}: can {what} entries of others", e.name)
+                })
+                .collect();
+            (!found.is_empty()).then(|| found.join("\n"))
+        };
+        let strangers = list(Audience::Everyone).map(|found| {
+            Problem::blocking(
+                "Fremde kommen ohne Anmeldung an Daten",
+                format!(
+                    "DEVwerft started the product with test accounts. Without signing in, a \
+                     stranger got through:\n{found}\nProtect these addresses as AGENTS.md \
+                     describes and add tests with a stranger."
+                ),
+            )
+        });
+        let members = list(Audience::Members).map(|found| Problem {
+            blocking: false,
+            ..Problem::blocking(
+                "Angemeldete kommen an Einträge anderer",
+                format!(
+                    "DEVwerft started the product with two test accounts. The second one got \
+                     through:\n{found}\nLimit every query to the signed-in user and add tests \
+                     with a second user. Only if the product description says that people share \
+                     these entries, limit them to the people they are shared with instead."
+                ),
+            )
+        });
+        strangers.into_iter().chain(members).collect()
+    }
+
     /// Plant einen Bericht ein und sichert den Plan.
     fn enter(&self, report: &ResearchReport, wish: &str) -> Result<usize, Trouble> {
         let planned =
@@ -492,7 +578,8 @@ fn look(root: &Path) -> String {
     design::brief(root).map_or_else(String::new, |brief| format!("\n\n{brief}"))
 }
 
-fn plan_goal(journey: &Journey, wish: Option<&str>, tools: &[String]) -> String {
+fn plan_goal(root: &Path, journey: &Journey, wish: Option<&str>, tools: &[String]) -> String {
+    let quality = quality(root);
     let language = language_name(&journey.language);
     let head = match wish {
         None => format!(
@@ -505,7 +592,10 @@ fn plan_goal(journey: &Journey, wish: Option<&str>, tools: &[String]) -> String 
             journey.goal()
         ),
     };
-    let first = if wish.is_none() {
+    let first = if wish.is_none() && Block::of(root).is_some() {
+        "- The project already runs and has tests. The first sub-task turns the example entries \
+         into the first real feature of this product, with a new migration file.\n"
+    } else if wish.is_none() {
         "- The first sub-task creates a runnable skeleton: project manifest, .gitignore, an \
          automated test command that really runs, a start command and a first visible result. If \
          AGENTS.md exists, it also fills in the commands and the structure there.\n"
@@ -518,7 +608,7 @@ fn plan_goal(journey: &Journey, wish: Option<&str>, tools: &[String]) -> String 
         tools.join(", ")
     };
     format!(
-        "{head}\n\n{QUALITY}\n\nRules for the sub-tasks:\n{first}\
+        "{head}\n\n{quality}\n\nRules for the sub-tasks:\n{first}\
          - Work in thin vertical slices: after every sub-task the product runs and can do \
            something more.\n\
          - Every sub-task contains behaviour that automated tests can prove. Documentation is \
@@ -542,7 +632,8 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
 
     fn picture(&mut self, journey: &Journey) -> Result<ProductPicture, Trouble> {
         let tools = available_tools(&self.runner, &self.root);
-        let mut prompt = picture::prompt(&journey.idea, &journey.language, &tools);
+        let mut prompt =
+            picture::prompt(&journey.idea, &journey.language, &tools, self.blocks_work());
         if design::brief(&self.root).is_some() {
             prompt.push_str(
                 "\n\nThe user has already chosen the look and can change it at any time. Ask \
@@ -554,7 +645,10 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
 
     fn plan(&mut self, journey: &Journey, wish: Option<&str>) -> Result<usize, Trouble> {
         let tools = available_tools(&self.runner, &self.root);
-        let goal = plan_goal(journey, wish, &tools) + &look(&self.root);
+        if wish.is_none() {
+            self.lay_foundation(journey)?;
+        }
+        let goal = plan_goal(&self.root, journey, wish, &tools) + &look(&self.root);
         let mut agent = (self.supplies.agent)(Autonomy::ReadOnly);
         let emit = &mut *self.emit;
         let outcome = Research {
@@ -606,9 +700,10 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
     ) -> Result<Built, Trouble> {
         let mut tracker = RoadmapTask::load(&self.root, &task.id, (self.supplies.today)())?;
         let wanted = crate::flow::TaskTracker::branch(&tracker).to_string();
+        let quality = quality(&self.root);
         let mut goal = format!(
             "{}\nThis is one step of the following product. Build only this step.\n<product>\n{}\
-             \n</product>\n\n{QUALITY}\n- All texts inside the product are in {}.",
+             \n</product>\n\n{quality}\n- All texts inside the product are in {}.",
             tracker.brief(),
             journey.goal(),
             language_name(&journey.language)
@@ -690,6 +785,9 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         // keine Änderung des Menschen und soll auch nicht so heißen.
         guard_secrets(&repo, &self.root)?;
         commit_all(&repo, "chore: Stand nach der Endkontrolle")?;
+
+        problems.extend(self.open_data());
+        self.stopped()?;
 
         let secrets = find_secrets(&repo).map_err(failed)?;
         if !secrets.is_empty() {
@@ -786,8 +884,9 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
     }
 
     fn polish(&mut self, journey: &Journey) -> Result<usize, Trouble> {
+        let quality = quality(&self.root);
         let prompt = format!(
-            "All planned work on this product is done:\n<product>\n{}\n</product>\n\n{QUALITY}\n\n\
+            "All planned work on this product is done:\n<product>\n{}\n</product>\n\n{quality}\n\n\
              You are the final reviewer before it reaches a user who cannot program. Read the \
              code and compare it with the product description and the rules. Do not edit files. \
              Report only serious gaps: missing features from the description, security holes, \

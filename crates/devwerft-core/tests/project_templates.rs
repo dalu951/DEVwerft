@@ -2,13 +2,18 @@
 
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
 
-use devwerft_core::care::DirRunner;
+use devwerft_core::care::{DirRunner, find_secrets};
 use devwerft_core::design::{self, DesignChoice};
 use devwerft_core::ecc::{CommandOutput, RunError};
+use devwerft_core::flow::detect_checks;
 use devwerft_core::git::Repo;
+use devwerft_core::journey::PatientRunner;
 use devwerft_core::project::{
-    NewProject, ProjectKind, StarterTemplate, Template, create_project, package_slug, starter_infos,
+    Block, NewProject, ProjectKind, StarterTemplate, Template, add_block, create_project,
+    package_slug, starter_infos,
 };
 use tempfile::TempDir;
 
@@ -29,9 +34,9 @@ fn slug_ist_sicher_fuer_pakete() {
 }
 
 #[test]
-fn alle_sechs_vorlagen_sind_beschrieben() {
+fn alle_vorlagen_sind_beschrieben() {
     let infos = starter_infos();
-    assert_eq!(infos.len(), 6);
+    assert_eq!(infos.len(), 8);
     assert_eq!(infos[0].id, StarterTemplate::Blank);
     assert!(
         infos
@@ -76,6 +81,19 @@ fn jede_vorlage_erzeugt_dateien_und_sauberen_commit() {
         (
             StarterTemplate::WebStatic,
             vec!["index.html", "styles.css", "app.js"],
+        ),
+        (
+            StarterTemplate::WebData,
+            vec!["server/main.js", "migrations/0001_entries.sql"],
+        ),
+        (
+            StarterTemplate::WebLogin,
+            vec![
+                "server/accounts.js",
+                ".dockerignore",
+                "compose.yaml",
+                "design/tokens.css",
+            ],
         ),
     ];
 
@@ -164,4 +182,67 @@ fn projekte_mit_oberflaeche_starten_mit_dem_gewuenschten_design() {
 
     let cli = create("Cli", StarterTemplate::RustCli, None);
     assert!(!cli.join("design").exists());
+}
+
+#[test]
+fn bausteine_bestehen_ihre_tests_ohne_netz_und_ohne_pakete() {
+    let dir = TempDir::new().unwrap();
+    for starter in [StarterTemplate::WebData, StarterTemplate::WebLogin] {
+        let request = NewProject {
+            kind: ProjectKind::App,
+            parent: dir.path().to_path_buf(),
+            name: format!("Büro & \"{starter:?}\"").replace('"', "'"),
+            starter,
+            design: None,
+        };
+        let root = create_project(&request, &NoRunner, None, &Template::game_studios())
+            .unwrap()
+            .path;
+        let html = fs::read_to_string(root.join("public/index.html")).unwrap();
+        assert!(html.contains("Büro &amp; ") && !html.contains("{{"));
+        let usage = design::usage(&root);
+        assert!(usage.linked);
+        assert_eq!(usage.hardcoded, 0, "{usage:?}");
+        // Die Pflege soll an der eigenen Vorlage nichts zu melden haben.
+        let repo = Repo::open(&root).unwrap();
+        assert!(find_secrets(&repo).unwrap().is_empty());
+
+        let runner = PatientRunner::new(Arc::default(), Duration::from_secs(120));
+        let checks = detect_checks(&root);
+        assert_eq!(checks.len(), 1, "{checks:?}");
+        let out = runner.run_in(&root, "npm", &["run", "test"]).unwrap();
+        assert!(out.success, "{}\n{}", out.stdout, out.stderr);
+        assert!(repo.status().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn baustein_kommt_nur_in_ein_leeres_projekt() {
+    let dir = TempDir::new().unwrap();
+    let request = NewProject {
+        kind: ProjectKind::App,
+        parent: dir.path().to_path_buf(),
+        name: "Leer".into(),
+        starter: StarterTemplate::Blank,
+        design: None,
+    };
+    let root = create_project(&request, &NoRunner, None, &Template::game_studios())
+        .unwrap()
+        .path;
+    let guide = root.join("AGENTS.md");
+    let own = fs::read_to_string(&guide).unwrap() + "\nEigene Regel.\n";
+    fs::write(&guide, own).unwrap();
+    assert_eq!(Block::of(&root), None);
+
+    assert!(add_block(&root, "Leer", Block::Login).unwrap());
+    assert_eq!(Block::of(&root), Some(Block::Login));
+    let text = fs::read_to_string(&guide).unwrap();
+    assert!(!text.contains("not chosen yet"));
+    for kept in ["npm start", "## Design", "## Rules", "Eigene Regel."] {
+        assert!(text.contains(kept), "{kept}");
+    }
+    let ignored = fs::read_to_string(root.join(".gitignore")).unwrap();
+    assert!(ignored.contains("node_modules/") && ignored.contains("\ndata/\n"));
+    assert!(!add_block(&root, "Leer", Block::Data).unwrap());
+    assert_eq!(Block::of(&root), Some(Block::Login));
 }

@@ -19,6 +19,15 @@ Dieser Bereich ist für alle, die etwas haben möchten und nicht programmieren w
 - **Was** soll man damit tun können? Zwei oder drei Dinge reichen für den Anfang.
 - **Was** ist dir besonders wichtig? Zum Beispiel: muss auf dem Handy gut aussehen.
 
+### Wo deine Daten liegen
+
+Meistens speichert dein Produkt im Browser, und jedes Gerät hat seine eigenen Daten. Braucht deine Idee mehr, siehst du das vor dem Bauen unter „Wo die Daten liegen“:
+
+- **Datenbank auf deinem Rechner:** für viele Einträge, die nur du benutzt. Das Produkt läuft nur auf diesem Rechner.
+- **Mit Anmeldung:** Jeder legt ein Konto an und sieht nur seine eigenen Einträge. Bevor das Produkt fertig ist, probiert DEVwerft mit zwei Testkonten aus, ob das stimmt.
+
+Beides braucht Node.js ab Version 22.13, aber kein Internet und kein Konto bei einem Anbieter. Deine Einträge liegen im Ordner `data` deines Produkts.
+
 ## Während gebaut wird
 
 - **Der Rechner muss an sein** und DEVwerft muss laufen. Das Fenster darf zu sein.
@@ -62,7 +71,17 @@ Mit „Veröffentlichen“ bekommt dein Produkt eine Adresse im Internet, die du
 
 - **Neue Fassung:** Hat sich dein Produkt verändert, erscheint „Neue Fassung veröffentlichen“. Von selbst geht nie etwas online.
 - **Frühere Fassung:** Unter „Frühere Fassungen und Einstellungen“ holst du sie mit „Wieder online stellen“ zurück. Dort nimmst du die Seite auch offline.
-- **Grenze:** Online geht nur, was vollständig im Browser läuft. Braucht dein Produkt einen eigenen Server, sagt DEVwerft dir das.
+- **Grenze:** Zu Netlify oder auf den Webspace geht nur, was vollständig im Browser läuft. Braucht dein Produkt einen eigenen Server, sagt DEVwerft dir das.
+
+### Produkte mit Anmeldung
+
+Sie brauchen einen eigenen Server im Internet, auf dem Docker läuft, und eine Adresse, die auf ihn zeigt.
+
+1. Klicke auf „Paket für meinen Server“. DEVwerft prüft alles und legt einen fertigen Ordner an.
+2. Kopiere den Ordner auf deinen Server und starte ihn mit dem Befehl, den DEVwerft dir zeigt. Die verschlüsselte Verbindung richtet er selbst ein.
+3. Für eine neue Fassung machst du dasselbe noch einmal. Die Einträge auf dem Server bleiben erhalten.
+
+Einträge von deinem Rechner gehen nicht mit. Ein Produkt mit Datenbank, aber ohne Anmeldung bleibt auf deinem Rechner, weil sonst jeder an deine Einträge käme. „Anmeldung einbauen lassen“ gibt das als Wunsch an deinen Agenten.
 
 ### Kommen Fremde an deine Daten?
 
@@ -70,7 +89,8 @@ Speichert dein Produkt Daten außerhalb des Browsers, sieht DEVwerft vor dem Ver
 
 - **Etwas ist offen oder unklar:** Du liest, worum es geht. „Reparieren lassen“ gibt es als Wunsch an deinen Agenten. Online geht es nur, wenn du „Ich weiß das und möchte es trotzdem so.“ ankreuzt.
 - **Datenbank im Netz:** DEVwerft liest zuerst nur die Regeln in deinem Projekt. Mit „Das ist meine, sieh nach“ fragt es die Datenbank selbst, nur lesend.
-- **Eigener Server:** Öffne dein Produkt vorher mit „Ansehen“, damit DEVwerft nachsehen kann. Dafür legt es dort und in einer Datenbank auf deinem Rechner ein Testkonto an, dessen Name mit `fremdenblick` beginnt.
+- **Produkt mit Anmeldung:** DEVwerft startet eine Kopie mit leerer Datenbank und probiert mit zwei Testkonten aus, ob eines an die Einträge des anderen kommt. Deine eigenen Einträge sind dabei nie im Spiel.
+- **Anderer eigener Server:** Öffne dein Produkt vorher mit „Ansehen“, damit DEVwerft nachsehen kann. Dafür legt es dort und in einer Datenbank auf deinem Rechner ein Testkonto an, dessen Name mit `fremdenblick` beginnt.
 - **Grenze:** Geprüft werden Supabase, dein eigener Server und Dateien der Seite. Bei anderen Diensten, etwa PocketBase, sagt DEVwerft, dass es nicht nachsehen kann. Eine Garantie ist die Prüfung nicht.
 
 ## Gut zu wissen
