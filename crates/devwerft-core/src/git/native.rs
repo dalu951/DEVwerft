@@ -5,6 +5,7 @@
 //! damit von einem Agenten. Was ein Hook zu sagen hat, fragt [`super::hooks`]
 //! abgeschottet ab.
 
+use std::ffi::OsString;
 use std::path::Path;
 use std::process::Command;
 use std::sync::OnceLock;
@@ -15,8 +16,6 @@ use super::repo::Repo;
 use crate::care::{GitAuth, git_command};
 use crate::sandbox::finish_gently;
 
-/// Diesen Ordner gibt es nie, also auch keine Hooks darin.
-const NO_HOOKS: &str = "core.hooksPath=/dev/null";
 /// Seit dieser Fassung können Hooks auch in den Git-Einstellungen stehen.
 const CONFIG_HOOKS_SINCE: (u32, u32) = (2, 54);
 
@@ -146,9 +145,25 @@ fn parse_config_hooks(text: &str) -> Vec<ConfigHook> {
     hooks
 }
 
+/// Ein Hook-Ordner, den es nicht gibt und den niemand anlegen kann, weil dort
+/// eine Datei liegt. Unter Windows wäre `/dev/null` ein Ordner im Projekt: Git
+/// LFS legte dort Hooks an, und Git führte aus, was ein Agent hineinschreibt.
+fn no_hooks() -> OsString {
+    let file = if cfg!(windows) {
+        std::env::current_exe().unwrap_or_else(|_| "//./NUL".into())
+    } else {
+        "/dev/null".into()
+    };
+    let mut setting = OsString::from("core.hooksPath=");
+    setting.push(file);
+    setting
+}
+
 /// Schaltet für diesen Aufruf alles ab, was Code aus dem Projekt ausführen würde.
 pub(crate) fn without_hooks(cmd: &mut Command, root: &Path) {
-    cmd.args(["-c", NO_HOOKS, "-c", "core.fsmonitor=false"]);
+    cmd.arg("-c")
+        .arg(no_hooks())
+        .args(["-c", "core.fsmonitor=false"]);
     let hooks = config_hooks(root);
     if hooks.is_empty() {
         return;

@@ -199,27 +199,6 @@ fn lfs_datei_liegt_als_zeiger_im_commit() {
         fs::read_to_string(work.join("bild.bin")).unwrap(),
         "viele Daten\n"
     );
-    eprintln!("DIAG {:?}", repo.status());
-    for args in [
-        &["diff", "--name-only", "-z", "--", "bild.bin"][..],
-        &["diff", "--", "bild.bin"],
-        &["status", "--porcelain=v2"],
-        &["check-attr", "-a", "bild.bin"],
-        &["ls-files", "--debug", "bild.bin"],
-        &["config", "--show-origin", "--get-regexp", "filter|core|diff"],
-    ] {
-        let out = Command::new("git").current_dir(&work).args(args).output();
-        eprintln!("DIAG {args:?} {out:?}");
-    }
-    let raw = git2::Repository::open(&work).unwrap();
-    eprintln!(
-        "DIAG {:?}",
-        raw.get_attr(
-            Path::new("bild.bin"),
-            "filter",
-            git2::AttrCheckFlags::FILE_THEN_INDEX
-        )
-    );
     assert_eq!(repo.status().unwrap(), []);
 }
 
@@ -272,6 +251,20 @@ fn hook_darf_dateien_nachbessern_und_bereitstellen() {
     commit_file(&repo, &work, "a.txt", "haesslich\n").unwrap();
     assert_eq!(git(&work, &["show", "HEAD:a.txt"]), "schoen");
     assert_eq!(repo.status().unwrap(), []);
+}
+
+/// Unter Windows ist `/dev/null` ein gewöhnlicher Ordner.
+#[test]
+fn ordner_dev_null_im_projekt_schaltet_keine_hooks_ein() {
+    let (_tmp, work, repo) = project();
+    fs::create_dir_all(work.join("dev/null")).unwrap();
+    for name in ["pre-commit", "post-commit", "post-checkout"] {
+        script(&work.join("dev/null").join(name), "touch gelaufen");
+    }
+    commit_file(&repo, &work, "a.txt", "a\n").unwrap();
+    repo.create_branch("neu", true).unwrap();
+    repo.switch_branch("main").unwrap();
+    assert!(!work.join("gelaufen").exists());
 }
 
 #[test]

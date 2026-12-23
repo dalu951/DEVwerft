@@ -20,6 +20,9 @@
     verdrängen viele kleine Stände den gemeinsamen (Grenze 10 GB). Builds der CI enthalten keine
     Debug-Informationen.
 - **Folgen und Grenzen:**
+  - Gleich die ersten Läufe fanden echte Fehler: Das abgeschaltete Hook-Verzeichnis (`/dev/null`,
+    ADR-0045) war unter Windows ein Ordner im Projekt, und unter macOS überlebte der Helfer einer
+    angehaltenen Git-Übertragung (ADR-0050).
   - GitHub lässt im kostenlosen Tarif höchstens fünf macOS-Jobs gleichzeitig laufen. Bei vielen
     offenen Pull Requests warten sie.
   - Auf `macos-latest` (Apple-Chip) fand GitHub in zwei Versuchen innerhalb von 15 Minuten keinen

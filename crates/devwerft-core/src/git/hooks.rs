@@ -112,7 +112,7 @@ impl Repo {
     /// Ordner der Hooks, auch mit `core.hooksPath` (z. B. Husky).
     fn hooks_dir(&self, root: &Path) -> PathBuf {
         let asked = self.has_git().then(|| {
-            // Ohne die eigene Abschaltung fragen, sonst käme immer `/dev/null`.
+            // Ohne die eigene Abschaltung fragen, sonst käme immer der leere Ordner.
             let out = Command::new("git")
                 .current_dir(root)
                 .args(["rev-parse", "--git-path", "hooks"])
