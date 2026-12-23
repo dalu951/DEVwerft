@@ -95,6 +95,15 @@ pub fn normalize_base_url(input: &str) -> Result<String, ModelError> {
     })
 }
 
+/// Ersatz für den Zugangsschlüssel, wenn ein Server im eigenen Rechner oder
+/// Heimnetz keinen verlangt: Agenten starten sonst nicht. `None`: Die Adresse
+/// liegt woanders und braucht einen echten Schlüssel.
+pub fn keyless(base_url: &str) -> Option<&'static str> {
+    crate::url::url_host_strict(base_url.trim())
+        .is_some_and(|host| crate::url::is_local_host(&host))
+        .then_some("lokal")
+}
+
 fn is_valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 80
