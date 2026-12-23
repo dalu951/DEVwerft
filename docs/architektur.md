@@ -80,6 +80,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 
 | Modul | Zuständig für |
 |---|---|
+| `attachments` | Bilder und Dateien an Aufträgen: Ablage je Auftrag außerhalb des Projekts, Art und Größe prüfen, Weitergabe an jeden Agenten (ADR-0065) |
 | `backup` | Sicherung: Stände je Projekt, Wiederherstellung, Spiegel bei weiteren Diensten, Daten der App (ADR-0042) |
 | `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `lockfiles` (Sperrdateien aller Paketmanager, ADR-0047), `packages` (neue Pakete prüfen, Wartefrist, ADR-0052), `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
 | `ciwatch` | Rote CI erkennen und vom Agenten reparieren lassen, mit Schutz vor Schleifen |
@@ -99,7 +100,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039) |
 | `learn` | Gelernte Regeln in der `AGENTS.md` eines Projekts |
 | `mcp` | MCP-Server für alle Agenten eintragen |
-| `models` | Eigene Modell-Backends (OpenAI- oder Anthropic-kompatibel); `check` prüft Kontext, Streaming, Werkzeuge und Tempo und liefert die Werte für jeden Agenten (ADR-0057) |
+| `models` | Eigene Modell-Backends (OpenAI- oder Anthropic-kompatibel); `check` prüft Kontext, Streaming, Werkzeuge, Tempo und ob das Modell Bilder versteht, und liefert die Werte für jeden Agenten (ADR-0057) |
 | `process` | Der eine Weg, Programme zu starten, unter Windows ohne Konsolenfenster (ADR-0061) |
 | `project` | Projekte anlegen, Startvorlagen, Projektliste, Startseite; `blocks` = Web-Apps mit Datenbank und Anmeldung (ADR-0064) |
 | `publish` | Fertige Produkte online stellen: sauber bauen, prüfen, Netlify, eigener Webspace oder Paket für den eigenen Server (ADR-0044, ADR-0064) |
@@ -126,6 +127,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 
 | Datei | Kern | Besonderheit |
 |---|---|---|
+| `attachments` | `attachments` | liest unter Linux die Zwischenablage selbst, räumt beim Start auf |
 | `autopilot` | `care::autopilot` | Hintergrund: Zeitplan, Tray, Benachrichtigungen |
 | `backup` | `backup` | Hintergrund: sichert und spiegelt, spielt App-Daten ein |
 | `care` | `care` | |

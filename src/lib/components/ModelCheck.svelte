@@ -88,6 +88,14 @@
             </div>
           </li>
         {/each}
+        {#if profile.images !== undefined}
+          <li>
+            <span>{t("modelCheck.images")}</span>
+            <div>
+              <span class="ui-badge {profile.images ? 'ui-ok' : 'ui-neutral'}">{t(profile.images ? "modelCheck.imagesYes" : "modelCheck.imagesNo")}</span>
+            </div>
+          </li>
+        {/if}
       </ul>
       <p class="ui-muted small">
         {t("modelCheck.checkedOn", { date: formatDate(new Date(check.checked_at), { dateStyle: "medium" }) })}

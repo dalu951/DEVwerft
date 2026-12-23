@@ -10,8 +10,9 @@ use std::time::{Duration, Instant};
 use devwerft_core::forge::UreqClient;
 use devwerft_core::models::{
     ApiKind, CheckEvent, Finding, Grade, ModelCheck, ModelError, ServerKind, StepKind, check,
+    sees_images,
 };
-use model_server::{Behavior, ModelServer, Tools};
+use model_server::{Behavior, Images, ModelServer, Tools};
 use serde_json::json;
 
 fn run(server: &ModelServer, api: ApiKind) -> Result<ModelCheck, ModelError> {
@@ -208,4 +209,42 @@ fn gesendet_wird_nur_beispieltext() {
         assert!(!request.to_string().contains(&here));
         assert_eq!(request["model"], "test-modell");
     }
+}
+
+fn images(server: &ModelServer, api: ApiKind) -> Result<Option<bool>, ModelError> {
+    let base = match api {
+        ApiKind::OpenAi => format!("{}/v1", server.address),
+        ApiKind::Anthropic => server.address.clone(),
+    };
+    sees_images(api, &base, "lokal", "test-modell", Arc::default())
+}
+
+#[test]
+fn bilder_zaehlen_nur_wenn_das_modell_die_zahl_liest() {
+    for api in [ApiKind::OpenAi, ApiKind::Anthropic] {
+        for (behavior, expected) in [
+            (Images::Seen, true),
+            (Images::Dropped, false),
+            (Images::Rejected, false),
+        ] {
+            let server = ModelServer::start(Behavior {
+                images: behavior,
+                ..Behavior::default()
+            });
+            assert_eq!(images(&server, api), Ok(Some(expected)), "{behavior:?}");
+            let sent = server.requests.lock().unwrap()[0]["messages"][0]["content"].clone();
+            assert_eq!(sent.as_array().unwrap().len(), 2);
+        }
+    }
+}
+
+#[test]
+fn ohne_antwort_bleibt_die_bildfrage_offen() {
+    let server = ModelServer::start(Behavior {
+        images: Images::Rejected,
+        context: 0,
+        reject: true,
+        ..Behavior::default()
+    });
+    assert_eq!(images(&server, ApiKind::OpenAi), Ok(None));
 }

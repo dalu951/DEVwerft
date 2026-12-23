@@ -15,6 +15,8 @@ export interface ModelProfile {
   subscription: boolean;
   /** Letzte Probe, fehlt vor der ersten. */
   check?: ModelCheck;
+  /** Ob das Modell Bilder versteht, fehlt vor der ersten Probe. */
+  images?: boolean;
 }
 
 export interface NewProfile {
