@@ -8,6 +8,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 - **Windows:** Git-Hooks laufen, bei Projekten mit Git LFS entsteht kein Ordner `dev/null` mehr, ein gespeichertes Design wird wieder als eigener Stand gesichert, wiederhergestellte Dateien behalten ihre Zeilenenden, und die Vertrauensprüfung zeigt, was sich geändert hat.
 - **Anhalten unter macOS:** beendet auch eine hängende Übertragung zum Git-Server.
+- **Vertrauensprüfung:** zeigt auch bei Verweisen ins Leere, wohin sie führen.
 
 ## [0.1.1] – 23.12.2026
 

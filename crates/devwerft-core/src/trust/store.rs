@@ -263,8 +263,10 @@ impl Trust {
             .find(|p| p.path == path)
             .ok_or_else(|| TrustError::Unknown(path.to_string()))?;
         let file = place.root.join(path);
-        // Ein Verweis nach draußen zeigt nur sein Ziel.
-        let outside = !real(&file).starts_with(&place.root);
+        // Ein Verweis nach draußen oder ins Leere zeigt nur sein Ziel.
+        let outside = !file
+            .canonicalize()
+            .is_ok_and(|real| real.starts_with(&place.root));
         let text = if outside {
             part.runs.first().cloned()
         } else {

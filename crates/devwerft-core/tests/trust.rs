@@ -363,13 +363,19 @@ fn verweise_verstecken_nichts() {
     fs::create_dir_all(p.project.join(".claude")).unwrap();
     symlink("../gemeinsam", p.project.join(".claude/skills")).unwrap();
     symlink("..", p.project.join("gemeinsam/kreis")).unwrap();
-    symlink("/etc/hostname", p.project.join(".mcp.json")).unwrap();
+    symlink("/etc/hosts", p.project.join(".mcp.json")).unwrap();
+    symlink("/gibt/es/nicht", p.project.join("opencode.json")).unwrap();
     let found = p.trust.report(&p.project);
     let found = open(&found);
     assert!(found.contains(&"gemeinsam/x/SKILL.md"), "{found:?}");
     assert!(found.contains(&".mcp.json"), "{found:?}");
-    let detail = p.trust.detail(&p.project, ".mcp.json").unwrap();
-    assert_eq!(detail.text.unwrap(), "→ /etc/hostname");
+    for (name, target) in [
+        (".mcp.json", "→ /etc/hosts"),
+        ("opencode.json", "→ /gibt/es/nicht"),
+    ] {
+        let detail = p.trust.detail(&p.project, name).unwrap();
+        assert_eq!(detail.text.unwrap(), target);
+    }
     approve_all(&p, &p.project);
     write(&p.project, "gemeinsam/x/SKILL.md", "b");
     assert!(p.trust.check(&p.project).is_err());
