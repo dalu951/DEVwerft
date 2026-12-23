@@ -38,20 +38,34 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
 
-  # Anhalten und Zeitlimit hängen am Betriebssystem (ADR-0050).
-  stopping-windows:
-    runs-on: windows-latest
-    timeout-minutes: 30
+  # Dieselben Prüfungen dort, wo die meisten Nutzer sind (ADR-0056).
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: clippy
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: ". -> target"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
-      - run: cargo test -p devwerft-core --test stopping
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - if: ${{ !cancelled() }}
+        run: cargo test --workspace --no-fail-fast --features tauri/custom-protocol
+      - name: App starten
+        if: ${{ !cancelled() }}
+        run: cargo test --workspace --features tauri/custom-protocol --test start -- --ignored
 
   frontend:
     runs-on: ubuntu-latest
