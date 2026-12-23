@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dictate from "#lib/components/Dictate.svelte";
   import AppPreview from "#lib/components/design/AppPreview.svelte";
   import DesignSample from "#lib/components/design/DesignSample.svelte";
   import OptionRow from "#lib/components/design/OptionRow.svelte";
@@ -251,7 +252,9 @@
     <section class="ui-card wish">
       <strong>{t("design.wishTitle")}</strong>
       <p class="ui-muted">{t("design.wishText")}</p>
-      <textarea class="ui-input" rows="2" bind:value={wish} placeholder={t("design.wishPlaceholder")} aria-label={t("design.wishTitle")}></textarea>
+      <Dictate bind:value={wish}>
+        <textarea class="ui-input" rows="2" bind:value={wish} placeholder={t("design.wishPlaceholder")} aria-label={t("design.wishTitle")}></textarea>
+      </Dictate>
       <button class="ui-btn" disabled={!wish.trim() || changed} onclick={() => handOver(designApi.wishBrief(wish))}>{t("design.wish")}</button>
     </section>
 

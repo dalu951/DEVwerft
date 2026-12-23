@@ -16,6 +16,7 @@ Svelte 5 (SvelteKit 3 als SPA), dazu ein Handy-Begleiter über iroh.
 |---|---|
 | `crates/devwerft-core` | Fachlogik ohne Oberfläche und ohne Tauri, Tests in `tests/` |
 | `crates/devwerft-link` | Protokoll Desktop ↔ Handy |
+| `crates/devwerft-speech` | Diktieren: Mikrofon, Sprachmodelle, whisper.cpp (ADR-0074) |
 | `src-tauri` | Desktop-App: dünne Befehle (`src/commands/*.rs`) über dem Kern |
 | `mobile/src-tauri` | Handy-Begleiter, Oberfläche in `src/routes/begleiter` |
 | `src/lib` | Oberfläche: Komponenten, typisierte Aufrufe (`*.ts`), Texte (`i18n/messages`) |
@@ -27,8 +28,9 @@ liegen, steht in [docs/architektur.md](docs/architektur.md). Vor Änderungen dor
 
 ## Befehle
 
-Alle Befehle laufen im Wurzelordner. Voraussetzungen: Rust (stable), Node.js ab 22 und die
-[Tauri-Systempakete](https://tauri.app/start/prerequisites/).
+Alle Befehle laufen im Wurzelordner. Voraussetzungen: Rust (stable), Node.js ab 22, die
+[Tauri-Systempakete](https://tauri.app/start/prerequisites/), CMake, ein C++-Compiler und unter
+Linux `libasound2-dev`.
 
 ```bash
 npm ci                                   # einmalig, nach jedem Wechsel der Sperrdatei

@@ -37,6 +37,10 @@ describe("storeVersion", () => {
 describe("manifest", () => {
   const xml = manifest(storeIdentity(full), "0.1.1");
 
+  it("meldet das Mikrofon fürs Diktieren an", () => {
+    expect(xml).toContain('<DeviceCapability Name="microphone" />');
+  });
+
   it("maskiert Sonderzeichen", () => {
     expect(xml).toContain("<PublisherDisplayName>Müller &amp; Söhne</PublisherDisplayName>");
   });

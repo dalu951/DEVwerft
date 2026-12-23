@@ -2,7 +2,17 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
-## [0.1.2] – in Vorbereitung
+## [0.1.3] – in Vorbereitung
+
+### Neue Funktionen
+
+- **Parallele Agenten sofort startklar:** Je Projekt stellst du einmal ein, was vor dem Start läuft (etwa `npm ci`) und welche Dateien wie `.env` mitkommen. Jeder Agent bekommt einen eigenen Port, damit mehrere dieselbe Web-App gleichzeitig starten können. Mitgenommene Dateien kommen nicht in Commits: Hat ein Agent sie doch gesichert, hält DEVwerft das Übernehmen an. Du wählst den Ausgangs-Branch und den Ort und siehst den belegten Speicherplatz. Neu ist auch: „Branch behalten“ sichert offene Änderungen vorher, und übernommen wird nur, wenn das Projekt auf dem Ausgangs-Branch steht.
+
+## [0.1.2] – 23.12.2026
+
+Mehr Kontrolle während der Arbeit: nachsteuern, zurückgehen, per Klick ändern und diktieren. „Mein Produkt“ probiert Fertiges jetzt selbst im Browser aus. Unter Windows öffnen sich keine schwarzen Fenster mehr.
+
+*More control while agents work: steer them, go back, change things with a click, and dictate. “My product” now tries out finished work in a real browser. No more black windows on Windows.*
 
 ### Neue Funktionen
 
@@ -20,7 +30,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Läuft es noch?** DEVwerft sieht regelmäßig nach, ob dein veröffentlichtes Produkt erreichbar ist, ob das Zertifikat gilt und auf Wunsch, wann die Domain abläuft. Produkte mit Anmeldung zählen Fehler im Betrieb bei sich, ohne Eingaben oder Konten zu speichern. Stimmt etwas nicht, steht es mit Hilfe zur Reparatur unter „Wartet auf dich“ und verschwindet von selbst, wenn es behoben ist. Nachgesehen wird nur, solange DEVwerft läuft.
 - **Modell auf deinem Rechner:** DEVwerft sieht nach, was dein Rechner schafft, empfiehlt ein passendes Modell und lädt, startet, prüft und verbindet es auf einen Klick. Reicht der Rechner nicht, rät die App ab und sagt warum.
 - **Zurück mit allem, was dazugehört:** Gehst du bei „Mein Produkt“ zu einem früheren Stand, passen Code, Daten und Plan wieder zusammen. Du siehst vorher, welche Schritte wegfallen und welche Daten gelten. DEVwerft hebt vor jedem Schritt eine Kopie deiner Einträge auf und probiert Änderungen an der Datenbank zuerst an einer Kopie aus.
-- **Parallele Agenten sofort startklar:** Je Projekt stellst du einmal ein, was vor dem Start läuft (etwa `npm ci`) und welche Dateien wie `.env` mitkommen. Jeder Agent bekommt einen eigenen Port, damit mehrere dieselbe Web-App gleichzeitig starten können. Mitgenommene Dateien kommen nicht in Commits: Hat ein Agent sie doch gesichert, hält DEVwerft das Übernehmen an. Du wählst den Ausgangs-Branch und den Ort und siehst den belegten Speicherplatz. Neu ist auch: „Branch behalten“ sichert offene Änderungen vorher, und übernommen wird nur, wenn das Projekt auf dem Ausgangs-Branch steht.
+- **Aufträge diktieren:** Unter den Auftragsfeldern steht jetzt ein Mikrofonknopf. Du lädst einmal ein Sprachmodell, danach erkennt DEVwerft Deutsch und Englisch ohne Internet auf deinem Rechner. Der Text erscheint zum Bearbeiten und wird nie von selbst abgeschickt, die Aufnahme wird nicht gespeichert.
 
 ### Behoben
 
@@ -32,6 +42,20 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Updates nicht mehr übersehen:** Der Hinweis auf eine neue Version bleibt unten in der Seitenleiste sichtbar. In kleinen Fenstern musste man bisher dorthin scrollen.
 - **Codex unter Ubuntu ab 24.04:** kann in abgeschotteten Projekten wieder Dateien ändern und Befehle ausführen.
 - **Qwen Code:** Scheitert ein Lauf, etwa an der Anmeldung, steht jetzt der Grund dabei.
+- **Kleinere Modelle:** Sie hören, welche Werte die Design-Datei erlaubt, und wiederholen falsch geschriebene Werkzeugnamen, statt aufzugeben.
+
+### Noch nicht von Hand getestet
+
+Unter Windows und macOS laufen automatische Tests. In der App selbst haben wir die neuen Funktionen nur unter Linux ausprobiert. Offen sind außerdem:
+
+- **Diktieren** mit echtem Mikrofon. Unter Linux lief es mit einem nachgebauten.
+- **Modell auf deinem Rechner** mit echter Grafikkarte und den großen Modellen der Liste.
+- **Im Browser ausprobiert** und **Ändern per Klick** mit echtem Sprachmodell. Bisher lief beides mit einem nachgebauten.
+- **Das Update** von einer älteren Version unter Windows und macOS.
+
+Fällt dir etwas auf, [melde es uns](https://github.com/dalu951/devwerft/issues/new/choose).
+
+*Windows and macOS are covered by automated tests, but we have only tried the new features in the app on Linux. Not yet tried by hand: dictation with a real microphone, local models on a real graphics card, the browser check and click-to-change with a real language model, and updating on Windows and macOS.*
 
 ## [0.1.1] – 23.12.2026
 
@@ -63,7 +87,6 @@ Mehr Schutz, bevor etwas schiefgeht, und viele Korrekturen aus den ersten Durchl
 - **Codex:** startet in der Stufe „Selbstständig“ wieder und schreibt dabei weiter nur im Projekt.
 - **Mein Produkt:** Im ersten Durchlauf mit einem echten Modell fielen Schwächen auf. Kosten fortgesetzter Unterhaltungen zählten mehrfach, bei vielen Tests kamen die Fehler nicht beim Agenten an, und eine fehlende Anmeldung führte zu vergeblichen Anläufen statt zu einer Rückfrage.
 - **Vorbereitende Skripte:** Prüfungen führen jetzt auch `pretest` und `prebuild` eines Projekts aus. Vorher fehlten erzeugte Dateien, und fertige Teile galten als fehlerhaft.
-- **Kleinere Modelle:** Sie hören, welche Werte die Design-Datei erlaubt, und wiederholen falsch geschriebene Werkzeugnamen, statt aufzugeben.
 - **OpenCode 1 und 2:** „Nur lesen“ und „Vorsichtig“ ändern nichts mehr außerhalb des Projekts, auch nicht über Verweise oder Einstellungen, die ein fremdes Projekt mitbringt. OpenCode 2 nutzt immer das gewählte Modell, auch wenn sein eigener Hintergrunddienst schon läuft.
 - **Ruhe, wenn du anhältst:** Solange ein Produkt entsteht oder angehalten ist, sucht DEVwerft dort nicht mehr von selbst nach Ideen.
 - **Einrichtung:** Läufe im Hintergrund richten für die Ideensuche nichts mehr ein. Kann Claude Code nicht sagen, was schon da ist, fragt DEVwerft nach, statt die Grundausstattung doppelt zu installieren. Automatische Prüfungen des Agenten kommen nur noch mit deiner Zustimmung dazu.

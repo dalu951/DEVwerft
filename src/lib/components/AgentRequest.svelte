@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dictate from "#lib/components/Dictate.svelte";
   import { t } from "#lib/i18n/index.svelte";
   // Freigabe oder Frage eines laufenden Agenten (ADR-0026). Wird am Desktop
   // (Sitzungen) und im Begleiter auf dem Handy gleich verwendet.
@@ -83,7 +84,9 @@
       {#if request.reason}<p class="muted">{request.reason}</p>{/if}
       {#if request.detail}<pre class:plan={request.tool === "ExitPlanMode"}>{request.detail}</pre>{/if}
       {#if noteOpen}
-        <textarea rows="2" placeholder={t("req.notePlaceholder")} bind:value={note}></textarea>
+        {#snippet reason()}<textarea rows="2" placeholder={t("req.notePlaceholder")} bind:value={note}></textarea>{/snippet}
+        <!-- Auf dem Handy diktiert man mit der Tastatur des Geräts. -->
+        {#if compact}{@render reason()}{:else}<Dictate bind:value={note} disabled={busy}>{@render reason()}</Dictate>{/if}
       {/if}
       <div class="actions">
         <button class="primary" disabled={busy} onclick={() => send({ kind: "allow" })}>{t("req.allow")}</button>

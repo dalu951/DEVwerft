@@ -24,7 +24,8 @@ coding agents you already have. The app and the [handbook](docs/handbuch/en/01-s
 
 ## Entwickeln
 
-Voraussetzungen: Rust (stable), Node.js 22+, die [Tauri-Systemvoraussetzungen](https://tauri.app/start/prerequisites/).
+Voraussetzungen: Rust (stable), Node.js 22+, die [Tauri-Systemvoraussetzungen](https://tauri.app/start/prerequisites/)
+und für die Spracherkennung CMake, einen C++-Compiler und unter Linux `libasound2-dev`.
 
 ```bash
 npm ci
@@ -42,6 +43,7 @@ Aufbau, Befehle und Regeln. Claude Code und Gemini CLI finden sie über `CLAUDE.
 |---|---|
 | `crates/devwerft-core` | Rust-Kern (ECC-Manager, Git, Harnesses, Feature-Ablauf, Roadmap, Ideen, Repo-Pflege, Lernen, Evals, Vorlagen, Verlauf/Budgets, MCP, Modelle, Git-Dienste) |
 | `crates/devwerft-link` | Kopplung Desktop ↔ Handy per iroh (QUIC, QR-Ticket, Opt-in-Fernsteuerung, eigenes Relay) |
+| `crates/devwerft-speech` | Diktieren auf dem Gerät: Aufnahme im Arbeitsspeicher, Erkennung mit whisper.cpp |
 | `src-tauri` | Tauri-App, verbindet Kern und Oberfläche |
 | `mobile/src-tauri` | Mobile-Begleiter für iOS und Android (Oberfläche: `src/routes/begleiter`) |
 | `src` | Oberfläche in Svelte 5 (zweisprachig DE/EN, Hell/Dunkel/System) |
@@ -84,6 +86,7 @@ Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anfo
 - **Vertrauensprüfung für Projekte:** Bringt ein Projekt Hooks, MCP-Server, Plugins oder Skills mit oder ändert ein Pull sie, startet kein Agent, bis du sie gesehen und freigegeben hast.
 - **Schutz vor versteckten Anweisungen:** Text in Issues, Pull Requests und CI-Protokollen, den beim Git-Dienst niemand sieht, geht nicht an den Agenten. DEVwerft zeigt dir, was dort stand.
 - **Neue Pakete mit Vorsicht:** Aktualisierungen warten drei Tage, Sicherheitskorrekturen nicht. Fügt ein Agent ein Paket hinzu, das es nicht gibt, das gerade erst erschienen ist oder als Schadsoftware gemeldet wurde, hält DEVwerft an, bevor etwas davon in Prüfungen läuft.
+- **Diktieren:** Aufträge sprechen statt tippen, auf Deutsch und Englisch. Die Erkennung läuft ohne Internet auf dem eigenen Rechner, die Aufnahme wird nie gespeichert.
 - **Geschützter Rechner:** Agenten arbeiten abgeschottet und sehen nur das Projekt und ihre Werkzeuge, nicht deine Passwörter, Schlüssel oder andere Ordner. Unter Linux und macOS ohne Einrichtung und ohne Docker, unter Windows bisher nur teilweise.
 - **Fehlerbericht ohne Telemetrie:** Nach einem Absturz zeigt DEVwerft einen Bericht ohne Schlüssel, Aufträge und Ordner. Ob du ihn meldest, entscheidest du.
 - **Deine Daten bleiben bei dir:** Kein zentraler Server, keine Telemetrie, Zugangsdaten nur im Schlüsselbund.
