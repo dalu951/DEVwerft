@@ -13,6 +13,7 @@ Unter dem Agenten steht der Grund. Meist fehlt Node.js oder ist älter als Versi
 
 - Öffne den Agenten einmal im Terminal und melde dich dort an.
 - Vielleicht ist dein Kontingent beim Anbieter aufgebraucht. In „Mein Produkt“ geht es dann von selbst weiter, in Sitzungen startest du später neu.
+- Steht unter **Einrichtung** neben der Version „ungeprüft“, sieh nach einem Update von DEVwerft. Der Agent kann neuer sein, als DEVwerft ihn kennt.
 
 ## Mein eigenes Modell vergisst alles oder macht Unsinn
 

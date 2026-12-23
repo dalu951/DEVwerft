@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Neue Funktionen
 
+- **Geprüfte Agentenversionen:** Die Einrichtung zeigt zu jedem Agenten, ob DEVwerft mit deiner Version geprüft ist. Die neuesten Versionen werden täglich getestet, damit Brüche auffallen, bevor du sie bemerkst.
 - **Eigene Modelle prüfen:** DEVwerft stellt fest, wie viel Text ein eigenes Modell wirklich liest, ob es Werkzeuge richtig aufruft und wie schnell es ist, und nennt bei Problemen die passende Einstellung. Kontext und Zeitlimit bekommt danach jeder Agent passend zum Modell.
 - **Fremdenblick vor dem Veröffentlichen:** DEVwerft sieht nach, ob Unbekannte oder andere angemeldete Nutzer an die Daten deines Produkts kommen, erklärt Funde in Alltagssprache und lässt sie auf Wunsch reparieren. Offenes geht nur mit deiner ausdrücklichen Bestätigung online
 - **Alle Repositories, Pull Requests und Issues:** Unter „Dienste“ fehlt nichts mehr, auch nicht hinter den ersten 50 Einträgen. Pull Requests und Issues lassen sich durchsuchen. Begrenzt ein Dienst die Anfragen, sagt DEVwerft, ab wann es weitergeht.
@@ -23,6 +24,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 - **Bitbucket Cloud:** Die Liste der Repositories lädt wieder, nachdem Atlassian die alte Abfrage abgeschaltet hat. Das Token braucht dafür zusätzlich Leserecht für Workspaces.
 - **Öffentliche Repositories:** Der Filter „Öffentlich“ unter „Dienste“ wirkt jetzt.
+- **Qwen Code:** Scheitert ein Lauf, etwa an der Anmeldung, steht jetzt der Grund dabei.
 - **Agenten unter Windows:** Mit npm oder pnpm installierte Agenten werden erkannt und starten. Vorher galten sie als nicht installiert oder brachen mit „batch file arguments are invalid“ ab. Aufträge mit mehreren Zeilen und Sonderzeichen kommen unverändert an und können keine Windows-Befehle auslösen.
 - **Anhalten:** beendet jetzt wirklich alles, auch Agenten, die nicht reagieren, laufende Tests, Git-Hooks und unter Windows sämtliche Kindprozesse. Auch wer DEVwerft beendet, lässt keinen Agenten mehr zurück
 - **Codex:** startet in der Stufe „Selbstständig“ wieder und schreibt dabei weiter nur im Projekt.
