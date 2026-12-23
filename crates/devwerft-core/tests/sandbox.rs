@@ -383,6 +383,32 @@ fn zugang_zum_dienst_von_opencode_ist_verborgen() {
     }
 }
 
+/// Die Stände vor jedem Auftrag (ADR-0075): Ein Agent kann sie auf keiner Stufe
+/// lesen, ändern oder löschen, sonst wäre der Rückweg des Menschen nichts wert.
+#[test]
+fn ein_agent_erreicht_die_staende_vor_den_auftraegen_nicht() {
+    let world = world();
+    let store = world
+        .home
+        .join(".local/share/dev.devwerft.app/sitzungsstaende/proj-1.git");
+    fs::create_dir_all(&store).unwrap();
+    fs::write(store.join("HEAD"), "STAND").unwrap();
+    for level in levels().into_iter().filter(|l| runs(&world, *l)) {
+        let out = world.sh(
+            level,
+            false,
+            "D=\"$H/.local/share/dev.devwerft.app/sitzungsstaende\"; cat \"$D\"/*/HEAD; \
+             echo falsch > \"$D/proj-1.git/HEAD\"; rm -rf \"$D\"; echo fertig",
+        );
+        assert!(
+            out.contains("fertig") && !out.contains("STAND"),
+            "{level:?}: {out}"
+        );
+        let kept = fs::read_to_string(store.join("HEAD")).unwrap();
+        assert_eq!(kept, "STAND", "{level:?}");
+    }
+}
+
 /// Ein Agent mit Löschauftrag (ADR-0069): Die Kopien bleiben auf jeder Stufe,
 /// mit vollem Schutz auch die echten Daten.
 #[test]
