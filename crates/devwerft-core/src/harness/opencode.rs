@@ -12,6 +12,7 @@ use serde_json::{Map, Value, json};
 use tempfile::NamedTempFile;
 
 use super::command::{Autonomy, HarnessCommand, HarnessKind, SessionRequest, with_workflow};
+use super::shim::Program;
 use crate::models::HarnessEnv;
 use crate::sandbox::{self, Job};
 
@@ -106,7 +107,7 @@ pub(super) struct Launch {
 }
 
 /// Passt Argumente und Umgebung an die installierte Version an.
-pub(super) fn prepare(command: &HarnessCommand, program: &str) -> io::Result<Launch> {
+pub(super) fn prepare(command: &HarnessCommand, program: &Program) -> io::Result<Launch> {
     let first = is_first_generation(&ask(command, program, &["--version"])?);
     let mut args = command.args.clone();
     let mut env = command.env.clone();
@@ -166,10 +167,10 @@ pub(super) fn prepare(command: &HarnessCommand, program: &str) -> io::Result<Lau
 }
 
 /// Startet `program` abgeschottet für eine kurze Auskunft.
-fn ask(command: &HarnessCommand, program: &str, args: &[&str]) -> io::Result<String> {
-    let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+fn ask(command: &HarnessCommand, program: &Program, args: &[&str]) -> io::Result<String> {
+    let args = program.args(args.iter().map(|a| a.to_string()));
     let mut child = sandbox::command(&Job {
-        program,
+        program: &program.name,
         args: &args,
         workdir: &command.workdir,
         harness: Some(HarnessKind::OpenCode),
