@@ -133,7 +133,7 @@ impl Product {
                 "--disable-warning=ExperimentalWarning",
                 "--input-type=module",
                 "-e",
-                "const { openDatabase } = await import(process.cwd() + '/server/db.js'); \
+                "const { openDatabase } = await import('./server/db.js'); \
                  openDatabase('data', 'migrations').close();",
             ])
             .current_dir(self.root())

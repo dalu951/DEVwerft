@@ -94,6 +94,8 @@ fn run(
             }
             if stopped.is_some() && gentle {
                 // Ohne eigene Prozessgruppe, daher nur das Programm selbst.
+                // Seine Helfer, etwa für die Übertragung, enden danach.
+                tree.remember();
                 ask(&child);
                 asked = Some(Instant::now());
             } else if stopped.is_some() {

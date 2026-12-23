@@ -1,12 +1,10 @@
 //! Commits halten sich an die Regeln des Repositorys: Hooks, Signaturpflicht,
 //! Git LFS und Submodule (ADR-0045).
-#![cfg(unix)]
 
 #[path = "common/registry.rs"]
 mod registry;
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -46,7 +44,24 @@ fn write(dir: &Path, name: &str, text: &str) {
 fn script(file: &Path, body: &str) {
     fs::create_dir_all(file.parent().unwrap()).unwrap();
     fs::write(file, format!("#!/bin/sh\n{body}\n")).unwrap();
-    fs::set_permissions(file, fs::Permissions::from_mode(0o755)).unwrap();
+    executable(file, true);
+}
+
+/// Windows kennt dieses Recht nicht, dort zählt jede Datei.
+fn executable(file: &Path, on: bool) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = if on { 0o755 } else { 0o644 };
+        fs::set_permissions(file, fs::Permissions::from_mode(mode)).unwrap();
+    }
+    #[cfg(not(unix))]
+    let _ = (file, on);
+}
+
+/// Ein Pfad, wie ihn die Shell von Git auch unter Windows versteht.
+fn sh(path: &Path) -> String {
+    path.display().to_string().replace('\\', "/")
 }
 
 fn hook(dir: &Path, name: &str, body: &str) {
@@ -96,7 +111,7 @@ fn signing(tmp: &Path, work: &Path, works: bool) {
         },
     );
     git(work, &["config", "gpg.format", "openpgp"]);
-    git(work, &["config", "gpg.program", program.to_str().unwrap()]);
+    git(work, &["config", "gpg.program", &sh(&program)]);
     git(work, &["config", "commit.gpgSign", "true"]);
 }
 
@@ -184,7 +199,7 @@ fn lfs_datei_liegt_als_zeiger_im_commit() {
         fs::read_to_string(work.join("bild.bin")).unwrap(),
         "viele Daten\n"
     );
-    assert!(repo.status().unwrap().is_empty());
+    assert_eq!(repo.status().unwrap(), []);
 }
 
 #[test]
@@ -210,8 +225,7 @@ fn ungesichertes_im_submodul_geht_nicht_still_verloren() {
 #[test]
 fn hooks_pruefen_und_aendern_die_nachricht() {
     let (tmp, work, repo) = project();
-    let log = tmp.path().join("log");
-    let log = log.display();
+    let log = sh(&tmp.path().join("log"));
     hook(
         &work,
         "prepare-commit-msg",
@@ -236,7 +250,21 @@ fn hook_darf_dateien_nachbessern_und_bereitstellen() {
     hook(&work, "pre-commit", "echo schoen > a.txt; git add a.txt");
     commit_file(&repo, &work, "a.txt", "haesslich\n").unwrap();
     assert_eq!(git(&work, &["show", "HEAD:a.txt"]), "schoen");
-    assert!(repo.status().unwrap().is_empty());
+    assert_eq!(repo.status().unwrap(), []);
+}
+
+/// Unter Windows ist `/dev/null` ein gewöhnlicher Ordner.
+#[test]
+fn ordner_dev_null_im_projekt_schaltet_keine_hooks_ein() {
+    let (_tmp, work, repo) = project();
+    fs::create_dir_all(work.join("dev/null")).unwrap();
+    for name in ["pre-commit", "post-commit", "post-checkout"] {
+        script(&work.join("dev/null").join(name), "touch gelaufen");
+    }
+    commit_file(&repo, &work, "a.txt", "a\n").unwrap();
+    repo.create_branch("neu", true).unwrap();
+    repo.switch_branch("main").unwrap();
+    assert!(!work.join("gelaufen").exists());
 }
 
 #[test]
@@ -249,10 +277,13 @@ fn hooks_aus_dem_projektordner_zaehlen_auch_ohne_shebang() {
     let err = commit_file(&repo, &work, "a.txt", "a\n").unwrap_err();
     assert!(err.to_string().contains("husky"), "{err}");
     // Nicht ausführbar heißt wie bei Git: abgeschaltet.
-    fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
-    repo.commit("feat: a").unwrap();
+    if cfg!(unix) {
+        executable(&file, false);
+        repo.commit("feat: a").unwrap();
+    }
 }
 
+#[cfg(unix)]
 #[test]
 fn nachricht_folgt_keinem_untergeschobenen_verweis() {
     let (tmp, work, repo) = project();
@@ -267,7 +298,7 @@ fn nachricht_folgt_keinem_untergeschobenen_verweis() {
     hook(
         &work,
         "commit-msg",
-        &format!("rm \"$1\"; ln -s {} \"$1\"", precious.display()),
+        &format!("rm \"$1\"; ln -s {} \"$1\"", sh(&precious)),
     );
     assert!(commit_file(&repo, &work, "b.txt", "b\n").is_err());
     assert!(!git(&work, &["log", "--format=%B"]).contains("geheim"));
@@ -337,7 +368,7 @@ fn push_fragt_pre_push_und_startet_keinen_hook_selbst() {
     assert!(err.contains(&line), "{err}");
 
     let count = tmp.path().join("count");
-    hook(&work, "pre-push", &format!("echo x >> {}", count.display()));
+    hook(&work, "pre-push", &format!("echo x >> {}", sh(&count)));
     repo.push(None).unwrap();
     assert_eq!(fs::read_to_string(&count).unwrap(), "x\n");
     assert_eq!(git(&server, &["rev-parse", "main"]), head(&work));
@@ -388,12 +419,14 @@ fn lfs_ueberlebt_branchwechsel_pruefen_und_verwerfen() {
 
     // Neu geschrieben, aber gleich: weder Status noch „Prüfen“ zeigen etwas.
     write(&work, "bild.bin", "eins\n");
-    let touched = Command::new("touch")
-        .args(["-d", "2001-01-01"])
-        .arg(work.join("bild.bin"))
-        .status();
-    assert!(touched.unwrap().success());
-    assert!(repo.status().unwrap().is_empty());
+    let file = fs::File::options()
+        .write(true)
+        .open(work.join("bild.bin"))
+        .unwrap();
+    file.set_modified(std::time::UNIX_EPOCH + Duration::from_secs(1_000_000_000))
+        .unwrap();
+    drop(file);
+    assert_eq!(repo.status().unwrap(), []);
     assert!(repo.review(ReviewSide::Open).unwrap().is_empty());
 
     write(&work, "bild.bin", "drei\n");
@@ -420,7 +453,8 @@ fn push_uebertraegt_auch_den_inhalt_der_lfs_dateien() {
     lfs(&work);
     commit_file(&repo, &work, "bild.bin", "viele Daten\n").unwrap();
     git(tmp.path(), &["init", "-q", "--bare", "server.git"]);
-    let url = format!("file://{}", tmp.path().join("server.git").display());
+    let server = sh(&tmp.path().join("server.git"));
+    let url = format!("file:///{}", server.trim_start_matches('/'));
     git(&work, &["remote", "add", "origin", &url]);
     repo.push(None).unwrap();
     git(tmp.path(), &["clone", "-q", "-b", "main", &url, "klon"]);
@@ -483,7 +517,7 @@ fn arbeitskopie_laesst_submodule_unberuehrt() {
     repo.remove_worktree(&wt.name, true).unwrap();
     assert!(git(&work, &["ls-tree", "HEAD", "lib"]).starts_with("160000"));
     assert!(work.join("lib/README.md").is_file());
-    assert!(repo.status().unwrap().is_empty());
+    assert_eq!(repo.status().unwrap(), []);
 }
 
 // --- Dieselben Regeln auf allen Wegen ---
@@ -509,7 +543,7 @@ fn parallele_agenten_uebernehmen_nach_den_regeln() {
         Err(GitError::Hook { .. })
     ));
     assert_eq!(head(&work), before);
-    assert!(repo.status().unwrap().is_empty());
+    assert_eq!(repo.status().unwrap(), []);
     fs::remove_file(work.join(".git/hooks/pre-merge-commit")).unwrap();
     let outcome = repo.merge_worktree(&wt.name).unwrap();
     assert!(matches!(
@@ -599,7 +633,7 @@ fn autopilot_haelt_sich_an_die_regeln() {
 
     // Im Autopiloten darf auch kein anderer Hook ungeschützt laufen.
     let ran = tmp.path().join("ran");
-    hook(&work, "post-checkout", &format!("touch {}", ran.display()));
+    hook(&work, "post-checkout", &format!("touch {}", sh(&ran)));
     hook(&work, "pre-commit", "exit 0");
     signing(tmp.path(), &work, true);
     let out = run().unwrap();

@@ -9,12 +9,16 @@ use devwerft_core::git::{
 };
 use tempfile::TempDir;
 
+#[path = "common/lines.rs"]
+mod lines;
+use lines::text;
+
 fn schreibe(dir: &Path, name: &str, inhalt: &str) {
     fs::write(dir.join(name), inhalt).unwrap();
 }
 
 fn lies(dir: &Path, name: &str) -> String {
-    fs::read_to_string(dir.join(name)).unwrap()
+    text(dir.join(name))
 }
 
 /// Zwanzig nummerierte Zeilen, damit Änderungen oben und unten getrennte Abschnitte ergeben.

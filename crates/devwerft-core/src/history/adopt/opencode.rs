@@ -75,9 +75,7 @@ pub fn read(home: &Path, project: &Path, id: &str) -> Option<Draft> {
 type Found = (String, bool, i64);
 
 fn sessions(db: &Connection, tables: &Tables, project: &Path) -> rusqlite::Result<Vec<Found>> {
-    let real: PathBuf = project
-        .canonicalize()
-        .unwrap_or_else(|_| project.to_path_buf());
+    let real: PathBuf = dunce::canonicalize(project).unwrap_or_else(|_| project.to_path_buf());
     db.prepare(&format!(
         "SELECT id, permission, time_updated FROM {}
          WHERE directory IN (?1, ?2) AND parent_id IS NULL AND time_archived IS NULL

@@ -272,3 +272,23 @@ pub async fn forge_clone_repo(
     })
     .await
 }
+
+// Unter Linux fehlt in der CI ein Schlüsselbunddienst; Windows und macOS bringen ihn mit.
+#[cfg(all(test, any(windows, target_os = "macos")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn schluesselbund_des_systems_speichert_liest_und_loescht() {
+        let key = format!("test-{}", std::process::id());
+        assert_eq!(Keyring.get(&key).unwrap(), None);
+        Keyring.set(&key, "gehéim").unwrap();
+        assert_eq!(Keyring.get(&key).unwrap().as_deref(), Some("gehéim"));
+        Keyring.set(&key, "neu").unwrap();
+        assert_eq!(Keyring.get(&key).unwrap().as_deref(), Some("neu"));
+        Keyring.delete(&key).unwrap();
+        assert_eq!(Keyring.get(&key).unwrap(), None);
+        // Zweimal löschen ist kein Fehler.
+        Keyring.delete(&key).unwrap();
+    }
+}

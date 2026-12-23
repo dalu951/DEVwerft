@@ -149,6 +149,7 @@ fn amd_linux(root: &Path) -> Vec<Gpu> {
         .collect()
 }
 
+#[cfg(any(target_os = "linux", windows, test))]
 const SMALLEST: u64 = 2 << 30;
 
 /// Ausgabe von `reg query`: je Karte ein Abschnitt mit eingerückten Werten.

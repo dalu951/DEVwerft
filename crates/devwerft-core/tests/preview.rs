@@ -13,6 +13,9 @@ use devwerft_core::journey::{Journey, LogKind, NewJourney, Retouch, prepare, ret
 use devwerft_core::preview::{Direct, Element, Failure, Preview, Scene, Spot};
 use devwerft_core::trial::{Report, Route, Shown, Step, find_browser};
 
+#[path = "common/lines.rs"]
+mod lines;
+
 const PAGE: &str = r##"<!doctype html><html lang="de"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <link rel="stylesheet" href="design/tokens.css">
@@ -348,10 +351,7 @@ fn ein_hook_der_ablehnt_laesst_alles_beim_alten() {
     };
     assert!(retouch(&mut journey, &change, "x", 5).is_err());
     assert_eq!(git(dir.path(), &["status", "--porcelain"]), "");
-    assert_eq!(
-        fs::read_to_string(dir.path().join("index.html")).unwrap(),
-        PAGE
-    );
+    assert_eq!(lines::text(dir.path().join("index.html")), PAGE);
     assert!(journey.savepoints.is_empty());
 }
 

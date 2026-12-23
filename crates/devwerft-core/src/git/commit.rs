@@ -327,7 +327,8 @@ impl Repo {
     /// Git-Ordner dieser Arbeitskopie, ohne symbolische Verweise.
     fn git_dir(&self) -> PathBuf {
         let dir = self.inner.path();
-        dir.canonicalize().unwrap_or_else(|_| dir.to_path_buf())
+        // Der Pfad geht an `git` und an Hooks.
+        dunce::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf())
     }
 
     fn record(&self, draft: &Draft<'_>) -> Result<String, GitError> {
@@ -620,7 +621,9 @@ mod tests {
         repo.create_branch("neu", true).unwrap();
         fs::write(dir.path().join("a.txt"), "b\n").unwrap();
         repo.discard_file("a.txt").unwrap();
-        assert_eq!(fs::read_to_string(dir.path().join("a.txt")).unwrap(), "a\n");
+        // Unter Windows stellt Git Dateien je nach Einstellung mit CRLF her.
+        let text = fs::read_to_string(dir.path().join("a.txt")).unwrap();
+        assert_eq!(text.replace("\r\n", "\n"), "a\n");
         fs::remove_file(dir.path().join("a.txt")).unwrap();
         fs::write(dir.path().join("b.txt"), "b\n").unwrap();
         repo.stage(&["a.txt", "b.txt"]).unwrap();

@@ -24,7 +24,9 @@ struct Computer {
 impl Computer {
     fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        let project = dir.path().canonicalize().unwrap().join("mein projekt");
+        let project = dunce::canonicalize(dir.path())
+            .unwrap()
+            .join("mein projekt");
         fs::create_dir(&project).unwrap();
         Self { dir, project }
     }
@@ -37,9 +39,12 @@ impl Computer {
         let file = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/terminal")
             .join(name);
-        let project = self.project.to_string_lossy().replace('\\', "\\\\");
+        let plain = self.project.to_string_lossy();
+        let project = plain.replace('\\', "\\\\");
         fs::read_to_string(file)
             .unwrap()
+            // Eigene Spalte in der Datenbank, also kein JSON.
+            .replace("'{PROJECT}'", &format!("'{plain}'"))
             .replace("{PROJECT}", &project)
     }
 
@@ -429,10 +434,10 @@ fn nur_das_eigene_projekt_und_nichts_erfundenes() {
     let c = Computer::new();
     assert!(c.offers().is_empty());
     // `a-b` und `a b` haben denselben Ordnernamen, der Pfad in der Datei zählt.
-    let twin = c.project.with_file_name("mein-projekt");
     let text = c
         .template("claude.jsonl")
-        .replace(&*c.project.to_string_lossy(), &twin.to_string_lossy());
+        .replace("mein projekt", "mein-projekt");
+    assert!(text.contains("mein-projekt"));
     c.put(&format!(".claude/projects/{}/a.jsonl", c.slug()), &text);
     assert!(c.offers().is_empty());
     let foreign = adopt(

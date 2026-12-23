@@ -1,9 +1,7 @@
 //! Die Vertrauensprüfung, wie die App sie einschaltet: einmal für alle Starts.
 //! Eigene Testdatei, weil sie für den ganzen Prozess gilt.
-#![cfg(unix)]
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -17,7 +15,7 @@ use devwerft_core::trust::{self, Seen, Trust};
 #[test]
 fn kein_agent_startet_vor_der_freigabe() {
     let dir = tempfile::tempdir().unwrap();
-    let base = dir.path().canonicalize().unwrap();
+    let base = dunce::canonicalize(dir.path()).unwrap();
     let project = base.join("home/proj");
     fs::create_dir_all(project.join(".opencode/plugins")).unwrap();
     fs::write(project.join(".opencode/plugins/a.ts"), "x").unwrap();
@@ -26,14 +24,34 @@ fn kein_agent_startet_vor_der_freigabe() {
     fs::create_dir(&bin).unwrap();
     let ran = base.join("lief");
     for program in ["claude", "opencode"] {
-        let file = bin.join(program);
-        fs::write(&file, format!("#!/bin/sh\necho x >> '{}'\n", ran.display())).unwrap();
-        fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let file = bin.join(program);
+            fs::write(&file, format!("#!/bin/sh\necho x >> '{}'\n", ran.display())).unwrap();
+            fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        // Wie von npm angelegt: eine `.cmd`-Datei vor dem Skript.
+        #[cfg(windows)]
+        {
+            let script = format!(
+                "import {{ appendFileSync }} from 'node:fs';\nappendFileSync({:?}, 'x');\n",
+                ran.display().to_string()
+            );
+            fs::write(bin.join(format!("{program}.mjs")), script).unwrap();
+            let shim = format!(
+                "@ECHO off\r\nSET \"_prog=node\"\r\n\
+                 endLocal & \"%_prog%\"  \"%dp0%\\{program}.mjs\" %*\r\n"
+            );
+            fs::write(bin.join(format!("{program}.cmd")), shim).unwrap();
+        }
     }
-    let path = std::env::var("PATH").unwrap();
+    let path = std::env::var_os("PATH").unwrap();
+    let path =
+        std::env::join_paths(std::iter::once(bin.clone()).chain(std::env::split_paths(&path)));
     // SAFETY: Diese Testdatei hat nur einen Test und noch keine weiteren Threads,
     // die die Umgebung lesen.
-    unsafe { std::env::set_var("PATH", format!("{}:{path}", bin.display())) };
+    unsafe { std::env::set_var("PATH", path.unwrap()) };
 
     let store = Trust::new(base.join("trust.json"), base.join("home"));
     trust::configure(store.clone());

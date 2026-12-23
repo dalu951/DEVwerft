@@ -38,7 +38,7 @@
     Terminal.
   - Stürzt die App ab, laufen Agenten unter Linux und macOS weiter.
   - macOS: Wer sich absetzt und dessen Starter schon vor dem Anhalten beendet war, wird nicht
-    erkannt. Auf einem echten Mac ist das nicht getestet.
+    erkannt. Die Tests zum Anhalten laufen seit ADR-0056 auch auf einem Mac.
   - Windows kennt keine Bitte zum Aufräumen, Agenten enden dort sofort.
   - Die Einrichtung eines Agenten vor dem ersten Schritt lässt sich nicht unterbrechen.
   - Commits im Bereich „Git“ haben keinen Knopf zum Anhalten. Für ihre Hooks bleibt es bei

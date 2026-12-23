@@ -1,7 +1,7 @@
 //! Nachsteuern, während der Agent arbeitet (ADR-0070): Warteschlange im
 //! Verlauf und Zwischenrufe über stdin.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use devwerft_core::attachments::Selection;
 use devwerft_core::harness::{
@@ -209,8 +209,8 @@ mod process {
     use std::time::Duration;
 
     fn start(mode: &str, steerable: bool) -> (SessionProcess, Receiver<SessionEvent>) {
-        let script =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake-steerable-harness.sh");
+        let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/fake-steerable-harness.sh");
         let mut command = build_command(&request(HarnessKind::Claude, steerable)).unwrap();
         command.program = "sh";
         command.args.insert(0, script.display().to_string());

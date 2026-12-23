@@ -555,7 +555,10 @@ fn rebuild(dir: &Path, time: i64, meta: &Meta, root: &Path) -> Result<(), Backup
         .ok()?
         .is_empty()
     {
+        // Der Stand enthält die Dateien Byte für Byte, so kommen sie zurück.
         call(&[
+            "-c",
+            "core.autocrlf=false",
             "restore",
             "--quiet",
             "--overlay",

@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -79,7 +79,12 @@ fn answer(mut stream: TcpStream, root: &Path) -> io::Result<()> {
     if method != "HEAD" {
         stream.write_all(&body)?;
     }
-    stream.flush()
+    // Erst auflegen, wenn die Gegenseite alles hat. Sonst bricht Windows die
+    // Verbindung manchmal ab, und der Rest der Antwort geht verloren.
+    stream.shutdown(Shutdown::Write)?;
+    stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+    io::copy(&mut reader, &mut io::sink())?;
+    Ok(())
 }
 
 /// Die Datei zu einer Adresse, nie außerhalb von `root` und nie Verborgenes.

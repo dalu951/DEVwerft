@@ -10,6 +10,10 @@ use devwerft_core::harness::{
     build_command,
 };
 
+#[path = "common/shell.rs"]
+mod shell;
+use shell::sh;
+
 fn request(kind: HarnessKind, autonomy: Autonomy) -> SessionRequest {
     SessionRequest {
         harness: kind,
@@ -238,17 +242,15 @@ fn lange_details_werden_gekuerzt() {
 
 // ---------- echte Prozesse ----------
 
-#[cfg(unix)]
 fn fake_harness() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake-harness.sh")
 }
 
-#[cfg(unix)]
 #[test]
 fn prozess_liefert_ereignisse_und_ende() {
     let (tx, rx) = mpsc::channel();
     let process = SessionProcess::start(
-        "sh",
+        sh(),
         &[fake_harness().to_string_lossy().into_owned(), "ok".into()],
         &std::env::temp_dir(),
         move |event| {
@@ -272,12 +274,11 @@ fn prozess_liefert_ereignisse_und_ende() {
     ));
 }
 
-#[cfg(unix)]
 #[test]
 fn absturz_ohne_ergebnis_meldet_fehler_mit_stderr() {
     let (tx, rx) = mpsc::channel();
     let process = SessionProcess::start(
-        "sh",
+        sh(),
         &[
             fake_harness().to_string_lossy().into_owned(),
             "crash".into(),
@@ -302,12 +303,11 @@ fn absturz_ohne_ergebnis_meldet_fehler_mit_stderr() {
     assert!(summary.contains("kaputt"));
 }
 
-#[cfg(unix)]
 #[test]
 fn abbrechen_beendet_den_prozess() {
     let (tx, rx) = mpsc::channel();
     let process = SessionProcess::start(
-        "sh",
+        sh(),
         &[fake_harness().to_string_lossy().into_owned(), "hang".into()],
         &std::env::temp_dir(),
         move |event| {
@@ -337,7 +337,6 @@ fn fehlendes_programm_wird_gemeldet() {
     assert!(result.is_err());
 }
 
-#[cfg(unix)]
 #[test]
 fn modell_backend_kommt_als_umgebung_an_und_alte_variablen_fallen_weg() {
     use devwerft_core::models::HarnessEnv;
@@ -353,7 +352,7 @@ fn modell_backend_kommt_als_umgebung_an_und_alte_variablen_fallen_weg() {
     unsafe { std::env::set_var("QWEN_MODEL", "alt") };
     let (tx, rx) = mpsc::channel();
     let process = SessionProcess::start_with_env(
-        "sh",
+        sh(),
         &["-c".into(), script.into()],
         &std::env::temp_dir(),
         &env,

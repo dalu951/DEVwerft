@@ -279,16 +279,27 @@ fn anhalten_wirkt_mitten_im_download() {
     bench.server.state.lock().unwrap().stall = true;
     let models = bench.models();
     let stop = Arc::clone(&bench.stop);
-    std::thread::spawn(move || {
+    let state = Arc::clone(&bench.server.state);
+    // Erst anhalten, wenn der Download läuft: Unter Windows dauert schon der
+    // Blick auf einen Anschluss, an dem niemand antwortet, rund zwei Sekunden.
+    let stopping = std::thread::spawn(move || {
+        let limit = Instant::now() + Duration::from_secs(60);
+        let loading = || {
+            let calls = &state.lock().unwrap().calls;
+            calls.iter().any(|call| call.contains("/laufzeit.tgz"))
+        };
+        while !loading() && Instant::now() < limit {
+            std::thread::sleep(Duration::from_millis(20));
+        }
         std::thread::sleep(Duration::from_millis(500));
         stop.store(true, Ordering::Relaxed);
+        Instant::now()
     });
-    let started = Instant::now();
     assert_eq!(
         bench.setup(&models, HarnessKind::Codex),
         Err(LocalError::Stopped)
     );
-    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(stopping.join().unwrap().elapsed() < Duration::from_secs(5));
     // Das Angefangene bleibt für das nächste Mal, bis der Nutzer es wegräumt.
     assert!(bench.dir.path().join("lokal/laufzeit.tgz").exists());
     models.discard().unwrap();

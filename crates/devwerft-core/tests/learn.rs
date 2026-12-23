@@ -1,6 +1,6 @@
 use std::cell::RefCell;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use devwerft_core::ecc::{CommandOutput, CommandRunner, RunError};
 use devwerft_core::learn::{
@@ -164,23 +164,29 @@ fn verworfene_erkenntnisse_gelten_je_projekt() {
 
 #[test]
 fn datenordner_wie_bei_ecc() {
-    let home = Path::new("/home/a");
+    // Unter Windows ist ein Pfad ohne Laufwerk nicht absolut.
+    let root = if cfg!(windows) { "C:" } else { "" };
+    let home = PathBuf::from(format!("{root}/home/a"));
+    let home = home.as_path();
     let none = |_: &str| None;
     assert_eq!(
         data_dir(none, Some(home)).unwrap(),
-        Path::new("/home/a/.local/share/ecc-homunculus")
+        home.join(".local/share/ecc-homunculus")
     );
-    let xdg = |key: &str| (key == "XDG_DATA_HOME").then(|| "/data".to_string());
+    let xdg = |key: &str| (key == "XDG_DATA_HOME").then(|| format!("{root}/data"));
     assert_eq!(
         data_dir(xdg, Some(home)).unwrap(),
-        Path::new("/data/ecc-homunculus")
+        PathBuf::from(format!("{root}/data/ecc-homunculus"))
     );
-    let own = |key: &str| (key == "CLV2_HOMUNCULUS_DIR").then(|| "/eigen".to_string());
-    assert_eq!(data_dir(own, Some(home)).unwrap(), Path::new("/eigen"));
+    let own = |key: &str| (key == "CLV2_HOMUNCULUS_DIR").then(|| format!("{root}/eigen"));
+    assert_eq!(
+        data_dir(own, Some(home)).unwrap(),
+        PathBuf::from(format!("{root}/eigen"))
+    );
     let relative = |key: &str| (key == "CLV2_HOMUNCULUS_DIR").then(|| "rel".to_string());
     assert_eq!(
         data_dir(relative, Some(home)).unwrap(),
-        Path::new("/home/a/.local/share/ecc-homunculus")
+        home.join(".local/share/ecc-homunculus")
     );
 }
 
