@@ -6,7 +6,8 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::error::ForgeError;
-use super::http::{HttpClient, HttpRequest, Method};
+use super::http::{HttpClient, HttpRequest, HttpResponse, Method};
+use super::limits::limited;
 
 const USER_AGENT: &str = concat!("Devwerft/", env!("CARGO_PKG_VERSION"));
 
@@ -27,6 +28,29 @@ impl<'a, H: HttpClient> Rest<'a, H> {
 
     pub(crate) fn get<T: DeserializeOwned>(&self, path: &str) -> Result<T, ForgeError> {
         self.send(Method::Get, path, None)
+    }
+
+    /// Wie [`Self::get`], dazu die Antwort selbst, deren Header beim Blättern zählen.
+    pub(crate) fn get_page<T: DeserializeOwned>(
+        &self,
+        path: &str,
+    ) -> Result<(T, HttpResponse), ForgeError> {
+        let json = "application/json";
+        let response = self.raw(Method::Get, path, None, json, json)?;
+        Ok((parse(&response.body)?, response))
+    }
+
+    /// Pfad zu einer Adresse, die der Dienst selbst nennt. Zeigt sie woandershin,
+    /// bekäme ein fremder Server das Token.
+    pub(crate) fn own_path(&self, url: &str) -> Result<String, ForgeError> {
+        url.strip_prefix(&self.api_base)
+            .filter(|path| path.starts_with('/'))
+            .map(str::to_string)
+            .ok_or_else(|| {
+                ForgeError::InvalidResponse(
+                    "Die nächste Seite liegt bei einem fremden Server".into(),
+                )
+            })
     }
 
     pub(crate) fn post<B: Serialize, T: DeserializeOwned>(
@@ -93,6 +117,7 @@ impl<'a, H: HttpClient> Rest<'a, H> {
             "text/plain, */*",
             "application/json",
         )
+        .map(|response| response.body)
     }
 
     fn send<T: DeserializeOwned>(
@@ -111,14 +136,8 @@ impl<'a, H: HttpClient> Rest<'a, H> {
         body: Option<String>,
         content_type: &str,
     ) -> Result<T, ForgeError> {
-        let body = self.raw(method, path, body, "application/json", content_type)?;
-        // Manche Aufrufe (z. B. Ablehnen bei Bitbucket) antworten ohne Inhalt.
-        let body = if body.trim().is_empty() {
-            "null"
-        } else {
-            body.as_str()
-        };
-        serde_json::from_str(body).map_err(|e| ForgeError::InvalidResponse(e.to_string()))
+        let response = self.raw(method, path, body, "application/json", content_type)?;
+        parse(&response.body)
     }
 
     fn raw(
@@ -128,7 +147,7 @@ impl<'a, H: HttpClient> Rest<'a, H> {
         body: Option<String>,
         accept: &str,
         content_type: &str,
-    ) -> Result<String, ForgeError> {
+    ) -> Result<HttpResponse, ForgeError> {
         let mut headers = vec![
             ("Authorization".to_string(), self.authorization.clone()),
             ("Accept".to_string(), accept.to_string()),
@@ -143,21 +162,28 @@ impl<'a, H: HttpClient> Rest<'a, H> {
             headers,
             body,
         })?;
+        if let Some(limit) = limited(&response, chrono::Utc::now().timestamp()) {
+            return Err(ForgeError::RateLimited { until: limit.until });
+        }
         match response.status {
             // Azure DevOps antwortet auf ein ungültiges Token mit 203 und einer
             // HTML-Anmeldeseite statt mit 401.
             203 => Err(ForgeError::Unauthorized),
-            204 => Ok(String::new()),
-            200..=299 => Ok(response.body),
+            200..=299 => Ok(response),
             401 => Err(ForgeError::Unauthorized),
             404 => Err(ForgeError::NotFound),
-            429 => Err(ForgeError::RateLimited),
             status => Err(ForgeError::Api {
                 status,
                 message: error_message(&response.body),
             }),
         }
     }
+}
+
+fn parse<T: DeserializeOwned>(body: &str) -> Result<T, ForgeError> {
+    // Manche Aufrufe (z. B. Ablehnen bei Bitbucket) antworten ohne Inhalt.
+    let body = if body.trim().is_empty() { "null" } else { body };
+    serde_json::from_str(body).map_err(|e| ForgeError::InvalidResponse(e.to_string()))
 }
 
 /// Liest die Fehlermeldung aus den üblichen Formaten:

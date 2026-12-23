@@ -32,7 +32,7 @@ fn github_verbindet_statusmeldungen_und_check_runs() {
     assert_eq!((status.total, status.pending), (3, 1));
     assert_eq!(
         http.request(0).url,
-        format!("https://api.github.com/repos/dalu951/devwerft/commits/{SHA}/status")
+        format!("https://api.github.com/repos/dalu951/devwerft/commits/{SHA}/status?per_page=100")
     );
     assert_eq!(
         http.request(1).url,
@@ -79,7 +79,7 @@ fn gitea_nutzt_nur_statusmeldungen() {
     assert_eq!(http.requests.borrow().len(), 1);
     assert_eq!(
         http.request(0).url,
-        format!("https://git.example.org/api/v1/repos/a/b/commits/{SHA}/status")
+        format!("https://git.example.org/api/v1/repos/a/b/commits/{SHA}/status?limit=50")
     );
 }
 

@@ -2,15 +2,20 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import { t } from "#lib/i18n/index.svelte";
   import {
+    filterIssues,
+    filterPulls,
     filterRepos,
     forge,
     kindForm,
     kindName,
+    LIST_STEP,
+    MAX_LIST_LIMIT,
     repoDirName,
     type Account,
     type ForgeKind,
     type ForgeRepo,
     type Issue,
+    type Listing,
     type MergeMethod,
     type PrState,
     type PullRequest,
@@ -22,15 +27,21 @@
 
   let accounts = $state<Account[]>([]);
   let activeId = $state<string | null>(null);
-  let repos = $state<ForgeRepo[]>([]);
+  const none = { items: [], truncated: false };
+  let repos = $state<Listing<ForgeRepo>>(none);
+  let reposLoaded = $state(false);
+  let repoLimit = $state(LIST_STEP);
   let repoQuery = $state("");
   let visibility = $state<RepoVisibility>("all");
   let activeRepo = $state<ForgeRepo | null>(null);
   let repoTab = $state<"prs" | "issues">("prs");
   let prState = $state<PrState>("open");
-  let pulls = $state<PullRequest[]>([]);
+  let pulls = $state<Listing<PullRequest>>(none);
+  let entriesLoaded = $state(false);
+  let entryLimit = $state(LIST_STEP);
+  let entryQuery = $state("");
   let activePr = $state<PullRequestDetail | null>(null);
-  let issues = $state<Issue[]>([]);
+  let issues = $state<Listing<Issue>>(none);
   let issuesUnsupported = $state(false);
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
@@ -44,7 +55,9 @@
   const form = $derived(kindForm[kind]);
   const activeKind = $derived(accounts.find((a) => a.id === activeId)?.kind ?? "git-hub");
   const prs = $derived(kindForm[activeKind]);
-  const visibleRepos = $derived(filterRepos(repos, repoQuery, visibility));
+  const visibleRepos = $derived(filterRepos(repos.items, repoQuery, visibility));
+  const visiblePulls = $derived(filterPulls(pulls.items, entryQuery));
+  const visibleIssues = $derived(filterIssues(issues.items, entryQuery));
   const supportsIssues = $derived(activeKind !== "bitbucket" && activeKind !== "bitbucket-server");
   const canConnect = $derived(
     !!token.trim() && (!form.addressRequired || !!baseUrl.trim()) && (!(form.needsEmail || form.needsUsername) || !!email.trim()),
@@ -86,28 +99,81 @@
     activeId = id;
     activeRepo = null;
     activePr = null;
-    pulls = [];
-    issues = [];
-    repos = await forge.repos(id);
+    pulls = none;
+    issues = none;
+    repos = none;
+    reposLoaded = false;
+    repoLimit = LIST_STEP;
+    await loadRepos(id);
   }
 
+  async function loadRepos(id: string) {
+    const list = await forge.repos(id, repoLimit);
+    // Lange Listen dauern. Inzwischen kann ein anderes Konto gewählt sein.
+    if (id !== activeId) return;
+    repos = list;
+    reposLoaded = true;
+  }
+
+  function moreRepos() {
+    run(async () => {
+      repoLimit += LIST_STEP;
+      await loadRepos(activeId!);
+    });
+  }
+
+  function moreEntries() {
+    run(async () => {
+      entryLimit += LIST_STEP;
+      if (repoTab === "issues") await loadIssues(activeRepo!);
+      else await loadPrs(activeRepo!, prState);
+    });
+  }
+
+  /** Text für eine leere Liste. Nach einem Fehler ist sie nicht leer, sondern unbekannt. */
+  function emptyText(list: Listing<unknown>, loaded: boolean, empty: string): string {
+    if (list.items.length) return t("forges.noMatches");
+    if (loaded) return empty;
+    return busy ? t("common.loading") : t("forges.notLoaded");
+  }
+
+  function resetEntries() {
+    entriesLoaded = false;
+    activePr = null;
+    entryLimit = LIST_STEP;
+    entryQuery = "";
+    pulls = none;
+    issues = none;
+  }
+
+  const isCurrent = (account: string, repo: ForgeRepo) =>
+    account === activeId && repo.full_name === activeRepo?.full_name;
+
   async function loadPrs(repo: ForgeRepo, state: PrState) {
-    pulls = await forge.pullRequests(activeId!, repo.full_name, state);
+    const account = activeId!;
+    const list = await forge.pullRequests(account, repo.full_name, state, entryLimit);
+    if (!isCurrent(account, repo) || state !== prState) return;
+    pulls = list;
+    entriesLoaded = true;
   }
 
   async function loadIssues(repo: ForgeRepo) {
     if (!supportsIssues) {
-      issues = [];
+      issues = none;
       issuesUnsupported = true;
       return;
     }
     issuesUnsupported = false;
-    issues = await forge.issues(activeId!, repo.full_name);
+    const account = activeId!;
+    const list = await forge.issues(account, repo.full_name, entryLimit);
+    if (!isCurrent(account, repo)) return;
+    issues = list;
+    entriesLoaded = true;
   }
 
   async function selectRepo(repo: ForgeRepo) {
     activeRepo = repo;
-    activePr = null;
+    resetEntries();
     showNewPr = false;
     showNewIssue = false;
     if (repoTab === "issues") {
@@ -119,14 +185,14 @@
 
   function switchTab(tab: "prs" | "issues") {
     repoTab = tab;
-    activePr = null;
+    resetEntries();
     if (!activeRepo) return;
     run(() => (tab === "issues" ? loadIssues(activeRepo!) : loadPrs(activeRepo!, prState)));
   }
 
   function switchPrState(state: PrState) {
     prState = state;
-    activePr = null;
+    resetEntries();
     if (!activeRepo) return;
     run(() => loadPrs(activeRepo!, state));
   }
@@ -213,11 +279,11 @@
       await forge.removeAccount(id);
       if (activeId === id) {
         activeId = null;
-        repos = [];
+        repos = none;
         activeRepo = null;
         activePr = null;
-        pulls = [];
-        issues = [];
+        pulls = none;
+        issues = none;
       }
       await loadAccounts();
     });
@@ -266,6 +332,17 @@
 
   run(loadAccounts);
 </script>
+
+{#snippet more(list: Listing<unknown>, limit: number, text: string, load: () => void)}
+  {#if list.truncated}
+    <div class="more" role="note">
+      <span class="muted">{text}</span>
+      {#if limit < MAX_LIST_LIMIT}
+        <button class="secondary" onclick={load} disabled={busy}>{t("forges.loadMore")}</button>
+      {/if}
+    </div>
+  {/if}
+{/snippet}
 
 <header>
   <h1>{t("forges.title")}</h1>
@@ -337,7 +414,7 @@
         <div class="seg-row">
           <button class:active={visibility === "all"} onclick={() => (visibility = "all")}>{t("forges.visibilityAll")}</button>
           <button class:active={visibility === "private"} onclick={() => (visibility = "private")}>{t("forges.visibilityPrivate")}</button>
-          <button class:active={visibility === "public"} onclick={() => (visibility === "public")}>{t("forges.visibilityPublic")}</button>
+          <button class:active={visibility === "public"} onclick={() => (visibility = "public")}>{t("forges.visibilityPublic")}</button>
         </div>
       </div>
       <ul class="files">
@@ -349,9 +426,10 @@
             </button>
           </li>
         {:else}
-          <li class="muted">{t("forges.noRepos")}</li>
+          <li class="muted">{emptyText(repos, reposLoaded, t("forges.noRepos"))}</li>
         {/each}
       </ul>
+      {@render more(repos, repoLimit, t("forges.reposTruncated", { n: repos.items.length }), moreRepos)}
     </section>
 
     <section class="card">
@@ -411,6 +489,7 @@
                   <li class="muted">{t("forges.noComments")}</li>
                 {/each}
               </ul>
+              {#if activePr.comments_truncated}<p class="muted">{t("forges.commentsTruncated")}</p>{/if}
               <div class="form" style="margin-top: 10px">
                 <textarea bind:value={commentBody} placeholder={t("forges.commentPlaceholder")} aria-label={t("forges.commentPlaceholder")}></textarea>
                 <p style="margin: 0">
@@ -441,8 +520,9 @@
                 </p>
               </div>
             {/if}
+            <input class="entry-search" type="search" bind:value={entryQuery} placeholder={t("forges.searchPrs", { pr: prs.prName })} aria-label={t("forges.searchPrs", { pr: prs.prName })} />
             <ul class="log" style="margin-top: 12px">
-              {#each pulls as pr (pr.number)}
+              {#each visiblePulls as pr (pr.number)}
                 <li>
                   <button class="pr-row" onclick={() => openPrDetail(pr)}>
                     <span class="sha">#{pr.number}</span>
@@ -451,9 +531,10 @@
                   </button>
                 </li>
               {:else}
-                <li class="muted">{t("forges.noPrs", { pr: prs.prName })}</li>
+                <li class="muted">{emptyText(pulls, entriesLoaded, t(prState === "open" ? "forges.noPrs" : "forges.noPrsAny", { pr: prs.prName }))}</li>
               {/each}
             </ul>
+            {@render more(pulls, entryLimit, t("forges.entriesTruncated", { n: pulls.items.length }), moreEntries)}
           {/if}
         {:else}
           <div class="row" style="justify-content: space-between; margin-top: 12px">
@@ -475,17 +556,19 @@
                 </p>
               </div>
             {/if}
+            <input class="entry-search" type="search" bind:value={entryQuery} placeholder={t("forges.searchIssues")} aria-label={t("forges.searchIssues")} />
             <ul class="log" style="margin-top: 12px">
-              {#each issues as issue (issue.number)}
+              {#each visibleIssues as issue (issue.number)}
                 <li>
                   <span class="sha">#{issue.number}</span>
                   <span class="summary">{issue.title}</span>
                   <span class="meta">{issue.author}{issue.labels.length ? ` · ${issue.labels.join(", ")}` : ""}</span>
                 </li>
               {:else}
-                <li class="muted">{t("forges.noIssues")}</li>
+                <li class="muted">{emptyText(issues, entriesLoaded, t("forges.noIssues"))}</li>
               {/each}
             </ul>
+            {@render more(issues, entryLimit, t("forges.entriesTruncated", { n: issues.items.length }), moreEntries)}
           {/if}
         {/if}
       {:else}
@@ -510,6 +593,18 @@
     flex-direction: column;
     gap: 6px;
     margin: 6px 0;
+  }
+  .more {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    font-size: 0.85em;
+  }
+  .entry-search {
+    width: 100%;
+    margin-top: 12px;
   }
   .seg-row {
     display: flex;
