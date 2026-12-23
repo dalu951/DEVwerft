@@ -100,6 +100,16 @@ Vorher in App Store Connect eine App mit der Bundle ID `dev.devwerft.begleiter` 
 | Secret | `RELEASE_TOKEN` | Fine-grained Token mit „Contents: Read and write“ auf `RELEASE_REPO` |
 | Variable | `UPDATER_ENDPOINT` | Eigene Adresse der `latest.json` statt GitHub (muss https sein) |
 
+### Spiegel auf git.ludmann.eu (`.github/workflows/mirror.yml`)
+
+Überträgt nach jedem Merge `main` und bei jedem Release den Tag auf den eigenen Server, ohne dort etwas zu
+überschreiben. Gearbeitet wird nur auf GitHub. Auf dem eigenen Server läuft `.forgejo/workflows/ci.yml`;
+solange dieser Ordner existiert, führt Forgejo die Workflows aus `.github` nicht aus.
+
+| Secret | Inhalt |
+| --- | --- |
+| `FORGEJO_MIRROR_TOKEN` | Zugangstoken von git.ludmann.eu, nur für dieses Repo, Recht `write:repository` |
+
 ## Hinweise zu CI-Runnern & Mobile
 
 - **GitHub-Actions-Kontingent (`runner_id: 0`):** Schlagen Jobs im privaten Repo nach wenigen

@@ -22,7 +22,7 @@ jobs:
         run: |
           if command -v sudo >/dev/null 2>&1; then SUDO=sudo; else SUDO=""; fi
           $SUDO apt-get update
-          $SUDO apt-get install -y libwebkit2gtk-4.1-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libdbus-1-dev pkg-config build-essential
+          $SUDO apt-get install -y libwebkit2gtk-4.1-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libdbus-1-dev pkg-config build-essential bubblewrap
       - name: Rust-Toolchain (stable, clippy, rustfmt)
         run: |
           if ! command -v rustup >/dev/null 2>&1; then
