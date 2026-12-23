@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use devwerft_core::attachments::Selection;
 use devwerft_core::ecc::{HOME_TARGETS, SkillBrowser, SystemRunner, locate_package_root};
 use devwerft_core::flow::{GitWorkspace, HarnessAgent, LinkedIssue, Workspace};
 use devwerft_core::forge::{SecretStore, UreqClient};
@@ -155,6 +156,9 @@ pub struct ResearchRequest {
     pub goal: String,
     #[serde(default)]
     pub issue: Option<LinkedIssue>,
+    /// Bilder und Dateien zum Ziel (ADR-0065).
+    #[serde(default)]
+    pub attachments: Option<Selection>,
 }
 
 #[tauri::command]
@@ -189,6 +193,8 @@ pub fn research_start(
         super::history::rule(over_budget),
     );
     meter.allow().map_err(|stop| stop.to_string())?;
+    let attached =
+        super::attachments::resolve(&app, request.harness, request.attachments.as_ref())?;
     let env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
     let cancel = Arc::new(AtomicBool::new(false));
     let id = researches.next.fetch_add(1, Ordering::Relaxed);
@@ -240,7 +246,8 @@ pub fn research_start(
                     Arc::clone(&cancel),
                     meter,
                 )
-                .with_env(env);
+                .with_env(env)
+                .with_attachments(attached);
                 let http = UreqClient::default();
                 let key = ludmanager_key();
                 let url = ludmanager_url();

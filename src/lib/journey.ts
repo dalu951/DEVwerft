@@ -1,6 +1,7 @@
 // „Mein Produkt“ (ADR-0039). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/journey und src-tauri/src/commands/journey.rs.
 import { invoke } from "@tauri-apps/api/core";
+import type { Selection } from "#lib/attachments.svelte";
 import type { Phase } from "#lib/flow";
 import type { HarnessKind } from "#lib/harness";
 import { t, type MessageKey } from "#lib/i18n/index.svelte";
@@ -162,10 +163,13 @@ type View = JourneyState | null;
 export const journeyApi = {
   get: (project: string) => invoke<View>("journey_get", { project }),
   agents: () => invoke<HarnessKind[]>("journey_agents"),
-  start: (request: NewJourney) => invoke<View>("journey_start", { request }),
+  start: (request: NewJourney, attachments: Selection | null = null) =>
+    invoke<View>("journey_start", { request, attachments }),
   confirm: (project: string, picture: ProductPicture) => invoke<View>("journey_confirm", { project, picture }),
-  revise: (project: string, text: string) => invoke<View>("journey_revise", { project, text }),
-  wish: (project: string, text: string) => invoke<View>("journey_wish", { project, text }),
+  revise: (project: string, text: string, attachments: Selection | null = null) =>
+    invoke<View>("journey_revise", { project, text, attachments }),
+  wish: (project: string, text: string, attachments: Selection | null = null) =>
+    invoke<View>("journey_wish", { project, text, attachments }),
   pause: (project: string) => invoke<View>("journey_pause", { project }),
   resume: (project: string) => invoke<View>("journey_resume", { project }),
   retry: (project: string, hint: string) => invoke<View>("journey_retry", { project, hint }),

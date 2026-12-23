@@ -256,8 +256,10 @@ impl Policy {
                 );
             }
         }
+        // Diese Pfade nennt nur die App selbst. Unter macOS liegen ihre Daten in
+        // `Library`, das sonst als Ganzes gesperrt ist.
         for path in input.reads {
-            if !is_broad(path, home) && !is_secret_place(path, home) {
+            if !is_broad(path, home) {
                 allow(path.clone(), Access::Read);
             }
         }

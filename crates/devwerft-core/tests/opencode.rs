@@ -52,6 +52,7 @@ impl Place {
             autonomy,
             resume: None,
             ask: false,
+            attachments: Default::default(),
         })
         .unwrap();
         command.program = concat!(

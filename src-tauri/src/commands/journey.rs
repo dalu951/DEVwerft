@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use devwerft_core::attachments::{Selection, set_for_project};
 use devwerft_core::care::{LockedPackage, find_vulnerabilities};
 use devwerft_core::diagnostics;
 use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, FlowEvent, FlowRequest};
@@ -334,7 +335,8 @@ fn work(
                 Arc::clone(cancel),
                 super::history::meter(app, project, harness, "flow", BudgetRule::Strict),
             )
-            .with_env(env.clone()),
+            .with_env(env.clone())
+            .with_attachments(super::attachments::of_product(app, harness, project)),
             app: app.clone(),
             recorder: Arc::clone(&recorder),
         })
@@ -384,6 +386,7 @@ fn work(
                     task: Some(task.id),
                     research: None,
                     issue: None,
+                    attachments: None,
                 };
                 *slot = match Recorder::start(app, &request, &title, cancel) {
                     Ok(recorder) => Some(recorder),
@@ -550,10 +553,35 @@ fn fits(harness: HarnessKind) -> bool {
     harness.supports(Autonomy::ReadOnly) && harness.supports(Autonomy::Careful)
 }
 
+/// Übernimmt die Dateien eines Entwurfs ins Produkt und nennt sie im Text. So
+/// weiß der Agent auch später, welche zu welchem Wunsch gehört.
+fn with_files(
+    app: &AppHandle,
+    project: &Path,
+    text: String,
+    chosen: Option<Selection>,
+    english: bool,
+) -> Result<String, String> {
+    let Some(chosen) = chosen.filter(|c| !c.files.is_empty()) else {
+        return Ok(text);
+    };
+    let names = super::attachments::store(app)?
+        .hand_over(&chosen, &set_for_project(project))
+        .map_err(|e| e.to_string())?;
+    let label = if english { "Attached" } else { "Anhang" };
+    Ok(format!("{text}\n\n{label}: {}", names.join(", ")))
+}
+
+/// Ob der Weg auf Englisch läuft. Fehler, wenn es ihn nicht gibt.
+fn english(store: &JourneyStore, project: &Path) -> Result<bool, String> {
+    edit(store, project, |j| j.language == "en")
+}
+
 #[tauri::command]
 pub async fn journey_start(
     app: AppHandle,
-    request: NewJourney,
+    mut request: NewJourney,
+    attachments: Option<Selection>,
 ) -> Result<Option<JourneyView>, String> {
     if request.idea.trim().is_empty() {
         return Err("Beschreibe zuerst, was entstehen soll.".into());
@@ -571,11 +599,14 @@ pub async fn journey_start(
         ));
     }
     let project = request.project.clone();
+    let handle = app.clone();
     change(app, project, true, move |store, project| {
         if store.get(project).map_err(|e| e.to_string())?.is_some() {
             return Err("Für dieses Projekt läuft der Weg schon.".into());
         }
         let base = prepare(project)?;
+        let english = request.language == "en";
+        request.idea = with_files(&handle, project, request.idea, attachments, english)?;
         store
             .put(&Journey::new(request, &base, now()))
             .map_err(|e| e.to_string())
@@ -610,11 +641,15 @@ pub async fn journey_revise(
     app: AppHandle,
     project: PathBuf,
     text: String,
+    attachments: Option<Selection>,
 ) -> Result<Option<JourneyView>, String> {
     if text.trim().is_empty() {
         return Err("Schreib kurz, was anders sein soll.".into());
     }
+    let handle = app.clone();
     change(app, project, true, move |store, project| {
+        let english = english(store, project)?;
+        let text = with_files(&handle, project, text, attachments, english)?;
         edit(store, project, |j| {
             if j.stage != Stage::Confirm {
                 return Err("Der Bau läuft schon. Äußere es als Wunsch.".to_string());
@@ -632,12 +667,15 @@ pub async fn journey_wish(
     app: AppHandle,
     project: PathBuf,
     text: String,
+    attachments: Option<Selection>,
 ) -> Result<Option<JourneyView>, String> {
     let text = text.trim().to_string();
     if text.is_empty() {
         return Err("Schreib kurz, was du dir wünschst.".into());
     }
     blocking(move || {
+        let english = english(&store(&app)?, &project)?;
+        let text = with_files(&app, &project, text, attachments, english)?;
         let idle = edit(&store(&app)?, &project, |j| {
             j.inbox.push(text);
             j.status == Status::Idle
@@ -795,8 +833,11 @@ pub async fn journey_open_page(app: AppHandle, project: PathBuf) -> Result<bool,
 /// Beendet die Begleitung. Das Produkt selbst bleibt, wie es ist.
 #[tauri::command]
 pub async fn journey_remove(app: AppHandle, project: PathBuf) -> Result<(), String> {
-    change(app, project, false, |store, project| {
-        store.remove(project).map_err(|e| e.to_string())
+    let handle = app.clone();
+    change(app, project, false, move |store, project| {
+        store.remove(project).map_err(|e| e.to_string())?;
+        super::attachments::forget(&handle, Some(set_for_project(project)));
+        Ok(())
     })
     .await
     .map(|_| ())
