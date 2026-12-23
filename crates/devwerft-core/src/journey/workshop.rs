@@ -48,7 +48,10 @@ const QUALITY: &str = "\
 Rules for this product:
 - The user cannot program. Decide technical details yourself and never leave open questions.
 - Security: validate every input, escape every output, no secrets in the code, no telemetry, \
-only the data that is really needed.
+only the data that is really needed. If several people share a database, nobody may read or \
+change foreign entries: switch on row level security for every table, tie each policy to the owner \
+of the row, keep all of it as SQL files in the repository (`supabase/migrations/` for Supabase), \
+and let every server route check the login itself.
 - Stability: handle errors with a message the user understands, never lose user data.
 - Efficiency: few dependencies, small files, no needless work.
 - Accessibility and design: keyboard operable, readable contrast, works on phone and desktop. \

@@ -16,6 +16,31 @@ export type Target = { kind: "netlify"; name: string; site_id: string | null } |
 
 export type Progress = { step: "preparing" | "taking-offline" } | { step: "uploading"; done: number; total: number };
 
+/** Etwas, an das Fremde herankommen (ADR-0053). */
+export interface Exposure {
+  place: "table" | "uploads" | "address" | "file";
+  name: string;
+  audience: "everyone" | "members";
+  change: boolean;
+  seen: boolean;
+  fields: string[];
+}
+
+export type Doubt =
+  | { doubt: "rules" | "server" }
+  | { doubt: "table"; name: string }
+  | { doubt: "service"; name: string };
+
+export interface StrangerReport {
+  exposures: Exposure[];
+  doubts: Doubt[];
+  shared: boolean;
+  checked: number;
+  remote: string | null;
+  visited: boolean;
+  no_second_user: boolean;
+}
+
 export interface Review {
   id: number;
   commit: string;
@@ -24,6 +49,7 @@ export interface Review {
   needs_server: boolean;
   no_legal: boolean;
   conflicts: string[];
+  stranger: StrangerReport;
 }
 
 export type Obstacle =
@@ -58,8 +84,11 @@ export const publishApi = {
   prepare: (project: string, commit: string | null = null) => invoke<Prepared>("publish_prepare", { project, commit }),
   cancel: (project: string) => invoke<void>("publish_cancel", { project }),
   discard: (project: string) => invoke<void>("publish_discard", { project }),
-  go: (project: string, id: number, replace: boolean) => invoke<Reach>("publish_go", { project, id, replace }),
-  export: (project: string, id: number, folder: string) => invoke<string>("publish_export", { project, id, folder }),
+  look: (project: string, id: number) => invoke<Review>("publish_look", { project, id }),
+  go: (project: string, id: number, replace: boolean, acceptOpen: boolean) =>
+    invoke<Reach>("publish_go", { project, id, replace, acceptOpen }),
+  export: (project: string, id: number, folder: string, acceptOpen: boolean) =>
+    invoke<string>("publish_export", { project, id, folder, acceptOpen }),
   offline: (project: string) => invoke<PublishState>("publish_offline", { project }),
   forget: (project: string) => invoke<PublishState>("publish_forget", { project }),
   open: (project: string) => invoke<void>("publish_open", { project }),
@@ -95,4 +124,29 @@ export function releaseLabel(commit: string, savepoints: { commit: string; label
 
 export function emptyWebspace(): WebspaceTarget {
   return { host: "", port: 22, user: "", folder: "", url: "https://", fingerprint: null };
+}
+
+/** Darf es ohne eigene Bestätigung online gehen? Spiegel von `Report::clear`. */
+export function strangerClear(report: StrangerReport): boolean {
+  return !report.exposures.length && !report.doubts.length;
+}
+
+/** Ein Fund in einem Satz: was, für wen, und ob es wirklich zu sehen war. */
+export function exposureText(e: Exposure): string {
+  const parts = [t(`publish.stranger.${e.place}`, { name: e.name })];
+  if (e.place !== "file") {
+    parts.push(t(`publish.stranger.${e.audience}${e.change ? ".change" : ""}`));
+    if (e.seen) parts.push(t("publish.stranger.seen", { fields: e.fields.join(", ") || "–" }));
+  }
+  return parts.join(" ");
+}
+
+export function doubtText(d: Doubt): string {
+  return t(`publish.stranger.doubt.${d.doubt}`, "name" in d ? { name: d.name } : {});
+}
+
+/** Der Wunsch, aus dem der Agent die Reparatur baut. */
+export function repairWish(report: StrangerReport): string {
+  const list = [...report.exposures.map(exposureText), ...report.doubts.filter((d) => d.doubt !== "server").map(doubtText)];
+  return `${t("publish.wish.stranger")}\n${list.map((line) => `- ${line}`).join("\n")}`;
 }

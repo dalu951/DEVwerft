@@ -16,6 +16,7 @@ use super::host::PublishError;
 use crate::care::{DirRunner, git_command, scan_secrets};
 use crate::ecc::RunError;
 use crate::journey::has_dependencies;
+use crate::stranger::{Survey, master_key, survey};
 
 const MAX_FILES: usize = 10_000;
 const MAX_BYTES: u64 = 500 * 1024 * 1024;
@@ -77,6 +78,8 @@ pub struct Site {
     pub needs_server: bool,
     /// Weder Impressum noch Datenschutzhinweis gefunden.
     pub no_legal: bool,
+    /// Was Fremde sehen könnten, gelesen aus demselben Stand (ADR-0053).
+    pub survey: Survey,
 }
 
 impl Site {
@@ -215,23 +218,22 @@ pub fn prepare(
         if *size <= MAX_TEXT
             && let Ok(text) = fs::read_to_string(root.join(path))
         {
-            if !scan_secrets(path, &text).is_empty() {
+            if leaky(path, &text) {
                 leaks.insert(path.clone());
             }
             texts.push((path.as_str(), text));
         }
     }
+    let tracked = git(&copy, &["ls-files", "-z"])?;
+    let tracked: Vec<&str> = tracked.split('\0').filter(|p| !p.is_empty()).collect();
     if built {
         // Im fertigen Paket stehen Zugangsdaten oft in einer einzigen langen
         // Zeile, im Quelltext sind sie zuverlässig zu finden.
-        let tracked = git(&copy, &["ls-files", "-z"])?;
-        for path in tracked.split('\0').filter(|p| !p.is_empty()) {
+        for path in &tracked {
             let file = copy.join(path);
             let readable = fs::symlink_metadata(&file)
                 .is_ok_and(|meta| meta.is_file() && meta.len() <= MAX_TEXT);
-            if readable
-                && fs::read_to_string(&file).is_ok_and(|text| !scan_secrets(path, &text).is_empty())
-            {
+            if readable && fs::read_to_string(&file).is_ok_and(|text| leaky(path, &text)) {
                 leaks.insert(path.to_string());
             }
         }
@@ -252,6 +254,7 @@ pub fn prepare(
             .any(|(path, text)| pattern.is_match(path) || pattern.is_match(text))
     };
     let no_legal = !(mentions(&IMPRINT) && mentions(&PRIVACY));
+    let survey = survey(&copy, &tracked, &texts, needs_server);
     drop(texts);
 
     let files = paths
@@ -271,7 +274,13 @@ pub fn prepare(
         files,
         needs_server,
         no_legal,
+        survey,
     }))
+}
+
+/// Zugangsdaten, auch ein Schlüssel, der alle Regeln einer Datenbank umgeht.
+fn leaky(path: &str, text: &str) -> bool {
+    master_key(text) || !scan_secrets(path, text).is_empty()
 }
 
 static CALL: LazyLock<Regex> = LazyLock::new(|| {
@@ -401,6 +410,7 @@ fn belongs_to_project(name: &str, folder: bool) -> bool {
             "__tests__",
             "e2e",
             "coverage",
+            "supabase",
         ]
         .contains(&name);
     }
@@ -423,7 +433,7 @@ fn belongs_to_project(name: &str, folder: bool) -> bool {
         || [".test.", ".spec.", ".config."]
             .iter()
             .any(|p| lower.contains(p))
-        || [".py", ".sh", ".toml", ".lock"]
+        || [".py", ".sh", ".sql", ".toml", ".lock"]
             .iter()
             .any(|e| lower.ends_with(e))
 }

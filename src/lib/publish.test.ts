@@ -6,12 +6,18 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 import {
   address,
   addressOpen,
+  doubtText,
   emptyWebspace,
+  exposureText,
   progressText,
   publishApi,
   releaseLabel,
+  repairWish,
   sizeText,
+  strangerClear,
+  type Exposure,
   type PublishState,
+  type StrangerReport,
 } from "./publish";
 
 const state = (over: Partial<PublishState> = {}): PublishState => ({
@@ -61,8 +67,8 @@ describe("Veröffentlichen", () => {
   });
 
   it("überträgt nur mit der Kennung des bestätigten Stands", async () => {
-    await publishApi.go("/p", 7, false);
-    expect(invoke).toHaveBeenLastCalledWith("publish_go", { project: "/p", id: 7, replace: false });
+    await publishApi.go("/p", 7, false, true);
+    expect(invoke).toHaveBeenLastCalledWith("publish_go", { project: "/p", id: 7, replace: false, acceptOpen: true });
     await publishApi.prepare("/p");
     expect(invoke).toHaveBeenLastCalledWith("publish_prepare", { project: "/p", commit: null });
     await publishApi.connectWebspace("/p", emptyWebspace(), "x");
@@ -78,7 +84,8 @@ describe("Veröffentlichen", () => {
       [() => publishApi.chooseNetlify("/p", "n"), "publish_choose_netlify", { project: "/p", name: "n" }],
       [() => publishApi.cancel("/p"), "publish_cancel", { project: "/p" }],
       [() => publishApi.discard("/p"), "publish_discard", { project: "/p" }],
-      [() => publishApi.export("/p", 3, "/o"), "publish_export", { project: "/p", id: 3, folder: "/o" }],
+      [() => publishApi.look("/p", 3), "publish_look", { project: "/p", id: 3 }],
+      [() => publishApi.export("/p", 3, "/o", false), "publish_export", { project: "/p", id: 3, folder: "/o", acceptOpen: false }],
       [() => publishApi.offline("/p"), "publish_offline", { project: "/p" }],
       [() => publishApi.forget("/p"), "publish_forget", { project: "/p" }],
       [() => publishApi.open("/p"), "publish_open", { project: "/p" }],
@@ -87,5 +94,47 @@ describe("Veröffentlichen", () => {
       await call();
       expect(invoke.mock.lastCall).toEqual(expected);
     }
+  });
+});
+
+describe("Fremdenblick", () => {
+  const notes: Exposure = { place: "table", name: "notes", audience: "everyone", change: false, seen: false, fields: [] };
+  const report = (over: Partial<StrangerReport> = {}): StrangerReport => ({
+    exposures: [],
+    doubts: [],
+    shared: true,
+    checked: 1,
+    remote: null,
+    visited: false,
+    no_second_user: false,
+    ...over,
+  });
+
+  it("verlangt bei Funden und bei Zweifeln eine Bestätigung", () => {
+    expect(strangerClear(report())).toBe(true);
+    expect(strangerClear(report({ exposures: [notes] }))).toBe(false);
+    expect(strangerClear(report({ doubts: [{ doubt: "rules" }] }))).toBe(false);
+  });
+
+  it("beschreibt jeden Fund anders und nennt gesehene Felder", () => {
+    const places: Exposure["place"][] = ["table", "uploads", "address", "file"];
+    const texts = [
+      ...places.map((place) => exposureText({ ...notes, place })),
+      exposureText({ ...notes, change: true }),
+      exposureText({ ...notes, audience: "members" }),
+      exposureText({ ...notes, audience: "members", change: true }),
+      exposureText({ ...notes, seen: true, fields: ["name", "email"] }),
+    ];
+    expect(new Set(texts).size).toBe(texts.length);
+    expect(texts.join()).not.toContain("publish.stranger");
+    expect(texts.at(-1)).toContain("name, email");
+  });
+
+  it("gibt dem Agenten Funde und Zweifel mit, aber nicht den schlafenden Server", () => {
+    const service = { doubt: "service", name: "PocketBase" } as const;
+    const wish = repairWish(report({ exposures: [notes], doubts: [service, { doubt: "server" }] }));
+    expect(wish).toContain(exposureText(notes));
+    expect(wish).toContain(doubtText(service));
+    expect(wish).not.toContain(doubtText({ doubt: "server" }));
   });
 });

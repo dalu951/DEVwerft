@@ -3,7 +3,7 @@
 //! die Oberfläche hängt sich mit `terminal_attach` wieder an.
 
 use std::collections::{BTreeMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -90,6 +90,16 @@ pub struct Terminals {
 }
 
 impl Terminals {
+    /// Adresse des laufenden Produkts, falls es gestartet ist.
+    pub fn product(&self, project: &Path) -> Option<String> {
+        let open = self.open.lock().ok()?;
+        open.iter()
+            .filter(|(_, e)| e.project == project)
+            .map(|(id, e)| e.info(*id))
+            .find(|info| info.dev_server && info.running && info.url.is_some())?
+            .url
+    }
+
     fn with<T>(&self, id: u64, f: impl FnOnce(&Entry) -> Result<T, String>) -> Result<T, String> {
         let open = self.open.lock().map_err(|e| e.to_string())?;
         let entry = open.get(&id).ok_or("Dieses Terminal gibt es nicht mehr.")?;

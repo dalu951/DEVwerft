@@ -64,3 +64,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0045 | [Commits nach den Regeln des Repositorys](0045-commits-nach-den-regeln-des-repositorys.md) |
 | 0046 | [Fremde Texte als Daten behandeln](0046-fremde-texte-als-daten.md) |
 | 0047 | [Sperrdateien aller Paketmanager lesen, Ungeprüftes nennen](0047-sperrdateien-aller-paketmanager.md) |
+| 0053 | [Fremdenblick vor dem Veröffentlichen](0053-fremdenblick.md) |
