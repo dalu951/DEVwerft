@@ -50,4 +50,7 @@
   - Am Handy gibt es keinen eigenen Knopf: Dort diktiert man mit der Tastatur des Geräts.
   - `set_abort_callback_safe` aus `whisper-rs` 0.16 deutet seinen Zeiger falsch. Zum Anhalten dient
     deshalb die unsichere Fassung mit eigenem Zeiger.
+  - „Umwandeln abbrechen“ verwirft den Text sofort. whisper.cpp prüft den Abbruch aber erst nach dem
+    Encoder-Durchgang eines Stücks und rechnet so lange weiter, mit `small` gemessen 1,4 Sekunden, mit
+    `large-v3-turbo` auf 4 Kernen bis zu 40 Sekunden.
   - Neue Fassungen prüft `cargo run --release -p devwerft-speech --example erkennen` mit echten Dateien.
