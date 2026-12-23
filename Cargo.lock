@@ -1210,7 +1210,7 @@ dependencies = [
 
 [[package]]
 name = "devwerft"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "devwerft-core",
@@ -1235,7 +1235,7 @@ dependencies = [
 
 [[package]]
 name = "devwerft-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -1264,7 +1264,7 @@ dependencies = [
 
 [[package]]
 name = "devwerft-link"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.4",
@@ -1277,7 +1277,7 @@ dependencies = [
 
 [[package]]
 name = "devwerft-mobile"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "devwerft-link",
  "serde",
