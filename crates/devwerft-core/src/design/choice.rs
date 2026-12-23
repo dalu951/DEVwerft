@@ -14,6 +14,10 @@ macro_rules! options {
         #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
         #[serde(rename_all = "kebab-case")]
         pub enum $name { #[default] $first, $($other),* }
+
+        impl $name {
+            const ALL: &[Self] = &[Self::$first, $(Self::$other),*];
+        }
     };
 }
 
@@ -125,6 +129,31 @@ impl Default for DesignChoice {
             overrides: Overrides::default(),
         }
     }
+}
+
+/// Aufbau der Datei in einer Zeile, für Fehlermeldungen und Aufträge. Agenten
+/// raten sonst, welche Werte es gibt.
+pub(super) fn allowed_values() -> String {
+    fn list<T: Serialize>(all: &[T]) -> String {
+        all.iter()
+            .filter_map(|v| serde_json::to_string(v).ok())
+            .collect::<Vec<_>>()
+            .join("|")
+    }
+    let font = list(Font::ALL);
+    format!(
+        "schema: 1; style: \"…\"; primary: \"#rrggbb\"; tint: {}; font: {font}; \
+         headingFont: {font}; textSize: {}; radius: 0-{MAX_RADIUS}; density: {}; shadow: {}; \
+         motion: {}; mode: {}; width: {}; highContrast: true|false; \
+         overrides: {{\"all\"|\"light\"|\"dark\": {{\"name\": \"…\"}}}}",
+        list(Tint::ALL),
+        list(TextSize::ALL),
+        list(Density::ALL),
+        list(Shadow::ALL),
+        list(Motion::ALL),
+        list(Mode::ALL),
+        list(Width::ALL),
+    )
 }
 
 impl DesignChoice {
