@@ -151,6 +151,7 @@ mod windows {
             resume: None,
             ask: false,
             steerable: false,
+            attachments: Default::default(),
         })
         .unwrap();
         SessionProcess::start_command(&command, |_| {})
