@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
+## [0.1.2] – in Vorbereitung
+
+### Neue Funktionen
+
+- **Produkte mit Datenbank und Anmeldung:** Zwei neue Vorlagen, „Web-App mit Daten“ und „Web-App mit Anmeldung“, laufen ohne Internet und ohne Konto bei einem Anbieter. „Mein Produkt“ wählt sie, wenn deine Idee sie braucht. DEVwerft startet das Produkt selbst und probiert mit zwei Testkonten aus, ob jeder nur seine eigenen Einträge sieht. Mit Anmeldung bekommst du ein fertiges Paket für deinen eigenen Server.
+
 ## [0.1.1] – 23.12.2026
 
 Mehr Schutz, bevor etwas schiefgeht, und viele Korrekturen aus den ersten Durchläufen mit echten Modellen. Agenten starten jetzt auch unter Windows zuverlässig.
@@ -10,7 +16,6 @@ Mehr Schutz, bevor etwas schiefgeht, und viele Korrekturen aus den ersten Durchl
 
 ### Neue Funktionen
 
-- **Produkte mit Datenbank und Anmeldung:** Zwei neue Vorlagen, „Web-App mit Daten“ und „Web-App mit Anmeldung“, laufen ohne Internet und ohne Konto bei einem Anbieter. „Mein Produkt“ wählt sie, wenn deine Idee sie braucht. DEVwerft startet das Produkt selbst und probiert mit zwei Testkonten aus, ob jeder nur seine eigenen Einträge sieht. Mit Anmeldung bekommst du ein fertiges Paket für deinen eigenen Server.
 - **Eigene Modelle prüfen:** DEVwerft stellt fest, wie viel Text ein eigenes Modell wirklich liest, ob es Werkzeuge richtig aufruft und wie schnell es ist, und nennt bei Problemen die passende Einstellung. Kontext und Zeitlimit bekommt danach jeder Agent passend zum Modell.
 - **Fremdenblick vor dem Veröffentlichen:** DEVwerft sieht nach, ob Unbekannte oder andere angemeldete Nutzer an die Daten deines Produkts kommen, erklärt Funde in Alltagssprache und lässt sie auf Wunsch reparieren. Offenes geht nur mit deiner ausdrücklichen Bestätigung online
 - **Alle Repositories, Pull Requests und Issues:** Unter „Dienste“ fehlt nichts mehr, auch nicht hinter den ersten 50 Einträgen. Pull Requests und Issues lassen sich durchsuchen. Begrenzt ein Dienst die Anfragen, sagt DEVwerft, ab wann es weitergeht.
