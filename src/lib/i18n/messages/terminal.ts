@@ -33,6 +33,11 @@ export default defineMessages({
     "terminal.status.done": "fertig",
     "terminal.status.exited": "beendet",
     "terminal.status.exitedCode": "beendet (Code {code})",
+    "terminal.restore.title": "Beim letzten Mal offen",
+    "terminal.restore.hint": "Nichts startet von selbst. Wähle, was wieder laufen soll.",
+    "terminal.restore.all": "Alle wieder öffnen",
+    "terminal.restore.one": "Öffnen",
+    "terminal.restore.dismiss": "Verwerfen",
   },
   en: {
     "terminal.title": "Terminal",
@@ -65,5 +70,10 @@ export default defineMessages({
     "terminal.status.done": "done",
     "terminal.status.exited": "exited",
     "terminal.status.exitedCode": "exited (code {code})",
+    "terminal.restore.title": "Open last time",
+    "terminal.restore.hint": "Nothing starts on its own. Pick what should run again.",
+    "terminal.restore.all": "Reopen all",
+    "terminal.restore.one": "Open",
+    "terminal.restore.dismiss": "Dismiss",
   },
 });

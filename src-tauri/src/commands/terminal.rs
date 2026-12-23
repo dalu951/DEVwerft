@@ -11,8 +11,8 @@ use devwerft_core::terminal::{
     PortWatcher, Script, Scrollback, Spawn, Terminal, Utf8Decoder, detect, find, is_local_url,
 };
 use serde::Serialize;
-use tauri::State;
 use tauri::ipc::Channel;
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 /// So viel Ausgabe bleibt je Terminal für das Wiederanhängen erhalten.
@@ -84,6 +84,9 @@ pub struct Terminals {
     next: AtomicU64,
     open: Mutex<BTreeMap<u64, Entry>>,
     lifecycle: Mutex<Lifecycle>,
+    /// Terminals aus der letzten Sitzung, die noch nicht wieder geöffnet oder
+    /// verworfen wurden. `None`, solange die Datei noch nicht gelesen ist.
+    restorable: Mutex<Option<Vec<SavedTerminal>>>,
 }
 
 impl Terminals {
@@ -134,6 +137,7 @@ pub fn terminal_list(
 /// Öffnet eine Shell oder startet eine erkannte Aufgabe.
 #[tauri::command]
 pub fn terminal_open(
+    app: AppHandle,
     repo: PathBuf,
     script: Option<String>,
     cols: u16,
@@ -229,6 +233,7 @@ pub fn terminal_open(
         .lock()
         .map_err(|e| e.to_string())?
         .insert(id, entry);
+    persist(&app, &terminals);
     Ok(info)
 }
 
@@ -325,7 +330,11 @@ pub async fn terminal_stop(id: u64, terminals: State<'_, Terminals>) -> Result<(
 
 /// Schließt ein Terminal und beendet seinen Prozess.
 #[tauri::command]
-pub async fn terminal_close(id: u64, terminals: State<'_, Terminals>) -> Result<(), String> {
+pub async fn terminal_close(
+    app: AppHandle,
+    id: u64,
+    terminals: State<'_, Terminals>,
+) -> Result<(), String> {
     let entry = {
         let mut open = terminals.open.lock().map_err(|e| e.to_string())?;
         let entry = open.remove(&id);
@@ -338,6 +347,7 @@ pub async fn terminal_close(id: u64, terminals: State<'_, Terminals>) -> Result<
         entry
     };
     if let Some(entry) = entry {
+        persist(&app, &terminals);
         super::blocking(move || {
             drop(entry);
             Ok::<_, String>(())
@@ -369,7 +379,6 @@ pub struct SavedTerminal {
     pub dev_server: bool,
 }
 
-#[allow(dead_code)]
 pub fn save_terminal_metadata(
     file: &std::path::Path,
     entries: &[SavedTerminal],
@@ -378,13 +387,102 @@ pub fn save_terminal_metadata(
     devwerft_core::storage::write_atomic(file, text.as_bytes()).map_err(|e| e.to_string())
 }
 
-#[allow(dead_code)]
 pub fn load_terminal_metadata(file: &std::path::Path) -> Result<Vec<SavedTerminal>, String> {
     match std::fs::read_to_string(file) {
         Ok(text) => serde_json::from_str(&text).map_err(|e| format!("Terminal-Liste defekt: {e}")),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(e) => Err(e.to_string()),
     }
+}
+
+fn metadata_file(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| dir.join("terminals.json"))
+        .map_err(|e| e.to_string())
+}
+
+/// Noch offene Terminals der letzten Sitzung, beim ersten Zugriff gelesen.
+fn with_restorable<T>(
+    app: &AppHandle,
+    terminals: &Terminals,
+    f: impl FnOnce(&mut Vec<SavedTerminal>) -> T,
+) -> Result<T, String> {
+    let mut slot = terminals.restorable.lock().map_err(|e| e.to_string())?;
+    if slot.is_none() {
+        // Eine defekte Datei soll das Terminal nicht blockieren.
+        *slot = Some(load_terminal_metadata(&metadata_file(app)?).unwrap_or_default());
+    }
+    Ok(f(slot.as_mut().expect("eben gesetzt")))
+}
+
+/// Was jetzt offen ist, plus was aus der letzten Sitzung noch ansteht.
+fn snapshot(open: &BTreeMap<u64, Entry>, pending: &[SavedTerminal]) -> Vec<SavedTerminal> {
+    let mut list = pending.to_vec();
+    list.extend(open.values().map(|e| SavedTerminal {
+        repo: e.project.to_string_lossy().into_owned(),
+        title: e.title.clone(),
+        script: e.script.as_ref().map(|s| s.id.clone()),
+        command: e.script.as_ref().map(|s| s.command.clone()),
+        dev_server: e.script.as_ref().is_some_and(|s| s.dev_server),
+    }));
+    list
+}
+
+/// Merkt sich die offenen Terminals für den nächsten Start. Nur Art und
+/// Befehl, keine Ausgabe: die kann Geheimnisse enthalten.
+fn persist(app: &AppHandle, terminals: &Terminals) {
+    let Ok(pending) = with_restorable(app, terminals, |p| p.clone()) else {
+        return;
+    };
+    let Ok(open) = terminals.open.lock() else {
+        return;
+    };
+    let list = snapshot(&open, &pending);
+    drop(open);
+    if let Ok(file) = metadata_file(app) {
+        let _ = save_terminal_metadata(&file, &list);
+    }
+}
+
+/// Terminals dieses Projekts aus der letzten Sitzung, die man wieder öffnen kann.
+#[tauri::command]
+pub fn terminal_restorable(
+    app: AppHandle,
+    repo: PathBuf,
+    terminals: State<'_, Terminals>,
+) -> Result<Vec<SavedTerminal>, String> {
+    let repo = repo.to_string_lossy().into_owned();
+    with_restorable(&app, &terminals, |pending| {
+        pending.iter().filter(|t| t.repo == repo).cloned().collect()
+    })
+}
+
+/// Nimmt Einträge der letzten Sitzung aus der Liste: einen (`index` in der
+/// Liste von `terminal_restorable`) oder alle des Projekts.
+#[tauri::command]
+pub fn terminal_forget_restorable(
+    app: AppHandle,
+    repo: PathBuf,
+    index: Option<usize>,
+    terminals: State<'_, Terminals>,
+) -> Result<(), String> {
+    let repo = repo.to_string_lossy().into_owned();
+    with_restorable(&app, &terminals, |pending| forget(pending, &repo, index))?;
+    persist(&app, &terminals);
+    Ok(())
+}
+
+fn forget(pending: &mut Vec<SavedTerminal>, repo: &str, index: Option<usize>) {
+    let mut seen = 0;
+    pending.retain(|t| {
+        if t.repo != repo {
+            return true;
+        }
+        let keep = index.is_some_and(|i| i != seen);
+        seen += 1;
+        keep
+    });
 }
 
 #[cfg(test)]
@@ -407,5 +505,42 @@ mod tests {
         save_terminal_metadata(&file, &saved).unwrap();
         assert_eq!(load_terminal_metadata(&file).unwrap(), saved);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn saved(repo: &str, title: &str) -> SavedTerminal {
+        SavedTerminal {
+            repo: repo.into(),
+            title: title.into(),
+            script: None,
+            command: None,
+            dev_server: false,
+        }
+    }
+
+    #[test]
+    fn vergessen_trifft_nur_das_projekt_und_den_eintrag() {
+        let all = vec![
+            saved("/a", "1"),
+            saved("/b", "x"),
+            saved("/a", "2"),
+            saved("/a", "3"),
+        ];
+        let mut one = all.clone();
+        forget(&mut one, "/a", Some(1));
+        let titles: Vec<_> = one.iter().map(|t| t.title.as_str()).collect();
+        assert_eq!(titles, ["1", "x", "3"]);
+        let mut every = all.clone();
+        forget(&mut every, "/a", None);
+        assert_eq!(every, vec![saved("/b", "x")]);
+        let mut none = all.clone();
+        forget(&mut none, "/a", Some(9));
+        assert_eq!(none, all);
+    }
+
+    #[test]
+    fn schnappschuss_behaelt_ausstehende_vor_den_offenen() {
+        let pending = vec![saved("/a", "alt")];
+        let list = snapshot(&BTreeMap::new(), &pending);
+        assert_eq!(list, pending);
     }
 }
