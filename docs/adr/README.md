@@ -64,4 +64,5 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0045 | [Commits nach den Regeln des Repositorys](0045-commits-nach-den-regeln-des-repositorys.md) |
 | 0046 | [Fremde Texte als Daten behandeln](0046-fremde-texte-als-daten.md) |
 | 0047 | [Sperrdateien aller Paketmanager lesen, Ungeprüftes nennen](0047-sperrdateien-aller-paketmanager.md) |
+| 0048 | [OpenCode 1 und 2 sicher anbinden](0048-opencode-1-und-2-sicher-anbinden.md) |
 | 0050 | [Zeitlimit und Anhalten für jeden Lauf](0050-zeitlimit-und-anhalten.md) |

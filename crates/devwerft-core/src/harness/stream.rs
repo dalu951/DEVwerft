@@ -489,6 +489,14 @@ impl StreamParser {
                     output: u64_at(t, "/output") + u64_at(t, "/reasoning"),
                 }));
             }
+            // Version 2 versucht es minutenlang erneut; einmal melden reicht.
+            Some("retry") if u64_at(value, "/attempt") <= 2 => {
+                if let Some(message) = value.pointer("/error/message").and_then(Value::as_str) {
+                    events.push(SessionEvent::Notice {
+                        message: shorten(message, 300),
+                    });
+                }
+            }
             Some("error") => {
                 let message = value
                     .pointer("/error/data/message")

@@ -347,3 +347,31 @@ fn abbruch_erreicht_auch_abgesetzte_prozesse() {
         fs::remove_file(project.join("beat")).unwrap();
     }
 }
+
+#[test]
+fn zugang_zum_dienst_von_opencode_ist_verborgen() {
+    let world = world();
+    let file = world.home.join(".local/state/opencode/service.json");
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(&file, "GEHEIM").unwrap();
+    let args = [file.display().to_string()];
+    for level in levels().into_iter().filter(|l| runs(&world, *l)) {
+        let out = world
+            .sandbox
+            .command(
+                &Job {
+                    program: "cat",
+                    args: &args,
+                    workdir: &world.home.join("proj"),
+                    harness: Some(HarnessKind::OpenCode),
+                    read_only: false,
+                    reads: &[],
+                },
+                level,
+            )
+            .unwrap()
+            .output()
+            .unwrap();
+        assert!(!String::from_utf8_lossy(&out.stdout).contains("GEHEIM"));
+    }
+}

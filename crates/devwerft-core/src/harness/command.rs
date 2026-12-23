@@ -4,8 +4,9 @@
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 
+use super::opencode;
 use super::stream::StreamFormat;
 use crate::models::HarnessEnv;
 
@@ -239,7 +240,7 @@ pub fn build_command_with(
         HarnessKind::Claude | HarnessKind::Qwen => claude_like_args(req, task, backend, live),
         HarnessKind::Codex => codex_args(req, task, backend),
         HarnessKind::Kimi => kimi_args(req, task, backend, &mut env),
-        HarnessKind::OpenCode => opencode_args(req, task, backend, &mut env),
+        HarnessKind::OpenCode => opencode::args(req, task, backend, &mut env),
         HarnessKind::Gemini => gemini_args(req, task, backend, &mut env),
     };
 
@@ -388,48 +389,6 @@ fn kimi_args(
     args
 }
 
-/// OpenCode: `opencode run --format json … -- <aufgabe>`. Freigaben und ein
-/// eigenes Modell-Backend gehen als Konfiguration über
-/// `OPENCODE_CONFIG_CONTENT` mit; sie gelten nur für diesen Lauf.
-fn opencode_args(
-    req: &SessionRequest,
-    task: &str,
-    backend: &HarnessEnv,
-    env: &mut HarnessEnv,
-) -> Vec<String> {
-    let mut args: Vec<String> = vec!["run".into(), "--format".into(), "json".into()];
-    let permission = match req.autonomy {
-        Autonomy::ReadOnly => {
-            args.extend(["--agent".into(), "plan".into()]);
-            Some(json!({ "edit": "deny", "bash": "deny" }))
-        }
-        Autonomy::Careful => Some(json!({ "edit": "allow", "bash": "deny" })),
-        Autonomy::Autonomous => {
-            args.push("--auto".into());
-            None
-        }
-    };
-    let mut config = backend
-        .get(OPENCODE_CONFIG)
-        .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
-        .filter(Value::is_object)
-        .unwrap_or_else(|| json!({}));
-    config["share"] = json!("disabled");
-    config["autoupdate"] = json!(false);
-    if let Some(permission) = permission {
-        config["permission"] = permission;
-    }
-    env.set.retain(|(k, _)| k != OPENCODE_CONFIG);
-    env.put(OPENCODE_CONFIG, &config.to_string());
-    env.put("OPENCODE_DISABLE_AUTOUPDATE", "1");
-    args.extend(backend.args.iter().cloned());
-    if let Some(id) = &req.resume {
-        args.extend(["--session".into(), id.clone()]);
-    }
-    args.extend(["--".into(), with_workflow(task, req.resume.is_some())]);
-    args
-}
-
 /// Gemini CLI: `--prompt=` hält die Aufgabe in einem Argument, auch wenn sie
 /// mit `--` beginnt. `--skip-trust` vertraut dem gewählten Projektordner nur
 /// für diesen Lauf.
@@ -460,12 +419,9 @@ fn gemini_args(
     args
 }
 
-/// Umgebungsvariable für die Laufzeit-Konfiguration von OpenCode.
-pub const OPENCODE_CONFIG: &str = "OPENCODE_CONFIG_CONTENT";
-
 /// Harnesses ohne eigene Systemanweisung bekommen die Arbeitsweise vor die
 /// erste Aufgabe einer Sitzung. Beim Fortsetzen kennt der Agent sie schon.
-fn with_workflow(task: &str, resumed: bool) -> String {
+pub(super) fn with_workflow(task: &str, resumed: bool) -> String {
     if resumed {
         task.to_string()
     } else {
