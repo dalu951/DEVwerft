@@ -16,14 +16,16 @@ use super::picture::{self, ProductPicture, language_name, parse_picture};
 use super::runner::ReadyChecker;
 use super::trouble::{Trouble, classify};
 use crate::care::{
-    DepsError, DirRunner, LockedPackage, Vulnerability, commit_updates, detect_projects,
-    find_secrets, git_command, scan_packages, scan_secrets,
+    Cooldown, DepsError, DirRunner, Inspector, LockedPackage, PackageGate, Vulnerability,
+    commit_updates, detect_projects, find_secrets, git_command, scan_packages, scan_secrets,
 };
 use crate::ciwatch::{FailedCheck, FixTarget, Repair, RepairEvent};
 use crate::design;
 use crate::flow::{
-    Agent, AgentStep, Checker, Flow, FlowEvent, FlowLimits, GitWorkspace, Phase, RoadmapTask,
+    Agent, AgentStep, CheckResult, Checker, Flow, FlowEvent, FlowLimits, GitWorkspace, Phase,
+    RoadmapTask,
 };
+use crate::forge::HttpClient;
 use crate::git::{GitError, Repo};
 use crate::harness::Autonomy;
 use crate::research::{
@@ -49,7 +51,10 @@ const QUALITY: &str = "\
 Rules for this product:
 - The user cannot program. Decide technical details yourself and never leave open questions.
 - Security: validate every input, escape every output, no secrets in the code, no telemetry, \
-only the data that is really needed.
+only the data that is really needed. If several people share a database, nobody may read or \
+change foreign entries: switch on row level security for every table, tie each policy to the owner \
+of the row, keep all of it as SQL files in the repository (`supabase/migrations/` for Supabase), \
+and let every server route check the login itself.
 - Stability: handle errors with a message the user understands, never lose user data.
 - Efficiency: few dependencies, small files, no needless work.
 - Accessibility and design: keyboard operable, readable contrast, works on phone and desktop. \
@@ -91,16 +96,25 @@ pub struct Supplies<'a> {
     pub knowledge: Option<&'a dyn Knowledge>,
     /// Sucht bekannte Schwachstellen. Ohne Netz ein Fehler, dann entfällt sie.
     pub vulnerabilities: &'a FindVulnerabilities<'a>,
+    /// Prüft neue Pakete, bevor ihr Code läuft (ADR-0052).
+    pub packages: PackageRules<'a>,
     /// Fehler, wenn das Budget aufgebraucht ist.
     pub budget: &'a dyn Fn() -> Result<(), String>,
     pub today: &'a dyn Fn() -> NaiveDate,
     pub cancel: &'a Arc<AtomicBool>,
 }
 
+/// Womit neue Pakete geprüft werden.
+#[derive(Clone, Copy)]
+pub struct PackageRules<'a> {
+    pub http: &'a (dyn HttpClient + Sync),
+    pub cooldown: Cooldown,
+}
+
 pub struct Workshop<'a, R: DirRunner + Clone> {
     root: PathBuf,
     runner: R,
-    checker: ReadyChecker<R>,
+    checker: ReadyChecker<'a, R>,
     supplies: Supplies<'a>,
     emit: &'a mut dyn FnMut(CrewEvent),
 }
@@ -354,7 +368,11 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
     ) -> Self {
         Self {
             root: root.to_path_buf(),
-            checker: ReadyChecker::new(root, runner.clone()),
+            checker: ReadyChecker::new(root, runner.clone()).guarded(Some(PackageGate::new(
+                root,
+                supplies.packages.http,
+                supplies.packages.cooldown,
+            ))),
             runner,
             supplies,
             emit,
@@ -593,6 +611,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             goal.push_str(&format!("\n\n<hint>\n{hint}\n</hint>"));
         }
         (self.emit)(CrewEvent::Task { task: task.clone() });
+        self.checker.begin();
         let mut agent = (self.supplies.agent)(Autonomy::Careful);
         let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
         let emit = &mut *self.emit;
@@ -645,7 +664,14 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
 
     fn inspect(&mut self) -> Result<Inspection, Trouble> {
         let mut problems = Vec::new();
-        for check in self.checker.checks() {
+        let gate = self.checker.gate()?.filter(CheckResult::failed);
+        let checks = if gate.is_none() {
+            self.checker.checks()
+        } else {
+            Vec::new()
+        };
+        problems.extend(gate.map(|g| Problem::blocking(g.name, g.output)));
+        for check in checks {
             self.stopped()?;
             let result = self.checker.run(&check);
             if result.failed() {
@@ -710,6 +736,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
     }
 
     fn repair(&mut self, journey: &Journey, problems: &[FailedCheck]) -> Result<Built, Trouble> {
+        self.checker.begin();
         let mut agent = (self.supplies.agent)(Autonomy::Careful);
         let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
         let emit = &mut *self.emit;
@@ -779,11 +806,14 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         if !projects.iter().any(|p| p.ecosystem.local_support()) {
             return Ok(None);
         }
+        let PackageRules { http, cooldown } = self.supplies.packages;
+        let inspector =
+            Inspector::new(http, cooldown, chrono::Utc::now()).with_registries_of(&self.root);
         let repo = self.repo()?;
         let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
         let (branch, _) = crate::flow::Workspace::start_branch(&mut workspace, CARE_BRANCH)?;
-        let result = match commit_updates(&repo, &projects, &[], &self.runner) {
-            Err(DepsError::NothingToUpdate) => Ok(None),
+        let result = match commit_updates(&repo, &projects, &[], &self.runner, &inspector) {
+            Err(DepsError::NothingToUpdate | DepsError::Waiting(_)) => Ok(None),
             Err(err) => Err(self.trouble(&err.to_string())),
             Ok(_) => {
                 let broken: Vec<String> = self

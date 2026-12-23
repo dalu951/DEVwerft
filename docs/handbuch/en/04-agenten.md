@@ -58,7 +58,7 @@ Several agents work on different tasks at the same time. Each gets its own copy 
 ## History, usage and budget
 
 - Sessions and runs keep going when you switch to another area. You find everything under “Recent sessions” and “Recent runs”.
-- Under **Models**, section “Usage”, you see cost and tokens by model, project and day. Only some agents report cost. These are the agent's estimates, not a bill. With a subscription they only show how much of your allowance you use.
+- Under **Models**, section “Usage”, you see cost and tokens by model, project and day. Only some agents report cost. These are the agent's estimates, not a bill. With a subscription they only show how much of your allowance you use. For your own models you only see tokens.
 - With “Edit budget” you set a monthly budget there, for all projects and for the open one, in dollars, in tokens or both. With a subscription or your own models, the token limit fits better.
 - Once a budget is used up, no agent starts by itself: no CI repair, no pull request review, no idea search and no further step in “My product”. A run in progress stops before its next step. Its changes so far stay on its branch.
 - When you start an agent yourself, DEVwerft asks first. “Start anyway” only covers that one task. It is not available from the phone.

@@ -1,6 +1,9 @@
 //! Commits halten sich an die Regeln des Repositorys: Hooks, Signaturpflicht,
 //! Git LFS und Submodule (ADR-0045).
 
+#[path = "common/registry.rs"]
+mod registry;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -8,8 +11,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use devwerft_core::care::DirRunner;
 use devwerft_core::care::autopilot::{PROPOSAL_PREFIX, prepare_update_proposal};
+use devwerft_core::care::{Cooldown, DirRunner, Inspector};
 use devwerft_core::ecc::{CommandOutput, RunError};
 use devwerft_core::flow::{FlowError, GitWorkspace, Workspace};
 use devwerft_core::git::{
@@ -597,8 +600,17 @@ fn autopilot_haelt_sich_an_die_regeln() {
     git(&work, &["add", "."]);
     git(&work, &["commit", "-qm", "cargo"]);
     let branch = format!("{PROPOSAL_PREFIX}1");
-    let run =
-        || prepare_update_proposal(&work, "main", &branch, &tmp.path().join("wt"), &FakeCargo);
+    let verzeichnis = registry::Registry::default();
+    let run = || {
+        prepare_update_proposal(
+            &work,
+            "main",
+            &branch,
+            &tmp.path().join("wt"),
+            &FakeCargo,
+            &Inspector::new(&verzeichnis, Cooldown::default(), registry::now()),
+        )
+    };
 
     hook(&work, "pre-commit", "echo 'nicht so'; exit 1");
     let err = run().unwrap_err();

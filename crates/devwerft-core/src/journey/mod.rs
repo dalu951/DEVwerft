@@ -34,6 +34,6 @@ pub use runner::{PatientRunner, ReadyChecker};
 pub use store::{JourneyStore, StoreError};
 pub use trouble::{Trouble, classify};
 pub use workshop::{
-    Built, CrewEvent, Supplies, Workshop, available_tools, drop_task, prepare, restore_savepoint,
-    unpark,
+    Built, CrewEvent, PackageRules, Supplies, Workshop, available_tools, drop_task, prepare,
+    restore_savepoint, unpark,
 };

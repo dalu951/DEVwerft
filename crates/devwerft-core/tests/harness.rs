@@ -368,6 +368,42 @@ fn modell_backend_kommt_als_umgebung_an_und_alte_variablen_fallen_weg() {
     assert_eq!(summary, "qwen3-coder|");
 }
 
+#[cfg(unix)]
+#[test]
+fn eigenes_modell_meldet_keine_erfundenen_kosten() {
+    use devwerft_core::models::HarnessEnv;
+
+    let script = r#"printf '{"type":"result","subtype":"success","is_error":false,"result":"ok","session_id":"e","total_cost_usd":0.18}\n'"#;
+    for (address, expected) in [
+        ("http://192.168.1.20:8096", None),
+        ("https://api.anthropic.com", Some(0.18)),
+    ] {
+        let env = HarnessEnv {
+            set: vec![("ANTHROPIC_BASE_URL".into(), address.into())],
+            ..HarnessEnv::default()
+        };
+        let (tx, rx) = mpsc::channel();
+        let process = SessionProcess::start_with_env(
+            "sh",
+            &["-c".into(), script.into()],
+            &std::env::temp_dir(),
+            &env,
+            move |event| {
+                let _ = tx.send(event);
+            },
+        )
+        .unwrap();
+        let cost = std::iter::from_fn(|| rx.recv_timeout(Duration::from_secs(10)).ok())
+            .find_map(|e| match e {
+                SessionEvent::Finished { cost_usd, .. } => Some(cost_usd),
+                _ => None,
+            })
+            .unwrap();
+        process.wait();
+        assert_eq!(cost, expected, "{address}");
+    }
+}
+
 #[test]
 fn nur_lesen_nutzt_den_standardmodus_ohne_rueckfragen() {
     let claude = build_command(&request(HarnessKind::Claude, Autonomy::ReadOnly)).unwrap();

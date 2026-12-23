@@ -50,6 +50,15 @@ impl HarnessEnv {
             .map(|(_, v)| v.as_str())
     }
 
+    /// Schätzt der Agent die Kosten mit falschen Preisen? Claude Code rechnet
+    /// bei fremden Modellen mit Claude-Preisen, auch wenn sie nichts kosten.
+    pub fn guesses_cost(&self) -> bool {
+        self.get("ANTHROPIC_BASE_URL").is_some_and(|url| {
+            crate::url::url_host_strict(url)
+                .is_none_or(|host| host != "anthropic.com" && !host.ends_with(".anthropic.com"))
+        })
+    }
+
     /// Setzt `name`; ein vorhandener Wert wird ersetzt.
     pub fn put(&mut self, name: &str, value: &str) {
         self.set.retain(|(k, _)| k != name);
@@ -213,6 +222,23 @@ mod tests {
             Some("1")
         );
         assert!(env.remove.contains(&"ANTHROPIC_API_KEY".to_string()));
+    }
+
+    #[test]
+    fn claude_preise_gelten_nur_bei_anthropic() {
+        let mut own = profile(ApiKind::Anthropic);
+        assert!(
+            harness_env(HarnessKind::Claude, &own, "k")
+                .unwrap()
+                .guesses_cost()
+        );
+        own.base_url = "https://api.anthropic.com".into();
+        assert!(
+            !harness_env(HarnessKind::Claude, &own, "k")
+                .unwrap()
+                .guesses_cost()
+        );
+        assert!(!HarnessEnv::default().guesses_cost());
     }
 
     #[test]

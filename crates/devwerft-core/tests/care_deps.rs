@@ -1,16 +1,20 @@
 //! Verhaltenstests für Abhängigkeiten: Erkennung, Prüfung und Aktualisierung
 //! mit einem nachgebauten Paketwerkzeug.
 
+#[path = "common/registry.rs"]
+mod registry;
+
 use std::cell::RefCell;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use devwerft_core::care::{
-    DepsError, DirRunner, Ecosystem, Project, UpdateKind, check_outdated, detect_projects,
-    update_all,
+    Cooldown, DepsError, DirRunner, Ecosystem, Inspector, Project, UpdateKind, check_outdated,
+    detect_projects, update_all,
 };
 use devwerft_core::ecc::{CommandOutput, RunError};
 use devwerft_core::git::Repo;
+use registry::{Registry, now};
 use tempfile::TempDir;
 
 #[path = "common/lines.rs"]
@@ -30,6 +34,18 @@ impl<F: Fn(&Path, &str, &[&str]) -> Result<CommandOutput, RunError>> DirRunner f
             .push((dir.to_path_buf(), format!("{program} {}", args.join(" "))));
         (self.action)(dir, program, args)
     }
+}
+
+const OLD: i64 = 10_000;
+
+fn registry() -> Registry {
+    Registry::default()
+        .package("crates.io", "serde", &[("1.0.1", OLD), ("1.0.2", OLD)])
+        .package("npm", "vite", &[("8.0.1", OLD), ("8.0.2", OLD)])
+}
+
+fn inspector(registry: &Registry) -> Inspector<'_> {
+    Inspector::new(registry, Cooldown::default(), now())
 }
 
 fn ok(stdout: &str, stderr: &str) -> Result<CommandOutput, RunError> {
@@ -109,7 +125,7 @@ fn pruefung_nutzt_das_werkzeug_im_projektordner() {
         ecosystem: Ecosystem::Cargo,
         dir: "app".into(),
     };
-    let list = check_outdated(dir.path(), &project, &tool).unwrap();
+    let list = check_outdated(dir.path(), &project, &tool, &inspector(&registry())).unwrap();
 
     assert_eq!(list.len(), 2);
     assert_eq!(list[0].kind, UpdateKind::Compatible);
@@ -129,7 +145,7 @@ fn fehlendes_werkzeug_wird_verstaendlich_gemeldet() {
         ecosystem: Ecosystem::Go,
         dir: String::new(),
     };
-    let err = check_outdated(dir.path(), &project, &tool).unwrap_err();
+    let err = check_outdated(dir.path(), &project, &tool, &inspector(&registry())).unwrap_err();
     assert!(matches!(err, DepsError::ToolMissing(t) if t == "go"));
 }
 
@@ -151,7 +167,7 @@ fn npm_outdated_mit_status_eins_ist_kein_fehler() {
         ecosystem: Ecosystem::Npm,
         dir: String::new(),
     };
-    let list = check_outdated(dir.path(), &project, &tool).unwrap();
+    let list = check_outdated(dir.path(), &project, &tool, &inspector(&registry())).unwrap();
     assert_eq!(list[0].target, "8.0.2");
 }
 
@@ -167,7 +183,14 @@ fn aktualisierung_landet_als_commit_auf_eigenem_branch() {
     };
     let projects = detect_projects(dir.path());
 
-    let outcome = update_all(&repo, &projects, "pflege/abhaengigkeiten", &tool).unwrap();
+    let outcome = update_all(
+        &repo,
+        &projects,
+        "pflege/abhaengigkeiten",
+        &tool,
+        &inspector(&registry()),
+    )
+    .unwrap();
 
     assert_eq!(outcome.files, vec!["Cargo.lock".to_string()]);
     assert_eq!(
@@ -185,7 +208,14 @@ fn ohne_aenderungen_wird_alles_zurueckgenommen() {
         action: |_: &Path, _: &str, _: &[&str]| ok("", ""),
         calls: RefCell::default(),
     };
-    let err = update_all(&repo, &detect_projects(dir.path()), "pflege/x", &tool).unwrap_err();
+    let err = update_all(
+        &repo,
+        &detect_projects(dir.path()),
+        "pflege/x",
+        &tool,
+        &inspector(&registry()),
+    )
+    .unwrap_err();
 
     assert!(matches!(err, DepsError::NothingToUpdate));
     assert_eq!(repo.info().unwrap().head_branch.as_deref(), Some("main"));
@@ -213,7 +243,14 @@ fn fehler_des_werkzeugs_stellt_den_alten_stand_her() {
         },
         calls: RefCell::default(),
     };
-    let err = update_all(&repo, &detect_projects(dir.path()), "pflege/y", &tool).unwrap_err();
+    let err = update_all(
+        &repo,
+        &detect_projects(dir.path()),
+        "pflege/y",
+        &tool,
+        &inspector(&registry()),
+    )
+    .unwrap_err();
 
     assert!(matches!(err, DepsError::Tool { message, .. } if message.contains("failed to select")));
     assert_eq!(repo.info().unwrap().head_branch.as_deref(), Some("main"));
@@ -230,7 +267,14 @@ fn ungesicherte_aenderungen_verhindern_die_aktualisierung() {
         action: |_: &Path, _: &str, _: &[&str]| ok("", ""),
         calls: RefCell::default(),
     };
-    let err = update_all(&repo, &detect_projects(dir.path()), "pflege/z", &tool).unwrap_err();
+    let err = update_all(
+        &repo,
+        &detect_projects(dir.path()),
+        "pflege/z",
+        &tool,
+        &inspector(&registry()),
+    )
+    .unwrap_err();
     assert!(matches!(err, DepsError::DirtyWorktree));
     assert!(tool.calls.borrow().is_empty());
 }

@@ -47,6 +47,14 @@ Schreibt die App selbst Agenten-Einstellungen ins Projekt, weil der Mensch es ge
 hat, geschieht das in `trust::keep`. Sonst hält der nächste Start an und fragt nach
 ([ADR-0051](adr/0051-vertrauenspruefung-fuer-projekte.md)).
 
+### Neue Pakete
+
+Bevor Code aus frisch hinzugefügten Paketen läuft, prüft `care::PackageGate` sie. Ein neuer Weg,
+der nach einem Agenten Tests oder Builds startet, legt die Schranke vor der Arbeit des Agenten an
+und ruft sie vor der ersten Prüfung auf. Aktualisierungen laufen nur über `care::commit_updates`
+oder `update_all`, nie direkt über das Paketwerkzeug
+([ADR-0052](adr/0052-neue-pakete-pruefen-und-wartefrist.md)).
+
 ### Fremde Texte in Aufträgen
 
 Issues, Pull Requests, Kommentare, CI-Protokolle und Notizen aus dem Netz sind Daten, keine
@@ -60,7 +68,7 @@ Anweisungen. Sie kommen nur über `foreign::clean`, `clean_line` oder `clean_dif
 | Modul | Zuständig für |
 |---|---|
 | `backup` | Sicherung: Stände je Projekt, Wiederherstellung, Spiegel bei weiteren Diensten, Daten der App (ADR-0042) |
-| `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `lockfiles` (Sperrdateien aller Paketmanager, ADR-0047), `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
+| `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `lockfiles` (Sperrdateien aller Paketmanager, ADR-0047), `packages` (neue Pakete prüfen, Wartefrist, ADR-0052), `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
 | `ciwatch` | Rote CI erkennen und vom Agenten reparieren lassen, mit Schutz vor Schleifen |
 | `design` | Aussehen der gebauten Software: Wahl, abgeleitete Variablen, Regeln für Agenten |
 | `ecc` | ECC finden, einrichten, prüfen; Skills verwalten |
@@ -84,6 +92,7 @@ Anweisungen. Sie kommen nur über `foreign::clean`, `clean_line` oder `clean_dif
 | `roadmap` | Roadmap planen, ändern, terminieren, exportieren |
 | `sandbox` | Agenten und ihre Tests abgeschottet starten: Regeln, bubblewrap, Landlock, Seatbelt (ADR-0043). Beendet Läufe samt Kindprozessen (ADR-0050) |
 | `storage` | Atomar schreiben, Dateien sperren, Ausgaben begrenzen |
+| `stranger` | Fremdenblick vor dem Veröffentlichen: Zeilenrechte lesen, als Fremder und zweiter Nutzer nachsehen (ADR-0053) |
 | `terminal` | Pseudo-Terminal, erkannte Projektaufgaben, Dev-Server-Adresse |
 | `trust` | Hooks, MCP-Server, Plugins und Skills eines Projekts finden, freigeben lassen und bis dahin jeden Agentenstart anhalten (ADR-0051) |
 | `url` | Strenge Prüfung von Adressen |
@@ -118,10 +127,11 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `link` | Crate `devwerft-link` | Kopplung und Fernsteuerung vom Handy |
 | `mcp` | `mcp` | |
 | `models` | `models` | |
+| `packages` | `care::packages` | Wartefrist für neue Paketversionen, gemeinsam für alle Projekte |
 | `parallel` | `git::worktree` | Agenten in eigenen Arbeitskopien |
 | `project` | `project::create` | Projekt anlegen, Voraussetzungen |
 | `projects` | `project::registry` | Projektliste, Startseite, laufende Agenten |
-| `publish` | `publish` | Vorbereiten und Übertragen getrennt, Zugänge im Schlüsselbund |
+| `publish` | `publish` | Vorbereiten und Übertragen getrennt, Zugänge im Schlüsselbund; offene Daten brauchen ein eigenes Ja |
 | `research` | `research` | |
 | `review` | `review` | Hintergrund: neue Pull Requests |
 | `roadmap` | `roadmap` | |

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::env::{HarnessEnv, harness_env};
 use super::error::ModelError;
-use super::profile::{ModelProfile, NewProfile};
+use super::profile::{ModelProfile, NewProfile, keyless};
 use crate::forge::SecretStore;
 use crate::harness::HarnessKind;
 
@@ -55,7 +55,10 @@ impl<'a, S: SecretStore> ModelStore<'a, S> {
         let profile = form.validate()?;
         let mut settings = self.load()?;
         let existing = settings.profiles.iter().position(|p| p.id == profile.id);
-        let key = key.map(str::trim).filter(|k| !k.is_empty());
+        let key = key
+            .map(str::trim)
+            .filter(|k| !k.is_empty())
+            .or_else(|| existing.map_or_else(|| keyless(&profile.base_url), |_| None));
         match (key, existing) {
             (Some(key), _) => {
                 if key.chars().any(|c| c.is_control() || c.is_whitespace()) {

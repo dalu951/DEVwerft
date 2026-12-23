@@ -187,6 +187,152 @@ fn composer_json(text: &str) -> Option<Need> {
     })
 }
 
+/// Was ein Manifest beim Namen nennt.
+pub(super) struct Declared {
+    pub family: Family,
+    /// Name und genaue Version, leer ohne feste Angabe.
+    pub packages: BTreeSet<(String, String)>,
+    pub member: Option<String>,
+}
+
+/// Pakete aus einem Manifest, die aus dem öffentlichen Verzeichnis kommen
+/// sollen. Eigene Ordner, Git und Adressen zählen nicht.
+pub(super) fn declared(
+    file: &str,
+    requirements_folder: bool,
+    read: impl FnOnce() -> Option<String>,
+) -> Option<Declared> {
+    let loose = |need: Need| Declared {
+        family: need.family,
+        packages: need
+            .names
+            .into_iter()
+            .map(|name| (name, String::new()))
+            .collect(),
+        member: None,
+    };
+    match file {
+        "package.json" => declared_node(&read()?),
+        "Cargo.toml" => declared_cargo(&read()?),
+        "pyproject.toml" => pyproject(&read()?).map(loose),
+        "composer.json" => composer_json(&read()?).map(loose),
+        "Gemfile" | "gems.rb" => Some(declared_ruby(&read()?)),
+        _ if file.ends_with(".txt")
+            && (requirements_folder || file.starts_with("requirements")) =>
+        {
+            let parsed = super::python::requirements(&read()?);
+            Some(Declared {
+                family: Family::Python,
+                packages: parsed
+                    .unpinned
+                    .into_iter()
+                    .map(|name| (name, String::new()))
+                    .chain(parsed.packages)
+                    .collect(),
+                member: None,
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Die genaue Version einer Angabe wie `1.2.3` oder `=1.2.3`, sonst leer.
+fn exact(range: &str) -> String {
+    let version = range.trim().trim_start_matches('=').trim();
+    let numbers = version.split(['-', '+']).next().unwrap_or_default();
+    let full = numbers.split('.').count() == 3
+        && numbers
+            .split('.')
+            .all(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+    if full { version.into() } else { String::new() }
+}
+
+fn declared_node(text: &str) -> Option<Declared> {
+    let json: serde_json::Value = serde_json::from_str(text).ok()?;
+    let packages = ["dependencies", "devDependencies", "optionalDependencies"]
+        .iter()
+        .filter_map(|key| json[key].as_object())
+        .flatten()
+        .filter_map(|(name, range)| {
+            let range = range.as_str().unwrap_or_default();
+            if let Some(alias) = range.strip_prefix("npm:") {
+                let (real, range) = super::split_spec(alias).unwrap_or((alias, ""));
+                return Some((real.to_string(), exact(range)));
+            }
+            // Ordner, Git, Adressen und `nutzer/projekt` auf GitHub.
+            (!range.contains([':', '/'])).then(|| (name.clone(), exact(range)))
+        })
+        .collect();
+    Some(Declared {
+        family: Family::Node,
+        packages,
+        member: json["name"].as_str().map(Into::into),
+    })
+}
+
+fn declared_cargo(text: &str) -> Option<Declared> {
+    let doc: DocumentMut = text.parse().ok()?;
+    let mut packages = BTreeSet::new();
+    let mut take = |table: &dyn TableLike| {
+        for key in ["dependencies", "dev-dependencies", "build-dependencies"] {
+            for (name, spec) in entries(table.get(key)) {
+                let field = |key: &str| spec.get(key).and_then(Item::as_str);
+                let elsewhere = ["path", "git", "workspace", "registry"]
+                    .iter()
+                    .any(|key| spec.get(key).is_some());
+                if elsewhere {
+                    continue;
+                }
+                let range = spec.as_str().or(field("version")).unwrap_or_default();
+                // Ohne Gleichheitszeichen ist `1.2.3` bei Cargo nur die Untergrenze.
+                let version = if range.trim().starts_with('=') {
+                    exact(range)
+                } else {
+                    String::new()
+                };
+                packages.insert((field("package").unwrap_or(name).to_string(), version));
+            }
+        }
+    };
+    take(doc.as_table());
+    if let Some(workspace) = doc.get("workspace").and_then(Item::as_table_like) {
+        take(workspace);
+    }
+    for (_, target) in entries(doc.get("target")) {
+        if let Some(target) = target.as_table_like() {
+            take(target);
+        }
+    }
+    Some(Declared {
+        family: Family::Cargo,
+        packages,
+        member: None,
+    })
+}
+
+fn declared_ruby(text: &str) -> Declared {
+    let packages = text
+        .lines()
+        .map(str::trim_start)
+        .filter(|line| {
+            !["git:", "github:", "path:", "source:"]
+                .iter()
+                .any(|key| line.contains(key))
+        })
+        .filter_map(|line| {
+            let rest = line.strip_prefix("gem")?.trim_start_matches([' ', '(']);
+            let quote = rest.chars().next().filter(|c| "\"'".contains(*c))?;
+            let name = rest[1..].split(quote).next()?;
+            (!name.is_empty()).then(|| (name.to_string(), String::new()))
+        })
+        .collect();
+    Declared {
+        family: Family::Ruby,
+        packages,
+        member: None,
+    }
+}
+
 fn filled(item: Option<&Item>) -> bool {
     item.and_then(Item::as_table_like)
         .is_some_and(|t| !t.is_empty())
@@ -250,4 +396,61 @@ pub(super) fn unknown_manifest(file: &str, read: impl FnOnce() -> Option<String>
         _ => return false,
     };
     read().is_some_and(|text| text.contains(marker))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names(file: &str, text: &str) -> Vec<(String, String)> {
+        declared(file, false, || Some(text.into()))
+            .unwrap()
+            .packages
+            .into_iter()
+            .collect()
+    }
+
+    fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        list.iter()
+            .map(|(n, v)| (n.to_string(), v.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn genannte_pakete_ohne_eigene_ordner_und_fremde_quellen() {
+        assert_eq!(
+            names(
+                "package.json",
+                r#"{"dependencies":{"a":"^1.0.0","b":"1.2.3","c":"file:../c","d":"nutzer/projekt",
+                    "e":"npm:echt@2.0.0"},"devDependencies":{"@x/y":"*"}}"#
+            ),
+            pairs(&[("@x/y", ""), ("a", ""), ("b", "1.2.3"), ("echt", "2.0.0")])
+        );
+        assert_eq!(
+            names(
+                "Cargo.toml",
+                "[package]\nname='x'\n[dependencies]\nserde='1.0.1'\nfest='=1.2.3'\n\
+                 eigen={path='../e'}\nneu={package='alt',version='2'}\n\
+                 [target.'cfg(unix)'.dependencies]\nnix='0.29'\n[workspace.dependencies]\nw='1'\n"
+            ),
+            pairs(&[
+                ("alt", ""),
+                ("fest", "1.2.3"),
+                ("nix", ""),
+                ("serde", ""),
+                ("w", "")
+            ])
+        );
+        assert_eq!(
+            names("requirements.txt", "Flask\nrequests==2.0.0\n"),
+            pairs(&[("flask", ""), ("requests", "2.0.0")])
+        );
+        assert_eq!(
+            names(
+                "Gemfile",
+                "source 'https://rubygems.org'\ngem 'rails', '~> 8'\ngem(\"puma\")\ngem 'g', git: 'x'\ngemspec\n"
+            ),
+            pairs(&[("puma", ""), ("rails", "")])
+        );
+    }
 }

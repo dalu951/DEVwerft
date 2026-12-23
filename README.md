@@ -61,6 +61,7 @@ Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anfo
 ## Enthaltene Bereiche
 
 - **Mein Produkt:** Von der Idee in eigenen Worten zum fertigen Produkt: DEVwerft plant, baut, prüft und pflegt von selbst, mit gesicherten Ständen und einer einfachen Ansicht für Einsteiger.
+- **Fremdenblick:** Vor dem Veröffentlichen nachsehen, ob Unbekannte oder ein zweiter Nutzer an die Daten kommen (Zeilenrechte bei Supabase, Adressen des eigenen Servers, Dateien mit Personendaten). Offenes geht nur nach ausdrücklicher Bestätigung online.
 - **Veröffentlichen per Klick:** Das fertige Produkt nach ausdrücklichem Okay online stellen, im eigenen Netlify-Konto, auf dem eigenen Webspace (SFTP) oder als Ordner zum Selbst-Hochladen; frühere Fassungen zurückholen und jederzeit offline nehmen.
 - **Projekt-Zentrale & Cockpit:** Mehrere Projekte verwalten, Projektwechsel, Startseite mit Git-Stand, Roadmap-Fortschritt, Ideen, laufenden Agenten, offenen PRs, CI-Status und Pflege-Hinweisen; Multi-Projekt-Überblick per Modal.
 - **Sitzungen, Forschung & Feature-Ablauf:** Geführte Abläufe (optional mit vorgeschalteter Implementierungsforschung → Plan → Branch → TDD → Review → Verify → PR), direkt aus einem Issue heraus, freie Sitzungen mit Live-Rückfragen, parallele Arbeitskopien sowie Verlauf, Budgets & CSV-Export.
@@ -75,6 +76,7 @@ Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anfo
 - **Desktop, Releases & Mobile:** Windows, macOS, Linux (Releases & signaturgeprüftes Auto-Update über GitHub Releases) sowie Mobile-Begleiter (iOS/Android) mit Ende-zu-Ende-Verschlüsselung direkt zum eigenen Rechner.
 - **Vertrauensprüfung für Projekte:** Bringt ein Projekt Hooks, MCP-Server, Plugins oder Skills mit oder ändert ein Pull sie, startet kein Agent, bis du sie gesehen und freigegeben hast.
 - **Schutz vor versteckten Anweisungen:** Text in Issues, Pull Requests und CI-Protokollen, den beim Git-Dienst niemand sieht, geht nicht an den Agenten. DEVwerft zeigt dir, was dort stand.
+- **Neue Pakete mit Vorsicht:** Aktualisierungen warten drei Tage, Sicherheitskorrekturen nicht. Fügt ein Agent ein Paket hinzu, das es nicht gibt, das gerade erst erschienen ist oder als Schadsoftware gemeldet wurde, hält DEVwerft an, bevor etwas davon in Prüfungen läuft.
 - **Geschützter Rechner:** Agenten arbeiten abgeschottet und sehen nur das Projekt und ihre Werkzeuge, nicht deine Passwörter, Schlüssel oder andere Ordner. Unter Linux und macOS ohne Einrichtung und ohne Docker, unter Windows bisher nur teilweise.
 - **Deine Daten bleiben bei dir:** Kein zentraler Server, keine Telemetrie, Zugangsdaten nur im Schlüsselbund.
 
