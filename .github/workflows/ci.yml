@@ -19,16 +19,15 @@ env:
 jobs:
   rust:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Tauri-Systembibliotheken
-        # Üblich sind 30 Sekunden. Manchmal hängt ein Spiegelserver.
-        timeout-minutes: 8
+        # Der Spiegelserver ist manchmal sehr langsam, deshalb nur das Nötige.
         run: |
           echo 'Acquire { Retries "3"; http::Timeout "20"; https::Timeout "20"; };' | sudo tee /etc/apt/apt.conf.d/99-devwerft
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libdbus-1-dev bubblewrap
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libdbus-1-dev bubblewrap
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: clippy, rustfmt

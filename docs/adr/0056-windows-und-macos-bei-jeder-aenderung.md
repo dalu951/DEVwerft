@@ -26,7 +26,9 @@
   - GitHub lässt im kostenlosen Tarif höchstens fünf macOS-Jobs gleichzeitig laufen. Bei vielen
     offenen Pull Requests warten sie.
   - Auf `macos-latest` (Apple-Chip) fand GitHub in zwei Versuchen innerhalb von 15 Minuten keinen
-    freien Rechner und brach ab. Deshalb prüft die CI auf einem Intel-Mac, der sofort bereitstand.
+    freien Rechner und brach ab. Deshalb prüft die CI auf einem Intel-Mac, der meist sofort
+    bereitsteht. Fehlt auch der, gilt der Job als abgebrochen („not acquired by Runner“). Das ist
+    kein Fehler im Code: Job neu starten.
     Der Code unterscheidet nicht nach Prozessor; für Apple-Chips baut der Release-Workflow. Endet
     das Angebot an Intel-Runnern, muss der Job umziehen.
   - Tests, deren Attrappen Shell-Skripte sind, laufen weiter nur unter Linux und macOS
