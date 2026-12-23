@@ -17,7 +17,7 @@ You find the app folder here:
 
 ## What DEVwerft connects to
 
-- **Your agent and its model:** The agent sends your tasks and the parts of the project it reads to its provider. The provider's rules apply. With your own model, everything stays on the server you enter.
+- **Your agent and its model:** The agent sends your tasks and the parts of the project it reads to its provider. The provider's rules apply. With your own model, everything stays on the server you enter. “Check model” only sends fixed sample text there.
 - **Setup and building blocks:** Setting up agents and building loads packages from public registries, for example npm.
 - **Git services:** Only the ones you connect. Mirrors send your commits there once you turn them on.
 - **Netlify or your web space:** Only when you publish your product. The finished files of the page are sent, and anyone with the address can see them afterwards.

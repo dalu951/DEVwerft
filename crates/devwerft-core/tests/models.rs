@@ -8,7 +8,9 @@ use std::collections::HashMap;
 use common::FakeHttp;
 use devwerft_core::forge::{ForgeError, Method, SecretStore};
 use devwerft_core::harness::HarnessKind;
-use devwerft_core::models::{ApiKind, ModelError, ModelStore, NewProfile, probe, usage};
+use devwerft_core::models::{
+    ApiKind, ModelCheck, ModelError, ModelStore, NewProfile, probe, usage,
+};
 
 #[derive(Default)]
 struct MemorySecrets(RefCell<HashMap<String, String>>);
@@ -245,4 +247,37 @@ fn verbrauch_vom_abo_server() {
         usage(&http, ApiKind::OpenAi, "https://m.example.org/v1", "k"),
         Err(ModelError::KeyRejected)
     );
+}
+
+#[test]
+fn probe_gilt_bis_sich_das_modell_aendert() {
+    let dir = tempfile::tempdir().unwrap();
+    let secrets = MemorySecrets::default();
+    let store = ModelStore::new(&dir.path().join("m.json"), &secrets);
+    let saved = store
+        .save_profile(&form("Xeon", ApiKind::OpenAi), Some("k"))
+        .unwrap();
+    let result = ModelCheck {
+        checked_at: "2026-12-23T12:00:00Z".into(),
+        server: Default::default(),
+        steps: vec![],
+        context: 64_000,
+        declared: None,
+        first_ms: 1,
+        speed: 40,
+    };
+    assert!(store.save_check(&saved, result.clone()).unwrap());
+
+    // Umbenennen ändert nichts am Modell.
+    let mut edit = form("Neuer Name", ApiKind::OpenAi);
+    edit.id = Some(saved.id.clone());
+    assert_eq!(
+        store.save_profile(&edit, None).unwrap().check,
+        Some(result.clone())
+    );
+
+    edit.model = "anderes".into();
+    assert_eq!(store.save_profile(&edit, None).unwrap().check, None);
+    // Eine Probe, die noch für das alte Modell lief, zählt nicht mehr.
+    assert!(!store.save_check(&saved, result).unwrap());
 }

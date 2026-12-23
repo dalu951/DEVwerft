@@ -1,8 +1,9 @@
 //! Übersetzt ein Profil in Umgebungsvariablen für das Harness. Schlüssel gehen
 //! nie als Programmargument mit (sonst wären sie in der Prozessliste sichtbar).
 
-use serde_json::json;
+use serde_json::{Value, json};
 
+use super::check::{ModelCheck, ModelLimits};
 use super::error::ModelError;
 use super::profile::{ApiKind, ModelProfile};
 use crate::harness::{HarnessKind, OPENCODE_CONFIG};
@@ -15,6 +16,9 @@ pub struct HarnessEnv {
     pub set: Vec<(String, String)>,
     pub remove: Vec<String>,
     pub args: Vec<String>,
+    /// Vorgaben, die der Agent nur aus einer Datei liest: die Variable für
+    /// ihren Pfad und der Inhalt. Die Datei besteht nur während des Laufs.
+    pub defaults: Option<(String, String)>,
 }
 
 /// Variable, über die Codex und OpenCode den Schlüssel des Profils lesen.
@@ -38,6 +42,7 @@ impl std::fmt::Debug for HarnessEnv {
             .field("set", &names)
             .field("remove", &self.remove)
             .field("args", &self.args)
+            .field("defaults", &self.defaults.as_ref().map(|(name, _)| name))
             .finish()
     }
 }
@@ -172,7 +177,94 @@ pub fn harness_env(
         }
         HarnessKind::Gemini => unreachable!("oben abgelehnt"),
     }
+    if let Some(limits) = profile.check.as_ref().and_then(ModelCheck::limits) {
+        apply_limits(harness, profile.api, limits, &mut env);
+    }
     Ok(env)
+}
+
+/// Gibt die Werte aus der Probe weiter (ADR-0057). Ohne sie nimmt jeder Agent
+/// für ein unbekanntes Modell eigene, oft viel zu große Werte an.
+fn apply_limits(harness: HarnessKind, api: ApiKind, limits: ModelLimits, env: &mut HarnessEnv) {
+    let context = limits.context.to_string();
+    let output = limits.output.to_string();
+    let millis = u64::from(limits.timeout_secs) * 1000;
+    let timeout = millis.to_string();
+    match harness {
+        HarnessKind::Claude => {
+            env.put("CLAUDE_CODE_MAX_CONTEXT_TOKENS", &context);
+            env.put("CLAUDE_CODE_MAX_OUTPUT_TOKENS", &output);
+            env.put("API_TIMEOUT_MS", &timeout);
+            env.put("CLAUDE_STREAM_IDLE_TIMEOUT_MS", &timeout);
+            // Bricht sonst nach fünf Minuten Stille ab. Die Grenze darüber gilt weiter.
+            env.put("API_FORCE_IDLE_TIMEOUT", "0");
+        }
+        HarnessKind::Codex => {
+            for arg in &mut env.args {
+                if let Some(open) = arg
+                    .starts_with("model_providers.devwerft=")
+                    .then(|| arg.strip_suffix('}'))
+                    .flatten()
+                {
+                    *arg = format!("{open},stream_idle_timeout_ms={millis}}}");
+                }
+            }
+            env.args
+                .extend(["-c".into(), format!("model_context_window={context}")]);
+        }
+        HarnessKind::Kimi => {
+            env.put(
+                "KIMI_MODEL_MAX_CONTEXT_SIZE",
+                &kimi_context(limits.context).to_string(),
+            );
+            env.put("KIMI_CODE_LLM_HEADERS_TIMEOUT_MS", &timeout);
+            if api == ApiKind::Anthropic {
+                env.put("KIMI_MODEL_MAX_OUTPUT_SIZE", &output);
+            }
+        }
+        HarnessKind::OpenCode => {
+            let config = env
+                .get(OPENCODE_CONFIG)
+                .and_then(|raw| serde_json::from_str::<Value>(raw).ok());
+            if let Some(mut config) = config {
+                let provider = &mut config["provider"]["devwerft"];
+                provider["options"]["headerTimeout"] = json!(millis);
+                provider["options"]["chunkTimeout"] = json!(millis);
+                for model in provider["models"].as_object_mut().into_iter().flatten() {
+                    model.1["limit"] =
+                        json!({ "context": limits.context, "output": limits.output });
+                }
+                env.put(OPENCODE_CONFIG, &config.to_string());
+            }
+        }
+        HarnessKind::Qwen => {
+            env.put("QWEN_CODE_MAX_OUTPUT_TOKENS", &output);
+            env.put("QWEN_CODE_API_TIMEOUT_MS", &timeout);
+            env.put("QWEN_STREAM_IDLE_TIMEOUT_MS", &timeout);
+            // Den Kontext nimmt Qwen Code nur aus Einstellungen an.
+            let settings = json!({
+                "model": { "generationConfig": { "contextWindowSize": limits.context } }
+            });
+            env.defaults = Some((
+                "QWEN_CODE_SYSTEM_DEFAULTS_PATH".into(),
+                settings.to_string(),
+            ));
+        }
+        HarnessKind::Gemini => {}
+    }
+}
+
+/// Kimi Code hält bei mehr als 50.000 Tokens immer 50.000 frei und fasst bei
+/// 64.000 schon nach jedem gelesenen Text zusammen. Bis 50.000 nutzt es 85 %,
+/// bei mittleren Größen bringt der kleinere Wert also mehr.
+fn kimi_context(context: u32) -> u32 {
+    const RESERVED: u32 = 50_000;
+    let usable = RESERVED / 100 * 85;
+    if context > RESERVED && context - RESERVED < usable {
+        RESERVED
+    } else {
+        context
+    }
 }
 
 /// TOML-Zeichenkette für eine Adresse (ohne Steuerzeichen, siehe Profil).
@@ -192,6 +284,7 @@ mod tests {
             base_url: "https://models.example.org/v1".into(),
             model: "qwen3-coder".into(),
             subscription: true,
+            check: None,
         }
     }
 

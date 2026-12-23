@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::check::ModelCheck;
 use super::env::{HarnessEnv, harness_env};
 use super::error::ModelError;
 use super::profile::{ModelProfile, NewProfile, keyless};
@@ -52,7 +53,7 @@ impl<'a, S: SecretStore> ModelStore<'a, S> {
         form: &NewProfile,
         key: Option<&str>,
     ) -> Result<ModelProfile, ModelError> {
-        let profile = form.validate()?;
+        let mut profile = form.validate()?;
         let mut settings = self.load()?;
         let existing = settings.profiles.iter().position(|p| p.id == profile.id);
         let key = key
@@ -78,7 +79,13 @@ impl<'a, S: SecretStore> ModelStore<'a, S> {
             (None, Some(_)) => {}
         }
         match existing {
-            Some(index) => settings.profiles[index] = profile.clone(),
+            Some(index) => {
+                let old = &settings.profiles[index];
+                if old.same_model(&profile) {
+                    profile.check = old.check.clone();
+                }
+                settings.profiles[index] = profile.clone();
+            }
             None => settings.profiles.push(profile.clone()),
         }
         // Passt das Profil nach einer Änderung nicht mehr zum Harness, wird
@@ -88,6 +95,26 @@ impl<'a, S: SecretStore> ModelStore<'a, S> {
         });
         self.write(&settings)?;
         Ok(profile)
+    }
+
+    /// Hält das Ergebnis einer Probe fest. `false`: Das Profil wurde
+    /// inzwischen geändert oder entfernt, das Ergebnis gilt also nicht mehr.
+    pub fn save_check(
+        &self,
+        checked: &ModelProfile,
+        check: ModelCheck,
+    ) -> Result<bool, ModelError> {
+        let mut settings = self.load()?;
+        let Some(profile) = settings
+            .profiles
+            .iter_mut()
+            .find(|p| p.id == checked.id && p.same_model(checked))
+        else {
+            return Ok(false);
+        };
+        profile.check = Some(check);
+        self.write(&settings)?;
+        Ok(true)
     }
 
     pub fn remove(&self, id: &str) -> Result<(), ModelError> {
