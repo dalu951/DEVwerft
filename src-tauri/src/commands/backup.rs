@@ -17,7 +17,6 @@ use devwerft_core::git::{Repo, slugify};
 use devwerft_core::project::ProjectEntry;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_notification::NotificationExt;
 
 use super::care::{now, today};
 use super::forge::{Keyring, accounts_file};
@@ -225,7 +224,7 @@ pub async fn backup_exclude(app: AppHandle, path: String, excluded: bool) -> Res
 }
 
 fn notify(app: &AppHandle, title: String, body: String) {
-    let _ = app.notification().builder().title(title).body(body).show();
+    super::system::notify(app, &title, &body);
 }
 
 /// Sichert ein Projekt und hält das Ergebnis fest. `None`, wenn es schon läuft.

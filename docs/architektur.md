@@ -97,7 +97,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets; `meter` bremst jeden Agentenstart (ADR-0049). `archive` sucht und räumt auf, `adopt` übernimmt aus dem Terminal, `handoff` übergibt an andere Agenten (ADR-0066) |
 | `ideas` | Vorschläge für nächste Schritte und ihre Übernahme in die Roadmap |
 | `inbox` | Posteingang „Wartet auf dich“: Einträge aus allen Bereichen, Schlummern, Mitteilungen, Hinweis über ntfy (ADR-0062) |
-| `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039) |
+| `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039); `travel` geht mit Code, Daten und Plan zurück, `rehearse` probiert Umstellungen an einer Kopie (ADR-0069) |
 | `learn` | Gelernte Regeln in der `AGENTS.md` eines Projekts |
 | `mcp` | MCP-Server für alle Agenten eintragen |
 | `models` | Eigene Modell-Backends (OpenAI- oder Anthropic-kompatibel); `check` prüft Kontext, Streaming, Werkzeuge, Tempo und ob das Modell Bilder versteht, und liefert die Werte für jeden Agenten (ADR-0057); `local` richtet ein Modell auf diesem Rechner ein und betreibt dafür ein eigenes Ollama (ADR-0068) |
@@ -115,6 +115,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `trust` | Hooks, MCP-Server, Plugins und Skills eines Projekts finden, freigeben lassen und bis dahin jeden Agentenstart anhalten (ADR-0051) |
 | `uptime` | Wächter für veröffentlichte Produkte: Seite, Zertifikat, Domain und Fehler im Betrieb (ADR-0073) |
 | `url` | Strenge Prüfung von Adressen |
+| `vault` | Kopien der Produktdaten außerhalb der Reichweite des Agenten (ADR-0069) |
 
 Ob die neuesten Agenten noch zur App passen, prüft `scripts/agent-watch.mjs` mit echten Programmen
 und einem nachgebauten Modell, täglich in der CI. Nach Änderungen an `harness` lokal ausführen:
@@ -168,9 +169,10 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `sessions` | `harness` | freie Sitzungen, Rückfragen live |
 | `setup` | `ecc::setup` | Agenten einrichten |
 | `skills` | `ecc::skills` | |
+| `system` | | Autostart, Meldungen und die Erkennung des Store-Pakets unter Windows (ADR-0054) |
 | `terminal` | `terminal` | |
 | `trust` | `trust` | schaltet die Prüfung beim App-Start ein |
-| `updates` | | App-Updates, nur in Release-Builds |
+| `updates` | | App-Updates, nur in Release-Builds und nicht aus dem Microsoft Store |
 | `uptime` | `uptime` | Hintergrund: sieht nach veröffentlichten Produkten; Schlüssel für deren Fehlerliste im Schlüsselbund |
 
 ## Oberfläche (`src`)

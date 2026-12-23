@@ -21,13 +21,14 @@ use devwerft_core::harness::{Autonomy, HarnessKind, detect};
 use devwerft_core::history::BudgetRule;
 use devwerft_core::inbox::{Item, sources};
 use devwerft_core::journey::{
-    CrewEvent, Journey, JourneyStore, LogKind, Need, NewJourney, PackageRules, PatientRunner,
-    ProductPicture, Stage, Status, Supplies, TaskRef, Workshop, drive, drop_task, prepare,
-    restore_savepoint, should_run, unpark,
+    CrewEvent, Journey, JourneyStore, LogKind, Need, NewJourney, Outlook, PackageRules,
+    PatientRunner, ProductPicture, Stage, Status, Supplies, TaskRef, Trip, Workshop, drive,
+    drop_task, outlook, prepare, should_run, travel, unpark,
 };
 use devwerft_core::models::HarnessEnv;
 use devwerft_core::roadmap::{TaskStatus, store as plan_store};
 use devwerft_core::trial::{Look, WebSource, fetch, find_browser, picture_file, visit};
+use devwerft_core::vault::Vault;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
@@ -150,6 +151,8 @@ pub struct JourneyView {
     pub journey: Journey,
     pub running: bool,
     pub live: Live,
+    /// Es gibt aufgehobene Datenkopien (ADR-0069).
+    pub has_copies: bool,
     pub steps: Vec<Step>,
 }
 
@@ -176,6 +179,7 @@ fn view(app: &AppHandle, project: &Path) -> Result<Option<JourneyView>, String> 
     Ok(Some(JourneyView {
         running: live.is_some(),
         live: live.unwrap_or_default(),
+        has_copies: !vault(app, project)?.list().is_empty(),
         journey,
         steps,
     }))
@@ -421,6 +425,7 @@ fn work(
             },
             budget: &budget,
             today: &|| chrono::Local::now().date_naive(),
+            vault: vault(app, project)?,
             show: Some(&show),
             cancel,
         },
@@ -764,33 +769,56 @@ pub async fn journey_skip(app: AppHandle, project: PathBuf) -> Result<Option<Jou
     .await
 }
 
-/// Zurück zu einem gesicherten Stand. Danach ruht der Weg, damit nichts sofort
-/// weitergebaut wird.
+/// Kopien der Produktdaten. Agenten sehen diesen Ordner nie (ADR-0069).
+fn vault(app: &AppHandle, project: &Path) -> Result<Vault, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| Vault::new(&dir.join("produktdaten"), project))
+        .map_err(|e| e.to_string())
+}
+
+fn known(app: &AppHandle, project: &Path) -> Result<Journey, String> {
+    store(app)?
+        .get(project)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "Für dieses Projekt läuft noch kein Weg.".to_string())
+}
+
+/// Was beim Zurückgehen mit Schritten und Daten geschähe. Ändert nichts.
+#[tauri::command]
+pub async fn journey_outlook(
+    app: AppHandle,
+    project: PathBuf,
+    commit: String,
+) -> Result<Outlook, String> {
+    blocking(move || outlook(&known(&app, &project)?, &commit, &vault(&app, &project)?)).await
+}
+
+/// Zurück zu einem gesicherten Stand mit Code, Daten und Plan (ADR-0069).
 #[tauri::command]
 pub async fn journey_restore(
     app: AppHandle,
     project: PathBuf,
-    commit: String,
+    trip: Trip,
 ) -> Result<Option<JourneyView>, String> {
-    change(app, project, false, move |store, project| {
-        let journey = store
-            .get(project)
-            .map_err(|e| e.to_string())?
-            .ok_or("Für dieses Projekt läuft noch kein Weg.")?;
-        let label = journey
-            .savepoints
-            .iter()
-            .find(|s| s.commit == commit)
-            .map(|s| s.label.clone())
-            .ok_or("Dieser Stand ist nicht bekannt.")?;
-        let made = restore_savepoint(project, &journey.base, &commit)?;
-        edit(store, project, |j| {
-            j.savepoint(now(), &made, &label);
-            j.note(now(), LogKind::Restored, label);
-            if j.stage != Stage::Live {
-                j.status = Status::Paused;
+    blocking(move || {
+        /// Hält das Projekt frei, damit nicht gerade jetzt die Pflege beginnt.
+        struct Reserved<'a>(&'a Journeys, &'a Path);
+        impl Drop for Reserved<'_> {
+            fn drop(&mut self) {
+                self.0.lock().remove(self.1);
             }
-        })
+        }
+        let journeys = app.state::<Arc<Journeys>>().inner().clone();
+        journeys.begin(&project).ok_or(BUSY)?;
+        let reserved = Reserved(&journeys, &project);
+        let mut journey = known(&app, &project)?;
+        let today = chrono::Local::now().date_naive();
+        travel(&mut journey, &trip, &vault(&app, &project)?, today, now())?;
+        store(&app)?.sync(&mut journey).map_err(|e| e.to_string())?;
+        drop(reserved);
+        changed(&app, &project);
+        view(&app, &project)
     })
     .await
 }

@@ -32,7 +32,7 @@ Usually the server's context is too small. Click “Check model” under **Model
 
 ## I don't like the result any more
 
-Open **My product** and choose an earlier one under “Saved states”. In other projects, **Git** shows the history of all commits and **Backup** shows earlier versions.
+Open **My product** and choose an earlier one under “Saved states”. Code, data and plan go back together. In other projects, **Git** shows the history of all commits and **Backup** shows earlier versions.
 
 ## Credentials can't be saved on Linux
 
@@ -49,6 +49,10 @@ That is intended while it is building or looking after a product, or while the a
 ## Updates
 
 DEVwerft announces new versions at the bottom left. “Install” downloads the new version and restarts. If that display is missing, your version has no automatic updates. In that case, download new versions from the release page.
+
+## Report an AI response
+
+If an agent writes something offensive or dangerous, click “Report AI response” under **Setup**. An empty form on GitHub opens in your browser. Describe there what happened. DEVwerft sends nothing along, and what you submit is visible to everyone.
 
 ## Report a problem
 
