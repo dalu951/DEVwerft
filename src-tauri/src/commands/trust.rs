@@ -12,7 +12,8 @@ fn store(app: &AppHandle) -> Result<Trust, String> {
     let path = app.path();
     let config = path.app_config_dir().map_err(|e| e.to_string())?;
     let home = path.home_dir().map_err(|e| e.to_string())?;
-    Ok(Trust::new(config.join("trust.json"), home))
+    let copies = super::parallel::file(&config);
+    Ok(Trust::new(config.join("trust.json"), home).with_copies(copies))
 }
 
 /// Schaltet die Prüfung beim Start der App ein, bevor ein Agent laufen kann.

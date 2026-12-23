@@ -11,6 +11,7 @@ DEVwerft has no server of its own, no account and no telemetry. Your projects an
 - **Attachments** to tasks are kept there in the folder `anhaenge` until you delete the entry in the trash for good.
 - **The error log** is there in the folder `diagnose`, limited to about 250 KB. It holds the time and kind of errors, but no keys, tasks or folders. DEVwerft never sends it.
 - **Copies of the entries** in products with a database are there in the folder `produktdaten`, unencrypted and readable only by your user. At most 30 per product are kept, even after you stop looking after it.
+- **Files such as `.env`** that you give to parallel agents are kept as a copy in their working copy until you merge or discard it.
 - **Backups** of your projects are kept there too, until you choose another folder under **Backup**.
 
 You find the app folder here:

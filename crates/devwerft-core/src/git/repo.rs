@@ -414,6 +414,26 @@ impl Repo {
         self.inner.is_path_ignored(path).unwrap_or(false) && !self.tracks(path)
     }
 
+    /// Dateien, die Git nicht verwaltet, auch ausgeschlossene. Ausgeschlossene
+    /// Ordner wie `node_modules` bleiben zu.
+    pub(crate) fn outside_git(&self) -> Result<Vec<String>, GitError> {
+        let mut options = StatusOptions::new();
+        options
+            .include_untracked(true)
+            .recurse_untracked_dirs(true)
+            .include_ignored(true)
+            .recurse_ignored_dirs(false);
+        let statuses = self.inner.statuses(Some(&mut options))?;
+        let mut paths: Vec<String> = statuses
+            .iter()
+            .filter(|e| e.status().intersects(Status::WT_NEW | Status::IGNORED))
+            .filter_map(|e| e.path().ok().map(String::from))
+            .filter(|path| !path.ends_with('/'))
+            .collect();
+        paths.sort();
+        Ok(paths)
+    }
+
     /// Textinhalt eines Objekts, falls Git es noch hat.
     pub(crate) fn blob_text(&self, id: &str) -> Option<String> {
         let blob = self.inner.find_blob(Oid::from_str(id).ok()?).ok()?;

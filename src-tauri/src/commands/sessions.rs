@@ -333,7 +333,11 @@ fn prepare(
         std::path::Path::new(&request.workdir),
     ));
     request.attachments = super::attachments::resolve(app, request.harness, attachments)?;
-    let command = build_command_with(&request, &env).map_err(|err| err.to_string())?;
+    // In einer Arbeitskopie: eigener Port. Verlauf und Anzeige behalten den
+    // Auftrag, wie der Mensch ihn geschrieben hat (ADR-0076).
+    let mut told = request.clone();
+    super::parallel::brief(app, &mut told, &mut env);
+    let command = build_command_with(&told, &env).map_err(|err| err.to_string())?;
     Ok(Turn {
         request,
         command,
