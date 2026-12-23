@@ -167,6 +167,7 @@ mod unix {
                 autonomy: case.autonomy,
                 resume: None,
                 ask: false,
+                steerable: false,
                 attachments: Default::default(),
             },
             &env,

@@ -5,6 +5,9 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke, Channel: class {} }));
 
 import { i18n } from "#lib/i18n/index.svelte";
 import {
+  dataChoice,
+  dataOptions,
+  dataValue,
   headline,
   journeyApi,
   logText,
@@ -17,6 +20,7 @@ import {
   suggestName,
   type JourneyState,
   type LogKind,
+  type Outlook,
   type ProductPicture,
   type Status,
 } from "#lib/journey";
@@ -25,6 +29,7 @@ import type { Script, TerminalInfo } from "#lib/terminal";
 function view(status: Status, more: Partial<JourneyState["journey"]> = {}): JourneyState {
   return {
     running: false,
+    has_copies: false,
     steps: [],
     live: { task: null, phase: null, tool: "", detail: "" },
     journey: {
@@ -119,6 +124,20 @@ describe("Mein Produkt", () => {
     expect(runningProduct([terminal(true, true)])?.id).toBe(1);
   });
 
+  it("bietet nur Daten an, die zum Stand passen", () => {
+    const offer = (id: string) => ({ id, at: 1, entries: 2 });
+    const values = (more: Partial<Outlook>) =>
+      dataOptions({ undone: [], now: offer(""), keep_fits: true, copies: [], proposal: { kind: "keep" }, ...more }).map((o) => o.value);
+    expect(values({ copies: [offer("7")] })).toEqual(["keep", "7"]);
+    expect(values({ keep_fits: false, copies: [offer("7")] })).toEqual(["7"]);
+    expect(values({ keep_fits: false })).toEqual(["empty"]);
+    // Ohne jetzige Daten: nichts zu wählen, außer es gibt Kopien.
+    expect(values({ now: null })).toEqual([]);
+    expect(values({ now: null, copies: [offer("7")] })).toEqual(["7", "keep"]);
+    for (const value of ["keep", "empty", "7"]) expect(dataValue(dataChoice(value))).toBe(value);
+    expect(dataChoice("7")).toEqual({ kind: "copy", id: "7" });
+  });
+
   it("ruft die passenden Befehle auf", async () => {
     const picture = { title: "x" } as ProductPicture;
     await journeyApi.get("/p");
@@ -131,11 +150,12 @@ describe("Mein Produkt", () => {
     await journeyApi.resume("/p");
     await journeyApi.retry("/p", "tipp");
     await journeyApi.skip("/p");
-    await journeyApi.restore("/p", "abc");
+    await journeyApi.outlook("/p", "abc");
+    await journeyApi.restore("/p", { commit: "abc", data: { kind: "keep" }, leave_out: false });
     await journeyApi.remove("/p");
     await journeyApi.openPage("/p");
     expect(invoke.mock.calls.map((c) => c[0])).toEqual(
-      ["get", "agents", "start", "confirm", "revise", "wish", "pause", "resume", "retry", "skip", "restore", "remove", "open_page"].map(
+      ["get", "agents", "start", "confirm", "revise", "wish", "pause", "resume", "retry", "skip", "outlook", "restore", "remove", "open_page"].map(
         (c) => `journey_${c}`,
       ),
     );

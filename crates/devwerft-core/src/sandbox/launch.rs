@@ -6,11 +6,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::RwLock;
 
+use serde::Serialize;
+
 use super::detect::{Level, detect, must_replace, nests};
 use super::env::{cloud, is_withheld};
-use super::policy::project_of;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
-use super::policy::{Policy, PolicyInput, needed_dirs};
+use super::policy::{CLAUDE_SCRATCH, Policy, PolicyInput, needed_dirs};
+use super::policy::{project_of, transcripts};
 use super::settings::SandboxStore;
 use crate::harness::HarnessKind;
 
@@ -23,6 +25,10 @@ pub struct Job<'a> {
     pub harness: Option<HarnessKind>,
     /// Nur lesen, nichts ändern (Planung).
     pub read_only: bool,
+    /// Der Agent darf Befehle ohne eigene Prüfung ausführen (ADR-0067). Er
+    /// schreibt dann auch in seinen eigenen Ordnern nur den Verlauf dieses
+    /// Projekts. Ohne volle Abschottung startet er gar nicht.
+    pub fenced: bool,
     /// Weitere Ordner, die nur dieser Start lesen darf.
     pub reads: &'a [PathBuf],
 }
@@ -54,8 +60,43 @@ fn active() -> Option<Sandbox> {
 pub fn command(job: &Job<'_>) -> io::Result<Command> {
     match active().filter(|s| s.applies(job.workdir)) {
         Some(sandbox) => sandbox.command(job, detect()),
+        None if job.fenced => Err(unfenced()),
         None => Ok(plain(job)),
     }
+}
+
+/// Wie gut die Abschottung Befehle auffängt, die niemand sonst prüft.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Fence {
+    /// Alle Grenzen aus ADR-0043 halten, geprüft in `tests/fence.rs`.
+    Full,
+    /// Der Schutz ist an, lässt auf diesem System aber Lücken oder ist dort
+    /// nicht nachgewiesen (Landlock, macOS, Windows).
+    Partial,
+    /// Für dieses Projekt ausgeschaltet.
+    Off,
+}
+
+pub fn fence(workdir: &Path) -> Fence {
+    if !active().is_some_and(|s| s.applies(workdir)) {
+        Fence::Off
+    } else if fences(detect()) && transcripts(&real(workdir)).is_some() {
+        Fence::Full
+    } else {
+        Fence::Partial
+    }
+}
+
+/// Nur bubblewrap kann Teile erlaubter Ordner wieder sperren und leeren.
+fn fences(level: Level) -> bool {
+    cfg!(target_os = "linux") && level == Level::Full
+}
+
+fn unfenced() -> io::Error {
+    io::Error::other(
+        "Der volle Schutz ist nicht aktiv, deshalb darf der Agent hier keine Befehle ausführen.",
+    )
 }
 
 /// Codex sperrt seine Befehle selbst ein. In Landlock, in Seatbelt und in
@@ -110,6 +151,9 @@ impl Sandbox {
 
     /// Der Start mit einer bestimmten Stufe.
     pub fn command(&self, job: &Job<'_>, level: Level) -> io::Result<Command> {
+        if job.fenced && !fences(level) {
+            return Err(unfenced());
+        }
         let mut command = match level {
             Level::Limited => plain(job),
             _ => self.confined(job, level)?,
@@ -172,6 +216,14 @@ impl Sandbox {
             }
         }
         let workdir = job.workdir.canonicalize()?;
+        if job.fenced && job.harness == Some(HarnessKind::Claude) {
+            // In einem schreibgeschützten Ordner lässt sich nichts anlegen.
+            for dir in CLAUDE_SCRATCH {
+                std::fs::create_dir_all(home.join(dir))?;
+            }
+            let own = transcripts(&workdir).ok_or_else(unfenced)?;
+            std::fs::create_dir_all(home.join(own))?;
+        }
         // Damit ein Agent dort keine Hooks anlegt, die später draußen laufen.
         let git = workdir.join(".git");
         if git.is_dir() && !git.join("hooks").exists() {
@@ -194,6 +246,7 @@ impl Sandbox {
             harness: job.harness,
             cloud: cloud(job.harness, |n| std::env::var(n).ok()),
             read_only: job.read_only,
+            fenced: job.fenced,
             folders: &settings.folders,
             reads: job.reads,
             cache: &real(&self.cache),

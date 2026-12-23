@@ -19,6 +19,10 @@ pub const MAX_ATTEMPTS: u32 = 3;
 pub const CARE_EVERY: i64 = 24 * 60 * 60;
 /// Ab so vielen neuen Aufgaben lohnt sich ein weiterer Feinschliff.
 const POLISH_FROM: usize = 3;
+/// So oft wird die Bedienbarkeit nachgebessert. Danach steht offen da, was fehlt.
+const MAX_SMOOTHINGS: u32 = 2;
+/// Schlüssel für den Hinweis aus einem verworfenen Versuch.
+const SMOOTHING: &str = "bedienbarkeit";
 const LIMIT_WAITS: [i64; 4] = [5, 15, 30, 60];
 const NETWORK_WAITS: [i64; 4] = [1, 5, 15, 30];
 
@@ -47,6 +51,14 @@ pub trait Crew {
     /// Endkontrolle des ganzen Produkts.
     fn inspect(&mut self, journey: &Journey) -> Result<Inspection, Trouble>;
     fn repair(&mut self, journey: &Journey, problems: &[FailedCheck]) -> Result<Built, Trouble>;
+    /// Behebt Hürden bei der Bedienung in einem kleinen, eigenen Auftrag. Bricht
+    /// dabei eine Funktion, wird der Versuch verworfen (ADR-0072).
+    fn smooth(
+        &mut self,
+        journey: &Journey,
+        barriers: &[FailedCheck],
+        hint: Option<&str>,
+    ) -> Result<Built, Trouble>;
     /// Sucht nach Schwächen und plant ihre Behebung ein.
     fn polish(&mut self, journey: &Journey) -> Result<usize, Trouble>;
     /// Aktualisiert Bausteine, `None` wenn alles aktuell ist.
@@ -58,6 +70,9 @@ pub trait Crew {
 pub struct Inspection {
     /// Leer heißt: nichts zu beanstanden.
     pub problems: Vec<Problem>,
+    /// Hürden bei der Bedienung. Sie halten nie auf und kommen erst dran, wenn
+    /// sonst alles klappt.
+    pub barriers: Vec<FailedCheck>,
     /// Dateien, deren Bausteine sich nicht auf Sicherheitslücken prüfen ließen.
     pub unchecked: Vec<String>,
     /// Der Probelauf im Browser, falls es so weit kam.
@@ -283,6 +298,7 @@ fn step(
             }
             journey.last_care = clock();
             journey.repairs = 0;
+            journey.smoothings = 0;
             journey.polished = true;
             journey.stage = Stage::Check;
         }
@@ -300,6 +316,7 @@ fn build(
         if tasks.is_empty() {
             journey.stage = Stage::Check;
             journey.repairs = 0;
+            journey.smoothings = 0;
             return Ok(Next::Continue);
         }
         journey.status = Status::NeedsYou {
@@ -348,6 +365,7 @@ fn check(
 ) -> Result<Next, Trouble> {
     let Inspection {
         problems: found,
+        barriers,
         unchecked,
         trial,
     } = crew.inspect(journey)?;
@@ -359,9 +377,10 @@ fn check(
         names.dedup();
         names
     };
-    journey
-        .known
-        .retain(|k| found.iter().any(|p| p.check.name == *k));
+    journey.known.retain(|k| {
+        let mut open = found.iter().map(|p| &p.check).chain(&barriers);
+        open.any(|check| check.name == *k)
+    });
     // Bekannte, vergeblich behandelte Schwachstellen kosten nicht jeden Tag
     // neue Versuche. Neue Updates holt die Pflege trotzdem.
     let problems: Vec<Problem> = found
@@ -396,6 +415,38 @@ fn check(
         journey.note(clock(), LogKind::OpenIssue, list.join(", "));
         journey.known.extend(list);
     }
+    let barriers: Vec<FailedCheck> = barriers
+        .into_iter()
+        .filter(|b| !journey.known.contains(&b.name))
+        .collect();
+    if !barriers.is_empty() {
+        let list: Vec<String> = barriers.iter().map(|b| b.name.clone()).collect();
+        if journey.smoothings < MAX_SMOOTHINGS {
+            let hint = journey.hints.get(SMOOTHING).cloned();
+            let result = crew.smooth(journey, &barriers, hint.as_deref());
+            if let Err(trouble) = &result
+                && !matches!(trouble, Trouble::Failed(_))
+            {
+                return Err(trouble.clone());
+            }
+            journey.smoothings += 1;
+            journey.hints.remove(SMOOTHING);
+            match result {
+                Ok(built) => {
+                    let now = clock();
+                    journey.savepoint(now, &built.commit, &built.summary);
+                    journey.note(now, LogKind::Repaired, list.join(", "));
+                }
+                Err(trouble) => {
+                    journey.hints.insert(SMOOTHING.into(), trouble.to_string());
+                }
+            }
+            return Ok(Next::Continue);
+        }
+        journey.note(clock(), LogKind::OpenIssue, list.join(", "));
+        journey.known.extend(list);
+    }
+    journey.hints.remove(SMOOTHING);
     if !journey.polished {
         let tasks = crew.polish(journey)?;
         journey.polished = true;

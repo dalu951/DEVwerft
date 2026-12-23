@@ -14,7 +14,7 @@ const SCRIPT: &str = include_str!("page.js");
 const PATIENCE: Duration = Duration::from_secs(5);
 const TICK: Duration = Duration::from_millis(100);
 
-fn ask(browser: &mut Browser, op: &str, args: &[Value]) -> Result<Value, Broken> {
+pub(super) fn ask(browser: &mut Browser, op: &str, args: &[Value]) -> Result<Value, Broken> {
     let mut list = vec![json!(op)];
     list.extend_from_slice(args);
     let args: Vec<String> = list.iter().map(Value::to_string).collect();

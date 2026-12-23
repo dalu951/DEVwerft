@@ -121,6 +121,8 @@ pub enum LogKind {
     Waiting,
     Paused,
     Restored,
+    /// Nur die Daten kamen aus einer Kopie zurück.
+    DataRestored,
     OwnChangesSaved,
 }
 
@@ -200,6 +202,9 @@ pub struct Journey {
     pub failures: u32,
     #[serde(default)]
     pub repairs: u32,
+    /// Nachbesserungen an der Bedienbarkeit seit der letzten Änderung.
+    #[serde(default)]
+    pub smoothings: u32,
     /// Der Feinschliff für diese Fassung ist gelaufen.
     #[serde(default)]
     pub polished: bool,
@@ -243,6 +248,7 @@ impl Journey {
             waits: 0,
             failures: 0,
             repairs: 0,
+            smoothings: 0,
             polished: false,
             released: false,
             known: Vec::new(),
@@ -323,6 +329,7 @@ impl Journey {
         self.status = Status::Working;
         self.failures = 0;
         self.repairs = 0;
+        self.smoothings = 0;
         self.waits = 0;
     }
 

@@ -12,6 +12,7 @@ use super::model::{Failure, Fault, FaultKind, Unseen, folder};
 use super::page;
 use super::route::Route;
 use super::stage::{Closed, Stage};
+use super::usable::{Spot, Usability, survey};
 use crate::storage::write_atomic;
 
 pub(crate) const COMPUTER: Size = Size {
@@ -52,6 +53,8 @@ pub struct Visit {
     pub faults: Vec<Fault>,
     pub pictures: Vec<String>,
     pub tried: Vec<Tried>,
+    /// Bedienbarkeit der Startseite und jeder Seite am Ende eines Klickwegs.
+    pub usability: Option<Usability>,
     /// Was die Startseite zeigt, für den Auftrag an den Agenten.
     pub outline: String,
     /// Der Mensch hat angehalten, alles andere ist unvollständig.
@@ -156,6 +159,11 @@ fn tour(
         let tried = walk().map_err(message)?;
         complain(&browser.noise, Some(&route.feature), &mut visit.faults);
         visit.tried.push(tried);
+        let spot = Spot {
+            feature: Some(&route.feature),
+            phone: false,
+        };
+        survey(browser, &spot, visit.usability.get_or_insert_default()).map_err(message)?;
     }
     Ok(())
 }
@@ -219,6 +227,11 @@ fn start_page(
             visit.outline = page::outline(browser).map_err(message)?;
         }
         complain(&browser.noise, None, &mut visit.faults);
+        let spot = Spot {
+            feature: None,
+            phone: size.mobile,
+        };
+        survey(browser, &spot, visit.usability.get_or_insert_default()).map_err(message)?;
     }
     Ok(true)
 }

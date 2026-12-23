@@ -49,7 +49,7 @@ pub(super) fn profile(policy: &Policy, harness: Option<HarnessKind>) -> String {
     for path in &policy.protect {
         rules.push(format!("(deny file-write* {})", matcher(path)));
     }
-    for path in &policy.hide {
+    for path in policy.hide.iter().chain(&policy.veil) {
         rules.push(format!("(deny file-read* file-write* {})", matcher(path)));
     }
     if harness == Some(HarnessKind::Claude) {
@@ -85,6 +85,8 @@ mod tests {
             ]),
             protect: vec!["/Users/u/a\"b/.git/hooks".into()],
             hide: vec!["/Users/u/.ssh".into()],
+            scratch: vec![],
+            veil: None,
         };
         let text = profile(&policy, None);
         let at = |needle: &str| {

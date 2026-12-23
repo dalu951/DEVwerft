@@ -88,6 +88,32 @@ der Cloud, das hilft also nur mit einem älteren .pfx:
 | `WINDOWS_CERTIFICATE` | .pfx, base64 |
 | `WINDOWS_CERTIFICATE_PASSWORD` | Passwort der .pfx |
 
+### Microsoft Store
+
+`.github/workflows/store.yml` baut bei jedem Tag und von Hand das Artefakt `DEVwerft-Store` mit
+`DEVwerft.msix` und startet es einmal unter Windows. Signiert wird es erst von Microsoft, für den
+direkten Download taugt es nicht. Einreichen geht nur von Hand im
+[Partner Center](https://partner.microsoft.com/dashboard).
+
+Die Werte stehen dort nach dem Reservieren des Namens unter „Product identity“. Ohne sie entsteht ein
+Testpaket, das der Store nicht annimmt:
+
+| Art | Name | Inhalt |
+| --- | --- | --- |
+| Variable | `STORE_IDENTITY_NAME` | Package/Identity/Name |
+| Variable | `STORE_PUBLISHER` | Package/Identity/Publisher, beginnt mit `CN=` |
+| Variable | `STORE_PUBLISHER_NAME` | Package/Properties/PublisherDisplayName |
+
+Bei der Einreichung angeben:
+
+- Am Anfang der Beschreibung: DEVwerft braucht einen Coding-Agenten eines anderen Herstellers, etwa
+  Claude Code (Richtlinie 10.2.4).
+- Live erzeugte KI-Inhalte, in der Beschreibung und im Formular (11.16). Gemeldet werden sie über
+  „Einrichtung“, „KI-Antwort melden“.
+- Begründung für `runFullTrust`: Desktop-Programm, das Entwicklerwerkzeuge des Nutzers startet.
+- Begründung für `unvirtualizedResources`: Diese Werkzeuge installieren Programme und Einstellungen,
+  die auch außerhalb von DEVwerft gelten müssen, zum Beispiel mit `npm install -g`.
+
 ### iOS-Begleiter (TestFlight, `.github/workflows/ios-release.yml`)
 
 Nutzt dieselben `APPLE_API_KEY`, `APPLE_API_ISSUER` und `APPLE_API_PRIVATE_KEY` (der Schlüssel

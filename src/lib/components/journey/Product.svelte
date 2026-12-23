@@ -5,7 +5,9 @@
   import NeedCard from "#lib/components/journey/NeedCard.svelte";
   import LazyView from "#lib/components/LazyView.svelte";
   import TrialCard from "#lib/components/journey/TrialCard.svelte";
+  import UsableCard from "#lib/components/journey/UsableCard.svelte";
   import PictureCard from "#lib/components/journey/PictureCard.svelte";
+  import TravelDialog from "#lib/components/journey/TravelDialog.svelte";
   import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
   import PublishCard from "#lib/components/publish/PublishCard.svelte";
   import { ago } from "#lib/ideas";
@@ -23,6 +25,7 @@
     station,
     type JourneyState,
     type Savepoint,
+    type Trip,
   } from "#lib/journey";
   import { wishText } from "#lib/preview.svelte";
   import type { Section } from "#lib/projects.svelte";
@@ -108,10 +111,9 @@
     }
   }
 
-  async function restore() {
-    const target = back;
+  async function restore(trip: Trip) {
     back = null;
-    if (target) await act(() => journeyApi.restore(path, target.commit));
+    await act(() => journeyApi.restore(path, trip));
   }
 
   async function remove() {
@@ -224,6 +226,7 @@
   {#if j.trial || status.state === "idle"}
     <TrialCard report={j.trial} {path} ready={status.state === "idle" && !view!.running} onShow={() => act(() => journeyApi.show(path))} />
   {/if}
+  {#if j.trial && !j.trial.unseen && j.trial.pictures.length}<UsableCard usability={j.trial.usability ?? null} ready={status.state === "idle" && !view!.running} />{/if}
 
   {#if view!.steps.length}
     <div class="ui-card">
@@ -285,6 +288,9 @@
             <span class="grow">{s.label} <span class="ui-muted small">{ago(s.at)}</span></span>
             {#if i === 0}
               <span class="ui-badge ui-ok">{t("journey.saved.current")}</span>
+              {#if view!.has_copies}
+                <button class="ui-btn" onclick={() => (back = s)} disabled={busy || view!.running}>{t("journey.travel.open")}</button>
+              {/if}
             {:else}
               <button class="ui-btn" onclick={() => (back = s)} disabled={busy || view!.running}>{t("journey.saved.back")}</button>
             {/if}
@@ -319,14 +325,7 @@
   </LazyView>
 {/if}
 
-<Dialog open={back !== null} label={t("journey.saved.ask", { name: back?.label ?? "" })} onClose={() => (back = null)}>
-  <h2>{t("journey.saved.ask", { name: back?.label ?? "" })}</h2>
-  <p>{t("journey.saved.askText")}</p>
-  <div class="actions">
-    <button class="ui-btn primary" onclick={restore}>{t("journey.saved.back")}</button>
-    <button class="ui-btn" onclick={() => (back = null)}>{t("journey.cancel")}</button>
-  </div>
-</Dialog>
+<TravelDialog {path} target={back} current={back !== null && back.commit === j.savepoints[0]?.commit} onGo={restore} onClose={() => (back = null)} />
 
 <Dialog open={stopping} label={t("journey.stopAsk")} onClose={() => (stopping = false)}>
   <h2>{t("journey.stopAsk")}</h2>

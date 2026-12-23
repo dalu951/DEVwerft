@@ -1,6 +1,7 @@
 import { formatNumber, i18n, labels, t } from "#lib/i18n/index.svelte";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { HarnessKind, SessionEvent } from "#lib/harness";
+import type { Queued, SessionUpdate } from "#lib/queue.svelte";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/history (ADR-0018)
 
@@ -40,6 +41,8 @@ export interface SessionRecord extends Omit<SessionSummary, "turns" | "can_resum
   /** Ordner mit den Anhängen der Sitzung (ADR-0065). */
   attachments?: string | null;
   entries: Entry[];
+  /** Nachrichten, die noch auf den Agenten warten (ADR-0070). */
+  queue?: Queued[];
 }
 
 export interface UsageTotals {
@@ -102,7 +105,7 @@ export const historyApi = {
   get: (id: string) => invoke<SessionRecord>("history_get", { id }),
   /** Legt die Sitzung in den Papierkorb (ADR-0066). */
   remove: (id: string) => invoke<void>("archive_discard", { item: { kind: "session", id } }),
-  attach: (historyId: string, onEvent: Channel<SessionEvent>) =>
+  attach: (historyId: string, onEvent: Channel<SessionUpdate>) =>
     invoke<{ record: SessionRecord; process_id: number } | null>("session_attach", { historyId, onEvent }),
   usage: (since: number | null, project: string | null = null) =>
     invoke<UsageSummary>("usage_summary", { since, project }),

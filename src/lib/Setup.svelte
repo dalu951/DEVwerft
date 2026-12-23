@@ -7,6 +7,7 @@
   import CheckLimitCard from "#lib/components/CheckLimitCard.svelte";
   import ProtectionCard from "#lib/components/ProtectionCard.svelte";
   import { crashReport } from "#lib/crashReport.svelte";
+  import { diagnosticsApi } from "#lib/diagnostics";
   import { onboarding } from "#lib/onboarding.svelte";
   import { theme, type ThemeMode } from "#lib/theme.svelte";
   import { prefs, type DefaultAutonomy } from "#lib/prefs.svelte";
@@ -241,6 +242,14 @@
     <span class="ui-muted small block">{t("diagnostics.hint")}</span>
   </div>
   <button class="ui-btn" onclick={() => crashReport.show().catch((err) => (error = String(err)))}>{t("diagnostics.show")}</button>
+</section>
+
+<section class="ui-card option language">
+  <div>
+    <strong>{t("diagnostics.contentTitle")}</strong>
+    <span class="ui-muted small block">{t("diagnostics.contentHint")}</span>
+  </div>
+  <button class="ui-btn" onclick={() => diagnosticsApi.reportContent().catch((err) => (error = String(err)))}>{t("diagnostics.contentReport")}</button>
 </section>
 
 <details>

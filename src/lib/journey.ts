@@ -74,6 +74,7 @@ export type LogKind =
   | "waiting"
   | "paused"
   | "restored"
+  | "data-restored"
   | "own-changes-saved";
 
 export interface LogEntry {
@@ -86,6 +87,31 @@ export interface Savepoint {
   commit: string;
   label: string;
   at: number;
+}
+
+/** Welche Daten nach dem Zurückgehen gelten (ADR-0069). */
+export type DataChoice = { kind: "keep" } | { kind: "copy"; id: string } | { kind: "empty" };
+
+export interface DataOffer {
+  id: string;
+  at: number;
+  /** Fehlt, wenn sich die Datenbank nicht lesen ließ. */
+  entries: number | null;
+}
+
+/** Was beim Zurückgehen geschieht, bevor es geschieht. */
+export interface Outlook {
+  undone: string[];
+  now: DataOffer | null;
+  keep_fits: boolean;
+  copies: DataOffer[];
+  proposal: DataChoice;
+}
+
+export interface Trip {
+  commit: string;
+  data: DataChoice;
+  leave_out: boolean;
 }
 
 export interface Journey {
@@ -122,6 +148,8 @@ export interface JourneyState {
   journey: Journey;
   running: boolean;
   live: Live;
+  /** Es gibt aufgehobene Datenkopien (ADR-0069). */
+  has_copies: boolean;
   steps: Step[];
 }
 
@@ -151,7 +179,8 @@ export const journeyApi = {
   resume: (project: string) => invoke<View>("journey_resume", { project }),
   retry: (project: string, hint: string) => invoke<View>("journey_retry", { project, hint }),
   skip: (project: string) => invoke<View>("journey_skip", { project }),
-  restore: (project: string, commit: string) => invoke<View>("journey_restore", { project, commit }),
+  outlook: (project: string, commit: string) => invoke<Outlook>("journey_outlook", { project, commit }),
+  restore: (project: string, trip: Trip) => invoke<View>("journey_restore", { project, trip }),
   show: (project: string) => invoke<View>("journey_show", { project }),
   remove: (project: string) => invoke<void>("journey_remove", { project }),
   openPage: (project: string) => invoke<boolean>("journey_open_page", { project }),
@@ -208,6 +237,28 @@ export function readyText({ log, trial }: Journey): string {
 
 export function logText(entry: LogEntry): string {
   return t(`journey.log.${entry.kind}` as MessageKey, { detail: entry.detail, count: Number(entry.detail) || 0 });
+}
+
+/** Ein Punkt in der Auswahl der Daten. `value` ist die Kennung oder `keep` und `empty`. */
+export interface DataOption {
+  value: string;
+  offer: DataOffer | null;
+}
+
+/** Welche Daten zur Wahl stehen. Leer, wenn das Produkt keine hat. */
+export function dataOptions(outlook: Outlook): DataOption[] {
+  const options: DataOption[] = outlook.copies.map((offer) => ({ value: offer.id, offer }));
+  if (outlook.now && outlook.keep_fits) options.unshift({ value: "keep", offer: outlook.now });
+  if (outlook.now ? options.length === 0 : options.length > 0) options.push({ value: outlook.now ? "empty" : "keep", offer: null });
+  return options;
+}
+
+export function dataValue(choice: DataChoice): string {
+  return choice.kind === "copy" ? choice.id : choice.kind;
+}
+
+export function dataChoice(value: string): DataChoice {
+  return value === "keep" || value === "empty" ? { kind: value } : { kind: "copy", id: value };
 }
 
 const FILLERS =

@@ -14,14 +14,15 @@
     type Autonomy,
     type HarnessInfo,
     type HarnessKind,
-    type SessionEvent,
     type SessionRequest,
   } from "#lib/harness";
   import FeatureFlow from "#lib/components/flow/FeatureFlow.svelte";
+  import CommandNote from "#lib/components/CommandNote.svelte";
   import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
   import ParallelAgents from "#lib/components/ParallelAgents.svelte";
   import Attachments from "#lib/components/Attachments.svelte";
   import AgentRequest from "#lib/components/AgentRequest.svelte";
+  import MessageQueue from "#lib/components/MessageQueue.svelte";
   import type { ProjectView } from "#lib/projects.svelte";
   import { prefs } from "#lib/prefs.svelte";
   import { pendingTask } from "#lib/pendingTask.svelte";
@@ -29,6 +30,7 @@
   import { handover } from "#lib/handover.svelte";
   import { pendingIssue } from "#lib/flowIssue.svelte";
   import { inbox } from "#lib/inbox.svelte";
+  import { joinDrafts, queueApi, Turns, type Queued, type SessionUpdate } from "#lib/queue.svelte";
   import {
     historyApi,
     newHistoryId,
@@ -94,6 +96,7 @@
       entries = [];
       sessionId = null;
       historyId = null;
+      queued = [];
       attached.reset();
       task = handedOff;
     }
@@ -128,10 +131,13 @@
 
   let entries = $state<Entry[]>([]);
   const waiting = $derived(entries.some((e) => e.type === "request" && e.answered === null));
-  let running = $state(false);
+  const turns = new Turns();
+  const running = $derived(turns.running);
   let starting = $state(false);
   let sessionId = $state<string | null>(null);
-  let processId = $state<number | null>(null);
+  // Nachrichten, die der Agent noch nicht hat (ADR-0070).
+  let queued = $state<Queued[]>([]);
+  let steering = $state(false);
   let error = $state<string | null>(null);
   let feed = $state<HTMLElement | null>(null);
 
@@ -143,7 +149,7 @@
   let monthUsage = $state<UsageTotals | null>(null);
   let confirmDelete = $state<string | null>(null);
   // Nur Ereignisse des aktuell angezeigten Kanals zählen.
-  let activeChannel: Channel<SessionEvent> | null = null;
+  let activeChannel: Channel<SessionUpdate> | null = null;
 
   // Was hier zu sehen ist, wartet nicht mehr.
   $effect(() => {
@@ -182,9 +188,11 @@
     const fitted = fitAutonomy(current, autonomy);
     if (fitted !== autonomy) autonomy = fitted;
   });
-  const canStart = $derived(
-    !running && !starting && harness !== null && workdir.trim() !== "" && task.trim() !== "" && attached.pending === 0,
-  );
+  const written = $derived(task.trim() !== "" && attached.pending === 0);
+  const canStart = $derived(!running && !starting && harness !== null && workdir.trim() !== "" && written);
+  const canQueue = $derived(running && !starting && !steering && written);
+  // Zwischen zwei Aufträgen hört niemand zu.
+  const listening = $derived(running && !turns.between && (current?.steerable ?? false));
 
   async function loadHarnesses() {
     try {
@@ -217,8 +225,8 @@
     }
   }
 
-  function listen(): Channel<SessionEvent> {
-    const channel = new Channel<SessionEvent>();
+  function listen(): Channel<SessionUpdate> {
+    const channel = new Channel<SessionUpdate>();
     channel.onmessage = (event) => {
       if (channel === activeChannel) onEvent(event);
     };
@@ -232,6 +240,7 @@
     model = record.model;
     sessionId = record.resume_id;
     historyId = record.id;
+    queued = record.queue ?? [];
     attached.reset(record.attachments);
     task = "";
     briefFrom = null;
@@ -246,15 +255,14 @@
         const attached = await historyApi.attach(summary.id, listen());
         if (attached) {
           show(attached.record);
-          running = true;
-          processId = attached.process_id;
+          turns.start(attached.process_id);
+          turns.between = attached.record.status !== "running";
           scrollDown();
           return;
         }
       }
       show(await historyApi.get(summary.id));
-      running = false;
-      processId = null;
+      turns.stop();
       activeChannel = null;
       scrollDown();
     } catch (err) {
@@ -298,8 +306,21 @@
     queueMicrotask(() => feed?.scrollTo({ top: feed.scrollHeight, behavior: "smooth" }));
   }
 
-  function onEvent(event: SessionEvent) {
+  function onEvent(event: SessionUpdate) {
     switch (event.kind) {
+      case "queue":
+        queued = event.items;
+        if (turns.queue(event.goes_on)) loadHistory();
+        return;
+      case "task":
+        entries.push({ type: "task", text: event.text, files: event.files });
+        if (event.process_id !== null) turns.start(event.process_id);
+        break;
+      case "returned": {
+        const at = entries.findLastIndex((e) => e.type === "task");
+        if (at >= 0) entries.splice(at, 1);
+        return;
+      }
       case "started":
         sessionId = event.session_id || sessionId;
         if (event.model) model = event.model;
@@ -344,9 +365,7 @@
           cost: event.cost_usd,
           tokens: event.tokens,
         });
-        running = false;
-        processId = null;
-        loadHistory();
+        if (turns.finished()) loadHistory();
         break;
     }
     scrollDown();
@@ -361,6 +380,7 @@
       entries = [];
       sessionId = null;
       model = null;
+      queued = [];
       historyId = newHistoryId();
     }
     const attachments = attached.selection();
@@ -368,17 +388,10 @@
     task = "";
     briefFrom = null;
     const channel = listen();
-    const request: SessionRequest = {
-      harness,
-      workdir: workdir.trim(),
-      task: text,
-      autonomy,
-      resume: followUp ? sessionId : null,
-      ask: ask && (current?.live_questions ?? false),
-    };
+    const request = requestFor(harness, text, followUp ? sessionId : null);
     try {
-      running = true;
-      processId = await withBudget(request.workdir, (overBudget) =>
+      turns.running = true;
+      const processId = await withBudget(request.workdir, (overBudget) =>
         invoke<number>("session_start", {
           request,
           hooks: hooksConsent(),
@@ -388,25 +401,112 @@
           attachments,
         }),
       );
+      // Ein sehr kurzer Lauf kann schon zu Ende sein.
+      if (turns.running && turns.processId === null) turns.processId = processId;
       // Spätere Dateien dieser Unterhaltung kommen in denselben Ordner.
       attached.reset(attached.set);
     } catch (err) {
-      running = false;
-      task = text;
+      turns.stop();
+      task = joinDrafts(text, task);
       entries.push({ type: "result", success: false, summary: String(err), cost: null, tokens: null });
     } finally {
       starting = false;
     }
   }
 
+  function requestFor(kind: HarnessKind, text: string, resume: string | null): SessionRequest {
+    return {
+      harness: kind,
+      workdir: workdir.trim(),
+      task: text,
+      autonomy,
+      resume,
+      ask: ask && (current?.live_questions ?? false),
+    };
+  }
+
+  /** Reiht das Geschriebene ein. Mit `now` hört der Agent es sofort. */
+  async function enqueue(now: boolean) {
+    const id = historyId;
+    if (!id || !canQueue) return;
+    const text = task.trim();
+    task = "";
+    await steer(async () => {
+      let added: string | null = null;
+      try {
+        added = await queueApi.add(id, text, attached.selection());
+      } finally {
+        // Nicht angenommen, etwa weil der Agent eben fertig wurde.
+        if (added === null) task = joinDrafts(text, task);
+      }
+      if (added === null) return;
+      attached.reset(attached.set);
+      if (now) await queueApi.say(id, added);
+    });
+  }
+
+  async function steer(change: () => Promise<void>) {
+    error = null;
+    steering = true;
+    try {
+      await change();
+    } catch (err) {
+      error = String(err);
+    } finally {
+      steering = false;
+    }
+  }
+
+  /** Eine laufende Sitzung meldet die Warteschlange selbst, sonst zählt die Antwort. */
+  function settled(items: Queued[]) {
+    if (!running) queued = items;
+  }
+
+  const withdraw = (item: Queued) =>
+    steer(async () => settled(await queueApi.remove(historyId!, item.id)));
+
+  const reorder = (item: Queued, to: number) =>
+    steer(async () => settled(await queueApi.move(historyId!, item.id, to)));
+
+  /** Holt eine Nachricht zurück ins Textfeld. */
+  const edit = (item: Queued) =>
+    steer(async () => {
+      settled(await queueApi.remove(historyId!, item.id));
+      task = joinDrafts(item.text, task);
+      if (item.files?.length) {
+        await attached.restore({ set: attached.set, files: [...attached.files.map((f) => f.name), ...item.files] });
+      }
+    });
+
+  /** Macht nach einer Pause mit den wartenden Nachrichten weiter. */
+  async function sendQueued() {
+    const id = historyId;
+    if (!harness || !id) return;
+    error = null;
+    starting = true;
+    const channel = listen();
+    const request = requestFor(harness, "", null);
+    try {
+      turns.expect();
+      await withBudget(request.workdir, (overBudget) =>
+        queueApi.send(id, request, hooksConsent(), channel, overBudget),
+      );
+    } catch (err) {
+      turns.stop();
+      error = String(err);
+    } finally {
+      starting = false;
+    }
+  }
+
   async function answer(requestId: string, value: Answer) {
-    if (processId === null) throw new Error(t("req.notRunning"));
-    await invoke("session_answer", { id: processId, request: requestId, answer: value });
+    if (turns.processId === null) throw new Error(t("req.notRunning"));
+    await invoke("session_answer", { id: turns.processId, request: requestId, answer: value });
   }
 
   async function stop() {
-    if (processId === null) return;
-    await invoke("session_stop", { id: processId });
+    if (turns.processId === null) return;
+    await invoke("session_stop", { id: turns.processId });
   }
 
   /** Zurück zur Übersicht. Eine laufende Sitzung arbeitet weiter und bleibt im Verlauf. */
@@ -416,8 +516,8 @@
     sessionId = null;
     historyId = null;
     model = null;
-    running = false;
-    processId = null;
+    queued = [];
+    turns.stop();
     task = "";
     briefFrom = null;
     attached.reset();
@@ -510,6 +610,7 @@
         </span>
       </label>
     {/if}
+    <CommandNote {harness} project={workdir} {autonomy} asks={ask && (current?.live_questions ?? false)} />
   </section>
 
   {#if entries.length > 0 && (model || spent)}
@@ -566,6 +667,20 @@
     </section>
   {/if}
 
+  {#if queued.length > 0}
+    <MessageQueue
+      items={queued}
+      {running}
+      steerable={listening}
+      disabled={starting || steering}
+      onmove={reorder}
+      onsay={(item) => steer(() => queueApi.say(historyId!, item.id))}
+      onedit={edit}
+      onremove={withdraw}
+      onsend={sendQueued}
+    />
+  {/if}
+
   {#if briefFrom}
     <div class="brief" role="status">
       <strong>{t("archive.briefTitle", { agent: agentLabel(briefFrom) })}</strong>
@@ -573,24 +688,35 @@
     </div>
   {/if}
   <section class="composer">
-    <Attachments draft={attached} {harness} disabled={running}>
+    <Attachments draft={attached} {harness} disabled={starting}>
     <textarea
       class="ui-input"
       rows={briefFrom ? 16 : 3}
-      placeholder={entries.length > 0
-        ? t("sessions.followUp")
-        : t("sessions.prompt")}
+      placeholder={running
+        ? t("queue.placeholder")
+        : entries.length > 0
+          ? t("sessions.followUp")
+          : t("sessions.prompt")}
       bind:value={task}
-      disabled={running}
       onkeydown={(e) => {
-        if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && canStart) start(entries.length > 0);
+        if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
+        if (running) enqueue(false);
+        else if (canStart) start(entries.length > 0);
       }}
     ></textarea>
     </Attachments>
     <div class="actions">
-      <span class="ui-muted hint">{t("sessions.shortcut", { ctrl: isMac ? "⌘" : t("palette.ctrl") })}</span>
+      <span class="ui-muted hint">
+        {running
+          ? t(listening ? "queue.hintSay" : "queue.hint")
+          : t("sessions.shortcut", { ctrl: isMac ? "⌘" : t("palette.ctrl") })}
+      </span>
       {#if running}
         <button class="ui-btn danger" onclick={stop}>{t("sessions.stop")}</button>
+        {#if listening}
+          <button class="ui-btn" disabled={!canQueue || attached.files.length > 0} onclick={() => enqueue(true)}>{t("queue.say")}</button>
+        {/if}
+        <button class="ui-btn primary" disabled={!canQueue} onclick={() => enqueue(false)}>{t("queue.add")}</button>
       {:else}
         {#if entries.length > 0 && historyId && installed.some((h) => h.kind !== harness)}
           <button class="ui-btn" onclick={handOver}>{t("archive.handoff")}</button>

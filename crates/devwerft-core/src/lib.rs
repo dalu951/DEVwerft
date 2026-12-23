@@ -37,3 +37,4 @@ pub mod terminal;
 pub mod trial;
 pub mod trust;
 pub mod url;
+pub mod vault;

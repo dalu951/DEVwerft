@@ -13,22 +13,25 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use chrono::NaiveDate;
-use devwerft_core::care::{Cooldown, DirRunner, LockedPackage, Severity, Vulnerability};
+use devwerft_core::care::{
+    Cooldown, DirRunner, LockedPackage, Severity, SystemDirRunner, Vulnerability,
+};
 use devwerft_core::design::{self, DesignChoice};
 use devwerft_core::ecc::{CommandOutput, RunError};
 use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, Phase};
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::journey::{
     Crew, CrewEvent, Inspection, Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney, PackageRules,
-    Stage, Status, Supplies, Trouble, Workshop, drive, drop_task, prepare, restore_savepoint,
-    unpark,
+    Stage, Status, Supplies, Trouble, Workshop, drive, drop_task, prepare, unpark,
 };
 use devwerft_core::preview::{Clues, Pin, Spot, compose, locate};
 use devwerft_core::project::{Block, add_block};
 use devwerft_core::roadmap::{TaskStatus, store};
 use devwerft_core::trial::{
-    Failure, FailureKind, Fault, FaultKind, Look, Route, Step, Tried, Unseen, Visit,
+    Barrier, BarrierKind, Failure, FailureKind, Fault, FaultKind, Look, Place, Route, Step, Tried,
+    Unseen, Usability, Visit,
 };
+use devwerft_core::vault::{self, Vault};
 use registry::Registry;
 
 const PICTURE: &str = r#"```json
@@ -52,6 +55,9 @@ struct Npm {
 
 impl DirRunner for Npm {
     fn run_in(&self, dir: &Path, program: &str, args: &[&str]) -> Result<CommandOutput, RunError> {
+        if program == "node" && args != ["--version"] {
+            return SystemDirRunner.run_in(dir, program, args);
+        }
         if let ("node", Some(version)) = (program, self.node) {
             return Ok(CommandOutput {
                 success: true,
@@ -103,6 +109,8 @@ struct Worker {
     broke: Rc<RefCell<bool>>,
     /// Der Mensch ändert das Aussehen, während ein Versuch läuft.
     redesign: Rc<RefCell<Option<DesignChoice>>>,
+    /// Umstellung der Datenbank, die jede Umsetzung mitbringt.
+    migration: Rc<RefCell<Option<String>>>,
     /// Das Produkt braucht Konten.
     accounts: bool,
 }
@@ -163,6 +171,9 @@ impl Agent for Worker {
                 // Bei Funden aus dem Browser gibt es die Datei nicht.
                 let _ = fs::remove_file(self.root.join("kaputt"));
             }
+            Phase::Implement if p.contains("where people get stuck") => {
+                fs::write(self.root.join("lesbar.css"), "p{color:#222}").unwrap();
+            }
             Phase::Implement => {
                 if let Some(choice) = self.redesign.borrow_mut().take() {
                     design::save(&self.root, &choice).unwrap();
@@ -174,6 +185,9 @@ impl Agent for Worker {
                     return reply("versucht");
                 }
                 rename_marked(&self.root, p);
+                if let Some(sql) = &*self.migration.borrow() {
+                    fs::write(self.root.join("migrations/0009_neu.sql"), sql).unwrap();
+                }
                 fs::create_dir_all(self.root.join("src")).unwrap();
                 for t in fs::read_dir(self.root.join("test")).unwrap().flatten() {
                     fs::write(self.root.join("src").join(t.file_name()), "1").unwrap();
@@ -224,6 +238,7 @@ fn git(dir: &Path, args: &[&str]) -> String {
 
 struct Site {
     dir: tempfile::TempDir,
+    copies: tempfile::TempDir,
     worker: Worker,
     npm: Npm,
     journey: Journey,
@@ -269,6 +284,7 @@ impl Site {
             events: Vec::new(),
             journey,
             dir,
+            copies: tempfile::tempdir().unwrap(),
         }
     }
 
@@ -276,11 +292,16 @@ impl Site {
         self.dir.path()
     }
 
+    fn vault(&self) -> Vault {
+        Vault::new(self.copies.path(), self.root())
+    }
+
     fn with<T>(&mut self, work: impl FnOnce(&mut Journey, &mut dyn Crew) -> T) -> T {
         let root = self.dir.path().to_path_buf();
         let cancel = Arc::new(AtomicBool::new(false));
         let (worker, holes) = (self.worker.clone(), self.holes.clone());
         let offline = self.offline;
+        let vault = self.vault();
         let events = &mut self.events;
         let (visits, looked) = (&self.visits, &self.looked);
         let show = |look: &Look<'_>| {
@@ -324,6 +345,7 @@ impl Site {
                 },
                 budget: &budget,
                 today: &|| NaiveDate::from_ymd_opt(2026, 12, 22).unwrap(),
+                vault,
                 show: if trial { Some(&show) } else { None },
                 cancel: &cancel,
             },
@@ -671,19 +693,82 @@ fn pflege_uebernimmt_nur_gesunde_updates() {
     assert!(!site.root().join("kaputt").exists());
 }
 
-#[test]
-fn zurueck_zu_einem_gesicherten_stand_ist_selbst_umkehrbar() {
+/// Eine Aufgabe, die die Datenbank umstellt, an einem Produkt mit einem Eintrag.
+fn migrate(sql: &str) -> (Site, PathBuf) {
     let mut site = Site::new();
+    site.npm.node = Some("v24.1.0\n");
+    site.worker.accounts = true;
     site.drive(10);
-    let base = site.journey.base.clone();
-    let [late, early] = [0, 1].map(|i| site.journey.savepoints[i].commit.clone());
-    restore_savepoint(site.root(), &base, &early).unwrap();
-    assert!(!site.root().join("src/1.js").exists());
-    assert!(site.root().join("src/0.js").exists());
-    assert_eq!(git(site.root(), &["status", "--porcelain"]), "");
-    restore_savepoint(site.root(), &base, &late).unwrap();
-    assert!(site.root().join("src/1.js").exists());
-    assert!(restore_savepoint(site.root(), &base, "--help").is_err());
+    let data = site.root().join("data");
+    fs::create_dir_all(&data).unwrap();
+    let open = [
+        "--disable-warning=ExperimentalWarning",
+        "--input-type=module",
+        "-e",
+        "const { openDatabase } = await import(process.cwd() + '/server/db.js'); \
+         const db = openDatabase('data', 'migrations'); \
+         db.exec(`INSERT INTO users VALUES ('u', 'a@b', '', ''); \
+                  INSERT INTO entries VALUES ('e', 'u', 'Milch', '', 0, '')`); db.close();",
+    ];
+    assert!(
+        SystemDirRunner
+            .run_in(site.root(), "node", &open)
+            .unwrap()
+            .success
+    );
+    *site.worker.migration.borrow_mut() = Some(sql.into());
+    site.journey.wishes.push("Mehr Felder".into());
+    site.drive(20);
+    (site, data)
+}
+
+#[test]
+fn umstellung_die_eintraege_verliert_kommt_nie_ins_produkt() {
+    let (site, data) = migrate("DELETE FROM entries;");
+    let Some(Need::Stuck { tasks }) = site.journey.needs() else {
+        panic!("{:?}", site.journey.status);
+    };
+    assert!(
+        tasks[0].reason.contains("entries (1 vorher, 0 nachher)"),
+        "{}",
+        tasks[0].reason
+    );
+    assert!(!site.root().join("migrations/0009_neu.sql").exists());
+    assert_eq!(vault::now(&data).unwrap().entries, Some(1));
+    // Der nächste Anlauf erfährt, woran es lag, und nichts bleibt liegen.
+    let prompts = site.worker.prompts.borrow();
+    assert!(prompts.iter().any(|p| p.contains("1 vorher, 0 nachher")));
+    let left = fs::read_dir(site.root().join(".git")).unwrap().flatten();
+    assert!(
+        !left
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .any(|n| n.starts_with("devwerft-"))
+    );
+}
+
+#[test]
+fn heile_umstellung_wird_uebernommen_und_die_daten_sind_vorher_gesichert() {
+    let (site, data) = migrate("ALTER TABLE entries ADD COLUMN menge TEXT;");
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.log);
+    assert!(site.root().join("migrations/0009_neu.sql").exists());
+    let copies = site.vault().list();
+    assert_eq!(copies[0].entries, Some(1));
+    // Die echten Daten stellt erst der nächste Start um.
+    let done = vault::now(&data).unwrap().migrations.unwrap();
+    assert!(!done.contains_key("0009_neu.sql"));
+}
+
+#[test]
+fn umstellung_mit_fehler_nennt_ihn() {
+    let (site, _) = migrate("ALTER TABLE gibtsnicht ADD COLUMN menge TEXT;");
+    let Some(Need::Stuck { tasks }) = site.journey.needs() else {
+        panic!("{:?}", site.journey.status);
+    };
+    assert!(
+        tasks[0].reason.contains("gibtsnicht"),
+        "{}",
+        tasks[0].reason
+    );
 }
 
 #[test]
@@ -967,4 +1052,101 @@ fn drei_angeheftete_wuensche_aendern_genau_drei_stellen_ohne_planung() {
             .ends_with("3. Knopf „Offen“: heißt: Noch offen")
     );
     assert!(!log.iter().any(|e| e.detail.contains("marked-places")));
+}
+
+/// Ein Besuch, bei dem Zählen klappt und so viele Texte schlecht lesbar sind.
+fn pale(places: usize, failure: Option<FailureKind>) -> Visit {
+    let barrier = Barrier {
+        kind: BarrierKind::Contrast,
+        rule: "color-contrast".into(),
+        help: "Elements must have enough contrast".into(),
+        places: (0..places)
+            .map(|i| Place {
+                selector: format!("#p{i}"),
+                detail: "1.9:1".into(),
+                ..Place::default()
+            })
+            .collect(),
+    };
+    Visit {
+        usability: Some(Usability {
+            barriers: (places > 0).then_some(barrier).into_iter().collect(),
+            ..Usability::default()
+        }),
+        ..saw(vec![tried(steps("1"), failure)])
+    }
+}
+
+fn smoothings(site: &Site) -> Vec<String> {
+    let prompts = site.worker.prompts.borrow();
+    let wanted = prompts
+        .iter()
+        .filter(|p| p.contains("where people get stuck"));
+    wanted.cloned().collect()
+}
+
+/// Fertig, mit bekanntem Klickweg, vor einem neuen Durchgang.
+fn site_with_route(visits: Vec<Visit>) -> Site {
+    let mut site = checked_site();
+    let mut report = devwerft_core::trial::Report::default();
+    report.features.push(devwerft_core::trial::Shown {
+        feature: "Zählen".into(),
+        route: Some(steps("1")),
+        ..Default::default()
+    });
+    report.commit = git(site.root(), &["rev-parse", "HEAD"]);
+    site.journey.trial = Some(report);
+    site.journey.stage = Stage::Check;
+    site.journey.status = Status::Working;
+    site.visits = RefCell::new(visits.into());
+    *site.worker.routes.borrow_mut() = ROUTE.into();
+    site
+}
+
+#[test]
+fn bessert_die_bedienbarkeit_nach_ohne_eine_funktion_zu_brechen() {
+    // Prüfen, nachbessern und dabei nachsehen, noch einmal prüfen.
+    let mut site = site_with_route(vec![pale(2, None), pale(0, None), pale(0, None)]);
+    site.drive(20);
+    assert_eq!(site.journey.stage, Stage::Live);
+    let prompts = smoothings(&site);
+    assert_eq!(prompts.len(), 1);
+    for part in ["Schrift ist schwer zu lesen", "`#p1`", "in German"] {
+        assert!(prompts[0].contains(part), "{part}: {}", prompts[0]);
+    }
+    assert!(site.root().join("lesbar.css").is_file());
+    assert_eq!(
+        git(site.root(), &["log", "-1", "--format=%s"]),
+        "fix: Bedienbarkeit verbessern"
+    );
+    assert_eq!(site.looked.borrow()[1], [steps("1")]);
+    assert_eq!(site.journey.trial.unwrap().usability.unwrap().places(), 0);
+}
+
+#[test]
+fn verwirft_nachbesserungen_die_etwas_kaputt_machen_oder_nichts_bringen() {
+    let mut site = site_with_route(vec![
+        pale(2, None),
+        pale(0, Some(FailureKind::NotFound)),
+        pale(2, None),
+        pale(2, None),
+        pale(2, None),
+    ]);
+    let before = git(site.root(), &["rev-parse", "HEAD"]);
+    site.drive(20);
+    let prompts = smoothings(&site);
+    assert_eq!(prompts.len(), 2);
+    assert!(
+        prompts[1].contains("„Zählen“ stopped working"),
+        "{}",
+        prompts[1]
+    );
+    assert!(!site.root().join("lesbar.css").exists());
+    assert_eq!(git(site.root(), &["rev-parse", "HEAD"]), before);
+    assert_eq!(
+        (site.journey.stage, &site.journey.status),
+        (Stage::Live, &Status::Idle)
+    );
+    assert_eq!(site.journey.known, ["Schrift ist schwer zu lesen"]);
+    assert_eq!(site.journey.trial.unwrap().usability.unwrap().places(), 2);
 }

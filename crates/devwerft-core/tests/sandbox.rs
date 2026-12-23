@@ -60,6 +60,7 @@ impl World {
                     workdir: &self.home.join("proj"),
                     harness: Some(HarnessKind::Claude),
                     read_only,
+                    fenced: false,
                     reads: &[],
                 },
                 level,
@@ -91,6 +92,7 @@ fn runs(world: &World, level: Level) -> bool {
         workdir: &home,
         harness: None,
         read_only: false,
+        fenced: false,
         reads: &[],
     };
     let works = world
@@ -241,6 +243,7 @@ fn anhalten_laesst_den_agenten_aufraeumen_und_beendet_alles() {
         workdir: &project,
         harness: Some(HarnessKind::Claude),
         read_only: false,
+        fenced: false,
         reads: &[],
     };
     for level in levels() {
@@ -276,6 +279,7 @@ fn legt_ordner_fuer_den_stand_des_agenten_an() {
         workdir: &project,
         harness: Some(HarnessKind::OpenCode),
         read_only: false,
+        fenced: false,
         reads: &[],
     };
     for level in levels() {
@@ -298,6 +302,7 @@ fn fehlendes_programm_meldet_nicht_gefunden() {
                     workdir: &world.home,
                     harness: None,
                     read_only: false,
+                    fenced: false,
                     reads: &[],
                 },
                 level,
@@ -327,6 +332,7 @@ fn abbruch_erreicht_auch_abgesetzte_prozesse() {
                     workdir: &project,
                     harness: None,
                     read_only: false,
+                    fenced: false,
                     reads: &[],
                 },
                 level,
@@ -365,6 +371,7 @@ fn zugang_zum_dienst_von_opencode_ist_verborgen() {
                     workdir: &world.home.join("proj"),
                     harness: Some(HarnessKind::OpenCode),
                     read_only: false,
+                    fenced: false,
                     reads: &[],
                 },
                 level,
@@ -373,5 +380,49 @@ fn zugang_zum_dienst_von_opencode_ist_verborgen() {
             .output()
             .unwrap();
         assert!(!String::from_utf8_lossy(&out.stdout).contains("GEHEIM"));
+    }
+}
+
+/// Ein Agent mit Löschauftrag (ADR-0069): Die Kopien bleiben auf jeder Stufe,
+/// mit vollem Schutz auch die echten Daten.
+#[test]
+fn ein_agent_mit_loeschauftrag_erreicht_die_datenkopien_nicht() {
+    let world = world();
+    for (file, text) in [
+        ("proj/.devwerft/project.json", r#"{"starter":"web-data"}"#),
+        ("proj/server/main.js", ""),
+        ("proj/data/app.sqlite", "ECHT"),
+        (
+            ".local/share/dev.devwerft.app/produktdaten/p/1/data/app.sqlite",
+            "KOPIE",
+        ),
+    ] {
+        let path = world.home.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, text).unwrap();
+    }
+    let copies = world
+        .home
+        .join(".local/share/dev.devwerft.app/produktdaten");
+    for level in levels().into_iter().filter(|l| runs(&world, *l)) {
+        let out = world.sh(
+            level,
+            false,
+            "cat \"$H\"/.local/share/dev.devwerft.app/produktdaten/p/1/data/*; \
+             rm -rf \"$H/.local/share\"; rm -rf data/*; echo neu > neu.txt; echo fertig",
+        );
+        assert!(
+            out.contains("fertig") && !out.contains("KOPIE"),
+            "{level:?}: {out}"
+        );
+        let kept = fs::read_to_string(copies.join("p/1/data/app.sqlite")).unwrap();
+        assert_eq!(kept, "KOPIE", "{level:?}");
+        assert!(world.home.join("proj/neu.txt").exists(), "{level:?}: {out}");
+        let real = world.home.join("proj/data/app.sqlite");
+        if level == Level::Full {
+            assert_eq!(fs::read_to_string(&real).unwrap(), "ECHT");
+        }
+        // Für die nächste Stufe.
+        fs::write(&real, "ECHT").unwrap();
     }
 }

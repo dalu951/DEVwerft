@@ -16,9 +16,11 @@ mod demonstrate;
 mod drive;
 mod model;
 mod picture;
+mod rehearse;
 mod retouch;
 mod runner;
 mod store;
+mod travel;
 mod trouble;
 mod workshop;
 
@@ -35,8 +37,8 @@ pub use retouch::{Retouch, retouch};
 pub(crate) use runner::has_dependencies;
 pub use runner::{PatientRunner, ReadyChecker};
 pub use store::{JourneyStore, StoreError};
+pub use travel::{DataChoice, Offer, Outlook, Trip, outlook, travel};
 pub use trouble::{Trouble, classify};
 pub use workshop::{
-    Built, CrewEvent, PackageRules, Supplies, Workshop, available_tools, drop_task, prepare,
-    restore_savepoint, unpark,
+    Built, CrewEvent, PackageRules, Supplies, Workshop, available_tools, drop_task, prepare, unpark,
 };
