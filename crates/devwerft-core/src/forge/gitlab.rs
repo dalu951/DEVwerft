@@ -404,6 +404,8 @@ struct RawMergeRequest {
     work_in_progress: bool,
     author: RawAuthor,
     source_branch: String,
+    #[serde(default)]
+    sha: Option<String>,
     target_branch: String,
     #[serde(default)]
     web_url: String,
@@ -423,6 +425,7 @@ impl RawMergeRequest {
             draft: self.draft || self.work_in_progress,
             author: self.author.username,
             head: self.source_branch,
+            sha: self.sha,
             base: self.target_branch,
             html_url: self.web_url,
         }

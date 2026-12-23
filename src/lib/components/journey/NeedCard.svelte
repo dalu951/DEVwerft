@@ -16,7 +16,8 @@
     onRetry: (hint: string) => void;
     onSkip: () => void;
     onContinue: () => void;
-    onSetup: () => void;
+    /** Fehlt am Handy, dort lässt sich nichts einrichten und nicht diktieren. */
+    onSetup?: () => void;
   } = $props();
 
   let tip = $state("");
@@ -34,12 +35,17 @@
         </li>
       {/each}
     </ul>
-    <Dictate bind:value={tip} disabled={busy}>
-    <label>
-      {t("journey.need.stuckHint")}
-      <textarea rows="2" bind:value={tip} placeholder={t("journey.need.stuckPlaceholder")} disabled={busy}></textarea>
-    </label>
-    </Dictate>
+    {#snippet field()}
+      <label>
+        {t("journey.need.stuckHint")}
+        <textarea rows="2" bind:value={tip} placeholder={t("journey.need.stuckPlaceholder")} disabled={busy}></textarea>
+      </label>
+    {/snippet}
+    {#if onSetup}
+      <Dictate bind:value={tip} disabled={busy}>{@render field()}</Dictate>
+    {:else}
+      {@render field()}
+    {/if}
     <div class="actions">
       <button class="ui-btn primary" onclick={() => onRetry(tip)} disabled={busy}>{t("journey.need.retry")}</button>
       <button class="ui-btn" onclick={onSkip} disabled={busy}>{t("journey.need.skip")}</button>
@@ -54,7 +60,7 @@
       <button class="ui-btn primary" onclick={onContinue} disabled={busy}>
         {t(need.need === "problem" ? "journey.need.retry" : "journey.need.continue")}
       </button>
-      {#if need.need === "agent"}<button class="ui-btn" onclick={onSetup}>{t("journey.toSetup")}</button>{/if}
+      {#if need.need === "agent" && onSetup}<button class="ui-btn" onclick={onSetup}>{t("journey.toSetup")}</button>{/if}
     </div>
   {/if}
 </section>

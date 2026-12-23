@@ -1,6 +1,7 @@
 //! Lokales Git. Umsetzung vorerst mit libgit2 (git2), gekapselt hinter `Repo`,
 //! damit ein späterer Wechsel auf gitoxide die Aufrufer nicht berührt (ADR-0004).
 
+mod afar;
 mod cleanup;
 mod clone;
 mod commit;
@@ -18,6 +19,7 @@ mod versions;
 mod withheld;
 mod worktree;
 
+pub use afar::{ChangeDetail, ChangeList, ChangedFile};
 pub use clone::{clone_repo, validate_clone_url};
 pub use commit::{CommitProblem, CommitRules};
 pub use error::GitError;

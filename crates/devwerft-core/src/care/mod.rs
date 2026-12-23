@@ -30,7 +30,7 @@ pub use release::{
     Bump, ChangeEntry, ChangeGroup, ReleaseError, ReleaseOutcome, ReleasePlan, Version,
     create_release, latest_release_tag, plan_release, release_notes,
 };
-pub(crate) use security::mask_secrets;
+pub use security::mask_secrets;
 pub use security::{
     SecretFinding, Severity, Vulnerability, find_secrets, find_vulnerabilities,
     scan_text as scan_secrets,

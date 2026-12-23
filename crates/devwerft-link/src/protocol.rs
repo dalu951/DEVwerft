@@ -65,16 +65,31 @@ pub enum Ability {
     History,
     /// Nachrichten in bestehende Unterhaltungen schicken.
     FollowUp,
+    /// „Mein Produkt“ mit Bildern ansehen.
+    Product,
+    /// Dort Fragen beantworten und Änderungen wünschen.
+    Decide,
+    /// Geänderte Dateien, Pull Requests und CI ansehen.
+    Changes,
 }
 
 impl Ability {
-    pub const ALL: [Ability; 2] = [Ability::History, Ability::FollowUp];
+    pub const ALL: [Ability; 5] = [
+        Ability::History,
+        Ability::FollowUp,
+        Ability::Product,
+        Ability::Decide,
+        Ability::Changes,
+    ];
 
     /// Name auf der Leitung.
     pub fn name(self) -> &'static str {
         match self {
             Ability::History => "history",
             Ability::FollowUp => "follow-up",
+            Ability::Product => "product",
+            Ability::Decide => "decide",
+            Ability::Changes => "changes",
         }
     }
 }
@@ -103,6 +118,52 @@ pub enum Ask {
     },
     /// Macht nach einer Pause mit den wartenden Nachrichten weiter.
     SendWaiting { conversation: String },
+    /// Der Stand von „Mein Produkt“.
+    Product { project: String },
+    /// Ein Stück eines Bildes aus dem Probelauf, ab Byte `from`.
+    ProductPicture {
+        project: String,
+        name: String,
+        #[serde(default)]
+        from: usize,
+    },
+    /// Eine Entscheidung zu „Mein Produkt“.
+    ProductStep { project: String, step: ProductStep },
+    /// Welche Dateien geändert sind.
+    Changes { project: String },
+    /// Eine davon, mit dem Schlüssel aus der Liste.
+    Change { project: String, key: String },
+    /// Offene Pull Requests und der Stand der CI.
+    Checks { project: String },
+}
+
+/// Was sich zu „Mein Produkt“ unterwegs entscheiden lässt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "do", rename_all = "kebab-case")]
+pub enum ProductStep {
+    /// Bestätigt das Bild mit dem Kennzeichen `seen`. `keep` sind die Nummern der
+    /// gewünschten Funktionen, `answers` je Frage die Nummer der Antwort.
+    Confirm {
+        seen: String,
+        keep: Vec<usize>,
+        answers: Vec<usize>,
+    },
+    /// Am Bild stimmt etwas nicht.
+    Revise {
+        text: String,
+    },
+    /// Ein Änderungswunsch.
+    Wish {
+        text: String,
+    },
+    /// Gescheitertes noch einmal versuchen, gern mit einem Tipp.
+    Retry {
+        hint: String,
+    },
+    /// Gescheitertes weglassen.
+    Skip,
+    Continue,
+    Pause,
 }
 
 impl Ask {
@@ -113,6 +174,9 @@ impl Ask {
             Ask::FollowUp { .. } | Ask::Withdraw { .. } | Ask::SendWaiting { .. } => {
                 Ability::FollowUp
             }
+            Ask::Product { .. } | Ask::ProductPicture { .. } => Ability::Product,
+            Ask::ProductStep { .. } => Ability::Decide,
+            Ask::Changes { .. } | Ask::Change { .. } | Ask::Checks { .. } => Ability::Changes,
         }
     }
 }
@@ -134,6 +198,12 @@ pub struct ProjectBrief {
     pub dirty: usize,
     #[serde(default)]
     pub running: usize,
+    /// DEVwerft begleitet hier „Mein Produkt“, und das Handy darf es sehen.
+    #[serde(default)]
+    pub product: bool,
+    /// Es wartet auf eine Entscheidung.
+    #[serde(default)]
+    pub product_waits: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

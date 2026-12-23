@@ -163,6 +163,11 @@ export interface NewJourney {
   hooks: boolean;
 }
 
+/** Was die Anzeige braucht. Mehr bekommt das Handy nicht (ADR-0078). */
+export type JourneyBrief = Pick<Journey, "name" | "stage" | "status" | "picture" | "wishes" | "inbox" | "released" | "trial" | "log">;
+
+type Shown = Pick<JourneyState, "live"> & { journey: JourneyBrief };
+
 type View = JourneyState | null;
 
 export const journeyApi = {
@@ -200,7 +205,7 @@ export function progress(steps: Step[]): { done: number; total: number; percent:
 }
 
 /** Was gerade geschieht, in einem Satz ohne Fachwörter. */
-export function nowText(view: JourneyState): string {
+export function nowText(view: Shown): string {
   const { journey, live } = view;
   if (journey.stage === "build" && live.task) return t(`journey.phase.${live.phase ?? "prepare"}`);
   if (journey.stage === "check" && live.tool === "browser") return t("journey.now.trial");
@@ -208,7 +213,7 @@ export function nowText(view: JourneyState): string {
 }
 
 /** Überschrift zum Zustand. */
-export function headline(view: JourneyState): string {
+export function headline(view: Shown): string {
   const { status, released, name } = view.journey;
   switch (status.state) {
     case "needs-you":
@@ -230,7 +235,7 @@ export function partlyChecked(log: LogEntry[]): boolean {
 }
 
 /** Was unter „fertig“ steht: nur dann „alles geprüft“, wenn es stimmt. */
-export function readyText({ log, trial }: Journey): string {
+export function readyText({ log, trial }: Pick<Journey, "log" | "trial">): string {
   if (partlyChecked(log)) return t("journey.sub.readyPartial");
   return t(trialOpen(trial) ? "journey.sub.readyOpen" : "journey.sub.ready");
 }

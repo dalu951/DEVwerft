@@ -702,6 +702,12 @@ fn yes() -> bool {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct RawCommitRef {
+    commit_id: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct RawPull {
     pull_request_id: u64,
     title: String,
@@ -719,6 +725,8 @@ struct RawPull {
     created_by: RawCreator,
     source_ref_name: String,
     target_ref_name: String,
+    #[serde(default)]
+    last_merge_source_commit: Option<RawCommitRef>,
     #[serde(default)]
     repository: RawPullRepo,
 }
@@ -770,6 +778,7 @@ impl RawPull {
             draft: self.is_draft,
             author: self.created_by.display_name,
             head: branch_name(&self.source_ref_name),
+            sha: self.last_merge_source_commit.map(|c| c.commit_id),
             base: branch_name(&self.target_ref_name),
             html_url,
         }

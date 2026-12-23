@@ -25,13 +25,16 @@ export interface ProjectBrief {
   branch: string | null;
   dirty: number;
   running: number;
+  /** „Mein Produkt“ gibt es hier und ist freigegeben. Fehlt bei älteren Rechnern. */
+  product?: boolean;
+  product_waits?: boolean;
 }
 
 /** Ereignis einer Sitzung oder, eingepackt, eines Feature-Ablaufs. */
 export type FeedEvent = SessionEvent | { kind: "flow"; event: FlowEvent };
 
 /** Was der Rechner freigegeben hat. Was fehlt, kann er noch nicht. */
-export type Abilities = Partial<Record<"history" | "follow-up", boolean>>;
+export type Abilities = Partial<Record<"history" | "follow-up" | "product" | "decide" | "changes", boolean>>;
 
 export type ToCompanion =
   | { type: "welcome"; desktop: string }

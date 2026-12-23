@@ -1,11 +1,10 @@
 <script lang="ts">
   import { t } from "#lib/i18n/index.svelte";
-  import { trialApi } from "#lib/trial";
 
   // Lädt ein Bild erst, wenn es gezeigt wird. `at` sorgt nach einem neuen
   // Probelauf für das neue Bild, denn der Dateiname bleibt gleich.
   let {
-    path,
+    load,
     name,
     at,
     caption,
@@ -13,7 +12,7 @@
     phone = false,
     onOpen,
   }: {
-    path: string;
+    load: (name: string) => Promise<string>;
     name: string;
     at: number;
     caption: string;
@@ -29,7 +28,7 @@
     void at;
     let current = true;
     gone = false;
-    trialApi.picture(path, name).then(
+    load(name).then(
       (data) => {
         if (current) src = data;
       },

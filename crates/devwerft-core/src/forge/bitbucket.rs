@@ -438,6 +438,13 @@ struct RawAuthor {
 #[derive(Deserialize)]
 struct RawEnd {
     branch: Named,
+    #[serde(default)]
+    commit: Option<RawCommit>,
+}
+
+#[derive(Deserialize)]
+struct RawCommit {
+    hash: String,
 }
 
 #[derive(Deserialize, Default)]
@@ -503,6 +510,7 @@ impl RawPull {
                 .or(self.author.display_name)
                 .unwrap_or_default(),
             head: self.source.branch.name,
+            sha: self.source.commit.map(|c| c.hash),
             base: self.destination.branch.name,
             html_url: self.links.html.href,
         }

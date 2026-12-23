@@ -50,6 +50,8 @@ impl DesktopState for FakeState {
             branch: Some("main".into()),
             dirty: 2,
             running: 1,
+            product: true,
+            product_waits: false,
         }]
     }
     fn remote_control_enabled(&self) -> bool {
@@ -81,6 +83,7 @@ impl DesktopState for FakeState {
         match ability {
             Ability::History => Some(true),
             Ability::FollowUp => Some(self.remote_control.load(Ordering::Relaxed)),
+            Ability::Product | Ability::Decide | Ability::Changes => None,
         }
     }
     fn ask(&self, ask: Ask) -> Result<serde_json::Value, String> {
@@ -88,6 +91,11 @@ impl DesktopState for FakeState {
             && project == "langsam"
         {
             std::thread::sleep(Duration::from_millis(600));
+        }
+        if let Ask::History { project } = &ask
+            && project == "riesig"
+        {
+            return Ok("x".repeat(400_000).into());
         }
         Ok(serde_json::json!({ "got": ask }))
     }
@@ -374,6 +382,8 @@ async fn projekte_und_fernsteuerung_opt_in() {
                 branch: Some("main".into()),
                 dirty: 2,
                 running: 1,
+                product: true,
+                product_waits: false,
             }],
             remote_control: false,
             abilities: [("history".into(), true), ("follow-up".into(), false)].into(),
@@ -650,4 +660,35 @@ async fn aelteres_handy_versteht_alles_was_es_ungefragt_bekommt() {
         .unwrap();
     let raw = serde_json::to_string(&phone.recv().await.unwrap()).unwrap();
     serde_json::from_str::<Old>(&raw).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn zu_grosse_antwort_trennt_nicht() {
+    let d = desktop(vec![]).await;
+    let ticket = d.desktop.begin_pairing(Duration::from_secs(60)).await;
+    let mut link = connect(&ticket, new_secret_key(), Some(ticket.code.clone()))
+        .await
+        .unwrap();
+    let big = serde_json::json!({"what": "history", "project": "riesig"});
+    ask(&mut link, 1, big).await;
+    let reply = link.recv().await.unwrap();
+    assert!(
+        matches!(&reply, ToCompanion::Reply { id: 1, error: Some(e), .. } if e.contains("zu viel")),
+        "{reply:?}"
+    );
+    ask(
+        &mut link,
+        2,
+        serde_json::json!({"what": "history", "project": "a"}),
+    )
+    .await;
+    let reply = link.recv().await.unwrap();
+    assert!(matches!(
+        reply,
+        ToCompanion::Reply {
+            id: 2,
+            error: None,
+            ..
+        }
+    ));
 }

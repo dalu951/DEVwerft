@@ -375,6 +375,8 @@ struct RawAuthor {
 #[serde(rename_all = "camelCase")]
 struct RawRef {
     display_id: String,
+    #[serde(default)]
+    latest_commit: Option<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -447,6 +449,7 @@ impl RawPull {
             draft: self.draft,
             author,
             head: self.from_ref.display_id,
+            sha: self.from_ref.latest_commit,
             base: self.to_ref.display_id,
             html_url: self
                 .links

@@ -492,6 +492,8 @@ struct RawUser {
 struct RawRef {
     #[serde(rename = "ref")]
     name: String,
+    #[serde(default)]
+    sha: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -526,6 +528,7 @@ impl RawPull {
             draft: self.draft,
             author: self.user.login,
             head: self.head.name,
+            sha: self.head.sha,
             base: self.base.name,
             html_url: self.html_url,
         }

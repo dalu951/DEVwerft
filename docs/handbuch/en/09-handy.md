@@ -18,6 +18,8 @@ The code is valid for five minutes and for one device only. Without a camera, co
 - answer questions and give approvals
 - see the state of your projects
 - start and stop tasks, if you allowed remote control on your computer
+- look at “My product”, answer its questions and ask for changes, if you allow it
+- check what changed in the code and how pull requests and CI are doing, if you allow it
 - read whole conversations and keep writing to the agent, if you allow both
 
 Your computer has to be on and DEVwerft has to be running.
@@ -31,6 +33,20 @@ Your computer has to be on and DEVwerft has to be running.
 If the agent is still working, your message waits until it is done. Until then you can withdraw it. From the phone, the agent always works at the “Careful” level, even if the session is allowed more on your computer. Kimi Code doesn't have this level, so you can only continue its sessions on your computer.
 
 What you write on your phone also shows up in the history on your computer, where you can simply carry on. The phone does not store any conversations.
+
+## “My product” on the go
+
+1. On your computer, open **Phone** and turn on “Show “My product” on the phone” under “Security & connection”. To answer you also need “Accept answers and wishes from the phone” and remote control. Click “Save”.
+2. On your phone, tap “My product” under “Projects”. If something is waiting for you there, it is shown at the very top.
+
+You see how far your product is, and the pictures from trying it out in the browser. Tap a picture to see it large. You confirm what should be built, answer the questions about it, give a tip when something doesn't work, and send wishes. Attaching files, going back and publishing only work on your computer.
+
+## Looking at changes, pull requests and CI
+
+1. On your computer, open **Phone** and turn on “Show changes, pull requests and CI on the phone” under “Security & connection”. Click “Save”.
+2. On your phone, tap “Changes” under “Projects”.
+
+At the top you see the state of the CI, and if it is red, the end of the log. Below are the open pull requests and the changed files. Tap a file to see the lines. You can't change or merge anything there. The phone only shows the names of files like `.env`, and hides anything else that looks like credentials. Don't rely on this blindly, though: DEVwerft can miss unusual spellings.
 
 ## Getting a hint when something is waiting
 
@@ -46,5 +62,5 @@ Your phone only shows “Something is waiting for you.”, never a project or ta
 ## Security
 
 - The connection is encrypted and goes directly to your computer where possible. If that doesn't work, a relay server of the iroh project passes on the encrypted data. It cannot read along. You can also enter your own.
-- Remote control, history and messages are off until you turn them on. You can turn each of them off again at any time, and it takes effect immediately.
+- Remote control, history, messages, “My product” and changes are off until you turn them on. You can turn each of them off again at any time, and it takes effect immediately.
 - Lost your phone? Remove it from the list on your computer. The device is disconnected immediately.

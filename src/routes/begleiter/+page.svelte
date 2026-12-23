@@ -17,7 +17,10 @@
   import { PHASES, applyEvent, emptyView, type FlowEvent, type FlowView } from "#lib/flow";
   import AgentRequest from "#lib/components/AgentRequest.svelte";
   import Conversation from "#lib/components/companion/Conversation.svelte";
+  import ChangesView from "#lib/components/companion/ChangesView.svelte";
+  import ProductView from "#lib/components/companion/ProductView.svelte";
   import PastSessions from "#lib/components/companion/PastSessions.svelte";
+  import { RemoteProduct } from "#lib/afar.svelte";
   import { rows, Talk } from "#lib/talk.svelte";
 
   type Request = Extract<SessionEvent, { kind: "approval" } | { kind: "question" }>;
@@ -56,6 +59,11 @@
   /** Von selbst öffnet sich eine Sitzung nur einmal, nicht gegen „Zurück“. */
   let opened = false;
   const talk = new Talk(companion.ask);
+  /** Das Projekt, dessen „Mein Produkt“ offen ist. */
+  let productOf = $state<string | null>(null);
+  /** Das Projekt, dessen Änderungen offen sind. */
+  let changesOf = $state<string | null>(null);
+  const product = new RemoteProduct(companion.ask);
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
   let busy = $state(false);
@@ -115,6 +123,11 @@
     const id = talking;
     untrack(() => talk.open(id));
   });
+  $effect(() => {
+    const id = connection === "on" && abilities.product ? productOf : null;
+    untrack(() => product.open(id));
+  });
+  const productWaits = $derived(projects.find((p) => p.product_waits) ?? null);
   /** Sitzungen mit offenen Rückfragen, für Hinweis und Liste. */
   const waiting = $derived(
     sessions.filter((s) => (feeds[s.id] ?? []).some((l) => l.type === "request" && l.answered === null)),
@@ -132,6 +145,9 @@
     notice = null;
     open = null;
     past = null;
+    if (productOf && connection === "on") companion.projects().catch(() => {});
+    productOf = null;
+    changesOf = null;
   }
 
   async function guard(action: () => Promise<void>) {
@@ -241,7 +257,7 @@
           for (const s of sessions) {
             for (const e of s.open) if (e.kind === "approval" || e.kind === "question") addRequest(s.id, e, false);
           }
-          if (!opened && open === null && past === null) {
+          if (!opened && open === null && past === null && productOf === null && changesOf === null) {
             open = (sessions.find((s) => s.open.length > 0) ?? sessions.find((s) => s.running))?.id ?? null;
           }
           opened = true;
@@ -404,6 +420,7 @@
 
   onDestroy(() => {
     clearTimeout(retry);
+    product.open(null);
     companion.disconnect().catch(() => {});
   });
 </script>
@@ -441,6 +458,29 @@
         <button class="big ghost" onclick={() => (manual = true)}>{t("mobile.paste")}</button>
       {/if}
       <p class="muted small">{t("mobile.privacy")}</p>
+    </section>
+  {:else if productOf}
+    <section>
+      <div class="detail-bar"><button class="back" onclick={goBack}>{t("mobile.backProjects")}</button></div>
+      {#if connection !== "on"}
+        <p class="muted small">{t("mobile.connecting")}</p>
+      {:else if !abilities.product}
+        <p class="muted small">{t("mobile.productOff")}</p>
+      {:else}
+        <ProductView {product} online={connection === "on"} canDecide={abilities.decide === true} />
+      {/if}
+    </section>
+  {:else if changesOf}
+    <section>
+      <div class="detail-bar"><button class="back" onclick={goBack}>{t("mobile.backProjects")}</button></div>
+      <h1>{projects.find((p) => p.id === changesOf)?.name ?? t("mobile.changes")}</h1>
+      {#if connection !== "on"}
+        <p class="muted small">{t("mobile.connecting")}</p>
+      {:else if !abilities.changes}
+        <p class="muted small">{t("mobile.changesOff")}</p>
+      {:else}
+        <ChangesView project={changesOf} />
+      {/if}
     </section>
   {:else if talking}
     <section>
@@ -547,6 +587,14 @@
         </button>
       {/if}
 
+      {#if productWaits}
+        <button class="needs-you card" onclick={() => ((tab = "projects"), (productOf = productWaits.id))}>
+          <span class="bell" aria-hidden="true">!</span>
+          <span><strong>{t("mobile.productWaits", { name: productWaits.name })}</strong></span>
+          <span class="chev">›</span>
+        </button>
+      {/if}
+
       {#if fromCache && connection !== "on"}
         <p class="muted small">{t("mobile.cachedHint")}</p>
       {/if}
@@ -594,10 +642,16 @@
                 <div>
                   <strong>{p.name}</strong>
                   <span class="muted small">
-                    {#if p.branch}{p.branch} · {/if}{p.dirty > 0 ? t("mobile.projectDirty", { count: p.dirty }) : t("mobile.projectClean")}
-                    {#if p.running > 0} · {t("mobile.projectRunning", { count: p.running })}{/if}
+                    {#if p.branch}{`${p.branch} · `}{/if}{p.dirty > 0 ? t("mobile.projectDirty", { count: p.dirty }) : t("mobile.projectClean")}
+                    {#if p.running > 0}{` · ${t("mobile.projectRunning", { count: p.running })}`}{/if}
                   </span>
                 </div>
+                {#if p.product && abilities.product}
+                  <button class="secondary" onclick={() => (productOf = p.id)}>{t("mobile.product")}</button>
+                {/if}
+                {#if abilities.changes}
+                  <button class="secondary" onclick={() => (changesOf = p.id)}>{t("mobile.changes")}</button>
+                {/if}
                 {#if abilities.history}
                   <button
                     class="secondary"

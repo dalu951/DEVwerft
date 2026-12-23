@@ -34,6 +34,19 @@
   - **Lesen übersteht Unterbrechungen:** Kam eine Nachricht in mehreren Paketen und dazwischen ein
     Ereignis, ging ihr Anfang verloren. Mit längeren Nachrichten wäre das aufgefallen. Angefangene
     Zeilen bleiben jetzt erhalten.
+  - **„Mein Produkt“ ist zweierlei Fähigkeit:** „Zeigen“ liefert Stand, Fragen und die Bilder des
+    Probelaufs, „Antworten und Wünsche“ braucht zusätzlich die Fernsteuerung. Gebaut wird danach wie
+    immer: vorsichtig, geprüft und im Budget (ADR-0039). Freigaben neuer Inhalte im Projekt, Zurückgehen
+    und Veröffentlichen bleiben am Rechner.
+  - **Bestätigt wird, was man gesehen hat:** Das Handy schickt nur Nummern aus dem gezeigten Bild und
+    dessen Kennzeichen. Hat sich das Bild inzwischen geändert, gilt die Antwort nicht.
+  - **Bilder kommen in Stücken** und erst, wenn sie zu sehen sind. Eine zu große Antwort lehnt der
+    Rechner ab, statt dass die Verbindung reißt.
+  - **Nachsehen statt Zusenden:** Solange „Mein Produkt“ offen ist, fragt das Handy alle paar Sekunden
+    nach. Eine neue Nachricht von selbst verstünden ältere Handys nicht.
+  - **Änderungen, Pull Requests und CI nur zum Lesen:** Erst kommt die Liste der Dateien, dann auf Tippen
+    eine davon. Dateien, die üblicherweise nur Zugangsdaten enthalten, zeigt allein der Rechner, bekannte
+    Schlüssel werden in allen Zeilen und im CI-Protokoll verdeckt. Annehmen, Ablehnen und Zusammenführen bleiben am Rechner.
 - **Verworfen:**
   - *Neue Protokollkennung:* Ein altes Handy käme dann gar nicht mehr hinein.
   - *Den ganzen Verlauf beim Verbinden schicken:* Unterwegs zu viel, und das meiste liest niemand.
@@ -48,8 +61,13 @@
     wie bisher nur, solange sie laufen oder gerade fertig sind.
   - Die Liste zeigt je Projekt die letzten zehn Unterhaltungen und alles, was läuft.
   - Anhänge lassen sich vom Handy nicht mitschicken.
+  - Zugangsdaten erkennt DEVwerft an Dateinamen und bekannten Mustern. Ungewöhnliches kann durchrutschen.
+  - Pull Requests und CI stehen am Handy als Text, ohne Link zum Dienst. Den Stand der CI gibt es für die
+    ersten zehn Pull Requests, bei langsamen Diensten für weniger.
 - **Nachweis:** In den echten Apps mit echtem Claude Code und nachgestelltem Modell durchgespielt:
   koppeln, starten, einreihen, zurückholen, freigeben, abschalten. Dazu Handy und Rechner vom Stand vor
   dieser Änderung jeweils mit der neuen Gegenseite: starten, verfolgen und freigeben geht wie bisher.
   In einer Sitzung auf „Selbstständig“ lief der Auftrag vom Handy vorsichtig, der nächste vom Rechner
-  wieder selbstständig. Nicht auf echten Telefonen geprüft.
+  wieder selbstständig. Unterwegs eine Frage zu
+  „Mein Produkt“ beantwortet, das Ergebnisbild angesehen und einen Wunsch geschickt, dann Änderungen,
+  Pull Request und rote CI eines nachgestellten Gitea angesehen. Nicht auf echten Telefonen geprüft.
