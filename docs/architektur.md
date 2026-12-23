@@ -114,7 +114,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets; `meter` bremst jeden Agentenstart (ADR-0049), `queue` hält Nachrichten an arbeitende Agenten (ADR-0070). `archive` sucht und räumt auf, `adopt` übernimmt aus dem Terminal, `handoff` übergibt an andere Agenten (ADR-0066); `reset` weiß, was nach einem Zurücksetzen noch gilt (ADR-0075); `planned` merkt vor, was von selbst weitergeht (ADR-0079) |
 | `ideas` | Vorschläge für nächste Schritte und ihre Übernahme in die Roadmap |
 | `inbox` | Posteingang „Wartet auf dich“: Einträge aus allen Bereichen, Schlummern, Mitteilungen, Hinweis über ntfy (ADR-0062) |
-| `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039); `travel` geht mit Code, Daten und Plan zurück, `rehearse` probiert Umstellungen an einer Kopie (ADR-0069) |
+| `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039); `travel` geht mit Code, Daten und Plan zurück, `rehearse` probiert Umstellungen an einer Kopie (ADR-0069), `draft` hält die angefangene Aufgabe fest (ADR-0079) |
 | `learn` | Gelernte Regeln in der `AGENTS.md` eines Projekts |
 | `mcp` | MCP-Server für alle Agenten eintragen |
 | `models` | Eigene Modell-Backends (OpenAI- oder Anthropic-kompatibel); `check` prüft Kontext, Streaming, Werkzeuge, Tempo und ob das Modell Bilder versteht, und liefert die Werte für jeden Agenten (ADR-0057); `local` richtet ein Modell auf diesem Rechner ein und betreibt dafür ein eigenes Ollama (ADR-0068) |
@@ -217,7 +217,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | Lokaler Datenordner der App, `lokale-modelle/` | eigenes Ollama mit Modellen und Protokoll, Liste des Eingerichteten |
 | Cache-Ordner der App | `verlauf.sqlite`: Verzeichnis für Liste und Suche, jederzeit neu aufbaubar |
 | Datenordner der App, `sitzungsstaende/` | je Ordner ein Bare-Repository mit den Ständen freier Sitzungen unter `refs/sitzung/<id>/`, für Agenten gesperrt; dort liegen auch die Stände geführter Abläufe |
-| Datenordner der App, `fortsetzen/` | `geplant.json`: was wann von selbst weitergeht, für Agenten gesperrt |
+| Datenordner der App, `fortsetzen/` | `geplant.json`: was wann von selbst weitergeht; `produkte/`: angefangene Aufgabe je Produkt; für Agenten gesperrt |
 | Datenordner der App, `parallel/` | Verläufe paralleler Agenten, solange ihre Arbeitskopie besteht |
 | Datenordner der App | Veröffentlichungen, Stand des Wächters (`uptime.json`), Posteingang (`inbox.json`), Verlauf, `papierkorb/`, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
 | Sicherungsordner, sonst Datenordner der App | je Projekt ein Bare-Repository mit Ständen unter `refs/devwerft/<zeit>/`, tägliche App-Daten |

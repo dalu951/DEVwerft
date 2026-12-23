@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use chrono::NaiveDate;
 use serde::Serialize;
 
+use super::draft::{DraftFile, Notebook, reopen};
 use super::drive::{Crew, Inspection, MAX_ATTEMPTS, Problem};
 use super::model::{Journey, StuckTask, TaskRef};
 use super::picture::{self, ProductPicture, Storage, language_name, parse_picture};
@@ -26,7 +27,7 @@ use crate::design;
 use crate::diagnostics;
 use crate::flow::{
     Agent, AgentStep, CheckResult, Checker, Flow, FlowEvent, FlowLimits, GitWorkspace, Phase,
-    RoadmapTask,
+    Progress, RoadmapTask,
 };
 use crate::foreign::{NOTICE, Source, fence};
 use crate::forge::HttpClient;
@@ -107,8 +108,8 @@ pub struct Built {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum CrewEvent {
-    /// Eine Aufgabe beginnt.
-    Task { task: TaskRef },
+    /// Eine Aufgabe beginnt oder geht nach einer Unterbrechung weiter.
+    Task { task: TaskRef, resumed: bool },
     /// Schritt im geführten Ablauf dieser Aufgabe.
     Flow { event: FlowEvent },
     /// Ein Arbeitsschritt des Agenten außerhalb einer Aufgabe.
@@ -132,6 +133,9 @@ pub struct Supplies<'a> {
     pub today: &'a dyn Fn() -> NaiveDate,
     /// Kopien der Daten, außerhalb der Reichweite des Agenten (ADR-0069).
     pub vault: Vault,
+    /// Wo die angefangene Aufgabe steht (siehe [`super::draft_file`]), ebenfalls
+    /// außerhalb der Reichweite des Agenten.
+    pub draft: PathBuf,
     /// Öffnet das fertige Produkt im Browser (ADR-0063). `None` lässt den
     /// Probelauf aus.
     pub show: Option<&'a ShowProduct<'a>>,
@@ -488,6 +492,26 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
         }
     }
 
+    /// Der geprüfte Zwischenstand dieser Aufgabe, falls sie unterbrochen wurde.
+    /// Das Projekt steht danach auf ihrem Branch.
+    fn unfinished(&self, base: &str, task: &TaskRef) -> Result<Option<Progress>, Trouble> {
+        let file = DraftFile(&self.supplies.draft);
+        let Some(draft) = file.load().filter(|d| d.task == task.id) else {
+            return Ok(None);
+        };
+        let repo = self.repo()?;
+        match reopen(&repo, &self.root, base, &draft.progress) {
+            Ok(true) => return Ok(Some(draft.progress)),
+            Ok(false) => {}
+            Err(err) => {
+                diagnostics::private_fault("Angefangene Aufgabe nicht fortgesetzt", err);
+                settle_repo(&repo, &self.root, base)?;
+            }
+        }
+        file.clear();
+        Ok(None)
+    }
+
     /// Hebt die jetzigen Daten auf, bevor ein Agent arbeitet. Gelingt das nicht,
     /// geht die Arbeit trotzdem weiter; streng ist erst [`Self::rehearse`].
     fn keep_data(&self) {
@@ -827,11 +851,19 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         if let Some(hint) = hint {
             goal.push_str(&format!("\n\n<hint>\n{hint}\n</hint>"));
         }
-        (self.emit)(CrewEvent::Task { task: task.clone() });
+        let from = self.unfinished(&journey.base, task)?;
+        (self.emit)(CrewEvent::Task {
+            task: task.clone(),
+            resumed: from.is_some(),
+        });
         self.keep_data();
         self.checker.begin();
         let mut agent = (self.supplies.agent)(Autonomy::Careful);
         let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
+        let mut notebook = Notebook {
+            file: DraftFile(&self.supplies.draft),
+            task: task.id.clone(),
+        };
         let emit = &mut *self.emit;
         let outcome = Flow {
             agent: agent.as_mut(),
@@ -842,18 +874,26 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             issue: None,
             cancel: self.supplies.cancel,
             limits: FlowLimits::default(),
-            // Der Weg zum Produkt räumt nach jedem Anlauf selbst auf (`settle`).
-            journal: None,
-            from: None,
+            journal: Some(&mut notebook),
+            from,
         }
         .run(&goal, &mut |event| emit(CrewEvent::Flow { event }));
-        match (outcome.success, outcome.branch) {
-            (true, Some(branch)) => Ok(Built {
-                commit: self.adopt(&journey.base, &branch, &wanted)?,
-                summary: outcome.summary,
-            }),
+        let built = match (outcome.success, outcome.branch) {
+            (true, Some(branch)) => {
+                self.adopt(&journey.base, &branch, &wanted)
+                    .map(|commit| Built {
+                        commit,
+                        summary: outcome.summary,
+                    })
+            }
             _ => Err(self.trouble(&outcome.summary)),
+        };
+        // Übernommen oder gescheitert: Der nächste Anlauf beginnt neu. Alles
+        // andere war nur eine Unterbrechung.
+        if matches!(built, Ok(_) | Err(Trouble::Failed(_))) {
+            DraftFile(&self.supplies.draft).clear();
         }
+        built
     }
 
     fn park(&mut self, task: &TaskRef, reason: &str) -> Result<(), Trouble> {

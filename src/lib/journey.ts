@@ -5,6 +5,7 @@ import type { Selection } from "#lib/attachments.svelte";
 import type { Phase } from "#lib/flow";
 import type { HarnessKind } from "#lib/harness";
 import { t, type MessageKey } from "#lib/i18n/index.svelte";
+import { clock } from "#lib/resume.svelte";
 import type { Script, TerminalInfo } from "#lib/terminal";
 import { trialOpen, type TrialReport } from "#lib/trial";
 
@@ -222,6 +223,12 @@ export function headline(view: JourneyState): string {
     case "working":
       return t(released ? "journey.head.improving" : "journey.head.working", { name });
   }
+}
+
+/** Wann es nach einer Pause weitergeht. Eine Wochengrenze endet nicht heute. */
+export function waitingText({ until, reason }: Extract<Status, { state: "waiting" }>, now = new Date()): string {
+  const { time, today } = clock(until, now);
+  return t(reason === "limit" && !today ? "journey.sub.waiting.limitDay" : `journey.sub.waiting.${reason}`, { time });
 }
 
 /** Blieb bei der letzten Prüfung etwas offen? Der Verlauf beginnt mit dem Neuesten. */

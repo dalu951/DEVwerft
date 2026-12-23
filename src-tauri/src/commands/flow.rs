@@ -138,6 +138,20 @@ impl Journal for Keeper<'_> {
     }
 }
 
+/// Kennzeichnet Verläufe vom Weg zum Produkt.
+const PRODUCT: &str = "weg-";
+
+/// Der Eintrag des letzten Anlaufs dieser Produktaufgabe.
+fn earlier(store: &FlowStore, request: &FlowRequest) -> Option<FlowRecord> {
+    let last = store
+        .list(&request.workdir, &[])
+        .into_iter()
+        .find(|s| s.id.starts_with(PRODUCT) && s.task == request.task)?;
+    let mut record = store.load(&last.id).ok()?;
+    record.reopen();
+    Some(record)
+}
+
 /// Verlauf für einen Ablauf, den nicht `flow_start` steuert, sondern der Weg
 /// zum Produkt (ADR-0039). Er erscheint wie jeder andere in „Sitzungen“ und auf
 /// dem gekoppelten Handy und lässt sich von dort anhalten.
@@ -154,15 +168,23 @@ impl Recorder {
         app: &AppHandle,
         request: &FlowRequest,
         title: &str,
+        resumed: bool,
         cancel: &Arc<AtomicBool>,
     ) -> Result<Self, String> {
         let feed = app.state::<Arc<super::link::SessionFeed>>();
         let flows = app.state::<Flows>();
         let id = feed.next_id();
         let store = FlowStore::new(&flows_dir(app)?);
-        let history_id = format!("weg-{}-{id}", now());
-        let mut record = FlowRecord::new(&history_id, request, title, now());
-        record.model = super::models::model_name(app, request.harness);
+        // Der Agent zählt den Verbrauch einer fortgesetzten Aufgabe weiter.
+        // In einem zweiten Eintrag stünde er doppelt.
+        let earlier = resumed.then(|| earlier(&store, request)).flatten();
+        let record = earlier.unwrap_or_else(|| {
+            let history_id = format!("{PRODUCT}{}-{id}", now());
+            let mut record = FlowRecord::new(&history_id, request, title, now());
+            record.model = super::models::model_name(app, request.harness);
+            record
+        });
+        let history_id = record.id.clone();
         save(&store, &record);
         let live = Arc::new(Mutex::new(LiveFlow {
             record,

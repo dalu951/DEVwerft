@@ -23,6 +23,11 @@
   - **Der Stand muss stimmen:** Vor dem Fortsetzen prüft der Ablauf Branch und Commit. War schon alles
     geprüft und haben sich Dateien seitdem geändert, läuft die Abschluss-Prüfung noch einmal. Dafür
     hält er Stände in demselben Speicher fest wie freie Sitzungen (ADR-0075).
+  - **„Mein Produkt“** geht wie bisher von selbst weiter (ADR-0039), jetzt am letzten geprüften Schritt
+    der angefangenen Aufgabe (`journey::draft`). Das Aufräumen auf den Hauptstand bleibt, der
+    Arbeitsbranch kommt danach zurück. Hat sich der Hauptstand geändert, etwa durch eigene Änderungen
+    oder einen Wunsch, beginnt die Aufgabe neu, denn auch ihr Plan ist dann überholt. Nennt der Agent
+    das Ende einer Grenze, wird vorher nicht mehr probiert.
   - **Vergessene Unterhaltung:** Kennt der Agent die alte Unterhaltung nicht mehr, beginnt er eine neue
     und bekommt Ziel und Plan mit.
   - **Parallele Agenten** haben je Arbeitskopie einen gespeicherten Verlauf. Er verschwindet mit ihr.
@@ -32,7 +37,7 @@
   (`HarnessKind::works_unattended`).
 - **Geprüft** mit Claude Code 2.1.357 und einem nachgebauten Dienst: Mit Abo nennt es die Uhrzeit, mit
   API-Schlüssel nicht. Die App wurde unter Linux mit einem nachgebauten Agenten durchgespielt: Grenze in
-  freier Sitzung, Arbeitskopie und Ablauf, dazu hartes Beenden mitten im Review.
+  freier Sitzung, Arbeitskopie, Ablauf und „Mein Produkt“, dazu hartes Beenden mitten in einem Schritt.
 - **Alternativen:**
   - *Immer von selbst fortsetzen:* bequem, verbraucht aber Geld und Kontingent, ohne dass es jemand will.
   - *Alle paar Minuten probieren:* belastet den Anbieter und kann gegen dessen Regeln verstoßen.
@@ -43,6 +48,4 @@
     gewöhnlicher Fehler gezeigt. Außer bei Claude Code sind sie aus Doku und Quellcode übernommen.
   - Die Forschung vor dem Ablauf beginnt nach einer Unterbrechung neu. Wurden mehrere Aufgaben der
     Roadmap auf einmal gestartet, geht nach einem Neustart nur die angefangene weiter.
-  - „Mein Produkt“ setzt nach einem Neustart wie bisher bei der Planung der Aufgabe an. Das Tagebuch
-    dafür ist da, angeschlossen ist es noch nicht.
   - Sitzungen vom Handy lassen sich nicht fortsetzen.

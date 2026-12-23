@@ -2,7 +2,7 @@
 //! selbst, sobald eine Nutzungsgrenze vorbei ist. Von selbst geht es nur einmal
 //! weiter und nur im Budget.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use devwerft_core::diagnostics::fault;
@@ -12,6 +12,7 @@ use devwerft_core::history::{
     BudgetRule, FlowStore, Planned, PlannedStore, SessionRecord, SessionStatus, Work,
 };
 use devwerft_core::inbox::{Item, Place, sources::Job};
+use devwerft_core::journey::draft_file;
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -26,10 +27,20 @@ const RESUMED: &str = "work-resumed";
 const TICK: Duration = Duration::from_secs(15);
 
 fn store(app: &AppHandle) -> Result<PlannedStore, String> {
+    Ok(PlannedStore::new(&dir(app)?.join("geplant.json")))
+}
+
+/// Dieser Ordner ist für Agenten gesperrt.
+fn dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
         .app_data_dir()
-        .map(|dir| PlannedStore::new(&dir.join("fortsetzen").join("geplant.json")))
+        .map(|dir| dir.join("fortsetzen"))
         .map_err(|e| e.to_string())
+}
+
+/// Die angefangene Aufgabe von „Mein Produkt“.
+pub(super) fn product_draft(app: &AppHandle, project: &Path) -> Result<PathBuf, String> {
+    Ok(draft_file(&dir(app)?.join("produkte"), project))
 }
 
 /// Was vorgemerkt war, gilt nicht mehr: Der Mensch macht selbst weiter.

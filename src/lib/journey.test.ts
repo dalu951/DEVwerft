@@ -18,6 +18,7 @@ import {
   startScript,
   station,
   suggestName,
+  waitingText,
   type JourneyState,
   type LogKind,
   type Outlook,
@@ -160,5 +161,15 @@ describe("Mein Produkt", () => {
       ),
     );
     expect(invoke).toHaveBeenCalledWith("journey_confirm", { project: "/p", picture });
+  });
+});
+
+describe("Pause an der Nutzungsgrenze", () => {
+  it("nennt den Tag, wenn es erst später weitergeht", () => {
+    const now = new Date(2026, 11, 23, 20, 0);
+    const text = (date: Date) =>
+      waitingText({ state: "waiting", reason: "limit", until: date.getTime() / 1000 }, now);
+    expect(text(new Date(2026, 11, 23, 23, 30))).toContain("Um 23:30");
+    expect(text(new Date(2026, 11, 28, 12, 0))).toMatch(/Am 28\. Dez\.?, 12:00/);
   });
 });
