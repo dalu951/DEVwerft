@@ -7,7 +7,6 @@ use std::path::Path;
 use std::process::Command;
 
 use common::FakeHttp;
-use devwerft_core::care::SystemDirRunner;
 use devwerft_core::flow::{
     Delivery, ForgeDelivery, GitWorkspace, RoadmapTask, TaskTracker, Workspace,
 };
@@ -128,7 +127,6 @@ fn uebergabe_ohne_remote_bleibt_lokal_und_mit_remote_wird_gepusht() {
         root: work.clone(),
         accounts: AccountStore::new(&dir.path().join("accounts.json"), &secrets),
         http: &http,
-        runner: SystemDirRunner,
     };
 
     let local = delivery
@@ -195,7 +193,6 @@ fn passendes_konto_oeffnet_den_pull_request() {
         root: work.clone(),
         accounts: AccountStore::new(&accounts, &secrets),
         http: &http,
-        runner: SystemDirRunner,
     };
 
     let report = delivery

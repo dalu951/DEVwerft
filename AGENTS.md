@@ -82,6 +82,8 @@ cargo test --workspace
   einzelnen Argumenten.
 - **Agenten und ihren Code** (Tests, Builds) nie direkt mit `Command::new` starten, sondern über
   `sandbox::command`, sonst fehlt die Abschottung (ADR-0043).
+- **Git, das etwas ändert,** nur über `git::Repo` oder `care::git_command`, nie mit
+  `Command::new("git")`: Hooks sind Code aus dem Projekt und laufen nur abgeschottet (ADR-0045).
 - **Dialoge** mit `Dialog.svelte`, nicht mit `window.confirm`.
 - **Tests ohne Netz und ohne echte Agenten:** HTTP, Programme und Agenten sind austauschbar.
   Vorlagen dafür stehen in `crates/devwerft-core/tests`.

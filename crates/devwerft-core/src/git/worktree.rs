@@ -5,11 +5,12 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use git2::{BranchType, Repository, StatusOptions, WorktreeAddOptions, build::CheckoutBuilder};
+use git2::{BranchType, Repository, RepositoryState, WorktreeAddOptions, build::CheckoutBuilder};
 
 use super::error::GitError;
+use super::native::command_error;
 use super::repo::Repo;
-use super::types::{MergeOutcome, Worktree};
+use super::types::{ChangeKind, MergeOutcome, Worktree};
 
 /// Präfix der Branches, die Devwerft für parallele Agenten anlegt.
 pub const WORKTREE_BRANCH_PREFIX: &str = "devwerft/";
@@ -67,13 +68,11 @@ impl Repo {
         fs::create_dir_all(base_dir).map_err(|e| GitError::Git(e.to_string()))?;
         let branch = main.branch(&branch_name, &head, false)?;
         let path = base_dir.join(&name);
-        let mut opts = WorktreeAddOptions::new();
-        opts.reference(Some(branch.get()));
-        if let Err(err) = main.worktree(&name, &path, Some(&opts)) {
+        if let Err(err) = self.check_out_worktree(&main, &name, &path, &branch) {
             let _ = main
                 .find_branch(&branch_name, BranchType::Local)
                 .and_then(|mut b| b.delete());
-            return Err(err.into());
+            return Err(err);
         }
 
         let mut config = main.config()?;
@@ -85,6 +84,28 @@ impl Repo {
             config.set_str(&format!("branch.{branch_name}.{BASE_KEY}"), base)?;
         }
         self.worktree(&name)
+    }
+
+    fn check_out_worktree(
+        &self,
+        main: &Repository,
+        name: &str,
+        path: &Path,
+        branch: &git2::Branch<'_>,
+    ) -> Result<(), GitError> {
+        if self.has_git() {
+            // Über Git, damit LFS-Dateien ihren Inhalt bekommen.
+            let path = path.to_string_lossy();
+            let branch = branch.name()?.unwrap_or_default();
+            return self
+                .git(&["worktree", "add", "--quiet", &path, branch], None)
+                .map(drop)
+                .map_err(command_error);
+        }
+        let mut opts = WorktreeAddOptions::new();
+        opts.reference(Some(branch.get()));
+        main.worktree(name, path, Some(&opts))?;
+        Ok(())
     }
 
     /// Alle Arbeitskopien, die Devwerft für parallele Agenten angelegt hat.
@@ -111,9 +132,10 @@ impl Repo {
         let (branch, changes) = if missing {
             (format!("{WORKTREE_BRANCH_PREFIX}{name}"), Vec::new())
         } else {
-            let repo = Repository::open_from_worktree(&wt)?;
-            let branch = head_branch(&repo).unwrap_or_default();
-            (branch, changed_paths(&repo)?)
+            let repo = Repo::from(Repository::open_from_worktree(&wt)?);
+            let branch = head_branch(&repo.inner).unwrap_or_default();
+            let changes = repo.status()?.into_iter().map(|c| c.path).collect();
+            (branch, changes)
         };
         if !branch.starts_with(WORKTREE_BRANCH_PREFIX) {
             return Err(GitError::BranchNotFound(name.to_string()));
@@ -167,7 +189,12 @@ impl Repo {
                 "Im Projekt ist kein Branch ausgecheckt. Wechsle zuerst auf einen Branch.".into(),
             ));
         }
-        if !changed_paths_tracked(&main)?.is_empty() {
+        let main_repo = Repo::from(self.main()?);
+        let dirty = main_repo
+            .status()?
+            .iter()
+            .any(|c| c.staged.is_some() || c.unstaged != Some(ChangeKind::Untracked));
+        if dirty {
             return Err(GitError::Conflict(
                 "Im Projektordner gibt es ungesicherte Änderungen. Committe oder verwirf sie zuerst."
                     .into(),
@@ -182,6 +209,11 @@ impl Repo {
             return Ok(MergeOutcome::UpToDate);
         }
         let files = changed_between(&main, &ours, &theirs)?;
+
+        if main_repo.has_git() {
+            return main_repo.merge_branch(&wt, files);
+        }
+        main_repo.require_committable()?;
 
         let mut checkout = CheckoutBuilder::new();
         checkout.safe();
@@ -236,6 +268,53 @@ impl Repo {
             files,
             fast_forward: false,
         })
+    }
+
+    /// Merge über das installierte Git, mit Hooks und Signatur. Geht etwas
+    /// schief, ist der Hauptordner danach wieder wie zuvor.
+    fn merge_branch(&self, wt: &Worktree, files: Vec<String>) -> Result<MergeOutcome, GitError> {
+        let message = format!(
+            "Merge: {}\n\nBranch {} zusammengeführt.",
+            wt.task, wt.branch
+        );
+        let result = self.git(
+            &[
+                "merge",
+                "--quiet",
+                "--ff",
+                "--no-commit",
+                "--no-edit",
+                "-m",
+                &message,
+                &wt.branch,
+            ],
+            None,
+        );
+        let merging = self.inner.state() == RepositoryState::Merge;
+        let outcome = match result {
+            Ok(_) if merging => self.commit_merge().map(|commit| MergeOutcome::Merged {
+                commit,
+                files,
+                fast_forward: false,
+            }),
+            Ok(_) => Ok(MergeOutcome::Merged {
+                commit: self
+                    .head_commit()?
+                    .map(|c| c.id().to_string())
+                    .unwrap_or_default(),
+                files,
+                fast_forward: true,
+            }),
+            Err(out) => match self.conflicted_paths()? {
+                paths if paths.is_empty() => Err(command_error(out)),
+                files => Ok(MergeOutcome::Conflicts { files }),
+            },
+        };
+        if merging && !matches!(outcome, Ok(MergeOutcome::Merged { .. })) {
+            self.git(&["merge", "--abort"], None)
+                .map_err(command_error)?;
+        }
+        outcome
     }
 
     /// Entfernt Arbeitskopie und Ordner. Mit `delete_branch` auch den Branch,
@@ -293,31 +372,6 @@ fn base_tip(repo: &Repository, base: Option<&str>) -> Option<git2::Oid> {
         Some(b) => branch_tip(repo, b),
         None => repo.head().ok()?.target(),
     }
-}
-
-/// Geänderte und neue Dateien, ohne ignorierte.
-fn changed_paths(repo: &Repository) -> Result<Vec<String>, GitError> {
-    let mut opts = StatusOptions::new();
-    opts.include_untracked(true)
-        .recurse_untracked_dirs(true)
-        .include_ignored(false);
-    Ok(repo
-        .statuses(Some(&mut opts))?
-        .iter()
-        .filter_map(|e| e.path().ok().map(String::from))
-        .collect())
-}
-
-/// Wie `changed_paths`, aber nur versionierte Dateien. Neue, unversionierte
-/// Dateien im Hauptordner stören ein Zusammenführen nicht.
-fn changed_paths_tracked(repo: &Repository) -> Result<Vec<String>, GitError> {
-    let mut opts = StatusOptions::new();
-    opts.include_untracked(false).include_ignored(false);
-    Ok(repo
-        .statuses(Some(&mut opts))?
-        .iter()
-        .filter_map(|e| e.path().ok().map(String::from))
-        .collect())
 }
 
 /// Dateien, die der Branch gegenüber dem gemeinsamen Vorfahren ändert.

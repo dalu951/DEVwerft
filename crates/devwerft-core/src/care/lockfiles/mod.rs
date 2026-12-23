@@ -1,5 +1,5 @@
 //! Liest die Sperrdateien aller Paketmanager für den Abgleich mit OSV
-//! (ADR-0045). Was sich nicht prüfen lässt, steht mit Grund in
+//! (ADR-0047). Was sich nicht prüfen lässt, steht mit Grund in
 //! [`LockScan::unchecked`], statt still zu fehlen: Eine Prüfung ohne Funde darf
 //! nur dann „alles sauber“ heißen, wenn wirklich alles gelesen wurde.
 

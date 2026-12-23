@@ -40,6 +40,8 @@ pub struct PolicyInput<'a> {
     /// Der Agent soll nur lesen (Planung).
     pub read_only: bool,
     pub folders: &'a [ExtraFolder],
+    /// Zusätzlich lesbar, nur für diesen Start.
+    pub reads: &'a [PathBuf],
     /// Eigener Zwischenspeicher für Pakete, getrennt von dem des Nutzers.
     pub cache: &'a Path,
     /// Ordner aus `PATH` und Dateien mit eigenen Zertifikaten.
@@ -245,6 +247,11 @@ impl Policy {
                 );
             }
         }
+        for path in input.reads {
+            if !is_broad(path, home) && !is_secret_place(path, home) {
+                allow(path.clone(), Access::Read);
+            }
+        }
         allow(input.cache.to_path_buf(), Access::Write);
 
         let project = if input.read_only {
@@ -419,6 +426,7 @@ mod tests {
                 harness: Some(HarnessKind::Claude),
                 cloud: None,
                 read_only: false,
+                reads: &[],
                 folders: &[],
                 cache: &self.cache,
                 path: &[],

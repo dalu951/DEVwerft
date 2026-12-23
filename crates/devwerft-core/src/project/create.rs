@@ -6,12 +6,13 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use git2::{IndexAddOption, Repository, RepositoryInitOptions, Signature};
+use git2::{Repository, RepositoryInitOptions};
 use serde::{Deserialize, Serialize};
 
 use crate::care::DirRunner;
 use crate::design::{self, DesignChoice, DesignError};
 use crate::ecc::RunError;
+use crate::git::{GitError, Repo};
 
 use super::guide::{write_gemini_import, write_guide};
 use super::templates::{StarterTemplate, write_starter};
@@ -99,6 +100,12 @@ impl From<std::io::Error> for CreateError {
 impl From<DesignError> for CreateError {
     fn from(err: DesignError) -> Self {
         CreateError::Io(err.to_string())
+    }
+}
+
+impl From<GitError> for CreateError {
+    fn from(err: GitError) -> Self {
+        CreateError::Git(err.to_string())
     }
 }
 
@@ -319,16 +326,11 @@ fn initial_commit(path: &Path, message: &str) -> Result<String, CreateError> {
     let mut options = RepositoryInitOptions::new();
     options.initial_head("main");
     let repo = Repository::init_opts(path, &options)?;
-    let mut index = repo.index()?;
-    index.add_all(["*"], IndexAddOption::DEFAULT, None)?;
-    index.write()?;
-    let tree = repo.find_tree(index.write_tree()?)?;
-    // Ohne eingerichtete Git-Identität zeichnet Devwerft den ersten Commit selbst.
-    let signature = repo
-        .signature()
-        .or_else(|_| Signature::now("DEVwerft", "devwerft@localhost"))?;
-    let id = repo.commit(Some("HEAD"), &signature, &signature, message, &tree, &[])?;
-    Ok(id.to_string())
+    let repo = Repo::from(repo);
+    let changes = repo.status()?;
+    let paths: Vec<&str> = changes.iter().map(|c| c.path.as_str()).collect();
+    repo.stage(&paths)?;
+    Ok(repo.commit_or_stand_in(message)?)
 }
 
 const APP_GITIGNORE: &str = "\

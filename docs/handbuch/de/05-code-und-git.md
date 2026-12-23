@@ -31,6 +31,15 @@ Git merkt sich jeden Stand deines Projekts. Unter **Git** machst du das Wichtigs
 
 Gibt es Konflikte, zeigt DEVwerft beide Fassungen nebeneinander. Du wählst eine, nimmst beide oder klickst auf „Agent löst Konflikte“. Bis zum Abschluss ist nichts endgültig, „Abbrechen“ stellt den alten Stand wieder her.
 
+## Regeln für Commits
+
+Manche Projekte prüfen Commits mit Hooks, verlangen eine Signatur oder legen große Dateien in Git LFS ab. DEVwerft hält sich daran, auch wenn ein Agent, „Feature bauen“ oder der Autopilot den Commit macht. Unter der Commit-Schaltfläche steht vorher, was gilt.
+
+- **Ein Hook lehnt ab:** Du siehst seine Begründung, und es entsteht kein Commit. Beim „Feature bauen“ bessert der Agent selbst nach. Hooks laufen abgeschottet und sehen nur dein Projekt.
+- **Signieren klappt nicht:** Prüfe, ob dein Schlüssel in Git eingerichtet ist. Einen unsignierten Commit macht DEVwerft dann nicht.
+- **Git LFS fehlt:** Installiere [Git LFS](https://git-lfs.com), dann landen große Dateien richtig im Projekt.
+- **Submodul mit Änderungen:** Committe und pushe zuerst im Submodul, danach im Projekt.
+
 ## Dienste
 
 Unter **Dienste** verbindest du GitHub, GitLab, Gitea oder Forgejo, Bitbucket und Azure DevOps, auch selbst gehostete.
@@ -44,3 +53,5 @@ Danach kannst du Repositories klonen, Pull Requests öffnen, kommentieren und zu
 ## Terminal
 
 Unter **Terminal** startest du erkannte Aufgaben deines Projekts mit einem Klick oder öffnest eine normale Eingabezeile. Startet dabei eine Website, zeigt DEVwerft sie gleich daneben.
+
+Nach einem Neustart von DEVwerft siehst du oben „Beim letzten Mal offen“. Dort öffnest du einzelne Terminals oder alle wieder, oder du verwirfst die Liste. Von selbst startet nichts, und die Ausgabe wird nicht gespeichert.

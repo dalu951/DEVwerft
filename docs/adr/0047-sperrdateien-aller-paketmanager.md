@@ -1,4 +1,4 @@
-# ADR-0045: Sperrdateien aller Paketmanager lesen, Ungeprüftes nennen
+# ADR-0047: Sperrdateien aller Paketmanager lesen, Ungeprüftes nennen
 
 - **Status:** angenommen (2026-12-23), ergänzt ADR-0010 und ADR-0027
 - **Kontext:** Der Abgleich mit OSV las nur `Cargo.lock`, `package-lock.json`, `go.mod` und

@@ -38,7 +38,7 @@ etwa Git.
 | Modul | Zuständig für |
 |---|---|
 | `backup` | Sicherung: Stände je Projekt, Wiederherstellung, Spiegel bei weiteren Diensten, Daten der App (ADR-0042) |
-| `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `lockfiles` (Sperrdateien aller Paketmanager, ADR-0045), `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
+| `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `lockfiles` (Sperrdateien aller Paketmanager, ADR-0047), `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
 | `ciwatch` | Rote CI erkennen und vom Agenten reparieren lassen, mit Schutz vor Schleifen |
 | `design` | Aussehen der gebauten Software: Wahl, abgeleitete Variablen, Regeln für Agenten |
 | `ecc` | ECC finden, einrichten, prüfen; Skills verwalten |
@@ -46,7 +46,7 @@ etwa Git.
 | `files` | Dateibaum, Editor, Suchen und Ersetzen; hält jeden Pfad im Projektordner |
 | `flow` | Geführter Feature-Ablauf: Plan, Branch, Tests zuerst, Umsetzung, Review, Prüfung, Übergabe |
 | `forge` | Git-Dienste hinter dem Trait `Forge`: GitHub, Gitea/Forgejo, GitLab, Bitbucket, Azure DevOps |
-| `git` | Lokales Git hinter `Repo`: Status, Diff, Stash, Abgleich, Konflikte, Worktrees |
+| `git` | Lokales Git hinter `Repo`: Status, Diff, Commit mit Hooks, Signatur und LFS (ADR-0045), Stash, Abgleich, Konflikte, Worktrees |
 | `harness` | Agenten starten und ihre Ausgabe in einheitliche `SessionEvent` übersetzen |
 | `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets |
 | `ideas` | Vorschläge für nächste Schritte und ihre Übernahme in die Roadmap |

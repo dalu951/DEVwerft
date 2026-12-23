@@ -27,7 +27,11 @@
   - **Anhalten** beendet die ganze Prozessgruppe (unter Unix `SIGTERM`, nach 2 s `SIGKILL`),
     damit z. B. `npm run dev` auch den gestarteten `vite` mitnimmt. Schließen eines Terminals
     hält es ebenfalls an.
-- **Folgen:** Keine Aufgaben-Konfiguration nötig, dafür werden exotische Werkzeuge (z. B. `just`,
-  `task`) noch nicht erkannt; sie lassen sich in einer freien Shell starten. Terminals überleben
-  keinen Neustart der App. Die Vorschau zeigt nur, was der Dev-Server in einem `iframe` erlaubt
+  - **Nach einem Neustart** (Nachtrag 23.12.): Welche Terminals je Projekt offen waren (Titel,
+    Aufgaben-ID, Befehl), steht in `<App-Daten>/terminals.json`, nie die Ausgabe, weil sie
+    Geheimnisse enthalten kann. Beim nächsten Öffnen des Bereichs bietet DEVwerft sie an
+    („Beim letzten Mal offen“); nichts startet von selbst, man öffnet einzeln oder alle oder
+    verwirft die Liste.
+- **Folgen:** Keine Aufgaben-Konfiguration nötig; `just` und `task` kamen mit #80 dazu. Laufende
+  Prozesse überleben keinen Neustart der App, nur die Liste, was offen war. Die Vorschau zeigt nur, was der Dev-Server in einem `iframe` erlaubt
   (Seiten mit `X-Frame-Options: DENY` öffnet man im Browser).

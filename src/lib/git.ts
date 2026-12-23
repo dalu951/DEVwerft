@@ -50,6 +50,41 @@ export interface CommitDetail {
   truncated: boolean;
 }
 
+// Spiegel von CommitRules aus crates/devwerft-core/src/git/commit.rs
+export type CommitProblem =
+  | { kind: "git-missing" }
+  | { kind: "lfs-missing" | "dirty-submodule" | "nested-repository"; path: string };
+
+export interface CommitRules {
+  hooks: string[];
+  signed: boolean;
+  lfs: boolean;
+  problems: CommitProblem[];
+}
+
+/** Was beim nächsten Commit passiert, in kurzen Sätzen. */
+export function commitRuleNotes(rules: CommitRules): string[] {
+  const notes: string[] = [];
+  if (rules.hooks.length) notes.push(t("git.ruleHooks", { hooks: rules.hooks.join(", ") }));
+  if (rules.signed) notes.push(t("git.ruleSigned"));
+  if (rules.lfs) notes.push(t("git.ruleLfs"));
+  return notes;
+}
+
+/** Was den nächsten Commit verhindern würde und wie es weitergeht. */
+export function commitProblemText(problem: CommitProblem): string {
+  switch (problem.kind) {
+    case "git-missing":
+      return t("git.problemGitMissing");
+    case "lfs-missing":
+      return t("git.problemLfsMissing", { path: problem.path });
+    case "dirty-submodule":
+      return t("git.problemDirtySubmodule", { path: problem.path });
+    case "nested-repository":
+      return t("git.problemNestedRepository", { path: problem.path });
+  }
+}
+
 export interface StashEntry {
   index: number;
   reference: string;
@@ -75,6 +110,7 @@ export const git = {
   stage: (repo: string, files: string[]) => invoke<void>("git_stage", { repo, files }),
   unstage: (repo: string, files: string[]) => invoke<void>("git_unstage", { repo, files }),
   commit: (repo: string, message: string) => invoke<string>("git_commit", { repo, message }),
+  commitRules: (repo: string) => invoke<CommitRules>("git_commit_rules", { repo }),
   amend: (repo: string, message: string) => invoke<string>("git_amend", { repo, message }),
   discard: (repo: string, file: string) => invoke<void>("git_discard", { repo, file }),
   commitDetail: (repo: string, sha: string) => invoke<CommitDetail>("git_commit_detail", { repo, sha }),

@@ -518,7 +518,6 @@ fn repair(
         root: root.clone(),
         accounts: AccountStore::new(&accounts, &keyring),
         http: &http,
-        runner: SystemDirRunner,
     };
     let outcome = Repair {
         agent: &mut agent,
@@ -532,7 +531,7 @@ fn repair(
     // Der Reparatur-Branch liegt jetzt beim Dienst. Das Projekt kehrt auf den
     // Branch zurück, auf dem der Mensch gearbeitet hat.
     if let (FixTarget::NewBranch { base, .. }, true) = (target, outcome.success) {
-        let _ = SystemDirRunner.run_in(&root, "git", &["switch", base.as_str()]);
+        let _ = Repo::open(&root).and_then(|repo| repo.switch_branch(base));
     }
 }
 

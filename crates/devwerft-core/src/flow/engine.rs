@@ -380,10 +380,7 @@ impl Run<'_, '_> {
             }
             (None, None) => (title(goal), String::new()),
         };
-        let commit = self
-            .flow
-            .workspace
-            .commit_all(&format!("feat: {pr_title}{trailer}"))?;
+        let commit = self.commit(&format!("feat: {pr_title}{trailer}"))?;
         self.commit = Some(commit.clone());
         // Fortschritt im Plan festhalten und mitliefern.
         if let Some(task) = self.flow.task.as_deref_mut() {
@@ -455,6 +452,27 @@ impl Run<'_, '_> {
                         .is_some_and(|text| has_test_code(&text))
             })
             .count())
+    }
+
+    /// Sichert die Arbeit. Lehnt ein Hook des Projekts ab, bessert der Agent
+    /// nach wie bei jeder anderen Prüfung.
+    fn commit(&mut self, message: &str) -> Result<String, FlowError> {
+        let rounds = self.flow.limits.verify_rounds;
+        for round in 1..=rounds {
+            let (hook, reason) = match self.flow.workspace.commit_all(message) {
+                Err(FlowError::Hook { hook, reason }) => (hook, reason),
+                other => return other,
+            };
+            self.retry(round, format!("Der Hook „{hook}“ lehnt ab"));
+            let rejected = CheckResult {
+                name: format!("Git hook {hook}"),
+                outcome: CheckOutcome::Failed,
+                output: reason,
+            };
+            self.ask(prompts::fix(&[rejected]), false)?;
+            self.until_green(rounds, true)?;
+        }
+        self.flow.workspace.commit_all(message)
     }
 
     /// Lässt Prüfungen laufen (den Build erst zum Abschluss) und den Agenten nachbessern, bis alles grün ist

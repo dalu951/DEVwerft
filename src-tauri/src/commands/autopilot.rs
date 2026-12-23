@@ -418,7 +418,7 @@ fn propose(
         https_auth(account, token, &url).as_ref(),
     );
     // Der lokale Branch wird nicht mehr gebraucht, der Vorschlag lebt beim Dienst.
-    let _ = discard_branch(root, &branch, &SystemDirRunner);
+    let _ = discard_branch(root, &branch);
     pushed?;
     let title = format!("chore(deps): Abhängigkeiten aktualisieren ({})", today());
     let files = outcome

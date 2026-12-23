@@ -1,4 +1,4 @@
-//! Sperrdateien aller Paketmanager (ADR-0045). Die Dateien unter
+//! Sperrdateien aller Paketmanager (ADR-0047). Die Dateien unter
 //! `fixtures/lockfiles` haben die echten Werkzeuge geschrieben. Sie heißen
 //! `.txt`, damit Scanner sie nicht für Abhängigkeiten von DEVwerft halten.
 
