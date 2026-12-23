@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use devwerft_link::{
-    CompanionLink, DesktopLink, DesktopState, LinkError, Network, PairedDevice, ProjectBrief,
-    RemoteStartKind, SessionSummary, Ticket, ToCompanion, ToDesktop, new_secret_key,
+    Ability, Ask, CompanionLink, DesktopLink, DesktopState, LinkError, Network, PairedDevice,
+    ProjectBrief, RemoteStartKind, SessionSummary, Ticket, ToCompanion, ToDesktop, new_secret_key,
     validate_relay_url,
 };
 use tokio::sync::broadcast;
@@ -28,6 +28,7 @@ impl DesktopState for FakeState {
             task: "Login-Seite bauen".into(),
             running: true,
             flow: false,
+            conversation: Some("a-1".into()),
             open: vec![serde_json::json!({"kind": "approval", "request_id": "r1"})],
         }]
     }
@@ -75,6 +76,20 @@ impl DesktopState for FakeState {
     fn stop_session(&self, session: u64) -> Result<(), String> {
         self.stopped.lock().unwrap().push(session);
         Ok(())
+    }
+    fn allows(&self, ability: Ability) -> Option<bool> {
+        match ability {
+            Ability::History => Some(true),
+            Ability::FollowUp => Some(self.remote_control.load(Ordering::Relaxed)),
+        }
+    }
+    fn ask(&self, ask: Ask) -> Result<serde_json::Value, String> {
+        if let Ask::History { project } = &ask
+            && project == "langsam"
+        {
+            std::thread::sleep(Duration::from_millis(600));
+        }
+        Ok(serde_json::json!({ "got": ask }))
     }
 }
 
@@ -361,6 +376,7 @@ async fn projekte_und_fernsteuerung_opt_in() {
                 running: 1,
             }],
             remote_control: false,
+            abilities: [("history".into(), true), ("follow-up".into(), false)].into(),
         }
     );
 
@@ -490,4 +506,148 @@ async fn rate_limit_bremst_wiederholte_fehlversuche() {
     }
     assert!(throttled, "Rate-Limit muss nach 20 Fehlversuchen greifen");
     s.desktop.shutdown().await;
+}
+
+async fn ask(phone: &mut CompanionLink, id: u64, ask: serde_json::Value) {
+    phone.send(ToDesktop::Ask { id, ask }).await.unwrap();
+}
+
+#[tokio::test]
+async fn anfragen_brauchen_ihre_freigabe() {
+    let d = desktop(vec![]).await;
+    let ticket = d.desktop.begin_pairing(Duration::from_secs(60)).await;
+    let mut phone = connect(&ticket, new_secret_key(), Some(ticket.code.clone()))
+        .await
+        .unwrap();
+
+    phone.send(ToDesktop::Projects).await.unwrap();
+    let ToCompanion::Projects { abilities, .. } = phone.recv().await.unwrap() else {
+        panic!("Projekte erwartet");
+    };
+    assert_eq!(abilities.get("history"), Some(&true));
+    assert_eq!(abilities.get("follow-up"), Some(&false));
+
+    let follow = serde_json::json!({"what": "follow-up", "conversation": "a-1", "text": "Weiter"});
+    ask(&mut phone, 1, follow.clone()).await;
+    let ToCompanion::Reply { id, data, error } = phone.recv().await.unwrap() else {
+        panic!("Antwort erwartet");
+    };
+    assert_eq!((id, data), (1, None));
+    assert!(error.unwrap().contains("nicht freigegeben"));
+
+    d.remote_control.store(true, Ordering::Relaxed);
+    ask(&mut phone, 2, follow.clone()).await;
+    let ToCompanion::Reply { id, data, error } = phone.recv().await.unwrap() else {
+        panic!("Antwort erwartet");
+    };
+    assert_eq!((id, error), (2, None));
+    assert_eq!(data.unwrap()["got"], follow);
+}
+
+#[tokio::test]
+async fn unbekanntes_wird_abgelehnt_und_die_verbindung_bleibt() {
+    let d = desktop(vec![]).await;
+    let ticket = d.desktop.begin_pairing(Duration::from_secs(60)).await;
+    let mut phone = connect(&ticket, new_secret_key(), Some(ticket.code.clone()))
+        .await
+        .unwrap();
+    ask(&mut phone, 1, serde_json::json!({"what": "beamen"})).await;
+    assert!(matches!(
+        phone.recv().await.unwrap(),
+        ToCompanion::Reply {
+            id: 1,
+            data: None,
+            error: Some(_)
+        }
+    ));
+    phone.send(ToDesktop::Status).await.unwrap();
+    assert!(matches!(
+        phone.recv().await.unwrap(),
+        ToCompanion::Status(_)
+    ));
+}
+
+#[tokio::test]
+async fn langsame_anfrage_haelt_nichts_auf() {
+    let d = desktop(vec![]).await;
+    let ticket = d.desktop.begin_pairing(Duration::from_secs(60)).await;
+    let mut phone = connect(&ticket, new_secret_key(), Some(ticket.code.clone()))
+        .await
+        .unwrap();
+    ask(
+        &mut phone,
+        1,
+        serde_json::json!({"what": "history", "project": "langsam"}),
+    )
+    .await;
+    ask(
+        &mut phone,
+        2,
+        serde_json::json!({"what": "history", "project": "p"}),
+    )
+    .await;
+    let mut order = Vec::new();
+    for _ in 0..2 {
+        if let ToCompanion::Reply { id, .. } = phone.recv().await.unwrap() {
+            order.push(id);
+        }
+    }
+    assert_eq!(order, [2, 1]);
+}
+
+/// Was eine Handy-Version vor ADR-0078 versteht. Neue Felder darf sie übergehen,
+/// eine neue Art von Nachricht würde sie trennen.
+#[tokio::test]
+async fn aelteres_handy_versteht_alles_was_es_ungefragt_bekommt() {
+    #[derive(serde::Deserialize)]
+    #[serde(tag = "type", rename_all = "kebab-case")]
+    #[allow(dead_code)]
+    enum Old {
+        Status {
+            desktop: String,
+            sessions: Vec<OldSession>,
+        },
+        Event {
+            session: u64,
+            event: serde_json::Value,
+        },
+        Projects {
+            projects: Vec<ProjectBrief>,
+            remote_control: bool,
+        },
+        ActionResult {
+            ok: bool,
+            session: Option<u64>,
+            message: String,
+        },
+    }
+    #[derive(serde::Deserialize)]
+    #[allow(dead_code)]
+    struct OldSession {
+        id: u64,
+        task: String,
+        running: bool,
+        flow: bool,
+        open: Vec<serde_json::Value>,
+    }
+
+    let d = desktop(vec![]).await;
+    d.remote_control.store(true, Ordering::Relaxed);
+    let ticket = d.desktop.begin_pairing(Duration::from_secs(60)).await;
+    let mut phone = connect(&ticket, new_secret_key(), Some(ticket.code.clone()))
+        .await
+        .unwrap();
+    phone.send(ToDesktop::Subscribe).await.unwrap();
+    phone.send(ToDesktop::Status).await.unwrap();
+    phone.send(ToDesktop::Projects).await.unwrap();
+    phone.send(ToDesktop::Stop { session: 7 }).await.unwrap();
+    for _ in 0..3 {
+        let raw = serde_json::to_string(&phone.recv().await.unwrap()).unwrap();
+        serde_json::from_str::<Old>(&raw).unwrap_or_else(|e| panic!("{raw}: {e}"));
+    }
+    d.events
+        .send((7, serde_json::json!({"kind": "text", "text": "Hallo"})))
+        .unwrap();
+    let raw = serde_json::to_string(&phone.recv().await.unwrap()).unwrap();
+    serde_json::from_str::<Old>(&raw).unwrap();
 }

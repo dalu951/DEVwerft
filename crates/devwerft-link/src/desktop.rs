@@ -9,13 +9,12 @@ use iroh::endpoint::Connection;
 use iroh::protocol::{AcceptError, ProtocolHandler, Router};
 use iroh::{EndpointId, SecretKey};
 use serde::{Deserialize, Serialize};
-use tokio::io::BufReader;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, mpsc};
 
 use crate::error::LinkError;
 use crate::protocol::{
-    DesktopStatus, ProjectBrief, RemoteStartKind, SessionSummary, ToCompanion, ToDesktop, read_msg,
-    write_msg,
+    Ability, Ask, DesktopStatus, ProjectBrief, Reader, RemoteStartKind, SessionSummary,
+    ToCompanion, ToDesktop, write_msg,
 };
 use crate::ticket::Ticket;
 use crate::{ALPN, Network, bind};
@@ -27,6 +26,8 @@ const RATE_WINDOW: Duration = Duration::from_secs(10);
 const MAX_FAILED_HANDSHAKES: usize = 20;
 /// So lange darf ein Gerät für die erste Nachricht brauchen.
 const HELLO_TIMEOUT: Duration = Duration::from_secs(15);
+/// So viele Anfragen eines Geräts beantwortet der Desktop zugleich.
+const MAX_ASKS: usize = 8;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PairedDevice {
@@ -73,7 +74,18 @@ pub trait DesktopState: Send + Sync + 'static {
     fn stop_session(&self, _session: u64) -> Result<(), String> {
         Err("Dieser Desktop kann Sitzungen nicht vom Handy anhalten.".into())
     }
+    /// Ob eine Fähigkeit freigegeben ist (ADR-0078). `None`: Dieser Desktop hat
+    /// sie nicht.
+    fn allows(&self, _ability: Ability) -> Option<bool> {
+        None
+    }
+    /// Beantwortet eine Anfrage. Ob sie erlaubt ist, steht hier schon fest.
+    fn ask(&self, _ask: Ask) -> Result<serde_json::Value, String> {
+        Err(UNKNOWN_ASK.into())
+    }
 }
+
+const UNKNOWN_ASK: &str = "Dafür ist DEVwerft auf dem Rechner zu alt.";
 
 type OnDevicesChanged = Arc<dyn Fn(&[PairedDevice]) + Send + Sync>;
 
@@ -206,9 +218,9 @@ impl ProtocolHandler for Handler {
         let inner = &self.0;
         let remote = connection.remote_id();
         let (mut send, recv) = connection.accept_bi().await?;
-        let mut recv = BufReader::new(recv);
+        let mut recv = Reader::new(recv);
 
-        let hello = tokio::time::timeout(HELLO_TIMEOUT, read_msg::<_, ToDesktop>(&mut recv)).await;
+        let hello = tokio::time::timeout(HELLO_TIMEOUT, recv.next::<ToDesktop>()).await;
         let Ok(Ok(ToDesktop::Hello { device, code })) = hello else {
             connection.close(2u32.into(), b"protokoll");
             return Ok(());
@@ -306,7 +318,7 @@ impl Inner {
         Ok(())
     }
 
-    async fn serve<W, R>(&self, send: &mut W, recv: &mut BufReader<R>) -> Result<(), LinkError>
+    async fn serve<W, R>(&self, send: &mut W, recv: &mut Reader<R>) -> Result<(), LinkError>
     where
         W: tokio::io::AsyncWrite + Unpin,
         R: tokio::io::AsyncRead + Unpin,
@@ -319,9 +331,17 @@ impl Inner {
         )
         .await?;
         let mut events: Option<broadcast::Receiver<(u64, serde_json::Value)>> = None;
+        // Antworten kommen aus eigenen Aufgaben, damit eine langsame Anfrage
+        // weder Ereignisse noch andere Anfragen aufhält.
+        let (replies, mut ready) = mpsc::channel::<ToCompanion>(MAX_ASKS);
+        let mut asking = 0;
         loop {
             tokio::select! {
-                msg = read_msg::<_, ToDesktop>(recv) => match msg? {
+                Some(reply) = ready.recv() => {
+                    asking -= 1;
+                    write_msg(send, &reply).await?;
+                }
+                msg = recv.next::<ToDesktop>() => match msg? {
                     ToDesktop::Status => {
                         let state = Arc::clone(&self.state);
                         let sessions = tokio::task::spawn_blocking(move || state.sessions())
@@ -345,10 +365,41 @@ impl Inner {
                             write_msg(send, &ToCompanion::Error { message }).await?;
                         }
                     }
+                    ToDesktop::Ask { id, ask } => {
+                        if asking >= MAX_ASKS {
+                            let error = "Zu viele Anfragen auf einmal.".to_string();
+                            let reply = ToCompanion::Reply { id, data: None, error: Some(error) };
+                            write_msg(send, &reply).await?;
+                            continue;
+                        }
+                        asking += 1;
+                        let state = Arc::clone(&self.state);
+                        let replies = replies.clone();
+                        tokio::spawn(async move {
+                            let outcome = tokio::task::spawn_blocking(move || {
+                                respond(state.as_ref(), ask)
+                            })
+                            .await
+                            .unwrap_or_else(|e| Err(e.to_string()));
+                            let (data, error) = match outcome {
+                                Ok(data) => (Some(data), None),
+                                Err(error) => (None, Some(error)),
+                            };
+                            let _ = replies.send(ToCompanion::Reply { id, data, error }).await;
+                        });
+                    }
+                    ToDesktop::Unknown => {
+                        let message = UNKNOWN_ASK.to_string();
+                        write_msg(send, &ToCompanion::Error { message }).await?;
+                    }
                     ToDesktop::Projects => {
                         let state = Arc::clone(&self.state);
-                        let (projects, remote_control) = tokio::task::spawn_blocking(move || {
-                            (state.projects(), state.remote_control_enabled())
+                        let (projects, remote_control, abilities) = tokio::task::spawn_blocking(move || {
+                            let abilities = Ability::ALL
+                                .into_iter()
+                                .filter_map(|a| Some((a.name().to_string(), state.allows(a)?)))
+                                .collect();
+                            (state.projects(), state.remote_control_enabled(), abilities)
                         })
                         .await
                         .unwrap_or_default();
@@ -357,6 +408,7 @@ impl Inner {
                             &ToCompanion::Projects {
                                 projects,
                                 remote_control,
+                                abilities,
                             },
                         )
                         .await?;
@@ -443,6 +495,18 @@ impl Inner {
                 },
             }
         }
+    }
+}
+
+/// Einzige Stelle, an der sich entscheidet, ob eine Anfrage erlaubt ist.
+fn respond(state: &dyn DesktopState, ask: serde_json::Value) -> Result<serde_json::Value, String> {
+    let ask: Ask = serde_json::from_value(ask).map_err(|_| UNKNOWN_ASK.to_string())?;
+    match state.allows(ask.needs()) {
+        Some(true) => state.ask(ask),
+        Some(false) => {
+            Err("Das ist am Rechner nicht freigegeben. Du findest es dort unter „Handy“.".into())
+        }
+        None => Err(UNKNOWN_ASK.into()),
     }
 }
 

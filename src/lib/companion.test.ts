@@ -54,6 +54,53 @@ describe("companion API", () => {
     expect(onUpdate).toHaveBeenCalledWith({ kind: "connected", desktop: "PC" });
   });
 
+  describe("Anfragen", () => {
+    type Link = { updates: { onmessage: (msg: unknown) => void } };
+    async function connected(onUpdate = vi.fn()) {
+      await companion.connect(onUpdate);
+      const link = (invoke.mock.calls.at(-1) as [string, Link])[1].updates;
+      return { onUpdate, tell: (msg: unknown) => link.onmessage(msg) };
+    }
+    const sentId = () => (invoke.mock.calls.at(-1) as [string, { id: number }])[1].id;
+    const reply = (id: number, data: unknown, error: string | null = null) => ({
+      kind: "message",
+      message: { type: "reply", id, data, error },
+    });
+
+    it("ordnet Antworten zu, auch in anderer Reihenfolge", async () => {
+      const { onUpdate, tell } = await connected();
+      const first = companion.ask({ what: "history", project: "p1" });
+      const a = sentId();
+      const second = companion.ask({ what: "history", project: "p2" });
+      const b = sentId();
+      tell(reply(b, "zwei"));
+      tell(reply(a, "eins"));
+      tell(reply(999, "verirrt"));
+      expect(await Promise.all([first, second])).toEqual(["eins", "zwei"]);
+      expect(onUpdate).not.toHaveBeenCalled();
+    });
+
+    it("meldet Absagen, abgebrochene Verbindungen und Stille", async () => {
+      vi.useFakeTimers();
+      const { tell } = await connected();
+      const refused = companion.ask({ what: "history", project: "p1" });
+      tell(reply(sentId(), null, "Nicht freigegeben."));
+      await expect(refused).rejects.toThrow("Nicht freigegeben.");
+
+      const cut = companion.ask({ what: "history", project: "p1" });
+      tell({ kind: "disconnected", reason: "" });
+      await expect(cut).rejects.toThrow();
+
+      const silent = expect(companion.ask({ what: "history", project: "p1" })).rejects.toThrow();
+      await vi.advanceTimersByTimeAsync(31_000);
+      await silent;
+      vi.useRealTimers();
+
+      invoke.mockRejectedValueOnce("Nicht verbunden.");
+      await expect(companion.ask({ what: "history", project: "p1" })).rejects.toBe("Nicht verbunden.");
+    });
+  });
+
   it("erkennt Gerätenamen und Mobile-Status defensiv", () => {
     expect(typeof deviceName()).toBe("string");
     expect(typeof isMobile()).toBe("boolean");

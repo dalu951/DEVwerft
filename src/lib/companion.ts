@@ -2,6 +2,7 @@ import { t } from "#lib/i18n/index.svelte";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Answer, SessionEvent } from "#lib/harness";
 import type { FlowEvent } from "#lib/flow";
+import type { Ask } from "#lib/talk.svelte";
 
 // Spiegel der Rust-Typen aus mobile/src-tauri und crates/devwerft-link
 export interface SessionSummary {
@@ -12,6 +13,8 @@ export interface SessionSummary {
   flow: boolean;
   /** Offene Freigaben und Fragen (ADR-0026). */
   open: SessionEvent[];
+  /** Kennung im Verlauf, gleich für alle Aufträge einer Unterhaltung (ADR-0078). */
+  conversation?: string | null;
 }
 
 export type RemoteStartKind = "session" | "flow";
@@ -27,14 +30,20 @@ export interface ProjectBrief {
 /** Ereignis einer Sitzung oder, eingepackt, eines Feature-Ablaufs. */
 export type FeedEvent = SessionEvent | { kind: "flow"; event: FlowEvent };
 
+/** Was der Rechner freigegeben hat. Was fehlt, kann er noch nicht. */
+export type Abilities = Partial<Record<"history" | "follow-up", boolean>>;
+
 export type ToCompanion =
   | { type: "welcome"; desktop: string }
   | { type: "rejected"; reason: string }
   | { type: "status"; desktop: string; sessions: SessionSummary[] }
   | { type: "event"; session: number; event: FeedEvent }
-  | { type: "projects"; projects: ProjectBrief[]; remote_control: boolean }
+  | { type: "projects"; projects: ProjectBrief[]; remote_control: boolean; abilities?: Abilities }
+  | { type: "reply"; id: number; data: unknown; error: string | null }
   | { type: "action-result"; ok: boolean; session: number | null; message: string }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string }
+  /** Von einem neueren Desktop. */
+  | { type: "unknown" };
 
 export type Update =
   | { kind: "connected"; desktop: string }
@@ -56,12 +65,32 @@ export function deviceName(): string {
 
 export const isMobile = () => /Android|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? "");
 
+const ASK_TIMEOUT = 30_000;
+let lastAsk = 0;
+const asked = new Map<number, { done: (data: unknown) => void; fail: (err: Error) => void }>();
+
+/** Stellt eine Antwort des Rechners zu. */
+function settle(id: number, data: unknown, error: string | null) {
+  const waiting = asked.get(id);
+  if (error === null) waiting?.done(data);
+  else waiting?.fail(new Error(error));
+}
+
 export const companion = {
   info: () => invoke<Info>("companion_info"),
   pair: (ticket: string) => invoke<Info>("companion_pair", { ticket, device: deviceName() }),
   connect: (onUpdate: (u: Update) => void) => {
     const updates = new Channel<Update>();
-    updates.onmessage = onUpdate;
+    updates.onmessage = (u) => {
+      if (u.kind === "message" && u.message.type === "reply") {
+        settle(u.message.id, u.message.data, u.message.error);
+        return;
+      }
+      if (u.kind === "disconnected") {
+        for (const waiting of asked.values()) waiting.fail(new Error(t("mobile.lost")));
+      }
+      onUpdate(u);
+    };
     return invoke<void>("companion_connect", { device: deviceName(), updates });
   },
   refresh: () => invoke<void>("companion_refresh"),
@@ -71,6 +100,24 @@ export const companion = {
   stop: (session: number) => invoke<void>("companion_stop", { session }),
   answer: (session: number, request: string, answer: Answer) =>
     invoke<void>("companion_answer", { session, request, answer }),
+  /** Fragt den Rechner und wartet auf seine Antwort (ADR-0078). */
+  ask: async <T>(ask: Ask): Promise<T> => {
+    const id = ++lastAsk;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const reply = new Promise<unknown>((done, fail) => {
+        asked.set(id, { done, fail });
+        timer = setTimeout(() => fail(new Error(t("mobile.noReply"))), ASK_TIMEOUT);
+      });
+      // Scheitert das Senden, soll die Antwort niemandem fehlen.
+      reply.catch(() => {});
+      await invoke<void>("companion_ask", { id, ask });
+      return (await reply) as T;
+    } finally {
+      clearTimeout(timer);
+      asked.delete(id);
+    }
+  },
   disconnect: () => invoke<void>("companion_disconnect"),
   forget: () => invoke<void>("companion_forget"),
 };

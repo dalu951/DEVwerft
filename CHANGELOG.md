@@ -7,6 +7,11 @@ Alle nennenswerten Änderungen an diesem Projekt.
 ### Neue Funktionen
 
 - **Parallele Agenten sofort startklar:** Je Projekt stellst du einmal ein, was vor dem Start läuft (etwa `npm ci`) und welche Dateien wie `.env` mitkommen. Jeder Agent bekommt einen eigenen Port, damit mehrere dieselbe Web-App gleichzeitig starten können. Mitgenommene Dateien kommen nicht in Commits: Hat ein Agent sie doch gesichert, hält DEVwerft das Übernehmen an. Du wählst den Ausgangs-Branch und den Ort und siehst den belegten Speicherplatz. Neu ist auch: „Branch behalten“ sichert offene Änderungen vorher, und übernommen wird nur, wenn das Projekt auf dem Ausgangs-Branch steht.
+- **Am Handy weiterschreiben:** In der Begleiter-App liest du ganze Unterhaltungen, auch frühere, und schreibst dem Agenten weiter. Arbeitet er noch, wartet deine Nachricht. Vom Handy aus arbeitet er immer vorsichtig und fragt nach. Beides schaltest du am Rechner unter „Handy“ frei. Dort gestartete Sitzungen stehen jetzt im Verlauf und gehen am Rechner weiter.
+
+### Behoben
+
+- **Prüfung vor dem Veröffentlichen:** Auf langsamen oder ausgelasteten Rechnern wartet sie jetzt länger auf die Anmeldung an deinem Produkt. Bisher meldete sie dann, dass sie an Tabellen nicht herankam.
 
 ## [0.1.2] – 23.12.2026
 

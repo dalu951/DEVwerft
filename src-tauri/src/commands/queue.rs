@@ -80,6 +80,18 @@ pub async fn session_queue_move(
 }
 
 /// Zieht eine Nachricht zurück, solange der Agent sie nicht hat.
+pub(super) fn withdraw(
+    app: &AppHandle,
+    sessions: &Sessions,
+    history_id: &str,
+    id: &str,
+) -> Result<Vec<Queued>, String> {
+    edit(app, sessions, history_id, |record| {
+        record.withdraw(id)?;
+        Ok(record.queue.clone())
+    })
+}
+
 #[tauri::command]
 pub async fn session_queue_remove(
     app: AppHandle,
@@ -87,10 +99,7 @@ pub async fn session_queue_remove(
     id: String,
     sessions: State<'_, Sessions>,
 ) -> Result<Vec<Queued>, String> {
-    edit(&app, &sessions, &history_id, |record| {
-        record.withdraw(&id)?;
-        Ok(record.queue.clone())
-    })
+    withdraw(&app, &sessions, &history_id, &id)
 }
 
 /// Sagt dem Agenten eine wartende Nachricht sofort, mitten in der Arbeit. Sie

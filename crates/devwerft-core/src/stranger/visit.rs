@@ -55,10 +55,11 @@ impl Default for WebVisitor {
                 )
         };
         Self {
-            // Der eigene Rechner ist nie hinter einem Proxy.
+            // Der eigene Rechner ist nie hinter einem Proxy. Eine Anmeldung rechnet
+            // absichtlich lange, und nebenher arbeiten oft Agenten.
             near: config()
                 .proxy(None)
-                .timeout_global(Some(Duration::from_secs(5)))
+                .timeout_global(Some(Duration::from_secs(20)))
                 .build()
                 .into(),
             far: config()
