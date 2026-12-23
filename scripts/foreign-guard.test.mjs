@@ -11,6 +11,7 @@ import { expect, it } from "vitest";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const KNOWN = [
+  "crates/devwerft-core/src/automation/work.rs", // Issues, Kommentare, CI: foreign
   "crates/devwerft-core/src/ciwatch/repair.rs", // CI-Protokolle: foreign
   "crates/devwerft-core/src/evals/agent.rs", // eigene Übungsaufgaben
   "crates/devwerft-core/src/flow/agent.rs", // reicht fertige Aufträge weiter

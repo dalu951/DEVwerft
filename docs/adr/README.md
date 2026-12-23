@@ -92,4 +92,5 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0074 | [Diktieren auf dem Gerät](0074-diktieren-auf-dem-geraet.md) |
 | 0075 | [Zurück und abzweigen in jeder Sitzung](0075-zurueck-und-abzweigen-in-sitzungen.md) |
 | 0076 | [Arbeitskopien sofort startklar](0076-arbeitskopien-sofort-startklar.md) |
+| 0077 | [Eigene Automationen in Klartext](0077-eigene-automationen-in-klartext.md) |
 | 0078 | [Begleiter 2: unterwegs nachfragen, ansehen, abnehmen](0078-begleiter-nachfragen-und-verlauf.md) |

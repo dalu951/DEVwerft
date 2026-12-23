@@ -1,3 +1,4 @@
+use chrono::{TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -144,6 +145,40 @@ pub struct Issue {
     pub comments: u64,
     pub is_pull_request: bool,
     pub draft: bool,
+    pub html_url: String,
+}
+
+/// Seit wann etwas gefragt ist (Unix-Sekunden), in den Schreibweisen der Dienste.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Since(i64);
+
+impl Since {
+    pub fn at(unix: i64) -> Self {
+        Self(unix)
+    }
+
+    pub(crate) fn rfc3339(self) -> String {
+        let time = Utc.timestamp_opt(self.0, 0).single().unwrap_or_default();
+        time.format("%Y-%m-%dT%H:%M:%SZ").to_string()
+    }
+
+    /// Für Dienste, die nur ganze Tage kennen und den genannten ausschließen.
+    pub(crate) fn day_before(self) -> String {
+        let time = Utc.timestamp_opt(self.0, 0).single().unwrap_or_default();
+        let day = time.date_naive();
+        day.pred_opt().unwrap_or(day).to_string()
+    }
+}
+
+/// Ein Kommentar irgendwo im Repository, an einem Issue oder Pull Request.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RepoComment {
+    pub id: u64,
+    /// Wozu er gehört, z. B. `#12` (Merge Requests bei GitLab: `!12`).
+    pub on: String,
+    pub author: String,
+    pub body: String,
+    pub created_at: String,
     pub html_url: String,
 }
 

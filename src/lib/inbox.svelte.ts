@@ -24,13 +24,14 @@ export type InboxReason =
   | "product-ready"
   | "model-ready"
   | "model-failed"
+  | "interrupted"
   | "site-down"
   | "site-elsewhere"
   | "certificate-invalid"
   | "certificate-soon"
   | "domain-soon"
   | "site-faults";
-export type InboxPlace = "session" | "flow" | "parallel" | "product" | "ci" | "reviews" | "trust" | "budget" | "models" | "live";
+export type InboxPlace = "session" | "flow" | "parallel" | "product" | "ci" | "reviews" | "trust" | "budget" | "models" | "live" | "automation";
 
 export interface InboxItem {
   id: string;
@@ -96,6 +97,8 @@ export function sectionOf(place: InboxPlace) {
       return "Übersicht";
     case "reviews":
       return "Repo-Pflege";
+    case "automation":
+      return "Automationen";
     case "budget":
     case "models":
       return "Modelle";

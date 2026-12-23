@@ -64,6 +64,8 @@ pub enum Reason {
     /// Ein lokales Modell ist eingerichtet (ADR-0068).
     ModelReady,
     ModelFailed,
+    /// Die App endete mitten in einer Automation (ADR-0077).
+    Interrupted,
     /// Ein veröffentlichtes Produkt (ADR-0073).
     SiteDown,
     SiteElsewhere,
@@ -86,6 +88,7 @@ pub enum Place {
     Trust,
     Budget,
     Models,
+    Automation,
     /// Der Wächter in „Mein Produkt“.
     Live,
 }
