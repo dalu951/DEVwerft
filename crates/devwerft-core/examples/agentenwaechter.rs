@@ -44,7 +44,11 @@ fn main() -> ExitCode {
             settings: base.join("sandbox.json"),
             cache: base.join("cache"),
         });
-        println!("Abschottung: {:?}", sandbox::detect());
+        println!(
+            "Abschottung: {:?}, verschachtelbar: {}",
+            sandbox::detect(),
+            sandbox::nests()
+        );
     }
     let watch = Watch {
         harness,

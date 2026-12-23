@@ -24,6 +24,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 - **Bitbucket Cloud:** Die Liste der Repositories lädt wieder, nachdem Atlassian die alte Abfrage abgeschaltet hat. Das Token braucht dafür zusätzlich Leserecht für Workspaces.
 - **Öffentliche Repositories:** Der Filter „Öffentlich“ unter „Dienste“ wirkt jetzt.
+- **Codex unter Ubuntu ab 24.04:** kann in abgeschotteten Projekten wieder Dateien ändern und Befehle ausführen.
 - **Qwen Code:** Scheitert ein Lauf, etwa an der Anmeldung, steht jetzt der Grund dabei.
 - **Agenten unter Windows:** Mit npm oder pnpm installierte Agenten werden erkannt und starten. Vorher galten sie als nicht installiert oder brachen mit „batch file arguments are invalid“ ab. Aufträge mit mehreren Zeilen und Sonderzeichen kommen unverändert an und können keine Windows-Befehle auslösen.
 - **Anhalten:** beendet jetzt wirklich alles, auch Agenten, die nicht reagieren, laufende Tests, Git-Hooks und unter Windows sämtliche Kindprozesse. Auch wer DEVwerft beendet, lässt keinen Agenten mehr zurück

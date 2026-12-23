@@ -40,6 +40,8 @@
   - Claude Code 2.1.357 lässt in „Selbstständig“ mit eigenem Modell Schritte weg, die seine
     Sicherheitsprüfung bräuchten, und meldet den Lauf als gescheitert. Diese Prüfung gibt es nur bei
     Anthropic. Offen, der Wächter lässt den Fall aus.
+  - Unter Ubuntu ab 24.04 mit bubblewrap konnte Codex abgeschottet nichts schreiben, weil sich seine
+    Sandbox dort nicht verschachteln lässt. Behoben (Nachtrag in ADR-0043).
   - Qwen Code schreibt in „Vorsichtig“ auch neben das Projekt. Dort schützt nur die Abschottung.
 - **Folgen und Grenzen:**
   - Geprüft wird nur unter Linux. Brüche, die es nur unter Windows oder macOS gibt, bleiben unbemerkt.
