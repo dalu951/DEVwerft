@@ -172,7 +172,7 @@ pub(crate) fn limit_hint(failures: &[CheckResult]) -> &'static str {
 
 /// Typische Meldungen, wenn ein Zusatzwerkzeug fehlt. Dann ist die Prüfung
 /// nicht fehlgeschlagen, sondern hier nicht möglich.
-fn tool_missing(output: &str) -> bool {
+pub(crate) fn tool_missing(output: &str) -> bool {
     [
         "no such command: `clippy`",
         "no such command: clippy",

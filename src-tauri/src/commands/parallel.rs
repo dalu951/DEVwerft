@@ -65,7 +65,7 @@ pub fn file(config: &Path) -> PathBuf {
     config.join("arbeitskopien.json")
 }
 
-fn copies(app: &AppHandle) -> Result<Copies, String> {
+pub(super) fn copies(app: &AppHandle) -> Result<Copies, String> {
     let path = app.path();
     let text = |err: tauri::Error| err.to_string();
     Ok(Copies::new(

@@ -31,6 +31,15 @@ pub struct Skipped {
 
 /// Prüft eine Angabe des Nutzers und liefert sie mit `/` getrennt.
 pub(super) fn check(repo: &Repo, root: &Path, path: &str) -> Result<String, CopyError> {
+    let clean = pick(root, path)?;
+    if repo.tracks(&clean) {
+        return Err(CopyError::Tracked(path.trim().to_string()));
+    }
+    Ok(clean)
+}
+
+/// Wie [`check`], für jede Datei im Projekt, auch eine versionierte.
+pub(crate) fn pick(root: &Path, path: &str) -> Result<String, CopyError> {
     let shown = path.trim().to_string();
     let clean = normal(&shown).ok_or_else(|| CopyError::NotAFile(shown.clone()))?;
     let file = root.join(&clean);
@@ -40,9 +49,6 @@ pub(super) fn check(repo: &Repo, root: &Path, path: &str) -> Result<String, Copy
     let Some(size) = plain_size(root, &file) else {
         return Err(CopyError::NotAFile(shown));
     };
-    if repo.tracks(&clean) {
-        return Err(CopyError::Tracked(shown));
-    }
     if size > MAX_BYTES {
         return Err(CopyError::TooLarge(shown));
     }
@@ -102,6 +108,25 @@ pub(super) fn copy(from: &Path, to: &Path, paths: &[String]) -> Result<Vec<Skipp
         }
     }
     Ok(skipped)
+}
+
+/// Legt `paths` aus `from` in `to` ab und ersetzt, was dort schon liegt.
+/// `false`, wenn eine Datei fehlt oder nach draußen führen würde.
+pub(crate) fn replace(from: &Path, to: &Path, paths: &[String]) -> io::Result<bool> {
+    for path in paths {
+        let (source, target) = (from.join(path), to.join(path));
+        if plain_size(from, &source).is_none() || !make_parent(to, &target)? {
+            return Ok(false);
+        }
+        // Erst entfernen: Durch einen Verweis hindurch träfe es sein Ziel.
+        match target.symlink_metadata() {
+            Ok(meta) if meta.is_dir() => return Ok(false),
+            Ok(_) => fs::remove_file(&target)?,
+            Err(_) => {}
+        }
+        fs::copy(&source, &target)?;
+    }
+    Ok(true)
 }
 
 /// Legt die Ordner über `target` an. `false`, wenn ein Verweis im Projekt sie

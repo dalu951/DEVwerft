@@ -1,12 +1,14 @@
 //! Git-Befehle für die Oberfläche. Jeder Aufruf öffnet das Repository neu, so
 //! hält die App keinen Zustand und sieht immer den aktuellen Stand auf der Platte.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use devwerft_core::git::{
-    BranchInfo, CommitDetail, CommitInfo, CommitRules, FileChange, Repo, RepoInfo, StashEntry,
-    stash_apply, stash_drop, stash_list, stash_pop, stash_save,
+    Blame, BranchInfo, CommitDetail, CommitInfo, CommitRules, FileChange, FileHistory, GraphPage,
+    GraphScope, Graphs, Repo, RepoInfo, StashEntry, stash_apply, stash_drop, stash_list, stash_pop,
+    stash_save,
 };
+use tauri::{AppHandle, Manager};
 
 use super::blocking;
 
@@ -112,6 +114,59 @@ pub async fn git_stash_drop(repo: String, index: usize) -> Result<(), String> {
 #[tauri::command]
 pub async fn git_log(repo: String, limit: usize) -> Result<Vec<CommitInfo>, String> {
     with_repo(repo, move |r| r.log(limit.min(500))).await
+}
+
+/// Ausschnitt des Verlaufs mit Zweigen. Die Reihenfolge merkt sich die App,
+/// solange sich kein Branch bewegt.
+#[tauri::command]
+pub async fn git_graph(
+    app: AppHandle,
+    repo: String,
+    scope: GraphScope,
+    offset: usize,
+    count: usize,
+) -> Result<GraphPage, String> {
+    with_repo(repo, move |r| {
+        app.state::<Graphs>().page(r, scope, offset, count)
+    })
+    .await
+}
+
+/// Herkunft je Zeile. `project` kann ein Unterordner des Repositorys sein,
+/// `file` ist relativ dazu und `text` der Stand im Editor.
+#[tauri::command]
+pub async fn git_blame(project: String, file: String, text: String) -> Result<Blame, String> {
+    with_repo(project.clone(), move |r| {
+        r.blame(&r.path_from(Path::new(&project), &file)?, &text)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn git_file_history(
+    project: String,
+    file: String,
+    limit: usize,
+) -> Result<FileHistory, String> {
+    with_repo(project.clone(), move |r| {
+        r.file_history(&r.path_from(Path::new(&project), &file)?, limit)
+    })
+    .await
+}
+
+/// `path` und `renamed_from` kommen aus dem Dateiverlauf, gelten also ab der
+/// Wurzel des Repositorys.
+#[tauri::command]
+pub async fn git_file_diff(
+    repo: String,
+    sha: String,
+    path: String,
+    renamed_from: Option<String>,
+) -> Result<String, String> {
+    with_repo(repo, move |r| {
+        r.file_diff_in(&sha, &path, renamed_from.as_deref())
+    })
+    .await
 }
 
 #[tauri::command]

@@ -3,7 +3,8 @@
   import type { EditorState } from "@codemirror/state";
   import { onDestroy } from "svelte";
   import type { EditorPrefs } from "#lib/files";
-  import { reconfigurePrefs, reconfigureTheme, revealLine } from "./codemirror";
+  import type { BlameNote } from "#lib/insight";
+  import { reconfigurePrefs, reconfigureTheme, revealLine, showBlame } from "./codemirror";
   import { theme } from "#lib/theme.svelte";
 
   // Zeigt einen Editorzustand an. Beim Tabwechsel wird nur der Zustand getauscht,
@@ -50,6 +51,11 @@
 
   export function focus() {
     view?.focus();
+  }
+
+  /** Zeigt die Herkunft je Zeile oder nimmt sie mit `null` weg. */
+  export function blame(notes: (BlameNote | null)[] | null, onPick: (commit: string) => void) {
+    if (view) showBlame(view, notes, onPick);
   }
 
   /** Aktueller Zustand der Ansicht (kann neuer sein als die Prop). */

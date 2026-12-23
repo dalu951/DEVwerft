@@ -23,6 +23,8 @@ use crate::git::{GitError, MergeOutcome, Repo, Withheld, Worktree};
 use crate::sandbox::{is_broad, is_secret_place, project_of};
 use crate::trust::Untrusted;
 pub use carry::{SkipReason, Skipped};
+pub(crate) use carry::{pick as carried_file, replace as replace_files};
+pub(crate) use command::parse as parse_commands;
 pub use port::PORTS_EACH;
 pub use setup::{SetupReport, SetupRun, Suggestion};
 pub use space::Space;

@@ -15,7 +15,7 @@ import {
   type StreamParser,
 } from "@codemirror/language";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorState, StateEffect, StateField, type Extension } from "@codemirror/state";
+import { Compartment, EditorState, RangeSet, RangeSetBuilder, StateEffect, StateField, type Extension } from "@codemirror/state";
 import { oneDark } from "@codemirror/theme-one-dark";
 import {
   crosshairCursor,
@@ -23,6 +23,8 @@ import {
   drawSelection,
   dropCursor,
   EditorView,
+  gutter,
+  GutterMarker,
   highlightActiveLine,
   highlightActiveLineGutter,
   highlightSpecialChars,
@@ -31,6 +33,7 @@ import {
   rectangularSelection,
   type DecorationSet,
 } from "@codemirror/view";
+import type { BlameNote } from "#lib/insight";
 
 type Loader = () => Promise<Extension>;
 
@@ -214,6 +217,65 @@ export function reconfigurePrefs(view: EditorView, prefs: { fontSize: number; wo
   });
 }
 
+// Herkunft je Zeile (ADR-0080): eine eigene Spalte links vom Text.
+const blameCompartment = new Compartment();
+
+class BlameMark extends GutterMarker {
+  constructor(readonly note: BlameNote) {
+    super();
+  }
+  override eq(other: BlameMark) {
+    return other.note.commit === this.note.commit && other.note.text === this.note.text;
+  }
+  override toDOM() {
+    const node = document.createElement("span");
+    node.textContent = this.note.text || "\u00a0";
+    node.title = this.note.title;
+    return node;
+  }
+}
+
+/** Zeigt die Herkunft an oder nimmt sie mit `null` weg. Neue Zeilen bleiben leer. */
+export function showBlame(view: EditorView, notes: (BlameNote | null)[] | null, onPick: (commit: string) => void) {
+  if (!notes) {
+    view.dispatch({ effects: blameCompartment.reconfigure([]) });
+    return;
+  }
+  const doc = view.state.doc;
+  const builder = new RangeSetBuilder<GutterMarker>();
+  notes.slice(0, doc.lines).forEach((note, i) => {
+    const from = doc.line(i + 1).from;
+    if (note) builder.add(from, from, new BlameMark(note));
+  });
+  const marks = builder.finish();
+  // Beim Tippen wandern die Angaben mit ihren Zeilen.
+  const field = StateField.define<RangeSet<GutterMarker>>({
+    create: () => marks,
+    update: (value, tr) => value.map(tr.changes),
+  });
+  const column = gutter({
+    class: "cm-blame",
+    markers: (v) => v.state.field(field),
+    domEventHandlers: {
+      click(v, line) {
+        let commit = "";
+        v.state.field(field).between(line.from, line.from, (_from, _to, mark) => {
+          commit = (mark as BlameMark).note.commit;
+        });
+        if (commit) onPick(commit);
+        return Boolean(commit);
+      },
+    },
+  });
+  view.dispatch({ effects: blameCompartment.reconfigure([field, column, blameTheme]) });
+}
+
+const blameTheme = EditorView.theme({
+  ".cm-blame": { width: "190px", cursor: "pointer", fontSize: "11.5px", borderRight: "1px solid var(--border)" },
+  ".cm-blame .cm-gutterElement": { padding: "0 8px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: "var(--text-muted)" },
+  ".cm-blame .cm-gutterElement:hover": { color: "var(--accent)" },
+});
+
 export interface EditorOptions {
   text: string;
   language: Extension;
@@ -234,6 +296,7 @@ export function createState(options: EditorOptions): EditorState {
   return EditorState.create({
     doc: options.text,
     extensions: [
+      blameCompartment.of([]),
       lineNumbers(),
       highlightActiveLineGutter(),
       highlightSpecialChars(),

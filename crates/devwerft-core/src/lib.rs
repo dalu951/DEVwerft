@@ -19,6 +19,7 @@ pub mod forge;
 pub mod git;
 pub mod harness;
 pub mod history;
+pub mod hunt;
 pub mod ideas;
 pub mod inbox;
 pub mod journey;

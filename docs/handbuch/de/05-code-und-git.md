@@ -18,6 +18,8 @@ Unter **Dateien** findest du den Dateibaum, einen Editor und die Suche im ganzen
 
 - Strg+S speichert, Strg+P öffnet eine Datei über ihren Namen, Strg+F sucht in der Datei. Auf dem Mac nimmst du ⌘ statt Strg.
 - Ändert ein Agent eine Datei, die du gerade bearbeitest, fragt DEVwerft, welche Fassung gelten soll.
+- „Herkunft“ zeigt neben jeder Zeile, wer sie wann zuletzt geändert hat. Ein Klick darauf öffnet den Commit. Zeilen ohne Angabe sind noch in keinem Commit.
+- „Dateiverlauf“ listet alle Commits, die diese Datei geändert haben, auch unter früheren Namen.
 
 ## Git
 
@@ -30,6 +32,23 @@ Git merkt sich jeden Stand deines Projekts. Unter **Git** machst du das Wichtigs
 - Branches zusammenführen, per Merge oder Rebase, und einzelne Commits übernehmen
 
 Gibt es Konflikte, zeigt DEVwerft beide Fassungen nebeneinander. Du wählst eine, nimmst beide oder klickst auf „Agent löst Konflikte“. Bis zum Abschluss ist nichts endgültig, „Abbrechen“ stellt den alten Stand wieder her.
+
+Der Verlauf zeigt alle Commits mit ihren Zweigen, auch in sehr großen Projekten. Oben wählst du „Alle Branches“ oder „Nur dieser Branch“. Ein Klick auf einen Commit zeigt, was er geändert hat.
+
+## Fehler suchen
+
+Etwas hat früher funktioniert und jetzt nicht mehr? Unter **Git** findet „Fehler suchen“ den Commit, seit dem es nicht mehr geht.
+
+1. Beschreibe, was schiefgeht, und nenne einen Befehl, der scheitert, solange der Fehler da ist, zum Beispiel einen Test.
+2. Hast du keinen passenden Test, klicke auf „Agent einen Test schreiben lassen“. Damit auch alte Stände ihn kennen, trage die neue Datei danach unter „Mehr einstellen“ bei „Dateien in alle Stände mitnehmen“ ein.
+3. Klicke auf „Suche starten“. DEVwerft prüft frühere Stände und grenzt den Fehler Schritt für Schritt ein.
+4. Beim Fund zeigt „Änderung ansehen“ den Commit. „Agent erklären lassen“ öffnet eine Sitzung, in der dein Agent die Ursache erklärt.
+
+Die alten Stände laufen abgeschottet in einem eigenen Ordner. Dein Projekt und ungesicherte Änderungen bleiben unberührt. Unter Windows ist der Schutz schwächer, das steht dann im Formular.
+
+- **Lässt sich ein Stand nicht prüfen**, überspringt DEVwerft ihn. Dann bleiben manchmal mehrere Commits übrig.
+- **Scheitern alte Stände aus einem anderen Grund**, trage unter „Mehr einstellen“ einen Text aus der Fehlermeldung ein.
+- **Nicht möglich** ist die Suche mit Befehlen, die selbst Git brauchen. Das Ergebnis bleibt, bis du DEVwerft beendest.
 
 ## Regeln für Commits
 
