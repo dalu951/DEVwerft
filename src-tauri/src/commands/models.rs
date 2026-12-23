@@ -17,6 +17,7 @@ use tauri::{AppHandle, Manager, State};
 
 use super::blocking;
 use super::forge::Keyring;
+use super::local_models::LocalSetup;
 
 pub fn models_file(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
@@ -28,9 +29,21 @@ pub fn models_file(app: &AppHandle) -> Result<PathBuf, String> {
 /// Umgebung für eine Sitzung (für `session_start`).
 pub fn session_env(app: &AppHandle, harness: HarnessKind) -> Result<Option<HarnessEnv>, String> {
     let file = models_file(app)?;
-    ModelStore::new(&file, &Keyring)
-        .session_env(harness)
-        .map_err(|err| err.to_string())
+    let store = ModelStore::new(&file, &Keyring);
+    let env = store.session_env(harness).map_err(|err| err.to_string())?;
+    if env.is_some() {
+        let settings = store.load().map_err(|err| err.to_string())?;
+        if let Some(id) = settings.use_for.get(&harness) {
+            wake(app, &store, id)?;
+        }
+    }
+    Ok(env)
+}
+
+/// Startet die Laufzeit eines lokal eingerichteten Modells, falls nötig.
+pub fn wake(app: &AppHandle, store: &ModelStore<'_, Keyring>, id: &str) -> Result<(), String> {
+    let profile = store.profile(id).map_err(|err| err.to_string())?;
+    super::local_models::wake(app, &profile.base_url)
 }
 
 #[tauri::command]
@@ -77,8 +90,10 @@ pub async fn models_probe(
 ) -> Result<ProbeResult, String> {
     let file = models_file(&app)?;
     blocking(move || {
-        let key = resolve_key(&file, &base_url, key, id)?;
-        probe(&UreqClient::default(), api, &base_url, &key)
+        super::local_models::wake(&app, &base_url)?;
+        resolve_key(&file, &base_url, key, id)
+            .and_then(|key| probe(&UreqClient::default(), api, &base_url, &key))
+            .map_err(|err| err.to_string())
     })
     .await
 }
@@ -102,6 +117,12 @@ pub struct ModelChecks {
     running: Mutex<Option<(String, Arc<AtomicBool>)>>,
 }
 
+impl ModelChecks {
+    pub fn is_running(&self) -> bool {
+        self.running.lock().is_ok_and(|running| running.is_some())
+    }
+}
+
 /// Prüft ein gespeichertes Modell mit festem Beispieltext (ADR-0057) und hält
 /// das Ergebnis am Profil fest.
 #[tauri::command]
@@ -112,6 +133,9 @@ pub async fn models_check(
     checks: State<'_, ModelChecks>,
 ) -> Result<ModelCheck, String> {
     let file = models_file(&app)?;
+    if app.state::<LocalSetup>().is_running() {
+        return Err("Es wird gerade ein lokales Modell eingerichtet.".into());
+    }
     let stop = Arc::new(AtomicBool::new(false));
     {
         let mut running = checks.running.lock().map_err(|e| e.to_string())?;
@@ -122,8 +146,10 @@ pub async fn models_check(
     }
     let result = blocking(move || {
         let store = ModelStore::new(&file, &Keyring);
-        let profile = store.profile(&id)?;
-        let key = store.key(&profile)?;
+        wake(&app, &store, &id)?;
+        let text = |err: ModelError| err.to_string();
+        let profile = store.profile(&id).map_err(text)?;
+        let key = store.key(&profile).map_err(text)?;
         let result = check(
             &UreqClient::default(),
             profile.api,
@@ -134,9 +160,10 @@ pub async fn models_check(
             &mut |event| {
                 let _ = on_event.send(event);
             },
-        )?;
-        store.save_check(&profile, result.clone())?;
-        Ok::<_, ModelError>(result)
+        )
+        .map_err(text)?;
+        store.save_check(&profile, result.clone()).map_err(text)?;
+        Ok::<_, String>(result)
     })
     .await;
     if let Ok(mut running) = checks.running.lock() {

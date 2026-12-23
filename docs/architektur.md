@@ -92,7 +92,7 @@ Agenten darin stehen, nimm `diagnostics::private_fault`
 | `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039) |
 | `learn` | Gelernte Regeln in der `AGENTS.md` eines Projekts |
 | `mcp` | MCP-Server für alle Agenten eintragen |
-| `models` | Eigene Modell-Backends (OpenAI- oder Anthropic-kompatibel); `check` prüft Kontext, Streaming, Werkzeuge und Tempo und liefert die Werte für jeden Agenten (ADR-0057) |
+| `models` | Eigene Modell-Backends (OpenAI- oder Anthropic-kompatibel); `check` prüft Kontext, Streaming, Werkzeuge und Tempo und liefert die Werte für jeden Agenten (ADR-0057); `local` richtet ein Modell auf diesem Rechner ein und betreibt dafür ein eigenes Ollama (ADR-0068) |
 | `project` | Projekte anlegen, Startvorlagen, Projektliste, Startseite |
 | `publish` | Fertige Produkte online stellen: sauber bauen, prüfen, Netlify oder eigener Webspace (ADR-0044) |
 | `research` | Forschung vor dem Feature-Ablauf, Ludmanager-Wissen |
@@ -134,6 +134,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `journey` | `journey` | arbeitet im Hintergrund, setzt nach Neustart fort |
 | `learn` | `learn` | |
 | `link` | Crate `devwerft-link` | Kopplung und Fernsteuerung vom Handy |
+| `local_models` | `models::local` | lokales Modell einrichten, läuft im Hintergrund weiter; jeder Agentenstart weckt die Laufzeit |
 | `mcp` | `mcp` | |
 | `models` | `models` | höchstens eine Probe gleichzeitig |
 | `packages` | `care::packages` | Wartefrist für neue Paketversionen, gemeinsam für alle Projekte |
@@ -170,6 +171,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | Repository des Nutzers, `.git/devwerft/` | Kommentare aus „Prüfen“, PR-Reviews |
 | Konfigordner der App | Projektliste, Konten ohne Tokens, Einstellungen, Budgets, Schutz je Projekt, Freigaben (`trust.json`) |
 | Lokaler Datenordner der App, `diagnose/` | Protokoll und letzter Absturz, ohne Schlüssel, Aufträge und Pfade |
+| Lokaler Datenordner der App, `lokale-modelle/` | eigenes Ollama mit Modellen und Protokoll, Liste des Eingerichteten |
 | Datenordner der App | Veröffentlichungen, Verlauf, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
 | Sicherungsordner, sonst Datenordner der App | je Projekt ein Bare-Repository mit Ständen unter `refs/devwerft/<zeit>/`, tägliche App-Daten |
 | Schlüsselbund | alle Tokens und Schlüssel |

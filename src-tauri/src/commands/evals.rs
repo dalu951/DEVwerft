@@ -115,6 +115,7 @@ pub async fn evals_start(
     }
     let models = super::models::models_file(&app)?;
     let checked = plan.clone();
+    let handle = app.clone();
     let envs = blocking(move || -> Result<Vec<HarnessEnv>, String> {
         node_available()?;
         let store = ModelStore::new(&models, &Keyring);
@@ -123,8 +124,8 @@ pub async fn evals_start(
             .iter()
             .map(|c| match &c.profile {
                 None => Ok(HarnessEnv::default()),
-                Some(id) => store
-                    .profile_env(c.harness, id)
+                Some(id) => super::models::wake(&handle, &store, id)
+                    .and_then(|()| store.profile_env(c.harness, id).map_err(|e| e.to_string()))
                     .map_err(|e| format!("{}: {e}", c.label)),
             })
             .collect()

@@ -18,6 +18,7 @@ pub mod ideas;
 pub mod journey;
 pub mod learn;
 pub mod link;
+pub mod local_models;
 pub mod mcp;
 pub mod models;
 pub mod packages;

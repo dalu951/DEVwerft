@@ -14,6 +14,12 @@ The reason is shown below the agent. Usually Node.js is missing or older than ve
 - Open the agent once in a terminal and sign in there.
 - Your quota with the provider may be used up. “My product” then continues by itself, sessions you start again later.
 
+## The model on my computer does not download or start
+
+- **The download stops:** Click “Download and set up” again. What is already there is not downloaded again.
+- **Ollama does not start:** Another program may be using port 21434, or a virus scanner blocks it. Details are in `ollama.log` in DEVwerft's folder `lokale-modelle`.
+- **Your graphics card is missing:** Update its driver and click “Look again”.
+
 ## My own model forgets everything or produces nonsense
 
 Usually the server's context is too small. Click “Check model” under **Models**. DEVwerft tells you the right setting.

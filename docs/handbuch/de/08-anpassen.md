@@ -14,9 +14,34 @@ Unter **Einrichtung** siehst du, welche Agenten bereit sind. Außerdem stellst d
 
 **MCP-Server** geben Agenten zusätzliche Werkzeuge, zum Beispiel Zugriff auf GitHub, Datenbanken oder Dokumentation. Wähle einen aus dem Katalog oder trage einen eigenen ein. Ein MCP-Server kann sehen, was der Agent ihm schickt. Nimm nur solche, denen du vertraust.
 
+## Modell auf deinem Rechner
+
+Ein lokales Modell braucht kein Konto und kostet nichts pro Anfrage. Dafür braucht es einen starken Rechner. DEVwerft übernimmt die Einrichtung:
+
+1. Öffne **Modelle**. Unter „Modell auf deinem Rechner“ steht, was dein Rechner kann und welches Modell dazu passt.
+2. Wähle den Agenten, der damit arbeiten soll.
+3. Klicke auf „Laden und einrichten“. Daneben steht, wie viel geladen wird, meist 9 bis 40 GB.
+
+DEVwerft lädt das Modell, startet es, prüft es und trägt es beim Agenten ein. Du kannst dabei weiterarbeiten. Hältst du an oder bricht die Verbindung ab, geht es beim nächsten Mal an derselben Stelle weiter.
+
+**Reicht mein Rechner?** Als Faustregel:
+
+| Rechner | Was geht |
+|---|---|
+| Grafikkarte mit 12 GB | kleine Änderungen |
+| Grafikkarte mit 16 GB oder Mac mit 24 GB | überschaubare Aufgaben |
+| Grafikkarte mit 24 GB | die meisten Aufgaben |
+| Grafikkarte mit 48 GB oder Mac mit 64 GB | das stärkste Modell der Liste |
+
+Darunter rät DEVwerft ab und sagt warum. Ohne passende Grafikkarte wartest du auf jeden Schritt viele Minuten. Auch ein gutes lokales Modell macht mehr Fehler als die großen Modelle der Anbieter.
+
+- **Besteht das Modell die Prüfung nicht,** behält dein Agent seine bisherige Einstellung.
+- **Ollama:** In diesem Programm läuft das Modell. Hast du ein aktuelles Ollama geöffnet, nutzt DEVwerft es. Sonst lädt es ein eigenes, das nur läuft, solange DEVwerft offen ist.
+- **Wieder loswerden:** „Vom Rechner löschen“ beim Modell gibt den Platz frei.
+
 ## Eigene Modelle
 
-Normalerweise nutzt jeder Agent die Anmeldung bei seinem Anbieter. Unter **Modelle** bindest du stattdessen eigene an:
+Normalerweise nutzt jeder Agent die Anmeldung bei seinem Anbieter. Unter **Modelle** bindest du stattdessen auch Modelle an, die schon auf einem Server laufen:
 
 1. Klicke auf „Modell hinzufügen …“ und wähle die Art, etwa „Eigener Server“ für vLLM, Ollama, LM Studio und Ähnliches.
 2. Trage Adresse und Zugangsschlüssel ein und klicke auf „Verbindung prüfen“.

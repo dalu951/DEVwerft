@@ -14,9 +14,34 @@ DEVwerft works without these settings. Here you get more out of it.
 
 **MCP servers** give agents extra tools, for example access to GitHub, databases or documentation. Choose one from the catalog or add your own. An MCP server can see what the agent sends it. Only use ones you trust.
 
+## A model on your computer
+
+A local model needs no account and costs nothing per request. In return it needs a strong computer. DEVwerft does the setup for you:
+
+1. Open **Models**. “Model on your computer” shows what your computer can do and which model suits it.
+2. Choose the agent that should work with it.
+3. Click “Download and set up”. The button also says how much will be downloaded, usually 9 to 40 GB.
+
+DEVwerft downloads the model, starts it, checks it and assigns it to the agent. You can keep working meanwhile. If you stop, or the connection drops, it continues at the same point next time.
+
+**Is my computer good enough?** As a rule of thumb:
+
+| Computer | What works |
+|---|---|
+| Graphics card with 12 GB | small changes |
+| Graphics card with 16 GB or a Mac with 24 GB | manageable tasks |
+| Graphics card with 24 GB | most tasks |
+| Graphics card with 48 GB or a Mac with 64 GB | the strongest model on the list |
+
+Below that, DEVwerft advises against it and says why. Without a suitable graphics card you wait many minutes for every step. Even a good local model makes more mistakes than the providers' large models.
+
+- **If the model does not pass the check,** your agent keeps its previous setting.
+- **Ollama:** This is the program the model runs in. If you have a current Ollama open, DEVwerft uses it. Otherwise it downloads its own, which only runs while DEVwerft is open.
+- **Getting rid of it:** “Delete from computer” next to the model frees the space.
+
 ## Your own models
 
-Normally every agent uses its own sign-in with its provider. Under **Models** you can connect your own instead:
+Normally every agent uses its own sign-in with its provider. Under **Models** you can also connect models that already run on a server:
 
 1. Click “Add model …” and choose the type, for example your own server for vLLM, Ollama, LM Studio and similar.
 2. Enter the address and access key and test the connection.

@@ -27,6 +27,7 @@ import learnmcp from "./messages/learnmcp";
 import foreign from "./messages/foreign";
 import forges from "./messages/forges";
 import git from "./messages/git";
+import localModel from "./messages/localModel";
 import modelCheck from "./messages/modelCheck";
 import models from "./messages/models";
 import newProject from "./messages/newProject";
@@ -51,7 +52,7 @@ import updates from "./messages/updates";
 export { LOCALES, type Locale } from "./core";
 
 /** Alle Bereiche. Neue Dateien aus `messages/` hier anhängen. */
-export const modules = [shell, files, palette, onboarding, common, projects, sandbox, checkLimit, setup, sessions, skills, newProject, git, forges, models, modelCheck, companion, care, roadmap, activity, review, hunks, gitsync, requests, research, ideas, design, journey, publish, learnmcp, evals, autopilot, backup, ciwatch, securityWatch, terminal, updates, handbook, foreign, trust, diagnostics] as const;
+export const modules = [shell, files, palette, onboarding, common, projects, sandbox, checkLimit, setup, sessions, skills, newProject, git, forges, models, modelCheck, localModel, companion, care, roadmap, activity, review, hunks, gitsync, requests, research, ideas, design, journey, publish, learnmcp, evals, autopilot, backup, ciwatch, securityWatch, terminal, updates, handbook, foreign, trust, diagnostics] as const;
 
 const catalogs = {
   de: Object.assign({}, ...modules.map((m) => m.de)) as Record<string, Message>,

@@ -7,9 +7,9 @@ use tauri::Manager;
 
 use commands::{
     autopilot, backup, care, checks, design, diagnostics, ecc, evals, files, flow, forge, git,
-    git_sync, history, hunks, ideas, journey, learn, link, mcp, models, packages, parallel,
-    project, projects, publish, research, review, roadmap, sandbox, security_watch, sessions,
-    setup, skills, terminal, trust, updates,
+    git_sync, history, hunks, ideas, journey, learn, link, local_models, mcp, models, packages,
+    parallel, project, projects, publish, research, review, roadmap, sandbox, security_watch,
+    sessions, setup, skills, terminal, trust, updates,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -61,6 +61,8 @@ pub fn run() {
             ));
             // Vor allen Hintergrunddiensten: Ohne Budget startet kein Agent (ADR-0049).
             app.manage(history::books(app.handle())?);
+            // Agenten mit lokalem Modell wecken beim Start dessen Laufzeit.
+            app.manage(local_models::create(app.handle())?);
             // Vor allen Hintergrunddiensten, die Agenten starten können.
             sandbox::activate(app.handle())?;
             trust::activate(app.handle())?;
@@ -259,6 +261,13 @@ pub fn run() {
             models::models_check,
             models::models_check_running,
             models::models_check_stop,
+            local_models::local_models_overview,
+            local_models::local_models_setup,
+            local_models::local_models_status,
+            local_models::local_models_stop,
+            local_models::local_models_remove,
+            local_models::local_models_discard,
+            local_models::local_models_open,
             evals::evals_tasks,
             evals::evals_history,
             evals::evals_load,
