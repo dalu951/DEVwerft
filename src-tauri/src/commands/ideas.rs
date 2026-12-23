@@ -25,7 +25,7 @@ use tauri::{AppHandle, Manager, State};
 use super::blocking;
 use super::history::{now, record_usage, usage_file};
 use super::projects::Agents;
-use super::sessions::ensure_ready;
+use super::sessions::{already_ready, ensure_ready};
 
 /// So oft schaut der Wächter nach.
 const TICK: Duration = Duration::from_secs(20);
@@ -110,7 +110,6 @@ fn run_agent(
     label: &str,
     prompt: String,
 ) -> Result<String, String> {
-    ensure_ready(harness, repo, true, || {})?;
     let env = super::models::session_env(app, harness)?.unwrap_or_default();
     let agents = app.state::<Arc<Agents>>().inner().clone();
     let key = format!("{kind}-{}-{}", now(), repo.display());
@@ -188,6 +187,11 @@ fn start_search(app: &AppHandle, repo: PathBuf, trigger: Trigger) -> bool {
 fn search(app: &AppHandle, repo: &Path, trigger: Trigger) -> Result<(), String> {
     let settings = load_settings(&settings_file(app)?);
     let harness = pick_harness(&settings)?;
+    if trigger == Trigger::Manual {
+        ensure_ready(harness, repo, false, || {})?;
+    } else {
+        already_ready(harness, repo)?;
+    }
     let file = book_file(app, repo)?;
     let book = ideas::load(&file).map_err(|e| e.to_string())?;
     let prompt = ideas::brief(&ideas::context(repo, &book, trigger));
@@ -272,7 +276,7 @@ fn watch_once(app: &AppHandle, seen: &mut HashMap<String, (&'static str, PathBuf
         }
         // Der nächste Schritt kommt ohnehin, wenn der Agent fertig ist. Und
         // automatisch sucht immer nur ein Projekt zur Zeit.
-        if busy || searching(app) {
+        if busy || searching(app) || !super::journey::open_for_ideas(app, path) {
             continue;
         }
         let trigger = if after_step {
@@ -397,6 +401,7 @@ pub async fn ideas_adopt(app: AppHandle, repo: String, id: String) -> Result<Ado
 fn plan_in(app: &AppHandle, repo: &Path, brief: String) -> Result<(), String> {
     let settings = load_settings(&settings_file(app)?);
     let harness = pick_harness(&settings)?;
+    ensure_ready(harness, repo, false, || {})?;
     let mut prompt = brief.clone();
     for attempt in 0..2 {
         run_agent(

@@ -20,7 +20,10 @@ mod store;
 mod trouble;
 mod workshop;
 
-pub use drive::{CARE_EVERY, Crew, Inspection, MAX_ATTEMPTS, Problem, care_due, drive, should_run};
+pub use drive::{
+    CARE_EVERY, Crew, Inspection, MAX_ATTEMPTS, Problem, care_due, drive, open_for_ideas,
+    should_run,
+};
 pub use model::{
     Journey, LogEntry, LogKind, Need, NewJourney, Savepoint, Stage, Status, StuckTask, TaskRef,
     WaitReason,
