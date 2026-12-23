@@ -53,7 +53,9 @@ only the data that is really needed.
 - Accessibility and design: keyboard operable, readable contrast, works on phone and desktop. \
 Keep colours, fonts and spacing in one central place so the look can be changed at any time.
 - README.md always describes the product as it is now, in plain words without jargon: what it \
-can do, how to start it, and what does not work yet.
+can do, how to start it, and what does not work yet. The start command only reaches this \
+computer. If the product is meant for a phone or for other people, say that it has to be put online \
+first, in DEVwerft under „Mein Produkt“ with „Online stellen“.
 - Reach: whenever the idea allows it, build a web page that runs completely in the browser, \
 without a server of its own, so it can be put online as plain files. `npm run build` (if there is \
 one) writes them to `dist/`. Load files with relative addresses and use hash routes.

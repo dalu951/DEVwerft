@@ -78,8 +78,20 @@ const NO_COMMANDS: &str = "\
 You cannot run tests, builds or installs in this session; such commands are declined. Do not try \
 them, even if other instructions ask for it. Devwerft runs all checks right after this step and \
 gives you the output if something fails. So read your tests once more against the code before you \
-finish, especially regular expressions, ordering and fixture data. Do not mention in your reply \
-that you could not run something.";
+finish, especially regular expressions, ordering and fixture data. This replaces every other \
+instruction to run or verify something. Generated files that the product or its tests need must \
+come from a `pretest` or `prebuild` script, which Devwerft runs too. In your reply describe only \
+what you changed: no sentence about tests having been run, not run or unconfirmed.";
+
+/// Der ECC-Hook „GateGuard“ weist jede erste Änderung zurück, bis der Agent
+/// Fakten nachliefert. Planen, Tests zuerst und Prüfen übernimmt hier schon der
+/// Ablauf. Wer Befehle ausführen darf, behält ihn: Er bremst auch gefährliche.
+fn quiet_guard(mut env: HarnessEnv, harness: HarnessKind, autonomy: Autonomy) -> HarnessEnv {
+    if harness == HarnessKind::Claude && autonomy != Autonomy::Autonomous {
+        env.set.push(("ECC_GATEGUARD".into(), "off".into()));
+    }
+    env
+}
 
 fn with_limits(prompt: &str, autonomy: Autonomy) -> String {
     match autonomy {
@@ -136,8 +148,11 @@ impl Agent for HarnessAgent {
             resume: self.session_id.clone(),
             ask: false,
         };
-        let command =
-            build_command_with(&request, &self.env).map_err(|e| FlowError::Agent(e.to_string()))?;
+        let command = build_command_with(
+            &request,
+            &quiet_guard(self.env.clone(), self.harness, autonomy),
+        )
+        .map_err(|e| FlowError::Agent(e.to_string()))?;
         let (tx, rx) = mpsc::channel();
         let process = SessionProcess::start_command(&command, move |e| {
             let _ = tx.send(e);
@@ -216,6 +231,19 @@ mod tests {
         }
         assert!((spent.cost_usd.unwrap() - 0.82).abs() < 1e-9);
         assert_eq!(spent.tokens.unwrap().input, 30);
+    }
+
+    #[test]
+    fn gateguard_ruht_nur_ohne_befehle() {
+        let off = |harness, autonomy| {
+            quiet_guard(HarnessEnv::default(), harness, autonomy)
+                .set
+                .contains(&("ECC_GATEGUARD".into(), "off".into()))
+        };
+        assert!(off(HarnessKind::Claude, Autonomy::Careful));
+        assert!(off(HarnessKind::Claude, Autonomy::ReadOnly));
+        assert!(!off(HarnessKind::Claude, Autonomy::Autonomous));
+        assert!(!off(HarnessKind::Codex, Autonomy::Careful));
     }
 
     #[test]
