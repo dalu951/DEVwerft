@@ -18,6 +18,7 @@ pub mod learn;
 pub mod link;
 pub mod mcp;
 pub mod models;
+pub mod packages;
 pub mod parallel;
 pub mod project;
 pub mod projects;

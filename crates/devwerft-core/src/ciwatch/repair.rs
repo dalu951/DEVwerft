@@ -270,11 +270,16 @@ impl Run<'_, '_> {
                 .flatten()
                 .map(|s| format!("{}:{} ({})", s.file, s.line, s.rule))
                 .collect();
-            let failed: Vec<CheckResult> = checks
-                .iter()
-                .map(|c| self.repair.checker.run(c))
-                .filter(CheckResult::failed)
-                .collect();
+            let gate = self.repair.checker.gate()?.filter(CheckResult::failed);
+            // Hält ein neues Paket auf, läuft sein Code auch in keiner Prüfung.
+            let failed: Vec<CheckResult> = match gate {
+                Some(gate) => vec![gate],
+                None => checks
+                    .iter()
+                    .map(|c| self.repair.checker.run(c))
+                    .filter(CheckResult::failed)
+                    .collect(),
+            };
             if failed.is_empty() && secrets.is_empty() {
                 return Ok(match checks.len() {
                     0 => "Keine lokalen Prüfungen vorhanden · keine Secrets".to_string(),

@@ -67,4 +67,5 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0048 | [OpenCode 1 und 2 sicher anbinden](0048-opencode-1-und-2-sicher-anbinden.md) |
 | 0049 | [Budget als Bremse vor jedem Agentenstart](0049-budget-bremst-jeden-agentenstart.md) |
 | 0051 | [Projekte vor dem ersten Agentenstart freigeben](0051-vertrauenspruefung-fuer-projekte.md) |
+| 0052 | [Neue Pakete prüfen und eine Wartefrist einhalten](0052-neue-pakete-pruefen-und-wartefrist.md) |
 | 0054 | [Windows-Signierung für ein Open-Source-Projekt aus der EU](0054-windows-signierung.md) |

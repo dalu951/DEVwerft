@@ -11,9 +11,9 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use crate::care::{DirRunner, Ecosystem, detect_projects};
+use crate::care::{DirRunner, Ecosystem, PackageGate, detect_projects};
 use crate::ecc::{CommandOutput, RunError};
-use crate::flow::{Check, CheckOutcome, CheckResult, Checker, SystemChecker};
+use crate::flow::{Check, CheckOutcome, CheckResult, Checker, FlowError, SystemChecker};
 use crate::sandbox::{self, Job, Stopped};
 
 #[derive(Clone)]
@@ -98,20 +98,35 @@ fn ignore_scripts(args: &[String]) -> &'static str {
 
 /// Prüfungen, die vorher fehlende Bausteine installieren. Der Agent selbst
 /// darf keine Befehle ausführen, trägt neue Bausteine also nur ein.
-pub struct ReadyChecker<R: DirRunner + Clone> {
+pub struct ReadyChecker<'a, R: DirRunner + Clone> {
     root: PathBuf,
     runner: R,
-    inner: SystemChecker<R>,
+    inner: SystemChecker<'a, R>,
+    gate: Option<PackageGate<'a>>,
     seen: Cell<Option<u64>>,
 }
 
-impl<R: DirRunner + Clone> ReadyChecker<R> {
+impl<'a, R: DirRunner + Clone> ReadyChecker<'a, R> {
     pub fn new(root: &Path, runner: R) -> Self {
         Self {
             root: root.to_path_buf(),
             inner: SystemChecker::new(root, runner.clone()),
             runner,
+            gate: None,
             seen: Cell::new(None),
+        }
+    }
+
+    /// Hält neue Pakete an, bis sie geprüft sind.
+    pub fn guarded(mut self, gate: Option<PackageGate<'a>>) -> Self {
+        self.gate = gate;
+        self
+    }
+
+    /// Eine neue Arbeit beginnt: Was jetzt da ist, gilt nicht mehr als neu.
+    pub fn begin(&self) {
+        if let Some(gate) = &self.gate {
+            gate.rebase();
         }
     }
 
@@ -147,6 +162,19 @@ impl<R: DirRunner + Clone> ReadyChecker<R> {
         hash.finish()
     }
 
+    /// Holt möglichst nur Versionen, die die Wartefrist hinter sich haben. Geht
+    /// das nicht auf, urteilt die Schranke über das, was npm sonst wählt.
+    fn install_in(&self, dir: &Path, tool: &str) -> Result<CommandOutput, RunError> {
+        let limit = self.gate.as_ref().and_then(PackageGate::install_limit);
+        if let Some(limit) = limit.filter(|_| tool == "npm") {
+            let out = self.runner.run_in(dir, tool, &["install", &limit])?;
+            if out.success {
+                return Ok(out);
+            }
+        }
+        self.runner.run_in(dir, tool, &["install"])
+    }
+
     /// Installiert nur, wenn sich seit dem letzten Mal etwas geändert hat.
     fn install(&self) -> Result<(), String> {
         let projects = self.node_projects();
@@ -154,7 +182,7 @@ impl<R: DirRunner + Clone> ReadyChecker<R> {
             return Ok(());
         }
         for (dir, tool) in &projects {
-            match self.runner.run_in(dir, tool, &["install"]) {
+            match self.install_in(dir, tool) {
                 Ok(out) if out.success => {}
                 Ok(out) => return Err(format!("{}\n{}", out.stdout, out.stderr)),
                 // Ohne das Werkzeug meldet die Prüfung selbst „nicht verfügbar“.
@@ -178,7 +206,20 @@ pub(crate) fn has_dependencies(dir: &Path) -> bool {
         })
 }
 
-impl<R: DirRunner + Clone> Checker for ReadyChecker<R> {
+impl<R: DirRunner + Clone> Checker for ReadyChecker<'_, R> {
+    fn gate(&self) -> Result<Option<CheckResult>, FlowError> {
+        let Some(gate) = &self.gate else {
+            return Ok(None);
+        };
+        // Erfundene Namen fallen schon vor der Installation auf.
+        if let Some(stopped) = gate.names()? {
+            return Ok(Some(stopped));
+        }
+        // Scheitert die Installation, meldet das gleich die erste Prüfung.
+        let _ = self.install();
+        gate.check(&self.runner)
+    }
+
     fn checks(&self) -> Vec<Check> {
         self.inner.checks()
     }

@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use devwerft_core::care::SandboxedDirRunner;
+use devwerft_core::care::{Cooldown, PackageGate, SandboxedDirRunner};
 use devwerft_core::flow::{
     Delivery, Flow, FlowEvent, FlowLimits, FlowRequest, ForgeDelivery, GitWorkspace, HarnessAgent,
     LinkedIssue, Phase, PhaseState, RoadmapTask, SystemChecker, TaskTracker,
@@ -326,6 +326,7 @@ pub fn flow_start(
     agents.started(key.clone(), "flow", request.workdir.clone(), &task);
     feed.started_flow(id, &task);
 
+    let cooldown = super::packages::cooldown(&app);
     std::thread::spawn(move || {
         let usage = Usage {
             meter,
@@ -337,7 +338,12 @@ pub fn flow_start(
             feed.publish_flow(id, &event);
             sink.send(event);
         };
-        run(request, env, hooks, &accounts, usage, &cancel, &emit);
+        let means = Means {
+            hooks,
+            cooldown,
+            accounts: &accounts,
+        };
+        run(request, env, &means, usage, &cancel, &emit);
         agents.finished(&key);
         let flows = app.state::<Flows>();
         if let Ok(mut running) = flows.running.lock() {
@@ -417,6 +423,7 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
     agents.started(key.clone(), "flow", request.workdir.clone(), &task);
     feed.started_flow(id, &task);
 
+    let cooldown = super::packages::cooldown(&app);
     std::thread::spawn(move || {
         let sink = Sink::None;
         let usage = Usage {
@@ -427,7 +434,12 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
         let emit = |event: FlowEvent| {
             feed.publish_flow(id, &event);
         };
-        run(request, env, true, &accounts, usage, &cancel, &emit);
+        let means = Means {
+            hooks: true,
+            cooldown,
+            accounts: &accounts,
+        };
+        run(request, env, &means, usage, &cancel, &emit);
         agents.finished(&key);
         let flows = app.state::<Flows>();
         if let Ok(mut running) = flows.running.lock() {
@@ -534,11 +546,19 @@ struct Usage<'a> {
     sink: &'a Sink,
 }
 
+/// Was der Ablauf auf diesem Rechner nutzt.
+struct Means<'a> {
+    /// Ob die Einrichtung des Agenten Hooks mitbringen darf.
+    hooks: bool,
+    /// Wartefrist für Pakete, die der Agent hinzufügt.
+    cooldown: Cooldown,
+    accounts: &'a std::path::Path,
+}
+
 fn run(
     request: FlowRequest,
     env: HarnessEnv,
-    hooks: bool,
-    accounts: &std::path::Path,
+    means: &Means<'_>,
     usage: Usage<'_>,
     cancel: &Arc<AtomicBool>,
     send: &dyn Fn(FlowEvent),
@@ -558,7 +578,7 @@ fn run(
         });
     };
 
-    let ready = ensure_ready(request.harness, &request.workdir, hooks, || {
+    let ready = ensure_ready(request.harness, &request.workdir, means.hooks, || {
         send(FlowEvent::Phase {
             phase: Phase::Prepare,
             state: PhaseState::Running,
@@ -587,7 +607,12 @@ fn run(
     };
     // Ergebnis der Forschung geht als Kontext in jeden Schritt (ADR-0030).
     let goal = request.goal_with_research(&goal);
-    let checker = SystemChecker::new(&root, SandboxedDirRunner);
+    let http = UreqClient::default();
+    let checker = SystemChecker::new(&root, SandboxedDirRunner).guarded(PackageGate::new(
+        &root,
+        &http,
+        means.cooldown,
+    ));
     let mut agent = HarnessAgent::new(
         request.harness,
         request.autonomy,
@@ -596,11 +621,10 @@ fn run(
         usage.meter,
     )
     .with_env(env);
-    let http = UreqClient::default();
     let keyring = Keyring;
     let mut delivery = ForgeDelivery {
         root,
-        accounts: AccountStore::new(accounts, &keyring),
+        accounts: AccountStore::new(means.accounts, &keyring),
         http: &http,
     };
     // Das Ergebnis geht erst raus, wenn der Verbrauch feststeht, damit der

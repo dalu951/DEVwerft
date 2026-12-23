@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use crate::care::{
-    DepsError, DirRunner, UpdateOutcome, commit_updates, detect_projects, git_command,
+    DepsError, DirRunner, Inspector, UpdateOutcome, commit_updates, detect_projects, git_command,
 };
 use crate::forge::PullRequest;
 use crate::git::{GitError, Repo};
@@ -54,6 +54,7 @@ pub fn prepare_update_proposal<R: DirRunner>(
     branch: &str,
     scratch: &Path,
     runner: &R,
+    inspector: &Inspector<'_>,
 ) -> Result<UpdateOutcome, DepsError> {
     let remote_base = format!("refs/remotes/origin/{base}");
     let start = if git(root, &["rev-parse", "--verify", "--quiet", &remote_base]).is_ok() {
@@ -77,11 +78,13 @@ pub fn prepare_update_proposal<R: DirRunner>(
 
     let result = (|| {
         let repo = Repo::open(scratch)?;
-        let (commit, files) = commit_updates(&repo, &detect_projects(scratch), &[], runner)?;
+        let projects = detect_projects(scratch);
+        let updated = commit_updates(&repo, &projects, &[], runner, inspector)?;
         Ok::<_, DepsError>(UpdateOutcome {
             branch: branch.to_string(),
-            commit,
-            files,
+            commit: updated.commit,
+            files: updated.files,
+            held: updated.held,
         })
     })();
 
@@ -107,7 +110,21 @@ pub fn discard_branch(root: &Path, branch: &str) -> Result<(), DepsError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::care::Cooldown;
     use crate::ecc::{CommandOutput, RunError};
+    use crate::forge::{ForgeError, HttpClient, HttpRequest, HttpResponse};
+
+    struct NoNet;
+
+    impl HttpClient for NoNet {
+        fn send(&self, _: HttpRequest) -> Result<HttpResponse, ForgeError> {
+            Err(ForgeError::Network("kein Netz im Test".into()))
+        }
+    }
+
+    fn inspector() -> Inspector<'static> {
+        Inspector::new(&NoNet, Cooldown::default(), chrono::Utc::now())
+    }
 
     /// `cargo update` schreibt nur eine neue Sperrdatei.
     struct FakeCargo {
@@ -169,6 +186,7 @@ mod tests {
             &branch,
             &scratch,
             &FakeCargo { changes: true },
+            &inspector(),
         )
         .unwrap();
         assert_eq!(out.files, vec!["Cargo.lock".to_string()]);
@@ -202,6 +220,7 @@ mod tests {
             &branch,
             &dir.path().join("wt"),
             &FakeCargo { changes: false },
+            &inspector(),
         )
         .unwrap_err();
         assert!(matches!(err, DepsError::NothingToUpdate));

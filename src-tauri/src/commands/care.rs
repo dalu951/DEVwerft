@@ -16,6 +16,7 @@ use devwerft_core::forge::{
 use tauri::AppHandle;
 
 use super::forge::{Keyring, accounts_file};
+use super::packages::{cooldown, inspector};
 use devwerft_core::git::{BranchCleanup, DeletedBranch, GitError, Repo};
 use serde::Serialize;
 
@@ -86,15 +87,17 @@ pub struct ProjectReport {
 }
 
 #[tauri::command]
-pub async fn care_deps_check(repo: String) -> Result<Vec<ProjectReport>, String> {
+pub async fn care_deps_check(app: AppHandle, repo: String) -> Result<Vec<ProjectReport>, String> {
     blocking(move || {
         let root = Repo::open(&PathBuf::from(repo))?.info()?.root;
+        let http = UreqClient::default();
+        let inspector = inspector(cooldown(&app), &http, &root);
         let reports = detect_projects(&root)
             .into_iter()
             .map(|project| {
                 let supported = project.ecosystem.local_support();
                 let (outdated, error) = if supported {
-                    match check_outdated(&root, &project, &SystemDirRunner) {
+                    match check_outdated(&root, &project, &SystemDirRunner, &inspector) {
                         Ok(list) => (list, None),
                         Err(err) => (Vec::new(), Some(err.to_string())),
                     }
@@ -115,7 +118,7 @@ pub async fn care_deps_check(repo: String) -> Result<Vec<ProjectReport>, String>
 }
 
 #[tauri::command]
-pub async fn care_deps_update(repo: String) -> Result<UpdateOutcome, String> {
+pub async fn care_deps_update(app: AppHandle, repo: String) -> Result<UpdateOutcome, String> {
     blocking(move || {
         let repo = Repo::open(&PathBuf::from(repo))?;
         let root = repo.info()?.root;
@@ -131,7 +134,10 @@ pub async fn care_deps_update(repo: String) -> Result<UpdateOutcome, String> {
             })
             .find(|name| !existing.contains(name))
             .unwrap_or(base);
-        update_all(&repo, &detect_projects(&root), &branch, &SystemDirRunner)
+        let http = UreqClient::default();
+        let projects = detect_projects(&root);
+        let inspector = inspector(cooldown(&app), &http, &root);
+        update_all(&repo, &projects, &branch, &SystemDirRunner, &inspector)
     })
     .await
 }

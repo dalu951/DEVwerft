@@ -1,4 +1,4 @@
-import { labels, t } from "#lib/i18n/index.svelte";
+import { formatDate, labels, t } from "#lib/i18n/index.svelte";
 import { invoke } from "@tauri-apps/api/core";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/git/types.rs und src-tauri/src/commands/care.rs
@@ -44,6 +44,10 @@ export interface Outdated {
   current: string;
   target: string;
   kind: UpdateKind;
+  /** Tag, ab dem die Version die Wartefrist hinter sich hat (JJJJ-MM-TT). */
+  ready_on?: string;
+  /** Schließt eine bekannte Sicherheitslücke. */
+  security: boolean;
 }
 
 export interface ProjectReport {
@@ -53,10 +57,42 @@ export interface ProjectReport {
   error: string | null;
 }
 
+export type HoldReason =
+  | { kind: "unknown-package" | "unknown-version" | "no-date" }
+  | { kind: "malware"; id: string }
+  | { kind: "too-young"; published: string; ready: string };
+
+export interface HeldPackage {
+  ecosystem: string;
+  name: string;
+  version: string;
+  file: string;
+  reason: HoldReason;
+  instead: string | null;
+}
+
 export interface UpdateOutcome {
   branch: string;
   commit: string;
   files: string[];
+  held: HeldPackage[];
+}
+
+/** Wartefristen zur Auswahl, in Tagen. */
+export const COOLDOWN_DAYS = [0, 1, 3, 7, 14, 30];
+
+/** Kommt mit dem nächsten Aktualisieren ins Projekt. */
+export const isReady = (o: Outdated) => o.kind === "compatible" && !o.ready_on;
+
+export const day = (iso: string) => formatDate(new Date(iso), { dateStyle: "medium" });
+
+/** Paket mit dem Grund, warum es nicht übernommen wurde. */
+export function heldText(held: HeldPackage): string {
+  const name = held.version ? `${held.name} ${held.version}` : held.name;
+  const { reason } = held;
+  if (reason.kind === "malware") return t("deps.held.malware", { name, id: reason.id });
+  if (reason.kind === "too-young") return t("deps.held.too-young", { name, date: day(reason.ready) });
+  return t(`deps.held.${reason.kind}`, { name });
 }
 
 export interface CiPreview {
@@ -79,6 +115,8 @@ export const ecosystemLabel: Record<Ecosystem, string> = {
 export const deps = {
   check: (repo: string) => invoke<ProjectReport[]>("care_deps_check", { repo }),
   update: (repo: string) => invoke<UpdateOutcome>("care_deps_update", { repo }),
+  cooldown: () => invoke<{ days: number }>("cooldown_get"),
+  setCooldown: (days: number) => invoke<void>("cooldown_save", { cooldown: { days } }),
   ciPreview: (repo: string, flavor: ForgeFlavor | null) =>
     invoke<CiPreview>("care_ci_preview", { repo, flavor }),
   ciWrite: (repo: string, flavor: ForgeFlavor) => invoke<string>("care_ci_write", { repo, flavor }),

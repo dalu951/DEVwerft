@@ -8,7 +8,7 @@
 //! der Secret-Scan der Repo-Pflege sieht sich jede geänderte Datei an (ADR-0012).
 
 mod agent;
-mod checks;
+pub(crate) mod checks;
 mod engine;
 mod prompts;
 mod remote;

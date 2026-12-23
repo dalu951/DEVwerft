@@ -228,6 +228,17 @@ impl Run<'_, '_> {
     }
 
     fn run_checks(&mut self, checks: &[Check]) -> Result<Vec<CheckResult>, FlowError> {
+        self.cancelled()?;
+        if let Some(gate) = self.flow.checker.gate()? {
+            (self.emit)(FlowEvent::Check {
+                phase: self.phase,
+                name: gate.name.clone(),
+                outcome: gate.outcome,
+            });
+            if gate.failed() {
+                return Ok(vec![gate]);
+            }
+        }
         let mut results = Vec::new();
         for check in checks {
             self.cancelled()?;
@@ -303,7 +314,9 @@ impl Run<'_, '_> {
         self.begin(Phase::Tests)?;
         let mut feedback: Option<String> = None;
         let mut red = None;
+        let mut held: Option<String> = None;
         for round in 1..=self.flow.limits.test_rounds.max(1) {
+            held = None;
             if let Some(reason) = &feedback {
                 self.retry(round, first_line(reason));
             }
@@ -329,6 +342,15 @@ impl Run<'_, '_> {
                 break;
             }
             let results = self.run_checks(&test_checks)?;
+            // Ein angehaltenes Paket beweist nichts über die neuen Tests.
+            held = results
+                .iter()
+                .find(|r| r.stops_packages())
+                .map(|r| r.name.clone());
+            if held.is_some() {
+                feedback = results.into_iter().next().map(|r| r.output);
+                continue;
+            }
             if results
                 .iter()
                 .all(|r| r.outcome == CheckOutcome::Unavailable)
@@ -345,6 +367,9 @@ impl Run<'_, '_> {
                  Make them assert the new behaviour so they fail until it is implemented."
                     .into(),
             );
+        }
+        if let (None, Some(held)) = (&red, held) {
+            return Err(FlowError::Agent(held));
         }
         let Some(red) = red else {
             return Err(FlowError::Agent(
