@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 use super::BackupError;
 use crate::care::{GitAuth, git_command};
 
-pub(super) struct Output {
+pub(crate) struct Output {
     pub code: Option<i32>,
     pub stdout: String,
     pub stderr: String,
@@ -26,7 +26,7 @@ impl Output {
 
 /// Bereitet `git` im Ordner `dir` vor. `git_dir` zeigt auf ein anderes
 /// Repository als das im Ordner, z. B. auf die Sicherung.
-pub(super) fn git(dir: &Path, git_dir: Option<&Path>, auth: Option<&GitAuth>) -> Command {
+pub(crate) fn git(dir: &Path, git_dir: Option<&Path>, auth: Option<&GitAuth>) -> Command {
     let mut cmd = git_command(dir, auth);
     for var in [
         "GIT_DIR",
@@ -57,7 +57,7 @@ pub(super) fn git(dir: &Path, git_dir: Option<&Path>, auth: Option<&GitAuth>) ->
     cmd
 }
 
-pub(super) fn run(cmd: &mut Command, input: Option<&[u8]>) -> Result<Output, BackupError> {
+pub(crate) fn run(cmd: &mut Command, input: Option<&[u8]>) -> Result<Output, BackupError> {
     let start = |e: std::io::Error| {
         BackupError::Git(if e.kind() == std::io::ErrorKind::NotFound {
             "git ist nicht installiert".into()

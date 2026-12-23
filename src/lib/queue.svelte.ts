@@ -20,7 +20,9 @@ export type QueueUpdate =
   /** Eine Nachricht ist beim Agenten, mit `process_id` in einem neuen Lauf. */
   | { kind: "task"; text: string; files: string[]; process_id: number | null }
   /** Der Agent ist mit der letzten Nachricht nicht gestartet, sie wartet wieder. */
-  | { kind: "returned" };
+  | { kind: "returned" }
+  /** Der Stand vor dem letzten Auftrag (ADR-0075). */
+  | { kind: "checkpoint"; id: string };
 
 export type SessionUpdate = SessionEvent | QueueUpdate;
 

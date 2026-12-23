@@ -220,6 +220,7 @@ fn claude_code_ohne_eingefuegtes_und_unteragenten() {
             Entry::Task {
                 text: "Der echte Auftrag".into(),
                 files: Vec::new(),
+                checkpoint: None,
             },
             Entry::Tool {
                 name: "Edit".into(),
@@ -229,6 +230,7 @@ fn claude_code_ohne_eingefuegtes_und_unteragenten() {
             Entry::Task {
                 text: "<div>Warum bricht das um?</div>".into(),
                 files: Vec::new(),
+                checkpoint: None,
             },
         ]
     );

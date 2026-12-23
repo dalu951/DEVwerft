@@ -12,6 +12,7 @@ mod index;
 mod meter;
 mod queue;
 mod record;
+mod reset;
 mod store;
 mod usage;
 
