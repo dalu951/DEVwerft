@@ -168,9 +168,12 @@ async function readBody(request) {
   let size = 0;
   for await (const chunk of request) {
     size += chunk.length;
-    if (size > MAX_BODY) throw new Problem(413, "Das ist zu groß.");
-    chunks.push(chunk);
+    if (size <= MAX_BODY) chunks.push(chunk);
+    // Etwas zu Großes noch zu Ende annehmen: Ein Abbruch mittendrin kappt die
+    // Verbindung, und statt der Meldung käme ein Netzwerkfehler an.
+    else if (size > 10 * MAX_BODY) break;
   }
+  if (size > MAX_BODY) throw new Problem(413, "Das ist zu groß.");
   if (!size) return {};
   // Formulare fremder Seiten können kein JSON schicken.
   if (!/^application\/json\b/.test(request.headers["content-type"] ?? "")) {

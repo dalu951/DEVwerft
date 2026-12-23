@@ -282,10 +282,10 @@ fn verzeichnis_gehoert_nur_dem_nutzer_und_vergisst_entferntes() {
     p.session("s1", "/p", 1, "Geheimes Vorhaben Zitronenfalter", "x");
     let archive = p.archive();
     archive.refresh().unwrap();
-    let file = p.path("cache/verlauf.sqlite");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
+        let file = p.path("cache/verlauf.sqlite");
         assert_eq!(
             fs::metadata(&file).unwrap().permissions().mode() & 0o777,
             0o600

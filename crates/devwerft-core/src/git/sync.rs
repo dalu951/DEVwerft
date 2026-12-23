@@ -864,9 +864,8 @@ mod tests {
         assert!(repo.cherry_pick("").is_err());
         let outcome = repo.cherry_pick(&sha).unwrap();
         assert!(matches!(outcome, SyncOutcome::Done { .. }));
-        assert_eq!(
-            std::fs::read_to_string(dir.path().join("b.txt")).unwrap(),
-            "pick\n"
-        );
+        // Unter Windows stellt Git Dateien je nach Einstellung mit CRLF her.
+        let text = std::fs::read_to_string(dir.path().join("b.txt")).unwrap();
+        assert_eq!(text.replace("\r\n", "\n"), "pick\n");
     }
 }

@@ -85,7 +85,7 @@ fn all_files_skips_ignored_and_git() {
 
 #[test]
 fn paths_outside_the_project_are_rejected() {
-    let (dir, files) = project();
+    let (_dir, files) = project();
     assert!(matches!(
         files.read("../etc/passwd"),
         Err(FilesError::InvalidPath(_))
@@ -99,21 +99,23 @@ fn paths_outside_the_project_are_rejected() {
         Err(FilesError::InvalidPath(_))
     ));
     assert!(matches!(files.delete(""), Err(FilesError::InvalidPath(_))));
+}
 
+#[cfg(unix)]
+#[test]
+fn links_leaving_the_project_are_rejected() {
+    let (dir, files) = project();
     let outside = tempfile::tempdir().unwrap();
     fs::write(outside.path().join("geheim.txt"), "geheim").unwrap();
-    #[cfg(unix)]
-    {
-        std::os::unix::fs::symlink(outside.path(), dir.path().join("link")).unwrap();
-        assert!(matches!(
-            files.read("link/geheim.txt"),
-            Err(FilesError::OutsideProject(_))
-        ));
-        assert!(matches!(
-            files.create_file("link/neu.txt"),
-            Err(FilesError::OutsideProject(_))
-        ));
-    }
+    std::os::unix::fs::symlink(outside.path(), dir.path().join("link")).unwrap();
+    assert!(matches!(
+        files.read("link/geheim.txt"),
+        Err(FilesError::OutsideProject(_))
+    ));
+    assert!(matches!(
+        files.create_file("link/neu.txt"),
+        Err(FilesError::OutsideProject(_))
+    ));
 }
 
 #[test]

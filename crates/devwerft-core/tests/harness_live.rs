@@ -10,6 +10,10 @@ use devwerft_core::harness::{
     StreamParser, build_command,
 };
 
+#[path = "common/shell.rs"]
+mod shell;
+use shell::sh;
+
 fn request(kind: HarnessKind, ask: bool) -> SessionRequest {
     SessionRequest {
         harness: kind,
@@ -140,7 +144,6 @@ fn ereignisse_fuers_handy_enthalten_keine_dateiinhalte() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn antworten_gehen_ueber_stdin_an_den_agenten() {
     use devwerft_core::harness::{HarnessCommand, SessionProcess};
@@ -149,7 +152,7 @@ fn antworten_gehen_ueber_stdin_an_den_agenten() {
     let script =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/fake-live-harness.sh");
     let mut cmd: HarnessCommand = build_command(&request(HarnessKind::Claude, true)).unwrap();
-    cmd.program = "sh";
+    cmd.program = sh();
     cmd.args = vec![script.display().to_string()];
     let (tx, rx) = mpsc::channel();
     let process = SessionProcess::start_command(&cmd, move |e| {

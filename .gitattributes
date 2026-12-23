@@ -1,0 +1,2 @@
+# Auf jedem System gleiche Zeilenenden: Texte landen per include_str! in der App.
+* text=auto eol=lf

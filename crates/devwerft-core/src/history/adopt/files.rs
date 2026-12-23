@@ -85,11 +85,8 @@ fn folders_in(dir: &Path) -> Vec<PathBuf> {
 /// Der Pfad, auch ohne Verweise. Agenten legen mal den einen, mal den anderen ab.
 fn spellings(project: &Path) -> Vec<String> {
     let mut all = vec![project.to_string_lossy().into_owned()];
-    if let Ok(real) = project.canonicalize() {
-        let real = real
-            .to_string_lossy()
-            .trim_start_matches(r"\\?\")
-            .to_string();
+    if let Ok(real) = dunce::canonicalize(project) {
+        let real = real.to_string_lossy().into_owned();
         if !all.contains(&real) {
             all.push(real);
         }
