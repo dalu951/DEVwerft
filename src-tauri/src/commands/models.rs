@@ -18,6 +18,7 @@ use tauri::{AppHandle, Manager, State};
 
 use super::blocking;
 use super::forge::Keyring;
+use super::local_models::LocalSetup;
 
 pub fn models_file(app: &AppHandle) -> Result<PathBuf, String> {
     app.path()
@@ -29,9 +30,21 @@ pub fn models_file(app: &AppHandle) -> Result<PathBuf, String> {
 /// Umgebung für eine Sitzung (für `session_start`).
 pub fn session_env(app: &AppHandle, harness: HarnessKind) -> Result<Option<HarnessEnv>, String> {
     let file = models_file(app)?;
-    ModelStore::new(&file, &Keyring)
-        .session_env(harness)
-        .map_err(|err| err.to_string())
+    let store = ModelStore::new(&file, &Keyring);
+    let env = store.session_env(harness).map_err(|err| err.to_string())?;
+    if env.is_some() {
+        let settings = store.load().map_err(|err| err.to_string())?;
+        if let Some(id) = settings.use_for.get(&harness) {
+            wake(app, &store, id)?;
+        }
+    }
+    Ok(env)
+}
+
+/// Startet die Laufzeit eines lokal eingerichteten Modells, falls nötig.
+pub fn wake(app: &AppHandle, store: &ModelStore<'_, Keyring>, id: &str) -> Result<(), String> {
+    let profile = store.profile(id).map_err(|err| err.to_string())?;
+    super::local_models::wake(app, &profile.base_url)
 }
 
 #[tauri::command]
@@ -78,8 +91,10 @@ pub async fn models_probe(
 ) -> Result<ProbeResult, String> {
     let file = models_file(&app)?;
     blocking(move || {
-        let key = resolve_key(&file, &base_url, key, id)?;
-        probe(&UreqClient::default(), api, &base_url, &key)
+        super::local_models::wake(&app, &base_url)?;
+        resolve_key(&file, &base_url, key, id)
+            .and_then(|key| probe(&UreqClient::default(), api, &base_url, &key))
+            .map_err(|err| err.to_string())
     })
     .await
 }
@@ -104,10 +119,14 @@ pub struct ModelChecks {
 }
 
 impl ModelChecks {
+    pub fn is_running(&self) -> bool {
+        self.running.lock().is_ok_and(|running| running.is_some())
+    }
+
     /// Reserviert die Probe für `id` und lässt sie ohne die Oberfläche laufen.
     async fn run<T: Send + 'static>(
         &self,
-        file: PathBuf,
+        app: AppHandle,
         id: String,
         work: impl FnOnce(
             &ModelStore<'_, Keyring>,
@@ -118,6 +137,10 @@ impl ModelChecks {
         + Send
         + 'static,
     ) -> Result<T, String> {
+        let file = models_file(&app)?;
+        if app.state::<LocalSetup>().is_running() {
+            return Err("Es wird gerade ein lokales Modell eingerichtet.".into());
+        }
         let stop = Arc::new(AtomicBool::new(false));
         {
             let mut running = self.running.lock().map_err(|e| e.to_string())?;
@@ -128,9 +151,11 @@ impl ModelChecks {
         }
         let result = blocking(move || {
             let store = ModelStore::new(&file, &Keyring);
-            let profile = store.profile(&id)?;
-            let key = store.key(&profile)?;
-            work(&store, &profile, &key, &stop)
+            wake(&app, &store, &id)?;
+            let text = |err: ModelError| err.to_string();
+            let profile = store.profile(&id).map_err(text)?;
+            let key = store.key(&profile).map_err(text)?;
+            work(&store, &profile, &key, &stop).map_err(text)
         })
         .await;
         if let Ok(mut running) = self.running.lock() {
@@ -141,7 +166,7 @@ impl ModelChecks {
 }
 
 /// Fragt mit einem festen Beispielbild nach und hält die Antwort am Profil fest.
-fn look(
+pub(super) fn look(
     store: &ModelStore<'_, Keyring>,
     profile: &ModelProfile,
     key: &str,
@@ -170,7 +195,7 @@ pub async fn models_check(
     checks: State<'_, ModelChecks>,
 ) -> Result<ModelCheck, String> {
     checks
-        .run(models_file(&app)?, id, move |store, profile, key, stop| {
+        .run(app, id, move |store, profile, key, stop| {
             let result = check(
                 &UreqClient::default(),
                 profile.api,
@@ -201,7 +226,7 @@ pub async fn models_check_images(
     id: String,
     checks: State<'_, ModelChecks>,
 ) -> Result<Option<bool>, String> {
-    checks.run(models_file(&app)?, id, look).await
+    checks.run(app, id, look).await
 }
 
 /// Profil, das gerade geprüft wird.

@@ -32,6 +32,11 @@ tokio = { version = "1", features = ["rt", "net", "time", "io-util"] }
 # Verlauf durchsuchen (ADR-0066): SQLite mit Volltextsuche, mitgebaut.
 rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
 
+# Laufzeit für lokale Modelle auspacken (ADR-0068).
+tar = { version = "0.4", default-features = false }
+flate2 = "1"
+zstd = { version = "0.13", default-features = false }
+
 [dev-dependencies]
 tokio = { version = "1", features = ["rt", "net", "time", "io-util", "sync"] }
 rand = "0.10"
@@ -53,4 +58,4 @@ seccompiler = "0.5"
 
 # Agenten samt allen Kindprozessen beenden (ADR-0050).
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel", "Win32_System_JobObjects", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_Debug", "Win32_System_Kernel", "Win32_System_JobObjects", "Win32_System_SystemInformation", "Win32_System_Threading"] }
