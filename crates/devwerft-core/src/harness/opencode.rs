@@ -378,6 +378,15 @@ fn slashes(path: &Path) -> String {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
+    #[test]
+    fn wartet_nicht_ewig_auf_eine_antwort() {
+        let mut command = Command::new("sh");
+        command.args(["-c", "while :; do sleep 1; done"]);
+        let err = answer(command, Duration::from_millis(200)).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::TimedOut);
+    }
+
     #[test]
     fn erkennt_die_version() {
         for (text, first) in [
