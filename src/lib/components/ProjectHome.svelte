@@ -8,6 +8,7 @@
   import { fmt } from "#lib/roadmap";
   import { byStatus, ideasApi, kindLabel, type Idea } from "#lib/ideas";
   import {
+    checkState,
     formatWatchTime,
     securityWatch,
     totalFindings,
@@ -399,7 +400,9 @@
           <span class="ui-badge ui-neutral">{t("secwatch.homeExcluded")}</span>
         {:else if !last}
           <span class="ui-badge ui-neutral">{t("secwatch.homePending")}</span>
-        {:else if count > 0 || last.errors.length > 0}
+        {:else if checkState(last) === "partial"}
+          <span class="ui-badge ui-warn">{t("secwatch.homePartial", { when: formatWatchTime(last.started) })}</span>
+        {:else if checkState(last) === "issues"}
           <span class="ui-badge ui-err">{t("secwatch.homeIssues", { when: formatWatchTime(last.started), count })}</span>
         {:else}
           <span class="ui-badge ui-ok">{t("secwatch.homeClean", { when: formatWatchTime(last.started) })}</span>

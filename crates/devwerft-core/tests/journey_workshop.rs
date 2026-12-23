@@ -14,8 +14,8 @@ use devwerft_core::ecc::{CommandOutput, RunError};
 use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, Phase};
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::journey::{
-    Crew, CrewEvent, Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney, Stage, Status, Supplies,
-    Trouble, Workshop, drive, drop_task, prepare, restore_savepoint, unpark,
+    Crew, CrewEvent, Inspection, Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney, Stage, Status,
+    Supplies, Trouble, Workshop, drive, drop_task, prepare, restore_savepoint, unpark,
 };
 use devwerft_core::roadmap::{TaskStatus, store};
 
@@ -167,6 +167,7 @@ struct Site {
     npm: Npm,
     journey: Journey,
     holes: Vec<Vulnerability>,
+    offline: bool,
     events: Vec<CrewEvent>,
 }
 
@@ -198,6 +199,7 @@ impl Site {
             },
             npm: Npm::default(),
             holes: Vec::new(),
+            offline: false,
             events: Vec::new(),
             journey,
             dir,
@@ -212,10 +214,17 @@ impl Site {
         let root = self.dir.path().to_path_buf();
         let cancel = AtomicBool::new(false);
         let (worker, holes) = (self.worker.clone(), self.holes.clone());
+        let offline = self.offline;
         let events = &mut self.events;
         let mut emit = |e| events.push(e);
         let agent = |_: Autonomy| Box::new(worker.clone()) as Box<dyn Agent>;
-        let find = |_: &[LockedPackage]| Ok(holes.clone());
+        let find = |_: &[LockedPackage]| {
+            if offline {
+                Err("kein Netz".to_string())
+            } else {
+                Ok(holes.clone())
+            }
+        };
         let mut shop = Workshop::new(
             &root,
             self.npm.clone(),
@@ -431,11 +440,19 @@ fn schwachstellen_nur_mit_verfuegbarer_korrektur() {
         fixed: fixed.map(Into::into),
     };
     site.holes = vec![hole(None)];
-    assert!(site.with(|_, crew| crew.inspect()).unwrap().is_empty());
+    let clean = site.with(|_, crew| crew.inspect()).unwrap();
+    assert_eq!(clean, Inspection::default());
     site.holes = vec![hole(Some("1.0.1"))];
-    let found = site.with(|_, crew| crew.inspect()).unwrap();
+    let found = site.with(|_, crew| crew.inspect()).unwrap().problems;
     assert!(!found[0].blocking);
     assert!(found[0].check.excerpt.as_ref().unwrap().contains("1.0.1"));
+
+    // Ohne Netz und bei fremden Formaten bleibt sichtbar, was offen ist.
+    site.offline = true;
+    fs::write(site.root().join("mix.lock"), "%{}").unwrap();
+    let found = site.with(|_, crew| crew.inspect()).unwrap();
+    assert!(found.problems.is_empty());
+    assert_eq!(found.unchecked, ["mix.lock", "package-lock.json"]);
 }
 
 #[test]

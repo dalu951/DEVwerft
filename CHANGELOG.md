@@ -7,6 +7,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 ### Neue Funktionen
 
 - **Schutz vor versteckten Anweisungen:** Unsichtbares in Issues, Pull Requests und CI-Protokollen wird entfernt, bevor ein Agent sie liest, und dir angezeigt
+- **Sicherheitsprüfung für alle gängigen Paketmanager:** liest auch pnpm, Yarn, Bun, uv, Poetry, Composer und Bundler und zeigt, was nicht geprüft werden konnte
 
 ### Behoben
 

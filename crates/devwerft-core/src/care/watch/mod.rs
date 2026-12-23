@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use super::lockfiles::Unchecked;
 use super::security::{SecretFinding, Vulnerability};
 
 /// So oft wird die Datenbank abgeglichen, solange die Wache an ist.
@@ -78,6 +79,9 @@ pub struct CheckRecord {
     pub ecosystems: Vec<String>,
     /// Anzahl geprüfter Pakete (Name + Version).
     pub packages: usize,
+    /// Was sich nicht abgleichen ließ. Ohne Funde heißt es nur dann „sauber“,
+    /// wenn hier nichts steht.
+    pub unchecked: Vec<Unchecked>,
     pub vulnerabilities: Vec<Vulnerability>,
     pub secrets: Vec<SecretFinding>,
     /// Datenbank-Stand je Ökosystem, gegen den geprüft wurde.

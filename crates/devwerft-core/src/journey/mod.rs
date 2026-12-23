@@ -21,7 +21,8 @@ mod trouble;
 mod workshop;
 
 pub use drive::{
-    CARE_EVERY, Crew, MAX_ATTEMPTS, Problem, care_due, drive, open_for_ideas, should_run,
+    CARE_EVERY, Crew, Inspection, MAX_ATTEMPTS, Problem, care_due, drive, open_for_ideas,
+    should_run,
 };
 pub use model::{
     Journey, LogEntry, LogKind, Need, NewJourney, Savepoint, Stage, Status, StuckTask, TaskRef,
