@@ -21,6 +21,9 @@ pub struct Sessions {
     /// Sitzungen mit Verlauf, die gerade laufen, nach Verlaufs-ID. Die
     /// Oberfläche kann sich nach einem Ansichtswechsel wieder anhängen.
     live: Mutex<HashMap<String, Arc<Mutex<Live>>>>,
+    /// Zuletzt gemeldete Kosten je Unterhaltung. Wer fortsetzt, bekommt sie vom
+    /// Agenten noch einmal mitgezählt (siehe `harness::own_cost`).
+    reported: Mutex<HashMap<String, f64>>,
 }
 
 /// Eine laufende Sitzung mit Verlauf: der Stand und wohin Ereignisse gehen.
@@ -36,6 +39,7 @@ impl Sessions {
         Self {
             running,
             live: Mutex::new(HashMap::new()),
+            reported: Mutex::default(),
         }
     }
 
@@ -98,6 +102,10 @@ pub async fn session_start(
     let store = HistoryStore::new(&history_dir(&app)?);
     let ledger = usage_file(&app)?;
     let profile_model = super::models::model_name(&app, harness);
+    let mut earlier_cost = request
+        .resume
+        .as_ref()
+        .and_then(|id| sessions.reported.lock().ok()?.get(id).copied());
     let live = match &history_id {
         Some(hid) => {
             let mut record = match store.load(hid) {
@@ -105,6 +113,9 @@ pub async fn session_start(
                 _ => SessionRecord::new(hid, request.workdir.clone(), harness, now()),
             };
             record.harness = harness;
+            if request.resume.is_some() && earlier_cost.is_none() {
+                earlier_cost = record.cost_usd;
+            }
             if record.model.is_none() {
                 record.model.clone_from(&profile_model);
             }
@@ -142,6 +153,16 @@ pub async fn session_start(
     let handle = app.clone();
     let history = history_id.clone();
     let process = SessionProcess::start_command(&command, move |event| {
+        if let SessionEvent::Finished {
+            session_id: Some(agent_id),
+            cost_usd: Some(total),
+            ..
+        } = &event
+            && let Ok(mut reported) = handle.state::<Sessions>().reported.lock()
+        {
+            reported.insert(agent_id.clone(), *total);
+        }
+        let event = event.with_own_cost(harness, earlier_cost);
         feed.publish(id, &event);
         if let SessionEvent::Started { model: Some(m), .. } = &event
             && !m.is_empty()

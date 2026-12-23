@@ -9,7 +9,8 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use crate::harness::{
-    Autonomy, HarnessKind, SessionEvent, SessionProcess, SessionRequest, Tokens, build_command_with,
+    Autonomy, HarnessKind, SessionEvent, SessionProcess, SessionRequest, Tokens,
+    build_command_with, own_cost,
 };
 use crate::models::HarnessEnv;
 
@@ -58,6 +59,35 @@ pub struct Spent {
     pub tokens: Option<Tokens>,
 }
 
+impl Spent {
+    fn add(&mut self, harness: HarnessKind, reported: Option<f64>, tokens: Option<Tokens>) {
+        if let Some(cost) = own_cost(harness, self.cost_usd, reported) {
+            *self.cost_usd.get_or_insert(0.0) += cost;
+        }
+        if let Some(t) = tokens {
+            let total = self.tokens.get_or_insert_default();
+            total.input += t.input;
+            total.output += t.output;
+        }
+    }
+}
+
+/// Ohne Freigaben scheitert jeder Testlauf des Agenten. Echte Modelle versuchen
+/// es sonst immer wieder und berichten dem Menschen von ungeprüften Tests.
+const NO_COMMANDS: &str = "\
+You cannot run tests, builds or installs in this session; such commands are declined. Do not try \
+them, even if other instructions ask for it. Devwerft runs all checks right after this step and \
+gives you the output if something fails. So read your tests once more against the code before you \
+finish, especially regular expressions, ordering and fixture data. Do not mention in your reply \
+that you could not run something.";
+
+fn with_limits(prompt: &str, autonomy: Autonomy) -> String {
+    match autonomy {
+        Autonomy::Careful => format!("{prompt}\n\n{NO_COMMANDS}"),
+        Autonomy::ReadOnly | Autonomy::Autonomous => prompt.to_string(),
+    }
+}
+
 impl HarnessAgent {
     pub fn new(
         harness: HarnessKind,
@@ -93,15 +123,16 @@ impl Agent for HarnessAgent {
         step: &AgentStep,
         activity: &mut dyn FnMut(&str, &str),
     ) -> Result<AgentReply, FlowError> {
+        let autonomy = if step.read_only {
+            Autonomy::ReadOnly
+        } else {
+            self.autonomy
+        };
         let request = SessionRequest {
             harness: self.harness,
             workdir: self.workdir.clone(),
-            task: step.prompt.clone(),
-            autonomy: if step.read_only {
-                Autonomy::ReadOnly
-            } else {
-                self.autonomy
-            },
+            task: with_limits(&step.prompt, autonomy),
+            autonomy,
             resume: self.session_id.clone(),
             ask: false,
         };
@@ -146,14 +177,7 @@ impl Agent for HarnessAgent {
                     if let Some(id) = session_id.filter(|id| !id.is_empty()) {
                         self.session_id = Some(id);
                     }
-                    if let Some(cost) = cost_usd {
-                        *self.spent.cost_usd.get_or_insert(0.0) += cost;
-                    }
-                    if let Some(t) = tokens {
-                        let total = self.spent.tokens.get_or_insert_default();
-                        total.input += t.input;
-                        total.output += t.output;
-                    }
+                    self.spent.add(self.harness, cost_usd, tokens);
                     reply = Some(AgentReply { success, summary });
                     break;
                 }
@@ -172,5 +196,32 @@ impl Agent for HarnessAgent {
             return Err(FlowError::Cancelled);
         }
         reply.ok_or_else(|| FlowError::Agent("Der Agent hat sich ohne Ergebnis beendet.".into()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fortgesetzte_schritte_zaehlen_nur_einmal() {
+        let mut spent = Spent::default();
+        let tokens = Some(Tokens {
+            input: 10,
+            output: 2,
+        });
+        // Claude Code meldet bei `--resume` die Summe der ganzen Unterhaltung.
+        for reported in [0.26, 0.53, 0.82] {
+            spent.add(HarnessKind::Claude, Some(reported), tokens);
+        }
+        assert!((spent.cost_usd.unwrap() - 0.82).abs() < 1e-9);
+        assert_eq!(spent.tokens.unwrap().input, 30);
+    }
+
+    #[test]
+    fn vorsichtige_agenten_wissen_dass_devwerft_prueft() {
+        assert!(with_limits("Baue", Autonomy::Careful).starts_with("Baue\n\nYou cannot run tests"));
+        assert_eq!(with_limits("Baue", Autonomy::Autonomous), "Baue");
+        assert_eq!(with_limits("Plane", Autonomy::ReadOnly), "Plane");
     }
 }
