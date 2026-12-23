@@ -11,6 +11,17 @@ Software ages even if nobody touches it. Under **Repo care** DEVwerft keeps your
 - **Reviews:** An agent reviews incoming pull requests. You decide what gets sent as a comment. Hidden text does not go to the agent but is shown to you. DEVwerft never approves such a pull request on its own.
 - **Releases:** Prepares a new version including the list of changes. “Publish” sends it to your Git service.
 
+## New packages
+
+Building blocks from the internet are called packages. Sometimes someone smuggles malicious code into a new version, and agents occasionally make up package names. So DEVwerft is careful.
+
+- **Waiting period:** DEVwerft only adopts new versions after three days, because malicious code is usually noticed by then. The “Dependencies” tab shows what is still waiting and until when. Under “Waiting period for new versions” you set the length for all projects.
+- **Security fixes:** If a version closes a known vulnerability, it is applied right away.
+- **Additions by an agent:** If an agent adds a package while building, DEVwerft checks whether it exists, how old it is and whether it was reported as malware. If it fails, the agent has to find another solution before tests and builds run. If that doesn't work out, the flow stops and tells you the package and the reason.
+- **Limits:** Free sessions and the terminal are not checked. DEVwerft also does not check packages that come directly from Git or from a web address.
+
+No install scripts run during updates. If a Node project is missing something afterwards, `npm rebuild` in the terminal helps.
+
 ## Autopilot
 
 The autopilot runs the checks on a schedule. It is off until you turn it on for a project in the “Autopilot” tab.

@@ -31,7 +31,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use devwerft_core::care::{LockedPackage, SystemDirRunner, find_vulnerabilities};
+use devwerft_core::care::{Cooldown, LockedPackage, SystemDirRunner, find_vulnerabilities};
 use devwerft_core::design::DesignChoice;
 use devwerft_core::ecc::{Readiness, Setup, SystemRunner};
 use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, HarnessAgent};
@@ -39,8 +39,8 @@ use devwerft_core::forge::UreqClient;
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::history::{Books, BudgetRule};
 use devwerft_core::journey::{
-    Journey, JourneyStore, Need, NewJourney, PatientRunner, Stage, Status, Supplies, Workshop,
-    drive, prepare,
+    Journey, JourneyStore, Need, NewJourney, PackageRules, PatientRunner, Stage, Status, Supplies,
+    Workshop, drive, prepare,
 };
 use devwerft_core::models::{ApiKind, HarnessEnv, NewProfile, harness_env};
 use devwerft_core::project::{NewProject, ProjectKind, StarterTemplate, Template, create_project};
@@ -305,6 +305,10 @@ fn main() -> Result<(), Box<dyn Error>> {
                 agent: &agent,
                 knowledge: None,
                 vulnerabilities: &vulnerabilities,
+                packages: PackageRules {
+                    http: &http,
+                    cooldown: Cooldown::default(),
+                },
                 budget: &budget,
                 today: &|| chrono::Local::now().date_naive(),
                 cancel: &cancel,

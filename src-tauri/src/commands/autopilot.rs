@@ -14,8 +14,8 @@ use devwerft_core::care::autopilot::{
     vulnerability_findings,
 };
 use devwerft_core::care::{
-    DepsError, GitPush, SystemDirRunner, SystemGit, UpdateKind, check_outdated, detect_projects,
-    find_secrets, find_vulnerabilities, scan_packages, triage,
+    Cooldown, DepsError, GitPush, Inspector, Outdated, SystemDirRunner, SystemGit, check_outdated,
+    detect_projects, find_secrets, find_vulnerabilities, scan_packages, triage,
 };
 use devwerft_core::forge::{NewPullRequest, PrState, UreqClient, client_for};
 use devwerft_core::git::Repo;
@@ -29,6 +29,7 @@ use tauri_plugin_notification::NotificationExt;
 use super::blocking;
 use super::care::{https_auth, now, remote_account, today};
 use super::forge::accounts_file;
+use super::packages::inspector;
 use super::projects::registry;
 
 /// Ereignis an die Oberfläche, wenn sich Einstellungen oder Verlauf ändern.
@@ -235,9 +236,11 @@ async fn run_and_record(app: &AppHandle, path: &str, scheduled: bool) -> Result<
         .map(|p| p.settings.clone())
         .unwrap_or_default();
     let file = accounts_file(app)?;
+    let cooldown = super::packages::cooldown(app);
     let repo = path.to_string();
     let report =
-        blocking(move || Ok::<_, String>(run_checks(&file, &repo, &settings, scheduled))).await?;
+        blocking(move || Ok::<_, String>(run_checks(&file, cooldown, &repo, &settings, scheduled)))
+            .await?;
     let previous = store(app)?
         .record(path, report.clone())
         .map_err(|e| e.to_string())?;
@@ -256,7 +259,13 @@ async fn run_and_record(app: &AppHandle, path: &str, scheduled: bool) -> Result<
 
 /// Alle eingeschalteten Prüfungen eines Projekts. Fehler einzelner Bereiche
 /// werden zu Befunden, damit der Rest trotzdem läuft.
-fn run_checks(accounts: &Path, path: &str, settings: &Settings, scheduled: bool) -> RunReport {
+fn run_checks(
+    accounts: &Path,
+    cooldown: Cooldown,
+    path: &str,
+    settings: &Settings,
+    scheduled: bool,
+) -> RunReport {
     let mut report = RunReport {
         started: now(),
         scheduled,
@@ -291,12 +300,14 @@ fn run_checks(accounts: &Path, path: &str, settings: &Settings, scheduled: bool)
         }
     }
 
+    let http = UreqClient::default();
+    let inspector = inspector(cooldown, &http, &root);
     let mut compatible = false;
     if settings.dependencies {
         for project in projects.iter().filter(|p| p.ecosystem.local_support()) {
-            match check_outdated(&root, project, &SystemDirRunner) {
+            match check_outdated(&root, project, &SystemDirRunner, &inspector) {
                 Ok(list) => {
-                    compatible |= list.iter().any(|o| o.kind == UpdateKind::Compatible);
+                    compatible |= list.iter().any(Outdated::ready);
                     report.findings.extend(dependency_findings(&list));
                 }
                 Err(err) => report
@@ -353,8 +364,8 @@ fn run_checks(accounts: &Path, path: &str, settings: &Settings, scheduled: bool)
                         base,
                         forge.as_ref(),
                         &forge_repo,
-                        &account,
-                        &token,
+                        (&account, &token),
+                        &inspector,
                     ) {
                         Ok(proposal) => report.proposal = proposal,
                         Err(err) => report.findings.push(Finding::error(
@@ -381,8 +392,8 @@ fn propose(
     base: &str,
     forge: &dyn devwerft_core::forge::Forge,
     forge_repo: &str,
-    account: &devwerft_core::forge::Account,
-    token: &str,
+    (account, token): (&devwerft_core::forge::Account, &str),
+    inspector: &Inspector<'_>,
 ) -> Result<Option<Proposal>, String> {
     let open = forge
         .list_pull_requests(forge_repo, PrState::Open)
@@ -405,11 +416,12 @@ fn propose(
         std::process::id(),
         now()
     ));
-    let outcome = match prepare_update_proposal(root, base, &branch, &scratch, &SystemDirRunner) {
-        Ok(outcome) => outcome,
-        Err(DepsError::NothingToUpdate) => return Ok(None),
-        Err(err) => return Err(err.to_string()),
-    };
+    let outcome =
+        match prepare_update_proposal(root, base, &branch, &scratch, &SystemDirRunner, inspector) {
+            Ok(outcome) => outcome,
+            Err(DepsError::NothingToUpdate | DepsError::Waiting(_)) => return Ok(None),
+            Err(err) => return Err(err.to_string()),
+        };
     let refspec = format!("refs/heads/{branch}:refs/heads/{branch}");
     let pushed = SystemGit.push(
         root,
@@ -429,7 +441,8 @@ fn propose(
         .join("\n");
     let body = format!(
         "Vom DEVwerft-Autopiloten vorgeschlagen.\n\n\
-         Nur Updates innerhalb der erlaubten Versionsbereiche, neue Hauptversionen bleiben unverändert.\n\n\
+         Nur Updates innerhalb der erlaubten Versionsbereiche, neue Hauptversionen bleiben unverändert. \
+         Versionen innerhalb der Wartefrist fehlen, außer sie schließen eine bekannte Lücke.\n\n\
          Geänderte Dateien:\n{files}\n\n\
          Bitte die CI abwarten und dann zusammenführen oder schließen."
     );
@@ -643,6 +656,7 @@ mod tests {
         let dir = std::env::temp_dir().join("devwerft-autopilot-test-kein-repo");
         let report = run_checks(
             Path::new("/nicht/da/accounts.json"),
+            Cooldown::default(),
             &dir.to_string_lossy(),
             &Settings::default(),
             true,

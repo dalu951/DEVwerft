@@ -1,6 +1,16 @@
 <script lang="ts">
   import { t } from "#lib/i18n/index.svelte";
-  import { deps, ecosystemLabel, type CiPreview, type ForgeFlavor, type ProjectReport } from "#lib/care";
+  import {
+    COOLDOWN_DAYS,
+    day,
+    deps,
+    ecosystemLabel,
+    heldText,
+    isReady,
+    type CiPreview,
+    type ForgeFlavor,
+    type ProjectReport,
+  } from "#lib/care";
 
   let { repo }: { repo: string } = $props();
 
@@ -9,12 +19,18 @@
   let loaded = $state(false);
   let busy = $state(false);
   let working = $state<string | null>(null);
+  let days = $state<number | null>(null);
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
 
   const all = $derived(reports.flatMap((r) => r.outdated));
-  const compatible = $derived(all.filter((o) => o.kind === "compatible").length);
+  const compatible = $derived(all.filter(isReady).length);
+  const waiting = $derived(all.filter((o) => o.ready_on).length);
   const major = $derived(all.filter((o) => o.kind === "major").length);
+  // Auch eine von Hand eingetragene Frist soll sichtbar bleiben.
+  const choices = $derived(
+    days === null || COOLDOWN_DAYS.includes(days) ? COOLDOWN_DAYS : [...COOLDOWN_DAYS, days].sort((a, b) => a - b),
+  );
   const ciOnly = $derived(reports.filter((r) => !r.supported));
 
   async function run(label: string, action: () => Promise<void>) {
@@ -36,10 +52,22 @@
     loaded = true;
   }
 
+  function changeCooldown(event: Event) {
+    const chosen = Number((event.target as HTMLSelectElement).value);
+    run(t("deps.checking"), async () => {
+      await deps.setCooldown(chosen);
+      days = chosen;
+      await load();
+    });
+  }
+
   function update() {
     run(t("deps.updating"), async () => {
       const outcome = await deps.update(repo);
       notice = t("deps.committed", { branch: outcome.branch, files: outcome.files.join(", ") });
+      if (outcome.held.length) {
+        notice += ` ${t("deps.held", { list: outcome.held.map(heldText).join(", ") })}`;
+      }
       await load();
     });
   }
@@ -61,6 +89,10 @@
     });
   }
 
+  deps
+    .cooldown()
+    .then((cooldown) => (days = cooldown.days))
+    .catch((err) => (error = String(err)));
   run(t("deps.checking"), load);
 </script>
 
@@ -76,15 +108,17 @@
       <strong>{t("deps.noManager")}</strong>
       <p class="muted">{t("deps.supported")}</p>
     {:else if compatible === 0}
-      <strong>{t("deps.upToDate")}</strong>
+      <strong>{waiting ? t("deps.onlyWaiting") : t("deps.upToDate")}</strong>
       <p class="muted">
+        {#if waiting}{t("deps.waitingCount", { count: waiting })} {/if}
         {#if major}{t("deps.major", { count: major })}
-        {:else}{t("deps.noNewer")}{/if}
+        {:else if !waiting}{t("deps.noNewer")}{/if}
       </p>
     {:else}
       <strong>{t("deps.compatible", { count: compatible })}</strong>
       <p class="muted">
         {#if major}{t("deps.major", { count: major })} {/if}
+        {#if waiting}{t("deps.waitingCount", { count: waiting })} {/if}
         {t("deps.ownBranch")}
       </p>
     {/if}
@@ -95,6 +129,24 @@
       {working === t("deps.updating") ? working : t("deps.safeUpdate")}
     </button>
   </div>
+</section>
+
+<section class="card summary">
+  <label for="deps-cooldown">
+    <strong>{t("deps.cooldown")}</strong>
+    <span class="muted hint" id="deps-cooldown-hint">{t("deps.cooldownHint")}</span>
+  </label>
+  <select
+    id="deps-cooldown"
+    aria-describedby="deps-cooldown-hint"
+    value={days}
+    onchange={changeCooldown}
+    disabled={busy || days === null}
+  >
+    {#each choices as choice (choice)}
+      <option value={choice}>{choice ? t("deps.days", { count: choice }) : t("deps.cooldownOff")}</option>
+    {/each}
+  </select>
 </section>
 
 {#each reports.filter((r) => r.supported) as report (report.project.ecosystem + report.project.dir)}
@@ -113,7 +165,9 @@
             <td class="mono">{o.current}</td>
             <td class="mono">{o.target}</td>
             <td>
-              {#if o.kind === "compatible"}<span class="ui-badge ui-ok">{t("deps.inRange")}</span>
+              {#if o.ready_on}<span class="ui-badge ui-neutral">{t("deps.waiting", { date: day(o.ready_on) })}</span>
+              {:else if o.security}<span class="ui-badge ui-ok">{t("deps.security")}</span>
+              {:else if o.kind === "compatible"}<span class="ui-badge ui-ok">{t("deps.inRange")}</span>
               {:else}<span class="ui-badge ui-warn">{t("deps.newMajor")}</span>{/if}
             </td>
           </tr>
@@ -156,6 +210,8 @@
 <style>
   .summary { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
   .summary p { margin: 4px 0 0; }
+  .summary + .summary { margin-top: 12px; }
+  .hint { display: block; margin-top: 4px; }
   .summary-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
   .summary-actions button { white-space: nowrap; }
   table.deps { table-layout: fixed; }

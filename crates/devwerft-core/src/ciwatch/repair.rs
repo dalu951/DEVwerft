@@ -273,8 +273,13 @@ impl Run<'_, '_> {
                 .flatten()
                 .map(|s| format!("{}:{} ({})", s.file, s.line, s.rule))
                 .collect();
-            let mut failed: Vec<CheckResult> = Vec::new();
-            for check in &checks {
+            // Hält ein neues Paket auf, läuft sein Code auch in keiner Prüfung.
+            let gate = self.repair.checker.gate();
+            self.cancelled()?;
+            let mut failed: Vec<CheckResult> =
+                gate?.into_iter().filter(CheckResult::failed).collect();
+            let stopped = !failed.is_empty();
+            for check in checks.iter().filter(|_| !stopped) {
                 let result = self.repair.checker.run(check);
                 self.cancelled()?;
                 if result.failed() {

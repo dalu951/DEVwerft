@@ -186,6 +186,51 @@ pub fn scan_packages(root: &Path) -> LockScan {
     }
 }
 
+/// Nur die Pakete, die in `dir` selbst festgeschrieben sind.
+pub(super) fn locked_in(dir: &Path) -> Vec<LockedPackage> {
+    let mut scan = Scan {
+        root: dir,
+        packages: BTreeSet::new(),
+        unchecked: BTreeSet::new(),
+        locks: Vec::new(),
+    };
+    scan.known_formats("");
+    scan.packages.into_iter().collect()
+}
+
+/// Alle Pakete, die Manifeste beim Namen nennen, auch ohne Sperrdatei. Die
+/// Version ist leer, wenn das Manifest keine genaue vorgibt.
+pub(super) fn declared_packages(root: &Path) -> BTreeSet<LockedPackage> {
+    let mut found = BTreeSet::new();
+    let mut members = BTreeSet::new();
+    for (dir, files) in folders(root) {
+        for name in files {
+            let file = join(&dir, &name);
+            let read = || fs::read_to_string(root.join(&file)).ok();
+            let folder = dir.rsplit('/').next() == Some("requirements");
+            let Some(declared) = manifest::declared(&name, folder, read) else {
+                continue;
+            };
+            if declared.family == Family::Node {
+                members.extend(declared.member);
+            }
+            found.extend(
+                declared
+                    .packages
+                    .into_iter()
+                    .map(|(name, version)| LockedPackage {
+                        ecosystem: declared.family.osv().into(),
+                        name,
+                        version,
+                        file: file.clone(),
+                    }),
+            );
+        }
+    }
+    found.retain(|p| p.ecosystem != Family::Node.osv() || !members.contains(&p.name));
+    found
+}
+
 /// Alle Ordner relativ zur Wurzel mit ihren Dateien. Von Git ignorierte und
 /// erzeugte Ordner bleiben außen vor.
 fn folders(root: &Path) -> BTreeMap<String, BTreeSet<String>> {
