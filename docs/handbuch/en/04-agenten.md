@@ -84,6 +84,21 @@ You can attach up to 10 files of 25 MB each. Agents understand text, PDF and ima
 
 Attachments are kept as copies in the app folder and are not added to your project by themselves. If an image should become part of the project, say so in the task. When you remove the entry, they stay with it in the trash. Only when you delete it there for good are its attachments gone too.
 
+## Dictating tasks
+
+Below the fields for tasks, wishes and notes you find the button “Dictate”. The first time, you download a speech model for it:
+
+- **Fast** (264 MB) is good enough for most tasks and quick on any recent computer.
+- **Accurate** (574 MB) makes fewer mistakes, but takes about five times as long to turn speech into text.
+
+After that it works without internet:
+
+1. Click “Dictate” and speak. The first time, your system may ask whether DEVwerft may use the microphone.
+2. Click “Done speaking”. Shortly after, the text appears where the cursor was.
+3. Read it, improve it and send it yourself. Nothing starts on its own.
+
+DEVwerft understands German and English. You choose the language next to the recording. A recording lasts five minutes at most. It stays in memory and is gone once it has been turned into text. Under **Models** you change or delete the speech model. On your phone, you dictate with your device's keyboard.
+
 ## When DEVwerft asks whether you trust a project
 
 Some projects come with files that agents load or run on their own: settings with automatic commands, MCP servers, plugins and skills. In someone else's project they can contain something harmful. That is why no agent starts before you have seen them.
@@ -98,6 +113,22 @@ Approving does not replace reading: DEVwerft tells you that something is new, no
 ## Parallel
 
 Several agents work on different tasks at the same time. Each gets its own copy of the project, your folder stays untouched. You take over finished work with one click. If two of them changed the same place, an agent can resolve the conflict.
+
+### So everyone can start right away
+
+A new copy contains only what is in Git. Packages and files such as `.env` are missing. Set this once per project under “Prepare new working copies”. “Use suggestion” takes what DEVwerft found in the project, “Customize” lets you decide:
+
+- **Setup command:** runs once in every new copy before the agent starts, for example `npm ci`. It runs with the same protection as your agents.
+- **Files to copy:** for example `.env`. The agent can read them, but they do not end up in commits. If an agent committed them anyway, DEVwerft merges nothing and offers “Take out and merge”.
+- **Location:** where the copies are stored.
+
+Every copy gets its own port, so two agents can run the same web app at the same time. If the port is fixed in the code, the agent has to change it when starting the app.
+
+Under “Starting from” you choose the branch an agent builds on. You can merge the work when your project is on that branch.
+
+### Disk space
+
+Installed packages take up a lot of space. DEVwerft shows how much the copies use and deletes packages and build output with one click. The work stays, and setup runs again before the next task.
 
 ## Everything that is waiting for you
 

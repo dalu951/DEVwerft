@@ -84,6 +84,21 @@ Es gehen bis zu 10 Dateien mit je 25 MB. Text, PDF und Bilder verstehen Agenten 
 
 Anhänge liegen als Kopie im App-Ordner und kommen nicht von selbst in dein Projekt. Soll ein Bild Teil des Projekts werden, schreibe das in den Auftrag. Entfernst du den Eintrag, bleiben sie bei ihm im Papierkorb. Erst wenn du ihn dort endgültig löschst, sind auch seine Anhänge weg.
 
+## Aufträge diktieren
+
+Unter den Feldern für Aufträge, Wünsche und Anmerkungen steht der Knopf „Diktieren“. Beim ersten Mal lädst du dafür ein Sprachmodell:
+
+- **Schnell** (264 MB) reicht für die meisten Aufträge und läuft auf jedem neueren Rechner flott.
+- **Genau** (574 MB) macht weniger Fehler, braucht zum Umwandeln aber etwa fünfmal so lange.
+
+Danach geht es ohne Internet:
+
+1. Klicke auf „Diktieren“ und sprich. Beim ersten Mal fragt dein System vielleicht, ob DEVwerft das Mikrofon benutzen darf.
+2. Klicke auf „Fertig gesprochen“. Kurz darauf steht der Text dort, wo die Schreibmarke war.
+3. Lies ihn durch, verbessere ihn und schick ihn selbst ab. Von selbst startet nichts.
+
+DEVwerft versteht Deutsch und Englisch, die Sprache wählst du neben der Aufnahme. Eine Aufnahme dauert höchstens fünf Minuten. Sie bleibt im Arbeitsspeicher und ist nach dem Umwandeln weg. Unter **Modelle** wechselst oder löschst du das Sprachmodell. Am Handy diktierst du mit der Tastatur deines Geräts.
+
 ## Wenn DEVwerft nach deinem Vertrauen fragt
 
 Manche Projekte bringen Dateien mit, die Agenten von selbst laden oder ausführen: Einstellungen mit automatischen Befehlen, MCP-Server, Plugins und Skills. In einem fremden Projekt kann darin Schädliches stecken. Deshalb startet kein Agent, bevor du sie gesehen hast.
@@ -98,6 +113,22 @@ Die Freigabe ersetzt kein Lesen: DEVwerft sagt dir, dass etwas neu ist, nicht, o
 ## Parallel
 
 Mehrere Agenten arbeiten gleichzeitig an verschiedenen Aufgaben. Jeder bekommt seine eigene Kopie des Projekts, dein Ordner bleibt unberührt. Fertiges übernimmst du mit einem Klick. Haben zwei dieselbe Stelle geändert, kann ein Agent den Konflikt lösen.
+
+### Damit jeder gleich loslegen kann
+
+Eine neue Kopie enthält nur, was in Git steht. Pakete und Dateien wie `.env` fehlen. Unter „Neue Arbeitskopien vorbereiten“ stellst du das einmal je Projekt ein. Mit „Vorschlag übernehmen“ nimmst du, was DEVwerft im Projekt erkannt hat, mit „Anpassen“ legst du selbst fest:
+
+- **Einrichtungsbefehl:** läuft einmal in jeder neuen Kopie, bevor der Agent beginnt, zum Beispiel `npm ci`. Er läuft mit demselben Schutz wie deine Agenten.
+- **Dateien mitnehmen:** zum Beispiel `.env`. Der Agent kann sie lesen, in Commits kommen sie nicht. Hat ein Agent sie trotzdem gesichert, übernimmt DEVwerft nichts und bietet „Herausnehmen und übernehmen“ an.
+- **Ort:** wo die Kopien liegen.
+
+Jede Kopie bekommt ihren eigenen Port. Zwei Agenten können also dieselbe Web-App gleichzeitig starten. Ist der Port fest im Code eingetragen, muss der Agent ihn beim Start ändern.
+
+Unter „Ausgehend von“ wählst du den Branch, auf dem ein Agent aufbaut. Übernehmen kannst du die Arbeit, wenn dein Projekt gerade auf diesem Branch steht.
+
+### Speicherplatz
+
+Installierte Pakete brauchen viel Platz. DEVwerft zeigt, wie viel die Kopien belegen, und löscht auf Klick Pakete und Bauergebnisse. Die Arbeit bleibt, und vor dem nächsten Auftrag läuft die Einrichtung noch einmal.
 
 ## Alles, was auf dich wartet
 

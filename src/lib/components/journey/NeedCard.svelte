@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dictate from "#lib/components/Dictate.svelte";
   import { t } from "#lib/i18n/index.svelte";
   import type { Need } from "#lib/journey";
 
@@ -33,10 +34,12 @@
         </li>
       {/each}
     </ul>
+    <Dictate bind:value={tip} disabled={busy}>
     <label>
       {t("journey.need.stuckHint")}
       <textarea rows="2" bind:value={tip} placeholder={t("journey.need.stuckPlaceholder")} disabled={busy}></textarea>
     </label>
+    </Dictate>
     <div class="actions">
       <button class="ui-btn primary" onclick={() => onRetry(tip)} disabled={busy}>{t("journey.need.retry")}</button>
       <button class="ui-btn" onclick={onSkip} disabled={busy}>{t("journey.need.skip")}</button>

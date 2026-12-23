@@ -149,4 +149,6 @@ pub enum MergeOutcome {
     UpToDate,
     /// Konflikte: nichts wurde verändert.
     Conflicts { files: Vec<String> },
+    /// Der Agent hat Geheimdateien committet: nichts wurde verändert.
+    Secrets { files: Vec<String> },
 }

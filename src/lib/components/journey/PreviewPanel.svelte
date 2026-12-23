@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dictate from "#lib/components/Dictate.svelte";
   import OptionRow from "#lib/components/design/OptionRow.svelte";
   import { FONTS, RADII, SWATCHES, nearestRadius } from "#lib/design";
   import { labels, t } from "#lib/i18n/index.svelte";
@@ -129,7 +130,9 @@
 
     <section class="stack">
       <h3><label for="preview-wish">{t("preview.wish")}</label></h3>
-      <textarea id="preview-wish" class="ui-input" rows="3" maxlength="2000" bind:value={session.wish} placeholder={t("preview.wish.placeholder")}></textarea>
+      <Dictate bind:value={session.wish}>
+        <textarea id="preview-wish" class="ui-input" rows="3" maxlength="2000" bind:value={session.wish} placeholder={t("preview.wish.placeholder")}></textarea>
+      </Dictate>
       {#if session.pins.length >= MAX_PINS}<p class="ui-muted small">{t("preview.pins.full", { max: MAX_PINS })}</p>{/if}
       <button class="ui-btn" disabled={!session.canPin || session.busy} onclick={() => session.pin()}>{t("preview.pin")}</button>
     </section>

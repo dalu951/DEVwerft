@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Untrusted;
 use super::scan::{Part, parts, read_text};
+use crate::copies::setup_commands;
 use crate::foreign;
 use crate::git::{Repo, blob_id, text_diff};
 use crate::sandbox::{is_broad, project_of};
@@ -79,6 +80,8 @@ struct Stored {
 pub struct Trust {
     file: PathBuf,
     home: PathBuf,
+    /// Einstellungen der Arbeitskopien, siehe [`Trust::with_copies`].
+    copies: Option<PathBuf>,
 }
 
 /// Was geprüft wird und unter welchem Projekt die Freigabe gilt.
@@ -111,7 +114,15 @@ impl Trust {
         Self {
             file: file.into(),
             home: real(home.as_ref()),
+            copies: None,
         }
+    }
+
+    /// In Arbeitskopien zählen auch die Skripte, die der Einrichtungsbefehl des
+    /// Projekts aufruft (ADR-0076). `file` ist die Datei von [`crate::copies`].
+    pub fn with_copies(mut self, file: impl Into<PathBuf>) -> Self {
+        self.copies = Some(file.into());
+        self
     }
 
     /// Agenten lesen Einstellungen bis hinauf zur Wurzel des Repositorys.
@@ -135,7 +146,11 @@ impl Trust {
         if is_broad(&place.root, &self.home) {
             return Vec::new();
         }
-        parts(&place.root)
+        let setup = match &self.copies {
+            Some(file) if place.root != place.project => setup_commands(file, &place.project),
+            _ => Vec::new(),
+        };
+        parts(&place.root, &setup)
     }
 
     /// Eine unlesbare Datei gilt als leer: Dann wird neu gefragt.

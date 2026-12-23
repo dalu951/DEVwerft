@@ -84,6 +84,7 @@ export function manifest(identity, version) {
     <Capability Name="internetClient" />
     <rescap:Capability Name="runFullTrust" />
     <rescap:Capability Name="unvirtualizedResources" />
+    <DeviceCapability Name="microphone" />
   </Capabilities>
 </Package>
 `;

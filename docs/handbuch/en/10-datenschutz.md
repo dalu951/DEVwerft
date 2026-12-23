@@ -11,6 +11,7 @@ DEVwerft has no server of its own, no account and no telemetry. Your projects an
 - **Attachments** to tasks are kept there in the folder `anhaenge` until you delete the entry in the trash for good.
 - **The error log** is there in the folder `diagnose`, limited to about 250 KB. It holds the time and kind of errors, but no keys, tasks or folders. DEVwerft never sends it.
 - **Copies of the entries** in products with a database are there in the folder `produktdaten`, unencrypted and readable only by your user. At most 30 per product are kept, even after you stop looking after it.
+- **Files such as `.env`** that you give to parallel agents are kept as a copy in their working copy until you merge or discard it.
 - **Backups** of your projects are kept there too, until you choose another folder under **Backup**.
 
 You find the app folder here:
@@ -24,6 +25,7 @@ You find the app folder here:
 - **Your agent and its model:** The agent sends your tasks with their attachments and the parts of the project it reads to its provider. The provider's rules apply. With your own model, everything stays on the server you enter. “Check model” only sends fixed sample text and a sample image there.
 - **Setup and building blocks:** Setting up agents and building loads packages from public registries, for example npm.
 - **Ollama and GitHub:** Only if you set up a model on your computer. The model comes from Ollama's library, the program for it from GitHub. What you write to the model stays on your computer.
+- **Hugging Face:** Only if you download a speech model for dictation. Your recordings never leave the computer and are not saved either.
 - **Git services:** Only the ones you connect. Mirrors send your commits there once you turn them on.
 - **Netlify or your web space:** Only when you publish your product. The finished files of the page are sent, and anyone with the address can see them afterwards.
 - **Your database on the internet:** Only when you click “It is mine, have a look” before publishing. DEVwerft then asks what a stranger could see and keeps only the names of the fields.
@@ -51,4 +53,4 @@ Agents work in isolation. They see your project, the tools for building and thei
 
 ## Remove everything
 
-Uninstall DEVwerft like any other program and delete the app folder. This also removes backups that are still in it. It is best to remove credentials first, in DEVwerft under **Services**, **Models** and **MCP servers**. Your projects stay. On Windows, local models are in the second folder named above. The easiest way is to delete them first under **Models**.
+Uninstall DEVwerft like any other program and delete the app folder. This also removes backups that are still in it. It is best to remove credentials first, in DEVwerft under **Services**, **Models** and **MCP servers**. Your projects stay. On Windows, local models and speech models are in the second folder named above. The easiest way is to delete them first under **Models**.

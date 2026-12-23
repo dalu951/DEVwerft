@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dictate from "#lib/components/Dictate.svelte";
   import { AttachmentDraft } from "#lib/attachments.svelte";
   import Attachments from "#lib/components/Attachments.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
@@ -256,7 +257,9 @@
       <h2><label for="journey-wish">{t("journey.wish.title")}</label></h2>
       <div class="wish">
         <Attachments draft={attached} harness={j.harness}>
-          <textarea id="journey-wish" rows="2" bind:value={wish} placeholder={t("journey.wish.placeholder")}></textarea>
+          <Dictate bind:value={wish}>
+            <textarea id="journey-wish" rows="2" bind:value={wish} placeholder={t("journey.wish.placeholder")}></textarea>
+          </Dictate>
         </Attachments>
         <button class="ui-btn primary" disabled={busy || attached.pending > 0 || !wish.trim()}>{t("journey.wish.send")}</button>
       </div>

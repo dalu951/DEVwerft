@@ -1,6 +1,6 @@
 [package]
 name = "devwerft"
-version = "0.1.1"
+version = "0.1.2"
 description = "Natives Entwickler-Cockpit rund um Everything Claude Code (ECC)"
 authors = ["Devwerft contributors"]
 edition.workspace = true
@@ -32,6 +32,7 @@ qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 gethostname = "1.1.0"
 tokio = { version = "1", features = ["sync", "time"] }
 devwerft-link = { path = "../crates/devwerft-link" }
+devwerft-speech = { path = "../crates/devwerft-speech" }
 tauri-plugin-updater = "2"
 
 # Nur für die Fassung aus dem Microsoft Store (ADR-0054). Beide bringt Tauri schon mit.
