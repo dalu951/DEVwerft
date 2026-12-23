@@ -11,12 +11,15 @@ export interface Tokens {
 }
 
 export type Entry =
-  | { type: "task"; text: string; files?: string[] }
+  /** `checkpoint`: Stand der Dateien davor (ADR-0075). */
+  | { type: "task"; text: string; files?: string[]; checkpoint?: string | null }
   | { type: "text"; text: string }
   | { type: "tool"; name: string; detail: string; failed: boolean }
   | { type: "notice"; text: string }
   /** Freigabe oder Frage des Agenten mit Antwort (ADR-0026). */
   | { type: "request"; event: SessionEvent; answered: string | null }
+  /** Der Mensch hat die Dateien zurückgesetzt. `checkpoint`: der Stand von eben. */
+  | { type: "reset"; task: string | null; to: string; checkpoint: string }
   | { type: "result"; success: boolean; summary: string; cost: number | null; tokens: Tokens | null };
 
 export type SessionStatus = "running" | "done" | "failed" | "interrupted";

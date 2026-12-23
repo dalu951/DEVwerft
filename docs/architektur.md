@@ -70,6 +70,13 @@ Anlass ist ein fester Satz, die Einzelheiten werden bereinigt. Können Worte des
 Agenten darin stehen, nimm `diagnostics::private_fault`
 ([ADR-0055](adr/0055-fehlerbericht-ohne-telemetrie.md)).
 
+### Dateien zurücksetzen
+
+Freie Sitzungen gehen nur über `checkpoint::Checkpoints` zurück, „Mein Produkt“ nur über
+`journey::travel`, nie direkt mit Git. Wer den Verlauf für einen Agenten zusammenfasst, nimmt
+`SessionRecord::standing`: Zurückgenommene Aufträge zählen darin nicht mehr
+([ADR-0075](adr/0075-zurueck-und-abzweigen-in-sitzungen.md)).
+
 ### Was auf den Menschen wartet
 
 Hält Arbeit an, bis der Mensch etwas tut, gehört das in den Posteingang: eine Quelle in
@@ -83,6 +90,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `attachments` | Bilder und Dateien an Aufträgen: Ablage je Auftrag außerhalb des Projekts, Art und Größe prüfen, Weitergabe an jeden Agenten (ADR-0065) |
 | `backup` | Sicherung: Stände je Projekt, Wiederherstellung, Spiegel bei weiteren Diensten, Daten der App (ADR-0042) |
 | `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `lockfiles` (Sperrdateien aller Paketmanager, ADR-0047), `packages` (neue Pakete prüfen, Wartefrist, ADR-0052), `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
+| `checkpoint` | Stand aller Dateien vor jedem Auftrag einer freien Sitzung, in einem eigenen Repository außerhalb des Projekts; Vorschau und genaues Zurücksetzen (ADR-0075) |
 | `ciwatch` | Rote CI erkennen und vom Agenten reparieren lassen, mit Schutz vor Schleifen |
 | `design` | Aussehen der gebauten Software: Wahl, abgeleitete Variablen, Regeln für Agenten |
 | `diagnostics` | Protokoll und Absturzfänger, bereinigt und nur auf dem Rechner (ADR-0055) |
@@ -94,7 +102,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `forge` | Git-Dienste hinter dem Trait `Forge`: GitHub, Gitea/Forgejo, GitLab, Bitbucket, Azure DevOps; `paging` lädt ganze Listen, `polite` hält Wartezeiten ein (ADR-0060) |
 | `git` | Lokales Git hinter `Repo`: Status, Diff, Commit mit Hooks, Signatur und LFS (ADR-0045), Stash, Abgleich, Konflikte, Worktrees |
 | `harness` | Agenten starten und ihre Ausgabe in einheitliche `SessionEvent` übersetzen; `opencode.rs` gleicht Version 1 und 2 an (ADR-0048), `versions.rs` ordnet die installierte Version ein (ADR-0059), `shim.rs` findet Programme aus npm unter Windows (ADR-0061), `unchecked.rs` ersetzt die Prüfung von Claude Code bei eigenen Modellen (ADR-0067) |
-| `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets; `meter` bremst jeden Agentenstart (ADR-0049), `queue` hält Nachrichten an arbeitende Agenten (ADR-0070). `archive` sucht und räumt auf, `adopt` übernimmt aus dem Terminal, `handoff` übergibt an andere Agenten (ADR-0066) |
+| `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets; `meter` bremst jeden Agentenstart (ADR-0049), `queue` hält Nachrichten an arbeitende Agenten (ADR-0070). `archive` sucht und räumt auf, `adopt` übernimmt aus dem Terminal, `handoff` übergibt an andere Agenten (ADR-0066); `reset` weiß, was nach einem Zurücksetzen noch gilt (ADR-0075) |
 | `ideas` | Vorschläge für nächste Schritte und ihre Übernahme in die Roadmap |
 | `inbox` | Posteingang „Wartet auf dich“: Einträge aus allen Bereichen, Schlummern, Mitteilungen, Hinweis über ntfy (ADR-0062) |
 | `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039); `travel` geht mit Code, Daten und Plan zurück, `rehearse` probiert Umstellungen an einer Kopie (ADR-0069) |
@@ -135,6 +143,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `autopilot` | `care::autopilot` | Hintergrund: Zeitplan, Tray, Benachrichtigungen |
 | `backup` | `backup` | Hintergrund: sichert und spiegelt, spielt App-Daten ein |
 | `care` | `care` | |
+| `checkpoints` | `checkpoint` | hält vor jedem Auftrag fest, setzt zurück, zweigt ab; räumt mit dem Verlauf auf |
 | `checks` | `flow` | Zeitlimit für Prüfungen und ihr Ausführer |
 | `ciwatch` | `ciwatch` | Hintergrund: prüft CI aller Projekte |
 | `design` | `design` | |
@@ -196,6 +205,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | Lokaler Datenordner der App, `diagnose/` | Protokoll und letzter Absturz, ohne Schlüssel, Aufträge und Pfade |
 | Lokaler Datenordner der App, `lokale-modelle/` | eigenes Ollama mit Modellen und Protokoll, Liste des Eingerichteten |
 | Cache-Ordner der App | `verlauf.sqlite`: Verzeichnis für Liste und Suche, jederzeit neu aufbaubar |
+| Datenordner der App, `sitzungsstaende/` | je Ordner ein Bare-Repository mit den Ständen freier Sitzungen unter `refs/sitzung/<id>/`, für Agenten gesperrt |
 | Datenordner der App | Veröffentlichungen, Posteingang (`inbox.json`), Verlauf, `papierkorb/`, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
 | Sicherungsordner, sonst Datenordner der App | je Projekt ein Bare-Repository mit Ständen unter `refs/devwerft/<zeit>/`, tägliche App-Daten |
 | Schlüsselbund | alle Tokens und Schlüssel |

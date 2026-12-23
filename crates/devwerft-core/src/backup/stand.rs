@@ -239,7 +239,7 @@ fn create(root: &Path, dir: &Path, now: i64) -> Result<BackupOutcome, BackupErro
 /// Nimmt alle Dateien des Arbeitsordners in den Index der Sicherung auf. Der
 /// Index des Projekts bleibt unberührt. Ignoriertes bleibt draußen, außer es
 /// ist im Projekt versioniert.
-fn add_files(root: &Path, dir: &Path) -> Result<(Vec<String>, bool), BackupError> {
+pub(crate) fn add_files(root: &Path, dir: &Path) -> Result<(Vec<String>, bool), BackupError> {
     copy_excludes(root, dir)?;
     let list = |args: &[&str]| -> Result<Vec<String>, BackupError> {
         let out = run(
@@ -288,7 +288,12 @@ fn add_files(root: &Path, dir: &Path) -> Result<(Vec<String>, bool), BackupError
 }
 
 /// `true`, wenn einzelne Dateien nicht lesbar waren.
-fn add(root: &Path, dir: &Path, flags: &[&str], specs: &str) -> Result<bool, BackupError> {
+pub(crate) fn add(
+    root: &Path,
+    dir: &Path,
+    flags: &[&str],
+    specs: &str,
+) -> Result<bool, BackupError> {
     let mut cmd = git(root, Some(dir), None);
     cmd.env("GIT_WORK_TREE", root)
         .args([

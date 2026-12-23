@@ -1,3 +1,4 @@
+import { resetText } from "#lib/checkpoint";
 import { invoke } from "@tauri-apps/api/core";
 import type { FlowEvent, FlowRecord, FlowSummary } from "#lib/flow";
 import type { HarnessKind } from "#lib/harness";
@@ -156,6 +157,8 @@ function sessionLine(entry: Entry): Line[] {
             : "";
       return [{ type: "note", text: [asked, entry.answered].filter(Boolean).join("\n") }];
     }
+    case "reset":
+      return [{ type: "note", text: resetText(entry.task) }];
     case "result":
       return [{ type: "result", success: entry.success, text: entry.summary }];
   }

@@ -607,7 +607,7 @@ fn text_of(kind: Kind, path: &Path) -> Option<(String, String)> {
                     Entry::Task { text, .. } | Entry::Text { text } => add(text),
                     Entry::Tool { detail, .. } => add(detail),
                     Entry::Result { summary, .. } => add(summary),
-                    Entry::Notice { .. } | Entry::Request { .. } => {}
+                    Entry::Notice { .. } | Entry::Request { .. } | Entry::Reset { .. } => {}
                 }
             }
             record.title

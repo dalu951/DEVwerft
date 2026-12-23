@@ -53,6 +53,23 @@ If a task fails or you stop it, nothing continues on its own. The messages are t
 
 Each queued message counts as its own task. When your budget is used up, it waits until you choose “Send now” and agree.
 
+### Going back and branching off
+
+If a task went wrong, simply go back. Before every task DEVwerft records all files of your project, including new ones and ones you have not saved in Git yet. “Back to here” then appears below the task. You first see which files change, and you have two options:
+
+- **Reset files:** The files are exactly as they were before this task. The session continues, and the agent is told with your next message.
+- **New session from here:** The agent only knows what came before this task. The text field holds a summary, ending with your task from back then. Change it and start. With “Reset the files, too” you try again differently from the same starting point.
+
+Anything you changed yourself since the task goes back as well. It is not lost: DEVwerft records the current state first, and “Undo” in the session brings it back.
+
+This stays as it is:
+
+- **Commits and branch.** If the agent has already committed, what was taken back shows up as a change under **Git**.
+- **Files that Git ignores,** such as `.env` or installed packages, plus submodules and single files over 100 MB.
+- **Your product's data.** If it has its own database, go back in [My product](02-mein-produkt.md) instead, where code, data and plan match.
+
+You cannot go back while an agent is working in the project. When you permanently delete a session from the trash, its recorded states disappear too. “Build a feature”, “Parallel” and tasks from your phone do not have them. Attach images and files from back then again in the new session.
+
 ## Attaching images and files
 
 A picture often shows faster what you mean: a screenshot of the error, a sketch or a list as a file. In “Build a feature”, in the free session and in [My product](02-mein-produkt.md) you attach them like this:

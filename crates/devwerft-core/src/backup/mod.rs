@@ -5,10 +5,10 @@
 //! Das Projekt selbst wird dabei nie verändert.
 
 mod appdata;
-mod command;
+pub(crate) mod command;
 mod mirror;
 mod retention;
-mod stand;
+pub(crate) mod stand;
 mod store;
 
 pub use appdata::{AppData, AppDirs, DAILY_FOLDER, save_daily};
