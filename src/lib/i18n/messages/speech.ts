@@ -41,7 +41,7 @@ export default defineMessages({
     "speech.error.busy": "Es wird schon ein Sprachmodell geladen.",
     "speech.error.no_microphone": "DEVwerft findet kein Mikrofon. Schließ eins an und wähle es in den Toneinstellungen deines Systems aus.",
     "speech.error.denied": "Dein System lässt DEVwerft nicht ans Mikrofon. Erlaube es in den Systemeinstellungen unter Datenschutz und versuch es noch einmal.",
-    "speech.error.microphone": "Das Mikrofon lässt sich nicht öffnen. Vielleicht benutzt es gerade ein anderes Programm.",
+    "speech.error.microphone": "Das Mikrofon lässt sich nicht öffnen. Sieh nach, ob eins angeschlossen ist und ob es gerade ein anderes Programm benutzt.",
     "speech.error.mute":
       "Vom Mikrofon kam kein Ton. Sieh nach, ob es stummgeschaltet ist und ob dein System DEVwerft das Mikrofon erlaubt.",
     "speech.error.nothing": "Es war nichts zu verstehen. Sprich etwas lauter oder näher am Mikrofon.",
@@ -91,7 +91,7 @@ export default defineMessages({
     "speech.error.busy": "A speech model is already being downloaded.",
     "speech.error.no_microphone": "DEVwerft cannot find a microphone. Connect one and select it in your system's sound settings.",
     "speech.error.denied": "Your system does not let DEVwerft use the microphone. Allow it in the system settings under privacy and try again.",
-    "speech.error.microphone": "The microphone cannot be opened. Another program may be using it.",
+    "speech.error.microphone": "The microphone cannot be opened. Check whether one is connected and whether another program is using it.",
     "speech.error.mute": "No sound came from the microphone. Check whether it is muted and whether your system lets DEVwerft use it.",
     "speech.error.nothing": "Nothing could be understood. Speak a little louder or closer to the microphone.",
     "speech.error.gone": "The recording ended because a new one started elsewhere or the window was closed.",

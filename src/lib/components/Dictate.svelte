@@ -162,7 +162,7 @@
 </Dialog>
 
 <style>
-  .dictate { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1; }
+  .dictate { align-self: stretch; display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1; }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 30px; font-size: 12px; font-weight: 400; }
   .bar .ui-btn { font-size: 12px; padding: 4px 10px; display: inline-flex; align-items: center; gap: 6px; }
   .bar select { font-size: 12px; padding: 4px 8px; }
