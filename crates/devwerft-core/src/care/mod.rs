@@ -5,6 +5,7 @@ pub mod autopilot;
 mod ci;
 mod deps;
 mod ecosystem;
+mod lockfiles;
 pub(crate) mod publish;
 mod release;
 mod security;
@@ -17,6 +18,7 @@ pub use deps::{
     DepsError, Outdated, UpdateKind, UpdateOutcome, check_outdated, commit_updates, update_all,
 };
 pub use ecosystem::{Ecosystem, Project, detect_projects};
+pub use lockfiles::{LockScan, LockedPackage, Unchecked, UncheckedReason, scan_packages};
 pub(crate) use publish::git_command;
 pub use publish::{GitAuth, GitPush, SystemGit, push_release};
 pub use release::{
@@ -24,8 +26,8 @@ pub use release::{
     create_release, latest_release_tag, plan_release, release_notes,
 };
 pub use security::{
-    LockedPackage, SecretFinding, Severity, Vulnerability, find_secrets, find_vulnerabilities,
-    locked_packages, scan_text as scan_secrets,
+    SecretFinding, Severity, Vulnerability, find_secrets, find_vulnerabilities,
+    scan_text as scan_secrets,
 };
 pub use tool::{DirRunner, SystemDirRunner};
 pub use triage::{TriageItem, account_for_remote, parse_remote, suggest_labels, triage};

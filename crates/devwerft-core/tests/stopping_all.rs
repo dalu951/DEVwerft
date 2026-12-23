@@ -35,5 +35,7 @@ fn mit_der_app_enden_alle_laeufe() {
     ));
 
     // Der Ablauf darf jetzt keinen neuen Agenten mehr nachschieben.
-    assert!(SessionProcess::start("sh", &["-c".into(), "true".into()], dir.path(), |_| {}).is_err());
+    assert!(
+        SessionProcess::start("sh", &["-c".into(), "true".into()], dir.path(), |_| {}).is_err()
+    );
 }

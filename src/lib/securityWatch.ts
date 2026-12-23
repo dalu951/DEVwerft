@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { i18n, t, type MessageKey } from "#lib/i18n/index.svelte";
-import type { SecretFinding, Vulnerability } from "#lib/care";
+import type { SecretFinding, Unchecked, Vulnerability } from "#lib/care";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/care/watch und src-tauri/src/commands/security_watch.rs
 
@@ -40,6 +40,8 @@ export interface CheckRecord {
   trigger: WatchTrigger;
   ecosystems: string[];
   packages: number;
+  /** Was sich nicht abgleichen ließ; leer bei Prüfungen aus älteren Versionen. */
+  unchecked: Unchecked[];
   vulnerabilities: Vulnerability[];
   secrets: SecretFinding[];
   database: Record<string, string>;
@@ -109,6 +111,12 @@ export function triggerLabel(trigger: WatchTrigger): string {
 export function totalFindings(record: CheckRecord | null | undefined): number {
   if (!record) return 0;
   return record.vulnerabilities.length + record.secrets.length;
+}
+
+/** Ergebnis einer Prüfung: „sauber“ nur, wenn auch wirklich alles geprüft wurde. */
+export function checkState(record: CheckRecord): "issues" | "partial" | "clean" {
+  if (totalFindings(record) > 0 || record.errors.length > 0) return "issues";
+  return record.unchecked.length > 0 ? "partial" : "clean";
 }
 
 export const securityWatch = {

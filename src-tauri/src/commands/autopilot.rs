@@ -10,12 +10,12 @@ use chrono::{Local, TimeZone};
 use devwerft_core::care::autopilot::{
     AutopilotState, AutopilotStore, Finding, PROPOSAL_PREFIX, Proposal, RunReport, Settings,
     branch_findings, dependency_findings, discard_branch, is_due, local_time, next_run, notice_for,
-    open_proposal, prepare_update_proposal, secret_findings, triage_findings,
+    open_proposal, prepare_update_proposal, secret_findings, triage_findings, unchecked_findings,
     vulnerability_findings,
 };
 use devwerft_core::care::{
     DepsError, GitPush, SystemDirRunner, SystemGit, UpdateKind, check_outdated, detect_projects,
-    find_secrets, find_vulnerabilities, locked_packages, triage,
+    find_secrets, find_vulnerabilities, scan_packages, triage,
 };
 use devwerft_core::forge::{NewPullRequest, PrState, UreqClient, client_for};
 use devwerft_core::git::Repo;
@@ -307,8 +307,9 @@ fn run_checks(accounts: &Path, path: &str, settings: &Settings, scheduled: bool)
     }
 
     if settings.security {
-        let packages = locked_packages(&root, &projects);
-        match find_vulnerabilities(&packages, &UreqClient::default()) {
+        let scan = scan_packages(&root);
+        report.findings.extend(unchecked_findings(&scan.unchecked));
+        match find_vulnerabilities(&scan.packages, &UreqClient::default()) {
             Ok(list) => report.findings.extend(vulnerability_findings(&list)),
             Err(err) => report.findings.push(Finding::error(
                 "security",

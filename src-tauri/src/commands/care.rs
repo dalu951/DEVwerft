@@ -5,10 +5,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use devwerft_core::care::{
     CiFile, CiSystem, ForgeFlavor, GitAuth, Outdated, Project, ReleaseError, ReleaseOutcome,
-    ReleasePlan, SecretFinding, SystemDirRunner, SystemGit, TriageItem, UpdateOutcome,
+    ReleasePlan, SecretFinding, SystemDirRunner, SystemGit, TriageItem, Unchecked, UpdateOutcome,
     Vulnerability, account_for_remote, check_outdated, create_release, dependency_ci,
-    detect_projects, find_secrets, find_vulnerabilities, latest_release_tag, locked_packages,
-    parse_remote, plan_release, push_release, release_notes, security_ci, triage, update_all,
+    detect_projects, find_secrets, find_vulnerabilities, latest_release_tag, parse_remote,
+    plan_release, push_release, release_notes, scan_packages, security_ci, triage, update_all,
 };
 use devwerft_core::forge::{
     Account, AccountStore, Forge, ForgeError, NewRelease, UreqClient, client_for,
@@ -199,6 +199,8 @@ fn write_new_file(repo: &str, file: &CiFile) -> Result<String, String> {
 #[derive(Debug, Serialize)]
 pub struct SecurityReport {
     pub packages: usize,
+    /// Was sich nicht abgleichen ließ, mit Grund.
+    pub unchecked: Vec<Unchecked>,
     pub vulnerabilities: Vec<Vulnerability>,
     /// Die Schwachstellen-Datenbank war nicht erreichbar; der lokale Teil lief trotzdem.
     pub database_error: Option<String>,
@@ -210,7 +212,8 @@ pub async fn care_security_scan(repo: String) -> Result<SecurityReport, String> 
     blocking(move || {
         let repo = Repo::open(&PathBuf::from(repo))?;
         let root = repo.info()?.root;
-        let packages = locked_packages(&root, &detect_projects(&root));
+        let scan = scan_packages(&root);
+        let packages = scan.packages;
         let (vulnerabilities, database_error) =
             match find_vulnerabilities(&packages, &UreqClient::default()) {
                 Ok(list) => (list, None),
@@ -219,6 +222,7 @@ pub async fn care_security_scan(repo: String) -> Result<SecurityReport, String> 
         let secrets = find_secrets(&repo)?;
         Ok::<_, GitError>(SecurityReport {
             packages: packages.len(),
+            unchecked: scan.unchecked,
             vulnerabilities,
             database_error,
             secrets,

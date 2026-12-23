@@ -16,7 +16,7 @@ Unter **Ideen** schlägt ein Agent vor, was als Nächstes kommt und was sich ver
 
 - „In die Roadmap“ macht aus einer Idee eine Aufgabe.
 - „Später“ und „Verwerfen“ räumen auf. Verworfenes kannst du wiederherstellen.
-- Unter „Automatik“ stellst du ein, wann DEVwerft von selbst sucht. Auch das verbraucht Kontingent deines Agenten.
+- Unter „Automatik“ stellst du ein, wann DEVwerft von selbst sucht. Auch das verbraucht Kontingent deines Agenten. Solange „Mein Produkt“ baut oder angehalten ist, sucht es dort nicht von selbst.
 
 ## Design
 

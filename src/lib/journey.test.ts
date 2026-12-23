@@ -9,6 +9,7 @@ import {
   journeyApi,
   logText,
   nowText,
+  partlyChecked,
   progress,
   runningProduct,
   startScript,
@@ -89,7 +90,7 @@ describe("Mein Produkt", () => {
   it("hat für jeden Verlaufseintrag einen Text", () => {
     const kinds: LogKind[] = [
       "started", "picture-ready", "confirmed", "planned", "wish-planned", "task-done", "task-retry", "task-stuck",
-      "task-skipped", "polishing", "repaired", "finished", "care-updated", "care-ok", "care-skipped", "open-issue",
+      "task-skipped", "polishing", "repaired", "finished", "care-updated", "care-ok", "care-skipped", "open-issue", "unchecked",
       "waiting", "paused", "restored", "own-changes-saved",
     ];
     for (const locale of ["de", "en"] as const) {
@@ -99,6 +100,13 @@ describe("Mein Produkt", () => {
     i18n.set("de");
     expect(logText({ at: 0, kind: "planned", detail: "1" })).toBe("Der Plan steht: 1 Schritt.");
     expect(logText({ at: 0, kind: "planned", detail: "4" })).toBe("Der Plan steht: 4 Schritte.");
+  });
+
+  it("weiß, ob bei der letzten Prüfung etwas offen blieb", () => {
+    const log = (...kinds: LogKind[]) => kinds.map((kind) => ({ at: 0, kind, detail: "" }));
+    expect(partlyChecked(log("care-updated", "unchecked", "finished"))).toBe(true);
+    expect(partlyChecked(log("care-ok", "unchecked", "finished"))).toBe(false);
+    expect(partlyChecked([])).toBe(false);
   });
 
   it("startet das Produkt nur einmal und bevorzugt den Startbefehl", () => {

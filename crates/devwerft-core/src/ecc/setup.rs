@@ -132,19 +132,31 @@ impl<'a, R: CommandRunner> Setup<'a, R> {
         if harness == HarnessKind::Claude
             && matches!(found, Readiness::NeedsSetup { .. })
             && !has_target(&status, harness.ecc_target())
-            && self.claude_plugin_ready()
         {
-            return Readiness::Ready;
+            match self.claude_plugin_ready() {
+                Some(true) => return Readiness::Ready,
+                Some(false) => {}
+                None => {
+                    return Readiness::Blocked {
+                        reason: "Claude Code gibt gerade keine Auskunft über seine Plugins. Prüfe im Terminal, ob „claude plugin list“ läuft, und versuche es dann noch einmal.".into(),
+                    };
+                }
+            }
         }
         found
     }
 
     /// Wer ECC selbst als Plugin in Claude Code hat, soll es nicht ein zweites
     /// Mal in den Benutzerordner bekommen. `ecc doctor` sieht Plugins nicht.
-    fn claude_plugin_ready(&self) -> bool {
-        self.runner
-            .run("claude", &["plugin", "list", "--json"])
-            .is_ok_and(|out| out.success && claude_plugin_enabled(&out.stdout))
+    /// `None`: Es ließ sich nicht feststellen, dann wird nichts eingerichtet.
+    fn claude_plugin_ready(&self) -> Option<bool> {
+        match self.runner.run("claude", &["plugin", "list", "--json"]) {
+            Ok(out) if out.success => Some(claude_plugin_enabled(&out.stdout)),
+            // Ältere Versionen kennen den Befehl oder `--json` noch nicht.
+            Ok(out) if out.stderr.to_lowercase().contains("unknown") => Some(false),
+            Err(RunError::NotFound(_)) => Some(false),
+            _ => None,
+        }
     }
 
     /// Richtet ECC für das Harness ein (bei Codex und Kimi Code über die

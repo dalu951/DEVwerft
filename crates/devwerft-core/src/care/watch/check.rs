@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use super::{CheckRecord, FeedState, Trigger};
-use crate::care::{detect_projects, find_secrets, find_vulnerabilities, locked_packages};
+use crate::care::{find_secrets, find_vulnerabilities, scan_packages};
 use crate::forge::HttpClient;
 use crate::git::Repo;
 
@@ -37,7 +37,9 @@ pub fn check_project<H: HttpClient>(
         .info()
         .map(|i| i.root)
         .unwrap_or_else(|_| PathBuf::from(path));
-    let packages = locked_packages(&root, &detect_projects(&root));
+    let scan = scan_packages(&root);
+    let packages = scan.packages;
+    record.unchecked = scan.unchecked;
     let ecosystems: BTreeSet<String> = packages.iter().map(|p| p.ecosystem.clone()).collect();
     record.packages = packages
         .iter()
@@ -71,6 +73,7 @@ pub fn check_project<H: HttpClient>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::care::UncheckedReason;
     use crate::care::watch::{Advisory, EcosystemFeed};
     use crate::forge::{ForgeError, HttpRequest, HttpResponse};
     use std::process::Command;
@@ -182,12 +185,34 @@ mod tests {
         assert_eq!(record.trigger, Trigger::NewAdvisories);
         assert_eq!(record.ecosystems, ["crates.io"]);
         assert_eq!(record.packages, 2);
+        assert!(record.unchecked.is_empty());
         assert_eq!(record.database["crates.io"], "2026-12-19T02:00:00Z");
         assert_eq!(record.new_advisories, 1);
         assert_eq!(record.vulnerabilities.len(), 1);
         assert_eq!(record.vulnerabilities[0].fixed.as_deref(), Some("0.2.23"));
         assert_eq!(record.secrets.len(), 1);
         assert_eq!((record.started, record.finished), (42, 42));
+    }
+
+    #[test]
+    fn unbekanntes_format_ist_nicht_geprueft_statt_sauber() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("mix.lock"), "%{\"jason\": {}}").unwrap();
+        git(dir.path(), &["init", "-q"]);
+        let record = check_project(
+            dir.path(),
+            Trigger::Manual,
+            &FeedState::default(),
+            None,
+            &FakeOsv,
+            &|| 1,
+        );
+        assert!(record.errors.is_empty() && record.vulnerabilities.is_empty());
+        assert_eq!(record.unchecked[0].file, "mix.lock");
+        assert_eq!(record.unchecked[0].reason, UncheckedReason::UnknownFormat);
+        // Prüfungen aus älteren Versionen bleiben lesbar.
+        let old: CheckRecord = serde_json::from_str(r#"{"packages": 3}"#).unwrap();
+        assert!(old.unchecked.is_empty());
     }
 
     #[test]
