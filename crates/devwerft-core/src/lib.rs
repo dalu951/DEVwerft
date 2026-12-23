@@ -26,4 +26,5 @@ pub mod roadmap;
 pub mod sandbox;
 pub mod storage;
 pub mod terminal;
+pub mod trust;
 pub mod url;

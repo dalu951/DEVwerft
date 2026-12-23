@@ -22,6 +22,7 @@
   } from "#lib/journey";
   import type { Section } from "#lib/projects.svelte";
   import { terminalApi } from "#lib/terminal";
+  import { ensureTrusted } from "#lib/trust.svelte";
 
   let {
     view = $bindable(),
@@ -187,7 +188,11 @@
         {busy}
         onRetry={(tip) => act(() => journeyApi.retry(path, tip))}
         onSkip={() => act(() => journeyApi.skip(path))}
-        onContinue={() => act(() => journeyApi.resume(path))}
+        onContinue={() =>
+          act(async () => {
+            await ensureTrusted(path);
+            return journeyApi.resume(path);
+          })}
         onSetup={() => onNavigate("Einrichtung")}
       />
     {/if}

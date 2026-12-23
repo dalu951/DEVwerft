@@ -5,7 +5,8 @@ use tauri::Manager;
 use commands::{
     autopilot, backup, care, checks, design, ecc, evals, files, flow, forge, git, git_sync,
     history, hunks, ideas, journey, learn, link, mcp, models, parallel, project, projects, publish,
-    research, review, roadmap, sandbox, security_watch, sessions, setup, skills, terminal, updates,
+    research, review, roadmap, sandbox, security_watch, sessions, setup, skills, terminal, trust,
+    updates,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -52,6 +53,7 @@ pub fn run() {
             app.manage(history::books(app.handle())?);
             // Vor allen Hintergrunddiensten, die Agenten starten können.
             sandbox::activate(app.handle())?;
+            trust::activate(app.handle())?;
             app.state::<std::sync::Arc<link::SessionFeed>>()
                 .attach_app(app.handle().clone());
             link::start_if_paired(app.handle());
@@ -86,6 +88,9 @@ pub fn run() {
             checks::check_limit_save,
             sandbox::sandbox_status,
             sandbox::sandbox_save,
+            trust::trust_report,
+            trust::trust_detail,
+            trust::trust_approve,
             setup::harnesses,
             setup::setup_check,
             setup::setup_prepare,

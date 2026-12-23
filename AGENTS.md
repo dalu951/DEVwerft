@@ -86,6 +86,8 @@ cargo test --workspace
   `devwerft_core::foreign` in Aufträge an Agenten, nie roh und nie als Ziel des Nutzers (ADR-0046).
 - **Git, das etwas ändert,** nur über `git::Repo` oder `care::git_command`, nie mit
   `Command::new("git")`: Hooks sind Code aus dem Projekt und laufen nur abgeschottet (ADR-0045).
+- **Agenten-Einstellungen im Projekt** (Hooks, MCP, Skills) schreibt die App nur in `trust::keep`,
+  sonst wartet der nächste Agent auf eine Freigabe (ADR-0051).
 - **Dialoge** mit `Dialog.svelte`, nicht mit `window.confirm`.
 - **Tests ohne Netz und ohne echte Agenten:** HTTP, Programme und Agenten sind austauschbar.
   Vorlagen dafür stehen in `crates/devwerft-core/tests`.

@@ -176,6 +176,8 @@ impl Agent for HarnessAgent {
         self.meter
             .allow()
             .map_err(|stop| FlowError::Budget(stop.to_string()))?;
+        // `start_command` prüft selbst; hier nur, damit der Grund erkennbar bleibt.
+        crate::trust::check(&command.workdir).map_err(|e| FlowError::Untrusted(e.to_string()))?;
         let (tx, rx) = mpsc::channel();
         let process = SessionProcess::start_command(&command, move |e| {
             let _ = tx.send(e);

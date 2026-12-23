@@ -181,6 +181,9 @@ pub enum FlowError {
     /// Das Budget ist aufgebraucht, der Agent wurde nicht gestartet (ADR-0049).
     #[error("{0}")]
     Budget(String),
+    /// Das Projekt enthält Teile, die noch niemand freigegeben hat (ADR-0051).
+    #[error("{0}")]
+    Untrusted(String),
     #[error("Der Ablauf wurde angehalten.")]
     Cancelled,
 }

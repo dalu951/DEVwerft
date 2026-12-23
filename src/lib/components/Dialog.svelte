@@ -7,11 +7,13 @@
     open,
     label,
     onClose,
+    wide = false,
     children,
   }: {
     open: boolean;
     label: string;
     onClose: () => void;
+    wide?: boolean;
     children: Snippet;
   } = $props();
 
@@ -62,6 +64,7 @@
   <div class="dialog-backdrop" role="presentation" onclick={onClose}></div>
   <div
     class="dialog-panel card"
+    class:wide
     role="dialog"
     aria-modal="true"
     aria-label={label}
@@ -89,5 +92,8 @@
     max-height: calc(100vh - 48px);
     overflow: auto;
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+  }
+  .dialog-panel.wide {
+    width: min(720px, calc(100vw - 32px));
   }
 </style>

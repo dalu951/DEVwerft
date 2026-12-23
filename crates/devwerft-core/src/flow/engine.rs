@@ -126,7 +126,10 @@ impl<'a> Flow<'a> {
                 // Was nach dem Anhalten scheitert, scheitert am Anhalten.
                 let err = run.cancelled().err().unwrap_or(err);
                 if run.task_started
-                    && !matches!(err, FlowError::Cancelled | FlowError::Budget(_))
+                    && !matches!(
+                        err,
+                        FlowError::Cancelled | FlowError::Budget(_) | FlowError::Untrusted(_)
+                    )
                     && let Some(task) = run.flow.task.as_deref_mut()
                 {
                     task.blocked(&err.to_string());

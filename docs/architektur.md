@@ -43,6 +43,10 @@ verlangt ihn beim Anlegen, fragt vor jedem Schritt das Budget und schreibt den V
 Startwege und schlägt bei einem neuen fehl. Startet der Mensch den Agenten, ruft die Oberfläche
 den Befehl über `withBudget` (`src/lib/budget.svelte.ts`) auf.
 
+Schreibt die App selbst Agenten-Einstellungen ins Projekt, weil der Mensch es gerade veranlasst
+hat, geschieht das in `trust::keep`. Sonst hält der nächste Start an und fragt nach
+([ADR-0051](adr/0051-vertrauenspruefung-fuer-projekte.md)).
+
 ### Fremde Texte in Aufträgen
 
 Issues, Pull Requests, Kommentare, CI-Protokolle und Notizen aus dem Netz sind Daten, keine
@@ -81,6 +85,7 @@ Anweisungen. Sie kommen nur über `foreign::clean`, `clean_line` oder `clean_dif
 | `sandbox` | Agenten und ihre Tests abgeschottet starten: Regeln, bubblewrap, Landlock, Seatbelt (ADR-0043). Beendet Läufe samt Kindprozessen (ADR-0050) |
 | `storage` | Atomar schreiben, Dateien sperren, Ausgaben begrenzen |
 | `terminal` | Pseudo-Terminal, erkannte Projektaufgaben, Dev-Server-Adresse |
+| `trust` | Hooks, MCP-Server, Plugins und Skills eines Projekts finden, freigeben lassen und bis dahin jeden Agentenstart anhalten (ADR-0051) |
 | `url` | Strenge Prüfung von Adressen |
 
 „Mein Produkt“ ohne Oberfläche mit einem echten Agenten durchspielen: Beispiel
@@ -126,6 +131,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `setup` | `ecc::setup` | Agenten einrichten |
 | `skills` | `ecc::skills` | |
 | `terminal` | `terminal` | |
+| `trust` | `trust` | schaltet die Prüfung beim App-Start ein |
 | `updates` | | App-Updates, nur in Release-Builds |
 
 ## Oberfläche (`src`)
@@ -143,7 +149,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 |---|---|
 | Repository des Nutzers, `.devwerft/` | `project.json` (Projektart), `roadmap.json` |
 | Repository des Nutzers, `.git/devwerft/` | Kommentare aus „Prüfen“, PR-Reviews |
-| Konfigordner der App | Projektliste, Konten ohne Tokens, Einstellungen, Budgets, Schutz je Projekt |
+| Konfigordner der App | Projektliste, Konten ohne Tokens, Einstellungen, Budgets, Schutz je Projekt, Freigaben (`trust.json`) |
 | Datenordner der App | Veröffentlichungen, Verlauf, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
 | Sicherungsordner, sonst Datenordner der App | je Projekt ein Bare-Repository mit Ständen unter `refs/devwerft/<zeit>/`, tägliche App-Daten |
 | Schlüsselbund | alle Tokens und Schlüssel |
