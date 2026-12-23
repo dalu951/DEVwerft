@@ -76,6 +76,11 @@ pub(super) fn is_withheld(name: &str, harness: Option<HarnessKind>, cloud: Optio
         || SECRET_PARTS.iter().any(|part| name.contains(part))
 }
 
+/// Dasselbe für Helfer, die kein Agent sind und gar keinen Zugang brauchen.
+pub(crate) fn is_secret(name: &str) -> bool {
+    is_withheld(name, None, None)
+}
+
 /// Cloud, über die Claude Code sein Modell bezieht (Bedrock, Vertex).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Cloud {

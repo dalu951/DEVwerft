@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use super::env::Cloud;
 use super::settings::ExtraFolder;
 use crate::harness::HarnessKind;
+use crate::project::Block;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Access {
@@ -32,6 +33,9 @@ pub struct Policy {
     pub hide: Vec<PathBuf>,
     /// Leer und nur für diesen Lauf beschreibbar. Kann nur bubblewrap.
     pub scratch: Vec<PathBuf>,
+    /// Echte Daten eines Produkts im Projekt (ADR-0069). Verborgen, wo das geht,
+    /// ohne den Rest des Projekts einzuschränken; Landlock kann es nicht.
+    pub veil: Option<PathBuf>,
 }
 
 pub struct PolicyInput<'a> {
@@ -55,7 +59,7 @@ pub struct PolicyInput<'a> {
 }
 
 /// Zugangsdaten im Benutzerordner.
-const SECRETS: [&str; 42] = [
+const SECRETS: [&str; 43] = [
     ".ssh",
     ".gnupg",
     ".aws",
@@ -90,6 +94,8 @@ const SECRETS: [&str; 42] = [
     ".config/chromium",
     ".config/BraveSoftware",
     ".config/dev.devwerft.app",
+    // Kopien der Daten eines Produkts (ADR-0069).
+    ".local/share/dev.devwerft.app/produktdaten",
     // Zugang zum Dienst von OpenCode 2: Er läuft außerhalb der Abschottung.
     ".config/opencode/service.json",
     ".local/state/opencode/service.json",
@@ -350,7 +356,12 @@ impl Policy {
         // Ein Verweis könnte auf fremde Dateien zeigen: nie auflösen.
         protect.retain(|p| p.symlink_metadata().is_ok_and(|m| !m.is_symlink()));
 
+        let data = input.workdir.join(crate::vault::DATA);
+        let real = data.symlink_metadata().is_ok_and(|m| m.is_dir());
+        let veil = (real && Block::of(input.workdir).is_some()).then_some(data);
+
         Policy {
+            veil,
             home: home.to_path_buf(),
             workdir: input.workdir.to_path_buf(),
             grants,

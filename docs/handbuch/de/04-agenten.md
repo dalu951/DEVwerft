@@ -77,7 +77,7 @@ Ganz oben in der Seitenleiste steht **Wartet auf dich**, mit einer Zahl, sobald 
 
 - **Fragen und Freigaben:** Hier steht Arbeit still, bis du etwas tust. Fragen aus einer Sitzung beantwortest du mit „Hier antworten“, zu allem anderen bringt dich „Öffnen“.
 - **Rote CI und geprüfte Pull Requests**, deren Ergebnis du noch nicht gesendet hast.
-- **Fertiges:** Es verschwindet, sobald du es geöffnet hast, oder mit „Erledigt“.
+- **Fertiges**, auch ein lokales Modell, das geladen und geprüft ist. Es verschwindet, sobald du es geöffnet hast, oder mit „Erledigt“.
 
 Passt es gerade nicht, wähle „In einer Stunde“ oder „Morgen früh“. Was du verschoben hast, steht unten in der Liste.
 
