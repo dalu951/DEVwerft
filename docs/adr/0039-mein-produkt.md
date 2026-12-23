@@ -23,8 +23,11 @@
     Abhängigkeiten auf einem eigenen Branch aktualisiert. Schlägt danach etwas fehl, wird die
     Aktualisierung verworfen. Das läuft unabhängig vom Autopiloten, der nicht ungefragt
     eingeschaltet wird.
-  - **Einfache Ansicht:** Wer mit einer Idee beginnt, sieht nur „Mein Produkt“, „Übersicht“
-    und „Einrichtung“. Alle Werkzeuge sind einen Klick entfernt.
+  - **Aussehen (ADR-0041):** Der Startstil wird schon bei der Idee gewählt und gilt in jedem
+    Auftrag. Wer ihn während der Arbeit ändert, behält die Änderung auch dann, wenn der
+    laufende Versuch scheitert.
+  - **Einfache Ansicht:** Wer mit einer Idee beginnt, sieht nur „Mein Produkt“, „Übersicht“,
+    „Design“ und „Einrichtung“. Alle Werkzeuge sind einen Klick entfernt.
 - **Grenzen:**
   - Es wird nichts zu einem Dienst gepusht und nichts veröffentlicht. Das bleibt eine
     bewusste Entscheidung des Menschen.
