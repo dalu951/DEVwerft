@@ -1,0 +1,93 @@
+//! Fremdenblick (ADR-0053): Kommt jemand ohne Anmeldung an die Daten?
+//!
+//! - [`survey`] liest im gesicherten Stand, welche Datenbank das Produkt nutzt,
+//!   was deren Regeln erlauben und welche Adressen ein eigener Server hat.
+//!   Dabei wird nichts abgefragt.
+//! - [`Survey::visit`] sieht nach: als Unbekannter und als frisch angemeldeter
+//!   zweiter Nutzer. Ohne ausdrücklichen Wunsch nur auf diesem Rechner.
+//! - [`Report`] sagt, was offen ist und was sich nicht klären ließ. Beides
+//!   verlangt vor dem Veröffentlichen eine Bestätigung.
+
+mod rules;
+mod survey;
+mod visit;
+
+use serde::Serialize;
+
+pub(crate) use survey::master_key;
+pub use survey::{Survey, survey};
+pub use visit::{Answer, Ask, Guest, Visitor, WebVisitor};
+
+/// Wer an die Daten herankommt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Audience {
+    Everyone,
+    /// Jeder, der sich ein Konto anlegt.
+    Members,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Place {
+    /// Tabelle oder Sicht einer Datenbank.
+    Table,
+    /// Hochgeladene Dateien.
+    Uploads,
+    /// Adresse des eigenen Servers.
+    Address,
+    /// Eine Datei, die mit der Seite online geht.
+    File,
+}
+
+/// Etwas, an das Fremde herankommen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Exposure {
+    pub place: Place,
+    pub name: String,
+    pub audience: Audience,
+    /// Fremde können Einträge auch ändern oder löschen.
+    pub change: bool,
+    /// Beim Nachsehen kamen wirklich Einträge zurück.
+    pub seen: bool,
+    /// Namen der Felder, die zu sehen waren. Inhalte werden nie behalten.
+    pub fields: Vec<String>,
+}
+
+/// Was sich nicht klären ließ.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(tag = "doubt", rename_all = "kebab-case")]
+pub enum Doubt {
+    /// Das Produkt nutzt eine Datenbank, deren Regeln nicht im Projekt stehen.
+    Rules,
+    /// Für diese Tabelle steht im Projekt keine Regel.
+    Table { name: String },
+    /// Einen Dienst dieser Art kann DEVwerft noch nicht prüfen.
+    Service { name: String },
+    /// Der eigene Server lief nicht oder antwortete nicht.
+    Server,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Report {
+    pub exposures: Vec<Exposure>,
+    pub doubts: Vec<Doubt>,
+    /// Das Produkt speichert Daten außerhalb des Browsers.
+    pub shared: bool,
+    /// So viele Tabellen und Adressen wurden angesehen.
+    pub checked: usize,
+    /// Server einer Datenbank im Netz, bei der noch niemand nachgesehen hat.
+    pub remote: Option<String>,
+    /// Es wurde wirklich abgefragt, nicht nur gelesen.
+    pub visited: bool,
+    /// Ein zweites Konto ließ sich nicht anlegen. Ob Angemeldete fremde
+    /// Einträge sehen, ist nur aus den Regeln bekannt.
+    pub no_second_user: bool,
+}
+
+impl Report {
+    /// Darf es ohne Rückfrage online gehen?
+    pub fn clear(&self) -> bool {
+        self.exposures.is_empty() && self.doubts.is_empty()
+    }
+}

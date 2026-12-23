@@ -11,10 +11,14 @@
   import {
     address,
     addressOpen,
+    doubtText,
+    exposureText,
     progressText,
     publishApi,
     releaseLabel,
+    repairWish,
     sizeText,
+    strangerClear,
     type Obstacle,
     type PublishState,
     type Reach,
@@ -40,6 +44,10 @@
   let toFolder = $state(false);
   let replace = $state(false);
   let noted = $state(false);
+  let acceptOpen = $state(false);
+  let repairing = $state(false);
+  let looking = $state(false);
+  let lookError = $state<string | null>(null);
   let obstacle = $state<Obstacle | null>(null);
   let done = $state<Reach | null>(null);
   let folder = $state<string | null>(null);
@@ -49,6 +57,7 @@
   let error = $state<string | null>(null);
 
   const working = $derived(busy || !!view?.progress);
+  const blocked = $derived(!!review && !strangerClear(review.stranger) && !acceptOpen);
 
   async function load() {
     try {
@@ -74,6 +83,9 @@
     folder = null;
     noted = false;
     replace = false;
+    acceptOpen = false;
+    repairing = false;
+    lookError = null;
   }
 
   async function act(work: () => Promise<void>) {
@@ -116,7 +128,7 @@
   async function go() {
     const id = review?.id;
     review = null;
-    if (id !== undefined) await act(async () => void (done = await publishApi.go(path, id, replace)));
+    if (id !== undefined) await act(async () => void (done = await publishApi.go(path, id, replace, acceptOpen)));
   }
 
   async function saveFolder() {
@@ -124,7 +136,7 @@
     const into = await open({ directory: true });
     if (id === undefined || typeof into !== "string") return;
     await act(async () => {
-      folder = await publishApi.export(path, id, into);
+      folder = await publishApi.export(path, id, into, acceptOpen);
       dismiss();
     });
   }
@@ -136,6 +148,22 @@
 
   async function wish(text: string) {
     if (await onWish(text)) noted = true;
+  }
+
+  /** Fragt die eigene Datenbank im Netz, wie es ein Fremder könnte. */
+  async function look() {
+    if (!review) return;
+    looking = true;
+    lookError = null;
+    try {
+      const next = await publishApi.look(path, review.id);
+      if (review) review = next;
+      acceptOpen = false;
+    } catch (err) {
+      lookError = String(err);
+    } finally {
+      looking = false;
+    }
   }
 
   async function takeOffline() {
@@ -255,6 +283,30 @@
         <dd>{t("publish.review.files", { count: review.files, size: sizeText(review.bytes, i18n.locale) })}</dd>
       </dl>
       <p>✓ {t("publish.review.built")}</p>
+      {#if !strangerClear(review.stranger)}
+        <div class="notice warn">
+          <p><strong>{t(review.stranger.exposures.length ? "publish.stranger.open" : "publish.stranger.unsure")}</strong></p>
+          <ul>
+            {#each review.stranger.exposures.slice(0, SHOWN) as e (e.place + e.name)}<li>{exposureText(e)}</li>{/each}
+            {#if review.stranger.exposures.length > SHOWN}<li>{t("publish.review.more", { count: review.stranger.exposures.length - SHOWN })}</li>{/if}
+            {#each review.stranger.doubts.slice(0, SHOWN) as d (JSON.stringify(d))}<li>{doubtText(d)}</li>{/each}
+            {#if review.stranger.doubts.length > SHOWN}<li>{t("publish.review.more", { count: review.stranger.doubts.length - SHOWN })}</li>{/if}
+          </ul>
+          {#if repairing}<p>{t("publish.review.noted")}</p>
+          {:else}<button class="ui-btn" onclick={async () => (repairing = await onWish(repairWish(review!.stranger)))}>{t("publish.stranger.repair")}</button>{/if}
+          <label class="check"><input type="checkbox" bind:checked={acceptOpen} /> {t("publish.stranger.accept")}</label>
+        </div>
+      {:else if review.stranger.shared}
+        <p>✓ {t(review.stranger.visited && !review.stranger.remote ? "publish.stranger.safeVisited" : "publish.stranger.safeRead")}</p>
+      {/if}
+      {#if review.stranger.no_second_user}<p class="ui-muted small">{t("publish.stranger.noSecond")}</p>{/if}
+      {#if review.stranger.remote}
+        <div class="look">
+          <p class="ui-muted small">{t("publish.stranger.lookHint", { host: review.stranger.remote })}</p>
+          <button class="ui-btn" onclick={look} disabled={looking}>{t(looking ? "publish.checking" : "publish.stranger.look")}</button>
+          {#if lookError}<p class="small" role="alert">{lookError}</p>{/if}
+        </div>
+      {/if}
       {#if review.needs_server}<div class="notice warn">{t("publish.review.server")}</div>{/if}
       {#if review.no_legal}
         <div class="notice warn">
@@ -279,9 +331,9 @@
       {/if}
       <div class="actions">
         {#if toFolder}
-          <button class="ui-btn primary" onclick={saveFolder} disabled={busy}>{t("publish.review.export")}</button>
+          <button class="ui-btn primary" onclick={saveFolder} disabled={busy || looking || blocked}>{t("publish.review.export")}</button>
         {:else}
-          <button class="ui-btn primary" onclick={go} disabled={busy || (review.conflicts.length > 0 && !replace)}>{t("publish.review.go")}</button>
+          <button class="ui-btn primary" onclick={go} disabled={busy || looking || blocked || (review.conflicts.length > 0 && !replace)}>{t("publish.review.go")}</button>
         {/if}
         <button class="ui-btn" onclick={dismiss}>{t(toFolder ? "publish.cancel" : "publish.review.cancel")}</button>
       </div>
@@ -322,6 +374,7 @@
   .versions { list-style: none; margin: 0 0 10px; padding: 0; }
   .versions li { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
   .check { display: flex; gap: 8px; align-items: center; font-weight: 500; }
+  .look { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 12px; }
   dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 14px 0; }
   dt { color: var(--text-muted); }
   dd { margin: 0; overflow-wrap: anywhere; }

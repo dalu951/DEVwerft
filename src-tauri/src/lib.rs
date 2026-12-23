@@ -350,6 +350,7 @@ pub fn run() {
             publish::publish_choose_netlify,
             publish::publish_connect_webspace,
             publish::publish_prepare,
+            publish::publish_look,
             publish::publish_cancel,
             publish::publish_discard,
             publish::publish_go,

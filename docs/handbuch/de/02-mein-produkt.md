@@ -46,12 +46,21 @@ Das passiert nur selten. Oben steht dann „Ich brauche dich kurz“ und darunte
 Mit „Veröffentlichen“ bekommt dein Produkt eine Adresse im Internet, die du weitergeben kannst.
 
 1. Wähle, wo es stehen soll: in deinem eigenen Konto bei Netlify, auf deinem Webspace (er muss SFTP können) oder als Ordner zum Selbst-Hochladen.
-2. DEVwerft baut die Seite auf deinem Rechner und prüft sie auf Passwörter.
+2. DEVwerft baut die Seite auf deinem Rechner und prüft sie auf Passwörter und offene Daten.
 3. Du siehst die Adresse und mögliche Hinweise, zum Beispiel ein fehlendes Impressum. Erst „Jetzt online stellen“ überträgt etwas.
 
 - **Neue Fassung:** Hat sich dein Produkt verändert, erscheint „Neue Fassung veröffentlichen“. Von selbst geht nie etwas online.
 - **Frühere Fassung:** Unter „Frühere Fassungen und Einstellungen“ holst du sie mit „Wieder online stellen“ zurück. Dort nimmst du die Seite auch offline.
 - **Grenze:** Online geht nur, was vollständig im Browser läuft. Braucht dein Produkt einen eigenen Server, sagt DEVwerft dir das.
+
+### Kommen Fremde an deine Daten?
+
+Speichert dein Produkt Daten außerhalb des Browsers, sieht DEVwerft vor dem Veröffentlichen nach, was ein Unbekannter und was ein zweiter Nutzer zu sehen bekommt.
+
+- **Etwas ist offen oder unklar:** Du liest, worum es geht. „Reparieren lassen“ gibt es als Wunsch an deinen Agenten. Online geht es nur, wenn du „Ich weiß das und möchte es trotzdem so.“ ankreuzt.
+- **Datenbank im Netz:** DEVwerft liest zuerst nur die Regeln in deinem Projekt. Mit „Das ist meine, sieh nach“ fragt es die Datenbank selbst, nur lesend.
+- **Eigener Server:** Öffne dein Produkt vorher mit „Ansehen“, damit DEVwerft nachsehen kann. Dafür legt es dort und in einer Datenbank auf deinem Rechner ein Testkonto an, dessen Name mit `fremdenblick` beginnt.
+- **Grenze:** Geprüft werden Supabase, dein eigener Server und Dateien der Seite. Bei anderen Diensten, etwa PocketBase, sagt DEVwerft, dass es nicht nachsehen kann. Eine Garantie ist die Prüfung nicht.
 
 ## Gut zu wissen
 
