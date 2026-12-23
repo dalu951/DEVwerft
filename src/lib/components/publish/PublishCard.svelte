@@ -17,6 +17,7 @@
     publishApi,
     releaseLabel,
     repairWish,
+    SERVER_COMMAND,
     sizeText,
     strangerClear,
     type Obstacle,
@@ -107,14 +108,17 @@
     toFolder = asFolder;
     await act(async () => {
       const out = await publishApi.prepare(path, commit);
-      if (out.result === "ready") review = out.review;
-      else obstacle = out.obstacle;
+      if (out.result === "ready") {
+        review = out.review;
+        toFolder = asFolder || review.server;
+      } else obstacle = out.obstacle;
     });
   }
 
   function start() {
     reset();
-    if (view?.target) prepare();
+    if (view?.server) prepare(null, true);
+    else if (view?.target) prepare();
     else choosing = true;
   }
 
@@ -196,13 +200,21 @@
         <button class="ui-btn" class:primary={!view.newer} onclick={() => act(() => publishApi.open(path))}>{t("publish.visit")}</button>
       </div>
       <p class="ui-muted">{view.newer ? t("publish.newer", { time: ago(view.releases[0].at) }) : t("publish.current")}</p>
-    {:else if !choosing}
-      <p class="ui-muted">{t(view.releases.length ? "publish.wasOnline" : "publish.intro")}</p>
+    {:else if !choosing && obstacle?.reason !== "needs-login"}
+      <p class="ui-muted">{t(view.releases.length ? "publish.wasOnline" : view.server ? "publish.server.intro" : "publish.intro")}</p>
     {/if}
 
     {#if error}<div class="notice error" role="alert">{error}</div>{/if}
     {#if done}<div class="notice {done === 'fine' ? 'good' : 'warn'}" role="status">{t(`publish.done.${done}`)}</div>{/if}
-    {#if folder}<div class="notice good" role="status">{t("publish.done.folder", { path: folder })}</div>{/if}
+    {#if folder}
+      <div class="notice good" role="status">
+        <p>{t("publish.done.folder", { path: folder })}</p>
+        {#if view.server}
+          <p>{t("publish.done.server")}</p>
+          <code class="command">{SERVER_COMMAND}</code>
+        {/if}
+      </div>
+    {/if}
     {#if obstacle}
       <div class="notice warn" role="alert">
         <p>{t(`publish.blocked.${obstacle.reason}`)}</p>
@@ -210,9 +222,10 @@
           <ul>{#each obstacle.files as file (file)}<li><code>{file}</code></li>{/each}</ul>
         {:else if obstacle.reason === "build"}
           <details><summary>{t("publish.why")}</summary><pre>{obstacle.output}</pre></details>
-        {:else if obstacle.reason === "needs-server"}
+        {:else if obstacle.reason === "needs-server" || obstacle.reason === "needs-login"}
+          {@const login = obstacle.reason === "needs-login"}
           {#if noted}<p>{t("publish.blocked.rebuildNoted")}</p>
-          {:else}<button class="ui-btn" onclick={() => wish(t("publish.wish.server"))}>{t("publish.blocked.rebuild")}</button>{/if}
+          {:else}<button class="ui-btn" onclick={() => wish(t(login ? "publish.wish.login" : "publish.wish.server"))}>{t(login ? "publish.blocked.login" : "publish.blocked.rebuild")}</button>{/if}
         {/if}
       </div>
     {/if}
@@ -230,7 +243,7 @@
     {:else if !view.online || view.newer}
       <div class="actions">
         <button class="ui-btn primary" onclick={start} disabled={working}>
-          {t(view.online ? "publish.update" : view.releases.length ? "publish.again" : "publish.start")}
+          {t(view.server ? "publish.server.start" : view.online ? "publish.update" : view.releases.length ? "publish.again" : "publish.start")}
         </button>
         <span class="ui-muted small">{t("publish.promise")}</span>
       </div>
@@ -307,6 +320,7 @@
           {#if lookError}<p class="small" role="alert">{lookError}</p>{/if}
         </div>
       {/if}
+      {#if review.server}<p>{t("publish.review.ownServer")}</p>{/if}
       {#if review.needs_server}<div class="notice warn">{t("publish.review.server")}</div>{/if}
       {#if review.no_legal}
         <div class="notice warn">
@@ -371,6 +385,7 @@
   .notice details { width: 100%; }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-height: 220px; overflow: auto; margin: 8px 0 0; }
   summary { cursor: pointer; font-weight: 500; }
+  .command { user-select: text; }
   .versions { list-style: none; margin: 0 0 10px; padding: 0; }
   .versions li { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
   .check { display: flex; gap: 8px; align-items: center; font-weight: 500; }

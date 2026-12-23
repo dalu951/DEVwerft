@@ -5,17 +5,21 @@
 //!   Dabei wird nichts abgefragt.
 //! - [`Survey::visit`] sieht nach: als Unbekannter und als frisch angemeldeter
 //!   zweiter Nutzer. Ohne ausdrücklichen Wunsch nur auf diesem Rechner.
+//! - [`trial`] startet Produkte aus einem Baustein selbst und probiert sie mit zwei
+//!   Testkonten in einer Wegwerf-Datenbank aus (ADR-0064).
 //! - [`Report`] sagt, was offen ist und was sich nicht klären ließ. Beides
 //!   verlangt vor dem Veröffentlichen eine Bestätigung.
 
 mod rules;
 mod survey;
+mod trial;
 mod visit;
 
 use serde::Serialize;
 
 pub(crate) use survey::master_key;
 pub use survey::{Survey, survey};
+pub use trial::trial;
 pub use visit::{Answer, Ask, Guest, Visitor, WebVisitor};
 
 /// Wer an die Daten herankommt.
@@ -64,6 +68,8 @@ pub enum Doubt {
     Table { name: String },
     /// Einen Dienst dieser Art kann DEVwerft noch nicht prüfen.
     Service { name: String },
+    /// Beim Ausprobieren führte keine Adresse zu Einträgen dieser Tabelle.
+    Untried { name: String },
     /// Der eigene Server lief nicht oder antwortete nicht.
     Server,
 }
@@ -83,11 +89,28 @@ pub struct Report {
     /// Ein zweites Konto ließ sich nicht anlegen. Ob Angemeldete fremde
     /// Einträge sehen, ist nur aus den Regeln bekannt.
     pub no_second_user: bool,
+    /// Das Produkt antwortet nur an diesem Rechner und lehnt alles andere ab.
+    pub only_here: bool,
 }
 
 impl Report {
     /// Darf es ohne Rückfrage online gehen?
     pub fn clear(&self) -> bool {
         self.exposures.is_empty() && self.doubts.is_empty()
+    }
+
+    /// Ergänzt einen Besuch in der Datenbank im Netz um das, was beim
+    /// Ausprobieren des eigenen Servers schon herauskam.
+    pub fn with_trial(mut self, tried: &Report) -> Self {
+        let server = |d: &Doubt| matches!(d, Doubt::Server | Doubt::Untried { .. });
+        self.doubts.retain(|d| !server(d));
+        self.doubts
+            .extend(tried.doubts.iter().filter(|d| server(d)).cloned());
+        self.exposures.retain(|e| e.place != Place::Address);
+        let addresses = tried.exposures.iter().filter(|e| e.place == Place::Address);
+        self.exposures.extend(addresses.cloned());
+        self.no_second_user = tried.no_second_user;
+        self.only_here = tried.only_here;
+        self
     }
 }

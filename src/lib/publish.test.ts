@@ -28,6 +28,7 @@ const state = (over: Partial<PublishState> = {}): PublishState => ({
   newer: false,
   netlify_account: null,
   suggested_name: "rezepte",
+  server: false,
   progress: null,
   review: null,
   ...over,
@@ -107,6 +108,7 @@ describe("Fremdenblick", () => {
     remote: null,
     visited: false,
     no_second_user: false,
+    only_here: false,
     ...over,
   });
 
@@ -133,6 +135,7 @@ describe("Fremdenblick", () => {
   it("gibt dem Agenten Funde und Zweifel mit, aber nicht den schlafenden Server", () => {
     const service = { doubt: "service", name: "PocketBase" } as const;
     const wish = repairWish(report({ exposures: [notes], doubts: [service, { doubt: "server" }] }));
+    expect(doubtText({ doubt: "untried", name: "lists" })).toContain("lists");
     expect(wish).toContain(exposureText(notes));
     expect(wish).toContain(doubtText(service));
     expect(wish).not.toContain(doubtText({ doubt: "server" }));
