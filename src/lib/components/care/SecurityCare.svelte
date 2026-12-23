@@ -316,22 +316,6 @@
   <div class="notice error" style="margin-top: 12px">{t("security.dbError", { error: report.database_error })}</div>
 {/if}
 
-{#if report && report.unchecked.length}
-  <h2>{t("security.uncheckedTitle")}</h2>
-  <table class="sec open">
-    <thead><tr><th>{t("security.colFile")}</th><th>{t("security.colReason")}</th></tr></thead>
-    <tbody>
-      {#each report.unchecked as u (u.file + u.reason)}
-        <tr>
-          <td class="mono path">{u.file}</td>
-          <td>{uncheckedText(u)}</td>
-        </tr>
-      {/each}
-    </tbody>
-  </table>
-  <p class="muted small">{t("security.uncheckedHint")}</p>
-{/if}
-
 {#if report && report.vulnerabilities.length}
   <h2>{t("security.vulnTitle")}</h2>
   <table class="sec vuln">
@@ -367,6 +351,22 @@
   <p class="muted small">
     {t("security.secretsHint", { marker: "devwerft:ignore" })}
   </p>
+{/if}
+
+{#if report && report.unchecked.length}
+  <h2>{t("security.uncheckedTitle")}</h2>
+  <table class="sec open">
+    <thead><tr><th>{t("security.colFile")}</th><th>{t("security.colReason")}</th></tr></thead>
+    <tbody>
+      {#each report.unchecked as u (u.file + u.reason)}
+        <tr>
+          <td class="mono path">{u.file}</td>
+          <td>{uncheckedText(u)}</td>
+        </tr>
+      {/each}
+    </tbody>
+  </table>
+  <p class="muted small">{t("security.uncheckedHint")}</p>
 {/if}
 
 {#if preview}
