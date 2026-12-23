@@ -16,6 +16,7 @@ use tempfile::NamedTempFile;
 use super::answer::{Answer, AnswerError, control_response};
 use super::command::{HarnessCommand, HarnessKind, without_codex_sandbox};
 use super::opencode;
+use super::shim;
 use super::stream::{OpenRequest, SessionEvent, StreamFormat, StreamParser};
 use crate::models::HarnessEnv;
 use crate::sandbox::{self, GRACE, Job, Tree};
@@ -90,15 +91,17 @@ impl SessionProcess {
     where
         F: FnMut(SessionEvent) + Send + 'static,
     {
+        let program = shim::resolve(program);
         let job = Job {
-            program: &resolve_program(program),
-            args,
+            program: &program.name,
+            args: &program.args(args.iter().cloned()),
             workdir,
             harness: None,
             read_only: false,
             reads: &[],
         };
         Self::spawn(&job, env, StreamFormat::Claude, None, on_event)
+            .map_err(|err| shim::explain(err, &program))
     }
 
     /// Startet einen mit [`crate::harness::build_command_with`] gebauten
@@ -110,7 +113,7 @@ impl SessionProcess {
         // Vor allem anderen: Schon das Abfragen der Einstellungen lädt bei
         // OpenCode die Plugins des Projekts (ADR-0051).
         crate::trust::check(&command.workdir).map_err(std::io::Error::other)?;
-        let program = resolve_program(command.program);
+        let program = shim::resolve(command.program);
         let mut policies = None;
         let (args, env) = match command.harness {
             HarnessKind::OpenCode => {
@@ -131,8 +134,8 @@ impl SessionProcess {
             .filter_map(|file| file.path().canonicalize().ok())
             .collect();
         let job = Job {
-            program: &program,
-            args: &args,
+            program: &program.name,
+            args: &program.args(args),
             workdir: &command.workdir,
             harness: Some(command.harness),
             read_only: command.read_only,
@@ -149,6 +152,7 @@ impl SessionProcess {
                 on_event(event);
             },
         )
+        .map_err(|err| shim::explain(err, &program))
     }
 
     fn spawn<F>(
@@ -378,21 +382,6 @@ impl StopHandle {
     pub fn stop(&self) {
         self.control.stop.store(true, Ordering::Relaxed);
     }
-}
-
-/// npm legt CLIs unter Windows als `.cmd` an, die `Command` ohne Endung nicht
-/// findet. Native Installationen (`.exe`) werden direkt gefunden.
-fn resolve_program(program: &str) -> String {
-    if cfg!(windows) && !on_path(&format!("{program}.exe")) {
-        format!("{program}.cmd")
-    } else {
-        program.to_string()
-    }
-}
-
-fn on_path(file: &str) -> bool {
-    std::env::var_os("PATH")
-        .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(file).is_file()))
 }
 
 /// Liest genau eine Zeile bis `\n` oder EOF, speichert aber höchstens

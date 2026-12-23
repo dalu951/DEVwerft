@@ -121,4 +121,49 @@ fn agenten_aus_npm_werden_gefunden_und_bekommen_den_auftrag_unveraendert() {
         assert!(!dir.join("pwned.txt").exists(), "{}", kind.label());
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+
+    #[cfg(windows)]
+    own_scripts_never_reach_the_shell(base.path(), &with);
+}
+
+/// Was DEVwerft in einer `.cmd`-Datei nicht erkennt, läuft weiter über
+/// `cmd.exe`. Dort bleibt der Schutz von Rust: mehrere Zeilen lehnt er ab,
+/// eine Zeile zitiert er so, dass kein Befehl daraus wird.
+#[cfg(windows)]
+fn own_scripts_never_reach_the_shell(base: &Path, with: &dyn Fn(&Path) -> std::ffi::OsString) {
+    let bin = base.join("eigene");
+    fs::create_dir(&bin).unwrap();
+    fs::write(
+        bin.join("claude.cmd"),
+        "@echo off\r\necho x> lief.txt\r\necho %*> nul\r\n",
+    )
+    .unwrap();
+    // SAFETY: wie oben.
+    unsafe { std::env::set_var("PATH", with(&bin)) };
+    let dir = base.join("projekt");
+    fs::create_dir(&dir).unwrap();
+
+    let err = run(&command(HarnessKind::Claude, &dir, TASK)).unwrap_err();
+    assert!(err.to_string().contains("eigenes Startskript"), "{err}");
+    assert!(!dir.join("lief.txt").exists());
+
+    for line in TASK.lines().filter(|line| !line.trim().is_empty()) {
+        let mut command = command(HarnessKind::Claude, &dir, line);
+        command.args = vec![line.into()];
+        run(&command).unwrap();
+        assert!(fs::remove_file(dir.join("lief.txt")).is_ok(), "{line}");
+        assert!(!dir.join("pwned.txt").exists(), "{line}");
+    }
+
+    let own = build_command(&SessionRequest {
+        harness: HarnessKind::Codex,
+        workdir: dir.clone(),
+        task: "x".repeat(40_000),
+        autonomy: Autonomy::ReadOnly,
+        resume: None,
+        ask: false,
+    })
+    .unwrap();
+    let err = run(&own).unwrap_err();
+    assert!(err.to_string().contains("zu lang für Windows"), "{err}");
 }
