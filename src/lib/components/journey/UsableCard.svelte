@@ -16,7 +16,8 @@
 
 <section class="ui-card" aria-labelledby="usable-title">
   <h2 id="usable-title">{t("usable.title")}</h2>
-  <p>{usability ? usableSummary(usability) : t("usable.never")}{#if groups.length && ready}{" "}{t("usable.left")}{/if}</p>
+  <p>{usability ? usableSummary(usability) : t("usable.never")}</p>
+  {#if groups.length && ready}<p>{t("usable.left")}</p>{/if}
 
   {#if usability}
     {#if groups.length}
