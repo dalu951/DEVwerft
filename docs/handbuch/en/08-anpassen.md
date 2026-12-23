@@ -6,6 +6,8 @@ DEVwerft works without these settings. Here you get more out of it.
 
 **Setup** shows which agents are ready. You also set the language, light or dark appearance, the default agent and the folder for new projects.
 
+Each version is marked “tested” or “untested”. DEVwerft regularly tests how it works together with the agents. But agents are released so often that your version may already be newer than the last test. So “untested” is not an error, and the agent starts as always. If something doesn't work, first look for a DEVwerft update. Tests run on Linux.
+
 ## Skills
 
 **Skills** are abilities an agent uses while working, for example for a programming language or for security. Search, read the description and install with one click, for all projects or only the current one.

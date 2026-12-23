@@ -6,6 +6,8 @@ DEVwerft funktioniert ohne diese Einstellungen. Hier holst du mehr heraus.
 
 Unter **Einrichtung** siehst du, welche Agenten bereit sind. Außerdem stellst du Sprache, helles oder dunkles Erscheinungsbild, den Standard-Agenten und den Ordner für neue Projekte ein.
 
+Neben jeder Version steht „geprüft“ oder „ungeprüft“. DEVwerft testet seine Zusammenarbeit mit den Agenten regelmäßig. Agenten erscheinen aber so oft neu, dass deine Version schon neuer sein kann als die letzte Prüfung. Steht dort „ungeprüft“, ist das deshalb kein Fehler, und der Agent startet wie immer. Klappt etwas nicht, sieh zuerst nach einem Update von DEVwerft. Geprüft wird unter Linux.
+
 ## Skills
 
 **Skills** sind Fähigkeiten, die ein Agent bei der Arbeit nutzt, etwa für eine Programmiersprache oder für Sicherheit. Suche, lies die Beschreibung und installiere mit einem Klick, für alle Projekte oder nur für das aktuelle.
