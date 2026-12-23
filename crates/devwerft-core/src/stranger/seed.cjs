@@ -27,7 +27,7 @@ db.exec("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON");
 
 const tables = new Map();
 for (const { name, type } of db.prepare("PRAGMA main.table_list").all()) {
-  if (type !== "table" || name.startsWith("sqlite_") || name === "_migrations") continue;
+  if (type !== "table" || name.startsWith("sqlite_") || ["_migrations", "_faults"].includes(name)) continue;
   tables.set(name, {
     columns: db.prepare(`PRAGMA table_xinfo(${quote(name)})`).all().filter((c) => c.hidden === 0),
     links: db.prepare(`PRAGMA foreign_key_list(${quote(name)})`).all(),

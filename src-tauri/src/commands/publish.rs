@@ -219,6 +219,14 @@ fn store(app: &AppHandle) -> Result<PublishStore, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Adresse und Titel der Seite, die gerade online ist.
+pub fn online(app: &AppHandle, project: &Path) -> Result<Option<(String, Option<String>)>, String> {
+    let entry = store(app)?.get(project).map_err(text)?;
+    Ok(entry
+        .filter(|e| e.online)
+        .and_then(|e| Some((e.url?, e.title))))
+}
+
 fn text(err: impl std::fmt::Display) -> String {
     err.to_string()
 }
@@ -542,7 +550,9 @@ pub async fn publish_go(
             .map_err(text)
         })?;
         entry.released(now(), &site.commit);
+        entry.title = site.title();
         store.put(&entry).map_err(text)?;
+        super::uptime::restart(&app, &project);
         app.state::<Publishing>().discard(&project);
         let url = entry.url.unwrap_or_default();
         Ok::<_, String>(reach(&UreqClient::default(), &url, &site))
@@ -565,6 +575,9 @@ pub async fn publish_export(
             .confirmed(&project, id, accept_open)?;
         let name = view(&app, &project)?.suggested_name;
         let made = export(&site, &folder, &format!("{name}-online")).map_err(text)?;
+        if site.server {
+            super::uptime::label(&project, &made, &site.commit);
+        }
         let _ = app.opener().open_path(made.to_string_lossy(), None::<&str>);
         Ok::<_, String>(made)
     })
@@ -583,6 +596,7 @@ pub async fn publish_offline(app: AppHandle, project: PathBuf) -> Result<Publish
             })?;
             store.put(&entry).map_err(text)?;
         }
+        super::uptime::restart(&app, &project);
         view(&app, &project)
     })
     .await
@@ -624,7 +638,7 @@ pub fn publish_netlify_help(app: AppHandle) -> Result<(), String> {
 }
 
 impl Publishing {
-    fn busy_with(&self, project: &Path) -> bool {
+    pub fn busy_with(&self, project: &Path) -> bool {
         lock(&self.jobs).contains_key(project)
     }
 }

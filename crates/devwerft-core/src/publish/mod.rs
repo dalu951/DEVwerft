@@ -12,6 +12,7 @@ mod netlify;
 mod prepare;
 mod webspace;
 
+pub(crate) use host::title;
 pub use host::{Host, PublishError, Reach, reach};
 pub use model::{Publication, PublishStore, Release, Target, WebspaceTarget};
 pub use netlify::Netlify;
