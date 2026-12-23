@@ -77,6 +77,24 @@ fn neues_profil_braucht_schluessel_bearbeiten_nicht() {
 }
 
 #[test]
+fn modell_im_eigenen_netz_geht_ohne_schluessel() {
+    let dir = tempfile::tempdir().unwrap();
+    let secrets = MemorySecrets::default();
+    let store = ModelStore::new(&dir.path().join("m.json"), &secrets);
+    let mut local = form("Ollama", ApiKind::OpenAi);
+    local.base_url = "http://192.168.1.20:11434/v1".into();
+
+    let saved = store.save_profile(&local, None).unwrap();
+    assert_eq!(store.key(&saved).unwrap(), "lokal");
+
+    // Ein später gesetzter Schlüssel bleibt beim Bearbeiten erhalten.
+    local.id = Some(saved.id);
+    store.save_profile(&local, Some("echt")).unwrap();
+    let edited = store.save_profile(&local, None).unwrap();
+    assert_eq!(store.key(&edited).unwrap(), "echt");
+}
+
+#[test]
 fn harness_nutzt_zugeordnetes_profil() {
     let dir = tempfile::tempdir().unwrap();
     let secrets = MemorySecrets::default();

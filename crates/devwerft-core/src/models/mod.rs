@@ -12,5 +12,5 @@ mod store;
 pub use env::{HarnessEnv, MODEL_KEY_VAR, accepted_apis, harness_env};
 pub use error::ModelError;
 pub use probe::{ProbeResult, Usage, probe, usage};
-pub use profile::{ApiKind, ModelProfile, NewProfile, normalize_base_url};
+pub use profile::{ApiKind, ModelProfile, NewProfile, keyless, normalize_base_url};
 pub use store::{ModelSettings, ModelStore};
