@@ -1,0 +1,97 @@
+//! Texte der Mitteilungen auf dem Rechner. Sie enthalten den Projektnamen, aber
+//! keine Texte von Dritten (Titel von Pull Requests, Namen von Prüfungen).
+
+use super::{Item, Reason};
+
+/// Mehr einzelne Mitteilungen auf einmal wären nur Lärm.
+const SINGLE: usize = 3;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Notice {
+    pub title: String,
+    pub body: String,
+}
+
+/// Eine Mitteilung je Eintrag, bei vielen auf einmal eine gemeinsame.
+pub fn notices(items: &[Item], language: &str) -> Vec<Notice> {
+    let english = language == "en";
+    if items.len() > SINGLE {
+        return vec![Notice {
+            title: "DEVwerft".into(),
+            body: if english {
+                format!("{} things are waiting for you.", items.len())
+            } else {
+                format!("{} Dinge warten auf dich.", items.len())
+            },
+        }];
+    }
+    items
+        .iter()
+        .map(|item| {
+            let (de, en) = sentence(item.reason);
+            Notice {
+                title: if item.project_name.is_empty() {
+                    "DEVwerft".into()
+                } else {
+                    item.project_name.clone()
+                },
+                body: if english { en } else { de }.into(),
+            }
+        })
+        .collect()
+}
+
+fn sentence(reason: Reason) -> (&'static str, &'static str) {
+    match reason {
+        Reason::AgentAsks => (
+            "Der Agent hat eine Frage und wartet auf deine Antwort.",
+            "The agent has a question and is waiting for your answer.",
+        ),
+        Reason::AgentWantsPermission => (
+            "Der Agent braucht deine Freigabe, um weiterzuarbeiten.",
+            "The agent needs your permission to carry on.",
+        ),
+        Reason::Confirm => (
+            "Schau dir an, was entstehen soll. Danach geht es von selbst weiter.",
+            "See what is going to be built. After that it carries on by itself.",
+        ),
+        Reason::Stuck => (
+            "Ein Schritt klappt so nicht. Du entscheidest, wie es weitergeht.",
+            "One step does not work this way. You decide how to go on.",
+        ),
+        Reason::Agent => (
+            "Der Agent muss neu angemeldet oder eingerichtet werden.",
+            "The agent needs to be signed in or set up again.",
+        ),
+        Reason::Secrets => (
+            "In deinen Dateien stehen Zugangsdaten.",
+            "Your files contain credentials.",
+        ),
+        Reason::Problem => ("Es gibt ein Problem.", "There is a problem."),
+        Reason::Budget => (
+            "Dein Budget ist aufgebraucht, Agenten warten.",
+            "Your budget is used up, agents are waiting.",
+        ),
+        Reason::Trust => (
+            "Im Projekt gibt es Neues, das du dir erst ansehen solltest.",
+            "There is something new in the project you should look at first.",
+        ),
+        Reason::CiRed => ("Die CI ist rot.", "The CI is red."),
+        Reason::ReviewReady => (
+            "Ein Pull Request ist geprüft. Das Ergebnis wartet auf dich.",
+            "A pull request has been reviewed. The result is waiting for you.",
+        ),
+        Reason::Finished => (
+            "Der Agent ist fertig. Du kannst es dir ansehen.",
+            "The agent is done. You can take a look.",
+        ),
+        Reason::Failed => (
+            "Der Agent hat es nicht geschafft.",
+            "The agent did not manage it.",
+        ),
+        Reason::ProductReady => (
+            "Gebaut und getestet. Du kannst es dir jetzt ansehen.",
+            "Built and tested. You can take a look now.",
+        ),
+    }
+}

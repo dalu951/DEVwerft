@@ -21,6 +21,17 @@ Der Code gilt fünf Minuten und nur für ein Gerät. Ohne Kamera kopierst du den
 
 Dein Rechner muss dafür eingeschaltet sein und DEVwerft muss laufen.
 
+## Bescheid bekommen, wenn etwas wartet
+
+Dafür brauchst du die Begleiter-App nicht, sondern die kostenlose App ntfy aus dem App-Store deines Handys.
+
+1. Öffne **Wartet auf dich** und schalte unter „Mitteilungen“ den Punkt „Auch aufs Handy melden“ ein.
+2. Klicke auf „Adresse vorschlagen“ und dann auf „Mitteilungen speichern“.
+3. Abonniere in der App ntfy genau dieses Thema. Das ist der letzte Teil der Adresse.
+4. Klicke auf „Test aufs Handy schicken“.
+
+Auf dem Handy steht nur „Etwas wartet auf dich.“, nie ein Projekt oder Auftrag. Wer die Adresse kennt, kann mitlesen, wann ein Hinweis kommt. Behalte sie also für dich. Wer einen eigenen ntfy-Server betreibt, trägt dessen Adresse ein.
+
 ## Sicherheit
 
 - Die Verbindung ist verschlüsselt und geht wenn möglich direkt zu deinem Rechner. Klappt das nicht, leitet ein Vermittlungsserver des Projekts iroh die verschlüsselten Daten weiter. Mitlesen kann er nicht. Du kannst auch einen eigenen eintragen.
