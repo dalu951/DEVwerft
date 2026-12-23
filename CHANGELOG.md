@@ -19,6 +19,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Behoben
 
+- **Agenten unter Windows:** Mit npm oder pnpm installierte Agenten werden erkannt und starten. Vorher galten sie als nicht installiert oder brachen mit „batch file arguments are invalid“ ab. Aufträge mit mehreren Zeilen und Sonderzeichen kommen unverändert an und können keine Windows-Befehle auslösen.
 - **Anhalten:** beendet jetzt wirklich alles, auch Agenten, die nicht reagieren, laufende Tests, Git-Hooks und unter Windows sämtliche Kindprozesse. Auch wer DEVwerft beendet, lässt keinen Agenten mehr zurück
 - **Mein Produkt:** Im ersten Durchlauf mit einem echten Modell fielen Schwächen auf. Kosten fortgesetzter Unterhaltungen zählten mehrfach, bei vielen Tests kamen die Fehler nicht beim Agenten an, und eine fehlende Anmeldung führte zu vergeblichen Anläufen statt zu einer Rückfrage.
 - **Vorbereitende Skripte:** Prüfungen führen jetzt auch `pretest` und `prebuild` eines Projekts aus. Vorher fehlten erzeugte Dateien, und fertige Teile galten als fehlerhaft.
