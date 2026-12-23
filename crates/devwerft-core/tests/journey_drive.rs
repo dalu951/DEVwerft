@@ -127,11 +127,12 @@ impl Crew for Script {
     fn parked(&mut self) -> Result<Vec<StuckTask>, Trouble> {
         Ok(self.parked.clone())
     }
-    fn inspect(&mut self) -> Result<Inspection, Trouble> {
+    fn inspect(&mut self, _: &Journey) -> Result<Inspection, Trouble> {
         self.calls.push("inspect".into());
         Ok(Inspection {
             problems: self.inspect.pop_front().unwrap_or_default(),
             unchecked: self.unchecked.clone(),
+            trial: None,
         })
     }
     fn repair(&mut self, _: &Journey, problems: &[FailedCheck]) -> Result<Built, Trouble> {

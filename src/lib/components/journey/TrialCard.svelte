@@ -1,0 +1,166 @@
+<script lang="ts">
+  import Dialog from "#lib/components/Dialog.svelte";
+  import TrialPicture from "#lib/components/journey/TrialPicture.svelte";
+  import { ago } from "#lib/ideas";
+  import { t } from "#lib/i18n/index.svelte";
+  import { doneSteps, failureText, featureState, stepText, trialApi, trialSummary, type TrialReport } from "#lib/trial";
+
+  let {
+    report,
+    path,
+    ready,
+    onShow,
+  }: {
+    report: TrialReport | null;
+    path: string;
+    /** Das Produkt ist fertig und ruht, es kann also vorgeführt werden. */
+    ready: boolean;
+    onShow: () => Promise<unknown>;
+  } = $props();
+
+  let fetching = $state(false);
+  let error = $state<string | null>(null);
+  let large = $state<{ src: string; alt: string } | null>(null);
+  let opened = $state<Record<string, boolean>>({});
+
+  const missing = $derived(report?.unseen?.reason === "no-browser");
+  const open = (src: string, alt: string) => (large = { src, alt });
+
+  async function show() {
+    error = null;
+    try {
+      // Inzwischen kann einer installiert sein.
+      if (missing && !(await trialApi.browser())) {
+        fetching = true;
+        await trialApi.fetchBrowser();
+      }
+      await onShow();
+    } catch (err) {
+      error = String(err);
+    } finally {
+      fetching = false;
+    }
+  }
+</script>
+
+<section class="ui-card" aria-labelledby="trial-title">
+  <div class="top">
+    <h2 id="trial-title">{t("trial.title")}</h2>
+    {#if report}<span class="ui-muted small">{ago(report.at)}</span>{/if}
+  </div>
+  <p class="summary">{report ? trialSummary(report) : t("trial.never")}</p>
+  {#if report?.unseen?.reason === "browser" && report.unseen.message}<p class="ui-muted small">{report.unseen.message}</p>{/if}
+
+  {#if report}
+    {#if report.faults.length}
+      <ul class="faults">
+        {#each report.faults as fault (fault.kind)}<li><span class="ui-badge ui-warn">!</span> {t(`trial.fault.${fault.kind}`)}</li>{/each}
+      </ul>
+    {/if}
+    {#if report.pictures.length}
+      <div class="pictures">
+        {#each report.pictures as name (name)}
+          {@const phone = name === "start-handy.png"}
+          {@const caption = t(phone ? "trial.picture.phone" : "trial.picture.computer")}
+          <TrialPicture {path} {name} at={report.at} {phone} {caption} alt={caption} onOpen={open} />
+        {/each}
+      </div>
+    {/if}
+    {#if !report.unseen && report.features.length}
+      <ul class="features">
+        {#each report.features as f (f.feature)}
+          {@const state = featureState(f)}
+          {@const steps = doneSteps(f)}
+          <li>
+            {#if f.route}
+              <details bind:open={opened[f.feature]}>
+                <summary>
+                  <span class="mark {state}" aria-hidden="true">{state === "works" ? "✓" : "!"}</span>
+                  <span class="grow">{f.feature}</span>
+                  <span class="ui-muted small">{t(`trial.state.${state}`)}</span>
+                </summary>
+                {#if opened[f.feature]}
+                  <div class="proof">
+                    {#if f.failure}<p>{failureText(f.failure)}</p>{/if}
+                    {#if steps.length}
+                      <ol>
+                        {#each steps as step, i (i)}<li>{stepText(step)}</li>{/each}
+                      </ol>
+                    {/if}
+                    <div class="pictures">
+                      {#each [["before", f.before], ["after", f.after]] as const as [when, name] (when)}
+                        {#if name}
+                          {@const caption = t(`trial.picture.${when}`)}
+                          <TrialPicture
+                            {path}
+                            {name}
+                            at={report.at}
+                            {caption}
+                            alt={t("trial.picture.alt", { name: f.feature, when: caption })}
+                            onOpen={open}
+                          />
+                        {/if}
+                      {/each}
+                    </div>
+                  </div>
+                {/if}
+              </details>
+            {:else}
+              <div class="row">
+                <span class="mark" aria-hidden="true">–</span>
+                <span class="grow">{f.feature}{#if f.skip}<span class="ui-muted small why">{f.skip}</span>{/if}</span>
+                <span class="ui-muted small">{t(`trial.state.${state}`)}</span>
+              </div>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  {/if}
+
+  {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+  {#if ready && report?.unseen?.reason !== "no-page"}
+    <div class="actions">
+      <button class="ui-btn" onclick={show} disabled={fetching}>
+        {#if fetching}{t("trial.fetching")}{:else if missing}{t("trial.fetch")}{:else}{t(report ? "trial.again" : "trial.first")}{/if}
+      </button>
+      {#if missing}<span class="ui-muted small hint">{t("trial.fetchHint")}</span>{/if}
+    </div>
+  {/if}
+</section>
+
+<Dialog open={large !== null} label={large?.alt ?? ""} wide onClose={() => (large = null)}>
+  {#if large}
+    <img class="large" src={large.src} alt={large.alt} />
+    <button class="ui-btn" onclick={() => (large = null)}>{t("trial.picture.close")}</button>
+  {/if}
+</Dialog>
+
+<style>
+  .top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  h2 { font-size: 15px; margin: 0; }
+  p { margin: 8px 0 0; line-height: 1.5; }
+  .small { font-size: 12px; }
+  .pictures { display: flex; gap: 14px; align-items: flex-end; margin-top: 14px; }
+  .faults, .features { list-style: none; margin: 12px 0 0; padding: 0; }
+  .faults li { padding: 4px 0; }
+  .features > li { border-top: 1px solid var(--border); }
+  summary, .row { display: flex; gap: 12px; align-items: center; padding: 9px 0; }
+  summary { cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: "›"; color: var(--text-subtle); transition: transform 0.15s; }
+  details[open] summary::after { transform: rotate(90deg); }
+  .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .why { display: block; margin-top: 2px; }
+  .mark { width: 16px; text-align: center; color: var(--text-subtle); }
+  .mark.works { color: var(--ok-fg); }
+  .mark.fails { color: var(--err-fg); font-weight: 700; }
+  .proof { padding: 0 0 14px 28px; }
+  .proof p { margin-top: 0; }
+  ol { margin: 6px 0 0; padding-left: 20px; line-height: 1.7; font-size: 13px; }
+  .actions { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+  .actions .ui-btn { flex-shrink: 0; }
+  .hint { line-height: 1.5; }
+  .notice { margin: 12px 0 0; }
+  .large { display: block; max-width: 100%; max-height: 72vh; margin: 0 auto 14px; border: 1px solid var(--border); border-radius: 8px; }
+</style>

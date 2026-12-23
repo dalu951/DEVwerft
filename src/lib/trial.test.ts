@@ -1,0 +1,125 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke, Channel: class {} }));
+
+import { i18n } from "#lib/i18n/index.svelte";
+import { nowText, readyText, type Journey, type JourneyState } from "#lib/journey";
+import {
+  doneSteps,
+  failureText,
+  featureState,
+  stepText,
+  trialApi,
+  trialOpen,
+  trialSummary,
+  type TrialFeature,
+  type TrialReport,
+  type TrialStep,
+} from "#lib/trial";
+
+const feature = (more: Partial<TrialFeature> = {}): TrialFeature => ({
+  feature: "Eintragen",
+  route: { feature: "Eintragen", steps: [{ do: "expect", text: "Milch" }] },
+  failure: null,
+  skip: null,
+  before: null,
+  after: null,
+  ...more,
+});
+const failure = { step: 2, kind: "not-shown", what: "Milch", detail: "" } as const;
+const report = (more: Partial<TrialReport> = {}): TrialReport => ({
+  at: 1,
+  commit: "c",
+  unseen: null,
+  faults: [],
+  pictures: [],
+  features: [feature()],
+  ...more,
+});
+
+beforeEach(() => {
+  i18n.set("de");
+  invoke.mockReset().mockResolvedValue(null);
+});
+
+describe("Probelauf", () => {
+  it("fasst das Ergebnis ehrlich zusammen", () => {
+    const fails = feature({ failure });
+    const skipped = feature({ route: null, skip: "Verschickt E-Mails." });
+    const untried = feature({ route: null });
+    expect([feature(), fails, skipped, untried].map(featureState)).toEqual(["works", "fails", "skipped", "untried"]);
+    expect(trialSummary(report())).toContain("hat im Browser geklappt");
+    expect(trialSummary(report({ features: [feature(), feature()] }))).toContain("Alle 2");
+    expect(trialSummary(report({ features: [feature(), fails] }))).toContain("1 von 2");
+    expect(trialSummary(report({ features: [fails] }))).toContain("0 von 1");
+    expect(trialSummary(report({ features: [untried] }))).toContain("Startseite");
+    expect(trialSummary(report({ faults: [{ kind: "blank", detail: "" }], features: [untried] }))).toBe(
+      "So lässt sich dein Produkt noch nicht benutzen.",
+    );
+    expect(trialSummary(report({ unseen: { reason: "no-browser" } }))).toContain("fehlt ein passender Browser");
+  });
+
+  it("sagt nur „alles geprüft“, wenn nichts offen ist", () => {
+    const text = (trial: TrialReport | null) => readyText({ log: [], trial } as unknown as Journey);
+    const all = "Alles ist geprüft";
+    expect(text(null)).toContain(all);
+    expect(text(report({ features: [feature({ route: null, skip: "x" })] }))).toContain(all);
+    expect(text(report({ unseen: { reason: "no-page" } }))).toContain(all);
+    for (const open of [
+      report({ unseen: { reason: "no-browser" } }),
+      report({ faults: [{ kind: "phone", detail: "" }] }),
+      report({ features: [feature({ failure })] }),
+    ]) {
+      expect(trialOpen(open)).toBe(true);
+      expect(text(open)).toContain("offen geblieben");
+    }
+  });
+
+  it("beschreibt Schritte in Alltagssprache, in beiden Sprachen", () => {
+    const steps: TrialStep[] = [
+      { do: "click", on: "Neu" },
+      { do: "click", on: "css:.x" },
+      { do: "type", on: "Name", text: "Milch" },
+      { do: "choose", on: "Laden", text: "Markt" },
+      { do: "press", key: "Enter" },
+      { do: "reload" },
+      { do: "expect", text: "Milch" },
+      { do: "gone", text: "Milch" },
+    ];
+    expect(steps.map(stepText)).toEqual([
+      "„Neu“ angeklickt",
+      "ein Element angeklickt",
+      "In „Name“ „Milch“ eingetragen",
+      "Bei „Laden“ „Markt“ ausgewählt",
+      "Taste Enter gedrückt",
+      "Seite neu geladen",
+      "„Milch“ ist zu sehen",
+      "„Milch“ ist verschwunden",
+    ]);
+    expect(failureText(failure)).toBe("Bei Schritt 2 ist „Milch“ nicht erschienen.");
+    i18n.set("en");
+    expect(stepText(steps[0])).toBe("Clicked “Neu”");
+  });
+
+  it("nennt nur Schritte, die wirklich geklappt haben", () => {
+    const steps: TrialStep[] = [
+      { do: "click", on: "Neu" },
+      { do: "expect", text: "Milch" },
+    ];
+    const route = { feature: "Eintragen", steps };
+    expect(doneSteps(feature({ route }))).toEqual(steps);
+    expect(doneSteps(feature({ route, failure }))).toEqual([steps[0]]);
+    expect(doneSteps(feature({ route, failure: { ...failure, kind: "proves-nothing" } }))).toEqual([]);
+    expect(doneSteps(feature({ route: null }))).toEqual([]);
+  });
+
+  it("zeigt, dass gerade ausprobiert wird, und ruft die Befehle auf", async () => {
+    const view = { journey: { stage: "check" }, live: { tool: "browser", task: null } } as unknown as JourneyState;
+    expect(nowText(view)).toContain("im Browser");
+    await trialApi.picture("/p", "a.png");
+    await trialApi.browser();
+    await trialApi.fetchBrowser();
+    expect(invoke.mock.calls.map((c) => c[0])).toEqual(["journey_picture", "journey_browser", "journey_fetch_browser"]);
+  });
+});
