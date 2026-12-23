@@ -8,6 +8,7 @@ use devwerft_core::harness::{
     Answer, HarnessKind, SessionEvent, SessionProcess, SessionRequest, build_command_with,
 };
 use devwerft_core::history::{BudgetRule, HistoryStore, SessionRecord, is_valid_id};
+use devwerft_core::trust;
 use tauri::ipc::Channel;
 use tauri::{Manager, State};
 
@@ -400,7 +401,8 @@ pub fn already_ready(harness: HarnessKind, workdir: &Path) -> Result<(), String>
 }
 
 /// Prüft die Einrichtung des Harness für `workdir` und holt sie bei Bedarf
-/// selbst nach (ADR-0008, ADR-0017). `preparing` wird aufgerufen, bevor
+/// selbst nach (ADR-0008, ADR-0017). Fehlt für Neues im Projekt die Freigabe,
+/// geschieht nichts davon. `preparing` wird aufgerufen, bevor
 /// eingerichtet wird.
 pub fn ensure_ready(
     harness: HarnessKind,
@@ -408,6 +410,8 @@ pub fn ensure_ready(
     hooks: bool,
     preparing: impl FnOnce(),
 ) -> Result<(), String> {
+    // Noch vor der Einrichtung und bevor Geheimnisse geladen werden (ADR-0051).
+    trust::check(workdir).map_err(|e| e.to_string())?;
     if harness == HarnessKind::Qwen
         && let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))
         && let Err(err) = devwerft_core::mcp::ensure_qwen_privacy(Path::new(&home))

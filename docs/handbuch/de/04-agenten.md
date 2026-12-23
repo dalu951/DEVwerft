@@ -34,6 +34,17 @@ OpenCode ändert in „Nur lesen“ und „Vorsichtig“ nichts außerhalb deine
 
 Mit „Rückfragen an mich“ fragt Claude Code nach, statt still abzulehnen, wenn etwas über die Freiheit hinausgeht. Du antwortest in der Sitzung oder auf dem [Handy](09-handy.md). Die anderen Agenten können das noch nicht. Kimi Code arbeitet immer selbstständig und steht deshalb nur hier zur Wahl.
 
+## Wenn DEVwerft nach deinem Vertrauen fragt
+
+Manche Projekte bringen Dateien mit, die Agenten von selbst laden oder ausführen: Einstellungen mit automatischen Befehlen, MCP-Server, Plugins und Skills. In einem fremden Projekt kann darin Schädliches stecken. Deshalb startet kein Agent, bevor du sie gesehen hast.
+
+- DEVwerft zeigt dir jede Datei und was sie startet. „Inhalt ansehen“ öffnet den Text. Kennst du die Herkunft des Projekts, wähle „Freigeben“, sonst „Nicht freigeben“.
+- Ändert sich später etwas daran, etwa durch einen Pull oder Merge, fragt DEVwerft erneut. „Änderung ansehen“ zeigt dir, was anders ist.
+- Auch Arbeit im Hintergrund wartet so lange. In der Übersicht des Projekts steht dann ein Hinweis mit „Ansehen“.
+- Was du selbst in DEVwerft einrichtest, etwa einen MCP-Server, musst du nicht noch einmal freigeben.
+
+Die Freigabe ersetzt kein Lesen: DEVwerft sagt dir, dass etwas neu ist, nicht, ob es harmlos ist. Anleitungen wie `AGENTS.md` fragt es nicht ab.
+
 ## Parallel
 
 Mehrere Agenten arbeiten gleichzeitig an verschiedenen Aufgaben. Jeder bekommt seine eigene Kopie des Projekts, dein Ordner bleibt unberührt. Fertiges übernimmst du mit einem Klick. Haben zwei dieselbe Stelle geändert, kann ein Agent den Konflikt lösen.

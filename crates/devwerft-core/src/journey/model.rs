@@ -60,6 +60,10 @@ pub enum Need {
     Budget {
         message: String,
     },
+    /// Neues im Projekt könnte von selbst laufen und ist nicht freigegeben.
+    Trust {
+        message: String,
+    },
     /// In eigenen Änderungen stehen Zugangsdaten; nichts wird gesichert.
     Secrets {
         files: Vec<String>,

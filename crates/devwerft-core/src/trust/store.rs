@@ -1,0 +1,274 @@
+//! Freigaben je Projekt: Fingerabdrücke, die der Mensch gesehen hat.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use super::Untrusted;
+use super::scan::{Part, parts, read_text};
+use crate::foreign;
+use crate::git::{Repo, blob_id, text_diff};
+use crate::sandbox::{is_broad, project_of};
+use crate::storage::{with_path_lock, write_atomic};
+
+/// So viele Fassungen je Datei bleiben freigegeben, damit ein Wechsel zwischen
+/// Branches nicht jedes Mal nachfragt.
+const VERSIONS: usize = 20;
+
+#[derive(Debug, thiserror::Error)]
+pub enum TrustError {
+    #[error("Diese Datei gehört nicht zu den geprüften Teilen: {0}")]
+    Unknown(String),
+    #[error("Die Freigabe konnte nicht gespeichert werden: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OpenPart {
+    #[serde(flatten)]
+    pub part: Part,
+    /// Eine andere Fassung war schon freigegeben.
+    pub changed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Report {
+    pub project: PathBuf,
+    /// Neu oder geändert, noch nicht freigegeben.
+    pub open: Vec<OpenPart>,
+    /// Schon freigegebene Teile.
+    pub approved: Vec<Part>,
+}
+
+/// Was die Oberfläche gezeigt hat. Nur genau das wird freigegeben.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Seen {
+    pub path: String,
+    pub hash: String,
+}
+
+/// Inhalt eines Teils zum Ansehen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Detail {
+    /// Fingerabdruck des gezeigten Inhalts.
+    pub hash: String,
+    /// `None`, wenn sich der Inhalt nicht als Text zeigen lässt.
+    pub text: Option<String>,
+    /// Unterschied zur zuletzt freigegebenen Fassung, falls Git sie noch hat.
+    pub diff: Option<String>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Version {
+    hash: String,
+    /// Objekt in Git, um später den Unterschied zu zeigen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    blob: Option<String>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Stored {
+    #[serde(default)]
+    projects: BTreeMap<PathBuf, BTreeMap<String, Vec<Version>>>,
+}
+
+/// Wo die Freigaben liegen.
+#[derive(Debug, Clone)]
+pub struct Trust {
+    file: PathBuf,
+    home: PathBuf,
+}
+
+/// Was geprüft wird und unter welchem Projekt die Freigabe gilt.
+struct Place {
+    root: PathBuf,
+    /// Bei einer Arbeitskopie das Haupt-Repository.
+    project: PathBuf,
+}
+
+fn real(path: &Path) -> PathBuf {
+    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+}
+
+impl Trust {
+    pub fn new(file: impl Into<PathBuf>, home: impl AsRef<Path>) -> Self {
+        Self {
+            file: file.into(),
+            home: real(home.as_ref()),
+        }
+    }
+
+    /// Agenten lesen Einstellungen bis hinauf zur Wurzel des Repositorys.
+    fn place(&self, workdir: &Path) -> Place {
+        let workdir = real(workdir);
+        let root = workdir
+            .ancestors()
+            .take_while(|dir| !is_broad(dir, &self.home))
+            .find(|dir| dir.join(".git").symlink_metadata().is_ok())
+            .unwrap_or(&workdir)
+            .to_path_buf();
+        Place {
+            project: project_of(&root),
+            root,
+        }
+    }
+
+    /// Im Benutzerordner selbst liegen die eigenen Einstellungen des Nutzers,
+    /// kein Projekt.
+    fn parts(&self, place: &Place) -> Vec<Part> {
+        if is_broad(&place.root, &self.home) {
+            return Vec::new();
+        }
+        parts(&place.root)
+    }
+
+    /// Eine unlesbare Datei gilt als leer: Dann wird neu gefragt.
+    fn load(&self) -> Stored {
+        fs::read_to_string(&self.file)
+            .ok()
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn report(&self, workdir: &Path) -> Report {
+        let place = self.place(workdir);
+        let stored = self.load();
+        let known = stored.projects.get(&place.project);
+        let mut report = Report {
+            project: place.project.clone(),
+            open: Vec::new(),
+            approved: Vec::new(),
+        };
+        for part in self.parts(&place) {
+            let versions = known.and_then(|files| files.get(&part.path));
+            if versions.is_some_and(|v| v.iter().any(|v| v.hash == part.hash)) {
+                report.approved.push(part);
+            } else {
+                report.open.push(OpenPart {
+                    changed: versions.is_some(),
+                    part,
+                });
+            }
+        }
+        // Das Wichtigste zuerst: was ohne Zutun läuft.
+        report
+            .open
+            .sort_by_key(|o| (o.part.kind, o.part.path.clone()));
+        report
+    }
+
+    pub fn check(&self, workdir: &Path) -> Result<(), Untrusted> {
+        let report = self.report(workdir);
+        if report.open.is_empty() {
+            return Ok(());
+        }
+        Err(Untrusted {
+            project: report.project,
+            files: report.open.into_iter().map(|o| o.part.path).collect(),
+        })
+    }
+
+    /// Gibt frei, was der Mensch gesehen hat. Hat sich eine Datei seither
+    /// geändert, bleibt sie offen.
+    pub fn approve(&self, workdir: &Path, seen: &[Seen]) -> Result<Report, TrustError> {
+        let place = self.place(workdir);
+        let parts: Vec<Part> = self
+            .parts(&place)
+            .into_iter()
+            .filter(|p| seen.iter().any(|s| s.path == p.path && s.hash == p.hash))
+            .collect();
+        self.remember(&place, &parts)?;
+        Ok(self.report(workdir))
+    }
+
+    fn remember(&self, place: &Place, parts: &[Part]) -> Result<(), TrustError> {
+        if parts.is_empty() {
+            return Ok(());
+        }
+        with_path_lock(&self.file, || {
+            let mut stored = self.load();
+            let files = stored.projects.entry(place.project.clone()).or_default();
+            for part in parts {
+                let versions = files.entry(part.path.clone()).or_default();
+                versions.retain(|v| v.hash != part.hash);
+                versions.push(Version {
+                    hash: part.hash.clone(),
+                    blob: read_text(&place.root.join(&part.path))
+                        .and_then(|t| blob_id(t.as_bytes())),
+                });
+                let excess = versions.len().saturating_sub(VERSIONS);
+                versions.drain(..excess);
+            }
+            let json = serde_json::to_vec_pretty(&stored).map_err(std::io::Error::other)?;
+            write_atomic(&self.file, &json)
+        })?;
+        Ok(())
+    }
+
+    /// Siehe [`super::keep`].
+    pub fn keep<T>(&self, workdir: &Path, change: impl FnOnce() -> T) -> T {
+        let place = self.place(workdir);
+        let before = self.parts(&place);
+        let result = change();
+        let made: Vec<Part> = self
+            .parts(&place)
+            .into_iter()
+            .filter(|p| !before.iter().any(|b| b.path == p.path && b.hash == p.hash))
+            // Hatte die Datei vorher schon Ungeprüftes, bleibt sie offen.
+            .filter(|p| {
+                before
+                    .iter()
+                    .find(|b| b.path == p.path)
+                    .is_none_or(|b| self.knows(&place, b))
+            })
+            .collect();
+        if let Err(err) = self.remember(&place, &made) {
+            // Schlimmstenfalls fragt die App später noch einmal nach.
+            eprintln!("{err}");
+        }
+        result
+    }
+
+    fn knows(&self, place: &Place, part: &Part) -> bool {
+        self.load()
+            .projects
+            .get(&place.project)
+            .and_then(|files| files.get(&part.path))
+            .is_some_and(|v| v.iter().any(|v| v.hash == part.hash))
+    }
+
+    /// Inhalt eines geprüften Teils. Andere Dateien liest dieser Weg nicht.
+    pub fn detail(&self, workdir: &Path, path: &str) -> Result<Detail, TrustError> {
+        let place = self.place(workdir);
+        let part = self
+            .parts(&place)
+            .into_iter()
+            .find(|p| p.path == path)
+            .ok_or_else(|| TrustError::Unknown(path.to_string()))?;
+        let file = place.root.join(path);
+        // Ein Verweis nach draußen zeigt nur sein Ziel.
+        let outside = !real(&file).starts_with(&place.root);
+        let text = if outside {
+            part.runs.first().cloned()
+        } else {
+            read_text(&file)
+        };
+        let blob = self
+            .load()
+            .projects
+            .get(&place.project)
+            .and_then(|files| files.get(path)?.last()?.blob.clone());
+        let before = blob.and_then(|id| Repo::open(&place.root).ok()?.blob_text(&id));
+        let diff = match (&before, &text) {
+            (Some(old), Some(new)) if old != new => text_diff(path, old, new),
+            _ => None,
+        };
+        Ok(Detail {
+            hash: part.hash,
+            text: text.as_deref().map(foreign::reveal),
+            diff: diff.as_deref().map(foreign::reveal),
+        })
+    }
+}

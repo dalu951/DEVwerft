@@ -342,8 +342,12 @@ fn watch_once(app: &AppHandle) {
             continue;
         };
         let settings = store.settings();
-        // Mit aufgebrauchtem Budget gar nicht erst Änderungen holen.
-        if !settings.auto || super::history::within_budget(app, &root).is_err() {
+        // Mit aufgebrauchtem Budget oder ohne Freigabe (ADR-0051) gar nicht erst
+        // Änderungen holen.
+        if !settings.auto
+            || super::history::within_budget(app, &root).is_err()
+            || devwerft_core::trust::check(&root).is_err()
+        {
             continue;
         }
         let Ok((account, token, path)) = remote_account(&file, &repo) else {

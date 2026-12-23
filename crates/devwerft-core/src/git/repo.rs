@@ -389,6 +389,25 @@ impl Repo {
             .collect())
     }
 
+    /// Ob `path` (oder etwas in diesem Ordner) versioniert ist.
+    pub(crate) fn tracks(&self, path: &str) -> bool {
+        self.inner.index().is_ok_and(|index| {
+            index.get_path(Path::new(path), 0).is_some()
+                || index.find_prefix(format!("{path}/")).is_ok()
+        })
+    }
+
+    /// Ob `path` ausgeschlossen und nicht trotzdem versioniert ist.
+    pub(crate) fn ignores(&self, path: &str) -> bool {
+        self.inner.is_path_ignored(path).unwrap_or(false) && !self.tracks(path)
+    }
+
+    /// Textinhalt eines Objekts, falls Git es noch hat.
+    pub(crate) fn blob_text(&self, id: &str) -> Option<String> {
+        let blob = self.inner.find_blob(Oid::from_str(id).ok()?).ok()?;
+        String::from_utf8(blob.content().to_vec()).ok()
+    }
+
     /// Adresse eines Remotes, z. B. `origin`.
     pub fn remote_url(&self, name: &str) -> Option<String> {
         self.inner
@@ -427,6 +446,22 @@ impl Repo {
         let target = head.symbolic_target().ok()??;
         Some(target.trim_start_matches("refs/heads/").to_string())
     }
+}
+
+/// Kennung, unter der Git diesen Inhalt ablegt.
+pub(crate) fn blob_id(content: &[u8]) -> Option<String> {
+    Oid::hash_object(git2::ObjectType::Blob, content)
+        .ok()
+        .map(|id| id.to_string())
+}
+
+/// Unterschied zweier Texte als Patch.
+pub(crate) fn text_diff(path: &str, old: &str, new: &str) -> Option<String> {
+    let path = Some(Path::new(path));
+    let mut patch =
+        git2::Patch::from_buffers(old.as_bytes(), path, new.as_bytes(), path, None).ok()?;
+    let buffer = patch.to_buf().ok()?;
+    Some(String::from_utf8_lossy(&buffer).into_owned())
 }
 
 /// `git switch` nennt die betroffenen Dateien eingerückt.

@@ -12,6 +12,8 @@ pub enum Trouble {
     /// Agent fehlt oder ist nicht angemeldet. Das kann nur der Mensch lösen.
     Agent(String),
     Budget(String),
+    /// Neues im Projekt muss erst freigegeben werden (ADR-0051).
+    Untrusted(String),
     Secrets(Vec<String>),
     Failed(String),
 }
@@ -27,6 +29,7 @@ impl std::fmt::Display for Trouble {
             | Trouble::Network(m)
             | Trouble::Agent(m)
             | Trouble::Budget(m)
+            | Trouble::Untrusted(m)
             | Trouble::Failed(m) => f.write_str(m),
         }
     }
@@ -37,6 +40,7 @@ impl From<FlowError> for Trouble {
         match err {
             FlowError::Cancelled => Trouble::Cancelled,
             FlowError::Budget(message) => Trouble::Budget(message),
+            FlowError::Untrusted(message) => Trouble::Untrusted(message),
             FlowError::Agent(message) => classify(&message),
             other => Trouble::Failed(other.to_string()),
         }
