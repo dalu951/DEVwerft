@@ -22,6 +22,9 @@
   - **Erst nachsehen, dann übernehmen:** Noch auf dem Arbeitsbranch laufen alle Klickwege, die vorher
     klappten, und die Messung erneut. Bricht einer oder wird es nicht besser, bleibt der Hauptstand
     unberührt, und der zweite Versuch erfährt den Grund. Nach zwei Versuchen steht offen da, was fehlt.
+  - **Eingetipptes zählt nicht als Beweis:** Ein Klickweg galt bisher auch dann als geglückt, wenn der
+    erwartete Text nur noch in dem Feld stand, in das er getippt wurde. Eine Nachbesserung, die den
+    Knopf daneben lahmlegt, wäre so nicht aufgefallen.
   - **Hält nie auf:** Ein Produkt mit Hürden wird fertig, heißt aber nicht „alles geprüft“.
   - **Ehrlich über Grenzen:** Die Oberfläche nennt, was nur Menschen beurteilen können, und Texte,
     deren Kontrast sich nicht messen ließ.

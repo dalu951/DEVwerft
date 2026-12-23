@@ -16,7 +16,7 @@ export type BarrierKind =
 export interface BarrierPlace {
   /** Leer bei Elementen ohne Text. */
   label: string;
-  element: "picture" | "button" | "link" | "field" | "part";
+  element: "picture" | "button" | "link" | "field" | "page" | "part";
   selector: string;
   /** Die Funktion, auf deren Seite es auffiel, sonst die Startseite. */
   feature: string | null;
@@ -60,5 +60,6 @@ export function placeText(place: BarrierPlace): string {
     ...(place.dark ? [t("usable.where.dark")] : []),
     ...(place.phone ? [t("usable.where.phone")] : []),
   ].join(", ");
+  if (place.element === "page") return `${what} (${notes})`;
   return `${place.label ? t("usable.named", { what, label: place.label }) : t("usable.nameless", { what })} (${notes})`;
 }

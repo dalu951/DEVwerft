@@ -282,6 +282,26 @@ fn ohne_seite_gibt_es_nichts_zu_sehen() {
     assert_eq!(visit.unseen, Some(Unseen::NoPage));
 }
 
+/// Der eingetippte Text steht noch im Feld. Das beweist nicht, dass der Knopf
+/// etwas tut.
+#[test]
+fn eingetipptes_allein_ist_kein_beweis() {
+    if no_browser() {
+        return;
+    }
+    let page = |script: &str| {
+        let html = format!(
+            "<label>Was? <input id=i></label><button id=b>Los</button><p id=p></p><script>{script}</script>"
+        );
+        let dir = product(&[("index.html", &html)]);
+        let steps = vec![enter("Was?", "Milch"), click("Los"), expect("Milch")];
+        let visit = look(dir.path(), &[route("Eintragen", steps)]);
+        visit.tried[0].failure.as_ref().map(|f| f.kind)
+    };
+    assert_eq!(page(""), Some(FailureKind::NotShown));
+    assert_eq!(page("b.onclick = () => { p.textContent = i.value; }"), None);
+}
+
 /// Zehn Verstöße, die eine Maschine erkennt, jeder von anderer Art.
 const BARRIERS: &str = r##"<!doctype html><html><head>
 <meta name=viewport content="width=device-width, user-scalable=no">
@@ -373,6 +393,7 @@ fn findet_zehn_verstoesse_und_keinen_nach_der_reparatur() {
     assert_eq!(contrast.len(), 2);
     assert!(!contrast[0].dark && contrast[1].dark);
     assert_eq!(of("button-name")[0].element, "button");
+    assert_eq!(of("html-has-lang")[0].element, "page");
 
     let good = look(
         product(&[("index.html", REPAIRED)]).path(),

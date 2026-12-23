@@ -58,8 +58,12 @@
     return false;
   };
   const label = (el) => (names(el)[0] ?? el.tagName.toLowerCase()).slice(0, 60);
+  // Überlebt mehrere Aufrufe, solange die Seite offen ist.
+  const memory = (globalThis.__devwerft ??= { typed: new WeakMap(), marks: [], last: null, first: null });
+  // Was der Klickweg selbst in ein Feld getippt hat, beweist nichts.
+  const own = (el) => el.value && memory.typed.get(el) === el.value;
   const text = () => roots().map((r) => (r === document ? document.body?.innerText : [...r.children].map((c) => c.innerText ?? "").join(" ")) ?? "").join(" ")
-    + " " + all(FIELDS).filter(visible).map((el) => (el.type === "password" ? "" : el.tagName === "SELECT" ? el.selectedOptions[0]?.text : el.value) ?? "").join(" ");
+    + " " + all(FIELDS).filter((el) => visible(el) && !own(el)).map((el) => (el.type === "password" ? "" : el.tagName === "SELECT" ? el.selectedOptions[0]?.text : el.value) ?? "").join(" ");
   const set = (el, value) => {
     const proto = { SELECT: HTMLSelectElement, TEXTAREA: HTMLTextAreaElement }[el.tagName] ?? HTMLInputElement;
     Object.getOwnPropertyDescriptor(proto.prototype, "value").set.call(el, value);
@@ -67,13 +71,14 @@
     el.dispatchEvent(new Event("change", { bubbles: true }));
   };
 
-  // Ab hier Bedienbarkeit (ADR-0072). Der Zustand überlebt mehrere Aufrufe.
-  const memory = (globalThis.__devwerft ??= { marks: [], last: null, first: null });
+  // Ab hier Bedienbarkeit (ADR-0072).
   // Übergänge zu Ende bringen, sonst wird ein halb eingeblendeter Text gemessen.
   const calm = () => {
     for (const a of document.getAnimations()) try { a.finish(); } catch { /* endlose laufen weiter */ }
   };
   const place = (el) => {
+    // Sprache, Titel und Zoom gelten für die ganze Seite.
+    if (el.matches("html, body, head *")) return { label: "", element: "page" };
     const raw = [el.innerText, el.getAttribute("aria-label"), el.labels?.[0]?.innerText, el.getAttribute("placeholder"), el.getAttribute("title")];
     const kinds = { "img, svg, canvas, [role=img]": "picture", "button, summary, [role=button], input[type=submit], input[type=button]": "button", "a, [role=link]": "link", [FIELDS]: "field" };
     return {
@@ -218,6 +223,7 @@
     prepare: (target, value) => {
       const el = find(target, true);
       if (!el) return { error: "not-found" };
+      memory.typed.set(el, value);
       if (el.tagName === "INPUT" && ["date", "time", "datetime-local", "month", "week", "color", "range"].includes(el.type)) {
         set(el, value);
         return { done: true };

@@ -41,6 +41,7 @@ describe("Bedienbarkeit", () => {
     expect(placeText(place({ label: "", element: "picture", feature: "Suchen", dark: true }))).toBe(
       "Bild ohne Text (nach „Suchen“, nur im dunklen Aussehen)",
     );
+    expect(placeText(place({ label: "", element: "page" }))).toBe("Die ganze Seite (Startseite)");
     i18n.set("en");
     expect(placeText(place({ phone: true }))).toBe("Button “Löschen” (start page, only on a phone)");
   });

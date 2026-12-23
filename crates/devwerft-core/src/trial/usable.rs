@@ -74,7 +74,7 @@ impl BarrierKind {
 pub struct Place {
     /// Was dort zu lesen ist. Leer bei Elementen ohne Text.
     pub label: String,
-    /// `picture`, `button`, `link`, `field` oder `part`.
+    /// `picture`, `button`, `link`, `field`, `page` oder `part`.
     pub element: String,
     pub selector: String,
     /// Die Funktion, auf deren Seite es auffiel. `None` ist die Startseite.
