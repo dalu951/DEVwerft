@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
+## [0.1.1] – in Vorbereitung
+
+### Behoben
+
+- **Mein Produkt:** Im ersten Durchlauf mit einem echten Modell fielen Schwächen auf. Kosten fortgesetzter Unterhaltungen zählten mehrfach, bei vielen Tests kamen die Fehler nicht beim Agenten an, und eine fehlende Anmeldung führte zu vergeblichen Anläufen statt zu einer Rückfrage.
+
 ## [0.1.0] – 23.12.2026
 
 Die erste Version von DEVwerft: Du sagst, was du haben möchtest. DEVwerft plant, lässt bauen, prüft und pflegt es, und alles bleibt auf deinem Rechner.
@@ -25,10 +31,6 @@ Die erste Version von DEVwerft: Du sagst, was du haben möchtest. DEVwerft plant
 - **Modelle:** eigene Server anbinden, Agenten vergleichen, Verbrauch und Budget im Blick
 - **Schutz deines Rechners:** Agenten arbeiten abgeschottet und sehen nur das Projekt und ihre Werkzeuge, ohne Einrichtung und ohne Docker
 - **Handbuch:** auf Deutsch und Englisch, direkt in der App
-
-### Behoben
-
-- **Mein Produkt:** Im ersten Durchlauf mit einem echten Modell fielen Schwächen auf. Kosten fortgesetzter Unterhaltungen zählten mehrfach, bei vielen Tests kamen die Fehler nicht beim Agenten an, und eine fehlende Anmeldung führte zu vergeblichen Anläufen statt zu einer Rückfrage.
 
 ### Bekannte Grenzen
 
