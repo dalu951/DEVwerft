@@ -3,6 +3,8 @@
   import type { DesignChoice } from "#lib/design";
   import { open } from "@tauri-apps/plugin-dialog";
   import { invoke } from "@tauri-apps/api/core";
+  import { AttachmentDraft } from "#lib/attachments.svelte";
+  import Attachments from "#lib/components/Attachments.svelte";
   import { hooksConsent, type HarnessInfo, type HarnessKind } from "#lib/harness";
   import { i18n, t } from "#lib/i18n/index.svelte";
   import { journeyApi, suggestName } from "#lib/journey";
@@ -21,6 +23,7 @@
   } = $props();
 
   let idea = $state("");
+  const attached = new AttachmentDraft();
   let typedName = $state<string | null>(null);
   let parent = $state(prefs.projectParent);
   let here = $state(false);
@@ -36,7 +39,7 @@
   const name = $derived(typedName ?? suggestName(idea));
   const problem = $derived(here ? null : nameProblem(name));
   const ready = $derived(
-    !busy && idea.trim() !== "" && harness !== null && (here || (name.trim() !== "" && !problem && parent.trim() !== "")),
+    !busy && attached.pending === 0 && idea.trim() !== "" && harness !== null && (here || (name.trim() !== "" && !problem && parent.trim() !== "")),
   );
 
   $effect(() => {
@@ -72,7 +75,7 @@
         path = created;
         prefs.setProjectParent(parent);
       }
-      await journeyApi.start({ project: path, name: label, idea, harness, language: i18n.locale, trust, hooks: hooksConsent() });
+      await journeyApi.start({ project: path, name: label, idea, harness, language: i18n.locale, trust, hooks: hooksConsent() }, attached.selection());
       // Wechselt das Projekt, baut sich die Ansicht mit dem neuen Stand neu auf.
       if (path !== project?.path) await workspace.add(path, label);
       onStarted();
@@ -90,10 +93,12 @@
 
   {#if error}<p class="notice error" role="alert">{error}</p>{/if}
 
+  <Attachments draft={attached} {harness} disabled={busy}>
   <label class="idea">
     <span class="sr">{t("journey.new.idea")}</span>
     <textarea bind:value={idea} rows="4" placeholder={t("journey.new.placeholder")} disabled={busy}></textarea>
   </label>
+  </Attachments>
 
   {#if project}
     <fieldset>

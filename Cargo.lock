@@ -1218,6 +1218,7 @@ dependencies = [
  "devwerft-link",
  "dirs 6.0.0",
  "gethostname",
+ "gtk",
  "keyring",
  "qrcode",
  "serde",

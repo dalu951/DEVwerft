@@ -148,6 +148,7 @@ mod unix {
             model: "test".into(),
             subscription: true,
             check: None,
+            images: None,
         };
         let mut env = harness_env(HarnessKind::OpenCode, &profile, "k").unwrap();
         for (name, value) in [
@@ -166,6 +167,7 @@ mod unix {
                 autonomy: case.autonomy,
                 resume: None,
                 ask: false,
+                attachments: Default::default(),
             },
             &env,
         )

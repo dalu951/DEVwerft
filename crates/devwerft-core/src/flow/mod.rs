@@ -33,6 +33,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::attachments::Selection;
 use crate::foreign::Hidden;
 use crate::harness::{Autonomy, HarnessKind};
 
@@ -74,6 +75,9 @@ pub struct FlowRequest {
     /// schließt es mit `Closes #<n>`.
     #[serde(default)]
     pub issue: Option<LinkedIssue>,
+    /// Bilder und Dateien zum Ziel (ADR-0065).
+    #[serde(default)]
+    pub attachments: Option<Selection>,
 }
 
 impl FlowRequest {

@@ -93,6 +93,7 @@ where
             resume: None,
             // Keine Rückfragen: der Vergleich läuft ohne Menschen.
             ask: false,
+            attachments: Default::default(),
         };
         let env = self.envs.get(job.index).cloned().unwrap_or_default();
         let command = build_command_with(&request, &env).map_err(|e| e.to_string())?;
