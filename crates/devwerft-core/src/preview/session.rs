@@ -166,11 +166,13 @@ impl<'a> Session<'a> {
     }
 
     pub fn scene(&mut self) -> Result<Scene, Failure> {
+        self.ask("calm", &[])?;
         let mut seen = self.look()?;
         // Ein Link kann aus dem Produkt hinausführen. Dort gibt es nichts zu ändern.
         let own = ["http://localhost:", "http://127.0.0.1:"];
         if !own.iter().any(|o| seen.origin.starts_with(o)) {
             self.go("")?;
+            self.ask("calm", &[])?;
             seen = self.look()?;
         }
         let picture = self.browser.screenshot();
@@ -265,11 +267,13 @@ impl<'a> Session<'a> {
     /// Beschreibt ein Element des letzten Bildes.
     pub fn inspect(&mut self, id: usize) -> Result<Spot, Failure> {
         if std::mem::take(&mut self.pointing) {
-            let left = self.browser.leave().and_then(|()| {
-                // Übergänge sollen vorbei sein, bevor Farben verglichen werden.
-                self.browser.pause(Duration::from_millis(400))
-            });
+            let left = self
+                .browser
+                .leave()
+                .and_then(|()| self.browser.pause(Duration::from_millis(400)));
             self.checked(left)?;
+            // Übergänge sollen vorbei sein, bevor Farben verglichen werden.
+            self.ask("calm", &[])?;
         }
         let choice = design::load(&self.project).ok().flatten();
         let tokens: Vec<String> = choice.iter().flat_map(names).collect();
@@ -317,6 +321,7 @@ impl<'a> Session<'a> {
 
     /// Bild der Seite, auf dem das Element umrahmt und nummeriert ist.
     pub fn mark(&mut self, id: usize, number: usize) -> Result<Vec<u8>, Failure> {
+        self.ask("calm", &[])?;
         if self.ask("mark", &[json!(id), json!(number)])? != true {
             return Err(Failure::Gone);
         }
