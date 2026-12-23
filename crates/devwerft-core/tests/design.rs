@@ -370,3 +370,25 @@ fn auftraege_nennen_regeln_und_wunsch() {
     );
     assert!(wish_brief("  Menü links ").contains("<wish>\nMenü links\n</wish>"));
 }
+
+#[test]
+fn ungueltige_wahl_nennt_die_erlaubten_werte() {
+    let dir = TempDir::new().unwrap();
+    put(
+        dir.path(),
+        "design/design.json",
+        r#"{"schema":1,"tint":{"warm":{}}}"#,
+    );
+    let err = load(dir.path()).unwrap_err().to_string();
+    for part in [
+        r#"tint: "neutral"|"cool"|"warm"|"brand""#,
+        r#"textSize: "normal"|"small"|"large""#,
+        "radius: 0-32",
+    ] {
+        assert!(err.contains(part), "{part} fehlt in {err}");
+    }
+
+    write(dir.path(), &DesignChoice::default()).unwrap();
+    let text = brief(dir.path()).unwrap();
+    assert!(text.contains(r#"headingFont: "sans"|"humanist""#), "{text}");
+}
