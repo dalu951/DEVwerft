@@ -19,6 +19,9 @@ pub enum RunError {
     NotFound(String),
     #[error("Programm konnte nicht gestartet werden: {0}")]
     Io(String),
+    /// Das Programm wurde nach Ablauf der Zeitgrenze beendet.
+    #[error("Zeitlimit erreicht: {0}")]
+    TimedOut(String),
 }
 
 /// Führt ein Programm mit festen Argumenten aus.

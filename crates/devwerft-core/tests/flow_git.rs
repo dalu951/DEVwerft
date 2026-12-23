@@ -124,6 +124,7 @@ fn uebergabe_ohne_remote_bleibt_lokal_und_mit_remote_wird_gepusht() {
     let http = UreqClient::default();
     let secrets = NoSecrets;
     let mut delivery = ForgeDelivery {
+        cancel: Default::default(),
         root: work.clone(),
         accounts: AccountStore::new(&dir.path().join("accounts.json"), &secrets),
         http: &http,
@@ -190,6 +191,7 @@ fn passendes_konto_oeffnet_den_pull_request() {
     let http = FakeHttp::with(vec![(201, body)]);
     let secrets = Token;
     let mut delivery = ForgeDelivery {
+        cancel: Default::default(),
         root: work.clone(),
         accounts: AccountStore::new(&accounts, &secrets),
         http: &http,

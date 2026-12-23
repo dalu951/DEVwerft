@@ -4,6 +4,7 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use chrono::NaiveDate;
@@ -97,7 +98,7 @@ pub struct Supplies<'a> {
     /// Fehler, wenn das Budget aufgebraucht ist.
     pub budget: &'a dyn Fn() -> Result<(), String>,
     pub today: &'a dyn Fn() -> NaiveDate,
-    pub cancel: &'a AtomicBool,
+    pub cancel: &'a Arc<AtomicBool>,
 }
 
 /// Womit neue Pakete geprüft werden.
@@ -376,7 +377,9 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
     }
 
     fn repo(&self) -> Result<Repo, Trouble> {
-        Repo::open(&self.root).map_err(failed)
+        Repo::open(&self.root)
+            .map(|repo| repo.stoppable(self.supplies.cancel))
+            .map_err(failed)
     }
 
     fn stopped(&self) -> Result<(), Trouble> {
@@ -607,7 +610,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         (self.emit)(CrewEvent::Task { task: task.clone() });
         self.checker.begin();
         let mut agent = (self.supplies.agent)(Autonomy::Careful);
-        let mut workspace = GitWorkspace::open(&self.root)?;
+        let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
         let emit = &mut *self.emit;
         let outcome = Flow {
             agent: agent.as_mut(),
@@ -732,7 +735,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
     fn repair(&mut self, journey: &Journey, problems: &[FailedCheck]) -> Result<Built, Trouble> {
         self.checker.begin();
         let mut agent = (self.supplies.agent)(Autonomy::Careful);
-        let mut workspace = GitWorkspace::open(&self.root)?;
+        let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
         let emit = &mut *self.emit;
         let outcome = Repair {
             agent: agent.as_mut(),
@@ -804,7 +807,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         let inspector =
             Inspector::new(http, cooldown, chrono::Utc::now()).with_registries_of(&self.root);
         let repo = self.repo()?;
-        let mut workspace = GitWorkspace::open(&self.root)?;
+        let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
         let (branch, _) = crate::flow::Workspace::start_branch(&mut workspace, CARE_BRANCH)?;
         let result = match commit_updates(&repo, &projects, &[], &self.runner, &inspector) {
             Err(DepsError::NothingToUpdate | DepsError::Waiting(_)) => Ok(None),

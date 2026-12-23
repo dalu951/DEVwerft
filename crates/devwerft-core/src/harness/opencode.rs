@@ -4,7 +4,9 @@
 
 use std::io::{self, Write};
 use std::path::{Component, Path, PathBuf};
-use std::process::Stdio;
+use std::process::Command;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 use tempfile::NamedTempFile;
@@ -92,6 +94,8 @@ pub(super) fn args(
     args
 }
 
+const ANSWER_LIMIT: Duration = Duration::from_secs(60);
+
 /// Was [`prepare`] für den Start ergibt.
 pub(super) struct Launch {
     pub args: Vec<String>,
@@ -177,8 +181,20 @@ fn ask(command: &HarnessCommand, program: &str, args: &[&str]) -> io::Result<Str
     }
     child.envs(command.env.set.iter().map(|(k, v)| (k, v)));
     child.env(PWD, &command.workdir);
-    let out = child.stdin(Stdio::null()).stderr(Stdio::null()).output()?;
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    answer(child, ANSWER_LIMIT)
+}
+
+/// Wer nicht antwortet, hielte sonst den ganzen Lauf auf, noch bevor es etwas
+/// zum Anhalten gibt (ADR-0050).
+fn answer(command: Command, limit: Duration) -> io::Result<String> {
+    let done = sandbox::finish(command, None, limit, &AtomicBool::new(false))?;
+    if done.stopped.is_some() {
+        return Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "OpenCode antwortet nicht.",
+        ));
+    }
+    Ok(done.stdout)
 }
 
 /// Nur eine sicher erkannte Version 1. Alles andere gilt als Version 2: Eine
@@ -361,6 +377,15 @@ fn slashes(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn wartet_nicht_ewig_auf_eine_antwort() {
+        let mut command = Command::new("sh");
+        command.args(["-c", "while :; do sleep 1; done"]);
+        let err = answer(command, Duration::from_millis(200)).unwrap_err();
+        assert_eq!(err.kind(), io::ErrorKind::TimedOut);
+    }
 
     #[test]
     fn erkennt_die_version() {

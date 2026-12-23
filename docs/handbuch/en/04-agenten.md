@@ -16,6 +16,12 @@ The guided way for everything that is meant to stay. Describe what you want, and
 
 The task can also come from the roadmap or from an open issue. For larger plans, turn on research: DEVwerft then first finds out what is needed and schedules big things into the roadmap.
 
+### Stopping and time limit
+
+“Stop” ends the agent and everything it started, including running tests. This takes a few seconds at most. Whatever has been changed so far stays on the branch.
+
+If a test run or build does not finish, DEVwerft ends it after 30 minutes, shows “did not finish” and has the agent fix it. If your checks always take longer, raise the “Time limit for checks” under **Setup**.
+
 ### When something is hidden in the issue
 
 Issues can contain text that the Git service does not show. Strangers use this to secretly give agents instructions. DEVwerft removes such passages before the agent receives the issue. “1 hidden passage removed” shows you what was there. It is often harmless, such as a note from a template. DEVwerft does not judge visible text: read an issue from a stranger before you have it built.

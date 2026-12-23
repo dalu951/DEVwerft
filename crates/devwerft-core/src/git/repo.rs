@@ -1,4 +1,6 @@
 use std::path::{Component, Path};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use git2::{
     BranchType, Delta, DiffFormat, DiffOptions, ErrorCode, Oid, Repository, Status, StatusOptions,
@@ -17,6 +19,8 @@ pub struct Repo {
     pub(super) inner: Repository,
     /// Für Tests: so tun, als wäre kein `git` installiert.
     pub(super) without_git: bool,
+    /// Bricht laufende Hooks und Übertragungen ab, siehe [`Repo::stoppable`].
+    pub(super) cancel: Arc<AtomicBool>,
 }
 
 impl std::fmt::Debug for Repo {
@@ -32,6 +36,7 @@ impl From<Repository> for Repo {
         Self {
             inner,
             without_git: false,
+            cancel: Arc::default(),
         }
     }
 }
@@ -42,6 +47,13 @@ impl Repo {
         Repository::discover(path)
             .map(Self::from)
             .map_err(|_| GitError::NotARepository(path.display().to_string()))
+    }
+
+    /// Hooks und Übertragungen dieses Repositorys enden, sobald `cancel` gesetzt
+    /// ist. Sonst liefe ein Hook nach dem Anhalten bis zu seiner Zeitgrenze.
+    pub fn stoppable(mut self, cancel: &Arc<AtomicBool>) -> Self {
+        self.cancel = Arc::clone(cancel);
+        self
     }
 
     pub fn init(path: &Path) -> Result<Self, GitError> {

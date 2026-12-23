@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use serde::Serialize;
 
 use super::agent::{Agent, AgentReply, AgentStep};
-use super::checks::{Check, CheckKind, CheckOutcome, CheckResult, Checker};
+use super::checks::{Check, CheckKind, CheckOutcome, CheckResult, Checker, limit_hint};
 use super::prompts::{self, IssueBrief, branch_name, issue_branch_name, title};
 use super::{FlowError, FlowEvent, LinkedIssue, Phase, PhaseState};
 use crate::care::{SecretFinding, scan_secrets};
@@ -123,6 +123,8 @@ impl<'a> Flow<'a> {
         let outcome = match run.steps(goal.trim()) {
             Ok(outcome) => outcome,
             Err(err) => {
+                // Was nach dem Anhalten scheitert, scheitert am Anhalten.
+                let err = run.cancelled().err().unwrap_or(err);
                 if run.task_started
                     && !matches!(
                         err,
@@ -243,6 +245,7 @@ impl Run<'_, '_> {
         for check in checks {
             self.cancelled()?;
             let result = self.flow.checker.run(check);
+            self.cancelled()?;
             (self.emit)(FlowEvent::Check {
                 phase: self.phase,
                 name: result.name.clone(),
@@ -315,6 +318,7 @@ impl Run<'_, '_> {
         let mut feedback: Option<String> = None;
         let mut red = None;
         let mut held: Option<String> = None;
+        let mut hanging = false;
         for round in 1..=self.flow.limits.test_rounds.max(1) {
             held = None;
             if let Some(reason) = &feedback {
@@ -358,9 +362,18 @@ impl Run<'_, '_> {
                 red = Some(format!("{with_tests} · Testlauf hier nicht möglich"));
                 break;
             }
-            if results.iter().any(CheckResult::failed) {
+            if results.iter().any(|r| r.outcome == CheckOutcome::Failed) {
                 red = Some(format!("{with_tests} · scheitern wie erwartet"));
                 break;
+            }
+            hanging = results.iter().any(CheckResult::timed_out);
+            if hanging {
+                feedback = Some(
+                    "The test run did not finish in time and was stopped, so nothing is proven. \
+                     Make sure the new tests fail quickly and every test ends on its own."
+                        .into(),
+                );
+                continue;
             }
             feedback = Some(
                 "All tests pass already, so the new tests do not prove the missing behaviour. \
@@ -370,6 +383,13 @@ impl Run<'_, '_> {
         }
         if let (None, Some(held)) = (&red, held) {
             return Err(FlowError::Agent(held));
+        }
+        if red.is_none() && hanging {
+            return Err(FlowError::Agent(
+                "Der Testlauf wurde nicht fertig und deshalb am Zeitlimit beendet. Braucht er immer \
+                 so lange, erhöhe das Zeitlimit unter „Einrichtung“."
+                    .into(),
+            ));
         }
         let Some(red) = red else {
             return Err(FlowError::Agent(
@@ -490,7 +510,11 @@ impl Run<'_, '_> {
         let rounds = self.flow.limits.verify_rounds;
         for round in 1..=rounds {
             let (hook, reason) = match self.flow.workspace.commit_all(message) {
-                Err(FlowError::Hook { hook, reason }) => (hook, reason),
+                // Beim Anhalten bricht auch der Hook ab; das ist keine Ablehnung.
+                Err(FlowError::Hook { hook, reason }) => {
+                    self.cancelled()?;
+                    (hook, reason)
+                }
                 other => return other,
             };
             self.retry(round, format!("Der Hook „{hook}“ lehnt ab"));
@@ -547,13 +571,14 @@ impl Run<'_, '_> {
             }
             let names: Vec<String> = failures
                 .iter()
-                .map(|f| f.name.clone())
+                .map(CheckResult::label)
                 .chain((!secrets.is_empty()).then(|| "Secret-Scan".to_string()))
                 .collect();
             if round == rounds {
                 return Err(FlowError::Agent(format!(
-                    "Nach {rounds} Nachbesserungen scheitert noch: {}",
-                    names.join(", ")
+                    "Nach {rounds} Nachbesserungen scheitert noch: {}{}",
+                    names.join(", "),
+                    limit_hint(&failures)
                 )));
             }
             self.retry(round + 1, format!("Scheitert: {}", names.join(", ")));

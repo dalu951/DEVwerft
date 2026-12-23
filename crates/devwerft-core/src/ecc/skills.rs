@@ -307,7 +307,7 @@ impl<'a, R: CommandRunner> SkillBrowser<'a, R> {
             .run_in(dir, "ecc", args)
             .map_err(|err| match err {
                 RunError::NotFound(_) => SkillError::EccMissing,
-                RunError::Io(message) => SkillError::Failed {
+                RunError::Io(message) | RunError::TimedOut(message) => SkillError::Failed {
                     step: step.into(),
                     message,
                 },

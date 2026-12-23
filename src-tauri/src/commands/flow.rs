@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use devwerft_core::care::{Cooldown, PackageGate, SandboxedDirRunner};
+use devwerft_core::care::{Cooldown, PackageGate};
 use devwerft_core::flow::{
     Delivery, Flow, FlowEvent, FlowLimits, FlowRequest, ForgeDelivery, GitWorkspace, HarnessAgent,
     LinkedIssue, Phase, PhaseState, RoadmapTask, SystemChecker, TaskTracker,
@@ -16,6 +16,7 @@ use devwerft_core::flow::{
 use devwerft_core::forge::{AccountStore, UreqClient, client_for};
 use devwerft_core::harness::{Autonomy, Tokens};
 use devwerft_core::history::{BudgetRule, FlowRecord, FlowStore, FlowSummary, Meter, is_valid_id};
+use devwerft_core::journey::PatientRunner;
 use devwerft_core::models::HarnessEnv;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
@@ -276,6 +277,7 @@ pub fn flow_start(
         &request.workdir,
     ));
     let cancel = Arc::new(AtomicBool::new(false));
+    let checks = super::checks::runner(&app, &cancel);
     // Das gekoppelte Handy sieht Fortschritt und Ergebnis (ADR-0026).
     let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
     let id = feed.next_id();
@@ -341,6 +343,7 @@ pub fn flow_start(
         let means = Means {
             hooks,
             cooldown,
+            checks: &checks,
             accounts: &accounts,
         };
         run(request, env, &means, usage, &cancel, &emit);
@@ -410,6 +413,7 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
         &request.workdir,
     ));
     let cancel = Arc::new(AtomicBool::new(false));
+    let checks = super::checks::runner(&app, &cancel);
     let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
     let id = feed.next_id();
     app.state::<Flows>()
@@ -437,6 +441,7 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
         let means = Means {
             hooks: true,
             cooldown,
+            checks: &checks,
             accounts: &accounts,
         };
         run(request, env, &means, usage, &cancel, &emit);
@@ -552,6 +557,8 @@ struct Means<'a> {
     hooks: bool,
     /// Wartefrist für Pakete, die der Agent hinzufügt.
     cooldown: Cooldown,
+    /// Führt Tests, Lint und Build aus.
+    checks: &'a PatientRunner,
     accounts: &'a std::path::Path,
 }
 
@@ -589,7 +596,7 @@ fn run(
         return fail(reason);
     }
     let mut workspace = match GitWorkspace::open(&request.workdir) {
-        Ok(ws) => ws,
+        Ok(ws) => ws.stoppable(cancel),
         Err(err) => return fail(format!("{err} Der Ablauf braucht ein Git-Repository.")),
     };
     let root = workspace.root().to_path_buf();
@@ -608,7 +615,7 @@ fn run(
     // Ergebnis der Forschung geht als Kontext in jeden Schritt (ADR-0030).
     let goal = request.goal_with_research(&goal);
     let http = UreqClient::default();
-    let checker = SystemChecker::new(&root, SandboxedDirRunner).guarded(PackageGate::new(
+    let checker = SystemChecker::new(&root, means.checks.clone()).guarded(PackageGate::new(
         &root,
         &http,
         means.cooldown,
@@ -623,6 +630,7 @@ fn run(
     .with_env(env);
     let keyring = Keyring;
     let mut delivery = ForgeDelivery {
+        cancel: Arc::clone(cancel),
         root,
         accounts: AccountStore::new(means.accounts, &keyring),
         http: &http,

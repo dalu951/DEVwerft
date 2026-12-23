@@ -280,7 +280,7 @@ pub(super) fn run<R: DirRunner>(
 ) -> Result<String, DepsError> {
     let out = runner.run_in(dir, tool, args).map_err(|err| match err {
         RunError::NotFound(_) => DepsError::ToolMissing(tool.to_string()),
-        RunError::Io(message) => DepsError::Tool {
+        RunError::Io(message) | RunError::TimedOut(message) => DepsError::Tool {
             tool: tool.to_string(),
             message,
         },

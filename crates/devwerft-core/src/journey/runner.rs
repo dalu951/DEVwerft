@@ -44,6 +44,14 @@ fn start_error(program: &str, err: &std::io::Error) -> RunError {
     }
 }
 
+fn span(limit: Duration) -> String {
+    match limit.as_secs() {
+        60 => "1 Minute".into(),
+        secs if secs > 60 && secs % 60 == 0 => format!("{} Minuten", secs / 60),
+        secs => format!("{secs} Sekunden"),
+    }
+}
+
 impl DirRunner for PatientRunner {
     fn run_in(&self, dir: &Path, program: &str, args: &[&str]) -> Result<CommandOutput, RunError> {
         let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
@@ -69,12 +77,15 @@ impl DirRunner for PatientRunner {
         let mut stderr = done.stderr;
         match done.stopped {
             Some(Stopped::Cancelled) => stderr.push_str("\nAngehalten."),
-            Some(Stopped::TimedOut) => stderr.push_str(&format!(
-                "\nNach {} Sekunden abgebrochen: `{program} {}` wurde nicht fertig. \
-                 The command must exit on its own (no watch mode, no server).",
-                self.limit.as_secs(),
-                args.join(" ")
-            )),
+            Some(Stopped::TimedOut) => {
+                return Err(RunError::TimedOut(format!(
+                    "{}\n{stderr}\nNach {} abgebrochen: `{program} {}` wurde nicht fertig. \
+                     The command must exit on its own (no watch mode, no server, no endless loop).",
+                    done.stdout,
+                    span(self.limit),
+                    args.join(" ")
+                )));
+            }
             None => {}
         }
         Ok(CommandOutput {
@@ -187,7 +198,7 @@ impl<'a, R: DirRunner + Clone> ReadyChecker<'a, R> {
                 Ok(out) => return Err(format!("{}\n{}", out.stdout, out.stderr)),
                 // Ohne das Werkzeug meldet die Prüfung selbst „nicht verfügbar“.
                 Err(RunError::NotFound(_)) => return Ok(()),
-                Err(RunError::Io(err)) => return Err(err),
+                Err(RunError::Io(err) | RunError::TimedOut(err)) => return Err(err),
             }
         }
         self.seen.set(Some(self.fingerprint(&projects)));
@@ -255,12 +266,12 @@ mod tests {
     fn haengende_programme_werden_samt_kindern_beendet() {
         let dir = tempfile::tempdir().unwrap();
         let started = Instant::now();
-        let out = runner(300)
-            .run_in(dir.path(), "sh", &["-c", "sleep 30 & echo da; sleep 30"])
-            .unwrap();
-        assert!(!out.success);
-        assert!(out.stdout.contains("da"));
-        assert!(out.stderr.contains("wurde nicht fertig"));
+        let result = runner(300).run_in(dir.path(), "sh", &["-c", "sleep 30 & echo da; sleep 30"]);
+        let Err(RunError::TimedOut(text)) = result else {
+            panic!("{result:?}");
+        };
+        assert!(text.starts_with("da"));
+        assert!(text.contains("wurde nicht fertig"));
         assert!(started.elapsed() < Duration::from_secs(10));
     }
 
@@ -277,6 +288,9 @@ mod tests {
             .unwrap();
         assert!(out.success);
         assert_eq!(out.stdout.trim(), "true-true");
+        assert_eq!(span(Duration::from_secs(60)), "1 Minute");
+        assert_eq!(span(Duration::from_secs(1800)), "30 Minuten");
+        assert_eq!(span(Duration::from_secs(90)), "90 Sekunden");
         assert!(matches!(
             runner(1000).run_in(dir.path(), "gibt-es-nicht-xyz", &[]),
             Err(RunError::NotFound(_))

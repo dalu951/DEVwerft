@@ -75,6 +75,37 @@ pub fn read_capped(mut reader: impl Read, max_bytes: usize) -> String {
     text
 }
 
+/// Wie [`read_capped`], behält aber Anfang und Ende: Bei Tests und Builds
+/// stehen die ersten Fehler oben und das Ergebnis unten.
+pub fn read_ends(mut reader: impl Read, max_bytes: usize) -> String {
+    let half = max_bytes / 2;
+    let mut head = Vec::new();
+    let mut tail: std::collections::VecDeque<u8> = std::collections::VecDeque::new();
+    let mut dropped = false;
+    let mut buf = [0u8; 8192];
+    loop {
+        match reader.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                let take = (half - head.len()).min(n);
+                head.extend_from_slice(&buf[..take]);
+                tail.extend(&buf[take..n]);
+                if tail.len() > half {
+                    tail.drain(..tail.len() - half);
+                    dropped = true;
+                }
+            }
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => break,
+        }
+    }
+    if dropped {
+        head.extend_from_slice("\n… [Ausgabe gekürzt]\n".as_bytes());
+    }
+    head.extend(tail);
+    String::from_utf8_lossy(&head).into_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -113,6 +144,16 @@ mod tests {
             }
         });
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "200");
+    }
+
+    #[test]
+    fn read_ends_behaelt_anfang_und_ende() {
+        let data = format!("Anfang{}Ende", "x".repeat(50_000));
+        let out = read_ends(data.as_bytes(), 1_000);
+        assert!(out.starts_with("Anfang") && out.ends_with("Ende"));
+        assert!(out.contains("Ausgabe gekürzt") && out.len() < 1_100);
+        assert_eq!(read_ends("kürzer".as_bytes(), 1_000), "kürzer");
+        assert_eq!(read_ends(data.as_bytes(), usize::MAX), data);
     }
 
     #[test]

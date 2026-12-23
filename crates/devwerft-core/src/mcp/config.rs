@@ -238,7 +238,7 @@ fn target_path(
 fn claude_cli<R: CommandRunner>(runner: &R, args: &[&str]) -> Result<(), McpError> {
     let output = runner.run("claude", args).map_err(|err| match err {
         RunError::NotFound(_) => McpError::Io("Claude Code ist nicht installiert.".into()),
-        RunError::Io(message) => McpError::Io(message),
+        RunError::Io(message) | RunError::TimedOut(message) => McpError::Io(message),
     })?;
     if output.success {
         Ok(())
