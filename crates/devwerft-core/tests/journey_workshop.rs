@@ -34,6 +34,9 @@ use devwerft_core::trial::{
 use devwerft_core::vault::{self, Vault};
 use registry::Registry;
 
+#[path = "common/lines.rs"]
+mod lines;
+
 const PICTURE: &str = r#"```json
 {"title":"Zähler","summary":"Zählt Dinge.","features":[{"title":"Zählen"}]}
 ```"#;
@@ -1034,7 +1037,7 @@ fn drei_angeheftete_wuensche_aendern_genau_drei_stellen_ohne_planung() {
             1,
         )
         .replacen("Offen", "Noch offen", 1);
-    let after = fs::read_to_string(site.root().join("index.html")).unwrap();
+    let after = lines::text(site.root().join("index.html"));
     assert_eq!(after, wanted);
     let prompts = site.worker.prompts.borrow();
     assert!(!prompts.iter().any(|p| p.contains("RESEARCH step")));
