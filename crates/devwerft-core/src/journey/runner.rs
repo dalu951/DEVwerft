@@ -28,14 +28,6 @@ impl PatientRunner {
     }
 }
 
-fn program_name(program: &str) -> String {
-    if cfg!(windows) && matches!(program, "npm" | "pnpm" | "yarn") {
-        format!("{program}.cmd")
-    } else {
-        program.to_string()
-    }
-}
-
 fn start_error(program: &str, err: &std::io::Error) -> RunError {
     if err.kind() == std::io::ErrorKind::NotFound {
         RunError::NotFound(program.to_string())
@@ -55,10 +47,11 @@ fn span(limit: Duration) -> String {
 impl DirRunner for PatientRunner {
     fn run_in(&self, dir: &Path, program: &str, args: &[&str]) -> Result<CommandOutput, RunError> {
         let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        let found = crate::harness::resolve(program);
         // Tests und Builds führen aus, was ein Agent geschrieben hat.
         let mut command = sandbox::command(&Job {
-            program: &program_name(program),
-            args: &args,
+            program: &found.name,
+            args: &found.args(args.iter().cloned()),
             workdir: dir,
             harness: None,
             read_only: false,
