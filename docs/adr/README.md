@@ -75,4 +75,5 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0057 | [Eigene Modelle vor dem Einsatz prüfen](0057-eigene-modelle-pruefen.md) |
 | 0060 | [Listen der Git-Dienste vollständig laden](0060-dienst-listen-vollstaendig.md) |
 | 0061 | [Programme aus npm unter Windows ohne `cmd.exe` starten](0061-programme-aus-npm-unter-windows.md) |
+| 0062 | [Posteingang „Wartet auf dich“ über alle Projekte](0062-posteingang.md) |
 | 0063 | [Fertige Produkte im echten Browser vorführen](0063-probelauf-im-browser.md) |

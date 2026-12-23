@@ -17,6 +17,7 @@ pub mod git;
 pub mod harness;
 pub mod history;
 pub mod ideas;
+pub mod inbox;
 pub mod journey;
 pub mod learn;
 pub mod mcp;

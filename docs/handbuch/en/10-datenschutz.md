@@ -27,6 +27,7 @@ You find the app folder here:
 - **Google:** Only if you have a browser for trying things out downloaded in “My product”. During the trial itself, the browser loads whatever your product includes from the web.
 - **GitHub:** Looking for DEVwerft updates. You can turn this off at the bottom left.
 - **Relay servers for your phone:** Only if you pair a phone, and only encrypted.
+- **ntfy:** Only if you turn on hints for your phone. It always receives the same sentence, no project and no task. The service does see when a hint arrives and from which internet address.
 - **MCP servers and Ludmanager:** Only if you set them up.
 
 ## What DEVwerft does with the agents

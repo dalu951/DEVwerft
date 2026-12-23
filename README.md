@@ -61,6 +61,7 @@ Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anfo
 ## Enthaltene Bereiche
 
 - **Mein Produkt:** Von der Idee in eigenen Worten zum fertigen Produkt: DEVwerft plant, baut, prüft und pflegt von selbst, mit gesicherten Ständen und einer einfachen Ansicht für Einsteiger. Am Ende benutzt es jede Funktion im echten Browser und zeigt dir Bilder davon.
+- **Wartet auf dich:** Fragen, Freigaben, rote CI, geprüfte Pull Requests und Ergebnisse aus allen Projekten an einem Ort, mit Schlummern und Mitteilungen; auf Wunsch ein Hinweis ohne Inhalt aufs Handy über ntfy.
 - **Fremdenblick:** Vor dem Veröffentlichen nachsehen, ob Unbekannte oder ein zweiter Nutzer an die Daten kommen (Zeilenrechte bei Supabase, Adressen des eigenen Servers, Dateien mit Personendaten). Offenes geht nur nach ausdrücklicher Bestätigung online.
 - **Veröffentlichen per Klick:** Das fertige Produkt nach ausdrücklichem Okay online stellen, im eigenen Netlify-Konto, auf dem eigenen Webspace (SFTP) oder als Ordner zum Selbst-Hochladen; frühere Fassungen zurückholen und jederzeit offline nehmen.
 - **Projekt-Zentrale & Cockpit:** Mehrere Projekte verwalten, Projektwechsel, Startseite mit Git-Stand, Roadmap-Fortschritt, Ideen, laufenden Agenten, offenen PRs, CI-Status und Pflege-Hinweisen; Multi-Projekt-Überblick per Modal.

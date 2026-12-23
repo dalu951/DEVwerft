@@ -7,6 +7,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 ### Neue Funktionen
 
 - **Im Browser ausprobiert:** Bevor „Mein Produkt“ fertig meldet, öffnet DEVwerft das Ergebnis in einem echten Browser, benutzt jede Funktion einmal und zeigt dir Bilder von vorher und nachher. Leere Seiten gelten nicht mehr als fertig.
+- **Wartet auf dich:** Fragen, Freigaben, rote CI, geprüfte Pull Requests und Ergebnisse aus allen Projekten stehen an einem Ort. Du antwortest direkt dort oder verschiebst es. DEVwerft meldet sich auf dem Rechner und auf Wunsch über ntfy auf dem Handy, dort ohne Projekt und Auftrag
 
 ## [0.1.1] – 23.12.2026
 

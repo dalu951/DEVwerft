@@ -5,6 +5,7 @@ export default defineMessages({
   de: {
     "nav.label": "Hauptbereiche",
     "nav.general": "Allgemein",
+    "nav.inbox": "Wartet auf dich",
     "nav.product": "Mein Produkt",
     "nav.allTools": "Alle Werkzeuge zeigen",
     "nav.simple": "Einfache Ansicht",
@@ -44,6 +45,7 @@ export default defineMessages({
   en: {
     "nav.label": "Main sections",
     "nav.general": "General",
+    "nav.inbox": "Waiting for you",
     "nav.product": "My product",
     "nav.allTools": "Show all tools",
     "nav.simple": "Simple view",
