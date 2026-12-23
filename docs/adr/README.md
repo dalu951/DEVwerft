@@ -65,4 +65,5 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0046 | [Fremde Texte als Daten behandeln](0046-fremde-texte-als-daten.md) |
 | 0047 | [Sperrdateien aller Paketmanager lesen, Ungeprüftes nennen](0047-sperrdateien-aller-paketmanager.md) |
 | 0048 | [OpenCode 1 und 2 sicher anbinden](0048-opencode-1-und-2-sicher-anbinden.md) |
+| 0049 | [Budget als Bremse vor jedem Agentenstart](0049-budget-bremst-jeden-agentenstart.md) |
 | 0054 | [Windows-Signierung für ein Open-Source-Projekt aus der EU](0054-windows-signierung.md) |

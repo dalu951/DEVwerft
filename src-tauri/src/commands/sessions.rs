@@ -7,12 +7,12 @@ use devwerft_core::ecc::{Readiness, Setup, SystemRunner};
 use devwerft_core::harness::{
     Answer, HarnessKind, SessionEvent, SessionProcess, SessionRequest, build_command_with,
 };
-use devwerft_core::history::{HistoryStore, SessionRecord, is_valid_id};
+use devwerft_core::history::{BudgetRule, HistoryStore, SessionRecord, is_valid_id};
 use tauri::ipc::Channel;
 use tauri::{Manager, State};
 
 use super::blocking;
-use super::history::{history_dir, now, record_usage, usage_file};
+use super::history::{history_dir, meter, now, project_of, rule};
 
 /// Laufende Agenten-Sitzungen, nach ID. Das Handy greift über
 /// [`super::link::SessionFeed`] auf dieselbe Liste zu, um zu antworten.
@@ -55,7 +55,8 @@ impl Sessions {
 /// Startet eine Sitzung. Fehlt die Einrichtung, holt Devwerft sie vorher
 /// selbst nach (ADR-0008). Alle Ereignisse gehen über `on_event` an die
 /// Oberfläche. Mit `history_id` landet die Sitzung im Verlauf (ADR-0018);
-/// eine vorhandene ID setzt den Verlauf fort.
+/// eine vorhandene ID setzt den Verlauf fort. `over_budget`: Der Mensch hat dem
+/// Start trotz aufgebrauchtem Budget zugestimmt (ADR-0049).
 #[tauri::command]
 pub async fn session_start(
     app: tauri::AppHandle,
@@ -63,6 +64,7 @@ pub async fn session_start(
     hooks: bool,
     on_event: Channel<SessionEvent>,
     history_id: Option<String>,
+    over_budget: Option<bool>,
     sessions: State<'_, Sessions>,
 ) -> Result<u64, String> {
     if let Some(id) = &history_id {
@@ -73,6 +75,14 @@ pub async fn session_start(
             return Err("Diese Sitzung läuft schon.".into());
         }
     }
+    let mut meter = meter(
+        &app,
+        &request.workdir,
+        request.harness,
+        "session",
+        rule(over_budget),
+    );
+    meter.allow().map_err(|stop| stop.to_string())?;
     // Eigenes Modell-Backend, falls für dieses Harness eines gewählt ist.
     let mut env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
     // Geheime Werte der MCP-Server nur für diesen Agenten und dieses Projekt (ADR-0022).
@@ -100,7 +110,6 @@ pub async fn session_start(
     let id = feed.next_id();
     // Verlauf: vorhandene Sitzung fortsetzen oder neu anlegen.
     let store = HistoryStore::new(&history_dir(&app)?);
-    let ledger = usage_file(&app)?;
     let profile_model = super::models::model_name(&app, harness);
     let mut earlier_cost = request
         .resume
@@ -143,13 +152,9 @@ pub async fn session_start(
     let agents = app.state::<Arc<super::projects::Agents>>().inner().clone();
     let key = format!("session-{id}");
     // Arbeitet der Agent in einer Arbeitskopie (ADR-0019), zählt er zum Projekt.
-    let project_dir = devwerft_core::git::Repo::open(&request.workdir)
-        .and_then(|repo| repo.main_root())
-        .unwrap_or_else(|_| request.workdir.clone());
-    agents.started(key.clone(), "session", project_dir.clone(), &request.task);
+    let project_dir = project_of(&request.workdir);
+    agents.started(key.clone(), "session", project_dir, &request.task);
     let tracker = Arc::clone(&agents);
-    let project = project_dir;
-    let mut model = profile_model;
     let handle = app.clone();
     let history = history_id.clone();
     let process = SessionProcess::start_command(&command, move |event| {
@@ -164,10 +169,8 @@ pub async fn session_start(
         }
         let event = event.with_own_cost(harness, earlier_cost);
         feed.publish(id, &event);
-        if let SessionEvent::Started { model: Some(m), .. } = &event
-            && !m.is_empty()
-        {
-            model = Some(m.clone());
+        if let SessionEvent::Started { model: Some(m), .. } = &event {
+            meter.uses(m);
         }
         let finished = matches!(event, SessionEvent::Finished { .. });
         if let SessionEvent::Finished {
@@ -175,15 +178,8 @@ pub async fn session_start(
         } = &event
         {
             agents.finished(&key);
-            record_usage(
-                &ledger,
-                &project,
-                harness,
-                model.clone(),
-                *cost_usd,
-                *tokens,
-                Some("session"),
-            );
+            meter.add(*cost_usd, *tokens);
+            meter.finish();
         }
         match &live {
             Some(live) => {
@@ -288,6 +284,15 @@ pub(crate) fn start_headless(
     app: tauri::AppHandle,
     request: SessionRequest,
 ) -> Result<u64, String> {
+    // Vom Handy aus kann niemand nachfragen, deshalb gilt das Budget streng.
+    let mut meter = meter(
+        &app,
+        &request.workdir,
+        request.harness,
+        "session",
+        BudgetRule::Strict,
+    );
+    meter.allow().map_err(|stop| stop.to_string())?;
     let mut env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
     env.set.extend(super::mcp::session_secrets(
         &app,
@@ -301,16 +306,12 @@ pub(crate) fn start_headless(
 
     let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
     let id = feed.next_id();
-    let ledger = usage_file(&app)?;
-    let profile_model = super::models::model_name(&app, harness);
     let agents = app.state::<Arc<super::projects::Agents>>().inner().clone();
     let key = format!("session-{id}");
-    let project_dir = devwerft_core::git::Repo::open(&workdir)
-        .and_then(|repo| repo.main_root())
-        .unwrap_or_else(|_| workdir.clone());
+    let project_dir = project_of(&workdir);
 
     feed.started(id, &task);
-    agents.started(key.clone(), "session", project_dir.clone(), &task);
+    agents.started(key.clone(), "session", project_dir, &task);
 
     std::thread::spawn(move || {
         let ready = ensure_ready(harness, &workdir, false, || {
@@ -338,29 +339,18 @@ pub(crate) fn start_headless(
         let feed_ev = Arc::clone(&feed);
         let agents_ev = Arc::clone(&agents);
         let key_ev = key.clone();
-        let project = project_dir;
-        let mut model = profile_model;
         let started = SessionProcess::start_command(&command, move |event| {
             feed_ev.publish(id, &event);
-            if let SessionEvent::Started { model: Some(m), .. } = &event
-                && !m.is_empty()
-            {
-                model = Some(m.clone());
+            if let SessionEvent::Started { model: Some(m), .. } = &event {
+                meter.uses(m);
             }
             if let SessionEvent::Finished {
                 cost_usd, tokens, ..
             } = &event
             {
                 agents_ev.finished(&key_ev);
-                record_usage(
-                    &ledger,
-                    &project,
-                    harness,
-                    model.clone(),
-                    *cost_usd,
-                    *tokens,
-                    Some("session"),
-                );
+                meter.add(*cost_usd, *tokens);
+                meter.finish();
             }
         });
         match started {

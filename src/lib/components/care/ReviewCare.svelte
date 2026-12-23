@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BudgetHint from "#lib/components/BudgetHint.svelte";
   import { openInEditor } from "#lib/files.svelte";
   import { i18n, t } from "#lib/i18n/index.svelte";
   import { kindForm } from "#lib/forge";
@@ -132,6 +133,7 @@
   run(load);
 </script>
 
+<BudgetHint project={repo} />
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 

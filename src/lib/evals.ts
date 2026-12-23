@@ -1,4 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { withBudget } from "#lib/budget.svelte";
 import type { HarnessKind } from "#lib/harness";
 import { i18n } from "#lib/i18n/index.svelte";
 
@@ -113,7 +114,7 @@ export const evals = {
   start(plan: EvalPlan, onEvent: (e: EvalEvent) => void): Promise<string> {
     const channel = new Channel<EvalEvent>();
     channel.onmessage = onEvent;
-    return invoke<string>("evals_start", { plan, onEvent: channel });
+    return withBudget(null, (overBudget) => invoke<string>("evals_start", { plan, onEvent: channel, overBudget }));
   },
 };
 

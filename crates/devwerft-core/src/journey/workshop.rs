@@ -372,10 +372,14 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
         }
     }
 
-    /// Der Grund eines Fehlschlags. Anhalten geht immer vor.
+    /// Der Grund eines Fehlschlags. Anhalten geht immer vor, dann das Budget:
+    /// Ist es mitten im Schritt aufgebraucht, war nicht der Schritt schuld.
     fn trouble(&self, summary: &str) -> Trouble {
-        match self.stopped() {
-            Err(cancelled) => cancelled,
+        if let Err(cancelled) = self.stopped() {
+            return cancelled;
+        }
+        match (self.supplies.budget)() {
+            Err(message) => Trouble::Budget(message),
             Ok(()) => classify(summary),
         }
     }

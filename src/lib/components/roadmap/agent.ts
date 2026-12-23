@@ -1,5 +1,6 @@
 import { t } from "#lib/i18n/index.svelte";
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { withBudget } from "#lib/budget.svelte";
 import { hooksConsent, toolLabel, type HarnessInfo, type SessionEvent, type SessionRequest } from "#lib/harness";
 import { agentLine } from "#lib/roadmap";
 
@@ -37,6 +38,8 @@ export async function runAgent(
       if (line) onLine(line);
     };
     const request: SessionRequest = { harness: harness.kind, workdir: repo, task, autonomy: "careful", resume: null, ask: false };
-    invoke<number>("session_start", { request, hooks: hooksConsent(), onEvent: channel }).catch(reject);
+    withBudget(repo, (overBudget) =>
+      invoke<number>("session_start", { request, hooks: hooksConsent(), onEvent: channel, overBudget }),
+    ).catch(reject);
   });
 }
