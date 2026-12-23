@@ -17,6 +17,7 @@ und ohne Telemetrie.
 - **Herunterladen:** [Release-Seite](https://github.com/dalu951/devwerft/releases)
 - **Handbuch:** [Deutsch](docs/handbuch/de/01-start.md) · [English](docs/handbuch/en/01-start.md), auch in der App unter „Handbuch“
 - **Mitmachen:** [CONTRIBUTING.md](CONTRIBUTING.md) · **Sicherheitslücke melden:** [SECURITY.md](SECURITY.md)
+- **Signierung:** [Code signing policy](docs/code-signing-policy.md)
 
 *In English: DEVwerft is a desktop app that turns ideas into finished, maintained software using the
 coding agents you already have. The app and the [handbook](docs/handbuch/en/01-start.md) are available in English.*
@@ -71,7 +72,7 @@ Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anfo
 - **Git & Git-Dienste:** Status, Diff, Stage, Commit/Amend, Stash, Verwerfen, Branches, Cherry-Pick, Sync/Konflikthilfe sowie GitHub, GitLab, Gitea/Forgejo, Bitbucket (Cloud & Server) und Azure DevOps.
 - **Repo-Pflege:** Branch-Aufräumarbeiten, Abhängigkeiten, CI-/Sicherheits-Wächter, PR-Reviews, Releases und Issue-Triage; auf Wunsch per Autopilot nach Zeitplan im Hintergrund.
 - **Agenten, Modelle & Werkzeuge:** ECC-treue Einrichtung und Skill-Verwaltung (global und projektbezogen), Lernschleife mit `AGENTS.md`-Regel-Editor, MCP-Server (Schlüsselbund), eigene Modell-Backends, Modell-Evals sowie Offline-Projektvorlagen. Neue Projekte bekommen eine `AGENTS.md`, die jeder Agent versteht. Unterstützt: Claude Code, Codex, Kimi Code, OpenCode, Gemini CLI und Qwen Code.
-- **Desktop, Releases & Mobile:** Windows, macOS, Linux (signierte Releases & Auto-Update über GitHub Releases) sowie Mobile-Begleiter (iOS/Android) mit Ende-zu-Ende-Verschlüsselung direkt zum eigenen Rechner.
+- **Desktop, Releases & Mobile:** Windows, macOS, Linux (Releases & signaturgeprüftes Auto-Update über GitHub Releases) sowie Mobile-Begleiter (iOS/Android) mit Ende-zu-Ende-Verschlüsselung direkt zum eigenen Rechner.
 - **Schutz vor versteckten Anweisungen:** Text in Issues, Pull Requests und CI-Protokollen, den beim Git-Dienst niemand sieht, geht nicht an den Agenten. DEVwerft zeigt dir, was dort stand.
 - **Geschützter Rechner:** Agenten arbeiten abgeschottet und sehen nur das Projekt und ihre Werkzeuge, nicht deine Passwörter, Schlüssel oder andere Ordner. Unter Linux und macOS ohne Einrichtung und ohne Docker, unter Windows bisher nur teilweise.
 - **Deine Daten bleiben bei dir:** Kein zentraler Server, keine Telemetrie, Zugangsdaten nur im Schlüsselbund.
