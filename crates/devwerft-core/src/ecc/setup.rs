@@ -128,7 +128,23 @@ impl<'a, R: CommandRunner> Setup<'a, R> {
         if harness == HarnessKind::Codex {
             return self.codex_readiness(&status);
         }
-        readiness(&status, harness.ecc_target())
+        let found = readiness(&status, harness.ecc_target());
+        if harness == HarnessKind::Claude
+            && matches!(found, Readiness::NeedsSetup { .. })
+            && !has_target(&status, harness.ecc_target())
+            && self.claude_plugin_ready()
+        {
+            return Readiness::Ready;
+        }
+        found
+    }
+
+    /// Wer ECC selbst als Plugin in Claude Code hat, soll es nicht ein zweites
+    /// Mal in den Benutzerordner bekommen. `ecc doctor` sieht Plugins nicht.
+    fn claude_plugin_ready(&self) -> bool {
+        self.runner
+            .run("claude", &["plugin", "list", "--json"])
+            .is_ok_and(|out| out.success && claude_plugin_enabled(&out.stdout))
     }
 
     /// Richtet ECC für das Harness ein (bei Codex und Kimi Code über die
@@ -269,6 +285,25 @@ impl<'p> Plan<'p> {
             dir: None,
         }
     }
+}
+
+fn has_target(status: &EccStatus, target: &str) -> bool {
+    matches!(&status.ecc, EccState::Installed { targets, .. }
+        if targets.iter().any(|t| t.target == target))
+}
+
+/// `claude plugin list --json`: nur für alle Projekte geltende Plugins zählen.
+fn claude_plugin_enabled(json: &str) -> bool {
+    let Ok(Value::Array(plugins)) = serde_json::from_str(json.trim()) else {
+        return false;
+    };
+    plugins.iter().any(|p| {
+        let is = |key: &str, wanted: &str| p[key].as_str() == Some(wanted);
+        p["id"].as_str().is_some_and(|id| id.starts_with("ecc@"))
+            && p["enabled"] == Value::Bool(true)
+            && !is("scope", "project")
+            && !is("scope", "local")
+    })
 }
 
 /// `codex plugin list`: eine Zeile `ecc@… installed, enabled …`.

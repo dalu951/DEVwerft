@@ -378,3 +378,31 @@ fn nur_lesen_nutzt_den_standardmodus_ohne_rueckfragen() {
     let qwen = build_command(&request(HarnessKind::Qwen, Autonomy::ReadOnly)).unwrap();
     assert!(qwen.args.join(" ").contains("--approval-mode default"));
 }
+
+#[test]
+fn kosten_beim_fortsetzen_zaehlen_nur_den_neuen_lauf() {
+    use devwerft_core::harness::own_cost;
+
+    let claude = HarnessKind::Claude;
+    assert_eq!(own_cost(claude, None, Some(0.5)), Some(0.5));
+    assert_eq!(own_cost(claude, Some(0.5), Some(0.75)), Some(0.25));
+    // Vor 2.1.277 zählte Claude Code jeden Lauf einzeln.
+    assert_eq!(own_cost(claude, Some(0.5), Some(0.25)), Some(0.25));
+    assert_eq!(
+        own_cost(HarnessKind::OpenCode, Some(0.5), Some(0.75)),
+        Some(0.75)
+    );
+    assert_eq!(own_cost(claude, Some(0.5), None), None);
+
+    let finished = SessionEvent::Finished {
+        success: true,
+        summary: String::new(),
+        session_id: None,
+        cost_usd: Some(0.75),
+        tokens: None,
+    };
+    assert!(matches!(
+        finished.with_own_cost(claude, Some(0.5)),
+        SessionEvent::Finished { cost_usd: Some(c), .. } if c == 0.25
+    ));
+}

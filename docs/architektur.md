@@ -64,6 +64,9 @@ etwa Git.
 | `terminal` | Pseudo-Terminal, erkannte Projektaufgaben, Dev-Server-Adresse |
 | `url` | Strenge Prüfung von Adressen |
 
+„Mein Produkt“ ohne Oberfläche mit einem echten Agenten durchspielen: Beispiel
+`crates/devwerft-core/examples/probelauf.rs`, mit Mitschrift und Kostengrenze.
+
 ## Befehlsbereiche (`src-tauri/src/commands`)
 
 Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste:
