@@ -50,6 +50,17 @@ This rarely happens. The top then says “I need you for a moment”, with the r
 - **Care:** Once a day DEVwerft checks that everything is safe and up to date. If an update breaks something, it leaves it out.
 - **Going back:** “Saved states” brings back any earlier state. Even that can be undone.
 
+### Back to an earlier state
+
+1. Pause if something is being built, and open “For the curious”.
+2. Click “Go back here” next to the state you want. Nothing changes yet.
+3. You see which steps will no longer be included. Keep them in the plan and “Continue” builds them again, or leave them out for good.
+4. If your product has a database, you choose which data to use. If the current data fits the state, it stays. Otherwise DEVwerft suggests a copy from back then.
+
+Before every step DEVwerft saves a copy of your entries in a place agents can't reach. On Windows this protection is not complete yet. If a step changes the database, DEVwerft tries that on a copy first. If entries got lost, the step does not make it into your product.
+
+Have entries disappeared although the product is fine? Then click “Bring back data” next to the current state. Close your product first.
+
 ## Put it online
 
 “Publish” gives your product an address on the internet that you can pass on.

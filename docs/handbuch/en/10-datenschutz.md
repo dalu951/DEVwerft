@@ -8,6 +8,7 @@ DEVwerft has no server of its own, no account and no telemetry. Your projects an
 - **Credentials** such as tokens and keys are kept only in your operating system's keychain.
 - **Settings, history and usage** are in the app folder `dev.devwerft.app`.
 - **The error log** is there in the folder `diagnose`, limited to about 250 KB. It holds the time and kind of errors, but no keys, tasks or folders. DEVwerft never sends it.
+- **Copies of the entries** in products with a database are there in the folder `produktdaten`, unencrypted and readable only by your user. At most 30 per product are kept, even after you stop looking after it.
 - **Backups** of your projects are kept there too, until you choose another folder under **Backup**.
 
 You find the app folder here:

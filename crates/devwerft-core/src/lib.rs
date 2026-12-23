@@ -33,3 +33,4 @@ pub mod stranger;
 pub mod terminal;
 pub mod trust;
 pub mod url;
+pub mod vault;

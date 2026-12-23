@@ -13,7 +13,9 @@ use serde::Serialize;
 use super::drive::{Crew, Inspection, MAX_ATTEMPTS, Problem};
 use super::model::{Journey, StuckTask, TaskRef};
 use super::picture::{self, ProductPicture, Storage, language_name, parse_picture};
+use super::rehearse::rehearse;
 use super::runner::ReadyChecker;
+use super::travel::repo_dir;
 use super::trouble::{Trouble, classify};
 use crate::care::{
     Cooldown, DepsError, DirRunner, Inspector, LockedPackage, PackageGate, Vulnerability,
@@ -21,6 +23,7 @@ use crate::care::{
 };
 use crate::ciwatch::{FailedCheck, FixTarget, Repair, RepairEvent};
 use crate::design;
+use crate::diagnostics;
 use crate::flow::{
     Agent, AgentStep, CheckResult, Checker, Flow, FlowEvent, FlowLimits, GitWorkspace, Phase,
     RoadmapTask,
@@ -35,6 +38,7 @@ use crate::research::{
 };
 use crate::roadmap::{self, Change, TaskStatus, next_tasks, store, task_blocked};
 use crate::stranger::Audience;
+use crate::vault::{self, DATA, Vault};
 
 /// Branches, die DEVwerft selbst anlegt und deshalb aufräumen darf.
 const OWN_BRANCHES: [&str; 3] = ["roadmap/", "devwerft/", "pflege/"];
@@ -56,7 +60,10 @@ fn quality(root: &Path) -> String {
         "- Foundation: the repository already contains a tested web app with its own server and \
 database; AGENTS.md describes it. Extend it and replace its example entries, never swap it for \
 another framework, database or cloud service, and add packages only if there is no way around \
-them. `npm start` must keep working without any configuration and with an empty database."
+them. `npm start` must keep working without any configuration and with an empty database.\n\
+- Real data: `data/` belongs to the user. Never open, change or delete anything in it; use another \
+folder through `DATA_DIR` to try things out. A new migration has to keep every existing entry. \
+DEVwerft runs it on a copy of the real data first and rejects the step if an entry gets lost."
     } else {
         "- Reach: whenever the idea allows it, build a web page that runs completely in the browser, \
 without a server of its own, so it can be put online as plain files. `npm run build` (if there is \
@@ -116,6 +123,8 @@ pub struct Supplies<'a> {
     /// Fehler, wenn das Budget aufgebraucht ist.
     pub budget: &'a dyn Fn() -> Result<(), String>,
     pub today: &'a dyn Fn() -> NaiveDate,
+    /// Kopien der Daten, außerhalb der Reichweite des Agenten (ADR-0069).
+    pub vault: Vault,
     pub cancel: &'a Arc<AtomicBool>,
 }
 
@@ -134,11 +143,11 @@ pub struct Workshop<'a, R: DirRunner + Clone> {
     emit: &'a mut dyn FnMut(CrewEvent),
 }
 
-fn failed(err: impl std::fmt::Display) -> Trouble {
+pub(super) fn failed(err: impl std::fmt::Display) -> Trouble {
     Trouble::Failed(err.to_string())
 }
 
-fn git(root: &Path, args: &[&str]) -> Result<String, Trouble> {
+pub(super) fn git(root: &Path, args: &[&str]) -> Result<String, Trouble> {
     let out = git_command(root, None)
         .args(args)
         .output()
@@ -154,7 +163,7 @@ fn git(root: &Path, args: &[&str]) -> Result<String, Trouble> {
     }
 }
 
-fn commit_all(repo: &Repo, message: &str) -> Result<Option<String>, Trouble> {
+pub(super) fn commit_all(repo: &Repo, message: &str) -> Result<Option<String>, Trouble> {
     let paths: Vec<String> = repo
         .status()
         .map_err(failed)?
@@ -276,36 +285,6 @@ pub fn available_tools(runner: &impl DirRunner, dir: &Path) -> Vec<String> {
     .collect()
 }
 
-/// Holt einen früheren Stand als neuen Commit zurück. Der Verlauf und der Plan
-/// bleiben erhalten, auch das lässt sich also wieder rückgängig machen.
-pub fn restore_savepoint(root: &Path, base: &str, commit: &str) -> Result<String, String> {
-    if commit.len() < 7 || !commit.chars().all(|c| c.is_ascii_hexdigit()) {
-        return Err("Dieser Stand ist nicht bekannt.".into());
-    }
-    let repo = Repo::open(root).map_err(|e| e.to_string())?;
-    settle_repo(&repo, root, base).map_err(|t| t.to_string())?;
-    git(
-        root,
-        &[
-            "restore",
-            &format!("--source={commit}"),
-            "--staged",
-            "--worktree",
-            "--",
-            ".",
-            ":(exclude).devwerft",
-        ],
-    )
-    .map_err(|t| t.to_string())?;
-    let short: String = commit.chars().take(7).collect();
-    let made = commit_all(
-        &repo,
-        &format!("revert: Zurück zum gesicherten Stand {short}"),
-    )
-    .map_err(|t| t.to_string())?;
-    Ok(made.unwrap_or_else(|| commit.to_string()))
-}
-
 /// Gibt eine zurückgestellte Aufgabe wieder frei.
 pub fn unpark(root: &Path, id: &str) -> Result<(), String> {
     store::update(root, |r| {
@@ -328,7 +307,7 @@ pub fn drop_task(root: &Path, id: &str, today: NaiveDate) -> Result<(), String> 
 
 /// Bringt das Repository auf den Hauptstand. `true`, wenn dabei Änderungen des
 /// Menschen gesichert wurden.
-fn settle_repo(repo: &Repo, root: &Path, base: &str) -> Result<bool, Trouble> {
+pub(super) fn settle_repo(repo: &Repo, root: &Path, base: &str) -> Result<bool, Trouble> {
     let head = repo.info().map_err(failed)?.head_branch.unwrap_or_default();
     let changed: Vec<String> = repo
         .status()
@@ -459,8 +438,35 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
         unreachable!("die zweite Runde kehrt immer zurück")
     }
 
+    /// Hebt die jetzigen Daten auf, bevor ein Agent arbeitet. Gelingt das nicht,
+    /// geht die Arbeit trotzdem weiter; streng ist erst [`Self::rehearse`].
+    fn keep_data(&self) {
+        if Block::of(&self.root).is_some()
+            && let Err(err) = self.supplies.vault.keep(&self.root.join(DATA))
+        {
+            diagnostics::fault("Daten vor der Arbeit nicht kopiert", err);
+        }
+    }
+
+    /// Sichert die Daten noch einmal und probiert neue Umstellungen an der Kopie.
+    fn rehearse(&self) -> Result<(), Trouble> {
+        let data = self.root.join(DATA);
+        if Block::of(&self.root).is_none() || vault::now(&data).is_none() {
+            return Ok(());
+        }
+        let vault = &self.supplies.vault;
+        if let Some(copy) = vault.keep(&data).map_err(failed)? {
+            let git_dir = repo_dir(&self.root)?;
+            let tried = rehearse(&self.root, &git_dir, vault, &copy, &self.runner);
+            self.stopped()?;
+            tried.map_err(Trouble::Failed)?;
+        }
+        Ok(())
+    }
+
     /// Nimmt einen geprüften Branch in den Hauptstand auf.
     fn adopt(&self, base: &str, branch: &str, attempts_of: &str) -> Result<String, Trouble> {
+        self.rehearse()?;
         let repo = self.repo()?;
         repo.switch_branch(base).map_err(failed)?;
         git(&self.root, &["merge", "--ff-only", "--quiet", branch])?;
@@ -706,6 +712,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             goal.push_str(&format!("\n\n<hint>\n{hint}\n</hint>"));
         }
         (self.emit)(CrewEvent::Task { task: task.clone() });
+        self.keep_data();
         self.checker.begin();
         let mut agent = (self.supplies.agent)(Autonomy::Careful);
         let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
@@ -834,6 +841,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
     }
 
     fn repair(&mut self, journey: &Journey, problems: &[FailedCheck]) -> Result<Built, Trouble> {
+        self.keep_data();
         self.checker.begin();
         let mut agent = (self.supplies.agent)(Autonomy::Careful);
         let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
@@ -901,6 +909,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
     }
 
     fn update(&mut self, journey: &Journey) -> Result<Option<Built>, Trouble> {
+        self.keep_data();
         let projects = detect_projects(&self.root);
         if !projects.iter().any(|p| p.ecosystem.local_support()) {
             return Ok(None);

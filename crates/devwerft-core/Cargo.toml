@@ -25,6 +25,8 @@ sha2 = "0.10"
 russh = { version = "0.67", default-features = false, features = ["ring", "cipher-aes-ctr", "cipher-aes-gcm", "kex-ecdh", "kex-dh", "key-rsa", "key-ecdsa"] }
 russh-sftp = "4"
 tokio = { version = "1", features = ["rt", "net", "time", "io-util"] }
+# Datenkopien der Produkte (ADR-0069): SQLite, mitgebaut.
+rusqlite = { version = "0.44", default-features = false, features = ["bundled", "backup"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt", "net", "time", "io-util", "sync"] }
