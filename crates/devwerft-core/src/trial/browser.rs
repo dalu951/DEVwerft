@@ -4,7 +4,7 @@
 use std::io::{self, BufRead, BufReader};
 use std::net::TcpStream;
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
@@ -75,7 +75,7 @@ impl<'a> Browser<'a> {
             .prefix("devwerft-browser-")
             .tempdir()
             .map_err(lost)?;
-        let mut command = Command::new(program);
+        let mut command = crate::process::command(program);
         command
             .arg("--headless")
             .arg("--remote-debugging-port=0")
