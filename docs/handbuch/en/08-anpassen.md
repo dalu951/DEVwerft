@@ -1,0 +1,37 @@
+# Customize agents and models
+
+DEVwerft works without these settings. Here you get more out of it.
+
+## Setup
+
+**Setup** shows which agents are ready. You also set the language, light or dark appearance, the default agent and the folder for new projects.
+
+## Skills
+
+**Skills** are abilities an agent uses while working, for example for a programming language or for security. Search, read the description and install with one click, for all projects or only the current one.
+
+## MCP servers
+
+**MCP servers** give agents extra tools, for example access to GitHub, databases or documentation. Choose one from the catalog or add your own. An MCP server can see what the agent sends it. Only use ones you trust.
+
+## Your own models
+
+Normally every agent uses its own sign-in with its provider. Under **Models** you can connect your own instead:
+
+1. Click “Add model …” and choose the type, for example your own server for vLLM, Ollama, LM Studio and similar.
+2. Enter the address and access key and test the connection.
+3. Choose which agent uses which model.
+
+Not every agent can talk to every server. DEVwerft shows what fits together. Gemini CLI only uses its own sign-in.
+
+## Compare models
+
+Also under **Models**, you let agents and models solve the same practice tasks. That shows you which one is reliable, how long it takes and what it costs. Practice happens in small separate projects, never in yours.
+
+## Learned
+
+With “Learn from the work”, the agents remember how work is done in a project. Under **Learned** you confirm what becomes a rule. The rules are kept in the file `AGENTS.md` and apply to all agents. You can also add your own rules there.
+
+## Knowledge from Ludmanager
+
+If you have a Ludmanager subscription, notes and decisions from there can flow into the research before a feature. You find the key in Ludmanager under its settings. Everything else works just the same without a subscription.
