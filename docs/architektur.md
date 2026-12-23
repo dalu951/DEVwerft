@@ -55,7 +55,7 @@ Anweisungen. Sie kommen nur über `foreign::clean`, `clean_line` oder `clean_dif
 | `flow` | Geführter Feature-Ablauf: Plan, Branch, Tests zuerst, Umsetzung, Review, Prüfung, Übergabe |
 | `foreign` | Texte von Dritten bereinigen und kennzeichnen, bevor sie in Aufträge kommen (ADR-0046) |
 | `forge` | Git-Dienste hinter dem Trait `Forge`: GitHub, Gitea/Forgejo, GitLab, Bitbucket, Azure DevOps |
-| `git` | Lokales Git hinter `Repo`: Status, Diff, Stash, Abgleich, Konflikte, Worktrees |
+| `git` | Lokales Git hinter `Repo`: Status, Diff, Commit mit Hooks, Signatur und LFS (ADR-0045), Stash, Abgleich, Konflikte, Worktrees |
 | `harness` | Agenten starten und ihre Ausgabe in einheitliche `SessionEvent` übersetzen |
 | `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets |
 | `ideas` | Vorschläge für nächste Schritte und ihre Übernahme in die Roadmap |

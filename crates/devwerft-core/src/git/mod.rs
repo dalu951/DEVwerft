@@ -3,8 +3,12 @@
 
 mod cleanup;
 mod clone;
+mod commit;
 mod error;
 mod history;
+mod hooks;
+mod native;
+mod push;
 mod repo;
 mod review;
 mod stash;
@@ -14,8 +18,10 @@ mod versions;
 mod worktree;
 
 pub use clone::{clone_repo, validate_clone_url};
+pub use commit::{CommitProblem, CommitRules};
 pub use error::GitError;
 pub use history::{CommitMessage, TagRef};
+pub(crate) use native::without_hooks;
 pub use repo::Repo;
 pub use review::{
     LineKind, NewReviewNote, RejectUndo, ReviewFile, ReviewHunk, ReviewLine, ReviewNote,

@@ -7,6 +7,7 @@ use std::path::Path;
 use std::process::Command;
 
 use crate::forge::ForgeKind;
+use crate::git::{Repo, without_hooks};
 
 /// Zugangsdaten für einen HTTPS-Push.
 #[derive(Clone)]
@@ -59,11 +60,12 @@ pub struct SystemGit;
 /// das Token weder in der Befehlszeile noch in einer Datei.
 pub(crate) const HELPER: &str = r#"!f() { test "$1" = get && echo "username=$DEVWERFT_GIT_USER" && echo "password=$DEVWERFT_GIT_TOKEN"; }; f"#;
 
-/// `git` im Ordner `root`, ohne Rückfragen im Terminal und, falls angegeben,
+/// `git` im Ordner `root`, ohne Rückfragen im Terminal, ohne Hooks und, falls angegeben,
 /// mit dem Token nur für diesen Aufruf.
 pub(crate) fn git_command(root: &Path, auth: Option<&GitAuth>) -> Command {
     let mut cmd = Command::new("git");
     cmd.current_dir(root).env("GIT_TERMINAL_PROMPT", "0");
+    without_hooks(&mut cmd, root);
     if let Some(auth) = auth {
         // Leerer Helper zuerst: vorhandene Helper des Nutzers werden für diesen Aufruf ignoriert.
         cmd.args(["-c", "credential.helper=", "-c"])
@@ -82,33 +84,9 @@ impl GitPush for SystemGit {
         refspecs: &[String],
         auth: Option<&GitAuth>,
     ) -> Result<(), String> {
-        let mut cmd = git_command(root, auth);
-        cmd.args(["push", "--porcelain", remote]).args(refspecs);
-        let output = cmd.output().map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                "git ist nicht installiert".to_string()
-            } else {
-                e.to_string()
-            }
-        })?;
-        if output.status.success() {
-            Ok(())
-        } else {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            let stdout = String::from_utf8_lossy(&output.stdout);
-            let rejected = stdout.lines().any(|l| l.starts_with('!'));
-            Err(if rejected {
-                "Der Dienst hat den Push abgelehnt: Auf dem Server gibt es neuere Commits. Bitte erst holen und zusammenführen.".to_string()
-            } else {
-                stderr
-                    .lines()
-                    .rev()
-                    .find(|l| !l.trim().is_empty())
-                    .unwrap_or("git push ist fehlgeschlagen")
-                    .trim()
-                    .to_string()
-            })
-        }
+        Repo::open(root)
+            .and_then(|repo| repo.push_refs(remote, refspecs, false, auth))
+            .map_err(|e| e.to_string())
     }
 }
 

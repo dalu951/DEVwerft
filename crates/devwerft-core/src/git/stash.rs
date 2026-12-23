@@ -1,16 +1,14 @@
 //! Stash-Verwaltung über das installierte `git` ohne Shell (ADR-0033).
 
 use std::path::Path;
-use std::process::Command;
 
 use super::error::GitError;
 use super::types::StashEntry;
+use crate::care::git_command;
 
 fn git_cmd(root: &Path, args: &[&str]) -> Result<String, GitError> {
-    let output = Command::new("git")
+    let output = git_command(root, None)
         .args(args)
-        .current_dir(root)
-        .env("GIT_TERMINAL_PROMPT", "0")
         .env("LC_ALL", "C")
         .output()
         .map_err(|e| GitError::Git(format!("Git konnte nicht gestartet werden: {e}")))?;

@@ -172,6 +172,9 @@ pub enum FlowError {
     Workspace(String),
     #[error("{0}")]
     Delivery(String),
+    /// Ein Hook des Projekts lehnt den Commit ab.
+    #[error("Der Hook „{hook}“ hat den Commit abgelehnt: {reason}")]
+    Hook { hook: String, reason: String },
     #[error("Der Ablauf wurde angehalten.")]
     Cancelled,
 }

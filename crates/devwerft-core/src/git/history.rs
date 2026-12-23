@@ -3,6 +3,7 @@
 use git2::{ObjectType, Oid};
 
 use super::error::GitError;
+use super::native::{Extra, command_error};
 use super::repo::Repo;
 
 /// Ein Tag mit dem Commit, auf den er zeigt.
@@ -67,6 +68,31 @@ impl Repo {
             .is_ok()
         {
             return Err(GitError::Git(format!("Den Tag {name} gibt es schon")));
+        }
+        if self.has_git() {
+            // Über Git, damit `tag.gpgSign` gilt.
+            return self
+                .git_with(
+                    &[
+                        "-c",
+                        "user.useConfigOnly=true",
+                        "tag",
+                        "--annotate",
+                        "--cleanup=whitespace",
+                        "--file=-",
+                        "--end-of-options",
+                        name,
+                    ],
+                    &Extra {
+                        input: Some(message.as_bytes()),
+                        ..Extra::default()
+                    },
+                )
+                .map(drop)
+                .map_err(command_error);
+        }
+        if self.config_flag("tag.gpgSign") {
+            return Err(GitError::GitNeeded);
         }
         let head = self
             .head_commit()?

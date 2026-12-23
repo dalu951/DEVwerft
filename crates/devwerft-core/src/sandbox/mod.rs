@@ -14,6 +14,7 @@
 mod bwrap;
 mod detect;
 mod env;
+mod finish;
 #[cfg(target_os = "linux")]
 mod landlock;
 mod launch;
@@ -23,6 +24,7 @@ mod seatbelt;
 mod settings;
 
 pub use detect::{Level, detect};
+pub use finish::{Finished, Stopped, finish};
 pub use launch::{Job, Sandbox, command, configure, replaces_own_sandbox};
 pub use policy::{Access, Policy, PolicyInput};
 pub use settings::{ExtraFolder, ProjectSandbox, SandboxError, SandboxStore};

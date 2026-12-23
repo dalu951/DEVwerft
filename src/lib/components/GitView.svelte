@@ -8,6 +8,7 @@
     type BranchInfo,
     type CommitDetail as CommitDetailData,
     type CommitInfo,
+    type CommitRules as CommitRulesData,
     type FileChange,
     type RepoInfo,
     type Remote,
@@ -22,6 +23,7 @@
   import ConflictEditor from "./git/ConflictEditor.svelte";
   import RemotesPanel from "./git/RemotesPanel.svelte";
   import CommitDetail from "./git/CommitDetail.svelte";
+  import CommitRules from "./git/CommitRules.svelte";
   import StashPanel from "./git/StashPanel.svelte";
 
   // Der Ordner kommt aus dem gewählten Projekt (ADR-0016).
@@ -37,6 +39,7 @@
   let selected = $state<{ path: string; staged: boolean } | null>(null);
   let diffText = $state("");
   let message = $state("");
+  let rules = $state<CommitRulesData | null>(null);
   let amend = $state(false);
   let confirmDiscard = $state<string | null>(null);
   let selectedCommit = $state<CommitDetailData | null>(null);
@@ -79,13 +82,14 @@
     if (!repoPath) return;
     const path = repoPath;
     info = await git.open(path);
-    [changes, branches, history, syncState, remotes, stashes] = await Promise.all([
+    [changes, branches, history, syncState, remotes, stashes, rules] = await Promise.all([
       git.status(path),
       git.branches(path),
       git.log(path, 30),
       sync.state(path),
       sync.remotes(path),
       git.stashList(path).catch(() => []),
+      git.commitRules(path).catch(() => null),
     ]);
     selected = followSelection(selected, changes);
     await loadDiff();
@@ -293,6 +297,7 @@
           {amend ? t("git.amendButton") : t("git.commitOn", { branch: info.head_branch ?? "HEAD" })}
         </button>
       </p>
+      {#if rules}<CommitRules {rules} />{/if}
     </section>
 
     <section class="card" style="padding: 0; overflow: hidden">

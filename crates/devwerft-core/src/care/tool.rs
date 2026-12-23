@@ -36,6 +36,7 @@ impl DirRunner for SandboxedDirRunner {
             workdir: dir,
             harness: None,
             read_only: false,
+            reads: &[],
         });
         finish(program, command.and_then(|mut c| c.output()))
     }

@@ -7,6 +7,7 @@
     sourceLabel,
     statusText,
     terminalApi,
+    type SavedTerminal,
     type Script,
     type TerminalEvent,
     type TerminalInfo,
@@ -23,6 +24,7 @@
   let loadingScripts = $state(true);
   let showPreview = $state(true);
   let reloadKey = $state(0);
+  let restorable = $state<SavedTerminal[]>([]);
 
   const groups = $derived(groupScripts(scripts));
   const current = $derived(terminals.find((item) => item.id === selected) ?? null);
@@ -58,6 +60,7 @@
     selected = selectedTab[repo] ?? null;
     loadScripts();
     loadTerminals();
+    terminalApi.restorable(repo).then((list) => (restorable = list)).catch(() => {});
     const timer = setInterval(loadTerminals, 2_000);
     return () => clearInterval(timer);
   });
@@ -102,6 +105,42 @@
       terminals = terminals.map((item) => (item.id === id ? { ...item, running: false, exit_code: e.code } : item));
   }
 
+  // Terminals der letzten Sitzung: nur auf Wunsch wieder starten.
+  async function reopen(saved: SavedTerminal) {
+    const info = await terminalApi.open(repo, saved.script, 100, 30, () => {});
+    terminals = [...terminals, info];
+    select(info.id);
+    if (saved.dev_server) showPreview = true;
+  }
+
+  async function restoreOne(index: number) {
+    error = null;
+    try {
+      await reopen(restorable[index]);
+    } catch (err) {
+      error = String(err);
+    }
+    await terminalApi.forgetRestorable(repo, index).catch(() => {});
+    restorable = restorable.filter((_, i) => i !== index);
+  }
+
+  async function restoreAll() {
+    error = null;
+    for (const saved of restorable) {
+      try {
+        await reopen(saved);
+      } catch (err) {
+        error = String(err);
+      }
+    }
+    await dismissRestore();
+  }
+
+  async function dismissRestore() {
+    await terminalApi.forgetRestorable(repo, null).catch(() => {});
+    restorable = [];
+  }
+
   function openInBrowser(url: string) {
     terminalApi.openInBrowser(url).catch((err) => (error = String(err)));
   }
@@ -113,6 +152,28 @@
 </header>
 
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+
+{#if restorable.length}
+  <div class="card restore" role="region" aria-label={t("terminal.restore.title")}>
+    <div class="restore-text">
+      <strong>{t("terminal.restore.title")}</strong>
+      <span class="muted small">{t("terminal.restore.hint")}</span>
+    </div>
+    <ul class="restore-list">
+      {#each restorable as saved, index (index)}
+        <li>
+          <span class="task-name">{saved.title}</span>
+          <span class="muted small">{saved.command ?? t("terminal.shellInProject")}</span>
+          <button class="secondary small-btn" onclick={() => restoreOne(index)}>{t("terminal.restore.one")}</button>
+        </li>
+      {/each}
+    </ul>
+    <div class="restore-actions">
+      <button class="primary small-btn" onclick={restoreAll}>{t("terminal.restore.all")}</button>
+      <button class="link" onclick={dismissRestore}>{t("terminal.restore.dismiss")}</button>
+    </div>
+  </div>
+{/if}
 
 <div class="term-layout">
   <aside class="card tasks" aria-label={t("terminal.tasks")}>
@@ -242,6 +303,11 @@
   .preview-bar .url { flex: 1; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   iframe { display: block; width: 100%; height: 420px; border: 0; background: #fff; }
   .empty-term { text-align: center; padding: 40px 20px; }
+  .restore { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 12px 16px; margin-bottom: 14px; }
+  .restore-text { display: flex; flex-direction: column; gap: 2px; }
+  .restore-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
+  .restore-list li { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 8px; padding: 4px 6px 4px 10px; }
+  .restore-actions { display: flex; align-items: center; gap: 12px; }
   .empty-term p { margin: 0 0 8px; }
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme="light"])) .task-list li:hover { background: #27272a; }
