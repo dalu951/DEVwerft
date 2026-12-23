@@ -103,7 +103,7 @@ impl UsageLedger {
             .map_err(io)
     }
 
-    fn entries(&self) -> Vec<UsageEntry> {
+    pub(super) fn entries(&self) -> Vec<UsageEntry> {
         self.read().unwrap_or_default()
     }
 

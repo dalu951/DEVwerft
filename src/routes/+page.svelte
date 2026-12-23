@@ -24,7 +24,7 @@
   import { theme, type ThemeMode } from "#lib/theme.svelte";
 
   // Bereiche, die auf dem gewählten Projekt arbeiten, und solche für alle Projekte.
-  const projectSections = ["Mein Produkt", "Übersicht", "Sitzungen", "Prüfen", "Dateien", "Roadmap", "Ideen", "Design", "Git", "Terminal", "Repo-Pflege", "Gelernt"] as const;
+  const projectSections = ["Mein Produkt", "Übersicht", "Sitzungen", "Verlauf", "Prüfen", "Dateien", "Roadmap", "Ideen", "Design", "Git", "Terminal", "Repo-Pflege", "Gelernt"] as const;
   // Steht über allem: was in irgendeinem Projekt auf den Menschen wartet (ADR-0062).
   const INBOX = "Wartet auf dich";
   const globalSections = ["Neues Projekt", "Skills", "MCP-Server", "Dienste", "Modelle", "Sicherung", "Handy", "Einrichtung", "Handbuch"] as const;
@@ -40,6 +40,7 @@
     "Mein Produkt": "nav.product",
     Übersicht: "nav.overview",
     Sitzungen: "nav.sessions",
+    Verlauf: "nav.history",
     Dateien: "nav.files",
     "Prüfen": "nav.review",
     Roadmap: "nav.roadmap",
@@ -313,7 +314,11 @@
           <ProjectHome {project} agents={projectAgents} onNavigate={(s) => (active = s)} />
         {:else if active === "Sitzungen"}
           <LazyView name="Sessions" load={() => import("#lib/Sessions.svelte").then((m) => m.default)}>
-            {#snippet children(Comp)}<Comp {project} draft={sessionDraft} onDraftTaken={() => (sessionDraft = null)} onReview={() => (active = "Prüfen")} />{/snippet}
+            {#snippet children(Comp)}<Comp {project} draft={sessionDraft} onDraftTaken={() => (sessionDraft = null)} onReview={() => (active = "Prüfen")} onHistory={() => (active = "Verlauf")} />{/snippet}
+          </LazyView>
+        {:else if active === "Verlauf"}
+          <LazyView name="HistoryView" load={() => import("#lib/components/HistoryView.svelte").then((m) => m.default)}>
+            {#snippet children(Comp)}<Comp {project} onNavigate={(s) => (active = s)} />{/snippet}
           </LazyView>
         {:else if active === "Dateien"}
           <LazyView name="FilesView" load={() => import("#lib/components/FilesView.svelte").then((m) => m.default)}>
