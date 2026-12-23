@@ -10,6 +10,8 @@ Under **Review** you see what an agent changed, section by section.
 - **Reject** resets it. You can undo that.
 - **Comment** collects notes, also on single lines. “Send feedback to agent” sends them together as the next task.
 
+When a free session is done, “Review changes” in its result takes you straight here.
+
 ## Files
 
 Under **Files** you find the file tree, an editor and a search across the whole project, including replace. Markdown and images have a preview.

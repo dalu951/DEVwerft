@@ -3,9 +3,9 @@ mod commands;
 use tauri::Manager;
 
 use commands::{
-    autopilot, care, design, ecc, evals, files, flow, forge, git, git_sync, history, hunks, ideas,
-    journey, learn, link, mcp, models, parallel, project, projects, research, review, roadmap,
-    security_watch, sessions, setup, skills, terminal, updates,
+    autopilot, backup, care, design, ecc, evals, files, flow, forge, git, git_sync, history, hunks,
+    ideas, journey, learn, link, mcp, models, parallel, project, projects, publish, research,
+    review, roadmap, sandbox, security_watch, sessions, setup, skills, terminal, updates,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -33,6 +33,7 @@ pub fn run() {
         .manage(updates::Updates::default())
         .manage(terminal::Terminals::default())
         .manage(autopilot::Autopilot::default())
+        .manage(backup::Backups::default())
         .manage(security_watch::SecurityWatch::default())
         .manage(sessions::Sessions::new(std::sync::Arc::clone(&processes)))
         .manage(flow::Flows::default())
@@ -44,8 +45,11 @@ pub fn run() {
         .manage(std::sync::Arc::new(commands::ciwatch::CiWatch::default()))
         .manage(std::sync::Arc::new(review::Reviews::default()))
         .manage(ideas::Ideas::default())
+        .manage(publish::Publishing::default())
         .manage(std::sync::Arc::new(journey::Journeys::default()))
         .setup(|app| {
+            // Vor allen Hintergrunddiensten, die Agenten starten können.
+            sandbox::activate(app.handle())?;
             app.state::<std::sync::Arc<link::SessionFeed>>()
                 .attach_app(app.handle().clone());
             link::start_if_paired(app.handle());
@@ -64,6 +68,7 @@ pub fn run() {
             }
             autopilot::start_scheduler(app.handle());
             journey::start_scheduler(app.handle());
+            backup::start_scheduler(app.handle());
             Ok(())
         })
         .on_window_event(autopilot::on_window_event)
@@ -75,6 +80,8 @@ pub fn run() {
             design::design_migrate_brief,
             design::design_wish_brief,
             ecc::ecc_status,
+            sandbox::sandbox_status,
+            sandbox::sandbox_save,
             setup::harnesses,
             setup::setup_check,
             setup::setup_prepare,
@@ -236,6 +243,19 @@ pub fn run() {
             autopilot::autopilot_global,
             autopilot::autopilot_set_global,
             autopilot::autopilot_run_now,
+            backup::backup_overview,
+            backup::backup_settings_save,
+            backup::backup_set_folder,
+            backup::backup_exclude,
+            backup::backup_run,
+            backup::backup_restore,
+            backup::mirror_add,
+            backup::mirror_set_enabled,
+            backup::mirror_remove,
+            backup::mirror_run,
+            backup::app_data_export,
+            backup::app_data_import,
+            backup::app_restart,
             care::care_branches,
             care::care_delete_branches,
             care::care_restore_branches,
@@ -311,6 +331,20 @@ pub fn run() {
             journey::journey_remove,
             journey::journey_agents,
             journey::journey_open_page,
+            publish::publish_get,
+            publish::publish_netlify_login,
+            publish::publish_netlify_logout,
+            publish::publish_choose_netlify,
+            publish::publish_connect_webspace,
+            publish::publish_prepare,
+            publish::publish_cancel,
+            publish::publish_discard,
+            publish::publish_go,
+            publish::publish_export,
+            publish::publish_offline,
+            publish::publish_forget,
+            publish::publish_open,
+            publish::publish_netlify_help,
             updates::updates_check,
             updates::updates_progress,
             updates::updates_install,

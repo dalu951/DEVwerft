@@ -4,6 +4,7 @@
   import { healthLabel, type EccStatus } from "#lib/ecc";
   import { workspace } from "#lib/projects.svelte";
   import { LOCALES, i18n, t } from "#lib/i18n/index.svelte";
+  import ProtectionCard from "#lib/components/ProtectionCard.svelte";
   import { onboarding } from "#lib/onboarding.svelte";
   import { theme, type ThemeMode } from "#lib/theme.svelte";
   import { prefs, type DefaultAutonomy } from "#lib/prefs.svelte";
@@ -134,6 +135,8 @@
     </span>
   </label>
 </section>
+
+<ProtectionCard project={workspace.active} />
 
 <section class="ui-card option language">
   <div>

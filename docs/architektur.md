@@ -25,10 +25,19 @@ Arbeit läuft über `commands::blocking`, nicht im UI-Thread.
 4. Typisierter Aufruf in `src/lib/<bereich>.ts`. Rust-Typen werden dort von Hand gespiegelt.
 5. Komponente und Texte in `src/lib/i18n/messages/`.
 
+### Agenten und ihren Code starten
+
+Alles, was ein Agent ist oder was ein Agent geschrieben hat (Tests, Builds), startet über
+`sandbox::command` oder einen Weg, der es nutzt: `SessionProcess::start_command`,
+`SandboxedDirRunner`, `PatientRunner`. Nie direkt mit `Command::new`, sonst fehlt der Schutz
+([ADR-0043](adr/0043-agenten-abschotten.md)). `SystemDirRunner` ist für eigene Aufrufe der App,
+etwa Git.
+
 ## Kernmodule (`crates/devwerft-core/src`)
 
 | Modul | Zuständig für |
 |---|---|
+| `backup` | Sicherung: Stände je Projekt, Wiederherstellung, Spiegel bei weiteren Diensten, Daten der App (ADR-0042) |
 | `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
 | `ciwatch` | Rote CI erkennen und vom Agenten reparieren lassen, mit Schutz vor Schleifen |
 | `design` | Aussehen der gebauten Software: Wahl, abgeleitete Variablen, Regeln für Agenten |
@@ -46,9 +55,11 @@ Arbeit läuft über `commands::blocking`, nicht im UI-Thread.
 | `mcp` | MCP-Server für alle Agenten eintragen |
 | `models` | Eigene Modell-Backends (OpenAI- oder Anthropic-kompatibel) |
 | `project` | Projekte anlegen, Startvorlagen, Projektliste, Startseite |
+| `publish` | Fertige Produkte online stellen: sauber bauen, prüfen, Netlify oder eigener Webspace (ADR-0044) |
 | `research` | Forschung vor dem Feature-Ablauf, Ludmanager-Wissen |
 | `review` | Eingehende Pull Requests prüfen |
 | `roadmap` | Roadmap planen, ändern, terminieren, exportieren |
+| `sandbox` | Agenten und ihre Tests abgeschottet starten: Regeln, bubblewrap, Landlock, Seatbelt (ADR-0043) |
 | `storage` | Atomar schreiben, Dateien sperren, Ausgaben begrenzen |
 | `terminal` | Pseudo-Terminal, erkannte Projektaufgaben, Dev-Server-Adresse |
 | `url` | Strenge Prüfung von Adressen |
@@ -60,6 +71,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | Datei | Kern | Besonderheit |
 |---|---|---|
 | `autopilot` | `care::autopilot` | Hintergrund: Zeitplan, Tray, Benachrichtigungen |
+| `backup` | `backup` | Hintergrund: sichert und spiegelt, spielt App-Daten ein |
 | `care` | `care` | |
 | `ciwatch` | `ciwatch` | Hintergrund: prüft CI aller Projekte |
 | `design` | `design` | |
@@ -81,9 +93,11 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `parallel` | `git::worktree` | Agenten in eigenen Arbeitskopien |
 | `project` | `project::create` | Projekt anlegen, Voraussetzungen |
 | `projects` | `project::registry` | Projektliste, Startseite, laufende Agenten |
+| `publish` | `publish` | Vorbereiten und Übertragen getrennt, Zugänge im Schlüsselbund |
 | `research` | `research` | |
 | `review` | `review` | Hintergrund: neue Pull Requests |
 | `roadmap` | `roadmap` | |
+| `sandbox` | `sandbox` | Stand und Einstellungen des Schutzes; schaltet ihn beim App-Start ein |
 | `security_watch` | `care::watch` | Hintergrund: OSV-Abgleich |
 | `sessions` | `harness` | freie Sitzungen, Rückfragen live |
 | `setup` | `ecc::setup` | Agenten einrichten |
@@ -106,8 +120,9 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 |---|---|
 | Repository des Nutzers, `.devwerft/` | `project.json` (Projektart), `roadmap.json` |
 | Repository des Nutzers, `.git/devwerft/` | Kommentare aus „Prüfen“, PR-Reviews |
-| Konfigordner der App | Projektliste, Konten ohne Tokens, Einstellungen, Budgets |
-| Datenordner der App | Verlauf, Verbrauch, Ideen, Evals, Arbeitskopien |
+| Konfigordner der App | Projektliste, Konten ohne Tokens, Einstellungen, Budgets, Schutz je Projekt |
+| Datenordner der App | Veröffentlichungen, Verlauf, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
+| Sicherungsordner, sonst Datenordner der App | je Projekt ein Bare-Repository mit Ständen unter `refs/devwerft/<zeit>/`, tägliche App-Daten |
 | Schlüsselbund | alle Tokens und Schlüssel |
 | `localStorage` | Sprache, Erscheinungsbild, Voreinstellungen |
 

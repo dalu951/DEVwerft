@@ -2,6 +2,9 @@ use std::time::Duration;
 
 use super::error::ForgeError;
 
+/// Große Dateien dauern über eine langsame Leitung länger als eine Abfrage.
+const UPLOAD_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Method {
     Get,
@@ -36,6 +39,12 @@ pub struct HttpResponse {
 
 pub trait HttpClient {
     fn send(&self, request: HttpRequest) -> Result<HttpResponse, ForgeError>;
+
+    /// Überträgt eine Datei als Inhalt einer PUT-Anfrage (`body` bleibt ungenutzt).
+    fn upload(&self, request: HttpRequest, _content: &[u8]) -> Result<HttpResponse, ForgeError> {
+        let _ = request;
+        Err(ForgeError::Unsupported("Dateien hochladen"))
+    }
 }
 
 /// Echter HTTP-Client (rustls mit den Zertifikaten des Betriebssystems, damit
@@ -84,12 +93,29 @@ impl HttpClient for UreqClient {
                 call.send(request.body.unwrap_or_default())
             }
         };
-        let mut response = result.map_err(|err| ForgeError::Network(err.to_string()))?;
-        let status = response.status().as_u16();
-        let body = response
-            .body_mut()
-            .read_to_string()
-            .map_err(|err| ForgeError::Network(err.to_string()))?;
-        Ok(HttpResponse { status, body })
+        read(result)
     }
+
+    fn upload(&self, request: HttpRequest, content: &[u8]) -> Result<HttpResponse, ForgeError> {
+        let mut call = self
+            .agent
+            .put(&request.url)
+            .config()
+            .timeout_global(Some(UPLOAD_TIMEOUT))
+            .build();
+        for (key, value) in &request.headers {
+            call = call.header(key, value);
+        }
+        read(call.send(content))
+    }
+}
+
+fn read(
+    result: Result<ureq::http::Response<ureq::Body>, ureq::Error>,
+) -> Result<HttpResponse, ForgeError> {
+    let network = |err: ureq::Error| ForgeError::Network(err.to_string());
+    let mut response = result.map_err(network)?;
+    let status = response.status().as_u16();
+    let body = response.body_mut().read_to_string().map_err(network)?;
+    Ok(HttpResponse { status, body })
 }

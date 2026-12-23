@@ -27,3 +27,27 @@ Die Sicherheitswache im Reiter „Sicherheit“ sieht stündlich nach, ob neue S
 ## Wenn die CI rot wird
 
 CI nennt man die automatischen Prüfungen beim Git-Dienst. Schlagen sie fehl, zeigt DEVwerft das Protokoll. „Jetzt reparieren“ lässt einen Agenten die Ursache beheben. Mit „Rote CI selbst reparieren“ geschieht das von allein: auf Feature-Branches als weiterer Commit, auf dem Hauptbranch als Pull Request. Nach zwei erfolglosen Versuchen hört DEVwerft auf und meldet sich.
+
+## Sicherung
+
+Unter **Sicherung** hebt DEVwerft frühere Stände aller Projekte auf, auch Änderungen, die noch nicht committet sind. Das läuft von Anfang an einmal am Tag, solange DEVwerft offen ist. Unter „Projekte automatisch sichern“ stellst du es auf „Jede Stunde“ oder schaltest es ab.
+
+- **Ordner:** Zuerst liegt die Sicherung auf demselben Rechner. Mit „Ordner wählen“ nimmst du besser eine externe Festplatte oder einen Netzwerkordner. Ist das Laufwerk nicht da, meldet sich DEVwerft und holt die Sicherung später nach.
+- **Alte Stände:** DEVwerft behält die zehn neuesten, dazu je einen für die letzten 14 Tage, 8 Wochen und 12 Monate.
+- **Nicht dabei:** Dateien aus der Ignorierliste, etwa `.env`, und nicht committete Dateien über 100 MB. Die Sicherung ist nicht verschlüsselt.
+
+### Wiederherstellen
+
+Klappe das Projekt auf und wähle bei einem Stand „Wiederherstellen“. Es entsteht immer ein neuer Ordner, deine vorhandenen Dateien bleiben unberührt. Auch gelöschte Projekte holst du so zurück.
+
+### Spiegel
+
+Ein Spiegel ist eine Kopie deines Projekts bei einem weiteren Git-Dienst. Es gibt ihn nur, wenn du ihn mit „Spiegel einrichten“ einschaltest. Verbinde das Konto vorher unter **Dienste**.
+
+- Wenige Minuten nach neuen Commits überträgt DEVwerft Branches und Tags. Nicht committete Dateien bleiben auf deinem Rechner.
+- Was andere im Ziel geändert haben, überschreibt DEVwerft nicht. Gelöscht wird dort auch nichts.
+- Sieht etwas in deinen aktuellen Dateien nach Zugangsdaten aus, hält der Spiegel an. Ältere Commits werden nicht durchsucht.
+
+### Auf einen neuen Rechner umziehen
+
+Unter „Daten der App“ speicherst du Projektliste, Einstellungen, Produkte und Ideen in eine Datei und spielst sie auf dem neuen Rechner ein. Zugangsdaten sind nie dabei. Die Projekte selbst holst du aus dem Sicherungsordner.

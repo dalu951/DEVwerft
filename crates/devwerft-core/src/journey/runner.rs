@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use crate::care::{DirRunner, Ecosystem, detect_projects};
 use crate::ecc::{CommandOutput, RunError};
 use crate::flow::{Check, CheckOutcome, CheckResult, Checker, SystemChecker};
+use crate::sandbox::{self, Job};
 use crate::storage::read_capped;
 
 const MAX_OUTPUT: usize = 1024 * 1024;
@@ -40,6 +41,14 @@ fn program_name(program: &str) -> String {
     }
 }
 
+fn start_error(program: &str, err: &std::io::Error) -> RunError {
+    if err.kind() == std::io::ErrorKind::NotFound {
+        RunError::NotFound(program.to_string())
+    } else {
+        RunError::Io(err.to_string())
+    }
+}
+
 /// Beendet das Programm samt allem, was es gestartet hat.
 fn stop(child: &mut Child) {
     #[cfg(unix)]
@@ -59,10 +68,17 @@ fn stop(child: &mut Child) {
 impl DirRunner for PatientRunner {
     fn run_in(&self, dir: &Path, program: &str, args: &[&str]) -> Result<CommandOutput, RunError> {
         let io = |e: std::io::Error| RunError::Io(e.to_string());
-        let mut command = Command::new(program_name(program));
+        let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        // Tests und Builds führen aus, was ein Agent geschrieben hat.
+        let mut command = sandbox::command(&Job {
+            program: &program_name(program),
+            args: &args,
+            workdir: dir,
+            harness: None,
+            read_only: false,
+        })
+        .map_err(|err| start_error(program, &err))?;
         command
-            .args(args)
-            .current_dir(dir)
             // Testläufer warten sonst auf Änderungen, statt zu enden.
             .env("CI", "true")
             // Fremde Pakete dürfen beim Installieren nichts ausführen.
@@ -72,18 +88,7 @@ impl DirRunner for PatientRunner {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            command.process_group(0);
-        }
-        let mut child = command.spawn().map_err(|err| {
-            if err.kind() == std::io::ErrorKind::NotFound {
-                RunError::NotFound(program.to_string())
-            } else {
-                io(err)
-            }
-        })?;
+        let mut child = command.spawn().map_err(|err| start_error(program, &err))?;
         let stdout = child.stdout.take().expect("stdout ist umgeleitet");
         let stderr = child.stderr.take().expect("stderr ist umgeleitet");
         let out = std::thread::spawn(move || read_capped(stdout, MAX_OUTPUT));
@@ -198,7 +203,7 @@ impl<R: DirRunner + Clone> ReadyChecker<R> {
     }
 }
 
-fn has_dependencies(dir: &Path) -> bool {
+pub(crate) fn has_dependencies(dir: &Path) -> bool {
     fs::read_to_string(dir.join("package.json"))
         .ok()
         .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())

@@ -41,6 +41,18 @@ This rarely happens. The top then says “I need you for a moment”, with the r
 - **Care:** Once a day DEVwerft checks that everything is safe and up to date. If an update breaks something, it leaves it out.
 - **Going back:** “Saved states” brings back any earlier state. Even that can be undone.
 
+## Put it online
+
+“Publish” gives your product an address on the internet that you can pass on.
+
+1. Choose where it should be: in your own account at Netlify, on your web space (it has to support SFTP) or as a folder to upload yourself.
+2. DEVwerft builds the page on your computer and checks it for passwords.
+3. You see the address and possible notes, for example a missing imprint. Nothing is sent until you click “Put it online now”.
+
+- **New version:** If your product has changed, “Publish new version” appears. Nothing ever goes online by itself.
+- **Earlier version:** Under “Earlier versions and settings”, “Put back online” brings one back. You can also take the page offline there.
+- **Limit:** Only what runs completely in the browser can go online. If your product needs a server of its own, DEVwerft tells you.
+
 ## Good to know
 
 - Your product is a normal folder on your computer. You find its location under “For the curious”.

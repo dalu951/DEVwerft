@@ -6,14 +6,15 @@
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 
 use super::answer::{Answer, AnswerError, control_response};
-use super::command::HarnessCommand;
+use super::command::{HarnessCommand, HarnessKind, without_codex_sandbox};
 use super::stream::{OpenRequest, SessionEvent, StreamFormat, StreamParser};
 use crate::models::HarnessEnv;
+use crate::sandbox::{self, Job};
 
 type Sink = Arc<Mutex<Box<dyn FnMut(SessionEvent) + Send>>>;
 
@@ -55,15 +56,14 @@ impl SessionProcess {
     where
         F: FnMut(SessionEvent) + Send + 'static,
     {
-        Self::spawn(
-            program,
+        let job = Job {
+            program: &resolve_program(program),
             args,
             workdir,
-            env,
-            StreamFormat::Claude,
-            None,
-            on_event,
-        )
+            harness: None,
+            read_only: false,
+        };
+        Self::spawn(&job, env, StreamFormat::Claude, None, on_event)
     }
 
     /// Startet einen mit [`crate::harness::build_command_with`] gebauten
@@ -72,10 +72,22 @@ impl SessionProcess {
     where
         F: FnMut(SessionEvent) + Send + 'static,
     {
+        let args = if command.harness == HarnessKind::Codex
+            && sandbox::replaces_own_sandbox(&command.workdir)
+        {
+            without_codex_sandbox(&command.args)
+        } else {
+            command.args.clone()
+        };
+        let job = Job {
+            program: &resolve_program(command.program),
+            args: &args,
+            workdir: &command.workdir,
+            harness: Some(command.harness),
+            read_only: command.read_only,
+        };
         Self::spawn(
-            command.program,
-            &command.args,
-            &command.workdir,
+            &job,
             &command.env,
             command.harness.stream_format(),
             command.stdin.as_deref(),
@@ -84,9 +96,7 @@ impl SessionProcess {
     }
 
     fn spawn<F>(
-        program: &str,
-        args: &[String],
-        workdir: &Path,
+        job: &Job<'_>,
         env: &HarnessEnv,
         format: StreamFormat,
         first_input: Option<&str>,
@@ -95,14 +105,12 @@ impl SessionProcess {
     where
         F: FnMut(SessionEvent) + Send + 'static,
     {
-        let mut command = Command::new(resolve_program(program));
+        let mut command = sandbox::command(job)?;
         for name in &env.remove {
             command.env_remove(name);
         }
         command.envs(env.set.iter().map(|(k, v)| (k, v)));
         command
-            .args(args)
-            .current_dir(workdir)
             .stdin(if first_input.is_some() {
                 Stdio::piped()
             } else {
@@ -110,11 +118,6 @@ impl SessionProcess {
             })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            command.process_group(0);
-        }
         let mut child = command.spawn()?;
         let pid = child.id();
         let mut stdin = child.stdin.take();
@@ -269,7 +272,7 @@ impl StopHandle {
         #[cfg(unix)]
         {
             // SIGTERM an die ganze Gruppe: der Agent beendet seine Befehle sauber.
-            let _ = Command::new("kill")
+            let _ = std::process::Command::new("kill")
                 .args(["-TERM", "--", &format!("-{}", self.pid)])
                 .status();
         }

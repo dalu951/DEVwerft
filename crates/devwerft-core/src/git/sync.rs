@@ -925,8 +925,8 @@ mod tests {
             assert!(status.success(), "git {args:?}");
         };
         run(&["init", "-b", "main"]);
-        // Auch `cherry_pick` selbst ruft Git auf und braucht eine Identität,
-        // die es in der CI nicht global gibt.
+        // Cherry-Pick läuft über System-git ohne die Umgebung oben und braucht
+        // daher einen Autor im Repo (CI-Runner haben keinen globalen).
         run(&["config", "user.name", "T"]);
         run(&["config", "user.email", "t@example.com"]);
         std::fs::write(dir.path().join("a.txt"), "base\n").unwrap();

@@ -16,6 +16,7 @@
     type SessionRequest,
   } from "#lib/harness";
   import FeatureFlow from "#lib/components/flow/FeatureFlow.svelte";
+  import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
   import ParallelAgents from "#lib/components/ParallelAgents.svelte";
   import AgentRequest from "#lib/components/AgentRequest.svelte";
   import type { ProjectView } from "#lib/projects.svelte";
@@ -43,7 +44,14 @@
     project,
     draft = null,
     onDraftTaken,
-  }: { project: ProjectView; draft?: string | null; onDraftTaken?: () => void } = $props();
+    onReview,
+  }: {
+    project: ProjectView;
+    draft?: string | null;
+    onDraftTaken?: () => void;
+    /** Führt nach einer Sitzung zu „Prüfen“, um die Änderungen abschnittsweise anzusehen. */
+    onReview?: () => void;
+  } = $props();
   const workdir = $derived(project.path);
 
   const MODE_KEY = "devwerft.sessions.mode";
@@ -367,6 +375,7 @@
     </p>
   </div>
   <div class="head-actions">
+    <ProtectionBadge project={workdir} />
     {#if mode === "free" && entries.length > 0}
       <button class="ui-btn" onclick={newSession} title={running ? t("sessions.keepsRunning") : undefined}>
         {running ? t("sessions.all") : t("sessions.new")}
@@ -466,6 +475,9 @@
             <p>{entry.summary || t("sessions.noSummary")}</p>
             {#if spentLine(entry.cost, entry.tokens)}
               <span class="ui-muted cost">{entry.cost !== null ? t("sessions.approx") : ""}{spentLine(entry.cost, entry.tokens)}</span>
+            {/if}
+            {#if entry.success && onReview && !running}
+              <button class="ui-btn" onclick={onReview}>{t("sessions.reviewChanges")}</button>
             {/if}
           </div>
         {/if}

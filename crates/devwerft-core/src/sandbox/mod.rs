@@ -1,0 +1,28 @@
+//! Agenten abgeschottet starten (ADR-0043). Agenten und alles, was aus ihrer
+//! Arbeit heraus läuft (Tests, Builds), sehen nur das Projekt, Werkzeuge und
+//! ihre eigene Anmeldung. Passwörter, Schlüssel und andere Ordner bleiben
+//! unsichtbar. Genutzt wird, was das Betriebssystem mitbringt:
+//!
+//! - Linux: bubblewrap, ersatzweise Landlock
+//! - macOS: Seatbelt (`sandbox-exec`)
+//! - sonst: nur geheime Umgebungsvariablen entfernen
+//!
+//! Die App ruft einmal [`configure`] auf; danach gilt der Schutz für jeden
+//! Start über [`command`], ohne dass Aufrufer daran denken müssen.
+
+#[cfg(any(target_os = "linux", test))]
+mod bwrap;
+mod detect;
+mod env;
+#[cfg(target_os = "linux")]
+mod landlock;
+mod launch;
+mod policy;
+#[cfg(any(target_os = "macos", test))]
+mod seatbelt;
+mod settings;
+
+pub use detect::{Level, detect};
+pub use launch::{Job, Sandbox, command, configure, replaces_own_sandbox};
+pub use policy::{Access, Policy, PolicyInput};
+pub use settings::{ExtraFolder, ProjectSandbox, SandboxError, SandboxStore};

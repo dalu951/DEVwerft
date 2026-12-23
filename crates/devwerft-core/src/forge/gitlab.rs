@@ -50,6 +50,14 @@ impl<H: HttpClient> Forge for GitLab<'_, H> {
         Ok(raw.into_iter().map(RawProject::into_repo).collect())
     }
 
+    fn create_repo(&self, name: &str) -> Result<ForgeRepo, ForgeError> {
+        let raw: RawProject = self.rest.post(
+            "/projects",
+            &json!({ "name": name, "path": name, "visibility": "private" }),
+        )?;
+        Ok(raw.into_repo())
+    }
+
     fn list_pull_requests(
         &self,
         repo: &str,
