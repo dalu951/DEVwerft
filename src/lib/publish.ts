@@ -29,6 +29,7 @@ export interface Exposure {
 export type Doubt =
   | { doubt: "rules" | "server" }
   | { doubt: "table"; name: string }
+  | { doubt: "untried"; name: string }
   | { doubt: "service"; name: string };
 
 export interface StrangerReport {
@@ -39,6 +40,7 @@ export interface StrangerReport {
   remote: string | null;
   visited: boolean;
   no_second_user: boolean;
+  only_here: boolean;
 }
 
 export interface Review {
@@ -47,13 +49,15 @@ export interface Review {
   files: number;
   bytes: number;
   needs_server: boolean;
+  /** Geht nur als Paket für den eigenen Server hinaus (ADR-0064). */
+  server: boolean;
   no_legal: boolean;
   conflicts: string[];
   stranger: StrangerReport;
 }
 
 export type Obstacle =
-  | { reason: "no-page" | "needs-server" | "too-big" }
+  | { reason: "no-page" | "needs-server" | "needs-login" | "too-big" }
   | { reason: "build"; output: string }
   | { reason: "secrets"; files: string[] };
 
@@ -69,6 +73,8 @@ export interface PublishState {
   newer: boolean;
   netlify_account: string | null;
   suggested_name: string;
+  /** Das Produkt hat einen eigenen Server und geht nur als Paket hinaus. */
+  server: boolean;
   progress: Progress | null;
   review: Review | null;
 }
@@ -125,6 +131,9 @@ export function releaseLabel(commit: string, savepoints: { commit: string; label
 export function emptyWebspace(): WebspaceTarget {
   return { host: "", port: 22, user: "", folder: "", url: "https://", fingerprint: null };
 }
+
+/** Startet das Paket auf dem eigenen Server. Die Adresse setzt der Mensch ein. */
+export const SERVER_COMMAND = "DOMAIN=notizen.example.de docker compose up -d --build";
 
 /** Darf es ohne eigene Bestätigung online gehen? Spiegel von `Report::clear`. */
 export function strangerClear(report: StrangerReport): boolean {

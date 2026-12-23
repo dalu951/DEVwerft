@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use devwerft_core::forge::{SecretStore, UreqClient};
 use devwerft_core::journey::PatientRunner;
-use devwerft_core::project::package_slug;
+use devwerft_core::project::{Block, package_slug};
 use devwerft_core::publish::{
     Host, Netlify, Obstacle, Publication, PublishStore, Reach, Release, Site, Target, Webspace,
     WebspaceTarget, changed_since, connect, export, prepare, reach,
@@ -48,6 +48,8 @@ pub struct Review {
     pub files: usize,
     pub bytes: u64,
     pub needs_server: bool,
+    /// Geht nur als Paket für den eigenen Server hinaus (ADR-0064).
+    pub server: bool,
     pub no_legal: bool,
     /// Fremde Dateien auf dem Webspace, die ersetzt würden.
     pub conflicts: Vec<String>,
@@ -120,6 +122,7 @@ impl Publishing {
             files: site.files.len(),
             bytes: site.bytes(),
             needs_server: site.needs_server,
+            server: site.server,
             no_legal: site.no_legal,
             conflicts,
             stranger,
@@ -280,6 +283,8 @@ pub struct PublishView {
     pub newer: bool,
     pub netlify_account: Option<String>,
     pub suggested_name: String,
+    /// Das Produkt hat einen eigenen Server und geht nur als Paket hinaus.
+    pub server: bool,
     pub progress: Option<Progress>,
     pub review: Option<Review>,
 }
@@ -301,6 +306,7 @@ fn view(app: &AppHandle, project: &Path) -> Result<PublishView, String> {
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default(),
         ),
+        server: Block::of(project).is_some(),
         progress: lock(&state.jobs).get(project).map(|j| j.progress),
         review: lock(&state.waiting).get(project).map(|w| w.review.clone()),
     })
@@ -437,10 +443,17 @@ pub async fn publish_prepare(
             Err(obstacle) => return Ok(Prepared::Blocked { obstacle }),
         };
         let conflicts = match &entry {
-            Some(entry) => with_host(entry, |host| host.conflicts(&site, entry).map_err(text))?,
-            None => Vec::new(),
+            Some(entry) if !site.server => {
+                with_host(entry, |host| host.conflicts(&site, entry).map_err(text))?
+            }
+            _ => Vec::new(),
         };
-        let stranger = look(&app, &project, &site, false);
+        let stranger = site
+            .trial(&shift.cancel)
+            .unwrap_or_else(|| look(&app, &project, &site, false));
+        if shift.cancel.load(Ordering::Relaxed) {
+            return Err("Angehalten.".to_string());
+        }
         let review = app
             .state::<Publishing>()
             .offer(&project, site, conflicts, stranger);
@@ -464,11 +477,16 @@ fn look(app: &AppHandle, project: &Path, site: &Site, remote: bool) -> Report {
 #[tauri::command]
 pub async fn publish_look(app: AppHandle, project: PathBuf, id: u64) -> Result<Review, String> {
     blocking(move || {
-        let (site, _) = app.state::<Publishing>().seen(&project, id)?;
+        let (site, before) = app.state::<Publishing>().seen(&project, id)?;
         let report = look(&app, &project, &site, true);
         if report.remote.is_some() {
             return Err("Die Datenbank hat nicht geantwortet.".to_string());
         }
+        let report = if site.server {
+            report.with_trial(&before.stranger)
+        } else {
+            report
+        };
         app.state::<Publishing>().looked(&project, id, report)
     })
     .await
@@ -505,6 +523,11 @@ pub async fn publish_go(
         let site = app
             .state::<Publishing>()
             .confirmed(&project, id, accept_open)?;
+        if site.server {
+            return Err(
+                "Dein Produkt braucht einen eigenen Server. Nimm es als Ordner mit.".into(),
+            );
+        }
         let shift = Shift::begin(&app, &project, Progress::Uploading { done: 0, total: 0 })?;
         let store = store(&app)?;
         let mut entry = load(&app, &project)?;

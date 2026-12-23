@@ -24,6 +24,7 @@
     3. *Ordner* mit den fertigen Dateien für jeden anderen Weg.
   - **Ehrlich bei Grenzen:** Veröffentlicht werden Seiten, die vollständig im Browser laufen.
     Braucht ein Produkt einen eigenen Server, sagt DEVwerft das und bietet an, es umzubauen.
+    Bausteine mit Anmeldung gehen als Paket für den eigenen Server hinaus (ADR-0064).
     Neue Produkte werden bevorzugt so geplant, dass sie ohne Server auskommen.
   - **Zurück und offline:** Jede frühere Fassung lässt sich über denselben Weg wieder online
     stellen. „Offline nehmen“ schaltet die Seite bei Netlify ab oder löscht auf dem Webspace die

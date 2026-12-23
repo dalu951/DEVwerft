@@ -2,6 +2,7 @@
 //! „Spiel“ mit der Vorlage Claude Code Game Studios, ECC läuft immer darunter.
 //! Dazu die Projektliste und die Startseite je Projekt (ADR-0016).
 
+mod blocks;
 mod create;
 mod guide;
 mod overview;
@@ -9,6 +10,8 @@ mod prereq;
 mod registry;
 mod templates;
 
+pub(crate) use blocks::SERVER_FILES;
+pub use blocks::{Block, add_block, node_is_enough};
 pub use create::{
     CreateError, CreatedProject, NewProject, ProjectKind, Template, create_project, project_kind,
     validate_name,
