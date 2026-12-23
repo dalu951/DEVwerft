@@ -55,6 +55,13 @@ Anweisungen. Sie kommen nur über `foreign::clean`, `clean_line` oder `clean_dif
 ([ADR-0046](adr/0046-fremde-texte-als-daten.md)). Neue Wege gehören in
 `crates/devwerft-core/tests/foreign.rs`.
 
+### Fehler, die niemand sieht
+
+Was im Hintergrund schiefgeht, kommt mit `diagnostics::fault` ins Protokoll, nie mit `eprintln!`. Der
+Anlass ist ein fester Satz, die Einzelheiten werden bereinigt. Können Worte des Nutzers oder eines
+Agenten darin stehen, nimm `diagnostics::private_fault`
+([ADR-0055](adr/0055-fehlerbericht-ohne-telemetrie.md)).
+
 ## Kernmodule (`crates/devwerft-core/src`)
 
 | Modul | Zuständig für |
@@ -63,6 +70,7 @@ Anweisungen. Sie kommen nur über `foreign::clean`, `clean_line` oder `clean_dif
 | `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `lockfiles` (Sperrdateien aller Paketmanager, ADR-0047), `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
 | `ciwatch` | Rote CI erkennen und vom Agenten reparieren lassen, mit Schutz vor Schleifen |
 | `design` | Aussehen der gebauten Software: Wahl, abgeleitete Variablen, Regeln für Agenten |
+| `diagnostics` | Protokoll und Absturzfänger, bereinigt und nur auf dem Rechner (ADR-0055) |
 | `ecc` | ECC finden, einrichten, prüfen; Skills verwalten |
 | `evals` | Agenten und Modelle mit gleichen Übungsaufgaben vergleichen |
 | `files` | Dateibaum, Editor, Suchen und Ersetzen; hält jeden Pfad im Projektordner |
@@ -103,6 +111,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `checks` | `flow` | Zeitlimit für Prüfungen und ihr Ausführer |
 | `ciwatch` | `ciwatch` | Hintergrund: prüft CI aller Projekte |
 | `design` | `design` | |
+| `diagnostics` | `diagnostics` | wird vor allem anderen eingeschaltet, sieht auch Fehler der Oberfläche |
 | `ecc` | `ecc` | nur Status |
 | `evals` | `evals` | |
 | `files` | `files` | |
@@ -150,6 +159,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | Repository des Nutzers, `.devwerft/` | `project.json` (Projektart), `roadmap.json` |
 | Repository des Nutzers, `.git/devwerft/` | Kommentare aus „Prüfen“, PR-Reviews |
 | Konfigordner der App | Projektliste, Konten ohne Tokens, Einstellungen, Budgets, Schutz je Projekt, Freigaben (`trust.json`) |
+| Lokaler Datenordner der App, `diagnose/` | Protokoll und letzter Absturz, ohne Schlüssel, Aufträge und Pfade |
 | Datenordner der App | Veröffentlichungen, Verlauf, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
 | Sicherungsordner, sonst Datenordner der App | je Projekt ein Bare-Repository mit Ständen unter `refs/devwerft/<zeit>/`, tägliche App-Daten |
 | Schlüsselbund | alle Tokens und Schlüssel |

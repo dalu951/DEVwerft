@@ -37,7 +37,13 @@ DEVwerft announces new versions at the bottom left. “Install” downloads the 
 
 ## Report a problem
 
-Open `github.com/dalu951/devwerft/issues` and describe what you did, what happened and what you expected. Don't include passwords, tokens or private code. Please report security vulnerabilities confidentially, as described in the file SECURITY.md.
+If DEVwerft crashed, it shows you an error report the next time it starts. Otherwise you find it under **Setup** with “View error report”.
+
+1. Read the report and delete anything you don't want to share. Keys, tasks and folders have already been removed.
+2. “Report on GitHub” copies the report and opens a form in your browser. With “Copy report” you can also pass it on in other ways.
+3. Paste the report there and describe what you did, what happened and what you expected.
+
+DEVwerft itself sends nothing. What you submit on GitHub is visible to everyone. Don't include passwords, tokens or private code. Please report security vulnerabilities confidentially, as described in the file SECURITY.md.
 
 ## Small glossary
 

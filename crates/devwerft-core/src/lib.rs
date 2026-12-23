@@ -1,9 +1,12 @@
 //! Rust-Kern von Devwerft.
+// Fehler gehören ins Protokoll, sonst sieht sie niemand (ADR-0055).
+#![cfg_attr(not(test), warn(clippy::print_stderr))]
 
 pub mod backup;
 pub mod care;
 pub mod ciwatch;
 pub mod design;
+pub mod diagnostics;
 pub mod ecc;
 pub mod evals;
 pub mod files;

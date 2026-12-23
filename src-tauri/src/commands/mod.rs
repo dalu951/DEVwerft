@@ -4,6 +4,7 @@ pub mod care;
 pub mod checks;
 pub mod ciwatch;
 pub mod design;
+pub mod diagnostics;
 pub mod ecc;
 pub mod evals;
 pub mod files;

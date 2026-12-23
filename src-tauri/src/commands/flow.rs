@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use devwerft_core::diagnostics;
 use devwerft_core::flow::{
     Delivery, Flow, FlowEvent, FlowLimits, FlowRequest, ForgeDelivery, GitWorkspace, HarnessAgent,
     LinkedIssue, Phase, PhaseState, RoadmapTask, SystemChecker, TaskTracker,
@@ -209,7 +210,7 @@ impl Drop for Recorder {
 
 fn save(store: &FlowStore, record: &FlowRecord) {
     if let Err(err) = store.save(record) {
-        eprintln!("Verlauf nicht gespeichert: {err}");
+        diagnostics::fault("Verlauf nicht gespeichert", err);
     }
 }
 
