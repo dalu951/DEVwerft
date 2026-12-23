@@ -32,7 +32,7 @@ Meist ist der Kontext des Servers zu klein. Klicke unter **Modelle** auf „Mode
 
 ## Mir gefällt das Ergebnis nicht mehr
 
-Öffne **Mein Produkt** und wähle unter „Gesicherte Stände“ einen früheren. In anderen Projekten siehst du unter **Git** den Verlauf aller Commits und unter **Sicherung** frühere Stände.
+Öffne **Mein Produkt** und wähle unter „Gesicherte Stände“ einen früheren. Code, Daten und Plan gehen gemeinsam zurück. In anderen Projekten siehst du unter **Git** den Verlauf aller Commits und unter **Sicherung** frühere Stände.
 
 ## Zugangsdaten lassen sich unter Linux nicht speichern
 

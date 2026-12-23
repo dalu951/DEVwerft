@@ -395,6 +395,7 @@ pub fn run() {
             journey::journey_resume,
             journey::journey_retry,
             journey::journey_skip,
+            journey::journey_outlook,
             journey::journey_restore,
             journey::journey_remove,
             journey::journey_agents,

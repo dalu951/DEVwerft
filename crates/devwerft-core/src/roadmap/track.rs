@@ -22,6 +22,9 @@ use super::model::{Evidence, EvidenceKind, Roadmap, TaskStatus};
 use super::schedule::{Health, Schedule};
 
 pub const TRAILER: &str = "Roadmap-Task:";
+/// Der Commit nimmt diese Aufgaben zurück (ADR-0069). Was davor für sie
+/// geschah, zählt nicht mehr als erledigt.
+pub const REOPENED: &str = "Roadmap-Reopened:";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskCommit {
@@ -50,13 +53,17 @@ pub struct Activity {
 
 /// Liest die Aufgaben-IDs aus einer Commit-Nachricht.
 pub fn task_ids(message: &str) -> Vec<String> {
+    trailer_ids(message, TRAILER)
+}
+
+fn trailer_ids(message: &str, trailer: &str) -> Vec<String> {
     let mut ids = BTreeSet::new();
     for line in message.lines() {
         let line = line.trim();
         let Some(rest) = line
-            .get(..TRAILER.len())
-            .filter(|head| head.eq_ignore_ascii_case(TRAILER))
-            .map(|_| &line[TRAILER.len()..])
+            .get(..trailer.len())
+            .filter(|head| head.eq_ignore_ascii_case(trailer))
+            .map(|_| &line[trailer.len()..])
         else {
             continue;
         };
@@ -130,6 +137,8 @@ pub fn collect(repo: &Path, default_branch: &str, limit: usize) -> Result<Activi
         walk.push(oid).map_err(git)?;
         walk.set_sorting(Sort::TOPOLOGICAL | Sort::TIME)
             .map_err(git)?;
+        // Neueste zuerst: Was ein späterer Commit zurücknahm, ist hier bekannt.
+        let mut reopened: HashSet<String> = HashSet::new();
         for id in walk.take(limit) {
             let id = id.map_err(git)?;
             let sha = id.to_string();
@@ -137,7 +146,14 @@ pub fn collect(repo: &Path, default_branch: &str, limit: usize) -> Result<Activi
                 continue;
             }
             let commit = repo.find_commit(id).map_err(git)?;
-            let tasks = task_ids(commit.message().unwrap_or_default());
+            let message = commit.message().unwrap_or_default();
+            let mut tasks = task_ids(message);
+            tasks.retain(|id| !reopened.contains(&id.to_lowercase()));
+            reopened.extend(
+                trailer_ids(message, REOPENED)
+                    .iter()
+                    .map(|id| id.to_lowercase()),
+            );
             if tasks.is_empty() {
                 continue;
             }

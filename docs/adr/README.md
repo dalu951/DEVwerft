@@ -82,3 +82,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0065 | [Bilder und Dateien an Aufträge anhängen](0065-anhaenge-an-auftraegen.md) |
 | 0066 | [Verlauf durchsuchen, aufräumen und übernehmen](0066-verlauf-durchsuchen-und-aufraeumen.md) |
 | 0068 | [Lokales Modell in einem Schritt einrichten](0068-lokales-modell-in-einem-schritt.md) |
+| 0069 | [Code, Daten und Plan gemeinsam zurücksetzen](0069-code-daten-und-plan-gemeinsam-zuruecksetzen.md) |

@@ -170,7 +170,8 @@ const SERVER_LAYOUT: &str = "- `server/app.js`: all addresses, written as `app.g
     - `server/http.js`, `server/db.js`, `server/check.js`: web server, database, input checks\n\
     - `migrations/`: the database, one numbered SQL file per change. Never edit an existing file.\n\
     - `public/`: the page. `test/`: tests with `node:test`, `test/help.js` starts the app for them.\n\
-    - `data/`: the user's data, never in Git and never touched by tests\n";
+    - `data/`: the user's real data, never in Git. Never open, change or delete it; to try the app out,\n  \
+      point `DATA_DIR` to another folder. Migrations must keep every existing entry.\n";
 
 const SERVER_RULES: &str = "\n\
     Rules for this layout:\n\n\
