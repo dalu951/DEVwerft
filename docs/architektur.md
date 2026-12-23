@@ -70,6 +70,12 @@ Anlass ist ein fester Satz, die Einzelheiten werden bereinigt. Können Worte des
 Agenten darin stehen, nimm `diagnostics::private_fault`
 ([ADR-0055](adr/0055-fehlerbericht-ohne-telemetrie.md)).
 
+### Was auf den Menschen wartet
+
+Hält Arbeit an, bis der Mensch etwas tut, gehört das in den Posteingang: eine Quelle in
+`inbox::sources`, und bei jeder Änderung `commands::inbox::poke`. Eigene Mitteilungen braucht es dann
+nicht ([ADR-0062](adr/0062-posteingang.md)).
+
 ## Kernmodule (`crates/devwerft-core/src`)
 
 | Modul | Zuständig für |
@@ -89,6 +95,7 @@ Agenten darin stehen, nimm `diagnostics::private_fault`
 | `harness` | Agenten starten und ihre Ausgabe in einheitliche `SessionEvent` übersetzen; `opencode.rs` gleicht Version 1 und 2 an (ADR-0048), `shim.rs` findet Programme aus npm unter Windows (ADR-0061) |
 | `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets; `meter` bremst jeden Agentenstart (ADR-0049) |
 | `ideas` | Vorschläge für nächste Schritte und ihre Übernahme in die Roadmap |
+| `inbox` | Posteingang „Wartet auf dich“: Einträge aus allen Bereichen, Schlummern, Mitteilungen, Hinweis über ntfy (ADR-0062) |
 | `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039) |
 | `learn` | Gelernte Regeln in der `AGENTS.md` eines Projekts |
 | `mcp` | MCP-Server für alle Agenten eintragen |
@@ -132,6 +139,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `history` | `history` | |
 | `hunks` | `git::review` | Ansicht „Prüfen“ |
 | `ideas` | `ideas` | Hintergrund: sucht nach Schritten und Merges |
+| `inbox` | `inbox` | Hintergrund: sammelt, meldet auf Rechner und Handy; Schlüssel für ntfy im Schlüsselbund |
 | `journey` | `journey` | arbeitet im Hintergrund, setzt nach Neustart fort |
 | `learn` | `learn` | |
 | `link` | Crate `devwerft-link` | Kopplung und Fernsteuerung vom Handy |
@@ -171,7 +179,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | Repository des Nutzers, `.git/devwerft/` | Kommentare aus „Prüfen“, PR-Reviews |
 | Konfigordner der App | Projektliste, Konten ohne Tokens, Einstellungen, Budgets, Schutz je Projekt, Freigaben (`trust.json`) |
 | Lokaler Datenordner der App, `diagnose/` | Protokoll und letzter Absturz, ohne Schlüssel, Aufträge und Pfade |
-| Datenordner der App | Veröffentlichungen, Verlauf, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
+| Datenordner der App | Veröffentlichungen, Posteingang (`inbox.json`), Verlauf, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
 | Sicherungsordner, sonst Datenordner der App | je Projekt ein Bare-Repository mit Ständen unter `refs/devwerft/<zeit>/`, tägliche App-Daten |
 | Schlüsselbund | alle Tokens und Schlüssel |
 | `localStorage` | Sprache, Erscheinungsbild, Voreinstellungen |

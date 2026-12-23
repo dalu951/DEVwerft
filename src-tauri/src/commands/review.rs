@@ -1,7 +1,7 @@
 //! Eingehende Pull/Merge Requests prüfen (ADR-0018): auf Knopfdruck oder im
 //! Hintergrund für Projekte, bei denen das automatische Prüfen an ist.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
@@ -42,9 +42,25 @@ fn now() -> i64 {
 #[derive(Default)]
 pub struct Reviews {
     running: Mutex<HashSet<(PathBuf, u64)>>,
+    /// Offene PRs je Projekt, wie der Dienst sie zuletzt nannte. Ergebnisse zu
+    /// geschlossenen warten auf niemanden mehr.
+    open: Mutex<HashMap<PathBuf, HashSet<u64>>>,
 }
 
 impl Reviews {
+    fn note_open(&self, app: &AppHandle, root: &Path, prs: &[PullRequest]) {
+        if let Ok(mut open) = self.open.lock() {
+            open.insert(root.to_path_buf(), prs.iter().map(|p| p.number).collect());
+        }
+        super::inbox::poke(app);
+    }
+
+    /// `None`, solange der Dienst noch nicht geantwortet hat.
+    pub fn known_open(&self, project: &Path) -> Option<HashSet<u64>> {
+        let root = root_of(&project.to_string_lossy()).ok()?;
+        self.open.lock().ok()?.get(&root).cloned()
+    }
+
     fn claim(&self, root: &Path, number: u64) -> bool {
         self.running
             .lock()
@@ -122,6 +138,7 @@ pub async fn review_overview(
         let prs = forge
             .list_pull_requests(&path, PrState::Open)
             .map_err(|e| e.to_string())?;
+        running.note_open(&app, &root, &prs);
         let me = forge.current_user().ok().map(|u| u.login);
         let settings = store.settings();
         let items = candidates(prs, &store.reviews(), &settings, me.as_deref())
@@ -191,6 +208,7 @@ pub fn review_start(
             })
         })();
         reviews.release(&root, number);
+        super::inbox::poke(&app);
         let _ = on_event.send(match result {
             Ok(Some(review)) => ReviewEvent::Finished { review },
             Ok(None) => ReviewEvent::Failed {
@@ -209,7 +227,9 @@ pub async fn review_post(app: AppHandle, repo: String, review: Review) -> Result
     blocking(move || {
         let root = root_of(&repo)?;
         let (account, token, path) = remote_account(&file, &repo)?;
-        post(&root, &account, &token, &path, &review)
+        post(&root, &account, &token, &path, &review)?;
+        super::inbox::poke(&app);
+        Ok::<_, String>(())
     })
     .await
 }
@@ -342,12 +362,17 @@ fn watch_once(app: &AppHandle) {
             continue;
         };
         let settings = store.settings();
-        // Mit aufgebrauchtem Budget oder ohne Freigabe (ADR-0051) gar nicht erst
-        // Änderungen holen.
-        if !settings.auto
-            || super::history::within_budget(app, &root).is_err()
-            || devwerft_core::trust::check(&root).is_err()
-        {
+        // Mit aufgebrauchtem Budget oder ohne Freigabe (ADR-0051) wird nicht
+        // geprüft.
+        let allowed = super::history::within_budget(app, &root).is_ok()
+            && devwerft_core::trust::check(&root).is_ok();
+        if settings.auto && !allowed {
+            super::inbox::held(app, &root);
+        }
+        let check = settings.auto && allowed;
+        // Wartet noch ein Ergebnis, muss der Posteingang wissen, ob der PR noch
+        // offen ist.
+        if !check && store.reviews().iter().all(|r| r.posted) {
             continue;
         }
         let Ok((account, token, path)) = remote_account(&file, &repo) else {
@@ -360,6 +385,10 @@ fn watch_once(app: &AppHandle) {
         let Ok(prs) = forge.list_pull_requests(&path, PrState::Open) else {
             continue;
         };
+        reviews.note_open(app, &root, &prs);
+        if !check {
+            continue;
+        }
         let me = forge.current_user().ok().map(|u| u.login);
         let job = Job {
             app,
@@ -382,6 +411,7 @@ fn watch_once(app: &AppHandle) {
             // beim nächsten Öffnen der Ansicht, wenn der Nutzer selbst prüft.
             let _ = job.run(&candidate.pr, candidate.review.as_ref(), &mut |_, _| {});
             reviews.release(&root, number);
+            super::inbox::poke(app);
         }
     }
 }
