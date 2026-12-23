@@ -773,6 +773,17 @@ fn detail_from(input: &Value, max: usize) -> String {
         .unwrap_or_default()
 }
 
+/// Claude Code meldet so Schritte, die im Auto-Modus niemand prüfen konnte.
+fn unchecked_steps(value: &Value) -> bool {
+    value
+        .get("errors")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .any(|error| error.contains("[auto_mode_unchecked]"))
+}
+
 fn result_event(value: &Value) -> SessionEvent {
     let is_error = value
         .get("is_error")
@@ -781,7 +792,17 @@ fn result_event(value: &Value) -> SessionEvent {
     let subtype_ok = value.get("subtype").and_then(Value::as_str) == Some("success");
     SessionEvent::Finished {
         success: subtype_ok && !is_error,
-        summary: str_field(value, "result").unwrap_or_default(),
+        summary: match unchecked_steps(value) {
+            true => format!(
+                "{}\n\nClaude Code konnte einige Befehle nicht prüfen und hat sie weggelassen. \
+                 Der Zugang zu deinem Modell reicht diese Prüfung nicht weiter. Nutze „Vorsichtig“ \
+                 oder die Anmeldung bei Anthropic.",
+                str_field(value, "result").unwrap_or_default()
+            )
+            .trim()
+            .to_string(),
+            false => str_field(value, "result").unwrap_or_default(),
+        },
         session_id: str_field(value, "session_id"),
         cost_usd: value.get("total_cost_usd").and_then(Value::as_f64),
         tokens: value.get("usage").map(|u| Tokens {

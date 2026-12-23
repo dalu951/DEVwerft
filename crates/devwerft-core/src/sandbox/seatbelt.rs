@@ -85,6 +85,7 @@ mod tests {
             ]),
             protect: vec!["/Users/u/a\"b/.git/hooks".into()],
             hide: vec!["/Users/u/.ssh".into()],
+            scratch: vec![],
         };
         let text = profile(&policy, None);
         let at = |needle: &str| {

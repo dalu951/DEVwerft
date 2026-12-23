@@ -10,6 +10,7 @@ mod opencode;
 mod process;
 mod shim;
 mod stream;
+mod unchecked;
 
 pub use answer::{Answer, AnswerError, control_response};
 pub use command::{
@@ -24,6 +25,7 @@ pub use stream::{
     OpenRequest, QUESTION_TOOL, Question, QuestionOption, SessionEvent, StreamFormat, StreamParser,
     Tokens, own_cost,
 };
+pub use unchecked::{CommandAccess, command_access, effective_autonomy};
 
 use serde::Serialize;
 

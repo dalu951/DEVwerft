@@ -111,6 +111,7 @@ pub fn run() {
             setup::setup_check,
             setup::setup_prepare,
             sessions::session_start,
+            sessions::session_command_access,
             sessions::session_stop,
             parallel::parallel_list,
             parallel::parallel_create,

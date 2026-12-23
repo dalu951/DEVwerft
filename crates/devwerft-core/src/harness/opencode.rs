@@ -175,6 +175,7 @@ fn ask(command: &HarnessCommand, program: &Program, args: &[&str]) -> io::Result
         workdir: &command.workdir,
         harness: Some(HarnessKind::OpenCode),
         read_only: command.read_only,
+        fenced: false,
         reads: &[],
     })?;
     for name in &command.env.remove {

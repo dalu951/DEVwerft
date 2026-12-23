@@ -75,3 +75,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0057 | [Eigene Modelle vor dem Einsatz prüfen](0057-eigene-modelle-pruefen.md) |
 | 0060 | [Listen der Git-Dienste vollständig laden](0060-dienst-listen-vollstaendig.md) |
 | 0061 | [Programme aus npm unter Windows ohne `cmd.exe` starten](0061-programme-aus-npm-unter-windows.md) |
+| 0067 | [Claude Code mit eigenem Modell führt Befehle hinter der Abschottung aus](0067-claude-code-mit-eigenem-modell.md) |

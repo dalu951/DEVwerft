@@ -6,9 +6,11 @@ use std::sync::Mutex;
 use devwerft_core::diagnostics;
 use devwerft_core::ecc::{Readiness, Setup, SystemRunner};
 use devwerft_core::harness::{
-    Answer, HarnessKind, SessionEvent, SessionProcess, SessionRequest, build_command_with,
+    Answer, CommandAccess, HarnessKind, SessionEvent, SessionProcess, SessionRequest,
+    build_command_with, command_access,
 };
 use devwerft_core::history::{BudgetRule, HistoryStore, SessionRecord, is_valid_id};
+use devwerft_core::models::ModelStore;
 use devwerft_core::trust;
 use tauri::ipc::Channel;
 use tauri::{Manager, State};
@@ -227,6 +229,22 @@ pub async fn session_start(
     running.retain(|_, p| p.is_running());
     running.insert(id, process);
     Ok(id)
+}
+
+/// Ob „Selbstständig“ in diesem Projekt auch Befehle umfasst (ADR-0067).
+#[tauri::command]
+pub async fn session_command_access(
+    app: tauri::AppHandle,
+    harness: HarnessKind,
+    project: std::path::PathBuf,
+) -> Result<CommandAccess, String> {
+    let file = super::models::models_file(&app)?;
+    blocking(move || {
+        ModelStore::new(&file, &super::forge::Keyring)
+            .outline(harness)
+            .map(|env| command_access(harness, &env, &project))
+    })
+    .await
 }
 
 /// Beantwortet eine Freigabe oder Frage des Agenten (ADR-0026).

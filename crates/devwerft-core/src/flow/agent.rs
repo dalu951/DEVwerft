@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use crate::harness::{
     Autonomy, HarnessKind, SessionEvent, SessionProcess, SessionRequest, Tokens,
-    build_command_with, own_cost,
+    build_command_with, effective_autonomy, own_cost,
 };
 use crate::history::Meter;
 use crate::models::HarnessEnv;
@@ -158,7 +158,7 @@ impl Agent for HarnessAgent {
         let autonomy = if step.read_only {
             Autonomy::ReadOnly
         } else {
-            self.autonomy
+            effective_autonomy(self.harness, self.autonomy, &self.env, &self.workdir)
         };
         let request = SessionRequest {
             harness: self.harness,

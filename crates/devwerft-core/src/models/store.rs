@@ -164,6 +164,16 @@ impl<'a, S: SecretStore> ModelStore<'a, S> {
         harness_env(harness, profile, &key).map(Some)
     }
 
+    /// Wie [`ModelStore::session_env`], aber ohne den Schlüssel zu öffnen. Nur
+    /// für Fragen zum Modell, nie zum Starten.
+    pub fn outline(&self, harness: HarnessKind) -> Result<HarnessEnv, ModelError> {
+        let settings = self.load()?;
+        match settings.use_for.get(&harness) {
+            Some(id) => harness_env(harness, find(&settings, id)?, "x"),
+            None => Ok(HarnessEnv::default()),
+        }
+    }
+
     /// Umgebung für `harness` mit dem Profil `id`, unabhängig davon, welches
     /// Profil dem Harness sonst zugeordnet ist (z. B. für Modell-Vergleiche).
     pub fn profile_env(&self, harness: HarnessKind, id: &str) -> Result<HarnessEnv, ModelError> {
