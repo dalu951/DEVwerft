@@ -86,3 +86,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0069 | [Code, Daten und Plan gemeinsam zurücksetzen](0069-code-daten-und-plan-gemeinsam-zuruecksetzen.md) |
 | 0070 | [Nachsteuern, während der Agent arbeitet](0070-nachsteuern-waehrend-der-arbeit.md) |
 | 0072 | [Gebaute Produkte auf Bedienbarkeit messen](0072-bedienbarkeit-messen.md) |
+| 0075 | [Zurück und abzweigen in jeder Sitzung](0075-zurueck-und-abzweigen-in-sitzungen.md) |

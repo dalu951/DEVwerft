@@ -1,5 +1,6 @@
 <script lang="ts">
   import { i18n, t } from "#lib/i18n/index.svelte";
+  import { tick } from "svelte";
   import { Channel, invoke } from "@tauri-apps/api/core";
   import { AttachmentDraft } from "#lib/attachments.svelte";
   import { withBudget } from "#lib/budget.svelte";
@@ -22,11 +23,13 @@
   import ParallelAgents from "#lib/components/ParallelAgents.svelte";
   import Attachments from "#lib/components/Attachments.svelte";
   import AgentRequest from "#lib/components/AgentRequest.svelte";
+  import RewindDialog from "#lib/components/RewindDialog.svelte";
   import MessageQueue from "#lib/components/MessageQueue.svelte";
   import type { ProjectView } from "#lib/projects.svelte";
   import { prefs } from "#lib/prefs.svelte";
   import { pendingTask } from "#lib/pendingTask.svelte";
   import { archiveApi } from "#lib/archive";
+  import { resetText, type RewindTarget } from "#lib/checkpoint";
   import { handover } from "#lib/handover.svelte";
   import { pendingIssue } from "#lib/flowIssue.svelte";
   import { inbox } from "#lib/inbox.svelte";
@@ -105,6 +108,10 @@
   // Kurzfassung, erst dann startet eine neue Sitzung.
   let briefFrom = $state<HarnessKind | null>(null);
   let handedOver = false;
+  // Zurückgehen und abzweigen (ADR-0075).
+  let rewind = $state<RewindTarget | null>(null);
+  let branched = $state(false);
+  let input = $state<HTMLTextAreaElement | null>(null);
   $effect(() => {
     const what = handover.take(workdir);
     if (!what) return;
@@ -244,6 +251,7 @@
     attached.reset(record.attachments);
     task = "";
     briefFrom = null;
+    branched = false;
     error = null;
   }
 
@@ -302,6 +310,21 @@
     }
   }
 
+  /** Eine neue Sitzung, die nur kennt, was vor der gewählten Stelle war. */
+  function branchOff(brief: string, agent: HarnessKind) {
+    rewind = null;
+    newSession();
+    task = brief;
+    branched = true;
+    if (installed.some((h) => h.kind === agent)) harness = agent;
+    // Der Auftrag, um den es jetzt geht, steht ganz unten.
+    tick().then(() => {
+      input?.focus();
+      input?.setSelectionRange(brief.length, brief.length);
+      input?.scrollTo({ top: input.scrollHeight });
+    });
+  }
+
   function scrollDown() {
     queueMicrotask(() => feed?.scrollTo({ top: feed.scrollHeight, behavior: "smooth" }));
   }
@@ -319,6 +342,11 @@
       case "returned": {
         const at = entries.findLastIndex((e) => e.type === "task");
         if (at >= 0) entries.splice(at, 1);
+        return;
+      }
+      case "checkpoint": {
+        const last = entries.findLast((e) => e.type === "task");
+        if (last && last.type === "task") last.checkpoint = event.id;
         return;
       }
       case "started":
@@ -387,6 +415,7 @@
     entries.push({ type: "task", text, files: attachments?.files });
     task = "";
     briefFrom = null;
+    branched = false;
     const channel = listen();
     const request = requestFor(harness, text, followUp ? sessionId : null);
     try {
@@ -520,6 +549,7 @@
     turns.stop();
     task = "";
     briefFrom = null;
+    branched = false;
     attached.reset();
     loadHistory();
   }
@@ -563,6 +593,17 @@
     </div>
   </div>
 </header>
+
+<RewindDialog
+  {historyId}
+  target={rewind}
+  onReset={(entry) => {
+    entries.push(entry);
+    scrollDown();
+  }}
+  onBranch={branchOff}
+  onClose={() => (rewind = null)}
+/>
 
 {#if mode === "flow"}
   <FeatureFlow {workdir} {onHistory} />
@@ -627,6 +668,17 @@
             {entry.text}
             {#if entry.files?.length}<small>{t("attach.entry", { names: entry.files.join(", ") })}</small>{/if}
           </div>
+          {#if entry.checkpoint && !running && !starting}
+            {@const checkpoint = entry.checkpoint}
+            <button
+              class="ui-btn small-btn rewind"
+              title={t("rewind.openHint")}
+              aria-label={t("rewind.openFor", { task: entry.text.split("\n")[0] })}
+              onclick={() => (rewind = { checkpoint, task: entry.text })}
+            >
+              {t("rewind.open")}
+            </button>
+          {/if}
         {:else if entry.type === "text"}
           <p class="text">{entry.text}</p>
         {:else if entry.type === "tool"}
@@ -637,6 +689,13 @@
           </div>
         {:else if entry.type === "notice"}
           <p class="notice ui-muted">{entry.text}</p>
+        {:else if entry.type === "reset"}
+          <div class="reset" role="status">
+            <span>{resetText(entry.task)}</span>
+            {#if !running && !starting}
+              <button class="ui-btn small-btn" onclick={() => (rewind = { checkpoint: entry.checkpoint, task: null })}>{t("rewind.undo")}</button>
+            {/if}
+          </div>
         {:else if entry.type === "request"}
           {@const request = entry.event}
           {#if request.kind === "approval" || request.kind === "question"}
@@ -687,11 +746,18 @@
       <p>{t("archive.briefHint")}</p>
     </div>
   {/if}
+  {#if branched}
+    <div class="brief" role="status">
+      <strong>{t("rewind.branchTitle")}</strong>
+      <p>{t("rewind.branchHint")}</p>
+    </div>
+  {/if}
   <section class="composer">
     <Attachments draft={attached} {harness} disabled={starting}>
     <textarea
       class="ui-input"
-      rows={briefFrom ? 16 : 3}
+      bind:this={input}
+      rows={briefFrom || branched ? 16 : 3}
       placeholder={running
         ? t("queue.placeholder")
         : entries.length > 0
@@ -809,6 +875,8 @@
   .verb { color: #52525b; font-weight: 500; white-space: nowrap; }
   .tool code { color: #71717a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .notice { font-size: 12px; }
+  .rewind { align-self: flex-end; margin-top: -4px; }
+  .reset { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--accent-soft); border-radius: 10px; padding: 8px 14px; font-size: 13px; }
   .result { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 14px 16px; }
   .result.bad { border-color: #fecaca; }
   .result p { white-space: pre-wrap; line-height: 1.5; }

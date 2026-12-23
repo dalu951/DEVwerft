@@ -239,6 +239,41 @@ impl Archive {
         Ok(sets)
     }
 
+    /// IDs aller Sitzungen im Verlauf und im Papierkorb. Ist ein Ordner nicht
+    /// lesbar, ist die Antwort ein Fehler: Sonst gälten ihre Stände als
+    /// herrenlos (ADR-0075).
+    pub fn session_ids(&self) -> Result<HashSet<String>, HistoryError> {
+        let mut ids = self.trashed_sessions()?;
+        ids.extend(self.ids(false)?);
+        // Noch einmal, falls eine gerade umzieht.
+        ids.extend(self.trashed_sessions()?);
+        Ok(ids)
+    }
+
+    /// Nur die aus dem Papierkorb.
+    pub fn trashed_sessions(&self) -> Result<HashSet<String>, HistoryError> {
+        self.ids(true)
+    }
+
+    fn ids(&self, trashed: bool) -> Result<HashSet<String>, HistoryError> {
+        let storage = |e: std::io::Error| HistoryError::Storage(e.to_string());
+        let entries = match fs::read_dir(self.dir(Kind::Session, trashed)) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(HashSet::new()),
+            Err(e) => return Err(storage(e)),
+        };
+        let mut ids = HashSet::new();
+        for entry in entries {
+            let path = entry.map_err(storage)?.path();
+            if path.extension().is_some_and(|x| x == "json")
+                && let Some(id) = path.file_stem()
+            {
+                ids.insert(id.to_string_lossy().into_owned());
+            }
+        }
+        Ok(ids)
+    }
+
     /// Legt einen Eintrag in den Papierkorb.
     pub fn discard(&self, item: &ItemRef) -> Result<(), HistoryError> {
         let from = self.file(item, false)?;

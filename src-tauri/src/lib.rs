@@ -6,10 +6,10 @@ mod commands;
 use tauri::Manager;
 
 use commands::{
-    archive, attachments, autopilot, backup, care, checks, design, diagnostics, ecc, evals, files,
-    flow, forge, git, git_sync, history, hunks, ideas, inbox, journey, learn, link, local_models,
-    mcp, models, packages, parallel, project, projects, publish, queue, research, review, roadmap,
-    sandbox, security_watch, sessions, setup, skills, terminal, trust, updates,
+    archive, attachments, autopilot, backup, care, checkpoints, checks, design, diagnostics, ecc,
+    evals, files, flow, forge, git, git_sync, history, hunks, ideas, inbox, journey, learn, link,
+    local_models, mcp, models, packages, parallel, project, projects, publish, queue, research,
+    review, roadmap, sandbox, security_watch, sessions, setup, skills, terminal, trust, updates,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -134,6 +134,9 @@ pub fn run() {
             sessions::session_answer,
             sessions::session_attach,
             sessions::session_queue_send,
+            checkpoints::checkpoint_outlook,
+            checkpoints::checkpoint_restore,
+            checkpoints::checkpoint_branch,
             queue::session_queue_add,
             queue::session_queue_move,
             queue::session_queue_remove,

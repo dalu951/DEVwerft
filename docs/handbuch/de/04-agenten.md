@@ -53,6 +53,23 @@ Schlägt ein Auftrag fehl oder hältst du ihn an, geht nichts von selbst weiter.
 
 Jede eingereihte Nachricht zählt als eigener Auftrag. Ist dein Budget aufgebraucht, wartet sie, bis du „Jetzt senden“ wählst und zustimmst.
 
+### Zurückgehen und neu abzweigen
+
+Ist ein Auftrag schiefgegangen, gehst du einfach zurück. Vor jedem Auftrag hält DEVwerft alle Dateien deines Projekts fest, auch neue und solche, die du noch nicht gesichert hast. Unter dem Auftrag steht dann „Hierher zurück“. Du siehst zuerst, welche Dateien sich ändern, und hast zwei Möglichkeiten:
+
+- **Dateien zurücksetzen:** Die Dateien stehen wieder genau so da wie vor diesem Auftrag. Die Sitzung geht weiter, und der Agent erfährt mit deiner nächsten Nachricht davon.
+- **Neue Sitzung ab hier:** Der Agent kennt nur, was vor diesem Auftrag war. Im Textfeld steht eine Kurzfassung und am Ende dein Auftrag von damals. Ändere ihn und starte. Mit „Auch die Dateien zurücksetzen“ probierst du es vom selben Ausgangspunkt noch einmal anders.
+
+Auch was du seit dem Auftrag selbst geändert hast, geht dabei zurück. Verloren ist es nicht: DEVwerft hält vorher den jetzigen Stand fest, und „Rückgängig“ im Verlauf der Sitzung holt ihn wieder.
+
+Das bleibt, wie es ist:
+
+- **Commits und Branch.** Hat der Agent schon committet, erscheint das Zurückgenommene unter **Git** als Änderung.
+- **Dateien, die Git ignoriert,** etwa `.env` oder installierte Pakete, dazu Submodule und einzelne Dateien über 100 MB.
+- **Daten deines Produkts.** Hat es eine eigene Datenbank, gehst du besser in [Mein Produkt](02-mein-produkt.md) zurück, dort passen Code, Daten und Plan zusammen.
+
+Solange im Projekt ein Agent arbeitet, geht es nicht zurück. Löschst du eine Sitzung im Papierkorb endgültig, verschwinden auch ihre Stände. In „Feature bauen“, „Parallel“ und bei Aufträgen vom Handy gibt es sie nicht. Bilder und Dateien von damals hängst du in der neuen Sitzung neu an.
+
 ## Bilder und Dateien anhängen
 
 Oft zeigt ein Bild schneller, was du meinst: ein Bildschirmfoto vom Fehler, eine Skizze oder eine Liste als Datei. Bei „Feature bauen“, in der freien Sitzung und in [Mein Produkt](02-mein-produkt.md) hängst du sie so an:

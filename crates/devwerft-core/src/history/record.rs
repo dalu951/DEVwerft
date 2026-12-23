@@ -25,6 +25,9 @@ pub enum Entry {
         /// Namen der Anhänge (ADR-0065).
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         files: Vec<String>,
+        /// Der Stand der Dateien davor (ADR-0075).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        checkpoint: Option<String>,
     },
     Text {
         text: String,
@@ -43,6 +46,16 @@ pub enum Entry {
         event: SessionEvent,
         #[serde(default)]
         answered: Option<String>,
+    },
+    /// Der Mensch hat die Dateien zurückgesetzt (ADR-0075).
+    Reset {
+        /// Auf den Stand vor diesem Auftrag. `None`: Es hat ein Zurücksetzen
+        /// umgekehrt.
+        task: Option<String>,
+        /// Der Stand, der seitdem gilt.
+        to: String,
+        /// Der Stand von unmittelbar davor.
+        checkpoint: String,
     },
     Result {
         success: bool,
@@ -145,6 +158,7 @@ impl SessionRecord {
         self.entries.push(Entry::Task {
             text: task.to_string(),
             files: Vec::new(),
+            checkpoint: None,
         });
         self.status = SessionStatus::Running;
         self.updated_at = now;

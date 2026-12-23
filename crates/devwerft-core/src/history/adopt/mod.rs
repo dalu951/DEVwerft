@@ -78,6 +78,7 @@ impl Draft {
             self.entries.push(Entry::Task {
                 text: text.trim().to_string(),
                 files: Vec::new(),
+                checkpoint: None,
             });
         }
     }

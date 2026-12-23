@@ -3,6 +3,7 @@ pub mod attachments;
 pub mod autopilot;
 pub mod backup;
 pub mod care;
+pub mod checkpoints;
 pub mod checks;
 pub mod ciwatch;
 pub mod design;

@@ -77,6 +77,7 @@ fn ereignisse_werden_zu_eintraegen() {
             Entry::Task {
                 text: "Füge eine Suche hinzu\nmit Filter".into(),
                 files: Vec::new(),
+                checkpoint: None,
             },
             Entry::Text {
                 text: "Ich plane.".into()

@@ -144,6 +144,8 @@ impl SessionRecord {
             self.push(Entry::Task {
                 text: item.text,
                 files: item.files,
+                // Mitten in der Arbeit gibt es keinen eigenen Stand.
+                checkpoint: None,
             });
         }
     }
@@ -171,9 +173,15 @@ impl SessionRecord {
     /// Der Agent ist mit `item` gar nicht erst gestartet: Es wartet wieder,
     /// ganz vorn.
     pub fn give_back(&mut self, item: Queued) {
-        let last = self.entries.last();
-        if matches!(last, Some(Entry::Task { text, .. }) if *text == item.text) {
-            self.entries.pop();
+        let last = self
+            .entries
+            .iter()
+            .rposition(|e| matches!(e, Entry::Task { .. }));
+        if let Some(at) = last
+            && matches!(&self.entries[at], Entry::Task { text, .. } if *text == item.text)
+        {
+            // Hinweise aus der Vorbereitung gehören dazu.
+            self.entries.truncate(at);
         }
         self.queue.insert(0, item);
     }
