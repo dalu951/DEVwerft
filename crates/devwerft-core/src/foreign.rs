@@ -44,6 +44,8 @@ pub enum Source {
     /// Notiz aus einer Wissensquelle.
     Knowledge,
     Commits,
+    /// Was ein gebautes Produkt im Browser zeigt oder meldet.
+    Page,
 }
 
 impl Source {
@@ -55,6 +57,7 @@ impl Source {
             Source::CiLog => "ci-log",
             Source::Knowledge => "knowledge",
             Source::Commits => "commits",
+            Source::Page => "page",
         }
     }
 }
@@ -99,7 +102,7 @@ impl Cleaned {
 pub fn clean(source: Source, text: &str) -> Cleaned {
     let mut hidden = Vec::new();
     let text = strip_characters(source, &text.replace("\r\n", "\n"), "", &mut hidden);
-    let ranges = if source == Source::CiLog {
+    let ranges = if matches!(source, Source::CiLog | Source::Page) {
         comments(&text, Style::Log)
     } else {
         markdown_ranges(&text)
