@@ -27,7 +27,9 @@
     in dem des Nutzers. Verweist eine Arbeitskopie auf ein Repository, muss es zurückverweisen.
   - **Planung** (`ReadOnly`) macht auch das Projekt schreibgeschützt.
   - **Codex** sperrt seine Befehle selbst ein. Mit bubblewrap laufen beide ineinander; in Landlock
-    und Seatbelt geht das nicht, dort ersetzt die Abschottung der App die von Codex.
+    und Seatbelt geht das nicht, dort ersetzt die Abschottung der App die von Codex. Nachtrag
+    (2026-12-23, ADR-0059): Auch bubblewrap lässt sich nicht überall verschachteln, etwa unter Ubuntu
+    ab 24.04. Die App probiert es deshalb aus.
   - **Einstellungen je Projekt** (`sandbox.json` im Konfigordner): abschalten, weitere Ordner
     erlauben. Der Benutzerordner und Ordner mit Zugangsdaten werden abgelehnt. Ohne Eintrag oder
     bei unlesbarer Datei ist der Schutz an.
