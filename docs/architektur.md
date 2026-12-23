@@ -93,7 +93,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `foreign` | Texte von Dritten bereinigen und kennzeichnen, bevor sie in Aufträge kommen (ADR-0046) |
 | `forge` | Git-Dienste hinter dem Trait `Forge`: GitHub, Gitea/Forgejo, GitLab, Bitbucket, Azure DevOps; `paging` lädt ganze Listen, `polite` hält Wartezeiten ein (ADR-0060) |
 | `git` | Lokales Git hinter `Repo`: Status, Diff, Commit mit Hooks, Signatur und LFS (ADR-0045), Stash, Abgleich, Konflikte, Worktrees |
-| `harness` | Agenten starten und ihre Ausgabe in einheitliche `SessionEvent` übersetzen; `opencode.rs` gleicht Version 1 und 2 an (ADR-0048), `versions.rs` ordnet die installierte Version ein (ADR-0059), `shim.rs` findet Programme aus npm unter Windows (ADR-0061) |
+| `harness` | Agenten starten und ihre Ausgabe in einheitliche `SessionEvent` übersetzen; `opencode.rs` gleicht Version 1 und 2 an (ADR-0048), `versions.rs` ordnet die installierte Version ein (ADR-0059), `shim.rs` findet Programme aus npm unter Windows (ADR-0061), `unchecked.rs` ersetzt die Prüfung von Claude Code bei eigenen Modellen (ADR-0067) |
 | `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets; `meter` bremst jeden Agentenstart (ADR-0049). `archive` sucht und räumt auf, `adopt` übernimmt aus dem Terminal, `handoff` übergibt an andere Agenten (ADR-0066) |
 | `ideas` | Vorschläge für nächste Schritte und ihre Übernahme in die Roadmap |
 | `inbox` | Posteingang „Wartet auf dich“: Einträge aus allen Bereichen, Schlummern, Mitteilungen, Hinweis über ntfy (ADR-0062) |

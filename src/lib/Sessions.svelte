@@ -18,6 +18,7 @@
     type SessionRequest,
   } from "#lib/harness";
   import FeatureFlow from "#lib/components/flow/FeatureFlow.svelte";
+  import CommandNote from "#lib/components/CommandNote.svelte";
   import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
   import ParallelAgents from "#lib/components/ParallelAgents.svelte";
   import Attachments from "#lib/components/Attachments.svelte";
@@ -510,6 +511,7 @@
         </span>
       </label>
     {/if}
+    <CommandNote {harness} project={workdir} {autonomy} asks={ask && (current?.live_questions ?? false)} />
   </section>
 
   {#if entries.length > 0 && (model || spent)}

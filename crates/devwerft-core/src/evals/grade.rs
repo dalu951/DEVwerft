@@ -48,6 +48,7 @@ impl TestRunner for NodeTests {
             workdir: dir,
             harness: None,
             read_only: false,
+            fenced: false,
             reads: &[],
         })
         .map_err(cannot_start)?;

@@ -60,6 +60,7 @@ impl World {
                     workdir: &self.home.join("proj"),
                     harness: Some(HarnessKind::Claude),
                     read_only,
+                    fenced: false,
                     reads: &[],
                 },
                 level,
@@ -91,6 +92,7 @@ fn runs(world: &World, level: Level) -> bool {
         workdir: &home,
         harness: None,
         read_only: false,
+        fenced: false,
         reads: &[],
     };
     let works = world
@@ -241,6 +243,7 @@ fn anhalten_laesst_den_agenten_aufraeumen_und_beendet_alles() {
         workdir: &project,
         harness: Some(HarnessKind::Claude),
         read_only: false,
+        fenced: false,
         reads: &[],
     };
     for level in levels() {
@@ -276,6 +279,7 @@ fn legt_ordner_fuer_den_stand_des_agenten_an() {
         workdir: &project,
         harness: Some(HarnessKind::OpenCode),
         read_only: false,
+        fenced: false,
         reads: &[],
     };
     for level in levels() {
@@ -298,6 +302,7 @@ fn fehlendes_programm_meldet_nicht_gefunden() {
                     workdir: &world.home,
                     harness: None,
                     read_only: false,
+                    fenced: false,
                     reads: &[],
                 },
                 level,
@@ -327,6 +332,7 @@ fn abbruch_erreicht_auch_abgesetzte_prozesse() {
                     workdir: &project,
                     harness: None,
                     read_only: false,
+                    fenced: false,
                     reads: &[],
                 },
                 level,
@@ -365,6 +371,7 @@ fn zugang_zum_dienst_von_opencode_ist_verborgen() {
                     workdir: &world.home.join("proj"),
                     harness: Some(HarnessKind::OpenCode),
                     read_only: false,
+                    fenced: false,
                     reads: &[],
                 },
                 level,
