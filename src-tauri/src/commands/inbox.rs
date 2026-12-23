@@ -18,7 +18,6 @@ use devwerft_core::review::ReviewStore;
 use devwerft_core::trust;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_notification::NotificationExt;
 
 use super::blocking;
 use super::forge::Keyring;
@@ -125,12 +124,7 @@ fn refresh(app: &AppHandle, inbox: &Inbox) -> Result<(), String> {
     })?;
     show(app, inbox, view.clone());
     for notice in notices(&fresh, &settings.language) {
-        let _ = app
-            .notification()
-            .builder()
-            .title(notice.title)
-            .body(notice.body)
-            .show();
+        super::system::notify(app, &notice.title, &notice.body);
     }
     if push {
         let result = send(&settings);

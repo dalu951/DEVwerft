@@ -10,6 +10,7 @@ mod opencode;
 mod process;
 mod shim;
 mod stream;
+mod unchecked;
 mod versions;
 
 pub use answer::{Answer, AnswerError, control_response};
@@ -18,13 +19,14 @@ pub use command::{
     WORKFLOW_PROMPT, build_command, build_command_with, user_message,
 };
 pub use opencode::OPENCODE_CONFIG;
-pub use process::{SessionProcess, StopHandle};
+pub use process::{SayError, SessionProcess, StopHandle};
 pub(crate) use shim::resolve;
 pub use stream::{
     OpenRequest, QUESTION_TOOL, Question, QuestionOption, SessionEvent, StreamFormat, StreamParser,
     Tokens, own_cost,
 };
 pub(crate) use stream::{shorten, tool_detail};
+pub use unchecked::{CommandAccess, command_access, effective_autonomy};
 pub use versions::Compat;
 
 use serde::Serialize;
@@ -51,6 +53,8 @@ pub struct HarnessInfo {
     pub setup_scope: SetupScope,
     /// Rückfragen und Freigaben live beantworten möglich (ADR-0026).
     pub live_questions: bool,
+    /// Nimmt mitten in der Arbeit Nachrichten an (ADR-0070).
+    pub steerable: bool,
 }
 
 /// Prüft, welche unterstützten Harnesses installiert sind. Die Abfragen
@@ -88,6 +92,7 @@ pub fn detect<R: CommandRunner + Sync>(runner: &R) -> Vec<HarnessInfo> {
             model_apis: accepted_apis(*kind),
             setup_scope: kind.setup_scope(),
             live_questions: kind.live_questions(),
+            steerable: kind.steerable(),
         })
         .collect()
 }

@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::route::Route;
+use super::usable::Usability;
 use crate::storage::write_atomic;
 
 /// Ordner im Projekt, relativ zur Wurzel.
@@ -125,6 +126,9 @@ pub struct Report {
     pub pictures: Vec<String>,
     #[serde(default)]
     pub features: Vec<Shown>,
+    /// Bedienbarkeit (ADR-0072). `None`, wenn nichts gemessen wurde.
+    #[serde(default)]
+    pub usability: Option<Usability>,
 }
 
 impl Report {

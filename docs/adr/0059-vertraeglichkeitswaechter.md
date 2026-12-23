@@ -18,7 +18,7 @@
     | Freiheit | erlaubte Schritte wirken und verbotene nicht, auch neben dem Projekt |
     | Nachfrage | eine fortgesetzte Sitzung die vorige kennt |
     | Anmeldung | eine Ablehnung als Fehler mit Grund ankommt |
-    | Claude Code | Rückfragen live gehen (ADR-0026) und MCP-Server sich eintragen lassen |
+    | Claude Code | Rückfragen live gehen (ADR-0026), Zwischenrufe ankommen (ADR-0070) und MCP-Server sich eintragen lassen |
 
   - **Spannen im Repo:** `harness/checked-versions.json` nennt je npm-Paket die älteste und neueste
     geprüfte Version. Die App zeigt danach „geprüft“ oder „ungeprüft“. Sie fragt dafür nichts im Netz
@@ -39,7 +39,7 @@
   - Qwen Code nennt den Grund eines Fehlers in einem Feld, das die App nicht las. Behoben.
   - Claude Code 2.1.357 lässt in „Selbstständig“ mit eigenem Modell Schritte weg, die seine
     Sicherheitsprüfung bräuchten, und meldet den Lauf als gescheitert. Diese Prüfung gibt es nur bei
-    Anthropic. Offen, der Wächter lässt den Fall aus.
+    Anthropic. Behoben in [ADR-0067](0067-claude-code-mit-eigenem-modell.md), der Wächter prüft den Fall mit.
   - Unter Ubuntu ab 24.04 mit bubblewrap konnte Codex abgeschottet nichts schreiben, weil sich seine
     Sandbox dort nicht verschachteln lässt. Behoben (Nachtrag in ADR-0043).
   - Qwen Code schreibt in „Vorsichtig“ auch neben das Projekt. Dort schützt nur die Abschottung.

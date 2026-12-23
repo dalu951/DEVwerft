@@ -24,6 +24,7 @@
     stopRun,
     type Worktree,
   } from "#lib/parallel.svelte";
+  import CommandNote from "#lib/components/CommandNote.svelte";
   import ConflictEditor from "#lib/components/git/ConflictEditor.svelte";
   import { sync, type SyncState } from "#lib/git";
 
@@ -252,6 +253,7 @@
           {/each}
         </select>
       </label>
+      <CommandNote {harness} project={repo} {autonomy} />
     </div>
     <Dictate bind:value={task}>
     <textarea

@@ -30,15 +30,28 @@ Issues can contain text that the Git service does not show. Strangers use this t
 
 For questions, experiments and small changes. You write, the agent answers and works. Follow-ups go into the same session.
 
-“Autonomy” sets what it may do:
+“Freedom” sets what it may do:
 
 - **Read only:** It looks around and changes nothing.
 - **Careful:** It edits files but runs no commands.
 - **Autonomous:** It also runs commands. Codex already does so at “Careful”, but only inside the project.
 
+In “Autonomous”, Claude Code has Anthropic check every command. That does not work with your own model, so DEVwerft's protection contains the commands instead. This needs full protection, which so far exists only on Linux, and not on every system there: Ubuntu 24.04, for example, blocks it by default. If it is missing or turned off, a note appears under “Freedom” before you start. Claude Code then only edits files, or asks you before each command.
+
 In “Read only” and “Careful”, OpenCode changes nothing outside your project, whether you use version 1 or 2. In “Careful” it also leaves its own settings in the project alone. Plugins and MCP servers are the exception: they do not follow the autonomy level.
 
 With “Ask me questions”, Claude Code asks instead of silently giving up when something goes beyond that level. You answer in the session or on your [phone](09-handy.md). The other agents can't do this yet. Kimi Code always works autonomously and is therefore only available here.
+
+### Steering the agent while it works
+
+Did you think of something while the agent is still busy? Just keep writing, there is no need to stop it.
+
+- **Queue:** The message waits under “Up next” and goes out as soon as the agent has finished the current task. Up to 20 messages can wait, with images and files too. The arrows change the order, “Edit” brings a message back into the text field, ✕ removes it.
+- **Tell it now:** The agent reads it after its next step and takes it into account right away. Use this to change course when it is heading the wrong way. So far only Claude Code can do this, and only without attachments.
+
+If a task fails or you stop it, nothing continues on its own. The messages are then listed under “Still waiting”, even after restarting DEVwerft. “Send now” continues with the first one.
+
+Each queued message counts as its own task. When your budget is used up, it waits until you choose “Send now” and agree.
 
 ## Attaching images and files
 

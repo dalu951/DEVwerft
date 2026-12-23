@@ -45,9 +45,6 @@
     Agent hat eine Datei ins Projekt geschrieben, die auch außerhalb des Pakets sichtbar ist.
   - **Anders als sonst:** Windows legt die App-Daten in einen eigenen Ordner des Pakets um. Eine
     vorhandene Installation gibt ihre Daten also nicht von selbst weiter.
-  - **Muss vorher geändert werden:** Der eigene Updater bleibt aus, weil der Store aktualisiert. Der
-    Autostart trägt einen Pfad mit Versionsnummer ein, der nach einem Update nicht mehr stimmt, und
-    braucht deshalb den Weg für Pakete (`windows.startupTask`).
   - **Nicht geprüft:** andere Agenten, ein echtes Modell, ein Benutzer ohne Administratorrechte und
     die Prüfung durch Microsoft.
 - **Bedingungen des Store:** Wer beruflich handelt, braucht ein Firmenkonto
@@ -56,6 +53,18 @@
   ([Microsoft](https://learn.microsoft.com/en-gb/windows/apps/publish/whats-new-company-developer)).
   Die Beschreibung muss nennen, dass Agenten anderer Hersteller nötig sind (10.2.4) und dass
   KI-Inhalte entstehen, und Nutzer brauchen einen Weg, unangemessene Inhalte zu melden (11.16).
-- **Offen:** Ob DEVwerft in den Store geht, entscheidet der Betreiber. Technisch spricht nach der Probe
-  nichts Grundsätzliches dagegen, und es ist der einzige Weg ganz ohne Warnung.
+- **Store-Paket (vorbereitet am 23.12.2026):** Der Workflow `store.yml` baut es, `scripts/store-package.mjs`
+  stellt den Inhalt zusammen. Eingereicht wird von Hand.
+  - **Dieselben Ordner wie der direkte Download.** Die Umleitung ist abgeschaltet
+    (`unvirtualizedResources`). Sonst lägen Programme, die ein Agent mit `npm install -g` installiert,
+    unsichtbar im Ordner des Pakets. Microsoft muss dieses Recht und `runFullTrust` bei der Einreichung
+    genehmigen. Lehnt es das erste ab, geht es auch mit Umleitung.
+  - **Erkennung zur Laufzeit** (`commands/system.rs`): Im Paket bleibt der eigene Updater aus, der
+    Autostart läuft über `windows.startupTask`, und Meldungen nutzen die Kennung des Pakets. Es bleibt
+    bei einem Programm für beide Wege.
+  - **Geprüft unter Windows:** Sitzung mit Claude Code, Autostart ein und aus, Meldung beim Schließen,
+    kein eigener Updater. Der Start bei einer echten Anmeldung am Rechner ist noch nicht geprüft.
+  - **KI-Antwort melden** steht unter „Einrichtung“ und öffnet ein leeres Formular (11.16).
+- **Offen:** Ob DEVwerft in den Store geht, entscheidet der Betreiber. Es ist der einzige Weg ganz ohne
+  Warnung.
 - **Folgen:** Bis dahin bleiben Windows-Pakete unsigniert, und die Release-Seite sagt das.

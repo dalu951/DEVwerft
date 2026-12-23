@@ -25,6 +25,7 @@ export const diagnosticsApi = {
   report: () => invoke<Report>("diagnostics_report"),
   seen: () => invoke<void>("diagnostics_seen"),
   openIssue: () => invoke<void>("diagnostics_open_issue"),
+  reportContent: () => invoke<void>("diagnostics_report_content"),
   uiError: (detail: string) => invoke<void>("diagnostics_ui_error", { detail }),
 };
 

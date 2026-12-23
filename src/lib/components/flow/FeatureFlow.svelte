@@ -46,6 +46,7 @@
     type Route,
   } from "#lib/research";
   import Attachments from "#lib/components/Attachments.svelte";
+  import CommandNote from "#lib/components/CommandNote.svelte";
   import HiddenNotes from "#lib/components/HiddenNotes.svelte";
   import LudmanagerConnect from "./LudmanagerConnect.svelte";
   import ResearchResult from "./ResearchResult.svelte";
@@ -602,6 +603,7 @@
           <option value="autonomous">{t("autonomy.autonomous")}</option>
         </select>
       </label>
+      <CommandNote {harness} project={workdir} {autonomy} />
     </div>
     {#if !selected}
       <label class="toggle research-toggle">
