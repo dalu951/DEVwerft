@@ -28,6 +28,15 @@ Den App-Ordner findest du hier:
 
 Wo ein Agent es erlaubt, schaltet DEVwerft dessen Nutzungsstatistik ab: bei Kimi Code, Gemini CLI und Qwen Code immer, bei Claude Code dann, wenn du ein eigenes Modell nutzt.
 
+## Was Agenten auf deinem Rechner sehen
+
+Agenten arbeiten abgeschottet. Sie sehen dein Projekt, die Werkzeuge zum Bauen und ihre eigene Anmeldung. Passwörter, Schlüssel und andere Ordner bleiben für sie unsichtbar. Du musst dafür nichts einrichten.
+
+- Ob der Schutz läuft, steht unter **Einrichtung** bei „Schutz deines Rechners“. Dort erlaubst du auch weitere Ordner oder schaltest ihn für ein Projekt ab.
+- Unter Windows steht dort „Teilweise geschützt“: Agenten bekommen keine Zugangsdaten aus der Umgebung, könnten deine Ordner aber lesen.
+- Der Schutz betrifft Dateien, nicht das Internet. Was im Projekt liegt, kann ein Agent lesen und verschicken, auch eine Datei `.env` mit Passwörtern.
+- Befehle, die du selbst im Terminal startest, laufen ohne diesen Schutz.
+
 ## Alles entfernen
 
 Deinstalliere DEVwerft wie jedes andere Programm und lösche den App-Ordner. Zugangsdaten entfernst du am besten vorher in DEVwerft unter **Dienste**, **Modelle** und **MCP-Server**. Deine Projekte bleiben erhalten.

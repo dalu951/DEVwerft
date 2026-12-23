@@ -80,6 +80,8 @@ cargo test --workspace
   `storage::with_path_lock`.
 - **Adressen** aus Eingaben prüft `devwerft_core::url`. Programme starten ohne Shell, mit
   einzelnen Argumenten.
+- **Agenten und ihren Code** (Tests, Builds) nie direkt mit `Command::new` starten, sondern über
+  `sandbox::command`, sonst fehlt die Abschottung (ADR-0043).
 - **Dialoge** mit `Dialog.svelte`, nicht mit `window.confirm`.
 - **Tests ohne Netz und ohne echte Agenten:** HTTP, Programme und Agenten sind austauschbar.
   Vorlagen dafür stehen in `crates/devwerft-core/tests`.

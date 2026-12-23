@@ -70,6 +70,7 @@ Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anfo
 - **Repo-Pflege:** Branch-Aufräumarbeiten, Abhängigkeiten, CI-/Sicherheits-Wächter, PR-Reviews, Releases und Issue-Triage; auf Wunsch per Autopilot nach Zeitplan im Hintergrund.
 - **Agenten, Modelle & Werkzeuge:** ECC-treue Einrichtung und Skill-Verwaltung (global und projektbezogen), Lernschleife mit `AGENTS.md`-Regel-Editor, MCP-Server (Schlüsselbund), eigene Modell-Backends, Modell-Evals sowie Offline-Projektvorlagen. Neue Projekte bekommen eine `AGENTS.md`, die jeder Agent versteht. Unterstützt: Claude Code, Codex, Kimi Code, OpenCode, Gemini CLI und Qwen Code.
 - **Desktop, Releases & Mobile:** Windows, macOS, Linux (signierte Releases & Auto-Update über GitHub Releases) sowie Mobile-Begleiter (iOS/Android) mit Ende-zu-Ende-Verschlüsselung direkt zum eigenen Rechner.
+- **Geschützter Rechner:** Agenten arbeiten abgeschottet und sehen nur das Projekt und ihre Werkzeuge, nicht deine Passwörter, Schlüssel oder andere Ordner. Unter Linux und macOS ohne Einrichtung und ohne Docker, unter Windows bisher nur teilweise.
 - **Deine Daten bleiben bei dir:** Kein zentraler Server, keine Telemetrie, Zugangsdaten nur im Schlüsselbund.
 
 ## Technik

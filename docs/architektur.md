@@ -25,6 +25,14 @@ Arbeit läuft über `commands::blocking`, nicht im UI-Thread.
 4. Typisierter Aufruf in `src/lib/<bereich>.ts`. Rust-Typen werden dort von Hand gespiegelt.
 5. Komponente und Texte in `src/lib/i18n/messages/`.
 
+### Agenten und ihren Code starten
+
+Alles, was ein Agent ist oder was ein Agent geschrieben hat (Tests, Builds), startet über
+`sandbox::command` oder einen Weg, der es nutzt: `SessionProcess::start_command`,
+`SandboxedDirRunner`, `PatientRunner`. Nie direkt mit `Command::new`, sonst fehlt der Schutz
+([ADR-0043](adr/0043-agenten-abschotten.md)). `SystemDirRunner` ist für eigene Aufrufe der App,
+etwa Git.
+
 ## Kernmodule (`crates/devwerft-core/src`)
 
 | Modul | Zuständig für |
@@ -49,6 +57,7 @@ Arbeit läuft über `commands::blocking`, nicht im UI-Thread.
 | `research` | Forschung vor dem Feature-Ablauf, Ludmanager-Wissen |
 | `review` | Eingehende Pull Requests prüfen |
 | `roadmap` | Roadmap planen, ändern, terminieren, exportieren |
+| `sandbox` | Agenten und ihre Tests abgeschottet starten: Regeln, bubblewrap, Landlock, Seatbelt (ADR-0043) |
 | `storage` | Atomar schreiben, Dateien sperren, Ausgaben begrenzen |
 | `terminal` | Pseudo-Terminal, erkannte Projektaufgaben, Dev-Server-Adresse |
 | `url` | Strenge Prüfung von Adressen |
@@ -84,6 +93,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `research` | `research` | |
 | `review` | `review` | Hintergrund: neue Pull Requests |
 | `roadmap` | `roadmap` | |
+| `sandbox` | `sandbox` | Stand und Einstellungen des Schutzes; schaltet ihn beim App-Start ein |
 | `security_watch` | `care::watch` | Hintergrund: OSV-Abgleich |
 | `sessions` | `harness` | freie Sitzungen, Rückfragen live |
 | `setup` | `ecc::setup` | Agenten einrichten |
@@ -106,8 +116,8 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 |---|---|
 | Repository des Nutzers, `.devwerft/` | `project.json` (Projektart), `roadmap.json` |
 | Repository des Nutzers, `.git/devwerft/` | Kommentare aus „Prüfen“, PR-Reviews |
-| Konfigordner der App | Projektliste, Konten ohne Tokens, Einstellungen, Budgets |
-| Datenordner der App | Verlauf, Verbrauch, Ideen, Evals, Arbeitskopien |
+| Konfigordner der App | Projektliste, Konten ohne Tokens, Einstellungen, Budgets, Schutz je Projekt |
+| Datenordner der App | Verlauf, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
 | Schlüsselbund | alle Tokens und Schlüssel |
 | `localStorage` | Sprache, Erscheinungsbild, Voreinstellungen |
 

@@ -58,3 +58,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0039 | [„Mein Produkt“, der durchgehende Weg von der Idee zum gepflegten Produkt](0039-mein-produkt.md) |
 | 0040 | [Repositories, die jeder Agent versteht](0040-verstaendlich-fuer-jeden-agenten.md) |
 | 0041 | [Wandelbares Design der gebauten Software](0041-wandelbares-design-gebauter-software.md) |
+| 0043 | [Agenten abgeschottet arbeiten lassen](0043-agenten-abschotten.md) |
