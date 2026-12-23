@@ -458,7 +458,7 @@ fn commits_im_auftrag_fuer_ideen() {
 fn uebergabe_an_einen_anderen_agenten() {
     use devwerft_core::git::CommitInfo;
     use devwerft_core::history::SessionRecord;
-    use devwerft_core::history::handoff::{Language, State, session_brief};
+    use devwerft_core::history::handoff::{Language, State, branch_brief, session_brief};
 
     for attack in block_attacks() {
         let mut record = SessionRecord::new("s1", "/p".into(), HarnessKind::Claude, 1);
@@ -478,8 +478,15 @@ fn uebergabe_an_einen_anderen_agenten() {
                 time: 3,
             }],
             changes: Vec::new(),
+            discarded: 0,
         };
         let brief = session_brief(&record, Some(&state), Language::De);
+        assert_clean(&brief);
+        assert!(brief.contains("> Erledigt."), "{brief}");
+        // Derselbe Weg, wenn eine Sitzung abzweigt (ADR-0075).
+        record.begin_turn("Und weiter", 4);
+        record.set_checkpoint("c2");
+        let brief = branch_brief(&record, "c2", Some(&state), Language::De).unwrap();
         assert_clean(&brief);
         assert!(brief.contains("> Erledigt."), "{brief}");
     }

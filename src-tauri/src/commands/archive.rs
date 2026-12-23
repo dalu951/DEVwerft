@@ -52,6 +52,7 @@ pub fn start_keeper(app: &AppHandle) {
             let done = blocking(move || {
                 let archive = archive(&handle)?;
                 archive.tidy(now(), &live(&handle)).map_err(text)?;
+                super::checkpoints::sweep(&handle, &archive);
                 archive.refresh().map_err(text)
             });
             if let Err(err) = done.await {
@@ -137,11 +138,16 @@ pub async fn archive_purge(app: AppHandle, items: Option<Vec<ItemRef>>) -> Resul
         let archive = archive(&app)?;
         // Vorher merken: Danach nennt sie niemand mehr.
         let sets = archive.trashed_attachments();
+        let sessions = archive.trashed_sessions();
         let removed = archive.purge(items.as_deref()).map_err(text)?;
         match sets {
             Ok(sets) => super::attachments::forget(&app, sets),
             // Den Rest holt das Aufräumen beim nächsten Start.
             Err(err) => diagnostics::fault("Anhänge nicht gelöscht", err),
+        }
+        match sessions {
+            Ok(sessions) => super::checkpoints::forget(&app, &archive, sessions),
+            Err(err) => diagnostics::fault("Stände nicht gelöscht", err),
         }
         Ok::<_, String>(removed)
     })

@@ -85,6 +85,8 @@ pub enum OwnUpdate {
     /// Der Agent ist mit der letzten Nachricht nicht gestartet, sie wartet
     /// wieder.
     Returned,
+    /// Der Stand vor dem letzten Auftrag (ADR-0075).
+    Checkpoint { id: String },
 }
 
 impl Live {
@@ -99,6 +101,27 @@ impl Live {
             items: self.record.queue.clone(),
             goes_on: self.goes_on,
         }));
+    }
+
+    /// Merkt sich beim Auftrag den Stand davor. Ohne Stand arbeitet der Agent
+    /// trotzdem, und der Mensch erfährt es.
+    fn checkpoint(&mut self, made: Result<Option<String>, String>) {
+        match made {
+            Ok(Some(id)) => {
+                self.record.set_checkpoint(&id);
+                let _ = self.channel.send(Update::Own(OwnUpdate::Checkpoint { id }));
+            }
+            Ok(None) => {}
+            Err(reason) => {
+                let event = SessionEvent::Notice {
+                    message: format!(
+                        "Zu diesem Auftrag gibt es keinen Stand zum Zurückgehen. {reason}"
+                    ),
+                };
+                self.record.apply(&event, now());
+                self.tell(event);
+            }
+        }
     }
 
     fn tell_task(&self, item: Queued, process_id: Option<u64>) {
@@ -194,6 +217,10 @@ pub async fn session_start(
         })
     });
     request.steerable = history_id.is_some();
+    let task = request.task.clone();
+    if let Some(record) = &earlier {
+        request.task = record.brief_agent(&task);
+    }
     let turn = prepare(&app, request, attachments.as_ref(), rule(over_budget))?;
     let request = &turn.request;
 
@@ -205,6 +232,10 @@ pub async fn session_start(
         })
     })
     .await?;
+    let checkpoint = match &history_id {
+        Some(id) => super::checkpoints::take(&app, &request.workdir, id).await,
+        None => Ok(None),
+    };
 
     let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
     let id = feed.next_id();
@@ -222,12 +253,11 @@ pub async fn session_start(
             if record.model.is_none() {
                 record.model = super::models::model_name(&app, harness);
             }
-            record.begin_turn(&request.task, now());
+            record.begin_turn(&task, now());
             if let Some(chosen) = &attachments {
                 record.attach(chosen);
             }
-            save(&store, &record);
-            let live = Arc::new(Mutex::new(Live {
+            let mut live = Live {
                 record,
                 channel: on_event.clone(),
                 process: id,
@@ -238,7 +268,10 @@ pub async fn session_start(
                 },
                 goes_on: false,
                 over: false,
-            }));
+            };
+            live.checkpoint(checkpoint);
+            save(&store, &live.record);
+            let live = Arc::new(Mutex::new(live));
             sessions
                 .live
                 .lock()
@@ -248,7 +281,7 @@ pub async fn session_start(
         }
         None => Out::Plain(on_event),
     };
-    announce(&app, id, request, history_id.clone());
+    announce(&app, id, &request.workdir, &task, history_id.clone());
     run(&app, id, turn, live, earlier_cost).inspect_err(|_| {
         if let Some(history) = &history_id {
             sessions.end(history);
@@ -308,19 +341,23 @@ fn prepare(
     })
 }
 
+/// Art eines Agenten, der nur in seiner eigenen Arbeitskopie schreibt.
+pub(super) const PARALLEL: &str = "parallel";
+
 /// Meldet Handy, Posteingang und Startseite, dass ein Auftrag läuft.
-fn announce(app: &tauri::AppHandle, id: u64, request: &SessionRequest, history: Option<String>) {
-    let project_dir = project_of(&request.workdir);
+fn announce(app: &tauri::AppHandle, id: u64, workdir: &Path, task: &str, history: Option<String>) {
+    let project_dir = project_of(workdir);
+    // Arbeitskopien gehören zu „Parallel“ (ADR-0019).
+    let own_copy = project_dir != workdir;
     // Das gekoppelte Handy sieht dieselben Ereignisse (ADR-0015).
     app.state::<Arc<super::link::SessionFeed>>().started(
         id,
-        &request.task,
+        task,
         super::link::FeedJob {
-            // Arbeitskopien gehören zu „Parallel“ (ADR-0019).
-            place: if project_dir == request.workdir {
-                Place::Session
-            } else {
+            place: if own_copy {
                 Place::Parallel
+            } else {
+                Place::Session
             },
             project: project_dir.clone(),
             record: history,
@@ -331,9 +368,9 @@ fn announce(app: &tauri::AppHandle, id: u64, request: &SessionRequest, history: 
     // Arbeitet der Agent in einer Arbeitskopie (ADR-0019), zählt er zum Projekt.
     app.state::<Arc<super::projects::Agents>>().started(
         format!("session-{id}"),
-        "session",
+        if own_copy { PARALLEL } else { "session" },
         project_dir,
-        &request.task,
+        task,
     );
 }
 
@@ -499,9 +536,15 @@ async fn next_turn(app: tauri::AppHandle, shared: SharedLive, rule: BudgetRule) 
         Err(err) => return diagnostics::fault("Verlauf nicht gefunden", err),
     };
     let id = feed.next_id();
-    let (item, request, hooks, attachments, history) = {
+    let (item, mut request, told, hooks, attachments, history) = {
         let mut live = shared.lock().unwrap_or_else(|e| e.into_inner());
         let history = live.record.id.clone();
+        // Was der Agent wissen muss, steht vor dem neuen Auftrag im Verlauf.
+        let told = live
+            .record
+            .queue
+            .first()
+            .map(|next| live.record.brief_agent(&next.text));
         // Inzwischen kann alles zurückgezogen oder angehalten worden sein.
         let next = if feed.was_stopped(live.process) {
             None
@@ -535,9 +578,16 @@ async fn next_turn(app: tauri::AppHandle, shared: SharedLive, rule: BudgetRule) 
             set,
             files: item.files.clone(),
         });
-        (item, request, live.setup.hooks, attachments, history)
+        (item, request, told, live.setup.hooks, attachments, history)
     };
-    announce(&app, id, &request, Some(history.clone()));
+    announce(
+        &app,
+        id,
+        &request.workdir,
+        &request.task,
+        Some(history.clone()),
+    );
+    request.task = told.unwrap_or(request.task);
 
     let started = async {
         let earlier = reported_cost(&app.state::<Sessions>(), &request).or_else(|| {
@@ -555,6 +605,12 @@ async fn next_turn(app: tauri::AppHandle, shared: SharedLive, rule: BudgetRule) 
             })
         })
         .await?;
+        let made = super::checkpoints::take(&app, &turn.request.workdir, &history).await;
+        {
+            let mut live = shared.lock().unwrap_or_else(|e| e.into_inner());
+            live.checkpoint(made);
+            save(&store, &live.record);
+        }
         if feed.was_stopped(id) {
             return Err("Angehalten.".to_string());
         }

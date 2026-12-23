@@ -89,3 +89,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0071 | [Produkte per Klick in der Vorschau ändern](0071-aendern-per-klick.md) |
 | 0072 | [Gebaute Produkte auf Bedienbarkeit messen](0072-bedienbarkeit-messen.md) |
 | 0073 | [Wächter für veröffentlichte Produkte](0073-waechter-fuer-veroeffentlichte-produkte.md) |
+| 0075 | [Zurück und abzweigen in jeder Sitzung](0075-zurueck-und-abzweigen-in-sitzungen.md) |

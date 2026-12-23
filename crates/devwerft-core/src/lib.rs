@@ -5,6 +5,7 @@
 pub mod attachments;
 pub mod backup;
 pub mod care;
+pub mod checkpoint;
 pub mod ciwatch;
 pub mod design;
 pub mod diagnostics;
