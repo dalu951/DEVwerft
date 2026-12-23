@@ -199,6 +199,27 @@ fn lfs_datei_liegt_als_zeiger_im_commit() {
         fs::read_to_string(work.join("bild.bin")).unwrap(),
         "viele Daten\n"
     );
+    eprintln!("DIAG {:?}", repo.status());
+    for args in [
+        &["diff", "--name-only", "-z", "--", "bild.bin"][..],
+        &["diff", "--", "bild.bin"],
+        &["status", "--porcelain=v2"],
+        &["check-attr", "-a", "bild.bin"],
+        &["ls-files", "--debug", "bild.bin"],
+        &["config", "--show-origin", "--get-regexp", "filter|core|diff"],
+    ] {
+        let out = Command::new("git").current_dir(&work).args(args).output();
+        eprintln!("DIAG {args:?} {out:?}");
+    }
+    let raw = git2::Repository::open(&work).unwrap();
+    eprintln!(
+        "DIAG {:?}",
+        raw.get_attr(
+            Path::new("bild.bin"),
+            "filter",
+            git2::AttrCheckFlags::FILE_THEN_INDEX
+        )
+    );
     assert_eq!(repo.status().unwrap(), []);
 }
 
