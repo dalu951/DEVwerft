@@ -62,9 +62,13 @@ Projekt dort aufgenommen ist.
 
 Eingebaut sind zwei andere Varianten. Sie greifen, sobald ihre Secrets gesetzt sind.
 
-Azure Artifact Signing, für Organisationen in der EU. Einzelpersonen werden nur in den USA und Kanada
-angenommen, und ob ein Einzelunternehmen als Organisation zählt, ist
-[nicht verbindlich geklärt](https://learn.microsoft.com/en-us/answers/questions/6074190/artifact-signing-for-a-sole-proprietor-in-germany):
+Azure Artifact Signing (rund 10 $ im Monat), in der EU für Organisationen. Privatpersonen werden nur in
+den USA und Kanada angenommen. Für Gewerbetreibende ist es ein möglicher Weg, aber kein sicherer:
+Einzelunternehmer sollen sich als „Organization → Public“ prüfen lassen, eine
+[Zusage gibt Microsoft nicht](https://learn.microsoft.com/en-us/answers/questions/6074190/artifact-signing-for-a-sole-proprietor-in-germany),
+und genannt werden
+[mindestens drei Jahre Steuerhistorie](https://learn.microsoft.com/en-us/windows/msix/package/signing-package-overview).
+Die Warnung verschwindet auch damit erst mit der Zeit.
 
 | Art | Name | Inhalt |
 | --- | --- | --- |
