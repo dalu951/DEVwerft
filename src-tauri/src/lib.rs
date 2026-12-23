@@ -7,10 +7,10 @@ mod start_check;
 use tauri::Manager;
 
 use commands::{
-    autopilot, backup, care, checks, design, diagnostics, ecc, evals, files, flow, forge, git,
-    git_sync, history, hunks, ideas, inbox, journey, learn, link, mcp, models, packages, parallel,
-    project, projects, publish, research, review, roadmap, sandbox, security_watch, sessions,
-    setup, skills, terminal, trust, updates,
+    attachments, autopilot, backup, care, checks, design, diagnostics, ecc, evals, files, flow,
+    forge, git, git_sync, history, hunks, ideas, inbox, journey, learn, link, mcp, models,
+    packages, parallel, project, projects, publish, research, review, roadmap, sandbox,
+    security_watch, sessions, setup, skills, terminal, trust, updates,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -85,6 +85,7 @@ pub fn run() {
             autopilot::start_scheduler(app.handle());
             journey::start_scheduler(app.handle());
             backup::start_scheduler(app.handle());
+            attachments::sweep(app.handle());
             inbox::start(app.handle());
             Ok(())
         })
@@ -113,6 +114,13 @@ pub fn run() {
             setup::harnesses,
             setup::setup_check,
             setup::setup_prepare,
+            attachments::attachments_add,
+            attachments::attachments_paste,
+            attachments::attachments_clipboard,
+            attachments::attachments_list,
+            attachments::attachments_remove,
+            attachments::attachments_preview,
+            attachments::attachments_images,
             sessions::session_start,
             sessions::session_stop,
             parallel::parallel_list,
@@ -260,6 +268,7 @@ pub fn run() {
             models::models_probe,
             models::models_usage,
             models::models_check,
+            models::models_check_images,
             models::models_check_running,
             models::models_check_stop,
             evals::evals_tasks,
@@ -371,6 +380,10 @@ pub fn run() {
             journey::journey_remove,
             journey::journey_agents,
             journey::journey_open_page,
+            journey::journey_show,
+            journey::journey_picture,
+            journey::journey_browser,
+            journey::journey_fetch_browser,
             publish::publish_get,
             publish::publish_netlify_login,
             publish::publish_netlify_logout,

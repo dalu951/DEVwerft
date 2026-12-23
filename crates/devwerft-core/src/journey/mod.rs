@@ -12,6 +12,7 @@
 //!   über [`Crew`].
 //! - [`Workshop`] ist die echte Mannschaft: Agent, Git, Prüfungen.
 
+mod demonstrate;
 mod drive;
 mod model;
 mod picture;

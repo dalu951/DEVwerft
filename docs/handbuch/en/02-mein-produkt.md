@@ -19,6 +19,8 @@ This area is for everyone who wants to have something and does not want to progr
 - **What** should people be able to do with it? Two or three things are enough to begin with.
 - **What** matters most to you? For example: it has to look good on a phone.
 
+A sketch or a screenshot helps too: just paste it, drag it in or click “Attach file”. More about this under [Working with agents](04-agenten.md).
+
 ### Where your data lives
 
 Most products store data in the browser, and every device has its own. If your idea needs more, you see it under “Where the data lives” before building starts:
@@ -49,6 +51,17 @@ This rarely happens. The top then says “I need you for a moment”, with the r
 - **Wishes:** Under “What else would you like?” you describe what to add or change. The same path then starts again on a small scale.
 - **Care:** Once a day DEVwerft checks that everything is safe and up to date. If an update breaks something, it leaves it out.
 - **Going back:** “Saved states” brings back any earlier state. Even that can be undone.
+
+### Tried out in the browser
+
+Before reporting your product as ready, DEVwerft opens it invisibly in a real browser and uses every feature once, the way you would.
+
+- **Pictures:** You see the start page on a computer and on a phone. Click a feature to see the individual steps and one picture each from before and after.
+- **Something does not work:** The agent fixes it, up to three times. If a page stays empty, the product is not reported as ready. If only a single feature does not work, it says so openly.
+- **Your data:** Everything is tried out with an empty browser and without your saved entries.
+- **No browser:** You need Chrome, Chromium, Edge or a related browser. If there is none, “Download browser (about 130 MB)” fetches a small one that is only used for this.
+- **Once more:** “Try it out again” starts the run yourself. It is also part of the daily care.
+- **Limit:** Some things cannot be shown this way, for example e-mails, downloads or the camera. It then says so.
 
 ## Put it online
 

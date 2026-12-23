@@ -19,6 +19,7 @@ fn request(kind: HarnessKind, autonomy: Autonomy) -> SessionRequest {
         autonomy,
         resume: None,
         ask: false,
+        attachments: Default::default(),
     }
 }
 
@@ -39,6 +40,7 @@ fn profile(api: ApiKind) -> ModelProfile {
         model: "qwen3-coder".into(),
         subscription: true,
         check: None,
+        images: None,
     }
 }
 
