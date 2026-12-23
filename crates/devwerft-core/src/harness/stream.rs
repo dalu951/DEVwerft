@@ -784,6 +784,16 @@ fn unchecked_steps(value: &Value) -> bool {
         .any(|error| error.contains("[auto_mode_unchecked]"))
 }
 
+/// Grund eines Fehlers ohne Antwort: Qwen Code nennt ihn unter `error`,
+/// Claude Code unter `errors`.
+fn failure_reason(value: &Value) -> Option<String> {
+    value
+        .pointer("/error/message")
+        .or_else(|| value.pointer("/errors/0"))
+        .and_then(Value::as_str)
+        .map(|text| shorten(text, 600))
+}
+
 fn result_event(value: &Value) -> SessionEvent {
     let is_error = value
         .get("is_error")
@@ -801,7 +811,10 @@ fn result_event(value: &Value) -> SessionEvent {
             )
             .trim()
             .to_string(),
-            false => str_field(value, "result").unwrap_or_default(),
+            false => str_field(value, "result")
+                .filter(|text| !text.trim().is_empty())
+                .or_else(|| failure_reason(value))
+                .unwrap_or_default(),
         },
         session_id: str_field(value, "session_id"),
         cost_usd: value.get("total_cost_usd").and_then(Value::as_f64),

@@ -24,7 +24,7 @@ mod seatbelt;
 mod settings;
 mod tree;
 
-pub use detect::{Level, detect};
+pub use detect::{Level, detect, nests};
 pub use finish::{Finished, Stopped, finish};
 pub(crate) use finish::{GRACE, finish_gently};
 pub use launch::{Fence, Job, Sandbox, command, configure, fence, replaces_own_sandbox};

@@ -11,6 +11,7 @@ mod process;
 mod shim;
 mod stream;
 mod unchecked;
+mod versions;
 
 pub use answer::{Answer, AnswerError, control_response};
 pub use command::{
@@ -26,6 +27,7 @@ pub use stream::{
     Tokens, own_cost,
 };
 pub use unchecked::{CommandAccess, command_access, effective_autonomy};
+pub use versions::Compat;
 
 use serde::Serialize;
 
@@ -40,6 +42,9 @@ pub struct HarnessInfo {
     pub target: &'static str,
     pub installed: bool,
     pub version: Option<String>,
+    /// Ob die App mit dieser Version geprüft ist (ADR-0059); fehlt, wenn der
+    /// Agent nicht installiert ist.
+    pub compat: Option<Compat>,
     /// Freiheitsstufen, die das Harness im Hintergrund umsetzen kann.
     pub autonomy: &'static [Autonomy],
     /// APIs, die als eigenes Modell-Backend passen (leer: nur eigene Anmeldung).
@@ -79,6 +84,7 @@ pub fn detect<R: CommandRunner + Sync>(runner: &R) -> Vec<HarnessInfo> {
             label: kind.label(),
             target: kind.ecc_target(),
             installed: version.is_some(),
+            compat: version.as_deref().map(|v| versions::compat(*kind, v)),
             version: version.filter(|v| !v.is_empty()),
             autonomy: kind.autonomy_levels(),
             model_apis: accepted_apis(*kind),
@@ -120,9 +126,11 @@ mod tests {
             .unwrap();
         assert!(claude.installed);
         assert_eq!(claude.version.as_deref(), Some("2.1.350 (Claude Code)"));
+        assert!(claude.compat.is_some());
         assert!(claude.live_questions);
         let qwen = found.iter().find(|h| h.kind == HarnessKind::Qwen).unwrap();
         assert!(!qwen.installed);
+        assert_eq!(qwen.compat, None);
         assert_eq!(qwen.target, "qwen");
         assert_eq!(found.len(), HarnessKind::ALL.len());
         let kimi = found.iter().find(|h| h.kind == HarnessKind::Kimi).unwrap();

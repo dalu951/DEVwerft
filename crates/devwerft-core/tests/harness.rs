@@ -459,3 +459,24 @@ fn claude_nennt_den_grund_wenn_schritte_ungeprueft_wegfielen() {
     assert!(summary.starts_with("Fast fertig\n\n"), "{summary}");
     assert!(summary.contains("weggelassen"), "{summary}");
 }
+
+/// Mitschnitt von Qwen Code 0.31.0 und Claude Code 2.1.357, gekürzt.
+#[test]
+fn ein_fehler_ohne_antwort_nennt_seinen_grund() {
+    for line in [
+        r#"{"type":"result","subtype":"error_during_execution","is_error":true,"error":{"message":"[API Error: 401 abgelehnt]"}}"#,
+        r#"{"type":"result","subtype":"error_during_execution","is_error":true,"errors":["[API Error: 401 abgelehnt]"]}"#,
+    ] {
+        let events = StreamParser::default().line(line);
+        let [
+            SessionEvent::Finished {
+                success, summary, ..
+            },
+        ] = &events[..]
+        else {
+            panic!("{events:?}");
+        };
+        assert!(!success);
+        assert_eq!(summary, "[API Error: 401 abgelehnt]");
+    }
+}

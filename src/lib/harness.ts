@@ -5,12 +5,17 @@ import { t } from "#lib/i18n/index.svelte";
 export type HarnessKind = "claude" | "codex" | "kimi" | "opencode" | "gemini" | "qwen";
 export type Autonomy = "read-only" | "careful" | "autonomous";
 
+/** Einordnung der installierten Version (ADR-0059). */
+export type Compat = "checked" | "unchecked" | "outdated";
+
 export interface HarnessInfo {
   kind: HarnessKind;
   label: string;
   target: string;
   installed: boolean;
   version: string | null;
+  /** Ob DEVwerft mit dieser Version geprüft ist; null: nicht installiert. */
+  compat: Compat | null;
   /** Freiheitsstufen, die der Agent im Hintergrund umsetzen kann. */
   autonomy: Autonomy[];
   /** Passende Modell-Adressen; leer: nur eigene Anmeldung. */
@@ -55,6 +60,22 @@ export function commandNote(access: CommandAccess, asks: boolean): string | null
   return `${t(`autonomy.${access}`)} ${t(asks ? "autonomy.commandsAsk" : "autonomy.commandsSkipped")}`;
 }
 
+/** Version und Prüfstand, zum Beispiel „2.1.357 · geprüft“. */
+export function versionLabel(info: HarnessInfo): string {
+  if (!info.installed) return t("setup.notInstalled");
+  const version = info.version ?? t("setup.installed");
+  if (!info.compat) return version;
+  return `${version} · ${t(info.compat === "checked" ? "setup.compat.checked" : "setup.compat.unchecked")}`;
+}
+
+/** Was eine ungeprüfte Version bedeutet, sonst null. */
+export function compatHint(info: HarnessInfo): string | null {
+  if (!info.compat || info.compat === "checked") return null;
+  return t(info.compat === "outdated" ? "setup.compat.outdatedHint" : "setup.compat.uncheckedHint", {
+    name: info.label,
+  });
+}
+
 /** Aufzählung der Agenten für Hinweise (in der aktuellen Sprache). */
 export const agentNames = () => t("agents.names");
 
@@ -82,9 +103,7 @@ export interface Question {
 
 /** Antwort auf eine Freigabe oder Frage (Spiegel von `harness::Answer`). */
 export type Answer =
-  | { kind: "allow" }
-  | { kind: "deny"; message?: string | null }
-  | { kind: "choose"; answers: Record<string, string> };
+  { kind: "allow" } | { kind: "deny"; message?: string | null } | { kind: "choose"; answers: Record<string, string> };
 
 /** Wie Werkzeuge in Freigaben heißen, ohne Fachbegriffe. */
 export function approvalTitle(tool: string): string {

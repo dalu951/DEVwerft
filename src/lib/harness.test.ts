@@ -1,9 +1,21 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
-import { approvalTitle, autonomyHint, commandAccess, commandNote, fitAutonomy, type HarnessInfo } from "./harness";
+import { i18n } from "#lib/i18n/index.svelte";
+import {
+  approvalTitle,
+  autonomyHint,
+  commandAccess,
+  commandNote,
+  compatHint,
+  fitAutonomy,
+  versionLabel,
+  type HarnessInfo,
+} from "./harness";
+
+beforeAll(() => i18n.set("de"));
 
 const base: HarnessInfo = {
   kind: "claude",
@@ -11,6 +23,7 @@ const base: HarnessInfo = {
   target: "claude",
   installed: true,
   version: "1.0",
+  compat: "checked",
   autonomy: ["read-only", "careful", "autonomous"],
   model_apis: ["anthropic"],
   setup_scope: "home",
@@ -32,8 +45,8 @@ describe("harness helpers", () => {
 
   it("sagt vor dem Start, wenn Befehle gesperrt bleiben", async () => {
     expect(commandNote("open", false)).toBeNull();
-    expect(commandNote("protection-off", false)).toMatch(/turned off.*only edits files/);
-    expect(commandNote("needs-protection", true)).toMatch(/full protection.*asks you/);
+    expect(commandNote("protection-off", false)).toMatch(/ausgeschaltet.*nur Dateien/);
+    expect(commandNote("needs-protection", true)).toMatch(/vollem Schutz.*fragt dich/);
     invoke.mockResolvedValue("open");
     await commandAccess("claude", "/p");
     expect(invoke).toHaveBeenCalledWith("session_command_access", { harness: "claude", project: "/p" });
@@ -47,5 +60,19 @@ describe("harness helpers", () => {
     expect(approvalTitle("WebSearch")).toBeTruthy();
     expect(approvalTitle("ExitPlanMode")).toBeTruthy();
     expect(approvalTitle("CustomTool")).toBeTruthy();
+  });
+
+  it("zeigt zu jeder installierten Version, ob sie geprüft ist", () => {
+    expect(versionLabel(base)).toBe("1.0 · geprüft");
+    expect(compatHint(base)).toBeNull();
+    const newer: HarnessInfo = { ...base, compat: "unchecked" };
+    expect(versionLabel(newer)).toBe("1.0 · ungeprüft");
+    expect(compatHint(newer)).toContain("Update von DEVwerft");
+    const older: HarnessInfo = { ...base, compat: "outdated" };
+    expect(versionLabel(older)).toBe("1.0 · ungeprüft");
+    expect(compatHint(older)).toContain("erneuerst du Claude Code");
+    const missing: HarnessInfo = { ...base, installed: false, version: null, compat: null };
+    expect(versionLabel(missing)).toBe("nicht installiert");
+    expect(compatHint(missing)).toBeNull();
   });
 });
