@@ -1,10 +1,12 @@
 // „Mein Produkt“ (ADR-0039). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/journey und src-tauri/src/commands/journey.rs.
 import { invoke } from "@tauri-apps/api/core";
+import type { Selection } from "#lib/attachments.svelte";
 import type { Phase } from "#lib/flow";
 import type { HarnessKind } from "#lib/harness";
 import { t, type MessageKey } from "#lib/i18n/index.svelte";
 import type { Script, TerminalInfo } from "#lib/terminal";
+import { trialOpen, type TrialReport } from "#lib/trial";
 
 export type Stage = "picture" | "confirm" | "plan" | "build" | "check" | "live";
 
@@ -95,6 +97,8 @@ export interface Journey {
   wishes: string[];
   inbox: string[];
   released: boolean;
+  /** Der letzte Probelauf im Browser. */
+  trial: TrialReport | null;
   log: LogEntry[];
   savepoints: Savepoint[];
 }
@@ -134,15 +138,19 @@ type View = JourneyState | null;
 export const journeyApi = {
   get: (project: string) => invoke<View>("journey_get", { project }),
   agents: () => invoke<HarnessKind[]>("journey_agents"),
-  start: (request: NewJourney) => invoke<View>("journey_start", { request }),
+  start: (request: NewJourney, attachments: Selection | null = null) =>
+    invoke<View>("journey_start", { request, attachments }),
   confirm: (project: string, picture: ProductPicture) => invoke<View>("journey_confirm", { project, picture }),
-  revise: (project: string, text: string) => invoke<View>("journey_revise", { project, text }),
-  wish: (project: string, text: string) => invoke<View>("journey_wish", { project, text }),
+  revise: (project: string, text: string, attachments: Selection | null = null) =>
+    invoke<View>("journey_revise", { project, text, attachments }),
+  wish: (project: string, text: string, attachments: Selection | null = null) =>
+    invoke<View>("journey_wish", { project, text, attachments }),
   pause: (project: string) => invoke<View>("journey_pause", { project }),
   resume: (project: string) => invoke<View>("journey_resume", { project }),
   retry: (project: string, hint: string) => invoke<View>("journey_retry", { project, hint }),
   skip: (project: string) => invoke<View>("journey_skip", { project }),
   restore: (project: string, commit: string) => invoke<View>("journey_restore", { project, commit }),
+  show: (project: string) => invoke<View>("journey_show", { project }),
   remove: (project: string) => invoke<void>("journey_remove", { project }),
   openPage: (project: string) => invoke<boolean>("journey_open_page", { project }),
 };
@@ -164,6 +172,7 @@ export function progress(steps: Step[]): { done: number; total: number; percent:
 export function nowText(view: JourneyState): string {
   const { journey, live } = view;
   if (journey.stage === "build" && live.task) return t(`journey.phase.${live.phase ?? "prepare"}`);
+  if (journey.stage === "check" && live.tool === "browser") return t("journey.now.trial");
   return t(`journey.now.${journey.stage}`);
 }
 
@@ -187,6 +196,12 @@ export function headline(view: JourneyState): string {
 /** Blieb bei der letzten Prüfung etwas offen? Der Verlauf beginnt mit dem Neuesten. */
 export function partlyChecked(log: LogEntry[]): boolean {
   return log.find((e) => ["unchecked", "care-ok", "finished"].includes(e.kind))?.kind === "unchecked";
+}
+
+/** Was unter „fertig“ steht: nur dann „alles geprüft“, wenn es stimmt. */
+export function readyText({ log, trial }: Journey): string {
+  if (partlyChecked(log)) return t("journey.sub.readyPartial");
+  return t(trialOpen(trial) ? "journey.sub.readyOpen" : "journey.sub.ready");
 }
 
 export function logText(entry: LogEntry): string {

@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::attachments::Selection;
 use crate::harness::{HarnessKind, SessionEvent, Tokens};
 
 /// Längster Titel in der Verlaufsliste.
@@ -19,6 +20,9 @@ const MAX_ENTRIES: usize = 1500;
 pub enum Entry {
     Task {
         text: String,
+        /// Namen der Anhänge (ADR-0065).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        files: Vec<String>,
     },
     Text {
         text: String,
@@ -72,6 +76,9 @@ pub struct SessionRecord {
     pub status: SessionStatus,
     pub cost_usd: Option<f64>,
     pub tokens: Option<Tokens>,
+    /// Ordner mit den Anhängen aller Aufträge dieser Sitzung.
+    #[serde(default)]
+    pub attachments: Option<String>,
     pub entries: Vec<Entry>,
 }
 
@@ -107,6 +114,7 @@ impl SessionRecord {
             status: SessionStatus::Running,
             cost_usd: None,
             tokens: None,
+            attachments: None,
             entries: Vec::new(),
         }
     }
@@ -118,9 +126,18 @@ impl SessionRecord {
         }
         self.entries.push(Entry::Task {
             text: task.to_string(),
+            files: Vec::new(),
         });
         self.status = SessionStatus::Running;
         self.updated_at = now;
+    }
+
+    /// Hält fest, welche Dateien zum letzten Auftrag gehören.
+    pub fn attach(&mut self, chosen: &Selection) {
+        self.attachments = Some(chosen.set.clone());
+        if let Some(Entry::Task { files, .. }) = self.entries.last_mut() {
+            files.clone_from(&chosen.files);
+        }
     }
 
     /// Nimmt ein Ereignis des Agenten auf.

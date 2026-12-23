@@ -362,6 +362,7 @@ fn forschung_geht_als_kontext_in_den_ablauf() {
         task: None,
         research: Some("Summary: x".into()),
         issue: None,
+        attachments: None,
     };
     let goal = request.goal_with_research("Suche");
     assert!(goal.starts_with("Suche\n\n<research>\nSummary: x\n</research>"));

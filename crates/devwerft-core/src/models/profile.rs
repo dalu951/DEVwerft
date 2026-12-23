@@ -41,6 +41,10 @@ pub struct ModelProfile {
     /// Letzte Probe. Verfällt, sobald sich Adresse, API oder Modell ändern.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check: Option<ModelCheck>,
+    /// Ob das Modell Bilder versteht (ADR-0065). `None`: noch nicht geprüft.
+    /// Verfällt wie die Probe.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub images: Option<bool>,
 }
 
 impl ModelProfile {
@@ -94,6 +98,7 @@ impl NewProfile {
             model: model.to_string(),
             subscription: self.subscription,
             check: None,
+            images: None,
         })
     }
 }
