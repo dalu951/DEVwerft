@@ -26,6 +26,7 @@ pub use model::{
     WaitReason,
 };
 pub use picture::{Feature, ProductPicture, Question, parse_picture};
+pub(crate) use runner::has_dependencies;
 pub use runner::{PatientRunner, ReadyChecker};
 pub use store::{JourneyStore, StoreError};
 pub use trouble::{Trouble, classify};

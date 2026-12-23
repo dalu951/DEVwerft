@@ -19,6 +19,7 @@ You find the app folder here:
 - **Your agent and its model:** The agent sends your tasks and the parts of the project it reads to its provider. The provider's rules apply. With your own model, everything stays on the server you enter.
 - **Setup and building blocks:** Setting up agents and building loads packages from public registries, for example npm.
 - **Git services:** Only the ones you connect.
+- **Netlify or your web space:** Only when you publish your product. The finished files of the page are sent, and anyone with the address can see them afterwards.
 - **osv.dev:** To look for vulnerabilities, the names and versions of the packages used are sent there, never your code. “My product” does this during the check and daily afterwards. Otherwise it only happens when you start the check or turn it on.
 - **GitHub:** Looking for DEVwerft updates. You can turn this off at the bottom left.
 - **Relay servers for your phone:** Only if you pair a phone, and only encrypted.
