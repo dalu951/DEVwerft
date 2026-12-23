@@ -1,3 +1,4 @@
+pub mod archive;
 pub mod attachments;
 pub mod autopilot;
 pub mod backup;

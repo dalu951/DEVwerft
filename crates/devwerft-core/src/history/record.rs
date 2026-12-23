@@ -83,7 +83,7 @@ pub struct SessionRecord {
 }
 
 /// Kurzform für die Verlaufsliste, ohne Einträge.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionSummary {
     pub id: String,
     pub project: PathBuf,
@@ -116,6 +116,18 @@ impl SessionRecord {
             tokens: None,
             attachments: None,
             entries: Vec::new(),
+        }
+    }
+
+    /// Nimmt eine Unterhaltung auf, die außerhalb von DEVwerft geführt wurde.
+    pub(super) fn extend(&mut self, entries: Vec<Entry>) {
+        if let Some(Entry::Task { text, .. }) =
+            entries.iter().find(|e| matches!(e, Entry::Task { .. }))
+        {
+            self.title = title_of(text);
+        }
+        for entry in entries {
+            self.push(entry);
         }
     }
 
@@ -281,7 +293,7 @@ impl SessionRecord {
     }
 }
 
-fn title_of(task: &str) -> String {
+pub(super) fn title_of(task: &str) -> String {
     let line = task.lines().find(|l| !l.trim().is_empty()).unwrap_or("");
     crate::harness::shorten(line.trim(), MAX_TITLE)
 }
