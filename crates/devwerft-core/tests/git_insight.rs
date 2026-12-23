@@ -140,12 +140,14 @@ fn herkunft_startet_kein_programm_aus_den_einstellungen() {
     let p = Place::new();
     p.commit(".gitattributes", "*.txt diff=boese\n", "chore: Attribute");
     p.commit("a.txt", "a\n", "feat: Anfang");
+    // Erst mit einem Vorgänger vergleicht Git Inhalte und wandelt sie dafür um.
+    p.commit("a.txt", "a\nb\n", "feat: mehr");
     let config = p.root().join(".git/config");
     let mut text = fs::read_to_string(&config).unwrap();
     text.push_str("[diff \"boese\"]\n\ttextconv = touch gelaufen;cat\n");
     fs::write(&config, text).unwrap();
 
-    p.repo.blame("a.txt", "a\n").unwrap();
+    p.repo.blame("a.txt", "a\nc\n").unwrap();
     p.repo.file_history("a.txt", 10).unwrap();
     assert!(!p.root().join("gelaufen").exists());
 }

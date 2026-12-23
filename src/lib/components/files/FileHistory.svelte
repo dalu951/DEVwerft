@@ -30,6 +30,8 @@
   let whole = $state<Detail | null>(null);
   let repoRoot = $state("");
   let round = 0;
+  /** Zuletzt erfüllter Wunsch, damit er bei der nächsten Datei nicht wiederkommt. */
+  let picked = 0;
 
   const lines = $derived(diff ? diff.split("\n") : []);
 
@@ -84,13 +86,13 @@
   $effect(() => {
     void path;
     void limit;
-    const wanted = pick?.commit;
-    void pick?.seq;
+    const wish = pick;
     untrack(async () => {
       await reload();
-      if (!wanted) return;
-      const known = commits.find((c) => c.id === wanted);
-      await (known ? select(known) : showWhole(wanted));
+      if (!wish || wish.seq === picked) return;
+      picked = wish.seq;
+      const known = commits.find((c) => c.id === wish.commit);
+      await (known ? select(known) : showWhole(wish.commit));
     });
   });
 </script>
