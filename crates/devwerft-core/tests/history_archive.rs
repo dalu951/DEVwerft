@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use devwerft_core::attachments::{AttachmentStore, Selection};
@@ -14,6 +15,13 @@ use devwerft_core::history::{
 };
 
 const DAY: i64 = 86_400;
+
+/// Tests mit Zeitmessung schreiben Tausende Dateien. Gleichzeitig mäßen sie sich
+/// gegenseitig, auf einem langsamen Windows über die Grenze hinaus.
+fn alone() -> MutexGuard<'static, ()> {
+    static TIMED: Mutex<()> = Mutex::new(());
+    TIMED.lock().unwrap_or_else(|failed| failed.into_inner())
+}
 
 struct Place {
     dir: tempfile::TempDir,
@@ -457,6 +465,7 @@ fn verbrauch_bleibt_nach_dem_aufraeumen_gleich() {
 /// Abnahme: 5.000 Sitzungen, Liste und Suche unter einer Sekunde.
 #[test]
 fn fuenftausend_sitzungen_bleiben_schnell() {
+    let _alone = alone();
     let p = Place::new();
     let dir = p.path("history");
     fs::create_dir_all(&dir).unwrap();
@@ -519,6 +528,7 @@ fn fuenftausend_sitzungen_bleiben_schnell() {
 
 #[test]
 fn viele_eintraege_wandern_zuegig_und_werden_gruendlich_vergessen() {
+    let _alone = alone();
     let p = Place::new();
     let filler = "Lager Rechnung Filter Tabelle ".repeat(60);
     for i in 0..1_500 {
