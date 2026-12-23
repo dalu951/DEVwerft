@@ -5,6 +5,7 @@
   import { editors } from "#lib/files.svelte";
   import UpdateNotice from "#lib/components/UpdateNotice.svelte";
   import { belongsTo, projectApi, workspace, type RunningAgent } from "#lib/projects.svelte";
+  import BudgetDialog from "#lib/components/BudgetDialog.svelte";
   import CommandPalette from "#lib/components/CommandPalette.svelte";
   import AllProjectsModal from "#lib/components/AllProjectsModal.svelte";
   import Onboarding from "#lib/components/Onboarding.svelte";
@@ -383,6 +384,7 @@
   </main>
 </div>
 
+<BudgetDialog />
 <CommandPalette bind:this={palette} commands={paletteCommands} />
 <AllProjectsModal open={showAllProjects} onClose={() => (showAllProjects = false)} />
 {#if onboarding.open}

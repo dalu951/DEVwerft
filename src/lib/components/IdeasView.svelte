@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BudgetHint from "#lib/components/BudgetHint.svelte";
   import { t } from "#lib/i18n/index.svelte";
   // Ideen und nächste Schritte (ADR-0031): Ein Agent schaut sich das Projekt
   // nach jedem Arbeitsschritt, nach Merges und regelmäßig nur lesend an und
@@ -168,6 +169,7 @@
     </div>
   {/if}
 
+  <BudgetHint project={repo} />
   {#if error}<div class="notice error" role="alert">{error}</div>{/if}
   {#if notice}
     <div class="notice ok" role="status">

@@ -4,13 +4,14 @@
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc;
+use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use super::Contender;
 use crate::harness::{
     Autonomy, HarnessKind, SessionEvent, SessionProcess, SessionRequest, build_command_with,
 };
+use crate::history::Meter;
 use crate::models::HarnessEnv;
 
 /// Was ein Durchgang des Agenten ergeben hat.
@@ -58,6 +59,10 @@ where
     pub envs: Vec<HarnessEnv>,
     pub prepare: P,
     pub timeout: Duration,
+    /// Der Zähler für einen Durchgang des Teilnehmers `i` (ADR-0049).
+    pub meter: Box<dyn Fn(usize, HarnessKind) -> Meter>,
+    /// Gesetzt, wenn das Budget den Vergleich beendet hat.
+    pub budget_stop: Mutex<Option<String>>,
 }
 
 impl<P> EvalAgent for HarnessEvalAgent<P>
@@ -91,6 +96,14 @@ where
         };
         let env = self.envs.get(job.index).cloned().unwrap_or_default();
         let command = build_command_with(&request, &env).map_err(|e| e.to_string())?;
+        let mut meter = (self.meter)(job.index, harness);
+        if let Err(stop) = meter.allow() {
+            // Weitere Durchgänge würden nur als Fehlschläge der Modelle zählen.
+            let message = stop.to_string();
+            *self.budget_stop.lock().unwrap_or_else(|e| e.into_inner()) = Some(message.clone());
+            cancel.store(true, Ordering::Relaxed);
+            return Err(message);
+        }
         let (tx, rx) = mpsc::channel();
         let process = SessionProcess::start_command(&command, move |e| {
             let _ = tx.send(e);
@@ -111,6 +124,7 @@ where
         let mut stopped: Option<&str> = None;
         loop {
             match rx.recv_timeout(Duration::from_millis(200)) {
+                Ok(SessionEvent::Started { model: Some(m), .. }) => meter.uses(&m),
                 Ok(SessionEvent::Tool { name, detail }) => {
                     result.steps += 1;
                     let line = if detail.is_empty() {
@@ -125,8 +139,10 @@ where
                     success,
                     summary,
                     cost_usd,
+                    tokens,
                     ..
                 }) => {
+                    meter.add(cost_usd, tokens);
                     result.success = success;
                     result.reply = summary;
                     result.cost_usd = cost_usd;

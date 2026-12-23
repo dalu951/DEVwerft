@@ -124,7 +124,7 @@ impl<'a> Flow<'a> {
             Ok(outcome) => outcome,
             Err(err) => {
                 if run.task_started
-                    && err != FlowError::Cancelled
+                    && !matches!(err, FlowError::Cancelled | FlowError::Budget(_))
                     && let Some(task) = run.flow.task.as_deref_mut()
                 {
                     task.blocked(&err.to_string());

@@ -48,6 +48,8 @@ pub fn run() {
         .manage(publish::Publishing::default())
         .manage(std::sync::Arc::new(journey::Journeys::default()))
         .setup(|app| {
+            // Vor allen Hintergrunddiensten: Ohne Budget startet kein Agent (ADR-0049).
+            app.manage(history::books(app.handle())?);
             // Vor allen Hintergrunddiensten, die Agenten starten können.
             sandbox::activate(app.handle())?;
             app.state::<std::sync::Arc<link::SessionFeed>>()
@@ -99,6 +101,7 @@ pub fn run() {
             history::usage_summary,
             history::usage_budget_get,
             history::usage_budget_save,
+            history::usage_budget_check,
             history::usage_export_csv,
             flow::flow_start,
             flow::flow_stop,

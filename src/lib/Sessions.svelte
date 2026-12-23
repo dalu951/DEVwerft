@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from "#lib/i18n/index.svelte";
   import { Channel, invoke } from "@tauri-apps/api/core";
+  import { withBudget } from "#lib/budget.svelte";
   import {
     agentNames,
     AUTONOMY_LEVELS,
@@ -313,12 +314,15 @@
     };
     try {
       running = true;
-      processId = await invoke<number>("session_start", {
-        request,
-        hooks: hooksConsent(),
-        onEvent: channel,
-        historyId,
-      });
+      processId = await withBudget(request.workdir, (overBudget) =>
+        invoke<number>("session_start", {
+          request,
+          hooks: hooksConsent(),
+          onEvent: channel,
+          historyId,
+          overBudget,
+        }),
+      );
     } catch (err) {
       running = false;
       task = text;
