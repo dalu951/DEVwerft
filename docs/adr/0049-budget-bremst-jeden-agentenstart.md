@@ -1,4 +1,4 @@
-# ADR-0048: Budget als Bremse vor jedem Agentenstart
+# ADR-0049: Budget als Bremse vor jedem Agentenstart
 
 - **Status:** angenommen
 - **Datum:** 2026-12-23

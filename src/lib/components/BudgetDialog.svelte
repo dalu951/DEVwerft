@@ -3,7 +3,7 @@
   import Dialog from "#lib/components/Dialog.svelte";
   import { t } from "#lib/i18n/index.svelte";
 
-  // Fragt nach, bevor ein von Hand gestarteter Agent über das Budget geht (ADR-0048).
+  // Fragt nach, bevor ein von Hand gestarteter Agent über das Budget geht (ADR-0049).
   const block = $derived(budgetQuestion.block);
 </script>
 

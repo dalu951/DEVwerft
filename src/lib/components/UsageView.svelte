@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t, type MessageKey } from "#lib/i18n/index.svelte";
-  // Verbrauch je Modell, Projekt, Aufgabenart und Tag (ADR-0018, ADR-0035, ADR-0048). Die Daten liegen nur lokal.
+  // Verbrauch je Modell, Projekt, Aufgabenart und Tag (ADR-0018, ADR-0035, ADR-0049). Die Daten liegen nur lokal.
   import { amounts, parseLimit } from "#lib/budget.svelte";
   import { harnessLabels } from "#lib/models";
   import { workspace } from "#lib/projects.svelte";

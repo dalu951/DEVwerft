@@ -1,4 +1,4 @@
-//! Das Budget bremst jeden Agentenstart (ADR-0048).
+//! Das Budget bremst jeden Agentenstart (ADR-0049).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -371,7 +371,7 @@ mod starts {
 }
 
 /// Jeder Weg, auf dem die App einen Agenten startet, geht durch einen Zähler.
-/// Kommt ein Weg dazu, muss er hier und in ADR-0048 auftauchen.
+/// Kommt ein Weg dazu, muss er hier und in ADR-0049 auftauchen.
 #[test]
 fn jeder_startweg_ist_bekannt_und_gebremst() {
     fn sources(dir: &Path, out: &mut Vec<PathBuf>) {

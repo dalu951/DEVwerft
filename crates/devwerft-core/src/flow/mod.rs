@@ -167,7 +167,7 @@ pub enum FlowError {
     /// Ein Hook des Projekts lehnt den Commit ab.
     #[error("Der Hook „{hook}“ hat den Commit abgelehnt: {reason}")]
     Hook { hook: String, reason: String },
-    /// Das Budget ist aufgebraucht, der Agent wurde nicht gestartet (ADR-0048).
+    /// Das Budget ist aufgebraucht, der Agent wurde nicht gestartet (ADR-0049).
     #[error("{0}")]
     Budget(String),
     #[error("Der Ablauf wurde angehalten.")]

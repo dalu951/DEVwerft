@@ -48,7 +48,7 @@ pub fn run() {
         .manage(publish::Publishing::default())
         .manage(std::sync::Arc::new(journey::Journeys::default()))
         .setup(|app| {
-            // Vor allen Hintergrunddiensten: Ohne Budget startet kein Agent (ADR-0048).
+            // Vor allen Hintergrunddiensten: Ohne Budget startet kein Agent (ADR-0049).
             app.manage(history::books(app.handle())?);
             // Vor allen Hintergrunddiensten, die Agenten starten können.
             sandbox::activate(app.handle())?;

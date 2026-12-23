@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { formatCost, formatTokens } from "#lib/history";
 import { t } from "#lib/i18n/index.svelte";
 
-// Bremse vor jedem Agentenstart (ADR-0048). Spiegel der Rust-Typen aus
+// Bremse vor jedem Agentenstart (ADR-0049). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/history/meter.rs.
 
 export interface BudgetBlock {

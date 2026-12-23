@@ -19,7 +19,7 @@ pub struct BudgetConfig {
     #[serde(default)]
     pub per_project_usd: BTreeMap<String, f64>,
     /// Für Abos und lokale Modelle, bei denen Dollar nichts aussagen. Zählt
-    /// Ein- und Ausgabe zusammen (ADR-0048).
+    /// Ein- und Ausgabe zusammen (ADR-0049).
     #[serde(default)]
     pub monthly_tokens: Option<u64>,
     #[serde(default)]

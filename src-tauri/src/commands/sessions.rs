@@ -56,7 +56,7 @@ impl Sessions {
 /// selbst nach (ADR-0008). Alle Ereignisse gehen über `on_event` an die
 /// Oberfläche. Mit `history_id` landet die Sitzung im Verlauf (ADR-0018);
 /// eine vorhandene ID setzt den Verlauf fort. `over_budget`: Der Mensch hat dem
-/// Start trotz aufgebrauchtem Budget zugestimmt (ADR-0048).
+/// Start trotz aufgebrauchtem Budget zugestimmt (ADR-0049).
 #[tauri::command]
 pub async fn session_start(
     app: tauri::AppHandle,

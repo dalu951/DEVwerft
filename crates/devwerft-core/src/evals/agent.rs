@@ -59,7 +59,7 @@ where
     pub envs: Vec<HarnessEnv>,
     pub prepare: P,
     pub timeout: Duration,
-    /// Der Zähler für einen Durchgang des Teilnehmers `i` (ADR-0048).
+    /// Der Zähler für einen Durchgang des Teilnehmers `i` (ADR-0049).
     pub meter: Box<dyn Fn(usize, HarnessKind) -> Meter>,
     /// Gesetzt, wenn das Budget den Vergleich beendet hat.
     pub budget_stop: Mutex<Option<String>>,

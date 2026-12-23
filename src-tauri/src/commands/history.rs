@@ -40,7 +40,7 @@ pub fn now() -> i64 {
     chrono::Utc::now().timestamp()
 }
 
-/// Budget und Verbrauch der App, von allen Läufen geteilt (ADR-0048).
+/// Budget und Verbrauch der App, von allen Läufen geteilt (ADR-0049).
 pub fn books(app: &AppHandle) -> Result<Arc<Books>, String> {
     Ok(Books::new(&budget_file(app)?, &usage_file(app)?))
 }

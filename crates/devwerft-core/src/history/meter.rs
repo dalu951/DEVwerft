@@ -1,4 +1,4 @@
-//! Die Bremse vor jedem Agentenstart (ADR-0048). [`Books`] kennt das Budget und
+//! Die Bremse vor jedem Agentenstart (ADR-0049). [`Books`] kennt das Budget und
 //! allen Verbrauch, auch den noch laufender Agenten. Jeder Lauf bekommt daraus
 //! einen [`Meter`]: Er fragt vor dem Start, ob noch Budget da ist, zählt mit und
 //! schreibt den Verbrauch am Ende genau einmal auf.

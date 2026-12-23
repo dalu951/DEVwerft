@@ -2,7 +2,7 @@
   import { blockText, checkBudget } from "#lib/budget.svelte";
   import { t } from "#lib/i18n/index.svelte";
 
-  // Sagt, warum im Hintergrund gerade nichts startet (ADR-0048).
+  // Sagt, warum im Hintergrund gerade nichts startet (ADR-0049).
   let { project }: { project: string } = $props();
 
   let text = $state<string | null>(null);

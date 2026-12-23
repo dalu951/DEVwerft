@@ -71,7 +71,7 @@ export interface BudgetConfig {
   monthly_usd: number | null;
   warn_percent: number;
   per_project_usd: Record<string, number>;
-  /** Ein- und Ausgabe zusammen, für Abos und lokale Modelle (ADR-0048). */
+  /** Ein- und Ausgabe zusammen, für Abos und lokale Modelle (ADR-0049). */
   monthly_tokens: number | null;
   per_project_tokens: Record<string, number>;
 }
