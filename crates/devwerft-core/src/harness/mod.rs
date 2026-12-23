@@ -18,7 +18,7 @@ pub use process::{SessionProcess, StopHandle};
 pub(crate) use stream::shorten;
 pub use stream::{
     OpenRequest, QUESTION_TOOL, Question, QuestionOption, SessionEvent, StreamFormat, StreamParser,
-    Tokens,
+    Tokens, own_cost,
 };
 
 use serde::Serialize;

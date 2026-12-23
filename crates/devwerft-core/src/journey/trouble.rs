@@ -50,15 +50,24 @@ pub fn classify(message: &str) -> Trouble {
     let has = |words: &[&str]| words.iter().any(|w| text.contains(w));
     // Nur kurze Meldungen: In langen Antworten geht es um das Projekt selbst.
     if text.chars().count() <= 600 {
+        // Klingt nach Anmeldung, geht aber von selbst vorbei.
+        if has(&["temporary network issue"]) {
+            return Trouble::Network(message.to_string());
+        }
         if has(&[
             "nicht installiert oder nicht im path",
-            "please run /login",
+            "run /login",
             "not logged in",
             "invalid api key",
             "authentication_error",
+            "authentication error",
+            "isn't signed in",
             "authentication failed",
             "failed to authenticate",
             "oauth token has expired",
+            "oauth session expired",
+            "oauth access token has been revoked",
+            "out of usage credits",
             "401 unauthorized",
             "credit balance is too low",
         ]) {
@@ -74,7 +83,8 @@ pub fn classify(message: &str) -> Trouble {
             "quota exceeded",
             "overloaded",
             "hit your limit",
-        ]) {
+        ]) || (text.contains("reached your") && text.contains("limit"))
+        {
             return Trouble::Limit(message.to_string());
         }
         if has(&[
@@ -120,6 +130,35 @@ mod tests {
         ));
         let long = format!("rate limit für die Anmeldung gebaut {}", "x".repeat(700));
         assert!(matches!(classify(&long), Trouble::Failed(_)));
+    }
+
+    /// Wortlaute aus Claude Code 2.1.357.
+    #[test]
+    fn erkennt_echte_meldungen_von_claude_code() {
+        for text in [
+            "Authentication error · Claude Code isn't signed in inside this container",
+            "Session expired. Please run /login to sign in again.",
+            "OAuth access token has been revoked",
+            "You're out of usage credits. Switch to another model",
+        ] {
+            assert!(matches!(classify(text), Trouble::Agent(_)), "{text}");
+        }
+        for text in [
+            "You've reached your Fable limit for this week.",
+            "You've hit your session limit",
+        ] {
+            assert!(matches!(classify(text), Trouble::Limit(_)), "{text}");
+        }
+        assert!(matches!(
+            classify(
+                "Authentication error · This may be a temporary network issue, please try again"
+            ),
+            Trouble::Network(_)
+        ));
+        assert!(matches!(
+            classify("Tests scheitern: recursion limit reached"),
+            Trouble::Failed(_)
+        ));
     }
 
     #[test]
