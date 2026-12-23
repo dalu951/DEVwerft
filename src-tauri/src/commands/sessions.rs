@@ -7,9 +7,10 @@ use devwerft_core::attachments::Selection;
 use devwerft_core::diagnostics;
 use devwerft_core::ecc::{Readiness, Setup, SystemRunner};
 use devwerft_core::harness::{
-    Answer, HarnessKind, SessionEvent, SessionProcess, SessionRequest, build_command_with,
+    Answer, Autonomy, HarnessCommand, HarnessKind, SessionEvent, SessionProcess, SessionRequest,
+    build_command_with,
 };
-use devwerft_core::history::{BudgetRule, HistoryStore, SessionRecord, is_valid_id};
+use devwerft_core::history::{BudgetRule, HistoryStore, Meter, Queued, SessionRecord, is_valid_id};
 use devwerft_core::inbox::Place;
 use devwerft_core::trust;
 use tauri::ipc::Channel;
@@ -24,18 +25,85 @@ pub struct Sessions {
     running: super::link::SessionMap,
     /// Sitzungen mit Verlauf, die gerade laufen, nach Verlaufs-ID. Die
     /// Oberfläche kann sich nach einem Ansichtswechsel wieder anhängen.
-    live: Mutex<HashMap<String, Arc<Mutex<Live>>>>,
+    pub(super) live: Mutex<HashMap<String, SharedLive>>,
     /// Zuletzt gemeldete Kosten je Unterhaltung. Wer fortsetzt, bekommt sie vom
     /// Agenten noch einmal mitgezählt (siehe `harness::own_cost`).
     reported: Mutex<HashMap<String, f64>>,
 }
 
 /// Eine laufende Sitzung mit Verlauf: der Stand und wohin Ereignisse gehen.
-struct Live {
-    record: SessionRecord,
-    channel: Channel<SessionEvent>,
+/// Sie bleibt bestehen, solange Nachrichten aus der Warteschlange folgen.
+pub(super) struct Live {
+    pub(super) record: SessionRecord,
+    pub(super) channel: Channel<Update>,
     /// Prozess-ID für `session_stop`.
-    process: u64,
+    pub(super) process: u64,
+    /// Womit die nächste Nachricht startet.
+    setup: TurnSetup,
+    /// Nach dem letzten Ende folgt von selbst der nächste Auftrag.
+    goes_on: bool,
+    /// Der letzte Lauf ist zu Ende, es folgt keiner mehr.
+    pub(super) over: bool,
+}
+
+pub(super) type SharedLive = Arc<Mutex<Live>>;
+
+/// Einstellungen der Sitzung, die für jede ihrer Nachrichten gelten.
+#[derive(Clone)]
+struct TurnSetup {
+    autonomy: Autonomy,
+    ask: bool,
+    hooks: bool,
+}
+
+/// Was die Oberfläche von einer Sitzung erfährt: die Ereignisse des Agenten
+/// und dazu, was die App selbst mit der Warteschlange macht (ADR-0070).
+#[derive(Clone, serde::Serialize)]
+#[serde(untagged)]
+pub enum Update {
+    Agent(SessionEvent),
+    Own(OwnUpdate),
+}
+
+#[derive(Clone, serde::Serialize)]
+#[serde(tag = "kind", rename_all = "kebab-case")]
+pub enum OwnUpdate {
+    /// Die Warteschlange, wie sie jetzt ist. `goes_on`: Nach dem Ende, das
+    /// gleich folgt, startet von selbst der nächste Auftrag.
+    Queue { items: Vec<Queued>, goes_on: bool },
+    /// Eine Nachricht ist beim Agenten. Mit `process_id` beginnt dafür ein
+    /// neuer Lauf, sonst hat er sie im laufenden gelesen.
+    Task {
+        text: String,
+        files: Vec<String>,
+        process_id: Option<u64>,
+    },
+    /// Der Agent ist mit der letzten Nachricht nicht gestartet, sie wartet
+    /// wieder.
+    Returned,
+}
+
+impl Live {
+    fn tell(&self, event: SessionEvent) {
+        let _ = self.channel.send(Update::Agent(event));
+    }
+
+    /// Bei jeder Änderung und über denselben Kanal wie alles andere, damit die
+    /// Oberfläche keinen alten Stand über einen neuen legt.
+    pub(super) fn tell_queue(&self) {
+        let _ = self.channel.send(Update::Own(OwnUpdate::Queue {
+            items: self.record.queue.clone(),
+            goes_on: self.goes_on,
+        }));
+    }
+
+    fn tell_task(&self, item: Queued, process_id: Option<u64>) {
+        let _ = self.channel.send(Update::Own(OwnUpdate::Task {
+            text: item.text,
+            files: item.files,
+            process_id,
+        }));
+    }
 }
 
 impl Sessions {
@@ -54,6 +122,22 @@ impl Sessions {
             .map(|live| live.keys().cloned().collect())
             .unwrap_or_default()
     }
+
+    /// Sagt einem laufenden Agenten etwas (ADR-0070).
+    pub(super) fn say(&self, process: u64, id: &str, text: &str) -> Result<(), String> {
+        let running = self.running.lock().map_err(|e| e.to_string())?;
+        running
+            .get(&process)
+            .ok_or("Der Agent ist schon fertig.")?
+            .say(id, text)
+            .map_err(|e| e.to_string())
+    }
+
+    fn end(&self, history_id: &str) {
+        if let Ok(mut map) = self.live.lock() {
+            map.remove(history_id);
+        }
+    }
 }
 
 /// Startet eine Sitzung. Fehlt die Einrichtung, holt Devwerft sie vorher
@@ -69,7 +153,7 @@ pub async fn session_start(
     app: tauri::AppHandle,
     mut request: SessionRequest,
     hooks: bool,
-    on_event: Channel<SessionEvent>,
+    on_event: Channel<Update>,
     history_id: Option<String>,
     over_budget: Option<bool>,
     attachments: Option<Selection>,
@@ -83,22 +167,6 @@ pub async fn session_start(
             return Err("Diese Sitzung läuft schon.".into());
         }
     }
-    let mut meter = meter(
-        &app,
-        &request.workdir,
-        request.harness,
-        "session",
-        rule(over_budget),
-    );
-    meter.allow().map_err(|stop| stop.to_string())?;
-    // Eigenes Modell-Backend, falls für dieses Harness eines gewählt ist.
-    let mut env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
-    // Geheime Werte der MCP-Server nur für diesen Agenten und dieses Projekt (ADR-0022).
-    env.set.extend(super::mcp::session_secrets(
-        &app,
-        request.harness,
-        std::path::Path::new(&request.workdir),
-    ));
     let store = HistoryStore::new(&history_dir(&app)?);
     let earlier = history_id
         .as_ref()
@@ -111,30 +179,23 @@ pub async fn session_start(
             files: Vec::new(),
         })
     });
-    request.attachments = super::attachments::resolve(&app, request.harness, attachments.as_ref())?;
-    let command = build_command_with(&request, &env).map_err(|err| err.to_string())?;
-    let harness = request.harness;
-    let workdir = request.workdir.clone();
+    request.steerable = history_id.is_some();
+    let turn = prepare(&app, request, attachments.as_ref(), rule(over_budget))?;
+    let request = &turn.request;
 
     let notify = on_event.clone();
+    let (harness, workdir) = (request.harness, request.workdir.clone());
     blocking(move || {
         ensure_ready(harness, &workdir, hooks, || {
-            let _ = notify.send(SessionEvent::Notice {
-                message: "Der Agent wird vorbereitet …".into(),
-            });
+            let _ = notify.send(Update::Agent(preparing()));
         })
     })
     .await?;
 
-    // Das gekoppelte Handy sieht dieselben Ereignisse (ADR-0015).
     let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
     let id = feed.next_id();
     // Verlauf: vorhandene Sitzung fortsetzen oder neu anlegen.
-    let profile_model = super::models::model_name(&app, harness);
-    let mut earlier_cost = request
-        .resume
-        .as_ref()
-        .and_then(|id| sessions.reported.lock().ok()?.get(id).copied());
+    let mut earlier_cost = reported_cost(&sessions, request);
     let live = match &history_id {
         Some(hid) => {
             let mut record = earlier.unwrap_or_else(|| {
@@ -145,32 +206,99 @@ pub async fn session_start(
                 earlier_cost = record.cost_usd;
             }
             if record.model.is_none() {
-                record.model.clone_from(&profile_model);
+                record.model = super::models::model_name(&app, harness);
             }
             record.begin_turn(&request.task, now());
             if let Some(chosen) = &attachments {
                 record.attach(chosen);
             }
-            if let Err(err) = store.save(&record) {
-                diagnostics::fault("Verlauf nicht gespeichert", err);
-            }
+            save(&store, &record);
             let live = Arc::new(Mutex::new(Live {
                 record,
                 channel: on_event.clone(),
                 process: id,
+                setup: TurnSetup {
+                    autonomy: request.autonomy,
+                    ask: request.ask,
+                    hooks,
+                },
+                goes_on: false,
+                over: false,
             }));
             sessions
                 .live
                 .lock()
                 .map_err(|e| e.to_string())?
                 .insert(hid.clone(), Arc::clone(&live));
-            Some(live)
+            Out::Live(live)
         }
-        None => None,
+        None => Out::Plain(on_event),
     };
+    announce(&app, id, request, history_id.clone());
+    run(&app, id, turn, live, earlier_cost).inspect_err(|_| {
+        if let Some(history) = &history_id {
+            sessions.end(history);
+        }
+    })?;
+    Ok(id)
+}
 
+fn preparing() -> SessionEvent {
+    SessionEvent::Notice {
+        message: "Der Agent wird vorbereitet …".into(),
+    }
+}
+
+fn save(store: &HistoryStore, record: &SessionRecord) {
+    if let Err(err) = store.save(record) {
+        diagnostics::fault("Verlauf nicht gespeichert", err);
+    }
+}
+
+/// Was die Unterhaltung laut Agent bisher gekostet hat.
+fn reported_cost(sessions: &Sessions, request: &SessionRequest) -> Option<f64> {
+    let resume = request.resume.as_ref()?;
+    sessions.reported.lock().ok()?.get(resume).copied()
+}
+
+/// Ein Auftrag, der starten darf.
+struct Turn {
+    request: SessionRequest,
+    command: HarnessCommand,
+    meter: Meter,
+}
+
+/// Prüft das Budget und baut den Befehl.
+fn prepare(
+    app: &tauri::AppHandle,
+    mut request: SessionRequest,
+    attachments: Option<&Selection>,
+    rule: BudgetRule,
+) -> Result<Turn, String> {
+    let meter = meter(app, &request.workdir, request.harness, "session", rule);
+    meter.allow().map_err(|stop| stop.to_string())?;
+    // Eigenes Modell-Backend, falls für dieses Harness eines gewählt ist.
+    let mut env = super::models::session_env(app, request.harness)?.unwrap_or_default();
+    // Geheime Werte der MCP-Server nur für diesen Agenten und dieses Projekt (ADR-0022).
+    env.set.extend(super::mcp::session_secrets(
+        app,
+        request.harness,
+        std::path::Path::new(&request.workdir),
+    ));
+    request.attachments = super::attachments::resolve(app, request.harness, attachments)?;
+    let command = build_command_with(&request, &env).map_err(|err| err.to_string())?;
+    Ok(Turn {
+        request,
+        command,
+        meter,
+    })
+}
+
+/// Meldet Handy, Posteingang und Startseite, dass ein Auftrag läuft.
+fn announce(app: &tauri::AppHandle, id: u64, request: &SessionRequest, history: Option<String>) {
     let project_dir = project_of(&request.workdir);
-    feed.started(
+    // Das gekoppelte Handy sieht dieselben Ereignisse (ADR-0015).
+    app.state::<Arc<super::link::SessionFeed>>().started(
         id,
         &request.task,
         super::link::FeedJob {
@@ -181,18 +309,46 @@ pub async fn session_start(
                 Place::Parallel
             },
             project: project_dir.clone(),
-            record: history_id.clone(),
+            record: history,
             part: false,
         },
     );
     // Für Startseite und Seitenleiste: wer arbeitet gerade in welchem Projekt.
+    // Arbeitet der Agent in einer Arbeitskopie (ADR-0019), zählt er zum Projekt.
+    app.state::<Arc<super::projects::Agents>>().started(
+        format!("session-{id}"),
+        "session",
+        project_dir,
+        &request.task,
+    );
+}
+
+/// Wohin die Ereignisse eines Laufs gehen.
+enum Out {
+    Live(SharedLive),
+    Plain(Channel<Update>),
+}
+
+/// Startet den Agenten für einen vorbereiteten, schon gemeldeten Auftrag.
+fn run(
+    app: &tauri::AppHandle,
+    id: u64,
+    turn: Turn,
+    out: Out,
+    earlier_cost: Option<f64>,
+) -> Result<(), String> {
+    let Turn {
+        request,
+        command,
+        mut meter,
+    } = turn;
+    let harness = request.harness;
+    let store = HistoryStore::new(&history_dir(app)?);
+    let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
     let agents = app.state::<Arc<super::projects::Agents>>().inner().clone();
     let key = format!("session-{id}");
-    // Arbeitet der Agent in einer Arbeitskopie (ADR-0019), zählt er zum Projekt.
-    agents.started(key.clone(), "session", project_dir, &request.task);
-    let tracker = Arc::clone(&agents);
+    let (tracker, stops) = (Arc::clone(&agents), Arc::clone(&feed));
     let handle = app.clone();
-    let history = history_id.clone();
     let process = SessionProcess::start_command(&command, move |event| {
         if let SessionEvent::Finished {
             session_id: Some(agent_id),
@@ -204,11 +360,22 @@ pub async fn session_start(
             reported.insert(agent_id.clone(), *total);
         }
         let event = event.with_own_cost(harness, earlier_cost);
-        feed.publish(id, &event);
+        let after = match &out {
+            Out::Live(live) => pass_on(&store, &feed, live, &event),
+            Out::Plain(channel) => {
+                let _ = channel.send(Update::Agent(event.clone()));
+                After::Nothing
+            }
+        };
+        if matches!(after, After::Next(_)) {
+            feed.goes_on(id);
+        }
+        if !matches!(event, SessionEvent::Heard { .. }) {
+            feed.publish(id, &event);
+        }
         if let SessionEvent::Started { model: Some(m), .. } = &event {
             meter.uses(m);
         }
-        let finished = matches!(event, SessionEvent::Finished { .. });
         if let SessionEvent::Finished {
             cost_usd, tokens, ..
         } = &event
@@ -217,50 +384,234 @@ pub async fn session_start(
             meter.add(*cost_usd, *tokens);
             meter.finish();
         }
-        match &live {
-            Some(live) => {
-                // Unter derselben Sperre wie `session_attach`, damit beim
-                // Wiederanhängen kein Ereignis verloren geht.
-                let Ok(mut live) = live.lock() else { return };
-                live.record.apply(&event, now());
-                if (finished || matches!(event, SessionEvent::Started { .. }))
-                    && let Err(err) = store.save(&live.record)
-                {
-                    diagnostics::fault("Verlauf nicht gespeichert", err);
-                }
-                let _ = live.channel.send(event);
+        match after {
+            After::Nothing => {}
+            After::Over(history) => handle.state::<Sessions>().end(&history),
+            After::Next(live) => {
+                // Hier läuft noch der Leser des alten Prozesses.
+                tauri::async_runtime::spawn(next_turn(handle.clone(), live, BudgetRule::Strict));
             }
-            None => {
-                let _ = on_event.send(event);
-            }
-        }
-        if finished
-            && let Some(history) = &history
-            && let Ok(mut map) = handle.state::<Sessions>().live.lock()
-        {
-            map.remove(history);
         }
     })
     .map_err(|err| {
         tracker.finished(&format!("session-{id}"));
-        if let Some(history) = &history_id
-            && let Ok(mut map) = sessions.live.lock()
-        {
-            map.remove(history);
-        }
         match err.kind() {
             std::io::ErrorKind::NotFound => format!(
                 "{} ist nicht installiert oder nicht im PATH.",
-                request.harness.label()
+                harness.label()
             ),
             _ => format!("Der Agent konnte nicht gestartet werden: {err}"),
         }
     })?;
-
+    // Angehalten, bevor es den Prozess gab.
+    if stops.was_stopped(id) {
+        process.stop();
+    }
+    let sessions = app.state::<Sessions>();
     let mut running = sessions.running.lock().map_err(|e| e.to_string())?;
     running.retain(|_, p| p.is_running());
     running.insert(id, process);
-    Ok(id)
+    Ok(())
+}
+
+/// Was nach einem Ereignis zu tun bleibt.
+enum After {
+    Nothing,
+    /// Die Sitzung mit dieser Verlaufs-ID ist zu Ende.
+    Over(String),
+    /// Die nächste Nachricht aus der Warteschlange ist dran.
+    Next(SharedLive),
+}
+
+/// Nimmt ein Ereignis in den Verlauf auf und zeigt es an.
+fn pass_on(
+    store: &HistoryStore,
+    feed: &super::link::SessionFeed,
+    shared: &SharedLive,
+    event: &SessionEvent,
+) -> After {
+    // Unter derselben Sperre wie `session_attach`, damit beim Wiederanhängen
+    // kein Ereignis verloren geht, und wie `queue::edit`, damit keine Nachricht
+    // zwischen Ende und nächstem Start verschwindet.
+    let mut live = shared.lock().unwrap_or_else(|e| e.into_inner());
+    let heard = match event {
+        SessionEvent::Heard { id } => live.record.queue.iter().find(|q| q.id == *id).cloned(),
+        _ => None,
+    };
+    live.record.apply(event, now());
+    match event {
+        SessionEvent::Heard { .. } => {
+            if let Some(item) = heard {
+                save(store, &live.record);
+                live.tell_queue();
+                live.tell_task(item, None);
+            }
+            After::Nothing
+        }
+        SessionEvent::Finished { success, .. } => {
+            // Nach einem Fehler oder „Anhalten“ entscheidet der Mensch, und ohne
+            // Unterhaltung zum Fortsetzen fehlte dem Agenten der Zusammenhang.
+            let next = *success
+                && !feed.was_stopped(live.process)
+                && live.record.resume_id.is_some()
+                && !live.record.queue.is_empty();
+            live.goes_on = next;
+            live.over = !next;
+            save(store, &live.record);
+            live.tell_queue();
+            live.tell(event.clone());
+            if next {
+                After::Next(Arc::clone(shared))
+            } else {
+                After::Over(live.record.id.clone())
+            }
+        }
+        _ => {
+            if matches!(event, SessionEvent::Started { .. }) {
+                save(store, &live.record);
+            }
+            live.tell(event.clone());
+            After::Nothing
+        }
+    }
+}
+
+/// Startet die vorderste Nachricht der Warteschlange als nächsten Auftrag.
+/// Startet der Agent nicht, wartet sie wieder, und der Grund steht im Verlauf.
+async fn next_turn(app: tauri::AppHandle, shared: SharedLive, rule: BudgetRule) {
+    let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
+    let store = match history_dir(&app) {
+        Ok(dir) => HistoryStore::new(&dir),
+        Err(err) => return diagnostics::fault("Verlauf nicht gefunden", err),
+    };
+    let id = feed.next_id();
+    let (item, request, hooks, attachments, history) = {
+        let mut live = shared.lock().unwrap_or_else(|e| e.into_inner());
+        let history = live.record.id.clone();
+        // Inzwischen kann alles zurückgezogen oder angehalten worden sein.
+        let next = if feed.was_stopped(live.process) {
+            None
+        } else {
+            live.record.begin_queued(now())
+        };
+        let Some(item) = next else {
+            live.goes_on = false;
+            live.over = true;
+            live.tell_queue();
+            drop(live);
+            app.state::<Sessions>().end(&history);
+            return;
+        };
+        live.process = id;
+        save(&store, &live.record);
+        live.tell_queue();
+        live.tell_task(item.clone(), Some(id));
+        let request = SessionRequest {
+            harness: live.record.harness,
+            workdir: live.record.project.clone(),
+            task: item.text.clone(),
+            autonomy: live.setup.autonomy,
+            resume: live.record.resume_id.clone(),
+            ask: live.setup.ask,
+            steerable: true,
+            attachments: Default::default(),
+        };
+        // Ohne neue Dateien bleiben die früheren der Sitzung lesbar.
+        let attachments = live.record.attachments.clone().map(|set| Selection {
+            set,
+            files: item.files.clone(),
+        });
+        (item, request, live.setup.hooks, attachments, history)
+    };
+    announce(&app, id, &request, Some(history.clone()));
+
+    let started = async {
+        let earlier = reported_cost(&app.state::<Sessions>(), &request).or_else(|| {
+            let live = shared.lock().unwrap_or_else(|e| e.into_inner());
+            live.record.cost_usd.filter(|_| request.resume.is_some())
+        });
+        let (harness, workdir) = (request.harness, request.workdir.clone());
+        let turn = prepare(&app, request, attachments.as_ref(), rule)?;
+        let notify = Arc::clone(&shared);
+        blocking(move || {
+            ensure_ready(harness, &workdir, hooks, || {
+                if let Ok(live) = notify.lock() {
+                    live.tell(preparing());
+                }
+            })
+        })
+        .await?;
+        if feed.was_stopped(id) {
+            return Err("Angehalten.".to_string());
+        }
+        run(&app, id, turn, Out::Live(Arc::clone(&shared)), earlier)
+    }
+    .await;
+
+    if let Err(message) = started {
+        let failed = SessionEvent::Finished {
+            success: false,
+            summary: message,
+            session_id: None,
+            cost_usd: None,
+            tokens: None,
+        };
+        {
+            let mut live = shared.lock().unwrap_or_else(|e| e.into_inner());
+            live.record.give_back(item);
+            live.record.apply(&failed, now());
+            live.goes_on = false;
+            live.over = true;
+            save(&store, &live.record);
+            let _ = live.channel.send(Update::Own(OwnUpdate::Returned));
+            live.tell_queue();
+            live.tell(failed.clone());
+        }
+        let sessions = app.state::<Sessions>();
+        sessions.end(&history);
+        app.state::<Arc<super::projects::Agents>>()
+            .finished(&format!("session-{id}"));
+        feed.publish(id, &failed);
+    }
+}
+
+/// Schickt nach einer Pause die wartenden Nachrichten ab, beginnend mit der
+/// vordersten (ADR-0070). `request` bringt die Einstellungen mit, sein Auftrag
+/// zählt nicht.
+#[tauri::command]
+pub async fn session_queue_send(
+    app: tauri::AppHandle,
+    request: SessionRequest,
+    hooks: bool,
+    on_event: Channel<Update>,
+    history_id: String,
+    over_budget: Option<bool>,
+    sessions: State<'_, Sessions>,
+) -> Result<(), String> {
+    let store = HistoryStore::new(&history_dir(&app)?);
+    let live = {
+        let mut map = sessions.live.lock().map_err(|e| e.to_string())?;
+        if map.contains_key(&history_id) {
+            return Err("Diese Sitzung läuft schon.".into());
+        }
+        let record = store.load(&history_id).map_err(|e| e.to_string())?;
+        let live = Arc::new(Mutex::new(Live {
+            record,
+            channel: on_event,
+            process: 0,
+            setup: TurnSetup {
+                autonomy: request.autonomy,
+                ask: request.ask,
+                hooks,
+            },
+            goes_on: false,
+            over: false,
+        }));
+        map.insert(history_id, Arc::clone(&live));
+        live
+    };
+    next_turn(app.clone(), live, rule(over_budget)).await;
+    Ok(())
 }
 
 /// Beantwortet eine Freigabe oder Frage des Agenten (ADR-0026).
@@ -281,7 +632,7 @@ pub fn session_answer(
 #[tauri::command]
 pub fn session_attach(
     history_id: String,
-    on_event: Channel<SessionEvent>,
+    on_event: Channel<Update>,
     sessions: State<'_, Sessions>,
 ) -> Result<Option<Attached>, String> {
     let live = sessions

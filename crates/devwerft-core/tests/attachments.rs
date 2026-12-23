@@ -182,6 +182,7 @@ fn order(dir: &Path, harness: HarnessKind) -> SessionRequest {
         autonomy: Autonomy::Autonomous,
         resume: None,
         ask: false,
+        steerable: false,
         attachments: store
             .resolve(&chosen("a", &["bild.png", "plan.pdf", "notiz.txt"]))
             .unwrap(),

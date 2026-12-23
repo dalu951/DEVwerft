@@ -23,6 +23,8 @@ export interface HarnessInfo {
   setup_scope: "home" | "project";
   /** Rückfragen und Freigaben live beantwortbar (ADR-0026). */
   live_questions: boolean;
+  /** Nimmt mitten in der Arbeit Nachrichten an (ADR-0070). */
+  steerable: boolean;
 }
 
 /** Freiheitsstufen in der Oberfläche, von eng nach weit. */

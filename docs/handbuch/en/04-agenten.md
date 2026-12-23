@@ -40,6 +40,17 @@ In “Read only” and “Careful”, OpenCode changes nothing outside your proj
 
 With “Ask me questions”, Claude Code asks instead of silently giving up when something goes beyond that level. You answer in the session or on your [phone](09-handy.md). The other agents can't do this yet. Kimi Code always works autonomously and is therefore only available here.
 
+### Steering the agent while it works
+
+Did you think of something while the agent is still busy? Just keep writing, there is no need to stop it.
+
+- **Queue:** The message waits under “Up next” and goes out as soon as the agent has finished the current task. Up to 20 messages can wait, with images and files too. The arrows change the order, “Edit” brings a message back into the text field, ✕ removes it.
+- **Tell it now:** The agent reads it after its next step and takes it into account right away. Use this to change course when it is heading the wrong way. So far only Claude Code can do this, and only without attachments.
+
+If a task fails or you stop it, nothing continues on its own. The messages are then listed under “Still waiting”, even after restarting DEVwerft. “Send now” continues with the first one.
+
+Each queued message counts as its own task. When your budget is used up, it waits until you choose “Send now” and agree.
+
 ## Attaching images and files
 
 A picture often shows faster what you mean: a screenshot of the error, a sketch or a list as a file. In “Build a feature”, in the free session and in [My product](02-mein-produkt.md) you attach them like this:

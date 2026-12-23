@@ -79,3 +79,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0062 | [Posteingang „Wartet auf dich“ über alle Projekte](0062-posteingang.md) |
 | 0064 | [Bausteine „Daten“ und „Anmeldung“ ohne Cloud-Konto](0064-bausteine-daten-und-anmeldung.md) |
 | 0065 | [Bilder und Dateien an Aufträge anhängen](0065-anhaenge-an-auftraegen.md) |
+| 0070 | [Nachsteuern, während der Agent arbeitet](0070-nachsteuern-waehrend-der-arbeit.md) |

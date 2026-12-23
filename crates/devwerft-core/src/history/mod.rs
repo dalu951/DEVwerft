@@ -5,6 +5,7 @@
 mod budget;
 mod flow;
 mod meter;
+mod queue;
 mod record;
 mod store;
 mod usage;
@@ -12,6 +13,7 @@ mod usage;
 pub use budget::{BudgetConfig, BudgetLevel, BudgetStatus, BudgetStore, evaluate_budget};
 pub use flow::{FlowRecord, FlowResult, FlowStore, FlowSummary};
 pub use meter::{Books, BudgetBlock, BudgetRule, BudgetScope, BudgetStop, BudgetUnit, Meter};
+pub use queue::{MAX_QUEUED, QueueError, Queued, message_id};
 pub use record::{Entry, SessionRecord, SessionStatus, SessionSummary};
 pub use store::{HistoryError, HistoryStore, is_valid_id};
 pub use usage::{

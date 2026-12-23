@@ -52,6 +52,7 @@ impl Place {
             autonomy,
             resume: None,
             ask: false,
+            steerable: false,
             attachments: Default::default(),
         })
         .unwrap();

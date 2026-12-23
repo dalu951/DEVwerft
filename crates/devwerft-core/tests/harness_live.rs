@@ -18,6 +18,7 @@ fn request(kind: HarnessKind, ask: bool) -> SessionRequest {
         autonomy: Autonomy::Careful,
         resume: None,
         ask,
+        steerable: false,
         attachments: Default::default(),
     }
 }

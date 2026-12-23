@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 use crate::attachments::Selection;
 use crate::harness::{HarnessKind, SessionEvent, Tokens};
 
+use super::queue::Queued;
+
 /// Längster Titel in der Verlaufsliste.
 const MAX_TITLE: usize = 90;
 /// Mehr Einträge hebt der Verlauf je Sitzung nicht auf. Ältere Arbeitsschritte
@@ -80,6 +82,9 @@ pub struct SessionRecord {
     #[serde(default)]
     pub attachments: Option<String>,
     pub entries: Vec<Entry>,
+    /// Nachrichten, die noch auf den Agenten warten (ADR-0070).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub queue: Vec<Queued>,
 }
 
 /// Kurzform für die Verlaufsliste, ohne Einträge.
@@ -116,6 +121,7 @@ impl SessionRecord {
             tokens: None,
             attachments: None,
             entries: Vec::new(),
+            queue: Vec::new(),
         }
     }
 
@@ -185,6 +191,7 @@ impl SessionRecord {
                     *answered = Some(summary.clone());
                 }
             }
+            SessionEvent::Heard { id } => self.heard(id),
             SessionEvent::Finished {
                 success,
                 summary,
@@ -203,6 +210,7 @@ impl SessionRecord {
                     total.input += tokens.input;
                     total.output += tokens.output;
                 }
+                self.unsay();
                 // Was beim Ende noch offen war, hat sich erledigt.
                 for entry in &mut self.entries {
                     if let Entry::Request {
@@ -267,7 +275,7 @@ impl SessionRecord {
         }
     }
 
-    fn push(&mut self, entry: Entry) {
+    pub(super) fn push(&mut self, entry: Entry) {
         self.entries.push(entry);
         if self.entries.len() > MAX_ENTRIES {
             // Zuerst alte Arbeitsschritte und Hinweise opfern.
