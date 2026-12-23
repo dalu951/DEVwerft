@@ -1,5 +1,6 @@
 //! Rust-Kern von Devwerft.
 
+pub mod backup;
 pub mod care;
 pub mod ciwatch;
 pub mod design;

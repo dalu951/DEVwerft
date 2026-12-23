@@ -29,6 +29,7 @@ Arbeit läuft über `commands::blocking`, nicht im UI-Thread.
 
 | Modul | Zuständig für |
 |---|---|
+| `backup` | Sicherung: Stände je Projekt, Wiederherstellung, Spiegel bei weiteren Diensten, Daten der App (ADR-0042) |
 | `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
 | `ciwatch` | Rote CI erkennen und vom Agenten reparieren lassen, mit Schutz vor Schleifen |
 | `design` | Aussehen der gebauten Software: Wahl, abgeleitete Variablen, Regeln für Agenten |
@@ -60,6 +61,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | Datei | Kern | Besonderheit |
 |---|---|---|
 | `autopilot` | `care::autopilot` | Hintergrund: Zeitplan, Tray, Benachrichtigungen |
+| `backup` | `backup` | Hintergrund: sichert und spiegelt, spielt App-Daten ein |
 | `care` | `care` | |
 | `ciwatch` | `ciwatch` | Hintergrund: prüft CI aller Projekte |
 | `design` | `design` | |
@@ -107,6 +109,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | Repository des Nutzers, `.git/devwerft/` | Kommentare aus „Prüfen“, PR-Reviews |
 | Konfigordner der App | Projektliste, Konten ohne Tokens, Einstellungen, Budgets |
 | Datenordner der App | Verlauf, Verbrauch, Ideen, Evals, Arbeitskopien |
+| Sicherungsordner, sonst Datenordner der App | je Projekt ein Bare-Repository mit Ständen unter `refs/devwerft/<zeit>/`, tägliche App-Daten |
 | Schlüsselbund | alle Tokens und Schlüssel |
 | `localStorage` | Sprache, Erscheinungsbild, Voreinstellungen |
 

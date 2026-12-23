@@ -3,9 +3,9 @@ mod commands;
 use tauri::Manager;
 
 use commands::{
-    autopilot, care, design, ecc, evals, files, flow, forge, git, git_sync, history, hunks, ideas,
-    journey, learn, link, mcp, models, parallel, project, projects, research, review, roadmap,
-    security_watch, sessions, setup, skills, terminal, updates,
+    autopilot, backup, care, design, ecc, evals, files, flow, forge, git, git_sync, history, hunks,
+    ideas, journey, learn, link, mcp, models, parallel, project, projects, research, review,
+    roadmap, security_watch, sessions, setup, skills, terminal, updates,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -33,6 +33,7 @@ pub fn run() {
         .manage(updates::Updates::default())
         .manage(terminal::Terminals::default())
         .manage(autopilot::Autopilot::default())
+        .manage(backup::Backups::default())
         .manage(security_watch::SecurityWatch::default())
         .manage(sessions::Sessions::new(std::sync::Arc::clone(&processes)))
         .manage(flow::Flows::default())
@@ -64,6 +65,7 @@ pub fn run() {
             }
             autopilot::start_scheduler(app.handle());
             journey::start_scheduler(app.handle());
+            backup::start_scheduler(app.handle());
             Ok(())
         })
         .on_window_event(autopilot::on_window_event)
@@ -236,6 +238,19 @@ pub fn run() {
             autopilot::autopilot_global,
             autopilot::autopilot_set_global,
             autopilot::autopilot_run_now,
+            backup::backup_overview,
+            backup::backup_settings_save,
+            backup::backup_set_folder,
+            backup::backup_exclude,
+            backup::backup_run,
+            backup::backup_restore,
+            backup::mirror_add,
+            backup::mirror_set_enabled,
+            backup::mirror_remove,
+            backup::mirror_run,
+            backup::app_data_export,
+            backup::app_data_import,
+            backup::app_restart,
             care::care_branches,
             care::care_delete_branches,
             care::care_restore_branches,

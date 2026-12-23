@@ -1,0 +1,266 @@
+//! Daten der App als eine JSON-Datei: Projektliste, Einstellungen, Ideen und
+//! auf Wunsch der Verlauf. Welche Dateien dazugehören, steht in einer festen
+//! Liste. Tokens und Schlüssel liegen im Schlüsselbund und kommen nie hinein,
+//! ebenso wenig die Kopplung mit dem Handy und die Spiegel.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use super::BackupError;
+use crate::care::scan_secrets;
+use crate::forge::{Account, account_host, default_host};
+use crate::models::ModelSettings;
+use crate::storage::write_atomic;
+
+const FORMAT: &str = "devwerft-app-daten";
+const VERSION: u32 = 1;
+const ACCOUNTS: &str = "config/accounts.json";
+const MODELS: &str = "config/models.json";
+
+const FILES: [&str; 11] = [
+    ACCOUNTS,
+    MODELS,
+    "config/projects.json",
+    "config/autopilot.json",
+    "config/budget.json",
+    "config/ci-waechter.json",
+    "config/ideen.json",
+    "config/learning.json",
+    "config/security-watch.json",
+    "data/journeys.json",
+    "data/usage.jsonl",
+];
+const FOLDERS: [&str; 1] = ["data/ideas"];
+/// Gespräche und Protokolle: können Vertrauliches enthalten, nur auf Wunsch.
+const HISTORY_FOLDERS: [&str; 3] = ["data/evals", "data/flows", "data/history"];
+
+/// Unterordner im Sicherungsordner für die täglichen App-Daten.
+pub const DAILY_FOLDER: &str = "app-daten";
+const DAILY_KEPT: usize = 14;
+
+/// Konfig- und Datenordner der App. Auf manchen Systemen ist es derselbe.
+#[derive(Debug, Clone)]
+pub struct AppDirs {
+    pub config: PathBuf,
+    pub data: PathBuf,
+}
+
+impl AppDirs {
+    fn locate(&self, name: &str) -> Option<PathBuf> {
+        let (area, rest) = name.split_once('/')?;
+        match area {
+            "config" => Some(self.config.join(rest)),
+            "data" => Some(self.data.join(rest)),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppData {
+    format: String,
+    version: u32,
+    pub created: i64,
+    pub app_version: String,
+    files: BTreeMap<String, String>,
+    /// Einstellungen der Oberfläche (Sprache, Aussehen …).
+    #[serde(default)]
+    pub ui: BTreeMap<String, String>,
+    /// Weggelassen, weil etwas darin nach Zugangsdaten aussieht.
+    #[serde(default)]
+    pub left_out: Vec<String>,
+}
+
+impl AppData {
+    pub fn collect(
+        dirs: &AppDirs,
+        with_history: bool,
+        app_version: &str,
+        now: i64,
+    ) -> Result<Self, BackupError> {
+        let mut names: Vec<String> = FILES.iter().map(|f| f.to_string()).collect();
+        let history = HISTORY_FOLDERS.iter().filter(|_| with_history);
+        for folder in FOLDERS.iter().chain(history) {
+            let Some(path) = dirs.locate(folder) else {
+                continue;
+            };
+            for entry in fs::read_dir(path).into_iter().flatten().flatten() {
+                names.push(format!("{folder}/{}", entry.file_name().to_string_lossy()));
+            }
+        }
+        let mut data = Self {
+            format: FORMAT.into(),
+            version: VERSION,
+            created: now,
+            app_version: app_version.into(),
+            files: BTreeMap::new(),
+            ui: BTreeMap::new(),
+            left_out: Vec::new(),
+        };
+        for name in names.into_iter().filter(|n| allowed(n)) {
+            let Some(path) = dirs.locate(&name) else {
+                continue;
+            };
+            match fs::read_to_string(&path) {
+                Ok(text) if scan_secrets(&name, &text).is_empty() => {
+                    data.files.insert(name, text);
+                }
+                Ok(_) => data.left_out.push(name),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(BackupError::Io(format!("{}: {e}", path.display()))),
+            }
+        }
+        Ok(data)
+    }
+
+    pub fn to_text(&self) -> Result<String, BackupError> {
+        serde_json::to_string_pretty(self).map_err(|e| BackupError::Io(e.to_string()))
+    }
+
+    /// Liest eine Datei und prüft sie vollständig, bevor etwas geschrieben wird.
+    pub fn parse(text: &str) -> Result<Self, BackupError> {
+        let invalid = |why: String| BackupError::InvalidAppData(why);
+        let data: Self = serde_json::from_str(text).map_err(|e| invalid(e.to_string()))?;
+        if data.format != FORMAT {
+            return Err(invalid("unbekanntes Format".into()));
+        }
+        if data.version > VERSION {
+            return Err(invalid(
+                "Sie stammt aus einer neueren Version von DEVwerft.".into(),
+            ));
+        }
+        for (name, content) in &data.files {
+            if !allowed(name) {
+                return Err(invalid(format!("unerwarteter Eintrag {name}")));
+            }
+            if name.ends_with(".json") {
+                serde_json::from_str::<Value>(content)
+                    .map_err(|e| invalid(format!("{name}: {e}")))?;
+            }
+        }
+        Ok(data)
+    }
+
+    pub fn file_count(&self) -> usize {
+        self.files.len()
+    }
+
+    /// Ersetzt die enthaltenen Dateien. Andere Dateien der App bleiben.
+    pub fn apply(&self, dirs: &AppDirs) -> Result<(), BackupError> {
+        let mut ready = Vec::new();
+        for (name, content) in &self.files {
+            let Some(path) = dirs.locate(name).filter(|_| allowed(name)) else {
+                continue;
+            };
+            let content = match name.as_str() {
+                ACCOUNTS => safe_accounts(content, &path)?,
+                MODELS => safe_models(content, &path)?,
+                _ => content.clone(),
+            };
+            ready.push((path, content));
+        }
+        for (path, content) in ready {
+            write_atomic(&path, content.as_bytes())?;
+        }
+        Ok(())
+    }
+}
+
+fn allowed(name: &str) -> bool {
+    FILES.contains(&name)
+        || FOLDERS.iter().chain(&HISTORY_FOLDERS).any(|folder| {
+            name.strip_prefix(folder)
+                .and_then(|rest| rest.strip_prefix('/'))
+                .and_then(|file| file.strip_suffix(".json"))
+                .is_some_and(|stem| {
+                    !stem.is_empty()
+                        && stem
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+                })
+        })
+}
+
+/// Tokens hängen im Schlüsselbund an der Kennung des Kontos. Eine veränderte
+/// Datei könnte ein bekanntes Konto auf einen fremden Server zeigen lassen.
+/// Deshalb muss die Kennung zur Adresse passen, und vorhandene Konten bleiben.
+fn safe_accounts(text: &str, current: &Path) -> Result<String, BackupError> {
+    let parse = |text: &str| {
+        serde_json::from_str::<Vec<Account>>(text)
+            .map_err(|e| BackupError::InvalidAppData(format!("{ACCOUNTS}: {e}")))
+    };
+    let mut accounts = match fs::read_to_string(current) {
+        Ok(text) => parse(&text)?,
+        Err(_) => Vec::new(),
+    };
+    for account in parse(text)? {
+        let host = account
+            .base_url
+            .as_deref()
+            .map(|b| b.split("://").nth(1).unwrap_or(b))
+            .unwrap_or_else(|| default_host(account.kind));
+        let genuine = account_host(&account).is_some()
+            && account
+                .id
+                .strip_prefix(host)
+                .is_some_and(|rest| rest.starts_with('/'));
+        if genuine && accounts.iter().all(|a| a.id != account.id) {
+            accounts.push(account);
+        }
+    }
+    serde_json::to_string_pretty(&accounts).map_err(|e| BackupError::Io(e.to_string()))
+}
+
+/// Wie bei den Konten: Ein vorhandenes Modell-Backend behält seine Adresse.
+fn safe_models(text: &str, current: &Path) -> Result<String, BackupError> {
+    let parse = |text: &str| {
+        serde_json::from_str::<ModelSettings>(text)
+            .map_err(|e| BackupError::InvalidAppData(format!("{MODELS}: {e}")))
+    };
+    let known = match fs::read_to_string(current) {
+        Ok(text) => parse(&text)?,
+        Err(_) => ModelSettings::default(),
+    };
+    let mut settings = parse(text)?;
+    settings
+        .profiles
+        .retain(|p| known.profiles.iter().all(|k| k.id != p.id));
+    settings.profiles.extend(known.profiles);
+    serde_json::to_string_pretty(&settings).map_err(|e| BackupError::Io(e.to_string()))
+}
+
+/// Legt die App-Daten neben die Projekte, je Tag eine Datei. Alte Tage
+/// verschwinden, unveränderte Daten werden nicht noch einmal geschrieben.
+pub fn save_daily(folder: &Path, data: &AppData, day: &str) -> Result<(), BackupError> {
+    if !folder.is_dir() {
+        return Err(BackupError::FolderMissing(folder.display().to_string()));
+    }
+    let dir = folder.join(DAILY_FOLDER);
+    fs::create_dir_all(&dir)?;
+    let mut days: Vec<PathBuf> = fs::read_dir(&dir)?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "json"))
+        .collect();
+    days.sort();
+    let same = days
+        .last()
+        .and_then(|p| fs::read_to_string(p).ok())
+        .and_then(|t| AppData::parse(&t).ok())
+        .is_some_and(|last| last.files == data.files);
+    if same {
+        return Ok(());
+    }
+    let file = dir.join(format!("{day}.json"));
+    write_atomic(&file, data.to_text()?.as_bytes())?;
+    days.retain(|p| *p != file);
+    let surplus = (days.len() + 1).saturating_sub(DAILY_KEPT);
+    for old in days.iter().take(surplus) {
+        let _ = fs::remove_file(old);
+    }
+    Ok(())
+}

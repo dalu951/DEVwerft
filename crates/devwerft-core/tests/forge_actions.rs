@@ -254,3 +254,54 @@ fn azure_devops_detail_merge_und_work_item() {
     assert_eq!(issue.number, 42);
     assert_eq!(http.request(4).method, Method::Post);
 }
+
+#[test]
+fn legt_private_leere_repositories_an() {
+    let repo = r#"{"full_name":"ada/app","private":true,"clone_url":"https://git.example.org/ada/app.git"}"#;
+    let project = r#"{"path_with_namespace":"ada/app","visibility":"private","http_url_to_repo":"https://gitlab.com/ada/app.git"}"#;
+    let base = || Some("https://git.example.org".to_string());
+    for (kind, base, body, path, private) in [
+        (
+            ForgeKind::GitHub,
+            None,
+            repo,
+            "/user/repos",
+            "\"private\":true",
+        ),
+        (
+            ForgeKind::Gitea,
+            base(),
+            repo,
+            "/user/repos",
+            "\"private\":true",
+        ),
+        (
+            ForgeKind::GitLab,
+            None,
+            project,
+            "/projects",
+            "\"visibility\":\"private\"",
+        ),
+    ] {
+        let http = FakeHttp::with(vec![(201, body)]);
+        let account = Account::new(kind, base, "x");
+        let created = client_for(&account, "tok", &http)
+            .unwrap()
+            .create_repo("app")
+            .unwrap();
+        assert_eq!(created.full_name, "ada/app");
+        assert!(created.private && created.clone_url.ends_with("/ada/app.git"));
+        let request = http.request(0);
+        assert_eq!(request.method, Method::Post);
+        assert!(request.url.ends_with(path));
+        assert!(request.body.unwrap().contains(private));
+    }
+    let http = FakeHttp::with(vec![]);
+    let account = Account::new(ForgeKind::Bitbucket, None, "bb").with_username("a@b.c");
+    assert!(matches!(
+        client_for(&account, "tok", &http)
+            .unwrap()
+            .create_repo("app"),
+        Err(ForgeError::Unsupported(_))
+    ));
+}
