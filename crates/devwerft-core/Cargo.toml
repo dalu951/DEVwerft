@@ -25,6 +25,9 @@ tempfile = "3"
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 png = "0.18"
 zip = { version = "9", default-features = false, features = ["deflate"] }
+# Zertifikate veröffentlichter Produkte lesen (ADR-0073).
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+x509-cert = { version = "0.3", default-features = false, features = ["std"] }
 sha1 = "0.10"
 sha2 = "0.10"
 # Eigener Webspace (ADR-0044): SFTP ohne fremdes Programm und ohne C-Bibliothek.
@@ -42,6 +45,7 @@ zstd = { version = "0.13", default-features = false }
 [dev-dependencies]
 tokio = { version = "1", features = ["rt", "net", "time", "io-util", "sync"] }
 rand = "0.10"
+rcgen = { version = "0.14", default-features = false, features = ["ring"] }
 
 [target.'cfg(windows)'.dev-dependencies]
 windows-sys = { version = "0.61", features = ["Win32_System_Console"] }

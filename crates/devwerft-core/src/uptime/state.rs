@@ -1,0 +1,411 @@
+//! Was der Wächter weiß, je Projekt ein Eintrag in `uptime.json`.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use super::domain::Registration;
+use super::faults::{Fault, genuine};
+use super::probe::{Eyes, has_own_domain};
+use super::{Answer, Certificate};
+use crate::storage::{with_path_lock, write_atomic};
+
+const MINUTE: i64 = 60;
+const HOUR: i64 = 60 * MINUTE;
+const DAY: i64 = 24 * HOUR;
+
+const EVERY: i64 = 15 * MINUTE;
+/// Nach einer Störung schneller, um sie zu bestätigen.
+const RETRY: i64 = 2 * MINUTE;
+/// Bei bestätigter Störung, damit das Ende bald auffällt.
+const WHILE_DOWN: i64 = 5 * MINUTE;
+const CERTIFICATE_EVERY: i64 = 6 * HOUR;
+const DOMAIN_EVERY: i64 = DAY;
+const FAULTS_EVERY: i64 = HOUR;
+
+/// Nach dem Veröffentlichen dauert es manchmal, bis die Seite überall da ist.
+const SETTLE: i64 = 10 * MINUTE;
+
+/// So oft muss es hintereinander scheitern, bis es eine Störung ist.
+const MISSES: u32 = 2;
+/// Ohne jede Antwort kann es auch am eigenen Anschluss liegen.
+const MISSES_SILENT: u32 = 3;
+/// So lange vor dem Ende wird höchstens gewarnt.
+const WARN: i64 = 14 * DAY;
+/// Was so lange nicht mehr auftrat, zählt nicht mehr.
+const FAULT_FRESH: i64 = 7 * DAY;
+
+/// Wer beobachtet wird.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Subject {
+    pub project: PathBuf,
+    pub url: String,
+    /// Woran die eigene Seite zu erkennen ist.
+    pub title: Option<String>,
+    /// Schlüssel zum Abholen von Fehlern.
+    pub key: Option<String>,
+}
+
+/// Eine Störung, die der Mensch kennen sollte.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "trouble", rename_all = "kebab-case")]
+pub enum Trouble {
+    /// `code` fehlt, wenn gar nichts antwortet.
+    Down {
+        code: Option<u16>,
+        since: i64,
+    },
+    Elsewhere {
+        since: i64,
+    },
+    /// `until`, falls das Zertifikat abgelaufen ist.
+    Untrusted {
+        until: Option<i64>,
+        since: i64,
+    },
+    CertificateSoon {
+        until: i64,
+    },
+    DomainSoon {
+        name: String,
+        until: i64,
+    },
+    Faults {
+        faults: Vec<Fault>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+struct Problem {
+    answer: Answer,
+    since: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Watch {
+    /// Regelmäßig nachsehen.
+    pub enabled: bool,
+    /// Auch die Vergabestelle der Domain fragen. Ab Werk aus, sie ist ein Dritter.
+    pub domain: bool,
+    /// Vom Menschen eingetragen, wenn DEVwerft die Adresse nicht selbst kennt.
+    pub address: Option<String>,
+
+    /// Zu dieser Adresse gehört alles Folgende.
+    url: String,
+    pub checked_at: Option<i64>,
+    next_at: i64,
+    /// So lange nach dem Veröffentlichen sieht der Wächter noch nicht hin.
+    quiet_until: i64,
+    misses: u32,
+    missed_since: i64,
+    problem: Option<Problem>,
+    pub certificate: Option<Certificate>,
+    certificate_at: i64,
+    pub registration: Option<Registration>,
+    registration_at: i64,
+    faults: Vec<Fault>,
+    faults_at: i64,
+    /// Das Produkt gibt seine Fehler heraus.
+    pub tells_faults: bool,
+}
+
+impl Default for Watch {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            domain: false,
+            address: None,
+            url: String::new(),
+            checked_at: None,
+            next_at: 0,
+            quiet_until: 0,
+            misses: 0,
+            missed_since: 0,
+            problem: None,
+            certificate: None,
+            certificate_at: 0,
+            registration: None,
+            registration_at: 0,
+            faults: Vec::new(),
+            faults_at: 0,
+            tells_faults: false,
+        }
+    }
+}
+
+/// Was beim Nachsehen herauskam. Was nicht dran war, ist `None`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Findings {
+    url: String,
+    /// Der Mensch hat gefragt und will die Antwort sofort.
+    asked: bool,
+    /// `None`, wenn dieser Rechner gerade kein Netz hat.
+    page: Option<Answer>,
+    certificate: Option<Option<Certificate>>,
+    registration: Option<Option<Registration>>,
+    faults: Option<Option<Vec<Fault>>>,
+}
+
+impl Findings {
+    /// Dieser Rechner hat gerade selbst kein Netz.
+    pub fn offline(&self) -> bool {
+        self.page.is_none()
+    }
+}
+
+/// Wurde es zuletzt vor mehr als `every` Sekunden getan? Eine verstellte Uhr
+/// darf nicht für immer sperren.
+fn due(last: i64, every: i64, now: i64) -> bool {
+    now - last >= every || last > now
+}
+
+/// Sieht nach, was dran ist. `all` fragt alles, etwa wenn der Mensch es will.
+pub fn look(watch: &Watch, subject: &Subject, eyes: &impl Eyes, now: i64, all: bool) -> Findings {
+    let url = subject.url.as_str();
+    let mut found = Findings {
+        url: subject.url.clone(),
+        asked: all,
+        page: None,
+        certificate: None,
+        registration: None,
+        faults: None,
+    };
+    if !eyes.connected(url) {
+        return found;
+    }
+    let fresh = Watch::default();
+    // Wechselt die Adresse, gilt das Bisherige nicht mehr.
+    let known = if watch.url == url { watch } else { &fresh };
+    let page = eyes.page(url, subject.title.as_deref());
+    found.page = Some(page);
+    let expiring = known.certificate.is_some_and(|c| c.until - now < margin(c));
+    if url.starts_with("https://")
+        && (all
+            || expiring
+            || page == Answer::Untrusted
+            || known.problem.is_some()
+            || due(known.certificate_at, CERTIFICATE_EVERY, now))
+    {
+        found.certificate = Some(eyes.certificate(url));
+    }
+    if watch.domain && has_own_domain(url) && (all || due(known.registration_at, DOMAIN_EVERY, now))
+    {
+        found.registration = Some(eyes.domain(url));
+    }
+    if let Some(key) = &subject.key
+        && page == Answer::Fine
+        && (all || !known.faults.is_empty() || due(known.faults_at, FAULTS_EVERY, now))
+    {
+        found.faults = Some(
+            eyes.faults(url, key)
+                .map(|faults| genuine(faults, &subject.project)),
+        );
+    }
+    found
+}
+
+/// Ab wann vor dem Ende gewarnt wird. Kurzlebige Zertifikate werden erst kurz
+/// vorher erneuert, eine feste Frist gäbe dort ständig Fehlalarm.
+fn margin(certificate: Certificate) -> i64 {
+    ((certificate.until - certificate.from) / 5).clamp(0, WARN)
+}
+
+impl Watch {
+    pub fn is_due(&self, url: &str, now: i64) -> bool {
+        self.enabled
+            // Eine verstellte Uhr darf nicht für immer sperren.
+            && !(1..=SETTLE).contains(&(self.quiet_until - now))
+            && (self.url != url
+                || self.next_at <= now
+                // Die Uhr wurde zurückgestellt.
+                || self.checked_at.is_some_and(|at| at > now))
+    }
+
+    /// Kann diese Adresse eine eigene Domain haben?
+    pub fn can_ask_domain(url: &str) -> bool {
+        has_own_domain(url)
+    }
+
+    /// Es steht etwas anderes online: beginnt nach kurzer Ruhe neu.
+    pub fn restart(&mut self, now: i64) {
+        self.forget();
+        self.quiet_until = now + SETTLE;
+    }
+
+    /// Vergisst alles Gesehene. Die Wahl des Menschen bleibt.
+    fn forget(&mut self) {
+        *self = Self {
+            enabled: self.enabled,
+            domain: self.domain,
+            address: self.address.take(),
+            ..Self::default()
+        };
+    }
+
+    pub fn learn(&mut self, found: Findings, now: i64) {
+        if self.url != found.url {
+            self.forget();
+            self.url.clone_from(&found.url);
+        }
+        let Some(page) = found.page else {
+            self.next_at = now + RETRY;
+            return;
+        };
+        self.checked_at = Some(now);
+        if page == Answer::Fine {
+            self.misses = 0;
+            self.problem = None;
+        } else {
+            if self.misses == 0 {
+                self.missed_since = now;
+            }
+            self.misses = self.misses.saturating_add(1);
+            let needed = match page {
+                Answer::Silent => MISSES_SILENT,
+                _ => MISSES,
+            };
+            if let Some(problem) = &mut self.problem {
+                // Dieselbe Störung kann ihr Gesicht wechseln, bleibt aber eine.
+                problem.answer = page;
+            } else if self.misses >= needed || found.asked {
+                self.problem = Some(Problem {
+                    answer: page,
+                    since: self.missed_since,
+                });
+            }
+        }
+        self.next_at = now
+            + match (&self.problem, self.misses) {
+                (Some(_), _) => WHILE_DOWN,
+                (None, 0) => EVERY,
+                (None, _) => RETRY,
+            };
+        if let Some(certificate) = found.certificate {
+            self.certificate_at = now;
+            self.certificate = certificate.or(self.certificate);
+        }
+        if let Some(registration) = found.registration {
+            self.registration_at = now;
+            if registration.is_some() {
+                self.registration = registration;
+            }
+        }
+        if let Some(faults) = found.faults {
+            self.faults_at = now;
+            self.tells_faults = faults.is_some();
+            // Ein Aussetzer löscht nicht, was schon bekannt ist.
+            if let Some(faults) = faults {
+                self.faults = faults;
+            }
+        }
+    }
+
+    /// Zuletzt klappte es nicht, bestätigt ist die Störung noch nicht.
+    pub fn unsure(&self) -> bool {
+        self.misses > 0 && self.problem.is_none()
+    }
+
+    /// Alle Störungen, die gerade gelten.
+    pub fn troubles(&self, url: &str, now: i64) -> Vec<Trouble> {
+        if !self.enabled || self.url != url {
+            return Vec::new();
+        }
+        let mut list = Vec::new();
+        let mut invalid = false;
+        if let Some(Problem { answer, since }) = self.problem {
+            list.push(match answer {
+                Answer::Status { code } => Trouble::Down {
+                    code: Some(code),
+                    since,
+                },
+                Answer::Elsewhere => Trouble::Elsewhere { since },
+                Answer::Untrusted => {
+                    invalid = true;
+                    Trouble::Untrusted {
+                        until: self.certificate.map(|c| c.until).filter(|u| *u <= now),
+                        since,
+                    }
+                }
+                Answer::Silent | Answer::Fine => Trouble::Down { code: None, since },
+            });
+        }
+        if let Some(certificate) = self.certificate
+            && !invalid
+            && certificate.until - now < margin(certificate)
+        {
+            list.push(Trouble::CertificateSoon {
+                until: certificate.until,
+            });
+        }
+        if self.domain
+            && let Some(Registration {
+                name,
+                until: Some(until),
+            }) = &self.registration
+            && until - now < WARN
+        {
+            list.push(Trouble::DomainSoon {
+                name: name.clone(),
+                until: *until,
+            });
+        }
+        let faults: Vec<Fault> = self
+            .faults
+            .iter()
+            .filter(|f| now - f.last < FAULT_FRESH)
+            .cloned()
+            .collect();
+        if !faults.is_empty() {
+            list.push(Trouble::Faults { faults });
+        }
+        list
+    }
+}
+
+pub struct UptimeStore {
+    file: PathBuf,
+}
+
+type Entries = BTreeMap<String, Watch>;
+
+impl UptimeStore {
+    pub fn new(file: &Path) -> Self {
+        Self {
+            file: file.to_path_buf(),
+        }
+    }
+
+    fn read(&self) -> Result<Entries, String> {
+        match std::fs::read_to_string(&self.file) {
+            Ok(text) => serde_json::from_str(&text)
+                .map_err(|e| format!("Der Stand des Wächters ist nicht lesbar: {e}")),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Entries::new()),
+            Err(e) => Err(format!("Der Stand des Wächters ist nicht lesbar: {e}")),
+        }
+    }
+
+    pub fn get(&self, project: &Path) -> Result<Watch, String> {
+        Ok(self
+            .read()?
+            .remove(project.to_string_lossy().as_ref())
+            .unwrap_or_default())
+    }
+
+    /// Ändert einen Eintrag und gibt den neuen Stand zurück.
+    pub fn update(&self, project: &Path, work: impl FnOnce(&mut Watch)) -> Result<Watch, String> {
+        with_path_lock(&self.file, || {
+            let mut entries = self.read()?;
+            let watch = entries
+                .entry(project.to_string_lossy().into_owned())
+                .or_default();
+            work(watch);
+            let watch = watch.clone();
+            let text = serde_json::to_vec_pretty(&entries).map_err(|e| e.to_string())?;
+            write_atomic(&self.file, &text)
+                .map_err(|e| format!("Der Stand des Wächters wurde nicht gespeichert: {e}"))?;
+            Ok(watch)
+        })
+    }
+}

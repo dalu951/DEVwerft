@@ -31,9 +31,10 @@ export class Problem extends Error {
 
 /**
  * `folders` sind die Orte der Seite: Adresse → Ordner. Ist `whoIs` gesetzt, verlangt jede
- * Adresse eine Anmeldung, außer sie wird mit `{ open: true }` angelegt.
+ * Adresse eine Anmeldung, außer sie wird mit `{ open: true }` angelegt. `onFault` erfährt von
+ * unerwarteten Fehlern und dem Muster der Adresse.
  */
-export function createApp({ publicUrl = null, folders, whoIs = null }) {
+export function createApp({ publicUrl = null, folders, whoIs = null, onFault = () => {} }) {
   const routes = [];
   const home = publicUrl ? new URL(publicUrl) : null;
   const add = (method) => (address, handler, { open = false } = {}) => {
@@ -57,7 +58,7 @@ export function createApp({ publicUrl = null, folders, whoIs = null }) {
     return null;
   }
 
-  async function answer(request, response) {
+  async function answer(request, response, at) {
     // Ein fremder Name zeigt auf diesen Rechner: Eine andere Seite versucht mitzulesen.
     if (!knownHost(request.headers.host ?? "")) throw new Problem(421, "Unbekannte Adresse.");
     const method = request.method === "HEAD" ? "GET" : request.method;
@@ -68,6 +69,7 @@ export function createApp({ publicUrl = null, folders, whoIs = null }) {
       if (method !== "GET" || address.startsWith("/api/")) throw new Problem(404, "Das gibt es nicht.");
       return sendFile(folders, address, request, response);
     }
+    at.route = `${method} ${found.route.parts.join("/")}`;
     const context = { request, params: found.params, status: 200, headers: {}, user: null };
     context.query = new URL(request.url, "http://localhost").searchParams;
     if (whoIs) {
@@ -82,9 +84,14 @@ export function createApp({ publicUrl = null, folders, whoIs = null }) {
 
   const server = createServer((request, response) => {
     protect(response, home);
-    answer(request, response).catch((error) => {
+    const at = { route: null };
+    answer(request, response, at).catch((error) => {
+      if (!(error instanceof Problem)) {
+        console.error(error);
+        // Bricht der Besucher ab, liegt es nicht am Produkt.
+        if (request.errored !== error) onFault(error, at.route);
+      }
       if (response.headersSent) return response.destroy();
-      if (!(error instanceof Problem)) console.error(error);
       const status = error instanceof Problem ? error.status : 500;
       const message = error instanceof Problem ? error.message : "Da ist etwas schiefgegangen.";
       // Der Rest einer abgelehnten Anfrage wird nicht mehr gelesen.
