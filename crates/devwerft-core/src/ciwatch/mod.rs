@@ -50,8 +50,8 @@ pub fn failures_with_logs(forge: &dyn Forge, repo: &str, checks: &[CiCheck]) -> 
                 loaded.push((log.clone(), text.clone()));
                 text
             });
-            let (excerpt, mut hidden) = log.unzip();
-            let mut hidden: Vec<Hidden> = hidden.take().unwrap_or_default();
+            let (excerpt, hidden) = log.unzip();
+            let mut hidden = hidden.unwrap_or_default();
             FailedCheck {
                 name: clean_line(Source::CiLog, &check.name).collect(&mut hidden),
                 url: check.url.clone(),

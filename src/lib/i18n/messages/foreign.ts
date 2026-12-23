@@ -4,7 +4,7 @@ import { defineMessages } from "../core";
 export default defineMessages({
   de: {
     "foreign.title": { one: "1 versteckte Stelle entfernt", other: "{count} versteckte Stellen entfernt" },
-    "foreign.hint": "Beim Git-Dienst ist das nicht zu sehen. Der Agent hat es nicht bekommen.",
+    "foreign.hint": "Das ist beim Lesen leicht zu übersehen oder gar nicht sichtbar. Der Agent hat es nicht bekommen.",
     "foreign.source.issue": "Issue",
     "foreign.source.pull-request": "Pull Request",
     "foreign.source.comment": "Kommentar",
@@ -16,7 +16,7 @@ export default defineMessages({
   },
   en: {
     "foreign.title": { one: "1 hidden passage removed", other: "{count} hidden passages removed" },
-    "foreign.hint": "The Git service does not show this. The agent did not receive it.",
+    "foreign.hint": "This is easy to miss or not visible at all when reading. The agent did not receive it.",
     "foreign.source.issue": "Issue",
     "foreign.source.pull-request": "Pull request",
     "foreign.source.comment": "Comment",
