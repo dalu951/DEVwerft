@@ -2,7 +2,7 @@
   // Im Bereich „Prüfen“: verlorene Tests sofort, eingebaute Fehler auf Wunsch (ADR-0083).
   import { untrack } from "svelte";
   import { openInEditor } from "#lib/files.svelte";
-  import { t } from "#lib/i18n/index.svelte";
+  import { t, said } from "#lib/i18n/index.svelte";
   import { MINUTES, activityText, lacking, proofApi, type Look, type ProofView } from "#lib/proof.svelte";
   import AlarmList from "./AlarmList.svelte";
   import ProofResult from "./ProofResult.svelte";
@@ -83,7 +83,7 @@
     </div>
     <AlarmList items={look.alarms} />
     {#if error}<div class="notice error" role="alert">{error}</div>{/if}
-    {#if view?.error}<div class="notice error" role="alert">{view.error}</div>{/if}
+    {#if view?.error}<div class="notice error" role="alert">{said(view.error)}</div>{/if}
     {#if view?.running}
       <div class="now" role="status">
         <span class="spinner" aria-hidden="true"></span>

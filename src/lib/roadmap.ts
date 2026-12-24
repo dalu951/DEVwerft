@@ -1,5 +1,5 @@
-import { i18n, labels, t } from "#lib/i18n/index.svelte";
-import { invoke } from "@tauri-apps/api/core";
+import { i18n, labels, t, said } from "#lib/i18n/index.svelte";
+import { invoke } from "#lib/tauri";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/roadmap
 export type TaskStatus = "open" | "in_progress" | "done" | "blocked";
@@ -283,7 +283,7 @@ export function agentLine(event: { kind: string; name?: string; detail?: string;
     case "text":
       return (event.text ?? "").split("\n")[0].slice(0, 140);
     case "notice":
-      return event.message ?? "";
+      return said(event.message ?? "");
     default:
       return "";
   }

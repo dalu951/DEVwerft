@@ -101,3 +101,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0083 | [Prüfen, ob Tests wirklich etwas testen](0083-pruefen-ob-tests-etwas-testen.md) |
 | 0084 | [Vier weitere Paketwelten und ein Autopilot auf dem neuesten Stand](0084-vier-weitere-paketwelten.md) |
 | 0085 | [Kernwege Ende zu Ende, ohne Maus](0085-kernwege-ende-zu-ende.md) |
+| 0089 | [Meldungen des Kerns übersetzen](0089-meldungen-des-kerns-uebersetzen.md) |

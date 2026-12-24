@@ -1,6 +1,6 @@
 import { t } from "#lib/i18n/index.svelte";
 import type { DesignChoice } from "#lib/design";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/project und src-tauri/src/commands/project.rs
 export type ProjectKind = "app" | "game";

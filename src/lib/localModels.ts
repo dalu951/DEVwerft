@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 import { formatNumber, t, type MessageKey } from "#lib/i18n/index.svelte";
 import type { HarnessKind } from "#lib/harness";
 import type { CheckStep, Grade, ServerKind, StepKind } from "#lib/modelCheck";

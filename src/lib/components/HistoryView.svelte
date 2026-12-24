@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
+  import { invoke } from "#lib/tauri";
   import { archiveApi, keyOf, refOf, searchWords, type ArchiveItem } from "#lib/archive";
   import ItemRow from "#lib/components/history/ItemRow.svelte";
   import Reader from "#lib/components/history/Reader.svelte";

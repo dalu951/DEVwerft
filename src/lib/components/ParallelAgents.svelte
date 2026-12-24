@@ -1,8 +1,8 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import Dictate from "#lib/components/Dictate.svelte";
-  import { labels, t } from "#lib/i18n/index.svelte";
-  import { invoke } from "@tauri-apps/api/core";
+  import { labels, t, said } from "#lib/i18n/index.svelte";
+  import { invoke } from "#lib/tauri";
   import {
     AUTONOMY_LEVELS,
     fitAutonomy,
@@ -506,9 +506,9 @@
             {:else if entry.type === "tool"}
               <div class="tool" class:failed={entry.failed}><span class="verb">{toolLabel(entry.name)}</span><code>{entry.detail}</code></div>
             {:else if entry.type === "notice"}
-              <p class="ui-muted small">{entry.text}</p>
+              <p class="ui-muted small">{said(entry.text)}</p>
             {:else}
-              <p class="result" class:bad={!entry.success}>{entry.summary || (entry.success ? t("parallel.done") : t("parallel.aborted"))}</p>
+              <p class="result" class:bad={!entry.success}>{(entry.success ? entry.summary : said(entry.summary)) || (entry.success ? t("parallel.done") : t("parallel.aborted"))}</p>
             {/if}
           {/each}
         </div>

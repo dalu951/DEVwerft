@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/design und
 // src-tauri/src/commands/design.rs (ADR-0041).

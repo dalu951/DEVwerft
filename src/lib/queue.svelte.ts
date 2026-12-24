@@ -1,4 +1,4 @@
-import { invoke, type Channel } from "@tauri-apps/api/core";
+import { invoke, type Channel } from "#lib/tauri";
 import type { Selection } from "#lib/attachments.svelte";
 import type { SessionEvent, SessionRequest } from "#lib/harness";
 

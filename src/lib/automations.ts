@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 import { listen } from "@tauri-apps/api/event";
 import { parseLimit, withBudget } from "#lib/budget.svelte";
 import type { Hidden } from "#lib/foreign";

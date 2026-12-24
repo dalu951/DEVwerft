@@ -1,5 +1,5 @@
-import { t } from "#lib/i18n/index.svelte";
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { t, said } from "#lib/i18n/index.svelte";
+import { Channel, invoke } from "#lib/tauri";
 import type { Answer, SessionEvent } from "#lib/harness";
 import type { FlowEvent } from "#lib/flow";
 import type { Ask } from "#lib/talk.svelte";
@@ -76,7 +76,7 @@ const asked = new Map<number, { done: (data: unknown) => void; fail: (err: Error
 function settle(id: number, data: unknown, error: string | null) {
   const waiting = asked.get(id);
   if (error === null) waiting?.done(data);
-  else waiting?.fail(new Error(error));
+  else waiting?.fail(new Error(said(error)));
 }
 
 export const companion = {
