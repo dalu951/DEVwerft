@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use devwerft_core::browse;
 use devwerft_core::ecc::{Readiness, Setup, SystemRunner};
 use devwerft_core::harness::{self, HarnessKind};
 use devwerft_core::models::ModelStore;
@@ -17,7 +18,6 @@ use devwerft_core::toolbox::{
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
-use tauri_plugin_opener::OpenerExt;
 
 use super::blocking;
 use super::forge::Keyring;
@@ -319,15 +319,14 @@ pub enum Page {
 }
 
 #[tauri::command]
-pub fn toolbox_open(app: AppHandle, page: Page, tools: State<'_, Tools>) -> Result<(), String> {
+pub async fn toolbox_open(page: Page, tools: State<'_, Tools>) -> Result<(), String> {
     let url = match page {
         Page::Tool { tool } => Some(tool.page().to_string()),
         Page::Agent { agent } => agent_page(agent).map(str::to_string),
         Page::Login => tools.login().as_ref().and_then(|login| login.status().link),
     };
-    app.opener()
-        .open_url(url.ok_or("Dazu gibt es keine Seite.")?, None::<&str>)
-        .map_err(|err| err.to_string())
+    let url = url.ok_or("Dazu gibt es keine Seite.")?;
+    blocking(move || browse::link(&url)).await
 }
 
 #[cfg(test)]

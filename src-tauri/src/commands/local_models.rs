@@ -5,6 +5,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
+use devwerft_core::browse;
 use devwerft_core::diagnostics::fault;
 use devwerft_core::forge::UreqClient;
 use devwerft_core::harness::HarnessKind;
@@ -15,7 +16,6 @@ use devwerft_core::models::local::{
 use devwerft_core::models::{CheckEvent, CheckStep, Grade, ModelError, ModelStore, StepKind};
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
-use tauri_plugin_opener::OpenerExt;
 
 use super::blocking;
 use super::forge::Keyring;
@@ -307,8 +307,7 @@ pub async fn local_models_discard(app: AppHandle) -> Result<(), String> {
 
 /// Öffnet Lizenz oder Nutzungsregeln eines Modells aus der Liste.
 #[tauri::command]
-pub fn local_models_open(
-    app: AppHandle,
+pub async fn local_models_open(
     id: String,
     policy: bool,
     setup: State<'_, LocalSetup>,
@@ -317,9 +316,7 @@ pub fn local_models_open(
         .models
         .page(&id, policy)
         .ok_or("Dazu gibt es keine Seite.")?;
-    app.opener()
-        .open_url(url, None::<&str>)
-        .map_err(|err| err.to_string())
+    blocking(move || browse::link(&url)).await
 }
 
 #[cfg(test)]

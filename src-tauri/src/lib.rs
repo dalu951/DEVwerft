@@ -33,7 +33,6 @@ pub fn run() {
     }
     builder
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -120,6 +119,7 @@ pub fn run() {
             design::design_save,
             design::design_migrate_brief,
             design::design_wish_brief,
+            diagnostics::link_open,
             damaged::damaged_list,
             damaged::damaged_confirm,
             diagnostics::diagnostics_report,

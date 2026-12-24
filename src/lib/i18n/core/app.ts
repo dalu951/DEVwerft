@@ -12,6 +12,9 @@ export default {
   "Nur https:// ist erlaubt (außer lokal).": "Only https:// is allowed (except locally).",
   "Nur https:// und http:// sind erlaubt.": "Only https:// and http:// are allowed.",
 
+  "Der Browser ließ sich nicht öffnen ({err}). Die Adresse: {url}": "The browser could not be opened ({err}). The address: {url}",
+  "„{path}“ ließ sich nicht öffnen: {err}": "“{path}” could not be opened: {err}",
+
   "Am Ende der Adresse fehlt ein gültiges Thema, zum Beispiel https://ntfy.sh/dein-thema. Erlaubt sind Buchstaben, Ziffern, - und _.": "A valid topic is missing at the end of the address, for example https://ntfy.sh/your-topic. Letters, digits, - and _ are allowed.",
   "Der Server lehnt den Hinweis ab. Prüfe Thema und Zugriffsschlüssel.": "The server rejects the notification. Check the topic and access key.",
   "Der Server nimmt gerade keine weiteren Hinweise an.": "The server is not accepting more notifications right now.",

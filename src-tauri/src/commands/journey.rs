@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use base64::Engine;
 use devwerft_core::attachments::{Selection, set_for_project};
+use devwerft_core::browse;
 use devwerft_core::care::{LockedPackage, find_vulnerabilities};
 use devwerft_core::diagnostics;
 use devwerft_core::flow::{
@@ -37,7 +38,6 @@ use devwerft_core::vault::Vault;
 use devwerft_link::ProductStep;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_opener::OpenerExt;
 
 use super::blocking;
 use super::flow::Recorder;
@@ -1068,7 +1068,7 @@ pub async fn journey_restore(
 /// Öffnet ein Produkt, das nur aus einer Seite besteht, im Browser. `false`,
 /// wenn es keine solche Seite gibt.
 #[tauri::command]
-pub async fn journey_open_page(app: AppHandle, project: PathBuf) -> Result<bool, String> {
+pub async fn journey_open_page(project: PathBuf) -> Result<bool, String> {
     let Some(page) = ["index.html", "public/index.html", "dist/index.html"]
         .into_iter()
         .map(|file| project.join(file))
@@ -1076,10 +1076,7 @@ pub async fn journey_open_page(app: AppHandle, project: PathBuf) -> Result<bool,
     else {
         return Ok(false);
     };
-    app.opener()
-        .open_path(page.to_string_lossy(), None::<&str>)
-        .map(|()| true)
-        .map_err(|e| e.to_string())
+    blocking(move || browse::path(&page)).await.map(|()| true)
 }
 
 /// Hier liegt ein nachgeladener Browser für den Probelauf (ADR-0063).
