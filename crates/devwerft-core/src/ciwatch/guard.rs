@@ -91,10 +91,10 @@ impl FixLedger {
     }
 
     fn save(&self) {
-        if let Some(file) = &self.file {
-            if let Ok(text) = serde_json::to_string_pretty(self) {
-                let _ = crate::storage::write_atomic(file, text.as_bytes());
-            }
+        if let Some(file) = &self.file
+            && let Ok(text) = serde_json::to_string_pretty(self)
+        {
+            let _ = crate::storage::write_atomic(file, text.as_bytes());
         }
     }
 

@@ -54,7 +54,7 @@ fn bestaetigtes_bleibt_liegen_und_meldet_sich_nicht_mehr() {
     assert_eq!(found.len(), 1);
 
     // Fremde Pfade ändern nichts.
-    damaged::confirm(&dirs, &[file.clone()]).unwrap();
+    damaged::confirm(&dirs, std::slice::from_ref(&file)).unwrap();
     assert_eq!(damaged::list(&dirs).len(), 1);
 
     damaged::confirm(&dirs, &[found[0].copy.clone()]).unwrap();
