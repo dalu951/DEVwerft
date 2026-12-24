@@ -9,6 +9,7 @@ use crate::foreign::{Source, clean_line};
 use crate::harness::{SessionEvent, shorten};
 use crate::history::{BudgetScope, BudgetStop};
 use crate::journey::{Journey, Need};
+use crate::logins::Barred;
 use crate::review::Review;
 use crate::uptime::Trouble;
 
@@ -333,6 +334,22 @@ pub fn budget(project: &Path, stop: &BudgetStop, month: &str, at: i64) -> Item {
             Kind::Question,
             Reason::Budget,
             Place::Budget,
+            at,
+        )
+    }
+}
+
+/// Ein Agent darf mit seiner Anmeldung nicht ohne den Menschen arbeiten.
+/// Dieselbe Anmeldung gilt meist überall, deshalb ein Eintrag je Agent.
+pub fn account(barred: &Barred, at: i64) -> Item {
+    Item {
+        subject: barred.harness.label().to_string(),
+        detail: barred.to_string(),
+        ..item(
+            format!("account:{}", barred.harness.program()),
+            Kind::Paused,
+            Reason::Account,
+            Place::Models,
             at,
         )
     }

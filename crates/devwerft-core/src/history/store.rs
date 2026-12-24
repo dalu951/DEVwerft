@@ -14,8 +14,6 @@ pub enum HistoryError {
     NotFound,
     #[error("Dieser Eintrag steht schon im Verlauf.")]
     Exists,
-    #[error("{0} darf nur weiterarbeiten, wenn du dabei bist. Setze die Arbeit von Hand fort.")]
-    Attended(&'static str),
     #[error("So weit im Voraus lässt sich nichts vormerken.")]
     TooFar,
     #[error("Der Verlauf konnte nicht gespeichert werden: {0}")]

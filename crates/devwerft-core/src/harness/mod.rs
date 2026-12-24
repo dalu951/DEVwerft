@@ -57,8 +57,6 @@ pub struct HarnessInfo {
     pub live_questions: bool,
     /// Nimmt mitten in der Arbeit Nachrichten an (ADR-0070).
     pub steerable: bool,
-    /// Darf zu einer vorgemerkten Zeit von selbst weiterarbeiten (ADR-0079).
-    pub unattended: bool,
 }
 
 /// Prüft, welche unterstützten Harnesses installiert sind. Die Abfragen
@@ -97,7 +95,6 @@ pub fn detect<R: CommandRunner + Sync>(runner: &R) -> Vec<HarnessInfo> {
             setup_scope: kind.setup_scope(),
             live_questions: kind.live_questions(),
             steerable: kind.steerable(),
-            unattended: kind.works_unattended(),
         })
         .collect()
 }

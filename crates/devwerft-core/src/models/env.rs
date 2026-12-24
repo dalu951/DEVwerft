@@ -19,6 +19,8 @@ pub struct HarnessEnv {
     /// Vorgaben, die der Agent nur aus einer Datei liest: die Variable für
     /// ihren Pfad und der Inhalt. Die Datei besteht nur während des Laufs.
     pub defaults: Option<(String, String)>,
+    /// Das Modell des Profils, für den Verbrauch.
+    pub model: Option<String>,
 }
 
 /// Variable, über die Codex und OpenCode den Schlüssel des Profils lesen.
@@ -88,7 +90,10 @@ pub fn harness_env(
         });
     }
 
-    let mut env = HarnessEnv::default();
+    let mut env = HarnessEnv {
+        model: Some(profile.model.clone()),
+        ..HarnessEnv::default()
+    };
     match harness {
         HarnessKind::Claude => {
             env.put("ANTHROPIC_BASE_URL", &profile.base_url);

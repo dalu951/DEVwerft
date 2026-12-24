@@ -15,6 +15,8 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Git-Einblick:** „Git“ zeigt den ganzen Verlauf mit allen Zweigen und bleibt auch bei zehntausenden Commits flüssig. Unter „Dateien“ siehst du neben jeder Zeile, wer sie wann geändert hat, und zu jeder Datei alle Änderungen, auch unter früheren Namen.
 - **Seit wann gibt es den Fehler?** Du nennst einen Befehl, der den Fehler zeigt. DEVwerft prüft frühere Stände und findet den Commit, der ihn gebracht hat, dein Agent erklärt ihn auf Wunsch. Die alten Stände laufen in einem eigenen Ordner, dein Projekt und ungesicherte Änderungen bleiben unberührt.
 
+- **Dein Konto bleibt sicher:** Manche Abos erlauben nur Arbeit, bei der jemand dabei ist, zum Beispiel das von Kimi. DEVwerft erkennt jetzt je Agent, ob ein Abo oder ein API-Schlüssel dahintersteht, und startet damit nichts ohne dich, was der Anbieter verbietet. Unter „Modelle“ siehst du Konto, Regel und Quelle und wählst auf Wunsch ein anderes Modell für Läufe ohne Aufsicht. Mit API-Schlüssel arbeitet Kimi Code nach einer Nutzungsgrenze jetzt auch von selbst weiter.
+
 ### Behoben
 
 - **Prüfung vor dem Veröffentlichen:** Auf langsamen oder ausgelasteten Rechnern wartet sie jetzt länger auf die Anmeldung an deinem Produkt. Bisher meldete sie dann, dass sie an Tabellen nicht herankam.

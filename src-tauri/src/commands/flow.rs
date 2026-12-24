@@ -23,6 +23,7 @@ use devwerft_core::history::{
 };
 use devwerft_core::inbox::Place;
 use devwerft_core::journey::PatientRunner;
+use devwerft_core::logins::Watch;
 use devwerft_core::models::HarnessEnv;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
@@ -308,7 +309,7 @@ pub fn flow_start(
         None => Book::None,
     };
     let rule = super::history::rule(over_budget);
-    begin(&app, request, hooks, on_event, book, rule)
+    begin(&app, request, hooks, on_event, book, rule, Watch::Present)
 }
 
 /// Setzt einen unterbrochenen Ablauf am letzten geprüften Stand fort.
@@ -318,6 +319,7 @@ pub(super) fn resume(
     hooks: bool,
     on_event: Channel<FlowEvent>,
     rule: BudgetRule,
+    watch: Watch,
 ) -> Result<u64, String> {
     let record = FlowStore::new(&flows_dir(app)?)
         .load(id)
@@ -333,6 +335,7 @@ pub(super) fn resume(
         on_event,
         Book::Resumed(Box::new(record)),
         rule,
+        watch,
     )
 }
 
@@ -343,6 +346,7 @@ fn begin(
     on_event: Channel<FlowEvent>,
     book: Book,
     rule: BudgetRule,
+    watch: Watch,
 ) -> Result<u64, String> {
     let flows = app.state::<Flows>();
     if let Some(hid) = book.id() {
@@ -380,9 +384,9 @@ fn begin(
     meter.allow().map_err(|stop| stop.to_string())?;
     let attached = super::attachments::resolve(app, request.harness, request.attachments.as_ref())?;
     let accounts = accounts_file(app)?;
-    let profile_model = super::models::model_name(app, request.harness);
     // Eigenes Modell-Backend wie bei Sitzungen (ADR-0014).
-    let mut env = super::models::session_env(app, request.harness)?.unwrap_or_default();
+    let mut env = super::models::session_env(app, request.harness, &request.workdir, watch)?;
+    let profile_model = env.model.clone();
     // Geheime Werte der MCP-Server nur für diesen Agenten und dieses Projekt (ADR-0022).
     env.set.extend(super::mcp::session_secrets(
         app,
@@ -556,8 +560,9 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
     let attached =
         super::attachments::resolve(&app, request.harness, request.attachments.as_ref())?;
     let accounts = accounts_file(&app)?;
-    let profile_model = super::models::model_name(&app, request.harness);
-    let mut env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
+    let mut env =
+        super::models::session_env(&app, request.harness, &request.workdir, Watch::Present)?;
+    let profile_model = env.model.clone();
     env.set.extend(super::mcp::session_secrets(
         &app,
         request.harness,

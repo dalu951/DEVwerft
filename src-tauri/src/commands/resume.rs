@@ -13,6 +13,7 @@ use devwerft_core::history::{
 };
 use devwerft_core::inbox::{Item, Place, sources::Job};
 use devwerft_core::journey::draft_file;
+use devwerft_core::logins::Watch;
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -64,6 +65,7 @@ impl From<Setup> for TurnSetup {
             autonomy: setup.autonomy,
             ask: setup.ask,
             hooks: setup.hooks,
+            watch: Watch::Present,
         }
     }
 }
@@ -93,7 +95,8 @@ pub async fn resume_flow(
     over_budget: Option<bool>,
 ) -> Result<u64, String> {
     let rule = rule(over_budget);
-    blocking(move || super::flow::resume(&app, &history_id, hooks, on_event, rule)).await
+    blocking(move || super::flow::resume(&app, &history_id, hooks, on_event, rule, Watch::Present))
+        .await
 }
 
 /// Merkt vor, dass die Arbeit um `at` (Unix-Sekunden) von selbst weitergeht.
@@ -119,6 +122,10 @@ pub async fn resume_plan(
                 (record.project, record.harness)
             }
         };
+        // Lieber jetzt sagen als zur vereinbarten Zeit nicht weitermachen.
+        if let Some(no) = super::logins::barred(&app, harness, &workdir)? {
+            return Err(no.to_string());
+        }
         let store = store(&app)?;
         store
             .set(
@@ -229,7 +236,15 @@ fn begin(app: &AppHandle, planned: Planned) {
     };
     if planned.work == Work::Flow {
         let quiet = Channel::new(|_| Ok(()));
-        match super::flow::resume(app, &planned.id, planned.hooks, quiet, BudgetRule::Strict) {
+        let resumed = super::flow::resume(
+            app,
+            &planned.id,
+            planned.hooks,
+            quiet,
+            BudgetRule::Strict,
+            Watch::Alone,
+        );
+        match resumed {
             Ok(_) => {
                 let _ = app.emit(RESUMED, nobody);
             }
@@ -243,6 +258,7 @@ fn begin(app: &AppHandle, planned: Planned) {
             autonomy: planned.autonomy,
             ask: planned.ask,
             hooks: planned.hooks,
+            watch: Watch::Alone,
         };
         let quiet = Channel::new(|_| Ok(()));
         let text = Some(planned.text.as_str());
