@@ -1,0 +1,35 @@
+{
+  "projects": [
+    {
+      "id": "einkaufsliste",
+      "name": "Einkaufsliste",
+      "path": "/tmp/devwerft-altdaten-0.1.1/Projekte/Liste",
+      "opened": 1798132838
+    },
+    {
+      "id": "notizen",
+      "name": "Notizen",
+      "path": "/tmp/devwerft-altdaten-0.1.1/Projekte/Notizen",
+      "opened": 1798132838
+    },
+    {
+      "id": "zaehler-fertig",
+      "name": "Zähler fertig",
+      "path": "/tmp/devwerft-altdaten-0.1.1/Projekte/Zähler fertig",
+      "opened": 1798132841
+    },
+    {
+      "id": "frage-offen",
+      "name": "Frage offen",
+      "path": "/tmp/devwerft-altdaten-0.1.1/Projekte/Frage offen",
+      "opened": 1798132845
+    },
+    {
+      "id": "zaehler-halb",
+      "name": "Zähler halb",
+      "path": "/tmp/devwerft-altdaten-0.1.1/Projekte/Zähler halb",
+      "opened": 1798132856
+    }
+  ],
+  "active": "zaehler-halb"
+}

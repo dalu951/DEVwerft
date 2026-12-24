@@ -130,7 +130,7 @@ export default {
   "Warnschwelle muss zwischen 1 und 100 % liegen.": "The warning threshold must be between 1 and 100%.",
   "Ein Token-Budget muss größer als null sein.": "A token budget must be greater than zero.",
   "{label} muss eine positive Zahl sein.": "{label} must be a positive number.",
-  "Budget-Datei beschädigt: {e}": "Budget file is damaged: {e}",
+  "Eine Datei mit Einstellungen war beschädigt. Kein Agent startet, bis du den Hinweis oben in DEVwerft am Rechner bestätigt hast.": "A settings file was damaged. No agent will start until you confirm the notice at the top of DEVwerft on the computer.",
   "Das Budget lässt sich nicht prüfen: {0}": "The budget cannot be checked: {0}",
   "Das Monatsbudget": "The monthly budget",
   "Das Monatsbudget dieses Projekts": "The monthly budget of this project",

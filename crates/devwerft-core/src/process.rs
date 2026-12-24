@@ -1,18 +1,26 @@
 //! Der eine Weg, Programme zu starten (ADR-0061). Agenten und ihr Code gehen
 //! zusätzlich über [`crate::sandbox::command`].
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
+use std::path::Path;
 use std::process::Command;
+use std::sync::OnceLock;
 
 /// Wie [`Command::new`], aber unter Windows ohne Konsolenfenster. Die App hat
 /// keine eigene Konsole, deshalb gäbe Windows sonst jedem Programm ein
 /// sichtbares Fenster, und wer es schließt, beendet das Programm. So teilen
 /// sich das Programm und alles, was es startet, eine unsichtbare Konsole.
+/// Aus einem AppImage heraus bekommt es die Umgebung des Nutzers.
 pub fn command(program: impl AsRef<OsStr>) -> Command {
     #[cfg(all(windows, debug_assertions))]
     shorten_path();
-    #[cfg_attr(not(windows), expect(unused_mut))]
     let mut command = Command::new(program);
+    for (name, value) in without_package() {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -20,6 +28,48 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
         command.creation_flags(CREATE_NO_WINDOW);
     }
     command
+}
+
+/// Was ein fremdes Programm in seiner Umgebung anders braucht als diese App:
+/// `None` heißt entfernen. Ein AppImage bringt eigene Bibliotheken mit und nennt
+/// sie in `LD_LIBRARY_PATH`, `PYTHONHOME` und mehr. Erbt das ein Programm des
+/// Nutzers, lädt es die falschen: Python startet dann gar nicht, auf neueren
+/// Systemen auch `/usr/bin/env` nicht, und damit kein Agent aus npm (ADR-0105).
+pub fn without_package() -> &'static [(OsString, Option<OsString>)] {
+    static CHANGES: OnceLock<Vec<(OsString, Option<OsString>)>> = OnceLock::new();
+    CHANGES.get_or_init(|| match std::env::var_os("APPDIR") {
+        Some(package) if cfg!(target_os = "linux") && std::env::var_os("APPIMAGE").is_some() => {
+            outside(Path::new(&package), std::env::vars_os())
+        }
+        _ => Vec::new(),
+    })
+}
+
+fn outside(
+    package: &Path,
+    vars: impl Iterator<Item = (OsString, OsString)>,
+) -> Vec<(OsString, Option<OsString>)> {
+    let own = |name: &OsStr| {
+        ["APPDIR", "APPIMAGE", "ARGV0", "OWD"]
+            .iter()
+            .any(|n| name == *n)
+    };
+    vars.filter_map(|(name, value)| {
+        if own(&name) {
+            return Some((name, None));
+        }
+        let paths: Vec<_> = std::env::split_paths(&value).collect();
+        if !paths.iter().any(|path| path.starts_with(package)) {
+            return None;
+        }
+        // Leere Einträge hinterlässt das AppImage selbst. Sie hießen „der Projektordner“.
+        let rest = paths
+            .iter()
+            .filter(|path| !path.starts_with(package) && !path.as_os_str().is_empty());
+        let rest = std::env::join_paths(rest).ok().filter(|r| !r.is_empty());
+        Some((name, rest))
+    })
+    .collect()
 }
 
 /// Bei `cargo test` und `tauri dev` hängt Cargo unter Windows jeden Bauordner von
@@ -49,6 +99,32 @@ fn without_build_dirs(path: &OsStr) -> Option<std::ffi::OsString> {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[cfg(unix)]
+    #[test]
+    fn programme_des_nutzers_sehen_nichts_vom_appimage() {
+        let vars = [
+            (
+                "LD_LIBRARY_PATH",
+                "/tmp/.mount_a/usr/lib/:/tmp/.mount_a/lib/:",
+            ),
+            ("PATH", "/tmp/.mount_a/usr/bin/:/home/mia/bin:/usr/bin"),
+            ("PYTHONHOME", "/tmp/.mount_a/usr/"),
+            ("APPIMAGE", "/home/mia/Devwerft.AppImage"),
+            ("HOME", "/home/mia"),
+            ("LISTE", "eins::zwei"),
+        ];
+        let vars = vars.map(|(name, value)| (OsString::from(name), OsString::from(value)));
+        let changes = outside(Path::new("/tmp/.mount_a"), vars.into_iter());
+        let expected = [
+            ("LD_LIBRARY_PATH", None),
+            ("PATH", Some("/home/mia/bin:/usr/bin")),
+            ("PYTHONHOME", None),
+            ("APPIMAGE", None),
+        ];
+        let expected = expected.map(|(name, value)| (name.into(), value.map(OsString::from)));
+        assert_eq!(changes, expected);
+    }
 
     #[test]
     fn bauordner_verschwinden_aus_dem_suchpfad() {

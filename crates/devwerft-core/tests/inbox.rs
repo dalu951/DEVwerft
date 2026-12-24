@@ -340,6 +340,13 @@ fn budget_und_freigabe_erscheinen_je_ursache_einmal() {
     assert!(view.open[0].project.is_none());
     let own = |project| sources::budget(project, &exceeded(BudgetScope::Project), "2026-12", NOW);
     assert_ne!(own(p).id, own(q).id);
+    // Beschädigte Schutzregeln halten alles an und sind kein leeres Budget.
+    let halted = sources::budget(p, &BudgetStop::Damaged, "2026-12", NOW);
+    assert_eq!(halted.reason, Reason::Damaged);
+    assert!(halted.project.is_none());
+    let message = BudgetStop::Damaged.to_string();
+    let product = sources::journey(&journey(Some(Need::Budget { message }))).unwrap();
+    assert_eq!(product.reason, Reason::Damaged);
     assert_ne!(
         own(p).id,
         sources::budget(p, &exceeded(BudgetScope::Project), "2027-01", NOW).id

@@ -81,11 +81,7 @@ impl AutopilotStore {
     }
 
     pub fn load(&self) -> Result<AutopilotState, StoreError> {
-        match std::fs::read_to_string(&self.path) {
-            Ok(text) => serde_json::from_str(&text).map_err(|e| StoreError::Format(e.to_string())),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(AutopilotState::default()),
-            Err(e) => Err(StoreError::Io(e.to_string())),
-        }
+        crate::damaged::read(&self.path).map_err(|e| StoreError::Io(e.to_string()))
     }
 
     /// Schreibt atomar über eine eindeutige Nachbardatei.
@@ -200,10 +196,14 @@ mod tests {
     }
 
     #[test]
-    fn beschaedigte_datei_wird_gemeldet() {
+    fn beschaedigte_datei_sperrt_den_autopiloten_nicht() {
         let (_d, s) = store();
         std::fs::create_dir_all(s.path.parent().unwrap()).unwrap();
         std::fs::write(&s.path, "{kaputt").unwrap();
-        assert!(matches!(s.load(), Err(StoreError::Format(_))));
+        assert_eq!(s.load().unwrap(), AutopilotState::default());
+        assert_eq!(
+            crate::damaged::list(&[s.path.parent().unwrap().into()]).len(),
+            1
+        );
     }
 }

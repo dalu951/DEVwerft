@@ -16,6 +16,7 @@ export type InboxReason =
   | "secrets"
   | "problem"
   | "budget"
+  | "damaged"
   | "trust"
   | "account"
   | "ci-red"

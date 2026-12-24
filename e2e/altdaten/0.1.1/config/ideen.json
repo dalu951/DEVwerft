@@ -1,0 +1,9 @@
+{
+  "enabled": false,
+  "after_steps": false,
+  "on_merge": false,
+  "interval_hours": 48,
+  "cooldown_minutes": 90,
+  "max_open": 8,
+  "harness": "claude"
+}

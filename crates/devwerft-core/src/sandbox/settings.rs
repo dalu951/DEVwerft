@@ -2,7 +2,6 @@
 //! Eintrag, oder wenn die Datei unlesbar ist, gilt der volle Schutz.
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -77,11 +76,13 @@ impl SandboxStore {
         }
     }
 
+    /// Legt eine beschädigte Datei beiseite, bevor ein Agent startet.
+    pub(crate) fn inspect(file: &Path) -> std::io::Result<()> {
+        crate::damaged::read::<Stored>(file).map(drop)
+    }
+
     fn load(&self) -> Stored {
-        fs::read_to_string(&self.file)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+        crate::damaged::read(&self.file).unwrap_or_default()
     }
 
     /// Einstellung für `project` oder den nächsten übergeordneten Eintrag.
@@ -139,7 +140,7 @@ impl SandboxStore {
             },
         };
         with_path_lock(&self.file, || {
-            let mut stored = self.load();
+            let mut stored: Stored = crate::damaged::read(&self.file)?;
             stored.projects.insert(real(project), saved.clone());
             let json = serde_json::to_vec_pretty(&stored).map_err(std::io::Error::other)?;
             write_atomic(&self.file, &json)
@@ -154,6 +155,8 @@ fn real(path: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     fn setup() -> (tempfile::TempDir, PathBuf, SandboxStore) {

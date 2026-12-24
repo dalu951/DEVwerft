@@ -70,10 +70,12 @@ impl ReviewStore {
     }
 
     fn load(&self) -> Data {
-        std::fs::read_to_string(&self.path)
-            .ok()
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+        self.read().unwrap_or_default()
+    }
+
+    /// Vor dem Ändern: Was sich nicht lesen lässt, wird nicht überschrieben.
+    fn read(&self) -> Result<Data, String> {
+        crate::damaged::read(&self.path).map_err(|e| e.to_string())
     }
 
     fn save(&self, data: &Data) -> Result<(), String> {
@@ -87,7 +89,7 @@ impl ReviewStore {
 
     pub fn set_settings(&self, settings: ReviewSettings) -> Result<(), String> {
         crate::storage::with_path_lock(&self.path, || {
-            let mut data = self.load();
+            let mut data = self.read()?;
             data.settings = settings;
             self.save(&data)
         })
@@ -107,7 +109,7 @@ impl ReviewStore {
 
     /// Speichert ein Review; ein früheres zum selben Commit wird ersetzt.
     pub fn record(&self, review: &Review) -> Result<(), String> {
-        let mut data = self.load();
+        let mut data = self.read()?;
         data.reviews
             .retain(|r| !(r.number == review.number && r.head_sha == review.head_sha));
         data.reviews.push(review.clone());
@@ -124,7 +126,7 @@ impl ReviewStore {
 
     /// Vermerkt, dass der Kommentar zu diesem Stand beim Dienst ist.
     pub fn mark_posted(&self, number: u64, head_sha: &str) -> Result<(), String> {
-        let mut data = self.load();
+        let mut data = self.read()?;
         for r in &mut data.reviews {
             if r.number == number && r.head_sha == head_sha {
                 r.posted = true;

@@ -86,7 +86,8 @@ Programme und Zeilenenden in Tests deshalb nicht auf Linux zuschneiden.
 - **Farben** nur über die CSS-Variablen aus `src/app.css`. Hell und Dunkel müssen beide
   funktionieren, `scripts/theme-guard.test.mjs` prüft das.
 - **Dateien schreiben** mit `storage::write_atomic`; Lesen-Ändern-Schreiben in
-  `storage::with_path_lock`.
+  `storage::with_path_lock`. Zustandsdateien der App lesen mit `damaged::read`, damit eine
+  beschädigte beiseitekommt, statt den Bereich zu sperren (ADR-0105).
 - **Adressen** aus Eingaben prüft `devwerft_core::url`. Programme starten ohne Shell, mit
   einzelnen Argumenten und über `process::command`, sonst öffnet Windows ein Fenster (ADR-0061).
 - **Agenten und ihren Code** (Tests, Builds) nie direkt mit `Command::new` starten, sondern über

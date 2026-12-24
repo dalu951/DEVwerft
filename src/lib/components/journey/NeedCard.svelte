@@ -1,5 +1,6 @@
 <script lang="ts">
   import Dictate from "#lib/components/Dictate.svelte";
+  import { HALTED } from "#lib/damaged";
   import { t, said } from "#lib/i18n/index.svelte";
   import type { Need } from "#lib/journey";
 
@@ -21,7 +22,10 @@
   } = $props();
 
   let tip = $state("");
-  const text = $derived(need.need === "confirm" ? "" : t(`journey.need.${need.need}`));
+  const text = $derived.by(() => {
+    if (need.need === "confirm") return "";
+    return need.need === "budget" && need.message === HALTED ? said(HALTED) : t(`journey.need.${need.need}`);
+  });
 </script>
 
 <section class="ui-card need">
@@ -53,7 +57,7 @@
   {:else}
     {#if need.need === "secrets"}
       <ul>{#each need.files as file (file)}<li><code>{file}</code></li>{/each}</ul>
-    {:else if need.need !== "confirm" && need.message}
+    {:else if need.need !== "confirm" && need.message && need.message !== HALTED}
       <details><summary>{t("journey.need.why")}</summary><p class="ui-muted">{said(need.message)}</p></details>
     {/if}
     <div class="actions">

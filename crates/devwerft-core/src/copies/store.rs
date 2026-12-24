@@ -1,7 +1,6 @@
 //! Einstellungen je Projekt und das Verzeichnis der Arbeitskopien.
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -48,10 +47,7 @@ pub(super) struct Store {
 }
 
 fn load(file: &Path) -> Stored {
-    fs::read_to_string(file)
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+    crate::damaged::read(file).unwrap_or_default()
 }
 
 /// Einrichtungsbefehle eines Projekts, für die Vertrauensprüfung.
@@ -73,7 +69,7 @@ impl Store {
         f: impl FnOnce(&mut Stored) -> Result<T, CopyError>,
     ) -> Result<T, CopyError> {
         with_path_lock(&self.file, || {
-            let mut stored = load(&self.file);
+            let mut stored: Stored = crate::damaged::read(&self.file)?;
             let result = f(&mut stored)?;
             let json = serde_json::to_vec_pretty(&stored).map_err(io::Error::other)?;
             write_atomic(&self.file, &json)?;

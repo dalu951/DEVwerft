@@ -61,6 +61,15 @@ That is intended while it is building or looking after a product, or while the a
 
 DEVwerft announces new versions at the bottom left. “Install” downloads the new version and restarts. If that display is missing, your version has no automatic updates. In that case, download new versions from the release page.
 
+Your projects, products and settings survive every update. A half-finished product carries on building afterwards.
+
+## Some of my data was damaged
+
+After a power cut or with a full disk, one of DEVwerft's files can become unreadable. Only that one area then starts over, everything else stays. The top of the window tells you what is affected. Nothing is deleted: “Where is it?” shows the folder with the old content.
+
+- **Getting it back:** Under **Backup** you load an earlier state of the app data. DEVwerft stores one every day.
+- **No agent starts:** If the file held your budget, your models or the protection, DEVwerft waits. Check the settings and click “Got it”.
+
 ## Report an AI response
 
 If an agent writes something offensive or dangerous, click “Report AI response” under **Setup**. An empty form on GitHub opens in your browser. Describe there what happened. DEVwerft sends nothing along, and what you submit is visible to everyone.

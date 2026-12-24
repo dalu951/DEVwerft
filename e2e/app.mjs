@@ -80,11 +80,12 @@ function environment(home, bin) {
 
 /**
  * Ein Rechner für einen Durchlauf: Heimordner, Programme und Projekte.
- * `projects` sind Ordnernamen mit Dateien, das erste ist gewählt.
+ * `projects` sind Ordnernamen mit Dateien, das erste ist gewählt. `home` ist der
+ * Heimordner, sonst ein neuer.
  */
-export function machine(projects = {}) {
+export function machine(projects = {}, home = mkdtempSync(join(tmpdir(), "devwerft-e2e-"))) {
   // Windows nennt den Ordner für Temporäres gern in Kurzform (RUNNER~1).
-  const home = realpathSync.native(mkdtempSync(join(tmpdir(), "devwerft-e2e-")));
+  home = realpathSync.native(home);
   const bin = join(home, "bin");
   mkdirSync(bin);
   for (const file of readdirSync(join(here, "attrappen"))) {
@@ -108,13 +109,16 @@ export function machine(projects = {}) {
     return { id: `p${i + 1}`, name, path, opened: 100 - i };
   });
   const env = environment(home, bin);
+  const config = join(env.APPDATA ?? join(home, ".config"), "dev.devwerft.app");
   if (list.length) {
-    const config = join(env.APPDATA ?? join(home, ".config"), "dev.devwerft.app");
     mkdirSync(config, { recursive: true });
     writeFileSync(join(config, "projects.json"), JSON.stringify({ projects: list, active: "p1" }));
   }
   return {
     home,
+    config,
+    // Unter Windows ist es derselbe Ordner.
+    data: env.APPDATA ? config : join(home, ".local/share/dev.devwerft.app"),
     path: (name) => join(home, "Projekte", name),
     // Git schreibt unter Windows je nach Einstellung CRLF.
     read: (...parts) => readFileSync(join(home, "Projekte", ...parts), "utf8").replaceAll("\r\n", "\n"),
@@ -134,6 +138,7 @@ export function machine(projects = {}) {
 export class App {
   /** Stellen, an denen die Tastatur stand, ohne dass man es sieht. */
   unseen = new Map();
+  program = binary;
 
   static async start(place, { fresh = false, program = binary } = {}) {
     if (!existsSync(program)) {
@@ -163,6 +168,11 @@ export class App {
   /** Beendet die App hart und öffnet sie auf demselben Rechner neu. */
   async restart(place) {
     await this.close();
+    await this.reopen(place);
+  }
+
+  /** Öffnet die beendete App wieder. */
+  async reopen(place) {
     await this.open(place);
     // Beim harten Ende verliert WebView2, was es noch nicht auf die Platte geschrieben hat.
     if (windows) await this.settle();
@@ -298,6 +308,8 @@ export class App {
   async keepEvidence(name) {
     mkdirSync(evidence, { recursive: true });
     const base = join(evidence, name.replace(/[^\p{L}\p{N}]+/gu, "-"));
+    // Kam die App gar nicht hoch, sagt der Fehler selbst schon alles.
+    if (!this.page) return;
     await this.page.picture().then((png) => writeFileSync(`${base}.png`, png)).catch(() => {});
     const text = await this.text().catch((err) => String(err));
     writeFileSync(`${base}.txt`, `${text}\n\n--- Ausgabe ---\n${this.page.output()}`);

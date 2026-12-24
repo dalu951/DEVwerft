@@ -23,6 +23,8 @@ on:
       - "scripts/release-proof.mjs"
       - "scripts/release-updates.mjs"
       - "scripts/release-upload.sh"
+      - "scripts/appimage-start.sh"
+      - "e2e/update*.mjs"
       - "crates/devwerft-core/examples/stueckliste.rs"
   workflow_dispatch:
     inputs:
@@ -62,6 +64,7 @@ jobs:
       matrix: ${{ steps.matrix.outputs.include }}
       version: ${{ steps.version.outputs.version }}
       updater: ${{ steps.updater.outputs.on }}
+      updates: ${{ steps.matrix.outputs.updates }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Plattformen wählen
@@ -76,8 +79,10 @@ jobs:
           windows='{"platform":"windows","os":"windows-latest","args":"","rust_targets":""}'
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             echo "include=[$linux]" >> "$GITHUB_OUTPUT"
+            echo 'updates=["ubuntu-latest"]' >> "$GITHUB_OUTPUT"
           else
             echo "include=[$macos,$windows,$linux]" >> "$GITHUB_OUTPUT"
+            echo 'updates=["ubuntu-latest","windows-latest"]' >> "$GITHUB_OUTPUT"
           fi
       - name: App-Version lesen
         id: version
@@ -150,7 +155,7 @@ jobs:
         if: matrix.platform == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libdbus-1-dev libasound2-dev patchelf rpm
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libdbus-1-dev libasound2-dev patchelf rpm squashfs-tools
 
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
@@ -253,6 +258,10 @@ jobs:
           export TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
           npx tauri build $ARGS --config "$RUNNER_TEMP/tauri.release.json"
 
+      - name: Neustart nach dem Update für Linux
+        if: matrix.platform == 'linux'
+        run: scripts/appimage-start.sh target/release/bundle/appimage/*.AppImage
+
       - name: Update-Paket für macOS benennen
         if: matrix.platform == 'macos'
         env:
@@ -263,6 +272,9 @@ jobs:
           # Ohne Updater packt Tauri die App nicht. Ohne „._“-Dateien, an denen das Update scheitern würde.
           [ -f Devwerft.app.tar.gz ] || COPYFILE_DISABLE=1 tar czf Devwerft.app.tar.gz Devwerft.app
           mv Devwerft.app.tar.gz "Devwerft_${VERSION}_universal.app.tar.gz"
+      - name: Update für macOS über alten Daten ausprobieren
+        if: matrix.platform == 'macos'
+        run: scripts/macos-update-check.sh target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz
 
       # Vor dem Aufheben: Ein Paket, das sich nicht installieren lässt, kommt nicht ins Release (ADR-0106).
       - name: Pakete für Windows ausprobieren
@@ -364,6 +376,55 @@ jobs:
           overwrite: true
           retention-days: 7
 
+  # Die veröffentlichte Fassung holt sich diese Pakete über einen nachgestellten Update-Kanal,
+  # prüft sie mit ihrem eigenen Schlüssel und startet neu. Danach müssen alle Daten da sein (ADR-0105).
+  update:
+    needs: [prepare, sign]
+    if: needs.prepare.outputs.updater == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.prepare.outputs.updates) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Treiber für Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends webkitgtk-webdriver xvfb bubblewrap libfuse2t64
+      - name: Treiber für Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/edge-driver.ps1 "$env:RUNNER_TEMP/treiber"
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: "{devwerft-${{ runner.os == 'Linux' && 'linux' || 'windows' }},updates}"
+          path: gebaut
+      - name: Veröffentlichte Fassung aktualisieren
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir pakete
+          find gebaut -type f -exec mv {} pakete/ \;
+          DEVWERFT_PAKETE=pakete npm run e2e:update
+      - name: Bilder vom Fehler aufheben
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: update-${{ matrix.os }}
+          path: target/e2e
+          if-no-files-found: ignore
+          retention-days: 7
+
   # Eigener Job: Hier laufen Bauskripte fremder Pakete, deshalb ohne jedes Schreibrecht.
   bom:
     needs: prepare
@@ -435,16 +496,16 @@ jobs:
             assets=(assets.json)
           fi
           node scripts/release-proof.mjs gebaut "nachweise/$BOM" nachweise/SHA256SUMS "${assets[@]}"
-      # Nicht bei Pull Requests: Der Nachweis steht dauerhaft in einem öffentlichen Verzeichnis,
+      # Nur von main und Tags: Der Nachweis steht dauerhaft in einem öffentlichen Verzeichnis,
       # dorthin gehört kein Stand, den noch niemand übernommen hat.
       - name: Herkunft bestätigen
         id: attest
-        if: github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-checksums: nachweise/SHA256SUMS
       - name: Nachweis ablegen
-        if: github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
         env:
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
         run: cp "$BUNDLE" "nachweise/$PROVENANCE"
@@ -463,8 +524,9 @@ jobs:
 
   publish:
     # Erst wenn alle Plattformen und Nachweise fertig sind, sehen Nutzer das Update.
-    needs: [prepare, build, sign, proof]
-    if: needs.prepare.outputs.created == 'true'
+    needs: [prepare, build, sign, update, proof]
+    # Ohne Signaturschlüssel entfällt `update`, das hält das Release nicht auf.
+    if: ${{ !failure() && !cancelled() && needs.prepare.outputs.created == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

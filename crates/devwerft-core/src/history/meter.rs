@@ -10,8 +10,11 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use chrono::{DateTime, Datelike, Local};
 use serde::Serialize;
 
-use super::{BudgetLevel, BudgetStore, UsageEntry, UsageLedger, evaluate_budget};
+use super::{BudgetConfig, BudgetLevel, BudgetStore, UsageEntry, UsageLedger, evaluate_budget};
+use crate::damaged;
 use crate::harness::{HarnessKind, Tokens};
+use crate::models::ModelSettings;
+use crate::sandbox::SandboxStore;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -44,6 +47,11 @@ pub enum BudgetStop {
     /// Ohne lesbare Zahlen gibt es keine Bremse, also startet nichts.
     #[error("Das Budget lässt sich nicht prüfen: {0}")]
     Unreadable(String),
+    /// Eine Datei mit Schutzregeln war beschädigt und gilt als leer (ADR-0105).
+    #[error(
+        "Eine Datei mit Einstellungen war beschädigt. Kein Agent startet, bis du den Hinweis oben in DEVwerft am Rechner bestätigt hast."
+    )]
+    Damaged,
 }
 
 fn used_up(block: &BudgetBlock) -> String {
@@ -100,9 +108,26 @@ impl Books {
         self.running.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// Fehler, solange eine beschädigte Datei auf Bestätigung wartet, ohne die
+    /// Agenten keine Grenze, das falsche Modell oder keine Netzregeln hätten.
+    /// Liest die Dateien selbst: Vielleicht hat das noch niemand getan.
+    fn sound(&self) -> Result<(), BudgetStop> {
+        let dir = self.budget.parent().unwrap_or(Path::new("."));
+        damaged::read::<BudgetConfig>(&self.budget)
+            .map(drop)
+            .and_then(|()| damaged::read::<ModelSettings>(&dir.join("models.json")).map(drop))
+            .and_then(|()| SandboxStore::inspect(&dir.join("sandbox.json")))
+            .map_err(|e| BudgetStop::Unreadable(e.to_string()))?;
+        if damaged::halts(dir) {
+            return Err(BudgetStop::Damaged);
+        }
+        Ok(())
+    }
+
     /// Fehler, wenn eine Grenze für diesen Monat erreicht ist: insgesamt oder
     /// für `project`.
     pub fn check(&self, project: &Path) -> Result<(), BudgetStop> {
+        self.sound()?;
         let unreadable = |e: super::HistoryError| BudgetStop::Unreadable(e.to_string());
         let config = BudgetStore::new(&self.budget).load().map_err(unreadable)?;
         let own = project.to_string_lossy();
@@ -205,7 +230,8 @@ impl Meter {
     /// Vor jedem Start des Agenten zu fragen.
     pub fn allow(&self) -> Result<(), BudgetStop> {
         match self.rule {
-            BudgetRule::Approved => Ok(()),
+            // Zugestimmt hat der Mensch nur zum Budget.
+            BudgetRule::Approved => self.books.sound(),
             BudgetRule::Strict => self.books.check(&self.project),
         }
     }

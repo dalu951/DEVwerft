@@ -60,12 +60,7 @@ impl PlannedStore {
     }
 
     fn load(&self) -> Result<Vec<Planned>, HistoryError> {
-        let text = match std::fs::read_to_string(&self.file) {
-            Ok(text) => text,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(err) => return Err(HistoryError::Storage(err.to_string())),
-        };
-        serde_json::from_str(&text).map_err(|e| HistoryError::Storage(e.to_string()))
+        crate::damaged::read(&self.file).map_err(|e| HistoryError::Storage(e.to_string()))
     }
 
     fn change<T>(&self, work: impl FnOnce(&mut Vec<Planned>) -> T) -> Result<T, HistoryError> {

@@ -351,15 +351,9 @@ impl Archive {
         Ok(removed)
     }
 
-    /// Die Regel. Eine beschädigte Datei ist ein Fehler, keine leere Regel.
+    /// Die Regel. Ohne lesbare Datei räumt nichts von selbst auf.
     pub fn rule(&self) -> Result<TidyRule, HistoryError> {
-        match fs::read_to_string(&self.rule) {
-            Ok(text) => {
-                serde_json::from_str(&text).map_err(|e| HistoryError::Storage(e.to_string()))
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(TidyRule::default()),
-            Err(e) => Err(HistoryError::Storage(e.to_string())),
-        }
+        crate::damaged::read(&self.rule).map_err(|e| HistoryError::Storage(e.to_string()))
     }
 
     pub fn set_rule(&self, after_days: Option<u32>) -> Result<(), HistoryError> {

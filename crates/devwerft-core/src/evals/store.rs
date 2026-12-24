@@ -38,7 +38,7 @@ impl EvalStore {
         fs::create_dir_all(&self.dir).map_err(storage)?;
         let text =
             serde_json::to_string_pretty(report).map_err(|e| EvalError::Storage(e.to_string()))?;
-        fs::write(path, text).map_err(storage)
+        crate::storage::write_atomic(&path, text.as_bytes()).map_err(storage)
     }
 
     pub fn load(&self, id: &str) -> Result<EvalReport, EvalError> {

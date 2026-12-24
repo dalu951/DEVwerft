@@ -48,14 +48,10 @@ impl TalkStore {
         Self { path }
     }
 
-    /// Eine unlesbare Datei ist ein Fehler: Darin kann stehen, was schon
-    /// gesendet wurde.
+    /// Nach einer beschädigten Datei gelten beantwortete Gespräche wieder als
+    /// offen. Gesendet wird trotzdem nur, was der Mensch freigibt.
     fn load(&self) -> Result<Data, String> {
-        match std::fs::read_to_string(&self.path) {
-            Ok(text) => serde_json::from_str(&text).map_err(|e| e.to_string()),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Data::default()),
-            Err(err) => Err(err.to_string()),
-        }
+        crate::damaged::read(&self.path).map_err(|e| e.to_string())
     }
 
     fn update<T>(&self, change: impl FnOnce(&mut Data) -> T) -> Result<T, String> {

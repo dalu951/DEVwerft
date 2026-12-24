@@ -151,11 +151,13 @@ fn projektart_aus_marker() {
 }
 
 #[test]
-fn beschaedigte_datei_meldet_fehler() {
+fn beschaedigte_datei_sperrt_die_projektliste_nicht() {
     let (dir, reg) = setup();
     std::fs::create_dir_all(dir.path().join("config")).unwrap();
     std::fs::write(dir.path().join("config/projects.json"), "{kaputt").unwrap();
-    assert!(matches!(reg.view(), Err(RegistryError::Storage(_))));
+    assert!(reg.view().unwrap().projects.is_empty());
+    let kept = devwerft_core::damaged::list(&[dir.path().join("config")]);
+    assert_eq!(std::fs::read_to_string(&kept[0].copy).unwrap(), "{kaputt");
 }
 
 #[test]

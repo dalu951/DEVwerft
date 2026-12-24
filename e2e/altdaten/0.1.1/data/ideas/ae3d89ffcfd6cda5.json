@@ -1,0 +1,54 @@
+{
+  "ideas": [
+    {
+      "id": "I-001",
+      "kind": "improvement",
+      "title": "Zähler zurücksetzen",
+      "detail": "Ein Schritt.",
+      "why": "Es hilft.",
+      "effort": "small",
+      "phase": null,
+      "acceptance": [
+        "geht"
+      ],
+      "status": "dismissed",
+      "trigger": "manual",
+      "created": 1798132840,
+      "decided": 1798132840
+    },
+    {
+      "id": "I-002",
+      "kind": "quality",
+      "title": "Mehr Tests schreiben",
+      "detail": "Ein Schritt.",
+      "why": "Es hilft.",
+      "effort": "small",
+      "phase": null,
+      "acceptance": [
+        "geht"
+      ],
+      "status": "new",
+      "trigger": "manual",
+      "created": 1798132840
+    },
+    {
+      "id": "I-003",
+      "kind": "next_step",
+      "title": "Anleitung ergänzen",
+      "detail": "Ein Schritt.",
+      "why": "Es hilft.",
+      "effort": "small",
+      "phase": null,
+      "acceptance": [
+        "geht"
+      ],
+      "status": "new",
+      "trigger": "manual",
+      "created": 1798132840
+    }
+  ],
+  "last_run": 1798132840,
+  "last_trigger": "manual",
+  "last_error": null,
+  "branch_signature": "main:84123090ea1719e375d1ffe2eaa2eefd9f5729b7:"
+}

@@ -1,0 +1,16 @@
+{
+  "settings": {
+    "enabled": true,
+    "interval_hours": 12,
+    "notify": false,
+    "excluded": [
+      "/tmp/devwerft-altdaten-0.1.1/Projekte/Notizen"
+    ]
+  },
+  "feed": {
+    "ecosystems": {},
+    "recent": [],
+    "updated": 0
+  },
+  "projects": {}
+}

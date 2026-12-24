@@ -153,8 +153,7 @@ impl CiWatch {
             .get_or_insert_with(|| {
                 config_file(app, "ci-waechter.json")
                     .ok()
-                    .and_then(|f| std::fs::read_to_string(f).ok())
-                    .and_then(|t| serde_json::from_str(&t).ok())
+                    .and_then(|f| devwerft_core::damaged::read(&f).ok())
                     .unwrap_or_default()
             })
             .clone()
@@ -671,11 +670,8 @@ pub fn ci_watch_settings_save(
     let mut settings = settings;
     settings.interval_secs = settings.interval_secs.max(MIN_INTERVAL);
     let file = config_file(&app, "ci-waechter.json")?;
-    if let Some(dir) = file.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
     let text = serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())?;
-    std::fs::write(&file, text).map_err(|e| e.to_string())?;
+    devwerft_core::storage::write_atomic(&file, text.as_bytes()).map_err(|e| e.to_string())?;
     *watch.settings.lock().map_err(|e| e.to_string())? = Some(settings.clone());
     watch.wake_up();
     Ok(settings)

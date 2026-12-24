@@ -37,6 +37,9 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Behoben
 
+- **Eine beschädigte Datei sperrt nichts mehr:** Wird nach einem Stromausfall oder bei voller Festplatte eine Datei von DEVwerft unlesbar, fängt nur dieser Bereich neu an. Der alte Inhalt liegt beiseite, und oben im Fenster steht, was betroffen ist. Standen dort dein Budget, deine Modelle oder der Schutz, startet kein Agent, bis du es bestätigst.
+- **AppImage unter Linux:** Agenten, Terminal und Tests bekommen jetzt deine Umgebung statt der des AppImage. Bisher startete Python darin nicht, und auf Ubuntu 26.04 auch kein Agent aus npm. Nach einem Update startet DEVwerft dort wieder von selbst.
+- **Updates ohne Datenverlust:** Jede neue Fassung öffnet vor dem Erscheinen die Daten älterer Fassungen, und die alte App muss sich selbst aktualisieren können.
 - **Abgelehnt ist abgelehnt, auch unter Windows:** Lehntest du unter „Prüfen“ eine Änderung ab, blieb die Datei unter Windows oft als leerer Eintrag in der Liste und auch unter „Git“ als geändert stehen, weil Git andere Zeilenenden schreibt. Jetzt verschwindet sie.
 - **Gleich lostippen, auch unter Windows:** Öffnest du unter „Prüfen“ einen Kommentar, benennst ein Projekt um oder suchst im Verlauf, steht der Cursor jetzt sofort im Feld. Bisher blieb er unter Windows auf dem Knopf.
 - **Keine halb gelösten Konflikte im Projekt:** Hält ein Agent einen Konflikt für gelöst, obwohl noch Konfliktzeichen in den Dateien stehen, übernimmt DEVwerft nichts. Du siehst die Stellen und lässt den Agenten aufräumen oder sagst, dass es so gewollt ist. Das gilt auch unter „Git“ und bei allem, was Agenten ohne dich erledigen.

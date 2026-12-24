@@ -4,7 +4,6 @@
 //! entsteht.
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -76,24 +75,26 @@ fn key(project: &str, branch: &str) -> String {
 }
 
 impl FixLedger {
-    /// Lädt die Liste; eine fehlende oder kaputte Datei ergibt eine leere.
+    /// Lädt die Liste. Lässt sich die Datei gar nicht lesen, bleibt sie, wie
+    /// sie ist, und gezählt wird nur bis zum Neustart.
     pub fn load(file: &Path) -> Self {
-        let mut ledger: FixLedger = fs::read_to_string(file)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default();
-        ledger.file = Some(file.to_path_buf());
-        ledger
+        match crate::damaged::read::<Self>(file) {
+            Ok(ledger) => Self {
+                file: Some(file.to_path_buf()),
+                ..ledger
+            },
+            Err(err) => {
+                crate::diagnostics::fault("Reparaturversuche nicht lesbar", err);
+                Self::default()
+            }
+        }
     }
 
     fn save(&self) {
-        if let Some(file) = &self.file {
-            if let Some(dir) = file.parent() {
-                let _ = fs::create_dir_all(dir);
-            }
-            if let Ok(text) = serde_json::to_string_pretty(self) {
-                let _ = fs::write(file, text);
-            }
+        if let Some(file) = &self.file
+            && let Ok(text) = serde_json::to_string_pretty(self)
+        {
+            let _ = crate::storage::write_atomic(file, text.as_bytes());
         }
     }
 

@@ -64,6 +64,8 @@ test("die Seite zählt", () => {
     return "Ein Test für den Zähler.";
   }
   if (prompt.includes("IMPLEMENT step")) {
+    // So lange arbeitet der Agent, damit die App mitten im Bauen enden kann (ADR-0105).
+    while (existsSync(`${process.env.HOME}/.claude/halt`)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
     write("index.html", PAGE);
     write(
       "zaehler.js",
@@ -101,6 +103,10 @@ function answer(prompt) {
     return json({
       routes: [{ feature: 1, steps: [{ do: "click", on: "Eins mehr" }, { do: "expect", text: "Stand: 1" }] }],
     });
+  }
+  if (prompt.includes('{"ideas": [')) {
+    const idea = (title, kind) => ({ kind, title, detail: "Ein Schritt.", why: "Es hilft.", effort: "small", acceptance: ["geht"] });
+    return json({ ideas: [idea("Zähler zurücksetzen", "improvement"), idea("Mehr Tests schreiben", "quality"), idea("Anleitung ergänzen", "next_step")] });
   }
   if (prompt.includes("final reviewer")) return json({ title: "Prüfung", summary: "Alles gut.", subtasks: [] });
   return null;

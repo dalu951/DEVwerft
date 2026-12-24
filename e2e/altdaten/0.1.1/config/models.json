@@ -1,0 +1,45 @@
+{
+  "profiles": [
+    {
+      "id": "werkstatt-7f3fd5",
+      "name": "Werkstatt",
+      "api": "openai",
+      "base_url": "http://127.0.0.1:39455/v1",
+      "model": "werft-klein",
+      "subscription": false,
+      "check": {
+        "checked_at": "2026-12-24T17:20:38.398421898+00:00",
+        "server": "lm-studio",
+        "steps": [
+          {
+            "kind": "streaming",
+            "grade": "bad",
+            "finding": "not-streamed"
+          },
+          {
+            "kind": "tools",
+            "grade": "bad",
+            "finding": "tool-ignored"
+          },
+          {
+            "kind": "context",
+            "grade": "bad",
+            "finding": "context-unknown"
+          },
+          {
+            "kind": "speed",
+            "grade": "good",
+            "finding": "fine"
+          }
+        ],
+        "context": 0,
+        "declared": null,
+        "first_ms": 4,
+        "speed": 412
+      }
+    }
+  ],
+  "use_for": {
+    "opencode": "werkstatt-7f3fd5"
+  }
+}

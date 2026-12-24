@@ -46,13 +46,7 @@ impl WatchStore {
     }
 
     pub fn load(&self) -> Result<WatchState, WatchStoreError> {
-        match std::fs::read_to_string(&self.path) {
-            Ok(text) => {
-                serde_json::from_str(&text).map_err(|e| WatchStoreError::Format(e.to_string()))
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(WatchState::default()),
-            Err(e) => Err(WatchStoreError::Io(e.to_string())),
-        }
+        crate::damaged::read(&self.path).map_err(|e| WatchStoreError::Io(e.to_string()))
     }
 
     /// Schreibt atomar über eine eindeutige Zwischendatei.
@@ -122,14 +116,15 @@ mod tests {
     }
 
     #[test]
-    fn beschaedigte_datei_wird_gemeldet() {
+    fn beschaedigte_datei_sperrt_die_wache_nicht() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("security-watch.json");
         std::fs::write(&path, "{kaputt").unwrap();
-        assert!(matches!(
-            WatchStore::new(&path).load(),
-            Err(WatchStoreError::Format(_))
-        ));
+        assert_eq!(
+            WatchStore::new(&path).load().unwrap(),
+            WatchState::default()
+        );
+        assert_eq!(crate::damaged::list(&[dir.path().into()]).len(), 1);
     }
 
     #[test]
