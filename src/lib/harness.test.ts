@@ -6,6 +6,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 import { i18n } from "#lib/i18n/index.svelte";
 import {
   approvalTitle,
+  askHint,
   autonomyHint,
   commandAccess,
   commandNote,
@@ -28,6 +29,7 @@ const base: HarnessInfo = {
   model_apis: ["anthropic"],
   setup_scope: "home",
   live_questions: true,
+  asks_questions: true,
   steerable: true,
 };
 
@@ -42,6 +44,11 @@ describe("harness helpers", () => {
     expect(autonomyHint(base)).toBeNull();
     expect(autonomyHint(undefined)).toBeNull();
     expect(autonomyHint({ ...base, autonomy: ["careful", "autonomous"] })).toContain("Claude Code");
+  });
+
+  it("sagt, wenn ein Agent nur um Freigaben bittet", () => {
+    expect(askHint(base)).not.toContain("Claude Code");
+    expect(askHint({ ...base, label: "Gemini CLI", asks_questions: false })).toMatch(/Gemini CLI .*keine Fragen/);
   });
 
   it("sagt vor dem Start, wenn Befehle gesperrt bleiben", async () => {

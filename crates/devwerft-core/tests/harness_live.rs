@@ -53,12 +53,20 @@ fn ohne_rueckfragen_bleibt_alles_wie_bisher() {
 }
 
 #[test]
-fn andere_agenten_ignorieren_rueckfragen() {
-    for kind in [HarnessKind::Codex, HarnessKind::Qwen, HarnessKind::Gemini] {
-        assert!(!kind.live_questions());
-        let cmd = build_command(&request(kind, true)).unwrap();
-        assert!(cmd.stdin.is_none() && cmd.acp.is_none(), "{kind:?}");
-        assert!(!cmd.args.join(" ").contains("permission-prompt-tool"));
+fn jeder_agent_kann_nachfragen_und_kennt_den_weg_ohne() {
+    for kind in HarnessKind::ALL {
+        assert!(kind.live_questions());
+        let asking = build_command(&request(kind, true)).unwrap();
+        let talks = asking.stdin.is_some() || asking.acp.is_some() || asking.codex.is_some();
+        assert!(talks, "{kind:?}");
+        let quiet = build_command(&request(kind, false)).unwrap();
+        assert!(quiet.stdin.is_none() && quiet.codex.is_none() && quiet.fallback.is_none());
+        match kind {
+            // Claude Code spricht immer dasselbe Protokoll. Kimi Code erlaubt
+            // ohne ACP alles, das wäre mehr als „Vorsichtig“.
+            HarnessKind::Claude | HarnessKind::Kimi => assert!(asking.fallback.is_none()),
+            _ => assert_eq!(*asking.fallback.unwrap(), quiet, "{kind:?}"),
+        }
     }
 }
 

@@ -5,11 +5,11 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use devwerft_core::care::{
     CiFile, CiSystem, ForgeFlavor, GitAuth, Outdated, Project, ReleaseError, ReleaseOutcome,
-    ReleasePlan, SecretFinding, SystemDirRunner, SystemGit, TriageItem, Unchecked, UpdateOutcome,
-    Vulnerability, account_for_remote, check_outdated, create_release, dependency_ci,
-    detect_projects, find_secrets, find_vulnerabilities, is_pinned, latest_release_tag,
-    parse_remote, plan_release, push_release, release_notes, scan_packages, security_ci, triage,
-    update_all,
+    ReleasePlan, SecretFinding, SystemDirRunner, SystemGit, TriageItem, Unchecked, UpdateKind,
+    UpdateOutcome, Vulnerability, account_for_remote, can_raise, check_outdated, create_release,
+    dependency_ci, detect_projects, find_secrets, find_vulnerabilities, is_pinned,
+    latest_release_tag, manifests_naming, parse_remote, plan_release, push_release, release_notes,
+    scan_packages, security_ci, triage, update_all,
 };
 use devwerft_core::forge::{
     Account, AccountStore, Forge, ForgeError, LIST_LIMIT, NewRelease, PoliteClient, UreqClient,
@@ -88,6 +88,8 @@ pub struct ProjectReport {
     /// Schreibt das Projekt seine Versionen fest?
     pub pinned: bool,
     pub outdated: Vec<Outdated>,
+    /// Pakete, deren neue Hauptversion sich geführt umstellen lässt (ADR-0091).
+    pub jumps: Vec<String>,
     pub error: Option<String>,
 }
 
@@ -105,7 +107,14 @@ pub async fn care_deps_check(app: AppHandle, repo: String) -> Result<Vec<Project
                         Ok(list) => (list, None),
                         Err(err) => (Vec::new(), Some(err.to_string())),
                     };
+                let jumps = outdated
+                    .iter()
+                    .filter(|o| o.kind == UpdateKind::Major && can_raise(project.ecosystem))
+                    .filter(|o| !manifests_naming(&root, &project, &o.name).is_empty())
+                    .map(|o| o.name.clone())
+                    .collect();
                 ProjectReport {
+                    jumps,
                     pinned: is_pinned(&root, &project),
                     project,
                     outdated,

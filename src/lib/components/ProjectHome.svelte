@@ -177,7 +177,7 @@
   const severityLabel = (s: string) =>
     t(s === "critical" ? "home.care.critical" : s === "warning" ? "home.care.warning" : "home.care.info");
   const healthLabel = (h: StageForecast["health"]) => t(`home.health.${h}`);
-  const agentKind = (kind: string) => t(kind === "flow" ? "home.agents.feature" : kind === "ideas" ? "home.agents.ideas" : kind === "roadmap" ? "home.agents.roadmap" : kind === "ci-fix" ? "home.agents.ciFix" : kind === "review" ? "home.agents.review" : kind === "talks" ? "home.agents.talks" : kind === "journey" ? "nav.product" : kind === "automation" ? "nav.automations" : "home.agents.session");
+  const agentKind = (kind: string) => t(kind === "flow" ? "home.agents.feature" : kind === "ideas" ? "home.agents.ideas" : kind === "roadmap" ? "home.agents.roadmap" : kind === "ci-fix" ? "home.agents.ciFix" : kind === "review" ? "home.agents.review" : kind === "talks" ? "home.agents.talks" : kind === "journey" ? "nav.product" : kind === "automation" ? "nav.automations" : kind === "upgrade" ? "upgrade.agentKind" : "home.agents.session");
 </script>
 
 <header class="head">

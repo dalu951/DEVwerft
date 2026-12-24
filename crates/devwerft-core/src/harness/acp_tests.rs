@@ -807,20 +807,276 @@ fn versteht_einfache_formulare() {
 }
 
 #[test]
-fn auswahl_darf_kommas_enthalten() {
-    let (one, two, three) = (json!(1), json!(2), json!(3));
-    let known = [("Ja", &one), ("Ja, sofort", &two), ("Nein", &three)];
-    let (values, own) = split("Ja, sofort, Nein, vielleicht, später", &known);
-    assert_eq!(values, [&two, &three]);
-    assert_eq!(own, "vielleicht, später");
-    assert_eq!(split("Jahr", &known), (vec![], "Jahr".to_string()));
-}
-
-#[test]
 fn dateien_werden_als_adresse_genannt() {
     assert_eq!(file_uri("/a b/ü#1.png"), "file:///a%20b/%C3%BC%231.png");
     assert_eq!(file_uri(r"C:\Bilder\a.png"), "file:///C:/Bilder/a.png");
     let block = file_block(std::path::Path::new("/a/b.png"));
     assert_eq!(block["type"], "resource_link");
     assert_eq!(block["name"], "b.png");
+}
+
+// ---------- Qwen Code (0.26.0 und 0.31.0) ----------
+
+fn qwen() -> AcpOrder {
+    AcpOrder {
+        mode: Some("auto-edit"),
+        ..order(HarnessKind::Qwen)
+    }
+}
+
+const QWEN_ASKING: &str = r#"{
+    "toolCallId": "call_0", "status": "pending", "title": "Ask user 1 question", "kind": "think",
+    "rawInput": { "questions": [
+        { "question": "Welche Farbe?", "header": "Farbe", "multiSelect": false,
+          "options": [{ "label": "Rot", "description": "warm" }, { "label": "Blau", "description": "kalt" }] },
+        { "question": "Welche Tests?", "header": "Tests", "multiSelect": true,
+          "options": [{ "label": "Unit", "description": "" }] }
+    ] },
+    "_meta": { "toolName": "ask_user_question" }
+}"#;
+
+#[test]
+fn qwen_fragt_in_einer_freigabe_und_nimmt_eigene_antworten() {
+    let mut acp = Acp::new(qwen());
+    let hello = only(&mut acp);
+    let capabilities = &hello["params"]["clientCapabilities"];
+    // Im Formular verwirft Qwen Code eigene Antworten.
+    assert!(capabilities.get("elicitation").is_none());
+    assert_eq!(capabilities["_meta"]["qwen.structuredQuestions"], true);
+
+    let (mut acp, _) = begin(qwen());
+    let events = permit(&mut acp, 7, serde_json::from_str(QWEN_ASKING).unwrap());
+    let [SessionEvent::Question { questions, .. }] = &events[..] else {
+        panic!("{events:?}");
+    };
+    assert_eq!(questions[0].header, "Farbe");
+    assert_eq!(questions[0].options[1].label, "Blau");
+    assert!(questions[1].multi_select);
+    let open = acp.take_requests().remove(0);
+    acp.answer(
+        &open,
+        &choose(&[("Welche Farbe?", "Lila"), ("Welche Tests?", "Unit, E2E")]),
+    )
+    .unwrap();
+    let answer = only(&mut acp);
+    assert_eq!(
+        answer["result"],
+        json!({
+            "outcome": { "outcome": "selected", "optionId": "once" },
+            "answers": { "0": "Lila", "1": "Unit, E2E" },
+        })
+    );
+}
+
+#[test]
+fn eine_uebergangene_frage_haelt_qwen_nicht_an() {
+    let (mut acp, _) = begin(qwen());
+    permit(&mut acp, 7, serde_json::from_str(QWEN_ASKING).unwrap());
+    let open = acp.take_requests().remove(0);
+    acp.answer(&open, &Answer::Deny { message: None }).unwrap();
+    let answer = only(&mut acp);
+    assert_eq!(answer["result"]["outcome"]["outcome"], "selected");
+    assert!(
+        answer["result"]["answers"]["1"]
+            .as_str()
+            .unwrap()
+            .contains("best judgment")
+    );
+}
+
+#[test]
+fn unverstaendliche_fragen_von_qwen_gelten_nie_als_freigabe() {
+    let (mut acp, _) = begin(qwen());
+    let call = json!({ "toolCallId": "call_0", "kind": "think", "_meta": { "toolName": "ask_user_question" } });
+    assert!(permit(&mut acp, 7, call).is_empty());
+    assert_eq!(only(&mut acp)["result"]["outcome"]["optionId"], "no");
+}
+
+#[test]
+fn qwen_macht_nach_einer_ablehnung_weiter() {
+    let refused = |acp: &mut Acp| {
+        permit(
+            acp,
+            1,
+            json!({ "toolCallId": "call_2", "title": "npm test (d)", "kind": "execute",
+                "rawInput": { "command": "npm test" }, "_meta": { "toolName": "run_shell_command" } }),
+        );
+        let open = acp.take_requests().remove(0);
+        acp.answer(&open, &Answer::Deny { message: None }).unwrap();
+        only(acp);
+        update(
+            acp,
+            json!({ "sessionUpdate": "tool_call_update", "toolCallId": "call_2", "status": "failed",
+                "_meta": { "toolName": "run_shell_command" } }),
+        );
+    };
+    let (mut acp, prompt) = begin(qwen());
+    refused(&mut acp);
+    // Qwen Code endet jetzt ohne ein Wort.
+    assert!(end(&mut acp, &prompt, "end_turn").is_empty());
+    let nudge = only(&mut acp);
+    assert_eq!(nudge["method"], "session/prompt");
+    assert!(
+        nudge["params"]["prompt"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("denied")
+    );
+
+    // Hat es danach selbst weitergearbeitet, ist es wirklich fertig.
+    refused(&mut acp);
+    say(&mut acp, "m9", "Dann eben ohne Tests.");
+    let events = end(&mut acp, &nudge, "end_turn");
+    assert_eq!(finished(&events), (true, "Dann eben ohne Tests."));
+}
+
+#[test]
+fn qwen_nennt_werkzeuge_und_verbrauch_nebenbei() {
+    let (mut acp, prompt) = begin(qwen());
+    let usage = json!({ "sessionUpdate": "agent_message_chunk", "content": { "type": "text", "text": "" },
+        "_meta": { "usage": { "inputTokens": 1000, "outputTokens": 50, "thoughtTokens": 0, "cachedReadTokens": 0 } } });
+    assert!(update(&mut acp, usage.clone()).is_empty());
+    let events = update(
+        &mut acp,
+        json!({ "sessionUpdate": "tool_call_update", "toolCallId": "call_1", "status": "in_progress",
+            "title": "Shell: ls (d)", "kind": "execute", "rawInput": { "command": "ls" },
+            "_meta": { "toolName": "run_shell_command" } }),
+    );
+    assert_eq!(
+        events,
+        [SessionEvent::Tool {
+            name: "run_shell_command".into(),
+            detail: "ls".into()
+        }]
+    );
+    update(&mut acp, usage);
+    say(&mut acp, "m", "Fertig");
+    let events = end(&mut acp, &prompt, "end_turn");
+    let Some(SessionEvent::Finished { tokens, .. }) = events.last() else {
+        panic!("{events:?}");
+    };
+    assert_eq!(
+        *tokens,
+        Some(Tokens {
+            input: 2000,
+            output: 100
+        })
+    );
+}
+
+// ---------- Gemini CLI (0.65.0 und 0.74.1) ----------
+
+fn gemini() -> AcpOrder {
+    AcpOrder {
+        mode: Some("autoEdit"),
+        ..order(HarnessKind::Gemini)
+    }
+}
+
+#[test]
+fn gemini_laedt_ein_gespraech_ohne_es_zu_wiederholen() {
+    let mut acp = Acp::new(AcpOrder {
+        resume: Some("alt-1".into()),
+        ..gemini()
+    });
+    let request = only(&mut acp);
+    respond(
+        &mut acp,
+        &request,
+        json!({ "protocolVersion": 1, "agentCapabilities": { "loadSession": true } }),
+    );
+    let request = only(&mut acp);
+    assert_eq!(request["method"], "session/load");
+    assert_eq!(request["params"]["sessionId"], "alt-1");
+    respond(&mut acp, &request, json!({}));
+    // Version 0.65 wiederholt das Gespräch erst nach ihrer Antwort.
+    assert!(say(&mut acp, "", "Antwort von gestern").is_empty());
+    let mode = only(&mut acp);
+    respond(&mut acp, &mode, json!({}));
+    let prompt = only(&mut acp);
+    say(&mut acp, "", "Neu");
+    let events = end(&mut acp, &prompt, "end_turn");
+    assert_eq!(finished(&events), (true, "Neu"));
+}
+
+#[test]
+fn gemini_nennt_befehl_und_datei_nur_im_titel() {
+    let (mut acp, _) = begin(gemini());
+    let command = "sh -c \"npm test\"";
+    let call = json!({
+        "toolCallId": "run_shell_command__run_shell_command_1798083924566_0",
+        "status": "pending", "title": command, "locations": [], "kind": "execute",
+        "content": text("[current working directory /arbeit/proj] (d)"),
+    });
+    let mut announced = call.clone();
+    announced["sessionUpdate"] = json!("tool_call");
+    assert!(update(&mut acp, announced).is_empty());
+    let events = permit(&mut acp, 0, call);
+    let [SessionEvent::Approval { tool, detail, .. }] = &events[..] else {
+        panic!("{events:?}");
+    };
+    assert_eq!((tool.as_str(), detail.as_str()), ("Bash", command));
+
+    let events = update(
+        &mut acp,
+        json!({ "sessionUpdate": "tool_call", "toolCallId": "write_file__write_file_17_0", "status": "in_progress",
+            "title": "Writing to w.txt", "locations": [{ "path": "/arbeit/proj/w.txt" }], "kind": "edit" }),
+    );
+    assert_eq!(
+        events,
+        [SessionEvent::Tool {
+            name: "write_file".into(),
+            detail: "/arbeit/proj/w.txt".into()
+        }]
+    );
+    let events = permit(
+        &mut acp,
+        1,
+        json!({ "toolCallId": "web_fetch__web_fetch_17_0", "status": "pending",
+            "title": "Processing URLs from prompt", "locations": [], "kind": "fetch" }),
+    );
+    let [SessionEvent::Approval { tool, detail, .. }] = &events[..] else {
+        panic!("{events:?}");
+    };
+    assert_eq!(
+        (tool.as_str(), detail.as_str()),
+        ("WebFetch", "Processing URLs from prompt")
+    );
+}
+
+#[test]
+fn geminis_meldungen_ueber_sich_selbst_sind_keine_antworten() {
+    let (mut acp, prompt) = begin(gemini());
+    assert!(say(&mut acp, "", "[MODE_UPDATE] default").is_empty());
+    let thought = |text: &str| json!({ "sessionUpdate": "agent_thought_chunk", "content": { "type": "text", "text": text } });
+    let retry = r#"{"error":{"message":"{\"error\":{\"message\":\"Too many requests\",\"code\":429}}","code":429}}. Retrying in 6s..."#;
+    let events = update(&mut acp, thought(&format!("[Retry 1/10] {retry}")));
+    assert_eq!(
+        events,
+        [SessionEvent::Notice {
+            message: "Too many requests".into()
+        }]
+    );
+    assert!(update(&mut acp, thought(&format!("[Retry 2/10] {retry}"))).is_empty());
+    assert!(update(&mut acp, thought("Ich denke nach")).is_empty());
+    let events = acp.line(&json!({ "jsonrpc": "2.0", "id": prompt["id"], "error": {
+        "code": 401, "message": r#"{"error":{"message":"{\"error\":{\"message\":\"API key not valid\"}}","code":401}}"#
+    } }));
+    assert_eq!(finished(&events), (false, "API key not valid"));
+}
+
+#[test]
+fn sagt_wie_weit_das_gespraech_kam() {
+    let mut acp = Acp::new(gemini());
+    assert_eq!(acp.reach(), Reach::Silent);
+    let hello = only(&mut acp);
+    respond(&mut acp, &hello, json!({ "protocolVersion": 1 }));
+    assert_eq!(acp.reach(), Reach::Greeted);
+    let session = only(&mut acp);
+    let events = acp.line(&json!({ "id": session["id"], "error": { "code": -32000, "message": "Gemini API key is missing" } }));
+    assert_eq!(acp.reach(), Reach::LockedOut);
+    assert!(finished(&events).1.contains("nicht angemeldet"));
+
+    let (acp, _) = begin(gemini());
+    assert_eq!(acp.reach(), Reach::Working);
 }

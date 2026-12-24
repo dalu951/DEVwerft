@@ -11,6 +11,18 @@ Software altert, auch wenn niemand sie anfasst. Unter **Repo-Pflege** hält DEVw
 - **Reviews:** Ein Agent prüft eingehende Pull Requests. Du entscheidest, was als Kommentar abgeschickt wird. Versteckter Text geht nicht an den Agenten, sondern wird dir angezeigt. Einen solchen Pull Request gibt DEVwerft nicht von sich aus frei. Große Pull Requests prüft der Agent in Teilen, siehe unten.
 - **Releases:** Bereitet eine neue Version vor, samt Liste der Änderungen. „Veröffentlichen“ überträgt sie zu deinem Git-Dienst.
 
+## Große Versionssprünge
+
+Eine neue Hauptversion passt oft nicht mehr zu deinem Code. „Sicher aktualisieren“ lässt sie deshalb aus. Unter „Abhängigkeiten“ steht daneben „Umstellen …“. Das geht mit Rust, JavaScript und Python.
+
+1. Du wählst den Agenten und klickst auf „Umstellung starten“.
+2. DEVwerft legt eine eigene Kopie auf dem neuesten Stand an und prüft, ob vorher alles läuft. Fehlen Prüfungen oder sind sie rot, endet es hier, ohne dass der Agent etwas kostet.
+3. Der Agent liest die Umstiegsanleitung und die Stellen, an denen dein Projekt das Paket nutzt, und plant kleine Schritte.
+4. DEVwerft hebt die Version an, der Agent ändert den Code. Danach laufen alle Prüfungen.
+5. Zum Schluss wird nach Resten der alten Version gesucht.
+
+Klappt alles, klickst du auf „Pull Request vorschlagen“. Klappt es nicht, steht da, woran es lag. Dein Projekt bleibt in beiden Fällen, wie es war. Prüfungen sehen nicht alles, zum Beispiel nicht das Aussehen. Probiere das Ergebnis deshalb aus, bevor du es übernimmst.
+
 ## Große Pull Requests
 
 Passt ein Pull Request nicht in einen Durchgang, prüft dein Agent ihn in Teilen und führt die Ergebnisse zusammen. Vorher zeigt DEVwerft, wie viele Läufe es höchstens werden und was sie ungefähr kosten. Los geht es erst mit „Prüfung starten“, und mit „Anhalten“ hörst du jederzeit auf.
