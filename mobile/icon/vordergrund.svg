@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+<defs><clipPath id="dw-keel"><rect x="300" y="292" width="200" height="80"/></clipPath></defs>
+<!-- Kleiner, damit runde und eckige Masken von Android nichts abschneiden. -->
+<g transform="translate(163.84 163.84) scale(0.68) translate(102.39999999999998 102.39999999999998) scale(4.096) translate(-302 -146)">
+<rect fill="#F2EFE6" x="302" y="300" width="34" height="16"/>
+<rect fill="#F2EFE6" x="468" y="300" width="34" height="16"/>
+<polygon fill="#F2EFE6" points="328,170 366,170 402,256 438,170 476,170 402,340"/>
+<polygon fill="#E4472B" clip-path="url(#dw-keel)" points="328,170 366,170 402,256 438,170 476,170 402,340"/>
+<path fill="none" stroke="#1F9E9A" stroke-width="4" stroke-linecap="round" d="M346 334q8-7 16 0t16 0M426 334q8-7 16 0t16 0"/>
+</g>
+</svg>

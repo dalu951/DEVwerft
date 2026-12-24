@@ -66,6 +66,8 @@ jobs:
       - name: iOS-Projekt erzeugen
         working-directory: mobile
         run: npx tauri ios init --ci
+      - name: Symbol und Datenschutzangaben ergänzen
+        run: scripts/ios-prepare.sh
 
       - name: IPA bauen und signieren
         working-directory: mobile

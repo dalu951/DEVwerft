@@ -124,7 +124,34 @@ braucht die Rolle „App Manager“) und zusätzlich:
 | --- | --- |
 | `APPLE_DEVELOPMENT_TEAM` | Team ID (developer.apple.com → Membership) |
 
-Vorher in App Store Connect eine App mit der Bundle ID `dev.devwerft.begleiter` anlegen.
+Vorher in App Store Connect eine App mit der Bundle ID `dev.devwerft.begleiter` anlegen. Nach dem Hochladen fragt Apple nach
+der Verschlüsselung. Die Antworten auf alle Fragen der Stores stehen in [begleiter/store.md](begleiter/store.md).
+
+### Android-Begleiter (`.github/workflows/android-release.yml`)
+
+Actions → Android-Release → „Run workflow“ baut und signiert. Am Lauf liegen danach `DEVwerft-Begleiter.apk` zum direkten
+Installieren und `DEVwerft-Begleiter.aab` für Google Play. Veröffentlicht wird nichts von selbst.
+
+| Art | Name | Inhalt |
+| --- | --- | --- |
+| Secret | `ANDROID_KEYSTORE` | Schlüsselspeicher, base64 (`base64 -w0 begleiter.p12`, unter macOS `base64 -i begleiter.p12`) |
+| Secret | `ANDROID_KEYSTORE_PASSWORD` | Passwort des Schlüsselspeichers |
+| Secret | `ANDROID_KEY_ALIAS` | `begleiter` |
+| Variable | `ANDROID_KEY_SHA256` | Optional: Fingerabdruck. Mit einem anderen Schlüssel bricht der Lauf ab |
+
+Erzeugen, einmalig und lokal (`keytool` gehört zu Java):
+
+```bash
+keytool -genkeypair -keystore begleiter.p12 -storetype PKCS12 -alias begleiter \
+  -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=DEVwerft Begleiter"
+```
+
+Datei und Passwort sicher aufheben, am besten an zwei Orten. Gehen sie verloren, lässt sich eine direkt installierte App nie
+wieder aktualisieren. In der Play Console bei „Play App Signing“ denselben Schlüssel hochladen, statt Google einen
+erzeugen zu lassen. Sonst kann niemand zwischen Play und direktem Download wechseln, ohne die App zu löschen.
+
+Das Symbol kommt aus `mobile/icon`. Nach einer Änderung dort `npx tauri icon icon/icon.json -o <ordner>` im Ordner `mobile`
+ausführen, `android/*` nach `mobile/src-tauri/gen/android/app/src/main/res` kopieren und `ios/*` ohne Alphakanal nach `mobile/icon/ios`.
 
 ### Wohin die Releases gehen (optional)
 
@@ -153,5 +180,4 @@ solange dieser Ordner existiert, führt Forgejo die Workflows aus `.github` nich
   SHA-gepinnte Actions, um Verbrauch und Lieferkettenrisiko gering zu halten.
 - **Versionen:** Desktop-Release-Tags prüfen gegen `src-tauri/tauri.conf.json`; weicht
   `mobile/src-tauri/tauri.conf.json` ab, gibt `scripts/release-config.mjs` einen Hinweis aus.
-- **Android-Release:** `.github/workflows/mobile.yml` baut aktuell Debug-APKs; ein signierter
-  Play-/Release-Build folgt erst mit Android-Release-Keystore.
+- **Android:** `mobile.yml` baut Testpakete, signierte Pakete kommen aus `android-release.yml`.

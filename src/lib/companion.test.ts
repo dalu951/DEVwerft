@@ -10,12 +10,45 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 import { i18n } from "#lib/i18n/index.svelte";
+import { consent } from "#lib/consent.svelte";
 import { companion, deviceName, isMobile } from "./companion";
 
 describe("companion API", () => {
   beforeEach(() => {
     invoke.mockReset();
     invoke.mockResolvedValue(undefined);
+    consent.answer(true);
+  });
+
+  it("schickt ohne Zustimmung nichts, was bei einer KI landet", async () => {
+    consent.revoke();
+    const ways = [
+      () => companion.start("p1", "session", "Tests", null),
+      () => companion.answer(1, "r", { kind: "allow" }),
+      () => companion.ask({ what: "follow-up", conversation: "c", text: "Hallo" }),
+      () => companion.ask({ what: "send-waiting", conversation: "c" }),
+      () => companion.ask({ what: "product-step", project: "p1", step: { do: "wish", text: "Blau" } }),
+    ];
+    for (const way of ways) {
+      const refused = expect(way()).rejects.toThrow();
+      expect(consent.asking).toBe(true);
+      consent.answer(false);
+      await refused;
+    }
+    expect(invoke).not.toHaveBeenCalled();
+    // Anhalten, Zurückziehen und Lesen gehen immer.
+    await companion.stop(1);
+    void companion.ask({ what: "product-step", project: "p1", step: { do: "pause" } }).catch(() => {});
+    void companion.ask({ what: "withdraw", conversation: "c", message: "m" }).catch(() => {});
+    void companion.ask({ what: "history", project: "p1" }).catch(() => {});
+    expect(consent.asking).toBe(false);
+    expect(invoke).toHaveBeenCalledTimes(4);
+  });
+
+  it("öffnet nur benannte Seiten", async () => {
+    i18n.set("en");
+    await companion.open("privacy");
+    expect(invoke).toHaveBeenLastCalledWith("companion_open", { page: "privacy", locale: "en" });
   });
 
   it("leitet Befehle korrekt an Tauri weiter", async () => {

@@ -1488,6 +1488,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-barcode-scanner",
  "tauri-plugin-notification",
+ "tauri-plugin-opener",
  "tokio",
 ]
 
