@@ -772,6 +772,8 @@
 <style>
   :global(body) { background: #fafafa; }
   .phone { max-width: 520px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 12px) 20px calc(env(safe-area-inset-bottom) + 24px); min-height: 100vh; box-sizing: border-box; }
+  /* Beim Scrollen bleibt der Inhalt unter Uhr und Akku verdeckt. */
+  .phone::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top); background: var(--bg); z-index: 5; }
   .top { display: flex; align-items: center; gap: 8px; padding: 8px 0 16px; }
   .demo { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding: 10px 14px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-fg); font-size: 13px; }
   .demo button { flex: none; }
