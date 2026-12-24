@@ -21,15 +21,17 @@ den Nachweis in denselben Ordner und setze unten Version und Dateinamen ein:
 
 ```bash
 gh attestation verify Devwerft_0.1.3_amd64.deb \
-  --repo dalu951/devwerft \
+  --repo dalu951/DEVwerft \
   --bundle Devwerft_0.1.3_provenance.sigstore.json \
-  --signer-workflow dalu951/devwerft/.github/workflows/release.yml \
+  --signer-workflow dalu951/DEVwerft/.github/workflows/release.yml \
   --source-ref refs/tags/v0.1.3
 ```
 
+Unter Windows in PowerShell gehört der Befehl in eine einzige Zeile, ohne die `\`.
+
 Endet der Befehl ohne Fehler, stammt die Datei aus dem Release-Ablauf dieses Projekts, gebaut aus dem
 Tag `v0.1.3`. Lass `--source-ref` nicht weg: Auch Probeläufe bekommen einen Nachweis, aber nie einen
-für einen Tag.
+für einen Tag. Bei `DEVwerft` zählt die Groß- und Kleinschreibung.
 
 Meldet der Befehl einen Fehler, öffne die Datei nicht. Lade sie noch einmal, und wenn es dabei bleibt,
 [melde es vertraulich](../SECURITY.md).
@@ -88,14 +90,17 @@ provenance file into the same folder and fill in your version and file name:
 
 ```bash
 gh attestation verify Devwerft_0.1.3_amd64.deb \
-  --repo dalu951/devwerft \
+  --repo dalu951/DEVwerft \
   --bundle Devwerft_0.1.3_provenance.sigstore.json \
-  --signer-workflow dalu951/devwerft/.github/workflows/release.yml \
+  --signer-workflow dalu951/DEVwerft/.github/workflows/release.yml \
   --source-ref refs/tags/v0.1.3
 ```
 
+In PowerShell on Windows, put the command on a single line without the `\`.
+
 If the command ends without an error, the file comes from this project's release workflow, built from the
 tag `v0.1.3`. Don't leave out `--source-ref`: dry runs get a provenance too, but never one for a tag.
+Upper and lower case matter in `DEVwerft`.
 
 If the command reports an error, don't open the file. Download it again, and if the error stays, please
 [report it privately](../SECURITY.md).

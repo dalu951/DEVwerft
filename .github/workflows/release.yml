@@ -258,6 +258,7 @@ jobs:
             target/**/release/bundle/**/*.AppImage*
             target/**/release/bundle/**/*.deb*
             target/**/release/bundle/**/*.rpm*
+            !target/**/release/bundle/appimage/tools/**
           if-no-files-found: error
           overwrite: true
           retention-days: 7

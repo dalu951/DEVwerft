@@ -77,3 +77,13 @@ describe("Aufruf", () => {
     expect(() => readFileSync(join(dir, "SHA256SUMS"))).toThrow();
   });
 });
+
+describe("Anleitung", () => {
+  // Im Zertifikat steht das Repo als „DEVwerft“, und `gh` vergleicht den Workflow buchstabengenau.
+  it("nennt den Workflow so, wie er im Nachweis steht", () => {
+    const guide = readFileSync("docs/nachweise.md", "utf8");
+    const workflows = [...guide.matchAll(/--signer-workflow (\S+)/g)].map((match) => match[1]);
+    expect(workflows).toHaveLength(2);
+    expect(new Set(workflows)).toEqual(new Set(["dalu951/DEVwerft/.github/workflows/release.yml"]));
+  });
+});
