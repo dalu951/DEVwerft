@@ -53,7 +53,7 @@ use windows_sys::Win32::System::Threading::{
 };
 
 use super::account::{Names, password};
-use super::objects::{Attribute, Space};
+use super::objects::{Attribute, Modest, Space};
 use super::shell::Place;
 use super::sid::{Sid, Token};
 use super::{check_bool, wide};
@@ -349,6 +349,7 @@ fn start_restricted() -> io::Result<i32> {
     let done = isolation.as_ref().map(|isolation| {
         start.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
         start.lpAttributeList = isolation.raw();
+        let _modest = Modest::ask()?;
         launch(&start, EXTENDED_STARTUPINFO_PRESENT)
     });
     if let Some(Err(e)) = &done {

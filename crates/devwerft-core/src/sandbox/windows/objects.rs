@@ -10,6 +10,8 @@ use std::io;
 use std::os::windows::io::{FromRawHandle, OwnedHandle};
 
 use windows_sys::Win32::Foundation::{HANDLE, RtlNtStatusToDosError, UNICODE_STRING};
+use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::Memory::{PAGE_READWRITE, VirtualProtect};
 use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows_sys::Win32::System::Threading::{
     DeleteProcThreadAttributeList, InitializeProcThreadAttributeList, LPPROC_THREAD_ATTRIBUTE_LIST,
@@ -149,6 +151,108 @@ impl Drop for Attribute {
     }
 }
 
+/// Solange dieser Wert lebt, bittet `CreateProcess` in diesem Prozess nur um
+/// Lesen im gemeinsamen Ordner. Es verlangt sonst alle Rechte daran, die das Konto
+/// der Agenten nicht hat und für den schon angelegten eigenen Ordner nicht
+/// braucht. Rechte gewinnt der Prozess dadurch keine, ausgetauscht wird nur seine
+/// eigene Frage.
+pub(super) struct Modest {
+    slot: *mut usize,
+    before: usize,
+}
+
+impl Modest {
+    pub fn ask() -> io::Result<Self> {
+        // SAFETY: KernelBase ist in jedem Prozess geladen und bleibt es.
+        let base = unsafe { GetModuleHandleW(wide("KernelBase.dll").as_ptr()) };
+        if base.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: `base` ist der Anfang eines geladenen Moduls.
+        let slot = unsafe { import(base.cast(), b"NtOpenDirectoryObject") }
+            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+        // SAFETY: `slot` zeigt in die Tabelle, `reading` hat dieselbe Form.
+        let before = unsafe { put(slot, reading as *const () as usize)? };
+        Ok(Self { slot, before })
+    }
+}
+
+impl Drop for Modest {
+    fn drop(&mut self) {
+        // SAFETY: Derselbe Platz wie beim Austausch, mit dem alten Inhalt.
+        let _ = unsafe { put(self.slot, self.before) };
+    }
+}
+
+unsafe extern "system" fn reading(
+    handle: *mut HANDLE,
+    access: u32,
+    about: *const ObjectAttributes,
+) -> i32 {
+    const EVERYTHING: u32 = 0xF;
+    const READING: u32 = 0x3;
+    let access = if access == EVERYTHING {
+        READING
+    } else {
+        access
+    };
+    // SAFETY: Reicht die Angaben des Aufrufers unverändert weiter.
+    unsafe { NtOpenDirectoryObject(handle, access, about) }
+}
+
+/// Der Platz in der Tabelle des Moduls, über den es `name` aus einem anderen aufruft.
+///
+/// # Safety
+/// `base` muss der Anfang eines geladenen 64-Bit-Moduls sein.
+unsafe fn import(base: *const u8, name: &[u8]) -> Option<*mut usize> {
+    // SAFETY: Aufbau laut PE-Format, die Listen enden mit einem leeren Eintrag.
+    unsafe {
+        let number = |at: usize| base.add(at).cast::<u32>().read_unaligned() as usize;
+        let header = number(0x3C);
+        let mut module = number(header + 24 + 112 + 8);
+        while number(module + 12) != 0 {
+            let (names, slots) = (number(module), number(module + 16));
+            for i in 0.. {
+                let entry = base.add(names + i * 8).cast::<u64>().read_unaligned();
+                if entry == 0 {
+                    break;
+                }
+                // Das oberste Bit heißt: nach Nummer statt nach Name.
+                if entry >> 63 == 0 {
+                    let text = std::ffi::CStr::from_ptr(base.add(entry as usize + 2).cast());
+                    if text.to_bytes() == name {
+                        return Some(base.add(slots + i * 8).cast_mut().cast());
+                    }
+                }
+            }
+            module += 20;
+        }
+        None
+    }
+}
+
+/// Schreibt `value` nach `slot` und liefert, was dort stand.
+///
+/// # Safety
+/// `slot` muss in eine Tabelle dieses Prozesses zeigen, die niemand sonst gerade
+/// benutzt.
+unsafe fn put(slot: *mut usize, value: usize) -> io::Result<usize> {
+    // SAFETY: Laut Vertrag gültig. Der Schutz der Seite gilt danach wie vorher.
+    unsafe {
+        let mut protection = 0;
+        let size = size_of::<usize>();
+        check_bool(VirtualProtect(
+            slot.cast(),
+            size,
+            PAGE_READWRITE,
+            &mut protection,
+        ))?;
+        let before = slot.replace(value);
+        VirtualProtect(slot.cast(), size, protection, &mut protection);
+        Ok(before)
+    }
+}
+
 #[repr(C)]
 struct Isolation {
     enabled: i32,
@@ -168,6 +272,11 @@ struct ObjectAttributes {
 #[link(name = "ntdll")]
 unsafe extern "system" {
     fn NtCreateDirectoryObject(
+        handle: *mut HANDLE,
+        access: u32,
+        about: *const ObjectAttributes,
+    ) -> i32;
+    fn NtOpenDirectoryObject(
         handle: *mut HANDLE,
         access: u32,
         about: *const ObjectAttributes,
