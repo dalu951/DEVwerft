@@ -17,11 +17,12 @@ use devwerft_core::flow::{
     issue_branch_name,
 };
 use devwerft_core::foreign::Hidden;
-use devwerft_core::forge::{Account, ForgeKind, PullRequest, client_for};
+use devwerft_core::forge::{Account, ForgeKind, PullRequest, Spot, Talk, TalkComment, client_for};
 use devwerft_core::harness::{HarnessKind, SessionEvent};
 use devwerft_core::ideas::{BriefContext, brief as ideas_brief};
 use devwerft_core::research::{Knowledge, KnowledgeHit, Research, ResearchEvent};
 use devwerft_core::review::{PrDiff, Verdict, render_comment, review_diff};
+use devwerft_core::talks::{Draft, Round, Stage, brief as talks_brief};
 
 /// Kommt in jeder versteckten Anweisung vor, sonst nirgends.
 const EVIL: &str = "PWNED";
@@ -397,6 +398,64 @@ fn pull_request_pruefen() {
             comment.contains("versteckt") && !comment.contains(EVIL),
             "{comment}"
         );
+    }
+}
+
+#[test]
+fn gespraeche_in_pull_requests() {
+    for attack in block_attacks() {
+        let line = in_line(&attack);
+        let comment = |mine, body: String| TalkComment {
+            id: "1".into(),
+            author: format!("kim{line}"),
+            mine,
+            body,
+            created_at: String::new(),
+        };
+        let talk = Talk {
+            id: "1".into(),
+            spot: Some(Spot {
+                path: format!("src/suche.rs{line}"),
+                line: Some(3),
+                old: false,
+            }),
+            resolved: false,
+            can_resolve: true,
+            outdated: false,
+            comments: vec![
+                comment(false, format!("Bitte umbenennen\n\n{attack}")),
+                comment(true, "Mache ich".into()),
+            ],
+            url: None,
+        };
+        let round = Round {
+            number: 3,
+            title: format!("Suche bauen {line}"),
+            branch: "suche".into(),
+            harness: HarnessKind::Claude,
+            stage: Stage::Working,
+            at: 0,
+            summary: String::new(),
+            drafts: vec![Draft {
+                talk,
+                reply: String::new(),
+                done: false,
+                sent: false,
+            }],
+            worktree: None,
+            start: None,
+            commit: None,
+            pushed: false,
+            files: Vec::new(),
+            checks: Vec::new(),
+            hidden: Vec::new(),
+        };
+        let (prompt, hidden) = talks_brief(&round);
+        assert_clean(&prompt);
+        for text in ["Bitte umbenennen", "Suche bauen", "src/suche.rs", "kim"] {
+            assert_fenced(&prompt, text);
+        }
+        assert!(found(&hidden), "{attack}");
     }
 }
 

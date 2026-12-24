@@ -11,7 +11,7 @@ use commands::{
     diagnostics, ecc, evals, files, flow, forge, git, git_sync, history, hunks, hunt, ideas, inbox,
     journey, learn, link, local_models, logins, mcp, models, packages, parallel, preview, project,
     projects, proof, publish, queue, research, resume, review, roadmap, sandbox, security_watch,
-    sessions, setup, skills, speech, terminal, trust, updates, uptime,
+    sessions, setup, skills, speech, talks, terminal, trust, updates, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -58,6 +58,7 @@ pub fn run() {
         .manage(std::sync::Arc::new(projects::Agents::default()))
         .manage(std::sync::Arc::new(commands::ciwatch::CiWatch::default()))
         .manage(std::sync::Arc::new(review::Reviews::default()))
+        .manage(std::sync::Arc::new(talks::TalkRuns::default()))
         .manage(ideas::Ideas::default())
         .manage(std::sync::Arc::new(inbox::Inbox::default()))
         .manage(publish::Publishing::default())
@@ -418,6 +419,15 @@ pub fn run() {
             review::review_start,
             review::review_post,
             review::review_harnesses,
+            talks::talks_load,
+            talks::talks_start,
+            talks::talks_stop,
+            talks::talks_diff,
+            talks::talks_send,
+            talks::talks_discard,
+            talks::talks_answer,
+            talks::ci_can_rerun,
+            talks::ci_rerun,
             care::care_triage,
             care::care_triage_label,
             care::care_triage_close,

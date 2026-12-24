@@ -462,6 +462,7 @@ fn mitteilungen_nennen_projekt_aber_keine_fremden_texte() {
         Trust,
         CiRed,
         ReviewReady,
+        RepliesReady,
         Finished,
         Failed,
         ProductReady,
