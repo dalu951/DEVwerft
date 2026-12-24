@@ -152,6 +152,7 @@ pub fn run() {
             parallel::parallel_merge,
             parallel::parallel_remove,
             parallel::parallel_purge,
+            parallel::parallel_secure,
             parallel::parallel_options,
             parallel::parallel_save_settings,
             parallel::parallel_setup,

@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::git::{GitError, MergeOutcome, Repo, Withheld, Worktree};
+use crate::git::{GitError, Leftover, MergeOutcome, Repo, Withheld, Worktree};
 use crate::sandbox::{is_broad, is_secret_place, project_of};
 use crate::storage::with_path_lock;
 use crate::trust::Untrusted;
@@ -308,9 +308,23 @@ impl Copies {
     /// Sichert offene Änderungen, führt zusammen und räumt bei Erfolg die
     /// Arbeitskopie samt Branch auf.
     pub fn merge(&self, repo: &Repo, name: &str, message: &str) -> Result<MergeOutcome, CopyError> {
+        self.merge_accepting(repo, name, message, &[])
+    }
+
+    /// Wie [`Copies::merge`]. Die Konfliktzeichen in `accepted` hat der Mensch
+    /// gesehen und als Absicht bestätigt.
+    pub fn merge_accepting(
+        &self,
+        repo: &Repo,
+        name: &str,
+        message: &str,
+        accepted: &[Leftover],
+    ) -> Result<MergeOutcome, CopyError> {
         // Zwei Merges zugleich im selben Ordner hielten sich gegenseitig für
         // ungesicherte Änderungen.
-        with_path_lock(&repo.main_root()?, || self.merge_alone(repo, name, message))
+        with_path_lock(&repo.main_root()?, || {
+            self.merge_alone(repo, name, message, accepted)
+        })
     }
 
     fn merge_alone(
@@ -318,6 +332,7 @@ impl Copies {
         repo: &Repo,
         name: &str,
         message: &str,
+        accepted: &[Leftover],
     ) -> Result<MergeOutcome, CopyError> {
         // Der Agent hat einen Konflikt angefangen und nicht zu Ende gelöst.
         let files = repo.worktree_conflicts(name)?;
@@ -327,7 +342,7 @@ impl Copies {
         let worktree = repo.worktree(name)?;
         let withheld = self.withheld(repo, &worktree)?;
         repo.commit_worktree_without(name, message, &withheld)?;
-        let outcome = repo.merge_worktree_without(name, &withheld)?;
+        let outcome = repo.merge_worktree_without(name, &withheld, accepted)?;
         if matches!(
             outcome,
             MergeOutcome::Merged { .. } | MergeOutcome::UpToDate

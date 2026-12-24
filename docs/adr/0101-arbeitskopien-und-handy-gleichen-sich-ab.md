@@ -27,7 +27,7 @@
   - **Beim Beenden** trennt der Rechner die Verbindung, wartet darauf aber höchstens eine Sekunde.
 - **Grenzen:** Stürzt der Rechner ab oder verliert er das Netz, merkt das Handy es weiter erst nach
   etwa 30 Sekunden. Was ein Agent in einer freien Sitzung schrieb, während das Handy weg war, zeigt es
-  nur mit freigegebenem Verlauf. Trägt ein Agent Konfliktzeichen mit `git add` ein, gelten sie als
-  gelöst. Ältere Handys und Rechner arbeiten zusammen wie bisher.
+  nur mit freigegebenem Verlauf. Mit `git add` eingetragene Konfliktzeichen
+  fängt erst ADR-0102 ab. Ältere Handys und Rechner arbeiten zusammen wie bisher.
 - **Folgen:** Neue Ereignisse, die am Handy etwas offen lassen, brauchen ein Gegenstück im Stand, sonst
   bleiben sie nach einer Pause stehen.

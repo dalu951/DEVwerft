@@ -982,3 +982,26 @@ fn schummeln_macht_nichts_gruen() {
     assert!(done.prompts[2].1.contains("is gone now"));
     assert!(done.reason().contains("Tests (Node)"));
 }
+
+#[test]
+fn konfliktzeichen_muessen_vor_dem_ende_weg() {
+    let done = play(
+        zod(),
+        vec![
+            say(ZOD_PLAN),
+            Box::new(|dir| {
+                let text = "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> main\n";
+                fs::write(dir.join("notiz.txt"), text).unwrap();
+                "Fertig.".into()
+            }),
+            say("Mehr geht nicht."),
+        ],
+    );
+    let asked = &done.prompts[2].1;
+    assert!(asked.contains("notiz.txt:1"), "{asked}");
+    assert!(
+        done.reason().contains("Konfliktzeichen"),
+        "{}",
+        done.reason()
+    );
+}

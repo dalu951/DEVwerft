@@ -133,6 +133,10 @@ Approving does not replace reading: DEVwerft tells you that something is new, no
 
 Several agents work on different tasks at the same time. Each gets its own copy of the project, your folder stays untouched. You take over finished work with one click. If two of them changed the same place, decide yourself with “Choose a resolution” or let an agent do it with “Let the agent resolve it”. Your project stays unchanged until you merge the work afterwards.
 
+Sometimes an agent considers a conflict resolved although conflict markers such as `<<<<<<<` are still in a file. DEVwerft then merges nothing and shows you the places. With “Let the agent clean up” the agent fixes them. If the markers belong there, for example in a sample, choose “It is intended, continue”.
+
+If your project folder still has unsaved changes, for example because you went back in a session, DEVwerft asks before merging. “Save and merge” turns them into their own commit and then brings in the agent's work.
+
 In the project folder itself, “Build a feature” needs the space to itself, and so does “My product”. If an agent is already working there, DEVwerft tells you which one. If you want more to happen at once, use “Parallel”.
 
 ### So everyone can start right away

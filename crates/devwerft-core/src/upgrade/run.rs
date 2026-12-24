@@ -16,7 +16,7 @@ use crate::ciwatch::log_excerpt;
 use crate::copies::{Copies, CopyError, program_in, python_commands};
 use crate::flow::{
     Agent, AgentStep, Check, CheckKind, CheckOutcome, CheckResult, Checker, FlowError, Memory,
-    Phase, limit_hint, remove_secrets,
+    Phase, limit_hint, remove_secrets, unresolved,
 };
 use crate::forge::HttpClient;
 use crate::git::{FileSince, GitError, Repo};
@@ -686,6 +686,8 @@ impl<R: DirRunner> Run<'_, '_, R> {
                 )),
             }
         }
+        let left = Repo::open(&self.desk.root)?.leftovers_since(&self.desk.start)?;
+        failures.extend(unresolved(&left));
         failures.extend(self.refused.clone());
         Ok(failures)
     }

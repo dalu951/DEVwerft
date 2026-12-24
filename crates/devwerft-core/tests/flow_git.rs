@@ -258,3 +258,20 @@ fn roadmap_aufgabe_wird_im_repository_fortgeschrieben() {
     let saved = store::load(dir.path()).unwrap().unwrap();
     assert_eq!(saved.task("T2").unwrap().status, TaskStatus::Blocked);
 }
+
+#[test]
+fn konfliktzeichen_fallen_auch_in_eigenen_commits_des_agenten_auf() {
+    let dir = tempfile::tempdir().unwrap();
+    let repo = repo_with_commit(dir.path());
+    let mut ws = GitWorkspace::open(dir.path()).unwrap();
+    ws.start_branch("devwerft/x").unwrap();
+    let start = ws.head().unwrap();
+    let conflict = "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> main\n";
+    fs::write(dir.path().join("a.rs"), conflict).unwrap();
+    repo.stage(&["a.rs"]).unwrap();
+    repo.commit("feat: a").unwrap();
+    fs::write(dir.path().join("b.rs"), conflict).unwrap();
+    let found = ws.leftovers_since(&start);
+    let places: Vec<_> = found.iter().map(|l| (l.path.as_str(), l.line)).collect();
+    assert_eq!(places, [("a.rs", 1), ("b.rs", 1)]);
+}

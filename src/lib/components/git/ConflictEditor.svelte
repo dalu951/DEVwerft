@@ -1,6 +1,8 @@
 <script lang="ts">
   import { t } from "#lib/i18n/index.svelte";
-  import { sideLabels, sync, type ConflictFile, type SyncState } from "#lib/git";
+  import { sideLabels, sync, type ConflictFile, type Leftover, type SyncState } from "#lib/git";
+
+  import Markers from "./Markers.svelte";
 
   // Laufender Merge oder Rebase: Konflikte Abschnitt für Abschnitt lösen,
   // dann abschließen oder alles abbrechen.
@@ -98,9 +100,15 @@
       return t("conflict.took", { path, side: theirs ? labels.theirs : labels.ours });
     });
   };
-  const finish = () =>
+  let markers = $state<Leftover[]>([]);
+  const finish = (accepted: Leftover[]) =>
     run(async () => {
-      const outcome = await sync.continue(repo);
+      markers = [];
+      const outcome = await sync.continue(repo, accepted);
+      if (outcome.outcome === "markers") {
+        markers = outcome.found;
+        return;
+      }
       if (outcome.outcome === "conflicts") return t("conflict.next", { count: outcome.files.length });
       return t("sync.done", { what: verb });
     });
@@ -132,11 +140,15 @@
         <button class="secondary" onclick={onAskAgent} disabled={busy}>{t("conflict.askAgent")}</button>
       {/if}
       <button class="secondary" onclick={abort} disabled={busy}>{t("conflict.abort")}</button>
-      <button class="primary" onclick={finish} disabled={busy || status.conflicts.length > 0}>
+      <button class="primary" onclick={() => finish([])} disabled={busy || status.conflicts.length > 0}>
         {status.operation === "rebase" ? t("conflict.continue") : t("conflict.finish")}
       </button>
     </div>
   </div>
+
+  {#if markers.length && !status.conflicts.length}
+    <Markers found={markers} {busy} onAccept={() => finish(markers)} {onAskAgent} />
+  {/if}
 
   {#if status.conflicts.length}
     <div class="editor">

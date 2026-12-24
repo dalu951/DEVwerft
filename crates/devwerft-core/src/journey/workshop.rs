@@ -318,6 +318,22 @@ fn guard_secrets(repo: &Repo, root: &Path) -> Result<(), Trouble> {
     }
 }
 
+/// Sichert nichts, worin noch ein halb gelöster Konflikt steht (ADR-0102).
+fn guard_markers(repo: &Repo) -> Result<(), Trouble> {
+    let head = repo.log(1).map_err(failed)?.into_iter().next();
+    let found = match head {
+        Some(head) => repo.leftovers_since(&head.id).map_err(failed)?,
+        None => Vec::new(),
+    };
+    match found.first() {
+        None => Ok(()),
+        Some(left) => Err(failed(format!(
+            "In {} stehen ab Zeile {} noch Konfliktzeichen. Löse den Konflikt auf oder sichere die Datei selbst unter „Git“, wenn das so sein soll.",
+            left.path, left.line
+        ))),
+    }
+}
+
 /// Werkzeuge, mit denen auf diesem Rechner gebaut werden kann.
 pub fn available_tools(runner: &impl DirRunner, dir: &Path) -> Vec<String> {
     let python = if cfg!(windows) { "python" } else { "python3" };
@@ -376,6 +392,7 @@ pub(super) fn settle_repo(repo: &Repo, root: &Path, base: &str) -> Result<bool, 
     if !changed.is_empty() {
         if head == base {
             guard_secrets(repo, root)?;
+            guard_markers(repo)?;
             let plan = format!("{}/", store::DIR);
             saved = changed.iter().any(|f| !f.starts_with(&plan));
             let message = if saved {

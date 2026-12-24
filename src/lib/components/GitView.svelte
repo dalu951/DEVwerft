@@ -10,6 +10,7 @@
     type CommitInfo,
     type CommitRules as CommitRulesData,
     type FileChange,
+    type Leftover,
     type RepoInfo,
     type Remote,
     type StashEntry,
@@ -21,6 +22,7 @@
   import type { Section } from "#lib/projects.svelte";
   import SyncBar from "./git/SyncBar.svelte";
   import ConflictEditor from "./git/ConflictEditor.svelte";
+  import Markers from "./git/Markers.svelte";
   import RemotesPanel from "./git/RemotesPanel.svelte";
   import CommitDetail from "./git/CommitDetail.svelte";
   import CommitGraph from "./git/CommitGraph.svelte";
@@ -159,6 +161,27 @@
         message = "";
         await refresh();
         notice = t("git.commitCreated", { id: id.slice(0, 7) });
+      }
+    });
+  }
+
+  /** Konfliktzeichen, die der Commit `sha` mitbrächte. */
+  let markers = $state<{ sha: string; found: Leftover[] } | null>(null);
+
+  function cherryPick(sha: string, accepted: Leftover[]) {
+    runSync(async () => {
+      markers = null;
+      const outcome = await sync.cherryPick(repoPath, sha, accepted);
+      switch (outcome.outcome) {
+        case "done":
+          return t("git.cherryPickDone", { sha: sha.slice(0, 7) });
+        case "conflicts":
+          return t("conflict.needDecision", { count: outcome.files.length });
+        case "markers":
+          markers = { sha, found: outcome.found };
+          return;
+        default:
+          return t("sync.upToDate");
       }
     });
   }
@@ -357,15 +380,13 @@
       root={info.root}
       detail={selectedCommit}
       {busy}
-      onCherryPick={(sha) =>
-        runSync(async () => {
-          const outcome = await sync.cherryPick(repoPath, sha);
-          if (outcome.outcome === "done") return t("git.cherryPickDone", { sha: sha.slice(0, 7) });
-          if (outcome.outcome === "conflicts") return t("conflict.needDecision", { count: outcome.files.length });
-          return t("sync.upToDate");
-        })}
+      onCherryPick={(sha) => cherryPick(sha, [])}
       onClose={() => (selectedCommit = null)}
     />
+    {#if markers?.sha === selectedCommit.id}
+      {@const { sha, found } = markers}
+      <Markers {found} {busy} onAccept={() => cherryPick(sha, found)} />
+    {/if}
     </div>
   {/if}
 
