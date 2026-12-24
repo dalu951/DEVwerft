@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use devwerft_core::browse;
 use devwerft_core::forge::{SecretStore, UreqClient};
 use devwerft_core::journey::PatientRunner;
 use devwerft_core::project::{Block, package_slug};
@@ -18,7 +19,6 @@ use devwerft_core::publish::{
 use devwerft_core::stranger::{Guest, Report, WebVisitor};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_opener::OpenerExt;
 
 use super::blocking;
 use super::forge::Keyring;
@@ -578,7 +578,7 @@ pub async fn publish_export(
         if site.server {
             super::uptime::label(&project, &made, &site.commit);
         }
-        let _ = app.opener().open_path(made.to_string_lossy(), None::<&str>);
+        let _ = browse::path(&made);
         Ok::<_, String>(made)
     })
     .await
@@ -624,17 +624,15 @@ pub async fn publish_open(app: AppHandle, project: PathBuf) -> Result<(), String
     blocking(move || {
         let url = load(&app, &project)?.url.unwrap_or_default();
         let url = devwerft_core::url::validate_http_url(&url, true, false).map_err(text)?;
-        app.opener().open_url(url, None::<&str>).map_err(text)
+        browse::link(&url)
     })
     .await
 }
 
 /// Öffnet die Seite, auf der man bei Netlify einen Zugangsschlüssel anlegt.
 #[tauri::command]
-pub fn publish_netlify_help(app: AppHandle) -> Result<(), String> {
-    app.opener()
-        .open_url(NETLIFY_TOKEN_PAGE, None::<&str>)
-        .map_err(text)
+pub async fn publish_netlify_help() -> Result<(), String> {
+    blocking(|| browse::link(NETLIFY_TOKEN_PAGE)).await
 }
 
 impl Publishing {

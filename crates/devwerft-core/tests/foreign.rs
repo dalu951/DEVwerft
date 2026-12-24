@@ -666,3 +666,47 @@ fn anleitungen_zu_neuen_versionen() {
         assert_clean(&guide.text);
     }
 }
+
+/// Eine Frage des Agenten kann Worte aus Issues oder Webseiten enthalten (ADR-0107).
+#[test]
+fn erklaerte_auswahlfragen() {
+    use devwerft_core::explain::{Choice, ChoiceOption, explain};
+
+    struct Listener(String);
+    impl Agent for Listener {
+        fn run(
+            &mut self,
+            step: &AgentStep,
+            _: &mut dyn FnMut(&str, &str),
+        ) -> Result<AgentReply, FlowError> {
+            self.0 = step.prompt.clone();
+            Ok(AgentReply {
+                success: false,
+                summary: String::new(),
+            })
+        }
+    }
+
+    for attack in block_attacks() {
+        let line = in_line(&attack);
+        let choice = Choice {
+            question: format!("Welche Suche? {line}"),
+            options: vec![ChoiceOption {
+                label: format!("Volltext {line}"),
+                description: format!("findet alles {line}"),
+            }],
+            topic: format!("Die Suche fehlt noch.\n\n{attack}"),
+        };
+        let mut agent = Listener(String::new());
+        let _ = explain(&mut agent, &choice, "de");
+        assert_clean(&agent.0);
+        for needle in [
+            "Welche Suche?",
+            "Volltext",
+            "findet alles",
+            "Die Suche fehlt",
+        ] {
+            assert_fenced(&agent.0, needle);
+        }
+    }
+}

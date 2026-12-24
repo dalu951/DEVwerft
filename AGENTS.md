@@ -93,6 +93,8 @@ Programme und Zeilenenden in Tests deshalb nicht auf Linux zuschneiden.
   beschädigte beiseitekommt, statt den Bereich zu sperren (ADR-0105).
 - **Adressen** aus Eingaben prüft `devwerft_core::url`. Programme starten ohne Shell, mit
   einzelnen Argumenten und über `process::command`, sonst öffnet Windows ein Fenster (ADR-0061).
+- **Links und Dateien öffnen** nur über `devwerft_core::browse`, sonst startet aus dem AppImage kein Browser.
+  In der Oberfläche genügt `<a href=… target="_blank">` (ADR-0105).
 - **Agenten und ihren Code** (Tests, Builds) nie direkt mit `Command::new` starten, sondern über
   `sandbox::command`, sonst fehlt die Abschottung (ADR-0043).
 - **Neue Startwege für Agenten,** die im Projektordner schreiben, melden sich mit `Agents::claim` an,

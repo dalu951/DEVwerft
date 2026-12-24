@@ -144,6 +144,9 @@
   });
 
   let entries = $state<Entry[]>([]);
+  /** Der Auftrag, bei dem der Agent gerade ist. */
+  const taskBefore = (entry: Entry) =>
+    entries.slice(0, entries.indexOf(entry)).findLast((e) => e.type === "task")?.text ?? "";
   const waiting = $derived(entries.some((e) => e.type === "request" && e.answered === null));
   const turns = new Turns();
   const running = $derived(turns.running);
@@ -785,6 +788,7 @@
             <AgentRequest
               {request}
               answered={entry.answered ?? (running ? null : t("req.obsolete"))}
+              asker={{ project: workdir, harness, topic: taskBefore(entry) }}
               onanswer={(a) => answer(request.request_id, a)}
             />
           {/if}

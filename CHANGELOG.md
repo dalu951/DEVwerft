@@ -36,11 +36,13 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **CI neu starten:** Fehlgeschlagene Läufe startest du mit einem Knopf neu, ohne die Seite deines Git-Dienstes zu öffnen.
 - **Begleiter-App ohne Rechner ausprobieren:** „Ohne Rechner ausprobieren“ zeigt am Handy alle Funktionen mit erfundenen Beispielen. Gesendet wird dabei nichts.
 - **Du entscheidest, was an eine KI geht:** Bevor deine erste Nachricht vom Handy bei einem KI-Anbieter landet, nennt die App die möglichen Anbieter und fragt dich. Unter „Datenschutz und KI“ nimmst du die Zustimmung zurück, liest die Datenschutzerklärung und meldest unangemessene KI-Antworten.
+- **Einfach erklären:** Neben jeder Auswahlfrage deines Agenten steht jetzt ein ? im Kreis, in „Mein Produkt“, in Sitzungen, unter „Wartet auf dich“ und am Handy. Dein Agent erklärt dir ausführlich und ohne Fachwörter, worum es geht, was jede Möglichkeit bedeutet und wonach du dich richten kannst. Entscheiden tust weiter du.
 
 ### Behoben
 
 - **Keine rohen Fehlermeldungen mehr:** Fehlt Git oder klappt etwas mit Dateien oder Netz nicht, sagt DEVwerft in Worten, was los ist und wie es weitergeht, statt „os error 2“ zu zeigen.
 - **Eine beschädigte Datei sperrt nichts mehr:** Wird nach einem Stromausfall oder bei voller Festplatte eine Datei von DEVwerft unlesbar, fängt nur dieser Bereich neu an. Der alte Inhalt liegt beiseite, und oben im Fenster steht, was betroffen ist. Standen dort dein Budget, deine Modelle oder der Schutz, startet kein Agent, bis du es bestätigst.
+- **Links öffnen sich:** Links in der App, etwa zu Pull Requests, Anleitungen und Regeln der Anbieter, taten nichts. Jetzt gehen sie im Browser auf, auch aus dem AppImage unter neuen Linux-Fassungen. Klappt es einmal nicht, zeigt DEVwerft die Adresse.
 - **AppImage unter Linux:** Agenten, Terminal und Tests bekommen jetzt deine Umgebung statt der des AppImage. Bisher startete Python darin nicht, und auf Ubuntu 26.04 auch kein Agent aus npm. Nach einem Update startet DEVwerft dort wieder von selbst.
 - **Updates ohne Datenverlust:** Jede neue Fassung öffnet vor dem Erscheinen die Daten älterer Fassungen, und die alte App muss sich selbst aktualisieren können.
 - **Abgelehnt ist abgelehnt, auch unter Windows:** Lehntest du unter „Prüfen“ eine Änderung ab, blieb die Datei unter Windows oft als leerer Eintrag in der Liste und auch unter „Git“ als geändert stehen, weil Git andere Zeilenenden schreibt. Jetzt verschwindet sie.

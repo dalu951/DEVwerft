@@ -118,6 +118,30 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.sees("gruss.txt");
   });
 
+  way("Frage erklären lassen", { projects: { Liste: LISTE } }, async (app, place, measure) => {
+    await app.use("Sitzungen");
+    await app.use("Freie Sitzung", KEY.enter);
+    await app.reach(/^Was soll gebaut/);
+    await app.type("Richte die Datenbank ein");
+    await app.press(KEY.ctrl, KEY.enter);
+
+    // Der Posteingang kennt nur die Unterhaltung und findet darüber den Agenten.
+    await app.ready(/^Einfach erklären/);
+    await app.use(/^Wartet auf dich/);
+    await app.use("Hier antworten");
+    await app.use(/^Einfach erklären/);
+    await app.sees("Wie ein leeres Blatt.");
+    await measure("Posteingang mit Erklärung");
+    await app.use("Öffnen");
+    await app.use(/^Einfach erklären/);
+    await app.sees("Wie ein leeres Blatt.");
+    await measure("Sitzung mit Erklärung");
+    await app.use(/^SQLite/);
+    await app.use("Antworten");
+    await app.sees("Gewählt: SQLite");
+    assert.equal(git(place.path("Liste"), "status", "--porcelain"), "");
+  });
+
   way("Neustart mitten in der Arbeit", { projects: { Liste: LISTE } }, async (app, place, measure) => {
     await app.use("Sitzungen");
     await app.use("Freie Sitzung", KEY.enter);
@@ -159,6 +183,9 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.use("Los geht's");
     await app.ready("Genau so bauen");
     await measure("Mein Produkt, Bild");
+    await app.use(/^Einfach erklären/);
+    await app.sees("Wie ein leeres Blatt.");
+    await measure("Mein Produkt, Erklärung");
     await app.use("Genau so bauen");
     const ready = () => app.page.run(`return !!document.querySelector(".stations") && document.querySelectorAll(".stations li").length === document.querySelectorAll(".stations li.done").length`);
     await app.until("das fertige Produkt", ready, 180_000);
@@ -371,6 +398,25 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.ready("Genau so bauen");
     assert.ok(!(await app.text()).includes("Ein Teil deiner Daten"), "Bestätigtes meldet sich noch einmal");
   });
+
+  // Unter Windows ginge hier der echte Browser auf, deshalb nur mit einem nachgestellten.
+  if (process.platform === "linux") {
+    way("Links öffnen sich im Browser", { projects: { Liste: { ...LISTE, "index.html": "<p>Hallo</p>" } } }, async (app, place) => {
+      const opened = join(place.home, "geoeffnet");
+      writeFileSync(join(place.home, "bin", "xdg-open"), `#!/bin/sh\necho "$1" >> '${opened}'\n`, { mode: 0o755 });
+      const last = () => (existsSync(opened) ? readFileSync(opened, "utf8").trim().split("\n").at(-1) : "");
+      await app.use("Handbuch");
+      await app.use("Code ansehen, prüfen und sichern");
+      await app.use("Git LFS");
+      await app.until("die Seite im Browser", () => last() === "https://git-lfs.com/");
+      assert.ok(await app.page.run("return location.href.startsWith('tauri://')"), "Die App hat sich selbst verlassen");
+      await app.page.runAsync(`window.__TAURI_INTERNALS__.invoke("journey_open_page", { project: arguments[0] }).then(arguments[1], arguments[1])`, place.path("Liste"));
+      assert.equal(last(), join(place.path("Liste"), "index.html"));
+      // So öffnet die Einrichtung auch die Anmeldung bei einem Agenten.
+      await app.page.runAsync(`window.__TAURI_INTERNALS__.invoke("toolbox_open", { page: { page: "tool", tool: "git" } }).then(arguments[0], arguments[0])`);
+      assert.match(last(), /^https:\/\/git-scm\.com/);
+    });
+  }
 
   way("Fehler auf Englisch", { projects: { Liste: LISTE } }, async (app, place) => {
     await app.page.run(`localStorage.setItem("devwerft.locale", "en"); window.vorher = true; location.reload();`);

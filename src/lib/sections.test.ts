@@ -156,7 +156,7 @@ describe("Einfache Ansicht ohne Sackgassen", () => {
     const dead = [...files].flatMap(([file, source]) => {
       if (!file.endsWith(".svelte")) return [];
       const markup = source.slice(source.indexOf("</script>")).replace(/<style>[\s\S]*/, "");
-      return [...markup.matchAll(/role="alert"[^>]*>\s*\{(?![#@:/]|t\()[^}]*\}|(?<![=\w"])\{(?![#@:/])[^{}]*\bsaid\([^{}]*\}/g)]
+      return [...markup.matchAll(/(?:role="alert"|class="err")[^>]*>\s*\{(?![#@:/]|t\()[^}]*\}|(?<![=\w"])\{(?![#@:/])[^{}]*\bsaid\([^{}]*\}/g)]
         .filter((m) => !pointed(markup, m.index))
         .map((m) => `${file}: ${m[0]}`);
     });

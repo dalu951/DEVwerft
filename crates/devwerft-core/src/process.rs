@@ -15,12 +15,7 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
     #[cfg(all(windows, debug_assertions))]
     shorten_path();
     let mut command = Command::new(program);
-    for (name, value) in without_package() {
-        match value {
-            Some(value) => command.env(name, value),
-            None => command.env_remove(name),
-        };
-    }
+    leave_package(&mut command);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -28,6 +23,16 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
         command.creation_flags(CREATE_NO_WINDOW);
     }
     command
+}
+
+/// Für Programme, die schon fertig aufgebaut sind, sonst [`command`].
+pub fn leave_package(command: &mut Command) {
+    for (name, value) in without_package() {
+        match value {
+            Some(value) => command.env(name, value),
+            None => command.env_remove(name),
+        };
+    }
 }
 
 /// Was ein fremdes Programm in seiner Umgebung anders braucht als diese App:

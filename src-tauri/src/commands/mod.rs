@@ -12,6 +12,7 @@ pub mod design;
 pub mod diagnostics;
 pub mod ecc;
 pub mod evals;
+pub mod explain;
 pub mod files;
 pub mod flow;
 pub mod forge;
