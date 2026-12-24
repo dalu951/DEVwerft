@@ -10,3 +10,9 @@ test("jeder Dialog hält den Fokus fest", () => {
   expect(dialogs.length).toBeGreaterThan(0);
   expect(dialogs.filter((file) => !/\btrapFocus\(/.test(fs.readFileSync(path.join(src, file), "utf8")))).toEqual([]);
 });
+
+test("neue Felder holen sich den Fokus selbst", () => {
+  // Das Attribut wirkt unter Windows nur, solange nichts anderes den Fokus hat (ADR-0106).
+  const attribute = /<(input|textarea|select|button)\b[^>]*?\sautofocus\b/;
+  expect(files.filter((file) => attribute.test(fs.readFileSync(path.join(src, file), "utf8")))).toEqual([]);
+});

@@ -37,7 +37,7 @@ npm ci                                   # einmalig, nach jedem Wechsel der Sper
 npm run tauri dev                        # App starten
 cargo test -p devwerft-core --test flow  # eine Rust-Testdatei
 npx vitest run src/lib/flow.test.ts      # eine Frontend-Testdatei
-npm run e2e                              # Kernwege in der gebauten App, nur Linux
+npm run e2e                              # Kernwege in der gebauten App, Linux und Windows
 ```
 
 Vor jedem Pull Request müssen alle diese Prüfungen grün sein (dieselben wie in der CI):
@@ -86,7 +86,8 @@ Programme und Zeilenenden in Tests deshalb nicht auf Linux zuschneiden.
 - **Farben** nur über die CSS-Variablen aus `src/app.css`. Hell und Dunkel müssen beide
   funktionieren, `scripts/theme-guard.test.mjs` prüft das.
 - **Dateien schreiben** mit `storage::write_atomic`; Lesen-Ändern-Schreiben in
-  `storage::with_path_lock`.
+  `storage::with_path_lock`. Zustandsdateien der App lesen mit `damaged::read`, damit eine
+  beschädigte beiseitekommt, statt den Bereich zu sperren (ADR-0105).
 - **Adressen** aus Eingaben prüft `devwerft_core::url`. Programme starten ohne Shell, mit
   einzelnen Argumenten und über `process::command`, sonst öffnet Windows ein Fenster (ADR-0061).
 - **Agenten und ihren Code** (Tests, Builds) nie direkt mit `Command::new` starten, sondern über

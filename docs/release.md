@@ -22,7 +22,8 @@ nicht signiert ist und ob die Version Updates selbst findet.
 Jedes Release bekommt `SHA256SUMS`, eine Stückliste und einen Herkunftsnachweis
 ([ADR-0092](adr/0092-schwachstellen-und-nachweise.md)). Geprüft werden sie nach
 [dieser Anleitung](nachweise.md). Secrets braucht es dafür nicht. Im Probelauf liegen sie im Artefakt
-`nachweise`, dort mit `--source-ref refs/heads/BRANCH` prüfen. Scheitert einer der Jobs, bleibt der
+`nachweise`, dort mit `--source-ref refs/heads/main` prüfen. Den Herkunftsnachweis gibt es nur von `main`
+und Tags, weil er dauerhaft öffentlich ist. Scheitert einer der Jobs, bleibt der
 Entwurf unsichtbar:
 
 - „stammt nicht aus diesem Lauf“: Auf der Release-Seite liegt eine Datei, die kein Bau-Job abgelegt hat.
@@ -43,6 +44,28 @@ Wird eine Lücke gemeldet, gilt der [Ablaufplan für Schwachstellen](schwachstel
    `agentenversion` vorher beheben.
 3. Bei Änderungen an Workflow oder Paketen: Probelauf mit `dry_run`, Pakete einmal starten.
 4. Nach dem Tag Neues nur noch in den nächsten Abschnitt schreiben, auch bei älteren Branches.
+
+Die Pakete für Windows und macOS probiert der Lauf selbst aus: installieren, öffnen, entfernen
+(ADR-0106). Der Job `update` lässt außerdem die zuletzt abgelegte Fassung sich selbst auf die neue
+aktualisieren und prüft danach ihre Daten, unter Linux und Windows (ADR-0105). Der echte Update-Kanal
+bleibt dabei unberührt. Scheitert eins davon, entsteht kein Release.
+
+### Nach dem Release
+
+Den Datenordner der neuen Fassung ablegen (ADR-0105), damit künftige Fassungen beweisen, dass sie ihn
+noch lesen. Unter Linux, mit dem `.deb` von der Release-Seite:
+
+```bash
+dpkg -x Devwerft_X.Y.Z_amd64.deb /tmp/alt
+cargo build -p devwerft-link --example begleiter
+DEVWERFT_BEGLEITER=$PWD/target/debug/examples/begleiter DEVWERFT_APP=/tmp/alt/usr/bin/devwerft \
+  node e2e/altdaten/fuellen.mjs X.Y.Z
+```
+
+Hat die Fassung neue Bereiche mit eigenen Daten, `fuellen.mjs` und `pruefen.mjs` vorher erweitern. Den
+Ordner `e2e/altdaten/X.Y.Z` in denselben Pull Request wie den nächsten Versionssprung aufnehmen:
+`scripts/old-data.test.mjs` schlägt fehl, sobald eine ältere Fassung aus `CHANGELOG.md` keinen hat. Wurde
+sie nie veröffentlicht, gehört sie dort in die Liste der Ausnahmen.
 
 Fehlen Secrets, wird trotzdem gebaut, nur unsigniert bzw. ohne Updater. Die Zusammenfassung des
 Laufs zeigt je Plattform, was signiert wurde. Findet GitHub keinen macOS-Rechner, genügt es, die

@@ -113,6 +113,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `checkpoint` | Stand aller Dateien vor jedem Auftrag einer freien Sitzung, in einem eigenen Repository außerhalb des Projekts; Vorschau und genaues Zurücksetzen (ADR-0075) |
 | `ciwatch` | Rote CI erkennen und vom Agenten reparieren lassen, mit Schutz vor Schleifen |
 | `copies` | Arbeitskopien paralleler Agenten startklar machen: Einrichtungsbefehl, mitgenommene Dateien, eigener Port, Ort, Speicherplatz (ADR-0076); `supply` spielt vor Prüfungen in einer Kopie die Pakete ein (ADR-0095) |
+| `damaged` | Beschädigte Zustandsdateien: `read` legt den Inhalt einmal beiseite und fängt leer an, `halts` hält Agenten an, wenn dort Grenzen standen (ADR-0105) |
 | `design` | Aussehen der gebauten Software: Wahl, abgeleitete Variablen, Regeln für Agenten |
 | `diagnostics` | Protokoll und Absturzfänger, bereinigt und nur auf dem Rechner (ADR-0055) |
 | `ecc` | ECC finden, einrichten, prüfen; Skills verwalten |
@@ -156,10 +157,17 @@ Ob die neuesten Agenten noch zur App passen, prüft `scripts/agent-watch.mjs` mi
 und einem nachgebauten Modell, täglich in der CI. Nach Änderungen an `harness` lokal ausführen:
 `node scripts/agent-watch.mjs --checked` ([ADR-0059](adr/0059-vertraeglichkeitswaechter.md)).
 
-Ob die Wege durch die fertige App noch funktionieren, prüft `npm run e2e` unter Linux: echte App,
-nachgebauter Agent, nur Tastatur ([ADR-0085](adr/0085-kernwege-ende-zu-ende.md)). Es braucht Xvfb und
-`webkitgtk-webdriver` (bis Ubuntu 24.04 `webkit2gtk-driver`) und vorher `npm run build` und
+Ob die Wege durch die fertige App noch funktionieren, prüft `npm run e2e` unter Linux und Windows: echte App,
+nachgebauter Agent, nur Tastatur ([ADR-0085](adr/0085-kernwege-ende-zu-ende.md)). Unter Linux braucht es Xvfb und
+`webkitgtk-webdriver` (bis Ubuntu 24.04 `webkit2gtk-driver`), unter Windows den Treiber aus
+`scripts/edge-driver.ps1` in `DEVWERFT_EDGE_DRIVER`, dazu vorher `npm run build` und
 `cargo build -p devwerft --features tauri/custom-protocol`. Bilder vom Fehler liegen in `target/e2e`.
+Fertige Pakete prüfen `npm run e2e:installation` (Windows) und `scripts/dmg-check.sh` (macOS,
+[ADR-0106](adr/0106-kernwege-und-pakete-unter-windows.md)).
+
+Daten veröffentlichter Fassungen liegen in `e2e/altdaten/<Fassung>`, angelegt von der alten App selbst mit
+`fuellen.mjs`. `npm run e2e` öffnet sie, `npm run e2e:update` lässt die alte App sich selbst aktualisieren
+([ADR-0105](adr/0105-alte-daten-und-beschaedigte-dateien.md), Ablauf in [release.md](release.md)).
 
 „Mein Produkt“ ohne Oberfläche mit einem echten Agenten durchspielen: Beispiel
 `crates/devwerft-core/examples/probelauf.rs`, mit Mitschrift und Kostengrenze.
@@ -179,6 +187,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `checkpoints` | `checkpoint` | hält vor jedem Auftrag fest, setzt zurück, zweigt ab; räumt mit dem Verlauf auf |
 | `checks` | `flow` | Zeitlimit für Prüfungen und ihr Ausführer |
 | `ciwatch` | `ciwatch` | Hintergrund: prüft CI aller Projekte |
+| `damaged` | `damaged` | Hinweis oben in der App (`DamagedNotice.svelte`) |
 | `design` | `design` | |
 | `diagnostics` | `diagnostics` | wird vor allem anderen eingeschaltet, sieht auch Fehler der Oberfläche |
 | `ecc` | `ecc` | nur Status |

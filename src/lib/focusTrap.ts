@@ -24,6 +24,12 @@ export function wrap<T>(items: readonly T[], current: T | null, back: boolean): 
 /** Unter Linux heißt Umschalt+Tab in der Webansicht „Unidentified“, nur `code` stimmt. */
 export const isTab = (event: Pick<KeyboardEvent, "key" | "code">) => event.key === "Tab" || event.code === "Tab";
 
+/**
+ * `use:takeFocus`: Das Feld bekommt den Fokus, sobald es erscheint. Das Attribut `autofocus` tut
+ * das unter Windows nicht, wenn schon etwas den Fokus hat, etwa der Knopf, der das Feld öffnet.
+ */
+export const takeFocus = (field: HTMLElement) => field.focus();
+
 /** Hält den Fokus in `panel`. Der Rückgabewert beendet das. */
 export function trapFocus(panel: HTMLElement, onClose: () => void): () => void {
   const self = {};

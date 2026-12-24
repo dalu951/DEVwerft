@@ -3,7 +3,7 @@
 // Was die App als Text schreibt, liegt offen unter config/ und data/. Alles andere steckt
 // in rest.tar.gz: Git nimmt keine Repositories im Repository auf.
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { machine } from "../app.mjs";
@@ -11,14 +11,17 @@ import { machine } from "../app.mjs";
 export const CONFIG = ".config/dev.devwerft.app";
 export const DATA = ".local/share/dev.devwerft.app";
 
+const windows = process.platform === "win32";
 const here = dirname(fileURLToPath(import.meta.url));
 /** Reiner Text im Datenordner. */
 const OPEN = ["evals", "flows", "history", "ideas", "journeys.json", "publications.json", "terminals.json", "usage.jsonl"];
 /** Hält die App selbst wieder her, gehört niemandem oder gilt nur auf diesem Rechner. */
 const CACHES = ["CacheStorage", "WebKitCache", "agenten-cache", "diagnose", "hsts-storage.sqlite", "mediakeys", "storage"];
 
-/** Welche Fassungen abgelegt sind. */
-export const VERSIONS = readdirSync(here).filter((name) => /^\d+\.\d+\.\d+$/.test(name));
+/** Welche Fassungen abgelegt sind, die neueste zuletzt. */
+export const VERSIONS = readdirSync(here)
+  .filter((name) => /^\d+\.\d+\.\d+$/.test(name))
+  .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
 
 /**
  * Immer derselbe Ordner: In den Daten stehen ganze Pfade, und manche Dateinamen sind
@@ -36,16 +39,25 @@ export function pack(version, home) {
   execFileSync("tar", ["czf", join(target, "rest.tar.gz"), "-C", home, "Projekte", ...rest.map((name) => join(DATA, name))]);
 }
 
-/** Ein Rechner, auf dem `version` bis eben lief. */
+/**
+ * Ein Rechner, auf dem `version` bis eben lief. Der Agent hält an, bis `release` ihn weitermachen
+ * lässt. Unter Windows fehlen die Projekte: Ihre Pfade gelten nur auf dem Rechner der Vorlage.
+ */
 export function unpack(version) {
   const home = homeOf(version);
   rmSync(home, { recursive: true, force: true });
-  mkdirSync(home);
+  mkdirSync(home, { recursive: true });
   const place = machine({}, home);
-  execFileSync("tar", ["xzf", join(here, version, "rest.tar.gz"), "-C", home]);
-  cpSync(join(here, version, "config"), join(home, CONFIG), { recursive: true });
-  cpSync(join(here, version, "data"), join(home, DATA), { recursive: true });
-  return place;
+  if (!windows) execFileSync("tar", ["xzf", join(here, version, "rest.tar.gz"), "-C", home]);
+  const config = windows ? join(place.env.APPDATA, "dev.devwerft.app") : join(home, CONFIG);
+  const data = windows ? config : join(home, DATA);
+  cpSync(join(here, version, "config"), config, { recursive: true });
+  cpSync(join(here, version, "data"), data, { recursive: true });
+  const halt = join(home, ".claude/halt");
+  mkdirSync(dirname(halt), { recursive: true });
+  writeFileSync(halt, "");
+  // So stehen die Pfade in den Daten, auch unter Windows.
+  return { ...place, config, data, path: (name) => `${home}/Projekte/${name}`, release: () => rmSync(halt, { force: true }) };
 }
 
 /** Ruft einen Befehl der App auf wie ihre Oberfläche. `"__kanal__"` wird zu einem Kanal. */
