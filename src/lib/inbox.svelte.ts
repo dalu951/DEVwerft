@@ -6,7 +6,7 @@ import { t, type MessageKey } from "#lib/i18n/index.svelte";
 // Posteingang „Wartet auf dich“ (ADR-0062). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/inbox und src-tauri/src/commands/inbox.rs.
 
-export type InboxKind = "question" | "approval" | "live" | "ci" | "review" | "done";
+export type InboxKind = "question" | "approval" | "live" | "ci" | "review" | "paused" | "done";
 export type InboxReason =
   | "agent-asks"
   | "agent-wants-permission"
@@ -17,6 +17,7 @@ export type InboxReason =
   | "problem"
   | "budget"
   | "trust"
+  | "account"
   | "ci-red"
   | "review-ready"
   | "finished"

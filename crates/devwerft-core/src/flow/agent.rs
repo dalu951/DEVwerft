@@ -183,6 +183,9 @@ impl HarnessAgent {
 
     /// Startet den Agenten mit der Umgebung eines Modell-Backends.
     pub fn with_env(mut self, env: HarnessEnv) -> Self {
+        if let Some(model) = &env.model {
+            self.meter.uses(model);
+        }
         self.env = env;
         self
     }

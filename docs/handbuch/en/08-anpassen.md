@@ -62,6 +62,17 @@ If something does not work, the next step is shown beside it, for Ollama for exa
 
 Not every agent can talk to every server. DEVwerft shows what fits together. Gemini CLI only uses its own sign-in.
 
+## Accounts
+
+Some subscriptions only allow work while someone is present. Ignoring that can get an account suspended. Under **Models**, section “Accounts”, you see for every agent how it is signed in, what the provider says about it and when that was last checked. DEVwerft does not show your credentials there.
+
+- **“also without you”:** Automations, CI repairs, suggestions, reviews and scheduled work start by themselves.
+- **“only with you”:** The agent does not start by itself. Whatever you click works as usual. If something should have started, the reason is listed under **Waiting for you**.
+
+If work should still go on without you, choose another model next to “Unattended instead”, for example one with an API key or on your computer. It only steps in when nobody is present. Without your choice DEVwerft takes none, because it could cost money.
+
+If DEVwerft does not recognise the sign-in or the rule is unclear, the stricter reading applies. This is not legal advice, your provider's terms are what counts.
+
 ## Compare models
 
 Also under **Models**, you let agents and models solve the same practice tasks. That shows you which one is reliable, how long it takes and what it costs. Practice happens in small separate projects, never in yours.

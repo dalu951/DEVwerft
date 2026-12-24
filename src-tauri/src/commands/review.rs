@@ -13,6 +13,7 @@ use devwerft_core::forge::{Account, ForgeKind, PoliteClient, PrState, PullReques
 use devwerft_core::git::Repo;
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::history::BudgetRule;
+use devwerft_core::logins::Watch;
 use devwerft_core::review::{
     Candidate, GitPrSource, PrSource, Review, ReviewSettings, ReviewStore, candidates,
     render_comment, review_diff,
@@ -199,6 +200,7 @@ pub fn review_start(
                 path: &path,
                 hooks,
                 rule: super::history::rule(over_budget),
+                watch: Watch::Present,
             };
             job.run(&pr, None, &mut |tool, detail| {
                 let _ = on_event.send(ReviewEvent::Activity {
@@ -268,6 +270,7 @@ struct Job<'a> {
     path: &'a str,
     hooks: bool,
     rule: BudgetRule,
+    watch: Watch,
 }
 
 impl Job<'_> {
@@ -282,9 +285,9 @@ impl Job<'_> {
         let store = ReviewStore::open(self.root)?;
         let settings = store.settings();
         let harness = settings.harness;
-        if !harness.supports(Autonomy::ReadOnly) || !harness.works_unattended() {
+        if !harness.supports(Autonomy::ReadOnly) {
             return Err(format!(
-                "{} kann hier nicht prüfen. Wähle einen anderen Agenten.",
+                "{} kann nicht nur lesend prüfen. Wähle einen anderen Agenten.",
                 harness.label()
             ));
         }
@@ -300,7 +303,7 @@ impl Job<'_> {
             return Ok(None);
         }
         ensure_ready(harness, self.root, self.hooks, || {})?;
-        let env = super::models::session_env(self.app, harness)?.unwrap_or_default();
+        let env = super::models::session_env(self.app, harness, self.root, self.watch)?;
         let mut agent = HarnessAgent::new(
             harness,
             Autonomy::ReadOnly,
@@ -369,7 +372,9 @@ fn watch_once(app: &AppHandle) {
         if settings.auto && !allowed {
             super::inbox::held(app, &root);
         }
-        let check = settings.auto && allowed;
+        // Auch die Anmeldung des Agenten muss das erlauben (ADR-0081).
+        let check =
+            settings.auto && allowed && super::logins::permit(app, settings.harness, &root).is_ok();
         // Wartet noch ein Ergebnis, muss der Posteingang wissen, ob der PR noch
         // offen ist.
         if !check && store.reviews().iter().all(|r| r.posted) {
@@ -398,6 +403,7 @@ fn watch_once(app: &AppHandle) {
             path: &path,
             hooks: false,
             rule: BudgetRule::Strict,
+            watch: Watch::Alone,
         };
         for candidate in candidates(prs, &store.reviews(), &settings, me.as_deref())
             .into_iter()
@@ -416,13 +422,12 @@ fn watch_once(app: &AppHandle) {
     }
 }
 
-/// Agenten, die für Reviews in Frage kommen: Sie müssen nur lesend und ohne
-/// Aufsicht arbeiten können, denn Reviews beginnen auch von selbst.
+/// Agenten, die für Reviews in Frage kommen (sie müssen nur lesend arbeiten können).
 #[tauri::command]
 pub fn review_harnesses() -> Vec<HarnessKind> {
     HarnessKind::ALL
         .iter()
         .copied()
-        .filter(|h| h.supports(Autonomy::ReadOnly) && h.works_unattended())
+        .filter(|h| h.supports(Autonomy::ReadOnly))
         .collect()
 }

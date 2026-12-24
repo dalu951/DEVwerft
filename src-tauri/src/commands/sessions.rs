@@ -15,6 +15,7 @@ use devwerft_core::history::{
     SessionRecord, is_valid_id, message_id,
 };
 use devwerft_core::inbox::Place;
+use devwerft_core::logins::Watch;
 use devwerft_core::models::ModelStore;
 use devwerft_core::trust;
 use tauri::ipc::Channel;
@@ -61,6 +62,8 @@ pub(super) struct TurnSetup {
     pub(super) autonomy: Autonomy,
     pub(super) ask: bool,
     pub(super) hooks: bool,
+    /// Nach einer Vormerkung gilt das auch für die Nachrichten danach.
+    pub(super) watch: Watch,
 }
 
 /// Was die Oberfläche von einer Sitzung erfährt: die Ereignisse des Agenten
@@ -231,7 +234,13 @@ pub async fn session_start(
     if let Some(record) = &earlier {
         request.task = record.brief_agent(&task);
     }
-    let turn = prepare(&app, request, attachments.as_ref(), rule(over_budget))?;
+    let turn = prepare(
+        &app,
+        request,
+        attachments.as_ref(),
+        rule(over_budget),
+        Watch::Present,
+    )?;
     let request = &turn.request;
 
     let notify = on_event.clone();
@@ -279,6 +288,7 @@ pub async fn session_start(
                     autonomy: request.autonomy,
                     ask: request.ask,
                     hooks,
+                    watch: Watch::Present,
                 },
                 carried: None,
                 goes_on: false,
@@ -376,11 +386,15 @@ fn prepare(
     mut request: SessionRequest,
     attachments: Option<&Selection>,
     rule: BudgetRule,
+    watch: Watch,
 ) -> Result<Turn, String> {
-    let meter = meter(app, &request.workdir, request.harness, "session", rule);
+    let mut meter = meter(app, &request.workdir, request.harness, "session", rule);
     meter.allow().map_err(|stop| stop.to_string())?;
     // Eigenes Modell-Backend, falls für dieses Harness eines gewählt ist.
-    let mut env = super::models::session_env(app, request.harness)?.unwrap_or_default();
+    let mut env = super::models::session_env(app, request.harness, &request.workdir, watch)?;
+    if let Some(model) = &env.model {
+        meter.uses(model);
+    }
     // Geheime Werte der MCP-Server nur für diesen Agenten und dieses Projekt (ADR-0022).
     env.set.extend(super::mcp::session_secrets(
         app,
@@ -608,7 +622,7 @@ async fn next_turn(app: tauri::AppHandle, id: u64, shared: SharedLive, rule: Bud
         Ok(store) => store,
         Err(err) => return diagnostics::fault("Verlauf nicht gefunden", err),
     };
-    let (item, mut request, told, hooks, attachments, history) = {
+    let (item, mut request, told, setup, attachments, history) = {
         let mut live = shared.lock().unwrap_or_else(|e| e.into_inner());
         let history = live.record.id.clone();
         // Was der Agent wissen muss, steht vor dem neuen Auftrag im Verlauf.
@@ -654,7 +668,14 @@ async fn next_turn(app: tauri::AppHandle, id: u64, shared: SharedLive, rule: Bud
             set,
             files: item.files.clone(),
         });
-        (item, request, told, live.setup.hooks, attachments, history)
+        (
+            item,
+            request,
+            told,
+            live.setup.clone(),
+            attachments,
+            history,
+        )
     };
     announce(
         &app,
@@ -671,10 +692,10 @@ async fn next_turn(app: tauri::AppHandle, id: u64, shared: SharedLive, rule: Bud
             live.record.cost_usd.filter(|_| request.resume.is_some())
         });
         let (harness, workdir) = (request.harness, request.workdir.clone());
-        let turn = prepare(&app, request, attachments.as_ref(), rule)?;
+        let turn = prepare(&app, request, attachments.as_ref(), rule, setup.watch)?;
         let notify = Arc::clone(&shared);
         blocking(move || {
-            ensure_ready(harness, &workdir, hooks, || {
+            ensure_ready(harness, &workdir, setup.hooks, || {
                 if let Ok(live) = notify.lock() {
                     live.tell(preparing());
                 }
@@ -752,6 +773,7 @@ pub async fn session_queue_send(
         autonomy: request.autonomy,
         ask: request.ask,
         hooks,
+        watch: Watch::Present,
     };
     go_on(app, &history_id, setup, None, on_event, rule(over_budget)).await
 }
@@ -1004,6 +1026,7 @@ fn taken_by_phone(
             autonomy: Autonomy::Careful,
             ask: true,
             hooks: false,
+            watch: Watch::Present,
         },
         carried: None,
         goes_on: false,

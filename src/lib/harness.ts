@@ -26,8 +26,6 @@ export interface HarnessInfo {
   live_questions: boolean;
   /** Nimmt mitten in der Arbeit Nachrichten an (ADR-0070). */
   steerable: boolean;
-  /** Darf ohne Aufsicht weiterarbeiten (ADR-0079). */
-  unattended: boolean;
 }
 
 /** Freiheitsstufen in der Oberfläche, von eng nach weit. */

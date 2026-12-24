@@ -27,6 +27,7 @@ use devwerft_core::journey::{
     PatientRunner, ProductPicture, Retouch, Stage, Status, Supplies, TaskRef, Trip, Workshop,
     drive, drop_task, outlook, prepare, should_run, travel, unpark,
 };
+use devwerft_core::logins::Watch;
 use devwerft_core::models::HarnessEnv;
 use devwerft_core::roadmap::{TaskStatus, store as plan_store};
 use devwerft_core::trial::{Look, WebSource, fetch, find_browser, picture_file, visit};
@@ -242,15 +243,16 @@ fn environment(
     app: &AppHandle,
     harness: HarnessKind,
     project: &Path,
+    watch: Watch,
 ) -> Result<HarnessEnv, String> {
-    let mut env = super::models::session_env(app, harness)?.unwrap_or_default();
+    let mut env = super::models::session_env(app, harness, project, watch)?;
     env.set
         .extend(super::mcp::session_secrets(app, harness, project));
     Ok(env)
 }
 
 /// Startet den Weg im Hintergrund, wenn dort nicht schon gearbeitet wird.
-fn launch(app: &AppHandle, project: &Path) {
+fn launch(app: &AppHandle, project: &Path, watch: Watch) {
     let journeys = app.state::<Arc<Journeys>>().inner().clone();
     let Some(cancel) = journeys.begin(project) else {
         return;
@@ -281,7 +283,7 @@ fn launch(app: &AppHandle, project: &Path) {
             project: project.clone(),
             key: key.clone(),
         };
-        let again = match work(&app, &project, &cancel, key) {
+        let again = match work(&app, &project, &cancel, key, watch) {
             Ok(again) => again,
             Err(err) => {
                 diagnostics::private_fault("Mein Produkt unterbrochen", err);
@@ -290,7 +292,7 @@ fn launch(app: &AppHandle, project: &Path) {
         };
         drop(release);
         if again {
-            launch(&app, &project);
+            launch(&app, &project, watch);
         }
     });
 }
@@ -301,6 +303,7 @@ fn work(
     project: &Path,
     cancel: &Arc<AtomicBool>,
     key: String,
+    watch: Watch,
 ) -> Result<bool, String> {
     let store = store(app)?;
     let Some(mut journey) = store.get(project).map_err(|e| e.to_string())? else {
@@ -337,7 +340,7 @@ fn work(
     if let Err(message) = ensure_ready(journey.harness, project, journey.hooks, || {}) {
         return stop_early(journey, Need::Agent { message });
     }
-    let env = match environment(app, journey.harness, project) {
+    let env = match environment(app, journey.harness, project, watch) {
         Ok(env) => env,
         Err(message) => return stop_early(journey, Need::Agent { message }),
     };
@@ -517,12 +520,17 @@ fn resume_due(app: &AppHandle) {
             journey.stage == Stage::Live && journey.wishes.is_empty() && journey.inbox.is_empty();
         if !should_run(&journey, now())
             || (care_only && resting)
+            // Ohne Anstehendes soll das fertige Produkt nicht täglich melden,
+            // dass die Anmeldung keine Pflege von selbst erlaubt (ADR-0081).
+            || (care_only
+                && !super::logins::barred(app, journey.harness, &journey.project)
+                    .is_ok_and(|no| no.is_none()))
             // Nicht dazwischenfunken, wenn dort schon jemand arbeitet.
             || busy.iter().any(|dir| dir.starts_with(&journey.project))
         {
             continue;
         }
-        launch(app, &journey.project);
+        launch(app, &journey.project, Watch::Alone);
     }
 }
 
@@ -551,7 +559,7 @@ fn change_now<T>(
     }
     work(&store(app)?, project)?;
     if go {
-        launch(app, project);
+        launch(app, project, Watch::Present);
     }
     changed(app, project);
     Ok(())
@@ -742,7 +750,7 @@ pub fn add_wish(
         j.status == Status::Idle
     })?;
     if idle {
-        launch(app, project);
+        launch(app, project, Watch::Present);
     }
     changed(app, project);
     view(app, project)

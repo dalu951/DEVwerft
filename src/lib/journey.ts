@@ -241,12 +241,14 @@ export function partlyChecked(log: LogEntry[]): boolean {
   return log.find((e) => ["unchecked", "care-ok", "finished"].includes(e.kind))?.kind === "unchecked";
 }
 
-/** Was unter „fertig“ steht: nur dann „alles geprüft“, wenn es stimmt. */
-export function readyText({ log, trial, harness }: Pick<Journey, "log" | "trial" | "harness">): string {
+/**
+ * Was unter „fertig“ steht: nur dann „alles geprüft“, wenn es stimmt. Ohne `cares` darf der Agent mit seiner
+ * Anmeldung nicht von selbst nach dem Produkt sehen (ADR-0081).
+ */
+export function readyText({ log, trial }: Pick<Journey, "log" | "trial">, cares = true): string {
   if (partlyChecked(log)) return t("journey.sub.readyPartial");
   if (trialOpen(trial)) return t("journey.sub.readyOpen");
-  // Mit Kimi Code gibt es keine tägliche Pflege: Es darf nicht ohne Aufsicht arbeiten (ADR-0082).
-  return t(harness === "kimi" ? "journey.sub.readyAttended" : "journey.sub.ready");
+  return t(cares ? "journey.sub.ready" : "journey.sub.readyAttended");
 }
 
 export function logText(entry: LogEntry): string {

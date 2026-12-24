@@ -143,7 +143,7 @@ Abos erlauben nur eine bestimmte Menge Arbeit in ein paar Stunden. Ist sie aufge
 - **Von selbst fortsetzen:** DEVwerft macht zur genannten Zeit weiter, oder in einer Stunde, wenn der Agent keine nennt. Das geschieht einmal und nur, solange dein Budget reicht. DEVwerft muss dann laufen. Klappt es nicht, steht der Grund unter **Wartet auf dich**. „Doch nicht“ nimmt es zurück.
 - **Jetzt fortsetzen:** zum Beispiel, wenn du dein Kontingent erweitert hast.
 
-Kimi Code setzt DEVwerft nie von selbst fort, denn mit dem Abo von Kimi musst du dabei sein.
+Manche Abos erlauben nur Arbeit, bei der du dabei bist, zum Beispiel das von Kimi. Dann fehlt das Fortsetzen von selbst, und DEVwerft nennt den Grund. Mehr dazu unter [Konten](08-anpassen.md).
 
 ### DEVwerft wurde beendet
 

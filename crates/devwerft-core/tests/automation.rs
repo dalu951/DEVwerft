@@ -751,12 +751,21 @@ fn unsinnige_angaben_werden_abgelehnt() {
         contains: "x".repeat(101),
         mine_only: false
     })));
-    assert!(refused(&|d| d.harness = HarnessKind::Kimi));
     assert!(refused(&|d| d.limits.runs_per_day = 0));
     assert!(refused(&|d| d.limits.monthly_usd = Some(0.0)));
     assert!(refused(&|d| d.limits.monthly_usd = Some(f64::NAN)));
     assert!(refused(&|d| d.limits.monthly_tokens = Some(0)));
     assert!(shelf.store.list().unwrap().is_empty());
+}
+
+/// Kimi Code kann jetzt nur lesen (ADR-0082). Ob es ohne Aufsicht starten darf,
+/// hängt an der Anmeldung und entscheidet sich vor jedem Lauf (ADR-0081).
+#[test]
+fn kimi_code_steht_zur_wahl() {
+    let shelf = Shelf::new();
+    let mut kimi = draft(daily(9, 0));
+    kimi.harness = HarnessKind::Kimi;
+    assert!(shelf.store.create(kimi, moment(at(1, 8, 0))).is_ok());
 }
 
 #[test]

@@ -1,6 +1,6 @@
 # ADR-0082: Rückfragen von Kimi Code und OpenCode über ACP
 
-- **Status:** angenommen (2026-12-24), ergänzt ADR-0017, ADR-0026, ADR-0039, ADR-0048 und ADR-0078
+- **Status:** angenommen (2026-12-24), ergänzt ADR-0017, ADR-0026, ADR-0039, ADR-0048, ADR-0077 und ADR-0078
 - **Kontext:** Nur Claude Code konnte unterwegs nachfragen (ADR-0026). Kimi Code lief im
   Hintergrundmodus `--prompt`, der alles erlaubt. Es gab dort weder „nur lesen“ noch „vorsichtig“, und
   „Mein Produkt“ schloss Kimi aus. Kimi Code und OpenCode sprechen beide das
@@ -24,9 +24,10 @@
     welche Werkzeuge das Modell kennt. Nach „nur lesen“ fehlten ihm beim Umsetzen die Schreibwerkzeuge.
     Steht das in seiner Ablage, beginnt `harness::kimi` eine neue Unterhaltung und gibt ihr das bisherige
     Gespräch mit. Die umgekehrte Richtung braucht nichts: Sperren gelten auch in alten Unterhaltungen.
-  - **„Mein Produkt“ mit Kimi** ab 2.11, aber nur begleitet: keine tägliche Pflege, und an einer
-    Nutzungsgrenze wartet es auf den Menschen (`HarnessKind::works_unattended`, ADR-0079). Ideen, Prüfung
-    fremder Pull Requests und Automationen laufen ohne Aufsicht und bieten Kimi weiter nicht an.
+  - **Alles, was „nur lesen“ braucht, geht jetzt auch mit Kimi** ab 2.11: „Mein Produkt“, geführter Ablauf,
+    Ideen, Prüfung von Pull Requests, Automationen. Ob es das ohne Aufsicht darf, entscheidet die Anmeldung
+    (ADR-0081). Darf es nicht, entfällt die tägliche Pflege eines fertigen Produkts still, statt sich jeden
+    Tag zu melden.
   - **OpenCode 1** reicht Freigaben von Unteragenten nicht weiter und bliebe daran für immer hängen.
     Mit Rückfragen sind Unteragenten dort deshalb gesperrt. Es öffnet außerdem einen Anschluss auf dem
     Rechner, den die App mit einem zufälligen Passwort schützt.
@@ -48,4 +49,6 @@
   - Beginnt Kimi eine neue Unterhaltung, fehlen darin Ergebnisse von Werkzeugen, und von sehr langen
     Gesprächen bleiben der erste Auftrag und das Ende.
   - Der geführte Ablauf und parallele Agenten fragen weiter nicht nach.
+  - Am Handy steht unter einem fertigen Produkt auch dann „Ich sehe jeden Tag nach“, wenn die Anmeldung das
+    nicht erlaubt. Am Rechner stimmt der Satz.
   - Nicht geprüft: mit angemeldetem Konto und echtem Modell, und die App unter Windows und macOS.

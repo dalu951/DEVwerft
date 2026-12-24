@@ -109,12 +109,8 @@ enum Next {
     Stop,
 }
 
-/// Die tägliche Pflege beginnt von selbst, also nur mit einem Agenten, der ohne
-/// Aufsicht arbeiten darf (ADR-0082).
 pub fn care_due(journey: &Journey, now: i64) -> bool {
-    journey.stage == Stage::Live
-        && journey.harness.works_unattended()
-        && now - journey.last_care >= CARE_EVERY
+    journey.stage == Stage::Live && now - journey.last_care >= CARE_EVERY
 }
 
 /// Soll der Hintergrund diesen Weg jetzt starten?
@@ -200,15 +196,6 @@ fn halt(journey: &mut Journey, crew: &mut dyn Crew, trouble: Trouble, now: i64) 
         Trouble::Cancelled => {
             journey.status = Status::Paused;
             journey.note(now, LogKind::Paused, "");
-        }
-        // Bis dahin ist womöglich niemand mehr dabei.
-        Trouble::Limit(message) if !journey.harness.works_unattended() => {
-            let message = format!(
-                "Das Kontingent ist ausgeschöpft: {message}\n{} darf nur arbeiten, wenn du dabei \
-                 bist. Versuch es deshalb selbst wieder, sobald es zurück ist.",
-                journey.harness.label()
-            );
-            journey.status = need(Need::Problem { message });
         }
         Trouble::Limit(message) => {
             let known = recognize_limit(&message, now).and_then(|limit| limit.until);

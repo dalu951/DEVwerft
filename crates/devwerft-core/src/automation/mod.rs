@@ -150,9 +150,6 @@ impl Draft {
             }
             Trigger::Ci { .. } => {}
         }
-        if !self.harness.works_unattended() {
-            return invalid("Dieser Agent darf nur arbeiten, wenn jemand dabei ist.");
-        }
         // Der Probelauf und „nur lesen“ brauchen einen Agenten, der das kann.
         if !self.harness.supports(Autonomy::ReadOnly) || !self.harness.supports(self.autonomy) {
             return invalid("Dieser Agent bietet die gewählte Freiheitsstufe nicht an.");

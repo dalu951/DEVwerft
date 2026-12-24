@@ -13,6 +13,7 @@ use devwerft_core::forge::{SecretStore, UreqClient};
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::inbox::sources::Job;
 use devwerft_core::inbox::{Item, Place};
+use devwerft_core::logins::Watch;
 use devwerft_core::research::{
     Knowledge, LUDMANAGER_DEFAULT_URL, LUDMANAGER_KEY_PREFIX, Ludmanager, LudmanagerStatus,
     Planned, Research, ResearchEvent, ResearchReport, SkillSource, plan_into_roadmap, status_text,
@@ -195,7 +196,7 @@ pub fn research_start(
     meter.allow().map_err(|stop| stop.to_string())?;
     let attached =
         super::attachments::resolve(&app, request.harness, request.attachments.as_ref())?;
-    let env = super::models::session_env(&app, request.harness)?.unwrap_or_default();
+    let env = super::models::session_env(&app, request.harness, &request.workdir, Watch::Present)?;
     let cancel = Arc::new(AtomicBool::new(false));
     let id = researches.next.fetch_add(1, Ordering::Relaxed);
     researches

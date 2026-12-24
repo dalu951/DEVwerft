@@ -62,6 +62,17 @@ Klappt etwas nicht, steht der nächste Schritt daneben, bei Ollama zum Beispiel 
 
 Nicht jeder Agent kann mit jedem Server sprechen. DEVwerft zeigt, was zusammenpasst. Gemini CLI nutzt nur die eigene Anmeldung.
 
+## Konten
+
+Manche Abos erlauben nur Arbeit, bei der jemand dabei ist. Wer sich nicht daran hält, riskiert eine Sperre. Unter **Modelle**, Abschnitt „Konten“, siehst du für jeden Agenten, womit er angemeldet ist, was der Anbieter dazu sagt und wann das zuletzt geprüft wurde. Deine Zugangsdaten zeigt DEVwerft dort nicht.
+
+- **„auch ohne dich“:** Automationen, CI-Reparaturen, Vorschläge, Prüfungen und vorgemerkte Arbeit starten von selbst.
+- **„nur mit dir“:** Von selbst startet der Agent nicht. Was du anklickst, geht wie gewohnt. Hätte etwas starten sollen, steht der Grund unter **Wartet auf dich**.
+
+Soll es trotzdem ohne dich weitergehen, wähle neben „Ohne Aufsicht stattdessen“ ein anderes Modell, etwa eines mit API-Schlüssel oder auf deinem Rechner. Es springt nur dann ein, wenn niemand dabei ist. Ohne deine Wahl nimmt DEVwerft keines, denn es könnte Geld kosten.
+
+Erkennt DEVwerft die Anmeldung nicht oder ist die Regel unklar, gilt das Strengere. Die Angaben sind keine Rechtsberatung, maßgeblich sind die Bedingungen deines Anbieters.
+
 ## Modelle vergleichen
 
 Ebenfalls unter **Modelle** lässt du Agenten und Modelle dieselben Übungsaufgaben lösen. So siehst du, welches zuverlässig ist, wie lange es braucht und was es kostet. Geübt wird in eigenen kleinen Projekten, nie in deinen.

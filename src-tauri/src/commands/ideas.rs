@@ -19,6 +19,7 @@ use devwerft_core::history::BudgetRule;
 use devwerft_core::ideas::{
     self, Idea, IdeaBook, IdeaError, IdeaSettings, IdeaStatus, Trigger, branch_signature, due,
 };
+use devwerft_core::logins::Watch;
 use devwerft_core::project::belongs_to;
 use devwerft_core::roadmap::{apply_agent_changes, ripple_brief};
 use devwerft_core::trust;
@@ -88,18 +89,20 @@ fn update_book<T>(
 }
 
 /// Der Agent für die Suche: der eingestellte oder der erste installierte, der
-/// nur lesend und ohne Aufsicht arbeiten kann. Die Suche beginnt auch von selbst.
-fn pick_harness(settings: &IdeaSettings) -> Result<HarnessKind, String> {
+/// nur lesend arbeiten kann, am liebsten einer, der gerade starten darf (`free`).
+fn pick_harness(
+    settings: &IdeaSettings,
+    free: impl Fn(HarnessKind) -> bool,
+) -> Result<HarnessKind, String> {
     let installed: Vec<_> = harness::detect(&SystemRunner)
         .into_iter()
-        .filter(|h| {
-            h.installed && h.autonomy.contains(&Autonomy::ReadOnly) && h.kind.works_unattended()
-        })
+        .filter(|h| h.installed && h.autonomy.contains(&Autonomy::ReadOnly))
         .map(|h| h.kind)
         .collect();
     settings
         .harness
         .filter(|k| installed.contains(k))
+        .or_else(|| installed.iter().copied().find(|kind| free(*kind)))
         .or_else(|| installed.first().copied())
         .ok_or_else(|| "Es ist kein Agent installiert, der nur lesend arbeiten kann.".to_string())
 }
@@ -116,10 +119,11 @@ fn run_agent(
     label: &str,
     prompt: String,
     rule: BudgetRule,
+    watch: Watch,
 ) -> Result<String, String> {
     let meter = meter(app, repo, harness, "ideas", rule);
     meter.allow().map_err(|stop| stop.to_string())?;
-    let env = super::models::session_env(app, harness)?.unwrap_or_default();
+    let env = super::models::session_env(app, harness, repo, watch)?;
     let agents = app.state::<Arc<Agents>>().inner().clone();
     let key = format!("{kind}-{}-{}", now(), repo.display());
     agents.started(key.clone(), kind, repo.to_path_buf(), label);
@@ -182,10 +186,19 @@ fn start_search(app: &AppHandle, repo: PathBuf, trigger: Trigger, rule: BudgetRu
 
 fn search(app: &AppHandle, repo: &Path, trigger: Trigger, rule: BudgetRule) -> Result<(), String> {
     let settings = load_settings(&settings_file(app)?);
-    let harness = pick_harness(&settings)?;
-    if trigger == Trigger::Manual {
+    let watch = if trigger == Trigger::Manual {
+        Watch::Present
+    } else {
+        Watch::Alone
+    };
+    let harness = match watch {
+        Watch::Present => pick_harness(&settings, |_| true)?,
+        Watch::Alone => pick_alone(app, &settings, repo)?,
+    };
+    if watch == Watch::Present {
         ensure_ready(harness, repo, false, || {})?;
     } else {
+        super::logins::permit(app, harness, repo)?;
         already_ready(harness, repo)?;
     }
     let file = book_file(app, repo)?;
@@ -200,10 +213,21 @@ fn search(app: &AppHandle, repo: &Path, trigger: Trigger, rule: BudgetRule) -> R
         "Sucht nächste Schritte und Ideen",
         prompt,
         rule,
+        watch,
     )?;
     let proposals = ideas::parse_reply(&reply).map_err(|e| e.to_string())?;
     update_book(app, repo, |book| Ok(book.add(proposals, trigger, now())))?;
     Ok(())
+}
+
+fn pick_alone(
+    app: &AppHandle,
+    settings: &IdeaSettings,
+    repo: &Path,
+) -> Result<HarnessKind, String> {
+    pick_harness(settings, |kind| {
+        super::logins::barred(app, kind, repo).is_ok_and(|no| no.is_none())
+    })
 }
 
 fn searching(app: &AppHandle) -> bool {
@@ -410,7 +434,7 @@ pub async fn ideas_adopt(app: AppHandle, repo: String, id: String) -> Result<Ado
 /// bei Ablehnung einmal mit Begründung nachbessern.
 fn plan_in(app: &AppHandle, repo: &Path, brief: String) -> Result<(), String> {
     let settings = load_settings(&settings_file(app)?);
-    let harness = pick_harness(&settings)?;
+    let harness = pick_harness(&settings, |_| true)?;
     ensure_ready(harness, repo, false, || {})?;
     let mut prompt = brief.clone();
     for attempt in 0..2 {
@@ -423,6 +447,8 @@ fn plan_in(app: &AppHandle, repo: &Path, brief: String) -> Result<(), String> {
             "Plant eine übernommene Idee ein",
             prompt,
             BudgetRule::Strict,
+            // Der Mensch hat die Idee gerade übernommen.
+            Watch::Present,
         )?;
         match apply_agent_changes(repo, Local::now().date_naive()) {
             Ok(_) => return Ok(()),

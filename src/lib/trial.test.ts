@@ -64,10 +64,10 @@ describe("Probelauf", () => {
     const text = (trial: TrialReport | null) => readyText({ log: [], trial } as unknown as Journey);
     const all = "Alles ist geprüft";
     expect(text(null)).toContain(all);
-    // Kimi Code darf ohne Aufsicht nicht arbeiten, also gibt es keine tägliche Pflege.
-    const kimi = readyText({ log: [], trial: null, harness: "kimi" } as unknown as Journey);
-    expect(kimi).toContain(all);
-    expect(kimi).not.toContain("jeden Tag");
+    // Manche Abos erlauben keine Arbeit ohne Aufsicht, also gibt es keine tägliche Pflege.
+    const attended = readyText({ log: [], trial: null }, false);
+    expect(attended).toContain(all);
+    expect(attended).not.toContain("jeden Tag");
     expect(text(report({ features: [feature({ route: null, skip: "x" })] }))).toContain(all);
     expect(text(report({ unseen: { reason: "no-page" } }))).toContain(all);
     for (const open of [

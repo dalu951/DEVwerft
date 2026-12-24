@@ -53,13 +53,7 @@ const automation = (over: Partial<Automation> = {}): Automation => ({
 });
 
 const harness = (over: Partial<HarnessInfo>) =>
-  ({
-    kind: "claude",
-    installed: true,
-    unattended: true,
-    autonomy: ["read-only", "careful", "autonomous"],
-    ...over,
-  }) as HarnessInfo;
+  ({ kind: "claude", installed: true, autonomy: ["read-only", "careful", "autonomous"], ...over }) as HarnessInfo;
 
 beforeEach(() => {
   i18n.set("de");
@@ -81,15 +75,7 @@ describe("Formular", () => {
       ]) {
         const draft = { ...automation(), trigger, limits, autonomy: "careful" as const };
         const { project, name, task, harness: agent, autonomy } = draft;
-        expect(draftOf(formOf(draft), "/p", "claude")).toEqual({
-          project,
-          name,
-          task,
-          trigger,
-          limits,
-          harness: agent,
-          autonomy,
-        });
+        expect(draftOf(formOf(draft), "/p", "claude")).toEqual({ project, name, task, trigger, limits, harness: agent, autonomy });
       }
     }
   });
@@ -104,11 +90,10 @@ describe("Formular", () => {
 });
 
 describe("Agenten", () => {
-  it("bietet nur an, wer ohne Aufsicht und auch bloß lesen kann", () => {
-    const kimi = harness({ kind: "kimi", unattended: false });
-    const free = harness({ kind: "qwen", autonomy: ["autonomous"] });
+  it("bietet nur an, wer auch bloß lesen kann", () => {
+    const kimi = harness({ kind: "kimi", autonomy: ["autonomous"] });
     const missing = harness({ kind: "codex", installed: false });
-    expect(usable([harness({}), kimi, free, missing]).map((h) => h.kind)).toEqual(["claude"]);
+    expect(usable([harness({}), kimi, missing]).map((h) => h.kind)).toEqual(["claude"]);
   });
 
   it("gibt bei Ereignissen nie freie Hand", () => {
@@ -127,9 +112,7 @@ describe("Sätze", () => {
     expect(triggerText(at([0, 1, 2, 3, 4]))).toBe("Montag bis Freitag um 09:05 Uhr");
     expect(triggerText(at([5]))).toBe("Jeden Samstag um 09:05 Uhr");
     expect(triggerText(at([0, 2]))).toBe("Mo, Mi um 09:05 Uhr");
-    expect(triggerText({ kind: "issue", contains: "bug", mine_only: true })).toBe(
-      "Bei neuen Issues, mit „bug“, nur von mir",
-    );
+    expect(triggerText({ kind: "issue", contains: "bug", mine_only: true })).toBe("Bei neuen Issues, mit „bug“, nur von mir");
     expect(triggerText({ kind: "ci", on: "red" })).toBe("Wenn die CI rot wird");
     i18n.set("en");
     expect(triggerText({ kind: "comment", contains: "", mine_only: false })).toBe("On new comments");

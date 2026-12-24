@@ -130,14 +130,6 @@ impl HarnessKind {
         matches!(self, HarnessKind::Claude)
     }
 
-    /// Ob der Agent zu einer vorgemerkten Zeit ohne den Menschen weiterarbeiten
-    /// darf. Kimi-Abos sind nur für die Arbeit gedacht, bei der jemand dabei ist,
-    /// und die App erkennt noch nicht, ob stattdessen ein API-Schlüssel gilt
-    /// (ADR-0079).
-    pub fn works_unattended(self) -> bool {
-        !matches!(self, HarnessKind::Kimi)
-    }
-
     pub fn supports(self, autonomy: Autonomy) -> bool {
         self.autonomy_levels().contains(&autonomy)
     }
