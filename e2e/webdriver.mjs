@@ -165,7 +165,8 @@ export async function launch(binary, env) {
         }),
       output: () => output,
       async close() {
-        await call("DELETE", at).catch(() => {});
+        // Unter Windows beendete der Treiber nur die App, ihre Webansicht bliebe verwaist zurück.
+        if (!windows) await call("DELETE", at).catch(() => {});
         quit();
       },
     };
