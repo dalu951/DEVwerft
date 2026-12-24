@@ -3,13 +3,15 @@
 
 use std::cell::RefCell;
 use std::fs;
+use std::path::Path;
 
 use git2::{Diff, Oid};
 use serde::Serialize;
 
 use super::error::GitError;
+use super::native::command_error;
 use super::replay::Stage;
-use super::repo::{Repo, diff_options};
+use super::repo::{Repo, check_relative, diff_options};
 
 /// Größere Dateien schreibt niemand von Hand.
 const MAX_BYTES: u64 = 1024 * 1024;
@@ -106,6 +108,26 @@ impl Repo {
             }),
         )?;
         Ok(files.into_inner())
+    }
+
+    /// Stellt eine Datei so her, wie sie in `commit` war. Gab es sie dort nicht,
+    /// ist sie danach weg.
+    pub fn put_back(&self, commit: &str, path: &str) -> Result<(), GitError> {
+        check_relative(path)?;
+        let tree = self.inner.find_commit(Oid::from_str(commit)?)?.tree()?;
+        if tree.get_path(Path::new(path)).is_ok() {
+            let args = ["--literal-pathspecs", "checkout", "--quiet", commit, "--"];
+            self.git(&[&args[..], &[path]].concat(), None)
+                .map_err(command_error)?;
+            return Ok(());
+        }
+        match fs::remove_file(self.workdir()?.join(path)) {
+            Err(err) if err.kind() != std::io::ErrorKind::NotFound => {
+                Err(GitError::Git(err.to_string()))
+            }
+            _ if self.tracks(path) => self.stage(&[path]),
+            _ => Ok(()),
+        }
     }
 
     pub(super) fn diff_since(&self, commit: &str) -> Result<Diff<'_>, GitError> {

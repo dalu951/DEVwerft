@@ -1,0 +1,58 @@
+# ADR-0110: Eine Projektleitung verteilt Arbeit an Threads, die sich nicht in die Quere kommen
+
+- **Status:** angenommen (2026-12-24), baut auf ADR-0019, 0076, 0077, 0095, 0098 und 0102 auf
+- **Kontext:** Daniel wünscht sich eine Projektführung wie bei Claude: Man spricht mit einer Leitung, sie gibt
+  alle Arbeiten an Threads weiter, die sie selbstständig erledigen, prüfen, nachbessern und übernehmen. Zehn
+  Threads sollen auf einmal starten können, ohne dass zwei dieselbe Datei bearbeiten. DEVwerft kann schon
+  Arbeitskopien, eigene Prüfungen, Nachbessern und sicheres Übernehmen. Es fehlt, wer aufteilt, wer darüber
+  wacht, dass jede Datei nur einem gehört, und wer die Teile ohne Zutun zusammenführt.
+- **Entscheidung:**
+  - **Neuer Bereich „Projektleitung“** je Projekt, Kernmodul `lead`. Die Leitung ist ein Lauf des gewählten
+    Agenten, der im Projektordner nur liest. Sie antwortet mit einem JSON-Objekt: Antwort an den Menschen, neue
+    Threads, Nachrichten an Threads, anzuhaltende Threads. Das kann jeder unterstützte Agent. Der Auftrag
+    enthält jedes Mal Gespräch und Stand der Threads, deshalb braucht sie keine fortgesetzte Unterhaltung und
+    übersteht Neustart und Agentenwechsel.
+  - **Jeder Thread besitzt einen Bereich** aus Dateien und Ordnern, den die Leitung festlegt. Ein Thread
+    startet nur, wenn sein Bereich sich mit keinem belegten Bereich überschneidet. Das entscheidet
+    `Board::startable`, nicht das Modell. Überschneiden sich neue Threads, bekommt die Leitung den Plan einmal
+    zurück. Bleibt es dabei, laufen die Threads nacheinander. Ein Thread ohne Bereich besitzt alles und läuft
+    allein.
+  - **Fremde Dateien sind eine gescheiterte Prüfung.** Vor jeder Prüfung meldet ein Thread an, was er wirklich
+    geändert hat. Gehört davon etwas einem anderen, muss er es zurücknehmen, sonst wird nichts übernommen.
+    Freie Dateien außerhalb seines Bereichs gehen dabei an ihn über. Das Anmelden geschieht unter der Sperre
+    der Ablage, zwei Threads können also nie dieselbe Datei bekommen.
+  - **Ein Bereich bleibt belegt,** bis die Arbeit übernommen oder verworfen ist, auch wenn der Thread hängt.
+  - **Ablauf eines Threads:** eigene Arbeitskopie, Einrichtung, Prüfungen vor der Arbeit, Arbeit mit Tests
+    zuerst, Prüfungen von DEVwerft, Nachbessern (höchstens dreimal hintereinander), Selbstprüfung, Übernehmen.
+    Was schon vorher rot war, hält nicht auf, steht aber im Ergebnis. Das Ergebnis dieser Vorprüfung gilt für
+    alle Threads, die vom selben Commit ausgehen.
+  - **Übernommen wird der Reihe nach.** Hat sich der Branch bewegt, holt DEVwerft ihn zuerst in die Kopie und
+    prüft dort noch einmal. Konflikte und neue rote Prüfungen gehen an den Agenten zurück, der Platz in der
+    Reihe wird so lange frei. Danach gilt `Copies::merge` mit allen Schranken aus ADR-0102.
+  - **Berechtigungen** legt der Mensch je Projekt fest: was Threads dürfen (Dateien ändern oder auch Befehle
+    ausführen), ob sie selbst übernehmen und ob DEVwerft danach zum Git-Dienst überträgt. „Alles erlauben“
+    schaltet alles auf einmal ein. Befehle und Übertragen sind anfangs aus. Skills und MCP-Server des Projekts
+    stehen den Threads zur Verfügung wie jeder Sitzung.
+  - **Nachfassen:** Kommt kein Thread mehr weiter, liest die Leitung die Berichte und darf Folge-Threads
+    starten, höchstens dreimal ohne neue Nachricht des Menschen.
+  - **Budget und Konten:** Jeder Agentenstart prüft das Budget (ADR-0049). Was auf eine Nachricht des Menschen
+    hin startet, zählt als beaufsichtigt, was die Leitung von sich aus nachschiebt, als unbeaufsichtigt
+    (ADR-0081).
+  - **Neustart:** Laufende Threads gelten danach als angehalten und behalten Kopie und Bereich. Weiter geht es
+    auf Klick.
+  - **Rechnerlast:** Höchstens zwei Threads prüfen zugleich, die anderen warten. Agenten warten vor allem auf
+    ihr Modell, Prüfungen brauchen den Rechner.
+- **Grenzen:**
+  - Beim Schreiben hindert nichts einen Agenten, in *seiner* Kopie eine fremde Datei zu ändern. Zugesichert
+    ist, dass so etwas nicht übernommen wird.
+  - Bearbeitet der Mensch oder eine Sitzung nebenher dieselben Dateien, gibt es wie bisher einen Konflikt.
+  - War eine Prüfung schon vorher rot, fällt ein zusätzlicher Fehler in derselben Prüfung nicht auf.
+  - Nach einer Nutzungsgrenze geht ein Thread nicht von selbst weiter.
+  - Das Gespräch gehört nicht zur Sicherung der App-Daten, die Arbeitskopien fehlten dort ohnehin.
+- **Verworfen:**
+  - *Den geführten Ablauf (ADR-0012) je Thread:* Er verlangt scheiternde neue Tests. Doku, Umbauten und
+    Aufräumarbeiten könnten Threads dann nicht erledigen.
+  - *Sperren auf Dateiebene beim Schreiben:* Agenten schreiben auch über Befehle, und jeder anders.
+  - *Einen Pull Request je Thread:* bräuchte einen Git-Dienst. Wer ihn will, schaltet das Übernehmen ab und
+    nutzt „Parallel“.
+  - *Die Leitung schreiben lassen:* Dann hätte sie Dateien, die sie Threads nicht mehr geben könnte.
