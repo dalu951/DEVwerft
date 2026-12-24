@@ -6,13 +6,13 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use git2::{AttrCheckFlags, AttrValue, Repository, RepositoryState, Signature, StatusOptions};
+use git2::{AttrCheckFlags, AttrValue, Repository, RepositoryState, Signature};
 use serde::Serialize;
 
 use super::error::GitError;
 use super::hooks::{COMMIT_HOOKS, HookCall};
 use super::native::{Extra, GitOutput, command_error};
-use super::repo::{Repo, check_relative};
+use super::repo::{Repo, check_relative, status_options};
 
 /// Modus eines Submoduls im Index.
 const GITLINK: u32 = 0o160_000;
@@ -538,7 +538,7 @@ impl Repo {
         let Ok(module) = Repository::open(&dir) else {
             return Ok(());
         };
-        let mut options = StatusOptions::new();
+        let mut options = status_options();
         options.include_untracked(true);
         if module.statuses(Some(&mut options))?.is_empty() {
             Ok(())

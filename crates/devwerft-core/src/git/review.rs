@@ -10,11 +10,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use git2::{ApplyLocation, ApplyOptions, Delta, Diff, DiffOptions, Patch};
+use git2::{ApplyLocation, ApplyOptions, Delta, Diff, Patch};
 use serde::{Deserialize, Serialize};
 
 use super::error::GitError;
-use super::repo::{Repo, check_relative};
+use super::repo::{Repo, check_relative, diff_options};
 use super::types::ChangeKind;
 
 /// Welche Änderungen gezeigt werden.
@@ -297,10 +297,10 @@ impl Repo {
         path: Option<&str>,
         reverse: bool,
     ) -> Result<Diff<'_>, GitError> {
-        let mut options = DiffOptions::new();
+        let mut options = diff_options();
         options.reverse(reverse);
         if let Some(path) = path {
-            options.pathspec(path).disable_pathspec_match(true);
+            options.pathspec(path)?.disable_pathspec_match(true);
         }
         Ok(match side {
             ReviewSide::Open => {

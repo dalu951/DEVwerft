@@ -90,7 +90,9 @@ impl Workspace {
         let repo = Repository::open(&self.root).map_err(git)?;
         let head = repo.head().and_then(|h| h.peel_to_tree()).map_err(git)?;
         let mut opts = DiffOptions::new();
-        opts.include_untracked(true)
+        // Nur messen: Seit libgit2 2.0 schriebe der Vergleich sonst in den Index.
+        opts.update_index(false)
+            .include_untracked(true)
             .recurse_untracked_dirs(true)
             .show_untracked_content(true);
         let diff = repo

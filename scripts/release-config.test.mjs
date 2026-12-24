@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { releaseConfig, tagVersion } from "./release-config.mjs";
 
 const base = { version: "0.2.0" };
-const keys = { TAURI_SIGNING_PRIVATE_KEY: "geheim", TAURI_UPDATER_PUBKEY: "öffentlich", RELEASE_REPO: "dalu951/devwerft" };
+const keys = { SIGNING_KEY_PRESENT: "true", TAURI_UPDATER_PUBKEY: "öffentlich", RELEASE_REPO: "dalu951/devwerft" };
 
 test("Tag ohne v-Präfix und mit refs/tags", () => {
   assert.equal(tagVersion("v1.2.3"), "1.2.3");
@@ -45,8 +45,14 @@ test("eigene Update-Adresse muss https sein", () => {
 });
 
 test("nur ein Updater-Schlüssel ist ein Fehler", () => {
-  const { errors } = releaseConfig({ TAURI_SIGNING_PRIVATE_KEY: "geheim" }, base, "linux");
+  const { errors } = releaseConfig({ SIGNING_KEY_PRESENT: "true" }, base, "linux");
   assert.match(errors[0], /beide Secrets/);
+});
+
+test("ohne privaten Schlüssel meldet GitHub „false“, das zählt als fehlend", () => {
+  const { errors } = releaseConfig({ ...keys, SIGNING_KEY_PRESENT: "false" }, base, "linux");
+  assert.match(errors[0], /beide Secrets/);
+  assert.deepEqual(releaseConfig({ SIGNING_KEY_PRESENT: "false", TAURI_UPDATER_PUBKEY: "" }, base, "linux").errors, []);
 });
 
 test("Windows mit Azure Artifact Signing", () => {
@@ -95,10 +101,10 @@ test("andere Plattformen bekommen keine Windows- oder macOS-Einstellungen", () =
 });
 
 test("fehlendes oder ungültiges RELEASE_REPO ohne UPDATER_ENDPOINT meldet Fehler", () => {
-  const missing = releaseConfig({ TAURI_SIGNING_PRIVATE_KEY: "k", TAURI_UPDATER_PUBKEY: "p" }, base, "linux");
+  const missing = releaseConfig({ SIGNING_KEY_PRESENT: "true", TAURI_UPDATER_PUBKEY: "p" }, base, "linux");
   assert.ok(missing.errors.some((e) => /RELEASE_REPO/.test(e)));
   const invalid = releaseConfig(
-    { TAURI_SIGNING_PRIVATE_KEY: "k", TAURI_UPDATER_PUBKEY: "p", RELEASE_REPO: "kein-repo" },
+    { SIGNING_KEY_PRESENT: "true", TAURI_UPDATER_PUBKEY: "p", RELEASE_REPO: "kein-repo" },
     base,
     "linux",
   );

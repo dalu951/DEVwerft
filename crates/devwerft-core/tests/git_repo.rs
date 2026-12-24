@@ -231,3 +231,54 @@ fn neues_repo_ohne_commit_hat_noch_keine_historie() {
     assert!(repo.log(10).unwrap().is_empty());
     assert!(repo.status().unwrap().is_empty());
 }
+
+/// Eine Datei, deren Inhalt zum Index passt, deren Zeitstempel aber nicht mehr.
+fn nur_neu_gestempelt(dir: &Path) {
+    let datei = fs::File::options()
+        .write(true)
+        .open(dir.join("README.md"))
+        .unwrap();
+    let frueher = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    datei.set_modified(frueher).unwrap();
+}
+
+#[test]
+fn nachsehen_schreibt_nicht_in_den_index() {
+    let (dir, repo) = repo_mit_erstem_commit();
+    nur_neu_gestempelt(dir.path());
+    let index = dir.path().join(".git/index");
+    let vorher = fs::read(&index).unwrap();
+
+    assert!(repo.status().unwrap().is_empty());
+    assert_eq!(vorher, fs::read(&index).unwrap(), "status");
+    assert_eq!(repo.diff("README.md", false).unwrap(), "");
+    assert_eq!(vorher, fs::read(&index).unwrap(), "diff");
+}
+
+#[test]
+fn branch_mit_unlesbarem_namen_stoert_die_anderen_nicht() {
+    let (dir, repo) = repo_mit_erstem_commit();
+    let id = repo.log(1).unwrap()[0].id.clone();
+    repo.add_remote("origin", "https://example.com/a.git")
+        .unwrap();
+    // Gepackt, weil nicht jedes Dateisystem solche Dateinamen zulässt.
+    let mut refs = format!("{id} refs/heads/kaputt-").into_bytes();
+    refs.extend(b"\xff\n");
+    refs.extend(format!("{id} refs/heads/lesbar\n").into_bytes());
+    refs.extend(format!("{id} refs/remotes/origin/fern\n").into_bytes());
+    fs::write(dir.path().join(".git/packed-refs"), refs).unwrap();
+
+    let namen: Vec<_> = repo
+        .branches()
+        .unwrap()
+        .into_iter()
+        .map(|b| b.name)
+        .collect();
+    assert!(namen.contains(&"lesbar".to_string()), "{namen:?}");
+    let start = repo.start_points().unwrap();
+    assert!(start.contains(&"lesbar".to_string()), "{start:?}");
+    assert!(start.contains(&"origin/fern".to_string()), "{start:?}");
+    let haupt = repo.info().unwrap().head_branch.unwrap();
+    let alt = repo.cleanup_candidates(&haupt, 0, 0);
+    assert!(alt.is_ok(), "{alt:?}");
+}

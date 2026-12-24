@@ -47,7 +47,7 @@ impl Repo {
         let mut result = Vec::new();
         for entry in self.inner.branches(Some(BranchType::Local))? {
             let (branch, _) = entry?;
-            let Some(name) = branch.name()?.map(String::from) else {
+            let Ok(name) = branch.name().map(String::from) else {
                 continue;
             };
             if name == base || head.as_deref() == Some(name.as_str()) {

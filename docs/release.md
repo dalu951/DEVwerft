@@ -59,6 +59,10 @@ Erzeugen, einmalig und lokal: `npx tauri signer generate -w ~/.tauri/devwerft.ke
 Den privaten Schlüssel sicher aufheben (z. B. im Passwortmanager). Geht er verloren, nehmen
 bestehende Installationen keine Updates mehr an.
 
+Den privaten Schlüssel und sein Passwort bekommt im Workflow nur der Schritt, der baut und signiert.
+In der Umgebung eines ganzen Jobs sähe sie auch `npm ci` mit Skripten fremder Pakete.
+`scripts/workflow-secrets.test.mjs` prüft das für alle Workflows.
+
 ### macOS (Signieren und Notarisieren)
 
 | Secret | Inhalt |

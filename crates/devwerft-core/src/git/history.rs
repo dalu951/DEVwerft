@@ -24,7 +24,7 @@ impl Repo {
     /// Alle Tags, die auf einen Commit zeigen (leichte und annotierte).
     pub fn tags(&self) -> Result<Vec<TagRef>, GitError> {
         let mut tags = Vec::new();
-        for name in self.inner.tag_names(None)?.iter().flatten().flatten() {
+        for name in self.inner.tag_names(None)?.iter().flatten() {
             let Ok(reference) = self.inner.find_reference(&format!("refs/tags/{name}")) else {
                 continue;
             };

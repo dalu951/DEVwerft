@@ -4,12 +4,12 @@
 use std::cell::RefCell;
 use std::fs;
 
-use git2::{Diff, DiffOptions, Oid};
+use git2::{Diff, Oid};
 use serde::Serialize;
 
 use super::error::GitError;
 use super::replay::Stage;
-use super::repo::Repo;
+use super::repo::{Repo, diff_options};
 
 /// Größere Dateien schreibt niemand von Hand.
 const MAX_BYTES: u64 = 1024 * 1024;
@@ -110,7 +110,7 @@ impl Repo {
 
     fn diff_since(&self, commit: &str) -> Result<Diff<'_>, GitError> {
         let tree = self.inner.find_commit(Oid::from_str(commit)?)?.tree()?;
-        let mut options = DiffOptions::new();
+        let mut options = diff_options();
         options
             .include_untracked(true)
             .recurse_untracked_dirs(true)
