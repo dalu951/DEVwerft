@@ -1,0 +1,32 @@
+name: Windows-Probe
+on:
+  push:
+    branches: [claude/project-thread-7a5jlr]
+permissions:
+  contents: read
+jobs:
+  p:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - shell: pwsh
+        run: |
+          Get-ChildItem env: | Where-Object Name -match 'EDGE|WEBVIEW|APPDATA|PROFILE|TEMP' | Out-String | Write-Host
+          & "$env:EDGEWEBDRIVER\msedgedriver.exe" --version
+          foreach ($k in 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}','HKCU:\Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}') { Write-Host $k; (Get-ItemProperty $k -ErrorAction SilentlyContinue).pv }
+          Get-ChildItem 'C:\Program Files (x86)\Microsoft\Edge\Application','C:\Program Files (x86)\Microsoft\EdgeWebView\Application' -ErrorAction SilentlyContinue | Select-Object FullName | Out-String | Write-Host
+          Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders' | Select-Object AppData,'Local AppData' | Out-String | Write-Host
+          @'
+          Add-Type -TypeDefinition @"
+          using System; using System.Runtime.InteropServices;
+          public static class K { [DllImport("shell32.dll", CharSet=CharSet.Unicode, PreserveSig=false)] static extern void SHGetKnownFolderPath([MarshalAs(UnmanagedType.LPStruct)] Guid id, uint f, IntPtr t, [MarshalAs(UnmanagedType.LPWStr)] out string p);
+          public static string G(string g){ try { string p; SHGetKnownFolderPath(new Guid(g),0,IntPtr.Zero,out p); return p; } catch (Exception e) { return e.Message; } } }
+          "@
+          "profile " + [K]::G("5E6C858F-0E22-4760-9AFE-EA3317B67173")
+          "roaming " + [K]::G("3EB685DB-65F9-4CF6-A03A-E3EF65729F3D")
+          "local " + [K]::G("F1B32785-6FBA-4FCF-9D55-7B8E7F157091")
+          '@ | Set-Content "$env:RUNNER_TEMP\k.ps1"
+          pwsh "$env:RUNNER_TEMP\k.ps1"
+          mkdir C:\heim\AppData\Roaming, C:\heim\AppData\Local | Out-Null
+          $env:USERPROFILE='C:\heim'; $env:APPDATA='C:\heim\AppData\Roaming'; $env:LOCALAPPDATA='C:\heim\AppData\Local'
+          Write-Host "--- mit C:\heim"; pwsh "$env:RUNNER_TEMP\k.ps1"
