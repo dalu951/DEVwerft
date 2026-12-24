@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Accounts from "#lib/components/Accounts.svelte";
   import UsageView from "#lib/components/UsageView.svelte";
   import { t } from "#lib/i18n/index.svelte";
   import { invoke } from "@tauri-apps/api/core";
@@ -224,6 +225,13 @@
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
 <UsageView />
+
+<Accounts
+  {settings}
+  onChanged={async () => {
+    settings = await models.settings();
+  }}
+/>
 
 <LocalModelSetup {harnesses} profiles={settings.profiles} onChanged={load} onUseServer={openServer} />
 

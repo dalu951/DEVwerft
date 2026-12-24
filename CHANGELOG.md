@@ -16,6 +16,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Seit wann gibt es den Fehler?** Du nennst einen Befehl, der den Fehler zeigt. DEVwerft prüft frühere Stände und findet den Commit, der ihn gebracht hat, dein Agent erklärt ihn auf Wunsch. Die alten Stände laufen in einem eigenen Ordner, dein Projekt und ungesicherte Änderungen bleiben unberührt.
 - **Pflege auch für Python, PHP, Ruby und Yarn:** „Sicher aktualisieren“ und der Autopilot heben jetzt auch Pakete aus uv, Poetry, `requirements.txt`, Composer, Bundler und Yarn an. Die Wartefrist gilt dort genauso, und Sicherheitskorrekturen kommen sofort. Die Paketwerkzeuge laufen abgeschottet an einer Kopie. Fehlt eines, kommen die anderen Teile des Projekts trotzdem dran.
 - **Autopilot auf dem neuesten Stand:** Vor jeder Prüfung holt er die neuesten Commits vom Git-Dienst, dein Ordner bleibt dabei unberührt. Neu sagt er dir auch, wenn `AGENTS.md` Befehle oder Pfade nennt, die es nicht mehr gibt.
+- **Dein Konto bleibt sicher:** Manche Abos erlauben nur Arbeit, bei der jemand dabei ist, zum Beispiel das von Kimi. DEVwerft erkennt jetzt je Agent, ob ein Abo oder ein API-Schlüssel dahintersteht, und startet damit nichts ohne dich, was der Anbieter verbietet. Unter „Modelle“ siehst du Konto, Regel und Quelle und wählst auf Wunsch ein anderes Modell für Läufe ohne Aufsicht. Mit API-Schlüssel arbeitet Kimi Code nach einer Nutzungsgrenze jetzt auch von selbst weiter.
 
 ### Behoben
 

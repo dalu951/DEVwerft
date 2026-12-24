@@ -34,7 +34,8 @@
 - **Kimi Code nur von Hand:** Die [Regeln von Kimi](https://www.kimi.com/code/docs/en/kimi-code/community-guidelines.html)
   verbieten mit dem Abo Läufe, bei denen niemand dabei ist. DEVwerft weiß noch nicht, ob ein Agent mit
   Abo oder API-Schlüssel läuft. Bis dahin gilt für Kimi immer das Strengere
-  (`HarnessKind::works_unattended`).
+  (`HarnessKind::works_unattended`). *Ersetzt durch [ADR-0081](0081-konten-und-abo-regeln-je-agent.md):
+  DEVwerft erkennt jetzt die Anmeldung.*
 - **Geprüft** mit Claude Code 2.1.357 und einem nachgebauten Dienst: Mit Abo nennt es die Uhrzeit, mit
   API-Schlüssel nicht. Die App wurde unter Linux mit einem nachgebauten Agenten durchgespielt: Grenze in
   freier Sitzung, Arbeitskopie, Ablauf und „Mein Produkt“, dazu hartes Beenden mitten in einem Schritt.

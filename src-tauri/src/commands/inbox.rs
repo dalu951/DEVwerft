@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use devwerft_core::diagnostics::fault;
 use devwerft_core::forge::{SecretStore, UreqClient};
+use devwerft_core::harness::HarnessKind;
 use devwerft_core::history::BudgetStop;
 use devwerft_core::inbox::{
     InboxStore, Item, Settings, State as Memory, View, notices, push, sources,
@@ -37,6 +38,8 @@ pub struct Inbox {
     /// Projekte, in denen Arbeit im Hintergrund wegen Budget oder fehlender
     /// Freigabe wartet. Der Posteingang prüft selbst, ob das noch stimmt.
     held: Mutex<BTreeSet<PathBuf>>,
+    /// Agenten, die dort mit ihrer Anmeldung nicht von selbst starten (ADR-0081).
+    barred: Mutex<BTreeSet<(HarnessKind, PathBuf)>>,
     wake: (Mutex<bool>, Condvar),
 }
 
@@ -65,6 +68,13 @@ pub fn poke(app: &AppHandle) {
 /// Arbeit ohne Aufsicht wartet hier auf Budget oder Freigabe.
 pub fn held(app: &AppHandle, project: &Path) {
     if lock(&inbox(app).held).insert(project.to_path_buf()) {
+        poke(app);
+    }
+}
+
+/// Der Agent darf hier mit seiner Anmeldung nicht ohne Aufsicht arbeiten.
+pub fn barred(app: &AppHandle, harness: HarnessKind, project: &Path) {
+    if lock(&inbox(app).barred).insert((harness, project.to_path_buf())) {
         poke(app);
     }
 }
@@ -208,6 +218,7 @@ fn collect(app: &AppHandle, inbox: &Inbox) -> Result<Vec<Item>, String> {
         Err(err) => fault("Wächter für Produkte", err),
     }
     items.extend(holds(app, inbox));
+    items.extend(accounts(app, inbox));
     Ok(sources::one_cause(items))
 }
 
@@ -230,6 +241,22 @@ fn holds(app: &AppHandle, inbox: &Inbox) -> Vec<Item> {
         }
     }
     lock(&inbox.held).retain(|p| !free.contains(p));
+    items
+}
+
+/// Agenten, denen ihre Anmeldung die Arbeit ohne Aufsicht noch immer verwehrt.
+fn accounts(app: &AppHandle, inbox: &Inbox) -> Vec<Item> {
+    let candidates = lock(&inbox.barred).clone();
+    let mut items = Vec::new();
+    for (harness, project) in candidates {
+        match super::logins::barred(app, harness, &project) {
+            Ok(Some(no)) => items.push(sources::account(&no, now())),
+            Ok(None) => {
+                lock(&inbox.barred).remove(&(harness, project));
+            }
+            Err(err) => fault("Anmeldung eines Agenten nicht geprüft", err),
+        }
+    }
     items
 }
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { HarnessInfo } from "#lib/harness";
   import { t } from "#lib/i18n/index.svelte";
+  import { barredText, logins, type Rule } from "#lib/logins";
   import { clock, outlook, plans, restartAt, type Limit, type Setup, type Work } from "#lib/resume.svelte";
 
   // Unterbrochene Arbeit fortsetzen, sofort oder nach der Nutzungsgrenze (ADR-0079).
@@ -8,6 +9,7 @@
     work,
     id,
     agent,
+    project,
     limit,
     interrupted = false,
     phase = null,
@@ -19,6 +21,8 @@
     /** Verlaufs-ID. */
     id: string;
     agent: HarnessInfo | undefined;
+    /** Ordner, in dem es weitergeht. */
+    project: string;
     limit: Limit | null | undefined;
     interrupted?: boolean;
     /** Der Schritt des geführten Ablaufs, mit dem es weitergeht. */
@@ -42,7 +46,29 @@
   const planned = $derived(plans.of(id));
   const when = $derived(limit ? outlook(limit, now) : null);
   const label = $derived(agent?.label ?? "Agent");
-  const attended = $derived(agent?.unattended === false);
+
+  // Ob der Agent mit seiner Anmeldung von selbst weiterarbeiten darf (ADR-0081).
+  // Solange das offen ist, gibt es nur das Weitermachen von Hand.
+  let barred = $state<Rule | null>(null);
+  let known = $state(false);
+  const kind = $derived(agent?.kind);
+  $effect(() => {
+    let stale = false;
+    known = false;
+    barred = null;
+    if (!kind || !limit) return;
+    logins
+      .alone(kind, project)
+      .then((found) => {
+        if (stale) return;
+        barred = found.barred;
+        known = true;
+      })
+      .catch(() => {});
+    return () => {
+      stale = true;
+    };
+  });
 
   const title = $derived.by(() => {
     if (planned) {
@@ -58,7 +84,7 @@
     return t(when === "now" ? "resume.freeNow" : "resume.freeUnknown", { agent: label });
   });
   const later = $derived.by(() => {
-    if (!limit || when === "now" || attended) return null;
+    if (!limit || when === "now" || !known || barred) return null;
     if (when === "unknown") return t("resume.inHour");
     const { time, today } = clock(restartAt(limit));
     return t(today ? "resume.at" : "resume.atDay", { time });
@@ -82,7 +108,7 @@
     {:else}
       {#if free}<p>{free}</p>{/if}
       {#if phase}<p>{t("resume.flowHint", { phase })}</p>{/if}
-      {#if limit && attended}<p>{t("resume.attended", { agent: label })}</p>{/if}
+      {#if kind && barred}<p>{barredText(kind, barred)}</p>{/if}
     {/if}
     {#if error}<p class="ui-badge ui-err" role="alert">{error}</p>{/if}
   </div>

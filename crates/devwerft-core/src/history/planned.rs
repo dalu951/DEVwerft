@@ -84,11 +84,9 @@ impl PlannedStore {
     }
 
     /// Merkt vor, wann es weitergeht. Eine frühere Vormerkung derselben Arbeit
-    /// gilt dann nicht mehr.
+    /// gilt dann nicht mehr. Ob der Agent dann ohne den Menschen arbeiten darf,
+    /// klärt [`crate::logins::route`] vorher und beim Start noch einmal.
     pub fn set(&self, planned: Planned, now: i64) -> Result<(), HistoryError> {
-        if !planned.harness.works_unattended() {
-            return Err(HistoryError::Attended(planned.harness.label()));
-        }
         if planned.at > now + AHEAD {
             return Err(HistoryError::TooFar);
         }
@@ -186,16 +184,8 @@ mod tests {
     }
 
     #[test]
-    fn kimi_arbeitet_nur_unter_aufsicht_und_nichts_liegt_monate_voraus() {
+    fn nichts_liegt_monate_voraus() {
         let (_dir, store) = store();
-        let kimi = Planned {
-            harness: HarnessKind::Kimi,
-            ..planned("k", 10)
-        };
-        assert!(matches!(
-            store.set(kimi, 0),
-            Err(HistoryError::Attended("Kimi Code"))
-        ));
         assert!(store.set(planned("fern", AHEAD + 1), 0).is_err());
     }
 }

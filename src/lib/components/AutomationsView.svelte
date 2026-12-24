@@ -9,6 +9,7 @@
     type Form,
     type Overview,
   } from "#lib/automations";
+  import AccountNote from "#lib/components/AccountNote.svelte";
   import AutomationForm from "#lib/components/automations/AutomationForm.svelte";
   import RunItem from "#lib/components/automations/RunItem.svelte";
   import BudgetHint from "#lib/components/BudgetHint.svelte";
@@ -156,7 +157,11 @@
         <span class="ui-badge {stateTone[state]}">{t(`automations.state.${state}`)}</span>
       </div>
       <p class="task">{a.task}</p>
-      {#if a.problem && a.enabled}<div class="notice warn">{a.problem}</div>{/if}
+      {#if a.problem && a.enabled}
+        <div class="notice warn">{a.problem}</div>
+      {:else}
+        <AccountNote harness={a.harness} project={a.project} />
+      {/if}
       <p class="muted facts">
         {#if a.next_run && !overview.paused}<span>{t("automations.next", { time: when(a.next_run) })}</span>{/if}
         <span>{t("automations.used", { runs: a.used.runs, max: a.limits.runs_per_day })}</span>
