@@ -44,6 +44,7 @@ pub fn run() {
         .manage(automation::Automations::default())
         .manage(parallel::Setups::default())
         .manage(devwerft_core::git::Graphs::default())
+        .manage(devwerft_core::explain::Kept::default())
         .manage(hunt::Hunts::default())
         .manage(proof::Proofs::default())
         .manage(upgrade::Upgrades::default())

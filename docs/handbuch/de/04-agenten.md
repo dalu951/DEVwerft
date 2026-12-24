@@ -44,7 +44,7 @@ OpenCode ändert in „Nur lesen“ und „Vorsichtig“ nichts außerhalb deine
 
 Mit „Rückfragen an mich“ fragen alle Agenten nach, statt still abzulehnen, wenn etwas über die Freiheit hinausgeht. Du antwortest in der Sitzung oder auf dem [Handy](09-handy.md). Gemini CLI und OpenCode 1 bitten nur um Freigaben und stellen keine eigenen Fragen. Bei OpenCode brauchst du dafür Version 2. OpenCode 1 arbeitet mit Rückfragen auch ohne Helfer-Agenten.
 
-Sagt dir eine Frage nichts, klicke unter den Möglichkeiten auf „Einfach erklären“. Dein Agent erklärt dir dann ohne Fachwörter, worum es geht, was jede Möglichkeit bedeutet und was für dich passen könnte. Das ist ein eigener kurzer Auftrag und zählt zum Verbrauch. Ausgewählt wird dabei nichts, und nachlesen kannst du die Erklärung, bis du DEVwerft beendest. Am Handy und bei Freigaben gibt es das nicht.
+Sagt dir eine Frage nichts, klicke auf das ? im Kreis neben der Frage. Dein Agent erklärt dir dann ohne Fachwörter, worum es geht, was jede Möglichkeit bedeutet und was für dich passen könnte. Das ist ein eigener kurzer Auftrag und zählt zum Verbrauch. Ausgewählt wird dabei nichts, und nachlesen kannst du die Erklärung, bis du DEVwerft beendest. Am Handy geht das auch, wenn du die Fernsteuerung erlaubt hast. Bei Freigaben gibt es das ? nicht.
 
 Klappt das Nachfragen bei einem Agenten einmal nicht, arbeitet er ohne Rückfragen weiter und lässt aus, was er nicht darf. In der Sitzung steht dann ein Hinweis.
 

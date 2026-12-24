@@ -4,11 +4,16 @@
 //! enthalten. Sie gehen deshalb als Daten in den Auftrag. Eine Erklärung
 //! wählt nie etwas aus, das bleibt beim Menschen.
 
+use std::collections::VecDeque;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
+
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::flow::{Agent, AgentStep, FlowError, Phase};
 use crate::foreign::{NOTICE, Source, clean, clean_line, fence};
+use crate::harness::Question;
 use crate::research::report::{fenced_blocks, first_object};
 
 const MAX_OPTIONS: usize = 12;
@@ -30,6 +35,21 @@ pub struct Choice {
     /// Worum es gerade geht, etwa das Produkt oder der Auftrag.
     #[serde(default)]
     pub topic: String,
+}
+
+impl Choice {
+    /// Die Frage eines laufenden Agenten zum Auftrag `topic`.
+    pub fn asked(question: &Question, topic: &str) -> Self {
+        let options = question.options.iter().map(|o| ChoiceOption {
+            label: o.label.clone(),
+            description: o.description.clone(),
+        });
+        Self {
+            question: question.question.clone(),
+            options: options.collect(),
+            topic: topic.into(),
+        }
+    }
 }
 
 /// Was eine Möglichkeit im Alltag bedeutet.
@@ -189,4 +209,59 @@ pub fn explain(
         }
     }
     Err(ExplainError::Unreadable)
+}
+
+/// So viele Erklärungen bleiben liegen.
+const MAX_KEPT: usize = 50;
+
+type Slot = Arc<Mutex<Option<Explanation>>>;
+
+#[derive(PartialEq)]
+struct Key {
+    project: PathBuf,
+    choice: Choice,
+    language: String,
+}
+
+/// Fertige Erklärungen, solange die App läuft. Rechner und Handy teilen sie, und
+/// ein Handy, das beim Warten die Verbindung verliert, bezahlt nicht noch einmal.
+#[derive(Default)]
+pub struct Kept(Mutex<VecDeque<(Key, Slot)>>);
+
+impl Kept {
+    /// Die gemerkte Erklärung, sonst die von `run`. Fragen zwei zugleich, wartet
+    /// der zweite auf den ersten. Ein Fehler wird nicht gemerkt.
+    pub fn get_or<E>(
+        &self,
+        project: &Path,
+        choice: &Choice,
+        language: &str,
+        run: impl FnOnce() -> Result<Explanation, E>,
+    ) -> Result<Explanation, E> {
+        let slot = self.slot(Key {
+            project: project.into(),
+            choice: choice.clone(),
+            language: language.into(),
+        });
+        let mut slot = slot.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(known) = &*slot {
+            return Ok(known.clone());
+        }
+        let new = run()?;
+        *slot = Some(new.clone());
+        Ok(new)
+    }
+
+    fn slot(&self, key: Key) -> Slot {
+        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some((_, slot)) = kept.iter().find(|(known, _)| *known == key) {
+            return slot.clone();
+        }
+        let slot = Slot::default();
+        kept.push_back((key, slot.clone()));
+        if kept.len() > MAX_KEPT {
+            kept.pop_front();
+        }
+        slot
+    }
 }

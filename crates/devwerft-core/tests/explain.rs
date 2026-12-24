@@ -1,8 +1,12 @@
 //! Auswahlfragen einfach erklären (ADR-0107).
 
 use std::collections::VecDeque;
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
-use devwerft_core::explain::{Choice, ChoiceOption, ExplainError, explain};
+use devwerft_core::explain::{Choice, ChoiceOption, ExplainError, Explanation, Kept, explain};
 use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError};
 
 /// Antwortet nach Drehbuch und merkt sich die Aufträge.
@@ -129,4 +133,53 @@ fn langes_wird_gekuerzt() {
     let mut agent = Scripted::new(&[(true, GOOD)]);
     explain(&mut agent, &long, "de").unwrap();
     assert!(agent.prompts[0].chars().count() < 8_000);
+}
+
+#[test]
+fn eine_fertige_erklaerung_gilt_fuer_rechner_und_handy() {
+    let kept = Kept::default();
+    let runs = AtomicUsize::new(0);
+    let run = |project: &str, language: &str| {
+        kept.get_or(Path::new(project), &choice(), language, || {
+            runs.fetch_add(1, Ordering::SeqCst);
+            Ok::<_, String>(Explanation::default())
+        })
+        .unwrap()
+    };
+    run("/a", "de");
+    run("/a", "de");
+    assert_eq!(runs.load(Ordering::SeqCst), 1);
+    run("/a", "en");
+    run("/b", "de");
+    assert_eq!(runs.load(Ordering::SeqCst), 3);
+}
+
+#[test]
+fn ein_fehler_wird_nicht_gemerkt() {
+    let kept = Kept::default();
+    let ask = |answer: Result<Explanation, &'static str>| {
+        kept.get_or(Path::new("/a"), &choice(), "de", || answer)
+    };
+    assert_eq!(ask(Err("Kein Netz.")), Err("Kein Netz."));
+    assert!(ask(Ok(Explanation::default())).is_ok());
+}
+
+#[test]
+fn wer_waehrenddessen_noch_einmal_fragt_wartet_mit() {
+    let kept = Arc::new(Kept::default());
+    let runs = Arc::new(AtomicUsize::new(0));
+    let both = [0, 1].map(|_| {
+        let (kept, runs) = (kept.clone(), runs.clone());
+        std::thread::spawn(move || {
+            kept.get_or(Path::new("/a"), &choice(), "de", || {
+                runs.fetch_add(1, Ordering::SeqCst);
+                std::thread::sleep(Duration::from_millis(50));
+                Ok::<_, String>(Explanation::default())
+            })
+        })
+    });
+    for thread in both {
+        assert!(thread.join().unwrap().is_ok());
+    }
+    assert_eq!(runs.load(Ordering::SeqCst), 1);
 }

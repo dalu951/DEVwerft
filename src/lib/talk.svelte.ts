@@ -47,7 +47,9 @@ export type Ask =
   | { what: "product-picture"; project: string; name: string; from: number }
   | { what: "product-step"; project: string; step: ProductStep }
   | { what: "changes" | "checks"; project: string }
-  | { what: "change"; project: string; key: string };
+  | { what: "change"; project: string; key: string }
+  | { what: "explain-request"; session: number; request: string; question: number; language: string }
+  | { what: "explain-picture"; project: string; seen: string; question: number; language: string };
 
 export type Asker = <T>(ask: Ask) => Promise<T>;
 

@@ -1,31 +1,60 @@
 <script lang="ts">
-  // Neben einer Auswahlfrage: dieselbe Frage ausführlich und ohne Fachwörter (ADR-0107).
+  // Eine Auswahlfrage mit einem ? daneben: Es erklärt sie ausführlich und ohne
+  // Fachwörter (ADR-0107).
+  import type { Snippet } from "svelte";
   import { explanations, type Asker, type Choice } from "#lib/explain.svelte";
   import { t } from "#lib/i18n/index.svelte";
 
-  let { choice, by }: { choice: Choice; by: Asker } = $props();
+  let {
+    choice,
+    by,
+    nr = 0,
+    large = false,
+    children,
+  }: {
+    choice: Choice;
+    /** Ohne ihn, etwa bei einem älteren Rechner, steht nur die Frage da. */
+    by: Asker | null;
+    /** Die wievielte Frage der Karte. */
+    nr?: number;
+    /** Größere Fläche zum Tippen am Handy. */
+    large?: boolean;
+    /** Die Frage selbst. */
+    children: Snippet;
+  } = $props();
 
   const id = $props.id();
   let open = $state(false);
-  const entry = $derived(explanations.get(choice, by));
+  const entry = $derived(by && explanations.get(choice, by));
+
+  function load() {
+    if (by) explanations.ask(choice, by, nr);
+  }
 
   function toggle() {
     open = !open;
-    if (open) explanations.ask(choice, by);
+    if (open) load();
   }
 </script>
 
-<div class="explain">
-  <button
-    type="button"
-    class="toggle"
-    aria-expanded={open}
-    aria-controls={id}
-    aria-label={t(open ? "explain.closeLabel" : "explain.openLabel", { question: choice.question })}
-    onclick={toggle}
-  >
-    <span class="mark" aria-hidden="true">?</span>{t(open ? "explain.close" : "explain.open")}
-  </button>
+<div class="head">
+  <div class="question">{@render children()}</div>
+  {#if by && choice.options.length > 0}
+    <button
+      type="button"
+      class="toggle"
+      class:large
+      title={t(open ? "explain.close" : "explain.open")}
+      aria-expanded={open}
+      aria-controls={id}
+      aria-label={t(open ? "explain.closeLabel" : "explain.openLabel", { question: choice.question })}
+      onclick={toggle}
+    >
+      <span class="mark" aria-hidden="true">?</span>
+    </button>
+  {/if}
+</div>
+{#if by}
   <div {id} class="panel" hidden={!open} aria-live="polite">
     {#if entry?.state === "done"}
       {@const e = entry.explanation}
@@ -45,19 +74,22 @@
       <p class="note">{t("explain.note")}</p>
     {:else if entry?.state === "failed"}
       <p class="err">{entry.error}</p>
-      <button type="button" class="ui-btn" onclick={() => explanations.ask(choice, by)}>{t("explain.retry")}</button>
+      <button type="button" class="ui-btn" onclick={load}>{t("explain.retry")}</button>
     {:else}
       <p class="wait"><span class="spin" aria-hidden="true"></span>{t("explain.busy")}</p>
     {/if}
   </div>
-</div>
+{/if}
 
 <style>
-  .explain { display: grid; gap: 8px; justify-items: start; margin-top: 8px; }
-  .toggle { display: inline-flex; align-items: center; gap: 7px; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 13px; padding: 4px 6px 4px 0; border-radius: 6px; cursor: pointer; }
-  .toggle:hover { text-decoration: underline; }
-  .toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .mark { display: grid; place-items: center; width: 18px; height: 18px; box-sizing: border-box; border: 1.5px solid currentColor; border-radius: 50%; font-size: 11px; font-weight: 700; }
+  .head { display: flex; align-items: flex-start; gap: 4px; }
+  .question { min-width: 0; overflow-wrap: anywhere; }
+  .toggle { flex: none; display: grid; place-items: center; --size: 28px; width: var(--size); height: var(--size); font: inherit; /* Mittig zur ersten Zeile der Frage. */ margin: calc((1lh - var(--size)) / 2) 0; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--accent); cursor: pointer; }
+  .toggle.large { --size: 44px; }
+  .toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+  .mark { display: grid; place-items: center; width: 20px; height: 20px; box-sizing: border-box; border: 1.5px solid currentColor; border-radius: 50%; font-size: 12px; font-weight: 700; line-height: 1; }
+  .large .mark { width: 24px; height: 24px; font-size: 14px; }
+  .toggle:hover .mark, .toggle[aria-expanded="true"] .mark { background: var(--accent); border-color: var(--accent); color: var(--surface); }
   .panel { box-sizing: border-box; width: 100%; padding: 14px 16px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-size: 14px; font-weight: 400; line-height: 1.6; overflow-wrap: anywhere; }
   .panel:not([hidden]) { display: grid; gap: 12px; justify-items: start; }
   p { margin: 0; }

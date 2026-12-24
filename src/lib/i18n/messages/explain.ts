@@ -12,7 +12,7 @@ export default defineMessages({
     "explain.good": "Passt gut",
     "explain.mind": "Bedenke",
     "explain.unsure": "Wenn du unsicher bist",
-    "explain.note": "Von deinem Agenten geschrieben. Die Entscheidung triffst du oben.",
+    "explain.note": "Von deinem Agenten geschrieben. Die Entscheidung triffst du selbst.",
     "explain.agentKind": "Erklärung",
   },
   en: {
@@ -25,7 +25,7 @@ export default defineMessages({
     "explain.good": "Good fit",
     "explain.mind": "Keep in mind",
     "explain.unsure": "If you are unsure",
-    "explain.note": "Written by your agent. You make the decision above.",
+    "explain.note": "Written by your agent. The decision is yours.",
     "explain.agentKind": "Explanation",
   },
 });

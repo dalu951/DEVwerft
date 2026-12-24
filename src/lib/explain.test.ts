@@ -4,12 +4,12 @@ const calls = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock("#lib/tauri", () => ({ invoke: calls.invoke }));
 vi.mock("#lib/budget.svelte", () => ({ withBudget: (_: string, start: (over: boolean) => unknown) => start(false) }));
 
-import { explanations, type Asker } from "./explain.svelte";
+import { explanations, fromPhone, type Asker } from "./explain.svelte";
 import { i18n } from "./i18n/index.svelte";
 
 const choice = { question: "Welche Datenbank?", options: [{ label: "SQLite" }, { label: "PostgreSQL" }] };
 const explanation = { about: "x", options: [{ meaning: "a", good: "", mind: "" }, { meaning: "b", good: "", mind: "" }], advice: "" };
-let by: Asker;
+let by: Extract<Asker, { project: string }>;
 let run = 0;
 
 beforeEach(() => {
@@ -56,5 +56,19 @@ describe("Erklärungen", () => {
     expect(explanations.get(choice, by)).toEqual({ state: "failed", error: "Kein Netz." });
     await explanations.ask(choice, by);
     expect(explanations.get(choice, by)?.state).toBe("done");
+  });
+});
+
+describe("Erklärungen am Handy", () => {
+  it("nennen dem Rechner nur, welche Frage gemeint ist", async () => {
+    const ask = vi.fn().mockResolvedValue(explanation);
+    const phone = fromPhone(ask, { what: "explain-request", session: 7, request: "r1" });
+    await explanations.ask(choice, phone, 2);
+    await explanations.ask(choice, phone, 2);
+    expect(ask).toHaveBeenCalledOnce();
+    expect(ask).toHaveBeenCalledWith({ what: "explain-request", session: 7, request: "r1", question: 2, language: "de" });
+    expect(calls.invoke).not.toHaveBeenCalled();
+    expect(explanations.get(choice, phone)).toEqual({ state: "done", explanation });
+    expect(explanations.get(choice, fromPhone(ask, { what: "explain-request", session: 8, request: "r1" }))).toBeUndefined();
   });
 });

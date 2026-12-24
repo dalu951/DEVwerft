@@ -22,10 +22,11 @@
     onanswer: (answer: Answer) => Promise<void>;
     /** Größere Schaltflächen für das Handy. */
     compact?: boolean;
-    /** Wer Fragen in einfachen Worten erklären kann. Fehlt am Handy. */
+    /** Wer Fragen in einfachen Worten erklären kann. */
     asker?: Asker | null;
   } = $props();
 
+  const uid = $props.id();
   let busy = $state(false);
   let error = $state<string | null>(null);
   let noteOpen = $state(false);
@@ -103,12 +104,14 @@
         {/if}
       </div>
     {:else}
-      {#each questions as q (q.question)}
-        <fieldset>
-          <legend>
-            {#if q.header}<span class="chip">{q.header}</span>{/if}
-            <span class="q">{q.question}</span>
-          </legend>
+      {#each questions as q, i (q.question)}
+        <fieldset aria-labelledby="{uid}-{i}">
+          <ExplainChoice choice={q} by={asker} nr={i} large={compact}>
+            <div class="ask">
+              {#if q.header}<span class="chip">{q.header}</span>{/if}
+              <span id="{uid}-{i}">{q.question}</span>
+            </div>
+          </ExplainChoice>
           <div class="options">
             {#each q.options as option (option.label)}
               {@const on = (picked[q.question] ?? []).includes(option.label) && !own[q.question]?.trim()}
@@ -121,7 +124,6 @@
               </button>
             {/each}
           </div>
-          {#if asker && q.options.length > 0}<ExplainChoice choice={q} by={asker} />{/if}
           <input type="text" placeholder={t("req.own")} aria-label={t("req.ownLabel", { question: q.question })} bind:value={own[q.question]} />
         </fieldset>
       {/each}
@@ -145,7 +147,7 @@
   .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .link { all: unset; cursor: pointer; color: var(--accent); font-size: 12.5px; }
   fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
-  legend { display: flex; align-items: center; gap: 8px; padding: 0; margin-bottom: 8px; font-weight: 600; }
+  .ask { display: flex; align-items: center; gap: 8px; font-weight: 600; }
   .chip { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--neutral-bg); color: var(--text-soft); }
   .options { display: grid; gap: 6px; }
   .option { all: unset; box-sizing: border-box; display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px; border-radius: 10px; background: #fff; border: 1px solid #e4e4e7; cursor: pointer; }

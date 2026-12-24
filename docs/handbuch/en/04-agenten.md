@@ -44,7 +44,7 @@ In “Read only” and “Careful”, OpenCode changes nothing outside your proj
 
 With “Ask me questions”, every agent asks instead of silently giving up when something goes beyond that level. You answer in the session or on your [phone](09-handy.md). Gemini CLI and OpenCode 1 only ask for approvals and have no questions of their own. For OpenCode you need version 2 for that. When OpenCode 1 may ask, it also works without helper agents.
 
-If a question means nothing to you, click “Explain simply” below the options. Your agent then explains without technical terms what it is about, what each option means and what might suit you. This is a short task of its own and counts towards your usage. Nothing gets selected, and you can reread the explanation until you quit DEVwerft. It is not available on the phone or for approvals.
+If a question means nothing to you, click the circled ? next to it. Your agent then explains without technical terms what it is about, what each option means and what might suit you. This is a short task of its own and counts towards your usage. Nothing gets selected, and you can reread the explanation until you quit DEVwerft. It works on the phone too if you allowed remote control. Approvals don't have the ?.
 
 If asking fails for an agent, it carries on without questions and leaves out what it may not do. A note in the session tells you.
 

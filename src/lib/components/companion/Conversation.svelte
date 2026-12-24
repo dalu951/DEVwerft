@@ -2,6 +2,7 @@
   import { tick, type Snippet } from "svelte";
   import AgentRequest from "#lib/components/AgentRequest.svelte";
   import { resetText } from "#lib/checkpoint";
+  import type { Asker } from "#lib/explain.svelte";
   import { toolLabel, type Answer } from "#lib/harness";
   import { statusLabel } from "#lib/history";
   import { t, said } from "#lib/i18n/index.svelte";
@@ -13,6 +14,7 @@
     online,
     canWrite,
     onAnswer,
+    explainer,
     children,
   }: {
     talk: Talk;
@@ -20,6 +22,8 @@
     /** Am Rechner freigegeben. `undefined`: Er ist zu alt dafür. */
     canWrite: boolean | undefined;
     onAnswer: (session: number, request: string, answer: Answer) => Promise<void>;
+    /** Wer die Fragen dieser Anfrage einfach erklären kann. */
+    explainer: (session: number, request: string) => Asker | null;
     /** Steht zwischen Verlauf und Eingabe. */
     children?: Snippet;
   } = $props();
@@ -90,6 +94,7 @@
             <AgentRequest
               compact
               {request}
+              asker={view.session === null ? null : explainer(view.session, request.request_id)}
               answered={entry.answered ?? (running ? null : t("req.obsolete"))}
               onanswer={(a) => onAnswer(view.session!, request.request_id, a)}
             />
