@@ -36,6 +36,8 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Behoben
 
+- **Keine halb gelösten Konflikte im Projekt:** Hält ein Agent einen Konflikt für gelöst, obwohl noch Konfliktzeichen in den Dateien stehen, übernimmt DEVwerft nichts. Du siehst die Stellen und lässt den Agenten aufräumen oder sagst, dass es so gewollt ist. Das gilt auch unter „Git“ und bei allem, was Agenten ohne dich erledigen.
+- **Übernehmen nach dem Zurückgehen:** Liegt nach dem Zurückgehen in einer Sitzung noch Ungesichertes im Projekt, sichert und übernimmt jetzt ein einziger Klick.
 - **Kein Commit lässt Änderungen aus:** Wurde eine Datei sehr schnell zweimal geschrieben und blieb dabei gleich groß, konnte sie im Commit fehlen, etwa die Sperrdatei bei einem Versionssprung. Das ist behoben.
 - **Kopplung bleibt auf dem Handy:** Android nimmt den Schlüssel der Kopplung nicht mehr in Sicherungen auf. Die App trägt jetzt auch das Symbol von DEVwerft.
 - **Tests laufen auch in der Kopie:** Arbeitet dein Agent Kommentare in Pull Requests ab oder läuft eine Automation nach Zeitplan, installiert DEVwerft vorher die Pakete deines Projekts in der Arbeitskopie. Bisher stand bei Node-Projekten „nicht gelaufen“. Installationsskripte bleiben aus, und zu neue Pakete aus einem Pull Request werden nicht geholt. Läuft eine Prüfung trotzdem nicht, steht der Grund dabei.

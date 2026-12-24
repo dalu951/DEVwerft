@@ -83,7 +83,8 @@ export default {
   "Die Arbeitskopie hat noch ungesicherte Änderungen": "The working copy still has uncommitted changes",
   "Im Projekt ist kein Branch ausgecheckt. Wechsle zuerst auf einen Branch.": "No branch is checked out in the project. Switch to a branch first.",
   "Diese Arbeit gehört zu „{base}“, im Projekt ist aber „{current}“ aktiv. Wechsle dort zuerst auf „{base}“.": "This work belongs to “{base}”, but “{current}” is active in the project. Switch to “{base}” there first.",
-  "Im Projektordner gibt es ungesicherte Änderungen. Committe oder verwirf sie zuerst.": "The project folder has uncommitted changes. Commit or discard them first.",
+  "Konfliktzeichen": "Conflict markers",
+  "In {} stehen ab Zeile {} noch Konfliktzeichen. Kläre das zuerst unter „Git“.": "{} still contains conflict markers from line {}. Sort that out under “Git” first.",
 
   "Diesen Stand gibt es nicht mehr.": "This version no longer exists.",
   "Im Projekt ist noch ein Merge oder Rebase offen. Schließe ihn zuerst unter „Git“ ab.": "A merge or rebase is still open in the project. Finish it under “Git” first.",

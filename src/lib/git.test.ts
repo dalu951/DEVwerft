@@ -24,6 +24,9 @@ describe("git helpers", () => {
       const problem: CommitProblem = { kind, path: "teile/lib" };
       expect(commitProblemText(problem)).toContain("teile/lib");
     }
+    const left = commitProblemText({ kind: "conflict-markers", path: "teile/lib", line: 12 });
+    expect(left).toContain("teile/lib");
+    expect(left).toContain("12");
     expect(commitProblemText({ kind: "git-missing" })).toContain("Git");
   });
 });

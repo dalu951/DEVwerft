@@ -17,6 +17,7 @@ use serde::Serialize;
 
 use super::error::GitError;
 use super::hooks::HookCall;
+use super::leftover::Leftover;
 use super::native::{Extra, GitOutput, command_error};
 use super::push::network_error;
 use super::repo::{Repo, check_relative};
@@ -82,6 +83,8 @@ pub enum SyncOutcome {
     UpToDate,
     /// Angehalten: diese Dateien brauchen eine Entscheidung.
     Conflicts { files: Vec<String> },
+    /// Nicht ausgeführt: Hier stehen noch Konfliktzeichen (ADR-0102).
+    Markers { found: Vec<Leftover> },
 }
 
 /// Ein Abschnitt einer Datei mit Konfliktmarkern.
@@ -353,6 +356,28 @@ impl Repo {
         self.outcome(result, before)
     }
 
+    /// Wie [`Repo::merge`], aber nur, wenn `target` keine Konfliktzeichen
+    /// mitbringt außer denen, die der Mensch als Absicht bestätigt hat.
+    pub fn merge_accepting(
+        &self,
+        target: &str,
+        accepted: &[Leftover],
+    ) -> Result<SyncOutcome, GitError> {
+        let tip = self.commit_at(target);
+        if let (Some(tip), Some(head)) = (tip, self.head_id()) {
+            let found = Leftover::open(self.leftovers_between(head, tip.id())?, accepted);
+            if !found.is_empty() {
+                return Ok(SyncOutcome::Markers { found });
+            }
+        }
+        self.merge(target)
+    }
+
+    /// `None`, wenn es `name` nicht gibt. Das erklärt dann Git selbst.
+    fn commit_at(&self, name: &str) -> Option<git2::Commit<'_>> {
+        self.inner.revparse_single(name).ok()?.peel_to_commit().ok()
+    }
+
     /// Committet einen konfliktfreien Merge. Lehnt ein Hook ab, bleibt der Merge
     /// offen und lässt sich fortsetzen oder abbrechen.
     fn finish_merge(&self, before: Option<git2::Oid>) -> Result<SyncOutcome, GitError> {
@@ -397,6 +422,35 @@ impl Repo {
             None,
         );
         self.outcome(result, before)
+    }
+
+    /// Wie [`Repo::cherry_pick`], prüft aber vorher wie [`Repo::merge_accepting`].
+    pub fn cherry_pick_accepting(
+        &self,
+        commit: &str,
+        accepted: &[Leftover],
+    ) -> Result<SyncOutcome, GitError> {
+        let picked = self.commit_at(commit.trim());
+        if let Some(picked) = picked
+            && let Ok(parent) = picked.parent_id(0)
+        {
+            let found = self.leftovers_between(parent, picked.id())?;
+            let found = Leftover::open(found, accepted);
+            if !found.is_empty() {
+                return Ok(SyncOutcome::Markers { found });
+            }
+        }
+        self.cherry_pick(commit)
+    }
+
+    /// Wie [`Repo::continue_operation`], aber nur, wenn beim Lösen keine
+    /// Konfliktzeichen stehen blieben.
+    pub fn continue_accepting(&self, accepted: &[Leftover]) -> Result<SyncOutcome, GitError> {
+        let found = Leftover::open(self.leftovers_staged()?, accepted);
+        if self.conflicted_paths()?.is_empty() && !found.is_empty() {
+            return Ok(SyncOutcome::Markers { found });
+        }
+        self.continue_operation()
     }
 
     /// Schließt einen angehaltenen Merge, Rebase oder Cherry-Pick ab, sobald alle

@@ -11,7 +11,7 @@ use crate::checkpoint::Checkpoints;
 use crate::design;
 use crate::diagnostics;
 use crate::forge::{AccountStore, HttpClient, NewPullRequest, SecretStore, client_for};
-use crate::git::{GitError, Repo};
+use crate::git::{GitError, Leftover, Repo};
 use crate::proof::{TestFile, inventory};
 
 use super::FlowError;
@@ -188,6 +188,15 @@ impl Workspace for GitWorkspace {
                 None
             }
         }
+    }
+
+    fn leftovers_since(&self, start: &str) -> Vec<Leftover> {
+        self.repo()
+            .and_then(|r| r.leftovers_since(start).map_err(git_err))
+            .unwrap_or_else(|err| {
+                diagnostics::fault("Konfliktzeichen nicht gesucht", err);
+                Vec::new()
+            })
     }
 
     fn changed_files(&self) -> Result<Vec<String>, FlowError> {

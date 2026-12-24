@@ -113,5 +113,6 @@ export default {
   "Die Datenbank ließ sich nicht kopieren: {0}": "The database could not be copied: {0}",
   "Die Datenbank ist gerade gesperrt. Beende das Produkt und versuche es noch einmal.": "The database is locked right now. Stop the product and try again.",
   "Der Datenordner ist ein Verweis auf einen anderen Ort.": "The data folder is a link to another place.",
+  "In {} stehen ab Zeile {} noch Konfliktzeichen. Löse den Konflikt auf oder sichere die Datei selbst unter „Git“, wenn das so sein soll.": "{} still contains conflict markers from line {}. Resolve the conflict, or save the file yourself under “Git” if it is meant to be like this.",
   "Diese Kopie gibt es nicht mehr.": "This copy no longer exists.",
 } as Record<string, string>;

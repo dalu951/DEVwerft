@@ -11,7 +11,7 @@ use super::guard::FixTarget;
 use crate::care::scan_secrets;
 use crate::flow::{
     Agent, AgentStep, CheckResult, Checker, Delivery, FlowError, Phase, PhaseState, Workspace,
-    limit_hint, lost_tests,
+    limit_hint, lost_tests, unresolved,
 };
 use crate::foreign::{Hidden, NOTICE, Source, clean, clean_line, fence};
 use crate::proof::{Alarm, compare, describe_de, none_ran};
@@ -328,6 +328,9 @@ impl Run<'_, '_> {
                     results.push(result);
                 }
             }
+            let start = self.start.as_deref();
+            failed
+                .extend(start.and_then(|s| unresolved(&self.repair.workspace.leftovers_since(s))));
             if failed.is_empty() && secrets.is_empty() {
                 let mut alarms = self.lost_tests();
                 alarms.extend(none_ran(&results));

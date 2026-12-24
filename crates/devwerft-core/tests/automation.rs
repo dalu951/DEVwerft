@@ -18,7 +18,8 @@ use devwerft_core::automation::{
 use devwerft_core::ciwatch::FailedCheck;
 use devwerft_core::copies::{Copies, CopySettings, SetupRun};
 use devwerft_core::flow::{
-    Agent, AgentReply, AgentStep, Check, CheckKind, CheckOutcome, CheckResult, Checker, FlowError,
+    Agent, AgentReply, AgentStep, CONFLICT_MARKERS, Check, CheckKind, CheckOutcome, CheckResult,
+    Checker, FlowError,
 };
 use devwerft_core::forge::{
     CiState, Forge, ForgeError, ForgeRepo, ForgeUser, Issue, Listing, NewPullRequest, PrState,
@@ -1226,6 +1227,41 @@ fn zugangsdaten_fallen_auch_in_eigenen_commits_des_agenten_auf() {
     assert_eq!(outcomes(&done)[0], (SECRET_SCAN, CheckOutcome::Failed));
     assert!(agent.prompts[1].0.contains("k.txt:1"));
     assert_eq!(done.report, "Fertig\n\nBudget leer");
+}
+
+#[test]
+fn stehen_gebliebene_konfliktzeichen_gehen_an_den_agenten_zurueck() {
+    let project = Project::new();
+    let desk = project.desk();
+    let checker = Inspector::new(&desk.path);
+    let mut agent = Script::new(
+        &desk.path,
+        vec![
+            writes(
+                "k.txt",
+                "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> main\n",
+                "Fertig",
+            ),
+            writes("k.txt", "a und b\n", "Aufgeräumt"),
+        ],
+    );
+    let cancel = AtomicBool::new(false);
+    let done = change(
+        &mut agent,
+        "x".into(),
+        Cause::Schedule,
+        &desk,
+        &checker,
+        &cancel,
+    )
+    .unwrap();
+    assert!(agent.prompts[1].0.contains("k.txt:1"));
+    assert_eq!(done.report, "Aufgeräumt");
+    assert!(
+        !outcomes(&done)
+            .iter()
+            .any(|(name, _)| *name == CONFLICT_MARKERS)
+    );
 }
 
 #[test]

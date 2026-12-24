@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use devwerft_core::copies::{
     Copies, Copy, CopySettings, Created, SetupReport, SetupRun, Space, Suggestion,
 };
-use devwerft_core::git::{MergeOutcome, Repo};
+use devwerft_core::git::{Leftover, MergeOutcome, Repo};
 use devwerft_core::harness::SessionRequest;
 use devwerft_core::journey::{is_work_branch, steady_branch};
 use devwerft_core::models::HarnessEnv;
@@ -172,18 +172,57 @@ pub async fn parallel_create(
 }
 
 /// Sichert offene Änderungen, führt zusammen und räumt bei Erfolg die
-/// Arbeitskopie samt Branch auf.
+/// Arbeitskopie samt Branch auf. `accepted` sind Konfliktzeichen, die der Mensch
+/// als Absicht bestätigt hat.
 #[tauri::command]
 pub async fn parallel_merge(
     app: AppHandle,
     repo: String,
     name: String,
+    accepted: Vec<Leftover>,
 ) -> Result<MergeOutcome, String> {
     let agents = app.state::<Arc<Agents>>().inner().clone();
     let project = PathBuf::from(&repo);
+    let points = super::checkpoints::store(&app)?;
     alone(app, repo, name, move |copies, repo, name, message| {
         let _held = agents.hold(&project, Use::Writes)?;
-        copies.merge(repo, name, message).map_err(|e| e.to_string())
+        let outcome = copies
+            .merge_accepting(repo, name, message, &accepted)
+            .map_err(|e| e.to_string())?;
+        Ok(match outcome {
+            MergeOutcome::Unsaved { files, .. } => match points.rewound(&project, &files) {
+                Some(files) => MergeOutcome::Unsaved {
+                    files,
+                    rewound: true,
+                },
+                None => MergeOutcome::Unsaved {
+                    files,
+                    rewound: false,
+                },
+            },
+            other => other,
+        })
+    })
+    .await
+}
+
+/// Sichert, was im Projektordner das Übernehmen aufhält, in einem eigenen Commit.
+#[tauri::command]
+pub async fn parallel_secure(
+    app: AppHandle,
+    repo: String,
+    files: Vec<String>,
+    rewound: bool,
+) -> Result<String, String> {
+    let message = if rewound {
+        "revert: Auf einen früheren Stand zurückgegangen"
+    } else {
+        "chore: Eigene Änderungen gesichert"
+    };
+    blocking(move || {
+        let _held = super::git::occupy(&app, &repo, Use::Writes)?;
+        let project = main_of(&open(&repo)?)?;
+        project.secure(&files, message).map_err(|e| e.to_string())
     })
     .await
 }

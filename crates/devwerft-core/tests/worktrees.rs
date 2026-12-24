@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 
-use devwerft_core::git::{GitError, MergeOutcome, Repo};
+use devwerft_core::git::{MergeOutcome, Repo};
 use tempfile::TempDir;
 
 #[path = "common/lines.rs"]
@@ -190,10 +190,24 @@ fn verweigert_zusammenfuehren_mit_offenen_aenderungen() {
 
     repo.commit_worktree("neu", "feat: offen").unwrap();
     schreibe(dir.path(), "README.md", "lokal geändert\n");
+    assert_eq!(
+        repo.merge_worktree("neu").unwrap(),
+        MergeOutcome::Unsaved {
+            files: vec!["README.md".into()],
+            rewound: false
+        }
+    );
+    assert!(!dir.path().join("neu.txt").exists());
+
+    // Gesichert ist der Weg frei, und beides steht im Projekt.
+    repo.secure(&["README.md".into()], "chore: Eigenes")
+        .unwrap();
     assert!(matches!(
-        repo.merge_worktree("neu"),
-        Err(GitError::Conflict(_))
+        repo.merge_worktree("neu").unwrap(),
+        MergeOutcome::Merged { .. }
     ));
+    assert!(dir.path().join("neu.txt").exists());
+    assert_eq!(text(dir.path().join("README.md")), "lokal geändert\n");
 }
 
 #[test]

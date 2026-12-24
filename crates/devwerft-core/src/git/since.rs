@@ -108,7 +108,7 @@ impl Repo {
         Ok(files.into_inner())
     }
 
-    fn diff_since(&self, commit: &str) -> Result<Diff<'_>, GitError> {
+    pub(super) fn diff_since(&self, commit: &str) -> Result<Diff<'_>, GitError> {
         let tree = self.inner.find_commit(Oid::from_str(commit)?)?.tree()?;
         let mut options = diff_options();
         options

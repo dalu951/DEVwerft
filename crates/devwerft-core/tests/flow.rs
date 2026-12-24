@@ -11,6 +11,7 @@ use devwerft_core::flow::{
     DeliveryReport, Flow, FlowError, FlowEvent, FlowLimits, Phase, PhaseState, TaskTracker,
     Workspace,
 };
+use devwerft_core::git::Leftover;
 
 #[derive(Default)]
 struct State {
@@ -85,6 +86,22 @@ impl Workspace for FakeWorkspace {
     }
     fn read_file(&self, path: &str) -> Option<String> {
         self.0.borrow().files.get(path).cloned()
+    }
+    fn head(&self) -> Option<String> {
+        Some("start".into())
+    }
+    fn leftovers_since(&self, start: &str) -> Vec<Leftover> {
+        assert_eq!(start, "start");
+        let s = self.0.borrow();
+        s.files
+            .iter()
+            .filter(|(_, text)| text.contains("<<<<<<<"))
+            .map(|(path, _)| Leftover {
+                path: path.clone(),
+                line: 1,
+                text: "<<<<<<< HEAD".into(),
+            })
+            .collect()
     }
     fn commit_all(&mut self, message: &str) -> Result<String, FlowError> {
         let mut s = self.0.borrow_mut();
@@ -512,6 +529,33 @@ fn gibt_nach_den_erlaubten_runden_auf() {
         phases(&h.events).last(),
         Some(&(Phase::Implement, PhaseState::Failed))
     );
+}
+
+#[test]
+fn konfliktzeichen_werden_vor_dem_commit_aufgeloest() {
+    let state = Shared::default();
+    let checker = FakeChecker::new(&state);
+    let torn: Step = Box::new(|s| {
+        let text = "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> main\n";
+        s.files.insert("src/config.rs".into(), text.into());
+        ok("Review fertig")
+    });
+    let cleanup: Step = Box::new(|s| {
+        s.files.insert("src/config.rs".into(), "a b".into());
+        ok("aufgelöst")
+    });
+    let (h, outcome) = run_flow(
+        state,
+        vec![plan_step(), write_tests(), implement(), torn, cleanup],
+        checker,
+        false,
+        not_cancelled(),
+        None,
+    );
+    assert!(outcome.success, "{}", outcome.summary);
+    let s = h.state.borrow();
+    assert!(s.prompts[4].2.contains("src/config.rs:1"));
+    assert_eq!(s.commits.len(), 1);
 }
 
 #[test]

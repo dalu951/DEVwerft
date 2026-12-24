@@ -28,8 +28,8 @@ pub use engine::{
 };
 pub use limit::{CheckLimit, CheckLimitStore};
 pub use progress::{Journal, Memory, Progress};
-pub(crate) use prompts::{IssueBrief, failure_report, lost_tests, remove_secrets};
-pub use prompts::{branch_name, issue_branch_name};
+pub use prompts::{CONFLICT_MARKERS, branch_name, issue_branch_name};
+pub(crate) use prompts::{IssueBrief, failure_report, lost_tests, remove_secrets, unresolved};
 pub use remote::{RemoteRepo, parse_remote, repo_for_account};
 pub use roadmap_task::RoadmapTask;
 pub(crate) use workspace::PARKED;

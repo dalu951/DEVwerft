@@ -495,3 +495,32 @@ fn mit_der_sitzung_gehen_ihre_staende() {
         .count();
     assert_eq!(left, 0);
 }
+
+#[test]
+fn ungesichertes_vom_zurueckgehen_ist_von_eigener_arbeit_zu_unterscheiden() {
+    let lab = Lab::with_commit();
+    let rewound = |files: &[&str]| {
+        let files: Vec<String> = files.iter().map(|f| f.to_string()).collect();
+        lab.points().rewound(&lab.project(), &files)
+    };
+    let before = lab.save(1);
+    lab.write("a.txt", "Agent\n");
+    lab.write("neu.txt", "neu\n");
+    lab.remove("src/b.txt");
+    lab.commit("feat: Agent");
+    assert_eq!(rewound(&["a.txt"]), None);
+
+    lab.back(&before, 2).unwrap();
+    lab.write("notiz.txt", "eigen\n");
+    // Die gelöschte Datei ist wieder da, für Git aber neu.
+    assert_eq!(
+        rewound(&["a.txt", "neu.txt"]).unwrap(),
+        ["a.txt", "neu.txt", "src/b.txt"]
+    );
+    assert_eq!(rewound(&["a.txt", "fremd.txt"]), None);
+
+    // Danach selbst weitergeschrieben: Das ist nicht mehr nur die Rücknahme.
+    lab.write("a.txt", "eigen\n");
+    assert_eq!(rewound(&["a.txt", "neu.txt"]), None);
+    assert_eq!(rewound(&[]), None);
+}

@@ -2,6 +2,8 @@ use std::path::PathBuf;
 
 use serde::Serialize;
 
+use super::leftover::Leftover;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum ChangeKind {
@@ -151,4 +153,12 @@ pub enum MergeOutcome {
     Conflicts { files: Vec<String> },
     /// Der Agent hat Geheimdateien committet: nichts wurde verändert.
     Secrets { files: Vec<String> },
+    /// In der Arbeit stehen noch Konfliktzeichen: nichts wurde verändert.
+    Markers { found: Vec<Leftover> },
+    /// Im Projektordner liegt Ungesichertes: nichts wurde verändert.
+    Unsaved {
+        files: Vec<String>,
+        /// Es stammt ganz vom Zurückgehen in einer Sitzung (ADR-0075).
+        rewound: bool,
+    },
 }
