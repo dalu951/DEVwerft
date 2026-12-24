@@ -276,7 +276,7 @@ fn with_host<T>(
 
 /// Der Stand, der als fertig gilt: der Hauptstand von „Mein Produkt“, sonst
 /// der zuletzt gesicherte. Angefangenes liegt auf eigenen Branches.
-fn revision(app: &AppHandle, project: &Path) -> String {
+pub(super) fn revision(app: &AppHandle, project: &Path) -> String {
     super::journey::base(app, project).unwrap_or_else(|| "HEAD".into())
 }
 
@@ -286,6 +286,8 @@ pub struct PublishView {
     pub target: Option<Target>,
     pub url: Option<String>,
     pub online: bool,
+    /// Was online steht, bringt Name und Symbol für den Startbildschirm mit (ADR-0109).
+    pub app: bool,
     pub releases: Vec<Release>,
     /// Es gibt einen neueren gesicherten Stand als den veröffentlichten.
     pub newer: bool,
@@ -306,6 +308,7 @@ fn view(app: &AppHandle, project: &Path) -> Result<PublishView, String> {
         target: entry.as_ref().map(|e| e.target.clone()),
         url: entry.as_ref().and_then(|e| e.url.clone()),
         online: entry.as_ref().is_some_and(|e| e.online),
+        app: entry.as_ref().is_some_and(|e| e.app),
         releases: entry.map(|e| e.releases).unwrap_or_default(),
         netlify_account: Keyring.get(NETLIFY_ACCOUNT).ok().flatten(),
         suggested_name: package_slug(
@@ -551,6 +554,7 @@ pub async fn publish_go(
         })?;
         entry.released(now(), &site.commit);
         entry.title = site.title();
+        entry.app = site.app;
         store.put(&entry).map_err(text)?;
         super::uptime::restart(&app, &project);
         app.state::<Publishing>().discard(&project);
@@ -625,6 +629,17 @@ pub async fn publish_open(app: AppHandle, project: PathBuf) -> Result<(), String
         let url = load(&app, &project)?.url.unwrap_or_default();
         let url = devwerft_core::url::validate_http_url(&url, true, false).map_err(text)?;
         browse::link(&url)
+    })
+    .await
+}
+
+/// Die Adresse der veröffentlichten Seite als QR-Code.
+#[tauri::command]
+pub async fn publish_qr(app: AppHandle, project: PathBuf) -> Result<String, String> {
+    blocking(move || {
+        let url = load(&app, &project)?.url.unwrap_or_default();
+        let url = devwerft_core::url::validate_http_url(&url, true, false).map_err(text)?;
+        super::share::qr(&url)
     })
     .await
 }

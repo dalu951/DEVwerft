@@ -79,6 +79,20 @@ Before reporting your product as ready, DEVwerft opens it invisibly in a real br
 - **Once more:** “Try it out again” starts the run yourself. It is also part of the daily care.
 - **Limit:** Some things cannot be shown this way, for example e-mails, downloads or the camera. It then says so.
 
+### View it on your phone
+
+This puts your product in your hand right after building, without publishing it.
+
+1. Under “View on your phone”, click “Show code for the phone”. DEVwerft builds the last finished state and checks it for passwords.
+2. Connect your phone to the same Wi-Fi as your computer.
+3. Point the camera at the code and tap the link.
+
+- **Only briefly and only at your place:** Your product is open for 30 minutes, only on your network and only with the code. “End” closes it at once. Use it only on networks you trust, because the connection is not encrypted.
+- **What you enter:** Whatever you type on the phone stays there. The next code starts empty again.
+- **After a change:** End it and get a new code, then you see the new state.
+- **Not working:** Usually the phone is on mobile data or a guest network, or a firewall blocks DEVwerft. “Not working?” tells you what helps.
+- **Limit:** Products with their own database or sign-in cannot be viewed this way yet. Camera and location only work once your product is online.
+
 ### Usable for everyone
 
 In the same run DEVwerft measures whether people with weak eyesight, without a mouse, with a screen reader or on a phone can use your product, too.
@@ -111,6 +125,16 @@ Have entries disappeared although the product is fine? Then click “Bring back 
 - **Earlier version:** Under “Earlier versions and settings”, “Put back online” brings one back. You can also take the page offline there.
 - **Limit:** Only what runs completely in the browser can go to Netlify or your web space. If your product needs a server of its own, DEVwerft tells you.
 - **Bill of materials:** Under “Bill of materials” you save a file with all third-party components of the published version, for a customer for example. It does not go online.
+
+### As an app on the home screen
+
+Every published version comes with a name and an icon. The name is taken from the title of your page, the icon shows its first letter in your main colour. If your product already has its own icon as a square PNG of at least 180 pixels, that one is used.
+
+1. Next to the address, click “Get it on your phone” and scan the code.
+2. **iPhone:** In Safari, tap “Share” and then “Add to Home Screen”.
+3. **Android:** In Chrome, open the menu and choose “Add to Home screen”.
+
+This only works with an address that starts with `https://`. Without internet the app does not open.
 
 ### Products with sign-in
 

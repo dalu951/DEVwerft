@@ -47,6 +47,7 @@ pub mod sandbox;
 pub mod security_watch;
 pub mod sessions;
 pub mod setup;
+pub mod share;
 pub mod skills;
 pub mod speech;
 pub mod system;

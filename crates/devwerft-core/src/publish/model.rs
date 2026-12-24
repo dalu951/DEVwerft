@@ -68,6 +68,9 @@ pub struct Publication {
     /// Titel der Seite, die online steht. Fehlt bei älteren Veröffentlichungen.
     #[serde(default)]
     pub title: Option<String>,
+    /// Was online steht, lässt sich am Handy wie eine App ablegen (ADR-0109).
+    #[serde(default)]
+    pub app: bool,
 }
 
 impl Publication {
@@ -84,6 +87,7 @@ impl Publication {
             uploaded: BTreeMap::new(),
             releases: Vec::new(),
             title: None,
+            app: false,
         }
     }
 

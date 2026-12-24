@@ -7,6 +7,7 @@
   import Dialog from "#lib/components/Dialog.svelte";
   import BomSave from "#lib/components/care/BomSave.svelte";
   import UptimeCard from "#lib/components/publish/UptimeCard.svelte";
+  import Qr from "#lib/components/publish/Qr.svelte";
   import TargetForm from "#lib/components/publish/TargetForm.svelte";
   import { i18n, t } from "#lib/i18n/index.svelte";
   import { ago } from "#lib/ideas";
@@ -56,6 +57,7 @@
   let folder = $state<string | null>(null);
   let stopping = $state(false);
   let copied = $state(false);
+  let phone = $state<string | null>(null);
   let busy = $state(false);
   let error = $state<string | null>(null);
 
@@ -178,6 +180,12 @@
     await act(async () => void (view = await publishApi.offline(path)));
   }
 
+  /** Zeigt oder verbirgt den Code, mit dem das Produkt aufs Handy kommt. */
+  async function togglePhone() {
+    if (phone) phone = null;
+    else await act(async () => void (phone = await publishApi.qr(path)));
+  }
+
   async function copy() {
     if (!view?.url) return;
     await navigator.clipboard.writeText(view.url).catch((err) => (error = String(err)));
@@ -200,7 +208,19 @@
         <span class="url">{address(view)}</span>
         <button class="ui-btn" onclick={copy}>{t(copied ? "publish.copied" : "publish.copy")}</button>
         <button class="ui-btn" class:primary={!view.newer} onclick={() => act(() => publishApi.open(path))}>{t("publish.visit")}</button>
+        <button class="ui-btn" onclick={togglePhone} aria-expanded={phone !== null} disabled={working}>{t("share.install")}</button>
       </div>
+      {#if phone}
+        <Qr svg={phone} label={t("share.install.qr")}>
+          <p>{t("share.install.scan")}</p>
+          <ul>
+            <li>{t("share.install.iphone")}</li>
+            <li>{t("share.install.android")}</li>
+          </ul>
+          {#if view.url.startsWith("http://")}<p class="ui-muted small">{t("share.install.http")}</p>
+          {:else if !view.app}<p class="ui-muted small">{t("share.install.old")}</p>{/if}
+        </Qr>
+      {/if}
       <p class="ui-muted">{view.newer ? t("publish.newer", { time: ago(view.releases[0].at) }) : t("publish.current")}</p>
     {:else if !choosing && obstacle?.reason !== "needs-login"}
       <p class="ui-muted">{t(view.releases.length ? "publish.wasOnline" : view.server ? "publish.server.intro" : "publish.intro")}</p>

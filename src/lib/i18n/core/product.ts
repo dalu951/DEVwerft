@@ -72,6 +72,11 @@ export default {
   "Dieser Ordner ist nicht erlaubt.": "This folder is not allowed.",
   "Keine Verbindung zu {}: {err}": "No connection to {}: {err}",
   "{} antwortet nicht.": "{} is not responding.",
+  "Dein Rechner ist gerade mit keinem Heimnetz verbunden. Verbinde ihn mit demselben WLAN wie dein Handy.":
+    "Your computer is not connected to a home network right now. Connect it to the same Wi-Fi as your phone.",
+  "Dein Produkt wird gerade fürs Handy vorbereitet.": "Your product is being prepared for the phone.",
+  "Dein Produkt ließ sich im Heimnetz nicht öffnen: {e}": "Your product could not be opened in the home network: {e}",
+  "Das Symbol ließ sich nicht zeichnen: {e}": "The icon could not be drawn: {e}",
   "Das Veröffentlichen läuft schon.": "Publishing is already running.",
   "Das Veröffentlichen läuft gerade.": "Publishing is running right now.",
   "Dieser Stand ist nicht mehr aktuell. Bereite ihn neu vor.": "This version is no longer current. Prepare it again.",

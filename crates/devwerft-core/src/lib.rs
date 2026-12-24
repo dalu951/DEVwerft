@@ -40,6 +40,7 @@ pub mod research;
 pub mod review;
 pub mod roadmap;
 pub mod sandbox;
+pub mod share;
 pub mod storage;
 pub mod stranger;
 pub mod talks;

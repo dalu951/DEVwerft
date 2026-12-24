@@ -69,6 +69,8 @@ export interface PublishState {
   target: Target | null;
   url: string | null;
   online: boolean;
+  /** Bringt Name und Symbol für den Startbildschirm mit (ADR-0109). */
+  app: boolean;
   releases: { at: number; commit: string }[];
   newer: boolean;
   netlify_account: string | null;
@@ -98,6 +100,8 @@ export const publishApi = {
   offline: (project: string) => invoke<PublishState>("publish_offline", { project }),
   forget: (project: string) => invoke<PublishState>("publish_forget", { project }),
   open: (project: string) => invoke<void>("publish_open", { project }),
+  /** Die Adresse als QR-Code (SVG). */
+  qr: (project: string) => invoke<string>("publish_qr", { project }),
 };
 
 /** Die Adresse, unter der das Produkt erscheint oder erscheinen soll. */

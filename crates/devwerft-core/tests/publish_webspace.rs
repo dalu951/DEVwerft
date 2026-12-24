@@ -351,15 +351,20 @@ fn hochladen_erneuern_und_offline_nehmen() {
         "Parkseite"
     );
 
-    assert_eq!(send(&site, &mut to, true).unwrap(), [0, 1, 2, 3]);
-    assert_eq!(fs::read_to_string(web.join("index.html")).unwrap(), "eins");
+    // Drei Dateien des Produkts und drei für den Startbildschirm (ADR-0109).
+    assert_eq!(send(&site, &mut to, true).unwrap(), [0, 1, 2, 3, 4, 5, 6]);
+    let page = |text: &str| {
+        let shown = fs::read_to_string(web.join("index.html")).unwrap();
+        shown.ends_with(text) && shown.contains("app-manifest.json")
+    };
+    assert!(page("eins"));
     assert_eq!(fs::read_to_string(web.join("bilder/groß.js")).unwrap(), big);
 
     git(project.path(), &["rm", "-q", "alt/weg.js"]);
     let site = commit(project.path(), &[("index.html", "zwei")]);
     assert!(host.conflicts(&site, &to).unwrap().is_empty());
     send(&site, &mut to, false).unwrap();
-    assert_eq!(fs::read_to_string(web.join("index.html")).unwrap(), "zwei");
+    assert!(page("zwei"));
     assert!(!web.join("alt").exists());
 
     host.take_offline(&mut to).unwrap();
