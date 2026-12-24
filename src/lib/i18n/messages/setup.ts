@@ -32,6 +32,9 @@ export default defineMessages({
     "setup.retired.keyText":
       "Erstelle bei Google einen API-Schlüssel und starte im Terminal „gemini“. Gib dort /auth ein und wähle „Use Gemini API Key“. Google rechnet dann nach Verbrauch ab.",
     "setup.retired.keyLink": "API-Schlüssel erstellen",
+    "setup.risk":
+      "Google erlaubt Läufe aus Programmen wie DEVwerft, auch ohne dich. In Googles Forum berichtet trotzdem jemand von einer Sperre danach, die Ursache ist offen. Laut Google trifft eine Sperre nur Antigravity, nicht dein übriges Google-Konto.",
+    "setup.riskLink": "Was Google dazu sagt",
     "setup.checks": "Automatische Prüfungen beim Arbeiten",
     "setup.checksHint":
       "Der Agent formatiert, prüft und sichert seine Arbeit nach jedem Schritt selbst. Gilt für neue Einrichtungen.",
@@ -102,6 +105,9 @@ export default defineMessages({
     "setup.retired.keyText":
       "Create an API key with Google and start “gemini” in the terminal. Enter /auth there and choose “Use Gemini API Key”. Google then bills by usage.",
     "setup.retired.keyLink": "Create an API key",
+    "setup.risk":
+      "Google allows runs from programs like DEVwerft, also without you. Even so, someone in Google’s forum reports a suspension afterwards, and the cause is open. According to Google, a suspension only affects Antigravity, not the rest of your Google account.",
+    "setup.riskLink": "What Google says",
     "setup.checks": "Automatic checks while working",
     "setup.checksHint": "The agent formats, checks and saves its work after every step. Applies to new setups.",
     "setup.details": "Technical details",

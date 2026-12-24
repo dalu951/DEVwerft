@@ -57,7 +57,7 @@ Since June 18, 2026, Google no longer lets Gemini CLI work with personal account
 - **Antigravity CLI** is Google's successor and takes your Google account. [Install it](https://antigravity.google/docs/install/?tab=cli) and sign in once in the terminal with `agy login`, on Linux with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true agy login`. Otherwise the sign-in is kept in the keychain there, and a protected agent cannot reach it. `agy plugin import gemini` brings your Gemini CLI settings along.
 - **API key:** Start `gemini` in the terminal, enter `/auth` and choose “Use Gemini API Key”. Google then bills by usage.
 
-Google expressly allows starting Antigravity CLI from programs like DEVwerft, also unattended. Even so, someone in Google's forum reports a suspension after such runs, and the cause is open. If a lot depends on your Google account, use a separate account or an API key.
+Google expressly allows starting Antigravity CLI from programs like DEVwerft, also unattended. Even so, someone in Google's forum reports a suspension after such runs, and the cause is open. According to Google, a suspension only affects Antigravity, not the rest of your Google account. To be on the safe side, use an API key.
 
 If you have set Antigravity CLI to run commands without asking, DEVwerft cannot change that for “Ask me questions”. The agent then works without asking and leaves out what it may not do.
 

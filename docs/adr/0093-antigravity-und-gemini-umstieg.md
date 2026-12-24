@@ -29,7 +29,9 @@
     eine Folgenachricht, höchstens fünfmal. Dafür kommt der Auftrag über stdin.
     `--no-server` hält den Lauf in der Abschottung.
   - **Läufe ohne Aufsicht** sind mit Google-Konto erlaubt (Quelle: FAQ). Bei Gemini CLI bleibt die Regel für
-    Google-Konten ungeklärt.
+    Google-Konten ungeklärt. Googles Seite zu
+    [Läufen ohne Aufsicht](https://antigravity.google/docs/learn/permissions-and-unattended-runs/) nennt `agy -p`
+    für Skripte und automatische Prüfungen, private Konten nimmt sie nicht aus.
   - **Anmeldung unter Linux:** `agy` legt sie im Schlüsselbund ab, und den öffnet die Abschottung nicht. Die
     App nennt deshalb `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true agy login`, damit liegt sie in einer Datei
     unter `~/.gemini`. Der Schalter ist nicht dokumentiert.
@@ -47,8 +49,8 @@
 - **Folgen und Grenzen:**
   - In Googles Forum steht ein
     [Fall](https://discuss.ai.google.dev/t/212134), in dem ein Konto nach `agy -p` gesperrt wurde. Die Ursache
-    ist nicht bestätigt, Google verwies danach auf die Erlaubnis in der FAQ. Das Handbuch nennt das
-    Restrisiko.
+    ist nicht bestätigt, Google verwies danach auf die Erlaubnis in der FAQ. „Einrichtung“ und
+    Handbuch nennen das Risiko. Laut FAQ trifft eine Sperre nur Antigravity, nicht das übrige Google-Konto.
   - Nie mit echtem Google-Konto geprüft, auch nicht die Anmeldung in der Datei. Unter Windows und macOS
     nur durch die Tests der CI, nicht mit dem Programm.
   - `agy` meldet Tokens, aber keine Kosten. Ein Budget in Dollar wirkt dort nicht.

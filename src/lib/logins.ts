@@ -60,6 +60,10 @@ export const loginLabel = (login: Login) => t(`logins.login.${login}`);
 export const maybeRetired = ({ kind, login }: Pick<Standing, "kind" | "login">) =>
   kind === "gemini" && (login === "google-account" || login === "unknown");
 
+/** Google erlaubt die Läufe, ein Sperrfall ist aber ungeklärt (ADR-0093). */
+export const maySuspend = ({ kind, login }: Pick<Standing, "kind" | "login">) =>
+  kind === "antigravity" && login === "google-account";
+
 /** Was die Regel für Läufe ohne Aufsicht bedeutet. */
 export function ruleText(rule: Pick<Standing, "login" | "stance" | "alone">): string {
   if (rule.login === "unknown" || rule.stance === "unknown") return t(rule.alone ? "logins.rule.unknownFree" : "logins.rule.unknown");

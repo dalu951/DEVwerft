@@ -57,7 +57,7 @@ Seit dem 18. Juni 2026 lässt Google Gemini CLI mit privaten Konten nicht mehr a
 - **Antigravity CLI** ist der Nachfolger von Google und nimmt dein Google-Konto. [Installiere es](https://antigravity.google/docs/install/?tab=cli) und melde dich im Terminal einmal mit `agy login` an, unter Linux mit `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true agy login`. Sonst liegt die Anmeldung dort im Schlüsselbund, und an den kommt ein geschützter Agent nicht heran. `agy plugin import gemini` nimmt Einstellungen von Gemini CLI mit.
 - **API-Schlüssel:** Starte `gemini` im Terminal, gib `/auth` ein und wähle „Use Gemini API Key“. Google rechnet dann nach Verbrauch ab.
 
-Google erlaubt ausdrücklich, Antigravity CLI aus Programmen wie DEVwerft zu starten, auch ohne Aufsicht. In Googles Forum berichtet trotzdem jemand von einer Sperre nach solchen Läufen, die Ursache ist offen. Hängt viel an deinem Google-Konto, nimm ein eigenes Konto oder einen API-Schlüssel.
+Google erlaubt ausdrücklich, Antigravity CLI aus Programmen wie DEVwerft zu starten, auch ohne Aufsicht. In Googles Forum berichtet trotzdem jemand von einer Sperre nach solchen Läufen, die Ursache ist offen. Laut Google trifft eine Sperre nur Antigravity, nicht dein übriges Google-Konto. Wer sichergehen will, nimmt einen API-Schlüssel.
 
 Hast du in Antigravity CLI eingestellt, dass Befehle ohne Rückfrage laufen, kann DEVwerft das für „Rückfragen an mich“ nicht umstellen. Der Agent arbeitet dann ohne Rückfragen und lässt aus, was er nicht darf.
 

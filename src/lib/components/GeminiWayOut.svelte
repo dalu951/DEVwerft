@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AntigravityRisk from "#lib/components/AntigravityRisk.svelte";
   import { antigravityLogin } from "#lib/harness";
   import { t } from "#lib/i18n/index.svelte";
 
@@ -16,6 +17,8 @@
       <p>{t(installed ? "setup.retired.installed" : "setup.retired.install")}</p>
       <code>{antigravityLogin()}</code>
       <p>{t("setup.retired.choose")}</p>
+      <!-- Installiert steht es schon beim Agenten selbst. -->
+      {#if !installed}<AntigravityRisk />{/if}
       <p class="links">
         {#if !installed}
           <a href="https://antigravity.google/docs/install/?tab=cli" target="_blank" rel="noreferrer">{t("setup.retired.installLink")}</a>
