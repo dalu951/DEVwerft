@@ -97,3 +97,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0079 | [Unterbrochene Arbeit fortsetzen](0079-unterbrochene-arbeit-fortsetzen.md) |
 | 0080 | [Einblick in die Geschichte und geführte Fehlersuche](0080-einblick-in-die-geschichte.md) |
 | 0081 | [Konten und Abo-Regeln je Agent](0081-konten-und-abo-regeln-je-agent.md) |
+| 0085 | [Kernwege Ende zu Ende, ohne Maus](0085-kernwege-ende-zu-ende.md) |

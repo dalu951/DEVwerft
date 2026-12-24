@@ -234,7 +234,7 @@
   </label>
 
   <div class="row">
-    <button type="submit" disabled={busy}>{t("companion.save")}</button>
+    <button class="primary" type="submit" disabled={busy}>{t("companion.save")}</button>
   </div>
 </form>
 

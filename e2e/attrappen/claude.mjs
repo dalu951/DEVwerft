@@ -1,0 +1,160 @@
+// Spielt Claude Code nach Drehbuch: kein Modell, kein Netz. Die Antworten hängen nur am
+// Auftrag, den DEVwerft schickt. Kennt die Attrappe einen Auftrag nicht, scheitert sie laut.
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+
+const args = process.argv.slice(2);
+const say = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
+const SESSION = "11111111-2222-4333-8444-555555555555";
+
+if (args[0] === "--version") {
+  console.log("2.1.300 (Claude Code)");
+  process.exit(0);
+}
+if (args[0] === "plugin") {
+  console.log("[]");
+  process.exit(0);
+}
+
+const write = (file, text) => {
+  if (file.includes("/")) mkdirSync(file.slice(0, file.lastIndexOf("/")), { recursive: true });
+  writeFileSync(file, text);
+};
+const json = (value) => `\`\`\`json\n${JSON.stringify(value)}\n\`\`\``;
+
+const PAGE = `<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zähler</title>
+<style>
+:root { color-scheme: light dark; }
+button { font-size: 1.25rem; padding: 0.75rem 1.5rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>Zähler</h1>
+<p>Stand: <output id="stand">0</output></p>
+<button type="button" id="mehr">Eins mehr</button>
+</main>
+<script src="zaehler.js"></script>
+</body>
+</html>
+`;
+
+/** Erst Tests, die scheitern, dann die Umsetzung. Alle Aufgaben bauen dasselbe. */
+function build(prompt) {
+  if (prompt.includes("TESTS-FIRST step")) {
+    write("package.json", `${JSON.stringify({ name: "zaehler", private: true, scripts: { test: "node --test" } }, null, 2)}\n`);
+    write(
+      "test/zaehler.test.js",
+      `const test = require("node:test");
+const assert = require("node:assert");
+const { existsSync } = require("node:fs");
+const { join } = require("node:path");
+
+test("die Seite zählt", () => {
+  assert.ok(existsSync(join(__dirname, "..", "index.html")));
+  assert.ok(existsSync(join(__dirname, "..", "zaehler.js")));
+});
+`,
+    );
+    return "Ein Test für den Zähler.";
+  }
+  if (prompt.includes("IMPLEMENT step")) {
+    write("index.html", PAGE);
+    write(
+      "zaehler.js",
+      `const stand = document.querySelector("#stand");
+document.querySelector("#mehr").addEventListener("click", () => {
+  stand.textContent = String(Number(stand.textContent) + 1);
+});
+`,
+    );
+    return "Der Zähler zählt.";
+  }
+  if (prompt.includes("REVIEW step")) return "Keine Befunde.";
+  return null;
+}
+
+function answer(prompt) {
+  const built = build(prompt);
+  if (built) return built;
+  if (prompt.includes("PLAN step")) return "Ziel: Ein Zähler auf einer Seite.\n1. Test\n2. Seite";
+  if (prompt.includes("describes what they want to have")) {
+    return json({
+      title: "Zähler",
+      summary: "Eine Seite, die mitzählt.",
+      audience: "Alle, die etwas zählen",
+      features: [{ title: "Zählen", detail: "Ein Klick zählt eins weiter." }],
+      technology: "Eine einfache Seite im Browser.",
+      storage: "browser",
+      questions: [{ question: "Womit geht es los?", options: ["Bei null", "Bei eins"], recommended: 0 }],
+    });
+  }
+  if (prompt.includes("RESEARCH step")) {
+    return json({ title: "Zähler", summary: "Ein Schritt.", scope: "large", subtasks: [{ title: "Zählen", acceptance: ["zählt weiter"] }] });
+  }
+  if (prompt.includes("real browser and uses every feature")) {
+    return json({
+      routes: [{ feature: 1, steps: [{ do: "click", on: "Eins mehr" }, { do: "expect", text: "Stand: 1" }] }],
+    });
+  }
+  if (prompt.includes("final reviewer")) return json({ title: "Prüfung", summary: "Alles gut.", subtasks: [] });
+  return null;
+}
+
+const finish = (result, failed = false) =>
+  say({
+    type: "result",
+    subtype: failed ? "error_during_execution" : "success",
+    is_error: failed,
+    result,
+    session_id: SESSION,
+    total_cost_usd: 0,
+    usage: { input_tokens: 1, output_tokens: 1 },
+  });
+
+/** Freie Sitzung: fragt vor dem Schreiben und beachtet die Antwort. */
+async function session(task, next) {
+  say({ type: "assistant", message: { content: [{ type: "text", text: "Ich lege die Datei an." }] } });
+  const input = { command: "touch gruss.txt", description: "Datei anlegen" };
+  say({
+    type: "control_request",
+    request_id: "freigabe-1",
+    request: { subtype: "can_use_tool", tool_name: "Bash", input, description: "Datei anlegen" },
+  });
+  for (let line = await next(); line !== null; line = await next()) {
+    const event = JSON.parse(line);
+    if (event.type !== "control_response") continue;
+    if (event.response.response.behavior !== "allow") return finish("Nicht erlaubt, nichts geändert.");
+    write("gruss.txt", `Hallo\n`);
+    write("liste.txt", existsSync("liste.txt") ? readFileSync("liste.txt", "utf8").replace("eins", "eins und zwei") : "neu\n");
+    return finish(`Erledigt: ${task}`);
+  }
+}
+
+async function main() {
+  const live = args.includes("--input-format");
+  const lines = live ? createInterface({ input: process.stdin })[Symbol.asyncIterator]() : null;
+  const next = async () => {
+    const { value, done } = await lines.next();
+    return done ? null : value;
+  };
+  let prompt = args[args.indexOf("-p") + 1];
+  if (live) {
+    const { content } = JSON.parse(await next()).message;
+    prompt = typeof content === "string" ? content : content.map((part) => part.text ?? "").join("\n");
+  }
+  say({ type: "system", subtype: "init", session_id: SESSION, model: "attrappe" });
+  const known = answer(prompt);
+  if (known) finish(known);
+  else if (args.includes("stdio")) await session(prompt.split("\n")[0], next);
+  else finish(`Die Attrappe kennt diesen Auftrag nicht: ${prompt.slice(0, 300)}`, true);
+  // Wie Claude Code: bleibt da, bis DEVwerft stdin schließt.
+  if (live) while ((await next()) !== null);
+}
+
+main();

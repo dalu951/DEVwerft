@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import { trapFocus } from "#lib/focusTrap";
   import { HOOKS_KEY, hooksConsent, versionLabel, type HarnessInfo, type HarnessKind, type Readiness } from "#lib/harness";
   import { LOCALES, i18n, t, type MessageKey } from "#lib/i18n/index.svelte";
   import { STEPS, onboarding } from "#lib/onboarding.svelte";
@@ -106,6 +107,10 @@
     if (onboarding.step === "agents" && harnesses === null) loadAgents();
   });
 
+  $effect(() => {
+    if (dialog) return trapFocus(dialog, () => onboarding.finish());
+  });
+
   // Fokus beim Schrittwechsel auf die Überschrift, damit Tastatur und
   // Bildschirmleser mitkommen.
   $effect(() => {
@@ -116,19 +121,10 @@
   const stepIndex = $derived(STEPS.indexOf(onboarding.step));
 </script>
 
-<svelte:window
-  onkeydown={(e) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      onboarding.finish();
-    }
-  }}
-/>
-
 <div class="overlay">
   <div class="dialog ui-card" role="dialog" aria-modal="true" aria-label={t("onboarding.label")} bind:this={dialog}>
     <div class="top">
-      <div class="dots" aria-label={t("onboarding.step", { n: stepIndex + 1, total: STEPS.length })}>
+      <div class="dots" role="img" aria-label={t("onboarding.step", { n: stepIndex + 1, total: STEPS.length })}>
         {#each STEPS as s, i (s)}<span class:on={i <= stepIndex}></span>{/each}
       </div>
       {#if onboarding.step !== "done"}
@@ -265,7 +261,7 @@
   .dots { display: flex; gap: 6px; }
   .dots span { width: 22px; height: 4px; border-radius: 2px; background: #e4e4e7; }
   .dots span.on { background: #18181b; }
-  .link { font: inherit; font-size: 13px; background: none; border: none; color: #71717a; cursor: pointer; padding: 4px; }
+  .link { font: inherit; font-size: 13px; background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 4px; }
   h1 { font-size: 22px; margin: 12px 0 6px; outline: none; }
   .question { font-weight: 500; margin: 20px 0 10px; }
   .choices { display: grid; gap: 10px; margin-top: 16px; }
@@ -282,13 +278,13 @@
   .row:last-of-type { border-bottom: none; }
   .info { flex: 1; display: flex; flex-direction: column; }
   .name { font-weight: 500; }
-  .reason { margin: 0 0 10px; color: #991b1b; font-size: 13px; }
+  .reason { margin: 0 0 10px; color: var(--err-fg); font-size: 13px; }
   .hint { margin: 12px 0; }
   .agent-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
   .option { display: flex; gap: 10px; align-items: flex-start; margin-top: 18px; cursor: pointer; }
   .small { font-size: 12px; }
   .block { display: block; margin-top: 2px; }
-  .added { color: #166534; font-weight: 500; margin: 0 0 4px; }
+  .added { color: var(--ok-fg); font-weight: 500; margin: 0 0 4px; }
   .tip { margin-top: 16px; }
   .banner { padding: 10px 14px; border-radius: 8px; white-space: pre-wrap; }
   .nav { display: flex; gap: 8px; margin-top: 24px; }

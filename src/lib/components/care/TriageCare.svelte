@@ -167,7 +167,7 @@
   .hint { margin: 0 0 12px; font-size: 13px; }
   .spacer { flex: 1; }
   .inline { display: flex; align-items: center; gap: 6px; }
-  .inline span { color: #71717a; }
+  .inline span { color: var(--text-muted); }
   .days { width: 72px; padding: 6px 8px; }
   .chips { display: flex; gap: 6px; align-items: center; margin-bottom: 12px; }
   .chips > button[role="tab"] { all: unset; cursor: pointer; padding: 5px 12px; border-radius: 999px; border: 1px solid #e4e4e7; font-size: 13px; }
@@ -178,9 +178,9 @@
   ul.items li:last-child { border-bottom: 0; }
   .main { flex: 1; min-width: 0; }
   .title { display: flex; align-items: center; gap: 8px; }
-  .num { color: #71717a; font-variant-numeric: tabular-nums; }
+  .num { color: var(--text-muted); font-variant-numeric: tabular-nums; }
   .text { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .meta { color: #71717a; font-size: 12.5px; margin-top: 4px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .meta { color: var(--text-muted); font-size: 12.5px; margin-top: 4px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .label { border: 1px solid #e4e4e7; border-radius: 999px; padding: 0 8px; font-size: 11.5px; color: #3f3f46; }
   .side { display: flex; gap: 8px; align-items: flex-start; }
   .side button { white-space: nowrap; }

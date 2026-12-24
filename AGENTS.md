@@ -37,6 +37,7 @@ npm ci                                   # einmalig, nach jedem Wechsel der Sper
 npm run tauri dev                        # App starten
 cargo test -p devwerft-core --test flow  # eine Rust-Testdatei
 npx vitest run src/lib/flow.test.ts      # eine Frontend-Testdatei
+npm run e2e                              # Kernwege in der gebauten App, nur Linux
 ```
 
 Vor jedem Pull Request müssen alle diese Prüfungen grün sein (dieselben wie in der CI):
@@ -97,7 +98,10 @@ Programme und Zeilenenden in Tests deshalb nicht auf Linux zuschneiden.
   sonst wartet der nächste Agent auf eine Freigabe (ADR-0051).
 - **Fehler im Hintergrund** mit `diagnostics::fault` festhalten, nicht mit `eprintln!`. Stehen darin
   Worte von Nutzer oder Agent, mit `private_fault` (ADR-0055).
-- **Dialoge** mit `Dialog.svelte`, nicht mit `window.confirm`.
+- **Dialoge** mit `Dialog.svelte`, nicht mit `window.confirm`. Eigene Fenster brauchen `trapFocus`.
+- **Alles geht ohne Maus:** Bedienelemente haben einen Namen und einen sichtbaren Fokus. `e2e/` spielt
+  die Kernwege in der CI durch und misst Hürden. Ändert sich ein Weg oder ein Auftrag an Agenten,
+  den Durchlauf oder die Attrappe in `e2e/attrappen` anpassen (ADR-0085).
 - **Tests ohne Netz und ohne echte Agenten:** HTTP, Programme und Agenten sind austauschbar.
   Vorlagen dafür stehen in `crates/devwerft-core/tests`.
 

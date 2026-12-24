@@ -298,8 +298,8 @@
   .name { font-weight: 500; }
   .small { font-size: 12px; }
   .block { display: block; margin-top: 2px; }
-  .reason { margin: 0 0 12px; color: #991b1b; font-size: 13px; }
-  .reason.info { color: #71717a; }
+  .reason { margin: 0 0 12px; color: var(--err-fg); font-size: 13px; }
+  .reason.info { color: var(--text-muted); }
   .option { margin-top: 16px; padding: 14px 16px; }
   .option label { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
   .defaults { display: grid; gap: 12px; }
@@ -314,7 +314,7 @@
   dl { display: grid; grid-template-columns: 120px 1fr; gap: 6px; margin: 12px 0 0; font-size: 13px; }
   dl.shortcuts { grid-template-columns: 100px 1fr; }
   kbd { font: inherit; font-size: 11px; padding: 2px 6px; border: 1px solid #e4e4e7; border-radius: 5px; }
-  dt { color: #71717a; }
+  dt { color: var(--text-muted); }
   dd { margin: 0; }
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme="light"])) .row { border-color: #27272a; }

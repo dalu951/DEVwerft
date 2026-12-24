@@ -121,14 +121,14 @@
 
 <style>
   .inline { display: flex; align-items: center; gap: 6px; }
-  .inline span { color: #71717a; }
+  .inline span { color: var(--text-muted); }
   .days { width: 72px; padding: 6px 8px; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
-  .hint { color: #71717a; font-size: 12px; margin-top: 2px; }
+  .hint { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
   .summary { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 16px; }
-  .warn-text { color: #854d0e; font-size: 13px; }
-  .link { all: unset; cursor: pointer; color: #2563eb; font-weight: 500; margin-left: 8px; }
+  .warn-text { color: var(--warn-fg); font-size: 13px; }
+  .link { all: unset; cursor: pointer; color: var(--accent); font-weight: 500; margin-left: 8px; }
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme="light"])) .warn-text { color: #fde68a; }
   }

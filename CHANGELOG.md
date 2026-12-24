@@ -19,6 +19,9 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Behoben
 
+- **Ohne Maus bedienbar:** Dialoge, Befehlspalette und Ersteinrichtung halten den Fokus fest, auch mit Umschalt+Tab unter Linux. Überall siehst du, wo du gerade stehst.
+- **Besser lesbar:** Blasse Schrift hat jetzt hell wie dunkel genug Kontrast.
+- **Bildschirmleser:** Die Befehlspalette meldet sich unter Linux jetzt beim Öffnen und nennt den gewählten Treffer.
 - **Prüfung vor dem Veröffentlichen:** Auf langsamen oder ausgelasteten Rechnern wartet sie jetzt länger auf die Anmeldung an deinem Produkt. Bisher meldete sie dann, dass sie an Tabellen nicht herankam.
 
 ## [0.1.2] – 23.12.2026

@@ -41,6 +41,10 @@ Usually the server's context is too small. Click “Check model” under **Model
 
 Open **My product** and choose an earlier one under “Saved states”. Code, data and plan go back together. In other projects, **Git** shows the history of all commits and **Backup** shows earlier versions.
 
+## Without a mouse or with a screen reader
+
+You can use DEVwerft with the keyboard alone: Tab moves on, Shift+Tab moves back, Enter activates. The command palette is the fastest way, with Ctrl+K, or Cmd+K on a Mac. On Linux, Orca often takes typed letters for its own commands, so they never reach the text field. Insert+Z turns that off and on again in Orca. If something gets in the way of your screen reader, please report it.
+
 ## Credentials can't be saved on Linux
 
 DEVwerft needs a keychain service, for example GNOME Keyring or KWallet. Install and unlock it, then try again.
