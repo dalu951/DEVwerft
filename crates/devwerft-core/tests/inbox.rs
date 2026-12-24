@@ -610,3 +610,25 @@ fn ergebnisse_von_automationen() {
     let item = sources::automation(&found, &run).unwrap();
     assert_eq!(item.id, format!("done:automation:{}", run.id));
 }
+
+#[test]
+fn ein_gesperrtes_konto_erscheint_einmal_je_agent_und_laesst_sich_abhaken() {
+    use devwerft_core::harness::HarnessKind;
+    use devwerft_core::logins::{Barred, Login, rule_for};
+
+    let barred = Barred {
+        harness: HarnessKind::Kimi,
+        login: Login::KimiPlan,
+        rule: rule_for(HarnessKind::Kimi, Login::KimiPlan),
+    };
+    let item = sources::account(&barred, NOW);
+    assert_eq!((item.reason, item.place), (Reason::Account, Place::Models));
+    assert!(!item.kind.blocks() && item.detail.contains("Kimi-Abo"));
+
+    let mut state = State::default();
+    let twice = vec![item.clone(), item.clone()];
+    assert_eq!(state.view(twice.clone(), NOW).open.len(), 1);
+    // Der Mensch darf es dabei belassen.
+    state.dismiss(&item).unwrap();
+    assert!(state.view(twice, NOW + 60).open.is_empty());
+}

@@ -12,6 +12,7 @@
     type Form,
     type Trigger,
   } from "#lib/automations";
+  import AccountNote from "#lib/components/AccountNote.svelte";
   import CommandNote from "#lib/components/CommandNote.svelte";
   import Dictate from "#lib/components/Dictate.svelte";
   import type { HarnessInfo } from "#lib/harness";
@@ -138,6 +139,7 @@
       </div>
       {#if form.autonomy !== "read-only"}<p class="muted">{t("automations.copyHint")}</p>{/if}
       <CommandNote harness={form.harness} {project} autonomy={form.autonomy} />
+      <AccountNote harness={form.harness} {project} />
     {:else}
       <p class="notice warn">{t("automations.noAgent")}</p>
     {/if}

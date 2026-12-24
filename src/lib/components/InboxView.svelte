@@ -25,6 +25,7 @@
     live: "ui-err",
     ci: "ui-err",
     review: "ui-neutral",
+    paused: "ui-warn",
     done: "ui-ok",
   };
 

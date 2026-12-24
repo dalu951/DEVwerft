@@ -80,10 +80,17 @@ Freie Sitzungen gehen nur über `checkpoint::Checkpoints` zurück, „Mein Produ
 ### Unterbrochene Arbeit
 
 Nutzungsgrenzen erkennt nur `harness::limit`, alles andere wertet `SessionEvent::Limit` aus. Von selbst
-geht Arbeit nur weiter, wenn der Mensch sie vorgemerkt hat, mit `BudgetRule::Strict` und nur bei Agenten
-mit `HarnessKind::works_unattended`. Ein neuer Schritt im geführten Ablauf braucht einen Eintrag in
+geht Arbeit nur weiter, wenn der Mensch sie vorgemerkt hat, mit `BudgetRule::Strict` und nur, wenn
+die Anmeldung des Agenten es erlaubt. Ein neuer Schritt im geführten Ablauf braucht einen Eintrag in
 `flow::progress`, sonst läuft er nach dem Fortsetzen doppelt
 ([ADR-0079](adr/0079-unterbrochene-arbeit-fortsetzen.md)).
+
+### Mit oder ohne Aufsicht
+
+Jeder Agentenstart holt seine Umgebung aus `commands::models::session_env` und sagt dabei, ob gerade ein
+Mensch ihn angestoßen hat (`Watch::Present`) oder nicht (`Watch::Alone`). Manche Abos erlauben nur das
+Erste. Was von selbst startet, fragt vor seiner Vorbereitung `commands::logins::permit`, damit weder
+Termin noch Versuch verbraucht wird ([ADR-0081](adr/0081-konten-und-abo-regeln-je-agent.md)).
 
 ### Was auf den Menschen wartet
 
@@ -118,6 +125,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `inbox` | Posteingang „Wartet auf dich“: Einträge aus allen Bereichen, Schlummern, Mitteilungen, Hinweis über ntfy (ADR-0062) |
 | `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039); `travel` geht mit Code, Daten und Plan zurück, `rehearse` probiert Umstellungen an einer Kopie (ADR-0069), `draft` hält die angefangene Aufgabe fest (ADR-0079); `afar` ist der Auszug fürs Handy (ADR-0078) |
 | `learn` | Gelernte Regeln in der `AGENTS.md` eines Projekts |
+| `logins` | Womit ein Agent angemeldet ist und ob er damit ohne Aufsicht arbeiten darf: `detect` erkennt die Art, `rules` kennt die Regeln der Anbieter mit Quelle und Datum, `route` leitet auf Wunsch um (ADR-0081) |
 | `mcp` | MCP-Server für alle Agenten eintragen |
 | `models` | Eigene Modell-Backends (OpenAI- oder Anthropic-kompatibel); `check` prüft Kontext, Streaming, Werkzeuge, Tempo und ob das Modell Bilder versteht, und liefert die Werte für jeden Agenten (ADR-0057); `local` richtet ein Modell auf diesem Rechner ein und betreibt dafür ein eigenes Ollama (ADR-0068) |
 | `preview` | Ändern per Klick (ADR-0071): Vorschau als Bild mit wählbaren Elementen, Fundstelle im Quelltext, Texte direkt tauschen, angeheftete Wünsche als Auftrag; `preview::split` trennt Wunsch und Angaben für den Agenten |
@@ -179,6 +187,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `link` | Crate `devwerft-link` | Kopplung und Fernsteuerung vom Handy |
 | `remote` | `history`, `journey`, Crate `devwerft-link` | Anfragen des Handys: Verlauf, Unterhaltung, Folgenachrichten, „Mein Produkt“, Änderungen, Pull Requests und CI (ADR-0078) |
 | `local_models` | `models::local` | lokales Modell einrichten, läuft im Hintergrund weiter; jeder Agentenstart weckt die Laufzeit |
+| `logins` | `logins` | Konten und Regeln anzeigen; `permit` prüft, was von selbst starten will |
 | `mcp` | `mcp` | |
 | `models` | `models` | höchstens eine Probe gleichzeitig |
 | `packages` | `care::packages` | Wartefrist für neue Paketversionen, gemeinsam für alle Projekte |

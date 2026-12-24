@@ -466,6 +466,7 @@
           work="parallel"
           id={run.historyId}
           agent={harnesses.find((h) => h.kind === run.harness)}
+          project={wt.path}
           limit={run.limit}
           interrupted={run.interrupted}
           setup={{ autonomy: run.autonomy, ask: false }}
