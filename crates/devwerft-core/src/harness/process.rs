@@ -16,6 +16,7 @@ use tempfile::NamedTempFile;
 
 use super::answer::{Answer, AnswerError};
 use super::command::{HarnessCommand, HarnessKind, steering_message, without_codex_sandbox};
+use super::dialog::Reach;
 use super::kimi;
 use super::opencode;
 use super::shim;
@@ -30,6 +31,9 @@ const TICK: Duration = Duration::from_millis(50);
 /// So lange darf ein Agent nach seinem Ergebnis noch schweigend weiterlaufen,
 /// etwa für eigene Aufräumarbeiten.
 const AFTER_RESULT: Duration = Duration::from_secs(30);
+/// So lange darf ein Agent brauchen, bis er sich zum ersten Mal meldet. Manche
+/// laden beim ersten Start noch etwas nach.
+const GREETING: Duration = Duration::from_secs(60);
 /// So lang darf eine Zeile werden. Mit ACP steht darin manchmal eine ganze Datei,
 /// und eine abgeschnittene Freigabe bekäme nie eine Antwort.
 const MAX_LINE: usize = 4 * 1024 * 1024;
@@ -87,6 +91,12 @@ struct Control {
     /// Ein Ergebnis ist da, aber der Agent hat noch nicht alles gelesen. Bis
     /// dahin fängt er dafür noch einmal an.
     encore: Mutex<Option<Instant>>,
+    /// Seit wann der Agent uns eine Begrüßung schuldet.
+    greeting: Mutex<Option<Instant>>,
+    /// Das Gespräch kommt nicht zustande, der Agent soll gehen.
+    abandoned: AtomicBool,
+    /// Der Auftrag kann noch auf dem Weg ohne Rückfragen laufen.
+    fallback: AtomicBool,
 }
 
 /// Zwischenergebnis eines Laufs, der für eine späte Nachricht weitergeht.
@@ -168,7 +178,7 @@ impl SessionProcess {
             reads: &[],
         };
         let parser = StreamParser::new(StreamFormat::Claude);
-        Self::spawn(&job, env, parser, None, false, on_event)
+        Self::spawn(&job, env, parser, None, false, None, on_event)
             .map_err(|err| shim::explain(err, &program))
     }
 
@@ -185,6 +195,7 @@ impl SessionProcess {
         let mut policies = None;
         let mut fenced = false;
         let mut order = command.acp.clone();
+        let mut app_server = command.codex.clone();
         let (args, env) = match command.harness {
             HarnessKind::OpenCode => {
                 let launch = opencode::prepare(command, &program)?;
@@ -197,6 +208,9 @@ impl SessionProcess {
                 (command.args.clone(), env)
             }
             HarnessKind::Codex if sandbox::replaces_own_sandbox(&command.workdir) => {
+                if let Some(order) = &mut app_server {
+                    order.sandbox = "danger-full-access";
+                }
                 (without_codex_sandbox(&command.args), command.env.clone())
             }
             _ => match unchecked::replacement(command) {
@@ -233,9 +247,11 @@ impl SessionProcess {
             fenced,
             reads: &reads,
         };
-        let (parser, first_input) = match order {
-            Some(order) => {
-                let mut parser = StreamParser::acp(order);
+        let dialog = order
+            .map(StreamParser::acp)
+            .or_else(|| app_server.map(StreamParser::codex));
+        let (parser, first_input) = match dialog {
+            Some(mut parser) => {
                 let hello = parser.take_replies().join("\n");
                 (parser, Some(hello))
             }
@@ -250,6 +266,7 @@ impl SessionProcess {
             parser,
             first_input.as_deref(),
             command.args.iter().any(|a| a == "--replay-user-messages"),
+            command.fallback.as_deref().cloned(),
             move |event| {
                 // Die Datei verschwindet erst mit dem Lauf.
                 let _keep = (&policies, &defaults);
@@ -265,6 +282,7 @@ impl SessionProcess {
         parser: StreamParser,
         first_input: Option<&str>,
         steerable: bool,
+        fallback: Option<HarnessCommand>,
         on_event: F,
     ) -> std::io::Result<Self>
     where
@@ -303,6 +321,9 @@ impl SessionProcess {
             running: AtomicBool::new(true),
             done: Mutex::new(None),
             encore: Mutex::new(None),
+            greeting: Mutex::new(fallback.as_ref().map(|_| Instant::now())),
+            abandoned: AtomicBool::new(false),
+            fallback: AtomicBool::new(fallback.is_some()),
         });
 
         let stderr_reader =
@@ -356,26 +377,44 @@ impl SessionProcess {
                 }
                 (lock(&out))(event);
             };
-            let longest = match lock(&reading).speaks_acp() {
-                true => MAX_ACP_LINE,
-                false => MAX_LINE,
+            let longest = match lock(&reading).reach() {
+                Some(_) => MAX_ACP_LINE,
+                None => MAX_LINE,
             };
             let mut finished = false;
+            // Bis der Auftrag beim Agenten ist, bleibt offen, welcher Weg gilt.
+            let mut fallback = fallback;
+            let mut withheld = Vec::new();
             let mut buffered = BufReader::new(stdout);
             while let Some(line) = read_line_capped(&mut buffered, longest) {
                 if let Some(quiet_since) = lock(&progress.done).as_mut() {
                     *quiet_since = Instant::now();
                 }
-                let (events, asked, replies) = {
+                let (mut events, asked, replies, reach) = {
                     let mut parser = lock(&reading);
                     let events = parser.line(&line);
-                    (events, parser.take_requests(), parser.take_replies())
+                    let (asked, replies) = (parser.take_requests(), parser.take_replies());
+                    (events, asked, replies, parser.reach())
                 };
                 for request in asked {
                     lock(&requests).insert(request.request_id.clone(), request);
                 }
                 if !replies.is_empty() {
                     write_aside(&pipe, replies.join("\n"));
+                }
+                if fallback.is_some() {
+                    if reach != Some(Reach::Silent) {
+                        lock(&progress.greeting).take();
+                    }
+                    withheld.append(&mut events);
+                    if matches!(reach, Some(Reach::Working | Reach::LockedOut)) {
+                        fallback = None;
+                        progress.fallback.store(false, Ordering::Relaxed);
+                        events = std::mem::take(&mut withheld);
+                    } else if withheld.iter().any(is_end) {
+                        progress.abandoned.store(true, Ordering::Relaxed);
+                        lock(&pipe).take();
+                    }
                 }
                 for mut event in events {
                     if guesses_cost && let SessionEvent::Finished { cost_usd, .. } = &mut event {
@@ -387,11 +426,24 @@ impl SessionProcess {
             }
             let status = supervisor.join().ok().flatten();
             let stderr_text = stderr_reader.join().unwrap_or_default();
+            let stopped = progress.stop.load(Ordering::Relaxed);
+            if stopped {
+                progress.fallback.store(false, Ordering::Relaxed);
+            }
+            if let Some(command) = fallback.filter(|_| !stopped) {
+                let code = status.and_then(|s| s.code());
+                let reason = withheld.into_iter().find(is_end).or_else(|| {
+                    let mut last = lock(&reading).finish(false, code, &stderr_text);
+                    last.pop()
+                });
+                Self::without_questions(&command, reason, &progress, &out);
+                progress.fallback.store(false, Ordering::Relaxed);
+                return;
+            }
             if !finished {
                 let exit_ok = status.is_some_and(|s| s.success());
                 let code = status.and_then(|s| s.code());
                 let early = held.borrow_mut().event.take();
-                let stopped = progress.stop.load(Ordering::Relaxed);
                 match early.filter(|_| !stopped && !lock(&said).is_empty()) {
                     // Der Auftrag war fertig, nur das Nachgereichte blieb liegen.
                     Some(SessionEvent::Finished {
@@ -426,6 +478,37 @@ impl SessionProcess {
             open,
             sink,
         })
+    }
+
+    /// Startet den Auftrag auf dem bisherigen Weg, weil das Gespräch mit dem
+    /// Agenten nicht zustande kam, und wartet auf sein Ende (ADR-0086).
+    fn without_questions(
+        command: &HarnessCommand,
+        reason: Option<SessionEvent>,
+        control: &Control,
+        out: &Sink,
+    ) {
+        if let Some(SessionEvent::Finished { summary, .. }) = reason {
+            crate::diagnostics::private_fault("Rückfragen nicht möglich", summary);
+        }
+        (lock(out))(SessionEvent::Notice {
+            message: format!(
+                "{} kann gerade nicht nachfragen. Der Agent arbeitet ohne Rückfragen und lässt \
+                 aus, was er nicht darf.",
+                command.harness.label()
+            ),
+        });
+        let sink = Arc::clone(out);
+        match Self::start_command(command, move |event| (lock(&sink))(event)) {
+            Ok(process) => process.wait_or_stop(&control.stop),
+            Err(err) => (lock(out))(SessionEvent::Finished {
+                success: false,
+                summary: format!("Der Agent konnte nicht gestartet werden: {err}"),
+                session_id: None,
+                cost_usd: None,
+                tokens: None,
+            }),
+        }
     }
 
     /// Sagt dem Agenten etwas, während er arbeitet (ADR-0070). Er liest es
@@ -508,7 +591,12 @@ impl SessionProcess {
 
     pub fn is_running(&self) -> bool {
         self.control.running.load(Ordering::Relaxed)
+            || self.control.fallback.load(Ordering::Relaxed)
     }
+}
+
+fn is_end(event: &SessionEvent) -> bool {
+    matches!(event, SessionEvent::Finished { .. })
 }
 
 /// Schreibt in einem eigenen Thread: Mit Bildern ist eine Zeile viele MB lang,
@@ -550,7 +638,12 @@ fn supervise(
             lock(&control.done).get_or_insert_with(Instant::now);
         }
         let finished = lock(&control.done).is_some_and(|quiet| quiet.elapsed() > AFTER_RESULT);
-        if asked.is_none() && (finished || control.stop.load(Ordering::Relaxed)) {
+        if lock(&control.greeting).is_some_and(|since| since.elapsed() > GREETING) {
+            control.abandoned.store(true, Ordering::Relaxed);
+        }
+        let unwanted =
+            control.stop.load(Ordering::Relaxed) || control.abandoned.load(Ordering::Relaxed);
+        if asked.is_none() && (finished || unwanted) {
             tree.ask();
             asked = Some(Instant::now());
         }

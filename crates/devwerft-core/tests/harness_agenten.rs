@@ -8,7 +8,7 @@ use devwerft_core::harness::{
     Autonomy, HarnessKind, OPENCODE_CONFIG, SessionEvent, SessionRequest, StreamFormat,
     StreamParser, Tokens, WORKFLOW_PROMPT, build_command, build_command_with,
 };
-use devwerft_core::models::{ApiKind, ModelError, ModelProfile, harness_env};
+use devwerft_core::models::{ApiKind, HarnessEnv, ModelError, ModelProfile, harness_env};
 use serde_json::{Value, json};
 
 fn request(kind: HarnessKind, autonomy: Autonomy) -> SessionRequest {
@@ -140,6 +140,81 @@ fn codex_modell_backend_nutzt_eigenen_anbieter_und_schluessel_per_variable() {
         harness_env(HarnessKind::Codex, &profile(ApiKind::Anthropic), "k"),
         Err(ModelError::Incompatible { .. })
     ));
+}
+
+#[test]
+fn codex_fragt_ueber_den_app_server() {
+    let env = harness_env(HarnessKind::Codex, &profile(ApiKind::OpenAi), "sk-geheim").unwrap();
+    let start = |autonomy, env: &HarnessEnv| {
+        let mut req = request(HarnessKind::Codex, autonomy);
+        req.ask = true;
+        let cmd = build_command_with(&req, env).unwrap();
+        (cmd.args, cmd.codex.unwrap())
+    };
+    let (args, order) = start(Autonomy::Careful, &env);
+    assert_eq!(args[0], "app-server");
+    // `--model` und `--sandbox` kennt der App Server nicht.
+    assert!(has_pair(&args, "-c", "model=\"qwen3-coder\""), "{args:?}");
+    assert!(
+        !args
+            .iter()
+            .any(|a| a.starts_with("--") || a.contains("sk-geheim"))
+    );
+    assert!(
+        args.iter()
+            .any(|a| a.starts_with("model_providers.devwerft="))
+    );
+    assert_eq!(
+        (order.policy, order.sandbox),
+        ("untrusted", "workspace-write")
+    );
+    assert!(order.approve && order.own_model);
+
+    let (_, order) = start(Autonomy::Autonomous, &HarnessEnv::default());
+    assert_eq!(
+        (order.policy, order.sandbox),
+        ("on-request", "workspace-write")
+    );
+    assert!(!order.own_model);
+    let (_, order) = start(Autonomy::ReadOnly, &env);
+    assert_eq!((order.policy, order.sandbox), ("never", "read-only"));
+    assert!(!order.approve);
+}
+
+#[test]
+fn qwen_und_gemini_fragen_ueber_acp() {
+    let start = |kind, autonomy| {
+        let mut req = request(kind, autonomy);
+        req.ask = true;
+        build_command(&req).unwrap()
+    };
+    for (autonomy, mode) in [
+        (Autonomy::ReadOnly, "default"),
+        (Autonomy::Careful, "auto-edit"),
+        (Autonomy::Autonomous, "yolo"),
+    ] {
+        let cmd = start(HarnessKind::Qwen, autonomy);
+        assert_eq!(cmd.args[0], "--acp");
+        // Ohne Angabe gälte bis zum Umstellen eine freiere Stufe.
+        assert!(has_pair(&cmd.args, "--approval-mode", mode));
+        let read_only = autonomy == Autonomy::ReadOnly;
+        for tool in ["write_file", "edit", "run_shell_command"] {
+            assert_eq!(has_pair(&cmd.args, "--exclude-tools", tool), read_only);
+        }
+        let order = cmd.acp.unwrap();
+        assert_eq!(order.mode, Some(mode));
+        assert!(order.ask && order.approve != read_only);
+        let task = order.prompt[0]["text"].as_str().unwrap();
+        assert!(task.contains(WORKFLOW_PROMPT));
+    }
+    let cmd = start(HarnessKind::Gemini, Autonomy::Careful);
+    assert_eq!(cmd.args, ["--acp", "--skip-trust"]);
+    assert_eq!(cmd.env.get("GEMINI_TELEMETRY_ENABLED"), Some("false"));
+    assert_eq!(cmd.acp.unwrap().mode, Some("autoEdit"));
+    // In den anderen Stufen gäbe es nichts zu fragen.
+    for autonomy in [Autonomy::ReadOnly, Autonomy::Autonomous] {
+        assert!(start(HarnessKind::Gemini, autonomy).acp.is_none());
+    }
 }
 
 // ---------- Kimi Code ----------

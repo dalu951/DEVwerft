@@ -1,8 +1,6 @@
 //! Agent Client Protocol, Fassung 1 (ADR-0082): JSON-RPC-Nachrichten über
-//! stdin und stdout, eine je Zeile. Kimi Code und OpenCode fragen darüber nach.
-//!
-//! [`Acp`] startet keine Programme und schreibt selbst nichts: Es bekommt
-//! Zeilen des Agenten und liefert Ereignisse sowie Zeilen, die an ihn gehen.
+//! stdin und stdout, eine je Zeile. Kimi Code, OpenCode, Qwen Code und Gemini CLI
+//! fragen darüber nach.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -11,19 +9,25 @@ use serde_json::{Map, Value, json};
 
 use super::answer::{Answer, AnswerError, Decision, decide};
 use super::command::HarnessKind;
+use super::dialog::{Dialog, Reach, Wire, not_logged_in, notice, request_key, withdrawn};
+use super::form::{filled, form, questions};
 use super::stream::{
-    MAX_APPROVAL_DETAIL, OpenRequest, QUESTION_TOOL, Question, QuestionOption, SessionEvent,
-    Tokens, detail_from, shorten, tool_detail,
+    MAX_APPROVAL_DETAIL, OpenRequest, QUESTION_TOOL, Question, SessionEvent, Tokens, detail_from,
+    shorten, tool_detail,
 };
 
 const PROTOCOL: u64 = 1;
+/// Damit schickt Qwen Code seine Fragen als Ganzes und nimmt eigene Antworten an.
+const QWEN_QUESTIONS: &str = "qwen.structuredQuestions";
 /// Fehlernummer für „nicht angemeldet“.
 const AUTH_REQUIRED: i64 = -32000;
 /// So oft geht es nach einer Ablehnung ohne den Menschen weiter, falls der
 /// Agent dafür seinen Durchgang abbricht. Danach versucht er nur noch dasselbe.
 const MAX_NUDGES: usize = 5;
-/// Zusatz, unter dem OpenCode eine eigene Antwort erwartet.
-const CUSTOM: &str = "_custom";
+/// So meldet Gemini CLI als Antwort, dass sich sein Modus geändert hat.
+const GEMINI_MODE: &str = "[MODE_UPDATE] ";
+/// So meldet Gemini CLI als Gedanken, dass es auf das Modell wartet.
+const GEMINI_RETRY: &str = "[Retry 1/";
 /// So beginnt bei Kimi Code eine Kurzfassung, die nicht alles nennt.
 const KIMI_SHORT: &str = "Requesting approval to ";
 
@@ -66,8 +70,9 @@ struct Call {
 #[derive(Debug)]
 pub(super) struct Acp {
     order: AcpOrder,
+    wire: Wire,
+    reach: Reach,
     waiting: Option<(u64, Stage)>,
-    last_id: u64,
     session: Option<String>,
     /// Der Agent liest Zusätze während der Arbeit. OpenCode 2 kann das auch,
     /// bricht nach einer Ablehnung aber ab, und der Zusatz ginge verloren.
@@ -78,6 +83,8 @@ pub(super) struct Acp {
     /// Was der Agent nach diesem Durchgang noch erfahren muss.
     notes: Vec<String>,
     denied: bool,
+    /// Der abgelehnte Schritt, seit dem vom Agenten nichts mehr kam.
+    refused: Option<String>,
     nudges: usize,
     message: Option<String>,
     text: String,
@@ -86,7 +93,6 @@ pub(super) struct Acp {
     open: Vec<String>,
     tokens: Option<Tokens>,
     cost_usd: Option<f64>,
-    replies: Vec<String>,
     requests: Vec<OpenRequest>,
 }
 
@@ -94,14 +100,16 @@ impl Acp {
     pub fn new(order: AcpOrder) -> Self {
         let mut acp = Self {
             order,
+            wire: Wire::default(),
+            reach: Reach::Silent,
             waiting: None,
-            last_id: 0,
             session: None,
             steerable: false,
             extra_folders: false,
             steering: BTreeMap::new(),
             notes: Vec::new(),
             denied: false,
+            refused: None,
             nudges: 0,
             message: None,
             text: String::new(),
@@ -110,7 +118,6 @@ impl Acp {
             open: Vec::new(),
             tokens: None,
             cost_usd: None,
-            replies: Vec::new(),
             requests: Vec::new(),
         };
         let mut capabilities = json!({
@@ -118,7 +125,10 @@ impl Acp {
             "terminal": false,
             "session": { "notices": {} },
         });
-        if acp.order.ask {
+        if acp.order.ask && acp.order.harness == HarnessKind::Qwen {
+            // Formulare nimmt Qwen Code nur mit vorgegebenen Antworten an.
+            capabilities["_meta"] = json!({ QWEN_QUESTIONS: true });
+        } else if acp.order.ask {
             capabilities["elicitation"] = json!({ "form": {} });
         }
         acp.ask(
@@ -133,83 +143,19 @@ impl Acp {
         acp
     }
 
-    /// Zeilen, die an den Agenten gehen.
-    pub fn take_replies(&mut self) -> Vec<String> {
-        std::mem::take(&mut self.replies)
-    }
-
-    pub fn take_requests(&mut self) -> Vec<OpenRequest> {
-        std::mem::take(&mut self.requests)
-    }
-
-    pub fn session(&self) -> Option<&str> {
-        self.session.as_deref()
-    }
-
-    pub fn tokens(&self) -> Option<Tokens> {
-        self.tokens
-    }
-
-    pub fn cost_usd(&self) -> Option<f64> {
-        self.cost_usd
-    }
-
-    pub fn line(&mut self, value: &Value) -> Vec<SessionEvent> {
-        let id = value.get("id").filter(|id| !id.is_null());
-        match (value.get("method").and_then(Value::as_str), id) {
-            (Some(method), Some(id)) => self.request(method, id, &value["params"]),
-            (Some("session/update"), None) if self.in_turn() => {
-                self.update(&value["params"]["update"])
-            }
-            (Some("$/cancel_request"), None) => {
-                let key = request_key(&value["params"]["requestId"]);
-                self.open.retain(|open| *open != key);
-                vec![withdrawn(key)]
-            }
-            (None, Some(id)) => self.response(id.as_u64(), value),
-            _ => Vec::new(),
-        }
-    }
-
-    /// Text, der noch nicht als Ganzes gemeldet ist.
-    pub fn flush(&mut self) -> Vec<SessionEvent> {
-        self.message = None;
-        let text = std::mem::take(&mut self.text).trim().to_string();
-        if text.is_empty() {
-            return Vec::new();
-        }
-        self.last_text.clone_from(&text);
-        vec![SessionEvent::Text { text }]
-    }
-
     fn in_turn(&self) -> bool {
         matches!(self.waiting, Some((_, Stage::Turn)))
     }
 
     // ---------- Nachrichten an den Agenten ----------
 
-    fn send(&mut self, mut message: Value) {
-        message["jsonrpc"] = json!("2.0");
-        self.replies.push(message.to_string());
-    }
-
-    fn call(&mut self, method: &str, params: Value) -> u64 {
-        self.last_id += 1;
-        let id = self.last_id;
-        self.send(json!({ "id": id, "method": method, "params": params }));
-        id
-    }
-
     fn ask(&mut self, stage: Stage, method: &str, params: Value) {
-        let id = self.call(method, params);
+        let id = self.wire.call(method, params);
         self.waiting = Some((id, stage));
     }
 
-    fn reply(&mut self, id: &Value, result: Value) {
-        self.send(json!({ "id": id, "result": result }));
-    }
-
     fn prompt(&mut self, blocks: Vec<Value>) {
+        self.reach = Reach::Working;
         let session = self.session.clone();
         self.ask(
             Stage::Turn,
@@ -234,6 +180,9 @@ impl Acp {
             return Vec::new();
         };
         if let Some(error) = value.get("error") {
+            if self.reach != Reach::Working && error["code"].as_i64() == Some(AUTH_REQUIRED) {
+                self.reach = Reach::LockedOut;
+            }
             let mut events = self.flush();
             events.push(self.failed(self.reason(error)));
             return events;
@@ -258,6 +207,7 @@ impl Acp {
                 self.order.harness.label()
             ))];
         }
+        self.reach = Reach::Greeted;
         self.steerable = self.order.harness == HarnessKind::Kimi
             && result.pointer("/_meta/steering/supported") == Some(&json!(true));
         self.extra_folders = result
@@ -273,7 +223,12 @@ impl Acp {
         let method = match &self.order.resume {
             Some(id) => {
                 params["sessionId"] = json!(id);
-                "session/resume"
+                // Gemini CLI kennt nur das Laden und wiederholt dabei das
+                // Gespräch. Das endet erst, wenn auch der Modus steht.
+                match self.order.harness {
+                    HarnessKind::Gemini => "session/load",
+                    _ => "session/resume",
+                }
             }
             None => "session/new",
         };
@@ -313,8 +268,13 @@ impl Acp {
             .extend(std::mem::take(&mut self.steering).into_values());
         let reason = result["stopReason"].as_str().unwrap_or_default();
         let denied = std::mem::take(&mut self.denied);
-        if reason == "cancelled" && denied && self.notes.is_empty() && self.nudges < MAX_NUDGES {
-            // OpenCode 2 bricht nach einer Ablehnung ab, statt anders weiterzumachen.
+        // OpenCode 2 und Qwen Code hören nach einer Ablehnung auf, statt anders
+        // weiterzumachen. Qwen Code nennt das trotzdem ein gewöhnliches Ende.
+        let stuck = match self.order.harness {
+            HarnessKind::Qwen => self.refused.take().is_some(),
+            _ => denied && reason == "cancelled",
+        };
+        if stuck && self.notes.is_empty() && self.nudges < MAX_NUDGES {
             self.nudges += 1;
             self.notes.push(super::answer::DENIED.into());
         }
@@ -353,17 +313,21 @@ impl Acp {
 
     fn reason(&self, error: &Value) -> String {
         if error["code"].as_i64() == Some(AUTH_REQUIRED) {
-            let login = match self.order.harness {
-                HarnessKind::Kimi => "kimi login",
-                _ => "opencode auth login",
+            return match self.order.harness {
+                HarnessKind::Kimi => not_logged_in("Kimi Code", "kimi login"),
+                HarnessKind::Qwen => {
+                    "Qwen Code ist nicht angemeldet. Führe im Terminal einmal „qwen“ aus und \
+                     melde dich dort mit /auth an oder wähle ein eigenes Modell."
+                        .into()
+                }
+                HarnessKind::Gemini => "Gemini CLI ist nicht angemeldet. Führe im Terminal \
+                                        einmal „gemini“ aus und melde dich dort an."
+                    .into(),
+                _ => not_logged_in("OpenCode", "opencode auth login"),
             };
-            return format!(
-                "{} ist nicht angemeldet. Führe im Terminal einmal „{login}“ aus oder wähle ein \
-                 eigenes Modell.",
-                self.order.harness.label()
-            );
         }
-        let message = error["message"].as_str().unwrap_or_default().trim();
+        let message = innermost(error["message"].as_str().unwrap_or_default());
+        let message = message.trim();
         let detail = ["/data/message", "/data/details", "/data/error"]
             .iter()
             .find_map(|at| error.pointer(at).and_then(Value::as_str))
@@ -392,9 +356,16 @@ impl Acp {
 
     fn update(&mut self, update: &Value) -> Vec<SessionEvent> {
         let child = update.pointer("/_meta/opencode~1child-session").is_some();
+        let gemini = self.order.harness == HarnessKind::Gemini;
         match update["sessionUpdate"].as_str() {
             // Was ein Helfer schreibt, geht an den Agenten, nicht an den Menschen.
             Some("agent_message_chunk") if !child => {
+                self.count(&update["_meta"]["usage"]);
+                let text = update["content"]["text"].as_str().unwrap_or_default();
+                if text.is_empty() || (gemini && text.starts_with(GEMINI_MODE)) {
+                    return Vec::new();
+                }
+                self.refused = None;
                 let message = update["messageId"].as_str().map(str::to_string);
                 let events = if message != self.message {
                     self.flush()
@@ -402,9 +373,20 @@ impl Acp {
                     Vec::new()
                 };
                 self.message = message;
-                self.text
-                    .push_str(update["content"]["text"].as_str().unwrap_or_default());
+                self.text.push_str(text);
                 events
+            }
+            Some("agent_thought_chunk") if gemini => {
+                match update["content"]["text"].as_str() {
+                    // Es folgen viele Versuche; einmal melden reicht.
+                    Some(text) if text.starts_with(GEMINI_RETRY) => notice(&innermost(
+                        text.split_once("] ").map_or(text, |(_, rest)| rest),
+                    )),
+                    _ => Vec::new(),
+                }
+            }
+            Some("tool_call" | "tool_call_update") if gemini => {
+                self.step(&spelled_out(update), child)
             }
             Some("tool_call" | "tool_call_update") => self.step(update, child),
             Some("notice") => {
@@ -437,6 +419,9 @@ impl Acp {
             return Vec::new();
         };
         let mut events = self.flush();
+        if self.refused.as_deref().is_some_and(|refused| refused != id) {
+            self.refused = None;
+        }
         if update["sessionUpdate"] == "tool_call" && update["status"] == "pending" {
             // Nennt das Modell eine Nummer doppelt, gilt nichts vom ersten Mal.
             self.calls.remove(id);
@@ -449,7 +434,7 @@ impl Acp {
                 Some((_, own)) if child => own,
                 _ => title,
             };
-            call.name = update["name"].as_str().unwrap_or(title).to_string();
+            call.name = own_name(update).unwrap_or(title).to_string();
         }
         if update["rawInput"]
             .as_object()
@@ -488,10 +473,7 @@ impl Acp {
             "session/request_permission" => self.permission(id, params),
             "elicitation/create" => self.question(id, params),
             _ => {
-                self.send(json!({
-                    "id": id,
-                    "error": { "code": -32601, "message": "Method not found" },
-                }));
+                self.wire.refuse(id);
                 Vec::new()
             }
         }
@@ -506,6 +488,11 @@ impl Acp {
                 .find(|o| o["kind"] == wanted)
                 .map(|o| o["optionId"].clone())
         };
+        if self.order.harness == HarnessKind::Qwen
+            && own_name(&params["toolCall"]) == Some(QWEN_ASKS)
+        {
+            return self.asked(id, params, option("allow_once"), option("reject_once"));
+        }
         // Nie eine Freigabe auf Dauer: Danach fragte der Agent nicht mehr.
         let allow = option("allow_once").filter(|_| self.order.approve && self.in_turn());
         let reject = match option("reject_once") {
@@ -513,19 +500,22 @@ impl Acp {
             None => json!({ "outcome": "cancelled" }),
         };
         let Some(allow) = allow else {
-            self.denied = true;
-            self.reply(id, json!({ "outcome": reject }));
+            self.deny(params["toolCall"]["toolCallId"].as_str());
+            self.wire.reply(id, json!({ "outcome": reject }));
             return Vec::new();
         };
         let mut events = self.flush();
-        let asked = &params["toolCall"];
+        let asked = &match self.order.harness {
+            HarnessKind::Gemini => spelled_out(&params["toolCall"]),
+            _ => params["toolCall"].clone(),
+        };
         let known = asked["toolCallId"]
             .as_str()
             .and_then(|id| self.calls.get(id));
         let name = known
             .map(|call| call.name.as_str())
             .filter(|name| !name.is_empty())
-            .or_else(|| asked["name"].as_str())
+            .or_else(|| own_name(asked))
             .or_else(|| asked["title"].as_str())
             .unwrap_or("Werkzeug");
         let tool = common_name(name, asked["kind"].as_str());
@@ -542,9 +532,59 @@ impl Acp {
             tool,
             input: json!({
                 "id": id,
+                "call": asked["toolCallId"],
                 "allow": { "outcome": "selected", "optionId": allow },
                 "reject": reject,
             }),
+        });
+        events
+    }
+
+    fn deny(&mut self, call: Option<&str>) {
+        self.denied = true;
+        self.refused = Some(call.unwrap_or_default().to_string());
+    }
+
+    /// Qwen Code stellt seine Fragen in einer Freigabe. Die Antworten stehen
+    /// neben der Entscheidung, unter der Nummer der Frage.
+    fn asked(
+        &mut self,
+        id: &Value,
+        params: &Value,
+        allow: Option<Value>,
+        reject: Option<Value>,
+    ) -> Vec<SessionEvent> {
+        let questions = questions(&params["toolCall"]["rawInput"]["questions"]);
+        let allow = allow.filter(|_| self.order.ask && self.in_turn() && !questions.is_empty());
+        let Some(allow) = allow else {
+            self.deny(params["toolCall"]["toolCallId"].as_str());
+            let outcome = match reject {
+                Some(id) => json!({ "outcome": "selected", "optionId": id }),
+                None => json!({ "outcome": "cancelled" }),
+            };
+            self.wire.reply(id, json!({ "outcome": outcome }));
+            return Vec::new();
+        };
+        self.put(id, questions, json!({ "submit": allow }))
+    }
+
+    /// Legt dem Menschen Fragen vor. `how` sagt, wie die Antwort zurückgeht.
+    fn put(&mut self, id: &Value, questions: Vec<Question>, how: Value) -> Vec<SessionEvent> {
+        let mut events = self.flush();
+        let key = request_key(id);
+        self.open.push(key.clone());
+        let mut input = json!({ "id": id, "questions": questions });
+        for (name, value) in how.as_object().into_iter().flatten() {
+            input[name] = value.clone();
+        }
+        self.requests.push(OpenRequest {
+            request_id: key.clone(),
+            tool: QUESTION_TOOL.into(),
+            input,
+        });
+        events.push(SessionEvent::Question {
+            request_id: key,
+            questions,
         });
         events
     }
@@ -557,57 +597,10 @@ impl Acp {
         let (questions, fields) = form(params, raw);
         if !self.order.ask || !self.in_turn() || params["mode"] != "form" || questions.is_empty() {
             self.denied = true;
-            self.reply(id, json!({ "action": "decline" }));
+            self.wire.reply(id, json!({ "action": "decline" }));
             return Vec::new();
         }
-        let mut events = self.flush();
-        let key = request_key(id);
-        self.open.push(key.clone());
-        self.requests.push(OpenRequest {
-            request_id: key.clone(),
-            tool: QUESTION_TOOL.into(),
-            input: json!({ "id": id, "questions": questions, "fields": fields }),
-        });
-        events.push(SessionEvent::Question {
-            request_id: key,
-            questions,
-        });
-        events
-    }
-
-    /// Gibt die Antwort des Menschen weiter und fasst sie zusammen.
-    pub fn answer(&mut self, open: &OpenRequest, answer: &Answer) -> Result<String, AnswerError> {
-        let (decision, summary) = decide(open, answer)?;
-        let id = &open.input["id"];
-        let result = match decision {
-            Decision::Allow => json!({ "outcome": open.input["allow"] }),
-            Decision::Deny { text, noted } => {
-                if open.is_question() {
-                    self.skip_question(open, text, noted)
-                } else {
-                    self.denied = true;
-                    if noted {
-                        // Für eine Begründung hat die Antwort keinen Platz.
-                        self.tell(text);
-                    }
-                    json!({ "outcome": open.input["reject"] })
-                }
-            }
-            Decision::Choose(chosen) => {
-                let (content, own) = filled(&open.input["fields"], &chosen);
-                if !own.is_empty() {
-                    self.tell(own.join("\n"));
-                }
-                if content.is_empty() {
-                    json!({ "action": "decline" })
-                } else {
-                    json!({ "action": "accept", "content": content })
-                }
-            }
-        };
-        self.reply(id, result);
-        self.open.retain(|key| *key != open.request_id);
-        Ok(summary)
+        self.put(id, questions, json!({ "fields": fields }))
     }
 
     /// OpenCode bricht nach einer abgewiesenen Frage den ganzen Durchgang ab.
@@ -636,7 +629,7 @@ impl Acp {
     fn tell(&mut self, text: String) {
         if self.steerable {
             let session = self.session.clone();
-            let id = self.call(
+            let id = self.wire.call(
                 "_session/steering",
                 json!({ "sessionId": session, "prompt": [text_block(&text)] }),
             );
@@ -644,6 +637,103 @@ impl Acp {
         } else {
             self.notes.push(text);
         }
+    }
+}
+
+impl Dialog for Acp {
+    fn line(&mut self, value: &Value) -> Vec<SessionEvent> {
+        let id = value.get("id").filter(|id| !id.is_null());
+        match (value.get("method").and_then(Value::as_str), id) {
+            (Some(method), Some(id)) => self.request(method, id, &value["params"]),
+            (Some("session/update"), None) if self.in_turn() => {
+                self.update(&value["params"]["update"])
+            }
+            (Some("$/cancel_request"), None) => {
+                let key = request_key(&value["params"]["requestId"]);
+                self.open.retain(|open| *open != key);
+                vec![withdrawn(key)]
+            }
+            (None, Some(id)) => self.response(id.as_u64(), value),
+            _ => Vec::new(),
+        }
+    }
+
+    fn flush(&mut self) -> Vec<SessionEvent> {
+        self.message = None;
+        let text = std::mem::take(&mut self.text).trim().to_string();
+        if text.is_empty() {
+            return Vec::new();
+        }
+        self.last_text.clone_from(&text);
+        vec![SessionEvent::Text { text }]
+    }
+
+    fn answer(&mut self, open: &OpenRequest, answer: &Answer) -> Result<String, AnswerError> {
+        let (decision, summary) = decide(open, answer)?;
+        let id = &open.input["id"];
+        let result = match decision {
+            Decision::Allow => json!({ "outcome": open.input["allow"] }),
+            Decision::Deny { text, .. } if !open.input["submit"].is_null() => {
+                // Eine abgewiesene Frage hielte Qwen Code an.
+                let asked = open.input["questions"].as_array().map_or(0, Vec::len);
+                submitted(open, (0..asked).map(|_| json!(text)))
+            }
+            Decision::Choose(chosen) if !open.input["submit"].is_null() => {
+                let asked = open.input["questions"].as_array().into_iter().flatten();
+                let answers = asked.filter_map(|q| chosen.get(q["question"].as_str()?).cloned());
+                submitted(open, answers)
+            }
+            Decision::Deny { text, noted } => {
+                if open.is_question() {
+                    self.skip_question(open, text, noted)
+                } else {
+                    self.deny(open.input["call"].as_str());
+                    if noted {
+                        // Für eine Begründung hat die Antwort keinen Platz.
+                        self.tell(text);
+                    }
+                    json!({ "outcome": open.input["reject"] })
+                }
+            }
+            Decision::Choose(chosen) => {
+                let (content, own) = filled(&open.input["fields"], &chosen);
+                if !own.is_empty() {
+                    self.tell(own.join("\n"));
+                }
+                if content.is_empty() {
+                    json!({ "action": "decline" })
+                } else {
+                    json!({ "action": "accept", "content": content })
+                }
+            }
+        };
+        self.wire.reply(id, result);
+        self.open.retain(|key| *key != open.request_id);
+        Ok(summary)
+    }
+
+    fn take_replies(&mut self) -> Vec<String> {
+        self.wire.take()
+    }
+
+    fn take_requests(&mut self) -> Vec<OpenRequest> {
+        std::mem::take(&mut self.requests)
+    }
+
+    fn reach(&self) -> Reach {
+        self.reach
+    }
+
+    fn session(&self) -> Option<&str> {
+        self.session.as_deref()
+    }
+
+    fn tokens(&self) -> Option<Tokens> {
+        self.tokens
+    }
+
+    fn cost_usd(&self) -> Option<f64> {
+        self.cost_usd
     }
 }
 
@@ -674,31 +764,72 @@ fn file_uri(path: &str) -> String {
     uri
 }
 
-fn request_key(id: &Value) -> String {
-    match id.as_str() {
-        Some(id) => format!("acp-{id}"),
-        None => format!("acp-{id}"),
-    }
+/// Antworten auf Fragen von Qwen Code, in der Reihenfolge der Fragen.
+fn submitted(open: &OpenRequest, answers: impl Iterator<Item = Value>) -> Value {
+    let answers: Map<String, Value> = answers
+        .enumerate()
+        .map(|(at, answer)| (at.to_string(), answer))
+        .collect();
+    json!({
+        "outcome": { "outcome": "selected", "optionId": open.input["submit"] },
+        "answers": answers,
+    })
 }
 
-fn withdrawn(request_id: String) -> SessionEvent {
-    SessionEvent::Answered {
-        request_id,
-        summary: "Vom Agenten zurückgezogen".into(),
-    }
-}
+const QWEN_ASKS: &str = "ask_user_question";
 
-fn notice(message: &str) -> Vec<SessionEvent> {
-    if message.is_empty() {
-        return Vec::new();
+/// Gemini CLI nennt Werkzeug und Eingabe nicht gesondert. Der Name steckt in
+/// der Nummer des Aufrufs (`write_file__write_file_1798_0`), Befehl oder Ziel
+/// im Titel. Ergänzt beides so, wie andere Agenten es schicken.
+fn spelled_out(call: &Value) -> Value {
+    let mut call = call.clone();
+    if let Some((name, _)) = call["toolCallId"]
+        .as_str()
+        .and_then(|id| id.split_once("__"))
+    {
+        call["name"] = json!(name);
     }
-    vec![SessionEvent::Notice {
-        message: shorten(message, 300),
-    }]
+    let place = call.pointer("/locations/0/path").cloned();
+    if call["rawInput"].is_null()
+        && let Some(title) = call["title"].as_str().filter(|title| !title.is_empty())
+    {
+        call["rawInput"] = match (call["kind"].as_str(), place) {
+            (Some("execute"), _) => json!({ "command": title }),
+            (_, Some(path)) => json!({ "file_path": path }),
+            _ => json!({ "description": title }),
+        };
+    }
+    call
 }
 
 fn is_question(name: &str) -> bool {
-    name == QUESTION_TOOL || name == "question"
+    name == QUESTION_TOOL || name == "question" || name == QWEN_ASKS
+}
+
+/// Der Name des Werkzeugs, wo der Agent ihn neben dem Titel nennt.
+fn own_name(call: &Value) -> Option<&str> {
+    call["name"]
+        .as_str()
+        .or_else(|| call.pointer("/_meta/toolName").and_then(Value::as_str))
+}
+
+/// Manche Agenten reichen Fehler des Modells als JSON im Text weiter, auch
+/// mehrfach verpackt. Liefert die eigentliche Meldung.
+fn innermost(message: &str) -> String {
+    let parsed = message.find('{').and_then(|at| {
+        let mut values = serde_json::Deserializer::from_str(&message[at..]).into_iter::<Value>();
+        values.next()?.ok()
+    });
+    let inner = parsed.as_ref().and_then(|value| {
+        value
+            .pointer("/error/message")
+            .or_else(|| value.get("message"))
+            .and_then(Value::as_str)
+    });
+    match inner {
+        Some(inner) if !inner.is_empty() => innermost(inner),
+        _ => message.to_string(),
+    }
 }
 
 fn content_text(from: &Value) -> Option<&str> {
@@ -710,11 +841,11 @@ fn content_text(from: &Value) -> Option<&str> {
 fn common_name(name: &str, kind: Option<&str>) -> String {
     match (name.to_ascii_lowercase().as_str(), kind) {
         ("bash" | "shell", _) | (_, Some("execute")) => "Bash",
-        ("write", _) => "Write",
+        ("write" | "write_file", _) => "Write",
         ("edit" | "patch" | "apply_patch", _) | (_, Some("edit")) => "Edit",
-        ("webfetch" | "fetchurl", _) => "WebFetch",
+        ("webfetch" | "web_fetch" | "fetchurl", _) => "WebFetch",
         ("websearch", _) => "WebSearch",
-        ("exitplanmode", _) => "ExitPlanMode",
+        ("exitplanmode" | "exit_plan_mode", _) => "ExitPlanMode",
         _ => name,
     }
     .to_string()
@@ -731,8 +862,13 @@ fn approval_detail(tool: &str, asked: &Value, known: Option<&Value>) -> String {
         .map(|path| shorten(path, MAX_APPROVAL_DETAIL));
     let from = |input: &Value| Some(detail_from(input, MAX_APPROVAL_DETAIL));
     let whole = |input: &Value| {
-        let filled = input.as_object().is_some_and(|i| !i.is_empty());
-        filled.then(|| shorten(&input.to_string(), MAX_APPROVAL_DETAIL))
+        let fields = input.as_object().filter(|fields| !fields.is_empty())?;
+        let only = (fields.len() == 1).then(|| fields.get("description")?.as_str());
+        let text = only.flatten().map(str::to_string);
+        Some(shorten(
+            &text.unwrap_or_else(|| input.to_string()),
+            MAX_APPROVAL_DETAIL,
+        ))
     };
     let text = content_text(asked).map(|text| shorten(text, MAX_APPROVAL_DETAIL));
     // Kimi Code vor 2.11 kürzt den Befehl hier selbst.
@@ -755,187 +891,6 @@ fn outside(raw: &Value) -> Option<String> {
         .as_str()
         .or_else(|| raw.pointer("/directories/0").and_then(Value::as_str))?;
     Some(format!("Außerhalb des Projekts: {}", shorten(folder, 200)))
-}
-
-/// Macht aus einem Formular Fragen für die Oberfläche. `raw` sind die Fragen,
-/// wie das Modell sie gestellt hat; Kimi Code lässt sie im Formular weg. Die
-/// Felder daneben sagen, wie die Antworten zurück ins Formular kommen.
-fn form(params: &Value, raw: Option<&Value>) -> (Vec<Question>, Vec<Value>) {
-    let empty = Map::new();
-    let properties = params
-        .pointer("/requestedSchema/properties")
-        .and_then(Value::as_object)
-        .unwrap_or(&empty);
-    let mut shown: Vec<_> = properties
-        .iter()
-        .filter(|(key, _)| {
-            !key.strip_suffix(CUSTOM)
-                .is_some_and(|base| properties.contains_key(base))
-        })
-        .collect();
-    // Die Felder heißen q0, q1 und so weiter; q10 kommt nach q9.
-    shown.sort_by_key(|(key, _)| (key.len(), *key));
-    let message = params["message"].as_str().unwrap_or_default();
-    let raw = raw
-        .and_then(Value::as_array)
-        .filter(|raw| raw.len() == shown.len());
-    let mut questions: Vec<Question> = Vec::new();
-    let mut fields = Vec::new();
-    for (at, (key, schema)) in shown.iter().enumerate() {
-        let title = schema["title"].as_str().unwrap_or_default();
-        let text = raw
-            .and_then(|raw| raw[at]["question"].as_str())
-            .or_else(|| schema["description"].as_str())
-            .or_else(|| Some(message).filter(|m| shown.len() == 1 && !m.is_empty()))
-            .unwrap_or(if title.is_empty() { key } else { title });
-        // Antworten kommen unter ihrer Frage zurück, sie muss eindeutig sein.
-        let text = match questions.iter().any(|q| q.question == text) {
-            true => format!("{text} ({})", at + 1),
-            false => text.to_string(),
-        };
-        let multiple = schema["type"] == "array";
-        let from = if multiple { &schema["items"] } else { *schema };
-        let options = options(from);
-        let custom = format!("{key}{CUSTOM}");
-        fields.push(json!({
-            "key": key,
-            "question": text,
-            "multiple": multiple,
-            "type": from["type"],
-            "custom": properties.contains_key(&custom).then_some(custom),
-            "options": options
-                .iter()
-                .map(|(option, value)| json!({ "label": option.label, "value": value }))
-                .collect::<Vec<_>>(),
-        }));
-        questions.push(Question {
-            question: text,
-            header: title.to_string(),
-            options: options.into_iter().map(|(option, _)| option).collect(),
-            multi_select: multiple,
-        });
-    }
-    (questions, fields)
-}
-
-fn options(schema: &Value) -> Vec<(QuestionOption, Value)> {
-    let option = |label: &str, description: &str, value: Value| {
-        let (label, description) = (label.to_string(), description.to_string());
-        (QuestionOption { label, description }, value)
-    };
-    let titled = schema["oneOf"].as_array().or(schema["anyOf"].as_array());
-    if let Some(titled) = titled {
-        return titled
-            .iter()
-            .filter_map(|o| {
-                let value = o["const"].as_str()?;
-                let label = o["title"].as_str().unwrap_or(value);
-                let description = o["description"].as_str().unwrap_or_default();
-                Some(option(label, description, json!(value)))
-            })
-            .collect();
-    }
-    if let Some(plain) = schema["enum"].as_array() {
-        return plain
-            .iter()
-            .filter_map(Value::as_str)
-            .map(|value| option(value, "", json!(value)))
-            .collect();
-    }
-    if schema["type"] == "boolean" {
-        return vec![
-            option("Ja", "", json!(true)),
-            option("Nein", "", json!(false)),
-        ];
-    }
-    Vec::new()
-}
-
-/// Trägt die Antworten ins Formular ein. Eigener Text, für den es dort kein
-/// Feld gibt, kommt gesondert zurück und muss dem Agenten gesagt werden.
-fn filled(fields: &Value, chosen: &Map<String, Value>) -> (Map<String, Value>, Vec<String>) {
-    let mut content = Map::new();
-    let mut own = Vec::new();
-    for field in fields.as_array().into_iter().flatten() {
-        let question = field["question"].as_str().unwrap_or_default();
-        let key = field["key"].as_str().unwrap_or_default().to_string();
-        let answer = chosen
-            .get(question)
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        let known: Vec<(&str, &Value)> = field["options"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|o| Some((o["label"].as_str()?, &o["value"])))
-            .collect();
-        let rest = if field["multiple"] == true {
-            let (values, rest) = split(answer, &known);
-            if !values.is_empty() {
-                content.insert(key, json!(values));
-            }
-            rest
-        } else if let Some((_, value)) = known.iter().find(|(label, _)| *label == answer) {
-            content.insert(key, (*value).clone());
-            String::new()
-        } else if known.is_empty()
-            && let Some(value) = typed(field["type"].as_str(), answer)
-        {
-            content.insert(key, value);
-            String::new()
-        } else {
-            answer.to_string()
-        };
-        if rest.is_empty() {
-            continue;
-        }
-        match field["custom"].as_str() {
-            Some(custom) => {
-                content.insert(custom.to_string(), json!(rest));
-            }
-            None => own.push(format!("The user's own answer to \"{question}\": {rest}")),
-        }
-    }
-    (content, own)
-}
-
-/// Eine Antwort in ein Feld ohne Auswahl.
-fn typed(kind: Option<&str>, answer: &str) -> Option<Value> {
-    match kind {
-        Some("integer") => answer.parse::<i64>().ok().map(|n| json!(n)),
-        Some("number") => answer.parse::<f64>().ok().map(|n| json!(n)),
-        _ => Some(json!(answer)),
-    }
-}
-
-/// Mehrere Antworten stehen durch Komma getrennt in einem Text. Auch die
-/// Auswahlmöglichkeiten selbst können Kommas enthalten.
-fn split<'a>(answer: &str, known: &[(&str, &'a Value)]) -> (Vec<&'a Value>, String) {
-    let mut values = Vec::new();
-    let mut own: Vec<&str> = Vec::new();
-    let mut left = answer;
-    while !left.is_empty() {
-        let hit = known
-            .iter()
-            .filter(|(label, _)| {
-                left.strip_prefix(label)
-                    .is_some_and(|after| after.is_empty() || after.starts_with(", "))
-            })
-            .max_by_key(|(label, _)| label.len());
-        let part = match hit {
-            Some((label, value)) => {
-                values.push(*value);
-                label.len()
-            }
-            None => {
-                let end = left.find(", ").unwrap_or(left.len());
-                own.push(&left[..end]);
-                end
-            }
-        };
-        left = left[part..].strip_prefix(", ").unwrap_or("");
-    }
-    (values, own.join(", "))
 }
 
 #[cfg(test)]

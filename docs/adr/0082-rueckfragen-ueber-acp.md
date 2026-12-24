@@ -52,3 +52,5 @@
   - Am Handy steht unter einem fertigen Produkt auch dann „Ich sehe jeden Tag nach“, wenn die Anmeldung das
     nicht erlaubt. Am Rechner stimmt der Satz.
   - Nicht geprüft: mit angemeldetem Konto und echtem Modell, und die App unter Windows und macOS.
+- **Nachtrag (2026-12-24):** Qwen Code und Gemini CLI nutzen denselben Client, Codex seinen App Server. Fällt
+  der Weg aus, startet der bisherige mit einem Hinweis (ADR-0086).

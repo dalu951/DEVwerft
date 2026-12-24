@@ -36,13 +36,17 @@ For questions, experiments and small changes. You write, the agent answers and w
 
 - **Read only:** It looks around and changes nothing.
 - **Careful:** It edits files but runs no commands.
-- **Autonomous:** It also runs commands. Codex already does so at “Careful”, but only inside the project.
+- **Autonomous:** It also runs commands. Codex already does so at “Careful”, but only inside the project. With “Ask me questions” it asks first.
 
 In “Autonomous”, Claude Code has Anthropic check every command. That does not work with your own model, so DEVwerft's protection contains the commands instead. This needs a special form of protection, which so far exists only on Linux, and not on every system there: Ubuntu 24.04, for example, blocks it by default. If it is missing or turned off, a note appears under “Freedom” before you start. Claude Code then only edits files, or asks you before each command.
 
 In “Read only” and “Careful”, OpenCode changes nothing outside your project, whether you use version 1 or 2. In “Careful” it also leaves its own settings in the project alone. Plugins and MCP servers are the exception: they do not follow the autonomy level.
 
-With “Ask me questions”, Claude Code, Kimi Code and OpenCode ask instead of silently giving up when something goes beyond that level. You answer in the session or on your [phone](09-handy.md). OpenCode 1 only asks for approvals and has no questions of its own, you need version 2 for that. When it may ask, it also works without helper agents. Codex, Gemini CLI and Qwen Code can't ask yet.
+With “Ask me questions”, every agent asks instead of silently giving up when something goes beyond that level. You answer in the session or on your [phone](09-handy.md). Gemini CLI and OpenCode 1 only ask for approvals and have no questions of their own. For OpenCode you need version 2 for that. When OpenCode 1 may ask, it also works without helper agents.
+
+If asking fails for an agent, it carries on without questions and leaves out what it may not do. A note in the session tells you.
+
+With “Ask me questions”, Codex also reports how much of your quota is left. After the first task you see the percentage left below the agent selection, and the time from which the provider counts afresh. With your own model this is not shown.
 
 Kimi Code needs at least version 2.11 for “Read only”. With it, you can also choose it for “Build a feature” and “My product”. If you allow it more in the middle of a conversation, it starts a new one and is told what was said so far. It then reads files again.
 

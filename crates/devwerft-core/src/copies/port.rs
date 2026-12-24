@@ -2,10 +2,7 @@
 //! gleichzeitig laufen kann.
 
 use std::collections::BTreeSet;
-use std::io::ErrorKind;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, TcpListener};
-use std::sync::{Mutex, PoisonError};
-use std::time::Duration;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 /// So viele aufeinanderfolgende Ports gehören zu einer Arbeitskopie, etwa für
 /// Oberfläche, Schnittstelle und Datenbank.
@@ -16,47 +13,67 @@ pub const PORTS_EACH: u16 = 10;
 const FIRST: u16 = 23_100;
 const COPIES: u16 = 200;
 
-/// Immer nur eine Suche zugleich: `is_free` öffnet die Ports kurz selbst, eine
-/// zweite Suche hielte sie sonst für belegt.
-static SEARCH: Mutex<()> = Mutex::new(());
-
 /// Der erste Port eines Blocks, den keine andere Arbeitskopie und gerade auch
 /// kein anderes Programm nutzt.
 pub(super) fn pick(used: &BTreeSet<u16>) -> Option<u16> {
-    let _search = SEARCH.lock().unwrap_or_else(PoisonError::into_inner);
     (0..COPIES)
         .map(|n| FIRST + n * PORTS_EACH)
         .find(|port| !used.contains(port) && (*port..*port + PORTS_EACH).all(is_free))
 }
 
-/// Startet die App gerade ein Programm, hält es unter Linux und macOS einen eben
-/// geprüften Port noch wenige Millisekunden offen. Belegt ist ein Port deshalb
-/// erst, wenn er es bleibt.
-const TRIES: u32 = 10;
-const PAUSE: Duration = Duration::from_millis(10);
-
 fn is_free(port: u16) -> bool {
     let hosts: [IpAddr; 2] = [Ipv4Addr::LOCALHOST.into(), Ipv6Addr::LOCALHOST.into()];
-    hosts.iter().all(|host| can_open(*host, port))
+    hosts.iter().all(|host| !probe::is_taken(*host, port))
 }
 
-fn can_open(host: IpAddr, port: u16) -> bool {
-    for attempt in 0..TRIES {
-        if attempt > 0 {
-            std::thread::sleep(PAUSE);
-        }
-        match TcpListener::bind((host, port)).map_err(|err| err.kind()) {
-            Err(ErrorKind::AddrInUse) => {}
-            Err(ErrorKind::PermissionDenied) => return false,
-            // Ohne IPv6 lässt sich dort nichts öffnen, belegt ist der Port nicht.
-            Ok(_) | Err(_) => return true,
+/// Klopft an, statt den Port selbst zu öffnen. Unter macOS erbt ein Programm, das
+/// die App im selben Moment startet, einen gerade geöffneten Port und hält ihn,
+/// bis es endet. Die Suche hätte ihn dann für belegt gehalten.
+#[cfg(unix)]
+mod probe {
+    use std::io::ErrorKind;
+    use std::net::{IpAddr, SocketAddr, TcpStream};
+    use std::time::Duration;
+
+    /// Auf dem eigenen Rechner kommt die Antwort sofort. Schweigen heißt, dass
+    /// dort ein überlastetes Programm sitzt.
+    const PATIENCE: Duration = Duration::from_millis(300);
+
+    pub(super) fn is_taken(host: IpAddr, port: u16) -> bool {
+        match TcpStream::connect_timeout(&SocketAddr::new(host, port), PATIENCE) {
+            Ok(_) => true,
+            // Ohne IPv6 kommt ein anderer Fehler, belegt ist der Port auch dann nicht.
+            Err(err) => err.kind() == ErrorKind::TimedOut,
         }
     }
-    false
+}
+
+/// Unter Windows dauert Anklopfen an einem freien Port rund zwei Sekunden. Dafür
+/// erben gestartete Programme dort keine Ports, also öffnet die Suche ihn kurz.
+#[cfg(windows)]
+mod probe {
+    use std::io::ErrorKind;
+    use std::net::{IpAddr, TcpListener};
+    use std::sync::{Mutex, PoisonError};
+
+    /// Sonst hielte eine zweite Suche den geöffneten Port für belegt.
+    static OPENING: Mutex<()> = Mutex::new(());
+
+    pub(super) fn is_taken(host: IpAddr, port: u16) -> bool {
+        let _opening = OPENING.lock().unwrap_or_else(PoisonError::into_inner);
+        TcpListener::bind((host, port)).is_err_and(|err| {
+            matches!(
+                err.kind(),
+                ErrorKind::AddrInUse | ErrorKind::PermissionDenied
+            )
+        })
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::net::TcpListener;
+
     use super::*;
 
     #[test]
@@ -71,8 +88,8 @@ mod tests {
         assert_eq!(pick(&all), None);
     }
 
-    /// Jede Prüfung öffnet die Ports kurz selbst. Läuft daneben eine zweite
-    /// oder startet gerade ein Programm, zählt das nicht als belegt.
+    /// Läuft daneben eine zweite Suche oder startet gerade ein Programm, zählt
+    /// das nicht als belegt.
     #[test]
     fn gleichzeitige_suchen_und_programmstarts_stoeren_nicht() {
         let program = std::env::current_exe().unwrap();

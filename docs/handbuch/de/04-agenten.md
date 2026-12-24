@@ -36,13 +36,17 @@ Bei „Freiheit“ legst du fest, was er darf:
 
 - **Nur lesen:** Er schaut sich um und ändert nichts.
 - **Vorsichtig:** Er bearbeitet Dateien, führt aber keine Befehle aus.
-- **Selbstständig:** Er führt auch Befehle aus. Codex tut das schon bei „Vorsichtig“, aber nur im Projekt.
+- **Selbstständig:** Er führt auch Befehle aus. Codex tut das schon bei „Vorsichtig“, aber nur im Projekt. Mit „Rückfragen an mich“ fragt er dort vorher.
 
 Claude Code lässt in „Selbstständig“ jeden Befehl bei Anthropic prüfen. Mit einem eigenen Modell geht das nicht, dort fängt der Schutz von DEVwerft die Befehle auf. Nötig ist dafür eine besondere Form des Schutzes, die es bisher nur unter Linux gibt, und auch dort nicht auf jedem System: Ubuntu 24.04 etwa sperrt ihn ab Werk. Fehlt er oder ist er ausgeschaltet, steht vor dem Start unter „Freiheit“ ein Hinweis. Claude Code bearbeitet dann nur Dateien oder fragt dich vor jedem Befehl.
 
 OpenCode ändert in „Nur lesen“ und „Vorsichtig“ nichts außerhalb deines Projekts, egal ob Version 1 oder 2. In „Vorsichtig“ lässt es außerdem seine eigenen Einstellungen im Projekt in Ruhe. Plugins und MCP-Server sind davon ausgenommen: Sie halten sich nicht an die Freiheit.
 
-Mit „Rückfragen an mich“ fragen Claude Code, Kimi Code und OpenCode nach, statt still abzulehnen, wenn etwas über die Freiheit hinausgeht. Du antwortest in der Sitzung oder auf dem [Handy](09-handy.md). OpenCode 1 bittet nur um Freigaben und stellt keine eigenen Fragen, dafür brauchst du Version 2. Es arbeitet mit Rückfragen auch ohne Helfer-Agenten. Codex, Gemini CLI und Qwen Code können noch nicht nachfragen.
+Mit „Rückfragen an mich“ fragen alle Agenten nach, statt still abzulehnen, wenn etwas über die Freiheit hinausgeht. Du antwortest in der Sitzung oder auf dem [Handy](09-handy.md). Gemini CLI und OpenCode 1 bitten nur um Freigaben und stellen keine eigenen Fragen. Bei OpenCode brauchst du dafür Version 2. OpenCode 1 arbeitet mit Rückfragen auch ohne Helfer-Agenten.
+
+Klappt das Nachfragen bei einem Agenten einmal nicht, arbeitet er ohne Rückfragen weiter und lässt aus, was er nicht darf. In der Sitzung steht dann ein Hinweis.
+
+Codex sagt mit „Rückfragen an mich“ auch, wie viel von deinem Kontingent noch übrig ist. Nach dem ersten Auftrag steht unter der Agentenauswahl der Rest in Prozent und die Uhrzeit, ab der der Anbieter neu zählt. Mit einem eigenen Modell fehlt die Angabe.
 
 Kimi Code braucht für „Nur lesen“ mindestens Version 2.11. Damit steht es auch bei „Feature bauen“ und „Mein Produkt“ zur Wahl. Erlaubst du ihm mitten im Gespräch mehr, beginnt es eine neue Unterhaltung und bekommt das Gesagte mit. Dateien liest es dann noch einmal.
 

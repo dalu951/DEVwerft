@@ -65,3 +65,5 @@
   (etwa für `npm install`).
 - **Nachtrag (2026-12-24), Kimi Code:** Über ACP gelten jetzt alle drei Stufen, „nur lesen“ ab Version 2.11
   (ADR-0082). Der Hintergrundmodus bleibt nur für den ersten Auftrag in „selbstständig“.
+- **Nachtrag (2026-12-24), Rückfragen:** Mit „Rückfragen an mich“ laufen Codex über seinen App Server und Qwen
+  Code und Gemini CLI über ACP. Die Tabelle oben gilt ohne Rückfragen weiter (ADR-0086).
