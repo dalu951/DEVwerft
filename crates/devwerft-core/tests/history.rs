@@ -457,3 +457,46 @@ fn budget_stufen_speichern_und_validieren() {
     std::fs::write(dir.path().join("budget.json"), "{kaputt").unwrap();
     assert!(store.load().is_err());
 }
+
+#[test]
+fn die_nutzungsgrenze_bleibt_bis_zum_naechsten_auftrag() {
+    let mut r = sample("s1", "/p", 1);
+    r.apply(&SessionEvent::Limit { until: Some(500) }, 2);
+    r.apply(&finished(false, None, None), 3);
+    assert_eq!(r.summary().limit.unwrap().until, Some(500));
+    // Mit Unterhaltung genügt ein Satz.
+    let id = r.carry_on("Mach dort weiter.");
+    let next = r.begin_queued(4).unwrap();
+    assert_eq!((next.id, next.text.as_str()), (id, "Mach dort weiter."));
+    assert_eq!(r.limit, None);
+}
+
+#[test]
+fn ohne_unterhaltung_kommt_der_auftrag_noch_einmal_mit() {
+    let mut r = SessionRecord::new("s", PathBuf::from("/p"), HarnessKind::Codex, 1);
+    r.begin_turn("Baue die Suche", 1);
+    if let Some(Entry::Task { files, .. }) = r.entries.last_mut() {
+        files.push("skizze.png".into());
+    }
+    r.carry_on("Mach dort weiter.");
+    let next = r.begin_queued(2).unwrap();
+    assert_eq!(next.text, "Mach dort weiter.\n\nBaue die Suche");
+    assert_eq!(next.files, ["skizze.png"]);
+    // Beim zweiten Mal wächst der Auftrag nicht.
+    r.carry_on("Mach dort weiter.");
+    let again = r.begin_queued(3).unwrap();
+    assert_eq!(again.text, "Mach dort weiter.\n\nBaue die Suche");
+}
+
+#[test]
+fn alle_sitzungen_eines_ordners_neueste_zuerst() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = HistoryStore::new(&dir.path().join("parallel"));
+    assert!(store.all().is_empty());
+    for (id, at) in [("alt", 1), ("neu", 2)] {
+        store.save(&sample(id, "/p", at)).unwrap();
+    }
+    std::fs::write(dir.path().join("parallel/kaputt.json"), "{").unwrap();
+    let ids: Vec<_> = store.all().into_iter().map(|r| r.id).collect();
+    assert_eq!(ids, ["neu", "alt"]);
+}

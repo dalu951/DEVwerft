@@ -338,7 +338,7 @@ fn azure_prueft_den_tag_und_verlinkt_ihn() {
 
 const DC_PULL: &str = r#"{"id": 5, "version": 3, "title": "feat: Export", "description": "CSV",
   "state": "OPEN", "draft": false, "author": {"user": {"name": "anna", "displayName": "Anna"}},
-  "fromRef": {"id": "refs/heads/feat/export", "displayId": "feat/export"},
+  "fromRef": {"id": "refs/heads/feat/export", "displayId": "feat/export", "latestCommit": "abc5"},
   "toRef": {"id": "refs/heads/main", "displayId": "main"},
   "updatedDate": 1767225600000, "properties": {"commentCount": 4},
   "links": {"self": [{"href": "https://git.firma.de/bitbucket/projects/WEB/repos/shop/pull-requests/5"}]}}"#;
@@ -393,6 +393,7 @@ fn data_center_listet_und_erstellt_pull_requests() {
 
     let prs = forge.list_pull_requests("WEB/shop", PrState::Open).unwrap();
     assert_eq!(prs[0].head, "feat/export");
+    assert_eq!(prs[0].sha.as_deref(), Some("abc5"));
     assert_eq!(prs[0].author, "anna");
     assert!(
         http.request(0)

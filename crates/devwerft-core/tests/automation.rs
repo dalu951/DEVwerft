@@ -1271,6 +1271,38 @@ fn ohne_pakete_ist_die_pruefung_nicht_moeglich_statt_rot() {
 }
 
 #[test]
+fn an_der_nutzungsgrenze_endet_der_lauf_ohne_neuen_versuch() {
+    let project = Project::new();
+    let desk = project.desk();
+    let full = Box::new(|_: &Path| {
+        Err(FlowError::Limit {
+            message: "You've hit your limit".into(),
+            until: Some(900),
+        })
+    });
+    // Ein zweiter Versuch fände keinen Schritt mehr und bräche den Test ab.
+    let mut agent = Script::new(&desk.path, vec![full]);
+    let checker = Inspector::new(&desk.path);
+    let result = change(
+        &mut agent,
+        "Mach".into(),
+        Cause::Schedule,
+        &desk,
+        &checker,
+        &AtomicBool::new(false),
+    );
+    assert!(matches!(
+        result,
+        Err(FlowError::Limit {
+            until: Some(900),
+            ..
+        })
+    ));
+    assert_eq!((agent.prompts.len(), checker.ran.get()), (1, 0));
+    assert_eq!(desk.close(), (None, Vec::new()));
+}
+
+#[test]
 fn anhalten_wirkt_auch_beim_nachbessern() {
     let project = Project::new();
     let desk = project.desk();

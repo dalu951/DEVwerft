@@ -49,6 +49,21 @@ describe("replay", () => {
     expect(r.result).toBeNull();
   });
 
+  it("setzt beim Fortsetzen nur die offenen Schritte zurück", () => {
+    const stopped: FlowEvent[] = [
+      ...events,
+      { kind: "phase", phase: "tests", state: "failed", detail: "Grenze" },
+      { kind: "limit", until: 5 },
+      { kind: "finished", success: false, summary: "Grenze", branch: "b", commit: null, pr_url: null },
+    ];
+    expect(replay(stopped, label).view.tests.state).toBe("failed");
+    const r = replay([...stopped, { kind: "resumed", phase: "tests" }], label);
+    expect(r.result).toBeNull();
+    expect(r.plan).toBe("1. Index bauen");
+    expect(r.view.plan.state).toBe("done");
+    expect(r.view.tests).toMatchObject({ state: "waiting", detail: "" });
+  });
+
   it("übernimmt das Ergebnis ohne die Art der Meldung", () => {
     const r = replay(
       [

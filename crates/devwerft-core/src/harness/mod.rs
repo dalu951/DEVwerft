@@ -6,6 +6,7 @@
 
 mod answer;
 mod command;
+mod limit;
 mod opencode;
 mod process;
 mod shim;
@@ -18,6 +19,7 @@ pub use command::{
     Autonomy, CommandError, HarnessCommand, HarnessKind, SessionRequest, SetupChannel, SetupScope,
     WORKFLOW_PROMPT, build_command, build_command_with, user_message,
 };
+pub use limit::{Limit, is_limit, recognize as recognize_limit};
 pub use opencode::OPENCODE_CONFIG;
 pub use process::{SayError, SessionProcess, StopHandle};
 pub(crate) use shim::resolve;
@@ -55,6 +57,8 @@ pub struct HarnessInfo {
     pub live_questions: bool,
     /// Nimmt mitten in der Arbeit Nachrichten an (ADR-0070).
     pub steerable: bool,
+    /// Darf zu einer vorgemerkten Zeit von selbst weiterarbeiten (ADR-0079).
+    pub unattended: bool,
 }
 
 /// Prüft, welche unterstützten Harnesses installiert sind. Die Abfragen
@@ -93,6 +97,7 @@ pub fn detect<R: CommandRunner + Sync>(runner: &R) -> Vec<HarnessInfo> {
             setup_scope: kind.setup_scope(),
             live_questions: kind.live_questions(),
             steerable: kind.steerable(),
+            unattended: kind.works_unattended(),
         })
         .collect()
 }

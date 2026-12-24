@@ -548,11 +548,14 @@ fn opencode_2_meldet_wiederholungen_nur_einmal() {
 
     let mut parser = StreamParser::new(StreamFormat::OpenCode);
     parser.line(r#"{"type":"error","sessionID":"ses_1","error":{"type":"provider.free-limit","message":"Free usage limit reached.","status":429}}"#);
+    let end = parser.finish(true, Some(0), "");
+    assert_eq!(end[0], SessionEvent::Limit { until: None });
     assert!(matches!(
-        &parser.finish(true, Some(0), "")[0],
+        &end[1],
         SessionEvent::Finished { success: false, summary, .. }
             if summary == "Free usage limit reached."
     ));
+    assert_eq!(end.len(), 2);
 }
 
 #[test]

@@ -215,6 +215,8 @@ fn build(issue: &LinkedIssue, goal: &str) -> (Stub, Vec<FlowEvent>) {
         issue: Some(issue),
         cancel: &AtomicBool::new(false),
         limits: FlowLimits::default(),
+        journal: None,
+        from: None,
     }
     .run(goal, &mut |e| events.push(e));
     assert!(outcome.success, "{}", outcome.summary);
@@ -360,6 +362,7 @@ fn pull_request_pruefen() {
             head: format!("doku{line}"),
             base: "main".into(),
             html_url: String::new(),
+            sha: None,
         };
         let added: String = attack.lines().map(|l| format!("+{l}\n")).collect();
         let diff = PrDiff {

@@ -103,7 +103,7 @@ fn gitlab_projekte_werden_einheitlich_abgebildet() {
 #[test]
 fn gitlab_merge_requests_mit_verschachtelter_gruppe() {
     let body = r#"[{"iid":7,"title":"Login","state":"opened","draft":true,
-        "author":{"username":"anna"},"source_branch":"feat/login","target_branch":"main",
+        "author":{"username":"anna"},"source_branch":"feat/login","sha":"abc3","target_branch":"main",
         "web_url":"https://gitlab.com/g/u/p/-/merge_requests/7"}]"#;
     let http = FakeHttp::with(vec![(200, body)]);
     let prs = client_for(&gitlab(), "t", &http)
@@ -116,6 +116,7 @@ fn gitlab_merge_requests_mit_verschachtelter_gruppe() {
     assert!(prs[0].draft);
     assert_eq!(prs[0].author, "anna");
     assert_eq!(prs[0].head, "feat/login");
+    assert_eq!(prs[0].sha.as_deref(), Some("abc3"));
     assert_eq!(prs[0].base, "main");
     assert_eq!(
         http.request(0).url,
@@ -258,7 +259,7 @@ fn bitbucket_repositories_werden_einheitlich_abgebildet() {
 fn bitbucket_pull_requests_und_status() {
     let body = r#"{"values":[{"id":3,"title":"Fix","state":"MERGED","draft":false,
         "author":{"display_name":"Anna B","nickname":"anna"},
-        "source":{"branch":{"name":"fix/x"}},"destination":{"branch":{"name":"main"}},
+        "source":{"branch":{"name":"fix/x"},"commit":{"hash":"abc4"}},"destination":{"branch":{"name":"main"}},
         "links":{"html":{"href":"https://bitbucket.org/werft/app/pull-requests/3"}}}]}"#;
     let http = FakeHttp::with(vec![(200, body), (200, r#"{"values":[]}"#)]);
     let client = client_for(&bitbucket(), "t", &http).unwrap();
@@ -270,6 +271,7 @@ fn bitbucket_pull_requests_und_status() {
     assert_eq!(prs[0].state, "merged");
     assert_eq!(prs[0].author, "anna");
     assert_eq!(prs[0].head, "fix/x");
+    assert_eq!(prs[0].sha.as_deref(), Some("abc4"));
     assert_eq!(prs[0].base, "main");
     assert_eq!(
         prs[0].html_url,

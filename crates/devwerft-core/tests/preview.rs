@@ -2,10 +2,12 @@
 //! Agent. Fehlt auf dem Rechner ein Browser, entfallen diese Tests.
 
 use std::fs;
+use std::ops::Deref;
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use devwerft_core::design::{self, DesignChoice, Knob, adjust};
 use devwerft_core::harness::HarnessKind;
@@ -77,12 +79,43 @@ fn product(files: &[(&str, &str)]) -> (tempfile::TempDir, Journey) {
     (dir, Journey::new(new, &base, 1))
 }
 
-fn open(dir: &Path) -> Option<Preview> {
+/// Wartet am Ende, bis Browser und Produkt wirklich weg sind. Endet der Test
+/// vorher, laufen sie auf dem Rechner weiter.
+struct Open {
+    preview: Option<Preview>,
+    stop: Arc<AtomicBool>,
+}
+
+impl Deref for Open {
+    type Target = Preview;
+
+    fn deref(&self) -> &Preview {
+        self.preview.as_ref().unwrap()
+    }
+}
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        self.preview = None;
+        let since = Instant::now();
+        // Der Faden der Vorschau gibt `stop` erst nach dem Aufräumen her.
+        while Arc::strong_count(&self.stop) > 1 && since.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+}
+
+fn open(dir: &Path) -> Option<Open> {
     if find_browser(None).is_empty() {
         eprintln!("Kein Browser auf diesem Rechner, Test entfällt.");
         return None;
     }
-    Some(Preview::open(dir.to_path_buf(), "de", None, Arc::default()).unwrap())
+    let stop = Arc::default();
+    let preview = Preview::open(dir.to_path_buf(), "de", None, Arc::clone(&stop)).unwrap();
+    Some(Open {
+        preview: Some(preview),
+        stop,
+    })
 }
 
 fn named<'a>(scene: &'a Scene, kind: &str, label: &str) -> &'a Element {
@@ -410,4 +443,49 @@ fn nennt_den_grund_wenn_es_nichts_zu_sehen_gibt() {
     let stop = Arc::new(AtomicBool::new(false));
     stop.store(true, Ordering::Relaxed);
     assert_eq!(opened(stop), Some(Failure::Closed));
+}
+
+/// Stürzt DEVwerft ab, räumt niemand mehr auf. Der Browser muss trotzdem enden.
+#[cfg(unix)]
+#[test]
+fn nach_einem_absturz_bleibt_kein_browser_zurueck() {
+    const CRASH: &str = "DEVWERFT_TEST_ABSTURZ";
+    let (dir, _) = product(&[("index.html", PAGE)]);
+    if std::env::var_os(CRASH).is_some() {
+        let _open = open(dir.path());
+        std::process::abort();
+    }
+    if find_browser(None).is_empty() {
+        return;
+    }
+    // Der Browser legt sein Profil hier ab, daran ist er zu erkennen.
+    let place = tempfile::tempdir().unwrap();
+    let mark = format!("--user-data-dir={}", place.path().display());
+    let left = || {
+        let out = Command::new("ps").args(["-axo", "args="]).output().unwrap();
+        String::from_utf8_lossy(&out.stdout).matches(&mark).count()
+    };
+    let crashed = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "nach_einem_absturz_bleibt_kein_browser_zurueck"])
+        .env(CRASH, "1")
+        .env("TMPDIR", place.path())
+        .output()
+        .unwrap();
+    assert!(!crashed.status.success());
+    assert!(
+        fs::read_dir(place.path()).unwrap().flatten().any(|e| e
+            .file_name()
+            .to_string_lossy()
+            .starts_with("devwerft-browser-")),
+        "Der Browser lief gar nicht"
+    );
+    let since = Instant::now();
+    while left() > 0 {
+        assert!(
+            since.elapsed() < Duration::from_secs(10),
+            "{} übrig",
+            left()
+        );
+        std::thread::sleep(Duration::from_millis(50));
+    }
 }

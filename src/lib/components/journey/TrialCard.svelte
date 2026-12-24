@@ -10,12 +10,15 @@
     path,
     ready,
     onShow,
+    load = (name) => trialApi.picture(path, name),
   }: {
     report: TrialReport | null;
+    /** Der Projektordner. Am Handy unbekannt, dort holt `load` die Bilder. */
     path: string;
     /** Das Produkt ist fertig und ruht, es kann also vorgeführt werden. */
     ready: boolean;
     onShow: () => Promise<unknown>;
+    load?: (name: string) => Promise<string>;
   } = $props();
 
   let fetching = $state(false);
@@ -62,7 +65,7 @@
         {#each report.pictures as name (name)}
           {@const phone = name === "start-handy.png"}
           {@const caption = t(phone ? "trial.picture.phone" : "trial.picture.computer")}
-          <TrialPicture {path} {name} at={report.at} {phone} {caption} alt={caption} onOpen={open} />
+          <TrialPicture {load} {name} at={report.at} {phone} {caption} alt={caption} onOpen={open} />
         {/each}
       </div>
     {/if}
@@ -92,7 +95,7 @@
                         {#if name}
                           {@const caption = t(`trial.picture.${when}`)}
                           <TrialPicture
-                            {path}
+                            {load}
                             {name}
                             at={report.at}
                             {caption}
@@ -131,7 +134,7 @@
 
 <Dialog open={large !== null} label={large?.alt ?? ""} wide onClose={() => (large = null)}>
   {#if large}
-    <img class="large" src={large.src} alt={large.alt} />
+    <div class="zoom"><img class="large" src={large.src} alt={large.alt} /></div>
     <button class="ui-btn" onclick={() => (large = null)}>{t("trial.picture.close")}</button>
   {/if}
 </Dialog>
@@ -163,4 +166,9 @@
   .hint { line-height: 1.5; }
   .notice { margin: 12px 0 0; }
   .large { display: block; max-width: 100%; max-height: 72vh; margin: 0 auto 14px; border: 1px solid var(--border); border-radius: 8px; }
+  /* Am Handy wäre es eingepasst nicht größer als vorher: dort lieber schieben. */
+  @media (max-width: 520px) {
+    .zoom { overflow: auto; max-height: 70vh; margin-bottom: 12px; }
+    .zoom .large { width: auto; max-width: none; max-height: none; margin: 0; }
+  }
 </style>

@@ -5,6 +5,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Selection } from "#lib/attachments.svelte";
 import type { Autonomy, HarnessKind } from "#lib/harness";
 import type { SessionStatus, Tokens } from "#lib/history";
+import type { Limit } from "#lib/resume.svelte";
 
 export type Phase = "prepare" | "plan" | "tests" | "implement" | "review" | "verify" | "deliver";
 export type PhaseState = "running" | "done" | "failed" | "skipped";
@@ -70,6 +71,10 @@ export type FlowEvent =
   | { kind: "check"; phase: Phase; name: string; outcome: CheckOutcome }
   | { kind: "plan"; text: string }
   | { kind: "hidden"; items: Hidden[] }
+  /** Nutzungsgrenze, direkt vor dem Ende (ADR-0079). */
+  | { kind: "limit"; until: number | null }
+  /** Ein unterbrochener Ablauf geht mit diesem Schritt weiter. */
+  | { kind: "resumed"; phase: Phase }
   | {
       kind: "finished";
       success: boolean;
@@ -101,10 +106,10 @@ export interface PhaseView {
 
 export type FlowView = Record<Phase, PhaseView>;
 
+const waiting = (): PhaseView => ({ state: "waiting", detail: "", round: 1, activity: null, checks: [] });
+
 export function emptyView(): FlowView {
-  return Object.fromEntries(
-    PHASES.map((p) => [p.id, { state: "waiting", detail: "", round: 1, activity: null, checks: [] }]),
-  ) as unknown as FlowView;
+  return Object.fromEntries(PHASES.map((p) => [p.id, waiting()])) as unknown as FlowView;
 }
 
 /** Übernimmt ein Ereignis in die Ansicht. Rein, damit es testbar bleibt. */
@@ -120,6 +125,11 @@ export function applyEvent(view: FlowView, event: FlowEvent, toolLabel: (name: s
     case "activity": {
       const label = toolLabel(event.tool);
       view[event.phase].activity = event.detail ? `${label} ${event.detail}` : label;
+      break;
+    }
+    case "resumed": {
+      const from = PHASES.findIndex((p) => p.id === event.phase);
+      for (const p of PHASES.slice(from)) view[p.id] = waiting();
       break;
     }
     case "retry":
@@ -164,9 +174,12 @@ export interface FlowSummary {
   result: FlowResult | null;
   cost_usd: number | null;
   tokens: Tokens | null;
+  limit?: Limit | null;
+  /** Mit diesem Schritt ginge es weiter (ADR-0079). */
+  resume?: Phase | null;
 }
 
-export interface FlowRecord extends FlowSummary {
+export interface FlowRecord extends Omit<FlowSummary, "resume"> {
   events: FlowEvent[];
 }
 
@@ -202,7 +215,10 @@ export function replay(events: FlowEvent[], toolLabel: (name: string) => string,
     else if (event.kind === "finished") {
       const { kind: _, ...rest } = event;
       result = rest;
-    } else applyEvent(view, event, toolLabel);
+    } else {
+      if (event.kind === "resumed") result = null;
+      applyEvent(view, event, toolLabel);
+    }
   }
   if (interrupted && !result) {
     for (const p of PHASES) {

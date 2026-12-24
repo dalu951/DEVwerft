@@ -81,6 +81,14 @@ impl Job<'_> {
         })
     }
 
+    /// Der Agent kommt gerade nicht weiter, die Arbeit lässt sich fortsetzen.
+    pub fn limited(&self, summary: &str, at: i64) -> Item {
+        Item {
+            detail: shorten(summary.trim(), DETAIL),
+            ..self.item(self.done_id(), Kind::Done, Reason::LimitReached, at)
+        }
+    }
+
     pub fn done(&self, success: bool, summary: &str, at: i64) -> Item {
         let reason = if success {
             Reason::Finished

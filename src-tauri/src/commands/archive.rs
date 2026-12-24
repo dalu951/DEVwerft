@@ -112,6 +112,7 @@ pub async fn archive_discard(app: AppHandle, item: ItemRef) -> Result<(), String
     if live(&app).contains(&item.id) {
         return Err("Hier arbeitet gerade ein Agent. Halte ihn zuerst an.".into());
     }
+    super::resume::cancel(&app, &item.id);
     blocking(move || archive(&app)?.discard(&item).map_err(text)).await
 }
 

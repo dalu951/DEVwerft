@@ -5,6 +5,7 @@ import type { Selection } from "#lib/attachments.svelte";
 import type { Phase } from "#lib/flow";
 import type { HarnessKind } from "#lib/harness";
 import { t, type MessageKey } from "#lib/i18n/index.svelte";
+import { clock } from "#lib/resume.svelte";
 import type { Script, TerminalInfo } from "#lib/terminal";
 import { trialOpen, type TrialReport } from "#lib/trial";
 
@@ -163,6 +164,11 @@ export interface NewJourney {
   hooks: boolean;
 }
 
+/** Was die Anzeige braucht. Mehr bekommt das Handy nicht (ADR-0078). */
+export type JourneyBrief = Pick<Journey, "name" | "stage" | "status" | "picture" | "wishes" | "inbox" | "released" | "trial" | "log">;
+
+type Shown = Pick<JourneyState, "live"> & { journey: JourneyBrief };
+
 type View = JourneyState | null;
 
 export const journeyApi = {
@@ -200,7 +206,7 @@ export function progress(steps: Step[]): { done: number; total: number; percent:
 }
 
 /** Was gerade geschieht, in einem Satz ohne Fachwörter. */
-export function nowText(view: JourneyState): string {
+export function nowText(view: Shown): string {
   const { journey, live } = view;
   if (journey.stage === "build" && live.task) return t(`journey.phase.${live.phase ?? "prepare"}`);
   if (journey.stage === "check" && live.tool === "browser") return t("journey.now.trial");
@@ -208,7 +214,7 @@ export function nowText(view: JourneyState): string {
 }
 
 /** Überschrift zum Zustand. */
-export function headline(view: JourneyState): string {
+export function headline(view: Shown): string {
   const { status, released, name } = view.journey;
   switch (status.state) {
     case "needs-you":
@@ -224,13 +230,19 @@ export function headline(view: JourneyState): string {
   }
 }
 
+/** Wann es nach einer Pause weitergeht. Eine Wochengrenze endet nicht heute. */
+export function waitingText({ until, reason }: Extract<Status, { state: "waiting" }>, now = new Date()): string {
+  const { time, today } = clock(until, now);
+  return t(reason === "limit" && !today ? "journey.sub.waiting.limitDay" : `journey.sub.waiting.${reason}`, { time });
+}
+
 /** Blieb bei der letzten Prüfung etwas offen? Der Verlauf beginnt mit dem Neuesten. */
 export function partlyChecked(log: LogEntry[]): boolean {
   return log.find((e) => ["unchecked", "care-ok", "finished"].includes(e.kind))?.kind === "unchecked";
 }
 
 /** Was unter „fertig“ steht: nur dann „alles geprüft“, wenn es stimmt. */
-export function readyText({ log, trial }: Journey): string {
+export function readyText({ log, trial }: Pick<Journey, "log" | "trial">): string {
   if (partlyChecked(log)) return t("journey.sub.readyPartial");
   return t(trialOpen(trial) ? "journey.sub.readyOpen" : "journey.sub.ready");
 }

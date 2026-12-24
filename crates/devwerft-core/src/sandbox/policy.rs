@@ -59,7 +59,7 @@ pub struct PolicyInput<'a> {
 }
 
 /// Zugangsdaten im Benutzerordner.
-const SECRETS: [&str; 44] = [
+const SECRETS: [&str; 45] = [
     ".ssh",
     ".gnupg",
     ".aws",
@@ -98,6 +98,9 @@ const SECRETS: [&str; 44] = [
     ".local/share/dev.devwerft.app/produktdaten",
     // Stände vor jedem Auftrag einer Sitzung (ADR-0075).
     ".local/share/dev.devwerft.app/sitzungsstaende",
+    // Was von selbst weitergeht (ADR-0079): Ein Agent könnte sich sonst
+    // Freiheiten und Aufträge selbst hineinschreiben.
+    ".local/share/dev.devwerft.app/fortsetzen",
     // Zugang zum Dienst von OpenCode 2: Er läuft außerhalb der Abschottung.
     ".config/opencode/service.json",
     ".local/state/opencode/service.json",

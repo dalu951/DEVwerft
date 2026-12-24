@@ -48,6 +48,7 @@ import setup from "./messages/setup";
 import skills from "./messages/skills";
 import palette from "./messages/palette";
 import queue from "./messages/queue";
+import resume from "./messages/resume";
 import rewind from "./messages/rewind";
 import requests from "./messages/requests";
 import research from "./messages/research";
@@ -65,7 +66,7 @@ import uptime from "./messages/uptime";
 export { LOCALES, type Locale } from "./core";
 
 /** Alle Bereiche. Neue Dateien aus `messages/` hier anhängen. */
-export const modules = [shell, files, palette, onboarding, common, projects, sandbox, checkLimit, setup, sessions, attachments, speech, skills, newProject, git, forges, models, modelCheck, localModel, companion, care, roadmap, activity, archive, review, hunks, insight, hunt, gitsync, queue, rewind, requests, research, ideas, inbox, design, journey, publish, learnmcp, evals, automations, autopilot, backup, ciwatch, securityWatch, terminal, updates, handbook, foreign, trust, diagnostics, trial, usable, preview, uptime] as const;
+export const modules = [shell, files, palette, onboarding, common, projects, sandbox, checkLimit, setup, sessions, attachments, speech, skills, newProject, git, forges, models, modelCheck, localModel, companion, care, roadmap, activity, archive, review, hunks, insight, hunt, gitsync, queue, resume, rewind, requests, research, ideas, inbox, design, journey, publish, learnmcp, evals, automations, autopilot, backup, ciwatch, securityWatch, terminal, updates, handbook, foreign, trust, diagnostics, trial, usable, preview, uptime] as const;
 
 const catalogs = {
   de: Object.assign({}, ...modules.map((m) => m.de)) as Record<string, Message>,

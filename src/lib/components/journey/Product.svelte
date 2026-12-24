@@ -12,7 +12,7 @@
   import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
   import PublishCard from "#lib/components/publish/PublishCard.svelte";
   import { ago } from "#lib/ideas";
-  import { i18n, t } from "#lib/i18n/index.svelte";
+  import { t } from "#lib/i18n/index.svelte";
   import {
     STATIONS,
     headline,
@@ -27,6 +27,7 @@
     type JourneyState,
     type Savepoint,
     type Trip,
+    waitingText,
   } from "#lib/journey";
   import { wishText } from "#lib/preview.svelte";
   import type { Section } from "#lib/projects.svelte";
@@ -71,9 +72,7 @@
       case "paused":
         return t("journey.sub.paused");
       case "waiting":
-        return t(`journey.sub.waiting.${status.reason}`, {
-          time: new Date(status.until * 1000).toLocaleTimeString(i18n.locale, { hour: "2-digit", minute: "2-digit" }),
-        });
+        return waitingText(status);
       default:
         return null;
     }

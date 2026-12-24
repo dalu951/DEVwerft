@@ -13,6 +13,10 @@ export interface LinkSettings {
   history: boolean;
   /** Wirkt nur zusammen mit den beiden darüber. */
   follow_up: boolean;
+  product: boolean;
+  /** Wirkt nur mit `product` und `remote_control`. */
+  decide: boolean;
+  changes: boolean;
   relay_url: string | null;
 }
 

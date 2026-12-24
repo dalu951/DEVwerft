@@ -11,6 +11,7 @@ mod agent;
 pub(crate) mod checks;
 mod engine;
 mod limit;
+mod progress;
 mod prompts;
 mod remote;
 mod roadmap_task;
@@ -23,6 +24,7 @@ pub use checks::{
 pub(crate) use checks::{limit_hint, tool_missing};
 pub use engine::{Delivery, DeliveryReport, Flow, FlowLimits, FlowOutcome, TaskTracker, Workspace};
 pub use limit::{CheckLimit, CheckLimitStore};
+pub use progress::{Journal, Memory, Progress};
 pub(crate) use prompts::{IssueBrief, failure_report};
 pub use prompts::{branch_name, issue_branch_name};
 pub use remote::{RemoteRepo, parse_remote, repo_for_account};
@@ -97,7 +99,7 @@ impl FlowRequest {
 }
 
 /// Die Schritte des Ablaufs in fester Reihenfolge.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Phase {
     Prepare,
@@ -162,6 +164,11 @@ pub enum FlowEvent {
     Plan { text: String },
     /// Was im Issue versteckt war und deshalb nicht zum Agenten ging.
     Hidden { items: Vec<Hidden> },
+    /// Der Anbieter des Agenten nimmt gerade nichts mehr an (ADR-0079). Kommt
+    /// unmittelbar vor [`FlowEvent::Finished`].
+    Limit { until: Option<i64> },
+    /// Ein unterbrochener Ablauf geht mit diesem Schritt weiter.
+    Resumed { phase: Phase },
     Finished {
         success: bool,
         summary: String,
@@ -182,6 +189,9 @@ pub enum FlowError {
     /// Ein Hook des Projekts lehnt den Commit ab.
     #[error("Der Hook „{hook}“ hat den Commit abgelehnt: {reason}")]
     Hook { hook: String, reason: String },
+    /// Der Agent steht an einer Nutzungsgrenze (ADR-0079).
+    #[error("{message}")]
+    Limit { message: String, until: Option<i64> },
     /// Das Budget ist aufgebraucht, der Agent wurde nicht gestartet (ADR-0049).
     #[error("{0}")]
     Budget(String),

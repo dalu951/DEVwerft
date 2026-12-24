@@ -14,7 +14,9 @@ use base64::Engine;
 use devwerft_core::attachments::{Selection, set_for_project};
 use devwerft_core::care::{LockedPackage, find_vulnerabilities};
 use devwerft_core::diagnostics;
-use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, FlowEvent, FlowRequest};
+use devwerft_core::flow::{
+    Agent, AgentReply, AgentStep, FlowError, FlowEvent, FlowRequest, Memory,
+};
 use devwerft_core::flow::{HarnessAgent, Phase, PhaseState};
 use devwerft_core::forge::UreqClient;
 use devwerft_core::harness::{Autonomy, HarnessKind, detect};
@@ -29,6 +31,7 @@ use devwerft_core::models::HarnessEnv;
 use devwerft_core::roadmap::{TaskStatus, store as plan_store};
 use devwerft_core::trial::{Look, WebSource, fetch, find_browser, picture_file, visit};
 use devwerft_core::vault::Vault;
+use devwerft_link::ProductStep;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
@@ -44,6 +47,7 @@ const CHANGED: &str = "journey-changed";
 const LIVE: &str = "journey-live";
 const TICK: Duration = Duration::from_secs(30);
 const BUSY: &str = "Gerade wird gearbeitet. Halte zuerst an.";
+const NO_JOURNEY: &str = "Für dieses Projekt läuft noch kein Weg.";
 
 /// Was gerade geschieht.
 #[derive(Debug, Clone, Default, Serialize)]
@@ -206,6 +210,18 @@ impl Agent for Metered {
     ) -> Result<AgentReply, FlowError> {
         self.inner.run(step, activity)
     }
+
+    fn memory(&self) -> Memory {
+        self.inner.memory()
+    }
+
+    fn recall(&mut self, memory: &Memory) {
+        self.inner.recall(memory);
+    }
+
+    fn forget(&mut self) {
+        self.inner.forget();
+    }
 }
 
 impl Drop for Metered {
@@ -348,7 +364,7 @@ fn work(
     let journeys = app.state::<Arc<Journeys>>().inner().clone();
     let mut emit = |event: CrewEvent| {
         let live = journeys.update(project, |live| match &event {
-            CrewEvent::Task { task } => {
+            CrewEvent::Task { task, .. } => {
                 *live = Live {
                     task: Some(task.clone()),
                     ..Live::default()
@@ -377,7 +393,7 @@ fn work(
             return;
         };
         match event {
-            CrewEvent::Task { task } => {
+            CrewEvent::Task { task, resumed } => {
                 let title = format!("{}: {}", task.id, task.title);
                 let request = FlowRequest {
                     harness,
@@ -390,7 +406,7 @@ fn work(
                     issue: None,
                     attachments: None,
                 };
-                *slot = match Recorder::start(app, &request, &title, cancel) {
+                *slot = match Recorder::start(app, &request, &title, resumed, cancel) {
                     Ok(recorder) => Some(recorder),
                     Err(err) => {
                         diagnostics::fault("Mein Produkt, Verlauf nicht begonnen", err);
@@ -426,6 +442,7 @@ fn work(
             budget: &budget,
             today: &|| chrono::Local::now().date_naive(),
             vault: vault(app, project)?,
+            draft: super::resume::product_draft(app, project)?,
             show: Some(&show),
             cancel,
         },
@@ -517,17 +534,27 @@ async fn change<T: Send + 'static>(
     work: impl FnOnce(&JourneyStore, &Path) -> Result<T, String> + Send + 'static,
 ) -> Result<Option<JourneyView>, String> {
     blocking(move || {
-        if app.state::<Arc<Journeys>>().is_running(&project) {
-            return Err(BUSY.to_string());
-        }
-        work(&store(&app)?, &project)?;
-        if go {
-            launch(&app, &project);
-        }
-        changed(&app, &project);
+        change_now(&app, &project, go, work)?;
         view(&app, &project)
     })
     .await
+}
+
+fn change_now<T>(
+    app: &AppHandle,
+    project: &Path,
+    go: bool,
+    work: impl FnOnce(&JourneyStore, &Path) -> Result<T, String>,
+) -> Result<(), String> {
+    if app.state::<Arc<Journeys>>().is_running(project) {
+        return Err(BUSY.to_string());
+    }
+    work(&store(app)?, project)?;
+    if go {
+        launch(app, project);
+    }
+    changed(app, project);
+    Ok(())
 }
 
 fn edit<T>(
@@ -635,15 +662,24 @@ pub async fn journey_confirm(
         return Err("Lass mindestens eine Funktion übrig.".into());
     }
     change(app, project, true, move |store, project| {
-        edit(store, project, |j| {
-            if j.stage != Stage::Confirm {
-                return Err("Hier gibt es nichts mehr zu bestätigen.".to_string());
-            }
-            j.confirm(picture, now());
-            Ok(())
-        })?
+        confirm(store, project, |_| Ok(picture))
     })
     .await
+}
+
+fn confirm(
+    store: &JourneyStore,
+    project: &Path,
+    choose: impl FnOnce(&ProductPicture) -> Result<ProductPicture, String>,
+) -> Result<(), String> {
+    edit(store, project, |j| match &j.picture {
+        Some(picture) if j.stage == Stage::Confirm => {
+            let chosen = choose(picture)?;
+            j.confirm(chosen, now());
+            Ok(())
+        }
+        _ => Err("Hier gibt es nichts mehr zu bestätigen.".to_string()),
+    })?
 }
 
 #[tauri::command]
@@ -660,15 +696,19 @@ pub async fn journey_revise(
     change(app, project, true, move |store, project| {
         let english = english(store, project)?;
         let text = with_files(&handle, project, text, attachments, english)?;
-        edit(store, project, |j| {
-            if j.stage != Stage::Confirm {
-                return Err("Der Bau läuft schon. Äußere es als Wunsch.".to_string());
-            }
-            j.revise(&text);
-            Ok(())
-        })?
+        revise(store, project, &text)
     })
     .await
+}
+
+fn revise(store: &JourneyStore, project: &Path, text: &str) -> Result<(), String> {
+    edit(store, project, |j| {
+        if j.stage != Stage::Confirm {
+            return Err("Der Bau läuft schon. Äußere es als Wunsch.".to_string());
+        }
+        j.revise(text);
+        Ok(())
+    })?
 }
 
 /// Ein Wunsch geht immer, auch während gearbeitet wird.
@@ -738,7 +778,7 @@ pub fn retouch(
     let mut journey = store
         .get(project)
         .map_err(|e| e.to_string())?
-        .ok_or("Für dieses Projekt läuft noch kein Weg.")?;
+        .ok_or(NO_JOURNEY)?;
     devwerft_core::journey::retouch(&mut journey, change, label, now())?;
     store.sync(&mut journey).map_err(|e| e.to_string())?;
     drop(reserved);
@@ -755,13 +795,14 @@ pub async fn journey_pause(
     if journeys.stop(&project) {
         return blocking(move || view(&app, &project)).await;
     }
-    change(app, project, false, |store, project| {
-        edit(store, project, |j| {
-            j.status = Status::Paused;
-            j.note(now(), LogKind::Paused, "");
-        })
+    change(app, project, false, pause).await
+}
+
+fn pause(store: &JourneyStore, project: &Path) -> Result<(), String> {
+    edit(store, project, |j| {
+        j.status = Status::Paused;
+        j.note(now(), LogKind::Paused, "");
     })
-    .await
 }
 
 #[tauri::command]
@@ -790,30 +831,110 @@ pub async fn journey_retry(
     hint: String,
 ) -> Result<Option<JourneyView>, String> {
     change(app, project, true, move |store, project| {
-        let ids = edit(store, project, |j| stuck(j))?;
-        for id in &ids {
-            unpark(project, id)?;
-        }
-        edit(store, project, |j| j.retry(&ids, &hint))
+        retry(store, project, &hint)
     })
     .await
+}
+
+fn retry(store: &JourneyStore, project: &Path, hint: &str) -> Result<(), String> {
+    let ids = edit(store, project, |j| stuck(j))?;
+    for id in &ids {
+        unpark(project, id)?;
+    }
+    edit(store, project, |j| j.retry(&ids, hint))
 }
 
 /// Gescheiterte Schritte weglassen.
 #[tauri::command]
 pub async fn journey_skip(app: AppHandle, project: PathBuf) -> Result<Option<JourneyView>, String> {
-    change(app, project, true, |store, project| {
-        let ids = edit(store, project, |j| stuck(j))?;
-        let today = chrono::Local::now().date_naive();
-        for id in &ids {
-            drop_task(project, id, today)?;
-        }
-        edit(store, project, |j| {
-            j.note(now(), LogKind::TaskSkipped, ids.join(", "));
-            j.resume();
-        })
+    change(app, project, true, skip).await
+}
+
+fn skip(store: &JourneyStore, project: &Path) -> Result<(), String> {
+    let ids = edit(store, project, |j| stuck(j))?;
+    let today = chrono::Local::now().date_naive();
+    for id in &ids {
+        drop_task(project, id, today)?;
+    }
+    edit(store, project, |j| {
+        j.note(now(), LogKind::TaskSkipped, ids.join(", "));
+        j.resume();
     })
-    .await
+}
+
+/// „Mein Produkt“ für das Handy (ADR-0078), in der Form von [`JourneyView`]
+/// ohne alles, was dort niemand braucht.
+pub fn from_afar(app: &AppHandle, project: &Path) -> Result<serde_json::Value, String> {
+    let view = view(app, project)?.ok_or(NO_JOURNEY)?;
+    let mark = match view.journey.needs() {
+        Some(Need::Confirm) => view.journey.picture.as_ref().map(ProductPicture::mark),
+        _ => None,
+    };
+    Ok(serde_json::json!({
+        "journey": view.journey.from_afar(),
+        "running": view.running,
+        "live": { "task": view.live.task, "phase": view.live.phase, "tool": view.live.tool, "detail": "" },
+        "steps": view.steps,
+        "seen": mark,
+    }))
+}
+
+/// Eine Entscheidung vom Handy. Gebaut wird danach wie immer: vorsichtig und
+/// innerhalb des Budgets.
+pub fn step_from_afar(app: &AppHandle, project: &Path, step: ProductStep) -> Result<(), String> {
+    match step {
+        ProductStep::Confirm {
+            seen,
+            keep,
+            answers,
+        } => change_now(app, project, true, |store, project| {
+            confirm(store, project, |p| p.choose(&seen, &keep, &answers))
+        }),
+        ProductStep::Revise { text } => {
+            let text = said(&text)?;
+            change_now(app, project, true, |store, project| {
+                revise(store, project, text)
+            })
+        }
+        ProductStep::Wish { text } => {
+            let text = said(&text)?.to_string();
+            add_wish(app, project, text).map(drop)
+        }
+        ProductStep::Retry { hint } => change_now(app, project, true, |store, project| {
+            known(app, project)?.is_stuck()?;
+            retry(store, project, &hint)
+        }),
+        ProductStep::Skip => change_now(app, project, true, |store, project| {
+            known(app, project)?.is_stuck()?;
+            skip(store, project)
+        }),
+        ProductStep::Continue => change_now(app, project, true, |store, project| {
+            known(app, project)?.can_continue()?;
+            edit(store, project, Journey::resume)
+        }),
+        ProductStep::Pause if app.state::<Arc<Journeys>>().stop(project) => Ok(()),
+        ProductStep::Pause => change_now(app, project, false, pause),
+    }
+}
+
+fn said(text: &str) -> Result<&str, String> {
+    Some(text.trim())
+        .filter(|t| !t.is_empty())
+        .ok_or_else(|| "Schreib kurz, was anders sein soll.".into())
+}
+
+/// Begleitete Projekte, und ob sie auf eine Entscheidung warten.
+pub fn accompanied(app: &AppHandle) -> HashMap<PathBuf, bool> {
+    let running = app.state::<Arc<Journeys>>();
+    store(app)
+        .and_then(|s| s.list().map_err(|e| e.to_string()))
+        .unwrap_or_default()
+        .into_iter()
+        .map(|j| {
+            let waits = j.needs().is_some() && !running.is_running(&j.project);
+            (j.project, waits)
+        })
+        .collect()
 }
 
 /// Kopien der Produktdaten. Agenten sehen diesen Ordner nie (ADR-0069).
@@ -828,7 +949,7 @@ fn known(app: &AppHandle, project: &Path) -> Result<Journey, String> {
     store(app)?
         .get(project)
         .map_err(|e| e.to_string())?
-        .ok_or_else(|| "Für dieses Projekt läuft noch kein Weg.".to_string())
+        .ok_or_else(|| NO_JOURNEY.to_string())
 }
 
 /// Was beim Zurückgehen mit Schritten und Daten geschähe. Ändert nichts.
@@ -948,6 +1069,10 @@ pub async fn journey_remove(app: AppHandle, project: PathBuf) -> Result<(), Stri
     change(app, project, false, move |store, project| {
         store.remove(project).map_err(|e| e.to_string())?;
         super::attachments::forget(&handle, Some(set_for_project(project)));
+        if let Ok(draft) = super::resume::product_draft(&handle, project) {
+            // Fehlt meist, dann ist nichts zu tun.
+            let _ = std::fs::remove_file(draft);
+        }
         Ok(())
     })
     .await

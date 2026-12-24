@@ -18,6 +18,8 @@ Der Code gilt fünf Minuten und nur für ein Gerät. Ohne Kamera kopierst du den
 - Rückfragen beantworten und Freigaben erteilen
 - den Stand deiner Projekte ansehen
 - Aufgaben starten und anhalten, wenn du die Fernsteuerung am Rechner erlaubt hast
+- „Mein Produkt“ ansehen, Fragen dazu beantworten und Änderungen wünschen, wenn du es freigibst
+- nachsehen, was sich im Code geändert hat und wie es um Pull Requests und CI steht, wenn du es freigibst
 - ganze Unterhaltungen lesen und dem Agenten weiterschreiben, wenn du beides freigibst
 
 Dein Rechner muss dafür eingeschaltet sein und DEVwerft muss laufen.
@@ -31,6 +33,20 @@ Dein Rechner muss dafür eingeschaltet sein und DEVwerft muss laufen.
 Arbeitet der Agent noch, wartet deine Nachricht, bis er fertig ist. So lange kannst du sie zurückziehen. Vom Handy aus arbeitet der Agent immer in der Stufe „Vorsichtig“, auch wenn die Sitzung am Rechner mehr darf. Kimi Code kennt diese Stufe nicht, seine Sitzungen setzt du nur am Rechner fort.
 
 Was du am Handy schreibst, steht auch am Rechner im Verlauf. Dort machst du einfach weiter. Das Handy speichert keine Unterhaltungen.
+
+## „Mein Produkt“ unterwegs
+
+1. Öffne auf dem Rechner **Handy** und schalte unter „Sicherheit & Verbindung“ den Punkt „„Mein Produkt“ am Handy zeigen“ ein. Zum Antworten brauchst du auch „Antworten und Wünsche vom Handy annehmen“ und die Fernsteuerung. Klicke auf „Speichern“.
+2. Tippe auf dem Handy unter „Projekte“ auf „Mein Produkt“. Wartet dort etwas auf dich, steht es ganz oben.
+
+Du siehst, wie weit dein Produkt ist, und die Bilder vom Ausprobieren im Browser. Tippe auf ein Bild, um es groß zu sehen. Du bestätigst, was entstehen soll, beantwortest die Fragen dazu, gibst einen Tipp, wenn etwas nicht klappt, und schickst Wünsche. Dateien anhängen, zurückgehen und veröffentlichen kannst du nur am Rechner.
+
+## Änderungen, Pull Requests und CI ansehen
+
+1. Öffne auf dem Rechner **Handy** und schalte unter „Sicherheit & Verbindung“ den Punkt „Änderungen, Pull Requests und CI am Handy zeigen“ ein. Klicke auf „Speichern“.
+2. Tippe auf dem Handy unter „Projekte“ auf „Änderungen“.
+
+Oben steht der Stand der CI, bei Rot mit dem Ende des Protokolls. Darunter folgen die offenen Pull Requests und die geänderten Dateien. Tippe auf eine Datei, um die Zeilen zu sehen. Ändern oder zusammenführen kannst du dort nichts. Dateien wie `.env` zeigt das Handy nur mit Namen, und was sonst nach Zugangsdaten aussieht, wird ausgeblendet. Verlass dich darauf aber nicht blind: Ungewöhnliche Schreibweisen kann DEVwerft übersehen.
 
 ## Bescheid bekommen, wenn etwas wartet
 
@@ -46,5 +62,5 @@ Auf dem Handy steht nur „Etwas wartet auf dich.“, nie ein Projekt oder Auftr
 ## Sicherheit
 
 - Die Verbindung ist verschlüsselt und geht wenn möglich direkt zu deinem Rechner. Klappt das nicht, leitet ein Vermittlungsserver des Projekts iroh die verschlüsselten Daten weiter. Mitlesen kann er nicht. Du kannst auch einen eigenen eintragen.
-- Fernsteuerung, Verlauf und Nachrichten sind aus, bis du sie einschaltest. Du kannst jeden Punkt jederzeit wieder ausschalten, das gilt sofort.
+- Fernsteuerung, Verlauf, Nachrichten, „Mein Produkt“ und Änderungen sind aus, bis du sie einschaltest. Du kannst jeden Punkt jederzeit wieder ausschalten, das gilt sofort.
 - Handy verloren? Klicke am Rechner auf „Entfernen“. Das Gerät ist sofort getrennt.

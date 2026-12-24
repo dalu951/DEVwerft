@@ -104,6 +104,7 @@ fn azure_pull_requests_mit_leerzeichen_im_namen() {
     let body = r#"{"value":[{"pullRequestId":12,"title":"Login","status":"active","isDraft":true,
         "createdBy":{"displayName":"Anna B","uniqueName":"anna@example.org"},
         "sourceRefName":"refs/heads/feat/login","targetRefName":"refs/heads/main",
+        "lastMergeSourceCommit":{"commitId":"abc2"},
         "repository":{"webUrl":"https://dev.azure.com/werft/Werft%20Projekt/_git/App%20Server"}}]}"#;
     let http = FakeHttp::with(vec![(200, body)]);
     let prs = client_for(&azure(), "t", &http)
@@ -116,6 +117,7 @@ fn azure_pull_requests_mit_leerzeichen_im_namen() {
     assert!(prs[0].draft);
     assert_eq!(prs[0].author, "Anna B");
     assert_eq!(prs[0].head, "feat/login");
+    assert_eq!(prs[0].sha.as_deref(), Some("abc2"));
     assert_eq!(prs[0].base, "main");
     assert_eq!(
         prs[0].html_url,

@@ -175,6 +175,8 @@ fn ablauf_aus_issue_setzt_branch_prompt_trailer_und_closes() {
         issue: Some(&issue),
         cancel: &cancel,
         limits: FlowLimits::default(),
+        journal: None,
+        from: None,
     }
     .run("", &mut |_| {});
 

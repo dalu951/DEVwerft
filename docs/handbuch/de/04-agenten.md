@@ -130,6 +130,23 @@ Unter „Ausgehend von“ wählst du den Branch, auf dem ein Agent aufbaut. Übe
 
 Installierte Pakete brauchen viel Platz. DEVwerft zeigt, wie viel die Kopien belegen, und löscht auf Klick Pakete und Bauergebnisse. Die Arbeit bleibt, und vor dem nächsten Auftrag läuft die Einrichtung noch einmal.
 
+## Wenn die Arbeit unterbrochen wird
+
+Unter der Arbeit steht dann, warum sie steht und wie es weitergeht. Das gilt für „Feature bauen“, freie Sitzungen und parallele Agenten.
+
+### Nutzungsgrenze erreicht
+
+Abos erlauben nur eine bestimmte Menge Arbeit in ein paar Stunden. Ist sie aufgebraucht, zeigt DEVwerft, ab wann dein Agent wieder Aufträge annimmt, sofern er es verrät. Du hast die Wahl:
+
+- **Von selbst fortsetzen:** DEVwerft macht zur genannten Zeit weiter, oder in einer Stunde, wenn der Agent keine nennt. Das geschieht einmal und nur, solange dein Budget reicht. DEVwerft muss dann laufen. Klappt es nicht, steht der Grund unter **Wartet auf dich**. „Doch nicht“ nimmt es zurück.
+- **Jetzt fortsetzen:** zum Beispiel, wenn du dein Kontingent erweitert hast.
+
+Kimi Code setzt DEVwerft nie von selbst fort, denn mit dem Abo von Kimi musst du dabei sein.
+
+### DEVwerft wurde beendet
+
+Öffne die Arbeit wieder und wähle „Jetzt fortsetzen“. Einen Ablauf findest du unter „Letzte Abläufe“. Fertige Schritte bleiben fertig, nur der angefangene beginnt neu. Hast du inzwischen Dateien geändert, prüft DEVwerft sie vorher noch einmal. Die Forschung vor einem Ablauf beginnt von vorn.
+
 ## Alles, was auf dich wartet
 
 Ganz oben in der Seitenleiste steht **Wartet auf dich**, mit einer Zahl, sobald es etwas gibt. Dort findest du aus allen Projekten:

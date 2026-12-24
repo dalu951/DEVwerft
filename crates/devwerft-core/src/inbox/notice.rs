@@ -89,6 +89,10 @@ fn sentence(reason: Reason) -> (&'static str, &'static str) {
             "Der Agent hat es nicht geschafft.",
             "The agent did not manage it.",
         ),
+        Reason::LimitReached => (
+            "Die Nutzungsgrenze ist erreicht. Du kannst später weitermachen lassen.",
+            "The usage limit is reached. You can let it continue later.",
+        ),
         Reason::ProductReady => (
             "Gebaut und getestet. Du kannst es dir jetzt ansehen.",
             "Built and tested. You can take a look now.",

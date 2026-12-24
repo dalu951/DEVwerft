@@ -29,6 +29,7 @@ const base: HarnessInfo = {
   setup_scope: "home",
   live_questions: true,
   steerable: true,
+  unattended: true,
 };
 
 describe("harness helpers", () => {

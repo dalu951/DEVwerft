@@ -98,6 +98,8 @@ pub struct PullRequest {
     pub head: String,
     pub base: String,
     pub html_url: String,
+    /// Neuester Commit, für den Stand der CI. Nennt nicht jede Antwort.
+    pub sha: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

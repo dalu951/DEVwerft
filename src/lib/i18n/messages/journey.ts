@@ -48,6 +48,7 @@ export default defineMessages({
     "journey.sub.readyOpen": "Gebaut und getestet. Beim Ausprobieren im Browser ist etwas offen geblieben, unten steht, was.",
     "journey.sub.paused": "Alles Fertige ist gesichert. Mach weiter, wann du willst.",
     "journey.sub.waiting.limit": "Das Kontingent deines Agenten ist gerade ausgeschöpft. Um {time} geht es von selbst weiter.",
+    "journey.sub.waiting.limitDay": "Das Kontingent deines Agenten ist gerade ausgeschöpft. Am {time} geht es von selbst weiter.",
     "journey.sub.waiting.network": "Der Dienst ist gerade nicht erreichbar. Um {time} versuche ich es wieder.",
 
     "journey.now.picture": "Ich denke über deine Idee nach",
@@ -216,6 +217,7 @@ export default defineMessages({
     "journey.sub.readyOpen": "Built and tested. Trying it out in the browser left something open, see below for what.",
     "journey.sub.paused": "Everything finished is saved. Continue whenever you like.",
     "journey.sub.waiting.limit": "Your agent's allowance is used up for now. It continues by itself at {time}.",
+    "journey.sub.waiting.limitDay": "Your agent's allowance is used up for now. It continues by itself on {time}.",
     "journey.sub.waiting.network": "The service can't be reached right now. I'll try again at {time}.",
 
     "journey.now.picture": "I'm thinking about your idea",

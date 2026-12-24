@@ -45,6 +45,15 @@ pub struct LinkSettings {
     /// Nachrichten in bestehende Sitzungen annehmen. Braucht beides darüber.
     #[serde(default)]
     pub follow_up: bool,
+    /// „Mein Produkt“ mit Bildern am Handy zeigen.
+    #[serde(default)]
+    pub product: bool,
+    /// Dort Fragen beantworten und Wünsche annehmen. Braucht auch die Fernsteuerung.
+    #[serde(default)]
+    pub decide: bool,
+    /// Geänderte Dateien, Pull Requests und CI am Handy zeigen.
+    #[serde(default)]
+    pub changes: bool,
     /// Optionales eigenes Relay (`https://…` oder lokal).
     #[serde(default)]
     pub relay_url: Option<String>,
@@ -56,6 +65,9 @@ impl LinkSettings {
             Ability::History => self.history,
             // Ohne Verlauf sähe man nicht, worauf man antwortet.
             Ability::FollowUp => self.remote_control && self.history && self.follow_up,
+            Ability::Product => self.product,
+            Ability::Changes => self.changes,
+            Ability::Decide => self.remote_control && self.product && self.decide,
         }
     }
 }
@@ -67,6 +79,8 @@ struct FeedEntry {
     job: FeedJob,
     /// Der Mensch hat selbst angehalten.
     stopped: bool,
+    /// Der Agent steht an einer Nutzungsgrenze.
+    limited: bool,
     /// Offene Freigaben und Fragen (Anfrage-ID → Ereignis und seit wann).
     open: BTreeMap<String, (SessionEvent, i64)>,
 }
@@ -160,6 +174,7 @@ impl SessionFeed {
             running: true,
             job,
             stopped: false,
+            limited: false,
             open: BTreeMap::new(),
         };
         // Geht eine Sitzung weiter, ist ihr letztes Ergebnis überholt.
@@ -198,6 +213,12 @@ impl SessionFeed {
         }
     }
 
+    fn limited(&self, id: u64) {
+        if let Some(entry) = self.lock().get_mut(&id) {
+            entry.limited = true;
+        }
+    }
+
     /// Offene Fragen und Freigaben für den Posteingang.
     pub fn waiting(&self) -> Vec<Item> {
         self.lock()
@@ -220,8 +241,14 @@ impl SessionFeed {
             };
             entry.running = false;
             entry.open.clear();
-            (!entry.stopped && !entry.job.part)
-                .then(|| entry.job(id).done(success, summary, super::history::now()))
+            let now = super::history::now();
+            (!entry.stopped && !entry.job.part).then(|| {
+                if entry.limited {
+                    entry.job(id).limited(summary, now)
+                } else {
+                    entry.job(id).done(success, summary, now)
+                }
+            })
         };
         if let Some(app) = self.app_handle() {
             match done {
@@ -252,6 +279,7 @@ impl SessionFeed {
                 }
                 self.poke();
             }
+            SessionEvent::Limit { .. } => self.limited(id),
             SessionEvent::Finished {
                 success, summary, ..
             } => self.finish(id, *success, summary),
@@ -269,11 +297,12 @@ impl SessionFeed {
 
     /// Meldungen des geführten Ablaufs (ADR-0012) als `{"kind":"flow", …}`.
     pub fn publish_flow(&self, id: u64, event: &FlowEvent) {
-        if let FlowEvent::Finished {
-            success, summary, ..
-        } = event
-        {
-            self.finish(id, *success, summary);
+        match event {
+            FlowEvent::Limit { .. } => self.limited(id),
+            FlowEvent::Finished {
+                success, summary, ..
+            } => self.finish(id, *success, summary),
+            _ => {}
         }
         if let Ok(event) = serde_json::to_value(event) {
             let _ = self
@@ -349,6 +378,11 @@ impl DesktopState for SessionFeed {
         let Ok(list) = reg.load() else {
             return Vec::new();
         };
+        let products = if self.settings().allows(Ability::Product) {
+            super::journey::accompanied(&app)
+        } else {
+            HashMap::new()
+        };
         let running_agents = app.state::<Arc<super::projects::Agents>>().list();
         list.projects
             .into_iter()
@@ -365,7 +399,10 @@ impl DesktopState for SessionFeed {
                     .iter()
                     .filter(|a| belongs_to(&entry.path, &a.workdir))
                     .count();
+                let product = products.get(&entry.path);
                 ProjectBrief {
+                    product: product.is_some(),
+                    product_waits: product.is_some_and(|waits| *waits),
                     id: entry.id,
                     name: entry.name,
                     branch,
@@ -775,21 +812,40 @@ mod tests {
     }
 
     #[test]
-    fn nachrichten_brauchen_auch_verlauf_und_fernsteuerung() {
+    fn schreiben_braucht_auch_lesen_und_fernsteuerung() {
         let all = LinkSettings {
             remote_control: true,
             history: true,
             follow_up: true,
+            product: true,
+            decide: true,
+            changes: true,
             relay_url: None,
         };
-        assert!(all.allows(Ability::FollowUp));
-        let without = |change: fn(&mut LinkSettings)| {
+        assert!(Ability::ALL.into_iter().all(|a| all.allows(a)));
+        let left = |change: fn(&mut LinkSettings)| {
             let mut settings = all.clone();
             change(&mut settings);
-            settings.allows(Ability::FollowUp)
+            Ability::ALL.map(|a| settings.allows(a))
         };
-        assert!(!without(|s| s.remote_control = false));
-        assert!(!without(|s| s.history = false));
-        assert!(!without(|s| s.follow_up = false));
+        // Verlauf, Nachrichten, Produkt, Entscheiden, Änderungen.
+        assert_eq!(
+            left(|s| s.remote_control = false),
+            [true, false, true, false, true]
+        );
+        assert_eq!(
+            left(|s| s.history = false),
+            [false, false, true, true, true]
+        );
+        assert_eq!(
+            left(|s| s.follow_up = false),
+            [true, false, true, true, true]
+        );
+        assert_eq!(
+            left(|s| s.product = false),
+            [true, true, false, false, true]
+        );
+        assert_eq!(left(|s| s.decide = false), [true, true, true, false, true]);
+        assert_eq!(left(|s| s.changes = false), [true, true, true, true, false]);
     }
 }

@@ -26,6 +26,8 @@ export interface HarnessInfo {
   live_questions: boolean;
   /** Nimmt mitten in der Arbeit Nachrichten an (ADR-0070). */
   steerable: boolean;
+  /** Darf ohne Aufsicht weiterarbeiten (ADR-0079). */
+  unattended: boolean;
 }
 
 /** Freiheitsstufen in der Oberfläche, von eng nach weit. */
@@ -135,6 +137,8 @@ export type SessionEvent =
   | { kind: "tool"; name: string; detail: string }
   | { kind: "tool-failed" }
   | { kind: "notice"; message: string }
+  /** Der Anbieter nimmt gerade nichts an. Kommt direkt vor dem Ende (ADR-0079). */
+  | { kind: "limit"; until: number | null }
   | {
       kind: "finished";
       success: boolean;
