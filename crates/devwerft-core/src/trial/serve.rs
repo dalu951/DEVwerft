@@ -171,8 +171,10 @@ fn part(range: &str, size: usize) -> Option<(usize, usize)> {
 
 /// Die Datei zu einer Adresse, nie außerhalb von `root` und nie Verborgenes.
 pub(crate) fn find(root: &Path, target: &str) -> Option<PathBuf> {
+    // Der Ordner kann über einen Link erreicht werden, unter macOS etwa jeder temporäre.
+    let root = root.canonicalize().ok()?;
     let path = decode(target.split(['?', '#']).next()?)?;
-    let mut file = root.to_path_buf();
+    let mut file = root.clone();
     for part in path.split('/').filter(|p| !p.is_empty()) {
         if part.contains(['\\', ':', '\0']) || part.starts_with('.') && part != ".well-known" {
             return None;
@@ -183,7 +185,7 @@ pub(crate) fn find(root: &Path, target: &str) -> Option<PathBuf> {
         file.push("index.html");
     }
     let real = file.canonicalize().ok()?;
-    (real.starts_with(root) && real.is_file()).then_some(real)
+    (real.starts_with(&root) && real.is_file()).then_some(real)
 }
 
 fn decode(text: &str) -> Option<String> {
@@ -298,6 +300,10 @@ mod tests {
             std::os::unix::fs::symlink(dir.path().join("fremd.txt"), root.join("link.txt"))
                 .unwrap();
             assert!(ask(&server, "GET /link.txt").starts_with("HTTP/1.1 404"));
+            let linked = dir.path().join("verlinkt");
+            std::os::unix::fs::symlink(&root, &linked).unwrap();
+            assert!(find(&linked, "/").is_some());
+            assert!(find(&linked, "/link.txt").is_none());
         }
     }
 }

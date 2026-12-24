@@ -215,7 +215,7 @@ fn own_icon(root: &Path, links: &[Link]) -> Option<(String, u32)> {
         .filter_map(|l| {
             let path = l.href.split(['?', '#']).next()?;
             let path = path.trim_start_matches("./").trim_start_matches('/');
-            let file = crate::trial::serve::find(&root.canonicalize().ok()?, path)?;
+            let file = crate::trial::serve::find(root, path)?;
             let reader = png::Decoder::new(std::io::BufReader::new(fs::File::open(file).ok()?))
                 .read_info()
                 .ok()?;

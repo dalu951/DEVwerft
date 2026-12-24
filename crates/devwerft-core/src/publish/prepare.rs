@@ -111,7 +111,7 @@ impl Site {
     /// Die Datei zu einer Adresse der Seite, nur wenn sie zum vorbereiteten Stand gehört.
     pub(crate) fn file(&self, address: &str) -> Option<PathBuf> {
         let file = serve::find(&self.root, address)?;
-        let path = file.strip_prefix(&self.root).ok()?;
+        let path = file.strip_prefix(self.root.canonicalize().ok()?).ok()?;
         self.files
             .iter()
             .any(|f| Path::new(&f.path) == path)
