@@ -67,6 +67,15 @@ function installation(place, from, to) {
   };
 }
 
+/**
+ * Auf neuen Systemen (ab Ubuntu 26.04) erreicht das AppImage bis 0.1.1 keinen Agenten, und das
+ * Produkt wartet seitdem auf den Nutzer. Hier drückt er „Weitermachen“. Dann muss es weitergehen.
+ */
+async function resume(app, project) {
+  const { journey } = await invoke(app, "journey_get", { project });
+  if (journey.status.state === "needs-you" && journey.status.need === "agent") await invoke(app, "journey_resume", { project });
+}
+
 test("Die veröffentlichte Fassung aktualisiert sich selbst", { timeout: 900_000 }, async () => {
   assert.ok(existsSync(join(packages, "latest.json")), "DEVWERFT_PAKETE muss auf einen Ordner mit Paketen und latest.json zeigen");
   const { version } = JSON.parse(readFileSync(join(packages, "latest.json"), "utf8"));
@@ -102,6 +111,7 @@ test("Die veröffentlichte Fassung aktualisiert sich selbst", { timeout: 900_000
     await app.open({ ...place, env });
     if (windows) await app.settle();
     assert.deepEqual(await invoke(app, "updates_check"), { configured: true, current: version, available: null });
+    if (!windows) await resume(app, place.path("Zähler halb"));
     await (windows ? settings : everything)(app, place);
   } catch (err) {
     await app?.keepEvidence("Echtes Update");

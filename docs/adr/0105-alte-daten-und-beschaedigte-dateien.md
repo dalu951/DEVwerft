@@ -38,6 +38,7 @@
     0.1.1 sich nicht mehr ändern lässt, macht `scripts/appimage-start.sh` das neue Paket dagegen fest. Aus
     demselben Grund bekommen Programme des Nutzers (Agenten, Terminal, Git) über `process::command` jetzt
     dessen Umgebung: Sonst startete dort kein Agent aus npm und auf keinem System ein Python.
+    Ein Produkt, das 0.1.1 dort deshalb angehalten hat, wartet nach dem Update noch auf „Weitermachen“.
 - **Grenzen:**
   - macOS: Ohne Treiber für die Webansicht klickt dort niemand auf „Installieren“.
     `scripts/macos-update-check.sh` tauscht die App aus wie der Updater und startet sie mit den alten Daten.
