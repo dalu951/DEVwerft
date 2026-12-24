@@ -46,9 +46,7 @@ pub(super) fn profile(policy: &Policy, harness: Option<HarnessKind>, filtered: b
         "(deny mach-lookup (global-name \"com.apple.coreservices.launchservicesd\"))".into(),
         // SSH-Agent, Docker und andere Dienste.
         "(deny network-outbound (remote unix-socket))".into(),
-        "(allow network-outbound (literal \"/private/var/run/mDNSResponder\") \
-         (subpath \"/private/var/folders\"))"
-            .into(),
+        "(allow network-outbound (subpath \"/private/var/folders\"))".into(),
     ];
     for (path, access) in &policy.grants {
         rules.push(format!("(allow file-read* {})", matcher(path)));
@@ -77,6 +75,10 @@ pub(super) fn profile(policy: &Policy, harness: Option<HarnessKind>, filtered: b
         rules.push("(deny network-outbound)".into());
         rules.push("(allow network-outbound (remote ip \"localhost:*\"))".into());
         rules.push("(deny mach-lookup (global-name \"com.apple.dnssd.service\"))".into());
+    } else {
+        // Nicht oben für alle: Eine Regel mit Pfad gilt auch dann noch, wenn
+        // danach eine ohne Pfad alles verbietet.
+        rules.push("(allow network-outbound (literal \"/private/var/run/mDNSResponder\"))".into());
     }
     if harness == Some(HarnessKind::Claude) {
         // Claude Code legt seine Anmeldung im Schlüsselbund ab. Einträge
@@ -116,7 +118,9 @@ mod tests {
         };
         let text = profile(&policy, None, false);
         assert!(!text.contains("(deny network-outbound)"));
-        assert!(profile(&policy, None, true).contains("(deny network-outbound)"));
+        let filtered = profile(&policy, None, true);
+        assert!(filtered.contains("(deny network-outbound)"));
+        assert!(text.contains("mDNSResponder") && !filtered.contains("mDNSResponder"));
         let at = |needle: &str| {
             text.find(needle)
                 .unwrap_or_else(|| panic!("{needle}: {text}"))

@@ -105,17 +105,19 @@ pub(in crate::sandbox) fn works() -> bool {
             c.current_dir(&system).env("DEVWERFT_VARIANTE", v);
             Ok(c)
         };
-        for v in ["ohne", "weit", "standard", "eng"] {
+        for v in [
+            "ohne", "20123", "20127", "2012b", "20133", "20163", "20323", "2037f", "f037b", "f037f",
+        ] {
             let t = std::time::Instant::now();
             let done = crate::sandbox::finish(
                 command(v)?,
                 None,
-                std::time::Duration::from_secs(15),
+                std::time::Duration::from_secs(if v == "ohne" { 90 } else { 8 }),
                 &Default::default(),
             );
             eprintln!("VARIANTE {v} {:?}: {done:?}", t.elapsed());
         }
-        let out = command("ohne")?
+        let out = command("f037f")?
             .stdin(std::process::Stdio::null())
             .output()?;
         if out.status.code() != Some(7) {
@@ -131,23 +133,23 @@ pub(in crate::sandbox) fn works() -> bool {
 
 /// Die Ausgabe geht an die App, die sie dem Nutzer als Fehler des Agenten zeigt.
 #[allow(clippy::print_stderr)]
-fn report(step: &str, result: io::Result<i32>) -> i32 {
+fn report(step: u8, result: io::Result<i32>) -> i32 {
     result.unwrap_or_else(|err| {
-        eprintln!("DEVwerft konnte den Agenten nicht abgeschottet starten ({step}): {err}");
+        eprintln!("DEVwerft konnte den Agenten nicht abgeschottet starten (Schritt {step}): {err}");
         FAILED
     })
 }
 
 pub(super) fn outer(call: Vec<OsString>) -> i32 {
-    report("Konto", start_as_account(&call))
+    report(1, start_as_account(&call))
 }
 
 pub(super) fn middle() -> i32 {
-    report("Rechte", start_restricted())
+    report(2, start_restricted())
 }
 
 pub(super) fn inner() -> i32 {
-    report("Programm", start_program())
+    report(3, start_program())
 }
 
 fn start_as_account(call: &[OsString]) -> io::Result<i32> {
@@ -167,7 +169,6 @@ fn start_as_account(call: &[OsString]) -> io::Result<i32> {
     let mut start = startup()?;
     // Lebt, bis der Lauf endet: Ohne Griff verschwände der Arbeitsplatz.
     let variant = std::env::var("DEVWERFT_VARIANTE").unwrap_or_default();
-    eprintln!("Variante {variant}");
     // SAFETY: Probe.
     unsafe {
         windows_sys::Win32::System::Diagnostics::Debug::SetErrorMode(0x8003);
@@ -184,7 +185,6 @@ fn start_as_account(call: &[OsString]) -> io::Result<i32> {
     if variant != "ohne" {
         start.lpDesktop = place.as_mut_ptr();
     }
-    eprintln!("Platz {}", String::from_utf16_lossy(&place));
     let mut started = PROCESS_INFORMATION::default();
     // SAFETY: Alle Texte und Strukturen leben bis nach dem Aufruf, der
     // Umgebungsblock endet mit zwei Nullen.
@@ -204,7 +204,6 @@ fn start_as_account(call: &[OsString]) -> io::Result<i32> {
         ))?;
     }
     let child = Child::own(&started);
-    eprintln!("Mitte gestartet");
     // SAFETY: Beide Griffe sind offen. Endet dieser Prozess, schließt Windows den
     // Job und beendet damit alles, was unter dem Agentenkonto läuft.
     unsafe {
@@ -221,7 +220,6 @@ fn start_as_account(call: &[OsString]) -> io::Result<i32> {
 }
 
 fn start_restricted() -> io::Result<i32> {
-    eprintln!("Mitte läuft");
     // Gleiches Konto, also könnten andere Agenten diesen Prozess übernehmen, und
     // er hat noch alle Rechte. Deshalb zuerst die Tür schließen.
     let closed = Descriptor::parse("D:P(A;;GA;;;SY)(A;;RC;;;OW)")?;
@@ -316,12 +314,10 @@ fn start_restricted() -> io::Result<i32> {
             &mut started,
         ))?;
     }
-    eprintln!("innen gestartet");
     Child::own(&started).wait()
 }
 
 fn start_program() -> io::Result<i32> {
-    eprintln!("innen läuft");
     let mut call = unpack().into_iter();
     let program = call
         .next()
