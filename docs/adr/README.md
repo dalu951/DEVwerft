@@ -120,3 +120,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0102 | [Übrig gebliebene Konfliktzeichen halten das Übernehmen an](0102-konfliktzeichen-vor-dem-uebernehmen.md) |
 | 0103 | [Pausen und wartende Produkte stehen sofort am Handy](0103-pausen-und-wartendes-sofort-am-handy.md) |
 | 0104 | [DEVwerft installiert Git, Node.js und den Agenten selbst](0104-vom-leeren-rechner-zum-agenten.md) |
+| 0106 | [Kernwege und fertige Pakete unter Windows und macOS prüfen](0106-kernwege-und-pakete-unter-windows.md) |

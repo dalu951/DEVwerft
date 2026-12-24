@@ -157,11 +157,14 @@ Ob die neuesten Agenten noch zur App passen, prüft `scripts/agent-watch.mjs` mi
 und einem nachgebauten Modell, täglich in der CI. Nach Änderungen an `harness` lokal ausführen:
 `node scripts/agent-watch.mjs --checked` ([ADR-0059](adr/0059-vertraeglichkeitswaechter.md)).
 
-Ob die Wege durch die fertige App noch funktionieren, prüft `npm run e2e` unter Linux: echte App,
-nachgebauter Agent, nur Tastatur ([ADR-0085](adr/0085-kernwege-ende-zu-ende.md)). Es braucht Xvfb und
-`webkitgtk-webdriver` (bis Ubuntu 24.04 `webkit2gtk-driver`) und vorher `npm run build` und
+Ob die Wege durch die fertige App noch funktionieren, prüft `npm run e2e` unter Linux und Windows: echte App,
+nachgebauter Agent, nur Tastatur ([ADR-0085](adr/0085-kernwege-ende-zu-ende.md)). Unter Linux braucht es Xvfb und
+`webkitgtk-webdriver` (bis Ubuntu 24.04 `webkit2gtk-driver`), unter Windows den Treiber aus
+`scripts/edge-driver.ps1` in `DEVWERFT_EDGE_DRIVER`, dazu vorher `npm run build` und
 `cargo build -p devwerft --features tauri/custom-protocol`. Bilder vom Fehler liegen in `target/e2e`.
 `e2e/leerer-rechner.test.mjs` beginnt ohne Git, Node.js und Agent ([ADR-0104](adr/0104-vom-leeren-rechner-zum-agenten.md)).
+Fertige Pakete prüfen `npm run e2e:installation` (Windows) und `scripts/dmg-check.sh` (macOS,
+[ADR-0106](adr/0106-kernwege-und-pakete-unter-windows.md)).
 
 „Mein Produkt“ ohne Oberfläche mit einem echten Agenten durchspielen: Beispiel
 `crates/devwerft-core/examples/probelauf.rs`, mit Mitschrift und Kostengrenze.

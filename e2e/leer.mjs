@@ -3,11 +3,12 @@
 // Unter Linux gilt das auch für Git, unter Windows kommt es wirklich vom Hersteller.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { clear, environment } from "./app.mjs";
 
 const windows = process.platform === "win32";
 const attrappen = join(dirname(fileURLToPath(import.meta.url)), "attrappen");
@@ -59,17 +60,10 @@ function packTool(dir, name, version, program) {
   mkdirSync(join(folder, "package"), { recursive: true });
   const manifest = { name, version, type: "module", bin: { [program]: "start.mjs" } };
   writeFileSync(join(folder, "package", "package.json"), JSON.stringify(manifest));
-  const code = existsSync(join(attrappen, `${program}.mjs`))
-    ? readFileSync(join(attrappen, `${program}.mjs`), "utf8")
-    : `console.log(${JSON.stringify(DOCTOR)});\n`;
+  const code = readFileSync(join(attrappen, `${program}.mjs`), "utf8");
   writeFileSync(join(folder, "package", "start.mjs"), `#!/usr/bin/env node\n${code}`);
   return { name, version, manifest, content: pack(folder, "package", "paket.tar.gz") };
 }
-
-const DOCTOR = JSON.stringify({
-  packageVersion: "2.2.0",
-  results: [{ adapter: { id: "claude-home", target: "claude" }, status: "ok", issues: [] }],
-});
 
 /** Gibt Archive und Pakete heraus. */
 async function shop(files, tools) {
@@ -107,19 +101,6 @@ function searchPath(home) {
   return bin;
 }
 
-function environment(home) {
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !/^(XDG_|GIT_|NODE_|npm_|ANTHROPIC_|CLAUDE|OPENAI_|DBUS_|path$)/i.test(name)),
-  );
-  Object.assign(env, { HOME: home, PATH: searchPath(home), ATTRAPPE_ABGEMELDET: "1", NO_UPDATE_NOTIFIER: "1" });
-  if (!windows) return { ...env, LANG: "C.UTF-8", DBUS_SESSION_BUS_ADDRESS: "disabled:", NO_AT_BRIDGE: "1" };
-  const [roaming, local, programs] = [["AppData", "Roaming"], ["AppData", "Local"], ["Programme"]].map((parts) => join(home, ...parts));
-  for (const dir of [roaming, local, programs]) mkdirSync(dir, { recursive: true });
-  // Der Treiber für die Webansicht liegt sonst im Suchpfad.
-  const driver = process.env.DEVWERFT_EDGE_DRIVER ?? find("msedgedriver");
-  return { ...env, USERPROFILE: home, APPDATA: roaming, LOCALAPPDATA: local, ProgramFiles: programs, DEVWERFT_EDGE_DRIVER: driver };
-}
-
 /** `online: false`: Kein Server antwortet. */
 export async function emptyMachine({ online = true } = {}) {
   const home = realpathSync.native(mkdtempSync(join(tmpdir(), "devwerft-leer-")));
@@ -143,10 +124,16 @@ export async function emptyMachine({ online = true } = {}) {
   writeFileSync(list, JSON.stringify(bundles));
   return {
     home,
-    env: { ...environment(home), DEVWERFT_TOOLBOX_REHEARSAL: list, npm_config_registry: `${from}/` },
+    env: {
+      ...environment(home, searchPath(home)),
+      ATTRAPPE_ABGEMELDET: "1",
+      NO_UPDATE_NOTIFIER: "1",
+      DEVWERFT_TOOLBOX_REHEARSAL: list,
+      npm_config_registry: `${from}/`,
+    },
     remove: () => {
       close();
-      rmSync(home, { recursive: true, force: true, maxRetries: 20 });
+      clear(home);
     },
   };
 }

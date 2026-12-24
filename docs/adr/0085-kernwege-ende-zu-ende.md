@@ -32,7 +32,7 @@
     Verbindung nicht, an der Wege brechen, und in einem anderen Browser als dem der App.
   - *Warten mit festen Pausen:* macht Durchläufe langsam und wacklig. Gewartet wird nur auf Sichtbares.
 - **Grenzen:**
-  - Nur Linux. Für WKWebView unter macOS gibt es keinen Treiber, Windows ist noch nicht eingebaut.
+  - Für WKWebView unter macOS gibt es keinen Treiber. Windows kam mit ADR-0106 dazu.
   - Die Attrappe antwortet immer brauchbar. Ob echte Modelle das tun, zeigen Probeläufe und ADR-0059.
   - Die Bereiche werden mit einem kleinen Projekt gemessen. Ansichten, die erst mit Pull Requests,
     Konflikten oder viel Verlauf entstehen, sind nicht dabei, die Handy-Oberfläche auch nicht.

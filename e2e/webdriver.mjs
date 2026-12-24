@@ -1,8 +1,10 @@
-// Kleiner WebDriver-Client für die Webansicht von Tauri unter Linux. Die Schnittstelle
-// ist ein W3C-Standard aus wenigen HTTP-Aufrufen; `tauri-driver` reicht sie unter Linux
-// nur an denselben WebKitWebDriver weiter und müsste in der CI erst gebaut werden.
-import { spawn } from "node:child_process";
+// Kleiner WebDriver-Client für die Webansicht von Tauri. Die Schnittstelle ist ein
+// W3C-Standard aus wenigen HTTP-Aufrufen; `tauri-driver` reicht sie nur an dieselben
+// Treiber weiter (WebKitWebDriver, msedgedriver) und müsste in der CI erst gebaut werden.
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { createServer } from "node:net";
+import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 
 /** Tasten, die der Standard als eigene Zeichen führt. */
@@ -44,9 +46,8 @@ function openScreen() {
   });
 }
 
-/** Startet Bildschirm, Treiber und App. Jede App hat ihre eigenen und stört keine andere. */
-export async function launch(binary, env) {
-  const port = await freePort();
+/** Linux: WebKitGTK auf einem eigenen Bildschirm. */
+async function webkit(binary, env, port) {
   const screen = await openScreen();
   const driver = spawn("WebKitWebDriver", [`--port=${port}`, "--host=127.0.0.1"], {
     env: { ...env, TAURI_AUTOMATION: "true", TAURI_WEBVIEW_AUTOMATION: "true", DISPLAY: screen.display, GDK_BACKEND: "x11" },
@@ -54,21 +55,56 @@ export async function launch(binary, env) {
     // Eigene Gruppe: Die App läuft auf Wunsch im Hintergrund weiter, wenn ihr Fenster schließt.
     detached: true,
   });
-  const quit = () => {
-    try {
-      process.kill(-driver.pid, "SIGKILL");
-    } catch {
-      // Schon beendet.
-    }
-    screen.close();
+  return {
+    driver,
+    wanted: { "webkitgtk:browserOptions": { binary, args: [] } },
+    quit: () => {
+      try {
+        process.kill(-driver.pid, "SIGKILL");
+      } catch {
+        // Schon beendet.
+      }
+      screen.close();
+    },
   };
+}
+
+/** Windows: WebView2. Der Treiber muss zur installierten Fassung passen (scripts/edge-driver.ps1). */
+function webview2(binary, env, port) {
+  // Fester Ordner, sonst vergäße die Webansicht beim Neustart ihre Einstellungen.
+  const userDataFolder = join(env.LOCALAPPDATA, "webansicht");
+  const driver = spawn(process.env.DEVWERFT_EDGE_DRIVER ?? "msedgedriver", [`--port=${port}`], {
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  return {
+    driver,
+    wanted: {
+      browserName: "webview2",
+      "ms:edgeOptions": { binary, args: [], webviewOptions: { userDataFolder } },
+    },
+    quit: async () => {
+      // Samt App und allem, was sie gestartet hat.
+      spawnSync("taskkill", ["/PID", String(driver.pid), "/T", "/F"], { stdio: "ignore" });
+      // Erst wenn die Webansicht ihre Sperre hergibt, kann eine neue App denselben Ordner öffnen.
+      for (let i = 0; i < 100 && existsSync(join(userDataFolder, "EBWebView", "lockfile")); i++) await pause(100);
+    },
+  };
+}
+
+/** Startet Treiber und App. Jede App hat ihre eigenen und stört keine andere. */
+export async function launch(binary, env) {
+  const windows = process.platform === "win32";
+  const port = await freePort();
+  const { driver, wanted, quit } = await (windows ? webview2 : webkit)(binary, env, port);
   let output = "";
   let gone = null;
   const collect = (chunk) => (output = (output + chunk).slice(-20_000));
   driver.stdout.on("data", collect);
   driver.stderr.on("data", collect);
   driver.once("error", (err) => (gone = err));
-  driver.once("exit", (code) => (gone ??= new Error(`WebKitWebDriver endete mit ${code}`)));
+  driver.once("exit", (code) => (gone ??= new Error(`Der Treiber endete mit ${code}`)));
 
   const call = async (method, path, body) => {
     if (gone) throw new Error(`${gone.message}\n${output}`);
@@ -76,6 +112,8 @@ export async function launch(binary, env) {
       method,
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(60_000),
+    }).catch((err) => {
+      throw new Error(`WebDriver ${path}: ${err.message}\n${output}`, { cause: err });
     });
     const { value } = await answer.json();
     if (!answer.ok) throw new Error(`WebDriver ${path}: ${value?.error} ${value?.message ?? ""}\n${output}`);
@@ -92,10 +130,14 @@ export async function launch(binary, env) {
       await pause(50);
     }
     const { sessionId } = await call("POST", "/session", {
-      capabilities: { alwaysMatch: { "webkitgtk:browserOptions": { binary, args: [] } } },
+      capabilities: { alwaysMatch: wanted },
     });
     const at = `/session/${sessionId}`;
     await call("POST", `${at}/timeouts`, { script: 45_000 });
+    if (windows) {
+      // Die Seite verhält sich, als hätte ihr Fenster den Fokus, auch wenn ein anderes vorn liegt.
+      await call("POST", `${at}/ms/cdp/execute`, { cmd: "Emulation.setFocusEmulationEnabled", params: { enabled: true } });
+    }
     return {
       run: (script, ...args) => call("POST", `${at}/execute/sync`, { script, args }),
       runAsync: (script, ...args) => call("POST", `${at}/execute/async`, { script, args }),
@@ -129,12 +171,13 @@ export async function launch(binary, env) {
         }),
       output: () => output,
       async close() {
-        await call("DELETE", at).catch(() => {});
-        quit();
+        // Unter Windows beendete der Treiber nur die App, ihre Webansicht bliebe verwaist zurück.
+        if (!windows) await call("DELETE", at).catch(() => {});
+        await quit();
       },
     };
   } catch (err) {
-    quit();
+    await quit();
     throw err;
   }
 }

@@ -44,6 +44,9 @@ Wird eine Lücke gemeldet, gilt der [Ablaufplan für Schwachstellen](schwachstel
 3. Bei Änderungen an Workflow oder Paketen: Probelauf mit `dry_run`, Pakete einmal starten.
 4. Nach dem Tag Neues nur noch in den nächsten Abschnitt schreiben, auch bei älteren Branches.
 
+Die Pakete für Windows und macOS probiert der Lauf selbst aus: installieren, öffnen, entfernen
+(ADR-0106). Scheitert das, entsteht kein Release.
+
 Fehlen Secrets, wird trotzdem gebaut, nur unsigniert bzw. ohne Updater. Die Zusammenfassung des
 Laufs zeigt je Plattform, was signiert wurde. Findet GitHub keinen macOS-Rechner, genügt es, die
 fehlgeschlagenen Jobs neu zu starten: Der Entwurf bleibt bis dahin unsichtbar.

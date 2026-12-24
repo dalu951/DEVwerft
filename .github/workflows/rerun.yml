@@ -1,0 +1,31 @@
+name: Fehlende Rechner
+
+# Startet einen Lauf einmal neu, wenn GitHub 15 Minuten lang keinen Rechner frei hatte
+# (ADR-0106). Läuft immer mit dem Stand von main, nie mit Code aus einem Pull Request.
+
+on:
+  workflow_run:
+    workflows: [CI, Mobile]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  rerun:
+    if: ${{ github.event.workflow_run.run_attempt == 1 && contains(fromJSON('["failure", "cancelled"]'), github.event.workflow_run.conclusion) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Nachsehen und neu starten
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: node scripts/rerun-missing.mjs "$RUN"
