@@ -42,6 +42,7 @@ pub mod storage;
 pub mod stranger;
 pub mod talks;
 pub mod terminal;
+pub mod toolbox;
 pub mod trial;
 pub mod trust;
 pub mod upgrade;

@@ -61,13 +61,7 @@ impl GitPrSource {
         let output = git_command(&self.root, auth)
             .args(args)
             .output()
-            .map_err(|e| {
-                if e.kind() == std::io::ErrorKind::NotFound {
-                    "git ist nicht installiert".to_string()
-                } else {
-                    e.to_string()
-                }
-            })?;
+            .map_err(|e| crate::toolbox::ToolboxError::not_started("git", &e))?;
         if output.status.success() {
             Ok(String::from_utf8_lossy(&output.stdout).into_owned())
         } else {

@@ -11,8 +11,8 @@ use commands::{
     design, diagnostics, ecc, evals, files, flow, forge, git, git_sync, history, hunks, hunt,
     ideas, inbox, journey, learn, link, local_models, logins, mcp, models, packages, parallel,
     preview, project, projects, proof, publish, queue, research, resume, review, roadmap, sandbox,
-    security_watch, sessions, setup, skills, speech, talks, terminal, trust, updates, upgrade,
-    uptime,
+    security_watch, sessions, setup, skills, speech, talks, terminal, toolbox, trust, updates,
+    upgrade, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -41,6 +41,7 @@ pub fn run() {
         ))
         .manage(updates::Updates::default())
         .manage(terminal::Terminals::default())
+        .manage(toolbox::Tools::default())
         .manage(automation::Automations::default())
         .manage(parallel::Setups::default())
         .manage(devwerft_core::git::Graphs::default())
@@ -359,6 +360,15 @@ pub fn run() {
             models::models_check_images,
             models::models_check_running,
             models::models_check_stop,
+            toolbox::toolbox_overview,
+            toolbox::toolbox_install,
+            toolbox::toolbox_status,
+            toolbox::toolbox_stop,
+            toolbox::toolbox_login,
+            toolbox::toolbox_login_status,
+            toolbox::toolbox_login_code,
+            toolbox::toolbox_login_stop,
+            toolbox::toolbox_open,
             local_models::local_models_overview,
             local_models::local_models_setup,
             local_models::local_models_status,

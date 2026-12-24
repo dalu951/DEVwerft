@@ -196,7 +196,7 @@ pub(super) fn git(root: &Path, args: &[&str]) -> Result<String, Trouble> {
     let out = git_command(root, None)
         .args(args)
         .output()
-        .map_err(|e| failed(format!("git: {e}")))?;
+        .map_err(|e| failed(crate::toolbox::ToolboxError::not_started("git", &e)))?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
     } else {
