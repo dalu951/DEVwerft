@@ -34,3 +34,6 @@
   - Ob Apple Regel 4.2.7 (Fernsteuer-Apps nur im lokalen Netz) anwendet, ist offen. Die Begründung und zwei Auswege liegen bereit.
   - Das Meldeformular braucht ein GitHub-Konto. Ohne eigenen Server gibt es keinen besseren Weg.
   - Kamera und Mitteilungen sind auf echten Geräten ungeprüft, der iOS-Weg bis TestFlight ebenso.
+  - iroh zieht unter iOS die Bibliotheken `netdev` und `system-configuration` mit. Sie nutzen Funktionen aus
+    `SystemConfiguration`, die Apple nur für macOS dokumentiert. Beanstandet Apple das beim Hochladen (ITMS-90338), muss
+    iroh aktualisiert oder angepasst werden. `scripts/ios-prepare.sh` bindet die nötigen Systembibliotheken ein.
