@@ -110,8 +110,7 @@ export class App {
       throw new Error(`${binary} fehlt. Zuerst: npm run build && cargo build -p devwerft --features tauri/custom-protocol`);
     }
     const app = new App();
-    app.page = await launch(binary, place.env);
-    await app.until("die Oberfläche", () => app.page.run(`return !!document.querySelector("nav")`));
+    await app.open(place);
     if (!fresh) {
       await app.page.run(`localStorage.setItem("devwerft.locale", "de");
         localStorage.setItem("devwerft.onboarding", "done");
@@ -120,6 +119,17 @@ export class App {
       await app.until("die Seitenleiste", () => app.page.run(`return !window.vorher && !!document.querySelector("nav .palette-btn")`));
     }
     return app;
+  }
+
+  async open(place) {
+    this.page = await launch(binary, place.env);
+    await this.until("die Oberfläche", () => this.page.run(`return !!document.querySelector("nav")`));
+  }
+
+  /** Beendet die App hart und öffnet sie auf demselben Rechner neu. */
+  async restart(place) {
+    await this.close();
+    await this.open(place);
   }
 
   async until(what, check, limit = PATIENCE) {

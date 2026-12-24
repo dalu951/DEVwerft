@@ -92,6 +92,19 @@ impl Job<'_> {
         }
     }
 
+    /// Die App endete vorher. Beantworten lässt sich eine offene Frage nicht mehr,
+    /// der Mensch kann aber weitermachen lassen (ADR-0099).
+    pub fn cut_off(&self, asked: Option<&SessionEvent>, at: i64) -> Item {
+        let (reason, detail) = match asked {
+            None => (Reason::CutOff, String::new()),
+            Some(event) => (Reason::Unanswered, wording(event)),
+        };
+        Item {
+            detail: shorten(detail.trim(), DETAIL),
+            ..self.item(self.done_id(), Kind::Done, reason, at)
+        }
+    }
+
     pub fn done(&self, success: bool, summary: &str, at: i64) -> Item {
         let reason = if success {
             Reason::Finished
@@ -102,6 +115,19 @@ impl Job<'_> {
             detail: shorten(summary.trim(), DETAIL),
             ..self.item(self.done_id(), Kind::Done, reason, at)
         }
+    }
+}
+
+/// Worum es in einer Frage oder Freigabe ging.
+fn wording(event: &SessionEvent) -> String {
+    match event {
+        SessionEvent::Question { questions, .. } => {
+            let texts: Vec<&str> = questions.iter().map(|q| q.question.as_str()).collect();
+            texts.join(" ")
+        }
+        SessionEvent::Approval { tool, detail, .. } if detail.trim().is_empty() => tool.clone(),
+        SessionEvent::Approval { detail, .. } => detail.clone(),
+        _ => String::new(),
     }
 }
 

@@ -123,7 +123,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `forge` | Git-Dienste hinter dem Trait `Forge`: GitHub, Gitea/Forgejo, GitLab, Bitbucket, Azure DevOps; `paging` lädt ganze Listen, `polite` hält Wartezeiten ein (ADR-0060) |
 | `git` | Lokales Git hinter `Repo`: Status, Diff, Commit mit Hooks, Signatur und LFS (ADR-0045), Stash, Abgleich, Konflikte, Worktrees, `afar` für die Ansicht am Handy (ADR-0078); `graph` = Verlauf mit Zweigen, `origin` = Herkunft je Zeile und Dateiverlauf, `replay` = alte Stände in einem eigenen Ordner (ADR-0080), `tracked` = versionierte Dateien für alle Suchen, auch in ignorierten Ordnern (ADR-0096) |
 | `harness` | Agenten starten und ihre Ausgabe in einheitliche `SessionEvent` übersetzen; `opencode.rs` gleicht Version 1 und 2 an (ADR-0048), `versions.rs` ordnet die installierte Version ein (ADR-0059), `shim.rs` findet Programme aus npm unter Windows (ADR-0061), `unchecked.rs` ersetzt die Prüfung von Claude Code bei eigenen Modellen (ADR-0067), `dialog.rs` ist der Vertrag für Agenten, die nachfragen: `acp.rs` für Kimi Code, OpenCode, Qwen Code, Gemini CLI und Antigravity CLI, `codex.rs` für den App Server von Codex, `form.rs` übersetzt ihre Fragen, `harmless.rs` erkennt Befehle, die nur lesen (ADR-0082, ADR-0086), `kimi.rs` sperrt Kimi Werkzeuge, `antigravity.rs` startet Antigravity CLI mit Regeln je Freiheitsstufe, `retired.rs` nennt privaten Gemini-Konten den Ausweg (ADR-0093), `limit.rs` erkennt Nutzungsgrenzen und ihr Ende (ADR-0079) |
-| `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets; `meter` bremst jeden Agentenstart (ADR-0049), `queue` hält Nachrichten an arbeitende Agenten (ADR-0070), `excerpt` schneidet Stücke fürs Handy (ADR-0078). `archive` sucht und räumt auf, `adopt` übernimmt aus dem Terminal, `handoff` übergibt an andere Agenten (ADR-0066); `reset` weiß, was nach einem Zurücksetzen noch gilt (ADR-0075); `planned` merkt vor, was von selbst weitergeht (ADR-0079) |
+| `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets; `meter` bremst jeden Agentenstart (ADR-0049), `queue` hält Nachrichten an arbeitende Agenten (ADR-0070), `excerpt` schneidet Stücke fürs Handy (ADR-0078). `archive` sucht und räumt auf, `adopt` übernimmt aus dem Terminal, `handoff` übergibt an andere Agenten (ADR-0066); `reset` weiß, was nach einem Zurücksetzen noch gilt (ADR-0075); `planned` merkt vor, was von selbst weitergeht (ADR-0079), `recover` findet beim Start, was mit der App abbrach (ADR-0099) |
 | `hunt` | Geführte Fehlersuche: findet den Commit, seit dem ein Befehl scheitert, und schreibt den Auftrag zum Erklären (ADR-0080) |
 | `ideas` | Vorschläge für nächste Schritte und ihre Übernahme in die Roadmap |
 | `inbox` | Posteingang „Wartet auf dich“: Einträge aus allen Bereichen, Schlummern, Mitteilungen, Hinweis über ntfy (ADR-0062) |
@@ -187,7 +187,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `flow` | `flow` | eigener Thread je Ablauf |
 | `forge` | `forge` | Konten und Tokens (Schlüsselbund) |
 | `git` | `git` | hält den berechneten Verlauf im Speicher |
-| `git_sync` | `git::sync` | Holen, Pull, Push, Merge, Rebase, Remotes |
+| `git_sync` | `git::sync` | Holen, Pull, Push, Merge, Rebase, Remotes. Was den Ordner ändert, belegt ihn vorher (ADR-0099) |
 | `history` | `history` | |
 | `hunks` | `git::review` | Ansicht „Prüfen“ |
 | `hunt` | `hunt` | eine Suche je Projekt, läuft im Hintergrund, Ergebnis nur im Speicher |
@@ -211,7 +211,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `queue` | `history` | Nachrichten einreihen und sofort sagen, während ein Agent arbeitet; abgeschickt werden sie in `sessions` |
 | `publish` | `publish` | Vorbereiten und Übertragen getrennt, Zugänge im Schlüsselbund; offene Daten brauchen ein eigenes Ja |
 | `research` | `research` | |
-| `resume` | `history::planned`, `flow::progress` | setzt Unterbrochenes fort (ADR-0079). Hintergrund: startet Vorgemerktes zur vereinbarten Zeit |
+| `resume` | `history::planned`, `flow::progress` | setzt Unterbrochenes fort (ADR-0079). Hintergrund: startet Vorgemerktes zur vereinbarten Zeit. `recover` meldet beim Start, was unterbrochen wurde (ADR-0099) |
 | `review` | `review` | Hintergrund: neue Pull Requests |
 | `roadmap` | `roadmap` | |
 | `sandbox` | `sandbox` | Stand und Einstellungen des Schutzes, Einrichtung unter Windows; schaltet ihn beim App-Start ein |

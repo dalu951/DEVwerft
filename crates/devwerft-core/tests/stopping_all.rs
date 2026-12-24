@@ -24,7 +24,9 @@ fn mit_der_app_enden_alle_laeufe() {
         assert!(since.elapsed() < Duration::from_secs(20));
         std::thread::sleep(Duration::from_millis(10));
     }
+    assert!(!sandbox::ending());
     sandbox::stop_all();
+    assert!(sandbox::ending());
     let before = beats();
     std::thread::sleep(Duration::from_millis(400));
     assert_eq!(beats(), before);

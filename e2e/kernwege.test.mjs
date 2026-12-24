@@ -95,6 +95,26 @@ describe("Kernwege", { concurrency: 3 }, () => {
     await app.sees("gruss.txt");
   });
 
+  way("Neustart mitten in der Arbeit", { projects: { Liste: LISTE } }, async (app, place, measure) => {
+    await app.use("Sitzungen");
+    await app.use("Freie Sitzung", KEY.enter);
+    await app.reach(/^Was soll gebaut/);
+    await app.type("Schreib einen Gruß");
+    await app.press(KEY.ctrl, KEY.enter);
+    await app.ready("Erlauben");
+
+    await app.restart(place);
+    await app.use(/^Wartet auf dich/);
+    await app.sees("Der Agent wartete auf deine Antwort, als DEVwerft beendet wurde");
+    await measure("Posteingang nach dem Neustart");
+    await app.use("Öffnen");
+    await app.sees("Ohne Antwort, DEVwerft wurde vorher beendet");
+    await measure("Unterbrochene Sitzung");
+    assert.equal(existsSync(join(place.path("Liste"), "gruss.txt")), false, "Die alte Freigabe gilt nicht mehr");
+    await app.use("Jetzt fortsetzen");
+    await app.ready("Erlauben");
+  });
+
   way("Feature bauen", { projects: { Liste: LISTE } }, async (app, place, measure) => {
     await app.use("Sitzungen");
     await app.reach("Was soll entstehen?");

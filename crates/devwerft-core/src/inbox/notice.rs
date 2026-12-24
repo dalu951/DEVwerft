@@ -117,6 +117,14 @@ fn sentence(reason: Reason) -> (&'static str, &'static str) {
             "Eine Automation wurde unterbrochen, weil DEVwerft beendet wurde.",
             "An automation was interrupted because DEVwerft was closed.",
         ),
+        Reason::CutOff => (
+            "DEVwerft wurde beendet, bevor der Agent fertig war. Du kannst weitermachen lassen.",
+            "DEVwerft was closed before the agent was done. You can let it continue.",
+        ),
+        Reason::Unanswered => (
+            "Der Agent wartete auf deine Antwort, als DEVwerft beendet wurde.",
+            "The agent was waiting for your answer when DEVwerft was closed.",
+        ),
         Reason::SiteDown => (
             "Dein Produkt ist gerade nicht erreichbar.",
             "Your product cannot be reached right now.",

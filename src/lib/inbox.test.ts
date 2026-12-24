@@ -8,6 +8,7 @@ import {
   inbox,
   inboxApi,
   kindLabel,
+  paused,
   reasonLabel,
   sectionOf,
   seenBy,
@@ -71,9 +72,18 @@ describe("Posteingang", () => {
     for (const kind of kinds) expect(kindLabel(kind)).not.toContain("inbox.");
   });
 
+  it("erkennt Arbeit, die weitergehen kann", () => {
+    const reasons = ["limit-reached", "cut-off", "unanswered", "finished", "failed"] as const;
+    expect(reasons.filter((reason) => paused(item({ kind: "done", reason })))).toEqual([
+      "limit-reached",
+      "cut-off",
+      "unanswered",
+    ]);
+  });
+
   it("hat für jeden Grund einen Satz", () => {
     const reasons = Object.keys(messages.de).filter((k) => k.startsWith("inbox.reason."));
-    expect(reasons).toHaveLength(26);
+    expect(reasons).toHaveLength(28);
     for (const key of reasons) {
       const label = reasonLabel(key.slice(13) as InboxReason);
       expect([tIn("de", key as MessageKey), tIn("en", key as MessageKey)]).toContain(label);

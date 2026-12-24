@@ -16,6 +16,7 @@ use devwerft_core::inbox::{
 };
 use devwerft_core::project::belongs_to;
 use devwerft_core::review::ReviewStore;
+use devwerft_core::sandbox;
 use devwerft_core::trust;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -79,7 +80,12 @@ pub fn barred(app: &AppHandle, harness: HarnessKind, project: &Path) {
     }
 }
 
+/// Was mit der App endet, ist kein Ergebnis. Das meldet der nächste Start
+/// (ADR-0099).
 pub fn finished(app: &AppHandle, item: Item) {
+    if sandbox::ending() {
+        return;
+    }
     change(app, |memory| memory.finished(item));
 }
 

@@ -5,7 +5,8 @@ use std::path::Path;
 
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::journey::{
-    Journey, LogKind, Need, NewJourney, Stage, Status, StuckTask, parse_picture, picture_piece,
+    Journey, LogKind, Need, NewJourney, Stage, Status, StuckTask, WaitReason, parse_picture,
+    picture_piece,
 };
 use devwerft_core::trial::Report;
 
@@ -105,6 +106,11 @@ fn weitermachen_uebergeht_keine_entscheidung() {
     assert!(j.can_continue().is_err() && j.is_stuck().is_ok());
     j.status = Status::Paused;
     assert!(j.can_continue().is_ok() && j.is_stuck().is_err());
+    j.status = Status::Waiting {
+        until: i64::MAX,
+        reason: WaitReason::Limit,
+    };
+    assert!(j.can_continue().is_ok(), "nicht warten müssen");
     j.status = Status::Working;
     assert!(j.can_continue().is_err());
 }

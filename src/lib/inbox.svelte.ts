@@ -24,6 +24,8 @@ export type InboxReason =
   | "finished"
   | "failed"
   | "limit-reached"
+  | "cut-off"
+  | "unanswered"
   | "product-ready"
   | "model-ready"
   | "model-failed"
@@ -85,6 +87,10 @@ export const inboxApi = {
 
 /** Hier steht Arbeit still: Abhaken geht nicht, nur antworten oder verschieben. */
 export const blocks = (item: InboxItem) => item.kind === "question" || item.kind === "approval";
+
+/** Die Arbeit liegt halb fertig da und kann weitergehen. */
+const PAUSED: InboxReason[] = ["limit-reached", "cut-off", "unanswered"];
+export const paused = (item: InboxItem) => PAUSED.includes(item.reason);
 
 export const reasonLabel = (reason: InboxReason) => t(`inbox.reason.${reason}` as MessageKey);
 export const kindLabel = (kind: InboxKind) => t(`inbox.kind.${kind}`);

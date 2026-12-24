@@ -189,8 +189,18 @@
   }
 
   function switchTo(event: Event) {
-    const name = (event.target as HTMLSelectElement).value;
-    run(async () => { await git.switchBranch(repoPath!, name); await refresh(); }, t("git.switched", { name }));
+    const select = event.target as HTMLSelectElement;
+    const name = select.value;
+    run(async () => {
+      try {
+        await git.switchBranch(repoPath!, name);
+      } catch (err) {
+        // Die Auswahl zeigt wieder, was wirklich aktiv ist.
+        select.value = branches.find((b) => b.is_head)?.name ?? "";
+        throw err;
+      }
+      await refresh();
+    }, t("git.switched", { name }));
   }
 
   function createBranch() {

@@ -17,6 +17,7 @@ use devwerft_core::history::BudgetRule;
 use devwerft_core::hunt::Answer;
 use devwerft_core::inbox::sources;
 use devwerft_core::logins::Watch;
+use devwerft_core::sandbox;
 use devwerft_core::trust;
 use devwerft_core::upgrade::{
     Desk, Ending, Jump, State, Tools, Upgrade, UpgradeStore, pull_request, upgrade,
@@ -60,8 +61,13 @@ fn changed(app: &AppHandle, project: &Path) {
 
 /// Beim Start der App: Was noch als laufend gilt, brach mit ihr ab.
 pub fn recover(app: &AppHandle) {
-    if let Err(err) = store(app).and_then(|s| s.interrupted().map_err(|e| e.to_string())) {
-        diagnostics::fault("Umstellungen nicht lesbar", err);
+    match store(app).and_then(|s| s.interrupted().map_err(|e| e.to_string())) {
+        Ok(broken) => {
+            for item in broken.iter().filter_map(sources::upgrade) {
+                super::inbox::finished(app, item);
+            }
+        }
+        Err(err) => diagnostics::fault("Umstellungen nicht lesbar", err),
     }
 }
 
@@ -132,6 +138,10 @@ impl Drop for Shift {
         self.app
             .state::<Arc<Agents>>()
             .finished(&agent_key(self.id));
+        // Der nächste Start meldet sie als unterbrochen (ADR-0099).
+        if sandbox::ending() {
+            return;
+        }
         self.state.stage = None;
         self.state.ending.get_or_insert_with(|| Ending::Stopped {
             reason: "Die Umstellung brach unerwartet ab.".into(),

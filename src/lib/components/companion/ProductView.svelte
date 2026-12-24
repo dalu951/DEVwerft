@@ -97,6 +97,9 @@
       </div>
     {/if}
 
+    {#if canDecide && !working && status.state === "waiting"}
+      <button class="ui-btn primary" onclick={() => product.act({ do: "continue" })} disabled={busy}>{t("journey.resumeNow")}</button>
+    {/if}
     {#if canDecide && (working || status.state === "waiting")}
       <button class="ui-btn" onclick={() => product.act({ do: "pause" })} disabled={busy}>{t("journey.pause")}</button>
     {:else if canDecide && status.state === "paused"}

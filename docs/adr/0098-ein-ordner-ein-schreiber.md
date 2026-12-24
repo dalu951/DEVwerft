@@ -36,8 +36,9 @@
     will die Änderungen sofort in seinem Ordner sehen.
   - *Nur warnen:* Wer nicht programmiert, kann das Risiko nicht einschätzen.
   - *Auch freie Sitzungen untereinander sperren:* Sie wechseln keine Branches, und manche nutzen das bewusst.
-- **Grenzen:** Die Belegung gilt für DEVwerft selbst. Wer im Terminal, im Editor oder unter „Git“ den Branch
-  wechselt, während gebaut wird, kommt dem Agenten weiter in die Quere. Wird der Ausgangs-Branch einer Kopie
+- **Grenzen:** Die Belegung gilt für DEVwerft selbst. Wer im Terminal oder im Editor den Branch
+  wechselt, während gebaut wird, kommt dem Agenten weiter in die Quere. Unter „Git“ geht das seit
+  [ADR-0099](0099-unterbrochenes-nach-dem-neustart.md) nicht mehr. Wird der Ausgangs-Branch einer Kopie
   gelöscht, ohne übernommen zu sein, bringt ihre Übernahme auch dessen Commits mit; die Kopie zeigt sie an.
 - **Folgen:** Ein neuer Startweg, der im Projektordner schreibt, geht über `Agents::claim` und wählt eine `Use`.
   `Agents::started` ist nur für Agenten, die lesen oder in einer eigenen Kopie arbeiten.

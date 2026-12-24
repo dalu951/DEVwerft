@@ -2,24 +2,52 @@
 //! hält die App keinen Zustand und sieht immer den aktuellen Stand auf der Platte.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use devwerft_core::git::{
-    Blame, BranchInfo, CommitDetail, CommitInfo, CommitRules, FileChange, FileHistory, GraphPage,
-    GraphScope, Graphs, Repo, RepoInfo, StashEntry, stash_apply, stash_drop, stash_list, stash_pop,
-    stash_save,
+    Blame, BranchInfo, CommitDetail, CommitInfo, CommitRules, FileChange, FileHistory, GitError,
+    GraphPage, GraphScope, Graphs, Repo, RepoInfo, StashEntry, stash_apply, stash_drop, stash_list,
+    stash_pop, stash_save,
 };
+use devwerft_core::project::Use;
 use tauri::{AppHandle, Manager};
 
 use super::blocking;
+use super::projects::{Agents, Claim};
 
 fn with_repo<T, F>(repo: String, work: F) -> impl Future<Output = Result<T, String>>
 where
     T: Send + 'static,
-    F: FnOnce(&Repo) -> Result<T, devwerft_core::git::GitError> + Send + 'static,
+    F: FnOnce(&Repo) -> Result<T, GitError> + Send + 'static,
 {
     blocking(move || {
         let repo = Repo::open(&PathBuf::from(repo))?;
         work(&repo)
+    })
+}
+
+/// Belegt den Ordner für einen Eingriff von Hand (ADR-0098). `Use::Alone`, wenn
+/// sich der Branch oder seine Commits unter einem Agenten verschieben würden,
+/// sonst `Use::Writes`. Der Fehler sagt, wer dort gerade arbeitet.
+pub(super) fn occupy(app: &AppHandle, repo: &str, usage: Use) -> Result<Claim, String> {
+    app.state::<Arc<Agents>>().hold(Path::new(repo), usage)
+}
+
+/// Wie [`with_repo`], aber nur, wenn im Ordner Platz für `usage` ist.
+fn change_repo<T, F>(
+    app: AppHandle,
+    repo: String,
+    usage: Use,
+    work: F,
+) -> impl Future<Output = Result<T, String>>
+where
+    T: Send + 'static,
+    F: FnOnce(&Repo) -> Result<T, GitError> + Send + 'static,
+{
+    blocking(move || {
+        let _held = occupy(&app, &repo, usage)?;
+        let repo = Repo::open(&PathBuf::from(repo)).map_err(|e| e.to_string())?;
+        work(&repo).map_err(|e| e.to_string())
     })
 }
 
@@ -55,8 +83,8 @@ pub async fn git_unstage(repo: String, files: Vec<String>) -> Result<(), String>
 }
 
 #[tauri::command]
-pub async fn git_commit(repo: String, message: String) -> Result<String, String> {
-    with_repo(repo, move |r| r.commit(&message)).await
+pub async fn git_commit(app: AppHandle, repo: String, message: String) -> Result<String, String> {
+    change_repo(app, repo, Use::Writes, move |r| r.commit(&message)).await
 }
 
 #[tauri::command]
@@ -65,13 +93,13 @@ pub async fn git_commit_rules(repo: String) -> Result<CommitRules, String> {
 }
 
 #[tauri::command]
-pub async fn git_amend(repo: String, message: String) -> Result<String, String> {
-    with_repo(repo, move |r| r.commit_amend(&message)).await
+pub async fn git_amend(app: AppHandle, repo: String, message: String) -> Result<String, String> {
+    change_repo(app, repo, Use::Writes, move |r| r.commit_amend(&message)).await
 }
 
 #[tauri::command]
-pub async fn git_discard(repo: String, file: String) -> Result<(), String> {
-    with_repo(repo, move |r| r.discard_file(&file)).await
+pub async fn git_discard(app: AppHandle, repo: String, file: String) -> Result<(), String> {
+    change_repo(app, repo, Use::Writes, move |r| r.discard_file(&file)).await
 }
 
 #[tauri::command]
@@ -86,24 +114,31 @@ pub async fn git_stash_list(repo: String) -> Result<Vec<StashEntry>, String> {
 
 #[tauri::command]
 pub async fn git_stash_save(
+    app: AppHandle,
     repo: String,
     message: Option<String>,
     include_untracked: bool,
 ) -> Result<(), String> {
-    with_repo(repo, move |r| {
+    change_repo(app, repo, Use::Writes, move |r| {
         stash_save(&r.info()?.root, message.as_deref(), include_untracked)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn git_stash_apply(repo: String, index: usize) -> Result<(), String> {
-    with_repo(repo, move |r| stash_apply(&r.info()?.root, index)).await
+pub async fn git_stash_apply(app: AppHandle, repo: String, index: usize) -> Result<(), String> {
+    change_repo(app, repo, Use::Writes, move |r| {
+        stash_apply(&r.info()?.root, index)
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn git_stash_pop(repo: String, index: usize) -> Result<(), String> {
-    with_repo(repo, move |r| stash_pop(&r.info()?.root, index)).await
+pub async fn git_stash_pop(app: AppHandle, repo: String, index: usize) -> Result<(), String> {
+    change_repo(app, repo, Use::Writes, move |r| {
+        stash_pop(&r.info()?.root, index)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -175,11 +210,18 @@ pub async fn git_branches(repo: String) -> Result<Vec<BranchInfo>, String> {
 }
 
 #[tauri::command]
-pub async fn git_create_branch(repo: String, name: String, checkout: bool) -> Result<(), String> {
-    with_repo(repo, move |r| r.create_branch(&name, checkout)).await
+pub async fn git_create_branch(
+    app: AppHandle,
+    repo: String,
+    name: String,
+    checkout: bool,
+) -> Result<(), String> {
+    // Nur anlegen stört niemanden.
+    let usage = if checkout { Use::Alone } else { Use::Reads };
+    change_repo(app, repo, usage, move |r| r.create_branch(&name, checkout)).await
 }
 
 #[tauri::command]
-pub async fn git_switch_branch(repo: String, name: String) -> Result<(), String> {
-    with_repo(repo, move |r| r.switch_branch(&name)).await
+pub async fn git_switch_branch(app: AppHandle, repo: String, name: String) -> Result<(), String> {
+    change_repo(app, repo, Use::Alone, move |r| r.switch_branch(&name)).await
 }

@@ -597,6 +597,36 @@ fn an_der_nutzungsgrenze_ist_nichts_gescheitert() {
 }
 
 #[test]
+fn nach_einem_neustart_steht_da_was_offen_blieb() {
+    let project = Path::new("/p");
+    let job = job(project, Some("s1"));
+    let cut = job.cut_off(None, 10);
+    assert_eq!((cut.reason, cut.kind), (Reason::CutOff, Kind::Done));
+    assert_eq!((cut.id.as_str(), cut.at), ("done:s1", 10));
+    assert_eq!(cut.detail, "");
+    let asked = job.cut_off(Some(&question("q")), 10);
+    assert_eq!(asked.reason, Reason::Unanswered);
+    assert_eq!(asked.detail, "Welche Datenbank?");
+    // Eine Antwort ginge ins Leere, der Agent läuft nicht mehr.
+    assert!(asked.ask.is_none());
+    assert_eq!(job.cut_off(Some(&approval("a")), 10).detail, "cargo test");
+    let bare = SessionEvent::Approval {
+        request_id: "b".into(),
+        tool: "Bash".into(),
+        detail: String::new(),
+        reason: None,
+    };
+    assert_eq!(job.cut_off(Some(&bare), 10).detail, "Bash");
+
+    // Der Mensch darf es dabei belassen.
+    let mut state = State::default();
+    state.finished(asked);
+    let open = state.view(Vec::new(), 11).open;
+    state.dismiss(&open[0]).unwrap();
+    assert!(state.view(Vec::new(), 12).open.is_empty());
+}
+
+#[test]
 fn ergebnisse_von_automationen() {
     use devwerft_core::automation::{
         AutomationStore, Cause, Claim, Draft, Limits, Moment, Outcome, RunStatus, Times, Trigger,

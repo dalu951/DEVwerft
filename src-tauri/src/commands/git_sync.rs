@@ -7,10 +7,13 @@ use std::path::{Path, PathBuf};
 use devwerft_core::care::{GitAuth, account_for_remote};
 use devwerft_core::forge::AccountStore;
 use devwerft_core::git::{ConflictFile, PullMode, Remote, Repo, SyncOutcome, SyncState};
+use devwerft_core::project::Use;
 use tauri::AppHandle;
 
 use super::blocking;
 use super::forge::{Keyring, accounts_file};
+use super::git::occupy;
+use super::projects::Claim;
 
 fn open(repo: &str) -> Result<Repo, String> {
     Repo::open(&PathBuf::from(repo)).map_err(|e| e.to_string())
@@ -34,6 +37,13 @@ pub(super) fn auth_for(accounts: &Path, repo: &Repo, remote: &str) -> Option<Git
 fn upstream_auth(accounts: &Path, repo: &Repo) -> Result<Option<GitAuth>, String> {
     let state = repo.sync_state().map_err(|e| e.to_string())?;
     Ok(state.remote.and_then(|r| auth_for(accounts, repo, &r)))
+}
+
+/// Öffnet das Repository zum Ändern, wenn dort Platz ist. Belegt bleibt es, solange
+/// es die Anmeldung gibt.
+fn change(app: &AppHandle, repo: &str, usage: Use) -> Result<(Claim, Repo), String> {
+    let held = occupy(app, repo, usage)?;
+    Ok((held, open(repo)?))
 }
 
 #[tauri::command]
@@ -64,7 +74,7 @@ pub async fn git_fetch(app: AppHandle, repo: String, remote: Option<String>) -> 
 pub async fn git_pull(app: AppHandle, repo: String, mode: PullMode) -> Result<SyncOutcome, String> {
     let accounts = accounts_file(&app)?;
     blocking(move || {
-        let r = open(&repo)?;
+        let (_held, r) = change(&app, &repo, Use::Alone)?;
         let auth = upstream_auth(&accounts, &r)?;
         r.pull(mode, auth.as_ref()).map_err(|e| e.to_string())
     })
@@ -83,28 +93,56 @@ pub async fn git_push(app: AppHandle, repo: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-pub async fn git_merge(repo: String, target: String) -> Result<SyncOutcome, String> {
-    blocking(move || open(&repo)?.merge(&target).map_err(|e| e.to_string())).await
+pub async fn git_merge(
+    app: AppHandle,
+    repo: String,
+    target: String,
+) -> Result<SyncOutcome, String> {
+    blocking(move || {
+        let (_held, r) = change(&app, &repo, Use::Alone)?;
+        r.merge(&target).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn git_rebase(repo: String, onto: String) -> Result<SyncOutcome, String> {
-    blocking(move || open(&repo)?.rebase(&onto).map_err(|e| e.to_string())).await
+pub async fn git_rebase(app: AppHandle, repo: String, onto: String) -> Result<SyncOutcome, String> {
+    blocking(move || {
+        let (_held, r) = change(&app, &repo, Use::Alone)?;
+        r.rebase(&onto).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn git_cherry_pick(repo: String, commit: String) -> Result<SyncOutcome, String> {
-    blocking(move || open(&repo)?.cherry_pick(&commit).map_err(|e| e.to_string())).await
+pub async fn git_cherry_pick(
+    app: AppHandle,
+    repo: String,
+    commit: String,
+) -> Result<SyncOutcome, String> {
+    blocking(move || {
+        let (_held, r) = change(&app, &repo, Use::Alone)?;
+        r.cherry_pick(&commit).map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn git_continue(repo: String) -> Result<SyncOutcome, String> {
-    blocking(move || open(&repo)?.continue_operation().map_err(|e| e.to_string())).await
+pub async fn git_continue(app: AppHandle, repo: String) -> Result<SyncOutcome, String> {
+    blocking(move || {
+        let (_held, r) = change(&app, &repo, Use::Alone)?;
+        r.continue_operation().map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
-pub async fn git_abort(repo: String) -> Result<(), String> {
-    blocking(move || open(&repo)?.abort_operation().map_err(|e| e.to_string())).await
+pub async fn git_abort(app: AppHandle, repo: String) -> Result<(), String> {
+    blocking(move || {
+        let (_held, r) = change(&app, &repo, Use::Alone)?;
+        r.abort_operation().map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -114,23 +152,29 @@ pub async fn git_conflict_file(repo: String, path: String) -> Result<ConflictFil
 
 #[tauri::command]
 pub async fn git_resolve_conflict(
+    app: AppHandle,
     repo: String,
     path: String,
     content: Option<String>,
 ) -> Result<(), String> {
     blocking(move || {
-        open(&repo)?
-            .resolve_conflict(&path, content.as_deref())
+        let (_held, r) = change(&app, &repo, Use::Writes)?;
+        r.resolve_conflict(&path, content.as_deref())
             .map_err(|e| e.to_string())
     })
     .await
 }
 
 #[tauri::command]
-pub async fn git_resolve_side(repo: String, path: String, theirs: bool) -> Result<(), String> {
+pub async fn git_resolve_side(
+    app: AppHandle,
+    repo: String,
+    path: String,
+    theirs: bool,
+) -> Result<(), String> {
     blocking(move || {
-        open(&repo)?
-            .resolve_with_side(&path, theirs)
+        let (_held, r) = change(&app, &repo, Use::Writes)?;
+        r.resolve_with_side(&path, theirs)
             .map_err(|e| e.to_string())
     })
     .await

@@ -78,6 +78,8 @@ pub fn run() {
             // Vor allen Hintergrunddiensten, die Agenten starten können.
             sandbox::activate(app.handle())?;
             trust::activate(app.handle())?;
+            // Solange noch nichts läuft: Was als laufend gespeichert ist, brach ab.
+            resume::recover(app.handle());
             app.state::<std::sync::Arc<link::SessionFeed>>()
                 .attach_app(app.handle().clone());
             link::start_if_paired(app.handle());
@@ -529,9 +531,10 @@ pub fn run() {
         ]))
         .build(context)
         .expect("Devwerft konnte nicht gestartet werden")
-        .run(|_, event| {
+        .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 devwerft_core::sandbox::stop_all();
+                app.state::<sessions::Sessions>().keep(app);
                 devwerft_core::diagnostics::note("Beendet");
             }
         });

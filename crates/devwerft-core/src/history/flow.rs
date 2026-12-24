@@ -15,6 +15,8 @@ use crate::harness::{Autonomy, HarnessKind, Limit, Tokens};
 
 /// Längster Titel in der Liste.
 const MAX_TITLE: usize = 90;
+/// So beginnen die IDs der Abläufe von „Mein Produkt“ (ADR-0039).
+pub const PRODUCT_RUN: &str = "weg-";
 /// Mehr Meldungen hebt der Verlauf je Ablauf nicht auf. Arbeitsschritte des
 /// Agenten fallen zuerst weg; Phasen, Prüfungen, Plan und Ergebnis bleiben.
 const MAX_EVENTS: usize = 800;
@@ -171,6 +173,11 @@ impl FlowRecord {
         }
     }
 
+    /// Gehört der Ablauf zu „Mein Produkt“?
+    pub fn of_product(&self) -> bool {
+        self.id.starts_with(PRODUCT_RUN)
+    }
+
     /// Der Zwischenstand, falls der Ablauf nicht fertig wurde.
     pub fn resumable(&self) -> Option<&Progress> {
         self.progress
@@ -253,6 +260,10 @@ impl FlowStore {
         Self {
             dir: dir.to_path_buf(),
         }
+    }
+
+    pub(super) fn dir(&self) -> &Path {
+        &self.dir
     }
 
     fn file(&self, id: &str) -> Result<PathBuf, HistoryError> {

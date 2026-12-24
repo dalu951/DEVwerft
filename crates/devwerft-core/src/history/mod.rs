@@ -14,6 +14,7 @@ mod meter;
 mod planned;
 mod queue;
 mod record;
+mod recover;
 mod reset;
 mod store;
 mod usage;
@@ -21,12 +22,13 @@ mod usage;
 pub use archive::{Amount, Amounts, Archive, Item, ItemRef, Kind, Summary, TidyRule};
 pub use budget::{BudgetConfig, BudgetLevel, BudgetStatus, BudgetStore, evaluate_budget};
 pub use excerpt::{Excerpt, Window};
-pub use flow::{FlowRecord, FlowResult, FlowStore, FlowSummary};
+pub use flow::{FlowRecord, FlowResult, FlowStore, FlowSummary, PRODUCT_RUN};
 pub use index::SnippetPart;
 pub use meter::{Books, BudgetBlock, BudgetRule, BudgetScope, BudgetStop, BudgetUnit, Meter};
 pub use planned::{Due, Planned, PlannedStore, Work};
 pub use queue::{MAX_QUEUED, QueueError, Queued, message_id};
 pub use record::{Entry, SessionRecord, SessionStatus, SessionSummary};
+pub use recover::{CutOff, LEFT_OPEN};
 pub use store::{HistoryError, HistoryStore, is_valid_id};
 pub use usage::{
     DailyUsage, UsageEntry, UsageGroup, UsageLedger, UsageSummary, UsageTotals, export_csv,

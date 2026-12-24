@@ -166,7 +166,7 @@ Some subscriptions only allow work while you are present, for example Kimi's. Th
 
 ### DEVwerft was closed
 
-Open the work again and choose “Continue now”. You find a feature under “Recent runs”. Finished steps stay finished, only the one in progress starts over. If you have changed files in the meantime, DEVwerft checks them again first. Research before a feature starts from the beginning.
+The next time you start DEVwerft, **Waiting for you** lists what was interrupted, even if the agent was waiting for your answer. “Open” takes you there, then choose “Continue now”. The old approval no longer counts; the agent asks again if it needs to. “My product” continues by itself. You find a feature under “Recent runs”. Finished steps stay finished, only the one in progress starts over. If you have changed files in the meantime, DEVwerft checks them again first. Research before a feature starts from the beginning.
 
 ## Everything that is waiting for you
 
@@ -174,6 +174,7 @@ At the very top of the sidebar you find **Waiting for you**, with a number as so
 
 - **Questions and approvals:** Work stands still here until you do something. Answer questions from a session with “Answer here”. For everything else, “Open” takes you there.
 - **Red CI and reviewed pull requests** whose result you have not sent yet.
+- **Interrupted work**, for example because DEVwerft was closed or a usage limit was reached.
 - **Finished work**, including a local model that has been downloaded and checked. It disappears once you have opened it, or with “Done with it”.
 
 If now is not a good time, choose “In an hour” or “Tomorrow morning”. What you postponed is at the bottom of the list.
