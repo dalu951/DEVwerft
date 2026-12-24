@@ -196,11 +196,11 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
   way("Einfache Ansicht: Budget, Anmeldung, Freigabe, Zugangsdaten", {}, async (app, place, measure) => {
     // Budget verbraucht, Anmeldung abgelaufen.
     await app.close();
-    for (const dir of [place.config, place.data, join(place.home, ".claude")]) mkdirSync(dir, { recursive: true });
+    for (const dir of [place.config, place.data]) mkdirSync(dir, { recursive: true });
     writeFileSync(join(place.config, "budget.json"), JSON.stringify({ monthly_usd: 1, warn_percent: 80 }));
     const spent = { at: Math.floor(Date.now() / 1000), project: place.home, harness: "claude", model: null, cost_usd: 1.5, tokens: null };
     writeFileSync(join(place.data, "usage.jsonl"), `${JSON.stringify(spent)}\n`);
-    writeFileSync(join(place.home, ".claude", "abgelaufen"), "");
+    writeFileSync(join(place.home, "bin", "abgelaufen"), "");
     await simple(app, place);
 
     await app.use("Mein Produkt");

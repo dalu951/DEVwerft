@@ -8,8 +8,11 @@ import { createInterface } from "node:readline";
 const args = process.argv.slice(2);
 const say = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
 const SESSION = "11111111-2222-4333-8444-555555555555";
-/** Liegt diese Datei da, weist der Anbieter ab, obwohl sich Claude Code noch für angemeldet hält. */
-const EXPIRED = join(homedir(), ".claude", "abgelaufen");
+/**
+ * Liegt diese Datei neben der Attrappe, weist der Anbieter ab, obwohl sich Claude Code noch für
+ * angemeldet hält. Diesen Ordner darf der Agent auch abgeschottet lesen, den Heimordner nicht überall.
+ */
+const EXPIRED = join(import.meta.dirname, "abgelaufen");
 
 if (args[0] === "--version") {
   console.log("2.1.300 (Claude Code)");
