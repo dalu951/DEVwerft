@@ -45,9 +45,9 @@ use windows_sys::Win32::System::StationsAndDesktops::{
 };
 use windows_sys::Win32::System::Threading::{
     CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW,
-    CreateProcessWithLogonW, GetCurrentProcess, GetCurrentThread, GetExitCodeProcess, INFINITE,
-    LOGON_WITH_PROFILE, PROCESS_INFORMATION, ResumeThread, STARTF_USESHOWWINDOW,
-    STARTF_USESTDHANDLES, STARTUPINFOW, TerminateProcess, WaitForSingleObject,
+    CreateProcessWithLogonW, GetExitCodeProcess, INFINITE, LOGON_WITH_PROFILE, PROCESS_INFORMATION,
+    ResumeThread, STARTF_USESHOWWINDOW, STARTF_USESTDHANDLES, STARTUPINFOW, TerminateProcess,
+    WaitForSingleObject,
 };
 
 use super::account::{Names, password};
@@ -185,6 +185,9 @@ fn start_as_account(call: &[OsString]) -> io::Result<i32> {
     if variant != "ohne" {
         start.lpDesktop = place.as_mut_ptr();
     }
+    // Gleiches Konto, also könnten andere Agenten diesen Prozess übernehmen, und
+    // er hat noch alle Rechte. Die Tür schließt, bevor er losläuft.
+    let closed = Descriptor::parse("D:P(A;;GA;;;SY)(A;;RC;;;OW)")?;
     let mut started = PROCESS_INFORMATION::default();
     // SAFETY: Alle Texte und Strukturen leben bis nach dem Aufruf, der
     // Umgebungsblock endet mit zwei Nullen.
@@ -207,10 +210,20 @@ fn start_as_account(call: &[OsString]) -> io::Result<i32> {
     // SAFETY: Beide Griffe sind offen. Endet dieser Prozess, schließt Windows den
     // Job und beendet damit alles, was unter dem Agentenkonto läuft.
     unsafe {
-        if let Err(err) = check_bool(AssignProcessToJobObject(
+        let lock = |handle| {
+            check_bool(SetKernelObjectSecurity(
+                handle,
+                DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+                closed.0,
+            ))
+        };
+        let ready = check_bool(AssignProcessToJobObject(
             job.as_raw_handle(),
             child.process.as_raw_handle(),
-        )) {
+        ))
+        .and_then(|()| lock(child.process.as_raw_handle()))
+        .and_then(|()| lock(child.thread.as_raw_handle()));
+        if let Err(err) = ready {
             TerminateProcess(child.process.as_raw_handle(), 1);
             return Err(err);
         }
@@ -220,20 +233,6 @@ fn start_as_account(call: &[OsString]) -> io::Result<i32> {
 }
 
 fn start_restricted() -> io::Result<i32> {
-    // Gleiches Konto, also könnten andere Agenten diesen Prozess übernehmen, und
-    // er hat noch alle Rechte. Deshalb zuerst die Tür schließen.
-    let closed = Descriptor::parse("D:P(A;;GA;;;SY)(A;;RC;;;OW)")?;
-    // SAFETY: Eigener Prozess und eigener Faden, die Regeln leben noch.
-    unsafe {
-        for handle in [GetCurrentProcess(), GetCurrentThread()] {
-            check_bool(SetKernelObjectSecurity(
-                handle,
-                DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
-                closed.0,
-            ))?;
-        }
-    }
-
     let own =
         Token::own(TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT)?;
     let logon = Sid::of_logon(&own)?;

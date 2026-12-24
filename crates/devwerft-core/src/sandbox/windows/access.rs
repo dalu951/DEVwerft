@@ -332,7 +332,9 @@ fn add(path: &Path, entries: &[Entry<'_>]) -> io::Result<()> {
 /// Fenster auch nur kennt.
 pub(super) fn admit_to_station(station: HWINSTA, account: &Sid) -> io::Result<()> {
     /// Arbeitsplätze auflisten, Eigenschaften lesen, gemeinsame Namen nutzen.
-    const ENTER: u32 = 0x0001 | 0x0002 | 0x0020 | 0x0100 | READ_CONTROL;
+    /// 0x0040 (Windows beenden) verlangt Windows beim Start jedes Programms, das
+    /// Fenster kennt, sonst bleibt es hängen. Beenden verbietet der Job.
+    const ENTER: u32 = 0x0001 | 0x0002 | 0x0020 | 0x0040 | 0x0100 | READ_CONTROL;
     let mut dacl = std::ptr::null_mut();
     let mut sd = std::ptr::null_mut();
     // SAFETY: `station` ist gültig, beide Zeiger nehmen das Ergebnis auf.
@@ -352,8 +354,7 @@ pub(super) fn admit_to_station(station: HWINSTA, account: &Sid) -> io::Result<()
     let mask = std::env::var("DEVWERFT_VARIANTE")
         .ok()
         .and_then(|v| u32::from_str_radix(&v, 16).ok())
-        .unwrap_or(0xF037F);
-    let _ = ENTER;
+        .unwrap_or(ENTER);
     let mut entry = [allow(account, mask, ONLY_HERE)];
     entry[0].mode = windows_sys::Win32::Security::Authorization::SET_ACCESS;
     let acl = current.with(&entry)?;
