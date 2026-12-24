@@ -251,7 +251,7 @@ impl SessionProcess {
             .chain(&defaults)
             .map(|file| file.path())
             .chain(command.reads.iter().map(PathBuf::as_path))
-            .filter_map(|path| path.canonicalize().ok())
+            .filter_map(|path| dunce::canonicalize(path).ok())
             .collect();
         let job = Job {
             program: &program.name,
@@ -303,7 +303,11 @@ impl SessionProcess {
     where
         F: FnMut(SessionEvent) + Send + 'static,
     {
-        let mut command = sandbox::command(job)?;
+        let reach = sandbox::Reach {
+            model: env.endpoint.as_deref(),
+            serves: false,
+        };
+        let mut command = sandbox::command_reaching(job, reach)?;
         for name in &env.remove {
             command.env_remove(name);
         }

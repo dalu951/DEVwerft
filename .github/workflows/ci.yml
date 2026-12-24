@@ -84,6 +84,9 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - if: ${{ !cancelled() }}
         run: cargo test --workspace --no-fail-fast --features tauri/custom-protocol
+        env:
+          # Legt unter Windows eigene Konten an (ADR-0090). Andere Systeme lesen das nicht.
+          DEVWERFT_SCHUTZ_TEST: 1
       - name: App starten
         if: ${{ !cancelled() }}
         run: cargo test --workspace --features tauri/custom-protocol --test start -- --ignored

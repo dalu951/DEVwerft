@@ -17,7 +17,7 @@ use super::model::{Fault, FaultKind, Unseen};
 use super::serve::Server;
 use crate::care::git_command;
 use crate::publish::page_folder;
-use crate::sandbox::{self, Job, Tree};
+use crate::sandbox::{self, Job, Reach, Tree};
 use crate::terminal::{PortWatcher, Script, detect};
 
 const START_LIMIT: Duration = Duration::from_secs(90);
@@ -131,7 +131,7 @@ impl Program {
             .map_err(unusable)?
             .port();
         let found = crate::harness::resolve(&script.program);
-        let mut command = sandbox::command(&Job {
+        let job = Job {
             program: &found.name,
             args: &found.args(script.args.iter().cloned()),
             workdir: &place,
@@ -139,8 +139,12 @@ impl Program {
             read_only: false,
             fenced: false,
             reads: &[],
-        })
-        .map_err(unusable)?;
+        };
+        let reach = Reach {
+            serves: true,
+            ..Reach::default()
+        };
+        let mut command = sandbox::command_reaching(&job, reach).map_err(unusable)?;
         command
             .env("PORT", port.to_string())
             // Der Startbefehl soll kein eigenes Fenster öffnen.

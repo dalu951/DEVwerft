@@ -135,7 +135,8 @@ impl Trust {
             .unwrap_or(&workdir)
             .to_path_buf();
         Place {
-            project: project_of(&root),
+            // Dieselbe Schreibweise wie `root`: Unter Windows gäbe es sonst zwei.
+            project: real(&project_of(&root)),
             root,
         }
     }

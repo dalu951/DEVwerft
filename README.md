@@ -93,7 +93,7 @@ gekoppelten Rechner zeigt „Ohne Rechner ausprobieren“ alle Funktionen.
 - **Schutz vor versteckten Anweisungen:** Text in Issues, Pull Requests und CI-Protokollen, den beim Git-Dienst niemand sieht, geht nicht an den Agenten. DEVwerft zeigt dir, was dort stand.
 - **Neue Pakete mit Vorsicht:** Aktualisierungen warten drei Tage, Sicherheitskorrekturen nicht. Fügt ein Agent ein Paket hinzu, das es nicht gibt, das gerade erst erschienen ist oder als Schadsoftware gemeldet wurde, hält DEVwerft an, bevor etwas davon in Prüfungen läuft.
 - **Diktieren:** Aufträge sprechen statt tippen, auf Deutsch und Englisch. Die Erkennung läuft ohne Internet auf dem eigenen Rechner, die Aufnahme wird nie gespeichert.
-- **Geschützter Rechner:** Agenten arbeiten abgeschottet und sehen nur das Projekt und ihre Werkzeuge, nicht deine Passwörter, Schlüssel oder andere Ordner. Unter Linux und macOS ohne Einrichtung und ohne Docker, unter Windows bisher nur teilweise.
+- **Geschützter Rechner:** Agenten arbeiten abgeschottet und sehen nur das Projekt und ihre Werkzeuge, nicht deine Passwörter, Schlüssel oder andere Ordner. Unter Linux und macOS ohne Einrichtung, unter Windows nach einem Klick, überall ohne Docker. Auf Wunsch erreichen sie im Internet nur, was du erlaubst.
 - **Fehlerbericht ohne Telemetrie:** Nach einem Absturz zeigt DEVwerft einen Bericht ohne Schlüssel, Aufträge und Ordner. Ob du ihn meldest, entscheidest du.
 - **Deine Daten bleiben bei dir:** Kein zentraler Server, keine Telemetrie, Zugangsdaten nur im Schlüsselbund.
 

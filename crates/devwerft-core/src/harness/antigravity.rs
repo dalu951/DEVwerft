@@ -152,13 +152,19 @@ fn own_settings(env: &HarnessEnv) -> Value {
         .unwrap_or_default()
 }
 
-/// Unter Linux liegt die Anmeldung sonst im Schlüsselbund, und zu dem hat ein
-/// abgeschotteter Agent keinen Zugang (ADR-0043).
+/// Unter Linux und Windows liegt die Anmeldung sonst im Schlüsselbund, und zu dem
+/// hat ein abgeschotteter Agent keinen Zugang (ADR-0043, ADR-0090).
 pub(super) fn not_logged_in() -> String {
     if cfg!(target_os = "linux") {
         "Antigravity CLI ist nicht angemeldet. Führe im Terminal einmal \
          „AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true agy login“ aus. Damit liegt die Anmeldung in \
          einer Datei, denn an den Schlüsselbund kommt der Agent mit dem Schutz von DEVwerft \
+         nicht heran."
+            .into()
+    } else if cfg!(windows) {
+        "Antigravity CLI ist nicht angemeldet. Führe in PowerShell einmal \
+         „$env:AGY_CLI_FORCE_FILE_TOKEN_STORAGE='true'; agy login“ aus. Damit liegt die Anmeldung \
+         in einer Datei, denn an den Schlüsselbund kommt der Agent mit dem Schutz von DEVwerft \
          nicht heran."
             .into()
     } else {
