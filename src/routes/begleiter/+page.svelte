@@ -729,6 +729,7 @@
                       <option value="claude">Claude Code</option>
                       <option value="codex">Codex</option>
                       <option value="gemini">Gemini CLI</option>
+                      <option value="antigravity">Antigravity CLI</option>
                       <option value="opencode">OpenCode</option>
                       <option value="qwen">Qwen Code</option>
                       <option value="kimi">Kimi Code</option>

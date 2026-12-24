@@ -52,6 +52,7 @@ pub mod talks;
 pub mod terminal;
 pub mod trust;
 pub mod updates;
+pub mod upgrade;
 pub mod uptime;
 
 /// Führt blockierende Arbeit außerhalb des UI-Threads aus und wandelt Fehler

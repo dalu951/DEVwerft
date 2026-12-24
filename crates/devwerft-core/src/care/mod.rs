@@ -25,8 +25,10 @@ pub use ecosystem::{Ecosystem, Project, detect_projects};
 pub use guide::{MissingInGuide, check_guides};
 pub use lockfiles::{LockScan, LockedPackage, Unchecked, UncheckedReason, scan_packages};
 pub use packages::{
-    Cooldown, CooldownStore, Held, HoldReason, Inspector, PackageGate, explain_all,
+    Cooldown, CooldownStore, Held, HoldReason, Inspector, PackageGate, RaiseError, Want, can_raise,
+    explain_all, locked_version, manifests_naming, raise, relock,
 };
+pub(crate) use packages::{Snapshot, compatible, snapshot};
 pub(crate) use publish::git_command;
 pub use publish::{GitAuth, GitPush, SystemGit, push_release};
 pub use release::{
@@ -34,6 +36,7 @@ pub use release::{
     create_release, latest_release_tag, plan_release, release_notes,
 };
 pub use security::mask_secrets;
+pub(crate) use security::version_key;
 pub use security::{
     SecretFinding, Severity, Vulnerability, find_secrets, find_vulnerabilities,
     scan_text as scan_secrets,

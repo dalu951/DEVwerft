@@ -106,7 +106,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `attachments` | Bilder und Dateien an Aufträgen: Ablage je Auftrag außerhalb des Projekts, Art und Größe prüfen, Weitergabe an jeden Agenten (ADR-0065) |
 | `backup` | Sicherung: Stände je Projekt, Wiederherstellung, Spiegel bei weiteren Diensten, Daten der App (ADR-0042) |
 | `automation` | Eigene Automationen in Klartext: `schedule` (Termine), `events` (Neues beim Git-Dienst), `store` (wer wann starten darf), `brief` und `work` (Auftrag und Ausführung) (ADR-0077) |
-| `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `lockfiles` (Sperrdateien aller Paketmanager, ADR-0047), `packages` (neue Pakete prüfen, Wartefrist, ADR-0052; Python, PHP, Ruby und Yarn im Probeordner, ADR-0084), `guide` (stimmen Befehle und Pfade in `AGENTS.md` noch?), `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
+| `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `lockfiles` (Sperrdateien aller Paketmanager, ADR-0047), `packages` (neue Pakete prüfen, Wartefrist, ADR-0052; `raise` hebt einzelne Pakete auf eine neue Hauptversion; Python, PHP, Ruby und Yarn im Probeordner, ADR-0084), `guide` (stimmen Befehle und Pfade in `AGENTS.md` noch?), `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
 | `checkpoint` | Stand aller Dateien vor jedem Auftrag einer freien Sitzung, in einem eigenen Repository außerhalb des Projekts; Vorschau und genaues Zurücksetzen (ADR-0075) |
 | `ciwatch` | Rote CI erkennen und vom Agenten reparieren lassen, mit Schutz vor Schleifen |
 | `copies` | Arbeitskopien paralleler Agenten startklar machen: Einrichtungsbefehl, mitgenommene Dateien, eigener Port, Ort, Speicherplatz (ADR-0076) |
@@ -119,7 +119,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `foreign` | Texte von Dritten bereinigen und kennzeichnen, bevor sie in Aufträge kommen (ADR-0046) |
 | `forge` | Git-Dienste hinter dem Trait `Forge`: GitHub, Gitea/Forgejo, GitLab, Bitbucket, Azure DevOps; `paging` lädt ganze Listen, `polite` hält Wartezeiten ein (ADR-0060) |
 | `git` | Lokales Git hinter `Repo`: Status, Diff, Commit mit Hooks, Signatur und LFS (ADR-0045), Stash, Abgleich, Konflikte, Worktrees, `afar` für die Ansicht am Handy (ADR-0078); `graph` = Verlauf mit Zweigen, `origin` = Herkunft je Zeile und Dateiverlauf, `replay` = alte Stände in einem eigenen Ordner (ADR-0080) |
-| `harness` | Agenten starten und ihre Ausgabe in einheitliche `SessionEvent` übersetzen; `opencode.rs` gleicht Version 1 und 2 an (ADR-0048), `versions.rs` ordnet die installierte Version ein (ADR-0059), `shim.rs` findet Programme aus npm unter Windows (ADR-0061), `unchecked.rs` ersetzt die Prüfung von Claude Code bei eigenen Modellen (ADR-0067), `dialog.rs` ist der Vertrag für Agenten, die nachfragen: `acp.rs` für Kimi Code, OpenCode, Qwen Code und Gemini CLI, `codex.rs` für den App Server von Codex, `form.rs` übersetzt ihre Fragen, `harmless.rs` erkennt Befehle, die nur lesen (ADR-0082, ADR-0086), `kimi.rs` sperrt Kimi Werkzeuge, `limit.rs` erkennt Nutzungsgrenzen und ihr Ende (ADR-0079) |
+| `harness` | Agenten starten und ihre Ausgabe in einheitliche `SessionEvent` übersetzen; `opencode.rs` gleicht Version 1 und 2 an (ADR-0048), `versions.rs` ordnet die installierte Version ein (ADR-0059), `shim.rs` findet Programme aus npm unter Windows (ADR-0061), `unchecked.rs` ersetzt die Prüfung von Claude Code bei eigenen Modellen (ADR-0067), `dialog.rs` ist der Vertrag für Agenten, die nachfragen: `acp.rs` für Kimi Code, OpenCode, Qwen Code, Gemini CLI und Antigravity CLI, `codex.rs` für den App Server von Codex, `form.rs` übersetzt ihre Fragen, `harmless.rs` erkennt Befehle, die nur lesen (ADR-0082, ADR-0086), `kimi.rs` sperrt Kimi Werkzeuge, `antigravity.rs` startet Antigravity CLI mit Regeln je Freiheitsstufe, `retired.rs` nennt privaten Gemini-Konten den Ausweg (ADR-0093), `limit.rs` erkennt Nutzungsgrenzen und ihr Ende (ADR-0079) |
 | `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets; `meter` bremst jeden Agentenstart (ADR-0049), `queue` hält Nachrichten an arbeitende Agenten (ADR-0070), `excerpt` schneidet Stücke fürs Handy (ADR-0078). `archive` sucht und räumt auf, `adopt` übernimmt aus dem Terminal, `handoff` übergibt an andere Agenten (ADR-0066); `reset` weiß, was nach einem Zurücksetzen noch gilt (ADR-0075); `planned` merkt vor, was von selbst weitergeht (ADR-0079) |
 | `hunt` | Geführte Fehlersuche: findet den Commit, seit dem ein Befehl scheitert, und schreibt den Auftrag zum Erklären (ADR-0080) |
 | `ideas` | Vorschläge für nächste Schritte und ihre Übernahme in die Roadmap |
@@ -144,6 +144,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `terminal` | Pseudo-Terminal, erkannte Projektaufgaben, Dev-Server-Adresse |
 | `trial` | Probelauf im echten Browser: Browser finden oder laden, Produkt bereitstellen, Klickwege gehen, Bilder festhalten (ADR-0063); `usable` misst die Bedienbarkeit mit axe-core und der Tabulatortaste (ADR-0072) |
 | `trust` | Hooks, MCP-Server, Plugins und Skills eines Projekts finden, freigeben lassen und bis dahin jeden Agentenstart anhalten (ADR-0051) |
+| `upgrade` | Große Versionssprünge geführt umstellen (ADR-0091): `run` ist der Ablauf in einer Arbeitskopie, `guide` holt die Umstiegsanleitung, `finds` sucht Fundstellen und Reste, `brief` = Aufträge, `store` merkt sich Ergebnisse |
 | `uptime` | Wächter für veröffentlichte Produkte: Seite, Zertifikat, Domain und Fehler im Betrieb (ADR-0073) |
 | `url` | Strenge Prüfung von Adressen |
 | `vault` | Kopien der Produktdaten außerhalb der Reichweite des Agenten (ADR-0069) |
@@ -187,6 +188,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `history` | `history` | |
 | `hunks` | `git::review` | Ansicht „Prüfen“ |
 | `hunt` | `hunt` | eine Suche je Projekt, läuft im Hintergrund, Ergebnis nur im Speicher |
+| `upgrade` | `upgrade` | eine Umstellung je Projekt, läuft im Hintergrund in einer Arbeitskopie; überträgt erst auf Klick |
 | `proof` | `proof` | eine Probe je Projekt und eine je Ablauf, läuft im Hintergrund, Ergebnis nur im Speicher |
 | `ideas` | `ideas` | Hintergrund: sucht nach Schritten und Merges |
 | `inbox` | `inbox` | Hintergrund: sammelt, meldet auf Rechner und Handy; Schlüssel für ntfy im Schlüsselbund |
@@ -249,7 +251,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | Datenordner der App, `sitzungsstaende/` | je Ordner ein Bare-Repository mit den Ständen freier Sitzungen unter `refs/sitzung/<id>/`, für Agenten gesperrt; dort liegen auch die Stände geführter Abläufe |
 | Datenordner der App, `fortsetzen/` | `geplant.json`: was wann von selbst weitergeht; `produkte/`: angefangene Aufgabe je Produkt; für Agenten gesperrt |
 | Datenordner der App, `parallel/` | Verläufe paralleler Agenten, solange ihre Arbeitskopie besteht |
-| Datenordner der App | Veröffentlichungen, Stand des Wächters (`uptime.json`), Posteingang (`inbox.json`), Automationen (`automationen.json`), Verlauf, `papierkorb/`, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
+| Datenordner der App | Veröffentlichungen, Stand des Wächters (`uptime.json`), Posteingang (`inbox.json`), Automationen (`automationen.json`), Umstellungen (`umstellungen.json`), Verlauf, `papierkorb/`, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
 | Sicherungsordner, sonst Datenordner der App | je Projekt ein Bare-Repository mit Ständen unter `refs/devwerft/<zeit>/`, tägliche App-Daten |
 | Schlüsselbund | alle Tokens und Schlüssel |
 | `localStorage` | Sprache, Erscheinungsbild, Voreinstellungen |
@@ -261,6 +263,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | Codex, OpenCode, Kimi Code, Qwen Code | `AGENTS.md` | nichts nötig |
 | Claude Code | `CLAUDE.md`, neuere Versionen ersatzweise `AGENTS.md` | `CLAUDE.md` bindet `AGENTS.md` ein |
 | Gemini CLI | `GEMINI.md` | `GEMINI.md` bindet `AGENTS.md` ein |
+| Antigravity CLI | `AGENTS.md` und `GEMINI.md` | nichts nötig |
 | andere | je nach Werkzeug | `README.md` verweist auf `AGENTS.md` |
 
 Projekte, die DEVwerft anlegt, bekommen dieselben drei Dateien

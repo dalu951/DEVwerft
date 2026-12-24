@@ -34,6 +34,7 @@ const OTHER_TEXTS = [
   "history/handoff.rs", // Übergabe, in beiden Sprachen
   "inbox/notice.rs", // Hinweise des Systems, in beiden Sprachen
   "inbox/push.rs", // in beiden Sprachen
+  "upgrade/pr.rs", // Pull Request, deutsch wie alle
   "commands/autopilot.rs", // Hinweis des Systems
 ];
 

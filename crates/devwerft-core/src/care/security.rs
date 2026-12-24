@@ -345,7 +345,7 @@ impl OsvVuln {
 }
 
 /// Grober Versionsvergleich über die Zahlen vor einem Vorab-Kennzeichen.
-pub(super) fn version_key(version: &str) -> Vec<u64> {
+pub(crate) fn version_key(version: &str) -> Vec<u64> {
     version
         .trim_start_matches('v')
         .split(['-', '+'])

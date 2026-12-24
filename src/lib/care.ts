@@ -55,6 +55,8 @@ export interface ProjectReport {
   /** Schreibt das Projekt seine Versionen fest? */
   pinned: boolean;
   outdated: Outdated[];
+  /** Pakete, deren neue Hauptversion sich geführt umstellen lässt. */
+  jumps: string[];
   error: string | null;
 }
 

@@ -73,6 +73,11 @@ pub fn rule_for(harness: HarnessKind, login: Login) -> Rule {
             Stance::Unclear,
             "https://qwenlm.github.io/qwen-code-docs/en/users/configuration/auth/",
         ),
+        // „running the unmodified Antigravity CLI in headless mode (agy -p) […] is
+        // permitted“, seit dem 1. Dezember 2026 auch in den Bedingungen (ADR-0093).
+        Login::GoogleAccount if harness == HarnessKind::Antigravity => {
+            stated(Stance::Allowed, "https://antigravity.google/docs/faq")
+        }
         Login::GoogleAccount => stated(
             Stance::Unclear,
             "https://github.com/google-gemini/gemini-cli/blob/main/docs/resources/tos-privacy.md",
@@ -80,7 +85,10 @@ pub fn rule_for(harness: HarnessKind, login: Login) -> Rule {
         Login::ApiKey | Login::Cloud | Login::OwnServer => plain(Stance::Allowed),
         // Bei diesen Agenten könnte dahinter ein Abo stecken, das es verbietet.
         Login::Unknown => plain(match harness {
-            HarnessKind::Kimi | HarnessKind::Qwen | HarnessKind::Gemini => Stance::Unknown,
+            HarnessKind::Kimi
+            | HarnessKind::Qwen
+            | HarnessKind::Gemini
+            | HarnessKind::Antigravity => Stance::Unknown,
             HarnessKind::Claude | HarnessKind::Codex | HarnessKind::OpenCode => Stance::Allowed,
         }),
     }

@@ -75,7 +75,7 @@ impl<'a, R: CommandRunner> EccManager<'a, R> {
     }
 
     /// Wie [`EccManager::status`], sieht aber zusätzlich die ECC-Ziele, die im
-    /// Projektordner `dir` liegen (z. B. Kimi Code, Gemini CLI).
+    /// Projektordner `dir` liegen (z. B. Kimi Code, Antigravity CLI).
     pub fn status_in(&self, dir: Option<&Path>) -> EccStatus {
         let node = self.node_state();
         if !matches!(node, NodeState::Ok { .. }) {

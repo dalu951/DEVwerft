@@ -27,13 +27,14 @@ pub struct HarnessEnv {
 pub const MODEL_KEY_VAR: &str = "DEVWERFT_MODEL_KEY";
 
 /// Welche APIs ein Harness als eigenes Modell-Backend annimmt. Leer: das
-/// Harness nutzt nur seine eigene Anmeldung (Gemini CLI).
+/// Harness nutzt nur seine eigene Anmeldung (Gemini CLI,
+/// Antigravity CLI).
 pub fn accepted_apis(harness: HarnessKind) -> &'static [ApiKind] {
     match harness {
         HarnessKind::Claude => &[ApiKind::Anthropic],
         HarnessKind::Qwen | HarnessKind::Codex => &[ApiKind::OpenAi],
         HarnessKind::Kimi | HarnessKind::OpenCode => &[ApiKind::OpenAi, ApiKind::Anthropic],
-        HarnessKind::Gemini => &[],
+        HarnessKind::Gemini | HarnessKind::Antigravity => &[],
     }
 }
 
@@ -180,7 +181,7 @@ pub fn harness_env(
             });
             env.put(OPENCODE_CONFIG, &config.to_string());
         }
-        HarnessKind::Gemini => unreachable!("oben abgelehnt"),
+        HarnessKind::Gemini | HarnessKind::Antigravity => unreachable!("oben abgelehnt"),
     }
     if let Some(limits) = profile.check.as_ref().and_then(ModelCheck::limits) {
         apply_limits(harness, profile.api, limits, &mut env);
@@ -258,7 +259,7 @@ fn apply_limits(harness: HarnessKind, api: ApiKind, limits: ModelLimits, env: &m
             });
             env.defaults = Some((QWEN_DEFAULTS.into(), settings.to_string()));
         }
-        HarnessKind::Gemini => {}
+        HarnessKind::Gemini | HarnessKind::Antigravity => {}
     }
 }
 

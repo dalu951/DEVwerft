@@ -203,9 +203,38 @@ fn unbekanntes_gilt_nur_dort_als_streng_wo_ein_strenges_abo_moeglich_ist() {
     let broken = Desk::new().home(".kimi-code/config.toml", "default_model = ");
     let reason = broken.route(Kimi, Watch::Alone).unwrap_err().to_string();
     assert!(reason.contains("erkennt nicht"), "{reason}");
+    // Antigravity CLI arbeitet ohne Angaben mit dem Google-Konto.
+    assert_eq!(empty.login(Antigravity), Login::GoogleAccount);
     // Gemini nimmt keine Profile, der Ausweg ist ein anderer.
     let gemini = empty.route(Gemini, Watch::Alone).unwrap_err().to_string();
     assert!(!gemini.contains("„Modelle“") && gemini.contains("API-Schlüssel"));
+}
+
+#[test]
+fn mit_antigravity_erlaubt_google_laeufe_ohne_aufsicht() {
+    const SETTINGS: &str = ".gemini/antigravity-cli/settings.json";
+    let settings = |text: &str| Desk::new().home(SETTINGS, text);
+    // Ein Schlüssel in der Umgebung allein ändert nichts an der Anmeldung.
+    let account = settings(r#"{"colorScheme":"dark"}"#).var("GEMINI_API_KEY", "k");
+    assert_eq!(account.login(Antigravity), Login::GoogleAccount);
+    assert_eq!(account.route(Antigravity, Watch::Alone), Ok(None));
+    let rule = rule_for(Antigravity, Login::GoogleAccount);
+    assert_eq!(rule.stance, Stance::Allowed);
+    assert!(
+        rule.source
+            .is_some_and(|s| s.starts_with("https://antigravity.google/"))
+    );
+    // Dasselbe Konto bleibt bei Gemini CLI ungeklärt.
+    assert_eq!(
+        rule_for(Gemini, Login::GoogleAccount).stance,
+        Stance::Unclear
+    );
+
+    let key = settings(r#"{"modelProvider":"gemini"}"#);
+    assert_eq!(key.login(Antigravity), Login::ApiKey);
+    let other = settings(r#"{"modelProvider":"neu"}"#);
+    assert_eq!(other.login(Antigravity), Login::Unknown);
+    assert!(other.route(Antigravity, Watch::Alone).is_err());
 }
 
 #[test]

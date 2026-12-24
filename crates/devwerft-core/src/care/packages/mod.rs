@@ -8,6 +8,7 @@ mod cooldown;
 mod gate;
 mod private;
 mod probe;
+mod raise;
 mod refresh;
 mod registry;
 mod survey;
@@ -28,6 +29,8 @@ use crate::forge::ForgeError;
 
 pub use cooldown::{Cooldown, CooldownStore};
 pub use gate::PackageGate;
+pub use raise::{RaiseError, Want, can_raise, locked_version, manifests_naming, raise, relock};
+pub(crate) use raise::{Snapshot, snapshot};
 pub(super) use refresh::refresh;
 use registry::{Http, Release, go_date, releases};
 pub(super) use survey::survey;
@@ -179,7 +182,7 @@ fn prerelease(version: &str) -> bool {
 
 /// Bleibt `other` bei derselben Hauptversion? Unter 1.0 zählt wie bei Cargo und
 /// npm die zweite Stelle.
-fn compatible(version: &str, other: &str) -> bool {
+pub(crate) fn compatible(version: &str, other: &str) -> bool {
     let (a, b) = (version_key(version), version_key(other));
     let lead = a.iter().take_while(|n| **n == 0).count().min(2) + 1;
     let head = |v: &[u64]| {

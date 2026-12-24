@@ -12,6 +12,7 @@ use crate::journey::{Journey, Need};
 use crate::logins::Barred;
 use crate::review::Review;
 use crate::talks::{Round, Stage};
+use crate::upgrade::{Ending, Upgrade};
 use crate::uptime::Trouble;
 
 /// Länge von Titel und Einzelheit in der Liste.
@@ -203,6 +204,33 @@ pub fn automation(automation: &Automation, run: &Run) -> Option<Item> {
             reason,
             Place::Automation,
             run.finished.unwrap_or(run.started),
+        )
+    })
+}
+
+pub fn upgrade_id(id: u64) -> String {
+    format!("done:upgrade:{id}")
+}
+
+/// Ergebnis einer Umstellung auf eine neue Hauptversion (ADR-0091).
+pub fn upgrade(upgrade: &Upgrade) -> Option<Item> {
+    let (reason, detail) = match upgrade.state.ending.as_ref()? {
+        Ending::Done => (Reason::Finished, ""),
+        Ending::Stopped { reason, .. } => (Reason::Failed, reason.as_str()),
+        // Wer selbst anhielt, weiß es.
+        Ending::Cancelled => return None,
+    };
+    Some(Item {
+        project: Some(upgrade.project.clone()),
+        subject: shorten(&upgrade.jump.title(), SUBJECT),
+        detail: shorten(detail, DETAIL),
+        record: Some(upgrade.id.to_string()),
+        ..item(
+            upgrade_id(upgrade.id),
+            Kind::Done,
+            reason,
+            Place::Upgrade,
+            upgrade.finished.unwrap_or(upgrade.started),
         )
     })
 }

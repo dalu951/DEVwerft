@@ -49,6 +49,7 @@ export default defineMessages({
     "usage.kind.ci-fix": "CI-Reparatur",
     "usage.kind.research": "Forschung",
     "usage.kind.automation": "Automation",
+    "usage.kind.upgrade": "Umstellung",
     "usage.kind.legacy": "Nicht zugeordnet",
     "usage.daily": "Tagesverlauf",
     "budget.usedUp": "Das Monatsbudget ist aufgebraucht: {spent} von {limit}.",
@@ -66,7 +67,7 @@ export default defineMessages({
     "usage.budgetTokens": "Limit in Millionen Tokens",
     "usage.budgetWarn": "Warnschwelle (%)",
     "usage.budgetHint":
-      "Leere Felder heißen: keine Grenze. Ist eine erreicht, startet von selbst kein Agent mehr, und bei jedem Start von Hand fragt DEVwerft nach. Codex und Gemini melden nur Tokens, für sie wirkt nur das Token-Limit. Kimi Code meldet keins von beidem.",
+      "Leere Felder heißen: keine Grenze. Ist eine erreicht, startet von selbst kein Agent mehr, und bei jedem Start von Hand fragt DEVwerft nach. Codex, Gemini CLI und Antigravity CLI melden nur Tokens, für sie wirkt nur das Token-Limit. Kimi Code meldet keins von beidem.",
     "usage.budgetSave": "Speichern",
     "usage.budgetCancel": "Abbrechen",
     "usage.budgetSaved": "Budget gespeichert.",
@@ -210,6 +211,7 @@ export default defineMessages({
     "usage.kind.eval": "Comparison",
     "usage.kind.ci-fix": "CI repair",
     "usage.kind.research": "Research",
+    "usage.kind.upgrade": "Migration",
     "usage.kind.automation": "Automation",
     "usage.kind.legacy": "Unassigned",
     "usage.daily": "Daily trend",
@@ -228,7 +230,7 @@ export default defineMessages({
     "usage.budgetTokens": "Limit in millions of tokens",
     "usage.budgetWarn": "Warning threshold (%)",
     "usage.budgetHint":
-      "Empty fields mean no limit. Once one is reached, no agent starts by itself, and DEVwerft asks before each start by hand. Codex and Gemini only report tokens, so only the token limit applies to them. Kimi Code reports neither.",
+      "Empty fields mean no limit. Once one is reached, no agent starts by itself, and DEVwerft asks before each start by hand. Codex, Gemini CLI and Antigravity CLI only report tokens, so only the token limit applies to them. Kimi Code reports neither.",
     "usage.budgetSave": "Save",
     "usage.budgetCancel": "Cancel",
     "usage.budgetSaved": "Budget saved.",

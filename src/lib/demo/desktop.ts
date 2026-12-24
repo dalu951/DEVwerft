@@ -671,6 +671,7 @@ const AGENTS: Record<string, string> = {
   claude: "Claude Code",
   codex: "Codex",
   gemini: "Gemini CLI",
+  antigravity: "Antigravity CLI",
   opencode: "OpenCode",
   qwen: "Qwen Code",
   kimi: "Kimi Code",
