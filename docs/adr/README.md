@@ -112,4 +112,5 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0094 | [Begleiter-App für die Stores vorbereiten](0094-begleiter-in-die-stores.md) |
 | 0095 | [Pakete in Arbeitskopien vor den Prüfungen einspielen](0095-pakete-in-arbeitskopien.md) |
 | 0096 | [Versionierte Dateien immer lesen](0096-versioniertes-immer-lesen.md) |
+| 0097 | [Updates signieren, getrennt vom Bauen](0097-signieren-getrennt-vom-bauen.md) |
 | 0098 | [Wer Branches wechselt, hat den Projektordner für sich](0098-ein-ordner-ein-schreiber.md) |

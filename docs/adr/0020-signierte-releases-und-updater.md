@@ -1,6 +1,6 @@
 # ADR-0020: Signierte Releases und Auto-Update
 
-- **Status:** angenommen (2026-12-19), Windows-Empfehlung ersetzt durch [ADR-0054](0054-windows-signierung.md)
+- **Status:** angenommen (2026-12-19), Windows-Empfehlung ersetzt durch [ADR-0054](0054-windows-signierung.md), Ablauf im Workflow geändert durch [ADR-0097](0097-signieren-getrennt-vom-bauen.md)
 - **Kontext:** Bisher gab es nur CI-Prüfungen, keine installierbaren Pakete. Unsignierte Pakete
   lösen Warnungen von SmartScreen (Windows) und Gatekeeper (macOS) aus, und ohne Updater muss
   jede neue Version von Hand geladen werden. Schlüssel und Zertifikate hat nur der Betreiber,

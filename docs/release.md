@@ -7,9 +7,9 @@ veröffentlicht. Installierte Apps finden neue Versionen selbst (ADR-0020).
 
 1. Version anheben und Tag setzen, am einfachsten in DEVwerft unter **Repo-Pflege → Release
    vorbereiten** (hebt `package.json`, `Cargo.toml` und `tauri.conf.json` an und setzt `vX.Y.Z`).
-2. Tag pushen. Der Workflow baut macOS, Windows und Linux, lädt alles in ein Release-Entwurf und
-   veröffentlicht ihn, sobald alle drei und die Nachweise fertig sind. Erst dann sehen installierte Apps
-   das Update.
+2. Tag pushen. Der Workflow baut macOS, Windows und Linux, signiert die Updates, legt alles in einen
+   Release-Entwurf und veröffentlicht ihn, sobald auch die Nachweise fertig sind. Erst dann sehen
+   installierte Apps das Update.
 3. Probelauf ohne Veröffentlichung: Actions → Release → „Run workflow“ mit `dry_run`. Die Pakete
    liegen dann als Artefakte am Lauf.
 
@@ -22,11 +22,14 @@ nicht signiert ist und ob die Version Updates selbst findet.
 Jedes Release bekommt `SHA256SUMS`, eine Stückliste und einen Herkunftsnachweis
 ([ADR-0092](adr/0092-schwachstellen-und-nachweise.md)). Geprüft werden sie nach
 [dieser Anleitung](nachweise.md). Secrets braucht es dafür nicht. Im Probelauf liegen sie im Artefakt
-`nachweise`, dort mit `--source-ref refs/heads/BRANCH` prüfen. Scheitert der Job `proof`, bleibt der
+`nachweise`, dort mit `--source-ref refs/heads/BRANCH` prüfen. Scheitert einer der Jobs, bleibt der
 Entwurf unsichtbar:
 
 - „stammt nicht aus diesem Lauf“: Auf der Release-Seite liegt eine Datei, die kein Bau-Job abgelegt hat.
   Erst klären, woher sie kommt, dann den Entwurf löschen und alle Jobs neu starten.
+- „Die Signatur …“ im Job `sign`: Eine Signatur fehlt oder passt nicht zum öffentlichen Schlüssel, zum Paket
+  oder zur Version. Installierte Apps würden das Update ablehnen. Meist gehören die Secrets
+  `TAURI_SIGNING_PRIVATE_KEY` und `TAURI_UPDATER_PUBKEY` nicht zusammen.
 - „Nicht erfasst“ im Job `bom`: Ein Paket fehlt in der Stückliste, meist eine Abhängigkeit direkt aus Git.
 
 Wird eine Lücke gemeldet, gilt der [Ablaufplan für Schwachstellen](schwachstellen.md).
@@ -59,9 +62,14 @@ Erzeugen, einmalig und lokal: `npx tauri signer generate -w ~/.tauri/devwerft.ke
 Den privaten Schlüssel sicher aufheben (z. B. im Passwortmanager). Geht er verloren, nehmen
 bestehende Installationen keine Updates mehr an.
 
-Den privaten Schlüssel und sein Passwort bekommt im Workflow nur der Schritt, der baut und signiert.
-In der Umgebung eines ganzen Jobs sähe sie auch `npm ci` mit Skripten fremder Pakete.
-`scripts/workflow-secrets.test.mjs` prüft das für alle Workflows.
+Den privaten Schlüssel und sein Passwort bekommt im Workflow nur der Job `sign`, der nichts baut und
+keine Skripte fremder Pakete ausführt ([ADR-0097](adr/0097-signieren-getrennt-vom-bauen.md)). Beim Bauen
+gilt ein Wegwerfschlüssel, dessen Signaturen niemand bekommt. Secrets stehen in allen Workflows nur an
+einzelnen Schritten, `scripts/workflow-secrets.test.mjs` prüft beides.
+
+Die ECC-Prüfung an Pull Requests meldet „Environment variable with secret exposed“ für `release.yml`,
+`ios-release.yml` und `mirror.yml`, ohne Zeile. Das ist nach allem, was sich prüfen ließ, ein Fehlalarm:
+In `mirror.yml` steht nur ein einziges Secret, und zwar wie von GitHub empfohlen am Schritt, der es braucht.
 
 ### macOS (Signieren und Notarisieren)
 

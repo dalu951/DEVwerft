@@ -3,6 +3,10 @@ name: Release
 # Signierte Desktop-Builds mit Auto-Update (ADR-0020), dazu Stückliste, Prüfsummen
 # und Herkunftsnachweis (ADR-0092).
 #
+# Getrennte Aufgaben (ADR-0097): `build` führt Bauskripte fremder Pakete aus und bekommt weder
+# Signaturschlüssel noch Schreibrecht. `sign` hat den Schlüssel und führt nur das Signaturprogramm
+# aus. `proof` legt alles zum Release und hat dafür als einziger Schreibrecht und Ausweis.
+#
 # Auslöser: ein Tag `v*` (z. B. aus „Release vorbereiten“ in der Repo-Pflege)
 # oder von Hand. Ohne Secrets entsteht trotzdem ein vollständiger Build,
 # nur unsigniert und ohne Updater. Was signiert wurde, steht in der
@@ -17,6 +21,8 @@ on:
       - "scripts/release-config.mjs"
       - "scripts/release-notes.mjs"
       - "scripts/release-proof.mjs"
+      - "scripts/release-updates.mjs"
+      - "scripts/release-upload.sh"
       - "crates/devwerft-core/examples/stueckliste.rs"
   workflow_dispatch:
     inputs:
@@ -53,10 +59,9 @@ jobs:
       release_id: ${{ steps.release.outputs.id }}
       created: ${{ steps.release.outputs.created }}
       notes: ${{ steps.notes.outputs.body }}
-      owner: ${{ steps.repo.outputs.owner }}
-      name: ${{ steps.repo.outputs.name }}
       matrix: ${{ steps.matrix.outputs.include }}
       version: ${{ steps.version.outputs.version }}
+      updater: ${{ steps.updater.outputs.on }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Plattformen wählen
@@ -77,11 +82,12 @@ jobs:
       - name: App-Version lesen
         id: version
         run: echo "version=$(jq -er .version src-tauri/tauri.conf.json)" >> "$GITHUB_OUTPUT"
-      - name: Release-Repo bestimmen
-        id: repo
-        run: |
-          echo "owner=${RELEASE_REPO%%/*}" >> "$GITHUB_OUTPUT"
-          echo "name=${RELEASE_REPO#*/}" >> "$GITHUB_OUTPUT"
+      - name: Nachsehen, ob es einen Signaturschlüssel gibt
+        id: updater
+        env:
+          # Nur ob es ihn gibt, nie sein Inhalt.
+          PRESENT: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
+        run: echo "on=$PRESENT" >> "$GITHUB_OUTPUT"
       - name: Tag und App-Version vergleichen
         if: startsWith(github.ref, 'refs/tags/')
         env:
@@ -135,10 +141,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     # Ein Intel-Mac braucht für das universelle Paket mehr als doppelt so lange wie ein ARM-Mac.
     timeout-minutes: 120
-    permissions:
-      contents: write
-    # Kein Secret in der Umgebung des Jobs: Auch `npm ci` und fremde Actions sähen es.
-    # Der Signaturschlüssel steht nur im Schritt, der baut und signiert.
+    # Hier laufen Bauskripte fremder Pakete (npm, Vite, Cargo), deshalb nur Lesen und kein
+    # Schlüssel für Updates. Herstellerzertifikate braucht Tauri dagegen beim Packen (ADR-0097).
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -234,33 +238,45 @@ jobs:
           AZURE_CERT_PROFILE: ${{ vars.AZURE_CERT_PROFILE }}
         run: node scripts/release-config.mjs "$RUNNER_TEMP/tauri.release.json" ${{ matrix.platform }}
 
-      - name: Bauen, signieren und hochladen
-        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1
+      - name: Bauen und packen
+        shell: bash
         env:
-          GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          owner: ${{ needs.prepare.outputs.owner }}
-          repo: ${{ needs.prepare.outputs.name }}
-          releaseId: ${{ env.DRY_RUN != 'true' && needs.prepare.outputs.release_id || '' }}
-          # Landet in latest.json und damit unter „Was ist neu?“ in der App.
-          releaseBody: ${{ needs.prepare.outputs.notes }}
-          args: ${{ matrix.args }} --config ${{ runner.temp }}/tauri.release.json
+          ARGS: ${{ matrix.args }}
+          # Fensterlayout des Abbilds auch in der CI setzen.
+          TAURI_BUNDLER_DMG_IGNORE_CI: "true"
+        run: |
+          set -euo pipefail
+          # Tauri packt Updates nur, wenn es sie auch unterschreibt. Dieser Schlüssel gilt nur hier,
+          # seine Signaturen bleiben liegen. Die echten entstehen im Job `sign`.
+          npx tauri signer generate --ci -p "" -w "$RUNNER_TEMP/wegwerf.key" > /dev/null
+          TAURI_SIGNING_PRIVATE_KEY="$(cat "$RUNNER_TEMP/wegwerf.key")"
+          export TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""
+          npx tauri build $ARGS --config "$RUNNER_TEMP/tauri.release.json"
 
-      # Im Probelauf zum Ansehen, sonst Grundlage der Prüfsummen.
+      - name: Update-Paket für macOS benennen
+        if: matrix.platform == 'macos'
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          cd target/universal-apple-darwin/release/bundle/macos
+          # Ohne Updater packt Tauri die App nicht. Ohne „._“-Dateien, an denen das Update scheitern würde.
+          [ -f Devwerft.app.tar.gz ] || COPYFILE_DISABLE=1 tar czf Devwerft.app.tar.gz Devwerft.app
+          mv Devwerft.app.tar.gz "Devwerft_${VERSION}_universal.app.tar.gz"
+
+      # Ohne .sig: Die stammen hier vom Wegwerfschlüssel.
       - name: Pakete aufheben
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: devwerft-${{ matrix.platform }}
           path: |
             target/**/release/bundle/**/*.dmg
-            target/**/release/bundle/**/*.app.tar.gz*
-            target/**/release/bundle/**/*.msi*
-            target/**/release/bundle/**/*-setup.exe*
-            target/**/release/bundle/**/*.AppImage*
-            target/**/release/bundle/**/*.deb*
-            target/**/release/bundle/**/*.rpm*
+            target/**/release/bundle/**/*.app.tar.gz
+            target/**/release/bundle/**/*.msi
+            target/**/release/bundle/**/*-setup.exe
+            target/**/release/bundle/**/*.AppImage
+            target/**/release/bundle/**/*.deb
+            target/**/release/bundle/**/*.rpm
             !target/**/release/bundle/appimage/tools/**
           if-no-files-found: error
           overwrite: true
@@ -271,6 +287,65 @@ jobs:
         run: |
           security delete-keychain "$RUNNER_TEMP/build.keychain" 2>/dev/null || true
           rm -f "$RUNNER_TEMP/AuthKey.p8"
+
+  # Der einzige Job mit dem Schlüssel für App-Updates. Er baut nichts, führt keine Skripte
+  # fremder Pakete aus, nutzt keinen Zwischenspeicher und darf nichts schreiben (ADR-0097).
+  sign:
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      UPDATER: ${{ needs.prepare.outputs.updater }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: devwerft-*
+          path: gebaut
+      - name: Signaturprogramm holen
+        # Nur auspacken: Prüfsummen aus der Sperrdatei, keine Installationsskripte.
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          mkdir pakete
+          find gebaut -type f -exec mv -t pakete {} +
+      - name: Updates signieren
+        if: env.UPDATER == 'true'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          # Direkt aufgerufen, nicht über npx: So kann kein anderes Paket den Namen besetzen.
+          for file in pakete/*; do
+            [[ "$file" == *.dmg ]] ||
+              node node_modules/@tauri-apps/cli/tauri.js signer sign --app-version "$VERSION" "$file" > /dev/null
+          done
+      - name: Signaturen prüfen, Update-Liste schreiben
+        if: env.UPDATER == 'true'
+        env:
+          TAURI_UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
+          RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
+          # Steht in der App unter „Was ist neu?“.
+          RELEASE_NOTES: ${{ needs.prepare.outputs.notes }}
+        run: node scripts/release-updates.mjs pakete "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: env.UPDATER == 'true'
+        with:
+          name: updates
+          path: |
+            pakete/*.sig
+            pakete/latest.json
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
 
   # Eigener Job: Hier laufen Bauskripte fremder Pakete, deshalb ohne jedes Schreibrecht.
   bom:
@@ -303,7 +378,7 @@ jobs:
           retention-days: 7
 
   proof:
-    needs: [prepare, build, bom]
+    needs: [prepare, build, sign, bom]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -311,7 +386,7 @@ jobs:
       # Für den Herkunftsnachweis: GitHub bestätigt damit, welcher Lauf unterschreibt.
       id-token: write
       attestations: write
-    # Das Token bekommen nur die beiden Schritte, die mit dem Release sprechen.
+    # Das Token bekommen nur die Schritte, die mit dem Release sprechen.
     env:
       RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
       BOM: Devwerft_${{ needs.prepare.outputs.version }}_sbom.cdx.json
@@ -320,12 +395,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: devwerft-*
+          pattern: "{devwerft-*,updates}"
           path: gebaut
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: stueckliste
           path: nachweise
+      - name: Pakete zum Release legen
+        if: env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+        run: find gebaut -type f -exec scripts/release-upload.sh {} +
+      # Verglichen wird, was wirklich auf der Release-Seite liegt, auch von früheren Anläufen.
       - name: Prüfsummen schreiben
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
@@ -354,15 +435,7 @@ jobs:
         if: env.DRY_RUN != 'true'
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
-        run: |
-          set -euo pipefail
-          for file in SHA256SUMS "$BOM" "$PROVENANCE"; do
-            # Von einem früheren Anlauf kann die Datei schon da sein.
-            old=$(jq -r --arg name "$file" '.[] | select(.name == $name) | .id' assets.json)
-            [ -z "$old" ] || gh api -X DELETE "repos/$RELEASE_REPO/releases/assets/$old" --silent
-            gh api -X POST "https://uploads.github.com/repos/$RELEASE_REPO/releases/$RELEASE_ID/assets?name=$file" \
-              -H "Content-Type: application/octet-stream" --input "nachweise/$file" --silent
-          done
+        run: scripts/release-upload.sh nachweise/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nachweise
@@ -373,7 +446,7 @@ jobs:
 
   publish:
     # Erst wenn alle Plattformen und Nachweise fertig sind, sehen Nutzer das Update.
-    needs: [prepare, build, proof]
+    needs: [prepare, build, sign, proof]
     if: needs.prepare.outputs.created == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
