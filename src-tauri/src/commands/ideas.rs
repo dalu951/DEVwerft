@@ -64,10 +64,7 @@ fn settings_file(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 fn load_settings(file: &Path) -> IdeaSettings {
-    std::fs::read_to_string(file)
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
-        .unwrap_or_default()
+    devwerft_core::damaged::read(file).unwrap_or_default()
 }
 
 fn book_file(app: &AppHandle, repo: &Path) -> Result<PathBuf, String> {

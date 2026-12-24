@@ -72,6 +72,10 @@ fn sentence(reason: Reason) -> (&'static str, &'static str) {
             "Dein Budget ist aufgebraucht, Agenten warten.",
             "Your budget is used up, agents are waiting.",
         ),
+        Reason::Damaged => (
+            "Einstellungen waren beschädigt, Agenten warten auf dich.",
+            "Settings were damaged, agents are waiting for you.",
+        ),
         Reason::Trust => (
             "Im Projekt gibt es Neues, das du dir erst ansehen solltest.",
             "There is something new in the project you should look at first.",

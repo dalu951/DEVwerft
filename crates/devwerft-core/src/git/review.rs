@@ -230,13 +230,8 @@ impl Repo {
     }
 
     pub fn review_notes(&self) -> Result<Vec<ReviewNote>, GitError> {
-        let file = self.notes_file();
-        match fs::read_to_string(&file) {
-            Ok(text) => serde_json::from_str(&text)
-                .map_err(|e| GitError::Git(format!("Kommentare nicht lesbar: {e}"))),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-            Err(e) => Err(GitError::Git(format!("Kommentare nicht lesbar: {e}"))),
-        }
+        crate::damaged::read(&self.notes_file())
+            .map_err(|e| GitError::Git(format!("Kommentare nicht lesbar: {e}")))
     }
 
     pub fn add_review_note(&self, note: NewReviewNote) -> Result<ReviewNote, GitError> {
@@ -280,11 +275,8 @@ impl Repo {
     fn save_notes(&self, notes: &[ReviewNote]) -> Result<(), GitError> {
         let file = self.notes_file();
         let write = || -> std::io::Result<()> {
-            if let Some(parent) = file.parent() {
-                fs::create_dir_all(parent)?;
-            }
             let text = serde_json::to_string_pretty(notes).map_err(std::io::Error::other)?;
-            fs::write(&file, text)
+            crate::storage::write_atomic(&file, text.as_bytes())
         };
         write().map_err(|e| GitError::Git(format!("Kommentare nicht gespeichert: {e}")))
     }

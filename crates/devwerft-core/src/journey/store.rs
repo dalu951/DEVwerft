@@ -36,11 +36,7 @@ impl JourneyStore {
     }
 
     fn read(&self) -> Result<Entries, StoreError> {
-        match std::fs::read_to_string(&self.file) {
-            Ok(text) => serde_json::from_str(&text).map_err(|e| StoreError::Format(e.to_string())),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Entries::new()),
-            Err(e) => Err(StoreError::Io(e.to_string())),
-        }
+        crate::damaged::read(&self.file).map_err(|e| StoreError::Io(e.to_string()))
     }
 
     fn change<T>(
@@ -164,15 +160,14 @@ mod tests {
     }
 
     #[test]
-    fn beschaedigte_datei_wird_nicht_ueberschrieben() {
+    fn beschaedigte_datei_liegt_beiseite_bevor_neues_dazukommt() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("journeys.json");
         std::fs::write(&file, "{kaputt").unwrap();
         let store = JourneyStore::new(&file);
-        assert!(matches!(
-            store.put(&journey("/a")),
-            Err(StoreError::Format(_))
-        ));
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "{kaputt");
+        store.put(&journey("/a")).unwrap();
+        assert!(store.get(Path::new("/a")).unwrap().is_some());
+        let kept = crate::damaged::list(&[dir.path().into()]);
+        assert_eq!(std::fs::read_to_string(&kept[0].copy).unwrap(), "{kaputt");
     }
 }

@@ -77,13 +77,7 @@ impl UpgradeStore {
     }
 
     fn load(&self) -> Result<Book, UpgradeError> {
-        match std::fs::read_to_string(&self.path) {
-            Ok(text) => {
-                serde_json::from_str(&text).map_err(|e| UpgradeError::Unreadable(e.to_string()))
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Book::default()),
-            Err(e) => Err(UpgradeError::Unreadable(e.to_string())),
-        }
+        crate::damaged::read(&self.path).map_err(|e| UpgradeError::Unreadable(e.to_string()))
     }
 
     fn change<T>(
@@ -252,16 +246,15 @@ mod tests {
     }
 
     #[test]
-    fn kaputte_liste_wird_nicht_ueberschrieben() {
+    fn kaputte_liste_liegt_beiseite_bevor_neues_dazukommt() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("umstellungen.json");
         std::fs::write(&file, "{kaputt").unwrap();
         let store = UpgradeStore::new(&file);
-        assert!(
-            store
-                .begin(Path::new("/a"), &jump(), HarnessKind::Claude)
-                .is_err()
-        );
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "{kaputt");
+        store
+            .begin(Path::new("/a"), &jump(), HarnessKind::Claude)
+            .unwrap();
+        let kept = crate::damaged::list(&[dir.path().into()]);
+        assert_eq!(std::fs::read_to_string(&kept[0].copy).unwrap(), "{kaputt");
     }
 }

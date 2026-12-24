@@ -398,11 +398,7 @@ pub fn save_terminal_metadata(
 }
 
 pub fn load_terminal_metadata(file: &std::path::Path) -> Result<Vec<SavedTerminal>, String> {
-    match std::fs::read_to_string(file) {
-        Ok(text) => serde_json::from_str(&text).map_err(|e| format!("Terminal-Liste defekt: {e}")),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(e) => Err(e.to_string()),
-    }
+    devwerft_core::damaged::read(file).map_err(|e| e.to_string())
 }
 
 fn metadata_file(app: &AppHandle) -> Result<PathBuf, String> {
@@ -420,7 +416,7 @@ fn with_restorable<T>(
 ) -> Result<T, String> {
     let mut slot = terminals.restorable.lock().map_err(|e| e.to_string())?;
     if slot.is_none() {
-        // Eine defekte Datei soll das Terminal nicht blockieren.
+        // Auch eine unlesbare Datei soll das Terminal nicht blockieren.
         *slot = Some(load_terminal_metadata(&metadata_file(app)?).unwrap_or_default());
     }
     Ok(f(slot.as_mut().expect("eben gesetzt")))

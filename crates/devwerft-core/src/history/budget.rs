@@ -1,7 +1,6 @@
 //! Lokale Monats- und Projektbudgets für den Agentenverbrauch.
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -123,12 +122,7 @@ impl BudgetStore {
     }
 
     pub fn load(&self) -> Result<BudgetConfig, HistoryError> {
-        match fs::read_to_string(&self.file) {
-            Ok(text) => serde_json::from_str::<BudgetConfig>(&text)
-                .map_err(|e| HistoryError::Storage(format!("Budget-Datei beschädigt: {e}"))),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BudgetConfig::default()),
-            Err(e) => Err(HistoryError::Storage(e.to_string())),
-        }
+        crate::damaged::read(&self.file).map_err(|e| HistoryError::Storage(e.to_string()))
     }
 
     pub fn save(&self, config: &BudgetConfig) -> Result<(), HistoryError> {

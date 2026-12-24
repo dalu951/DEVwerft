@@ -35,9 +35,8 @@ impl CooldownStore {
 
     /// Ohne Datei, oder wenn sie unlesbar ist, gilt die Vorgabe.
     pub fn load(&self) -> Cooldown {
-        std::fs::read_to_string(&self.file)
+        crate::damaged::read::<Cooldown>(&self.file)
             .ok()
-            .and_then(|text| serde_json::from_str::<Cooldown>(&text).ok())
             .filter(|c| c.days <= MAX_DAYS)
             .unwrap_or_default()
     }

@@ -118,6 +118,8 @@ impl AppData {
             });
             match text {
                 Ok(text) if text.is_empty() && name == AUTOMATIONS => data.left_out.push(name),
+                // Eine beschädigte Datei machte sonst die ganze Sicherung unbrauchbar.
+                Ok(text) if name.ends_with(".json") && !is_json(&text) => data.left_out.push(name),
                 Ok(text) if scan_secrets(&name, &text).is_empty() => {
                     data.files.insert(name, text);
                 }
@@ -185,6 +187,10 @@ impl AppData {
     }
 }
 
+fn is_json(text: &str) -> bool {
+    serde_json::from_str::<serde::de::IgnoredAny>(text).is_ok()
+}
+
 fn allowed(name: &str) -> bool {
     FILES.contains(&name)
         || FOLDERS.iter().chain(&HISTORY_FOLDERS).any(|folder| {
@@ -208,10 +214,7 @@ fn safe_accounts(text: &str, current: &Path) -> Result<String, BackupError> {
         serde_json::from_str::<Vec<Account>>(text)
             .map_err(|e| BackupError::InvalidAppData(format!("{ACCOUNTS}: {e}")))
     };
-    let mut accounts = match fs::read_to_string(current) {
-        Ok(text) => parse(&text)?,
-        Err(_) => Vec::new(),
-    };
+    let mut accounts: Vec<Account> = crate::damaged::read(current)?;
     for account in parse(text)? {
         let host = account
             .base_url
@@ -236,10 +239,7 @@ fn safe_models(text: &str, current: &Path) -> Result<String, BackupError> {
         serde_json::from_str::<ModelSettings>(text)
             .map_err(|e| BackupError::InvalidAppData(format!("{MODELS}: {e}")))
     };
-    let known = match fs::read_to_string(current) {
-        Ok(text) => parse(&text)?,
-        Err(_) => ModelSettings::default(),
-    };
+    let known: ModelSettings = crate::damaged::read(current)?;
     let mut settings = parse(text)?;
     settings
         .profiles

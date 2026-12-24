@@ -50,10 +50,10 @@ export function git(dir, ...args) {
 
 /**
  * Ein Rechner für einen Durchlauf: Heimordner, Programme und Projekte.
- * `projects` sind Ordnernamen mit Dateien, das erste ist gewählt.
+ * `projects` sind Ordnernamen mit Dateien, das erste ist gewählt. `home` ist der
+ * Heimordner, sonst ein neuer.
  */
-export function machine(projects = {}) {
-  const home = mkdtempSync(join(tmpdir(), "devwerft-e2e-"));
+export function machine(projects = {}, home = mkdtempSync(join(tmpdir(), "devwerft-e2e-"))) {
   const bin = join(home, "bin");
   mkdirSync(bin);
   for (const file of readdirSync(join(here, "attrappen"))) {

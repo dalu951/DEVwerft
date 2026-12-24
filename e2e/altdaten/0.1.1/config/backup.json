@@ -1,0 +1,28 @@
+{
+  "enabled": true,
+  "interval": "daily",
+  "folder": null,
+  "projects": {
+    "/tmp/devwerft-altdaten-0.1.1/Projekte/Liste": {
+      "excluded": false,
+      "last_try": 1798132845,
+      "last_ok": 1798132845,
+      "error": null,
+      "mirrors": []
+    },
+    "/tmp/devwerft-altdaten-0.1.1/Projekte/Notizen": {
+      "excluded": true,
+      "last_try": 0,
+      "last_ok": null,
+      "error": null,
+      "mirrors": []
+    },
+    "/tmp/devwerft-altdaten-0.1.1/Projekte/Zähler fertig": {
+      "excluded": false,
+      "last_try": 1798132845,
+      "last_ok": 1798132845,
+      "error": null,
+      "mirrors": []
+    }
+  }
+}

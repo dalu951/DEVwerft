@@ -152,6 +152,9 @@ pub fn journey(journey: &Journey) -> Option<Item> {
                 .join(", "),
         ),
         Need::Agent { message } => (Kind::Question, Reason::Agent, "agent", message.clone()),
+        Need::Budget { message } if *message == BudgetStop::Damaged.to_string() => {
+            (Kind::Question, Reason::Damaged, "damaged", message.clone())
+        }
         Need::Budget { message } => (Kind::Question, Reason::Budget, "budget", message.clone()),
         Need::Trust { message } => (Kind::Approval, Reason::Trust, "trust", message.clone()),
         Need::Secrets { files } => (Kind::Question, Reason::Secrets, "secrets", files.join(", ")),
@@ -404,7 +407,11 @@ pub fn trust(project: &Path, files: &[String], at: i64) -> Item {
 /// Arbeit im Hintergrund wartet auf Budget. `month` (z. B. `2026-12`) gehört
 /// zur Kennung, damit es im nächsten Monat eine neue Sache ist.
 pub fn budget(project: &Path, stop: &BudgetStop, month: &str, at: i64) -> Item {
-    let total = matches!(stop, BudgetStop::Exceeded(block) if block.scope == BudgetScope::Total);
+    let total = match stop {
+        BudgetStop::Exceeded(block) => block.scope == BudgetScope::Total,
+        BudgetStop::Damaged => true,
+        BudgetStop::Unreadable(_) => false,
+    };
     let scope = if total {
         "alles".to_string()
     } else {
@@ -416,7 +423,10 @@ pub fn budget(project: &Path, stop: &BudgetStop, month: &str, at: i64) -> Item {
         ..item(
             format!("budget:{month}:{scope}"),
             Kind::Question,
-            Reason::Budget,
+            match stop {
+                BudgetStop::Damaged => Reason::Damaged,
+                _ => Reason::Budget,
+            },
             Place::Budget,
             at,
         )

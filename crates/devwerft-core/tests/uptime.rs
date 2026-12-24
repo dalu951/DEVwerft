@@ -616,5 +616,8 @@ fn stand_bleibt_ueber_einen_neustart_erhalten() {
     let again = UptimeStore::new(&file).get(Path::new("/p")).unwrap();
     assert_eq!(again.troubles(URL, NOW).len(), 1);
     std::fs::write(&file, "{kaputt").unwrap();
-    assert!(store.get(Path::new("/p")).is_err());
+    let empty = store.get(Path::new("/p")).unwrap();
+    assert!(empty.troubles(URL, NOW).is_empty());
+    let kept = devwerft_core::damaged::list(&[file.parent().unwrap().into()]);
+    assert_eq!(std::fs::read_to_string(&kept[0].copy).unwrap(), "{kaputt");
 }

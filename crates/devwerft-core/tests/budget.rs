@@ -4,6 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use devwerft_core::damaged;
 use devwerft_core::harness::{HarnessKind, Tokens};
 use devwerft_core::history::{
     Books, BudgetConfig, BudgetRule, BudgetScope, BudgetStop, BudgetStore, BudgetUnit, Meter,
@@ -166,12 +167,27 @@ fn unlesbare_zahlen_loesen_die_bremse_nicht() {
         block(desk.books.check(Path::new("/a"))),
         (BudgetScope::Total, BudgetUnit::Usd)
     );
+}
 
-    fs::write(desk.dir.path().join("budget.json"), "{kaputt").unwrap();
-    assert!(matches!(
-        desk.books.check(Path::new("/a")),
-        Err(BudgetStop::Unreadable(_))
-    ));
+/// Ohne diese Dateien hätten Agenten keine Grenze, ein anderes Modell oder
+/// keine Netzregeln. Auch ein zugestimmter Start wartet dann.
+#[test]
+fn nach_einer_beschaedigten_schutzdatei_startet_nichts_bis_zur_bestaetigung() {
+    for name in ["budget.json", "models.json", "sandbox.json"] {
+        let desk = Desk::dollars(1.0);
+        let dirs = [desk.dir.path().to_path_buf()];
+        fs::write(desk.dir.path().join(name), "{kaputt").unwrap();
+        for rule in [BudgetRule::Strict, BudgetRule::Approved] {
+            let stop = desk.meter("/a", rule).allow();
+            assert_eq!(stop, Err(BudgetStop::Damaged), "{name}");
+        }
+        // Neu gespeichert ist nicht bestätigt.
+        fs::write(desk.dir.path().join(name), "{}").unwrap();
+        assert_eq!(desk.books.check(Path::new("/a")), Err(BudgetStop::Damaged));
+        let open: Vec<_> = damaged::list(&dirs).into_iter().map(|d| d.copy).collect();
+        damaged::confirm(&dirs, &open).unwrap();
+        assert_eq!(desk.books.check(Path::new("/a")), Ok(()), "{name}");
+    }
 }
 
 #[test]

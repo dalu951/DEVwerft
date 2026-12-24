@@ -827,16 +827,18 @@ fn aendern_loeschen_und_unbekanntes() {
 }
 
 #[test]
-fn eine_kaputte_datei_wird_nie_ueberschrieben() {
+fn eine_kaputte_datei_liegt_beiseite_und_nichts_laeuft_los() {
     let shelf = Shelf::new();
     let id = shelf.on(draft(daily(9, 0)), at(1, 8, 0));
     std::fs::write(shelf.file(), "{kaputt").unwrap();
     let now = moment(at(2, 9, 0));
-    assert!(shelf.store.list().is_err());
+    assert!(shelf.store.list().unwrap().is_empty());
     assert!(shelf.store.claim_slot(&id, now).is_err());
-    assert!(shelf.store.create(draft(daily(9, 0)), now).is_err());
-    assert!(shelf.store.recover(now).is_err());
-    assert_eq!(std::fs::read_to_string(shelf.file()).unwrap(), "{kaputt");
+    assert!(shelf.store.recover(now).unwrap().is_empty());
+    shelf.store.create(draft(daily(9, 0)), now).unwrap();
+    assert_eq!(shelf.store.list().unwrap().len(), 1);
+    let kept = devwerft_core::damaged::list(&[shelf.file().parent().unwrap().into()]);
+    assert_eq!(std::fs::read_to_string(&kept[0].copy).unwrap(), "{kaputt");
 }
 
 #[test]

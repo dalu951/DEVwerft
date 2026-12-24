@@ -1,7 +1,6 @@
 //! Freigaben je Projekt: Fingerabdrücke, die der Mensch gesehen hat.
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -156,10 +155,7 @@ impl Trust {
 
     /// Eine unlesbare Datei gilt als leer: Dann wird neu gefragt.
     fn load(&self) -> Stored {
-        fs::read_to_string(&self.file)
-            .ok()
-            .and_then(|text| serde_json::from_str(&text).ok())
-            .unwrap_or_default()
+        crate::damaged::read(&self.file).unwrap_or_default()
     }
 
     pub fn report(&self, workdir: &Path) -> Report {
@@ -219,7 +215,7 @@ impl Trust {
             return Ok(());
         }
         with_path_lock(&self.file, || {
-            let mut stored = self.load();
+            let mut stored: Stored = crate::damaged::read(&self.file)?;
             let files = stored.projects.entry(place.project.clone()).or_default();
             for part in parts {
                 let versions = files.entry(part.path.clone()).or_default();

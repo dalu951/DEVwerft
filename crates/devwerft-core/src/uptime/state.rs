@@ -378,12 +378,8 @@ impl UptimeStore {
     }
 
     fn read(&self) -> Result<Entries, String> {
-        match std::fs::read_to_string(&self.file) {
-            Ok(text) => serde_json::from_str(&text)
-                .map_err(|e| format!("Der Stand des Wächters ist nicht lesbar: {e}")),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Entries::new()),
-            Err(e) => Err(format!("Der Stand des Wächters ist nicht lesbar: {e}")),
-        }
+        crate::damaged::read(&self.file)
+            .map_err(|e| format!("Der Stand des Wächters ist nicht lesbar: {e}"))
     }
 
     pub fn get(&self, project: &Path) -> Result<Watch, String> {

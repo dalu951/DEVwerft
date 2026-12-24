@@ -455,7 +455,7 @@ fn budget_stufen_speichern_und_validieren() {
     assert_eq!(store.load().unwrap(), cfg);
 
     std::fs::write(dir.path().join("budget.json"), "{kaputt").unwrap();
-    assert!(store.load().is_err());
+    assert_eq!(store.load().unwrap(), BudgetConfig::default());
 }
 
 #[test]

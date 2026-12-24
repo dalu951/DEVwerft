@@ -44,9 +44,8 @@ impl CheckLimitStore {
     /// Ohne Datei, oder wenn sie unlesbar ist, gilt der übliche Wert. Ganz ohne
     /// Zeitlimit läuft nie eine Prüfung.
     pub fn load(&self) -> CheckLimit {
-        std::fs::read_to_string(&self.file)
+        crate::damaged::read::<CheckLimit>(&self.file)
             .ok()
-            .and_then(|text| serde_json::from_str::<CheckLimit>(&text).ok())
             .filter(|limit| MINUTES.contains(&limit.minutes))
             .unwrap_or_default()
     }

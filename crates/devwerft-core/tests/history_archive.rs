@@ -432,9 +432,12 @@ fn unlesbare_regel_raeumt_nichts_weg() {
     fs::create_dir_all(p.path("config")).unwrap();
     fs::write(p.path("config/verlauf.json"), "{").unwrap();
     let archive = p.archive();
-    assert!(archive.tidy(1_000 * DAY, &[]).is_err());
-    assert!(archive.set_rule(Some(30)).is_err());
+    assert_eq!(archive.tidy(1_000 * DAY, &[]).unwrap(), 0);
     assert_eq!(archive.list(None, None, &[]).unwrap().len(), 1);
+    archive.set_rule(Some(30)).unwrap();
+    assert_eq!(archive.rule().unwrap().after_days, Some(30));
+    let kept = devwerft_core::damaged::list(&[p.path("config")]);
+    assert_eq!(fs::read_to_string(&kept[0].copy).unwrap(), "{");
 }
 
 #[test]

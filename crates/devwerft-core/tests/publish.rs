@@ -509,7 +509,9 @@ fn stand_uebersteht_neustart() {
     store.remove(Path::new("/p")).unwrap();
     assert_eq!(store.get(Path::new("/p")).unwrap(), None);
     fs::write(dir.path().join("p.json"), "{kaputt").unwrap();
-    assert!(store.put(&netlify("a")).is_err());
+    store.put(&netlify("a")).unwrap();
+    let kept = devwerft_core::damaged::list(&[dir.path().into()]);
+    assert_eq!(fs::read_to_string(&kept[0].copy).unwrap(), "{kaputt");
 }
 
 #[test]

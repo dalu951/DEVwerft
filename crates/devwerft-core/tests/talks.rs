@@ -645,8 +645,15 @@ fn der_speicher_behaelt_beantwortetes_und_meldet_schaeden() {
     }
     assert!(store.pull(1).unwrap().answered.is_empty());
     assert_eq!(store.pull(205).unwrap().answered.len(), 1);
-    // Unlesbar heißt nicht leer, sonst ginge etwas doppelt hinaus.
+    // Mit dem Durchgang sind auch seine Antworten weg, doppelt geht nichts hinaus.
+    store.put(&round(&desk)).unwrap();
     std::fs::write(&file, "{").unwrap();
+    assert!(store.rounds().unwrap().is_empty());
+    assert!(store.pull(205).unwrap().answered.is_empty());
+    let kept = devwerft_core::damaged::list(&[dir.path().into()]);
+    assert_eq!(std::fs::read_to_string(&kept[0].copy).unwrap(), "{");
+    // Lässt sie sich gar nicht lesen, bleibt es ein Fehler.
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir(&file).unwrap();
     assert!(store.pull(1).is_err());
-    assert!(store.drop_round(1).is_err());
 }
