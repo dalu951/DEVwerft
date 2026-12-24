@@ -7,6 +7,7 @@
   import { belongsTo, projectApi, workspace, type RunningAgent } from "#lib/projects.svelte";
   import BudgetDialog from "#lib/components/BudgetDialog.svelte";
   import TrustDialog from "#lib/components/TrustDialog.svelte";
+  import DamagedNotice from "#lib/components/DamagedNotice.svelte";
   import CrashReportDialog from "#lib/components/CrashReportDialog.svelte";
   import { crashReport } from "#lib/crashReport.svelte";
   import { watchUiErrors } from "#lib/diagnostics";
@@ -294,6 +295,7 @@
 
   <main class:wide={active === "Dateien" && !!project}>
     {#if backendOffline}<div class="notice error" role="alert">{t("companion.unreachable", { name: "DEVwerft" })}</div>{/if}
+    <DamagedNotice />
     {#if workspace.error}<div class="notice error" role="alert">{workspace.error}</div>{/if}
     {#if needsProject(active) && !project}
       {#if workspace.loaded}

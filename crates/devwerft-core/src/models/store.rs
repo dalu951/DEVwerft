@@ -2,7 +2,6 @@
 //! Zugangsschlüssel ausschließlich im Schlüsselbund.
 
 use std::collections::BTreeMap;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -42,12 +41,7 @@ impl<'a, S: SecretStore> ModelStore<'a, S> {
     }
 
     pub fn load(&self) -> Result<ModelSettings, ModelError> {
-        match fs::read_to_string(&self.file) {
-            Ok(text) => serde_json::from_str(&text)
-                .map_err(|e| ModelError::Storage(format!("Datei beschädigt: {e}"))),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(ModelSettings::default()),
-            Err(err) => Err(ModelError::Storage(err.to_string())),
-        }
+        crate::damaged::read(&self.file).map_err(|e| ModelError::Storage(e.to_string()))
     }
 
     /// Speichert ein neues oder geändertes Profil. Ein leerer Schlüssel lässt

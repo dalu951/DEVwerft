@@ -123,13 +123,9 @@ impl PublishStore {
     }
 
     fn read(&self) -> Result<Entries, PublishError> {
-        match std::fs::read_to_string(&self.file) {
-            Ok(text) => serde_json::from_str(&text).map_err(|e| {
-                PublishError::Local(format!("Der gespeicherte Stand ist nicht lesbar: {e}"))
-            }),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Entries::new()),
-            Err(e) => Err(io(e)),
-        }
+        crate::damaged::read(&self.file).map_err(|e| {
+            PublishError::Local(format!("Der gespeicherte Stand ist nicht lesbar: {e}"))
+        })
     }
 
     fn change(&self, work: impl FnOnce(&mut Entries)) -> Result<(), PublishError> {

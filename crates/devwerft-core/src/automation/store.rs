@@ -180,13 +180,7 @@ impl AutomationStore {
     }
 
     fn load(&self) -> Result<Book, AutomationError> {
-        match std::fs::read_to_string(&self.path) {
-            Ok(text) => {
-                serde_json::from_str(&text).map_err(|e| AutomationError::Unreadable(e.to_string()))
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Book::default()),
-            Err(e) => Err(AutomationError::Unreadable(e.to_string())),
-        }
+        crate::damaged::read(&self.path).map_err(|e| AutomationError::Unreadable(e.to_string()))
     }
 
     fn change<T>(

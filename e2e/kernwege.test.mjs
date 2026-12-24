@@ -1,7 +1,7 @@
 // Die Kernwege der App von Anfang bis Ende (ADR-0085): echte App, echtes Git, nachgebauter
 // Agent, nur Tastatur. Auf jeder Station misst axe-core, ob schwere Hürden dazukamen.
 import assert from "node:assert/strict";
-import { existsSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { App, KEY, git, machine } from "./app.mjs";
@@ -212,6 +212,40 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
       await app.until(`Inhalt in „${name}“`, () => app.page.run(`const text = document.querySelector("main").innerText.trim(); return text.length > 10 && !text.includes("Lädt")`));
       await measure(name);
     }
+  });
+
+  way("Beschädigte Dateien sperren nichts", { projects: { Liste: LISTE } }, async (app, place, measure) => {
+    const { config, data } = place;
+    await app.close();
+    mkdirSync(data, { recursive: true });
+    const broken = { [join(config, "budget.json")]: '{"monthly_usd": 2', [join(config, "autopilot.json")]: "", [join(data, "journeys.json")]: "[]" };
+    for (const [file, text] of Object.entries(broken)) writeFileSync(file, text);
+    await app.reopen(place);
+
+    // Der Bereich öffnet sich, und der Agent wartet, weil das Budget fehlt.
+    await app.sees("Ein Teil deiner Daten war beschädigt");
+    await app.sees("Budget");
+    await app.sees("Bis dahin startet kein Agent.");
+    await measure("Hinweis auf beschädigte Dateien");
+    await app.use("Mein Produkt");
+    await app.reach("Deine Idee");
+    await app.type("Ein Zähler");
+    await app.use("Los geht's");
+    await app.sees("Kein Agent startet, bis du den Hinweis oben in DEVwerft am Rechner bestätigt hast.");
+
+    const kept = () => [config, data].flatMap((dir) => readdirSync(join(dir, "beschaedigt")).filter((n) => n.endsWith(".json")).map((n) => join(dir, "beschaedigt", n)));
+    const texts = kept().map((file) => readFileSync(file, "utf8"));
+    for (const text of Object.values(broken)) assert.ok(texts.includes(text), `Nicht aufgehoben: ${text}`);
+    await app.use("Verstanden");
+    await app.until("das Ende des Hinweises", async () => !(await app.text()).includes("Ein Teil deiner Daten"));
+    assert.deepEqual(kept(), []);
+    // Jetzt arbeitet der Agent, auch nach einem Neustart.
+    await app.use("Weitermachen");
+    await app.ready("Genau so bauen");
+    await app.restart(place);
+    await app.use("Mein Produkt");
+    await app.ready("Genau so bauen");
+    assert.ok(!(await app.text()).includes("Ein Teil deiner Daten"), "Bestätigtes meldet sich noch einmal");
   });
 
   way("Fehler auf Englisch", { projects: { Liste: LISTE } }, async (app, place) => {

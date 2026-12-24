@@ -45,11 +45,8 @@ fn keychain_key(var: &str) -> String {
     format!("mcp:{var}")
 }
 
-fn read_index(file: &Path) -> BTreeSet<String> {
-    std::fs::read_to_string(file)
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+fn read_index(file: &Path) -> Result<BTreeSet<String>, String> {
+    devwerft_core::damaged::read(file).map_err(|err| err.to_string())
 }
 
 fn write_index(file: &Path, index: &BTreeSet<String>) -> Result<(), String> {
@@ -62,7 +59,7 @@ pub(crate) fn store_secrets(file: &Path, secrets: &[(String, String)]) -> Result
     if secrets.is_empty() {
         return Ok(());
     }
-    let mut index = read_index(file);
+    let mut index = read_index(file)?;
     for (var, value) in secrets {
         Keyring
             .set(&keychain_key(var), value)
@@ -77,7 +74,7 @@ pub(crate) fn remove_secret_names(file: &Path, names: &[String]) -> Result<(), S
     if names.is_empty() {
         return Ok(());
     }
-    let mut index = read_index(file);
+    let mut index = read_index(file)?;
     let mut changed = false;
     for var in names {
         Keyring
@@ -115,7 +112,7 @@ pub fn session_secrets(
     let (Ok(file), Ok(cfg)) = (index_file(app), files(app)) else {
         return Vec::new();
     };
-    let index = read_index(&file);
+    let index = read_index(&file).unwrap_or_default();
     if index.is_empty() {
         return Vec::new();
     }

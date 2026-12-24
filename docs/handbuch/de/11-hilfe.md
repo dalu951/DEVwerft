@@ -67,6 +67,15 @@ Das ist Absicht, solange es ein Produkt baut oder pflegt oder der Autopilot an i
 
 Neue Versionen meldet DEVwerft unten links. „Installieren“ lädt sie und startet neu. Fehlt diese Anzeige, enthält deine Version keine automatischen Updates. Lade neue Versionen dann von der Release-Seite.
 
+Deine Projekte, Produkte und Einstellungen bleiben bei jedem Update erhalten. Ein halbfertiges Produkt baut danach weiter.
+
+## Ein Teil meiner Daten war beschädigt
+
+Nach einem Stromausfall oder bei voller Festplatte kann eine Datei von DEVwerft unlesbar werden. Dann fängt nur dieser eine Bereich neu an, alles andere bleibt. Oben im Fenster steht, was betroffen ist. Gelöscht wird nichts: Unter „Wo liegt das?“ siehst du den Ordner mit dem alten Inhalt.
+
+- **Zurückholen:** Unter **Sicherung** spielst du einen früheren Stand der App-Daten ein. DEVwerft legt jeden Tag einen ab.
+- **Kein Agent startet:** Standen in der Datei dein Budget, deine Modelle oder der Schutz, wartet DEVwerft. Prüfe die Einstellungen und klicke auf „Verstanden“.
+
 ## Eine KI-Antwort melden
 
 Schreibt ein Agent etwas Anstößiges oder Gefährliches, klicke unter **Einrichtung** auf „KI-Antwort melden“. Im Browser öffnet sich ein leeres Formular auf GitHub. Beschreibe dort, was passiert ist. DEVwerft schickt nichts mit, und was du absendest, ist für alle sichtbar.

@@ -5,7 +5,6 @@
 //! Erst eine übernommene Idee wird als Roadmap-Aufgabe Teil des Repositorys.
 
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -280,11 +279,7 @@ pub fn book_path(dir: &Path, project: &Path) -> PathBuf {
 
 /// Lädt die Ideenliste (leer, wenn es noch keine gibt).
 pub fn load(path: &Path) -> Result<IdeaBook, IdeaError> {
-    match fs::read_to_string(path) {
-        Ok(text) => serde_json::from_str(&text).map_err(|e| IdeaError::Io(e.to_string())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(IdeaBook::default()),
-        Err(e) => Err(IdeaError::Io(e.to_string())),
-    }
+    crate::damaged::read(path).map_err(|e| IdeaError::Io(e.to_string()))
 }
 
 /// Speichert die Ideenliste atomar über eine eindeutige Zwischendatei.
@@ -295,6 +290,8 @@ pub fn save(path: &Path, book: &IdeaBook) -> Result<(), IdeaError> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     fn proposal(title: &str) -> Proposal {
@@ -393,6 +390,7 @@ mod tests {
         save(&path, &book).unwrap();
         assert_eq!(load(&path).unwrap(), book);
         fs::write(&path, "kaputt").unwrap();
-        assert!(matches!(load(&path), Err(IdeaError::Io(_))));
+        assert_eq!(load(&path).unwrap(), IdeaBook::default());
+        assert_eq!(crate::damaged::list(&[dir.path().into()]).len(), 1);
     }
 }

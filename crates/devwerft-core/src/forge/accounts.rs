@@ -38,12 +38,7 @@ impl<'a, S: SecretStore> AccountStore<'a, S> {
     }
 
     pub fn list(&self) -> Result<Vec<Account>, ForgeError> {
-        match fs::read_to_string(&self.file) {
-            Ok(text) => serde_json::from_str(&text)
-                .map_err(|e| ForgeError::InvalidConfig(format!("Kontodatei beschädigt: {e}"))),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-            Err(err) => Err(ForgeError::InvalidConfig(err.to_string())),
-        }
+        crate::damaged::read(&self.file).map_err(|e| ForgeError::InvalidConfig(e.to_string()))
     }
 
     /// Prüft das Token beim Dienst und speichert das Konto erst danach.

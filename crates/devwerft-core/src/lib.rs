@@ -9,6 +9,7 @@ pub mod care;
 pub mod checkpoint;
 pub mod ciwatch;
 pub mod copies;
+pub mod damaged;
 pub mod design;
 pub mod diagnostics;
 pub mod ecc;

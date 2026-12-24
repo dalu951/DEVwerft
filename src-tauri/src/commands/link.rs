@@ -680,13 +680,7 @@ fn normalize_relay(raw: Option<String>) -> Result<Option<String>, String> {
 }
 
 fn load_settings(app: &AppHandle) -> Result<LinkSettings, String> {
-    match std::fs::read_to_string(settings_file(app)?) {
-        Ok(text) => {
-            serde_json::from_str(&text).map_err(|e| format!("Kopplungs-Einstellungen defekt: {e}"))
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(LinkSettings::default()),
-        Err(e) => Err(e.to_string()),
-    }
+    devwerft_core::damaged::read(&settings_file(app)?).map_err(|e| e.to_string())
 }
 
 fn save_settings(app: &AppHandle, settings: &LinkSettings) -> Result<(), String> {
@@ -696,11 +690,7 @@ fn save_settings(app: &AppHandle, settings: &LinkSettings) -> Result<(), String>
 }
 
 fn load_devices(app: &AppHandle) -> Result<Vec<PairedDevice>, String> {
-    match std::fs::read_to_string(devices_file(app)?) {
-        Ok(text) => serde_json::from_str(&text).map_err(|e| format!("Geräteliste beschädigt: {e}")),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
-        Err(e) => Err(e.to_string()),
-    }
+    devwerft_core::damaged::read(&devices_file(app)?).map_err(|e| e.to_string())
 }
 
 fn save_devices(file: &std::path::Path, devices: &[PairedDevice]) -> Result<(), String> {

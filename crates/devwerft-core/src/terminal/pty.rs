@@ -45,6 +45,12 @@ impl Terminal {
             }
             None => CommandBuilder::new_default_prog(),
         };
+        for (name, value) in crate::process::without_package() {
+            match value {
+                Some(value) => command.env(name, value),
+                None => command.env_remove(name),
+            }
+        }
         command.cwd(&spec.cwd);
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");

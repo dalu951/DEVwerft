@@ -1,0 +1,17 @@
+{
+  "projects": {
+    "/tmp/devwerft-altdaten-0.1.1/Projekte/Liste": {
+      "enabled": true,
+      "folders": [
+        {
+          "path": "/tmp/devwerft-altdaten-0.1.1/Projekte/Notizen",
+          "write": true
+        }
+      ]
+    },
+    "/tmp/devwerft-altdaten-0.1.1/Projekte/Notizen": {
+      "enabled": false,
+      "folders": []
+    }
+  }
+}

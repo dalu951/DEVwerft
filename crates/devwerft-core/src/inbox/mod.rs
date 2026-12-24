@@ -57,6 +57,8 @@ pub enum Reason {
     Secrets,
     Problem,
     Budget,
+    /// Eine Datei mit Schutzregeln war beschädigt (ADR-0105).
+    Damaged,
     Trust,
     /// Mit dieser Anmeldung arbeitet der Agent nur unter Aufsicht (ADR-0081).
     Account,

@@ -126,12 +126,7 @@ impl BackupStore {
     }
 
     pub fn load(&self) -> Result<BackupState, BackupError> {
-        match std::fs::read_to_string(&self.file) {
-            Ok(text) => serde_json::from_str(&text)
-                .map_err(|e| BackupError::Io(format!("{}: {e}", self.file.display()))),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(BackupState::default()),
-            Err(e) => Err(e.into()),
-        }
+        Ok(crate::damaged::read(&self.file)?)
     }
 
     pub fn update<T>(&self, change: impl FnOnce(&mut BackupState) -> T) -> Result<T, BackupError> {
@@ -287,11 +282,13 @@ mod tests {
     }
 
     #[test]
-    fn beschaedigte_datei_wird_nicht_ueberschrieben() {
+    fn beschaedigte_datei_liegt_beiseite_bevor_neues_dazukommt() {
         let (dir, store) = store();
         let file = dir.path().join("backup.json");
         std::fs::write(&file, "{kaputt").unwrap();
-        assert!(store.update(|_| ()).is_err());
-        assert_eq!(std::fs::read_to_string(&file).unwrap(), "{kaputt");
+        store.update(|state| state.enabled = false).unwrap();
+        assert!(!store.load().unwrap().enabled);
+        let kept = crate::damaged::list(&[dir.path().into()]);
+        assert_eq!(std::fs::read_to_string(&kept[0].copy).unwrap(), "{kaputt");
     }
 }

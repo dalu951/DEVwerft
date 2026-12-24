@@ -7,11 +7,12 @@ mod start_check;
 use tauri::Manager;
 
 use commands::{
-    archive, attachments, automation, autopilot, backup, care, checkpoints, checks, design,
-    diagnostics, ecc, evals, files, flow, forge, git, git_sync, history, hunks, hunt, ideas, inbox,
-    journey, learn, link, local_models, logins, mcp, models, packages, parallel, preview, project,
-    projects, proof, publish, queue, research, resume, review, roadmap, sandbox, security_watch,
-    sessions, setup, skills, speech, talks, terminal, toolbox, trust, updates, upgrade, uptime,
+    archive, attachments, automation, autopilot, backup, care, checkpoints, checks, damaged,
+    design, diagnostics, ecc, evals, files, flow, forge, git, git_sync, history, hunks, hunt,
+    ideas, inbox, journey, learn, link, local_models, logins, mcp, models, packages, parallel,
+    preview, project, projects, proof, publish, queue, research, resume, review, roadmap, sandbox,
+    security_watch, sessions, setup, skills, speech, talks, terminal, toolbox, trust, updates,
+    upgrade, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -119,6 +120,8 @@ pub fn run() {
             design::design_save,
             design::design_migrate_brief,
             design::design_wish_brief,
+            damaged::damaged_list,
+            damaged::damaged_confirm,
             diagnostics::diagnostics_report,
             diagnostics::diagnostics_seen,
             diagnostics::diagnostics_open_issue,

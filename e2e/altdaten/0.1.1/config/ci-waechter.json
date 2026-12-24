@@ -1,0 +1,5 @@
+{
+  "auto_fix": true,
+  "harness": "claude",
+  "interval_secs": 900
+}

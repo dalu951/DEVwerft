@@ -80,12 +80,7 @@ impl ProjectRegistry {
     }
 
     pub fn load(&self) -> Result<ProjectList, RegistryError> {
-        match fs::read_to_string(&self.file) {
-            Ok(text) => serde_json::from_str(&text)
-                .map_err(|e| RegistryError::Storage(format!("Datei beschädigt: {e}"))),
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(ProjectList::default()),
-            Err(err) => Err(err.into()),
-        }
+        Ok(crate::damaged::read(&self.file)?)
     }
 
     fn save(&self, list: &ProjectList) -> Result<(), RegistryError> {

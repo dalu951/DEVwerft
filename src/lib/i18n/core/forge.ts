@@ -10,7 +10,6 @@ export default {
   "Unerwartete Antwort: {0}": "Unexpected response: {0}",
   "Der Dienst begrenzt gerade die Anfragen. Ab {time} Uhr geht es weiter.": "The service is currently limiting requests. It continues at {time}.",
   "Der Dienst begrenzt gerade die Anfragen und nennt keine Uhrzeit. Bitte in ein paar Minuten erneut versuchen.": "The service is currently limiting requests and gives no time. Please try again in a few minutes.",
-  "Kontodatei beschädigt: {e}": "Account file is damaged: {e}",
   "Kein Token für {}": "No token for {}",
   "Konto nicht gefunden: {id}": "Account not found: {id}",
   "Ungültiger Repository-Name: {full}": "Invalid repository name: {full}",

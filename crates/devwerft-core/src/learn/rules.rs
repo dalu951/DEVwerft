@@ -227,20 +227,12 @@ impl Dismissed {
         if !ids.iter().any(|known| known == id) {
             ids.push(id.to_string());
         }
-        if let Some(dir) = self.file.parent() {
-            fs::create_dir_all(dir)?;
-        }
         let json = serde_json::to_string_pretty(&all).map_err(io::Error::other)?;
-        fs::write(&self.file, json)
+        crate::storage::write_atomic(&self.file, json.as_bytes())
     }
 
     fn load(&self) -> io::Result<BTreeMap<String, Vec<String>>> {
-        let content = read_optional(&self.file)?;
-        if content.trim().is_empty() {
-            return Ok(BTreeMap::new());
-        }
-        serde_json::from_str(&content)
-            .map_err(|err| io::Error::new(io::ErrorKind::InvalidData, err))
+        crate::damaged::read(&self.file)
     }
 }
 

@@ -32,4 +32,5 @@
   geprüft, nur mit einer Attrappe.
 - **Folgen:** Fehlt ein Programm beim Start, kommt die Meldung aus `ToolboxError::not_started`. Beim Anheben der
   Fassungen `cargo test -p devwerft-core --test toolbox -- echt` ausführen, das lädt und startet die wirklichen
-  Archive. Dasselbe läuft täglich in der CI („Agentenversionen“). `e2e/leerer-rechner.test.mjs` geht den ganzen Weg in der gebauten App.
+  Archive. Dasselbe läuft täglich in der CI („Agentenversionen“), für Apple Silicon aber nicht: Dort beim
+  Anheben selbst ausführen. `e2e/leerer-rechner.test.mjs` geht den ganzen Weg in der gebauten App.

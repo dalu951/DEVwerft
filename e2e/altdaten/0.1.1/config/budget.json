@@ -1,0 +1,11 @@
+{
+  "monthly_usd": 25.0,
+  "warn_percent": 70,
+  "per_project_usd": {
+    "/tmp/devwerft-altdaten-0.1.1/Projekte/Liste": 5.0
+  },
+  "monthly_tokens": 2000000,
+  "per_project_tokens": {
+    "/tmp/devwerft-altdaten-0.1.1/Projekte/Notizen": 90000
+  }
+}

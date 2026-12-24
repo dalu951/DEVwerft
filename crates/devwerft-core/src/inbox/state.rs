@@ -240,13 +240,8 @@ impl InboxStore {
     }
 
     fn load(&self) -> Result<State, String> {
-        match std::fs::read_to_string(&self.file) {
-            // Beschädigt: neu beginnen. Verloren geht nur Gemerktes, was offen
-            // ist, kommt aus den Bereichen selbst.
-            Ok(text) => Ok(serde_json::from_str(&text).unwrap_or_default()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(State::default()),
-            Err(e) => Err(format!("Der Posteingang ist nicht lesbar: {e}")),
-        }
+        crate::damaged::read(&self.file)
+            .map_err(|e| format!("Der Posteingang ist nicht lesbar: {e}"))
     }
 
     pub fn settings(&self) -> Result<Settings, String> {

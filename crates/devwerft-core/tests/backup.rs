@@ -658,3 +658,31 @@ fn automationen_kommen_ohne_berichte_und_ausgeschaltet_zurueck() {
     let data = AppData::collect(&old, false, "0", 5).unwrap();
     assert_eq!(data.left_out, ["data/automationen.json"]);
 }
+
+#[test]
+fn eine_beschaedigte_datei_verdirbt_die_app_daten_nicht() {
+    let dir = tempfile::tempdir().unwrap();
+    let dirs = app(dir.path());
+    fs::write(dirs.config.join("projects.json"), "{}").unwrap();
+    fs::write(dirs.config.join("models.json"), "{}").unwrap();
+    let good = AppData::collect(&dirs, false, "0", 1).unwrap();
+    for name in ["accounts.json", "models.json", "projects.json"] {
+        fs::write(dirs.config.join(name), "{kaputt").unwrap();
+    }
+    let data = AppData::collect(&dirs, false, "0", 5).unwrap();
+    assert_eq!(
+        data.left_out,
+        [
+            "config/accounts.json",
+            "config/models.json",
+            "config/projects.json"
+        ]
+    );
+    AppData::parse(&data.to_text().unwrap()).unwrap();
+    // Und eine ältere Sicherung lässt sich über den Schaden einspielen.
+    good.apply(&dirs).unwrap();
+    for name in ["models.json", "projects.json"] {
+        let text = fs::read_to_string(dirs.config.join(name)).unwrap();
+        assert!(serde_json::from_str::<serde_json::Value>(&text).is_ok());
+    }
+}

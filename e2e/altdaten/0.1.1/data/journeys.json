@@ -1,0 +1,228 @@
+{
+  "/tmp/devwerft-altdaten-0.1.1/Projekte/Frage offen": {
+    "project": "/tmp/devwerft-altdaten-0.1.1/Projekte/Frage offen",
+    "name": "Frage offen",
+    "idea": "Noch ein Zähler",
+    "harness": "claude",
+    "language": "de",
+    "trust": false,
+    "hooks": false,
+    "base": "main",
+    "stage": "confirm",
+    "status": {
+      "state": "needs-you",
+      "need": "confirm"
+    },
+    "picture": {
+      "title": "Zähler",
+      "summary": "Eine Seite, die mitzählt.",
+      "audience": "Alle, die etwas zählen",
+      "features": [
+        {
+          "title": "Zählen",
+          "detail": "Ein Klick zählt eins weiter."
+        }
+      ],
+      "later": [],
+      "technology": "Eine einfache Seite im Browser.",
+      "questions": [
+        {
+          "question": "Womit geht es los?",
+          "options": [
+            "Bei null",
+            "Bei eins"
+          ],
+          "recommended": 0,
+          "answer": null
+        }
+      ]
+    },
+    "wishes": [],
+    "inbox": [],
+    "attempts": {},
+    "hints": {},
+    "waits": 0,
+    "failures": 0,
+    "repairs": 0,
+    "polished": false,
+    "released": false,
+    "known": [],
+    "last_care": 0,
+    "log": [
+      {
+        "at": 1798132846,
+        "kind": "picture-ready",
+        "detail": "Zähler"
+      },
+      {
+        "at": 1798132845,
+        "kind": "started",
+        "detail": ""
+      }
+    ],
+    "savepoints": [],
+    "created": 1798132845
+  },
+  "/tmp/devwerft-altdaten-0.1.1/Projekte/Zähler fertig": {
+    "project": "/tmp/devwerft-altdaten-0.1.1/Projekte/Zähler fertig",
+    "name": "Zähler fertig",
+    "idea": "Ein Zähler",
+    "harness": "claude",
+    "language": "de",
+    "trust": false,
+    "hooks": false,
+    "base": "main",
+    "stage": "live",
+    "status": {
+      "state": "idle"
+    },
+    "picture": {
+      "title": "Zähler",
+      "summary": "Eine Seite, die mitzählt.",
+      "audience": "Alle, die etwas zählen",
+      "features": [
+        {
+          "title": "Zählen",
+          "detail": "Ein Klick zählt eins weiter."
+        }
+      ],
+      "later": [],
+      "technology": "Eine einfache Seite im Browser.",
+      "questions": [
+        {
+          "question": "Womit geht es los?",
+          "options": [
+            "Bei null",
+            "Bei eins"
+          ],
+          "recommended": 0,
+          "answer": "Bei null"
+        }
+      ]
+    },
+    "wishes": [],
+    "inbox": [],
+    "attempts": {},
+    "hints": {},
+    "waits": 0,
+    "failures": 0,
+    "repairs": 0,
+    "polished": true,
+    "released": true,
+    "known": [],
+    "last_care": 1798132844,
+    "log": [
+      {
+        "at": 1798132844,
+        "kind": "finished",
+        "detail": "Zähler fertig"
+      },
+      {
+        "at": 1798132844,
+        "kind": "task-done",
+        "detail": "Zählen"
+      },
+      {
+        "at": 1798132842,
+        "kind": "planned",
+        "detail": "1"
+      },
+      {
+        "at": 1798132842,
+        "kind": "confirmed",
+        "detail": ""
+      },
+      {
+        "at": 1798132842,
+        "kind": "picture-ready",
+        "detail": "Zähler"
+      },
+      {
+        "at": 1798132841,
+        "kind": "started",
+        "detail": ""
+      }
+    ],
+    "savepoints": [
+      {
+        "commit": "a8d9afd6b7c96c9fd7808f4d2955034d56a10c2e",
+        "label": "Zählen",
+        "at": 1798132844
+      }
+    ],
+    "created": 1798132841
+  },
+  "/tmp/devwerft-altdaten-0.1.1/Projekte/Zähler halb": {
+    "project": "/tmp/devwerft-altdaten-0.1.1/Projekte/Zähler halb",
+    "name": "Zähler halb",
+    "idea": "Ein halber Zähler",
+    "harness": "claude",
+    "language": "de",
+    "trust": false,
+    "hooks": false,
+    "base": "main",
+    "stage": "build",
+    "status": {
+      "state": "working"
+    },
+    "picture": {
+      "title": "Zähler",
+      "summary": "Eine Seite, die mitzählt.",
+      "audience": "Alle, die etwas zählen",
+      "features": [
+        {
+          "title": "Zählen",
+          "detail": "Ein Klick zählt eins weiter."
+        }
+      ],
+      "later": [],
+      "technology": "Eine einfache Seite im Browser.",
+      "questions": [
+        {
+          "question": "Womit geht es los?",
+          "options": [
+            "Bei null",
+            "Bei eins"
+          ],
+          "recommended": 0,
+          "answer": null
+        }
+      ]
+    },
+    "wishes": [],
+    "inbox": [],
+    "attempts": {},
+    "hints": {},
+    "waits": 0,
+    "failures": 0,
+    "repairs": 0,
+    "polished": false,
+    "released": false,
+    "known": [],
+    "last_care": 0,
+    "log": [
+      {
+        "at": 1798132858,
+        "kind": "planned",
+        "detail": "1"
+      },
+      {
+        "at": 1798132857,
+        "kind": "confirmed",
+        "detail": ""
+      },
+      {
+        "at": 1798132857,
+        "kind": "picture-ready",
+        "detail": "Zähler"
+      },
+      {
+        "at": 1798132856,
+        "kind": "started",
+        "detail": ""
+      }
+    ],
+    "savepoints": [],
+    "created": 1798132856
+  }
+}
