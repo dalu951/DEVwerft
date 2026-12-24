@@ -8,7 +8,8 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::acp::AcpOrder;
+use super::acp::{AcpOrder, file_block, text_block};
+use super::codex::{self, CodexOrder};
 use super::kimi;
 use super::opencode;
 use super::stream::StreamFormat;
@@ -105,13 +106,16 @@ impl HarnessKind {
 
     /// Ob das Harness Rückfragen und Freigaben live an Devwerft weitergeben
     /// kann. Claude Code tut das über sein Steuerprotokoll auf stdin/stdout
-    /// (ADR-0026), Kimi Code und OpenCode über ACP (ADR-0082). Die anderen
-    /// lehnen im Hintergrund alles Nicht-Erlaubte ab.
+    /// (ADR-0026), Codex über seinen App Server (ADR-0086), alle anderen über
+    /// ACP (ADR-0082).
     pub fn live_questions(self) -> bool {
-        matches!(
-            self,
-            HarnessKind::Claude | HarnessKind::Kimi | HarnessKind::OpenCode
-        )
+        true
+    }
+
+    /// Ob der Agent über diesen Weg auch eigene Fragen stellt. Gemini CLI
+    /// schaltet sein Werkzeug dafür ab und bittet nur um Freigaben.
+    pub fn asks_questions(self) -> bool {
+        self != HarnessKind::Gemini
     }
 
     /// Ob gemeldete Kosten die ganze Unterhaltung umfassen statt nur den
@@ -203,6 +207,11 @@ pub struct HarnessCommand {
     /// Auftrag über das Agent Client Protocol (ADR-0082), statt ihn als
     /// Argument mitzugeben.
     pub acp: Option<AcpOrder>,
+    /// Dasselbe für Codex und seinen App Server (ADR-0086).
+    pub codex: Option<CodexOrder>,
+    /// Der Weg ohne Rückfragen, falls das Gespräch mit dem Agenten nicht
+    /// zustande kommt. Er darf nie mehr als dieser Lauf.
+    pub fallback: Option<Box<HarnessCommand>>,
     /// Nur lesen: Die Abschottung sperrt dann auch das Projekt (ADR-0043).
     pub read_only: bool,
     /// Ordner mit Anhängen, die dieser Lauf lesen darf.
@@ -280,11 +289,23 @@ pub fn build_command_with(
         _ => Vec::new(),
     };
     let steerable = req.steerable && req.harness.steerable();
-    let stdin = (live || steerable || !images.is_empty()).then(|| message_with(images, task));
+    let live_input = live && req.harness == HarnessKind::Claude;
+    let stdin = (live_input || steerable || !images.is_empty()).then(|| message_with(images, task));
     let mut acp = None;
+    let mut app_server = None;
     let args = match req.harness {
+        HarnessKind::Qwen if live => {
+            let (args, order) = qwen_acp(req, task, backend);
+            acp = Some(order);
+            args
+        }
         HarnessKind::Claude | HarnessKind::Qwen => {
             claude_like_args(req, task, backend, live, stdin.is_some())
+        }
+        HarnessKind::Codex if live => {
+            let (args, order) = codex::args(req, task, backend);
+            app_server = Some(order);
+            args
         }
         HarnessKind::Codex => codex_args(req, task, backend),
         HarnessKind::Kimi => {
@@ -297,7 +318,18 @@ pub fn build_command_with(
             acp = order;
             args
         }
+        // Nur in „Vorsichtig“ bittet Gemini CLI um etwas.
+        HarnessKind::Gemini if live && req.autonomy == Autonomy::Careful => {
+            let (args, order) = gemini_acp(req, task, backend, &mut env);
+            acp = Some(order);
+            args
+        }
         HarnessKind::Gemini => gemini_args(req, task, backend, &mut env),
+    };
+    let fallback = if acp.is_some() || app_server.is_some() {
+        without_questions(req, backend)?
+    } else {
+        None
     };
 
     Ok(HarnessCommand {
@@ -308,6 +340,8 @@ pub fn build_command_with(
         env,
         stdin,
         acp,
+        codex: app_server,
+        fallback,
         read_only: req.autonomy == Autonomy::ReadOnly,
         reads: req
             .attachments
@@ -316,6 +350,21 @@ pub fn build_command_with(
             .into_iter()
             .collect(),
     })
+}
+
+/// Derselbe Auftrag auf dem Weg ohne Rückfragen, falls es ihn in dieser Stufe
+/// gibt. Kimi Code spricht auch dann meist ACP, dort hülfe er nicht.
+fn without_questions(
+    req: &SessionRequest,
+    backend: &HarnessEnv,
+) -> Result<Option<Box<HarnessCommand>>, CommandError> {
+    if !req.ask {
+        return Ok(None);
+    }
+    let mut quiet = req.clone();
+    quiet.ask = false;
+    let command = build_command_with(&quiet, backend)?;
+    Ok(command.acp.is_none().then(|| Box::new(command)))
 }
 
 /// Eine Nachricht des Nutzers im Stream-JSON-Format von Claude Code.
@@ -429,6 +478,46 @@ fn claude_like_args(
     args
 }
 
+/// Qwen Code mit Rückfragen: `qwen --acp`. Die Arbeitsweise geht mit dem
+/// ersten Auftrag mit, `--append-system-prompt` gilt hier nicht.
+fn qwen_acp(req: &SessionRequest, task: &str, backend: &HarnessEnv) -> (Vec<String>, AcpOrder) {
+    let mode = match req.autonomy {
+        Autonomy::Careful => "auto-edit",
+        Autonomy::Autonomous => "yolo",
+        Autonomy::ReadOnly => "default",
+    };
+    let mut args: Vec<String> = vec!["--acp".into(), "--approval-mode".into(), mode.into()];
+    if req.autonomy == Autonomy::ReadOnly {
+        for tool in QWEN_CHANGES {
+            args.extend(["--exclude-tools".into(), tool.into()]);
+        }
+    }
+    args.extend(backend.args.iter().cloned());
+    args.extend(folder("--include-directories", req));
+    (args, acp_order(req, task, mode))
+}
+
+/// Werkzeuge, mit denen Qwen Code etwas ändert.
+const QWEN_CHANGES: [&str; 4] = ["write_file", "edit", "notebook_edit", "run_shell_command"];
+
+fn acp_order(req: &SessionRequest, task: &str, mode: &'static str) -> AcpOrder {
+    let mut prompt = vec![text_block(&with_workflow(task, req.resume.is_some()))];
+    let files = req
+        .attachments
+        .fresh(|kind| matches!(kind, Kind::Image | Kind::Pdf));
+    prompt.extend(files.map(file_block));
+    AcpOrder {
+        harness: req.harness,
+        workdir: req.workdir.clone(),
+        resume: req.resume.clone(),
+        reads: req.attachments.dir().map(PathBuf::from),
+        mode: Some(mode),
+        prompt,
+        ask: true,
+        approve: req.autonomy != Autonomy::ReadOnly,
+    }
+}
+
 /// Codex: `codex exec --json … [resume <id>] -- <aufgabe>`. Die Arbeitsweise
 /// geht als Entwickler-Anweisung mit, die Aufgabe steht hinter `--`.
 fn codex_args(req: &SessionRequest, task: &str, backend: &HarnessEnv) -> Vec<String> {
@@ -508,6 +597,20 @@ fn gemini_args(
     args
 }
 
+/// Gemini CLI mit Rückfragen: `gemini --acp`.
+fn gemini_acp(
+    req: &SessionRequest,
+    task: &str,
+    backend: &HarnessEnv,
+    env: &mut HarnessEnv,
+) -> (Vec<String>, AcpOrder) {
+    env.put("GEMINI_TELEMETRY_ENABLED", "false");
+    let mut args: Vec<String> = vec!["--acp".into(), "--skip-trust".into()];
+    args.extend(backend.args.iter().cloned());
+    args.extend(folder("--include-directories", req));
+    (args, acp_order(req, task, "autoEdit"))
+}
+
 /// Gibt dem Agenten den Ordner mit den Anhängen frei. Sonst lehnt er schon das
 /// Lesen außerhalb des Projekts ab.
 pub(super) fn folder(option: &str, req: &SessionRequest) -> Vec<String> {
@@ -557,7 +660,7 @@ pub(super) fn with_workflow(task: &str, resumed: bool) -> String {
 }
 
 /// TOML-Basiszeichenkette für `codex -c key=value`.
-fn toml_string(text: &str) -> String {
+pub(super) fn toml_string(text: &str) -> String {
     let mut out = String::with_capacity(text.len() + 2);
     out.push('"');
     for c in text.chars() {

@@ -6,7 +6,11 @@
 
 mod acp;
 mod answer;
+mod codex;
 mod command;
+mod dialog;
+mod form;
+mod harmless;
 mod kimi;
 mod limit;
 mod opencode;
@@ -18,6 +22,7 @@ mod versions;
 
 pub use acp::AcpOrder;
 pub use answer::{Answer, AnswerError, control_response};
+pub use codex::CodexOrder;
 pub use command::{
     Autonomy, CommandError, HarnessCommand, HarnessKind, SessionRequest, SetupChannel, SetupScope,
     WORKFLOW_PROMPT, build_command, build_command_with, user_message,
@@ -27,8 +32,8 @@ pub use opencode::OPENCODE_CONFIG;
 pub use process::{SayError, SessionProcess, StopHandle};
 pub(crate) use shim::resolve;
 pub use stream::{
-    OpenRequest, QUESTION_TOOL, Question, QuestionOption, SessionEvent, StreamFormat, StreamParser,
-    Tokens, own_cost,
+    OpenRequest, QUESTION_TOOL, Question, QuestionOption, QuotaWindow, SessionEvent, StreamFormat,
+    StreamParser, Tokens, own_cost,
 };
 pub(crate) use stream::{shorten, tool_detail};
 pub use unchecked::{CommandAccess, command_access, effective_autonomy};
