@@ -127,11 +127,12 @@ export class App {
   /** Stellen, an denen die Tastatur stand, ohne dass man es sieht. */
   unseen = new Map();
 
-  static async start(place, { fresh = false } = {}) {
-    if (!existsSync(binary)) {
-      throw new Error(`${binary} fehlt. Zuerst: npm run build && cargo build -p devwerft --features tauri/custom-protocol`);
+  static async start(place, { fresh = false, program = binary } = {}) {
+    if (!existsSync(program)) {
+      throw new Error(`${program} fehlt. Zuerst: npm run build && cargo build -p devwerft --features tauri/custom-protocol`);
     }
     const app = new App();
+    app.program = program;
     await app.open(place);
     if (!fresh) {
       await app.page.run(`localStorage.setItem("devwerft.locale", "de");
@@ -144,7 +145,7 @@ export class App {
   }
 
   async open(place) {
-    this.page = await launch(binary, place.env);
+    this.page = await launch(this.program, place.env);
     await this.until("die Oberfläche", () => this.page.run(`return !!document.querySelector("nav")`));
   }
 

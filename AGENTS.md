@@ -37,7 +37,7 @@ npm ci                                   # einmalig, nach jedem Wechsel der Sper
 npm run tauri dev                        # App starten
 cargo test -p devwerft-core --test flow  # eine Rust-Testdatei
 npx vitest run src/lib/flow.test.ts      # eine Frontend-Testdatei
-npm run e2e                              # Kernwege in der gebauten App, nur Linux
+npm run e2e                              # Kernwege in der gebauten App, Linux und Windows
 ```
 
 Vor jedem Pull Request müssen alle diese Prüfungen grün sein (dieselben wie in der CI):
