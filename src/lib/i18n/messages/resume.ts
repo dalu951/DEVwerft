@@ -19,7 +19,6 @@ export default defineMessages({
     "resume.plannedDay": "Geht am {time} von selbst weiter",
     "resume.plannedHint": "Einmal und nur, solange das Budget reicht. DEVwerft muss dann laufen.",
     "resume.cancel": "Doch nicht",
-    "resume.attended": "{agent} darf nur weiterarbeiten, wenn du dabei bist.",
     "resume.text": "Du wurdest mitten in der Arbeit unterbrochen. Mach dort weiter: Sieh zuerst nach, was schon fertig ist, wiederhole nichts davon und erledige den Rest.",
   },
   en: {
@@ -39,7 +38,6 @@ export default defineMessages({
     "resume.plannedDay": "Continues by itself on {time}",
     "resume.plannedHint": "Once, and only while the budget lasts. DEVwerft has to be running then.",
     "resume.cancel": "Never mind",
-    "resume.attended": "{agent} may only continue while you are present.",
     "resume.text": "You were interrupted in the middle of your work. Continue there: first check what is already done, do not repeat any of it, and finish the rest.",
   },
 });

@@ -802,7 +802,7 @@
   {/if}
 
   {#if historyId && entries.length > 0 && !running && !starting && (limit || interrupted)}
-    <ResumeCard work="session" id={historyId} agent={current} {limit} {interrupted} setup={{ autonomy, ask: ask && (current?.live_questions ?? false) }} onnow={resume} />
+    <ResumeCard work="session" id={historyId} agent={current} project={workdir} {limit} {interrupted} setup={{ autonomy, ask: ask && (current?.live_questions ?? false) }} onnow={resume} />
   {/if}
 
   {#if queued.length > 0}

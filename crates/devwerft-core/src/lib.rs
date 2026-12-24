@@ -25,6 +25,7 @@ pub mod ideas;
 pub mod inbox;
 pub mod journey;
 pub mod learn;
+pub mod logins;
 pub mod mcp;
 pub mod models;
 pub mod preview;

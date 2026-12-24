@@ -2,13 +2,14 @@
 //! Zugangsschlüssel im Schlüsselbund. Devwerft speichert keine Eingaben oder
 //! Antworten der Modelle.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use devwerft_core::diagnostics;
 use devwerft_core::forge::UreqClient;
 use devwerft_core::harness::HarnessKind;
+use devwerft_core::logins::{self, Watch};
 use devwerft_core::models::{
     ApiKind, CheckEvent, HarnessEnv, ModelCheck, ModelError, ModelProfile, ModelSettings,
     ModelStore, NewProfile, ProbeResult, Usage, check, keyless, probe, sees_images, usage,
@@ -27,17 +28,28 @@ pub fn models_file(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|err| err.to_string())
 }
 
-/// Umgebung für eine Sitzung (für `session_start`).
-pub fn session_env(app: &AppHandle, harness: HarnessKind) -> Result<Option<HarnessEnv>, String> {
+/// Umgebung, mit der ein Agent in `workdir` startet. Jeder Startweg sagt mit
+/// `watch`, ob ein Mensch ihn angestoßen hat: Manche Abos erlauben nichts
+/// anderes, dann springt das dafür gewählte Modell ein (ADR-0081).
+pub fn session_env(
+    app: &AppHandle,
+    harness: HarnessKind,
+    workdir: &Path,
+    watch: Watch,
+) -> Result<HarnessEnv, String> {
     let file = models_file(app)?;
     let store = ModelStore::new(&file, &Keyring);
-    let env = store.session_env(harness).map_err(|err| err.to_string())?;
-    if env.is_some() {
-        let settings = store.load().map_err(|err| err.to_string())?;
-        if let Some(id) = settings.use_for.get(&harness) {
-            wake(app, &store, id)?;
-        }
-    }
+    let settings = store.load().map_err(|err| err.to_string())?;
+    let route = super::logins::look(app, Some(workdir), |look| {
+        logins::route(&settings, harness, watch, look)
+    })?;
+    let Some(id) = route.map_err(|barred| barred.to_string())? else {
+        return Ok(HarnessEnv::default());
+    };
+    let env = store
+        .profile_env(harness, &id)
+        .map_err(|err| err.to_string())?;
+    wake(app, &store, &id)?;
     Ok(env)
 }
 
@@ -77,6 +89,21 @@ pub async fn models_use_for(
 ) -> Result<(), String> {
     let file = models_file(&app)?;
     blocking(move || ModelStore::new(&file, &Keyring).use_for(harness, id.as_deref())).await
+}
+
+/// Womit der Agent arbeitet, wenn seine Anmeldung nur Läufe unter Aufsicht
+/// erlaubt (ADR-0081). `None`: dann startet er ohne den Menschen nicht.
+#[tauri::command]
+pub async fn models_use_alone(
+    app: AppHandle,
+    harness: HarnessKind,
+    id: Option<String>,
+) -> Result<(), String> {
+    let file = models_file(&app)?;
+    let handle = app.clone();
+    blocking(move || ModelStore::new(&file, &Keyring).use_alone(harness, id.as_deref())).await?;
+    super::inbox::poke(&handle);
+    Ok(())
 }
 
 /// Prüft Adresse und Schlüssel. Ohne neuen Schlüssel wird der gespeicherte

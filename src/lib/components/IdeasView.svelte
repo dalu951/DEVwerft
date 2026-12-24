@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AccountNote from "#lib/components/AccountNote.svelte";
   import BudgetHint from "#lib/components/BudgetHint.svelte";
   import { t } from "#lib/i18n/index.svelte";
   // Ideen und nächste Schritte (ADR-0031): Ein Agent schaut sich das Projekt
@@ -160,6 +161,7 @@
             {#each harnesses as h}<option value={h.kind}>{h.label}</option>{/each}
           </select>
         </label>
+        {#if settings.enabled}<AccountNote harness={settings.harness} project={repo} />{/if}
         <p class="ui-muted small">
           {settings.cooldown_minutes > 0
             ? t("ideas.limitCooldown", { minutes: settings.cooldown_minutes, max: settings.max_open })

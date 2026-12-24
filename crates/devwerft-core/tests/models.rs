@@ -105,9 +105,20 @@ fn harness_nutzt_zugeordnetes_profil() {
         .save_profile(&form("Xeon", ApiKind::OpenAi), Some("sk-q"))
         .unwrap();
 
-    assert_eq!(store.session_env(HarnessKind::Qwen).unwrap(), None);
+    let used = || {
+        store
+            .load()
+            .unwrap()
+            .use_for
+            .get(&HarnessKind::Qwen)
+            .cloned()
+    };
+    assert_eq!(used(), None);
     store.use_for(HarnessKind::Qwen, Some(&qwen.id)).unwrap();
-    let env = store.session_env(HarnessKind::Qwen).unwrap().unwrap();
+    let env = store
+        .profile_env(HarnessKind::Qwen, &used().unwrap())
+        .unwrap();
+    assert_eq!(env.model.as_deref(), Some(qwen.model.as_str()));
     assert_eq!(env.get("OPENAI_API_KEY"), Some("sk-q"));
 
     // Claude Code kann kein OpenAI-Profil nutzen.
@@ -117,7 +128,7 @@ fn harness_nutzt_zugeordnetes_profil() {
     ));
 
     store.use_for(HarnessKind::Qwen, None).unwrap();
-    assert_eq!(store.session_env(HarnessKind::Qwen).unwrap(), None);
+    assert_eq!(used(), None);
 }
 
 #[test]

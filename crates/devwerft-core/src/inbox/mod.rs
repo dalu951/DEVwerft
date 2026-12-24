@@ -30,6 +30,8 @@ pub enum Kind {
     Live,
     Ci,
     Review,
+    /// Arbeit ohne Aufsicht ruht. Der Mensch darf es dabei belassen.
+    Paused,
     Done,
 }
 
@@ -56,6 +58,8 @@ pub enum Reason {
     Problem,
     Budget,
     Trust,
+    /// Mit dieser Anmeldung arbeitet der Agent nur unter Aufsicht (ADR-0081).
+    Account,
     CiRed,
     ReviewReady,
     Finished,

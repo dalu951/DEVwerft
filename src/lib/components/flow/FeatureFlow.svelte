@@ -550,6 +550,7 @@
       work="flow"
       id={flow.id}
       agent={harnesses?.find((h) => h.kind === flow.harness)}
+      project={workdir}
       limit={flow.limit}
       phase={PHASES.find((p) => p.id === flow.resume)?.title}
       setup={{ autonomy: flow.autonomy, ask: false }}

@@ -24,6 +24,7 @@ use devwerft_core::git::Repo;
 use devwerft_core::harness::Autonomy;
 use devwerft_core::history::BudgetRule;
 use devwerft_core::inbox::sources;
+use devwerft_core::logins::Watch;
 use devwerft_core::trust;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -233,6 +234,7 @@ fn unobstructed(app: &AppHandle, a: &Automation) -> Result<(), String> {
         super::inbox::held(app, project);
     }
     free?;
+    super::logins::permit(app, a.draft.harness, project)?;
     already_ready(a.draft.harness, project)
 }
 
@@ -390,9 +392,14 @@ impl Shift {
         meter
             .allow()
             .map_err(|stop| FlowError::Budget(stop.to_string()))?;
-        let mut env = super::models::session_env(&self.app, draft.harness)
-            .map_err(FlowError::Agent)?
-            .unwrap_or_default();
+        // Beim Probelauf steht der Mensch davor.
+        let watch = if self.run.cause == Cause::Trial {
+            Watch::Present
+        } else {
+            Watch::Alone
+        };
+        let mut env = super::models::session_env(&self.app, draft.harness, workdir, watch)
+            .map_err(FlowError::Agent)?;
         if let Some(port) = port {
             env.put("PORT", &port.to_string());
         }

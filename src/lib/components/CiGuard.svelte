@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AccountNote from "#lib/components/AccountNote.svelte";
   import HiddenNotes from "#lib/components/HiddenNotes.svelte";
   import { onDestroy } from "svelte";
   import {
@@ -141,6 +142,7 @@
         </select>
       </label>
       <p class="ui-muted small">{t("ciwatch.settingsHint")}</p>
+      {#if settings.auto_fix}<AccountNote harness={settings.harness} project={path} />{/if}
     </div>
   {/if}
 

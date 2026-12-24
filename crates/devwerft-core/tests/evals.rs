@@ -557,7 +557,7 @@ fn profil_umgebung_unabhaengig_von_der_zuordnung() {
 
     // Ohne Zuordnung nutzt Qwen Code die eigene Anmeldung, der Vergleich
     // kann das Profil trotzdem verwenden.
-    assert_eq!(store.session_env(HarnessKind::Qwen).unwrap(), None);
+    assert!(store.load().unwrap().use_for.is_empty());
     let env = store.profile_env(HarnessKind::Qwen, &xeon.id).unwrap();
     assert_eq!(env.get("OPENAI_API_KEY"), Some("sk-x"));
     assert_eq!(env.get("OPENAI_MODEL"), Some("qwen3-coder"));

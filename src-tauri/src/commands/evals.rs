@@ -11,6 +11,7 @@ use devwerft_core::evals::{
     export_markdown, run, task_infos,
 };
 use devwerft_core::history::{Books, BudgetRule};
+use devwerft_core::logins;
 use devwerft_core::models::{HarnessEnv, ModelStore};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
@@ -119,6 +120,14 @@ pub async fn evals_start(
     let envs = blocking(move || -> Result<Vec<HarnessEnv>, String> {
         node_available()?;
         let store = ModelStore::new(&models, &Keyring);
+        let settings = store.load().map_err(|e| e.to_string())?;
+        super::logins::look(&handle, None, |look| {
+            checked.contenders.iter().try_for_each(|c| {
+                let profile = c.profile.as_ref();
+                logins::batch(&settings, c.harness, profile, look)
+                    .map_err(|no| format!("{}: {no}", c.label))
+            })
+        })??;
         checked
             .contenders
             .iter()

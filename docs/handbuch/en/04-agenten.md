@@ -141,7 +141,7 @@ Subscriptions allow only a certain amount of work within a few hours. When it is
 - **Continue by itself:** DEVwerft continues at the time shown, or in an hour if the agent names none. This happens once, and only while your budget lasts. DEVwerft has to be running then. If it does not work out, the reason is listed under **Waiting for you**. “Never mind” takes it back.
 - **Continue now:** for example after you have raised your allowance.
 
-DEVwerft never continues Kimi Code by itself, because Kimi's subscription requires you to be present.
+Some subscriptions only allow work while you are present, for example Kimi's. Then there is no continuing by itself, and DEVwerft gives the reason. See [Accounts](08-anpassen.md) for more.
 
 ### DEVwerft was closed
 

@@ -22,6 +22,10 @@ pub struct ModelSettings {
     /// seine eigene Anmeldung.
     #[serde(default)]
     pub use_for: BTreeMap<HarnessKind, String>,
+    /// Profil für Läufe ohne Aufsicht, falls die übliche Anmeldung sie nicht
+    /// erlaubt (ADR-0081).
+    #[serde(default)]
+    pub alone: BTreeMap<HarnessKind, String>,
 }
 
 pub struct ModelStore<'a, S: SecretStore> {
@@ -91,9 +95,11 @@ impl<'a, S: SecretStore> ModelStore<'a, S> {
         }
         // Passt das Profil nach einer Änderung nicht mehr zum Harness, wird
         // die Zuordnung gelöst statt beim Sitzungsstart zu scheitern.
-        settings.use_for.retain(|harness, id| {
-            id != &profile.id || harness_env(*harness, &profile, "x").is_ok()
-        });
+        for uses in [&mut settings.use_for, &mut settings.alone] {
+            uses.retain(|harness, id| {
+                id != &profile.id || harness_env(*harness, &profile, "x").is_ok()
+            });
+        }
         self.write(&settings)?;
         Ok(profile)
     }
@@ -135,21 +141,36 @@ impl<'a, S: SecretStore> ModelStore<'a, S> {
         let mut settings = self.load()?;
         settings.profiles.retain(|p| p.id != id);
         settings.use_for.retain(|_, used| used != id);
+        settings.alone.retain(|_, used| used != id);
         self.write(&settings)?;
         self.secrets.delete(&secret_key(id)).map_err(keychain)
     }
 
     /// Legt fest, welches Profil ein Harness nutzt (`None`: eigene Anmeldung).
     pub fn use_for(&self, harness: HarnessKind, id: Option<&str>) -> Result<(), ModelError> {
+        self.assign(harness, id, |settings| &mut settings.use_for)
+    }
+
+    /// Legt fest, welches Profil einspringt, wenn die übliche Anmeldung keine
+    /// Läufe ohne Aufsicht erlaubt (ADR-0081).
+    pub fn use_alone(&self, harness: HarnessKind, id: Option<&str>) -> Result<(), ModelError> {
+        self.assign(harness, id, |settings| &mut settings.alone)
+    }
+
+    fn assign(
+        &self,
+        harness: HarnessKind,
+        id: Option<&str>,
+        uses: impl Fn(&mut ModelSettings) -> &mut BTreeMap<HarnessKind, String>,
+    ) -> Result<(), ModelError> {
         let mut settings = self.load()?;
         match id {
             None => {
-                settings.use_for.remove(&harness);
+                uses(&mut settings).remove(&harness);
             }
             Some(id) => {
-                let profile = find(&settings, id)?;
-                harness_env(harness, profile, "x")?;
-                settings.use_for.insert(harness, id.to_string());
+                harness_env(harness, find(&settings, id)?, "x")?;
+                uses(&mut settings).insert(harness, id.to_string());
             }
         }
         self.write(&settings)
@@ -166,20 +187,9 @@ impl<'a, S: SecretStore> ModelStore<'a, S> {
             .ok_or_else(|| ModelError::MissingKey(profile.name.clone()))
     }
 
-    /// Umgebung für eine Sitzung mit diesem Harness. `None`, wenn das Harness
-    /// seine eigene Anmeldung nutzt.
-    pub fn session_env(&self, harness: HarnessKind) -> Result<Option<HarnessEnv>, ModelError> {
-        let settings = self.load()?;
-        let Some(id) = settings.use_for.get(&harness) else {
-            return Ok(None);
-        };
-        let profile = find(&settings, id)?;
-        let key = self.key(profile)?;
-        harness_env(harness, profile, &key).map(Some)
-    }
-
-    /// Wie [`ModelStore::session_env`], aber ohne den Schlüssel zu öffnen. Nur
-    /// für Fragen zum Modell, nie zum Starten.
+    /// Umgebung, die `harness` gerade nutzt, ohne den Schlüssel zu öffnen. Nur
+    /// für Fragen zum Modell. Womit ein Lauf startet, entscheidet
+    /// [`crate::logins::route`].
     pub fn outline(&self, harness: HarnessKind) -> Result<HarnessEnv, ModelError> {
         let settings = self.load()?;
         match settings.use_for.get(&harness) {

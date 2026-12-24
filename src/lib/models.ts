@@ -31,6 +31,8 @@ export interface NewProfile {
 export interface ModelSettings {
   profiles: ModelProfile[];
   use_for: Partial<Record<HarnessKind, string>>;
+  /** Springt ein, wenn die Anmeldung keine Läufe ohne Aufsicht erlaubt (ADR-0081). */
+  alone?: Partial<Record<HarnessKind, string>>;
 }
 
 export interface ProbeResult {
