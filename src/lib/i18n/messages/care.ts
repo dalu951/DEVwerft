@@ -49,7 +49,7 @@ export default defineMessages({
       one: "{count} Paket hat eine neue Hauptversion, die bewusst angehoben werden muss.",
       other: "{count} Pakete haben eine neue Hauptversion, die bewusst angehoben werden muss.",
     },
-    "deps.noNewer": "Keine neueren Versionen für die lokal geprüften Projekte.",
+    "deps.noNewer": "Keine neueren Versionen gefunden.",
     "deps.compatible": {
       one: "{count} Aktualisierung im erlaubten Bereich",
       other: "{count} Aktualisierungen im erlaubten Bereich",
@@ -81,7 +81,8 @@ export default defineMessages({
       "Untergeschobene Versionen fallen meist nach wenigen Tagen auf. Sicherheitskorrekturen kommen sofort. Gilt für alle Projekte, auch für Pakete, die ein Agent hinzufügt.",
     "deps.cooldownOff": "Keine",
     "deps.days": { one: "{count} Tag", other: "{count} Tage" },
-    "deps.viaCi": "{names}: werden über die CI aktualisiert (siehe unten).",
+    "deps.unpinned": "Hier stehen keine festen Versionen, es gibt also nichts zu aktualisieren.",
+    "deps.skipped": "Ausgelassen: {list}.",
     "deps.ciTitle": "Automatisch über deine CI",
     "deps.ciText":
       "Einmal einrichten, danach schlägt dein Git-Dienst jede Woche gebündelte Updates als PR vor. DEVwerft selbst muss dafür nicht laufen.",
@@ -236,7 +237,7 @@ export default defineMessages({
       one: "{count} package has a new major version that needs a deliberate upgrade.",
       other: "{count} packages have a new major version that needs a deliberate upgrade.",
     },
-    "deps.noNewer": "No newer versions for the locally checked projects.",
+    "deps.noNewer": "No newer versions found.",
     "deps.compatible": { one: "{count} update within the allowed range", other: "{count} updates within the allowed range" },
     "deps.ownBranch": "Updating creates its own branch with one commit; your current work stays untouched.",
     "deps.safeUpdate": "Update safely",
@@ -265,7 +266,8 @@ export default defineMessages({
       "Tampered releases are usually noticed within a few days. Security fixes are applied right away. Applies to all projects, including packages an agent adds.",
     "deps.cooldownOff": "None",
     "deps.days": { one: "{count} day", other: "{count} days" },
-    "deps.viaCi": "{names}: updated through CI (see below).",
+    "deps.unpinned": "No versions are pinned here, so there is nothing to update.",
+    "deps.skipped": "Left out: {list}.",
     "deps.ciTitle": "Automatically through your CI",
     "deps.ciText":
       "Set it up once, then your Git service proposes bundled updates as a PR every week. DEVwerft doesn't need to be running for that.",

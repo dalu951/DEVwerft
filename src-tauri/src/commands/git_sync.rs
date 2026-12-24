@@ -18,7 +18,7 @@ fn open(repo: &str) -> Result<Repo, String> {
 
 /// Zugangsdaten für ein Remote, wenn es per HTTPS auf einen verbundenen Dienst zeigt.
 /// SSH-Remotes nutzen weiter Schlüssel und Agent des Nutzers.
-fn auth_for(accounts: &Path, repo: &Repo, remote: &str) -> Option<GitAuth> {
+pub(super) fn auth_for(accounts: &Path, repo: &Repo, remote: &str) -> Option<GitAuth> {
     let url = repo.remote_url(remote)?;
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return None;

@@ -5,8 +5,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::care::{
-    Outdated, SecretFinding, Severity, TriageItem, Unchecked, UncheckedReason, UpdateKind,
-    Vulnerability,
+    MissingInGuide, Outdated, Project, SecretFinding, Severity, TriageItem, Unchecked,
+    UncheckedReason, UpdateKind, Vulnerability,
 };
 use crate::git::BranchCleanup;
 
@@ -20,7 +20,7 @@ pub enum Level {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Finding {
-    /// Bereich wie in der Repo-Pflege: `dependencies`, `security`, `branches`, `triage`.
+    /// Bereich wie in der Repo-Pflege: `dependencies`, `security`, `branches`, `triage`, `guide`, `git`.
     pub area: String,
     pub level: Level,
     /// Stabiler Schlüssel zum Vergleich mit dem vorigen Lauf.
@@ -29,7 +29,7 @@ pub struct Finding {
 }
 
 impl Finding {
-    fn new(area: &str, level: Level, key: String, text: String) -> Self {
+    pub(super) fn new(area: &str, level: Level, key: String, text: String) -> Self {
         Self {
             area: area.to_string(),
             level,
@@ -41,6 +41,13 @@ impl Finding {
     /// Ein Bereich ließ sich nicht prüfen, z. B. weil ein Werkzeug fehlt.
     pub fn error(area: &str, text: impl Into<String>) -> Self {
         Self::new(area, Level::Warning, format!("{area}:fehler"), text.into())
+    }
+
+    /// Wie [`Self::error`], für ein Teilprojekt. Davon können mehrere scheitern.
+    pub fn project_error(project: &Project, text: &str) -> Self {
+        let mut finding = Self::error("dependencies", format!("/{}: {text}", project.dir));
+        finding.key = format!("{}:{:?}/{}", finding.key, project.ecosystem, project.dir);
+        finding
     }
 }
 
@@ -65,6 +72,16 @@ pub struct RunReport {
     pub scheduled: bool,
     pub findings: Vec<Finding>,
     pub proposal: Option<Proposal>,
+}
+
+impl RunReport {
+    /// Nennt jeden Befund nur einmal, auch wenn ihn mehrere Teilprojekte melden.
+    /// Die Oberfläche unterscheidet Befunde am Schlüssel.
+    pub fn without_repeats(mut self) -> Self {
+        let mut seen = std::collections::BTreeSet::new();
+        self.findings.retain(|f| seen.insert(f.key.clone()));
+        self
+    }
 }
 
 /// Text für die Benachrichtigung des Systems.
@@ -175,6 +192,36 @@ pub fn secret_findings(list: &[SecretFinding]) -> Vec<Finding> {
             )
         })
         .collect()
+}
+
+/// So viele Stellen einer Anleitung werden höchstens einzeln genannt.
+const MAX_GUIDE: usize = 20;
+
+pub fn guide_findings(list: &[MissingInGuide]) -> Vec<Finding> {
+    let mut out: Vec<Finding> = list
+        .iter()
+        .take(MAX_GUIDE)
+        .map(|m| {
+            Finding::new(
+                "guide",
+                Level::Warning,
+                format!("guide:{}:{}", m.file, m.text),
+                format!("{}, Zeile {}: „{}“ gibt es nicht", m.file, m.line, m.text),
+            )
+        })
+        .collect();
+    if let Some(more) = list.len().checked_sub(MAX_GUIDE).filter(|n| *n > 0) {
+        out.push(Finding::new(
+            "guide",
+            Level::Info,
+            "guide:mehr".into(),
+            format!(
+                "{} in den Anleitungen",
+                plural(more, "weitere Stelle", "weitere Stellen")
+            ),
+        ));
+    }
+    out
 }
 
 pub fn branch_findings(list: &[BranchCleanup]) -> Vec<Finding> {
@@ -288,6 +335,44 @@ mod tests {
             ready_on: None,
             security: false,
         }
+    }
+
+    #[test]
+    fn teilprojekte_scheitern_getrennt_und_gleiches_steht_einmal_da() {
+        let project = |dir: &str| Project {
+            ecosystem: crate::care::Ecosystem::Composer,
+            dir: dir.into(),
+        };
+        let failed = |dir| Finding::project_error(&project(dir), "composer ist nicht installiert");
+        let report = RunReport {
+            findings: vec![failed("a"), failed("b"), failed("a")],
+            ..RunReport::default()
+        }
+        .without_repeats();
+        assert_eq!(report.findings.len(), 2);
+        assert_eq!(
+            report.findings[1].text,
+            "/b: composer ist nicht installiert"
+        );
+    }
+
+    #[test]
+    fn lange_liste_aus_anleitungen_wird_gekuerzt() {
+        let missing: Vec<MissingInGuide> = (0..22)
+            .map(|i| MissingInGuide {
+                file: "AGENTS.md".into(),
+                line: i + 1,
+                text: format!("make z{i}"),
+            })
+            .collect();
+        let findings = guide_findings(&missing);
+        assert_eq!(findings.len(), 21);
+        assert_eq!(
+            findings[0].text,
+            "AGENTS.md, Zeile 1: „make z0“ gibt es nicht"
+        );
+        assert_eq!(findings[20].text, "2 weitere Stellen in den Anleitungen");
+        assert_eq!(guide_findings(&missing[..1]).len(), 1);
     }
 
     #[test]

@@ -8,14 +8,14 @@ use std::time::Duration;
 
 use chrono::{Local, TimeZone};
 use devwerft_core::care::autopilot::{
-    AutopilotState, AutopilotStore, Finding, PROPOSAL_PREFIX, Proposal, RunReport, Settings,
-    branch_findings, dependency_findings, discard_branch, is_due, local_time, next_run, notice_for,
-    open_proposal, prepare_update_proposal, secret_findings, triage_findings, unchecked_findings,
-    vulnerability_findings,
+    AutopilotState, AutopilotStore, Finding, Latest, PROPOSAL_PREFIX, Proposal, RunReport,
+    Settings, branch_findings, dependency_findings, discard_branch, guide_findings, is_due,
+    local_time, next_run, notice_for, open_proposal, prepare_update_proposal, secret_findings,
+    triage_findings, unchecked_findings, vulnerability_findings,
 };
 use devwerft_core::care::{
-    Cooldown, DepsError, GitPush, Inspector, Outdated, SystemDirRunner, SystemGit, check_outdated,
-    detect_projects, find_secrets, find_vulnerabilities, scan_packages, triage,
+    Cooldown, DepsError, GitPush, Inspector, Outdated, SystemDirRunner, SystemGit, check_guides,
+    check_outdated, detect_projects, find_secrets, find_vulnerabilities, scan_packages, triage,
 };
 use devwerft_core::forge::{NewPullRequest, PoliteClient, PrState, UreqClient, client_for};
 use devwerft_core::git::Repo;
@@ -27,6 +27,7 @@ use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 use super::blocking;
 use super::care::{https_auth, now, remote_account, today};
 use super::forge::accounts_file;
+use super::git_sync::auth_for;
 use super::packages::inspector;
 use super::projects::registry;
 
@@ -278,8 +279,18 @@ fn run_checks(
         .info()
         .map(|i| i.root)
         .unwrap_or_else(|_| PathBuf::from(path));
-    let projects = detect_projects(&root);
     let base = repo.default_branch();
+    let latest = Latest::fetch(
+        &repo,
+        &root,
+        base.as_deref(),
+        auth_for(accounts, &repo, "origin").as_ref(),
+        &scratch("stand"),
+    );
+    report.findings.extend(latest.finding.clone());
+    // Ordner mit dem neuesten Stand, der Arbeitsordner oder eine Kopie.
+    let current = latest.root();
+    let projects = detect_projects(current);
 
     if settings.branches
         && let Some(base) = &base
@@ -296,21 +307,21 @@ fn run_checks(
     let inspector = inspector(cooldown, &http, &root);
     let mut compatible = false;
     if settings.dependencies {
-        for project in projects.iter().filter(|p| p.ecosystem.local_support()) {
-            match check_outdated(&root, project, &SystemDirRunner, &inspector) {
+        for project in &projects {
+            match check_outdated(current, project, &SystemDirRunner, &inspector) {
                 Ok(list) => {
                     compatible |= list.iter().any(Outdated::ready);
                     report.findings.extend(dependency_findings(&list));
                 }
                 Err(err) => report
                     .findings
-                    .push(Finding::error("dependencies", err.to_string())),
+                    .push(Finding::project_error(project, &err.to_string())),
             }
         }
     }
 
     if settings.security {
-        let scan = scan_packages(&root);
+        let scan = scan_packages(current);
         report.findings.extend(unchecked_findings(&scan.unchecked));
         match find_vulnerabilities(&scan.packages, &UreqClient::default()) {
             Ok(list) => report.findings.extend(vulnerability_findings(&list)),
@@ -324,6 +335,15 @@ fn run_checks(
             Err(err) => report
                 .findings
                 .push(Finding::error("security", err.to_string())),
+        }
+    }
+
+    if settings.guide {
+        match Repo::open(current).and_then(|repo| check_guides(&repo)) {
+            Ok(list) => report.findings.extend(guide_findings(&list)),
+            Err(err) => report
+                .findings
+                .push(Finding::error("guide", err.to_string())),
         }
     }
 
@@ -374,7 +394,17 @@ fn run_checks(
     }
 
     report.finished = now();
-    report
+    report.without_repeats()
+}
+
+/// Ein noch freier Ordner für eine Arbeitskopie.
+fn scratch(purpose: &str) -> PathBuf {
+    let own = format!(
+        "devwerft-autopilot-{purpose}-{}-{}",
+        std::process::id(),
+        now()
+    );
+    std::env::temp_dir().join(own)
 }
 
 /// Abhängigkeits-Update als Pull Request vorschlagen, wenn nicht schon einer offen ist.
@@ -403,11 +433,7 @@ fn propose(
         .ok_or_else(|| "Kein Remote „origin“.".to_string())?;
     let stamp = Local::now().format("%H%M");
     let branch = format!("{PROPOSAL_PREFIX}{}-{stamp}", today());
-    let scratch = std::env::temp_dir().join(format!(
-        "devwerft-autopilot-{}-{}",
-        std::process::id(),
-        now()
-    ));
+    let scratch = scratch("vorschlag");
     let outcome =
         match prepare_update_proposal(root, base, &branch, &scratch, &SystemDirRunner, inspector) {
             Ok(outcome) => outcome,
@@ -431,11 +457,19 @@ fn propose(
         .map(|f| format!("- `{f}`"))
         .collect::<Vec<_>>()
         .join("\n");
+    let mut skipped = String::new();
+    if !outcome.skipped.is_empty() {
+        skipped.push_str("Nicht aktualisiert:\n");
+        for part in &outcome.skipped {
+            skipped.push_str(&format!("- `/{}`: {}\n", part.project.dir, part.reason));
+        }
+        skipped.push('\n');
+    }
     let body = format!(
         "Vom DEVwerft-Autopiloten vorgeschlagen.\n\n\
          Nur Updates innerhalb der erlaubten Versionsbereiche, neue Hauptversionen bleiben unverändert. \
          Versionen innerhalb der Wartefrist fehlen, außer sie schließen eine bekannte Lücke.\n\n\
-         Geänderte Dateien:\n{files}\n\n\
+         Geänderte Dateien:\n{files}\n\n{skipped}\
          Bitte die CI abwarten und dann zusammenführen oder schließen."
     );
     let pr = forge

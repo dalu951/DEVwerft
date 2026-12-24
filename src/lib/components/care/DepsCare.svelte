@@ -31,7 +31,6 @@
   const choices = $derived(
     days === null || COOLDOWN_DAYS.includes(days) ? COOLDOWN_DAYS : [...COOLDOWN_DAYS, days].sort((a, b) => a - b),
   );
-  const ciOnly = $derived(reports.filter((r) => !r.supported));
 
   async function run(label: string, action: () => Promise<void>) {
     busy = true;
@@ -67,6 +66,10 @@
       notice = t("deps.committed", { branch: outcome.branch, files: outcome.files.join(", ") });
       if (outcome.held.length) {
         notice += ` ${t("deps.held", { list: outcome.held.map(heldText).join(", ") })}`;
+      }
+      if (outcome.skipped.length) {
+        const list = outcome.skipped.map((s) => `${ecosystemLabel[s.project.ecosystem]} /${s.project.dir} (${s.reason})`);
+        notice += ` ${t("deps.skipped", { list: list.join(", ") })}`;
       }
       await load();
     });
@@ -149,10 +152,12 @@
   </select>
 </section>
 
-{#each reports.filter((r) => r.supported) as report (report.project.ecosystem + report.project.dir)}
+{#each reports as report (report.project.ecosystem + report.project.dir)}
   <h2>{ecosystemLabel[report.project.ecosystem]} <span class="muted dir">/{report.project.dir}</span></h2>
   {#if report.error}
     <div class="notice error">{report.error}</div>
+  {:else if !report.pinned}
+    <p class="muted">{t("deps.unpinned")}</p>
   {:else if report.outdated.length === 0}
     <p class="muted">{t("deps.current")}</p>
   {:else}
@@ -176,12 +181,6 @@
     </table>
   {/if}
 {/each}
-
-{#if ciOnly.length}
-  <p class="muted ci-only">
-    {t("deps.viaCi", { names: ciOnly.map((r) => ecosystemLabel[r.project.ecosystem]).join(", ") })}
-  </p>
-{/if}
 
 {#if preview}
   <h2>{t("deps.ciTitle")}</h2>
@@ -223,7 +222,6 @@
   .ci-head p { margin: 0; max-width: 560px; }
   .file-head { margin-top: 16px; color: var(--text-muted); }
   pre.ci { margin: 6px 0 0; padding: 12px; background: #f4f4f5; border-radius: 8px; overflow: auto; max-height: 260px; font-size: 12px; }
-  .ci-only { margin-top: 16px; }
   .small { font-size: 12px; margin: 8px 0 0; }
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme="light"])) pre.ci { background: #27272a; }

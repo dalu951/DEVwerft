@@ -11,14 +11,17 @@ use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
 
+use super::probe::Probe;
 use super::{Held, HoldReason, Inspector, added, same};
 use crate::care::deps::{DepsError, Outdated, UpdateKind, outdated, run};
 use crate::care::ecosystem::{Ecosystem, Project};
 use crate::care::lockfiles::{LockedPackage, locked_in};
+use crate::care::requirements;
 use crate::care::security::version_key;
 use crate::care::tool::DirRunner;
 use crate::storage::write_atomic;
 
+/// Was die Werkzeuge im Projektordner selbst ändern dürfen.
 const FILES: [&str; 7] = [
     "Cargo.lock",
     "package.json",
@@ -28,24 +31,43 @@ const FILES: [&str; 7] = [
     "go.mod",
     "go.sum",
 ];
+/// Sperrdateien der Paketwelten, die in einem Probeordner aufgelöst werden.
+const PROBED: [&str; 6] = [
+    "yarn.lock",
+    "uv.lock",
+    "poetry.lock",
+    "composer.lock",
+    "Gemfile.lock",
+    "gems.locked",
+];
+
+/// Was aus einem Probeordner zurück ins Projekt darf.
+pub(super) fn lock_files(dir: &Path) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = PROBED.iter().map(|file| dir.join(file)).collect();
+    files.extend(requirements::files(dir));
+    files
+}
+
 /// So viele Pakete werden höchstens einzeln versucht, wenn alle zusammen nicht
 /// gehen.
 const MAX_SINGLE: usize = 60;
 
-struct Bench<'a, 'h, R> {
-    dir: PathBuf,
-    ecosystem: Ecosystem,
-    runner: &'a R,
-    inspector: &'a Inspector<'h>,
+pub(super) struct Bench<'a, 'h, R> {
+    /// Wurzel, unter der `dir` liegt.
+    pub home: &'a Path,
+    pub dir: PathBuf,
+    pub ecosystem: Ecosystem,
+    pub runner: &'a R,
+    pub inspector: &'a Inspector<'h>,
 }
 
-enum Attempt {
+pub(super) enum Attempt {
     Kept,
     /// Zurückgenommen, mit den Gründen. Leer, wenn etwas älter geworden wäre.
     Undone(Vec<Held>),
 }
 
-fn unreachable_registry(err: crate::forge::ForgeError) -> DepsError {
+pub(super) fn unreachable_registry(err: crate::forge::ForgeError) -> DepsError {
     DepsError::Registry(err.to_string())
 }
 
@@ -56,14 +78,31 @@ pub(in crate::care) fn refresh<R: DirRunner>(
     runner: &R,
     inspector: &Inspector<'_>,
 ) -> Result<Vec<Held>, DepsError> {
+    if project.ecosystem.needs_probe() {
+        let probe = Probe::new(root, project)?;
+        let bench = Bench {
+            home: probe.root(),
+            dir: probe.dir.clone(),
+            ecosystem: project.ecosystem,
+            runner,
+            inspector,
+        };
+        let Some(world) = bench.world()? else {
+            return Ok(Vec::new());
+        };
+        let held = bench.renew(world)?;
+        probe.adopt()?;
+        return Ok(tidy(held, &bench.locked()));
+    }
     let bench = Bench {
+        home: root,
         dir: root.join(&project.dir),
         ecosystem: project.ecosystem,
         runner,
         inspector,
     };
     let start = bench.locked();
-    let mut held = match project.ecosystem {
+    let held = match project.ecosystem {
         Ecosystem::Cargo => bench.cargo()?,
         Ecosystem::Npm | Ecosystem::Pnpm => bench.node()?,
         Ecosystem::Go => bench.go(&outdated(root, project, runner)?)?,
@@ -71,14 +110,18 @@ pub(in crate::care) fn refresh<R: DirRunner>(
     };
     let now = bench.locked();
     bench.install(&start, &now);
-    // Was am Ende doch in einer anderen Version ankam, wartet nicht mehr.
+    Ok(tidy(held, &now))
+}
+
+/// Was am Ende doch in einer anderen Version ankam, wartet nicht mehr.
+fn tidy(mut held: Vec<Held>, now: &[LockedPackage]) -> Vec<Held> {
     held.retain(|h| {
         !now.iter()
             .any(|p| p.name == h.name && same(&p.version, &h.version))
     });
     let mut seen = BTreeSet::new();
     held.retain(|h| seen.insert((h.name.clone(), h.version.clone())));
-    Ok(held)
+    held
 }
 
 /// Ist ein Paket durch den Schritt älter geworden? Dann bliebe eine schon
@@ -101,7 +144,7 @@ fn downgraded(old: &[LockedPackage], new: &[LockedPackage]) -> bool {
 }
 
 impl<R: DirRunner> Bench<'_, '_, R> {
-    fn locked(&self) -> Vec<LockedPackage> {
+    pub(super) fn locked(&self) -> Vec<LockedPackage> {
         locked_in(&self.dir)
     }
 
@@ -127,6 +170,7 @@ impl<R: DirRunner> Bench<'_, '_, R> {
         FILES
             .iter()
             .map(|file| self.dir.join(file))
+            .chain(lock_files(&self.dir))
             .map(|path| (path.clone(), fs::read(path).ok()))
             .collect()
     }
@@ -150,7 +194,7 @@ impl<R: DirRunner> Bench<'_, '_, R> {
 
     /// Führt einen Schritt aus und nimmt ihn zurück, wenn er etwas
     /// hineinbringt, das warten muss.
-    fn attempt(
+    pub(super) fn attempt(
         &self,
         step: impl FnOnce(&[LockedPackage]) -> Result<(), DepsError>,
     ) -> Result<Attempt, DepsError> {
@@ -386,7 +430,7 @@ impl<R: DirRunner> Bench<'_, '_, R> {
 
 /// Steht etwas im Weg, das schon im Projekt ist und selbst noch wartet? Dann
 /// bricht das Werkzeug ab oder setzt es zurück.
-fn blocked_by_young(attempt: &Result<Attempt, DepsError>) -> bool {
+pub(super) fn blocked_by_young(attempt: &Result<Attempt, DepsError>) -> bool {
     match attempt {
         Ok(Attempt::Undone(held)) => held.is_empty(),
         Err(DepsError::Tool { message, .. }) => {

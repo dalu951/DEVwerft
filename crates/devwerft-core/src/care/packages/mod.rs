@@ -3,11 +3,15 @@
 //! untergeschobenen Versionen fallen binnen weniger Tage auf, deshalb wartet
 //! DEVwerft. Nur Sicherheitskorrekturen kommen sofort.
 
+mod classic;
 mod cooldown;
 mod gate;
 mod private;
+mod probe;
 mod refresh;
 mod registry;
+mod survey;
+mod worlds;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
@@ -26,6 +30,8 @@ pub use cooldown::{Cooldown, CooldownStore};
 pub use gate::PackageGate;
 pub(super) use refresh::refresh;
 use registry::{Http, Release, go_date, releases};
+pub(super) use survey::survey;
+pub(super) use worlds::Limit;
 
 /// So viele Anfragen laufen gleichzeitig.
 const PARALLEL: usize = 8;
@@ -343,6 +349,48 @@ impl<'a> Inspector<'a> {
             }
         }
         Ok(mature)
+    }
+
+    /// Die neueste Version mit derselben Hauptversion, die neuer ist als
+    /// `version`. Mit `mature` nur, was die Wartefrist hinter sich hat oder die
+    /// Lücke schließt, die `fix` nennt.
+    fn better(
+        &self,
+        ecosystem: &str,
+        name: &str,
+        version: &str,
+        mature: bool,
+        fix: Option<&str>,
+    ) -> Result<Option<String>, ForgeError> {
+        let Some(newest) = self.newest(ecosystem, name, |r| compatible(version, &r.number))? else {
+            return Ok(None);
+        };
+        if version_key(&newest) <= version_key(version) {
+            return Ok(None);
+        }
+        if !mature {
+            return Ok(Some(newest));
+        }
+        let choices = self.choices(ecosystem, name, &newest, Some(version), fix)?;
+        Ok(choices.into_iter().next())
+    }
+
+    /// Die neueste fertige Version, für die `fits` gilt.
+    fn newest(
+        &self,
+        ecosystem: &str,
+        name: &str,
+        fits: impl Fn(&Release) -> bool,
+    ) -> Result<Option<String>, ForgeError> {
+        let known = self.releases(ecosystem, name)?;
+        Ok(known
+            .as_ref()
+            .as_ref()
+            .into_iter()
+            .flatten()
+            .filter(|r| !r.yanked && !prerelease(&r.number) && fits(r))
+            .max_by_key(|r| version_key(&r.number))
+            .map(|r| r.number.clone()))
     }
 
     /// Kleinste Version je Paket, die alle bekannten Lücken schließt.

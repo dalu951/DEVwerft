@@ -40,8 +40,15 @@ pub enum CiSystem {
     GitLab,
 }
 
-const OSV: &str = "go run github.com/google/osv-scanner/v2/cmd/osv-scanner@latest scan source -r .";
-const GITLEAKS: &str = "go run github.com/zricethezav/gitleaks/v8@latest git --redact -v .";
+// Alles steht auf einer festen Fassung (ADR-0084): Ein Tag wie `v4` oder
+// `latest` kann über Nacht auf untergeschobenen Code zeigen. Beim Anheben gilt
+// auch hier die Wartefrist. Stand: 24.12.2026.
+const CHECKOUT: &str = "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1";
+const SETUP_GO: &str = "actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0";
+const GO: &str = "1.27.5";
+const GO_IMAGE: &str = "sha256:3e9fdd830830e9c6005d172aefd8a14aa1fd193c9975c6cb244b7810173f6d1a";
+const OSV: &str = "go run github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.8.0 scan source -r .";
+const GITLEAKS: &str = "go run github.com/zricethezav/gitleaks/v8@v8.30.1 git --redact -v .";
 
 /// Wöchentlicher und bei jedem PR laufender Sicherheits-Scan: Schwachstellen
 /// mit OSV-Scanner, Geheimnisse im gesamten Verlauf mit gitleaks.
@@ -55,8 +62,8 @@ pub fn security_ci(system: CiSystem) -> CiFile {
                  on:\n  push:\n    branches: [main]\n  pull_request:\n  schedule:\n    - cron: \"0 5 * * 1\"\n\
                  permissions:\n  contents: read\n\
                  jobs:\n  scan:\n    runs-on: ubuntu-latest\n    steps:\n\
-                 \x20     - uses: actions/checkout@v4\n        with:\n          fetch-depth: 0\n\
-                 \x20     - uses: actions/setup-go@v5\n        with:\n          go-version: stable\n\
+                 \x20     - uses: {CHECKOUT}\n        with:\n          fetch-depth: 0\n\
+                 \x20     - uses: {SETUP_GO}\n        with:\n          go-version: \"{GO}\"\n\
                  \x20     - name: Schwachstellen in Abhängigkeiten\n        run: {OSV}\n\
                  \x20     - name: Zugangsdaten im Verlauf\n        run: {GITLEAKS}\n"
             ),
@@ -66,7 +73,7 @@ pub fn security_ci(system: CiSystem) -> CiFile {
             content: format!(
                 "# Von Devwerft erzeugt. Einbinden in .gitlab-ci.yml mit:\n\
                  #   include:\n#     - local: .gitlab/sicherheit.yml\n\
-                 sicherheit:\n  image: golang:latest\n  variables:\n    GIT_DEPTH: \"0\"\n\
+                 sicherheit:\n  image: golang:{GO}@{GO_IMAGE}\n  variables:\n    GIT_DEPTH: \"0\"\n\
                  \x20 rules:\n    - if: $CI_PIPELINE_SOURCE == \"merge_request_event\"\n\
                  \x20   - if: $CI_PIPELINE_SOURCE == \"schedule\"\n\
                  \x20   - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH\n\
@@ -175,10 +182,32 @@ mod tests {
         assert!(file.content.contains("fetch-depth: 0"));
         assert!(file.content.contains("osv-scanner"));
         assert!(file.content.contains("gitleaks"));
-        assert!(
-            file.content
-                .contains("\n      - uses: actions/checkout@v4\n")
-        );
+        assert!(file.content.contains("\n          go-version: \"1."));
+    }
+
+    #[test]
+    fn workflows_nennen_nur_feste_fassungen() {
+        for system in [CiSystem::Actions, CiSystem::GitLab] {
+            let text = security_ci(system).content;
+            assert!(
+                !text.contains("@latest") && !text.contains(":latest"),
+                "{text}"
+            );
+            for line in text.lines() {
+                if let Some((_, action)) = line.split_once("uses: ") {
+                    let hash = action.split(['@', ' ']).nth(1).unwrap();
+                    assert!(hash.len() == 40, "{line}");
+                    assert!(hash.chars().all(|c| c.is_ascii_hexdigit()), "{line}");
+                }
+                if let Some((_, tool)) = line.split_once("go run ") {
+                    let version = tool.split(['@', ' ']).nth(1).unwrap();
+                    assert_eq!(version.matches('.').count(), 2, "{line}");
+                }
+                if let Some((_, image)) = line.split_once("image: ") {
+                    assert!(image.contains("@sha256:"), "{line}");
+                }
+            }
+        }
     }
 
     #[test]

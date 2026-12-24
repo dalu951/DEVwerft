@@ -26,6 +26,8 @@ pub struct Settings {
     pub security: bool,
     pub branches: bool,
     pub triage: bool,
+    /// Stimmen Befehle und Pfade in `AGENTS.md` und Co. noch?
+    pub guide: bool,
     /// Kompatible Abhängigkeits-Updates als Pull Request vorschlagen.
     pub propose_updates: bool,
     /// Bei neuen Warnungen eine Benachrichtigung des Systems zeigen.
@@ -43,6 +45,7 @@ impl Default for Settings {
             security: true,
             branches: true,
             triage: true,
+            guide: true,
             propose_updates: true,
             notify: true,
         }
