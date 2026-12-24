@@ -405,18 +405,18 @@
   .budget-hint { font-size: 12px; margin: 12px 0 0; line-height: 1.55; }
   .budget-meta { margin-top: 8px; align-items: center; }
   .budget-badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 600; }
-  .budget-badge.ok { background: #dcfce7; color: #166534; }
-  .budget-badge.warn { background: #fef9c3; color: #854d0e; }
-  .budget-badge.exceeded { background: #fee2e2; color: #991b1b; }
+  .budget-badge.ok { background: var(--ok-bg); color: var(--ok-fg); }
+  .budget-badge.warn { background: var(--warn-bg); color: var(--warn-fg); }
+  .budget-badge.exceeded { background: var(--err-bg); color: var(--err-fg); }
   .budget-bar span.ok { background: #16a34a; }
   .budget-bar span.warn { background: #ca8a04; }
   .budget-bar span.exceeded { background: #dc2626; }
   .empty-usage p { margin: 0; }
   .figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
   .figure { display: flex; flex-direction: column; gap: 2px; padding: 14px 16px; border: 1px solid #e4e4e7; border-radius: 12px; background: #fff; }
-  .figure-label { font-size: 12px; color: #71717a; }
+  .figure-label { font-size: 12px; color: var(--text-muted); }
   .figure-value { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .figure-sub { font-size: 12px; color: #a1a1aa; }
+  .figure-sub { font-size: 12px; color: var(--text-subtle); }
   .daily-card { padding: 16px; overflow-x: auto; }
   .trend { width: 100%; max-height: 120px; display: block; }
   .trend-bar { fill: #2563eb; }

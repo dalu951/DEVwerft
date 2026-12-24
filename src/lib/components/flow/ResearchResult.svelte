@@ -110,7 +110,7 @@
   .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
   .label { font-size: 12px; }
   h2 { font-size: 15px; margin: 2px 0 0; }
-  h3 { font-size: 12px; font-weight: 600; text-transform: none; color: #52525b; margin: 0 0 6px; }
+  h3 { font-size: 12px; font-weight: 600; text-transform: none; color: var(--text-soft); margin: 0 0 6px; }
   .summary { margin: 0; line-height: 1.5; font-size: 13px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
   ul, ol { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
@@ -123,12 +123,12 @@
   .subtasks .ui-muted { font-size: 12px; }
   details { font-size: 13px; }
   details h3 { margin-top: 10px; }
-  summary { cursor: pointer; color: #52525b; }
+  summary { cursor: pointer; color: var(--text-soft); }
   code { font-size: 12px; }
   @media (prefers-color-scheme: dark) {
-    :global(:root:not([data-theme="light"])) h3, :global(:root:not([data-theme="light"])) summary { color: #a1a1aa; }
+    :global(:root:not([data-theme="light"])) h3, :global(:root:not([data-theme="light"])) summary { color: var(--text-muted); }
     :global(:root:not([data-theme="light"])) .subtasks li::before { background: #27272a; }
   }
-  :global(:root[data-theme="dark"]) h3, :global(:root[data-theme="dark"]) summary { color: #a1a1aa; }
+  :global(:root[data-theme="dark"]) h3, :global(:root[data-theme="dark"]) summary { color: var(--text-muted); }
   :global(:root[data-theme="dark"]) .subtasks li::before { background: #27272a; }
 </style>

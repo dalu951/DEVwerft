@@ -31,6 +31,7 @@ pub mod models;
 pub mod preview;
 pub mod process;
 pub mod project;
+pub mod proof;
 pub mod publish;
 pub mod research;
 pub mod review;

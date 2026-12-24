@@ -106,15 +106,15 @@
   .group select { border-top-left-radius: 0; border-bottom-left-radius: 0; border-left: 0; padding-top: 5px; padding-bottom: 5px; }
   .integrate { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; border-top: 1px solid #e4e4e7; padding-top: 10px; }
   .count { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; padding: 1px 8px; border-radius: 999px; background: #e0e7ff; color: #3730a3; }
-  .count.zero { background: #f4f4f5; color: #a1a1aa; font-weight: 500; }
-  .muted { color: #71717a; }
+  .count.zero { background: var(--neutral-bg); color: var(--text-subtle); font-weight: 500; }
+  .muted { color: var(--text-muted); }
   .small { font-size: 12px; }
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme="light"])) .integrate { border-color: #27272a; }
     :global(:root:not([data-theme="light"])) .count { background: #312e81; color: #e0e7ff; }
-    :global(:root:not([data-theme="light"])) .count.zero { background: #27272a; color: #71717a; }
+    :global(:root:not([data-theme="light"])) .count.zero { background: #27272a; color: var(--text-subtle); }
   }
   :global(:root[data-theme="dark"]) .integrate { border-color: #27272a; }
   :global(:root[data-theme="dark"]) .count { background: #312e81; color: #e0e7ff; }
-  :global(:root[data-theme="dark"]) .count.zero { background: #27272a; color: #71717a; }
+  :global(:root[data-theme="dark"]) .count.zero { background: #27272a; color: var(--text-subtle); }
 </style>

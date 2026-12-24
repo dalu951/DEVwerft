@@ -33,6 +33,7 @@ pub mod parallel;
 pub mod preview;
 pub mod project;
 pub mod projects;
+pub mod proof;
 pub mod publish;
 pub mod queue;
 pub mod remote;

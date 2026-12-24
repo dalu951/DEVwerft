@@ -27,6 +27,7 @@
   import AgentRequest from "#lib/components/AgentRequest.svelte";
   import RewindDialog from "#lib/components/RewindDialog.svelte";
   import MessageQueue from "#lib/components/MessageQueue.svelte";
+  import LostTests from "#lib/components/proof/LostTests.svelte";
   import ResumeCard from "#lib/components/ResumeCard.svelte";
   import { resumeApi, type Limit } from "#lib/resume.svelte";
   import type { ProjectView } from "#lib/projects.svelte";
@@ -789,6 +790,9 @@
             {#if spentLine(entry.cost, entry.tokens)}
               <span class="ui-muted cost">{entry.cost !== null ? t("sessions.approx") : ""}{spentLine(entry.cost, entry.tokens)}</span>
             {/if}
+            {#if entry.success && !running && entry === entries.at(-1)}
+              <LostTests project={workdir} />
+            {/if}
             {#if entry.success && onReview && !running}
               <button class="ui-btn" onclick={onReview}>{t("sessions.reviewChanges")}</button>
             {/if}
@@ -942,19 +946,19 @@
   .segments button.active { background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); font-weight: 500; }
   p { margin: 0; }
   .setup { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 16px; }
-  .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #71717a; }
+  .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-muted); }
   .ask { grid-column: 1 / -1; display: flex; gap: 10px; align-items: flex-start; font-size: 13px; cursor: pointer; }
   .ask span { display: grid; gap: 2px; }
   .ask input { margin-top: 3px; }
-  .hint-small { font-size: 11px; color: #a1a1aa; }
+  .hint-small { font-size: 11px; color: var(--text-subtle); }
   .feed { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; max-height: 45vh; overflow-y: auto; padding-right: 4px; }
   .task { align-self: flex-end; max-width: 80%; background: #18181b; color: #fff; padding: 10px 14px; border-radius: 14px 14px 4px 14px; white-space: pre-wrap; }
   .task small { display: block; margin-top: 6px; opacity: 0.75; font-size: 12px; }
   .text { line-height: 1.55; white-space: pre-wrap; }
   .tool { display: flex; align-items: center; gap: 8px; font-size: 12px; padding: 4px 10px; border-left: 2px solid #e4e4e7; }
   .tool.failed { border-color: #fca5a5; }
-  .verb { color: #52525b; font-weight: 500; white-space: nowrap; }
-  .tool code { color: #71717a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .verb { color: var(--text-soft); font-weight: 500; white-space: nowrap; }
+  .tool code { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .notice { font-size: 12px; }
   .rewind { align-self: flex-end; margin-top: -4px; }
   .reset { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--accent-soft); border-radius: 10px; padding: 8px 14px; font-size: 13px; }
@@ -962,7 +966,9 @@
   .result.bad { border-color: #fecaca; }
   .result p { white-space: pre-wrap; line-height: 1.5; }
   .cost { font-size: 12px; }
-  .working { font-size: 12px; animation: pulse 1.6s ease-in-out infinite; }
+  .working { font-size: 12px; }
+  /* Der Punkt pulsiert, nicht der Text: Der bleibt lesbar. */
+  .working::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; background: currentColor; vertical-align: middle; animation: pulse 1.6s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.4; } }
   .composer { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
   .brief { margin-top: 16px; background: var(--accent-soft); border-radius: 10px; padding: 12px 16px; line-height: 1.55; }
@@ -983,15 +989,15 @@
   .history-open:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
   .history-title { font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .history-sub { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .small-btn { font-size: 12px; padding: 4px 8px; white-space: nowrap; border-color: transparent; background: transparent; color: #71717a; }
+  .small-btn { font-size: 12px; padding: 4px 8px; white-space: nowrap; border-color: transparent; background: transparent; color: var(--text-muted); }
   .small-btn:hover { color: inherit; }
-  .small-btn.confirm { color: #b91c1c; }
+  .small-btn.confirm { color: var(--err-fg); }
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme="light"])) .segments { background: #27272a; }
     :global(:root:not([data-theme="light"])) .segments button.active { background: #09090b; }
     :global(:root:not([data-theme="light"])) .task { background: #fafafa; color: #09090b; }
     :global(:root:not([data-theme="light"])) .tool { border-color: #27272a; }
-    :global(:root:not([data-theme="light"])) .verb { color: #a1a1aa; }
+    :global(:root:not([data-theme="light"])) .verb { color: var(--text-muted); }
     :global(:root:not([data-theme="light"])) .history-list { border-color: #27272a; }
     :global(:root:not([data-theme="light"])) .history-list li { border-color: #27272a; }
   }
@@ -999,7 +1005,7 @@
   :global(:root[data-theme="dark"]) .segments button.active { background: #09090b; }
   :global(:root[data-theme="dark"]) .task { background: #fafafa; color: #09090b; }
   :global(:root[data-theme="dark"]) .tool { border-color: #27272a; }
-  :global(:root[data-theme="dark"]) .verb { color: #a1a1aa; }
+  :global(:root[data-theme="dark"]) .verb { color: var(--text-muted); }
   :global(:root[data-theme="dark"]) .history-list { border-color: #27272a; }
   :global(:root[data-theme="dark"]) .history-list li { border-color: #27272a; }
 </style>

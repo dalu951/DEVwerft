@@ -630,6 +630,8 @@ fn text_of(kind: Kind, path: &Path) -> Option<(String, String)> {
                     }
                     FlowEvent::Check { .. }
                     | FlowEvent::Hidden { .. }
+                    | FlowEvent::Alarms { .. }
+                    | FlowEvent::Proof { .. }
                     | FlowEvent::Limit { .. }
                     | FlowEvent::Resumed { .. } => {}
                 }

@@ -86,15 +86,15 @@
     border-left: 3px solid #d4d4d8;
     margin: 0 0 0.8em;
     padding: 2px 12px;
-    color: #52525b;
+    color: var(--text-soft);
   }
   .md-preview hr { border: 0; border-top: 1px solid #e4e4e7; margin: 16px 0; }
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme="light"])) .md-preview code, :global(:root:not([data-theme="light"])) .md-preview pre { background: #27272a; }
-    :global(:root:not([data-theme="light"])) .md-preview blockquote { border-color: #3f3f46; color: #a1a1aa; }
+    :global(:root:not([data-theme="light"])) .md-preview blockquote { border-color: #3f3f46; color: var(--text-muted); }
     :global(:root:not([data-theme="light"])) .md-preview hr { border-color: #27272a; }
   }
   :global(:root[data-theme="dark"]) .md-preview code, :global(:root[data-theme="dark"]) .md-preview pre { background: #27272a; }
-  :global(:root[data-theme="dark"]) .md-preview blockquote { border-color: #3f3f46; color: #a1a1aa; }
+  :global(:root[data-theme="dark"]) .md-preview blockquote { border-color: #3f3f46; color: var(--text-muted); }
   :global(:root[data-theme="dark"]) .md-preview hr { border-color: #27272a; }
 </style>

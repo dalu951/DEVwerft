@@ -412,7 +412,7 @@
   .small { font-size: 12px; display: block; margin-top: 4px; }
   .used-bad { color: var(--err-fg); }
   .abo { background: #ede9fe; color: #5b21b6; }
-  .neutral { background: #f4f4f5; color: #52525b; }
+  .neutral { background: var(--neutral-bg); color: var(--text-soft); }
   .meter { height: 6px; border-radius: 999px; background: #f4f4f5; overflow: hidden; margin-top: 6px; max-width: 320px; }
   .meter span { display: block; height: 100%; background: #18181b; }
   @media (prefers-color-scheme: dark) {

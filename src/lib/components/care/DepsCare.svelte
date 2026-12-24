@@ -220,7 +220,7 @@
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
   .ci-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
   .ci-head p { margin: 0; max-width: 560px; }
-  .file-head { margin-top: 16px; color: #71717a; }
+  .file-head { margin-top: 16px; color: var(--text-muted); }
   pre.ci { margin: 6px 0 0; padding: 12px; background: #f4f4f5; border-radius: 8px; overflow: auto; max-height: 260px; font-size: 12px; }
   .small { font-size: 12px; margin: 8px 0 0; }
   @media (prefers-color-scheme: dark) {

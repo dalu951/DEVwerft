@@ -133,14 +133,14 @@
   .tag { justify-self: start; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #fef3c7; color: #92400e; }
   h3 { margin: 0; font-size: 15px; }
   p { margin: 0; }
-  .muted { color: #71717a; font-size: 12.5px; }
+  .muted { color: var(--text-muted); font-size: 12.5px; }
   pre { margin: 0; padding: 10px 12px; border-radius: 8px; background: #fff; border: 1px solid #f4f4f5; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; }
   pre.plan { font-family: inherit; font-size: 13px; line-height: 1.5; }
   .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .link { all: unset; cursor: pointer; color: #2563eb; font-size: 12.5px; }
+  .link { all: unset; cursor: pointer; color: var(--accent); font-size: 12.5px; }
   fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; }
   legend { display: flex; align-items: center; gap: 8px; padding: 0; margin-bottom: 8px; font-weight: 600; }
-  .chip { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: #f4f4f5; color: #52525b; }
+  .chip { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--neutral-bg); color: var(--text-soft); }
   .options { display: grid; gap: 6px; }
   .option { all: unset; box-sizing: border-box; display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px; border-radius: 10px; background: #fff; border: 1px solid #e4e4e7; cursor: pointer; }
   .option.on { border-color: #18181b; box-shadow: 0 0 0 1px #18181b; }
@@ -148,9 +148,9 @@
   .mark { flex: none; width: 14px; height: 14px; margin-top: 2px; border-radius: 50%; border: 1.5px solid #a1a1aa; box-sizing: border-box; }
   .mark.multi { border-radius: 4px; }
   .option.on .mark { border: 4px solid #18181b; }
-  .err { color: #b91c1c; font-size: 12.5px; }
+  .err { color: var(--err-fg); font-size: 12.5px; }
   .done { display: flex; gap: 8px; align-items: baseline; font-size: 13px; padding: 4px 10px; border-left: 2px solid #86efac; }
-  .tick { color: #16a34a; }
+  .tick { color: var(--ok-fg); }
   .done .muted { margin-left: 4px; }
   .compact .actions button { flex: 1 1 100%; padding: 12px; border-radius: 999px; font-size: 15px; }
   .compact .actions .link { flex-basis: 100%; text-align: center; padding: 4px; }

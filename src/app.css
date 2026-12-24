@@ -6,8 +6,8 @@
   --border: #e4e4e7;
   --border-subtle: #f4f4f5;
   --text: #18181b;
-  --text-muted: #71717a;
-  --text-subtle: #a1a1aa;
+  --text-muted: #5f5f68;
+  --text-subtle: #67676f;
   --text-soft: #52525b;
   --primary-bg: #18181b;
   --primary-fg: #fff;
@@ -43,7 +43,7 @@
     --border-subtle: #27272a;
     --text: #fafafa;
     --text-muted: #a1a1aa;
-    --text-subtle: #71717a;
+    --text-subtle: #909099;
     --text-soft: #d4d4d8;
     --primary-bg: #fafafa;
     --primary-fg: #09090b;
@@ -79,7 +79,7 @@
   --border-subtle: #27272a;
   --text: #fafafa;
   --text-muted: #a1a1aa;
-  --text-subtle: #71717a;
+  --text-subtle: #909099;
   --text-soft: #d4d4d8;
   --primary-bg: #fafafa;
   --primary-fg: #09090b;
@@ -199,8 +199,12 @@ ul.log .meta { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
 .form { display: flex; flex-direction: column; gap: 10px; max-width: 560px; }
 .form label { display: flex; flex-direction: column; gap: 4px; font-weight: 500; }
 
-:where(a, button, [role="button"], [tabindex], input, select, textarea):focus-visible {
-  outline: 2px solid var(--accent);
+/* Nur für Bildschirmleser. */
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
+/* Gilt immer: `all: unset` und `outline: none` in Komponenten dürfen den Rahmen nicht löschen (ADR-0085). */
+:where(a, button, summary, [role="button"], [tabindex]:not([tabindex="-1"]), input, select, textarea):focus-visible {
+  outline: 2px solid var(--accent) !important;
   outline-offset: 2px;
 }
 

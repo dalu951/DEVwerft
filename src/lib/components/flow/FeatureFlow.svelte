@@ -53,10 +53,15 @@
   import LudmanagerConnect from "./LudmanagerConnect.svelte";
   import ResearchResult from "./ResearchResult.svelte";
 
+  import AlarmList from "#lib/components/proof/AlarmList.svelte";
+  import ProofResult from "#lib/components/proof/ProofResult.svelte";
+  import type { Alarm, ProofState } from "#lib/proof.svelte";
+
   type Result = FlowResult;
 
   const PUBLISH_KEY = "devwerft.flow.publish";
   const RESEARCH_KEY = "devwerft.flow.research";
+  const PROVE_KEY = "devwerft.flow.prove";
 
   let harnesses = $state<HarnessInfo[] | null>(null);
   let harness = $state<HarnessKind | null>(null);
@@ -64,6 +69,8 @@
   let { workdir, onHistory }: { workdir: string; onHistory?: () => void } = $props();
   let autonomy = $state<Autonomy>("careful");
   let publish = $state(globalThis.localStorage?.getItem(PUBLISH_KEY) !== "false");
+  // Kostet Rechenzeit, deshalb nur auf Wunsch (ADR-0083).
+  let probing = $state(globalThis.localStorage?.getItem(PROVE_KEY) === "true");
   let goal = $state("");
   const attached = new AttachmentDraft();
   let tasks = $state<NextTask[]>([]);
@@ -96,6 +103,9 @@
   let hits = $state<KnowledgeHit[]>([]);
   /** Was im Issue oder im Wissen versteckt war (ADR-0046). */
   let hidden = $state<Hidden[]>([]);
+  /** Tests, die fehlen oder nicht mehr laufen, und was die Probe ergab (ADR-0083). */
+  let alarms = $state<Alarm[]>([]);
+  let proof = $state<ProofState | null>(null);
   let planned = $state<Planned | null>(null);
   /** Roadmap-Aufgaben aus der Forschung, die noch gebaut werden. */
   let queue = $state<string[]>([]);
@@ -194,6 +204,8 @@
     plan = r.plan;
     result = r.result;
     hidden = r.hidden;
+    alarms = r.alarms;
+    proof = r.proof;
     currentGoal = record.title;
     currentIssue = record.issue ?? null;
     historyId = record.id;
@@ -244,6 +256,7 @@
     if (installed.some((h) => h.kind === summary.harness)) harness = summary.harness;
     autonomy = summary.autonomy;
     publish = summary.publish;
+    probing = summary.prove ?? false;
     const channel = listen();
     try {
       flowId = await withBudget(workdir.trim(), (overBudget) => resumeApi.flow(summary.id, channel, overBudget));
@@ -312,6 +325,8 @@
     result = null;
     plan = null;
     hidden = [];
+    alarms = [];
+    proof = null;
     view = emptyView();
     loadFlows();
   }
@@ -322,6 +337,7 @@
     if (known) harness = known.kind;
     autonomy = summary.autonomy;
     publish = summary.publish;
+    probing = summary.prove ?? false;
     const task = summary.task ? tasks.find((t) => t.id === summary.task) : undefined;
     selected = task ?? null;
     selectedIssue = task ? null : (summary.issue ?? null);
@@ -343,6 +359,10 @@
       plan = event.text;
     } else if (event.kind === "hidden") {
       hidden = mergeHidden(hidden, event.items);
+    } else if (event.kind === "alarms") {
+      alarms = event.items;
+    } else if (event.kind === "proof") {
+      proof = event.state;
     } else if (event.kind === "finished") {
       flowId = null;
       // Große Features: nächste eingeplante Aufgabe automatisch bauen.
@@ -385,6 +405,7 @@
         ? issueLabel(selectedIssue)
         : goal.trim();
     globalThis.localStorage?.setItem(PUBLISH_KEY, String(publish));
+    globalThis.localStorage?.setItem(PROVE_KEY, String(probing));
     globalThis.localStorage?.setItem(RESEARCH_KEY, String(researchFirst));
     viewing = null;
 
@@ -481,6 +502,8 @@
     stage = "flow";
     view = emptyView();
     plan = null;
+    alarms = [];
+    proof = null;
     historyId = newHistoryId();
     const channel = listen();
     const request: FlowRequest = {
@@ -493,6 +516,7 @@
       research: context,
       issue: task ? null : currentIssue,
       attachments: attached.selection(),
+      prove: probing,
     };
     view.prepare.state = "running";
     try {
@@ -677,6 +701,10 @@
       </label>
       {#if researchFirst}<LudmanagerConnect />{/if}
     {/if}
+    <label class="toggle research-toggle" title={t("proof.flowToggleHint")}>
+      <input type="checkbox" bind:checked={probing} />
+      {t("proof.flowToggle")}
+    </label>
     <div class="actions">
       <label class="toggle">
         <input type="checkbox" bind:checked={publish} />
@@ -818,6 +846,10 @@
       </li>
     {/each}
   </ol>
+  <AlarmList items={alarms} />
+  {#if proof}
+    <section class="ui-card probe" aria-label={t("proof.title")}><ProofResult state={proof} /></section>
+  {/if}
   {/if}
 
   {#if result}
@@ -874,7 +906,7 @@
   p { margin: 0; }
   .start { display: flex; flex-direction: column; gap: 14px; padding: 18px; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #71717a; }
+  .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-muted); }
   .field textarea { font-size: 14px; color: inherit; resize: vertical; min-height: 76px; }
   .field.wide { grid-column: 1 / -1; }
   .actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 4px; }
@@ -893,7 +925,7 @@
   .step:not(:last-child)::before { content: ""; position: absolute; left: 11px; top: 26px; bottom: 2px; width: 2px; background: #e4e4e7; }
   .step.done:not(:last-child)::before { background: #86efac; }
   .dot { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; border: 2px solid #e4e4e7; background: #fff; box-sizing: border-box; }
-  .step.done .dot { background: #16a34a; border-color: #16a34a; color: #fff; }
+  .step.done .dot { background: #15803d; border-color: #15803d; color: #fff; }
   .step.failed .dot { background: #dc2626; border-color: #dc2626; color: #fff; }
   .step.running .dot { border-color: #18181b; }
   .step.waiting { opacity: 0.55; }
@@ -901,19 +933,21 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   .body { min-width: 0; flex: 1; padding-top: 2px; }
   .title { display: flex; align-items: center; gap: 8px; }
-  .detail { font-size: 13px; margin-top: 2px; color: #3f3f46; }
-  .detail.err { color: #b91c1c; }
-  .activity { font-size: 12px; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: pulse 1.6s ease-in-out infinite; }
+  .detail { font-size: 13px; margin-top: 2px; color: var(--text-soft); }
+  .detail.err { color: var(--err-fg); }
+  .activity { font-size: 12px; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .activity::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 7px; border-radius: 50%; background: currentColor; vertical-align: middle; animation: pulse 1.6s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: 0.45; } }
   .checks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   details { margin-top: 6px; font-size: 13px; }
-  summary { cursor: pointer; color: #52525b; }
+  summary { cursor: pointer; color: var(--text-soft); }
   pre { white-space: pre-wrap; font: inherit; line-height: 1.5; background: #fafafa; border: 1px solid #f4f4f5; border-radius: 8px; padding: 10px 12px; margin: 6px 0 0; max-height: 260px; overflow: auto; }
+  .probe { margin-bottom: 12px; }
   .result { display: flex; flex-direction: column; gap: 10px; }
   .result.bad { border-color: #fecaca; }
   .summary { white-space: pre-wrap; line-height: 1.5; max-height: 220px; overflow: auto; }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 13px; }
-  dt { color: #71717a; }
+  dt { color: var(--text-muted); }
   dd { margin: 0; display: flex; gap: 8px; align-items: center; min-width: 0; }
   dd code { overflow: hidden; text-overflow: ellipsis; }
   .ui-btn.small { padding: 2px 8px; font-size: 12px; }

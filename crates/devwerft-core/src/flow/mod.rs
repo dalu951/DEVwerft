@@ -22,10 +22,13 @@ pub use checks::{
     Check, CheckKind, CheckOutcome, CheckResult, Checker, SystemChecker, detect_checks,
 };
 pub(crate) use checks::{limit_hint, tool_missing};
-pub use engine::{Delivery, DeliveryReport, Flow, FlowLimits, FlowOutcome, TaskTracker, Workspace};
+pub(crate) use engine::is_test_path;
+pub use engine::{
+    Delivery, DeliveryReport, Flow, FlowLimits, FlowOutcome, Prover, TaskTracker, Workspace,
+};
 pub use limit::{CheckLimit, CheckLimitStore};
 pub use progress::{Journal, Memory, Progress};
-pub(crate) use prompts::{IssueBrief, failure_report};
+pub(crate) use prompts::{IssueBrief, failure_report, lost_tests};
 pub use prompts::{branch_name, issue_branch_name};
 pub use remote::{RemoteRepo, parse_remote, repo_for_account};
 pub use roadmap_task::RoadmapTask;
@@ -38,6 +41,7 @@ use serde::{Deserialize, Serialize};
 use crate::attachments::Selection;
 use crate::foreign::Hidden;
 use crate::harness::{Autonomy, HarnessKind};
+use crate::proof::{Alarm, ProofState};
 
 /// Verknüpftes Issue eines Git-Dienstes (D6, ADR-0032).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -80,6 +84,9 @@ pub struct FlowRequest {
     /// Bilder und Dateien zum Ziel (ADR-0065).
     #[serde(default)]
     pub attachments: Option<Selection>,
+    /// Am Ende prüfen, ob die Tests eingebaute Fehler bemerken (ADR-0083).
+    #[serde(default)]
+    pub prove: bool,
 }
 
 impl FlowRequest {
@@ -164,6 +171,11 @@ pub enum FlowEvent {
     Plan { text: String },
     /// Was im Issue versteckt war und deshalb nicht zum Agenten ging.
     Hidden { items: Vec<Hidden> },
+    /// Tests, die fehlen oder abgeschaltet sind (ADR-0083). Ersetzt die
+    /// vorige Liste, leer heißt: alles wieder in Ordnung.
+    Alarms { items: Vec<Alarm> },
+    /// Ob die Tests eingebaute Fehler bemerken.
+    Proof { state: ProofState },
     /// Der Anbieter des Agenten nimmt gerade nichts mehr an (ADR-0079). Kommt
     /// unmittelbar vor [`FlowEvent::Finished`].
     Limit { until: Option<i64> },

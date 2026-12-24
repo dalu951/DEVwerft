@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from "svelte";
+  import { trapFocus } from "#lib/focusTrap";
 
   // Barrierefreier Dialog mit Fokus-Falle, Rückgabe des vorherigen Fokus,
   // Escape-Abbruch und Backdrop-Klick.
@@ -22,46 +23,8 @@
 
   let panel = $state<HTMLElement | null>(null);
 
-  const FOCUSABLE =
-    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
   $effect(() => {
-    if (!open || !panel) return;
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const first = panel.querySelector<HTMLElement>(FOCUSABLE);
-    (first ?? panel).focus();
-
-    const onKeyDown = (event: KeyboardEvent) => {
-      // Tasten gehören dem obersten Dialog.
-      if (panel?.querySelector('[role="dialog"]')) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onClose();
-        return;
-      }
-      if (event.key !== "Tab" || !panel) return;
-      const items = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null);
-      if (items.length === 0) {
-        event.preventDefault();
-        panel.focus();
-        return;
-      }
-      const head = items[0];
-      const tail = items[items.length - 1];
-      if (event.shiftKey && (document.activeElement === head || !panel.contains(document.activeElement))) {
-        event.preventDefault();
-        tail.focus();
-      } else if (!event.shiftKey && document.activeElement === tail) {
-        event.preventDefault();
-        head.focus();
-      }
-    };
-
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown, true);
-      previous?.focus?.();
-    };
+    if (open && panel) return trapFocus(panel, () => onClose());
   });
 </script>
 

@@ -1,0 +1,155 @@
+//! Was sich seit einem Commit geändert hat, gesichert oder nicht, und eine
+//! Kopie des jetzigen Stands zum Ausprobieren (ADR-0083).
+
+use std::cell::RefCell;
+use std::fs;
+
+use git2::{Diff, DiffOptions, Oid};
+use serde::Serialize;
+
+use super::error::GitError;
+use super::replay::Stage;
+use super::repo::Repo;
+
+/// Größere Dateien schreibt niemand von Hand.
+const MAX_BYTES: u64 = 1024 * 1024;
+
+/// Eine geänderte Datei mit beiden Fassungen. Was kein Text ist, fehlt.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileSince {
+    pub path: String,
+    pub before: Option<String>,
+    pub after: Option<String>,
+    /// Neue oder geänderte Zeilen, ab 1 gezählt.
+    pub added: Vec<u32>,
+}
+
+/// Womit der jetzige Stand verglichen wird.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Base {
+    pub commit: String,
+    /// Gesetzt, wenn die ganze Arbeit eines eigenen Branches zählt.
+    pub branch: Option<String>,
+}
+
+impl Repo {
+    /// Auf einem eigenen Branch zählt alles, was er dem Hauptbranch voraushat.
+    /// Sonst nur, was noch nicht gesichert ist. `None` ohne ersten Commit.
+    pub fn work_base(&self) -> Result<Option<Base>, GitError> {
+        let Some(head) = self.log(1)?.into_iter().next() else {
+            return Ok(None);
+        };
+        let main = self.default_branch().filter(|main| {
+            self.info()
+                .is_ok_and(|i| i.head_branch.as_ref() != Some(main))
+        });
+        let fork = main.and_then(|main| {
+            let tip = self
+                .inner
+                .find_branch(&main, git2::BranchType::Local)
+                .ok()?
+                .get()
+                .target()?;
+            let fork = self
+                .inner
+                .merge_base(tip, Oid::from_str(&head.id).ok()?)
+                .ok()?;
+            Some(Base {
+                commit: fork.to_string(),
+                branch: Some(main),
+            })
+        });
+        Ok(Some(fork.unwrap_or(Base {
+            commit: head.id,
+            branch: None,
+        })))
+    }
+
+    /// Alle Dateien, die jetzt anders sind als in `commit`.
+    pub fn since(&self, commit: &str) -> Result<Vec<FileSince>, GitError> {
+        let root = self.workdir()?.to_path_buf();
+        let diff = self.diff_since(commit)?;
+        let files = RefCell::new(Vec::<FileSince>::new());
+        diff.foreach(
+            &mut |delta, _| {
+                let (old, new) = (delta.old_file(), delta.new_file());
+                let Some(path) = new.path().or(old.path()).and_then(|p| p.to_str()) else {
+                    return true;
+                };
+                let before = (delta.status() != git2::Delta::Untracked)
+                    .then(|| self.blob_text(&old.id().to_string()))
+                    .flatten();
+                let place = root.join(path);
+                let after = place
+                    .symlink_metadata()
+                    .ok()
+                    .filter(|meta| meta.is_file() && meta.len() <= MAX_BYTES)
+                    .and_then(|_| fs::read_to_string(&place).ok());
+                files.borrow_mut().push(FileSince {
+                    path: path.replace('\\', "/"),
+                    before,
+                    after,
+                    added: Vec::new(),
+                });
+                true
+            },
+            None,
+            None,
+            Some(&mut |_, _, line| {
+                if line.origin() == '+'
+                    && let (Some(number), Some(file)) =
+                        (line.new_lineno(), files.borrow_mut().last_mut())
+                {
+                    file.added.push(number);
+                }
+                true
+            }),
+        )?;
+        Ok(files.into_inner())
+    }
+
+    fn diff_since(&self, commit: &str) -> Result<Diff<'_>, GitError> {
+        let tree = self.inner.find_commit(Oid::from_str(commit)?)?.tree()?;
+        let mut options = DiffOptions::new();
+        options
+            .include_untracked(true)
+            .recurse_untracked_dirs(true)
+            .show_untracked_content(true)
+            .ignore_submodules(true)
+            .context_lines(0)
+            .max_size(MAX_BYTES as i64);
+        Ok(self
+            .inner
+            .diff_tree_to_workdir_with_index(Some(&tree), Some(&mut options))?)
+    }
+
+    /// Legt den jetzigen Stand samt ungesicherter Änderungen in `stage` ab. Was
+    /// Git ausschließt, kommt nicht mit.
+    pub(crate) fn mirror(&self, stage: &Stage) -> Result<(), GitError> {
+        let head = self
+            .log(1)?
+            .into_iter()
+            .next()
+            .ok_or_else(|| GitError::Git("Es gibt noch keinen Commit.".into()))?;
+        self.lay_out(stage, &head.id)?;
+        let root = self.workdir()?;
+        let tree = stage.tree();
+        for delta in self.diff_since(&head.id)?.deltas() {
+            let Some(path) = delta.new_file().path().or(delta.old_file().path()) else {
+                continue;
+            };
+            let name = path.to_string_lossy().into_owned();
+            let copied = crate::copies::replace_files(root, &tree, &[name]).unwrap_or(false);
+            // Gelöschtes und Verweise, die nach draußen führen könnten.
+            if !copied
+                && tree
+                    .join(path)
+                    .symlink_metadata()
+                    .is_ok_and(|m| !m.is_dir())
+            {
+                fs::remove_file(tree.join(path)).map_err(|e| GitError::Git(e.to_string()))?;
+            }
+        }
+        Ok(())
+    }
+}

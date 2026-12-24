@@ -260,7 +260,7 @@
   .switch > span { display: flex; flex-direction: column; gap: 2px; }
   .switch .muted { font-size: 12.5px; }
   .inline { display: flex; align-items: center; gap: 8px; }
-  .inline span { color: #71717a; }
+  .inline span { color: var(--text-muted); }
   .inline select { width: auto; padding: 6px 8px; }
   ul.items { list-style: none; margin: 0; padding: 0; }
   ul.items > li { padding: 14px 18px; border-bottom: 1px solid #f4f4f5; }
@@ -268,11 +268,11 @@
   .row { display: flex; gap: 16px; }
   .main { flex: 1; min-width: 0; }
   .title { display: flex; align-items: center; gap: 8px; }
-  .num { color: #71717a; font-variant-numeric: tabular-nums; }
+  .num { color: var(--text-muted); font-variant-numeric: tabular-nums; }
   .text { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: none; }
   .text:hover { text-decoration: underline; }
-  .meta { color: #71717a; font-size: 12.5px; margin-top: 4px; }
-  .activity { color: #2563eb; }
+  .meta { color: var(--text-muted); font-size: 12.5px; margin-top: 4px; }
+  .activity { color: var(--accent); }
   .side { display: flex; gap: 8px; align-items: center; }
   .side button { white-space: nowrap; }
   .result { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: #fafafa; }
@@ -281,24 +281,24 @@
   .findings { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
   .findings li { display: flex; gap: 10px; align-items: flex-start; }
   .finding { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-  .finding code { font-size: 12px; color: #52525b; overflow-wrap: anywhere; }
+  .finding code { font-size: 12px; color: var(--text-soft); overflow-wrap: anywhere; }
   .finding .loc { all: unset; cursor: pointer; align-self: flex-start; }
-  .finding .loc:hover code { color: #2563eb; text-decoration: underline; }
+  .finding .loc:hover code { color: var(--accent); text-decoration: underline; }
   .sev { font-size: 11.5px; font-weight: 600; padding: 1px 8px; border-radius: 999px; white-space: nowrap; min-width: 52px; text-align: center; }
-  .sev-critical { background: #fee2e2; color: #991b1b; }
+  .sev-critical { background: var(--err-bg); color: var(--err-fg); }
   .sev-high { background: #ffedd5; color: #9a3412; }
-  .sev-medium { background: #fef9c3; color: #854d0e; }
+  .sev-medium { background: var(--warn-bg); color: var(--warn-fg); }
   .sev-low { background: #e0f2fe; color: #075985; }
-  .ghost { all: unset; cursor: pointer; color: #a1a1aa; padding: 0 4px; }
+  .ghost { all: unset; cursor: pointer; color: var(--text-subtle); padding: 0 4px; }
   .ghost:hover { color: #ef4444; }
   .ghost:focus-visible { outline: 2px solid #2563eb; }
   .row-end { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 12px; }
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme="light"])) ul.items > li { border-color: #27272a; }
     :global(:root:not([data-theme="light"])) .result { background: #18181b; }
-    :global(:root:not([data-theme="light"])) .finding code { color: #a1a1aa; }
+    :global(:root:not([data-theme="light"])) .finding code { color: var(--text-muted); }
   }
   :global(:root[data-theme="dark"]) ul.items > li { border-color: #27272a; }
   :global(:root[data-theme="dark"]) .result { background: #18181b; }
-  :global(:root[data-theme="dark"]) .finding code { color: #a1a1aa; }
+  :global(:root[data-theme="dark"]) .finding code { color: var(--text-muted); }
 </style>

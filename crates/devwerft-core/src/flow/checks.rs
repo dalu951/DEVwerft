@@ -13,6 +13,7 @@ use crate::care::{DirRunner, Ecosystem, PackageGate, detect_projects};
 use crate::ecc::RunError;
 
 use crate::ciwatch::log_excerpt;
+use crate::proof::{Count, count};
 
 /// So beginnt der Name des Ergebnisses der Paket-Schranke.
 pub(crate) const GATE_NAME: &str = "Neue Pakete";
@@ -55,6 +56,8 @@ pub struct CheckResult {
     pub outcome: CheckOutcome,
     /// Fehlerstellen und Ende der Ausgabe, für den Agenten und zum Nachlesen.
     pub output: String,
+    /// Wie viele Tests liefen, soweit die Ausgabe es verrät.
+    pub count: Option<Count>,
 }
 
 impl CheckResult {
@@ -152,6 +155,10 @@ impl<R: DirRunner> Checker for SystemChecker<'_, R> {
         CheckResult {
             name: check.name.clone(),
             outcome,
+            // Vor dem Kürzen, sonst fehlten Zeilen in der Summe.
+            count: (check.kind == CheckKind::Test)
+                .then(|| count(&output))
+                .flatten(),
             output: if output.chars().count() > MAX_OUTPUT {
                 log_excerpt(&output, MAX_OUTPUT)
             } else {

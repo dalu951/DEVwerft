@@ -5,7 +5,7 @@ export default defineMessages({
   de: {
     "rewind.open": "Hierher zurück",
     "rewind.openHint": "Dateien auf den Stand vor diesem Auftrag bringen oder hier neu abzweigen",
-    "rewind.openFor": "Zurück vor den Auftrag: {task}",
+    "rewind.openFor": "Hierher zurück, vor den Auftrag: {task}",
     "rewind.undo": "Rückgängig",
     "rewind.title": "Zurück vor „{task}“",
     "rewind.undoTitle": "Zurücksetzen rückgängig machen",
@@ -40,7 +40,7 @@ export default defineMessages({
   en: {
     "rewind.open": "Back to here",
     "rewind.openHint": "Return the files to how they were before this task, or branch off here",
-    "rewind.openFor": "Back to before the task: {task}",
+    "rewind.openFor": "Back to here, before the task: {task}",
     "rewind.undo": "Undo",
     "rewind.title": "Back to before “{task}”",
     "rewind.undoTitle": "Undo the reset",

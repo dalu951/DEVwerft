@@ -232,7 +232,7 @@
   .check input { margin-top: 3px; }
   .small { font-size: 12px; }
   .block { display: block; margin-top: 2px; }
-  .muted { color: #71717a; }
+  .muted { color: var(--text-muted); }
   .history-head { display: flex; justify-content: space-between; align-items: center; margin: 24px 0 10px; }
   .history-head h3 { margin: 0; }
   .run { margin-bottom: 8px; padding: 14px 16px; }
@@ -240,11 +240,11 @@
   .run-head { display: flex; gap: 10px; align-items: center; }
   .run-head .ui-badge { margin-left: auto; }
   .proposal { margin: 8px 0 0; }
-  .proposal a { color: #2563eb; }
+  .proposal a { color: var(--accent); }
   ul { list-style: none; padding: 0; margin: 10px 0 0; display: flex; flex-direction: column; gap: 6px; }
   li { padding-left: 10px; border-left: 3px solid #d4d4d8; }
   li.warning { border-color: #eab308; }
   li.critical { border-color: #dc2626; }
-  .area { color: #71717a; font-size: 12px; margin-right: 6px; }
+  .area { color: var(--text-muted); font-size: 12px; margin-right: 6px; }
   @media (max-width: 1000px) { .grid { grid-template-columns: 1fr; } }
 </style>

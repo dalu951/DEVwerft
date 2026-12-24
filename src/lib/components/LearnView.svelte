@@ -239,7 +239,7 @@
   .insight { display: grid; gap: 12px; }
   .top { justify-content: space-between; align-items: flex-start; }
   .text { display: grid; gap: 4px; }
-  .when { font-size: 12px; color: #71717a; }
+  .when { font-size: 12px; color: var(--text-muted); }
   .badges { gap: 6px; flex-shrink: 0; }
   .edit { display: grid; gap: 4px; font-weight: 500; }
   ul.rules { list-style: none; margin: 0 0 12px; padding: 0; }

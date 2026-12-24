@@ -114,6 +114,7 @@ impl Checker for Files {
                 CheckOutcome::Failed
             },
             output: String::new(),
+            count: None,
         }
     }
 }
@@ -249,6 +250,7 @@ impl Project {
             issue: None,
             cancel: &AtomicBool::new(false),
             limits: FlowLimits::default(),
+            prover: None,
             journal: Some(&mut notes),
             from,
         }
@@ -476,6 +478,7 @@ fn der_verlauf_traegt_den_zwischenstand_ueber_einen_neustart() {
         research: Some("Vorwissen".into()),
         issue: None,
         attachments: None,
+        prove: false,
     };
     let mut record = FlowRecord::new("ablauf", &request, "Suche", 1);
     assert_eq!(record.resumable(), None);
