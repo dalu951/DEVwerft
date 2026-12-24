@@ -50,7 +50,7 @@ test("Installieren, öffnen, entfernen", { timeout: 900_000 }, async () => {
     assert.ok(entry, "DEVwerft fehlt unter „Installierte Apps“");
     assert.deepEqual(others, []);
     assert.equal(entry.DisplayVersion, version);
-    const folder = msi ? join(env.ProgramFiles, "Devwerft") : entry.InstallLocation.replaceAll('"', "");
+    const folder = entry.InstallLocation?.replaceAll('"', "") || join(env.ProgramFiles, "Devwerft");
     const program = join(folder, "devwerft.exe");
 
     app = await App.start(place, { program });
