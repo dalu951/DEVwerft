@@ -327,7 +327,7 @@ pub fn project_kind(path: &Path) -> Option<ProjectKind> {
 
 fn initial_commit(path: &Path, message: &str) -> Result<String, CreateError> {
     let mut options = RepositoryInitOptions::new();
-    options.initial_head("main");
+    options.initial_head("main")?;
     let repo = Repository::init_opts(path, &options)?;
     let repo = Repo::from(repo);
     let changes = repo.status()?;

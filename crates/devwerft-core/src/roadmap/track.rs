@@ -118,7 +118,7 @@ pub fn collect(repo: &Path, default_branch: &str, limit: usize) -> Result<Activi
     let mut heads: Vec<(String, git2::Oid, bool)> = Vec::new();
     for entry in repo.branches(Some(BranchType::Local)).map_err(git)? {
         let (branch, _) = entry.map_err(git)?;
-        let Some(name) = branch.name().map_err(git)?.map(str::to_string) else {
+        let Ok(name) = branch.name().map(str::to_string) else {
             continue;
         };
         let Some(oid) = branch.get().target() else {

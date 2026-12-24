@@ -148,10 +148,10 @@ impl Repo {
             _ => Some(commit.parent(0)?.tree()?),
         };
         let mut options = DiffOptions::new();
-        options.disable_pathspec_match(true).pathspec(path);
+        options.disable_pathspec_match(true).pathspec(path)?;
         if let Some(old) = renamed_from {
             check_relative(old)?;
-            options.pathspec(old);
+            options.pathspec(old)?;
         }
         let mut diff = self.inner.diff_tree_to_tree(
             before.as_ref(),

@@ -23,6 +23,23 @@ pub struct Repo {
     pub(super) cancel: Arc<AtomicBool>,
 }
 
+/// Status abfragen. Schreibt nie in den Index: Seit libgit2 2.0 frischt schon das
+/// Nachsehen ihn auf und hielte dabei kurz die Sperre, an der ein gleichzeitiges
+/// `git` eines Agenten scheitert.
+pub(super) fn status_options() -> StatusOptions {
+    let mut options = StatusOptions::new();
+    options.update_index(false);
+    options
+}
+
+/// Mit dem Arbeitsordner vergleichen, ohne in den Index zu schreiben, siehe
+/// [`status_options`].
+pub(super) fn diff_options() -> DiffOptions {
+    let mut options = DiffOptions::new();
+    options.update_index(false);
+    options
+}
+
 impl std::fmt::Debug for Repo {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Repo")
@@ -84,7 +101,7 @@ impl Repo {
     }
 
     pub fn status(&self) -> Result<Vec<FileChange>, GitError> {
-        let mut options = StatusOptions::new();
+        let mut options = status_options();
         options.include_untracked(true).recurse_untracked_dirs(true);
         let statuses = self.inner.statuses(Some(&mut options))?;
         let mut changes: Vec<FileChange> = statuses
@@ -120,8 +137,8 @@ impl Repo {
     /// sonst den Index mit dem Arbeitsverzeichnis.
     pub fn diff(&self, path: &str, staged: bool) -> Result<String, GitError> {
         check_relative(path)?;
-        let mut options = DiffOptions::new();
-        options.pathspec(path).disable_pathspec_match(true);
+        let mut options = diff_options();
+        options.pathspec(path)?.disable_pathspec_match(true);
         let diff = if staged {
             let head_tree = self.head_tree()?;
             self.inner
@@ -309,7 +326,7 @@ impl Repo {
         let mut result = Vec::new();
         for entry in self.inner.branches(Some(BranchType::Local))? {
             let (branch, _) = entry?;
-            let name = branch.name()?.unwrap_or_default().to_string();
+            let name = branch.name().unwrap_or_default().to_string();
             let upstream = branch.upstream().ok();
             let (ahead, behind) = match (&upstream, branch.get().target()) {
                 (Some(up), Some(local)) => match up.get().target() {
@@ -318,7 +335,7 @@ impl Repo {
                 },
                 _ => (0, 0),
             };
-            let upstream = upstream.and_then(|up| up.name().ok().flatten().map(String::from));
+            let upstream = upstream.and_then(|up| up.name().ok().map(String::from));
             result.push(BranchInfo {
                 name,
                 is_head: branch.is_head(),
@@ -387,7 +404,7 @@ impl Repo {
                 .map_err(command_error);
         }
         let mut checkout = CheckoutBuilder::new();
-        checkout.path(path).force().remove_untracked(false);
+        checkout.path(path)?.force().remove_untracked(false);
         self.inner.checkout_index(None, Some(&mut checkout))?;
         Ok(())
     }
@@ -422,7 +439,7 @@ impl Repo {
     /// Dateien, die Git nicht verwaltet, auch ausgeschlossene. Ausgeschlossene
     /// Ordner wie `node_modules` bleiben zu.
     pub(crate) fn outside_git(&self) -> Result<Vec<String>, GitError> {
-        let mut options = StatusOptions::new();
+        let mut options = status_options();
         options
             .include_untracked(true)
             .recurse_untracked_dirs(true)
