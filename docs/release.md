@@ -163,7 +163,8 @@ solange dieser Ordner existiert, führt Forgejo die Workflows aus `.github` nich
 
 - **Kein Mac frei:** Findet GitHub 15 Minuten lang keinen Rechner für `macos-latest`, bricht der
   Mac-Bau ab. Beim Tag „Re-run failed jobs“ wählen. Beim Start von Hand lässt sich unter
-  `macos_runner` stattdessen `macos-15-intel` wählen, das Paket ist auf beiden universell.
+  `macos_runner` stattdessen `macos-15-intel` wählen. Das Paket ist auf beiden universell, der Bau
+  dauert dort aber rund anderthalb Stunden.
 - **GitHub-Actions-Kontingent (`runner_id: 0`):** Schlagen Jobs im privaten Repo nach wenigen
   Sekunden ohne gestartete Schritte (`steps: []`) fehl, ist das Actions-Minutenkontingent erschöpft
   oder gesperrt. Dann lokal gegen dieselben Befehle wie `.github/workflows/ci.yml` prüfen oder

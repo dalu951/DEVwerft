@@ -25,7 +25,7 @@ on:
         type: boolean
         default: true
       macos_runner:
-        description: "Rechner für macOS (die Intel-Macs sind oft schneller frei)"
+        description: "Rechner für macOS (Intel-Macs sind oft eher frei, bauen aber viel länger)"
         type: choice
         options: [macos-latest, macos-15-intel]
         default: macos-latest
@@ -133,7 +133,8 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # Ein Intel-Mac braucht für das universelle Paket mehr als doppelt so lange wie ein ARM-Mac.
+    timeout-minutes: 120
     permissions:
       contents: write
     env:
