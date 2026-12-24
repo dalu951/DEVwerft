@@ -63,6 +63,8 @@ pub struct HarnessInfo {
     pub setup_scope: SetupScope,
     /// Rückfragen und Freigaben live beantworten möglich (ADR-0026).
     pub live_questions: bool,
+    /// Stellt auch eigene Fragen, statt nur um Freigaben zu bitten (ADR-0086).
+    pub asks_questions: bool,
     /// Nimmt mitten in der Arbeit Nachrichten an (ADR-0070).
     pub steerable: bool,
 }
@@ -102,6 +104,7 @@ pub fn detect<R: CommandRunner + Sync>(runner: &R) -> Vec<HarnessInfo> {
             model_apis: accepted_apis(*kind),
             setup_scope: kind.setup_scope(),
             live_questions: kind.live_questions(),
+            asks_questions: kind.asks_questions(),
             steerable: kind.steerable(),
         })
         .collect()

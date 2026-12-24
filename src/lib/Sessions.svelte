@@ -9,6 +9,7 @@
   import {
     agentNames,
     AUTONOMY_LEVELS,
+    askHint,
     autonomyHint,
     fitAutonomy,
     hooksConsent,
@@ -19,6 +20,7 @@
     type HarnessKind,
     type SessionRequest,
   } from "#lib/harness";
+  import { quota, quotaText } from "#lib/quota.svelte";
   import FeatureFlow from "#lib/components/flow/FeatureFlow.svelte";
   import CommandNote from "#lib/components/CommandNote.svelte";
   import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
@@ -198,6 +200,7 @@
 
   const installed = $derived(harnesses?.filter((h) => h.installed) ?? []);
   const current = $derived(installed.find((h) => h.kind === harness));
+  const remaining = $derived(quotaText(quota.of(harness)));
   // Kann der gewählte Agent die Stufe nicht, gilt die nächste, die er kann.
   $effect(() => {
     const fitted = fitAutonomy(current, autonomy);
@@ -394,6 +397,9 @@
       case "notice":
         entries.push({ type: "notice", text: event.message });
         break;
+      case "quota":
+        if (harness) quota.set(harness, event.windows);
+        return;
       case "limit":
         limit = { until: event.until };
         break;
@@ -706,6 +712,7 @@
           <option value={h.kind}>{h.label}</option>
         {/each}
       </select>
+      {#if remaining}<span class="hint-small">{remaining}</span>{/if}
     </label>
     <label class="field">
       <span>{t("sessions.autonomy")}</span>
@@ -723,7 +730,7 @@
         <input type="checkbox" bind:checked={ask} disabled={running} />
         <span>
           <strong>{t("req.askMe")}</strong>
-          <span class="hint-small">{t("req.askMeHint")}</span>
+          <span class="hint-small">{askHint(current)}</span>
         </span>
       </label>
     {/if}

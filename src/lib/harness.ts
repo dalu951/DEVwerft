@@ -24,6 +24,8 @@ export interface HarnessInfo {
   setup_scope: "home" | "project";
   /** Rückfragen und Freigaben live beantwortbar (ADR-0026). */
   live_questions: boolean;
+  /** Stellt auch eigene Fragen, statt nur um Freigaben zu bitten (ADR-0086). */
+  asks_questions: boolean;
   /** Nimmt mitten in der Arbeit Nachrichten an (ADR-0070). */
   steerable: boolean;
 }
@@ -48,6 +50,12 @@ export function fitAutonomy(info: HarnessInfo | undefined, wanted: Autonomy): Au
 export function autonomyHint(info: HarnessInfo | undefined): string | null {
   if (!info || info.autonomy.length === AUTONOMY_LEVELS.length) return null;
   return t("autonomy.noReadOnly", { name: info.label });
+}
+
+/** Was „Rückfragen an mich“ bei diesem Agenten bringt. */
+export function askHint(info: HarnessInfo): string {
+  const hint = t("req.askMeHint");
+  return info.asks_questions ? hint : `${hint} ${t("req.onlyApprovals", { name: info.label })}`;
 }
 
 /** Ob „Selbstständig“ in einem Projekt auch Befehle umfasst (ADR-0067). */
@@ -129,6 +137,15 @@ export function approvalTitle(tool: string): string {
   }
 }
 
+/** Ein Zeitraum, für den der Anbieter ein Kontingent zählt (ADR-0086). */
+export interface QuotaWindow {
+  /** Rest in Prozent. */
+  left: number;
+  minutes: number | null;
+  /** Ab wann wieder alles frei ist, in Unix-Sekunden. */
+  until: number | null;
+}
+
 export type SessionEvent =
   | { kind: "started"; session_id: string; model: string | null }
   | { kind: "text"; text: string }
@@ -137,6 +154,7 @@ export type SessionEvent =
   | { kind: "notice"; message: string }
   /** Der Anbieter nimmt gerade nichts an. Kommt direkt vor dem Ende (ADR-0079). */
   | { kind: "limit"; until: number | null }
+  | { kind: "quota"; windows: QuotaWindow[] }
   | {
       kind: "finished";
       success: boolean;
