@@ -98,26 +98,28 @@ pub(in crate::sandbox) fn works() -> bool {
         let command = |v: &str| -> io::Result<Command> {
             let mut c = relay(
                 &system.join("cmd.exe"),
-                &["/d".into(), "/c".into(), "exit 7".into()],
+                &[
+                    "/d".into(),
+                    "/c".into(),
+                    "whoami /logonid & whoami /groups & exit 7".into(),
+                ],
                 std::slice::from_ref(&names),
                 false,
             )?;
             c.current_dir(&system).env("DEVWERFT_VARIANTE", v);
             Ok(c)
         };
-        for v in [
-            "ohne", "20123", "20127", "2012b", "20133", "20163", "20323", "2037f", "f037b", "f037f",
-        ] {
+        for v in ["ohne", "20163"] {
             let t = std::time::Instant::now();
             let done = crate::sandbox::finish(
                 command(v)?,
                 None,
-                std::time::Duration::from_secs(if v == "ohne" { 90 } else { 8 }),
+                std::time::Duration::from_secs(60),
                 &Default::default(),
             );
             eprintln!("VARIANTE {v} {:?}: {done:?}", t.elapsed());
         }
-        let out = command("f037f")?
+        let out = command("20163")?
             .stdin(std::process::Stdio::null())
             .output()?;
         if out.status.code() != Some(7) {
