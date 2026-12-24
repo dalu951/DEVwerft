@@ -11,6 +11,7 @@
 
 mod access;
 mod account;
+mod objects;
 mod relay;
 mod setup;
 mod shell;

@@ -24,7 +24,10 @@ fn main() {
     let mut session = 0;
     unsafe { ProcessIdToSessionId(std::process::id(), &mut session) };
     println!("SITZUNG {session}");
-    let who = std::process::Command::new("whoami").arg("/logonid").output().unwrap();
+    let who = std::process::Command::new("whoami")
+        .arg("/logonid")
+        .output()
+        .unwrap();
     println!("ANMELDUNG {}", String::from_utf8_lossy(&who.stdout));
     let wide = |t: &str| t.encode_utf16().chain([0]).collect::<Vec<u16>>();
     for path in [
@@ -92,18 +95,55 @@ fn main() {
         cache: base.join("cache"),
     };
     sandbox::setup(&base).unwrap();
+    std::fs::write(dir.join("go.mod"), "module x\n\ngo 1.20\n").unwrap();
     println!("STUFE {:?}", sandbox::recheck());
     let ps = "foreach ($n in 'dw1','Local\\dw2','Global\\dw3') { try { $c=$false; $m=New-Object Threading.Mutex($false,$n,[ref]$c); \"$n neu=$c\" } catch { \"$n $($_.Exception.InnerException.Message)\" } }";
     let dump = "import faulthandler,sys,runpy;faulthandler.dump_traceback_later(15,exit=True);";
-    let pip = format!("{dump}sys.argv=['pip','download','--no-deps','-d','pp','idna'];runpy.run_module('pip',run_name='__main__')");
+    let pip = format!(
+        "{dump}sys.argv=['pip','download','--no-deps','-d','pp','idna'];runpy.run_module('pip',run_name='__main__')"
+    );
     let wmi = format!("{dump}import platform;print(platform.uname())");
     for (program, args) in [
         ("powershell", vec!["-NoProfile", "-Command", ps]),
         ("python", vec!["-c", "print(1)"]),
         ("python", vec!["-c", &wmi]),
         ("python", vec!["-c", &pip]),
-        ("python", vec!["-c", "import multiprocessing as m;print(m.Lock())"]),
+        (
+            "python",
+            vec!["-c", "import multiprocessing as m;print(m.Lock())"],
+        ),
         ("rustc", vec!["--print", "cfg"]),
+        (
+            "cmd",
+            vec![
+                "/c",
+                "powershell -NoProfile -Command \"$c=$false; $m=New-Object Threading.Mutex($false,'enkel',[ref]$c); $c\"",
+            ],
+        ),
+        (
+            "python",
+            vec![
+                "-c",
+                "import tempfile,os\nt=tempfile.gettempdir()\nprint(t,os.access(t,os.W_OK))\nfor d in (t,'.'):\n for m in (0o777,0o700):\n  p=os.path.join(d,'dw'+oct(m)[2:])\n  try:\n   os.mkdir(p,m);print('ja',p)\n   open(p+'/x','w').write('x');print('innen ja')\n  except Exception as e: print(repr(e))",
+            ],
+        ),
+        (
+            "powershell",
+            vec![
+                "-NoProfile",
+                "-Command",
+                "icacls $env:TEMP; icacls $env:TEMP\\dw700; icacls dw700",
+            ],
+        ),
+        (
+            "dotnet",
+            vec!["new", "console", "-o", "app", "--no-restore"],
+        ),
+        (
+            "C:/Program Files/Git/bin/bash.exe",
+            vec!["-c", "echo eins | cat"],
+        ),
+        ("go", vec!["get", "golang.org/x/text@v0.14.0"]),
     ] {
         let args: Vec<String> = args.into_iter().map(String::from).collect();
         let job = Job {
@@ -116,7 +156,16 @@ fn main() {
             reads: &[],
         };
         let c = places.command(&job, Level::Full).unwrap();
-        let done = sandbox::finish(c, None, std::time::Duration::from_secs(30), &Default::default()).unwrap();
-        println!("LAUF {program} {args:?}: {}\n{}\n{}", done.success, done.stdout, done.stderr);
+        let done = sandbox::finish(
+            c,
+            None,
+            std::time::Duration::from_secs(30),
+            &Default::default(),
+        )
+        .unwrap();
+        println!(
+            "LAUF {program} {args:?}: {}\n{}\n{}",
+            done.success, done.stdout, done.stderr
+        );
     }
 }

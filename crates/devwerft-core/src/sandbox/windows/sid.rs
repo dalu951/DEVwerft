@@ -76,6 +76,11 @@ impl Sid {
         Self::derived("platz", &path.to_string_lossy().to_lowercase())
     }
 
+    /// Kennung für den Ordner, in dem ein Lauf benannte Objekte anlegt.
+    pub fn of_space(name: &str) -> io::Result<Self> {
+        Self::derived("objekte", name)
+    }
+
     /// Kennung, die jeder Lauf hat. Sie öffnet nur die Eigenschaften der Ordner
     /// auf dem Weg zu einem erlaubten.
     pub fn of_path_names() -> io::Result<Self> {

@@ -47,12 +47,13 @@ use windows_sys::Win32::System::StationsAndDesktops::{
 };
 use windows_sys::Win32::System::Threading::{
     CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW,
-    CreateProcessWithLogonW, GetExitCodeProcess, INFINITE, LOGON_WITH_PROFILE, PROCESS_INFORMATION,
-    ResumeThread, STARTF_USESHOWWINDOW, STARTF_USESTDHANDLES, STARTUPINFOW, TerminateProcess,
-    WaitForSingleObject,
+    CreateProcessWithLogonW, EXTENDED_STARTUPINFO_PRESENT, GetExitCodeProcess, INFINITE,
+    LOGON_WITH_PROFILE, PROCESS_INFORMATION, ResumeThread, STARTF_USESHOWWINDOW,
+    STARTF_USESTDHANDLES, STARTUPINFOEXW, STARTUPINFOW, TerminateProcess, WaitForSingleObject,
 };
 
 use super::account::{Names, password};
+use super::objects::{Attribute, Space};
 use super::shell::Place;
 use super::sid::{Sid, Token};
 use super::{check_bool, wide};
@@ -69,6 +70,8 @@ const FILTERED: &str = "DEVWERFT_ABSCHOTTUNG_NETZ";
 /// Wo Git liegt und wo die Plätze für Git Bash sind.
 const SHELL: &str = "DEVWERFT_ABSCHOTTUNG_GIT";
 const PLACES: &str = "DEVWERFT_ABSCHOTTUNG_PLAETZE";
+/// Name des Ordners für benannte Objekte.
+const OBJECTS: &str = "DEVWERFT_ABSCHOTTUNG_OBJEKTE";
 /// Programm und Argumente, auf mehrere Variablen verteilt: Die Befehlszeile für
 /// ein fremdes Konto fasst nur 1024 Zeichen, eine Variable 32767.
 const PART: &str = "DEVWERFT_ABSCHOTTUNG_AUFRUF_";
@@ -177,13 +180,16 @@ fn start_as_account(call: &[OsString]) -> io::Result<i32> {
         if let Some(program) = call.first_mut() {
             *program = place.moved(Path::new(program)).into();
         }
-        let own = place.sid()?.text()?;
-        for (name, value) in &mut env {
-            if name == SIDS {
-                value.push(",");
-                value.push(&own);
-            }
-        }
+        add_sid(&mut env, &place.sid()?.text()?);
+    }
+    // Ohne ihn scheitern einige Werkzeuge, aber nicht der Lauf.
+    let space = Space::create(&names)
+        .map_err(|err| crate::diagnostics::fault("Eigene Objekte fehlen im Schutz", err))
+        .ok();
+    env.retain(|(name, _)| name != OBJECTS);
+    if let Some(space) = &space {
+        add_sid(&mut env, &space.sid);
+        env.push((OBJECTS.into(), space.name.clone().into()));
     }
     env.extend(pack(&call));
     let program = std::env::current_exe()?;
@@ -238,6 +244,15 @@ fn start_as_account(call: &[OsString]) -> io::Result<i32> {
         ResumeThread(child.thread.as_raw_handle());
     }
     child.wait()
+}
+
+fn add_sid(env: &mut [(OsString, OsString)], sid: &str) {
+    for (name, value) in env {
+        if name == SIDS {
+            value.push(",");
+            value.push(sid);
+        }
+    }
 }
 
 fn start_restricted() -> io::Result<i32> {
@@ -301,25 +316,46 @@ fn start_restricted() -> io::Result<i32> {
     }
 
     let program = std::env::current_exe()?;
-    let mut line = command_line(&program, INNER);
-    let start = startup()?;
+    let isolation = std::env::var(OBJECTS)
+        .ok()
+        .and_then(|name| Attribute::new(&name).ok());
+    let mut start = STARTUPINFOEXW {
+        StartupInfo: startup()?,
+        ..Default::default()
+    };
     let mut started = PROCESS_INFORMATION::default();
-    // SAFETY: wie beim Start unter dem Konto. Ohne Umgebungsblock erbt der
-    // Prozess die eigene Umgebung.
-    unsafe {
-        check_bool(CreateProcessAsUserW(
-            token.0,
-            wide(&program).as_ptr(),
-            line.as_mut_ptr(),
-            std::ptr::null(),
-            std::ptr::null(),
-            1,
-            CREATE_NO_WINDOW,
-            std::ptr::null(),
-            std::ptr::null(),
-            &start,
-            &mut started,
-        ))?;
+    let mut launch = |start: &STARTUPINFOEXW, flags: u32| {
+        let mut line = command_line(&program, INNER);
+        // SAFETY: wie beim Start unter dem Konto. Ohne Umgebungsblock erbt der
+        // Prozess die eigene Umgebung.
+        check_bool(unsafe {
+            CreateProcessAsUserW(
+                token.0,
+                wide(&program).as_ptr(),
+                line.as_mut_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                1,
+                CREATE_NO_WINDOW | flags,
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::from_ref(start).cast(),
+                &mut started,
+            )
+        })
+    };
+    let done = isolation.as_ref().map(|isolation| {
+        start.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
+        start.lpAttributeList = isolation.raw();
+        launch(&start, EXTENDED_STARTUPINFO_PRESENT)
+    });
+    if let Some(Err(e)) = &done {
+        eprintln!("PROBE BNO {e}");
+    }
+    if !matches!(done, Some(Ok(()))) {
+        // Ältere Fassungen von Windows kennen das nicht.
+        start.StartupInfo.cb = size_of::<STARTUPINFOW>() as u32;
+        launch(&start, 0)?;
     }
     Child::own(&started).wait()
 }
