@@ -15,11 +15,16 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::ecosystem::SKIP;
+use crate::git::{GitError, tracked_below};
 use manifest::{Need, needs};
 pub(super) use python::normalize;
 
 /// Größere Sperrdateien gibt es praktisch nicht; so bleibt der Speicher begrenzt.
 const MAX_LOCK_SIZE: u64 = 64 * 1024 * 1024;
+
+/// Hier liegen mitgelieferte Pakete. Stehen sie in Git, zählen ihre Sperrdateien,
+/// aber nicht jedes Manifest ohne eine: Das deckt die Sperrdatei des Projekts ab.
+const BUNDLED: &[&str] = &["node_modules", "vendor", ".venv", "venv"];
 
 /// Ein Paket aus einer Sperrdatei.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -174,7 +179,11 @@ pub fn scan_packages(root: &Path) -> LockScan {
         unchecked: BTreeSet::new(),
         locks: Vec::new(),
     };
-    let dirs = folders(root);
+    let mut dirs = folders(root);
+    if add_tracked(root, &mut dirs).is_err() {
+        // Was in Git steht, ist dann unbekannt, also auch nicht geprüft.
+        scan.skip(".git/index", UncheckedReason::Unreadable, 0);
+    }
     for (dir, files) in &dirs {
         scan.known_formats(dir);
         scan.requirements(dir, files);
@@ -209,7 +218,10 @@ pub(super) fn locked_in(dir: &Path) -> Vec<LockedPackage> {
 pub(super) fn declared_packages(root: &Path) -> BTreeSet<LockedPackage> {
     let mut found = BTreeSet::new();
     let mut members = BTreeSet::new();
-    for (dir, files) in folders(root) {
+    let mut dirs = folders(root);
+    // Ohne lesbaren Index bleibt es bei dem, was offen liegt.
+    let _ = add_tracked(root, &mut dirs);
+    for (dir, files) in dirs {
         for name in files {
             let file = join(&dir, &name);
             let read = || fs::read_to_string(root.join(&file)).ok();
@@ -237,10 +249,25 @@ pub(super) fn declared_packages(root: &Path) -> BTreeSet<LockedPackage> {
     found
 }
 
-/// Alle Ordner relativ zur Wurzel mit ihren Dateien. Von Git ignorierte und
-/// erzeugte Ordner bleiben außen vor.
-fn folders(root: &Path) -> BTreeMap<String, BTreeSet<String>> {
-    let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+/// Ordner relativ zur Wurzel mit ihren Dateien.
+type Folders = BTreeMap<String, BTreeSet<String>>;
+
+/// Ergänzt alles, was in Git steht, gleich in welchem Ordner (ADR-0096).
+fn add_tracked(root: &Path, dirs: &mut Folders) -> Result<(), GitError> {
+    for file in tracked_below(root)? {
+        let (dir, name) = file.rsplit_once('/').unwrap_or(("", &file));
+        let bundled = dir.split('/').any(|part| BUNDLED.contains(&part));
+        let lock = FORMATS.iter().any(|(lock, ..)| *lock == name) || manifest::unknown_lock(name);
+        if !bundled || lock {
+            dirs.entry(dir.into()).or_default().insert(name.into());
+        }
+    }
+    Ok(())
+}
+
+/// Alles außer erzeugten und von Git ignorierten Ordnern.
+fn folders(root: &Path) -> Folders {
+    let mut out = Folders::new();
     let walk = ignore::WalkBuilder::new(root)
         .parents(false)
         .ignore(false)
@@ -461,7 +488,7 @@ impl Scan<'_> {
     }
 
     /// Manifeste mit Abhängigkeiten, deren Versionen nirgends feststehen.
-    fn manifests(&mut self, dirs: &BTreeMap<String, BTreeSet<String>>) {
+    fn manifests(&mut self, dirs: &Folders) {
         let mut open: Vec<(String, Need)> = Vec::new();
         let mut members = BTreeSet::new();
         for (dir, files) in dirs {

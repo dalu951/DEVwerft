@@ -411,7 +411,12 @@ impl Repo {
 
     /// Ob `path` ausgeschlossen und nicht trotzdem versioniert ist.
     pub(crate) fn ignores(&self, path: &str) -> bool {
-        self.inner.is_path_ignored(path).unwrap_or(false) && !self.tracks(path)
+        self.excludes(path) && !self.tracks(path)
+    }
+
+    /// Ob die Ausschlussregeln auf `path` zutreffen, versioniert oder nicht.
+    pub(super) fn excludes(&self, path: &str) -> bool {
+        self.inner.is_path_ignored(path).unwrap_or(false)
     }
 
     /// Dateien, die Git nicht verwaltet, auch ausgeschlossene. Ausgeschlossene

@@ -1,7 +1,8 @@
 //! Prüft, ob ein Projekt sein Design wirklich nutzt: eingebundene Variablen
 //! und fest eingetragene Farben, die bei einem Wechsel stehen blieben.
 
-use std::path::Path;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
 use ignore::WalkBuilder;
@@ -9,6 +10,7 @@ use regex::Regex;
 use serde::Serialize;
 
 use super::store::DESIGN_DIR;
+use crate::git::overlooked;
 
 const MAX_FILES: usize = 5_000;
 const MAX_BYTES: u64 = 512 * 1024;
@@ -32,6 +34,8 @@ pub struct Usage {
     pub files: Vec<FileUsage>,
 }
 
+const SKIP: [&str; 5] = ["node_modules", "target", "dist", "build", "vendor"];
+
 static COLOR: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r#"(?ix) (?: [:,(\s] | [:=]\s*["'] )
@@ -43,23 +47,23 @@ static COLOR: LazyLock<Regex> = LazyLock::new(|| {
 
 pub fn usage(root: &Path) -> Usage {
     let mut out = Usage::default();
-    let walk = WalkBuilder::new(root)
+    let mut files: BTreeSet<PathBuf> = WalkBuilder::new(root)
         .require_git(false)
         .follow_links(false)
         .filter_entry(|e| {
             let name = e.file_name().to_string_lossy();
-            !(matches!(
-                name.as_ref(),
-                "node_modules" | "target" | "dist" | "build" | "vendor"
-            ) || (e.depth() == 1 && name == DESIGN_DIR))
+            !(SKIP.contains(&name.as_ref()) || (e.depth() == 1 && name == DESIGN_DIR))
         })
-        .build();
-    let files = walk
+        .build()
         .flatten()
         .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
-        .take(MAX_FILES);
-    for entry in files {
-        let path = entry.path();
+        .map(|e| e.into_path())
+        .take(MAX_FILES)
+        .collect();
+    let design = root.join(DESIGN_DIR);
+    let more = overlooked(root, &files, &SKIP).into_iter();
+    files.extend(more.filter(|path| !path.starts_with(&design)));
+    for path in files.iter().take(MAX_FILES) {
         let ext = path
             .extension()
             .map(|e| e.to_string_lossy().to_lowercase())
@@ -93,7 +97,7 @@ pub fn usage(root: &Path) -> Usage {
                 | "php"
                 | "rb"
         );
-        if !(ui || code) || entry.metadata().map_or(true, |m| m.len() > MAX_BYTES) {
+        if !(ui || code) || path.metadata().map_or(true, |m| m.len() > MAX_BYTES) {
             continue;
         }
         let Ok(text) = std::fs::read_to_string(path) else {
@@ -146,5 +150,26 @@ mod tests {
         ] {
             assert_eq!(hardcoded(line), count, "{line}");
         }
+    }
+
+    #[test]
+    fn versionierte_dateien_in_ignorierten_ordnern_zaehlen() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |file: &str, text: &str| {
+            let path = dir.path().join(file);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        write(".gitignore", "gen/\ndesign/\n");
+        write("gen/a.css", "a { color: #fff }");
+        write("design/tokens.css", "a { color: #fff }");
+        crate::git::track_all(dir.path());
+        write("gen/lokal.css", "a { color: #fff }");
+        let found: Vec<String> = usage(dir.path())
+            .files
+            .into_iter()
+            .map(|f| f.path)
+            .collect();
+        assert_eq!(found, ["gen/a.css"]);
     }
 }

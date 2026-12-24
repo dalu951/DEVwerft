@@ -6,7 +6,7 @@ use std::path::Path;
 use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 
-use super::{FilesError, MAX_EDIT_BYTES, looks_binary, to_rel, tree::walker};
+use super::{FilesError, MAX_EDIT_BYTES, looks_binary, tree::searchable};
 
 /// Höchstens so viele Treffer, damit die Oberfläche flüssig bleibt.
 pub const MAX_HITS: usize = 2_000;
@@ -76,14 +76,10 @@ pub(super) fn search(root: &Path, options: &SearchOptions) -> Result<SearchResul
     let pattern = build_pattern(options)?;
     let filter = options.path_filter.trim().to_lowercase();
 
-    let mut paths: Vec<_> = walker(root)
-        .build()
-        .filter_map(Result::ok)
-        .filter(|entry| entry.file_type().is_some_and(|t| t.is_file()))
-        .filter_map(|entry| Some((to_rel(root, entry.path())?, entry.into_path())))
+    let paths: Vec<_> = searchable(root)
+        .into_iter()
         .filter(|(rel, _)| filter.is_empty() || rel.to_lowercase().contains(&filter))
         .collect();
-    paths.sort();
 
     for (rel, path) in paths {
         if fs::metadata(&path)

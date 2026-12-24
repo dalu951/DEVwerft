@@ -7,7 +7,7 @@ use regex::{Regex, RegexBuilder};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    FilesError, MAX_EDIT_BYTES, ProjectFiles, looks_binary, to_rel, tree::walker, write_atomic,
+    FilesError, MAX_EDIT_BYTES, ProjectFiles, looks_binary, tree::searchable, write_atomic,
 };
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -118,13 +118,9 @@ impl ProjectFiles {
 }
 
 fn collect_files(root: &Path, filter: &str) -> Vec<(String, std::path::PathBuf)> {
-    let mut paths: Vec<_> = walker(root)
-        .build()
-        .filter_map(Result::ok)
-        .filter(|entry| entry.file_type().is_some_and(|t| t.is_file()))
-        .filter_map(|entry| Some((to_rel(root, entry.path())?, entry.into_path())))
+    let paths: Vec<_> = searchable(root)
+        .into_iter()
         .filter(|(rel, _)| filter.is_empty() || rel.to_lowercase().contains(filter))
         .collect();
-    paths.sort();
     paths
 }

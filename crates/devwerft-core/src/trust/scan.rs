@@ -2,7 +2,7 @@
 //! laden, und bildet ihre Fingerabdrücke.
 
 use std::cell::OnceCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 
 use super::commands;
 use crate::foreign;
-use crate::git::Repo;
+use crate::git::{Repo, tracked_below};
 
 /// Ordner, in denen Agenten ihre Einstellungen suchen.
 const AGENT_DIRS: [&str; 9] = [
@@ -30,7 +30,8 @@ const AGENT_DIRS: [&str; 9] = [
 /// Einzelne Dateien, die Agenten lesen.
 const AGENT_FILES: [&str; 3] = [".mcp.json", "opencode.json", "opencode.jsonc"];
 
-/// Hier liegen keine Projekteinstellungen, aber oft sehr viele Dateien.
+/// Hier liegen keine Projekteinstellungen, aber oft sehr viele Dateien. Nur was
+/// in Git steht, zählt auch hier (ADR-0096).
 const SKIPPED: [&str; 7] = [
     ".git",
     "node_modules",
@@ -119,7 +120,7 @@ struct Scan<'a> {
     repo: OnceCell<Option<Repo>>,
     parts: BTreeMap<String, Part>,
     /// Schon besuchte Ordner, gegen Verweise im Kreis.
-    seen: std::collections::BTreeSet<(PathBuf, bool)>,
+    seen: BTreeSet<(PathBuf, bool)>,
 }
 
 /// Alle Teile unter `root`. `root` muss aufgelöst sein. `setup` sind Befehle,
@@ -132,6 +133,7 @@ pub(super) fn parts(root: &Path, setup: &[String]) -> Vec<Part> {
         seen: Default::default(),
     };
     scan.project(root);
+    scan.tracked_aside();
     for command in setup {
         for word in commands::words(command) {
             scan.reference(root, &word, false);
@@ -161,6 +163,40 @@ impl Scan<'_> {
     /// Gewöhnlicher Ordner des Projekts: sucht nach Einstellungen, auch in
     /// Unterordnern, denn Agenten lesen sie dort ebenfalls.
     fn project(&mut self, dir: &Path) {
+        for path in self.settings(dir) {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            if !SKIPPED.contains(&name.to_ascii_lowercase().as_str())
+                && path.symlink_metadata().is_ok_and(|m| m.is_dir())
+            {
+                self.project(&path);
+            }
+        }
+    }
+
+    /// Einstellungen in übergangenen Ordnern, die das Projekt selbst mitbringt.
+    fn tracked_aside(&mut self) {
+        let is = |list: &[&str], part: &str| list.contains(&part.to_ascii_lowercase().as_str());
+        let mut dirs = BTreeSet::new();
+        for file in tracked_below(self.root).unwrap_or_default() {
+            let parts: Vec<&str> = file.split('/').collect();
+            let settings = parts.iter().position(|part| {
+                is(&AGENT_DIRS, part) || is(&AGENT_FILES, part) || is(&[".vscode"], part)
+            });
+            if let Some(at) = settings
+                && parts[..at].iter().any(|part| is(&SKIPPED, part))
+            {
+                dirs.insert(self.root.join(parts[..at].join("/")));
+            }
+        }
+        for dir in dirs {
+            self.settings(&dir);
+        }
+    }
+
+    /// Nimmt die Einstellungen in genau diesem Ordner auf und gibt alles andere
+    /// darin zurück.
+    fn settings(&mut self, dir: &Path) -> Vec<PathBuf> {
+        let mut others = Vec::new();
         for (name, path) in entries(dir) {
             // Manche Dateisysteme unterscheiden Groß und Klein nicht.
             let lower = name.to_ascii_lowercase();
@@ -179,12 +215,11 @@ impl Scan<'_> {
                         self.file(&path, PartKind::Editor);
                     }
                 }
-            } else if !SKIPPED.contains(&lower.as_str())
-                && path.symlink_metadata().is_ok_and(|m| m.is_dir())
-            {
-                self.project(&path);
+            } else {
+                others.push(path);
             }
         }
+        others
     }
 
     /// Ordner eines Agenten. `area` ist der Bereich darin, z. B. `skills`.

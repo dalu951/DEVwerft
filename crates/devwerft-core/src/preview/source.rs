@@ -2,15 +2,17 @@
 //! tauscht dort einen Text aus. Geändert wird nur, was eindeutig ist: Eine
 //! falsch getroffene Stelle fiele jemandem, der keinen Code liest, erst spät auf.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::ops::Range;
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 
 use ignore::WalkBuilder;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
+use crate::git::overlooked;
 use crate::storage::{with_path_lock, write_atomic};
 
 const MAX_FILES: usize = 5_000;
@@ -144,26 +146,39 @@ fn is_test(name: &str) -> bool {
         || file.starts_with("test_")
 }
 
+const SKIP: [&str; 6] = [
+    "node_modules",
+    "target",
+    "dist",
+    "build",
+    "vendor",
+    "coverage",
+];
+
 fn files(root: &Path) -> Vec<SourceFile> {
-    let walk = WalkBuilder::new(root)
+    let mut found: BTreeSet<PathBuf> = WalkBuilder::new(root)
         .require_git(false)
         .follow_links(false)
         .sort_by_file_name(std::ffi::OsStr::cmp)
         .filter_entry(|e| {
             let name = e.file_name().to_string_lossy();
-            !matches!(
-                name.as_ref(),
-                "node_modules" | "target" | "dist" | "build" | "vendor" | "coverage"
-            ) && !(e.depth() == 1 && name == crate::design::DESIGN_DIR)
+            !SKIP.contains(&name.as_ref()) && !(e.depth() == 1 && name == crate::design::DESIGN_DIR)
         })
-        .build();
-    walk.flatten()
+        .build()
+        .flatten()
         .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
+        .map(|e| e.into_path())
         .take(MAX_FILES)
-        .filter(|e| e.metadata().is_ok_and(|m| m.len() <= MAX_BYTES))
-        .filter_map(|e| {
-            let name = e
-                .path()
+        .collect();
+    let design = root.join(crate::design::DESIGN_DIR);
+    let more = overlooked(root, &found, &SKIP).into_iter();
+    found.extend(more.filter(|path| !path.starts_with(&design)));
+    found
+        .into_iter()
+        .take(MAX_FILES)
+        .filter(|path| path.metadata().is_ok_and(|m| m.len() <= MAX_BYTES))
+        .filter_map(|path| {
+            let name = path
                 .strip_prefix(root)
                 .ok()?
                 .to_string_lossy()
@@ -173,7 +188,7 @@ fn files(root: &Path) -> Vec<SourceFile> {
                 return None;
             }
             Some(SourceFile {
-                text: fs::read_to_string(e.path()).ok()?,
+                text: fs::read_to_string(&path).ok()?,
                 test: is_test(&name),
                 name,
             })
@@ -636,6 +651,22 @@ mod tests {
             locate(dir.path(), &clues("h1", "Liste")).0,
             Some(Direct::Tests)
         );
+    }
+
+    #[test]
+    fn versionierte_quellen_in_ignorierten_ordnern_zaehlen() {
+        let page = "<h1>Liste</h1>";
+        let dir = project(&[
+            (".gitignore", "gen/\n"),
+            ("gen/index.html", page),
+            ("dist/index.html", page),
+            ("design/index.html", page),
+        ]);
+        crate::git::track_all(dir.path());
+        fs::write(dir.path().join("gen/lokal.html"), page).unwrap();
+        fs::write(dir.path().join(".gitignore"), "gen/\ndesign/\n").unwrap();
+        let names: Vec<String> = files(dir.path()).into_iter().map(|f| f.name).collect();
+        assert_eq!(names, ["gen/index.html"]);
     }
 
     #[test]

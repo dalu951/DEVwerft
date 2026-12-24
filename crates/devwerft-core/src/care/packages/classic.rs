@@ -2,6 +2,7 @@
 //! bleibt. Das Werkzeug selbst kann das nicht: `yarn upgrade a@1.2.3` schreibt
 //! die Version in Manifest und Sperrdatei.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -9,6 +10,7 @@ use serde_json::Value;
 
 use crate::care::deps::DepsError;
 use crate::care::ecosystem::SKIP;
+use crate::git::overlooked;
 
 const KEYS: [&str; 3] = ["dependencies", "devDependencies", "optionalDependencies"];
 
@@ -72,14 +74,17 @@ pub(super) fn pin(
 }
 
 fn package_files(dir: &Path) -> Vec<PathBuf> {
-    ignore::WalkBuilder::new(dir)
+    let mut found: BTreeSet<PathBuf> = ignore::WalkBuilder::new(dir)
         .parents(false)
         .filter_entry(|e| !SKIP.contains(&e.file_name().to_string_lossy().as_ref()))
         .build()
         .filter_map(Result::ok)
-        .filter(|e| e.file_name() == "package.json" && e.file_type().is_some_and(|t| t.is_file()))
+        .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
         .map(|e| e.into_path())
-        .collect()
+        .collect();
+    found.extend(overlooked(dir, &found, SKIP));
+    found.retain(|path| path.file_name().is_some_and(|name| name == "package.json"));
+    found.into_iter().collect()
 }
 
 /// Macht aus dem Schlüssel `name@version` wieder `name@bereich`. Andere Einträge
@@ -173,5 +178,23 @@ mod tests {
         })
         .unwrap();
         assert_eq!(fs::read_to_string(&file).unwrap(), manifest);
+    }
+
+    #[test]
+    fn versionierte_manifeste_in_ignorierten_ordnern_gehoeren_dazu() {
+        let dir = tempfile::tempdir().unwrap();
+        let write = |file: &str, text: &str| {
+            let path = dir.path().join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        };
+        write(".gitignore", "gen/\n");
+        write("package.json", "{}");
+        write("gen/a/package.json", "{}");
+        crate::git::track_all(dir.path());
+        write("gen/lokal/package.json", "{}");
+        let found = package_files(dir.path());
+        let wanted = ["gen/a/package.json", "package.json"].map(|f| dir.path().join(f));
+        assert_eq!(found, wanted);
     }
 }

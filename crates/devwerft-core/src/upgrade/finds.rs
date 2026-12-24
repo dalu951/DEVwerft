@@ -3,14 +3,14 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::care::Ecosystem;
-use crate::git::FileSince;
+use crate::git::{FileSince, overlooked};
 use crate::harness::shorten;
 
 /// Mehr Stellen werden nicht aufgehoben, nur gezählt.
@@ -71,11 +71,11 @@ pub struct Finds {
     pub files: usize,
 }
 
-/// Geht jede Textdatei durch, die Git nicht ausschließt und die nicht in `aside`
-/// steht.
+/// Geht jede Textdatei durch, die Git nicht ausschließt oder trotzdem kennt und die
+/// nicht in `aside` steht.
 fn scan(root: &Path, aside: &[String], wanted: impl Fn(&str, &str) -> bool) -> Finds {
     let mut finds = Finds::default();
-    let mut files: Vec<_> = ignore::WalkBuilder::new(root)
+    let mut files: BTreeSet<PathBuf> = ignore::WalkBuilder::new(root)
         .hidden(false)
         .parents(false)
         .git_global(false)
@@ -87,11 +87,13 @@ fn scan(root: &Path, aside: &[String], wanted: impl Fn(&str, &str) -> bool) -> F
         .build()
         .filter_map(Result::ok)
         .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
-        .filter(|e| !LOCKS.contains(&e.file_name().to_string_lossy().as_ref()))
-        .filter(|e| e.metadata().is_ok_and(|m| m.len() <= MAX_FILE))
         .map(|e| e.into_path())
         .collect();
-    files.sort();
+    files.extend(overlooked(root, &files, &SKIP));
+    files.retain(|file| {
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        !LOCKS.contains(&name.as_ref()) && file.metadata().is_ok_and(|m| m.len() <= MAX_FILE)
+    });
     for file in files {
         let Ok(text) = fs::read_to_string(&file) else {
             continue;
@@ -342,6 +344,21 @@ mod tests {
             ]
         );
         assert_eq!((finds.total, finds.files), (4, 4));
+    }
+
+    #[test]
+    fn versioniertes_in_ignorierten_ordnern_zaehlt_mit() {
+        let line = "import 'zod';\n";
+        let dir = project(&[
+            (".gitignore", "gen/\n"),
+            ("gen/a.ts", line),
+            ("gen/package-lock.json", "\"zod\""),
+            ("node_modules/x/a.ts", line),
+        ]);
+        crate::git::track_all(dir.path());
+        fs::write(dir.path().join("gen/lokal.ts"), line).unwrap();
+        let finds = uses(dir.path(), &[], "", Ecosystem::Npm, "zod");
+        assert_eq!(places(&finds), ["gen/a.ts:1"]);
     }
 
     #[test]

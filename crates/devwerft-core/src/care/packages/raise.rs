@@ -21,6 +21,7 @@ use crate::care::lockfiles::{LockedPackage, locked_in, normalize};
 use crate::care::security::version_key;
 use crate::care::tool::DirRunner;
 use crate::ciwatch::log_excerpt;
+use crate::git::overlooked;
 use crate::storage::write_atomic;
 
 const MAX_OUTPUT: usize = 5000;
@@ -336,7 +337,8 @@ fn manifests(root: &Path, project: &Project) -> Vec<PathBuf> {
         .map(|p| root.join(p.dir))
         .filter(|other| other.starts_with(&dir))
         .collect();
-    let mut found: Vec<PathBuf> = ignore::WalkBuilder::new(&dir)
+    let foreign = others.clone();
+    let mut found: BTreeSet<PathBuf> = ignore::WalkBuilder::new(&dir)
         .parents(false)
         .filter_entry(move |e| {
             e.depth() == 0
@@ -347,10 +349,14 @@ fn manifests(root: &Path, project: &Project) -> Vec<PathBuf> {
         .filter_map(Result::ok)
         .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
         .map(|e| e.into_path())
-        .filter(|path| belongs(project.ecosystem, path))
         .collect();
-    found.sort();
-    found
+    let more = overlooked(&dir, &found, SKIP);
+    found.extend(
+        more.into_iter()
+            .filter(|p| !p.ancestors().any(|dir| foreign.contains(dir))),
+    );
+    found.retain(|path| belongs(project.ecosystem, path));
+    found.into_iter().collect()
 }
 
 fn belongs(ecosystem: Ecosystem, path: &Path) -> bool {
@@ -795,5 +801,37 @@ pydantic = { version = "1.10.2", extras = ["email"] }
             .collect();
         assert_eq!(found, ["package.json", "packages/teil/package.json"]);
         assert!(manifests_naming(dir.path(), &project, "b").is_empty());
+    }
+
+    #[test]
+    fn versionierte_manifeste_in_ignorierten_ordnern_gehoeren_dazu() {
+        let dir = tempfile::tempdir().unwrap();
+        let json = r#"{"dependencies":{"a":"^1.0.0"}}"#;
+        let files = [
+            (".gitignore", "gen/\n"),
+            ("package.json", json),
+            ("gen/teil/package.json", json),
+            ("gen/eigen/package.json", json),
+            ("gen/eigen/package-lock.json", "{}"),
+            ("gen/lokal/package.json", json),
+        ];
+        for (file, text) in files {
+            // Der letzte Eintrag bleibt außerhalb von Git.
+            if file.starts_with("gen/lokal") {
+                crate::git::track_all(dir.path());
+            }
+            let path = dir.path().join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        let project = Project {
+            ecosystem: Ecosystem::Npm,
+            dir: String::new(),
+        };
+        let found: Vec<String> = manifests_naming(dir.path(), &project, "a")
+            .iter()
+            .map(|p| crate::care::ecosystem::relative(dir.path(), p))
+            .collect();
+        assert_eq!(found, ["gen/teil/package.json", "package.json"]);
     }
 }
