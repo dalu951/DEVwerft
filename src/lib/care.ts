@@ -52,7 +52,8 @@ export interface Outdated {
 
 export interface ProjectReport {
   project: { ecosystem: Ecosystem; dir: string };
-  supported: boolean;
+  /** Schreibt das Projekt seine Versionen fest? */
+  pinned: boolean;
   outdated: Outdated[];
   error: string | null;
 }
@@ -76,6 +77,8 @@ export interface UpdateOutcome {
   commit: string;
   files: string[];
   held: HeldPackage[];
+  /** Teile des Projekts, die sich nicht aktualisieren ließen. */
+  skipped: { project: ProjectReport["project"]; reason: string }[];
 }
 
 /** Wartefristen zur Auswahl, in Tagen. */

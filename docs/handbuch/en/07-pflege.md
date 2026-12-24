@@ -5,7 +5,7 @@ Software ages even if nobody touches it. Under **Repo care** DEVwerft keeps your
 ## What gets looked after
 
 - **Branches:** Finds finished and abandoned ones. You can bring deleted ones back.
-- **Dependencies:** Finds new versions of the building blocks. “Update safely” works on a separate branch.
+- **Dependencies:** Finds new versions of the building blocks. “Update safely” works on a separate branch. This works with Rust, JavaScript, Go, Python, PHP and Ruby.
 - **Security:** Compares the building blocks with known vulnerabilities and looks for passwords in the code.
 - **Issues & PRs:** Suggests labels and finds what has been sitting for a long time.
 - **Reviews:** An agent reviews incoming pull requests. You decide what gets sent as a comment. Hidden text does not go to the agent but is shown to you. DEVwerft never approves such a pull request on its own.
@@ -22,11 +22,21 @@ Building blocks from the internet are called packages. Sometimes someone smuggle
 
 No install scripts run during updates. If a Node project is missing something afterwards, `npm rebuild` in the terminal helps.
 
+### Python, PHP, Ruby and Yarn
+
+For these languages DEVwerft needs the tool your project already uses: uv, Poetry, pip, Composer, Bundler or Yarn. It works on a sealed-off copy, and only the file with the pinned versions comes back.
+
+- **If the tool is missing**, DEVwerft leaves that part out and tells you. Everything else is still updated.
+- **Install afterwards:** DEVwerft only changes the version file. Fetch the new packages as usual, for example with `uv sync`, `composer install` or `bundle install`.
+- **Not included yet:** Pipenv, PDM and packages from private registries that need a login.
+
 ## Autopilot
 
 The autopilot runs the checks on a schedule. It is off until you turn it on for a project in the “Autopilot” tab.
 
+- First it fetches the latest commits from your Git service. Your folder stays unchanged. If fetching fails, it checks what is there and notes that in the history.
 - It only speaks up when something new comes up.
+- It compares the guides for agents, such as `AGENTS.md`, with your project. If they mention commands or files that no longer exist, it reports the line. Otherwise an agent tries things that cannot work.
 - If you want, it proposes updates as a pull request. You always decide whether to merge.
 - It catches up on missed runs as soon as your computer is running again.
 - If you want, DEVwerft keeps running in the system tray when closed, or starts with your computer.

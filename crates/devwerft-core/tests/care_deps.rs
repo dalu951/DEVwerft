@@ -86,6 +86,11 @@ fn erkennt_oekosysteme_und_ueberspringt_workspace_mitglieder() {
         ("tools/go.mod", "module x"),
         ("node_modules/foo/package.json", "{}"),
         ("docs/pyproject.toml", ""),
+        ("py/pyproject.toml", ""),
+        ("py/uv.lock", ""),
+        ("py/teil/pyproject.toml", ""),
+        ("py/fremd/pyproject.toml", ""),
+        ("py/fremd/poetry.lock", ""),
     ] {
         let file = root.join(path);
         fs::create_dir_all(file.parent().unwrap()).unwrap();
@@ -103,6 +108,8 @@ fn erkennt_oekosysteme_und_ueberspringt_workspace_mitglieder() {
             (Ecosystem::Cargo, ""),
             (Ecosystem::Npm, ""),
             (Ecosystem::Python, "docs"),
+            (Ecosystem::Python, "py"),
+            (Ecosystem::Python, "py/fremd"),
             (Ecosystem::Go, "tools"),
             (Ecosystem::Pnpm, "web"),
         ]

@@ -14,9 +14,12 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Weitermachen statt neu anfangen:** Erreicht dein Agent seine Nutzungsgrenze, zeigt DEVwerft, wann es weitergeht, und macht auf Wunsch zur passenden Zeit von selbst weiter, einmal und nur im Budget. „Feature bauen“ merkt sich jeden fertigen Schritt: Nach einer Grenze, einem Fehler oder dem Beenden der App geht es dort weiter, ohne Fertiges zu wiederholen. „Mein Produkt“ setzt eine angefangene Aufgabe ebenso fort. Auch parallele Agenten behalten ihren Verlauf nach einem Neustart.
 - **Git-Einblick:** „Git“ zeigt den ganzen Verlauf mit allen Zweigen und bleibt auch bei zehntausenden Commits flüssig. Unter „Dateien“ siehst du neben jeder Zeile, wer sie wann geändert hat, und zu jeder Datei alle Änderungen, auch unter früheren Namen.
 - **Seit wann gibt es den Fehler?** Du nennst einen Befehl, der den Fehler zeigt. DEVwerft prüft frühere Stände und findet den Commit, der ihn gebracht hat, dein Agent erklärt ihn auf Wunsch. Die alten Stände laufen in einem eigenen Ordner, dein Projekt und ungesicherte Änderungen bleiben unberührt.
+- **Pflege auch für Python, PHP, Ruby und Yarn:** „Sicher aktualisieren“ und der Autopilot heben jetzt auch Pakete aus uv, Poetry, `requirements.txt`, Composer, Bundler und Yarn an. Die Wartefrist gilt dort genauso, und Sicherheitskorrekturen kommen sofort. Die Paketwerkzeuge laufen abgeschottet an einer Kopie. Fehlt eines, kommen die anderen Teile des Projekts trotzdem dran.
+- **Autopilot auf dem neuesten Stand:** Vor jeder Prüfung holt er die neuesten Commits vom Git-Dienst, dein Ordner bleibt dabei unberührt. Neu sagt er dir auch, wenn `AGENTS.md` Befehle oder Pfade nennt, die es nicht mehr gibt.
 
 ### Behoben
 
+- **Feste Versionen im Sicherheits-Scan:** Die erzeugte CI-Datei nennt jetzt genaue Versionen statt „die neueste“. So gelangt nichts Ungeprüftes in deine CI. Eine vorhandene Datei legst du dafür neu an.
 - **Prüfung vor dem Veröffentlichen:** Auf langsamen oder ausgelasteten Rechnern wartet sie jetzt länger auf die Anmeldung an deinem Produkt. Bisher meldete sie dann, dass sie an Tabellen nicht herankam.
 
 ## [0.1.2] – 23.12.2026

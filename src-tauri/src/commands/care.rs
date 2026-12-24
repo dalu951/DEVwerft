@@ -7,8 +7,9 @@ use devwerft_core::care::{
     CiFile, CiSystem, ForgeFlavor, GitAuth, Outdated, Project, ReleaseError, ReleaseOutcome,
     ReleasePlan, SecretFinding, SystemDirRunner, SystemGit, TriageItem, Unchecked, UpdateOutcome,
     Vulnerability, account_for_remote, check_outdated, create_release, dependency_ci,
-    detect_projects, find_secrets, find_vulnerabilities, latest_release_tag, parse_remote,
-    plan_release, push_release, release_notes, scan_packages, security_ci, triage, update_all,
+    detect_projects, find_secrets, find_vulnerabilities, is_pinned, latest_release_tag,
+    parse_remote, plan_release, push_release, release_notes, scan_packages, security_ci, triage,
+    update_all,
 };
 use devwerft_core::forge::{
     Account, AccountStore, Forge, ForgeError, LIST_LIMIT, NewRelease, PoliteClient, UreqClient,
@@ -82,7 +83,8 @@ pub async fn care_restore_branches(
 #[derive(Debug, Serialize)]
 pub struct ProjectReport {
     pub project: Project,
-    pub supported: bool,
+    /// Schreibt das Projekt seine Versionen fest?
+    pub pinned: bool,
     pub outdated: Vec<Outdated>,
     pub error: Option<String>,
 }
@@ -96,18 +98,14 @@ pub async fn care_deps_check(app: AppHandle, repo: String) -> Result<Vec<Project
         let reports = detect_projects(&root)
             .into_iter()
             .map(|project| {
-                let supported = project.ecosystem.local_support();
-                let (outdated, error) = if supported {
+                let (outdated, error) =
                     match check_outdated(&root, &project, &SystemDirRunner, &inspector) {
                         Ok(list) => (list, None),
                         Err(err) => (Vec::new(), Some(err.to_string())),
-                    }
-                } else {
-                    (Vec::new(), None)
-                };
+                    };
                 ProjectReport {
+                    pinned: is_pinned(&root, &project),
                     project,
-                    supported,
                     outdated,
                     error,
                 }

@@ -5,7 +5,7 @@ Software altert, auch wenn niemand sie anfasst. Unter **Repo-Pflege** hält DEVw
 ## Was gepflegt wird
 
 - **Branches:** Findet Erledigtes und Liegengebliebenes. Gelöschtes kannst du zurückholen.
-- **Abhängigkeiten:** Findet neue Versionen der Bausteine. „Sicher aktualisieren“ arbeitet auf einem eigenen Branch.
+- **Abhängigkeiten:** Findet neue Versionen der Bausteine. „Sicher aktualisieren“ arbeitet auf einem eigenen Branch. Das klappt mit Rust, JavaScript, Go, Python, PHP und Ruby.
 - **Sicherheit:** Gleicht die Bausteine mit bekannten Sicherheitslücken ab und sucht nach Passwörtern im Code.
 - **Issues & PRs:** Schlägt Labels vor und findet, was lange liegt.
 - **Reviews:** Ein Agent prüft eingehende Pull Requests. Du entscheidest, was als Kommentar abgeschickt wird. Versteckter Text geht nicht an den Agenten, sondern wird dir angezeigt. Einen solchen Pull Request gibt DEVwerft nicht von sich aus frei.
@@ -22,11 +22,21 @@ Bausteine aus dem Netz heißen Pakete. Manchmal schmuggelt jemand Schadcode in e
 
 Beim Aktualisieren laufen keine Installationsskripte. Fehlt danach einem Node-Projekt etwas, hilft `npm rebuild` im Terminal.
 
+### Python, PHP, Ruby und Yarn
+
+Für diese Sprachen braucht DEVwerft das Werkzeug, das dein Projekt schon benutzt: uv, Poetry, pip, Composer, Bundler oder Yarn. Es arbeitet abgeschottet an einer Kopie, und nur die Datei mit den festen Versionen kommt zurück.
+
+- **Fehlt das Werkzeug**, lässt DEVwerft diesen Teil aus und sagt es dir. Alles andere wird trotzdem aktualisiert.
+- **Danach installieren:** DEVwerft ändert nur die Versionsdatei. Hol dir die neuen Pakete wie gewohnt, zum Beispiel mit `uv sync`, `composer install` oder `bundle install`.
+- **Noch nicht dabei:** Pipenv, PDM und Pakete aus privaten Verzeichnissen mit Anmeldung.
+
 ## Autopilot
 
 Der Autopilot erledigt die Prüfungen nach Zeitplan. Er ist aus, bis du ihn im Reiter „Autopilot“ für ein Projekt einschaltest.
 
+- Vorher holt er die neuesten Commits von deinem Git-Dienst. Dein Ordner bleibt dabei unverändert. Klappt das Holen nicht, prüft er, was da ist, und vermerkt es im Verlauf.
 - Er meldet sich nur, wenn etwas Neues ansteht.
+- Er vergleicht die Anleitungen für Agenten, etwa `AGENTS.md`, mit deinem Projekt. Nennen sie Befehle oder Dateien, die es nicht mehr gibt, meldet er die Zeile. Sonst probiert ein Agent Dinge, die nicht klappen können.
 - Auf Wunsch schlägt er Updates als Pull Request vor. Zusammenführen entscheidest immer du.
 - Verpasste Termine holt er nach, sobald der Rechner wieder läuft.
 - Auf Wunsch läuft DEVwerft beim Schließen im Infobereich weiter oder startet mit dem Rechner.

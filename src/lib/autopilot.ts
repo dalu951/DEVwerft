@@ -16,6 +16,7 @@ export interface Settings {
   security: boolean;
   branches: boolean;
   triage: boolean;
+  guide: boolean;
   propose_updates: boolean;
   notify: boolean;
 }

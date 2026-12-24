@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use crate::care::{DirRunner, Ecosystem, PackageGate, detect_projects};
+use crate::care::{Apart, DirRunner, Ecosystem, PackageGate, detect_projects};
 use crate::ecc::{CommandOutput, RunError};
 use crate::flow::{Check, CheckOutcome, CheckResult, Checker, FlowError, SystemChecker};
 use crate::sandbox::{self, Job, Stopped};
@@ -98,6 +98,15 @@ impl DirRunner for PatientRunner {
             stdout: done.stdout,
             stderr,
         })
+    }
+
+    fn run_apart(
+        &self,
+        place: &Apart<'_>,
+        program: &str,
+        args: &[&str],
+    ) -> Result<CommandOutput, RunError> {
+        crate::care::run_apart(place, program, args, &self.cancel)
     }
 }
 

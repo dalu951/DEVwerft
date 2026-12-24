@@ -22,7 +22,7 @@
   const hours = Array.from({ length: 24 }, (_, h) => h);
   const days = [0, 1, 2, 3, 4, 5, 6];
   const area = labels<string>("autopilot.area");
-  const areaName = (a: string) => (["dependencies", "security", "branches", "triage", "git"].includes(a) ? area[a] : a);
+  const areaName = (a: string) => (["dependencies", "security", "branches", "triage", "guide", "git"].includes(a) ? area[a] : a);
 
   async function load() {
     try {
@@ -139,6 +139,7 @@
       <label class="check"><input type="checkbox" bind:checked={settings.security} onchange={save} /> {t("autopilot.check.security")}</label>
       <label class="check"><input type="checkbox" bind:checked={settings.branches} onchange={save} /> {t("autopilot.check.branches")}</label>
       <label class="check"><input type="checkbox" bind:checked={settings.triage} onchange={save} /> {t("autopilot.check.triage")}</label>
+      <label class="check"><input type="checkbox" bind:checked={settings.guide} onchange={save} /> {t("autopilot.check.guide")}</label>
     </section>
 
     <section class="card">

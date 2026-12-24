@@ -8,13 +8,16 @@
 //! libgit2 direkt.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::Duration;
 
 use git2::{IndexConflict, RepositoryState};
 use serde::Serialize;
 
 use super::error::GitError;
 use super::hooks::HookCall;
-use super::native::{GitOutput, command_error};
+use super::native::{Extra, GitOutput, command_error};
 use super::push::network_error;
 use super::repo::{Repo, check_relative};
 use crate::care::GitAuth;
@@ -229,6 +232,59 @@ impl Repo {
         self.git(&["fetch", "--prune", "--tags", remote], auth)
             .map(|_| ())
             .map_err(network_error)
+    }
+
+    /// Wie [`Self::fetch`], wenn niemand am Rechner sitzt: Fragt nie nach
+    /// Kennwörtern oder unbekannten Servern und gibt nach `limit` auf.
+    pub fn fetch_unattended(
+        &self,
+        remote: &str,
+        auth: Option<&GitAuth>,
+        limit: Duration,
+    ) -> Result<(), GitError> {
+        self.find_remote(remote)?;
+        let ssh = self
+            .inner
+            .config()
+            .and_then(|c| c.get_string("core.sshCommand"))
+            .ok()
+            .or_else(|| std::env::var("GIT_SSH_COMMAND").ok())
+            // Eigene Programme wie plink kennen die Angabe nicht.
+            .or_else(|| std::env::var_os("GIT_SSH").is_none().then(|| "ssh".into()));
+        let cancel = Arc::new(AtomicBool::new(false));
+        let own = Self::open(self.workdir()?)?.stoppable(&cancel);
+        let (done, wait) = mpsc::channel::<()>();
+        let timer = std::thread::spawn(move || {
+            let late = wait.recv_timeout(limit) == Err(mpsc::RecvTimeoutError::Timeout);
+            if late {
+                cancel.store(true, Ordering::SeqCst);
+            }
+            late
+        });
+        let out = own.launch(
+            &["fetch", "--prune", "--tags", remote],
+            &Extra {
+                auth,
+                network: true,
+                ..Extra::default()
+            },
+            |cmd| {
+                cmd.env("GCM_INTERACTIVE", "never")
+                    .env("GIT_ASKPASS", "")
+                    .env("SSH_ASKPASS_REQUIRE", "never");
+                if let Some(ssh) = ssh {
+                    cmd.env("GIT_SSH_COMMAND", format!("{ssh} -o BatchMode=yes"));
+                }
+            },
+        );
+        drop(done);
+        if timer.join().unwrap_or(false) {
+            return Err(GitError::Git(format!(
+                "Der Dienst hat nach {} Minuten nicht geantwortet.",
+                limit.as_secs().div_ceil(60)
+            )));
+        }
+        out.map(|_| ()).map_err(network_error)
     }
 
     /// Holt den Upstream und arbeitet ihn per Merge oder Rebase ein.

@@ -1073,7 +1073,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
     fn update(&mut self, journey: &Journey) -> Result<Option<Built>, Trouble> {
         self.keep_data();
         let projects = detect_projects(&self.root);
-        if !projects.iter().any(|p| p.ecosystem.local_support()) {
+        if projects.is_empty() {
             return Ok(None);
         }
         let PackageRules { http, cooldown } = self.supplies.packages;
