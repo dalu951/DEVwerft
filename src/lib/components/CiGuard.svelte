@@ -16,7 +16,7 @@
   import { toolLabel, type HarnessKind } from "#lib/harness";
   import { prTalksApi } from "#lib/prTalks";
   import { ciLabel } from "#lib/projects.svelte";
-  import { t } from "#lib/i18n/index.svelte";
+  import { t, said } from "#lib/i18n/index.svelte";
 
   let { path }: { path: string } = $props();
 
@@ -171,7 +171,7 @@
     <p class="ui-muted">{t("ciwatch.loading")}</p>
   {:else if !report.status}
     <p class="ui-muted">
-      {report.problem ?? t("ciwatch.unknown")}
+      {report.problem ? said(report.problem) : t("ciwatch.unknown")}
     </p>
   {:else}
     <p class="ui-muted small">
@@ -223,7 +223,7 @@
               <li class={s?.state ?? "todo"}>
                 <span class="mark" aria-hidden="true">{s ? mark[s.state] : "○"}</span>
                 <span>{stepLabel(step)}</span>
-                {#if s?.detail && !(step === "fix" && s.state === "done")}<span class="ui-muted small detail" title={s.detail}>{s.detail}</span>{/if}
+                {#if s?.detail && !(step === "fix" && s.state === "done")}<span class="ui-muted small detail" title={said(s.detail)}>{said(s.detail)}</span>{/if}
               </li>
             {/if}
           {/each}
@@ -232,7 +232,7 @@
           <p class="ui-muted small activity"><span class="pulse" aria-hidden="true"></span>{toolLabel(activity.tool)} {activity.detail}</p>
         {/if}
         {#if fix.outcome}
-          <p class="small">{fix.outcome.summary}</p>
+          <p class="small">{fix.outcome.success ? fix.outcome.summary : said(fix.outcome.summary)}</p>
           {#if fix.outcome.pr_url}
             <button class="link small" onclick={() => copy(fix!.outcome!.pr_url!)}>{copied === fix.outcome.pr_url ? t("ciwatch.copied") : t("ciwatch.copyPr")}</button>
           {:else if fix.outcome.success}
@@ -243,7 +243,7 @@
     {/if}
 
     {#if ciState === "failure" && !fix?.running && !fix?.outcome?.success}
-      {#if report.hold}<p class="warn-text small">{report.hold}</p>{/if}
+      {#if report.hold}<p class="warn-text small">{said(report.hold)}</p>{/if}
       <button class="ui-btn primary" onclick={repair} disabled={busy}>{busy ? t("ciwatch.starting") : t("ciwatch.fixNow")}</button>
       {#if rerun && rerun.sha === report.sha}
         <p class="ui-muted small" role="status">{t("prTalks.rerun.done", { count: rerun.count })}</p>

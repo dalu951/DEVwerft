@@ -2,7 +2,7 @@
   import AccountNote from "#lib/components/AccountNote.svelte";
   import BudgetHint from "#lib/components/BudgetHint.svelte";
   import { openInEditor } from "#lib/files.svelte";
-  import { i18n, t } from "#lib/i18n/index.svelte";
+  import { i18n, t, said } from "#lib/i18n/index.svelte";
   import { kindForm } from "#lib/forge";
   import PrTalks from "#lib/components/care/PrTalks.svelte";
   import HiddenNotes from "#lib/components/HiddenNotes.svelte";
@@ -74,7 +74,7 @@
         } else {
           delete running[number];
           if (event.kind === "failed") {
-            error = `#${number}: ${event.message}`;
+            error = `#${number}: ${said(event.message)}`;
           } else {
             notice = event.review.posted
               ? t("review.donePosted", { number })

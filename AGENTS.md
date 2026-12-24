@@ -19,7 +19,7 @@ Svelte 5 (SvelteKit 3 als SPA), dazu ein Handy-Begleiter über iroh.
 | `crates/devwerft-speech` | Diktieren: Mikrofon, Sprachmodelle, whisper.cpp (ADR-0074) |
 | `src-tauri` | Desktop-App: dünne Befehle (`src/commands/*.rs`) über dem Kern |
 | `mobile/src-tauri` | Handy-Begleiter, Oberfläche in `src/routes/begleiter` |
-| `src/lib` | Oberfläche: Komponenten, typisierte Aufrufe (`*.ts`), Texte (`i18n/messages`) |
+| `src/lib` | Oberfläche: Komponenten, typisierte Aufrufe (`*.ts`), Texte (`i18n/messages`, Meldungen des Kerns in `i18n/core`) |
 | `docs/adr` | Entscheidungen, Übersicht in [docs/adr/README.md](docs/adr/README.md) |
 | `docs/handbuch` | Nutzerhandbuch auf Deutsch und Englisch, steht auch in der App |
 
@@ -79,6 +79,9 @@ Programme und Zeilenenden in Tests deshalb nicht auf Linux zuschneiden.
 - **Schichten:** Fachlogik gehört in `devwerft-core`, nicht in `src-tauri` oder Svelte.
 - **Oberflächentexte** nie fest eintragen, sondern über `t("…")` und ein Modul in
   `src/lib/i18n/messages` auf Deutsch und Englisch. ECC-Begriffe erscheinen dort nicht.
+- **Meldungen aus Rust** sind deutsch und ganze Sätze mit Platzhaltern, nicht aus Wortteilen gebaut. Die
+  englische Fassung steht in `src/lib/i18n/core/<bereich>.ts`, der deutsche Satz ist der Schlüssel. `invoke`
+  kommt aus `#lib/tauri`, Meldungen aus Ereignissen und Daten zeigt `said(…)` an (ADR-0089).
 - **Importe** in der Oberfläche über `#lib/…`, nicht `$lib/…`.
 - **Farben** nur über die CSS-Variablen aus `src/app.css`. Hell und Dunkel müssen beide
   funktionieren, `scripts/theme-guard.test.mjs` prüft das.

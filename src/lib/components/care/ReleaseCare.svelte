@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from "#lib/i18n/index.svelte";
+  import { t, said } from "#lib/i18n/index.svelte";
   import { bumpLabel, groupLabel, releases, type ChangeGroup, type ReleaseView } from "#lib/care";
 
   let { repo }: { repo: string } = $props();
@@ -72,7 +72,7 @@
 {#if view && !plan}
   <section class="card empty">
     <p><strong>{t("release.noneNeeded")}</strong></p>
-    <p class="muted">{view.message}</p>
+    <p class="muted">{view.message ? said(view.message) : ""}</p>
     <button class="secondary" onclick={() => run(load)} disabled={busy}>{t("care.recheck")}</button>
   </section>
 {:else if plan}

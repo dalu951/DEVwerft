@@ -1,6 +1,6 @@
 // „Mein Produkt“ (ADR-0039). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/journey und src-tauri/src/commands/journey.rs.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 import type { Selection } from "#lib/attachments.svelte";
 import type { Phase } from "#lib/flow";
 import type { HarnessKind } from "#lib/harness";

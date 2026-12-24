@@ -6,7 +6,7 @@
   import HiddenNotes from "#lib/components/HiddenNotes.svelte";
   import { openInEditor } from "#lib/files.svelte";
   import { hooksConsent, toolLabel, type HarnessKind } from "#lib/harness";
-  import { i18n, t } from "#lib/i18n/index.svelte";
+  import { i18n, said, t } from "#lib/i18n/index.svelte";
   import { harnessLabels } from "#lib/models";
   import {
     approvals,
@@ -101,7 +101,7 @@
     run(async () => {
       try {
         const left = await prTalksApi.send(repo, number, outgoing);
-        notes = [t("prTalks.allSent"), ...left];
+        notes = [t("prTalks.allSent"), ...left.map(said)];
         editedAt = 0;
       } finally {
         // Auch nach einem Fehler: Ein Teil kann schon gesendet sein.
@@ -132,7 +132,7 @@
       const note = await prTalksApi.answer(repo, number, { talk: talk.id, reply: text, resolve });
       answering = null;
       answer = "";
-      notes = [note ?? t(resolve ? "prTalks.oneResolved" : "prTalks.oneSent")];
+      notes = [note ? said(note) : t(resolve ? "prTalks.oneResolved" : "prTalks.oneSent")];
       await load();
     });
   }
@@ -151,7 +151,7 @@
   }
 
   const where = (talk: Talk) => place(talk) ?? t("prTalks.general");
-  const checkName = (name: string) => (name === "Secret-Scan" ? t("prTalks.check.secrets") : name);
+  const checkName = (name: string) => (name === "Secret-Scan" ? t("prTalks.check.secrets") : said(name));
 
   function when(date: string): string {
     const time = new Date(date);
@@ -285,7 +285,7 @@
       {:else}
         {#if round?.stage === "failed"}
           <div class="notice error bar" role="alert">
-            <span class="grow"><strong>{t("prTalks.failed")}</strong><br />{round.summary}</span>
+            <span class="grow"><strong>{t("prTalks.failed")}</strong><br />{said(round.summary)}</span>
             <button class="secondary" onclick={discard} disabled={busy}>{t("prTalks.dismiss")}</button>
           </div>
         {/if}

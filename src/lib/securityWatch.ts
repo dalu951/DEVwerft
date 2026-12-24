@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { i18n, t, type MessageKey } from "#lib/i18n/index.svelte";
 import type { SecretFinding, Unchecked, Vulnerability } from "#lib/care";

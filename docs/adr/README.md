@@ -102,3 +102,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0084 | [Vier weitere Paketwelten und ein Autopilot auf dem neuesten Stand](0084-vier-weitere-paketwelten.md) |
 | 0085 | [Kernwege Ende zu Ende, ohne Maus](0085-kernwege-ende-zu-ende.md) |
 | 0088 | [Gespräche in Pull Requests abarbeiten](0088-gespraeche-in-pull-requests.md) |
+| 0089 | [Meldungen des Kerns übersetzen](0089-meldungen-des-kerns-uebersetzen.md) |

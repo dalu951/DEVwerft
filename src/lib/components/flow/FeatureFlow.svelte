@@ -1,7 +1,7 @@
 <script lang="ts">
   import Dictate from "#lib/components/Dictate.svelte";
-  import { t } from "#lib/i18n/index.svelte";
-  import { Channel, invoke } from "@tauri-apps/api/core";
+  import { t, said } from "#lib/i18n/index.svelte";
+  import { Channel, invoke } from "#lib/tauri";
   import { AttachmentDraft } from "#lib/attachments.svelte";
   import { withBudget } from "#lib/budget.svelte";
   import {
@@ -787,7 +787,7 @@
           <div class="body">
             <div class="title"><strong>{stepTitle(s)}</strong></div>
             {#if r.detail}
-              <p class="detail" class:err={r.state === "failed"}>{r.detail}</p>
+              <p class="detail" class:err={r.state === "failed"}>{said(r.detail)}</p>
             {:else if r.state === "waiting"}
               <p class="detail ui-muted">{stepHint(s)}</p>
             {/if}
@@ -818,7 +818,7 @@
             {#if s.round > 1}<span class="ui-badge ui-warn">{t("flow.round", { n: s.round })}</span>{/if}
           </div>
           {#if s.detail}
-            <p class="detail" class:err={s.state === "failed"}>{s.detail}</p>
+            <p class="detail" class:err={s.state === "failed"}>{said(s.detail)}</p>
           {:else if s.state === "waiting"}
             <p class="detail ui-muted">{p.hint}</p>
           {/if}
@@ -859,7 +859,7 @@
           ? queue.length > 1 ? t("research.allDone", { count: queue.length }) : t("flow.success")
           : t("flow.halted")}
       </h2>
-      <p class="summary">{result.summary || t("sessions.noSummary")}</p>
+      <p class="summary">{(result.success ? result.summary : said(result.summary)) || t("sessions.noSummary")}</p>
       <dl>
         {#if result.branch}<dt>Branch</dt><dd><code>{result.branch}</code></dd>{/if}
         {#if result.commit}<dt>Commit</dt><dd><code>{result.commit.slice(0, 7)}</code></dd>{/if}

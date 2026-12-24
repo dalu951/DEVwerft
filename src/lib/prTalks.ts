@@ -1,6 +1,6 @@
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/talks und
 // src-tauri/src/commands/talks.rs (Gespräche in Pull Requests, ADR-0088).
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { withBudget } from "#lib/budget.svelte";
 import type { CheckOutcome } from "#lib/flow";

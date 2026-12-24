@@ -2,7 +2,7 @@
   import Dialog from "#lib/components/Dialog.svelte";
   import TrialPicture from "#lib/components/journey/TrialPicture.svelte";
   import { ago } from "#lib/ideas";
-  import { t } from "#lib/i18n/index.svelte";
+  import { t, said } from "#lib/i18n/index.svelte";
   import { doneSteps, failureText, featureState, stepText, trialApi, trialSummary, type TrialReport } from "#lib/trial";
 
   let {
@@ -52,7 +52,7 @@
     {#if report}<span class="ui-muted small">{ago(report.at)}</span>{/if}
   </div>
   <p class="summary">{report ? trialSummary(report) : t("trial.never")}</p>
-  {#if report?.unseen?.reason === "browser" && report.unseen.message}<p class="ui-muted small">{report.unseen.message}</p>{/if}
+  {#if report?.unseen?.reason === "browser" && report.unseen.message}<p class="ui-muted small">{said(report.unseen.message)}</p>{/if}
 
   {#if report}
     {#if report.faults.length}

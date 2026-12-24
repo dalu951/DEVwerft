@@ -1,10 +1,10 @@
 // Ändern per Klick in der Vorschau (ADR-0071). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/preview und src-tauri/src/commands/preview.rs.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 import { attachmentsApi, type Attachment } from "#lib/attachments.svelte";
 import { designApi, type ContrastProblem, type DesignChoice, type FontKind } from "#lib/design";
 import { newHistoryId } from "#lib/history";
-import { t } from "#lib/i18n/index.svelte";
+import { t, said } from "#lib/i18n/index.svelte";
 import type { JourneyState } from "#lib/journey";
 
 export type ElementKind = "button" | "link" | "heading" | "image" | "field" | "page" | "text" | "area";
@@ -117,7 +117,7 @@ function asFailure(err: unknown): Failure {
 }
 
 export function failureText(failure: Failure): string {
-  return failure.reason === "other" ? failure.message : t(`preview.fail.${failure.reason}`);
+  return failure.reason === "other" ? said(failure.message) : t(`preview.fail.${failure.reason}`);
 }
 
 /** Danach gibt es nichts mehr zu zeigen. */
