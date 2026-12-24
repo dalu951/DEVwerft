@@ -1,6 +1,6 @@
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/ciwatch und
 // src-tauri/src/commands/ciwatch.rs (CI-Wächter, ADR-0025).
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 import { withBudget } from "#lib/budget.svelte";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { Hidden } from "#lib/foreign";

@@ -1,5 +1,5 @@
 import { formatNumber, i18n, labels, t } from "#lib/i18n/index.svelte";
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "#lib/tauri";
 import type { HarnessKind, SessionEvent } from "#lib/harness";
 import type { Queued, SessionUpdate } from "#lib/queue.svelte";
 import type { Limit } from "#lib/resume.svelte";

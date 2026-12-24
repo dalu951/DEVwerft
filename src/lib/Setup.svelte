@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
+  import { invoke } from "#lib/tauri";
   import { open } from "@tauri-apps/plugin-dialog";
   import { healthLabel, type EccStatus } from "#lib/ecc";
   import { workspace } from "#lib/projects.svelte";
-  import { LOCALES, i18n, t } from "#lib/i18n/index.svelte";
+  import { LOCALES, i18n, t, said } from "#lib/i18n/index.svelte";
   import CheckLimitCard from "#lib/components/CheckLimitCard.svelte";
   import ProtectionCard from "#lib/components/ProtectionCard.svelte";
   import { crashReport } from "#lib/crashReport.svelte";
@@ -124,7 +124,7 @@
         {/if}
       </div>
       {#if r?.state === "blocked"}
-        <p class="reason">{r.reason}</p>
+        <p class="reason">{said(r.reason)}</p>
       {:else if r?.state === "per-project"}
         <p class="reason info">{t("setup.perProject", { name: h.label })}</p>
       {/if}
@@ -275,7 +275,7 @@
         {#each details.ecc.targets as target}
           <dt>{target.target}</dt>
           <dd>
-            {healthLabel[target.health]}{#each target.issues as issue}<div class="ui-muted small">{issue.message}</div>{/each}
+            {healthLabel[target.health]}{#each target.issues as issue}<div class="ui-muted small">{said(issue.message)}</div>{/each}
           </dd>
         {/each}
       {/if}

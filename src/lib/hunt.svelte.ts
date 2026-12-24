@@ -1,6 +1,6 @@
 // Geführte Fehlersuche. Spiegel der Rust-Typen aus crates/devwerft-core/src/hunt
 // und src-tauri/src/commands/hunt.rs (ADR-0080)
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 import { listen } from "@tauri-apps/api/event";
 import type { CommitInfo } from "#lib/git";
 import { i18n, t, type MessageKey } from "#lib/i18n/index.svelte";

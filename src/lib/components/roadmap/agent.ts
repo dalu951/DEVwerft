@@ -1,5 +1,5 @@
 import { t } from "#lib/i18n/index.svelte";
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "#lib/tauri";
 import { withBudget } from "#lib/budget.svelte";
 import { hooksConsent, toolLabel, type HarnessInfo, type SessionEvent, type SessionRequest } from "#lib/harness";
 import { agentLine } from "#lib/roadmap";

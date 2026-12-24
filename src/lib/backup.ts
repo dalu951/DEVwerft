@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { LOCALE_KEY } from "#lib/i18n/core";
 import { i18n } from "#lib/i18n/index.svelte";

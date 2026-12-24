@@ -1,6 +1,6 @@
 // Veröffentlichen (ADR-0044). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/publish und src-tauri/src/commands/publish.rs.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 import { t } from "#lib/i18n/index.svelte";
 
 export interface WebspaceTarget {

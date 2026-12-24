@@ -19,7 +19,7 @@
     type Stand,
   } from "#lib/backup";
   import { relativeTime } from "#lib/git";
-  import { t } from "#lib/i18n/index.svelte";
+  import { t, said } from "#lib/i18n/index.svelte";
   import { workspace } from "#lib/projects.svelte";
 
   let { onNavigate }: { onNavigate: (section: "Dienste") => void } = $props();
@@ -153,7 +153,7 @@
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
 {#if data}
-  {#if data.problem}<div class="notice error" role="alert">{data.problem}</div>{/if}
+  {#if data.problem}<div class="notice error" role="alert">{said(data.problem)}</div>{/if}
   <section class="ui-card">
     <div class="row between">
       <label class="switch">
@@ -225,7 +225,7 @@
           {/if}
         </span>
       </div>
-      {#if project.error}<p class="problem small">{project.error}</p>{/if}
+      {#if project.error}<p class="problem small">{said(project.error)}</p>{/if}
       {#if isOpen}
         <div class="details">
           <label class="check">

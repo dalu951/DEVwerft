@@ -4,7 +4,7 @@
   import { resetText } from "#lib/checkpoint";
   import { toolLabel, type Answer } from "#lib/harness";
   import { statusLabel } from "#lib/history";
-  import { t } from "#lib/i18n/index.svelte";
+  import { t, said } from "#lib/i18n/index.svelte";
   import { MAX_MESSAGE, type Talk } from "#lib/talk.svelte";
 
   // Eine ganze Unterhaltung am Handy, mit Feld zum Weiterschreiben (ADR-0078).
@@ -77,7 +77,7 @@
           <span><strong>{toolLabel(entry.name)}</strong> <span class="muted">{entry.detail}</span></span>
         </li>
       {:else if entry.type === "notice"}
-        <li class="muted small">{entry.text}</li>
+        <li class="muted small">{said(entry.text)}</li>
       {:else if entry.type === "reset"}
         <li class="reset small">{resetText(entry.task)}</li>
       {:else if entry.type === "request"}
@@ -95,7 +95,7 @@
       {:else}
         <li class="result" class:failed={!entry.success}>
           <strong>{entry.success ? t("mobile.done") : t("mobile.failed")}</strong>
-          {#if !saidBefore(i)}<span>{entry.summary}</span>{/if}
+          {#if !saidBefore(i)}<span>{entry.success ? entry.summary : said(entry.summary)}</span>{/if}
         </li>
       {/if}
     {/each}

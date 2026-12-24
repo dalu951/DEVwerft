@@ -3,7 +3,7 @@
   import StylePicker from "#lib/components/design/StylePicker.svelte";
   import type { DesignChoice } from "#lib/design";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { invoke } from "@tauri-apps/api/core";
+  import { invoke } from "#lib/tauri";
   import { AttachmentDraft } from "#lib/attachments.svelte";
   import Attachments from "#lib/components/Attachments.svelte";
   import { hooksConsent, type HarnessInfo, type HarnessKind } from "#lib/harness";

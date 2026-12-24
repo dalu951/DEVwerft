@@ -1,7 +1,7 @@
 import { mergeHidden, type Hidden } from "#lib/foreign";
 import { t } from "#lib/i18n/index.svelte";
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/flow
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "#lib/tauri";
 import type { Selection } from "#lib/attachments.svelte";
 import type { Autonomy, HarnessKind } from "#lib/harness";
 import type { SessionStatus, Tokens } from "#lib/history";

@@ -2,7 +2,7 @@
   import Accounts from "#lib/components/Accounts.svelte";
   import UsageView from "#lib/components/UsageView.svelte";
   import { t } from "#lib/i18n/index.svelte";
-  import { invoke } from "@tauri-apps/api/core";
+  import { invoke } from "#lib/tauri";
   import type { HarnessInfo, HarnessKind } from "#lib/harness";
   import SpeechSetup from "#lib/components/SpeechSetup.svelte";
   import LocalModelSetup from "#lib/components/LocalModelSetup.svelte";

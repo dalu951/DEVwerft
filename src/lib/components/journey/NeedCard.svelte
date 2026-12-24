@@ -1,6 +1,6 @@
 <script lang="ts">
   import Dictate from "#lib/components/Dictate.svelte";
-  import { t } from "#lib/i18n/index.svelte";
+  import { t, said } from "#lib/i18n/index.svelte";
   import type { Need } from "#lib/journey";
 
   let {
@@ -54,7 +54,7 @@
     {#if need.need === "secrets"}
       <ul>{#each need.files as file (file)}<li><code>{file}</code></li>{/each}</ul>
     {:else if need.need !== "confirm" && need.message}
-      <details><summary>{t("journey.need.why")}</summary><p class="ui-muted">{need.message}</p></details>
+      <details><summary>{t("journey.need.why")}</summary><p class="ui-muted">{said(need.message)}</p></details>
     {/if}
     <div class="actions">
       <button class="ui-btn primary" onclick={onContinue} disabled={busy}>

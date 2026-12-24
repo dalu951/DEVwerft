@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from "#lib/i18n/index.svelte";
+  import { t, said } from "#lib/i18n/index.svelte";
   import {
     COOLDOWN_DAYS,
     day,
@@ -68,7 +68,7 @@
         notice += ` ${t("deps.held", { list: outcome.held.map(heldText).join(", ") })}`;
       }
       if (outcome.skipped.length) {
-        const list = outcome.skipped.map((s) => `${ecosystemLabel[s.project.ecosystem]} /${s.project.dir} (${s.reason})`);
+        const list = outcome.skipped.map((s) => `${ecosystemLabel[s.project.ecosystem]} /${s.project.dir} (${said(s.reason)})`);
         notice += ` ${t("deps.skipped", { list: list.join(", ") })}`;
       }
       await load();
@@ -155,7 +155,7 @@
 {#each reports as report (report.project.ecosystem + report.project.dir)}
   <h2>{ecosystemLabel[report.project.ecosystem]} <span class="muted dir">/{report.project.dir}</span></h2>
   {#if report.error}
-    <div class="notice error">{report.error}</div>
+    <div class="notice error">{said(report.error)}</div>
   {:else if !report.pinned}
     <p class="muted">{t("deps.unpinned")}</p>
   {:else if report.outdated.length === 0}

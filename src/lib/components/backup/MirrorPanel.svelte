@@ -3,7 +3,7 @@
   import { backup, badge, mirrorHealth, type Mirror, type ProjectState } from "#lib/backup";
   import { forge, MAX_LIST_LIMIT, kindName, type Account, type ForgeKind, type ForgeRepo } from "#lib/forge";
   import { relativeTime } from "#lib/git";
-  import { t } from "#lib/i18n/index.svelte";
+  import { t, said } from "#lib/i18n/index.svelte";
 
   let {
     project,
@@ -120,7 +120,7 @@
           <button class="ui-btn" disabled={active} onclick={() => attempt(() => backup.runMirror(project.path, mirror.id))}>{t("mirror.run")}</button>
           <button class="ui-btn" onclick={() => (removing = mirror)}>{t("common.remove")}</button>
         </div>
-        {#if mirror.error}<p class="problem small">{mirror.error}</p>{/if}
+        {#if mirror.error}<p class="problem small">{said(mirror.error)}</p>{/if}
         {#if mirror.conflicts.length}<p class="problem small">{t("mirror.conflict", { names: mirror.conflicts.join(", ") })}</p>{/if}
       </li>
     {/each}

@@ -22,8 +22,9 @@ Arbeit läuft über `commands::blocking`, nicht im UI-Thread.
 2. Befehl in `src-tauri/src/commands/<bereich>.rs`.
 3. Eintragen in `tauri::generate_handler!` in `src-tauri/src/lib.rs`. Neue Bereiche zusätzlich
    in `src-tauri/src/commands/mod.rs` und in der Tabelle unten.
-4. Typisierter Aufruf in `src/lib/<bereich>.ts`. Rust-Typen werden dort von Hand gespiegelt.
-5. Komponente und Texte in `src/lib/i18n/messages/`.
+4. Typisierter Aufruf in `src/lib/<bereich>.ts`, `invoke` aus `#lib/tauri`. Rust-Typen werden dort von Hand gespiegelt.
+5. Komponente und Texte in `src/lib/i18n/messages/`. Neue Meldungen aus Rust bekommen ihre
+   englische Fassung in `src/lib/i18n/core/` (ADR-0089).
 
 ### Agenten und ihren Code starten
 

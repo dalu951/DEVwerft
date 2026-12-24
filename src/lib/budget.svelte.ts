@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 import { formatCost, formatTokens } from "#lib/history";
 import { t } from "#lib/i18n/index.svelte";
 import { ensureTrusted } from "#lib/trust.svelte";

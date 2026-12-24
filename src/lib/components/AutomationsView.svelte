@@ -14,10 +14,10 @@
   import RunItem from "#lib/components/automations/RunItem.svelte";
   import BudgetHint from "#lib/components/BudgetHint.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
-  import { invoke } from "@tauri-apps/api/core";
+  import { invoke } from "#lib/tauri";
   import type { HarnessInfo } from "#lib/harness";
   import { spentLine } from "#lib/history";
-  import { formatDate, t } from "#lib/i18n/index.svelte";
+  import { formatDate, t, said } from "#lib/i18n/index.svelte";
   import { inbox } from "#lib/inbox.svelte";
 
   // Eigene Automationen in Klartext (ADR-0077).
@@ -158,7 +158,7 @@
       </div>
       <p class="task">{a.task}</p>
       {#if a.problem && a.enabled}
-        <div class="notice warn">{a.problem}</div>
+        <div class="notice warn">{said(a.problem)}</div>
       {:else}
         <AccountNote harness={a.harness} project={a.project} />
       {/if}

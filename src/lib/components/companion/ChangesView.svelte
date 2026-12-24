@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { ChangeDetail, ChangeList, Checks } from "#lib/changes";
   import { companion } from "#lib/companion";
-  import { t } from "#lib/i18n/index.svelte";
+  import { t, said } from "#lib/i18n/index.svelte";
   import { ciLabel } from "#lib/projects.svelte";
 
   // Was sich geändert hat, offene Pull Requests und die CI. Nur zum Lesen (ADR-0078).
@@ -34,8 +34,8 @@
     <p>
       {#if c.ci}<span class="state {c.ci.state}">{ciLabel[c.ci.state]}</span>{:else if !c.problem}<span class="muted small">{t("mobile.ciUnknown")}</span>{/if}
     </p>
-    {#if c.problem}<p class="muted small">{c.problem}</p>{/if}
-    {#if c.fixing}<p class="small">{t("mobile.fixing")}</p>{:else if c.hold}<p class="muted small">{c.hold}</p>{/if}
+    {#if c.problem}<p class="muted small">{said(c.problem)}</p>{/if}
+    {#if c.fixing}<p class="small">{t("mobile.fixing")}</p>{:else if c.hold}<p class="muted small">{said(c.hold)}</p>{/if}
     {#each c.failures as failed, i (i)}
       {#if failed.excerpt}
         <details>

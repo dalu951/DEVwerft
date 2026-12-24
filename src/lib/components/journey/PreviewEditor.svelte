@@ -3,7 +3,7 @@
   import Dialog from "#lib/components/Dialog.svelte";
   import PreviewPanel from "#lib/components/journey/PreviewPanel.svelte";
   import PreviewStage from "#lib/components/journey/PreviewStage.svelte";
-  import { t } from "#lib/i18n/index.svelte";
+  import { t, said } from "#lib/i18n/index.svelte";
   import type { JourneyState } from "#lib/journey";
   import { PreviewSession, failureText } from "#lib/preview.svelte";
   import { trialApi } from "#lib/trial";
@@ -88,7 +88,7 @@
         {#if failure}
           <div class="ui-card message" role="alert">
             <p>{failureText(failure)}</p>
-            {#if "message" in failure && failure.message}<p class="ui-muted detail">{failure.message}</p>{/if}
+            {#if "message" in failure && failure.message}<p class="ui-muted detail">{said(failure.message)}</p>{/if}
             {#if failure.reason === "no-browser"}
               <button class="ui-btn primary" onclick={fetchBrowser} disabled={fetching}>{t(fetching ? "trial.fetching" : "trial.fetch")}</button>
               <p class="ui-muted">{t("trial.fetchHint")}</p>
