@@ -226,6 +226,8 @@ impl SessionRecord {
             }
             SessionEvent::Limit { until } => self.limit = Some(Limit { until: *until }),
             SessionEvent::Heard { id } => self.heard(id),
+            // Gehört zum Konto, nicht zur Unterhaltung.
+            SessionEvent::Quota { .. } => {}
             SessionEvent::Finished {
                 success,
                 summary,

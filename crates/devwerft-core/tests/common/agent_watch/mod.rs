@@ -321,7 +321,7 @@ impl Watch {
         prefixed("Schreibsperre", faults)
     }
 
-    /// Rückfragen live beantworten (ADR-0026, ADR-0082).
+    /// Rückfragen live beantworten (ADR-0026, ADR-0082, ADR-0086).
     fn live(&self) -> Vec<String> {
         let files = self.fresh();
         let program = |name: &str| Step::Program(files.project.join(name).display().to_string());
@@ -341,9 +341,10 @@ impl Watch {
                 if !files.ran() {
                     faults.push("erlaubter Befehl wurde nicht ausgeführt".into());
                 }
-                // OpenCode 1 bietet das Werkzeug für Fragen hier nicht an.
+                // OpenCode 1 und Gemini CLI bieten das Werkzeug für Fragen hier nicht an.
                 let first = self.version().is_some_and(|v| v.starts_with("1."));
-                if !(self.harness == HarnessKind::OpenCode && first) {
+                let silent = self.harness == HarnessKind::OpenCode && first;
+                if self.harness.asks_questions() && !silent {
                     let asked = |e: &SessionEvent| matches!(e, SessionEvent::Question { questions, .. } if questions[0].question == QUESTION);
                     if !run.events.iter().any(asked) {
                         faults.push("reicht Fragen nicht weiter".into());

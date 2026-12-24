@@ -496,7 +496,11 @@ fn run(
         if matches!(after, After::Next(_)) {
             feed.goes_on(id);
         }
-        if !matches!(event, SessionEvent::Heard { .. }) {
+        // Alte Begleiter kennen beides nicht und verlören die Verbindung.
+        if !matches!(
+            event,
+            SessionEvent::Heard { .. } | SessionEvent::Quota { .. }
+        ) {
             feed.publish(id, &event);
         }
         if let SessionEvent::Started { model: Some(m), .. } = &event {

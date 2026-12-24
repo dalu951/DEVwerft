@@ -9,6 +9,8 @@ use serde_json::Value;
 
 use super::acp::{Acp, AcpOrder};
 use super::answer::{Answer, AnswerError, control_response};
+use super::codex::{Codex, CodexOrder};
+use super::dialog::{Dialog, Reach};
 use super::limit;
 
 const MAX_DETAIL: usize = 120;
@@ -62,6 +64,19 @@ pub enum SessionEvent {
     /// Der Agent hat eine Nachricht gelesen, die ihm während der Arbeit
     /// gesagt wurde (ADR-0070).
     Heard { id: String },
+    /// Was vom Kontingent beim Anbieter noch übrig ist (ADR-0086).
+    Quota { windows: Vec<QuotaWindow> },
+}
+
+/// Ein Zeitraum, für den der Anbieter ein Kontingent zählt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuotaWindow {
+    /// Rest in Prozent.
+    pub left: u8,
+    /// Länge des Zeitraums.
+    pub minutes: Option<u64>,
+    /// Ab wann wieder alles frei ist (Unix-Sekunden).
+    pub until: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -154,8 +169,8 @@ pub struct StreamParser {
     limited_until: Option<i64>,
     /// Neue Anfragen seit dem letzten [`StreamParser::take_requests`].
     requests: Vec<OpenRequest>,
-    /// Spricht der Agent ACP, gilt das statt `format` (ADR-0082).
-    acp: Option<Acp>,
+    /// Spricht die App mit dem Agenten, gilt das statt `format`.
+    dialog: Option<Box<dyn Dialog>>,
 }
 
 impl StreamParser {
@@ -169,18 +184,30 @@ impl StreamParser {
     /// Für Agenten, die über das Agent Client Protocol nachfragen (ADR-0082).
     pub fn acp(order: AcpOrder) -> Self {
         Self {
-            acp: Some(Acp::new(order)),
+            dialog: Some(Box::new(Acp::new(order))),
             ..Self::default()
         }
     }
 
-    pub(super) fn speaks_acp(&self) -> bool {
-        self.acp.is_some()
+    /// Für Codex mit Rückfragen (ADR-0086).
+    pub fn codex(order: CodexOrder) -> Self {
+        Self {
+            dialog: Some(Box::new(Codex::new(order))),
+            ..Self::default()
+        }
+    }
+
+    /// Wie weit das Gespräch gekommen ist, falls es eines gibt.
+    pub(super) fn reach(&self) -> Option<Reach> {
+        self.dialog.as_ref().map(|dialog| dialog.reach())
     }
 
     /// Zeilen, die seit dem letzten Aufruf für den Agenten entstanden sind.
     pub fn take_replies(&mut self) -> Vec<String> {
-        self.acp.as_mut().map(Acp::take_replies).unwrap_or_default()
+        self.dialog
+            .as_mut()
+            .map(|dialog| dialog.take_replies())
+            .unwrap_or_default()
     }
 
     /// Formt die Antwort auf eine Anfrage: die Zeilen für den Agenten und eine
@@ -190,10 +217,10 @@ impl StreamParser {
         open: &OpenRequest,
         answer: &Answer,
     ) -> Result<(Vec<String>, String), AnswerError> {
-        match &mut self.acp {
-            Some(acp) => {
-                let summary = acp.answer(open, answer)?;
-                Ok((acp.take_replies(), summary))
+        match &mut self.dialog {
+            Some(dialog) => {
+                let summary = dialog.answer(open, answer)?;
+                Ok((dialog.take_replies(), summary))
             }
             None => control_response(open, answer).map(|(line, summary)| (vec![line], summary)),
         }
@@ -209,8 +236,9 @@ impl StreamParser {
                 message: shorten(line, 300),
             }];
         };
-        if let Some(acp) = &mut self.acp {
-            let mut events = acp.line(&value);
+        if let Some(dialog) = &mut self.dialog {
+            let mut events = dialog.line(&value);
+            self.limited_until = dialog.limited_until();
             self.name_limit(&mut events);
             return events;
         }
@@ -239,12 +267,12 @@ impl StreamParser {
         exit_code: Option<i32>,
         stderr: &str,
     ) -> Vec<SessionEvent> {
-        let mut events = match &mut self.acp {
-            Some(acp) => {
-                self.session_id = acp.session().map(str::to_string);
-                self.cost_usd = acp.cost_usd().unwrap_or_default();
-                self.tokens = acp.tokens();
-                acp.flush()
+        let mut events = match &mut self.dialog {
+            Some(dialog) => {
+                self.session_id = dialog.session().map(str::to_string);
+                self.cost_usd = dialog.cost_usd().unwrap_or_default();
+                self.tokens = dialog.tokens();
+                dialog.flush()
             }
             None => self.flush_pending(),
         };
@@ -253,8 +281,8 @@ impl StreamParser {
                 self.last_text = Some(text.clone());
             }
         }
-        // Mit ACP endet ein Lauf nie vor seinem Ergebnis.
-        let success = exit_ok && self.error.is_none() && self.acp.is_none();
+        // Ein Gespräch endet nie vor seinem Ergebnis.
+        let success = exit_ok && self.error.is_none() && self.dialog.is_none();
         let summary = if success {
             self.last_text.clone().unwrap_or_default()
         } else if let Some(error) = &self.error {
@@ -300,8 +328,8 @@ impl StreamParser {
     /// Anfragen, die seit dem letzten Aufruf dazugekommen sind, mit ihrer
     /// vollständigen Eingabe (siehe [`OpenRequest`]).
     pub fn take_requests(&mut self) -> Vec<OpenRequest> {
-        match &mut self.acp {
-            Some(acp) => acp.take_requests(),
+        match &mut self.dialog {
+            Some(dialog) => dialog.take_requests(),
             None => std::mem::take(&mut self.requests),
         }
     }

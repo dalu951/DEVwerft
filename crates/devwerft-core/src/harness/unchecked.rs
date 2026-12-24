@@ -114,6 +114,8 @@ mod tests {
             env: env.clone(),
             stdin: None,
             acp: None,
+            codex: None,
+            fallback: None,
             read_only: false,
             reads: Vec::new(),
         }

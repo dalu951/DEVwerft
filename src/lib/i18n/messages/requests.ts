@@ -25,6 +25,7 @@ export default defineMessages({
     "req.obsolete": "Nicht mehr nötig",
     "req.askMe": "Rückfragen an mich",
     "req.askMeHint": "Statt still abzulehnen, fragt der Agent nach. Antworten geht auch auf dem gekoppelten Handy.",
+    "req.onlyApprovals": "{name} bittet nur um Freigaben und stellt keine Fragen.",
     "req.notRunning": "Die Sitzung läuft nicht mehr.",
   },
   en: {
@@ -50,6 +51,7 @@ export default defineMessages({
     "req.obsolete": "No longer needed",
     "req.askMe": "Ask me questions",
     "req.askMeHint": "Instead of silently denying, the agent asks. You can also answer on your paired phone.",
+    "req.onlyApprovals": "{name} only asks for approval and doesn't ask questions.",
     "req.notRunning": "The session is no longer running.",
   },
 });
