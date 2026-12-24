@@ -11,14 +11,17 @@
 
 use std::ffi::OsString;
 use std::io;
-use std::os::windows::io::OwnedHandle;
+use std::os::windows::io::{FromRawHandle, OwnedHandle};
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
+use windows_sys::Win32::Foundation::{HANDLE, RtlNtStatusToDosError, UNICODE_STRING};
+use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 
 use super::account::Names;
 use super::relay::Descriptor;
 use super::sid::Sid;
+use super::{check_bool, wide};
 
 const LIBRARY: &str = r"usr\bin\msys-2.0.dll";
 /// Nur diese Ordner müssen wirklich am eigenen Platz liegen.
@@ -186,20 +189,47 @@ fn clear(folder: &Path, stand: &Path) {
 fn share(own: &Path, names: &Names) -> io::Result<Option<OwnedHandle>> {
     // Hinein kommt nur, wer zur Gruppe gehört und die Kennung des Platzes hat.
     const ENTER: &str = "0x2000f";
+    const TAKEN: i32 = 0xC000_0035_u32 as i32;
     let rules = Descriptor::parse(&format!(
         "D:P(A;;GA;;;{})(A;;{ENTER};;;{})(A;;{ENTER};;;{})",
         Sid::of_user()?.text()?,
         Sid::of_account(&names.group)?.text()?,
         Sid::of_place(own)?.text()?,
     ))?;
-    super::objects::create(
-        &format!(
-            r"\Sessions\BNOLINKS\{}\msys-2.0S5-{:016x}",
-            super::objects::session()?,
-            key(&own.join(LIBRARY))
-        ),
-        &rules,
-    )
+    let mut session = 0;
+    // SAFETY: `session` nimmt das Ergebnis auf.
+    check_bool(unsafe { ProcessIdToSessionId(std::process::id(), &mut session) })?;
+    let mut name = wide(format!(
+        r"\Sessions\BNOLINKS\{session}\msys-2.0S5-{:016x}",
+        key(&own.join(LIBRARY))
+    ));
+    let len = (name.len() - 1) * 2;
+    let text = UNICODE_STRING {
+        Length: len as u16,
+        MaximumLength: len as u16 + 2,
+        Buffer: name.as_mut_ptr(),
+    };
+    let about = ObjectAttributes {
+        length: size_of::<ObjectAttributes>() as u32,
+        root: std::ptr::null_mut(),
+        name: &text,
+        attributes: 0x40, // Groß- und Kleinschreibung egal
+        security: rules.0,
+        quality: std::ptr::null(),
+    };
+    let mut raw: HANDLE = std::ptr::null_mut();
+    // SAFETY: `about` und alles, worauf es zeigt, lebt bis nach dem Aufruf. Bei
+    // Erfolg gehört der Griff uns.
+    unsafe {
+        match NtCreateDirectoryObject(&mut raw, 0x000F_000F, &about) {
+            TAKEN => Ok(None),
+            status if status < 0 => {
+                let code = RtlNtStatusToDosError(status);
+                Err(io::Error::from_raw_os_error(code as i32))
+            }
+            _ => Ok(Some(OwnedHandle::from_raw_handle(raw))),
+        }
+    }
 }
 
 /// Wie Cygwin und damit Git Bash den Namen aus dem Pfad der Bibliothek berechnet
@@ -219,6 +249,25 @@ fn key(library: &Path) -> u64 {
                 .wrapping_add(hash << 16)
                 .wrapping_sub(hash)
         })
+}
+
+#[repr(C)]
+struct ObjectAttributes {
+    length: u32,
+    root: HANDLE,
+    name: *const UNICODE_STRING,
+    attributes: u32,
+    security: *const std::ffi::c_void,
+    quality: *const std::ffi::c_void,
+}
+
+#[link(name = "ntdll")]
+unsafe extern "system" {
+    fn NtCreateDirectoryObject(
+        handle: *mut HANDLE,
+        access: u32,
+        about: *const ObjectAttributes,
+    ) -> i32;
 }
 
 #[cfg(test)]

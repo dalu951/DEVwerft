@@ -469,7 +469,6 @@ impl Sandbox {
             ("GOBIN", "go-bin"),
             ("GRADLE_USER_HOME", "gradle"),
             ("NUGET_PACKAGES", "nuget"),
-            ("DOTNET_CLI_HOME", "dotnet"),
         ] {
             command.env(name, cache.join(dir));
         }
