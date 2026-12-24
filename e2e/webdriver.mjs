@@ -70,7 +70,7 @@ async function webkit(binary, env, port) {
 
 /** Windows: WebView2. Der Treiber muss zur installierten Fassung passen (scripts/edge-driver.ps1). */
 function webview2(binary, env, port) {
-  const driver = spawn(process.env.DEVWERFT_EDGE_DRIVER ?? "msedgedriver", [`--port=${port}`, "--log-level=INFO"], {
+  const driver = spawn(process.env.DEVWERFT_EDGE_DRIVER ?? "msedgedriver", [`--port=${port}`], {
     env,
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,

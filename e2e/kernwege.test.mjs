@@ -144,15 +144,15 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await measure("Mein Produkt, fertig");
   });
 
-  way("Prüfen", { projects: { Liste: LISTE } }, async (app, place, measure) => {
+  way("Prüfen", { projects: { Liste: { "liste.txt": "eins\n", "ablage.md": "# Ablage\n" } } }, async (app, place, measure) => {
     const dir = place.path("Liste");
     writeFileSync(join(dir, "liste.txt"), "eins\nzwei\n");
-    writeFileSync(join(dir, "README.md"), "# Falsch\n");
+    writeFileSync(join(dir, "ablage.md"), "# Falsch\n");
     await app.use("Prüfen");
     await app.sees("0 von 2");
     await measure("Prüfen");
 
-    // README.md steht zuerst: kommentieren, dann ablehnen.
+    // ablage.md steht zuerst, mit und ohne Beachtung der Großschreibung: kommentieren, dann ablehnen.
     await app.press("c");
     await app.until("das Feld für den Kommentar", async () => (await app.focus())?.tag === "textarea");
     await app.type("Bitte nicht");
@@ -160,7 +160,7 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.press(KEY.ctrl, KEY.enter);
     await app.sees("Bitte nicht");
     await app.press("r");
-    await app.until("die abgelehnte Änderung", () => place.read("Liste", "README.md") === "# Liste\n");
+    await app.until("die abgelehnte Änderung", () => place.read("Liste", "ablage.md") === "# Ablage\n");
     await app.sees("0 von 1");
     await app.press("a");
     await app.until("die angenommene Änderung", () => git(dir, "diff", "--cached", "--name-only") === "liste.txt");

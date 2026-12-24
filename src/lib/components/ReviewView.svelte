@@ -3,6 +3,7 @@
   import ProofPanel from "#lib/components/proof/ProofPanel.svelte";
   import { openInEditor } from "#lib/files.svelte";
   import { t } from "#lib/i18n/index.svelte";
+  import { takeFocus } from "#lib/focusTrap";
   import {
     changeLabel,
     countHunks,
@@ -309,9 +310,8 @@
                 {#if draft.excerpt}<code>{draft.excerpt.trim()}</code>{/if}
               </span>
               <Dictate bind:value={draft.text}>
-              <!-- svelte-ignore a11y_autofocus -->
               <textarea
-                autofocus
+                use:takeFocus
                 placeholder={t("hunks.commentPlaceholder")}
                 bind:value={draft.text}
                 onkeydown={(e) => {

@@ -134,13 +134,7 @@ export class App {
     const app = new App();
     app.program = program;
     await app.open(place);
-    if (!fresh) {
-      await app.page.run(`localStorage.setItem("devwerft.locale", "de");
-        localStorage.setItem("devwerft.onboarding", "done");
-        window.vorher = true;
-        location.reload();`);
-      await app.until("die Seitenleiste", () => app.page.run(`return !window.vorher && !!document.querySelector("nav .palette-btn")`));
-    }
+    if (!fresh) await app.settle();
     return app;
   }
 
@@ -149,10 +143,21 @@ export class App {
     await this.until("die Oberfläche", () => this.page.run(`return !!document.querySelector("nav")`));
   }
 
+  /** Deutsch und ohne Ersteinrichtung. */
+  async settle() {
+    await this.page.run(`localStorage.setItem("devwerft.locale", "de");
+      localStorage.setItem("devwerft.onboarding", "done");
+      window.vorher = true;
+      location.reload();`);
+    await this.until("die Seitenleiste", () => this.page.run(`return !window.vorher && !!document.querySelector("nav .palette-btn")`));
+  }
+
   /** Beendet die App hart und öffnet sie auf demselben Rechner neu. */
   async restart(place) {
     await this.close();
     await this.open(place);
+    // Beim harten Ende verliert WebView2, was es noch nicht auf die Platte geschrieben hat.
+    if (windows) await this.settle();
   }
 
   async until(what, check, limit = PATIENCE) {

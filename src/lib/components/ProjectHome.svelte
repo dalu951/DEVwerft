@@ -17,6 +17,7 @@
     type WatchProjectStatus,
   } from "#lib/securityWatch";
   import { t, said } from "#lib/i18n/index.svelte";
+  import { takeFocus } from "#lib/focusTrap";
   import {
     ciLabel,
     projectApi,
@@ -183,12 +184,11 @@
 <header class="head">
   <div class="title">
     {#if editing}
-      <!-- svelte-ignore a11y_autofocus -->
       <input
         class="ui-input rename"
         bind:value={newName}
         aria-label={t("home.nameLabel")}
-        autofocus
+        use:takeFocus
         onkeydown={(e) => { if (e.key === "Enter") saveName(); if (e.key === "Escape") editing = false; }}
         onblur={saveName}
       />
