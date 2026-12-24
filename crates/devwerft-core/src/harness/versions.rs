@@ -28,7 +28,7 @@ struct Span {
     to: String,
 }
 
-type Version = (u64, u64, u64);
+pub(super) type Version = (u64, u64, u64);
 
 static SPANS: LazyLock<Vec<Span>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("checked-versions.json"))
@@ -59,6 +59,12 @@ fn classify(spans: &[(Version, Version)], output: &str) -> Compat {
     } else {
         Compat::Unchecked
     }
+}
+
+/// Ob die Ausgabe von `--version` mindestens `wanted` nennt. Vorabversionen und
+/// Unlesbares zählen nicht.
+pub(super) fn at_least(output: &str, wanted: Version) -> bool {
+    parse(output).is_some_and(|version| version >= wanted)
 }
 
 /// Die erste Versionsnummer im Text. Vorabversionen (`1.2.3-beta`) zählen

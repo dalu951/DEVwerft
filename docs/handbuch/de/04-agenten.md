@@ -42,7 +42,9 @@ Claude Code lässt in „Selbstständig“ jeden Befehl bei Anthropic prüfen. M
 
 OpenCode ändert in „Nur lesen“ und „Vorsichtig“ nichts außerhalb deines Projekts, egal ob Version 1 oder 2. In „Vorsichtig“ lässt es außerdem seine eigenen Einstellungen im Projekt in Ruhe. Plugins und MCP-Server sind davon ausgenommen: Sie halten sich nicht an die Freiheit.
 
-Mit „Rückfragen an mich“ fragt Claude Code nach, statt still abzulehnen, wenn etwas über die Freiheit hinausgeht. Du antwortest in der Sitzung oder auf dem [Handy](09-handy.md). Die anderen Agenten können das noch nicht. Kimi Code arbeitet immer selbstständig und steht deshalb nur hier zur Wahl.
+Mit „Rückfragen an mich“ fragen Claude Code, Kimi Code und OpenCode nach, statt still abzulehnen, wenn etwas über die Freiheit hinausgeht. Du antwortest in der Sitzung oder auf dem [Handy](09-handy.md). OpenCode 1 bittet nur um Freigaben und stellt keine eigenen Fragen, dafür brauchst du Version 2. Es arbeitet mit Rückfragen auch ohne Helfer-Agenten. Codex, Gemini CLI und Qwen Code können noch nicht nachfragen.
+
+Kimi Code braucht für „Nur lesen“ mindestens Version 2.11. Damit steht es auch bei „Feature bauen“ und „Mein Produkt“ zur Wahl. Erlaubst du ihm mitten im Gespräch mehr, beginnt es eine neue Unterhaltung und bekommt das Gesagte mit. Dateien liest es dann noch einmal.
 
 ### Nachsteuern, während der Agent arbeitet
 

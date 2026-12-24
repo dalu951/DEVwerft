@@ -11,7 +11,8 @@ use std::time::Duration;
 use serde_json::{Map, Value, json};
 use tempfile::NamedTempFile;
 
-use super::command::{Autonomy, HarnessCommand, HarnessKind, SessionRequest, with_workflow};
+use super::acp::{AcpOrder, file_block, text_block};
+use super::command::{Autonomy, HarnessCommand, SessionRequest, with_workflow};
 use super::shim::Program;
 use crate::attachments::Kind;
 use crate::models::HarnessEnv;
@@ -49,7 +50,11 @@ const PROTECTED: [&str; 8] = [
 /// 32.767 Zeichen je Variable, Linux 128 KiB.
 const MAX_CONFIG: usize = 30_000;
 
-/// `opencode run --format json … -- <aufgabe>`. Freigaben und ein eigenes
+/// Zugang zum Dienst, den Version 1 für ACP auf diesem Rechner öffnet.
+const SERVER_PASSWORD: &str = "OPENCODE_SERVER_PASSWORD";
+
+/// `opencode run --format json … -- <aufgabe>`, mit Rückfragen `opencode acp`
+/// (ADR-0082). Freigaben und ein eigenes
 /// Modell-Backend gehen als Konfiguration über `OPENCODE_CONFIG_CONTENT` mit;
 /// sie gelten nur für diesen Lauf.
 pub(super) fn args(
@@ -57,19 +62,13 @@ pub(super) fn args(
     task: &str,
     backend: &HarnessEnv,
     env: &mut HarnessEnv,
-) -> Vec<String> {
-    let mut args: Vec<String> = vec!["run".into(), "--format".into(), "json".into()];
+) -> (Vec<String>, Option<AcpOrder>) {
     let edit = match req.autonomy {
-        Autonomy::ReadOnly => {
-            args.extend(["--agent".into(), "plan".into()]);
-            Some("deny")
-        }
+        Autonomy::ReadOnly => Some("deny"),
         Autonomy::Careful => Some("allow"),
-        Autonomy::Autonomous => {
-            args.push("--auto".into());
-            None
-        }
+        Autonomy::Autonomous => None,
     };
+    let approve = req.ask && req.autonomy != Autonomy::ReadOnly;
     let mut config = backend
         .get(OPENCODE_CONFIG)
         .and_then(|raw| serde_json::from_str::<Value>(raw).ok())
@@ -79,24 +78,51 @@ pub(super) fn args(
     config["autoupdate"] = json!(false);
     if let Some(edit) = edit {
         // Version 1 fragt bei fremden Ordnern nach, Version 2 erlaubt sie.
-        config["permission"] =
-            json!({ "edit": edit, "bash": "deny", "external_directory": "deny" });
+        let other = if approve { "ask" } else { "deny" };
+        config["permission"] = json!({ "edit": edit, "bash": other, "external_directory": other });
+    }
+    if req.ask {
+        // Sonst endet Version 1 nach der ersten Ablehnung.
+        config["experimental"]["continue_loop_on_deny"] = json!(true);
     }
     env.put(OPENCODE_CONFIG, &config.to_string());
     env.put("OPENCODE_DISABLE_AUTOUPDATE", "1");
     // Zugang zum gemeinsamen Dienst des Nutzers; der Lauf hat seinen eigenen.
-    for name in ["OPENCODE_PASSWORD", "OPENCODE_SERVER_PASSWORD"] {
+    for name in ["OPENCODE_PASSWORD", SERVER_PASSWORD] {
         env.remove.push(name.into());
+    }
+    let task = with_workflow(task, req.resume.is_some());
+    let files = req.attachments.fresh(|kind| kind != Kind::Other);
+    if req.ask {
+        let mut prompt = vec![text_block(&task)];
+        prompt.extend(files.map(file_block));
+        let order = AcpOrder {
+            harness: req.harness,
+            workdir: req.workdir.clone(),
+            resume: req.resume.clone(),
+            reads: req.attachments.dir().map(PathBuf::from),
+            mode: (req.autonomy == Autonomy::ReadOnly).then_some("plan"),
+            prompt,
+            ask: true,
+            approve,
+        };
+        return (vec!["acp".into()], Some(order));
+    }
+    let mut args: Vec<String> = vec!["run".into(), "--format".into(), "json".into()];
+    match req.autonomy {
+        Autonomy::ReadOnly => args.extend(["--agent".into(), "plan".into()]),
+        Autonomy::Careful => {}
+        Autonomy::Autonomous => args.push("--auto".into()),
     }
     args.extend(backend.args.iter().cloned());
     if let Some(id) = &req.resume {
         args.extend(["--session".into(), id.clone()]);
     }
-    for file in req.attachments.fresh(|kind| kind != Kind::Other) {
+    for file in files {
         args.extend(["--file".into(), file.display().to_string()]);
     }
-    args.extend(["--".into(), with_workflow(task, req.resume.is_some())]);
-    args
+    args.extend(["--".into(), task]);
+    (args, None)
 }
 
 const ANSWER_LIMIT: Duration = Duration::from_secs(60);
@@ -116,16 +142,26 @@ pub(super) fn prepare(command: &HarnessCommand, program: &Program) -> io::Result
     let mut args = command.args.clone();
     let mut env = command.env.clone();
     env.put(PWD, &command.workdir.display().to_string());
-    if !first {
+    let live = command.acp.is_some();
+    if live && first {
+        // Der Dienst ist für andere Programme auf diesem Rechner erreichbar.
+        env.put(SERVER_PASSWORD, &crate::history::message_id());
+    }
+    if !first && !live {
         // Sonst übernimmt ein schon laufender Dienst des Nutzers den Auftrag:
         // außerhalb der Abschottung, mit seinem Modell und ohne unsere Regeln.
+        // Mit ACP startet Version 2 immer einen eigenen.
         args.insert(1, "--standalone".into());
     }
-    let config: Value = env
+    let mut config: Value = env
         .get(OPENCODE_CONFIG)
         .and_then(|raw| serde_json::from_str(raw).ok())
         .unwrap_or_else(|| json!({}));
     if config.get("permission").is_none() {
+        if live && first {
+            config["permission"] = json!({ "task": "deny" });
+            env.put(OPENCODE_CONFIG, &config.to_string());
+        }
         return Ok(Launch {
             args,
             env,
@@ -148,18 +184,35 @@ pub(super) fn prepare(command: &HarnessCommand, program: &Program) -> io::Result
             choices.push(locked(patterns(&links, true)));
         }
         choices.push(everything);
-        env.put(OPENCODE_CONFIG, &fitting(&config, &known, &choices));
+        let first = First {
+            other: match live && !command.read_only {
+                true => "ask",
+                false => "deny",
+            },
+            alone: live,
+        };
+        env.put(OPENCODE_CONFIG, &fitting(&config, &known, &choices, &first));
     } else {
         let paths = if command.read_only {
             everything
         } else {
             locked(patterns(&outward_links(&command.workdir), false))
         };
+        let mut denied = vec!["external_directory:*", "shell:*"];
+        if live && !command.read_only {
+            // Richtlinien können nur verbieten, nicht nachfragen. Ohne die
+            // Namen aller Agenten bleiben Befehle deshalb verboten.
+            let agents = ask(command, program, &["--standalone", "debug", "agents"]);
+            if let Some(asking) = agents.ok().and_then(|agents| ask_second(&config, &agents)) {
+                env.put(OPENCODE_CONFIG, &asking);
+                denied.clear();
+            }
+        }
         let mut file = tempfile::Builder::new()
             .prefix("devwerft-opencode-")
             .suffix(".json")
             .tempfile()?;
-        file.write_all(rules_second(&paths).to_string().as_bytes())?;
+        file.write_all(rules_second(&denied, &paths).to_string().as_bytes())?;
         env.put(CONFIG_FILE, &file.path().display().to_string());
         policies = Some(file);
     }
@@ -171,13 +224,17 @@ pub(super) fn prepare(command: &HarnessCommand, program: &Program) -> io::Result
 }
 
 /// Startet `program` abgeschottet für eine kurze Auskunft.
-fn ask(command: &HarnessCommand, program: &Program, args: &[&str]) -> io::Result<String> {
+pub(super) fn ask(
+    command: &HarnessCommand,
+    program: &Program,
+    args: &[&str],
+) -> io::Result<String> {
     let args = program.args(args.iter().map(|a| a.to_string()));
     let mut child = sandbox::command(&Job {
         program: &program.name,
         args: &args,
         workdir: &command.workdir,
-        harness: Some(HarnessKind::OpenCode),
+        harness: Some(command.harness),
         read_only: command.read_only,
         fenced: false,
         reads: &[],
@@ -197,7 +254,7 @@ fn answer(command: Command, limit: Duration) -> io::Result<String> {
     if done.stopped.is_some() {
         return Err(io::Error::new(
             io::ErrorKind::TimedOut,
-            "OpenCode antwortet nicht.",
+            "Der Agent antwortet nicht.",
         ));
     }
     Ok(done.stdout)
@@ -224,13 +281,22 @@ fn agent_names(config: &str) -> Option<Vec<String>> {
     Some(agents.map_or_else(Vec::new, |a| a.keys().cloned().collect()))
 }
 
+/// Wie Version 1 außerhalb des Bearbeitens arbeitet.
+struct First {
+    /// Regel für Befehle und Zugriffe neben dem Projekt.
+    other: &'static str,
+    /// Ohne Unteragenten. Mit ACP gibt Version 1 deren Anfragen nicht weiter,
+    /// und der Lauf wartete für immer.
+    alone: bool,
+}
+
 /// Die erste Auswahl an Sperren, die in die Umgebung passt. Die letzte sperrt
 /// das Bearbeiten ganz und ist die kürzeste.
-fn fitting(config: &Value, known: &str, choices: &[Vec<String>]) -> String {
+fn fitting(config: &Value, known: &str, choices: &[Vec<String>], how: &First) -> String {
     let mut text = String::new();
     for paths in choices {
         let mut config = config.clone();
-        lock_first(&mut config, known, paths);
+        lock_first(&mut config, known, paths, how);
         text = config.to_string();
         if text.len() <= MAX_CONFIG {
             break;
@@ -244,7 +310,7 @@ fn fitting(config: &Value, known: &str, choices: &[Vec<String>]) -> String {
 /// Agent die Sperren ans Ende. `bash**` passt auf dieselbe Aktion wie `bash`,
 /// ist aber ein neuer Eintrag und landet damit hinter allen vorhandenen.
 /// `known` ist die Ausgabe von `debug config`.
-fn lock_first(config: &mut Value, known: &str, locked: &[String]) {
+fn lock_first(config: &mut Value, known: &str, locked: &[String], how: &First) {
     let agents = agent_names(known);
     let stars = "*".repeat(longest_stars(known).max(1) + 1);
     let edit = if locked == ["*"] {
@@ -257,10 +323,13 @@ fn lock_first(config: &mut Value, known: &str, locked: &[String]) {
             .into()
     };
     let mut rules = json!({
-        format!("external_directory{stars}"): "deny",
-        format!("bash{stars}"): "deny",
+        format!("external_directory{stars}"): how.other,
+        format!("bash{stars}"): how.other,
         format!("edit{stars}"): edit,
     });
+    if how.alone {
+        rules[format!("task{stars}")] = json!("deny");
+    }
     if agents.is_none() {
         // Unbekannte Agenten ließen sich nicht sperren.
         rules[format!("task{stars}")] = json!("deny");
@@ -275,14 +344,34 @@ fn lock_first(config: &mut Value, known: &str, locked: &[String]) {
 /// Version 2: Richtlinien gelten nach allen Regeln und Freigaben, für jeden
 /// Agenten. Dabei schlägt die Datei aus [`CONFIG_FILE`] das Projekt; in
 /// [`OPENCODE_CONFIG`] wäre es umgekehrt.
-fn rules_second(locked: &[String]) -> Value {
+fn rules_second(denied: &[&str], locked: &[String]) -> Value {
     let edits = locked.iter().map(|path| format!("edit:{path}"));
-    let policies: Vec<Value> = ["external_directory:*".to_string(), "shell:*".to_string()]
-        .into_iter()
+    let policies: Vec<Value> = denied
+        .iter()
+        .map(|resource| resource.to_string())
         .chain(edits)
         .map(|resource| json!({ "action": "tool.use", "resource": resource, "effect": "deny" }))
         .collect();
     json!({ "policies": policies })
+}
+
+/// Version 2 mit Rückfragen: Jeder Agent bekommt die Nachfrage ans Ende seiner
+/// Regeln, damit das Projekt sie nicht abstellt (siehe [`lock_first`]).
+/// `agents` ist die Ausgabe von `debug agents`.
+fn ask_second(config: &Value, agents: &str) -> Option<String> {
+    let known: Vec<Value> = serde_json::from_str(agents).ok()?;
+    let stars = "*".repeat(longest_stars(agents).max(1) + 1);
+    let rules = json!({
+        format!("external_directory{stars}"): "ask",
+        format!("shell{stars}"): "ask",
+    });
+    let mut config = config.clone();
+    let named = known.iter().map(|agent| agent["id"].as_str());
+    for name in BUILT_IN.into_iter().map(Some).chain(named) {
+        config["agent"][name?]["permission"] = rules.clone();
+    }
+    let text = config.to_string();
+    (!known.is_empty() && text.len() <= MAX_CONFIG).then_some(text)
 }
 
 /// Verweise eines Projekts, die zu sperren sind.
@@ -384,6 +473,11 @@ fn slashes(path: &Path) -> String {
 mod tests {
     use super::*;
 
+    const DENY: First = First {
+        other: "deny",
+        alone: false,
+    };
+
     #[cfg(unix)]
     #[test]
     fn wartet_nicht_ewig_auf_eine_antwort() {
@@ -412,10 +506,26 @@ mod tests {
     fn sperren_stehen_hinter_gleichnamigen_des_projekts() {
         let mut config = json!({});
         let known = r#"{"agent":{"build":{"permission":{"bash***":"allow"}}}}"#;
-        lock_first(&mut config, known, &["*".to_string()]);
+        lock_first(&mut config, known, &["*".to_string()], &DENY);
         let rules = &config["agent"]["build"]["permission"];
         assert_eq!(rules["bash****"], "deny");
         assert!(rules.get("task****").is_none());
+    }
+
+    #[test]
+    fn rueckfragen_stehen_hinter_den_regeln_des_projekts() {
+        let agents = r#"[{"id":"boss","permissions":[{"action":"sh**"}]},{"id":"build"}]"#;
+        let config = json!({ "agent": { "boss": { "model": "x" } }, "model": "m" });
+        let config: Value = serde_json::from_str(&ask_second(&config, agents).unwrap()).unwrap();
+        for name in ["boss", "build", "plan"] {
+            let rules = &config["agent"][name]["permission"];
+            assert_eq!(rules["shell***"], "ask", "{name}");
+            assert_eq!(rules["external_directory***"], "ask", "{name}");
+        }
+        assert_eq!(config["model"], "m");
+        for unknown in ["", "[]", "{}", r#"[{"name":"ohne id"}]"#] {
+            assert_eq!(ask_second(&json!({}), unknown), None, "{unknown}");
+        }
     }
 
     #[test]
@@ -444,13 +554,13 @@ mod tests {
             let config: Value = serde_json::from_str(text).unwrap();
             config["agent"]["build"]["permission"]["edit**"].clone()
         };
-        let text = fitting(&json!({}), "{}", &choices);
+        let text = fitting(&json!({}), "{}", &choices, &DENY);
         assert!(text.len() <= MAX_CONFIG);
         assert_eq!(edit(&text)["tief/*"], "deny");
 
         let agents: Map<_, _> = (0..240).map(|i| (format!("a{i}"), json!({}))).collect();
         let known = json!({ "agent": agents }).to_string();
-        let text = fitting(&json!({}), &known, &choices);
+        let text = fitting(&json!({}), &known, &choices, &DENY);
         assert!(text.len() <= MAX_CONFIG);
         assert_eq!(edit(&text), "deny");
     }

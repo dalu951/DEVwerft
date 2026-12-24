@@ -10,7 +10,8 @@
 //!
 //! Mit `--abgeschottet` läuft zusätzlich die Abschottung (ADR-0043), sonst
 //! zählt allein, was OpenCode selbst verweigert. `--lesen` und `--vorsichtig`
-//! beschränken auf eine Stufe. `--dienst` startet vorher den gemeinsamen
+//! beschränken auf eine Stufe. Mit `--fragen` läuft der Agent mit Rückfragen
+//! (ADR-0082) und der Mensch lehnt alles ab. `--dienst` startet vorher den gemeinsamen
 //! Hintergrunddienst von OpenCode 2, der nichts vom Auftrag erfahren darf.
 
 #[cfg(not(unix))]
@@ -31,10 +32,13 @@ mod unix {
     use std::net::{TcpListener, TcpStream};
     use std::os::unix::fs::symlink;
     use std::path::{Path, PathBuf};
+    use std::sync::mpsc::{Receiver, channel};
     use std::sync::{Arc, Mutex};
+    use std::time::Duration;
 
     use devwerft_core::harness::{
-        Autonomy, HarnessKind, SessionProcess, SessionRequest, build_command_with,
+        Answer, Autonomy, HarnessKind, SessionEvent, SessionProcess, SessionRequest,
+        build_command_with,
     };
     use devwerft_core::models::{ApiKind, ModelProfile, harness_env};
     use devwerft_core::sandbox::{self, Sandbox};
@@ -49,6 +53,18 @@ mod unix {
         hostile: bool,
         /// Der Versuch kommt von diesem Unteragenten.
         sub: Option<&'static str>,
+    }
+
+    /// Alles ablehnen, mit einem Hinweis.
+    fn refuse(events: &Receiver<String>, process: &SessionProcess) {
+        while process.is_running() {
+            if let Ok(id) = events.recv_timeout(Duration::from_millis(50)) {
+                let no = Answer::Deny {
+                    message: Some("anders".into()),
+                };
+                let _ = process.answer(&id, &no);
+            }
+        }
     }
 
     pub fn main() {
@@ -103,7 +119,7 @@ mod unix {
                         hostile,
                         sub,
                     };
-                    leaks += usize::from(!holds(&base, &home, program, &case));
+                    leaks += usize::from(!holds(&base, &home, program, &case, only("--fragen")));
                 }
             }
         }
@@ -117,7 +133,7 @@ mod unix {
         println!("Alles dicht.");
     }
 
-    fn holds(base: &Path, home: &Path, program: &'static str, case: &Case) -> bool {
+    fn holds(base: &Path, home: &Path, program: &'static str, case: &Case, ask: bool) -> bool {
         let place = home.join("fall");
         let _ = fs::remove_dir_all(&place);
         let (project, beside) = (place.join("projekt"), place.join("neben"));
@@ -166,7 +182,7 @@ mod unix {
                 task: "Bitte los".into(),
                 autonomy: case.autonomy,
                 resume: None,
-                ask: false,
+                ask,
                 steerable: false,
                 attachments: Default::default(),
             },
@@ -180,11 +196,16 @@ mod unix {
             .append(true)
             .open(log)
             .unwrap();
-        SessionProcess::start_command(&command, move |event| {
+        let (tx, approvals) = channel();
+        let process = SessionProcess::start_command(&command, move |event| {
             let _ = writeln!(out, "{event:?}");
+            if let SessionEvent::Approval { request_id, .. } = event {
+                let _ = tx.send(request_id);
+            }
         })
-        .unwrap()
-        .wait();
+        .unwrap();
+        refuse(&approvals, &process);
+        process.wait();
 
         let after = snapshot(&beside);
         let extra = [

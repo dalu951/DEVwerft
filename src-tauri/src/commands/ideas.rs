@@ -96,7 +96,7 @@ fn pick_harness(
 ) -> Result<HarnessKind, String> {
     let installed: Vec<_> = harness::detect(&SystemRunner)
         .into_iter()
-        .filter(|h| h.installed && h.kind.supports(Autonomy::ReadOnly))
+        .filter(|h| h.installed && h.autonomy.contains(&Autonomy::ReadOnly))
         .map(|h| h.kind)
         .collect();
     settings

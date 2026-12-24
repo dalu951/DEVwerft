@@ -7,12 +7,13 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::command::HarnessKind;
+use super::acp::{Acp, AcpOrder};
+use super::answer::{Answer, AnswerError, control_response};
 use super::limit;
 
 const MAX_DETAIL: usize = 120;
 /// Bei Freigaben zeigt Devwerft mehr vom Befehl, damit man weiß, was man erlaubt.
-const MAX_APPROVAL_DETAIL: usize = 600;
+pub(super) const MAX_APPROVAL_DETAIL: usize = 600;
 const MAX_PLAN: usize = 4000;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -153,6 +154,8 @@ pub struct StreamParser {
     limited_until: Option<i64>,
     /// Neue Anfragen seit dem letzten [`StreamParser::take_requests`].
     requests: Vec<OpenRequest>,
+    /// Spricht der Agent ACP, gilt das statt `format` (ADR-0082).
+    acp: Option<Acp>,
 }
 
 impl StreamParser {
@@ -160,6 +163,39 @@ impl StreamParser {
         Self {
             format,
             ..Self::default()
+        }
+    }
+
+    /// Für Agenten, die über das Agent Client Protocol nachfragen (ADR-0082).
+    pub fn acp(order: AcpOrder) -> Self {
+        Self {
+            acp: Some(Acp::new(order)),
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn speaks_acp(&self) -> bool {
+        self.acp.is_some()
+    }
+
+    /// Zeilen, die seit dem letzten Aufruf für den Agenten entstanden sind.
+    pub fn take_replies(&mut self) -> Vec<String> {
+        self.acp.as_mut().map(Acp::take_replies).unwrap_or_default()
+    }
+
+    /// Formt die Antwort auf eine Anfrage: die Zeilen für den Agenten und eine
+    /// kurze Zusammenfassung.
+    pub fn answer(
+        &mut self,
+        open: &OpenRequest,
+        answer: &Answer,
+    ) -> Result<(Vec<String>, String), AnswerError> {
+        match &mut self.acp {
+            Some(acp) => {
+                let summary = acp.answer(open, answer)?;
+                Ok((acp.take_replies(), summary))
+            }
+            None => control_response(open, answer).map(|(line, summary)| (vec![line], summary)),
         }
     }
 
@@ -173,6 +209,11 @@ impl StreamParser {
                 message: shorten(line, 300),
             }];
         };
+        if let Some(acp) = &mut self.acp {
+            let mut events = acp.line(&value);
+            self.name_limit(&mut events);
+            return events;
+        }
         let mut events = match self.format {
             StreamFormat::Claude => self.claude_line(&value),
             StreamFormat::Codex => self.codex_line(&value),
@@ -198,13 +239,22 @@ impl StreamParser {
         exit_code: Option<i32>,
         stderr: &str,
     ) -> Vec<SessionEvent> {
-        let mut events = self.flush_pending();
+        let mut events = match &mut self.acp {
+            Some(acp) => {
+                self.session_id = acp.session().map(str::to_string);
+                self.cost_usd = acp.cost_usd().unwrap_or_default();
+                self.tokens = acp.tokens();
+                acp.flush()
+            }
+            None => self.flush_pending(),
+        };
         for event in &events {
             if let SessionEvent::Text { text } = event {
                 self.last_text = Some(text.clone());
             }
         }
-        let success = exit_ok && self.error.is_none();
+        // Mit ACP endet ein Lauf nie vor seinem Ergebnis.
+        let success = exit_ok && self.error.is_none() && self.acp.is_none();
         let summary = if success {
             self.last_text.clone().unwrap_or_default()
         } else if let Some(error) = &self.error {
@@ -250,7 +300,10 @@ impl StreamParser {
     /// Anfragen, die seit dem letzten Aufruf dazugekommen sind, mit ihrer
     /// vollständigen Eingabe (siehe [`OpenRequest`]).
     pub fn take_requests(&mut self) -> Vec<OpenRequest> {
-        std::mem::take(&mut self.requests)
+        match &mut self.acp {
+            Some(acp) => acp.take_requests(),
+            None => std::mem::take(&mut self.requests),
+        }
     }
 
     // ---------- Claude Code / Qwen Code ----------
@@ -798,7 +851,7 @@ pub(crate) fn tool_detail(input: &Value) -> String {
     detail_from(input, MAX_DETAIL)
 }
 
-fn detail_from(input: &Value, max: usize) -> String {
+pub(super) fn detail_from(input: &Value, max: usize) -> String {
     const KEYS: [&str; 11] = [
         "command",
         "file_path",
@@ -874,23 +927,22 @@ fn result_event(value: &Value) -> SessionEvent {
 
 impl SessionEvent {
     /// Ersetzt gemeldete Kosten durch die dieses Laufs, siehe [`own_cost`].
-    pub fn with_own_cost(mut self, harness: HarnessKind, earlier: Option<f64>) -> Self {
+    pub fn with_own_cost(mut self, sums: bool, earlier: Option<f64>) -> Self {
         if let SessionEvent::Finished { cost_usd, .. } = &mut self {
-            *cost_usd = own_cost(harness, earlier, *cost_usd);
+            *cost_usd = own_cost(sums, earlier, *cost_usd);
         }
         self
     }
 }
 
-/// Was ein Lauf selbst gekostet hat. Claude Code meldet beim Fortsetzen seit
-/// 2.1.277 die Summe der ganzen Unterhaltung, `earlier` ist deren Stand davor.
-/// Meldet es weniger als bisher, zählte es nur diesen Lauf (ältere Versionen).
-pub fn own_cost(harness: HarnessKind, earlier: Option<f64>, reported: Option<f64>) -> Option<f64> {
+/// Was ein Lauf selbst gekostet hat. Mit `sums` meldet der Agent die Summe der
+/// ganzen Unterhaltung ([`HarnessKind::sums_cost`]), `earlier` ist deren Stand
+/// davor. Meldet er weniger als bisher, zählte er nur diesen Lauf (ältere
+/// Versionen).
+pub fn own_cost(sums: bool, earlier: Option<f64>, reported: Option<f64>) -> Option<f64> {
     let reported = reported?;
     match earlier {
-        Some(earlier) if harness == HarnessKind::Claude && reported >= earlier => {
-            Some(reported - earlier)
-        }
+        Some(earlier) if sums && reported >= earlier => Some(reported - earlier),
         _ => Some(reported),
     }
 }

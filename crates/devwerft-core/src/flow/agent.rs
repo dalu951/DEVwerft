@@ -90,7 +90,7 @@ impl Spent {
         reported: Option<f64>,
         tokens: Option<Tokens>,
     ) -> Option<f64> {
-        let own = own_cost(harness, self.cost_usd, reported);
+        let own = own_cost(harness.sums_cost(false), self.cost_usd, reported);
         if let Some(cost) = own {
             *self.cost_usd.get_or_insert(0.0) += cost;
         }

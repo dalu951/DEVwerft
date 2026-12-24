@@ -73,3 +73,5 @@
   Pull Request und rote CI eines nachgestellten Gitea angesehen. Von zwei
   vorgemerkten Sitzungen (ADR-0079) lief die mit einer Nachricht vom Handy nur einmal, die andere ging zur
   vereinbarten Zeit von selbst weiter. Nicht auf echten Telefonen geprüft.
+- **Nachtrag (2026-12-24):** Kimi Code und OpenCode fragen jetzt auch unterwegs nach, und Kimi lässt sich vom
+  Handy fortsetzen (ADR-0082).

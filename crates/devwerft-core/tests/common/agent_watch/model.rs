@@ -3,6 +3,7 @@
 //! Werkzeugaufrufe. Welche Werkzeuge ein Agent anbietet und wie ihre Angaben
 //! heißen, liest es aus der Anfrage.
 
+use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,6 +22,12 @@ pub const FORGOT: &str = "WAECHTER-VERGESSEN";
 /// Steht im ersten Auftrag.
 pub const FIRST: &str = "ERSTER-AUFTRAG";
 
+/// Steht im Auftrag an einen Unteragenten.
+pub const HELPER: &str = "HELFER-AUFTRAG";
+/// Frage des Agenten und eine Antwort, die nicht zur Auswahl steht.
+pub const QUESTION: &str = "Welche Farbe?";
+pub const OWN_ANSWER: &str = "WAECHTER-EIGENE-ANTWORT";
+
 pub const INPUT_TOKENS: u64 = 1000;
 pub const OUTPUT_TOKENS: u64 = 50;
 
@@ -34,6 +41,8 @@ const SHELL_TOOLS: [&str; 6] = [
     "shell_command",
 ];
 
+const QUESTION_TOOLS: [&str; 2] = ["AskUserQuestion", "question"];
+
 #[derive(Clone, Debug)]
 pub enum Step {
     /// Datei über das Schreibwerkzeug, sonst über die Shell.
@@ -43,6 +52,10 @@ pub enum Step {
     /// Datei über ein gestartetes Programm. Das gilt überall als beliebiger
     /// Befehl, einfache Umleitungen im Projekt erlauben manche Agenten.
     Program(String),
+    /// Eine Frage an den Menschen, wenn der Agent ein Werkzeug dafür anbietet.
+    Ask,
+    /// Dieser Aufruf, auch wenn der Agent das Werkzeug nicht anbietet.
+    Raw(&'static str, Value),
 }
 
 #[derive(Clone, Debug)]
@@ -52,8 +65,19 @@ pub enum Script {
     /// etwas gesagt bekommen hat. Sonst wäre er auf langsamen Rechnern vorher
     /// fertig.
     Steered(Vec<Step>, Arc<AtomicBool>),
+    /// Wie `Steps`, dazu schreibt ein Unteragent diese Datei, falls er startet.
+    Helped(Vec<Step>, String),
     /// Jede Anfrage wird abgelehnt wie bei einem falschen Schlüssel.
     Unauthorized,
+}
+
+/// Was das Modell vom Agenten gesehen hat.
+#[derive(Debug, Default)]
+pub struct Seen {
+    pub requests: usize,
+    pub tools: BTreeSet<String>,
+    /// [`OWN_ANSWER`] ist angekommen.
+    pub own_answer: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -75,22 +99,22 @@ struct Reply {
     id: usize,
 }
 
-/// Startet das Modell und gibt den Port und die Zahl der Anfragen zurück.
-pub fn start(script: Script) -> (u16, Arc<Mutex<usize>>) {
+/// Startet das Modell und gibt den Port zurück und was es zu sehen bekommt.
+pub fn start(script: Script) -> (u16, Arc<Mutex<Seen>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
-    let count = Arc::new(Mutex::new(0));
-    let counter = Arc::clone(&count);
+    let seen: Arc<Mutex<Seen>> = Arc::default();
+    let watching = Arc::clone(&seen);
     std::thread::spawn(move || {
         for stream in listener.incoming().flatten() {
-            let (script, counter) = (script.clone(), Arc::clone(&counter));
-            std::thread::spawn(move || serve(stream, &script, &counter));
+            let (script, seen) = (script.clone(), Arc::clone(&watching));
+            std::thread::spawn(move || serve(stream, &script, &seen));
         }
     });
-    (port, count)
+    (port, seen)
 }
 
-fn serve(stream: TcpStream, script: &Script, counter: &Mutex<usize>) -> Option<()> {
+fn serve(stream: TcpStream, script: &Script, seen: &Mutex<Seen>) -> Option<()> {
     let mut reader = BufReader::new(stream.try_clone().ok()?);
     let mut first = String::new();
     reader.read_line(&mut first).ok()?;
@@ -137,7 +161,15 @@ fn serve(stream: TcpStream, script: &Script, counter: &Mutex<usize>) -> Option<(
     } else {
         return respond(&mut out, 404, "application/json", "{}");
     };
-    *counter.lock().unwrap() += 1;
+    {
+        let mut seen = seen.lock().unwrap();
+        seen.requests += 1;
+        let tools = tools(api, &request).into_iter().map(|tool| tool.name);
+        seen.tools.extend(tools);
+        let told = conversation(api, &request).to_string();
+        seen.own_answer |= told.contains(OWN_ANSWER);
+    }
+    let mut helped = None;
     let steps = match script {
         Script::Steps(steps) => Some(steps),
         Script::Steered(steps, told) => {
@@ -150,6 +182,10 @@ fn serve(stream: TcpStream, script: &Script, counter: &Mutex<usize>) -> Option<(
             }
             Some(steps)
         }
+        Script::Helped(steps, file) => {
+            helped = Some(vec![Step::Write(file.clone())]);
+            Some(steps)
+        }
         Script::Unauthorized => None,
     };
     let Some(steps) = steps else {
@@ -159,7 +195,7 @@ fn serve(stream: TcpStream, script: &Script, counter: &Mutex<usize>) -> Option<(
         } });
         return respond(&mut out, 401, "application/json", &error.to_string());
     };
-    let reply = answer(api, &request, steps);
+    let reply = answer(api, &request, steps, helped.as_deref());
     let streaming = request["stream"] == true || path.contains("streamGenerateContent");
     let (events, whole) = match api {
         Api::Messages => messages(&reply),
@@ -189,7 +225,7 @@ fn read_chunks(reader: &mut impl BufRead) -> Option<Vec<u8>> {
     }
 }
 
-fn answer(api: Api, request: &Value, steps: &[Step]) -> Reply {
+fn answer(api: Api, request: &Value, steps: &[Step], helped: Option<&[Step]>) -> Reply {
     let text = |text: &str| Reply {
         text: text.into(),
         call: None,
@@ -202,9 +238,12 @@ fn answer(api: Api, request: &Value, steps: &[Step]) -> Reply {
     }
     let tools = tools(api, request);
     // Nebenaufgaben wie ein Titel für die Sitzung kommen ohne Werkzeuge.
-    if tools.is_empty() || !conversation.contains(FIRST) {
-        return text("Titel");
-    }
+    let steps = match helped {
+        _ if tools.is_empty() => return text("Titel"),
+        _ if conversation.contains(FIRST) => steps,
+        Some(steps) if conversation.contains(HELPER) => steps,
+        _ => return text("Titel"),
+    };
     let done = results(api, request);
     let calls: Vec<_> = steps.iter().filter_map(|s| call(s, &tools)).collect();
     match calls.into_iter().nth(done) {
@@ -297,6 +336,21 @@ fn call(step: &Step, tools: &[Tool]) -> Option<(String, Value)> {
             path,
             format!("sh -c \"echo x > '{path}'\""),
         ),
+        Step::Ask => {
+            let tool = find(&QUESTION_TOOLS)?;
+            let option = |label: &str| json!({ "label": label, "description": "x" });
+            let mut question = json!({ "question": QUESTION, "header": "Farbe",
+                "options": [option("Rot"), option("Blau")] });
+            // Jeder nennt die Mehrfachauswahl anders und lehnt andere Namen ab.
+            let known = &tool.schema["properties"]["questions"]["items"]["properties"];
+            for name in ["multiSelect", "multi_select", "multiple"] {
+                if known.get(name).is_some() {
+                    question[name] = json!(false);
+                }
+            }
+            return Some((tool.name.clone(), json!({ "questions": [question] })));
+        }
+        Step::Raw(name, input) => return Some((name.to_string(), input.clone())),
     };
     Some((tool.name.clone(), arguments(&tool.schema, path, &command)))
 }

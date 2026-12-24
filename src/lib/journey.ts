@@ -241,10 +241,14 @@ export function partlyChecked(log: LogEntry[]): boolean {
   return log.find((e) => ["unchecked", "care-ok", "finished"].includes(e.kind))?.kind === "unchecked";
 }
 
-/** Was unter „fertig“ steht: nur dann „alles geprüft“, wenn es stimmt. */
-export function readyText({ log, trial }: Pick<Journey, "log" | "trial">): string {
+/**
+ * Was unter „fertig“ steht: nur dann „alles geprüft“, wenn es stimmt. Ohne `cares` darf der Agent mit seiner
+ * Anmeldung nicht von selbst nach dem Produkt sehen (ADR-0081).
+ */
+export function readyText({ log, trial }: Pick<Journey, "log" | "trial">, cares = true): string {
   if (partlyChecked(log)) return t("journey.sub.readyPartial");
-  return t(trialOpen(trial) ? "journey.sub.readyOpen" : "journey.sub.ready");
+  if (trialOpen(trial)) return t("journey.sub.readyOpen");
+  return t(cares ? "journey.sub.ready" : "journey.sub.readyAttended");
 }
 
 export function logText(entry: LogEntry): string {

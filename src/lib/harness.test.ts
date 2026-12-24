@@ -41,7 +41,7 @@ describe("harness helpers", () => {
   it("zeigt Hinweis nur bei eingeschränkter Freiheitsstufe", () => {
     expect(autonomyHint(base)).toBeNull();
     expect(autonomyHint(undefined)).toBeNull();
-    expect(autonomyHint({ ...base, autonomy: ["autonomous"] })).toContain("Claude Code");
+    expect(autonomyHint({ ...base, autonomy: ["careful", "autonomous"] })).toContain("Claude Code");
   });
 
   it("sagt vor dem Start, wenn Befehle gesperrt bleiben", async () => {

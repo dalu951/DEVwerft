@@ -54,18 +54,12 @@ fn ohne_rueckfragen_bleibt_alles_wie_bisher() {
 
 #[test]
 fn andere_agenten_ignorieren_rueckfragen() {
-    for kind in [
-        HarnessKind::Codex,
-        HarnessKind::Qwen,
-        HarnessKind::Gemini,
-        HarnessKind::OpenCode,
-    ] {
+    for kind in [HarnessKind::Codex, HarnessKind::Qwen, HarnessKind::Gemini] {
         assert!(!kind.live_questions());
         let cmd = build_command(&request(kind, true)).unwrap();
-        assert!(cmd.stdin.is_none(), "{kind:?}");
+        assert!(cmd.stdin.is_none() && cmd.acp.is_none(), "{kind:?}");
         assert!(!cmd.args.join(" ").contains("permission-prompt-tool"));
     }
-    assert!(HarnessKind::Claude.live_questions());
 }
 
 #[test]

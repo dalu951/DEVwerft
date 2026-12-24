@@ -14,8 +14,9 @@ use std::time::{Duration, Instant};
 
 use tempfile::NamedTempFile;
 
-use super::answer::{Answer, AnswerError, control_response};
+use super::answer::{Answer, AnswerError};
 use super::command::{HarnessCommand, HarnessKind, steering_message, without_codex_sandbox};
+use super::kimi;
 use super::opencode;
 use super::shim;
 use super::stream::{OpenRequest, SessionEvent, StreamFormat, StreamParser, Tokens};
@@ -29,6 +30,10 @@ const TICK: Duration = Duration::from_millis(50);
 /// So lange darf ein Agent nach seinem Ergebnis noch schweigend weiterlaufen,
 /// etwa für eigene Aufräumarbeiten.
 const AFTER_RESULT: Duration = Duration::from_secs(30);
+/// So lang darf eine Zeile werden. Mit ACP steht darin manchmal eine ganze Datei,
+/// und eine abgeschnittene Freigabe bekäme nie eine Antwort.
+const MAX_LINE: usize = 4 * 1024 * 1024;
+const MAX_ACP_LINE: usize = 64 * 1024 * 1024;
 
 type Pipe = Arc<Mutex<Option<ChildStdin>>>;
 
@@ -67,6 +72,7 @@ pub struct SessionProcess {
     unheard: Arc<Mutex<HashSet<String>>>,
     /// Der Agent bestätigt Nachrichten, die er während der Arbeit liest.
     steerable: bool,
+    parser: Arc<Mutex<StreamParser>>,
     /// Offene Freigaben und Fragen nach Anfrage-ID.
     open: Arc<Mutex<HashMap<String, OpenRequest>>>,
     sink: Sink,
@@ -161,7 +167,8 @@ impl SessionProcess {
             fenced: false,
             reads: &[],
         };
-        Self::spawn(&job, env, StreamFormat::Claude, None, false, on_event)
+        let parser = StreamParser::new(StreamFormat::Claude);
+        Self::spawn(&job, env, parser, None, false, on_event)
             .map_err(|err| shim::explain(err, &program))
     }
 
@@ -177,11 +184,17 @@ impl SessionProcess {
         let program = shim::resolve(command.program);
         let mut policies = None;
         let mut fenced = false;
+        let mut order = command.acp.clone();
         let (args, env) = match command.harness {
             HarnessKind::OpenCode => {
                 let launch = opencode::prepare(command, &program)?;
                 policies = launch.policies;
                 (launch.args, launch.env)
+            }
+            HarnessKind::Kimi => {
+                let (env, prepared) = kimi::prepare(command, &program)?;
+                order = prepared;
+                (command.args.clone(), env)
             }
             HarnessKind::Codex if sandbox::replaces_own_sandbox(&command.workdir) => {
                 (without_codex_sandbox(&command.args), command.env.clone())
@@ -220,11 +233,22 @@ impl SessionProcess {
             fenced,
             reads: &reads,
         };
+        let (parser, first_input) = match order {
+            Some(order) => {
+                let mut parser = StreamParser::acp(order);
+                let hello = parser.take_replies().join("\n");
+                (parser, Some(hello))
+            }
+            None => (
+                StreamParser::new(command.harness.stream_format()),
+                command.stdin.clone(),
+            ),
+        };
         Self::spawn(
             &job,
             &env,
-            command.harness.stream_format(),
-            command.stdin.as_deref(),
+            parser,
+            first_input.as_deref(),
             command.args.iter().any(|a| a == "--replay-user-messages"),
             move |event| {
                 // Die Datei verschwindet erst mit dem Lauf.
@@ -238,7 +262,7 @@ impl SessionProcess {
     fn spawn<F>(
         job: &Job<'_>,
         env: &HarnessEnv,
-        format: StreamFormat,
+        parser: StreamParser,
         first_input: Option<&str>,
         steerable: bool,
         on_event: F,
@@ -262,17 +286,10 @@ impl SessionProcess {
         let guesses_cost = env.guesses_cost();
         let (mut child, tree) = sandbox::spawn(&mut command)?;
         let stdin: Pipe = Arc::new(Mutex::new(child.stdin.take()));
-        if let Some(line) = first_input.map(str::to_string) {
-            // Eigener Thread: Mit Bildern ist die Zeile viele MB lang, und der
-            // Agent darf schon schreiben, bevor er sie ganz gelesen hat. Endet
-            // er vorher, meldet das der Leser.
-            let pipe = Arc::clone(&stdin);
-            std::thread::spawn(move || {
-                if let Some(pipe) = lock(&pipe).as_mut() {
-                    let _ = writeln!(pipe, "{line}").and_then(|_| pipe.flush());
-                }
-            });
+        if let Some(line) = first_input {
+            write_aside(&stdin, line.to_string());
         }
+        let parser = Arc::new(Mutex::new(parser));
         let open: Arc<Mutex<HashMap<String, OpenRequest>>> = Arc::default();
         let sink: Sink = Arc::new(Mutex::new(Box::new(on_event)));
         let stdout = child.stdout.take().expect("stdout ist umgeleitet");
@@ -295,6 +312,7 @@ impl SessionProcess {
         let said = Arc::clone(&unheard);
         let progress = Arc::clone(&control);
         let (pipe, requests, out) = (Arc::clone(&stdin), Arc::clone(&open), Arc::clone(&sink));
+        let reading = Arc::clone(&parser);
         let reader = std::thread::spawn(move || {
             let held = RefCell::new(Held::default());
             let on_event = |mut event: SessionEvent| {
@@ -334,19 +352,26 @@ impl SessionProcess {
                 }
                 (lock(&out))(event);
             };
-            let mut parser = StreamParser::new(format);
+            let longest = match lock(&reading).speaks_acp() {
+                true => MAX_ACP_LINE,
+                false => MAX_LINE,
+            };
             let mut finished = false;
             let mut buffered = BufReader::new(stdout);
-            while let Some(line) = read_line_capped(&mut buffered, 4 * 1024 * 1024) {
+            while let Some(line) = read_line_capped(&mut buffered, longest) {
                 if let Some(quiet_since) = lock(&progress.done).as_mut() {
                     *quiet_since = Instant::now();
                 }
-                let events = parser.line(&line);
-                {
-                    let mut open = lock(&requests);
-                    for request in parser.take_requests() {
-                        open.insert(request.request_id.clone(), request);
-                    }
+                let (events, asked, replies) = {
+                    let mut parser = lock(&reading);
+                    let events = parser.line(&line);
+                    (events, parser.take_requests(), parser.take_replies())
+                };
+                for request in asked {
+                    lock(&requests).insert(request.request_id.clone(), request);
+                }
+                if !replies.is_empty() {
+                    write_aside(&pipe, replies.join("\n"));
                 }
                 for mut event in events {
                     if guesses_cost && let SessionEvent::Finished { cost_usd, .. } = &mut event {
@@ -378,7 +403,8 @@ impl SessionProcess {
                         tokens: None,
                     }),
                     _ => {
-                        for event in parser.finish(exit_ok, code, &stderr_text) {
+                        let last = lock(&reading).finish(exit_ok, code, &stderr_text);
+                        for event in last {
                             on_event(event);
                         }
                     }
@@ -392,6 +418,7 @@ impl SessionProcess {
             stdin,
             unheard,
             steerable,
+            parser,
             open,
             sink,
         })
@@ -421,10 +448,10 @@ impl SessionProcess {
         let summary = {
             let mut open = lock(&self.open);
             let request = open.get(request_id).ok_or(AnswerError::NotOpen)?;
-            let (line, summary) = control_response(request, answer)?;
+            let (lines, summary) = lock(&self.parser).answer(request, answer)?;
             let mut stdin = lock(&self.stdin);
             let pipe = stdin.as_mut().ok_or(AnswerError::Closed)?;
-            writeln!(pipe, "{line}")
+            writeln!(pipe, "{}", lines.join("\n"))
                 .and_then(|_| pipe.flush())
                 .map_err(|_| AnswerError::Closed)?;
             open.remove(request_id);
@@ -478,6 +505,19 @@ impl SessionProcess {
     pub fn is_running(&self) -> bool {
         self.control.running.load(Ordering::Relaxed)
     }
+}
+
+/// Schreibt in einem eigenen Thread: Mit Bildern ist eine Zeile viele MB lang,
+/// und der Agent darf schon antworten, bevor er sie ganz gelesen hat. Endet er
+/// vorher, meldet das der Leser. Mehr als eine solche Zeile ist nie unterwegs,
+/// denn der Agent äußert sich erst danach wieder.
+fn write_aside(pipe: &Pipe, line: String) {
+    let pipe = Arc::clone(pipe);
+    std::thread::spawn(move || {
+        if let Some(pipe) = lock(&pipe).as_mut() {
+            let _ = writeln!(pipe, "{line}").and_then(|_| pipe.flush());
+        }
+    });
 }
 
 /// Wartet auf das Ende des Agenten und hilft nach, wenn es ausbleibt.

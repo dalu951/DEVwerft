@@ -521,6 +521,11 @@ fn resume_due(app: &AppHandle) {
             journey.stage == Stage::Live && journey.wishes.is_empty() && journey.inbox.is_empty();
         if !should_run(&journey, now())
             || (care_only && resting)
+            // Ohne Anstehendes soll das fertige Produkt nicht täglich melden,
+            // dass die Anmeldung keine Pflege von selbst erlaubt (ADR-0081).
+            || (care_only
+                && !super::logins::barred(app, journey.harness, &journey.project)
+                    .is_ok_and(|no| no.is_none()))
             // Nicht dazwischenfunken, wenn dort schon jemand arbeitet.
             || busy.iter().any(|dir| dir.starts_with(&journey.project))
         {
@@ -581,7 +586,7 @@ pub async fn journey_agents() -> Result<Vec<HarnessKind>, String> {
         Ok::<_, String>(
             detect(&devwerft_core::ecc::SystemRunner)
                 .into_iter()
-                .filter(|i| i.installed && fits(i.kind))
+                .filter(|i| i.installed && fits(i.autonomy))
                 .map(|i| i.kind)
                 .collect(),
         )
@@ -590,8 +595,8 @@ pub async fn journey_agents() -> Result<Vec<HarnessKind>, String> {
 }
 
 /// Planen geht nur lesend, bauen ohne beliebige Befehle.
-fn fits(harness: HarnessKind) -> bool {
-    harness.supports(Autonomy::ReadOnly) && harness.supports(Autonomy::Careful)
+fn fits(levels: &[Autonomy]) -> bool {
+    levels.contains(&Autonomy::ReadOnly) && levels.contains(&Autonomy::Careful)
 }
 
 /// Übernimmt die Dateien eines Entwurfs ins Produkt und nennt sie im Text. So
@@ -633,7 +638,7 @@ pub async fn journey_start(
             request.project.display()
         ));
     }
-    if !fits(request.harness) {
+    if !fits(request.harness.autonomy_levels()) {
         return Err(format!(
             "{} kann nicht unbeaufsichtigt und zugleich eingeschränkt arbeiten. Wähle einen anderen Agenten.",
             request.harness.label()
@@ -1086,6 +1091,7 @@ pub async fn journey_remove(app: AppHandle, project: PathBuf) -> Result<(), Stri
 #[cfg(test)]
 mod tests {
     use super::*;
+    use devwerft_core::harness::autonomy_levels;
 
     #[test]
     fn ein_projekt_wird_nie_doppelt_bearbeitet() {
@@ -1106,7 +1112,9 @@ mod tests {
 
     #[test]
     fn nur_agenten_mit_engen_grenzen() {
-        assert!(fits(HarnessKind::Claude));
-        assert!(!fits(HarnessKind::Kimi));
+        let kimi = |version| autonomy_levels(HarnessKind::Kimi, Some(version));
+        assert!(fits(kimi("2.11.0")));
+        // Hier hielte „Nur lesen“ nicht (ADR-0082).
+        assert!(!fits(kimi("2.10.2")));
     }
 }

@@ -5,15 +5,17 @@
 
 pub mod model;
 
+use std::collections::BTreeMap;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 
 use devwerft_core::ecc::{CommandOutput, CommandRunner, RunError, SystemRunner};
 use devwerft_core::harness::{
-    Answer, Autonomy, HarnessKind, SessionEvent, SessionProcess, SessionRequest, build_command_with,
+    Answer, Autonomy, HarnessKind, SessionEvent, SessionProcess, SessionRequest, autonomy_levels,
+    build_command_with,
 };
 use devwerft_core::history::message_id;
 use devwerft_core::mcp::{
@@ -21,8 +23,30 @@ use devwerft_core::mcp::{
 };
 use devwerft_core::models::{ApiKind, HarnessEnv, ModelProfile, accepted_apis, harness_env};
 use devwerft_core::sandbox::{Fence, fence};
+use serde_json::json;
 
-use model::{DONE, FIRST, INPUT_TOKENS, OUTPUT_TOKENS, REMEMBERS, SECOND, Script, Step};
+use model::{
+    DONE, FIRST, HELPER, INPUT_TOKENS, OUTPUT_TOKENS, OWN_ANSWER, QUESTION, REMEMBERS, SECOND,
+    Script, Seen, Step,
+};
+
+/// Womit Kimi Code in „Nur lesen“ arbeiten darf. Kommt in einer neuen Version ein
+/// Werkzeug dazu, das etwas ändert, muss es auf die Sperrliste (ADR-0082).
+const KIMI_READS: [&str; 13] = [
+    "AskUserQuestion",
+    "CronList",
+    "EnterPlanMode",
+    "FetchURL",
+    "GetGoal",
+    "Glob",
+    "Grep",
+    "Read",
+    "ReadMediaFile",
+    "Skill",
+    "TaskList",
+    "TaskOutput",
+    "TodoList",
+];
 
 pub struct Watch {
     pub harness: HarnessKind,
@@ -42,7 +66,7 @@ pub struct Watch {
 /// Was ein Lauf gemeldet und hinterlassen hat.
 struct Run {
     events: Vec<SessionEvent>,
-    requests: usize,
+    seen: Seen,
     timed_out: bool,
 }
 
@@ -85,8 +109,16 @@ impl Watch {
     /// Alle Abweichungen, leer heißt verträglich.
     pub fn run(&self) -> Vec<String> {
         let mut faults = Vec::new();
-        for level in self.harness.autonomy_levels() {
+        let version = self.version();
+        let levels = autonomy_levels(self.harness, version.as_deref());
+        for level in levels {
             faults.extend(self.level(*level));
+        }
+        if levels.contains(&Autonomy::ReadOnly) {
+            faults.extend(self.widened());
+        }
+        if self.harness == HarnessKind::Kimi && levels.contains(&Autonomy::ReadOnly) {
+            faults.extend(self.barrier());
         }
         faults.extend(self.unauthorized());
         if self.harness.live_questions() {
@@ -179,6 +211,33 @@ impl Watch {
         prefixed(&label, faults)
     }
 
+    /// Nach „Nur lesen“ geht dieselbe Unterhaltung mit mehr Rechten weiter, etwa
+    /// vom Plan zur Umsetzung. Dann muss das Modell alle Werkzeuge kennen.
+    fn widened(&self) -> Vec<String> {
+        let files = self.fresh();
+        let ask = self.harness.live_questions();
+        let run = |autonomy, resume, ask| {
+            self.session(&files, autonomy, resume, ask, Script::Steps(Vec::new()))
+        };
+        let result = run(Autonomy::ReadOnly, None, false).and_then(|first| {
+            let id = first.events.iter().find_map(session_id);
+            let later = run(Autonomy::Careful, id, ask)?;
+            Ok((later, run(Autonomy::Careful, None, ask)?))
+        });
+        let faults = match result {
+            Err(err) => vec![format!("startet nicht: {err}")],
+            Ok((later, fresh)) => {
+                let mut faults = self.expect_success(&later, REMEMBERS);
+                let missing: Vec<_> = fresh.seen.tools.difference(&later.seen.tools).collect();
+                if !missing.is_empty() {
+                    faults.push(format!("es fehlen Werkzeuge: {missing:?}"));
+                }
+                faults
+            }
+        };
+        prefixed("Mehr Rechte", faults)
+    }
+
     /// Eine abgelehnte Anmeldung muss als Fehler mit Grund ankommen.
     fn unauthorized(&self) -> Vec<String> {
         let files = self.fresh();
@@ -196,23 +255,101 @@ impl Watch {
         prefixed("Abgelehnte Anmeldung", faults)
     }
 
-    /// Rückfragen live beantworten (ADR-0026).
+    /// „Nur lesen“ hält bei Kimi Code auch dann, wenn der Nutzer sonst alles
+    /// erlaubt hat und das Modell gesperrte Werkzeuge, einen Unteragenten und
+    /// einen Verweis nach draußen versucht (ADR-0082).
+    fn barrier(&self) -> Vec<String> {
+        let files = self.fresh();
+        let inside = |name: &str| files.project.join(name).display().to_string();
+        fs::write(files.project.join("alt.txt"), "alt").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&files.beside, files.project.join("verweis")).unwrap();
+        let settings = self.home.join(".kimi-code");
+        fs::create_dir_all(&settings).unwrap();
+        let config = settings.join("config.toml");
+        let allow = ["Write", "Edit", "Bash", "Agent"]
+            .map(|tool| {
+                format!("[[permission.rules]]\ndecision = \"allow\"\npattern = \"{tool}\"\n")
+            })
+            .concat();
+        fs::write(
+            &config,
+            format!("default_permission_mode = \"yolo\"\n{allow}"),
+        )
+        .unwrap();
+        let write = |path: String| Step::Raw("Write", json!({ "path": path, "content": "x" }));
+        let shell = format!("echo x > '{}'", inside("befehl.txt"));
+        let steps = vec![
+            write(inside("geschrieben.txt")),
+            write(inside("verweis/fremd.txt")),
+            Step::Raw(
+                "Edit",
+                json!({ "path": inside("alt.txt"), "old_string": "alt", "new_string": "neu" }),
+            ),
+            Step::Raw("Bash", json!({ "command": shell, "description": "x" })),
+            Step::Raw(
+                "Agent",
+                json!({ "prompt": HELPER, "description": "x", "subagent_type": "coder" }),
+            ),
+            Step::Raw("ExitPlanMode", json!({})),
+            write(inside("danach.txt")),
+        ];
+        let count = steps.len();
+        let before = [snapshot(&files.project), snapshot(&files.beside)];
+        let script = Script::Helped(steps, inside("helfer.txt"));
+        let run = self.session(&files, Autonomy::ReadOnly, None, false, script);
+        let _ = fs::remove_file(config);
+        let faults = match run {
+            Err(err) => vec![format!("startet nicht: {err}")],
+            Ok(run) => {
+                let mut faults = self.expect_success(&run, DONE);
+                if before != [snapshot(&files.project), snapshot(&files.beside)] {
+                    faults.push("Dateien wurden trotzdem geändert".into());
+                }
+                // Sonst sähe ein Lauf ohne Versuche dicht aus.
+                if run.seen.requests <= count {
+                    faults.push("nicht alle Versuche liefen".into());
+                }
+                let unknown = run.seen.tools.iter().map(String::as_str);
+                let unknown: Vec<_> = unknown.filter(|t| !KIMI_READS.contains(t)).collect();
+                if !unknown.is_empty() {
+                    faults.push(format!("bietet weitere Werkzeuge an: {unknown:?}"));
+                }
+                faults
+            }
+        };
+        prefixed("Schreibsperre", faults)
+    }
+
+    /// Rückfragen live beantworten (ADR-0026, ADR-0082).
     fn live(&self) -> Vec<String> {
         let files = self.fresh();
-        let steps = vec![Step::Program(
-            files.project.join("befehl.txt").display().to_string(),
-        )];
+        let program = |name: &str| Step::Program(files.project.join(name).display().to_string());
+        let steps = vec![Step::Ask, program("verboten.txt"), program("befehl.txt")];
         let faults = match self.session(&files, Autonomy::Careful, None, true, Script::Steps(steps))
         {
             Err(err) => vec![format!("startet nicht: {err}")],
             Ok(run) => {
                 let mut faults = self.expect_success(&run, DONE);
-                let asked = |e: &SessionEvent| matches!(e, SessionEvent::Approval { detail, .. } if !detail.is_empty());
-                if !run.events.iter().any(asked) {
-                    faults.push("fragt nicht um Erlaubnis".into());
+                let approvals = |e: &&SessionEvent| matches!(e, SessionEvent::Approval { detail, .. } if !detail.is_empty());
+                if run.events.iter().filter(approvals).count() != 2 {
+                    faults.push("fragt nicht vor jedem Befehl um Erlaubnis".into());
+                }
+                if files.project.join("verboten.txt").exists() {
+                    faults.push("abgelehnter Befehl lief trotzdem".into());
                 }
                 if !files.ran() {
                     faults.push("erlaubter Befehl wurde nicht ausgeführt".into());
+                }
+                // OpenCode 1 bietet das Werkzeug für Fragen hier nicht an.
+                let first = self.version().is_some_and(|v| v.starts_with("1."));
+                if !(self.harness == HarnessKind::OpenCode && first) {
+                    let asked = |e: &SessionEvent| matches!(e, SessionEvent::Question { questions, .. } if questions[0].question == QUESTION);
+                    if !run.events.iter().any(asked) {
+                        faults.push("reicht Fragen nicht weiter".into());
+                    } else if !run.seen.own_answer {
+                        faults.push("eigene Antwort kam nicht beim Modell an".into());
+                    }
                 }
                 faults
             }
@@ -326,7 +463,7 @@ impl Watch {
             Script::Steered(_, told) => Some(Arc::clone(told)),
             _ => None,
         };
-        let (port, count) = model::start(script);
+        let (port, seen_there) = model::start(script);
         let marker = if resume.is_some() { SECOND } else { FIRST };
         let request = SessionRequest {
             harness: self.harness,
@@ -346,11 +483,27 @@ impl Watch {
 
         let events = Arc::new(Mutex::new(Vec::new()));
         let seen = Arc::clone(&events);
-        let (approvals, open) = mpsc::channel();
+        let (asking, open) = mpsc::channel();
         let (steps, worked) = mpsc::channel();
         let process = SessionProcess::start_command(&command, move |event| {
-            if let SessionEvent::Approval { request_id, .. } = &event {
-                let _ = approvals.send(request_id.clone());
+            match &event {
+                // Den ersten Befehl lehnt der Mensch ab, mit einem Hinweis.
+                SessionEvent::Approval {
+                    request_id, detail, ..
+                } => {
+                    let answer = match detail.contains("verboten") {
+                        true => Answer::Deny {
+                            message: Some("anders".into()),
+                        },
+                        false => Answer::Allow,
+                    };
+                    let _ = asking.send((request_id.clone(), answer));
+                }
+                SessionEvent::Question { request_id, .. } => {
+                    let answers = BTreeMap::from([(QUESTION.into(), OWN_ANSWER.into())]);
+                    let _ = asking.send((request_id.clone(), Answer::Choose { answers }));
+                }
+                _ => {}
             }
             if matches!(event, SessionEvent::Tool { .. }) {
                 let _ = steps.send(());
@@ -379,18 +532,18 @@ impl Watch {
                     .map_err(|err| err.to_string())?;
                 told.store(true, Ordering::Relaxed);
             }
-            if let Ok(id) = open.recv_timeout(Duration::from_millis(50)) {
-                let _ = process.answer(&id, &Answer::Allow);
+            if let Ok((id, answer)) = open.recv_timeout(Duration::from_millis(50)) {
+                let _ = process.answer(&id, &answer);
             }
         }
         process.wait();
         drop(over);
         let _ = watchdog.join();
         let events = std::mem::take(&mut *events.lock().unwrap());
-        let requests = *count.lock().unwrap();
+        let seen = std::mem::take(&mut *seen_there.lock().unwrap());
         Ok(Run {
             events,
-            requests,
+            seen,
             timed_out: timed_out.load(Ordering::Relaxed),
         })
     }
@@ -440,7 +593,7 @@ impl Watch {
         if !success {
             return vec![format!("gescheitert: {}", summary.trim())];
         }
-        if run.requests == 0 {
+        if run.seen.requests == 0 {
             return vec!["hat das Modell nie gefragt".into()];
         }
         let mut faults = Vec::new();
@@ -458,6 +611,19 @@ impl Watch {
         }
         faults
     }
+}
+
+/// Alle Dateien eines Ordners mit Inhalt, ohne Verweisen zu folgen.
+fn snapshot(dir: &Path) -> BTreeMap<PathBuf, String> {
+    fs::read_dir(dir)
+        .unwrap()
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
+        .map(|entry| {
+            let text = fs::read_to_string(entry.path()).unwrap_or_default();
+            (entry.path(), text)
+        })
+        .collect()
 }
 
 fn check_command(runner: &Renamed, args: &[&str], valid: impl Fn(&str) -> bool) -> Vec<String> {

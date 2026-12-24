@@ -46,3 +46,5 @@
   - Geprüft ist eine Woche mit gestellter Uhr (`tests/automation.rs`), dazu Zeitplan, Issue, Absturz
     und versäumter Termin in der App mit nachgestelltem Agenten und Git-Dienst. Eine echte Woche
     Betrieb mit echten Agenten steht aus.
+- **Nachtrag (2026-12-24):** Kimi kann ab Version 2.11 nur lesen (ADR-0082) und steht damit zur Wahl. Mit dem Abo
+  startet es trotzdem nicht ohne Aufsicht (ADR-0081).

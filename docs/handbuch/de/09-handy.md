@@ -30,7 +30,7 @@ Dein Rechner muss dafür eingeschaltet sein und DEVwerft muss laufen.
 2. Tippe auf dem Handy auf eine Sitzung. Frühere findest du unter „Projekte“ mit „Verlauf“.
 3. Schreib unten deine Nachricht und tippe auf „Senden“.
 
-Arbeitet der Agent noch, wartet deine Nachricht, bis er fertig ist. So lange kannst du sie zurückziehen. Vom Handy aus arbeitet der Agent immer in der Stufe „Vorsichtig“, auch wenn die Sitzung am Rechner mehr darf. Kimi Code kennt diese Stufe nicht, seine Sitzungen setzt du nur am Rechner fort.
+Arbeitet der Agent noch, wartet deine Nachricht, bis er fertig ist. So lange kannst du sie zurückziehen. Vom Handy aus arbeitet der Agent immer in der Stufe „Vorsichtig“, auch wenn die Sitzung am Rechner mehr darf.
 
 Was du am Handy schreibst, steht auch am Rechner im Verlauf. Dort machst du einfach weiter. Das Handy speichert keine Unterhaltungen.
 

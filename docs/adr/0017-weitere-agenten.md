@@ -63,3 +63,5 @@
   0.100, 0.130, 0.145, 0.150, 0.170, 0.179 und 0.180. Preis: Bei Codex sind „Vorsichtig“ und
   „Selbstständig“ gleich, und solange seine eigene Sandbox läuft, haben seine Befehle kein Netz
   (etwa für `npm install`).
+- **Nachtrag (2026-12-24), Kimi Code:** Über ACP gelten jetzt alle drei Stufen, „nur lesen“ ab Version 2.11
+  (ADR-0082). Der Hintergrundmodus bleibt nur für den ersten Auftrag in „selbstständig“.

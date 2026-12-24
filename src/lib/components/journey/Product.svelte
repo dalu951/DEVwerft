@@ -29,6 +29,7 @@
     type Trip,
     waitingText,
   } from "#lib/journey";
+  import { logins } from "#lib/logins";
   import { wishText } from "#lib/preview.svelte";
   import type { Section } from "#lib/projects.svelte";
   import { terminalApi } from "#lib/terminal";
@@ -55,6 +56,7 @@
   let stopping = $state(false);
   let changing = $state(false);
   let sent = $state(false);
+  let cares = $state(true);
 
   // Rust-Stand und Oberfläche teilen sich `view`; nach dem Beenden ist es leer.
   const j = $derived(view!.journey);
@@ -68,7 +70,7 @@
       case "working":
         return t("journey.sub.working");
       case "idle":
-        return readyText(j);
+        return readyText(j, cares);
       case "paused":
         return t("journey.sub.paused");
       case "waiting":
@@ -81,6 +83,13 @@
   $effect(() => {
     if (!view?.running) pausing = false;
     if (!working) sent = false;
+  });
+
+  $effect(() => {
+    logins
+      .alone(j.harness, path)
+      .then((alone) => (cares = !alone.barred))
+      .catch(() => {});
   });
 
   async function act(work: () => Promise<JourneyState | null>): Promise<boolean> {

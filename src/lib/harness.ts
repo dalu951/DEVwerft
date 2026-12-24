@@ -44,10 +44,10 @@ export function fitAutonomy(info: HarnessInfo | undefined, wanted: Autonomy): Au
   return info.autonomy[0] ?? wanted;
 }
 
-/** Kurzer Hinweis, wenn ein Agent nicht alle Stufen kann. */
+/** Kurzer Hinweis, wenn der installierte Agent „Nur lesen“ nicht kann (ADR-0082). */
 export function autonomyHint(info: HarnessInfo | undefined): string | null {
   if (!info || info.autonomy.length === AUTONOMY_LEVELS.length) return null;
-  return t("autonomy.alwaysAutonomous", { name: info.label });
+  return t("autonomy.noReadOnly", { name: info.label });
 }
 
 /** Ob „Selbstständig“ in einem Projekt auch Befehle umfasst (ADR-0067). */

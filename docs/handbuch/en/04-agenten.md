@@ -42,7 +42,9 @@ In “Autonomous”, Claude Code has Anthropic check every command. That does no
 
 In “Read only” and “Careful”, OpenCode changes nothing outside your project, whether you use version 1 or 2. In “Careful” it also leaves its own settings in the project alone. Plugins and MCP servers are the exception: they do not follow the autonomy level.
 
-With “Ask me questions”, Claude Code asks instead of silently giving up when something goes beyond that level. You answer in the session or on your [phone](09-handy.md). The other agents can't do this yet. Kimi Code always works autonomously and is therefore only available here.
+With “Ask me questions”, Claude Code, Kimi Code and OpenCode ask instead of silently giving up when something goes beyond that level. You answer in the session or on your [phone](09-handy.md). OpenCode 1 only asks for approvals and has no questions of its own, you need version 2 for that. When it may ask, it also works without helper agents. Codex, Gemini CLI and Qwen Code can't ask yet.
+
+Kimi Code needs at least version 2.11 for “Read only”. With it, you can also choose it for “Build a feature” and “My product”. If you allow it more in the middle of a conversation, it starts a new one and is told what was said so far. It then reads files again.
 
 ### Steering the agent while it works
 

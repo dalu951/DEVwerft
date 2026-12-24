@@ -25,9 +25,11 @@ struct Call {
     rules: Value,
     pwd: String,
     password: String,
+    server_password: String,
 }
 
-/// `version` ist die Ausgabe von `--version`, `agents` die von `debug config`.
+/// `version` ist die Ausgabe von `--version`, `agents` die von `debug config`
+/// (Version 1) oder `debug agents` (Version 2).
 fn place(version: &str, agents: &str) -> Place {
     let dir = tempfile::tempdir().unwrap();
     let base = dunce::canonicalize(dir.path()).unwrap();
@@ -66,13 +68,17 @@ impl Place {
     }
 
     fn run(&self, autonomy: Autonomy) -> Call {
+        self.start(autonomy, false)
+    }
+
+    fn start(&self, autonomy: Autonomy, ask: bool) -> Call {
         let mut command = build_command(&SessionRequest {
             harness: HarnessKind::OpenCode,
             workdir: self.project.clone(),
             task: TASK.into(),
             autonomy,
             resume: None,
-            ask: false,
+            ask,
             steerable: false,
             attachments: Default::default(),
         })
@@ -88,6 +94,7 @@ impl Place {
             rules: serde_json::from_str(&read("rules")).unwrap(),
             pwd: read("pwd"),
             password: read("password"),
+            server_password: read("server-password"),
         }
     }
 }
@@ -193,4 +200,58 @@ fn verweise_im_projekt_bleiben_bearbeitbar() {
     assert!(denies(&config, "edit:.git/*"));
     assert!(denies(&config, "edit:.opencode/*"));
     assert!(denies(&config, "edit:opencode.json*"));
+}
+
+/// Rückfragen über ACP (ADR-0082): Gefragt wird nur, wo sonst die Sperre stünde.
+#[test]
+fn version_2_fragt_auch_bei_agenten_des_projekts_nach() {
+    let known = place("opencode v2.6.7", r#"[{"id":"build"},{"id":"eigener"}]"#);
+    let careful = known.start(Autonomy::Careful, true);
+    assert_eq!(careful.args, ["acp"]);
+    for agent in ["build", "plan", "general", "eigener"] {
+        let rules = &careful.config["agent"][agent]["permission"];
+        assert_eq!(rules["shell**"], "ask", "{agent}");
+        assert_eq!(rules["external_directory**"], "ask", "{agent}");
+    }
+    assert!(!denies(&careful.rules, "shell:*"));
+    // Auch mit Rückfragen bleibt zu, was später ohne Rückfrage liefe.
+    assert!(denies(&careful.rules, "edit:.git/*"));
+
+    let read = known.start(Autonomy::ReadOnly, true);
+    assert!(denies(&read.rules, "shell:*") && denies(&read.rules, "edit:*"));
+
+    // Kennt die App nicht alle Agenten, bleibt es bei der Sperre.
+    let unknown = place("opencode v2.6.7", "kaputt");
+    let careful = unknown.start(Autonomy::Careful, true);
+    assert!(denies(&careful.rules, "shell:*"));
+}
+
+#[test]
+fn version_1_fragt_nach_und_verschliesst_ihren_anschluss() {
+    let place = place(
+        "1.19.6",
+        r#"{"agent":{"eigener":{"permission":{"bash":"allow"}}}}"#,
+    );
+    let careful = place.start(Autonomy::Careful, true);
+    assert_eq!(careful.args, ["acp"]);
+    let rules = &careful.config["agent"]["eigener"]["permission"];
+    assert_eq!(rules["bash**"], "ask");
+    assert_eq!(rules["external_directory**"], "ask");
+    assert_eq!(rules["edit**"][".git/*"], "deny");
+    // Anfragen von Unteragenten gibt sie nicht weiter, der Lauf hinge fest.
+    assert_eq!(rules["task**"], "deny");
+    assert_eq!(
+        careful.config["experimental"]["continue_loop_on_deny"],
+        true
+    );
+    assert!(careful.server_password.len() >= 16);
+    assert_ne!(
+        careful.server_password,
+        place.start(Autonomy::Careful, true).server_password
+    );
+
+    let free = place.start(Autonomy::Autonomous, true).config;
+    assert_eq!(free["permission"], json!({ "task": "deny" }));
+    let read = place.start(Autonomy::ReadOnly, true).config;
+    assert_eq!(read["agent"]["eigener"]["permission"]["bash**"], "deny");
 }
