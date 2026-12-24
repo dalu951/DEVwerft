@@ -78,43 +78,6 @@ mod linux {
         std::thread::spawn(move || child.wait());
         Ok(())
     }
-
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-
-        fn sh(script: &str) -> Command {
-            let mut command = Command::new("sh");
-            command.args(["-c", script]);
-            command
-        }
-
-        #[test]
-        fn nimmt_das_erste_startprogramm_das_funktioniert() {
-            let dir = tempfile::tempdir().unwrap();
-            let note = |name: &str| sh(&format!("touch '{}'", dir.path().join(name).display()));
-            let missing = Command::new("gibt-es-nicht-4711");
-            first_working(vec![missing, sh("exit 3"), note("b"), note("c")]).unwrap();
-            assert!(dir.path().join("b").exists());
-            assert!(!dir.path().join("c").exists(), "Zweimal geöffnet");
-        }
-
-        #[test]
-        fn wartet_nicht_auf_den_browser() {
-            let begin = Instant::now();
-            first_working(vec![sh("sleep 20")]).unwrap();
-            assert!(begin.elapsed() < Duration::from_secs(10));
-        }
-
-        #[test]
-        fn nennt_den_grund_wenn_keines_funktioniert() {
-            let missing = || Command::new("gibt-es-nicht-4711");
-            let err = first_working(vec![sh("exit 3"), missing()]).unwrap_err();
-            assert!(err.to_string().contains('3'), "{err}");
-            let err = first_working(vec![missing()]).unwrap_err();
-            assert_eq!(err.kind(), io::ErrorKind::NotFound);
-        }
-    }
 }
 
 #[cfg(test)]
@@ -132,5 +95,45 @@ mod tests {
     fn sagt_welche_datei_fehlt() {
         let err = path(Path::new("gibt/es/nicht.html")).unwrap_err();
         assert!(err.contains("nicht.html"), "{err}");
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod linux_tests {
+    use std::process::Command;
+    use std::time::{Duration, Instant};
+
+    use super::linux::first_working;
+
+    fn sh(script: &str) -> Command {
+        let mut command = Command::new("sh");
+        command.args(["-c", script]);
+        command
+    }
+
+    #[test]
+    fn nimmt_das_erste_startprogramm_das_funktioniert() {
+        let dir = tempfile::tempdir().unwrap();
+        let note = |name: &str| sh(&format!("touch '{}'", dir.path().join(name).display()));
+        let missing = Command::new("gibt-es-nicht-4711");
+        first_working(vec![missing, sh("exit 3"), note("b"), note("c")]).unwrap();
+        assert!(dir.path().join("b").exists());
+        assert!(!dir.path().join("c").exists(), "Zweimal geöffnet");
+    }
+
+    #[test]
+    fn wartet_nicht_auf_den_browser() {
+        let begin = Instant::now();
+        first_working(vec![sh("sleep 20")]).unwrap();
+        assert!(begin.elapsed() < Duration::from_secs(10));
+    }
+
+    #[test]
+    fn nennt_den_grund_wenn_keines_funktioniert() {
+        let missing = || Command::new("gibt-es-nicht-4711");
+        let err = first_working(vec![sh("exit 3"), missing()]).unwrap_err();
+        assert!(err.to_string().contains('3'), "{err}");
+        let err = first_working(vec![missing()]).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::NotFound);
     }
 }
