@@ -86,7 +86,11 @@ export async function everything(app, place) {
   assert.equal(kept["devwerft.simple"], "1");
 
   // Das halbfertige Produkt baut von selbst weiter.
-  await app.until("das halbfertige Produkt", async () => (await stageOf(app, halb)) === "live", 180_000);
+  const { stage, status } = await app.until("das halbfertige Produkt", async () => {
+    const { journey } = await call("journey_get", { project: halb });
+    return (journey.stage === "live" || journey.status.state === "needs-you") && journey;
+  }, 180_000);
+  assert.equal(stage, "live", `Das halbfertige Produkt blieb stehen: ${JSON.stringify(status)}`);
   assert.ok(existsSync(join(halb, "index.html")));
 
   // Jeder Bereich öffnet sich ohne Fehler. Ohne Schlüsselbund kennt „Dienste“ nur das Konto.
