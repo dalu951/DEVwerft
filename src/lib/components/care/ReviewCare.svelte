@@ -4,6 +4,7 @@
   import { openInEditor } from "#lib/files.svelte";
   import { i18n, t } from "#lib/i18n/index.svelte";
   import { kindForm } from "#lib/forge";
+  import PrTalks from "#lib/components/care/PrTalks.svelte";
   import HiddenNotes from "#lib/components/HiddenNotes.svelte";
   import { hooksConsent, toolLabel, type HarnessKind } from "#lib/harness";
   import { harnessLabels } from "#lib/models";
@@ -244,6 +245,7 @@
               </div>
             </div>
           {/if}
+          <PrTalks {repo} number={item.pr.number} />
         </li>
       {/each}
     </ul>

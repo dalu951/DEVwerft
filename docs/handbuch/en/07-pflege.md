@@ -11,6 +11,19 @@ Software ages even if nobody touches it. Under **Repo care** DEVwerft keeps your
 - **Reviews:** An agent reviews incoming pull requests. You decide what gets sent as a comment. Hidden text does not go to the agent but is shown to you. DEVwerft never approves such a pull request on its own.
 - **Releases:** Prepares a new version including the list of changes. “Publish” sends it to your Git service.
 
+## Comments in pull requests
+
+If others have commented on your pull request, expand “Comments” below it in the “Reviews” tab. This works with every Git service you connect under **Services**.
+
+1. Tick what the agent should take care of and start it with the button below. It makes changes in a separate copy and drafts a reply to each comment.
+2. Once it says “Waiting for your approval”, use “Show changes” to read what changed in the code. Adjust the replies as you like.
+3. With “Approve and send” DEVwerft pushes the changes and posts the replies. Nothing is sent before that. “Discard” deletes both.
+
+- **Reply yourself:** “Reply” and “Mark as resolved” also work without an agent.
+- **Credentials:** If the changes contain any, DEVwerft does not send.
+- **Copies by others:** If a pull request comes from a fork, you can only reply yourself.
+- **Older Gitea versions** don't know “resolved”. Replies appear there as a general comment with a quote.
+
 ## New packages
 
 Building blocks from the internet are called packages. Sometimes someone smuggles malicious code into a new version, and agents occasionally make up package names. So DEVwerft is careful.
@@ -71,6 +84,8 @@ Whatever can't be checked is listed under “Not checked” with the reason, for
 ## When CI turns red
 
 CI is the name for the automatic checks on your Git service. If they fail, DEVwerft shows the log, and an agent can find and fix the cause. With “Repair red CI automatically” this happens by itself: as another commit on feature branches, as a pull request on the main branch. After two unsuccessful attempts DEVwerft stops and tells you. DEVwerft also removes hidden text from logs before an agent reads them.
+
+If it was only a glitch, “Restart failed runs” helps. This does not work with Bitbucket Data Center, because the CI runs outside of it.
 
 ## Backup
 

@@ -20,6 +20,7 @@ export type InboxReason =
   | "account"
   | "ci-red"
   | "review-ready"
+  | "replies-ready"
   | "finished"
   | "failed"
   | "limit-reached"
