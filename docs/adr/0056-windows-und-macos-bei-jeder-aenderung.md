@@ -11,7 +11,7 @@
   - **Startversuch auf allen drei Systemen:** `src-tauri/tests/start.rs` startet die App mit
     eingebetteter Oberfläche. Bestanden ist er erst, wenn das Fenster sichtbar ist und die Oberfläche
     ihren ersten Befehl an Rust geschickt hat. Ein Prozess, der nur läuft, genügt nicht. Das
-    Erkennen (`start_check.rs`) wirkt nur in Debug-Builds.
+    Erkennen steckt in `start_check.rs`.
   - **Schlüsselbund:** Speichern, Lesen und Löschen laufen gegen den echten Schlüsselbund von
     Windows und macOS. Unter Linux fehlt in der CI ein solcher Dienst.
   - **Zeilenenden** sind überall LF (`.gitattributes`), weil Texte aus dem Repository per
@@ -28,10 +28,10 @@
   - Auf `macos-latest` (Apple-Chip) fand GitHub in zwei Versuchen innerhalb von 15 Minuten keinen
     freien Rechner und brach ab. Deshalb prüft die CI auf einem Intel-Mac, der meist sofort
     bereitsteht. Fehlt auch der, gilt der Job als abgebrochen („not acquired by Runner“). Das ist
-    kein Fehler im Code: Job neu starten.
+    kein Fehler im Code: `rerun.yml` startet den Lauf einmal neu (ADR-0106).
     Der Code unterscheidet nicht nach Prozessor; für Apple-Chips baut der Release-Workflow. Endet
     das Angebot an Intel-Runnern, muss der Job umziehen.
   - Tests, deren Attrappen Shell-Skripte sind, laufen weiter nur unter Linux und macOS
     (`#[cfg(unix)]`).
-  - Installer und Signatur prüft weiter nur der Release-Workflow.
-  - Der Startversuch bedient die App nicht. Durchläufe durch die Oberfläche sind ein eigenes Paket.
+  - Signaturen prüft weiter nur der Release-Workflow, Pakete seit ADR-0106 auch die CI.
+  - Der Startversuch bedient die App nicht. Durchläufe durch die Oberfläche: ADR-0085 und ADR-0106.

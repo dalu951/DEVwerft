@@ -9,6 +9,7 @@
   import type { HarnessInfo, HarnessKind } from "#lib/harness";
   import { i18n, t } from "#lib/i18n/index.svelte";
   import { workspace, type ProjectView } from "#lib/projects.svelte";
+  import { takeFocus } from "#lib/focusTrap";
 
   // Alle Sitzungen und Abläufe suchen, nachlesen, fortsetzen und aufräumen (ADR-0066).
   let { project, onNavigate }: { project: ProjectView; onNavigate: (section: "Sitzungen") => void } = $props();
@@ -194,8 +195,7 @@
   <TidyPanel {agent} {projectName} />
 {:else}
   <div class="search">
-    <!-- svelte-ignore a11y_autofocus -->
-    <input class="ui-input" type="search" autofocus placeholder={t("archive.placeholder")} aria-label={t("archive.search")} bind:value={query} oninput={fresh} />
+    <input class="ui-input" type="search" use:takeFocus placeholder={t("archive.placeholder")} aria-label={t("archive.search")} bind:value={query} oninput={fresh} />
     <select class="ui-input" aria-label={t("archive.scope")} bind:value={everywhere} onchange={fresh}>
       <option value={false}>{t("archive.thisProject")}</option>
       <option value={true}>{t("archive.allProjects")}</option>

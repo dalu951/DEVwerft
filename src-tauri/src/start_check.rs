@@ -1,4 +1,4 @@
-//! Startversuch für die CI (ADR-0056), nur in Debug-Builds: Mit
+//! Startversuch für die CI (ADR-0056), auch für die fertigen Pakete (ADR-0106): Mit
 //! `DEVWERFT_START_CHECK=1` beendet sich die App, sobald ihre Oberfläche den
 //! ersten Befehl geschickt hat. Dann haben Fenster, Webansicht, Skripte und der
 //! Weg zurück nach Rust funktioniert.
@@ -12,7 +12,7 @@ const READY: &str = "DEVwerft ist bereit";
 pub(crate) fn watch(
     commands: impl Fn(Invoke) -> bool + Send + Sync + 'static,
 ) -> impl Fn(Invoke) -> bool + Send + Sync + 'static {
-    let checking = cfg!(debug_assertions) && std::env::var_os("DEVWERFT_START_CHECK").is_some();
+    let checking = std::env::var_os("DEVWERFT_START_CHECK").is_some();
     move |invoke| {
         if !checking {
             return commands(invoke);

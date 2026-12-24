@@ -90,6 +90,36 @@ jobs:
       - name: App starten
         if: ${{ !cancelled() }}
         run: cargo test --workspace --features tauri/custom-protocol --test start -- --ignored
+      # Ab hier zählt die App, die die Tests eben gebaut haben (ADR-0106).
+      - name: Treiber für die Webansicht holen
+        id: driver
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        shell: pwsh
+        run: ./scripts/edge-driver.ps1 "$env:RUNNER_TEMP/treiber"
+      - name: Kernwege durchspielen
+        if: ${{ !cancelled() && steps.driver.outcome == 'success' }}
+        run: npm run e2e
+      - name: Installieren, öffnen, entfernen
+        if: ${{ !cancelled() && steps.driver.outcome == 'success' }}
+        shell: pwsh
+        run: |
+          npx tauri bundle --debug --bundles nsis
+          if ($LASTEXITCODE) { exit 1 }
+          $env:DEVWERFT_SETUP = (Get-Item target/debug/bundle/nsis/*-setup.exe).FullName
+          npm run e2e:installation
+      - name: Abbild öffnen und App starten
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: |
+          npx tauri bundle --debug --bundles dmg
+          scripts/dmg-check.sh target/debug/bundle/dmg/*.dmg
+      - name: Bilder vom Fehler aufheben
+        if: ${{ failure() && runner.os == 'Windows' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kernwege-windows
+          path: target/e2e
+          if-no-files-found: ignore
+          retention-days: 7
 
   frontend:
     runs-on: ubuntu-latest

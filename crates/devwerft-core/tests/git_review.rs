@@ -449,3 +449,38 @@ fn neue_datei_im_unterordner_wird_gefunden() {
 
     assert_eq!(datei(&files, "src/neu/mod.rs").hunks.len(), 1);
 }
+
+/// Unter Windows die übliche Einstellung: Beim Zurücksetzen schreibt Git CRLF, wo der Agent LF
+/// schrieb. Die Datei ist dann länger als beim Commit, geändert ist nichts.
+#[test]
+fn abgelehntes_ist_auch_mit_windows_zeilenenden_erledigt() {
+    let dir = TempDir::new().unwrap();
+    let repo = Repo::init(dir.path()).unwrap();
+    repo.set_identity("Test Person", "test@example.com")
+        .unwrap();
+    git2::Repository::open(dir.path())
+        .unwrap()
+        .config()
+        .unwrap()
+        .set_str("core.autocrlf", "true")
+        .unwrap();
+    schreibe(dir.path(), "app.txt", &zeilen(&[]));
+    schreibe(dir.path(), "echt.txt", "alt\n");
+    repo.stage(&["app.txt", "echt.txt"]).unwrap();
+    repo.commit("feat: start").unwrap();
+    schreibe(dir.path(), "app.txt", &zeilen(&[(2, "neu")]));
+    schreibe(dir.path(), "echt.txt", "neu\n");
+
+    let offen = repo.review(ReviewSide::Open).unwrap();
+    repo.reject_hunk("app.txt", &datei(&offen, "app.txt").hunks[0].id)
+        .unwrap();
+
+    assert_eq!(
+        fs::read_to_string(dir.path().join("app.txt")).unwrap(),
+        zeilen(&[]).replace('\n', "\r\n")
+    );
+    let pfade = |files: Vec<ReviewFile>| files.into_iter().map(|f| f.path).collect::<Vec<_>>();
+    assert_eq!(pfade(repo.review(ReviewSide::Open).unwrap()), ["echt.txt"]);
+    let status: Vec<_> = repo.status().unwrap().into_iter().map(|c| c.path).collect();
+    assert_eq!(status, ["echt.txt"]);
+}
