@@ -293,8 +293,8 @@ jobs:
       # Für den Herkunftsnachweis: GitHub bestätigt damit, welcher Lauf unterschreibt.
       id-token: write
       attestations: write
+    # Das Token bekommen nur die beiden Schritte, die mit dem Release sprechen.
     env:
-      GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
       RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
       BOM: Devwerft_${{ needs.prepare.outputs.version }}_sbom.cdx.json
       PROVENANCE: Devwerft_${{ needs.prepare.outputs.version }}_provenance.sigstore.json
@@ -309,6 +309,8 @@ jobs:
           name: stueckliste
           path: nachweise
       - name: Prüfsummen schreiben
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           assets=()
@@ -332,6 +334,8 @@ jobs:
         run: cp "$BUNDLE" "nachweise/$PROVENANCE"
       - name: Nachweise zum Release legen
         if: env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           for file in SHA256SUMS "$BOM" "$PROVENANCE"; do
