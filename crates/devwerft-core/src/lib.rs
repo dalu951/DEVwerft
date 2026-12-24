@@ -5,6 +5,7 @@
 pub mod attachments;
 pub mod automation;
 pub mod backup;
+pub mod browse;
 pub mod care;
 pub mod checkpoint;
 pub mod ciwatch;

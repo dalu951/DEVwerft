@@ -248,6 +248,22 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     assert.ok(!(await app.text()).includes("Ein Teil deiner Daten"), "Bestätigtes meldet sich noch einmal");
   });
 
+  // Unter Windows ginge hier der echte Browser auf, deshalb nur mit einem nachgestellten.
+  if (process.platform === "linux") {
+    way("Links öffnen sich im Browser", { projects: { Liste: { ...LISTE, "index.html": "<p>Hallo</p>" } } }, async (app, place) => {
+      const opened = join(place.home, "geoeffnet");
+      writeFileSync(join(place.home, "bin", "xdg-open"), `#!/bin/sh\necho "$1" >> '${opened}'\n`, { mode: 0o755 });
+      const last = () => (existsSync(opened) ? readFileSync(opened, "utf8").trim().split("\n").at(-1) : "");
+      await app.use("Handbuch");
+      await app.use("Code ansehen, prüfen und sichern");
+      await app.use("Git LFS");
+      await app.until("die Seite im Browser", () => last() === "https://git-lfs.com/");
+      assert.ok(await app.page.run("return location.href.startsWith('tauri://')"), "Die App hat sich selbst verlassen");
+      await app.page.runAsync(`window.__TAURI_INTERNALS__.invoke("journey_open_page", { project: arguments[0] }).then(arguments[1], arguments[1])`, place.path("Liste"));
+      assert.equal(last(), join(place.path("Liste"), "index.html"));
+    });
+  }
+
   way("Fehler auf Englisch", { projects: { Liste: LISTE } }, async (app, place) => {
     await app.page.run(`localStorage.setItem("devwerft.locale", "en"); window.vorher = true; location.reload();`);
     await app.until("die englische Oberfläche", () => app.page.run(`return !window.vorher && !!document.querySelector("nav .palette-btn")`));

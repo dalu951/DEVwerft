@@ -18,6 +18,8 @@ portable-pty = "0.9"
 toml_edit = "0.25"
 git2 = { version = "0.22", default-features = false, features = ["vendored-libgit2"] }
 ignore = "0.4"
+# Links und Dateien im Programm des Nutzers öffnen (ADR-0105).
+open = { version = "5.4", features = ["shellexecute-on-windows"] }
 # Aufgelöste Pfade ohne `\\?\`, das Git und Shells unter Windows nicht verstehen.
 dunce = "1"
 tempfile = "3"
