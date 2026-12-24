@@ -12,6 +12,17 @@ Under **Review** you see what an agent changed, section by section.
 
 When a free session is done, “Review changes” in its result takes you straight here.
 
+### Do the tests really test anything?
+
+Green tests prove little when someone deleted some or when they don't notice anything. That is why DEVwerft looks at this in two ways:
+
+- **Lost tests** show up at once: removed, skipped, or set so that only one still runs. On a branch of your own, DEVwerft compares with the main branch, otherwise with the last commit. This can be on purpose, so nothing is blocked. After a free session, the hint is also in the result.
+- “Put the tests to the test” puts small faults into a copy of your project, one at a time, such as a comparison the wrong way round. If no test notices the fault, you see the place. You also see changed lines that no test runs. You choose how long this may take at most.
+
+“Let the agent improve them” turns the findings into a task for the free session. Not every unnoticed fault matters: some changes make no difference to anyone.
+
+The faults only go into the copy, never into your project, not even after a crash. DEVwerft recognises single tests in Rust, JavaScript, TypeScript, Python and Go.
+
 ## Files
 
 Under **Files** you find the file tree, an editor and a search across the whole project, including replace. Markdown and images have a preview.

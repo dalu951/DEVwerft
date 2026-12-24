@@ -14,8 +14,8 @@
   const facts = $derived(
     [t(`automations.cause.${run.cause}`), late(run) ? t("automations.late") : "", spentLine(run.cost_usd, run.tokens)].filter(Boolean).join(" · "),
   );
-  // Der Name der Prüfung steht fest in crates/devwerft-core/src/automation/work.rs.
-  const checkName = (name: string) => (name === "Secret-Scan" ? t("automations.secretScan") : name);
+  // Die Namen dieser Prüfungen stehen fest in crates/devwerft-core/src/automation/work.rs.
+  const checkName = (name: string) => (name === "Secret-Scan" ? t("automations.secretScan") : name === "Weniger Tests als vorher" ? t("automations.fewerTests") : name);
 </script>
 
 <details class="run" {open}>

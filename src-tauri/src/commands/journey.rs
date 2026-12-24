@@ -408,6 +408,7 @@ fn work(
                     research: None,
                     issue: None,
                     attachments: None,
+                    prove: false,
                 };
                 *slot = match Recorder::start(app, &request, &title, resumed, cancel) {
                     Ok(recorder) => Some(recorder),

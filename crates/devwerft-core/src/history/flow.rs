@@ -52,6 +52,8 @@ pub struct FlowRecord {
     /// Ergebnis der Forschung, das jeder Schritt mitbekommt (ADR-0030).
     #[serde(default)]
     pub research: Option<String>,
+    #[serde(default)]
+    pub prove: bool,
     /// Der letzte geprüfte Stand (ADR-0079). Fehlt, bis der Branch steht.
     #[serde(default)]
     pub progress: Option<Progress>,
@@ -83,6 +85,8 @@ pub struct FlowSummary {
     pub attachments: Option<Selection>,
     pub autonomy: Autonomy,
     pub publish: bool,
+    #[serde(default)]
+    pub prove: bool,
     pub started_at: i64,
     pub updated_at: i64,
     pub status: SessionStatus,
@@ -114,6 +118,7 @@ impl FlowRecord {
             autonomy: request.autonomy,
             publish: request.publish,
             research: request.research.clone(),
+            prove: request.prove,
             progress: None,
             limit: None,
             started_at: now,
@@ -192,6 +197,7 @@ impl FlowRecord {
             research: self.research.clone(),
             issue: self.issue.clone(),
             attachments: self.attachments.clone(),
+            prove: self.prove,
         }
     }
 
@@ -224,6 +230,7 @@ impl FlowRecord {
             attachments: self.attachments.clone(),
             autonomy: self.autonomy,
             publish: self.publish,
+            prove: self.prove,
             started_at: self.started_at,
             updated_at: self.updated_at,
             status: self.status,

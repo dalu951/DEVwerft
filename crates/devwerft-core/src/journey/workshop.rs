@@ -874,6 +874,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             issue: None,
             cancel: self.supplies.cancel,
             limits: FlowLimits::default(),
+            prover: None,
             journal: Some(&mut notebook),
             from,
         }

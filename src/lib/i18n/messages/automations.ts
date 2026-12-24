@@ -102,6 +102,7 @@ export default defineMessages({
     "automations.check.unavailable": "hier nicht möglich",
     "automations.check.timed-out": "Zeitlimit erreicht",
     "automations.secretScan": "Suche nach Zugangsdaten",
+    "automations.fewerTests": "Weniger Tests als vorher",
   },
   en: {
     "automations.intro": "Write down what an agent should do for you regularly. The result appears under “Waiting for you”.",
@@ -203,5 +204,6 @@ export default defineMessages({
     "automations.check.unavailable": "not possible here",
     "automations.check.timed-out": "time limit reached",
     "automations.secretScan": "Search for credentials",
+    "automations.fewerTests": "Fewer tests than before",
   },
 });

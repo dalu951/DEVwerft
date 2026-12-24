@@ -130,6 +130,7 @@ impl Checker for FakeChecker {
             } else {
                 "test x ... FAILED".into()
             },
+            count: None,
         }
     }
 }
