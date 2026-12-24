@@ -4,6 +4,10 @@ With the companion app you see on the go what your agents are working on, and an
 
 > The companion app is not in the app stores or on the release page yet. For now you have to build it yourself. The file README.md in the source code explains how.
 
+## Trying it without a computer
+
+Tap “Try it without a computer” in the app. You see all features with made-up examples, and nothing is sent. “End demo” takes you back.
+
 ## Pair your phone
 
 1. On your computer, open **Phone** and click “Pair phone …”.
@@ -58,6 +62,10 @@ You don't need the companion app for this, but the free app ntfy from your phone
 4. Click “Send a test to my phone”.
 
 Your phone only shows “Something is waiting for you.”, never a project or task. Anyone who knows the address can see when a hint arrives, so keep it to yourself. If you run your own ntfy server, enter its address.
+
+## Consent for AI
+
+Your computer passes what you write on the phone to the agent, and the agent passes it to its AI provider. That's why the app asks before the first message whether this is all right. You can read without agreeing. Under “Privacy and AI” you withdraw your consent and report inappropriate AI answers.
 
 ## Security
 

@@ -4,6 +4,10 @@ Mit der Begleiter-App siehst du unterwegs, woran deine Agenten arbeiten, und bea
 
 > Die Begleiter-App gibt es noch nicht in den App-Stores und nicht auf der Release-Seite. Zurzeit muss man sie selbst bauen, die Anleitung steht in der Datei README.md des Quellcodes.
 
+## Ohne Rechner ausprobieren
+
+Tippe in der App auf „Ohne Rechner ausprobieren“. Du siehst alle Funktionen mit erfundenen Beispielen, gesendet wird nichts. Mit „Vorführung beenden“ kommst du zurück.
+
 ## Handy koppeln
 
 1. Öffne auf dem Rechner **Handy** und klicke auf „Handy koppeln …“.
@@ -58,6 +62,10 @@ Dafür brauchst du die Begleiter-App nicht, sondern die kostenlose App ntfy aus 
 4. Klicke auf „Test aufs Handy schicken“.
 
 Auf dem Handy steht nur „Etwas wartet auf dich.“, nie ein Projekt oder Auftrag. Wer die Adresse kennt, kann mitlesen, wann ein Hinweis kommt. Behalte sie also für dich. Wer einen eigenen ntfy-Server betreibt, trägt dessen Adresse ein.
+
+## Zustimmung zur KI
+
+Was du am Handy schreibst, gibt dein Rechner an den Agenten weiter und der an seinen KI-Anbieter. Vor der ersten Nachricht fragt die App deshalb, ob das in Ordnung ist. Lesen kannst du auch ohne Zustimmung. Unter „Datenschutz und KI“ nimmst du sie zurück und meldest unangemessene Antworten der KI.
 
 ## Sicherheit
 

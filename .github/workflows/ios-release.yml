@@ -24,13 +24,15 @@ jobs:
   ios:
     runs-on: macos-latest
     timeout-minutes: 45
-    env:
-      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
-      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-      APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
-      APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_DEVELOPMENT_TEAM }}
+    # Secrets stehen nur an den Schritten, die sie brauchen. Installationsskripte
+    # aus `npm ci` bekommen sie so nicht zu sehen.
     steps:
       - name: Secrets prüfen
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+          APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_DEVELOPMENT_TEAM }}
         run: |
           set -euo pipefail
           missing=()
@@ -55,7 +57,18 @@ jobs:
           workspaces: ". -> target"
       - run: npm ci
 
+      - name: iOS-Projekt erzeugen
+        working-directory: mobile
+        env:
+          APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_DEVELOPMENT_TEAM }}
+        run: npx tauri ios init --ci
+      - name: Symbol und Datenschutzangaben ergänzen
+        run: scripts/ios-prepare.sh
+
       - name: API-Schlüssel ablegen
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
         run: |
           set -euo pipefail
           mkdir -p ~/.appstoreconnect/private_keys
@@ -63,12 +76,12 @@ jobs:
           printf '%s' "$APPLE_API_PRIVATE_KEY" > "$key"
           echo "APPLE_API_KEY_PATH=$key" >> "$GITHUB_ENV"
 
-      - name: iOS-Projekt erzeugen
-        working-directory: mobile
-        run: npx tauri ios init --ci
-
       - name: IPA bauen und signieren
         working-directory: mobile
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_DEVELOPMENT_TEAM }}
         # Jede Hochladung braucht eine neue Build-Nummer, die Laufnummer steigt immer.
         run: |
           set -euo pipefail
@@ -83,6 +96,9 @@ jobs:
 
       - name: Zu TestFlight hochladen
         if: inputs.testflight
+        env:
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
         run: |
           set -euo pipefail
           ipa=$(find mobile/src-tauri/gen/apple/build -name '*.ipa' | head -1 || true)

@@ -362,9 +362,42 @@ fn companion_forget(app: AppHandle, connection: State<'_, Connection>) -> Result
     save(&app, &stored)
 }
 
+/// Seiten, die die App öffnen darf. Die Oberfläche nennt nur den Namen.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum Page {
+    Privacy,
+    Report,
+}
+
+const REPO: &str = "https://github.com/dalu951/devwerft";
+
+fn page_url(page: Page, locale: &str) -> String {
+    match page {
+        Page::Privacy if locale == "de" => {
+            format!("{REPO}/blob/main/docs/begleiter/datenschutz.md")
+        }
+        Page::Privacy => format!("{REPO}/blob/main/docs/begleiter/privacy.md"),
+        Page::Report => format!(
+            "{REPO}/issues/new?template=ki-inhalt.yml&version={}",
+            env!("CARGO_PKG_VERSION")
+        ),
+    }
+}
+
+/// Datenschutzerklärung oder Formular für unangemessene KI-Antworten (ADR-0094).
+#[tauri::command]
+fn companion_open(app: AppHandle, page: Page, locale: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    // Am Handy innerhalb der App: Google verlangt, dass man zum Melden nicht hinausmuss.
+    app.opener()
+        .open_url(page_url(page, &locale), Some("inAppBrowser"))
+        .map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default().plugin(tauri_plugin_opener::init());
     #[cfg(mobile)]
     let builder = builder
         .plugin(tauri_plugin_barcode_scanner::init())
@@ -383,6 +416,7 @@ pub fn run() {
             companion_ask,
             companion_disconnect,
             companion_forget,
+            companion_open,
         ])
         .run(tauri::generate_context!())
         .expect("DEVwerft Begleiter konnte nicht gestartet werden");
@@ -401,6 +435,18 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn seiten_zeigen_auf_vorhandene_dateien() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        for locale in ["de", "en"] {
+            let url = page_url(Page::Privacy, locale);
+            let file = url.strip_prefix(&format!("{REPO}/blob/main/")).unwrap();
+            assert!(root.join(file).is_file(), "{file} fehlt");
+        }
+        assert!(page_url(Page::Report, "de").contains("template=ki-inhalt.yml&"));
+        assert!(root.join(".github/ISSUE_TEMPLATE/ki-inhalt.yml").is_file());
     }
 
     #[test]

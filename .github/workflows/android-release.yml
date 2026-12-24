@@ -1,0 +1,171 @@
+name: Android-Release
+
+# Signierte Android-Pakete des DEVwerft-Begleiters (ADR-0094): ein APK zum direkten
+# Installieren und ein AAB für Google Play. Beides landet nur als Artefakt am Lauf,
+# veröffentlicht wird nichts. Secrets: siehe docs/release.md.
+#
+# Ändert ein Pull Request etwas daran, läuft stattdessen die Probe: mit einem
+# Wegwerfschlüssel signieren und auf einem Emulator installieren und aktualisieren.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "mobile/src-tauri/**"
+      - "scripts/android-*.sh"
+      - ".github/workflows/android-release.yml"
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      # Ohne Zwischenspeicher: In ein Release soll nichts aus anderen Läufen geraten.
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+      - name: NDK
+        run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      - run: npm ci
+      - name: Android-Projekt vervollständigen
+        working-directory: mobile
+        run: npx tauri android init --ci
+      - name: Pakete bauen
+        working-directory: mobile
+        # Android und Play nehmen nur steigende Nummern an, die Laufnummer steigt immer.
+        # Diese Datei deshalb nicht umbenennen, sonst zählt GitHub wieder ab 1.
+        run: |
+          set -euo pipefail
+          echo '{"bundle":{"android":{"versionCode":${{ github.run_number }}}}}' > "$RUNNER_TEMP/android.json"
+          npx tauri android build --apk --aab --target aarch64 armv7 x86_64 --ci --config "$RUNNER_TEMP/android.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigniert
+          path: mobile/src-tauri/gen/android/app/build/outputs
+          retention-days: 1
+
+  # Eigener Job, damit der Schlüssel nie neben fremdem Code aus npm, Cargo oder Gradle liegt.
+  sign:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigniert
+          path: unsigniert
+      - name: Signieren
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_SHA256: ${{ vars.ANDROID_KEY_SHA256 }}
+        # Ohne pipefail verdeckte `tee` einen Fehler beim Signieren.
+        run: |
+          set -euo pipefail
+          scripts/android-sign.sh unsigniert signiert | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: devwerft-begleiter-android
+          path: signiert
+          if-no-files-found: error
+          retention-days: 30
+
+  probe:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Nur für die Probe: spart Minuten und ändert am Signieren nichts.
+      CARGO_PROFILE_RELEASE_LTO: "off"
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: 16
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          targets: x86_64-linux-android
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: ". -> target"
+      - name: NDK
+        run: echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+      - run: npm ci
+      - name: Zwei Versionen bauen
+        working-directory: mobile
+        run: |
+          set -euo pipefail
+          npx tauri android init --ci
+          for code in 1 2; do
+            echo "{\"bundle\":{\"android\":{\"versionCode\":$code}}}" > "$RUNNER_TEMP/android.json"
+            npx tauri android build --apk --aab --target x86_64 --ci --config "$RUNNER_TEMP/android.json"
+            cp -r src-tauri/gen/android/app/build/outputs "$RUNNER_TEMP/v$code"
+          done
+      - name: Mit Wegwerfschlüsseln signieren
+        run: |
+          set -euo pipefail
+          export ANDROID_KEY_ALIAS=probe ANDROID_KEYSTORE_PASSWORD
+          for who in eigener fremder; do
+            ANDROID_KEYSTORE_PASSWORD=$(openssl rand -hex 24)
+            key=$(mktemp -u)
+            keytool -genkeypair -keystore "$key" -storetype PKCS12 -storepass:env ANDROID_KEYSTORE_PASSWORD \
+              -alias probe -keyalg RSA -keysize 4096 -validity 2 -dname "CN=Wegwerf-Probe"
+            ANDROID_KEYSTORE=$(base64 -w0 "$key")
+            rm -f "$key"
+            export ANDROID_KEYSTORE
+            for code in 1 2; do scripts/android-sign.sh "$RUNNER_TEMP/v$code" "$RUNNER_TEMP/$who$code"; done
+          done
+      - name: Emulator starten
+        run: |
+          set -euo pipefail
+          sudo chmod 666 /dev/kvm
+          image="system-images;android-36;google_apis;x86_64"
+          tools=$ANDROID_HOME/cmdline-tools/latest/bin
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          # avdmanager und Emulator suchen sonst je nach XDG_CONFIG_HOME an verschiedenen Orten.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          # Nicht als Pipe: `yes` endet mit einem Fehler, sobald sdkmanager fertig ist.
+          "$tools/sdkmanager" emulator platform-tools "$image" > /dev/null < <(yes 2> /dev/null)
+          echo no | "$tools/avdmanager" create avd -n probe -k "$image" -d pixel_6
+          nohup "$ANDROID_HOME/emulator/emulator" -avd probe -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' \
+            || { echo "::error::Der Emulator startet nicht."; cat "$RUNNER_TEMP/emulator.log"; exit 1; }
+          adb shell settings put global window_animation_scale 0
+      - name: Installieren und aktualisieren
+        run: scripts/android-probe.sh "$RUNNER_TEMP"/{eigener1,eigener2,fremder2}/DEVwerft-Begleiter.apk "$RUNNER_TEMP/bilder"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: probe-bilder
+          path: |
+            ${{ runner.temp }}/bilder
+            ${{ runner.temp }}/emulator.log
+          if-no-files-found: ignore
+          retention-days: 7
