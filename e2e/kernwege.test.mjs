@@ -1,10 +1,18 @@
 // Die Kernwege der App von Anfang bis Ende (ADR-0085): echte App, echtes Git, nachgebauter
 // Agent, nur Tastatur. Auf jeder Station misst axe-core, ob schwere Hürden dazukamen.
 import assert from "node:assert/strict";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { App, KEY, git, machine } from "./app.mjs";
+
+/** Übersetzt eine Meldung des Kerns wie die Oberfläche (ADR-0089). */
+async function translate(text) {
+  const { translator } = await import("../src/lib/i18n/said.ts");
+  const core = new URL("../src/lib/i18n/core/", import.meta.url);
+  const areas = await Promise.all(readdirSync(core).map((file) => import(new URL(file, core).href)));
+  return translator(Object.assign({}, ...areas.map((area) => area.default)))(text);
+}
 
 const LISTE = { "liste.txt": "eins\n", "README.md": "# Liste\n" };
 
@@ -182,6 +190,42 @@ describe("Kernwege", { concurrency: 3 }, () => {
       await app.page.run(`document.querySelectorAll(".shell > nav > button:not(.view-btn):not(.palette-btn)")[arguments[0]].click()`, i);
       await app.until(`Inhalt in „${name}“`, () => app.page.run(`const text = document.querySelector("main").innerText.trim(); return text.length > 10 && !text.includes("Lädt")`));
       await measure(name);
+    }
+  });
+
+  way("Fehler auf Englisch", { projects: { Liste: LISTE } }, async (app, place) => {
+    await app.page.run(`localStorage.setItem("devwerft.locale", "en"); window.vorher = true; location.reload();`);
+    await app.until("die englische Oberfläche", () => app.page.run(`return !window.vorher && !!document.querySelector("nav .palette-btn")`));
+
+    const taken = join(place.home, "Projekte", "Liste");
+    await app.use("New project");
+    await app.reach("Name");
+    await app.type("Liste");
+    await app.use("Create project");
+    await app.sees(`There is already a folder with this name: ${taken}`);
+
+    const repo = place.path("Liste");
+    const calls = [
+      ["git_open", { repo: place.home }],
+      ["git_switch_branch", { repo, name: "fehlt" }],
+      ["git_commit", { repo, message: "" }],
+      ["git_commit", { repo, message: "chore: nichts" }],
+      ["git_push", { repo }],
+      ["git_cherry_pick", { repo, commit: "fehlt" }],
+      ["git_add_remote", { repo, name: "origin", url: "" }],
+      ["files_read", { root: repo, file: "fehlt.txt" }],
+      ["files_create", { root: repo, path: "../daneben.txt", dir: false }],
+      ["roadmap_undo", { repo }],
+      ["history_get", { id: "../fremd" }],
+      ["models_probe", { api: "openai", baseUrl: "http://example.com", key: null, id: null }],
+    ];
+    const said = JSON.parse(await app.page.runAsync(`const done = arguments[1];
+      Promise.all(arguments[0].map(([command, args]) => window.__TAURI_INTERNALS__.invoke(command, args)
+        .then(() => command + " ist nicht gescheitert", String))).then((l) => done(JSON.stringify(l)));`, calls));
+    for (const [i, german] of said.entries()) {
+      const english = await translate(german);
+      assert.notEqual(english, german, `${calls[i][0]} bleibt deutsch`);
+      assert.doesNotMatch(english, /[äöüßÄÖÜ„]|\b(nicht|der|die|das|ist|kein|keine|und)\b/, english);
     }
   });
 });

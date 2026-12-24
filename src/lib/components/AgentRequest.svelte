@@ -1,6 +1,6 @@
 <script lang="ts">
   import Dictate from "#lib/components/Dictate.svelte";
-  import { t } from "#lib/i18n/index.svelte";
+  import { t, said } from "#lib/i18n/index.svelte";
   // Freigabe oder Frage eines laufenden Agenten (ADR-0026). Wird am Desktop
   // (Sitzungen) und im Begleiter auf dem Handy gleich verwendet.
   import { approvalTitle, type Answer, type SessionEvent } from "#lib/harness";
@@ -81,7 +81,7 @@
     <div class="tag">{t("req.needsYou")}</div>
     {#if request.kind === "approval"}
       <h3>{approvalTitle(request.tool)}</h3>
-      {#if request.reason}<p class="muted">{request.reason}</p>{/if}
+      {#if request.reason}<p class="muted">{said(request.reason)}</p>{/if}
       {#if request.detail}<pre class:plan={request.tool === "ExitPlanMode"}>{request.detail}</pre>{/if}
       {#if noteOpen}
         {#snippet reason()}<textarea rows="2" placeholder={t("req.notePlaceholder")} bind:value={note}></textarea>{/snippet}

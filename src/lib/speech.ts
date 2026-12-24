@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 import { parseFileError } from "#lib/files";
 import { formatNumber, i18n, t, type MessageKey } from "#lib/i18n/index.svelte";
 

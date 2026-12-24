@@ -1,5 +1,5 @@
 import { resetText } from "#lib/checkpoint";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 import type { FlowEvent, FlowRecord, FlowSummary } from "#lib/flow";
 import type { HarnessKind } from "#lib/harness";
 import type { Entry, SessionRecord, SessionSummary } from "#lib/history";

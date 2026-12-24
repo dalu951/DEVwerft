@@ -1,6 +1,6 @@
 // Wächter für veröffentlichte Produkte (ADR-0073). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/uptime und src-tauri/src/commands/uptime.rs.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 import { i18n, t } from "#lib/i18n/index.svelte";
 
 export interface Fault {

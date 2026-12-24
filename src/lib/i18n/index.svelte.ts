@@ -64,6 +64,7 @@ import usable from "./messages/usable";
 import trust from "./messages/trust";
 import updates from "./messages/updates";
 import uptime from "./messages/uptime";
+import { translator } from "./said";
 
 export { LOCALES, type Locale } from "./core";
 
@@ -105,6 +106,20 @@ export const i18n = new I18n();
 export function t(key: MessageKey, params?: Params): string {
   const message = catalogs[i18n.locale][key] ?? catalogs.de[key];
   return message === undefined ? key : render(message, params, i18n.locale);
+}
+
+/** Meldungen aus dem Rust-Kern: deutscher Satz → englischer Satz. Neue Dateien in `core/` zählen von selbst. */
+export const coreMessages = Object.values(
+  import.meta.glob<Record<string, string>>("./core/*.ts", { eager: true, import: "default" }),
+);
+const english = translator(Object.assign({}, ...coreMessages));
+
+/**
+ * Eine Meldung aus dem Kern in der aktuellen Sprache (ADR-0089). Fehler von Befehlen
+ * übersetzt schon `#lib/tauri`, das hier ist für Ereignisse und gespeicherte Daten.
+ */
+export function said(text: string): string {
+  return i18n.locale === "en" ? english(text) : text;
 }
 
 /** Zahl nach Sprache formatiert. */

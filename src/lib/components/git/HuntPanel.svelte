@@ -11,7 +11,7 @@
     type HuntOptions,
     type HuntView,
   } from "#lib/hunt.svelte";
-  import { t } from "#lib/i18n/index.svelte";
+  import { t, said } from "#lib/i18n/index.svelte";
   import { parseLines } from "#lib/parallel.svelte";
 
   // Geführte Suche nach dem Commit, der einen Fehler gebracht hat (ADR-0080).
@@ -198,7 +198,7 @@
       {/if}
       <p><button class="primary" onclick={start} disabled={starting || !check.trim()}>{t("hunt.start")}</button></p>
     {:else}
-      {#if view.error}<div class="notice error" role="alert">{view.error}</div>{/if}
+      {#if view.error}<div class="notice error" role="alert">{said(view.error)}</div>{/if}
       {#if view.running}
         <div class="now" role="status">
           <span class="spinner" aria-hidden="true"></span>

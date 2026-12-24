@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from "#lib/i18n/index.svelte";
+  import { t, said } from "#lib/i18n/index.svelte";
   import { open, save } from "@tauri-apps/plugin-dialog";
   import {
     fmt, roadmap as api, roadmapEdit, type Change, type Draft, type Edited, type NextTask, type PlanRequest, type Refresh,
@@ -164,7 +164,7 @@
       draft = null;
       const parts = [t("roadmap.imported", { title: result.roadmap.meta.title, phases: result.roadmap.phases.length, tasks: result.roadmap.tasks.length })];
       if (had) parts.push(t("roadmap.importUndo"));
-      if (result.warnings.length) parts.push(t("roadmap.importWarnings", { list: result.warnings.join(" · ") }));
+      if (result.warnings.length) parts.push(t("roadmap.importWarnings", { list: result.warnings.map(said).join(" · ") }));
       notice = parts.join(" ");
       error = null;
       await load();

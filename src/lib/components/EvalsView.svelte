@@ -1,7 +1,7 @@
 <script lang="ts">
   import { save } from "@tauri-apps/plugin-dialog";
   import type { HarnessInfo, HarnessKind } from "#lib/harness";
-  import { t, type MessageKey } from "#lib/i18n/index.svelte";
+  import { t, type MessageKey, said } from "#lib/i18n/index.svelte";
   import { harnessApis, harnessLabels, type ModelProfile } from "#lib/models";
   import {
     cellTone,
@@ -133,7 +133,7 @@
   function problemsOf(c: number, task: TaskId): string {
     return results
       .filter((r) => r.contender === c && r.task === task && !r.passed)
-      .map((r) => t("evals.attemptProblem", { attempt: r.attempt, problems: r.problems.join(" ") }))
+      .map((r) => t("evals.attemptProblem", { attempt: r.attempt, problems: r.problems.map(said).join(" ") }))
       .join("\n");
   }
 
@@ -496,7 +496,7 @@
           {#each failures as f, n (n)}
             <li>
               <strong>{current.contenders[f.contender]?.label}</strong> ·
-              {t("evals.failureLine", { task: taskTitle(f.task), attempt: f.attempt, problems: f.problems.join(" ") })}
+              {t("evals.failureLine", { task: taskTitle(f.task), attempt: f.attempt, problems: f.problems.map(said).join(" ") })}
             </li>
           {/each}
         </ul>

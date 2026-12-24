@@ -1,5 +1,5 @@
 // Zeitlimit je Prüfung. Spiegel von crates/devwerft-core/src/flow/limit.rs.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 
 export const MIN_MINUTES = 1;
 export const MAX_MINUTES = 240;

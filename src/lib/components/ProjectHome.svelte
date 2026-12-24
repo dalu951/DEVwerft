@@ -16,7 +16,7 @@
     totalFindings,
     type WatchProjectStatus,
   } from "#lib/securityWatch";
-  import { t } from "#lib/i18n/index.svelte";
+  import { t, said } from "#lib/i18n/index.svelte";
   import {
     ciLabel,
     projectApi,
@@ -343,7 +343,7 @@
       <p class="ui-muted">{t("common.loading")}</p>
     {:else if !remote.kind}
       <p class="ui-muted">
-        {git && !git.has_remote ? t("home.prs.noRemote") : (remote.problem ?? t("home.prs.noForge"))}
+        {git && !git.has_remote ? t("home.prs.noRemote") : (remote.problem ? said(remote.problem) : t("home.prs.noForge"))}
       </p>
       {#if git?.has_remote}<button class="ui-btn" onclick={() => onNavigate("Dienste")}>{t("home.prs.connect")}</button>{/if}
     {:else if remote.pull_requests.length}
@@ -366,7 +366,7 @@
     {:else}
       <p class="ui-muted">{t("home.prs.none", { pr: prWord })}</p>
     {/if}
-    {#if remote?.kind && remote.problem}<p class="warn-text small">{remote.problem}</p>{/if}
+    {#if remote?.kind && remote.problem}<p class="warn-text small">{said(remote.problem)}</p>{/if}
   </section>
 
   <CiGuard path={project.path} />
@@ -381,7 +381,7 @@
         {#each local.hints as hint}
           <li>
             <span class="ui-badge {severityClass(hint.severity)}">{severityLabel(hint.severity)}</span>
-            <span class="grow">{hint.text}</span>
+            <span class="grow">{said(hint.text)}</span>
             <button class="link small" onclick={() => onNavigate(areaTarget[hint.area])}>{t("common.view")}</button>
           </li>
         {/each}
