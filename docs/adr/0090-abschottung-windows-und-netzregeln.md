@@ -87,6 +87,9 @@
     `os.mkdir(…, 0o700)` in Python. Im temporären Ordner geht es, deshalb laufen `pip` und `tempfile`.
   - Git Bash läuft unter Windows nur aus „Git for Windows“, nicht aus einem eigenen MSYS2. Andere
     Programme mit benannten Sperren scheitern aus demselben Grund wie der Rust-Compiler.
+  - Antigravity CLI (ADR-0093) kam danach dazu. Seine Adressen folgen Googles Liste, geprüft ist es im
+    Schutz mit Netzregeln nur unter Linux. Unter Windows braucht es die Anmeldung in einer Datei, weil
+    die Anmeldeinformationen von Windows dem Konto des Nutzers gehören.
   - Kimi Code bemerkt unter Windows geänderte Einstellungen und Skills erst beim nächsten Start, weil
     es dafür den Benutzerordner überwachen müsste.
   - Der eigene Schutz der freien Befehle von Claude Code mit fremdem Modell (ADR-0067) bleibt bei

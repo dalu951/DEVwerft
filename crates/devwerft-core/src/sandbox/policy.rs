@@ -137,7 +137,7 @@ const SECRETS: [&str; 68] = [
 ];
 
 /// Werkzeuge im Benutzerordner, nur lesbar.
-const TOOLS: [&str; 59] = [
+const TOOLS: [&str; 60] = [
     ".gitconfig",
     ".config/git/config",
     ".config/git/ignore",
@@ -186,6 +186,7 @@ const TOOLS: [&str; 59] = [
     // Windows
     "AppData/Local/Programs",
     "AppData/Local/Volta",
+    "AppData/Local/agy",
     "AppData/Local/fnm",
     "AppData/Local/mise",
     "AppData/Local/ms-playwright",
@@ -216,7 +217,7 @@ fn agent_dirs(harness: HarnessKind) -> &'static [&'static str] {
             ".local/share/opencode",
             ".local/state/opencode",
         ],
-        HarnessKind::Gemini => &[".gemini"],
+        HarnessKind::Gemini | HarnessKind::Antigravity => &[".gemini"],
         HarnessKind::Qwen => &[".qwen"],
     }
 }
@@ -238,6 +239,11 @@ fn agent_config(harness: HarnessKind) -> &'static [&'static str] {
     match harness {
         HarnessKind::Claude => &[".claude/settings.json"],
         HarnessKind::Codex => &[".codex/config.toml"],
+        HarnessKind::Antigravity => &[
+            ".gemini/antigravity-cli/settings.json",
+            ".gemini/config/hooks.json",
+            ".gemini/config/mcp_config.json",
+        ],
         _ => &[],
     }
 }

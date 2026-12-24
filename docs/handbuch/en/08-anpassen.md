@@ -60,7 +60,7 @@ The check sends fixed sample text to your server and finds out whether agents ca
 
 If something does not work, the next step is shown beside it, for Ollama for example the right setting. If the context is large enough, DEVwerft sets it for every agent, together with the time limit. If you change the address or the model, check again. The same goes for changes on the server.
 
-Not every agent can talk to every server. DEVwerft shows what fits together. Gemini CLI only uses its own sign-in.
+Not every agent can talk to every server. DEVwerft shows what fits together. Gemini CLI and Antigravity CLI only use their own sign-in.
 
 ## Accounts
 

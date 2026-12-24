@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { cleanEnv, compareVersions, formatSpans, readResult, summary, targets, widen } from "./agent-watch.mjs";
+import { cleanEnv, compareVersions, formatSpans, readRelease, readResult, summary, targets, widen } from "./agent-watch.mjs";
 import { plan } from "./agent-watch-report.mjs";
 
 const spans = [
@@ -31,6 +31,22 @@ describe("Verträglichkeitswächter", () => {
       "1.19.6",
       "2.6.7",
     ]);
+  });
+
+  it("nimmt Antigravity CLI nur aus Googles Ablage und nur in der neuesten Version", () => {
+    const span = { agent: "antigravity", package: "antigravity-cli", from: "1.6.4", to: "1.7.0" };
+    expect(targets([span], { checked: true }).map((t) => t.version)).toEqual(["latest"]);
+    const release = {
+      version: "1.7.0",
+      url: "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.7.0/linux-x64/cli.tar.gz",
+      sha512: "a".repeat(128),
+    };
+    const read = (more, wanted = "latest") => readRelease(JSON.stringify({ ...release, ...more }), wanted);
+    expect(read({})).toEqual(release);
+    expect(read({}, "1.7.0")).toEqual(release);
+    expect(() => read({}, "1.6.4")).toThrow("nur noch 1.7.0");
+    expect(() => read({ url: "https://example.org/cli.tar.gz" })).toThrow("fremde Adresse");
+    expect(() => read({ sha512: "" })).toThrow("unbekannte Form");
   });
 
   it("erweitert Spannen nur um bestandene, neuere, fertige Versionen", () => {

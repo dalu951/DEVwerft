@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 use tempfile::NamedTempFile;
 
 use super::answer::{Answer, AnswerError};
+use super::antigravity;
 use super::command::{HarnessCommand, HarnessKind, steering_message, without_codex_sandbox};
 use super::dialog::Reach;
 use super::kimi;
@@ -191,6 +192,19 @@ impl SessionProcess {
         // Vor allem anderen: Schon das Abfragen der Einstellungen lädt bei
         // OpenCode die Plugins des Projekts (ADR-0051).
         crate::trust::check(&command.workdir).map_err(std::io::Error::other)?;
+        if command.harness == HarnessKind::Antigravity
+            && antigravity::never_asks(command)
+            && let Some(quiet) = &command.fallback
+        {
+            on_event(SessionEvent::Notice {
+                message:
+                    "In den Einstellungen von Antigravity CLI ist festgelegt, dass es Befehle \
+                          ohne Rückfrage ausführt. Deshalb arbeitet der Agent hier ohne Rückfragen \
+                          und lässt aus, was er nicht darf."
+                        .into(),
+            });
+            return Self::start_command(quiet, on_event);
+        }
         let program = shim::resolve(command.program);
         let mut policies = None;
         let mut fenced = false;
@@ -207,6 +221,7 @@ impl SessionProcess {
                 order = prepared;
                 (command.args.clone(), env)
             }
+            HarnessKind::Antigravity => (antigravity::prepare(command), command.env.clone()),
             HarnessKind::Codex if sandbox::replaces_own_sandbox(&command.workdir) => {
                 if let Some(order) = &mut app_server {
                     order.sandbox = "danger-full-access";

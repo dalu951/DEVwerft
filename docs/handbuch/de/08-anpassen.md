@@ -60,7 +60,7 @@ Die Prüfung schickt festen Beispieltext an deinen Server und stellt fest, ob Ag
 
 Klappt etwas nicht, steht der nächste Schritt daneben, bei Ollama zum Beispiel die passende Einstellung. Reicht der Kontext, stellt DEVwerft ihn zusammen mit dem Zeitlimit für jeden Agenten passend ein. Änderst du Adresse oder Modell, prüfe erneut. Dasselbe gilt, wenn du am Server etwas umstellst.
 
-Nicht jeder Agent kann mit jedem Server sprechen. DEVwerft zeigt, was zusammenpasst. Gemini CLI nutzt nur die eigene Anmeldung.
+Nicht jeder Agent kann mit jedem Server sprechen. DEVwerft zeigt, was zusammenpasst. Gemini CLI und Antigravity CLI nutzen nur die eigene Anmeldung.
 
 ## Konten
 

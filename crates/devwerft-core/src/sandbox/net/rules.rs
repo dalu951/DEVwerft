@@ -73,6 +73,20 @@ fn own_service(harness: HarnessKind) -> &'static [&'static str] {
             "oauth2.googleapis.com",
             "accounts.google.com",
         ],
+        // Laut Google für die Anmeldung, die Tarife und das Modell nötig:
+        // https://antigravity.google/docs/business/networking/
+        HarnessKind::Antigravity => &[
+            "antigravity.google",
+            "accounts.google.com",
+            "oauth2.googleapis.com",
+            "www.googleapis.com",
+            "cloudcode-pa.googleapis.com",
+            "daily-cloudcode-pa.googleapis.com",
+            "aicode.googleapis.com",
+            "businessaicode.googleapis.com",
+            "aiplatform.googleapis.com",
+            "generativelanguage.googleapis.com",
+        ],
         HarnessKind::Qwen => &[
             "chat.qwen.ai",
             "portal.qwen.ai",
@@ -277,6 +291,24 @@ mod tests {
         assert!(!allows("example.com", 443));
         assert!(!allows("api.anthropic.com", 22));
         assert!(!rules.allows(None, &[], "api.anthropic.com", 443));
+    }
+
+    #[test]
+    fn antigravity_erreicht_anmeldung_und_modell_von_google() {
+        let rules = NetRules {
+            limited: true,
+            hosts: Vec::new(),
+        };
+        let allows = |host| rules.allows(Some(HarnessKind::Antigravity), &[], host, 443);
+        for host in [
+            "oauth2.googleapis.com",
+            "daily-cloudcode-pa.googleapis.com",
+            "aicode.googleapis.com",
+        ] {
+            assert!(allows(host), "{host}");
+        }
+        // Hierhin ließen sich Dateien aus dem Projekt hochladen.
+        assert!(!allows("storage.googleapis.com") && !allows("play.googleapis.com"));
     }
 
     #[test]

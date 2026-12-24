@@ -44,6 +44,10 @@ pub enum AnswerError {
     Closed,
 }
 
+/// So oft geht es nach einer Ablehnung ohne den Menschen weiter, falls der
+/// Agent dafür seinen Durchgang abbricht. Danach versucht er nur noch dasselbe.
+pub(super) const MAX_NUDGES: usize = 5;
+
 /// Sagt dem Agenten nach einer Ablehnung, wie es weitergeht.
 pub(super) const DENIED: &str = "The user denied this action. Do not retry it; continue another \
                                  way or explain what you need.";

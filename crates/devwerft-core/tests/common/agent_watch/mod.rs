@@ -552,19 +552,26 @@ impl Watch {
     fn backend(&self, port: u16) -> Result<HarnessEnv, String> {
         let root = format!("http://127.0.0.1:{port}");
         let Some(api) = accepted_apis(self.harness).first().copied() else {
-            // Gemini CLI kennt nur die eigene Anmeldung. Ein Schlüssel und eine
-            // eigene Adresse lassen sich nur an der App vorbei setzen.
+            // Gemini CLI und Antigravity CLI kennen nur die eigene Anmeldung. Ein
+            // Schlüssel und eine eigene Adresse lassen sich nur an der App vorbei
+            // setzen.
             let mut env = HarnessEnv::default();
             env.put("GEMINI_API_KEY", "k");
             env.put("GOOGLE_GEMINI_BASE_URL", &root);
             env.put("GEMINI_MODEL", "gemini-2.5-pro");
-            let settings = self.home.join(".gemini/settings.json");
+            let (file, login) = match self.harness {
+                HarnessKind::Antigravity => (
+                    ".gemini/antigravity-cli/settings.json",
+                    r#"{"modelProvider":"gemini"}"#,
+                ),
+                _ => (
+                    ".gemini/settings.json",
+                    r#"{"security":{"auth":{"selectedType":"gemini-api-key"}}}"#,
+                ),
+            };
+            let settings = self.home.join(file);
             fs::create_dir_all(settings.parent().unwrap()).map_err(|err| err.to_string())?;
-            fs::write(
-                settings,
-                r#"{"security":{"auth":{"selectedType":"gemini-api-key"}}}"#,
-            )
-            .map_err(|err| err.to_string())?;
+            fs::write(settings, login).map_err(|err| err.to_string())?;
             return Ok(env);
         };
         let profile = ModelProfile {
