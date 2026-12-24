@@ -239,14 +239,15 @@ export class App {
   }
 
   /**
-   * Wartet, bis die Seite 300 ms gleich bleibt. Wird ein Knopf mitten in der Messung bedienbar,
-   * hält axe ihn für einen aktiven Knopf mit den blassen Farben eines gesperrten.
+   * Wartet, bis nichts mehr lädt und die Seite 300 ms gleich bleibt. Wird ein Knopf mitten in der
+   * Messung bedienbar, hält axe ihn für einen aktiven Knopf mit den blassen Farben eines gesperrten.
+   * Verschwindet ein „Lädt …“, misst axe die Schrift gegen Weiß.
    */
   async quiet() {
     let before;
-    for (let i = 0; i < 20; i++) {
-      const now = await this.page.run("return document.body.innerHTML");
-      if (now === before) return;
+    for (let i = 0; i < 40; i++) {
+      const [now, loading] = await this.page.run(`return [document.body.innerHTML, document.body.innerText.includes("Lädt …")]`);
+      if (now === before && !loading) return;
       before = now;
       await pause(300);
     }
