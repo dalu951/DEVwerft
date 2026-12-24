@@ -220,12 +220,18 @@ fn say(text: &str) -> Move {
     Box::new(move |_| text.clone())
 }
 
-/// Ersetzt in einer Datei und antwortet kurz.
+/// Ersetzt in einer Datei und antwortet kurz. Unter Windows checkt Git je nach
+/// Einstellung mit CRLF aus, das behält auch ein echter Agent bei.
 fn swap(file: &'static str, old: &'static str, new: &'static str) -> Move {
     Box::new(move |dir| {
         let text = read(dir, file);
-        assert!(text.contains(old), "{old} fehlt in {file}");
-        fs::write(dir.join(file), text.replace(old, new)).unwrap();
+        let ends = |part: &str| match text.contains("\r\n") {
+            true => part.replace('\n', "\r\n"),
+            false => part.to_string(),
+        };
+        let (old, new) = (ends(old), ends(new));
+        assert!(text.contains(&old), "{old} fehlt in {file}");
+        fs::write(dir.join(file), text.replace(&old, &new)).unwrap();
         "Geändert.".into()
     })
 }
@@ -395,7 +401,8 @@ fn play_until(case: Case, moves: Vec<Move>, stop: Option<Stage>) -> Outcome {
         assert!(copy.changes.is_empty(), "offen: {:?}", copy.changes);
     }
     assert!(!desk.root.join("agent.md").exists());
-    assert_eq!(read(&desk.root, ".gitignore"), "node_modules/\n");
+    let ignored = read(&desk.root, ".gitignore").replace("\r\n", "\n");
+    assert_eq!(ignored, "node_modules/\n");
     // Der Hauptstand ist, wie er war.
     assert_eq!(listing(&project), before);
     assert_eq!(repo.log(1).unwrap()[0].id, head);

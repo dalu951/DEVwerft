@@ -84,14 +84,15 @@ impl<'a> Desk<'a> {
         Ok(())
     }
 
+    /// Git stellt den alten Stand her, dann stimmen auch die Zeilenenden.
     fn tidy(&self) {
-        let Ok(now) = self.changes() else { return };
+        let (Ok(repo), Ok(now)) = (Repo::open(&self.root), self.changes()) else {
+            return;
+        };
         for file in now.iter().filter(|f| self.aside.contains(&f.path)) {
-            let path = self.root.join(&file.path);
-            let _ = match &file.before {
-                Some(text) => crate::storage::write_atomic(&path, text.as_bytes()),
-                None => std::fs::remove_file(&path),
-            };
+            let _ = repo
+                .unstage(&[&file.path])
+                .and_then(|()| repo.discard_file(&file.path));
         }
     }
 
