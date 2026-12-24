@@ -123,7 +123,8 @@ fn lcov(text: &str, dir: &Path) -> Lines {
             let inside = [root.as_path(), dir]
                 .iter()
                 .find_map(|root| path.strip_prefix(root).ok())
-                .or(path.is_relative().then_some(path));
+                // Unter Windows gilt `/ordner` ohne Laufwerk als relativ.
+                .or((path.is_relative() && !path.has_root()).then_some(path));
             current = inside.map(|p| {
                 let path = p.to_string_lossy().replace('\\', "/");
                 path.strip_prefix("./").unwrap_or(&path).to_string()
