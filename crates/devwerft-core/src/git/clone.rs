@@ -89,13 +89,9 @@ fn clone_checked(url: &str, dest: &Path, auth: Option<&GitAuth>) -> Result<(), G
     }
     cmd.args(["clone", "--", url]).arg(dest);
 
-    let output = cmd.output().map_err(|e| {
-        if e.kind() == std::io::ErrorKind::NotFound {
-            GitError::Git("git ist nicht installiert".into())
-        } else {
-            GitError::Git(e.to_string())
-        }
-    })?;
+    let output = cmd
+        .output()
+        .map_err(|e| GitError::Git(crate::toolbox::ToolboxError::not_started("git", &e)))?;
     if output.status.success() {
         Ok(())
     } else {

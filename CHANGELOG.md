@@ -6,6 +6,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Neue Funktionen
 
+- **Vom leeren Rechner zur ersten Idee:** Fehlen Git, Node.js oder ein Agent, zeigt DEVwerft „Was noch fehlt“ und installiert es auf Klick, ohne Administratorrechte, ohne Terminal und ohne Neustart. Vorher steht dabei, welches Konto Claude Code und Codex brauchen und wie es ohne Konto mit einem eigenen Modell geht. Auch anmelden kannst du dich per Klick.
 - **Parallele Agenten sofort startklar:** Je Projekt stellst du einmal ein, was vor dem Start läuft (etwa `npm ci`) und welche Dateien wie `.env` mitkommen. Jeder Agent bekommt einen eigenen Port, damit mehrere dieselbe Web-App gleichzeitig starten können. Mitgenommene Dateien kommen nicht in Commits: Hat ein Agent sie doch gesichert, hält DEVwerft das Übernehmen an. Du wählst den Ausgangs-Branch und den Ort und siehst den belegten Speicherplatz. Neu ist auch: „Branch behalten“ sichert offene Änderungen vorher, und übernommen wird nur, wenn das Projekt auf dem Ausgangs-Branch steht.
 - **Am Handy weiterschreiben:** In der Begleiter-App liest du ganze Unterhaltungen, auch frühere, und schreibst dem Agenten weiter. Arbeitet er noch, wartet deine Nachricht. Vom Handy aus arbeitet er immer vorsichtig und fragt nach. Beides schaltest du am Rechner unter „Handy“ frei. Dort gestartete Sitzungen stehen jetzt im Verlauf und gehen am Rechner weiter.
 - **„Mein Produkt“ am Handy:** Unterwegs siehst du, wie weit dein Produkt ist, samt Bildern vom Ausprobieren. Du bestätigst, was entstehen soll, beantwortest Fragen und schickst Wünsche. Beides schaltest du am Rechner unter „Handy“ frei.
@@ -37,6 +38,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Behoben
 
+- **Keine rohen Fehlermeldungen mehr:** Fehlt Git oder klappt etwas mit Dateien oder Netz nicht, sagt DEVwerft in Worten, was los ist und wie es weitergeht, statt „os error 2“ zu zeigen.
 - **Eine beschädigte Datei sperrt nichts mehr:** Wird nach einem Stromausfall oder bei voller Festplatte eine Datei von DEVwerft unlesbar, fängt nur dieser Bereich neu an. Der alte Inhalt liegt beiseite, und oben im Fenster steht, was betroffen ist. Standen dort dein Budget, deine Modelle oder der Schutz, startet kein Agent, bis du es bestätigst.
 - **Links öffnen sich:** Links in der App, etwa zu Pull Requests, Anleitungen und Regeln der Anbieter, taten nichts. Jetzt gehen sie im Browser auf, auch aus dem AppImage unter neuen Linux-Fassungen. Klappt es einmal nicht, zeigt DEVwerft die Adresse.
 - **AppImage unter Linux:** Agenten, Terminal und Tests bekommen jetzt deine Umgebung statt der des AppImage. Bisher startete Python darin nicht, und auf Ubuntu 26.04 auch kein Agent aus npm. Nach einem Update startet DEVwerft dort wieder von selbst.

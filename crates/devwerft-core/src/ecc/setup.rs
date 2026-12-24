@@ -10,6 +10,7 @@ use serde_json::Value;
 use super::manager::{EccManager, EccState, EccStatus, Health, NodeState};
 use super::runner::{CommandOutput, CommandRunner, RunError};
 use crate::harness::{HarnessKind, SetupChannel, SetupScope};
+use crate::toolbox::{Tool, ToolboxError, explain_missing, package_folder};
 
 /// Profil für neue Installationen: das ECC-Standardprofil für Entwicklung.
 pub const DEFAULT_PROFILE: &str = "developer";
@@ -54,13 +55,13 @@ pub fn readiness(status: &EccStatus, target: &str) -> Readiness {
     match &status.node {
         NodeState::Missing => {
             return Readiness::Blocked {
-                reason: "Node.js fehlt. Installiere Node.js 18 oder neuer von nodejs.org.".into(),
+                reason: ToolboxError::missing(Tool::Node.program()),
             };
         }
         NodeState::TooOld { version } => {
             return Readiness::Blocked {
                 reason: format!(
-                    "Node.js {version} ist zu alt. Installiere Version 18 oder neuer von nodejs.org."
+                    "Node.js {version} ist zu alt. Unter „Einrichtung“ installiert DEVwerft dir ein neues."
                 ),
             };
         }
@@ -218,7 +219,7 @@ impl<'a, R: CommandRunner> Setup<'a, R> {
         } else {
             "--no-hooks"
         };
-        let (label, program, args): (&str, &str, Vec<&str>) = match step {
+        let (label, program, mut args): (&str, &str, Vec<&str>) = match step {
             SetupStep::InstallPackage => (
                 "Installation der Agenten-Grundausstattung",
                 "npm",
@@ -257,20 +258,38 @@ impl<'a, R: CommandRunner> Setup<'a, R> {
             SetupStep::InstallPackage => None,
             _ => plan.dir,
         };
-        let output = self
-            .runner
-            .run_in(dir, program, &args)
-            .map_err(|err| SetupError {
-                step: label.into(),
-                message: match err {
-                    RunError::NotFound(p) => format!("Programm nicht gefunden: {p}"),
-                    RunError::Io(m) | RunError::TimedOut(m) => m,
-                },
-            })?;
+        let run = |args: &[&str]| {
+            self.runner
+                .run_in(dir, program, args)
+                .map_err(|err| SetupError {
+                    step: label.into(),
+                    message: explain_missing(&err),
+                })
+        };
+        let mut output = run(&args)?;
+        // Der Ordner von npm gehört oft dem System, dann hilft unser eigener.
+        if *step == SetupStep::InstallPackage
+            && !output.success
+            && [&output.stdout, &output.stderr]
+                .iter()
+                .any(|text| text.contains("EACCES") || text.contains("EPERM"))
+            && let Some(folder) = package_folder()
+        {
+            let folder = folder.display().to_string();
+            args.extend(["--prefix", &folder]);
+            output = run(&args)?;
+        }
         if !output.success {
+            let cause = (*step == SetupStep::InstallPackage)
+                .then(|| {
+                    let text = format!("{}\n{}", output.stdout, output.stderr);
+                    let place = package_folder().unwrap_or_else(|| "npm".into());
+                    ToolboxError::npm_cause(&text, &place)
+                })
+                .flatten();
             return Err(SetupError {
                 step: label.into(),
-                message: failure_text(&output),
+                message: cause.map_or_else(|| failure_text(&output), |cause| cause.to_string()),
             });
         }
         if plan.guided
@@ -354,9 +373,6 @@ fn failure_text(output: &CommandOutput) -> String {
     } else {
         output.stderr.trim()
     };
-    if text.contains("EACCES") {
-        return "Keine Schreibrechte für globale npm-Pakete. Richte ein npm-Präfix im Benutzerordner ein (npm config set prefix ~/.npm-global) oder nutze nvm.".into();
-    }
     let lines: Vec<&str> = text.lines().rev().take(6).collect();
     let tail: Vec<&str> = lines.into_iter().rev().collect();
     if tail.is_empty() {

@@ -19,6 +19,8 @@ on:
       - "crates/devwerft-core/src/sandbox/**"
       - "crates/devwerft-core/examples/agentenwaechter.rs"
       - "crates/devwerft-core/tests/common/agent_watch/**"
+      - "crates/devwerft-core/src/toolbox/**"
+      - "crates/devwerft-core/tests/toolbox.rs"
 
 concurrency:
   group: agent-watch-${{ github.ref }}
@@ -45,6 +47,25 @@ jobs:
           name: agentenwaechter
           path: target/debug/examples/agentenwaechter
           retention-days: 1
+
+  # Git und Node.js, wie DEVwerft sie installiert: laden, prüfen, starten (ADR-0104).
+  tools:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Für Apple Silicon hat GitHub oft stundenlang keinen Rechner frei.
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: ". -> target"
+      - run: cargo test -p devwerft-core --test toolbox -- echt
 
   # Hier läuft fremder, ganz neuer Code: ohne Schreibrechte, ohne Secrets und
   # ohne Cache, den andere Läufe weiterverwenden.

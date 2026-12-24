@@ -57,6 +57,11 @@ windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
 name = "no_window"
 harness = false
 
+# Spielt Git, Node.js, npm und den Agenten selbst.
+[[test]]
+name = "toolbox"
+harness = false
+
 # Spielt die Rollen, die sonst die App beim Abschotten übernimmt (ADR-0090).
 [[test]]
 name = "sandbox_windows"

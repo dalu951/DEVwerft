@@ -17,6 +17,7 @@ use std::sync::atomic::AtomicBool;
 use serde::{Deserialize, Serialize};
 
 pub use catalog::{LocalModel, catalog};
+pub(crate) use engine::unpack;
 pub use engine::{Package, VERSION};
 pub use error::LocalError;
 pub use fit::{Fit, Rating, rate};
