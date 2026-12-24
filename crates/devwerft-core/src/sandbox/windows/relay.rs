@@ -267,6 +267,8 @@ fn start_restricted() -> io::Result<i32> {
         Sid::parse("S-1-1-0")?,      // Jeder
         Sid::parse("S-1-5-32-545")?, // Benutzer
         Sid::parse("S-1-5-12")?,     // Eingeschränkt
+        // Besitzer. Python gibt eigene temporäre Ordner nur ihm frei.
+        Sid::parse("S-1-3-4")?,
     ];
     for sid in std::env::var(SIDS).unwrap_or_default().split(',') {
         if !sid.is_empty() {
