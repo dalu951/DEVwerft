@@ -19,6 +19,8 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Autopilot auf dem neuesten Stand:** Vor jeder Prüfung holt er die neuesten Commits vom Git-Dienst, dein Ordner bleibt dabei unberührt. Neu sagt er dir auch, wenn `AGENTS.md` Befehle oder Pfade nennt, die es nicht mehr gibt.
 - **Testen die Tests wirklich etwas?** DEVwerft merkt selbst, wenn ein Agent Tests löscht oder überspringt oder wenn kein einziger Test lief, und fragt ihn danach. Auf Wunsch baut es kleine Fehler in eine Kopie deines Projekts ein und zeigt, welche kein Test bemerkt und welche geänderten Zeilen kein Test ausführt. Dein Agent bessert die Tests dann nach. In dein Projekt kommen die Fehler nie.
 - **Dein Konto bleibt sicher:** Manche Abos erlauben nur Arbeit, bei der jemand dabei ist, zum Beispiel das von Kimi. DEVwerft erkennt jetzt je Agent, ob ein Abo oder ein API-Schlüssel dahintersteht, und startet damit nichts ohne dich, was der Anbieter verbietet. Unter „Modelle“ siehst du Konto, Regel und Quelle und wählst auf Wunsch ein anderes Modell für Läufe ohne Aufsicht. Mit API-Schlüssel arbeitet Kimi Code nach einer Nutzungsgrenze jetzt auch von selbst weiter.
+- **Voller Schutz unter Windows:** Ein Klick unter „Einrichtung“, und Agenten sehen auch unter Windows nur noch dein Projekt und ihre Werkzeuge. Installationsskripte von Paketen laufen im selben Schutz. Windows fragt dafür einmal nach Administratorrechten.
+- **Internet nur für erlaubte Ziele:** Auf Wunsch erreichen Agenten eines Projekts nur ihr Modell, die üblichen Paketverzeichnisse und was du erlaubst. Gesperrte Ziele siehst du und erlaubst sie mit einem Klick.
 
 ### Behoben
 
@@ -27,6 +29,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Besser lesbar:** Blasse Schrift hat jetzt hell wie dunkel genug Kontrast.
 - **Bildschirmleser:** Die Befehlspalette meldet sich unter Linux jetzt beim Öffnen und nennt den gewählten Treffer.
 - **Prüfung vor dem Veröffentlichen:** Auf langsamen oder ausgelasteten Rechnern wartet sie jetzt länger auf die Anmeldung an deinem Produkt. Bisher meldete sie dann, dass sie an Tabellen nicht herankam.
+- **Schutz unter macOS:** Ein Agent konnte den Git-Ordner deines Projekts umbenennen und so geschützte Einstellungen darin ändern. Das geht nicht mehr.
 
 ## [0.1.2] – 23.12.2026
 

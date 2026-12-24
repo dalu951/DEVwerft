@@ -55,7 +55,7 @@ Etwas hat früher funktioniert und jetzt nicht mehr? Unter **Git** findet „Feh
 3. Klicke auf „Suche starten“. DEVwerft prüft frühere Stände und grenzt den Fehler Schritt für Schritt ein.
 4. Beim Fund zeigt „Änderung ansehen“ den Commit. „Agent erklären lassen“ öffnet eine Sitzung, in der dein Agent die Ursache erklärt.
 
-Die alten Stände laufen abgeschottet in einem eigenen Ordner. Dein Projekt und ungesicherte Änderungen bleiben unberührt. Unter Windows ist der Schutz schwächer, das steht dann im Formular.
+Die alten Stände laufen abgeschottet in einem eigenen Ordner. Dein Projekt und ungesicherte Änderungen bleiben unberührt. Ist der Schutz unter Windows nicht eingerichtet, steht das im Formular.
 
 - **Lässt sich ein Stand nicht prüfen**, überspringt DEVwerft ihn. Dann bleiben manchmal mehrere Commits übrig.
 - **Scheitern alte Stände aus einem anderen Grund**, trage unter „Mehr einstellen“ einen Text aus der Fehlermeldung ein.

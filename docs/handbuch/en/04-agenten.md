@@ -38,7 +38,7 @@ For questions, experiments and small changes. You write, the agent answers and w
 - **Careful:** It edits files but runs no commands.
 - **Autonomous:** It also runs commands. Codex already does so at “Careful”, but only inside the project.
 
-In “Autonomous”, Claude Code has Anthropic check every command. That does not work with your own model, so DEVwerft's protection contains the commands instead. This needs full protection, which so far exists only on Linux, and not on every system there: Ubuntu 24.04, for example, blocks it by default. If it is missing or turned off, a note appears under “Freedom” before you start. Claude Code then only edits files, or asks you before each command.
+In “Autonomous”, Claude Code has Anthropic check every command. That does not work with your own model, so DEVwerft's protection contains the commands instead. This needs a special form of protection, which so far exists only on Linux, and not on every system there: Ubuntu 24.04, for example, blocks it by default. If it is missing or turned off, a note appears under “Freedom” before you start. Claude Code then only edits files, or asks you before each command.
 
 In “Read only” and “Careful”, OpenCode changes nothing outside your project, whether you use version 1 or 2. In “Careful” it also leaves its own settings in the project alone. Plugins and MCP servers are the exception: they do not follow the autonomy level.
 

@@ -8,9 +8,9 @@ export default defineMessages({
     "sandbox.limited": "Teilweise geschützt",
     "sandbox.off": "Schutz aus",
     "sandbox.onText":
-      "Agenten sehen nur dein Projekt und die Werkzeuge, die sie brauchen. Passwörter, Schlüssel und andere Ordner bleiben für sie unsichtbar. Du musst dafür nichts einrichten.",
+      "Agenten sehen nur dein Projekt und die Werkzeuge, die sie brauchen. Passwörter, Schlüssel und andere Ordner bleiben für sie unsichtbar.",
     "sandbox.basicText":
-      "Agenten kommen nur an dein Projekt und die Werkzeuge, die sie brauchen. Passwörter, Schlüssel und andere Ordner bleiben gesperrt. Du musst dafür nichts einrichten.",
+      "Agenten kommen nur an dein Projekt und die Werkzeuge, die sie brauchen. Passwörter, Schlüssel und andere Ordner bleiben gesperrt.",
     "sandbox.limitedText":
       "Auf diesem System kann DEVwerft Agenten noch nicht vollständig abschotten. Zugangsdaten aus der Umgebung bekommen sie nicht, deine Ordner könnten sie aber lesen. Du kannst normal weiterarbeiten. Wähle die Stufe „Vorsichtig“, wenn du sichergehen willst.",
     "sandbox.setupText":
@@ -50,9 +50,9 @@ export default defineMessages({
     "sandbox.limited": "Partly protected",
     "sandbox.off": "Protection off",
     "sandbox.onText":
-      "Agents only see your project and the tools they need. Passwords, keys and other folders stay invisible to them. There is nothing to set up.",
+      "Agents only see your project and the tools they need. Passwords, keys and other folders stay invisible to them.",
     "sandbox.basicText":
-      "Agents only reach your project and the tools they need. Passwords, keys and other folders stay locked. There is nothing to set up.",
+      "Agents only reach your project and the tools they need. Passwords, keys and other folders stay locked.",
     "sandbox.limitedText":
       "DEVwerft cannot fully isolate agents on this system yet. They do not get credentials from the environment, but they could read your folders. You can keep working as usual. Pick “Careful” if you want to be on the safe side.",
     "sandbox.setupText":

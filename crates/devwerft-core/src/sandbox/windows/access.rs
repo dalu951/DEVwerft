@@ -349,7 +349,13 @@ pub(super) fn admit_to_station(station: HWINSTA, account: &Sid) -> io::Result<()
         )
     })?;
     let current = Current { sd, dacl };
-    let entry = [allow(account, ENTER, ONLY_HERE)];
+    let mask = if std::env::var("DEVWERFT_VARIANTE").is_ok_and(|v| v == "weit") {
+        0xF037F
+    } else {
+        ENTER
+    };
+    eprintln!("Station-DACL leer: {}", dacl.is_null());
+    let entry = [allow(account, mask, ONLY_HERE)];
     if current.has(&entry[0]) {
         return Ok(());
     }

@@ -95,15 +95,29 @@ pub(in crate::sandbox) fn works() -> bool {
         let names = Sid::of_path_names()?.text()?;
         let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
         let system = Path::new(&root).join("System32");
-        let out = relay(
-            &system.join("cmd.exe"),
-            &["/d".into(), "/c".into(), "exit 7".into()],
-            &[names],
-            false,
-        )?
-        .current_dir(&system)
-        .stdin(std::process::Stdio::null())
-        .output()?;
+        let command = |v: &str| -> io::Result<Command> {
+            let mut c = relay(
+                &system.join("cmd.exe"),
+                &["/d".into(), "/c".into(), "exit 7".into()],
+                std::slice::from_ref(&names),
+                false,
+            )?;
+            c.current_dir(&system).env("DEVWERFT_VARIANTE", v);
+            Ok(c)
+        };
+        for v in ["ohne", "weit", "standard", "eng"] {
+            let t = std::time::Instant::now();
+            let done = crate::sandbox::finish(
+                command(v)?,
+                None,
+                std::time::Duration::from_secs(15),
+                &Default::default(),
+            );
+            eprintln!("VARIANTE {v} {:?}: {done:?}", t.elapsed());
+        }
+        let out = command("ohne")?
+            .stdin(std::process::Stdio::null())
+            .output()?;
         if out.status.code() != Some(7) {
             crate::diagnostics::fault(
                 "Der Schutz ist eingerichtet, startet aber nicht",
@@ -152,9 +166,25 @@ fn start_as_account(call: &[OsString]) -> io::Result<i32> {
     let mut line = command_line(&program, MIDDLE);
     let mut start = startup()?;
     // Lebt, bis der Lauf endet: Ohne Griff verschwände der Arbeitsplatz.
-    let desk = Desk::open(&Sid::of_account(&account)?)?;
-    let mut place = wide(&desk.path);
-    start.lpDesktop = place.as_mut_ptr();
+    let variant = std::env::var("DEVWERFT_VARIANTE").unwrap_or_default();
+    eprintln!("Variante {variant}");
+    // SAFETY: Probe.
+    unsafe {
+        windows_sys::Win32::System::Diagnostics::Debug::SetErrorMode(0x8003);
+    }
+    let desk = if variant == "ohne" {
+        None
+    } else {
+        Some(Desk::open(&Sid::of_account(&account)?)?)
+    };
+    let mut place = wide(desk.as_ref().map(|d| d.path.clone()).unwrap_or_default());
+    if variant == "standard" {
+        place = wide("WinSta0\\Default");
+    }
+    if variant != "ohne" {
+        start.lpDesktop = place.as_mut_ptr();
+    }
+    eprintln!("Platz {}", String::from_utf16_lossy(&place));
     let mut started = PROCESS_INFORMATION::default();
     // SAFETY: Alle Texte und Strukturen leben bis nach dem Aufruf, der
     // Umgebungsblock endet mit zwei Nullen.
@@ -174,6 +204,7 @@ fn start_as_account(call: &[OsString]) -> io::Result<i32> {
         ))?;
     }
     let child = Child::own(&started);
+    eprintln!("Mitte gestartet");
     // SAFETY: Beide Griffe sind offen. Endet dieser Prozess, schließt Windows den
     // Job und beendet damit alles, was unter dem Agentenkonto läuft.
     unsafe {
@@ -190,6 +221,7 @@ fn start_as_account(call: &[OsString]) -> io::Result<i32> {
 }
 
 fn start_restricted() -> io::Result<i32> {
+    eprintln!("Mitte läuft");
     // Gleiches Konto, also könnten andere Agenten diesen Prozess übernehmen, und
     // er hat noch alle Rechte. Deshalb zuerst die Tür schließen.
     let closed = Descriptor::parse("D:P(A;;GA;;;SY)(A;;RC;;;OW)")?;
@@ -284,10 +316,12 @@ fn start_restricted() -> io::Result<i32> {
             &mut started,
         ))?;
     }
+    eprintln!("innen gestartet");
     Child::own(&started).wait()
 }
 
 fn start_program() -> io::Result<i32> {
+    eprintln!("innen läuft");
     let mut call = unpack().into_iter();
     let program = call
         .next()

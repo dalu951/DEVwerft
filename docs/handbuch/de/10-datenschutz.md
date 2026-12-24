@@ -44,13 +44,14 @@ Wo ein Agent es erlaubt, schaltet DEVwerft dessen Nutzungsstatistik ab: bei Kimi
 
 ## Was Agenten auf deinem Rechner sehen
 
-Agenten arbeiten abgeschottet. Sie sehen dein Projekt, die Werkzeuge zum Bauen und ihre eigene Anmeldung. Passwörter, Schlüssel und andere Ordner bleiben für sie unsichtbar. Du musst dafür nichts einrichten.
+Agenten arbeiten abgeschottet. Sie sehen dein Projekt, die Werkzeuge zum Bauen und ihre eigene Anmeldung. Passwörter, Schlüssel und andere Ordner bleiben für sie unsichtbar. Unter Linux und macOS musst du dafür nichts einrichten.
 
 - Ob der Schutz läuft, steht unter **Einrichtung** bei „Schutz deines Rechners“. Dort erlaubst du auch weitere Ordner oder schaltest ihn für ein Projekt ab.
-- Unter Windows steht dort „Teilweise geschützt“: Agenten bekommen keine Zugangsdaten aus der Umgebung, könnten deine Ordner aber lesen.
-- Der Schutz betrifft Dateien, nicht das Internet. Was im Projekt liegt, kann ein Agent lesen und verschicken, auch eine Datei `.env` mit Passwörtern.
+- **Windows:** Klicke dort einmal auf **Schutz einrichten** und bestätige die Frage von Windows. DEVwerft legt damit zwei Konten an, unter denen nur Agenten arbeiten. Bis dahin steht dort „Teilweise geschützt“: Agenten bekommen keine Zugangsdaten aus der Umgebung, könnten deine Ordner aber lesen. Lege Projekte in deinen Benutzerordner. Was direkt unter `C:\` oder auf einem anderen Laufwerk liegt, könnten Agenten anderer Projekte lesen, aber nicht ändern.
+- **Internet:** Von Haus aus erreichen Agenten jede Adresse. Was im Projekt liegt, könnte ein Agent also verschicken, auch eine Datei `.env` mit Passwörtern. Schalte im Projekt **Internet nur für erlaubte Ziele** ein, dann erreicht er nur noch sein Modell, die üblichen Paketverzeichnisse und was du erlaubst. Braucht er mehr, steht das Ziel unter „Zuletzt gesperrt“, und du erlaubst es mit einem Klick.
+- Lässt sich das Internet auf deinem Rechner nicht einschränken, sagt DEVwerft das dort. Das betrifft einige Linux-Systeme und Windows ohne eingerichteten Schutz.
 - Befehle, die du selbst im Terminal startest, laufen ohne diesen Schutz.
 
 ## Alles entfernen
 
-Deinstalliere DEVwerft wie jedes andere Programm und lösche den App-Ordner. Damit verschwinden auch Sicherungen, die noch darin liegen. Zugangsdaten entfernst du am besten vorher in DEVwerft unter **Dienste**, **Modelle** und **MCP-Server**. Deine Projekte bleiben erhalten. Lokale Modelle und Sprachmodelle liegen unter Windows im zweiten der oben genannten Ordner. Am einfachsten löschst du sie vorher unter **Modelle**.
+Deinstalliere DEVwerft wie jedes andere Programm und lösche den App-Ordner. Damit verschwinden auch Sicherungen, die noch darin liegen. Hast du unter Windows den Schutz eingerichtet, klicke vorher unter **Einrichtung** auf **Einrichtung entfernen**. Zugangsdaten entfernst du am besten auch vorher in DEVwerft unter **Dienste**, **Modelle** und **MCP-Server**. Deine Projekte bleiben erhalten. Lokale Modelle und Sprachmodelle liegen unter Windows im zweiten der oben genannten Ordner. Am einfachsten löschst du sie vorher unter **Modelle**.

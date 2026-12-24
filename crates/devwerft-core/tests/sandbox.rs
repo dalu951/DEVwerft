@@ -328,9 +328,14 @@ fn abbruch_erreicht_auch_abgesetzte_prozesse() {
     use std::time::Duration;
     let world = world();
     let project = world.home.join("proj");
-    let script = "trap '' TERM; (python3 -c 'import os; os.setsid(); os.execvp(\"sh\", [\"sh\", \"-c\", \
-                  \"while :; do echo x >> beat; sleep 0.05; done\"])' &); \
-                  while :; do sleep 0.1; done";
+    let script = if cfg!(target_os = "linux") {
+        "trap '' TERM; (setsid sh -c 'while :; do echo x >> beat; sleep 0.05; done' &); \
+         while :; do sleep 0.1; done"
+    } else {
+        // Ohne Markierung sieht die App nur, wessen Starter noch läuft (ADR-0050).
+        "trap '' TERM; python3 -c 'import os; os.setsid(); os.execvp(\"sh\", [\"sh\", \"-c\", \
+         \"while :; do echo x >> beat; sleep 0.05; done\"])' & while :; do sleep 0.1; done"
+    };
     let args = ["-c".to_string(), script.to_string()];
     for level in levels() {
         let command = world

@@ -55,7 +55,7 @@ Something used to work and no longer does? Under **Git**, “Find a bug” finds
 3. Click “Start search”. DEVwerft tests earlier versions and narrows the bug down step by step.
 4. Once found, “View change” shows the commit. “Let an agent explain it” opens a session in which your agent explains the cause.
 
-The old versions run shielded in a folder of their own. Your project and unsaved changes stay untouched. On Windows the protection is weaker; the form then says so.
+The old versions run shielded in a folder of their own. Your project and unsaved changes stay untouched. If the protection is not set up on Windows, the form says so.
 
 - **If a version cannot be tested**, DEVwerft skips it. Sometimes several commits remain.
 - **If old versions fail for another reason**, enter a text from the error message under “More settings”.
