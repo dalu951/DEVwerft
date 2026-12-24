@@ -108,6 +108,12 @@ impl Repo {
         self.worktree(&name)
     }
 
+    pub fn has_remote_branch(&self, remote: &str, branch: &str) -> bool {
+        self.inner
+            .find_branch(&format!("{remote}/{branch}"), BranchType::Remote)
+            .is_ok()
+    }
+
     /// Branches, bei denen eine Arbeitskopie starten kann: alle hier und die,
     /// die es nur auf einem Server gibt. Die der Arbeitskopien selbst fehlen.
     pub fn start_points(&self) -> Result<Vec<String>, GitError> {

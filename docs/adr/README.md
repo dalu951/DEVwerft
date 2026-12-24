@@ -105,3 +105,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0087 | [Große Pull Requests vollständig und auf Wunsch doppelt prüfen](0087-grosse-pull-requests-vollstaendig-pruefen.md) |
 | 0088 | [Gespräche in Pull Requests abarbeiten](0088-gespraeche-in-pull-requests.md) |
 | 0089 | [Meldungen des Kerns übersetzen](0089-meldungen-des-kerns-uebersetzen.md) |
+| 0091 | [Große Versionssprünge geführt umstellen](0091-grosse-versionsspruenge-gefuehrt-umstellen.md) |
