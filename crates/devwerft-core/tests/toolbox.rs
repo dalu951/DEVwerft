@@ -26,6 +26,8 @@ const CASE: &str = "TOOLBOX_FALL";
 const SELF: &str = "TOOLBOX_ATTRAPPE";
 const NPM_FAILS: &str = "TOOLBOX_NPM";
 
+const ECC_READY: &str = r#"{"packageVersion":"2.2.0","results":[{"adapter":{"id":"claude-home","target":"claude"},"status":"ok","issues":[]}]}"#;
+
 type Case = (&'static str, fn(&Path));
 
 const CASES: [Case; 9] = [
@@ -145,10 +147,7 @@ fn play(name: &str, args: &[String]) {
             let home = std::env::var_os("HOME").unwrap();
             fs::write(Path::new(&home).join("angemeldet"), "").unwrap();
         }
-        "ecc" => println!(
-            "{}",
-            r#"{"packageVersion":"2.2.0","results":[{"adapter":{"id":"claude-home","target":"claude"},"status":"ok","issues":[]}]}"#
-        ),
+        "ecc" => println!("{ECC_READY}"),
         "claude" if has("list") => println!("[]"),
         "claude" => println!("2.1.0 (Claude Code)"),
         other => panic!("unbekannte Attrappe {other}"),
