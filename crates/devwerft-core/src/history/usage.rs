@@ -152,7 +152,7 @@ impl UsageLedger {
                 .filter(|(cost, tokens)| *cost > 0.0 && *tokens > 0)
                 .take(RECENT)
                 .fold((0.0, 0), |sum, e| (sum.0 + e.0, sum.1 + e.1));
-            (tokens > 0).then(|| cost / tokens as f64)
+            (tokens > 0).then_some(cost / tokens as f64)
         };
         match model {
             // Ein anderes Modell kann ein Vielfaches kosten.

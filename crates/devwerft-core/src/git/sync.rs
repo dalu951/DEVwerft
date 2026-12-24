@@ -615,7 +615,18 @@ impl Repo {
         Ok(index)
     }
 
-    fn require_clean_operation(&self) -> Result<(), GitError> {
+    pub(super) fn rebasing(&self) -> bool {
+        matches!(
+            self.inner.state(),
+            RepositoryState::Rebase
+                | RepositoryState::RebaseInteractive
+                | RepositoryState::RebaseMerge
+                | RepositoryState::ApplyMailbox
+                | RepositoryState::ApplyMailboxOrRebase
+        )
+    }
+
+    pub(super) fn require_clean_operation(&self) -> Result<(), GitError> {
         if self.inner.state() != RepositoryState::Clean {
             return Err(GitError::Git(
                 "Ein Merge oder Rebase ist noch nicht abgeschlossen. Löse die Konflikte oder brich ihn ab."

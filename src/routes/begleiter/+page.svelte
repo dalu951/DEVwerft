@@ -13,8 +13,9 @@
     type SessionSummary,
     type Update,
   } from "#lib/companion";
-  import { approvalTitle, toolLabel, type Answer, type SessionEvent } from "#lib/harness";
-  import { PHASES, applyEvent, emptyView, type FlowEvent, type FlowView } from "#lib/flow";
+  import { approvalTitle, toolLabel, type Answer } from "#lib/harness";
+  import { PHASES, applyEvent, emptyView, type FlowEvent } from "#lib/flow";
+  import { caughtUp, missedResult, settleRequests, type FlowState, type Line, type Request } from "#lib/feed";
   import AboutView from "#lib/components/companion/AboutView.svelte";
   import ConsentDialog from "#lib/components/companion/ConsentDialog.svelte";
   import AgentRequest from "#lib/components/AgentRequest.svelte";
@@ -25,20 +26,6 @@
   import { RemoteProduct } from "#lib/afar.svelte";
   import { consent } from "#lib/consent.svelte";
   import { rows, Talk } from "#lib/talk.svelte";
-
-  type Request = Extract<SessionEvent, { kind: "approval" } | { kind: "question" }>;
-  type Line =
-    | { type: "text"; text: string }
-    | { type: "tool"; label: string; detail: string; failed: boolean }
-    | { type: "notice"; text: string }
-    | { type: "request"; event: Request; answered: string | null }
-    | { type: "result"; success: boolean; summary: string; url?: string | null };
-
-  /** Feature-Ablauf: sieben Schritte und das Ergebnis (ADR-0012). */
-  interface FlowState {
-    view: FlowView;
-    activity: string | null;
-  }
 
   let desktop = $state<string | null>(null);
   let loaded = $state(false);
@@ -263,7 +250,12 @@
           // Rückfragen, die schon vor dem Verbinden offen waren.
           for (const s of sessions) {
             for (const e of s.open) if (e.kind === "approval" || e.kind === "question") addRequest(s.id, e, false);
+            const flow = caughtUp(flows[s.id], s);
+            if (flow) flows[s.id] = flow;
+            const result = missedResult(feeds[s.id] ?? [], s);
+            if (result) linesOf(s.id).push(result);
           }
+          settleRequests(feeds, sessions);
           if (!opened && open === null && past === null && productOf === null && changesOf === null) {
             open = (sessions.find((s) => s.open.length > 0) ?? sessions.find((s) => s.running))?.id ?? null;
           }

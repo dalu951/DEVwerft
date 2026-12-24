@@ -26,7 +26,7 @@ Der Code gilt fünf Minuten und nur für ein Gerät. Ohne Kamera kopierst du den
 - nachsehen, was sich im Code geändert hat und wie es um Pull Requests und CI steht, wenn du es freigibst
 - ganze Unterhaltungen lesen und dem Agenten weiterschreiben, wenn du beides freigibst
 
-Dein Rechner muss dafür eingeschaltet sein und DEVwerft muss laufen.
+Dein Rechner muss dafür eingeschaltet sein und DEVwerft muss laufen. War das Handy kurz ohne Netz, verbindet es sich von selbst wieder und holt den Stand nach.
 
 ## Weiterschreiben
 

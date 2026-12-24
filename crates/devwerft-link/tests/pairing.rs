@@ -30,6 +30,7 @@ impl DesktopState for FakeState {
             flow: false,
             conversation: Some("a-1".into()),
             open: vec![serde_json::json!({"kind": "approval", "request_id": "r1"})],
+            progress: vec![],
         }]
     }
     fn events(&self) -> broadcast::Receiver<(u64, serde_json::Value)> {
@@ -691,4 +692,34 @@ async fn zu_grosse_antwort_trennt_nicht() {
             ..
         }
     ));
+}
+
+/// Das Handy war kurz weg, inzwischen lief mehr, als der Puffer fasst.
+#[tokio::test]
+async fn nach_verpassten_ereignissen_kommt_der_stand_von_selbst() {
+    let s = desktop(vec![]).await;
+    let ticket = s.desktop.begin_pairing(Duration::from_secs(60)).await;
+    let mut link = connect(&ticket, new_secret_key(), Some(ticket.code.clone()))
+        .await
+        .unwrap();
+    link.send(ToDesktop::Subscribe).await.unwrap();
+    while s.events.receiver_count() == 0 {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    // Ohne Pause dazwischen kommt der Desktop nicht zum Verschicken.
+    for n in 0..60 {
+        s.events.send((7, serde_json::json!({ "n": n }))).unwrap();
+    }
+    let status = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            if let ToCompanion::Status(status) = link.recv().await.unwrap() {
+                return status;
+            }
+        }
+    })
+    .await
+    .expect("Stand erwartet");
+    assert_eq!(status.sessions[0].open.len(), 1);
+    link.close().await;
+    s.desktop.shutdown().await;
 }

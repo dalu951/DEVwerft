@@ -277,6 +277,10 @@ pub struct SessionSummary {
     /// später verbindet, sie trotzdem beantworten kann.
     #[serde(default)]
     pub open: Vec<serde_json::Value>,
+    /// Bisheriger Fortschritt eines Ablaufs als Ereignisse, für ein Handy, das
+    /// zwischendurch nicht verbunden war (ADR-0101).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub progress: Vec<serde_json::Value>,
 }
 
 pub(crate) async fn write_msg<W, T>(send: &mut W, msg: &T) -> Result<(), LinkError>

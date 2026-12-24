@@ -188,25 +188,39 @@ impl Repo {
             .map_err(|_| GitError::BranchNotFound(name.to_string()))?;
         let path = wt.path().to_path_buf();
         let missing = !path.exists();
-        let (branch, changes) = if missing {
-            (format!("{WORKTREE_BRANCH_PREFIX}{name}"), Vec::new())
+        let config = main.config()?.snapshot()?;
+        let own = format!("{WORKTREE_BRANCH_PREFIX}{name}");
+        let (branch, tip, changes) = if missing {
+            let tip = branch_tip(&main, &own);
+            (own, tip, Vec::new())
         } else {
             let repo = Repo::from(Repository::open_from_worktree(&wt)?);
-            let branch = head_branch(&repo.inner).unwrap_or_default();
-            let changes = repo.status()?.into_iter().map(|c| c.path).collect();
-            (branch, changes)
+            // Manche Agenten benennen den Branch um oder arbeiten auf einem
+            // eigenen weiter. Die Arbeitskopie bleibt trotzdem unsere (ADR-0101).
+            let ours = |branch: &String| {
+                branch.starts_with(WORKTREE_BRANCH_PREFIX)
+                    || config
+                        .get_string(&format!("branch.{branch}.{TASK_KEY}"))
+                        .is_ok()
+            };
+            let branch = match head_branch(&repo.inner).filter(ours) {
+                Some(branch) => branch,
+                None if branch_tip(&main, &own).is_some() => own,
+                None => return Err(GitError::BranchNotFound(name.to_string())),
+            };
+            let mut changes = repo.conflicted_paths()?;
+            changes.extend(repo.status()?.into_iter().map(|c| c.path));
+            changes.sort();
+            changes.dedup();
+            (branch, repo.head_commit()?.map(|c| c.id()), changes)
         };
-        if !branch.starts_with(WORKTREE_BRANCH_PREFIX) {
-            return Err(GitError::BranchNotFound(name.to_string()));
-        }
-        let config = main.config()?.snapshot()?;
         let get = |key: &str| config.get_string(&format!("branch.{branch}.{key}")).ok();
         // Ist der Ausgangs-Branch gelöscht, ließe sich die Arbeit sonst nie mehr
         // übernehmen.
         let base = get(BASE_KEY)
             .filter(|base| base_tip(&main, Some(base)).is_some())
             .or_else(|| head_branch(&main));
-        let (ahead, behind) = match (branch_tip(&main, &branch), base_tip(&main, base.as_deref())) {
+        let (ahead, behind) = match (tip, base_tip(&main, base.as_deref())) {
             (Some(tip), Some(base)) => main.graph_ahead_behind(tip, base)?,
             _ => (0, 0),
         };
@@ -224,6 +238,48 @@ impl Repo {
         })
     }
 
+    /// Dateien, in denen ein Merge in der Arbeitskopie noch auf eine Entscheidung
+    /// wartet.
+    pub fn worktree_conflicts(&self, name: &str) -> Result<Vec<String>, GitError> {
+        let wt = self.worktree(name)?;
+        if wt.missing {
+            return Ok(Vec::new());
+        }
+        Repo::open(&wt.path)?.conflicted_paths()
+    }
+
+    /// Holt Arbeit, die der Agent auf einem anderen Branch gemacht hat, auf den
+    /// der Arbeitskopie. Dateien und Index bleiben, wie sie sind.
+    fn gather(&self, wt: &Worktree) -> Result<(), GitError> {
+        let repo = Repo::open(&wt.path)?;
+        if !repo.conflicted_paths()?.is_empty() || repo.rebasing() {
+            return Err(GitError::Git(
+                "In der Arbeitskopie ist ein Merge oder Rebase noch nicht abgeschlossen. Bitte den Agenten, ihn zu beenden."
+                    .into(),
+            ));
+        }
+        if head_branch(&repo.inner).as_deref() == Some(wt.branch.as_str()) {
+            return Ok(());
+        }
+        let main = self.main()?;
+        let head = repo.head_commit()?.map(|c| c.id());
+        let (Some(head), Some(old)) = (head, branch_tip(&main, &wt.branch)) else {
+            return Err(GitError::BranchNotFound(wt.branch.clone()));
+        };
+        // Auf einem fremden Branch käme auch dessen Arbeit mit.
+        if head != old && !main.graph_descendant_of(head, old)? {
+            return Err(GitError::Git(format!(
+                "Der Agent ist in der Arbeitskopie auf einen anderen Stand gewechselt. \
+                 Bitte ihn, seine Arbeit auf „{}“ zu bringen.",
+                wt.branch
+            )));
+        }
+        let branch = format!("refs/heads/{}", wt.branch);
+        repo.inner
+            .reference(&branch, head, true, "devwerft: Arbeit des Agenten")?;
+        Ok(repo.inner.set_head(&branch)?)
+    }
+
     /// Sichert alle offenen Änderungen der Arbeitskopie als einen Commit.
     /// Gibt `None` zurück, wenn es nichts zu sichern gab.
     pub fn commit_worktree(&self, name: &str, message: &str) -> Result<Option<String>, GitError> {
@@ -239,6 +295,7 @@ impl Repo {
         withheld: &Withheld,
     ) -> Result<Option<String>, GitError> {
         let wt = self.worktree(name)?;
+        self.gather(&wt)?;
         let repo = Repo::open(&wt.path)?;
         let (secret, paths): (Vec<&str>, Vec<&str>) = wt
             .changes
@@ -274,6 +331,9 @@ impl Repo {
                 "Die Arbeitskopie hat noch ungesicherte Änderungen".into(),
             ));
         }
+        if !wt.missing {
+            self.gather(&wt)?;
+        }
         let main = self.main()?;
         if main.head_detached().unwrap_or(false) {
             return Err(GitError::Git(
@@ -294,6 +354,7 @@ impl Repo {
             return Ok(MergeOutcome::Secrets { files });
         }
         let main_repo = Repo::from(self.main()?);
+        main_repo.require_clean_operation()?;
         let dirty = main_repo
             .status()?
             .iter()

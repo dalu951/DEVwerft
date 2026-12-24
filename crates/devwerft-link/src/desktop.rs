@@ -318,6 +318,17 @@ impl Inner {
         Ok(())
     }
 
+    async fn status(&self) -> ToCompanion {
+        let state = Arc::clone(&self.state);
+        let sessions = tokio::task::spawn_blocking(move || state.sessions())
+            .await
+            .unwrap_or_default();
+        ToCompanion::Status(DesktopStatus {
+            desktop: self.name.clone(),
+            sessions,
+        })
+    }
+
     async fn serve<W, R>(&self, send: &mut W, recv: &mut Reader<R>) -> Result<(), LinkError>
     where
         W: tokio::io::AsyncWrite + Unpin,
@@ -342,17 +353,7 @@ impl Inner {
                     write_msg(send, &reply).await?;
                 }
                 msg = recv.next::<ToDesktop>() => match msg? {
-                    ToDesktop::Status => {
-                        let state = Arc::clone(&self.state);
-                        let sessions = tokio::task::spawn_blocking(move || state.sessions())
-                            .await
-                            .unwrap_or_default();
-                        let status = DesktopStatus {
-                            desktop: self.name.clone(),
-                            sessions,
-                        };
-                        write_msg(send, &ToCompanion::Status(status)).await?;
-                    }
+                    ToDesktop::Status => write_msg(send, &self.status().await).await?,
                     ToDesktop::Subscribe => events = Some(self.state.events()),
                     ToDesktop::Answer { session, request, answer } => {
                         let state = Arc::clone(&self.state);
@@ -489,8 +490,11 @@ impl Inner {
                     Ok((session, event)) => {
                         write_msg(send, &ToCompanion::Event { session, event }).await?;
                     }
-                    // Zu langsam gelesen: alte Ereignisse fallen weg.
-                    Err(broadcast::error::RecvError::Lagged(_)) => {}
+                    // Zu langsam gelesen: alte Ereignisse fallen weg. Darunter
+                    // kann eine Rückfrage oder ein Ende sein, deshalb der Stand.
+                    Err(broadcast::error::RecvError::Lagged(_)) => {
+                        write_msg(send, &self.status().await).await?;
+                    }
                     Err(broadcast::error::RecvError::Closed) => events = None,
                 },
             }

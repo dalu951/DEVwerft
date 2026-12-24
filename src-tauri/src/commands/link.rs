@@ -83,6 +83,29 @@ struct FeedEntry {
     limited: bool,
     /// Offene Freigaben und Fragen (Anfrage-ID → Ereignis und seit wann).
     open: BTreeMap<String, (SessionEvent, i64)>,
+    /// Wie weit ein Ablauf ist, siehe [`remember`].
+    progress: Vec<FlowEvent>,
+}
+
+/// Merkt sich je Schritt eines Ablaufs den letzten Stand. Mehr braucht ein Handy
+/// nicht, das zwischendurch weg war, und die Nachricht bleibt klein.
+fn remember(progress: &mut Vec<FlowEvent>, event: &FlowEvent) {
+    let cut = |text: &str, max| text.chars().take(max).collect::<String>();
+    let mut event = event.clone();
+    match &mut event {
+        FlowEvent::Phase { detail, .. } => *detail = cut(detail, 200),
+        FlowEvent::Retry { reason, .. } => *reason = cut(reason, 200),
+        FlowEvent::Finished { summary, .. } => *summary = cut(summary, 1_000),
+        FlowEvent::Resumed { .. } => {}
+        _ => return,
+    }
+    progress.retain(|old| match (old, &event) {
+        (FlowEvent::Phase { phase: a, .. }, FlowEvent::Phase { phase: b, .. })
+        | (FlowEvent::Retry { phase: a, .. }, FlowEvent::Retry { phase: b, .. }) => a != b,
+        (FlowEvent::Resumed { .. }, FlowEvent::Resumed { .. }) => false,
+        _ => true,
+    });
+    progress.push(event);
 }
 
 /// Woher ein Auftrag kommt, für Handy und Posteingang.
@@ -176,6 +199,7 @@ impl SessionFeed {
             stopped: false,
             limited: false,
             open: BTreeMap::new(),
+            progress: Vec::new(),
         };
         // Geht eine Sitzung weiter, ist ihr letztes Ergebnis überholt.
         let old = entry.job.record.is_some().then(|| entry.job(id).done_id());
@@ -297,6 +321,9 @@ impl SessionFeed {
 
     /// Meldungen des geführten Ablaufs (ADR-0012) als `{"kind":"flow", …}`.
     pub fn publish_flow(&self, id: u64, event: &FlowEvent) {
+        if let Some(entry) = self.lock().get_mut(&id) {
+            remember(&mut entry.progress, event);
+        }
         match event {
             FlowEvent::Limit { .. } => self.limited(id),
             FlowEvent::Finished {
@@ -353,6 +380,11 @@ impl DesktopState for SessionFeed {
                     .open
                     .values()
                     .filter_map(|(event, _)| serde_json::to_value(event).ok())
+                    .collect(),
+                progress: entry
+                    .progress
+                    .iter()
+                    .filter_map(|event| serde_json::to_value(event).ok())
                     .collect(),
             })
             .collect()
@@ -667,6 +699,20 @@ async fn ensure_running<'a>(
     Ok(guard)
 }
 
+/// Trennt das Handy beim Beenden. Sonst hielte es die Verbindung noch eine halbe
+/// Minute für lebendig. Das Beenden wartet darauf höchstens eine Sekunde.
+pub fn hang_up(app: &AppHandle) {
+    let link = app.state::<Link>();
+    tauri::async_runtime::block_on(async {
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(1), async {
+            if let Some(desktop) = link.0.lock().await.desktop.take() {
+                desktop.shutdown_ref().await;
+            }
+        })
+        .await;
+    });
+}
+
 /// Startet die Verbindungsbereitschaft beim App-Start, wenn schon ein Handy
 /// gekoppelt ist.
 pub fn start_if_paired(app: &AppHandle) {
@@ -802,6 +848,50 @@ pub async fn link_settings_save(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use devwerft_core::flow::{Phase, PhaseState};
+
+    #[test]
+    fn vom_ablauf_bleibt_je_schritt_der_letzte_stand() {
+        let mut progress = Vec::new();
+        let phase = |phase, state| FlowEvent::Phase {
+            phase,
+            state,
+            detail: "x".repeat(5_000),
+        };
+        for round in 1..50 {
+            remember(&mut progress, &phase(Phase::Plan, PhaseState::Running));
+            remember(&mut progress, &phase(Phase::Plan, PhaseState::Done));
+            remember(
+                &mut progress,
+                &FlowEvent::Retry {
+                    phase: Phase::Implement,
+                    round,
+                    reason: "Tests rot".into(),
+                },
+            );
+            remember(
+                &mut progress,
+                &FlowEvent::Activity {
+                    phase: Phase::Implement,
+                    tool: "Edit".into(),
+                    detail: String::new(),
+                },
+            );
+        }
+        remember(&mut progress, &phase(Phase::Implement, PhaseState::Running));
+        assert_eq!(progress.len(), 3);
+        assert!(
+            matches!(&progress[0], FlowEvent::Phase { state: PhaseState::Done, detail, .. } if detail.len() == 200)
+        );
+        assert!(matches!(progress[1], FlowEvent::Retry { round: 49, .. }));
+        assert!(matches!(
+            progress[2],
+            FlowEvent::Phase {
+                phase: Phase::Implement,
+                ..
+            }
+        ));
+    }
 
     #[test]
     fn neues_ist_nach_einem_update_erst_einmal_aus() {
