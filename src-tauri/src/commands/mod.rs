@@ -48,6 +48,7 @@ pub mod setup;
 pub mod skills;
 pub mod speech;
 pub mod system;
+pub mod talks;
 pub mod terminal;
 pub mod trust;
 pub mod updates;

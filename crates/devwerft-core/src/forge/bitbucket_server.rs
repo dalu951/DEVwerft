@@ -20,12 +20,12 @@ use super::types::{
     PrState, PullRequest, PullRequestDetail,
 };
 
-const PAGE_SIZE: usize = 100;
+pub(super) const PAGE_SIZE: usize = 100;
 
 pub(crate) struct BitbucketServer<'a, H: HttpClient> {
-    rest: Rest<'a, H>,
+    pub(super) rest: Rest<'a, H>,
     base: String,
-    username: String,
+    pub(super) username: String,
 }
 
 impl<'a, H: HttpClient> BitbucketServer<'a, H> {
@@ -67,7 +67,7 @@ fn repo_path(full: &str) -> Result<(String, String), ForgeError> {
 }
 
 impl<H: HttpClient> BitbucketServer<'_, H> {
-    fn pulls_path(&self, repo: &str) -> Result<(String, String, String), ForgeError> {
+    pub(super) fn pulls_path(&self, repo: &str) -> Result<(String, String, String), ForgeError> {
         let (project, slug) = repo_path(repo)?;
         Ok((
             format!("/projects/{project}/repos/{slug}/pull-requests"),
@@ -462,7 +462,7 @@ impl RawPull {
     }
 }
 
-fn rfc3339_from_millis(millis: i64) -> String {
+pub(super) fn rfc3339_from_millis(millis: i64) -> String {
     chrono::DateTime::from_timestamp_millis(millis)
         .map(|t| t.format("%Y-%m-%dT%H:%M:%SZ").to_string())
         .unwrap_or_default()

@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use super::brief::follow_up;
 use super::{Cause, CheckNote, Outcome};
 use crate::care::scan_secrets;
-use crate::copies::{Copies, CopyError, SetupRun};
+use crate::copies::{Copies, Copy, CopyError, SetupRun};
 use crate::diagnostics;
 use crate::flow::{Agent, AgentStep, Check, CheckOutcome, CheckResult, Checker, FlowError, Phase};
 use crate::git::{GitError, Repo};
@@ -105,8 +105,30 @@ impl<'a> Desk<'a> {
         let copy = if equipped {
             copies.create(repo, title, agent, None)?.copy
         } else {
-            copies.create_bare(repo, title, agent)?
+            copies.create_bare(repo, title, agent, None)?
         };
+        Self::at(copies, repo, copy, equipped)
+    }
+
+    /// Eine Kopie vom Stand des Branches `from`, z. B. `origin/suche`, ohne
+    /// Geheimdateien und Einrichtung.
+    pub fn open_at(
+        copies: &'a Copies,
+        repo: &'a Repo,
+        title: &str,
+        agent: &str,
+        from: &str,
+    ) -> Result<Self, CopyError> {
+        let copy = copies.create_bare(repo, title, agent, Some(from))?;
+        Self::at(copies, repo, copy, false)
+    }
+
+    fn at(
+        copies: &'a Copies,
+        repo: &'a Repo,
+        copy: Copy,
+        equipped: bool,
+    ) -> Result<Self, CopyError> {
         let start = Repo::open(&copy.worktree.path)?
             .log(1)?
             .into_iter()
@@ -121,6 +143,15 @@ impl<'a> Desk<'a> {
             before: BTreeSet::new(),
             needs_setup: equipped && copy.needs_setup,
         })
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Commit, von dem die Kopie ausgeht.
+    pub fn start(&self) -> Option<&str> {
+        self.start.as_deref()
     }
 
     /// Tests, die der Agent entfernt oder abgeschaltet hat (ADR-0083). Dafür
@@ -206,7 +237,12 @@ impl<'a> Desk<'a> {
             .collect();
         if worktree.ahead > 0 {
             let copy = Repo::open(&self.path)?;
-            for commit in copy.log(worktree.ahead)? {
+            // Der Branch im Projekt kann älter sein als der Ausgangspunkt.
+            let own = copy
+                .log(worktree.ahead)?
+                .into_iter()
+                .take_while(|commit| Some(&commit.id) != self.start.as_ref());
+            for commit in own {
                 let detail = copy.commit_detail(&commit.id)?;
                 files.extend(detail.files.into_iter().map(|f| f.path));
             }
@@ -244,6 +280,25 @@ pub fn change(
     checker: &dyn Checker,
     cancel: &AtomicBool,
 ) -> Result<Outcome, FlowError> {
+    revise(
+        agent,
+        prompt,
+        cause == Cause::Schedule,
+        desk,
+        checker,
+        cancel,
+    )
+}
+
+/// Wie [`change`]. `run_code` sagt, ob Prüfungen den Code der Kopie ausführen.
+pub fn revise(
+    agent: &mut dyn Agent,
+    prompt: String,
+    run_code: bool,
+    desk: &Desk<'_>,
+    checker: &dyn Checker,
+    cancel: &AtomicBool,
+) -> Result<Outcome, FlowError> {
     let changed = || {
         desk.changed()
             .map_err(|e| FlowError::Workspace(e.to_string()))
@@ -256,7 +311,7 @@ pub fn change(
             ..Outcome::default()
         });
     }
-    let mut verdict = verify(desk, &files, cause, checker, cancel)?;
+    let mut verdict = verify(desk, &files, run_code, checker, cancel)?;
     if !verdict.clean() {
         let failures = crate::flow::failure_report(&verdict.failures);
         let prompt = follow_up(&failures, &verdict.secrets);
@@ -266,7 +321,7 @@ pub fn change(
                     report = better;
                 }
                 files = changed()?;
-                verdict = verify(desk, &files, cause, checker, cancel)?;
+                verdict = verify(desk, &files, run_code, checker, cancel)?;
             }
             Err(FlowError::Cancelled) => return Err(FlowError::Cancelled),
             // Die Arbeit ist da, nur das Nachbessern ging nicht. Der Bericht
@@ -297,7 +352,7 @@ impl Verdict {
 fn verify(
     desk: &Desk<'_>,
     files: &[String],
-    cause: Cause,
+    run_code: bool,
     checker: &dyn Checker,
     cancel: &AtomicBool,
 ) -> Result<Verdict, FlowError> {
@@ -333,7 +388,7 @@ fn verify(
     let held = gate.as_ref().is_some_and(|g| g.failed());
     let mut results: Vec<_> = gate.into_iter().collect();
     for check in checker.checks().iter().filter(|_| !held) {
-        if cause != Cause::Schedule || missing_packages(check) {
+        if !run_code || missing_packages(check) {
             verdict.notes.push(CheckNote {
                 name: check.name.clone(),
                 outcome: CheckOutcome::Unavailable,

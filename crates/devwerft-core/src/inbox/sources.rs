@@ -11,6 +11,7 @@ use crate::history::{BudgetScope, BudgetStop};
 use crate::journey::{Journey, Need};
 use crate::logins::Barred;
 use crate::review::Review;
+use crate::talks::{Round, Stage};
 use crate::uptime::Trouble;
 
 /// Länge von Titel und Einzelheit in der Liste.
@@ -265,6 +266,35 @@ pub fn reviews(project: &Path, reviews: &[Review], open: Option<&HashSet<u64>>) 
                 Reason::ReviewReady,
                 Place::Reviews,
                 r.reviewed_at,
+            )
+        })
+        .collect()
+}
+
+/// Abgearbeitete Kommentare, deren Antworten auf Freigabe warten. `open` wie bei
+/// [`reviews`].
+pub fn talks(project: &Path, rounds: &[Round], open: Option<&HashSet<u64>>) -> Vec<Item> {
+    rounds
+        .iter()
+        .filter(|r| r.stage == Stage::Ready)
+        .filter(|r| open.is_none_or(|open| open.contains(&r.number)))
+        .map(|r| Item {
+            project: Some(project.to_path_buf()),
+            subject: shorten(
+                &format!(
+                    "#{} {}",
+                    r.number,
+                    clean_line(Source::PullRequest, &r.title).text
+                ),
+                SUBJECT,
+            ),
+            detail: shorten(&r.summary, DETAIL),
+            ..item(
+                format!("talks:{}:{}:{}", project.display(), r.number, r.at),
+                Kind::Review,
+                Reason::RepliesReady,
+                Place::Reviews,
+                r.at,
             )
         })
         .collect()
