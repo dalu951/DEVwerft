@@ -49,6 +49,12 @@ fn resolve_in(program: &str, path: &OsStr) -> Program {
         {
             return Program::plain(program);
         }
+        // Composer und Ruby legen solche an. Einzeilige Argumente nimmt Rust
+        // dafür sicher an, mehrzeilige lehnt es ab.
+        let batch = dir.join(format!("{program}.bat"));
+        if batch.is_file() {
+            return Program::plain(batch.display().to_string());
+        }
         let shim = dir.join(format!("{program}.cmd"));
         if let (Ok(raw), Some(dir)) = (std::fs::read(&shim), shim.parent()) {
             return target(&String::from_utf8_lossy(&raw), dir)
@@ -229,6 +235,9 @@ mod tests {
         let own = get("a");
         assert!(own.name.ends_with("node.exe"), "{own:?}");
         assert_eq!(own.args(["x".to_string()]).len(), 2);
+        let batch = dir.path().join("composer.bat");
+        std::fs::write(&batch, "@php \"%~dp0composer.phar\" %*").unwrap();
+        assert_eq!(get("composer"), Program::plain(batch.display().to_string()));
         std::fs::write(dir.path().join("a.exe"), "").unwrap();
         assert_eq!(get("a"), Program::plain("a"));
     }

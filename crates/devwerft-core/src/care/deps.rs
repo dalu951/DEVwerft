@@ -11,10 +11,10 @@ use thiserror::Error;
 
 use super::ecosystem::{Ecosystem, Project};
 use super::lockfiles::locked_in;
-use super::packages::{Held, Inspector, explain_all, refresh};
+use super::packages::{Held, Inspector, explain_all, refresh, survey};
 use super::security::version_key;
 use super::tool::DirRunner;
-use crate::ecc::RunError;
+use crate::ecc::{CommandOutput, RunError};
 use crate::git::{GitError, Repo};
 
 /// Steht als Stand, wenn ein Paket nicht installiert ist.
@@ -26,8 +26,9 @@ pub enum DepsError {
     ToolMissing(String),
     #[error("{tool} meldet einen Fehler: {message}")]
     Tool { tool: String, message: String },
-    #[error("Für {0:?} prüft Devwerft noch nicht lokal, nutze die CI-Konfiguration")]
-    Unsupported(Ecosystem),
+    /// Eine Datei, die sich lesen, aber nicht erneuern lässt.
+    #[error("{0} kann DEVwerft noch nicht aktualisieren")]
+    UnknownLock(String),
     #[error(
         "Das Arbeitsverzeichnis hat ungesicherte Änderungen. Bitte erst committen oder verwerfen."
     )]
@@ -41,6 +42,18 @@ pub enum DepsError {
     Registry(String),
     #[error(transparent)]
     Git(#[from] GitError),
+}
+
+impl DepsError {
+    pub(super) fn start(tool: &str, err: RunError) -> Self {
+        match err {
+            RunError::NotFound(_) => Self::ToolMissing(tool.to_string()),
+            RunError::Io(message) | RunError::TimedOut(message) => Self::Tool {
+                tool: tool.to_string(),
+                message,
+            },
+        }
+    }
 }
 
 /// Art der Aktualisierung.
@@ -73,7 +86,7 @@ impl Outdated {
         self.kind == UpdateKind::Compatible && self.ready_on.is_none()
     }
 
-    fn new(name: String, current: String, target: String, kind: UpdateKind) -> Self {
+    pub(super) fn new(name: String, current: String, target: String, kind: UpdateKind) -> Self {
         Self {
             name,
             current,
@@ -92,6 +105,21 @@ pub struct UpdateOutcome {
     pub files: Vec<String>,
     /// Was noch warten muss oder gar nicht infrage kommt.
     pub held: Vec<Held>,
+    pub skipped: Vec<Skipped>,
+}
+
+/// Ein Teil des Projekts, der sich nicht aktualisieren ließ. Die anderen
+/// kommen trotzdem dran.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Skipped {
+    pub project: Project,
+    pub reason: String,
+}
+
+/// Schreibt das Projekt seine Versionen fest? Sonst holt jede Installation von
+/// selbst das Neueste, und es gibt nichts zu aktualisieren.
+pub fn is_pinned(root: &Path, project: &Project) -> bool {
+    !project.ecosystem.needs_probe() || !locked_in(&root.join(&project.dir)).is_empty()
 }
 
 /// Prüft ein Projekt mit dem Werkzeug seines Ökosystems und nennt, was wegen
@@ -102,7 +130,11 @@ pub fn check_outdated<R: DirRunner>(
     runner: &R,
     inspector: &Inspector<'_>,
 ) -> Result<Vec<Outdated>, DepsError> {
-    let mut list = outdated(root, project, runner)?;
+    let mut list = if project.ecosystem.needs_probe() {
+        survey(root, project, runner, inspector)?
+    } else {
+        outdated(root, project, runner)?
+    };
     let locked = locked_in(&root.join(&project.dir));
     // Ohne `node_modules` kennt npm keinen Stand, die Sperrdatei schon.
     for entry in list.iter_mut().filter(|o| o.current == MISSING) {
@@ -119,7 +151,7 @@ pub fn check_outdated<R: DirRunner>(
     Ok(list)
 }
 
-fn osv_name(ecosystem: Ecosystem) -> &'static str {
+pub(super) fn osv_name(ecosystem: Ecosystem) -> &'static str {
     match ecosystem {
         Ecosystem::Cargo => "crates.io",
         Ecosystem::Npm | Ecosystem::Pnpm | Ecosystem::Yarn => "npm",
@@ -172,11 +204,14 @@ pub(super) fn outdated<R: DirRunner>(
             )?;
             parse_go(&out)?
         }
-        other => return Err(DepsError::Unsupported(other)),
+        // Diese löst `survey` in einem Probeordner auf.
+        Ecosystem::Yarn | Ecosystem::Python | Ecosystem::Composer | Ecosystem::Bundler => {
+            Vec::new()
+        }
     })
 }
 
-/// Aktualisiert alle lokal unterstützten Projekte innerhalb ihrer Versionsbereiche
+/// Aktualisiert alle Projekte innerhalb ihrer Versionsbereiche
 /// auf einem neuen Branch und committet die geänderten Dateien.
 pub fn update_all<R: DirRunner>(
     repo: &Repo,
@@ -208,6 +243,7 @@ pub fn update_all<R: DirRunner>(
             commit: updated.commit,
             files: updated.files,
             held: updated.held,
+            skipped: updated.skipped,
         }),
         Err(err) => {
             // Zurück auf den vorherigen Stand: neue Dateien entfernen, Änderungen
@@ -231,12 +267,14 @@ pub struct Updated {
     pub commit: String,
     pub files: Vec<String>,
     pub held: Vec<Held>,
+    pub skipped: Vec<Skipped>,
 }
 
-/// Aktualisiert alle lokal unterstützten Projekte auf dem aktuellen Branch und
+/// Aktualisiert alle Projekte auf dem aktuellen Branch und
 /// committet die geänderten Dateien. Zu junge Versionen bleiben draußen, außer
 /// sie schließen eine bekannte Lücke (ADR-0052). `before` sind Pfade, die schon
 /// vorher geändert oder unversioniert waren und nicht in den Commit gehören.
+/// Fehlt für einen Teil das Werkzeug, bleibt er zurück und steht in `skipped`.
 pub fn commit_updates<R: DirRunner>(
     repo: &Repo,
     projects: &[Project],
@@ -246,8 +284,23 @@ pub fn commit_updates<R: DirRunner>(
 ) -> Result<Updated, DepsError> {
     let root = repo.info()?.root;
     let mut held = Vec::new();
-    for project in projects.iter().filter(|p| p.ecosystem.local_support()) {
-        held.extend(refresh(&root, project, runner, inspector)?);
+    let mut failures = Vec::new();
+    for project in projects {
+        let clean: Vec<String> = repo.status()?.into_iter().map(|c| c.path).collect();
+        match refresh(&root, project, runner, inspector) {
+            Ok(more) => held.extend(more),
+            Err(err) => {
+                // Sperrdateien hat `refresh` zurückgesetzt, Neues bleibt sonst liegen.
+                for change in repo.status()? {
+                    if !clean.contains(&change.path)
+                        && change.unstaged == Some(crate::git::ChangeKind::Untracked)
+                    {
+                        let _ = std::fs::remove_file(root.join(&change.path));
+                    }
+                }
+                failures.push((project, err));
+            }
+        }
     }
     let files: Vec<String> = repo
         .status()?
@@ -256,6 +309,9 @@ pub fn commit_updates<R: DirRunner>(
         .filter(|p| !before.contains(p))
         .collect();
     if files.is_empty() {
+        if let Some((_, err)) = failures.into_iter().next() {
+            return Err(err);
+        }
         return Err(if held.is_empty() {
             DepsError::NothingToUpdate
         } else {
@@ -268,6 +324,13 @@ pub fn commit_updates<R: DirRunner>(
         commit,
         files,
         held,
+        skipped: failures
+            .into_iter()
+            .map(|(project, err)| Skipped {
+                project: project.clone(),
+                reason: err.to_string(),
+            })
+            .collect(),
     })
 }
 
@@ -278,37 +341,54 @@ pub(super) fn run<R: DirRunner>(
     args: &[&str],
     nonzero_ok: bool,
 ) -> Result<String, DepsError> {
-    let out = runner.run_in(dir, tool, args).map_err(|err| match err {
-        RunError::NotFound(_) => DepsError::ToolMissing(tool.to_string()),
-        RunError::Io(message) | RunError::TimedOut(message) => DepsError::Tool {
-            tool: tool.to_string(),
-            message,
-        },
-    })?;
+    let out = runner
+        .run_in(dir, tool, args)
+        .map_err(|err| DepsError::start(tool, err))?;
+    check(tool, out, nonzero_ok)
+}
+
+/// Der ganze Bericht eines Werkzeugs oder sein Fehler.
+pub(super) fn check(tool: &str, out: CommandOutput, nonzero_ok: bool) -> Result<String, DepsError> {
     let json_report =
         nonzero_ok && out.stdout.trim_start().starts_with('{') && !out.stdout.contains("\"error\"");
     if out.success || json_report {
         // Cargo schreibt seinen Bericht nach stderr.
         Ok(format!("{}{}", out.stdout, out.stderr))
     } else {
-        let message = reason(&out.stderr)
-            .or_else(|| reason(&out.stdout))
-            .unwrap_or("unbekannt");
+        let message = reason(&out.stderr, &out.stdout).unwrap_or("unbekannt");
         Err(DepsError::Tool {
             tool: tool.to_string(),
-            message: message.trim().to_string(),
+            message: message.to_string(),
         })
     }
 }
 
-/// Die Zeile, die den Fehler nennt. npm und pnpm hängen danach noch Hinweise an,
-/// pnpm schreibt alles nach stdout.
-fn reason(text: &str) -> Option<&str> {
-    let npm = |l: &&str| l.starts_with("npm error ") && !l.starts_with("npm error code");
-    text.lines()
-        .map(str::trim)
-        .find(|l| l.contains("ERR_PNPM_") || npm(l))
-        .or_else(|| text.lines().rev().find(|l| !l.trim().is_empty()))
+/// Die Zeile, die den Fehler nennt. Die meisten Werkzeuge hängen danach noch
+/// Hinweise an, pnpm und Yarn schreiben alles nach stdout.
+fn reason<'a>(stderr: &'a str, stdout: &'a str) -> Option<&'a str> {
+    let named = |line: &'a str| -> Option<&'a str> {
+        let line = line.trim();
+        if let Some(yarn) = line.strip_prefix("➤ YN") {
+            // `➤ YN0035: │ Text`, YN0000 sind Überschriften.
+            return yarn
+                .split_once('│')
+                .filter(|_| !yarn.starts_with("0000"))
+                .map(|(_, text)| text.trim());
+        }
+        let hit = line.contains("ERR_PNPM_")
+            || (line.starts_with("npm error ") && !line.starts_with("npm error code"))
+            // Composer, Bundler
+            || line.starts_with("- Root composer.json requires")
+            || line.starts_with("Could not find");
+        hit.then_some(line)
+    };
+    let last = |text: &'a str| text.lines().map(str::trim).rev().find(|l| !l.is_empty());
+    stderr
+        .lines()
+        .chain(stdout.lines())
+        .find_map(named)
+        .or_else(|| last(stderr))
+        .or_else(|| last(stdout))
 }
 
 /// `Updating foo v1.0.0 -> v1.0.1` (im Bereich) und
@@ -389,8 +469,12 @@ fn parse_pnpm(compatible: &str, all: &str) -> Result<Vec<Outdated>, DepsError> {
 
 /// JSON von `npm outdated --json`.
 fn parse_npm(text: &str) -> Result<Vec<Outdated>, DepsError> {
+    Ok(npm_list(npm_entries(text, "npm")?))
+}
+
+fn npm_list(entries: BTreeMap<String, NpmEntry>) -> Vec<Outdated> {
     let mut list = Vec::new();
-    for (name, entry) in npm_entries(text, "npm")? {
+    for (name, entry) in entries {
         let current = entry.current.unwrap_or_else(|| MISSING.to_string());
         if let Some(wanted) = entry.wanted.filter(|w| *w != current) {
             list.push(Outdated::new(
@@ -412,7 +496,46 @@ fn parse_npm(text: &str) -> Result<Vec<Outdated>, DepsError> {
             list.push(Outdated::new(name, current, latest, UpdateKind::Major));
         }
     }
-    Ok(list)
+    list
+}
+
+/// Zeilen aus `yarn outdated --json` von Yarn 1. Die Tabelle fehlt, wenn alles
+/// aktuell ist. Was nicht aus dem Verzeichnis kommt, heißt dort „exotic“.
+pub(super) fn parse_yarn(text: &str) -> Result<Vec<Outdated>, DepsError> {
+    #[derive(Deserialize)]
+    struct Line {
+        #[serde(rename = "type")]
+        kind: String,
+        data: serde_json::Value,
+    }
+    let mut entries = BTreeMap::new();
+    for line in text.lines() {
+        let Ok(line) = serde_json::from_str::<Line>(line) else {
+            continue;
+        };
+        if line.kind != "table" {
+            continue;
+        }
+        for row in line.data["body"].as_array().into_iter().flatten() {
+            let cell = |i: usize| {
+                row[i]
+                    .as_str()
+                    .filter(|v| v.starts_with(|c: char| c.is_ascii_digit()))
+                    .map(String::from)
+            };
+            if let (Some(name), Some(_)) = (row[0].as_str(), cell(1)) {
+                entries.insert(
+                    name.to_string(),
+                    NpmEntry {
+                        current: cell(1),
+                        wanted: cell(2),
+                        latest: cell(3),
+                    },
+                );
+            }
+        }
+    }
+    Ok(npm_list(entries))
 }
 
 #[derive(Deserialize)]
@@ -503,11 +626,22 @@ mod tests {
     #[test]
     fn fehlermeldung_nennt_den_grund_statt_des_letzten_hinweises() {
         let npm = "npm error code ETARGET\nnpm error notarget No matching version found for a@9\nnpm error A complete log of this run can be found in: /x\n";
-        assert!(reason(npm).unwrap().contains("No matching version"));
+        assert!(reason(npm, "").unwrap().contains("No matching version"));
         let pnpm = "Progress: resolved 1\n ERR_PNPM_NO_MATURE_MATCHING_VERSION  Version 1 of a\n\nIf you want\n";
-        assert!(reason(pnpm).unwrap().starts_with("ERR_PNPM_NO_MATURE"));
-        assert_eq!(reason("error: kaputt\n\n"), Some("error: kaputt"));
-        assert_eq!(reason("\n"), None);
+        assert!(reason("", pnpm).unwrap().starts_with("ERR_PNPM_NO_MATURE"));
+        assert_eq!(
+            reason("error: kaputt\n\n", "Hinweis\n"),
+            Some("error: kaputt")
+        );
+        assert_eq!(reason("\n", "zuletzt\n"), Some("zuletzt"));
+        assert_eq!(reason("\n", ""), None);
+        // Yarn 4.19, Bundler 4.1 und Composer 2.11
+        let yarn = "➤ YN0000: ┌ Resolution step\n➤ YN0035: │ nixda@npm:^1: Package not found\n➤ YN0035: │   Response Code: 404\n➤ YN0000: · Failed with errors\n";
+        assert_eq!(reason("", yarn), Some("nixda@npm:^1: Package not found"));
+        let bundler = "Could not find gem 'nixda' in rubygems repository\nhttps://rubygems.org/ or installed locally.\n";
+        assert!(reason(bundler, "").unwrap().contains("nixda"));
+        let composer = "  Problem 1\n    - Root composer.json requires nixda/x, it could not be found in any version, there may be a typo in the package name.\n\nPotential causes:\n - A typo\n";
+        assert!(reason(composer, "").unwrap().contains("nixda/x"));
     }
 
     #[test]

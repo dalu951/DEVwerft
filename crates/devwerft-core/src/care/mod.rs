@@ -5,10 +5,12 @@ pub mod autopilot;
 mod ci;
 mod deps;
 mod ecosystem;
+mod guide;
 mod lockfiles;
 mod packages;
 pub(crate) mod publish;
 mod release;
+mod requirements;
 mod security;
 mod tool;
 mod triage;
@@ -16,10 +18,11 @@ pub mod watch;
 
 pub use ci::{CiFile, CiSystem, ForgeFlavor, dependency_ci, security_ci};
 pub use deps::{
-    DepsError, Outdated, UpdateKind, UpdateOutcome, Updated, check_outdated, commit_updates,
-    update_all,
+    DepsError, Outdated, Skipped, UpdateKind, UpdateOutcome, Updated, check_outdated,
+    commit_updates, is_pinned, update_all,
 };
 pub use ecosystem::{Ecosystem, Project, detect_projects};
+pub use guide::{MissingInGuide, check_guides};
 pub use lockfiles::{LockScan, LockedPackage, Unchecked, UncheckedReason, scan_packages};
 pub use packages::{
     Cooldown, CooldownStore, Held, HoldReason, Inspector, PackageGate, explain_all,
@@ -35,5 +38,6 @@ pub use security::{
     SecretFinding, Severity, Vulnerability, find_secrets, find_vulnerabilities,
     scan_text as scan_secrets,
 };
-pub use tool::{DirRunner, SystemDirRunner};
+pub(crate) use tool::run_apart;
+pub use tool::{Apart, DirRunner, SystemDirRunner};
 pub use triage::{TriageItem, account_for_remote, parse_remote, suggest_labels, triage};

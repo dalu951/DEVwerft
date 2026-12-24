@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 use super::ecosystem::SKIP;
 use manifest::{Need, needs};
+pub(super) use python::normalize;
 
 /// Größere Sperrdateien gibt es praktisch nicht; so bleibt der Speicher begrenzt.
 const MAX_LOCK_SIZE: u64 = 64 * 1024 * 1024;
@@ -195,6 +196,11 @@ pub(super) fn locked_in(dir: &Path) -> Vec<LockedPackage> {
         locks: Vec::new(),
     };
     scan.known_formats("");
+    let files = super::requirements::files(dir)
+        .iter()
+        .filter_map(|f| Some(f.file_name()?.to_string_lossy().into_owned()))
+        .collect();
+    scan.requirements("", &files);
     scan.packages.into_iter().collect()
 }
 

@@ -19,9 +19,13 @@ pub enum Ecosystem {
 }
 
 impl Ecosystem {
-    /// Kann Devwerft dieses Ökosystem lokal prüfen und aktualisieren?
-    pub fn local_support(self) -> bool {
-        matches!(self, Self::Cargo | Self::Npm | Self::Pnpm | Self::Go)
+    /// Führen die Werkzeuge beim Auflösen womöglich Code des Projekts oder
+    /// fremder Pakete aus? Dann arbeiten sie abgeschottet an einer Kopie.
+    pub(super) fn needs_probe(self) -> bool {
+        matches!(
+            self,
+            Self::Yarn | Self::Python | Self::Composer | Self::Bundler
+        )
     }
 }
 
@@ -45,8 +49,8 @@ pub(crate) const SKIP: &[&str] = &[
     "venv",
 ];
 
-/// Sucht Manifeste bis drei Ebenen tief. Ein Cargo-Workspace-Mitglied oder ein
-/// npm-Workspace ohne eigene Sperrdatei zählt nicht doppelt.
+/// Sucht Manifeste bis drei Ebenen tief. Ein Mitglied eines Workspace
+/// (Cargo, npm, uv) ohne eigene Sperrdatei zählt nicht doppelt.
 pub fn detect_projects(root: &Path) -> Vec<Project> {
     let mut projects = Vec::new();
     walk(root, root, 0, &mut projects);
@@ -81,13 +85,19 @@ fn walk(root: &Path, dir: &Path, depth: usize, out: &mut Vec<Project>) {
     if has("go.mod") {
         push(Ecosystem::Go);
     }
-    if has("pyproject.toml") || has("requirements.txt") {
+    // Mitglieder eines uv-Workspace stehen in der `uv.lock` weiter oben.
+    let member = || {
+        let own = ["requirements.txt", "uv.lock", "poetry.lock"];
+        let above = dir.ancestors().skip(1).take(depth);
+        !own.iter().any(|f| has(f)) && above.into_iter().any(|d| d.join("uv.lock").is_file())
+    };
+    if (has("pyproject.toml") || has("requirements.txt")) && !member() {
         push(Ecosystem::Python);
     }
     if has("composer.json") {
         push(Ecosystem::Composer);
     }
-    if has("Gemfile") {
+    if has("Gemfile") || has("gems.rb") {
         push(Ecosystem::Bundler);
     }
 

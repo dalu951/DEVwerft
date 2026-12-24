@@ -23,7 +23,7 @@ pub fn open_proposal(prs: &[PullRequest]) -> Option<&PullRequest> {
 
 /// Git über die App, nie über den Ausführer der Prüfungen: So bleiben Hooks aus
 /// dem Projekt aus (ADR-0045).
-fn git(dir: &Path, args: &[&str]) -> Result<String, DepsError> {
+pub(super) fn git(dir: &Path, args: &[&str]) -> Result<String, DepsError> {
     let out = git_command(dir, None).args(args).output().map_err(|err| {
         if err.kind() == std::io::ErrorKind::NotFound {
             DepsError::ToolMissing("git".into())
@@ -85,6 +85,7 @@ pub fn prepare_update_proposal<R: DirRunner>(
             commit: updated.commit,
             files: updated.files,
             held: updated.held,
+            skipped: updated.skipped,
         })
     })();
 

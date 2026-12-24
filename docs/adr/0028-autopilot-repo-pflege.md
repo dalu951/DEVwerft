@@ -27,5 +27,5 @@
     Tray-Symbol (z. B. GNOME ohne AppIndicator-Erweiterung) erreichbar bleibt.
 - **Folgen:** Neue Plugins `notification`, `autostart`, `single-instance` und Tauri-Feature
   `tray-icon`. Alle werden nur aus Rust benutzt, die Capabilities der Oberfläche bleiben
-  unverändert. Unter Linux braucht das Tray-Symbol `libayatana-appindicator3`. Eine vorherige
-  Aktualisierung von `origin` macht der Autopilot nicht; er nutzt den zuletzt geholten Stand.
+  unverändert. Unter Linux braucht das Tray-Symbol `libayatana-appindicator3`. Seit
+  ADR-0084 holt der Autopilot vor der Prüfung den neuesten Stand von `origin`.

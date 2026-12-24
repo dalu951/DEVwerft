@@ -8,7 +8,7 @@ use toml_edit::{DocumentMut, TableLike};
 use super::Parsed;
 
 /// Vergleichsform eines Namens nach PEP 503, wie OSV sie führt.
-pub(super) fn normalize(name: &str) -> String {
+pub(in crate::care) fn normalize(name: &str) -> String {
     static RUNS: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"[-_.]+").expect("gültiges Muster"));
     RUNS.replace_all(name.trim(), "-").to_lowercase()
