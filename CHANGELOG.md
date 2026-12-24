@@ -22,6 +22,9 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Große Pull Requests ganz geprüft:** Bisher las dein Agent nur den Anfang. Jetzt prüft er in Teilen und führt sie zusammen. Vorher siehst du, was das ungefähr kostet, danach, welche Dateien geprüft sind und welche nicht. Auf Wunsch gibt ein zweiter Agent unabhängig seine Meinung ab, und du siehst, wo sich beide widersprechen. Laufende Prüfungen lassen sich anhalten.
 - **Echtheit prüfen:** Neben jeder Version liegen ab jetzt Prüfsummen, eine Stückliste und ein Herkunftsnachweis. Damit prüfst du, ob dein Download wirklich aus dem Quellcode von DEVwerft stammt.
 - **Stückliste für deine Software:** Unter „Repo-Pflege“ im Reiter „Sicherheit“ und in „Mein Produkt“ speicherst du eine Datei mit allen fremden Bausteinen und ihren Versionen, zum Beispiel für einen Kunden. Was sich nicht erfassen ließ, steht dabei.
+- **Kommentare in Pull Requests abarbeiten:** Unter „Reviews“ siehst du, was andere zu deinen Pull Requests angemerkt haben, bei allen Git-Diensten. Du wählst Anmerkungen aus, dein Agent bessert in einer eigenen Kopie nach und entwirft Antworten. Du liest alles, änderst es und gibst es frei. Vorher wird nichts gesendet. Antworten und als erledigt markieren kannst du auch selbst.
+- **Befunde an der richtigen Zeile:** Schickst du eine Prüfung ab, stehen die Befunde jetzt auch bei GitLab, Gitea, Bitbucket und Azure DevOps direkt an der Zeile, bisher nur bei GitHub.
+- **CI neu starten:** Fehlgeschlagene Läufe startest du mit einem Knopf neu, ohne die Seite deines Git-Dienstes zu öffnen.
 
 ### Behoben
 

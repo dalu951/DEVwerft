@@ -21,6 +21,20 @@ Passt ein Pull Request nicht in einen Durchgang, prüft dein Agent ihn in Teilen
 
 Auch von Hand gibt es eine Obergrenze von rund einer Million Zeichen. Was darüber hinausgeht, steht als ausgelassen im Ergebnis.
 
+## Kommentare in Pull Requests
+
+Haben andere etwas zu deinem Pull Request angemerkt, klappst du im Reiter „Reviews“ darunter „Kommentare“ auf. Das geht mit allen Git-Diensten, die du unter **Dienste** verbindest.
+
+1. Hake an, was der Agent erledigen soll, und starte ihn mit dem Knopf darunter. Er bessert in einer eigenen Kopie nach und entwirft zu jeder Anmerkung eine Antwort.
+2. Steht dort „Wartet auf deine Freigabe“, liest du mit „Änderungen ansehen“, was sich am Code geändert hat. Die Antworten passt du an, wie du magst.
+3. Mit „Freigeben und senden“ überträgt DEVwerft die Änderungen und schreibt die Antworten. Vorher wird nichts gesendet. „Verwerfen“ löscht beides.
+
+- **Selbst antworten:** „Antworten“ und „Als erledigt markieren“ gehen auch ohne Agent.
+- **Prüfungen:** DEVwerft lässt danach deine Tests laufen. Steht dort „nicht gelaufen“, fehlt meist etwas in der Kopie, zum Beispiel installierte Pakete. Sieh dir die Änderungen dann genauer an.
+- **Zugangsdaten:** Stehen welche in den Änderungen, sendet DEVwerft nicht.
+- **Kopien von anderen:** Kommt ein Pull Request aus einem Fork, kannst du nur selbst antworten.
+- **Ältere Gitea-Versionen** kennen „erledigt“ nicht. Antworten erscheinen dort als allgemeiner Kommentar mit Zitat.
+
 ## Neue Pakete
 
 Bausteine aus dem Netz heißen Pakete. Manchmal schmuggelt jemand Schadcode in eine neue Version, und Agenten erfinden gelegentlich Paketnamen. DEVwerft ist deshalb vorsichtig.
@@ -89,6 +103,8 @@ Fragt dich jemand, was in deiner Software steckt, zum Beispiel ein Kunde? Klicke
 ## Wenn die CI rot wird
 
 CI nennt man die automatischen Prüfungen beim Git-Dienst. Schlagen sie fehl, zeigt DEVwerft das Protokoll. „Jetzt reparieren“ lässt einen Agenten die Ursache beheben. Mit „Rote CI selbst reparieren“ geschieht das von allein: auf Feature-Branches als weiterer Commit, auf dem Hauptbranch als Pull Request. Nach zwei erfolglosen Versuchen hört DEVwerft auf und meldet sich. Auch aus Protokollen entfernt DEVwerft versteckten Text, bevor ein Agent sie liest.
+
+Lag es nur an einer Störung, hilft „Fehlgeschlagene Läufe neu starten“. Bei Bitbucket Data Center geht das nicht, weil die CI dort außerhalb läuft.
 
 ## Sicherung
 

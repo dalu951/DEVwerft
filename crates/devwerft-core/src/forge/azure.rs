@@ -21,7 +21,7 @@ use super::types::{
     PrComment, PrState, PullRequest, PullRequestDetail,
 };
 
-const API_VERSION: &str = "api-version=7.1";
+pub(super) const API_VERSION: &str = "api-version=7.1";
 const PAGE_SIZE: usize = 100;
 const BRANCH_PREFIX: &str = "refs/heads/";
 const JSON_PATCH: &str = "application/json-patch+json";
@@ -30,7 +30,7 @@ const WORK_ITEM_BATCH: usize = 200;
 const WORK_ITEM_FIELDS: &str = "System.Title,System.Description,System.Tags,System.CreatedBy,System.ChangedDate,System.CommentCount,System.WorkItemType";
 
 pub(crate) struct AzureDevOps<'a, H: HttpClient> {
-    rest: Rest<'a, H>,
+    pub(super) rest: Rest<'a, H>,
     org_url: String,
 }
 
@@ -49,7 +49,7 @@ impl<'a, H: HttpClient> AzureDevOps<'a, H> {
 /// Teilt `Projekt/Repository` und kodiert beide Teile für die URL. Azure
 /// erlaubt Leerzeichen und Sonderzeichen in Namen, deshalb wird kodiert statt
 /// streng gefiltert; Pfad- und Steuerzeichen werden abgelehnt.
-fn project_and_repo(full: &str) -> Result<(String, String), ForgeError> {
+pub(super) fn project_and_repo(full: &str) -> Result<(String, String), ForgeError> {
     let ok = |p: &str| {
         !p.trim().is_empty()
             && p != "."
@@ -76,7 +76,7 @@ fn branch_name(reference: &str) -> String {
 }
 
 impl<H: HttpClient> AzureDevOps<'_, H> {
-    fn pull_path(&self, project: &str, repo: &str, number: u64) -> String {
+    pub(super) fn pull_path(&self, project: &str, repo: &str, number: u64) -> String {
         format!("/{project}/_apis/git/repositories/{repo}/pullrequests/{number}")
     }
 
@@ -626,9 +626,9 @@ struct NewPull<'a> {
 }
 
 #[derive(Deserialize)]
-struct ValueList<T> {
+pub(super) struct ValueList<T> {
     #[serde(default = "Vec::new")]
-    value: Vec<T>,
+    pub(super) value: Vec<T>,
 }
 
 #[derive(Deserialize)]

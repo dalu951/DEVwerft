@@ -112,4 +112,31 @@ export default {
   "{n} Einträge ohne Label": "{n} entries without a label",
   "1 Eintrag lange ohne Bewegung": "1 entry without activity for a long time",
   "{n} Einträge lange ohne Bewegung": "{n} entries without activity for a long time",
+  // Gespräche in Pull Requests
+  "Feld „{field}“ fehlt in der Antwort": "Field “{field}” is missing in the response",
+  "Diskussionen auflösen": "Resolving discussions",
+  "Allgemeine Kommentare auflösen": "Resolving general comments",
+  "Diskussionen": "Discussions",
+  "Antworten": "Replying",
+  "CI-Läufe neu starten": "Restarting CI runs",
+  "Unbekanntes Gespräch: {id}": "Unknown conversation: {id}",
+  "Ungültige Commit-Kennung: {head_sha}": "Invalid commit ID: {head_sha}",
+  "In den Änderungen stehen Zugangsdaten. DEVwerft überträgt sie nicht. Verwirf den Durchgang und starte ihn neu.":
+    "The changes contain credentials. DEVwerft will not push them. Discard this round and start again.",
+  "Die Änderungen sind nicht übertragen, es wurde auch nichts beantwortet. Kamen inzwischen neue Commits dazu, verwirf den Durchgang und starte ihn neu. {0}":
+    "The changes were not pushed, and nothing was answered. If new commits have arrived in the meantime, discard this round and start again. {0}",
+  "Eine Antwort kam nicht an, die übrigen warten noch: {0}": "One reply did not get through, the others are still waiting: {0}",
+  "Beantwortet, aber nicht als erledigt markiert ({place}): {err}": "Replied, but not marked as resolved ({place}): {err}",
+  "Ungültiger Branch-Name: {branch}": "Invalid branch name: {branch}",
+  "Dieser Pull Request kommt aus einem anderen Repository. Dorthin kann DEVwerft nichts übertragen. Antworten kannst du trotzdem selbst.":
+    "This pull request comes from another repository. DEVwerft cannot push there. You can still reply yourself.",
+  "An diesem Pull Request wird gerade schon gearbeitet.": "Work on this pull request is already in progress.",
+  "Wähle 1 bis {AT_ONCE} Anmerkungen aus.": "Choose 1 to {AT_ONCE} comments.",
+  "Gib erst den letzten Durchgang frei oder verwirf ihn.": "Approve or discard the last round first.",
+  "Diese Anmerkungen sind schon erledigt. Lade sie neu.": "These comments are already resolved. Reload them.",
+  "Dieser Durchgang ist schon gesendet oder verworfen.": "This round has already been sent or discarded.",
+  "Dieses Gespräch gibt es nicht mehr. Lade die Liste neu.": "This conversation no longer exists. Reload the list.",
+  "Hier gibt es keinen fehlgeschlagenen Lauf, den der Dienst neu starten kann. Vielleicht läuft er schon wieder, oder die Prüfung kommt von einem anderen Anbieter.":
+    "There is no failed run here that the service can restart. It may already be running again, or the check comes from another provider.",
+  "DEVwerft wurde währenddessen beendet.": "DEVwerft was closed in the meantime.",
 } as Record<string, string>;

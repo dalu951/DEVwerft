@@ -14,8 +14,8 @@ use super::http::HttpClient;
 use super::paging::LIST_LIMIT;
 use super::rest::Rest;
 use super::types::{
-    ForgeRepo, ForgeUser, InlineComment, Issue, Listing, MergeMethod, NewIssue, NewPullRequest,
-    NewRelease, PrComment, PrState, PullRequest, PullRequestDetail, RepoComment, Since,
+    ForgeRepo, ForgeUser, Issue, Listing, MergeMethod, NewIssue, NewPullRequest, NewRelease,
+    PrComment, PrState, PullRequest, PullRequestDetail, RepoComment, Since,
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -42,8 +42,10 @@ impl Dialect {
 }
 
 pub(crate) struct GitHubLike<'a, H: HttpClient> {
-    rest: Rest<'a, H>,
-    dialect: Dialect,
+    pub(super) rest: Rest<'a, H>,
+    /// GraphQL liegt neben der REST-API, bei GitHub Enterprise unter `/api`.
+    pub(super) graph: Rest<'a, H>,
+    pub(super) dialect: Dialect,
 }
 
 impl<'a, H: HttpClient> GitHubLike<'a, H> {
@@ -52,7 +54,12 @@ impl<'a, H: HttpClient> GitHubLike<'a, H> {
             Dialect::GitHub => format!("Bearer {token}"),
             Dialect::Gitea => format!("token {token}"),
         };
+        let graph = api_base
+            .strip_suffix("/v3")
+            .unwrap_or(&api_base)
+            .to_string();
         Self {
+            graph: Rest::new(graph, auth.clone(), http),
             rest: Rest::new(api_base, auth, http),
             dialect,
         }
@@ -209,45 +216,6 @@ impl<H: HttpClient> Forge for GitHubLike<'_, H> {
             &json!({ "body": body }),
         )?;
         Ok(())
-    }
-
-    fn post_inline_review(
-        &self,
-        repo: &str,
-        number: u64,
-        head_sha: &str,
-        summary: &str,
-        comments: &[InlineComment],
-    ) -> Result<bool, ForgeError> {
-        if comments.is_empty() || !matches!(self.dialect, Dialect::GitHub) {
-            return Ok(false);
-        }
-        let repo = checked_repo(repo)?;
-        let items: Vec<Value> = comments
-            .iter()
-            .map(|c| {
-                json!({
-                    "path": c.path,
-                    "line": c.line,
-                    "side": "RIGHT",
-                    "body": c.body,
-                })
-            })
-            .collect();
-        let res: Result<Value, ForgeError> = self.rest.post(
-            &format!("/repos/{repo}/pulls/{number}/reviews"),
-            &json!({
-                "commit_id": head_sha,
-                "event": "COMMENT",
-                "body": summary,
-                "comments": items,
-            }),
-        );
-        match res {
-            Ok(_) => Ok(true),
-            // Zeilen außerhalb des Diffs (422) lösen einen sauberen Fallback aus.
-            Err(_) => Ok(false),
-        }
     }
 
     fn create_release(&self, repo: &str, release: &NewRelease) -> Result<String, ForgeError> {
@@ -418,7 +386,7 @@ impl<H: HttpClient> Forge for GitHubLike<'_, H> {
 
 impl<H: HttpClient> GitHubLike<'_, H> {
     /// Alle Seiten einer Liste. `path` endet auf `?` oder `&`.
-    fn pages<T: DeserializeOwned, K: Hash + Eq>(
+    pub(super) fn pages<T: DeserializeOwned, K: Hash + Eq>(
         &self,
         path: &str,
         field: &str,
