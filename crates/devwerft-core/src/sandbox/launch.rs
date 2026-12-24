@@ -8,8 +8,9 @@ use std::sync::RwLock;
 
 use serde::Serialize;
 
-use super::detect::{Level, detect, must_replace, nests};
-use super::env::{cloud, is_withheld};
+use super::detect::{Level, detect, must_replace, nests, separates_net};
+use super::env::{cloud, is_own, is_withheld};
+use super::net::{self, Filter};
 #[cfg(any(target_os = "linux", target_os = "macos", windows))]
 use super::policy::{CLAUDE_SCRATCH, Policy, PolicyInput, needed_dirs};
 use super::policy::{project_of, transcripts};
@@ -31,6 +32,15 @@ pub struct Job<'a> {
     pub fenced: bool,
     /// Weitere Ordner, die nur dieser Start lesen darf.
     pub reads: &'a [PathBuf],
+}
+
+/// Was ein Start im Netz braucht, falls das Projekt es einschränkt (ADR-0090).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Reach<'a> {
+    /// Adresse des gewählten Modells.
+    pub model: Option<&'a str>,
+    /// Das Programm ist ein Server, den die App selbst aufruft.
+    pub serves: bool,
 }
 
 /// Wo Einstellungen und Zwischenspeicher der Abschottung liegen.
@@ -58,8 +68,13 @@ fn active() -> Option<Sandbox> {
 /// Bereitet den Start vor, mit dem Schutz, der für dieses Projekt gilt. Der
 /// Prozess führt danach seine eigene Prozessgruppe.
 pub fn command(job: &Job<'_>) -> io::Result<Command> {
+    command_reaching(job, Reach::default())
+}
+
+/// Wie [`command`], für Starts, die das Netz auf besondere Weise brauchen.
+pub fn command_reaching(job: &Job<'_>, reach: Reach<'_>) -> io::Result<Command> {
     match active().filter(|s| s.applies(job.workdir)) {
-        Some(sandbox) => sandbox.command(job, detect()),
+        Some(sandbox) => sandbox.command_reaching(job, reach, detect()),
         None if job.fenced => Err(unfenced()),
         None => Ok(plain(job)),
     }
@@ -86,6 +101,12 @@ pub fn fence(workdir: &Path) -> Fence {
     } else {
         Fence::Partial
     }
+}
+
+/// Ob dieser Rechner Agenten vom Netz trennen kann. Landlock kennt keine Namen
+/// und sperrte auch Testserver im eigenen Rechner aus.
+pub fn filters_net(level: Level) -> bool {
+    level == Level::Full && separates_net()
 }
 
 /// Nur bubblewrap kann Teile erlaubter Ordner wieder sperren und leeren.
@@ -151,19 +172,68 @@ impl Sandbox {
 
     /// Der Start mit einer bestimmten Stufe.
     pub fn command(&self, job: &Job<'_>, level: Level) -> io::Result<Command> {
+        self.command_reaching(job, Reach::default(), level)
+    }
+
+    pub fn command_reaching(
+        &self,
+        job: &Job<'_>,
+        reach: Reach<'_>,
+        level: Level,
+    ) -> io::Result<Command> {
         if job.fenced && !fences(level) {
             return Err(unfenced());
         }
+        let filter = self.filter(job, reach);
+        if filter.is_some() && !filters_net(level) {
+            return Err(io::Error::other(
+                "Für dieses Projekt sind nur bestimmte Ziele im Netz erlaubt, und das lässt sich \
+                 auf diesem Rechner gerade nicht durchsetzen. Schalte die Einschränkung in den \
+                 Einstellungen zum Schutz aus, wenn der Agent trotzdem starten soll.",
+            ));
+        }
         let mut command = match level {
             Level::Limited => plain(job),
-            _ => self.confined(job, level)?,
+            _ => self.confined(job, level, filter)?,
         };
         self.environment(&mut command, job, level);
         Ok(command)
     }
 
+    /// Der Netzfilter für diesen Start, falls das Projekt einen verlangt.
+    fn filter(&self, job: &Job<'_>, reach: Reach<'_>) -> Option<Filter> {
+        let project = project_of(&real(job.workdir));
+        let limited = self.store().get(&project).net.limited;
+        // Im eigenen Netz unter Linux käme die App nicht an den Server heran.
+        if !limited || (reach.serves && cfg!(target_os = "linux")) {
+            return None;
+        }
+        let own = std::env::vars_os().filter_map(|(name, value)| {
+            Some((name.into_string().ok()?, value.into_string().ok()?))
+        });
+        let harness = job.harness;
+        let mut endpoints =
+            net::own_endpoints(own, |name| harness.is_some_and(|h| is_own(name, h)));
+        endpoints.extend(reach.model.and_then(net::endpoint));
+        Some(Filter {
+            store: self.store(),
+            project,
+            harness,
+            endpoints,
+        })
+    }
+
+    /// Zuletzt abgelehnte Ziele, die noch nicht erlaubt sind.
+    pub fn blocked(&self, project: &Path) -> Vec<String> {
+        let project = project_of(&real(project));
+        let allowed = self.store().get(&project).net.hosts;
+        let mut blocked = net::blocked(&project);
+        blocked.retain(|host| !allowed.contains(host));
+        blocked
+    }
+
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    fn confined(&self, job: &Job<'_>, level: Level) -> io::Result<Command> {
+    fn confined(&self, job: &Job<'_>, level: Level, filter: Option<Filter>) -> io::Result<Command> {
         let program = find_program(job.program, job.workdir)?;
         let policy = self.policy(job, &program)?;
         #[cfg(target_os = "macos")]
@@ -172,10 +242,17 @@ impl Sandbox {
             let mut command = Command::new("/usr/bin/sandbox-exec");
             command
                 .arg("-p")
-                .arg(super::seatbelt::profile(&policy, job.harness))
+                .arg(super::seatbelt::profile(
+                    &policy,
+                    job.harness,
+                    filter.is_some(),
+                ))
                 .arg(&program)
                 .args(job.args)
                 .current_dir(&policy.workdir);
+            if let Some(filter) = filter {
+                command.envs(net::environment(filter.listen()?));
+            }
             own_session(&mut command);
             Ok(command)
         }
@@ -184,6 +261,12 @@ impl Sandbox {
             let mut command;
             if level == Level::Full {
                 command = Command::new("bwrap");
+                if let Some(filter) = filter {
+                    let link = net::namespace::Link::new()?;
+                    command.args(link.arguments());
+                    command.envs(net::environment(net::namespace::FILTER_PORT));
+                    link.serve(&mut command, filter.ways())?;
+                }
                 command
                     .args(super::bwrap::arguments(
                         &policy,
@@ -203,7 +286,12 @@ impl Sandbox {
 
     /// Unter einem eigenen Konto (ADR-0090).
     #[cfg(windows)]
-    fn confined(&self, job: &Job<'_>, _level: Level) -> io::Result<Command> {
+    fn confined(
+        &self,
+        job: &Job<'_>,
+        _level: Level,
+        filter: Option<Filter>,
+    ) -> io::Result<Command> {
         let account = super::windows::ready().ok_or_else(|| {
             io::Error::other("Der Schutz ist auf diesem Rechner nicht mehr eingerichtet.")
         })?;
@@ -214,8 +302,11 @@ impl Sandbox {
         let own = std::env::current_exe()?;
         policy.grants.entry(own).or_insert(super::Access::Read);
         let sids = super::windows::apply(&policy, &account)?;
-        let mut command = super::windows::relay(&program, job.args, &sids, false)?;
+        let mut command = super::windows::relay(&program, job.args, &sids, filter.is_some())?;
         command.current_dir(&policy.workdir);
+        if let Some(filter) = filter {
+            command.envs(net::environment(filter.listen()?));
+        }
         Ok(command)
     }
 
@@ -226,7 +317,12 @@ impl Sandbox {
     }
 
     #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
-    fn confined(&self, job: &Job<'_>, _level: Level) -> io::Result<Command> {
+    fn confined(
+        &self,
+        job: &Job<'_>,
+        _level: Level,
+        _filter: Option<Filter>,
+    ) -> io::Result<Command> {
         Ok(plain(job))
     }
 

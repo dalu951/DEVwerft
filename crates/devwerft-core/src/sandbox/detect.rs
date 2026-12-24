@@ -88,6 +88,30 @@ fn probe() -> Level {
     }
 }
 
+/// Ob bubblewrap ein eigenes Netz anlegen darf. Manche Systeme erlauben ihm nur
+/// das Dateisystem.
+#[cfg(target_os = "linux")]
+pub(super) fn separates_net() -> bool {
+    static SEPARATES: OnceLock<bool> = OnceLock::new();
+    *SEPARATES.get_or_init(|| {
+        std::process::Command::new("bwrap")
+            .args(["--unshare-pid", "--unshare-net", "--ro-bind", "/", "/"])
+            .args(["--proc", "/proc", "--dev", "/dev", "--", "true"])
+            .stdin(std::process::Stdio::null())
+            .output()
+            .is_ok_and(|out| out.status.success())
+    })
+}
+
+/// Seatbelt trennt immer, unter Windows braucht es die Firewall.
+#[cfg(not(target_os = "linux"))]
+pub(super) fn separates_net() -> bool {
+    #[cfg(windows)]
+    return super::windows::ready().is_some_and(|a| super::windows::firewall_blocks(&a));
+    #[cfg(not(windows))]
+    cfg!(target_os = "macos")
+}
+
 #[cfg(target_os = "macos")]
 fn probe() -> Level {
     // Läuft die App selbst schon in einer Sandbox, scheitert der Aufruf.

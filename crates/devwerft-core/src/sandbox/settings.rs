@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::net::{NetRules, Target};
 use super::policy::{is_broad, is_secret_place};
 use crate::storage::{with_path_lock, write_atomic};
 
@@ -24,6 +25,9 @@ pub struct ProjectSandbox {
     pub enabled: bool,
     #[serde(default)]
     pub folders: Vec<ExtraFolder>,
+    /// Was Agenten im Netz erreichen dürfen (ADR-0090).
+    #[serde(default)]
+    pub net: NetRules,
 }
 
 fn yes() -> bool {
@@ -35,6 +39,7 @@ impl Default for ProjectSandbox {
         Self {
             enabled: true,
             folders: Vec::new(),
+            net: NetRules::default(),
         }
     }
 }
@@ -47,6 +52,8 @@ pub enum SandboxError {
     TooBroad(String),
     #[error("In diesem Ordner liegen Zugangsdaten. Er bleibt für Agenten gesperrt: {0}")]
     Secret(String),
+    #[error("Das ist keine Adresse, die sich erlauben lässt: {0}")]
+    Address(String),
     #[error("Die Einstellungen konnten nicht gespeichert werden: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -114,9 +121,22 @@ impl SandboxStore {
                 });
             }
         }
+        let mut hosts: Vec<String> = Vec::new();
+        for text in &settings.net.hosts {
+            let host = Target::parse(text)
+                .ok_or_else(|| SandboxError::Address(text.trim().to_string()))?
+                .to_string();
+            if !hosts.contains(&host) {
+                hosts.push(host);
+            }
+        }
         let saved = ProjectSandbox {
             enabled: settings.enabled,
             folders,
+            net: NetRules {
+                limited: settings.net.limited,
+                hosts,
+            },
         };
         with_path_lock(&self.file, || {
             let mut stored = self.load();
@@ -150,6 +170,7 @@ mod tests {
         ProjectSandbox {
             enabled: true,
             folders: vec![ExtraFolder { path, write: true }],
+            net: NetRules::default(),
         }
     }
 
@@ -172,6 +193,28 @@ mod tests {
         assert_eq!(saved.folders.len(), 1);
         assert_eq!(store.get(&project.join("teil")), saved);
         assert!(store.get(&home.join("daten")).enabled);
+    }
+
+    #[test]
+    fn erlaubte_ziele_werden_vereinheitlicht_und_geprueft() {
+        let (_dir, home, store) = setup();
+        let with = |hosts: &[&str]| ProjectSandbox {
+            net: NetRules {
+                limited: true,
+                hosts: hosts.iter().map(|h| h.to_string()).collect(),
+            },
+            ..Default::default()
+        };
+        let project = home.join("proj");
+        let saved = store
+            .save(&project, &with(&["https://Docs.rs/x", "docs.rs"]))
+            .unwrap();
+        assert_eq!(saved.net.hosts, ["docs.rs"]);
+        assert_eq!(store.get(&project), saved);
+        assert!(matches!(
+            store.save(&project, &with(&["*"])),
+            Err(SandboxError::Address(_))
+        ));
     }
 
     #[test]

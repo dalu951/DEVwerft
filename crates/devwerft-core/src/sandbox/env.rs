@@ -58,6 +58,12 @@ fn own_prefixes(harness: HarnessKind) -> &'static [&'static str] {
     }
 }
 
+/// Ob der Agent mit dieser Variable seinen eigenen Dienst findet.
+pub(super) fn is_own(name: &str, harness: HarnessKind) -> bool {
+    let name = name.to_ascii_uppercase();
+    own_prefixes(harness).iter().any(|p| name.starts_with(p))
+}
+
 /// Ob `name` vor dem Start entfernt wird. `cloud`: der Agent meldet sich über
 /// AWS oder Google an und braucht deren Zugang.
 pub(super) fn is_withheld(name: &str, harness: Option<HarnessKind>, cloud: Option<Cloud>) -> bool {

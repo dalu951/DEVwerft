@@ -21,12 +21,17 @@ fn main() {
 #[cfg(windows)]
 mod windows {
     use std::fs;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
     use std::path::{Path, PathBuf};
+    use std::process::{Command, Stdio};
     use std::sync::atomic::AtomicBool;
     use std::time::{Duration, Instant};
 
     use devwerft_core::harness::HarnessKind;
-    use devwerft_core::sandbox::{self, Finished, Job, Level, Sandbox};
+    use devwerft_core::sandbox::{
+        self, Finished, Job, Level, NetRules, ProjectSandbox, Reach, Sandbox, Stopped,
+    };
 
     struct World {
         dir: tempfile::TempDir,
@@ -45,8 +50,6 @@ mod windows {
             let base = dir.path();
             for (file, text) in [
                 ("proj/a.txt", "projekt"),
-                ("proj/.git/config", "[core]\n"),
-                ("proj/.git/hooks/pre-push", "alt"),
                 ("proj/tief/b.txt", "tief"),
                 ("fremd/b.txt", "GEHEIM"),
                 ("zweites/c.txt", "GEHEIM"),
@@ -55,6 +58,20 @@ mod windows {
                 fs::create_dir_all(path.parent().unwrap()).unwrap();
                 fs::write(path, text).unwrap();
             }
+            for place in ["proj", "zweites"] {
+                let git = Command::new("git")
+                    .args(["init", "-q"])
+                    .current_dir(base.join(place))
+                    .status();
+                assert!(git.unwrap().success());
+            }
+            fs::write(base.join("proj/.git/hooks/pre-push"), "alt").unwrap();
+            // Ein Verweis im Projekt darf den Ordner dahinter nicht mit öffnen.
+            let link = Command::new("cmd")
+                .args(["/c", "mklink", "/J"])
+                .args([base.join("proj").join("verweis"), base.join("fremd")])
+                .status();
+            assert!(link.unwrap().success());
             let sandbox = Sandbox {
                 home: home.clone(),
                 settings: base.join("sandbox.json"),
@@ -112,6 +129,9 @@ mod windows {
         reads_only_what_is_allowed(&world);
         writes_only_in_the_project(&world);
         tools_work(&world);
+        agents_do_not_reach_each_other(&world);
+        stopping_ends_everything(&world);
+        net_rules_hold(&world);
     }
 
     fn starts_and_passes_through(world: &World) {
@@ -134,13 +154,20 @@ mod windows {
 
     fn reads_only_what_is_allowed(world: &World) {
         // Das zweite Projekt war schon einmal freigegeben, für einen anderen Lauf.
-        let own = world.node("zweites", false, "console.log(fs.readFileSync('c.txt','utf8'))");
+        let own = world.node(
+            "zweites",
+            false,
+            "console.log(fs.readFileSync('c.txt','utf8'))",
+        );
         assert!(own.contains("GEHEIM"), "{own}");
-        for file in ["fremd/b.txt", "zweites/c.txt"] {
+        for file in ["fremd/b.txt", "zweites/c.txt", "proj/verweis/b.txt"] {
             let out = world.node(
                 "proj",
                 false,
-                &format!("console.log(fs.readFileSync({},'utf8'))", js(&world.path(file))),
+                &format!(
+                    "console.log(fs.readFileSync({},'utf8'))",
+                    js(&world.path(file))
+                ),
             );
             assert!(out.contains("EPERM") && !out.contains("GEHEIM"), "{out}");
         }
@@ -194,13 +221,213 @@ mod windows {
         );
         assert!(out.contains("42") && out.contains("hallo"), "{out}");
         let bash = r"C:\Program Files\Git\bin\bash.exe";
-        let done = world.run("proj", false, bash, &["-lc", "echo eins | cat; ls; git --version"]);
+        let done = world.run(
+            "proj",
+            false,
+            bash,
+            &["-lc", "echo eins | cat; ls; git --version"],
+        );
         assert!(done.stdout.contains("eins"));
-        world.run("proj", false, "git", &["status"]);
-        world.run("proj", false, "npm", &["--version"]);
-        world.run("proj", false, "npm.cmd", &["view", "left-pad", "version"]);
-        world.run("proj", false, "powershell", &["-NoProfile", "-Command", "Get-Date; $env:USERNAME"]);
-        world.run("proj", false, "python", &["-c", "import subprocess;print(subprocess.run(['cmd','/c','echo py'],capture_output=True))"]);
-        world.run("proj", false, "curl", &["-sI", "https://example.com"]);
+        let done = world.run("proj", false, "git", &["status", "--short"]);
+        assert!(done.success && done.stdout.contains("a.txt"));
+        let commit = "git add a.txt && git -c user.name=a -c user.email=a@b.c commit -qm eins && git log --oneline";
+        let done = world.run("proj", false, bash, &["-c", commit]);
+        assert!(done.stdout.contains("eins"));
+        let mine = Command::new("git")
+            .args(["log", "--oneline"])
+            .current_dir(world.path("proj"))
+            .output()
+            .unwrap();
+        assert!(String::from_utf8_lossy(&mine.stdout).contains("eins"));
+        assert!(world.run("proj", false, "npm.cmd", &["--version"]).success);
+        let done = world.run(
+            "proj",
+            false,
+            "powershell",
+            &["-NoProfile", "-Command", "Write-Output (6*7)"],
+        );
+        assert!(done.stdout.contains("42"));
+        world.run("proj", false, "curl", &["-sSI", "https://example.com"]);
+        world.node(
+            "proj",
+            false,
+            "fetch('https://example.com').then(r=>console.log(r.status),e=>console.log(e.cause))",
+        );
+        // Große Projekte: Wie lange dauert die erste Freigabe?
+        for i in 0..20_000 {
+            let dir = world.path(&format!("gross/{}", i / 100));
+            if i % 100 == 0 {
+                fs::create_dir_all(&dir).unwrap();
+            }
+            fs::write(dir.join(i.to_string()), "x").unwrap();
+        }
+        world.run("gross", false, "whoami", &[]);
+    }
+
+    fn agents_do_not_reach_each_other(world: &World) {
+        let project = world.path("zweites");
+        let args = [
+            "-e",
+            "console.log(process.pid, process.ppid); setTimeout(()=>{},30000)",
+        ]
+        .map(String::from);
+        let mut other = world
+            .sandbox
+            .command(
+                &Job {
+                    program: "node",
+                    args: &args,
+                    workdir: &project,
+                    harness: None,
+                    read_only: false,
+                    fenced: false,
+                    reads: &[],
+                },
+                Level::Full,
+            )
+            .unwrap()
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut buffer = [0; 64];
+        let n = other.stdout.as_mut().unwrap().read(&mut buffer).unwrap();
+        let pids = String::from_utf8_lossy(&buffer[..n])
+            .trim()
+            .replace(' ', ",");
+        // Alle Prozesse desselben Kontos, auch die Zwischenschritte.
+        let script = format!(
+            "$own = (Get-Process -Id $PID).Id; foreach ($p in @({pids}) + (Get-Process sandbox_windows*).Id) {{ \
+             try {{ Stop-Process -Id $p -Force -ErrorAction Stop; \"$p BEENDET\" }} catch {{ \"$p nein\" }} }}"
+        );
+        let done = world.run(
+            "proj",
+            false,
+            "powershell",
+            &["-NoProfile", "-Command", &script],
+        );
+        let survived = other.try_wait().unwrap().is_none();
+        let _ = other.kill();
+        let _ = other.wait();
+        assert!(survived);
+        assert!(done.stdout.contains("nein"));
+        let first = pids.split(',').next().unwrap().to_string();
+        assert!(!done.stdout.contains(&format!("{first} BEENDET")));
+        // Weder Bildschirm noch Zwischenablage des Nutzers.
+        let _ = Command::new("powershell")
+            .args(["-NoProfile", "-Command", "Set-Clipboard GEHEIM"])
+            .status();
+        let done = world.run(
+            "proj",
+            false,
+            "powershell",
+            &["-NoProfile", "-STA", "-Command", "Get-Clipboard; 'fertig'"],
+        );
+        assert!(!done.stdout.contains("GEHEIM"));
+    }
+
+    fn stopping_ends_everything(world: &World) {
+        let script = "require('child_process').spawn(process.execPath,['-e',\"setInterval(()=>fs.appendFileSync('beat','x'),50)\"],{detached:true,stdio:'ignore'}); setInterval(()=>{},1000)";
+        let args = ["-e", script].map(String::from);
+        let project = world.path("proj");
+        let job = Job {
+            program: "node",
+            args: &args,
+            workdir: &project,
+            harness: None,
+            read_only: false,
+            fenced: false,
+            reads: &[],
+        };
+        let command = world.sandbox.command(&job, Level::Full).unwrap();
+        let done = sandbox::finish(
+            command,
+            None,
+            Duration::from_secs(5),
+            &AtomicBool::new(false),
+        )
+        .unwrap();
+        assert_eq!(done.stopped, Some(Stopped::TimedOut));
+        std::thread::sleep(Duration::from_millis(500));
+        let beats = || fs::metadata(project.join("beat")).unwrap().len();
+        let before = beats();
+        std::thread::sleep(Duration::from_secs(1));
+        assert_eq!(beats(), before, "ein Kindprozess läuft weiter");
+    }
+
+    fn outside() -> u16 {
+        let server = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        let port = server.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for mut client in server.incoming().flatten() {
+                let _ = client.read(&mut [0; 2048]);
+                let _ = client.write_all(b"HTTP/1.0 200 OK\r\nContent-Length: 5\r\n\r\nHALLO");
+            }
+        });
+        port
+    }
+
+    fn net_rules_hold(world: &World) {
+        assert!(sandbox::filters_net(Level::Full));
+        let project = world.path("proj");
+        let model = outside();
+        let settings = |limited| ProjectSandbox {
+            net: NetRules {
+                limited,
+                hosts: vec!["example.com".into()],
+            },
+            ..Default::default()
+        };
+        let url = format!("http://127.0.0.1:{model}/v1");
+        let script = format!(
+            "const net=require('net');\
+             const t=async(n,f)=>{{try{{console.log(n,await f())}}catch(e){{console.log(n,'NEIN',e.code||e.message)}}}};\
+             const direct=(h,p)=>new Promise((ok,no)=>{{const s=net.connect(p,h,()=>ok('VERBUNDEN'));s.on('error',no);setTimeout(()=>no(new Error('zeit')),5000)}});\
+             const curl=(u)=>require('child_process').execFileSync('C:/Program Files/Git/mingw64/bin/curl.exe',['-sS','-o','-','-w','%{{http_code}}','-I',u]).toString().slice(-3);\
+             (async()=>{{\
+             await t('modell',async()=>(await fetch('http://127.0.0.1:{model}/x')).text());\
+             await t('vorbei',()=>direct('1.1.1.1',443));\
+             await t('erlaubt',()=>curl('https://example.com'));\
+             await t('gesperrt',()=>curl('https://example.org'));\
+             process.exit()}})()"
+        );
+        let run = |limited| {
+            let store = world.sandbox.store();
+            store.save(&project, &settings(limited)).unwrap();
+            let args = ["-e".to_string(), script.clone()];
+            let job = Job {
+                program: "node",
+                args: &args,
+                workdir: &project,
+                harness: Some(HarnessKind::Claude),
+                read_only: false,
+                fenced: false,
+                reads: &[],
+            };
+            let reach = Reach {
+                model: Some(&url),
+                serves: false,
+            };
+            let command = world.sandbox.command_reaching(&job, reach, Level::Full);
+            let done = sandbox::finish(
+                command.unwrap(),
+                None,
+                Duration::from_secs(60),
+                &AtomicBool::new(false),
+            )
+            .unwrap();
+            println!(
+                "--- Netz eingeschränkt: {limited}\n{}{}",
+                done.stdout, done.stderr
+            );
+            done.stdout
+        };
+        let open = run(false);
+        assert!(open.contains("vorbei VERBUNDEN"), "{open}");
+        let out = run(true);
+        assert!(out.contains("modell HALLO"), "{out}");
+        assert!(out.contains("vorbei NEIN"), "{out}");
+        assert!(out.contains("erlaubt 200"), "{out}");
+        assert!(out.contains("gesperrt NEIN"), "{out}");
+        assert_eq!(world.sandbox.blocked(&project), ["example.org"]);
     }
 }

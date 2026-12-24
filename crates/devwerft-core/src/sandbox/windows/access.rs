@@ -10,7 +10,8 @@ use std::sync::Mutex;
 use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, LocalFree};
 use windows_sys::Win32::Security::Authorization::{
     ACCESS_MODE, DENY_ACCESS, EXPLICIT_ACCESS_W, GRANT_ACCESS, GetNamedSecurityInfoW,
-    SE_FILE_OBJECT, SetEntriesInAclW, SetNamedSecurityInfoW, TRUSTEE_IS_SID,
+    GetSecurityInfo, SE_FILE_OBJECT, SE_WINDOW_OBJECT, SetEntriesInAclW, SetNamedSecurityInfoW,
+    SetSecurityInfo, TRUSTEE_IS_SID,
 };
 use windows_sys::Win32::Security::{
     ACCESS_ALLOWED_ACE, ACE_HEADER, ACL, CONTAINER_INHERIT_ACE, DACL_SECURITY_INFORMATION,
@@ -25,6 +26,7 @@ use windows_sys::Win32::Storage::FileSystem::{
     FILE_WRITE_ATTRIBUTES, FILE_WRITE_DATA, FILE_WRITE_EA, READ_CONTROL, SYNCHRONIZE, WRITE_DAC,
     WRITE_OWNER,
 };
+use windows_sys::Win32::System::StationsAndDesktops::HWINSTA;
 
 use super::account::Account;
 use super::sid::Sid;
@@ -86,16 +88,26 @@ pub(in crate::sandbox) fn apply(policy: &Policy, account: &Account) -> io::Resul
     let owner = Sid::parse("S-1-3-4")?;
     let names = Sid::of_path_names()?;
 
-    let mut sids = vec![names.text()?];
-    let mut ancestors: BTreeSet<PathBuf> = BTreeSet::new();
-    for (path, access) in &policy.grants {
-        if *path == policy.home || policy.home.starts_with(path) {
+    let grants: Vec<(&PathBuf, Access)> = policy
+        .grants
+        .iter()
+        .filter(|(path, access)| {
+            // Steckt der Ordner schon in einem mit denselben Rechten?
+            let around = path.ancestors().skip(1).find_map(|p| policy.grants.get(p));
+            around != Some(*access)
+        })
+        .map(|(path, access)| (path, *access))
+        .collect();
+    for (path, _) in &grants {
+        if policy.home.starts_with(path) {
             return Err(io::Error::other(
                 "Der Benutzerordner selbst lässt sich unter Windows nicht als Projekt abschotten. \
                  Lege dein Projekt in einem Unterordner an.",
             ));
         }
-        let own = Sid::of_grant(path, *access)?;
+    }
+    let open = |path: &Path, access: Access| -> io::Result<Option<String>> {
+        let own = Sid::of_grant(path, access)?;
         let done = match access {
             Access::Read => add(path, &[allow(&group, READ, ALL), allow(&own, READ, ALL)]),
             Access::Write => add(
@@ -112,28 +124,57 @@ pub(in crate::sandbox) fn apply(policy: &Policy, account: &Account) -> io::Resul
             ),
         };
         match (done, access) {
-            (Ok(()), _) => sids.push(own.text()?),
+            (Ok(()), _) => own.text().map(Some),
             // Programme, die ein Administrator installiert hat, darf ohnehin
             // jedes Konto lesen, ihre Rechte aber nur er ändern.
-            (Err(_), Access::Read) => continue,
-            (Err(err), Access::Write) => {
-                return Err(io::Error::new(
-                    err.kind(),
-                    format!(
-                        "Der Schutz kann diesen Ordner nicht freigeben, weil dir die Rechte dafür \
-                         fehlen: {} ({err})",
-                        path.display()
-                    ),
-                ));
-            }
+            (Err(_), Access::Read) => Ok(None),
+            (Err(err), Access::Write) => Err(io::Error::new(
+                err.kind(),
+                format!(
+                    "Der Schutz kann diesen Ordner nicht freigeben, weil dir die Rechte dafür \
+                     fehlen: {} ({err})",
+                    path.display()
+                ),
+            )),
         }
-        ancestors.extend(
-            path.ancestors()
-                .skip(1)
-                .take_while(|dir| dir.starts_with(&policy.home))
-                .map(Path::to_path_buf),
-        );
+    };
+    // Beim ersten Mal geht Windows jeden Ordner ganz durch. Getrennte Ordner
+    // gehen gleichzeitig, verschachtelte nacheinander, der äußere zuerst.
+    let mut groups: Vec<Vec<(&PathBuf, Access)>> = Vec::new();
+    for grant in grants.iter().copied() {
+        match groups.last_mut() {
+            Some(group) if grant.0.starts_with(group[0].0) => group.push(grant),
+            _ => groups.push(vec![grant]),
+        }
     }
+    let done: Vec<io::Result<Option<String>>> = std::thread::scope(|scope| {
+        let open = &open;
+        let running: Vec<_> = groups
+            .iter()
+            .map(|group| {
+                scope.spawn(move || {
+                    group
+                        .iter()
+                        .map(|(path, access)| open(path, *access))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        running
+            .into_iter()
+            .flat_map(|thread| thread.join().unwrap_or_default())
+            .collect()
+    });
+    let mut sids = vec![names.text()?];
+    for sid in done {
+        sids.extend(sid?);
+    }
+    let ancestors: BTreeSet<PathBuf> = grants
+        .iter()
+        .flat_map(|(path, _)| path.ancestors().skip(1))
+        .filter(|dir| dir.starts_with(&policy.home))
+        .map(Path::to_path_buf)
+        .collect();
     for dir in &ancestors {
         // Programme fragen auf dem Weg zu ihren Dateien jeden Ordner ab. Sein
         // Inhalt bleibt verborgen.
@@ -277,6 +318,47 @@ fn add(path: &Path, entries: &[Entry<'_>]) -> io::Result<()> {
         SetNamedSecurityInfoW(
             name.as_ptr(),
             SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            acl.0,
+            std::ptr::null(),
+        )
+    })
+}
+
+/// Lässt das Konto an die Sitzung des Nutzers, aber weder an seinen Bildschirm
+/// noch an seine Zwischenablage. Ohne diese Tür startet kein Programm, das
+/// Fenster auch nur kennt.
+pub(super) fn admit_to_station(station: HWINSTA, account: &Sid) -> io::Result<()> {
+    /// Arbeitsplätze auflisten, Eigenschaften lesen, gemeinsame Namen nutzen.
+    const ENTER: u32 = 0x0001 | 0x0002 | 0x0020 | 0x0100 | READ_CONTROL;
+    let mut dacl = std::ptr::null_mut();
+    let mut sd = std::ptr::null_mut();
+    // SAFETY: `station` ist gültig, beide Zeiger nehmen das Ergebnis auf.
+    check(unsafe {
+        GetSecurityInfo(
+            station,
+            SE_WINDOW_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut dacl,
+            std::ptr::null_mut(),
+            &mut sd,
+        )
+    })?;
+    let current = Current { sd, dacl };
+    let entry = [allow(account, ENTER, ONLY_HERE)];
+    if current.has(&entry[0]) {
+        return Ok(());
+    }
+    let acl = current.with(&entry)?;
+    // SAFETY: `acl` lebt bis zum Ende.
+    check(unsafe {
+        SetSecurityInfo(
+            station,
+            SE_WINDOW_OBJECT,
             DACL_SECURITY_INFORMATION,
             std::ptr::null_mut(),
             std::ptr::null_mut(),

@@ -1,11 +1,15 @@
-//! Echte Abschottung unter Linux, mit jeder Stufe, die dieser Rechner bietet.
-#![cfg(target_os = "linux")]
+//! Echte Abschottung unter Linux und macOS, mit jeder Stufe, die dieser Rechner
+//! bietet. Für Windows siehe `sandbox_windows.rs`.
+#![cfg(unix)]
 
 use std::fs;
+use std::io::{Read, Write};
 use std::path::PathBuf;
 
 use devwerft_core::harness::HarnessKind;
-use devwerft_core::sandbox::{ExtraFolder, Job, Level, ProjectSandbox, Sandbox, detect};
+use devwerft_core::sandbox::{
+    ExtraFolder, Job, Level, NetRules, ProjectSandbox, Reach, Sandbox, detect, filters_net,
+};
 
 struct World {
     _dir: tempfile::TempDir,
@@ -76,7 +80,8 @@ impl World {
 /// Stufen, die hier laufen. Landlock wird auch neben bubblewrap geprüft.
 fn levels() -> Vec<Level> {
     match detect() {
-        Level::Full => vec![Level::Full, Level::Basic],
+        Level::Full if cfg!(target_os = "linux") => vec![Level::Full, Level::Basic],
+        Level::Full => vec![Level::Full],
         Level::Basic => vec![Level::Basic],
         Level::Limited => vec![],
     }
@@ -183,8 +188,12 @@ fn unix_sockets_ausserhalb_sind_nicht_erreichbar() {
     // `/run` ist nur mit Rechten beschreibbar; sonst liegt der Socket im Home.
     let socket = if fs::create_dir(&run).is_ok() {
         run.join("s")
-    } else {
+    } else if cfg!(target_os = "linux") {
         std::env::temp_dir().join(format!("devwerft-{}.sock", std::process::id()))
+    } else {
+        // Der Ordner für Temporäres ist unter macOS offen, und länger als 104
+        // Zeichen darf der Name nicht sein.
+        PathBuf::from("/Users/Shared").join(format!("devwerft-{}.sock", std::process::id()))
     };
     let _listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
     let script = format!(
@@ -206,6 +215,7 @@ fn zusaetzliche_ordner_und_eigener_zwischenspeicher() {
     let project = world.home.join("proj");
     let folder = |write| ProjectSandbox {
         enabled: true,
+        net: Default::default(),
         folders: vec![ExtraFolder {
             path: world.home.join("daten"),
             write,
@@ -231,7 +241,6 @@ fn zusaetzliche_ordner_und_eigener_zwischenspeicher() {
 
 #[test]
 fn anhalten_laesst_den_agenten_aufraeumen_und_beendet_alles() {
-    use std::io::Read;
     use std::time::{Duration, Instant};
     let world = world();
     let project = world.home.join("proj");
@@ -450,5 +459,133 @@ fn ein_agent_mit_loeschauftrag_erreicht_die_datenkopien_nicht() {
         }
         // Für die nächste Stufe.
         fs::write(&real, "ECHT").unwrap();
+    }
+}
+
+/// Startet `python3 -c` mit eingeschränktem Netz und liefert die Ausgabe.
+fn python(world: &World, reach: Reach<'_>, script: &str) -> String {
+    let args = ["-c".to_string(), script.to_string()];
+    let project = world.home.join("proj");
+    let job = Job {
+        program: "python3",
+        args: &args,
+        workdir: &project,
+        harness: Some(HarnessKind::Claude),
+        read_only: false,
+        fenced: false,
+        reads: &[],
+    };
+    let out = world
+        .sandbox
+        .command_reaching(&job, reach, detect())
+        .unwrap()
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&out.stdout).into_owned() + &String::from_utf8_lossy(&out.stderr)
+}
+
+/// Ein Webserver außerhalb der Abschottung, der auf jede Anfrage `HALLO` sagt.
+fn outside() -> u16 {
+    let server = std::net::TcpListener::bind(("0.0.0.0", 0)).unwrap();
+    let port = server.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for mut client in server.incoming().flatten() {
+            std::thread::spawn(move || {
+                let mut buffer = [0; 2048];
+                let _ = client.read(&mut buffer);
+                let _ = client.write_all(b"HTTP/1.0 200 OK\r\nContent-Length: 5\r\n\r\nHALLO");
+            });
+        }
+    });
+    port
+}
+
+fn limit_net(world: &World, hosts: &[String]) {
+    let settings = ProjectSandbox {
+        net: NetRules {
+            limited: true,
+            hosts: hosts.to_vec(),
+        },
+        ..Default::default()
+    };
+    let store = world.sandbox.store();
+    store.save(&world.home.join("proj"), &settings).unwrap();
+}
+
+#[test]
+fn netzregeln_lassen_nur_erlaubte_ziele_zu() {
+    if !filters_net(detect()) {
+        eprintln!("übersprungen: ein eigenes Netz geht auf diesem Rechner nicht");
+        return;
+    }
+    let world = world();
+    let (model, other) = (outside(), outside());
+    limit_net(&world, &[]);
+    let url = format!("http://127.0.0.1:{model}/v1");
+    let reach = Reach {
+        model: Some(&url),
+        serves: false,
+    };
+    let script = format!(
+        r#"
+import socket, threading, urllib.request, http.server
+def t(name, f):
+    try: print(name, f())
+    except Exception as e: print(name, 'NEIN', e)
+def get(url): return urllib.request.urlopen(url, timeout=10).read().decode()
+def direct(host, port): return socket.create_connection((host, port), 3) and 'VERBUNDEN'
+t('modell', lambda: get('http://127.0.0.1:{model}/x'))
+t('anderes', lambda: get('http://127.0.0.1:{other}/x'))
+t('gesperrt', lambda: get('http://boese.example/x'))
+t('vorbei', lambda: direct('1.1.1.1', 443))
+t('name', lambda: socket.getaddrinfo('example.com', 443) and 'AUFGELOEST')
+s = http.server.HTTPServer(('127.0.0.1', 0), http.server.SimpleHTTPRequestHandler)
+threading.Thread(target=s.serve_forever, daemon=True).start()
+t('eigener', lambda: get('http://127.0.0.1:%d/a.txt' % s.server_port))
+"#
+    );
+    let out = python(&world, reach, &script);
+    let line = |name: &str| {
+        out.lines()
+            .find(|l| l.starts_with(name))
+            .unwrap_or_else(|| panic!("{name}: {out}"))
+    };
+    assert_eq!(line("modell"), "modell HALLO");
+    assert_eq!(line("eigener"), "eigener projekt");
+    assert!(line("gesperrt").contains("403"), "{out}");
+    for closed in ["anderes", "vorbei", "name"] {
+        assert!(line(closed).contains("NEIN"), "{out}");
+    }
+    assert_eq!(
+        world.sandbox.blocked(&world.home.join("proj")),
+        ["boese.example"]
+    );
+    // Ohne Regeln und für Server, die die App selbst aufruft, ist das Netz offen.
+    let open = Reach {
+        serves: true,
+        ..reach
+    };
+    let script =
+        format!("import socket; socket.create_connection(('127.0.0.1',{other}),3); print('OFFEN')");
+    assert!(python(&world, open, &script).contains("OFFEN"));
+}
+
+#[test]
+fn ohne_eigenes_netz_startet_ein_eingeschraenkter_agent_nicht() {
+    let world = world();
+    limit_net(&world, &[]);
+    let project = world.home.join("proj");
+    let job = Job {
+        program: "true",
+        args: &[],
+        workdir: &project,
+        harness: None,
+        read_only: false,
+        fenced: false,
+        reads: &[],
+    };
+    for level in [Level::Basic, Level::Limited] {
+        let err = world.sandbox.command(&job, level).unwrap_err();
+        assert!(err.to_string().contains("Ziele im Netz"), "{err}");
     }
 }

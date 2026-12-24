@@ -19,6 +19,7 @@ mod finish;
 #[cfg(target_os = "linux")]
 mod landlock;
 mod launch;
+mod net;
 mod policy;
 #[cfg(any(target_os = "macos", test))]
 mod seatbelt;
@@ -31,7 +32,11 @@ pub use detect::{Level, detect, nests, recheck};
 pub(crate) use env::is_secret;
 pub use finish::{Finished, Stopped, finish};
 pub(crate) use finish::{GRACE, finish_gently};
-pub use launch::{Fence, Job, Sandbox, command, configure, fence, replaces_own_sandbox};
+pub use launch::{
+    Fence, Job, Reach, Sandbox, command, command_reaching, configure, fence, filters_net,
+    replaces_own_sandbox,
+};
+pub use net::NetRules;
 pub use policy::{Access, Policy, PolicyInput};
 pub(crate) use policy::{is_broad, is_secret_place, project_of};
 pub use settings::{ExtraFolder, ProjectSandbox, SandboxError, SandboxStore};

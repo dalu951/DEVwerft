@@ -18,7 +18,8 @@ fn matcher(path: &Path) -> String {
     format!("({kind} {})", quote(path))
 }
 
-pub(super) fn profile(policy: &Policy, harness: Option<HarnessKind>) -> String {
+/// `filtered`: Nach draußen geht es nur über den Filter der App auf diesem Rechner.
+pub(super) fn profile(policy: &Policy, harness: Option<HarnessKind>, filtered: bool) -> String {
     let mut rules = vec![
         "(version 1)".to_string(),
         "(allow default)".into(),
@@ -51,6 +52,12 @@ pub(super) fn profile(policy: &Policy, harness: Option<HarnessKind>) -> String {
     }
     for path in policy.hide.iter().chain(&policy.veil) {
         rules.push(format!("(deny file-read* file-write* {})", matcher(path)));
+    }
+    if filtered {
+        // Auch keine Namensauflösung: Über Anfragen nach Namen ließe sich
+        // ebenfalls etwas verschicken. Der Filter löst sie selbst auf.
+        rules.push("(deny network-outbound)".into());
+        rules.push("(allow network-outbound (remote ip \"localhost:*\"))".into());
     }
     if harness == Some(HarnessKind::Claude) {
         // Claude Code legt seine Anmeldung im Schlüsselbund ab. Einträge
@@ -88,7 +95,9 @@ mod tests {
             scratch: vec![],
             veil: None,
         };
-        let text = profile(&policy, None);
+        let text = profile(&policy, None, false);
+        assert!(!text.contains("(deny network-outbound)"));
+        assert!(profile(&policy, None, true).contains("(deny network-outbound)"));
         let at = |needle: &str| {
             text.find(needle)
                 .unwrap_or_else(|| panic!("{needle}: {text}"))
@@ -103,6 +112,6 @@ mod tests {
         );
         at("(deny file-read* file-write* (subpath \"/Users/u/.ssh\"))");
         at("com.apple.SecurityServer");
-        assert!(profile(&policy, Some(HarnessKind::Claude)).contains("Library/Keychains"));
+        assert!(profile(&policy, Some(HarnessKind::Claude), false).contains("Library/Keychains"));
     }
 }

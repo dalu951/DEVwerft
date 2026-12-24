@@ -15,15 +15,18 @@ use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use windows_sys::Win32::Foundation::{HANDLE, HANDLE_FLAG_INHERIT, LocalFree, SetHandleInformation};
+use windows_sys::Win32::Foundation::{
+    GENERIC_ALL, HANDLE, HANDLE_FLAG_INHERIT, LocalFree, SetHandleInformation,
+};
 use windows_sys::Win32::Security::Authorization::{
     ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
 };
 use windows_sys::Win32::Security::{
     ACL, CreateRestrictedToken, DACL_SECURITY_INFORMATION, DISABLE_MAX_PRIVILEGE,
     GetSecurityDescriptorDacl, PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR,
-    SID_AND_ATTRIBUTES, SetKernelObjectSecurity, SetTokenInformation, TOKEN_ADJUST_DEFAULT,
-    TOKEN_ASSIGN_PRIMARY, TOKEN_DEFAULT_DACL, TOKEN_DUPLICATE, TOKEN_QUERY, TokenDefaultDacl,
+    SECURITY_ATTRIBUTES, SID_AND_ATTRIBUTES, SetKernelObjectSecurity, SetTokenInformation,
+    TOKEN_ADJUST_DEFAULT, TOKEN_ASSIGN_PRIMARY, TOKEN_DEFAULT_DACL, TOKEN_DUPLICATE, TOKEN_QUERY,
+    TokenDefaultDacl,
 };
 use windows_sys::Win32::System::Console::{
     GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE,
@@ -35,6 +38,10 @@ use windows_sys::Win32::System::JobObjects::{
     JOB_OBJECT_UILIMIT_SYSTEMPARAMETERS, JOB_OBJECT_UILIMIT_WRITECLIPBOARD,
     JOBOBJECT_BASIC_UI_RESTRICTIONS, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
     JobObjectBasicUIRestrictions, JobObjectExtendedLimitInformation, SetInformationJobObject,
+};
+use windows_sys::Win32::System::StationsAndDesktops::{
+    CloseDesktop, CreateDesktopW, GetProcessWindowStation, GetUserObjectInformationW, HDESK,
+    UOI_NAME,
 };
 use windows_sys::Win32::System::Threading::{
     CREATE_NO_WINDOW, CREATE_SUSPENDED, CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW,
@@ -141,7 +148,11 @@ fn start_as_account(call: &[OsString]) -> io::Result<i32> {
     env.extend(pack(call));
     let program = std::env::current_exe()?;
     let mut line = command_line(&program, MIDDLE);
-    let start = startup()?;
+    let mut start = startup()?;
+    // Lebt, bis der Lauf endet: Ohne Griff verschwände der Arbeitsplatz.
+    let desk = Desk::open(&Sid::of_account(&account)?)?;
+    let mut place = wide(&desk.path);
+    start.lpDesktop = place.as_mut_ptr();
     let mut started = PROCESS_INFORMATION::default();
     // SAFETY: Alle Texte und Strukturen leben bis nach dem Aufruf, der
     // Umgebungsblock endet mit zwei Nullen.
@@ -282,10 +293,7 @@ fn start_program() -> io::Result<i32> {
     let mut command = crate::process::command(PathBuf::from(program));
     command.args(call);
     for (name, _) in std::env::vars_os() {
-        if name
-            .to_string_lossy()
-            .starts_with("DEVWERFT_ABSCHOTTUNG_")
-        {
+        if name.to_string_lossy().starts_with("DEVWERFT_ABSCHOTTUNG_") {
             command.env_remove(name);
         }
     }
@@ -295,7 +303,10 @@ fn start_program() -> io::Result<i32> {
 /// Teilt den Aufruf auf Variablen auf. Eine Null kann in keinem Argument stehen,
 /// in einer Variable aber auch nicht; JSON umgeht beides.
 fn pack(call: &[OsString]) -> Vec<(OsString, OsString)> {
-    let raw: Vec<Vec<u16>> = call.iter().map(|part| part.encode_wide().collect()).collect();
+    let raw: Vec<Vec<u16>> = call
+        .iter()
+        .map(|part| part.encode_wide().collect())
+        .collect();
     let text = serde_json::to_string(&raw.iter().map(|p| text_of(p)).collect::<Vec<_>>())
         .unwrap_or_default();
     let units: Vec<char> = text.chars().collect();
@@ -365,6 +376,71 @@ fn startup() -> io::Result<STARTUPINFOW> {
         }
     }
     Ok(start)
+}
+
+/// Ein eigener, unsichtbarer Arbeitsplatz. Auf dem des Nutzers könnte ein Agent
+/// mitlesen, was auf dem Bildschirm steht, und in fremde Fenster tippen.
+struct Desk {
+    raw: HDESK,
+    path: String,
+}
+
+impl Desk {
+    fn open(account: &Sid) -> io::Result<Self> {
+        const NAME: &str = "DEVwerft-Agenten";
+        // SAFETY: Den Griff verwaltet Windows, er wird nicht geschlossen.
+        let station = unsafe { GetProcessWindowStation() };
+        let mut name = [0u16; 128];
+        let mut len = 0;
+        // SAFETY: `name` ist so groß wie angegeben.
+        unsafe {
+            check_bool(GetUserObjectInformationW(
+                station,
+                UOI_NAME,
+                name.as_mut_ptr().cast(),
+                size_of_val(&name) as u32,
+                &mut len,
+            ))?;
+        }
+        let end = name.iter().position(|c| *c == 0).unwrap_or(name.len());
+        super::access::admit_to_station(station, account)?;
+        let rules = Descriptor::parse(&format!(
+            "D:P(A;;GA;;;{})(A;;GA;;;{})",
+            account.text()?,
+            Sid::of_user()?.text()?
+        ))?;
+        let security = SECURITY_ATTRIBUTES {
+            nLength: size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: rules.0,
+            bInheritHandle: 0,
+        };
+        // SAFETY: Alle Angaben leben bis nach dem Aufruf. Gibt es den
+        // Arbeitsplatz schon, öffnet Windows ihn.
+        let raw = unsafe {
+            CreateDesktopW(
+                wide(NAME).as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                0,
+                GENERIC_ALL,
+                &security,
+            )
+        };
+        if raw.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(Self {
+            raw,
+            path: format!("{}\\{NAME}", String::from_utf16_lossy(&name[..end])),
+        })
+    }
+}
+
+impl Drop for Desk {
+    fn drop(&mut self) {
+        // SAFETY: Der Griff gehört diesem Objekt.
+        unsafe { CloseDesktop(self.raw) };
+    }
 }
 
 struct Child {

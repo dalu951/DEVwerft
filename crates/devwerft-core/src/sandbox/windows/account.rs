@@ -68,11 +68,9 @@ pub(super) fn password() -> Option<String> {
             return None;
         }
         let entry = &*raw;
-        let secret = std::slice::from_raw_parts(
-            entry.CredentialBlob,
-            entry.CredentialBlobSize as usize,
-        )
-        .to_vec();
+        let secret =
+            std::slice::from_raw_parts(entry.CredentialBlob, entry.CredentialBlobSize as usize)
+                .to_vec();
         CredFree(raw.cast());
         String::from_utf8(secret).ok()
     }
@@ -109,8 +107,7 @@ pub(super) fn rule_name(group: &str) -> String {
     format!("{group}-Netz")
 }
 
-const FIREWALL: &str =
-    r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy";
+const FIREWALL: &str = r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy";
 
 /// Ob die Firewall von Windows das gefilterte Konto wirklich aussperrt. Manche
 /// Schutzprogramme schalten sie ab; dann hielte die Regel niemanden auf.
