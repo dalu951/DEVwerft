@@ -263,6 +263,10 @@ impl Request {
 fn cleaned(lines: &[u8], authority: &str) -> Vec<u8> {
     let mut out = format!("Host: {authority}\r\n").into_bytes();
     for line in lines.split_inclusive(|b| *b == b'\n') {
+        // Eine eingerückte Zeile setzte die vorige fort, hier also `Host`.
+        if line.starts_with(b" ") || line.starts_with(b"\t") {
+            continue;
+        }
         let name = line.split(|b| *b == b':').next().unwrap_or_default();
         let name = String::from_utf8_lossy(name).trim().to_ascii_lowercase();
         let ours = ["host", "connection", "keep-alive"].contains(&name.as_str());
@@ -524,7 +528,7 @@ mod tests {
         let world = World::new();
         let port = world.port;
         let out = world.ask(&format!(
-            "POST http://127.0.0.1:{port}/a?b HTTP/1.1\r\nHost: fremd.example\r\n\
+            "POST http://127.0.0.1:{port}/a?b HTTP/1.1\r\n fremd.example\r\nHost: fremd.example\r\n\
              Proxy-Authorization: x\r\nContent-Length: 5\r\n\r\nhallo"
         ));
         assert!(out.starts_with("HTTP/1.1 200"), "{out}");

@@ -1,3 +1,4 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
 use devwerft_core::ecc::SystemRunner;
 use devwerft_core::harness::*;
 use devwerft_core::models::{ApiKind, HarnessEnv, ModelProfile, harness_env};
