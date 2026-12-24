@@ -23,7 +23,7 @@ use super::shim;
 use super::stream::{OpenRequest, SessionEvent, StreamFormat, StreamParser, Tokens};
 use super::unchecked;
 use crate::models::HarnessEnv;
-use crate::sandbox::{self, GRACE, Job, Reach, Tree};
+use crate::sandbox::{self, GRACE, Job, Tree};
 
 type Sink = Arc<Mutex<Box<dyn FnMut(SessionEvent) + Send>>>;
 
@@ -288,7 +288,7 @@ impl SessionProcess {
     where
         F: FnMut(SessionEvent) + Send + 'static,
     {
-        let reach = Reach {
+        let reach = sandbox::Reach {
             model: env.endpoint.as_deref(),
             serves: false,
         };

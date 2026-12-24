@@ -37,7 +37,8 @@
   - **Rust-Pakete reicht die App weiter.** Windows verweigert Programmen mit eingeschränkten Rechten
     seine eigene Verschlüsselung (Schannel, „SEC_E_NO_CREDENTIALS“), auch wenn man ihnen fast alle
     Kennungen gibt. Cargo kennt dort keine andere. Ein kleiner Dienst in der App holt deshalb
-    Verzeichnis und Pakete von crates.io, Cargo prüft weiter die Prüfsummen. Git nimmt im Schutz OpenSSL.
+    Verzeichnis und Pakete von crates.io, Cargo prüft weiter die Prüfsummen. Das reicht für `cargo update`
+    und `cargo add`, nicht zum Übersetzen (siehe Grenzen). Git nimmt im Schutz OpenSSL.
 - **Entscheidung für das Netz:**
   - **Je Projekt, von Haus aus offen.** Eingeschränkt erreicht ein Agent sein Modell, den Dienst seines
     Herstellers, die üblichen Paketverzeichnisse und was der Nutzer erlaubt: einen Namen, `*.name` oder
