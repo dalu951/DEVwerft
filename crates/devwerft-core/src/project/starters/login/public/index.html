@@ -15,8 +15,9 @@
       <button id="logout" class="quiet" type="button" hidden>Abmelden</button>
     </header>
 
-    <section id="welcome" class="card" hidden>
+    <section id="welcome" class="card stack" hidden>
       <h2 id="welcome-title">Anmelden</h2>
+      <p id="welcome-hint" class="muted" hidden></p>
       <p id="welcome-message" class="error" role="alert"></p>
       <form id="enter">
         <label class="field">E-Mail-Adresse <input name="email" type="email" autocomplete="username" maxlength="254" required></label>
@@ -27,17 +28,57 @@
       </form>
     </section>
 
+    <section id="reset" class="card" hidden>
+      <h2>Neues Passwort</h2>
+      <p id="reset-message" class="error" role="alert"></p>
+      <form id="renew">
+        <label class="field">Neues Passwort <input name="password" type="password" autocomplete="new-password" minlength="10" maxlength="200" required></label>
+        <p class="muted">Mindestens 10 Zeichen. Alle Geräte werden abgemeldet.</p>
+        <button>Speichern und anmelden</button>
+        <button id="reset-cancel" class="quiet" type="button">Abbrechen</button>
+      </form>
+    </section>
+
     <div id="home" hidden>
+      <section id="invited" class="card stack" hidden>
+        <h2 id="invited-title"></h2>
+        <p class="muted">Die anderen in der Gruppe sehen dann deine E-Mail-Adresse und was du dort einträgst.</p>
+        <div>
+          <button id="join" type="button">Beitreten</button>
+          <button id="decline" class="quiet" type="button">Nein, danke</button>
+        </div>
+      </section>
+      <section class="card stack">
+        <label class="field">Einträge von <select id="group"></select></label>
+        <p id="group-hint" class="muted"></p>
+        <p id="group-message" class="error" role="alert"></p>
+        <div id="group-details" class="stack" hidden>
+          <ul id="members" aria-label="Mitglieder"></ul>
+          <div>
+            <button id="invite" type="button">Einladungslink erstellen</button>
+            <button id="revoke" class="quiet" type="button">Link zurückziehen</button>
+          </div>
+          <div id="invite-link" class="stack"></div>
+        </div>
+        <details>
+          <summary>Neue Gruppe</summary>
+          <form id="new-group">
+            <label class="field">Name <input name="name" maxlength="80" placeholder="Zum Beispiel Familie" required></label>
+            <button>Gruppe anlegen</button>
+          </form>
+        </details>
+      </section>
       <section class="card">
         <h2>Neuer Eintrag</h2>
         <form id="add">
+          <input id="add-group" name="group" type="hidden">
           <label class="field">Titel <input name="title" maxlength="200" required></label>
           <label class="field">Notiz <input name="note" maxlength="5000"></label>
           <button>Hinzufügen</button>
         </form>
       </section>
       <section class="card">
-        <h2>Deine Einträge</h2>
+        <h2 id="entries-title">Einträge</h2>
         <p id="message" class="error" role="alert"></p>
         <p id="empty" class="muted">Noch nichts da. Füge oben den ersten Eintrag hinzu.</p>
         <ul id="entries"></ul>
@@ -54,10 +95,16 @@
         </form>
         <form id="remove">
           <h2>Konto löschen</h2>
-          <p class="muted">Damit verschwinden auch alle deine Einträge. Das lässt sich nicht rückgängig machen.</p>
+          <p class="muted">Damit verschwindet auch alles aus „Nur für mich“. Was du in Gruppen eingetragen hast, bleibt dort. Das lässt sich nicht rückgängig machen.</p>
           <label class="field">Passwort <input name="password" type="password" autocomplete="current-password" required></label>
           <button class="quiet">Konto endgültig löschen</button>
         </form>
+        <section id="operator" class="stack" hidden>
+          <h2>Passwort vergessen?</h2>
+          <p class="muted">Du betreibst diese App. Gib einen Link weiter, mit dem jemand ein neues Passwort wählt. Er gilt 24 Stunden und einmal.</p>
+          <ul id="accounts"></ul>
+          <div id="reset-link" class="stack"></div>
+        </section>
       </details>
     </div>
   </main>

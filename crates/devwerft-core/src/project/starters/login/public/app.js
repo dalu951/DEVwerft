@@ -1,13 +1,24 @@
 // Zeigt entweder die Anmeldung oder die eigenen Einträge.
-import { call } from "./api.js";
-import { showEntries } from "./entries.js";
+import { call, element } from "./api.js";
+import { showGroups } from "./groups.js";
+import { showLink, takeCode } from "./links.js";
 
 const get = (id) => document.getElementById(id);
 const enter = get("enter");
 let creating = false;
+/** Darf sich hier jeder ohne Einladung ein Konto anlegen? */
+let open = false;
+/** Eine geöffnete Einladung: `{ code, group }`. */
+let invitation = null;
+let resetCode = null;
 
 function mode(create) {
   creating = create;
+  get("switch").hidden = !create && !open && !invitation;
+  const invited = invitation?.group ? `Du bist zu „${invitation.group}“ eingeladen. Leg ein Konto an oder melde dich an. Die anderen dort sehen dann deine E-Mail-Adresse.` : "";
+  const closed = open || invitation ? "" : "Neue Konten gibt es hier nur mit einem Einladungslink.";
+  get("welcome-hint").textContent = invited || closed;
+  get("welcome-hint").hidden = !(invited || closed);
   get("welcome-title").textContent = create ? "Neues Konto" : "Anmelden";
   get("submit").textContent = create ? "Konto anlegen" : "Anmelden";
   get("switch").textContent = create ? "Ich habe schon ein Konto" : "Neues Konto anlegen";
@@ -20,12 +31,47 @@ function mode(create) {
 }
 
 async function show(user) {
-  get("welcome").hidden = Boolean(user);
-  for (const id of ["home", "logout", "who"]) get(id).hidden = !user;
+  get("reset").hidden = !resetCode;
+  get("welcome").hidden = Boolean(user) || Boolean(resetCode);
+  for (const id of ["home", "logout", "who"]) get(id).hidden = !user || Boolean(resetCode);
   get("who").textContent = user?.email ?? "";
   // Nichts vom vorigen Nutzer stehen lassen.
-  get("entries").replaceChildren();
-  if (user) await showEntries();
+  for (const id of ["entries", "members", "invite-link", "accounts", "reset-link"]) get(id).replaceChildren();
+  get("operator").hidden = !user?.admin;
+  get("invited").hidden = !user || !invitation?.group;
+  get("invited-title").textContent = `Einladung zu „${invitation?.group}“`;
+  if (!user) return mode(creating || Boolean(invitation));
+  if (user.admin) await showAccounts(user);
+  await showGroups(user);
+}
+
+/** Wer die App betreibt, hilft bei vergessenen Passwörtern. */
+async function showAccounts(me) {
+  const others = (await call("GET", "/api/accounts")).filter((account) => account.id !== me.id);
+  get("operator").hidden = others.length === 0;
+  get("accounts").replaceChildren(
+    ...others.map((account) => {
+      const offer = async () => {
+        get("account-message").textContent = "";
+        try {
+          const link = await call("POST", `/api/accounts/${account.id}/reset`);
+          showLink(get("reset-link"), { kind: "reset", ...link, text: `Neues Passwort für ${account.email}` });
+        } catch (error) {
+          get("account-message").textContent = error.message;
+        }
+      };
+      const button = element("button", { type: "button", class: "quiet", "aria-label": `Link für ${account.email}`, onclick: offer }, "Link erstellen");
+      return element("li", {}, element("span", {}, account.email), button);
+    }),
+  );
+}
+
+/** Löst die offene Einladung ein und zeigt die neue Gruppe. */
+async function join(user) {
+  const { group } = await call("POST", "/api/join", { code: invitation.code });
+  invitation = null;
+  await show(user);
+  await showGroups(user, group);
 }
 
 /** Schickt ein Formular ab und zeigt Fehler dort, wo sie hingehören. */
@@ -43,7 +89,20 @@ function onSubmit(form, message, work) {
 }
 
 onSubmit(enter, get("welcome-message"), async (data) => {
-  const { user } = await call("POST", creating ? "/api/register" : "/api/login", data);
+  const invited = creating && invitation ? { invitation: invitation.code } : {};
+  const { user } = await call("POST", creating ? "/api/register" : "/api/login", { ...data, ...invited });
+  // Mit dem ersten Konto ist die Anmeldung zu.
+  open = (await call("GET", "/api/me")).open;
+  // Ein neues Konto ist schon dabei. Ein vorhandenes fragt die Seite, ob es beitreten will.
+  const joined = creating && invitation?.group;
+  if (creating) invitation = null;
+  creating = false;
+  await show(user);
+  if (joined) await showGroups(user, (await call("GET", "/api/groups")).find((group) => !group.personal)?.id);
+});
+onSubmit(get("renew"), get("reset-message"), async (data) => {
+  const { user } = await call("POST", "/api/reset", { code: resetCode, ...data });
+  resetCode = null;
   await show(user);
 });
 onSubmit(get("change"), get("account-message"), async (data) => {
@@ -52,6 +111,7 @@ onSubmit(get("change"), get("account-message"), async (data) => {
 });
 onSubmit(get("remove"), get("account-message"), async (data) => {
   await call("DELETE", "/api/me", data);
+  open = (await call("GET", "/api/me")).open;
   await show(null);
 });
 get("switch").addEventListener("click", () => mode(!creating));
@@ -59,12 +119,46 @@ get("logout").addEventListener("click", async () => {
   await call("POST", "/api/logout").catch(() => {});
   await show(null);
 });
+get("join").addEventListener("click", async () => {
+  try {
+    await join((await call("GET", "/api/me")).user);
+  } catch (error) {
+    get("invited").hidden = true;
+    get("group-message").textContent = error.message;
+  }
+});
+get("decline").addEventListener("click", () => {
+  invitation = null;
+  get("invited").hidden = true;
+});
+get("reset-cancel").addEventListener("click", () => {
+  resetCode = null;
+  start();
+});
 document.addEventListener("signed-out", () => show(null));
+// Ein Link kann auch in einem schon offenen Fenster landen.
+window.addEventListener("hashchange", () => start());
 
-try {
-  const { user } = await call("GET", "/api/me");
-  await show(user);
-} catch (error) {
-  await show(null);
-  get("welcome-message").textContent = error.message;
+async function start() {
+  let problem = "";
+  try {
+    const link = takeCode();
+    if (link?.kind === "reset") resetCode = link.code;
+    if (link?.kind === "invite") {
+      try {
+        invitation = { code: link.code, ...(await call("POST", "/api/invitation", { code: link.code })) };
+      } catch (error) {
+        problem = error.message;
+      }
+    }
+    const answer = await call("GET", "/api/me");
+    open = answer.open;
+    await show(answer.user);
+    if (problem) get(answer.user ? "group-message" : "welcome-message").textContent = problem;
+  } catch (error) {
+    await show(null);
+    get("welcome-message").textContent = error.message;
+  }
 }
+
+await start();

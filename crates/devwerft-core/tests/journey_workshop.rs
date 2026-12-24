@@ -705,7 +705,7 @@ fn endkontrolle_meldet_was_fremde_und_andere_konten_erreichen() {
     };
     change(
         "server/entries.js",
-        "WHERE user_id = ? ORDER",
+        "WHERE ${ALLOWED} ORDER",
         "WHERE ? <> '' ORDER",
     );
     change(
@@ -811,8 +811,9 @@ fn migrate(sql: &str) -> (Site, PathBuf) {
         "-e",
         "const { openDatabase } = await import('./server/db.js'); \
          const db = openDatabase('data', 'migrations'); \
-         db.exec(`INSERT INTO users VALUES ('u', 'a@b', '', ''); \
-                  INSERT INTO entries VALUES ('e', 'u', 'Milch', '', 0, '')`); db.close();",
+         db.exec(`INSERT INTO users VALUES ('u', 'a@b', '', 0, ''); \
+                  INSERT INTO groups VALUES ('g', 'Nur für mich', 1, ''); \
+                  INSERT INTO entries VALUES ('e', 'g', 'Milch', '', 0, '')`); db.close();",
     ];
     assert!(
         SystemDirRunner

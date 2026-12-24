@@ -9,6 +9,8 @@ services:
     restart: unless-stopped
     environment:
       PUBLIC_URL: https://${DOMAIN:?Bitte DOMAIN angeben, zum Beispiel DOMAIN=notizen.example.de}
+      # Mit OPEN_SIGN_UP=yes legt sich jeder ein Konto an, der die Adresse kennt.
+      OPEN_SIGN_UP: ${OPEN_SIGN_UP:-}
     volumes:
       - data:/data
     read_only: true

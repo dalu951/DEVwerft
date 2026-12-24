@@ -26,9 +26,21 @@ A sketch or a screenshot helps too: just paste it, drag it in or click “Attach
 Most products store data in the browser, and every device has its own. If your idea needs more, you see it under “Where the data lives” before building starts:
 
 - **Database on your computer:** for many entries that only you use. The product only runs on this computer.
-- **With sign-in:** Everyone creates an account and only sees their own entries. Before the product is finished, DEVwerft tries out with two test accounts whether that is true.
+- **With sign-in:** Everyone has an account and sees their own entries and what is shared in their groups, for example in the family. Before the product is finished, DEVwerft tries out with test accounts whether that is true.
 
 Both need Node.js 22.13 or later, but no internet and no account with a provider. Your entries are in the `data` folder of your product.
+
+### Using it together
+
+Every new product with sign-in starts like this. Your agent adapts it to your idea, so texts and looks can differ.
+
+- **Groups:** Your own area belongs to you alone. For everything shared you create a group, for example for the family. Everyone in it sees and changes the same entries.
+- **Inviting:** Create an invitation link in the group and send it to whoever you like. It is valid for seven days and for up to 20 people. A new link replaces the old one. Whoever joins sees the email addresses of the others in the group.
+- **New accounts by invitation only:** You simply create the first account on your computer. All others need a link.
+- **Forgotten password:** Whoever has the first account creates a link for a new password in the account section and passes it on. It is valid for 24 hours and works once. The product does not send emails.
+- **On your computer** only whoever sits in front of it can reach the product. For others to use it on their devices, you put it on a server. How that works is described further down in the part on products with sign-in.
+
+Products you built earlier keep running unchanged, including their open sign-up. If you want groups there, write it as a wish.
 
 ## While it is being built
 
@@ -118,7 +130,8 @@ They need a server of your own on the internet that runs Docker, and an address 
 
 1. Click “Package for my server”. DEVwerft checks everything and creates a finished folder.
 2. Copy the folder to your server and start it with the command DEVwerft shows you. It sets up the encrypted connection itself.
-3. For a new version, do the same again. The entries on the server are kept.
+3. Use the second command to get the link for your first account. After that you invite everyone else in the product itself. If DEVwerft shows no second command, simply create your account.
+4. For a new version, repeat the first two steps. The entries on the server are kept.
 
 Entries from your computer do not go along. A product with a database but without sign-in stays on your computer, because otherwise anyone could get at your entries. “Have sign-in added” passes that to your agent as a wish.
 
@@ -128,7 +141,7 @@ If your product stores data outside the browser, DEVwerft looks at what a strang
 
 - **Something is open or unclear:** You read what it is about. “Have it repaired” passes it to your agent as a wish. It only goes online if you tick “I know this and want it that way anyway.”
 - **Database on the internet:** At first DEVwerft only reads the rules in your project. With “It is mine, have a look” it asks the database itself, reading only.
-- **Product with sign-in:** DEVwerft starts a copy with an empty database and tries out with two test accounts whether one can get at the other's entries. Your own entries are never involved.
+- **Product with sign-in:** DEVwerft starts a copy with an empty database and tries out with test accounts whether anyone gets at entries that are not shared with them. Your own entries are never involved.
 - **Another server of your own:** Open your product with “Take a look” first, so that DEVwerft can check it. For this it creates a test account there and in a database on your computer, with a name that starts with `fremdenblick`.
 - **Limit:** Supabase, your own server and files of the page are checked. For other services, such as PocketBase, DEVwerft tells you that it cannot look. The check is not a guarantee.
 

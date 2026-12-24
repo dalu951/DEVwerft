@@ -91,6 +91,9 @@ fn der_baustein_anmeldung_trennt_zwei_nutzer() {
     let report = app.look();
     assert!(report.clear(), "{report:?}");
     assert!(report.visited && report.shared && !report.no_second_user && !report.only_here);
+    // Ein Mitglied derselben Gruppe sieht den Eintrag, ein drittes Konto nicht.
+    assert!(report.grouped);
+    assert_eq!(report.open_sign_up, Some(false));
     // Weder im Projekt noch in dessen Daten bleibt etwas zurück.
     assert!(!app.root.join("data").exists());
 }
@@ -122,8 +125,8 @@ fn luecken_zwischen_nutzern_fallen_auf() {
     let app = product(StarterTemplate::WebLogin);
     app.change(
         "server/entries.js",
-        "FROM entries WHERE user_id = ? AND id = ?\"",
-        "FROM entries WHERE ? IS NOT NULL AND id = ?\"",
+        "FROM entries WHERE ${ALLOWED} AND id = ?`",
+        "FROM entries WHERE ? IS NOT NULL AND id = ?`",
     )
     .save();
     // Die Liste ist dicht, der einzelne Eintrag und sein Löschen nicht.
@@ -135,10 +138,85 @@ fn luecken_zwischen_nutzern_fallen_auf() {
 }
 
 #[test]
+fn gruppen_schuetzen_nicht_wenn_jeder_hineinkommt() {
+    // Wer nur nachsieht, ob es die Gruppe gibt, lässt jedes Konto hinein.
+    let app = product(StarterTemplate::WebLogin);
+    app.change(
+        "server/entries.js",
+        "SELECT group_id FROM members WHERE user_id = ?",
+        "SELECT id FROM groups WHERE ? IS NOT NULL",
+    )
+    .save();
+    let report = app.look();
+    let members = Audience::Members;
+    assert_eq!(
+        found(&report),
+        [
+            ("/api/entries", members, false, true),
+            ("/api/entries/:id", members, true, true)
+        ],
+        "{report:?}"
+    );
+}
+
+#[test]
+fn fremde_koennen_niemanden_aus_einer_gruppe_werfen() {
+    let app = product(StarterTemplate::WebLogin);
+    app.change(
+        "server/groups.js",
+        "if (userId !== user.id || membership.get(id, user.id)?.personal !== 0) owned(user, id);",
+        "",
+    )
+    .save();
+    let report = app.look();
+    assert_eq!(
+        found(&report),
+        [(
+            "/api/groups/:group/members/:user",
+            Audience::Members,
+            true,
+            false
+        )],
+        "{report:?}"
+    );
+}
+
+/// Ein Produkt nach dem Muster vor den Gruppen: Jeder Eintrag gehört einem Konto,
+/// und wer die Adresse kennt, legt sich eines an.
+#[test]
+fn aeltere_produkte_mit_offener_anmeldung_bestehen_weiter() {
+    let app = product(StarterTemplate::WebLogin);
+    let entries = "CREATE TABLE entries (id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE, title TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '', done INTEGER NOT NULL DEFAULT 0 CHECK (done IN (0, 1)),
+        created_at TEXT NOT NULL) STRICT;";
+    let store = fs::read_to_string(app.root.join("server/entries.js"))
+        .unwrap()
+        .replace(
+            "group_id IN (SELECT group_id FROM members WHERE user_id = ?)",
+            "user_id = ?",
+        )
+        .replace("(id, group_id,", "(id, user_id,")
+        .replace("id, group_id, title", "id, user_id AS group_id, title")
+        .replace(
+            "SELECT ?, group_id, ?, ?, ?, ? FROM members WHERE user_id = ? AND group_id = ?",
+            "SELECT ?, id, ?, ?, ?, ? FROM users WHERE id = ? AND ? IS NOT NULL",
+        );
+    app.add("migrations/0003_entries.sql", entries)
+        .add("server/entries.js", &store)
+        .change("server/config.js", "env.OPEN_SIGN_UP === \"yes\"", "true")
+        .save();
+    let report = app.look();
+    assert!(report.clear(), "{report:?}");
+    assert!(!report.grouped && !report.no_second_user);
+    assert_eq!(report.open_sign_up, Some(true));
+}
+
+#[test]
 fn neue_tabellen_werden_mitgeprueft() {
     let app = product(StarterTemplate::WebLogin);
     app.add(
-        "migrations/0003_more.sql",
+        "migrations/0004_more.sql",
         "CREATE TABLE lists (id INTEGER PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users (id),
            kind TEXT NOT NULL CHECK (kind IN ('privat', 'geteilt')), label TEXT NOT NULL);
          CREATE TABLE points (id TEXT PRIMARY KEY, list_id INTEGER NOT NULL REFERENCES lists (id), label TEXT);

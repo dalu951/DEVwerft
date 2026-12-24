@@ -15,6 +15,7 @@ if (user) {
   inTransaction(db, () => {
     db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hash, user.id);
     db.prepare("DELETE FROM sessions WHERE user_id = ?").run(user.id);
+    db.prepare("DELETE FROM password_resets WHERE user_id = ?").run(user.id);
   });
   console.log(`Neues Passwort für ${email}: ${password}`);
 } else {

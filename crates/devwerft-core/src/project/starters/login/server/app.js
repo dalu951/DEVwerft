@@ -6,13 +6,15 @@ import { text, yesNo } from "./check.js";
 import { openDatabase } from "./db.js";
 import { entryStore } from "./entries.js";
 import { createFaults, readLabel } from "./faults.js";
+import { createGroups } from "./groups.js";
 import { Problem, createApp } from "./http.js";
 
 const at = (place) => fileURLToPath(new URL(place, import.meta.url));
 
-export async function startApp({ port, host, publicUrl = null, dataDir, label = readLabel() }) {
+export async function startApp({ port, host, publicUrl = null, dataDir, openSignUp = false, label = readLabel() }) {
   const db = openDatabase(dataDir, at("../migrations"));
-  const accounts = createAccounts(db, { publicUrl });
+  const groups = createGroups(db);
+  const accounts = createAccounts(db, groups, { publicUrl, openSignUp });
   const entries = entryStore(db);
   const faults = createFaults(db, label);
   const app = createApp({
@@ -27,9 +29,24 @@ export async function startApp({ port, host, publicUrl = null, dataDir, label = 
   app.post("/api/register", accounts.register, { open: true });
   app.post("/api/login", accounts.login, { open: true });
   app.post("/api/logout", accounts.logout, { open: true });
-  app.get("/api/me", ({ user }) => ({ user }), { open: true });
+  app.get("/api/me", accounts.me, { open: true });
+  // Wer den Code aus einem Link hat, darf ihn einlösen. Er ist nicht zu erraten.
+  app.post("/api/reset", accounts.reset, { open: true });
+  app.post("/api/invitation", ({ body }) => ({ group: groups.look(body.code).name }), { open: true });
   app.post("/api/password", accounts.changePassword);
   app.delete("/api/me", accounts.deleteAccount);
+  app.get("/api/accounts", accounts.list);
+  app.post("/api/accounts/:user/reset", accounts.offerReset);
+
+  app.get("/api/groups", ({ user }) => groups.of(user).list());
+  app.post("/api/groups", (context) => {
+    context.status = 201;
+    return groups.of(context.user).add(text(context.body.name, "Der Name", { max: 80, required: true }));
+  });
+  app.post("/api/groups/:group/invitation", ({ user, params }) => groups.of(user).invite(params.group));
+  app.delete("/api/groups/:group/invitation", ({ user, params }) => groups.of(user).revoke(params.group));
+  app.delete("/api/groups/:group/members/:user", ({ user, params }) => groups.of(user).remove(params.group, params.user));
+  app.post("/api/join", ({ user, body }) => groups.of(user).join(body.code));
 
   const input = (body) => ({
     title: text(body.title, "Der Titel", { max: 200, required: true }),
@@ -45,7 +62,12 @@ export async function startApp({ port, host, publicUrl = null, dataDir, label = 
   app.get("/api/entries/:id", ({ user, params }) => found(entries.of(user).get(params.id)));
   app.post("/api/entries", (context) => {
     context.status = 201;
-    return entries.of(context.user).add(input(context.body));
+    const { user, body } = context;
+    // Ohne Angabe bleibt ein Eintrag privat.
+    const group = text(body.group, "Die Gruppe", { max: 100 }) || groups.of(user).personal();
+    const entry = entries.of(user).add(group, input(body));
+    if (!entry) throw new Problem(404, "Diese Gruppe gibt es nicht.");
+    return entry;
   });
   app.put("/api/entries/:id", ({ user, params, body }) => found(entries.of(user).change(params.id, input(body))));
   app.delete("/api/entries/:id", ({ user, params }) => {

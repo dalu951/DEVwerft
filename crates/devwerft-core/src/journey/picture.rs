@@ -187,8 +187,9 @@ const STORAGE_RULE: &str = "\n\n\
 Choose \"storage\" for where the data lives:\n\
 - \"browser\": the right choice for most products. One person per device; can be put online as a \
 simple page.\n\
-- \"accounts\": several people sign in and each has their own entries, or the same person needs them \
-on several devices. Runs on the user's own computer, for others only on a server of their own.\n\
+- \"accounts\": several people sign in, each with private entries and, if wanted, entries shared with a \
+group such as the family, or the same person needs them on several devices. New people join by \
+invitation link, no e-mails are sent. Runs on the user's own computer, for others only on a server of their own.\n\
 - \"data\": one person on this computer needs a real database, for example thousands of entries or \
 files to import. Cannot go online.\n\
 If it is not \"browser\", say in \"technology\" in plain words where the data lives and where the \
