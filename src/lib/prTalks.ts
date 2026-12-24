@@ -1,9 +1,9 @@
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/talks und
 // src-tauri/src/commands/talks.rs (Gespräche in Pull Requests, ADR-0088).
+import type { CheckNote } from "#lib/checkReasons";
 import { invoke } from "#lib/tauri";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { withBudget } from "#lib/budget.svelte";
-import type { CheckOutcome } from "#lib/flow";
 import type { Hidden } from "#lib/foreign";
 import type { HarnessKind } from "#lib/harness";
 import type { CiStatus } from "#lib/projects.svelte";
@@ -50,7 +50,7 @@ export interface Round {
   commit: string | null;
   pushed: boolean;
   files: string[];
-  checks: { name: string; outcome: CheckOutcome }[];
+  checks: CheckNote[];
   hidden: Hidden[];
 }
 

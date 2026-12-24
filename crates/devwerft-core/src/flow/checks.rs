@@ -13,6 +13,7 @@ use crate::care::{DirRunner, Ecosystem, PackageGate, detect_projects};
 use crate::ecc::RunError;
 
 use crate::ciwatch::log_excerpt;
+use crate::copies::{Gap, Supplier, Supply};
 use crate::proof::{Count, count};
 
 /// So beginnt der Name des Ergebnisses der Paket-Schranke.
@@ -95,12 +96,19 @@ pub trait Checker {
     fn gate(&self) -> Result<Option<CheckResult>, FlowError> {
         Ok(None)
     }
+    /// Spielt in einer Arbeitskopie die Pakete ein, ohne die keine Prüfung
+    /// etwas aussagt (ADR-0095). Läuft nach [`Checker::gate`]. Hat sich nichts
+    /// geändert, geschieht nichts.
+    fn supply(&self) -> Supply {
+        Supply::default()
+    }
 }
 
 pub struct SystemChecker<'a, R: DirRunner> {
     root: PathBuf,
     runner: R,
     gate: Option<PackageGate<'a>>,
+    supplier: Option<Supplier>,
 }
 
 impl<'a, R: DirRunner> SystemChecker<'a, R> {
@@ -109,12 +117,19 @@ impl<'a, R: DirRunner> SystemChecker<'a, R> {
             root: root.to_path_buf(),
             runner,
             gate: None,
+            supplier: None,
         }
     }
 
     /// Hält neue Pakete an, bis sie geprüft sind.
     pub fn guarded(mut self, gate: PackageGate<'a>) -> Self {
         self.gate = Some(gate);
+        self
+    }
+
+    /// Der Ordner ist eine Arbeitskopie, ihr fehlen noch die Pakete.
+    pub fn supplied(mut self, supplier: Supplier) -> Self {
+        self.supplier = Some(supplier);
         self
     }
 }
@@ -127,13 +142,28 @@ impl<R: DirRunner> Checker for SystemChecker<'_, R> {
         }
     }
 
+    fn supply(&self) -> Supply {
+        let Some(supplier) = &self.supplier else {
+            return Supply::default();
+        };
+        if let Some(why) = self.gate.as_ref().and_then(PackageGate::inherited) {
+            return Supply {
+                gaps: vec![Gap::everywhere(why)],
+                broken: Vec::new(),
+            };
+        }
+        let limit = self.gate.as_ref().and_then(PackageGate::install_limit);
+        let before = limit.as_deref().and_then(|l| l.strip_prefix("--before="));
+        supplier.supply(&self.root, &self.runner, before)
+    }
+
     fn checks(&self) -> Vec<Check> {
         detect_checks(&self.root)
     }
 
     fn run(&self, check: &Check) -> CheckResult {
         let args: Vec<&str> = check.args.iter().map(String::as_str).collect();
-        let (outcome, output) = match self.runner.run_in(&check.dir, &check.program, &args) {
+        let (outcome, mut output) = match self.runner.run_in(&check.dir, &check.program, &args) {
             Err(RunError::NotFound(program)) => (
                 CheckOutcome::Unavailable,
                 format!("{program} ist nicht installiert."),
@@ -152,18 +182,23 @@ impl<R: DirRunner> Checker for SystemChecker<'_, R> {
                 (outcome, text.trim().to_string())
             }
         };
+        // Vor dem Kürzen, sonst fehlten Zeilen in der Summe.
+        let count = (check.kind == CheckKind::Test)
+            .then(|| count(&output))
+            .flatten();
+        if output.chars().count() > MAX_OUTPUT {
+            output = log_excerpt(&output, MAX_OUTPUT);
+        }
+        if outcome == CheckOutcome::Failed
+            && let Some(note) = self.supplier.as_ref().and_then(|s| s.unbuilt(check))
+        {
+            output = format!("{output}\n\n{note}");
+        }
         CheckResult {
             name: check.name.clone(),
             outcome,
-            // Vor dem Kürzen, sonst fehlten Zeilen in der Summe.
-            count: (check.kind == CheckKind::Test)
-                .then(|| count(&output))
-                .flatten(),
-            output: if output.chars().count() > MAX_OUTPUT {
-                log_excerpt(&output, MAX_OUTPUT)
-            } else {
-                output
-            },
+            output,
+            count,
         }
     }
 }

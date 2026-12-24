@@ -65,6 +65,8 @@ pub struct PackageGate<'a> {
     /// Stand vor der Arbeit des Agenten. Nur was seitdem dazukam, zählt.
     before: RefCell<Inventory>,
     passed: Cell<Option<u64>>,
+    /// Stand des Projekts, wenn die Kopie von woanders ausgeht.
+    project: Option<Inventory>,
 }
 
 fn unverified(err: ForgeError) -> FlowError {
@@ -90,6 +92,35 @@ impl<'a> PackageGate<'a> {
             inspector,
             before: RefCell::new(Inventory::of(root)),
             passed: Cell::new(None),
+            project: None,
+        }
+    }
+
+    /// Die Kopie steht auf einem fremden Stand, etwa dem eines Pull Requests.
+    /// Was er gegenüber `project` mitbringt, muss auch erst reif sein.
+    pub fn compared_to(mut self, project: &Path) -> Self {
+        self.project = Some(Inventory::of(project));
+        self
+    }
+
+    /// Warum Pakete des fremden Stands noch nicht hinein dürfen.
+    pub(crate) fn inherited(&self) -> Option<String> {
+        let project = self.project.as_ref()?;
+        let now = Inventory::of(&self.root);
+        let mut new = added(&project.locked, &now.locked);
+        new.extend(now.named_since(project));
+        if new.is_empty() {
+            return None;
+        }
+        match self.inspector.judge(&new, &project.locked) {
+            Ok(held) if held.is_empty() => None,
+            Ok(held) => Some(format!(
+                "Dieser Stand bringt Pakete mit, die DEVwerft noch zurückhält: {}",
+                explain_all(&held)
+            )),
+            Err(err) => Some(format!(
+                "Neue Pakete ließen sich nicht prüfen, deshalb läuft hier nichts: {err}"
+            )),
         }
     }
 

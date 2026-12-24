@@ -32,6 +32,8 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Behoben
 
+- **Tests laufen auch in der Kopie:** Arbeitet dein Agent Kommentare in Pull Requests ab oder läuft eine Automation nach Zeitplan, installiert DEVwerft vorher die Pakete deines Projekts in der Arbeitskopie. Bisher stand bei Node-Projekten „nicht gelaufen“. Installationsskripte bleiben aus, und zu neue Pakete aus einem Pull Request werden nicht geholt. Läuft eine Prüfung trotzdem nicht, steht der Grund dabei.
+- **Yarn ohne Installationsskripte:** In „Mein Produkt“, bei Versionssprüngen und in der Testprobe führte Yarn beim Installieren noch Skripte fremder Pakete aus, wenn auch nur abgeschottet. Das unterbleibt jetzt.
 - **Englische Fehlermeldungen:** Stellst du die App auf Englisch, erscheinen jetzt auch Fehler und Hinweise aus dem Inneren der App auf Englisch, am Rechner und am Handy, auch im Verlauf. Bisher blieben sie deutsch.
 - **Feste Versionen im Sicherheits-Scan:** Die erzeugte CI-Datei nennt jetzt genaue Versionen statt „die neueste“. So gelangt nichts Ungeprüftes in deine CI. Eine vorhandene Datei legst du dafür neu an.
 - **Ohne Maus bedienbar:** Dialoge, Befehlspalette und Ersteinrichtung halten den Fokus fest, auch mit Umschalt+Tab unter Linux. Überall siehst du, wo du gerade stehst.

@@ -1,9 +1,10 @@
 <script lang="ts">
+  import CheckReasons from "#lib/components/CheckReasons.svelte";
   import { late, troubled, type Run } from "#lib/automations";
   import HiddenNotes from "#lib/components/HiddenNotes.svelte";
   import { relativeTime } from "#lib/git";
   import { spentLine } from "#lib/history";
-  import { t } from "#lib/i18n/index.svelte";
+  import { said, t } from "#lib/i18n/index.svelte";
 
   // Ein Lauf mit Bericht. Der Bericht erscheint nur als Text.
   let { run, open = false, onReview }: { run: Run; open?: boolean; onReview: () => void } = $props();
@@ -15,7 +16,7 @@
     [t(`automations.cause.${run.cause}`), late(run) ? t("automations.late") : "", spentLine(run.cost_usd, run.tokens)].filter(Boolean).join(" · "),
   );
   // Die Namen dieser Prüfungen stehen fest in crates/devwerft-core/src/automation/work.rs.
-  const checkName = (name: string) => (name === "Secret-Scan" ? t("automations.secretScan") : name === "Weniger Tests als vorher" ? t("automations.fewerTests") : name);
+  const checkName = (name: string) => (name === "Secret-Scan" ? t("automations.secretScan") : name === "Weniger Tests als vorher" ? t("automations.fewerTests") : said(name));
 </script>
 
 <details class="run" {open}>
@@ -47,6 +48,7 @@
         <li>{checkName(check.name)}: <span class="ui-badge {check.outcome === 'passed' ? 'ui-ok' : check.outcome === 'unavailable' ? 'ui-neutral' : 'ui-err'}">{t(`automations.check.${check.outcome}`)}</span></li>
       {/each}
     </ul>
+    <CheckReasons checks={run.checks} />
   {/if}
 </details>
 

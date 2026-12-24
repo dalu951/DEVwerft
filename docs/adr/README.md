@@ -108,3 +108,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0090 | [Voller Schutz unter Windows und erlaubte Ziele im Netz](0090-abschottung-windows-und-netzregeln.md) |
 | 0091 | [Große Versionssprünge geführt umstellen](0091-grosse-versionsspruenge-gefuehrt-umstellen.md) |
 | 0093 | [Antigravity CLI und ein Ausweg für private Gemini-Konten](0093-antigravity-und-gemini-umstieg.md) |
+| 0095 | [Pakete in Arbeitskopien vor den Prüfungen einspielen](0095-pakete-in-arbeitskopien.md) |

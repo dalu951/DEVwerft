@@ -11,6 +11,7 @@ mod port;
 mod setup;
 mod space;
 mod store;
+mod supply;
 
 use std::collections::BTreeSet;
 use std::collections::hash_map::DefaultHasher;
@@ -31,6 +32,8 @@ pub use space::Space;
 pub use store::CopySettings;
 pub(crate) use store::setup_commands;
 use store::{Record, Store};
+pub use supply::{Gap, Supplier, Supply};
+pub(crate) use supply::{lacks_packages, program_in, python_commands};
 
 #[derive(Debug, thiserror::Error)]
 pub enum CopyError {

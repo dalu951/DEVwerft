@@ -5,7 +5,12 @@ use std::fs;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use devwerft_core::flow::{Agent, AgentStep, FlowError, HarnessAgent, Phase};
+use devwerft_core::care::SystemDirRunner;
+use devwerft_core::copies::{Copies, CopySettings};
+use devwerft_core::flow::{
+    Agent, AgentStep, Checker, FlowError, HarnessAgent, Phase, SystemChecker,
+};
+use devwerft_core::git::Repo;
 use devwerft_core::harness::{
     Autonomy, HarnessKind, SessionProcess, SessionRequest, build_command,
 };
@@ -89,6 +94,20 @@ fn kein_agent_startet_vor_der_freigabe() {
     };
     let err = agent.run(&step, &mut |_, _| {}).unwrap_err();
     assert!(matches!(err, FlowError::Untrusted(_)), "{err:?}");
+    assert!(!ran.exists());
+    // Auch ein eingestellter Einrichtungsbefehl wartet auf die Freigabe.
+    git2::Repository::init(&project).unwrap();
+    let copies = Copies::new(base.join("k.json"), base.join("home"), base.join("kopien"));
+    let repo = Repo::open(&project).unwrap();
+    let settings = CopySettings {
+        setup: "claude".into(),
+        ..CopySettings::default()
+    };
+    copies.save(&repo, &settings).unwrap();
+    let supply = SystemChecker::new(&project, SystemDirRunner)
+        .supplied(copies.supplier(&repo).unwrap())
+        .supply();
+    assert!(supply.gaps[0].why.contains("noch nicht freigegeben"));
     assert!(!ran.exists());
 
     let seen: Vec<Seen> = store

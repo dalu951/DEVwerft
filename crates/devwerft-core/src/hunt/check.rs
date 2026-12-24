@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use super::{Activity, Reason, Verdict};
 use crate::care::DirRunner;
 use crate::ciwatch::log_excerpt;
-use crate::copies::replace_files;
+use crate::copies::{program_in, replace_files};
 use crate::ecc::{CommandOutput, RunError};
 use crate::flow::tool_missing;
 use crate::git::{Repo, Stage};
@@ -192,12 +192,7 @@ impl<R: DirRunner> Room<'_, R> {
         let (program, args) = words
             .split_first()
             .ok_or_else(|| RunError::NotFound(String::new()))?;
-        // `./pruefen.sh` meint die Datei in diesem Stand.
-        let program = if program.contains('/') {
-            dir.join(program).display().to_string()
-        } else {
-            program.clone()
-        };
+        let program = program_in(dir, program);
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         self.runner.run_in(dir, &program, &args)
     }
