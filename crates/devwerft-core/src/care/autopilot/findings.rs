@@ -93,9 +93,9 @@ pub struct Notice {
 
 fn plural(n: usize, one: &str, many: &str) -> String {
     if n == 1 {
-        format!("1 {one}")
+        one.to_string()
     } else {
-        format!("{n} {many}")
+        many.replace("{n}", &n.to_string())
     }
 }
 
@@ -113,9 +113,10 @@ pub fn dependency_findings(outdated: &[Outdated]) -> Vec<Finding> {
             "dependencies",
             Level::Info,
             format!("deps:compatible:{key}"),
-            format!(
-                "{} gefahrlos aktualisierbar",
-                plural(compatible.len(), "Abhängigkeit ist", "Abhängigkeiten sind")
+            plural(
+                compatible.len(),
+                "1 Abhängigkeit ist gefahrlos aktualisierbar",
+                "{n} Abhängigkeiten sind gefahrlos aktualisierbar",
             ),
         ));
     }
@@ -164,12 +165,16 @@ pub fn unchecked_findings(list: &[Unchecked]) -> Vec<Finding> {
                 UncheckedReason::NoLockfile => "keine Sperrdatei".to_string(),
                 UncheckedReason::UnknownFormat => "unbekanntes Format".to_string(),
                 UncheckedReason::Unreadable => "nicht lesbar".to_string(),
-                UncheckedReason::Unpinned => {
-                    plural(u.count, "Paket ohne", "Pakete ohne") + " feste Version"
-                }
-                UncheckedReason::ForeignSource => {
-                    plural(u.count, "Paket", "Pakete") + " aus fremder Quelle"
-                }
+                UncheckedReason::Unpinned => plural(
+                    u.count,
+                    "1 Paket ohne feste Version",
+                    "{n} Pakete ohne feste Version",
+                ),
+                UncheckedReason::ForeignSource => plural(
+                    u.count,
+                    "1 Paket aus fremder Quelle",
+                    "{n} Pakete aus fremder Quelle",
+                ),
             };
             Finding::new(
                 "security",
@@ -215,9 +220,10 @@ pub fn guide_findings(list: &[MissingInGuide]) -> Vec<Finding> {
             "guide",
             Level::Info,
             "guide:mehr".into(),
-            format!(
-                "{} in den Anleitungen",
-                plural(more, "weitere Stelle", "weitere Stellen")
+            plural(
+                more,
+                "1 weitere Stelle in den Anleitungen",
+                "{n} weitere Stellen in den Anleitungen",
             ),
         ));
     }
@@ -234,9 +240,10 @@ pub fn branch_findings(list: &[BranchCleanup]) -> Vec<Finding> {
         "branches",
         Level::Info,
         format!("branches:{}", names.join(",")),
-        format!(
-            "{} aufräumen",
-            plural(list.len(), "alten Branch", "alte Branches")
+        plural(
+            list.len(),
+            "1 alten Branch aufräumen",
+            "{n} alte Branches aufräumen",
         ),
     )]
 }
@@ -256,9 +263,10 @@ pub fn triage_findings(items: &[TriageItem]) -> Vec<Finding> {
             "triage",
             Level::Info,
             format!("triage:labels:{}", unlabeled.join(",")),
-            format!(
-                "{} ohne Label",
-                plural(unlabeled.len(), "Eintrag", "Einträge")
+            plural(
+                unlabeled.len(),
+                "1 Eintrag ohne Label",
+                "{n} Einträge ohne Label",
             ),
         ));
     }
@@ -268,9 +276,10 @@ pub fn triage_findings(items: &[TriageItem]) -> Vec<Finding> {
             "triage",
             Level::Info,
             format!("triage:stale:{}", stale.join(",")),
-            format!(
-                "{} lange ohne Bewegung",
-                plural(stale.len(), "Eintrag", "Einträge")
+            plural(
+                stale.len(),
+                "1 Eintrag lange ohne Bewegung",
+                "{n} Einträge lange ohne Bewegung",
             ),
         ));
     }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from "#lib/i18n/index.svelte";
+  import { t, said } from "#lib/i18n/index.svelte";
   import { onDestroy, untrack } from "svelte";
   import {
     companion,
@@ -538,7 +538,7 @@
           {:else if line.type === "text"}
             <li class="text">{line.text}</li>
           {:else if line.type === "notice"}
-            <li class="muted small">{line.text}</li>
+            <li class="muted small">{said(line.text)}</li>
           {:else if line.type === "request"}
             {@const sessionId = current.id}
             <li>
@@ -547,7 +547,7 @@
           {:else}
             <li class="result" class:failed={!line.success}>
               <strong>{line.success ? t("mobile.done") : current.flow ? t("mobile.stopped") : t("mobile.failed")}</strong>
-              <span>{line.summary}</span>
+              <span>{line.success ? line.summary : said(line.summary)}</span>
               {#if line.url}<span class="small">{t("mobile.pr", { url: line.url })}</span>{/if}
             </li>
           {/if}

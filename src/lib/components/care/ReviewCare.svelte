@@ -3,7 +3,7 @@
   import BudgetHint from "#lib/components/BudgetHint.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
   import { openInEditor } from "#lib/files.svelte";
-  import { i18n, t } from "#lib/i18n/index.svelte";
+  import { i18n, t, said } from "#lib/i18n/index.svelte";
   import { kindForm } from "#lib/forge";
   import HiddenNotes from "#lib/components/HiddenNotes.svelte";
   import { hooksConsent, toolLabel, type HarnessKind } from "#lib/harness";
@@ -126,7 +126,7 @@
           if (event.kind === "stopped") {
             notice = t("review.stopped", { number });
           } else if (event.kind === "failed") {
-            error = `#${number}: ${event.message}`;
+            error = `#${number}: ${said(event.message)}`;
           } else {
             notice = event.review.posted
               ? t("review.donePosted", { number })
@@ -282,7 +282,7 @@
 
           {#if open === item.pr.number && draft}
             <div class="result">
-              <p class="summary">{draft.summary || t("review.noSummary")}</p>
+              <p class="summary">{said(draft.summary) || t("review.noSummary")}</p>
               {#if draft.truncated}<p class="muted small">{t("review.truncated")}</p>{/if}
               {#if draft.reviewers.length}
                 <ul class="reviewers">

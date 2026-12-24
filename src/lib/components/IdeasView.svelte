@@ -6,7 +6,7 @@
   // nach jedem Arbeitsschritt, nach Merges und regelmäßig nur lesend an und
   // schlägt vor, was als Nächstes kommt. Per Klick wird daraus eine Aufgabe in
   // der Roadmap, die der Agent dann im Hintergrund einplant.
-  import { invoke } from "@tauri-apps/api/core";
+  import { invoke } from "#lib/tauri";
   import type { HarnessInfo } from "#lib/harness";
   import {
     INTERVALS,

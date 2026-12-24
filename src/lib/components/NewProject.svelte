@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { t } from "#lib/i18n/index.svelte";
-  import { invoke } from "@tauri-apps/api/core";
+  import { t, said } from "#lib/i18n/index.svelte";
+  import { invoke } from "#lib/tauri";
   import { open } from "@tauri-apps/plugin-dialog";
   import StylePicker from "#lib/components/design/StylePicker.svelte";
   import type { DesignChoice } from "#lib/design";
@@ -190,10 +190,10 @@
               onclick={() => (starter = s.id)}
             >
               <div class="starter-top">
-                <strong>{s.label}</strong>
+                <strong>{said(s.label)}</strong>
                 <span class="ui-badge ui-neutral">{s.stack}</span>
               </div>
-              <span class="ui-muted small">{s.summary}</span>
+              <span class="ui-muted small">{said(s.summary)}</span>
               <span class="ui-muted tiny">{t("newProject.starterFiles", { files: s.files.join(", ") })}</span>
             </button>
           {/each}

@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
+  import { invoke } from "#lib/tauri";
   import { trapFocus } from "#lib/focusTrap";
   import { HOOKS_KEY, hooksConsent, versionLabel, type HarnessInfo, type HarnessKind, type Readiness } from "#lib/harness";
-  import { LOCALES, i18n, t, type MessageKey } from "#lib/i18n/index.svelte";
+  import { LOCALES, i18n, t, type MessageKey, said } from "#lib/i18n/index.svelte";
   import { STEPS, onboarding } from "#lib/onboarding.svelte";
   import { prefs } from "#lib/prefs.svelte";
   import { workspace } from "#lib/projects.svelte";
@@ -172,7 +172,7 @@
               </div>
               <span class="ui-badge {b.tone}">{t(b.key)}</span>
             </div>
-            {#if r?.state === "blocked"}<p class="reason">{r.reason}</p>{/if}
+            {#if r?.state === "blocked"}<p class="reason">{said(r.reason)}</p>{/if}
           {/each}
         {/if}
       </div>

@@ -2,7 +2,7 @@
   import AgentRequest from "#lib/components/AgentRequest.svelte";
   import InboxSettings from "#lib/components/InboxSettings.svelte";
   import { when } from "#lib/history";
-  import { t } from "#lib/i18n/index.svelte";
+  import { t, said } from "#lib/i18n/index.svelte";
   import { blocks, inbox, inboxApi, kindLabel, reasonLabel, snoozeUntil, type InboxItem, type InboxKind } from "#lib/inbox.svelte";
   import type { Answer } from "#lib/harness";
 
@@ -77,7 +77,7 @@
         </div>
         <strong>{reasonLabel(item.reason)}</strong>
         {#if item.subject}<p class="subject">{item.subject}</p>{/if}
-        {#if item.detail}<p class="ui-muted detail">{item.detail}</p>{/if}
+        {#if item.detail}<p class="ui-muted detail">{said(item.detail)}</p>{/if}
         {#if expanded === item.id && (request?.kind === "approval" || request?.kind === "question")}
           <AgentRequest {request} onanswer={(value) => answer(item, value)} />
         {/if}

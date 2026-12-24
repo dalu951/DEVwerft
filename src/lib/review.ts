@@ -1,7 +1,7 @@
 import { formatCost, formatTokens } from "#lib/history";
-import { labels, t } from "#lib/i18n/index.svelte";
+import { labels, said, t } from "#lib/i18n/index.svelte";
 import { harnessLabels } from "#lib/models";
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "#lib/tauri";
 import { withBudget } from "#lib/budget.svelte";
 import type { Hidden } from "./foreign";
 import type { ForgeKind, PullRequest } from "./forge";
@@ -144,7 +144,7 @@ export function opinionText({ found_by, opinion }: Finding): string {
 export function reviewerText(reviewer: Reviewer): string {
   const agent = name(reviewer.harness);
   const verdict = reviewer.verdict;
-  if (!verdict) return t("review.by.nothing", { agent, error: reviewer.error ?? "" }).trim();
+  if (!verdict) return t("review.by.nothing", { agent, error: said(reviewer.error ?? "") }).trim();
   const values = { agent, verdict: verdictLabel[verdict], count: reviewer.missed.length };
   return t(reviewer.missed.length ? "review.by.partly" : "review.by.all", values);
 }

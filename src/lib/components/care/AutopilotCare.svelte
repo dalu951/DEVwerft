@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
   import { relativeTime } from "#lib/git";
-  import { labels, t, type MessageKey } from "#lib/i18n/index.svelte";
+  import { labels, t, type MessageKey, said } from "#lib/i18n/index.svelte";
   import {
     autopilot,
     formatWhen,
@@ -208,7 +208,7 @@
         {#if i === 0 && run.findings.length}
           <ul>
             {#each run.findings as f (f.key)}
-              <li class={f.level}><span class="area">{areaName(f.area)}</span> {f.text}</li>
+              <li class={f.level}><span class="area">{areaName(f.area)}</span> {said(f.text)}</li>
             {/each}
           </ul>
         {/if}

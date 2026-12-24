@@ -1,5 +1,5 @@
 // Schutz der Agenten. Spiegel der Rust-Typen aus crates/devwerft-core/src/sandbox.
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 import type { MessageKey } from "#lib/i18n/index.svelte";
 
 export type Level = "full" | "basic" | "limited";

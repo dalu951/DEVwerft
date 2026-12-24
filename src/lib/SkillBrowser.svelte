@@ -1,6 +1,6 @@
 <script lang="ts">
   import { t } from "#lib/i18n/index.svelte";
-  import { invoke } from "@tauri-apps/api/core";
+  import { invoke } from "#lib/tauri";
   import type { ProjectView } from "#lib/projects.svelte";
   import {
     filterSkills,
