@@ -60,11 +60,17 @@ impl Copies {
     /// Die Befehle, die eine Kopie des Projekts startklar machen: die
     /// eingestellten, sonst der Vorschlag.
     pub fn setup_commands(&self, repo: &Repo) -> Result<Vec<Vec<String>>, CopyError> {
-        let text = match self.settings(repo)? {
-            Some(settings) => settings.setup,
-            None => self.suggest(repo)?.setup,
-        };
-        command::parse(&text)
+        if let Some(settings) = self.settings(repo)? {
+            return command::parse(&settings.setup);
+        }
+        let mut commands = command::parse(&self.suggest(repo)?.setup)?;
+        let root = repo.main_root()?;
+        for project in detect_projects(&root) {
+            if install_command(&root, &project).is_none() {
+                commands.extend(super::python_commands(&root, &project));
+            }
+        }
+        Ok(commands)
     }
 
     /// Führt den Einrichtungsbefehl des Projekts in der Arbeitskopie aus.
@@ -126,13 +132,7 @@ fn launch(
     run: &SetupRun<'_>,
 ) -> io::Result<Finished> {
     let (program, args) = words.split_first().ok_or(ErrorKind::InvalidInput)?;
-    // `./einrichten.sh` meint die Datei in der Arbeitskopie.
-    let program = if program.contains('/') {
-        dir.join(program).display().to_string()
-    } else {
-        program.clone()
-    };
-    let found = crate::harness::resolve(&program);
+    let found = crate::harness::resolve(&super::program_in(dir, program));
     let mut command = sandbox::command(&Job {
         program: &found.name,
         args: &found.args(args.iter().cloned()),
@@ -152,7 +152,7 @@ fn launch(
 
 /// Installiert genau, was in der Sperrdatei steht. Ohne Sperrdatei gibt es
 /// keinen Vorschlag, der überall dasselbe ergibt.
-fn install_command(root: &Path, project: &Project) -> Option<String> {
+pub(super) fn install_command(root: &Path, project: &Project) -> Option<String> {
     let dir = project.dir.as_str();
     let has = |file: &str| root.join(dir).join(file).is_file();
     // `flag` lenkt das Werkzeug in den Unterordner.
@@ -166,7 +166,9 @@ fn install_command(root: &Path, project: &Project) -> Option<String> {
         }
     };
     match project.ecosystem {
-        Ecosystem::Npm if has("package-lock.json") => Some(with("npm", "--prefix", "ci")),
+        Ecosystem::Npm if has("package-lock.json") || has("npm-shrinkwrap.json") => {
+            Some(with("npm", "--prefix", "ci"))
+        }
         Ecosystem::Npm if dir.is_empty() && (has("bun.lock") || has("bun.lockb")) => {
             Some("bun install --frozen-lockfile".into())
         }

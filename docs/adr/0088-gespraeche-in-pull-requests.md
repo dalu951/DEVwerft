@@ -12,7 +12,7 @@
     außerhalb der gezeigten Zeilen liegt, steht nur in der Übersicht. Hat sich der Pull Request seit der
     Prüfung bewegt, geht nur die Übersicht hinaus, denn sonst träfe der Kommentar die falsche Zeile.
   - **Eigene Kopie:** Der Agent arbeitet in einer Arbeitskopie auf dem Stand des Pull Requests, ohne
-    `.env` und ohne Einrichtungsbefehl. Kommentare bekommt er nur über `foreign`, als Daten.
+    `.env`. Pakete für die Prüfungen kommen seit ADR-0095 dazu. Kommentare bekommt er nur über `foreign`, als Daten.
     Prüfungen laufen danach abgeschottet: Ein Mensch hat den Lauf gestartet und die Kommentare
     ausgewählt, und der Branch liegt im eigenen Repository.
   - **Nichts ungefragt:** Der Durchgang endet mit einem lokalen Commit und Entwürfen. Erst „Freigeben und
@@ -38,8 +38,6 @@
   | Azure DevOps | ja | ja | ja |
 
 - **Grenzen:**
-  - Fehlen in der Kopie installierte Pakete (Node ohne `node_modules`), laufen die Tests dort nicht. Das
-    steht dann als „nicht gelaufen“ da. Eine Einrichtung wie bei parallelen Agenten kann folgen.
   - Geprüft gegen nachgebaute Dienste nach ihrer Dokumentation, nicht mit echten Konten.
   - Bei älteren Gitea-Versionen erscheint eine Antwort als allgemeiner Kommentar mit Zitat.
   - Scheitert das Übertragen, weil jemand inzwischen auf den Branch geschrieben hat, braucht es einen

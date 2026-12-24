@@ -42,7 +42,7 @@ Haben andere etwas zu deinem Pull Request angemerkt, klappst du im Reiter „Rev
 3. Mit „Freigeben und senden“ überträgt DEVwerft die Änderungen und schreibt die Antworten. Vorher wird nichts gesendet. „Verwerfen“ löscht beides.
 
 - **Selbst antworten:** „Antworten“ und „Als erledigt markieren“ gehen auch ohne Agent.
-- **Prüfungen:** DEVwerft lässt danach deine Tests laufen. Steht dort „nicht gelaufen“, fehlt meist etwas in der Kopie, zum Beispiel installierte Pakete. Sieh dir die Änderungen dann genauer an.
+- **Prüfungen:** DEVwerft installiert in der Kopie die Pakete deines Projekts und lässt danach deine Tests laufen. Installationsskripte bleiben aus, und für neue Pakete aus dem Pull Request gilt die Wartefrist. Steht dort „nicht gelaufen“, nennt DEVwerft den Grund. Sieh dir die Änderungen dann genauer an.
 - **Zugangsdaten:** Stehen welche in den Änderungen, sendet DEVwerft nicht.
 - **Kopien von anderen:** Kommt ein Pull Request aus einem Fork, kannst du nur selbst antworten.
 - **Ältere Gitea-Versionen** kennen „erledigt“ nicht. Antworten erscheinen dort als allgemeiner Kommentar mit Zitat.
@@ -87,7 +87,7 @@ Unter **Automationen** schreibst du in eigenen Worten auf, was ein Agent regelm�
 4. Mach einen „Probelauf“. Der Agent liest dabei nur und beschreibt, was er tun würde.
 5. Schalte die Automation ein. Vorher läuft nichts von selbst.
 
-- **Änderungen** entstehen in einer eigenen Arbeitskopie. Du siehst sie unter **Sitzungen** im Reiter „Parallel“ und übernimmst sie selbst. Nach Zeitplan gelten dabei die Einstellungen, die du dort für Arbeitskopien gewählt hast. Bei Issues, Kommentaren und CI-Läufen kommen Dateien wie `.env` nicht mit und es läuft keine Einrichtung.
+- **Änderungen** entstehen in einer eigenen Arbeitskopie. Du siehst sie unter **Sitzungen** im Reiter „Parallel“ und übernimmst sie selbst. Nach Zeitplan gelten dabei die Einstellungen, die du dort für Arbeitskopien gewählt hast. Ohne Einstellung installiert DEVwerft selbst die Pakete, die deine Tests brauchen. Bei Issues, Kommentaren und CI-Läufen kommen Dateien wie `.env` nicht mit und es läuft keine Einrichtung.
 - **Rechner aus:** Automationen laufen nur, solange der Rechner an ist und DEVwerft läuft. Danach wird höchstens ein versäumter Lauf nachgeholt. Brach DEVwerft mitten in einem Lauf ab, beginnt er nicht von selbst neu.
 - **Nutzungsgrenze erreicht:** Der Lauf endet und steht mit dem Grund unter „Wartet auf dich“. Weiter geht es erst zum nächsten Termin oder Ereignis.
 - **Budget:** Zusätzlich zu deinem Budget unter **Modelle** begrenzt du jede Automation für sich. Ein laufender Schritt wird nicht abgebrochen. Manche Agenten melden keine Kosten, dann helfen Tokens oder Läufe als Grenze.

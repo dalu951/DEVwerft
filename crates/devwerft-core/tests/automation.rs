@@ -1244,6 +1244,7 @@ fn nach_fremden_texten_startet_kein_code_aus_dem_projekt() {
                 ("Tests", CheckOutcome::Unavailable)
             ]
         );
+        assert!(done.checks[1].why.as_deref().unwrap().contains("Fremde"));
     }
 }
 
