@@ -448,8 +448,13 @@ impl Board {
         thread.reviewed = ending.reviewed;
         thread.red = ending.red.or(thread.red.take());
         thread.ended = Some(at);
-        // Wer angehalten wurde, hat kein Ergebnis.
-        thread.news = thread.state != State::Paused;
+        // Wer angehalten wurde, hat kein Ergebnis. Und wessen Arbeit der Mensch
+        // gerade übernehmen will, dem hilft die Leitung nicht.
+        thread.news = match thread.state {
+            State::Paused => false,
+            State::Ready => !thread.approved,
+            _ => true,
+        };
         if thread.over() {
             thread.place = None;
         }

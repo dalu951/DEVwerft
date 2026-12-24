@@ -342,6 +342,19 @@ fn scheitert_die_leitung_versucht_sie_es_nicht_von_selbst_wieder() {
 }
 
 #[test]
+fn scheitert_nur_das_uebernehmen_fragt_niemand_die_leitung() {
+    let mut board = Board::new("/projekt");
+    board.follow(plan(vec![draft("a", &["a"], &[])]), Call::User, 1);
+    board.start(1);
+    board.finish(1, ended(State::Ready), 2);
+    assert!(board.thread(1).unwrap().news);
+    assert!(board.resume(1));
+    board.start(3);
+    board.finish(1, ended(State::Ready), 4);
+    assert!(!board.thread(1).unwrap().news);
+}
+
+#[test]
 fn nach_dem_anhalten_wartet_auch_die_leitung() {
     let mut board = Board::new("/projekt");
     let drafts = vec![draft("a", &["a"], &[]), draft("b", &["b"], &[])];

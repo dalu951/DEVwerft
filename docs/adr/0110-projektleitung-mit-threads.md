@@ -52,6 +52,9 @@
   - War eine Prüfung schon vorher rot, fällt ein zusätzlicher Fehler in derselben Prüfung nicht auf.
   - Nach einer Nutzungsgrenze geht ein Thread nicht von selbst weiter.
   - Das Gespräch gehört nicht zur Sicherung der App-Daten, die Arbeitskopien fehlten dort ohnehin.
+  - DEVwerft überschreibt `.git/config` an Ort und Stelle (`git/config.rs`), sonst verliert ein gerade laufender
+    abgeschotteter Agent den Schreibschutz darauf (ADR-0043). Ersetzt `git` selbst die Datei, etwa beim Eintragen
+    eines Remotes, gilt der Schutz für diesen Lauf nicht mehr.
 - **Verworfen:**
   - *Den geführten Ablauf (ADR-0012) je Thread:* Er verlangt scheiternde neue Tests. Doku, Umbauten und
     Aufräumarbeiten könnten Threads dann nicht erledigen.

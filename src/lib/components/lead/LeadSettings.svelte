@@ -51,8 +51,9 @@
   summary::before { content: "▸"; color: var(--text-subtle); }
   .settings[open] > summary::before { content: "▾"; }
   summary .muted { font-size: 13px; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: 14px; }
   label { display: grid; gap: 4px; font-weight: 500; font-size: 13px; }
+  label select { width: 100%; min-width: 0; }
   .check { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-weight: 400; }
   .all { grid-column: 1 / -1; }
   .all p { margin: 6px 0 0; font-size: 13px; line-height: 1.5; }

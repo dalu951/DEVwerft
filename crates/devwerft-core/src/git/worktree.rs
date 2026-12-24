@@ -12,7 +12,7 @@ use super::error::GitError;
 use super::leftover::Leftover;
 use super::native::command_error;
 use super::repo::Repo;
-use super::types::{ChangeKind, MergeOutcome, Worktree};
+use super::types::{ChangeKind, FileChange, MergeOutcome, Worktree};
 use super::withheld::Withheld;
 
 /// Präfix der Branches, die Devwerft für parallele Agenten anlegt.
@@ -378,10 +378,17 @@ impl Repo {
         if !found.is_empty() {
             return Ok(MergeOutcome::Markers { found });
         }
+        let files = changed_between(&main, &ours, &theirs)?;
+        // Neue Dateien stören nur, wenn die Arbeit dieselben mitbringt.
+        let in_the_way = |c: &FileChange| {
+            c.staged.is_some()
+                || c.unstaged != Some(ChangeKind::Untracked)
+                || files.contains(&c.path)
+        };
         let unsaved: Vec<String> = main_repo
             .status()?
             .into_iter()
-            .filter(|c| c.staged.is_some() || c.unstaged != Some(ChangeKind::Untracked))
+            .filter(in_the_way)
             .map(|c| c.path)
             .collect();
         if !unsaved.is_empty() {
@@ -390,7 +397,6 @@ impl Repo {
                 rewound: false,
             });
         }
-        let files = changed_between(&main, &ours, &theirs)?;
 
         if main_repo.has_git() {
             return main_repo.merge_branch(&wt, files);

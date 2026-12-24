@@ -33,6 +33,7 @@
 
   let note = $state("");
   const label = (key: MessageKey) => t("lead.actionFor", { action: t(key), title: thread.title });
+  const working = $derived(thread.state === "running" || thread.state === "waiting");
   const goOn: MessageKey = $derived(thread.state === "ready" ? "lead.takeOver" : thread.state === "stuck" ? "lead.retry" : "lead.goOn");
 
   async function send(event: SubmitEvent) {
@@ -42,6 +43,9 @@
 </script>
 
 <article class="thread" id="thread-{thread.id}" aria-label={thread.title} tabindex="-1">
+  {#if working}
+    <button class="secondary stop" onclick={onStop} disabled={stopping} aria-label={label("lead.stop")}>{t(stopping ? "lead.stopping" : "lead.stop")}</button>
+  {/if}
   <details {open}>
     <summary>
       <span class="ui-badge {tone(thread.state)}">{t(`lead.state.${thread.state}`)}</span>
@@ -78,25 +82,22 @@
     </div>
   </details>
   {#if thread.unsaved.length}<p class="unsaved">{t("lead.secureText", { files: thread.unsaved.join(", ") })}</p>{/if}
-  {#if !over(thread)}
+  {#if !over(thread) && !working}
     <div class="actions">
-      {#if thread.state === "running" || thread.state === "waiting"}
-        <button class="secondary" onclick={onStop} disabled={stopping} aria-label={label("lead.stop")}>{t(stopping ? "lead.stopping" : "lead.stop")}</button>
+      {#if thread.unsaved.length}
+        <button class="primary" onclick={onSecure} disabled={busy} aria-label={label("lead.secure")}>{t("lead.secure")}</button>
       {:else}
-        {#if thread.unsaved.length}
-          <button class="primary" onclick={onSecure} disabled={busy} aria-label={label("lead.secure")}>{t("lead.secure")}</button>
-        {:else}
-          <button class="primary" onclick={onGoOn} disabled={busy} aria-label={label(goOn)}>{t(goOn)}</button>
-        {/if}
-        {#if thread.place}<button class="secondary" onclick={onLook} aria-label={label("lead.look")}>{t("lead.look")}</button>{/if}
-        <button class="secondary" onclick={onDrop} disabled={busy} aria-label={label("lead.drop")}>{t("lead.drop")}</button>
+        <button class="primary" onclick={onGoOn} disabled={busy} aria-label={label(goOn)}>{t(goOn)}</button>
       {/if}
+      {#if thread.place}<button class="secondary" onclick={onLook} aria-label={label("lead.look")}>{t("lead.look")}</button>{/if}
+      <button class="secondary" onclick={onDrop} disabled={busy} aria-label={label("lead.drop")}>{t("lead.drop")}</button>
     </div>
   {/if}
 </article>
 
 <style>
-  .thread { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 10px 12px; }
+  .thread { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 9px 12px; }
+  .stop { float: right; margin-left: 10px; padding: 3px 10px; font-size: 13px; }
   .thread:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; list-style: none; }
   .title { flex: 1; min-width: 160px; font-weight: 500; overflow-wrap: anywhere; }
