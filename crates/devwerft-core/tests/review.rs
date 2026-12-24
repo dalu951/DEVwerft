@@ -42,6 +42,7 @@ fn pr(number: u64, head: &str) -> PullRequest {
         head: head.into(),
         base: "main".into(),
         html_url: format!("https://example.org/pr/{number}"),
+        sha: None,
     }
 }
 

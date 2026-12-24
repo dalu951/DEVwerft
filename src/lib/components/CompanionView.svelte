@@ -10,7 +10,7 @@
   let notice = $state<string | null>(null);
   let busy = $state(false);
   let copied = $state(false);
-  let settings = $state<LinkSettings>({ remote_control: false, history: false, follow_up: false, relay_url: "" });
+  let settings = $state<LinkSettings>({ remote_control: false, history: false, follow_up: false, product: false, decide: false, changes: false, relay_url: "" });
   let settingsLoaded = $state(false);
   let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -191,6 +191,34 @@
     <span>
       <strong>{t("companion.followToggle")}</strong>
       <span class="muted small">{t("companion.followHint")}</span>
+    </span>
+  </label>
+
+  <label class="toggle">
+    <input type="checkbox" bind:checked={settings.product} disabled={busy} />
+    <span>
+      <strong>{t("companion.productToggle")}</strong>
+      <span class="muted small">{t("companion.productHint")}</span>
+    </span>
+  </label>
+
+  <label class="toggle">
+    <input
+      type="checkbox"
+      bind:checked={settings.decide}
+      disabled={busy || !settings.remote_control || !settings.product}
+    />
+    <span>
+      <strong>{t("companion.decideToggle")}</strong>
+      <span class="muted small">{t("companion.decideHint")}</span>
+    </span>
+  </label>
+
+  <label class="toggle">
+    <input type="checkbox" bind:checked={settings.changes} disabled={busy} />
+    <span>
+      <strong>{t("companion.changesToggle")}</strong>
+      <span class="muted small">{t("companion.changesHint")}</span>
     </span>
   </label>
 

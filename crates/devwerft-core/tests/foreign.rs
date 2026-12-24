@@ -362,6 +362,7 @@ fn pull_request_pruefen() {
             head: format!("doku{line}"),
             base: "main".into(),
             html_url: String::new(),
+            sha: None,
         };
         let added: String = attack.lines().map(|l| format!("+{l}\n")).collect();
         let diff = PrDiff {

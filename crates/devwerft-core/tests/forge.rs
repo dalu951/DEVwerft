@@ -125,7 +125,7 @@ fn repos_werden_einheitlich_abgebildet() {
 #[test]
 fn pull_requests_auflisten() {
     let body = r#"[{"number":7,"title":"feat: x","state":"open","draft":false,
-        "user":{"login":"dalu951"},"head":{"ref":"feat/x"},"base":{"ref":"main"},
+        "user":{"login":"dalu951"},"head":{"ref":"feat/x","sha":"abc1"},"base":{"ref":"main"},
         "html_url":"https://github.com/dalu951/devwerft/pull/7"}]"#;
     let http = FakeHttp::with(vec![(200, body)]);
     let prs = client_for(&github(), "t", &http)
@@ -136,6 +136,7 @@ fn pull_requests_auflisten() {
     assert_eq!(prs[0].number, 7);
     assert_eq!(prs[0].author, "dalu951");
     assert_eq!(prs[0].head, "feat/x");
+    assert_eq!(prs[0].sha.as_deref(), Some("abc1"));
     assert_eq!(prs[0].base, "main");
     assert_eq!(
         http.request(0).url,

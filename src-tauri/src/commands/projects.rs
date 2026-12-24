@@ -2,8 +2,9 @@
 //! Projekt und welche Agenten gerade in welchem Projekt arbeiten.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use devwerft_core::forge::{CiStatus, ForgeKind, PoliteClient, PrState, PullRequest, client_for};
@@ -92,60 +93,82 @@ pub struct RemoteOverview {
     pub ci: Option<CiStatus>,
     pub ci_branch: Option<String>,
     pub problem: Option<String>,
+    /// CI je Eintrag in `pull_requests`, soweit gefragt und bekannt.
+    #[serde(skip)]
+    pub pull_ci: Vec<Option<CiStatus>>,
 }
 
 #[tauri::command]
 pub async fn project_remote(app: AppHandle, path: String) -> Result<RemoteOverview, String> {
-    let file = accounts_file(&app)?;
-    blocking(move || {
-        let mut out = RemoteOverview {
-            kind: None,
-            repo: None,
-            pull_requests: Vec::new(),
-            ci: None,
-            ci_branch: None,
-            problem: None,
-        };
-        let (account, token, repo_path) = match remote_account(&file, &path) {
-            Ok(found) => found,
-            Err(reason) => {
-                out.problem = Some(reason);
-                return Ok::<_, String>(out);
-            }
-        };
-        out.kind = Some(account.kind);
-        out.repo = Some(repo_path.clone());
-        let http = PoliteClient::default();
-        let forge = match client_for(&account, &token, &http) {
-            Ok(forge) => forge,
-            Err(err) => {
-                out.problem = Some(err.to_string());
-                return Ok(out);
-            }
-        };
-        let mut problems = Vec::new();
-        match forge.list_pull_requests(&repo_path, PrState::Open) {
-            Ok(list) => out.pull_requests = list,
-            Err(err) => problems.push(format!("Pull Requests: {err}")),
+    blocking(move || remote_now(&app, &path, 0)).await
+}
+
+/// So lange fragt [`remote_now`] höchstens nach der CI der Pull Requests.
+const PULL_CI_TIME: Duration = Duration::from_secs(12);
+
+/// Fragt den Git-Dienst, bei den ersten `with_ci` Pull Requests auch nach der CI.
+pub(super) fn remote_now(
+    app: &AppHandle,
+    path: &str,
+    with_ci: usize,
+) -> Result<RemoteOverview, String> {
+    let file = accounts_file(app)?;
+    let mut out = RemoteOverview {
+        kind: None,
+        repo: None,
+        pull_requests: Vec::new(),
+        ci: None,
+        ci_branch: None,
+        problem: None,
+        pull_ci: Vec::new(),
+    };
+    let (account, token, repo_path) = match remote_account(&file, path) {
+        Ok(found) => found,
+        Err(reason) => {
+            out.problem = Some(reason);
+            return Ok(out);
         }
-        let head = Repo::open(&PathBuf::from(&path))
-            .ok()
-            .and_then(|r| Some((r.info().ok()?.head_branch, r.log(1).ok()?.pop()?.id)));
-        if let Some((branch, sha)) = head {
-            out.ci_branch = branch;
-            match forge.ci_status(&repo_path, &sha) {
-                Ok(status) => out.ci = Some(status),
-                // Ein noch nicht übertragener Commit ist beim Dienst unbekannt.
-                Err(devwerft_core::forge::ForgeError::NotFound) => {}
-                Err(err) => problems.push(format!("CI: {err}")),
-            }
+    };
+    out.kind = Some(account.kind);
+    out.repo = Some(repo_path.clone());
+    let http = PoliteClient::default();
+    let forge = match client_for(&account, &token, &http) {
+        Ok(forge) => forge,
+        Err(err) => {
+            out.problem = Some(err.to_string());
+            return Ok(out);
         }
-        if !problems.is_empty() {
-            out.problem = Some(problems.join(" · "));
+    };
+    let mut problems = Vec::new();
+    match forge.list_pull_requests(&repo_path, PrState::Open) {
+        Ok(list) => out.pull_requests = list,
+        Err(err) => problems.push(format!("Pull Requests: {err}")),
+    }
+    let head = Repo::open(Path::new(path))
+        .ok()
+        .and_then(|r| Some((r.info().ok()?.head_branch, r.log(1).ok()?.pop()?.id)));
+    if let Some((branch, sha)) = head {
+        out.ci_branch = branch;
+        match forge.ci_status(&repo_path, &sha) {
+            Ok(status) => out.ci = Some(status),
+            // Ein noch nicht übertragener Commit ist beim Dienst unbekannt.
+            Err(devwerft_core::forge::ForgeError::NotFound) => {}
+            Err(err) => problems.push(format!("CI: {err}")),
         }
-        Ok(out)
-    })
-    .await
+    }
+    let started = Instant::now();
+    for pull in out.pull_requests.iter().take(with_ci) {
+        if started.elapsed() > PULL_CI_TIME {
+            break;
+        }
+        let sha = pull.sha.as_deref();
+        out.pull_ci
+            .push(sha.and_then(|sha| forge.ci_status(&repo_path, sha).ok()));
+    }
+    if !problems.is_empty() {
+        out.problem = Some(problems.join(" · "));
+    }
+    Ok(out)
 }
 
 /// Ein laufender Agent: freie Sitzung oder geführter Ablauf.

@@ -11,8 +11,8 @@ use devwerft_core::harness::{
     SessionProcess, SessionRequest, build_command_with, command_access,
 };
 use devwerft_core::history::{
-    BudgetRule, HistoryError, HistoryStore, ItemRef, Kind, Meter, Queued, SessionRecord,
-    is_valid_id, message_id,
+    BudgetRule, HistoryError, HistoryStore, ItemRef, Kind, Meter, PlannedStore, Queued,
+    SessionRecord, is_valid_id, message_id,
 };
 use devwerft_core::inbox::Place;
 use devwerft_core::models::ModelStore;
@@ -971,14 +971,30 @@ fn go_from_phone(
     map: &mut HashMap<String, SharedLive>,
     record: SessionRecord,
 ) -> Result<u64, String> {
-    HistoryStore::new(&history_dir(app)?)
-        .save(&record)
-        .map_err(|e| e.to_string())?;
     let told = FromPhone {
         project: record.project.clone(),
         id: record.id.clone(),
     };
-    let live = Arc::new(Mutex::new(Live {
+    let history = HistoryStore::new(&history_dir(app)?);
+    let live = taken_by_phone(&history, &super::resume::store(app)?, record)?;
+    let live = Arc::new(Mutex::new(live));
+    map.insert(told.id.clone(), Arc::clone(&live));
+    let id = app.state::<Arc<super::link::SessionFeed>>().next_id();
+    tauri::async_runtime::spawn(next_turn(app.clone(), id, live, BudgetRule::Strict));
+    let _ = app.emit(FROM_PHONE, told);
+    Ok(id)
+}
+
+/// Hält fest, dass es vom Handy aus weitergeht. Eine Vormerkung gilt dann nicht
+/// mehr, sonst ginge dieselbe Arbeit später noch einmal los (ADR-0079).
+fn taken_by_phone(
+    history: &HistoryStore,
+    planned: &PlannedStore,
+    record: SessionRecord,
+) -> Result<Live, String> {
+    history.save(&record).map_err(|e| e.to_string())?;
+    planned.cancel(&record.id).map_err(|e| e.to_string())?;
+    Ok(Live {
         record,
         channel: Channel::new(|_| Ok(())),
         process: 0,
@@ -990,14 +1006,7 @@ fn go_from_phone(
         carried: None,
         goes_on: false,
         over: false,
-    }));
-    map.insert(told.id.clone(), Arc::clone(&live));
-    // Sonst ginge dieselbe Arbeit zur vorgemerkten Zeit noch einmal los.
-    super::resume::cancel(app, &told.id);
-    let id = app.state::<Arc<super::link::SessionFeed>>().next_id();
-    tauri::async_runtime::spawn(next_turn(app.clone(), id, live, BudgetRule::Strict));
-    let _ = app.emit(FROM_PHONE, told);
-    Ok(id)
+    })
 }
 
 /// Für Läufe, die niemand angestoßen hat: prüft nur und richtet nichts ein.
@@ -1047,5 +1056,57 @@ pub fn ensure_ready(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use devwerft_core::history::{Entry, Planned, Work};
+
+    #[test]
+    fn eine_nachricht_vom_handy_hebt_die_vormerkung_auf() {
+        let dir = tempfile::tempdir().unwrap();
+        let history = HistoryStore::new(&dir.path().join("verlauf"));
+        let planned = PlannedStore::new(&dir.path().join("geplant.json"));
+        let mut record = SessionRecord::new("s1", "/projekt".into(), HarnessKind::Claude, 1);
+        record.begin_turn("Baue die Suche", 1);
+        record.apply(&SessionEvent::Limit { until: Some(100) }, 2);
+        for id in ["s1", "andere"] {
+            let work = Planned {
+                work: Work::Session,
+                id: id.into(),
+                workdir: "/projekt".into(),
+                harness: HarnessKind::Claude,
+                at: 100,
+                autonomy: Autonomy::Autonomous,
+                ask: false,
+                hooks: true,
+                text: "Mach weiter.".into(),
+            };
+            planned.set(work, 2).unwrap();
+        }
+
+        record
+            .enqueue_from_phone("n1", "Lieber mit Filter")
+            .unwrap();
+        let mut live = taken_by_phone(&history, &planned, record).unwrap();
+
+        // Zur vorgemerkten Zeit startet nur noch die andere Sitzung.
+        let ready = planned.take_due(100).unwrap().ready;
+        assert_eq!(ready.len(), 1);
+        assert_eq!(ready[0].id, "andere");
+        // Es geht mit der Nachricht weiter, vorsichtig und mit Rückfragen, auch
+        // wenn für später „Selbstständig“ vorgemerkt war.
+        assert!(live.setup.autonomy == Autonomy::Careful && live.setup.ask && !live.setup.hooks);
+        assert!(live.carried.is_none());
+        let next = live.record.begin_queued(3).unwrap();
+        assert_eq!((next.id.as_str(), next.from_phone), ("n1", true));
+        assert!(live.record.limit.is_none() && live.record.queue.is_empty());
+        let tasks = live.record.entries.iter();
+        let tasks = tasks.filter(|e| matches!(e, Entry::Task { .. })).count();
+        assert_eq!(tasks, 2);
+        // Bräche die App jetzt ab, läge die Nachricht noch im Verlauf.
+        assert_eq!(history.load("s1").unwrap().queue.len(), 1);
     }
 }

@@ -246,6 +246,7 @@ mod tests {
             head: head.into(),
             base: "main".into(),
             html_url: String::new(),
+            sha: None,
         };
         assert!(open_proposal(&[pr("feature/x")]).is_none());
         assert!(

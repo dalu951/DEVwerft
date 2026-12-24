@@ -1,3 +1,4 @@
+import type { ProductStep } from "#lib/afar.svelte";
 import type { SessionSummary } from "#lib/companion";
 import type { Entry, SessionStatus } from "#lib/history";
 import { joinDrafts } from "#lib/queue.svelte";
@@ -40,7 +41,12 @@ export type Ask =
   | { what: "conversation"; id: string; from?: number; before?: number }
   | { what: "follow-up"; conversation: string; text: string }
   | { what: "withdraw"; conversation: string; message: string }
-  | { what: "send-waiting"; conversation: string };
+  | { what: "send-waiting"; conversation: string }
+  | { what: "product"; project: string }
+  | { what: "product-picture"; project: string; name: string; from: number }
+  | { what: "product-step"; project: string; step: ProductStep }
+  | { what: "changes" | "checks"; project: string }
+  | { what: "change"; project: string; key: string };
 
 export type Asker = <T>(ask: Ask) => Promise<T>;
 

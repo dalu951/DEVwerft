@@ -215,8 +215,10 @@ impl CiWatch {
 
     /// Der letzte bekannte Stand eines Projekts.
     pub fn report(&self, project: &Path) -> Option<CiReport> {
-        let reports = self.reports.lock().ok()?;
-        reports.get(project.to_string_lossy().as_ref()).cloned()
+        let path = project.to_string_lossy();
+        let mut report = self.reports.lock().ok()?.get(path.as_ref()).cloned()?;
+        report.fix = self.fix_view(&path);
+        Some(report)
     }
 
     /// Rote CI, die auf den Menschen wartet. Solange repariert wird oder ein

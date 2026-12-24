@@ -17,7 +17,8 @@
   }: {
     picture: ProductPicture;
     busy: boolean;
-    harness: HarnessKind;
+    /** Ohne ihn, am Handy, gibt es keine Anhänge. */
+    harness?: HarnessKind;
     onConfirm: (picture: ProductPicture) => void;
     onRevise: (text: string, files: Selection | null) => void;
   } = $props();
@@ -93,14 +94,19 @@
   </dl>
 
   {#if changing}
-    <Attachments draft={attached} {harness} disabled={busy}>
-    <Dictate bind:value={text} disabled={busy}>
-    <label class="change">
-      {t("journey.picture.changeHint")}
-      <textarea bind:value={text} rows="3" disabled={busy}></textarea>
-    </label>
-    </Dictate>
-    </Attachments>
+    {#snippet field()}
+      <label class="change">
+        {t("journey.picture.changeHint")}
+        <textarea bind:value={text} rows="3" disabled={busy}></textarea>
+      </label>
+    {/snippet}
+    {#if harness}
+      <Attachments draft={attached} {harness} disabled={busy}>
+        <Dictate bind:value={text} disabled={busy}>{@render field()}</Dictate>
+      </Attachments>
+    {:else}
+      {@render field()}
+    {/if}
     <div class="actions">
       <button class="ui-btn primary" onclick={() => onRevise(text, attached.selection())} disabled={busy || attached.pending > 0 || !text.trim()}>{t("journey.picture.send")}</button>
       <button class="ui-btn" onclick={() => (changing = false)} disabled={busy}>{t("journey.cancel")}</button>
@@ -134,6 +140,7 @@
   .choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
   .choice small { margin: 0; }
   dl { grid-template-columns: 170px 1fr; font-size: 13px; line-height: 1.5; }
+  @media (max-width: 520px) { dl { grid-template-columns: 1fr; } }
   .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
   .big { font-size: 15px; padding: 10px 22px; font-weight: 500; }
   .change { display: flex; flex-direction: column; gap: 8px; margin-top: 24px; font-weight: 500; }

@@ -13,7 +13,7 @@ use tokio::sync::{broadcast, mpsc};
 
 use crate::error::LinkError;
 use crate::protocol::{
-    Ability, Ask, DesktopStatus, ProjectBrief, Reader, RemoteStartKind, SessionSummary,
+    Ability, Ask, DesktopStatus, MAX_LINE, ProjectBrief, Reader, RemoteStartKind, SessionSummary,
     ToCompanion, ToDesktop, write_msg,
 };
 use crate::ticket::Ticket;
@@ -502,7 +502,15 @@ impl Inner {
 fn respond(state: &dyn DesktopState, ask: serde_json::Value) -> Result<serde_json::Value, String> {
     let ask: Ask = serde_json::from_value(ask).map_err(|_| UNKNOWN_ASK.to_string())?;
     match state.allows(ask.needs()) {
-        Some(true) => state.ask(ask),
+        Some(true) => {
+            let answer = state.ask(ask)?;
+            // Eine zu lange Zeile würde die Verbindung trennen.
+            let size = serde_json::to_string(&answer).map_or(0, |text| text.len());
+            if size > MAX_LINE - 1024 {
+                return Err("Das ist zu viel auf einmal fürs Handy.".into());
+            }
+            Ok(answer)
+        }
         Some(false) => {
             Err("Das ist am Rechner nicht freigegeben. Du findest es dort unter „Handy“.".into())
         }

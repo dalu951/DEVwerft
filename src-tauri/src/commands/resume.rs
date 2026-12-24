@@ -26,7 +26,7 @@ use super::sessions::{Sessions, TurnSetup, Update, copies_store, go_on, load};
 const RESUMED: &str = "work-resumed";
 const TICK: Duration = Duration::from_secs(15);
 
-fn store(app: &AppHandle) -> Result<PlannedStore, String> {
+pub(super) fn store(app: &AppHandle) -> Result<PlannedStore, String> {
     Ok(PlannedStore::new(&dir(app)?.join("geplant.json")))
 }
 

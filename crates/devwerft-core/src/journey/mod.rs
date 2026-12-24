@@ -12,6 +12,7 @@
 //!   über [`Crew`].
 //! - [`Workshop`] ist die echte Mannschaft: Agent, Git, Prüfungen.
 
+mod afar;
 mod demonstrate;
 mod draft;
 mod drive;
@@ -25,6 +26,7 @@ mod travel;
 mod trouble;
 mod workshop;
 
+pub use afar::{Piece, picture_piece};
 pub use draft::draft_file;
 pub use drive::{
     CARE_EVERY, Crew, Inspection, MAX_ATTEMPTS, Problem, care_due, drive, open_for_ideas,
