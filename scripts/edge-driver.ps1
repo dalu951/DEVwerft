@@ -20,3 +20,14 @@ if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notm
 }
 Write-Host "Treiber für WebView2 ${version}: $driver"
 if ($env:GITHUB_ENV) { "DEVWERFT_EDGE_DRIVER=$driver" >> $env:GITHUB_ENV }
+
+# Als Administrator, wie auf GitHub-Runnern, überhört WebView2 die Umgebungsvariable, über die der
+# Treiber den Anschluss zum Steuern öffnet. Dann gilt nur diese Richtlinie. Sie bliebe auf dem
+# Rechner, deshalb nur auf Wegwerf-Rechnern.
+$user = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+if ($user.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+  if (-not $env:GITHUB_ACTIONS) { throw "Bitte in einer Konsole ohne Administratorrechte ausführen" }
+  $policy = "HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+  New-Item $policy -Force | Out-Null
+  Set-ItemProperty $policy "devwerft.exe" "--remote-debugging-port=0 --disable-background-timer-throttling --disable-backgrounding-occluded-windows"
+}
