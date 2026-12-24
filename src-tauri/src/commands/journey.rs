@@ -31,6 +31,7 @@ use devwerft_core::logins::Watch;
 use devwerft_core::models::HarnessEnv;
 use devwerft_core::project::Use;
 use devwerft_core::roadmap::{TaskStatus, store as plan_store};
+use devwerft_core::sandbox;
 use devwerft_core::trial::{Look, WebSource, fetch, find_browser, picture_file, visit};
 use devwerft_core::vault::Vault;
 use devwerft_link::ProductStep;
@@ -495,6 +496,11 @@ fn work(
         &mut emit,
     );
     drive(&mut journey, &mut crew, cancel, &now, &mut |journey| {
+        // Mit der App scheitert nur dieser Lauf, nicht die Aufgabe. Nach dem Start
+        // geht es am letzten gespeicherten Stand weiter (ADR-0099).
+        if sandbox::ending() {
+            return;
+        }
         if let Err(err) = store.sync(journey) {
             diagnostics::fault("Mein Produkt nicht gespeichert", err);
         }

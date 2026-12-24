@@ -9,6 +9,7 @@
 
 use std::io;
 use std::process::{Child, Command};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 #[cfg(unix)]
 pub(crate) use unix::Tree;
@@ -30,7 +31,17 @@ pub(crate) fn spawn_own(command: &mut Command) -> io::Result<(Child, Tree)> {
 /// Beendet alle Agenten, Prüfungen und Hooks. Für das Ende der App: Danach
 /// könnte sie niemand mehr sehen oder anhalten.
 pub fn stop_all() {
+    ENDING.store(true, Ordering::SeqCst);
     Tree::kill_all();
+}
+
+static ENDING: AtomicBool = AtomicBool::new(false);
+
+/// Endet die App gerade? Dann scheitert Arbeit nur, weil [`stop_all`] sie
+/// beendet. Sie gilt weiter als laufend, und der nächste Start meldet sie als
+/// unterbrochen (ADR-0099).
+pub fn ending() -> bool {
+    ENDING.load(Ordering::SeqCst)
 }
 
 #[cfg(unix)]

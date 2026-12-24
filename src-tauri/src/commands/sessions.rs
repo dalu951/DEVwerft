@@ -18,6 +18,7 @@ use devwerft_core::inbox::Place;
 use devwerft_core::logins::Watch;
 use devwerft_core::models::ModelStore;
 use devwerft_core::project::Use;
+use devwerft_core::sandbox;
 use devwerft_core::trust;
 use tauri::ipc::Channel;
 use tauri::{Emitter, Manager, State};
@@ -161,6 +162,22 @@ impl Sessions {
     /// Die Sitzung mit dieser Verlaufs-ID, falls sie gerade läuft.
     pub(super) fn live(&self, history_id: &str) -> Option<SharedLive> {
         self.live.lock().ok()?.get(history_id).cloned()
+    }
+
+    /// Sichert beim Ende der App, was laufende Sitzungen bis hierhin getan haben.
+    pub fn keep(&self, app: &tauri::AppHandle) {
+        let live: Vec<SharedLive> = match self.live.lock() {
+            Ok(live) => live.values().cloned().collect(),
+            Err(_) => return,
+        };
+        for shared in live {
+            let live = shared.lock().unwrap_or_else(|e| e.into_inner());
+            match store_for(app, &live.record.project) {
+                Ok(store) if !live.over => save(&store, &live.record),
+                Ok(_) => {}
+                Err(err) => diagnostics::fault("Verlauf nicht gefunden", err),
+            }
+        }
     }
 
     /// Sagt einem laufenden Agenten etwas (ADR-0070).
@@ -590,6 +607,11 @@ fn pass_on(
     // kein Ereignis verloren geht, und wie `queue::edit`, damit keine Nachricht
     // zwischen Ende und nächstem Start verschwindet.
     let mut live = shared.lock().unwrap_or_else(|e| e.into_inner());
+    // Mit der App enden alle Agenten. Der Verlauf bleibt, wie er war, damit der
+    // nächste Start die Sitzung als unterbrochen erkennt (ADR-0099).
+    if sandbox::ending() {
+        return After::Nothing;
+    }
     let heard = match event {
         SessionEvent::Heard { id } => live.record.queue.iter().find(|q| q.id == *id).cloned(),
         _ => None,
@@ -623,7 +645,14 @@ fn pass_on(
             }
         }
         _ => {
-            if matches!(event, SessionEvent::Started { .. }) {
+            // Offene Fragen müssen auch ein plötzliches Ende der App überstehen.
+            if matches!(
+                event,
+                SessionEvent::Started { .. }
+                    | SessionEvent::Approval { .. }
+                    | SessionEvent::Question { .. }
+                    | SessionEvent::Answered { .. }
+            ) {
                 save(store, &live.record);
             }
             live.tell(event.clone());

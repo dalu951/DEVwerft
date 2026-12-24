@@ -44,6 +44,8 @@ Git merkt sich jeden Stand deines Projekts. Unter **Git** machst du das Wichtigs
 
 Gibt es Konflikte, zeigt DEVwerft beide Fassungen nebeneinander. Du wählst eine, nimmst beide oder klickst auf „Agent löst Konflikte“. Bis zum Abschluss ist nichts endgültig, „Abbrechen“ stellt den alten Stand wieder her.
 
+Arbeitet gerade ein Agent im Projekt, wartet alles, was ihm den Branch wegnehmen würde: Wechseln, Pull, Merge und Rebase. Solange „Mein Produkt“ oder „Feature bauen“ läuft, gilt das auch für Commit, Verwerfen und Stash. DEVwerft sagt dir dann, wer arbeitet. Ansehen kannst du immer alles.
+
 Der Verlauf zeigt alle Commits mit ihren Zweigen, auch in sehr großen Projekten. Oben wählst du „Alle Branches“ oder „Nur dieser Branch“. Ein Klick auf einen Commit zeigt, was er geändert hat.
 
 ## Fehler suchen

@@ -18,8 +18,10 @@ use devwerft_core::forge::{
 use tauri::AppHandle;
 
 use super::forge::{Keyring, accounts_file};
+use super::git::occupy;
 use super::packages::{cooldown, inspector};
 use devwerft_core::git::{BranchCleanup, DeletedBranch, GitError, Repo};
+use devwerft_core::project::Use;
 use devwerft_core::publish::bill_of_commit;
 use devwerft_core::storage::write_atomic;
 use serde::Serialize;
@@ -130,9 +132,16 @@ pub async fn care_deps_check(app: AppHandle, repo: String) -> Result<Vec<Project
 #[tauri::command]
 pub async fn care_deps_update(app: AppHandle, repo: String) -> Result<UpdateOutcome, String> {
     blocking(move || {
-        let repo = Repo::open(&PathBuf::from(repo))?;
-        let root = repo.info()?.root;
-        let existing: Vec<String> = repo.branches()?.into_iter().map(|b| b.name).collect();
+        let _held = occupy(&app, &repo, Use::Alone)?;
+        let text = |e: GitError| e.to_string();
+        let repo = Repo::open(&PathBuf::from(repo)).map_err(text)?;
+        let root = repo.info().map_err(text)?.root;
+        let existing: Vec<String> = repo
+            .branches()
+            .map_err(text)?
+            .into_iter()
+            .map(|b| b.name)
+            .collect();
         let base = format!("pflege/abhaengigkeiten-{}", today());
         let branch = (1..)
             .map(|n| {
@@ -148,6 +157,7 @@ pub async fn care_deps_update(app: AppHandle, repo: String) -> Result<UpdateOutc
         let projects = detect_projects(&root);
         let inspector = inspector(cooldown(&app), &http, &root);
         update_all(&repo, &projects, &branch, &SystemDirRunner, &inspector)
+            .map_err(|e| e.to_string())
     })
     .await
 }
@@ -371,10 +381,15 @@ pub async fn care_release_plan(repo: String) -> Result<ReleaseView, String> {
 }
 
 #[tauri::command]
-pub async fn care_release_create(repo: String, tag: String) -> Result<ReleaseOutcome, String> {
+pub async fn care_release_create(
+    app: AppHandle,
+    repo: String,
+    tag: String,
+) -> Result<ReleaseOutcome, String> {
     blocking(move || {
-        let repo = Repo::open(&PathBuf::from(repo))?;
-        create_release(&repo, &tag, &today())
+        let _held = occupy(&app, &repo, Use::Alone)?;
+        let repo = Repo::open(&PathBuf::from(repo)).map_err(|e| e.to_string())?;
+        create_release(&repo, &tag, &today()).map_err(|e| e.to_string())
     })
     .await
 }

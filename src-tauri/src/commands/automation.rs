@@ -25,6 +25,7 @@ use devwerft_core::harness::Autonomy;
 use devwerft_core::history::BudgetRule;
 use devwerft_core::inbox::sources;
 use devwerft_core::logins::Watch;
+use devwerft_core::sandbox;
 use devwerft_core::trust;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
@@ -316,6 +317,10 @@ impl Drop for Shift {
         self.app
             .state::<Arc<Agents>>()
             .finished(&agent_key(&self.run));
+        // Der nächste Start meldet den Lauf als unterbrochen (ADR-0099).
+        if sandbox::ending() {
+            return;
+        }
         let outcome = std::mem::take(&mut self.outcome);
         let done = store(&self.app).and_then(|s| {
             s.finish(&self.run.id, self.status, outcome, Moment::now())

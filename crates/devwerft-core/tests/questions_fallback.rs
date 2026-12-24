@@ -3,7 +3,6 @@
 #![cfg(unix)]
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
@@ -17,14 +16,26 @@ use devwerft_core::models::HarnessEnv;
 const HELLO: &str =
     r#"read line; echo '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'; read line"#;
 
+/// Ein eigener Prozess legt das Programm an: Schriebe dieser hier selbst, könnte ein
+/// gleichzeitig startender Test die offene Datei erben, und der Start scheitert mit
+/// „Text file busy“.
+fn install(program: &Path, text: &str) {
+    let source = program.with_extension("quelle");
+    fs::write(&source, text).unwrap();
+    let done = std::process::Command::new("install")
+        .args(["-m", "755"])
+        .args([source.as_path(), program])
+        .status();
+    assert!(done.unwrap().success());
+}
+
 /// Ein Agent, der mit `--acp` tut, was in `talk` steht, und sonst arbeitet.
 fn command(dir: &Path, talk: &str, work: &str) -> HarnessCommand {
     let script = dir.join("qwen");
     let text = format!(
         "#!/bin/sh\nif [ \"$1\" = --acp ]; then\n{talk}\nexit\nfi\necho \"$2\" >> auftrag.txt\n{work}\n"
     );
-    fs::write(&script, text).unwrap();
-    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    install(&script, &text);
     let program: &'static str = Box::leak(script.display().to_string().into_boxed_str());
     let mut command = build_command(&SessionRequest {
         harness: HarnessKind::Qwen,
@@ -163,8 +174,7 @@ fn erlaubt_der_nutzer_alles_startet_antigravity_mit_festen_regeln() {
     fs::create_dir_all(&settings).unwrap();
     let script = dir.path().join("agy");
     let text = "#!/bin/sh\necho \"$*\" >> start.txt\nread line\necho '{\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"response\":\"\"}}'\n";
-    fs::write(&script, text).unwrap();
-    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    install(&script, text);
     let program: &'static str = Box::leak(script.display().to_string().into_boxed_str());
     let mut env = HarnessEnv::default();
     env.put("HOME", &home.display().to_string());

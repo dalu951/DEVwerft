@@ -44,6 +44,8 @@ Git remembers every state of your project. Under **Git** you do the most importa
 
 If there are conflicts, DEVwerft shows both versions side by side. You choose one, take both, or click “Ask agent to resolve”. Nothing is final until you finish, and aborting restores the old state.
 
+While an agent is working in the project, everything that would pull the branch away from it has to wait: switching, pull, merge and rebase. While “My product” or “Build a feature” is running, this also applies to commit, discard and stash. DEVwerft then tells you who is working. You can always look at everything.
+
 The history shows all commits with their branches, even in very large projects. At the top you choose “All branches” or “This branch only”. Click a commit to see what it changed.
 
 ## Find a bug

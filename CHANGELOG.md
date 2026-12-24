@@ -52,6 +52,9 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Agenten kommen sich nicht mehr in die Quere:** Bisher konnten „Mein Produkt“, „Feature bauen“ und eine freie Sitzung gleichzeitig im selben Ordner arbeiten, und halbe Dateien landeten in fremden Commits. Jetzt sagt DEVwerft, wer gerade arbeitet. Wünsche und Vorgemerktes beginnen von selbst, sobald Platz ist. Parallele Agenten arbeiten wie gewohnt nebenher.
 - **„Mein Produkt“ nach einem unterbrochenen Feature:** Stand „Feature bauen“ noch an einer Nutzungsgrenze, baute „Mein Produkt“ auf dem halbfertigen Stand auf und kam nicht voran. Jetzt beginnt es auf deinem Hauptbranch, und das Feature lässt sich danach ohne Verlust fortsetzen.
 - **Parallel arbeiten, während dein Produkt entsteht:** Was parallele Agenten und Automationen in dieser Zeit schafften, ließ sich hinterher nicht übernehmen. Jetzt gehen sie vom geprüften Stand deines Produkts aus. Auch Arbeit, die schon feststeckt, kannst du wieder übernehmen.
+- **Nach einem Neustart geht nichts mehr unter:** Wird DEVwerft mitten in der Arbeit beendet, steht beim nächsten Start unter „Wartet auf dich“, was unterbrochen wurde, auch bei einer offenen Freigabe. Ein Klick bringt dich hin, und der Agent macht dort weiter.
+- **„Jetzt weiter“ in der Pause:** Wartet „Mein Produkt“ auf das Ende einer Nutzungsgrenze, kannst du es sofort weiterarbeiten lassen, am Rechner und am Handy. Bisher ging das nur über Anhalten.
+- **Kein Branchwechsel mitten im Bau:** Unter „Git“ konntest du einem arbeitenden Agenten den Branch wegnehmen. Jetzt wartet DEVwerft damit und sagt dir, wer gerade arbeitet.
 
 ## [0.1.2] – 23.12.2026
 

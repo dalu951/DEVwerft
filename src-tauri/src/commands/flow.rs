@@ -20,13 +20,14 @@ use devwerft_core::flow::{
 use devwerft_core::forge::{AccountStore, PoliteClient, UreqClient, client_for};
 use devwerft_core::harness::{Autonomy, Tokens};
 use devwerft_core::history::{
-    BudgetRule, FlowRecord, FlowStore, FlowSummary, Kind, Meter, Summary, is_valid_id,
+    BudgetRule, FlowRecord, FlowStore, FlowSummary, Kind, Meter, PRODUCT_RUN, Summary, is_valid_id,
 };
 use devwerft_core::inbox::Place;
 use devwerft_core::journey::PatientRunner;
 use devwerft_core::logins::Watch;
 use devwerft_core::models::HarnessEnv;
 use devwerft_core::project::Use;
+use devwerft_core::sandbox;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
@@ -97,6 +98,11 @@ enum Sink {
 
 impl Sink {
     fn send(&self, event: FlowEvent) {
+        // Im Verlauf bleibt der Ablauf am Laufen, bis der nächste Start ihn als
+        // unterbrochen erkennt (ADR-0099).
+        if sandbox::ending() {
+            return;
+        }
         match self {
             Sink::Direct(channel) => {
                 let _ = channel.send(event);
@@ -143,15 +149,12 @@ impl Journal for Keeper<'_> {
     }
 }
 
-/// Kennzeichnet Verläufe vom Weg zum Produkt.
-const PRODUCT: &str = "weg-";
-
 /// Der Eintrag des letzten Anlaufs dieser Produktaufgabe.
 fn earlier(store: &FlowStore, request: &FlowRequest) -> Option<FlowRecord> {
     let last = store
         .list(&request.workdir, &[])
         .into_iter()
-        .find(|s| s.id.starts_with(PRODUCT) && s.task == request.task)?;
+        .find(|s| s.id.starts_with(PRODUCT_RUN) && s.task == request.task)?;
     let mut record = store.load(&last.id).ok()?;
     record.reopen();
     Some(record)
@@ -184,7 +187,7 @@ impl Recorder {
         // In einem zweiten Eintrag stünde er doppelt.
         let earlier = resumed.then(|| earlier(&store, request)).flatten();
         let record = earlier.unwrap_or_else(|| {
-            let history_id = format!("{PRODUCT}{}-{id}", now());
+            let history_id = format!("{PRODUCT_RUN}{}-{id}", now());
             let mut record = FlowRecord::new(&history_id, request, title, now());
             record.model = super::models::model_name(app, request.harness);
             record

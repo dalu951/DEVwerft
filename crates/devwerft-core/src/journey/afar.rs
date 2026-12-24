@@ -48,7 +48,8 @@ impl Journey {
     pub fn can_continue(&self) -> Result<(), String> {
         match (&self.status, self.needs()) {
             (_, Some(Need::Confirm | Need::Stuck { .. })) => Err(STALE.into()),
-            (Status::Paused, _) | (_, Some(_)) => Ok(()),
+            // Auch vor dem Ende einer Pause: Das Kontingent kann schon wieder da sein.
+            (Status::Paused | Status::Waiting { .. }, _) | (_, Some(_)) => Ok(()),
             _ => Err(STALE.into()),
         }
     }

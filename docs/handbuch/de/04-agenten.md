@@ -166,7 +166,7 @@ Manche Abos erlauben nur Arbeit, bei der du dabei bist, zum Beispiel das von Kim
 
 ### DEVwerft wurde beendet
 
-Öffne die Arbeit wieder und wähle „Jetzt fortsetzen“. Einen Ablauf findest du unter „Letzte Abläufe“. Fertige Schritte bleiben fertig, nur der angefangene beginnt neu. Hast du inzwischen Dateien geändert, prüft DEVwerft sie vorher noch einmal. Die Forschung vor einem Ablauf beginnt von vorn.
+Beim nächsten Start steht unter **Wartet auf dich**, was unterbrochen wurde, auch wenn der Agent gerade auf deine Antwort wartete. Mit „Öffnen“ kommst du hin, dann wähle „Jetzt fortsetzen“. Die alte Freigabe gilt nicht mehr, der Agent fragt bei Bedarf neu. „Mein Produkt“ geht von selbst weiter. Einen Ablauf findest du unter „Letzte Abläufe“. Fertige Schritte bleiben fertig, nur der angefangene beginnt neu. Hast du inzwischen Dateien geändert, prüft DEVwerft sie vorher noch einmal. Die Forschung vor einem Ablauf beginnt von vorn.
 
 ## Alles, was auf dich wartet
 
@@ -174,6 +174,7 @@ Ganz oben in der Seitenleiste steht **Wartet auf dich**, mit einer Zahl, sobald 
 
 - **Fragen und Freigaben:** Hier steht Arbeit still, bis du etwas tust. Fragen aus einer Sitzung beantwortest du mit „Hier antworten“, zu allem anderen bringt dich „Öffnen“.
 - **Rote CI und geprüfte Pull Requests**, deren Ergebnis du noch nicht gesendet hast.
+- **Unterbrochenes**, zum Beispiel, weil DEVwerft beendet wurde oder eine Nutzungsgrenze erreicht ist.
 - **Fertiges**, auch ein lokales Modell, das geladen und geprüft ist. Es verschwindet, sobald du es geöffnet hast, oder mit „Erledigt“.
 
 Passt es gerade nicht, wähle „In einer Stunde“ oder „Morgen früh“. Was du verschoben hast, steht unten in der Liste.

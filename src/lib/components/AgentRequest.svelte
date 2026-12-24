@@ -73,7 +73,7 @@
     <span class="tick" aria-hidden="true">✓</span>
     <span>
       <strong>{request.kind === "approval" ? approvalTitle(request.tool).replace(/\?$/, "") : t("req.question")}</strong>
-      <span class="muted">{answered}</span>
+      <span class="muted">{said(answered)}</span>
     </span>
   </div>
 {:else}

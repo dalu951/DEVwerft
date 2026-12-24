@@ -44,7 +44,7 @@ pub(crate) use policy::{is_broad, is_secret_place, project_of};
 pub use settings::{ExtraFolder, ProjectSandbox, SandboxError, SandboxStore};
 #[cfg(windows)]
 pub(crate) use tree::kill_tree;
-pub use tree::stop_all;
 pub(crate) use tree::{Tree, spawn};
+pub use tree::{ending, stop_all};
 #[cfg(windows)]
 pub use windows::{play_role, remove, setup};

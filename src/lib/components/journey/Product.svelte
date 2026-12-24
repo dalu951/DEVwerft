@@ -187,6 +187,9 @@
         </button>
         <button class="ui-btn" onclick={() => ((changing = true), (hint = null))} disabled={working || busy}>{t("preview.start")}</button>
       {/if}
+      {#if !working && status.state === "waiting"}
+        <button class="ui-btn primary" onclick={() => act(() => journeyApi.resume(path))} disabled={busy || pausing}>{t("journey.resumeNow")}</button>
+      {/if}
       {#if working || status.state === "waiting"}
         <button class="ui-btn" onclick={pause} disabled={busy || pausing}>{t(pausing ? "journey.pausing" : "journey.pause")}</button>
       {:else if status.state === "paused"}

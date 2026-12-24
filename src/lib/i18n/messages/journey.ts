@@ -106,6 +106,7 @@ export default defineMessages({
     "journey.pause": "Anhalten",
     "journey.pausing": "Wird angehalten …",
     "journey.resume": "Weiter",
+    "journey.resumeNow": "Jetzt weiter",
 
     "journey.wish.title": "Was wünschst du dir noch?",
     "journey.wish.placeholder": "Zum Beispiel: Ich möchte die Rezepte ausdrucken können.",
@@ -277,6 +278,7 @@ export default defineMessages({
     "journey.pause": "Pause",
     "journey.pausing": "Pausing …",
     "journey.resume": "Continue",
+    "journey.resumeNow": "Continue now",
 
     "journey.wish.title": "What else would you like?",
     "journey.wish.placeholder": "For example: I want to be able to print the recipes.",

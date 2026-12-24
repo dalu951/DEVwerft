@@ -37,6 +37,7 @@ export default {
   "Vom Agenten zurückgezogen": "Withdrawn by the agent",
   "Nicht beantwortet": "Not answered",
   "Nicht mehr nötig": "No longer needed",
+  "Ohne Antwort, DEVwerft wurde vorher beendet": "No answer, DEVwerft was closed before",
   "Diese Anfrage ist schon beantwortet oder nicht mehr offen.": "This request has already been answered or is no longer open.",
   "Auf eine Frage bitte mit einer Auswahl antworten oder sie ablehnen.": "Please answer a question with a choice or decline it.",
   "Eine Freigabe kann nur erlaubt oder abgelehnt werden.": "An approval can only be allowed or declined.",
