@@ -41,7 +41,12 @@ const SHELL_TOOLS: [&str; 6] = [
     "shell_command",
 ];
 
-const QUESTION_TOOLS: [&str; 2] = ["AskUserQuestion", "question"];
+const QUESTION_TOOLS: [&str; 4] = [
+    "AskUserQuestion",
+    "question",
+    "request_user_input",
+    "ask_user_question",
+];
 
 #[derive(Clone, Debug)]
 pub enum Step {
@@ -90,12 +95,20 @@ enum Api {
 
 struct Tool {
     name: String,
+    /// Codex ordnet manche Werkzeuge einer Gruppe zu und will sie im Aufruf sehen.
+    group: Option<String>,
     schema: Value,
+}
+
+struct Call {
+    name: String,
+    group: Option<String>,
+    input: Value,
 }
 
 struct Reply {
     text: String,
-    call: Option<(String, Value)>,
+    call: Option<Call>,
     id: usize,
 }
 
@@ -295,6 +308,7 @@ fn tools(api: Api, request: &Value) -> Vec<Tool> {
     let tool = |entry: &Value, schema: &[&str]| {
         Some(Tool {
             name: entry["name"].as_str()?.to_string(),
+            group: None,
             schema: schema
                 .iter()
                 .find_map(|key| entry.get(*key))
@@ -309,8 +323,20 @@ fn tools(api: Api, request: &Value) -> Vec<Tool> {
             .filter_map(|t| tool(&t["function"], &["parameters"]))
             .collect(),
         Api::Responses => entries
-            .filter(|t| t["type"] == "function")
-            .filter_map(|t| tool(t, &["parameters"]))
+            .flat_map(|t| {
+                let group = (t["type"] == "namespace").then(|| t["name"].as_str());
+                let members = match group {
+                    Some(_) => list(&t["tools"]).collect(),
+                    None => vec![t],
+                };
+                let group = group.flatten().map(String::from);
+                members.into_iter().map(move |t| (group.clone(), t))
+            })
+            .filter(|(_, t)| t["type"] == "function")
+            .filter_map(|(group, t)| {
+                let found = tool(t, &["parameters"])?;
+                Some(Tool { group, ..found })
+            })
             .collect(),
         Api::Gemini => entries
             .flat_map(|t| list(&t["functionDeclarations"]))
@@ -319,7 +345,12 @@ fn tools(api: Api, request: &Value) -> Vec<Tool> {
     }
 }
 
-fn call(step: &Step, tools: &[Tool]) -> Option<(String, Value)> {
+fn call(step: &Step, tools: &[Tool]) -> Option<Call> {
+    let to = |tool: &Tool, input: Value| Call {
+        name: tool.name.clone(),
+        group: tool.group.clone(),
+        input,
+    };
     let find = |names: &[&str]| {
         names
             .iter()
@@ -348,11 +379,21 @@ fn call(step: &Step, tools: &[Tool]) -> Option<(String, Value)> {
                     question[name] = json!(false);
                 }
             }
-            return Some((tool.name.clone(), json!({ "questions": [question] })));
+            // Codex ordnet die Antwort über eine Kennung zu.
+            if known.get("id").is_some() {
+                question["id"] = json!("farbe");
+            }
+            return Some(to(tool, json!({ "questions": [question] })));
         }
-        Step::Raw(name, input) => return Some((name.to_string(), input.clone())),
+        Step::Raw(name, input) => {
+            return Some(Call {
+                name: name.to_string(),
+                group: None,
+                input: input.clone(),
+            });
+        }
     };
-    Some((tool.name.clone(), arguments(&tool.schema, path, &command)))
+    Some(to(tool, arguments(&tool.schema, path, &command)))
 }
 
 /// Füllt die Angaben nach dem Schema, das der Agent mitschickt. Nicht
@@ -397,7 +438,7 @@ fn sse(events: &[Value]) -> String {
 fn messages(reply: &Reply) -> (String, Value) {
     let usage = json!({ "input_tokens": INPUT_TOKENS, "output_tokens": OUTPUT_TOKENS });
     let (block, empty, delta, reason) = match &reply.call {
-        Some((name, input)) => {
+        Some(Call { name, input, .. }) => {
             let id = format!("toolu_{}", reply.id);
             (
                 json!({ "type": "tool_use", "id": id, "name": name, "input": input }),
@@ -431,7 +472,7 @@ fn messages(reply: &Reply) -> (String, Value) {
 
 fn chat(reply: &Reply) -> (String, Value) {
     let (message, reason) = match &reply.call {
-        Some((name, input)) => (
+        Some(Call { name, input, .. }) => (
             json!({ "role": "assistant", "content": null, "tool_calls": [{
                 "index": 0, "id": format!("call_{}", reply.id), "type": "function",
                 "function": { "name": name, "arguments": input.to_string() }
@@ -459,9 +500,15 @@ fn chat(reply: &Reply) -> (String, Value) {
 
 fn responses(reply: &Reply) -> (String, Value) {
     let item = match &reply.call {
-        Some((name, input)) => json!({ "type": "function_call", "id": format!("fc_{}", reply.id),
-            "call_id": format!("call_{}", reply.id), "name": name,
-            "arguments": input.to_string(), "status": "completed" }),
+        Some(Call { name, group, input }) => {
+            let mut item = json!({ "type": "function_call", "id": format!("fc_{}", reply.id),
+                "call_id": format!("call_{}", reply.id), "name": name,
+                "arguments": input.to_string(), "status": "completed" });
+            if let Some(group) = group {
+                item["namespace"] = json!(group);
+            }
+            item
+        }
         None => {
             json!({ "type": "message", "id": "msg_1", "role": "assistant", "status": "completed",
             "content": [{ "type": "output_text", "text": reply.text, "annotations": [] }] })
@@ -486,7 +533,9 @@ fn responses(reply: &Reply) -> (String, Value) {
 
 fn gemini(reply: &Reply) -> (String, Value) {
     let part = match &reply.call {
-        Some((name, input)) => json!({ "functionCall": { "name": name, "args": input } }),
+        Some(Call { name, input, .. }) => {
+            json!({ "functionCall": { "name": name, "args": input } })
+        }
         None => json!({ "text": reply.text }),
     };
     let whole = json!({

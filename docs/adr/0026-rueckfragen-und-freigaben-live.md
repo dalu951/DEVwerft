@@ -32,3 +32,4 @@
   Ansichtswechsel wieder da und beantwortbar. Push-Mitteilungen bei geschlossener App bräuchten
   einen Dienst und sind nicht geplant.
 - **Nachtrag (2026-12-24):** Auch Kimi Code und OpenCode fragen in der freien Sitzung nach, über ACP (ADR-0082).
+  Codex, Qwen Code und Gemini CLI ebenso, siehe ADR-0086.
