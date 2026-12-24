@@ -565,7 +565,7 @@
   .space { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; font-size: 13px; }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .conflict pre { max-height: 160px; max-width: 100%; overflow: auto; margin: 0; font-size: 11px; white-space: pre-wrap; }
-  .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #71717a; }
+  .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--text-muted); }
   textarea { width: 100%; resize: vertical; box-sizing: border-box; }
   .actions { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
   .small { font-size: 12px; }
@@ -579,7 +579,7 @@
   .meta { font-size: 12px; }
   .meta code { font-size: 11px; }
   .pulse { animation: pulse 1.6s ease-in-out infinite; }
-  @keyframes pulse { 50% { opacity: 0.5; } }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 4px var(--border); } }
   p { margin: 0; }
   .progress { font-size: 12px; }
   .last { font-size: 13px; line-height: 1.5; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
@@ -589,26 +589,26 @@
   .text { white-space: pre-wrap; line-height: 1.5; }
   .tool { display: flex; gap: 6px; font-size: 12px; border-left: 2px solid #e4e4e7; padding-left: 8px; }
   .tool.failed { border-color: #fca5a5; }
-  .tool code { color: #71717a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .verb { color: #52525b; font-weight: 500; white-space: nowrap; }
+  .tool code { color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .verb { color: var(--text-soft); font-weight: 500; white-space: nowrap; }
   .result { font-weight: 500; white-space: pre-wrap; }
-  .result.bad { color: #b91c1c; }
+  .result.bad { color: var(--err-fg); }
   .follow { display: flex; gap: 8px; }
   .follow input { flex: 1; }
   footer, .confirm { display: flex; align-items: center; gap: 8px; }
   .confirm { font-size: 13px; flex-wrap: wrap; }
   .spacer { flex: 1; }
-  .link { all: unset; cursor: pointer; font-size: 12px; color: #52525b; text-decoration: underline; }
+  .link { all: unset; cursor: pointer; font-size: 12px; color: var(--text-soft); text-decoration: underline; }
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme="light"])) .wt.working { border-color: #14532d; }
     :global(:root:not([data-theme="light"])) .conflict { background: #422006; color: #fef9c3; }
     :global(:root:not([data-theme="light"])) .task { background: #fafafa; color: #09090b; }
     :global(:root:not([data-theme="light"])) .tool { border-color: #27272a; }
-    :global(:root:not([data-theme="light"])) .verb, :global(:root:not([data-theme="light"])) .link { color: #a1a1aa; }
+    :global(:root:not([data-theme="light"])) .verb, :global(:root:not([data-theme="light"])) .link { color: var(--text-muted); }
   }
   :global(:root[data-theme="dark"]) .wt.working { border-color: #14532d; }
   :global(:root[data-theme="dark"]) .conflict { background: #422006; color: #fef9c3; }
   :global(:root[data-theme="dark"]) .task { background: #fafafa; color: #09090b; }
   :global(:root[data-theme="dark"]) .tool { border-color: #27272a; }
-  :global(:root[data-theme="dark"]) .verb, :global(:root[data-theme="dark"]) .link { color: #a1a1aa; }
+  :global(:root[data-theme="dark"]) .verb, :global(:root[data-theme="dark"]) .link { color: var(--text-muted); }
 </style>

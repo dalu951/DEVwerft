@@ -73,7 +73,7 @@
   .detail { margin-top: 12px; padding: 0; overflow: hidden; }
   .detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 14px 16px; border-bottom: 1px solid #f4f4f5; }
   .title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .sha { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #71717a; }
+  .sha { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--text-muted); }
   .small { font-size: 12px; margin: 4px 0 0; }
   .body { margin: 0; padding: 10px 16px; white-space: pre-wrap; border-bottom: 1px solid #f4f4f5; font-size: 13px; }
   .changed-files { list-style: none; margin: 0; padding: 6px 12px; border-bottom: 1px solid #f4f4f5; display: grid; gap: 2px; }
@@ -81,10 +81,10 @@
   .changed-files .file-btn { padding: 4px 6px; border-radius: 6px; }
   .changed-files .file-btn:hover { background: #f4f4f5; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; flex: 1; text-align: left; }
-  .kind { font-size: 11px; color: #71717a; }
+  .kind { font-size: 11px; color: var(--text-muted); }
   .stat { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; display: flex; gap: 6px; }
-  .plus { color: #166534; }
-  .minus { color: #991b1b; }
+  .plus { color: var(--ok-fg); }
+  .minus { color: var(--err-fg); }
   .truncated { padding: 8px 16px 0; }
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme="light"])) .detail-head, :global(:root:not([data-theme="light"])) .body, :global(:root:not([data-theme="light"])) .changed-files { border-color: #27272a; }

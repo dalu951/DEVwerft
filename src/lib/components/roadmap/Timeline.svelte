@@ -119,8 +119,8 @@
   .track { position: relative; background-image: repeating-linear-gradient(90deg, transparent 0, transparent calc(100% / var(--weeks) - 1px), #f4f4f5 calc(100% / var(--weeks) - 1px), #f4f4f5 calc(100% / var(--weeks))); }
   .weeks { display: grid; grid-template-columns: repeat(var(--weeks), 1fr); background: none; }
   .week { padding: 8px 6px; font-family: ui-monospace, monospace; font-size: 11px; display: flex; flex-direction: column; border-left: 1px solid #f4f4f5; }
-  .week small { color: #71717a; }
-  .week.now { background: #fee2e2; color: #b91c1c; }
+  .week small { color: var(--text-muted); }
+  .week.now { background: var(--err-bg); color: var(--err-fg); }
   .gate { position: absolute; top: 50%; width: 11px; height: 11px; background: #18181b; transform: translate(-50%, -50%) rotate(45deg); border-radius: 2px; }
   .gate.golive { background: #b91c1c; width: 15px; height: 15px; }
   .bar { all: unset; position: absolute; top: 7px; height: 30px; border-radius: 6px; cursor: pointer; overflow: hidden; color: #fff; font-size: 12px; font-weight: 600; box-sizing: border-box; }
@@ -136,11 +136,11 @@
   .bar.legal { background: #fff4e0; color: #9a5b00; border: 1px solid #e8b96a; }
   .bar.done { background: #e7f5ec; color: #166534; border: 1px solid #86c99b; }
   .pause { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, rgba(113, 113, 122, 0.12) 0 6px, transparent 6px 12px); }
-  .pause span { position: absolute; top: 50px; left: 50%; transform: translateX(-50%); font-size: 11px; color: #71717a; background: #fff; padding: 0 4px; }
+  .pause span { position: absolute; top: 50px; left: 50%; transform: translateX(-50%); font-size: 11px; color: var(--text-muted); background: var(--surface); padding: 0 4px; }
   .golive-line { position: absolute; top: 44px; bottom: 0; border-left: 2px dashed rgba(185, 28, 28, 0.6); }
   .today { position: absolute; top: 44px; bottom: 0; border-left: 2px solid #b91c1c; }
-  .today span { position: absolute; bottom: 2px; left: 4px; font-size: 11px; font-weight: 600; color: #b91c1c; }
-  .legend { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 10px; font-size: 12px; color: #52525b; }
+  .today span { position: absolute; bottom: 2px; left: 4px; font-size: 11px; font-weight: 600; color: var(--err-fg); }
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 10px; font-size: 12px; color: var(--text-soft); }
   .legend span { display: inline-flex; align-items: center; gap: 6px; }
   .sw { display: inline-block; width: 22px; height: 10px; border-radius: 3px; }
   .sw.test { background: #fff; border: 2px solid #1e4f7a; }

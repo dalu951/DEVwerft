@@ -27,7 +27,7 @@ jobs:
         run: |
           echo 'Acquire { Retries "3"; http::Timeout "20"; https::Timeout "20"; };' | sudo tee /etc/apt/apt.conf.d/99-devwerft
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libdbus-1-dev libasound2-dev bubblewrap
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libssl-dev librsvg2-dev libayatana-appindicator3-dev libdbus-1-dev libasound2-dev bubblewrap webkit2gtk-driver xvfb
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: clippy, rustfmt
@@ -46,6 +46,17 @@ jobs:
       - run: cargo test --workspace --features tauri/custom-protocol
       - name: App starten
         run: xvfb-run -a cargo test --workspace --features tauri/custom-protocol --test start -- --ignored
+      - name: Kernwege durchspielen
+        # Nutzt die App, die die Tests eben gebaut haben (ADR-0085).
+        run: npm run e2e
+      - name: Bilder vom Fehler aufheben
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: kernwege
+          path: target/e2e
+          if-no-files-found: ignore
+          retention-days: 7
 
   # Dieselben Prüfungen dort, wo die meisten Nutzer sind (ADR-0056).
   native:

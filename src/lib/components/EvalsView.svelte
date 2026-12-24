@@ -561,7 +561,7 @@
   .activity { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   .small { font-size: 12px; }
-  .warn { color: #854d0e; margin: 0; }
+  .warn { color: var(--warn-fg); margin: 0; }
   h3 { margin: 0; font-size: 15px; }
   .history-title { margin-top: 20px; margin-bottom: 8px; }
   .result { margin-top: 12px; display: grid; gap: 12px; }

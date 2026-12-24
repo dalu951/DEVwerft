@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Dialog from "#lib/components/Dialog.svelte";
   import { t } from "#lib/i18n/index.svelte";
   import { projectApi, workspace, type ProjectSummaryItem } from "#lib/projects.svelte";
 
@@ -36,21 +37,10 @@
       error = String(err);
     }
   }
-
-  function onKey(event: KeyboardEvent) {
-    if (open && event.key === "Escape") {
-      event.preventDefault();
-      onClose();
-    }
-  }
 </script>
 
-<svelte:window onkeydown={onKey} />
-
-{#if open}
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="backdrop" onclick={onClose}></div>
-  <div class="modal" role="dialog" aria-modal="true" aria-label={t("cockpit.title")}>
+<Dialog {open} label={t("cockpit.title")} {onClose} wide>
+  <div class="content">
     <header>
       <h2>{t("cockpit.title")}</h2>
       <button class="secondary" onclick={onClose}>{t("cockpit.close")}</button>
@@ -103,16 +93,10 @@
       </div>
     {/if}
   </div>
-{/if}
+</Dialog>
 
 <style>
-  .backdrop { position: fixed; inset: 0; background: rgba(9, 9, 11, 0.45); z-index: 120; }
-  .modal {
-    position: fixed; top: 8vh; left: 50%; transform: translateX(-50%); z-index: 121;
-    width: min(860px, calc(100vw - 32px)); max-height: 82vh; overflow-y: auto;
-    background: #fff; border: 1px solid #e4e4e7; border-radius: 14px; padding: 20px;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.22); display: grid; gap: 14px;
-  }
+  .content { display: grid; gap: 14px; }
   header { display: flex; justify-content: space-between; align-items: center; }
   h2 { margin: 0; font-size: 18px; }
   .filter { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 12px; border: 1px solid #e4e4e7; border-radius: 8px; background: #fff; color: inherit; }
@@ -128,11 +112,11 @@
   .fill { height: 100%; background: #16a34a; }
   .small { font-size: 12px; }
   @media (prefers-color-scheme: dark) {
-    :global(:root:not([data-theme="light"])) .modal, :global(:root:not([data-theme="light"])) .filter { background: #18181b; border-color: #27272a; color: #fafafa; }
+    :global(:root:not([data-theme="light"])) .filter { background: #18181b; border-color: #27272a; color: #fafafa; }
     :global(:root:not([data-theme="light"])) .item.active { border-color: #fafafa; }
     :global(:root:not([data-theme="light"])) .bar { background: #27272a; }
   }
-  :global(:root[data-theme="dark"]) .modal, :global(:root[data-theme="dark"]) .filter { background: #18181b; border-color: #27272a; color: #fafafa; }
+  :global(:root[data-theme="dark"]) .filter { background: #18181b; border-color: #27272a; color: #fafafa; }
   :global(:root[data-theme="dark"]) .item.active { border-color: #fafafa; }
   :global(:root[data-theme="dark"]) .bar { background: #27272a; }
 </style>
