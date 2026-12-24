@@ -421,15 +421,15 @@ fn nur_lesen_nutzt_den_standardmodus_ohne_rueckfragen() {
 fn kosten_beim_fortsetzen_zaehlen_nur_den_neuen_lauf() {
     use devwerft_core::harness::own_cost;
 
-    let claude = HarnessKind::Claude;
+    let claude = HarnessKind::Claude.sums_cost(false);
     assert_eq!(own_cost(claude, None, Some(0.5)), Some(0.5));
     assert_eq!(own_cost(claude, Some(0.5), Some(0.75)), Some(0.25));
     // Vor 2.1.277 zählte Claude Code jeden Lauf einzeln.
     assert_eq!(own_cost(claude, Some(0.5), Some(0.25)), Some(0.25));
-    assert_eq!(
-        own_cost(HarnessKind::OpenCode, Some(0.5), Some(0.75)),
-        Some(0.75)
-    );
+    let opencode = |ask| own_cost(HarnessKind::OpenCode.sums_cost(ask), Some(0.5), Some(0.75));
+    assert_eq!(opencode(false), Some(0.75));
+    // Mit Rückfragen zählt es die ganze Unterhaltung (ADR-0082).
+    assert_eq!(opencode(true), Some(0.25));
     assert_eq!(own_cost(claude, Some(0.5), None), None);
 
     let finished = SessionEvent::Finished {

@@ -59,7 +59,7 @@
   $effect(() => {
     ideasApi.settings().then((s) => (settings = s)).catch(() => {});
     invoke<HarnessInfo[]>("harnesses")
-      .then((list) => (harnesses = list.filter((h) => h.installed && h.autonomy.includes("read-only"))))
+      .then((list) => (harnesses = list.filter((h) => h.installed && h.unattended && h.autonomy.includes("read-only"))))
       .catch(() => {});
   });
 

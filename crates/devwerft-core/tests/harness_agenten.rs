@@ -9,7 +9,7 @@ use devwerft_core::harness::{
     StreamParser, Tokens, WORKFLOW_PROMPT, build_command, build_command_with,
 };
 use devwerft_core::models::{ApiKind, ModelError, ModelProfile, harness_env};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 fn request(kind: HarnessKind, autonomy: Autonomy) -> SessionRequest {
     SessionRequest {
@@ -144,14 +144,46 @@ fn codex_modell_backend_nutzt_eigenen_anbieter_und_schluessel_per_variable() {
 
 // ---------- Kimi Code ----------
 
+const KIMI_OFF: &str = "KIMI_CODE_TOOLS_DISABLED";
+
 #[test]
-fn kimi_kann_nur_selbststaendig() {
-    for autonomy in [Autonomy::ReadOnly, Autonomy::Careful] {
-        let err = build_command(&request(HarnessKind::Kimi, autonomy)).unwrap_err();
-        assert!(err.to_string().contains("Kimi Code"));
+fn kimi_bekommt_je_stufe_seine_grenzen() {
+    let start = |autonomy, ask| {
+        let mut req = request(HarnessKind::Kimi, autonomy);
+        req.ask = ask;
+        let cmd = build_command(&req).unwrap();
+        let off = cmd.env.get(KIMI_OFF).unwrap_or_default();
+        let off: Vec<String> = off.split(',').map(str::to_string).collect();
+        assert_eq!(cmd.args, ["acp"]);
+        (cmd.acp.unwrap(), off)
+    };
+    let has = |off: &[String], tool: &str| off.iter().any(|t| t == tool);
+
+    // Der Plan-Modus hielte Unteragenten nicht vom Schreiben ab.
+    for ask in [false, true] {
+        let (order, off) = start(Autonomy::ReadOnly, ask);
+        for tool in ["Write", "Edit", "Bash", "Agent", "AgentSwarm", "mcp__*"] {
+            assert!(has(&off, tool), "{tool}");
+        }
+        assert_eq!(has(&off, "AskUserQuestion"), !ask);
+        assert_eq!(order.mode, Some("default"));
+        assert!(!order.approve);
     }
+    let (order, off) = start(Autonomy::Careful, false);
+    assert!(has(&off, "Bash") && !has(&off, "Write"));
+    assert!(!order.ask && !order.approve);
+    let (order, off) = start(Autonomy::Careful, true);
+    assert_eq!(off, [""]);
+    assert!(order.ask && order.approve);
+    // „auto“ stellte keine Fragen.
+    assert_eq!(start(Autonomy::Autonomous, true).0.mode, Some("yolo"));
+}
+
+#[test]
+fn kimi_arbeitet_ohne_rueckfragen_selbststaendig_wie_bisher() {
     let cmd = build_command(&request(HarnessKind::Kimi, Autonomy::Autonomous)).unwrap();
     assert_eq!(cmd.program, "kimi");
+    assert!(cmd.acp.is_none() && cmd.env.get(KIMI_OFF).is_none());
     assert!(cmd.args[0].starts_with("--prompt="));
     assert!(cmd.args[0].contains(WORKFLOW_PROMPT));
     assert!(cmd.args[0].ends_with("Task:\nFüge eine Funktion add hinzu"));
@@ -169,10 +201,15 @@ fn kimi_fortsetzen_ohne_arbeitsweise_erneut() {
     req.resume = Some("session_c09a25cd-64ee-4ea6-b84b-f644f68cc016".into());
     req.task = "--weiter".into();
     let cmd = build_command(&req).unwrap();
-    assert_eq!(cmd.args[0], "--prompt=--weiter");
-    assert!(
-        cmd.args
-            .contains(&"--session=session_c09a25cd-64ee-4ea6-b84b-f644f68cc016".to_string())
+    // Nur so lässt sich vorher prüfen, ob die Unterhaltung alle Werkzeuge kennt.
+    assert_eq!(cmd.args, ["acp"]);
+    let order = cmd.acp.unwrap();
+    assert_eq!(order.resume, req.resume);
+    assert_eq!(order.mode, Some("yolo"));
+    assert!(!order.ask && !order.approve);
+    assert_eq!(
+        order.prompt,
+        [json!({ "type": "text", "text": "--weiter" })]
     );
 }
 
@@ -623,10 +660,10 @@ fn gemini_ausgabe_setzt_stuecke_zusammen() {
 
 #[test]
 fn freiheitsstufen_je_harness() {
-    assert_eq!(HarnessKind::Kimi.autonomy_levels(), [Autonomy::Autonomous]);
     for kind in [
         HarnessKind::Claude,
         HarnessKind::Codex,
+        HarnessKind::Kimi,
         HarnessKind::OpenCode,
         HarnessKind::Gemini,
         HarnessKind::Qwen,

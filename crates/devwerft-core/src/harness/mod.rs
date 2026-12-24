@@ -4,8 +4,10 @@
 //! einfache Ereignisse für die Oberfläche. Die ECC-Arbeitsweise läuft dabei im
 //! Hintergrund mit (ADR-0008).
 
+mod acp;
 mod answer;
 mod command;
+mod kimi;
 mod limit;
 mod opencode;
 mod process;
@@ -14,6 +16,7 @@ mod stream;
 mod unchecked;
 mod versions;
 
+pub use acp::AcpOrder;
 pub use answer::{Answer, AnswerError, control_response};
 pub use command::{
     Autonomy, CommandError, HarnessCommand, HarnessKind, SessionRequest, SetupChannel, SetupScope,
@@ -91,8 +94,8 @@ pub fn detect<R: CommandRunner + Sync>(runner: &R) -> Vec<HarnessInfo> {
             target: kind.ecc_target(),
             installed: version.is_some(),
             compat: version.as_deref().map(|v| versions::compat(*kind, v)),
+            autonomy: autonomy_levels(*kind, version.as_deref()),
             version: version.filter(|v| !v.is_empty()),
-            autonomy: kind.autonomy_levels(),
             model_apis: accepted_apis(*kind),
             setup_scope: kind.setup_scope(),
             live_questions: kind.live_questions(),
@@ -100,6 +103,20 @@ pub fn detect<R: CommandRunner + Sync>(runner: &R) -> Vec<HarnessInfo> {
             unattended: kind.works_unattended(),
         })
         .collect()
+}
+
+/// Die Freiheitsstufen, die `kind` in der installierten Version umsetzt. Kimi
+/// Code lässt sich erst ab 2.11 auf Lesen beschränken (ADR-0082).
+pub fn autonomy_levels(kind: HarnessKind, version: Option<&str>) -> &'static [Autonomy] {
+    let levels = kind.autonomy_levels();
+    match version {
+        Some(version)
+            if kind == HarnessKind::Kimi && !versions::at_least(version, kimi::LOCKS_SINCE) =>
+        {
+            &levels[1..]
+        }
+        _ => levels,
+    }
 }
 
 fn first_line(text: &str) -> String {
@@ -126,6 +143,21 @@ mod tests {
     }
 
     #[test]
+    fn aeltere_versionen_von_kimi_lesen_nicht_nur() {
+        let levels = |version| autonomy_levels(HarnessKind::Kimi, version);
+        assert_eq!(levels(Some("2.11.0")), HarnessKind::Kimi.autonomy_levels());
+        assert_eq!(levels(Some("3.0.0")), HarnessKind::Kimi.autonomy_levels());
+        for old in ["2.10.2", "2.11.0-canary.1", "unlesbar"] {
+            assert_eq!(
+                levels(Some(old)),
+                [Autonomy::Careful, Autonomy::Autonomous],
+                "{old}"
+            );
+        }
+        assert_eq!(autonomy_levels(HarnessKind::Codex, Some("0.1.0")).len(), 3);
+    }
+
+    #[test]
     fn erkennt_installierte_harnesses_mit_version() {
         let found = detect(&Runner);
         let claude = found
@@ -142,7 +174,6 @@ mod tests {
         assert_eq!(qwen.target, "qwen");
         assert_eq!(found.len(), HarnessKind::ALL.len());
         let kimi = found.iter().find(|h| h.kind == HarnessKind::Kimi).unwrap();
-        assert_eq!(kimi.autonomy, &[Autonomy::Autonomous]);
         assert_eq!(kimi.setup_scope, SetupScope::Project);
         let gemini = found
             .iter()

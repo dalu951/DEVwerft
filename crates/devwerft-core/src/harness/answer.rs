@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use super::stream::OpenRequest;
 
@@ -44,55 +44,67 @@ pub enum AnswerError {
     Closed,
 }
 
-/// Baut die Antwortzeile für stdin und eine kurze Zusammenfassung für
-/// Verlauf und Handy.
-pub fn control_response(
+/// Sagt dem Agenten nach einer Ablehnung, wie es weitergeht.
+pub(super) const DENIED: &str = "The user denied this action. Do not retry it; continue another \
+                                 way or explain what you need.";
+
+/// Eine geprüfte Antwort, unabhängig vom Protokoll des Agenten.
+pub(super) enum Decision {
+    Allow,
+    Deny {
+        /// Was der Agent dazu erfährt.
+        text: String,
+        /// Der Mensch hat selbst etwas dazu geschrieben.
+        noted: bool,
+    },
+    /// Frage → Antwort, für jede gestellte Frage.
+    Choose(Map<String, Value>),
+}
+
+/// Prüft, ob die Antwort zur Anfrage passt, und fasst sie für Verlauf und Handy
+/// zusammen.
+pub(super) fn decide(
     open: &OpenRequest,
     answer: &Answer,
-) -> Result<(String, String), AnswerError> {
-    let (response, summary) = match (open.is_question(), answer) {
-        (false, Answer::Allow) => (
-            json!({ "behavior": "allow", "updatedInput": open.input }),
-            "Erlaubt".to_string(),
-        ),
-        (_, Answer::Deny { message }) => {
+) -> Result<(Decision, String), AnswerError> {
+    match (open.is_question(), answer) {
+        (false, Answer::Allow) => Ok((Decision::Allow, "Erlaubt".into())),
+        (question, Answer::Deny { message }) => {
             let note = message
                 .as_deref()
                 .map(str::trim)
                 .filter(|m| !m.is_empty())
                 .map(|m| clip(m, MAX_TEXT));
-            let text = match (&note, open.is_question()) {
-                (Some(note), _) => format!("The user declined: {note}"),
-                (None, true) => "The user chose not to answer. Continue with your best judgment and say which assumption you made.".to_string(),
-                (None, false) => "The user denied this action. Do not retry it; continue another way or explain what you need.".to_string(),
+            let (text, summary) = match (&note, question) {
+                (Some(note), _) => (
+                    format!("The user declined: {note}"),
+                    format!("Abgelehnt: {note}"),
+                ),
+                (None, true) => (
+                    "The user chose not to answer. Continue with your best judgment and say which assumption you made.".into(),
+                    "Nicht beantwortet".into(),
+                ),
+                (None, false) => (DENIED.into(), "Abgelehnt".into()),
             };
-            let summary = match (&note, open.is_question()) {
-                (Some(note), _) => format!("Abgelehnt: {note}"),
-                (None, true) => "Nicht beantwortet".to_string(),
-                (None, false) => "Abgelehnt".to_string(),
-            };
-            (json!({ "behavior": "deny", "message": text }), summary)
+            let noted = note.is_some();
+            Ok((Decision::Deny { text, noted }, summary))
         }
         (true, Answer::Choose { answers }) => {
-            let asked: Vec<String> = open
-                .input
-                .get("questions")
-                .and_then(Value::as_array)
+            let asked = open.input.get("questions").and_then(Value::as_array);
+            let mut chosen = Map::new();
+            for question in asked
                 .into_iter()
                 .flatten()
                 .filter_map(|q| q.get("question").and_then(Value::as_str))
-                .map(str::to_string)
-                .collect();
-            let mut chosen = serde_json::Map::new();
-            for question in &asked {
+            {
                 let answer = answers
                     .get(question)
                     .map(|a| a.trim())
                     .filter(|a| !a.is_empty())
                     .ok_or(AnswerError::Incomplete)?;
-                chosen.insert(question.clone(), Value::String(clip(answer, MAX_TEXT)));
+                chosen.insert(question.into(), Value::String(clip(answer, MAX_TEXT)));
             }
-            if asked.is_empty() {
+            if chosen.is_empty() {
                 return Err(AnswerError::Incomplete);
             }
             let summary = chosen
@@ -100,15 +112,28 @@ pub fn control_response(
                 .filter_map(Value::as_str)
                 .collect::<Vec<_>>()
                 .join(" · ");
+            Ok((Decision::Choose(chosen), format!("Antwort: {summary}")))
+        }
+        (true, Answer::Allow) => Err(AnswerError::QuestionNeedsChoice),
+        (false, Answer::Choose { .. }) => Err(AnswerError::ApprovalNeedsDecision),
+    }
+}
+
+/// Baut die Antwortzeile für stdin und eine kurze Zusammenfassung für
+/// Verlauf und Handy.
+pub fn control_response(
+    open: &OpenRequest,
+    answer: &Answer,
+) -> Result<(String, String), AnswerError> {
+    let (decision, summary) = decide(open, answer)?;
+    let response = match decision {
+        Decision::Allow => json!({ "behavior": "allow", "updatedInput": open.input }),
+        Decision::Deny { text, .. } => json!({ "behavior": "deny", "message": text }),
+        Decision::Choose(chosen) => {
             let mut input = open.input.clone();
             input["answers"] = Value::Object(chosen);
-            (
-                json!({ "behavior": "allow", "updatedInput": input }),
-                format!("Antwort: {summary}"),
-            )
+            json!({ "behavior": "allow", "updatedInput": input })
         }
-        (true, Answer::Allow) => return Err(AnswerError::QuestionNeedsChoice),
-        (false, Answer::Choose { .. }) => return Err(AnswerError::ApprovalNeedsDecision),
     };
     let line = json!({
         "type": "control_response",

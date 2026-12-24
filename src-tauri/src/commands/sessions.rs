@@ -453,6 +453,7 @@ fn run(
         mut meter,
     } = turn;
     let harness = request.harness;
+    let sums_cost = harness.sums_cost(request.ask);
     let store = store_for(app, &request.workdir)?;
     let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
     let agents = app.state::<Arc<super::projects::Agents>>().inner().clone();
@@ -467,9 +468,10 @@ fn run(
         } = &event
             && let Ok(mut reported) = handle.state::<Sessions>().reported.lock()
         {
-            reported.insert(agent_id.clone(), *total);
+            let before = earlier_cost.filter(|_| !sums_cost).unwrap_or_default();
+            reported.insert(agent_id.clone(), before + total);
         }
-        let event = event.with_own_cost(harness, earlier_cost);
+        let event = event.with_own_cost(sums_cost, earlier_cost);
         let after = match &out {
             Out::Live(live) => pass_on(&store, &feed, live, &event),
             Out::Plain(channel) => {

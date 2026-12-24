@@ -434,6 +434,35 @@ fn endkontrolle_repariert_und_fragt_erst_nach_drei_versuchen() {
     assert_eq!(j.stage, Stage::Check);
 }
 
+/// Kimi Code darf nur arbeiten, wenn jemand dabei ist (ADR-0079, ADR-0082).
+#[test]
+fn mit_kimi_beginnt_nichts_von_selbst() {
+    let mut j = journey(true);
+    j.harness = HarnessKind::Kimi;
+    let limit = "You've hit your usage limit. Try again in 3 hours.";
+    let mut crew = Script {
+        build: VecDeque::from([Err(Trouble::Limit(limit.into()))]),
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    let Status::NeedsYou {
+        need: Need::Problem { message },
+    } = &j.status
+    else {
+        panic!("{:?}", j.status);
+    };
+    assert!(message.contains("3 hours") && message.contains("Kimi Code"));
+    assert!(!should_run(&j, NOW + CARE_EVERY));
+
+    // Der Mensch drückt auf „Nochmal“.
+    run(&mut j, &mut crew);
+    assert_eq!((j.stage, &j.status), (Stage::Live, &Status::Idle));
+    assert!(!should_run(&j, NOW + 2 * CARE_EVERY));
+    // Einen Wunsch hat er gerade selbst geäußert.
+    j.wishes.push("Suche".into());
+    assert!(should_run(&j, NOW + 1));
+}
+
 #[test]
 fn unloesbare_schwachstelle_haelt_nicht_auf_wird_aber_genannt() {
     let hole = || {

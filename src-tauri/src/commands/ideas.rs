@@ -88,11 +88,13 @@ fn update_book<T>(
 }
 
 /// Der Agent für die Suche: der eingestellte oder der erste installierte, der
-/// nur lesend arbeiten kann.
+/// nur lesend und ohne Aufsicht arbeiten kann. Die Suche beginnt auch von selbst.
 fn pick_harness(settings: &IdeaSettings) -> Result<HarnessKind, String> {
     let installed: Vec<_> = harness::detect(&SystemRunner)
         .into_iter()
-        .filter(|h| h.installed && h.kind.supports(Autonomy::ReadOnly))
+        .filter(|h| {
+            h.installed && h.autonomy.contains(&Autonomy::ReadOnly) && h.kind.works_unattended()
+        })
         .map(|h| h.kind)
         .collect();
     settings

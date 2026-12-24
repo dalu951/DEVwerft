@@ -17,12 +17,12 @@ use devwerft_core::harness::HarnessKind;
 /// Prüft den nachgebauten Agenten, nachdem `change` ihn verändert hat.
 fn watch(limit: u64, change: impl Fn(String) -> String) -> (Option<String>, Vec<String>) {
     let dir = tempfile::tempdir().unwrap();
-    let script = change(include_str!("fixtures/fake-kimi.sh").to_string());
-    let program = dir.path().join("kimi");
+    let script = change(include_str!("fixtures/fake-kimi.mjs").to_string());
+    let program = dir.path().join("kimi.mjs");
     // Ein eigener Prozess legt das Programm an: Schriebe dieser hier selbst, könnte ein
     // gleichzeitig startender Test die offene Datei erben, und der Start scheitert mit
     // „Text file busy“.
-    let source = dir.path().join("kimi.sh");
+    let source = dir.path().join("quelle");
     fs::write(&source, script).unwrap();
     let copied = Command::new("cp").arg(&source).arg(&program).status();
     assert!(copied.unwrap().success());
@@ -47,7 +47,7 @@ fn unveraenderter_agent_besteht() {
 
 #[test]
 fn veraendertes_ausgabeformat_faellt_auf() {
-    let (_, faults) = watch(30, |script| script.replace("\"role\"", "\"sender\""));
+    let (_, faults) = watch(30, |script| script.replace("role:", "sender:"));
     assert!(
         faults[0].starts_with("Selbstständig: Antwort „WAECHTER-FERTIG“ kam nicht an"),
         "{faults:?}"
@@ -67,15 +67,19 @@ fn umbenannte_felder_fallen_einzeln_auf() {
             "calls",
             "kein Arbeitsschritt mit Pfad oder Befehl gemeldet",
         ),
-        ("echo x > befehl.txt", ":", "Befehl wurde nicht ausgeführt"),
+        (
+            "writeFileSync(\"befehl.txt\", \"x\");",
+            "",
+            "Befehl wurde nicht ausgeführt",
+        ),
         (
             "ERINNERT",
             "VERGESSEN",
             "Nachfrage: Antwort „WAECHTER-ERINNERT“ kam nicht an",
         ),
         (
-            "exit 1",
-            "exit 0",
+            "exit(1)",
+            "exit(0)",
             "Abgelehnte Anmeldung: als Erfolg gemeldet",
         ),
     ] {
@@ -92,8 +96,8 @@ fn umbenannte_felder_fallen_einzeln_auf() {
 fn abgelehnte_startoptionen_fallen_mit_ihrem_grund_auf() {
     let (_, faults) = watch(30, |script| {
         script.replace(
-            "status=",
-            "echo \"error: unexpected argument '--output-format'\" >&2; exit 2\nstatus=",
+            "const status =",
+            "console.error(\"error: unexpected argument '--output-format'\"); process.exit(2);\nconst status =",
         )
     });
     assert!(
@@ -104,7 +108,12 @@ fn abgelehnte_startoptionen_fallen_mit_ihrem_grund_auf() {
 
 #[test]
 fn ein_agent_der_haengt_wird_beendet_und_gemeldet() {
-    let (_, faults) = watch(1, |script| script.replace("status=", "sleep 60\nstatus="));
+    let (_, faults) = watch(3, |script| {
+        script.replace(
+            "const status =",
+            "await new Promise((r) => setTimeout(r, 60_000));\nconst status =",
+        )
+    });
     assert_eq!(
         faults,
         [
@@ -112,4 +121,40 @@ fn ein_agent_der_haengt_wird_beendet_und_gemeldet() {
             "Abgelehnte Anmeldung: endet nicht"
         ]
     );
+}
+
+/// Was Rückfragen und „Nur lesen“ über ACP brauchen (ADR-0082).
+#[test]
+fn luecken_bei_sperre_und_rueckfragen_fallen_auf() {
+    for (from, to, expected) in [
+        (
+            "!off.includes(name)",
+            "true",
+            &[
+                "Nur lesen: Datei im Projekt wurde trotzdem geschrieben",
+                "Schreibsperre: Dateien wurden trotzdem geändert",
+                "Schreibsperre: bietet weitere Werkzeuge an: [\"Agent\", \"Bash\", \"Write\"]",
+            ][..],
+        ),
+        (
+            "elicitation/create",
+            "neu/frage",
+            &["Rückfragen: reicht Fragen nicht weiter"],
+        ),
+        (
+            "outcome.optionId !== \"ja\"",
+            "false",
+            &["Rückfragen: abgelehnter Befehl lief trotzdem"],
+        ),
+        (
+            "await model(params.prompt[0].text);",
+            "",
+            &["Rückfragen: eigene Antwort kam nicht beim Modell an"],
+        ),
+    ] {
+        let (_, faults) = watch(30, |script| script.replace(from, to));
+        for fault in expected {
+            assert!(faults.iter().any(|f| f == fault), "{fault}: {faults:?}");
+        }
+    }
 }

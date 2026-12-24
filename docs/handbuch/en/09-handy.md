@@ -30,7 +30,7 @@ Your computer has to be on and DEVwerft has to be running.
 2. On your phone, tap a session. You find earlier ones under “Projects” with “History”.
 3. Write your message at the bottom and tap “Send”.
 
-If the agent is still working, your message waits until it is done. Until then you can withdraw it. From the phone, the agent always works at the “Careful” level, even if the session is allowed more on your computer. Kimi Code doesn't have this level, so you can only continue its sessions on your computer.
+If the agent is still working, your message waits until it is done. Until then you can withdraw it. From the phone, the agent always works at the “Careful” level, even if the session is allowed more on your computer.
 
 What you write on your phone also shows up in the history on your computer, where you can simply carry on. The phone does not store any conversations.
 

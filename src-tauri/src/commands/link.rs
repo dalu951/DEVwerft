@@ -330,7 +330,7 @@ fn pick_harness(requested: Option<&str>) -> Result<HarnessKind, String> {
     }
     detect(&SystemRunner)
         .into_iter()
-        .find(|info| info.installed && info.kind.supports(Autonomy::Careful))
+        .find(|info| info.installed && info.autonomy.contains(&Autonomy::Careful))
         .map(|info| info.kind)
         .ok_or_else(|| "Kein unterstützter Agent ist auf dem Desktop installiert.".into())
 }

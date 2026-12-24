@@ -8,6 +8,8 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use super::acp::AcpOrder;
+use super::kimi;
 use super::opencode;
 use super::stream::StreamFormat;
 use crate::attachments::{Attached, Kind, read_image};
@@ -96,19 +98,30 @@ impl HarnessKind {
     }
 
     /// Welche Freiheitsstufen das Harness ohne Rückfragen sicher umsetzen
-    /// kann. Kimi Code kennt im Hintergrundmodus keine Einschränkungen.
+    /// kann. Ältere Versionen können weniger, siehe [`super::autonomy_levels`].
     pub fn autonomy_levels(self) -> &'static [Autonomy] {
-        match self {
-            HarnessKind::Kimi => &[Autonomy::Autonomous],
-            _ => &[Autonomy::ReadOnly, Autonomy::Careful, Autonomy::Autonomous],
-        }
+        &[Autonomy::ReadOnly, Autonomy::Careful, Autonomy::Autonomous]
     }
 
     /// Ob das Harness Rückfragen und Freigaben live an Devwerft weitergeben
-    /// kann (ADR-0026). Claude Code tut das über sein Steuerprotokoll auf
-    /// stdin/stdout, die anderen lehnen im Hintergrund alles Nicht-Erlaubte ab.
+    /// kann. Claude Code tut das über sein Steuerprotokoll auf stdin/stdout
+    /// (ADR-0026), Kimi Code und OpenCode über ACP (ADR-0082). Die anderen
+    /// lehnen im Hintergrund alles Nicht-Erlaubte ab.
     pub fn live_questions(self) -> bool {
-        matches!(self, HarnessKind::Claude)
+        matches!(
+            self,
+            HarnessKind::Claude | HarnessKind::Kimi | HarnessKind::OpenCode
+        )
+    }
+
+    /// Ob gemeldete Kosten die ganze Unterhaltung umfassen statt nur den
+    /// letzten Lauf. OpenCode zählt so, wenn es live nachfragt (ADR-0082).
+    pub fn sums_cost(self, ask: bool) -> bool {
+        match self {
+            HarnessKind::Claude => true,
+            HarnessKind::OpenCode => ask,
+            _ => false,
+        }
     }
 
     /// Ob das Harness mitten in der Arbeit eine Nachricht annimmt und sagt,
@@ -195,6 +208,9 @@ pub struct HarnessCommand {
     /// (Rückfragen live, ADR-0026). Dann bleibt stdin offen, bis der Lauf
     /// fertig ist; sonst ist stdin leer.
     pub stdin: Option<String>,
+    /// Auftrag über das Agent Client Protocol (ADR-0082), statt ihn als
+    /// Argument mitzugeben.
+    pub acp: Option<AcpOrder>,
     /// Nur lesen: Die Abschottung sperrt dann auch das Projekt (ADR-0043).
     pub read_only: bool,
     /// Ordner mit Anhängen, die dieser Lauf lesen darf.
@@ -273,13 +289,22 @@ pub fn build_command_with(
     };
     let steerable = req.steerable && req.harness.steerable();
     let stdin = (live || steerable || !images.is_empty()).then(|| message_with(images, task));
+    let mut acp = None;
     let args = match req.harness {
         HarnessKind::Claude | HarnessKind::Qwen => {
             claude_like_args(req, task, backend, live, stdin.is_some())
         }
         HarnessKind::Codex => codex_args(req, task, backend),
-        HarnessKind::Kimi => kimi_args(req, task, backend, &mut env),
-        HarnessKind::OpenCode => opencode::args(req, task, backend, &mut env),
+        HarnessKind::Kimi => {
+            let (args, order) = kimi::args(req, task, backend, &mut env);
+            acp = order;
+            args
+        }
+        HarnessKind::OpenCode => {
+            let (args, order) = opencode::args(req, task, backend, &mut env);
+            acp = order;
+            args
+        }
         HarnessKind::Gemini => gemini_args(req, task, backend, &mut env),
     };
 
@@ -290,6 +315,7 @@ pub fn build_command_with(
         workdir: req.workdir.clone(),
         env,
         stdin,
+        acp,
         read_only: req.autonomy == Autonomy::ReadOnly,
         reads: req
             .attachments
@@ -459,30 +485,6 @@ pub(super) fn without_codex_sandbox(args: &[String]) -> Vec<String> {
     args
 }
 
-/// Kimi Code: Im Hintergrundmodus gibt es keine Freigabe-Stufen. Die
-/// Arbeitsweise steht vor der Aufgabe, `--prompt=` hält beides in einem
-/// Argument.
-fn kimi_args(
-    req: &SessionRequest,
-    task: &str,
-    backend: &HarnessEnv,
-    env: &mut HarnessEnv,
-) -> Vec<String> {
-    env.put("KIMI_DISABLE_TELEMETRY", "1");
-    env.put("KIMI_CODE_NO_AUTO_UPDATE", "1");
-    let mut args = vec![
-        format!("--prompt={}", with_workflow(task, req.resume.is_some())),
-        "--output-format".into(),
-        "stream-json".into(),
-    ];
-    args.extend(backend.args.iter().cloned());
-    if let Some(id) = &req.resume {
-        args.push(format!("--session={id}"));
-    }
-    args.extend(folder("--add-dir", req));
-    args
-}
-
 /// Gemini CLI: `--prompt=` hält die Aufgabe in einem Argument, auch wenn sie
 /// mit `--` beginnt. `--skip-trust` vertraut dem gewählten Projektordner nur
 /// für diesen Lauf.
@@ -516,7 +518,7 @@ fn gemini_args(
 
 /// Gibt dem Agenten den Ordner mit den Anhängen frei. Sonst lehnt er schon das
 /// Lesen außerhalb des Projekts ab.
-fn folder(option: &str, req: &SessionRequest) -> Vec<String> {
+pub(super) fn folder(option: &str, req: &SessionRequest) -> Vec<String> {
     match req.attachments.dir() {
         Some(dir) => vec![option.into(), dir.display().to_string()],
         None => Vec::new(),

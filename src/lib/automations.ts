@@ -162,8 +162,9 @@ function triggerOf(form: Form): Trigger {
   return { kind: "schedule", days: [...form.days].sort(), hour: hour || 0, minute: minute || 0 };
 }
 
-/** Nur Agenten, die auch bloß lesen können: Das braucht der Probelauf. */
-export const usable = (all: HarnessInfo[]) => all.filter((h) => h.installed && h.autonomy.includes("read-only"));
+/** Nur Agenten, die ohne Aufsicht arbeiten und auch bloß lesen können: Das braucht der Probelauf. */
+export const usable = (all: HarnessInfo[]) =>
+  all.filter((h) => h.installed && h.unattended && h.autonomy.includes("read-only"));
 
 /** Bei Ereignissen schreiben andere mit, deshalb dort nie mit freier Hand. */
 export function levels(info: HarnessInfo | undefined, kind: Trigger["kind"]): Autonomy[] {

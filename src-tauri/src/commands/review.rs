@@ -282,9 +282,9 @@ impl Job<'_> {
         let store = ReviewStore::open(self.root)?;
         let settings = store.settings();
         let harness = settings.harness;
-        if !harness.supports(Autonomy::ReadOnly) {
+        if !harness.supports(Autonomy::ReadOnly) || !harness.works_unattended() {
             return Err(format!(
-                "{} kann nicht nur lesend prüfen. Wähle einen anderen Agenten.",
+                "{} kann hier nicht prüfen. Wähle einen anderen Agenten.",
                 harness.label()
             ));
         }
@@ -416,12 +416,13 @@ fn watch_once(app: &AppHandle) {
     }
 }
 
-/// Agenten, die für Reviews in Frage kommen (sie müssen nur lesend arbeiten können).
+/// Agenten, die für Reviews in Frage kommen: Sie müssen nur lesend und ohne
+/// Aufsicht arbeiten können, denn Reviews beginnen auch von selbst.
 #[tauri::command]
 pub fn review_harnesses() -> Vec<HarnessKind> {
     HarnessKind::ALL
         .iter()
         .copied()
-        .filter(|h| h.supports(Autonomy::ReadOnly))
+        .filter(|h| h.supports(Autonomy::ReadOnly) && h.works_unattended())
         .collect()
 }

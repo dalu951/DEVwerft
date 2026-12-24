@@ -113,6 +113,7 @@ mod tests {
             workdir: std::env::temp_dir(),
             env: env.clone(),
             stdin: None,
+            acp: None,
             read_only: false,
             reads: Vec::new(),
         }

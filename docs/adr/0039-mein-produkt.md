@@ -39,3 +39,4 @@
 - **Folgen:** Der Stand aller Wege liegt lokal in `journeys.json` im App-Datenordner. Der
   geführte Ablauf erkennt Prüfungen jetzt in jeder Runde neu, damit auch in anfangs leeren
   Projekten die gerade entstandenen Tests zählen.
+- **Nachtrag (2026-12-24):** Kimi Code kommt ab Version 2.11 infrage, aber nur begleitet (ADR-0082).
