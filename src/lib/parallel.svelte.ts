@@ -4,7 +4,7 @@ import { withBudget } from "#lib/budget.svelte";
 import { ensureTrusted } from "#lib/trust.svelte";
 import { hooksConsent, type Autonomy, type HarnessKind, type SessionRequest } from "#lib/harness";
 import { historyApi, newHistoryId, type Entry, type SessionRecord } from "#lib/history";
-import { sync, type SyncState } from "#lib/git";
+import { sync, type Leftover, type SyncState } from "#lib/git";
 import type { SessionUpdate } from "#lib/queue.svelte";
 import { resumeApi, type Limit } from "#lib/resume.svelte";
 
@@ -65,7 +65,16 @@ export type MergeOutcome =
   | { outcome: "merged"; commit: string; files: string[]; fast_forward: boolean }
   | { outcome: "up-to-date" }
   | { outcome: "conflicts"; files: string[] }
-  | { outcome: "secrets"; files: string[] };
+  | { outcome: "secrets"; files: string[] }
+  | { outcome: "markers"; found: Leftover[] }
+  | ({ outcome: "unsaved" } & Unsaved);
+
+/** Was im Projektordner noch keinen Commit hat und das Übernehmen aufhält. */
+export interface Unsaved {
+  files: string[];
+  /** Es stammt ganz vom Zurückgehen in einer Sitzung (ADR-0075). */
+  rewound: boolean;
+}
 
 export type RunEntry =
   | { type: "task"; text: string }
@@ -90,6 +99,9 @@ export interface Run {
   conflicts: string[];
   /** Geheimdateien, die der Agent committet hat. */
   secrets: string[];
+  /** Konfliktzeichen, die in der Arbeit stehen blieben (ADR-0102). */
+  markers: Leftover[];
+  unsaved: Unsaved | null;
   /** Der Einrichtungsbefehl läuft. */
   settingUp: boolean;
   /** Warum die Einrichtung nicht geklappt hat. */
@@ -118,6 +130,8 @@ export function emptyRun(harness: HarnessKind, autonomy: Autonomy): Run {
     interrupted: false,
     conflicts: [],
     secrets: [],
+    markers: [],
+    unsaved: null,
     settingUp: false,
     setupReport: null,
     waiting: null,
@@ -136,7 +150,9 @@ export const parallelApi = {
   list: (repo: string) => invoke<Worktree[]>("parallel_list", { repo }),
   create: (repo: string, task: string, agent: HarnessKind, base: string | null) =>
     invoke<Worktree & { skipped: SkippedFile[] }>("parallel_create", { repo, task, agent, base }),
-  merge: (repo: string, name: string) => invoke<MergeOutcome>("parallel_merge", { repo, name }),
+  merge: (repo: string, name: string, accepted: Leftover[]) =>
+    invoke<MergeOutcome>("parallel_merge", { repo, name, accepted }),
+  secure: (repo: string, unsaved: Unsaved) => invoke<string>("parallel_secure", { repo, ...unsaved }),
   remove: (repo: string, name: string, keepBranch: boolean) =>
     invoke<void>("parallel_remove", { repo, name, keepBranch }),
   purge: (repo: string, name: string) => invoke<void>("parallel_purge", { repo, name }),
@@ -447,7 +463,8 @@ export async function stopRun(path: string) {
 export async function conflictsIn(wt: Worktree): Promise<SyncState> {
   const state = await sync.state(wt.path);
   if (state.operation !== "none") return state;
-  await sync.merge(wt.path, wt.base ?? "main");
+  // Was im Projekt schon steht, prüft hier niemand mehr auf Konfliktzeichen.
+  await sync.merge(wt.path, wt.base ?? "main", null);
   return sync.state(wt.path);
 }
 
@@ -460,6 +477,24 @@ export function conflictTask(wt: Worktree, files: string[]): string {
     "Läuft der Merge hier schon, setze ihn fort, statt neu anzufangen.",
     "Löse sie so, dass die Änderungen beider Seiten erhalten bleiben, lass die Tests laufen und committe das Ergebnis.",
   ].join(" ");
+}
+
+/** Auftrag an den Agenten, wenn er Konfliktzeichen stehen ließ. */
+export function leftoverTask(found: Leftover[]): string {
+  return [
+    `In diesen Dateien stehen noch Konfliktzeichen von Git: ${found.map((l) => `${l.path}:${l.line}`).join(", ")}.`,
+    "Löse jede Stelle so auf, dass die Änderungen beider Seiten erhalten bleiben, und entferne die Zeilen mit <<<<<<<, |||||||, ======= und >>>>>>>.",
+    "Lass danach die Tests laufen und committe das Ergebnis.",
+  ].join(" ");
+}
+
+const MAX_NAMED = 6;
+
+/** Dateien für einen Satz. Bei vielen steht nur, wie viele es noch sind. */
+export function namedFiles(files: string[]): string {
+  const named = files.slice(0, MAX_NAMED).join(", ");
+  if (files.length <= MAX_NAMED) return named;
+  return t("parallel.filesMore", { files: named, count: files.length - MAX_NAMED });
 }
 
 export function forget(path: string) {

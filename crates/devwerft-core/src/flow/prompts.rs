@@ -2,9 +2,10 @@
 //! Arbeitsanweisung im Hintergrund (`WORKFLOW_PROMPT`), weil Agenten und
 //! ECC-Skills englisch arbeiten; die Antworten an den Menschen sollen deutsch sein.
 
-use super::checks::CheckResult;
+use super::checks::{CheckOutcome, CheckResult};
 use crate::ciwatch::log_excerpt;
 use crate::foreign::{Hidden, NOTICE, Source, clean, clean_line, fence};
+use crate::git::Leftover;
 use crate::proof::{Alarm, losses};
 
 const MAX_FEEDBACK: usize = 6000;
@@ -73,6 +74,33 @@ pub(crate) fn remove_secrets(findings: &str) -> String {
         "Devwerft found what looks like secrets in the changed files. Remove them from the code \
          (read them from configuration or the OS keychain instead) and do not commit.\n<findings>\n{findings}\n</findings>"
     )
+}
+
+/// Name der Suche nach übrig gebliebenen Konfliktzeichen.
+pub const CONFLICT_MARKERS: &str = "Konfliktzeichen";
+
+/// Übrig gebliebene Konfliktzeichen als gescheiterte Prüfung (ADR-0102). Der
+/// Agent erfährt auch, wie er ein gewolltes Beispiel kenntlich macht.
+pub(crate) fn unresolved(found: &[Leftover]) -> Option<CheckResult> {
+    if found.is_empty() {
+        return None;
+    }
+    let places: Vec<String> = found
+        .iter()
+        .map(|l| format!("{}:{}", l.path, l.line))
+        .collect();
+    Some(CheckResult {
+        name: CONFLICT_MARKERS.into(),
+        outcome: CheckOutcome::Failed,
+        output: format!(
+            "These files still contain Git conflict markers:\n{}\n\
+             Resolve each conflict so that the intent of both sides survives and remove the \
+             markers. If a marker is an intended example, indent it, put it in a fenced code \
+             block in Markdown, or set conflict-marker-size for that file in .gitattributes.",
+            places.join("\n")
+        ),
+        count: None,
+    })
 }
 
 /// Kurzer Bericht über fehlgeschlagene Prüfungen. Lange Ausgaben schrumpfen auf

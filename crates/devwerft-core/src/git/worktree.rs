@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use git2::{BranchType, Repository, RepositoryState, WorktreeAddOptions, build::CheckoutBuilder};
 
 use super::error::GitError;
+use super::leftover::Leftover;
 use super::native::command_error;
 use super::repo::Repo;
 use super::types::{ChangeKind, MergeOutcome, Worktree};
@@ -315,15 +316,17 @@ impl Repo {
     /// Führt den Branch der Arbeitskopie in den aktuellen Branch des
     /// Hauptordners zusammen. Bei Konflikten bleibt alles unverändert.
     pub fn merge_worktree(&self, name: &str) -> Result<MergeOutcome, GitError> {
-        self.merge_worktree_without(name, &Withheld::default())
+        self.merge_worktree_without(name, &Withheld::default(), &[])
     }
 
     /// Wie [`Repo::merge_worktree`]. Steht eine Geheimdatei in einem Commit der
-    /// Arbeitskopie, wird nichts übernommen.
+    /// Arbeitskopie oder blieben Konfliktzeichen stehen, wird nichts übernommen.
+    /// `accepted` hat der Mensch als Absicht bestätigt.
     pub fn merge_worktree_without(
         &self,
         name: &str,
         withheld: &Withheld,
+        accepted: &[Leftover],
     ) -> Result<MergeOutcome, GitError> {
         let wt = self.worktree(name)?;
         if wt.changes.iter().any(|c| !withheld.covers(&wt.path, c)) {
@@ -355,16 +358,6 @@ impl Repo {
         }
         let main_repo = Repo::from(self.main()?);
         main_repo.require_clean_operation()?;
-        let dirty = main_repo
-            .status()?
-            .iter()
-            .any(|c| c.staged.is_some() || c.unstaged != Some(ChangeKind::Untracked));
-        if dirty {
-            return Err(GitError::Conflict(
-                "Im Projektordner gibt es ungesicherte Änderungen. Committe oder verwirf sie zuerst."
-                    .into(),
-            ));
-        }
         let ours = main.head()?.peel_to_commit()?;
         let theirs_id = branch_tip(&main, &wt.branch)
             .ok_or_else(|| GitError::BranchNotFound(wt.branch.clone()))?;
@@ -372,6 +365,28 @@ impl Repo {
 
         if ours.id() == theirs.id() || main.graph_descendant_of(ours.id(), theirs.id())? {
             return Ok(MergeOutcome::UpToDate);
+        }
+        // Erst was der Agent klären muss, dann was im Projekt im Weg liegt.
+        let copy = (!wt.missing).then(|| Repo::open(&wt.path)).transpose()?;
+        let found = copy
+            .as_ref()
+            .unwrap_or(&main_repo)
+            .leftovers_between(ours.id(), theirs.id())?;
+        let found = Leftover::open(found, accepted);
+        if !found.is_empty() {
+            return Ok(MergeOutcome::Markers { found });
+        }
+        let unsaved: Vec<String> = main_repo
+            .status()?
+            .into_iter()
+            .filter(|c| c.staged.is_some() || c.unstaged != Some(ChangeKind::Untracked))
+            .map(|c| c.path)
+            .collect();
+        if !unsaved.is_empty() {
+            return Ok(MergeOutcome::Unsaved {
+                files: unsaved,
+                rewound: false,
+            });
         }
         let files = changed_between(&main, &ours, &theirs)?;
 

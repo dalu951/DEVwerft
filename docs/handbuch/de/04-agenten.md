@@ -133,6 +133,10 @@ Die Freigabe ersetzt kein Lesen: DEVwerft sagt dir, dass etwas neu ist, nicht, o
 
 Mehrere Agenten arbeiten gleichzeitig an verschiedenen Aufgaben. Jeder bekommt seine eigene Kopie des Projekts, dein Ordner bleibt unberührt. Fertiges übernimmst du mit einem Klick. Haben zwei dieselbe Stelle geändert, wählst du mit „Lösung wählen“ selbst aus oder lässt mit „Agent löst den Konflikt“ einen Agenten ran. Dein Projekt bleibt unverändert, bis du die Arbeit danach übernimmst.
 
+Manchmal hält ein Agent einen Konflikt für gelöst, obwohl noch Konfliktzeichen wie `<<<<<<<` in einer Datei stehen. DEVwerft übernimmt dann nichts und zeigt dir die Stellen. Mit „Agent räumt auf“ bessert der Agent nach. Gehören die Zeichen dorthin, etwa in ein Beispiel, wähle „Ist Absicht, weiter“.
+
+Liegt in deinem Projektordner noch Ungesichertes, zum Beispiel weil du in einer Sitzung zurückgegangen bist, fragt DEVwerft vor dem Übernehmen nach. „Sichern und übernehmen“ macht daraus einen eigenen Commit und holt dann die Arbeit des Agenten.
+
 Im Projektordner selbst braucht „Feature bauen“ den Platz für sich, ebenso „Mein Produkt“. Arbeitet dort schon ein Agent, sagt DEVwerft, welcher. Soll mehr zugleich geschehen, nimm „Parallel“.
 
 ### Damit jeder gleich loslegen kann

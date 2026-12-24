@@ -53,7 +53,8 @@ export interface CommitDetail {
 // Spiegel von CommitRules aus crates/devwerft-core/src/git/commit.rs
 export type CommitProblem =
   | { kind: "git-missing" }
-  | { kind: "lfs-missing" | "dirty-submodule" | "nested-repository"; path: string };
+  | { kind: "lfs-missing" | "dirty-submodule" | "nested-repository"; path: string }
+  | { kind: "conflict-markers"; path: string; line: number };
 
 export interface CommitRules {
   hooks: string[];
@@ -71,7 +72,7 @@ export function commitRuleNotes(rules: CommitRules): string[] {
   return notes;
 }
 
-/** Was den nächsten Commit verhindern würde und wie es weitergeht. */
+/** Was den nächsten Commit verhindern würde oder nicht hineingehört und wie es weitergeht. */
 export function commitProblemText(problem: CommitProblem): string {
   switch (problem.kind) {
     case "git-missing":
@@ -82,6 +83,8 @@ export function commitProblemText(problem: CommitProblem): string {
       return t("git.problemDirtySubmodule", { path: problem.path });
     case "nested-repository":
       return t("git.problemNestedRepository", { path: problem.path });
+    case "conflict-markers":
+      return t("git.problemConflictMarkers", { path: problem.path, line: problem.line });
   }
 }
 
@@ -159,10 +162,18 @@ export interface SyncState {
 
 export type PullMode = "merge" | "rebase";
 
+/** Eine Stelle mit übrig gebliebenen Konfliktzeichen (ADR-0102). */
+export interface Leftover {
+  path: string;
+  line: number;
+  text: string;
+}
+
 export type SyncOutcome =
   | { outcome: "done"; summary: string }
   | { outcome: "up-to-date" }
-  | { outcome: "conflicts"; files: string[] };
+  | { outcome: "conflicts"; files: string[] }
+  | { outcome: "markers"; found: Leftover[] };
 
 export type Segment =
   | { kind: "text"; text: string }
@@ -182,10 +193,13 @@ export const sync = {
   fetch: (repo: string, remote: string | null = null) => invoke<void>("git_fetch", { repo, remote }),
   pull: (repo: string, mode: PullMode) => invoke<SyncOutcome>("git_pull", { repo, mode }),
   push: (repo: string) => invoke<string>("git_push", { repo }),
-  merge: (repo: string, target: string) => invoke<SyncOutcome>("git_merge", { repo, target }),
+  /** `accepted` sind Konfliktzeichen, die so sein sollen. `null` prüft nicht danach. */
+  merge: (repo: string, target: string, accepted: Leftover[] | null) =>
+    invoke<SyncOutcome>("git_merge", { repo, target, accepted }),
   rebase: (repo: string, onto: string) => invoke<SyncOutcome>("git_rebase", { repo, onto }),
-  cherryPick: (repo: string, commit: string) => invoke<SyncOutcome>("git_cherry_pick", { repo, commit }),
-  continue: (repo: string) => invoke<SyncOutcome>("git_continue", { repo }),
+  cherryPick: (repo: string, commit: string, accepted: Leftover[]) =>
+    invoke<SyncOutcome>("git_cherry_pick", { repo, commit, accepted }),
+  continue: (repo: string, accepted: Leftover[]) => invoke<SyncOutcome>("git_continue", { repo, accepted }),
   abort: (repo: string) => invoke<void>("git_abort", { repo }),
   conflictFile: (repo: string, path: string) => invoke<ConflictFile>("git_conflict_file", { repo, path }),
   resolve: (repo: string, path: string, content: string | null) =>

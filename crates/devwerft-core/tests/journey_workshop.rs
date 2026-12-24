@@ -624,6 +624,19 @@ fn eigene_aenderungen_werden_gesichert_zugangsdaten_nicht() {
 }
 
 #[test]
+fn eigene_aenderungen_mit_konfliktzeichen_werden_nicht_gesichert() {
+    let mut site = Site::new();
+    let conflict = "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> main\n";
+    fs::write(site.root().join("notiz.txt"), conflict).unwrap();
+    let head = git(site.root(), &["rev-parse", "HEAD"]);
+    let Err(Trouble::Failed(why)) = site.with(|j, crew| crew.settle(j)) else {
+        panic!("Die Zeichen gehören nicht in den Hauptstand");
+    };
+    assert!(why.contains("notiz.txt"), "{why}");
+    assert_eq!(git(site.root(), &["rev-parse", "HEAD"]), head);
+}
+
+#[test]
 fn fremder_branch_mit_aenderungen_bleibt_unangetastet() {
     let mut site = Site::new();
     git(site.root(), &["switch", "-q", "-c", "meins"]);

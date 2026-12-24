@@ -28,7 +28,7 @@ pub struct CommitRules {
     pub signed: bool,
     /// Unter den Änderungen sind Dateien für Git LFS.
     pub lfs: bool,
-    /// Was den Commit verhindern würde.
+    /// Was den Commit verhindern würde oder nicht hineingehört.
     pub problems: Vec<CommitProblem>,
 }
 
@@ -36,9 +36,20 @@ pub struct CommitRules {
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum CommitProblem {
     GitMissing,
-    LfsMissing { path: String },
-    DirtySubmodule { path: String },
-    NestedRepository { path: String },
+    LfsMissing {
+        path: String,
+    },
+    DirtySubmodule {
+        path: String,
+    },
+    NestedRepository {
+        path: String,
+    },
+    /// Verhindert nichts, ist aber selten gewollt (ADR-0102).
+    ConflictMarkers {
+        path: String,
+        line: u32,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -154,6 +165,24 @@ impl Repo {
             index: None,
             stand_in,
         })
+    }
+
+    /// Sichert genau diese Dateien des Projektordners in einem Commit, damit
+    /// danach etwas anderes übernommen werden kann.
+    pub fn secure(&self, files: &[String], message: &str) -> Result<String, GitError> {
+        if let Some(head) = self.head_commit()? {
+            let mut open = self.leftovers_since(&head.id().to_string())?;
+            open.retain(|left| files.contains(&left.path));
+            if let Some(left) = open.first() {
+                return Err(GitError::Git(format!(
+                    "In {} stehen ab Zeile {} noch Konfliktzeichen. Kläre das zuerst unter „Git“.",
+                    left.path, left.line
+                )));
+            }
+        }
+        let paths: Vec<&str> = files.iter().map(String::as_str).collect();
+        self.stage(&paths)?;
+        self.commit(message)
     }
 
     /// Bessert den letzten Commit (HEAD) nach. Lehnt laufende Merges/Rebases ab.
@@ -277,6 +306,12 @@ impl Repo {
                     rules.problems.push(CommitProblem::LfsMissing { path });
                 }
             }
+        }
+        for left in self.leftovers_staged()? {
+            rules.problems.push(CommitProblem::ConflictMarkers {
+                path: left.path,
+                line: left.line,
+            });
         }
         if !self.has_git() && (rules.signed || rules.lfs || !rules.hooks.is_empty()) {
             rules.problems.push(CommitProblem::GitMissing);

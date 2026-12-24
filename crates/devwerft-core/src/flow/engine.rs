@@ -8,9 +8,10 @@ use serde::Serialize;
 use super::agent::{Agent, AgentReply, AgentStep};
 use super::checks::{Check, CheckKind, CheckOutcome, CheckResult, Checker, limit_hint};
 use super::progress::{Journal, Progress};
-use super::prompts::{self, IssueBrief, branch_name, issue_branch_name, title};
+use super::prompts::{self, IssueBrief, branch_name, issue_branch_name, title, unresolved};
 use super::{FlowError, FlowEvent, LinkedIssue, Phase, PhaseState};
 use crate::care::{SecretFinding, scan_secrets};
+use crate::git::Leftover;
 use crate::proof::{self, Alarm, ProofState, TestFile};
 
 /// Git-Seite des Ablaufs.
@@ -38,6 +39,10 @@ pub trait Workspace {
     /// Die Tests in allem, was sich seit `start` geändert hat: vorher und nachher.
     fn tests_since(&self, _start: &str) -> Option<(Vec<TestFile>, Vec<TestFile>)> {
         None
+    }
+    /// Konfliktzeichen, die seit `start` dazukamen (ADR-0102).
+    fn leftovers_since(&self, _start: &str) -> Vec<Leftover> {
+        Vec::new()
     }
     fn changed_files(&self) -> Result<Vec<String>, FlowError>;
     fn read_file(&self, path: &str) -> Option<String>;
@@ -892,6 +897,7 @@ impl Run<'_, '_> {
                     output: err.to_string(),
                     count: None,
                 }))
+                .chain(self.leftovers())
                 .collect();
             if failures.is_empty() && secrets.is_empty() {
                 let mut alarms = self.lost_tests();
@@ -940,6 +946,12 @@ impl Run<'_, '_> {
             self.ask(prompt, false)?;
         }
         unreachable!("die Schleife endet immer mit return")
+    }
+
+    /// Konfliktzeichen in der Arbeit dieses Ablaufs.
+    fn leftovers(&self) -> Option<CheckResult> {
+        let start = self.progress().start.as_deref()?;
+        unresolved(&self.flow.workspace.leftovers_since(start))
     }
 
     fn scan(&self, files: &[String]) -> Vec<SecretFinding> {

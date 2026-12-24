@@ -9,7 +9,7 @@
 //! entsteht immer ein Stand von jetzt. Was sich nicht vorher festhalten lässt,
 //! wird auch nicht überschrieben.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -20,10 +20,12 @@ use crate::backup::BackupError;
 use crate::backup::command::{git, run};
 use crate::backup::project_dir;
 use crate::backup::stand::{add, add_files};
-use crate::git::{Operation, Repo};
+use crate::git::{ChangeKind, Operation, Repo, blob_id};
 use crate::history::is_valid_id;
 use crate::storage::{with_path_lock, write_atomic};
 
+/// Was das letzte Zurückgehen hinterließ, im Bare-Repository des Projekts.
+const REWIND: &str = "zurueckgegangen.json";
 const REFS: &str = "refs/sitzung";
 /// Mehr Stände bleiben je Ordner nicht liegen, die ältesten gehen zuerst.
 const MAX_KEPT: usize = 300;
@@ -235,8 +237,39 @@ impl Checkpoints {
                 crate::diagnostics::fault("Bereitgestelltes nicht zurückgenommen", err);
             }
             space.limit()?;
+            if let Err(err) = space.note_rewind(&plan) {
+                crate::diagnostics::fault("Zurückgehen nicht vermerkt", err);
+            }
             Ok(safe)
         })
+    }
+
+    /// Stammt alles in `unsaved` vom letzten Zurückgehen, dann alle Dateien, die
+    /// davon noch ungesichert sind, auch neue. Sonst `None`.
+    pub fn rewound(&self, workdir: &Path, unsaved: &[String]) -> Option<Vec<String>> {
+        let repo = Repo::open(workdir).ok()?;
+        let root = repo.info().ok()?.root;
+        let note = fs::read(project_dir(&self.base, &root).join(REWIND)).ok()?;
+        let note: BTreeMap<String, Option<String>> = serde_json::from_slice(&note).ok()?;
+        let as_left = |path: &String| {
+            note.get(path).is_some_and(|then| {
+                let now = fs::read(root.join(path)).ok();
+                now.and_then(|bytes| blob_id(&bytes)) == *then
+            })
+        };
+        if unsaved.is_empty() || !unsaved.iter().all(as_left) {
+            return None;
+        }
+        let files = repo.status().ok()?.into_iter();
+        Some(
+            files
+                .filter(|c| {
+                    unsaved.contains(&c.path)
+                        || (c.unstaged == Some(ChangeKind::Untracked) && as_left(&c.path))
+                })
+                .map(|c| c.path)
+                .collect(),
+        )
     }
 
     /// Der Commit, der bei diesem Stand galt.
@@ -682,6 +715,21 @@ impl Space {
             ))),
             None => Ok(()),
         }
+    }
+
+    /// Merkt sich je Datei, was das Zurückgehen hinterließ. Ungesichertes davon
+    /// lässt sich später von eigener Arbeit unterscheiden.
+    fn note_rewind(&self, plan: &Plan) -> Result<(), CheckpointError> {
+        let read = |path: &String| fs::read(self.root.join(path)).ok();
+        let left: BTreeMap<&String, Option<String>> = plan
+            .write
+            .iter()
+            .map(|(path, _)| path)
+            .chain(&plan.remove)
+            .map(|path| (path, read(path).and_then(|bytes| blob_id(&bytes))))
+            .collect();
+        let text = serde_json::to_vec(&left).map_err(|e| CheckpointError::Git(e.to_string()))?;
+        Ok(write_atomic(&self.dir.join(REWIND), &text)?)
     }
 
     /// Nach einem Fehler zurück zu den Dateien von eben.

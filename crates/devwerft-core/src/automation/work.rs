@@ -15,7 +15,9 @@ use super::{Cause, CheckNote, Outcome};
 use crate::care::scan_secrets;
 use crate::copies::{Copies, Copy, CopyError, SetupRun, Supplier, Supply, lacks_packages};
 use crate::diagnostics;
-use crate::flow::{Agent, AgentStep, CheckOutcome, CheckResult, Checker, FlowError, Phase};
+use crate::flow::{
+    Agent, AgentStep, CheckOutcome, CheckResult, Checker, FlowError, Phase, unresolved,
+};
 use crate::git::{GitError, Repo};
 use crate::proof::{Alarm, compare, inventory, losses, none_ran};
 
@@ -180,6 +182,18 @@ impl<'a> Desk<'a> {
             Err(err) => {
                 diagnostics::fault("Tests nicht verglichen", err);
                 Vec::new()
+            }
+        }
+    }
+
+    /// Übrig gebliebene Konfliktzeichen (ADR-0102). Auch dafür läuft kein Code.
+    fn leftovers(&self) -> Option<CheckResult> {
+        let start = self.start.as_deref()?;
+        match Repo::open(&self.path).and_then(|repo| repo.leftovers_since(start)) {
+            Ok(found) => unresolved(&found),
+            Err(err) => {
+                diagnostics::fault("Konfliktzeichen nicht gesucht", err);
+                None
             }
         }
     }
@@ -458,6 +472,7 @@ fn verify(
         results.push(checker.run(check));
         stopped()?;
     }
+    results.extend(desk.leftovers());
     let mut alarms = desk.lost_tests();
     alarms.extend(none_ran(&results));
     if !alarms.is_empty() {

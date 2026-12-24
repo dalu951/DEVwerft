@@ -8,6 +8,8 @@ import {
   forget,
   hasWork,
   lastText,
+  leftoverTask,
+  namedFiles,
   parallel,
   parallelApi,
   parseLines,
@@ -170,12 +172,22 @@ describe("Ereignisse und Texte", () => {
     expect(parseLines(" .env \n\n.env\nweb/.env\n")).toEqual([".env", "web/.env"]);
   });
 
+  it("nennt dem Agenten jede Stelle mit Konfliktzeichen und kürzt lange Dateilisten", () => {
+    const task = leftoverTask([
+      { path: "a.ts", line: 3, text: "<<<<<<< HEAD" },
+      { path: "b.ts", line: 9, text: "<<<<<<< HEAD" },
+    ]);
+    expect(task).toContain("a.ts:3, b.ts:9");
+    expect(namedFiles(["a", "b"])).toBe("a, b");
+    expect(namedFiles(["a", "b", "c", "d", "e", "f", "g", "h"])).toBe("a, b, c, d, e, f und 2 weitere");
+  });
+
   it("beginnt den Merge für den Konflikt-Editor in der Arbeitskopie, falls dort keiner läuft", async () => {
     const open = { operation: "merge", conflicts: [{ path: "a.ts" }] };
     const states = [{ operation: "none", conflicts: [] }, open];
     invoke.mockImplementation(async (command: string) => (command === "git_sync_state" ? states.shift() : { outcome: "conflicts" }));
     expect(await conflictsIn(wt({ base: "thema" }))).toEqual(open);
-    expect(invoke.mock.calls[1]).toEqual(["git_merge", { repo: wt().path, target: "thema" }]);
+    expect(invoke.mock.calls[1]).toEqual(["git_merge", { repo: wt().path, target: "thema", accepted: null }]);
 
     invoke.mockClear();
     states.push(open);
@@ -185,7 +197,8 @@ describe("Ereignisse und Texte", () => {
 
   it("ruft jeden Befehl mit Projekt und Namen auf", async () => {
     await parallelApi.list("/p");
-    await parallelApi.merge("/p", "a");
+    await parallelApi.merge("/p", "a", []);
+    await parallelApi.secure("/p", { files: ["a.ts"], rewound: true });
     await parallelApi.remove("/p", "a", true);
     await parallelApi.purge("/p", "a");
     await parallelApi.options("/p");
@@ -193,7 +206,8 @@ describe("Ereignisse und Texte", () => {
     await parallelApi.space("/p");
     await parallelApi.slim("/p", "a");
     expect(invoke.mock.calls.every(([, args]) => args.repo === "/p")).toBe(true);
-    expect(invoke.mock.calls[2]).toEqual(["parallel_remove", { repo: "/p", name: "a", keepBranch: true }]);
+    expect(invoke.mock.calls[2]).toEqual(["parallel_secure", { repo: "/p", files: ["a.ts"], rewound: true }]);
+    expect(invoke.mock.calls[3]).toEqual(["parallel_remove", { repo: "/p", name: "a", keepBranch: true }]);
   });
 });
 

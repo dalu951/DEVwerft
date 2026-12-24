@@ -18,6 +18,7 @@ use devwerft_core::flow::{
     DeliveryReport, FlowError, PhaseState, Workspace,
 };
 use devwerft_core::forge::{Account, ForgeKind, client_for};
+use devwerft_core::git::Leftover;
 
 #[derive(Default)]
 struct State {
@@ -94,6 +95,22 @@ impl Workspace for FakeWorkspace {
     }
     fn read_file(&self, path: &str) -> Option<String> {
         self.0.borrow().files.get(path).cloned()
+    }
+    fn head(&self) -> Option<String> {
+        Some("start".into())
+    }
+    fn leftovers_since(&self, start: &str) -> Vec<Leftover> {
+        assert_eq!(start, "start");
+        let s = self.0.borrow();
+        s.files
+            .iter()
+            .filter(|(_, text)| text.contains("<<<<<<<"))
+            .map(|(path, _)| Leftover {
+                path: path.clone(),
+                line: 1,
+                text: "<<<<<<< HEAD".into(),
+            })
+            .collect()
     }
     fn commit_all(&mut self, message: &str) -> Result<String, FlowError> {
         let mut s = self.0.borrow_mut();
@@ -326,6 +343,23 @@ fn secrets_werden_nicht_committet() {
         "{}",
         s.prompts[1]
     );
+}
+
+#[test]
+fn konfliktzeichen_werden_nicht_committet() {
+    let state = Shared::default();
+    let (outcome, _) = run(
+        &state,
+        vec![
+            edits("<<<<<<< HEAD\na\n=======\nb\n>>>>>>> main\n", true),
+            edits("ab", true),
+        ],
+        FixTarget::SameBranch { branch: "f".into() },
+    );
+    assert!(outcome.success, "{outcome:?}");
+    let s = state.borrow();
+    assert!(s.prompts[1].contains("src/lib.rs:1"), "{}", s.prompts[1]);
+    assert_eq!(s.commits.len(), 1);
 }
 
 #[test]

@@ -18,6 +18,8 @@
     emptyRun,
     forget,
     hasWork,
+    leftoverTask,
+    namedFiles,
     lastText,
     parallel,
     parallelApi,
@@ -41,7 +43,8 @@
   import CommandNote from "#lib/components/CommandNote.svelte";
   import CopySettings from "#lib/components/CopySettings.svelte";
   import ConflictEditor from "#lib/components/git/ConflictEditor.svelte";
-  import { sync, type SyncState } from "#lib/git";
+  import Markers from "#lib/components/git/Markers.svelte";
+  import { sync, type Leftover, type SyncState } from "#lib/git";
   import ResumeCard from "#lib/components/ResumeCard.svelte";
   import { resumeApi } from "#lib/resume.svelte";
 
@@ -222,13 +225,25 @@
     await runIn(repo, wt, text, kind, run?.autonomy ?? autonomy, run?.sessionId != null);
   }
 
-  async function merge(wt: Worktree) {
+  async function merge(wt: Worktree, accepted: Leftover[] = []) {
     busy = wt.path;
     error = null;
     notice = null;
+    const known = parallel.runs[wt.path];
+    if (known) {
+      known.markers = [];
+      known.unsaved = null;
+    }
     try {
-      const outcome = await parallelApi.merge(repo, wt.name);
-      if (outcome.outcome === "conflicts") {
+      const outcome = await parallelApi.merge(repo, wt.name, accepted);
+      if (outcome.outcome === "markers") {
+        parallel.runs[wt.path] ??= emptyRun(wt.agent ?? harness ?? "claude", autonomy);
+        parallel.runs[wt.path].markers = outcome.found;
+      } else if (outcome.outcome === "unsaved") {
+        parallel.runs[wt.path] ??= emptyRun(wt.agent ?? harness ?? "claude", autonomy);
+        parallel.runs[wt.path].unsaved = { files: outcome.files, rewound: outcome.rewound };
+        confirmed[wt.path] = accepted;
+      } else if (outcome.outcome === "conflicts") {
         parallel.runs[wt.path] ??= emptyRun(wt.agent ?? harness ?? "claude", autonomy);
         parallel.runs[wt.path].conflicts = outcome.files;
         open = wt.path;
@@ -251,16 +266,37 @@
     }
   }
 
-  async function solveConflicts(wt: Worktree) {
+  /** Konfliktzeichen, die der Mensch bestätigt hat, bevor Ungesichertes aufhielt. */
+  const confirmed: Record<string, Leftover[]> = {};
+
+  /** Sichert, was im Projektordner liegt, und übernimmt dann die Arbeit. */
+  async function secureAndMerge(wt: Worktree) {
+    const unsaved = parallel.runs[wt.path]?.unsaved;
+    if (!unsaved) return;
+    busy = wt.path;
+    error = null;
+    try {
+      await parallelApi.secure(repo, unsaved);
+    } catch (err) {
+      error = String(err);
+      busy = null;
+      return;
+    }
+    await merge(wt, confirmed[wt.path]);
+  }
+
+  async function solve(wt: Worktree, task: string) {
     const run = parallel.runs[wt.path];
     const kind = run?.harness ?? wt.agent ?? harness;
     if (!kind || !run) return;
     const info = installed.find((h) => h.kind === kind);
-    const files = run.conflicts;
     run.conflicts = [];
+    run.markers = [];
     // Zum Zusammenführen muss der Agent Befehle ausführen dürfen.
-    await runIn(repo, wt, conflictTask(wt, files), kind, fitAutonomy(info, "autonomous"), false);
+    await runIn(repo, wt, task, kind, fitAutonomy(info, "autonomous"), false);
   }
+
+  const solveConflicts = (wt: Worktree) => solve(wt, conflictTask(wt, parallel.runs[wt.path]?.conflicts ?? []));
 
   let conflictPath = $state<string | null>(null);
   let conflictState = $state<SyncState | null>(null);
@@ -465,6 +501,23 @@
           <strong>{t("parallel.secrets")}</strong>
           <span>{t("parallel.secretsText", { files: run.secrets.join(", ") })}</span>
           <button class="ui-btn" disabled={busy === wt.path} onclick={() => takeOutSecrets(wt)}>{t("parallel.secretsOut")}</button>
+        </div>
+      {/if}
+
+      {#if run?.markers.length && idle(wt)}
+        <Markers
+          found={run.markers}
+          busy={busy === wt.path}
+          onAccept={() => merge(wt, run.markers)}
+          onAskAgent={() => solve(wt, leftoverTask(run.markers))}
+        />
+      {/if}
+
+      {#if run?.unsaved && idle(wt)}
+        <div class="conflict" role="alert">
+          <strong>{t(run.unsaved.rewound ? "parallel.rewound" : "parallel.unsaved")}</strong>
+          <span>{t(run.unsaved.rewound ? "parallel.rewoundText" : "parallel.unsavedText", { files: namedFiles(run.unsaved.files) })}</span>
+          <button class="ui-btn" disabled={busy === wt.path} onclick={() => secureAndMerge(wt)}>{t("parallel.secure")}</button>
         </div>
       {/if}
 

@@ -42,7 +42,7 @@ Git remembers every state of your project. Under **Git** you do the most importa
 - sync with the server: fetch, pull and push
 - combine branches by merge or rebase, and pick single commits
 
-If there are conflicts, DEVwerft shows both versions side by side. You choose one, take both, or click “Ask agent to resolve”. Nothing is final until you finish, and aborting restores the old state.
+If there are conflicts, DEVwerft shows both versions side by side. You choose one, take both, or click “Ask agent to resolve”. Nothing is final until you finish, and aborting restores the old state. If a file still contains conflict markers when you combine branches or finish a conflict, DEVwerft stops and shows you the place. For a normal commit it points them out.
 
 While an agent is working in the project, everything that would pull the branch away from it has to wait: switching, pull, merge and rebase. While “My product” or “Build a feature” is running, this also applies to commit, discard and stash. DEVwerft then tells you who is working. You can always look at everything.
 

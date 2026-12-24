@@ -117,4 +117,5 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0099 | [Nach einem Neustart steht da, was unterbrochen wurde](0099-unterbrochenes-nach-dem-neustart.md) |
 | 0100 | [Nur Git schreibt den Index](0100-nur-git-schreibt-den-index.md) |
 | 0101 | [Arbeitskopien und Handy richten sich nach dem wirklichen Stand](0101-arbeitskopien-und-handy-gleichen-sich-ab.md) |
+| 0102 | [Übrig gebliebene Konfliktzeichen halten das Übernehmen an](0102-konfliktzeichen-vor-dem-uebernehmen.md) |
 | 0103 | [Pausen und wartende Produkte stehen sofort am Handy](0103-pausen-und-wartendes-sofort-am-handy.md) |

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use devwerft_core::care::{GitAuth, account_for_remote};
 use devwerft_core::forge::AccountStore;
-use devwerft_core::git::{ConflictFile, PullMode, Remote, Repo, SyncOutcome, SyncState};
+use devwerft_core::git::{ConflictFile, Leftover, PullMode, Remote, Repo, SyncOutcome, SyncState};
 use devwerft_core::project::Use;
 use tauri::AppHandle;
 
@@ -92,15 +92,21 @@ pub async fn git_push(app: AppHandle, repo: String) -> Result<String, String> {
     .await
 }
 
+/// Ohne `accepted` wird nicht nach Konfliktzeichen gesucht.
 #[tauri::command]
 pub async fn git_merge(
     app: AppHandle,
     repo: String,
     target: String,
+    accepted: Option<Vec<Leftover>>,
 ) -> Result<SyncOutcome, String> {
     blocking(move || {
         let (_held, r) = change(&app, &repo, Use::Alone)?;
-        r.merge(&target).map_err(|e| e.to_string())
+        match accepted {
+            Some(accepted) => r.merge_accepting(&target, &accepted),
+            None => r.merge(&target),
+        }
+        .map_err(|e| e.to_string())
     })
     .await
 }
@@ -119,19 +125,26 @@ pub async fn git_cherry_pick(
     app: AppHandle,
     repo: String,
     commit: String,
+    accepted: Option<Vec<Leftover>>,
 ) -> Result<SyncOutcome, String> {
     blocking(move || {
         let (_held, r) = change(&app, &repo, Use::Alone)?;
-        r.cherry_pick(&commit).map_err(|e| e.to_string())
+        r.cherry_pick_accepting(&commit, &accepted.unwrap_or_default())
+            .map_err(|e| e.to_string())
     })
     .await
 }
 
 #[tauri::command]
-pub async fn git_continue(app: AppHandle, repo: String) -> Result<SyncOutcome, String> {
+pub async fn git_continue(
+    app: AppHandle,
+    repo: String,
+    accepted: Option<Vec<Leftover>>,
+) -> Result<SyncOutcome, String> {
     blocking(move || {
         let (_held, r) = change(&app, &repo, Use::Alone)?;
-        r.continue_operation().map_err(|e| e.to_string())
+        r.continue_accepting(&accepted.unwrap_or_default())
+            .map_err(|e| e.to_string())
     })
     .await
 }
