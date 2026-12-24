@@ -40,7 +40,8 @@ export function releaseConfig(env, base, platform) {
   }
 
   // Updater: privater Schlüssel signiert die Pakete, der öffentliche steckt in der App.
-  const hasPrivate = set(env.TAURI_SIGNING_PRIVATE_KEY);
+  // Das Skript erfährt nur, ob es den privaten gibt. Sein Inhalt geht allein an den Bauschritt.
+  const hasPrivate = env.SIGNING_KEY_PRESENT === "true";
   const hasPublic = set(env.TAURI_UPDATER_PUBKEY);
   if (hasPrivate && hasPublic) {
     let endpoint;
