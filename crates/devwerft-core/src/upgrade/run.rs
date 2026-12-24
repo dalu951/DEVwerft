@@ -2,18 +2,18 @@
 //! ändert. Ob es geklappt hat, entscheiden die Prüfungen und die Suche nach
 //! Resten, nie seine Worte.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::brief::{self, Look, Partner, Plan};
 use super::guide::{Leap, find as find_guide};
 use super::{CheckNote, Companion, Ending, Hit, Jump, Stage, State, Step, finds};
 use crate::care::{
-    DirRunner, Ecosystem, Inspector, RaiseError, Snapshot, Want, compatible, locked_version,
-    manifests_naming, raise, relock, scan_secrets, snapshot,
+    DirRunner, Inspector, RaiseError, Snapshot, Want, compatible, locked_version, manifests_naming,
+    raise, relock, scan_secrets, snapshot,
 };
 use crate::ciwatch::log_excerpt;
-use crate::copies::{Copies, CopyError};
+use crate::copies::{Copies, CopyError, program_in, python_commands};
 use crate::flow::{
     Agent, AgentStep, Check, CheckKind, CheckOutcome, CheckResult, Checker, FlowError, Memory,
     Phase, limit_hint, remove_secrets,
@@ -332,29 +332,19 @@ impl<R: DirRunner> Run<'_, '_, R> {
     /// Installiert, was in den Sperrdateien steht. Ein Fehler ist das Ergebnis.
     fn install(&mut self) -> Result<Option<CheckResult>, Stop> {
         let desk = self.desk;
-        let mut commands: Vec<(PathBuf, Vec<String>)> = self
-            .tools
-            .setup
-            .iter()
-            .map(|words| (desk.root.clone(), words.clone()))
-            .collect();
+        let mut commands = self.tools.setup.clone();
         if commands.is_empty() {
-            commands = own_python(&desk.root, &self.jump);
+            commands = python_commands(&desk.root, &self.jump.project);
         }
-        for (dir, words) in commands {
+        for words in commands {
             self.going()?;
             let Some((program, args)) = words.split_first() else {
                 continue;
             };
             let shown = words.join(" ");
-            // `./einrichten.sh` meint die Datei in der Arbeitskopie.
-            let program = if program.contains('/') {
-                dir.join(program).display().to_string()
-            } else {
-                program.clone()
-            };
+            let program = program_in(&desk.root, program);
             let args: Vec<&str> = args.iter().map(String::as_str).collect();
-            let output = match self.tools.runner.run_in(&dir, &program, &args) {
+            let output = match self.tools.runner.run_in(&desk.root, &program, &args) {
                 Ok(out) if out.success => continue,
                 Ok(out) => format!("{}\n{}", out.stdout.trim(), out.stderr.trim()),
                 Err(err) => err.to_string(),
@@ -833,40 +823,4 @@ fn mark_done(steps: &mut [Step], at: usize) {
 fn given(text: &Option<String>) -> Option<String> {
     let text = text.as_deref()?.trim();
     (!text.is_empty() && text != "null").then(|| text.to_string())
-}
-
-/// Python ohne Sperrdatei: eine eigene Umgebung in der Kopie, damit nichts auf
-/// dem Rechner landet.
-fn own_python(root: &Path, jump: &Jump) -> Vec<(PathBuf, Vec<String>)> {
-    if jump.project.ecosystem != Ecosystem::Python {
-        return Vec::new();
-    }
-    let dir = root.join(&jump.project.dir);
-    let mut lists: Vec<String> = std::fs::read_dir(&dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .filter(|f| f.starts_with("requirements") && f.ends_with(".txt"))
-        .collect();
-    if lists.is_empty() {
-        return Vec::new();
-    }
-    lists.sort();
-    let (python, inside) = if cfg!(windows) {
-        ("python", ".venv/Scripts/python.exe")
-    } else {
-        ("python3", ".venv/bin/python")
-    };
-    let words = |words: &[&str]| words.iter().map(|w| w.to_string()).collect::<Vec<_>>();
-    let mut install = words(&[inside, "-m", "pip", "install", "--quiet"]);
-    for list in lists {
-        install.extend(["-r".to_string(), list]);
-    }
-    let mut commands = Vec::new();
-    if !dir.join(".venv").exists() {
-        commands.push((dir.clone(), words(&[python, "-m", "venv", ".venv"])));
-    }
-    commands.push((dir, install));
-    commands
 }

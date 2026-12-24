@@ -35,6 +35,7 @@ pub use watch::{Alarm, AlarmKind, TestFile, compare, describe, describe_de, inve
 
 use crate::care::DirRunner;
 use crate::ciwatch::log_excerpt;
+use crate::copies::program_in;
 use crate::ecc::{CommandOutput, RunError};
 use crate::flow::{Check, CheckKind, CheckOutcome, Checker, SystemChecker, detect_checks};
 use crate::git::{Base, FileSince, GitError, Repo, Stage};
@@ -311,7 +312,8 @@ impl<R: DirRunner> Run<'_, R> {
 
     fn launch(&self, dir: &Path, words: &[String]) -> Result<CommandOutput, RunError> {
         let args: Vec<&str> = words[1..].iter().map(String::as_str).collect();
-        (self.bench.runner)(self.time(self.bench.limit)).run_in(dir, &words[0], &args)
+        let program = program_in(dir, &words[0]);
+        (self.bench.runner)(self.time(self.bench.limit)).run_in(dir, &program, &args)
     }
 
     fn steps(&mut self) -> Result<Outcome, Stop> {
@@ -326,10 +328,13 @@ impl<R: DirRunner> Run<'_, R> {
         let stage = Stage::new(bench.place)?;
         bench.repo.mirror(&stage)?;
         let dir = stage.tree().join(&prefix);
-        let checks: Vec<Check> = detect_checks(&dir)
-            .into_iter()
-            .filter(|c| c.kind == CheckKind::Test)
-            .collect();
+        let tests = || -> Vec<Check> {
+            detect_checks(&dir)
+                .into_iter()
+                .filter(|c| c.kind == CheckKind::Test)
+                .collect()
+        };
+        let mut checks = tests();
         let sources: Vec<Source> = changed
             .into_iter()
             .filter_map(|(path, text, lines)| {
@@ -348,6 +353,8 @@ impl<R: DirRunner> Run<'_, R> {
         if !bench.setup.is_empty() {
             self.begin(Activity::SettingUp)?;
             self.set_up(&dir)?;
+            // Erst jetzt gibt es das Python des Projekts, die Reihenfolge bleibt.
+            checks = tests();
         }
         let used: BTreeSet<usize> = sources.iter().map(|s| s.check).collect();
         self.begin(Activity::Baseline)?;

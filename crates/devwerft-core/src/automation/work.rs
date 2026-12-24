@@ -4,6 +4,7 @@
 //! eigene Arbeitskopie (ADR-0019), damit nichts den Menschen bei der Arbeit
 //! stört. Sie wird nie von selbst zusammengeführt oder übertragen.
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
@@ -12,9 +13,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use super::brief::follow_up;
 use super::{Cause, CheckNote, Outcome};
 use crate::care::scan_secrets;
-use crate::copies::{Copies, Copy, CopyError, SetupRun};
+use crate::copies::{Copies, Copy, CopyError, SetupRun, Supplier, Supply, lacks_packages};
 use crate::diagnostics;
-use crate::flow::{Agent, AgentStep, Check, CheckOutcome, CheckResult, Checker, FlowError, Phase};
+use crate::flow::{Agent, AgentStep, CheckOutcome, CheckResult, Checker, FlowError, Phase};
 use crate::git::{GitError, Repo};
 use crate::proof::{Alarm, compare, inventory, losses, none_ran};
 
@@ -24,6 +25,15 @@ const REPORT: usize = 20_000;
 pub const SECRET_SCAN: &str = "Secret-Scan";
 /// Name des Hinweises auf entfernte oder abgeschaltete Tests.
 pub const FEWER_TESTS: &str = "Weniger Tests als vorher";
+
+const NO_CODE: &str =
+    "Hier haben Fremde mitgeschrieben. Deshalb startet DEVwerft keinen Code aus der Arbeitskopie.";
+const NO_PACKAGES: &str = "In der Arbeitskopie fehlen die Pakete des Projekts. Stelle unter \
+                           „Sitzungen“ im Reiter „Parallel“ ein, was vor dem Start läuft.";
+/// Für den Agenten, wenn Prüfungen nicht laufen können.
+const WITHOUT: &str = "Note from DEVwerft: some packages of the project are not installed in this \
+                       copy, so some checks cannot run. Do not install them yourself and do not \
+                       work around it. Say in your report what you could not check.";
 
 /// Fragt den Agenten und liefert seinen Bericht.
 fn ask(
@@ -83,8 +93,8 @@ pub struct Desk<'a> {
     repo: &'a Repo,
     name: String,
     pub path: PathBuf,
-    /// Was schon vor dem Agenten offen war, z. B. aus der Einrichtung.
-    before: BTreeSet<String>,
+    /// Was nicht vom Agenten stammt, z. B. aus der Einrichtung.
+    before: RefCell<BTreeSet<String>>,
     needs_setup: bool,
     /// Commit, von dem die Kopie ausgeht.
     start: Option<String>,
@@ -140,7 +150,7 @@ impl<'a> Desk<'a> {
             repo,
             name: copy.worktree.name,
             path: copy.worktree.path,
-            before: BTreeSet::new(),
+            before: RefCell::default(),
             needs_setup: equipped && copy.needs_setup,
         })
     }
@@ -202,6 +212,33 @@ impl<'a> Desk<'a> {
         Err(FlowError::Workspace(text.trim_end().to_string()))
     }
 
+    /// Spielt Pakete so ein, wie es für das Projekt eingestellt ist.
+    pub fn supplier(&self) -> Result<Supplier, CopyError> {
+        let supplier = self.copies.supplier(self.repo)?;
+        Ok(supplier.already(self.needs_setup))
+    }
+
+    fn changes(&self) -> Result<BTreeSet<String>, GitError> {
+        let worktree = self.repo.worktree(&self.name)?;
+        Ok(worktree.changes.into_iter().collect())
+    }
+
+    /// Spielt fehlende Pakete ein. Was dabei an Dateien entsteht, zählt nicht
+    /// als Arbeit des Agenten.
+    fn supply(&self, checker: &dyn Checker) -> Result<Supply, FlowError> {
+        let changes = || {
+            self.changes()
+                .map_err(|e| FlowError::Workspace(e.to_string()))
+        };
+        let before = changes()?;
+        let supply = checker.supply();
+        let after = changes()?;
+        self.before
+            .borrow_mut()
+            .extend(after.difference(&before).cloned());
+        Ok(supply)
+    }
+
     /// Eigener Port der Kopie.
     pub fn port(&self) -> Option<u16> {
         self.copies.port(&self.path)
@@ -217,12 +254,8 @@ impl<'a> Desk<'a> {
 
     /// Alles, was jetzt schon anders ist, stammt nicht vom Agenten.
     pub fn settle(&mut self) -> Result<(), GitError> {
-        self.before = self
-            .repo
-            .worktree(&self.name)?
-            .changes
-            .into_iter()
-            .collect();
+        let now = self.changes()?;
+        self.before.replace(now);
         Ok(())
     }
 
@@ -230,10 +263,11 @@ impl<'a> Desk<'a> {
     /// selbst gesichert hat.
     fn changed(&self) -> Result<Vec<String>, GitError> {
         let worktree = self.repo.worktree(&self.name)?;
+        let before = self.before.borrow();
         let mut files: BTreeSet<String> = worktree
             .changes
             .into_iter()
-            .filter(|f| !self.before.contains(f))
+            .filter(|f| !before.contains(f))
             .collect();
         if worktree.ahead > 0 {
             let copy = Repo::open(&self.path)?;
@@ -303,6 +337,14 @@ pub fn revise(
         desk.changed()
             .map_err(|e| FlowError::Workspace(e.to_string()))
     };
+    let mut prompt = prompt;
+    if run_code {
+        // Vor dem Agenten, damit auch er die Tests laufen lassen kann.
+        let supply = desk.supply(checker)?;
+        if !supply.gaps.is_empty() {
+            prompt = format!("{prompt}\n\n{WITHOUT}");
+        }
+    }
     let mut report = ask(agent, prompt, false, cancel)?;
     let mut files = changed()?;
     if files.is_empty() {
@@ -377,6 +419,7 @@ fn verify(
             } else {
                 CheckOutcome::Failed
             },
+            why: None,
         }],
         failures: Vec::new(),
         secrets,
@@ -387,11 +430,26 @@ fn verify(
     let gate = gate?;
     let held = gate.as_ref().is_some_and(|g| g.failed());
     let mut results: Vec<_> = gate.into_iter().collect();
+    let supply = if run_code && !held {
+        desk.supply(checker)?
+    } else {
+        Supply::default()
+    };
+    stopped()?;
+    results.extend(supply.broken);
     for check in checker.checks().iter().filter(|_| !held) {
-        if !run_code || missing_packages(check) {
+        let why = if !run_code {
+            Some(NO_CODE)
+        } else if let Some(gap) = supply.gaps.iter().find(|gap| gap.covers(check)) {
+            Some(gap.why.as_str())
+        } else {
+            lacks_packages(check).then_some(NO_PACKAGES)
+        };
+        if let Some(why) = why {
             verdict.notes.push(CheckNote {
                 name: check.name.clone(),
                 outcome: CheckOutcome::Unavailable,
+                why: Some(why.into()),
             });
             continue;
         }
@@ -412,17 +470,13 @@ fn verify(
         verdict.notes.push(CheckNote {
             name: result.name.clone(),
             outcome: result.outcome,
+            why: (result.outcome == CheckOutcome::Unavailable)
+                .then(|| result.output.lines().last().unwrap_or_default().to_string())
+                .filter(|why| !why.is_empty()),
         });
         if result.failed() {
             verdict.failures.push(result);
         }
     }
     Ok(verdict)
-}
-
-/// Eine frische Arbeitskopie hat noch keine Pakete von npm. Ohne sie scheitert
-/// jede Prüfung, ohne dass am Code etwas falsch wäre.
-fn missing_packages(check: &Check) -> bool {
-    matches!(check.program.as_str(), "npm" | "pnpm" | "yarn" | "bun")
-        && !check.dir.join("node_modules").exists()
 }
