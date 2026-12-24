@@ -246,22 +246,32 @@ export class App {
   /**
    * Wartet, bis nichts mehr lädt und die Seite 300 ms gleich bleibt. Wird ein Knopf mitten in der
    * Messung bedienbar, hält axe ihn für einen aktiven Knopf mit den blassen Farben eines gesperrten.
-   * Verschwindet ein „Lädt …“, misst axe die Schrift gegen Weiß.
    */
   async quiet() {
     let before;
     for (let i = 0; i < 40; i++) {
       const [now, loading] = await this.page.run(`return [document.body.innerHTML, document.body.innerText.includes("Lädt …")]`);
-      if (now === before && !loading) return;
+      if (now === before && !loading) return now;
       before = now;
       await pause(300);
     }
+    return before;
   }
 
-  /** Schwere Verstöße auf der offenen Seite, hell und dunkel. */
+  /**
+   * Schwere Verstöße auf der offenen Seite, hell und dunkel. Kommt mitten in der Messung etwas
+   * nach oder verschwindet, gilt sie nicht: axe mischt sonst alten und neuen Stand.
+   */
   async barriers(where) {
+    for (let i = 0; ; i++) {
+      const before = await this.quiet();
+      const found = await this.measure(where);
+      if (i === 9 || (await this.page.run("return document.body.innerHTML")) === before) return found;
+    }
+  }
+
+  async measure(where) {
     const found = [];
-    await this.quiet();
     // Als Teil des Skripts und nicht über eval: Das verbietet die Seite zu Recht.
     if (!(await this.page.run("return !!window.axe"))) await this.page.run(axe);
     for (const theme of ["light", "dark"]) {
