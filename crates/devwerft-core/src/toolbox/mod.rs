@@ -20,7 +20,7 @@ use serde::Serialize;
 pub use error::ToolboxError;
 pub use login::{Login, LoginStatus, Signed, signed_in};
 pub use packages::{Bundle, Tool, agent_package, agent_page};
-pub use place::{Places, activate, places};
+pub use place::{Places, activate, activate_with, places};
 
 use crate::ecc::{CommandRunner, RunError};
 use crate::harness::{HarnessKind, resolve};

@@ -25,9 +25,15 @@ pub fn places() -> Option<&'static Places> {
 /// Nimmt die Ordner in den Suchpfad auf, auch solange es sie nicht gibt. Nur
 /// ganz am Anfang von `main` aufrufen, solange es keinen zweiten Thread gibt.
 pub fn activate(home: &Path) {
+    activate_with(home, &usual_folders(home));
+}
+
+/// Wie [`activate`], aber mit anderen Ordnern der Hersteller. Tests nehmen
+/// keine, sonst fänden sie die echten Programme des Rechners.
+pub fn activate_with(home: &Path, usual: &[PathBuf]) {
     let places = PLACES.get_or_init(|| Places::in_home(home));
     let old = std::env::var_os("PATH").unwrap_or_default();
-    if let Some(path) = places.search_path(&old, &usual_folders(home)) {
+    if let Some(path) = places.search_path(&old, usual) {
         // SAFETY: Laut Vertrag läuft noch kein zweiter Thread.
         unsafe { std::env::set_var("PATH", path) };
     }

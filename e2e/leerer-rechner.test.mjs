@@ -5,6 +5,14 @@ import { describe, test } from "node:test";
 import { App, KEY } from "./app.mjs";
 import { emptyMachine } from "./leer.mjs";
 
+/** Erreicht die App die echten Programme dieses Rechners, darf der Durchlauf nichts installieren. */
+async function sealed(app) {
+  const { parts, agents } = JSON.parse(await app.page.runAsync(`const done = arguments[0];
+    window.__TAURI_INTERNALS__.invoke("toolbox_overview").then((o) => done(JSON.stringify(o)));`));
+  assert.deepEqual(parts.map((p) => p.condition), ["missing", "missing"]);
+  assert.deepEqual(agents.filter((a) => a.installed), []);
+}
+
 function way(name, options, walk) {
   test(name, { timeout: 480_000 }, async () => {
     const place = await emptyMachine(options);
@@ -16,6 +24,7 @@ function way(name, options, walk) {
         barriers.push(...(await app.barriers(where)));
         assert.doesNotMatch(await app.text(), /os error/, where);
       };
+      await sealed(app);
       await walk(app, place, measure);
       assert.deepEqual(barriers, [], `Schwere Hürden:\n${barriers.join("\n")}`);
       assert.deepEqual([...app.unseen], [], "Hier sieht man nicht, wo die Tastatur steht");

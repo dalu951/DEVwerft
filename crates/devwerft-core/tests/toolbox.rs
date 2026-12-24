@@ -14,11 +14,11 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use devwerft_core::ecc::{CommandRunner, SystemRunner};
+use devwerft_core::ecc::{CommandRunner, Readiness, Setup, SystemRunner};
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::toolbox::{
-    Bundle, Condition, Event, Login, Phase, Places, Signed, Tool, Toolbox, ToolboxError, activate,
-    signed_in,
+    Bundle, Condition, Event, Login, Phase, Places, Signed, Tool, Toolbox, ToolboxError,
+    activate_with, signed_in,
 };
 use sha2::{Digest, Sha256};
 
@@ -26,7 +26,9 @@ const CASE: &str = "TOOLBOX_FALL";
 const SELF: &str = "TOOLBOX_ATTRAPPE";
 const NPM_FAILS: &str = "TOOLBOX_NPM";
 
-const CASES: [(&str, fn(&Path)); 8] = [
+type Case = (&'static str, fn(&Path));
+
+const CASES: [Case; 9] = [
     ("alles fehlt", everything),
     ("Eigenes bleibt", keeps),
     ("altes Node.js", outdated),
@@ -35,6 +37,7 @@ const CASES: [(&str, fn(&Path)); 8] = [
     ("npm ohne Internet", npm_offline),
     ("ohne Schreibrecht", no_access),
     ("Anmeldung", login),
+    ("npm gehört dem System", foreign_npm),
 ];
 
 fn main() {
@@ -44,13 +47,14 @@ fn main() {
     }
     let me = std::env::current_exe().unwrap();
     let name = me.file_stem().unwrap().to_string_lossy().into_owned();
-    if ["git", "node", "npm", "claude"].contains(&name.as_str()) {
+    if ["git", "node", "npm", "claude", "ecc"].contains(&name.as_str()) {
         return play(&name, &args);
     }
     if let Ok(case) = std::env::var(CASE) {
         let home = PathBuf::from(std::env::var_os("HOME").unwrap());
-        // Wie in der App ganz am Anfang.
-        activate(&home);
+        // Wie in der App ganz am Anfang, aber ohne die Ordner der Hersteller.
+        activate_with(&home, &[]);
+        sealed();
         if case == "echt" {
             return real(&home);
         }
@@ -75,6 +79,15 @@ fn main() {
     assert_eq!(failed, 0, "{failed} Fälle gescheitert");
 }
 
+/// Bricht ab, bevor ein Fall echte Programme dieses Rechners benutzt: Er würde
+/// sonst mit dem echten npm einen echten Agenten installieren und starten.
+fn sealed() {
+    for program in ["git", "node", "npm", "claude", "ecc"] {
+        let found = SystemRunner.run(program, &["--version"]);
+        assert!(found.is_err(), "{program} dieses Rechners ist erreichbar");
+    }
+}
+
 fn start(me: &Path, case: &str) -> (std::process::Child, tempfile::TempDir) {
     let dir = tempfile::Builder::new()
         .prefix("mit leer ")
@@ -84,13 +97,12 @@ fn start(me: &Path, case: &str) -> (std::process::Child, tempfile::TempDir) {
     fs::create_dir(&path).unwrap();
     // Mehr als das braucht unser Startskript für Git nicht.
     #[cfg(unix)]
-    for tool in ["dirname"] {
-        let real = ["/usr/bin", "/bin"]
-            .map(|d| Path::new(d).join(tool))
+    {
+        let dirname = ["/usr/bin/dirname", "/bin/dirname"]
             .into_iter()
-            .find(|f| f.exists())
+            .find(|file| Path::new(file).exists())
             .unwrap();
-        std::os::unix::fs::symlink(real, path.join(tool)).unwrap();
+        std::os::unix::fs::symlink(dirname, path.join("dirname")).unwrap();
     }
     let mut command = Command::new(me);
     command
@@ -99,7 +111,6 @@ fn start(me: &Path, case: &str) -> (std::process::Child, tempfile::TempDir) {
         .env("HOME", dir.path())
         .env("USERPROFILE", dir.path())
         .env("APPDATA", dir.path().join("roaming"))
-        .env("ProgramFiles", dir.path().join("programme"))
         .env("PATH", path);
     (command.spawn().unwrap(), dir)
 }
@@ -131,6 +142,11 @@ fn play(name: &str, args: &[String]) {
             let home = std::env::var_os("HOME").unwrap();
             fs::write(Path::new(&home).join("angemeldet"), "").unwrap();
         }
+        "ecc" => println!(
+            "{}",
+            r#"{"packageVersion":"2.2.0","results":[{"adapter":{"id":"claude-home","target":"claude"},"status":"ok","issues":[]}]}"#
+        ),
+        "claude" if has("list") => println!("[]"),
         "claude" => println!("2.1.0 (Claude Code)"),
         other => panic!("unbekannte Attrappe {other}"),
     }
@@ -141,8 +157,13 @@ fn npm_install(args: &[String]) {
         eprintln!("npm error code {error}\nnpm error {error}: ging nicht");
         std::process::exit(1);
     }
+    let ecc = args.iter().any(|a| a == "ecc-universal");
+    if ecc && !args.iter().any(|a| a == "--prefix") {
+        eprintln!("npm error code EACCES\nnpm error syscall mkdir");
+        std::process::exit(243);
+    }
     assert!(
-        args.contains(&"--allow-scripts=@anthropic-ai/claude-code".into()),
+        ecc || args.contains(&"--allow-scripts=@anthropic-ai/claude-code".into()),
         "{args:?}"
     );
     let at = args.iter().position(|a| a == "--prefix").unwrap();
@@ -152,8 +173,8 @@ fn npm_install(args: &[String]) {
     } else {
         prefix.join("bin")
     };
-    fs::create_dir_all(&bin).unwrap();
-    put(&bin, "claude", "claude");
+    let program = if ecc { "ecc" } else { "claude" };
+    put(&bin, program, program);
 }
 
 /// Legt ein Programm ab, das dieses hier als `part` startet.
@@ -433,6 +454,15 @@ fn login(home: &Path) {
     wait(|| !right.status().running);
     assert!(right.status().done, "{:?}", right.status());
     assert_eq!(signed_in(&SystemRunner, agent), Signed::In);
+}
+
+/// Der Ordner von npm gehört oft dem System. Dann landet die Grundausstattung
+/// bei uns, statt an fehlenden Rechten zu scheitern.
+fn foreign_npm(home: &Path) {
+    let toolbox = toolbox(home, shop().bundles);
+    assert_eq!(install(&toolbox).0, Ok(()));
+    let ready = Setup::new(&SystemRunner).prepare_harness(HarnessKind::Claude, None, true);
+    assert!(matches!(ready, Ok(Readiness::Ready)), "{ready:?}");
 }
 
 fn wait(done: impl Fn() -> bool) {

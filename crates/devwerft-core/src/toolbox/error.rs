@@ -24,7 +24,7 @@ pub enum ToolboxError {
     )]
     NoSpace(u64),
     #[error(
-        "DEVwerft darf nicht in den Ordner {0} schreiben. Prüfe, ob er dir gehört und ob ein Virenscanner ihn sperrt."
+        "DEVwerft hat keine Schreibrechte im Ordner {0}. Prüfe, ob er dir gehört und ob ein Virenscanner ihn sperrt."
     )]
     NoAccess(String),
     #[error(
