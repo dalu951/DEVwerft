@@ -522,9 +522,11 @@
 
 <div class="files-view">
   <aside class="side">
-    <div class="side-tabs" role="tablist">
-      <button role="tab" aria-selected={panel === "tree"} class:on={panel === "tree"} onclick={() => (panel = "tree")}>{t("files.tabFiles")}</button>
-      <button role="tab" aria-selected={panel === "search"} class:on={panel === "search"} onclick={() => { panel = "search"; tick().then(() => search?.focus()); }}>{t("files.tabSearch")}</button>
+    <div class="side-tabs">
+      <div class="tablist" role="tablist" aria-label={t("nav.files")}>
+        <button role="tab" aria-selected={panel === "tree"} class:on={panel === "tree"} onclick={() => (panel = "tree")}>{t("files.tabFiles")}</button>
+        <button role="tab" aria-selected={panel === "search"} class:on={panel === "search"} onclick={() => { panel = "search"; tick().then(() => search?.focus()); }}>{t("files.tabSearch")}</button>
+      </div>
       <span class="spacer"></span>
       {#if panel === "tree"}
         <button class="tool" title={t("files.newFile")} aria-label={t("files.newFile")} onclick={() => startCreate(false)}>
@@ -719,27 +721,28 @@
   .files-view { display: grid; grid-template-columns: 280px 1fr; height: 100vh; min-height: 0; }
   .side { display: flex; flex-direction: column; border-right: 1px solid #e4e4e7; background: #fafafa; min-height: 0; }
   .side-tabs { display: flex; align-items: center; gap: 2px; padding: 10px 10px 6px; border-bottom: 1px solid #f4f4f5; }
-  .side-tabs button[role="tab"] { all: unset; cursor: pointer; padding: 5px 10px; border-radius: 7px; font-weight: 500; color: #71717a; }
+  .tablist { display: contents; }
+  .side-tabs button[role="tab"] { all: unset; cursor: pointer; padding: 5px 10px; border-radius: 7px; font-weight: 500; color: var(--text-muted); }
   .side-tabs button.on { background: #fff; color: inherit; box-shadow: 0 0 0 1px #e4e4e7; }
   .spacer { flex: 1; }
-  .tool { all: unset; cursor: pointer; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: #52525b; }
+  .tool { all: unset; cursor: pointer; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: var(--text-soft); }
   .tool:hover { background: #e4e4e7; }
 
   .tree { list-style: none; margin: 0; padding: 6px; overflow: auto; flex: 1; min-height: 0; }
   .row { position: relative; display: flex; align-items: center; gap: 4px; padding-left: calc(var(--depth) * 14px); border-radius: 6px; min-height: 26px; }
   .row:hover, .row.selected { background: #f0f0f2; }
   .row.open-file .label { font-weight: 600; }
-  .row.ignored .label { color: #a1a1aa; }
-  .row[data-git="modified"] .label, .row[data-git="renamed"] .label, .row[data-git="type-change"] .label { color: #b45309; }
-  .row[data-git="added"] .label, .row[data-git="untracked"] .label { color: #15803d; }
+  .row.ignored .label { color: var(--text-subtle); }
+  .row[data-git="modified"] .label, .row[data-git="renamed"] .label, .row[data-git="type-change"] .label { color: var(--warn-fg); }
+  .row[data-git="added"] .label, .row[data-git="untracked"] .label { color: var(--ok-fg); }
   .entry { all: unset; cursor: pointer; display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; padding: 3px 4px; }
-  .icon { width: 12px; font-size: 10px; color: #a1a1aa; flex: none; text-align: center; }
+  .icon { width: 12px; font-size: 10px; color: var(--text-subtle); flex: none; text-align: center; }
   .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: #2563eb; flex: none; }
   .actions { display: none; gap: 2px; padding-right: 4px; }
-  .row:hover .actions { display: flex; }
+  .row:hover .actions, .row:focus-within .actions { display: flex; }
   .mini { all: unset; cursor: pointer; font-size: 12px; padding: 2px 7px; border-radius: 6px; border: 1px solid #e4e4e7; background: #fff; white-space: nowrap; }
-  .actions .mini { border: 0; background: transparent; color: #71717a; padding: 2px 5px; }
+  .actions .mini { border: 0; background: transparent; color: var(--text-muted); padding: 2px 5px; }
   .actions .mini:hover { background: #e4e4e7; }
   .mini.danger { background: #dc2626; color: #fff; border-color: #dc2626; }
   .mini.primary-mini { background: #18181b; color: #fff; border-color: #18181b; }
@@ -751,10 +754,10 @@
   .tabs { display: flex; overflow-x: auto; border-bottom: 1px solid #e4e4e7; background: #fafafa; flex: none; }
   .tab { display: flex; align-items: center; border-right: 1px solid #e4e4e7; padding-right: 4px; }
   .tab.active { background: #fff; box-shadow: inset 0 -2px 0 #18181b; }
-  .tab.gone .tab-name { text-decoration: line-through; color: #a1a1aa; }
-  .tab-name { all: unset; cursor: pointer; padding: 9px 4px 9px 14px; font-size: 13px; white-space: nowrap; color: #52525b; }
+  .tab.gone .tab-name { text-decoration: line-through; color: var(--text-subtle); }
+  .tab-name { all: unset; cursor: pointer; padding: 9px 4px 9px 14px; font-size: 13px; white-space: nowrap; color: var(--text-soft); }
   .tab.active .tab-name { color: inherit; font-weight: 500; }
-  .tab-close { all: unset; cursor: pointer; width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center; color: #a1a1aa; }
+  .tab-close { all: unset; cursor: pointer; width: 20px; height: 20px; border-radius: 5px; display: grid; place-items: center; color: var(--text-subtle); }
   .tab-close:hover { background: #e4e4e7; color: inherit; }
   .tab-close .d { display: none; width: 8px; height: 8px; border-radius: 50%; background: #52525b; }
   .tab-close.dirty .x { display: none; }
@@ -765,9 +768,9 @@
   .bar { display: flex; align-items: center; gap: 8px; padding: 8px 14px; font-size: 13px; flex: none; }
   .bar span { flex: 1; }
   .bar.warn { background: #fef9c3; color: #713f12; }
-  .bar.error { background: #fee2e2; color: #991b1b; }
+  .bar.error { background: var(--err-bg); color: var(--err-fg); }
   .crumbs-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 14px; border-bottom: 1px solid #f4f4f5; flex: none; }
-  .crumbs { font-size: 12px; color: #71717a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .crumbs { font-size: 12px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .crumbs-actions { display: flex; gap: 4px; flex: none; }
   .prefs-bar { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; padding: 6px 14px; border-bottom: 1px solid #f4f4f5; font-size: 12px; background: #fafafa; }
   .prefs-bar label { display: flex; align-items: center; gap: 6px; }
@@ -777,9 +780,9 @@
   .code.split-md .preview-pane { border-left: 1px solid #e4e4e7; }
   .image-preview { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; overflow: auto; }
   .image-preview img { max-width: 100%; max-height: 75vh; object-fit: contain; border-radius: 6px; border: 1px solid #e4e4e7; }
-  .status { display: flex; gap: 16px; align-items: center; font-size: 12px; color: #71717a; padding: 5px 14px; border-top: 1px solid #f4f4f5; flex: none; }
-  .status .unsaved { color: #2563eb; font-weight: 500; }
-  .status .saved { color: #15803d; }
+  .status { display: flex; gap: 16px; align-items: center; font-size: 12px; color: var(--text-muted); padding: 5px 14px; border-top: 1px solid #f4f4f5; flex: none; }
+  .status .unsaved { color: var(--accent); font-weight: 500; }
+  .status .saved { color: var(--ok-fg); }
   .placeholder { margin: auto; text-align: center; max-width: 420px; padding: 24px; }
   kbd { font-family: inherit; font-size: 11.5px; border: 1px solid #e4e4e7; border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; background: #fafafa; }
 
@@ -790,7 +793,7 @@
     :global(:root:not([data-theme="light"])) .tab.active { box-shadow: inset 0 -2px 0 #fafafa; }
     :global(:root:not([data-theme="light"])) .tab { border-color: #27272a; }
     :global(:root:not([data-theme="light"])) .row:hover, :global(:root:not([data-theme="light"])) .row.selected, :global(:root:not([data-theme="light"])) .tool:hover, :global(:root:not([data-theme="light"])) .tab-close:hover, :global(:root:not([data-theme="light"])) .actions .mini:hover { background: #27272a; }
-    :global(:root:not([data-theme="light"])) .tab-name { color: #a1a1aa; }
+    :global(:root:not([data-theme="light"])) .tab-name { color: var(--text-muted); }
     :global(:root:not([data-theme="light"])) .mini { background: #18181b; border-color: #27272a; }
     :global(:root:not([data-theme="light"])) .mini.primary-mini { background: #fafafa; color: #09090b; }
     :global(:root:not([data-theme="light"])) .crumbs, :global(:root:not([data-theme="light"])) .status { border-color: #27272a; }
@@ -806,7 +809,7 @@
   :global(:root[data-theme="dark"]) .tab.active { box-shadow: inset 0 -2px 0 #fafafa; }
   :global(:root[data-theme="dark"]) .tab { border-color: #27272a; }
   :global(:root[data-theme="dark"]) .row:hover, :global(:root[data-theme="dark"]) .row.selected, :global(:root[data-theme="dark"]) .tool:hover, :global(:root[data-theme="dark"]) .tab-close:hover, :global(:root[data-theme="dark"]) .actions .mini:hover { background: #27272a; }
-  :global(:root[data-theme="dark"]) .tab-name { color: #a1a1aa; }
+  :global(:root[data-theme="dark"]) .tab-name { color: var(--text-muted); }
   :global(:root[data-theme="dark"]) .mini { background: #18181b; border-color: #27272a; }
   :global(:root[data-theme="dark"]) .mini.primary-mini { background: #fafafa; color: #09090b; }
   :global(:root[data-theme="dark"]) .crumbs, :global(:root[data-theme="dark"]) .status { border-color: #27272a; }

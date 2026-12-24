@@ -54,7 +54,7 @@
 <style>
   .care-path { margin: -8px 0 16px; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tabs { display: flex; gap: 4px; border-bottom: 1px solid #e4e4e7; margin-bottom: 20px; }
-  .tabs button { all: unset; padding: 8px 12px; cursor: pointer; color: #71717a; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tabs button { all: unset; padding: 8px 12px; cursor: pointer; color: var(--text-muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
   .tabs button.active { color: inherit; font-weight: 500; border-bottom-color: currentColor; }
   .tabs button:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
   @media (prefers-color-scheme: dark) {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { isPaletteShortcut, loadRecent, remember, saveRecent, search, type Command } from "#lib/commands";
+  import { dialogOpen, trapFocus } from "#lib/focusTrap";
   import { t } from "#lib/i18n/index.svelte";
 
   let { commands }: { commands: () => Command[] } = $props();
@@ -8,7 +9,7 @@
   let query = $state("");
   let selected = $state(0);
   let recent = $state(loadRecent());
-  let input = $state<HTMLInputElement | null>(null);
+  let panel = $state<HTMLElement | null>(null);
   let list = $state<HTMLElement | null>(null);
 
   const results = $derived(open ? search(commands(), query, recent) : []);
@@ -34,15 +35,12 @@
     if (isPaletteShortcut(event)) {
       event.preventDefault();
       if (open) close();
-      else show();
+      else if (!dialogOpen()) show();
     }
   }
 
   function onKey(event: KeyboardEvent) {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      close();
-    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (!results.length) return;
       const step = event.key === "ArrowDown" ? 1 : -1;
@@ -61,7 +59,7 @@
   });
 
   $effect(() => {
-    if (open) input?.focus();
+    if (open && panel) return trapFocus(panel, close);
   });
 
   // Gewählten Eintrag sichtbar halten.
@@ -75,23 +73,24 @@
 {#if open}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="backdrop" onclick={close}></div>
-  <div class="palette" role="dialog" aria-modal="true" aria-label={t("palette.label")}>
+  <div class="palette" bind:this={panel} role="dialog" aria-modal="true" aria-label={t("palette.label")}>
     <input
-      bind:this={input}
       bind:value={query}
       onkeydown={onKey}
       placeholder={t("palette.placeholder")}
       role="combobox"
       aria-expanded="true"
       aria-controls="palette-list"
-      aria-activedescendant={results.length ? `palette-item-${selected}` : undefined}
+      aria-autocomplete="list"
       autocomplete="off"
       spellcheck="false"
     />
+    <!-- Kein aria-activedescendant: Unter Linux gilt dann der Eintrag als fokussiert, und Orca
+         sagt weder das Fenster noch das Suchfeld an (ADR-0085). -->
+    <p class="visually-hidden" role="status">{results[selected]?.title ?? t("palette.empty")}</p>
     <ul id="palette-list" role="listbox" bind:this={list}>
       {#each results as command, i (command.id)}
         <li
-          id="palette-item-{i}"
           data-index={i}
           role="option"
           aria-selected={i === selected}
@@ -125,17 +124,17 @@
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.18); overflow: hidden; display: flex; flex-direction: column;
   }
   input {
-    font: inherit; font-size: 16px; border: none; outline: none; padding: 16px 18px; background: transparent;
+    font: inherit; font-size: 16px; border: none; outline-offset: -2px; padding: 16px 18px; background: transparent;
     color: inherit; border-bottom: 1px solid #f4f4f5;
   }
   ul { list-style: none; margin: 0; padding: 6px; max-height: 50vh; overflow-y: auto; }
   li { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 8px; cursor: pointer; }
   li.selected { background: #f4f4f5; }
   .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .hint { color: #a1a1aa; font-size: 12px; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .group { color: #71717a; font-size: 12px; white-space: nowrap; }
-  .empty { color: #71717a; cursor: default; }
-  .footer { font-size: 12px; color: #a1a1aa; padding: 8px 14px; border-top: 1px solid #f4f4f5; }
+  .hint { color: var(--text-subtle); font-size: 12px; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .group { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
+  .empty { color: var(--text-muted); cursor: default; }
+  .footer { font-size: 12px; color: var(--text-subtle); padding: 8px 14px; border-top: 1px solid #f4f4f5; }
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme="light"])) .palette { background: #18181b; border-color: #27272a; }
     :global(:root:not([data-theme="light"])) input, :global(:root:not([data-theme="light"])) .footer { border-color: #27272a; }

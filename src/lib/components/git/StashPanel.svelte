@@ -112,7 +112,7 @@
   .entries li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid #f4f4f5; }
   .info { min-width: 0; flex: 1; display: grid; gap: 2px; }
   .title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .ref { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #71717a; }
+  .ref { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--text-muted); }
   .actions { display: flex; gap: 6px; flex-wrap: wrap; }
   .small { font-size: 12px; }
   .empty-msg { margin: 0; }

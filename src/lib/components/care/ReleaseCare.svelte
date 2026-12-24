@@ -139,6 +139,6 @@
   .notes li { margin: 4px 0; }
   .files-list { list-style: none; padding: 0; }
   .files-list li { padding: 3px 0; }
-  .sha { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: #71717a; }
+  .sha { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--text-muted); }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
 </style>

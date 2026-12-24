@@ -236,11 +236,11 @@
   .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
   .card-head h2 { margin: 0; }
   .head-right { display: flex; align-items: center; gap: 10px; }
-  .link { all: unset; cursor: pointer; color: #2563eb; font-weight: 500; font-size: 13px; }
+  .link { all: unset; cursor: pointer; color: var(--accent); font-weight: 500; font-size: 13px; }
   .link:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
   .small { font-size: 12px; }
-  .err-text { color: #b91c1c; }
-  .warn-text { color: #b45309; margin: 8px 0; }
+  .err-text { color: var(--err-fg); }
+  .warn-text { color: var(--warn-fg); margin: 8px 0; }
   .settings { display: grid; gap: 8px; padding: 12px; margin-bottom: 12px; border-radius: 10px; background: #fafafa; border: 1px solid #f4f4f5; }
   .settings p { margin: 0; }
   .switch, .row { display: flex; align-items: center; gap: 8px; }
@@ -261,9 +261,9 @@
   .steps { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 4px; font-size: 13px; }
   .steps li { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
   .steps li > span:nth-child(2) { flex: none; }
-  .steps li.todo { color: #a1a1aa; }
-  .steps li.failed .mark { color: #dc2626; }
-  .steps li.done .mark { color: #16a34a; }
+  .steps li.todo { color: var(--text-subtle); }
+  .steps li.failed .mark { color: var(--err-fg); }
+  .steps li.done .mark { color: var(--ok-fg); }
   .mark { width: 14px; text-align: center; flex: none; }
   .detail { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .activity { display: flex; align-items: center; gap: 8px; }

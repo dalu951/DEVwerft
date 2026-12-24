@@ -100,7 +100,7 @@
   .key { display: flex; gap: 8px; }
   .key input { flex: 1; }
   .hint { font-size: 12px; margin: 0; }
-  .err { color: #b91c1c; font-size: 12px; margin: 0; }
+  .err { color: var(--err-fg); font-size: 12px; margin: 0; }
   .ui-btn.small { padding: 2px 8px; font-size: 12px; }
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme="light"])) .lm { border-color: #27272a; }

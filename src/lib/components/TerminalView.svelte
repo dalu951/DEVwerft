@@ -209,10 +209,10 @@
   </aside>
 
   <section class="work">
-    <div class="tabs" role="tablist">
+    <div class="tabs">
       {#each terminals as term (term.id)}
-        <div class="tab" class:active={term.id === selected} role="tab" aria-selected={term.id === selected}>
-          <button class="tab-main" onclick={() => select(term.id)} title={term.command ?? t("terminal.shellInProject")}>
+        <div class="tab" class:active={term.id === selected}>
+          <button class="tab-main" aria-current={term.id === selected ? "true" : undefined} onclick={() => select(term.id)} title={term.command ?? t("terminal.shellInProject")}>
             <span class="dot" class:on={term.running} class:bad={!term.running && !term.stopped && !!term.exit_code}></span>
             {term.title}
           </button>
@@ -279,10 +279,10 @@
   .task-list li.running { background: #f0fdf4; }
   .task-text { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
   .task-name { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; font-weight: 500; }
-  .task-detail { flex-basis: 100%; font-size: 11.5px; color: #71717a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .task-detail { flex-basis: 100%; font-size: 11.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tag { font-size: 10.5px; padding: 1px 7px; }
   .small-btn { font-size: 12px; padding: 4px 9px; white-space: nowrap; }
-  .link { all: unset; cursor: pointer; color: #2563eb; font-size: 12.5px; }
+  .link { all: unset; cursor: pointer; color: var(--accent); font-size: 12.5px; }
   .link:disabled { opacity: .5; cursor: default; }
   .work { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
   .tabs { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
@@ -290,9 +290,9 @@
   .tab.active { border-color: #18181b; box-shadow: 0 0 0 1px #18181b; }
   .tab-main, .tab-close, .tab-new { all: unset; cursor: pointer; font-size: 12.5px; }
   .tab-main { display: flex; align-items: center; gap: 7px; padding: 6px 4px 6px 10px; }
-  .tab-close { padding: 4px 9px 4px 6px; color: #71717a; font-size: 15px; line-height: 1; }
-  .tab-close:hover { color: #dc2626; }
-  .tab-new { padding: 6px 10px; color: #2563eb; }
+  .tab-close { padding: 4px 9px 4px 6px; color: var(--text-muted); font-size: 15px; line-height: 1; }
+  .tab-close:hover { color: var(--err-fg); }
+  .tab-new { padding: 6px 10px; color: var(--accent); }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: #a1a1aa; }
   .dot.on { background: #16a34a; }
   .dot.bad { background: #dc2626; }

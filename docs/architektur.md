@@ -149,6 +149,11 @@ Ob die neuesten Agenten noch zur App passen, prüft `scripts/agent-watch.mjs` mi
 und einem nachgebauten Modell, täglich in der CI. Nach Änderungen an `harness` lokal ausführen:
 `node scripts/agent-watch.mjs --checked` ([ADR-0059](adr/0059-vertraeglichkeitswaechter.md)).
 
+Ob die Wege durch die fertige App noch funktionieren, prüft `npm run e2e` unter Linux: echte App,
+nachgebauter Agent, nur Tastatur ([ADR-0085](adr/0085-kernwege-ende-zu-ende.md)). Es braucht Xvfb und
+`webkitgtk-webdriver` (bis Ubuntu 24.04 `webkit2gtk-driver`) und vorher `npm run build` und
+`cargo build -p devwerft --features tauri/custom-protocol`. Bilder vom Fehler liegen in `target/e2e`.
+
 „Mein Produkt“ ohne Oberfläche mit einem echten Agenten durchspielen: Beispiel
 `crates/devwerft-core/examples/probelauf.rs`, mit Mitschrift und Kostengrenze.
 

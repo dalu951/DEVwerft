@@ -287,7 +287,7 @@
   .form-card, .done { max-width: 720px; display: flex; flex-direction: column; gap: 20px; }
   .field { display: flex; flex-direction: column; gap: 8px; }
   .label { font-weight: 500; }
-  .field-error { color: #b91c1c; font-size: 12px; }
+  .field-error { color: var(--err-fg); font-size: 12px; }
   .small { font-size: 12px; }
   .tiny { font-size: 11px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
   .option {
@@ -317,9 +317,9 @@
   .prereq:last-child { border-bottom: none; }
   .status {
     flex: none; width: 20px; height: 20px; border-radius: 999px; display: grid; place-items: center; font-size: 11px;
-    background: #fef9c3; color: #854d0e; font-weight: 600;
+    background: var(--warn-bg); color: var(--warn-fg); font-weight: 600;
   }
-  .status.ok { background: #dcfce7; color: #166534; }
+  .status.ok { background: var(--ok-bg); color: var(--ok-fg); }
   .info { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .install { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .install.column { flex-direction: column; align-items: flex-start; }
@@ -331,8 +331,8 @@
   .done h2 { margin: 0; font-size: 18px; }
   .done .actions { justify-content: center; }
   .done-icon {
-    width: 44px; height: 44px; border-radius: 999px; display: grid; place-items: center; background: #dcfce7;
-    color: #166534; font-size: 20px; font-weight: 600;
+    width: 44px; height: 44px; border-radius: 999px; display: grid; place-items: center; background: var(--ok-bg);
+    color: var(--ok-fg); font-size: 20px; font-weight: 600;
   }
   .path { margin: -12px 0 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; word-break: break-all; }
   .hint { margin: 0; max-width: 460px; }

@@ -301,18 +301,18 @@
   .mcp-form { display: grid; gap: 12px; max-width: 680px; margin-bottom: 8px; }
   .mcp-form > label { display: grid; gap: 4px; font-weight: 500; }
   .mcp-form input[type="password"] { font: inherit; border: 1px solid #e4e4e7; border-radius: 8px; padding: 6px 10px; background: inherit; color: inherit; }
-  .hint { font-size: 12px; color: #b45309; font-weight: 400; }
+  .hint { font-size: 12px; color: var(--warn-fg); font-weight: 400; }
   fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
   legend { font-weight: 500; padding: 0; margin-bottom: 6px; width: 100%; }
   label.inline { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; }
-  label.off { color: #a1a1aa; }
+  label.off { color: var(--text-subtle); }
   .segmented { display: inline-flex; border: 1px solid #e4e4e7; border-radius: 8px; overflow: hidden; width: max-content; }
   .segmented button { all: unset; padding: 6px 12px; cursor: pointer; }
   .segmented button.selected { background: #18181b; color: #fff; }
   .env { display: grid; gap: 6px; }
   .env .label { font-weight: 500; }
   .env-row input[type="text"], .env-row input[type="password"] { flex: 1; min-width: 0; }
-  .link { all: unset; color: #2563eb; cursor: pointer; width: max-content; }
+  .link { all: unset; color: var(--accent); cursor: pointer; width: max-content; }
   .servers { display: grid; gap: 10px; }
   .server { display: grid; gap: 10px; padding: 16px 20px; }
   .top { justify-content: space-between; align-items: flex-start; }

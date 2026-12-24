@@ -95,7 +95,7 @@
   .goal-row { display: grid; grid-template-columns: 1.3fr 150px 1.6fr 24px; gap: 6px; align-items: center; }
   .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
   input[type="date"], input[type="number"] { font: inherit; border: 1px solid #e4e4e7; border-radius: 8px; padding: 6px 10px; background: #fff; color: inherit; }
-  .link { all: unset; cursor: pointer; color: #2563eb; font-size: 13px; width: fit-content; }
+  .link { all: unset; cursor: pointer; color: var(--accent); font-size: 13px; width: fit-content; }
   .actions { display: flex; justify-content: flex-end; }
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme="light"])) input[type="date"], :global(:root:not([data-theme="light"])) input[type="number"] { background: #18181b; border-color: #27272a; }

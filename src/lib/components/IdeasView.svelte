@@ -258,8 +258,8 @@
   .head h1 { margin: 0 0 4px; }
   .sub { margin: 0; max-width: 560px; }
   .actions { display: flex; gap: 8px; flex-shrink: 0; }
-  .status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #71717a; margin: 14px 0; }
-  .status.live { color: #2563eb; }
+  .status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-muted); margin: 14px 0; }
+  .status.live { color: var(--accent); }
   .settings { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
   .opts { display: flex; flex-direction: column; gap: 10px; padding-left: 24px; }
   .opts.off { opacity: 0.55; }
@@ -278,14 +278,14 @@
   .why { margin: 0 0 6px; font-size: 13px; line-height: 1.5; }
   .accept { margin: 6px 0 0; padding-left: 20px; font-size: 13px; }
   .buttons { display: flex; gap: 8px; margin-top: 12px; }
-  .quiet { border-color: transparent; background: transparent; color: #71717a; }
+  .quiet { border-color: transparent; background: transparent; color: var(--text-muted); }
   .kind-next { background: #dbeafe; color: #1e40af; }
   .kind-improve { background: #ede9fe; color: #5b21b6; }
-  .kind-quality { background: #dcfce7; color: #166534; }
+  .kind-quality { background: var(--ok-bg); color: var(--ok-fg); }
   .small { font-size: 12px; }
-  .link { border: 0; background: transparent; color: #2563eb; cursor: pointer; padding: 0; font: inherit; }
-  .notice.ok { background: #dcfce7; color: #166534; display: flex; gap: 12px; align-items: center; }
-  .notice.warn { background: #fef9c3; color: #854d0e; }
+  .link { border: 0; background: transparent; color: var(--accent); cursor: pointer; padding: 0; font: inherit; }
+  .notice.ok { background: var(--ok-bg); color: var(--ok-fg); display: flex; gap: 12px; align-items: center; }
+  .notice.warn { background: var(--warn-bg); color: var(--warn-fg); }
   .empty p { margin: 0 0 6px; }
   .pulse { width: 8px; height: 8px; border-radius: 50%; background: #2563eb; animation: pulse 1.4s infinite; }
   .spinner { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: -2px; }
