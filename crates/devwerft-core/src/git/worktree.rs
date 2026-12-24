@@ -120,7 +120,7 @@ impl Repo {
         let main = self.main()?;
         let mut local = Vec::new();
         for entry in main.branches(Some(BranchType::Local))? {
-            if let Some(name) = entry?.0.name()? {
+            if let Ok(name) = entry?.0.name() {
                 local.push(name.to_string());
             }
         }
@@ -131,7 +131,7 @@ impl Repo {
             if branch.get().symbolic_target()?.is_some() {
                 continue;
             }
-            if let Some(name) = branch.name()?
+            if let Ok(name) = branch.name()
                 && let Ok((_, here)) = start_branch(&main, name)
                 && !local.contains(&here)
             {
@@ -155,7 +155,7 @@ impl Repo {
         if self.has_git() {
             // Über Git, damit LFS-Dateien ihren Inhalt bekommen.
             let path = path.to_string_lossy();
-            let branch = branch.name()?.unwrap_or_default();
+            let branch = branch.name().unwrap_or_default();
             return self
                 .git(&["worktree", "add", "--quiet", &path, branch], None)
                 .map(drop)
@@ -171,7 +171,7 @@ impl Repo {
     pub fn worktrees(&self) -> Result<Vec<Worktree>, GitError> {
         let main = self.main()?;
         let mut list = Vec::new();
-        for name in main.worktrees()?.iter().flatten().flatten() {
+        for name in main.worktrees()?.iter().flatten() {
             if let Ok(wt) = self.worktree(name) {
                 list.push(wt);
             }
@@ -468,7 +468,6 @@ fn start_branch<'r>(
         .remotes()?
         .iter()
         .flatten()
-        .flatten()
         .find_map(|remote| name.strip_prefix(&format!("{remote}/")))
         .ok_or_else(missing)?
         .to_string();
@@ -499,17 +498,12 @@ pub(super) fn base_tip(repo: &Repository, base: Option<&str>) -> Option<git2::Oi
     match base {
         // Den Basis-Branch gibt es vielleicht erst auf dem Server.
         Some(b) => branch_tip(repo, b).or_else(|| {
-            repo.remotes()
-                .ok()?
-                .iter()
-                .flatten()
-                .flatten()
-                .find_map(|remote| {
-                    repo.find_branch(&format!("{remote}/{b}"), BranchType::Remote)
-                        .ok()?
-                        .get()
-                        .target()
-                })
+            repo.remotes().ok()?.iter().flatten().find_map(|remote| {
+                repo.find_branch(&format!("{remote}/{b}"), BranchType::Remote)
+                    .ok()?
+                    .get()
+                    .target()
+            })
         }),
         None => repo.head().ok()?.target(),
     }

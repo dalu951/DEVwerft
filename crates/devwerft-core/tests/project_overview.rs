@@ -32,7 +32,7 @@ fn commit(repo: &Repository, file: &str, message: &str, time: i64) -> git2::Oid 
 
 fn init(dir: &Path) -> Repository {
     let mut opts = git2::RepositoryInitOptions::new();
-    opts.initial_head("main");
+    opts.initial_head("main").unwrap();
     Repository::init_opts(dir, &opts).unwrap()
 }
 

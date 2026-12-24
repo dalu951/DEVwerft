@@ -116,7 +116,7 @@ impl Repo {
     pub fn remotes(&self) -> Result<Vec<Remote>, GitError> {
         let names = self.inner.remotes()?;
         let mut list = Vec::new();
-        for name in names.iter().flatten().flatten() {
+        for name in names.iter().flatten() {
             let remote = self.inner.find_remote(name)?;
             list.push(Remote {
                 name: name.to_string(),
@@ -148,7 +148,7 @@ impl Repo {
         check_remote_name(new_name)?;
         self.find_remote(name)?;
         let problems = self.inner.remote_rename(name, new_name)?;
-        if let Some(problem) = problems.iter().flatten().flatten().next() {
+        if let Some(problem) = problems.iter().flatten().next() {
             return Err(GitError::Git(format!(
                 "Umbenannt, aber eine Regel blieb unverändert: {problem}"
             )));
@@ -183,7 +183,7 @@ impl Repo {
         };
         let upstream_name = upstream
             .as_ref()
-            .and_then(|u| u.name().ok().flatten().map(String::from));
+            .and_then(|u| u.name().ok().map(String::from));
         let remote = branch
             .as_ref()
             .and_then(|b| self.upstream_remote(b))
@@ -570,7 +570,7 @@ impl Repo {
     /// `origin`, sonst das einzige Remote.
     fn default_remote(&self) -> Option<String> {
         let names = self.inner.remotes().ok()?;
-        let names: Vec<&str> = names.iter().flatten().flatten().collect();
+        let names: Vec<&str> = names.iter().flatten().collect();
         if names.contains(&"origin") {
             Some("origin".into())
         } else if names.len() == 1 {
