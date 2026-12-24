@@ -111,7 +111,10 @@ fn start(me: &Path, case: &str) -> (std::process::Child, tempfile::TempDir) {
         .env("HOME", dir.path())
         .env("USERPROFILE", dir.path())
         .env("APPDATA", dir.path().join("roaming"))
-        .env("PATH", path);
+        .env("PATH", path)
+        // Auf den Rechnern der CI zeigt das auf einen anderen Ordner.
+        .env_remove("NPM_CONFIG_PREFIX")
+        .env_remove("npm_config_prefix");
     (command.spawn().unwrap(), dir)
 }
 
