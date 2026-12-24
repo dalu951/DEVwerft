@@ -53,6 +53,7 @@ fn gilt_fuer_pruefungen_und_sitzungen_bis_das_projekt_ihn_abschaltet() {
 
     let off = ProjectSandbox {
         enabled: false,
+        net: Default::default(),
         folders: vec![],
     };
     place.store().save(&project, &off).unwrap();

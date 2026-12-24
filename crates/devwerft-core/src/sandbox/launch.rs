@@ -8,9 +8,10 @@ use std::sync::RwLock;
 
 use serde::Serialize;
 
-use super::detect::{Level, detect, must_replace, nests};
-use super::env::{cloud, is_withheld};
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+use super::detect::{Level, detect, must_replace, nests, separates_net};
+use super::env::{cloud, is_own, is_withheld};
+use super::net::{self, Filter};
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 use super::policy::{CLAUDE_SCRATCH, Policy, PolicyInput, needed_dirs};
 use super::policy::{project_of, transcripts};
 use super::settings::SandboxStore;
@@ -33,6 +34,15 @@ pub struct Job<'a> {
     pub reads: &'a [PathBuf],
 }
 
+/// Was ein Start im Netz braucht, falls das Projekt es einschränkt (ADR-0090).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Reach<'a> {
+    /// Adresse des gewählten Modells.
+    pub model: Option<&'a str>,
+    /// Das Programm ist ein Server, den die App selbst aufruft.
+    pub serves: bool,
+}
+
 /// Wo Einstellungen und Zwischenspeicher der Abschottung liegen.
 #[derive(Debug, Clone)]
 pub struct Sandbox {
@@ -42,6 +52,10 @@ pub struct Sandbox {
     /// Eigener Paket-Zwischenspeicher der Agenten.
     pub cache: PathBuf,
 }
+
+/// Überwacht Kimi Code seine Einstellungen auf Änderungen?
+#[cfg(windows)]
+const KIMI_WATCH: &str = "KIMI_CODE_WATCH";
 
 static ACTIVE: RwLock<Option<Sandbox>> = RwLock::new(None);
 
@@ -58,8 +72,13 @@ fn active() -> Option<Sandbox> {
 /// Bereitet den Start vor, mit dem Schutz, der für dieses Projekt gilt. Der
 /// Prozess führt danach seine eigene Prozessgruppe.
 pub fn command(job: &Job<'_>) -> io::Result<Command> {
+    command_reaching(job, Reach::default())
+}
+
+/// Wie [`command`], für Starts, die das Netz auf besondere Weise brauchen.
+pub fn command_reaching(job: &Job<'_>, reach: Reach<'_>) -> io::Result<Command> {
     match active().filter(|s| s.applies(job.workdir)) {
-        Some(sandbox) => sandbox.command(job, detect()),
+        Some(sandbox) => sandbox.command_reaching(job, reach, detect()),
         None if job.fenced => Err(unfenced()),
         None => Ok(plain(job)),
     }
@@ -86,6 +105,12 @@ pub fn fence(workdir: &Path) -> Fence {
     } else {
         Fence::Partial
     }
+}
+
+/// Ob dieser Rechner Agenten vom Netz trennen kann. Landlock kennt keine Namen
+/// und sperrte auch Testserver im eigenen Rechner aus.
+pub fn filters_net(level: Level) -> bool {
+    level == Level::Full && separates_net()
 }
 
 /// Nur bubblewrap kann Teile erlaubter Ordner wieder sperren und leeren.
@@ -151,19 +176,103 @@ impl Sandbox {
 
     /// Der Start mit einer bestimmten Stufe.
     pub fn command(&self, job: &Job<'_>, level: Level) -> io::Result<Command> {
+        self.command_reaching(job, Reach::default(), level)
+    }
+
+    pub fn command_reaching(
+        &self,
+        job: &Job<'_>,
+        reach: Reach<'_>,
+        level: Level,
+    ) -> io::Result<Command> {
         if job.fenced && !fences(level) {
             return Err(unfenced());
         }
+        let filter = self.filter(job, reach);
+        if filter.is_some() && !filters_net(level) {
+            return Err(io::Error::other(
+                "Für dieses Projekt sind nur bestimmte Ziele im Netz erlaubt, und das lässt sich \
+                 auf diesem Rechner gerade nicht durchsetzen. Schalte die Einschränkung in den \
+                 Einstellungen zum Schutz aus, wenn der Agent trotzdem starten soll.",
+            ));
+        }
         let mut command = match level {
             Level::Limited => plain(job),
-            _ => self.confined(job, level)?,
+            _ => self.confined(job, level, filter)?,
         };
         self.environment(&mut command, job, level);
         Ok(command)
     }
 
+    /// Der Netzfilter für diesen Start, falls das Projekt einen verlangt.
+    fn filter(&self, job: &Job<'_>, reach: Reach<'_>) -> Option<Filter> {
+        let project = project_of(&real(job.workdir));
+        let limited = self.store().get(&project).net.limited;
+        // Im eigenen Netz unter Linux käme die App nicht an den Server heran.
+        if !limited || (reach.serves && cfg!(target_os = "linux")) {
+            return None;
+        }
+        let own = std::env::vars_os().filter_map(|(name, value)| {
+            Some((name.into_string().ok()?, value.into_string().ok()?))
+        });
+        let harness = job.harness;
+        let mut endpoints =
+            net::own_endpoints(own, |name| harness.is_some_and(|h| is_own(name, h)));
+        endpoints.extend(reach.model.and_then(net::endpoint));
+        Some(Filter {
+            store: self.store(),
+            project,
+            harness,
+            endpoints,
+        })
+    }
+
+    /// Gibt Werkzeuge und Anmeldungen der Agenten vorab frei. Beim ersten Mal
+    /// dauert das bei großen Ordnern; sonst wartete darauf der erste Auftrag.
+    #[cfg(windows)]
+    pub fn prepare(&self) -> io::Result<()> {
+        let Some(account) = super::windows::ready() else {
+            return Ok(());
+        };
+        let workdir = real(&self.cache).join("tmp");
+        std::fs::create_dir_all(&workdir)?;
+        let program = std::env::current_exe()?;
+        let kinds = HarnessKind::ALL.iter().copied().map(Some);
+        for harness in std::iter::once(None).chain(kinds) {
+            // Ordner von Agenten, die es hier nicht gibt, bleiben ungeboren.
+            let known = harness.is_none_or(|h| {
+                needed_dirs(h)
+                    .iter()
+                    .any(|dir| self.home.join(dir).exists())
+            });
+            if !known {
+                continue;
+            }
+            let job = Job {
+                program: "",
+                args: &[],
+                workdir: &workdir,
+                harness,
+                read_only: false,
+                fenced: false,
+                reads: &[],
+            };
+            super::windows::apply(&self.policy(&job, &program)?, &account, &real(&self.cache))?;
+        }
+        Ok(())
+    }
+
+    /// Zuletzt abgelehnte Ziele, die noch nicht erlaubt sind.
+    pub fn blocked(&self, project: &Path) -> Vec<String> {
+        let project = project_of(&real(project));
+        let allowed = self.store().get(&project).net.hosts;
+        let mut blocked = net::blocked(&project);
+        blocked.retain(|host| !allowed.contains(host));
+        blocked
+    }
+
     #[cfg(any(target_os = "linux", target_os = "macos"))]
-    fn confined(&self, job: &Job<'_>, level: Level) -> io::Result<Command> {
+    fn confined(&self, job: &Job<'_>, level: Level, filter: Option<Filter>) -> io::Result<Command> {
         let program = find_program(job.program, job.workdir)?;
         let policy = self.policy(job, &program)?;
         #[cfg(target_os = "macos")]
@@ -172,10 +281,17 @@ impl Sandbox {
             let mut command = Command::new("/usr/bin/sandbox-exec");
             command
                 .arg("-p")
-                .arg(super::seatbelt::profile(&policy, job.harness))
+                .arg(super::seatbelt::profile(
+                    &policy,
+                    job.harness,
+                    filter.is_some(),
+                ))
                 .arg(&program)
                 .args(job.args)
                 .current_dir(&policy.workdir);
+            if let Some(filter) = filter {
+                command.envs(net::environment(filter.listen()?));
+            }
             own_session(&mut command);
             Ok(command)
         }
@@ -184,6 +300,12 @@ impl Sandbox {
             let mut command;
             if level == Level::Full {
                 command = Command::new("bwrap");
+                if let Some(filter) = filter {
+                    let link = net::namespace::Link::new()?;
+                    command.args(link.arguments());
+                    command.envs(net::environment(net::namespace::FILTER_PORT));
+                    link.serve(&mut command, filter.ways())?;
+                }
                 command
                     .args(super::bwrap::arguments(
                         &policy,
@@ -201,12 +323,66 @@ impl Sandbox {
         }
     }
 
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    fn confined(&self, job: &Job<'_>, _level: Level) -> io::Result<Command> {
+    /// Unter einem eigenen Konto (ADR-0090).
+    #[cfg(windows)]
+    fn confined(
+        &self,
+        job: &Job<'_>,
+        _level: Level,
+        filter: Option<Filter>,
+    ) -> io::Result<Command> {
+        let account = super::windows::ready().ok_or_else(|| {
+            io::Error::other("Der Schutz ist auf diesem Rechner nicht mehr eingerichtet.")
+        })?;
+        let program = find_program(job.program, job.workdir)?;
+        std::fs::create_dir_all(self.temp())?;
+        let mut policy = self.policy(job, &program)?;
+        // Dieses Programm spielt auch unter dem anderen Konto noch eine Rolle.
+        let own = std::env::current_exe()?;
+        policy.grants.entry(own).or_insert(super::Access::Read);
+        let git = git_root(&program);
+        let places = real(&self.cache).with_file_name("agenten-git");
+        if let Some(root) = &git {
+            std::fs::create_dir_all(&places)?;
+            let read = super::Access::Read;
+            policy.grants.entry(places.clone()).or_insert(read);
+            if root.starts_with(&policy.home) {
+                policy.grants.entry(root.clone()).or_insert(read);
+            }
+        }
+        let sids = super::windows::apply(&policy, &account, &real(&self.cache))?;
+        let shell = git.as_deref().map(|root| (root, places.as_path()));
+        let mut command =
+            super::windows::relay(&program, job.args, &sids, filter.is_some(), shell)?;
+        command.current_dir(&policy.workdir);
+        if job.harness == Some(HarnessKind::Kimi) && std::env::var_os(KIMI_WATCH).is_none() {
+            // Kimi Code wartet sonst auf eine Überwachung des Nutzerordners, die
+            // der Schutz ablehnt, und beendet sich ohne Antwort.
+            command.env(KIMI_WATCH, "0");
+        }
+        if let Some(filter) = filter {
+            command.envs(net::environment(filter.listen()?));
+        }
+        Ok(command)
+    }
+
+    /// Ordner für Temporäres: An den des Nutzers kommt das andere Konto nicht.
+    #[cfg(windows)]
+    fn temp(&self) -> PathBuf {
+        real(&self.cache).join("tmp")
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+    fn confined(
+        &self,
+        job: &Job<'_>,
+        _level: Level,
+        _filter: Option<Filter>,
+    ) -> io::Result<Command> {
         Ok(plain(job))
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     fn policy(&self, job: &Job<'_>, program: &Path) -> io::Result<Policy> {
         std::fs::create_dir_all(&self.cache)?;
         let home = real(&self.home);
@@ -215,7 +391,7 @@ impl Sandbox {
                 let _ = std::fs::create_dir_all(home.join(dir));
             }
         }
-        let workdir = job.workdir.canonicalize()?;
+        let workdir = dunce::canonicalize(job.workdir)?;
         if job.fenced && job.harness == Some(HarnessKind::Claude) {
             // In einem schreibgeschützten Ordner lässt sich nichts anlegen.
             for dir in CLAUDE_SCRATCH {
@@ -287,6 +463,8 @@ impl Sandbox {
             ("UV_CACHE_DIR", "uv"),
             ("CARGO_HOME", "cargo"),
             ("GOCACHE", "go-build"),
+            // Go hält hier auch fest, welche Prüfsummen es schon kennt.
+            ("GOPATH", "go"),
             ("GOMODCACHE", "go-mod"),
             ("GOBIN", "go-bin"),
             ("GRADLE_USER_HOME", "gradle"),
@@ -294,8 +472,37 @@ impl Sandbox {
         ] {
             command.env(name, cache.join(dir));
         }
+        #[cfg(windows)]
+        {
+            for name in ["TEMP", "TMP"] {
+                command.env(name, self.temp());
+            }
+            let n: usize = std::env::var("GIT_CONFIG_COUNT")
+                .ok()
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(0);
+            let settings = [
+                // Das Projekt gehört dem Nutzer, Git läuft hier aber unter einem
+                // anderen Konto und lehnte es sonst ab.
+                ("safe.directory", "*"),
+                // Die Verschlüsselung von Windows gibt es im Schutz nicht.
+                ("http.sslBackend", "openssl"),
+            ];
+            for (i, (key, value)) in settings.iter().enumerate() {
+                command.env(format!("GIT_CONFIG_KEY_{}", n + i), key);
+                command.env(format!("GIT_CONFIG_VALUE_{}", n + i), value);
+            }
+            command.env("GIT_CONFIG_COUNT", (n + settings.len()).to_string());
+            if let Err(err) = super::crates::offer(&cache.join("cargo")) {
+                crate::diagnostics::fault("Rust-Pakete fehlen im Schutz", err);
+            }
+        }
         // Schon geladene Browser weiter nutzen.
-        for dir in [".cache/ms-playwright", "Library/Caches/ms-playwright"] {
+        for dir in [
+            ".cache/ms-playwright",
+            "Library/Caches/ms-playwright",
+            "AppData/Local/ms-playwright",
+        ] {
             let dir = self.home.join(dir);
             if dir.is_dir() && std::env::var_os("PLAYWRIGHT_BROWSERS_PATH").is_none() {
                 command.env("PLAYWRIGHT_BROWSERS_PATH", dir);
@@ -305,7 +512,7 @@ impl Sandbox {
 }
 
 fn real(path: &Path) -> PathBuf {
-    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+    dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 /// Voller Pfad des Programms. Fehlt es, kommt derselbe Fehler wie beim
@@ -325,6 +532,42 @@ fn find_program(program: &str, workdir: &Path) -> io::Result<PathBuf> {
                 .filter(|dir| dir.is_absolute())
                 .map(|dir| real(&dir).join(program))
                 .find(|p| runs(p))
+        })
+    };
+    found.ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+}
+
+/// Der Ordner von Git für Windows, falls es hier installiert ist.
+#[cfg(windows)]
+fn git_root(program: &Path) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let dirs: Vec<PathBuf> = std::env::split_paths(&path)
+        .filter(|dir| dir.is_absolute())
+        .collect();
+    super::windows::find_shell(std::iter::once(program).chain(dirs.iter().map(PathBuf::as_path)))
+}
+
+/// Wie Windows selbst sucht: Endungen aus `PATHEXT` dürfen fehlen.
+#[cfg(windows)]
+fn find_program(program: &str, workdir: &Path) -> io::Result<PathBuf> {
+    let variants = |path: PathBuf| {
+        let name = path.as_os_str().to_os_string();
+        ["", ".exe", ".bat", ".cmd"].into_iter().map(move |end| {
+            let mut name = name.clone();
+            name.push(end);
+            PathBuf::from(name)
+        })
+    };
+    // Ein Name ohne Endung ist unter Windows kein Programm.
+    let runs = |p: &PathBuf| p.extension().is_some() && p.is_file();
+    let found = if program.contains(['/', '\\']) {
+        variants(workdir.join(program)).find(runs)
+    } else {
+        std::env::var_os("PATH").and_then(|path| {
+            std::env::split_paths(&path)
+                .filter(|dir| dir.is_absolute())
+                .flat_map(|dir| variants(real(&dir).join(program)))
+                .find(runs)
         })
     };
     found.ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))

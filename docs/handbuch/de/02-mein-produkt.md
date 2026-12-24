@@ -94,7 +94,7 @@ Im selben Durchgang misst DEVwerft, ob auch Menschen mit schwachen Augen, ohne M
 3. Du siehst, welche Schritte danach nicht mehr dabei sind. Lass sie im Plan, dann baut „Weiter“ sie neu, oder nimm sie ganz heraus.
 4. Hat dein Produkt eine Datenbank, wählst du, welche Daten gelten. Passen die jetzigen zu dem Stand, bleiben sie. Sonst schlägt DEVwerft eine Kopie von damals vor.
 
-DEVwerft hebt vor jedem Schritt eine Kopie deiner Einträge auf, an einem Ort, den Agenten nicht erreichen. Unter Windows ist dieser Schutz noch nicht vollständig. Ändert ein Schritt die Datenbank, probiert DEVwerft das zuerst an einer Kopie aus. Gingen dabei Einträge verloren, kommt der Schritt nicht in dein Produkt.
+DEVwerft hebt vor jedem Schritt eine Kopie deiner Einträge auf, an einem Ort, den Agenten nicht erreichen. Unter Windows gilt das, sobald du den [Schutz eingerichtet](10-datenschutz.md) hast. Ändert ein Schritt die Datenbank, probiert DEVwerft das zuerst an einer Kopie aus. Gingen dabei Einträge verloren, kommt der Schritt nicht in dein Produkt.
 
 Sind Einträge verschwunden, obwohl das Produkt stimmt? Dann klicke beim aktuellen Stand auf „Daten zurückholen“. Beende dein Produkt vorher.
 

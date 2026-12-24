@@ -87,9 +87,11 @@ export function compatHint(info: HarnessInfo): string | null {
 }
 
 /** Befehl für die Anmeldung bei Antigravity CLI. Unter Linux liegt sie sonst im
- * Schlüsselbund, und an den kommt ein abgeschotteter Agent nicht (ADR-0093). */
+ * Schlüsselbund, unter Windows in dessen Gegenstück, und daran kommt ein
+ * abgeschotteter Agent nicht (ADR-0093, ADR-0090). */
 export function antigravityLogin(platform = globalThis.navigator?.platform ?? ""): string {
   const command = "agy login";
+  if (platform.startsWith("Win")) return `$env:AGY_CLI_FORCE_FILE_TOKEN_STORAGE='true'; ${command}`;
   return platform.startsWith("Linux") ? `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true ${command}` : command;
 }
 

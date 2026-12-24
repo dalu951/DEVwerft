@@ -41,8 +41,8 @@ fn own_prefixes(harness: HarnessKind) -> &'static [&'static str] {
         HarnessKind::Claude => &["ANTHROPIC_", "CLAUDE_"],
         HarnessKind::Codex => &["OPENAI_", "CODEX_"],
         HarnessKind::Kimi => &["KIMI_", "MOONSHOT_"],
-        HarnessKind::Gemini => &["GEMINI_", "GOOGLE_API_KEY"],
-        HarnessKind::Antigravity => &["GEMINI_", "AGY_", "ANTIGRAVITY_"],
+        HarnessKind::Gemini => &["GEMINI_", "GOOGLE_GEMINI_", "GOOGLE_API_KEY"],
+        HarnessKind::Antigravity => &["GEMINI_", "GOOGLE_GEMINI_", "AGY_", "ANTIGRAVITY_"],
         HarnessKind::Qwen => &["QWEN_", "DASHSCOPE_", "BAILIAN_", "OPENAI_"],
         HarnessKind::OpenCode => &[
             "OPENCODE_",
@@ -57,6 +57,12 @@ fn own_prefixes(harness: HarnessKind) -> &'static [&'static str] {
             "XAI_",
         ],
     }
+}
+
+/// Ob der Agent mit dieser Variable seinen eigenen Dienst findet.
+pub(super) fn is_own(name: &str, harness: HarnessKind) -> bool {
+    let name = name.to_ascii_uppercase();
+    own_prefixes(harness).iter().any(|p| name.starts_with(p))
 }
 
 /// Ob `name` vor dem Start entfernt wird. `cloud`: der Agent meldet sich über
@@ -108,6 +114,12 @@ pub(super) fn cloud(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn eigene_adresse_von_gemini_gehoert_zu_gemini() {
+        assert!(is_own("GOOGLE_GEMINI_BASE_URL", HarnessKind::Gemini));
+        assert!(!is_own("GOOGLE_GEMINI_BASE_URL", HarnessKind::Claude));
+    }
 
     #[test]
     fn haelt_fremde_geheimnisse_zurueck_und_laesst_die_eigene_anmeldung() {

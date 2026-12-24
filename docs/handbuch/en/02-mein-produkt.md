@@ -94,7 +94,7 @@ In the same run DEVwerft measures whether people with weak eyesight, without a m
 3. You see which steps will no longer be included. Keep them in the plan and “Continue” builds them again, or leave them out for good.
 4. If your product has a database, you choose which data to use. If the current data fits the state, it stays. Otherwise DEVwerft suggests a copy from back then.
 
-Before every step DEVwerft saves a copy of your entries in a place agents can't reach. On Windows this protection is not complete yet. If a step changes the database, DEVwerft tries that on a copy first. If entries got lost, the step does not make it into your product.
+Before every step DEVwerft saves a copy of your entries in a place agents can't reach. On Windows this applies once you have [set up the protection](10-datenschutz.md). If a step changes the database, DEVwerft tries that on a copy first. If entries got lost, the step does not make it into your product.
 
 Have entries disappeared although the product is fine? Then click “Bring back data” next to the current state. Close your product first.
 

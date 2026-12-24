@@ -88,7 +88,8 @@ describe("harness helpers", () => {
 
   it("nennt die Anmeldung bei Antigravity CLI je System", () => {
     expect(antigravityLogin("Linux x86_64")).toBe("AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true agy login");
-    for (const platform of ["MacIntel", "Win32", ""]) expect(antigravityLogin(platform)).toBe("agy login");
+    expect(antigravityLogin("Win32")).toBe("$env:AGY_CLI_FORCE_FILE_TOKEN_STORAGE='true'; agy login");
+    for (const platform of ["MacIntel", ""]) expect(antigravityLogin(platform)).toBe("agy login");
     expect(toolLabel("run_command")).toBe(toolLabel("Bash"));
     expect(toolLabel("invoke_subagent")).toBe(toolLabel("Task"));
   });

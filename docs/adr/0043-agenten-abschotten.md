@@ -13,7 +13,7 @@
     | Linux | bubblewrap (kommt mit WebKitGTK, ohne das die App nicht läuft) | Geschützt |
     | Linux, wenn bubblewrap gesperrt ist (z. B. Ubuntu 24.04) | Landlock und seccomp | Geschützt |
     | macOS | Seatbelt (`sandbox-exec`) | Geschützt |
-    | Windows, alte Kernel | nur geheime Umgebungsvariablen entfernen | Teilweise geschützt |
+    | Windows ohne Einrichtung (ADR-0090), alte Kernel | nur geheime Umgebungsvariablen entfernen | Teilweise geschützt |
 
   - **Es zählt, was erlaubt ist.** Lesen und schreiben: Projekt, zugehöriger Git-Ordner, eigene
     Ordner des Agenten (Anmeldung, Verlauf). Nur lesen: Systemordner und bekannte Werkzeugordner
@@ -44,5 +44,7 @@
   - Agenten aktualisieren sich abgeschottet nicht selbst. `git push`, `git config`, `sudo` und
     `docker` funktionieren für sie nicht.
   - Eingebautes Terminal und „Produkt öffnen“ laufen ohne Abschottung: Dort startet der Mensch.
-  - macOS ist nur über die erzeugten Regeln getestet, noch nicht auf einem echten Mac.
-  - Unter Windows wäre WSL2 oder ein Container der nächste Schritt.
+- **Nachtrag (2026-12-24, ADR-0090):** Windows hat jetzt ebenfalls den vollen Schutz, über eigene Konten
+  statt WSL2 oder Container. Das Netz lässt sich je Projekt auf erlaubte Ziele begrenzen. Die Tests der
+  Abschottung laufen auch auf einem echten Mac. Dort ließ sich `.git` umbenennen und damit der Schutz
+  der Hooks umgehen, das ist geschlossen.
