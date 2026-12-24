@@ -95,6 +95,7 @@
   section { margin: 16px 0; }
   h2 { margin: 0 0 6px; }
   p { margin: 0; line-height: 1.5; font-size: 13px; }
+  a { color: inherit; }
   ul { list-style: none; margin: 12px 0 0; padding: 0; }
   li { display: grid; gap: 6px; padding: 12px 0; border-top: 1px solid var(--border-subtle); }
   .head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
