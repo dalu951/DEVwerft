@@ -8,19 +8,33 @@ env:
   CARGO_PROFILE_DEV_DEBUG: 0
 jobs:
   probe:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [windows-latest, macos-15-intel, macos-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    runs-on: windows-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: ". -> target"
-          shared-key: native
-          save-if: false
-      - run: cargo test -p devwerft-core --test toolbox
-      - if: ${{ !cancelled() }}
-        run: cargo test -p devwerft-core --test toolbox -- echt
+          shared-key: probe
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - name: Fernsteuerung für Windows aus PR 173
+        shell: bash
+        run: |
+          git fetch --depth 20 origin claude/project-thread-7a5jlr
+          git checkout FETCH_HEAD~1 -- e2e/app.mjs e2e/webdriver.mjs e2e/attrappen/ecc.mjs scripts/edge-driver.ps1
+      - run: npm ci
+      - run: npm run build
+      - run: cargo build -p devwerft --features tauri/custom-protocol
+      - shell: pwsh
+        run: ./scripts/edge-driver.ps1 "$env:RUNNER_TEMP/treiber"
+      - run: node --test e2e/leerer-rechner.test.mjs
+      - if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: leer-windows
+          path: target/e2e
+          if-no-files-found: ignore
+          retention-days: 2
