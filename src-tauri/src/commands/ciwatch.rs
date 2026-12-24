@@ -23,6 +23,7 @@ use devwerft_core::git::Repo;
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::history::{BudgetRule, Meter};
 use devwerft_core::inbox::{Item, sources};
+use devwerft_core::logins::Watch;
 use devwerft_core::project::{ProjectRegistry, belongs_to};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -434,6 +435,11 @@ fn check(app: &AppHandle, watch: &CiWatch, path: &str, manual: Option<BudgetRule
                 report.hold = Some(blocked.to_string());
                 return watch.store(app, report);
             }
+            if !manual_fix && let Err(reason) = super::logins::permit(app, settings.harness, &root)
+            {
+                report.hold = Some(reason);
+                return watch.store(app, report);
+            }
             let failures = report.failures.clone();
             let branch = branch.unwrap_or_default();
             watch.with_ledger(app, |l| l.record(path, &branch, &sha));
@@ -514,6 +520,11 @@ fn start_fix(
                 },
             );
         };
+        let watched = if manual.is_some() {
+            Watch::Present
+        } else {
+            Watch::Alone
+        };
         let meter = super::history::meter(
             &app,
             Path::new(&path),
@@ -522,7 +533,7 @@ fn start_fix(
             manual.unwrap_or(BudgetRule::Strict),
         );
         repair(
-            &app, &path, &target, &failures, harness, meter, &cancel, &mut emit,
+            &app, &path, &target, &failures, harness, watched, meter, &cancel, &mut emit,
         );
         // Gleich neu nachsehen: Die CI läuft jetzt für den neuen Commit.
         watch.wake_up();
@@ -536,6 +547,7 @@ fn repair(
     target: &FixTarget,
     failures: &[FailedCheck],
     harness: HarnessKind,
+    watch: Watch,
     meter: Meter,
     cancel: &Arc<AtomicBool>,
     emit: &mut dyn FnMut(RepairEvent),
@@ -553,8 +565,8 @@ fn repair(
     if let Err(reason) = ensure_ready(harness, &root, false, || {}) {
         return fail(emit, reason);
     }
-    let env = match super::models::session_env(app, harness) {
-        Ok(env) => env.unwrap_or_default(),
+    let env = match super::models::session_env(app, harness, &root, watch) {
+        Ok(env) => env,
         Err(err) => return fail(emit, err),
     };
     let accounts = match accounts_file(app) {

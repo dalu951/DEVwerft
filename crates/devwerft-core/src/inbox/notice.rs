@@ -76,6 +76,10 @@ fn sentence(reason: Reason) -> (&'static str, &'static str) {
             "Im Projekt gibt es Neues, das du dir erst ansehen solltest.",
             "There is something new in the project you should look at first.",
         ),
+        Reason::Account => (
+            "Ein Agent arbeitet mit deiner Anmeldung nicht ohne dich.",
+            "With your sign-in, an agent does not work without you.",
+        ),
         Reason::CiRed => ("Die CI ist rot.", "The CI is red."),
         Reason::ReviewReady => (
             "Ein Pull Request ist geprüft. Das Ergebnis wartet auf dich.",

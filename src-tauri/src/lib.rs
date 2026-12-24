@@ -9,7 +9,7 @@ use tauri::Manager;
 use commands::{
     archive, attachments, automation, autopilot, backup, care, checkpoints, checks, design,
     diagnostics, ecc, evals, files, flow, forge, git, git_sync, history, hunks, hunt, ideas, inbox,
-    journey, learn, link, local_models, mcp, models, packages, parallel, preview, project,
+    journey, learn, link, local_models, logins, mcp, models, packages, parallel, preview, project,
     projects, proof, publish, queue, research, resume, review, roadmap, sandbox, security_watch,
     sessions, setup, skills, speech, terminal, trust, updates, uptime,
 };
@@ -339,7 +339,10 @@ pub fn run() {
             models::models_settings,
             models::models_save,
             models::models_remove,
+            logins::logins_view,
+            logins::logins_alone,
             models::models_use_for,
+            models::models_use_alone,
             models::models_probe,
             models::models_usage,
             models::models_check,

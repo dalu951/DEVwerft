@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AccountNote from "#lib/components/AccountNote.svelte";
   import BudgetHint from "#lib/components/BudgetHint.svelte";
   import { openInEditor } from "#lib/files.svelte";
   import { i18n, t } from "#lib/i18n/index.svelte";
@@ -166,6 +167,7 @@
         {#each harnessOptions as h}<option value={h.kind}>{h.label}</option>{/each}
       </select>
     </label>
+    {#if overview.settings.auto}<AccountNote harness={overview.settings.harness} project={repo} />{/if}
   </section>
 
   <div class="toolbar">
