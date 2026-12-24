@@ -79,10 +79,10 @@ impl Repo {
 
     /// Setzt Autor und E-Mail nur für dieses Repository.
     pub fn set_identity(&self, name: &str, email: &str) -> Result<(), GitError> {
-        let mut config = self.inner.config()?;
-        config.set_str("user.name", name)?;
-        config.set_str("user.email", email)?;
-        Ok(())
+        super::config::edit(&self.inner, |config| {
+            config.set_str("user.name", name)?;
+            config.set_str("user.email", email)
+        })
     }
 
     pub fn info(&self) -> Result<RepoInfo, GitError> {

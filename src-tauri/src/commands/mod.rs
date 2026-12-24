@@ -23,6 +23,7 @@ pub mod hunt;
 pub mod ideas;
 pub mod inbox;
 pub mod journey;
+pub mod lead;
 pub mod learn;
 pub mod link;
 pub mod local_models;

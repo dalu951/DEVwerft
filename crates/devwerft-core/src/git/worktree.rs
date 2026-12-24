@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use git2::{BranchType, Repository, RepositoryState, WorktreeAddOptions, build::CheckoutBuilder};
 
+use super::config;
 use super::error::GitError;
 use super::leftover::Leftover;
 use super::native::command_error;
@@ -98,14 +99,15 @@ impl Repo {
             return Err(err);
         }
 
-        let mut config = main.config()?;
         let first_line = task.lines().next().unwrap_or_default().trim();
-        config.set_str(&format!("branch.{branch_name}.description"), task.trim())?;
-        config.set_str(&format!("branch.{branch_name}.{TASK_KEY}"), first_line)?;
-        config.set_str(&format!("branch.{branch_name}.{AGENT_KEY}"), agent)?;
-        if let Some(base) = &base {
-            config.set_str(&format!("branch.{branch_name}.{BASE_KEY}"), base)?;
-        }
+        let key = |key: &str| format!("branch.{branch_name}.{key}");
+        config::edit(&main, |config| {
+            config.set_str(&key("description"), task.trim())?;
+            config.set_str(&key(TASK_KEY), first_line)?;
+            config.set_str(&key(AGENT_KEY), agent)?;
+            base.iter()
+                .try_for_each(|base| config.set_str(&key(BASE_KEY), base))
+        })?;
         self.worktree(&name)
     }
 
@@ -510,13 +512,15 @@ impl Repo {
         prune.valid(true).working_tree(true).locked(false);
         handle.prune(Some(&mut prune))?;
         if delete_branch {
-            if let Ok(mut branch) = main.find_branch(&wt.branch, BranchType::Local) {
-                branch.delete()?;
-            }
-            if let Ok(mut config) = main.config() {
+            // Vor dem Branch: Sonst räumt libgit2 hier auf und tauscht die Datei aus.
+            config::edit(&main, |config| {
                 for key in ["description", TASK_KEY, AGENT_KEY, BASE_KEY] {
                     let _ = config.remove(&format!("branch.{}.{key}", wt.branch));
                 }
+                Ok(())
+            })?;
+            if let Ok(mut branch) = main.find_branch(&wt.branch, BranchType::Local) {
+                branch.delete()?;
             }
         }
         Ok(())

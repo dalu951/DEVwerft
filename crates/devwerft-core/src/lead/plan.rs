@@ -293,7 +293,9 @@ pub fn read(text: &str, board: &Board) -> Option<(Plan, Vec<String>)> {
     for note in items(&json["notes"]) {
         let text = words(&note["text"]);
         match number(&note["thread"]).and_then(|id| board.thread(id)) {
-            Some(thread) if !thread.over() && !text.is_empty() => plan.notes.push((thread.id, text)),
+            Some(thread) if !thread.over() && !text.is_empty() => {
+                plan.notes.push((thread.id, text))
+            }
             Some(thread) if thread.over() => problems.push(format!(
                 "Thread #{} is over and reads no notes. Start a new thread instead.",
                 thread.id
@@ -301,7 +303,10 @@ pub fn read(text: &str, board: &Board) -> Option<(Plan, Vec<String>)> {
             _ => problems.push(format!("Unusable note: {note}")),
         }
     }
-    plan.stop = items(&json["stop"]).into_iter().filter_map(number).collect();
+    plan.stop = items(&json["stop"])
+        .into_iter()
+        .filter_map(number)
+        .collect();
     if plan.reply.is_empty() {
         problems.push("\"reply\" is missing. Tell the user what you do.".into());
     }

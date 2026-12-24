@@ -35,7 +35,10 @@ fn bereiche_ueberschneiden_sich_nur_wenn_eine_datei_in_beiden_liegen_kann() {
     let search = area(&["src/search", "docs/search.md"]);
     assert!(search.overlaps(&area(&["src/search/index.ts"])));
     assert!(search.overlaps(&area(&["src"])));
-    assert!(search.overlaps(&area(&["Docs/Search.md"])), "Windows, macOS");
+    assert!(
+        search.overlaps(&area(&["Docs/Search.md"])),
+        "Windows, macOS"
+    );
     assert!(!search.overlaps(&area(&["src/searching", "docs/search.md.bak"])));
     assert!(search.overlaps(&Area::default()), "leer ist alles");
     assert!(search.contains("src/search/a/b.ts"));
@@ -58,7 +61,10 @@ fn angaben_werden_zu_pfaden_im_projekt() {
         read(&["src/routes/[id]/+page.svelte"]),
         (paths(&["src/routes/[id]/+page.svelte"]), 0)
     );
-    assert_eq!(read(&["../fremd", "/etc", "C:\\x", "~/x", "b"]), (paths(&["b"]), 4));
+    assert_eq!(
+        read(&["../fremd", "/etc", "C:\\x", "~/x", "b"]),
+        (paths(&["b"]), 4)
+    );
     for whole in ["**/*", ".", "*.md"] {
         assert_eq!(read(&["src", whole]), (Vec::new(), 0), "{whole}");
     }
@@ -109,6 +115,7 @@ fn place(name: &str) -> Place {
         path: PathBuf::from("/kopie").join(name),
         start: "abc".into(),
         aside: Vec::new(),
+        set_up: true,
     }
 }
 
@@ -130,7 +137,10 @@ fn zehn_threads_starten_auf_einmal_der_elfte_wartet() {
         ..Settings::default()
     });
     assert_eq!(b.settings.at_once, AT_ONCE);
-    assert!(!b.settings.push, "ohne Übernehmen gibt es nichts zu übertragen");
+    assert!(
+        !b.settings.push,
+        "ohne Übernehmen gibt es nichts zu übertragen"
+    );
     assert_eq!(b.settings.autonomy, Autonomy::Careful);
 }
 
@@ -158,7 +168,11 @@ fn ueberschneidungen_laufen_nacheinander() {
     assert_eq!(ids(&b.start(4)), [3]);
     b.finish(3, ended(State::Done), 5);
     assert_eq!(ids(&b.start(5)), [4]);
-    b.follow(plan(vec![draft("d", &["ganz/woanders"], &[])]), Call::User, 6);
+    b.follow(
+        plan(vec![draft("d", &["ganz/woanders"], &[])]),
+        Call::User,
+        6,
+    );
     assert!(b.start(6).is_empty(), "wer alles besitzt, läuft allein");
 }
 
@@ -190,8 +204,14 @@ fn jede_datei_gehoert_nur_einem() {
     assert_eq!(
         b.claim(2, &files(&["src/b/y.ts", "Frei.md", "src/a/neu.ts"])),
         [
-            Taken { file: "Frei.md".into(), by: 1 },
-            Taken { file: "src/a/neu.ts".into(), by: 1 }
+            Taken {
+                file: "Frei.md".into(),
+                by: 1
+            },
+            Taken {
+                file: "src/a/neu.ts".into(),
+                by: 1
+            }
         ]
     );
     assert_eq!(b.thread(2).unwrap().files, ["src/b/y.ts"]);
@@ -274,6 +294,85 @@ fn nachrichten_wecken_nur_wer_haengt() {
     assert!(b.resume(1));
     assert!(b.thread(1).unwrap().approved, "der Mensch hat zugestimmt");
     assert!(!b.resume(3));
+}
+
+#[test]
+fn ohne_budget_bleibt_liegen_was_noch_nicht_laeuft() {
+    let mut board = Board::new("/projekt");
+    board.follow(
+        plan(vec![draft("a", &["a"], &[]), draft("b", &["a"], &[])]),
+        Call::User,
+        1,
+    );
+    assert_eq!(ids(&board.start(1)), [1]);
+    assert!(!board.quiet());
+    assert!(board.hold_back(Some("Das Budget ist aufgebraucht.")));
+    assert_eq!(board.thread(1).unwrap().state, State::Running);
+    let second = board.thread(2).unwrap();
+    assert_eq!(second.state, State::Paused);
+    assert_eq!(
+        second.reason.as_deref(),
+        Some("Das Budget ist aufgebraucht.")
+    );
+    assert!(!board.hold_back(None), "da wartet nichts mehr");
+    board.finish(1, ended(State::Stuck), 2);
+    assert!(board.quiet());
+}
+
+#[test]
+fn scheitert_die_leitung_versucht_sie_es_nicht_von_selbst_wieder() {
+    let mut board = Board::new("/projekt");
+    board.follow(plan(vec![draft("a", &["a"], &[])]), Call::User, 1);
+    board.start(1);
+    board.finish(1, ended(State::Done), 2);
+    board.follow_up();
+    assert_eq!(board.take_turn(), Some(Call::Results));
+    board.fail_turn("Kein Netz.", 3);
+    board.warn("Kein Netz.", 4);
+    assert_eq!(
+        board.talk.iter().filter(|m| m.text == "Kein Netz.").count(),
+        1
+    );
+    board.follow_up();
+    assert_eq!(board.take_turn(), None);
+    // Das Ergebnis ist nicht verloren.
+    board.say("Und?", 5);
+    assert_eq!(board.take_turn(), Some(Call::User));
+    assert_eq!(board.fresh, [1]);
+}
+
+#[test]
+fn nach_dem_anhalten_wartet_auch_die_leitung() {
+    let mut board = Board::new("/projekt");
+    let drafts = vec![draft("a", &["a"], &[]), draft("b", &["b"], &[])];
+    board.follow(plan(drafts), Call::User, 1);
+    board.start(1);
+    board.finish(1, ended(State::Done), 2);
+    board.halt();
+    board.finish(2, ended(State::Paused), 3);
+    board.follow_up();
+    assert_eq!(board.take_turn(), None);
+    // Geht es weiter, hört sie auch wieder zu.
+    assert!(board.resume(2));
+    board.start(4);
+    board.finish(2, ended(State::Done), 5);
+    board.follow_up();
+    assert_eq!(board.take_turn(), Some(Call::Results));
+}
+
+#[test]
+fn eine_verschwundene_kopie_faengt_von_vorn_an() {
+    let mut board = Board::new("/projekt");
+    board.follow(plan(vec![draft("a", &["a"], &[])]), Call::User, 1);
+    board.start(1);
+    board.thread_mut(1).unwrap().place = Some(place("a"));
+    board.claim(1, &["a/x".into()]);
+    board.finish(1, ended(State::Ready), 2);
+    assert!(board.resume(1) && board.thread(1).unwrap().approved);
+    board.uproot(1);
+    let thread = board.thread(1).unwrap();
+    assert!(thread.place.is_none() && thread.files.is_empty());
+    assert!(!thread.approved && !thread.reviewed);
 }
 
 #[test]
@@ -397,7 +496,10 @@ fn aus_der_antwort_werden_threads() {
     assert_eq!(b.thread(3).unwrap().subject(), "docs: Doku");
     assert_eq!(b.thread(1).unwrap().notes, ["Beeil dich"]);
     let last = b.talk.last().unwrap();
-    assert_eq!((last.from, last.threads.as_slice()), (Speaker::Lead, &[2, 3][..]));
+    assert_eq!(
+        (last.from, last.threads.as_slice()),
+        (Speaker::Lead, &[2, 3][..])
+    );
     assert_eq!(agent.prompts.len(), 1);
 }
 
@@ -412,8 +514,15 @@ fn ein_schlechter_plan_geht_genau_einmal_zurueck() {
         {"id": "b", "title": "B", "task": "b", "files": ["src"], "after": ["a"]}]}"#;
     let mut agent = Talker::new(&[same, better]);
     assert_eq!(turn(&b, &mut agent).unwrap().reply, "Besser");
-    assert!(agent.prompts[1].contains("own the same files"), "{}", agent.prompts[1]);
-    assert!(agent.prompts[1].contains("PROJECT LEAD step"), "wiederholt den Auftrag");
+    assert!(
+        agent.prompts[1].contains("own the same files"),
+        "{}",
+        agent.prompts[1]
+    );
+    assert!(
+        agent.prompts[1].contains("PROJECT LEAD step"),
+        "wiederholt den Auftrag"
+    );
 
     // Bleibt es dabei, gilt der Plan. Das Brett lässt sie nacheinander laufen.
     let mut agent = Talker::new(&[same, same]);
@@ -581,9 +690,9 @@ impl Checker for Inspector {
     fn run(&self, check: &Check) -> CheckResult {
         self.ran.fetch_add(1, Ordering::Relaxed);
         let entries = std::fs::read_dir(self.root.join("src")).unwrap();
-        let red = entries.flatten().any(|e| {
-            std::fs::read_to_string(e.path()).is_ok_and(|text| text.contains("ROT"))
-        });
+        let red = entries
+            .flatten()
+            .any(|e| std::fs::read_to_string(e.path()).is_ok_and(|text| text.contains("ROT")));
         CheckResult {
             name: check.name.clone(),
             outcome: if red {
@@ -711,6 +820,7 @@ impl Project {
                 path: desk.path.clone(),
                 start: desk.start().unwrap().into(),
                 aside: desk.aside(),
+                set_up: true,
             });
         });
         let mut agent = Script {
@@ -773,10 +883,10 @@ impl Office for Desktop<'_> {
     fn others(&self) -> Vec<(String, Area)> {
         self.project.change(|b| b.others(self.id))
     }
-    fn moved(&self, start: &str) {
+    fn moved(&self, start: &str, aside: &[String]) {
         self.project.change(|b| {
-            let thread = b.thread_mut(self.id).unwrap();
-            thread.place.as_mut().unwrap().start = start.into();
+            let place = b.thread_mut(self.id).unwrap().place.as_mut().unwrap();
+            (place.start, place.aside) = (start.into(), aside.to_vec());
         });
     }
     fn red_before(
@@ -800,7 +910,11 @@ impl Office for Desktop<'_> {
 }
 
 fn outcome(thread: &Thread, name: &str) -> Option<CheckOutcome> {
-    thread.checks.iter().find(|c| c.name == name).map(|c| c.outcome)
+    thread
+        .checks
+        .iter()
+        .find(|c| c.name == name)
+        .map(|c| c.outcome)
 }
 
 #[test]
@@ -846,15 +960,25 @@ fn zehn_threads_zugleich_und_keine_datei_doppelt() {
         for file in thread.files {
             assert!(owners.insert(file.clone()), "{file} hatte zwei Besitzer");
         }
-        assert_eq!(project.read(&names[id as usize - 1]), format!("Thread {id}\n"));
+        assert_eq!(
+            project.read(&names[id as usize - 1]),
+            format!("Thread {id}\n")
+        );
     }
     assert_eq!(owners.len(), 11, "zehn eigene und die gemeinsame");
-    assert_eq!(project.looks.load(Ordering::Relaxed), 1, "eine Vorprüfung für alle");
+    assert_eq!(
+        project.looks.load(Ordering::Relaxed),
+        1,
+        "eine Vorprüfung für alle"
+    );
     assert!(project.repo().worktrees().unwrap().is_empty());
     assert_eq!(git(&project.root, &["status", "--porcelain"]), "");
     // Jede Datei hat genau einen Commit, der sie anlegt.
     for name in &names {
-        let log = git(&project.root, &["log", "--no-merges", "--format=%s", "--", name]);
+        let log = git(
+            &project.root,
+            &["log", "--no-merges", "--format=%s", "--", name],
+        );
         assert_eq!(log, format!("feat: {name}"));
     }
 }
@@ -886,7 +1010,12 @@ fn rote_pruefungen_gehen_zurueck_und_die_arbeit_wird_uebernommen() {
         "feat: Suche"
     );
     let stages = project.stages.lock().unwrap();
-    for stage in [Stage::Baseline, Stage::Fixing, Stage::Reviewing, Stage::TakingOver] {
+    for stage in [
+        Stage::Baseline,
+        Stage::Fixing,
+        Stage::Reviewing,
+        Stage::TakingOver,
+    ] {
         assert!(stages.contains(&stage), "{stage:?}");
     }
 }
@@ -922,7 +1051,10 @@ fn wer_nicht_weiterkommt_haengt_und_macht_in_seiner_kopie_weiter() {
     assert!(prompts[0].contains("already contains changes in: src/a.txt"));
     assert!(prompts[1].contains("Schreib zwei hinein"));
     let thread = project.thread(1);
-    assert_eq!((thread.state, thread.report.as_str()), (State::Done, "Mit Hinweis geschafft"));
+    assert_eq!(
+        (thread.state, thread.report.as_str()),
+        (State::Done, "Mit Hinweis geschafft")
+    );
     assert_eq!(project.read("src/a.txt"), "zwei\n");
 }
 
@@ -938,7 +1070,10 @@ fn was_vorher_rot_war_haelt_nicht_auf() {
     assert_eq!(thread.state, State::Done);
     let note = thread.checks.iter().find(|c| c.name == "Tests").unwrap();
     assert_eq!(note.outcome, CheckOutcome::Failed);
-    assert_eq!(note.why.as_deref(), Some("Das war schon vor dieser Arbeit rot."));
+    assert_eq!(
+        note.why.as_deref(),
+        Some("Das war schon vor dieser Arbeit rot.")
+    );
 }
 
 #[test]
@@ -972,7 +1107,11 @@ fn der_neue_stand_kommt_erst_in_die_kopie_und_konflikte_loest_der_agent() {
     assert!(prompts[2].contains("these files conflict:\n- src/a.txt"));
     let thread = project.thread(1);
     assert_eq!(thread.state, State::Done, "{thread:?}");
-    assert_eq!(thread.files, ["src/a.txt"], "fremde Commits zählen nicht als seine");
+    assert_eq!(
+        thread.files,
+        ["src/a.txt"],
+        "fremde Commits zählen nicht als seine"
+    );
     assert_eq!(project.read("src/a.txt"), "von beiden\n");
     assert_eq!(project.read("src/neu.txt"), "neu\n");
 }
@@ -1050,9 +1189,15 @@ fn ohne_erlaubnis_wartet_fertige_arbeit_auf_den_menschen() {
     assert!(project.change(|b| b.resume(1)));
     let begun = project.change(|b| b.start(2));
     let (prompts, _) = project.run(&begun[0], Vec::new());
-    assert!(prompts.is_empty(), "zum Übernehmen braucht es keinen Agenten");
+    assert!(
+        prompts.is_empty(),
+        "zum Übernehmen braucht es keinen Agenten"
+    );
     let thread = project.thread(1);
-    assert_eq!((thread.state, thread.unsaved), (State::Ready, vec!["src/b.txt".to_string()]));
+    assert_eq!(
+        (thread.state, thread.unsaved),
+        (State::Ready, vec!["src/b.txt".to_string()])
+    );
     assert_eq!(thread.report, "Fertig", "der Bericht bleibt");
 
     project.save("gesichert");
@@ -1154,7 +1299,10 @@ fn hoechstens_zwei_pruefen_zugleich() {
         for _ in 0..8 {
             scope.spawn(|| {
                 let paced = Paced {
-                    inner: Slow { now: &now, most: &most },
+                    inner: Slow {
+                        now: &now,
+                        most: &most,
+                    },
                     slots: &slots,
                     cancel: &go,
                 };

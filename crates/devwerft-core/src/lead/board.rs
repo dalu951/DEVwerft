@@ -127,6 +127,9 @@ pub struct Place {
     /// Reste der Einrichtung, die nicht zur Arbeit gehören.
     #[serde(default)]
     pub aside: Vec<String>,
+    /// Die Einrichtung ist durch. Vorher hat der Agent noch nichts getan.
+    #[serde(default)]
+    pub set_up: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -399,9 +402,10 @@ impl Board {
         let mut own = Vec::new();
         let mut taken = Vec::new();
         for file in files {
-            let owner = self.threads.iter().find(|other| {
-                other.id != id && other.holds() && other.extent().contains(file)
-            });
+            let owner = self
+                .threads
+                .iter()
+                .find(|other| other.id != id && other.holds() && other.extent().contains(file));
             match owner {
                 Some(owner) => taken.push(Taken {
                     file: file.clone(),
@@ -474,6 +478,7 @@ impl Board {
         thread.approved |= thread.state == State::Ready;
         thread.state = State::Waiting;
         thread.news = false;
+        self.follow_ups = 0;
         true
     }
 
@@ -516,7 +521,12 @@ impl Board {
         for draft in plan.threads {
             self.last += 1;
             let mut after: Vec<u64> = draft.after.iter().map(|i| first + *i as u64).collect();
-            after.extend(draft.after_known.iter().filter(|id| self.thread(**id).is_some()));
+            after.extend(
+                draft
+                    .after_known
+                    .iter()
+                    .filter(|id| self.thread(**id).is_some()),
+            );
             self.threads.push(Thread {
                 id: self.last,
                 title: draft.title,
@@ -550,7 +560,12 @@ impl Board {
             }
         }
         self.busy = false;
-        self.tell(Speaker::Lead, plan.reply, (first..first + new).collect(), at);
+        self.tell(
+            Speaker::Lead,
+            plan.reply,
+            (first..first + new).collect(),
+            at,
+        );
         plan.stop
             .into_iter()
             .collect::<BTreeSet<_>>()
@@ -559,10 +574,62 @@ impl Board {
             .collect()
     }
 
-    /// Die Leitung konnte nicht antworten.
+    /// Die Leitung konnte nicht antworten. Die Ergebnisse liest sie, wenn der
+    /// Mensch das nächste Mal schreibt; von sich aus versucht sie es nicht noch
+    /// einmal.
     pub fn fail_turn(&mut self, reason: &str, at: i64) {
         self.busy = false;
-        self.tell(Speaker::App, reason, Vec::new(), at);
+        self.follow_ups = FOLLOW_UPS;
+        for id in std::mem::take(&mut self.fresh) {
+            if let Some(thread) = self.thread_mut(id).filter(|t| t.state != State::Dropped) {
+                thread.news = true;
+            }
+        }
+        self.warn(reason, at);
+    }
+
+    /// DEVwerft meldet etwas, dasselbe aber nicht zweimal hintereinander.
+    pub fn warn(&mut self, reason: &str, at: i64) {
+        let known = self.talk.last();
+        if !known.is_some_and(|m| m.from == Speaker::App && m.text == reason) {
+            self.tell(Speaker::App, reason, Vec::new(), at);
+        }
+    }
+
+    /// Was noch nicht läuft, bleibt liegen, bis der Mensch es fortsetzt. `true`,
+    /// wenn das etwas betraf.
+    pub fn hold_back(&mut self, reason: Option<&str>) -> bool {
+        let mut any = false;
+        for thread in &mut self.threads {
+            if thread.state == State::Waiting {
+                thread.state = State::Paused;
+                thread.reason = reason.map(Into::into);
+                any = true;
+            }
+        }
+        any
+    }
+
+    /// Der Mensch hält alles an. Auch die Leitung wartet dann auf ihn.
+    pub fn halt(&mut self) {
+        self.call = None;
+        self.follow_ups = FOLLOW_UPS;
+        self.hold_back(None);
+    }
+
+    /// Läuft gerade nichts, auch die Leitung nicht?
+    pub fn quiet(&self) -> bool {
+        !self.busy && self.threads.iter().all(|t| t.state != State::Running)
+    }
+
+    /// Die Kopie eines Threads ist weg. Er fängt von vorn an.
+    pub fn uproot(&mut self, id: u64) {
+        if let Some(thread) = self.thread_mut(id) {
+            thread.place = None;
+            thread.red = None;
+            thread.files.clear();
+            (thread.reviewed, thread.approved) = (false, false);
+        }
     }
 
     /// Hält einen Thread an, der nicht läuft. Laufende hält ihr Prozess an.
@@ -584,13 +651,7 @@ impl Board {
             }
         }
         // Ohne Klick startet nach einem Neustart nichts von selbst.
-        if !broken.is_empty() {
-            for thread in &mut self.threads {
-                if thread.state == State::Waiting {
-                    thread.state = State::Paused;
-                }
-            }
-        }
+        self.hold_back(None);
         if self.busy || self.call.is_some() {
             self.busy = false;
             self.call = None;

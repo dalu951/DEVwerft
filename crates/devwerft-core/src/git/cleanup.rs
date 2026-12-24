@@ -147,9 +147,10 @@ impl Repo {
             let commit = self.inner.find_commit(oid)?;
             self.inner.branch(&entry.name, &commit, false)?;
             if let Some((remote, merge)) = &entry.upstream {
-                let mut config = self.inner.config()?;
-                config.set_str(&format!("branch.{}.remote", entry.name), remote)?;
-                config.set_str(&format!("branch.{}.merge", entry.name), merge)?;
+                super::config::edit(&self.inner, |config| {
+                    config.set_str(&format!("branch.{}.remote", entry.name), remote)?;
+                    config.set_str(&format!("branch.{}.merge", entry.name), merge)
+                })?;
             }
         }
         Ok(())

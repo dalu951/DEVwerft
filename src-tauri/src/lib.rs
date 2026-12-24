@@ -9,10 +9,10 @@ use tauri::Manager;
 use commands::{
     archive, attachments, automation, autopilot, backup, care, checkpoints, checks, damaged,
     design, diagnostics, ecc, evals, files, flow, forge, git, git_sync, history, hunks, hunt,
-    ideas, inbox, journey, learn, link, local_models, logins, mcp, models, packages, parallel,
-    preview, project, projects, proof, publish, queue, research, resume, review, roadmap, sandbox,
-    security_watch, sessions, setup, skills, speech, talks, terminal, trust, updates, upgrade,
-    uptime,
+    ideas, inbox, journey, lead, learn, link, local_models, logins, mcp, models, packages,
+    parallel, preview, project, projects, proof, publish, queue, research, resume, review, roadmap,
+    sandbox, security_watch, sessions, setup, skills, speech, talks, terminal, trust, updates,
+    upgrade, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -47,6 +47,7 @@ pub fn run() {
         .manage(hunt::Hunts::default())
         .manage(proof::Proofs::default())
         .manage(upgrade::Upgrades::default())
+        .manage(lead::Leads::default())
         .manage(autopilot::Autopilot::default())
         .manage(backup::Backups::default())
         .manage(security_watch::SecurityWatch::default())
@@ -106,6 +107,7 @@ pub fn run() {
             hunt::sweep(app.handle());
             proof::sweep(app.handle());
             upgrade::recover(app.handle());
+            lead::recover(app.handle());
             uptime::start(app.handle());
             inbox::start(app.handle());
             resume::start(app.handle());
@@ -329,6 +331,14 @@ pub fn run() {
             roadmap::roadmap_task_started,
             roadmap::roadmap_task_finished,
             roadmap::roadmap_task_blocked,
+            lead::lead_board,
+            lead::lead_say,
+            lead::lead_settings,
+            lead::lead_note,
+            lead::lead_stop,
+            lead::lead_go_on,
+            lead::lead_drop,
+            lead::lead_clear,
             learn::learning_overview,
             learn::learning_set_enabled,
             learn::learning_adopt,

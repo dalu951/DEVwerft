@@ -18,8 +18,8 @@
     zurück. Bleibt es dabei, laufen die Threads nacheinander. Ein Thread ohne Bereich besitzt alles und läuft
     allein.
   - **Fremde Dateien sind eine gescheiterte Prüfung.** Vor jeder Prüfung meldet ein Thread an, was er wirklich
-    geändert hat. Gehört davon etwas einem anderen, muss er es zurücknehmen, sonst wird nichts übernommen.
-    Freie Dateien außerhalb seines Bereichs gehen dabei an ihn über. Das Anmelden geschieht unter der Sperre
+    geändert hat. Gehört davon etwas einem anderen, legt DEVwerft es zurück, und der Agent löst seinen Auftrag
+    ohne diese Datei. Freie Dateien außerhalb seines Bereichs gehen dabei an ihn über. Das Anmelden geschieht unter der Sperre
     der Ablage, zwei Threads können also nie dieselbe Datei bekommen.
   - **Ein Bereich bleibt belegt,** bis die Arbeit übernommen oder verworfen ist, auch wenn der Thread hängt.
   - **Ablauf eines Threads:** eigene Arbeitskopie, Einrichtung, Prüfungen vor der Arbeit, Arbeit mit Tests
@@ -41,7 +41,10 @@
   - **Neustart:** Laufende Threads gelten danach als angehalten und behalten Kopie und Bereich. Weiter geht es
     auf Klick.
   - **Rechnerlast:** Höchstens zwei Threads prüfen zugleich, die anderen warten. Agenten warten vor allem auf
-    ihr Modell, Prüfungen brauchen den Rechner.
+    ihr Modell, Prüfungen brauchen den Rechner. Arbeitskopien legt DEVwerft je Projekt nacheinander an, weil Git
+    seine Konfiguration nur einmal zugleich schreiben lässt.
+  - **Nutzungsgrenze oder Budget erreicht:** Dann bleiben auch die wartenden Threads liegen, statt nacheinander
+    an derselben Grenze zu scheitern.
 - **Grenzen:**
   - Beim Schreiben hindert nichts einen Agenten, in *seiner* Kopie eine fremde Datei zu ändern. Zugesichert
     ist, dass so etwas nicht übernommen wird.

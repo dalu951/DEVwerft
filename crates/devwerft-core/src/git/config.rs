@@ -1,0 +1,135 @@
+//! Ändert `.git/config`, ohne die Datei auszutauschen. Git und libgit2 legen eine
+//! neue an ihre Stelle. In der Abschottung eines laufenden Agenten verschwände
+//! damit der Schreibschutz, der auf der alten liegt (ADR-0043), und ein Agent,
+//! der gerade startet, fände sie nicht.
+
+use std::fs::{self, File, OpenOptions};
+use std::io::{ErrorKind, Write};
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use git2::{Config, Repository};
+
+use super::GitError;
+
+/// So lange wartet eine Änderung auf eine andere.
+const PATIENCE: Duration = Duration::from_secs(10);
+
+/// Die Sperre von Git selbst: Solange es die Datei gibt, ändert niemand sonst
+/// etwas.
+struct Lock(PathBuf);
+
+impl Lock {
+    fn take(path: PathBuf) -> std::io::Result<Self> {
+        let since = Instant::now();
+        loop {
+            match OpenOptions::new().write(true).create_new(true).open(&path) {
+                Ok(_) => return Ok(Self(path)),
+                Err(err)
+                    if err.kind() == ErrorKind::AlreadyExists && since.elapsed() < PATIENCE =>
+                {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                Err(err) => return Err(err),
+            }
+        }
+    }
+}
+
+impl Drop for Lock {
+    fn drop(&mut self) {
+        let _ = fs::remove_file(&self.0);
+    }
+}
+
+/// Schreibt über den alten Inhalt. Wer gleichzeitig liest, sieht nie einen Rest
+/// davon: Bis zum Kürzen stehen dort leere Zeilen.
+fn overwrite(path: &std::path::Path, text: &[u8]) -> std::io::Result<()> {
+    let mut file: File = OpenOptions::new().write(true).open(path)?;
+    let before = file.metadata()?.len() as usize;
+    let mut padded = text.to_vec();
+    padded.resize(before.max(text.len()), b'\n');
+    file.write_all(&padded)?;
+    file.set_len(text.len() as u64)
+}
+
+/// Ändert die Einstellungen des Projekts, auch die für seine Arbeitskopien.
+pub(super) fn edit(
+    repo: &Repository,
+    work: impl FnOnce(&mut Config) -> Result<(), git2::Error>,
+) -> Result<(), GitError> {
+    let trouble = |err: std::io::Error| GitError::Git(format!(".git/config: {err}"));
+    let path = repo.commondir().join("config");
+    let lock = Lock::take(path.with_file_name("config.lock")).map_err(trouble)?;
+    // Geändert wird die Sperrdatei, übernommen nur ihr Inhalt.
+    let before = fs::read(&path).map_err(trouble)?;
+    fs::write(&lock.0, &before).map_err(trouble)?;
+    work(&mut Config::open(&lock.0)?)?;
+    let after = fs::read(&lock.0).map_err(trouble)?;
+    if after != before {
+        overwrite(&path, &after).map_err(trouble)?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn project() -> (tempfile::TempDir, Repository) {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = Repository::init(dir.path()).unwrap();
+        (dir, repo)
+    }
+
+    #[test]
+    fn die_datei_bleibt_dieselbe() {
+        let (_dir, repo) = project();
+        let path = repo.commondir().join("config");
+        // Ein zweiter Name zeigt, ob es noch dieselbe Datei ist.
+        let twin = path.with_file_name("zwilling");
+        fs::hard_link(&path, &twin).unwrap();
+        edit(&repo, |c| c.set_str("branch.a.description", "Zwei\nZeilen")).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), fs::read(&twin).unwrap());
+        let value = |key: &str| repo.config().unwrap().snapshot().unwrap().get_string(key);
+        assert_eq!(value("branch.a.description").unwrap(), "Zwei\nZeilen");
+
+        edit(&repo, |c| c.remove("branch.a.description")).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), fs::read(&twin).unwrap());
+        assert!(value("branch.a.description").is_err());
+        assert!(!fs::read_to_string(&path).unwrap().ends_with("\n\n"));
+        assert!(!path.with_file_name("config.lock").exists());
+    }
+
+    #[test]
+    fn ein_fehler_aendert_nichts_und_gibt_die_sperre_frei() {
+        let (_dir, repo) = project();
+        let path = repo.commondir().join("config");
+        let before = fs::read(&path).unwrap();
+        let result = edit(&repo, |c| {
+            c.set_str("branch.a.x", "1")?;
+            Err(git2::Error::from_str("nein"))
+        });
+        assert!(result.is_err());
+        assert_eq!(fs::read(&path).unwrap(), before);
+        edit(&repo, |c| c.set_str("branch.a.x", "1")).unwrap();
+    }
+
+    #[test]
+    fn gleichzeitige_aenderungen_gehen_nicht_verloren() {
+        let (dir, repo) = project();
+        std::thread::scope(|scope| {
+            for i in 0..8 {
+                let path = dir.path();
+                scope.spawn(move || {
+                    let repo = Repository::open(path).unwrap();
+                    edit(&repo, |c| c.set_str(&format!("branch.b{i}.x"), "1")).unwrap();
+                });
+            }
+        });
+        let config = repo.config().unwrap().snapshot().unwrap();
+        for i in 0..8 {
+            assert_eq!(config.get_string(&format!("branch.b{i}.x")).unwrap(), "1");
+        }
+    }
+}

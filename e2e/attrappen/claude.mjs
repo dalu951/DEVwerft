@@ -1,6 +1,6 @@
 // Spielt Claude Code nach Drehbuch: kein Modell, kein Netz. Die Antworten hängen nur am
 // Auftrag, den DEVwerft schickt. Kennt die Attrappe einen Auftrag nicht, scheitert sie laut.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 const args = process.argv.slice(2);
@@ -64,8 +64,7 @@ test("die Seite zählt", () => {
     return "Ein Test für den Zähler.";
   }
   if (prompt.includes("IMPLEMENT step")) {
-    // So lange arbeitet der Agent, damit die App mitten im Bauen enden kann (ADR-0105).
-    while (existsSync(`${process.env.HOME}/.claude/halt`)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    halted();
     write("index.html", PAGE);
     write(
       "zaehler.js",
@@ -81,8 +80,48 @@ document.querySelector("#mehr").addEventListener("click", () => {
   return null;
 }
 
+/** So lange arbeitet der Agent, damit die App mitten in der Arbeit enden kann (ADR-0105). */
+const halted = () => {
+  while (existsSync(`${process.env.HOME}/.claude/halt`)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+};
+
+/** Projektleitung (ADR-0110): zehn Teile zugleich, danach einer, der alle braucht. */
+function lead(prompt) {
+  if (prompt.includes("PROJECT LEAD step")) {
+    if (prompt.includes("Nobody wrote to you")) return json({ reply: "Alles ist fertig: zehn Teile und das Verzeichnis.", threads: [], notes: [], stop: [] });
+    const parts = Array.from({ length: 10 }, (_, i) => i + 1);
+    return json({
+      reply: "Ich verteile das auf zehn Threads, einer führt danach alles zusammen.",
+      threads: [
+        ...parts.map((n) => ({ id: `t${n}`, title: `Teil ${n} schreiben`, task: `Lege teile/teil-${n}.txt an.`, kind: "feat", files: [`teile/teil-${n}.txt`], after: [] })),
+        { id: "alle", title: "Verzeichnis anlegen", task: "Lege verzeichnis.txt mit allen Teilen an.", kind: "docs", files: ["verzeichnis.txt"], after: parts.map((n) => `t${n}`) },
+      ],
+      notes: [],
+      stop: [],
+    });
+  }
+  if (prompt.includes("You are a THREAD")) {
+    halted();
+    const n = prompt.match(/Lege teile\/teil-(\d+)\.txt/)?.[1];
+    if (!n) {
+      write("verzeichnis.txt", `${readdirSync("teile").sort().join("\n")}\n`);
+      return "Das Verzeichnis nennt alle Teile.";
+    }
+    // Einer greift in fremde Dateien, einer liefert erst etwas Kaputtes.
+    if (n === "3") write("teile/teil-4.txt", "von Thread 3\n");
+    write(`teile/teil-${n}.txt`, n === "5" ? "kaputt\n" : `Teil ${n}\n`);
+    return `Teil ${n} liegt da.`;
+  }
+  if (prompt.includes("files that belong to other threads")) return "Es geht auch ohne die fremde Datei.";
+  if (prompt.includes("DEVwerft checked your work and this failed")) {
+    write("teile/teil-5.txt", "Teil 5\n");
+    return "Teil 5 ist heil.";
+  }
+  return null;
+}
+
 function answer(prompt) {
-  const built = build(prompt);
+  const built = lead(prompt) ?? build(prompt);
   if (built) return built;
   if (prompt.includes("PLAN step")) return "Ziel: Ein Zähler auf einer Seite.\n1. Test\n2. Seite";
   if (prompt.includes("describes what they want to have")) {

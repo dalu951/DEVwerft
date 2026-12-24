@@ -155,6 +155,32 @@ Under “Starting from” you choose the branch an agent builds on. You can merg
 
 Installed packages take up a lot of space. DEVwerft shows how much the copies use and deletes packages and build output with one click. The work stays, and setup runs again before the next task.
 
+## Project lead
+
+Under **Project lead** you write in your own words what should be built or changed. The lead looks at your project, answers you and gives the work to threads. A thread is an agent of its own with a clear order. You can keep writing at any time, even while work is going on.
+
+Each thread works in its own copy of the project. DEVwerft checks the result, has failures fixed and then takes it over into your project. When all are finished, the lead reads the reports and tells you what is done. If something is still missing, it starts further threads by itself up to three times.
+
+### No file twice
+
+Up to ten threads work at once. Each one owns certain files and folders. DEVwerft starts a thread only when nobody else is working on them. If it needs some of them, it waits, and you see for whom. If a thread changes someone else's file anyway, DEVwerft puts it back. If you work on the same files yourself at the same time, there can be a conflict as usual. The thread then resolves it.
+
+### What threads may do
+
+Under “Agent and permissions” you choose the agent and decide:
+
+- **What threads may do:** only edit files, or also run commands.
+- **Take over checked work without asking:** If this is off, finished work waits for “Take over”.
+- **Then push to the Git service:** The branch goes to your Git service after every takeover.
+
+“Allow everything” switches all of this on at once. Your budget, the isolation and the checks still apply.
+
+### When a thread gets stuck
+
+The card says why. A message to the thread gives it a hint, and it tries again. “Try again” also works without one. “Drop” deletes its work. If there are unsaved changes in your project folder, “Save changes and take over” helps.
+
+After a usage limit or a restart the threads rest. Their work is kept, and “Continue all” carries on from there. The conversation and the threads are not part of the backup.
+
 ## When work is interrupted
 
 Below the work you then see why it stopped and how it can continue. This applies to “Build a feature”, free sessions and parallel agents.

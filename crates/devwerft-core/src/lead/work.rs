@@ -52,8 +52,9 @@ pub trait Office {
     fn notes(&self) -> Result<Vec<String>, FlowError>;
     /// Bereiche der anderen Threads, mit ihrem Titel.
     fn others(&self) -> Vec<(String, Area)>;
-    /// Der Vergleichsstand der Kopie ist ab jetzt dieser Commit.
-    fn moved(&self, start: &str);
+    /// Womit die Kopie ab jetzt verglichen wird: mit diesem Commit, ohne diese
+    /// Reste der Einrichtung.
+    fn moved(&self, start: &str, aside: &[String]);
     /// Welche Prüfungen bei `commit` schon rot sind. `look` sieht nach, falls es
     /// noch kein Thread weiß.
     fn red_before(
@@ -171,13 +172,12 @@ fn trouble(err: impl std::fmt::Display) -> FlowError {
 impl Job<'_, '_, '_> {
     fn run(&mut self) -> Result<End, FlowError> {
         self.baseline()?;
-        let mut files = self.changes()?;
+        let files = self.changes()?;
         // Wer nur noch übernehmen soll, braucht keinen Agenten mehr.
         let finished = self.thread.reviewed && !files.is_empty() && self.thread.notes.is_empty();
         if !finished {
             let prompt = self.order(&files);
             self.report = self.ask(Stage::Working, prompt)?;
-            files = self.changes()?;
         }
         let (mut fixes, mut returns) = (0, 0);
         loop {
@@ -187,7 +187,7 @@ impl Job<'_, '_, '_> {
                 fixes = 0;
                 continue;
             }
-            files.clone_from(&self.changes()?);
+            let files = self.changes()?;
             if files.is_empty() && !self.merging()? {
                 // Eine Frage beantwortet oder alles war schon da.
                 self.crew.office.claim(&[])?;
@@ -269,6 +269,9 @@ impl Job<'_, '_, '_> {
         let office = self.crew.office;
         office.stage(Stage::Baseline);
         self.gaps = !self.desk.supply(self.crew.checker)?.gaps.is_empty();
+        if let Some(start) = self.desk.start() {
+            office.moved(start, &self.desk.aside());
+        }
         // In einer Kopie mit angefangener Arbeit ließe sich das nicht mehr sehen.
         let (None, Some(start)) = (&self.thread.red, self.desk.start()) else {
             return Ok(());
@@ -538,11 +541,7 @@ impl Job<'_, '_, '_> {
 
     /// Holt den neuen Stand des Projekts in die Kopie und prüft ihn dort.
     fn catch_up(&mut self) -> Result<Option<String>, FlowError> {
-        let worktree = self
-            .crew
-            .repo
-            .worktree(self.desk.name())
-            .map_err(trouble)?;
+        let worktree = self.crew.repo.worktree(self.desk.name()).map_err(trouble)?;
         let Some(base) = worktree.base.filter(|_| worktree.behind > 0) else {
             return Ok(None);
         };
@@ -550,7 +549,7 @@ impl Job<'_, '_, '_> {
         let merged = self.copy()?.merge(&tip).map_err(trouble)?;
         // Ab jetzt zählt, was sich gegenüber dem neuen Stand ändert.
         self.desk.compare_with(tip.clone());
-        self.crew.office.moved(&tip);
+        self.crew.office.moved(&tip, &self.desk.aside());
         if let SyncOutcome::Conflicts { files } = merged {
             return Ok(Some(conflict_prompt(&files)));
         }
