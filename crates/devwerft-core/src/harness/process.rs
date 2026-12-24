@@ -222,7 +222,7 @@ impl SessionProcess {
             .chain(&defaults)
             .map(|file| file.path())
             .chain(command.reads.iter().map(PathBuf::as_path))
-            .filter_map(|path| path.canonicalize().ok())
+            .filter_map(|path| dunce::canonicalize(path).ok())
             .collect();
         let job = Job {
             program: &program.name,

@@ -118,6 +118,38 @@ fn main() {
             if kind == HarnessKind::Claude {
                 cmd.args.push("--allowedTools=Bash".into());
             }
+            if kind == HarnessKind::Kimi {
+                let main = std::env::var("KIMI_MAIN").unwrap();
+                for (what, args) in [
+                    ("Version", vec!["--version".to_string()]),
+                    ("Lauf", cmd.args.clone()),
+                ] {
+                    let args: Vec<String> = std::iter::once(main.clone()).chain(args).collect();
+                    let job = sandbox::Job {
+                        program: "node",
+                        args: &args,
+                        workdir: &dir,
+                        harness: Some(kind),
+                        read_only: false,
+                        fenced: false,
+                        reads: &[],
+                    };
+                    let mut plain = std::process::Command::new("node");
+                    plain.args(&args).current_dir(&dir);
+                    for (wo, mut c) in [
+                        ("innen", sandbox::command(&job).unwrap()),
+                        ("aussen", plain),
+                    ] {
+                        for (k, v) in &cmd.env.set {
+                            c.env(k, v);
+                        }
+                        c.env("NODE_OPTIONS", "--trace-exit --trace-uncaught");
+                        let done =
+                            sandbox::finish(c, None, Duration::from_secs(40), &Default::default());
+                        println!("ROH {what} {wo}: {done:?}");
+                    }
+                }
+            }
             let since = Instant::now();
             let lines = Arc::new(Mutex::new(Vec::new()));
             let sink = lines.clone();

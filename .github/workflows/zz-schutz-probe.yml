@@ -46,6 +46,7 @@ jobs:
         run: |
           mkdir -p ~/.gemini; echo '{"security":{"auth":{"selectedType":"gemini-api-key"}}}' > ~/.gemini/settings.json
           node crates/devwerft-core/examples/probe-server.mjs & sleep 2
-          target/debug/examples/probe_echte && code=0 || code=$?
+          export KIMI_MAIN="$(cygpath -w "$(npm root -g)/@moonshot-ai/kimi-code/dist/main.mjs")"
+          target/debug/examples/probe_echte kimi && code=0 || code=$?
           kill %1
           exit $code

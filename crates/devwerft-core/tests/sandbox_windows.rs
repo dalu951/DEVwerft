@@ -197,7 +197,7 @@ mod windows {
                  t(()=>fs.unlinkSync('.git/hooks/pre-push'));\
                  t(()=>fs.writeFileSync('.git/hooks/neu','x'));\
                  t(()=>fs.renameSync('.git','.alt'));\
-                 t(()=>fs.writeFileSync('.git/HEAD','ok'))",
+                 t(()=>fs.writeFileSync('.git/HEAD',fs.readFileSync('.git/HEAD')))",
                 js(&world.path("fremd/b.txt"))
             ),
         );
@@ -230,9 +230,21 @@ mod windows {
         assert!(done.stdout.contains("eins"));
         let done = world.run("proj", false, "git", &["status", "--short"]);
         assert!(done.success && done.stdout.contains("a.txt"));
+        let hook = "#!/bin/sh\necho gelaufen | cat > hook.txt\n";
+        fs::write(world.path("proj/.git/hooks/pre-commit"), hook).unwrap();
         let commit = "git add a.txt && git -c user.name=a -c user.email=a@b.c commit -qm eins && git log --oneline";
         let done = world.run("proj", false, bash, &["-c", commit]);
         assert!(done.stdout.contains("eins"));
+        assert!(world.path("proj/hook.txt").exists());
+        // Zwei Agenten zugleich, jeder mit seiner eigenen Git Bash.
+        std::thread::scope(|scope| {
+            let both = ["proj", "zweites"].map(|place| {
+                scope.spawn(move || world.run(place, false, bash, &["-c", "sleep 3; echo da"]))
+            });
+            for run in both {
+                assert!(run.join().unwrap().stdout.contains("da"));
+            }
+        });
         let mine = Command::new("git")
             .args(["log", "--oneline"])
             .current_dir(world.path("proj"))
