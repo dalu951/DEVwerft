@@ -1,6 +1,6 @@
 // Spielt Claude Code nach Drehbuch: kein Modell, kein Netz. Die Antworten hängen nur am
 // Auftrag, den DEVwerft schickt. Kennt die Attrappe einen Auftrag nicht, scheitert sie laut.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -8,6 +8,11 @@ import { createInterface } from "node:readline";
 const args = process.argv.slice(2);
 const say = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
 const SESSION = "11111111-2222-4333-8444-555555555555";
+/**
+ * Liegt diese Datei neben der Attrappe, weist der Anbieter ab, obwohl sich Claude Code noch für
+ * angemeldet hält. Diesen Ordner darf der Agent auch abgeschottet lesen, den Heimordner nicht überall.
+ */
+const EXPIRED = join(import.meta.dirname, "abgelaufen");
 
 if (args[0] === "--version") {
   console.log("2.1.300 (Claude Code)");
@@ -29,7 +34,10 @@ async function account(command) {
   if (command === "login") {
     console.log("Browser öffnet sich nicht? https://claude.com/oauth/authorize?code=true");
     const { value } = await createInterface({ input: process.stdin })[Symbol.asyncIterator]().next();
-    if (value === "richtig") writeFileSync(mark, "");
+    if (value === "richtig") {
+      writeFileSync(mark, "");
+      rmSync(EXPIRED, { force: true });
+    }
   } else {
     console.log(JSON.stringify({ loggedIn: signed(), authMethod: signed() ? "claude.ai" : "none" }));
   }
@@ -195,8 +203,10 @@ async function main() {
     prompt = typeof content === "string" ? content : content.map((part) => part.text ?? "").join("\n");
   }
   say({ type: "system", subtype: "init", session_id: SESSION, model: "attrappe" });
-  const known = answer(prompt);
-  if (known) finish(known);
+  const expired = existsSync(EXPIRED);
+  const known = !expired && answer(prompt);
+  if (expired) finish("Invalid API key · Please run /login", true);
+  else if (known) finish(known);
   else if (args.includes("stdio")) await session(prompt.split("\n")[0], next);
   else finish(`Die Attrappe kennt diesen Auftrag nicht: ${prompt.slice(0, 300)}`, true);
   // Wie Claude Code: bleibt da, bis DEVwerft stdin schließt.

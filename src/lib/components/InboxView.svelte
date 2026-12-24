@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import AgentRequest from "#lib/components/AgentRequest.svelte";
   import InboxSettings from "#lib/components/InboxSettings.svelte";
   import { when } from "#lib/history";
@@ -55,7 +56,7 @@
   {/if}
 </header>
 
-{#if error}<div class="notice error" role="alert">{error}</div>{/if}
+{#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 
 {#if groups.length === 0}
   <section class="ui-card empty">
@@ -77,7 +78,7 @@
         </div>
         <strong>{reasonLabel(item.reason)}</strong>
         {#if item.subject}<p class="subject">{item.subject}</p>{/if}
-        {#if item.detail}<p class="ui-muted detail">{said(item.detail)}</p>{/if}
+        {#if item.detail}<p class="ui-muted detail"><Pointed text={said(item.detail)} /></p>{/if}
         {#if expanded === item.id && (request?.kind === "approval" || request?.kind === "question")}
           <AgentRequest
             {request}

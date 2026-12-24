@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   // Eine Auswahlfrage mit einem ? daneben: Es erklärt sie ausführlich und ohne
   // Fachwörter (ADR-0107).
   import type { Snippet } from "svelte";
@@ -73,7 +74,7 @@
       {#if e.advice}<p><strong>{t("explain.unsure")}:</strong> {e.advice}</p>{/if}
       <p class="note">{t("explain.note")}</p>
     {:else if entry?.state === "failed"}
-      <p class="err">{entry.error}</p>
+      <p class="err"><Pointed text={entry.error} /></p>
       <button type="button" class="ui-btn" onclick={load}>{t("explain.retry")}</button>
     {:else}
       <p class="wait"><span class="spin" aria-hidden="true"></span>{t("explain.busy")}</p>

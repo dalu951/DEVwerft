@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   // Hinweis, wo etwas von selbst startet: Der Agent darf das mit seiner Anmeldung nicht (ADR-0081).
   import type { HarnessKind } from "#lib/harness";
   import { t } from "#lib/i18n/index.svelte";
@@ -25,7 +26,7 @@
 </script>
 
 {#if harness && found?.barred}
-  <div class="notice warn" role="status">{barredText(harness, found.barred)}</div>
+  <div class="notice warn" role="status"><Pointed text={barredText(harness, found.barred)} /></div>
 {:else if harness && found?.instead}
   <p class="note ui-muted" role="status">{t("logins.note.instead", { agent: agentName(harness), model: found.instead })}</p>
 {/if}

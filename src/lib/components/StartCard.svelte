@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   // „Was noch fehlt“ (ADR-0104): Git, Node.js und Agent installieren, anmelden.
   // Ist alles da, bleibt die Karte unsichtbar.
   import { hooksConsent, type HarnessKind } from "#lib/harness";
@@ -20,6 +21,7 @@
   let {
     building = false,
     preferred = null,
+    only = false,
     onModels,
     onChanged,
     ready = $bindable(null),
@@ -28,6 +30,8 @@
     /** Nur Agenten zählen, die für „Mein Produkt“ taugen. */
     building?: boolean;
     preferred?: HarnessKind | null;
+    /** Ein angefangenes Produkt braucht genau `preferred`, und dessen Anmeldung gilt nicht mehr. */
+    only?: boolean;
     onModels: () => void;
     /** Etwas wurde installiert oder angemeldet. */
     onChanged?: () => void;
@@ -48,11 +52,16 @@
   let way = $state<Way>("claude");
   let usage = $state(false);
   let code = $state("");
+  /** Eben neu angemeldet. */
+  let renewed = $state(false);
   /** Hier ging etwas voran, dann sagt die Karte am Ende auch, dass alles da ist. */
   let worked = $state(false);
 
-  const now = $derived(overview ? standing(overview, building, preferred) : null);
-  const agent = $derived(now?.agent?.kind ?? agentFor(way));
+  const now = $derived(overview ? standing(overview, building, preferred, only) : null);
+  const agent = $derived(now?.agent?.kind ?? (only && preferred ? preferred : agentFor(way)));
+  // Der Agent hält sich manchmal noch für angemeldet, obwohl der Anbieter ihn abweist.
+  const again = $derived(only && !renewed && !!now?.ready);
+  const complete = $derived(!!now?.ready && !again);
   const agentName = $derived(overview?.agents.find((a) => a.kind === (status?.running ? status.agent : agent))?.label ?? agent);
   const manual = $derived(now?.tools.some((p) => p.manual) ?? false);
   const size = $derived(now ? downloadSize(now.tools) : 0);
@@ -60,7 +69,7 @@
   const signing = $derived(login?.running ?? false);
 
   $effect(() => {
-    ready = now?.ready ?? null;
+    ready = now && complete;
     suggested = now?.agent?.kind ?? null;
   });
 
@@ -90,6 +99,7 @@
       if (before && !installing && !signing) {
         stopping = false;
         worked = true;
+        if (login?.done) renewed = true;
         await look();
         onChanged?.();
       }
@@ -161,22 +171,22 @@
   </li>
 {/snippet}
 
-{#if now && (!now.ready || worked || installing)}
+{#if now && (!complete || worked || installing)}
   <section class="ui-card start" aria-labelledby="{uid}-title">
     <div class="head">
-      <h2 id="{uid}-title">{t("toolbox.title")}</h2>
-      {#if !installing && !signing && !now.ready}
+      <h2 id="{uid}-title">{t(again || renewed ? "toolbox.againTitle" : "toolbox.title")}</h2>
+      {#if !installing && !signing && !complete}
         <button type="button" class="ui-btn" onclick={recheck} disabled={busy || looking}>{t("toolbox.recheck")}</button>
       {/if}
     </div>
 
-    {#if error}<p class="message ui-err" role="alert">{error}</p>{/if}
+    {#if error}<p class="message ui-err" role="alert"><Pointed text={error} /></p>{/if}
 
-    {#if now.ready && !installing}
+    {#if complete && !installing}
       <p class="message ui-ok" role="status">{t("toolbox.ready")}</p>
     {:else}
-      <p class="ui-muted">{t(now.login && now.tools.length === 0 ? "toolbox.almost" : "toolbox.intro")}</p>
-      <ul>
+      <p class="ui-muted">{t(again ? "toolbox.again" : now.login && now.tools.length === 0 ? "toolbox.almost" : "toolbox.intro")}</p>
+      {#if !again}<ul>
         {#each overview?.parts ?? [] as part (part.tool)}
           {@render row(
             t(`toolbox.${part.tool}`),
@@ -198,7 +208,7 @@
             now.login ? { tone: "ui-warn", text: t("toolbox.missing") } : { tone: "ui-neutral", text: t("toolbox.later") },
           )}
         {/if}
-      </ul>
+      </ul>{/if}
 
       {#if installing && status}
         <div class="block">
@@ -222,13 +232,13 @@
         </div>
       {:else}
         {#if status?.error}
-          <p class="message ui-err" role="alert">{said(status.error)}</p>
+          <p class="message ui-err" role="alert"><Pointed text={said(status.error)} /></p>
         {:else if status?.stopped}
           <p class="message ui-neutral" role="status">{t("toolbox.stopped")}</p>
         {/if}
 
         {#if now.tools.length > 0 || !now.agent}
-          {#if !now.agent}
+          {#if !now.agent && !only}
             <fieldset disabled={busy}>
               <legend>{t("toolbox.choose")}</legend>
               {#each WAYS as w (w)}
@@ -293,8 +303,8 @@
             {/if}
             <div><button type="button" class="link" onclick={cancelLogin} disabled={busy}>{t("toolbox.cancel")}</button></div>
           </div>
-        {:else if now.login}
-          {#if login?.error}<p class="message ui-err" role="alert">{said(login.error)}</p>{/if}
+        {:else if now.login || again}
+          {#if login?.error}<p class="message ui-err" role="alert"><Pointed text={said(login.error)} /></p>{/if}
           {#if way === "own" && agent === "codex"}
             <p>{t("toolbox.ownReady", { name: agentName })}</p>
             <div class="actions">
@@ -316,7 +326,7 @@
     {/if}
   </section>
 {:else if !overview && error}
-  <p class="message ui-err" role="alert">{error}</p>
+  <p class="message ui-err" role="alert"><Pointed text={error} /></p>
 {/if}
 
 <style>

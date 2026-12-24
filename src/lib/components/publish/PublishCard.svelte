@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   // Das fertige Produkt online stellen (ADR-0044). Vorbereiten geschieht auf
   // dem Rechner, übertragen wird erst nach dem Okay im Dialog.
   import { untrack } from "svelte";
@@ -206,7 +207,7 @@
       <p class="ui-muted">{t(view.releases.length ? "publish.wasOnline" : view.server ? "publish.server.intro" : "publish.intro")}</p>
     {/if}
 
-    {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+    {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
     {#if done}<div class="notice {done === 'fine' ? 'good' : 'warn'}" role="status">{t(`publish.done.${done}`)}</div>{/if}
     {#if folder}
       <div class="notice good" role="status">
@@ -336,7 +337,7 @@
         <div class="look">
           <p class="ui-muted small">{t("publish.stranger.lookHint", { host: review.stranger.remote })}</p>
           <button class="ui-btn" onclick={look} disabled={looking}>{t(looking ? "publish.checking" : "publish.stranger.look")}</button>
-          {#if lookError}<p class="small" role="alert">{lookError}</p>{/if}
+          {#if lookError}<p class="small" role="alert"><Pointed text={lookError} /></p>{/if}
         </div>
       {/if}
       {#if review.server}<p>{t("publish.review.ownServer")}</p>{/if}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { onDestroy } from "svelte";
   import { open as pick, save as pickTarget } from "@tauri-apps/plugin-dialog";
   import Dialog from "#lib/components/Dialog.svelte";
@@ -149,11 +150,11 @@
 </header>
 <p class="ui-muted intro">{t("backup.intro")}</p>
 
-{#if error && !target}<div class="notice error" role="alert">{error}</div>{/if}
+{#if error && !target}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
 {#if data}
-  {#if data.problem}<div class="notice error" role="alert">{said(data.problem)}</div>{/if}
+  {#if data.problem}<div class="notice error" role="alert"><Pointed text={said(data.problem)} /></div>{/if}
   <section class="ui-card">
     <div class="row between">
       <label class="switch">
@@ -225,7 +226,7 @@
           {/if}
         </span>
       </div>
-      {#if project.error}<p class="problem small">{said(project.error)}</p>{/if}
+      {#if project.error}<p class="problem small"><Pointed text={said(project.error)} /></p>{/if}
       {#if isOpen}
         <div class="details">
           <label class="check">
@@ -284,7 +285,7 @@
 <Dialog open={!!target} label={t("backup.restoreTitle", { name: target?.saved.name ?? "" })} onClose={() => !busy && (target = null)}>
   {#if target}
     <h2 class="first">{t("backup.restoreTitle", { name: target.saved.name })}</h2>
-    {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+    {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
     <p>{t("backup.restoreText", { when: formatStand(target.stand.time) })}</p>
     <label class="field">
       {t("backup.restoreParent")}

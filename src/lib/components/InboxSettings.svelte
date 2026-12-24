@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { t } from "#lib/i18n/index.svelte";
   import { inboxApi, suggestAddress, type InboxSettings } from "#lib/inbox.svelte";
 
@@ -106,7 +107,7 @@
     {/if}
     {#if notice}<span class="ui-muted" role="status">{notice}</span>{/if}
   </div>
-  {#if error}<p class="ui-badge ui-err wrap" role="alert">{error}</p>{/if}
+  {#if error}<p class="ui-badge ui-err wrap" role="alert"><Pointed text={error} /></p>{/if}
 </form>
 
 <style>

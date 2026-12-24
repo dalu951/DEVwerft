@@ -44,9 +44,12 @@ Beides braucht Node.js ab Version 22.13, aber kein Internet und kein Konto bei e
 Das passiert nur selten. Oben steht dann „Ich brauche dich kurz“ und darunter, worum es geht:
 
 - **Ein Teil klappt nicht:** Gib einen Tipp, versuche es noch einmal, oder lass den Teil weg und baue weiter.
-- **Der Agent ist abgemeldet:** Öffne ihn einmal im Terminal und melde dich neu an.
-- **Das Budget ist aufgebraucht:** Erhöhe es unter **Modelle**, Abschnitt „Verbrauch“, oder warte bis zum nächsten Monat.
-- **Passwörter in einer Datei:** Nimm sie heraus. DEVwerft sichert solche Dateien nicht, damit nichts versehentlich weitergegeben wird.
+- **Der Agent ist abgemeldet:** Melde dich gleich dort neu an und klicke auf „Weitermachen“. Bei anderen Agenten als Claude Code und Codex führt dich ein Klick ins Terminal.
+- **Das Budget ist aufgebraucht:** Ein neuer Betrag ist schon eingetragen. Ändere ihn, wenn du magst, und klicke auf „Erhöhen und weitermachen“. Oder warte bis zum nächsten Monat.
+- **Passwörter in einer Datei:** Öffne die Datei und nimm sie heraus. Braucht dein Produkt sie, klicke auf „Nur auf meinem Rechner behalten“. DEVwerft sichert solche Dateien nicht, damit nichts versehentlich weitergegeben wird.
+- **Neues im Projekt:** Liegt dort etwas, das Agenten von selbst ausführen könnten, siehst du es dir mit „Ansehen und freigeben“ erst an.
+
+Nennt ein Text einen Bereich, den die einfache Ansicht ausblendet, ist sein Name unterstrichen. Ein Klick darauf öffnet ihn.
 
 ## Wenn es fertig ist
 

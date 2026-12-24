@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   // Links nach draußen öffnen sich im Browser. Klappt das nicht, steht hier die Adresse.
   import { t } from "#lib/i18n/index.svelte";
   import { clickedLink, openLink } from "#lib/webLinks";
@@ -22,7 +23,7 @@
 
 {#if error}
   <div class="notice error" role="alert">
-    {error}
+    <Pointed text={error} />
     <button class="ui-btn" onclick={() => (error = null)}>{t("common.close")}</button>
   </div>
 {/if}

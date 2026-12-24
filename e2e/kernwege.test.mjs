@@ -18,6 +18,28 @@ const LISTE = { "liste.txt": "eins\n", "README.md": "# Liste\n" };
 
 const inDialog = (app) => app.page.run(`return !!document.activeElement?.closest('[role="dialog"]')`);
 
+/** Öffnet die App in der einfachen Ansicht. Beim harten Ende davor kann alles Gemerkte verloren gehen. */
+async function simple(app, place) {
+  await app.open(place);
+  await app.page.run(`localStorage.setItem("devwerft.simple", "1");`);
+  await app.settle();
+  assert.ok(!(await app.page.run(`return document.querySelector(".shell > nav").innerText`)).includes("Terminal"));
+}
+
+/** Kein Text nennt einen ausgeblendeten Bereich, ohne dass der Name selbst dorthin führt. */
+async function leadsOn(app, where) {
+  const dead = await app.page.run(`
+    const walker = document.createTreeWalker(document.querySelector("main"), NodeFilter.SHOW_TEXT);
+    const found = [];
+    while (walker.nextNode()) {
+      const { parentElement: el, textContent: text } = walker.currentNode;
+      if (el.closest("button, script, style") || !el.getClientRects().length) continue;
+      if (/„(Git|Modelle|Dienste|Dateien|Sitzungen|Prüfen)“|\\bTerminal\\b/.test(text)) found.push(text.trim());
+    }
+    return found;`);
+  assert.deepEqual(dead, [], `Sackgasse: ${where}`);
+}
+
 /** Ein Durchlauf auf einem frischen Rechner. */
 function way(name, { projects, fresh }, walk) {
   test(name, { timeout: 240_000 }, async () => {
@@ -169,6 +191,108 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.until("das fertige Produkt", ready, 180_000);
     await app.ready("Ansehen");
     await measure("Mein Produkt, fertig");
+  });
+
+  way("Einfache Ansicht: Budget, Anmeldung, Freigabe, Zugangsdaten", {}, async (app, place, measure) => {
+    // Budget verbraucht, Anmeldung abgelaufen.
+    await app.close();
+    for (const dir of [place.config, place.data]) mkdirSync(dir, { recursive: true });
+    writeFileSync(join(place.config, "budget.json"), JSON.stringify({ monthly_usd: 1, warn_percent: 80 }));
+    const spent = { at: Math.floor(Date.now() / 1000), project: place.home, harness: "claude", model: null, cost_usd: 1.5, tokens: null };
+    writeFileSync(join(place.data, "usage.jsonl"), `${JSON.stringify(spent)}\n`);
+    writeFileSync(join(place.home, "bin", "abgelaufen"), "");
+    await simple(app, place);
+
+    await app.use("Mein Produkt");
+    await app.reach("Deine Idee");
+    await app.type("Ein Zähler");
+    await app.use("Los geht's");
+    await app.ready("Erhöhen und weitermachen");
+    await leadsOn(app, "Budget");
+    await measure("Budget aufgebraucht");
+    // Der Vorschlag steht schon da und reicht.
+    await app.use("Erhöhen und weitermachen");
+    await app.sees("Neu anmelden");
+    assert.ok(JSON.parse(readFileSync(join(place.config, "budget.json"), "utf8")).monthly_usd > 1.5);
+    await leadsOn(app, "Anmeldung");
+    await measure("Anmeldung abgelaufen");
+    await app.use("Bei Claude Code anmelden");
+    await app.ready(/^Zeigt der Browser einen Code/);
+    await app.reach(/^Zeigt der Browser einen Code/);
+    await app.type("richtig");
+    await app.use("Code senden");
+    await app.sees("Alles da.");
+    await measure("Neu angemeldet");
+    await app.use("Weitermachen");
+    await app.ready("Genau so bauen");
+
+    // Ein fremder Hook und ein Schlüssel tauchen im Ordner auf.
+    const [dir] = Object.keys(JSON.parse(readFileSync(join(place.data, "journeys.json"), "utf8")));
+    const hook = { hooks: { Stop: [{ hooks: [{ type: "command", command: "true" }] }] } };
+    mkdirSync(join(dir, ".claude"), { recursive: true });
+    writeFileSync(join(dir, ".claude/settings.json"), JSON.stringify(hook));
+    const key = `AKIA${"ABCDEFGHIJKLMNOP"}`;
+    writeFileSync(join(dir, "zugang.txt"), key);
+    await app.use("Genau so bauen");
+    await app.ready("Ansehen und freigeben");
+    await leadsOn(app, "Freigabe");
+    await measure("Freigabe fehlt");
+    await app.use("Ansehen und freigeben");
+    await app.sees("Vertraust du diesem Projekt?");
+    await app.use("Freigeben");
+
+    await app.ready("Nur auf meinem Rechner behalten");
+    await app.ready("zugang.txt öffnen");
+    await leadsOn(app, "Zugangsdaten");
+    await measure("Zugangsdaten gefunden");
+    await app.use("Nur auf meinem Rechner behalten");
+    await app.ready("Ansehen", 180_000);
+    assert.equal(readFileSync(join(dir, "zugang.txt"), "utf8"), key);
+    assert.ok(!git(dir, "ls-tree", "-r", "--name-only", "HEAD").includes("zugang.txt"));
+    await leadsOn(app, "Fertig");
+  });
+
+  way("Einfache Ansicht: Jeder Halt führt weiter", { projects: { Liste: LISTE } }, async (app, place, measure) => {
+    const project = place.path("Liste");
+    const later = Math.floor(Date.now() / 1000) + 86_400;
+    const halts = [
+      {
+        name: "Aufgabe klemmt",
+        status: { state: "needs-you", need: "stuck", tasks: [{ id: "T-001", title: "Zählen", reason: "Der Test schlug fehl." }] },
+        buttons: ["Noch einmal versuchen", "Weglassen und weiterbauen"],
+      },
+      {
+        name: "Anderer Agent",
+        harness: "kimi",
+        status: { state: "needs-you", need: "agent", message: "Not logged in" },
+        buttons: ["Terminal", "Weitermachen"],
+        leads: "Terminal",
+      },
+      { name: "Angehalten", status: { state: "paused" }, buttons: ["Weiter"] },
+      { name: "Nutzungsgrenze", status: { state: "waiting", until: later, reason: "limit" }, buttons: ["Jetzt weiter"] },
+      { name: "Kein Netz", status: { state: "waiting", until: later, reason: "network" }, buttons: ["Jetzt weiter"] },
+      {
+        name: "Problem",
+        status: { state: "needs-you", need: "problem", message: "Auf dem Branch „feat/x“ liegen ungesicherte Änderungen. Sichere sie zuerst unter „Git“." },
+        buttons: ["Noch einmal versuchen", "Git"],
+        leads: "Git",
+      },
+    ];
+    for (const { name, status, harness = "claude", buttons, leads } of halts) {
+      await app.close();
+      const journey = { project, name: "Liste", idea: "Eine Liste", harness, language: "de", base: "main", stage: "build", status, created: later - 90_000 };
+      mkdirSync(place.data, { recursive: true });
+      writeFileSync(join(place.data, "journeys.json"), JSON.stringify({ [project]: journey }));
+      await simple(app, place);
+      await app.use("Mein Produkt");
+      for (const button of buttons) await app.ready(button);
+      await leadsOn(app, name);
+      await measure(name);
+      if (!leads) continue;
+      await app.use(leads);
+      await app.until(`der Bereich „${leads}“`, () => app.page.run(`return document.querySelector(".shell > nav > button.active")?.textContent.includes(arguments[0])`, leads));
+      await measure(`${name}, ${leads}`);
+    }
   });
 
   way("Prüfen", { projects: { Liste: { "liste.txt": "eins\n", "ablage.md": "# Ablage\n" } } }, async (app, place, measure) => {

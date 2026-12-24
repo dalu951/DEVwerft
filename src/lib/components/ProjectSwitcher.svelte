@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { belongsTo, workspace, type RunningAgent } from "#lib/projects.svelte";
   import { t } from "#lib/i18n/index.svelte";
 
@@ -125,7 +126,7 @@
       </div>
     </div>
   {/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}<p class="error" role="alert"><Pointed text={error} /></p>{/if}
 </div>
 
 <style>

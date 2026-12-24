@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   // Läuft das veröffentlichte Produkt noch? (ADR-0073) Nachgesehen wird im
   // Hintergrund, hier stehen Ergebnis und Hilfe.
   import { untrack } from "svelte";
@@ -111,7 +112,7 @@
       <button class="ui-btn check" onclick={check} disabled={checking || busy}>{t(checking ? "uptime.checking" : "uptime.now")}</button>
     </div>
     {#if view.own_address}<p class="address">{view.url.replace(/^https?:\/\//, "")}</p>{/if}
-    {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+    {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 
     {#each view.troubles as trouble (trouble.trouble)}
       <div class="notice {trouble.trouble.endsWith('-soon') ? 'warn' : 'error'}" role="status">
@@ -165,14 +166,14 @@
     <section>
       <h3>{t("uptime.title")}</h3>
       <p class="ui-muted">{t("uptime.addressAsk")}</p>
-      {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+      {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
       {@render form()}
     </section>
   {:else}
     <details>
       <summary>{t("uptime.addressElse")}</summary>
       <p class="ui-muted">{t("uptime.addressAsk")}</p>
-      {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+      {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
       {@render form()}
     </details>
   {/if}
