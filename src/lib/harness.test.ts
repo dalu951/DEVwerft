@@ -5,6 +5,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 import { i18n } from "#lib/i18n/index.svelte";
 import {
+  antigravityLogin,
   approvalTitle,
   askHint,
   autonomyHint,
@@ -12,6 +13,7 @@ import {
   commandNote,
   compatHint,
   fitAutonomy,
+  toolLabel,
   versionLabel,
   type HarnessInfo,
 } from "./harness";
@@ -82,5 +84,13 @@ describe("harness helpers", () => {
     const missing: HarnessInfo = { ...base, installed: false, version: null, compat: null };
     expect(versionLabel(missing)).toBe("nicht installiert");
     expect(compatHint(missing)).toBeNull();
+  });
+
+  it("nennt die Anmeldung bei Antigravity CLI je System", () => {
+    expect(antigravityLogin("Linux x86_64")).toBe("AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true agy login");
+    expect(antigravityLogin("Win32")).toBe("$env:AGY_CLI_FORCE_FILE_TOKEN_STORAGE='true'; agy login");
+    for (const platform of ["MacIntel", ""]) expect(antigravityLogin(platform)).toBe("agy login");
+    expect(toolLabel("run_command")).toBe(toolLabel("Bash"));
+    expect(toolLabel("invoke_subagent")).toBe(toolLabel("Task"));
   });
 });

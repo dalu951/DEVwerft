@@ -186,7 +186,9 @@ fn nur_claude_code_hoert_waehrend_der_arbeit_zu() {
         let mut request = request(kind, true);
         request.autonomy = Autonomy::Autonomous;
         let command = build_command(&request).unwrap();
-        assert!(command.stdin.is_none(), "{kind:?}");
+        // Antigravity CLI bekommt seinen Auftrag über stdin (ADR-0093).
+        let by_stdin = kind == HarnessKind::Antigravity;
+        assert_eq!(command.stdin.is_some(), by_stdin, "{kind:?}");
         assert!(!command.args.iter().any(|a| a.contains("replay")));
     }
 }

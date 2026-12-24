@@ -5,8 +5,9 @@ use serde_json::{Map, Value, json};
 
 use super::stream::{Question, QuestionOption};
 
-/// Zusatz, unter dem OpenCode eine eigene Antwort erwartet.
-const CUSTOM: &str = "_custom";
+/// Zusätze, unter denen OpenCode und Antigravity CLI eine eigene Antwort
+/// erwarten.
+const CUSTOM: [&str; 2] = ["_custom", "_other"];
 
 /// Fragen, wie das Modell sie selbst gestellt hat.
 pub(super) fn questions(raw: &Value) -> Vec<Question> {
@@ -56,8 +57,10 @@ pub(super) fn form(params: &Value, raw: Option<&Value>) -> (Vec<Question>, Vec<V
     let mut shown: Vec<_> = properties
         .iter()
         .filter(|(key, _)| {
-            !key.strip_suffix(CUSTOM)
-                .is_some_and(|base| properties.contains_key(base))
+            !CUSTOM
+                .iter()
+                .filter_map(|end| key.strip_suffix(end))
+                .any(|base| properties.contains_key(base))
         })
         .collect();
     // Die Felder heißen q0, q1 und so weiter; q10 kommt nach q9.
@@ -79,21 +82,28 @@ pub(super) fn form(params: &Value, raw: Option<&Value>) -> (Vec<Question>, Vec<V
         let multiple = schema["type"] == "array";
         let from = if multiple { &schema["items"] } else { *schema };
         let options = options(from);
-        let custom = format!("{key}{CUSTOM}");
+        let custom = CUSTOM
+            .map(|end| format!("{key}{end}"))
+            .into_iter()
+            .find(|custom| properties.contains_key(custom));
         fields.push(json!({
             "key": key,
             "question": text,
             "multiple": multiple,
             "type": from["type"],
-            "custom": properties.contains_key(&custom).then_some(custom),
+            "custom": custom,
             "options": options
                 .iter()
                 .map(|(option, value)| json!({ "label": option.label, "value": value }))
                 .collect::<Vec<_>>(),
         }));
         questions.push(Question {
+            // Antigravity CLI nennt die Frage selbst als Titel.
+            header: Some(title)
+                .filter(|t| *t != text)
+                .unwrap_or_default()
+                .into(),
             question: text,
-            header: title.to_string(),
             options: options.into_iter().map(|(option, _)| option).collect(),
             multi_select: multiple,
         });

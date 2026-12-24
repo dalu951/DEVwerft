@@ -77,6 +77,12 @@ impl DirRunner for PatientRunner {
             .env("npm_config_ignore_scripts", ignore_scripts(&args))
             .env("npm_config_audit", "false")
             .env("npm_config_fund", "false");
+        if ignore_scripts(&args) == "true" {
+            // Yarn hört nicht auf die Angabe für npm: Yarn 1 und ab Yarn 2.
+            command
+                .env("YARN_IGNORE_SCRIPTS", "true")
+                .env("YARN_ENABLE_SCRIPTS", "false");
+        }
         let done = sandbox::finish(command, None, self.limit, &self.cancel)
             .map_err(|err| start_error(program, &err))?;
         let mut stderr = done.stderr;
@@ -300,11 +306,14 @@ mod tests {
             .run_in(
                 dir.path(),
                 "sh",
-                &["-c", "echo $CI-$npm_config_ignore_scripts"],
+                &[
+                    "-c",
+                    "echo $CI-$npm_config_ignore_scripts-$YARN_IGNORE_SCRIPTS-$YARN_ENABLE_SCRIPTS",
+                ],
             )
             .unwrap();
         assert!(out.success);
-        assert_eq!(out.stdout.trim(), "true-true");
+        assert_eq!(out.stdout.trim(), "true-true-true-false");
         assert_eq!(span(Duration::from_secs(60)), "1 Minute");
         assert_eq!(span(Duration::from_secs(1800)), "30 Minuten");
         assert_eq!(span(Duration::from_secs(90)), "90 Sekunden");

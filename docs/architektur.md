@@ -31,7 +31,10 @@ Arbeit läuft über `commands::blocking`, nicht im UI-Thread.
 Alles, was ein Agent ist oder was ein Agent geschrieben hat (Tests, Builds), startet über
 `sandbox::command` oder einen Weg, der es nutzt: `SessionProcess::start_command`,
 `PatientRunner`. Nie direkt mit `Command::new`, sonst fehlt der Schutz
-([ADR-0043](adr/0043-agenten-abschotten.md)). `SystemDirRunner` ist für eigene Aufrufe der App,
+([ADR-0043](adr/0043-agenten-abschotten.md)). Unter Windows startet sich die App dafür selbst noch
+einmal, deshalb ruft `main` zuerst `sandbox::play_role()` auf. Wer das Modell eines Agenten kennt, nennt
+es über `sandbox::command_reaching`, sonst sperren Netzregeln es mit
+([ADR-0090](adr/0090-abschottung-windows-und-netzregeln.md)). `SystemDirRunner` ist für eigene Aufrufe der App,
 etwa Git.
 
 Wer selbst wartet, nutzt `sandbox::finish`: mit Zeitgrenze, anhaltbar und samt allen Kindprozessen
@@ -109,7 +112,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `lockfiles` (Sperrdateien aller Paketmanager, ADR-0047), `packages` (neue Pakete prüfen, Wartefrist, ADR-0052; `raise` hebt einzelne Pakete auf eine neue Hauptversion; Python, PHP, Ruby und Yarn im Probeordner, ADR-0084), `bom` (Stückliste eines Projekts, auch für die eigenen Releases, ADR-0092), `guide` (stimmen Befehle und Pfade in `AGENTS.md` noch?), `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
 | `checkpoint` | Stand aller Dateien vor jedem Auftrag einer freien Sitzung, in einem eigenen Repository außerhalb des Projekts; Vorschau und genaues Zurücksetzen (ADR-0075) |
 | `ciwatch` | Rote CI erkennen und vom Agenten reparieren lassen, mit Schutz vor Schleifen |
-| `copies` | Arbeitskopien paralleler Agenten startklar machen: Einrichtungsbefehl, mitgenommene Dateien, eigener Port, Ort, Speicherplatz (ADR-0076) |
+| `copies` | Arbeitskopien paralleler Agenten startklar machen: Einrichtungsbefehl, mitgenommene Dateien, eigener Port, Ort, Speicherplatz (ADR-0076); `supply` spielt vor Prüfungen in einer Kopie die Pakete ein (ADR-0095) |
 | `design` | Aussehen der gebauten Software: Wahl, abgeleitete Variablen, Regeln für Agenten |
 | `diagnostics` | Protokoll und Absturzfänger, bereinigt und nur auf dem Rechner (ADR-0055) |
 | `ecc` | ECC finden, einrichten, prüfen; Skills verwalten |
@@ -119,7 +122,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `foreign` | Texte von Dritten bereinigen und kennzeichnen, bevor sie in Aufträge kommen (ADR-0046) |
 | `forge` | Git-Dienste hinter dem Trait `Forge`: GitHub, Gitea/Forgejo, GitLab, Bitbucket, Azure DevOps; `paging` lädt ganze Listen, `polite` hält Wartezeiten ein (ADR-0060) |
 | `git` | Lokales Git hinter `Repo`: Status, Diff, Commit mit Hooks, Signatur und LFS (ADR-0045), Stash, Abgleich, Konflikte, Worktrees, `afar` für die Ansicht am Handy (ADR-0078); `graph` = Verlauf mit Zweigen, `origin` = Herkunft je Zeile und Dateiverlauf, `replay` = alte Stände in einem eigenen Ordner (ADR-0080) |
-| `harness` | Agenten starten und ihre Ausgabe in einheitliche `SessionEvent` übersetzen; `opencode.rs` gleicht Version 1 und 2 an (ADR-0048), `versions.rs` ordnet die installierte Version ein (ADR-0059), `shim.rs` findet Programme aus npm unter Windows (ADR-0061), `unchecked.rs` ersetzt die Prüfung von Claude Code bei eigenen Modellen (ADR-0067), `dialog.rs` ist der Vertrag für Agenten, die nachfragen: `acp.rs` für Kimi Code, OpenCode, Qwen Code und Gemini CLI, `codex.rs` für den App Server von Codex, `form.rs` übersetzt ihre Fragen, `harmless.rs` erkennt Befehle, die nur lesen (ADR-0082, ADR-0086), `kimi.rs` sperrt Kimi Werkzeuge, `limit.rs` erkennt Nutzungsgrenzen und ihr Ende (ADR-0079) |
+| `harness` | Agenten starten und ihre Ausgabe in einheitliche `SessionEvent` übersetzen; `opencode.rs` gleicht Version 1 und 2 an (ADR-0048), `versions.rs` ordnet die installierte Version ein (ADR-0059), `shim.rs` findet Programme aus npm unter Windows (ADR-0061), `unchecked.rs` ersetzt die Prüfung von Claude Code bei eigenen Modellen (ADR-0067), `dialog.rs` ist der Vertrag für Agenten, die nachfragen: `acp.rs` für Kimi Code, OpenCode, Qwen Code, Gemini CLI und Antigravity CLI, `codex.rs` für den App Server von Codex, `form.rs` übersetzt ihre Fragen, `harmless.rs` erkennt Befehle, die nur lesen (ADR-0082, ADR-0086), `kimi.rs` sperrt Kimi Werkzeuge, `antigravity.rs` startet Antigravity CLI mit Regeln je Freiheitsstufe, `retired.rs` nennt privaten Gemini-Konten den Ausweg (ADR-0093), `limit.rs` erkennt Nutzungsgrenzen und ihr Ende (ADR-0079) |
 | `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets; `meter` bremst jeden Agentenstart (ADR-0049), `queue` hält Nachrichten an arbeitende Agenten (ADR-0070), `excerpt` schneidet Stücke fürs Handy (ADR-0078). `archive` sucht und räumt auf, `adopt` übernimmt aus dem Terminal, `handoff` übergibt an andere Agenten (ADR-0066); `reset` weiß, was nach einem Zurücksetzen noch gilt (ADR-0075); `planned` merkt vor, was von selbst weitergeht (ADR-0079) |
 | `hunt` | Geführte Fehlersuche: findet den Commit, seit dem ein Befehl scheitert, und schreibt den Auftrag zum Erklären (ADR-0080) |
 | `ideas` | Vorschläge für nächste Schritte und ihre Übernahme in die Roadmap |
@@ -137,7 +140,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `research` | Forschung vor dem Feature-Ablauf, Ludmanager-Wissen |
 | `review` | Eingehende Pull Requests prüfen: `plan` teilt den Diff in Portionen, `review` prüft sie mit einem oder zwei Agenten, `estimate` schätzt die Kosten vorab (ADR-0087) |
 | `roadmap` | Roadmap planen, ändern, terminieren, exportieren |
-| `sandbox` | Agenten und ihre Tests abgeschottet starten: Regeln, bubblewrap, Landlock, Seatbelt (ADR-0043). Beendet Läufe samt Kindprozessen (ADR-0050) |
+| `sandbox` | Agenten und ihre Tests abgeschottet starten: Regeln, bubblewrap, Landlock, Seatbelt (ADR-0043), eigene Konten unter Windows (`windows/`, dazu `crates` für Rust-Pakete) und der Filter für erlaubte Ziele im Netz (`net/`, ADR-0090). Beendet Läufe samt Kindprozessen (ADR-0050) |
 | `storage` | Atomar schreiben, Dateien sperren, Ausgaben begrenzen |
 | `stranger` | Fremdenblick vor dem Veröffentlichen: Zeilenrechte lesen, als Fremder und zweiter Nutzer nachsehen (ADR-0053); `trial` startet Bausteine selbst und probiert sie mit zwei Testkonten aus (ADR-0064) |
 | `talks` | Gespräche in Pull Requests (ADR-0088): Zeilen einordnen, Kommentare vom Agenten abarbeiten lassen, nach der Freigabe übertragen und antworten; die Dienste dazu liegen in `forge::talks` |
@@ -211,7 +214,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `resume` | `history::planned`, `flow::progress` | setzt Unterbrochenes fort (ADR-0079). Hintergrund: startet Vorgemerktes zur vereinbarten Zeit |
 | `review` | `review` | Hintergrund: neue Pull Requests |
 | `roadmap` | `roadmap` | |
-| `sandbox` | `sandbox` | Stand und Einstellungen des Schutzes; schaltet ihn beim App-Start ein |
+| `sandbox` | `sandbox` | Stand und Einstellungen des Schutzes, Einrichtung unter Windows; schaltet ihn beim App-Start ein |
 | `security_watch` | `care::watch` | Hintergrund: OSV-Abgleich |
 | `sessions` | `harness` | freie Sitzungen, Rückfragen live, startet eingereihte Nachrichten nacheinander (ADR-0070) |
 | `setup` | `ecc::setup` | Agenten einrichten |
@@ -261,6 +264,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | Codex, OpenCode, Kimi Code, Qwen Code | `AGENTS.md` | nichts nötig |
 | Claude Code | `CLAUDE.md`, neuere Versionen ersatzweise `AGENTS.md` | `CLAUDE.md` bindet `AGENTS.md` ein |
 | Gemini CLI | `GEMINI.md` | `GEMINI.md` bindet `AGENTS.md` ein |
+| Antigravity CLI | `AGENTS.md` und `GEMINI.md` | nichts nötig |
 | andere | je nach Werkzeug | `README.md` verweist auf `AGENTS.md` |
 
 Projekte, die DEVwerft anlegt, bekommen dieselben drei Dateien

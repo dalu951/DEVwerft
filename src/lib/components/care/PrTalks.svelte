@@ -6,6 +6,7 @@
   import HiddenNotes from "#lib/components/HiddenNotes.svelte";
   import { openInEditor } from "#lib/files.svelte";
   import { hooksConsent, toolLabel, type HarnessKind } from "#lib/harness";
+  import CheckReasons from "#lib/components/CheckReasons.svelte";
   import { i18n, said, t } from "#lib/i18n/index.svelte";
   import { harnessLabels } from "#lib/models";
   import {
@@ -233,6 +234,7 @@
               {/each}
               <button class="secondary" onclick={showDiff} aria-expanded={!!diff} disabled={busy}>{diff ? t("prTalks.diffHide") : t("prTalks.diff")}</button>
             </div>
+            <CheckReasons checks={round.checks} />
             {#if round.pushed}<p class="muted small">{t("prTalks.pushed")}</p>{/if}
             {#if diff}
               <!-- svelte-ignore a11y_no_noninteractive_tabindex -->

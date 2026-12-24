@@ -59,7 +59,7 @@ pub struct PolicyInput<'a> {
 }
 
 /// Zugangsdaten im Benutzerordner.
-const SECRETS: [&str; 45] = [
+const SECRETS: [&str; 68] = [
     ".ssh",
     ".gnupg",
     ".aws",
@@ -110,10 +110,34 @@ const SECRETS: [&str; 45] = [
     ".thunderbird",
     ".electrum",
     "Library",
+    // Windows
+    "_netrc",
+    "AppData/Local/1Password",
+    "AppData/Local/BraveSoftware",
+    "AppData/Local/Chromium",
+    "AppData/Local/Google/Chrome",
+    "AppData/Local/Microsoft/Credentials",
+    "AppData/Local/Microsoft/Edge",
+    "AppData/Local/Microsoft/Vault",
+    "AppData/Local/dev.devwerft.app",
+    "AppData/Roaming/Bitwarden",
+    "AppData/Roaming/Composer/auth.json",
+    "AppData/Roaming/Docker",
+    "AppData/Roaming/GitHub CLI",
+    "AppData/Roaming/Microsoft/Credentials",
+    "AppData/Roaming/Microsoft/Crypto",
+    "AppData/Roaming/Microsoft/Protect",
+    "AppData/Roaming/Microsoft/UserSecrets",
+    "AppData/Roaming/Microsoft/Vault",
+    "AppData/Roaming/Mozilla",
+    "AppData/Roaming/Thunderbird",
+    "AppData/Roaming/dev.devwerft.app",
+    "AppData/Roaming/gcloud",
+    "AppData/Roaming/glab-cli",
 ];
 
 /// Werkzeuge im Benutzerordner, nur lesbar.
-const TOOLS: [&str; 45] = [
+const TOOLS: [&str; 60] = [
     ".gitconfig",
     ".config/git/config",
     ".config/git/ignore",
@@ -159,6 +183,22 @@ const TOOLS: [&str; 45] = [
     "Library/Application Support/fnm",
     "Library/Caches/ms-playwright",
     "Library/Developer",
+    // Windows
+    "AppData/Local/Programs",
+    "AppData/Local/Volta",
+    "AppData/Local/agy",
+    "AppData/Local/fnm",
+    "AppData/Local/mise",
+    "AppData/Local/ms-playwright",
+    "AppData/Local/nvm",
+    "AppData/Local/pnpm",
+    "AppData/Roaming/fnm",
+    "AppData/Roaming/npm",
+    "AppData/Roaming/nvm",
+    "AppData/Roaming/uv",
+    "AppData/Roaming/Python",
+    "scoop/apps",
+    "scoop/shims",
 ];
 
 /// Eigene Ordner und Dateien eines Agenten (Anmeldung, Verlauf, Skills).
@@ -177,14 +217,14 @@ fn agent_dirs(harness: HarnessKind) -> &'static [&'static str] {
             ".local/share/opencode",
             ".local/state/opencode",
         ],
-        HarnessKind::Gemini => &[".gemini"],
+        HarnessKind::Gemini | HarnessKind::Antigravity => &[".gemini"],
         HarnessKind::Qwen => &[".qwen"],
     }
 }
 
 /// Ordner, die es vor dem Start geben muss: Der Agent kann sie im gesperrten
 /// Benutzerordner nicht selbst anlegen, und ohne sie ginge sein Stand verloren.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 pub(super) fn needed_dirs(harness: HarnessKind) -> &'static [&'static str] {
     match harness {
         HarnessKind::Claude => &[".claude"],
@@ -199,6 +239,11 @@ fn agent_config(harness: HarnessKind) -> &'static [&'static str] {
     match harness {
         HarnessKind::Claude => &[".claude/settings.json"],
         HarnessKind::Codex => &[".codex/config.toml"],
+        HarnessKind::Antigravity => &[
+            ".gemini/antigravity-cli/settings.json",
+            ".gemini/config/hooks.json",
+            ".gemini/config/mcp_config.json",
+        ],
         _ => &[],
     }
 }
@@ -248,10 +293,15 @@ pub(crate) fn is_secret_place(path: &Path, home: &Path) -> bool {
     SECRETS.iter().any(|s| path.starts_with(home.join(s)))
 }
 
-/// Ob `path` zu den Anhängen der App gehört (ADR-0065). Unter macOS liegen sie
-/// in `Library`, das sonst als Ganzes gesperrt ist.
+/// Ob `path` zu den Anhängen der App gehört (ADR-0065). Unter macOS und Windows
+/// liegen sie in einem Ordner, der sonst als Ganzes gesperrt ist.
 fn is_attachment(path: &Path, home: &Path) -> bool {
-    path.starts_with(home.join("Library/Application Support/dev.devwerft.app/anhaenge"))
+    [
+        "Library/Application Support/dev.devwerft.app/anhaenge",
+        "AppData/Roaming/dev.devwerft.app/anhaenge",
+    ]
+    .iter()
+    .any(|place| path.starts_with(home.join(place)))
 }
 
 /// Ordner des Betriebssystems: lesbar, nie beschreibbar.
@@ -395,7 +445,7 @@ fn tool_dirs(input: &PolicyInput<'_>) -> Vec<PathBuf> {
         });
         dirs.push(parent.unwrap_or(dir).to_path_buf());
     }
-    if let Ok(real) = input.program.canonicalize() {
+    if let Ok(real) = dunce::canonicalize(input.program) {
         // Paket in `node_modules`: alle Pakete daneben gehören dazu.
         let package = real
             .ancestors()
@@ -460,13 +510,13 @@ fn worktree_common(link: &Path) -> Option<PathBuf> {
     let read = |file: PathBuf| std::fs::read_to_string(file).ok();
     let text = read(link.to_path_buf())?;
     let target = Path::new(text.strip_prefix("gitdir:")?.trim());
-    let gitdir = link.parent()?.join(target).canonicalize().ok()?;
+    let gitdir = dunce::canonicalize(link.parent()?.join(target)).ok()?;
     let back = read(gitdir.join("gitdir"))?;
-    if gitdir.join(back.trim()).canonicalize().ok()? != link.canonicalize().ok()? {
+    if dunce::canonicalize(gitdir.join(back.trim())).ok()? != dunce::canonicalize(link).ok()? {
         return None;
     }
     let common = read(gitdir.join("commondir"))?;
-    gitdir.join(common.trim()).canonicalize().ok()
+    dunce::canonicalize(gitdir.join(common.trim())).ok()
 }
 
 #[cfg(test)]
@@ -483,7 +533,7 @@ mod tests {
 
     fn place(files: &[&str]) -> Place {
         let dir = tempfile::tempdir().unwrap();
-        let base = dir.path().canonicalize().unwrap();
+        let base = dunce::canonicalize(dir.path()).unwrap();
         let home = base.join("home");
         for file in files {
             let path = home.join(file);

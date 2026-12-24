@@ -1,16 +1,18 @@
 //! Agent Client Protocol, Fassung 1 (ADR-0082): JSON-RPC-Nachrichten über
-//! stdin und stdout, eine je Zeile. Kimi Code, OpenCode, Qwen Code und Gemini CLI
-//! fragen darüber nach.
+//! stdin und stdout, eine je Zeile. Kimi Code, OpenCode, Qwen Code, Gemini CLI
+//! und Antigravity CLI fragen darüber nach.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use serde_json::{Map, Value, json};
 
-use super::answer::{Answer, AnswerError, Decision, decide};
+use super::answer::{Answer, AnswerError, Decision, MAX_NUDGES, decide};
+use super::antigravity;
 use super::command::HarnessKind;
 use super::dialog::{Dialog, Reach, Wire, not_logged_in, notice, request_key, withdrawn};
 use super::form::{filled, form, questions};
+use super::retired;
 use super::stream::{
     MAX_APPROVAL_DETAIL, OpenRequest, QUESTION_TOOL, Question, SessionEvent, Tokens, detail_from,
     shorten, tool_detail,
@@ -21,9 +23,6 @@ const PROTOCOL: u64 = 1;
 const QWEN_QUESTIONS: &str = "qwen.structuredQuestions";
 /// Fehlernummer für „nicht angemeldet“.
 const AUTH_REQUIRED: i64 = -32000;
-/// So oft geht es nach einer Ablehnung ohne den Menschen weiter, falls der
-/// Agent dafür seinen Durchgang abbricht. Danach versucht er nur noch dasselbe.
-const MAX_NUDGES: usize = 5;
 /// So meldet Gemini CLI als Antwort, dass sich sein Modus geändert hat.
 const GEMINI_MODE: &str = "[MODE_UPDATE] ";
 /// So meldet Gemini CLI als Gedanken, dass es auf das Modell wartet.
@@ -268,10 +267,11 @@ impl Acp {
             .extend(std::mem::take(&mut self.steering).into_values());
         let reason = result["stopReason"].as_str().unwrap_or_default();
         let denied = std::mem::take(&mut self.denied);
-        // OpenCode 2 und Qwen Code hören nach einer Ablehnung auf, statt anders
-        // weiterzumachen. Qwen Code nennt das trotzdem ein gewöhnliches Ende.
+        // OpenCode 2, Qwen Code und Antigravity CLI hören nach einer Ablehnung
+        // auf, statt anders weiterzumachen. Die beiden letzten nennen das
+        // trotzdem ein gewöhnliches Ende.
         let stuck = match self.order.harness {
-            HarnessKind::Qwen => self.refused.take().is_some(),
+            HarnessKind::Qwen | HarnessKind::Antigravity => self.refused.take().is_some(),
             _ => denied && reason == "cancelled",
         };
         if stuck && self.notes.is_empty() && self.nudges < MAX_NUDGES {
@@ -312,6 +312,9 @@ impl Acp {
     }
 
     fn reason(&self, error: &Value) -> String {
+        if let Some(way_out) = error["message"].as_str().and_then(retired::way_out) {
+            return way_out;
+        }
         if error["code"].as_i64() == Some(AUTH_REQUIRED) {
             return match self.order.harness {
                 HarnessKind::Kimi => not_logged_in("Kimi Code", "kimi login"),
@@ -320,9 +323,12 @@ impl Acp {
                      melde dich dort mit /auth an oder wähle ein eigenes Modell."
                         .into()
                 }
-                HarnessKind::Gemini => "Gemini CLI ist nicht angemeldet. Führe im Terminal \
-                                        einmal „gemini“ aus und melde dich dort an."
+                HarnessKind::Gemini => "Gemini CLI ist nicht angemeldet. Mit einem privaten \
+                                        Google-Konto geht das nicht mehr. Nimm dafür Antigravity \
+                                        CLI. Sonst führe im Terminal einmal „gemini“ aus und melde \
+                                        dich dort mit einem API-Schlüssel oder Firmenkonto an."
                     .into(),
+                HarnessKind::Antigravity => antigravity::not_logged_in(),
                 _ => not_logged_in("OpenCode", "opencode auth login"),
             };
         }
@@ -349,7 +355,11 @@ impl Acp {
         let sum = |keys: &[&str]| keys.iter().filter_map(|k| usage[*k].as_u64()).sum::<u64>();
         let total = self.tokens.get_or_insert_default();
         total.input += sum(&["inputTokens", "cachedReadTokens", "cachedWriteTokens"]);
-        total.output += sum(&["outputTokens", "thoughtTokens"]);
+        total.output += match self.order.harness {
+            // Hier stecken die Gedanken schon in der Ausgabe.
+            HarnessKind::Antigravity => sum(&["outputTokens"]),
+            _ => sum(&["outputTokens", "thoughtTokens"]),
+        };
     }
 
     // ---------- Meldungen während der Arbeit ----------
@@ -803,7 +813,7 @@ fn spelled_out(call: &Value) -> Value {
 }
 
 fn is_question(name: &str) -> bool {
-    name == QUESTION_TOOL || name == "question" || name == QWEN_ASKS
+    [QUESTION_TOOL, "question", QWEN_ASKS, "ask_question"].contains(&name)
 }
 
 /// Der Name des Werkzeugs, wo der Agent ihn neben dem Titel nennt.

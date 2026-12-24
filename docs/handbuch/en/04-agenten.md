@@ -38,7 +38,7 @@ For questions, experiments and small changes. You write, the agent answers and w
 - **Careful:** It edits files but runs no commands.
 - **Autonomous:** It also runs commands. Codex already does so at “Careful”, but only inside the project. With “Ask me questions” it asks first.
 
-In “Autonomous”, Claude Code has Anthropic check every command. That does not work with your own model, so DEVwerft's protection contains the commands instead. This needs full protection, which so far exists only on Linux, and not on every system there: Ubuntu 24.04, for example, blocks it by default. If it is missing or turned off, a note appears under “Freedom” before you start. Claude Code then only edits files, or asks you before each command.
+In “Autonomous”, Claude Code has Anthropic check every command. That does not work with your own model, so DEVwerft's protection contains the commands instead. This needs a special form of protection, which so far exists only on Linux, and not on every system there: Ubuntu 24.04, for example, blocks it by default. If it is missing or turned off, a note appears under “Freedom” before you start. Claude Code then only edits files, or asks you before each command.
 
 In “Read only” and “Careful”, OpenCode changes nothing outside your project, whether you use version 1 or 2. In “Careful” it also leaves its own settings in the project alone. Plugins and MCP servers are the exception: they do not follow the autonomy level.
 
@@ -49,6 +49,17 @@ If asking fails for an agent, it carries on without questions and leaves out wha
 With “Ask me questions”, Codex also reports how much of your quota is left. After the first task you see the percentage left below the agent selection, and the time from which the provider counts afresh. With your own model this is not shown.
 
 Kimi Code needs at least version 2.11 for “Read only”. With it, you can also choose it for “Build a feature” and “My product”. If you allow it more in the middle of a conversation, it starts a new one and is told what was said so far. It then reads files again.
+
+### Gemini CLI with a personal Google account
+
+Since June 18, 2026, Google no longer lets Gemini CLI work with personal accounts, not even with Google AI Pro or Ultra. Company accounts with Gemini Code Assist Standard or Enterprise are not affected. You have two options, both also shown under **Setup** next to Gemini CLI:
+
+- **Antigravity CLI** is Google's successor and takes your Google account. [Install it](https://antigravity.google/docs/install/?tab=cli) and sign in once in the terminal with `agy login`, on Linux with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true agy login` and on Windows in PowerShell with `$env:AGY_CLI_FORCE_FILE_TOKEN_STORAGE='true'; agy login`. Otherwise the sign-in is kept in the keychain there, and a protected agent cannot reach it. `agy plugin import gemini` brings your Gemini CLI settings along.
+- **API key:** Start `gemini` in the terminal, enter `/auth` and choose “Use Gemini API Key”. Google then bills by usage.
+
+Google expressly allows starting Antigravity CLI from programs like DEVwerft, also unattended. Even so, someone in Google's forum reports a suspension after such runs, and the cause is open. According to Google, a suspension only affects Antigravity, not the rest of your Google account. To be on the safe side, use an API key.
+
+If you have set Antigravity CLI to run commands without asking, DEVwerft cannot change that for “Ask me questions”. The agent then works without asking and leaves out what it may not do.
 
 ### Steering the agent while it works
 
@@ -196,4 +207,4 @@ If an agent is stuck or its allowance is used up, choose “Hand over to another
 - With “Edit budget” you set a monthly budget there, for all projects and for the open one, in dollars, in tokens or both. With a subscription or your own models, the token limit fits better.
 - Once a budget is used up, no agent starts by itself: no CI repair, no pull request review, no idea search and no further step in “My product”. A run in progress stops before its next step. Its changes so far stay on its branch.
 - When you start an agent yourself, DEVwerft asks first. “Start anyway” only covers that one task. It is not available from the phone.
-- A step that is already running is not interrupted, so the budget can be exceeded slightly. Codex and Gemini CLI only report tokens, so only the token limit applies to them. Kimi Code reports neither cost nor tokens, so the budget cannot count it.
+- A step that is already running is not interrupted, so the budget can be exceeded slightly. Codex, Gemini CLI and Antigravity CLI only report tokens, so only the token limit applies to them. Kimi Code reports neither cost nor tokens, so the budget cannot count it.

@@ -1,14 +1,14 @@
 //! Welche Abschottung dieser Rechner bietet. Geprüft wird durch Ausprobieren:
 //! Ein vorhandenes `bwrap` kann vom System gesperrt sein.
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Level {
-    /// Eigenes Dateisystem (bubblewrap) oder Seatbelt.
+    /// Eigenes Dateisystem (bubblewrap), Seatbelt oder eigenes Konto (Windows).
     Full,
     /// Landlock: Dateien geschützt, aber kein Schreibschutz im Projekt.
     Basic,
@@ -16,10 +16,20 @@ pub enum Level {
     Limited,
 }
 
+static LEVEL: Mutex<Option<Level>> = Mutex::new(None);
+
 /// Ergebnis der einmaligen Prüfung.
 pub fn detect() -> Level {
-    static LEVEL: OnceLock<Level> = OnceLock::new();
-    *LEVEL.get_or_init(probe)
+    *LEVEL
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(probe)
+}
+
+/// Prüft neu, nachdem der Schutz eingerichtet oder entfernt wurde.
+pub fn recheck() -> Level {
+    *LEVEL.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    detect()
 }
 
 /// Ob ein Agent in unserer Abschottung noch eine eigene aufbauen kann. Ubuntu
@@ -78,6 +88,30 @@ fn probe() -> Level {
     }
 }
 
+/// Ob bubblewrap ein eigenes Netz anlegen darf. Manche Systeme erlauben ihm nur
+/// das Dateisystem.
+#[cfg(target_os = "linux")]
+pub(super) fn separates_net() -> bool {
+    static SEPARATES: OnceLock<bool> = OnceLock::new();
+    *SEPARATES.get_or_init(|| {
+        std::process::Command::new("bwrap")
+            .args(["--unshare-pid", "--unshare-net", "--ro-bind", "/", "/"])
+            .args(["--proc", "/proc", "--dev", "/dev", "--", "true"])
+            .stdin(std::process::Stdio::null())
+            .output()
+            .is_ok_and(|out| out.status.success())
+    })
+}
+
+/// Seatbelt trennt immer, unter Windows braucht es die Firewall.
+#[cfg(not(target_os = "linux"))]
+pub(super) fn separates_net() -> bool {
+    #[cfg(windows)]
+    return super::windows::ready().is_some_and(|a| super::windows::firewall_blocks(&a));
+    #[cfg(not(windows))]
+    cfg!(target_os = "macos")
+}
+
 #[cfg(target_os = "macos")]
 fn probe() -> Level {
     // Läuft die App selbst schon in einer Sandbox, scheitert der Aufruf.
@@ -88,7 +122,16 @@ fn probe() -> Level {
     if works { Level::Full } else { Level::Limited }
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(windows)]
+fn probe() -> Level {
+    if super::windows::ready().is_some() && super::windows::works() {
+        Level::Full
+    } else {
+        Level::Limited
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 fn probe() -> Level {
     Level::Limited
 }

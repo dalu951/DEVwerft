@@ -16,7 +16,7 @@ use super::command::{Autonomy, HarnessCommand, SessionRequest, with_workflow};
 use super::shim::Program;
 use crate::attachments::Kind;
 use crate::models::HarnessEnv;
-use crate::sandbox::{self, Job};
+use crate::sandbox::{self, Job, Reach};
 
 /// Umgebungsvariable für die Laufzeit-Konfiguration von OpenCode.
 pub const OPENCODE_CONFIG: &str = "OPENCODE_CONFIG_CONTENT";
@@ -230,7 +230,11 @@ pub(super) fn ask(
     args: &[&str],
 ) -> io::Result<String> {
     let args = program.args(args.iter().map(|a| a.to_string()));
-    let mut child = sandbox::command(&Job {
+    let reach = Reach {
+        model: command.env.endpoint.as_deref(),
+        serves: false,
+    };
+    let job = Job {
         program: &program.name,
         args: &args,
         workdir: &command.workdir,
@@ -238,7 +242,8 @@ pub(super) fn ask(
         read_only: command.read_only,
         fenced: false,
         reads: &[],
-    })?;
+    };
+    let mut child = sandbox::command_reaching(&job, reach)?;
     for name in &command.env.remove {
         child.env_remove(name);
     }

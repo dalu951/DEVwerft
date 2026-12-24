@@ -42,7 +42,7 @@ If others have commented on your pull request, expand “Comments” below it in
 3. With “Approve and send” DEVwerft pushes the changes and posts the replies. Nothing is sent before that. “Discard” deletes both.
 
 - **Reply yourself:** “Reply” and “Mark as resolved” also work without an agent.
-- **Checks:** DEVwerft runs your tests afterwards. If it says “did not run”, something is usually missing in the copy, such as installed packages. Then look at the changes more closely.
+- **Checks:** DEVwerft installs your project’s packages in the copy and then runs your tests. Install scripts are skipped, and the waiting period applies to new packages from the pull request. If it says “did not run”, DEVwerft gives the reason. Then look at the changes more closely.
 - **Credentials:** If the changes contain any, DEVwerft does not send.
 - **Copies by others:** If a pull request comes from a fork, you can only reply yourself.
 - **Older Gitea versions** don't know “resolved”. Replies appear there as a general comment with a quote.
@@ -87,7 +87,7 @@ Under **Automations** you write down in your own words what an agent should do f
 4. Do a “Trial run”. The agent only reads and describes what it would do.
 5. Switch the automation on. Until then nothing runs by itself.
 
-- **Changes** are made in a separate working copy. You see them under **Sessions** in the “Parallel” tab and take them over yourself. On a schedule, the settings you chose there for working copies apply. For issues, comments and CI runs, files such as `.env` are not brought along and no setup runs.
+- **Changes** are made in a separate working copy. You see them under **Sessions** in the “Parallel” tab and take them over yourself. On a schedule, the settings you chose there for working copies apply. Without settings, DEVwerft installs the packages your tests need by itself. For issues, comments and CI runs, files such as `.env` are not brought along and no setup runs.
 - **Computer off:** Automations only run while the computer is on and DEVwerft is running. Afterwards one missed run at most is made up for. If DEVwerft was cut off in the middle of a run, it does not start again by itself.
 - **Usage limit reached:** The run ends and is listed with the reason under “Waiting for you”. It continues only at the next scheduled time or event.
 - **Budget:** In addition to your budget under **Models**, you limit each automation separately. A step that is already running is not cut off. Some agents report no costs; then use tokens or runs as the limit.

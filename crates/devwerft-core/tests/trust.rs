@@ -103,6 +103,7 @@ fn findet_die_teile_aller_agenten() {
         (".codex/hooks.json", PartKind::Hook),
         (".kimi-code/mcp.json", PartKind::Server),
         (".mcp.json", PartKind::Server),
+        (".agents/mcp_config.json", PartKind::Server),
         (".opencode/plugins/a.ts", PartKind::Plugin),
         (".opencode/tool/a.ts", PartKind::Plugin),
         (".agents/skills/x/SKILL.md", PartKind::Skill),

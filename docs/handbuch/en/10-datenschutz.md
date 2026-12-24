@@ -40,17 +40,18 @@ You find the app folder here:
 
 ## What DEVwerft does with the agents
 
-Where an agent allows it, DEVwerft turns off its usage statistics: always for Kimi Code, Gemini CLI and Qwen Code, and for Claude Code when you use your own model.
+Where an agent allows it, DEVwerft turns off its usage statistics: always for Kimi Code, Gemini CLI and Qwen Code, and for Claude Code when you use your own model. For Antigravity CLI this only works with “Ask me questions”. To turn them off completely, do it yourself: enter `/config` in Antigravity CLI and switch off `Enable Telemetry`.
 
 ## What agents see on your computer
 
-Agents work in isolation. They see your project, the tools for building and their own login. Passwords, keys and other folders stay invisible to them. There is nothing to set up.
+Agents work in isolation. They see your project, the tools for building and their own login. Passwords, keys and other folders stay invisible to them. On Linux and macOS there is nothing to set up.
 
 - **Setup** shows under “Protection for your computer” whether the protection is active. You can also allow more folders there or turn it off for a project.
-- On Windows it says “Partly protected”: agents do not get credentials from the environment, but they could read your folders.
-- The protection covers files, not the internet. An agent can read and send whatever is in the project, including an `.env` file with passwords.
+- **Windows:** Click **Set up protection** there once and confirm the question from Windows. DEVwerft uses it to create two accounts that only agents work under. Until then it says “Partly protected”: agents do not get credentials from the environment, but they could read your folders. Keep projects in your user folder. Agents of other projects could read, but not change, whatever is directly under `C:\` or on another drive. One limit comes from Windows itself: inside the protection, Rust and .NET cannot be compiled, and PowerShell and the `curl` that ships with Windows cannot download anything from the internet. Turn the protection off for projects with Rust or .NET. Agents can then read everything there that you can read.
+- **Internet:** By default, agents can reach any address. So an agent could send whatever is in the project, including an `.env` file with passwords. Turn on **Internet only for allowed addresses** in the project, and it only reaches its model, the usual package registries and what you allow. If it needs more, the address appears under “Recently blocked”, and you allow it with one click.
+- If internet access cannot be restricted on your computer, DEVwerft says so there. This affects some Linux systems and Windows without the protection set up.
 - Commands you start yourself in the terminal run without this protection.
 
 ## Remove everything
 
-Uninstall DEVwerft like any other program and delete the app folder. This also removes backups that are still in it. It is best to remove credentials first, in DEVwerft under **Services**, **Models** and **MCP servers**. Your projects stay. On Windows, local models and speech models are in the second folder named above. The easiest way is to delete them first under **Models**.
+Uninstall DEVwerft like any other program and delete the app folder. This also removes backups that are still in it. If you set up the protection on Windows, first click **Remove setup** under **Setup**. It is best to remove credentials first, too, in DEVwerft under **Services**, **Models** and **MCP servers**. Your projects stay. On Windows, local models and speech models are in the second folder named above. The easiest way is to delete them first under **Models**.

@@ -38,7 +38,7 @@ Bei „Freiheit“ legst du fest, was er darf:
 - **Vorsichtig:** Er bearbeitet Dateien, führt aber keine Befehle aus.
 - **Selbstständig:** Er führt auch Befehle aus. Codex tut das schon bei „Vorsichtig“, aber nur im Projekt. Mit „Rückfragen an mich“ fragt er dort vorher.
 
-Claude Code lässt in „Selbstständig“ jeden Befehl bei Anthropic prüfen. Mit einem eigenen Modell geht das nicht, dort fängt der Schutz von DEVwerft die Befehle auf. Nötig ist der volle Schutz, den es bisher nur unter Linux gibt, und auch dort nicht auf jedem System: Ubuntu 24.04 etwa sperrt ihn ab Werk. Fehlt er oder ist er ausgeschaltet, steht vor dem Start unter „Freiheit“ ein Hinweis. Claude Code bearbeitet dann nur Dateien oder fragt dich vor jedem Befehl.
+Claude Code lässt in „Selbstständig“ jeden Befehl bei Anthropic prüfen. Mit einem eigenen Modell geht das nicht, dort fängt der Schutz von DEVwerft die Befehle auf. Nötig ist dafür eine besondere Form des Schutzes, die es bisher nur unter Linux gibt, und auch dort nicht auf jedem System: Ubuntu 24.04 etwa sperrt ihn ab Werk. Fehlt er oder ist er ausgeschaltet, steht vor dem Start unter „Freiheit“ ein Hinweis. Claude Code bearbeitet dann nur Dateien oder fragt dich vor jedem Befehl.
 
 OpenCode ändert in „Nur lesen“ und „Vorsichtig“ nichts außerhalb deines Projekts, egal ob Version 1 oder 2. In „Vorsichtig“ lässt es außerdem seine eigenen Einstellungen im Projekt in Ruhe. Plugins und MCP-Server sind davon ausgenommen: Sie halten sich nicht an die Freiheit.
 
@@ -49,6 +49,17 @@ Klappt das Nachfragen bei einem Agenten einmal nicht, arbeitet er ohne Rückfrag
 Codex sagt mit „Rückfragen an mich“ auch, wie viel von deinem Kontingent noch übrig ist. Nach dem ersten Auftrag steht unter der Agentenauswahl der Rest in Prozent und die Uhrzeit, ab der der Anbieter neu zählt. Mit einem eigenen Modell fehlt die Angabe.
 
 Kimi Code braucht für „Nur lesen“ mindestens Version 2.11. Damit steht es auch bei „Feature bauen“ und „Mein Produkt“ zur Wahl. Erlaubst du ihm mitten im Gespräch mehr, beginnt es eine neue Unterhaltung und bekommt das Gesagte mit. Dateien liest es dann noch einmal.
+
+### Gemini CLI mit privatem Google-Konto
+
+Seit dem 18. Juni 2026 lässt Google Gemini CLI mit privaten Konten nicht mehr arbeiten, auch nicht mit Google AI Pro oder Ultra. Firmenkonten mit Gemini Code Assist Standard oder Enterprise sind nicht betroffen. Du hast zwei Wege, beide stehen auch unter **Einrichtung** bei Gemini CLI:
+
+- **Antigravity CLI** ist der Nachfolger von Google und nimmt dein Google-Konto. [Installiere es](https://antigravity.google/docs/install/?tab=cli) und melde dich im Terminal einmal mit `agy login` an, unter Linux mit `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true agy login` und unter Windows in PowerShell mit `$env:AGY_CLI_FORCE_FILE_TOKEN_STORAGE='true'; agy login`. Sonst liegt die Anmeldung dort im Schlüsselbund, und an den kommt ein geschützter Agent nicht heran. `agy plugin import gemini` nimmt Einstellungen von Gemini CLI mit.
+- **API-Schlüssel:** Starte `gemini` im Terminal, gib `/auth` ein und wähle „Use Gemini API Key“. Google rechnet dann nach Verbrauch ab.
+
+Google erlaubt ausdrücklich, Antigravity CLI aus Programmen wie DEVwerft zu starten, auch ohne Aufsicht. In Googles Forum berichtet trotzdem jemand von einer Sperre nach solchen Läufen, die Ursache ist offen. Laut Google trifft eine Sperre nur Antigravity, nicht dein übriges Google-Konto. Wer sichergehen will, nimmt einen API-Schlüssel.
+
+Hast du in Antigravity CLI eingestellt, dass Befehle ohne Rückfrage laufen, kann DEVwerft das für „Rückfragen an mich“ nicht umstellen. Der Agent arbeitet dann ohne Rückfragen und lässt aus, was er nicht darf.
 
 ### Nachsteuern, während der Agent arbeitet
 
@@ -196,4 +207,4 @@ Kommt ein Agent nicht weiter oder ist sein Kontingent aufgebraucht, wähle „An
 - Mit „Budget ändern“ legst du dort ein Monatsbudget fest, für alle Projekte und für das geöffnete, in Dollar, in Tokens oder beidem. Mit einem Abo oder eigenen Modellen passt das Token-Limit besser.
 - Ist ein Budget aufgebraucht, startet von selbst kein Agent mehr: keine CI-Reparatur, keine Prüfung von Pull Requests, keine Ideensuche und kein weiterer Schritt in „Mein Produkt“. Läuft gerade ein Ablauf, hält er vor seinem nächsten Schritt an. Seine bisherigen Änderungen bleiben auf seinem Branch.
 - Startest du selbst einen Agenten, fragt DEVwerft nach. „Trotzdem starten“ gilt nur für diesen einen Auftrag. Vom Handy aus geht das nicht.
-- Ein Schritt, der schon läuft, wird nicht abgebrochen. Das Budget kann deshalb etwas überschritten werden. Codex und Gemini CLI melden nur Tokens, für sie wirkt nur das Token-Limit. Kimi Code meldet weder Kosten noch Tokens, dort kann das Budget nicht mitzählen.
+- Ein Schritt, der schon läuft, wird nicht abgebrochen. Das Budget kann deshalb etwas überschritten werden. Codex, Gemini CLI und Antigravity CLI melden nur Tokens, für sie wirkt nur das Token-Limit. Kimi Code meldet weder Kosten noch Tokens, dort kann das Budget nicht mitzählen.

@@ -10,8 +10,9 @@ use std::time::Duration;
 
 use devwerft_core::harness::{
     Autonomy, HarnessCommand, HarnessKind, SessionEvent, SessionProcess, SessionRequest,
-    build_command,
+    build_command, build_command_with,
 };
+use devwerft_core::models::HarnessEnv;
 
 const HELLO: &str =
     r#"read line; echo '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1}}'; read line"#;
@@ -149,5 +150,50 @@ fn nichts_laeuft_doppelt() {
         let ends = ends(&events);
         assert!(ends.len() == 1 && ends[0].1.contains(reason), "{ends:?}");
         assert!(!dir.path().join("auftrag.txt").exists());
+    }
+}
+
+/// Hat der Nutzer in Antigravity CLI alles erlaubt, bliebe „Rückfragen an mich“
+/// ein leeres Versprechen: Es liefe jeder Befehl ohne Frage.
+#[test]
+fn erlaubt_der_nutzer_alles_startet_antigravity_mit_festen_regeln() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let settings = home.join(".gemini/antigravity-cli");
+    fs::create_dir_all(&settings).unwrap();
+    let script = dir.path().join("agy");
+    let text = "#!/bin/sh\necho \"$*\" >> start.txt\nread line\necho '{\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"response\":\"\"}}'\n";
+    fs::write(&script, text).unwrap();
+    fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
+    let program: &'static str = Box::leak(script.display().to_string().into_boxed_str());
+    let mut env = HarnessEnv::default();
+    env.put("HOME", &home.display().to_string());
+    let request = SessionRequest {
+        harness: HarnessKind::Antigravity,
+        workdir: dir.path().to_path_buf(),
+        task: "Los".into(),
+        autonomy: Autonomy::Careful,
+        resume: None,
+        ask: true,
+        steerable: false,
+        attachments: Default::default(),
+    };
+    let mut command = build_command_with(&request, &env).unwrap();
+    command.program = program;
+    command.fallback.as_mut().unwrap().program = program;
+
+    fs::write(
+        settings.join("settings.json"),
+        r#"{"toolPermission":"always-proceed","permissions":{"deny":["read_file(geheim)"]}}"#,
+    )
+    .unwrap();
+    let events = all(&command);
+    let told = |event: &SessionEvent| matches!(event, SessionEvent::Notice { message } if message.contains("ohne Rückfragen"));
+    assert_eq!(events.iter().filter(|e| told(e)).count(), 1, "{events:?}");
+    assert_eq!(ends(&events), [(true, "")]);
+    let started = fs::read_to_string(dir.path().join("start.txt")).unwrap();
+    assert!(!started.starts_with("acp"), "{started}");
+    for rule in ["command(*)", "read_file(geheim)", "request-review"] {
+        assert!(started.contains(rule), "{started}");
     }
 }

@@ -50,7 +50,7 @@ Windows (PowerShell):
 irm https://claude.ai/install.ps1 | iex
 ```
 
-Claude Code braucht ein bezahltes Claude-Konto oder ein Console-Konto. DEVwerft versteht außerdem Codex, Kimi Code, OpenCode, Gemini CLI und Qwen Code. Wie du sie installierst, steht beim jeweiligen Anbieter. Du kannst auch [ein Modell auf deinem Rechner oder einem eigenen Server](08-anpassen.md) nutzen, dann ohne Konto beim Anbieter.
+Claude Code braucht ein bezahltes Claude-Konto oder ein Console-Konto. DEVwerft versteht außerdem Codex, Kimi Code, OpenCode, Gemini CLI, Antigravity CLI und Qwen Code. Wie du sie installierst, steht beim jeweiligen Anbieter. Mit einem privaten Google-Konto nimm [Antigravity CLI](04-agenten.md), Gemini CLI geht damit nicht mehr. Du kannst auch [ein Modell auf deinem Rechner oder einem eigenen Server](08-anpassen.md) nutzen, dann ohne Konto beim Anbieter.
 
 ## Der erste Start
 

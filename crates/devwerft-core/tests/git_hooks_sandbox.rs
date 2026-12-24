@@ -110,6 +110,7 @@ fn hooks_sehen_nur_das_projekt() {
     assert!(!commit("3").unwrap_err().to_string().contains("GEHEIM"));
     let off = ProjectSandbox {
         enabled: false,
+        net: Default::default(),
         folders: vec![],
     };
     place.store().save(&project, &off).unwrap();
