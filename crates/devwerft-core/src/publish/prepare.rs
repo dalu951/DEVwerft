@@ -8,13 +8,14 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::sync::atomic::AtomicBool;
 
+use chrono::{DateTime, Utc};
 use regex::Regex;
 use serde::Serialize;
 use sha1::{Digest, Sha1};
 use tempfile::TempDir;
 
 use super::host::PublishError;
-use crate::care::{DirRunner, git_command, scan_secrets};
+use crate::care::{Bom, DirRunner, bill_of_materials, git_command, scan_secrets};
 use crate::ecc::RunError;
 use crate::journey::has_dependencies;
 use crate::project::{Block, SERVER_FILES, package_slug};
@@ -203,6 +204,23 @@ fn checkout(project: &Path, revision: &str) -> Result<(TempDir, PathBuf, String)
     )?;
     git(&copy, &["checkout", "--quiet", "--detach", &commit])?;
     Ok((work, copy, commit))
+}
+
+/// Stückliste des Stands `revision` (ADR-0092). Offene Änderungen bleiben außen
+/// vor, sonst ließe sich später nicht sagen, wozu die Liste gehört.
+pub fn bill_of_commit(
+    project: &Path,
+    revision: &str,
+    made: DateTime<Utc>,
+) -> Result<Bom, PublishError> {
+    if commit_of(project, revision).is_none() {
+        return Err(local(
+            "Hier gibt es noch keinen gesicherten Stand für eine Stückliste.",
+        ));
+    }
+    let (_work, copy, commit) = checkout(project, revision)?;
+    let name = project.file_name().unwrap_or_default().to_string_lossy();
+    Ok(bill_of_materials(&copy, &name, &commit, made))
 }
 
 fn tracked(copy: &Path) -> Result<Vec<String>, PublishError> {

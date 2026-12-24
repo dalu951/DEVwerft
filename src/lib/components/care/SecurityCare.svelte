@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import BomSave from "./BomSave.svelte";
   import { t } from "#lib/i18n/index.svelte";
   import {
     security,
@@ -368,6 +369,9 @@
   </table>
   <p class="muted small">{t("security.uncheckedHint")}</p>
 {/if}
+
+<h2>{t("bom.title")}</h2>
+<section class="card"><BomSave path={repo} /></section>
 
 {#if preview}
   <h2>{t("deps.ciTitle")}</h2>

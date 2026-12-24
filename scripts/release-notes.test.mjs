@@ -23,6 +23,10 @@ describe("Text der Release-Seite", () => {
     expect(installNotes({ ...signed, UPDATER: "" })).toContain("sucht nicht selbst nach Updates");
   });
 
+  it("führt in beiden Sprachen zur Anleitung für die Nachweise", () => {
+    expect(installNotes(signed).match(/docs\/nachweise\.md/g)).toHaveLength(2);
+  });
+
   it("die aktuelle Version steht im Changelog", () => {
     const { version } = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
     expect(releaseNotes(readFileSync("CHANGELOG.md", "utf8"), `v${version}`, signed)).toContain("## Installieren");

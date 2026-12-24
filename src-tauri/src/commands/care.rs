@@ -20,6 +20,8 @@ use tauri::AppHandle;
 use super::forge::{Keyring, accounts_file};
 use super::packages::{cooldown, inspector};
 use devwerft_core::git::{BranchCleanup, DeletedBranch, GitError, Repo};
+use devwerft_core::publish::bill_of_commit;
+use devwerft_core::storage::write_atomic;
 use serde::Serialize;
 
 use super::blocking;
@@ -231,6 +233,32 @@ pub async fn care_security_scan(repo: String) -> Result<SecurityReport, String> 
             vulnerabilities,
             database_error,
             secrets,
+        })
+    })
+    .await
+}
+
+/// Was in der gespeicherten Stückliste steht und was fehlt.
+#[derive(Debug, Serialize)]
+pub struct SavedBom {
+    pub packages: usize,
+    pub unchecked: Vec<Unchecked>,
+}
+
+/// Speichert die Stückliste eines gesicherten Stands (ADR-0092).
+#[tauri::command]
+pub async fn care_bom_save(
+    repo: PathBuf,
+    commit: Option<String>,
+    target: PathBuf,
+) -> Result<SavedBom, String> {
+    blocking(move || {
+        let commit = commit.as_deref().unwrap_or("HEAD");
+        let bom = bill_of_commit(&repo, commit, chrono::Utc::now()).map_err(|e| e.to_string())?;
+        write_atomic(&target, bom.text().as_bytes()).map_err(|e| e.to_string())?;
+        Ok::<_, String>(SavedBom {
+            packages: bom.packages,
+            unchecked: bom.unchecked,
         })
     })
     .await
