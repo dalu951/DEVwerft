@@ -46,7 +46,7 @@ ein, die 24 Stunden warten nicht.
 2. **Betroffene Versionen finden.** Steckt sie in einem fremden Baustein, die Stückliste jeder Version
    durchsuchen:
    `jq -r '.components[] | select(.name == "NAME") | .purl' Devwerft_VERSION_sbom.cdx.json`.
-   Bis Version 0.1.2 liegt keine bei. Dann den Tag auschecken und sie mit
+   Bis Version 0.1.1 liegt keine bei. Dann den Tag auschecken und sie mit
    `cargo run -p devwerft-core --example stueckliste -- ORDNER DEVwerft VERSION ZIEL` nachträglich erzeugen.
 3. **Schwere festlegen** (CVSS im GitHub-Hinweis) und bei Bedarf dort eine CVE-Nummer anfordern.
 4. **Verdeckt korrigieren** im privaten Fork des Hinweises, mit einem Test, der vorher fehlschlägt.
