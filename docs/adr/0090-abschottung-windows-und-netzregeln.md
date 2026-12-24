@@ -8,14 +8,14 @@
     (ADR-0046), konnte den Inhalt des Projekts an jede Adresse schicken.
 - **Vergleich für Windows:**
 
-  | Weg | Dafür | Dagegen |
-  |---|---|---|
-  | WSL2 | starke Trennung, dieselben Regeln wie Linux | eigene Installation mit Neustart, Agenten und Anmeldungen müssten dort noch einmal eingerichtet werden, Projekte unter `C:\` sind langsam, Windows-Programme lassen sich so nicht bauen |
-  | Container (Docker) | bekannt, austauschbar | dasselbe, dazu ein Dienst eines Dritten mit eigenen Lizenzregeln |
-  | Windows-Sandbox | in Windows enthalten | nicht in der Home-Ausgabe, leer bei jedem Start |
-  | AppContainer | ohne Administratorrechte, Netz eingebaut | Node bis Version 26 hängt darin beim Start von Kindprozessen, Git Bash läuft nicht zuverlässig |
-  | Eingeschränktes Zugriffstoken allein | ohne Administratorrechte | Node bekommt keine Pipes, das Netz lässt sich nicht sperren |
-  | **Eigene Konten** | Agenten, Anmeldungen und Werkzeuge des Nutzers bleiben, wo sie sind; die Firewall kann das Konto sperren | einmal Administratorrechte |
+  | Weg                                  | Dafür                                                                                                    | Dagegen                                                                                                                                                                                 |
+  | ------------------------------------ | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | WSL2                                 | starke Trennung, dieselben Regeln wie Linux                                                              | eigene Installation mit Neustart, Agenten und Anmeldungen müssten dort noch einmal eingerichtet werden, Projekte unter `C:\` sind langsam, Windows-Programme lassen sich so nicht bauen |
+  | Container (Docker)                   | bekannt, austauschbar                                                                                    | dasselbe, dazu ein Dienst eines Dritten mit eigenen Lizenzregeln                                                                                                                        |
+  | Windows-Sandbox                      | in Windows enthalten                                                                                     | nicht in der Home-Ausgabe, leer bei jedem Start                                                                                                                                         |
+  | AppContainer                         | ohne Administratorrechte, Netz eingebaut                                                                 | Node bis Version 26 hängt darin beim Start von Kindprozessen, Git Bash läuft nicht zuverlässig                                                                                          |
+  | Eingeschränktes Zugriffstoken allein | ohne Administratorrechte                                                                                 | Node bekommt keine Pipes, das Netz lässt sich nicht sperren                                                                                                                             |
+  | **Eigene Konten**                    | Agenten, Anmeldungen und Werkzeuge des Nutzers bleiben, wo sie sind; die Firewall kann das Konto sperren | einmal Administratorrechte                                                                                                                                                              |
 
 - **Entscheidung für Windows:**
   - **Zwei Konten je Nutzer,** `dw-…` mit offenem Netz und `dw-…-netz`, dessen Verbindungen nach
@@ -28,7 +28,12 @@
   - **Die App startet sich dafür selbst** in drei Rollen: als Nutzer, als Konto und mit eingeschränkten
     Rechten. Deshalb steht `sandbox::play_role()` in `main` vor allem anderen. Alle Rollen hängen an
     einem Job-Objekt und enden mit ihm. Der Agent hat einen eigenen Arbeitsplatz ohne Zugriff auf
-    Fenster und Zwischenablage.
+    Fenster und Zwischenablage. Ohne ihn gäbe Windows dem Agenten die Anmeldekennung des Nutzers mit.
+  - **Git Bash bekommt je Lauf einen eigenen Platz** im App-Datenordner (`agenten-git`), als harte
+    Verknüpfungen auf eine Kopie. Git-Hooks und mehrere Agenten brauchen sie, ihre Prozesse sprechen
+    aber über benannte Objekte miteinander, die ein eingeschränkter Agent nicht anlegen darf. Der Name
+    dieser Objekte hängt am Pfad von Git Bash. Die App legt sie deshalb je Platz vorab an, und zwei
+    Agenten teilen sich nie dieselben.
 - **Entscheidung für das Netz:**
   - **Je Projekt, von Haus aus offen.** Eingeschränkt erreicht ein Agent sein Modell, den Dienst seines
     Herstellers, die üblichen Paketverzeichnisse und was der Nutzer erlaubt: einen Namen, `*.name` oder
@@ -61,5 +66,10 @@
     kann sie dann womöglich nicht lesen.
   - Die erste Freigabe eines großen Ordners dauert unter Windows, bei Werkzeugen mit Hunderttausenden
     Dateien Minuten. Die App erledigt das bei der Einrichtung und beim Start im Hintergrund.
+  - Git Bash läuft unter Windows nur aus „Git for Windows“, nicht aus einem eigenen MSYS2. Andere
+    Programme, die benannte Windows-Objekte anlegen, etwa gemeinsame Sperren zwischen Prozessen,
+    scheitern unter Umständen.
+  - Kimi Code bemerkt unter Windows geänderte Einstellungen und Skills erst beim nächsten Start, weil
+    es dafür den Benutzerordner überwachen müsste.
   - Der eigene Schutz der freien Befehle von Claude Code mit fremdem Modell (ADR-0067) bleibt bei
     Linux mit bubblewrap.
