@@ -52,8 +52,11 @@ pub(super) fn profile(policy: &Policy, harness: Option<HarnessKind>) -> String {
     for path in policy.hide.iter().chain(&policy.veil) {
         rules.push(format!("(deny file-read* file-write* {})", matcher(path)));
     }
-    if harness == Some(HarnessKind::Claude) {
-        // Claude Code legt seine Anmeldung im Schlüsselbund ab. Einträge
+    if matches!(
+        harness,
+        Some(HarnessKind::Claude | HarnessKind::Antigravity)
+    ) {
+        // Beide legen ihre Anmeldung im Schlüsselbund ab. Einträge
         // anderer Programme schützt macOS weiter mit einer Rückfrage.
         rules.push(format!(
             "(allow file-read* file-write* (subpath {}))",
@@ -103,6 +106,8 @@ mod tests {
         );
         at("(deny file-read* file-write* (subpath \"/Users/u/.ssh\"))");
         at("com.apple.SecurityServer");
-        assert!(profile(&policy, Some(HarnessKind::Claude)).contains("Library/Keychains"));
+        for harness in [HarnessKind::Claude, HarnessKind::Antigravity] {
+            assert!(profile(&policy, Some(harness)).contains("Library/Keychains"));
+        }
     }
 }

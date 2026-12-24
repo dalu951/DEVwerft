@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::acp::{AcpOrder, file_block, text_block};
+use super::antigravity;
 use super::codex::{self, CodexOrder};
 use super::kimi;
 use super::opencode;
@@ -26,6 +27,7 @@ pub enum HarnessKind {
     #[serde(rename = "opencode")]
     OpenCode,
     Gemini,
+    Antigravity,
 }
 
 /// Wo ECC für ein Harness liegt: im Benutzerordner (einmal für alle
@@ -48,12 +50,13 @@ pub enum SetupChannel {
 }
 
 impl HarnessKind {
-    pub const ALL: [HarnessKind; 6] = [
+    pub const ALL: [HarnessKind; 7] = [
         HarnessKind::Claude,
         HarnessKind::Codex,
         HarnessKind::Kimi,
         HarnessKind::OpenCode,
         HarnessKind::Gemini,
+        HarnessKind::Antigravity,
         HarnessKind::Qwen,
     ];
 
@@ -65,6 +68,7 @@ impl HarnessKind {
             HarnessKind::Kimi => "kimi",
             HarnessKind::OpenCode => "opencode",
             HarnessKind::Gemini => "gemini",
+            HarnessKind::Antigravity => "agy",
         }
     }
 
@@ -76,17 +80,23 @@ impl HarnessKind {
             HarnessKind::Kimi => "Kimi Code",
             HarnessKind::OpenCode => "OpenCode",
             HarnessKind::Gemini => "Gemini CLI",
+            HarnessKind::Antigravity => "Antigravity CLI",
         }
     }
 
     /// Ziel-ID für `ecc-universal` (`--target` bzw. `--harness`).
     pub fn ecc_target(self) -> &'static str {
-        self.program()
+        match self {
+            HarnessKind::Antigravity => "antigravity",
+            _ => self.program(),
+        }
     }
 
     pub fn setup_scope(self) -> SetupScope {
         match self {
-            HarnessKind::Kimi | HarnessKind::Gemini => SetupScope::Project,
+            HarnessKind::Kimi | HarnessKind::Gemini | HarnessKind::Antigravity => {
+                SetupScope::Project
+            }
             _ => SetupScope::Home,
         }
     }
@@ -131,7 +141,7 @@ impl HarnessKind {
     /// Ob ein Auftrag jeder Länge ankommt. Die anderen bekommen ihn als
     /// Argument, und das ist unter Windows auf rund 32.000 Zeichen begrenzt.
     pub fn long_tasks(self) -> bool {
-        matches!(self, HarnessKind::Claude)
+        matches!(self, HarnessKind::Claude | HarnessKind::Antigravity)
     }
 
     /// Ob das Harness mitten in der Arbeit eine Nachricht annimmt und sagt,
@@ -152,6 +162,7 @@ impl HarnessKind {
             HarnessKind::Kimi => StreamFormat::Kimi,
             HarnessKind::OpenCode => StreamFormat::OpenCode,
             HarnessKind::Gemini => StreamFormat::Gemini,
+            HarnessKind::Antigravity => StreamFormat::Antigravity,
         }
     }
 }
@@ -207,8 +218,9 @@ pub struct HarnessCommand {
     /// Freigabe-Einstellungen des Harness.
     pub env: HarnessEnv,
     /// Erste Zeile für stdin, wenn das Harness im Steuer-Modus läuft
-    /// (Rückfragen live, ADR-0026). Dann bleibt stdin offen, bis der Lauf
-    /// fertig ist; sonst ist stdin leer.
+    /// (Rückfragen live, ADR-0026) oder seinen Auftrag nur so bekommt
+    /// (ADR-0093). Dann bleibt stdin offen, bis der Lauf fertig ist; sonst ist
+    /// stdin leer.
     pub stdin: Option<String>,
     /// Auftrag über das Agent Client Protocol (ADR-0082), statt ihn als
     /// Argument mitzugeben.
@@ -299,8 +311,8 @@ pub fn build_command_with(
     };
     let steerable = req.steerable && req.harness.steerable();
     let live_input = live && req.harness == HarnessKind::Claude;
-    let long = req.harness.long_tasks() && task.len() > LONG_TASK;
-    let stdin =
+    let long = req.harness == HarnessKind::Claude && task.len() > LONG_TASK;
+    let mut stdin =
         (live_input || steerable || long || !images.is_empty()).then(|| message_with(images, task));
     let mut acp = None;
     let mut app_server = None;
@@ -336,6 +348,14 @@ pub fn build_command_with(
             args
         }
         HarnessKind::Gemini => gemini_args(req, task, backend, &mut env),
+        HarnessKind::Antigravity => {
+            let (args, start) = antigravity::args(req, task, &mut env);
+            match start {
+                antigravity::Start::Dialog(order) => acp = Some(order),
+                antigravity::Start::Message(line) => stdin = Some(line),
+            }
+            args
+        }
     };
     let fallback = if acp.is_some() || app_server.is_some() {
         without_questions(req, backend)?
@@ -511,7 +531,7 @@ fn qwen_acp(req: &SessionRequest, task: &str, backend: &HarnessEnv) -> (Vec<Stri
 /// Werkzeuge, mit denen Qwen Code etwas ändert.
 const QWEN_CHANGES: [&str; 4] = ["write_file", "edit", "notebook_edit", "run_shell_command"];
 
-fn acp_order(req: &SessionRequest, task: &str, mode: &'static str) -> AcpOrder {
+pub(super) fn acp_order(req: &SessionRequest, task: &str, mode: &'static str) -> AcpOrder {
     let mut prompt = vec![text_block(&with_workflow(task, req.resume.is_some()))];
     let files = req
         .attachments

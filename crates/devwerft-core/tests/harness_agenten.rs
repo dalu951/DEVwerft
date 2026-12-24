@@ -1,7 +1,9 @@
-//! Verhaltenstests für Codex, Kimi Code, OpenCode und Gemini CLI (ADR-0017):
+//! Verhaltenstests für Codex, Kimi Code, OpenCode, Gemini CLI (ADR-0017)
+//! und Antigravity CLI (ADR-0093):
 //! Befehlsaufbau je Freiheitsstufe, Modell-Backends und das Lesen echter
 //! Ausgaben. Die Ausgaben unter `fixtures/streams` stammen aus echten Läufen
-//! der CLIs (Codex 0.179, Kimi Code 2.9, OpenCode 1.19 und 2.6, Gemini CLI 0.74)
+//! der CLIs (Codex 0.179, Kimi Code 2.9, OpenCode 1.19 und 2.6, Gemini CLI 0.74,
+//! Antigravity CLI 1.6)
 //! gegen ein Test-Modell.
 
 use devwerft_core::harness::{
@@ -407,6 +409,199 @@ fn gemini_nimmt_keine_eigenen_modell_backends() {
     assert_eq!(err, ModelError::OwnLoginOnly("Gemini CLI".into()));
 }
 
+// ---------- Antigravity CLI ----------
+
+fn agy_rules(args: &[String]) -> Value {
+    let at = args.iter().position(|a| a == "--settings").unwrap();
+    serde_json::from_str(&args[at + 1]).unwrap()
+}
+
+fn agy_task(line: &str) -> String {
+    let line: Value = serde_json::from_str(line).unwrap();
+    assert_eq!(line["event"], "user");
+    line["message"]["content"].as_str().unwrap().to_string()
+}
+
+#[test]
+fn antigravity_bekommt_je_stufe_eigene_regeln_und_den_auftrag_ueber_stdin() {
+    let kind = HarnessKind::Antigravity;
+    assert_eq!((kind.program(), kind.ecc_target()), ("agy", "antigravity"));
+    let read = args(kind, Autonomy::ReadOnly);
+    let deny = agy_rules(&read)["permissions"]["deny"].clone();
+    for rule in ["write_file(*)", "command(*)", "unsandboxed(*)", "mcp(*)"] {
+        assert!(deny.as_array().unwrap().contains(&json!(rule)), "{rule}");
+    }
+    assert!(!read.contains(&"--mode".to_string()));
+
+    let careful = args(kind, Autonomy::Careful);
+    assert!(has_pair(&careful, "--mode", "accept-edits"));
+    let deny = agy_rules(&careful)["permissions"]["deny"].clone();
+    assert!(deny.as_array().unwrap().contains(&json!("command(*)")));
+    assert!(!deny.as_array().unwrap().contains(&json!("write_file(*)")));
+
+    let free = args(kind, Autonomy::Autonomous);
+    let skip = "--dangerously-skip-permissions".to_string();
+    assert!(free.contains(&skip) && !careful.contains(&skip) && !read.contains(&skip));
+    // Ein gemeinsamer Dienst liefe außerhalb der Abschottung.
+    for args in [&read, &careful, &free] {
+        assert!(args.contains(&"--no-server".to_string()));
+        assert!(has_pair(args, "--input-format", "stream-json"));
+    }
+
+    let mut req = request(kind, Autonomy::Careful);
+    req.task = "--dangerously-skip-permissions".into();
+    let first = build_command(&req).unwrap();
+    assert!(!first.args.contains(&skip));
+    assert!(agy_task(first.stdin.as_deref().unwrap()).contains(WORKFLOW_PROMPT));
+    assert_eq!(first.env.get("AGY_CLI_DISABLE_AUTO_UPDATE"), Some("true"));
+    req.resume = Some("5141a26d-b8f6-4515-813b-d94e437c4217".into());
+    let later = build_command(&req).unwrap();
+    assert_eq!(agy_task(later.stdin.as_deref().unwrap()), skip);
+    assert!(has_pair(
+        &later.args,
+        "--conversation",
+        "5141a26d-b8f6-4515-813b-d94e437c4217"
+    ));
+}
+
+#[test]
+fn antigravity_fragt_ueber_acp_aber_nicht_beim_lesen() {
+    let start = |autonomy| {
+        let mut req = request(HarnessKind::Antigravity, autonomy);
+        req.ask = true;
+        build_command(&req).unwrap()
+    };
+    let careful = start(Autonomy::Careful);
+    assert_eq!(careful.args, ["acp", "--disable-telemetry"]);
+    assert_eq!(careful.acp.unwrap().mode, Some("accept-edits"));
+    let free = start(Autonomy::Autonomous);
+    assert_eq!(
+        free.args,
+        [
+            "acp",
+            "--disable-telemetry",
+            "--dangerously-skip-permissions"
+        ]
+    );
+    assert!(free.acp.unwrap().ask);
+    // Nur Regeln sperren das Schreiben sicher, und die nimmt ACP nicht an.
+    let read = start(Autonomy::ReadOnly);
+    assert!(read.acp.is_none() && read.args.contains(&"--settings".to_string()));
+}
+
+#[test]
+fn antigravity_nimmt_keine_eigenen_modell_backends() {
+    let err = harness_env(HarnessKind::Antigravity, &profile(ApiKind::OpenAi), "k").unwrap_err();
+    assert_eq!(err, ModelError::OwnLoginOnly("Antigravity CLI".into()));
+}
+
+/// Der Agent hört nach einem Schritt auf, für den er fragen müsste, und meldet
+/// Erfolg ohne Antwort. Dann geht es mit einem Hinweis weiter.
+#[test]
+fn antigravity_macht_nach_einer_ablehnung_weiter() {
+    let mut parser = StreamParser::new(StreamFormat::Antigravity);
+    let mut events = Vec::new();
+    let mut replies = Vec::new();
+    for line in include_str!("fixtures/streams/antigravity-ablehnung.jsonl").lines() {
+        events.extend(parser.line(line));
+        replies.extend(parser.take_replies());
+    }
+    assert_eq!(replies.len(), 1);
+    assert!(agy_task(&replies[0]).contains("denied"));
+    let id = "0b7ff78a-f4d2-4c91-bc10-41934ee80b10";
+    assert_eq!(
+        events,
+        [
+            SessionEvent::Started {
+                session_id: id.into(),
+                model: None
+            },
+            SessionEvent::Tool {
+                name: "run_command".into(),
+                detail: "npm test".into()
+            },
+            SessionEvent::ToolFailed,
+            SessionEvent::Tool {
+                name: "write_file".into(),
+                detail: "/projekt/a.txt".into()
+            },
+            SessionEvent::Text {
+                text: "Fertig ohne Test.".into()
+            },
+            SessionEvent::Finished {
+                success: true,
+                summary: "Fertig ohne Test.".into(),
+                session_id: Some(id.into()),
+                cost_usd: None,
+                tokens: Some(Tokens {
+                    input: 3000,
+                    output: 171
+                })
+            }
+        ]
+    );
+}
+
+#[test]
+fn antigravity_gilt_ohne_ergebnis_nie_als_fertig() {
+    let mut parser = StreamParser::new(StreamFormat::Antigravity);
+    let silent = r#"{"event":"result","result":{"status":"SUCCESS","response":"","denied_actions":[{"action":"command"}]}}"#;
+    for _ in 0..5 {
+        assert!(parser.line(silent).is_empty());
+        assert_eq!(parser.take_replies().len(), 1);
+    }
+    assert!(matches!(
+        &parser.line(silent)[0],
+        SessionEvent::Finished { success: false, summary, .. } if summary.contains("nicht erlaubt")
+    ));
+    assert!(parser.take_replies().is_empty());
+
+    let failed = |error: &str| {
+        let line = json!({ "event": "result", "result": { "status": "ERROR", "error": error } });
+        match &StreamParser::new(StreamFormat::Antigravity).line(&line.to_string())[0] {
+            SessionEvent::Finished {
+                success: false,
+                summary,
+                ..
+            } => summary.clone(),
+            other => panic!("{other:?}"),
+        }
+    };
+    assert!(failed("authentication failed or timed out").contains("agy login"));
+    assert_eq!(failed("Modell nicht erreichbar"), "Modell nicht erreichbar");
+}
+
+// ---------- Ende von Gemini CLI für Privatkonten ----------
+
+const RETIRED: &str = "IneligibleTierError: This client is no longer supported for Gemini Code Assist for individuals. To continue using Gemini, please migrate to the Antigravity suite of products.\n\nset the GOOGLE_CLOUD_PROJECT";
+
+#[test]
+fn gemini_mit_privatkonto_nennt_den_umstieg_statt_eines_anmeldefehlers() {
+    let shown = |events: Vec<SessionEvent>| match events.into_iter().last() {
+        Some(SessionEvent::Finished {
+            success: false,
+            summary,
+            ..
+        }) => assert!(
+            summary.contains("Antigravity CLI") && !summary.contains("CLOUD_PROJECT"),
+            "{summary}"
+        ),
+        other => panic!("{other:?}"),
+    };
+    let long = format!("{}\n{RETIRED}", "at Object.stack (x.js)\n".repeat(100));
+    shown(StreamParser::new(StreamFormat::Gemini).finish(false, Some(41), &long));
+    let line = json!({ "type": "result", "status": "error", "error": { "message": RETIRED } });
+    shown(StreamParser::new(StreamFormat::Gemini).line(&line.to_string()));
+
+    let mut req = request(HarnessKind::Gemini, Autonomy::Careful);
+    req.ask = true;
+    let mut acp = StreamParser::acp(build_command(&req).unwrap().acp.unwrap());
+    acp.take_replies();
+    acp.line(r#"{"id":1,"result":{"protocolVersion":1}}"#);
+    let error = json!({ "id": 2, "error": { "code": -32000, "message": RETIRED } });
+    shown(acp.line(&error.to_string()));
+}
+
 // ---------- Ausgaben lesen ----------
 
 fn parse(format: StreamFormat, text: &str) -> Vec<SessionEvent> {
@@ -741,6 +936,7 @@ fn freiheitsstufen_je_harness() {
         HarnessKind::Kimi,
         HarnessKind::OpenCode,
         HarnessKind::Gemini,
+        HarnessKind::Antigravity,
         HarnessKind::Qwen,
     ] {
         assert!(kind.supports(Autonomy::ReadOnly), "{kind:?}");
@@ -756,6 +952,7 @@ fn harness_namen_sind_stabil() {
         (HarnessKind::Kimi, "\"kimi\""),
         (HarnessKind::OpenCode, "\"opencode\""),
         (HarnessKind::Gemini, "\"gemini\""),
+        (HarnessKind::Antigravity, "\"antigravity\""),
     ] {
         assert_eq!(serde_json::to_string(&kind).unwrap(), name);
         assert_eq!(serde_json::from_str::<HarnessKind>(name).unwrap(), kind);

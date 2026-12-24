@@ -40,7 +40,7 @@ Den App-Ordner findest du hier:
 
 ## Was DEVwerft mit den Agenten macht
 
-Wo ein Agent es erlaubt, schaltet DEVwerft dessen Nutzungsstatistik ab: bei Kimi Code, Gemini CLI und Qwen Code immer, bei Claude Code dann, wenn du ein eigenes Modell nutzt.
+Wo ein Agent es erlaubt, schaltet DEVwerft dessen Nutzungsstatistik ab: bei Kimi Code, Gemini CLI und Qwen Code immer, bei Claude Code dann, wenn du ein eigenes Modell nutzt. Bei Antigravity CLI geht das nur mit „Rückfragen an mich“. Ganz stellst du sie dort selbst ab: Gib in Antigravity CLI `/config` ein und schalte `Enable Telemetry` aus.
 
 ## Was Agenten auf deinem Rechner sehen
 

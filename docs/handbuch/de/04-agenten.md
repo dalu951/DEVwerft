@@ -50,6 +50,17 @@ Codex sagt mit „Rückfragen an mich“ auch, wie viel von deinem Kontingent no
 
 Kimi Code braucht für „Nur lesen“ mindestens Version 2.11. Damit steht es auch bei „Feature bauen“ und „Mein Produkt“ zur Wahl. Erlaubst du ihm mitten im Gespräch mehr, beginnt es eine neue Unterhaltung und bekommt das Gesagte mit. Dateien liest es dann noch einmal.
 
+### Gemini CLI mit privatem Google-Konto
+
+Seit dem 18. Juni 2026 lässt Google Gemini CLI mit privaten Konten nicht mehr arbeiten, auch nicht mit Google AI Pro oder Ultra. Firmenkonten mit Gemini Code Assist Standard oder Enterprise sind nicht betroffen. Du hast zwei Wege, beide stehen auch unter **Einrichtung** bei Gemini CLI:
+
+- **Antigravity CLI** ist der Nachfolger von Google und nimmt dein Google-Konto. [Installiere es](https://antigravity.google/docs/install/?tab=cli) und melde dich im Terminal einmal mit `agy login` an, unter Linux mit `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true agy login`. Sonst liegt die Anmeldung dort im Schlüsselbund, und an den kommt ein geschützter Agent nicht heran. `agy plugin import gemini` nimmt Einstellungen von Gemini CLI mit.
+- **API-Schlüssel:** Starte `gemini` im Terminal, gib `/auth` ein und wähle „Use Gemini API Key“. Google rechnet dann nach Verbrauch ab.
+
+Google erlaubt ausdrücklich, Antigravity CLI aus Programmen wie DEVwerft zu starten, auch ohne Aufsicht. In Googles Forum berichtet trotzdem jemand von einer Sperre nach solchen Läufen, die Ursache ist offen. Hängt viel an deinem Google-Konto, nimm ein eigenes Konto oder einen API-Schlüssel.
+
+Hast du in Antigravity CLI eingestellt, dass Befehle ohne Rückfrage laufen, kann DEVwerft das für „Rückfragen an mich“ nicht umstellen. Der Agent arbeitet dann ohne Rückfragen und lässt aus, was er nicht darf.
+
 ### Nachsteuern, während der Agent arbeitet
 
 Dir fällt etwas ein, während der Agent noch beschäftigt ist? Schreib einfach weiter, du musst ihn nicht anhalten.
@@ -196,4 +207,4 @@ Kommt ein Agent nicht weiter oder ist sein Kontingent aufgebraucht, wähle „An
 - Mit „Budget ändern“ legst du dort ein Monatsbudget fest, für alle Projekte und für das geöffnete, in Dollar, in Tokens oder beidem. Mit einem Abo oder eigenen Modellen passt das Token-Limit besser.
 - Ist ein Budget aufgebraucht, startet von selbst kein Agent mehr: keine CI-Reparatur, keine Prüfung von Pull Requests, keine Ideensuche und kein weiterer Schritt in „Mein Produkt“. Läuft gerade ein Ablauf, hält er vor seinem nächsten Schritt an. Seine bisherigen Änderungen bleiben auf seinem Branch.
 - Startest du selbst einen Agenten, fragt DEVwerft nach. „Trotzdem starten“ gilt nur für diesen einen Auftrag. Vom Handy aus geht das nicht.
-- Ein Schritt, der schon läuft, wird nicht abgebrochen. Das Budget kann deshalb etwas überschritten werden. Codex und Gemini CLI melden nur Tokens, für sie wirkt nur das Token-Limit. Kimi Code meldet weder Kosten noch Tokens, dort kann das Budget nicht mitzählen.
+- Ein Schritt, der schon läuft, wird nicht abgebrochen. Das Budget kann deshalb etwas überschritten werden. Codex, Gemini CLI und Antigravity CLI melden nur Tokens, für sie wirkt nur das Token-Limit. Kimi Code meldet weder Kosten noch Tokens, dort kann das Budget nicht mitzählen.

@@ -53,6 +53,7 @@ export const harnessApis: Record<HarnessKind, ApiKind[]> = {
   kimi: ["openai", "anthropic"],
   opencode: ["openai", "anthropic"],
   gemini: [],
+  antigravity: [],
   qwen: ["openai"],
 };
 
@@ -63,6 +64,7 @@ export const harnessLabels: { kind: HarnessKind; label: string }[] = [
   { kind: "kimi", label: "Kimi Code" },
   { kind: "opencode", label: "OpenCode" },
   { kind: "gemini", label: "Gemini CLI" },
+  { kind: "antigravity", label: "Antigravity CLI" },
   { kind: "qwen", label: "Qwen Code" },
 ];
 

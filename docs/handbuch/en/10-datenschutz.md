@@ -40,7 +40,7 @@ You find the app folder here:
 
 ## What DEVwerft does with the agents
 
-Where an agent allows it, DEVwerft turns off its usage statistics: always for Kimi Code, Gemini CLI and Qwen Code, and for Claude Code when you use your own model.
+Where an agent allows it, DEVwerft turns off its usage statistics: always for Kimi Code, Gemini CLI and Qwen Code, and for Claude Code when you use your own model. For Antigravity CLI this only works with “Ask me questions”. To turn them off completely, do it yourself: enter `/config` in Antigravity CLI and switch off `Enable Telemetry`.
 
 ## What agents see on your computer
 

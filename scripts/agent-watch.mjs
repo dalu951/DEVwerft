@@ -1,4 +1,4 @@
-// Verträglichkeitswächter (ADR-0059): lädt Agenten von npm und lässt sie gegen
+// Verträglichkeitswächter (ADR-0059): lädt Agenten von ihrem Anbieter und lässt sie gegen
 // ein nachgebautes Modell so arbeiten, wie die App sie startet. Braucht Linux
 // oder macOS, Node.js ab 24 (Kimi Code) und Rust. Kostet nichts.
 //
@@ -10,7 +10,8 @@
 // Agenten sehen weder deine Anmeldung noch das Netz: eigener Benutzerordner,
 // leere Umgebung, alle fremden Adressen führen ins Leere.
 import { execFile, spawnSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -19,6 +20,9 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SPANS = join(root, "crates/devwerft-core/src/harness/checked-versions.json");
 const WORK = join(root, "target/agent-watch");
 const PARALLEL = 3;
+/** Nicht auf npm. Google bietet hier nur die neueste Version an (ADR-0093). */
+const ANTIGRAVITY = "antigravity-cli";
+const ANTIGRAVITY_RELEASES = "https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests";
 
 /** Vergleicht zwei Versionen der Form 1.2.3. */
 export function compareVersions(a, b) {
@@ -30,7 +34,8 @@ export function compareVersions(a, b) {
 export function targets(spans, { agent, version, checked }) {
   const wanted = spans.filter((s) => !agent || [s.agent, s.package].includes(agent));
   return wanted.flatMap((span) => {
-    const versions = checked ? [...new Set([span.from, span.to])] : [version ?? "latest"];
+    const only = span.package === ANTIGRAVITY;
+    const versions = checked ? (only ? ["latest"] : [...new Set([span.from, span.to])]) : [version ?? "latest"];
     return versions.map((v) => ({ agent: span.agent, package: span.package, version: v }));
   });
 }
@@ -95,28 +100,68 @@ const run = (program, args, options) =>
     execFile(program, args, { ...limits, ...options }, (error, stdout, stderr) => done({ error, stdout, stderr }));
   });
 
-async function watch(target, program) {
-  const dir = join(WORK, `${target.package}@${target.version}`.replaceAll(/[^\w.-]+/g, "_"));
-  rmSync(dir, { recursive: true, force: true });
+/** Was Google als neueste Version anbietet, geprüft auf Form und Herkunft. */
+export function readRelease(text, wanted) {
+  const { version, url, sha512 } = JSON.parse(text);
+  if (!/^\d+\.\d+\.\d+$/.test(version) || !/^[0-9a-f]{128}$/.test(sha512)) throw new Error("unbekannte Form");
+  if (!url.startsWith("https://storage.googleapis.com/antigravity-public/")) throw new Error(`fremde Adresse: ${url}`);
+  if (wanted !== "latest" && wanted !== version) throw new Error(`Google bietet nur noch ${version} an`);
+  return { version, url, sha512 };
+}
+
+/** Lädt Antigravity CLI wie Googles Installationsskript, ohne es auszuführen. */
+async function loadAntigravity(dir, wanted) {
+  const curl = async (...args) => {
+    const { error, stdout, stderr } = await run("curl", ["-fsSL", "--retry", "3", ...args]);
+    if (error) throw new Error(stderr.trim() || error.message);
+    return stdout;
+  };
+  const platform = `${process.platform}_${process.arch === "x64" ? "amd64" : process.arch}`;
+  const release = readRelease(await curl(`${ANTIGRAVITY_RELEASES}/${platform}.json`), wanted);
+  const bin = join(dir, "bin");
+  const archive = join(dir, "agy.tar.gz");
+  mkdirSync(bin, { recursive: true });
+  await curl("-o", archive, release.url);
+  const hash = createHash("sha512").update(readFileSync(archive)).digest("hex");
+  if (hash !== release.sha512) throw new Error("Prüfsumme stimmt nicht");
+  const unpacked = await run("tar", ["-xzf", archive, "-C", bin, "antigravity"]);
+  if (unpacked.error) throw new Error(unpacked.stderr);
+  renameSync(join(bin, "antigravity"), join(bin, "agy"));
+  return { version: release.version, bin };
+}
+
+async function loadFromNpm(dir, target) {
   mkdirSync(join(dir, "npm"), { recursive: true });
-  const spec = `${target.package}@${target.version}`;
   // Claude Code und OpenCode legen ihr Programm erst in einem Installationsskript ab.
   const allowed = { private: true, allowScripts: { [target.package]: true } };
   writeFileSync(join(dir, "npm/package.json"), JSON.stringify(allowed));
   const flags = ["--no-fund", "--no-audit", "--min-release-age=0"];
+  const spec = `${target.package}@${target.version}`;
   const installed = await run("npm", ["install", ...flags, "--prefix", join(dir, "npm"), spec]);
-  if (installed.error) {
-    const faults = [`Laden scheitert: ${installed.stderr.trim().slice(-600)}`];
-    return { ...target, label: target.agent, faults, broken: true };
-  }
+  if (installed.error) throw new Error(installed.stderr.trim());
   const modules = join(dir, "npm/node_modules");
   const { version } = JSON.parse(readFileSync(join(modules, target.package, "package.json"), "utf8"));
+  return { version, bin: join(modules, ".bin") };
+}
+
+async function watch(target, program) {
+  const dir = join(WORK, `${target.package}@${target.version}`.replaceAll(/[^\w.-]+/g, "_"));
+  rmSync(dir, { recursive: true, force: true });
+  let loaded;
+  try {
+    const antigravity = target.package === ANTIGRAVITY;
+    loaded = await (antigravity ? loadAntigravity(dir, target.version) : loadFromNpm(dir, target));
+  } catch (error) {
+    const faults = [`Laden scheitert: ${error.message.slice(-600)}`];
+    return { ...target, label: target.agent, faults, broken: true };
+  }
+  const { version, bin } = loaded;
   const probe = async (round, confined) => {
     const place = join(dir, `${round}${confined ? "-abgeschottet" : ""}`);
     const home = join(place, "home");
     mkdirSync(home, { recursive: true });
     const args = [target.agent, join(place, "lauf"), ...(confined ? ["--abgeschottet"] : [])];
-    const out = await run(program, args, { cwd: place, env: cleanEnv(process.env, home, join(modules, ".bin")) });
+    const out = await run(program, args, { cwd: place, env: cleanEnv(process.env, home, bin) });
     writeFileSync(join(place, "ausgabe.txt"), out.stdout + out.stderr);
     return readResult(out.stdout) ?? { label: target.agent, faults: [`Prüfung bricht ab: ${out.stderr.slice(-600)}`] };
   };

@@ -4,7 +4,7 @@ const invoke = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
 
 import { i18n } from "#lib/i18n/index.svelte";
-import { agentName, barredText, loginLabel, logins, ruleText, type Login, type Stance } from "#lib/logins";
+import { agentName, barredText, loginLabel, logins, maybeRetired, ruleText, type Login, type Stance } from "#lib/logins";
 
 const LOGINS: Login[] = [
   "claude-plan",
@@ -64,5 +64,13 @@ describe("Konten und Regeln", () => {
       ["logins_alone", { harness: "kimi", project: "/projekt" }],
       ["models_use_alone", { harness: "kimi", id: null }],
     ]);
+  });
+
+  it("erkennt, wessen Google-Konto mit Gemini CLI nicht mehr geht", () => {
+    expect(maybeRetired({ kind: "gemini", login: "google-account" })).toBe(true);
+    // Nicht angemeldet: Der Mensch soll es gar nicht erst mit dem Konto versuchen.
+    expect(maybeRetired({ kind: "gemini", login: "unknown" })).toBe(true);
+    for (const login of ["api-key", "cloud"] as const) expect(maybeRetired({ kind: "gemini", login })).toBe(false);
+    expect(maybeRetired({ kind: "antigravity", login: "google-account" })).toBe(false);
   });
 });

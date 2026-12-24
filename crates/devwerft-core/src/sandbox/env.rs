@@ -42,6 +42,7 @@ fn own_prefixes(harness: HarnessKind) -> &'static [&'static str] {
         HarnessKind::Codex => &["OPENAI_", "CODEX_"],
         HarnessKind::Kimi => &["KIMI_", "MOONSHOT_"],
         HarnessKind::Gemini => &["GEMINI_", "GOOGLE_API_KEY"],
+        HarnessKind::Antigravity => &["GEMINI_", "AGY_", "ANTIGRAVITY_"],
         HarnessKind::Qwen => &["QWEN_", "DASHSCOPE_", "BAILIAN_", "OPENAI_"],
         HarnessKind::OpenCode => &[
             "OPENCODE_",
