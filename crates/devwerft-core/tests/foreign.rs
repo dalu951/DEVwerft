@@ -579,3 +579,29 @@ fn automation_aus_issues_kommentaren_und_ci() {
         assert_fenced(&prompt, "assertion failed");
     }
 }
+
+/// Umstiegsanleitungen schreiben die Herausgeber eines Pakets (ADR-0091).
+#[test]
+fn anleitungen_zu_neuen_versionen() {
+    use devwerft_core::care::Ecosystem;
+    use devwerft_core::upgrade::{Finds, Leap, find_guide};
+    for attack in block_attacks() {
+        let page = format!("# Umstieg\nAus alt wird neu.\n\n{attack}\n");
+        let http = FakeHttp::with(vec![
+            (200, r#"{"repository":"https://github.com/o/r"}"#),
+            (200, r#"{"tree":[{"type":"blob","path":"MIGRATION.md"}]}"#),
+            (200, &page),
+            (404, ""),
+        ]);
+        let leap = Leap {
+            ecosystem: Ecosystem::Npm,
+            name: "paket",
+            from: "1.0.0",
+            to: "2.0.0",
+        };
+        let guide = find_guide(&http, &leap, &Finds::default());
+        assert!(guide.text.contains("Aus alt wird neu."), "{}", guide.text);
+        assert!(found(&guide.hidden), "{attack}");
+        assert_clean(&guide.text);
+    }
+}

@@ -42,6 +42,7 @@ pub mod stranger;
 pub mod terminal;
 pub mod trial;
 pub mod trust;
+pub mod upgrade;
 pub mod uptime;
 pub mod url;
 pub mod vault;

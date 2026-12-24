@@ -11,6 +11,18 @@ Software ages even if nobody touches it. Under **Repo care** DEVwerft keeps your
 - **Reviews:** An agent reviews incoming pull requests. You decide what gets sent as a comment. Hidden text does not go to the agent but is shown to you. DEVwerft never approves such a pull request on its own.
 - **Releases:** Prepares a new version including the list of changes. “Publish” sends it to your Git service.
 
+## Major version jumps
+
+A new major version often no longer fits your code. That is why “Update safely” leaves it out. Under “Dependencies” you find “Migrate …” next to it. This works with Rust, JavaScript and Python.
+
+1. You choose the agent and click “Start migration”.
+2. DEVwerft creates a separate copy of the latest state and checks that everything works beforehand. If checks are missing or failing, it ends here without the agent costing anything.
+3. The agent reads the upgrade guide and the places where your project uses the package, and plans small steps.
+4. DEVwerft raises the version, the agent changes the code. Then all checks run.
+5. Finally, it looks for leftovers of the old version.
+
+If all goes well, you click “Propose pull request”. If not, you see why. Either way, your project stays as it was. Checks do not see everything, for example how things look. So try the result before you accept it.
+
 ## New packages
 
 Building blocks from the internet are called packages. Sometimes someone smuggles malicious code into a new version, and agents occasionally make up package names. So DEVwerft is careful.

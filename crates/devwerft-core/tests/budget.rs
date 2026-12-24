@@ -443,7 +443,8 @@ fn jeder_startweg_ist_bekannt_und_gebremst() {
             "ideas.rs",
             "journey.rs",
             "research.rs",
-            "review.rs"
+            "review.rs",
+            "upgrade.rs"
         ]
     );
 }

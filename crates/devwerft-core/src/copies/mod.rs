@@ -192,12 +192,23 @@ impl Copies {
     /// Eine Arbeitskopie ohne mitgenommene Dateien, für Arbeit, bei der fremde
     /// Texte im Spiel sind. Die Einrichtung gilt als noch offen.
     pub fn create_bare(&self, repo: &Repo, task: &str, agent: &str) -> Result<Copy, CopyError> {
+        self.create_bare_from(repo, task, agent, None)
+    }
+
+    /// Wie [`Copies::create_bare`], startet aber beim Branch `from`.
+    pub fn create_bare_from(
+        &self,
+        repo: &Repo,
+        task: &str,
+        agent: &str,
+        from: Option<&str>,
+    ) -> Result<Copy, CopyError> {
         let root = repo.main_root()?;
         let settings = CopySettings {
             carry: Vec::new(),
             ..self.store.settings(&root).unwrap_or_default()
         };
-        let created = self.create_with(repo, &root, &settings, task, agent, None)?;
+        let created = self.create_with(repo, &root, &settings, task, agent, from)?;
         Ok(created.copy)
     }
 
@@ -310,6 +321,20 @@ impl Copies {
             self.forget(repo, &worktree)?;
         }
         Ok(outcome)
+    }
+
+    /// Sichert offene Änderungen der Arbeitskopie in ihrem Branch, ohne
+    /// Geheimdateien und ohne `aside`. `None`, wenn es nichts zu sichern gab.
+    pub fn commit(
+        &self,
+        repo: &Repo,
+        name: &str,
+        message: &str,
+        aside: &[String],
+    ) -> Result<Option<String>, CopyError> {
+        let worktree = repo.worktree(name)?;
+        let withheld = self.withheld(repo, &worktree)?.and(aside);
+        Ok(repo.commit_worktree_without(name, message, &withheld)?)
     }
 
     /// Nimmt Geheimdateien aus den Commits der Arbeitskopie.

@@ -12,6 +12,10 @@
     type ProjectReport,
   } from "#lib/care";
 
+  import UpgradeDialog from "#lib/components/upgrade/UpgradeDialog.svelte";
+  import UpgradePanel from "#lib/components/upgrade/UpgradePanel.svelte";
+  import { canJump, type Jump } from "#lib/upgrade.svelte";
+
   let { repo }: { repo: string } = $props();
 
   let reports = $state<ProjectReport[]>([]);
@@ -21,6 +25,11 @@
   let working = $state<string | null>(null);
   let days = $state<number | null>(null);
   let error = $state<string | null>(null);
+  /** Die neue Hauptversion, für die gerade der Dialog offen ist. */
+  let jump = $state<Jump | null>(null);
+  let started = $state(0);
+  /** Je Projekt läuft nur eine Umstellung. */
+  let jumping = $state(false);
   let notice = $state<string | null>(null);
 
   const all = $derived(reports.flatMap((r) => r.outdated));
@@ -102,6 +111,8 @@
 {#if error}<div class="notice error" role="alert">{error}</div>{/if}
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
+<UpgradePanel project={repo} version={started} onRunning={(running) => (jumping = running)} />
+
 <section class="card summary">
   <div>
     {#if !loaded}
@@ -174,6 +185,14 @@
               {:else if o.security}<span class="ui-badge ui-ok">{t("deps.security")}</span>
               {:else if o.kind === "compatible"}<span class="ui-badge ui-ok">{t("deps.inRange")}</span>
               {:else}<span class="ui-badge ui-warn">{t("deps.newMajor")}</span>{/if}
+              {#if canJump(report, o)}
+                <button
+                  class="secondary jump"
+                  onclick={() => (jump = { project: report.project, name: o.name, current: o.current, target: o.target })}
+                  disabled={jumping || !!o.ready_on}
+                  aria-label={t("upgrade.openLabel", { name: o.name, target: o.target })}>{t("upgrade.open")}</button
+                >
+              {/if}
             </td>
           </tr>
         {/each}
@@ -206,6 +225,18 @@
   </section>
 {/if}
 
+{#if jump}
+  <UpgradeDialog
+    project={repo}
+    {jump}
+    onClose={() => (jump = null)}
+    onStarted={() => {
+      jump = null;
+      started += 1;
+    }}
+  />
+{/if}
+
 <style>
   .summary { display: flex; justify-content: space-between; align-items: center; gap: 24px; }
   .summary p { margin: 4px 0 0; }
@@ -216,6 +247,7 @@
   table.deps { table-layout: fixed; }
   table.deps th:nth-child(1) { width: 40%; }
   table.deps th:nth-child(2), table.deps th:nth-child(3) { width: 18%; }
+  .jump { margin-left: 8px; padding: 3px 10px; font-size: 12.5px; }
   .dir { font-weight: 400; font-size: 13px; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
   .ci-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }

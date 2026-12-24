@@ -19,6 +19,7 @@ const KNOWN = [
   "crates/devwerft-core/src/journey/workshop.rs", // Worte des Nutzers
   "crates/devwerft-core/src/research/engine.rs", // Issues und Wissen: foreign
   "crates/devwerft-core/src/review/mod.rs", // Pull Requests: foreign
+  "crates/devwerft-core/src/upgrade/run.rs", // Umstiegsanleitungen: foreign
   "src-tauri/src/commands/ideas.rs", // Commits: foreign
   "src-tauri/src/commands/sessions.rs", // eingereihte Worte des Nutzers
 ];

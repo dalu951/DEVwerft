@@ -11,7 +11,7 @@ use commands::{
     diagnostics, ecc, evals, files, flow, forge, git, git_sync, history, hunks, hunt, ideas, inbox,
     journey, learn, link, local_models, logins, mcp, models, packages, parallel, preview, project,
     projects, proof, publish, queue, research, resume, review, roadmap, sandbox, security_watch,
-    sessions, setup, skills, speech, terminal, trust, updates, uptime,
+    sessions, setup, skills, speech, terminal, trust, updates, upgrade, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -45,6 +45,7 @@ pub fn run() {
         .manage(devwerft_core::git::Graphs::default())
         .manage(hunt::Hunts::default())
         .manage(proof::Proofs::default())
+        .manage(upgrade::Upgrades::default())
         .manage(autopilot::Autopilot::default())
         .manage(backup::Backups::default())
         .manage(security_watch::SecurityWatch::default())
@@ -100,6 +101,7 @@ pub fn run() {
             attachments::sweep(app.handle());
             hunt::sweep(app.handle());
             proof::sweep(app.handle());
+            upgrade::recover(app.handle());
             uptime::start(app.handle());
             inbox::start(app.handle());
             resume::start(app.handle());
@@ -401,6 +403,11 @@ pub fn run() {
             care::care_restore_branches,
             care::care_deps_check,
             care::care_deps_update,
+            upgrade::upgrade_start,
+            upgrade::upgrade_list,
+            upgrade::upgrade_stop,
+            upgrade::upgrade_publish,
+            upgrade::upgrade_discard,
             care::care_ci_preview,
             care::care_ci_write,
             care::care_security_scan,

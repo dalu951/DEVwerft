@@ -253,11 +253,10 @@ pub fn detect_checks(root: &Path) -> Vec<Check> {
                 add("Lint (go vet)", CheckKind::Lint, "go", &["vet", "./..."]);
             }
             Ecosystem::Python => {
-                let python = if cfg!(windows) { "python" } else { "python3" };
                 add(
                     "Tests (Python)",
                     CheckKind::Test,
-                    python,
+                    &python(&dir),
                     &["-m", "pytest", "-q"],
                 );
             }
@@ -265,6 +264,21 @@ pub fn detect_checks(root: &Path) -> Vec<Check> {
         }
     }
     checks
+}
+
+/// Das Python des Projekts: Nur in seiner eigenen Umgebung liegen seine Pakete.
+fn python(dir: &Path) -> String {
+    let (own, common) = if cfg!(windows) {
+        (".venv/Scripts/python.exe", "python")
+    } else {
+        (".venv/bin/python", "python3")
+    };
+    let own = dir.join(own);
+    if own.is_file() {
+        own.display().to_string()
+    } else {
+        common.to_string()
+    }
 }
 
 /// Bekannte Skripte aus `package.json`, in sinnvoller Reihenfolge. Das
@@ -341,6 +355,21 @@ mod tests {
         let names: Vec<_> = checks.iter().map(|c| c.name.as_str()).collect();
         assert_eq!(names, ["Typprüfung (Node)", "Build (Node)"]);
         assert_eq!(checks[0].args, ["run", "check"]);
+    }
+
+    #[test]
+    fn python_nutzt_die_umgebung_des_projekts() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "requirements.txt", "a==1\n");
+        let program = || detect_checks(dir.path())[0].program.clone();
+        assert!(["python", "python3"].contains(&program().as_str()));
+        let own = if cfg!(windows) {
+            ".venv/Scripts/python.exe"
+        } else {
+            ".venv/bin/python"
+        };
+        write(dir.path(), own, "");
+        assert!(Path::new(&program()).is_absolute());
     }
 
     #[test]
