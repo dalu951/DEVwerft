@@ -24,6 +24,8 @@
     Ersetzen, Design, Ändern per Klick) ergänzen, was nur `.gitignore` ausschließt. Ihre eigenen
     Namenslisten gelten weiter. Versionierte `.env`-Dateien kommen nicht in den Probeordner.
   - **Die Suche nach Zugangsdaten** las schon immer den Index und bleibt, wie sie ist.
+  - **Der Release-Job** nennt die drei Gradle-Dateien einzeln als bekannte Lücken (ADR-0092). Sie stehen
+    in der Stückliste als nicht erfasst, jede andere Lücke bricht das Release weiter ab.
 - **Grenzen:** Gradle liest DEVwerft weiterhin nicht, es steht jetzt aber unter „Nicht geprüft“.
   Mitgelieferte Pakete ohne jede Sperrdatei im Projekt fallen nicht auf.
 - **Folgen:** Manche Projekte zeigen erstmals „Nicht alles geprüft“ oder neue Funde. Neuer Code, der ein
