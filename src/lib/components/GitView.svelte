@@ -364,6 +364,6 @@
 {/if}
 
 <style>
-  .amend-row { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #71717a; margin-top: 8px; cursor: pointer; }
+  .amend-row { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-muted); margin-top: 8px; cursor: pointer; }
   .mini-btn { padding: 1px 6px; font-size: 11px; }
 </style>

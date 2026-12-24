@@ -451,7 +451,7 @@
 
 <style>
   nav { position: sticky; top: 0; height: 100vh; box-sizing: border-box; z-index: 10; display: flex; flex-direction: column; overflow-y: auto; }
-  .nav-group { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: #a1a1aa; padding: 18px 10px 6px; }
+  .nav-group { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text-subtle); padding: 18px 10px 6px; }
   nav button { display: flex; align-items: center; justify-content: space-between; }
   nav button:disabled { opacity: 0.45; cursor: default; }
   nav button:disabled:hover { background: transparent; }
@@ -461,7 +461,7 @@
   nav .inbox { margin-bottom: 8px; }
   main.wide { padding: 0; max-width: none; }
   .view-btn { margin-top: 14px; color: var(--text-muted); }
-  .palette-btn { margin-top: 14px; color: #71717a; }
+  .palette-btn { margin-top: 14px; color: var(--text-muted); }
   kbd { font: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 5px; color: var(--text-muted); }
   .welcome { max-width: 560px; margin: 40px auto; }
   .welcome h1 { margin: 16px 0 8px; }

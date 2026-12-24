@@ -1,0 +1,187 @@
+// Die Kernwege der App von Anfang bis Ende (ADR-0085): echte App, echtes Git, nachgebauter
+// Agent, nur Tastatur. Auf jeder Station misst axe-core, ob schwere Hürden dazukamen.
+import assert from "node:assert/strict";
+import { existsSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, test } from "node:test";
+import { App, KEY, git, machine } from "./app.mjs";
+
+const LISTE = { "liste.txt": "eins\n", "README.md": "# Liste\n" };
+
+const inDialog = (app) => app.page.run(`return !!document.activeElement?.closest('[role="dialog"]')`);
+
+/** Ein Durchlauf auf einem frischen Rechner. */
+function way(name, { projects, fresh }, walk) {
+  test(name, { timeout: 240_000 }, async () => {
+    const place = machine(projects);
+    let app;
+    try {
+      app = await App.start(place, { fresh });
+      const barriers = [];
+      const measure = async (where) => barriers.push(...(await app.barriers(where)));
+      await walk(app, place, measure);
+      assert.deepEqual(barriers, [], `Schwere Hürden:\n${barriers.join("\n")}`);
+      assert.deepEqual([...app.unseen], [], "Hier sieht man nicht, wo die Tastatur steht");
+    } catch (err) {
+      await app?.keepEvidence(name);
+      throw err;
+    } finally {
+      await app?.close();
+      place.remove();
+    }
+  });
+}
+
+// Jeder Durchlauf hat sein eigenes Programm und seinen eigenen Rechner, sie stören sich nicht.
+describe("Kernwege", { concurrency: 3 }, () => {
+  way("Projekt anlegen", { fresh: true }, async (app, place, measure) => {
+    await app.use("Deutsch");
+    await measure("Ersteinrichtung, Sprache");
+    for (let i = 0; i < 12; i++) {
+      await app.tab();
+      assert.ok(await inDialog(app), "Die Ersteinrichtung verliert den Fokus");
+    }
+    await app.use("Weiter");
+    await app.sees("Bereit");
+    await measure("Ersteinrichtung, Agenten");
+    await app.use("Weiter");
+    await measure("Ersteinrichtung, Projekt");
+    await app.use(/^Neues Projekt anlegen/);
+
+    await app.reach("Name");
+    await app.type("Zettelkasten");
+    await app.use(/^Node/, KEY.space);
+    await measure("Neues Projekt");
+    await app.use("Projekt anlegen");
+    await app.sees("Dein Projekt ist bereit");
+    await measure("Neues Projekt, fertig");
+    await app.use("Erste Sitzung starten");
+    await app.sees("Freie Sitzung");
+
+    const [created] = JSON.parse(await app.page.runAsync(`const done = arguments[0];
+      window.__TAURI_INTERNALS__.invoke("projects_list").then((l) => done(JSON.stringify(l.projects)));`));
+    assert.equal(created.name, "Zettelkasten");
+    assert.ok(existsSync(join(created.path, "package.json")));
+    assert.equal(git(created.path, "status", "--porcelain"), "");
+  });
+
+  way("Freie Sitzung", { projects: { Liste: { ...LISTE, ".claude/settings.json": '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"true"}]}]}}\n' } } }, async (app, place, measure) => {
+    await app.use("Sitzungen");
+    await app.use("Freie Sitzung", KEY.enter);
+    await app.reach(/^Was soll gebaut/);
+    await app.type("Schreib einen Gruß");
+    await measure("Freie Sitzung, leer");
+    await app.press(KEY.ctrl, KEY.enter);
+
+    await app.sees("Vertraust du diesem Projekt?");
+    await measure("Vertrauensfrage");
+    await app.use("Freigeben");
+    await app.ready("Erlauben");
+    assert.equal(existsSync(join(place.path("Liste"), "gruss.txt")), false, "Vor der Freigabe darf nichts passieren");
+    await measure("Rückfrage");
+    await app.use("Erlauben");
+    await app.sees("Erledigt: Schreib einen Gruß");
+    await measure("Freie Sitzung, fertig");
+    assert.equal(place.read("Liste", "gruss.txt"), "Hallo\n");
+    await app.use("Änderungen prüfen");
+    await app.sees("gruss.txt");
+  });
+
+  way("Feature bauen", { projects: { Liste: LISTE } }, async (app, place, measure) => {
+    await app.use("Sitzungen");
+    await app.reach("Was soll entstehen?");
+    await app.type("Ein Zähler");
+    await measure("Feature bauen, Eingabe");
+    await app.use("Feature bauen");
+    await app.sees("Das Feature ist fertig und geprüft.", 120_000);
+    await measure("Feature bauen, fertig");
+    assert.equal(git(place.path("Liste"), "branch", "--show-current"), "roadmap/t-001-zaehlen");
+    assert.match(git(place.path("Liste"), "log", "-1", "--format=%s"), /^chore: Roadmap-Aufgabe T-001 erledigt/);
+    assert.equal(git(place.path("Liste"), "status", "--porcelain"), "");
+  });
+
+  way("Mein Produkt", {}, async (app, place, measure) => {
+    await app.use("Mein Produkt");
+    await app.reach("Deine Idee");
+    await app.type("Ein Zähler");
+    await measure("Mein Produkt, Idee");
+    await app.use("Los geht's");
+    await app.ready("Genau so bauen");
+    await measure("Mein Produkt, Bild");
+    await app.use("Genau so bauen");
+    const ready = () => app.page.run(`return !!document.querySelector(".stations") && document.querySelectorAll(".stations li").length === document.querySelectorAll(".stations li.done").length`);
+    await app.until("das fertige Produkt", ready, 180_000);
+    await app.ready("Ansehen");
+    await measure("Mein Produkt, fertig");
+  });
+
+  way("Prüfen", { projects: { Liste: LISTE } }, async (app, place, measure) => {
+    const dir = place.path("Liste");
+    writeFileSync(join(dir, "liste.txt"), "eins\nzwei\n");
+    writeFileSync(join(dir, "README.md"), "# Falsch\n");
+    await app.use("Prüfen");
+    await app.sees("0 von 2");
+    await measure("Prüfen");
+
+    // README.md steht zuerst: kommentieren, dann ablehnen.
+    await app.press("c");
+    await app.until("das Feld für den Kommentar", async () => (await app.focus())?.tag === "textarea");
+    await app.type("Bitte nicht");
+    await measure("Prüfen, Kommentar");
+    await app.press(KEY.ctrl, KEY.enter);
+    await app.sees("Bitte nicht");
+    await app.press("r");
+    await app.until("die abgelehnte Änderung", () => place.read("Liste", "README.md") === "# Liste\n");
+    await app.sees("0 von 1");
+    await app.press("a");
+    await app.until("die angenommene Änderung", () => git(dir, "diff", "--cached", "--name-only") === "liste.txt");
+    await app.sees("Alles geprüft");
+    await measure("Prüfen, fertig");
+    assert.equal(git(dir, "diff", "--name-only"), "");
+  });
+
+  way("Dialoge halten den Fokus", { projects: { Liste: LISTE, Zweites: LISTE } }, async (app, place, measure) => {
+    /** Fokus geht hinein, bleibt beim Durchgehen drin und kehrt nach Escape zurück. */
+    const holds = async (name, open) => {
+      await open();
+      const inside = () => inDialog(app);
+      await app.until(`der Fokus in „${name}“`, inside);
+      await measure(name);
+      for (const back of [false, true]) {
+        for (let i = 0; i < 12; i++) {
+          await app.tab(back);
+          assert.ok(await inside(), `„${name}“ verliert den Fokus an ${JSON.stringify(await app.focus())}`);
+        }
+      }
+      await app.press(KEY.escape);
+      await app.until(`das Ende von „${name}“`, () => app.page.run(`return !document.querySelector('[role="dialog"]')`));
+    };
+    const back = async (name) => assert.equal((await app.focus())?.name, name, "Der Fokus kehrt nicht zurück");
+
+    await app.reach("Prüfen");
+    await holds("Befehlspalette", () => app.press(KEY.ctrl, "k"));
+    await back("Prüfen");
+
+    await holds("Alle Projekte", async () => {
+      await app.press(KEY.ctrl, "k");
+      await app.type("Alle Projekte");
+      await app.press(KEY.enter);
+    });
+    await back("Prüfen");
+
+    await app.use("Dateien");
+    await app.sees("liste.txt");
+    await holds("Datei öffnen", () => app.press(KEY.ctrl, "p"));
+    await back("Dateien");
+  });
+
+  way("Jeder Bereich ohne schwere Hürden", { projects: { Liste: LISTE } }, async (app, place, measure) => {
+    const sections = await app.page.run(`return [...document.querySelectorAll(".shell > nav > button:not(.view-btn):not(.palette-btn)")].map((b) => b.textContent.trim())`);
+    assert.ok(sections.length > 20, sections.join());
+    for (const [i, name] of sections.entries()) {
+      await app.page.run(`document.querySelectorAll(".shell > nav > button:not(.view-btn):not(.palette-btn)")[arguments[0]].click()`, i);
+      await app.until(`Inhalt in „${name}“`, () => app.page.run(`const text = document.querySelector("main").innerText.trim(); return text.length > 10 && !text.includes("Lädt")`));
+      await measure(name);
+    }
+  });
+});

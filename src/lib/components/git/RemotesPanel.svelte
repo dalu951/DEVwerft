@@ -97,19 +97,19 @@
   .remotes li { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid #f4f4f5; }
   .remotes li:last-child { border-bottom: 0; }
   .name { font-weight: 600; min-width: 90px; }
-  .url { flex: 1; color: #52525b; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .url { flex: 1; color: var(--text-soft); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .name-in { width: 110px; }
   .url-in { flex: 1; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
   .add { background: #fafafa; }
-  .warn { color: #b91c1c; font-size: 13px; }
+  .warn { color: var(--err-fg); font-size: 13px; }
   .danger { border: 0; background: #dc2626; color: #fff; border-radius: 8px; padding: 7px 14px; cursor: pointer; }
-  .muted { color: #71717a; }
+  .muted { color: var(--text-muted); }
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme="light"])) .remotes li { border-color: #27272a; }
     :global(:root:not([data-theme="light"])) .add { background: #111113; }
-    :global(:root:not([data-theme="light"])) .url { color: #a1a1aa; }
+    :global(:root:not([data-theme="light"])) .url { color: var(--text-muted); }
   }
   :global(:root[data-theme="dark"]) .remotes li { border-color: #27272a; }
   :global(:root[data-theme="dark"]) .add { background: #111113; }
-  :global(:root[data-theme="dark"]) .url { color: #a1a1aa; }
+  :global(:root[data-theme="dark"]) .url { color: var(--text-muted); }
 </style>

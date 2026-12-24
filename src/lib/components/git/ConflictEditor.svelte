@@ -226,7 +226,7 @@
   .spacer { flex: 1; }
   .mono, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
   pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
-  pre.ctx { color: #71717a; padding: 6px 10px; }
+  pre.ctx { color: var(--text-muted); padding: 6px 10px; }
   .hunk { border: 1px solid #fcd34d; border-radius: 8px; margin: 6px 0; overflow: hidden; }
   .hunk.done { border-color: #86efac; }
   .sides { display: grid; grid-template-columns: 1fr 1fr; }
@@ -236,14 +236,14 @@
   .side.ours { background: #eff6ff; }
   .side.base { background: #fafafa; }
   .side.theirs { background: #f0fdf4; }
-  .label { font-size: 11px; font-weight: 600; color: #52525b; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.03em; }
+  .label { font-size: 11px; font-weight: 600; color: var(--text-soft); margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.03em; }
   .choose { display: flex; gap: 6px; padding: 8px 10px; border-top: 1px solid #e4e4e7; flex-wrap: wrap; }
   .choose button { border: 1px solid #d4d4d8; background: #fff; border-radius: 999px; padding: 3px 12px; font-size: 12.5px; cursor: pointer; color: inherit; }
   .choose button.on { background: #18181b; color: #fff; border-color: #18181b; }
   textarea { display: block; width: 100%; box-sizing: border-box; border: 0; border-top: 1px solid #e4e4e7; padding: 8px 10px; resize: vertical; background: #fff; color: inherit; }
   .file > textarea { border: 1px solid #e4e4e7; border-radius: 8px; }
   .save { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 10px; }
-  .muted { color: #71717a; }
+  .muted { color: var(--text-muted); }
   .small { font-size: 12px; }
   @media (prefers-color-scheme: dark) {
     :global(:root:not([data-theme="light"])) .op { background: #1c1917; border-color: #78350f; }
@@ -253,7 +253,7 @@
     :global(:root:not([data-theme="light"])) .side.theirs { background: #052e16; }
     :global(:root:not([data-theme="light"])) .side + .side, :global(:root:not([data-theme="light"])) .choose, :global(:root:not([data-theme="light"])) textarea { border-color: #27272a; }
     :global(:root:not([data-theme="light"])) .choose button.on { background: #fafafa; color: #18181b; }
-    :global(:root:not([data-theme="light"])) .label { color: #a1a1aa; }
+    :global(:root:not([data-theme="light"])) .label { color: var(--text-muted); }
   }
   :global(:root[data-theme="dark"]) .op { background: #1c1917; border-color: #78350f; }
   :global(:root[data-theme="dark"]) .file, :global(:root[data-theme="dark"]) textarea, :global(:root[data-theme="dark"]) .choose button { background: #18181b; border-color: #27272a; }
@@ -262,5 +262,5 @@
   :global(:root[data-theme="dark"]) .side.theirs { background: #052e16; }
   :global(:root[data-theme="dark"]) .side + .side, :global(:root[data-theme="dark"]) .choose, :global(:root[data-theme="dark"]) textarea { border-color: #27272a; }
   :global(:root[data-theme="dark"]) .choose button.on { background: #fafafa; color: #18181b; }
-  :global(:root[data-theme="dark"]) .label { color: #a1a1aa; }
+  :global(:root[data-theme="dark"]) .label { color: var(--text-muted); }
 </style>

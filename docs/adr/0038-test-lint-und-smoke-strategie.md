@@ -1,7 +1,7 @@
 # ADR-0038: Lint-, Coverage- und E2E-Smoke-Strategie
 
 ## Status
-Angenommen
+Angenommen, die Stufe von Hand unter 3 ersetzt ADR-0085
 
 ## Kontext
 DEVwerft wächst über Desktop (`src-tauri`), Kernbibliothek (`crates/devwerft-core`), Begleit-Protokoll (`crates/devwerft-link`), Mobile-Begleiter (`mobile/`) und Svelte-5-Oberfläche (`src/`). Rust hat mit `cargo fmt`, `cargo clippy -- -D warnings` und `cargo test` bereits strenge Qualitätsgates. Im Frontend fehlten bisher ein Linter, Formatierungsregeln, Coverage-Messung und ein Dokument zur E2E-Smoke-Strategie.

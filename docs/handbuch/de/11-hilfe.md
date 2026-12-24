@@ -41,6 +41,10 @@ Meist ist der Kontext des Servers zu klein. Klicke unter **Modelle** auf „Mode
 
 Öffne **Mein Produkt** und wähle unter „Gesicherte Stände“ einen früheren. Code, Daten und Plan gehen gemeinsam zurück. In anderen Projekten siehst du unter **Git** den Verlauf aller Commits und unter **Sicherung** frühere Stände.
 
+## Ohne Maus oder mit Bildschirmleser
+
+DEVwerft lässt sich ganz mit der Tastatur bedienen: Der Tabulator führt weiter, Umschalt+Tab zurück, die Eingabetaste löst aus. Am schnellsten ist die Befehlspalette mit Strg+K, auf dem Mac Cmd+K. Unter Linux hält Orca getippte Buchstaben oft für eigene Befehle, dann kommen sie im Textfeld nicht an. Einfügen+Z schaltet das in Orca aus und wieder ein. Klemmt etwas mit deinem Bildschirmleser, melde es bitte.
+
 ## Zugangsdaten lassen sich unter Linux nicht speichern
 
 DEVwerft braucht einen Schlüsselbund-Dienst, zum Beispiel GNOME-Schlüsselbund oder KWallet. Installiere und entsperre ihn, dann versuche es erneut.

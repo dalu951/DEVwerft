@@ -275,7 +275,7 @@
           {#if file.binary}
             <p class="muted binary">{t("hunks.binary")}</p>
           {:else}
-            <div class="lines" role="table" aria-label={t("hunks.changesIn", { path: file.path })}>
+            <div class="lines" role="group" aria-label={t("hunks.changesIn", { path: file.path })}>
               {#each hunk.lines as line}
                 <button
                   class="line {line.kind}"
@@ -391,7 +391,7 @@
   kbd { font-family: ui-monospace, monospace; font-size: 11px; border: 1px solid #e4e4e7; border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: #fff; }
   .notice.undo { display: flex; justify-content: space-between; align-items: center; background: #18181b; color: #fafafa; }
   .notice.undo .link { color: #93c5fd; }
-  .link { all: unset; cursor: pointer; color: #2563eb; font-weight: 500; font-size: 13px; }
+  .link { all: unset; cursor: pointer; color: var(--accent); font-weight: 500; font-size: 13px; }
   .link:disabled { opacity: .5; cursor: default; }
   .small-link { font-size: 12px; white-space: nowrap; }
   .hunk-open { margin-left: auto; font-family: inherit; }
@@ -400,23 +400,23 @@
   .path { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .file-head .path { flex: 0 1 auto; }
   .stat { font-family: ui-monospace, monospace; font-size: 12px; margin-left: auto; }
-  .plus { color: #16a34a; }
-  .minus { color: #dc2626; }
+  .plus { color: var(--ok-fg); }
+  .minus { color: var(--err-fg); }
   .hunk { border-left: 3px solid transparent; }
   .hunk + .hunk { border-top: 1px solid #e4e4e7; }
   .hunk.focused { border-left-color: #2563eb; }
-  .hunk-head { display: flex; gap: 12px; align-items: center; padding: 6px 16px; font-size: 12px; color: #2563eb; background: #eff6ff; font-family: ui-monospace, monospace; }
-  .section { color: #52525b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hunk-head { display: flex; gap: 12px; align-items: center; padding: 6px 16px; font-size: 12px; color: var(--accent); background: var(--accent-soft); font-family: ui-monospace, monospace; }
+  .section { color: var(--text-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .lines { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; line-height: 1.55; overflow-x: auto; padding: 4px 0; }
   .line { all: unset; display: grid; grid-template-columns: 44px 44px 18px 1fr; width: 100%; box-sizing: border-box; cursor: pointer; }
-  .line:hover .no { color: #2563eb; }
+  .line:hover .no { color: var(--accent); }
   .line.added { background: #f0fdf4; }
   .line.added .sign, .line.added .code { background: #dcfce7; }
   .line.removed { background: #fef2f2; }
   .line.removed .sign, .line.removed .code { background: #fee2e2; }
   .line.picked { outline: 2px solid #2563eb; outline-offset: -2px; }
-  .no { text-align: right; padding-right: 8px; color: #a1a1aa; user-select: none; }
-  .sign { text-align: center; color: #71717a; user-select: none; }
+  .no { text-align: right; padding-right: 8px; color: var(--text-subtle); user-select: none; }
+  .sign { text-align: center; color: var(--text-muted); user-select: none; }
   .code { white-space: pre; padding-right: 16px; }
   .binary { padding: 12px 16px; margin: 0; }
   .note { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin: 8px 16px; padding: 10px 12px; border-radius: 8px; background: #fefce8; border: 1px solid #fde68a; }
@@ -429,8 +429,8 @@
   .hunk-actions { display: flex; align-items: center; gap: 8px; padding: 10px 16px 14px; }
   .hunk-actions .hint { margin-left: auto; font-size: 12px; font-family: ui-monospace, monospace; }
   .ui-btn { font-size: 13px; padding: 5px 12px; }
-  .ui-btn.accept { background: #16a34a; border-color: #16a34a; color: #fff; }
-  .ui-btn.reject:hover:not(:disabled) { border-color: #dc2626; color: #dc2626; }
+  .ui-btn.accept { background: #15803d; border-color: #15803d; color: #fff; }
+  .ui-btn.reject:hover:not(:disabled) { border-color: var(--err-fg); color: var(--err-fg); }
   .toggle { all: unset; cursor: pointer; }
   ul.accepted { list-style: none; margin: 0; padding: 0; }
   ul.accepted li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid #f4f4f5; }

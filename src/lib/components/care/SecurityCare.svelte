@@ -412,9 +412,9 @@
   .watch-history li { border: 1px solid #f4f4f5; border-radius: 8px; padding: 8px 10px; display: grid; gap: 4px; }
   .hist-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .hist-row .ui-badge:last-child { margin-left: auto; }
-  .hist-err { color: #991b1b; }
+  .hist-err { color: var(--err-fg); }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
-  .hint { color: #71717a; font-size: 12px; margin-top: 2px; }
+  .hint { color: var(--text-muted); font-size: 12px; margin-top: 2px; }
   .preview { word-break: break-all; }
   table.sec { table-layout: fixed; }
   table.sec th { white-space: nowrap; }
@@ -429,7 +429,7 @@
   .watch .small { margin: 0; }
   .ci-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
   .ci-head p { margin: 0; max-width: 560px; }
-  .file-head { margin-top: 16px; color: #71717a; }
+  .file-head { margin-top: 16px; color: var(--text-muted); }
   pre.ci { margin: 6px 0 0; padding: 12px; background: #f4f4f5; border-radius: 8px; overflow: auto; max-height: 260px; font-size: 12px; }
   .row-end { display: flex; justify-content: flex-end; align-items: center; gap: 12px; margin-top: 12px; }
   @media (max-width: 960px) { .watch-grid { grid-template-columns: 1fr; } .watch-actions { margin-left: 0; } }

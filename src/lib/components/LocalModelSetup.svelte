@@ -395,5 +395,4 @@
   .progress ul .ui-badge { justify-self: start; white-space: normal; }
   .mark { width: 1em; text-align: center; }
   progress { width: 100%; max-width: 520px; height: 8px; accent-color: var(--primary-bg); }
-  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 </style>
