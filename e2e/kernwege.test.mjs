@@ -40,8 +40,9 @@ function way(name, { projects, fresh }, walk) {
   });
 }
 
-// Jeder Durchlauf hat sein eigenes Programm und seinen eigenen Rechner, sie stören sich nicht.
-describe("Kernwege", { concurrency: 3 }, () => {
+// Jeder Durchlauf hat sein eigenes Programm und seinen eigenen Rechner. Unter Windows holt ein
+// zweiter Start aber das laufende Fenster nach vorn, dort geht deshalb nur einer nach dem anderen.
+describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () => {
   way("Projekt anlegen", { fresh: true }, async (app, place, measure) => {
     await app.use("Deutsch");
     await measure("Ersteinrichtung, Sprache");

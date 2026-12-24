@@ -1,16 +1,17 @@
 // Startet die gebaute App in einem eigenen Heimordner und bedient sie nur mit der
 // Tastatur (ADR-0085). Eine Maus gibt es hier absichtlich nicht.
 import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { KEY, launch } from "./webdriver.mjs";
 
+const windows = process.platform === "win32";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, "..");
-const binary = process.env.DEVWERFT_APP ?? join(root, "target/debug/devwerft");
+const binary = process.env.DEVWERFT_APP ?? join(root, `target/debug/devwerft${windows ? ".exe" : ""}`);
 const axe = readFileSync(join(root, "node_modules/axe-core/axe.min.js"), "utf8");
 /** Hier liegt, was bei einem Fehler hilft: Bild, Text der Seite und Ausgabe der App. */
 const evidence = join(root, "target/e2e");
@@ -48,17 +49,47 @@ export function git(dir, ...args) {
   return execFileSync("git", args, { cwd: dir, encoding: "utf8" }).trim();
 }
 
+/** Macht aus `name.mjs` das Programm `name`, so wie npm es auf diesem System anlegt. */
+function install(bin, file) {
+  const name = file.replace(/\.mjs$/, "");
+  if (!windows) {
+    writeFileSync(join(bin, name), `#!/bin/sh\nexec node "$(dirname "$0")/${file}" "$@"\n`, { mode: 0o755 });
+    return;
+  }
+  // DEVwerft startet, was am Ende dieser Datei steht, ohne cmd.exe (ADR-0061).
+  const lines = ["@ECHO off", "SETLOCAL", "SET dp0=%~dp0", 'SET "_prog=node"', `"%_prog%"  "%dp0%\\${file}" %*`, ""];
+  writeFileSync(join(bin, `${name}.cmd`), lines.join("\r\n"));
+}
+
+/** Umgebung für einen eigenen Heimordner, dazu `bin` vorn im Suchpfad. */
+function environment(home, bin) {
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !/^(XDG_|GIT_|NODE_|npm_|ANTHROPIC_|CLAUDE|OPENAI_|DBUS_|path$)/i.test(name)),
+  );
+  Object.assign(env, { HOME: home, PATH: `${bin}${delimiter}${process.env.PATH}` });
+  if (windows) {
+    // Windows leitet die Ordner für Einstellungen und Daten aus USERPROFILE ab.
+    const roaming = join(home, "AppData", "Roaming");
+    const local = join(home, "AppData", "Local");
+    for (const dir of [roaming, local]) mkdirSync(dir, { recursive: true });
+    return { ...env, USERPROFILE: home, APPDATA: roaming, LOCALAPPDATA: local };
+  }
+  // Kein Anschluss an die Dienste des Rechners, auf dem der Durchlauf läuft.
+  return { ...env, LANG: "C.UTF-8", DBUS_SESSION_BUS_ADDRESS: "disabled:", NO_AT_BRIDGE: "1" };
+}
+
 /**
  * Ein Rechner für einen Durchlauf: Heimordner, Programme und Projekte.
  * `projects` sind Ordnernamen mit Dateien, das erste ist gewählt.
  */
 export function machine(projects = {}) {
-  const home = mkdtempSync(join(tmpdir(), "devwerft-e2e-"));
+  // Windows nennt den Ordner für Temporäres gern in Kurzform (RUNNER~1).
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), "devwerft-e2e-")));
   const bin = join(home, "bin");
   mkdirSync(bin);
   for (const file of readdirSync(join(here, "attrappen"))) {
     copyFileSync(join(here, "attrappen", file), join(bin, file));
-    chmodSync(join(bin, file), 0o755);
+    install(bin, file);
   }
   writeFileSync(
     join(home, ".gitconfig"),
@@ -76,27 +107,18 @@ export function machine(projects = {}) {
     git(path, "-c", "user.name=Test", "-c", "user.email=test@localhost", "commit", "--quiet", "-m", "chore: Anfang");
     return { id: `p${i + 1}`, name, path, opened: 100 - i };
   });
+  const env = environment(home, bin);
   if (list.length) {
-    const config = join(home, ".config/dev.devwerft.app");
+    const config = join(env.APPDATA ?? join(home, ".config"), "dev.devwerft.app");
     mkdirSync(config, { recursive: true });
     writeFileSync(join(config, "projects.json"), JSON.stringify({ projects: list, active: "p1" }));
   }
-  const env = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !/^(XDG_|GIT_|NODE_|npm_|ANTHROPIC_|CLAUDE|OPENAI_|DBUS_)/.test(name)),
-  );
   return {
     home,
     path: (name) => join(home, "Projekte", name),
-    read: (...parts) => readFileSync(join(home, "Projekte", ...parts), "utf8"),
-    env: {
-      ...env,
-      HOME: home,
-      LANG: "C.UTF-8",
-      PATH: `${bin}${delimiter}${process.env.PATH}`,
-      // Kein Anschluss an die Dienste des Rechners, auf dem der Durchlauf läuft.
-      DBUS_SESSION_BUS_ADDRESS: "disabled:",
-      NO_AT_BRIDGE: "1",
-    },
+    // Git schreibt unter Windows je nach Einstellung CRLF.
+    read: (...parts) => readFileSync(join(home, "Projekte", ...parts), "utf8").replaceAll("\r\n", "\n"),
+    env,
     remove: () => rmSync(home, { recursive: true, force: true, maxRetries: 20 }),
   };
 }
