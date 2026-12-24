@@ -46,6 +46,8 @@ pub enum Source {
     Commits,
     /// Was ein gebautes Produkt im Browser zeigt oder meldet.
     Page,
+    /// Umstiegsanleitung oder Änderungsliste eines Pakets.
+    Guide,
 }
 
 impl Source {
@@ -58,6 +60,7 @@ impl Source {
             Source::Knowledge => "knowledge",
             Source::Commits => "commits",
             Source::Page => "page",
+            Source::Guide => "guide",
         }
     }
 }

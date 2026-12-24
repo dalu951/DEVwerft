@@ -17,7 +17,10 @@
 
   const tabs = ["autopilot", "branches", "deps", "security", "releases", "triage", "reviews"] as const;
   let tab = $state<(typeof tabs)[number]>(
-    untrack(() => inbox.take(repo, ["reviews"])) ? "reviews" : "autopilot",
+    untrack(() => {
+      const place = inbox.take(repo, ["reviews", "upgrade"])?.place;
+      return place === "upgrade" ? "deps" : place === "reviews" ? "reviews" : "autopilot";
+    }),
   );
 </script>
 

@@ -40,6 +40,12 @@ impl Withheld {
         Self { paths, contents }
     }
 
+    /// Hält auch diese Pfade zurück, was immer darin steht.
+    pub fn and(mut self, paths: &[String]) -> Self {
+        self.paths.extend(paths.iter().cloned());
+        self
+    }
+
     /// Ob die Datei `path` unter `root` zurückbleibt.
     pub(super) fn covers(&self, root: &Path, path: &str) -> bool {
         if self.paths.contains(path) {
