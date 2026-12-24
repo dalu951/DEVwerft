@@ -58,7 +58,7 @@ impl<'a> Desk<'a> {
         from: Option<&str>,
     ) -> Result<Self, CopyError> {
         let title = format!("{} {}", jump.name, jump.target);
-        let made = copies.create_bare_from(repo, &title, agent, from)?.worktree;
+        let made = copies.create_bare(repo, &title, agent, from)?.worktree;
         let start = Repo::open(&made.path)?
             .log(1)?
             .into_iter()

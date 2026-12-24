@@ -191,12 +191,7 @@ impl Copies {
 
     /// Eine Arbeitskopie ohne mitgenommene Dateien, für Arbeit, bei der fremde
     /// Texte im Spiel sind. Die Einrichtung gilt als noch offen.
-    pub fn create_bare(&self, repo: &Repo, task: &str, agent: &str) -> Result<Copy, CopyError> {
-        self.create_bare_from(repo, task, agent, None)
-    }
-
-    /// Wie [`Copies::create_bare`], startet aber beim Branch `from`.
-    pub fn create_bare_from(
+    pub fn create_bare(
         &self,
         repo: &Repo,
         task: &str,

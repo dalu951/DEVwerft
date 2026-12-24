@@ -67,6 +67,42 @@ fn review(number: u64, sha: &str, at: i64, posted: bool) -> Review {
     }
 }
 
+/// Nur ein fertiger Durchgang wartet auf den Menschen, und nur zu einem offenen Pull Request.
+#[test]
+fn abgearbeitete_kommentare_warten_auf_freigabe() {
+    use devwerft_core::talks::{Round, Stage};
+    let round = |number, stage| Round {
+        number,
+        title: format!("PR {number}"),
+        branch: "suche".into(),
+        harness: HarnessKind::Claude,
+        stage,
+        at: NOW,
+        summary: "Zwei Stellen nachgebessert".into(),
+        drafts: Vec::new(),
+        worktree: None,
+        start: None,
+        commit: None,
+        pushed: false,
+        files: Vec::new(),
+        checks: Vec::new(),
+        hidden: Vec::new(),
+    };
+    let rounds = [
+        round(3, Stage::Ready),
+        round(4, Stage::Working),
+        round(5, Stage::Failed),
+        round(6, Stage::Ready),
+    ];
+    let open = HashSet::from([3, 4, 5]);
+    let items = sources::talks(Path::new("/p"), &rounds, Some(&open));
+    assert_eq!(items.len(), 1);
+    assert_eq!(items[0].subject, "#3 PR 3");
+    assert_eq!(items[0].reason, Reason::RepliesReady);
+    assert_eq!(items[0].place, Place::Reviews);
+    assert_eq!(sources::talks(Path::new("/p"), &rounds, None).len(), 2);
+}
+
 fn journey(need: Option<Need>) -> Journey {
     let mut journey = Journey::new(
         NewJourney {
@@ -466,6 +502,7 @@ fn mitteilungen_nennen_projekt_aber_keine_fremden_texte() {
         Trust,
         CiRed,
         ReviewReady,
+        RepliesReady,
         Finished,
         Failed,
         ProductReady,

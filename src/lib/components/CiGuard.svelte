@@ -14,6 +14,7 @@
     type WatchSettings,
   } from "#lib/ciwatch";
   import { toolLabel, type HarnessKind } from "#lib/harness";
+  import { prTalksApi } from "#lib/prTalks";
   import { ciLabel } from "#lib/projects.svelte";
   import { t, said } from "#lib/i18n/index.svelte";
 
@@ -26,6 +27,9 @@
   let open = $state<string | null>(null);
   let showSettings = $state(false);
   let copied = $state<string | null>(null);
+  let canRerun = $state(false);
+  /** Commit, dessen rote Läufe gerade neu gestartet wurden, und wie viele. */
+  let rerun = $state<{ sha: string; count: number } | null>(null);
 
   const AGENTS: { kind: HarnessKind; label: string }[] = [
     { kind: "claude", label: "Claude Code" },
@@ -55,6 +59,9 @@
     report = null;
     open = null;
     load();
+    rerun = null;
+    canRerun = false;
+    prTalksApi.canRerunCi(path).then((can) => (canRerun = can)).catch(() => {});
     ciWatchApi.overview().then((o) => (settings = o.settings)).catch(() => {});
   });
 
@@ -83,6 +90,18 @@
     busy = true;
     try {
       report = await ciWatchApi.fix(path);
+      error = null;
+    } catch (err) {
+      error = String(err);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function restart(sha: string) {
+    busy = true;
+    try {
+      rerun = { sha, count: await prTalksApi.rerunCi(path, sha) };
       error = null;
     } catch (err) {
       error = String(err);
@@ -226,6 +245,11 @@
     {#if ciState === "failure" && !fix?.running && !fix?.outcome?.success}
       {#if report.hold}<p class="warn-text small">{said(report.hold)}</p>{/if}
       <button class="ui-btn primary" onclick={repair} disabled={busy}>{busy ? t("ciwatch.starting") : t("ciwatch.fixNow")}</button>
+      {#if rerun && rerun.sha === report.sha}
+        <p class="ui-muted small" role="status">{t("prTalks.rerun.done", { count: rerun.count })}</p>
+      {:else if canRerun && report.sha}
+        <button class="ui-btn" onclick={() => restart(report!.sha!)} disabled={busy}>{t("prTalks.rerun")}</button>
+      {/if}
     {:else if ciState === "success" && !fix}
       <p class="ui-muted small">{t("ciwatch.allGreen")}</p>
     {/if}

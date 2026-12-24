@@ -24,7 +24,7 @@ export default {
   "Die Liste der Umstellungen ließ sich nicht speichern: {0}": "The list of migrations could not be saved: {0}",
   "Für dieses Projekt läuft schon eine Umstellung.": "A migration is already running for this project.",
   "Diese Umstellung gibt es nicht mehr.": "This migration no longer exists.",
-  "DEVwerft wurde währenddessen beendet.": "DEVwerft was closed while it was running.",
+  "DEVwerft wurde währenddessen beendet.": "DEVwerft was closed in the meantime.",
   "Für eine Umstellung muss der Agent ändern dürfen.": "For a migration, the agent must be allowed to make changes.",
   "Die Umstellung läuft noch.": "The migration is still running.",
   "Nur eine fertige Umstellung lässt sich veröffentlichen.": "Only a finished migration can be published.",

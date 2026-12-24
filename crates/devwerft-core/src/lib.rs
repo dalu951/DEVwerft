@@ -39,6 +39,7 @@ pub mod roadmap;
 pub mod sandbox;
 pub mod storage;
 pub mod stranger;
+pub mod talks;
 pub mod terminal;
 pub mod trial;
 pub mod trust;

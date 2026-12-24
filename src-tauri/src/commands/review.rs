@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use devwerft_core::care::GitAuth;
+use devwerft_core::diagnostics::fault;
 use devwerft_core::flow::HarnessAgent;
 use devwerft_core::forge::{Account, ForgeKind, PoliteClient, PrState, PullRequest, client_for};
 use devwerft_core::git::Repo;
@@ -19,6 +20,7 @@ use devwerft_core::review::{
     Candidate, Estimate, GitPrSource, Limits, Plan, PrSource, Progress, Review, ReviewSettings,
     ReviewStore, Seat, Skipped, candidates, estimate, plan, render_comment, review,
 };
+use devwerft_core::talks::place_in;
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
@@ -358,16 +360,14 @@ fn post(
     store.record(review)?;
     let http = PoliteClient::default();
     let rendered = render_comment(review);
-    let inline = devwerft_core::review::inline_comments(review);
+    let findings = devwerft_core::review::inline_comments(review);
+    // Lässt sich eine Zeile nicht einordnen, steht der Befund in der Übersicht.
+    let lines = place_in(root, review.number, &review.head_sha, &findings).unwrap_or_else(|err| {
+        fault("Befunde nicht in den Diff eingeordnet", err);
+        Vec::new()
+    });
     client_for(account, token, &http)
-        .and_then(|f| {
-            if !inline.is_empty()
-                && f.post_inline_review(path, review.number, &review.head_sha, &rendered, &inline)?
-            {
-                return Ok(());
-            }
-            f.comment_on_pull_request(path, review.number, &rendered)
-        })
+        .and_then(|f| f.post_review(path, review.number, &review.head_sha, &rendered, &lines))
         .map_err(|e| e.to_string())?;
     store.mark_posted(review.number, &review.head_sha)
 }

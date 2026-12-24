@@ -288,6 +288,27 @@ fn immer_dieselbe_seite_endet() {
     assert_eq!((list.items.len(), list.truncated), (1, true));
 }
 
+/// Eine Liste, wo ein Umschlag mit Feld erwartet wird, ist ein Fehler und kein Absturz.
+#[test]
+fn eine_antwort_ohne_umschlag_ist_ein_fehler() {
+    struct Bare;
+    impl HttpClient for Bare {
+        fn send(&self, _: HttpRequest) -> Result<HttpResponse, ForgeError> {
+            Ok(HttpResponse::new(200, r#"[{"context":"ci"}]"#))
+        }
+    }
+    let account = Account::new(
+        ForgeKind::Gitea,
+        Some("https://git.example.org".into()),
+        "k",
+    );
+    let err = client_for(&account, "t", &Bare)
+        .unwrap()
+        .ci_checks("w/r", "abcdef1234")
+        .unwrap_err();
+    assert!(matches!(err, ForgeError::InvalidResponse(_)), "{err:?}");
+}
+
 #[test]
 fn bitbucket_ohne_leserecht_fuer_workspaces_erklaert_was_fehlt() {
     struct Denied;

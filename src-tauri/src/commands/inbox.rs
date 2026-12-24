@@ -211,6 +211,14 @@ fn collect(app: &AppHandle, inbox: &Inbox) -> Result<Vec<Item>, String> {
                 ));
             }
         }
+        match super::talks::rounds(&path) {
+            Ok(rounds) => items.extend(sources::talks(
+                &path,
+                &rounds,
+                reviews.known_open(&path).as_ref(),
+            )),
+            Err(err) => fault("Gespräche in Pull Requests", err),
+        }
     }
     // Ist der Stand des Wächters nicht lesbar, sollen die anderen Einträge bleiben.
     match super::uptime::waiting(app) {

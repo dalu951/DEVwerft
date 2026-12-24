@@ -62,6 +62,8 @@ pub enum Reason {
     Account,
     CiRed,
     ReviewReady,
+    /// Antworten und Änderungen zu einem Pull Request warten auf Freigabe.
+    RepliesReady,
     Finished,
     Failed,
     /// Der Agent steht an einer Nutzungsgrenze (ADR-0079).

@@ -444,6 +444,7 @@ fn jeder_startweg_ist_bekannt_und_gebremst() {
             "journey.rs",
             "research.rs",
             "review.rs",
+            "talks.rs",
             "upgrade.rs"
         ]
     );
