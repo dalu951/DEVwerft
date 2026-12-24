@@ -78,6 +78,14 @@ For this, DEVwerft reads your project's lockfiles. They list which building bloc
 
 Whatever can't be checked is listed under “Not checked” with the reason, for example because a lockfile is missing or DEVwerft doesn't know the package manager yet. “No known problems” only appears if everything has really been checked.
 
+### Bill of materials
+
+Is someone asking what is inside your software, a customer for example? In the “Security” tab, click “Save bill of materials”. You get a file with all third-party components and their exact versions, in the widely used CycloneDX format.
+
+- **Which state:** It covers what was saved last. Open changes don't count.
+- **What is missing:** If DEVwerft could not capture something, it tells you, and the file says so too.
+- **Stays with you:** DEVwerft sends the list to nobody. Don't simply put it online, because it also reveals which components are outdated.
+
 ## When CI turns red
 
 CI is the name for the automatic checks on your Git service. If they fail, DEVwerft shows the log, and an agent can find and fix the cause. With “Repair red CI automatically” this happens by itself: as another commit on feature branches, as a pull request on the main branch. After two unsuccessful attempts DEVwerft stops and tells you. DEVwerft also removes hidden text from logs before an agent reads them.

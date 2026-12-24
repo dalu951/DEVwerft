@@ -78,6 +78,14 @@ DEVwerft liest dafür die Sperrdateien deines Projekts. Darin steht, welche Baus
 
 Was sich nicht prüfen lässt, steht unter „Nicht geprüft“ mit dem Grund, zum Beispiel weil eine Sperrdatei fehlt oder DEVwerft die Paketverwaltung noch nicht kennt. „Keine bekannten Probleme“ erscheint nur, wenn wirklich alles geprüft wurde.
 
+### Stückliste
+
+Fragt dich jemand, was in deiner Software steckt, zum Beispiel ein Kunde? Klicke im Reiter „Sicherheit“ auf „Stückliste speichern“. Du bekommst eine Datei mit allen fremden Bausteinen und ihren genauen Versionen, im verbreiteten Format CycloneDX.
+
+- **Welcher Stand:** Sie gilt für das, was zuletzt gesichert wurde. Offene Änderungen zählen nicht.
+- **Was fehlt:** Konnte DEVwerft etwas nicht erfassen, sagt es dir das, und es steht auch in der Datei.
+- **Bleibt bei dir:** DEVwerft schickt die Liste niemandem. Stell sie nicht einfach ins Netz, denn sie verrät auch, welche Bausteine veraltet sind.
+
 ## Wenn die CI rot wird
 
 CI nennt man die automatischen Prüfungen beim Git-Dienst. Schlagen sie fehl, zeigt DEVwerft das Protokoll. „Jetzt reparieren“ lässt einen Agenten die Ursache beheben. Mit „Rote CI selbst reparieren“ geschieht das von allein: auf Feature-Branches als weiterer Commit, auf dem Hauptbranch als Pull Request. Nach zwei erfolglosen Versuchen hört DEVwerft auf und meldet sich. Auch aus Protokollen entfernt DEVwerft versteckten Text, bevor ein Agent sie liest.

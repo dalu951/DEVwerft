@@ -103,3 +103,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0085 | [Kernwege Ende zu Ende, ohne Maus](0085-kernwege-ende-zu-ende.md) |
 | 0087 | [Große Pull Requests vollständig und auf Wunsch doppelt prüfen](0087-grosse-pull-requests-vollstaendig-pruefen.md) |
 | 0089 | [Meldungen des Kerns übersetzen](0089-meldungen-des-kerns-uebersetzen.md) |
+| 0092 | [Ablaufplan für Schwachstellen, Nachweise je Release](0092-schwachstellen-und-nachweise.md) |

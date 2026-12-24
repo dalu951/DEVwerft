@@ -20,6 +20,8 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Testen die Tests wirklich etwas?** DEVwerft merkt selbst, wenn ein Agent Tests löscht oder überspringt oder wenn kein einziger Test lief, und fragt ihn danach. Auf Wunsch baut es kleine Fehler in eine Kopie deines Projekts ein und zeigt, welche kein Test bemerkt und welche geänderten Zeilen kein Test ausführt. Dein Agent bessert die Tests dann nach. In dein Projekt kommen die Fehler nie.
 - **Dein Konto bleibt sicher:** Manche Abos erlauben nur Arbeit, bei der jemand dabei ist, zum Beispiel das von Kimi. DEVwerft erkennt jetzt je Agent, ob ein Abo oder ein API-Schlüssel dahintersteht, und startet damit nichts ohne dich, was der Anbieter verbietet. Unter „Modelle“ siehst du Konto, Regel und Quelle und wählst auf Wunsch ein anderes Modell für Läufe ohne Aufsicht. Mit API-Schlüssel arbeitet Kimi Code nach einer Nutzungsgrenze jetzt auch von selbst weiter.
 - **Große Pull Requests ganz geprüft:** Bisher las dein Agent nur den Anfang. Jetzt prüft er in Teilen und führt sie zusammen. Vorher siehst du, was das ungefähr kostet, danach, welche Dateien geprüft sind und welche nicht. Auf Wunsch gibt ein zweiter Agent unabhängig seine Meinung ab, und du siehst, wo sich beide widersprechen. Laufende Prüfungen lassen sich anhalten.
+- **Echtheit prüfen:** Neben jeder Version liegen ab jetzt Prüfsummen, eine Stückliste und ein Herkunftsnachweis. Damit prüfst du, ob dein Download wirklich aus dem Quellcode von DEVwerft stammt.
+- **Stückliste für deine Software:** Unter „Repo-Pflege“ im Reiter „Sicherheit“ und in „Mein Produkt“ speicherst du eine Datei mit allen fremden Bausteinen und ihren Versionen, zum Beispiel für einen Kunden. Was sich nicht erfassen ließ, steht dabei.
 
 ### Behoben
 

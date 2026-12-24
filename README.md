@@ -17,6 +17,7 @@ und ohne Telemetrie.
 - **Herunterladen:** [Release-Seite](https://github.com/dalu951/devwerft/releases)
 - **Handbuch:** [Deutsch](docs/handbuch/de/01-start.md) · [English](docs/handbuch/en/01-start.md), auch in der App unter „Handbuch“
 - **Mitmachen:** [CONTRIBUTING.md](CONTRIBUTING.md) · **Sicherheitslücke melden:** [SECURITY.md](SECURITY.md)
+- **Echtheit prüfen:** [Nachweise je Version](docs/nachweise.md) (ab 0.1.3)
 - **Signierung:** [Code signing policy](docs/code-signing-policy.md)
 
 *In English: DEVwerft is a desktop app that turns ideas into finished, maintained software using the
