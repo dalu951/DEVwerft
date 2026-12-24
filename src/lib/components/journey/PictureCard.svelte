@@ -4,6 +4,7 @@
   import Dictate from "#lib/components/Dictate.svelte";
   import { AttachmentDraft, type Selection } from "#lib/attachments.svelte";
   import Attachments from "#lib/components/Attachments.svelte";
+  import ExplainChoice from "#lib/components/ExplainChoice.svelte";
   import type { HarnessKind } from "#lib/harness";
   import { t } from "#lib/i18n/index.svelte";
   import type { ProductPicture } from "#lib/journey";
@@ -12,6 +13,7 @@
     picture,
     busy,
     harness,
+    project,
     onConfirm,
     onRevise,
   }: {
@@ -19,6 +21,8 @@
     busy: boolean;
     /** Ohne ihn, am Handy, gibt es keine Anhänge. */
     harness?: HarnessKind;
+    /** Projektordner. Ohne ihn, am Handy, gibt es keine Erklärungen. */
+    project?: string;
     onConfirm: (picture: ProductPicture) => void;
     onRevise: (text: string, files: Selection | null) => void;
   } = $props();
@@ -80,6 +84,12 @@
             </label>
           {/each}
         </div>
+        {#if project && harness}
+          <ExplainChoice
+            choice={{ question: q.question, options: q.options.map((label) => ({ label })) }}
+            by={{ project, harness, topic: `${picture.title}: ${picture.summary}` }}
+          />
+        {/if}
       </fieldset>
     {/each}
   {/if}

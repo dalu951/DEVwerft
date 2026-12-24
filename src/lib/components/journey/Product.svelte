@@ -210,6 +210,7 @@
         picture={j.picture}
         {busy}
         harness={j.harness}
+        project={path}
         onConfirm={(picture) => act(() => journeyApi.confirm(path, picture))}
         onRevise={(text, files) => act(() => journeyApi.revise(path, text, files))}
       />

@@ -1,5 +1,7 @@
 <script lang="ts">
   import Dictate from "#lib/components/Dictate.svelte";
+  import ExplainChoice from "#lib/components/ExplainChoice.svelte";
+  import type { Asker } from "#lib/explain.svelte";
   import { t, said } from "#lib/i18n/index.svelte";
   // Freigabe oder Frage eines laufenden Agenten (ADR-0026). Wird am Desktop
   // (Sitzungen) und im Begleiter auf dem Handy gleich verwendet.
@@ -12,6 +14,7 @@
     answered = null,
     onanswer,
     compact = false,
+    asker = null,
   }: {
     request: Request;
     /** Zusammenfassung, sobald beantwortet (hier oder auf dem anderen Gerät). */
@@ -19,6 +22,8 @@
     onanswer: (answer: Answer) => Promise<void>;
     /** Größere Schaltflächen für das Handy. */
     compact?: boolean;
+    /** Wer Fragen in einfachen Worten erklären kann. Fehlt am Handy. */
+    asker?: Asker | null;
   } = $props();
 
   let busy = $state(false);
@@ -116,6 +121,7 @@
               </button>
             {/each}
           </div>
+          {#if asker && q.options.length > 0}<ExplainChoice choice={q} by={asker} />{/if}
           <input type="text" placeholder={t("req.own")} aria-label={t("req.ownLabel", { question: q.question })} bind:value={own[q.question]} />
         </fieldset>
       {/each}
