@@ -102,7 +102,7 @@ fn place_in(repo: &Repo, dir: &Path) -> Option<String> {
 #[cfg(test)]
 pub(crate) fn track_all(root: &Path) {
     for args in [&["init", "-q"][..], &["add", "-A", "-f"]] {
-        let mut git = std::process::Command::new("git");
+        let mut git = crate::process::command("git");
         let out = git.current_dir(root).args(args).output().unwrap();
         assert!(out.status.success(), "git {args:?}");
     }
