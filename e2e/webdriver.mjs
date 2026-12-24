@@ -70,7 +70,7 @@ async function webkit(binary, env, port) {
 
 /** Windows: WebView2. Der Treiber muss zur installierten Fassung passen (scripts/edge-driver.ps1). */
 function webview2(binary, env, port) {
-  const driver = spawn(process.env.DEVWERFT_EDGE_DRIVER ?? "msedgedriver", [`--port=${port}`], {
+  const driver = spawn(process.env.DEVWERFT_EDGE_DRIVER ?? "msedgedriver", [`--port=${port}`, "--log-level=INFO"], {
     env,
     stdio: ["ignore", "pipe", "pipe"],
     windowsHide: true,
@@ -80,7 +80,7 @@ function webview2(binary, env, port) {
     wanted: {
       browserName: "webview2",
       // Fester Ordner, sonst vergäße die Webansicht beim Neustart ihre Einstellungen.
-      "ms:edgeOptions": { binary, args: [`--user-data-dir=${join(env.LOCALAPPDATA, "webansicht")}`] },
+      "ms:edgeOptions": { binary, args: [], webviewOptions: { userDataFolder: join(env.LOCALAPPDATA, "webansicht") } },
     },
     // Samt App und allem, was sie gestartet hat.
     quit: () => void spawnSync("taskkill", ["/PID", String(driver.pid), "/T", "/F"], { stdio: "ignore" }),
@@ -106,6 +106,8 @@ export async function launch(binary, env) {
       method,
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: AbortSignal.timeout(60_000),
+    }).catch((err) => {
+      throw new Error(`WebDriver ${path}: ${err.message}\n${output}`, { cause: err });
     });
     const { value } = await answer.json();
     if (!answer.ok) throw new Error(`WebDriver ${path}: ${value?.error} ${value?.message ?? ""}\n${output}`);
