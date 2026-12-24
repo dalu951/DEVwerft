@@ -53,6 +53,10 @@ pub struct Sandbox {
     pub cache: PathBuf,
 }
 
+/// Überwacht Kimi Code seine Einstellungen auf Änderungen?
+#[cfg(windows)]
+const KIMI_WATCH: &str = "KIMI_CODE_WATCH";
+
 static ACTIVE: RwLock<Option<Sandbox>> = RwLock::new(None);
 
 /// Schaltet den Schutz für die ganze App ein. Ohne diesen Aufruf (Tests,
@@ -351,6 +355,11 @@ impl Sandbox {
         let mut command =
             super::windows::relay(&program, job.args, &sids, filter.is_some(), shell)?;
         command.current_dir(&policy.workdir);
+        if job.harness == Some(HarnessKind::Kimi) && std::env::var_os(KIMI_WATCH).is_none() {
+            // Kimi Code wartet sonst auf eine Überwachung des Nutzerordners, die
+            // der Schutz ablehnt, und beendet sich ohne Antwort.
+            command.env(KIMI_WATCH, "0");
+        }
         if let Some(filter) = filter {
             command.envs(net::environment(filter.listen()?));
         }

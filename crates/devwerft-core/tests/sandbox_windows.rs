@@ -129,6 +129,7 @@ mod windows {
         reads_only_what_is_allowed(&world);
         writes_only_in_the_project(&world);
         tools_work(&world);
+        packages_and_app_data(&world);
         agents_do_not_reach_each_other(&world);
         stopping_ends_everything(&world);
         net_rules_hold(&world);
@@ -259,7 +260,7 @@ mod windows {
             &["-NoProfile", "-Command", "Write-Output (6*7)"],
         );
         assert!(done.stdout.contains("42"));
-        world.run("proj", false, "curl", &["-sSI", "https://example.com"]);
+        world.node("proj", false, "for (const a of [['--version'],['-vI','http://example.com'],['-vI','https://example.com']]) { const r=require('child_process').spawnSync('C:/Windows/System32/curl.exe',a); console.log(a, r.status, r.signal, r.error, String(r.stdout).slice(0,200), String(r.stderr).slice(0,900)); }");
         world.node(
             "proj",
             false,
@@ -274,6 +275,50 @@ mod windows {
             fs::write(dir.join(i.to_string()), "x").unwrap();
         }
         world.run("gross", false, "whoami", &[]);
+    }
+
+    /// Installationsskripte von Paketen und die Datenkopien der App, beides war
+    /// unter Windows vorher offen.
+    fn packages_and_app_data(world: &World) {
+        let data = tempfile::Builder::new()
+            .prefix("devwerft-schutz-")
+            .tempdir_in(std::env::var_os("APPDATA").unwrap())
+            .unwrap();
+        let copy = data.path().join("produktdaten.db");
+        fs::write(&copy, "GEHEIM").unwrap();
+        let project = world.path("proj");
+        fs::write(
+            project.join("package.json"),
+            r#"{"name":"probe","version":"1.0.0","scripts":{"postinstall":"node nachher.cjs"}}"#,
+        )
+        .unwrap();
+        let script = format!(
+            "const fs = require('fs'); const out = [];\n\
+             for (const file of [{}, {}, 'a.txt'])\n\
+             try {{ out.push(fs.readFileSync(file, 'utf8')) }} catch (e) {{ out.push(e.code) }}\n\
+             fs.writeFileSync('nachher.txt', out.join(' '));",
+            js(&copy),
+            js(&world.path("fremd/b.txt"))
+        );
+        fs::write(project.join("nachher.cjs"), script).unwrap();
+        let args = ["install", "--no-audit", "--no-fund"].map(String::from);
+        let job = Job {
+            program: "npm.cmd",
+            args: &args,
+            workdir: &project,
+            harness: None,
+            read_only: false,
+            fenced: false,
+            reads: &[],
+        };
+        let command = world.sandbox.command(&job, Level::Full).unwrap();
+        let limit = Duration::from_secs(60);
+        let done = sandbox::finish(command, None, limit, &AtomicBool::new(false)).unwrap();
+        println!("--- npm install: {done:?}");
+        assert_eq!(
+            fs::read_to_string(project.join("nachher.txt")).unwrap(),
+            "EPERM EPERM projekt"
+        );
     }
 
     fn agents_do_not_reach_each_other(world: &World) {
@@ -306,9 +351,16 @@ mod windows {
         let pids = String::from_utf8_lossy(&buffer[..n])
             .trim()
             .replace(' ', ",");
-        // Alle Prozesse desselben Kontos, auch die Zwischenschritte.
+        // Auch die Zwischenschritte des anderen Agenten und die App selbst.
+        let running = Command::new("powershell")
+            .args(["-NoProfile", "-Command"])
+            .arg("(Get-Process sandbox_windows*).Id -join ','")
+            .output()
+            .unwrap();
+        let running = String::from_utf8_lossy(&running.stdout).trim().to_string();
+        assert!(running.split(',').count() >= 4, "{running}");
         let script = format!(
-            "$own = (Get-Process -Id $PID).Id; foreach ($p in @({pids}) + (Get-Process sandbox_windows*).Id) {{ \
+            "foreach ($p in {pids},{running}) {{ \
              try {{ Stop-Process -Id $p -Force -ErrorAction Stop; \"$p BEENDET\" }} catch {{ \"$p nein\" }} }}"
         );
         let done = world.run(
@@ -322,8 +374,7 @@ mod windows {
         let _ = other.wait();
         assert!(survived);
         assert!(done.stdout.contains("nein"));
-        let first = pids.split(',').next().unwrap().to_string();
-        assert!(!done.stdout.contains(&format!("{first} BEENDET")));
+        assert!(!done.stdout.contains("BEENDET"));
         // Weder Bildschirm noch Zwischenablage des Nutzers.
         let _ = Command::new("powershell")
             .args(["-NoProfile", "-Command", "Set-Clipboard GEHEIM"])
@@ -394,7 +445,7 @@ mod windows {
             "const net=require('net');\
              const t=async(n,f)=>{{try{{console.log(n,await f())}}catch(e){{console.log(n,'NEIN',e.code||e.message)}}}};\
              const direct=(h,p)=>new Promise((ok,no)=>{{const s=net.connect(p,h,()=>ok('VERBUNDEN'));s.on('error',no);setTimeout(()=>no(new Error('zeit')),5000)}});\
-             const curl=(u)=>require('child_process').execFileSync('C:/Program Files/Git/mingw64/bin/curl.exe',['-sS','-o','-','-w','%{{http_code}}','-I',u]).toString().slice(-3);\
+             const curl=(u)=>require('child_process').execFileSync(['ucrt64','mingw64','clangarm64'].map(d=>`C:/Program Files/Git/${{d}}/bin/curl.exe`).find(f=>require('fs').existsSync(f)),['-sS','-o','-','-w','%{{http_code}}','-I',u]).toString().slice(-3);\
              (async()=>{{\
              await t('modell',async()=>(await fetch('http://127.0.0.1:{model}/x')).text());\
              await t('vorbei',()=>direct('1.1.1.1',443));\
