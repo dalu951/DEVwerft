@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use devwerft_core::diagnostics;
 use devwerft_core::ecc::SystemRunner;
+use devwerft_core::explain::Choice;
 use devwerft_core::flow::{FlowEvent, FlowRequest};
 use devwerft_core::forge::SecretStore;
 use devwerft_core::git::Repo;
@@ -69,6 +70,8 @@ impl LinkSettings {
             Ability::Product => self.product,
             Ability::Changes => self.changes,
             Ability::Decide => self.remote_control && self.product && self.decide,
+            // Wer Aufträge starten darf, darf sich auch eine Frage erklären lassen.
+            Ability::Explain => self.remote_control,
         }
     }
 }
@@ -266,6 +269,30 @@ impl SessionFeed {
                     .filter_map(|(event, at)| entry.job(*id).asks(event, *at))
             })
             .collect()
+    }
+
+    /// Eine offene Auswahlfrage: Projekt, Unterhaltung und die Frage selbst.
+    pub fn question(
+        &self,
+        id: u64,
+        request: &str,
+        nr: usize,
+    ) -> Result<(PathBuf, Option<String>, Choice), String> {
+        let tasks = self.lock();
+        let entry = tasks.get(&id);
+        let asked = entry.and_then(|entry| match entry.open.get(request) {
+            Some((SessionEvent::Question { questions, .. }, _)) => {
+                Some((entry, questions.get(nr)?))
+            }
+            _ => None,
+        });
+        let (entry, question) =
+            asked.ok_or("Diese Anfrage ist schon beantwortet oder nicht mehr offen.")?;
+        Ok((
+            entry.job.project.clone(),
+            entry.job.record.clone(),
+            Choice::asked(question, &entry.task),
+        ))
     }
 
     /// Schließt einen Auftrag ab und meldet das Ergebnis dem Posteingang.
@@ -969,12 +996,49 @@ mod tests {
     }
 
     #[test]
+    fn erklaeren_laesst_sich_nur_eine_offene_frage() {
+        let feed = SessionFeed::new(SessionMap::default());
+        let job = FeedJob {
+            project: "/p".into(),
+            place: Place::Session,
+            record: Some("a-1".into()),
+            part: false,
+        };
+        feed.started(7, "Richte die Datenbank ein", job);
+        let asked = serde_json::json!({
+            "kind": "question",
+            "request_id": "r1",
+            "questions": [{ "question": "Welche?", "options": [{ "label": "SQLite" }] }],
+        });
+        feed.publish(7, &serde_json::from_value(asked).unwrap());
+
+        let (project, record, choice) = feed.question(7, "r1", 0).unwrap();
+        assert_eq!(project, PathBuf::from("/p"));
+        assert_eq!(record.as_deref(), Some("a-1"));
+        assert_eq!(choice.question, "Welche?");
+        assert_eq!(choice.options[0].label, "SQLite");
+        assert_eq!(choice.topic, "Richte die Datenbank ein");
+        for (id, request, nr) in [(8, "r1", 0), (7, "r2", 0), (7, "r1", 1)] {
+            assert!(feed.question(id, request, nr).is_err());
+        }
+
+        let answered = serde_json::json!({
+            "kind": "answered", "request_id": "r1", "summary": "SQLite",
+        });
+        feed.publish(7, &serde_json::from_value(answered).unwrap());
+        assert!(feed.question(7, "r1", 0).is_err());
+    }
+
+    #[test]
     fn neues_ist_nach_einem_update_erst_einmal_aus() {
         let old: LinkSettings = serde_json::from_str(r#"{"remote_control": true}"#).unwrap();
         assert!(old.remote_control);
+        // Erklären lassen ist nichts Neues: Die Fernsteuerung startet Agenten schon.
         for ability in Ability::ALL {
-            assert!(!old.allows(ability), "{}", ability.name());
+            let known = ability == Ability::Explain;
+            assert_eq!(old.allows(ability), known, "{}", ability.name());
         }
+        assert!(!LinkSettings::default().allows(Ability::Explain));
     }
 
     #[test]
@@ -994,24 +1058,30 @@ mod tests {
             change(&mut settings);
             Ability::ALL.map(|a| settings.allows(a))
         };
-        // Verlauf, Nachrichten, Produkt, Entscheiden, Änderungen.
+        // Verlauf, Nachrichten, Produkt, Entscheiden, Änderungen, Erklären.
         assert_eq!(
             left(|s| s.remote_control = false),
-            [true, false, true, false, true]
+            [true, false, true, false, true, false]
         );
         assert_eq!(
             left(|s| s.history = false),
-            [false, false, true, true, true]
+            [false, false, true, true, true, true]
         );
         assert_eq!(
             left(|s| s.follow_up = false),
-            [true, false, true, true, true]
+            [true, false, true, true, true, true]
         );
         assert_eq!(
             left(|s| s.product = false),
-            [true, true, false, false, true]
+            [true, true, false, false, true, true]
         );
-        assert_eq!(left(|s| s.decide = false), [true, true, true, false, true]);
-        assert_eq!(left(|s| s.changes = false), [true, true, true, true, false]);
+        assert_eq!(
+            left(|s| s.decide = false),
+            [true, true, true, false, true, true]
+        );
+        assert_eq!(
+            left(|s| s.changes = false),
+            [true, true, true, true, false, true]
+        );
     }
 }

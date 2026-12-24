@@ -20,6 +20,7 @@
   import AboutView from "#lib/components/companion/AboutView.svelte";
   import ConsentDialog from "#lib/components/companion/ConsentDialog.svelte";
   import AgentRequest from "#lib/components/AgentRequest.svelte";
+  import { fromPhone } from "#lib/explain.svelte";
   import Conversation from "#lib/components/companion/Conversation.svelte";
   import ChangesView from "#lib/components/companion/ChangesView.svelte";
   import PauseCard from "#lib/components/companion/PauseCard.svelte";
@@ -332,6 +333,9 @@
     await companion.answer(id, request, value);
   }
 
+  const explainer = (session: number, request: string) =>
+    abilities.explain ? fromPhone(companion.ask, { what: "explain-request", session, request }) : null;
+
   function switchTab(next: "sessions" | "projects") {
     tab = next;
     notice = null;
@@ -539,7 +543,7 @@
       {:else if !abilities.product}
         <p class="muted small">{t("mobile.productOff")}</p>
       {:else}
-        <ProductView {product} online={connection === "on"} canDecide={abilities.decide === true} />
+        <ProductView {product} online={connection === "on"} canDecide={abilities.decide === true} canExplain={abilities.explain === true} />
       {/if}
     </section>
   {:else if changesOf}
@@ -565,7 +569,7 @@
           </button>
         {/if}
       </div>
-      <Conversation {talk} online={connection === "on"} canWrite={abilities["follow-up"]} onAnswer={answer}>
+      <Conversation {talk} online={connection === "on"} canWrite={abilities["follow-up"]} onAnswer={answer} {explainer}>
         {#if pause}{@render pauseCard(pause)}{/if}
       </Conversation>
     </section>
@@ -616,7 +620,7 @@
           {:else if line.type === "request"}
             {@const sessionId = current.id}
             <li>
-              <AgentRequest compact request={line.event} answered={line.answered} onanswer={(a) => answer(sessionId, line.event.request_id, a)} />
+              <AgentRequest compact request={line.event} asker={explainer(sessionId, line.event.request_id)} answered={line.answered} onanswer={(a) => answer(sessionId, line.event.request_id, a)} />
             </li>
           {:else}
             <li class="result" class:failed={!line.success}>

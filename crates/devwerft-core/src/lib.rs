@@ -5,6 +5,7 @@
 pub mod attachments;
 pub mod automation;
 pub mod backup;
+pub mod browse;
 pub mod care;
 pub mod checkpoint;
 pub mod ciwatch;
@@ -14,6 +15,7 @@ pub mod design;
 pub mod diagnostics;
 pub mod ecc;
 pub mod evals;
+pub mod explain;
 pub mod files;
 pub mod flow;
 pub mod foreign;

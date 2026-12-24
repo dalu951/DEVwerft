@@ -211,6 +211,7 @@
         picture={j.picture}
         {busy}
         harness={j.harness}
+        asker={{ project: path, harness: j.harness, topic: `${j.picture.title}: ${j.picture.summary}` }}
         onConfirm={(picture) => act(() => journeyApi.confirm(path, picture))}
         onRevise={(text, files) => act(() => journeyApi.revise(path, text, files))}
       />
