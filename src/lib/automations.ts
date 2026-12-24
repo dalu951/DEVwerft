@@ -1,3 +1,4 @@
+import type { CheckNote } from "#lib/checkReasons";
 import { invoke } from "#lib/tauri";
 import { listen } from "@tauri-apps/api/event";
 import { parseLimit, withBudget } from "#lib/budget.svelte";
@@ -50,7 +51,7 @@ export interface Run {
   tokens: { input: number; output: number } | null;
   worktree: string | null;
   files: string[];
-  checks: { name: string; outcome: "passed" | "failed" | "unavailable" | "timed-out" }[];
+  checks: CheckNote[];
 }
 
 export interface Automation extends Draft {

@@ -36,8 +36,8 @@ fn failed(path: &Path, err: impl std::fmt::Display) -> DepsError {
 }
 
 impl Probe {
-    /// Kopiert, was Git nicht ignoriert oder trotzdem kennt. Verweise bleiben weg, sie könnten aus
-    /// dem Projekt hinausführen.
+    /// Kopiert, was Git nicht ignoriert oder trotzdem kennt. Verweise bleiben weg,
+    /// sie könnten aus dem Projekt hinausführen.
     pub fn new(root: &Path, project: &Project) -> Result<Self, DepsError> {
         let temp = tempfile::Builder::new()
             .prefix("devwerft-pakete-")

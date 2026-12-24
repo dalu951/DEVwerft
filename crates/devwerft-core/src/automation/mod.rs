@@ -225,6 +225,9 @@ pub enum RunStatus {
 pub struct CheckNote {
     pub name: String,
     pub outcome: CheckOutcome,
+    /// Warum sie nicht lief.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
 }
 
 /// Was ein Lauf hinterlassen hat.

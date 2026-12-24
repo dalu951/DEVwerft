@@ -467,9 +467,13 @@ impl Job<'_> {
             number: round.number,
         };
         let http = UreqClient::default();
-        let checker = SystemChecker::new(&desk.path, super::checks::runner(app, cancel)).guarded(
-            PackageGate::new(&desk.path, &http, super::packages::cooldown(app)),
-        );
+        // Neue Pakete aus dem Pull Request müssen die Wartefrist hinter sich
+        // haben, bevor ihr Code hier läuft.
+        let gate = PackageGate::new(&desk.path, &http, super::packages::cooldown(app))
+            .compared_to(&host.root);
+        let checker = SystemChecker::new(&desk.path, super::checks::runner(app, cancel))
+            .guarded(gate)
+            .supplied(desk.supplier().map_err(|e| workspace(&e))?);
         let agents = app.state::<Arc<Agents>>().inner().clone();
         let key = format!("talks-{}-{}", host.root.display(), round.number);
         agents.started(
