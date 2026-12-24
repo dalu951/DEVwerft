@@ -31,7 +31,10 @@ Arbeit läuft über `commands::blocking`, nicht im UI-Thread.
 Alles, was ein Agent ist oder was ein Agent geschrieben hat (Tests, Builds), startet über
 `sandbox::command` oder einen Weg, der es nutzt: `SessionProcess::start_command`,
 `PatientRunner`. Nie direkt mit `Command::new`, sonst fehlt der Schutz
-([ADR-0043](adr/0043-agenten-abschotten.md)). `SystemDirRunner` ist für eigene Aufrufe der App,
+([ADR-0043](adr/0043-agenten-abschotten.md)). Unter Windows startet sich die App dafür selbst noch
+einmal, deshalb ruft `main` zuerst `sandbox::play_role()` auf. Wer das Modell eines Agenten kennt, nennt
+es über `sandbox::command_reaching`, sonst sperren Netzregeln es mit
+([ADR-0090](adr/0090-abschottung-windows-und-netzregeln.md)). `SystemDirRunner` ist für eigene Aufrufe der App,
 etwa Git.
 
 Wer selbst wartet, nutzt `sandbox::finish`: mit Zeitgrenze, anhaltbar und samt allen Kindprozessen
@@ -137,7 +140,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `research` | Forschung vor dem Feature-Ablauf, Ludmanager-Wissen |
 | `review` | Eingehende Pull Requests prüfen: `plan` teilt den Diff in Portionen, `review` prüft sie mit einem oder zwei Agenten, `estimate` schätzt die Kosten vorab (ADR-0087) |
 | `roadmap` | Roadmap planen, ändern, terminieren, exportieren |
-| `sandbox` | Agenten und ihre Tests abgeschottet starten: Regeln, bubblewrap, Landlock, Seatbelt (ADR-0043). Beendet Läufe samt Kindprozessen (ADR-0050) |
+| `sandbox` | Agenten und ihre Tests abgeschottet starten: Regeln, bubblewrap, Landlock, Seatbelt (ADR-0043), eigene Konten unter Windows (`windows/`, dazu `crates` für Rust-Pakete) und der Filter für erlaubte Ziele im Netz (`net/`, ADR-0090). Beendet Läufe samt Kindprozessen (ADR-0050) |
 | `storage` | Atomar schreiben, Dateien sperren, Ausgaben begrenzen |
 | `stranger` | Fremdenblick vor dem Veröffentlichen: Zeilenrechte lesen, als Fremder und zweiter Nutzer nachsehen (ADR-0053); `trial` startet Bausteine selbst und probiert sie mit zwei Testkonten aus (ADR-0064) |
 | `talks` | Gespräche in Pull Requests (ADR-0088): Zeilen einordnen, Kommentare vom Agenten abarbeiten lassen, nach der Freigabe übertragen und antworten; die Dienste dazu liegen in `forge::talks` |
@@ -211,7 +214,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `resume` | `history::planned`, `flow::progress` | setzt Unterbrochenes fort (ADR-0079). Hintergrund: startet Vorgemerktes zur vereinbarten Zeit |
 | `review` | `review` | Hintergrund: neue Pull Requests |
 | `roadmap` | `roadmap` | |
-| `sandbox` | `sandbox` | Stand und Einstellungen des Schutzes; schaltet ihn beim App-Start ein |
+| `sandbox` | `sandbox` | Stand und Einstellungen des Schutzes, Einrichtung unter Windows; schaltet ihn beim App-Start ein |
 | `security_watch` | `care::watch` | Hintergrund: OSV-Abgleich |
 | `sessions` | `harness` | freie Sitzungen, Rückfragen live, startet eingereihte Nachrichten nacheinander (ADR-0070) |
 | `setup` | `ecc::setup` | Agenten einrichten |

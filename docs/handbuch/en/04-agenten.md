@@ -38,7 +38,7 @@ For questions, experiments and small changes. You write, the agent answers and w
 - **Careful:** It edits files but runs no commands.
 - **Autonomous:** It also runs commands. Codex already does so at “Careful”, but only inside the project. With “Ask me questions” it asks first.
 
-In “Autonomous”, Claude Code has Anthropic check every command. That does not work with your own model, so DEVwerft's protection contains the commands instead. This needs full protection, which so far exists only on Linux, and not on every system there: Ubuntu 24.04, for example, blocks it by default. If it is missing or turned off, a note appears under “Freedom” before you start. Claude Code then only edits files, or asks you before each command.
+In “Autonomous”, Claude Code has Anthropic check every command. That does not work with your own model, so DEVwerft's protection contains the commands instead. This needs a special form of protection, which so far exists only on Linux, and not on every system there: Ubuntu 24.04, for example, blocks it by default. If it is missing or turned off, a note appears under “Freedom” before you start. Claude Code then only edits files, or asks you before each command.
 
 In “Read only” and “Careful”, OpenCode changes nothing outside your project, whether you use version 1 or 2. In “Careful” it also leaves its own settings in the project alone. Plugins and MCP servers are the exception: they do not follow the autonomy level.
 
@@ -54,7 +54,7 @@ Kimi Code needs at least version 2.11 for “Read only”. With it, you can also
 
 Since June 18, 2026, Google no longer lets Gemini CLI work with personal accounts, not even with Google AI Pro or Ultra. Company accounts with Gemini Code Assist Standard or Enterprise are not affected. You have two options, both also shown under **Setup** next to Gemini CLI:
 
-- **Antigravity CLI** is Google's successor and takes your Google account. [Install it](https://antigravity.google/docs/install/?tab=cli) and sign in once in the terminal with `agy login`, on Linux with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true agy login`. Otherwise the sign-in is kept in the keychain there, and a protected agent cannot reach it. `agy plugin import gemini` brings your Gemini CLI settings along.
+- **Antigravity CLI** is Google's successor and takes your Google account. [Install it](https://antigravity.google/docs/install/?tab=cli) and sign in once in the terminal with `agy login`, on Linux with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true agy login` and on Windows in PowerShell with `$env:AGY_CLI_FORCE_FILE_TOKEN_STORAGE='true'; agy login`. Otherwise the sign-in is kept in the keychain there, and a protected agent cannot reach it. `agy plugin import gemini` brings your Gemini CLI settings along.
 - **API key:** Start `gemini` in the terminal, enter `/auth` and choose “Use Gemini API Key”. Google then bills by usage.
 
 Google expressly allows starting Antigravity CLI from programs like DEVwerft, also unattended. Even so, someone in Google's forum reports a suspension after such runs, and the cause is open. According to Google, a suspension only affects Antigravity, not the rest of your Google account. To be on the safe side, use an API key.

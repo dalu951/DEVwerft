@@ -201,6 +201,7 @@ fn befehle_sind_nur_hinter_der_vollen_abschottung_frei() {
 
     let off = ProjectSandbox {
         enabled: false,
+        net: Default::default(),
         folders: vec![],
     };
     world.place.store().save(&world.project, &off).unwrap();

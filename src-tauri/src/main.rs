@@ -2,5 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
+    // Unter Windows startet die App abgeschottete Agenten über sich selbst (ADR-0090).
+    #[cfg(windows)]
+    devwerft_core::sandbox::play_role();
     devwerft_lib::run()
 }
