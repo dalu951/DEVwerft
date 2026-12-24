@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Prüfsummen für ein Release (ADR-0092). Die Summen kommen aus den Dateien, die
-// die Bau-Jobs abgelegt haben, die Namen von der Release-Seite. Liegt dort eine
+// die Jobs `build` und `sign` abgelegt haben, die Namen von der Release-Seite. Liegt dort eine
 // Datei, die keiner der Jobs gebaut hat, bricht der Lauf ab und nichts erscheint.
 //
 // Aufruf: node scripts/release-proof.mjs <gebaut/> <stückliste> <ziel> [assets.json]
@@ -13,13 +13,11 @@ import { basename, join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 
-/** Schreibt die Release-Aktion selbst. Geschützt sind die Pakete darin durch ihre eigene Signatur. */
-const UPDATE_LIST = "latest.json";
 /** Ohne diese Pakete ist ein Release unvollständig. */
 const EXPECTED = ["-setup.exe", ".msi", ".dmg", ".app.tar.gz", ".AppImage", ".deb", ".rpm"];
 
 /**
- * @param {{ name: string, sha256: string }[]} built Dateien der Bau-Jobs
+ * @param {{ name: string, sha256: string }[]} built Dateien der Jobs `build` und `sign`
  * @param {{ name: string, digest?: string | null }[]} assets Dateien auf der Release-Seite
  * @param {string[]} proofs Nachweise eines früheren Anlaufs, die gleich ersetzt werden
  */
@@ -28,7 +26,7 @@ export function matchAssets(built, assets, proofs) {
   const files = [];
   const errors = [];
   for (const { name, digest } of assets) {
-    if (name === UPDATE_LIST || proofs.includes(name)) continue;
+    if (proofs.includes(name)) continue;
     const sha256 = /^sha256:([0-9a-f]{64})$/.exec(digest ?? "")?.[1];
     if (!sha256) errors.push(`GitHub nennt keine Prüfsumme für ${name}.`);
     else if (!known.has(sha256)) errors.push(`${name} auf der Release-Seite stammt nicht aus diesem Lauf.`);

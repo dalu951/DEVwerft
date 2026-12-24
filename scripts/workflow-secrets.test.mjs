@@ -40,9 +40,31 @@ test.each(files)("%s gibt Secrets nur an einzelne Schritte", (name) => {
   expect(outsideSteps(read(name))).toEqual([]);
 });
 
+/** Text eines Jobs. */
+const job = (text, name) =>
+  text
+    .replace(/^\s*#.*\n/gm, "")
+    .split(/^ {2}(?=\w+:$)/m)
+    .find((part) => part.startsWith(`${name}:\n`));
+
 test("den Schlüssel für App-Updates bekommt nur der Schritt, der signiert", () => {
   const text = read("release.yml");
   for (const secret of ["TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"]) {
-    expect(stepsWith(text, secret)).toEqual(["Bauen, signieren und hochladen"]);
+    expect(stepsWith(text, secret)).toEqual(["Updates signieren"]);
   }
+});
+
+test("der Job mit dem Schlüssel führt keine fremden Skripte aus und darf nichts schreiben (ADR-0097)", () => {
+  const sign = job(read("release.yml"), "sign");
+  expect(stepsWith(sign, "TAURI_SIGNING_PRIVATE_KEY")).toHaveLength(1);
+  expect(sign).toContain("npm ci --ignore-scripts");
+  expect(sign).not.toMatch(/npx |npm run|cargo |tauri build|cache@|cache: npm|permissions:|GITHUB_TOKEN|RELEASE_TOKEN/);
+  // Nur Actions von GitHub selbst.
+  expect([...sign.matchAll(/uses: (\S+?)\//g)].map((match) => match[1])).toEqual(["actions", "actions", "actions", "actions"]);
+});
+
+test("wo Bauskripte laufen, gibt es kein Schreibrecht (ADR-0097)", () => {
+  const text = read("release.yml");
+  expect(text).toMatch(/^permissions:\n {2}contents: read$/m);
+  for (const name of ["build", "bom"]) expect(job(text, name)).not.toMatch(/permissions:|GITHUB_TOKEN|RELEASE_TOKEN/);
 });

@@ -13,7 +13,7 @@ const assets = PACKAGES.map((name) => ({ name, digest: `sha256:${sha(name)}` }))
 
 describe("Abgleich mit der Release-Seite", () => {
   it("übernimmt die Namen der Release-Seite", () => {
-    // Die Release-Aktion benennt manche Dateien beim Hochladen um.
+    // GitHub ersetzt manche Zeichen beim Hochladen.
     const renamed = assets.map((a) => (a.name === "D.app.tar.gz" ? { ...a, name: "D_1.0.0_universal.app.tar.gz" } : a));
     const { files, errors } = matchAssets(built, renamed, []);
     expect(errors).toEqual([]);
@@ -31,8 +31,15 @@ describe("Abgleich mit der Release-Seite", () => {
     expect(matchAssets(built, silent, []).errors).toEqual(["GitHub nennt keine Prüfsumme für D.deb."]);
   });
 
-  it("übergeht Update-Liste und Nachweise eines früheren Anlaufs", () => {
-    const more = [...assets, { name: "latest.json", digest: null }, { name: "SHA256SUMS", digest: "sha256:alt" }];
+  it("lehnt eine Update-Liste ab, die nicht aus dem Lauf stammt", () => {
+    const list = { name: "latest.json", sha256: sha("liste") };
+    const on = (text) => [...assets, { name: "latest.json", digest: `sha256:${sha(text)}` }];
+    expect(matchAssets([...built, list], on("liste"), []).files).toContainEqual(list);
+    expect(matchAssets([...built, list], on("anders"), []).errors).toEqual(["latest.json auf der Release-Seite stammt nicht aus diesem Lauf."]);
+  });
+
+  it("übergeht Nachweise eines früheren Anlaufs", () => {
+    const more = [...assets, { name: "SHA256SUMS", digest: "sha256:alt" }];
     const { files, errors } = matchAssets(built, more, ["SHA256SUMS"]);
     expect(errors).toEqual([]);
     expect(files.map((f) => f.name)).toEqual(PACKAGES);

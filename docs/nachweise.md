@@ -62,7 +62,8 @@ osv-scanner scan source -L Devwerft_0.1.3_sbom.cdx.json
 ## Was die Nachweise nicht sagen
 
 - Sie belegen, woher eine Datei kommt, nicht, dass sie fehlerfrei ist.
-- `latest.json` ist nicht dabei. Die Pakete, die die App darüber lädt, prüft sie mit ihrer eigenen Signatur.
+- `latest.json` ist die Liste, über die die App Updates findet. Jedes Paket darin prüft sie vor dem
+  Installieren zusätzlich mit einer eigenen Signatur.
 - Sie ersetzen kein Herstellerzertifikat. Windows und macOS warnen weiter, solange auf der Release-Seite
   steht, dass eine Version nicht signiert ist.
 - Das Paket aus dem Microsoft Store signiert Microsoft. Es ist hier nicht dabei.
@@ -132,7 +133,8 @@ osv-scanner scan source -L Devwerft_0.1.3_sbom.cdx.json
 ## What the proofs don't say
 
 - They show where a file comes from, not that it is free of bugs.
-- `latest.json` is not covered. The app checks the packages it downloads that way with their own signature.
+- `latest.json` is the list the app uses to find updates. Before installing, the app also checks each
+  package in it with a separate signature.
 - They don't replace a publisher certificate. Windows and macOS keep warning you as long as the release page
   says that a version is not signed.
 - The Microsoft Store package is signed by Microsoft and not covered here.
