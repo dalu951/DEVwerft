@@ -9,13 +9,14 @@ use super::github::{Dialect, GitHubLike};
 use super::gitlab::GitLab;
 use super::http::HttpClient;
 use super::paging::LIST_LIMIT;
+use super::talks::Talks;
 use super::types::{
-    Account, ForgeKind, ForgeRepo, ForgeUser, InlineComment, Issue, Listing, MergeMethod, NewIssue,
+    Account, ForgeKind, ForgeRepo, ForgeUser, Issue, Listing, MergeMethod, NewIssue,
     NewPullRequest, NewRelease, PrState, PullRequest, PullRequestDetail, RepoComment, Since,
 };
 
 /// Gemeinsame Schnittstelle aller Anbieter.
-pub trait Forge {
+pub trait Forge: Talks {
     fn current_user(&self) -> Result<ForgeUser, ForgeError>;
 
     /// Alle Repositories des Kontos, höchstens `limit`.
@@ -118,20 +119,6 @@ pub trait Forge {
         _body: &str,
     ) -> Result<(), ForgeError> {
         Err(ForgeError::Unsupported("Kommentare"))
-    }
-
-    /// Schreibt Inline-Kommentare als Pull-Request-Review. Gibt `Ok(false)` zurück,
-    /// wenn der Dienst keine Inline-Kommentare unterstützt und auf einen normalen
-    /// Kommentar ausgewichen werden soll.
-    fn post_inline_review(
-        &self,
-        _repo: &str,
-        _number: u64,
-        _head_sha: &str,
-        _summary: &str,
-        _comments: &[InlineComment],
-    ) -> Result<bool, ForgeError> {
-        Ok(false)
     }
 
     /// Legt ein Release zu einem schon übertragenen Tag an und gibt dessen Adresse zurück.

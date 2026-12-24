@@ -21,7 +21,7 @@ use super::types::{
 const PAGE_SIZE: usize = 100;
 
 pub(crate) struct GitLab<'a, H: HttpClient> {
-    rest: Rest<'a, H>,
+    pub(super) rest: Rest<'a, H>,
 }
 
 impl<'a, H: HttpClient> GitLab<'a, H> {
@@ -34,7 +34,7 @@ impl<'a, H: HttpClient> GitLab<'a, H> {
 
 impl<H: HttpClient> GitLab<'_, H> {
     /// Alle Seiten einer Liste. `path` endet auf `?` oder `&`.
-    fn pages<T: DeserializeOwned, K: Hash + Eq>(
+    pub(super) fn pages<T: DeserializeOwned, K: Hash + Eq>(
         &self,
         path: &str,
         limit: usize,
@@ -47,7 +47,7 @@ impl<H: HttpClient> GitLab<'_, H> {
 
 /// Projektpfad als URL-kodierte ID (`gruppe/unter/projekt` → `gruppe%2Funter%2Fprojekt`).
 /// Der Pfad ist vorher geprüft und enthält nur unkritische Zeichen.
-fn project_id(repo: &str) -> Result<String, ForgeError> {
+pub(super) fn project_id(repo: &str) -> Result<String, ForgeError> {
     Ok(checked_path(repo, usize::MAX)?.replace('/', "%2F"))
 }
 

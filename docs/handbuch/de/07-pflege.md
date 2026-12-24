@@ -8,8 +8,32 @@ Software altert, auch wenn niemand sie anfasst. Unter **Repo-Pflege** hält DEVw
 - **Abhängigkeiten:** Findet neue Versionen der Bausteine. „Sicher aktualisieren“ arbeitet auf einem eigenen Branch. Das klappt mit Rust, JavaScript, Go, Python, PHP und Ruby.
 - **Sicherheit:** Gleicht die Bausteine mit bekannten Sicherheitslücken ab und sucht nach Passwörtern im Code.
 - **Issues & PRs:** Schlägt Labels vor und findet, was lange liegt.
-- **Reviews:** Ein Agent prüft eingehende Pull Requests. Du entscheidest, was als Kommentar abgeschickt wird. Versteckter Text geht nicht an den Agenten, sondern wird dir angezeigt. Einen solchen Pull Request gibt DEVwerft nicht von sich aus frei.
+- **Reviews:** Ein Agent prüft eingehende Pull Requests. Du entscheidest, was als Kommentar abgeschickt wird. Versteckter Text geht nicht an den Agenten, sondern wird dir angezeigt. Einen solchen Pull Request gibt DEVwerft nicht von sich aus frei. Große Pull Requests prüft der Agent in Teilen, siehe unten.
 - **Releases:** Bereitet eine neue Version vor, samt Liste der Änderungen. „Veröffentlichen“ überträgt sie zu deinem Git-Dienst.
+
+## Große Pull Requests
+
+Passt ein Pull Request nicht in einen Durchgang, prüft dein Agent ihn in Teilen und führt die Ergebnisse zusammen. Vorher zeigt DEVwerft, wie viele Läufe es höchstens werden und was sie ungefähr kosten. Los geht es erst mit „Prüfung starten“, und mit „Anhalten“ hörst du jederzeit auf.
+
+- **Was geprüft ist:** Im Ergebnis stehen alle geprüften Dateien und die ausgelassenen mit dem Grund. Fehlt etwas Wichtiges, gibt DEVwerft den Pull Request nicht frei.
+- **Zweite Meinung:** Wähle unter „Reviews“ einen zweiten Agenten. Beide prüfen unabhängig, danach sagt jeder einmal, was er von den Befunden des anderen hält. Wo sie sich widersprechen, siehst du beide Seiten und entscheidest. Das kostet mindestens doppelt so viel.
+- **Automatische Prüfung:** Ohne dich prüft DEVwerft von sehr großen Pull Requests nur einen Teil und schreibt dazu, was fehlt. „Erneut prüfen“ holt mehr nach.
+
+Auch von Hand gibt es eine Obergrenze von rund einer Million Zeichen. Was darüber hinausgeht, steht als ausgelassen im Ergebnis.
+
+## Kommentare in Pull Requests
+
+Haben andere etwas zu deinem Pull Request angemerkt, klappst du im Reiter „Reviews“ darunter „Kommentare“ auf. Das geht mit allen Git-Diensten, die du unter **Dienste** verbindest.
+
+1. Hake an, was der Agent erledigen soll, und starte ihn mit dem Knopf darunter. Er bessert in einer eigenen Kopie nach und entwirft zu jeder Anmerkung eine Antwort.
+2. Steht dort „Wartet auf deine Freigabe“, liest du mit „Änderungen ansehen“, was sich am Code geändert hat. Die Antworten passt du an, wie du magst.
+3. Mit „Freigeben und senden“ überträgt DEVwerft die Änderungen und schreibt die Antworten. Vorher wird nichts gesendet. „Verwerfen“ löscht beides.
+
+- **Selbst antworten:** „Antworten“ und „Als erledigt markieren“ gehen auch ohne Agent.
+- **Prüfungen:** DEVwerft lässt danach deine Tests laufen. Steht dort „nicht gelaufen“, fehlt meist etwas in der Kopie, zum Beispiel installierte Pakete. Sieh dir die Änderungen dann genauer an.
+- **Zugangsdaten:** Stehen welche in den Änderungen, sendet DEVwerft nicht.
+- **Kopien von anderen:** Kommt ein Pull Request aus einem Fork, kannst du nur selbst antworten.
+- **Ältere Gitea-Versionen** kennen „erledigt“ nicht. Antworten erscheinen dort als allgemeiner Kommentar mit Zitat.
 
 ## Neue Pakete
 
@@ -71,6 +95,8 @@ Was sich nicht prüfen lässt, steht unter „Nicht geprüft“ mit dem Grund, z
 ## Wenn die CI rot wird
 
 CI nennt man die automatischen Prüfungen beim Git-Dienst. Schlagen sie fehl, zeigt DEVwerft das Protokoll. „Jetzt reparieren“ lässt einen Agenten die Ursache beheben. Mit „Rote CI selbst reparieren“ geschieht das von allein: auf Feature-Branches als weiterer Commit, auf dem Hauptbranch als Pull Request. Nach zwei erfolglosen Versuchen hört DEVwerft auf und meldet sich. Auch aus Protokollen entfernt DEVwerft versteckten Text, bevor ein Agent sie liest.
+
+Lag es nur an einer Störung, hilft „Fehlgeschlagene Läufe neu starten“. Bei Bitbucket Data Center geht das nicht, weil die CI dort außerhalb läuft.
 
 ## Sicherung
 

@@ -21,6 +21,10 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Dein Konto bleibt sicher:** Manche Abos erlauben nur Arbeit, bei der jemand dabei ist, zum Beispiel das von Kimi. DEVwerft erkennt jetzt je Agent, ob ein Abo oder ein API-Schlüssel dahintersteht, und startet damit nichts ohne dich, was der Anbieter verbietet. Unter „Modelle“ siehst du Konto, Regel und Quelle und wählst auf Wunsch ein anderes Modell für Läufe ohne Aufsicht. Mit API-Schlüssel arbeitet Kimi Code nach einer Nutzungsgrenze jetzt auch von selbst weiter.
 - **Voller Schutz unter Windows:** Ein Klick unter „Einrichtung“, und Agenten sehen auch unter Windows nur noch dein Projekt und ihre Werkzeuge. Installationsskripte von Paketen laufen im selben Schutz. Windows fragt dafür einmal nach Administratorrechten.
 - **Internet nur für erlaubte Ziele:** Auf Wunsch erreichen Agenten eines Projekts nur ihr Modell, die üblichen Paketverzeichnisse und was du erlaubst. Gesperrte Ziele siehst du und erlaubst sie mit einem Klick.
+- **Große Pull Requests ganz geprüft:** Bisher las dein Agent nur den Anfang. Jetzt prüft er in Teilen und führt sie zusammen. Vorher siehst du, was das ungefähr kostet, danach, welche Dateien geprüft sind und welche nicht. Auf Wunsch gibt ein zweiter Agent unabhängig seine Meinung ab, und du siehst, wo sich beide widersprechen. Laufende Prüfungen lassen sich anhalten.
+- **Kommentare in Pull Requests abarbeiten:** Unter „Reviews“ siehst du, was andere zu deinen Pull Requests angemerkt haben, bei allen Git-Diensten. Du wählst Anmerkungen aus, dein Agent bessert in einer eigenen Kopie nach und entwirft Antworten. Du liest alles, änderst es und gibst es frei. Vorher wird nichts gesendet. Antworten und als erledigt markieren kannst du auch selbst.
+- **Befunde an der richtigen Zeile:** Schickst du eine Prüfung ab, stehen die Befunde jetzt auch bei GitLab, Gitea, Bitbucket und Azure DevOps direkt an der Zeile, bisher nur bei GitHub.
+- **CI neu starten:** Fehlgeschlagene Läufe startest du mit einem Knopf neu, ohne die Seite deines Git-Dienstes zu öffnen.
 
 ### Behoben
 

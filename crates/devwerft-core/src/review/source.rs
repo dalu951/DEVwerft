@@ -2,13 +2,11 @@
 //! (wie beim Veröffentlichen), damit SSH-Schlüssel und Einstellungen des
 //! Nutzers greifen; für HTTPS gibt es das Token nur für diesen Aufruf.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crate::care::{GitAuth, git_command};
 use crate::forge::{ForgeKind, PullRequest};
-
-/// Obergrenze für den Diff im Auftrag an den Agenten (Zeichen).
-pub(crate) const MAX_DIFF: usize = 80_000;
 
 /// Dateien, deren Diff für ein Review nichts bringt, aber viel Platz kostet.
 const EXCLUDED: &[&str] = &[
@@ -16,16 +14,20 @@ const EXCLUDED: &[&str] = &[
     ":(exclude,glob)**/pnpm-lock.yaml",
     ":(exclude,glob)**/yarn.lock",
     ":(exclude,glob)**/Cargo.lock",
+    ":(exclude,glob)**/composer.lock",
+    ":(exclude,glob)**/Gemfile.lock",
+    ":(exclude,glob)**/poetry.lock",
+    ":(exclude,glob)**/uv.lock",
+    ":(exclude,glob)**/go.sum",
     ":(exclude,glob)**/*.min.js",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrDiff {
     pub head_sha: String,
-    /// Geänderte Dateien (ohne die ausgeschlossenen Sperrdateien).
-    pub files: Vec<String>,
+    /// Geänderte Sperrdateien und verkleinerter Code. Sie fehlen in `diff`.
+    pub generated: Vec<String>,
     pub diff: String,
-    pub truncated: bool,
 }
 
 /// Liefert den Diff eines PRs. Austauschbar für Tests.
@@ -120,46 +122,41 @@ impl PrSource for GitPrSource {
             .trim()
             .to_string();
         let range = format!("{base}...{head}");
-        let mut files_args = vec!["diff", "--name-only", &range, "--", "."];
-        files_args.extend(EXCLUDED);
-        let files = self
-            .git(&files_args, false)?
-            .lines()
-            .filter(|l| !l.is_empty())
-            .map(str::to_string)
-            .collect();
+        let names = |paths: &[&str]| -> Result<Vec<String>, String> {
+            let mut args = vec!["diff", "--name-only", "-z", &range, "--", "."];
+            args.extend(paths);
+            let list = self.git(&args, false)?;
+            Ok(list
+                .split('\0')
+                .filter(|n| !n.is_empty())
+                .map(str::to_string)
+                .collect())
+        };
+        let checked: HashSet<String> = names(EXCLUDED)?.into_iter().collect();
+        let mut generated = names(&[])?;
+        generated.retain(|name| !checked.contains(name));
+        // Feste Form, egal was der Nutzer für `git diff` eingestellt hat.
         let mut diff_args = vec![
+            "-c",
+            "core.quotePath=false",
             "diff",
             "--no-color",
             "--no-ext-diff",
+            "--no-textconv",
+            "--src-prefix=a/",
+            "--dst-prefix=b/",
             "-U5",
             &range,
             "--",
             ".",
         ];
         diff_args.extend(EXCLUDED);
-        let diff = self.git(&diff_args, false)?;
-        let (diff, truncated) = truncate(diff, MAX_DIFF);
         Ok(PrDiff {
             head_sha,
-            files,
-            diff,
-            truncated,
+            generated,
+            diff: self.git(&diff_args, false)?,
         })
     }
-}
-
-/// Kürzt am Zeilenende vor der Grenze.
-fn truncate(text: String, max: usize) -> (String, bool) {
-    if text.len() <= max {
-        return (text, false);
-    }
-    let mut cut = max;
-    while !text.is_char_boundary(cut) {
-        cut -= 1;
-    }
-    let cut = text[..cut].rfind('\n').map_or(cut, |i| i + 1);
-    (text[..cut].to_string(), true)
 }
 
 /// Gemeinsames Git-Verzeichnis (auch aus einem Worktree heraus).
@@ -180,16 +177,6 @@ pub(crate) fn git_dir(root: &Path) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn kuerzt_am_zeilenende() {
-        let (text, cut) = truncate("aaa\nbbb\nccc\n".into(), 9);
-        assert_eq!(text, "aaa\nbbb\n");
-        assert!(cut);
-        let (text, cut) = truncate("kurz\n".into(), 100);
-        assert_eq!(text, "kurz\n");
-        assert!(!cut);
-    }
 
     #[test]
     fn branch_namen_werden_geprueft() {

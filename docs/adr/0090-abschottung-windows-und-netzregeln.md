@@ -8,14 +8,14 @@
     (ADR-0046), konnte den Inhalt des Projekts an jede Adresse schicken.
 - **Vergleich für Windows:**
 
-  | Weg                                  | Dafür                                                                                                    | Dagegen                                                                                                                                                                                 |
-  | ------------------------------------ | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | WSL2                                 | starke Trennung, dieselben Regeln wie Linux                                                              | eigene Installation mit Neustart, Agenten und Anmeldungen müssten dort noch einmal eingerichtet werden, Projekte unter `C:\` sind langsam, Windows-Programme lassen sich so nicht bauen |
-  | Container (Docker)                   | bekannt, austauschbar                                                                                    | dasselbe, dazu ein Dienst eines Dritten mit eigenen Lizenzregeln                                                                                                                        |
-  | Windows-Sandbox                      | in Windows enthalten                                                                                     | nicht in der Home-Ausgabe, leer bei jedem Start                                                                                                                                         |
-  | AppContainer                         | ohne Administratorrechte, Netz eingebaut                                                                 | Node bis Version 26 hängt darin beim Start von Kindprozessen, Git Bash läuft nicht zuverlässig                                                                                          |
-  | Eingeschränktes Zugriffstoken allein | ohne Administratorrechte                                                                                 | Node bekommt keine Pipes, das Netz lässt sich nicht sperren                                                                                                                             |
-  | **Eigene Konten**                    | Agenten, Anmeldungen und Werkzeuge des Nutzers bleiben, wo sie sind; die Firewall kann das Konto sperren | einmal Administratorrechte                                                                                                                                                              |
+  | Weg | Dafür | Dagegen |
+  |---|---|---|
+  | WSL2 | starke Trennung, dieselben Regeln wie Linux | eigene Installation mit Neustart, Agenten und Anmeldungen müssten dort noch einmal eingerichtet werden, Projekte unter `C:\` sind langsam, Windows-Programme lassen sich so nicht bauen |
+  | Container (Docker) | bekannt, austauschbar | dasselbe, dazu ein Dienst eines Dritten mit eigenen Lizenzregeln |
+  | Windows-Sandbox | in Windows enthalten | nicht in der Home-Ausgabe, leer bei jedem Start |
+  | AppContainer | ohne Administratorrechte, Netz eingebaut | Node bis Version 26 hängt darin beim Start von Kindprozessen, Git Bash läuft nicht zuverlässig |
+  | Eingeschränktes Zugriffstoken allein | ohne Administratorrechte | Node bekommt keine Pipes, das Netz lässt sich nicht sperren |
+  | **Eigene Konten** | Agenten, Anmeldungen und Werkzeuge des Nutzers bleiben, wo sie sind; die Firewall kann das Konto sperren | einmal Administratorrechte |
 
 - **Entscheidung für Windows:**
   - **Zwei Konten je Nutzer,** `dw-…` mit offenem Netz und `dw-…-netz`, dessen Verbindungen nach

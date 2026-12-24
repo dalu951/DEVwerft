@@ -71,6 +71,8 @@ pub struct HarnessAgent {
     attachments: Attached,
     session_id: Option<String>,
     spent: Spent,
+    /// Kosten früherer Unterhaltungen, siehe [`Agent::forget`].
+    closed: f64,
     meter: Meter,
 }
 
@@ -84,13 +86,20 @@ pub struct Spent {
 
 impl Spent {
     /// Zählt einen Schritt dazu und liefert, was er selbst gekostet hat.
+    /// `closed` steckt schon in der Summe, gehört aber zu früheren
+    /// Unterhaltungen.
     fn add(
         &mut self,
         harness: HarnessKind,
+        closed: f64,
         reported: Option<f64>,
         tokens: Option<Tokens>,
     ) -> Option<f64> {
-        let own = own_cost(harness.sums_cost(false), self.cost_usd, reported);
+        let own = own_cost(
+            harness.sums_cost(false),
+            self.cost_usd.map(|sum| (sum - closed).max(0.0)),
+            reported,
+        );
         if let Some(cost) = own {
             *self.cost_usd.get_or_insert(0.0) += cost;
         }
@@ -166,6 +175,7 @@ impl HarnessAgent {
             attachments: Attached::default(),
             session_id: None,
             spent: Spent::default(),
+            closed: 0.0,
             meter,
         }
     }
@@ -206,6 +216,8 @@ impl Agent for HarnessAgent {
 
     fn forget(&mut self) {
         self.session_id = None;
+        // Die nächste Unterhaltung meldet ihre Kosten wieder ab null.
+        self.closed = self.spent.cost_usd.unwrap_or_default();
     }
 
     fn run(
@@ -289,7 +301,7 @@ impl Agent for HarnessAgent {
                     if let Some(id) = session_id.filter(|id| !id.is_empty()) {
                         self.session_id = Some(id);
                     }
-                    let own = self.spent.add(self.harness, cost_usd, tokens);
+                    let own = self.spent.add(self.harness, self.closed, cost_usd, tokens);
                     self.meter.add(own, tokens);
                     reply = Some(match limit {
                         Some(until) => Err(FlowError::Limit {
@@ -342,10 +354,14 @@ mod tests {
         });
         // Claude Code meldet bei `--resume` die Summe der ganzen Unterhaltung.
         for reported in [0.26, 0.53, 0.82] {
-            spent.add(HarnessKind::Claude, Some(reported), tokens);
+            spent.add(HarnessKind::Claude, 0.0, Some(reported), tokens);
         }
         assert!((spent.cost_usd.unwrap() - 0.82).abs() < 1e-9);
         assert_eq!(spent.tokens.unwrap().input, 30);
+        // Eine neue Unterhaltung beginnt wieder bei null, auch wenn sie teurer ist.
+        let own = spent.add(HarnessKind::Claude, 0.82, Some(1.0), tokens);
+        assert_eq!(own, Some(1.0));
+        assert!((spent.cost_usd.unwrap() - 1.82).abs() < 1e-9);
     }
 
     #[test]

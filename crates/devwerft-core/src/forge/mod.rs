@@ -15,6 +15,7 @@ pub(crate) mod limits;
 mod paging;
 mod polite;
 mod rest;
+mod talks;
 mod types;
 
 pub use accounts::{
@@ -27,6 +28,7 @@ pub use error::ForgeError;
 pub use http::{HttpClient, HttpRequest, HttpResponse, Method, UreqClient};
 pub use paging::{LIST_LIMIT, MAX_LIST_LIMIT};
 pub use polite::{ForgeMemory, PoliteClient};
+pub use talks::{LineComment, Spot, Talk, TalkComment, Talks};
 pub use types::{
     Account, ForgeKind, ForgeRepo, ForgeUser, InlineComment, Issue, Listing, MergeMethod, NewIssue,
     NewPullRequest, NewRelease, PrComment, PrState, PullRequest, PullRequestDetail, RepoComment,

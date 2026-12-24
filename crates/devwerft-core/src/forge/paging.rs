@@ -93,7 +93,15 @@ impl<H: HttpClient> Rest<'_, H> {
             let list = if field.is_empty() {
                 body
             } else {
-                body[field].take()
+                // Kein Zugriff per Index: Eine unerwartete Antwort ist ein Fehler, kein Absturz.
+                match body.as_object_mut() {
+                    Some(object) => object.remove(field).unwrap_or(Value::Null),
+                    None => {
+                        return Err(ForgeError::InvalidResponse(format!(
+                            "Feld „{field}“ fehlt in der Antwort"
+                        )));
+                    }
+                }
             };
             let items: Vec<T> = match list {
                 Value::Null => Vec::new(),
