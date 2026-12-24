@@ -119,6 +119,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `diagnostics` | Protokoll und Absturzfänger, bereinigt und nur auf dem Rechner (ADR-0055) |
 | `ecc` | ECC finden, einrichten, prüfen; Skills verwalten |
 | `evals` | Agenten und Modelle mit gleichen Übungsaufgaben vergleichen |
+| `explain` | Auswahlfragen eines Agenten ausführlich und ohne Fachwörter erklären, nur lesend (ADR-0107) |
 | `files` | Dateibaum, Editor, Suchen und Ersetzen; hält jeden Pfad im Projektordner |
 | `flow` | Geführter Feature-Ablauf: Plan, Branch, Tests zuerst, Umsetzung, Review, Prüfung, Übergabe; `progress` hält jeden fertigen Schritt fest, damit es nach einer Unterbrechung dort weitergeht (ADR-0079) |
 | `foreign` | Texte von Dritten bereinigen und kennzeichnen, bevor sie in Aufträge kommen (ADR-0046) |
@@ -195,6 +196,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `diagnostics` | `diagnostics` | wird vor allem anderen eingeschaltet, sieht auch Fehler der Oberfläche |
 | `ecc` | `ecc` | nur Status |
 | `evals` | `evals` | |
+| `explain` | `explain` | auf Klick, mit dem Agenten, der gefragt hat |
 | `files` | `files` | |
 | `flow` | `flow` | eigener Thread je Ablauf |
 | `forge` | `forge` | Konten und Tokens (Schlüsselbund) |

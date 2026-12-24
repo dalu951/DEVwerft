@@ -35,6 +35,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **CI neu starten:** Fehlgeschlagene Läufe startest du mit einem Knopf neu, ohne die Seite deines Git-Dienstes zu öffnen.
 - **Begleiter-App ohne Rechner ausprobieren:** „Ohne Rechner ausprobieren“ zeigt am Handy alle Funktionen mit erfundenen Beispielen. Gesendet wird dabei nichts.
 - **Du entscheidest, was an eine KI geht:** Bevor deine erste Nachricht vom Handy bei einem KI-Anbieter landet, nennt die App die möglichen Anbieter und fragt dich. Unter „Datenschutz und KI“ nimmst du die Zustimmung zurück, liest die Datenschutzerklärung und meldest unangemessene KI-Antworten.
+- **Einfach erklären:** Neben jeder Auswahlfrage deines Agenten steht jetzt ein ? im Kreis, in „Mein Produkt“, in Sitzungen, unter „Wartet auf dich“ und am Handy. Dein Agent erklärt dir ausführlich und ohne Fachwörter, worum es geht, was jede Möglichkeit bedeutet und wonach du dich richten kannst. Entscheiden tust weiter du.
 
 ### Behoben
 

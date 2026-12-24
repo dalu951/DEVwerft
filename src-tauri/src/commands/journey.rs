@@ -15,6 +15,7 @@ use devwerft_core::attachments::{Selection, set_for_project};
 use devwerft_core::browse;
 use devwerft_core::care::{LockedPackage, find_vulnerabilities};
 use devwerft_core::diagnostics;
+use devwerft_core::explain::Choice;
 use devwerft_core::flow::{
     Agent, AgentReply, AgentStep, FlowError, FlowEvent, FlowRequest, Memory,
 };
@@ -934,6 +935,22 @@ pub fn from_afar(app: &AppHandle, project: &Path) -> Result<serde_json::Value, S
         "steps": view.steps,
         "seen": mark,
     }))
+}
+
+/// Der Agent und Frage Nummer `nr` zum Bild `seen`, um sie erklären zu lassen.
+pub fn question_from_afar(
+    app: &AppHandle,
+    project: &Path,
+    seen: &str,
+    nr: usize,
+) -> Result<(HarnessKind, Choice), String> {
+    let journey = known(app, project)?;
+    let picture = match journey.needs() {
+        Some(Need::Confirm) => journey.picture.as_ref(),
+        _ => None,
+    };
+    let picture = picture.ok_or("Diese Anfrage ist schon beantwortet oder nicht mehr offen.")?;
+    Ok((journey.harness, picture.question(seen, nr)?))
 }
 
 /// Eine Entscheidung vom Handy. Gebaut wird danach wie immer: vorsichtig und

@@ -4,6 +4,8 @@
   import Dictate from "#lib/components/Dictate.svelte";
   import { AttachmentDraft, type Selection } from "#lib/attachments.svelte";
   import Attachments from "#lib/components/Attachments.svelte";
+  import ExplainChoice from "#lib/components/ExplainChoice.svelte";
+  import type { Asker } from "#lib/explain.svelte";
   import type { HarnessKind } from "#lib/harness";
   import { t } from "#lib/i18n/index.svelte";
   import type { ProductPicture } from "#lib/journey";
@@ -12,6 +14,8 @@
     picture,
     busy,
     harness,
+    asker = null,
+    large = false,
     onConfirm,
     onRevise,
   }: {
@@ -19,10 +23,15 @@
     busy: boolean;
     /** Ohne ihn, am Handy, gibt es keine Anhänge. */
     harness?: HarnessKind;
+    /** Wer die Fragen einfach erklären kann. */
+    asker?: Asker | null;
+    /** Größere Flächen für das Handy. */
+    large?: boolean;
     onConfirm: (picture: ProductPicture) => void;
     onRevise: (text: string, files: Selection | null) => void;
   } = $props();
 
+  const uid = $props.id();
   let left = $state<string[]>([]);
   let answers = $state<Record<number, string>>({});
   let changing = $state(false);
@@ -65,8 +74,10 @@
   {#if picture.questions.length}
     <h3>{t("journey.picture.questions")}</h3>
     {#each picture.questions as q, i (q.question)}
-      <fieldset>
-        <legend>{q.question}</legend>
+      <fieldset aria-labelledby="{uid}-{i}">
+        <ExplainChoice choice={{ question: q.question, options: q.options.map((label) => ({ label })) }} by={asker} nr={i} {large}>
+          <span id="{uid}-{i}">{q.question}</span>
+        </ExplainChoice>
         <div class="choices">
           {#each q.options as option, n (option)}
             <label class="choice">
@@ -133,8 +144,7 @@
   small { display: block; line-height: 1.5; margin-top: 2px; }
   .link { border: 0; background: transparent; color: var(--accent); cursor: pointer; font: inherit; padding: 2px 6px; }
   .link.quiet { color: var(--text-muted); }
-  fieldset { border: 0; margin: 0 0 14px; padding: 0; }
-  legend { padding: 0; margin-bottom: 8px; }
+  fieldset { display: grid; gap: 8px; min-width: 0; border: 0; margin: 0 0 14px; padding: 0; }
   .choices { display: flex; flex-wrap: wrap; gap: 8px; }
   .choice { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 10px; padding: 9px 14px; cursor: pointer; }
   .choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }

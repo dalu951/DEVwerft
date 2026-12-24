@@ -18,6 +18,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
 use super::ciwatch::CiWatch;
+use super::explain;
 use super::history::{history_dir, project_of, sessions_of};
 use super::journey;
 use super::sessions::{Sessions, follow_from_phone};
@@ -89,6 +90,25 @@ pub fn answer(app: &AppHandle, ask: Ask) -> Result<Value, String> {
             let path = project_by(app, &project)?.path;
             journey::step_from_afar(app, &path, step)?;
             journey::from_afar(app, &path)
+        }
+        Ask::ExplainRequest {
+            session,
+            request,
+            question,
+            language,
+        } => reply(&explain::request_from_afar(
+            app, session, &request, question, &language,
+        )?),
+        Ask::ExplainPicture {
+            project,
+            seen,
+            question,
+            language,
+        } => {
+            let path = project_by(app, &project)?.path;
+            reply(&explain::picture_from_afar(
+                app, path, &seen, question, &language,
+            )?)
         }
     }
 }

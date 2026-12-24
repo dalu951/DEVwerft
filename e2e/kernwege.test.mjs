@@ -96,6 +96,30 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.sees("gruss.txt");
   });
 
+  way("Frage erklären lassen", { projects: { Liste: LISTE } }, async (app, place, measure) => {
+    await app.use("Sitzungen");
+    await app.use("Freie Sitzung", KEY.enter);
+    await app.reach(/^Was soll gebaut/);
+    await app.type("Richte die Datenbank ein");
+    await app.press(KEY.ctrl, KEY.enter);
+
+    // Der Posteingang kennt nur die Unterhaltung und findet darüber den Agenten.
+    await app.ready(/^Einfach erklären/);
+    await app.use(/^Wartet auf dich/);
+    await app.use("Hier antworten");
+    await app.use(/^Einfach erklären/);
+    await app.sees("Wie ein leeres Blatt.");
+    await measure("Posteingang mit Erklärung");
+    await app.use("Öffnen");
+    await app.use(/^Einfach erklären/);
+    await app.sees("Wie ein leeres Blatt.");
+    await measure("Sitzung mit Erklärung");
+    await app.use(/^SQLite/);
+    await app.use("Antworten");
+    await app.sees("Gewählt: SQLite");
+    assert.equal(git(place.path("Liste"), "status", "--porcelain"), "");
+  });
+
   way("Neustart mitten in der Arbeit", { projects: { Liste: LISTE } }, async (app, place, measure) => {
     await app.use("Sitzungen");
     await app.use("Freie Sitzung", KEY.enter);
@@ -137,6 +161,9 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.use("Los geht's");
     await app.ready("Genau so bauen");
     await measure("Mein Produkt, Bild");
+    await app.use(/^Einfach erklären/);
+    await app.sees("Wie ein leeres Blatt.");
+    await measure("Mein Produkt, Erklärung");
     await app.use("Genau so bauen");
     const ready = () => app.page.run(`return !!document.querySelector(".stations") && document.querySelectorAll(".stations li").length === document.querySelectorAll(".stations li.done").length`);
     await app.until("das fertige Produkt", ready, 180_000);
