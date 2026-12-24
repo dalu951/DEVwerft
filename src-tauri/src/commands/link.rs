@@ -848,13 +848,7 @@ pub async fn link_pair(app: AppHandle, link: State<'_, Link>) -> Result<PairingI
     };
     let ticket = desktop.begin_pairing(PAIRING_VALID).await;
     let text = ticket.encode();
-    let qr = qrcode::QrCode::with_error_correction_level(text.as_bytes(), qrcode::EcLevel::M)
-        .map_err(|e| e.to_string())?;
-    let qr_svg = qr
-        .render::<qrcode::render::svg::Color>()
-        .min_dimensions(240, 240)
-        .quiet_zone(true)
-        .build();
+    let qr_svg = super::share::qr(&text)?;
     Ok(PairingInfo {
         ticket: text,
         qr_svg,

@@ -20,6 +20,7 @@ pub use choice::{
     Density, DesignChoice, Font, MAX_RADIUS, Mode, Motion, Overrides, Shadow, Style, TextSize,
     Tint, Width, styles,
 };
+pub(crate) use color::on;
 pub use color::{Rgb, contrast};
 pub use store::{
     CHOICE_FILE, CSS_FILE, DESIGN_DIR, DesignVersion, JSON_FILE, SaveResult, history, load, save,

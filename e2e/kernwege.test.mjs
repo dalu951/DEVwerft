@@ -142,6 +142,29 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.until("das fertige Produkt", ready, 180_000);
     await app.ready("Ansehen");
     await measure("Mein Produkt, fertig");
+
+    // Am Handy ansehen (ADR-0109): Der Code öffnet das Produkt, ohne ihn gibt es nichts.
+    await app.use("Code fürs Handy zeigen");
+    const offline = () => app.page.run(`return document.body.innerText.includes("mit keinem Heimnetz verbunden")`);
+    const open = () => app.page.run(`return [...document.querySelectorAll("button")].some((b) => b.innerText === "Beenden")`);
+    await app.until("der Code fürs Handy", async () => (await open()) || (await offline()));
+    // Ein Rechner ohne Heimnetz kann nichts zeigen. In der CI gibt es immer eins.
+    if (!process.env.CI && (await offline())) return;
+    await app.ready("Beenden");
+    await measure("Mein Produkt, am Handy");
+    const share = JSON.parse(await app.page.runAsync(`const done = arguments[0];
+      const { invoke } = window.__TAURI_INTERNALS__;
+      invoke("projects_list").then((l) => invoke("share_get", { project: l.projects[0].path })).then((s) => done(JSON.stringify(s.open)));`));
+    const { origin } = new URL(share.url);
+    assert.equal((await fetch(origin)).status, 403);
+    const scanned = await fetch(share.url, { redirect: "manual" });
+    const page = await fetch(origin, { headers: { cookie: scanned.headers.get("set-cookie").split(";")[0] } });
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), /rel="manifest"/);
+    await app.sees("Dein Produkt wurde am Handy geöffnet.");
+    await app.use("Beenden");
+    await app.ready("Code fürs Handy zeigen");
+    await assert.rejects(fetch(origin));
   });
 
   way("Prüfen", { projects: { Liste: { "liste.txt": "eins\n", "ablage.md": "# Ablage\n" } } }, async (app, place, measure) => {

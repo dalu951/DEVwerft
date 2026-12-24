@@ -79,6 +79,20 @@ Vor dem Fertigmelden öffnet DEVwerft dein Produkt unsichtbar in einem echten Br
 - **Noch einmal:** Mit „Noch einmal ausprobieren“ startest du den Durchgang selbst. Bei der täglichen Pflege läuft er mit.
 - **Grenze:** Manches lässt sich so nicht zeigen, zum Beispiel E-Mails, Downloads oder die Kamera. Das steht dann dabei.
 
+### Am Handy ansehen
+
+So hältst du dein Produkt gleich nach dem Bauen in der Hand, ohne es zu veröffentlichen.
+
+1. Klicke unter „Am Handy ansehen“ auf „Code fürs Handy zeigen“. DEVwerft baut den letzten fertigen Stand und prüft ihn auf Passwörter.
+2. Verbinde dein Handy mit demselben WLAN wie deinen Rechner.
+3. Richte die Kamera auf den Code und tippe auf den Link.
+
+- **Nur kurz und nur bei dir:** Dein Produkt ist 30 Minuten lang offen, nur in deinem Netz und nur mit dem Code. „Beenden“ schließt es sofort. Nutze es nur in Netzen, denen du vertraust, denn die Verbindung ist nicht verschlüsselt.
+- **Eingaben:** Was du am Handy einträgst, bleibt dort. Beim nächsten Code beginnt es wieder leer.
+- **Nach einer Änderung:** Beende die Freigabe und hole einen neuen Code, dann siehst du den neuen Stand.
+- **Es klappt nicht:** Meist ist das Handy im Mobilfunknetz oder im Gast-WLAN, oder eine Firewall blockiert DEVwerft. Unter „Es klappt nicht?“ steht, was hilft.
+- **Grenze:** Produkte mit eigener Datenbank oder Anmeldung lassen sich so noch nicht ansehen. Kamera und Standort gehen erst, wenn dein Produkt online ist.
+
 ### Für alle bedienbar
 
 Im selben Durchgang misst DEVwerft, ob auch Menschen mit schwachen Augen, ohne Maus, mit Vorleseprogramm oder auf dem Handy zurechtkommen.
@@ -111,6 +125,16 @@ Mit „Veröffentlichen“ bekommt dein Produkt eine Adresse im Internet, die du
 - **Frühere Fassung:** Unter „Frühere Fassungen und Einstellungen“ holst du sie mit „Wieder online stellen“ zurück. Dort nimmst du die Seite auch offline.
 - **Grenze:** Zu Netlify oder auf den Webspace geht nur, was vollständig im Browser läuft. Braucht dein Produkt einen eigenen Server, sagt DEVwerft dir das.
 - **Stückliste:** Unter „Stückliste“ speicherst du eine Datei mit allen fremden Bausteinen der veröffentlichten Fassung, zum Beispiel für einen Kunden. Online geht sie nicht mit.
+
+### Als App auf dem Startbildschirm
+
+Jede veröffentlichte Fassung bringt einen Namen und ein Symbol mit. Der Name kommt aus dem Titel deiner Seite, das Symbol zeigt den ersten Buchstaben in deiner Hauptfarbe. Hat dein Produkt schon ein eigenes Symbol als quadratisches PNG ab 180 Pixeln, gilt das.
+
+1. Klicke neben der Adresse auf „Aufs Handy holen“ und scanne den Code.
+2. **iPhone:** Tippe in Safari auf „Teilen“ und dann auf „Zum Home-Bildschirm“.
+3. **Android:** Öffne in Chrome das Menü und wähle „Zum Startbildschirm hinzufügen“.
+
+Das geht nur mit einer Adresse, die mit `https://` beginnt. Ohne Internet öffnet sich die App nicht.
 
 ### Produkte mit Anmeldung
 

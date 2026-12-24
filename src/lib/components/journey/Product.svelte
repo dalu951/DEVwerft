@@ -10,6 +10,7 @@
   import PictureCard from "#lib/components/journey/PictureCard.svelte";
   import TravelDialog from "#lib/components/journey/TravelDialog.svelte";
   import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
+  import PhoneCard from "#lib/components/publish/PhoneCard.svelte";
   import PublishCard from "#lib/components/publish/PublishCard.svelte";
   import { ago } from "#lib/ideas";
   import { said, t } from "#lib/i18n/index.svelte";
@@ -262,6 +263,7 @@
   {/if}
 
   {#if j.released || p.done > 0}
+    <PhoneCard {path} />
     <PublishCard {path} savepoints={j.savepoints} onWish={(text) => act(() => journeyApi.wish(path, text))} />
   {/if}
 

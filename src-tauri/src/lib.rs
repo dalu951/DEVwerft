@@ -11,8 +11,8 @@ use commands::{
     design, diagnostics, ecc, evals, files, flow, forge, git, git_sync, history, hunks, hunt,
     ideas, inbox, journey, learn, link, local_models, logins, mcp, models, packages, parallel,
     preview, project, projects, proof, publish, queue, research, resume, review, roadmap, sandbox,
-    security_watch, sessions, setup, skills, speech, talks, terminal, trust, updates, upgrade,
-    uptime,
+    security_watch, sessions, setup, share, skills, speech, talks, terminal, trust, updates,
+    upgrade, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -64,6 +64,7 @@ pub fn run() {
         .manage(ideas::Ideas::default())
         .manage(std::sync::Arc::new(inbox::Inbox::default()))
         .manage(publish::Publishing::default())
+        .manage(share::Shares::default())
         .manage(std::sync::Arc::new(journey::Journeys::default()))
         .manage(std::sync::Arc::new(preview::Previews::default()))
         .setup(|app| {
@@ -526,6 +527,10 @@ pub fn run() {
             publish::publish_forget,
             publish::publish_open,
             publish::publish_netlify_help,
+            publish::publish_qr,
+            share::share_get,
+            share::share_open,
+            share::share_close,
             uptime::uptime_get,
             uptime::uptime_check,
             uptime::uptime_save,

@@ -235,6 +235,27 @@ impl<'a> Browser<'a> {
         Ok(())
     }
 
+    /// Was laut Browser dagegen spricht, die Seite wie eine App abzulegen. Fragt
+    /// ohne eigenes Besucherprofil, darin wäre das nie möglich.
+    #[cfg(test)]
+    pub fn install_problems(&mut self, url: &str) -> Result<Vec<String>, Broken> {
+        self.close_page();
+        let page = self.call("Target.createTarget", json!({"url": url}))?;
+        let attached = self.call(
+            "Target.attachToTarget",
+            json!({"targetId": page["targetId"], "flatten": true}),
+        )?;
+        self.session = attached["sessionId"].as_str().map(str::to_string);
+        self.pause(Duration::from_millis(1500))?;
+        let found = self.call("Page.getInstallabilityErrors", json!({}))?;
+        Ok(found["installabilityErrors"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|e| e["errorId"].as_str().map(str::to_string))
+            .collect())
+    }
+
     fn close_page(&mut self) {
         self.session = None;
         if let Some(context) = self.context.take() {
