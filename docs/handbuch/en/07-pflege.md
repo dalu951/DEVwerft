@@ -8,8 +8,32 @@ Software ages even if nobody touches it. Under **Repo care** DEVwerft keeps your
 - **Dependencies:** Finds new versions of the building blocks. “Update safely” works on a separate branch. This works with Rust, JavaScript, Go, Python, PHP and Ruby.
 - **Security:** Compares the building blocks with known vulnerabilities and looks for passwords in the code.
 - **Issues & PRs:** Suggests labels and finds what has been sitting for a long time.
-- **Reviews:** An agent reviews incoming pull requests. You decide what gets sent as a comment. Hidden text does not go to the agent but is shown to you. DEVwerft never approves such a pull request on its own.
+- **Reviews:** An agent reviews incoming pull requests. You decide what gets sent as a comment. Hidden text does not go to the agent but is shown to you. DEVwerft never approves such a pull request on its own. The agent reviews large pull requests in parts, see below.
 - **Releases:** Prepares a new version including the list of changes. “Publish” sends it to your Git service.
+
+## Large pull requests
+
+If a pull request does not fit into one pass, your agent reviews it in parts and combines the results. Before that, DEVwerft shows how many runs it will take at most and roughly what they cost. Nothing begins until you choose “Start review”, and “Stop” ends it at any time.
+
+- **What was reviewed:** The result lists all reviewed files, and the ones left out with the reason. If something important is missing, DEVwerft does not approve the pull request.
+- **Second opinion:** Choose a second agent under “Reviews”. Both review independently, then each says once what it thinks of the other's findings. Where they disagree, you see both sides and decide. This costs at least twice as much.
+- **Automatic review:** Without you, DEVwerft only reviews part of a very large pull request and says what is missing. “Review again” covers more.
+
+There is an upper limit by hand too, about one million characters. Anything beyond it is listed as left out.
+
+## Comments in pull requests
+
+If others have commented on your pull request, expand “Comments” below it in the “Reviews” tab. This works with every Git service you connect under **Services**.
+
+1. Tick what the agent should take care of and start it with the button below. It makes changes in a separate copy and drafts a reply to each comment.
+2. Once it says “Waiting for your approval”, use “Show changes” to read what changed in the code. Adjust the replies as you like.
+3. With “Approve and send” DEVwerft pushes the changes and posts the replies. Nothing is sent before that. “Discard” deletes both.
+
+- **Reply yourself:** “Reply” and “Mark as resolved” also work without an agent.
+- **Checks:** DEVwerft runs your tests afterwards. If it says “did not run”, something is usually missing in the copy, such as installed packages. Then look at the changes more closely.
+- **Credentials:** If the changes contain any, DEVwerft does not send.
+- **Copies by others:** If a pull request comes from a fork, you can only reply yourself.
+- **Older Gitea versions** don't know “resolved”. Replies appear there as a general comment with a quote.
 
 ## New packages
 
@@ -71,6 +95,8 @@ Whatever can't be checked is listed under “Not checked” with the reason, for
 ## When CI turns red
 
 CI is the name for the automatic checks on your Git service. If they fail, DEVwerft shows the log, and an agent can find and fix the cause. With “Repair red CI automatically” this happens by itself: as another commit on feature branches, as a pull request on the main branch. After two unsuccessful attempts DEVwerft stops and tells you. DEVwerft also removes hidden text from logs before an agent reads them.
+
+If it was only a glitch, “Restart failed runs” helps. This does not work with Bitbucket Data Center, because the CI runs outside of it.
 
 ## Backup
 

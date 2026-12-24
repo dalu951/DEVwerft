@@ -85,6 +85,10 @@ fn sentence(reason: Reason) -> (&'static str, &'static str) {
             "Ein Pull Request ist geprüft. Das Ergebnis wartet auf dich.",
             "A pull request has been reviewed. The result is waiting for you.",
         ),
+        Reason::RepliesReady => (
+            "Die Kommentare zu einem Pull Request sind abgearbeitet. Gib die Antworten frei.",
+            "The comments on a pull request have been worked through. Approve the replies.",
+        ),
         Reason::Finished => (
             "Der Agent ist fertig. Du kannst es dir ansehen.",
             "The agent is done. You can take a look.",

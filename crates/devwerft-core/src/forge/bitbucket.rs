@@ -27,7 +27,7 @@ pub(crate) const API_BASE: &str = "https://api.bitbucket.org/2.0";
 const PAGE_SIZE: usize = 50;
 
 pub(crate) struct Bitbucket<'a, H: HttpClient> {
-    rest: Rest<'a, H>,
+    pub(super) rest: Rest<'a, H>,
 }
 
 impl<'a, H: HttpClient> Bitbucket<'a, H> {
@@ -345,9 +345,9 @@ impl<'a> BranchRef<'a> {
 }
 
 #[derive(Deserialize)]
-struct Page<T> {
+pub(super) struct Page<T> {
     #[serde(default = "Vec::new")]
-    values: Vec<T>,
+    pub(super) values: Vec<T>,
 }
 
 #[derive(Deserialize)]

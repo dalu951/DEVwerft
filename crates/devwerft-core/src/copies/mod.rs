@@ -191,13 +191,19 @@ impl Copies {
 
     /// Eine Arbeitskopie ohne mitgenommene Dateien, für Arbeit, bei der fremde
     /// Texte im Spiel sind. Die Einrichtung gilt als noch offen.
-    pub fn create_bare(&self, repo: &Repo, task: &str, agent: &str) -> Result<Copy, CopyError> {
+    pub fn create_bare(
+        &self,
+        repo: &Repo,
+        task: &str,
+        agent: &str,
+        from: Option<&str>,
+    ) -> Result<Copy, CopyError> {
         let root = repo.main_root()?;
         let settings = CopySettings {
             carry: Vec::new(),
             ..self.store.settings(&root).unwrap_or_default()
         };
-        let created = self.create_with(repo, &root, &settings, task, agent, None)?;
+        let created = self.create_with(repo, &root, &settings, task, agent, from)?;
         Ok(created.copy)
     }
 
