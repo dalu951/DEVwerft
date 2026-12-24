@@ -318,6 +318,20 @@ impl Copies {
         Ok(outcome)
     }
 
+    /// Sichert offene Änderungen der Arbeitskopie in ihrem Branch, ohne
+    /// Geheimdateien und ohne `aside`. `None`, wenn es nichts zu sichern gab.
+    pub fn commit(
+        &self,
+        repo: &Repo,
+        name: &str,
+        message: &str,
+        aside: &[String],
+    ) -> Result<Option<String>, CopyError> {
+        let worktree = repo.worktree(name)?;
+        let withheld = self.withheld(repo, &worktree)?.and(aside);
+        Ok(repo.commit_worktree_without(name, message, &withheld)?)
+    }
+
     /// Nimmt Geheimdateien aus den Commits der Arbeitskopie.
     pub fn purge(&self, repo: &Repo, name: &str, message: &str) -> Result<(), CopyError> {
         let worktree = repo.worktree(name)?;

@@ -97,6 +97,8 @@ pub enum Place {
     Budget,
     Models,
     Automation,
+    /// Versionssprung in der Repo-Pflege (ADR-0091).
+    Upgrade,
     /// Der Wächter in „Mein Produkt“.
     Live,
 }
