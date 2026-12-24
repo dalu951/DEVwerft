@@ -299,7 +299,7 @@ impl Sandbox {
         {
             let mut command;
             if level == Level::Full {
-                command = Command::new("bwrap");
+                command = crate::process::command("bwrap");
                 if let Some(filter) = filter {
                     let link = net::namespace::Link::new()?;
                     command.args(link.arguments());
@@ -314,7 +314,7 @@ impl Sandbox {
                     .arg(&program);
                 own_session(&mut command);
             } else {
-                command = Command::new(&program);
+                command = crate::process::command(&program);
                 own_session(&mut command);
                 super::landlock::confine(&mut command, &policy)?;
             }

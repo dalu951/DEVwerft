@@ -68,7 +68,7 @@ fn probe_nested() -> bool {
 
 #[cfg(target_os = "linux")]
 fn bwrap_runs(program: &[&str]) -> bool {
-    std::process::Command::new("bwrap")
+    crate::process::command("bwrap")
         .args(["--unshare-pid", "--ro-bind", "/", "/", "--proc", "/proc"])
         .args(["--dev", "/dev", "--tmpfs", "/tmp", "--"])
         .args(program)
@@ -94,7 +94,7 @@ fn probe() -> Level {
 pub(super) fn separates_net() -> bool {
     static SEPARATES: OnceLock<bool> = OnceLock::new();
     *SEPARATES.get_or_init(|| {
-        std::process::Command::new("bwrap")
+        crate::process::command("bwrap")
             .args(["--unshare-pid", "--unshare-net", "--ro-bind", "/", "/"])
             .args(["--proc", "/proc", "--dev", "/dev", "--", "true"])
             .stdin(std::process::Stdio::null())
