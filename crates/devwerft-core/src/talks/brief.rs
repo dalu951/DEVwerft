@@ -9,13 +9,59 @@ use crate::forge::Talk;
 
 /// So lang darf ein Kommentar im Auftrag höchstens werden.
 const BODY: usize = 4000;
-/// Alle zusammen, damit lange Gespräche den Auftrag nicht sprengen.
-const BODIES: usize = 60_000;
+/// Alle zusammen. Manche Agenten bekommen den Auftrag als Argument, und Windows
+/// nimmt mit allem Drumherum höchstens 32.767 Zeichen an.
+const BODIES: usize = 18_000;
+
+/// Platz für Kommentare. Passen nicht alle ganz hinein, bekommt jeder seinen
+/// Anteil, und was kurze übrig lassen, kommt den folgenden zugute.
+struct Room {
+    left: usize,
+    comments: usize,
+    tight: bool,
+}
+
+impl Room {
+    fn new(round: &Round) -> Self {
+        let sizes: Vec<usize> = round
+            .drafts
+            .iter()
+            .flat_map(|d| &d.talk.comments)
+            .map(|c| c.body.encode_utf16().count().min(BODY))
+            .collect();
+        Self {
+            left: BODIES,
+            comments: sizes.len(),
+            tight: sizes.iter().sum::<usize>() > BODIES,
+        }
+    }
+
+    /// Kürzt den nächsten Kommentar, wenn er nicht passt.
+    fn fit(&mut self, body: &str) -> String {
+        let share = self.left / self.comments.max(1);
+        let max = if self.tight { share.min(BODY) } else { BODY };
+        let mut used = 0;
+        // Gezählt wie unter Windows: Ein Emoji braucht zwei Stellen.
+        let mut short: String = body
+            .chars()
+            .take_while(|c| {
+                used += c.len_utf16();
+                used <= max
+            })
+            .collect();
+        self.left = self.left.saturating_sub(used.min(max));
+        self.comments = self.comments.saturating_sub(1);
+        if short.len() < body.len() {
+            short.push_str("\n… [shortened]");
+        }
+        short
+    }
+}
 
 /// Der Auftrag und was dafür aus den Kommentaren entfernt wurde.
 pub fn brief(round: &Round) -> (String, Vec<Hidden>) {
     let mut hidden = Vec::new();
-    let mut room = BODIES;
+    let mut room = Room::new(round);
     let title = clean_line(Source::PullRequest, &round.title).collect(&mut hidden);
     let mut talks = String::new();
     for (at, draft) in round.drafts.iter().enumerate() {
@@ -58,7 +104,7 @@ pub fn brief(round: &Round) -> (String, Vec<Hidden>) {
     (prompt, hidden)
 }
 
-fn describe(talk: &Talk, room: &mut usize, hidden: &mut Vec<Hidden>) -> String {
+fn describe(talk: &Talk, room: &mut Room, hidden: &mut Vec<Hidden>) -> String {
     let source = Source::Comment;
     let mut text = match &talk.spot {
         Some(spot) => {
@@ -81,12 +127,7 @@ fn describe(talk: &Talk, room: &mut usize, hidden: &mut Vec<Hidden>) -> String {
         let author = clean_line(source, &comment.author).collect(hidden);
         let who = if comment.mine { " (the user)" } else { "" };
         let body = clean(source, &comment.body).collect(hidden);
-        let max = BODY.min(*room);
-        let mut short: String = body.trim().chars().take(max).collect();
-        *room -= short.chars().count();
-        if body.trim().chars().count() > max {
-            short.push_str("\n… [shortened]");
-        }
+        let short = room.fit(body.trim());
         text.push_str(&format!("\n{author}{who}:\n{short}\n"));
     }
     text
@@ -147,6 +188,51 @@ fn object(text: &str) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn round(bodies: &[String]) -> Round {
+        let drafts: Vec<serde_json::Value> = bodies
+            .iter()
+            .map(|body| {
+                serde_json::json!({
+                    "talk": {
+                        "id": "1", "spot": { "path": "src/lib/components/care/Suche.svelte", "line": 7, "old": false },
+                        "resolved": false, "can_resolve": true, "outdated": true, "url": null,
+                        "comments": [{ "id": "1", "author": "kim", "mine": false, "body": body, "created_at": "" }],
+                    },
+                    "reply": "", "done": false, "sent": false,
+                })
+            })
+            .collect();
+        serde_json::from_value(serde_json::json!({
+            "number": 3, "title": "Suche", "branch": "suche", "harness": "claude",
+            "stage": "working", "at": 1, "summary": "", "drafts": drafts,
+            "worktree": null, "start": null, "commit": null, "pushed": false,
+            "files": [], "checks": [], "hidden": [],
+        }))
+        .unwrap()
+    }
+
+    /// Windows nimmt Aufträge als Argument nur bis 32.767 Zeichen an.
+    #[test]
+    fn viele_lange_kommentare_sprengen_den_auftrag_nicht() {
+        let mut bodies: Vec<String> = (10..39)
+            .map(|n| format!("Nr{n} {}", "ä🙂 ".repeat(1500)))
+            .collect();
+        bodies.push("Nr39 kurz und ganz".into());
+        let (prompt, _) = brief(&round(&bodies));
+        assert!(prompt.encode_utf16().count() < 32_000);
+        for n in 10..39 {
+            assert!(prompt.contains(&format!("Nr{n} ä")), "{n} fehlt");
+        }
+        assert!(prompt.contains("Nr39 kurz und ganz"));
+        assert_eq!(prompt.matches("[shortened]").count(), 29);
+
+        // Passt alles, wird nichts gekürzt.
+        let (prompt, _) = brief(&round(&bodies[25..]));
+        assert_eq!(prompt.matches("[shortened]").count(), 4);
+        let fits: Vec<String> = (0..4).map(|_| "x".repeat(3900)).collect();
+        assert!(!brief(&round(&fits)).0.contains("[shortened]"));
+    }
 
     #[test]
     fn liest_antworten_auch_aus_text() {
