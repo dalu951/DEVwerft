@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
+## [0.1.4] – in Vorbereitung
+
+### Neue Funktionen
+
+- **Produkte gemeinsam benutzen:** Eine Einkaufsliste für die Familie, die alle sehen und sonst niemand: Neue Produkte mit Anmeldung haben jetzt Gruppen. Du lädst andere mit einem Link ein, Privates bleibt daneben privat. Neue Konten gibt es nur mit Einladung. Hat jemand sein Passwort vergessen, gibst du einen Link für ein neues weiter, ganz ohne E-Mail. Vor dem Veröffentlichen probiert DEVwerft mit drei Testkonten aus, dass nur die Gruppe ihre Einträge sieht.
+
 ## [0.1.3] – in Vorbereitung
 
 ### Neue Funktionen

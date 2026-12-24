@@ -6,9 +6,11 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { readConfig } from "../server/config.js";
-import { visitor, withApp, withHost } from "./help.js";
+import { visitor, withApp as start, withHost } from "./help.js";
 
 const PASSWORD = "drei blaue Fahrräder";
+// Hier geht es um Konten. Einladungen prüft groups.test.js.
+const withApp = (work, config) => start(work, { openSignUp: true, ...config });
 
 async function member(app, name) {
   const ask = visitor(app);
@@ -29,6 +31,8 @@ test("zwei Nutzer sehen und ändern nur ihre eigenen Einträge", () =>
     assert.equal((await bert("PUT", place, { title: "gekapert" })).status, 404);
     assert.equal((await bert("DELETE", place)).status, 404);
     // Auch wer einen Besitzer mitschickt, bekommt nur eigene Einträge.
+    const { group } = secret;
+    assert.equal((await bert("POST", "/api/entries", { title: "Berts", group })).status, 404);
     await bert("POST", "/api/entries", { title: "Berts", user_id: "anna" });
     assert.deepEqual((await anna("GET", "/api/entries")).body, [secret]);
   }));
@@ -44,10 +48,18 @@ test("ohne Anmeldung ist alles zu, was nicht ausdrücklich offen ist", () =>
       ["DELETE", "/api/entries/x"],
       ["POST", "/api/password"],
       ["DELETE", "/api/me"],
+      ["GET", "/api/accounts"],
+      ["POST", "/api/accounts/x/reset"],
+      ["GET", "/api/groups"],
+      ["POST", "/api/groups"],
+      ["POST", "/api/groups/x/invitation"],
+      ["DELETE", "/api/groups/x/invitation"],
+      ["DELETE", "/api/groups/x/members/x"],
+      ["POST", "/api/join"],
     ]) {
       assert.equal((await stranger(method, address)).status, 401, `${method} ${address}`);
     }
-    assert.deepEqual((await stranger("GET", "/api/me")).body, { user: null });
+    assert.deepEqual((await stranger("GET", "/api/me")).body, { user: null, open: true });
   }));
 
 test("anmelden, abmelden und falsche Angaben", () =>
@@ -106,7 +118,7 @@ test("neues Passwort meldet andere Geräte ab, gelöschte Konten nehmen alles mi
 
     assert.equal((await laptop("DELETE", "/api/me", { password: newPassword })).status, 200);
     const db = new DatabaseSync(path.join(app.dataDir, "app.sqlite"));
-    for (const table of ["users", "sessions", "entries"]) {
+    for (const table of ["users", "sessions", "groups", "members", "entries"]) {
       assert.equal(db.prepare(`SELECT count(*) AS n FROM ${table}`).get().n, 0, table);
     }
     db.close();

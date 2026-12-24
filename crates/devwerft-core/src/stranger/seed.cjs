@@ -1,11 +1,13 @@
 // Legt in jeder Tabelle einer Wegwerf-Datenbank einen Eintrag an, der dem Testkonto gehört und
-// an seiner Markierung wiederzuerkennen ist. Gibt den Stand aller Tabellen aus.
-// Aufruf: node -e <dies> <ordner> <markierung> <mail des testkontos>
+// an seiner Markierung wiederzuerkennen ist. Teilen sich Konten etwas über eine Gruppe, gehört
+// der Eintrag einer Gruppe mit dem zweiten Testkonto. Gibt den Stand aller Tabellen aus.
+// Aufruf: node -e <dies> <ordner> <markierung> <mail des testkontos> <mail des mitglieds>
 const { DatabaseSync } = require("node:sqlite");
+const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const [folder, mark, email] = process.argv.slice(1);
+const [folder, mark, email, mateEmail] = process.argv.slice(1);
 const quote = (name) => `"${name.replaceAll('"', '""')}"`;
 
 function isDatabase(file) {
@@ -31,6 +33,11 @@ for (const { name, type } of db.prepare("PRAGMA main.table_list").all()) {
   tables.set(name, {
     columns: db.prepare(`PRAGMA table_xinfo(${quote(name)})`).all().filter((c) => c.hidden === 0),
     links: db.prepare(`PRAGMA foreign_key_list(${quote(name)})`).all(),
+    unique: db
+      .prepare(`PRAGMA index_list(${quote(name)})`)
+      .all()
+      .filter((index) => index.unique && !index.partial)
+      .map((index) => db.prepare(`PRAGMA index_info(${quote(index.name)})`).all().map((c) => c.name)),
     sql: db.prepare("SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = ?").get(name).sql,
   });
 }
@@ -48,14 +55,50 @@ for (const table of tables.keys()) {
 }
 
 const marked = (row) => Object.values(row).some((v) => typeof v === "string" && v.includes(mark));
+/** Codes gibt kein Produkt aus. Mit der Markierung sähe es aus, als fehlte der Zugang dazu. */
+const secretOf = (table) => createHash("sha256").update(`${mark} ${table}`).digest("hex");
+
+/**
+ * Wer gehört wozu: Tabellen, in denen jedes Paar aus Konto und etwas Drittem nur einmal steht.
+ * Je Tabelle der Gruppen die Mitglieder: `{ table, user, group, key }`.
+ */
+const circles = new Map();
+for (const [table, { links, unique }] of account ? tables : []) {
+  const user = links.find((l) => l.table === account.table);
+  const group = links.find((l) => l !== user && ![account.table, table].includes(l.table) && tables.has(l.table));
+  const pair = (columns) => columns.length === 2 && columns.includes(user.from) && columns.includes(group.from);
+  if (user && group && unique.some(pair) && !circles.has(group.table)) {
+    circles.set(group.table, { table, user: user.from, group: group.from, key: group.to ?? keyOf(group.table) });
+  }
+}
+const circleOf = (members) => [...circles].find(([, c]) => c.table === members);
 
 /** Gehört die Zeile schon dem Testkonto? */
 function mine(table, row) {
+  if (Object.values(row).includes(secretOf(table))) return true;
+  const own = circleOf(table);
+  // Die Mitgliedschaft in der Gruppe, um die es geht. Andere legt das Produkt selbst an.
+  if (own) {
+    const group = known(own[0]);
+    return Boolean(group) && row[own[1].user] === account.id && row[own[1].group] === group[own[1].key];
+  }
   if (marked(row)) return true;
+  // Zu eigenen Gruppen des Produkts gibt es vielleicht keinen Weg, deshalb zählt nur die markierte.
+  if (circles.has(table)) return false;
+  if (tables.get(table).links.some((l) => circles.has(l.table) && row[l.from] === known(l.table)?.[l.to ?? keyOf(l.table)])) return true;
   if (!account) return false;
   const links = tables.get(table).links.filter((l) => l.table === account.table).map((l) => l.from);
   return Object.entries(row).some(([k, v]) => v === account.id && (typeof v === "string" || links.includes(k)));
 }
+
+/** Verriete eine Antwort diesen Eintrag? Eine Zeile mit einem Code zählt nur, wenn sonst etwas darin steht. */
+function tells(table, row) {
+  if (!Object.values(row).includes(secretOf(table))) return marked(row);
+  const links = tables.get(table).links.map((l) => l.from);
+  return marked(Object.fromEntries(Object.entries(row).filter(([column]) => !links.includes(column))));
+}
+
+const known = (table) => rows(table).find((row) => mine(table, row));
 
 /** Der erste erlaubte Wert aus `CHECK (spalte IN (…))`. */
 function allowed(table, column) {
@@ -73,6 +116,7 @@ function value(name, table, column, stack) {
   }
   const fixed = allowed(table, column.name);
   if (fixed !== undefined) return fixed;
+  if (/(^|_)(hash|token|secret)(_|$)/i.test(column.name) && /TEXT|CHAR|^$/i.test(column.type)) return secretOf(name);
   if (account && /user|owner|author|account|konto|besitzer|nutzer/i.test(column.name)) return account.id;
   const time = /(_at|_on|date|datum|time|zeit)$/i.test(column.name);
   if (/INT|REAL|NUM|FLOA|DOUB|DEC|BOOL/i.test(column.type)) return time ? Date.now() : 1;
@@ -84,8 +128,8 @@ function value(name, table, column, stack) {
 
 /** Sorgt für einen eigenen Eintrag und gibt ihn zurück. */
 function ensure(name, stack = []) {
-  const known = rows(name).find((r) => mine(name, r));
-  if (known) return known;
+  const there = known(name);
+  if (there) return there;
   const table = tables.get(name);
   const automatic = (c) => c.pk && /^INTEGER$/i.test(c.type);
   const all = table.columns.filter((c) => !automatic(c));
@@ -105,17 +149,38 @@ function ensure(name, stack = []) {
   return null;
 }
 
+/** Nimmt das zweite Testkonto in die Gruppe auf. */
+function admit({ table, user, group }) {
+  const mate = rows(account.table).find((r) => Object.values(r).includes(mateEmail));
+  const own = ensure(table);
+  if (!mate || !own) return false;
+  const row = { ...own, [user]: mate[keyOf(account.table)] };
+  for (const c of tables.get(table).columns) {
+    if (!c.pk || [user, group].includes(c.name)) continue;
+    if (/INT/i.test(c.type)) delete row[c.name];
+    else row[c.name] = `${mark}-mitglied`;
+  }
+  const names = Object.keys(row);
+  try {
+    db.prepare(`INSERT OR IGNORE INTO ${quote(table)} (${names.map(quote).join(", ")}) VALUES (${names.map(() => "?").join(", ")})`).run(...Object.values(row));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const state = {};
 for (const name of tables.keys()) {
-  const fresh = !rows(name).some((r) => mine(name, r));
+  const fresh = !known(name);
   const row = ensure(name);
   state[name] = row && {
     row,
     id: row[keyOf(name)] ?? null,
     fresh,
     // Ohne Markierung oder beim Konto selbst sagt eine Antwort nichts über die Tabelle.
-    telling: marked(row) && name !== account?.table,
+    telling: tells(name, row) && name !== account?.table,
   };
 }
+const joined = mateEmail ? [...circles].filter(([, circle]) => admit(circle)).map(([group]) => group) : [];
 db.close();
-console.log(JSON.stringify({ account: account !== null, tables: state }, (_, v) => (typeof v === "bigint" ? String(v) : v)));
+console.log(JSON.stringify({ account: account !== null, tables: state, joined }, (_, v) => (typeof v === "bigint" ? String(v) : v)));

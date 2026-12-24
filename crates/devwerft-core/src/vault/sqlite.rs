@@ -15,6 +15,10 @@ use super::{Migrations, VaultError};
 const PATIENCE: Duration = Duration::from_secs(15);
 /// Tabellen, die nichts enthalten, was jemand eingetragen hat.
 const NOT_ENTRIES: [&str; 4] = ["users", "accounts", "sessions", "logins"];
+/// Dasselbe für die Gruppen aus dem Baustein „Anmeldung“ (ADR-0108). In anderen
+/// Produkten kann hinter diesen Namen ein echter Eintrag stehen, etwa im Verein.
+const GROUP_TABLES: [&str; 4] = ["groups", "members", "invitations", "password_resets"];
+const GROUP_MIGRATION: &str = "0002_groups.sql";
 
 /// Was in einer Datenbank steht.
 pub(super) struct Found {
@@ -105,13 +109,22 @@ pub(super) fn look(file: &Path) -> Option<Found> {
         rows.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect::<rusqlite::Result<Migrations>>()
     });
+    let migrations: Option<Migrations> = migrations.and_then(Result::ok);
+    let grouped = migrations
+        .as_ref()
+        .is_some_and(|m| m.contains_key(GROUP_MIGRATION));
+    let technical = |name: &str| {
+        name.starts_with('_')
+            || NOT_ENTRIES.contains(&name)
+            || (grouped && GROUP_TABLES.contains(&name))
+    };
     Some(Found {
         entries: tables
             .iter()
-            .filter(|(name, _)| !name.starts_with('_') && !NOT_ENTRIES.contains(&name.as_str()))
+            .filter(|(name, _)| !technical(name))
             .map(|(_, count)| count)
             .sum(),
-        migrations: migrations.and_then(Result::ok),
+        migrations,
     })
 }
 

@@ -121,3 +121,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0103 | [Pausen und wartende Produkte stehen sofort am Handy](0103-pausen-und-wartendes-sofort-am-handy.md) |
 | 0105 | [Alte Daten überstehen jedes Update, beschädigte Dateien sperren nichts](0105-alte-daten-und-beschaedigte-dateien.md) |
 | 0106 | [Kernwege und fertige Pakete unter Windows und macOS prüfen](0106-kernwege-und-pakete-unter-windows.md) |
+| 0108 | [Produkte gemeinsam benutzen, neue Konten nur mit Einladung](0108-gemeinsam-benutzen.md) |

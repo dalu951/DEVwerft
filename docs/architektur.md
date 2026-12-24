@@ -135,7 +135,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `models` | Eigene Modell-Backends (OpenAI- oder Anthropic-kompatibel); `check` prüft Kontext, Streaming, Werkzeuge, Tempo und ob das Modell Bilder versteht, und liefert die Werte für jeden Agenten (ADR-0057); `local` richtet ein Modell auf diesem Rechner ein und betreibt dafür ein eigenes Ollama (ADR-0068) |
 | `preview` | Ändern per Klick (ADR-0071): Vorschau als Bild mit wählbaren Elementen, Fundstelle im Quelltext, Texte direkt tauschen, angeheftete Wünsche als Auftrag; `preview::split` trennt Wunsch und Angaben für den Agenten |
 | `process` | Der eine Weg, Programme zu starten, unter Windows ohne Konsolenfenster (ADR-0061), aus dem AppImage mit der Umgebung des Nutzers (ADR-0105) |
-| `project` | Projekte anlegen, Startvorlagen, Projektliste, Startseite; `blocks` = Web-Apps mit Datenbank und Anmeldung (ADR-0064), `occupancy` = wer sich den Projektordner teilen darf (ADR-0098) |
+| `project` | Projekte anlegen, Startvorlagen, Projektliste, Startseite; `blocks` = Web-Apps mit Datenbank, Anmeldung und Gruppen (ADR-0064, ADR-0108), `occupancy` = wer sich den Projektordner teilen darf (ADR-0098) |
 | `proof` | Testen die Tests etwas (ADR-0083): `watch` meldet entfernte, übersprungene und nie gelaufene Tests, `prove` baut kleine Fehler in eine Kopie ein und misst die Abdeckung geänderter Zeilen, `brief` macht daraus Aufträge |
 | `publish` | Fertige Produkte online stellen: sauber bauen, prüfen, Netlify, eigener Webspace oder Paket für den eigenen Server (ADR-0044, ADR-0064) |
 | `research` | Forschung vor dem Feature-Ablauf, Ludmanager-Wissen |
@@ -143,7 +143,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `roadmap` | Roadmap planen, ändern, terminieren, exportieren |
 | `sandbox` | Agenten und ihre Tests abgeschottet starten: Regeln, bubblewrap, Landlock, Seatbelt (ADR-0043), eigene Konten unter Windows (`windows/`, dazu `crates` für Rust-Pakete) und der Filter für erlaubte Ziele im Netz (`net/`, ADR-0090). Beendet Läufe samt Kindprozessen (ADR-0050) |
 | `storage` | Atomar schreiben, Dateien sperren, Ausgaben begrenzen |
-| `stranger` | Fremdenblick vor dem Veröffentlichen: Zeilenrechte lesen, als Fremder und zweiter Nutzer nachsehen (ADR-0053); `trial` startet Bausteine selbst und probiert sie mit zwei Testkonten aus (ADR-0064) |
+| `stranger` | Fremdenblick vor dem Veröffentlichen: Zeilenrechte lesen, als Fremder und zweiter Nutzer nachsehen (ADR-0053); `trial` startet Bausteine selbst und probiert sie mit Testkonten aus, auch über Gruppen hinweg (ADR-0064, ADR-0108) |
 | `talks` | Gespräche in Pull Requests (ADR-0088): Zeilen einordnen, Kommentare vom Agenten abarbeiten lassen, nach der Freigabe übertragen und antworten; die Dienste dazu liegen in `forge::talks` |
 | `terminal` | Pseudo-Terminal, erkannte Projektaufgaben, Dev-Server-Adresse |
 | `trial` | Probelauf im echten Browser: Browser finden oder laden, Produkt bereitstellen, Klickwege gehen, Bilder festhalten (ADR-0063); `usable` misst die Bedienbarkeit mit axe-core und der Tabulatortaste (ADR-0072) |

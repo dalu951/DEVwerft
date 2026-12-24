@@ -1,19 +1,20 @@
 // Konten und Anmeldung. Die Anmeldung steckt in einem Cookie, das Skripte nicht lesen können;
 // in der Datenbank steht davon nur ein Fingerabdruck.
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { text } from "./check.js";
+import { inTransaction } from "./db.js";
 import { Problem } from "./http.js";
+import { HOUR, fingerprint, newCode } from "./links.js";
 import { checkPassword, hashPassword } from "./passwords.js";
 
 const DAYS = 30;
-const SPAN = DAYS * 24 * 60 * 60 * 1000;
+const SPAN = DAYS * 24 * HOUR;
+const RESET_SPAN = 24 * HOUR;
 const WINDOW = 15 * 60 * 1000;
 const MAX_TRIES = 10;
 // Je Konto großzügiger, sonst könnten Fremde jemanden mit Absicht aussperren.
 const MAX_TRIES_ACCOUNT = 50;
 const MAX_ACCOUNTS = 20;
-
-const fingerprint = (token) => createHash("sha256").update(token).digest("hex");
 
 /**
  * Zählt Versuche je Schlüssel und bremst, wer zu viele macht. Gezählt wird vor der langsamen
@@ -53,14 +54,21 @@ function readPassword(value) {
   return value;
 }
 
-export function createAccounts(db, { publicUrl }) {
-  const byEmail = db.prepare("SELECT id, email, password_hash FROM users WHERE email = ?");
-  const byId = db.prepare("SELECT id, email, password_hash FROM users WHERE id = ?");
+const shape = ({ id, email, admin }) => ({ id, email, admin: admin === 1 });
+
+export function createAccounts(db, groups, { publicUrl, openSignUp }) {
+  const byEmail = db.prepare("SELECT id, email, password_hash, admin FROM users WHERE email = ?");
+  const byId = db.prepare("SELECT id, email, password_hash, admin FROM users WHERE id = ?");
   const bySession = db.prepare(
-    "SELECT users.id, users.email FROM sessions JOIN users ON users.id = sessions.user_id WHERE token_hash = ? AND expires_at > ?",
+    "SELECT users.id, users.email, users.admin FROM sessions JOIN users ON users.id = sessions.user_id WHERE token_hash = ? AND expires_at > ?",
   );
-  const insertUser = db.prepare("INSERT INTO users (id, email, password_hash, created_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING");
+  const insertUser = db.prepare("INSERT INTO users (id, email, password_hash, admin, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING");
   const insertSession = db.prepare("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)");
+  const setPassword = db.prepare("UPDATE users SET password_hash = ? WHERE id = ?");
+  const signOutAll = db.prepare("DELETE FROM sessions WHERE user_id = ?");
+  const resetFor = db.prepare(`SELECT users.id, users.email, users.admin FROM password_resets
+    JOIN users ON users.id = password_resets.user_id WHERE token_hash = ? AND expires_at > ?`);
+  const forgetReset = db.prepare("DELETE FROM password_resets WHERE user_id = ?");
   const cookieName = publicUrl ? "__Host-session" : "session";
   const flags = `Path=/; HttpOnly; SameSite=Lax${publicUrl ? "; Secure" : ""}`;
   const logins = brake(MAX_TRIES);
@@ -83,10 +91,34 @@ export function createAccounts(db, { publicUrl }) {
 
   function signIn(context, user) {
     db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(Date.now());
-    const secret = randomBytes(32).toString("base64url");
+    const secret = newCode();
     insertSession.run(fingerprint(secret), user.id, Date.now() + SPAN);
     context.headers["set-cookie"] = `${cookieName}=${secret}; Max-Age=${SPAN / 1000}; ${flags}`;
-    return { user: { id: user.id, email: user.email } };
+    return { user: shape(user) };
+  }
+
+  /** Das erste Konto auf dem eigenen Rechner braucht keine Einladung. Im Netz wäre es sonst ein Wettlauf. */
+  const isFirst = () => !publicUrl && !db.prepare("SELECT 1 FROM users LIMIT 1").get();
+
+  function needsInvitation() {
+    if (!openSignUp && !isFirst()) throw new Problem(403, "Neue Konten gibt es hier nur mit einem Einladungslink.");
+  }
+
+  function resetTarget(code) {
+    const user = typeof code === "string" ? resetFor.get(fingerprint(code), Date.now()) : undefined;
+    if (!user) throw new Problem(410, "Dieser Link gilt nicht mehr. Lass dir einen neuen geben.");
+    return user;
+  }
+
+  /** Gilt ab sofort überall: Alle Geräte sind abgemeldet, offene Links verfallen. */
+  function replacePassword(user, hash) {
+    setPassword.run(hash, user.id);
+    signOutAll.run(user.id);
+    forgetReset.run(user.id);
+  }
+
+  function onlyAdmin(user) {
+    if (!user.admin) throw new Problem(403, "Das darf nur, wer die App betreibt.");
   }
 
   async function confirm(user, password) {
@@ -105,17 +137,32 @@ export function createAccounts(db, { publicUrl }) {
       return (secret && bySession.get(fingerprint(secret), Date.now())) || null;
     },
 
+    /** Wer da ist und ob man sich hier ohne Einladung ein Konto anlegen kann. */
+    me: ({ user }) => ({ user: user && shape(user), open: openSignUp || isFirst() }),
+
     async register(context) {
       const from = sender(context.request);
       signUps.check(from);
+      const { invitation } = context.body;
+      // Zuerst, damit Fremde nicht erfahren, wer schon ein Konto hat.
+      if (invitation === undefined) needsInvitation();
+      else groups.look(invitation);
       const email = readEmail(context.body.email);
       const password = readPassword(context.body.password);
       signUps.count(from);
-      const user = { id: randomUUID(), email };
       const hash = await hashPassword(password);
-      if (!insertUser.run(user.id, email, hash, new Date().toISOString()).changes) {
-        throw new Problem(409, "Mit dieser E-Mail-Adresse gibt es schon ein Konto.");
-      }
+      const user = inTransaction(db, () => {
+        // Inzwischen kann jemand schneller gewesen sein.
+        if (invitation === undefined) needsInvitation();
+        const operator = invitation === undefined ? isFirst() : !groups.look(invitation).group_id;
+        const made = { id: randomUUID(), email, admin: Number(operator) };
+        if (!insertUser.run(made.id, email, hash, made.admin, new Date().toISOString()).changes) {
+          throw new Problem(409, "Mit dieser E-Mail-Adresse gibt es schon ein Konto.");
+        }
+        groups.welcome(made);
+        if (invitation !== undefined) groups.accept(made, invitation);
+        return made;
+      });
       context.status = 201;
       return signIn(context, user);
     },
@@ -146,15 +193,45 @@ export function createAccounts(db, { publicUrl }) {
     async changePassword(context) {
       await confirm(context.user, context.body.password);
       const hash = await hashPassword(readPassword(context.body.newPassword));
-      db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").run(hash, context.user.id);
-      db.prepare("DELETE FROM sessions WHERE user_id = ?").run(context.user.id);
+      inTransaction(db, () => replacePassword(context.user, hash));
       return signIn(context, context.user);
     },
 
-    /** Löscht das Konto samt allem, was dazugehört (ON DELETE CASCADE). */
+    /** Alle Konten, für den Link zu einem neuen Passwort. */
+    list({ user }) {
+      onlyAdmin(user);
+      return db.prepare("SELECT id, email, admin FROM users ORDER BY email").all().map(shape);
+    },
+
+    /** Der Link gilt einmal. Das alte Passwort bleibt gültig, bis er benutzt wird. */
+    offerReset({ user, params }) {
+      onlyAdmin(user);
+      if (!byId.get(params.user)) throw new Problem(404, "Dieses Konto gibt es nicht.");
+      const code = newCode();
+      const until = Date.now() + RESET_SPAN;
+      db.prepare("INSERT OR REPLACE INTO password_resets VALUES (?, ?, ?)").run(fingerprint(code), params.user, until);
+      return { code, until };
+    },
+
+    async reset(context) {
+      const { code } = context.body;
+      resetTarget(code);
+      const hash = await hashPassword(readPassword(context.body.password));
+      const user = inTransaction(db, () => {
+        const found = resetTarget(code);
+        replacePassword(found, hash);
+        return found;
+      });
+      return signIn(context, user);
+    },
+
+    /** Löscht das Konto samt eigenem Bereich. Was anderen mitgehört, bleibt in der Gruppe. */
     async deleteAccount(context) {
       await confirm(context.user, context.body.password);
-      db.prepare("DELETE FROM users WHERE id = ?").run(context.user.id);
+      inTransaction(db, () => {
+        groups.farewell(context.user);
+        db.prepare("DELETE FROM users WHERE id = ?").run(context.user.id);
+      });
       context.headers["set-cookie"] = `${cookieName}=; Max-Age=0; ${flags}`;
     },
   };

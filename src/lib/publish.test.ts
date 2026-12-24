@@ -14,6 +14,7 @@ import {
   releaseLabel,
   repairWish,
   sizeText,
+  signUpText,
   strangerClear,
   type Exposure,
   type PublishState,
@@ -109,7 +110,15 @@ describe("Fremdenblick", () => {
     visited: false,
     no_second_user: false,
     only_here: false,
+    grouped: false,
+    open_sign_up: null,
     ...over,
+  });
+
+  it("sagt nur nach der Probe, dass neue Konten eine Einladung brauchen", () => {
+    const open = signUpText(report({ open_sign_up: true }));
+    expect(signUpText(report())).toBe(open);
+    expect(signUpText(report({ open_sign_up: false }))).not.toBe(open);
   });
 
   it("verlangt bei Funden und bei Zweifeln eine Bestätigung", () => {

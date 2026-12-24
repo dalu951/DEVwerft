@@ -15,11 +15,13 @@
     addressOpen,
     doubtText,
     exposureText,
+    INVITE_COMMAND,
     progressText,
     publishApi,
     releaseLabel,
     repairWish,
     SERVER_COMMAND,
+    signUpText,
     sizeText,
     strangerClear,
     type Obstacle,
@@ -54,6 +56,8 @@
   let obstacle = $state<Obstacle | null>(null);
   let done = $state<Reach | null>(null);
   let folder = $state<string | null>(null);
+  /** Das erste Konto auf dem Server braucht einen Link. */
+  let invited = $state(false);
   let stopping = $state(false);
   let copied = $state(false);
   let busy = $state(false);
@@ -139,10 +143,12 @@
 
   async function saveFolder() {
     const id = review?.id;
+    const invite = review?.stranger.open_sign_up === false;
     const into = await open({ directory: true });
     if (id === undefined || typeof into !== "string") return;
     await act(async () => {
       folder = await publishApi.export(path, id, into, acceptOpen);
+      invited = invite;
       dismiss();
     });
   }
@@ -214,6 +220,10 @@
         {#if view.server}
           <p>{t("publish.done.server")}</p>
           <code class="command">{SERVER_COMMAND}</code>
+          {#if invited}
+            <p>{t("publish.done.invite")}</p>
+            <code class="command">{INVITE_COMMAND}</code>
+          {/if}
         {/if}
       </div>
     {/if}
@@ -331,6 +341,7 @@
       {:else if review.stranger.shared}
         <p>✓ {t(review.stranger.visited && !review.stranger.remote ? "publish.stranger.safeVisited" : "publish.stranger.safeRead")}</p>
       {/if}
+      {#if review.stranger.grouped}<p>✓ {t("publish.stranger.grouped")}</p>{/if}
       {#if review.stranger.no_second_user}<p class="ui-muted small">{t("publish.stranger.noSecond")}</p>{/if}
       {#if review.stranger.remote}
         <div class="look">
@@ -339,7 +350,7 @@
           {#if lookError}<p class="small" role="alert">{lookError}</p>{/if}
         </div>
       {/if}
-      {#if review.server}<p>{t("publish.review.ownServer")}</p>{/if}
+      {#if review.server}<p>{t("publish.review.ownServer")} {signUpText(review.stranger)}</p>{/if}
       {#if review.needs_server}<div class="notice warn">{t("publish.review.server")}</div>{/if}
       {#if review.no_legal}
         <div class="notice warn">

@@ -41,6 +41,10 @@ export interface StrangerReport {
   visited: boolean;
   no_second_user: boolean;
   only_here: boolean;
+  /** Ein Testkonto derselben Gruppe sah einen geteilten Eintrag (ADR-0108). */
+  grouped: boolean;
+  /** Kann sich jeder ein Konto anlegen? `null`, wenn es niemand ausprobiert hat. */
+  open_sign_up: boolean | null;
 }
 
 export interface Review {
@@ -134,6 +138,13 @@ export function emptyWebspace(): WebspaceTarget {
 
 /** Startet das Paket auf dem eigenen Server. Die Adresse setzt der Mensch ein. */
 export const SERVER_COMMAND = "DOMAIN=notizen.example.de docker compose up -d --build";
+/** Holt auf dem Server den Link für das erste Konto, wenn neue Konten eine Einladung brauchen. */
+export const INVITE_COMMAND = "DOMAIN=notizen.example.de docker compose exec app node server/invite.js";
+
+/** Wer sich auf dem eigenen Server ein Konto anlegen kann. Ohne Prüfung gilt das Offene. */
+export function signUpText(report: StrangerReport): string {
+  return t(report.open_sign_up === false ? "publish.review.signUp.invited" : "publish.review.signUp.open");
+}
 
 /** Darf es ohne eigene Bestätigung online gehen? Spiegel von `Report::clear`. */
 export function strangerClear(report: StrangerReport): boolean {

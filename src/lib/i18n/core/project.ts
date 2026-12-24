@@ -265,5 +265,5 @@ export default {
   "go.mod, Einstiegspunkt und Go-Test.": "go.mod, entry point and Go test.",
   "HTML, CSS und JavaScript ohne Build-Schritt.": "HTML, CSS and JavaScript without a build step.",
   "Eigene Datenbank ohne Konto bei einem Anbieter. Läuft nur auf deinem Rechner, mit Node.js ab 22.13.": "Its own database without an account at a provider. Runs only on your computer, with Node.js 22.13 or newer.",
-  "Eigene Konten und Datenbank. Jeder sieht nur seine Einträge. Braucht Node.js ab 22.13.": "Its own accounts and database. Everyone only sees their own entries. Needs Node.js 22.13 or newer.",
+  "Eigene Konten und Datenbank. Einträge bleiben privat oder werden mit Eingeladenen geteilt. Braucht Node.js ab 22.13.": "Its own accounts and database. Entries stay private or are shared with people you invite. Needs Node.js 22.13 or newer.",
 } as Record<string, string>;

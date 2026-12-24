@@ -683,10 +683,10 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
             ..Problem::blocking(
                 "Angemeldete kommen an Einträge anderer",
                 format!(
-                    "DEVwerft started the product with two test accounts. The second one got \
-                     through:\n{found}\nLimit every query to the signed-in user and add tests \
-                     with a second user. Only if the product description says that people share \
-                     these entries, limit them to the people they are shared with instead."
+                    "DEVwerft started the product with test accounts. One that belongs to no \
+                     group of the owner got through:\n{found}\nLimit every query to the signed-in user or, for shared \
+                     entries, to the members of their group, and add tests with an account outside \
+                     the group."
                 ),
             )
         });
