@@ -475,3 +475,41 @@ fn kimi_lehnt_verweise_ab_die_es_nicht_aufloesen_kann() {
     }
     assert!(!home.path().join(".kimi-code/mcp.json").exists());
 }
+
+/// Antigravity CLI ersetzt keine `${VAR}`-Verweise, Programme erben aber die
+/// Umgebung der Sitzung (nachgestellt mit 1.6.4).
+#[test]
+fn antigravity_bekommt_nie_einen_offenen_schluessel() {
+    let home = tempfile::tempdir().unwrap();
+    let project = tempfile::tempdir().unwrap();
+    let files = ConfigFiles::new(home.path());
+    let write = |server: &McpServer| {
+        write_server(
+            &files,
+            &FakeRunner::default(),
+            HarnessKind::Antigravity,
+            McpScope::Project,
+            Some(project.path()),
+            server,
+        )
+    };
+    write(&github()).unwrap();
+    let open = McpServer {
+        name: "offen".into(),
+        transport: Transport::Http {
+            url: "https://mcp.example.org/mcp".into(),
+            headers: Default::default(),
+        },
+    };
+    write(&open).unwrap();
+    let text = fs::read_to_string(project.path().join(".agents/mcp_config.json")).unwrap();
+    assert!(text.contains("\"serverUrl\": \"https://mcp.example.org/mcp\""));
+    assert!(!text.contains("${"));
+
+    let list = overview(&files, Some(project.path())).unwrap();
+    let servers: Vec<_> = list.iter().map(|s| s.server.clone()).collect();
+    assert_eq!(servers, [github(), open]);
+
+    let err = write(&memxus()).unwrap_err();
+    assert!(matches!(err, McpError::Unsupported("Antigravity CLI", _)));
+}

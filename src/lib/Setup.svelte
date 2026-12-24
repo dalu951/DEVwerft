@@ -5,9 +5,12 @@
   import { workspace } from "#lib/projects.svelte";
   import { LOCALES, i18n, t, said } from "#lib/i18n/index.svelte";
   import CheckLimitCard from "#lib/components/CheckLimitCard.svelte";
+  import AntigravityRisk from "#lib/components/AntigravityRisk.svelte";
+  import GeminiWayOut from "#lib/components/GeminiWayOut.svelte";
   import ProtectionCard from "#lib/components/ProtectionCard.svelte";
   import { crashReport } from "#lib/crashReport.svelte";
   import { diagnosticsApi } from "#lib/diagnostics";
+  import { logins, maybeRetired, maySuspend, type Standing } from "#lib/logins";
   import { onboarding } from "#lib/onboarding.svelte";
   import { theme, type ThemeMode } from "#lib/theme.svelte";
   import { prefs, type DefaultAutonomy } from "#lib/prefs.svelte";
@@ -32,6 +35,9 @@
   let error = $state<string | null>(null);
   let hooks = $state(hooksConsent());
   let details = $state<EccStatus | null>(null);
+  let accounts = $state<Standing[]>([]);
+  const retired = $derived(accounts.some(maybeRetired));
+  const risky = $derived(accounts.some(maySuspend));
   // Agenten, die je Projekt eingerichtet werden, prüft Devwerft im gewählten
   // Projekt.
   const workdir = $derived(workspace.active?.path ?? null);
@@ -49,6 +55,8 @@
     } catch (err) {
       error = String(err);
     }
+    // Nur ein Hinweis: Ohne Auskunft bleibt er weg.
+    accounts = await logins.view().catch(() => []);
   }
 
   async function prepare(harness: HarnessKind) {
@@ -128,6 +136,12 @@
       {:else if r?.state === "per-project"}
         <p class="reason info">{t("setup.perProject", { name: h.label })}</p>
       {/if}
+      {#if h.kind === "antigravity" && h.installed && risky}
+        <AntigravityRisk />
+      {/if}
+      {#if h.kind === "gemini" && h.installed && retired}
+        <GeminiWayOut installed={harnesses.some((other) => other.kind === "antigravity" && other.installed)} />
+      {/if}
     {/each}
   {/if}
 </section>
@@ -200,6 +214,7 @@
         <option value="claude">Claude Code</option>
         <option value="codex">Codex</option>
         <option value="gemini">Gemini CLI</option>
+        <option value="antigravity">Antigravity CLI</option>
         <option value="opencode">OpenCode</option>
         <option value="qwen">Qwen Code</option>
         <option value="kimi">Kimi Code</option>

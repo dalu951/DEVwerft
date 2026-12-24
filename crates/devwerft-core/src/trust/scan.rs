@@ -217,7 +217,7 @@ impl Scan<'_> {
             } else if !PASSIVE.contains(&ext) {
                 let kind = match lower.as_str() {
                     "hooks.json" => PartKind::Hook,
-                    "mcp.json" | ".mcp.json" => PartKind::Server,
+                    "mcp.json" | ".mcp.json" | "mcp_config.json" => PartKind::Server,
                     _ => PartKind::Settings,
                 };
                 self.file(&path, kind);

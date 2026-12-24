@@ -19,6 +19,22 @@ export default defineMessages({
     "setup.settingUp": "Richte ein …",
     "setup.optional": "Optional",
     "setup.perProject": "DEVwerft richtet {name} beim ersten Start in jedem Projekt selbst ein.",
+    "setup.retired.title": "Privates Google-Konto? Gemini CLI geht damit nicht mehr.",
+    "setup.retired.text":
+      "Google lässt Gemini CLI seit dem 18. Juni 2026 nur noch mit einem API-Schlüssel oder einem Firmenkonto arbeiten (Gemini Code Assist Standard oder Enterprise). Auch Google AI Pro und Ultra reichen nicht. Du hast zwei Wege:",
+    "setup.retired.antigravity": "Weiter mit deinem Google-Konto: Antigravity CLI",
+    "setup.retired.install": "Das ist der Nachfolger von Google. Installiere es und melde dich einmal im Terminal an:",
+    "setup.retired.installed": "Das ist der Nachfolger von Google und schon installiert. Melde dich einmal im Terminal an, falls noch nicht geschehen:",
+    "setup.retired.choose": "Danach wählst du es beim Start einer Sitzung oder unten als Standard-Agent.",
+    "setup.retired.installLink": "Antigravity CLI installieren",
+    "setup.retired.moveLink": "Einstellungen von Gemini CLI mitnehmen",
+    "setup.retired.key": "Weiter mit Gemini CLI: API-Schlüssel",
+    "setup.retired.keyText":
+      "Erstelle bei Google einen API-Schlüssel und starte im Terminal „gemini“. Gib dort /auth ein und wähle „Use Gemini API Key“. Google rechnet dann nach Verbrauch ab.",
+    "setup.retired.keyLink": "API-Schlüssel erstellen",
+    "setup.risk":
+      "Google erlaubt Läufe aus Programmen wie DEVwerft, auch ohne dich. In Googles Forum berichtet trotzdem jemand von einer Sperre danach, die Ursache ist offen. Laut Google trifft eine Sperre nur Antigravity, nicht dein übriges Google-Konto.",
+    "setup.riskLink": "Was Google dazu sagt",
     "setup.checks": "Automatische Prüfungen beim Arbeiten",
     "setup.checksHint":
       "Der Agent formatiert, prüft und sichert seine Arbeit nach jedem Schritt selbst. Gilt für neue Einrichtungen.",
@@ -76,6 +92,22 @@ export default defineMessages({
     "setup.settingUp": "Setting up …",
     "setup.optional": "Optional",
     "setup.perProject": "DEVwerft sets up {name} in each project on first start.",
+    "setup.retired.title": "Personal Google account? Gemini CLI no longer works with it.",
+    "setup.retired.text":
+      "Since June 18, 2026, Google only lets Gemini CLI work with an API key or a company account (Gemini Code Assist Standard or Enterprise). Google AI Pro and Ultra are not enough either. You have two options:",
+    "setup.retired.antigravity": "Keep your Google account: Antigravity CLI",
+    "setup.retired.install": "This is Google’s successor. Install it and sign in once in the terminal:",
+    "setup.retired.installed": "This is Google’s successor, and it is already installed. Sign in once in the terminal if you haven’t yet:",
+    "setup.retired.choose": "Then choose it when you start a session, or below as your default agent.",
+    "setup.retired.installLink": "Install Antigravity CLI",
+    "setup.retired.moveLink": "Bring your Gemini CLI settings along",
+    "setup.retired.key": "Keep Gemini CLI: API key",
+    "setup.retired.keyText":
+      "Create an API key with Google and start “gemini” in the terminal. Enter /auth there and choose “Use Gemini API Key”. Google then bills by usage.",
+    "setup.retired.keyLink": "Create an API key",
+    "setup.risk":
+      "Google allows runs from programs like DEVwerft, also without you. Even so, someone in Google’s forum reports a suspension afterwards, and the cause is open. According to Google, a suspension only affects Antigravity, not the rest of your Google account.",
+    "setup.riskLink": "What Google says",
     "setup.checks": "Automatic checks while working",
     "setup.checksHint": "The agent formats, checks and saves its work after every step. Applies to new setups.",
     "setup.details": "Technical details",

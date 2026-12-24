@@ -2,7 +2,7 @@
 import { invoke } from "#lib/tauri";
 import { t } from "#lib/i18n/index.svelte";
 
-export type HarnessKind = "claude" | "codex" | "kimi" | "opencode" | "gemini" | "qwen";
+export type HarnessKind = "claude" | "codex" | "kimi" | "opencode" | "gemini" | "antigravity" | "qwen";
 export type Autonomy = "read-only" | "careful" | "autonomous";
 
 /** Einordnung der installierten Version (ADR-0059). */
@@ -84,6 +84,13 @@ export function compatHint(info: HarnessInfo): string | null {
   return t(info.compat === "outdated" ? "setup.compat.outdatedHint" : "setup.compat.uncheckedHint", {
     name: info.label,
   });
+}
+
+/** Befehl für die Anmeldung bei Antigravity CLI. Unter Linux liegt sie sonst im
+ * Schlüsselbund, und an den kommt ein abgeschotteter Agent nicht (ADR-0093). */
+export function antigravityLogin(platform = globalThis.navigator?.platform ?? ""): string {
+  const command = "agy login";
+  return platform.startsWith("Linux") ? `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=true ${command}` : command;
 }
 
 /** Aufzählung der Agenten für Hinweise (in der aktuellen Sprache). */
@@ -216,6 +223,12 @@ const toolVerbs: Record<string, ToolVerb> = {
   // Gemini CLI
   google_web_search: "web",
   write_todos: "plan",
+  // Antigravity CLI
+  edit_file: "edit",
+  run_command: "run",
+  search_web: "web",
+  update_steps: "plan",
+  invoke_subagent: "delegate",
 };
 
 /** Menschliche Beschreibung eines Arbeitsschritts. */

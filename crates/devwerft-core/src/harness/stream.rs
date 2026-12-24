@@ -9,9 +9,11 @@ use serde_json::Value;
 
 use super::acp::{Acp, AcpOrder};
 use super::answer::{Answer, AnswerError, control_response};
+use super::antigravity;
 use super::codex::{Codex, CodexOrder};
 use super::dialog::{Dialog, Reach};
 use super::limit;
+use super::retired;
 
 const MAX_DETAIL: usize = 120;
 /// Bei Freigaben zeigt Devwerft mehr vom Befehl, damit man weiß, was man erlaubt.
@@ -150,6 +152,8 @@ pub enum StreamFormat {
     OpenCode,
     /// `gemini --prompt … --output-format stream-json`
     Gemini,
+    /// `agy --input-format stream-json --output-format stream-json`
+    Antigravity,
 }
 
 /// Liest Zeile für Zeile. Merkt sich, was manche Formate erst am Ende
@@ -160,7 +164,7 @@ pub struct StreamParser {
     session_id: Option<String>,
     started: bool,
     last_text: Option<String>,
-    /// Gemini schickt Antworten in Stücken.
+    /// Gemini CLI und Antigravity CLI schicken Antworten in Stücken.
     pending: String,
     cost_usd: f64,
     tokens: Option<Tokens>,
@@ -169,6 +173,10 @@ pub struct StreamParser {
     limited_until: Option<i64>,
     /// Neue Anfragen seit dem letzten [`StreamParser::take_requests`].
     requests: Vec<OpenRequest>,
+    /// Zeilen, die ohne `dialog` für den Agenten entstanden sind.
+    replies: Vec<String>,
+    /// Wie oft es nach einer Ablehnung von selbst weiterging.
+    nudges: usize,
     /// Spricht die App mit dem Agenten, gilt das statt `format`.
     dialog: Option<Box<dyn Dialog>>,
 }
@@ -204,10 +212,10 @@ impl StreamParser {
 
     /// Zeilen, die seit dem letzten Aufruf für den Agenten entstanden sind.
     pub fn take_replies(&mut self) -> Vec<String> {
-        self.dialog
-            .as_mut()
-            .map(|dialog| dialog.take_replies())
-            .unwrap_or_default()
+        match &mut self.dialog {
+            Some(dialog) => dialog.take_replies(),
+            None => std::mem::take(&mut self.replies),
+        }
     }
 
     /// Formt die Antwort auf eine Anfrage: die Zeilen für den Agenten und eine
@@ -248,11 +256,15 @@ impl StreamParser {
             StreamFormat::Kimi => self.kimi_line(&value),
             StreamFormat::OpenCode => self.opencode_line(&value),
             StreamFormat::Gemini => self.gemini_line(&value),
+            StreamFormat::Antigravity => self.antigravity_line(&value),
         };
         for event in &events {
             if let SessionEvent::Text { text } = event {
                 self.last_text = Some(text.clone());
             }
+        }
+        if self.format == StreamFormat::Gemini {
+            show_way_out(&mut events);
         }
         self.name_limit(&mut events);
         events
@@ -287,6 +299,8 @@ impl StreamParser {
             self.last_text.clone().unwrap_or_default()
         } else if let Some(error) = &self.error {
             error.clone()
+        } else if let Some(way_out) = retired::way_out(stderr) {
+            way_out
         } else if !stderr.trim().is_empty() {
             shorten(stderr.trim(), 600)
         } else {
@@ -718,6 +732,110 @@ impl StreamParser {
             _ => Vec::new(),
         }
     }
+
+    // ---------- Antigravity CLI ----------
+
+    fn antigravity_line(&mut self, value: &Value) -> Vec<SessionEvent> {
+        match value["event"].as_str() {
+            Some("init") => {
+                let id = str_field(value, "conversation_id").unwrap_or_default();
+                self.start_once(&id, None).into_iter().collect()
+            }
+            Some("step_update") => self.antigravity_step(&value["step_update"]),
+            Some("result") => self.antigravity_result(&value["result"]),
+            _ => Vec::new(),
+        }
+    }
+
+    fn antigravity_step(&mut self, step: &Value) -> Vec<SessionEvent> {
+        // Die Summe am Ende zählt frühere Aufträge der Unterhaltung mit.
+        // Zwischengespeicherte Eingaben stehen gesondert, Gedanken nicht.
+        self.count(step.get("usage").map(|usage| Tokens {
+            input: u64_at(usage, "/input_tokens") + u64_at(usage, "/cache_read_tokens"),
+            output: u64_at(usage, "/output_tokens"),
+        }));
+        let state = step["state"].as_str().unwrap_or_default();
+        match step["step_type"].as_str() {
+            Some("agent_response") => {
+                self.pending
+                    .push_str(step["text_delta"].as_str().unwrap_or_default());
+                match state {
+                    "ACTIVE" => Vec::new(),
+                    _ => self.flush_pending(),
+                }
+            }
+            Some("tool") => {
+                let mut events = self.flush_pending();
+                match state {
+                    "ACTIVE" => events.push(SessionEvent::Tool {
+                        name: str_field(step, "tool_name").unwrap_or_else(|| "Werkzeug".into()),
+                        detail: tool_detail(&step["tool_info"]["parameters"]),
+                    }),
+                    "ERROR" => events.push(SessionEvent::ToolFailed),
+                    _ => {}
+                }
+                events
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn antigravity_result(&mut self, result: &Value) -> Vec<SessionEvent> {
+        let mut events = self.flush_pending();
+        if let Some(SessionEvent::Text { text }) = events.last() {
+            self.last_text = Some(text.clone());
+        }
+        let done = result["status"] == "SUCCESS";
+        let silent = result["response"]
+            .as_str()
+            .is_none_or(|text| text.trim().is_empty());
+        let denied = result["denied_actions"]
+            .as_array()
+            .is_some_and(|list| !list.is_empty());
+        // Nach einem Schritt, für den er fragen müsste, hört der Agent auf und
+        // nennt das trotzdem Erfolg.
+        let stuck = done && silent && denied;
+        if stuck && self.nudges < super::answer::MAX_NUDGES {
+            self.nudges += 1;
+            self.replies
+                .push(antigravity::user_message(super::answer::DENIED));
+            return events;
+        }
+        let summary = if stuck {
+            "Der Agent hat aufgehört, weil ihm ein Schritt nicht erlaubt war.".into()
+        } else if done {
+            self.last_text.clone().unwrap_or_default()
+        } else {
+            match str_field(result, "error").filter(|error| !error.trim().is_empty()) {
+                Some(error) if antigravity::is_login_error(&error) => antigravity::not_logged_in(),
+                Some(error) => shorten(&error, 600),
+                None => "Der Agent ist gescheitert.".into(),
+            }
+        };
+        events.push(SessionEvent::Finished {
+            success: done && !stuck,
+            summary,
+            session_id: self.session_id.clone(),
+            cost_usd: None,
+            tokens: self.tokens,
+        });
+        events
+    }
+}
+
+/// Nennt statt der Meldung von Gemini CLI den Ausweg für Privatkonten.
+fn show_way_out(events: &mut [SessionEvent]) {
+    for event in events {
+        if let SessionEvent::Finished {
+            success: false,
+            summary,
+            ..
+        } = event
+            && let Some(way_out) = retired::way_out(summary)
+        {
+            *summary = way_out;
+        }
+    }
 }
 
 fn claude_line(value: &Value) -> Vec<SessionEvent> {
@@ -880,8 +998,11 @@ pub(crate) fn tool_detail(input: &Value) -> String {
 }
 
 pub(super) fn detail_from(input: &Value, max: usize) -> String {
-    const KEYS: [&str; 11] = [
+    const KEYS: [&str; 14] = [
         "command",
+        "CommandLine",
+        "Path",
+        "Prompt",
         "file_path",
         "filePath",
         "absolute_path",

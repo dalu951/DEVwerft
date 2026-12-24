@@ -241,6 +241,7 @@ fn jeder_agent_bekommt_bilder_in_seinem_format() {
             }
             HarnessKind::Kimi => assert_eq!(after(args, "--add-dir"), [&folder]),
             HarnessKind::Gemini => assert_eq!(after(args, "--include-directories"), [&folder]),
+            HarnessKind::Antigravity => assert_eq!(after(args, "--add-dir"), [&folder]),
             HarnessKind::Qwen => {
                 assert_eq!(after(args, "--add-dir"), [&folder]);
                 if cfg!(unix) {
@@ -261,7 +262,10 @@ fn blinde_modelle_und_folgeauftraege_bekommen_kein_bild() {
             request.attachments.blind = blind;
             request.attachments.shown = shown;
             let command = build_command(&request).unwrap();
-            assert!(command.stdin.is_none(), "{harness:?}");
+            // Antigravity CLI bekommt jeden Auftrag über stdin, hier ohne Bild.
+            let message = command.stdin.as_deref();
+            assert_eq!(message.is_some(), harness == HarnessKind::Antigravity);
+            assert!(!message.unwrap_or_default().contains("\"image\""));
             assert!(after(&command.args, "--image").is_empty());
             let image = |a: &&str| a.ends_with("bild.png");
             assert!(!after(&command.args, "--file").iter().any(image));

@@ -14,10 +14,11 @@ use crate::ecc::{CommandRunner, RunError};
 use crate::harness::HarnessKind;
 
 /// Agenten, deren MCP-Server Devwerft verwaltet.
-pub const SUPPORTED: [HarnessKind; 6] = [
+pub const SUPPORTED: [HarnessKind; 7] = [
     HarnessKind::Claude,
     HarnessKind::Codex,
     HarnessKind::Gemini,
+    HarnessKind::Antigravity,
     HarnessKind::Qwen,
     HarnessKind::OpenCode,
     HarnessKind::Kimi,
@@ -90,6 +91,8 @@ impl ConfigFiles {
             (HarnessKind::Claude, McpScope::Project) => ".mcp.json",
             (HarnessKind::Codex, _) => ".codex/config.toml",
             (HarnessKind::Gemini, _) => ".gemini/settings.json",
+            (HarnessKind::Antigravity, McpScope::User) => ".gemini/config/mcp_config.json",
+            (HarnessKind::Antigravity, McpScope::Project) => ".agents/mcp_config.json",
             (HarnessKind::Qwen, _) => ".qwen/settings.json",
             (HarnessKind::OpenCode, McpScope::User) => ".config/opencode/opencode.json",
             (HarnessKind::OpenCode, McpScope::Project) => "opencode.json",
@@ -174,6 +177,7 @@ pub fn write_server<R: CommandRunner>(
                 HarnessKind::OpenCode => to_opencode_json(server),
                 HarnessKind::Gemini | HarnessKind::Qwen => to_gemini_json(server),
                 HarnessKind::Kimi => to_kimi_json(server)?,
+                HarnessKind::Antigravity => to_antigravity_json(server)?,
                 _ => to_claude_json(server),
             };
             json_container(harness, &mut root)?.insert(server.name.clone(), value);
@@ -274,6 +278,7 @@ fn read_servers(harness: HarnessKind, path: &Path) -> Result<Vec<McpServer>, Mcp
             HarnessKind::OpenCode => from_opencode_json(name, value),
             HarnessKind::Gemini | HarnessKind::Qwen => from_gemini_json(name, value),
             HarnessKind::Kimi => from_kimi_json(name, value),
+            HarnessKind::Antigravity => from_antigravity_json(name, value),
             _ => from_claude_json(name, value),
         })
         .collect())
@@ -504,19 +509,14 @@ fn to_opencode_json(server: &McpServer) -> Value {
 
 // ---- Kimi Code ----
 
-/// Eigenes Feld für die Namen durchgereichter Variablen. Kimi überliest es;
+/// Eigenes Feld für die Namen durchgereichter Variablen. Der Agent überliest es;
 /// DEVwerft erkennt daran, welche Werte die Sitzung in der Umgebung braucht.
-const KIMI_ENV: &str = "devwerftEnv";
+const INHERITED: &str = "devwerftEnv";
 
 fn from_kimi_json(name: &str, value: &Value) -> Option<McpServer> {
     let mut server = from_claude_json(name, value)?;
     match &mut server.transport {
-        Transport::Stdio { env, .. } => {
-            for var in strings(value.get(KIMI_ENV)) {
-                let reference = secret_ref(&var);
-                env.insert(var, reference);
-            }
-        }
+        Transport::Stdio { env, .. } => add_inherited(env, value),
         Transport::Http { headers, .. } => {
             if let Some(var) = value.get("bearerTokenEnvVar").and_then(Value::as_str) {
                 headers.insert(
@@ -529,60 +529,115 @@ fn from_kimi_json(name: &str, value: &Value) -> Option<McpServer> {
     Some(server)
 }
 
-/// Kimi ersetzt keine `${VAR}`-Verweise. Programme erben aber die Umgebung der
-/// Sitzung, und für Bearer-Token gibt es `bearerTokenEnvVar`.
-fn to_kimi_json(server: &McpServer) -> Result<Value, McpError> {
-    let unsupported = |what: &str| McpError::Unsupported("Kimi Code", what.to_string());
-    match &server.transport {
-        Transport::Stdio { command, args, env } => {
-            if has_ref(command) || args.iter().any(|a| has_ref(a)) {
-                return Err(unsupported("geheimer Wert im Befehl"));
+fn add_inherited(env: &mut BTreeMap<String, String>, value: &Value) {
+    for var in strings(value.get(INHERITED)) {
+        let reference = secret_ref(&var);
+        env.insert(var, reference);
+    }
+}
+
+/// Für Agenten, die keine `${VAR}`-Verweise ersetzen. Programme erben dort aber
+/// die Umgebung der Sitzung.
+fn inheriting_json(agent: &'static str, server: &McpServer) -> Result<Value, McpError> {
+    let unsupported = |what: &str| McpError::Unsupported(agent, what.to_string());
+    let Transport::Stdio { command, args, env } = &server.transport else {
+        return Err(unsupported(&server.name));
+    };
+    if has_ref(command) || args.iter().any(|a| has_ref(a)) {
+        return Err(unsupported("geheimer Wert im Befehl"));
+    }
+    let mut plain = BTreeMap::new();
+    let mut inherited = Vec::new();
+    for (key, text) in env {
+        match whole_ref(text) {
+            Some(var) if var == key => inherited.push(var),
+            _ if has_ref(text) => return Err(unsupported(key)),
+            _ => {
+                plain.insert(key, text);
             }
-            let mut plain = BTreeMap::new();
-            let mut inherited = Vec::new();
-            for (key, text) in env {
-                match whole_ref(text) {
-                    Some(var) if var == key => inherited.push(var),
-                    _ if has_ref(text) => return Err(unsupported(key)),
-                    _ => {
-                        plain.insert(key, text);
-                    }
-                }
-            }
-            let mut value = json!({ "command": command, "args": args });
-            if !plain.is_empty() {
-                value["env"] = json!(plain);
-            }
-            if !inherited.is_empty() {
-                value[KIMI_ENV] = json!(inherited);
-            }
-            Ok(value)
-        }
-        Transport::Http { url, headers } => {
-            if has_ref(url) {
-                return Err(unsupported("geheimer Wert in der Adresse"));
-            }
-            let mut value = json!({ "url": url });
-            let mut plain = BTreeMap::new();
-            for (key, text) in headers {
-                let bearer = text
-                    .strip_prefix("Bearer ")
-                    .and_then(whole_ref)
-                    .filter(|_| key.eq_ignore_ascii_case("authorization"));
-                if let Some(var) = bearer {
-                    value["bearerTokenEnvVar"] = json!(var);
-                } else if has_ref(text) {
-                    return Err(unsupported(key));
-                } else {
-                    plain.insert(key, text);
-                }
-            }
-            if !plain.is_empty() {
-                value["headers"] = json!(plain);
-            }
-            Ok(value)
         }
     }
+    let mut value = json!({ "command": command, "args": args });
+    if !plain.is_empty() {
+        value["env"] = json!(plain);
+    }
+    if !inherited.is_empty() {
+        value[INHERITED] = json!(inherited);
+    }
+    Ok(value)
+}
+
+/// Für Bearer-Token gibt es bei Kimi `bearerTokenEnvVar`.
+fn to_kimi_json(server: &McpServer) -> Result<Value, McpError> {
+    let unsupported = |what: &str| McpError::Unsupported("Kimi Code", what.to_string());
+    let Transport::Http { url, headers } = &server.transport else {
+        return inheriting_json("Kimi Code", server);
+    };
+    if has_ref(url) {
+        return Err(unsupported("geheimer Wert in der Adresse"));
+    }
+    let mut value = json!({ "url": url });
+    let mut plain = BTreeMap::new();
+    for (key, text) in headers {
+        let bearer = text
+            .strip_prefix("Bearer ")
+            .and_then(whole_ref)
+            .filter(|_| key.eq_ignore_ascii_case("authorization"));
+        if let Some(var) = bearer {
+            value["bearerTokenEnvVar"] = json!(var);
+        } else if has_ref(text) {
+            return Err(unsupported(key));
+        } else {
+            plain.insert(key, text);
+        }
+    }
+    if !plain.is_empty() {
+        value["headers"] = json!(plain);
+    }
+    Ok(value)
+}
+
+// ---- Antigravity CLI ----
+
+fn from_antigravity_json(name: &str, value: &Value) -> Option<McpServer> {
+    if value.get("command").is_some() {
+        let mut server = from_claude_json(name, value)?;
+        if let Transport::Stdio { env, .. } = &mut server.transport {
+            add_inherited(env, value);
+        }
+        return Some(server);
+    }
+    let url = value.get("serverUrl").or_else(|| value.get("url"))?;
+    Some(McpServer {
+        name: name.to_string(),
+        transport: Transport::Http {
+            url: url.as_str()?.to_string(),
+            headers: string_map(value.get("headers"), same),
+        },
+    })
+}
+
+/// Kopfzeilen schickt Antigravity CLI genau so, wie sie in der Datei stehen
+/// (nachgestellt mit 1.6.4). Ein Schlüssel stünde dort offen.
+fn to_antigravity_json(server: &McpServer) -> Result<Value, McpError> {
+    let label = HarnessKind::Antigravity.label();
+    let Transport::Http { url, headers } = &server.transport else {
+        return inheriting_json(label, server);
+    };
+    if has_ref(url) {
+        return Err(McpError::Unsupported(
+            label,
+            "geheimer Wert in der Adresse".into(),
+        ));
+    }
+    if let Some((key, _)) = headers.iter().find(|(_, text)| has_ref(text)) {
+        return Err(McpError::Unsupported(label, key.clone()));
+    }
+    let mut value = json!({ "serverUrl": url });
+    if !headers.is_empty() {
+        value["headers"] = json!(headers);
+    }
+    Ok(value)
 }
 
 // ---- Codex (TOML) ----

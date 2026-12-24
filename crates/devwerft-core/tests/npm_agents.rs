@@ -35,7 +35,7 @@ if (args.includes("--version")) {
 }
 "#;
 
-/// Installiert alle sechs Agenten mit npm und liefert den Ordner der Befehle.
+/// Installiert alle Agenten mit npm und liefert den Ordner der Befehle.
 fn install(base: &Path) -> PathBuf {
     let package = base.join("agenten");
     fs::create_dir_all(&package).unwrap();

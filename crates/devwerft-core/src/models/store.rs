@@ -207,7 +207,10 @@ impl<'a, S: SecretStore> ModelStore<'a, S> {
             Some(id) => Ok(find(&settings, id)?.images),
             None => Ok(match harness {
                 // Die Standardmodelle hinter diesen Anmeldungen verstehen Bilder.
-                HarnessKind::Claude | HarnessKind::Codex | HarnessKind::Gemini => Some(true),
+                HarnessKind::Claude
+                | HarnessKind::Codex
+                | HarnessKind::Gemini
+                | HarnessKind::Antigravity => Some(true),
                 HarnessKind::Qwen | HarnessKind::Kimi | HarnessKind::OpenCode => None,
             }),
         }

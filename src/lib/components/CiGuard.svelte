@@ -37,6 +37,7 @@
     { kind: "kimi", label: "Kimi Code" },
     { kind: "opencode", label: "OpenCode" },
     { kind: "gemini", label: "Gemini CLI" },
+    { kind: "antigravity", label: "Antigravity CLI" },
     { kind: "qwen", label: "Qwen Code" },
   ];
 

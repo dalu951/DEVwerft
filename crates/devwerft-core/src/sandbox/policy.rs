@@ -177,7 +177,7 @@ fn agent_dirs(harness: HarnessKind) -> &'static [&'static str] {
             ".local/share/opencode",
             ".local/state/opencode",
         ],
-        HarnessKind::Gemini => &[".gemini"],
+        HarnessKind::Gemini | HarnessKind::Antigravity => &[".gemini"],
         HarnessKind::Qwen => &[".qwen"],
     }
 }
@@ -199,6 +199,11 @@ fn agent_config(harness: HarnessKind) -> &'static [&'static str] {
     match harness {
         HarnessKind::Claude => &[".claude/settings.json"],
         HarnessKind::Codex => &[".codex/config.toml"],
+        HarnessKind::Antigravity => &[
+            ".gemini/antigravity-cli/settings.json",
+            ".gemini/config/hooks.json",
+            ".gemini/config/mcp_config.json",
+        ],
         _ => &[],
     }
 }

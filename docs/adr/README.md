@@ -106,4 +106,5 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0088 | [Gespräche in Pull Requests abarbeiten](0088-gespraeche-in-pull-requests.md) |
 | 0089 | [Meldungen des Kerns übersetzen](0089-meldungen-des-kerns-uebersetzen.md) |
 | 0091 | [Große Versionssprünge geführt umstellen](0091-grosse-versionsspruenge-gefuehrt-umstellen.md) |
+| 0093 | [Antigravity CLI und ein Ausweg für private Gemini-Konten](0093-antigravity-und-gemini-umstieg.md) |
 | 0095 | [Pakete in Arbeitskopien vor den Prüfungen einspielen](0095-pakete-in-arbeitskopien.md) |

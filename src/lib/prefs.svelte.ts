@@ -9,7 +9,7 @@ export const SIMPLE_KEY = "devwerft.simple";
 
 export type DefaultAutonomy = "careful" | "autonomous";
 
-const AGENTS: readonly HarnessKind[] = ["claude", "codex", "kimi", "opencode", "gemini", "qwen"];
+const AGENTS: readonly HarnessKind[] = ["claude", "codex", "kimi", "opencode", "gemini", "antigravity", "qwen"];
 
 export function parseDefaultAgent(raw: string | null | undefined): HarnessKind | "" {
   if (raw && (AGENTS as readonly string[]).includes(raw)) return raw as HarnessKind;
