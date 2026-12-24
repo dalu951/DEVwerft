@@ -13,6 +13,7 @@
   } from "#lib/harness";
   import {
     conflictTask,
+    conflictsIn,
     continueRun,
     emptyRun,
     forget,
@@ -53,6 +54,8 @@
   let task = $state("");
   let starting = $state(false);
   let error = $state<string | null>(null);
+  /** Eigenes Feld, damit das Auffrischen im Takt keine andere Meldung löscht. */
+  let listError = $state<string | null>(null);
   let notice = $state<string | null>(null);
 
   let worktrees = $state<Worktree[]>([]);
@@ -81,9 +84,9 @@
       const list = await parallelApi.list(repo);
       await restoreRuns(untrack(() => list.map((wt) => wt.path)), untrack(() => autonomy)).catch(() => {});
       worktrees = list;
-      error = null;
+      listError = null;
     } catch (err) {
-      error = String(err);
+      listError = String(err);
     } finally {
       loaded = true;
     }
@@ -272,7 +275,14 @@
     conflictBusy = true;
     error = null;
     try {
-      const state = await sync.state(wt.path);
+      const state = await conflictsIn(wt);
+      if (state.conflicts.length === 0) {
+        const run = parallel.runs[wt.path];
+        if (run) run.conflicts = [];
+        notice = t("parallel.conflictGone");
+        await refresh();
+        return;
+      }
       conflictPath = wt.path;
       conflictState = state;
     } catch (err) {
@@ -307,6 +317,7 @@
 
   async function discard(wt: Worktree, keepBranch: boolean) {
     busy = wt.path;
+    error = null;
     confirmDiscard = null;
     try {
       await stopRun(wt.path);
@@ -335,7 +346,7 @@
   const stateClass = { setup: "ui-neutral", working: "ui-neutral", done: "ui-ok", failed: "ui-err", idle: "ui-neutral" } as const;
 </script>
 
-{#if error}<p class="ui-badge ui-err banner" role="alert">{error}</p>{/if}
+{#if error ?? listError}<p class="ui-badge ui-err banner" role="alert">{error ?? listError}</p>{/if}
 {#if notice}<p class="ui-badge ui-ok banner" role="status">{notice}</p>{/if}
 
 <section class="ui-card starter" aria-label={t("parallel.startLabel")}>

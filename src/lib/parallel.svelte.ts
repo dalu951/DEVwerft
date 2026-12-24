@@ -4,6 +4,7 @@ import { withBudget } from "#lib/budget.svelte";
 import { ensureTrusted } from "#lib/trust.svelte";
 import { hooksConsent, type Autonomy, type HarnessKind, type SessionRequest } from "#lib/harness";
 import { historyApi, newHistoryId, type Entry, type SessionRecord } from "#lib/history";
+import { sync, type SyncState } from "#lib/git";
 import type { SessionUpdate } from "#lib/queue.svelte";
 import { resumeApi, type Limit } from "#lib/resume.svelte";
 
@@ -439,12 +440,24 @@ export async function stopRun(path: string) {
   else if (run?.processId != null) await invoke("session_stop", { id: run.processId });
 }
 
+/**
+ * Die Konflikte in der Arbeitskopie. Das Übernehmen bricht bei einem Konflikt
+ * folgenlos ab, deshalb beginnt der Merge hier noch einmal, diesmal in der Kopie.
+ */
+export async function conflictsIn(wt: Worktree): Promise<SyncState> {
+  const state = await sync.state(wt.path);
+  if (state.operation !== "none") return state;
+  await sync.merge(wt.path, wt.base ?? "main");
+  return sync.state(wt.path);
+}
+
 /** Auftrag an den Agenten, wenn das Zusammenführen auf Konflikte stößt. */
 export function conflictTask(wt: Worktree, files: string[]): string {
   const base = wt.base ?? "main";
   return [
     `Führe den aktuellen Stand von „${base}“ in diesen Branch zusammen (git merge ${base}).`,
     `Dabei gibt es Konflikte in: ${files.join(", ")}.`,
+    "Läuft der Merge hier schon, setze ihn fort, statt neu anzufangen.",
     "Löse sie so, dass die Änderungen beider Seiten erhalten bleiben, lass die Tests laufen und committe das Ergebnis.",
   ].join(" ");
 }

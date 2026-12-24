@@ -17,6 +17,8 @@ export interface SessionSummary {
   open: SessionEvent[];
   /** Kennung im Verlauf, gleich für alle Aufträge einer Unterhaltung (ADR-0078). */
   conversation?: string | null;
+  /** Stand eines Ablaufs für ein Handy, das kurz weg war (ADR-0101). */
+  progress?: FlowEvent[];
 }
 
 export type RemoteStartKind = "session" | "flow";

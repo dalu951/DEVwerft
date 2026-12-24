@@ -535,6 +535,7 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 devwerft_core::sandbox::stop_all();
                 app.state::<sessions::Sessions>().keep(app);
+                link::hang_up(app);
                 devwerft_core::diagnostics::note("Beendet");
             }
         });

@@ -22,6 +22,7 @@ use serde::Serialize;
 
 use crate::git::{GitError, MergeOutcome, Repo, Withheld, Worktree};
 use crate::sandbox::{is_broad, is_secret_place, project_of};
+use crate::storage::with_path_lock;
 use crate::trust::Untrusted;
 pub use carry::{SkipReason, Skipped};
 pub(crate) use carry::{pick as carried_file, replace as replace_files};
@@ -307,6 +308,22 @@ impl Copies {
     /// Sichert offene Änderungen, führt zusammen und räumt bei Erfolg die
     /// Arbeitskopie samt Branch auf.
     pub fn merge(&self, repo: &Repo, name: &str, message: &str) -> Result<MergeOutcome, CopyError> {
+        // Zwei Merges zugleich im selben Ordner hielten sich gegenseitig für
+        // ungesicherte Änderungen.
+        with_path_lock(&repo.main_root()?, || self.merge_alone(repo, name, message))
+    }
+
+    fn merge_alone(
+        &self,
+        repo: &Repo,
+        name: &str,
+        message: &str,
+    ) -> Result<MergeOutcome, CopyError> {
+        // Der Agent hat einen Konflikt angefangen und nicht zu Ende gelöst.
+        let files = repo.worktree_conflicts(name)?;
+        if !files.is_empty() {
+            return Ok(MergeOutcome::Conflicts { files });
+        }
         let worktree = repo.worktree(name)?;
         let withheld = self.withheld(repo, &worktree)?;
         repo.commit_worktree_without(name, message, &withheld)?;

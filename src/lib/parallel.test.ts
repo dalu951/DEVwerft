@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { i18n } from "./i18n/index.svelte";
 import {
   conflictTask,
+  conflictsIn,
   continueRun,
   emptyRun,
   forget,
@@ -167,6 +168,19 @@ describe("Ereignisse und Texte", () => {
     expect([hasWork(wt()), hasWork(wt({ ahead: 1 }))]).toEqual([false, true]);
     expect(conflictTask(wt({ base: "thema" }), ["a.ts"])).toContain("git merge thema");
     expect(parseLines(" .env \n\n.env\nweb/.env\n")).toEqual([".env", "web/.env"]);
+  });
+
+  it("beginnt den Merge für den Konflikt-Editor in der Arbeitskopie, falls dort keiner läuft", async () => {
+    const open = { operation: "merge", conflicts: [{ path: "a.ts" }] };
+    const states = [{ operation: "none", conflicts: [] }, open];
+    invoke.mockImplementation(async (command: string) => (command === "git_sync_state" ? states.shift() : { outcome: "conflicts" }));
+    expect(await conflictsIn(wt({ base: "thema" }))).toEqual(open);
+    expect(invoke.mock.calls[1]).toEqual(["git_merge", { repo: wt().path, target: "thema" }]);
+
+    invoke.mockClear();
+    states.push(open);
+    expect(await conflictsIn(wt())).toEqual(open);
+    expect(invoke).toHaveBeenCalledTimes(1);
   });
 
   it("ruft jeden Befehl mit Projekt und Namen auf", async () => {

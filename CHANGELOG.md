@@ -55,6 +55,9 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Nach einem Neustart geht nichts mehr unter:** Wird DEVwerft mitten in der Arbeit beendet, steht beim nächsten Start unter „Wartet auf dich“, was unterbrochen wurde, auch bei einer offenen Freigabe. Ein Klick bringt dich hin, und der Agent macht dort weiter.
 - **„Jetzt weiter“ in der Pause:** Wartet „Mein Produkt“ auf das Ende einer Nutzungsgrenze, kannst du es sofort weiterarbeiten lassen, am Rechner und am Handy. Bisher ging das nur über Anhalten.
 - **Kein Branchwechsel mitten im Bau:** Unter „Git“ konntest du einem arbeitenden Agenten den Branch wegnehmen. Jetzt wartet DEVwerft damit und sagt dir, wer gerade arbeitet.
+- **Arbeit paralleler Agenten geht nicht mehr unter:** Legte ein Agent einen eigenen Branch an, verschwand seine Arbeit aus „Parallel“. Jetzt bleibt sie dort und lässt sich übernehmen.
+- **Konflikte zwischen parallelen Agenten:** „Lösung wählen“ öffnet jetzt wirklich die Auswahl. Lässt ein Agent einen Konflikt halb gelöst liegen, sagt DEVwerft, welche Dateien es betrifft. Fehlermeldungen bleiben stehen, und zwei Übernahmen kurz hintereinander stören sich nicht mehr.
+- **Handy nach einer Funkpause:** Was am Rechner schon beantwortet ist, fragt dich das Handy nicht noch einmal, und ein Feature steht wieder beim richtigen Schritt. Beendest du DEVwerft, zeigt das Handy es sofort.
 
 ## [0.1.2] – 23.12.2026
 

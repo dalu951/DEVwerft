@@ -78,6 +78,8 @@ export default {
   "Kein Remote „{name}“": "No remote “{name}”",
   "Ein Merge oder Rebase ist noch nicht abgeschlossen. Löse die Konflikte oder brich ihn ab.": "A merge or rebase is not finished yet. Resolve the conflicts or abort it.",
   "Parallele Agenten brauchen mindestens einen Commit": "Parallel agents need at least one commit",
+  "In der Arbeitskopie ist ein Merge oder Rebase noch nicht abgeschlossen. Bitte den Agenten, ihn zu beenden.": "A merge or rebase is not finished yet in the working copy. Ask the agent to finish it.",
+  "Der Agent ist in der Arbeitskopie auf einen anderen Stand gewechselt. Bitte ihn, seine Arbeit auf „{}“ zu bringen.": "The agent switched to a different version in the working copy. Ask it to bring its work onto “{}”.",
   "Die Arbeitskopie hat noch ungesicherte Änderungen": "The working copy still has uncommitted changes",
   "Im Projekt ist kein Branch ausgecheckt. Wechsle zuerst auf einen Branch.": "No branch is checked out in the project. Switch to a branch first.",
   "Diese Arbeit gehört zu „{base}“, im Projekt ist aber „{current}“ aktiv. Wechsle dort zuerst auf „{base}“.": "This work belongs to “{base}”, but “{current}” is active in the project. Switch to “{base}” there first.",

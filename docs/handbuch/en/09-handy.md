@@ -26,7 +26,7 @@ The code is valid for five minutes and for one device only. Without a camera, co
 - check what changed in the code and how pull requests and CI are doing, if you allow it
 - read whole conversations and keep writing to the agent, if you allow both
 
-Your computer has to be on and DEVwerft has to be running.
+Your computer has to be on and DEVwerft has to be running. If your phone was briefly offline, it reconnects by itself and catches up.
 
 ## Keep writing
 

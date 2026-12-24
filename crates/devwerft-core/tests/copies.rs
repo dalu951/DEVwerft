@@ -550,3 +550,150 @@ fn skripte_der_einrichtung_brauchen_eine_freigabe() {
     write(&next, "scripts/setup.js", "2\n");
     assert!(trust.check(&next).is_err());
 }
+
+/// Der Agent beginnt mit dem Zusammenführen und hört mitten im Konflikt auf.
+#[test]
+fn offener_konflikt_in_der_arbeitskopie_wird_gemeldet() {
+    let p = place();
+    let copy = p.create("Text ändern").copy.worktree;
+    write(&copy.path, "README.md", "Hallo Agent\n");
+    commit(&copy.path, &["README.md"], "feat: Agent");
+    write(&p.root, "README.md", "Hallo Projekt\n");
+    commit(&p.root, &["README.md"], "feat: Projekt");
+    let merge = std::process::Command::new("git")
+        .current_dir(&copy.path)
+        .args(["merge", "main"])
+        .output()
+        .unwrap();
+    assert!(!merge.status.success());
+
+    assert_eq!(p.repo.worktree(&copy.name).unwrap().changes, ["README.md"]);
+    let outcome = p.copies.merge(&p.repo, &copy.name, "feat: x").unwrap();
+    assert_eq!(
+        outcome,
+        MergeOutcome::Conflicts {
+            files: vec!["README.md".into()]
+        }
+    );
+    // Behalten ginge nur mit den Konfliktzeichen darin.
+    let err = p
+        .copies
+        .remove(&p.repo, &copy.name, Some("feat: x"))
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("noch nicht abgeschlossen"),
+        "{err}"
+    );
+    assert!(copy.path.exists());
+
+    write(&copy.path, "README.md", "Hallo zusammen\n");
+    git(&copy.path, &["add", "README.md"]);
+    let outcome = p.copies.merge(&p.repo, &copy.name, "feat: x").unwrap();
+    assert!(
+        matches!(outcome, MergeOutcome::Merged { .. }),
+        "{outcome:?}"
+    );
+    assert_eq!(text(p.root.join("README.md")), "Hallo zusammen\n");
+}
+
+#[test]
+fn arbeit_auf_eigenem_branch_des_agenten_geht_nicht_verloren() {
+    for switch in [
+        &["checkout", "-b", "feature/neu"][..],
+        &["checkout", "--detach"],
+        &["branch", "-m", "umbenannt"],
+    ] {
+        let p = place();
+        let copy = p.create("Neue Seite").copy.worktree;
+        git(&copy.path, switch);
+        write(&copy.path, "seite.txt", "fertig\n");
+        commit(&copy.path, &["seite.txt"], "feat: Seite");
+        write(&copy.path, "offen.txt", "noch offen\n");
+
+        let list = p.repo.worktrees().unwrap();
+        assert_eq!(list.len(), 1, "{switch:?}");
+        assert_eq!(list[0].task, "Neue Seite");
+        assert_eq!(
+            (list[0].ahead, &list[0].changes[..]),
+            (1, &["offen.txt".to_string()][..])
+        );
+
+        let outcome = p.copies.merge(&p.repo, &copy.name, "feat: x").unwrap();
+        assert!(
+            matches!(outcome, MergeOutcome::Merged { .. }),
+            "{outcome:?}"
+        );
+        assert_eq!(text(p.root.join("seite.txt")), "fertig\n");
+        assert_eq!(text(p.root.join("offen.txt")), "noch offen\n");
+        assert!(p.repo.worktrees().unwrap().is_empty());
+        // Einen Branch, den der Agent selbst angelegt hat, löscht die App nicht.
+        let kept = git(&p.root, &["branch", "--list", "feature/neu"]);
+        assert_eq!(!kept.trim().is_empty(), switch.contains(&"-b"));
+    }
+}
+
+#[test]
+fn behalten_nimmt_arbeit_ohne_branch_mit() {
+    let p = place();
+    let copy = p.create("Neue Seite").copy.worktree;
+    git(&copy.path, &["checkout", "--detach"]);
+    write(&copy.path, "seite.txt", "fertig\n");
+    commit(&copy.path, &["seite.txt"], "feat: Seite");
+    p.copies
+        .remove(&p.repo, &copy.name, Some("feat: x"))
+        .unwrap();
+    let files = git(&p.root, &["ls-tree", "--name-only", &copy.branch]);
+    assert!(files.contains("seite.txt"), "{files}");
+}
+
+#[test]
+fn fremder_stand_in_der_arbeitskopie_wird_nicht_uebernommen() {
+    let p = place();
+    let copy = p.create("Neue Seite").copy.worktree;
+    write(&copy.path, "seite.txt", "fertig\n");
+    commit(&copy.path, &["seite.txt"], "feat: Seite");
+    git(&copy.path, &["checkout", "-b", "anderes", "HEAD~1"]);
+    write(&copy.path, "anderes.txt", "x\n");
+
+    let err = p
+        .copies
+        .merge(&p.repo, &copy.name, "feat: x")
+        .unwrap_err()
+        .to_string();
+    assert!(
+        err.contains("anderen Stand") && err.contains(&copy.branch),
+        "{err}"
+    );
+    assert!(copy.path.join("anderes.txt").exists());
+    assert_eq!(git(&p.root, &["status", "--porcelain"]).lines().count(), 1);
+}
+
+/// Zwei Klicks auf „Übernehmen“ kurz hintereinander.
+#[test]
+fn gleichzeitiges_uebernehmen_kommt_sich_nicht_in_die_quere() {
+    let p = place();
+    let names: Vec<String> = (0..4)
+        .map(|n| {
+            let copy = p.create(&format!("Seite {n}")).copy.worktree;
+            write(&copy.path, &format!("seite{n}.txt"), "fertig\n");
+            copy.name
+        })
+        .collect();
+    std::thread::scope(|scope| {
+        for name in &names {
+            let (copies, root) = (&p.copies, &p.root);
+            scope.spawn(move || {
+                let repo = Repo::open(root).unwrap();
+                let outcome = copies.merge(&repo, name, "feat: x").unwrap();
+                assert!(
+                    matches!(outcome, MergeOutcome::Merged { .. }),
+                    "{outcome:?}"
+                );
+            });
+        }
+    });
+    for n in 0..4 {
+        assert!(p.root.join(format!("seite{n}.txt")).exists());
+    }
+    assert!(p.repo.worktrees().unwrap().is_empty());
+}

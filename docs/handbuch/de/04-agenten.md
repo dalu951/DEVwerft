@@ -131,7 +131,7 @@ Die Freigabe ersetzt kein Lesen: DEVwerft sagt dir, dass etwas neu ist, nicht, o
 
 ## Parallel
 
-Mehrere Agenten arbeiten gleichzeitig an verschiedenen Aufgaben. Jeder bekommt seine eigene Kopie des Projekts, dein Ordner bleibt unberührt. Fertiges übernimmst du mit einem Klick. Haben zwei dieselbe Stelle geändert, kann ein Agent den Konflikt lösen.
+Mehrere Agenten arbeiten gleichzeitig an verschiedenen Aufgaben. Jeder bekommt seine eigene Kopie des Projekts, dein Ordner bleibt unberührt. Fertiges übernimmst du mit einem Klick. Haben zwei dieselbe Stelle geändert, wählst du mit „Lösung wählen“ selbst aus oder lässt mit „Agent löst den Konflikt“ einen Agenten ran. Dein Projekt bleibt unverändert, bis du die Arbeit danach übernimmst.
 
 Im Projektordner selbst braucht „Feature bauen“ den Platz für sich, ebenso „Mein Produkt“. Arbeitet dort schon ein Agent, sagt DEVwerft, welcher. Soll mehr zugleich geschehen, nimm „Parallel“.
 

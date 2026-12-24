@@ -234,7 +234,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 - `lib/handbook.ts` baut das Handbuch aus `docs/handbuch` in die App ein (Ansicht „Handbuch“).
 - `demo/desktop.ts` spielt in der Vorführung den Rechner (ADR-0094). Jede neue `Ask` braucht dort ein Beispiel. Was bei einem
   KI-Anbieter landen kann, muss in `companion.ts` durch `permit()`.
-- `routes/begleiter` ist die Oberfläche der Handy-App. Was das Handy neu können soll, wird eine `Ask`
+- `routes/begleiter` ist die Oberfläche der Handy-App. `lib/feed.ts` gleicht sie nach einer Pause mit dem Rechner ab (ADR-0101). Was das Handy neu können soll, wird eine `Ask`
   mit einer `Ability` in `devwerft-link` (ADR-0078): Antwort in `commands/remote.rs`, Schalter in
   `CompanionView`. Neue Nachrichten, die der Rechner ungefragt schickt, verstehen ältere Handys nicht.
 - `lib/*.svelte.ts` hält geteilten Zustand, `lib/*.ts` typisierte Aufrufe und reine Funktionen
