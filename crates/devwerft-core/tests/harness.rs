@@ -481,3 +481,15 @@ fn ein_fehler_ohne_antwort_nennt_seinen_grund() {
         assert_eq!(summary, "[API Error: 401 abgelehnt]");
     }
 }
+
+#[test]
+fn lange_auftraege_gehen_bei_claude_nicht_als_argument_mit() {
+    let task = "Prüfe das. ".repeat(3_000);
+    let mut req = request(HarnessKind::Claude, Autonomy::ReadOnly);
+    req.task = task.clone();
+    let command = build_command(&req).unwrap();
+    assert!(command.stdin.unwrap().contains(task.trim()));
+    assert!(command.args.iter().all(|a| a.len() < 10_000));
+    req.task = "Prüfe das.".into();
+    assert_eq!(build_command(&req).unwrap().stdin, None);
+}

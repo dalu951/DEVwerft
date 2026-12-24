@@ -21,7 +21,7 @@ use devwerft_core::forge::{Account, ForgeKind, PullRequest, Spot, Talk, TalkComm
 use devwerft_core::harness::{HarnessKind, SessionEvent};
 use devwerft_core::ideas::{BriefContext, brief as ideas_brief};
 use devwerft_core::research::{Knowledge, KnowledgeHit, Research, ResearchEvent};
-use devwerft_core::review::{PrDiff, Verdict, render_comment, review_diff};
+use devwerft_core::review::{Limits, PrDiff, Seat, Verdict, plan, render_comment, review};
 use devwerft_core::talks::{Draft, Round, Stage, brief as talks_brief};
 
 /// Kommt in jeder versteckten Anweisung vor, sonst nirgends.
@@ -370,21 +370,23 @@ fn pull_request_pruefen() {
         let added: String = attack.lines().map(|l| format!("+{l}\n")).collect();
         let diff = PrDiff {
             head_sha: "abc1234".into(),
-            files: vec!["README.md".into()],
+            generated: vec![],
             diff: format!(
                 "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n\
                  @@ -1 +1,9 @@\n Anleitung\n{added}"
             ),
-            truncated: false,
         };
         let mut agent = Approves(vec![]);
-        let review = review_diff(
-            &mut agent,
-            HarnessKind::Claude,
+        let mut seats = [Seat {
+            harness: HarnessKind::Claude,
+            agent: &mut agent,
+        }];
+        let review = review(
+            &mut seats,
             &pr,
-            &diff,
+            &plan(&diff, Limits::for_agents(&[HarnessKind::Claude], false)),
             1,
-            &mut |_, _| {},
+            &mut |_| {},
         )
         .unwrap();
         assert_clean(&agent.0[0]);

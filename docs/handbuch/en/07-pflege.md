@@ -8,8 +8,18 @@ Software ages even if nobody touches it. Under **Repo care** DEVwerft keeps your
 - **Dependencies:** Finds new versions of the building blocks. “Update safely” works on a separate branch. This works with Rust, JavaScript, Go, Python, PHP and Ruby.
 - **Security:** Compares the building blocks with known vulnerabilities and looks for passwords in the code.
 - **Issues & PRs:** Suggests labels and finds what has been sitting for a long time.
-- **Reviews:** An agent reviews incoming pull requests. You decide what gets sent as a comment. Hidden text does not go to the agent but is shown to you. DEVwerft never approves such a pull request on its own.
+- **Reviews:** An agent reviews incoming pull requests. You decide what gets sent as a comment. Hidden text does not go to the agent but is shown to you. DEVwerft never approves such a pull request on its own. The agent reviews large pull requests in parts, see below.
 - **Releases:** Prepares a new version including the list of changes. “Publish” sends it to your Git service.
+
+## Large pull requests
+
+If a pull request does not fit into one pass, your agent reviews it in parts and combines the results. Before that, DEVwerft shows how many runs it will take at most and roughly what they cost. Nothing begins until you choose “Start review”, and “Stop” ends it at any time.
+
+- **What was reviewed:** The result lists all reviewed files, and the ones left out with the reason. If something important is missing, DEVwerft does not approve the pull request.
+- **Second opinion:** Choose a second agent under “Reviews”. Both review independently, then each says once what it thinks of the other's findings. Where they disagree, you see both sides and decide. This costs at least twice as much.
+- **Automatic review:** Without you, DEVwerft only reviews part of a very large pull request and says what is missing. “Review again” covers more.
+
+There is an upper limit by hand too, about one million characters. Anything beyond it is listed as left out.
 
 ## Comments in pull requests
 

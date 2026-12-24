@@ -124,6 +124,12 @@ impl HarnessKind {
         }
     }
 
+    /// Ob ein Auftrag jeder Länge ankommt. Die anderen bekommen ihn als
+    /// Argument, und das ist unter Windows auf rund 32.000 Zeichen begrenzt.
+    pub fn long_tasks(self) -> bool {
+        matches!(self, HarnessKind::Claude)
+    }
+
     /// Ob das Harness mitten in der Arbeit eine Nachricht annimmt und sagt,
     /// wann der Agent sie gelesen hat (ADR-0070).
     pub fn steerable(self) -> bool {
@@ -238,6 +244,9 @@ pub enum CommandError {
     UnsupportedAutonomy { harness: &'static str },
 }
 
+/// Längere Aufträge gehen nicht mehr als Argument mit (Bytes).
+const LONG_TASK: usize = 20_000;
+
 /// Befehl ohne eigenes Modell-Backend.
 pub fn build_command(req: &SessionRequest) -> Result<HarnessCommand, CommandError> {
     build_command_with(req, &HarnessEnv::default())
@@ -280,7 +289,9 @@ pub fn build_command_with(
         _ => Vec::new(),
     };
     let steerable = req.steerable && req.harness.steerable();
-    let stdin = (live || steerable || !images.is_empty()).then(|| message_with(images, task));
+    let long = req.harness.long_tasks() && task.len() > LONG_TASK;
+    let stdin =
+        (live || steerable || long || !images.is_empty()).then(|| message_with(images, task));
     let mut acp = None;
     let args = match req.harness {
         HarnessKind::Claude | HarnessKind::Qwen => {

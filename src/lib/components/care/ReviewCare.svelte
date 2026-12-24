@@ -1,6 +1,7 @@
 <script lang="ts">
   import AccountNote from "#lib/components/AccountNote.svelte";
   import BudgetHint from "#lib/components/BudgetHint.svelte";
+  import Dialog from "#lib/components/Dialog.svelte";
   import { openInEditor } from "#lib/files.svelte";
   import { i18n, t, said } from "#lib/i18n/index.svelte";
   import { kindForm } from "#lib/forge";
@@ -9,12 +10,19 @@
   import { hooksConsent, toolLabel, type HarnessKind } from "#lib/harness";
   import { harnessLabels } from "#lib/models";
   import {
+    asksFirst,
+    estimateText,
+    opinionText,
     reviewApi,
+    reviewerText,
     severityLabel,
+    skipLabel,
+    stepText,
     verdictLabel,
     type Review,
     type ReviewItem,
     type ReviewOverview,
+    type ReviewPreview,
     type ReviewSettings,
   } from "#lib/review";
 
@@ -27,12 +35,18 @@
   let notice = $state<string | null>(null);
   /** Laufende Prüfungen: Nummer → letzter Arbeitsschritt. */
   let running = $state<Record<number, string>>({});
+  /** Welcher Teil gerade geprüft wird, bleibt neben dem Arbeitsschritt stehen. */
+  let steps = $state<Record<number, string>>({});
+  /** Vorschau eines großen Pull Requests, bis der Mensch entscheidet. */
+  let asked = $state<{ item: ReviewItem; preview: ReviewPreview } | null>(null);
   /** Aufgeklappte Ergebnisse, bearbeitbar bis zum Senden. */
   let open = $state<number | null>(null);
   let draft = $state<Review | null>(null);
 
   const words = $derived(overview ? kindForm[overview.kind] : kindForm["git-hub"]);
   const harnessOptions = $derived(harnessLabels.filter((h) => allowed.includes(h.kind)));
+  /** Zweimal derselbe Agent wäre keine zweite Meinung. */
+  const second = $derived(overview && overview.settings.second !== overview.settings.harness ? overview.settings.second : null);
   const label = (kind: HarnessKind) => harnessLabels.find((h) => h.kind === kind)?.label ?? kind;
 
   async function run(action: () => Promise<void>) {
@@ -62,6 +76,38 @@
     run(() => reviewApi.saveSettings(repo, settings));
   }
 
+  function ended(number: number) {
+    delete running[number];
+    delete steps[number];
+  }
+
+  /** Große Pull Requests kosten mehr, deshalb steht vorher da, wie viel. */
+  async function ask(item: ReviewItem) {
+    const number = item.pr.number;
+    error = null;
+    notice = null;
+    running[number] = t("review.fetching");
+    try {
+      const preview = await reviewApi.preview(repo, number);
+      if (!asksFirst(preview)) return await start(item);
+      asked = { item, preview };
+    } catch (err) {
+      error = String(err);
+    }
+    ended(number);
+  }
+
+  function confirm() {
+    const item = asked?.item;
+    asked = null;
+    if (item) start(item);
+  }
+
+  async function stop(number: number) {
+    running[number] = t("review.stopping");
+    await reviewApi.stop(repo, number).catch((err) => (error = String(err)));
+  }
+
   async function start(item: ReviewItem) {
     const number = item.pr.number;
     error = null;
@@ -69,11 +115,18 @@
     running[number] = t("review.fetching");
     try {
       await reviewApi.start(repo, number, hooksConsent(), (event) => {
-        if (event.kind === "activity") {
-          running[number] = `${toolLabel(event.tool)} ${event.detail}`.trim();
+        if (event.kind === "progress") {
+          if (event.step === "tool") {
+            running[number] = `${toolLabel(event.tool)} ${event.detail}`.trim();
+          } else {
+            steps[number] = stepText(event);
+            running[number] = "";
+          }
         } else {
-          delete running[number];
-          if (event.kind === "failed") {
+          ended(number);
+          if (event.kind === "stopped") {
+            notice = t("review.stopped", { number });
+          } else if (event.kind === "failed") {
             error = `#${number}: ${said(event.message)}`;
           } else {
             notice = event.review.posted
@@ -85,7 +138,7 @@
         }
       });
     } catch (err) {
-      delete running[number];
+      ended(number);
       error = String(err);
     }
   }
@@ -168,7 +221,18 @@
         {#each harnessOptions as h}<option value={h.kind}>{h.label}</option>{/each}
       </select>
     </label>
-    {#if overview.settings.auto}<AccountNote harness={overview.settings.harness} project={repo} />{/if}
+    <label class="inline">
+      <span>{t("review.second")}</span>
+      <select class="ui-input" value={second ?? ""} onchange={(e) => save({ second: (e.currentTarget.value || null) as HarnessKind | null })} disabled={busy}>
+        <option value="">{t("review.secondNone")}</option>
+        {#each harnessOptions.filter((h) => h.kind !== overview?.settings.harness) as h}<option value={h.kind}>{h.label}</option>{/each}
+      </select>
+    </label>
+    {#if second}<p class="muted small">{t("review.secondHint", { first: label(overview.settings.harness), second: label(second) })}</p>{/if}
+    {#if overview.settings.auto}
+      <AccountNote harness={overview.settings.harness} project={repo} />
+      {#if second}<AccountNote harness={second} project={repo} />{/if}
+    {/if}
   </section>
 
   <div class="toolbar">
@@ -197,7 +261,7 @@
               <div class="meta">
                 {item.pr.author} · {item.pr.head} → {item.pr.base}
                 {#if item.review && !(item.pr.number in running)}{t("review.reviewedAt", { when: when(item.review.reviewed_at), agent: label(item.review.harness) })}{/if}
-                {#if item.pr.number in running}<span class="activity">· {running[item.pr.number]}</span>{/if}
+                {#if item.pr.number in running}<span class="activity" role="status">· {[steps[item.pr.number], running[item.pr.number]].filter(Boolean).join(" · ")}</span>{/if}
               </div>
             </div>
             <div class="side">
@@ -207,16 +271,41 @@
                   {open === item.pr.number ? t("review.collapse") : t("review.result", { count: item.review.findings.length })}
                 </button>
               {/if}
-              <button class="primary" onclick={() => start(item)} disabled={item.pr.number in running}>
-                {item.review ? t("review.again") : t("review.now")}
-              </button>
+              {#if item.pr.number in steps || item.running}
+                <button class="secondary" onclick={() => stop(item.pr.number)}>{t("review.stop")}</button>
+              {:else}
+                <button class="primary" onclick={() => ask(item)} disabled={item.pr.number in running}>
+                  {item.review ? t("review.again") : t("review.now")}
+                </button>
+              {/if}
             </div>
           </div>
 
           {#if open === item.pr.number && draft}
             <div class="result">
-              <p class="summary">{draft.summary || t("review.noSummary")}</p>
+              <p class="summary">{said(draft.summary) || t("review.noSummary")}</p>
               {#if draft.truncated}<p class="muted small">{t("review.truncated")}</p>{/if}
+              {#if draft.reviewers.length}
+                <ul class="reviewers">
+                  {#each draft.reviewers as r (r.harness)}<li>{reviewerText(r)}</li>{/each}
+                </ul>
+              {/if}
+              {#if draft.skipped.length}
+                <details class="files" open={draft.skipped.length <= 5}>
+                  <summary>{t("review.skippedFiles", { count: draft.skipped.length })}</summary>
+                  <ul>
+                    {#each draft.skipped as s (s.file)}<li><code>{s.file}</code> {skipLabel[s.reason]}</li>{/each}
+                  </ul>
+                </details>
+              {/if}
+              {#if draft.files.length}
+                <details class="files">
+                  <summary>{draft.parts > 1 ? t("review.filesParts", { count: draft.files.length, parts: draft.parts }) : t("review.files", { count: draft.files.length })}</summary>
+                  <ul>
+                    {#each draft.files as file (file)}<li><code>{file}</code></li>{/each}
+                  </ul>
+                </details>
+              {/if}
               <HiddenNotes items={draft.hidden} />
               {#if draft.findings.length}
                 <ul class="findings">
@@ -226,6 +315,7 @@
                       <div class="finding">
                         {#if f.file}<button class="loc" onclick={() => openInEditor(repo, f.file, f.line ?? 1)} title={t("review.openInEditor")}><code>{f.file}{f.line ? `:${f.line}` : ""}</code></button>{/if}
                         <span>{f.message}</span>
+                        {#if f.found_by}<span class="opinion" class:contested={f.opinion && f.opinion.stance !== "agree"}>{opinionText(f)}</span>{/if}
                       </div>
                       {#if !draft.posted}
                         <button class="ghost" onclick={() => removeFinding(i)} title={t("review.dropFinding")} aria-label={t("review.dropFindingLabel")}>✕</button>
@@ -254,7 +344,44 @@
   <p class="muted">{t("review.loading")}</p>
 {/if}
 
+<Dialog open={asked !== null} label={t("review.ask.title")} onClose={() => (asked = null)}>
+  {#if asked}
+    <h2>{t("review.ask.title")}</h2>
+    <p>
+      {t("review.ask.parts", {
+        number: asked.item.pr.number,
+        parts: asked.preview.parts,
+        files: asked.preview.files.length,
+        agents: asked.preview.reviewers.map(label).join(", "),
+      })}
+    </p>
+    <p><strong>{estimateText(asked.preview)}</strong></p>
+    {#if asked.preview.skipped.length}
+      <details class="files">
+        <summary>{t("review.skippedFiles", { count: asked.preview.skipped.length })}</summary>
+        <ul>
+          {#each asked.preview.skipped as s (s.file)}<li><code>{s.file}</code> {skipLabel[s.reason]}</li>{/each}
+        </ul>
+      </details>
+    {/if}
+    <p class="muted">{t("review.ask.hint")}</p>
+    <div class="row-end">
+      <button class="secondary" onclick={() => (asked = null)}>{t("review.ask.cancel")}</button>
+      <button class="primary" onclick={confirm}>{t("review.ask.start")}</button>
+    </div>
+  {/if}
+</Dialog>
+
 <style>
+  h2 { font-size: 16px; margin: 0 0 8px; }
+  .reviewers, .files ul { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 4px; }
+  .files { font-size: 13px; margin-bottom: 10px; }
+  .files summary { cursor: pointer; font-weight: 500; }
+  .files ul { margin-top: 6px; max-height: 220px; overflow: auto; }
+  .files li { color: var(--text-muted); }
+  .files code { color: var(--text); overflow-wrap: anywhere; }
+  .opinion { font-size: 12.5px; color: var(--text-muted); }
+  .opinion.contested { color: var(--warn-fg); background: var(--warn-bg); border-radius: 6px; padding: 2px 8px; align-self: flex-start; }
   .spacer { flex: 1; }
   .settings { display: grid; gap: 12px; padding: 16px 18px; margin-bottom: 16px; }
   .switch { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
@@ -278,7 +405,7 @@
   .side { display: flex; gap: 8px; align-items: center; }
   .side button { white-space: nowrap; }
   .result { margin-top: 12px; padding: 12px 14px; border-radius: 10px; background: #fafafa; }
-  .summary { margin: 0 0 10px; }
+  .summary { margin: 0 0 10px; white-space: pre-line; }
   .small { font-size: 12px; margin: 0 0 8px; }
   .findings { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
   .findings li { display: flex; gap: 10px; align-items: flex-start; }

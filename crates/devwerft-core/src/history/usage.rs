@@ -137,6 +137,30 @@ impl UsageLedger {
         Ok(totals)
     }
 
+    /// Dollar je Token aus den letzten Läufen, für die der Agent Kosten
+    /// gemeldet hat. Mit `model` zählen nur Läufe mit diesem Modell.
+    pub fn rate(&self, harness: HarnessKind, model: Option<&str>) -> Option<f64> {
+        const RECENT: usize = 20;
+        let entries = self.entries();
+        let priced = |own_model: bool| {
+            let (cost, tokens) = entries
+                .iter()
+                .rev()
+                .filter(|e| e.harness == harness)
+                .filter(|e| !own_model || e.model.as_deref() == model)
+                .filter_map(|e| Some((e.cost_usd?, e.tokens?.total())))
+                .filter(|(cost, tokens)| *cost > 0.0 && *tokens > 0)
+                .take(RECENT)
+                .fold((0.0, 0), |sum, e| (sum.0 + e.0, sum.1 + e.1));
+            (tokens > 0).then(|| cost / tokens as f64)
+        };
+        match model {
+            // Ein anderes Modell kann ein Vielfaches kosten.
+            Some(_) => priced(true),
+            None => priced(false),
+        }
+    }
+
     fn filtered(&self, since: Option<i64>, project: Option<&Path>) -> Vec<UsageEntry> {
         self.entries()
             .into_iter()

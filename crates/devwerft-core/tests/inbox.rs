@@ -60,6 +60,10 @@ fn review(number: u64, sha: &str, at: i64, posted: bool) -> Review {
         posted,
         truncated: false,
         hidden: Vec::new(),
+        files: Vec::new(),
+        skipped: Vec::new(),
+        parts: 1,
+        reviewers: Vec::new(),
     }
 }
 

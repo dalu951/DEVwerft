@@ -1,9 +1,10 @@
 //! Eingehende Pull/Merge Requests prüfen (ADR-0018): auf Knopfdruck oder im
 //! Hintergrund für Projekte, bei denen das automatische Prüfen an ist.
 
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -13,11 +14,11 @@ use devwerft_core::flow::HarnessAgent;
 use devwerft_core::forge::{Account, ForgeKind, PoliteClient, PrState, PullRequest, client_for};
 use devwerft_core::git::Repo;
 use devwerft_core::harness::{Autonomy, HarnessKind};
-use devwerft_core::history::BudgetRule;
+use devwerft_core::history::{BudgetRule, UsageLedger};
 use devwerft_core::logins::Watch;
 use devwerft_core::review::{
-    Candidate, GitPrSource, PrSource, Review, ReviewSettings, ReviewStore, candidates,
-    render_comment, review_diff,
+    Candidate, Estimate, GitPrSource, Limits, Plan, PrSource, Progress, Review, ReviewSettings,
+    ReviewStore, Seat, Skipped, candidates, estimate, plan, render_comment, review,
 };
 use devwerft_core::talks::place_in;
 use serde::Serialize;
@@ -41,10 +42,13 @@ fn now() -> i64 {
 }
 
 /// PRs, die gerade geprüft werden (Projektordner, Nummer), damit Knopf und
-/// Hintergrund nicht doppelt arbeiten.
+/// Hintergrund nicht doppelt arbeiten. Der Schalter hält die Prüfung an.
 #[derive(Default)]
 pub struct Reviews {
-    running: Mutex<HashSet<(PathBuf, u64)>>,
+    running: Mutex<HashMap<(PathBuf, u64), Arc<AtomicBool>>>,
+    /// Vom Menschen angehalten: Der Hintergrund beginnt damit nicht von selbst
+    /// noch einmal, bis er die Prüfung selbst startet oder die App neu startet.
+    halted: Mutex<HashSet<(PathBuf, u64)>>,
     /// Offene PRs je Projekt, wie der Dienst sie zuletzt nannte. Ergebnisse zu
     /// geschlossenen warten auf niemanden mehr.
     open: Mutex<HashMap<PathBuf, HashSet<u64>>>,
@@ -64,11 +68,40 @@ impl Reviews {
         self.open.lock().ok()?.get(&root).cloned()
     }
 
-    fn claim(&self, root: &Path, number: u64) -> bool {
-        self.running
+    /// Der Schalter zum Anhalten, oder `None`, wenn die Prüfung schon läuft.
+    fn claim(&self, root: &Path, number: u64) -> Option<Arc<AtomicBool>> {
+        match self
+            .running
             .lock()
-            .map(|mut r| r.insert((root.to_path_buf(), number)))
-            .unwrap_or(false)
+            .ok()?
+            .entry((root.to_path_buf(), number))
+        {
+            Entry::Occupied(_) => None,
+            Entry::Vacant(free) => Some(Arc::clone(free.insert(Arc::default()))),
+        }
+    }
+
+    fn stop(&self, root: &Path, number: u64) {
+        if let Ok(running) = self.running.lock()
+            && let Some(stop) = running.get(&(root.to_path_buf(), number))
+        {
+            stop.store(true, Ordering::Relaxed);
+            if let Ok(mut halted) = self.halted.lock() {
+                halted.insert((root.to_path_buf(), number));
+            }
+        }
+    }
+
+    fn resume(&self, root: &Path, number: u64) {
+        if let Ok(mut halted) = self.halted.lock() {
+            halted.remove(&(root.to_path_buf(), number));
+        }
+    }
+
+    fn is_halted(&self, root: &Path, number: u64) -> bool {
+        self.halted
+            .lock()
+            .is_ok_and(|h| h.contains(&(root.to_path_buf(), number)))
     }
 
     fn release(&self, root: &Path, number: u64) {
@@ -80,7 +113,7 @@ impl Reviews {
     fn is_running(&self, root: &Path, number: u64) -> bool {
         self.running
             .lock()
-            .map(|r| r.contains(&(root.to_path_buf(), number)))
+            .map(|r| r.contains_key(&(root.to_path_buf(), number)))
             .unwrap_or(false)
     }
 }
@@ -104,9 +137,20 @@ pub struct ReviewItem {
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum ReviewEvent {
-    Activity { tool: String, detail: String },
+    Progress(Progress),
     Finished { review: Review },
+    Stopped,
     Failed { message: String },
+}
+
+/// Was eine Prüfung umfasst und ungefähr kostet, bevor sie beginnt (ADR-0087).
+#[derive(Debug, Serialize)]
+pub struct ReviewPreview {
+    parts: usize,
+    files: Vec<String>,
+    skipped: Vec<Skipped>,
+    reviewers: Vec<HarnessKind>,
+    estimate: Estimate,
 }
 
 fn root_of(repo: &str) -> Result<PathBuf, String> {
@@ -166,6 +210,80 @@ pub async fn review_settings_save(repo: String, settings: ReviewSettings) -> Res
     blocking(move || ReviewStore::open(&root_of(&repo)?)?.set_settings(settings)).await
 }
 
+/// Holt die Änderungen und sagt, was die Prüfung umfasst. Es startet kein Agent.
+#[tauri::command]
+pub async fn review_preview(
+    app: AppHandle,
+    repo: String,
+    number: u64,
+) -> Result<ReviewPreview, String> {
+    let file = accounts_file(&app)?;
+    blocking(move || {
+        let root = root_of(&repo)?;
+        let (account, token, path) = remote_account(&file, &repo)?;
+        let pr = open_pr(&account, &token, &path, number)?;
+        let reviewers = ReviewStore::open(&root)?.settings().reviewers();
+        let limits = Limits::for_agents(&reviewers, false);
+        let plan = fetch_plan(&root, &account, &token, &pr, limits)?;
+        let ledger = UsageLedger::new(&super::history::usage_file(&app)?);
+        let rates: Vec<Option<f64>> = reviewers
+            .iter()
+            .map(|h| ledger.rate(*h, super::models::model_name(&app, *h).as_deref()))
+            .collect();
+        Ok::<_, String>(ReviewPreview {
+            parts: plan.parts.len(),
+            estimate: estimate(&plan, &rates),
+            files: plan.files,
+            skipped: plan.skipped,
+            reviewers,
+        })
+    })
+    .await
+}
+
+/// Hält eine laufende Prüfung an, auch eine im Hintergrund.
+#[tauri::command]
+pub async fn review_stop(
+    repo: String,
+    number: u64,
+    reviews: State<'_, Arc<Reviews>>,
+) -> Result<(), String> {
+    let reviews = Arc::clone(reviews.inner());
+    blocking(move || {
+        reviews.stop(&root_of(&repo)?, number);
+        Ok::<_, String>(())
+    })
+    .await
+}
+
+fn open_pr(account: &Account, token: &str, path: &str, number: u64) -> Result<PullRequest, String> {
+    let http = PoliteClient::default();
+    client_for(account, token, &http)
+        .and_then(|forge| forge.list_pull_requests(path, PrState::Open))
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .find(|p| p.number == number)
+        .ok_or_else(|| format!("Pull Request {number} ist nicht mehr offen."))
+}
+
+fn fetch_plan(
+    root: &Path,
+    account: &Account,
+    token: &str,
+    pr: &PullRequest,
+    limits: Limits,
+) -> Result<Plan, String> {
+    let source = GitPrSource {
+        root: root.to_path_buf(),
+        remote: "origin".into(),
+        auth: git_auth(root, account, token),
+    };
+    let diff = source
+        .fetch(account.kind, pr)
+        .map_err(|e| format!("Die Änderungen konnten nicht geholt werden: {e}"))?;
+    Ok(plan(&diff, limits))
+}
+
 /// Prüft einen PR jetzt. Das Ergebnis wird gespeichert und, wenn so
 /// eingestellt, gleich als Kommentar zurückgeschrieben.
 #[tauri::command]
@@ -180,20 +298,14 @@ pub fn review_start(
     let root = root_of(&repo)?;
     let file = accounts_file(&app)?;
     let reviews = app.state::<Arc<Reviews>>().inner().clone();
-    if !reviews.claim(&root, number) {
+    let Some(stop) = reviews.claim(&root, number) else {
         return Err("Dieser Pull Request wird gerade schon geprüft.".into());
-    }
+    };
+    reviews.resume(&root, number);
     std::thread::spawn(move || {
         let result = (|| {
             let (account, token, path) = remote_account(&file, &repo)?;
-            let http = PoliteClient::default();
-            let forge = client_for(&account, &token, &http).map_err(|e| e.to_string())?;
-            let pr = forge
-                .list_pull_requests(&path, PrState::Open)
-                .map_err(|e| e.to_string())?
-                .into_iter()
-                .find(|p| p.number == number)
-                .ok_or_else(|| format!("Pull Request {number} ist nicht mehr offen."))?;
+            let pr = open_pr(&account, &token, &path, number)?;
             let job = Job {
                 app: &app,
                 root: &root,
@@ -203,17 +315,16 @@ pub fn review_start(
                 hooks,
                 rule: super::history::rule(over_budget),
                 watch: Watch::Present,
+                stop: &stop,
             };
-            job.run(&pr, None, &mut |tool, detail| {
-                let _ = on_event.send(ReviewEvent::Activity {
-                    tool: tool.into(),
-                    detail: detail.into(),
-                });
+            job.run(&pr, None, &mut |progress| {
+                let _ = on_event.send(ReviewEvent::Progress(progress));
             })
         })();
         reviews.release(&root, number);
         super::inbox::poke(&app);
         let _ = on_event.send(match result {
+            Err(_) if stop.load(Ordering::Relaxed) => ReviewEvent::Stopped,
             Ok(Some(review)) => ReviewEvent::Finished { review },
             Ok(None) => ReviewEvent::Failed {
                 message: "Nichts Neues zu prüfen.".into(),
@@ -271,6 +382,7 @@ struct Job<'a> {
     hooks: bool,
     rule: BudgetRule,
     watch: Watch,
+    stop: &'a Arc<AtomicBool>,
 }
 
 impl Job<'_> {
@@ -280,49 +392,54 @@ impl Job<'_> {
         &self,
         pr: &PullRequest,
         skip_known: Option<&Review>,
-        activity: &mut dyn FnMut(&str, &str),
+        progress: &mut dyn FnMut(Progress),
     ) -> Result<Option<Review>, String> {
         let store = ReviewStore::open(self.root)?;
         let settings = store.settings();
-        let harness = settings.harness;
-        if !harness.supports(Autonomy::ReadOnly) {
+        let reviewers = settings.reviewers();
+        if let Some(h) = reviewers.iter().find(|h| !h.supports(Autonomy::ReadOnly)) {
             return Err(format!(
                 "{} kann nicht nur lesend prüfen. Wähle einen anderen Agenten.",
-                harness.label()
+                h.label()
             ));
         }
-        let source = GitPrSource {
-            root: self.root.to_path_buf(),
-            remote: "origin".into(),
-            auth: git_auth(self.root, self.account, self.token),
-        };
-        let diff = source
-            .fetch(self.account.kind, pr)
-            .map_err(|e| format!("Die Änderungen konnten nicht geholt werden: {e}"))?;
-        if skip_known.is_some_and(|r| r.head_sha == diff.head_sha) {
+        let limits = Limits::for_agents(&reviewers, self.watch == Watch::Alone);
+        let plan = fetch_plan(self.root, self.account, self.token, pr, limits)?;
+        if skip_known.is_some_and(|r| r.head_sha == plan.head_sha) {
             return Ok(None);
         }
-        ensure_ready(harness, self.root, self.hooks, || {})?;
-        let env = super::models::session_env(self.app, harness, self.root, self.watch)?;
-        let mut agent = HarnessAgent::new(
-            harness,
-            Autonomy::ReadOnly,
-            self.root.to_path_buf(),
-            Arc::new(AtomicBool::new(false)),
-            super::history::meter(self.app, self.root, harness, "review", self.rule),
-        )
-        .with_env(env);
+        let mut agents = Vec::new();
+        for harness in reviewers {
+            ensure_ready(harness, self.root, self.hooks, || {})?;
+            let env = super::models::session_env(self.app, harness, self.root, self.watch)?;
+            let agent = HarnessAgent::new(
+                harness,
+                Autonomy::ReadOnly,
+                self.root.to_path_buf(),
+                Arc::clone(self.stop),
+                super::history::meter(self.app, self.root, harness, "review", self.rule),
+            )
+            .with_env(env);
+            agents.push((harness, agent));
+        }
+        let mut seats: Vec<Seat> = agents
+            .iter_mut()
+            .map(|(harness, agent)| Seat {
+                harness: *harness,
+                agent,
+            })
+            .collect();
 
-        let agents = self.app.state::<Arc<Agents>>().inner().clone();
+        let shown = self.app.state::<Arc<Agents>>().inner().clone();
         let key = format!("review-{}-{}", self.root.display(), pr.number);
-        agents.started(
+        shown.started(
             key.clone(),
             "review",
             self.root.to_path_buf(),
             &format!("Prüft #{} {}", pr.number, pr.title),
         );
-        let result = review_diff(&mut agent, harness, pr, &diff, now(), activity);
-        agents.finished(&key);
+        let result = review(&mut seats, pr, &plan, now(), progress);
+        shown.finished(&key);
         let review = result.map_err(|e| e.to_string())?;
         store.record(&review)?;
         if settings.post_automatically {
@@ -372,9 +489,13 @@ fn watch_once(app: &AppHandle) {
         if settings.auto && !allowed {
             super::inbox::held(app, &root);
         }
-        // Auch die Anmeldung des Agenten muss das erlauben (ADR-0081).
-        let check =
-            settings.auto && allowed && super::logins::permit(app, settings.harness, &root).is_ok();
+        // Auch die Anmeldung jedes Agenten muss das erlauben (ADR-0081).
+        let check = settings.auto
+            && allowed
+            && settings
+                .reviewers()
+                .iter()
+                .all(|h| super::logins::permit(app, *h, &root).is_ok());
         // Wartet noch ein Ergebnis, muss der Posteingang wissen, ob der PR noch
         // offen ist.
         if !check && store.reviews().iter().all(|r| r.posted) {
@@ -395,27 +516,28 @@ fn watch_once(app: &AppHandle) {
             continue;
         }
         let me = forge.current_user().ok().map(|u| u.login);
-        let job = Job {
-            app,
-            root: &root,
-            account: &account,
-            token: &token,
-            path: &path,
-            hooks: false,
-            rule: BudgetRule::Strict,
-            watch: Watch::Alone,
-        };
         for candidate in candidates(prs, &store.reviews(), &settings, me.as_deref())
             .into_iter()
-            .filter(|c| c.watched)
+            .filter(|c| c.watched && !reviews.is_halted(&root, c.pr.number))
         {
             let number = candidate.pr.number;
-            if !reviews.claim(&root, number) {
+            let Some(stop) = reviews.claim(&root, number) else {
                 continue;
-            }
+            };
+            let job = Job {
+                app,
+                root: &root,
+                account: &account,
+                token: &token,
+                path: &path,
+                hooks: false,
+                rule: BudgetRule::Strict,
+                watch: Watch::Alone,
+                stop: &stop,
+            };
             // Fehler eines PRs halten die anderen nicht auf; sie erscheinen
             // beim nächsten Öffnen der Ansicht, wenn der Nutzer selbst prüft.
-            let _ = job.run(&candidate.pr, candidate.review.as_ref(), &mut |_, _| {});
+            let _ = job.run(&candidate.pr, candidate.review.as_ref(), &mut |_| {});
             reviews.release(&root, number);
             super::inbox::poke(app);
         }
@@ -430,4 +552,38 @@ pub fn review_harnesses() -> Vec<HarnessKind> {
         .copied()
         .filter(|h| h.supports(Autonomy::ReadOnly))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn angehaltenes_beginnt_nicht_von_selbst_neu() {
+        let reviews = Reviews::default();
+        let root = Path::new("/projekt");
+        let stop = reviews.claim(root, 7).unwrap();
+        assert!(reviews.claim(root, 7).is_none());
+        reviews.stop(root, 8);
+        assert!(!reviews.is_halted(root, 8));
+        reviews.stop(root, 7);
+        assert!(stop.load(Ordering::Relaxed) && reviews.is_halted(root, 7));
+        reviews.release(root, 7);
+        assert!(!reviews.is_running(root, 7) && reviews.is_halted(root, 7));
+        reviews.resume(root, 7);
+        assert!(!reviews.is_halted(root, 7));
+    }
+
+    #[test]
+    fn fortschritt_kommt_flach_bei_der_oberflaeche_an() {
+        let event = ReviewEvent::Progress(Progress::Part {
+            harness: HarnessKind::Codex,
+            part: 2,
+            of: 5,
+        });
+        assert_eq!(
+            serde_json::to_value(event).unwrap(),
+            serde_json::json!({"kind": "progress", "step": "part", "harness": "codex", "part": 2, "of": 5})
+        );
+    }
 }

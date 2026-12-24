@@ -20,6 +20,8 @@ pub struct ReviewSettings {
     /// Ergebnis ohne Rückfrage als Kommentar zurückschreiben.
     pub post_automatically: bool,
     pub harness: HarnessKind,
+    /// Prüft unabhängig noch einmal, wenn gewünscht (ADR-0087).
+    pub second: Option<HarnessKind>,
     /// Auch eigene PRs prüfen (z. B. die der eigenen Agenten).
     pub include_own: bool,
 }
@@ -30,8 +32,17 @@ impl Default for ReviewSettings {
             auto: false,
             post_automatically: false,
             harness: HarnessKind::Claude,
+            second: None,
             include_own: true,
         }
+    }
+}
+
+impl ReviewSettings {
+    /// Wer prüft: einer oder zwei verschiedene Agenten.
+    pub fn reviewers(&self) -> Vec<HarnessKind> {
+        let second = self.second.filter(|h| *h != self.harness);
+        [Some(self.harness), second].into_iter().flatten().collect()
     }
 }
 
