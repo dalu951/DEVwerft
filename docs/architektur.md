@@ -109,6 +109,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `attachments` | Bilder und Dateien an Aufträgen: Ablage je Auftrag außerhalb des Projekts, Art und Größe prüfen, Weitergabe an jeden Agenten (ADR-0065) |
 | `backup` | Sicherung: Stände je Projekt, Wiederherstellung, Spiegel bei weiteren Diensten, Daten der App (ADR-0042) |
 | `automation` | Eigene Automationen in Klartext: `schedule` (Termine), `events` (Neues beim Git-Dienst), `store` (wer wann starten darf), `brief` und `work` (Auftrag und Ausführung) (ADR-0077) |
+| `browse` | Links im Browser und Dateien im Standardprogramm öffnen, unter Linux mit der Umgebung des Nutzers statt der des AppImage (ADR-0105) |
 | `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `lockfiles` (Sperrdateien aller Paketmanager, ADR-0047), `packages` (neue Pakete prüfen, Wartefrist, ADR-0052; `raise` hebt einzelne Pakete auf eine neue Hauptversion; Python, PHP, Ruby und Yarn im Probeordner, ADR-0084), `bom` (Stückliste eines Projekts, auch für die eigenen Releases, ADR-0092), `guide` (stimmen Befehle und Pfade in `AGENTS.md` noch?), `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
 | `checkpoint` | Stand aller Dateien vor jedem Auftrag einer freien Sitzung, in einem eigenen Repository außerhalb des Projekts; Vorschau und genaues Zurücksetzen (ADR-0075) |
 | `ciwatch` | Rote CI erkennen und vom Agenten reparieren lassen, mit Schutz vor Schleifen |
@@ -118,6 +119,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `diagnostics` | Protokoll und Absturzfänger, bereinigt und nur auf dem Rechner (ADR-0055) |
 | `ecc` | ECC finden, einrichten, prüfen; Skills verwalten |
 | `evals` | Agenten und Modelle mit gleichen Übungsaufgaben vergleichen |
+| `explain` | Auswahlfragen eines Agenten ausführlich und ohne Fachwörter erklären, nur lesend (ADR-0107) |
 | `files` | Dateibaum, Editor, Suchen und Ersetzen; hält jeden Pfad im Projektordner |
 | `flow` | Geführter Feature-Ablauf: Plan, Branch, Tests zuerst, Umsetzung, Review, Prüfung, Übergabe; `progress` hält jeden fertigen Schritt fest, damit es nach einer Unterbrechung dort weitergeht (ADR-0079) |
 | `foreign` | Texte von Dritten bereinigen und kennzeichnen, bevor sie in Aufträge kommen (ADR-0046) |
@@ -195,6 +197,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `diagnostics` | `diagnostics` | wird vor allem anderen eingeschaltet, sieht auch Fehler der Oberfläche |
 | `ecc` | `ecc` | nur Status |
 | `evals` | `evals` | |
+| `explain` | `explain` | auf Klick, mit dem Agenten, der gefragt hat |
 | `files` | `files` | |
 | `flow` | `flow` | eigener Thread je Ablauf |
 | `forge` | `forge` | Konten und Tokens (Schlüsselbund) |

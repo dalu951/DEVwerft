@@ -48,6 +48,8 @@ pub enum Source {
     Page,
     /// Umstiegsanleitung oder Änderungsliste eines Pakets.
     Guide,
+    /// Was ein Agent geschrieben hat, vielleicht mit Worten Dritter.
+    Agent,
 }
 
 impl Source {
@@ -61,6 +63,7 @@ impl Source {
             Source::Commits => "commits",
             Source::Page => "page",
             Source::Guide => "guide",
+            Source::Agent => "agent",
         }
     }
 }

@@ -155,6 +155,10 @@ function answer(prompt) {
       questions: [{ question: "Womit geht es los?", options: ["Bei null", "Bei eins"], recommended: 0 }],
     });
   }
+  if (prompt.includes("Explain a multiple-choice question")) {
+    const option = (meaning) => ({ meaning, good: "Wenn du es so magst.", mind: "Du kannst es später ändern." });
+    return json({ about: "Es geht um die erste Zahl.", options: [option("Wie ein leeres Blatt."), option("Wie der erste Strich.")], advice: "Nimm die Null." });
+  }
   if (prompt.includes("RESEARCH step")) {
     return json({ title: "Zähler", summary: "Ein Schritt.", scope: "large", subtasks: [{ title: "Zählen", acceptance: ["zählt weiter"] }] });
   }
@@ -182,8 +186,24 @@ const finish = (result, failed = false) =>
     usage: { input_tokens: 1, output_tokens: 1 },
   });
 
+/** Stellt eine Auswahlfrage und nennt am Ende die Antwort. */
+async function question(next) {
+  const options = [
+    { label: "SQLite", description: "Eingebettet, dateibasiert" },
+    { label: "PostgreSQL", description: "Client-Server-RDBMS" },
+  ];
+  const input = { questions: [{ question: "Welche Datenbank?", header: "Datenbank", options, multiSelect: false }] };
+  say({ type: "control_request", request_id: "frage-1", request: { subtype: "can_use_tool", tool_name: "AskUserQuestion", input } });
+  for (let line = await next(); line !== null; line = await next()) {
+    const event = JSON.parse(line);
+    if (event.type !== "control_response") continue;
+    return finish(`Gewählt: ${Object.values(event.response.response.updatedInput?.answers ?? {}).join(", ")}`);
+  }
+}
+
 /** Freie Sitzung: fragt vor dem Schreiben und beachtet die Antwort. */
 async function session(task, next) {
+  if (task.includes("Datenbank")) return question(next);
   say({ type: "assistant", message: { content: [{ type: "text", text: "Ich lege die Datei an." }] } });
   const input = { command: "touch gruss.txt", description: "Datei anlegen" };
   say({

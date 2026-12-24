@@ -1,10 +1,9 @@
 //! Protokoll und Absturzbericht (ADR-0055). Nichts davon verlässt den Rechner,
 //! die App öffnet auf Klick nur das leere Formular auf GitHub.
 
+use devwerft_core::browse;
 use devwerft_core::diagnostics::{self, Report};
 use serde::Serialize;
-use tauri::AppHandle;
-use tauri_plugin_opener::OpenerExt;
 
 use super::blocking;
 
@@ -51,18 +50,20 @@ pub async fn diagnostics_seen() -> Result<(), String> {
 
 /// Öffnet das Formular für Fehler im Browser, ohne den Bericht mitzuschicken.
 #[tauri::command]
-pub fn diagnostics_open_issue(app: AppHandle) -> Result<(), String> {
-    app.opener()
-        .open_url(diagnostics::issue_url(VERSION), None::<&str>)
-        .map_err(|err| err.to_string())
+pub async fn diagnostics_open_issue() -> Result<(), String> {
+    blocking(|| browse::link(&diagnostics::issue_url(VERSION))).await
 }
 
 /// Öffnet das Formular für unangemessene Inhalte einer KI.
 #[tauri::command]
-pub fn diagnostics_report_content(app: AppHandle) -> Result<(), String> {
-    app.opener()
-        .open_url(diagnostics::content_url(VERSION), None::<&str>)
-        .map_err(|err| err.to_string())
+pub async fn diagnostics_report_content() -> Result<(), String> {
+    blocking(|| browse::link(&diagnostics::content_url(VERSION))).await
+}
+
+/// Öffnet einen angeklickten Link der Oberfläche im Browser.
+#[tauri::command]
+pub async fn link_open(url: String) -> Result<(), String> {
+    blocking(move || browse::link(&url)).await
 }
 
 /// Hält einen Fehler fest, den die Oberfläche nicht abgefangen hat.

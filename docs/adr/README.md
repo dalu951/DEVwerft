@@ -122,4 +122,5 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0104 | [DEVwerft installiert Git, Node.js und den Agenten selbst](0104-vom-leeren-rechner-zum-agenten.md) |
 | 0105 | [Alte Daten überstehen jedes Update, beschädigte Dateien sperren nichts](0105-alte-daten-und-beschaedigte-dateien.md) |
 | 0106 | [Kernwege und fertige Pakete unter Windows und macOS prüfen](0106-kernwege-und-pakete-unter-windows.md) |
+| 0107 | [Auswahlfragen lassen sich einfach erklären](0107-auswahlfragen-einfach-erklaeren.md) |
 | 0110 | [Eine Projektleitung verteilt Arbeit an Threads, die sich nicht in die Quere kommen](0110-projektleitung-mit-threads.md) |

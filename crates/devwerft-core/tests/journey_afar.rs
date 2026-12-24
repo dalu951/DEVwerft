@@ -143,3 +143,17 @@ fn bilder_kommen_in_stuecken_und_nur_aus_dem_probelauf() {
         assert!(picture_piece(dir.path(), name, 0).is_err(), "{name}");
     }
 }
+
+#[test]
+fn erklaert_wird_nur_eine_frage_zum_gezeigten_bild() {
+    let picture = journey(Path::new("/p")).picture.unwrap();
+    let choice = picture.question(&picture.mark(), 0).unwrap();
+    assert_eq!(choice.question, picture.questions[0].question);
+    assert_eq!(choice.options[1].label, "Nein");
+    assert_eq!(
+        choice.topic,
+        format!("{}: {}", picture.title, picture.summary)
+    );
+    assert!(picture.question("alt", 0).is_err(), "anderes Bild");
+    assert!(picture.question(&picture.mark(), 9).is_err(), "keine Frage");
+}

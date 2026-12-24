@@ -20,6 +20,7 @@ Der Code gilt fünf Minuten und nur für ein Gerät. Ohne Kamera kopierst du den
 
 - laufende Sitzungen und Abläufe live verfolgen
 - Rückfragen beantworten und Freigaben erteilen
+- dir eine Frage mit dem ? im Kreis einfach erklären lassen, wenn du die Fernsteuerung am Rechner erlaubt hast
 - den Stand deiner Projekte ansehen
 - sehen, wann Arbeit nach einer Nutzungsgrenze weitergeht, und sie gleich fortsetzen, wenn du Nachrichten vom Handy annimmst
 - Aufgaben starten und anhalten, wenn du die Fernsteuerung am Rechner erlaubt hast

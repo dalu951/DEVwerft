@@ -79,7 +79,11 @@
         {#if item.subject}<p class="subject">{item.subject}</p>{/if}
         {#if item.detail}<p class="ui-muted detail">{said(item.detail)}</p>{/if}
         {#if expanded === item.id && (request?.kind === "approval" || request?.kind === "question")}
-          <AgentRequest {request} onanswer={(value) => answer(item, value)} />
+          <AgentRequest
+            {request}
+            asker={item.project && item.record ? { project: item.project, harness: null, record: item.record, topic: item.subject } : null}
+            onanswer={(value) => answer(item, value)}
+          />
         {/if}
         <div class="actions">
           {#if item.ask && expanded !== item.id}
