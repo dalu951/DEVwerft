@@ -847,7 +847,7 @@
   </ol>
   <AlarmList items={alarms} />
   {#if proof}
-    <section class="ui-card" aria-label={t("proof.title")}><ProofResult state={proof} /></section>
+    <section class="ui-card probe" aria-label={t("proof.title")}><ProofResult state={proof} /></section>
   {/if}
   {/if}
 
@@ -940,6 +940,7 @@
   details { margin-top: 6px; font-size: 13px; }
   summary { cursor: pointer; color: #52525b; }
   pre { white-space: pre-wrap; font: inherit; line-height: 1.5; background: #fafafa; border: 1px solid #f4f4f5; border-radius: 8px; padding: 10px 12px; margin: 6px 0 0; max-height: 260px; overflow: auto; }
+  .probe { margin-bottom: 12px; }
   .result { display: flex; flex-direction: column; gap: 10px; }
   .result.bad { border-color: #fecaca; }
   .summary { white-space: pre-wrap; line-height: 1.5; max-height: 220px; overflow: auto; }

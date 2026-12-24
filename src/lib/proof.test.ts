@@ -9,10 +9,10 @@ import { i18n } from "./i18n/index.svelte";
 import {
   activityText,
   alarmText,
+  gapText,
   lacking,
   outcomeText,
   proofApi,
-  rangesText,
   survivors,
   type Fault,
   type ProofState,
@@ -107,6 +107,7 @@ describe("Testprobe", () => {
     expect(lacking(state({ faults: [fault("survived")] }))).toBe(true);
     expect(lacking(state({ coverage: { lines: 4, covered: 0, gaps: [gap] } }))).toBe(true);
     expect(survivors(state({ faults: [fault("caught"), fault("survived")] }))).toHaveLength(1);
-    expect(rangesText(gap)).toBe("3 bis 5, 9");
+    expect(gapText(gap)).toBe("a.js, Zeilen 3 bis 5, 9");
+    expect(gapText({ path: "a.js", ranges: [[6, 6]] })).toBe("a.js, Zeile 6");
   });
 });

@@ -103,7 +103,7 @@
           <button class={fixable ? "secondary" : "primary"} onclick={start} disabled={starting}>{view ? t("proof.again") : t("proof.start")}</button>
           <label class="muted">
             {t("proof.minutes")}
-            <select bind:value={minutes}>
+            <select class="ui-input" bind:value={minutes}>
               {#each MINUTES as n (n)}<option value={n}>{t("proof.minutesOption", { n })}</option>{/each}
             </select>
           </label>
@@ -127,4 +127,5 @@
   @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
   .buttons { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   label { display: flex; align-items: center; gap: 6px; }
+  select { width: auto; }
 </style>

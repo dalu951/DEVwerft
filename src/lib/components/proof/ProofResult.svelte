@@ -1,7 +1,7 @@
 <script lang="ts">
   // Was die Probe mit eingebauten Fehlern ergab (ADR-0083).
   import { t } from "#lib/i18n/index.svelte";
-  import { outcomeText, rangesText, survivors, type ProofState } from "#lib/proof.svelte";
+  import { gapText, outcomeText, survivors, type ProofState } from "#lib/proof.svelte";
 
   let { state, onOpen }: { state: ProofState; /** Öffnet eine Stelle im Editor. */ onOpen?: (path: string, line: number) => void } = $props();
 
@@ -37,7 +37,7 @@
       <h4>{t("proof.gaps")}</h4>
       <ul>
         {#each coverage.gaps as gap (gap.path)}
-          <li>{@render place(gap.path, gap.ranges[0]?.[0] ?? 1, t("proof.lines", { path: gap.path, lines: rangesText(gap) }))}</li>
+          <li>{@render place(gap.path, gap.ranges[0]?.[0] ?? 1, gapText(gap))}</li>
         {/each}
       </ul>
     {/if}

@@ -90,9 +90,13 @@ export function activityText(state: ProofState): string {
   }
 }
 
-/** Zeilenbereiche wie „3 bis 5, 9“. */
-export const rangesText = (gap: Gap): string =>
-  gap.ranges.map(([from, to]) => (from === to ? String(from) : t("proof.range", { from, to }))).join(", ");
+/** Datei und Zeilen, zum Beispiel „a.js, Zeilen 3 bis 5, 9“. */
+export function gapText({ path, ranges }: Gap): string {
+  const [first] = ranges;
+  if (ranges.length === 1 && first[0] === first[1]) return t("proof.line", { path, line: first[0] });
+  const lines = ranges.map(([from, to]) => (from === to ? String(from) : t("proof.range", { from, to }))).join(", ");
+  return t("proof.lines", { path, lines });
+}
 
 /** Das Ergebnis in ein bis zwei Sätzen. */
 export function outcomeText(state: ProofState): { text: string; tone: "ok" | "warn" | "neutral" } {
