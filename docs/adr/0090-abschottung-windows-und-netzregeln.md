@@ -74,11 +74,18 @@
     Dateien Minuten. Die App erledigt das bei der Einrichtung und beim Start im Hintergrund.
   - Andere Programme, die auf die Verschlüsselung von Windows bauen, erreichen dort keine
     `https`-Adressen: das `curl` von Windows, Webabrufe in PowerShell, NuGet und Verzeichnisse für
-    Rust-Pakete neben crates.io. Node, Python und Go bringen eine eigene mit. .NET-Pakete lädt man
-    vorher selbst im Terminal.
+    Rust-Pakete neben crates.io. Node, Python und Go bringen eine eigene mit.
+  - **Der Rust-Compiler und .NET laufen im Schutz unter Windows nicht.** Beide legen beim Start eine
+    benannte Sperre an. Der Ordner dafür gehört der Anmeldung des Nutzers, andere Konten dürfen dort
+    nichts anlegen, und ändern könnte das nur ein Systemdienst. Auch die eigene Ablage, die Windows je
+    Prozess kennt (`BNO isolation`), hilft nicht: `KernelBase.dll` verlangt in jedem Prozess zuerst
+    alle Rechte am gemeinsamen Ordner. Bekäme der Agent die Anmeldekennung des Nutzers, könnte er den
+    Speicher von dessen Programmen lesen. Die App sagt es neben der Einrichtung, der Ausweg ist, den
+    Schutz für das Projekt abzuschalten.
+  - Ordner, denen ein Programm beim Anlegen eigene Rechte gibt, lehnt Windows im Projekt ab, etwa
+    `os.mkdir(…, 0o700)` in Python. Im temporären Ordner geht es, deshalb laufen `pip` und `tempfile`.
   - Git Bash läuft unter Windows nur aus „Git for Windows“, nicht aus einem eigenen MSYS2. Andere
-    Programme, die benannte Windows-Objekte anlegen, etwa gemeinsame Sperren zwischen Prozessen,
-    scheitern unter Umständen.
+    Programme mit benannten Sperren scheitern aus demselben Grund wie der Rust-Compiler.
   - Kimi Code bemerkt unter Windows geänderte Einstellungen und Skills erst beim nächsten Start, weil
     es dafür den Benutzerordner überwachen müsste.
   - Der eigene Schutz der freien Befehle von Claude Code mit fremdem Modell (ADR-0067) bleibt bei

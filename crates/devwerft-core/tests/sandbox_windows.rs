@@ -294,7 +294,11 @@ mod windows {
             "[package]\nname = \"probe\"\nversion = \"0.1.0\"\n\n[dependencies]\nitoa = \"1\"\n",
         )
         .unwrap();
-        assert!(world.run("rust", false, "cargo", &["fetch"]).success);
+        assert!(world.run("rust", false, "cargo", &["update"]).success);
+        // Lädt über einen temporären Ordner, den Python nur für sich freigibt.
+        let pip = "-m pip download --no-deps -d pakete idna";
+        let pip: Vec<&str> = pip.split(' ').collect();
+        assert!(world.run("proj", false, "python", &pip).success);
         let lock = fs::read_to_string(project.join("Cargo.lock")).unwrap();
         assert!(lock.contains("registry+https://github.com/rust-lang/crates.io-index"));
     }

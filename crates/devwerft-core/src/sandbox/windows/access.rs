@@ -77,8 +77,12 @@ fn deny(sid: &Sid, mask: u32, inherit: u32) -> Entry<'_> {
 }
 
 /// Lässt das Konto an das, was `policy` erlaubt, und liefert die Kennungen, die
-/// dieser Lauf dafür braucht.
-pub(in crate::sandbox) fn apply(policy: &Policy, account: &Account) -> io::Result<Vec<String>> {
+/// dieser Lauf dafür braucht. `shared` ist der Zwischenspeicher aller Agenten.
+pub(in crate::sandbox) fn apply(
+    policy: &Policy,
+    account: &Account,
+    shared: &Path,
+) -> io::Result<Vec<String>> {
     // Lesen, Ergänzen, Schreiben: Zwei Starts dürfen sich nicht überholen.
     static LOCK: Mutex<()> = Mutex::new(());
     let _lock = LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -110,18 +114,23 @@ pub(in crate::sandbox) fn apply(policy: &Policy, account: &Account) -> io::Resul
         let own = Sid::of_grant(path, access)?;
         let done = match access {
             Access::Read => add(path, &[allow(&group, READ, ALL), allow(&own, READ, ALL)]),
-            Access::Write => add(
-                path,
-                &[
+            Access::Write => {
+                let mut entries = vec![
                     allow(&group, WRITE, ALL),
                     allow(&own, WRITE, ALL),
                     // Was der Agent anlegt, gehört seinem Konto. Du behältst
-                    // trotzdem alle Rechte, und ein Agent in einem anderen
-                    // Projekt kann sich als Besitzer keine nehmen.
+                    // trotzdem alle Rechte.
                     allow(&user, FILE_ALL_ACCESS, ALL),
-                    allow(&owner, READ_CONTROL, INSIDE),
-                ],
-            ),
+                ];
+                if path != shared {
+                    // Ein Agent in einem anderen Projekt kann sich als Besitzer
+                    // keine Rechte nehmen. Im Zwischenspeicher haben ohnehin alle
+                    // dieselben, und Python legt dort Ordner mit eigenen Rechten
+                    // an, was Windows mit diesem Eintrag ablehnt.
+                    entries.push(allow(&owner, READ_CONTROL, INSIDE));
+                }
+                add(path, &entries)
+            }
         };
         match (done, access) {
             (Ok(()), _) => own.text().map(Some),

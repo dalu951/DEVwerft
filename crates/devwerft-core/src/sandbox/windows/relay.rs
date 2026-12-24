@@ -253,9 +253,6 @@ fn start_restricted() -> io::Result<i32> {
         Sid::parse("S-1-5-32-545")?, // Benutzer
         Sid::parse("S-1-5-12")?,     // Eingeschränkt
     ];
-    if std::env::var_os("PROBE_BESITZER").is_some() {
-        sids.push(Sid::parse("S-1-3-4")?);
-    }
     for sid in std::env::var(SIDS).unwrap_or_default().split(',') {
         if !sid.is_empty() {
             sids.push(Sid::parse(sid)?);

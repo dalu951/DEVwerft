@@ -97,6 +97,7 @@
         <button class="ui-btn" disabled={busy} onclick={() => setUp(false)}>{t("sandbox.removeSetup")}</button>
         <p class="ui-muted small">{t("sandbox.removeSetupHint")}</p>
       {/if}
+      <p class="ui-muted small">{t("sandbox.setupLimit")}</p>
     </div>
   {/if}
   {#if project && settings}

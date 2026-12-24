@@ -18,6 +18,8 @@ export default defineMessages({
     "sandbox.setup": "Schutz einrichten",
     "sandbox.setupHint":
       "Windows fragt einmal nach Administratorrechten. DEVwerft legt damit zwei Konten an, unter denen nur Agenten arbeiten. Du siehst sie beim Anmelden nicht.",
+    "sandbox.setupLimit":
+      "Rust und .NET lassen sich unter Windows im Schutz nicht übersetzen. Schalte ihn für solche Projekte ab.",
     "sandbox.settingUp": "Der Schutz wird eingerichtet. Das kann ein paar Minuten dauern …",
     "sandbox.removeSetup": "Einrichtung entfernen",
     "sandbox.removeSetupHint": "Löscht die Konten der Agenten wieder. Danach sind sie nur noch teilweise abgeschottet.",
@@ -60,6 +62,8 @@ export default defineMessages({
     "sandbox.setup": "Set up protection",
     "sandbox.setupHint":
       "Windows asks once for administrator rights. DEVwerft uses them to create two accounts that only agents work under. You will not see them when you sign in.",
+    "sandbox.setupLimit":
+      "On Windows, Rust and .NET cannot be compiled inside the protection. Turn it off for such projects.",
     "sandbox.settingUp": "Setting up the protection. This can take a few minutes …",
     "sandbox.removeSetup": "Remove setup",
     "sandbox.removeSetupHint": "Deletes the agents’ accounts again. After that, agents are only partly isolated.",

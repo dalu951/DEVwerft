@@ -257,7 +257,7 @@ impl Sandbox {
                 fenced: false,
                 reads: &[],
             };
-            super::windows::apply(&self.policy(&job, &program)?, &account)?;
+            super::windows::apply(&self.policy(&job, &program)?, &account, &real(&self.cache))?;
         }
         Ok(())
     }
@@ -350,7 +350,7 @@ impl Sandbox {
                 policy.grants.entry(root.clone()).or_insert(read);
             }
         }
-        let sids = super::windows::apply(&policy, &account)?;
+        let sids = super::windows::apply(&policy, &account, &real(&self.cache))?;
         let shell = git.as_deref().map(|root| (root, places.as_path()));
         let mut command =
             super::windows::relay(&program, job.args, &sids, filter.is_some(), shell)?;
