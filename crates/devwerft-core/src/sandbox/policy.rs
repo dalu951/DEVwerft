@@ -704,6 +704,24 @@ mod tests {
         assert!(policy.hide.is_empty());
     }
 
+    /// Sonst fände ein Agent weder Git noch Node.js, oder er könnte sie austauschen.
+    #[test]
+    fn von_devwerft_installiertes_ist_nur_lesbar() {
+        let p = place(&["proj/"]);
+        let root = crate::toolbox::Places::in_home(&p.home).root;
+        fs::create_dir_all(root.join("npm")).unwrap();
+        let path = [root.join("npm")];
+        let policy = p.policy(|i| i.path = &path);
+        let above: Vec<Access> = policy
+            .grants
+            .iter()
+            .filter(|(dir, _)| root.starts_with(dir) || dir.starts_with(&root))
+            .map(|(_, access)| *access)
+            .collect();
+        assert!(!above.is_empty());
+        assert!(above.iter().all(|access| *access == Access::Read));
+    }
+
     #[test]
     fn werkzeuge_aus_path_samt_paketordner() {
         let p = place(&["proj/", "node22/bin/node", "skripte/x", ".ssh/x"]);
