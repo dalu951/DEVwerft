@@ -34,9 +34,9 @@
 </div>
 
 <style>
-  .way-out { margin: 0 0 12px; padding: 12px 14px; border-radius: 8px; background: var(--warn-bg); font-size: 13px; line-height: 1.5; }
+  .way-out { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-muted); font-size: 13px; line-height: 1.5; }
   p { margin: 4px 0; }
   ol { display: grid; gap: 10px; margin: 8px 0 0; padding-left: 18px; }
-  code { display: block; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); overflow-wrap: anywhere; user-select: all; }
+  code { display: block; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); overflow-wrap: anywhere; user-select: all; }
   .links { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 </style>
