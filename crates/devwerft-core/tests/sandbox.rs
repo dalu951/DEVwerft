@@ -328,7 +328,8 @@ fn abbruch_erreicht_auch_abgesetzte_prozesse() {
     use std::time::Duration;
     let world = world();
     let project = world.home.join("proj");
-    let script = "trap '' TERM; (setsid sh -c 'while :; do echo x >> beat; sleep 0.05; done' &); \
+    let script = "trap '' TERM; (python3 -c 'import os; os.setsid(); os.execvp(\"sh\", [\"sh\", \"-c\", \
+                  \"while :; do echo x >> beat; sleep 0.05; done\"])' &); \
                   while :; do sleep 0.1; done";
     let args = ["-c".to_string(), script.to_string()];
     for level in levels() {
@@ -553,9 +554,16 @@ t('eigener', lambda: get('http://127.0.0.1:%d/a.txt' % s.server_port))
     assert_eq!(line("modell"), "modell HALLO");
     assert_eq!(line("eigener"), "eigener projekt");
     assert!(line("gesperrt").contains("403"), "{out}");
-    for closed in ["anderes", "vorbei", "name"] {
+    for closed in ["vorbei", "name"] {
         assert!(line(closed).contains("NEIN"), "{out}");
     }
+    // Ein eigenes Netz samt eigenem 127.0.0.1 gibt es nur unter Linux.
+    let neighbour = if cfg!(target_os = "linux") {
+        "NEIN"
+    } else {
+        "HALLO"
+    };
+    assert!(line("anderes").contains(neighbour), "{out}");
     assert_eq!(
         world.sandbox.blocked(&world.home.join("proj")),
         ["boese.example"]

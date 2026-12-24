@@ -18,7 +18,7 @@ use super::survey::Server;
 use super::visit::{WebVisitor, server_member};
 use super::{Audience, Doubt, Exposure, Guest, Place, Report, Survey};
 use crate::project::Block;
-use crate::sandbox::{self, Job, Tree};
+use crate::sandbox::{self, Job, Reach, Tree};
 use crate::terminal::PortWatcher;
 
 const SEED: &str = include_str!("seed.cjs");
@@ -64,7 +64,11 @@ fn job<'a>(dir: &'a Path, program: &'a str, args: &'a [String]) -> Job<'a> {
 fn start(dir: &Path, data: &Path, host: &str, cancel: &AtomicBool) -> Start {
     let npm = crate::harness::resolve("npm");
     let args = npm.args(["run", "start"].map(String::from));
-    let Ok(mut command) = sandbox::command(&job(dir, &npm.name, &args)) else {
+    let reach = Reach {
+        serves: true,
+        ..Reach::default()
+    };
+    let Ok(mut command) = sandbox::command_reaching(&job(dir, &npm.name, &args), reach) else {
         return Start::Failed;
     };
     command

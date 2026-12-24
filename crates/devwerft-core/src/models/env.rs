@@ -21,6 +21,9 @@ pub struct HarnessEnv {
     pub defaults: Option<(String, String)>,
     /// Das Modell des Profils, für den Verbrauch.
     pub model: Option<String>,
+    /// Adresse des Modells. Der Agent erreicht sie auch, wenn das Projekt sein
+    /// Netz einschränkt (ADR-0090).
+    pub endpoint: Option<String>,
 }
 
 /// Variable, über die Codex und OpenCode den Schlüssel des Profils lesen.
@@ -92,6 +95,7 @@ pub fn harness_env(
 
     let mut env = HarnessEnv {
         model: Some(profile.model.clone()),
+        endpoint: Some(profile.base_url.clone()),
         ..HarnessEnv::default()
     };
     match harness {

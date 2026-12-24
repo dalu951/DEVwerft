@@ -2,6 +2,7 @@
 //! Benutzerordner gesperrt und nur Erlaubtes geöffnet. Bei Seatbelt gilt die
 //! letzte passende Regel.
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use super::policy::{Access, Policy};
@@ -16,6 +17,15 @@ fn quote(path: &Path) -> String {
 fn matcher(path: &Path) -> String {
     let kind = if path.is_file() { "literal" } else { "subpath" };
     format!("({kind} {})", quote(path))
+}
+
+/// Ordner im Benutzerordner, in denen etwas Geschütztes liegt.
+fn holders(policy: &Policy) -> BTreeSet<&Path> {
+    let kept = policy.protect.iter().chain(&policy.hide);
+    kept.chain(&policy.veil)
+        .flat_map(|path| path.ancestors().skip(1))
+        .filter(|folder| folder.starts_with(&policy.home))
+        .collect()
 }
 
 /// `filtered`: Nach draußen geht es nur über den Filter der App auf diesem Rechner.
@@ -53,11 +63,20 @@ pub(super) fn profile(policy: &Policy, harness: Option<HarnessKind>, filtered: b
     for path in policy.hide.iter().chain(&policy.veil) {
         rules.push(format!("(deny file-read* file-write* {})", matcher(path)));
     }
+    // Die Regeln hängen am Namen: Ließe sich `.git` umbenennen, wären die Hooks
+    // darin unter dem neuen Namen offen.
+    for folder in holders(policy) {
+        rules.push(format!(
+            "(deny file-write-unlink (literal {}))",
+            quote(folder)
+        ));
+    }
     if filtered {
         // Auch keine Namensauflösung: Über Anfragen nach Namen ließe sich
         // ebenfalls etwas verschicken. Der Filter löst sie selbst auf.
         rules.push("(deny network-outbound)".into());
         rules.push("(allow network-outbound (remote ip \"localhost:*\"))".into());
+        rules.push("(deny mach-lookup (global-name \"com.apple.dnssd.service\"))".into());
     }
     if harness == Some(HarnessKind::Claude) {
         // Claude Code legt seine Anmeldung im Schlüsselbund ab. Einträge
@@ -111,6 +130,7 @@ mod tests {
                 < at("(deny file-write* (subpath \"/Users/u/a\\\"b/.git/hooks\"))")
         );
         at("(deny file-read* file-write* (subpath \"/Users/u/.ssh\"))");
+        at("(deny file-write-unlink (literal \"/Users/u/a\\\"b/.git\"))");
         at("com.apple.SecurityServer");
         assert!(profile(&policy, Some(HarnessKind::Claude), false).contains("Library/Keychains"));
     }

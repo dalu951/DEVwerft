@@ -16,7 +16,7 @@ mod setup;
 mod sid;
 
 pub(super) use access::apply;
-pub(super) use account::{Account, firewall_blocks, ready};
+pub(super) use account::{firewall_blocks, ready};
 pub(super) use relay::{relay, works};
 pub use setup::{remove, setup};
 

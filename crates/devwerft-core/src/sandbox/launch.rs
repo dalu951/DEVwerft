@@ -223,6 +223,41 @@ impl Sandbox {
         })
     }
 
+    /// Gibt Werkzeuge und Anmeldungen der Agenten vorab frei. Beim ersten Mal
+    /// dauert das bei großen Ordnern; sonst wartete darauf der erste Auftrag.
+    #[cfg(windows)]
+    pub fn prepare(&self) -> io::Result<()> {
+        let Some(account) = super::windows::ready() else {
+            return Ok(());
+        };
+        let workdir = real(&self.cache).join("tmp");
+        std::fs::create_dir_all(&workdir)?;
+        let program = std::env::current_exe()?;
+        let kinds = HarnessKind::ALL.iter().copied().map(Some);
+        for harness in std::iter::once(None).chain(kinds) {
+            // Ordner von Agenten, die es hier nicht gibt, bleiben ungeboren.
+            let known = harness.is_none_or(|h| {
+                needed_dirs(h)
+                    .iter()
+                    .any(|dir| self.home.join(dir).exists())
+            });
+            if !known {
+                continue;
+            }
+            let job = Job {
+                program: "",
+                args: &[],
+                workdir: &workdir,
+                harness,
+                read_only: false,
+                fenced: false,
+                reads: &[],
+            };
+            super::windows::apply(&self.policy(&job, &program)?, &account)?;
+        }
+        Ok(())
+    }
+
     /// Zuletzt abgelehnte Ziele, die noch nicht erlaubt sind.
     pub fn blocked(&self, project: &Path) -> Vec<String> {
         let project = project_of(&real(project));

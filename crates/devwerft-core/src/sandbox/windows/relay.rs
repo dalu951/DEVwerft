@@ -115,6 +115,8 @@ pub(in crate::sandbox) fn works() -> bool {
     run().unwrap_or(false)
 }
 
+/// Die Ausgabe geht an die App, die sie dem Nutzer als Fehler des Agenten zeigt.
+#[allow(clippy::print_stderr)]
 fn report(step: &str, result: io::Result<i32>) -> i32 {
     result.unwrap_or_else(|err| {
         eprintln!("DEVwerft konnte den Agenten nicht abgeschottet starten ({step}): {err}");

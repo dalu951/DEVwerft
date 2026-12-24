@@ -125,6 +125,7 @@ pub fn run() {
             checks::check_limit_save,
             sandbox::sandbox_status,
             sandbox::sandbox_save,
+            sandbox::sandbox_setup,
             trust::trust_report,
             trust::trust_detail,
             trust::trust_approve,
