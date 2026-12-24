@@ -26,6 +26,10 @@ As long as a version is not signed with a publisher certificate, Windows and mac
 - **Windows:** Click “More info”, then “Run anyway”.
 - **macOS:** Try to open DEVwerft once. Then open System Settings, “Privacy & Security”, scroll down and click “Open Anyway”.
 
+### Is the file genuine?
+
+From version 0.1.3 on, the release page offers proofs next to the packages. They let you check whether your file is undamaged, whether it was really built from DEVwerft's source code and which third-party components it contains. You don't have to do this. If you want to, the link “guide” on the release page takes you through the steps.
+
 ## Install an agent
 
 DEVwerft does not come with an agent of its own. Claude Code is the easiest way to start:

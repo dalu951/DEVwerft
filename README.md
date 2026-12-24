@@ -17,6 +17,7 @@ und ohne Telemetrie.
 - **Herunterladen:** [Release-Seite](https://github.com/dalu951/devwerft/releases)
 - **Handbuch:** [Deutsch](docs/handbuch/de/01-start.md) · [English](docs/handbuch/en/01-start.md), auch in der App unter „Handbuch“
 - **Mitmachen:** [CONTRIBUTING.md](CONTRIBUTING.md) · **Sicherheitslücke melden:** [SECURITY.md](SECURITY.md)
+- **Echtheit prüfen:** [Nachweise je Version](docs/nachweise.md) (ab 0.1.3)
 - **Signierung:** [Code signing policy](docs/code-signing-policy.md)
 
 *In English: DEVwerft is a desktop app that turns ideas into finished, maintained software using the
@@ -55,10 +56,12 @@ Aufbau, Befehle und Regeln. Claude Code und Gemini CLI finden sie über `CLAUDE.
 cd mobile
 npx tauri dev                      # Begleiter als Fenster auf dem Desktop
 npx tauri android init && npx tauri android dev   # Android (SDK + NDK nötig)
-npx tauri ios init && npx tauri ios dev           # iOS (macOS + Xcode nötig)
+npx tauri ios init && ../scripts/ios-prepare.sh && npx tauri ios dev  # iOS (macOS + Xcode nötig)
 ```
 
-Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anforderung.
+Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anforderung. Signierte Android-Pakete baut der Workflow
+„Android-Release“. Was App Store und Google Play verlangen, steht in [docs/begleiter/store.md](docs/begleiter/store.md). Ohne
+gekoppelten Rechner zeigt „Ohne Rechner ausprobieren“ alle Funktionen.
 
 ## Enthaltene Bereiche
 

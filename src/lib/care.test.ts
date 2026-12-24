@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { heldText, isReady, type HeldPackage, type HoldReason, type Outdated } from "./care";
+import { bomFile, heldText, isReady, type HeldPackage, type HoldReason, type Outdated } from "./care";
 import { i18n } from "./i18n/index.svelte";
 
 const outdated = (part: Partial<Outdated>): Outdated => ({
@@ -39,5 +39,13 @@ describe("heldText", () => {
     expect(young).toContain("26.12.2026");
     expect(heldText(held({ kind: "malware", id: "MAL-1" }))).toContain("MAL-1");
     expect(heldText(held({ kind: "unknown-package" }, ""))).toBe("a (nicht im Verzeichnis)");
+  });
+});
+
+describe("bomFile", () => {
+  it("nennt die Datei nach dem Projektordner", () => {
+    expect(bomFile("/home/mia/notizen")).toBe("notizen.cdx.json");
+    expect(bomFile("C:\\Projekte\\Meine Notizen\\")).toBe("Meine Notizen.cdx.json");
+    expect(bomFile("/")).toBe("projekt.cdx.json");
   });
 });

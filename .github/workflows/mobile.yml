@@ -103,6 +103,14 @@ jobs:
       - name: iOS-Projekt erzeugen
         working-directory: mobile
         run: npx tauri ios init --ci
+      - name: Symbol und Datenschutzangaben ergänzen
+        run: scripts/ios-prepare.sh
       - name: Für den Simulator bauen
         working-directory: mobile
         run: npx tauri ios build --target aarch64-sim --debug --ci
+      - name: Datenschutzangaben in der App prüfen
+        run: |
+          set -euo pipefail
+          app=$(find mobile/src-tauri/gen/apple/build ~/Library/Developer/Xcode/DerivedData -name '*.app' -type d 2>/dev/null | head -1)
+          test -f "$app/PrivacyInfo.xcprivacy"
+          plutil -lint "$app/PrivacyInfo.xcprivacy"

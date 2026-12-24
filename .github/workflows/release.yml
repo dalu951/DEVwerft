@@ -1,6 +1,7 @@
 name: Release
 
-# Signierte Desktop-Builds mit Auto-Update (ADR-0020).
+# Signierte Desktop-Builds mit Auto-Update (ADR-0020), dazu Stückliste, Prüfsummen
+# und Herkunftsnachweis (ADR-0092).
 #
 # Auslöser: ein Tag `v*` (z. B. aus „Release vorbereiten“ in der Repo-Pflege)
 # oder von Hand. Ohne Secrets entsteht trotzdem ein vollständiger Build,
@@ -15,12 +16,19 @@ on:
       - ".github/workflows/release.yml"
       - "scripts/release-config.mjs"
       - "scripts/release-notes.mjs"
+      - "scripts/release-proof.mjs"
+      - "crates/devwerft-core/examples/stueckliste.rs"
   workflow_dispatch:
     inputs:
       dry_run:
         description: "Nur bauen, nichts veröffentlichen"
         type: boolean
         default: true
+      macos_runner:
+        description: "Rechner für macOS (Intel-Macs sind oft eher frei, bauen aber viel länger)"
+        type: choice
+        options: [macos-latest, macos-15-intel]
+        default: macos-latest
 
 concurrency:
   group: release-${{ github.ref }}
@@ -48,21 +56,27 @@ jobs:
       owner: ${{ steps.repo.outputs.owner }}
       name: ${{ steps.repo.outputs.name }}
       matrix: ${{ steps.matrix.outputs.include }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Plattformen wählen
         id: matrix
         # Pull Requests bauen nur Linux, weil macOS- und Windows-Minuten in privaten
         # Repos ein Vielfaches kosten. Tags und Läufe von Hand bauen alle drei.
+        env:
+          MACOS_RUNNER: ${{ inputs.macos_runner || 'macos-latest' }}
         run: |
           linux='{"platform":"linux","os":"ubuntu-22.04","args":"","rust_targets":""}'
-          macos='{"platform":"macos","os":"macos-latest","args":"--target universal-apple-darwin","rust_targets":"aarch64-apple-darwin,x86_64-apple-darwin"}'
+          macos='{"platform":"macos","os":"'"$MACOS_RUNNER"'","args":"--target universal-apple-darwin","rust_targets":"aarch64-apple-darwin,x86_64-apple-darwin"}'
           windows='{"platform":"windows","os":"windows-latest","args":"","rust_targets":""}'
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             echo "include=[$linux]" >> "$GITHUB_OUTPUT"
           else
             echo "include=[$macos,$windows,$linux]" >> "$GITHUB_OUTPUT"
           fi
+      - name: App-Version lesen
+        id: version
+        run: echo "version=$(jq -er .version src-tauri/tauri.conf.json)" >> "$GITHUB_OUTPUT"
       - name: Release-Repo bestimmen
         id: repo
         run: |
@@ -119,7 +133,8 @@ jobs:
       matrix:
         include: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # Ein Intel-Mac braucht für das universelle Paket mehr als doppelt so lange wie ein ARM-Mac.
+    timeout-minutes: 120
     permissions:
       contents: write
     env:
@@ -230,8 +245,8 @@ jobs:
           releaseBody: ${{ needs.prepare.outputs.notes }}
           args: ${{ matrix.args }} --config ${{ runner.temp }}/tauri.release.json
 
-      - name: Pakete aufheben (Probelauf)
-        if: env.DRY_RUN == 'true'
+      # Im Probelauf zum Ansehen, sonst Grundlage der Prüfsummen.
+      - name: Pakete aufheben
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: devwerft-${{ matrix.platform }}
@@ -243,6 +258,9 @@ jobs:
             target/**/release/bundle/**/*.AppImage*
             target/**/release/bundle/**/*.deb*
             target/**/release/bundle/**/*.rpm*
+            !target/**/release/bundle/appimage/tools/**
+          if-no-files-found: error
+          overwrite: true
           retention-days: 7
 
       - name: Schlüsselbund aufräumen
@@ -251,9 +269,102 @@ jobs:
           security delete-keychain "$RUNNER_TEMP/build.keychain" 2>/dev/null || true
           rm -f "$RUNNER_TEMP/AuthKey.p8"
 
+  # Eigener Job: Hier laufen Bauskripte fremder Pakete, deshalb ohne jedes Schreibrecht.
+  bom:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BOM: Devwerft_${{ needs.prepare.outputs.version }}_sbom.cdx.json
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: ". -> target"
+      - name: Stückliste schreiben
+        run: cargo run --locked -p devwerft-core --example stueckliste -- . DEVwerft "$VERSION" "$BOM"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stueckliste
+          path: ${{ env.BOM }}
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  proof:
+    needs: [prepare, build, bom]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      # Für den Herkunftsnachweis: GitHub bestätigt damit, welcher Lauf unterschreibt.
+      id-token: write
+      attestations: write
+    # Das Token bekommen nur die beiden Schritte, die mit dem Release sprechen.
+    env:
+      RELEASE_ID: ${{ needs.prepare.outputs.release_id }}
+      BOM: Devwerft_${{ needs.prepare.outputs.version }}_sbom.cdx.json
+      PROVENANCE: Devwerft_${{ needs.prepare.outputs.version }}_provenance.sigstore.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: devwerft-*
+          path: gebaut
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stueckliste
+          path: nachweise
+      - name: Prüfsummen schreiben
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          assets=()
+          if [ "$DRY_RUN" != "true" ]; then
+            gh api "repos/$RELEASE_REPO/releases/$RELEASE_ID/assets?per_page=100" > assets.json
+            assets=(assets.json)
+          fi
+          node scripts/release-proof.mjs gebaut "nachweise/$BOM" nachweise/SHA256SUMS "${assets[@]}"
+      # Nicht bei Pull Requests: Der Nachweis steht dauerhaft in einem öffentlichen Verzeichnis,
+      # dorthin gehört kein Stand, den noch niemand übernommen hat.
+      - name: Herkunft bestätigen
+        id: attest
+        if: github.event_name != 'pull_request'
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: nachweise/SHA256SUMS
+      - name: Nachweis ablegen
+        if: github.event_name != 'pull_request'
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+        run: cp "$BUNDLE" "nachweise/$PROVENANCE"
+      - name: Nachweise zum Release legen
+        if: env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          for file in SHA256SUMS "$BOM" "$PROVENANCE"; do
+            # Von einem früheren Anlauf kann die Datei schon da sein.
+            old=$(jq -r --arg name "$file" '.[] | select(.name == $name) | .id' assets.json)
+            [ -z "$old" ] || gh api -X DELETE "repos/$RELEASE_REPO/releases/assets/$old" --silent
+            gh api -X POST "https://uploads.github.com/repos/$RELEASE_REPO/releases/$RELEASE_ID/assets?name=$file" \
+              -H "Content-Type: application/octet-stream" --input "nachweise/$file" --silent
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nachweise
+          path: nachweise
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
+
   publish:
-    # Erst wenn alle Plattformen fertig sind, sehen Nutzer das Update.
-    needs: [prepare, build]
+    # Erst wenn alle Plattformen und Nachweise fertig sind, sehen Nutzer das Update.
+    needs: [prepare, build, proof]
     if: needs.prepare.outputs.created == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10

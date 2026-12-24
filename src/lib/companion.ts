@@ -1,8 +1,10 @@
-import { t, said } from "#lib/i18n/index.svelte";
+import { i18n, t, said } from "#lib/i18n/index.svelte";
 import { Channel, invoke } from "#lib/tauri";
 import type { Answer, SessionEvent } from "#lib/harness";
 import type { FlowEvent } from "#lib/flow";
 import type { Ask } from "#lib/talk.svelte";
+import { consent } from "#lib/consent.svelte";
+import type { DemoDesktop } from "#lib/demo/desktop";
 
 // Spiegel der Rust-Typen aus mobile/src-tauri und crates/devwerft-link
 export interface SessionSummary {
@@ -79,9 +81,26 @@ function settle(id: number, data: unknown, error: string | null) {
   else waiting?.fail(new Error(said(error)));
 }
 
+/** Statt des echten Rechners, solange die Vorführung läuft. */
+let demo: DemoDesktop | null = null;
+
+const call = <T>(...args: Parameters<typeof invoke>): Promise<T> =>
+  demo ? (demo.call(args[0], args[1] as Record<string, unknown>) as Promise<T>) : invoke<T>(...args);
+
+/** Führt diese Anfrage dazu, dass ein KI-Anbieter etwas vom Handy bekommt? */
+function reachesAi(ask: Ask): boolean {
+  if (ask.what === "product-step") return ask.step.do !== "pause";
+  return ask.what === "follow-up" || ask.what === "send-waiting";
+}
+
+/** Ohne Zustimmung geht nichts an eine KI (ADR-0094). */
+async function permit() {
+  if (!(await consent.ask())) throw new Error(t("consent.refused"));
+}
+
 export const companion = {
-  info: () => invoke<Info>("companion_info"),
-  pair: (ticket: string) => invoke<Info>("companion_pair", { ticket, device: deviceName() }),
+  info: () => call<Info>("companion_info"),
+  pair: (ticket: string) => call<Info>("companion_pair", { ticket, device: deviceName() }),
   connect: (onUpdate: (u: Update) => void) => {
     const updates = new Channel<Update>();
     updates.onmessage = (u) => {
@@ -94,17 +113,22 @@ export const companion = {
       }
       onUpdate(u);
     };
-    return invoke<void>("companion_connect", { device: deviceName(), updates });
+    return call<void>("companion_connect", { device: deviceName(), updates });
   },
-  refresh: () => invoke<void>("companion_refresh"),
-  projects: () => invoke<void>("companion_projects"),
-  start: (projectId: string, kind: RemoteStartKind, task: string, harness: string | null) =>
-    invoke<void>("companion_start", { projectId, kind, task, harness }),
-  stop: (session: number) => invoke<void>("companion_stop", { session }),
-  answer: (session: number, request: string, answer: Answer) =>
-    invoke<void>("companion_answer", { session, request, answer }),
+  refresh: () => call<void>("companion_refresh"),
+  projects: () => call<void>("companion_projects"),
+  start: async (projectId: string, kind: RemoteStartKind, task: string, harness: string | null) => {
+    await permit();
+    return call<void>("companion_start", { projectId, kind, task, harness });
+  },
+  stop: (session: number) => call<void>("companion_stop", { session }),
+  answer: async (session: number, request: string, answer: Answer) => {
+    await permit();
+    return call<void>("companion_answer", { session, request, answer });
+  },
   /** Fragt den Rechner und wartet auf seine Antwort (ADR-0078). */
   ask: async <T>(ask: Ask): Promise<T> => {
+    if (reachesAi(ask)) await permit();
     const id = ++lastAsk;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -114,15 +138,22 @@ export const companion = {
       });
       // Scheitert das Senden, soll die Antwort niemandem fehlen.
       reply.catch(() => {});
-      await invoke<void>("companion_ask", { id, ask });
+      await call<void>("companion_ask", { id, ask });
       return (await reply) as T;
     } finally {
       clearTimeout(timer);
       asked.delete(id);
     }
   },
-  disconnect: () => invoke<void>("companion_disconnect"),
-  forget: () => invoke<void>("companion_forget"),
+  disconnect: () => call<void>("companion_disconnect"),
+  forget: () => call<void>("companion_forget"),
+  /** Öffnet Datenschutzerklärung oder Meldeformular, am Handy innerhalb der App. */
+  open: (page: "privacy" | "report") => invoke<void>("companion_open", { page, locale: i18n.locale }),
+  /** Vorführung ohne Rechner (ADR-0094). Sie endet auch mit der App. */
+  rehearse: async (on: boolean) => {
+    demo = on ? new (await import("#lib/demo/desktop")).DemoDesktop() : null;
+    consent.rehearse(on);
+  },
 };
 
 /** Öffnet die Kamera und liefert den gescannten Text (nur iOS/Android). */

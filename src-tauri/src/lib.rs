@@ -413,6 +413,7 @@ pub fn run() {
             care::care_ci_preview,
             care::care_ci_write,
             care::care_security_scan,
+            care::care_bom_save,
             care::care_security_ci_preview,
             care::care_security_ci_write,
             security_watch::security_watch_status,

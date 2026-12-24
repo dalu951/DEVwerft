@@ -35,6 +35,7 @@ You find the app folder here:
 - **Google:** Only if you have a browser for trying things out downloaded in “My product”. During the trial itself, the browser loads whatever your product includes from the web.
 - **GitHub:** Looking for DEVwerft updates. You can turn this off at the bottom left.
 - **Relay servers for your phone:** Only if you pair a phone, and only encrypted.
+- **Google, on the phone:** On Android, a Google component reads the QR code for pairing. The picture stays on the phone, but Google receives technical details about the device and the scanner. Pairing by text works without it.
 - **ntfy:** Only if you turn on hints for your phone. It always receives the same sentence, no project and no task. The service does see when a hint arrives and from which internet address.
 - **MCP servers and Ludmanager:** Only if you set them up.
 

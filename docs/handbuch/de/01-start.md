@@ -26,6 +26,10 @@ Solange eine Version nicht mit einem Herstellerzertifikat signiert ist, warnen W
 - **Windows:** Klicke auf „Weitere Informationen“ und dann auf „Trotzdem ausführen“.
 - **macOS:** Versuche einmal, DEVwerft zu öffnen. Öffne dann „Systemeinstellungen“, „Datenschutz & Sicherheit“, scrolle nach unten und klicke auf „Dennoch öffnen“.
 
+### Ist die Datei echt?
+
+Ab Version 0.1.3 liegen auf der Release-Seite Nachweise neben den Paketen. Damit prüfst du, ob deine Datei unbeschädigt ist, ob sie wirklich aus dem Quellcode von DEVwerft gebaut wurde und welche fremden Bausteine darin stecken. Nötig ist das nicht. Wenn du es möchtest, führt dich der Link „Anleitung“ auf der Release-Seite durch die Schritte.
+
 ## Einen Agenten installieren
 
 DEVwerft bringt keinen eigenen Agenten mit. Am einfachsten beginnst du mit Claude Code:

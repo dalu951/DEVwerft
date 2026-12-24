@@ -8,13 +8,28 @@ veröffentlicht. Installierte Apps finden neue Versionen selbst (ADR-0020).
 1. Version anheben und Tag setzen, am einfachsten in DEVwerft unter **Repo-Pflege → Release
    vorbereiten** (hebt `package.json`, `Cargo.toml` und `tauri.conf.json` an und setzt `vX.Y.Z`).
 2. Tag pushen. Der Workflow baut macOS, Windows und Linux, lädt alles in ein Release-Entwurf und
-   veröffentlicht ihn, sobald alle drei fertig sind. Erst dann sehen installierte Apps das Update.
+   veröffentlicht ihn, sobald alle drei und die Nachweise fertig sind. Erst dann sehen installierte Apps
+   das Update.
 3. Probelauf ohne Veröffentlichung: Actions → Release → „Run workflow“ mit `dry_run`. Die Pakete
    liegen dann als Artefakte am Lauf.
 
 Den Text der Release-Seite baut `scripts/release-notes.mjs` aus dem Abschnitt der Version in
 `CHANGELOG.md`. Fehlt der Abschnitt, bricht der Lauf vor dem Bauen ab. Dazu kommen die Hinweise, was
 nicht signiert ist und ob die Version Updates selbst findet.
+
+### Nachweise
+
+Jedes Release bekommt `SHA256SUMS`, eine Stückliste und einen Herkunftsnachweis
+([ADR-0092](adr/0092-schwachstellen-und-nachweise.md)). Geprüft werden sie nach
+[dieser Anleitung](nachweise.md). Secrets braucht es dafür nicht. Im Probelauf liegen sie im Artefakt
+`nachweise`, dort mit `--source-ref refs/heads/BRANCH` prüfen. Scheitert der Job `proof`, bleibt der
+Entwurf unsichtbar:
+
+- „stammt nicht aus diesem Lauf“: Auf der Release-Seite liegt eine Datei, die kein Bau-Job abgelegt hat.
+  Erst klären, woher sie kommt, dann den Entwurf löschen und alle Jobs neu starten.
+- „Nicht erfasst“ im Job `bom`: Ein Paket fehlt in der Stückliste, meist eine Abhängigkeit direkt aus Git.
+
+Wird eine Lücke gemeldet, gilt der [Ablaufplan für Schwachstellen](schwachstellen.md).
 
 ### Vor dem Tag
 
@@ -124,7 +139,34 @@ braucht die Rolle „App Manager“) und zusätzlich:
 | --- | --- |
 | `APPLE_DEVELOPMENT_TEAM` | Team ID (developer.apple.com → Membership) |
 
-Vorher in App Store Connect eine App mit der Bundle ID `dev.devwerft.begleiter` anlegen.
+Vorher in App Store Connect eine App mit der Bundle ID `dev.devwerft.begleiter` anlegen. Nach dem Hochladen fragt Apple nach
+der Verschlüsselung. Die Antworten auf alle Fragen der Stores stehen in [begleiter/store.md](begleiter/store.md).
+
+### Android-Begleiter (`.github/workflows/android-release.yml`)
+
+Actions → Android-Release → „Run workflow“ baut und signiert. Am Lauf liegen danach `DEVwerft-Begleiter.apk` zum direkten
+Installieren und `DEVwerft-Begleiter.aab` für Google Play. Veröffentlicht wird nichts von selbst.
+
+| Art | Name | Inhalt |
+| --- | --- | --- |
+| Secret | `ANDROID_KEYSTORE` | Schlüsselspeicher, base64 (`base64 -w0 begleiter.p12`, unter macOS `base64 -i begleiter.p12`) |
+| Secret | `ANDROID_KEYSTORE_PASSWORD` | Passwort des Schlüsselspeichers |
+| Secret | `ANDROID_KEY_ALIAS` | `begleiter` |
+| Variable | `ANDROID_KEY_SHA256` | Optional: Fingerabdruck. Mit einem anderen Schlüssel bricht der Lauf ab |
+
+Erzeugen, einmalig und lokal (`keytool` gehört zu Java):
+
+```bash
+keytool -genkeypair -keystore begleiter.p12 -storetype PKCS12 -alias begleiter \
+  -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=DEVwerft Begleiter"
+```
+
+Datei und Passwort sicher aufheben, am besten an zwei Orten. Gehen sie verloren, lässt sich eine direkt installierte App nie
+wieder aktualisieren. In der Play Console bei „Play App Signing“ denselben Schlüssel hochladen, statt Google einen
+erzeugen zu lassen. Sonst kann niemand zwischen Play und direktem Download wechseln, ohne die App zu löschen.
+
+Das Symbol kommt aus `mobile/icon`. Nach einer Änderung dort `npx tauri icon icon/icon.json -o <ordner>` im Ordner `mobile`
+ausführen, `android/*` nach `mobile/src-tauri/gen/android/app/src/main/res` kopieren und `ios/*` ohne Alphakanal nach `mobile/icon/ios`.
 
 ### Wohin die Releases gehen (optional)
 
@@ -146,6 +188,10 @@ solange dieser Ordner existiert, führt Forgejo die Workflows aus `.github` nich
 
 ## Hinweise zu CI-Runnern & Mobile
 
+- **Kein Mac frei:** Findet GitHub 15 Minuten lang keinen Rechner für `macos-latest`, bricht der
+  Mac-Bau ab. Beim Tag „Re-run failed jobs“ wählen. Beim Start von Hand lässt sich unter
+  `macos_runner` stattdessen `macos-15-intel` wählen. Das Paket ist auf beiden universell, der Bau
+  dauert dort aber rund anderthalb Stunden.
 - **GitHub-Actions-Kontingent (`runner_id: 0`):** Schlagen Jobs im privaten Repo nach wenigen
   Sekunden ohne gestartete Schritte (`steps: []`) fehl, ist das Actions-Minutenkontingent erschöpft
   oder gesperrt. Dann lokal gegen dieselben Befehle wie `.github/workflows/ci.yml` prüfen oder
@@ -153,5 +199,4 @@ solange dieser Ordner existiert, führt Forgejo die Workflows aus `.github` nich
   SHA-gepinnte Actions, um Verbrauch und Lieferkettenrisiko gering zu halten.
 - **Versionen:** Desktop-Release-Tags prüfen gegen `src-tauri/tauri.conf.json`; weicht
   `mobile/src-tauri/tauri.conf.json` ab, gibt `scripts/release-config.mjs` einen Hinweis aus.
-- **Android-Release:** `.github/workflows/mobile.yml` baut aktuell Debug-APKs; ein signierter
-  Play-/Release-Build folgt erst mit Android-Release-Keystore.
+- **Android:** `mobile.yml` baut Testpakete, signierte Pakete kommen aus `android-release.yml`.

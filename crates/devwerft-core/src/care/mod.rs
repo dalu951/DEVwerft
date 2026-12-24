@@ -2,6 +2,7 @@
 //! Pflegeaufgaben. Alles läuft lokal mit den Werkzeugen des jeweiligen Ökosystems.
 
 pub mod autopilot;
+mod bom;
 mod ci;
 mod deps;
 mod ecosystem;
@@ -16,6 +17,7 @@ mod tool;
 mod triage;
 pub mod watch;
 
+pub use bom::{Bom, bill_of_materials};
 pub use ci::{CiFile, CiSystem, ForgeFlavor, dependency_ci, security_ci};
 pub use deps::{
     DepsError, Outdated, Skipped, UpdateKind, UpdateOutcome, Updated, check_outdated,
