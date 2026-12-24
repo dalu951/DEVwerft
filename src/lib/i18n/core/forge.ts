@@ -77,6 +77,8 @@ export default {
   "Der Ordner ist kein Git-Repository.": "The folder is not a Git repository.",
   "Der Pull Request enthält keine Änderungen gegenüber dem Ziel-Branch.": "The pull request contains no changes compared to the target branch.",
   "Der Agent hat das Review abgebrochen.": "The agent aborted the review.",
+  "Es ist kein Agent zum Prüfen ausgewählt.": "No agent is selected for reviewing.",
+  "Der Pull Request ändert nur Dateien, die kein Agent prüft.": "The pull request only changes files that no agent reviews.",
   "Dieser Pull Request wird gerade schon geprüft.": "This pull request is already being reviewed.",
   "Pull Request {number} ist nicht mehr offen.": "Pull request {number} is no longer open.",
   "Nichts Neues zu prüfen.": "Nothing new to review.",

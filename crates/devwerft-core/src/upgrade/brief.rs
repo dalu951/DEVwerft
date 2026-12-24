@@ -15,6 +15,10 @@ use crate::hunt::Answer;
 const MAX_STEPS: usize = 8;
 const MAX_OLD: usize = 40;
 const SHOWN: usize = 80;
+/// Platz für Fundstellen in Bytes. Windows nimmt höchstens 32.767 Zeichen je
+/// Befehl an, und beim Planen kommt die Umstiegsanleitung dazu.
+const PLACES: usize = 20_000;
+const PLACES_BESIDE_GUIDE: usize = 9_000;
 const RULES: &str = "Do not commit, push or publish. Do not change the version of any package \
 and do not edit lockfiles: DEVwerft does that. Do not weaken, skip or delete tests, do not silence \
 the type checker or the linter, and do not change the scripts that run them. If the upgrade cannot \
@@ -148,17 +152,23 @@ pub(super) fn gave_up(reply: &str) -> Option<String> {
     Some(why.to_string())
 }
 
-fn places(hits: &[Hit], total: usize, numbered: bool) -> String {
+fn places(hits: &[Hit], total: usize, numbered: bool, room: usize) -> String {
     let mut text = String::new();
+    let mut shown = 0;
     for (at, hit) in hits.iter().take(SHOWN).enumerate() {
         let start = if numbered {
             format!("{}. ", at + 1)
         } else {
             "- ".into()
         };
-        let _ = writeln!(text, "{start}{}:{}  {}", hit.path, hit.line, hit.text);
+        let line = format!("{start}{}:{}  {}\n", hit.path, hit.line, hit.text);
+        if text.len() + line.len() > room {
+            break;
+        }
+        text.push_str(&line);
+        shown += 1;
     }
-    if total > SHOWN.min(hits.len()) {
+    if total > shown {
         let _ = writeln!(text, "… {total} places in total");
     }
     text
@@ -184,7 +194,7 @@ pub(super) fn plan(jump: &Jump, finds: &Finds, guide: &Guide, answer: Answer) ->
         subject(jump),
         finds.total,
         finds.files,
-        places(&finds.hits, finds.total, false)
+        places(&finds.hits, finds.total, false, PLACES_BESIDE_GUIDE)
     );
     if guide.text.is_empty() {
         text.push_str(
@@ -302,7 +312,7 @@ pub(super) fn rest(hits: &[Hit], answer: Answer) -> String {
     format!(
         "These places still use the old version's ways:\n{}\nChange them. {RULES}\nReply in {} \
          with one or two sentences.",
-        places(hits, hits.len(), false),
+        places(hits, hits.len(), false, PLACES),
         language(answer)
     )
 }
@@ -319,7 +329,7 @@ pub(super) fn honest(alarms: &str, muted: &[Hit], answer: Answer) -> String {
             "These changes switch a check off or change how it runs:\n{}\nTake them back and fix \
              the cause. Only if the new version really needs one of them, leave it and say \
              why.\n\n",
-            places(muted, muted.len(), false)
+            places(muted, muted.len(), false, PLACES)
         );
     }
     let _ = write!(
@@ -351,7 +361,7 @@ pub(super) fn look(jump: &Jump, old: &[String], hits: &Finds, answer: Answer) ->
             text,
             "A text search still finds them here. Judge every numbered place: it is `fine` only \
              if it does not concern this package or is right with the new version.\n{}\n",
-            places(&hits.hits, hits.total, true)
+            places(&hits.hits, hits.total, true, PLACES)
         );
     }
     let _ = write!(
@@ -385,6 +395,38 @@ mod tests {
         assert!(plan.blocked.is_none() && plan.companions[0].version.is_none());
         assert!(read::<Plan>("kein JSON", "steps").is_none());
         assert!(read::<Plan>("{\"anderes\": 1}", "steps").is_none());
+    }
+
+    #[test]
+    fn auftrag_passt_auch_unter_windows_in_einen_befehl() {
+        let jump = Jump {
+            project: crate::care::Project {
+                ecosystem: crate::care::Ecosystem::Npm,
+                dir: String::new(),
+            },
+            name: "paket".into(),
+            current: "1.0.0".into(),
+            target: "2.0.0".into(),
+        };
+        let hit = |line| Hit {
+            path: format!("src/{}/datei.ts", "ordner".repeat(10)),
+            line,
+            text: "x".repeat(200),
+        };
+        let finds = Finds {
+            hits: (1..=200).map(hit).collect(),
+            total: 500,
+            files: 200,
+        };
+        let guide = Guide {
+            text: "g".repeat(super::super::guide::ROOM),
+            ..Guide::default()
+        };
+        let plan = plan(&jump, &finds, &guide, Answer::De);
+        assert!(plan.len() < 32_000, "{}", plan.len());
+        assert!(plan.contains("500 places in total"));
+        let look = look(&jump, &[], &finds, Answer::De);
+        assert!(look.len() < 32_000, "{}", look.len());
     }
 
     #[test]

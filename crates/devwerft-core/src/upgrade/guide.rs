@@ -15,7 +15,7 @@ use crate::foreign::{Hidden, Source, clean};
 use crate::forge::{HttpClient, HttpRequest, Method};
 
 /// So viel Text passt auch unter Windows noch in einen Auftrag.
-const ROOM: usize = 17_000;
+pub(super) const ROOM: usize = 17_000;
 const MAX_FILES: usize = 3;
 /// Ein einzelner Abschnitt darf nicht allen Platz nehmen.
 const SECTION: usize = 5_000;
