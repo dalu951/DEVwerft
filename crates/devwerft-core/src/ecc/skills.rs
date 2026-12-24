@@ -334,8 +334,13 @@ pub fn locate_package_root<R: CommandRunner>(runner: &R) -> Option<PathBuf> {
     if !output.success {
         return None;
     }
-    let root = PathBuf::from(output.stdout.trim()).join("ecc-universal");
-    root.join("skills").is_dir().then_some(root)
+    // Ohne Rechte am Ordner von npm liegt das Paket in unserem (ADR-0104).
+    let own = crate::toolbox::places().map(|places| places.modules());
+    [Some(PathBuf::from(output.stdout.trim())), own]
+        .into_iter()
+        .flatten()
+        .map(|folder| folder.join("ecc-universal"))
+        .find(|root| root.join("skills").is_dir())
 }
 
 fn reinstall_args(plan: &RemovalPlan) -> Vec<String> {

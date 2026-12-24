@@ -196,7 +196,7 @@ export default {
   "Kein Vergleich mit dieser Kennung gefunden.": "No comparison with this ID found.",
   "{} existiert bereits": "{} already exists",
   "Es läuft bereits ein Vergleich.": "A comparison is already running.",
-  "Für den Vergleich wird Node.js gebraucht. Installiere es (z. B. von nodejs.org) und versuche es erneut.": "The comparison needs Node.js. Install it (e.g. from nodejs.org) and try again.",
+  "Für den Vergleich wird Node.js gebraucht. Unter „Einrichtung“ installiert DEVwerft es für dich.": "The comparison needs Node.js. Under “Setup” DEVwerft installs it for you.",
   "Abgebrochen.": "Cancelled.",
   "Zeitlimit überschritten.": "Time limit exceeded.",
   "Zeitlimit der Tests überschritten": "Time limit of the tests exceeded",

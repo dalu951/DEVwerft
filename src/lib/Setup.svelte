@@ -4,6 +4,7 @@
   import { healthLabel, type EccStatus } from "#lib/ecc";
   import { workspace } from "#lib/projects.svelte";
   import { LOCALES, i18n, t, said } from "#lib/i18n/index.svelte";
+  import StartCard from "#lib/components/StartCard.svelte";
   import CheckLimitCard from "#lib/components/CheckLimitCard.svelte";
   import AntigravityRisk from "#lib/components/AntigravityRisk.svelte";
   import GeminiWayOut from "#lib/components/GeminiWayOut.svelte";
@@ -24,6 +25,8 @@
     type HarnessKind,
     type Readiness,
   } from "#lib/harness";
+
+  let { onModels }: { onModels: () => void } = $props();
 
   const THEME_MODES: readonly ThemeMode[] = ["system", "light", "dark"];
   const isMac = globalThis.navigator?.platform?.startsWith("Mac") ?? false;
@@ -99,6 +102,8 @@
 {#if error}
   <p class="banner ui-err" role="alert">{error}</p>
 {/if}
+
+<StartCard {onModels} onChanged={load} />
 
 <section class="ui-card list">
   {#if !harnesses}

@@ -237,13 +237,8 @@ impl Repo {
         prepare(&mut cmd);
         let never = AtomicBool::new(false);
         let cancel = if extra.network { &*self.cancel } else { &never };
-        let output = finish_gently(cmd, extra.input.map(<[u8]>::to_vec), cancel).map_err(|e| {
-            GitOutput::failed(if e.kind() == std::io::ErrorKind::NotFound {
-                "git ist nicht installiert".to_string()
-            } else {
-                e.to_string()
-            })
-        })?;
+        let output = finish_gently(cmd, extra.input.map(<[u8]>::to_vec), cancel)
+            .map_err(|e| GitOutput::failed(crate::toolbox::ToolboxError::not_started("git", &e)))?;
         // libgit2 hält den Index im Speicher und würde den alten Stand sehen.
         if let Ok(mut index) = self.inner.index() {
             let _ = index.read(false);

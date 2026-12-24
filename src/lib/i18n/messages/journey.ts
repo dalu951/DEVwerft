@@ -23,8 +23,6 @@ export default defineMessages({
     "journey.new.start": "Los geht's",
     "journey.new.starting": "Wird vorbereitet …",
     "journey.new.promise": "Dein Produkt liegt auf deinem Rechner. Jeder fertige Schritt wird gesichert, du kannst immer zurück.",
-    "journey.new.noAgent":
-      "Zum Bauen fehlt noch ein Agent, zum Beispiel Claude Code oder Codex. Unter Einrichtung siehst du, was zu tun ist.",
     "journey.toSetup": "Zur Einrichtung",
 
     "journey.station.idea": "Idee",
@@ -195,8 +193,6 @@ export default defineMessages({
     "journey.new.start": "Let's go",
     "journey.new.starting": "Getting ready …",
     "journey.new.promise": "Your product lives on your computer. Every finished step is saved, you can always go back.",
-    "journey.new.noAgent":
-      "An agent is still missing for building, for example Claude Code or Codex. Setup shows you what to do.",
     "journey.toSetup": "Go to setup",
 
     "journey.station.idea": "Idea",

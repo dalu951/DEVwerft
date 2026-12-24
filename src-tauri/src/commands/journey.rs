@@ -657,7 +657,7 @@ pub async fn journey_agents() -> Result<Vec<HarnessKind>, String> {
 }
 
 /// Planen geht nur lesend, bauen ohne beliebige Befehle.
-fn fits(levels: &[Autonomy]) -> bool {
+pub fn fits(levels: &[Autonomy]) -> bool {
     levels.contains(&Autonomy::ReadOnly) && levels.contains(&Autonomy::Careful)
 }
 

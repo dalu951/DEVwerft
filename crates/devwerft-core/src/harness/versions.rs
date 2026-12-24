@@ -24,6 +24,7 @@ pub enum Compat {
 #[derive(Debug, Deserialize)]
 struct Span {
     agent: HarnessKind,
+    package: String,
     from: String,
     to: String,
 }
@@ -34,6 +35,14 @@ static SPANS: LazyLock<Vec<Span>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("checked-versions.json"))
         .expect("checked-versions.json ist gültig")
 });
+
+/// Das npm-Paket eines Agenten in der neuesten geprüften Fassung.
+pub(crate) fn checked_package(harness: HarnessKind) -> Option<String> {
+    SPANS
+        .iter()
+        .rfind(|span| span.agent == harness)
+        .map(|span| format!("{}@{}", span.package, span.to))
+}
 
 /// Ordnet die Ausgabe von `--version` ein.
 pub fn compat(harness: HarnessKind, output: &str) -> Compat {

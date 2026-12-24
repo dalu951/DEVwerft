@@ -18,8 +18,6 @@ export default defineMessages({
     "onboarding.agents.text":
       "DEVwerft arbeitet mit den Coding-Agenten auf deinem Rechner und richtet sie für dich ein. Du musst dafür nichts von Hand konfigurieren.",
     "onboarding.agents.searching": "Suche Agenten …",
-    "onboarding.agents.none":
-      "Noch kein Agent gefunden. Installiere zum Beispiel Claude Code oder Codex und prüfe dann erneut.",
     "onboarding.agents.recheck": "Erneut prüfen",
     "onboarding.agents.setupAll": "Alles einrichten",
     "onboarding.agents.settingUp": "Richte ein …",
@@ -67,7 +65,6 @@ export default defineMessages({
     "onboarding.agents.text":
       "DEVwerft works with the coding agents on your computer and sets them up for you. There is nothing to configure by hand.",
     "onboarding.agents.searching": "Looking for agents …",
-    "onboarding.agents.none": "No agent found yet. Install Claude Code or Codex, for example, then check again.",
     "onboarding.agents.recheck": "Check again",
     "onboarding.agents.setupAll": "Set up everything",
     "onboarding.agents.settingUp": "Setting up …",

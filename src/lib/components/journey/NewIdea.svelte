@@ -5,6 +5,7 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import { invoke } from "#lib/tauri";
   import { AttachmentDraft } from "#lib/attachments.svelte";
+  import StartCard from "#lib/components/StartCard.svelte";
   import Attachments from "#lib/components/Attachments.svelte";
   import { hooksConsent, type HarnessInfo, type HarnessKind } from "#lib/harness";
   import { i18n, t } from "#lib/i18n/index.svelte";
@@ -20,7 +21,7 @@
   }: {
     project: ProjectView | null;
     onStarted: () => void;
-    onNavigate: (section: "Einrichtung") => void;
+    onNavigate: (section: "Modelle") => void;
   } = $props();
 
   let idea = $state("");
@@ -31,31 +32,37 @@
   let design = $state<DesignChoice | null>(null);
   let trust = $state(false);
   let agents = $state<HarnessInfo[] | null>(null);
-  let harness = $state<HarnessKind | null>(null);
+  let picked = $state<HarnessKind | null>(null);
+  // Fehlt noch etwas (ADR-0104)? null: wird gerade nachgesehen.
+  let equipped = $state<boolean | null>(null);
+  let suggested = $state<HarnessKind | null>(null);
   let busy = $state(false);
   let error = $state<string | null>(null);
   // Schon angelegt, aber der Start schlug fehl: nicht noch einmal anlegen.
   let created = $state<string | null>(null);
 
+  const wanted = $derived(agents?.find((a) => a.kind === (picked ?? prefs.defaultAgent))?.kind ?? null);
+  const harness = $derived(wanted ?? agents?.find((a) => a.kind === suggested)?.kind ?? agents?.[0]?.kind ?? null);
   const name = $derived(typedName ?? suggestName(idea));
   const problem = $derived(here ? null : nameProblem(name));
   const ready = $derived(
-    !busy && attached.pending === 0 && idea.trim() !== "" && harness !== null && (here || (name.trim() !== "" && !problem && parent.trim() !== "")),
+    !busy && attached.pending === 0 && idea.trim() !== "" && harness !== null && equipped !== false && (here || (name.trim() !== "" && !problem && parent.trim() !== "")),
   );
 
   $effect(() => {
     if (!prefs.projectParent) projects.defaultParent().then((p) => (parent ||= p ?? "")).catch(() => {});
-    Promise.all([journeyApi.agents(), invoke<HarnessInfo[]>("harnesses")])
-      .then(([kinds, all]) => {
-        const list = all.filter((a) => kinds.includes(a.kind));
-        agents = list;
-        harness = list.find((a) => a.kind === prefs.defaultAgent)?.kind ?? list[0]?.kind ?? null;
-      })
-      .catch((err) => {
-        agents = [];
-        error = String(err);
-      });
+    loadAgents();
   });
+
+  async function loadAgents() {
+    try {
+      const [kinds, all] = await Promise.all([journeyApi.agents(), invoke<HarnessInfo[]>("harnesses")]);
+      agents = all.filter((a) => kinds.includes(a.kind));
+    } catch (err) {
+      agents ??= [];
+      error = String(err);
+    }
+  }
 
   async function pick() {
     const chosen = await open({ directory: true, defaultPath: parent || undefined });
@@ -94,6 +101,15 @@
 
   {#if error}<p class="notice error" role="alert">{error}</p>{/if}
 
+  <StartCard
+    building
+    preferred={wanted}
+    onModels={() => onNavigate("Modelle")}
+    onChanged={loadAgents}
+    bind:ready={equipped}
+    bind:suggested
+  />
+
   <Attachments draft={attached} {harness} disabled={busy}>
   <Dictate bind:value={idea} disabled={busy}>
   <label class="idea">
@@ -124,13 +140,6 @@
     </section>
   {/if}
 
-  {#if agents?.length === 0}
-    <div class="notice warn">
-      {t("journey.new.noAgent")}
-      <button type="button" class="ui-btn" onclick={() => onNavigate("Einrichtung")}>{t("journey.toSetup")}</button>
-    </div>
-  {/if}
-
   <details>
     <summary>{t("journey.new.options")}</summary>
     <div class="options">
@@ -143,7 +152,7 @@
       {/if}
       <label class="field">
         <span>{t("journey.new.agent")}</span>
-        <select bind:value={harness} disabled={busy}>
+        <select value={harness} onchange={(e) => (picked = e.currentTarget.value as HarnessKind)} disabled={busy}>
           {#each agents ?? [] as agent (agent.kind)}<option value={agent.kind}>{agent.label}</option>{/each}
         </select>
       </label>
@@ -156,7 +165,7 @@
 
   <div class="go">
     <button class="ui-btn primary big" disabled={!ready}>{t(busy ? "journey.new.starting" : "journey.new.start")}</button>
-    <p class="ui-muted">{t("journey.new.promise")}</p>
+    <p class="ui-muted">{t(equipped === false ? "toolbox.firstThis" : "journey.new.promise")}</p>
   </div>
 </form>
 
@@ -182,5 +191,4 @@
   .go p { margin: 0; font-size: 13px; line-height: 1.5; }
   .big { font-size: 16px; padding: 11px 24px; font-weight: 500; }
   .notice { margin: 0; }
-  .notice.warn { background: var(--warn-bg); color: var(--warn-fg); display: flex; align-items: center; gap: 14px; }
 </style>
