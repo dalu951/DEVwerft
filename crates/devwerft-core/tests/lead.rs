@@ -914,6 +914,11 @@ impl Office for Desktop<'_> {
         }
         Ok(known.clone().unwrap())
     }
+    fn keep_red(&self, red: &[String]) -> Result<(), FlowError> {
+        self.project
+            .change(|b| b.thread_mut(self.id).unwrap().red = Some(red.to_vec()));
+        Ok(())
+    }
     fn turn(&self) -> Result<Turn<'_>, FlowError> {
         if let Some(reason) = self.busy.borrow().clone() {
             return Ok(Err(reason));
@@ -1086,6 +1091,48 @@ fn was_vorher_rot_war_haelt_nicht_auf() {
     assert_eq!(
         note.why.as_deref(),
         Some("Das war schon vor dieser Arbeit rot.")
+    );
+}
+
+#[test]
+fn eigene_fehler_gelten_nach_einem_abbruch_nicht_als_alte() {
+    let project = Project::new();
+    project.plan(vec![draft("Suche", &["src/a.txt"], &[])]);
+    let begun = project.change(|b| b.start(1));
+    let store = LeadStore::new(project._dir.path().join("projektleitung.json"));
+    let root = project.root.clone();
+    let breaks_off: Step = Box::new(move |dir| {
+        let board = store.board(&root).unwrap();
+        assert_eq!(
+            board.thread(1).unwrap().red.as_deref(),
+            Some(&[][..]),
+            "steht fest, bevor der Agent etwas ändert"
+        );
+        put(dir, "src/a.txt", "ROT\n");
+        Err(FlowError::Agent("weg".into()))
+    });
+    project.run(&begun[0], vec![breaks_off]);
+
+    // Selbst wenn es verloren ging: Angefangene Arbeit ist kein Vergleich.
+    *project.red.lock().unwrap() = None;
+    let again = project.change(|b| {
+        b.thread_mut(1).unwrap().red = None;
+        assert!(b.resume(1));
+        b.start(2)
+    });
+    let (prompts, _) = project.run(
+        &again[0],
+        vec![
+            writes(&[], "Weitergemacht"),
+            writes(&[("src/a.txt", "zwei\n")], "Repariert"),
+            writes(&[], "Nichts gefunden"),
+        ],
+    );
+    assert!(prompts[1].contains("eine Zeile ist rot"));
+    assert_eq!(project.read("src/a.txt"), "zwei\n");
+    assert!(
+        project.red.lock().unwrap().is_none(),
+        "gilt nicht für andere"
     );
 }
 

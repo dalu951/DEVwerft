@@ -58,7 +58,11 @@ pub(super) fn edit(
     repo: &Repository,
     work: impl FnOnce(&mut Config) -> Result<(), git2::Error>,
 ) -> Result<(), GitError> {
-    let trouble = |err: std::io::Error| GitError::Git(format!(".git/config: {err}"));
+    let trouble = |err: std::io::Error| {
+        GitError::Git(format!(
+            "Die Git-Einstellungen des Projekts ließen sich nicht ändern: {err}"
+        ))
+    };
     let path = repo.commondir().join("config");
     let lock = Lock::take(path.with_file_name("config.lock")).map_err(trouble)?;
     // Geändert wird die Sperrdatei, übernommen nur ihr Inhalt.

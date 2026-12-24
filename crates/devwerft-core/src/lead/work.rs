@@ -62,6 +62,9 @@ pub trait Office {
         commit: &str,
         look: &mut dyn FnMut() -> Result<Vec<String>, FlowError>,
     ) -> Result<Vec<String>, FlowError>;
+    /// Hält das am Thread fest, bevor sein Agent beginnt. Endet die App mitten in
+    /// der Arbeit, ließe es sich in der Kopie nicht mehr feststellen.
+    fn keep_red(&self, red: &[String]) -> Result<(), FlowError>;
     /// Wartet, bis dieser Thread übernehmen darf. Solange es den Wert gibt,
     /// übernimmt kein anderer und niemand schreibt im Projektordner.
     fn turn(&self) -> Result<Turn<'_>, FlowError>;
@@ -88,7 +91,8 @@ struct Job<'a, 'c, 'd> {
     desk: &'a mut Desk<'d>,
     crew: Crew<'c>,
     merge: bool,
-    red: Vec<String>,
+    /// Was schon vor dieser Arbeit rot war. `None`, wenn es niemand weiß.
+    red: Option<Vec<String>>,
     /// Manche Pakete ließen sich in der Kopie nicht einspielen.
     gaps: bool,
     report: String,
@@ -109,7 +113,7 @@ pub fn carry_out(
 ) -> (Ending, Option<FlowError>) {
     let mut job = Job {
         merge: merge || thread.approved,
-        red: thread.red.clone().unwrap_or_default(),
+        red: thread.red.clone(),
         gaps: false,
         report: String::new(),
         checks: Vec::new(),
@@ -124,7 +128,7 @@ pub fn carry_out(
         report: std::mem::take(&mut job.report),
         checks: std::mem::take(&mut job.checks),
         reviewed: job.reviewed,
-        red: Some(std::mem::take(&mut job.red)),
+        red: job.red.take(),
         ..Ending::default()
     };
     let error = match result {
@@ -272,15 +276,21 @@ impl Job<'_, '_, '_> {
         if let Some(start) = self.desk.start() {
             office.moved(start, &self.desk.aside());
         }
-        // In einer Kopie mit angefangener Arbeit ließe sich das nicht mehr sehen.
         let (None, Some(start)) = (&self.thread.red, self.desk.start()) else {
             return Ok(());
         };
+        // Steckt schon Arbeit in der Kopie, gälten deren Fehler als alte, und das
+        // für alle Threads. Dann zählt lieber jede rote Prüfung.
+        if !self.changes()?.is_empty() {
+            return Ok(());
+        }
         let (desk, crew) = (&*self.desk, &self.crew);
-        self.red = office.red_before(start, &mut || {
+        let red = office.red_before(start, &mut || {
             let verdict = verify(desk, &[], true, crew.checker, crew.cancel)?;
             Ok(verdict.failures.into_iter().map(|f| f.name).collect())
         })?;
+        office.keep_red(&red)?;
+        self.red = Some(red);
         Ok(())
     }
 
@@ -361,7 +371,7 @@ impl Job<'_, '_, '_> {
             return Ok(None);
         }
         let mut verdict = verify(self.desk, files, true, self.crew.checker, self.crew.cancel)?;
-        let red = &self.red;
+        let red = self.red.as_deref().unwrap_or_default();
         verdict.failures.retain(|f| !red.contains(&f.name));
         for note in &mut verdict.notes {
             if red.contains(&note.name) && note.outcome != CheckOutcome::Passed {

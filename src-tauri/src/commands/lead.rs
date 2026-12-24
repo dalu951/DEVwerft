@@ -836,6 +836,14 @@ impl Office for Desktop<'_> {
         self.app.state::<Leads>().red_before(key, self.cancel, look)
     }
 
+    fn keep_red(&self, red: &[String]) -> Result<(), FlowError> {
+        self.change(|board| {
+            if let Some(thread) = board.thread_mut(self.id) {
+                thread.red = Some(red.to_vec());
+            }
+        })
+    }
+
     fn turn(&self) -> Result<Turn<'_>, FlowError> {
         let leads = self.app.state::<Leads>().inner();
         let turn = TakingOver::wait(leads, self.project, self.cancel)?;
