@@ -2,6 +2,7 @@
 // W3C-Standard aus wenigen HTTP-Aufrufen; `tauri-driver` reicht sie nur an dieselben
 // Treiber weiter (WebKitWebDriver, msedgedriver) und müsste in der CI erst gebaut werden.
 import { spawn, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
@@ -70,6 +71,8 @@ async function webkit(binary, env, port) {
 
 /** Windows: WebView2. Der Treiber muss zur installierten Fassung passen (scripts/edge-driver.ps1). */
 function webview2(binary, env, port) {
+  // Fester Ordner, sonst vergäße die Webansicht beim Neustart ihre Einstellungen.
+  const userDataFolder = join(env.LOCALAPPDATA, "webansicht");
   const driver = spawn(process.env.DEVWERFT_EDGE_DRIVER ?? "msedgedriver", [`--port=${port}`], {
     env,
     stdio: ["ignore", "pipe", "pipe"],
@@ -79,11 +82,14 @@ function webview2(binary, env, port) {
     driver,
     wanted: {
       browserName: "webview2",
-      // Fester Ordner, sonst vergäße die Webansicht beim Neustart ihre Einstellungen.
-      "ms:edgeOptions": { binary, args: [], webviewOptions: { userDataFolder: join(env.LOCALAPPDATA, "webansicht") } },
+      "ms:edgeOptions": { binary, args: [], webviewOptions: { userDataFolder } },
     },
-    // Samt App und allem, was sie gestartet hat.
-    quit: () => void spawnSync("taskkill", ["/PID", String(driver.pid), "/T", "/F"], { stdio: "ignore" }),
+    quit: async () => {
+      // Samt App und allem, was sie gestartet hat.
+      spawnSync("taskkill", ["/PID", String(driver.pid), "/T", "/F"], { stdio: "ignore" });
+      // Erst wenn die Webansicht ihre Sperre hergibt, kann eine neue App denselben Ordner öffnen.
+      for (let i = 0; i < 100 && existsSync(join(userDataFolder, "EBWebView", "lockfile")); i++) await pause(100);
+    },
   };
 }
 
@@ -167,11 +173,11 @@ export async function launch(binary, env) {
       async close() {
         // Unter Windows beendete der Treiber nur die App, ihre Webansicht bliebe verwaist zurück.
         if (!windows) await call("DELETE", at).catch(() => {});
-        quit();
+        await quit();
       },
     };
   } catch (err) {
-    quit();
+    await quit();
     throw err;
   }
 }

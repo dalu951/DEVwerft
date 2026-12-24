@@ -238,9 +238,24 @@ export class App {
     );
   }
 
+  /**
+   * Wartet, bis die Seite 300 ms gleich bleibt. Wird ein Knopf mitten in der Messung bedienbar,
+   * hält axe ihn für einen aktiven Knopf mit den blassen Farben eines gesperrten.
+   */
+  async quiet() {
+    let before;
+    for (let i = 0; i < 20; i++) {
+      const now = await this.page.run("return document.body.innerHTML");
+      if (now === before) return;
+      before = now;
+      await pause(300);
+    }
+  }
+
   /** Schwere Verstöße auf der offenen Seite, hell und dunkel. */
   async barriers(where) {
     const found = [];
+    await this.quiet();
     // Als Teil des Skripts und nicht über eval: Das verbietet die Seite zu Recht.
     if (!(await this.page.run("return !!window.axe"))) await this.page.run(axe);
     for (const theme of ["light", "dark"]) {
