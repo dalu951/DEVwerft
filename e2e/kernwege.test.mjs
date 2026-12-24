@@ -261,6 +261,9 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
       assert.ok(await app.page.run("return location.href.startsWith('tauri://')"), "Die App hat sich selbst verlassen");
       await app.page.runAsync(`window.__TAURI_INTERNALS__.invoke("journey_open_page", { project: arguments[0] }).then(arguments[1], arguments[1])`, place.path("Liste"));
       assert.equal(last(), join(place.path("Liste"), "index.html"));
+      // So öffnet die Einrichtung auch die Anmeldung bei einem Agenten.
+      await app.page.runAsync(`window.__TAURI_INTERNALS__.invoke("toolbox_open", { page: { page: "tool", tool: "git" } }).then(arguments[0], arguments[0])`);
+      assert.match(last(), /^https:\/\/git-scm\.com/);
     });
   }
 
