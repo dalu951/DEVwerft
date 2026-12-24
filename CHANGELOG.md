@@ -29,9 +29,12 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Kommentare in Pull Requests abarbeiten:** Unter „Reviews“ siehst du, was andere zu deinen Pull Requests angemerkt haben, bei allen Git-Diensten. Du wählst Anmerkungen aus, dein Agent bessert in einer eigenen Kopie nach und entwirft Antworten. Du liest alles, änderst es und gibst es frei. Vorher wird nichts gesendet. Antworten und als erledigt markieren kannst du auch selbst.
 - **Befunde an der richtigen Zeile:** Schickst du eine Prüfung ab, stehen die Befunde jetzt auch bei GitLab, Gitea, Bitbucket und Azure DevOps direkt an der Zeile, bisher nur bei GitHub.
 - **CI neu starten:** Fehlgeschlagene Läufe startest du mit einem Knopf neu, ohne die Seite deines Git-Dienstes zu öffnen.
+- **Begleiter-App ohne Rechner ausprobieren:** „Ohne Rechner ausprobieren“ zeigt am Handy alle Funktionen mit erfundenen Beispielen. Gesendet wird dabei nichts.
+- **Du entscheidest, was an eine KI geht:** Bevor deine erste Nachricht vom Handy bei einem KI-Anbieter landet, nennt die App die möglichen Anbieter und fragt dich. Unter „Datenschutz und KI“ nimmst du die Zustimmung zurück, liest die Datenschutzerklärung und meldest unangemessene KI-Antworten.
 
 ### Behoben
 
+- **Kopplung bleibt auf dem Handy:** Android nimmt den Schlüssel der Kopplung nicht mehr in Sicherungen auf. Die App trägt jetzt auch das Symbol von DEVwerft.
 - **Tests laufen auch in der Kopie:** Arbeitet dein Agent Kommentare in Pull Requests ab oder läuft eine Automation nach Zeitplan, installiert DEVwerft vorher die Pakete deines Projekts in der Arbeitskopie. Bisher stand bei Node-Projekten „nicht gelaufen“. Installationsskripte bleiben aus, und zu neue Pakete aus einem Pull Request werden nicht geholt. Läuft eine Prüfung trotzdem nicht, steht der Grund dabei.
 - **Yarn ohne Installationsskripte:** In „Mein Produkt“, bei Versionssprüngen und in der Testprobe führte Yarn beim Installieren noch Skripte fremder Pakete aus, wenn auch nur abgeschottet. Das unterbleibt jetzt.
 - **Englische Fehlermeldungen:** Stellst du die App auf Englisch, erscheinen jetzt auch Fehler und Hinweise aus dem Inneren der App auf Englisch, am Rechner und am Handy, auch im Verlauf. Bisher blieben sie deutsch.

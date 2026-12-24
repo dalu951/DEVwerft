@@ -55,10 +55,12 @@ Aufbau, Befehle und Regeln. Claude Code und Gemini CLI finden sie über `CLAUDE.
 cd mobile
 npx tauri dev                      # Begleiter als Fenster auf dem Desktop
 npx tauri android init && npx tauri android dev   # Android (SDK + NDK nötig)
-npx tauri ios init && npx tauri ios dev           # iOS (macOS + Xcode nötig)
+npx tauri ios init && ../scripts/ios-prepare.sh && npx tauri ios dev  # iOS (macOS + Xcode nötig)
 ```
 
-Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anforderung.
+Die CI baut bei Änderungen eine Debug-APK (Workflow „Mobile“), iOS auf Anforderung. Signierte Android-Pakete baut der Workflow
+„Android-Release“. Was App Store und Google Play verlangen, steht in [docs/begleiter/store.md](docs/begleiter/store.md). Ohne
+gekoppelten Rechner zeigt „Ohne Rechner ausprobieren“ alle Funktionen.
 
 ## Enthaltene Bereiche
 

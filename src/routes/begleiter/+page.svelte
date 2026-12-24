@@ -15,12 +15,15 @@
   } from "#lib/companion";
   import { approvalTitle, toolLabel, type Answer, type SessionEvent } from "#lib/harness";
   import { PHASES, applyEvent, emptyView, type FlowEvent, type FlowView } from "#lib/flow";
+  import AboutView from "#lib/components/companion/AboutView.svelte";
+  import ConsentDialog from "#lib/components/companion/ConsentDialog.svelte";
   import AgentRequest from "#lib/components/AgentRequest.svelte";
   import Conversation from "#lib/components/companion/Conversation.svelte";
   import ChangesView from "#lib/components/companion/ChangesView.svelte";
   import ProductView from "#lib/components/companion/ProductView.svelte";
   import PastSessions from "#lib/components/companion/PastSessions.svelte";
   import { RemoteProduct } from "#lib/afar.svelte";
+  import { consent } from "#lib/consent.svelte";
   import { rows, Talk } from "#lib/talk.svelte";
 
   type Request = Extract<SessionEvent, { kind: "approval" } | { kind: "question" }>;
@@ -74,11 +77,15 @@
   let confirmForget = $state(false);
   let confirmStopId = $state<number | null>(null);
   let fromCache = $state(false);
+  /** Vorführung ohne Rechner (ADR-0094). */
+  let demo = $state(false);
+  let about = $state(false);
   let retry: ReturnType<typeof setTimeout> | undefined;
 
   const CACHE_KEY = "devwerft.companion.snapshot";
 
   function saveSnapshot() {
+    if (demo) return;
     try {
       globalThis.localStorage?.setItem(
         CACHE_KEY,
@@ -394,20 +401,48 @@
       clearTimeout(retry);
       await companion.forget();
       clearSnapshot();
-      desktop = null;
-      connection = "off";
-      rejected = false;
-      retryAttempt = 0;
-      sessions = [];
-      projects = [];
-      remoteControl = false;
-      feeds = {};
-      flows = {};
-      goBack();
-      abilities = {};
-      opened = false;
-      startProject = null;
-      notice = null;
+      consent.revoke();
+      reset();
+    });
+  }
+
+  function reset() {
+    desktop = null;
+    connection = "off";
+    rejected = false;
+    retryAttempt = 0;
+    sessions = [];
+    projects = [];
+    remoteControl = false;
+    feeds = {};
+    flows = {};
+    goBack();
+    historyOf = null;
+    tab = "sessions";
+    confirmStopId = null;
+    abilities = {};
+    opened = false;
+    startProject = null;
+    notice = null;
+    error = null;
+  }
+
+  function startDemo() {
+    guard(async () => {
+      await companion.rehearse(true);
+      demo = true;
+      desktop = t("demo.desktop");
+      await connect();
+    });
+  }
+
+  function endDemo() {
+    guard(async () => {
+      await companion.disconnect();
+      await companion.rehearse(false);
+      about = false;
+      reset();
+      demo = false;
     });
   }
 
@@ -434,11 +469,20 @@
     {/if}
   </header>
 
+  {#if demo}
+    <div class="demo" role="note">
+      <span>{t("demo.banner")}</span>
+      <button class="secondary" onclick={endDemo} disabled={busy}>{t("demo.end")}</button>
+    </div>
+  {/if}
+
   {#if error}<div class="notice error" role="alert">{error}</div>{/if}
   {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
   {#if !loaded}
     <p class="muted center">{t("common.loading")}</p>
+  {:else if about}
+    <AboutView onBack={() => (about = false)} />
   {:else if !desktop}
     <section class="pair">
       <div class="frame" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
@@ -457,7 +501,9 @@
       {:else}
         <button class="big ghost" onclick={() => (manual = true)}>{t("mobile.paste")}</button>
       {/if}
+      <button class="big ghost" onclick={startDemo} disabled={busy}>{t("demo.try")}</button>
       <p class="muted small">{t("mobile.privacy")}</p>
+      <button class="link" onclick={() => (about = true)}>{t("about.open")}</button>
     </section>
   {:else if productOf}
     <section>
@@ -711,17 +757,26 @@
         </div>
       {/if}
 
-      <button class="link danger" onclick={forget} disabled={busy}>
-        {confirmForget ? t("mobile.confirmUnpair") : t("mobile.unpair")}
-      </button>
+      <button class="link" onclick={() => (about = true)}>{t("about.open")}</button>
+      {#if !demo}
+        <button class="link danger" onclick={forget} disabled={busy}>
+          {confirmForget ? t("mobile.confirmUnpair") : t("mobile.unpair")}
+        </button>
+      {/if}
     </section>
   {/if}
 </div>
 
+<ConsentDialog {demo} />
+
 <style>
   :global(body) { background: #fafafa; }
   .phone { max-width: 520px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 12px) 20px calc(env(safe-area-inset-bottom) + 24px); min-height: 100vh; box-sizing: border-box; }
+  /* Beim Scrollen bleibt der Inhalt unter Uhr und Akku verdeckt. */
+  .phone::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top); background: var(--bg); z-index: 5; }
   .top { display: flex; align-items: center; gap: 8px; padding: 8px 0 16px; }
+  .demo { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding: 10px 14px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-fg); font-size: 13px; }
+  .demo button { flex: none; }
   .title { font-weight: 600; font-size: 16px; flex: 1; }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: #d4d4d8; }
   .dot.on { background: #16a34a; }

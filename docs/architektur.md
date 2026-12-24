@@ -232,6 +232,8 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 - `routes/+page.svelte` ist die Hülle mit Navigation. Ansichten werden mit `LazyView` erst bei
   Bedarf geladen.
 - `lib/handbook.ts` baut das Handbuch aus `docs/handbuch` in die App ein (Ansicht „Handbuch“).
+- `demo/desktop.ts` spielt in der Vorführung den Rechner (ADR-0094). Jede neue `Ask` braucht dort ein Beispiel. Was bei einem
+  KI-Anbieter landen kann, muss in `companion.ts` durch `permit()`.
 - `routes/begleiter` ist die Oberfläche der Handy-App. Was das Handy neu können soll, wird eine `Ask`
   mit einer `Ability` in `devwerft-link` (ADR-0078): Antwort in `commands/remote.rs`, Schalter in
   `CompanionView`. Neue Nachrichten, die der Rechner ungefragt schickt, verstehen ältere Handys nicht.
