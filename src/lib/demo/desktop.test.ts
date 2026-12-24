@@ -125,6 +125,21 @@ describe("Sitzungen in der Vorführung", () => {
     expect(past.map((p) => [p.id, p.turns])).toEqual([["search", 3]]);
   });
 
+  it("zeigt eine Pause und macht auf Wunsch gleich weiter", async () => {
+    const paused = () => messages("status").at(-1)!.paused!;
+    const [menu] = paused();
+    expect(menu).toMatchObject({ id: "menu", session: 4 });
+    expect(menu.at!).toBeGreaterThan(menu.until!);
+    await ask({ what: "resume", id: "menu", text: "Mach weiter." });
+    expect(paused()).toEqual([]);
+    expect(sessions().find((s) => s.conversation === "menu")?.running).toBe(true);
+    await expect(ask({ what: "resume", id: "menu", text: "Mach weiter." })).rejects.toThrow();
+    await beats(5);
+    const page = await talk("menu");
+    expect(page.status).toBe("done");
+    expect(page.entries).toContainEqual({ type: "task", text: "Mach weiter." });
+  });
+
   it("bringt den Ablauf bis zum Pull Request und lässt neue anhalten", async () => {
     const done = () => messages("event").flatMap((m) => (m.event.kind === "flow" && m.event.event.kind === "finished" ? [m.event.event] : []));
     await companion.start("demo-app", "flow", "Export", null);

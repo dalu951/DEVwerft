@@ -99,6 +99,15 @@ pub enum OwnUpdate {
 }
 
 impl Live {
+    /// Wie der Lauf für `item` heißt. „Mach weiter“ allein sagt niemandem, worum
+    /// es geht (ADR-0103).
+    fn heading(&self, item: &Queued) -> String {
+        match &self.carried {
+            Some((id, _)) if *id == item.id => self.record.title.clone(),
+            _ => item.text.clone(),
+        }
+    }
+
     fn tell(&self, event: SessionEvent) {
         let _ = self.channel.send(Update::Agent(event));
     }
@@ -675,7 +684,7 @@ async fn next_turn(app: tauri::AppHandle, id: u64, shared: SharedLive, rule: Bud
         Ok(store) => store,
         Err(err) => return diagnostics::fault("Verlauf nicht gefunden", err),
     };
-    let (item, mut request, told, setup, attachments, history) = {
+    let (item, heading, mut request, told, setup, attachments, history) = {
         let mut live = shared.lock().unwrap_or_else(|e| e.into_inner());
         let history = live.record.id.clone();
         // Was der Agent wissen muss, steht vor dem neuen Auftrag im Verlauf.
@@ -698,6 +707,7 @@ async fn next_turn(app: tauri::AppHandle, id: u64, shared: SharedLive, rule: Bud
             app.state::<Sessions>().end(&history);
             return;
         };
+        let heading = live.heading(&item);
         live.process = id;
         save(&store, &live.record);
         live.tell_queue();
@@ -723,6 +733,7 @@ async fn next_turn(app: tauri::AppHandle, id: u64, shared: SharedLive, rule: Bud
         });
         (
             item,
+            heading,
             request,
             told,
             live.setup.clone(),
@@ -730,14 +741,8 @@ async fn next_turn(app: tauri::AppHandle, id: u64, shared: SharedLive, rule: Bud
             history,
         )
     };
-    announce(
-        &app,
-        id,
-        &request.workdir,
-        &request.task,
-        Some(history.clone()),
-    );
-    let claim = claim(&app, id, &request, &request.task);
+    announce(&app, id, &request.workdir, &heading, Some(history.clone()));
+    let claim = claim(&app, id, &request, &heading);
     request.task = told.unwrap_or(request.task);
 
     let started = async {
@@ -956,19 +961,17 @@ struct FromPhone {
 /// Was sich gleich sagen lässt, erfährt das Handy als Antwort und nicht erst aus
 /// einem gescheiterten Lauf. Nachfragen kann dort niemand, deshalb gilt das
 /// Budget streng.
-fn phone_may_start(
+pub(super) fn phone_may_start(
     app: &tauri::AppHandle,
     harness: HarnessKind,
     workdir: &Path,
+    usage: Use,
 ) -> Result<(), String> {
     phone_may_use(harness)?;
     if !workdir.is_dir() {
         return Err("Der Projektordner existiert nicht mehr.".into());
     }
-    if let Some(reason) = app
-        .state::<Arc<Agents>>()
-        .obstacle(workdir, Use::of_session(Autonomy::Careful))
-    {
+    if let Some(reason) = app.state::<Arc<Agents>>().obstacle(workdir, usage) {
         return Err(reason.into());
     }
     super::history::within_budget(app, workdir)?;
@@ -993,7 +996,7 @@ pub(crate) fn start_from_phone(
     project: &Path,
     task: &str,
 ) -> Result<u64, String> {
-    phone_may_start(app, harness, project)?;
+    phone_may_start(app, harness, project, Use::of_session(Autonomy::Careful))?;
     let mut record = SessionRecord::new(&message_id(), project.to_path_buf(), harness, now());
     record.model = super::models::model_name(app, harness);
     record
@@ -1019,7 +1022,8 @@ pub(crate) fn follow_from_phone(
         let mut map = sessions.live.lock().map_err(|e| e.to_string())?;
         let Some(live) = map.get(history_id) else {
             let mut record = store.load(history_id).map_err(|e| e.to_string())?;
-            phone_may_start(app, record.harness, &record.project)?;
+            let usage = Use::of_session(Autonomy::Careful);
+            phone_may_start(app, record.harness, &record.project, usage)?;
             match text {
                 Some(_) if record.resume_id.is_none() && record.queue.is_empty() => {
                     return Err("Der Agent kann diese Unterhaltung nicht fortsetzen.".into());
@@ -1193,7 +1197,21 @@ mod tests {
         let tasks = live.record.entries.iter();
         let tasks = tasks.filter(|e| matches!(e, Entry::Task { .. })).count();
         assert_eq!(tasks, 2);
+        assert_eq!(live.heading(&next), "Lieber mit Filter");
         // Bräche die App jetzt ab, läge die Nachricht noch im Verlauf.
         assert_eq!(history.load("s1").unwrap().queue.len(), 1);
+    }
+
+    #[test]
+    fn weitergehende_arbeit_heisst_wie_die_sitzung() {
+        let dir = tempfile::tempdir().unwrap();
+        let history = HistoryStore::new(&dir.path().join("verlauf"));
+        let planned = PlannedStore::new(&dir.path().join("geplant.json"));
+        let mut record = SessionRecord::new("s1", "/projekt".into(), HarnessKind::Claude, 1);
+        record.begin_turn("Baue die Suche", 1);
+        let mut live = taken_by_phone(&history, &planned, record).unwrap();
+        live.carried = Some((live.record.carry_on("Mach weiter."), None));
+        let next = live.record.begin_queued(2).unwrap();
+        assert_eq!(live.heading(&next), "Baue die Suche");
     }
 }

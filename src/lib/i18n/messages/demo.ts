@@ -33,6 +33,11 @@ export default defineMessages({
     "demo.search.accentsText": "Ich vergleiche ohne Akzente. Die Anzeige bleibt, wie du sie geschrieben hast.",
     "demo.search.accentsDone": "„Creme“ findet jetzt auch „Crème brûlée“.",
 
+    "demo.menu.task": "Mach das Menü am Handy ausklappbar.",
+    "demo.menu.text": "Ich baue eine Schaltfläche, die das Menü öffnet und schließt.",
+    "demo.menu.limit": "Nutzungsgrenze erreicht.",
+    "demo.menu.again": "Die Schaltfläche steht schon. Es fehlt noch das Aussehen.",
+    "demo.menu.done": "Das Menü klappt am Handy jetzt auf und zu.",
     "demo.colors.task": "Passe die Farben an das neue Logo an.",
     "demo.colors.text": "Ich übernehme das Blau aus dem Logo und prüfe den Kontrast.",
     "demo.colors.done": "Die Seite nutzt jetzt die Farben des Logos. Alle Texte sind gut lesbar.",
@@ -132,6 +137,11 @@ export default defineMessages({
     "demo.search.accentsText": "I'll compare without accents. What you see stays the way you wrote it.",
     "demo.search.accentsDone": "“Creme” now finds “Crème brûlée” as well.",
 
+    "demo.menu.task": "Make the menu collapsible on phones.",
+    "demo.menu.text": "I'll build a button that opens and closes the menu.",
+    "demo.menu.limit": "Usage limit reached.",
+    "demo.menu.again": "The button is already there. Only the styling is missing.",
+    "demo.menu.done": "The menu now opens and closes on phones.",
     "demo.colors.task": "Match the colors to the new logo.",
     "demo.colors.text": "I'll use the blue from the logo and check the contrast.",
     "demo.colors.done": "The site now uses the logo's colors. All text is easy to read.",

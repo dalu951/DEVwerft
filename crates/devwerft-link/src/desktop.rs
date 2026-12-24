@@ -9,12 +9,12 @@ use iroh::endpoint::Connection;
 use iroh::protocol::{AcceptError, ProtocolHandler, Router};
 use iroh::{EndpointId, SecretKey};
 use serde::{Deserialize, Serialize};
-use tokio::sync::{broadcast, mpsc};
+use tokio::sync::{broadcast, mpsc, watch};
 
 use crate::error::LinkError;
 use crate::protocol::{
-    Ability, Ask, DesktopStatus, MAX_LINE, ProjectBrief, Reader, RemoteStartKind, SessionSummary,
-    ToCompanion, ToDesktop, write_msg,
+    Ability, Ask, DesktopStatus, MAX_LINE, PausedWork, ProjectBrief, Reader, RemoteStartKind,
+    SessionSummary, ToCompanion, ToDesktop, write_msg,
 };
 use crate::ticket::Ticket;
 use crate::{ALPN, Network, bind};
@@ -38,9 +38,26 @@ pub struct PairedDevice {
     pub paired_at: u64,
 }
 
+/// Zählt, wie oft sich etwas geändert hat, das ein verbundenes Handy ohne
+/// Nachfrage wissen soll (ADR-0103).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct News {
+    pub status: u64,
+    pub projects: u64,
+}
+
 /// Was der Desktop dem Handy zeigt. Implementiert die App.
 pub trait DesktopState: Send + Sync + 'static {
     fn sessions(&self) -> Vec<SessionSummary>;
+    /// Arbeit, die an einer Nutzungsgrenze steht (ADR-0103).
+    fn paused(&self) -> Vec<PausedWork> {
+        Vec::new()
+    }
+    /// Zählt eine der Zahlen weiter, bekommt jedes verbundene Handy den neuen
+    /// Stand.
+    fn news(&self) -> watch::Receiver<News> {
+        watch::channel(News::default()).1
+    }
     /// Live-Ereignisse aller Sitzungen: (Sitzungs-ID, Ereignis).
     fn events(&self) -> broadcast::Receiver<(u64, serde_json::Value)>;
     /// Beantwortet eine Freigabe oder Frage vom Handy aus (ADR-0026).
@@ -320,12 +337,14 @@ impl Inner {
 
     async fn status(&self) -> ToCompanion {
         let state = Arc::clone(&self.state);
-        let sessions = tokio::task::spawn_blocking(move || state.sessions())
-            .await
-            .unwrap_or_default();
+        let (sessions, paused) =
+            tokio::task::spawn_blocking(move || (state.sessions(), state.paused()))
+                .await
+                .unwrap_or_default();
         ToCompanion::Status(DesktopStatus {
             desktop: self.name.clone(),
             sessions,
+            paused,
         })
     }
 
@@ -344,17 +363,31 @@ impl Inner {
         let mut events: Option<broadcast::Receiver<(u64, serde_json::Value)>> = None;
         // Antworten kommen aus eigenen Aufgaben, damit eine langsame Anfrage
         // weder Ereignisse noch andere Anfragen aufhält.
-        let (replies, mut ready) = mpsc::channel::<ToCompanion>(MAX_ASKS);
+        let (replies, mut ready) = mpsc::channel::<Ready>(MAX_ASKS);
         let mut asking = 0;
+        let mut telling = false;
         loop {
             tokio::select! {
-                Some(reply) = ready.recv() => {
-                    asking -= 1;
-                    write_msg(send, &reply).await?;
-                }
+                Some(ready) = ready.recv() => match ready {
+                    Ready::Reply(reply) => {
+                        asking -= 1;
+                        write_msg(send, &reply).await?;
+                    }
+                    Ready::Projects(projects) => write_msg(send, &projects).await?,
+                    // Erst jetzt zusammengestellt, damit er nie älter ist als
+                    // eine Antwort, die das Handy schon hat.
+                    Ready::Status => write_msg(send, &self.status().await).await?,
+                },
                 msg = recv.next::<ToDesktop>() => match msg? {
                     ToDesktop::Status => write_msg(send, &self.status().await).await?,
-                    ToDesktop::Subscribe => events = Some(self.state.events()),
+                    ToDesktop::Subscribe => {
+                        events = Some(self.state.events());
+                        if !telling {
+                            telling = true;
+                            let state = Arc::clone(&self.state);
+                            tokio::spawn(tell_news(state.news(), state, replies.clone()));
+                        }
+                    }
                     ToDesktop::Answer { session, request, answer } => {
                         let state = Arc::clone(&self.state);
                         let res = tokio::task::spawn_blocking(move || {
@@ -386,7 +419,8 @@ impl Inner {
                                 Ok(data) => (Some(data), None),
                                 Err(error) => (None, Some(error)),
                             };
-                            let _ = replies.send(ToCompanion::Reply { id, data, error }).await;
+                            let reply = ToCompanion::Reply { id, data, error };
+                            let _ = replies.send(Ready::Reply(reply)).await;
                         });
                     }
                     ToDesktop::Unknown => {
@@ -394,25 +428,8 @@ impl Inner {
                         write_msg(send, &ToCompanion::Error { message }).await?;
                     }
                     ToDesktop::Projects => {
-                        let state = Arc::clone(&self.state);
-                        let (projects, remote_control, abilities) = tokio::task::spawn_blocking(move || {
-                            let abilities = Ability::ALL
-                                .into_iter()
-                                .filter_map(|a| Some((a.name().to_string(), state.allows(a)?)))
-                                .collect();
-                            (state.projects(), state.remote_control_enabled(), abilities)
-                        })
-                        .await
-                        .unwrap_or_default();
-                        write_msg(
-                            send,
-                            &ToCompanion::Projects {
-                                projects,
-                                remote_control,
-                                abilities,
-                            },
-                        )
-                        .await?;
+                        let projects = projects(Arc::clone(&self.state)).await;
+                        write_msg(send, &projects).await?;
                     }
                     ToDesktop::Start {
                         project_id,
@@ -499,6 +516,61 @@ impl Inner {
                 },
             }
         }
+    }
+}
+
+/// Was andere Aufgaben zum Verschicken bereitlegen.
+enum Ready {
+    Reply(ToCompanion),
+    Projects(ToCompanion),
+    /// Der Stand hat sich geändert.
+    Status,
+}
+
+async fn projects(state: Arc<dyn DesktopState>) -> ToCompanion {
+    let (projects, remote_control, abilities) = tokio::task::spawn_blocking(move || {
+        let abilities = Ability::ALL
+            .into_iter()
+            .filter_map(|a| Some((a.name().to_string(), state.allows(a)?)))
+            .collect();
+        (state.projects(), state.remote_control_enabled(), abilities)
+    })
+    .await
+    .unwrap_or_default();
+    ToCompanion::Projects {
+        projects,
+        remote_control,
+        abilities,
+    }
+}
+
+/// Legt Neues bereit, bis die Verbindung endet. Die Projekte stellt diese Aufgabe
+/// selbst zusammen: In großen Repositories dauert das, und Ereignisse sollen
+/// nicht darauf warten. Mehrere Änderungen in dieser Zeit werden zu einer.
+async fn tell_news(
+    mut news: watch::Receiver<News>,
+    state: Arc<dyn DesktopState>,
+    ready: mpsc::Sender<Ready>,
+) {
+    let mut told = *news.borrow_and_update();
+    loop {
+        tokio::select! {
+            () = ready.closed() => return,
+            changed = news.changed() => if changed.is_err() {
+                return;
+            },
+        }
+        let now = *news.borrow_and_update();
+        if now.status != told.status && ready.send(Ready::Status).await.is_err() {
+            return;
+        }
+        if now.projects != told.projects {
+            let projects = projects(Arc::clone(&state)).await;
+            if ready.send(Ready::Projects(projects)).await.is_err() {
+                return;
+            }
+        }
+        told = now;
     }
 }
 

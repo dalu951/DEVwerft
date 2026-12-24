@@ -27,6 +27,7 @@ describe("companion API", () => {
       () => companion.answer(1, "r", { kind: "allow" }),
       () => companion.ask({ what: "follow-up", conversation: "c", text: "Hallo" }),
       () => companion.ask({ what: "send-waiting", conversation: "c" }),
+      () => companion.ask({ what: "resume", id: "c", text: "Mach weiter." }),
       () => companion.ask({ what: "product-step", project: "p1", step: { do: "wish", text: "Blau" } }),
     ];
     for (const way of ways) {

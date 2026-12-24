@@ -10,8 +10,8 @@ use devwerft_core::diagnostics::fault;
 use devwerft_core::flow::FlowEvent;
 use devwerft_core::harness::Autonomy;
 use devwerft_core::history::{
-    BudgetRule, CutOff, FlowStore, HistoryStore, Planned, PlannedStore, SessionRecord,
-    SessionStatus, Work,
+    self, BudgetRule, CutOff, FlowStore, Halted, HistoryStore, Paused, Planned, PlannedStore,
+    QueueError, SessionRecord, SessionStatus, Work,
 };
 use devwerft_core::inbox::{Item, Place, sources::Job};
 use devwerft_core::journey::draft_file;
@@ -101,8 +101,18 @@ pub async fn resume_flow(
     over_budget: Option<bool>,
 ) -> Result<u64, String> {
     let rule = rule(over_budget);
-    blocking(move || super::flow::resume(&app, &history_id, hooks, on_event, rule, Watch::Present))
-        .await
+    blocking(move || {
+        super::flow::resume(
+            &app,
+            &history_id,
+            None,
+            hooks,
+            on_event,
+            rule,
+            Watch::Present,
+        )
+    })
+    .await
 }
 
 /// Merkt vor, dass die Arbeit um `at` (Unix-Sekunden) von selbst weitergeht.
@@ -161,6 +171,7 @@ pub async fn resume_cancel(app: AppHandle, id: String) -> Result<Vec<Planned>, S
     blocking(move || {
         let store = store(&app)?;
         store.cancel(&id).map_err(|e| e.to_string())?;
+        super::inbox::poke(&app);
         store.list().map_err(|e| e.to_string())
     })
     .await
@@ -304,6 +315,7 @@ fn begin(app: &AppHandle, planned: Planned) {
         if let Err(err) = store(app).and_then(|s| s.set(later, now()).map_err(|e| e.to_string())) {
             fault("Vormerkung nicht verschoben", err);
         }
+        super::inbox::poke(app);
         return;
     }
     let nobody = Resumed {
@@ -315,6 +327,7 @@ fn begin(app: &AppHandle, planned: Planned) {
         let resumed = super::flow::resume(
             app,
             &planned.id,
+            None,
             planned.hooks,
             quiet,
             BudgetRule::Strict,
@@ -351,6 +364,77 @@ fn begin(app: &AppHandle, planned: Planned) {
         }
         let _ = app.emit(RESUMED, nobody);
     });
+}
+
+/// Was gerade an einer Nutzungsgrenze steht, für das Handy (ADR-0103).
+pub(super) fn paused(app: &AppHandle) -> Result<Vec<Paused>, String> {
+    let planned = store(app)?.list().map_err(|e| e.to_string())?;
+    let limited = super::inbox::limited(app)?;
+    let mut running = app.state::<Sessions>().live_ids();
+    running.extend(app.state::<Flows>().live_ids());
+    let flows = FlowStore::new(&flows_dir(app)?);
+    Ok(history::paused(
+        planned,
+        limited,
+        &running,
+        |work, id| match work {
+            Work::Flow => Halted::of_flow(flows.load(id).ok()?),
+            Work::Session | Work::Parallel => load(app, id).ok().map(Halted::from),
+        },
+    ))
+}
+
+/// „Jetzt weiter“ am Handy. Wie alles von dort läuft es vorsichtig und mit
+/// Rückfragen, auch wenn für später mehr vorgemerkt war (ADR-0078). Was gleich
+/// feststeht, ist die Antwort, und die Vormerkung bleibt dann bestehen.
+pub(super) fn from_phone(app: &AppHandle, id: &str, text: &str) -> Result<(), String> {
+    if text.trim().is_empty() {
+        return Err(QueueError::Empty.to_string());
+    }
+    let work = paused(app)?
+        .into_iter()
+        .find(|p| p.id == id)
+        .ok_or("Das wartet nicht mehr. Vielleicht geht es schon weiter.")?;
+    let usage = match work.work {
+        Work::Flow => Use::Alone,
+        Work::Session => Use::of_session(Autonomy::Careful),
+        Work::Parallel => Use::Reads,
+    };
+    super::sessions::phone_may_start(app, work.harness, &work.workdir, usage)?;
+    let resumed = Resumed {
+        work: work.work,
+        id: work.id,
+    };
+    if resumed.work == Work::Flow {
+        super::flow::resume(
+            app,
+            &resumed.id,
+            Some(Autonomy::Careful),
+            false,
+            Channel::new(|_| Ok(())),
+            BudgetRule::Strict,
+            Watch::Present,
+        )?;
+        let _ = app.emit(RESUMED, resumed);
+        return Ok(());
+    }
+    let (app, text) = (app.clone(), text.trim().to_string());
+    tauri::async_runtime::spawn(async move {
+        let setup = TurnSetup {
+            autonomy: Autonomy::Careful,
+            ask: true,
+            hooks: false,
+            watch: Watch::Present,
+        };
+        let quiet = Channel::new(|_| Ok(()));
+        let rule = BudgetRule::Strict;
+        let work = go_on(app.clone(), &resumed.id, setup, Some(&text), quiet, rule);
+        if let Err(err) = work.await {
+            fault("Vom Handy nicht fortgesetzt", err);
+        }
+        let _ = app.emit(RESUMED, resumed);
+    });
+    Ok(())
 }
 
 /// Es ging nicht von selbst weiter. Jetzt ist wieder der Mensch dran.

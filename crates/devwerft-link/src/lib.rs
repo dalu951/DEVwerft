@@ -14,11 +14,11 @@ mod protocol;
 mod ticket;
 
 pub use companion::CompanionLink;
-pub use desktop::{DesktopLink, DesktopState, PairedDevice};
+pub use desktop::{DesktopLink, DesktopState, News, PairedDevice};
 pub use error::LinkError;
 pub use iroh::{EndpointAddr, SecretKey};
 pub use protocol::{
-    Ability, Ask, DesktopStatus, MAX_LINE, ProductStep, ProjectBrief, RemoteStartKind,
+    Ability, Ask, DesktopStatus, MAX_LINE, PausedWork, ProductStep, ProjectBrief, RemoteStartKind,
     SessionSummary, ToCompanion, ToDesktop,
 };
 pub use ticket::Ticket;

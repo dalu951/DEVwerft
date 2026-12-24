@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use super::{Item, Kind};
+use super::{Item, Kind, Reason};
 use crate::storage::{with_path_lock, write_atomic};
 
 const DAY: i64 = 24 * 60 * 60;
@@ -102,6 +102,14 @@ impl State {
     pub fn forget(&mut self, id: &str) {
         self.done.retain(|i| i.id != id);
         self.marks.remove(id);
+    }
+
+    /// Arbeit an einer Nutzungsgrenze, die der Mensch noch nicht abgehakt hat.
+    pub fn limited(&self) -> impl Iterator<Item = &Item> {
+        self.done.iter().filter(|i| {
+            i.reason == Reason::LimitReached
+                && self.marks.get(&i.id).is_none_or(|mark| !mark.dismissed)
+        })
     }
 
     /// Führt zusammen, was gerade offen ist, mit dem, was gemerkt ist. Jede

@@ -3,7 +3,7 @@
 // Oberfläche und Ablauf wie im Ernstfall, nur ohne Netz.
 import type { ProductStep, RemoteJourney } from "#lib/afar.svelte";
 import type { ChangeDetail, ChangedFile, ChangeList, Checks } from "#lib/changes";
-import type { FeedEvent, SessionSummary, ToCompanion, Update } from "#lib/companion";
+import type { FeedEvent, PausedWork, SessionSummary, ToCompanion, Update } from "#lib/companion";
 import { PHASES, type FlowEvent } from "#lib/flow";
 import type { Answer, SessionEvent } from "#lib/harness";
 import type { Entry, SessionStatus } from "#lib/history";
@@ -36,6 +36,8 @@ interface Chat {
   entries: Entry[];
   waiting: { id: string; text: string }[];
   script: Beat[];
+  /** Steht an einer Nutzungsgrenze (ADR-0103). */
+  pause?: Pick<PausedWork, "until" | "at">;
 }
 
 interface Flow {
@@ -153,7 +155,10 @@ export class DemoDesktop {
       }));
     for (const f of this.#flows) sessions.push({ id: f.session, task: f.task, running: f.running, flow: true, open: [] });
     sessions.sort((a, b) => Number(b.running) - Number(a.running) || b.id - a.id);
-    this.#send({ type: "status", desktop: t("demo.desktop"), sessions });
+    const paused = this.#chats.flatMap((c): PausedWork[] =>
+      c.pause ? [{ id: c.id, session: c.session, task: c.title, project: this.#projectOf(c), agent: c.agent, ...c.pause }] : [],
+    );
+    this.#send({ type: "status", desktop: t("demo.desktop"), sessions, paused });
   }
 
   #projects() {
@@ -230,7 +235,12 @@ export class DemoDesktop {
     ]);
   }
 
+  #projectOf(chat: Chat) {
+    return t(chat.project === APP ? "demo.app" : "demo.site");
+  }
+
   #work(chat: Chat, script: Beat[]) {
+    delete chat.pause;
     chat.session = ++this.#count;
     chat.status = "running";
     chat.script = script;
@@ -367,6 +377,18 @@ export class DemoDesktop {
         if (chat.status !== "running" && chat.waiting.length) this.#deliver(chat);
         return this.#status();
       }
+      case "resume": {
+        const chat = this.#find(ask.id);
+        if (!chat.pause) throw new Error(t("demo.unknown"));
+        chat.entries.push({ type: "task", text: ask.text });
+        this.#work(chat, [
+          { text: t("demo.menu.again") },
+          { tool: "Edit", detail: "src/menu.css" },
+          { tool: "Bash", detail: "npm test" },
+          { done: t("demo.menu.done") },
+        ]);
+        return this.#status();
+      }
       case "product":
         return this.#product;
       case "product-step":
@@ -401,7 +423,7 @@ export class DemoDesktop {
     return {
       id: c.id,
       title: c.title,
-      project: t(c.project === APP ? "demo.app" : "demo.site"),
+      project: this.#projectOf(c),
       agent: c.agent,
       status: c.status,
       session: c.status === "running" ? c.session : null,
@@ -624,7 +646,17 @@ export class DemoDesktop {
       done(t("demo.colors.done")),
     ]);
     colors.agent = "Codex";
-    return [form, search, colors];
+
+    const menu = this.#chat("menu", SITE, t("demo.menu.task"), HOUR / 2, [
+      task(t("demo.menu.task")),
+      text(t("demo.menu.text")),
+      tool("Edit", "src/menu.ts"),
+      { type: "result", success: false, summary: t("demo.menu.limit"), cost: null, tokens: null },
+    ], 4);
+    menu.status = "failed";
+    const until = now() + 2 * HOUR;
+    menu.pause = { until, at: until + 60 };
+    return [form, search, colors, menu];
   }
 
   #firstProduct(): RemoteJourney {

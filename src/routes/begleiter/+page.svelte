@@ -8,6 +8,7 @@
     scanTicket,
     type Abilities,
     type FeedEvent,
+    type PausedWork,
     type ProjectBrief,
     type RemoteStartKind,
     type SessionSummary,
@@ -15,12 +16,13 @@
   } from "#lib/companion";
   import { approvalTitle, toolLabel, type Answer } from "#lib/harness";
   import { PHASES, applyEvent, emptyView, type FlowEvent } from "#lib/flow";
-  import { caughtUp, missedResult, settleRequests, type FlowState, type Line, type Request } from "#lib/feed";
+  import { caughtUp, missedResult, newlyWaiting, pauseOf, productPauseText, settleRequests, type FlowState, type Line, type Request } from "#lib/feed";
   import AboutView from "#lib/components/companion/AboutView.svelte";
   import ConsentDialog from "#lib/components/companion/ConsentDialog.svelte";
   import AgentRequest from "#lib/components/AgentRequest.svelte";
   import Conversation from "#lib/components/companion/Conversation.svelte";
   import ChangesView from "#lib/components/companion/ChangesView.svelte";
+  import PauseCard from "#lib/components/companion/PauseCard.svelte";
   import ProductView from "#lib/components/companion/ProductView.svelte";
   import PastSessions from "#lib/components/companion/PastSessions.svelte";
   import { RemoteProduct } from "#lib/afar.svelte";
@@ -32,6 +34,10 @@
   let connection = $state<"off" | "connecting" | "on">("off");
   let sessions = $state<SessionSummary[]>([]);
   let projects = $state<ProjectBrief[]>([]);
+  /** Was an einer Nutzungsgrenze steht (ADR-0103). */
+  let paused = $state<PausedWork[]>([]);
+  /** Die Projekte, wie der Rechner sie in dieser Verbindung zuletzt nannte. */
+  let told: ProjectBrief[] | null = null;
   let remoteControl = $state(false);
   /** Was der Rechner darüber hinaus freigibt (ADR-0078). */
   let abilities = $state<Abilities>({});
@@ -76,7 +82,7 @@
     try {
       globalThis.localStorage?.setItem(
         CACHE_KEY,
-        JSON.stringify({ sessions, projects, remoteControl }),
+        JSON.stringify({ sessions, projects, paused, remoteControl }),
       );
     } catch {
       // Speicher voll oder gesperrt: ignorieren.
@@ -90,10 +96,12 @@
       const snap = JSON.parse(raw) as {
         sessions?: SessionSummary[];
         projects?: ProjectBrief[];
+        paused?: PausedWork[];
         remoteControl?: boolean;
       };
       if (Array.isArray(snap.sessions)) sessions = snap.sessions;
       if (Array.isArray(snap.projects)) projects = snap.projects;
+      if (Array.isArray(snap.paused)) paused = snap.paused;
       if (typeof snap.remoteControl === "boolean") remoteControl = snap.remoteControl;
       fromCache = sessions.length > 0 || projects.length > 0;
     } catch {
@@ -126,6 +134,19 @@
   const waiting = $derived(
     sessions.filter((s) => (feeds[s.id] ?? []).some((l) => l.type === "request" && l.answered === null)),
   );
+  /** Die Pause der offenen Unterhaltung oder Sitzung. */
+  const pause = $derived.by(() => {
+    if (talking) return talk.view?.session == null ? (paused.find((p) => p.id === talking) ?? null) : null;
+    return current && pauseOf(paused, current);
+  });
+  const resting = $derived(projects.filter((p) => !p.product_waits && p.product_resumes != null));
+
+  /** Der Rechner meldet gleich den neuen Stand. Bis dahin tippt niemand zweimal. */
+  function resumed(id: string) {
+    paused = paused.filter((p) => p.id !== id);
+    talk.touch();
+    companion.refresh().catch(() => {});
+  }
   const isWaiting = (id: number) => waiting.some((s) => s.id === id);
 
   function openSession(s: SessionSummary) {
@@ -242,10 +263,12 @@
         rejected = false;
         retryAttempt = 0;
         fromCache = false;
+        told = null;
         break;
       case "message":
         if (u.message.type === "status") {
           sessions = u.message.sessions;
+          paused = u.message.paused ?? [];
           fromCache = false;
           // Rückfragen, die schon vor dem Verbinden offen waren.
           for (const s of sessions) {
@@ -263,7 +286,13 @@
           talk.touch();
           saveSnapshot();
         } else if (u.message.type === "projects") {
+          for (const p of newlyWaiting(told, u.message.projects)) {
+            if (p.id !== productOf) notify(t("mobile.product"), t("mobile.productWaits", { name: p.name }));
+          }
+          told = u.message.projects;
           projects = u.message.projects;
+          // Während einer Entscheidung bringt deren Antwort den neuen Stand.
+          if (productOf && !product.busy) product.refresh();
           remoteControl = u.message.remote_control;
           abilities = u.message.abilities ?? {};
           fromCache = false;
@@ -405,6 +434,7 @@
     retryAttempt = 0;
     sessions = [];
     projects = [];
+    paused = [];
     remoteControl = false;
     feeds = {};
     flows = {};
@@ -451,6 +481,10 @@
     companion.disconnect().catch(() => {});
   });
 </script>
+
+{#snippet pauseCard(work: PausedWork, named = false)}
+  <PauseCard pause={work} {named} online={connection === "on"} canResume={abilities["follow-up"] === true} onresumed={resumed} />
+{/snippet}
 
 <div class="phone">
   <header class="top">
@@ -531,7 +565,9 @@
           </button>
         {/if}
       </div>
-      <Conversation {talk} online={connection === "on"} canWrite={abilities["follow-up"]} onAnswer={answer} />
+      <Conversation {talk} online={connection === "on"} canWrite={abilities["follow-up"]} onAnswer={answer}>
+        {#if pause}{@render pauseCard(pause)}{/if}
+      </Conversation>
     </section>
   {:else if current}
     <section>
@@ -599,6 +635,7 @@
         {/each}
         {#if current.running && !isWaiting(current.id)}<li class="step live"><span class="icon spin"></span><span class="muted">{t("mobile.working")}</span></li>{/if}
       </ol>
+      {#if pause}{@render pauseCard(pause)}{/if}
     </section>
   {:else}
     <section>
@@ -633,6 +670,14 @@
         </button>
       {/if}
 
+      {#each paused as work (work.id)}{@render pauseCard(work, true)}{/each}
+      {#each resting as p (p.id)}
+        <button class="rests card" onclick={() => ((tab = "projects"), (productOf = p.id))}>
+          <span>{productPauseText(p)}</span>
+          <span class="chev">›</span>
+        </button>
+      {/each}
+
       {#if fromCache && connection !== "on"}
         <p class="muted small">{t("mobile.cachedHint")}</p>
       {/if}
@@ -654,6 +699,8 @@
               <button onclick={() => openSession(s)}>
                 {#if isWaiting(s.id)}
                   <span class="state ask">{t("mobile.needsYouShort")}</span>
+                {:else if pauseOf(paused, s)}
+                  <span class="state">{t("mobile.paused")}</span>
                 {:else}
                   <span class="state" class:running={s.running}>{s.running ? t("mobile.running") : t("mobile.finished")}</span>
                 {/if}
@@ -815,6 +862,8 @@
   .needs-you { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; gap: 12px; margin-top: 12px; padding: 14px 16px; border-radius: 14px; background: #fffbeb; border: 1px solid #fcd34d; cursor: pointer; }
   .needs-you > span:nth-child(2) { flex: 1; display: grid; gap: 2px; min-width: 0; }
   .needs-you .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rests { all: unset; box-sizing: border-box; width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); font-weight: 600; cursor: pointer; }
+  .needs-you:focus-visible, .rests:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .bell { width: 26px; height: 26px; flex: none; display: grid; place-items: center; border-radius: 50%; background: #f59e0b; color: #fff; font-weight: 700; }
   ol.phases { list-style: none; padding: 0; margin: 16px 0 0; display: grid; gap: 0; }
   .phase { display: flex; gap: 12px; align-items: flex-start; padding: 7px 0; font-size: 14px; color: #a1a1aa; }

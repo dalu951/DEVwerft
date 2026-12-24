@@ -21,6 +21,20 @@ export interface SessionSummary {
   progress?: FlowEvent[];
 }
 
+/** Arbeit, die an einer Nutzungsgrenze steht (ADR-0103). Zeiten in Unix-Sekunden. */
+export interface PausedWork {
+  /** Verlaufs-ID, bei freien Sitzungen gleich `SessionSummary.conversation`. */
+  id: string;
+  session: number | null;
+  task: string;
+  project: string;
+  agent: string;
+  /** Bis dahin nimmt der Anbieter nichts an, falls bekannt. */
+  until: number | null;
+  /** Dann geht es von selbst weiter. */
+  at: number | null;
+}
+
 export type RemoteStartKind = "session" | "flow";
 
 export interface ProjectBrief {
@@ -32,6 +46,8 @@ export interface ProjectBrief {
   /** „Mein Produkt“ gibt es hier und ist freigegeben. Fehlt bei älteren Rechnern. */
   product?: boolean;
   product_waits?: boolean;
+  /** Dann geht „Mein Produkt“ nach einer Nutzungsgrenze von selbst weiter. */
+  product_resumes?: number | null;
 }
 
 /** Ereignis einer Sitzung oder, eingepackt, eines Feature-Ablaufs. */
@@ -43,7 +59,7 @@ export type Abilities = Partial<Record<"history" | "follow-up" | "product" | "de
 export type ToCompanion =
   | { type: "welcome"; desktop: string }
   | { type: "rejected"; reason: string }
-  | { type: "status"; desktop: string; sessions: SessionSummary[] }
+  | { type: "status"; desktop: string; sessions: SessionSummary[]; paused?: PausedWork[] }
   | { type: "event"; session: number; event: FeedEvent }
   | { type: "projects"; projects: ProjectBrief[]; remote_control: boolean; abilities?: Abilities }
   | { type: "reply"; id: number; data: unknown; error: string | null }
@@ -92,7 +108,7 @@ const call = <T>(...args: Parameters<typeof invoke>): Promise<T> =>
 /** Führt diese Anfrage dazu, dass ein KI-Anbieter etwas vom Handy bekommt? */
 function reachesAi(ask: Ask): boolean {
   if (ask.what === "product-step") return ask.step.do !== "pause";
-  return ask.what === "follow-up" || ask.what === "send-waiting";
+  return ask.what === "follow-up" || ask.what === "send-waiting" || ask.what === "resume";
 }
 
 /** Ohne Zustimmung geht nichts an eine KI (ADR-0094). */

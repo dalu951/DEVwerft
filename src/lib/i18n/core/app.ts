@@ -33,6 +33,7 @@ export default {
   "Der Kopplungscode stimmt nicht.": "The pairing code is wrong.",
   "Der Kopplungscode ist ungültig.": "The pairing code is invalid.",
   "Fernsteuerung ist am Desktop deaktiviert.": "Remote control is turned off on the desktop.",
+  "Das wartet nicht mehr. Vielleicht geht es schon weiter.": "This is no longer waiting. It may already have continued.",
   "Das ist zu viel auf einmal fürs Handy.": "That is too much at once for the phone.",
   "Das ist am Rechner nicht freigegeben. Du findest es dort unter „Handy“.": "This is not enabled on the computer. You find it there under “Phone”.",
   "Der Desktop hat die Verbindung abgelehnt: {0}": "The desktop rejected the connection: {0}",

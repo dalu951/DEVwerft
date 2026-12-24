@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, type Snippet } from "svelte";
   import AgentRequest from "#lib/components/AgentRequest.svelte";
   import { resetText } from "#lib/checkpoint";
   import { toolLabel, type Answer } from "#lib/harness";
@@ -13,12 +13,15 @@
     online,
     canWrite,
     onAnswer,
+    children,
   }: {
     talk: Talk;
     online: boolean;
     /** Am Rechner freigegeben. `undefined`: Er ist zu alt dafür. */
     canWrite: boolean | undefined;
     onAnswer: (session: number, request: string, answer: Answer) => Promise<void>;
+    /** Steht zwischen Verlauf und Eingabe. */
+    children?: Snippet;
   } = $props();
 
   const view = $derived(talk.view);
@@ -103,6 +106,8 @@
       <li class="step"><span class="icon spin"></span><span class="muted">{t("mobile.working")}</span></li>
     {/if}
   </ol>
+
+  {@render children?.()}
 
   {#if view.waiting.length > 0}
     <section class="waiting" aria-labelledby="h-waiting">

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { i18n } from "#lib/i18n/index.svelte";
-import type { SessionSummary } from "./companion";
-import { caughtUp, missedResult, settleRequests, type Line, type Request } from "./feed";
+import type { PausedWork, ProjectBrief, SessionSummary } from "./companion";
+import { caughtUp, missedResult, newlyWaiting, pauseOf, pauseText, productPauseText, settleRequests, type Line, type Request } from "./feed";
 import { emptyView, type FlowEvent } from "./flow";
 
 const request = (id: string) => ({ kind: "approval", request_id: id, tool: "Bash", detail: "npm test" }) as unknown as Request;
@@ -49,5 +49,57 @@ describe("Handy nach einer Pause (ADR-0101)", () => {
 
   it("lässt bei einem älteren Rechner alles, wie es ist", () => {
     expect(caughtUp(undefined, session({ flow: true }))).toBeNull();
+  });
+});
+
+describe("Was ruht und was wartet (ADR-0103)", () => {
+  beforeEach(() => i18n.set("de"));
+  const now = new Date(2026, 11, 24, 12, 0).getTime() / 1000;
+  const pause = (more: Partial<PausedWork> = {}): PausedWork => ({
+    id: "s1", session: 1, task: "Suche", project: "Liste", agent: "Claude Code", until: now + 3600, at: now + 3660, ...more,
+  });
+
+  it("nennt die Zeit und warnt nur, solange die Grenze noch gilt", () => {
+    const planned = pauseText(pause(), true, now);
+    expect(planned.title).toBe("Geht um 13:01 von selbst weiter");
+    expect(planned.hint).toContain("ab 13:00");
+    expect(planned.hint).toContain("Vormerkung");
+    expect(pauseText(pause({ until: now - 10 }), true, now).hint).not.toContain("Vormerkung");
+    expect(pauseText(pause(), false, now).hint).not.toContain("Vormerkung");
+    expect(pauseText(pause({ at: now + 86_400 }), true, now).title).toMatch(/^Geht am 25\./);
+    expect(pauseText(pause({ until: now - 90, at: now - 30 }), true, now).title).toBe("Geht gleich von selbst weiter");
+  });
+
+  it("verspricht nichts, was nicht vorgemerkt ist", () => {
+    const open = pauseText(pause({ at: null }), true, now);
+    expect(open.title).toBe("Nutzungsgrenze erreicht");
+    expect(open.hint).toBe("Claude Code nimmt ab 13:00 wieder Aufträge an.");
+    expect(pauseText(pause({ at: null, until: null }), true, now).hint).toContain("sagt nicht, wann");
+  });
+
+  it("findet die Pause über Auftrag oder Unterhaltung, aber nie bei laufender Arbeit", () => {
+    const ended = session({ running: false });
+    expect(pauseOf([pause()], ended)?.id).toBe("s1");
+    expect(pauseOf([pause({ session: null })], { ...ended, conversation: "s1" })?.id).toBe("s1");
+    expect(pauseOf([pause({ session: null })], ended)).toBeNull();
+    expect(pauseOf([pause()], session())).toBeNull();
+  });
+
+  const project = (more: Partial<ProjectBrief> = {}): ProjectBrief => ({
+    id: "p1", name: "Zähler", branch: null, dirty: 0, running: 0, product: true, product_waits: false, ...more,
+  });
+
+  it("sagt, wann „Mein Produkt“ weitergeht", () => {
+    expect(productPauseText(project(), now)).toBeNull();
+    expect(productPauseText(project({ product_resumes: now + 3600 }), now)).toBe("„Zähler“ geht um 13:00 von selbst weiter");
+    expect(productPauseText(project({ product_resumes: now + 86_400 }), now)).toContain("am 25.");
+    expect(productPauseText(project({ product_resumes: now }), now)).toContain("gleich");
+  });
+
+  it("meldet ein wartendes Produkt genau einmal und nicht beim Verbinden", () => {
+    const waits = project({ product_waits: true });
+    expect(newlyWaiting(null, [waits])).toEqual([]);
+    expect(newlyWaiting([project()], [waits, project({ id: "p2" })])).toEqual([waits]);
+    expect(newlyWaiting([waits], [waits])).toEqual([]);
   });
 });
