@@ -3,17 +3,18 @@
 //! darf, nicht das Konto des Agenten. Ohne ihn startet weder `bash` noch ein
 //! Git-Hook.
 //!
-//! Der Name des Ordners hängt davon ab, unter welchem Pfad Git Bash gestartet
-//! wird. Jeder Lauf bekommt deshalb seinen eigenen Pfad (einen Verweis auf den
-//! Ordner von Git) und dazu seinen eigenen Ordner. So teilt sich ein Agent weder
-//! mit dem Nutzer noch mit einem anderen Agenten etwas.
+//! Sein Name hängt davon ab, wo die Programme liegen. Jeder Lauf bekommt deshalb
+//! einen eigenen Platz: die wenigen Programme, auf die es ankommt, als feste
+//! Verknüpfungen auf eine Kopie, alles andere als Verweis auf den Ordner von Git.
+//! So teilt sich ein Agent weder mit dem Nutzer noch mit einem anderen Agenten
+//! etwas.
 
+use std::ffi::OsString;
 use std::io;
 use std::os::windows::io::{FromRawHandle, OwnedHandle};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::time::Duration;
 
+use sha2::{Digest, Sha256};
 use windows_sys::Win32::Foundation::{HANDLE, RtlNtStatusToDosError, UNICODE_STRING};
 use windows_sys::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 
@@ -23,52 +24,89 @@ use super::sid::Sid;
 use super::{check_bool, wide};
 
 const LIBRARY: &str = r"usr\bin\msys-2.0.dll";
-/// So lange bleibt ein Verweis höchstens liegen, wenn die App abgestürzt ist.
-const STALE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// Nur diese Ordner müssen wirklich am eigenen Platz liegen.
+const OWN: [&str; 3] = ["bin", "cmd", r"usr\bin"];
+/// Mehr Läufe gleichzeitig bekommen keine Git Bash.
+const PLACES: u32 = 64;
 
-/// Git Bash unter dem eigenen Pfad eines Laufs.
-pub(in crate::sandbox) struct Shell {
-    /// Wo Git wirklich liegt.
-    pub root: PathBuf,
-    pub alias: PathBuf,
-}
-
-/// Der Ordner von Git, zu dem einer der Suchpfade gehört.
+/// Der Ordner von Git für Windows, zu dem einer der Suchpfade gehört.
 pub(in crate::sandbox) fn find<'a>(dirs: impl Iterator<Item = &'a Path>) -> Option<PathBuf> {
     dirs.flat_map(|dir| dir.ancestors().take(4))
-        .find(|dir| dir.join(LIBRARY).is_file())
+        .find(|dir| dir.join(LIBRARY).is_file() && dir.join(r"cmd\git.exe").is_file())
         .map(Path::to_path_buf)
 }
 
-impl Shell {
-    /// Legt in `folder` einen Verweis auf `root` für einen Lauf an.
-    pub fn new(root: PathBuf, folder: &Path) -> io::Result<Self> {
-        static NEXT: AtomicU32 = AtomicU32::new(0);
-        std::fs::create_dir_all(folder)?;
-        sweep(folder);
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap_or_default();
-        let name = format!(
-            "{:x}-{:x}-{}",
-            now.as_nanos(),
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        );
-        let alias = folder.join(name);
-        junction::create(&root, &alias)?;
-        Ok(Self { root, alias })
+/// Der Platz eines Laufs. Solange er lebt, gehört der Platz niemand anderem;
+/// endet der Prozess, gibt Windows ihn frei.
+pub(super) struct Place {
+    root: PathBuf,
+    own: PathBuf,
+    _shared: OwnedHandle,
+}
+
+impl Place {
+    /// Nimmt in `folder` den ersten freien Platz und richtet ihn beim ersten Mal ein.
+    pub fn take(root: PathBuf, folder: &Path, names: &Names) -> io::Result<Self> {
+        let stand = folder.join(stand(&root)?);
+        for number in 0..PLACES {
+            let own = stand.join(number.to_string());
+            let Some(shared) = share(&own, names)? else {
+                continue;
+            };
+            if !own.is_dir() {
+                furnish(&root, &stand, &own)?;
+                clear(folder, &stand);
+            }
+            return Ok(Self {
+                root,
+                own,
+                _shared: shared,
+            });
+        }
+        Err(io::Error::other(
+            "Es laufen zu viele Agenten gleichzeitig für eigene Kopien von Git Bash.",
+        ))
     }
 
-    /// Ein Pfad im Ordner von Git unter seinem Namen in diesem Lauf.
+    /// Ein Pfad im Ordner von Git, wie er an diesem Platz heißt.
     pub fn moved(&self, path: &Path) -> PathBuf {
-        inside(path, &self.root).map_or_else(|| path.to_path_buf(), |rest| self.alias.join(rest))
+        inside(path, &self.root).map_or_else(|| path.to_path_buf(), |rest| self.own.join(rest))
     }
 
-    /// Kennung, die nur dieser Lauf bekommt.
-    pub fn sid(&self) -> io::Result<String> {
-        Sid::of_run(&self.alias)?.text()
+    /// Lässt Programme diese Git Bash finden, nicht die des Nutzers.
+    pub fn announce(&self, env: &mut Vec<(OsString, OsString)>) {
+        for (name, value) in env.iter_mut() {
+            if name.eq_ignore_ascii_case("PATH") {
+                let dirs = std::env::split_paths(value).map(|dir| self.moved(&dir));
+                if let Ok(joined) = std::env::join_paths(dirs) {
+                    *value = joined;
+                }
+            }
+        }
+        // Agenten suchen sonst auch an festen Orten.
+        let bash = self.own.join(r"bin\bash.exe");
+        for name in [
+            "CLAUDE_CODE_GIT_BASH_PATH",
+            "OPENCODE_GIT_BASH_PATH",
+            "KIMI_SHELL_PATH",
+        ] {
+            env.retain(|(known, _)| !known.eq_ignore_ascii_case(name));
+            env.push((name.into(), bash.clone().into()));
+        }
     }
+
+    /// Kennung, mit der dieser Lauf an seinen gemeinsamen Ordner kommt.
+    pub fn sid(&self) -> io::Result<Sid> {
+        Sid::of_place(&self.own)
+    }
+}
+
+/// Kennzeichen dieser Fassung von Git: Nach einem Update entstehen neue Plätze.
+fn stand(root: &Path) -> io::Result<String> {
+    let about = root.join(LIBRARY).metadata()?;
+    let changed = about.modified()?;
+    let hash = Sha256::digest(format!("{}\0{}\0{changed:?}", root.display(), about.len()));
+    Ok(hash[..6].iter().map(|b| format!("{b:02x}")).collect())
 }
 
 /// Der Rest von `path` unter `root`, ohne auf Groß- und Kleinschreibung zu achten.
@@ -83,83 +121,114 @@ fn inside(path: &Path, root: &Path) -> Option<PathBuf> {
     Some(parts.as_path().to_path_buf())
 }
 
-fn sweep(folder: &Path) {
+/// Baut den Platz daneben auf und schiebt ihn erst fertig an seine Stelle.
+fn furnish(root: &Path, stand: &Path, own: &Path) -> io::Result<()> {
+    std::fs::create_dir_all(stand)?;
+    let copy = stand.join("kopie");
+    if !copy.is_dir() {
+        let build = tempfile::tempdir_in(stand)?;
+        for dir in OWN {
+            each_file(&root.join(dir), &build.path().join(dir), &|from, to| {
+                std::fs::copy(from, to).map(|_| ())
+            })?;
+        }
+        // Ein anderer Lauf darf schneller gewesen sein.
+        if let Err(err) = std::fs::rename(build.path(), &copy)
+            && !copy.is_dir()
+        {
+            return Err(err);
+        }
+    }
+    let build = tempfile::tempdir_in(stand)?;
+    for dir in OWN {
+        each_file(&copy.join(dir), &build.path().join(dir), &|from, to| {
+            std::fs::hard_link(from, to)
+        })?;
+    }
+    for dir in ["", "usr"] {
+        for entry in std::fs::read_dir(root.join(dir))? {
+            let entry = entry?;
+            let to = build.path().join(dir).join(entry.file_name());
+            if entry.file_type()?.is_dir() && !to.exists() {
+                junction::create(entry.path(), to)?;
+            }
+        }
+    }
+    std::fs::rename(build.keep(), own)
+}
+
+fn each_file(
+    from: &Path,
+    to: &Path,
+    act: &impl Fn(&Path, &Path) -> io::Result<()>,
+) -> io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let to = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            each_file(&entry.path(), &to, act)?;
+        } else {
+            act(&entry.path(), &to)?;
+        }
+    }
+    Ok(())
+}
+
+/// Entfernt Plätze früherer Fassungen von Git. Läuft dort noch etwas, bleibt es
+/// beim Versuch.
+fn clear(folder: &Path, stand: &Path) {
     for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
-        let old = entry
-            .path()
-            .symlink_metadata()
-            .and_then(|m| m.created())
-            .is_ok_and(|at| at.elapsed().is_ok_and(|age| age > STALE));
-        if old {
-            forget(&entry.path());
+        if entry.path() != stand {
+            let _ = std::fs::remove_dir_all(entry.path());
         }
     }
 }
 
-/// Entfernt nur den Verweis. An einem echten Ordner mit Inhalt scheitert es.
-fn forget(alias: &Path) {
-    let _ = std::fs::remove_dir(alias);
-}
-
-/// Der gemeinsame Ordner eines Laufs. Verschwindet mit dem letzten Griff darauf.
-pub(super) struct Room {
-    _directory: OwnedHandle,
-    alias: PathBuf,
-}
-
-impl Room {
-    pub fn open(alias: PathBuf, names: &Names) -> io::Result<Self> {
-        // Alles darin gehört dem Lauf. Hinein kommt nur, wer zur Gruppe gehört
-        // und die Kennung des Laufs hat.
-        const ENTER: &str = "0x2000f";
-        let rules = Descriptor::parse(&format!(
-            "D:P(A;;GA;;;{})(A;;{ENTER};;;{})(A;;{ENTER};;;{})",
-            Sid::of_user()?.text()?,
-            Sid::of_account(&names.group)?.text()?,
-            Sid::of_run(&alias)?.text()?,
-        ))?;
-        let mut session = 0;
-        // SAFETY: `session` nimmt das Ergebnis auf.
-        check_bool(unsafe { ProcessIdToSessionId(std::process::id(), &mut session) })?;
-        let mut name = wide(format!(
-            r"\Sessions\BNOLINKS\{session}\msys-2.0S5-{:016x}",
-            key(&alias.join(LIBRARY))
-        ));
-        let len = (name.len() - 1) * 2;
-        let text = UNICODE_STRING {
-            Length: len as u16,
-            MaximumLength: len as u16 + 2,
-            Buffer: name.as_mut_ptr(),
-        };
-        let about = ObjectAttributes {
-            length: size_of::<ObjectAttributes>() as u32,
-            root: std::ptr::null_mut(),
-            name: &text,
-            attributes: 0x40, // Groß- und Kleinschreibung egal
-            security: rules.0,
-            quality: std::ptr::null(),
-        };
-        let mut raw: HANDLE = std::ptr::null_mut();
-        // SAFETY: `about` und alles, worauf es zeigt, lebt bis nach dem Aufruf.
-        // Bei Erfolg gehört der Griff uns.
-        let directory = unsafe {
-            let status = NtCreateDirectoryObject(&mut raw, 0x000F_000F, &about);
-            if status < 0 {
+/// Legt den gemeinsamen Ordner eines Platzes an. `None`: Der Platz ist belegt.
+fn share(own: &Path, names: &Names) -> io::Result<Option<OwnedHandle>> {
+    // Hinein kommt nur, wer zur Gruppe gehört und die Kennung des Platzes hat.
+    const ENTER: &str = "0x2000f";
+    const TAKEN: i32 = 0xC000_0035_u32 as i32;
+    let rules = Descriptor::parse(&format!(
+        "D:P(A;;GA;;;{})(A;;{ENTER};;;{})(A;;{ENTER};;;{})",
+        Sid::of_user()?.text()?,
+        Sid::of_account(&names.group)?.text()?,
+        Sid::of_place(own)?.text()?,
+    ))?;
+    let mut session = 0;
+    // SAFETY: `session` nimmt das Ergebnis auf.
+    check_bool(unsafe { ProcessIdToSessionId(std::process::id(), &mut session) })?;
+    let mut name = wide(format!(
+        r"\Sessions\BNOLINKS\{session}\msys-2.0S5-{:016x}",
+        key(&own.join(LIBRARY))
+    ));
+    let len = (name.len() - 1) * 2;
+    let text = UNICODE_STRING {
+        Length: len as u16,
+        MaximumLength: len as u16 + 2,
+        Buffer: name.as_mut_ptr(),
+    };
+    let about = ObjectAttributes {
+        length: size_of::<ObjectAttributes>() as u32,
+        root: std::ptr::null_mut(),
+        name: &text,
+        attributes: 0x40, // Groß- und Kleinschreibung egal
+        security: rules.0,
+        quality: std::ptr::null(),
+    };
+    let mut raw: HANDLE = std::ptr::null_mut();
+    // SAFETY: `about` und alles, worauf es zeigt, lebt bis nach dem Aufruf. Bei
+    // Erfolg gehört der Griff uns.
+    unsafe {
+        match NtCreateDirectoryObject(&mut raw, 0x000F_000F, &about) {
+            TAKEN => Ok(None),
+            status if status < 0 => {
                 let code = RtlNtStatusToDosError(status);
-                return Err(io::Error::from_raw_os_error(code as i32));
+                Err(io::Error::from_raw_os_error(code as i32))
             }
-            OwnedHandle::from_raw_handle(raw)
-        };
-        Ok(Self {
-            _directory: directory,
-            alias,
-        })
-    }
-}
-
-impl Drop for Room {
-    fn drop(&mut self) {
-        forget(&self.alias);
+            _ => Ok(Some(OwnedHandle::from_raw_handle(raw))),
+        }
     }
 }
 
@@ -214,18 +283,9 @@ mod tests {
 
     #[test]
     fn verlegt_nur_pfade_von_git() {
-        let shell = Shell {
-            root: r"C:\Program Files\Git".into(),
-            alias: r"C:\a\1".into(),
-        };
-        let moved = |path: &str| shell.moved(Path::new(path));
-        assert_eq!(
-            moved(r"c:\program files\git\cmd"),
-            PathBuf::from(r"C:\a\1\cmd")
-        );
-        assert_eq!(
-            moved(r"C:\Program Files\GitHub CLI"),
-            PathBuf::from(r"C:\Program Files\GitHub CLI")
-        );
+        let git = Path::new(r"C:\Program Files\Git");
+        let rest = |path: &str| inside(Path::new(path), git);
+        assert_eq!(rest(r"c:\program files\git\cmd"), Some("cmd".into()));
+        assert_eq!(rest(r"C:\Program Files\GitHub CLI"), None);
     }
 }

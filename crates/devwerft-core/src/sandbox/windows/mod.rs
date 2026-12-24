@@ -20,7 +20,7 @@ pub(super) use access::apply;
 pub(super) use account::{firewall_blocks, ready};
 pub(super) use relay::{relay, works};
 pub use setup::{remove, setup};
-pub(super) use shell::{Shell, find as find_shell};
+pub(super) use shell::find as find_shell;
 
 use std::ffi::OsStr;
 use std::io;

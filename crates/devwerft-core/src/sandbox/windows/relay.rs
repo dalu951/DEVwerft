@@ -53,7 +53,7 @@ use windows_sys::Win32::System::Threading::{
 };
 
 use super::account::{Names, password};
-use super::shell::{Room, Shell};
+use super::shell::Place;
 use super::sid::{Sid, Token};
 use super::{check_bool, wide};
 use crate::sandbox::finish;
@@ -66,8 +66,9 @@ pub(super) const INNER: &str = "--devwerft-abschottung-lauf";
 const SIDS: &str = "DEVWERFT_ABSCHOTTUNG_RECHTE";
 /// Gesetzt, wenn der Lauf nur über den Filter ins Netz darf.
 const FILTERED: &str = "DEVWERFT_ABSCHOTTUNG_NETZ";
-/// Der Pfad, unter dem dieser Lauf Git Bash startet.
-const SHELL: &str = "DEVWERFT_ABSCHOTTUNG_SHELL";
+/// Wo Git liegt und wo die Plätze für Git Bash sind.
+const SHELL: &str = "DEVWERFT_ABSCHOTTUNG_GIT";
+const PLACES: &str = "DEVWERFT_ABSCHOTTUNG_PLAETZE";
 /// Programm und Argumente, auf mehrere Variablen verteilt: Die Befehlszeile für
 /// ein fremdes Konto fasst nur 1024 Zeichen, eine Variable 32767.
 const PART: &str = "DEVWERFT_ABSCHOTTUNG_AUFRUF_";
@@ -82,7 +83,7 @@ pub(in crate::sandbox) fn relay(
     args: &[String],
     sids: &[String],
     filtered: bool,
-    shell: Option<&Shell>,
+    shell: Option<(&Path, &Path)>,
 ) -> io::Result<Command> {
     let mut command = crate::process::command(std::env::current_exe()?);
     command.arg(OUTER).arg(program).args(args);
@@ -93,7 +94,7 @@ pub(in crate::sandbox) fn relay(
         command.env_remove(FILTERED);
     }
     match shell {
-        Some(shell) => command.env(SHELL, &shell.alias),
+        Some((root, places)) => command.env(SHELL, root).env(PLACES, places),
         None => command.env_remove(SHELL),
     };
     Ok(command)
@@ -161,17 +162,37 @@ fn start_as_account(call: &[OsString]) -> io::Result<i32> {
     let mut env: Vec<(OsString, OsString)> = std::env::vars_os()
         .filter(|(name, _)| !name.to_string_lossy().starts_with(PART))
         .collect();
-    env.extend(pack(call));
+    let mut call = call.to_vec();
+    // Lebt bis zum Ende des Laufs und hält so lange den Platz.
+    let place = std::env::var_os(SHELL)
+        .zip(std::env::var_os(PLACES))
+        .and_then(|(root, folder)| {
+            Place::take(root.into(), Path::new(&folder), &names)
+                // Ohne Git Bash können viele Agenten trotzdem arbeiten.
+                .map_err(|err| crate::diagnostics::fault("Git Bash fehlt im Schutz", err))
+                .ok()
+        });
+    if let Some(place) = &place {
+        place.announce(&mut env);
+        if let Some(program) = call.first_mut() {
+            *program = place.moved(Path::new(program)).into();
+        }
+        let own = place.sid()?.text()?;
+        for (name, value) in &mut env {
+            if name == SIDS {
+                value.push(",");
+                value.push(&own);
+            }
+        }
+    }
+    env.extend(pack(&call));
     let program = std::env::current_exe()?;
     let mut line = command_line(&program, MIDDLE);
     let mut start = startup()?;
     // Lebt, bis der Lauf endet: Ohne Griff verschwände der Arbeitsplatz.
     let desk = Desk::open(&Sid::of_account(&account)?)?;
-    let mut place = wide(&desk.path);
-    start.lpDesktop = place.as_mut_ptr();
-    let _room = std::env::var_os(SHELL)
-        .map(|alias| Room::open(alias.into(), &names))
-        .transpose()?;
+    let mut station = wide(&desk.path);
+    start.lpDesktop = station.as_mut_ptr();
     // Gleiches Konto, also könnten andere Agenten diesen Prozess übernehmen, und
     // er hat noch alle Rechte. Die Tür schließt, bevor er losläuft.
     let closed = Descriptor::parse("D:P(A;;GA;;;SY)(A;;RC;;;OW)")?;

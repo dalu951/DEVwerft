@@ -71,9 +71,9 @@ impl Sid {
         Self::derived(kind, &path.to_string_lossy().to_lowercase())
     }
 
-    /// Kennung, die nur ein einziger Lauf hat. `path` gehört ihm allein.
-    pub fn of_run(path: &Path) -> io::Result<Self> {
-        Self::derived("lauf", &path.to_string_lossy().to_lowercase())
+    /// Kennung für einen Platz von Git Bash, den nur ein Lauf auf einmal hat.
+    pub fn of_place(path: &Path) -> io::Result<Self> {
+        Self::derived("platz", &path.to_string_lossy().to_lowercase())
     }
 
     /// Kennung, die jeder Lauf hat. Sie öffnet nur die Eigenschaften der Ordner
