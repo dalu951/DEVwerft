@@ -2,7 +2,11 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
-## [0.1.3] – in Vorbereitung
+## [0.1.3] – 25.12.2026
+
+Vom leeren Rechner zum eigenen Produkt: DEVwerft installiert, was fehlt, und zeigt an jedem Halt, wie es weitergeht. Du steuerst Agenten während der Arbeit, gehst zurück, änderst per Klick und diktierst. „Mein Produkt“ probiert Fertiges selbst im Browser aus. Am Handy liest und schreibst du mit, und unter Windows öffnen sich keine schwarzen Fenster mehr. Version 0.1.2 ist nie erschienen, ihr Inhalt steckt hier mit drin.
+
+*From an empty computer to your own product: DEVwerft installs what is missing and shows you the way on whenever it stops. Steer agents while they work, go back, change things with a click, and dictate. “My product” tries out finished work in a real browser. Read and write along on your phone, and no more black windows on Windows. Version 0.1.2 was never released; its changes are included here.*
 
 ### Neue Funktionen
 
@@ -37,6 +41,21 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Begleiter-App ohne Rechner ausprobieren:** „Ohne Rechner ausprobieren“ zeigt am Handy alle Funktionen mit erfundenen Beispielen. Gesendet wird dabei nichts.
 - **Du entscheidest, was an eine KI geht:** Bevor deine erste Nachricht vom Handy bei einem KI-Anbieter landet, nennt die App die möglichen Anbieter und fragt dich. Unter „Datenschutz und KI“ nimmst du die Zustimmung zurück, liest die Datenschutzerklärung und meldest unangemessene KI-Antworten.
 - **Einfach erklären:** Neben jeder Auswahlfrage deines Agenten steht jetzt ein ? im Kreis, in „Mein Produkt“, in Sitzungen, unter „Wartet auf dich“ und am Handy. Dein Agent erklärt dir ausführlich und ohne Fachwörter, worum es geht, was jede Möglichkeit bedeutet und wonach du dich richten kannst. Entscheiden tust weiter du.
+- **Ändern per Klick:** In „Mein Produkt“ klickst du auf die Stelle, die anders werden soll, heftest Wünsche an und schickst sie zusammen ab. Dein Agent ändert nur diese Stellen. Texte, Farben, Ecken und Schrift änderst du sofort selbst, ohne Agent und ohne Kosten.
+- **Nachsteuern, während der Agent arbeitet:** In der freien Sitzung schreibst du weiter, während der Agent arbeitet. Nachrichten reihen sich ein, lassen sich umordnen und zurückholen und gehen danach von selbst los. Claude Code hört mit „Sofort sagen“ schon beim nächsten Arbeitsschritt zu. Bricht ein Lauf ab, geht nichts verloren.
+- **Zurück in jeder Sitzung:** Vor jedem Auftrag in der freien Sitzung hält DEVwerft deine Dateien fest, auch die ungesicherten. Mit „Hierher zurück“ holst du jeden Zwischenstand genau wieder oder beginnst dort eine neue Sitzung, die nur kennt, was davor war. Vorher siehst du, welche Dateien sich ändern, und auch das Zurücksetzen lässt sich rückgängig machen.
+- **Im Browser ausprobiert:** Bevor „Mein Produkt“ fertig meldet, öffnet DEVwerft das Ergebnis in einem echten Browser, benutzt jede Funktion einmal und zeigt dir Bilder von vorher und nachher. Leere Seiten gelten nicht mehr als fertig.
+- **Für alle bedienbar:** „Mein Produkt“ misst im Browser, ob Schrift gut lesbar ist (hell und dunkel), ob alles auch ohne Maus geht und ob Knöpfe, Felder und Bilder Namen haben. Funde behebt der Agent in einem kleinen, eigenen Schritt. Geht dabei eine Funktion kaputt, wird der Versuch verworfen. Du siehst, was offen bleibt und was nur Menschen prüfen können.
+- **Bilder und Dateien anhängen:** In Sitzungen, „Feature bauen“ und „Mein Produkt“ fügst du Bildschirmfotos ein, ziehst Dateien hinein oder wählst sie aus. Jeder Agent bekommt sie so, wie er sie versteht. Kann ein Modell keine Bilder sehen, sagt DEVwerft das vor dem Start. Ins Projekt kommt davon nichts von selbst.
+- **KI-Antwort melden:** Schreibt ein Agent etwas Anstößiges oder Gefährliches, führt ein Knopf unter „Einrichtung“ zum passenden Formular.
+- **Geprüfte Agentenversionen:** Die Einrichtung zeigt zu jedem Agenten, ob DEVwerft mit deiner Version geprüft ist. Die neuesten Versionen werden täglich getestet, damit Brüche auffallen, bevor du sie bemerkst.
+- **Wartet auf dich:** Fragen, Freigaben, rote CI, geprüfte Pull Requests und Ergebnisse aus allen Projekten stehen an einem Ort. Du antwortest direkt dort oder verschiebst es. DEVwerft meldet sich auf dem Rechner und auf Wunsch über ntfy auf dem Handy, dort ohne Projekt und Auftrag.
+- **Verlauf durchsuchen:** Im neuen Bereich „Verlauf“ findest du jeden Satz aus früheren Sitzungen und Abläufen wieder, auch über alle Projekte. Unterhaltungen aus dem Terminal lassen sich übernehmen, und eine Sitzung kann mit einer prüfbaren Kurzfassung an einen anderen Agenten gehen. Entferntes landet jetzt im Papierkorb, auf Wunsch räumt DEVwerft Altes von selbst dorthin.
+- **Produkte mit Datenbank und Anmeldung:** Zwei neue Vorlagen, „Web-App mit Daten“ und „Web-App mit Anmeldung“, laufen ohne Internet und ohne Konto bei einem Anbieter. „Mein Produkt“ wählt sie, wenn deine Idee sie braucht. DEVwerft startet das Produkt selbst und probiert mit zwei Testkonten aus, ob jeder nur seine eigenen Einträge sieht. Mit Anmeldung bekommst du ein fertiges Paket für deinen eigenen Server.
+- **Läuft es noch?** DEVwerft sieht regelmäßig nach, ob dein veröffentlichtes Produkt erreichbar ist, ob das Zertifikat gilt und auf Wunsch, wann die Domain abläuft. Produkte mit Anmeldung zählen Fehler im Betrieb bei sich, ohne Eingaben oder Konten zu speichern. Stimmt etwas nicht, steht es mit Hilfe zur Reparatur unter „Wartet auf dich“ und verschwindet von selbst, wenn es behoben ist. Nachgesehen wird nur, solange DEVwerft läuft.
+- **Modell auf deinem Rechner:** DEVwerft sieht nach, was dein Rechner schafft, empfiehlt ein passendes Modell und lädt, startet, prüft und verbindet es auf einen Klick. Reicht der Rechner nicht, rät die App ab und sagt warum.
+- **Zurück mit allem, was dazugehört:** Gehst du bei „Mein Produkt“ zu einem früheren Stand, passen Code, Daten und Plan wieder zusammen. Du siehst vorher, welche Schritte wegfallen und welche Daten gelten. DEVwerft hebt vor jedem Schritt eine Kopie deiner Einträge auf und probiert Änderungen an der Datenbank zuerst an einer Kopie aus.
+- **Aufträge diktieren:** Unter den Auftragsfeldern steht jetzt ein Mikrofonknopf. Du lädst einmal ein Sprachmodell, danach erkennt DEVwerft Deutsch und Englisch ohne Internet auf deinem Rechner. Der Text erscheint zum Bearbeiten und wird nie von selbst abgeschickt, die Aufnahme wird nicht gespeichert.
 
 ### Behoben
 
@@ -49,10 +68,9 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Abgelehnt ist abgelehnt, auch unter Windows:** Lehntest du unter „Prüfen“ eine Änderung ab, blieb die Datei unter Windows oft als leerer Eintrag in der Liste und auch unter „Git“ als geändert stehen, weil Git andere Zeilenenden schreibt. Jetzt verschwindet sie.
 - **Gleich lostippen, auch unter Windows:** Öffnest du unter „Prüfen“ einen Kommentar, benennst ein Projekt um oder suchst im Verlauf, steht der Cursor jetzt sofort im Feld. Bisher blieb er unter Windows auf dem Knopf.
 - **Keine halb gelösten Konflikte im Projekt:** Hält ein Agent einen Konflikt für gelöst, obwohl noch Konfliktzeichen in den Dateien stehen, übernimmt DEVwerft nichts. Du siehst die Stellen und lässt den Agenten aufräumen oder sagst, dass es so gewollt ist. Das gilt auch unter „Git“ und bei allem, was Agenten ohne dich erledigen.
-- **Übernehmen nach dem Zurückgehen:** Liegt nach dem Zurückgehen in einer Sitzung noch Ungesichertes im Projekt, sichert und übernimmt jetzt ein einziger Klick.
 - **Kein Commit lässt Änderungen aus:** Wurde eine Datei sehr schnell zweimal geschrieben und blieb dabei gleich groß, konnte sie im Commit fehlen, etwa die Sperrdatei bei einem Versionssprung. Das ist behoben.
 - **Kopplung bleibt auf dem Handy:** Android nimmt den Schlüssel der Kopplung nicht mehr in Sicherungen auf. Die App trägt jetzt auch das Symbol von DEVwerft.
-- **Tests laufen auch in der Kopie:** Arbeitet dein Agent Kommentare in Pull Requests ab oder läuft eine Automation nach Zeitplan, installiert DEVwerft vorher die Pakete deines Projekts in der Arbeitskopie. Bisher stand bei Node-Projekten „nicht gelaufen“. Installationsskripte bleiben aus, und zu neue Pakete aus einem Pull Request werden nicht geholt. Läuft eine Prüfung trotzdem nicht, steht der Grund dabei.
+- **Tests laufen auch in der Kopie:** Arbeitet dein Agent Kommentare in Pull Requests ab oder läuft eine Automation nach Zeitplan, installiert DEVwerft vorher die Pakete deines Projekts in der Arbeitskopie. Installationsskripte bleiben aus, und zu neue Pakete aus einem Pull Request werden nicht geholt. Läuft eine Prüfung trotzdem nicht, steht der Grund dabei.
 - **Yarn ohne Installationsskripte:** In „Mein Produkt“, bei Versionssprüngen und in der Testprobe führte Yarn beim Installieren noch Skripte fremder Pakete aus, wenn auch nur abgeschottet. Das unterbleibt jetzt.
 - **Englische Fehlermeldungen:** Stellst du die App auf Englisch, erscheinen jetzt auch Fehler und Hinweise aus dem Inneren der App auf Englisch, am Rechner und am Handy, auch im Verlauf. Bisher blieben sie deutsch.
 - **Feste Versionen im Sicherheits-Scan:** Die erzeugte CI-Datei nennt jetzt genaue Versionen statt „die neueste“. So gelangt nichts Ungeprüftes in deine CI. Eine vorhandene Datei legst du dafür neu an.
@@ -67,38 +85,10 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **„Mein Produkt“ nach einem unterbrochenen Feature:** Stand „Feature bauen“ noch an einer Nutzungsgrenze, baute „Mein Produkt“ auf dem halbfertigen Stand auf und kam nicht voran. Jetzt beginnt es auf deinem Hauptbranch, und das Feature lässt sich danach ohne Verlust fortsetzen.
 - **Parallel arbeiten, während dein Produkt entsteht:** Was parallele Agenten und Automationen in dieser Zeit schafften, ließ sich hinterher nicht übernehmen. Jetzt gehen sie vom geprüften Stand deines Produkts aus. Auch Arbeit, die schon feststeckt, kannst du wieder übernehmen.
 - **Nach einem Neustart geht nichts mehr unter:** Wird DEVwerft mitten in der Arbeit beendet, steht beim nächsten Start unter „Wartet auf dich“, was unterbrochen wurde, auch bei einer offenen Freigabe. Ein Klick bringt dich hin, und der Agent macht dort weiter.
-- **„Jetzt weiter“ in der Pause:** Wartet „Mein Produkt“ auf das Ende einer Nutzungsgrenze, kannst du es sofort weiterarbeiten lassen, am Rechner und am Handy. Bisher ging das nur über Anhalten.
 - **Kein Branchwechsel mitten im Bau:** Unter „Git“ konntest du einem arbeitenden Agenten den Branch wegnehmen. Jetzt wartet DEVwerft damit und sagt dir, wer gerade arbeitet.
 - **Arbeit paralleler Agenten geht nicht mehr unter:** Legte ein Agent einen eigenen Branch an, verschwand seine Arbeit aus „Parallel“. Jetzt bleibt sie dort und lässt sich übernehmen.
 - **Konflikte zwischen parallelen Agenten:** „Lösung wählen“ öffnet jetzt wirklich die Auswahl. Lässt ein Agent einen Konflikt halb gelöst liegen, sagt DEVwerft, welche Dateien es betrifft. Fehlermeldungen bleiben stehen, und zwei Übernahmen kurz hintereinander stören sich nicht mehr.
 - **Handy nach einer Funkpause:** Was am Rechner schon beantwortet ist, fragt dich das Handy nicht noch einmal, und ein Feature steht wieder beim richtigen Schritt. Beendest du DEVwerft, zeigt das Handy es sofort.
-
-## [0.1.2] – 23.12.2026
-
-Mehr Kontrolle während der Arbeit: nachsteuern, zurückgehen, per Klick ändern und diktieren. „Mein Produkt“ probiert Fertiges jetzt selbst im Browser aus. Unter Windows öffnen sich keine schwarzen Fenster mehr.
-
-*More control while agents work: steer them, go back, change things with a click, and dictate. “My product” now tries out finished work in a real browser. No more black windows on Windows.*
-
-### Neue Funktionen
-
-- **Ändern per Klick:** In „Mein Produkt“ klickst du auf die Stelle, die anders werden soll, heftest Wünsche an und schickst sie zusammen ab. Dein Agent ändert nur diese Stellen. Texte, Farben, Ecken und Schrift änderst du sofort selbst, ohne Agent und ohne Kosten.
-- **Nachsteuern, während der Agent arbeitet:** In der freien Sitzung schreibst du weiter, während der Agent arbeitet. Nachrichten reihen sich ein, lassen sich umordnen und zurückholen und gehen danach von selbst los. Claude Code hört mit „Sofort sagen“ schon beim nächsten Arbeitsschritt zu. Bricht ein Lauf ab, geht nichts verloren.
-- **Zurück in jeder Sitzung:** Vor jedem Auftrag in der freien Sitzung hält DEVwerft deine Dateien fest, auch die ungesicherten. Mit „Hierher zurück“ holst du jeden Zwischenstand genau wieder oder beginnst dort eine neue Sitzung, die nur kennt, was davor war. Vorher siehst du, welche Dateien sich ändern, und auch das Zurücksetzen lässt sich rückgängig machen.
-- **Im Browser ausprobiert:** Bevor „Mein Produkt“ fertig meldet, öffnet DEVwerft das Ergebnis in einem echten Browser, benutzt jede Funktion einmal und zeigt dir Bilder von vorher und nachher. Leere Seiten gelten nicht mehr als fertig.
-- **Für alle bedienbar:** „Mein Produkt“ misst im Browser, ob Schrift gut lesbar ist (hell und dunkel), ob alles auch ohne Maus geht und ob Knöpfe, Felder und Bilder Namen haben. Funde behebt der Agent in einem kleinen, eigenen Schritt. Geht dabei eine Funktion kaputt, wird der Versuch verworfen. Du siehst, was offen bleibt und was nur Menschen prüfen können.
-- **Bilder und Dateien anhängen:** In Sitzungen, „Feature bauen“ und „Mein Produkt“ fügst du Bildschirmfotos ein, ziehst Dateien hinein oder wählst sie aus. Jeder Agent bekommt sie so, wie er sie versteht. Kann ein Modell keine Bilder sehen, sagt DEVwerft das vor dem Start. Ins Projekt kommt davon nichts von selbst.
-- **KI-Antwort melden:** Schreibt ein Agent etwas Anstößiges oder Gefährliches, führt ein Knopf unter „Einrichtung“ zum passenden Formular
-- **Geprüfte Agentenversionen:** Die Einrichtung zeigt zu jedem Agenten, ob DEVwerft mit deiner Version geprüft ist. Die neuesten Versionen werden täglich getestet, damit Brüche auffallen, bevor du sie bemerkst.
-- **Wartet auf dich:** Fragen, Freigaben, rote CI, geprüfte Pull Requests und Ergebnisse aus allen Projekten stehen an einem Ort. Du antwortest direkt dort oder verschiebst es. DEVwerft meldet sich auf dem Rechner und auf Wunsch über ntfy auf dem Handy, dort ohne Projekt und Auftrag
-- **Verlauf durchsuchen:** Im neuen Bereich „Verlauf“ findest du jeden Satz aus früheren Sitzungen und Abläufen wieder, auch über alle Projekte. Unterhaltungen aus dem Terminal lassen sich übernehmen, und eine Sitzung kann mit einer prüfbaren Kurzfassung an einen anderen Agenten gehen. Entferntes landet jetzt im Papierkorb, auf Wunsch räumt DEVwerft Altes von selbst dorthin.
-- **Produkte mit Datenbank und Anmeldung:** Zwei neue Vorlagen, „Web-App mit Daten“ und „Web-App mit Anmeldung“, laufen ohne Internet und ohne Konto bei einem Anbieter. „Mein Produkt“ wählt sie, wenn deine Idee sie braucht. DEVwerft startet das Produkt selbst und probiert mit zwei Testkonten aus, ob jeder nur seine eigenen Einträge sieht. Mit Anmeldung bekommst du ein fertiges Paket für deinen eigenen Server.
-- **Läuft es noch?** DEVwerft sieht regelmäßig nach, ob dein veröffentlichtes Produkt erreichbar ist, ob das Zertifikat gilt und auf Wunsch, wann die Domain abläuft. Produkte mit Anmeldung zählen Fehler im Betrieb bei sich, ohne Eingaben oder Konten zu speichern. Stimmt etwas nicht, steht es mit Hilfe zur Reparatur unter „Wartet auf dich“ und verschwindet von selbst, wenn es behoben ist. Nachgesehen wird nur, solange DEVwerft läuft.
-- **Modell auf deinem Rechner:** DEVwerft sieht nach, was dein Rechner schafft, empfiehlt ein passendes Modell und lädt, startet, prüft und verbindet es auf einen Klick. Reicht der Rechner nicht, rät die App ab und sagt warum.
-- **Zurück mit allem, was dazugehört:** Gehst du bei „Mein Produkt“ zu einem früheren Stand, passen Code, Daten und Plan wieder zusammen. Du siehst vorher, welche Schritte wegfallen und welche Daten gelten. DEVwerft hebt vor jedem Schritt eine Kopie deiner Einträge auf und probiert Änderungen an der Datenbank zuerst an einer Kopie aus.
-- **Aufträge diktieren:** Unter den Auftragsfeldern steht jetzt ein Mikrofonknopf. Du lädst einmal ein Sprachmodell, danach erkennt DEVwerft Deutsch und Englisch ohne Internet auf deinem Rechner. Der Text erscheint zum Bearbeiten und wird nie von selbst abgeschickt, die Aufnahme wird nicht gespeichert.
-
-### Behoben
-
 - **Claude Code mit eigenem Modell:** In „Selbstständig“ laufen Tests, Installationen und Commits jetzt, statt wegzufallen und den Lauf scheitern zu lassen. Das gilt unter Linux mit vollem Schutz. Wo er fehlt, sagt DEVwerft vor dem Start, dass nur Dateien bearbeitet werden.
 - **Keine schwarzen Fenster unter Windows:** Agenten, Git und Prüfungen laufen unsichtbar im Hintergrund. Vorher konnte ein Konsolenfenster aufgehen, und wer es schloss, beendete den Agenten.
 - **Windows:** Git-Hooks laufen, bei Projekten mit Git LFS entsteht kein Ordner `dev/null` mehr, ein gespeichertes Design wird wieder als eigener Stand gesichert, wiederhergestellte Dateien behalten ihre Zeilenenden, und die Vertrauensprüfung zeigt, was sich geändert hat.
@@ -111,16 +101,19 @@ Mehr Kontrolle während der Arbeit: nachsteuern, zurückgehen, per Klick ändern
 
 ### Noch nicht von Hand getestet
 
-Unter Windows und macOS laufen automatische Tests. In der App selbst haben wir die neuen Funktionen nur unter Linux ausprobiert. Offen sind außerdem:
+Automatische Tests laufen unter Linux, Windows und macOS. Die wichtigsten Wege spielen sie unter Linux und Windows in der fertigen App durch, unter macOS wird die App nur installiert und geöffnet. Fast alles davon lief mit nachgebauten Agenten und Modellen. Noch nie ausprobiert haben wir:
 
+- **Neue Funktionen mit echten Konten und Modellen:** Anmelden per Klick, Rückfragen von Codex, Kimi Code, OpenCode, Qwen Code, Gemini CLI und Antigravity CLI, Nutzungsgrenzen, „Einfach erklären“, große Versionssprünge, „Im Browser ausprobiert“ und „Ändern per Klick“.
+- **Kommentare in Pull Requests** mit echten Konten bei den Git-Diensten.
+- **Die Begleiter-App** auf einem echten Telefon.
 - **Diktieren** mit echtem Mikrofon. Unter Linux lief es mit einem nachgebauten.
 - **Modell auf deinem Rechner** mit echter Grafikkarte und den großen Modellen der Liste.
-- **Im Browser ausprobiert** und **Ändern per Klick** mit echtem Sprachmodell. Bisher lief beides mit einem nachgebauten.
-- **Das Update** von einer älteren Version unter Windows und macOS.
+- **Voller Schutz unter Windows** auf einem normalen Rechner mit der Frage nach Administratorrechten.
+- **Das Update unter macOS** über den Knopf in der App. Unter Linux und Windows ist es automatisch geprüft.
 
 Fällt dir etwas auf, [melde es uns](https://github.com/dalu951/devwerft/issues/new/choose).
 
-*Windows and macOS are covered by automated tests, but we have only tried the new features in the app on Linux. Not yet tried by hand: dictation with a real microphone, local models on a real graphics card, the browser check and click-to-change with a real language model, and updating on Windows and macOS.*
+*Automated tests run on Linux, Windows and macOS. They play through the main paths in the finished app on Linux and Windows; on macOS the app is only installed and opened. Nearly all of this used simulated agents and models. Not yet tried: the new features with real accounts and models, pull request comments with real Git service accounts, the companion app on a real phone, dictation with a real microphone, local models on a real graphics card, full protection on an ordinary Windows computer, and updating from within the app on macOS.*
 
 ## [0.1.1] – 23.12.2026
 
