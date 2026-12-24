@@ -245,9 +245,9 @@
   .summary-actions { display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
   .summary-actions button { white-space: nowrap; }
   table.deps { table-layout: fixed; }
-  table.deps th:nth-child(1) { width: 40%; }
-  table.deps th:nth-child(2), table.deps th:nth-child(3) { width: 18%; }
-  .jump { margin-left: 8px; padding: 3px 10px; font-size: 12.5px; }
+  table.deps th:nth-child(1) { width: 32%; }
+  table.deps th:nth-child(2), table.deps th:nth-child(3) { width: 16%; }
+  .jump { margin: 2px 4px; padding: 3px 10px; font-size: 12.5px; }
   .dir { font-weight: 400; font-size: 13px; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
   .ci-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
