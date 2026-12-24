@@ -1062,6 +1062,7 @@ impl Project {
             "Täglich aufräumen",
             "claude",
             cause,
+            None,
         )
         .unwrap()
     }

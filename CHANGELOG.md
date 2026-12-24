@@ -48,6 +48,9 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Prüfung vor dem Veröffentlichen:** Auf langsamen oder ausgelasteten Rechnern wartet sie jetzt länger auf die Anmeldung an deinem Produkt. Bisher meldete sie dann, dass sie an Tabellen nicht herankam.
 - **Schutz unter macOS:** Ein Agent konnte den Git-Ordner deines Projekts umbenennen und so geschützte Einstellungen darin ändern. Das geht nicht mehr.
 - **Sicherheitsprüfung ohne blinden Fleck:** Stand eine Sperrdatei in Git, ihr Ordner aber in `.gitignore`, las DEVwerft sie nicht und meldete trotzdem „Keine bekannten Probleme“. Jetzt wird alles gelesen, was in Git steht. Auch Suchen und Ersetzen, große Versionssprünge und die Freigabe neuer Projekte übersehen solche Dateien nicht mehr.
+- **Agenten kommen sich nicht mehr in die Quere:** Bisher konnten „Mein Produkt“, „Feature bauen“ und eine freie Sitzung gleichzeitig im selben Ordner arbeiten, und halbe Dateien landeten in fremden Commits. Jetzt sagt DEVwerft, wer gerade arbeitet. Wünsche und Vorgemerktes beginnen von selbst, sobald Platz ist. Parallele Agenten arbeiten wie gewohnt nebenher.
+- **„Mein Produkt“ nach einem unterbrochenen Feature:** Stand „Feature bauen“ noch an einer Nutzungsgrenze, baute „Mein Produkt“ auf dem halbfertigen Stand auf und kam nicht voran. Jetzt beginnt es auf deinem Hauptbranch, und das Feature lässt sich danach ohne Verlust fortsetzen.
+- **Parallel arbeiten, während dein Produkt entsteht:** Was parallele Agenten und Automationen in dieser Zeit schafften, ließ sich hinterher nicht übernehmen. Jetzt gehen sie vom geprüften Stand deines Produkts aus. Auch Arbeit, die schon feststeckt, kannst du wieder übernehmen.
 
 ## [0.1.2] – 23.12.2026
 

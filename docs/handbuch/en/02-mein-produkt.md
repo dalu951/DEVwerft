@@ -36,6 +36,7 @@ Both need Node.js 22.13 or later, but no internet and no account with a provider
 - “Pause” and “Continue” let you interrupt whenever you like. Finished work stays saved.
 - If your agent's quota is used up or the network is down, DEVwerft waits and continues by itself. After a restart, too, everything already checked stays finished. If you have changed something yourself in the meantime, only the task in progress starts over.
 - After a restart it continues where it left off.
+- **One folder, one building site:** While your product is being built, neither “Build a feature” nor a free session that writes files starts in this project. If someone is already working there, your wish waits and then begins by itself. Parallel agents work alongside, and you take over their work during a pause or at the end.
 - Some subscriptions, such as Kimi's, only allow work while you are present. After a pause, DEVwerft then waits for you, and there is no daily care for the finished product. See [Accounts](08-anpassen.md) for more.
 
 ## When DEVwerft needs you

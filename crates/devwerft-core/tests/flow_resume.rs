@@ -16,6 +16,7 @@ use devwerft_core::flow::{
 use devwerft_core::git::Repo;
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::history::{FlowRecord, FlowStore, SessionStatus};
+use devwerft_core::journey::prepare;
 use devwerft_core::roadmap::{Phase as Stage, Roadmap, Task, TaskStatus, store};
 
 type Work = fn(&Path) -> Result<&'static str, FlowError>;
@@ -306,6 +307,25 @@ fn nach_einer_nutzungsgrenze_wiederholt_sich_kein_fertiger_schritt() {
             Some("devwerft/fuege-eine-suche-hinzu")
         );
     }
+}
+
+/// Beginnt nach einer Grenze „Mein Produkt“, räumt es den Branch auf und sichert
+/// die offene Arbeit dort als Zwischenstand.
+#[test]
+fn ein_zwischenstand_von_mein_produkt_wird_wieder_offene_arbeit() {
+    let project = Project::new();
+    let stopped = project.run(&[PLAN, TESTS, HALF], None);
+    let branch = stopped.last().unwrap().branch;
+    assert_eq!(prepare(&project.root()).unwrap(), "main");
+    assert!(project.repo().status().unwrap().is_empty());
+
+    let resumed = project.run(&[IMPLEMENT, REVIEW], stopped.last());
+    assert!(resumed.outcome.success, "{}", resumed.outcome.summary);
+    assert_eq!(resumed.outcome.branch.as_deref(), Some(branch.as_str()));
+    let commits = project.commits();
+    assert_eq!(commits.len(), 2, "{commits:?}");
+    assert!(commits[0].starts_with("feat: "), "{commits:?}");
+    assert!(project.root().join("src/halb.rs").is_file());
 }
 
 #[test]

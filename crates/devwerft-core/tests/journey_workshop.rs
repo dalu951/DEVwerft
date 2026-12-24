@@ -22,7 +22,7 @@ use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, Phase};
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::journey::{
     Crew, CrewEvent, Inspection, Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney, PackageRules,
-    Stage, Status, Supplies, Trouble, Workshop, drive, drop_task, prepare, unpark,
+    Stage, Status, Supplies, Trouble, Workshop, drive, drop_task, prepare, steady_branch, unpark,
 };
 use devwerft_core::preview::{Clues, Pin, Spot, compose, locate};
 use devwerft_core::project::{Block, add_block};
@@ -874,6 +874,49 @@ fn vorbereiten_legt_repository_an_und_meidet_fremde() {
     let sub = dir.path().join("unter");
     fs::create_dir(&sub).unwrap();
     assert!(prepare(&sub).unwrap_err().contains("anderen Projekt"));
+}
+
+/// Steht „Feature bauen“ an einer Grenze, liegt das Projekt auf dessen Branch.
+#[test]
+fn ein_neues_produkt_beginnt_nie_auf_einem_arbeitsbranch() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let base = prepare(root).unwrap();
+    git(root, &["switch", "-q", "-c", "devwerft/ein-drucken"]);
+    fs::write(root.join("halb.txt"), "angefangen").unwrap();
+
+    assert_eq!(prepare(root).unwrap(), base);
+    assert_eq!(git(root, &["branch", "--show-current"]), base);
+    assert!(!root.join("halb.txt").exists());
+    // Die halbe Arbeit bleibt auf ihrem Branch.
+    let kept = git(root, &["show", "devwerft/ein-drucken:halb.txt"]);
+    assert_eq!(kept, "angefangen");
+
+    // Ohne main oder master gilt der einzige andere Branch.
+    git(root, &["branch", "-m", &base, "trunk"]);
+    git(root, &["switch", "-q", "devwerft/ein-drucken"]);
+    assert_eq!(prepare(root).unwrap(), "trunk");
+    // Ist die Wahl nicht eindeutig, entscheidet der Mensch.
+    git(root, &["branch", "anders"]);
+    git(root, &["switch", "-q", "devwerft/ein-drucken"]);
+    let refused = prepare(root).unwrap_err();
+    assert!(refused.contains("devwerft/ein-drucken"), "{refused}");
+    // Ein eigener Branch des Menschen bleibt die Grundlage.
+    git(root, &["switch", "-q", "anders"]);
+    assert_eq!(prepare(root).unwrap(), "anders");
+}
+
+#[test]
+fn arbeitskopien_beginnen_beim_geprueften_stand() {
+    let from = |head: &str, base: Option<&str>| {
+        steady_branch(Some(head.into()), base.map(String::from)).unwrap()
+    };
+    assert_eq!(from("roadmap/t-001-suche", Some("main")), "main");
+    assert_eq!(from("devwerft/reparatur", Some("main")), "main");
+    assert_eq!(from("pflege/bausteine", Some("main")), "main");
+    assert_eq!(from("meins", Some("main")), "meins");
+    assert_eq!(from("devwerft/feature", None), "devwerft/feature");
+    assert!(steady_branch(None, Some("main".into())).is_none());
 }
 
 fn steps(text: &str) -> Route {

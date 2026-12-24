@@ -5,6 +5,7 @@
 mod blocks;
 mod create;
 mod guide;
+mod occupancy;
 mod overview;
 mod prereq;
 mod registry;
@@ -16,6 +17,7 @@ pub use create::{
     CreateError, CreatedProject, NewProject, ProjectKind, Template, create_project, project_kind,
     validate_name,
 };
+pub use occupancy::{Occupancy, Occupant, Use};
 pub use overview::{
     GitSummary, Hint, HintArea, Overview, RELEASE_AFTER_COMMITS, RoadmapSummary, STALE_BRANCH_DAYS,
     overview,

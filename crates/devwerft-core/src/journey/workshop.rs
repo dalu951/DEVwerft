@@ -25,6 +25,7 @@ use crate::care::{
 use crate::ciwatch::{FailedCheck, FixTarget, Order, Repair, RepairEvent};
 use crate::design;
 use crate::diagnostics;
+use crate::flow::PARKED;
 use crate::flow::{
     Agent, AgentStep, CheckResult, Checker, Flow, FlowEvent, FlowLimits, GitWorkspace, Phase,
     Progress, RoadmapTask,
@@ -46,6 +47,36 @@ use crate::vault::{self, DATA, Vault};
 
 /// Branches, die DEVwerft selbst anlegt und deshalb aufräumen darf.
 const OWN_BRANCHES: [&str; 3] = ["roadmap/", "devwerft/", "pflege/"];
+
+/// Ist das ein Branch, auf dem DEVwerft selbst noch arbeitet?
+pub fn is_work_branch(name: &str) -> bool {
+    OWN_BRANCHES.iter().any(|p| name.starts_with(p))
+}
+
+/// Von wo neue Arbeitskopien ausgehen: vom aktiven Branch, außer „Mein Produkt“
+/// steht gerade auf einem Arbeitsbranch. Den gibt es nach der Übernahme nicht
+/// mehr, deshalb zählt dann der Hauptstand `base`.
+pub fn steady_branch(head: Option<String>, base: Option<String>) -> Option<String> {
+    match (head, base) {
+        (Some(head), Some(base)) if is_work_branch(&head) => Some(base),
+        (head, _) => head,
+    }
+}
+
+/// Der Hauptstand eines Projekts, das gerade auf einem Arbeitsbranch steht.
+/// `None`, wenn sich das nicht eindeutig sagen lässt.
+fn main_branch(repo: &Repo) -> Result<Option<String>, Trouble> {
+    if let Some(name) = repo.default_branch().filter(|b| !is_work_branch(b)) {
+        return Ok(Some(name));
+    }
+    let branches = repo.branches().map_err(failed)?;
+    let mut own = branches
+        .into_iter()
+        .map(|b| b.name)
+        .filter(|b| !is_work_branch(b));
+    Ok(own.next().filter(|_| own.next().is_none()))
+}
+
 const REPAIR_BRANCH: &str = "devwerft/reparatur";
 const CARE_BRANCH: &str = "pflege/bausteine";
 const MAX_POLISH_TASKS: usize = 5;
@@ -231,9 +262,20 @@ pub fn prepare(root: &Path) -> Result<String, String> {
                 )?;
             }
         }
-        repo.info().map_err(failed)?.head_branch.ok_or_else(|| {
+        let head = repo.info().map_err(failed)?.head_branch.ok_or_else(|| {
             failed("Das Projekt steht auf einem alten Stand statt auf einem Branch.")
-        })
+        })?;
+        if !is_work_branch(&head) {
+            return Ok(head);
+        }
+        // Etwa ein „Feature bauen“, das an einer Nutzungsgrenze steht.
+        let base = main_branch(&repo)?.ok_or_else(|| {
+            failed(format!(
+                "Das Projekt steht auf dem Arbeitsbranch „{head}“. Wechsle unter „Git“ zuerst auf deinen Hauptbranch."
+            ))
+        })?;
+        settle_repo(&repo, root, &base)?;
+        Ok(base)
     };
     work().map_err(|t| t.to_string())
 }
@@ -329,7 +371,7 @@ pub(super) fn settle_repo(repo: &Repo, root: &Path, base: &str) -> Result<bool, 
         .into_iter()
         .map(|c| c.path)
         .collect();
-    let own_branch = OWN_BRANCHES.iter().any(|p| head.starts_with(p));
+    let own_branch = is_work_branch(&head);
     let mut saved = false;
     if !changed.is_empty() {
         if head == base {
@@ -344,7 +386,7 @@ pub(super) fn settle_repo(repo: &Repo, root: &Path, base: &str) -> Result<bool, 
             commit_all(repo, message)?;
         } else if own_branch {
             // Angefangenes eines abgebrochenen Laufs. Der Branch bleibt lokal.
-            commit_all(repo, "wip: Unterbrochener Versuch")?;
+            commit_all(repo, PARKED)?;
         } else {
             return Err(failed(format!(
                 "Auf dem Branch „{head}“ liegen ungesicherte Änderungen. Sichere sie zuerst."

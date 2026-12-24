@@ -459,7 +459,10 @@ impl Shift {
         let repo = Repo::open(project).map_err(|e| workspace(&e))?;
         let copies = super::parallel::copies(&self.app).map_err(FlowError::Workspace)?;
         let agent_name = draft.harness.program();
-        let mut desk = Desk::open(&copies, &repo, &draft.name, agent_name, self.run.cause)
+        let from = super::parallel::starting_point(&self.app, project, &repo)
+            .map_err(FlowError::Workspace)?;
+        let (title, cause) = (&draft.name, self.run.cause);
+        let mut desk = Desk::open(&copies, &repo, title, agent_name, cause, from.as_deref())
             .map_err(|e| workspace(&e))?;
         let result = (|| {
             let ready = self.set_up(&desk, cancel).and_then(|()| {

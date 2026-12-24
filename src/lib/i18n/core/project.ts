@@ -1,5 +1,13 @@
 // Projekte, Dateien, Roadmap, Ideen, Forschung, Pflege, Sicherung und Skills. Links der Satz aus dem Rust-Code (ADR-0089).
 export default {
+  "„Mein Produkt“ arbeitet gerade in diesem Projekt und braucht den Ordner für sich. Warte, bis es fertig ist, oder halte es dort an.":
+    "“My product” is currently working in this project and needs the folder to itself. Wait until it is done, or pause it there.",
+  "„Feature bauen“ arbeitet gerade in diesem Projekt und braucht den Ordner für sich. Warte, bis es fertig ist, oder halte es dort an.":
+    "“Build a feature” is currently working in this project and needs the folder to itself. Wait until it is done, or stop it there.",
+  "Gerade wird die CI dieses Projekts repariert. Warte, bis das fertig ist, oder halte es an.":
+    "The CI of this project is being repaired right now. Wait until that is done, or stop it.",
+  "In diesem Projekt wird gerade ein anderer Stand eingespielt. Versuch es gleich noch einmal.":
+    "A different version is being put in place in this project right now. Try again in a moment.",
   "Hier gibt es noch keinen gesicherten Stand für eine Stückliste.": "There is no saved version here yet to make a bill of materials from.",
   "Der Projektordner wurde nicht gefunden: {0}": "The project folder was not found: {0}",
   "Der Pfad liegt außerhalb des Projekts: {0}": "The path is outside the project: {0}",

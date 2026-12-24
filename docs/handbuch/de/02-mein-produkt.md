@@ -36,6 +36,7 @@ Beides braucht Node.js ab Version 22.13, aber kein Internet und kein Konto bei e
 - Mit „Anhalten“ und „Weiter“ unterbrichst du, wann du willst. Fertiges bleibt gesichert.
 - Ist das Kontingent deines Agenten aufgebraucht oder das Netz weg, wartet DEVwerft und macht von selbst weiter. Auch nach einem Neustart bleibt fertig, was schon geprüft ist. Hast du inzwischen selbst etwas geändert, beginnt nur die angefangene Aufgabe neu.
 - Nach einem Neustart geht es dort weiter, wo es aufgehört hat.
+- **Ein Ordner, ein Bauplatz:** Solange gebaut wird, beginnen in diesem Projekt weder „Feature bauen“ noch eine schreibende freie Sitzung. Arbeitet dort schon jemand, wartet dein Wunsch und beginnt danach von selbst. Parallele Agenten arbeiten nebenher, übernehmen kannst du ihre Arbeit in einer Pause oder am Ende.
 - Manche Abos, etwa das von Kimi, erlauben nur Arbeit, bei der du dabei bist. Dann wartet DEVwerft nach einer Pause auf dich, und die tägliche Pflege des fertigen Produkts entfällt. Mehr dazu unter [Konten](08-anpassen.md).
 
 ## Wenn DEVwerft dich braucht

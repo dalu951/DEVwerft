@@ -9,13 +9,13 @@ use devwerft_core::diagnostics;
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::history::handoff::{Language, State as ProjectState, branch_brief};
 use devwerft_core::history::{Archive, Entry, HistoryStore, SessionRecord};
-use devwerft_core::project::{Block, belongs_to};
+use devwerft_core::project::{Block, Use};
 use tauri::{AppHandle, Manager};
 
 use super::blocking;
 use super::history::{history_dir, now, project_of};
 use super::projects::Agents;
-use super::sessions::{PARALLEL, Sessions};
+use super::sessions::Sessions;
 
 /// Unter Linux sperrt `sandbox::policy` diesen Ordner für Agenten.
 const FOLDER: &str = "sitzungsstaende";
@@ -117,20 +117,9 @@ pub async fn checkpoint_restore(
         if app.state::<Sessions>().live_ids().contains(&history_id) {
             return Err("Hier arbeitet gerade ein Agent. Halte ihn zuerst an.".to_string());
         }
-        let project = project_of(&record.project);
-        let busy = app
-            .state::<Arc<Agents>>()
-            .list()
-            .iter()
-            .any(|a| a.kind != PARALLEL && belongs_to(&project, &a.workdir));
-        if busy {
-            return Err(
-                "In diesem Projekt arbeitet gerade ein Agent. Warte, bis er fertig ist, oder halte ihn an."
-                    .into(),
-            );
-        }
-        let before = store(&app)?
-            .restore(&record.project, &history_id, &checkpoint, now());
+        let agents = app.state::<Arc<Agents>>();
+        let _held = agents.hold(&project_of(&record.project), Use::Alone)?;
+        let before = store(&app)?.restore(&record.project, &history_id, &checkpoint, now());
         let (before, failed) = match before {
             Ok(before) => (before, None),
             // Auch dann muss der Stand von eben erreichbar bleiben.

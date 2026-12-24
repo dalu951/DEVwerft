@@ -3,6 +3,7 @@ export default {
   "git": "git",
   "Git LFS": "Git LFS",
   "git: {e}": "git: {e}",
+  "git: {err}": "git: {err}",
   "git {}: {}": "git {}: {}",
   "COMMIT_EDITMSG: {e}": "COMMIT_EDITMSG: {e}",
   "Kein Git-Repository gefunden: {0}": "No Git repository found: {0}",

@@ -1,5 +1,7 @@
 // Mein Produkt, Vorschau, Veröffentlichen, Probelauf, Design und Daten. Links der Satz aus dem Rust-Code (ADR-0089).
 export default {
+  "Das Projekt steht auf dem Arbeitsbranch „{head}“. Wechsle unter „Git“ zuerst auf deinen Hauptbranch.":
+    "The project is on the working branch “{head}”. Switch to your main branch under “Git” first.",
   "Lass mindestens eine Funktion übrig.": "Leave at least one feature.",
   "Dieses Bild ist zu groß fürs Handy.": "This picture is too large for the phone.",
   "Dieses Bild gibt es nicht mehr.": "This picture no longer exists.",

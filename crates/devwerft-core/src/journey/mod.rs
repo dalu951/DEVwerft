@@ -44,5 +44,6 @@ pub use store::{JourneyStore, StoreError};
 pub use travel::{DataChoice, Offer, Outlook, Trip, outlook, travel};
 pub use trouble::{Trouble, classify};
 pub use workshop::{
-    Built, CrewEvent, PackageRules, Supplies, Workshop, available_tools, drop_task, prepare, unpark,
+    Built, CrewEvent, PackageRules, Supplies, Workshop, available_tools, drop_task, is_work_branch,
+    prepare, steady_branch, unpark,
 };

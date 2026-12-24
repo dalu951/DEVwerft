@@ -104,18 +104,20 @@ impl<'a> Desk<'a> {
     /// Nach Zeitplan ist die Kopie so ausgestattet, wie es für parallele Agenten
     /// eingestellt ist (ADR-0076). Nach einem Ereignis schreiben Fremde mit:
     /// Dann kommen keine Geheimdateien mit und es läuft keine Einrichtung.
+    /// `from` ist der Ausgangs-Branch, sonst der gerade aktive.
     pub fn open(
         copies: &'a Copies,
         repo: &'a Repo,
         title: &str,
         agent: &str,
         cause: Cause,
+        from: Option<&str>,
     ) -> Result<Self, CopyError> {
         let equipped = cause == Cause::Schedule;
         let copy = if equipped {
-            copies.create(repo, title, agent, None)?.copy
+            copies.create(repo, title, agent, from)?.copy
         } else {
-            copies.create_bare(repo, title, agent, None)?
+            copies.create_bare(repo, title, agent, from)?
         };
         Self::at(copies, repo, copy, equipped)
     }

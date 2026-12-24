@@ -29,6 +29,7 @@ use devwerft_core::journey::{
 };
 use devwerft_core::logins::Watch;
 use devwerft_core::models::HarnessEnv;
+use devwerft_core::project::Use;
 use devwerft_core::roadmap::{TaskStatus, store as plan_store};
 use devwerft_core::trial::{Look, WebSource, fetch, find_browser, picture_file, visit};
 use devwerft_core::vault::Vault;
@@ -40,6 +41,7 @@ use tauri_plugin_opener::OpenerExt;
 use super::blocking;
 use super::flow::Recorder;
 use super::history::now;
+use super::projects::{Agents, Claim};
 use super::sessions::ensure_ready;
 
 /// Der gespeicherte Stand eines Projekts hat sich geändert.
@@ -158,6 +160,9 @@ pub struct JourneyView {
     pub live: Live,
     /// Es gibt aufgehobene Datenkopien (ADR-0069).
     pub has_copies: bool,
+    /// Es ginge weiter, aber jemand anders arbeitet gerade im Projekt. Danach
+    /// geht es von selbst los.
+    pub waits_for: Option<&'static str>,
     pub steps: Vec<Step>,
 }
 
@@ -181,7 +186,11 @@ fn view(app: &AppHandle, project: &Path) -> Result<Option<JourneyView>, String> 
                 .collect()
         })
         .unwrap_or_default();
+    let ready = live.is_none()
+        && should_run(&journey, now())
+        && !(journey.status == Status::Idle && only_care(&journey));
     Ok(Some(JourneyView {
+        waits_for: ready.then(|| obstacle(app, project)).flatten(),
         running: live.is_some(),
         live: live.unwrap_or_default(),
         has_copies: !vault(app, project)?.list().is_empty(),
@@ -251,46 +260,86 @@ fn environment(
     Ok(env)
 }
 
-/// Startet den Weg im Hintergrund, wenn dort nicht schon gearbeitet wird.
-fn launch(app: &AppHandle, project: &Path, watch: Watch) {
-    let journeys = app.state::<Arc<Journeys>>().inner().clone();
-    let Some(cancel) = journeys.begin(project) else {
-        return;
+/// Ein Projekt, das nur für diesen einen Zugriff frei ist. Endet mit dem Wert,
+/// auch nach einem Absturz.
+struct Slot {
+    app: AppHandle,
+    project: PathBuf,
+    cancel: Arc<AtomicBool>,
+    /// `None` nur, bis der Ordner belegt ist.
+    claim: Option<Claim>,
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.claim = None;
+        self.app
+            .state::<Arc<Journeys>>()
+            .lock()
+            .remove(&self.project);
+        changed(&self.app, &self.project);
+    }
+}
+
+/// Belegt das Projekt mit `claim`. Der Fehler sagt, wer dort gerade arbeitet.
+fn reserve(
+    app: &AppHandle,
+    project: &Path,
+    claim: impl FnOnce(&Arc<Agents>) -> Result<Claim, String>,
+) -> Result<Slot, String> {
+    let cancel = app.state::<Arc<Journeys>>().begin(project).ok_or(BUSY)?;
+    let mut slot = Slot {
+        app: app.clone(),
+        project: project.to_path_buf(),
+        cancel,
+        claim: None,
     };
-    let (app, project) = (app.clone(), project.to_path_buf());
-    std::thread::spawn(move || {
-        /// Gibt das Projekt auch nach einem Absturz des Laufs wieder frei.
-        struct Release {
-            app: AppHandle,
-            project: PathBuf,
-            key: String,
-        }
-        impl Drop for Release {
-            fn drop(&mut self) {
-                self.app
-                    .state::<Arc<super::projects::Agents>>()
-                    .finished(&self.key);
-                self.app
-                    .state::<Arc<Journeys>>()
-                    .lock()
-                    .remove(&self.project);
-                changed(&self.app, &self.project);
-            }
-        }
+    slot.claim = Some(claim(&app.state::<Arc<Agents>>())?);
+    Ok(slot)
+}
+
+/// Belegt das Projekt, damit der Weg weitergehen kann.
+fn reserve_way(app: &AppHandle, project: &Path) -> Result<Slot, String> {
+    reserve(app, project, |agents| {
         let key = format!("journey-{}", project.display());
-        let release = Release {
-            app: app.clone(),
-            project: project.clone(),
-            key: key.clone(),
-        };
-        let again = match work(&app, &project, &cancel, key, watch) {
+        // Heißt das Projekt noch nicht, reicht der Ordner als Name.
+        let name = known(app, project).map_or_else(
+            |_| {
+                let folder = project.file_name().unwrap_or_default();
+                folder.to_string_lossy().into_owned()
+            },
+            |journey| journey.name,
+        );
+        agents.claim(key, "journey", project, &name, Use::Alone)
+    })
+}
+
+/// Belegt das Projekt für einen kurzen Eingriff, damit nicht gerade jetzt die
+/// Pflege beginnt oder ein Agent dazwischen schreibt.
+fn reserve_briefly(app: &AppHandle, project: &Path) -> Result<Slot, String> {
+    reserve(app, project, |agents| agents.hold(project, Use::Alone))
+}
+
+/// Startet den Weg im Hintergrund, wenn dort Platz ist. Sonst holt ihn der
+/// Zeitplaner nach, sobald es geht.
+fn launch(app: &AppHandle, project: &Path, watch: Watch) {
+    if let Ok(slot) = reserve_way(app, project) {
+        go(slot, watch);
+    }
+}
+
+/// Geht den Weg im Hintergrund weiter.
+fn go(slot: Slot, watch: Watch) {
+    std::thread::spawn(move || {
+        let (app, project) = (slot.app.clone(), slot.project.clone());
+        let again = match work(&app, &project, &slot.cancel, watch) {
             Ok(again) => again,
             Err(err) => {
                 diagnostics::private_fault("Mein Produkt unterbrochen", err);
                 false
             }
         };
-        drop(release);
+        drop(slot);
         if again {
             launch(&app, &project, watch);
         }
@@ -302,19 +351,12 @@ fn work(
     app: &AppHandle,
     project: &Path,
     cancel: &Arc<AtomicBool>,
-    key: String,
     watch: Watch,
 ) -> Result<bool, String> {
     let store = store(app)?;
     let Some(mut journey) = store.get(project).map_err(|e| e.to_string())? else {
         return Ok(false);
     };
-    app.state::<Arc<super::projects::Agents>>().started(
-        key,
-        "journey",
-        project.to_path_buf(),
-        &journey.name,
-    );
     let was_released = journey
         .log
         .iter()
@@ -510,15 +552,23 @@ pub fn start_scheduler(app: &AppHandle) {
     });
 }
 
+/// Steht außer der täglichen Pflege nichts an?
+fn only_care(journey: &Journey) -> bool {
+    journey.stage == Stage::Live && journey.wishes.is_empty() && journey.inbox.is_empty()
+}
+
+/// Wer gerade im Projekt arbeitet und deshalb zuerst fertig werden muss.
+fn obstacle(app: &AppHandle, project: &Path) -> Option<&'static str> {
+    app.state::<Arc<Agents>>().obstacle(project, Use::Alone)
+}
+
 fn resume_due(app: &AppHandle) {
     let Ok(all) = store(app).and_then(|s| s.list().map_err(|e| e.to_string())) else {
         return;
     };
     let resting = super::autopilot::paused(app);
-    let busy = app.state::<Arc<super::projects::Agents>>().workdirs();
     for journey in all {
-        let care_only =
-            journey.stage == Stage::Live && journey.wishes.is_empty() && journey.inbox.is_empty();
+        let care_only = only_care(&journey);
         if !should_run(&journey, now())
             || (care_only && resting)
             // Ohne Anstehendes soll das fertige Produkt nicht täglich melden,
@@ -526,12 +576,13 @@ fn resume_due(app: &AppHandle) {
             || (care_only
                 && !super::logins::barred(app, journey.harness, &journey.project)
                     .is_ok_and(|no| no.is_none()))
-            // Nicht dazwischenfunken, wenn dort schon jemand arbeitet.
-            || busy.iter().any(|dir| dir.starts_with(&journey.project))
         {
             continue;
         }
-        launch(app, &journey.project, Watch::Alone);
+        // Arbeitet dort noch jemand, geht es beim nächsten Mal los.
+        if obstacle(app, &journey.project).is_none() {
+            launch(app, &journey.project, Watch::Alone);
+        }
     }
 }
 
@@ -539,11 +590,11 @@ fn resume_due(app: &AppHandle) {
 async fn change<T: Send + 'static>(
     app: AppHandle,
     project: PathBuf,
-    go: bool,
+    start: bool,
     work: impl FnOnce(&JourneyStore, &Path) -> Result<T, String> + Send + 'static,
 ) -> Result<Option<JourneyView>, String> {
     blocking(move || {
-        change_now(&app, &project, go, work)?;
+        change_now(&app, &project, start, work)?;
         view(&app, &project)
     })
     .await
@@ -552,15 +603,19 @@ async fn change<T: Send + 'static>(
 fn change_now<T>(
     app: &AppHandle,
     project: &Path,
-    go: bool,
+    start: bool,
     work: impl FnOnce(&JourneyStore, &Path) -> Result<T, String>,
 ) -> Result<(), String> {
-    if app.state::<Arc<Journeys>>().is_running(project) {
-        return Err(BUSY.to_string());
-    }
-    work(&store(app)?, project)?;
-    if go {
-        launch(app, project, Watch::Present);
+    if start {
+        // Erst belegen: Ist kein Platz, bleibt alles, wie es war.
+        let slot = reserve_way(app, project)?;
+        work(&store(app)?, project)?;
+        go(slot, Watch::Present);
+    } else {
+        if app.state::<Arc<Journeys>>().is_running(project) {
+            return Err(BUSY.to_string());
+        }
+        work(&store(app)?, project)?;
     }
     changed(app, project);
     Ok(())
@@ -763,26 +818,14 @@ pub fn language(app: &AppHandle, project: &Path) -> Result<String, String> {
 }
 
 /// Eine kleine Änderung aus der Vorschau, ohne Agent (ADR-0071). Solange ist
-/// das Projekt vergeben, damit nicht gerade jetzt die Pflege beginnt.
+/// das Projekt vergeben.
 pub fn retouch(
     app: &AppHandle,
     project: &Path,
     change: &Retouch,
     label: &str,
 ) -> Result<Option<JourneyView>, String> {
-    struct Reserved<'a>(&'a Journeys, &'a Path);
-    impl Drop for Reserved<'_> {
-        fn drop(&mut self) {
-            self.0.lock().remove(self.1);
-        }
-    }
-    let busy = app.state::<Arc<super::projects::Agents>>().workdirs();
-    if busy.iter().any(|dir| dir.starts_with(project)) {
-        return Err(BUSY.into());
-    }
-    let journeys = app.state::<Arc<Journeys>>().inner().clone();
-    journeys.begin(project).ok_or(BUSY)?;
-    let reserved = Reserved(&journeys, project);
+    let slot = reserve_briefly(app, project)?;
     let store = store(app)?;
     let mut journey = store
         .get(project)
@@ -790,8 +833,7 @@ pub fn retouch(
         .ok_or(NO_JOURNEY)?;
     devwerft_core::journey::retouch(&mut journey, change, label, now())?;
     store.sync(&mut journey).map_err(|e| e.to_string())?;
-    drop(reserved);
-    changed(app, project);
+    drop(slot);
     view(app, project)
 }
 
@@ -979,22 +1021,12 @@ pub async fn journey_restore(
     trip: Trip,
 ) -> Result<Option<JourneyView>, String> {
     blocking(move || {
-        /// Hält das Projekt frei, damit nicht gerade jetzt die Pflege beginnt.
-        struct Reserved<'a>(&'a Journeys, &'a Path);
-        impl Drop for Reserved<'_> {
-            fn drop(&mut self) {
-                self.0.lock().remove(self.1);
-            }
-        }
-        let journeys = app.state::<Arc<Journeys>>().inner().clone();
-        journeys.begin(&project).ok_or(BUSY)?;
-        let reserved = Reserved(&journeys, &project);
+        let slot = reserve_briefly(&app, &project)?;
         let mut journey = known(&app, &project)?;
         let today = chrono::Local::now().date_naive();
         travel(&mut journey, &trip, &vault(&app, &project)?, today, now())?;
         store(&app)?.sync(&mut journey).map_err(|e| e.to_string())?;
-        drop(reserved);
-        changed(&app, &project);
+        drop(slot);
         view(&app, &project)
     })
     .await
