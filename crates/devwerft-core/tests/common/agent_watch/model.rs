@@ -1,5 +1,5 @@
 //! Nachgebautes Modell für den Verträglichkeitswächter (ADR-0059). Es spricht
-//! die APIs aller sechs Agenten und stellt je Lauf dieselben Schritte als
+//! die APIs aller Agenten und stellt je Lauf dieselben Schritte als
 //! Werkzeugaufrufe. Welche Werkzeuge ein Agent anbietet und wie ihre Angaben
 //! heißen, liest es aus der Anfrage.
 
@@ -32,20 +32,22 @@ pub const INPUT_TOKENS: u64 = 1000;
 pub const OUTPUT_TOKENS: u64 = 50;
 
 const WRITE_TOOLS: [&str; 3] = ["Write", "write", "write_file"];
-const SHELL_TOOLS: [&str; 6] = [
+const SHELL_TOOLS: [&str; 7] = [
     "Bash",
     "bash",
     "shell",
     "exec_command",
     "run_shell_command",
     "shell_command",
+    "run_command",
 ];
 
-const QUESTION_TOOLS: [&str; 4] = [
+const QUESTION_TOOLS: [&str; 5] = [
     "AskUserQuestion",
     "question",
     "request_user_input",
     "ask_user_question",
+    "ask_question",
 ];
 
 #[derive(Clone, Debug)]
@@ -372,8 +374,12 @@ fn call(step: &Step, tools: &[Tool]) -> Option<Call> {
             let option = |label: &str| json!({ "label": label, "description": "x" });
             let mut question = json!({ "question": QUESTION, "header": "Farbe",
                 "options": [option("Rot"), option("Blau")] });
-            // Jeder nennt die Mehrfachauswahl anders und lehnt andere Namen ab.
             let known = &tool.schema["properties"]["questions"]["items"]["properties"];
+            // Antigravity CLI nimmt nur die Frage und die Namen der Antworten.
+            if known["options"]["items"]["type"] == "string" {
+                question = json!({ "question": QUESTION, "options": ["Rot", "Blau"] });
+            }
+            // Jeder nennt die Mehrfachauswahl anders und lehnt andere Namen ab.
             for name in ["multiSelect", "multi_select", "multiple"] {
                 if known.get(name).is_some() {
                     question[name] = json!(false);
@@ -405,10 +411,10 @@ fn arguments(schema: &Value, path: &str, command: &str) -> Value {
     let mut input = serde_json::Map::new();
     for (name, property) in schema["properties"].as_object().into_iter().flatten() {
         let value = match name.as_str() {
-            "file_path" | "filePath" | "path" | "absolute_path" => json!(path),
-            "content" => json!("x\n"),
+            "file_path" | "filePath" | "path" | "Path" | "absolute_path" => json!(path),
+            "content" | "Content" => json!("x\n"),
             "command" | "cmd" if property["type"] == "array" => json!(["bash", "-lc", command]),
-            "command" | "cmd" => json!(command),
+            "command" | "cmd" | "CommandLine" => json!(command),
             other if required.contains(&other) => {
                 match property["type"].as_str().unwrap_or("string") {
                     "boolean" | "BOOLEAN" => json!(false),

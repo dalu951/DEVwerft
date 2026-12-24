@@ -964,6 +964,107 @@ fn qwen_nennt_werkzeuge_und_verbrauch_nebenbei() {
     );
 }
 
+// ---------- Antigravity CLI (1.6.4) ----------
+
+fn antigravity() -> AcpOrder {
+    AcpOrder {
+        mode: Some("accept-edits"),
+        ..order(HarnessKind::Antigravity)
+    }
+}
+
+const ANTIGRAVITY_COMMAND: &str = r#"{
+    "toolCallId": "7b76aadb", "name": "run_command", "status": "pending", "kind": "execute",
+    "title": "npm test",
+    "rawInput": { "CommandLine": "npm test", "WaitMsBeforeAsync": 5000, "toolSummary": "Tests" }
+}"#;
+
+#[test]
+fn antigravity_zeigt_den_befehl_und_macht_nach_einer_ablehnung_weiter() {
+    let (mut acp, prompt) = begin(antigravity());
+    let events = permit(
+        &mut acp,
+        1,
+        serde_json::from_str(ANTIGRAVITY_COMMAND).unwrap(),
+    );
+    assert!(
+        matches!(&events[..], [SessionEvent::Approval { detail, .. }] if detail == "npm test"),
+        "{events:?}"
+    );
+    let open = acp.take_requests().remove(0);
+    acp.answer(&open, &Answer::Deny { message: None }).unwrap();
+    assert_eq!(only(&mut acp)["result"]["outcome"]["optionId"], "no");
+    let mut failed: Value = serde_json::from_str(ANTIGRAVITY_COMMAND).unwrap();
+    failed["sessionUpdate"] = json!("tool_call_update");
+    failed["status"] = json!("failed");
+    failed["content"] = text("user denied permission to run command");
+    update(&mut acp, failed);
+    // Der Agent endet jetzt ohne ein Wort.
+    assert!(end(&mut acp, &prompt, "end_turn").is_empty());
+    let nudge = only(&mut acp);
+    assert_eq!(nudge["method"], "session/prompt");
+    say(&mut acp, "m2", "Dann eben ohne Tests.");
+    let events = end(&mut acp, &nudge, "end_turn");
+    assert_eq!(finished(&events), (true, "Dann eben ohne Tests."));
+}
+
+#[test]
+fn antigravity_fragt_und_nimmt_eigene_antworten() {
+    let (mut acp, _) = begin(antigravity());
+    let form = r#"{
+        "q1": { "type": "string", "title": "Welche Farbe?",
+                "oneOf": [{ "const": "1", "title": "Rot" }, { "const": "2", "title": "Blau" }] },
+        "q1_other": { "type": "string", "title": "Other",
+                      "description": "Optional free-form answer to: Welche Farbe?" },
+        "q2": { "type": "array", "title": "Welche Tests?",
+                "items": { "anyOf": [{ "const": "1", "title": "Unit" }, { "const": "2", "title": "E2E" }] } },
+        "q2_other": { "type": "string", "title": "Other",
+                      "description": "Optional free-form answer to: Welche Tests?" }
+    }"#;
+    let (questions, open) = asked(&mut acp, "The agent has 2 questions.", form);
+    let texts: Vec<_> = questions.iter().map(|q| q.question.as_str()).collect();
+    assert_eq!(texts, ["Welche Farbe?", "Welche Tests?"]);
+    // Der Titel ist die Frage selbst, er stünde sonst doppelt da.
+    assert_eq!(questions[0].header, "");
+    assert_eq!(questions[0].options[1].label, "Blau");
+    assert!(questions[1].multi_select);
+    let answer = choose(&[("Welche Farbe?", "Lila"), ("Welche Tests?", "E2E, Last")]);
+    acp.answer(&open, &answer).unwrap();
+    assert_eq!(
+        only(&mut acp)["result"]["content"],
+        json!({ "q1_other": "Lila", "q2": ["2"], "q2_other": "Last" })
+    );
+}
+
+#[test]
+fn antigravity_zaehlt_gedanken_nicht_doppelt_und_nennt_die_anmeldung() {
+    let (mut acp, prompt) = begin(antigravity());
+    say(&mut acp, "m", "Fertig");
+    let events = respond(
+        &mut acp,
+        &prompt,
+        json!({ "stopReason": "end_turn", "usage": { "inputTokens": 1000, "outputTokens": 50,
+            "cachedReadTokens": 20, "cachedWriteTokens": 0, "thoughtTokens": 30, "totalTokens": 1070 } }),
+    );
+    let Some(SessionEvent::Finished { tokens, .. }) = events.last() else {
+        panic!("{events:?}");
+    };
+    let counted = Tokens {
+        input: 1020,
+        output: 50,
+    };
+    assert_eq!(*tokens, Some(counted));
+
+    let mut acp = Acp::new(antigravity());
+    let request = only(&mut acp);
+    respond(&mut acp, &request, hello(HarnessKind::Antigravity));
+    let request = only(&mut acp);
+    let events = acp.line(&json!({ "jsonrpc": "2.0", "id": request["id"],
+        "error": { "code": -32000, "message": "Authentication required" } }));
+    let (success, summary) = finished(&events);
+    assert!(!success && summary.contains("agy login"), "{summary}");
+}
+
 // ---------- Gemini CLI (0.65.0 und 0.74.1) ----------
 
 fn gemini() -> AcpOrder {

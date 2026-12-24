@@ -124,6 +124,7 @@ pub fn read_login(harness: HarnessKind, look: &Look<'_>) -> Login {
         HarnessKind::Kimi => kimi(look),
         HarnessKind::OpenCode => opencode(look),
         HarnessKind::Gemini => gemini(look),
+        HarnessKind::Antigravity => antigravity(look),
         HarnessKind::Qwen => qwen(look),
     }
 }
@@ -432,6 +433,17 @@ fn gemini(look: &Look<'_>) -> Login {
         None if get("GOOGLE_GENAI_USE_VERTEXAI").is_some_and(|v| v == "true") => Login::Cloud,
         None if get("GEMINI_API_KEY").is_some() => Login::ApiKey,
         None => Login::Unknown,
+    }
+}
+
+/// Ohne diese Einstellung gilt das Google-Konto, auch wenn ein Schlüssel in der
+/// Umgebung steht.
+fn antigravity(look: &Look<'_>) -> Login {
+    let settings = json(&look.home.join(".gemini/antigravity-cli/settings.json"));
+    match text(&settings["modelProvider"]) {
+        None => Login::GoogleAccount,
+        Some("gemini") => Login::ApiKey,
+        Some(_) => Login::Unknown,
     }
 }
 

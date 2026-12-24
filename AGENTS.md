@@ -6,7 +6,7 @@ Diese Datei gilt für jeden Agenten und jedes Modell. Sie ist die einzige Quelle
 ## Was ist das?
 
 DEVwerft ist eine Desktop-App, die vorhandene Coding-Agenten (Claude Code, Codex, Kimi Code,
-OpenCode, Gemini CLI, Qwen Code) steuert und Repositories pflegt. Die Arbeitsweise kommt von
+OpenCode, Gemini CLI, Antigravity CLI, Qwen Code) steuert und Repositories pflegt. Die Arbeitsweise kommt von
 Everything Claude Code (ECC) und läuft unsichtbar im Hintergrund. Technik: Tauri 2, Rust,
 Svelte 5 (SvelteKit 3 als SPA), dazu ein Handy-Begleiter über iroh.
 

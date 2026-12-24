@@ -51,7 +51,7 @@ export const projectTargets = [
   { id: "gemini", label: "Gemini CLI" },
   { id: "kimi", label: "Kimi Code" },
   { id: "cursor", label: "Cursor" },
-  { id: "antigravity", label: "Antigravity" },
+  { id: "antigravity", label: "Antigravity CLI" },
   { id: "zed", label: "Zed" },
 ] as const;
 

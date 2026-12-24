@@ -33,7 +33,9 @@ pub fn places(home: &Path, project: &Path, harness: HarnessKind) -> Vec<PathBuf>
         HarnessKind::Codex => codex_files(&home.join(".codex/sessions"), project),
         HarnessKind::Gemini => gemini_files(&home.join(".gemini/tmp"), project),
         HarnessKind::Kimi => kimi_files(&home.join(".kimi-code"), project),
-        HarnessKind::OpenCode => Vec::new(),
+        // Antigravity CLI legt Unterhaltungen in einem eigenen, nicht
+        // beschriebenen Format ab.
+        HarnessKind::OpenCode | HarnessKind::Antigravity => Vec::new(),
     }
 }
 

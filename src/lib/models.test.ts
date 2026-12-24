@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import { apiName, fitHint, harnessApis, harnessLabels, offeredTemplates, templates } from "./models";
 
 describe("models helpers", () => {
-  it("listet alle sechs Agenten und ihre kompatiblen APIs", () => {
-    expect(harnessLabels).toHaveLength(6);
+  it("listet alle Agenten und ihre kompatiblen APIs", () => {
+    expect(harnessLabels).toHaveLength(7);
     expect(harnessApis.claude).toEqual(["anthropic"]);
     expect(harnessApis.codex).toEqual(["openai"]);
     expect(harnessApis.gemini).toEqual([]);
+    expect(harnessApis.antigravity).toEqual([]);
     expect(harnessApis.kimi).toContain("openai");
   });
 

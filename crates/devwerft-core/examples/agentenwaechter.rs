@@ -26,9 +26,11 @@ use devwerft_core::sandbox::{self, Sandbox};
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (flags, names): (Vec<_>, Vec<_>) = args.iter().partition(|a| a.starts_with("--"));
-    let harness = names
-        .first()
-        .and_then(|name| HarnessKind::ALL.into_iter().find(|k| k.program() == *name));
+    let harness = names.first().and_then(|name| {
+        HarnessKind::ALL
+            .into_iter()
+            .find(|k| [k.program(), k.ecc_target()].contains(&name.as_str()))
+    });
     let (Some(harness), Some(base)) = (harness, names.get(1)) else {
         eprintln!("Aufruf: agentenwaechter <agent> <leerer ordner> [--abgeschottet]");
         return ExitCode::from(2);
