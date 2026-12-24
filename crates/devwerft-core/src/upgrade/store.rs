@@ -178,12 +178,13 @@ impl UpgradeStore {
     }
 
     /// Beim Start der App läuft noch nichts. Was als laufend gespeichert ist,
-    /// hat ihr Ende unterbrochen.
-    pub fn interrupted(&self) -> Result<(), UpgradeError> {
+    /// hat ihr Ende unterbrochen. Liefert, was davon betroffen ist.
+    pub fn interrupted(&self) -> Result<Vec<Upgrade>, UpgradeError> {
         if !self.all()?.iter().any(Upgrade::running) {
-            return Ok(());
+            return Ok(Vec::new());
         }
         self.change(|book| {
+            let mut broken = Vec::new();
             for upgrade in book.upgrades.iter_mut().filter(|u| u.running()) {
                 upgrade.state.stage = None;
                 upgrade.state.ending = Some(Ending::Stopped {
@@ -191,8 +192,9 @@ impl UpgradeStore {
                     detail: String::new(),
                 });
                 upgrade.finished = Some(chrono::Utc::now().timestamp());
+                broken.push(upgrade.clone());
             }
-            Ok(())
+            Ok(broken)
         })
     }
 }
@@ -219,7 +221,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = UpgradeStore::new(dir.path().join("umstellungen.json"));
         let (a, b) = (Path::new("/a"), Path::new("/b"));
-        store.interrupted().unwrap();
+        assert!(store.interrupted().unwrap().is_empty());
         let first = store.begin(a, &jump(), HarnessKind::Claude).unwrap();
         assert!(matches!(
             store.begin(a, &jump(), HarnessKind::Claude),
@@ -231,7 +233,8 @@ mod tests {
             .update(other.id, |u| u.state.ending = Some(Ending::Done))
             .unwrap();
 
-        store.interrupted().unwrap();
+        let broken = store.interrupted().unwrap();
+        assert_eq!(broken.len(), 1);
         let first = store.get(first.id).unwrap();
         assert!(matches!(first.state.ending, Some(Ending::Stopped { .. })));
         assert!(first.waits() && first.finished.is_some());

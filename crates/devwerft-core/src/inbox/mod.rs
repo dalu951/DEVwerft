@@ -74,6 +74,10 @@ pub enum Reason {
     ModelFailed,
     /// Die App endete mitten in einer Automation (ADR-0077).
     Interrupted,
+    /// Die App endete, bevor ein Agent fertig war (ADR-0099).
+    CutOff,
+    /// Dabei wartete er noch auf eine Antwort.
+    Unanswered,
     /// Ein veröffentlichtes Produkt (ADR-0073).
     SiteDown,
     SiteElsewhere,

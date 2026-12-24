@@ -3,7 +3,7 @@
   import InboxSettings from "#lib/components/InboxSettings.svelte";
   import { when } from "#lib/history";
   import { t, said } from "#lib/i18n/index.svelte";
-  import { blocks, inbox, inboxApi, kindLabel, reasonLabel, snoozeUntil, type InboxItem, type InboxKind } from "#lib/inbox.svelte";
+  import { blocks, inbox, inboxApi, kindLabel, paused, reasonLabel, snoozeUntil, type InboxItem, type InboxKind } from "#lib/inbox.svelte";
   import type { Answer } from "#lib/harness";
 
   // Posteingang über alle Projekte (ADR-0062).
@@ -18,7 +18,7 @@
       { title: t("inbox.look"), items: inbox.open.filter((i) => !blocks(i)) },
     ].filter((g) => g.items.length > 0),
   );
-  const done = $derived(inbox.open.filter((i) => i.kind === "done").map((i) => i.id));
+  const done = $derived(inbox.open.filter((i) => i.kind === "done" && !paused(i)).map((i) => i.id));
   const tone: Record<InboxKind, string> = {
     question: "ui-warn",
     approval: "ui-warn",
@@ -71,7 +71,7 @@
       {@const request = item.ask?.request}
       <li class="ui-card">
         <div class="meta ui-muted">
-          <span class="ui-badge {item.reason === 'failed' ? 'ui-err' : item.reason === 'limit-reached' ? 'ui-warn' : tone[item.kind]}">{item.reason === "limit-reached" ? t("inbox.kind.paused") : kindLabel(item.kind)}</span>
+          <span class="ui-badge {item.reason === 'failed' ? 'ui-err' : paused(item) ? 'ui-warn' : tone[item.kind]}">{paused(item) ? t("inbox.kind.paused") : kindLabel(item.kind)}</span>
           <span class="project">{item.project_name || t("inbox.allProjects")}</span>
           <span class="time">{when(item.at)}</span>
         </div>

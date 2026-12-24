@@ -10,7 +10,8 @@ use devwerft_core::diagnostics::fault;
 use devwerft_core::flow::FlowEvent;
 use devwerft_core::harness::Autonomy;
 use devwerft_core::history::{
-    BudgetRule, FlowStore, Planned, PlannedStore, SessionRecord, SessionStatus, Work,
+    BudgetRule, CutOff, FlowStore, HistoryStore, Planned, PlannedStore, SessionRecord,
+    SessionStatus, Work,
 };
 use devwerft_core::inbox::{Item, Place, sources::Job};
 use devwerft_core::journey::draft_file;
@@ -22,7 +23,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use super::blocking;
 use super::flow::{Flows, flows_dir};
-use super::history::{now, project_of, rule};
+use super::history::{history_dir, now, project_of, rule};
 use super::projects::Agents;
 use super::sessions::{Sessions, TurnSetup, Update, copies_store, go_on, load};
 
@@ -199,6 +200,53 @@ pub async fn resume_copies(
     .await
 }
 
+/// Älteres meldet der Posteingang nicht mehr. Im Verlauf steht es weiterhin.
+const RECENT: i64 = 30 * 24 * 60 * 60;
+
+/// Beim Start der App, bevor irgendein Agent läuft: Was mit ihr abbrach, kommt in
+/// den Posteingang (ADR-0099).
+pub fn recover(app: &AppHandle) {
+    let tell = |place: Place, cut: CutOff| {
+        // Eine gelöschte Arbeitskopie nimmt ihren Verlauf mit.
+        let gone = place == Place::Parallel && !cut.project.exists();
+        if !gone && now() - cut.at <= RECENT {
+            super::inbox::finished(app, cut_off(&project_of(&cut.project), place, &cut));
+        }
+    };
+    let sessions = history_dir(app).and_then(|dir| {
+        HistoryStore::new(&dir)
+            .recover(|cut| tell(Place::Session, cut))
+            .map_err(|e| e.to_string())
+    });
+    let copies = copies_store(app).and_then(|store| {
+        store
+            .recover(|cut| tell(Place::Parallel, cut))
+            .map_err(|e| e.to_string())
+    });
+    let flows = flows_dir(app).and_then(|dir| {
+        FlowStore::new(&dir)
+            .recover(|cut| tell(Place::Flow, cut))
+            .map_err(|e| e.to_string())
+    });
+    for err in [sessions, copies, flows]
+        .into_iter()
+        .filter_map(Result::err)
+    {
+        fault("Unterbrochene Arbeit nicht erkannt", err);
+    }
+}
+
+fn cut_off(project: &Path, place: Place, cut: &CutOff) -> Item {
+    Job {
+        id: 0,
+        project,
+        task: &cut.title,
+        place,
+        record: Some(&cut.id),
+    }
+    .cut_off(cut.asked.as_ref(), cut.at)
+}
+
 pub fn start(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
@@ -344,6 +392,22 @@ mod tests {
     use super::*;
     use devwerft_core::harness::HarnessKind;
     use devwerft_core::inbox::Reason;
+
+    #[test]
+    fn unterbrochenes_fuehrt_zu_seiner_sitzung() {
+        let cut = CutOff {
+            id: "s1".into(),
+            project: "/kopien/suche".into(),
+            title: "Suche".into(),
+            asked: None,
+            at: 7,
+        };
+        let item = cut_off(Path::new("/projekt"), Place::Parallel, &cut);
+        assert_eq!(item.project.as_deref(), Some(Path::new("/projekt")));
+        assert_eq!((item.id.as_str(), item.at), ("done:s1", 7));
+        assert_eq!((item.reason, item.place), (Reason::CutOff, Place::Parallel));
+        assert_eq!(item.record.as_deref(), Some("s1"));
+    }
 
     #[test]
     fn der_posteingang_fuehrt_zur_liegen_gebliebenen_arbeit() {

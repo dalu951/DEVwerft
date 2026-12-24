@@ -63,6 +63,10 @@ impl HistoryStore {
         }
     }
 
+    pub(super) fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     fn file(&self, id: &str) -> Result<PathBuf, HistoryError> {
         if !is_valid_id(id) {
             return Err(HistoryError::InvalidId);
