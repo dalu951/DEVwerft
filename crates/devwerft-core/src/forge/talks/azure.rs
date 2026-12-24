@@ -17,6 +17,9 @@ use crate::forge::types::Listing;
 /// So viele geänderte Dateien nennt Azure höchstens in einer Antwort.
 const CHANGES: usize = 2000;
 
+/// Neueste Iteration und die Kennung jeder geänderten Datei darin.
+type Latest = (u64, HashMap<String, u64>);
+
 impl<H: HttpClient> AzureDevOps<'_, H> {
     fn pull(&self, repo: &str, number: u64) -> Result<String, ForgeError> {
         let (project, repo) = project_and_repo(repo)?;
@@ -25,11 +28,7 @@ impl<H: HttpClient> AzureDevOps<'_, H> {
 
     /// Die neueste Iteration (jeder Push ist eine), wenn sie `head_sha` zeigt,
     /// und die Kennung, unter der sie jede Datei führt.
-    fn iteration(
-        &self,
-        path: &str,
-        head_sha: &str,
-    ) -> Result<Option<(u64, HashMap<String, u64>)>, ForgeError> {
+    fn iteration(&self, path: &str, head_sha: &str) -> Result<Option<Latest>, ForgeError> {
         let list: ValueList<Value> = self.rest.get(&format!("{path}/iterations?{API_VERSION}"))?;
         let newest = list.value.iter().max_by_key(|i| i["id"].as_u64());
         let Some(iteration) = newest

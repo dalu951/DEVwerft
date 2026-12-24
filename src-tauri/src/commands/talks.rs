@@ -545,6 +545,10 @@ pub async fn talks_send(
         let git = Repo::open(&host.root).map_err(|e| e.to_string())?;
         let auth = host.auth();
         let forge = host.forge()?;
+        if round.commit.is_some() && !round.pushed {
+            // Nach dem Zusammenführen entstünde sonst der gelöschte Branch neu.
+            host.pull(forge.as_ref(), number)?;
+        }
         let notes = send(
             &mut round,
             &approvals,

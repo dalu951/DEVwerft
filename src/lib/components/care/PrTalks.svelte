@@ -385,6 +385,7 @@
   .list li { border-top: 1px solid var(--border-subtle); padding-top: 12px; }
   .pickable { display: flex; gap: 10px; align-items: flex-start; }
   .where { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+  .where a { color: var(--accent); }
   .where code { font-size: 12.5px; overflow-wrap: anywhere; }
   .comment { margin: 6px 0; }
   .comment p { margin: 0; }

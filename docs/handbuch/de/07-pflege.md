@@ -20,6 +20,7 @@ Haben andere etwas zu deinem Pull Request angemerkt, klappst du im Reiter „Rev
 3. Mit „Freigeben und senden“ überträgt DEVwerft die Änderungen und schreibt die Antworten. Vorher wird nichts gesendet. „Verwerfen“ löscht beides.
 
 - **Selbst antworten:** „Antworten“ und „Als erledigt markieren“ gehen auch ohne Agent.
+- **Prüfungen:** DEVwerft lässt danach deine Tests laufen. Steht dort „nicht gelaufen“, fehlt meist etwas in der Kopie, zum Beispiel installierte Pakete. Sieh dir die Änderungen dann genauer an.
 - **Zugangsdaten:** Stehen welche in den Änderungen, sendet DEVwerft nicht.
 - **Kopien von anderen:** Kommt ein Pull Request aus einem Fork, kannst du nur selbst antworten.
 - **Ältere Gitea-Versionen** kennen „erledigt“ nicht. Antworten erscheinen dort als allgemeiner Kommentar mit Zitat.

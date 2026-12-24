@@ -20,6 +20,7 @@ If others have commented on your pull request, expand “Comments” below it in
 3. With “Approve and send” DEVwerft pushes the changes and posts the replies. Nothing is sent before that. “Discard” deletes both.
 
 - **Reply yourself:** “Reply” and “Mark as resolved” also work without an agent.
+- **Checks:** DEVwerft runs your tests afterwards. If it says “did not run”, something is usually missing in the copy, such as installed packages. Then look at the changes more closely.
 - **Credentials:** If the changes contain any, DEVwerft does not send.
 - **Copies by others:** If a pull request comes from a fork, you can only reply yourself.
 - **Older Gitea versions** don't know “resolved”. Replies appear there as a general comment with a quote.

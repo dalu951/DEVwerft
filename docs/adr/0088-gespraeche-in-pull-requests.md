@@ -38,6 +38,8 @@
   | Azure DevOps | ja | ja | ja |
 
 - **Grenzen:**
+  - Fehlen in der Kopie installierte Pakete (Node ohne `node_modules`), laufen die Tests dort nicht. Das
+    steht dann als „nicht gelaufen“ da. Eine Einrichtung wie bei parallelen Agenten kann folgen.
   - Geprüft gegen nachgebaute Dienste nach ihrer Dokumentation, nicht mit echten Konten.
   - Bei älteren Gitea-Versionen erscheint eine Antwort als allgemeiner Kommentar mit Zitat.
   - Scheitert das Übertragen, weil jemand inzwischen auf den Branch geschrieben hat, braucht es einen
