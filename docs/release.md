@@ -8,13 +8,28 @@ veröffentlicht. Installierte Apps finden neue Versionen selbst (ADR-0020).
 1. Version anheben und Tag setzen, am einfachsten in DEVwerft unter **Repo-Pflege → Release
    vorbereiten** (hebt `package.json`, `Cargo.toml` und `tauri.conf.json` an und setzt `vX.Y.Z`).
 2. Tag pushen. Der Workflow baut macOS, Windows und Linux, lädt alles in ein Release-Entwurf und
-   veröffentlicht ihn, sobald alle drei fertig sind. Erst dann sehen installierte Apps das Update.
+   veröffentlicht ihn, sobald alle drei und die Nachweise fertig sind. Erst dann sehen installierte Apps
+   das Update.
 3. Probelauf ohne Veröffentlichung: Actions → Release → „Run workflow“ mit `dry_run`. Die Pakete
    liegen dann als Artefakte am Lauf.
 
 Den Text der Release-Seite baut `scripts/release-notes.mjs` aus dem Abschnitt der Version in
 `CHANGELOG.md`. Fehlt der Abschnitt, bricht der Lauf vor dem Bauen ab. Dazu kommen die Hinweise, was
 nicht signiert ist und ob die Version Updates selbst findet.
+
+### Nachweise
+
+Jedes Release bekommt `SHA256SUMS`, eine Stückliste und einen Herkunftsnachweis
+([ADR-0092](adr/0092-schwachstellen-und-nachweise.md)). Geprüft werden sie nach
+[dieser Anleitung](nachweise.md). Secrets braucht es dafür nicht. Im Probelauf liegen sie im Artefakt
+`nachweise`, dort mit `--source-ref refs/heads/BRANCH` prüfen. Scheitert der Job `proof`, bleibt der
+Entwurf unsichtbar:
+
+- „stammt nicht aus diesem Lauf“: Auf der Release-Seite liegt eine Datei, die kein Bau-Job abgelegt hat.
+  Erst klären, woher sie kommt, dann den Entwurf löschen und alle Jobs neu starten.
+- „Nicht erfasst“ im Job `bom`: Ein Paket fehlt in der Stückliste, meist eine Abhängigkeit direkt aus Git.
+
+Wird eine Lücke gemeldet, gilt der [Ablaufplan für Schwachstellen](schwachstellen.md).
 
 ### Vor dem Tag
 
@@ -173,6 +188,10 @@ solange dieser Ordner existiert, führt Forgejo die Workflows aus `.github` nich
 
 ## Hinweise zu CI-Runnern & Mobile
 
+- **Kein Mac frei:** Findet GitHub 15 Minuten lang keinen Rechner für `macos-latest`, bricht der
+  Mac-Bau ab. Beim Tag „Re-run failed jobs“ wählen. Beim Start von Hand lässt sich unter
+  `macos_runner` stattdessen `macos-15-intel` wählen. Das Paket ist auf beiden universell, der Bau
+  dauert dort aber rund anderthalb Stunden.
 - **GitHub-Actions-Kontingent (`runner_id: 0`):** Schlagen Jobs im privaten Repo nach wenigen
   Sekunden ohne gestartete Schritte (`steps: []`) fehl, ist das Actions-Minutenkontingent erschöpft
   oder gesperrt. Dann lokal gegen dieselben Befehle wie `.github/workflows/ci.yml` prüfen oder

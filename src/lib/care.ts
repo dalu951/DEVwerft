@@ -194,7 +194,22 @@ export function uncheckedText(entry: Unchecked): string {
     : t(`security.unchecked.${entry.reason}`);
 }
 
+/** Was in der gespeicherten Stückliste steht und was fehlt (ADR-0092). */
+export interface SavedBom {
+  packages: number;
+  unchecked: Unchecked[];
+}
+
+/** Dateiname für eine Stückliste. Die Endung erkennen andere Werkzeuge. */
+export function bomFile(project: string): string {
+  const folder = project.split(/[\\/]/).filter(Boolean).pop() ?? "";
+  return `${folder.replace(/[:*?"<>|]+/g, " ").trim() || "projekt"}.cdx.json`;
+}
+
 export const security = {
+  /** Ohne `commit` gilt der letzte gesicherte Stand. */
+  saveBom: (repo: string, commit: string | null, target: string) =>
+    invoke<SavedBom>("care_bom_save", { repo, commit, target }),
   scan: (repo: string) => invoke<SecurityReport>("care_security_scan", { repo }),
   ciPreview: (repo: string, system: CiSystem | null) =>
     invoke<SecurityCiPreview>("care_security_ci_preview", { repo, system }),

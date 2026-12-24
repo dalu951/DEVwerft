@@ -109,6 +109,7 @@ Have entries disappeared although the product is fine? Then click “Bring back 
 - **New version:** If your product has changed, “Publish new version” appears. Nothing ever goes online by itself.
 - **Earlier version:** Under “Earlier versions and settings”, “Put back online” brings one back. You can also take the page offline there.
 - **Limit:** Only what runs completely in the browser can go to Netlify or your web space. If your product needs a server of its own, DEVwerft tells you.
+- **Bill of materials:** Under “Bill of materials” you save a file with all third-party components of the published version, for a customer for example. It does not go online.
 
 ### Products with sign-in
 

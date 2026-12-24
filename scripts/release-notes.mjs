@@ -9,6 +9,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { tagVersion } from "./release-config.mjs";
 
+const GUIDE = "https://github.com/dalu951/devwerft/blob/main/docs/nachweise.md";
+
 /** Text unter `## [1.2.3]`, ohne die Überschrift. `null`, wenn es den Abschnitt nicht gibt. */
 export function changelogSection(changelog, version) {
   const lines = changelog.replace(/\r\n/g, "\n").split("\n");
@@ -43,6 +45,8 @@ export function installNotes(env) {
     de.push("", "Diese Version sucht nicht selbst nach Updates. Neue Versionen lädst du hier herunter.");
     en.push("", "This version does not look for updates by itself. Download new versions here.");
   }
+  de.push("", `Ob deine Datei wirklich von hier stammt, prüfst du mit den beiliegenden Nachweisen: [Anleitung](${GUIDE}).`);
+  en.push("", `To check that your file really comes from here, use the attached proofs: [guide](${GUIDE}#english).`);
   return ["## Installieren", "", ...de, "", "## Install", "", ...en].join("\n");
 }
 

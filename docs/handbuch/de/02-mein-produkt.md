@@ -109,6 +109,7 @@ Mit „Veröffentlichen“ bekommt dein Produkt eine Adresse im Internet, die du
 - **Neue Fassung:** Hat sich dein Produkt verändert, erscheint „Neue Fassung veröffentlichen“. Von selbst geht nie etwas online.
 - **Frühere Fassung:** Unter „Frühere Fassungen und Einstellungen“ holst du sie mit „Wieder online stellen“ zurück. Dort nimmst du die Seite auch offline.
 - **Grenze:** Zu Netlify oder auf den Webspace geht nur, was vollständig im Browser läuft. Braucht dein Produkt einen eigenen Server, sagt DEVwerft dir das.
+- **Stückliste:** Unter „Stückliste“ speicherst du eine Datei mit allen fremden Bausteinen der veröffentlichten Fassung, zum Beispiel für einen Kunden. Online geht sie nicht mit.
 
 ### Produkte mit Anmeldung
 

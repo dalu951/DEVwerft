@@ -115,6 +115,19 @@ export default defineMessages({
       other: "{count} Pakete aus Git oder von einer eigenen Adresse.",
     },
     "security.uncheckedHint": "Hier können bekannte Schwachstellen stecken, ohne dass DEVwerft sie sieht.",
+    "bom.title": "Stückliste",
+    "bom.text":
+      "Eine Datei mit allen fremden Bausteinen und ihren Versionen, zum Weitergeben, wenn jemand wissen will, was in deiner Software steckt. Sie gilt für den letzten gesicherten Stand.",
+    "bom.textOnline":
+      "Eine Datei mit allen fremden Bausteinen und ihren Versionen, zum Weitergeben, wenn jemand wissen will, was in deinem Produkt steckt. Sie gilt für die zuletzt veröffentlichte Fassung.",
+    "bom.save": "Stückliste speichern",
+    "bom.kind": "Stückliste (CycloneDX)",
+    "bom.saved": {
+      zero: "Gespeichert. Dieser Stand verwendet keine fremden Bausteine, die DEVwerft kennt.",
+      one: "Gespeichert, mit {count} Baustein.",
+      other: "Gespeichert, mit {count} Bausteinen.",
+    },
+    "bom.missing": "Die Liste ist nicht vollständig. Das fehlt und steht so auch in der Datei:",
     "security.vulnTitle": "Schwachstellen in Abhängigkeiten",
     "security.colSeverity": "Schwere",
     "security.colPackage": "Paket",
@@ -298,6 +311,19 @@ export default defineMessages({
       other: "{count} packages from Git or their own address.",
     },
     "security.uncheckedHint": "Known vulnerabilities can hide here without DEVwerft seeing them.",
+    "bom.title": "Bill of materials",
+    "bom.text":
+      "A file listing all third-party components and their versions, to hand over when someone wants to know what is inside your software. It covers the last saved version.",
+    "bom.textOnline":
+      "A file listing all third-party components and their versions, to hand over when someone wants to know what is inside your product. It covers the version you published last.",
+    "bom.save": "Save bill of materials",
+    "bom.kind": "Bill of materials (CycloneDX)",
+    "bom.saved": {
+      zero: "Saved. This version uses no third-party components that DEVwerft knows of.",
+      one: "Saved, with {count} component.",
+      other: "Saved, with {count} components.",
+    },
+    "bom.missing": "The list is not complete. This is missing, and the file says so too:",
     "security.vulnTitle": "Vulnerabilities in dependencies",
     "security.colSeverity": "Severity",
     "security.colPackage": "Package",

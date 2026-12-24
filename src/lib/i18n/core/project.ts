@@ -1,5 +1,6 @@
 // Projekte, Dateien, Roadmap, Ideen, Forschung, Pflege, Sicherung und Skills. Links der Satz aus dem Rust-Code (ADR-0089).
 export default {
+  "Hier gibt es noch keinen gesicherten Stand für eine Stückliste.": "There is no saved version here yet to make a bill of materials from.",
   "Der Projektordner wurde nicht gefunden: {0}": "The project folder was not found: {0}",
   "Der Pfad liegt außerhalb des Projekts: {0}": "The path is outside the project: {0}",
   "Nicht gefunden: {0}": "Not found: {0}",

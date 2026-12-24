@@ -5,6 +5,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { open } from "@tauri-apps/plugin-dialog";
   import Dialog from "#lib/components/Dialog.svelte";
+  import BomSave from "#lib/components/care/BomSave.svelte";
   import UptimeCard from "#lib/components/publish/UptimeCard.svelte";
   import TargetForm from "#lib/components/publish/TargetForm.svelte";
   import { i18n, t } from "#lib/i18n/index.svelte";
@@ -260,6 +261,13 @@
       />
     {/if}
 
+    {#if (view.releases.length || view.server) && !choosing}
+      <details>
+        <summary>{t("bom.title")}</summary>
+        <div class="bom"><BomSave {path} commit={view.releases[0]?.commit ?? null} /></div>
+      </details>
+    {/if}
+
     {#if view.target && !choosing}
       <details>
         <summary>{t("publish.more")}</summary>
@@ -395,6 +403,7 @@
   .notice ul { margin: 0; padding-left: 18px; }
   .notice details { width: 100%; }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; max-height: 220px; overflow: auto; margin: 8px 0 0; }
+  .bom { margin-top: 10px; }
   summary { cursor: pointer; font-weight: 500; }
   .command { user-select: text; }
   .versions { list-style: none; margin: 0 0 10px; padding: 0; }
