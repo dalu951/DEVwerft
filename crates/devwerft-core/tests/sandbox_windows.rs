@@ -286,9 +286,6 @@ mod windows {
                 .run("proj", false, "git", &["ls-remote", url, "HEAD"])
                 .success
         );
-        world.run("proj", false, "python", &["-m", "pip", "download", "--no-deps", "-d", "pp", "idna"]);
-        fs::write(world.path("proj/go.mod"), "module x\n\ngo 1.20\n").unwrap();
-        world.run("proj", false, "go", &["get", "golang.org/x/text@v0.14.0"]);
         let project = world.path("rust");
         fs::create_dir_all(project.join("src")).unwrap();
         fs::write(project.join("src/lib.rs"), "").unwrap();

@@ -224,6 +224,7 @@ export default {
   "Der Benutzerordner selbst lässt sich unter Windows nicht als Projekt abschotten. Lege dein Projekt in einem Unterordner an.": "On Windows, the user folder itself cannot be isolated as a project. Create your project in a subfolder.",
   "Der Schutz kann diesen Ordner nicht freigeben, weil dir die Rechte dafür fehlen: {} ({err})": "The protection cannot open this folder because you lack the rights to do so: {} ({err})",
   "Der Schutz darf die Rechte dieses Ordners nicht ändern: {}": "The protection may not change the permissions of this folder: {}",
+  "Kein Anschluss frei.": "No free port.",
   "Es laufen zu viele Agenten gleichzeitig für eigene Kopien von Git Bash.": "Too many agents are running at the same time for each to get its own copy of Git Bash.",
   "DEVwerft konnte den Agenten nicht abgeschottet starten (Schritt {step}): {err}": "DEVwerft could not start the agent in isolation (step {step}): {err}",
   "Die Einrichtung fehlt.": "The setup is missing.",

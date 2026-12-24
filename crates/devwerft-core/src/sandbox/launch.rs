@@ -463,6 +463,8 @@ impl Sandbox {
             ("UV_CACHE_DIR", "uv"),
             ("CARGO_HOME", "cargo"),
             ("GOCACHE", "go-build"),
+            // Go hält hier auch fest, welche Prüfsummen es schon kennt.
+            ("GOPATH", "go"),
             ("GOMODCACHE", "go-mod"),
             ("GOBIN", "go-bin"),
             ("GRADLE_USER_HOME", "gradle"),
