@@ -239,3 +239,30 @@ fn ohne_commit_gibt_es_keine_arbeitskopie() {
     let repo = Repo::open(dir.path()).unwrap();
     assert!(repo.add_worktree(base.path(), "X", "claude").is_err());
 }
+
+#[test]
+fn fehlt_der_ausgangsbranch_geht_die_arbeit_in_den_aktuellen() {
+    let (dir, kopien, repo) = projekt();
+    repo.create_branch("roadmap/t-001", true).unwrap();
+    let wt = repo.add_worktree(kopien.path(), "Suche", "claude").unwrap();
+    assert_eq!(wt.base.as_deref(), Some("roadmap/t-001"));
+    commit_in(&wt.path, "suche.txt", "fertig\n");
+
+    repo.switch_branch("main").unwrap();
+    // Solange es ihn gibt, gehört die Arbeit dorthin.
+    assert!(repo.merge_worktree(&wt.name).is_err());
+    git2::Repository::open(dir.path())
+        .unwrap()
+        .find_branch("roadmap/t-001", git2::BranchType::Local)
+        .unwrap()
+        .delete()
+        .unwrap();
+
+    let wt = repo.worktree(&wt.name).unwrap();
+    assert_eq!((wt.base.as_deref(), wt.ahead), (Some("main"), 1));
+    assert!(matches!(
+        repo.merge_worktree(&wt.name).unwrap(),
+        MergeOutcome::Merged { .. }
+    ));
+    assert!(dir.path().join("suche.txt").is_file());
+}

@@ -3,14 +3,16 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use devwerft_core::forge::{CiStatus, ForgeKind, PoliteClient, PrState, PullRequest, client_for};
 use devwerft_core::git::Repo;
 use devwerft_core::project::{
-    Overview, ProjectEntry, ProjectRegistry, Projects, belongs_to, overview,
+    Occupancy, Occupant, Overview, ProjectEntry, ProjectRegistry, Projects, Use, belongs_to,
+    overview,
 };
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
@@ -181,57 +183,124 @@ pub struct RunningAgent {
     pub started: i64,
 }
 
-/// Merkt sich, welche Agenten gerade wo laufen, für Startseite und Seitenleiste.
+impl RunningAgent {
+    fn new(key: String, kind: &'static str, workdir: PathBuf, task: &str) -> Self {
+        let first = task.lines().next().unwrap_or_default();
+        Self {
+            key,
+            kind,
+            workdir,
+            task: first.chars().take(140).collect(),
+            started: now(),
+        }
+    }
+}
+
+/// Art eines kurzen Eingriffs ohne Agent. Er belegt den Ordner, erscheint aber
+/// nirgends als laufende Arbeit.
+const HANDOVER: &str = "handover";
+
+fn occupant(kind: &str) -> Occupant {
+    match kind {
+        "journey" => Occupant::Product,
+        "flow" => Occupant::Flow,
+        "ci-fix" => Occupant::Repair,
+        HANDOVER => Occupant::Handover,
+        _ => Occupant::Session,
+    }
+}
+
+/// Merkt sich, welche Agenten gerade wo laufen, für Startseite und Seitenleiste,
+/// und lässt im selben Ordner nur zu, was nebeneinander geht (ADR-0098).
 #[derive(Default)]
 pub struct Agents {
-    running: Mutex<HashMap<String, RunningAgent>>,
+    running: Mutex<HashMap<String, (RunningAgent, Occupancy)>>,
 }
 
 impl Agents {
+    fn lock(&self) -> MutexGuard<'_, HashMap<String, (RunningAgent, Occupancy)>> {
+        self.running.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Meldet einen Agenten, der nur liest oder in einer eigenen Kopie arbeitet.
+    /// Wer im Projektordner schreibt, braucht [`Agents::claim`].
     pub fn started(&self, key: String, kind: &'static str, workdir: PathBuf, task: &str) {
-        let task: String = task
-            .lines()
-            .next()
-            .unwrap_or_default()
-            .chars()
-            .take(140)
-            .collect();
-        if let Ok(mut running) = self.running.lock() {
-            running.insert(
-                key.clone(),
-                RunningAgent {
-                    key,
-                    kind,
-                    workdir,
-                    task,
-                    started: now(),
-                },
-            );
+        let place = Occupancy::new(&workdir, Use::Reads, occupant(kind));
+        let agent = RunningAgent::new(key, kind, workdir, task);
+        self.lock().insert(agent.key.clone(), (agent, place));
+    }
+
+    /// Meldet einen Agenten an, wenn neben dem Laufenden Platz ist. Sonst steht im
+    /// Fehler, worauf der Mensch wartet. Der Eintrag gilt, solange es den
+    /// [`Claim`] gibt.
+    pub fn claim(
+        self: &Arc<Self>,
+        key: String,
+        kind: &'static str,
+        workdir: &Path,
+        task: &str,
+        usage: Use,
+    ) -> Result<Claim, String> {
+        let place = Occupancy::new(workdir, usage, occupant(kind));
+        let mut running = self.lock();
+        let others = running.iter().filter(|(k, _)| **k != key);
+        if let Some(reason) = place.obstacle(others.map(|(_, (_, other))| other)) {
+            return Err(reason.into());
         }
+        let agent = RunningAgent::new(key.clone(), kind, workdir.to_path_buf(), task);
+        running.insert(key.clone(), (agent, place));
+        drop(running);
+        Ok(Claim {
+            agents: Arc::clone(self),
+            key,
+        })
+    }
+
+    /// Belegt den Ordner für einen kurzen Eingriff ohne Agent.
+    pub fn hold(self: &Arc<Self>, workdir: &Path, usage: Use) -> Result<Claim, String> {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let key = format!("{HANDOVER}-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+        self.claim(key, HANDOVER, workdir, "", usage)
+    }
+
+    /// Was `usage` in diesem Ordner gerade im Weg steht.
+    pub fn obstacle(&self, workdir: &Path, usage: Use) -> Option<&'static str> {
+        let place = Occupancy::new(workdir, usage, Occupant::Session);
+        place.obstacle(self.lock().values().map(|(_, other)| other))
     }
 
     pub fn finished(&self, key: &str) {
-        if let Ok(mut running) = self.running.lock() {
-            running.remove(key);
-        }
-    }
-
-    /// Arbeitsordner aller laufenden Agenten.
-    pub fn workdirs(&self) -> Vec<PathBuf> {
-        self.running
-            .lock()
-            .map(|r| r.values().map(|a| a.workdir.clone()).collect())
-            .unwrap_or_default()
+        self.lock().remove(key);
     }
 
     pub fn list(&self) -> Vec<RunningAgent> {
         let mut list: Vec<_> = self
-            .running
             .lock()
-            .map(|r| r.values().cloned().collect())
-            .unwrap_or_default();
+            .values()
+            .map(|(agent, _)| agent.clone())
+            .filter(|agent| agent.kind != HANDOVER)
+            .collect();
         list.sort_by_key(|a| a.started);
         list
+    }
+}
+
+/// Eine Anmeldung bei [`Agents`]. Endet mit dem Wert, auch nach einem Absturz.
+pub struct Claim {
+    agents: Arc<Agents>,
+    key: String,
+}
+
+impl Claim {
+    /// Ab jetzt meldet der laufende Prozess selbst, wann er fertig ist.
+    pub fn hand_over(mut self) {
+        self.key.clear();
+    }
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        self.agents.finished(&self.key);
     }
 }
 
@@ -336,4 +405,43 @@ pub async fn projects_summary(
         Ok::<_, String>(items)
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn im_selben_ordner_arbeitet_nur_was_zusammenpasst() {
+        let dir = tempfile::tempdir().unwrap();
+        let agents = Arc::new(Agents::default());
+        let claim = |key: &str, kind, usage| {
+            agents.claim(key.into(), kind, dir.path(), "Baue\ndie Suche", usage)
+        };
+
+        let session = claim("session-1", "session", Use::Writes).unwrap();
+        let refused = claim("journey", "journey", Use::Alone).err().unwrap();
+        assert!(refused.contains("ein Agent"), "{refused}");
+        assert_eq!(agents.list().len(), 1);
+        assert_eq!(agents.list()[0].task, "Baue");
+        // Wer nur liest oder eine eigene Kopie hat, stört nicht.
+        agents.started("kopie".into(), "parallel", dir.path().into(), "");
+        drop(session);
+
+        let journey = claim("journey", "journey", Use::Alone).unwrap();
+        let refused = claim("flow-2", "flow", Use::Alone).err().unwrap();
+        assert!(refused.contains("Mein Produkt"), "{refused}");
+        assert!(agents.hold(dir.path(), Use::Writes).is_err());
+        assert!(agents.obstacle(dir.path(), Use::Reads).is_none());
+        // Übergeben gilt, bis der Prozess selbst Schluss macht.
+        journey.hand_over();
+        assert!(agents.obstacle(dir.path(), Use::Writes).is_some());
+        agents.finished("journey");
+
+        let held = agents.hold(dir.path(), Use::Alone).unwrap();
+        assert!(claim("session-3", "session", Use::Writes).is_err());
+        assert_eq!(agents.list().len(), 1, "ein Eingriff ist kein Agent");
+        drop(held);
+        assert!(claim("session-3", "session", Use::Writes).is_ok());
+    }
 }

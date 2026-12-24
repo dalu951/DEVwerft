@@ -24,14 +24,14 @@ use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::history::{BudgetRule, Meter};
 use devwerft_core::inbox::{Item, sources};
 use devwerft_core::logins::Watch;
-use devwerft_core::project::{ProjectRegistry, belongs_to};
+use devwerft_core::project::{ProjectRegistry, Use, belongs_to};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use super::blocking;
 use super::care::remote_account;
 use super::forge::{Keyring, accounts_file};
-use super::projects::Agents;
+use super::projects::{Agents, Claim};
 use super::sessions::ensure_ready;
 
 fn now() -> i64 {
@@ -442,8 +442,24 @@ fn check(app: &AppHandle, watch: &CiWatch, path: &str, manual: Option<BudgetRule
             }
             let failures = report.failures.clone();
             let branch = branch.unwrap_or_default();
+            let claim = match claim_fix(&agents, watch, &root, &failures) {
+                Ok(claim) => claim,
+                Err(reason) => {
+                    report.hold = Some(reason);
+                    return watch.store(app, report);
+                }
+            };
             watch.with_ledger(app, |l| l.record(path, &branch, &sha));
-            start_fix(app, watch, path, target, failures, settings.harness, manual);
+            start_fix(
+                app,
+                watch,
+                path,
+                target,
+                failures,
+                settings.harness,
+                manual,
+                claim,
+            );
         }
         Verdict::Fix { .. } => {
             report.hold = Some("Automatisch reparieren ist ausgeschaltet.".into());
@@ -452,6 +468,22 @@ fn check(app: &AppHandle, watch: &CiWatch, path: &str, manual: Option<BudgetRule
     watch.store(app, report)
 }
 
+/// Belegt das Projekt für eine Reparatur und nennt ihre Nummer.
+fn claim_fix(
+    agents: &Arc<Agents>,
+    watch: &CiWatch,
+    root: &Path,
+    failures: &[FailedCheck],
+) -> Result<(u64, Claim), String> {
+    let id = watch.next.fetch_add(1, Ordering::Relaxed);
+    let names: Vec<&str> = failures.iter().map(|f| f.name.as_str()).collect();
+    let task = format!("CI reparieren: {}", names.join(", "));
+    agents
+        .claim(format!("ci-fix-{id}"), "ci-fix", root, &task, Use::Alone)
+        .map(|claim| (id, claim))
+}
+
+#[allow(clippy::too_many_arguments)]
 fn start_fix(
     app: &AppHandle,
     watch: &CiWatch,
@@ -460,8 +492,8 @@ fn start_fix(
     failures: Vec<FailedCheck>,
     harness: HarnessKind,
     manual: Option<BudgetRule>,
+    (id, claim): (u64, Claim),
 ) {
-    let id = watch.next.fetch_add(1, Ordering::Relaxed);
     let cancel = Arc::new(AtomicBool::new(false));
     if let Ok(mut fixes) = watch.fixes.lock() {
         fixes.insert(
@@ -480,27 +512,14 @@ fn start_fix(
             },
         );
     }
-    let agents = app.state::<Arc<Agents>>().inner().clone();
-    let key = format!("ci-fix-{id}");
-    let names = failures
-        .iter()
-        .map(|f| f.name.as_str())
-        .collect::<Vec<_>>()
-        .join(", ");
-    agents.started(
-        key.clone(),
-        "ci-fix",
-        PathBuf::from(path),
-        &format!("CI reparieren: {names}"),
-    );
-
     let app = app.clone();
     let path = path.to_string();
     std::thread::spawn(move || {
         let watch = app.state::<Arc<CiWatch>>().inner().clone();
+        let mut claim = Some(claim);
         let mut emit = |event: RepairEvent| {
             if matches!(event, RepairEvent::Finished(_)) {
-                agents.finished(&key);
+                claim = None;
             }
             if let Ok(mut fixes) = watch.fixes.lock()
                 && let Some(run) = fixes.get_mut(&path)
@@ -720,6 +739,6 @@ pub fn ci_fix_dismiss(path: String, watch: State<'_, Arc<CiWatch>>) -> Result<()
 impl Agents {
     /// Arbeitet gerade ein Agent in diesem Projekt?
     pub fn busy_in(&self, root: &Path) -> bool {
-        self.workdirs().iter().any(|w| belongs_to(root, w))
+        self.list().iter().any(|a| belongs_to(root, &a.workdir))
     }
 }

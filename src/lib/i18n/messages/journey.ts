@@ -123,6 +123,7 @@ export default defineMessages({
     "journey.saved.back": "Hierhin zurück",
     "journey.saved.ask": "Zurück zu „{name}“?",
     "journey.saved.askText": "Dein Produkt ist danach wieder wie an diesem Punkt. Alles Spätere bleibt gesichert, du kannst also wieder nach vorn.",
+    "journey.waitsFor": "Danach geht es hier von selbst weiter.",
     "journey.saved.busy": "Zum Zurückgehen bitte zuerst anhalten.",
 
     "journey.travel.looking": "Ich sehe nach, was sich ändert …",
@@ -293,6 +294,7 @@ export default defineMessages({
     "journey.saved.back": "Go back here",
     "journey.saved.ask": "Go back to “{name}”?",
     "journey.saved.askText": "Your product will be the way it was at this point. Everything later stays saved, so you can go forward again.",
+    "journey.waitsFor": "After that, things continue here on their own.",
     "journey.saved.busy": "Please pause first to go back.",
 
     "journey.travel.looking": "I'm checking what will change …",

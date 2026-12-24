@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
+use crate::care::git_command;
 use crate::checkpoint::Checkpoints;
 use crate::design;
 use crate::diagnostics;
@@ -22,6 +23,34 @@ fn git_err(err: GitError) -> FlowError {
     match err {
         GitError::Hook { hook, reason } => FlowError::Hook { hook, reason },
         err => FlowError::Workspace(err.to_string()),
+    }
+}
+
+/// So sichert „Mein Produkt“ offene Arbeit, die es auf einem Arbeitsbranch
+/// vorfindet, bevor es auf den Hauptstand wechselt.
+pub(crate) const PARKED: &str = "wip: Unterbrochener Versuch";
+
+/// Löst solche Zwischenstände wieder in offene Arbeit auf. Sonst fände der
+/// Ablauf am Ende nichts mehr zum Übergeben. `true`, wenn es welche gab.
+fn unpark(repo: &Repo, root: &Path) -> Result<bool, FlowError> {
+    let parked = repo
+        .log(20)
+        .map_err(git_err)?
+        .iter()
+        .take_while(|commit| commit.summary == PARKED)
+        .count();
+    if parked == 0 {
+        return Ok(false);
+    }
+    let out = git_command(root, None)
+        .args(["reset", "--quiet", "--mixed", &format!("HEAD~{parked}")])
+        .output()
+        .map_err(|err| FlowError::Workspace(format!("git: {err}")))?;
+    if out.status.success() {
+        Ok(true)
+    } else {
+        let reason = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        Err(FlowError::Workspace(reason))
     }
 }
 
@@ -117,6 +146,7 @@ impl Workspace for GitWorkspace {
         // Angefangenes auf dem Branch bleibt liegen, der Agent macht damit
         // weiter. Nur wenn dort nichts mehr liegt, kommt der letzte Stand zurück.
         if clean
+            && !unpark(&repo, &self.root)?
             && progress.commit.is_none()
             && self.head() == progress.start
             && let (Some((stands, flow)), Some(files)) = (&self.stands, &progress.files)

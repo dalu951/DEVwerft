@@ -26,6 +26,7 @@ use devwerft_core::inbox::Place;
 use devwerft_core::journey::PatientRunner;
 use devwerft_core::logins::Watch;
 use devwerft_core::models::HarnessEnv;
+use devwerft_core::project::Use;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
@@ -34,6 +35,7 @@ use super::blocking;
 use super::care::remote_account;
 use super::forge::{Keyring, accounts_file};
 use super::history::{now, recent};
+use super::projects::{Agents, Claim};
 use super::proof::FlowProver;
 use super::sessions::ensure_ready;
 
@@ -400,16 +402,24 @@ fn begin(
     // Das gekoppelte Handy sieht Fortschritt und Ergebnis (ADR-0026).
     let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
     let id = feed.next_id();
+    let issue_title = request
+        .issue
+        .as_ref()
+        .map(|i| format!("#{}: {}", i.number, i.title));
+    let task = request
+        .task
+        .clone()
+        .or_else(|| issue_title.clone())
+        .unwrap_or_else(|| request.goal.clone());
+    // Vor allem, was den Verlauf ändert: Ist der Ordner belegt, bleibt alles wie
+    // es war.
+    let claim = claim(app, id, &request, &task)?;
     flows
         .running
         .lock()
         .map_err(|e| e.to_string())?
         .insert(id, Arc::clone(&cancel));
 
-    let issue_title = request
-        .issue
-        .as_ref()
-        .map(|i| format!("#{}: {}", i.number, i.title));
     let history = book.id().map(str::to_string);
     let from = match &book {
         Book::Resumed(record) => record.progress.clone(),
@@ -453,15 +463,6 @@ fn begin(
         None => Sink::Direct(on_event),
     };
 
-    // Für Startseite und Seitenleiste: wer arbeitet gerade in welchem Projekt.
-    let agents = app.state::<Arc<super::projects::Agents>>().inner().clone();
-    let key = format!("flow-{id}");
-    let task = request
-        .task
-        .clone()
-        .or(issue_title)
-        .unwrap_or_else(|| request.goal.clone());
-    agents.started(key.clone(), "flow", request.workdir.clone(), &task);
     feed.started(
         id,
         &task,
@@ -499,7 +500,7 @@ fn begin(
             prover,
         };
         run(request, env, &mut means, usage, &cancel, &emit);
-        agents.finished(&key);
+        drop(claim);
         let flows = app.state::<Flows>();
         if let Ok(mut running) = flows.running.lock() {
             running.remove(&id);
@@ -514,6 +515,18 @@ fn begin(
         }
     });
     Ok(id)
+}
+
+/// Der Ablauf wechselt Branches und sichert alles im Ordner, deshalb braucht er
+/// ihn für sich (ADR-0098).
+fn claim(app: &AppHandle, id: u64, request: &FlowRequest, task: &str) -> Result<Claim, String> {
+    app.state::<Arc<Agents>>().claim(
+        format!("flow-{id}"),
+        "flow",
+        &request.workdir,
+        task,
+        Use::Alone,
+    )
 }
 
 fn prober(
@@ -588,15 +601,13 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
     let checks = super::checks::runner(&app, &cancel);
     let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
     let id = feed.next_id();
+    let task = request.task.clone().unwrap_or_else(|| request.goal.clone());
+    let claim = claim(&app, id, &request, &task)?;
     app.state::<Flows>()
         .running
         .lock()
         .map_err(|e| e.to_string())?
         .insert(id, Arc::clone(&cancel));
-    let agents = app.state::<Arc<super::projects::Agents>>().inner().clone();
-    let key = format!("flow-{id}");
-    let task = request.task.clone().unwrap_or_else(|| request.goal.clone());
-    agents.started(key.clone(), "flow", request.workdir.clone(), &task);
     feed.started(
         id,
         &task,
@@ -631,7 +642,7 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
             prover,
         };
         run(request, env, &mut means, usage, &cancel, &emit);
-        agents.finished(&key);
+        drop(claim);
         let flows = app.state::<Flows>();
         if let Ok(mut running) = flows.running.lock() {
             running.remove(&id);

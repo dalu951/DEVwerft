@@ -3,6 +3,7 @@
 //! weiter und nur im Budget.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use devwerft_core::diagnostics::fault;
@@ -14,6 +15,7 @@ use devwerft_core::history::{
 use devwerft_core::inbox::{Item, Place, sources::Job};
 use devwerft_core::journey::draft_file;
 use devwerft_core::logins::Watch;
+use devwerft_core::project::Use;
 use serde::{Deserialize, Serialize};
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -21,11 +23,14 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use super::blocking;
 use super::flow::{Flows, flows_dir};
 use super::history::{now, project_of, rule};
+use super::projects::Agents;
 use super::sessions::{Sessions, TurnSetup, Update, copies_store, go_on, load};
 
 /// Arbeit geht gerade von selbst weiter. Wer sie zeigt, hängt sich an.
 const RESUMED: &str = "work-resumed";
 const TICK: Duration = Duration::from_secs(15);
+/// So viel später geht es weiter, wenn im Projekt gerade kein Platz ist.
+const AGAIN: i64 = 60;
 
 pub(super) fn store(app: &AppHandle) -> Result<PlannedStore, String> {
     Ok(PlannedStore::new(&dir(app)?.join("geplant.json")))
@@ -220,6 +225,19 @@ struct Resumed {
     id: String,
 }
 
+/// Arbeitet im Projekt gerade jemand, neben dem es nicht geht? Oft enden dort
+/// mehrere Wartezeiten zugleich, dann kommt eins nach dem anderen dran (ADR-0098).
+fn occupied(app: &AppHandle, planned: &Planned) -> bool {
+    let usage = match planned.work {
+        Work::Flow => Use::Alone,
+        Work::Session => Use::of_session(planned.autonomy),
+        Work::Parallel => Use::Reads,
+    };
+    app.state::<Arc<Agents>>()
+        .obstacle(&planned.workdir, usage)
+        .is_some()
+}
+
 /// Startet Vorgemerktes. Niemand schaut zu, deshalb gilt das Budget streng.
 fn begin(app: &AppHandle, planned: Planned) {
     // Der Mensch war schneller.
@@ -228,6 +246,16 @@ fn begin(app: &AppHandle, planned: Planned) {
         Work::Session | Work::Parallel => app.state::<Sessions>().live_ids(),
     };
     if running.contains(&planned.id) {
+        return;
+    }
+    if occupied(app, &planned) {
+        let later = Planned {
+            at: now() + AGAIN,
+            ..planned
+        };
+        if let Err(err) = store(app).and_then(|s| s.set(later, now()).map_err(|e| e.to_string())) {
+            fault("Vormerkung nicht verschoben", err);
+        }
         return;
     }
     let nobody = Resumed {

@@ -91,6 +91,8 @@ Programme und Zeilenenden in Tests deshalb nicht auf Linux zuschneiden.
   einzelnen Argumenten und über `process::command`, sonst öffnet Windows ein Fenster (ADR-0061).
 - **Agenten und ihren Code** (Tests, Builds) nie direkt mit `Command::new` starten, sondern über
   `sandbox::command`, sonst fehlt die Abschottung (ADR-0043).
+- **Neue Startwege für Agenten,** die im Projektordner schreiben, melden sich mit `Agents::claim` an,
+  bevor sie etwas ändern. `Agents::started` gilt nur für Lesen und eigene Arbeitskopien (ADR-0098).
 - **Programme aus npm** (Agenten, `ecc`, `npm`) erst mit `harness::resolve` auflösen, nie `.cmd`
   anhängen: Über `cmd.exe` scheitern mehrzeilige Aufträge unter Windows (ADR-0061).
 - **Fremde Texte** (Issues, Pull Requests, Kommentare, CI-Protokolle, Notizen) kommen nur über

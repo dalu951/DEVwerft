@@ -134,7 +134,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `models` | Eigene Modell-Backends (OpenAI- oder Anthropic-kompatibel); `check` prüft Kontext, Streaming, Werkzeuge, Tempo und ob das Modell Bilder versteht, und liefert die Werte für jeden Agenten (ADR-0057); `local` richtet ein Modell auf diesem Rechner ein und betreibt dafür ein eigenes Ollama (ADR-0068) |
 | `preview` | Ändern per Klick (ADR-0071): Vorschau als Bild mit wählbaren Elementen, Fundstelle im Quelltext, Texte direkt tauschen, angeheftete Wünsche als Auftrag; `preview::split` trennt Wunsch und Angaben für den Agenten |
 | `process` | Der eine Weg, Programme zu starten, unter Windows ohne Konsolenfenster (ADR-0061) |
-| `project` | Projekte anlegen, Startvorlagen, Projektliste, Startseite; `blocks` = Web-Apps mit Datenbank und Anmeldung (ADR-0064) |
+| `project` | Projekte anlegen, Startvorlagen, Projektliste, Startseite; `blocks` = Web-Apps mit Datenbank und Anmeldung (ADR-0064), `occupancy` = wer sich den Projektordner teilen darf (ADR-0098) |
 | `proof` | Testen die Tests etwas (ADR-0083): `watch` meldet entfernte, übersprungene und nie gelaufene Tests, `prove` baut kleine Fehler in eine Kopie ein und misst die Abdeckung geänderter Zeilen, `brief` macht daraus Aufträge |
 | `publish` | Fertige Produkte online stellen: sauber bauen, prüfen, Netlify, eigener Webspace oder Paket für den eigenen Server (ADR-0044, ADR-0064) |
 | `research` | Forschung vor dem Feature-Ablauf, Ludmanager-Wissen |
@@ -207,7 +207,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `packages` | `care::packages` | Wartefrist für neue Paketversionen, gemeinsam für alle Projekte |
 | `parallel` | `copies`, `git::worktree` | Agenten in eigenen Arbeitskopien; gibt jedem Agenten seinen Port mit |
 | `project` | `project::create` | Projekt anlegen, Voraussetzungen |
-| `projects` | `project::registry` | Projektliste, Startseite, laufende Agenten |
+| `projects` | `project::registry` | Projektliste, Startseite, laufende Agenten; `Agents::claim` belegt den Ordner (ADR-0098) |
 | `queue` | `history` | Nachrichten einreihen und sofort sagen, während ein Agent arbeitet; abgeschickt werden sie in `sessions` |
 | `publish` | `publish` | Vorbereiten und Übertragen getrennt, Zugänge im Schlüsselbund; offene Daten brauchen ein eigenes Ja |
 | `research` | `research` | |

@@ -12,11 +12,14 @@ use devwerft_core::copies::{
 };
 use devwerft_core::git::{MergeOutcome, Repo};
 use devwerft_core::harness::SessionRequest;
+use devwerft_core::journey::{is_work_branch, steady_branch};
 use devwerft_core::models::HarnessEnv;
+use devwerft_core::project::Use;
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
 
 use super::blocking;
+use super::projects::Agents;
 
 /// Laufende Einrichtungen je Arbeitskopie, zum Anhalten.
 #[derive(Default)]
@@ -96,6 +99,24 @@ fn open(repo: &str) -> Result<Repo, String> {
     Repo::open(Path::new(repo)).map_err(|err| err.to_string())
 }
 
+fn main_of(repo: &Repo) -> Result<Repo, String> {
+    repo.main_root()
+        .and_then(|root| Repo::open(&root))
+        .map_err(|e| e.to_string())
+}
+
+/// Von wo eine neue Arbeitskopie ausgeht, wenn niemand etwas anderes wählt
+/// (ADR-0098). `project` ist der Ordner, unter dem DEVwerft das Projekt kennt.
+pub(super) fn starting_point(
+    app: &AppHandle,
+    project: &Path,
+    repo: &Repo,
+) -> Result<Option<String>, String> {
+    let head = main_of(repo)?.info().map_err(|e| e.to_string())?;
+    let base = super::journey::base(app, project);
+    Ok(steady_branch(head.head_branch, base))
+}
+
 /// Commit-Nachricht für Arbeit, die der Agent nicht selbst gesichert hat.
 fn save_message(task: &str) -> String {
     let short: String = task.chars().take(72).collect();
@@ -138,8 +159,13 @@ pub async fn parallel_create(
 ) -> Result<Created, String> {
     let copies = copies(&app)?;
     blocking(move || {
+        let project = open(&repo)?;
+        let base = match base {
+            Some(base) => Some(base),
+            None => starting_point(&app, Path::new(&repo), &project)?,
+        };
         copies
-            .create(&open(&repo)?, &task, &agent, base.as_deref())
+            .create(&project, &task, &agent, base.as_deref())
             .map_err(|e| e.to_string())
     })
     .await
@@ -153,7 +179,10 @@ pub async fn parallel_merge(
     repo: String,
     name: String,
 ) -> Result<MergeOutcome, String> {
-    alone(app, repo, name, |copies, repo, name, message| {
+    let agents = app.state::<Arc<Agents>>().inner().clone();
+    let project = PathBuf::from(&repo);
+    alone(app, repo, name, move |copies, repo, name, message| {
+        let _held = agents.hold(&project, Use::Writes)?;
         copies.merge(repo, name, message).map_err(|e| e.to_string())
     })
     .await
@@ -191,7 +220,7 @@ pub struct Options {
     settings: Option<CopySettings>,
     suggestion: Suggestion,
     branches: Vec<String>,
-    /// Im Projekt ausgecheckter Branch.
+    /// Wo neue Arbeitskopien ohne andere Wahl beginnen.
     current: Option<String>,
 }
 
@@ -199,14 +228,18 @@ pub struct Options {
 pub async fn parallel_options(app: AppHandle, repo: String) -> Result<Options, String> {
     let copies = copies(&app)?;
     blocking(move || {
+        let project = PathBuf::from(&repo);
         let repo = open(&repo)?;
-        let root = repo.main_root().map_err(|e| e.to_string())?;
-        let main = Repo::open(&root).map_err(|e| e.to_string())?;
+        let mut branches = main_of(&repo)?.start_points().map_err(|e| e.to_string())?;
+        if super::journey::base(&app, &project).is_some() {
+            // Diese Branches löscht „Mein Produkt“ nach der Übernahme.
+            branches.retain(|name| !is_work_branch(name));
+        }
         Ok::<_, String>(Options {
             settings: copies.settings(&repo).map_err(|e| e.to_string())?,
             suggestion: copies.suggest(&repo).map_err(|e| e.to_string())?,
-            branches: main.start_points().map_err(|e| e.to_string())?,
-            current: main.info().map_err(|e| e.to_string())?.head_branch,
+            branches,
+            current: starting_point(&app, &project, &repo)?,
         })
     })
     .await

@@ -133,6 +133,8 @@ Approving does not replace reading: DEVwerft tells you that something is new, no
 
 Several agents work on different tasks at the same time. Each gets its own copy of the project, your folder stays untouched. You take over finished work with one click. If two of them changed the same place, an agent can resolve the conflict.
 
+In the project folder itself, “Build a feature” needs the space to itself, and so does “My product”. If an agent is already working there, DEVwerft tells you which one. If you want more to happen at once, use “Parallel”.
+
 ### So everyone can start right away
 
 A new copy contains only what is in Git. Packages and files such as `.env` are missing. Set this once per project under “Prepare new working copies”. “Use suggestion” takes what DEVwerft found in the project, “Customize” lets you decide:
@@ -157,7 +159,7 @@ Below the work you then see why it stopped and how it can continue. This applies
 
 Subscriptions allow only a certain amount of work within a few hours. When it is used up, DEVwerft shows from when your agent accepts tasks again, provided the agent says so. The choice is yours:
 
-- **Continue by itself:** DEVwerft continues at the time shown, or in an hour if the agent names none. This happens once, and only while your budget lasts. DEVwerft has to be running then. If it does not work out, the reason is listed under **Waiting for you**. “Never mind” takes it back.
+- **Continue by itself:** DEVwerft continues at the time shown, or in an hour if the agent names none. This happens once, and only while your budget lasts. DEVwerft has to be running then. If another agent is working in the project at that moment, it continues right afterwards. If it does not work out, the reason is listed under **Waiting for you**. “Never mind” takes it back.
 - **Continue now:** for example after you have raised your allowance.
 
 Some subscriptions only allow work while you are present, for example Kimi's. Then there is no continuing by itself, and DEVwerft gives the reason. See [Accounts](08-anpassen.md) for more.

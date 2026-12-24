@@ -12,7 +12,7 @@
   import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
   import PublishCard from "#lib/components/publish/PublishCard.svelte";
   import { ago } from "#lib/ideas";
-  import { t } from "#lib/i18n/index.svelte";
+  import { said, t } from "#lib/i18n/index.svelte";
   import {
     STATIONS,
     headline,
@@ -198,6 +198,8 @@
   {#if error}<div class="notice error" role="alert">{error}</div>{/if}
   {#if sent && working}<div class="notice info" role="status">{t("preview.sent")}</div>{/if}
   {#if hint}<div class="notice info" role="status">{hint}</div>{/if}
+
+  {#if view!.waits_for}<div class="notice info" role="status">{said(view!.waits_for)} {t("journey.waitsFor")}</div>{/if}
 
   {#if status.state === "needs-you"}
     {#if status.need === "confirm" && j.picture}

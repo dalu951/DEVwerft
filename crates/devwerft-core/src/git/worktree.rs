@@ -201,7 +201,11 @@ impl Repo {
         }
         let config = main.config()?.snapshot()?;
         let get = |key: &str| config.get_string(&format!("branch.{branch}.{key}")).ok();
-        let base = get(BASE_KEY).or_else(|| head_branch(&main));
+        // Ist der Ausgangs-Branch gelöscht, ließe sich die Arbeit sonst nie mehr
+        // übernehmen.
+        let base = get(BASE_KEY)
+            .filter(|base| base_tip(&main, Some(base)).is_some())
+            .or_else(|| head_branch(&main));
         let (ahead, behind) = match (branch_tip(&main, &branch), base_tip(&main, base.as_deref())) {
             (Some(tip), Some(base)) => main.graph_ahead_behind(tip, base)?,
             _ => (0, 0),

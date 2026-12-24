@@ -133,6 +133,8 @@ Die Freigabe ersetzt kein Lesen: DEVwerft sagt dir, dass etwas neu ist, nicht, o
 
 Mehrere Agenten arbeiten gleichzeitig an verschiedenen Aufgaben. Jeder bekommt seine eigene Kopie des Projekts, dein Ordner bleibt unberührt. Fertiges übernimmst du mit einem Klick. Haben zwei dieselbe Stelle geändert, kann ein Agent den Konflikt lösen.
 
+Im Projektordner selbst braucht „Feature bauen“ den Platz für sich, ebenso „Mein Produkt“. Arbeitet dort schon ein Agent, sagt DEVwerft, welcher. Soll mehr zugleich geschehen, nimm „Parallel“.
+
 ### Damit jeder gleich loslegen kann
 
 Eine neue Kopie enthält nur, was in Git steht. Pakete und Dateien wie `.env` fehlen. Unter „Neue Arbeitskopien vorbereiten“ stellst du das einmal je Projekt ein. Mit „Vorschlag übernehmen“ nimmst du, was DEVwerft im Projekt erkannt hat, mit „Anpassen“ legst du selbst fest:
@@ -157,7 +159,7 @@ Unter der Arbeit steht dann, warum sie steht und wie es weitergeht. Das gilt fü
 
 Abos erlauben nur eine bestimmte Menge Arbeit in ein paar Stunden. Ist sie aufgebraucht, zeigt DEVwerft, ab wann dein Agent wieder Aufträge annimmt, sofern er es verrät. Du hast die Wahl:
 
-- **Von selbst fortsetzen:** DEVwerft macht zur genannten Zeit weiter, oder in einer Stunde, wenn der Agent keine nennt. Das geschieht einmal und nur, solange dein Budget reicht. DEVwerft muss dann laufen. Klappt es nicht, steht der Grund unter **Wartet auf dich**. „Doch nicht“ nimmt es zurück.
+- **Von selbst fortsetzen:** DEVwerft macht zur genannten Zeit weiter, oder in einer Stunde, wenn der Agent keine nennt. Das geschieht einmal und nur, solange dein Budget reicht. DEVwerft muss dann laufen. Arbeitet im Projekt gerade ein anderer Agent, geht es direkt danach weiter. Klappt es nicht, steht der Grund unter **Wartet auf dich**. „Doch nicht“ nimmt es zurück.
 - **Jetzt fortsetzen:** zum Beispiel, wenn du dein Kontingent erweitert hast.
 
 Manche Abos erlauben nur Arbeit, bei der du dabei bist, zum Beispiel das von Kimi. Dann fehlt das Fortsetzen von selbst, und DEVwerft nennt den Grund. Mehr dazu unter [Konten](08-anpassen.md).

@@ -17,12 +17,14 @@ use devwerft_core::history::{
 use devwerft_core::inbox::Place;
 use devwerft_core::logins::Watch;
 use devwerft_core::models::ModelStore;
+use devwerft_core::project::Use;
 use devwerft_core::trust;
 use tauri::ipc::Channel;
 use tauri::{Emitter, Manager, State};
 
 use super::blocking;
 use super::history::{history_dir, meter, now, project_of, rule};
+use super::projects::{Agents, Claim};
 
 /// Laufende Agenten-Sitzungen, nach ID. Das Handy greift über
 /// [`super::link::SessionFeed`] auf dieselbe Liste zu, um zu antworten.
@@ -245,6 +247,10 @@ pub async fn session_start(
 
     let notify = on_event.clone();
     let (harness, workdir) = (request.harness, request.workdir.clone());
+    let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
+    let id = feed.next_id();
+    // Noch bevor die Vorbereitung etwas im Projekt ändert.
+    let claim = claim(&app, id, request, &task)?;
     blocking(move || {
         ensure_ready(harness, &workdir, hooks, || {
             let _ = notify.send(Update::Agent(preparing()));
@@ -260,8 +266,6 @@ pub async fn session_start(
         super::resume::cancel(&app, id);
     }
 
-    let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
-    let id = feed.next_id();
     // Verlauf: vorhandene Sitzung fortsetzen oder neu anlegen.
     let mut earlier_cost = reported_cost(&sessions, request);
     let live = match &history_id {
@@ -321,6 +325,7 @@ pub async fn session_start(
             sessions.end(history);
         }
     })?;
+    claim.hand_over();
     Ok(id)
 }
 
@@ -417,7 +422,30 @@ fn prepare(
 /// Art eines Agenten, der nur in seiner eigenen Arbeitskopie schreibt.
 pub(super) const PARALLEL: &str = "parallel";
 
-/// Meldet Handy, Posteingang und Startseite, dass ein Auftrag läuft.
+/// Meldet den Agenten für Startseite und Seitenleiste an, wenn im Ordner Platz ist
+/// (ADR-0098). Arbeitet er in einer Arbeitskopie (ADR-0019), zählt er zum
+/// Projekt, stört dort aber niemanden.
+fn claim(
+    app: &tauri::AppHandle,
+    id: u64,
+    request: &SessionRequest,
+    task: &str,
+) -> Result<Claim, String> {
+    let (kind, usage) = if is_copy(&request.workdir) {
+        (PARALLEL, Use::Reads)
+    } else {
+        ("session", Use::of_session(request.autonomy))
+    };
+    app.state::<Arc<Agents>>().claim(
+        format!("session-{id}"),
+        kind,
+        &project_of(&request.workdir),
+        task,
+        usage,
+    )
+}
+
+/// Meldet Handy und Posteingang, dass ein Auftrag läuft.
 fn announce(app: &tauri::AppHandle, id: u64, workdir: &Path, task: &str, history: Option<String>) {
     let project_dir = project_of(workdir);
     // Arbeitskopien gehören zu „Parallel“ (ADR-0019).
@@ -432,18 +460,10 @@ fn announce(app: &tauri::AppHandle, id: u64, workdir: &Path, task: &str, history
             } else {
                 Place::Session
             },
-            project: project_dir.clone(),
+            project: project_dir,
             record: history,
             part: false,
         },
-    );
-    // Für Startseite und Seitenleiste: wer arbeitet gerade in welchem Projekt.
-    // Arbeitet der Agent in einer Arbeitskopie (ADR-0019), zählt er zum Projekt.
-    app.state::<Arc<super::projects::Agents>>().started(
-        format!("session-{id}"),
-        if own_copy { PARALLEL } else { "session" },
-        project_dir,
-        task,
     );
 }
 
@@ -688,9 +708,12 @@ async fn next_turn(app: tauri::AppHandle, id: u64, shared: SharedLive, rule: Bud
         &request.task,
         Some(history.clone()),
     );
+    let claim = claim(&app, id, &request, &request.task);
     request.task = told.unwrap_or(request.task);
 
     let started = async {
+        // Belegt inzwischen „Mein Produkt“ den Ordner, wartet die Nachricht wieder.
+        let claim = claim?;
         let earlier = reported_cost(&app.state::<Sessions>(), &request).or_else(|| {
             let live = shared.lock().unwrap_or_else(|e| e.into_inner());
             live.record.cost_usd.filter(|_| request.resume.is_some())
@@ -719,7 +742,9 @@ async fn next_turn(app: tauri::AppHandle, id: u64, shared: SharedLive, rule: Bud
         if feed.was_stopped(id) {
             return Err("Angehalten.".to_string());
         }
-        run(&app, id, turn, Out::Live(Arc::clone(&shared)), earlier)
+        run(&app, id, turn, Out::Live(Arc::clone(&shared)), earlier)?;
+        claim.hand_over();
+        Ok(())
     }
     .await;
 
@@ -755,8 +780,6 @@ async fn next_turn(app: tauri::AppHandle, id: u64, shared: SharedLive, rule: Bud
         }
         let sessions = app.state::<Sessions>();
         sessions.end(&history);
-        app.state::<Arc<super::projects::Agents>>()
-            .finished(&format!("session-{id}"));
         feed.publish(id, &failed);
     }
 }
@@ -912,6 +935,12 @@ fn phone_may_start(
     phone_may_use(harness)?;
     if !workdir.is_dir() {
         return Err("Der Projektordner existiert nicht mehr.".into());
+    }
+    if let Some(reason) = app
+        .state::<Arc<Agents>>()
+        .obstacle(workdir, Use::of_session(Autonomy::Careful))
+    {
+        return Err(reason.into());
     }
     super::history::within_budget(app, workdir)?;
     trust::check(workdir).map_err(|e| e.to_string())

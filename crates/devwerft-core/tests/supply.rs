@@ -506,6 +506,7 @@ fn nach_zeitplan_laeuft_die_einrichtung_nicht_doppelt() {
         "Täglich",
         "claude",
         Cause::Schedule,
+        None,
     )
     .unwrap();
     desk.set_up(&SetupRun {

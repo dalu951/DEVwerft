@@ -32,6 +32,7 @@ pub(crate) use prompts::{IssueBrief, failure_report, lost_tests, remove_secrets}
 pub use prompts::{branch_name, issue_branch_name};
 pub use remote::{RemoteRepo, parse_remote, repo_for_account};
 pub use roadmap_task::RoadmapTask;
+pub(crate) use workspace::PARKED;
 pub use workspace::{ForgeDelivery, GitWorkspace};
 
 use std::path::PathBuf;

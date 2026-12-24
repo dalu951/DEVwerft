@@ -151,6 +151,8 @@ export interface JourneyState {
   live: Live;
   /** Es gibt aufgehobene Datenkopien (ADR-0069). */
   has_copies: boolean;
+  /** Es ginge weiter, aber jemand anders arbeitet gerade im Projekt (ADR-0098). */
+  waits_for: string | null;
   steps: Step[];
 }
 

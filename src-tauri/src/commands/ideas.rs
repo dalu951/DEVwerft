@@ -20,6 +20,7 @@ use devwerft_core::ideas::{
     self, Idea, IdeaBook, IdeaError, IdeaSettings, IdeaStatus, Trigger, branch_signature, due,
 };
 use devwerft_core::logins::Watch;
+use devwerft_core::project::Use;
 use devwerft_core::project::belongs_to;
 use devwerft_core::roadmap::{apply_agent_changes, ripple_brief};
 use devwerft_core::trust;
@@ -126,7 +127,7 @@ fn run_agent(
     let env = super::models::session_env(app, harness, repo, watch)?;
     let agents = app.state::<Arc<Agents>>().inner().clone();
     let key = format!("{kind}-{}-{}", now(), repo.display());
-    agents.started(key.clone(), kind, repo.to_path_buf(), label);
+    let claim = agents.claim(key, kind, repo, label, Use::of_session(autonomy))?;
     let mut agent = HarnessAgent::new(
         harness,
         autonomy,
@@ -141,7 +142,7 @@ fn run_agent(
         read_only: autonomy == Autonomy::ReadOnly,
     };
     let reply = agent.run(&step, &mut |_, _| {});
-    agents.finished(&key);
+    drop(claim);
     drop(agent);
     let reply = reply.map_err(|e| e.to_string())?;
     if !reply.success {
@@ -397,7 +398,7 @@ pub struct AdoptedOut {
     pub task: String,
     pub lines: Vec<String>,
     /// Plant ein Agent die Nachbarn im Hintergrund ein? Nicht, wenn das Budget
-    /// aufgebraucht ist.
+    /// aufgebraucht ist oder im Projekt gerade gebaut wird.
     pub planning: bool,
 }
 
@@ -413,7 +414,12 @@ pub async fn ideas_adopt(app: AppHandle, repo: String, id: String) -> Result<Ado
         })
     })
     .await?;
-    let planning = applied.needs_ripple && within_budget(&app, Path::new(&repo)).is_ok();
+    let root = Path::new(&repo);
+    let free = app
+        .state::<Arc<Agents>>()
+        .obstacle(root, Use::Writes)
+        .is_none();
+    let planning = applied.needs_ripple && free && within_budget(&app, root).is_ok();
     if planning {
         let brief = ripple_brief(&roadmap, &applied.lines, &applied.phases);
         let root = PathBuf::from(repo);
