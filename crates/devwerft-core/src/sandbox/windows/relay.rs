@@ -14,6 +14,8 @@ use std::os::windows::ffi::OsStrExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{
     GENERIC_ALL, HANDLE, HANDLE_FLAG_INHERIT, LocalFree, SetHandleInformation,
@@ -51,8 +53,10 @@ use windows_sys::Win32::System::Threading::{
 };
 
 use super::account::{Names, password};
+use super::shell::{Room, Shell};
 use super::sid::{Sid, Token};
 use super::{check_bool, wide};
+use crate::sandbox::finish;
 
 pub(super) const OUTER: &str = "--devwerft-abschottung";
 pub(super) const MIDDLE: &str = "--devwerft-abschottung-konto";
@@ -62,6 +66,8 @@ pub(super) const INNER: &str = "--devwerft-abschottung-lauf";
 const SIDS: &str = "DEVWERFT_ABSCHOTTUNG_RECHTE";
 /// Gesetzt, wenn der Lauf nur über den Filter ins Netz darf.
 const FILTERED: &str = "DEVWERFT_ABSCHOTTUNG_NETZ";
+/// Der Pfad, unter dem dieser Lauf Git Bash startet.
+const SHELL: &str = "DEVWERFT_ABSCHOTTUNG_SHELL";
 /// Programm und Argumente, auf mehrere Variablen verteilt: Die Befehlszeile für
 /// ein fremdes Konto fasst nur 1024 Zeichen, eine Variable 32767.
 const PART: &str = "DEVWERFT_ABSCHOTTUNG_AUFRUF_";
@@ -76,6 +82,7 @@ pub(in crate::sandbox) fn relay(
     args: &[String],
     sids: &[String],
     filtered: bool,
+    shell: Option<&Shell>,
 ) -> io::Result<Command> {
     let mut command = crate::process::command(std::env::current_exe()?);
     command.arg(OUTER).arg(program).args(args);
@@ -85,6 +92,10 @@ pub(in crate::sandbox) fn relay(
     } else {
         command.env_remove(FILTERED);
     }
+    match shell {
+        Some(shell) => command.env(SHELL, &shell.alias),
+        None => command.env_remove(SHELL),
+    };
     Ok(command)
 }
 
@@ -95,40 +106,25 @@ pub(in crate::sandbox) fn works() -> bool {
         let names = Sid::of_path_names()?.text()?;
         let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
         let system = Path::new(&root).join("System32");
-        let command = |v: &str| -> io::Result<Command> {
-            let mut c = relay(
-                &system.join("cmd.exe"),
-                &[
-                    "/d".into(),
-                    "/c".into(),
-                    "whoami /logonid & whoami /groups & exit 7".into(),
-                ],
-                std::slice::from_ref(&names),
-                false,
-            )?;
-            c.current_dir(&system).env("DEVWERFT_VARIANTE", v);
-            Ok(c)
-        };
-        for v in ["ohne", "20163"] {
-            let t = std::time::Instant::now();
-            let done = crate::sandbox::finish(
-                command(v)?,
-                None,
-                std::time::Duration::from_secs(60),
-                &Default::default(),
-            );
-            eprintln!("VARIANTE {v} {:?}: {done:?}", t.elapsed());
-        }
-        let out = command("20163")?
-            .stdin(std::process::Stdio::null())
-            .output()?;
-        if out.status.code() != Some(7) {
+        let mut command = relay(
+            &system.join("cmd.exe"),
+            &["/d".into(), "/c".into(), "echo bereit".into()],
+            &[names],
+            false,
+            None,
+        )?;
+        command.current_dir(&system);
+        // Beim ersten Mal legt Windows den Ordner des Kontos an.
+        let limit = Duration::from_secs(120);
+        let out = finish(command, None, limit, &AtomicBool::new(false))?;
+        let works = out.success && out.stdout.trim() == "bereit";
+        if !works {
             crate::diagnostics::fault(
                 "Der Schutz ist eingerichtet, startet aber nicht",
-                String::from_utf8_lossy(&out.stderr).trim(),
+                out.stderr.trim(),
             );
         }
-        Ok(out.status.code() == Some(7))
+        Ok(works)
     };
     run().unwrap_or(false)
 }
@@ -157,8 +153,8 @@ pub(super) fn inner() -> i32 {
 fn start_as_account(call: &[OsString]) -> io::Result<i32> {
     let names = Names::of(&Sid::of_user()?)?;
     let account = match std::env::var_os(FILTERED) {
-        Some(_) => names.filtered,
-        None => names.open,
+        Some(_) => names.filtered.clone(),
+        None => names.open.clone(),
     };
     let secret = password().ok_or_else(|| io::Error::other("Die Einrichtung fehlt."))?;
     let job = limits()?;
@@ -170,23 +166,12 @@ fn start_as_account(call: &[OsString]) -> io::Result<i32> {
     let mut line = command_line(&program, MIDDLE);
     let mut start = startup()?;
     // Lebt, bis der Lauf endet: Ohne Griff verschwände der Arbeitsplatz.
-    let variant = std::env::var("DEVWERFT_VARIANTE").unwrap_or_default();
-    // SAFETY: Probe.
-    unsafe {
-        windows_sys::Win32::System::Diagnostics::Debug::SetErrorMode(0x8003);
-    }
-    let desk = if variant == "ohne" {
-        None
-    } else {
-        Some(Desk::open(&Sid::of_account(&account)?)?)
-    };
-    let mut place = wide(desk.as_ref().map(|d| d.path.clone()).unwrap_or_default());
-    if variant == "standard" {
-        place = wide("WinSta0\\Default");
-    }
-    if variant != "ohne" {
-        start.lpDesktop = place.as_mut_ptr();
-    }
+    let desk = Desk::open(&Sid::of_account(&account)?)?;
+    let mut place = wide(&desk.path);
+    start.lpDesktop = place.as_mut_ptr();
+    let _room = std::env::var_os(SHELL)
+        .map(|alias| Room::open(alias.into(), &names))
+        .transpose()?;
     // Gleiches Konto, also könnten andere Agenten diesen Prozess übernehmen, und
     // er hat noch alle Rechte. Die Tür schließt, bevor er losläuft.
     let closed = Descriptor::parse("D:P(A;;GA;;;SY)(A;;RC;;;OW)")?;
@@ -542,10 +527,10 @@ fn limits() -> io::Result<OwnedHandle> {
 }
 
 /// Zugriffsregeln aus ihrer Kurzschrift.
-struct Descriptor(PSECURITY_DESCRIPTOR);
+pub(super) struct Descriptor(pub PSECURITY_DESCRIPTOR);
 
 impl Descriptor {
-    fn parse(text: &str) -> io::Result<Self> {
+    pub fn parse(text: &str) -> io::Result<Self> {
         let mut raw = std::ptr::null_mut();
         // SAFETY: Bei Erfolg gehört der Speicher uns.
         check_bool(unsafe {

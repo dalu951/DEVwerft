@@ -351,12 +351,10 @@ pub(super) fn admit_to_station(station: HWINSTA, account: &Sid) -> io::Result<()
         )
     })?;
     let current = Current { sd, dacl };
-    let mask = std::env::var("DEVWERFT_VARIANTE")
-        .ok()
-        .and_then(|v| u32::from_str_radix(&v, 16).ok())
-        .unwrap_or(ENTER);
-    let mut entry = [allow(account, mask, ONLY_HERE)];
-    entry[0].mode = windows_sys::Win32::Security::Authorization::SET_ACCESS;
+    let entry = [allow(account, ENTER, ONLY_HERE)];
+    if current.has(&entry[0]) {
+        return Ok(());
+    }
     let acl = current.with(&entry)?;
     // SAFETY: `acl` lebt bis zum Ende.
     check(unsafe {

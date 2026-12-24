@@ -71,6 +71,11 @@ impl Sid {
         Self::derived(kind, &path.to_string_lossy().to_lowercase())
     }
 
+    /// Kennung, die nur ein einziger Lauf hat. `path` gehört ihm allein.
+    pub fn of_run(path: &Path) -> io::Result<Self> {
+        Self::derived("lauf", &path.to_string_lossy().to_lowercase())
+    }
+
     /// Kennung, die jeder Lauf hat. Sie öffnet nur die Eigenschaften der Ordner
     /// auf dem Weg zu einem erlaubten.
     pub fn of_path_names() -> io::Result<Self> {

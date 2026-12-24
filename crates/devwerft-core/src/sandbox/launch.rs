@@ -336,13 +336,71 @@ impl Sandbox {
         // Dieses Programm spielt auch unter dem anderen Konto noch eine Rolle.
         let own = std::env::current_exe()?;
         policy.grants.entry(own).or_insert(super::Access::Read);
-        let sids = super::windows::apply(&policy, &account)?;
-        let mut command = super::windows::relay(&program, job.args, &sids, filter.is_some())?;
+        let shell = self.shell(&program, &mut policy)?;
+        let mut sids = super::windows::apply(&policy, &account)?;
+        let program = match &shell {
+            Some(shell) => {
+                sids.push(shell.sid()?);
+                shell.moved(&program)
+            }
+            None => program,
+        };
+        let filtered = filter.is_some();
+        let mut command =
+            super::windows::relay(&program, job.args, &sids, filtered, shell.as_ref())?;
         command.current_dir(&policy.workdir);
+        if let Some(shell) = shell {
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            let dirs = std::env::split_paths(&path).map(|dir| shell.moved(&dir));
+            command.env("PATH", std::env::join_paths(dirs).unwrap_or(path));
+            // Agenten suchen Git Bash sonst auch an festen Orten.
+            let bash = shell.alias.join(r"bin\bash.exe");
+            if bash.is_file() {
+                for name in [
+                    "CLAUDE_CODE_GIT_BASH_PATH",
+                    "OPENCODE_GIT_BASH_PATH",
+                    "KIMI_SHELL_PATH",
+                ] {
+                    command.env(name, &bash);
+                }
+            }
+        }
         if let Some(filter) = filter {
             command.envs(net::environment(filter.listen()?));
         }
         Ok(command)
+    }
+
+    /// Git Bash unter einem Pfad nur für diesen Lauf, falls es sie hier gibt.
+    #[cfg(windows)]
+    fn shell(
+        &self,
+        program: &Path,
+        policy: &mut Policy,
+    ) -> io::Result<Option<super::windows::Shell>> {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let dirs: Vec<PathBuf> = std::env::split_paths(&path)
+            .filter(|dir| dir.is_absolute())
+            .collect();
+        let known = std::iter::once(program).chain(dirs.iter().map(PathBuf::as_path));
+        let Some(root) = super::windows::find_shell(known) else {
+            return Ok(None);
+        };
+        let folder = real(&self.cache).with_file_name("agenten-git");
+        let shell = match super::windows::Shell::new(root, &folder) {
+            Ok(shell) => shell,
+            // Ohne Git Bash können viele Agenten trotzdem arbeiten.
+            Err(err) => {
+                crate::diagnostics::fault("Git Bash fehlt im Schutz", err);
+                return Ok(None);
+            }
+        };
+        policy.grants.insert(folder, super::Access::Read);
+        if shell.root.starts_with(&policy.home) {
+            let access = super::Access::Read;
+            policy.grants.entry(shell.root.clone()).or_insert(access);
+        }
+        Ok(Some(shell))
     }
 
     /// Ordner für Temporäres: An den des Nutzers kommt das andere Konto nicht.

@@ -124,9 +124,7 @@ fn probe() -> Level {
 
 #[cfg(windows)]
 fn probe() -> Level {
-    let r = super::windows::ready().is_some();
-    eprintln!("bereit {r}");
-    if r && super::windows::works() {
+    if super::windows::ready().is_some() && super::windows::works() {
         Level::Full
     } else {
         Level::Limited
