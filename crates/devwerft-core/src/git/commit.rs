@@ -597,6 +597,7 @@ fn commit_error(out: GitOutput) -> GitError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::git::ReviewSide;
 
     fn project() -> (tempfile::TempDir, Repo) {
         let dir = tempfile::tempdir().unwrap();
@@ -633,6 +634,30 @@ mod tests {
         assert_eq!(repo.log(5).unwrap().len(), 2);
         repo.create_tag("v1", "v1").unwrap();
         assert!(repo.commit_rules().unwrap().problems.is_empty());
+    }
+
+    #[test]
+    fn index_geht_auch_ohne_git() {
+        let (dir, repo) = project();
+        repo.unstage(&["a.txt"]).unwrap();
+        assert!(repo.tracked_files().unwrap().is_empty());
+        let lines = "1\n2\n3\n4\n5\n6\n7\n8\n9\n";
+        fs::write(dir.path().join("a.txt"), lines).unwrap();
+        repo.stage(&["a.txt"]).unwrap();
+        repo.commit("a").unwrap();
+
+        let changed = lines.replace('1', "eins").replace('9', "neun");
+        fs::write(dir.path().join("a.txt"), changed).unwrap();
+        let first = |side| repo.review(side).unwrap()[0].hunks[0].id.clone();
+        repo.accept_hunk("a.txt", &first(ReviewSide::Open)).unwrap();
+        let staged = repo.diff("a.txt", true).unwrap();
+        assert!(staged.contains("+eins") && !staged.contains("+neun"));
+        repo.unaccept_hunk("a.txt", &first(ReviewSide::Accepted))
+            .unwrap();
+        assert_eq!(repo.diff("a.txt", true).unwrap(), "");
+        repo.stage(&["a.txt"]).unwrap();
+        repo.unstage(&["a.txt"]).unwrap();
+        assert_eq!(repo.diff("a.txt", true).unwrap(), "");
     }
 
     #[test]

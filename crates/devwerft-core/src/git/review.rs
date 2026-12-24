@@ -10,10 +10,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use git2::{ApplyLocation, ApplyOptions, Delta, Diff, Patch};
+use git2::{
+    ApplyLocation, ApplyOptions, Delta, Diff, Index, IndexEntry, Patch, build::CheckoutBuilder,
+};
 use serde::{Deserialize, Serialize};
 
 use super::error::GitError;
+use super::native::{Extra, command_error};
 use super::repo::{Repo, check_relative, diff_options};
 use super::types::ChangeKind;
 
@@ -164,14 +167,14 @@ impl Repo {
         if is_whole_file(status) || position.is_none() {
             return self.stage(&[path]);
         }
-        self.apply_one(&diff, position.unwrap_or(0), ApplyLocation::Index)
+        self.apply_to_index(path, &diff, position.unwrap_or(0))
     }
 
     /// Setzt einen offenen Abschnitt im Arbeitsverzeichnis auf den Stand im Index zurück.
     pub fn reject_hunk(&self, path: &str, hunk: &str) -> Result<RejectUndo, GitError> {
         check_relative(path)?;
-        let forward = self.review_diff(ReviewSide::Open, Some(path), false)?;
-        let (status, position) = self.find_hunk(&forward, path, hunk)?;
+        let open = self.review_diff(ReviewSide::Open, Some(path), false)?;
+        let (status, position) = self.find_hunk(&open, path, hunk)?;
         let file = self.workdir_path(path)?;
         let undo = RejectUndo {
             path: path.to_string(),
@@ -181,8 +184,7 @@ impl Repo {
             (Delta::Untracked | Delta::Added, _) => fs::remove_file(&file)
                 .map_err(|e| GitError::Git(format!("{path} ließ sich nicht löschen: {e}")))?,
             (Delta::Modified, Some(position)) => {
-                let reverse = self.review_diff(ReviewSide::Open, Some(path), true)?;
-                self.apply_one(&reverse, position, ApplyLocation::WorkDir)?;
+                self.drop_from_file(path, &open, position)?;
             }
             _ => {
                 self.restore_from_index(path)?;
@@ -221,7 +223,7 @@ impl Repo {
         match position {
             Some(position) if !is_whole_file(status) => {
                 let reverse = self.review_diff(ReviewSide::Accepted, Some(path), true)?;
-                self.apply_one(&reverse, position, ApplyLocation::Index)
+                self.apply_to_index(path, &reverse, position)
             }
             _ => self.unstage(&[path]),
         }
@@ -334,23 +336,81 @@ impl Repo {
         find_hunk(diff, path, id)
     }
 
-    /// Wendet genau den Abschnitt an Stelle `position` eines Ein-Datei-Diffs an.
-    fn apply_one(
-        &self,
-        diff: &Diff<'_>,
-        position: usize,
-        location: ApplyLocation,
-    ) -> Result<(), GitError> {
-        let mut seen = 0usize;
-        let mut options = ApplyOptions::new();
-        options.hunk_callback(|_| {
-            let take = seen == position;
-            seen += 1;
-            take
-        });
-        self.inner.apply(diff, location, Some(&mut options))?;
+    /// Wendet einen Abschnitt auf den Stand der Datei im Index an. libgit2
+    /// rechnet nur, den Index schreibt `git`, siehe [`Repo::reset_paths`].
+    fn apply_to_index(&self, path: &str, diff: &Diff<'_>, position: usize) -> Result<(), GitError> {
+        if !self.has_git() {
+            self.inner.apply(
+                diff,
+                ApplyLocation::Index,
+                Some(&mut hunks(|at| at == position)),
+            )?;
+            return Ok(());
+        }
+        let (_, new) = self.applied(path, diff, |at| at == position)?;
+        let line = format!("{:o} {} 0\t{path}\0", new.mode, new.id);
+        self.git_with(
+            &["update-index", "-z", "--index-info"],
+            &Extra {
+                input: Some(line.as_bytes()),
+                ..Extra::default()
+            },
+        )
+        .map(drop)
+        .map_err(command_error)
+    }
+
+    /// Schreibt die Datei neu: der Stand im Index mit allen offenen Abschnitten
+    /// außer dem an Stelle `position`. Nicht mit `ApplyLocation::WorkDir`: Das
+    /// schriebe auch den Index neu.
+    fn drop_from_file(&self, path: &str, open: &Diff<'_>, position: usize) -> Result<(), GitError> {
+        let (mut files, _) = self.applied(path, open, |at| at != position)?;
+        let mut checkout = CheckoutBuilder::new();
+        checkout
+            .force()
+            .path(path)?
+            .disable_pathspec_match(true)
+            .update_index(false);
+        self.inner
+            .checkout_index(Some(&mut files), Some(&mut checkout))?;
         Ok(())
     }
+
+    /// Die Datei im Index nach dem Anwenden der gewählten Abschnitte, als
+    /// eigener Index und als Eintrag darin. Schreibt nur Objekte.
+    fn applied(
+        &self,
+        path: &str,
+        diff: &Diff<'_>,
+        take: impl Fn(usize) -> bool,
+    ) -> Result<(Index, IndexEntry), GitError> {
+        let find = |index: &Index| {
+            index
+                .get_path(Path::new(path), 0)
+                .ok_or_else(|| GitError::HunkNotFound(path.to_string()))
+        };
+        // Nur diese Datei, damit offene Konflikte in anderen nicht stören.
+        let mut alone = Index::new()?;
+        alone.add(&find(&self.inner.index()?)?)?;
+        let tree = self.inner.find_tree(alone.write_tree_to(&self.inner)?)?;
+        let index = self
+            .inner
+            .apply_to_tree(&tree, diff, Some(&mut hunks(take)))?;
+        let entry = find(&index)?;
+        Ok((index, entry))
+    }
+}
+
+/// Nimmt aus einem Ein-Datei-Diff nur die Abschnitte, deren Stelle `take` wählt.
+fn hunks<'a>(take: impl Fn(usize) -> bool + 'a) -> ApplyOptions<'a> {
+    let mut seen = 0usize;
+    let mut options = ApplyOptions::new();
+    options.hunk_callback(move |_| {
+        let taken = take(seen);
+        seen += 1;
+        taken
+    });
+    options
 }
 
 /// Text für den Agenten: alle Kommentare als nummerierte Liste.

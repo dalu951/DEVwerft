@@ -36,6 +36,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Behoben
 
+- **Kein Commit lässt Änderungen aus:** Wurde eine Datei sehr schnell zweimal geschrieben und blieb dabei gleich groß, konnte sie im Commit fehlen, etwa die Sperrdatei bei einem Versionssprung. Das ist behoben.
 - **Kopplung bleibt auf dem Handy:** Android nimmt den Schlüssel der Kopplung nicht mehr in Sicherungen auf. Die App trägt jetzt auch das Symbol von DEVwerft.
 - **Tests laufen auch in der Kopie:** Arbeitet dein Agent Kommentare in Pull Requests ab oder läuft eine Automation nach Zeitplan, installiert DEVwerft vorher die Pakete deines Projekts in der Arbeitskopie. Bisher stand bei Node-Projekten „nicht gelaufen“. Installationsskripte bleiben aus, und zu neue Pakete aus einem Pull Request werden nicht geholt. Läuft eine Prüfung trotzdem nicht, steht der Grund dabei.
 - **Yarn ohne Installationsskripte:** In „Mein Produkt“, bei Versionssprüngen und in der Testprobe führte Yarn beim Installieren noch Skripte fremder Pakete aus, wenn auch nur abgeschottet. Das unterbleibt jetzt.

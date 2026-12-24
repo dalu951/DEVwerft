@@ -115,3 +115,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0097 | [Updates signieren, getrennt vom Bauen](0097-signieren-getrennt-vom-bauen.md) |
 | 0098 | [Wer Branches wechselt, hat den Projektordner für sich](0098-ein-ordner-ein-schreiber.md) |
 | 0099 | [Nach einem Neustart steht da, was unterbrochen wurde](0099-unterbrochenes-nach-dem-neustart.md) |
+| 0100 | [Nur Git schreibt den Index](0100-nur-git-schreibt-den-index.md) |
