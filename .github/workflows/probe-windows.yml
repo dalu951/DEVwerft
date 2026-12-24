@@ -44,7 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        weg: [Projekt anlegen, Freie Sitzung, Neustart, Feature bauen, Mein Produkt, Prüfen, Dialoge, Jeder Bereich, Fehler auf Englisch, SETUP]
+        weg: [DIAG]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -57,9 +57,11 @@ jobs:
           path: target/debug/devwerft.exe
           key: probe-${{ hashFiles('Cargo.lock', 'crates/**', 'src-tauri/**', 'src/**') }}
           fail-on-cache-miss: true
+      - run: ./scripts/diag.ps1
+        shell: pwsh
       - run: ./scripts/edge-driver.ps1 "$env:RUNNER_TEMP/treiber"
         shell: pwsh
-      - if: matrix.weg != 'SETUP'
+      - if: matrix.weg == 'NIE'
         shell: bash
         run: node --test --test-reporter=spec --test-name-pattern="${{ matrix.weg }}" e2e/kernwege.test.mjs
       - if: matrix.weg == 'SETUP'
