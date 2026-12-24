@@ -108,8 +108,7 @@ test("Die veröffentlichte Fassung aktualisiert sich selbst", { timeout: 900_000
 
     // Bis eben war der Agent mitten im Bauen.
     place.release();
-    await app.open({ ...place, env });
-    if (windows) await app.settle();
+    await app.reopen({ ...place, env });
     assert.deepEqual(await invoke(app, "updates_check"), { configured: true, current: version, available: null });
     if (!windows) await resume(app, place.path("Zähler halb"));
     await (windows ? settings : everything)(app, place);

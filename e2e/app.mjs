@@ -168,6 +168,11 @@ export class App {
   /** Beendet die App hart und öffnet sie auf demselben Rechner neu. */
   async restart(place) {
     await this.close();
+    await this.reopen(place);
+  }
+
+  /** Öffnet die beendete App wieder. */
+  async reopen(place) {
     await this.open(place);
     // Beim harten Ende verliert WebView2, was es noch nicht auf die Platte geschrieben hat.
     if (windows) await this.settle();

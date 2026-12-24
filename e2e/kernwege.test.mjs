@@ -220,7 +220,7 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     mkdirSync(data, { recursive: true });
     const broken = { [join(config, "budget.json")]: '{"monthly_usd": 2', [join(config, "autopilot.json")]: "", [join(data, "journeys.json")]: "[]" };
     for (const [file, text] of Object.entries(broken)) writeFileSync(file, text);
-    await app.open(place);
+    await app.reopen(place);
 
     // Der Bereich öffnet sich, und der Agent wartet, weil das Budget fehlt.
     await app.sees("Ein Teil deiner Daten war beschädigt");
