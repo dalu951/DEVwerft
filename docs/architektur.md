@@ -123,7 +123,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `forge` | Git-Dienste hinter dem Trait `Forge`: GitHub, Gitea/Forgejo, GitLab, Bitbucket, Azure DevOps; `paging` lädt ganze Listen, `polite` hält Wartezeiten ein (ADR-0060) |
 | `git` | Lokales Git hinter `Repo`: Status, Diff, Commit mit Hooks, Signatur und LFS (ADR-0045), Stash, Abgleich, Konflikte, Worktrees, `afar` für die Ansicht am Handy (ADR-0078); `graph` = Verlauf mit Zweigen, `origin` = Herkunft je Zeile und Dateiverlauf, `replay` = alte Stände in einem eigenen Ordner (ADR-0080), `tracked` = versionierte Dateien für alle Suchen, auch in ignorierten Ordnern (ADR-0096) |
 | `harness` | Agenten starten und ihre Ausgabe in einheitliche `SessionEvent` übersetzen; `opencode.rs` gleicht Version 1 und 2 an (ADR-0048), `versions.rs` ordnet die installierte Version ein (ADR-0059), `shim.rs` findet Programme aus npm unter Windows (ADR-0061), `unchecked.rs` ersetzt die Prüfung von Claude Code bei eigenen Modellen (ADR-0067), `dialog.rs` ist der Vertrag für Agenten, die nachfragen: `acp.rs` für Kimi Code, OpenCode, Qwen Code, Gemini CLI und Antigravity CLI, `codex.rs` für den App Server von Codex, `form.rs` übersetzt ihre Fragen, `harmless.rs` erkennt Befehle, die nur lesen (ADR-0082, ADR-0086), `kimi.rs` sperrt Kimi Werkzeuge, `antigravity.rs` startet Antigravity CLI mit Regeln je Freiheitsstufe, `retired.rs` nennt privaten Gemini-Konten den Ausweg (ADR-0093), `limit.rs` erkennt Nutzungsgrenzen und ihr Ende (ADR-0079) |
-| `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets; `meter` bremst jeden Agentenstart (ADR-0049), `queue` hält Nachrichten an arbeitende Agenten (ADR-0070), `excerpt` schneidet Stücke fürs Handy (ADR-0078). `archive` sucht und räumt auf, `adopt` übernimmt aus dem Terminal, `handoff` übergibt an andere Agenten (ADR-0066); `reset` weiß, was nach einem Zurücksetzen noch gilt (ADR-0075); `planned` merkt vor, was von selbst weitergeht (ADR-0079), `recover` findet beim Start, was mit der App abbrach (ADR-0099) |
+| `history` | Verlauf von Sitzungen und Abläufen, Verbrauch, Budgets; `meter` bremst jeden Agentenstart (ADR-0049), `queue` hält Nachrichten an arbeitende Agenten (ADR-0070), `excerpt` schneidet Stücke fürs Handy (ADR-0078). `archive` sucht und räumt auf, `adopt` übernimmt aus dem Terminal, `handoff` übergibt an andere Agenten (ADR-0066); `reset` weiß, was nach einem Zurücksetzen noch gilt (ADR-0075); `planned` merkt vor, was von selbst weitergeht (ADR-0079), `recover` findet beim Start, was mit der App abbrach (ADR-0099), `paused` sammelt, was an einer Grenze wartet (ADR-0103) |
 | `hunt` | Geführte Fehlersuche: findet den Commit, seit dem ein Befehl scheitert, und schreibt den Auftrag zum Erklären (ADR-0080) |
 | `ideas` | Vorschläge für nächste Schritte und ihre Übernahme in die Roadmap |
 | `inbox` | Posteingang „Wartet auf dich“: Einträge aus allen Bereichen, Schlummern, Mitteilungen, Hinweis über ntfy (ADR-0062) |
@@ -198,7 +198,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `preview` | `preview`, `journey`, `design` | hält je Projekt eine Vorschau offen; kleine Änderungen speichert `journey::retouch` ohne Agent |
 | `journey` | `journey`, `trial` | arbeitet im Hintergrund, setzt nach Neustart fort; zeigt Bilder des Probelaufs und lädt auf Klick einen Browser |
 | `learn` | `learn` | |
-| `link` | Crate `devwerft-link` | Kopplung und Fernsteuerung vom Handy |
+| `link` | Crate `devwerft-link` | Kopplung und Fernsteuerung vom Handy; `look_again` meldet Pausen und wartende Produkte von selbst (ADR-0103) |
 | `remote` | `history`, `journey`, Crate `devwerft-link` | Anfragen des Handys: Verlauf, Unterhaltung, Folgenachrichten, „Mein Produkt“, Änderungen, Pull Requests und CI (ADR-0078) |
 | `local_models` | `models::local` | lokales Modell einrichten, läuft im Hintergrund weiter; jeder Agentenstart weckt die Laufzeit |
 | `logins` | `logins` | Konten und Regeln anzeigen; `permit` prüft, was von selbst starten will |
@@ -236,7 +236,8 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
   KI-Anbieter landen kann, muss in `companion.ts` durch `permit()`.
 - `routes/begleiter` ist die Oberfläche der Handy-App. `lib/feed.ts` gleicht sie nach einer Pause mit dem Rechner ab (ADR-0101). Was das Handy neu können soll, wird eine `Ask`
   mit einer `Ability` in `devwerft-link` (ADR-0078): Antwort in `commands/remote.rs`, Schalter in
-  `CompanionView`. Neue Nachrichten, die der Rechner ungefragt schickt, verstehen ältere Handys nicht.
+  `CompanionView`. Neue Nachrichten, die der Rechner ungefragt schickt, verstehen ältere Handys nicht. Was sofort
+  ankommen soll, wird deshalb ein Feld in `Status` oder `Projects` (ADR-0103).
 - `lib/*.svelte.ts` hält geteilten Zustand, `lib/*.ts` typisierte Aufrufe und reine Funktionen
   mit Tests daneben (`*.test.ts`).
 

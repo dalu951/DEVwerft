@@ -21,6 +21,7 @@ The code is valid for five minutes and for one device only. Without a camera, co
 - follow running sessions and runs live
 - answer questions and give approvals
 - see the state of your projects
+- see when work continues after a usage limit, and continue it right away if you accept messages from the phone
 - start and stop tasks, if you allowed remote control on your computer
 - look at “My product”, answer its questions and ask for changes, if you allow it
 - check what changed in the code and how pull requests and CI are doing, if you allow it
@@ -36,12 +37,14 @@ Your computer has to be on and DEVwerft has to be running. If your phone was bri
 
 If the agent is still working, your message waits until it is done. Until then you can withdraw it. From the phone, the agent always works at the “Careful” level, even if the session is allowed more on your computer.
 
+If your agent has reached its usage limit, you see that at the very top, with the time if the work continues by itself. Tap “Continue now” to carry on right away, for example when the limit is already over. A restart scheduled on your computer then no longer applies. You can only schedule and cancel on your computer.
+
 What you write on your phone also shows up in the history on your computer, where you can simply carry on. The phone does not store any conversations.
 
 ## “My product” on the go
 
 1. On your computer, open **Phone** and turn on “Show “My product” on the phone” under “Security & connection”. To answer you also need “Accept answers and wishes from the phone” and remote control. Click “Save”.
-2. On your phone, tap “My product” under “Projects”. If something is waiting for you there, it is shown at the very top.
+2. On your phone, tap “My product” under “Projects”. If something is waiting for you there, it is shown at the very top right away, even while you are looking at something else.
 
 You see how far your product is, and the pictures from trying it out in the browser. Tap a picture to see it large. You confirm what should be built, answer the questions about it, give a tip when something doesn't work, and send wishes. Attaching files, going back and publishing only work on your computer.
 

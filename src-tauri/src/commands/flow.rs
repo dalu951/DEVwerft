@@ -319,10 +319,12 @@ pub fn flow_start(
     begin(&app, request, hooks, on_event, book, rule, Watch::Present)
 }
 
-/// Setzt einen unterbrochenen Ablauf am letzten geprüften Stand fort.
+/// Setzt einen unterbrochenen Ablauf am letzten geprüften Stand fort. `autonomy`
+/// gilt nur für diesen Lauf, sonst zählt die Stufe des Auftrags.
 pub(super) fn resume(
     app: &AppHandle,
     id: &str,
+    autonomy: Option<Autonomy>,
     hooks: bool,
     on_event: Channel<FlowEvent>,
     rule: BudgetRule,
@@ -334,7 +336,8 @@ pub(super) fn resume(
     if record.resumable().is_none() {
         return Err("Hier gibt es nichts fortzusetzen. Starte den Ablauf neu.".into());
     }
-    let request = record.request();
+    let mut request = record.request();
+    request.autonomy = autonomy.unwrap_or(request.autonomy);
     begin(
         app,
         request,

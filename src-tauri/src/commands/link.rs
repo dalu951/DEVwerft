@@ -18,14 +18,15 @@ use devwerft_core::inbox::sources::Job;
 use devwerft_core::inbox::{Item, Place};
 use devwerft_core::project::belongs_to;
 use devwerft_link::{
-    Ability, Ask, DesktopLink, DesktopState, Network, PairedDevice, ProjectBrief, RemoteStartKind,
-    SecretKey, SessionSummary, new_secret_key, validate_relay_url,
+    Ability, Ask, DesktopLink, DesktopState, Network, News, PairedDevice, PausedWork, ProjectBrief,
+    RemoteStartKind, SecretKey, SessionSummary, new_secret_key, validate_relay_url,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 
 use super::forge::Keyring;
+use super::journey::Accompanied;
 
 const SECRET_KEY: &str = "link-secret-key";
 const PAIRING_VALID: Duration = Duration::from_secs(300);
@@ -140,6 +141,15 @@ pub struct SessionFeed {
     processes: SessionMap,
     settings: Mutex<LinkSettings>,
     app: Mutex<Option<AppHandle>>,
+    news: watch::Sender<News>,
+    told: Mutex<Told>,
+}
+
+/// Was ein verbundenes Handy von selbst erfährt, wie es zuletzt war (ADR-0103).
+#[derive(Default)]
+struct Told {
+    paused: Vec<PausedWork>,
+    products: HashMap<PathBuf, Accompanied>,
 }
 
 impl SessionFeed {
@@ -155,6 +165,8 @@ impl SessionFeed {
             processes,
             settings: Mutex::default(),
             app: Mutex::new(None),
+            news: watch::channel(News::default()).0,
+            told: Mutex::default(),
         }
     }
 
@@ -313,6 +325,73 @@ impl SessionFeed {
         let _ = self.events.send((id, value));
     }
 
+    /// Sieht nach, ob ein verbundenes Handy etwas Neues wissen muss. Der
+    /// Posteingang ruft das bei jedem Anstoß auf.
+    pub fn look_again(&self, app: &AppHandle) {
+        let (paused, products) = (self.paused_work(app), self.products(app));
+        let mut told = self.told.lock().unwrap_or_else(|e| e.into_inner());
+        let news = News {
+            status: u64::from(told.paused != paused),
+            projects: u64::from(told.products != products),
+        };
+        *told = Told { paused, products };
+        self.tell(news);
+    }
+
+    fn tell(&self, more: News) {
+        self.news.send_if_modified(|news| {
+            news.status += more.status;
+            news.projects += more.projects;
+            more != News::default()
+        });
+    }
+
+    fn products(&self, app: &AppHandle) -> HashMap<PathBuf, Accompanied> {
+        if self.settings().allows(Ability::Product) {
+            super::journey::accompanied(app)
+        } else {
+            HashMap::new()
+        }
+    }
+
+    /// Was an einer Nutzungsgrenze steht, aus den bekannten Projekten.
+    fn paused_work(&self, app: &AppHandle) -> Vec<PausedWork> {
+        let found = super::resume::paused(app).unwrap_or_else(|err| {
+            diagnostics::fault("Pausierte Arbeit nicht lesbar", err);
+            Vec::new()
+        });
+        // Meist ruht nichts, dann braucht es auch die Projektliste nicht.
+        if found.is_empty() {
+            return Vec::new();
+        }
+        let known = super::projects::registry(app)
+            .ok()
+            .and_then(|r| r.load().ok())
+            .map(|list| list.projects)
+            .unwrap_or_default();
+        let tasks = self.lock();
+        found
+            .into_iter()
+            .filter_map(|work| {
+                let folder = super::history::project_of(&work.workdir);
+                let project = known.iter().find(|p| p.path == folder)?;
+                Some(PausedWork {
+                    session: tasks
+                        .iter()
+                        .rev()
+                        .find(|(_, e)| e.job.record.as_deref() == Some(&work.id))
+                        .map(|(id, _)| *id),
+                    task: work.title,
+                    project: project.name.clone(),
+                    agent: work.harness.label().into(),
+                    until: work.until,
+                    at: work.at,
+                    id: work.id,
+                })
+            })
+            .collect()
+    }
+
     fn poke(&self) {
         if let Some(app) = self.app_handle() {
             super::inbox::poke(&app);
@@ -390,6 +469,16 @@ impl DesktopState for SessionFeed {
             .collect()
     }
 
+    fn paused(&self) -> Vec<PausedWork> {
+        self.app_handle()
+            .map(|app| self.paused_work(&app))
+            .unwrap_or_default()
+    }
+
+    fn news(&self) -> watch::Receiver<News> {
+        self.news.subscribe()
+    }
+
     fn events(&self) -> broadcast::Receiver<(u64, serde_json::Value)> {
         self.events.subscribe()
     }
@@ -410,11 +499,7 @@ impl DesktopState for SessionFeed {
         let Ok(list) = reg.load() else {
             return Vec::new();
         };
-        let products = if self.settings().allows(Ability::Product) {
-            super::journey::accompanied(&app)
-        } else {
-            HashMap::new()
-        };
+        let products = self.products(&app);
         let running_agents = app.state::<Arc<super::projects::Agents>>().list();
         list.projects
             .into_iter()
@@ -434,7 +519,8 @@ impl DesktopState for SessionFeed {
                 let product = products.get(&entry.path);
                 ProjectBrief {
                     product: product.is_some(),
-                    product_waits: product.is_some_and(|waits| *waits),
+                    product_waits: product.is_some_and(|p| p.waits),
+                    product_resumes: product.and_then(|p| p.resumes),
                     id: entry.id,
                     name: entry.name,
                     branch,
@@ -823,8 +909,13 @@ pub async fn link_settings_save(
     let relay_url = normalize_relay(settings.relay_url.take())?;
     settings.relay_url.clone_from(&relay_url);
     save_settings(&app, &settings)?;
-    app.state::<Arc<SessionFeed>>()
-        .set_settings(settings.clone());
+    let feed = app.state::<Arc<SessionFeed>>();
+    feed.set_settings(settings.clone());
+    // Ein verbundenes Handy zeigt gleich, was es jetzt darf.
+    feed.tell(News {
+        status: 0,
+        projects: 1,
+    });
 
     let need_restart = {
         let mut guard = link.0.lock().await;

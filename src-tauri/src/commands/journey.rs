@@ -24,8 +24,8 @@ use devwerft_core::history::BudgetRule;
 use devwerft_core::inbox::{Item, sources};
 use devwerft_core::journey::{
     CrewEvent, Journey, JourneyStore, LogKind, Need, NewJourney, Outlook, PackageRules,
-    PatientRunner, ProductPicture, Retouch, Stage, Status, Supplies, TaskRef, Trip, Workshop,
-    drive, drop_task, outlook, prepare, should_run, travel, unpark,
+    PatientRunner, ProductPicture, Retouch, Stage, Status, Supplies, TaskRef, Trip, WaitReason,
+    Workshop, drive, drop_task, outlook, prepare, should_run, travel, unpark,
 };
 use devwerft_core::logins::Watch;
 use devwerft_core::models::HarnessEnv;
@@ -980,16 +980,43 @@ fn said(text: &str) -> Result<&str, String> {
         .ok_or_else(|| "Schreib kurz, was anders sein soll.".into())
 }
 
-/// Begleitete Projekte, und ob sie auf eine Entscheidung warten.
-pub fn accompanied(app: &AppHandle) -> HashMap<PathBuf, bool> {
+/// Was das Handy über ein begleitetes Projekt schon in der Übersicht zeigt.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Accompanied {
+    /// Es wartet auf eine Entscheidung.
+    pub waits: bool,
+    /// Dann geht es nach einer Nutzungsgrenze von selbst weiter.
+    pub resumes: Option<i64>,
+}
+
+impl Accompanied {
+    fn of(journey: &Journey, running: bool) -> Self {
+        if running {
+            return Self::default();
+        }
+        Self {
+            waits: journey.needs().is_some(),
+            resumes: match journey.status {
+                Status::Waiting {
+                    until,
+                    reason: WaitReason::Limit,
+                } => Some(until),
+                _ => None,
+            },
+        }
+    }
+}
+
+/// Alle begleiteten Projekte.
+pub fn accompanied(app: &AppHandle) -> HashMap<PathBuf, Accompanied> {
     let running = app.state::<Arc<Journeys>>();
     store(app)
         .and_then(|s| s.list().map_err(|e| e.to_string()))
         .unwrap_or_default()
         .into_iter()
         .map(|j| {
-            let waits = j.needs().is_some() && !running.is_running(&j.project);
-            (j.project, waits)
+            let state = Accompanied::of(&j, running.is_running(&j.project));
+            (j.project, state)
         })
         .collect()
 }
@@ -1146,6 +1173,25 @@ mod tests {
         journeys.lock().remove(project);
         assert!(!journeys.stop(project));
         assert!(journeys.update(project, |_| ()).is_none());
+    }
+
+    #[test]
+    fn die_uebersicht_am_handy_kennt_grenze_und_entscheidung() {
+        let request = serde_json::json!({
+            "project": "/p", "name": "Zähler", "idea": "Zählen",
+            "harness": "claude", "language": "de", "hooks": false,
+        });
+        let mut journey = Journey::new(serde_json::from_value(request).unwrap(), "main", 1);
+        let waiting = |reason| Status::Waiting { until: 100, reason };
+        journey.status = waiting(WaitReason::Limit);
+        assert_eq!(Accompanied::of(&journey, false).resumes, Some(100));
+        assert_eq!(Accompanied::of(&journey, true), Accompanied::default());
+        journey.status = waiting(WaitReason::Network);
+        assert_eq!(Accompanied::of(&journey, false), Accompanied::default());
+        journey.status = Status::NeedsYou {
+            need: Need::Confirm,
+        };
+        assert!(Accompanied::of(&journey, false).waits);
     }
 
     #[test]

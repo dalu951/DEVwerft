@@ -5,11 +5,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use devwerft_link::{
-    Ability, Ask, CompanionLink, DesktopLink, DesktopState, LinkError, Network, PairedDevice,
-    ProjectBrief, RemoteStartKind, SessionSummary, Ticket, ToCompanion, ToDesktop, new_secret_key,
-    validate_relay_url,
+    Ability, Ask, CompanionLink, DesktopLink, DesktopState, LinkError, Network, News, PairedDevice,
+    PausedWork, ProjectBrief, RemoteStartKind, SessionSummary, Ticket, ToCompanion, ToDesktop,
+    new_secret_key, validate_relay_url,
 };
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 
 type StartedLog = Arc<Mutex<Vec<(String, RemoteStartKind, String, Option<String>)>>>;
 
@@ -19,6 +19,7 @@ struct FakeState {
     remote_control: Arc<AtomicBool>,
     started: StartedLog,
     stopped: Arc<Mutex<Vec<u64>>>,
+    news: Arc<watch::Sender<News>>,
 }
 
 impl DesktopState for FakeState {
@@ -32,6 +33,20 @@ impl DesktopState for FakeState {
             open: vec![serde_json::json!({"kind": "approval", "request_id": "r1"})],
             progress: vec![],
         }]
+    }
+    fn paused(&self) -> Vec<PausedWork> {
+        vec![PausedWork {
+            id: "a-1".into(),
+            session: Some(7),
+            task: "Login-Seite bauen".into(),
+            project: "DEVwerft".into(),
+            agent: "Claude Code".into(),
+            until: Some(1_000),
+            at: Some(1_060),
+        }]
+    }
+    fn news(&self) -> watch::Receiver<News> {
+        self.news.subscribe()
     }
     fn events(&self) -> broadcast::Receiver<(u64, serde_json::Value)> {
         self.events.subscribe()
@@ -53,6 +68,7 @@ impl DesktopState for FakeState {
             running: 1,
             product: true,
             product_waits: false,
+            product_resumes: None,
         }]
     }
     fn remote_control_enabled(&self) -> bool {
@@ -110,6 +126,7 @@ struct Setup {
     remote_control: Arc<AtomicBool>,
     started: StartedLog,
     stopped: Arc<Mutex<Vec<u64>>>,
+    news: Arc<watch::Sender<News>>,
 }
 
 async fn desktop(devices: Vec<PairedDevice>) -> Setup {
@@ -120,6 +137,7 @@ async fn desktop(devices: Vec<PairedDevice>) -> Setup {
     let remote_control = Arc::new(AtomicBool::new(false));
     let started = Arc::new(Mutex::new(Vec::new()));
     let stopped = Arc::new(Mutex::new(Vec::new()));
+    let news = Arc::new(watch::channel(News::default()).0);
     let desktop = DesktopLink::start(
         new_secret_key(),
         "Werkstatt-PC".into(),
@@ -131,6 +149,7 @@ async fn desktop(devices: Vec<PairedDevice>) -> Setup {
             remote_control: Arc::clone(&remote_control),
             started: Arc::clone(&started),
             stopped: Arc::clone(&stopped),
+            news: Arc::clone(&news),
         }),
         Network::LocalOnly,
     )
@@ -144,6 +163,7 @@ async fn desktop(devices: Vec<PairedDevice>) -> Setup {
         remote_control,
         started,
         stopped,
+        news,
     }
 }
 
@@ -385,6 +405,7 @@ async fn projekte_und_fernsteuerung_opt_in() {
                 running: 1,
                 product: true,
                 product_waits: false,
+                product_resumes: None,
             }],
             remote_control: false,
             abilities: [("history".into(), true), ("follow-up".into(), false)].into(),
@@ -661,6 +682,14 @@ async fn aelteres_handy_versteht_alles_was_es_ungefragt_bekommt() {
         .unwrap();
     let raw = serde_json::to_string(&phone.recv().await.unwrap()).unwrap();
     serde_json::from_str::<Old>(&raw).unwrap();
+    d.news.send_modify(|news| {
+        news.status += 1;
+        news.projects += 1;
+    });
+    for _ in 0..2 {
+        let raw = serde_json::to_string(&told(&mut phone).await).unwrap();
+        serde_json::from_str::<Old>(&raw).unwrap_or_else(|e| panic!("{raw}: {e}"));
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -722,4 +751,59 @@ async fn nach_verpassten_ereignissen_kommt_der_stand_von_selbst() {
     assert_eq!(status.sessions[0].open.len(), 1);
     link.close().await;
     s.desktop.shutdown().await;
+}
+
+/// Die nächste Nachricht, die der Rechner ungefragt schickt.
+async fn told(phone: &mut CompanionLink) -> ToCompanion {
+    tokio::time::timeout(Duration::from_secs(10), phone.recv())
+        .await
+        .expect("Nachricht erwartet")
+        .unwrap()
+}
+
+#[tokio::test]
+async fn neues_kommt_ohne_nachfrage() {
+    let d = desktop(vec![]).await;
+    let ticket = d.desktop.begin_pairing(Duration::from_secs(60)).await;
+    let mut phone = connect(&ticket, new_secret_key(), Some(ticket.code.clone()))
+        .await
+        .unwrap();
+    // Wer nicht mitliest, bekommt nichts.
+    assert_eq!(d.news.receiver_count(), 0);
+    phone.send(ToDesktop::Subscribe).await.unwrap();
+    // Ein zweites Mal ändert nichts.
+    phone.send(ToDesktop::Subscribe).await.unwrap();
+    phone.send(ToDesktop::Status).await.unwrap();
+    assert!(matches!(told(&mut phone).await, ToCompanion::Status(_)));
+    assert_eq!(d.news.receiver_count(), 1);
+
+    d.news.send_modify(|news| news.projects += 1);
+    let ToCompanion::Projects { projects, .. } = told(&mut phone).await else {
+        panic!("Projekte erwartet");
+    };
+    assert_eq!(projects[0].id, "proj-1");
+    d.news.send_modify(|news| news.status += 1);
+    let ToCompanion::Status(status) = told(&mut phone).await else {
+        panic!("Stand erwartet");
+    };
+    assert_eq!((status.paused.len(), status.paused[0].at), (1, Some(1_060)));
+
+    // Mit der Verbindung endet auch das Melden.
+    phone.close().await;
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while d.news.receiver_count() > 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("Das Melden endet");
+}
+
+#[test]
+fn weitermachen_braucht_die_freigabe_fuer_nachrichten() {
+    let resume: Ask = serde_json::from_value(
+        serde_json::json!({"what": "resume", "id": "a-1", "text": "Weiter"}),
+    )
+    .unwrap();
+    assert_eq!(resume.needs(), Ability::FollowUp);
 }

@@ -1,10 +1,12 @@
 import { t } from "#lib/i18n/index.svelte";
-import type { SessionSummary } from "#lib/companion";
+import type { PausedWork, ProjectBrief, SessionSummary } from "#lib/companion";
 import { applyEvent, emptyView, PHASES, type FlowView } from "#lib/flow";
 import { toolLabel, type SessionEvent } from "#lib/harness";
+import { clock, outlook } from "#lib/resume.svelte";
 
 // Was das Handy von einem Auftrag zeigt, und wie es nach einer Pause wieder mit
-// dem Rechner übereinstimmt (ADR-0101).
+// dem Rechner übereinstimmt (ADR-0101). Dazu, was ruht und was auf den Menschen
+// wartet (ADR-0103).
 
 export type Request = Extract<SessionEvent, { kind: "approval" } | { kind: "question" }>;
 
@@ -59,4 +61,45 @@ export function missedResult(lines: Line[], session: SessionSummary): Line | nul
   if (lines.some((l) => l.type === "result")) return null;
   const end = session.progress?.find((e) => e.kind === "finished");
   return end?.kind === "finished" ? { type: "result", success: end.success, summary: end.summary, url: end.pr_url } : null;
+}
+
+/** Die Pause dieser Sitzung oder dieses Ablaufs, solange nichts läuft. */
+export function pauseOf(paused: PausedWork[], session: SessionSummary): PausedWork | null {
+  if (session.running) return null;
+  return paused.find((p) => p.session === session.id || p.id === session.conversation) ?? null;
+}
+
+/** Was über eine Pause dasteht: wann es weitergeht und was das heißt. */
+export function pauseText(pause: PausedWork, canResume = true, now = Date.now() / 1000): { title: string; hint: string } {
+  const when = outlook(pause, now);
+  const free =
+    when === "at"
+      ? t("resume.freeAt", { agent: pause.agent, time: moment(pause.until!, now) })
+      : t(when === "now" ? "resume.freeNow" : "resume.freeUnknown", { agent: pause.agent });
+  if (pause.at === null) return { title: t("resume.limit"), hint: free };
+  const { time, today } = clock(pause.at, new Date(now * 1000));
+  const title = pause.at <= now ? t("mobile.resumesSoon") : t(today ? "resume.planned" : "resume.plannedDay", { time });
+  // Wer zu früh weitermacht, verliert die Vormerkung. Ohne Freigabe geht das von hier nicht.
+  return { title, hint: canResume && when === "at" ? `${free} ${t("mobile.resumeEarly")}` : free };
+}
+
+const moment = (seconds: number, now: number) => clock(seconds, new Date(now * 1000)).time;
+
+/** Wann „Mein Produkt“ von selbst weitergeht. */
+export function productPauseText(project: ProjectBrief, now = Date.now() / 1000): string | null {
+  const at = project.product_resumes;
+  if (at == null) return null;
+  const { time, today } = clock(at, new Date(now * 1000));
+  if (at <= now) return t("mobile.productResumesSoon", { name: project.name });
+  return t(today ? "mobile.productResumes" : "mobile.productResumesDay", { name: project.name, time });
+}
+
+/**
+ * Projekte, deren „Mein Produkt“ seit dem letzten Stand auf den Menschen wartet.
+ * Ohne früheren Stand ist nichts neu, sonst meldete sich jedes Verbinden.
+ */
+export function newlyWaiting(before: ProjectBrief[] | null, after: ProjectBrief[]): ProjectBrief[] {
+  if (!before) return [];
+  const waited = new Set(before.filter((p) => p.product_waits).map((p) => p.id));
+  return after.filter((p) => p.product_waits && !waited.has(p.id));
 }

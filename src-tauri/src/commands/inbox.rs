@@ -10,9 +10,9 @@ use std::time::Duration;
 use devwerft_core::diagnostics::fault;
 use devwerft_core::forge::{SecretStore, UreqClient};
 use devwerft_core::harness::HarnessKind;
-use devwerft_core::history::BudgetStop;
+use devwerft_core::history::{BudgetStop, Work};
 use devwerft_core::inbox::{
-    InboxStore, Item, Settings, State as Memory, View, notices, push, sources,
+    InboxStore, Item, Place, Settings, State as Memory, View, notices, push, sources,
 };
 use devwerft_core::project::belongs_to;
 use devwerft_core::review::ReviewStore;
@@ -124,7 +124,25 @@ pub fn start(app: &AppHandle) {
     });
 }
 
+/// Verlaufs-IDs der Arbeit, die an einer Nutzungsgrenze auf den Menschen wartet.
+pub fn limited(app: &AppHandle) -> Result<Vec<(Work, String)>, String> {
+    store(app)?.update(|memory| {
+        let work = |item: &Item| match item.place {
+            Place::Session => Some(Work::Session),
+            Place::Parallel => Some(Work::Parallel),
+            Place::Flow => Some(Work::Flow),
+            _ => None,
+        };
+        memory
+            .limited()
+            .filter_map(|item| Some((work(item)?, item.record.clone()?)))
+            .collect()
+    })
+}
+
 fn refresh(app: &AppHandle, inbox: &Inbox) -> Result<(), String> {
+    // Ein verbundenes Handy soll nicht auf langsamere Quellen warten.
+    app.state::<Arc<super::link::SessionFeed>>().look_again(app);
     let found = collect(app, inbox)?;
     let store = store(app)?;
     let projects = projects(app)?;

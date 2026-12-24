@@ -60,6 +60,10 @@ pub fn answer(app: &AppHandle, ask: Ask) -> Result<Value, String> {
             follow_from_phone(app, &conversation, None)?;
             Ok(Value::Null)
         }
+        Ask::Resume { id, text } => {
+            super::resume::from_phone(app, &id, &text)?;
+            Ok(Value::Null)
+        }
         Ask::Changes { project } => reply(
             &repo_of(app, &project)?
                 .changes_from_afar()

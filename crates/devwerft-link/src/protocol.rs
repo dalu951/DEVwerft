@@ -118,6 +118,9 @@ pub enum Ask {
     },
     /// Macht nach einer Pause mit den wartenden Nachrichten weiter.
     SendWaiting { conversation: String },
+    /// Macht gleich weiter, was in [`DesktopStatus::paused`] steht (ADR-0103).
+    /// `text` sagt dem Agenten, dass er weitermachen soll.
+    Resume { id: String, text: String },
     /// Der Stand von „Mein Produkt“.
     Product { project: String },
     /// Ein Stück eines Bildes aus dem Probelauf, ab Byte `from`.
@@ -171,9 +174,10 @@ impl Ask {
     pub fn needs(&self) -> Ability {
         match self {
             Ask::History { .. } | Ask::Conversation { .. } => Ability::History,
-            Ask::FollowUp { .. } | Ask::Withdraw { .. } | Ask::SendWaiting { .. } => {
-                Ability::FollowUp
-            }
+            Ask::FollowUp { .. }
+            | Ask::Withdraw { .. }
+            | Ask::SendWaiting { .. }
+            | Ask::Resume { .. } => Ability::FollowUp,
             Ask::Product { .. } | Ask::ProductPicture { .. } => Ability::Product,
             Ask::ProductStep { .. } => Ability::Decide,
             Ask::Changes { .. } | Ask::Change { .. } | Ask::Checks { .. } => Ability::Changes,
@@ -204,6 +208,10 @@ pub struct ProjectBrief {
     /// Es wartet auf eine Entscheidung.
     #[serde(default)]
     pub product_waits: bool,
+    /// Es steht an einer Nutzungsgrenze und geht dann von selbst weiter
+    /// (Unix-Sekunden, ADR-0103).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub product_resumes: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -259,6 +267,28 @@ pub enum ToCompanion {
 pub struct DesktopStatus {
     pub desktop: String,
     pub sessions: Vec<SessionSummary>,
+    /// Was an einer Nutzungsgrenze steht (ADR-0103).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub paused: Vec<PausedWork>,
+}
+
+/// Arbeit, die wegen einer Nutzungsgrenze ruht.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PausedWork {
+    /// Verlaufs-ID, bei freien Sitzungen gleich [`SessionSummary::conversation`].
+    pub id: String,
+    /// Nummer des letzten Auftrags, falls er noch in `sessions` steht.
+    #[serde(default)]
+    pub session: Option<u64>,
+    pub task: String,
+    pub project: String,
+    pub agent: String,
+    /// Bis dahin nimmt der Anbieter nichts an (Unix-Sekunden), falls bekannt.
+    #[serde(default)]
+    pub until: Option<i64>,
+    /// Dann geht es von selbst weiter. Fehlt, wenn nichts vorgemerkt ist.
+    #[serde(default)]
+    pub at: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

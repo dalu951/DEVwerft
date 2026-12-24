@@ -703,3 +703,18 @@ fn ein_gesperrtes_konto_erscheint_einmal_je_agent_und_laesst_sich_abhaken() {
     state.dismiss(&item).unwrap();
     assert!(state.view(twice, NOW + 60).open.is_empty());
 }
+
+#[test]
+fn an_der_grenze_wartet_nur_was_noch_offen_ist() {
+    let project = Path::new("/projekt");
+    let mut state = State::default();
+    state.finished(job(project, Some("s1")).limited("You've hit your limit", NOW));
+    state.finished(job(project, Some("s2")).limited("You've hit your limit", NOW));
+    state.finished(job(project, Some("s3")).done(true, "Fertig", NOW));
+    let ids = |state: &State| -> Vec<_> { state.limited().map(|i| i.id.clone()).collect() };
+    assert_eq!(ids(&state), ["done:s1", "done:s2"]);
+    let view = state.view(Vec::new(), NOW);
+    let first = view.open.iter().find(|i| i.id == "done:s1").unwrap();
+    state.dismiss(first).unwrap();
+    assert_eq!(ids(&state), ["done:s2"]);
+}

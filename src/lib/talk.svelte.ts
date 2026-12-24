@@ -42,6 +42,7 @@ export type Ask =
   | { what: "follow-up"; conversation: string; text: string }
   | { what: "withdraw"; conversation: string; message: string }
   | { what: "send-waiting"; conversation: string }
+  | { what: "resume"; id: string; text: string }
   | { what: "product"; project: string }
   | { what: "product-picture"; project: string; name: string; from: number }
   | { what: "product-step"; project: string; step: ProductStep }

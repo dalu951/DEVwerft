@@ -21,6 +21,7 @@ Der Code gilt fünf Minuten und nur für ein Gerät. Ohne Kamera kopierst du den
 - laufende Sitzungen und Abläufe live verfolgen
 - Rückfragen beantworten und Freigaben erteilen
 - den Stand deiner Projekte ansehen
+- sehen, wann Arbeit nach einer Nutzungsgrenze weitergeht, und sie gleich fortsetzen, wenn du Nachrichten vom Handy annimmst
 - Aufgaben starten und anhalten, wenn du die Fernsteuerung am Rechner erlaubt hast
 - „Mein Produkt“ ansehen, Fragen dazu beantworten und Änderungen wünschen, wenn du es freigibst
 - nachsehen, was sich im Code geändert hat und wie es um Pull Requests und CI steht, wenn du es freigibst
@@ -36,12 +37,14 @@ Dein Rechner muss dafür eingeschaltet sein und DEVwerft muss laufen. War das Ha
 
 Arbeitet der Agent noch, wartet deine Nachricht, bis er fertig ist. So lange kannst du sie zurückziehen. Vom Handy aus arbeitet der Agent immer in der Stufe „Vorsichtig“, auch wenn die Sitzung am Rechner mehr darf.
 
+Hat dein Agent seine Nutzungsgrenze erreicht, steht das ganz oben, samt Uhrzeit, wenn die Arbeit von selbst weitergeht. Mit „Jetzt weiter“ machst du sofort weiter, zum Beispiel wenn die Grenze schon vorbei ist. Eine Vormerkung vom Rechner gilt dann nicht mehr. Vormerken und absagen kannst du nur am Rechner.
+
 Was du am Handy schreibst, steht auch am Rechner im Verlauf. Dort machst du einfach weiter. Das Handy speichert keine Unterhaltungen.
 
 ## „Mein Produkt“ unterwegs
 
 1. Öffne auf dem Rechner **Handy** und schalte unter „Sicherheit & Verbindung“ den Punkt „„Mein Produkt“ am Handy zeigen“ ein. Zum Antworten brauchst du auch „Antworten und Wünsche vom Handy annehmen“ und die Fernsteuerung. Klicke auf „Speichern“.
-2. Tippe auf dem Handy unter „Projekte“ auf „Mein Produkt“. Wartet dort etwas auf dich, steht es ganz oben.
+2. Tippe auf dem Handy unter „Projekte“ auf „Mein Produkt“. Wartet dort etwas auf dich, steht es sofort ganz oben, auch wenn du gerade etwas anderes ansiehst.
 
 Du siehst, wie weit dein Produkt ist, und die Bilder vom Ausprobieren im Browser. Tippe auf ein Bild, um es groß zu sehen. Du bestätigst, was entstehen soll, beantwortest die Fragen dazu, gibst einen Tipp, wenn etwas nicht klappt, und schickst Wünsche. Dateien anhängen, zurückgehen und veröffentlichen kannst du nur am Rechner.
 
