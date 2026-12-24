@@ -16,7 +16,7 @@
     "tauri": "tauri",
     "test": "vitest run",
     "coverage": "vitest run --coverage",
-    "e2e": "node --test e2e/kernwege.test.mjs e2e/leerer-rechner.test.mjs",
+    "e2e": "node --test --test-concurrency=1 e2e/kernwege.test.mjs e2e/leerer-rechner.test.mjs",
     "lint": "eslint src scripts e2e",
     "format:check": "prettier --check src scripts"
   },

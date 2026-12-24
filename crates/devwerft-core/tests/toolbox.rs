@@ -208,7 +208,7 @@ fn script(part: &str) -> String {
 fn archive(tool: Tool) -> Vec<u8> {
     if cfg!(windows) {
         let me = fs::read(std::env::var_os(SELF).unwrap()).unwrap();
-        let shim = b"\"%_prog%\"  \"%dp0%\\node_modules\\npm\\bin\\npm-cli.js\" %*\r\n";
+        let shim = b"SET \"_prog=node\"\r\n\"%_prog%\"  \"%dp0%\\node_modules\\npm\\bin\\npm-cli.js\" %*\r\n";
         let files: Vec<(&str, &[u8])> = match tool {
             Tool::Git => vec![("cmd/git.exe", &me), ("LICENSE.txt", b"")],
             Tool::Node => vec![

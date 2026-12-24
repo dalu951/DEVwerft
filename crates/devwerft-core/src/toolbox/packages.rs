@@ -1,7 +1,7 @@
 //! Feste Fassungen mit Prüfsummen. Beim Anheben: Node.js aus `SHASUMS256.txt`
 //! der Fassung, Git für Windows aus der Tabelle der Veröffentlichung, das Git
 //! für macOS und Linux aus `script/embedded-git.json` im npm-Paket `dugite`.
-//! `tests/toolbox.rs` lädt sie mit `--ignored` einmal wirklich.
+//! `tests/toolbox.rs` lädt sie mit `-- echt` wirklich.
 
 use serde::{Deserialize, Serialize};
 
