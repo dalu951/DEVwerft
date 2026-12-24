@@ -5,6 +5,7 @@
 use super::checks::CheckResult;
 use crate::ciwatch::log_excerpt;
 use crate::foreign::{Hidden, NOTICE, Source, clean, clean_line, fence};
+use crate::proof::{Alarm, losses};
 
 const MAX_FEEDBACK: usize = 6000;
 
@@ -46,6 +47,14 @@ pub(crate) fn fix(failures: &[CheckResult]) -> String {
     );
     push_feedback(&mut text, Some(&failure_report(failures)));
     text
+}
+
+/// Es laufen weniger Tests als vorher (ADR-0083).
+pub(crate) fn lost_tests(alarms: &[Alarm]) -> String {
+    format!(
+        "{}\nDo not commit. Reply in German with one sentence on each test.",
+        losses(alarms)
+    )
 }
 
 pub(crate) fn review() -> String {
@@ -298,6 +307,7 @@ mod tests {
             name: "Tests (Rust)".into(),
             outcome: CheckOutcome::Failed,
             output: format!("{}assertion failed", "a".repeat(10_000)),
+            count: None,
         }];
         let report = failure_report(&failures);
         assert!(report.starts_with("## Tests (Rust)"));

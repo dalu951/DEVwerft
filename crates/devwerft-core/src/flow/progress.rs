@@ -6,6 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{Phase, Spent};
+use crate::proof::{Alarm, TestFile};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Progress {
@@ -31,6 +32,12 @@ pub struct Progress {
     /// Die Dateien am Ende des letzten Schritts (Kennung eines Stands, ADR-0075).
     #[serde(default)]
     pub files: Option<String>,
+    /// Die Tests in geänderten Dateien nach „Tests zuerst“ (ADR-0083).
+    #[serde(default)]
+    pub tests: Vec<TestFile>,
+    /// Hinweise zu Tests, die geblieben sind.
+    #[serde(default)]
+    pub alarms: Vec<Alarm>,
     #[serde(default)]
     pub memory: Memory,
 }
@@ -57,6 +64,8 @@ impl Progress {
             commit: None,
             closed: false,
             files: None,
+            tests: Vec::new(),
+            alarms: Vec::new(),
             memory: Memory::default(),
         }
     }

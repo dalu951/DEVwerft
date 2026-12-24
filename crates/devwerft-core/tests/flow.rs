@@ -182,6 +182,7 @@ impl Checker for FakeChecker {
                 CheckOutcome::Failed
             },
             output: format!("{} meldet: warning: unused variable `x`", check.name),
+            count: None,
         }
     }
 }
@@ -272,6 +273,7 @@ fn run_flow_with(
         issue: None,
         cancel,
         limits: FlowLimits::default(),
+        prover: None,
         journal: None,
         from: None,
     }

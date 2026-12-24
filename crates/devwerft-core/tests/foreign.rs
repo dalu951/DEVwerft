@@ -182,6 +182,7 @@ impl Checker for Stub {
                 CheckOutcome::Passed
             },
             output: String::new(),
+            count: None,
         }
     }
 }
@@ -215,6 +216,7 @@ fn build(issue: &LinkedIssue, goal: &str) -> (Stub, Vec<FlowEvent>) {
         issue: Some(issue),
         cancel: &AtomicBool::new(false),
         limits: FlowLimits::default(),
+        prover: None,
         journal: None,
         from: None,
     }

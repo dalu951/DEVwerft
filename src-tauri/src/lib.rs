@@ -10,8 +10,8 @@ use commands::{
     archive, attachments, automation, autopilot, backup, care, checkpoints, checks, design,
     diagnostics, ecc, evals, files, flow, forge, git, git_sync, history, hunks, hunt, ideas, inbox,
     journey, learn, link, local_models, logins, mcp, models, packages, parallel, preview, project,
-    projects, publish, queue, research, resume, review, roadmap, sandbox, security_watch, sessions,
-    setup, skills, speech, terminal, trust, updates, uptime,
+    projects, proof, publish, queue, research, resume, review, roadmap, sandbox, security_watch,
+    sessions, setup, skills, speech, terminal, trust, updates, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -44,6 +44,7 @@ pub fn run() {
         .manage(parallel::Setups::default())
         .manage(devwerft_core::git::Graphs::default())
         .manage(hunt::Hunts::default())
+        .manage(proof::Proofs::default())
         .manage(autopilot::Autopilot::default())
         .manage(backup::Backups::default())
         .manage(security_watch::SecurityWatch::default())
@@ -98,6 +99,7 @@ pub fn run() {
             archive::start_keeper(app.handle());
             attachments::sweep(app.handle());
             hunt::sweep(app.handle());
+            proof::sweep(app.handle());
             uptime::start(app.handle());
             inbox::start(app.handle());
             resume::start(app.handle());
@@ -249,6 +251,12 @@ pub fn run() {
             hunt::hunt_stop,
             hunt::hunt_clear,
             hunt::hunt_brief,
+            proof::proof_look,
+            proof::proof_view,
+            proof::proof_start,
+            proof::proof_stop,
+            proof::proof_clear,
+            proof::proof_brief,
             git::git_branches,
             git::git_create_branch,
             git::git_switch_branch,

@@ -1001,6 +1001,7 @@ impl Checker for Inspector {
                 CheckOutcome::Passed
             },
             output: "Zeile 1 ist rot".into(),
+            count: None,
         }
     }
     fn gate(&self) -> Result<Option<CheckResult>, FlowError> {
@@ -1008,6 +1009,7 @@ impl Checker for Inspector {
             name: "Neue Pakete".into(),
             outcome,
             output: "zu neu".into(),
+            count: None,
         }))
     }
 }
@@ -1401,4 +1403,38 @@ fn gescheiterte_einrichtung_beendet_den_lauf_mit_grund() {
     desk.settle().unwrap();
     assert_eq!(desk.close().0, None);
     assert_eq!(project.copies(), 0);
+}
+
+/// Auch nach einem Ereignis: Dafür läuft kein Code aus der Kopie.
+#[test]
+fn entfernte_tests_fallen_auf() {
+    const TEST: &str = "test('summe', () => {\n  assert.equal(1 + 1, 2);\n});\n";
+    let project = Project::new();
+    let root = project.dir.path().join("projekt");
+    std::fs::write(root.join("a.test.js"), TEST).unwrap();
+    git(&root, &["add", "."]);
+    git(&root, &["commit", "-qm", "test"]);
+    let desk = project.desk_for(Cause::Issue);
+    let mut agent = Script {
+        dir: desk.path.clone(),
+        steps: vec![
+            writes("a.test.js", "// weg\n", "aufgeräumt"),
+            writes("a.txt", "neu\n", "bleibt weg"),
+        ],
+        prompts: Vec::new(),
+    };
+    let checker = Inspector::new(&desk.path);
+    let cancel = AtomicBool::new(false);
+    let done = change(
+        &mut agent,
+        "räum auf".into(),
+        Cause::Issue,
+        &desk,
+        &checker,
+        &cancel,
+    )
+    .unwrap();
+    assert!(agent.prompts[1].0.contains("- removed: summe (a.test.js)"));
+    assert!(outcomes(&done).contains(&("Weniger Tests als vorher", CheckOutcome::Failed)));
+    assert_eq!(checker.ran.get(), 0);
 }

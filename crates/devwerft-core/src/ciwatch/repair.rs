@@ -11,9 +11,10 @@ use super::guard::FixTarget;
 use crate::care::scan_secrets;
 use crate::flow::{
     Agent, AgentStep, CheckResult, Checker, Delivery, FlowError, Phase, PhaseState, Workspace,
-    limit_hint,
+    limit_hint, lost_tests,
 };
 use crate::foreign::{Hidden, NOTICE, Source, clean, clean_line, fence};
+use crate::proof::{Alarm, compare, describe_de, none_ran};
 
 /// Wie viel Protokoll je Prüfung an den Agenten geht.
 pub const EXCERPT_CHARS: usize = 6000;
@@ -89,6 +90,10 @@ struct Run<'r, 'a> {
     step: RepairStep,
     branch: Option<String>,
     commit: Option<String>,
+    /// Stand vor der Reparatur.
+    start: Option<String>,
+    /// Hinweise zu Tests, die nach dem Nachfragen geblieben sind (ADR-0083).
+    alarms: Vec<Alarm>,
 }
 
 impl<'a> Repair<'a> {
@@ -121,6 +126,8 @@ impl<'a> Repair<'a> {
             step: RepairStep::Branch,
             branch: None,
             commit: None,
+            start: None,
+            alarms: Vec::new(),
         };
         let outcome = match run.steps(target, failures, order) {
             Ok(outcome) => outcome,
@@ -217,6 +224,7 @@ impl Run<'_, '_> {
             }
         };
         self.branch = Some(branch.clone());
+        self.start = self.repair.workspace.head();
 
         // 2. Reparieren
         let names = failures
@@ -258,7 +266,7 @@ impl Run<'_, '_> {
                     state: PhaseState::Running,
                     detail: String::new(),
                 });
-                let body = pr_body(failures, &summary);
+                let body = pr_body(failures, &summary, &self.alarms);
                 let report = delivery.publish(&branch, base.as_deref(), &title, &body)?;
                 pr_url = report.pr_url.clone();
                 let detail = match (&base, &pr_url) {
@@ -277,6 +285,15 @@ impl Run<'_, '_> {
             commit: Some(commit),
             pr_url,
         })
+    }
+
+    /// Wer Tests entfernt, bekommt jede CI grün. Gerade hier schaut niemand zu.
+    fn lost_tests(&self) -> Vec<Alarm> {
+        self.start
+            .as_ref()
+            .and_then(|start| self.repair.workspace.tests_since(start))
+            .map(|(before, now)| compare(&before, &now))
+            .unwrap_or_default()
     }
 
     fn until_green(&mut self) -> Result<String, FlowError> {
@@ -301,18 +318,42 @@ impl Run<'_, '_> {
             let mut failed: Vec<CheckResult> =
                 gate?.into_iter().filter(CheckResult::failed).collect();
             let stopped = !failed.is_empty();
+            let mut results = Vec::new();
             for check in checks.iter().filter(|_| !stopped) {
                 let result = self.repair.checker.run(check);
                 self.cancelled()?;
                 if result.failed() {
                     failed.push(result);
+                } else {
+                    results.push(result);
                 }
             }
             if failed.is_empty() && secrets.is_empty() {
-                return Ok(match checks.len() {
+                let mut alarms = self.lost_tests();
+                alarms.extend(none_ran(&results));
+                let asked = std::mem::replace(&mut self.alarms, alarms);
+                // Einmal nachfragen. Bleibt es dabei, entscheidet der Mensch.
+                if round < self.repair.rounds && self.alarms.iter().any(|a| !asked.contains(a)) {
+                    (self.emit)(RepairEvent::Step {
+                        step: RepairStep::Verify,
+                        state: PhaseState::Running,
+                        detail: "Nachbessern: Es laufen weniger Tests als vorher".into(),
+                    });
+                    self.ask(lost_tests(&self.alarms))?;
+                    continue;
+                }
+                let checked = match checks.len() {
                     0 => "Keine lokalen Prüfungen vorhanden · keine Secrets".to_string(),
                     1 => "1 Prüfung grün · keine Secrets".to_string(),
                     n => format!("{n} Prüfungen grün · keine Secrets"),
+                };
+                return Ok(if self.alarms.is_empty() {
+                    checked
+                } else {
+                    format!(
+                        "{checked}\nBitte ansehen, hier prüfen Tests weniger als vorher:\n{}",
+                        describe_de(&self.alarms)
+                    )
                 });
             }
             let names: Vec<String> = failed
@@ -429,7 +470,7 @@ pub fn commit_title(failures: &[FailedCheck]) -> String {
     }
 }
 
-fn pr_body(failures: &[FailedCheck], summary: &str) -> String {
+fn pr_body(failures: &[FailedCheck], summary: &str, alarms: &[Alarm]) -> String {
     let mut body = String::from(
         "Die CI war rot. Devwerft hat den Fehler repariert und lokal nachgeprüft.\n\n",
     );
@@ -444,6 +485,12 @@ fn pr_body(failures: &[FailedCheck], summary: &str) -> String {
         "\n**Ursache und Änderung:**\n{}\n",
         summary.trim()
     ));
+    if !alarms.is_empty() {
+        body.push_str(&format!(
+            "\n**Bitte ansehen:** Hier prüfen Tests weniger als vorher.\n{}\n",
+            describe_de(alarms)
+        ));
+    }
     body
 }
 

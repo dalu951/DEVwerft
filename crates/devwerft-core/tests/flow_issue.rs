@@ -116,6 +116,7 @@ impl Checker for StubChecker {
             name: check.name.clone(),
             outcome,
             output: String::new(),
+            count: None,
         }
     }
 }
@@ -175,6 +176,7 @@ fn ablauf_aus_issue_setzt_branch_prompt_trailer_und_closes() {
         issue: Some(&issue),
         cancel: &cancel,
         limits: FlowLimits::default(),
+        prover: None,
         journal: None,
         from: None,
     }
@@ -220,6 +222,7 @@ fn verlauf_speichert_issue_und_liest_alte_eintraege() {
         research: None,
         issue: Some(issue.clone()),
         attachments: None,
+        prove: false,
     };
     let record = FlowRecord::new("flow-42", &req, "#42: Suche", 100);
     store.save(&record).unwrap();

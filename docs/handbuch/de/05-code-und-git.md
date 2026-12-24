@@ -12,6 +12,17 @@ Unter **Prüfen** siehst du, was ein Agent geändert hat, Abschnitt für Abschni
 
 Ist eine freie Sitzung fertig, führt dich „Änderungen prüfen“ im Ergebnis direkt hierher.
 
+### Testen die Tests wirklich etwas?
+
+Grüne Tests beweisen wenig, wenn jemand welche gelöscht hat oder sie nichts bemerken. Deshalb sieht DEVwerft hier auf zwei Arten nach:
+
+- **Verlorene Tests** stehen sofort da: entfernt, übersprungen oder so eingestellt, dass nur noch einer läuft. Verglichen wird auf einem eigenen Branch mit dem Hauptbranch, sonst mit dem letzten Commit. Das kann Absicht sein, deshalb hält DEVwerft nichts an. Nach einer freien Sitzung steht der Hinweis auch im Ergebnis.
+- „Tests auf die Probe stellen“ baut in eine Kopie deines Projekts nacheinander kleine Fehler ein, zum Beispiel einen Vergleich verkehrt herum. Bemerkt kein Test den Fehler, siehst du die Stelle. Dazu kommen geänderte Zeilen, die kein Test ausführt. Du wählst, wie lange das höchstens dauert.
+
+„Agent nachbessern lassen“ macht aus den Funden einen Auftrag für die freie Sitzung. Nicht jeder unbemerkte Fehler ist schlimm: Manche Änderung macht für niemanden einen Unterschied.
+
+Die Fehler kommen nur in die Kopie, nie in dein Projekt, auch nicht nach einem Absturz. Einzelne Tests erkennt DEVwerft in Rust, JavaScript, TypeScript, Python und Go.
+
 ## Dateien
 
 Unter **Dateien** findest du den Dateibaum, einen Editor und die Suche im ganzen Projekt, auch mit Ersetzen. Markdown und Bilder zeigt die Vorschau.

@@ -461,6 +461,7 @@ impl DesktopState for SessionFeed {
                     research: None,
                     issue: None,
                     attachments: None,
+                    prove: false,
                 },
             ),
         }

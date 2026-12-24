@@ -11,6 +11,7 @@ use crate::design;
 use crate::diagnostics;
 use crate::forge::{AccountStore, HttpClient, NewPullRequest, SecretStore, client_for};
 use crate::git::{GitError, Repo};
+use crate::proof::{TestFile, inventory};
 
 use super::FlowError;
 use super::engine::{Delivery, DeliveryReport, Workspace};
@@ -147,6 +148,16 @@ impl Workspace for GitWorkspace {
                 .outlook(&self.root, flow, snapshot)
                 .is_ok_and(|outlook| outlook.total == 0)
         })
+    }
+
+    fn tests_since(&self, start: &str) -> Option<(Vec<TestFile>, Vec<TestFile>)> {
+        match self.repo().and_then(|r| r.since(start).map_err(git_err)) {
+            Ok(files) => Some(inventory(&files)),
+            Err(err) => {
+                diagnostics::fault("Tests nicht verglichen", err);
+                None
+            }
+        }
     }
 
     fn changed_files(&self) -> Result<Vec<String>, FlowError> {

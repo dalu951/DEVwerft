@@ -149,6 +149,7 @@ impl<'a> PackageGate<'a> {
             name: NAME.into(),
             outcome: CheckOutcome::Passed,
             output: String::new(),
+            count: None,
         }))
     }
 
@@ -233,5 +234,6 @@ fn stopped(held: &[Held]) -> CheckResult {
              without them. Do not work around this check.",
             list.join("\n")
         ),
+        count: None,
     }
 }

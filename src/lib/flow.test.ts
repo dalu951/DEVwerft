@@ -30,6 +30,17 @@ describe("replay", () => {
     expect(replay(events, label).hidden).toEqual([]);
   });
 
+  it("zeigt nur die letzten Hinweise zu Tests und das Ergebnis der Probe", () => {
+    const lost = { kind: "removed", path: "a.test.ts", name: "summe" } as const;
+    const state = { activity: null, planned: 0, faults: [], coverage: null, outcome: { outcome: "nothing" } } as const;
+    const alarmed: FlowEvent[] = [{ kind: "alarms", items: [lost] }, ...events];
+    expect(replay(alarmed, label).alarms).toEqual([lost]);
+    const fixed = replay([...alarmed, { kind: "alarms", items: [] }, { kind: "proof", state: { ...state, faults: [] } }], label);
+    expect(fixed.alarms).toEqual([]);
+    expect(fixed.proof?.outcome).toEqual({ outcome: "nothing" });
+    expect(replay(events, label).proof).toBeNull();
+  });
+
   it("zeigt beim Nachbessern weiter, welche Prüfung nicht fertig wurde", () => {
     const check = (outcome: "timed-out" | "passed"): FlowEvent => ({ kind: "check", phase: "implement", name: "Tests", outcome });
     const hung: FlowEvent[] = [check("timed-out"), { kind: "retry", phase: "implement", round: 2, reason: "Tests" }];
