@@ -283,7 +283,8 @@ jobs:
         run: |
           ./scripts/edge-driver.ps1 "$env:RUNNER_TEMP/treiber"
           $env:DEVWERFT_EDGE_DRIVER = "$env:RUNNER_TEMP\treiber\msedgedriver.exe"
-          foreach ($package in Get-Item target/release/bundle/nsis/*-setup.exe, target/release/bundle/msi/*.msi) {
+          # Das .msi zuerst: Es installiert dorthin, wo eine frühere -setup.exe zuletzt war.
+          foreach ($package in Get-Item target/release/bundle/msi/*.msi, target/release/bundle/nsis/*-setup.exe) {
             $env:DEVWERFT_SETUP = $package.FullName
             npm run e2e:installation
             if ($LASTEXITCODE) { exit 1 }

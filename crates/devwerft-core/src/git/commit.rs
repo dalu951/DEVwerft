@@ -582,13 +582,17 @@ impl Repo {
         }
     }
 
-    /// Aus `paths` die Dateien mit Filter, die nur scheinbar geändert sind:
-    /// libgit2 kennt Git LFS nicht und vergleicht den Inhalt mit dem Zeiger.
+    /// Aus `paths` die Dateien, die nur scheinbar geändert sind. libgit2 kennt Git
+    /// LFS nicht und vergleicht den Inhalt mit dem Zeiger. Und es hält eine Datei
+    /// schon für geändert, wenn sie eine andere Länge hat als beim Commit, auch
+    /// wenn beim Zurücksetzen unter Windows nur CRLF statt LF hineinkam.
     pub(super) fn only_seemingly_changed<'p>(
         &self,
         paths: impl Iterator<Item = &'p str>,
     ) -> HashSet<String> {
-        let suspects: Vec<&str> = paths.filter(|p| self.filter_of(p).is_some()).collect();
+        let suspects: Vec<&str> = paths
+            .filter(|p| self.filter_of(p).is_some() || self.other_line_ends(p))
+            .collect();
         let mut same = HashSet::new();
         if suspects.is_empty() || !self.has_git() {
             return same;
@@ -615,6 +619,21 @@ impl Repo {
             );
         }
         same
+    }
+
+    /// Ob die Datei CRLF enthält und eine andere Länge hat als im Index vermerkt.
+    fn other_line_ends(&self, path: &str) -> bool {
+        let entry = self
+            .inner
+            .index()
+            .ok()
+            .and_then(|index| index.get_path(Path::new(path), 0));
+        let (Some(entry), Ok(root)) = (entry, self.workdir()) else {
+            return false;
+        };
+        let file = root.join(path);
+        fs::metadata(&file).is_ok_and(|m| m.is_file() && m.len() != u64::from(entry.file_size))
+            && fs::read(&file).is_ok_and(|text| text.windows(2).any(|two| two == b"\r\n"))
     }
 }
 

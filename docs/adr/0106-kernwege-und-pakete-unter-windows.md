@@ -27,6 +27,15 @@
   - **Fehlende Rechner:** Wird ein Lauf nur rot, weil GitHub keinen Rechner frei hatte, startet
     `rerun.yml` ihn einmal neu. Erkannt wird das an GitHubs eigener Meldung. Scheiterte daneben etwas
     anderes, bleibt der Lauf rot, und ein zweites Mal startet er nicht.
+  - **Als Administrator,** wie auf GitHub-Rechnern, überhört WebView2 die Umgebungsvariable, über die der
+    Treiber den Anschluss zum Steuern öffnet. Dort setzt `edge-driver.ps1` dieselbe Angabe als Richtlinie
+    für `devwerft.exe`. Auf einem gewöhnlichen Rechner tut das Skript das nicht und verlangt eine Konsole
+    ohne diese Rechte.
+- **Was dabei auffiel und behoben ist:**
+  - Neue Eingabefelder bekamen unter Windows keinen Fokus: Das Attribut `autofocus` wirkt dort nur, solange
+    nichts anderes den Fokus hat. Jetzt tut es `use:takeFocus`, `scripts/dialog-guard.test.mjs` prüft das.
+  - Eine abgelehnte Änderung blieb unter „Prüfen“ und „Git“ als geändert stehen. Git schreibt unter Windows
+    CRLF, und libgit2 hält eine Datei mit anderer Länge für geändert. Solche Fälle entscheidet jetzt `git`.
 - **Verworfen:**
   - *`tauri-driver`:* reicht auch unter Windows nur weiter und müsste in jedem Lauf gebaut werden.
   - *Eigene Kennung der App je Durchlauf,* um mehrere gleichzeitig zu starten: Dann liefe nicht mehr das
