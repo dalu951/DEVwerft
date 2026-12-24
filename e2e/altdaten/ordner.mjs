@@ -49,15 +49,13 @@ export function unpack(version) {
   mkdirSync(home, { recursive: true });
   const place = machine({}, home);
   if (!windows) execFileSync("tar", ["xzf", join(here, version, "rest.tar.gz"), "-C", home]);
-  const config = windows ? join(place.env.APPDATA, "dev.devwerft.app") : join(home, CONFIG);
-  const data = windows ? config : join(home, DATA);
-  cpSync(join(here, version, "config"), config, { recursive: true });
-  cpSync(join(here, version, "data"), data, { recursive: true });
+  cpSync(join(here, version, "config"), place.config, { recursive: true });
+  cpSync(join(here, version, "data"), place.data, { recursive: true });
   const halt = join(home, ".claude/halt");
   mkdirSync(dirname(halt), { recursive: true });
   writeFileSync(halt, "");
   // So stehen die Pfade in den Daten, auch unter Windows.
-  return { ...place, config, data, path: (name) => `${home}/Projekte/${name}`, release: () => rmSync(halt, { force: true }) };
+  return { ...place, path: (name) => `${home}/Projekte/${name}`, release: () => rmSync(halt, { force: true }) };
 }
 
 /** Ruft einen Befehl der App auf wie ihre Oberfläche. `"__kanal__"` wird zu einem Kanal. */

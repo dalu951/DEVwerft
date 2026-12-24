@@ -109,13 +109,16 @@ export function machine(projects = {}, home = mkdtempSync(join(tmpdir(), "devwer
     return { id: `p${i + 1}`, name, path, opened: 100 - i };
   });
   const env = environment(home, bin);
+  const config = join(env.APPDATA ?? join(home, ".config"), "dev.devwerft.app");
   if (list.length) {
-    const config = join(env.APPDATA ?? join(home, ".config"), "dev.devwerft.app");
     mkdirSync(config, { recursive: true });
     writeFileSync(join(config, "projects.json"), JSON.stringify({ projects: list, active: "p1" }));
   }
   return {
     home,
+    config,
+    // Unter Windows ist es derselbe Ordner.
+    data: env.APPDATA ? config : join(home, ".local/share/dev.devwerft.app"),
     path: (name) => join(home, "Projekte", name),
     // Git schreibt unter Windows je nach Einstellung CRLF.
     read: (...parts) => readFileSync(join(home, "Projekte", ...parts), "utf8").replaceAll("\r\n", "\n"),
@@ -274,6 +277,8 @@ export class App {
   async keepEvidence(name) {
     mkdirSync(evidence, { recursive: true });
     const base = join(evidence, name.replace(/[^\p{L}\p{N}]+/gu, "-"));
+    // Kam die App gar nicht hoch, sagt der Fehler selbst schon alles.
+    if (!this.page) return;
     await this.page.picture().then((png) => writeFileSync(`${base}.png`, png)).catch(() => {});
     const text = await this.text().catch((err) => String(err));
     writeFileSync(`${base}.txt`, `${text}\n\n--- Ausgabe ---\n${this.page.output()}`);

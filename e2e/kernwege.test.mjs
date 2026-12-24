@@ -215,8 +215,7 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
   });
 
   way("Beschädigte Dateien sperren nichts", { projects: { Liste: LISTE } }, async (app, place, measure) => {
-    const config = join(place.home, ".config/dev.devwerft.app");
-    const data = join(place.home, ".local/share/dev.devwerft.app");
+    const { config, data } = place;
     await app.close();
     mkdirSync(data, { recursive: true });
     const broken = { [join(config, "budget.json")]: '{"monthly_usd": 2', [join(config, "autopilot.json")]: "", [join(data, "journeys.json")]: "[]" };

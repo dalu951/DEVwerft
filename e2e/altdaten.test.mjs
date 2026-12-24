@@ -6,7 +6,7 @@ import { App } from "./app.mjs";
 import { VERSIONS, unpack } from "./altdaten/ordner.mjs";
 import { everything, settings } from "./altdaten/pruefen.mjs";
 
-describe("Daten älterer Fassungen", { concurrency: 3 }, () => {
+describe("Daten älterer Fassungen", { concurrency: process.platform === "win32" ? 1 : 3 }, () => {
   test("mindestens eine Fassung liegt bereit", () => assert.ok(VERSIONS.length));
 
   for (const version of VERSIONS) {
