@@ -18,6 +18,7 @@ mod review;
 mod since;
 mod stash;
 mod sync;
+mod tracked;
 mod types;
 mod versions;
 mod withheld;
@@ -44,6 +45,9 @@ pub use sync::{
     ConflictFile, Operation, PullMode, Remote, Segment, SyncOutcome, SyncState,
     conflict_agent_brief, parse_conflicts,
 };
+#[cfg(test)]
+pub(crate) use tracked::track_all;
+pub(crate) use tracked::{overlooked, tracked_below, tracked_entries};
 pub use types::{
     BranchCleanup, BranchInfo, ChangeKind, CleanupReason, CommitDetail, CommitFile, CommitInfo,
     DeletedBranch, FileChange, MergeOutcome, RepoInfo, StashEntry, Worktree,

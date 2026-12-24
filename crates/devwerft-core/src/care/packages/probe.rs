@@ -3,6 +3,7 @@
 //! und Yarn. Sie sehen nur eine Kopie, laufen abgeschottet, und zurück kommen
 //! allein die Sperrdateien.
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -11,6 +12,7 @@ use tempfile::TempDir;
 use super::refresh::lock_files;
 use crate::care::deps::DepsError;
 use crate::care::ecosystem::{Project, SKIP};
+use crate::git::overlooked;
 use crate::storage::write_atomic;
 
 /// Größere Dateien braucht keine Paketverwaltung zum Auflösen.
@@ -34,8 +36,8 @@ fn failed(path: &Path, err: impl std::fmt::Display) -> DepsError {
 }
 
 impl Probe {
-    /// Kopiert, was Git nicht ignoriert. Verweise bleiben weg, sie könnten aus
-    /// dem Projekt hinausführen.
+    /// Kopiert, was Git nicht ignoriert oder trotzdem kennt. Verweise bleiben weg,
+    /// sie könnten aus dem Projekt hinausführen.
     pub fn new(root: &Path, project: &Project) -> Result<Self, DepsError> {
         let temp = tempfile::Builder::new()
             .prefix("devwerft-pakete-")
@@ -63,18 +65,28 @@ impl Probe {
                             && e.path().parent().is_some_and(|p| p.ends_with(".yarn"))))
             })
             .build();
-        for entry in walk.filter_map(Result::ok) {
+        let mut files: BTreeSet<PathBuf> = walk
+            .filter_map(Result::ok)
+            .filter(|e| e.file_type().is_some_and(|t| t.is_file()))
+            .map(|e| e.into_path())
+            .collect();
+        let skip = [SKIP, &["cache", "unplugged"]].concat();
+        // Versionierte Umgebungsdateien braucht kein Paketwerkzeug.
+        files.extend(overlooked(root, &files, &skip).into_iter().filter(|file| {
+            let name = file.file_name().unwrap_or_default().to_string_lossy();
+            !name.starts_with(".env")
+        }));
+        for file in files {
             // Yarn 2 und neuer liegt oft selbst im Projekt.
-            let release = entry
-                .path()
+            let release = file
                 .parent()
                 .is_some_and(|p| p.ends_with(".yarn/releases") || p.ends_with(".yarn/plugins"));
-            let small = entry.metadata().is_ok_and(|m| m.len() <= MAX_FILE);
-            if entry.file_type().is_some_and(|t| t.is_file()) && (small || release) {
-                let Ok(rel) = entry.path().strip_prefix(root) else {
+            let small = file.metadata().is_ok_and(|m| m.len() <= MAX_FILE);
+            if small || release {
+                let Ok(rel) = file.strip_prefix(root) else {
                     continue;
                 };
-                bring(entry.path(), &copy.join(rel))?;
+                bring(&file, &copy.join(rel))?;
             }
         }
         for file in lock_files(&origin) {
@@ -167,5 +179,29 @@ mod tests {
         assert_eq!(read("uv.lock").unwrap(), "neu");
         assert_eq!(read("pyproject.toml").unwrap(), "alt");
         assert!(read("poetry.lock").is_err() && read("neu.txt").is_err());
+    }
+
+    #[test]
+    fn versioniertes_kommt_mit_auch_wenn_git_es_ausschliesst() {
+        let place = tempfile::tempdir().unwrap();
+        let root = place.path().join("p");
+        let write = |file: &str| {
+            let file = root.join(file);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "x").unwrap();
+        };
+        write("gen/teil/pyproject.toml");
+        write("gen/.env");
+        fs::write(root.join(".gitignore"), "gen/\n").unwrap();
+        crate::git::track_all(&root);
+        write("gen/lokal.txt");
+        let project = Project {
+            ecosystem: Ecosystem::Python,
+            dir: String::new(),
+        };
+        let probe = Probe::new(&root, &project).unwrap();
+        let has = |file: &str| probe.root().join(file).exists();
+        assert!(has("gen/teil/pyproject.toml"));
+        assert!(!has("gen/.env") && !has("gen/lokal.txt"));
     }
 }

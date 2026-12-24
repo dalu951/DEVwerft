@@ -284,7 +284,13 @@ jobs:
         with:
           workspaces: ". -> target"
       - name: Stückliste schreiben
-        run: cargo run --locked -p devwerft-core --example stueckliste -- . DEVwerft "$VERSION" "$BOM"
+        # Gradle liest DEVwerft nicht. Diese Dateien stehen in der Liste als nicht
+        # erfasst (ADR-0096), jede andere Lücke bricht das Release ab.
+        run: >-
+          cargo run --locked -p devwerft-core --example stueckliste -- . DEVwerft "$VERSION" "$BOM"
+          mobile/src-tauri/gen/android/build.gradle.kts
+          mobile/src-tauri/gen/android/app/build.gradle.kts
+          mobile/src-tauri/gen/android/buildSrc/build.gradle.kts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: stueckliste

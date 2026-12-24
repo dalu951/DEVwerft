@@ -97,6 +97,8 @@ Programme und Zeilenenden in Tests deshalb nicht auf Linux zuschneiden.
   `devwerft_core::foreign` in Aufträge an Agenten, nie roh und nie als Ziel des Nutzers (ADR-0046).
 - **Git, das etwas ändert,** nur über `git::Repo` oder `care::git_command`, nie mit
   `Command::new("git")`: Hooks sind Code aus dem Projekt und laufen nur abgeschottet (ADR-0045).
+- **Dateien im Projekt suchen:** `.gitignore` allein übersieht, was trotzdem in Git steht. Nach
+  `ignore::WalkBuilder` deshalb `git::overlooked` oder `git::tracked_below` ergänzen (ADR-0096).
 - **Agenten-Einstellungen im Projekt** (Hooks, MCP, Skills) schreibt die App nur in `trust::keep`,
   sonst wartet der nächste Agent auf eine Freigabe (ADR-0051).
 - **Fehler im Hintergrund** mit `diagnostics::fault` festhalten, nicht mit `eprintln!`. Stehen darin

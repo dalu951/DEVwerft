@@ -100,7 +100,7 @@ The security watch in the “Security” tab looks for newly published vulnerabi
 
 ### What gets checked
 
-For this, DEVwerft reads your project's lockfiles. They list which building blocks are used in which version. This works with Cargo, npm, pnpm, Yarn, Bun, Go, uv, Poetry, `requirements.txt`, Composer and Bundler.
+For this, DEVwerft reads your project's lockfiles. They list which building blocks are used in which version. This works with Cargo, npm, pnpm, Yarn, Bun, Go, uv, Poetry, `requirements.txt`, Composer and Bundler. Whatever is in Git is always read, even if its folder is listed in `.gitignore`.
 
 Whatever can't be checked is listed under “Not checked” with the reason, for example because a lockfile is missing or DEVwerft doesn't know the package manager yet. “No known problems” only appears if everything has really been checked.
 

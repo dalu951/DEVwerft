@@ -47,6 +47,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Parallele Agenten unter macOS:** Startete DEVwerft gerade ein anderes Programm, galten freie Ports manchmal als belegt. Die Suche öffnet sie dafür nicht mehr selbst.
 - **Prüfung vor dem Veröffentlichen:** Auf langsamen oder ausgelasteten Rechnern wartet sie jetzt länger auf die Anmeldung an deinem Produkt. Bisher meldete sie dann, dass sie an Tabellen nicht herankam.
 - **Schutz unter macOS:** Ein Agent konnte den Git-Ordner deines Projekts umbenennen und so geschützte Einstellungen darin ändern. Das geht nicht mehr.
+- **Sicherheitsprüfung ohne blinden Fleck:** Stand eine Sperrdatei in Git, ihr Ordner aber in `.gitignore`, las DEVwerft sie nicht und meldete trotzdem „Keine bekannten Probleme“. Jetzt wird alles gelesen, was in Git steht. Auch Suchen und Ersetzen, große Versionssprünge und die Freigabe neuer Projekte übersehen solche Dateien nicht mehr.
 
 ## [0.1.2] – 23.12.2026
 

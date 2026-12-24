@@ -126,6 +126,23 @@ fn findet_die_teile_aller_agenten() {
 }
 
 #[test]
+fn uebergangene_ordner_zaehlen_wenn_sie_in_git_stehen() {
+    let p = place();
+    git(&p.project, &["init", "-q"]);
+    write(&p.project, "target/.claude/settings.json", HOOK);
+    write(&p.project, "node_modules/a/.mcp.json", "{}");
+    git(&p.project, &["add", "-A", "-f"]);
+    write(&p.project, "node_modules/b/.mcp.json", "{}");
+    let report = p.trust.report(&p.project);
+    let mut found = open(&report);
+    found.sort();
+    assert_eq!(
+        found,
+        ["node_modules/a/.mcp.json", "target/.claude/settings.json"]
+    );
+}
+
+#[test]
 fn skripte_aus_hooks_gehoeren_dazu() {
     let p = place();
     git(&p.project, &["init", "-q"]);

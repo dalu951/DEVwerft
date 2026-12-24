@@ -100,7 +100,7 @@ Die Sicherheitswache im Reiter „Sicherheit“ sieht stündlich nach, ob neue S
 
 ### Was geprüft wird
 
-DEVwerft liest dafür die Sperrdateien deines Projekts. Darin steht, welche Bausteine in welcher Version verwendet werden. Das klappt mit Cargo, npm, pnpm, Yarn, Bun, Go, uv, Poetry, `requirements.txt`, Composer und Bundler.
+DEVwerft liest dafür die Sperrdateien deines Projekts. Darin steht, welche Bausteine in welcher Version verwendet werden. Das klappt mit Cargo, npm, pnpm, Yarn, Bun, Go, uv, Poetry, `requirements.txt`, Composer und Bundler. Was in Git steht, wird immer gelesen, auch wenn sein Ordner in `.gitignore` steht.
 
 Was sich nicht prüfen lässt, steht unter „Nicht geprüft“ mit dem Grund, zum Beispiel weil eine Sperrdatei fehlt oder DEVwerft die Paketverwaltung noch nicht kennt. „Keine bekannten Probleme“ erscheint nur, wenn wirklich alles geprüft wurde.
 
