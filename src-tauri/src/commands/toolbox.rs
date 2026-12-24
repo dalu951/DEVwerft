@@ -1,0 +1,369 @@
+//! Vom leeren Rechner zum angemeldeten Agenten (ADR-0104). Das Installieren
+//! dauert Minuten und läuft weiter, wenn man den Bereich verlässt; die
+//! Oberfläche fragt den Stand ab.
+
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use devwerft_core::ecc::{Readiness, Setup, SystemRunner};
+use devwerft_core::harness::{self, HarnessKind};
+use devwerft_core::models::ModelStore;
+#[cfg(debug_assertions)]
+use devwerft_core::toolbox::Bundle;
+use devwerft_core::toolbox::{
+    AGENTS, Event, Login, LoginStatus, Part, Phase, Places, Signed, Tool, Toolbox, ToolboxError,
+    agent_page, places, signed_in,
+};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Manager, State};
+use tauri_plugin_opener::OpenerExt;
+
+use super::blocking;
+use super::forge::Keyring;
+use super::journey::fits;
+use super::models::models_file;
+
+#[derive(Default)]
+pub struct Tools {
+    run: Mutex<Option<Run>>,
+    login: Mutex<Option<Login>>,
+}
+
+struct Run {
+    status: Status,
+    stop: Arc<AtomicBool>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Status {
+    agent: HarnessKind,
+    running: bool,
+    phase: Option<Phase>,
+    /// Leer, wenn es um den Agenten geht.
+    tool: Option<Tool>,
+    done: u64,
+    total: u64,
+    error: Option<String>,
+    /// Vom Nutzer angehalten, kein Fehler.
+    stopped: bool,
+}
+
+impl Status {
+    fn new(agent: HarnessKind) -> Self {
+        Self {
+            agent,
+            running: true,
+            phase: None,
+            tool: None,
+            done: 0,
+            total: 0,
+            error: None,
+            stopped: false,
+        }
+    }
+
+    fn note(&mut self, event: Event) {
+        match event {
+            Event::Phase(phase, tool) => {
+                (self.phase, self.tool) = (Some(phase), tool);
+                (self.done, self.total) = (0, 0);
+            }
+            Event::Bytes(done, total) => (self.done, self.total) = (done, total),
+        }
+    }
+
+    fn finish(&mut self, result: Result<(), Failure>) {
+        self.running = false;
+        match result {
+            Ok(()) => {}
+            Err(Failure::Tool(ToolboxError::Stopped)) => self.stopped = true,
+            Err(Failure::Tool(err)) => self.error = Some(err.to_string()),
+            Err(Failure::Setup(text)) => self.error = Some(text),
+        }
+    }
+}
+
+enum Failure {
+    Tool(ToolboxError),
+    Setup(String),
+}
+
+impl Tools {
+    fn runs(&self) -> MutexGuard<'_, Option<Run>> {
+        self.run.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn login(&self) -> MutexGuard<'_, Option<Login>> {
+        self.login.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn begin(&self, agent: HarnessKind) -> Result<Arc<AtomicBool>, ToolboxError> {
+        let mut run = self.runs();
+        if run.as_ref().is_some_and(|run| run.status.running) {
+            return Err(ToolboxError::Busy);
+        }
+        let stop = Arc::new(AtomicBool::new(false));
+        *run = Some(Run {
+            status: Status::new(agent),
+            stop: Arc::clone(&stop),
+        });
+        Ok(stop)
+    }
+
+    fn update(&self, change: impl FnOnce(&mut Status)) {
+        if let Some(run) = self.runs().as_mut() {
+            change(&mut run.status);
+        }
+    }
+}
+
+/// Zum Ausprobieren in Entwicklungsständen: Archive von einem eigenen Server.
+/// Was in der Datei fehlt, kommt weiter vom Hersteller.
+#[cfg(debug_assertions)]
+fn rehearse(toolbox: &mut Toolbox<'_, SystemRunner>) {
+    let Some(file) = std::env::var_os("DEVWERFT_TOOLBOX_REHEARSAL") else {
+        return;
+    };
+    let read = std::fs::read_to_string(file)
+        .map_err(|e| e.to_string())
+        .and_then(|text| serde_json::from_str::<Vec<Bundle>>(&text).map_err(|e| e.to_string()));
+    match read {
+        Ok(bundles) => {
+            toolbox
+                .bundles
+                .retain(|own| bundles.iter().all(|b| b.tool != own.tool));
+            toolbox.bundles.extend(bundles);
+        }
+        Err(err) => {
+            devwerft_core::diagnostics::fault("Probe-Einstellungen für Werkzeuge unlesbar", err)
+        }
+    }
+}
+
+fn toolbox(places: &Places) -> Toolbox<'static, SystemRunner> {
+    #[allow(unused_mut)]
+    let mut toolbox = Toolbox::new(places.clone(), &SystemRunner);
+    #[cfg(debug_assertions)]
+    rehearse(&mut toolbox);
+    toolbox
+}
+
+fn here() -> Result<&'static Places, ToolboxError> {
+    places().ok_or(ToolboxError::Other)
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Agent {
+    kind: HarnessKind,
+    label: &'static str,
+    installed: bool,
+    /// DEVwerft kann ihn installieren und anmelden.
+    guided: bool,
+    signed: Signed,
+    /// Taugt für „Mein Produkt“.
+    builds: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Overview {
+    parts: Vec<Part>,
+    agents: Vec<Agent>,
+}
+
+/// Wer mit eigenem Modell arbeitet, braucht keine Anmeldung beim Anbieter.
+fn own_model(file: &Path, agent: HarnessKind) -> bool {
+    ModelStore::new(file, &Keyring)
+        .load()
+        .is_ok_and(|settings| settings.use_for.contains_key(&agent))
+}
+
+#[tauri::command]
+pub async fn toolbox_overview(app: AppHandle) -> Result<Overview, String> {
+    let file = models_file(&app)?;
+    blocking(move || {
+        let parts = toolbox(here()?).parts();
+        let agents = harness::detect(&SystemRunner)
+            .into_iter()
+            .map(|info| {
+                let guided = AGENTS.contains(&info.kind);
+                let signed = if !info.installed || !guided {
+                    Signed::Unknown
+                } else if own_model(&file, info.kind) {
+                    Signed::In
+                } else {
+                    signed_in(&SystemRunner, info.kind)
+                };
+                Agent {
+                    kind: info.kind,
+                    label: info.label,
+                    installed: info.installed,
+                    guided,
+                    signed,
+                    builds: fits(info.autonomy),
+                }
+            })
+            .collect();
+        Ok::<_, ToolboxError>(Overview { parts, agents })
+    })
+    .await
+}
+
+fn install(
+    agent: HarnessKind,
+    hooks: bool,
+    stop: &Arc<AtomicBool>,
+    on: &mut dyn FnMut(Event),
+) -> Result<(), Failure> {
+    let toolbox = toolbox(here().map_err(Failure::Tool)?);
+    if AGENTS.contains(&agent) {
+        toolbox.install(agent, stop, on)
+    } else {
+        // Diesen Agenten hat der Nutzer schon, ihm fehlt nur Git oder Node.js.
+        toolbox.install_tools(stop, on)
+    }
+    .map_err(Failure::Tool)?;
+    if stop.load(Ordering::Relaxed) {
+        return Err(Failure::Tool(ToolboxError::Stopped));
+    }
+    on(Event::Phase(Phase::Setup, None));
+    match Setup::new(&SystemRunner).prepare_harness(agent, None, hooks) {
+        Ok(Readiness::Blocked { reason }) => Err(Failure::Setup(reason)),
+        Ok(_) => Ok(()),
+        Err(err) => Err(Failure::Setup(err.to_string())),
+    }
+}
+
+/// Beginnt mit dem Installieren und kehrt sofort zurück.
+#[tauri::command]
+pub fn toolbox_install(
+    app: AppHandle,
+    agent: HarnessKind,
+    hooks: bool,
+    tools: State<'_, Tools>,
+) -> Result<(), String> {
+    let stop = tools.begin(agent).map_err(|err| err.to_string())?;
+    std::thread::spawn(move || {
+        /// Auch nach einem Absturz darf der nächste Versuch beginnen.
+        struct Guard(AppHandle);
+        impl Drop for Guard {
+            fn drop(&mut self) {
+                self.0
+                    .state::<Tools>()
+                    .update(|status| status.running = false);
+            }
+        }
+        let guard = Guard(app);
+        let tools = guard.0.state::<Tools>();
+        let result = install(agent, hooks, &stop, &mut |event| {
+            tools.update(|status| status.note(event));
+        });
+        tools.update(|status| status.finish(result));
+    });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn toolbox_status(tools: State<'_, Tools>) -> Option<Status> {
+    tools.runs().as_ref().map(|run| run.status.clone())
+}
+
+#[tauri::command]
+pub fn toolbox_stop(tools: State<'_, Tools>) {
+    if let Some(run) = tools.runs().as_ref() {
+        run.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+/// Startet die Anmeldung des Agenten, eine laufende endet dabei.
+#[tauri::command]
+pub async fn toolbox_login(app: AppHandle, agent: HarnessKind, usage: bool) -> Result<(), String> {
+    blocking(move || {
+        let tools = app.state::<Tools>();
+        // Erst beenden: Codex wartet auf einem festen Anschluss.
+        *tools.login() = None;
+        let login = Login::start(agent, usage)?;
+        *tools.login() = Some(login);
+        Ok::<_, ToolboxError>(())
+    })
+    .await
+}
+
+#[tauri::command]
+pub fn toolbox_login_status(tools: State<'_, Tools>) -> Option<LoginStatus> {
+    tools.login().as_ref().map(Login::status)
+}
+
+#[tauri::command]
+pub fn toolbox_login_code(code: String, tools: State<'_, Tools>) -> Result<(), String> {
+    tools
+        .login()
+        .as_ref()
+        .ok_or(ToolboxError::Login)
+        .and_then(|login| login.code(&code))
+        .map_err(|err| err.to_string())
+}
+
+#[tauri::command]
+pub fn toolbox_login_stop(tools: State<'_, Tools>) {
+    *tools.login() = None;
+}
+
+/// Was sich im Browser öffnen lässt. Adressen kommen nie aus der Oberfläche.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "kebab-case", tag = "page")]
+pub enum Page {
+    Tool { tool: Tool },
+    Agent { agent: HarnessKind },
+    Login,
+}
+
+#[tauri::command]
+pub fn toolbox_open(app: AppHandle, page: Page, tools: State<'_, Tools>) -> Result<(), String> {
+    let url = match page {
+        Page::Tool { tool } => Some(tool.page().to_string()),
+        Page::Agent { agent } => agent_page(agent).map(str::to_string),
+        Page::Login => tools.login().as_ref().and_then(|login| login.status().link),
+    };
+    app.opener()
+        .open_url(url.ok_or("Dazu gibt es keine Seite.")?, None::<&str>)
+        .map_err(|err| err.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn nur_ein_durchgang_zur_zeit() {
+        let tools = Tools::default();
+        tools.begin(HarnessKind::Claude).unwrap();
+        assert!(tools.begin(HarnessKind::Codex).is_err());
+        tools.update(|status| {
+            status.note(Event::Phase(Phase::Download, Some(Tool::Git)));
+            status.note(Event::Bytes(1, 2));
+        });
+        let seen = tools.runs().as_ref().unwrap().status.clone();
+        assert_eq!((seen.tool, seen.done, seen.total), (Some(Tool::Git), 1, 2));
+
+        // Anhalten ist kein Fehler, alles andere schon.
+        tools.update(|status| status.finish(Err(Failure::Tool(ToolboxError::Stopped))));
+        let seen = tools.runs().as_ref().unwrap().status.clone();
+        assert!(seen.stopped && !seen.running && seen.error.is_none());
+        tools.begin(HarnessKind::Codex).unwrap();
+        tools.update(|status| status.finish(Err(Failure::Tool(ToolboxError::Offline))));
+        let seen = tools.runs().as_ref().unwrap().status.clone();
+        assert!(seen.error.unwrap().contains("Internet"));
+    }
+
+    #[test]
+    fn seiten_kommen_als_namen() {
+        let page = |text: &str| serde_json::from_str::<Page>(text);
+        assert!(matches!(
+            page(r#"{"page":"tool","tool":"node"}"#),
+            Ok(Page::Tool { tool: Tool::Node })
+        ));
+        assert!(matches!(page(r#"{"page":"login"}"#), Ok(Page::Login)));
+        assert!(page(r#"{"page":"https://example.org"}"#).is_err());
+    }
+}

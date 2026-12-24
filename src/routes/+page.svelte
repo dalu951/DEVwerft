@@ -404,7 +404,7 @@
       </LazyView>
     {:else if active === "Einrichtung"}
       <LazyView name="Setup" load={() => import("#lib/Setup.svelte").then((m) => m.default)}>
-        {#snippet children(Comp)}<Comp />{/snippet}
+        {#snippet children(Comp)}<Comp onModels={() => (active = "Modelle")} />{/snippet}
       </LazyView>
     {:else if active === "Handbuch"}
       <LazyView name="HandbookView" load={() => import("#lib/components/HandbookView.svelte").then((m) => m.default)}>

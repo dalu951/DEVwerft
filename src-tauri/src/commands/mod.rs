@@ -50,6 +50,7 @@ pub mod speech;
 pub mod system;
 pub mod talks;
 pub mod terminal;
+pub mod toolbox;
 pub mod trust;
 pub mod updates;
 pub mod upgrade;

@@ -137,7 +137,7 @@ const SECRETS: [&str; 68] = [
 ];
 
 /// Werkzeuge im Benutzerordner, nur lesbar.
-const TOOLS: [&str; 60] = [
+const TOOLS: [&str; 61] = [
     ".gitconfig",
     ".config/git/config",
     ".config/git/ignore",
@@ -168,6 +168,8 @@ const TOOLS: [&str; 60] = [
     ".local/bin",
     ".local/lib",
     ".local/share/claude",
+    // Von DEVwerft installiert (ADR-0104), unter Windows in `Programs`.
+    ".local/share/devwerft-werkzeuge",
     ".local/share/fnm",
     ".local/share/mise",
     ".local/share/pnpm",
