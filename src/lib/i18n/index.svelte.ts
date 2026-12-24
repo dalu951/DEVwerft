@@ -68,6 +68,7 @@ import usable from "./messages/usable";
 import toolbox from "./messages/toolbox";
 import trust from "./messages/trust";
 import updates from "./messages/updates";
+import lead from "./messages/lead";
 import upgrade from "./messages/upgrade";
 import uptime from "./messages/uptime";
 import { plain, translator } from "./said";
@@ -75,7 +76,7 @@ import { plain, translator } from "./said";
 export { LOCALES, type Locale } from "./core";
 
 /** Alle Bereiche. Neue Dateien aus `messages/` hier anhängen. */
-export const modules = [shell, files, palette, onboarding, common, projects, sandbox, checkLimit, setup, sessions, attachments, speech, skills, newProject, git, forges, models, modelCheck, localModel, logins, companion, demo, care, roadmap, activity, archive, prTalks, review, hunks, insight, hunt, proof, gitsync, queue, resume, rewind, requests, research, ideas, inbox, design, journey, publish, learnmcp, evals, explain, automations, autopilot, backup, ciwatch, securityWatch, terminal, updates, handbook, foreign, toolbox, trust, damaged, diagnostics, trial, usable, preview, upgrade, uptime] as const;
+export const modules = [shell, files, palette, onboarding, common, projects, sandbox, checkLimit, setup, sessions, attachments, speech, skills, newProject, git, forges, models, modelCheck, localModel, logins, companion, demo, care, roadmap, activity, archive, prTalks, review, hunks, insight, hunt, proof, gitsync, queue, resume, rewind, requests, research, ideas, inbox, design, journey, publish, learnmcp, evals, explain, automations, autopilot, backup, ciwatch, securityWatch, terminal, updates, handbook, foreign, toolbox, trust, damaged, diagnostics, trial, usable, preview, upgrade, uptime, lead] as const;
 
 const catalogs = {
   de: Object.assign({}, ...modules.map((m) => m.de)) as Record<string, Message>,

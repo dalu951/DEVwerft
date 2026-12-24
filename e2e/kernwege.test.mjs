@@ -1,7 +1,7 @@
 // Die Kernwege der App von Anfang bis Ende (ADR-0085): echte App, echtes Git, nachgebauter
 // Agent, nur Tastatur. Auf jeder Station misst axe-core, ob schwere Hürden dazukamen.
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { App, KEY, git, machine } from "./app.mjs";
@@ -194,6 +194,55 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.sees("Alles geprüft");
     await measure("Prüfen, fertig");
     assert.equal(git(dir, "diff", "--name-only"), "");
+  });
+
+  // Die Prüfung des Projekts lehnt Kaputtes ab.
+  const TEILE = {
+    "package.json": `${JSON.stringify({ name: "teile", private: true, scripts: { test: "node --test" } }, null, 2)}\n`,
+    "test/teile.test.js": `const test = require("node:test");
+const assert = require("node:assert");
+const { existsSync, readFileSync, readdirSync } = require("node:fs");
+const { join } = require("node:path");
+
+const dir = join(__dirname, "..", "teile");
+test("kein Teil ist kaputt", () => {
+  for (const name of existsSync(dir) ? readdirSync(dir) : []) assert.match(readFileSync(join(dir, name), "utf8"), /^Teil/);
+});
+`,
+  };
+  way("Projektleitung mit zehn Threads", { projects: { Teile: TEILE } }, async (app, place, measure) => {
+    const dir = place.path("Teile");
+    const halt = join(place.home, ".claude", "halt");
+    mkdirSync(join(place.home, ".claude"), { recursive: true });
+    writeFileSync(halt, "");
+
+    await app.use("Projektleitung");
+    await app.ready(/^Agent und Berechtigungen/);
+    await measure("Projektleitung, leer");
+    await app.reach("Nachricht an die Projektleitung");
+    await app.type("Schreib zehn Teile und ein Verzeichnis");
+    await app.press(KEY.ctrl, KEY.enter);
+    await app.sees("10 arbeiten, 1 warten, 0 fertig", 60_000);
+    await app.sees("Wartet auf #1, #2, #3");
+    await measure("Projektleitung, zehn Threads");
+
+    // Mitten in der Arbeit endet die App. Danach geht alles in den alten Kopien weiter.
+    await app.restart(place);
+    await app.use("Projektleitung");
+    await app.ready("Alle fortsetzen");
+    await measure("Projektleitung nach dem Neustart");
+    rmSync(halt);
+    await app.use("Alle fortsetzen");
+    await app.sees("Alles ist fertig: zehn Teile und das Verzeichnis.", 180_000);
+    await measure("Projektleitung, fertig");
+
+    const names = Array.from({ length: 10 }, (_, i) => `teil-${i + 1}.txt`);
+    for (const [i, name] of names.entries()) assert.equal(place.read("Teile", "teile", name), `Teil ${i + 1}\n`);
+    assert.equal(place.read("Teile", "verzeichnis.txt"), `${[...names].sort().join("\n")}\n`);
+    assert.equal(git(dir, "status", "--porcelain"), "");
+    assert.equal(git(dir, "worktree", "list").split("\n").length, 1, "Die Kopien sind weg");
+    // Jede Datei kam genau einmal ins Projekt.
+    for (const name of names) assert.equal(git(dir, "log", "--no-merges", "--format=%h", "--", `teile/${name}`).split("\n").length, 1, name);
   });
 
   way("Dialoge halten den Fokus", { projects: { Liste: LISTE, Zweites: LISTE } }, async (app, place, measure) => {

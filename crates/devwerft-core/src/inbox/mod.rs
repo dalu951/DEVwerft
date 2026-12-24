@@ -105,6 +105,8 @@ pub enum Place {
     Automation,
     /// Versionssprung in der Repo-Pflege (ADR-0091).
     Upgrade,
+    /// Die Projektleitung (ADR-0110).
+    Lead,
     /// Der Wächter in „Mein Produkt“.
     Live,
 }

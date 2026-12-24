@@ -5,6 +5,7 @@ mod afar;
 mod cleanup;
 mod clone;
 mod commit;
+mod config;
 mod error;
 mod graph;
 mod history;

@@ -211,6 +211,28 @@ fn verweigert_zusammenfuehren_mit_offenen_aenderungen() {
 }
 
 #[test]
+fn eine_neue_datei_stoert_nur_wenn_die_arbeit_dieselbe_mitbringt() {
+    let (dir, base, repo) = projekt();
+    let wt = repo.add_worktree(base.path(), "Neu", "claude").unwrap();
+    commit_in(&wt.path, "neu.txt", "neu\n");
+    schreibe(dir.path(), "zettel.txt", "egal\n");
+    schreibe(dir.path(), "neu.txt", "von mir\n");
+    assert_eq!(
+        repo.merge_worktree("neu").unwrap(),
+        MergeOutcome::Unsaved {
+            files: vec!["neu.txt".into()],
+            rewound: false
+        }
+    );
+    assert_eq!(text(dir.path().join("neu.txt")), "von mir\n");
+    std::fs::remove_file(dir.path().join("neu.txt")).unwrap();
+    assert!(matches!(
+        repo.merge_worktree("neu").unwrap(),
+        MergeOutcome::Merged { .. }
+    ));
+}
+
+#[test]
 fn entfernt_arbeitskopie_mit_und_ohne_branch() {
     let (_dir, base, repo) = projekt();
     let a = repo

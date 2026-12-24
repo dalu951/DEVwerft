@@ -37,7 +37,7 @@ export type InboxReason =
   | "certificate-soon"
   | "domain-soon"
   | "site-faults";
-export type InboxPlace = "session" | "flow" | "parallel" | "product" | "ci" | "reviews" | "trust" | "budget" | "models" | "live" | "automation" | "upgrade";
+export type InboxPlace = "session" | "flow" | "parallel" | "product" | "ci" | "reviews" | "trust" | "budget" | "models" | "live" | "automation" | "upgrade" | "lead";
 
 export interface InboxItem {
   id: string;
@@ -110,6 +110,8 @@ export function sectionOf(place: InboxPlace) {
       return "Repo-Pflege";
     case "automation":
       return "Automationen";
+    case "lead":
+      return "Projektleitung";
     case "budget":
     case "models":
       return "Modelle";

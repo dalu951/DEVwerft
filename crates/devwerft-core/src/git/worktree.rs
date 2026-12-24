@@ -7,11 +7,12 @@ use std::path::{Path, PathBuf};
 
 use git2::{BranchType, Repository, RepositoryState, WorktreeAddOptions, build::CheckoutBuilder};
 
+use super::config;
 use super::error::GitError;
 use super::leftover::Leftover;
 use super::native::command_error;
 use super::repo::Repo;
-use super::types::{ChangeKind, MergeOutcome, Worktree};
+use super::types::{ChangeKind, FileChange, MergeOutcome, Worktree};
 use super::withheld::Withheld;
 
 /// Präfix der Branches, die Devwerft für parallele Agenten anlegt.
@@ -98,14 +99,15 @@ impl Repo {
             return Err(err);
         }
 
-        let mut config = main.config()?;
         let first_line = task.lines().next().unwrap_or_default().trim();
-        config.set_str(&format!("branch.{branch_name}.description"), task.trim())?;
-        config.set_str(&format!("branch.{branch_name}.{TASK_KEY}"), first_line)?;
-        config.set_str(&format!("branch.{branch_name}.{AGENT_KEY}"), agent)?;
-        if let Some(base) = &base {
-            config.set_str(&format!("branch.{branch_name}.{BASE_KEY}"), base)?;
-        }
+        let key = |key: &str| format!("branch.{branch_name}.{key}");
+        config::edit(&main, |config| {
+            config.set_str(&key("description"), task.trim())?;
+            config.set_str(&key(TASK_KEY), first_line)?;
+            config.set_str(&key(AGENT_KEY), agent)?;
+            base.iter()
+                .try_for_each(|base| config.set_str(&key(BASE_KEY), base))
+        })?;
         self.worktree(&name)
     }
 
@@ -376,10 +378,17 @@ impl Repo {
         if !found.is_empty() {
             return Ok(MergeOutcome::Markers { found });
         }
+        let files = changed_between(&main, &ours, &theirs)?;
+        // Neue Dateien stören nur, wenn die Arbeit dieselben mitbringt.
+        let in_the_way = |c: &FileChange| {
+            c.staged.is_some()
+                || c.unstaged != Some(ChangeKind::Untracked)
+                || files.contains(&c.path)
+        };
         let unsaved: Vec<String> = main_repo
             .status()?
             .into_iter()
-            .filter(|c| c.staged.is_some() || c.unstaged != Some(ChangeKind::Untracked))
+            .filter(in_the_way)
             .map(|c| c.path)
             .collect();
         if !unsaved.is_empty() {
@@ -388,7 +397,6 @@ impl Repo {
                 rewound: false,
             });
         }
-        let files = changed_between(&main, &ours, &theirs)?;
 
         if main_repo.has_git() {
             return main_repo.merge_branch(&wt, files);
@@ -510,13 +518,15 @@ impl Repo {
         prune.valid(true).working_tree(true).locked(false);
         handle.prune(Some(&mut prune))?;
         if delete_branch {
-            if let Ok(mut branch) = main.find_branch(&wt.branch, BranchType::Local) {
-                branch.delete()?;
-            }
-            if let Ok(mut config) = main.config() {
+            // Vor dem Branch: Sonst räumt libgit2 hier auf und tauscht die Datei aus.
+            config::edit(&main, |config| {
                 for key in ["description", TASK_KEY, AGENT_KEY, BASE_KEY] {
                     let _ = config.remove(&format!("branch.{}.{key}", wt.branch));
                 }
+                Ok(())
+            })?;
+            if let Ok(mut branch) = main.find_branch(&wt.branch, BranchType::Local) {
+                branch.delete()?;
             }
         }
         Ok(())

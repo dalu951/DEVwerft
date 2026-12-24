@@ -92,7 +92,7 @@ describe("Posteingang", () => {
   });
 
   it("führt jeden Eintrag in den passenden Bereich", () => {
-    const places: InboxPlace[] = ["session", "flow", "parallel", "product", "ci", "reviews", "trust", "budget", "models", "live", "automation", "upgrade"];
+    const places: InboxPlace[] = ["session", "flow", "parallel", "product", "ci", "reviews", "trust", "budget", "models", "live", "automation", "upgrade", "lead"];
     expect(places.map(sectionOf)).toEqual([
       "Sitzungen",
       "Sitzungen",
@@ -106,6 +106,7 @@ describe("Posteingang", () => {
       "Mein Produkt",
       "Automationen",
       "Repo-Pflege",
+      "Projektleitung",
     ]);
   });
 

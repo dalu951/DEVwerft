@@ -2,6 +2,18 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
+## [0.1.4] – in Vorbereitung
+
+### Neue Funktionen
+
+- **Projektleitung mit Threads:** Unter „Projektleitung“ schreibst du, was entstehen soll. Die Leitung verteilt die Arbeit an bis zu zehn Threads zugleich. Jeder arbeitet in seiner eigenen Kopie, wird geprüft, bessert nach und wird übernommen. Zwei Threads bearbeiten nie dieselbe Datei, darüber wacht DEVwerft selbst. Du legst fest, was sie dürfen, und erlaubst auf Wunsch alles mit einem Klick. Das geht mit jedem unterstützten Agenten.
+
+### Behoben
+
+- **Mehrere Arbeitskopien auf einmal:** Wurden zwei Kopien im selben Augenblick angelegt, konnte eine davon scheitern.
+- **Schutz der Git-Einstellungen:** Legte DEVwerft eine Arbeitskopie an oder entfernte sie, konnte ein gerade laufender Agent danach die Git-Einstellungen des Projekts ändern. Das ist jetzt ausgeschlossen.
+- **Eigene neue Datei im Weg:** Liegt im Projektordner eine neue Datei, die auch die Arbeit eines Agenten mitbringt, bietet DEVwerft jetzt an, sie zu sichern. Bisher kam nur eine Fehlermeldung.
+
 ## [0.1.3] – in Vorbereitung
 
 ### Neue Funktionen

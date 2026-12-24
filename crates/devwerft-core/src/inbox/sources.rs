@@ -264,6 +264,26 @@ pub fn upgrade(upgrade: &Upgrade) -> Option<Item> {
     })
 }
 
+pub fn lead_id(project: &Path) -> String {
+    format!("done:lead:{}", project.display())
+}
+
+/// In einer Projektleitung läuft nichts mehr (ADR-0110). `failed` sagt, was sie
+/// aufhält, sonst ist `reply` ihre letzte Antwort.
+pub fn lead(project: &Path, reply: &str, failed: Option<&str>, at: i64) -> Item {
+    let reason = if failed.is_some() {
+        Reason::Failed
+    } else {
+        Reason::Finished
+    };
+    Item {
+        project: Some(project.to_path_buf()),
+        subject: first_line(reply, SUBJECT),
+        detail: shorten(failed.unwrap_or_default(), DETAIL),
+        ..item(lead_id(project), Kind::Done, reason, Place::Lead, at)
+    }
+}
+
 /// Rote CI für einen Commit. `note` sagt, warum nicht repariert wurde oder was
 /// die Reparatur ergab.
 pub fn red_ci(
