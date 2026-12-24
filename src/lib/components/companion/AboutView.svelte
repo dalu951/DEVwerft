@@ -31,7 +31,7 @@
 
   <h2>{t("about.aiTitle")}</h2>
   <p>{t("about.ai")}</p>
-  <p>{t("consent.who")}</p>
+  <p>{t("about.provider")}</p>
   <p role="status">{t(consent.given ? "about.given" : "about.notGiven")}</p>
   {#if consent.given}
     <button class="ui-btn" onclick={() => consent.revoke()}>{t("about.revoke")}</button>
