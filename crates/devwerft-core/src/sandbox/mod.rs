@@ -5,6 +5,7 @@
 //!
 //! - Linux: bubblewrap, ersatzweise Landlock
 //! - macOS: Seatbelt (`sandbox-exec`)
+//! - Windows: eigenes Konto mit eigenen Dateirechten (ADR-0090)
 //! - sonst: nur geheime Umgebungsvariablen entfernen
 //!
 //! Die App ruft einmal [`configure`] auf; danach gilt der Schutz für jeden
@@ -23,8 +24,10 @@ mod policy;
 mod seatbelt;
 mod settings;
 mod tree;
+#[cfg(windows)]
+mod windows;
 
-pub use detect::{Level, detect, nests};
+pub use detect::{Level, detect, nests, recheck};
 pub(crate) use env::is_secret;
 pub use finish::{Finished, Stopped, finish};
 pub(crate) use finish::{GRACE, finish_gently};
@@ -36,3 +39,5 @@ pub use settings::{ExtraFolder, ProjectSandbox, SandboxError, SandboxStore};
 pub(crate) use tree::kill_tree;
 pub use tree::stop_all;
 pub(crate) use tree::{Tree, spawn};
+#[cfg(windows)]
+pub use windows::{play_role, remove, setup};

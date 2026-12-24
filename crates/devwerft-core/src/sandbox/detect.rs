@@ -1,14 +1,14 @@
 //! Welche Abschottung dieser Rechner bietet. Geprüft wird durch Ausprobieren:
 //! Ein vorhandenes `bwrap` kann vom System gesperrt sein.
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Level {
-    /// Eigenes Dateisystem (bubblewrap) oder Seatbelt.
+    /// Eigenes Dateisystem (bubblewrap), Seatbelt oder eigenes Konto (Windows).
     Full,
     /// Landlock: Dateien geschützt, aber kein Schreibschutz im Projekt.
     Basic,
@@ -16,10 +16,20 @@ pub enum Level {
     Limited,
 }
 
+static LEVEL: Mutex<Option<Level>> = Mutex::new(None);
+
 /// Ergebnis der einmaligen Prüfung.
 pub fn detect() -> Level {
-    static LEVEL: OnceLock<Level> = OnceLock::new();
-    *LEVEL.get_or_init(probe)
+    *LEVEL
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get_or_insert_with(probe)
+}
+
+/// Prüft neu, nachdem der Schutz eingerichtet oder entfernt wurde.
+pub fn recheck() -> Level {
+    *LEVEL.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    detect()
 }
 
 /// Ob ein Agent in unserer Abschottung noch eine eigene aufbauen kann. Ubuntu
@@ -88,7 +98,16 @@ fn probe() -> Level {
     if works { Level::Full } else { Level::Limited }
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+#[cfg(windows)]
+fn probe() -> Level {
+    if super::windows::ready().is_some() && super::windows::works() {
+        Level::Full
+    } else {
+        Level::Limited
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
 fn probe() -> Level {
     Level::Limited
 }

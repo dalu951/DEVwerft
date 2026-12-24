@@ -97,9 +97,7 @@ impl SandboxStore {
         let mut folders: Vec<ExtraFolder> = Vec::new();
         for folder in &settings.folders {
             let shown = folder.path.display().to_string();
-            let path = folder
-                .path
-                .canonicalize()
+            let path = dunce::canonicalize(&folder.path)
                 .ok()
                 .filter(|p| p.is_absolute() && p.is_dir())
                 .ok_or_else(|| SandboxError::Missing(shown.clone()))?;
@@ -131,7 +129,7 @@ impl SandboxStore {
 }
 
 fn real(path: &Path) -> PathBuf {
-    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+    dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 #[cfg(test)]
@@ -140,7 +138,7 @@ mod tests {
 
     fn setup() -> (tempfile::TempDir, PathBuf, SandboxStore) {
         let dir = tempfile::tempdir().unwrap();
-        let home = dir.path().canonicalize().unwrap().join("home");
+        let home = dunce::canonicalize(dir.path()).unwrap().join("home");
         for sub in ["proj/teil", "daten", ".ssh/keys"] {
             fs::create_dir_all(home.join(sub)).unwrap();
         }

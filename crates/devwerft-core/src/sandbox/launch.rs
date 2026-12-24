@@ -10,7 +10,7 @@ use serde::Serialize;
 
 use super::detect::{Level, detect, must_replace, nests};
 use super::env::{cloud, is_withheld};
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(any(target_os = "linux", target_os = "macos", windows))]
 use super::policy::{CLAUDE_SCRATCH, Policy, PolicyInput, needed_dirs};
 use super::policy::{project_of, transcripts};
 use super::settings::SandboxStore;
@@ -201,12 +201,36 @@ impl Sandbox {
         }
     }
 
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    /// Unter einem eigenen Konto (ADR-0090).
+    #[cfg(windows)]
+    fn confined(&self, job: &Job<'_>, _level: Level) -> io::Result<Command> {
+        let account = super::windows::ready().ok_or_else(|| {
+            io::Error::other("Der Schutz ist auf diesem Rechner nicht mehr eingerichtet.")
+        })?;
+        let program = find_program(job.program, job.workdir)?;
+        std::fs::create_dir_all(self.temp())?;
+        let mut policy = self.policy(job, &program)?;
+        // Dieses Programm spielt auch unter dem anderen Konto noch eine Rolle.
+        let own = std::env::current_exe()?;
+        policy.grants.entry(own).or_insert(super::Access::Read);
+        let sids = super::windows::apply(&policy, &account)?;
+        let mut command = super::windows::relay(&program, job.args, &sids, false)?;
+        command.current_dir(&policy.workdir);
+        Ok(command)
+    }
+
+    /// Ordner für Temporäres: An den des Nutzers kommt das andere Konto nicht.
+    #[cfg(windows)]
+    fn temp(&self) -> PathBuf {
+        real(&self.cache).join("tmp")
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     fn confined(&self, job: &Job<'_>, _level: Level) -> io::Result<Command> {
         Ok(plain(job))
     }
 
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     fn policy(&self, job: &Job<'_>, program: &Path) -> io::Result<Policy> {
         std::fs::create_dir_all(&self.cache)?;
         let home = real(&self.home);
@@ -215,7 +239,7 @@ impl Sandbox {
                 let _ = std::fs::create_dir_all(home.join(dir));
             }
         }
-        let workdir = job.workdir.canonicalize()?;
+        let workdir = dunce::canonicalize(job.workdir)?;
         if job.fenced && job.harness == Some(HarnessKind::Claude) {
             // In einem schreibgeschützten Ordner lässt sich nichts anlegen.
             for dir in CLAUDE_SCRATCH {
@@ -294,8 +318,27 @@ impl Sandbox {
         ] {
             command.env(name, cache.join(dir));
         }
+        #[cfg(windows)]
+        {
+            for name in ["TEMP", "TMP"] {
+                command.env(name, self.temp());
+            }
+            // Das Projekt gehört dem Nutzer, Git läuft hier aber unter einem
+            // anderen Konto und lehnte es sonst ab.
+            let n: usize = std::env::var("GIT_CONFIG_COUNT")
+                .ok()
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(0);
+            command.env(format!("GIT_CONFIG_KEY_{n}"), "safe.directory");
+            command.env(format!("GIT_CONFIG_VALUE_{n}"), "*");
+            command.env("GIT_CONFIG_COUNT", (n + 1).to_string());
+        }
         // Schon geladene Browser weiter nutzen.
-        for dir in [".cache/ms-playwright", "Library/Caches/ms-playwright"] {
+        for dir in [
+            ".cache/ms-playwright",
+            "Library/Caches/ms-playwright",
+            "AppData/Local/ms-playwright",
+        ] {
             let dir = self.home.join(dir);
             if dir.is_dir() && std::env::var_os("PLAYWRIGHT_BROWSERS_PATH").is_none() {
                 command.env("PLAYWRIGHT_BROWSERS_PATH", dir);
@@ -305,7 +348,7 @@ impl Sandbox {
 }
 
 fn real(path: &Path) -> PathBuf {
-    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
+    dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
 /// Voller Pfad des Programms. Fehlt es, kommt derselbe Fehler wie beim
@@ -325,6 +368,32 @@ fn find_program(program: &str, workdir: &Path) -> io::Result<PathBuf> {
                 .filter(|dir| dir.is_absolute())
                 .map(|dir| real(&dir).join(program))
                 .find(|p| runs(p))
+        })
+    };
+    found.ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+}
+
+/// Wie Windows selbst sucht: Endungen aus `PATHEXT` dürfen fehlen.
+#[cfg(windows)]
+fn find_program(program: &str, workdir: &Path) -> io::Result<PathBuf> {
+    let variants = |path: PathBuf| {
+        let name = path.as_os_str().to_os_string();
+        ["", ".exe", ".bat", ".cmd"].into_iter().map(move |end| {
+            let mut name = name.clone();
+            name.push(end);
+            PathBuf::from(name)
+        })
+    };
+    // Ein Name ohne Endung ist unter Windows kein Programm.
+    let runs = |p: &PathBuf| p.extension().is_some() && p.is_file();
+    let found = if program.contains(['/', '\\']) {
+        variants(workdir.join(program)).find(runs)
+    } else {
+        std::env::var_os("PATH").and_then(|path| {
+            std::env::split_paths(&path)
+                .filter(|dir| dir.is_absolute())
+                .flat_map(|dir| variants(real(&dir).join(program)))
+                .find(runs)
         })
     };
     found.ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
