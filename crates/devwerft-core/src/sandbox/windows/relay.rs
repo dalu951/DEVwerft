@@ -258,16 +258,6 @@ fn start_restricted() -> io::Result<i32> {
             sids.push(Sid::parse(sid)?);
         }
     }
-    let probe = std::env::var("DEVWERFT_PROBE").unwrap_or_default();
-    let mut flags = DISABLE_MAX_PRIVILEGE;
-    for part in probe.split(',').filter(|p| !p.is_empty()) {
-        match part {
-            "frei" => sids.clear(),
-            "schreib" => flags |= 8,
-            "rechte" => flags &= !DISABLE_MAX_PRIVILEGE,
-            sid => sids.push(Sid::parse(sid)?),
-        }
-    }
     let list: Vec<SID_AND_ATTRIBUTES> = sids
         .iter()
         .map(|sid| SID_AND_ATTRIBUTES {
@@ -280,7 +270,7 @@ fn start_restricted() -> io::Result<i32> {
     unsafe {
         check_bool(CreateRestrictedToken(
             own.0,
-            flags,
+            DISABLE_MAX_PRIVILEGE,
             0,
             std::ptr::null(),
             0,

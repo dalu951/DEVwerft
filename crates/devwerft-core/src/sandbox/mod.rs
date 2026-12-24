@@ -13,6 +13,8 @@
 
 #[cfg(any(target_os = "linux", test))]
 mod bwrap;
+#[cfg(any(windows, test))]
+mod crates;
 mod detect;
 mod env;
 mod finish;

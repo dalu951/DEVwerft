@@ -8,6 +8,8 @@ pub(super) mod namespace;
 mod proxy;
 mod rules;
 
+#[cfg(any(windows, test))]
+pub(super) use proxy::read_head;
 pub(super) use proxy::{Filter, blocked};
 pub use rules::NetRules;
 pub(super) use rules::{Target, endpoint, own_endpoints};

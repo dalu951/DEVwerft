@@ -475,15 +475,25 @@ impl Sandbox {
             for name in ["TEMP", "TMP"] {
                 command.env(name, self.temp());
             }
-            // Das Projekt gehört dem Nutzer, Git läuft hier aber unter einem
-            // anderen Konto und lehnte es sonst ab.
             let n: usize = std::env::var("GIT_CONFIG_COUNT")
                 .ok()
                 .and_then(|n| n.parse().ok())
                 .unwrap_or(0);
-            command.env(format!("GIT_CONFIG_KEY_{n}"), "safe.directory");
-            command.env(format!("GIT_CONFIG_VALUE_{n}"), "*");
-            command.env("GIT_CONFIG_COUNT", (n + 1).to_string());
+            let settings = [
+                // Das Projekt gehört dem Nutzer, Git läuft hier aber unter einem
+                // anderen Konto und lehnte es sonst ab.
+                ("safe.directory", "*"),
+                // Die Verschlüsselung von Windows gibt es im Schutz nicht.
+                ("http.sslBackend", "openssl"),
+            ];
+            for (i, (key, value)) in settings.iter().enumerate() {
+                command.env(format!("GIT_CONFIG_KEY_{}", n + i), key);
+                command.env(format!("GIT_CONFIG_VALUE_{}", n + i), value);
+            }
+            command.env("GIT_CONFIG_COUNT", (n + settings.len()).to_string());
+            if let Err(err) = super::crates::offer(&cache.join("cargo")) {
+                crate::diagnostics::fault("Rust-Pakete fehlen im Schutz", err);
+            }
         }
         // Schon geladene Browser weiter nutzen.
         for dir in [

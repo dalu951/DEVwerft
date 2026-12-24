@@ -34,6 +34,10 @@
     aber über benannte Objekte miteinander, die ein eingeschränkter Agent nicht anlegen darf. Der Name
     dieser Objekte hängt am Pfad von Git Bash. Die App legt sie deshalb je Platz vorab an, und zwei
     Agenten teilen sich nie dieselben.
+  - **Rust-Pakete reicht die App weiter.** Windows verweigert Programmen mit eingeschränkten Rechten
+    seine eigene Verschlüsselung (Schannel, „SEC_E_NO_CREDENTIALS“), auch wenn man ihnen fast alle
+    Kennungen gibt. Cargo kennt dort keine andere. Ein kleiner Dienst in der App holt deshalb
+    Verzeichnis und Pakete von crates.io, Cargo prüft weiter die Prüfsummen. Git nimmt im Schutz OpenSSL.
 - **Entscheidung für das Netz:**
   - **Je Projekt, von Haus aus offen.** Eingeschränkt erreicht ein Agent sein Modell, den Dienst seines
     Herstellers, die üblichen Paketverzeichnisse und was der Nutzer erlaubt: einen Namen, `*.name` oder
@@ -49,7 +53,9 @@
 - **Nachweis:** Ein Testagent darf auf allen drei Systemen eine Datei im Benutzerordner nicht lesen und
   eine nicht erlaubte Adresse nicht erreichen: `tests/sandbox.rs` unter Linux und macOS,
   `tests/sandbox_windows.rs` unter Windows. Letzterer legt Konten an und läuft deshalb nur mit
-  `DEVWERFT_SCHUTZ_TEST=1`, so in der CI. @@ECHTE@@
+  `DEVWERFT_SCHUTZ_TEST=1`, so in der CI. Einmalig liefen unter Linux und Windows auch alle sechs echten
+  Agenten gegen ein nachgestelltes Modell, mit und ohne Netzregeln: Jeder führte im Schutz einen Befehl
+  aus, der die fremde Datei nicht lesen und die gesperrte Adresse nicht erreichen konnte.
 - **Grenzen:**
   - Ein erlaubtes Ziel ist ein Weg nach draußen. Wer bei einem Paketverzeichnis veröffentlichen darf,
     könnte auch dorthin etwas schicken.
@@ -66,6 +72,10 @@
     kann sie dann womöglich nicht lesen.
   - Die erste Freigabe eines großen Ordners dauert unter Windows, bei Werkzeugen mit Hunderttausenden
     Dateien Minuten. Die App erledigt das bei der Einrichtung und beim Start im Hintergrund.
+  - Andere Programme, die auf die Verschlüsselung von Windows bauen, erreichen dort keine
+    `https`-Adressen: das `curl` von Windows, Webabrufe in PowerShell, NuGet und Verzeichnisse für
+    Rust-Pakete neben crates.io. Node, Python und Go bringen eine eigene mit. .NET-Pakete lädt man
+    vorher selbst im Terminal.
   - Git Bash läuft unter Windows nur aus „Git for Windows“, nicht aus einem eigenen MSYS2. Andere
     Programme, die benannte Windows-Objekte anlegen, etwa gemeinsame Sperren zwischen Prozessen,
     scheitern unter Umständen.

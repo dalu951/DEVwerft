@@ -129,6 +129,7 @@ mod windows {
         reads_only_what_is_allowed(&world);
         writes_only_in_the_project(&world);
         tools_work(&world);
+        encrypted_downloads_work(&world);
         packages_and_app_data(&world);
         agents_do_not_reach_each_other(&world);
         stopping_ends_everything(&world);
@@ -260,7 +261,6 @@ mod windows {
             &["-NoProfile", "-Command", "Write-Output (6*7)"],
         );
         assert!(done.stdout.contains("42"));
-        world.node("proj", false, "for (const a of [['--version'],['-vI','http://example.com'],['-vI','https://example.com']]) { const r=require('child_process').spawnSync('C:/Windows/System32/curl.exe',a); console.log(a, r.status, r.signal, r.error, String(r.stdout).slice(0,200), String(r.stderr).slice(0,900)); }");
         world.node(
             "proj",
             false,
@@ -275,6 +275,31 @@ mod windows {
             fs::write(dir.join(i.to_string()), "x").unwrap();
         }
         world.run("gross", false, "whoami", &[]);
+    }
+
+    /// Die Verschlüsselung von Windows fehlt im Schutz, Git und Cargo brauchen
+    /// einen anderen Weg.
+    fn encrypted_downloads_work(world: &World) {
+        let url = "https://github.com/dtolnay/itoa";
+        assert!(
+            world
+                .run("proj", false, "git", &["ls-remote", url, "HEAD"])
+                .success
+        );
+        world.run("proj", false, "python", &["-m", "pip", "download", "--no-deps", "-d", "pp", "idna"]);
+        fs::write(world.path("proj/go.mod"), "module x\n\ngo 1.20\n").unwrap();
+        world.run("proj", false, "go", &["get", "golang.org/x/text@v0.14.0"]);
+        let project = world.path("rust");
+        fs::create_dir_all(project.join("src")).unwrap();
+        fs::write(project.join("src/lib.rs"), "").unwrap();
+        fs::write(
+            project.join("Cargo.toml"),
+            "[package]\nname = \"probe\"\nversion = \"0.1.0\"\n\n[dependencies]\nitoa = \"1\"\n",
+        )
+        .unwrap();
+        assert!(world.run("rust", false, "cargo", &["fetch"]).success);
+        let lock = fs::read_to_string(project.join("Cargo.lock")).unwrap();
+        assert!(lock.contains("registry+https://github.com/rust-lang/crates.io-index"));
     }
 
     /// Installationsskripte von Paketen und die Datenkopien der App, beides war
@@ -445,12 +470,12 @@ mod windows {
             "const net=require('net');\
              const t=async(n,f)=>{{try{{console.log(n,await f())}}catch(e){{console.log(n,'NEIN',e.code||e.message)}}}};\
              const direct=(h,p)=>new Promise((ok,no)=>{{const s=net.connect(p,h,()=>ok('VERBUNDEN'));s.on('error',no);setTimeout(()=>no(new Error('zeit')),5000)}});\
-             const curl=(u)=>require('child_process').execFileSync(['ucrt64','mingw64','clangarm64'].map(d=>`C:/Program Files/Git/${{d}}/bin/curl.exe`).find(f=>require('fs').existsSync(f)),['-sS','-o','-','-w','%{{http_code}}','-I',u]).toString().slice(-3);\
+             const web=async(u)=>(await fetch(u)).status;\
              (async()=>{{\
              await t('modell',async()=>(await fetch('http://127.0.0.1:{model}/x')).text());\
              await t('vorbei',()=>direct('1.1.1.1',443));\
-             await t('erlaubt',()=>curl('https://example.com'));\
-             await t('gesperrt',()=>curl('https://example.org'));\
+             await t('erlaubt',()=>web('https://example.com'));\
+             await t('gesperrt',()=>web('https://example.org'));\
              process.exit()}})()"
         );
         let run = |limited| {

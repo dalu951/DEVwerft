@@ -170,7 +170,7 @@ fn listen(filter: Arc<Filter>) -> io::Result<u16> {
     Ok(port)
 }
 
-fn read_head(reader: &mut impl BufRead) -> io::Result<Vec<u8>> {
+pub(in crate::sandbox) fn read_head(reader: &mut impl BufRead) -> io::Result<Vec<u8>> {
     let mut head = Vec::new();
     loop {
         let before = head.len();
