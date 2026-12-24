@@ -2,24 +2,31 @@
 //! Änderungen eines PRs per `git fetch` in das lokale Repository, ein Agent
 //! liest den Diff nur lesend und antwortet mit Befunden, und Devwerft schreibt
 //! sie als Kommentar zurück zum Dienst. Die Review-Arbeitsweise von ECC läuft
-//! dabei unsichtbar im Hintergrund mit (ADR-0008).
+//! dabei unsichtbar im Hintergrund mit (ADR-0008). Große PRs prüft er in
+//! Portionen, auf Wunsch prüft ein zweiter Agent unabhängig mit (ADR-0087).
 
+mod compare;
+mod cost;
 mod report;
+mod run;
 mod source;
+mod split;
 mod store;
 mod watch;
 
+pub use cost::{Estimate, estimate};
 pub use report::ParsedReply;
-pub use report::{inline_comments, parse_reply, render_comment, review_prompt};
+pub use report::{inline_comments, parse_reply, render_comment};
+pub use run::{Progress, Seat, review};
 pub use source::{GitPrSource, PrDiff, PrSource, pr_ref};
+pub use split::{Limits, Part, Plan, SkipReason, Skipped, plan};
 pub use store::{ReviewSettings, ReviewStore};
 pub use watch::{Candidate, candidates};
 
 use serde::{Deserialize, Serialize};
 
-use crate::flow::{Agent, AgentStep, FlowError, Phase};
+use crate::flow::FlowError;
 use crate::foreign::Hidden;
-use crate::forge::PullRequest;
 use crate::harness::HarnessKind;
 
 /// Wie schwer ein Befund wiegt, schwerster zuerst.
@@ -43,13 +50,40 @@ impl Severity {
     }
 }
 
-/// Gesamturteil des Reviews.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Gesamturteil des Reviews, das strengste zuletzt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Verdict {
     Approve,
     Comment,
     RequestChanges,
+}
+
+impl Verdict {
+    pub fn label(self) -> &'static str {
+        match self {
+            Verdict::Approve => "Sieht gut aus",
+            Verdict::Comment => "Hinweise",
+            Verdict::RequestChanges => "Nachbessern",
+        }
+    }
+}
+
+/// Was der andere Agent zu einem Befund sagt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Stance {
+    Agree,
+    Disagree,
+    Unsure,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Opinion {
+    pub by: HarnessKind,
+    pub stance: Stance,
+    #[serde(default)]
+    pub reason: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,6 +93,26 @@ pub struct Finding {
     #[serde(default)]
     pub line: Option<u32>,
     pub message: String,
+    /// Wer ihn gefunden hat. Nur gesetzt, wenn zwei Agenten geprüft haben.
+    #[serde(default)]
+    pub found_by: Option<HarnessKind>,
+    /// Fehlt, solange der andere Agent nichts dazu gesagt hat.
+    #[serde(default)]
+    pub opinion: Option<Opinion>,
+}
+
+/// Einer von zwei Agenten, die unabhängig geprüft haben.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reviewer {
+    pub harness: HarnessKind,
+    /// Sein eigenes Urteil. Fehlt, wenn er nichts geprüft hat.
+    pub verdict: Option<Verdict>,
+    /// Dateien, die nur der andere geprüft hat.
+    #[serde(default)]
+    pub missed: Vec<String>,
+    /// Warum er vorher aufgehört hat.
+    #[serde(default)]
+    pub error: Option<String>,
 }
 
 /// Ergebnis eines Reviews für einen bestimmten Stand (`head_sha`) eines PRs.
@@ -76,12 +130,24 @@ pub struct Review {
     /// Der Kommentar ist beim Dienst angekommen.
     #[serde(default)]
     pub posted: bool,
-    /// Der Diff war zu groß und wurde gekürzt.
+    /// Nur in Reviews vor ADR-0087: Geprüft wurde nur der Anfang des Diffs.
     #[serde(default)]
     pub truncated: bool,
     /// Was im PR versteckt war und deshalb nicht zum Agenten ging (ADR-0046).
     #[serde(default)]
     pub hidden: Vec<Hidden>,
+    /// Vollständig geprüfte Dateien.
+    #[serde(default)]
+    pub files: Vec<String>,
+    /// Nicht oder nur teilweise geprüfte Dateien.
+    #[serde(default)]
+    pub skipped: Vec<Skipped>,
+    /// In so vielen Portionen wurde geprüft.
+    #[serde(default)]
+    pub parts: usize,
+    /// Leer, wenn nur ein Agent geprüft hat.
+    #[serde(default)]
+    pub reviewers: Vec<Reviewer>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -101,62 +167,4 @@ impl From<FlowError> for ReviewError {
             other => ReviewError::Agent(other.to_string()),
         }
     }
-}
-
-/// Lässt die schon geholten Änderungen eines PRs (siehe [`PrSource`]) vom
-/// Agenten prüfen. `activity` sieht jeden Arbeitsschritt des Agenten.
-pub fn review_diff(
-    agent: &mut dyn Agent,
-    harness: HarnessKind,
-    pr: &PullRequest,
-    diff: &PrDiff,
-    now: i64,
-    activity: &mut dyn FnMut(&str, &str),
-) -> Result<Review, ReviewError> {
-    let base = Review {
-        number: pr.number,
-        title: pr.title.clone(),
-        head_sha: diff.head_sha.clone(),
-        harness,
-        verdict: Verdict::Approve,
-        summary: String::new(),
-        findings: Vec::new(),
-        reviewed_at: now,
-        posted: false,
-        truncated: diff.truncated,
-        hidden: Vec::new(),
-    };
-    if diff.diff.trim().is_empty() {
-        return Ok(Review {
-            summary: "Der Pull Request enthält keine Änderungen gegenüber dem Ziel-Branch.".into(),
-            ..base
-        });
-    }
-    let (prompt, hidden) = review_prompt(pr, diff);
-    let step = AgentStep {
-        phase: Phase::Review,
-        prompt,
-        read_only: true,
-    };
-    let reply = agent.run(&step, activity)?;
-    if !reply.success {
-        return Err(ReviewError::Agent(if reply.summary.trim().is_empty() {
-            "Der Agent hat das Review abgebrochen.".into()
-        } else {
-            reply.summary
-        }));
-    }
-    let parsed = parse_reply(&reply.summary);
-    // Was der Agent nicht sehen konnte, darf er nicht freigeben.
-    let verdict = match parsed.verdict {
-        Verdict::Approve if !hidden.is_empty() => Verdict::Comment,
-        verdict => verdict,
-    };
-    Ok(Review {
-        verdict,
-        hidden,
-        summary: parsed.summary,
-        findings: parsed.findings,
-        ..base
-    })
 }

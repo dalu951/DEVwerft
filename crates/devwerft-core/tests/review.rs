@@ -13,10 +13,16 @@ use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError};
 use devwerft_core::forge::{Account, ForgeKind, Method, PullRequest, client_for};
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::review::{
-    Finding, GitPrSource, PrDiff, PrSource, Review, ReviewError, ReviewSettings, ReviewStore,
-    Severity, Verdict, candidates, parse_reply, pr_ref, render_comment, review_diff,
+    Finding, GitPrSource, Limits, PrDiff, PrSource, Progress, Review, ReviewError, ReviewSettings,
+    ReviewStore, Seat, Severity, SkipReason, Verdict, candidates, parse_reply, plan, pr_ref,
+    render_comment, review as check,
 };
 use tempfile::TempDir;
+
+const LIMITS: Limits = Limits {
+    part: 80_000,
+    parts: 4,
+};
 
 fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
@@ -111,8 +117,10 @@ fn holt_den_diff_eines_github_prs_ohne_den_arbeitsordner_zu_aendern() {
     assert!(diff.diff.contains("+fn suche() {}"), "{}", diff.diff);
     // Sperrdateien bleiben draußen.
     assert!(!diff.diff.contains("Cargo.lock"));
-    assert_eq!(diff.files, vec!["lib.rs".to_string()]);
-    assert!(!diff.truncated);
+    let plan = plan(&diff, LIMITS);
+    assert_eq!(plan.files, ["lib.rs"]);
+    assert_eq!(plan.skipped[0].file, "Cargo.lock");
+    assert_eq!(plan.skipped[0].reason, SkipReason::Generated);
     assert_eq!(git(work.path(), &["rev-parse", "HEAD"]), head_before);
     assert_eq!(git(work.path(), &["status", "--porcelain"]), "");
 }
@@ -190,18 +198,26 @@ fn review() -> Review {
                 file: "src/db.rs".into(),
                 line: Some(40),
                 message: "SQL wird aus\nNutzereingabe | zusammengesetzt".into(),
+                found_by: None,
+                opinion: None,
             },
             Finding {
                 severity: Severity::Low,
                 file: String::new(),
                 line: None,
                 message: "Tests fehlen".into(),
+                found_by: None,
+                opinion: None,
             },
         ],
         reviewed_at: 1,
         posted: false,
         truncated: true,
         hidden: vec![],
+        files: vec![],
+        skipped: vec![],
+        parts: 1,
+        reviewers: vec![],
     }
 }
 
@@ -246,10 +262,21 @@ impl Agent for OneShot {
 fn diff(text: &str) -> PrDiff {
     PrDiff {
         head_sha: "abc1234".into(),
-        files: vec!["lib.rs".into()],
+        generated: vec![],
         diff: text.into(),
-        truncated: false,
     }
+}
+
+fn check_one(
+    agent: &mut dyn Agent,
+    harness: HarnessKind,
+    number: u64,
+    text: &str,
+    progress: &mut dyn FnMut(Progress),
+) -> Result<Review, ReviewError> {
+    let mut seats = [Seat { harness, agent }];
+    let plan = plan(&diff(text), LIMITS);
+    check(&mut seats, &pr(number, "suche"), &plan, 99, progress)
 }
 
 #[test]
@@ -262,13 +289,17 @@ fn agent_prueft_nur_lesend_mit_dem_diff_im_auftrag() {
         vec![],
     );
     let mut seen = vec![];
-    let result = review_diff(
+    let result = check_one(
         &mut agent,
         HarnessKind::Codex,
-        &pr(7, "suche"),
-        &diff("+fn suche() {}\n"),
-        99,
-        &mut |tool, detail| seen.push(format!("{tool} {detail}")),
+        7,
+        "+fn suche() {}
+",
+        &mut |p| {
+            if let Progress::Tool { tool, detail } = p {
+                seen.push(format!("{tool} {detail}"));
+            }
+        },
     )
     .unwrap();
     assert_eq!(result.verdict, Verdict::Approve);
@@ -285,27 +316,11 @@ fn agent_prueft_nur_lesend_mit_dem_diff_im_auftrag() {
 #[test]
 fn leerer_diff_braucht_keinen_agenten_und_fehler_werden_weitergegeben() {
     let mut agent = OneShot(Err(FlowError::Cancelled), vec![]);
-    let empty = review_diff(
-        &mut agent,
-        HarnessKind::Claude,
-        &pr(1, "x"),
-        &diff(""),
-        1,
-        &mut |_, _| {},
-    )
-    .unwrap();
+    let empty = check_one(&mut agent, HarnessKind::Claude, 1, "", &mut |_| {}).unwrap();
     assert!(empty.summary.contains("keine Änderungen"));
     assert!(agent.1.is_empty());
 
-    let err = review_diff(
-        &mut agent,
-        HarnessKind::Claude,
-        &pr(1, "x"),
-        &diff("+a\n"),
-        1,
-        &mut |_, _| {},
-    )
-    .unwrap_err();
+    let err = check_one(&mut agent, HarnessKind::Claude, 1, "+a\n", &mut |_| {}).unwrap_err();
     assert_eq!(err, ReviewError::Cancelled);
 
     let mut failing = OneShot(
@@ -315,15 +330,7 @@ fn leerer_diff_braucht_keinen_agenten_und_fehler_werden_weitergegeben() {
         }),
         vec![],
     );
-    let err = review_diff(
-        &mut failing,
-        HarnessKind::Claude,
-        &pr(1, "x"),
-        &diff("+a\n"),
-        1,
-        &mut |_, _| {},
-    )
-    .unwrap_err();
+    let err = check_one(&mut failing, HarnessKind::Claude, 1, "+a\n", &mut |_| {}).unwrap_err();
     assert_eq!(err.to_string(), "Kontingent aufgebraucht");
 }
 
@@ -356,10 +363,20 @@ fn speicher_ersetzt_gleichen_stand_und_merkt_versand() {
         auto: true,
         post_automatically: true,
         harness: HarnessKind::Gemini,
+        second: Some(HarnessKind::Codex),
         include_own: false,
     };
     store.set_settings(settings.clone()).unwrap();
     assert_eq!(store.settings(), settings);
+    assert_eq!(
+        settings.reviewers(),
+        [HarnessKind::Gemini, HarnessKind::Codex]
+    );
+    let twice = ReviewSettings {
+        second: Some(HarnessKind::Gemini),
+        ..settings.clone()
+    };
+    assert_eq!(twice.reviewers(), [HarnessKind::Gemini]);
     assert_eq!(store.reviews().len(), 2);
 }
 
