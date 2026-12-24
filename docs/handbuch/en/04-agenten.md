@@ -16,6 +16,8 @@ The guided way for everything that is meant to stay. Describe what you want, and
 
 The task can also come from the roadmap or from an open issue. For larger plans, turn on research: DEVwerft then first finds out what is needed and schedules big things into the roadmap.
 
+If the agent deletes or skips tests along the way, DEVwerft asks it about that once. If it stays that way, you see the hint in the flow and in the pull request. With “At the end, use small faults to check whether the tests are any good”, small faults go into a copy during the final check. If no test notices them, the agent improves the tests once. This takes up to 10 minutes longer.
+
 ### Stopping and time limit
 
 “Stop” ends the agent and everything it started, including running tests. This takes a few seconds at most. Whatever has been changed so far stays on the branch.

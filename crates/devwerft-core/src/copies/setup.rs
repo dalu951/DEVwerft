@@ -57,6 +57,16 @@ impl Copies {
         })
     }
 
+    /// Die Befehle, die eine Kopie des Projekts startklar machen: die
+    /// eingestellten, sonst der Vorschlag.
+    pub fn setup_commands(&self, repo: &Repo) -> Result<Vec<Vec<String>>, CopyError> {
+        let text = match self.settings(repo)? {
+            Some(settings) => settings.setup,
+            None => self.suggest(repo)?.setup,
+        };
+        command::parse(&text)
+    }
+
     /// Führt den Einrichtungsbefehl des Projekts in der Arbeitskopie aus.
     pub fn set_up(
         &self,

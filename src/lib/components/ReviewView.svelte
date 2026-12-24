@@ -1,5 +1,6 @@
 <script lang="ts">
   import Dictate from "#lib/components/Dictate.svelte";
+  import ProofPanel from "#lib/components/proof/ProofPanel.svelte";
   import { openInEditor } from "#lib/files.svelte";
   import { t } from "#lib/i18n/index.svelte";
   import {
@@ -30,6 +31,8 @@
   let lastReject = $state<{ undo: RejectUndo; label: string } | null>(null);
   let showAccepted = $state(false);
   let focus = $state(0);
+  /** Zählt hoch, sobald sich die Dateien geändert haben können. */
+  let version = $state(0);
 
   /** Offenes Kommentarfeld: zu einem Abschnitt, optional zu einer Zeile. */
   let draft = $state<{ path: string; hunk: string; line: number | null; excerpt: string; text: string } | null>(null);
@@ -60,6 +63,7 @@
     ]);
     focus = Math.min(focus, Math.max(0, countHunks(open) - 1));
     loaded = true;
+    version += 1;
   }
 
   const hunkLabel = (file: ReviewFile, hunk: ReviewHunk) =>
@@ -217,6 +221,8 @@
       {/if}
     </div>
   </section>
+
+  <ProofPanel project={repo} {version} {onSendToAgent} />
 
   {#if !open.length}
     <section class="card empty">

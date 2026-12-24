@@ -17,6 +17,7 @@ fn request(project: &str) -> FlowRequest {
         research: None,
         issue: None,
         attachments: None,
+        prove: false,
     }
 }
 

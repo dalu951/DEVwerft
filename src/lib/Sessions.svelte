@@ -27,6 +27,7 @@
   import AgentRequest from "#lib/components/AgentRequest.svelte";
   import RewindDialog from "#lib/components/RewindDialog.svelte";
   import MessageQueue from "#lib/components/MessageQueue.svelte";
+  import LostTests from "#lib/components/proof/LostTests.svelte";
   import ResumeCard from "#lib/components/ResumeCard.svelte";
   import { resumeApi, type Limit } from "#lib/resume.svelte";
   import type { ProjectView } from "#lib/projects.svelte";
@@ -788,6 +789,9 @@
             <p>{entry.summary || t("sessions.noSummary")}</p>
             {#if spentLine(entry.cost, entry.tokens)}
               <span class="ui-muted cost">{entry.cost !== null ? t("sessions.approx") : ""}{spentLine(entry.cost, entry.tokens)}</span>
+            {/if}
+            {#if entry.success && !running && entry === entries.at(-1)}
+              <LostTests project={workdir} />
             {/if}
             {#if entry.success && onReview && !running}
               <button class="ui-btn" onclick={onReview}>{t("sessions.reviewChanges")}</button>

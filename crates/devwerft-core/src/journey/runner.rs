@@ -247,6 +247,7 @@ impl<R: DirRunner + Clone> Checker for ReadyChecker<'_, R> {
                 name: check.name.clone(),
                 outcome: CheckOutcome::Failed,
                 output: format!("Installing the dependencies failed:\n{}", output.trim()),
+                count: None,
             },
         }
     }

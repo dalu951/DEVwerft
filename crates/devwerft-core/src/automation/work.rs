@@ -6,20 +6,24 @@
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::brief::follow_up;
 use super::{Cause, CheckNote, Outcome};
 use crate::care::scan_secrets;
 use crate::copies::{Copies, CopyError, SetupRun};
-use crate::flow::{Agent, AgentStep, Check, CheckOutcome, Checker, FlowError, Phase};
+use crate::diagnostics;
+use crate::flow::{Agent, AgentStep, Check, CheckOutcome, CheckResult, Checker, FlowError, Phase};
 use crate::git::{GitError, Repo};
+use crate::proof::{Alarm, compare, inventory, losses, none_ran};
 
 /// Mehr Bericht wird nicht aufgehoben.
 const REPORT: usize = 20_000;
 /// Name der Suche nach Zugangsdaten in der Liste der Prüfungen.
 pub const SECRET_SCAN: &str = "Secret-Scan";
+/// Name des Hinweises auf entfernte oder abgeschaltete Tests.
+pub const FEWER_TESTS: &str = "Weniger Tests als vorher";
 
 /// Fragt den Agenten und liefert seinen Bericht.
 fn ask(
@@ -82,6 +86,8 @@ pub struct Desk<'a> {
     /// Was schon vor dem Agenten offen war, z. B. aus der Einrichtung.
     before: BTreeSet<String>,
     needs_setup: bool,
+    /// Commit, von dem die Kopie ausgeht.
+    start: Option<String>,
 }
 
 impl<'a> Desk<'a> {
@@ -101,7 +107,13 @@ impl<'a> Desk<'a> {
         } else {
             copies.create_bare(repo, title, agent)?
         };
+        let start = Repo::open(&copy.worktree.path)?
+            .log(1)?
+            .into_iter()
+            .next()
+            .map(|commit| commit.id);
         Ok(Self {
+            start,
             copies,
             repo,
             name: copy.worktree.name,
@@ -109,6 +121,24 @@ impl<'a> Desk<'a> {
             before: BTreeSet::new(),
             needs_setup: equipped && copy.needs_setup,
         })
+    }
+
+    /// Tests, die der Agent entfernt oder abgeschaltet hat (ADR-0083). Dafür
+    /// läuft kein Code, das geht also auch nach einem Ereignis.
+    fn lost_tests(&self) -> Vec<Alarm> {
+        let Some(start) = &self.start else {
+            return Vec::new();
+        };
+        match Repo::open(&self.path).and_then(|repo| repo.since(start)) {
+            Ok(files) => {
+                let (before, now) = inventory(&files);
+                compare(&before, &now)
+            }
+            Err(err) => {
+                diagnostics::fault("Tests nicht verglichen", err);
+                Vec::new()
+            }
+        }
     }
 
     /// Richtet die Kopie ein, falls das für das Projekt eingestellt ist. Ohne
@@ -226,7 +256,7 @@ pub fn change(
             ..Outcome::default()
         });
     }
-    let mut verdict = verify(&desk.path, &files, cause, checker, cancel)?;
+    let mut verdict = verify(desk, &files, cause, checker, cancel)?;
     if !verdict.clean() {
         let failures = crate::flow::failure_report(&verdict.failures);
         let prompt = follow_up(&failures, &verdict.secrets);
@@ -236,7 +266,7 @@ pub fn change(
                     report = better;
                 }
                 files = changed()?;
-                verdict = verify(&desk.path, &files, cause, checker, cancel)?;
+                verdict = verify(desk, &files, cause, checker, cancel)?;
             }
             Err(FlowError::Cancelled) => return Err(FlowError::Cancelled),
             // Die Arbeit ist da, nur das Nachbessern ging nicht. Der Bericht
@@ -265,7 +295,7 @@ impl Verdict {
 }
 
 fn verify(
-    root: &Path,
+    desk: &Desk<'_>,
     files: &[String],
     cause: Cause,
     checker: &dyn Checker,
@@ -280,7 +310,7 @@ fn verify(
     };
     let secrets: Vec<String> = files
         .iter()
-        .filter_map(|f| Some((f, fs::read_to_string(root.join(f)).ok()?)))
+        .filter_map(|f| Some((f, fs::read_to_string(desk.path.join(f)).ok()?)))
         .flat_map(|(f, text)| scan_secrets(f, &text))
         .map(|s| format!("{}:{} ({})", s.file, s.line, s.rule))
         .collect();
@@ -312,6 +342,16 @@ fn verify(
         }
         results.push(checker.run(check));
         stopped()?;
+    }
+    let mut alarms = desk.lost_tests();
+    alarms.extend(none_ran(&results));
+    if !alarms.is_empty() {
+        results.push(CheckResult {
+            name: FEWER_TESTS.into(),
+            outcome: CheckOutcome::Failed,
+            output: losses(&alarms),
+            count: None,
+        });
     }
     for result in results {
         verdict.notes.push(CheckNote {

@@ -5,6 +5,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Selection } from "#lib/attachments.svelte";
 import type { Autonomy, HarnessKind } from "#lib/harness";
 import type { SessionStatus, Tokens } from "#lib/history";
+import type { Alarm, ProofState } from "#lib/proof.svelte";
 import type { Limit } from "#lib/resume.svelte";
 
 export type Phase = "prepare" | "plan" | "tests" | "implement" | "review" | "verify" | "deliver";
@@ -34,6 +35,8 @@ export interface FlowRequest {
   issue: LinkedIssue | null;
   /** Bilder und Dateien zum Ziel (ADR-0065). */
   attachments?: Selection | null;
+  /** Am Ende kleine Fehler in eine Kopie einbauen (ADR-0083). */
+  prove?: boolean;
 }
 
 /** Branch-Vorschau für ein verknüpftes Issue (wie im Rust-Kern). */
@@ -71,6 +74,9 @@ export type FlowEvent =
   | { kind: "check"; phase: Phase; name: string; outcome: CheckOutcome }
   | { kind: "plan"; text: string }
   | { kind: "hidden"; items: Hidden[] }
+  /** Verlorene Tests (ADR-0083). Ersetzt die vorige Liste. */
+  | { kind: "alarms"; items: Alarm[] }
+  | { kind: "proof"; state: ProofState }
   /** Nutzungsgrenze, direkt vor dem Ende (ADR-0079). */
   | { kind: "limit"; until: number | null }
   /** Ein unterbrochener Ablauf geht mit diesem Schritt weiter. */
@@ -168,6 +174,7 @@ export interface FlowSummary {
   attachments?: Selection | null;
   autonomy: Autonomy;
   publish: boolean;
+  prove?: boolean;
   started_at: number;
   updated_at: number;
   status: SessionStatus;
@@ -198,6 +205,8 @@ export interface Replayed {
   plan: string | null;
   result: FlowResult | null;
   hidden: Hidden[];
+  alarms: Alarm[];
+  proof: ProofState | null;
 }
 
 /**
@@ -209,9 +218,13 @@ export function replay(events: FlowEvent[], toolLabel: (name: string) => string,
   let plan: string | null = null;
   let result: FlowResult | null = null;
   let hidden: Hidden[] = [];
+  let alarms: Alarm[] = [];
+  let proof: ProofState | null = null;
   for (const event of events) {
     if (event.kind === "plan") plan = event.text;
     else if (event.kind === "hidden") hidden = mergeHidden(hidden, event.items);
+    else if (event.kind === "alarms") alarms = event.items;
+    else if (event.kind === "proof") proof = event.state;
     else if (event.kind === "finished") {
       const { kind: _, ...rest } = event;
       result = rest;
@@ -230,5 +243,5 @@ export function replay(events: FlowEvent[], toolLabel: (name: string) => string,
       }
     }
   }
-  return { view, plan, result, hidden };
+  return { view, plan, result, hidden, alarms, proof };
 }

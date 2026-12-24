@@ -15,6 +15,7 @@ mod push;
 mod replay;
 mod repo;
 mod review;
+mod since;
 mod stash;
 mod sync;
 mod types;
@@ -37,6 +38,7 @@ pub use review::{
     LineKind, NewReviewNote, RejectUndo, ReviewFile, ReviewHunk, ReviewLine, ReviewNote,
     ReviewSide, feedback_prompt,
 };
+pub use since::{Base, FileSince};
 pub use stash::{stash_apply, stash_drop, stash_list, stash_pop, stash_save};
 pub use sync::{
     ConflictFile, Operation, PullMode, Remote, Segment, SyncOutcome, SyncState,

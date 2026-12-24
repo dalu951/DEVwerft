@@ -14,7 +14,8 @@ use devwerft_core::checkpoint::Checkpoints;
 use devwerft_core::diagnostics;
 use devwerft_core::flow::{
     Delivery, Flow, FlowEvent, FlowLimits, FlowRequest, ForgeDelivery, GitWorkspace, HarnessAgent,
-    Journal, LinkedIssue, Phase, PhaseState, Progress, RoadmapTask, SystemChecker, TaskTracker,
+    Journal, LinkedIssue, Phase, PhaseState, Progress, Prover, RoadmapTask, SystemChecker,
+    TaskTracker,
 };
 use devwerft_core::forge::{AccountStore, PoliteClient, UreqClient, client_for};
 use devwerft_core::harness::{Autonomy, Tokens};
@@ -32,6 +33,7 @@ use super::blocking;
 use super::care::remote_account;
 use super::forge::{Keyring, accounts_file};
 use super::history::{now, recent};
+use super::proof::FlowProver;
 use super::sessions::ensure_ready;
 
 /// Laufende Abläufe mit ihrem Anhalte-Schalter.
@@ -469,6 +471,7 @@ fn begin(
 
     let cooldown = super::packages::cooldown(app);
     let stands = Some(super::checkpoints::store(app)?);
+    let prover = prober(app, &request, id, &cancel)?;
     let app = app.clone();
     std::thread::spawn(move || {
         let usage = Usage {
@@ -489,6 +492,7 @@ fn begin(
             attached,
             from,
             stands,
+            prover,
         };
         run(request, env, &mut means, usage, &cancel, &emit);
         agents.finished(&key);
@@ -506,6 +510,18 @@ fn begin(
         }
     });
     Ok(id)
+}
+
+fn prober(
+    app: &AppHandle,
+    request: &FlowRequest,
+    id: u64,
+    cancel: &Arc<AtomicBool>,
+) -> Result<Option<FlowProver>, String> {
+    request
+        .prove
+        .then(|| FlowProver::new(app, &request.workdir, id, cancel))
+        .transpose()
 }
 
 #[tauri::command]
@@ -588,6 +604,7 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
     );
 
     let cooldown = super::packages::cooldown(&app);
+    let prover = prober(&app, &request, id, &cancel)?;
     std::thread::spawn(move || {
         let sink = Sink::None;
         let usage = Usage {
@@ -606,6 +623,7 @@ pub(crate) fn start_headless(app: AppHandle, request: FlowRequest) -> Result<u64
             attached,
             from: None,
             stands: None,
+            prover,
         };
         run(request, env, &mut means, usage, &cancel, &emit);
         agents.finished(&key);
@@ -735,6 +753,8 @@ struct Means<'a> {
     from: Option<Progress>,
     /// Wohin die Dateien nach jedem Schritt gesichert werden.
     stands: Option<Checkpoints>,
+    /// Baut zur Probe Fehler in eine Kopie ein, wenn der Mensch das will.
+    prover: Option<FlowProver>,
 }
 
 fn run(
@@ -827,6 +847,7 @@ fn run(
     // Das Ergebnis geht erst raus, wenn der Verbrauch feststeht, damit der
     // Verlauf beim Abschluss vollständig ist.
     let mut finished = None;
+    let mut prover = means.prover.take();
     let mut keeper = Keeper(usage.sink);
     Flow {
         agent: &mut agent,
@@ -841,6 +862,7 @@ fn run(
         limits: FlowLimits::default(),
         journal: history.is_some().then_some(&mut keeper as &mut dyn Journal),
         from: means.from.take(),
+        prover: prover.as_mut().map(|p| p as &mut dyn Prover),
     }
     .run(&goal, &mut |event| match event {
         FlowEvent::Finished { .. } => finished = Some(event),

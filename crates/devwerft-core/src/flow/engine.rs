@@ -11,6 +11,7 @@ use super::progress::{Journal, Progress};
 use super::prompts::{self, IssueBrief, branch_name, issue_branch_name, title};
 use super::{FlowError, FlowEvent, LinkedIssue, Phase, PhaseState};
 use crate::care::{SecretFinding, scan_secrets};
+use crate::proof::{self, Alarm, ProofState, TestFile};
 
 /// Git-Seite des Ablaufs.
 pub trait Workspace {
@@ -33,6 +34,10 @@ pub trait Workspace {
     /// Ob die Dateien noch so sind wie bei [`Workspace::snapshot`].
     fn unchanged_since(&self, _snapshot: &str) -> bool {
         false
+    }
+    /// Die Tests in allem, was sich seit `start` geändert hat: vorher und nachher.
+    fn tests_since(&self, _start: &str) -> Option<(Vec<TestFile>, Vec<TestFile>)> {
+        None
     }
     fn changed_files(&self) -> Result<Vec<String>, FlowError>;
     fn read_file(&self, path: &str) -> Option<String>;
@@ -62,6 +67,12 @@ pub trait Delivery {
         title: &str,
         body: &str,
     ) -> Result<DeliveryReport, FlowError>;
+}
+
+/// Baut kleine Fehler in eine Kopie der Arbeit ein und sieht nach, ob die Tests
+/// sie bemerken (ADR-0083).
+pub trait Prover {
+    fn prove(&mut self, start: &str, on: &mut dyn FnMut(&ProofState)) -> ProofState;
 }
 
 /// Eine Aufgabe aus einem Plan (z. B. der Roadmap, ADR-0013), die der Ablauf
@@ -115,6 +126,8 @@ pub struct Flow<'a> {
     pub issue: Option<&'a LinkedIssue>,
     pub cancel: &'a AtomicBool,
     pub limits: FlowLimits,
+    /// Prüft auf Wunsch am Ende, ob die Tests eingebaute Fehler bemerken.
+    pub prover: Option<&'a mut dyn Prover>,
     /// Bewahrt den Zwischenstand nach jedem Schritt auf.
     pub journal: Option<&'a mut dyn Journal>,
     /// Setzt hier fort, statt neu zu beginnen.
@@ -133,6 +146,10 @@ struct Run<'f, 'a> {
     /// Der nächste Auftrag setzt eine frühere Unterhaltung fort. Ob es sie noch
     /// gibt, zeigt sich erst dann.
     recalled: bool,
+    /// Hinweise zu Tests, nach denen der Agent schon gefragt wurde.
+    asked: Vec<Alarm>,
+    /// Bemerkte und alle eingebauten Fehler.
+    proven: Option<(usize, usize)>,
 }
 
 impl<'a> Flow<'a> {
@@ -148,6 +165,8 @@ impl<'a> Flow<'a> {
             task_started: false,
             note: None,
             recalled: false,
+            asked: Vec::new(),
+            proven: None,
         };
         let outcome = match run.steps(goal.trim()) {
             Ok(outcome) => outcome,
@@ -566,7 +585,9 @@ impl Run<'_, '_> {
                     .into(),
             ));
         };
-        self.keep(|_| {});
+        // Auch die neuen Tests sollen bis zum Ende bleiben.
+        let written = self.tests_since().map(|(_, now)| now).unwrap_or_default();
+        self.keep(|p| p.tests = written);
         self.done(red);
         Ok(())
     }
@@ -593,10 +614,102 @@ impl Run<'_, '_> {
     /// 6. Abschluss-Prüfung durch Devwerft: alle Prüfungen und Secret-Scan.
     fn verify(&mut self) -> Result<(), FlowError> {
         self.begin(Phase::Verify)?;
-        let detail = self.until_green(self.flow.limits.verify_rounds, true)?;
+        let rounds = self.flow.limits.verify_rounds;
+        let mut detail = self.until_green(rounds, true)?;
+        if let Some(prompt) = self.prove()?.as_ref().and_then(proof::strengthen) {
+            self.retry(2, "Die Tests bemerken eingebaute Fehler nicht");
+            self.ask(prompt, false)?;
+            detail = self.until_green(rounds, true)?;
+            self.prove()?;
+        }
+        if let Some((caught, all)) = self.proven {
+            detail.push_str(&format!(
+                " · {caught} von {all} eingebauten Fehlern bemerkt"
+            ));
+        }
         self.keep(|_| {});
         self.done(detail);
         Ok(())
+    }
+
+    /// Lässt die Tests gegen eingebaute Fehler antreten. `None`, wenn niemand
+    /// danach gefragt hat.
+    fn prove(&mut self) -> Result<Option<ProofState>, FlowError> {
+        let Some(start) = self.progress().start.clone() else {
+            return Ok(None);
+        };
+        let Some(prover) = self.flow.prover.as_deref_mut() else {
+            return Ok(None);
+        };
+        let phase = self.phase;
+        let emit = &mut self.emit;
+        let state = prover.prove(&start, &mut |state| {
+            emit(FlowEvent::Activity {
+                phase,
+                tool: "Probe".into(),
+                detail: proof::activity_text(state),
+            });
+        });
+        self.cancelled()?;
+        self.proven = state.score();
+        (self.emit)(FlowEvent::Proof {
+            state: state.clone(),
+        });
+        Ok(Some(state))
+    }
+
+    /// Die Tests seit Beginn des Ablaufs, vorher und jetzt.
+    fn tests_since(&self) -> Option<(Vec<TestFile>, Vec<TestFile>)> {
+        let start = self.progress.as_ref()?.start.as_ref()?;
+        self.flow.workspace.tests_since(start)
+    }
+
+    /// Tests, die es vorher oder nach „Tests zuerst“ gab und die nicht mehr
+    /// laufen. Sonst wäre Grün leicht zu haben.
+    fn lost_tests(&self) -> Vec<Alarm> {
+        let Some((before, mut now)) = self.tests_since() else {
+            return Vec::new();
+        };
+        let written = &self.progress().tests;
+        // Wer wieder so ist wie am Anfang, steht nicht unter den Änderungen.
+        for file in written {
+            if !now.iter().any(|f| f.path == file.path)
+                && let Some(text) = self.flow.workspace.read_file(&file.path)
+            {
+                now.push(TestFile::read(&file.path, &text));
+            }
+        }
+        let mut alarms = proof::compare(&before, &now);
+        alarms.extend(proof::compare(written, &now));
+        alarms
+    }
+
+    /// Fragt den Agenten einmal nach neuen Hinweisen. Bleiben sie, sieht sie der
+    /// Mensch; angehalten wird dafür nicht, denn manchmal fällt ein Test zu Recht
+    /// weg. `true`, wenn der Agent etwas getan hat.
+    fn mind_tests(
+        &mut self,
+        mut alarms: Vec<Alarm>,
+        round: Option<u32>,
+    ) -> Result<bool, FlowError> {
+        alarms.sort();
+        alarms.dedup();
+        // Ist ein Test wieder da und verschwindet später erneut, zählt das neu.
+        self.asked.retain(|a| alarms.contains(a));
+        let news = alarms.iter().any(|a| !self.asked.contains(a));
+        if let Some(round) = round.filter(|_| news) {
+            self.asked.clone_from(&alarms);
+            self.retry(round, "Es laufen weniger Tests als vorher");
+            self.ask(prompts::lost_tests(&alarms), false)?;
+            return Ok(true);
+        }
+        if let Some(progress) = &mut self.progress
+            && progress.alarms != alarms
+        {
+            progress.alarms.clone_from(&alarms);
+            (self.emit)(FlowEvent::Alarms { items: alarms });
+        }
+        Ok(false)
     }
 
     /// 7. Übergeben: Commit, optional Push und Pull Request.
@@ -648,6 +761,7 @@ impl Run<'_, '_> {
             base,
             plan,
             implemented,
+            alarms,
             ..
         } = self.progress().clone();
         let short = &commit[..commit.len().min(7)];
@@ -658,6 +772,7 @@ impl Run<'_, '_> {
                     &plan,
                     &implemented,
                     self.flow.issue,
+                    &proof_notes(&alarms, self.proven),
                 );
                 let report = delivery.publish(&branch, base.as_deref(), &pr_title, &body)?;
                 (format!("Commit {short} · {}", report.note), report.pr_url)
@@ -739,6 +854,7 @@ impl Run<'_, '_> {
                 name: format!("Git hook {hook}"),
                 outcome: CheckOutcome::Failed,
                 output: reason,
+                count: None,
             };
             self.ask(prompts::fix(&[rejected]), false)?;
             self.until_green(rounds, true)?;
@@ -766,6 +882,7 @@ impl Run<'_, '_> {
             let mut checks = self.flow.checker.checks();
             checks.retain(|c| final_check || c.kind != CheckKind::Build);
             let results = self.run_checks(&checks)?;
+            let idle = proof::none_ran(&results);
             let failures: Vec<CheckResult> = results
                 .into_iter()
                 .filter(|r| r.failed())
@@ -773,9 +890,15 @@ impl Run<'_, '_> {
                     name: "Design".into(),
                     outcome: CheckOutcome::Failed,
                     output: err.to_string(),
+                    count: None,
                 }))
                 .collect();
             if failures.is_empty() && secrets.is_empty() {
+                let mut alarms = self.lost_tests();
+                alarms.extend(idle);
+                if self.mind_tests(alarms, (round < rounds).then_some(round + 1))? {
+                    continue;
+                }
                 let mut detail = match checks.len() {
                     0 => "Keine automatischen Prüfungen vorhanden".to_string(),
                     1 => "1 Prüfung grün".to_string(),
@@ -856,7 +979,7 @@ fn first_line(text: &str) -> String {
 }
 
 /// Typische Orte und Namen von Testdateien.
-fn is_test_path(path: &str) -> bool {
+pub(crate) fn is_test_path(path: &str) -> bool {
     let normal = path.replace('\\', "/");
     let lower = normal.to_ascii_lowercase();
     let name = lower.rsplit('/').next().unwrap_or(&lower);
@@ -896,14 +1019,37 @@ fn has_test_code(text: &str) -> bool {
     .any(|marker| text.contains(marker))
 }
 
-fn pr_body(goal: &str, plan: &str, summary: &str, issue: Option<&LinkedIssue>) -> String {
+/// Was im Pull Request über die Tests stehen muss.
+fn proof_notes(alarms: &[Alarm], proven: Option<(usize, usize)>) -> String {
+    let mut notes = String::new();
+    if let Some((caught, all)) = proven {
+        notes.push_str(&format!(
+            " Von {all} absichtlich eingebauten Fehlern haben die Tests {caught} bemerkt."
+        ));
+    }
+    if !alarms.is_empty() {
+        notes.push_str(&format!(
+            "\n\n**Bitte ansehen:** Hier prüfen Tests weniger als vorher.\n\n{}",
+            proof::describe_de(alarms)
+        ));
+    }
+    notes
+}
+
+fn pr_body(
+    goal: &str,
+    plan: &str,
+    summary: &str,
+    issue: Option<&LinkedIssue>,
+    tests: &str,
+) -> String {
     let closes = issue
         .map(|i| format!("\n\nCloses #{}", i.number))
         .unwrap_or_default();
     format!(
         "## Ziel\n\n{goal}\n\n## Plan\n\n{plan}\n\n## Umsetzung\n\n{summary}\n\n## Prüfung\n\n\
          Tests wurden zuerst geschrieben und sind vor der Umsetzung gescheitert. Tests, Lint, \
-         Typprüfung und Build sowie ein Secret-Scan liefen danach bei DEVwerft grün.{closes}\n\n\
+         Typprüfung und Build sowie ein Secret-Scan liefen danach bei DEVwerft grün.{tests}{closes}\n\n\
          _Erstellt mit DEVwerft._"
     )
 }

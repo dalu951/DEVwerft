@@ -16,6 +16,8 @@ Der geführte Weg für alles, was bleiben soll. Beschreibe, was entstehen soll, 
 
 Die Aufgabe kann auch aus der Roadmap oder aus einem offenen Issue kommen. Bei größeren Vorhaben schaltest du die Forschung ein: Dann klärt DEVwerft erst, was nötig ist, und plant Großes in die Roadmap ein.
 
+Löscht oder überspringt der Agent unterwegs Tests, fragt DEVwerft ihn einmal danach. Bleibt es dabei, siehst du den Hinweis im Ablauf und im Pull Request. Mit „Am Ende mit eingebauten Fehlern prüfen, ob die Tests etwas taugen“ kommen in der Abschluss-Prüfung kleine Fehler in eine Kopie. Bemerkt sie kein Test, bessert der Agent die Tests einmal nach. Das dauert bis zu 10 Minuten länger.
+
 ### Anhalten und Zeitlimit
 
 „Anhalten“ beendet den Agenten und alles, was er gestartet hat, auch laufende Tests. Das dauert höchstens ein paar Sekunden. Was schon geändert wurde, bleibt auf dem Branch liegen.

@@ -14,6 +14,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Weitermachen statt neu anfangen:** Erreicht dein Agent seine Nutzungsgrenze, zeigt DEVwerft, wann es weitergeht, und macht auf Wunsch zur passenden Zeit von selbst weiter, einmal und nur im Budget. „Feature bauen“ merkt sich jeden fertigen Schritt: Nach einer Grenze, einem Fehler oder dem Beenden der App geht es dort weiter, ohne Fertiges zu wiederholen. „Mein Produkt“ setzt eine angefangene Aufgabe ebenso fort. Auch parallele Agenten behalten ihren Verlauf nach einem Neustart.
 - **Git-Einblick:** „Git“ zeigt den ganzen Verlauf mit allen Zweigen und bleibt auch bei zehntausenden Commits flüssig. Unter „Dateien“ siehst du neben jeder Zeile, wer sie wann geändert hat, und zu jeder Datei alle Änderungen, auch unter früheren Namen.
 - **Seit wann gibt es den Fehler?** Du nennst einen Befehl, der den Fehler zeigt. DEVwerft prüft frühere Stände und findet den Commit, der ihn gebracht hat, dein Agent erklärt ihn auf Wunsch. Die alten Stände laufen in einem eigenen Ordner, dein Projekt und ungesicherte Änderungen bleiben unberührt.
+- **Testen die Tests wirklich etwas?** DEVwerft merkt selbst, wenn ein Agent Tests löscht oder überspringt oder wenn kein einziger Test lief, und fragt ihn danach. Auf Wunsch baut es kleine Fehler in eine Kopie deines Projekts ein und zeigt, welche kein Test bemerkt und welche geänderten Zeilen kein Test ausführt. Dein Agent bessert die Tests dann nach. In dein Projekt kommen die Fehler nie.
 
 ### Behoben
 
