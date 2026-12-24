@@ -119,7 +119,15 @@ export function machine(projects = {}) {
     // Git schreibt unter Windows je nach Einstellung CRLF.
     read: (...parts) => readFileSync(join(home, "Projekte", ...parts), "utf8").replaceAll("\r\n", "\n"),
     env,
-    remove: () => rmSync(home, { recursive: true, force: true, maxRetries: 20 }),
+    remove() {
+      try {
+        rmSync(home, { recursive: true, force: true, maxRetries: 20 });
+      } catch (err) {
+        // Windows gibt Dateien beendeter Programme manchmal spät frei. Das darf das Ergebnis nicht verdecken.
+        if (!windows) throw err;
+        console.warn(`${home} bleibt liegen: ${err.message}`);
+      }
+    },
   };
 }
 

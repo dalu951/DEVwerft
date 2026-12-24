@@ -37,6 +37,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Behoben
 
+- **Gleich lostippen, auch unter Windows:** Öffnest du unter „Prüfen“ einen Kommentar, benennst ein Projekt um oder suchst im Verlauf, steht der Cursor jetzt sofort im Feld. Bisher blieb er unter Windows auf dem Knopf.
 - **Keine halb gelösten Konflikte im Projekt:** Hält ein Agent einen Konflikt für gelöst, obwohl noch Konfliktzeichen in den Dateien stehen, übernimmt DEVwerft nichts. Du siehst die Stellen und lässt den Agenten aufräumen oder sagst, dass es so gewollt ist. Das gilt auch unter „Git“ und bei allem, was Agenten ohne dich erledigen.
 - **Übernehmen nach dem Zurückgehen:** Liegt nach dem Zurückgehen in einer Sitzung noch Ungesichertes im Projekt, sichert und übernimmt jetzt ein einziger Klick.
 - **Kein Commit lässt Änderungen aus:** Wurde eine Datei sehr schnell zweimal geschrieben und blieb dabei gleich groß, konnte sie im Commit fehlen, etwa die Sperrdatei bei einem Versionssprung. Das ist behoben.
