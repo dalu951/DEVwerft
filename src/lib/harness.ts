@@ -1,5 +1,5 @@
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/harness und ecc/setup.rs
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 import { t } from "#lib/i18n/index.svelte";
 
 export type HarnessKind = "claude" | "codex" | "kimi" | "opencode" | "gemini" | "qwen";

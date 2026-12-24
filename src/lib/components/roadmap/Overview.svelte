@@ -1,6 +1,6 @@
 <script lang="ts">
   // `t` heißt hier oft eine Aufgabe, daher der Übersetzer als `tr`.
-  import { formatNumber, t as tr } from "#lib/i18n/index.svelte";
+  import { formatNumber, t as tr, said } from "#lib/i18n/index.svelte";
   import Timeline from "./Timeline.svelte";
   import {
     fmt, healthLabel, kw, weekday, levelLabel, parse, placementLabel, range, relative, statusLabel,
@@ -283,7 +283,7 @@
         </div>
         <ul class="findings">
           {#each findings as x}
-            <li class={x.severity}><span class="dot"></span>{x.text}</li>
+            <li class={x.severity}><span class="dot"></span>{said(x.text)}</li>
           {:else}
             <li class="ok"><span class="dot"></span>{tr("ov.noFindings")}</li>
           {/each}

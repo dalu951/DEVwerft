@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 import { listen } from "@tauri-apps/api/event";
 import type { Answer, SessionEvent } from "#lib/harness";
 import { t, type MessageKey } from "#lib/i18n/index.svelte";

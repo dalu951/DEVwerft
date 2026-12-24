@@ -1,8 +1,8 @@
 <script lang="ts">
   import Dictate from "#lib/components/Dictate.svelte";
-  import { i18n, t } from "#lib/i18n/index.svelte";
+  import { i18n, t, said } from "#lib/i18n/index.svelte";
   import { onDestroy, tick } from "svelte";
-  import { Channel, invoke } from "@tauri-apps/api/core";
+  import { Channel, invoke } from "#lib/tauri";
   import { listen as listenApp } from "@tauri-apps/api/event";
   import { AttachmentDraft } from "#lib/attachments.svelte";
   import { withBudget } from "#lib/budget.svelte";
@@ -771,7 +771,7 @@
             {#if entry.failed}<span class="ui-badge ui-err">{t("sessions.failed")}</span>{/if}
           </div>
         {:else if entry.type === "notice"}
-          <p class="notice ui-muted">{entry.text}</p>
+          <p class="notice ui-muted">{said(entry.text)}</p>
         {:else if entry.type === "reset"}
           <div class="reset" role="status">
             <span>{resetText(entry.task)}</span>
@@ -793,7 +793,7 @@
             <span class="ui-badge {entry.success ? 'ui-ok' : 'ui-err'}">
               {entry.success ? t("sessions.done") : t("sessions.aborted")}
             </span>
-            <p>{entry.summary || t("sessions.noSummary")}</p>
+            <p>{(entry.success ? entry.summary : said(entry.summary)) || t("sessions.noSummary")}</p>
             {#if spentLine(entry.cost, entry.tokens)}
               <span class="ui-muted cost">{entry.cost !== null ? t("sessions.approx") : ""}{spentLine(entry.cost, entry.tokens)}</span>
             {/if}

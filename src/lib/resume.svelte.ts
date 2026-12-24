@@ -1,4 +1,4 @@
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "#lib/tauri";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { FlowEvent } from "#lib/flow";
 import { hooksConsent, type Autonomy, type HarnessKind } from "#lib/harness";

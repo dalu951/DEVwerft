@@ -1,7 +1,7 @@
 <script lang="ts">
   // Lokales Modell in einem Schritt: Rechner ansehen, vorschlagen, laden, prüfen.
   import Dialog from "#lib/components/Dialog.svelte";
-  import { t } from "#lib/i18n/index.svelte";
+  import { t, said } from "#lib/i18n/index.svelte";
   import { inbox } from "#lib/inbox.svelte";
   import type { HarnessInfo, HarnessKind } from "#lib/harness";
   import {
@@ -244,7 +244,7 @@
     {:else if status?.stopped}
       <p class="message ui-neutral" role="status">{t("localModel.stopped")}</p>
     {:else if status?.error}
-      <p class="message ui-err" role="alert">{status.error}</p>
+      <p class="message ui-err" role="alert">{said(status.error)}</p>
     {/if}
 
     {#if !overview}

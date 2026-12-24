@@ -1,4 +1,4 @@
-import { Channel, invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "#lib/tauri";
 import { withBudget } from "#lib/budget.svelte";
 import type { HarnessKind } from "#lib/harness";
 import { i18n } from "#lib/i18n/index.svelte";

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t } from "#lib/i18n/index.svelte";
+  import { t, said } from "#lib/i18n/index.svelte";
   import { HOOKS_KEY, hooksConsent } from "#lib/harness";
   import { certainty, learning, ruleText, type Insight, type LearningOverview } from "#lib/learn";
 
@@ -139,7 +139,7 @@
 {#if overview}
   <h2>{t("learn.new")}</h2>
   {#if overview.problem}
-    <section class="card empty"><p class="muted">{overview.problem}</p></section>
+    <section class="card empty"><p class="muted">{said(overview.problem)}</p></section>
   {:else if overview.insights.length === 0}
     <section class="card empty">
       <p class="muted">

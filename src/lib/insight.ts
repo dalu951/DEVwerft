@@ -1,7 +1,7 @@
 // Einblick in die Geschichte: Verlauf mit Zweigen, Herkunft je Zeile, Verlauf je
 // Datei. Spiegel der Rust-Typen aus crates/devwerft-core/src/git/{graph,origin}.rs
 // (ADR-0080)
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 import { t } from "#lib/i18n/index.svelte";
 import { relativeTime, type ChangeKind, type CommitInfo } from "#lib/git";
 

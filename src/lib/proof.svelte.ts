@@ -1,6 +1,6 @@
 // Testen die Tests etwas? Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/proof und src-tauri/src/commands/proof.rs (ADR-0083)
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 import { listen } from "@tauri-apps/api/event";
 import { i18n, t } from "#lib/i18n/index.svelte";
 import { ensureTrusted } from "#lib/trust.svelte";

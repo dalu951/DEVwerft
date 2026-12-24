@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 import type { HarnessKind } from "#lib/harness";
 import { newHistoryId } from "#lib/history";
 import { t } from "#lib/i18n/index.svelte";

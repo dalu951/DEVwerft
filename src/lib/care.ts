@@ -1,5 +1,5 @@
 import { formatDate, labels, t } from "#lib/i18n/index.svelte";
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "#lib/tauri";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/git/types.rs und src-tauri/src/commands/care.rs
 export type CleanupReason = "merged" | "gone" | "stale";

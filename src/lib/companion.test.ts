@@ -9,6 +9,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   },
 }));
 
+import { i18n } from "#lib/i18n/index.svelte";
 import { companion, deviceName, isMobile } from "./companion";
 
 describe("companion API", () => {
@@ -79,6 +80,9 @@ describe("companion API", () => {
       expect(await Promise.all([first, second])).toEqual(["eins", "zwei"]);
       expect(onUpdate).not.toHaveBeenCalled();
     });
+
+    // Die Meldungen selbst übersetzt der Kern-Katalog, hier zählt der Weg.
+    beforeEach(() => i18n.set("de"));
 
     it("meldet Absagen, abgebrochene Verbindungen und Stille", async () => {
       vi.useFakeTimers();

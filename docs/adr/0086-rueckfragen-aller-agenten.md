@@ -34,7 +34,8 @@
 - **Geprüft** mit Codex 0.163 und 0.180, Qwen Code 0.26 und 0.31 und Gemini CLI 0.65 und 0.74 gegen ein
   nachgebautes Modell: Der Wächter (ADR-0059) gibt jetzt allen sechs Agenten denselben Auftrag mit einer
   Frage, einer abgelehnten und einer erteilten Freigabe. Sitzungen des alten Wegs gehen auf dem neuen
-  weiter, auch mit Bildern.
+  weiter, auch mit Bildern. In der App unter Linux liefen alle drei Agenten durch, bei Codex mit nachgestellter
+  Anmeldung samt Restkontingent, Ablehnung mit Begründung und dem Hinweis beim Rückfall.
 - **Alternativen:**
   - *Codex über den ACP-Adapter:* ein weiteres Paket zwischen App und Agent, und das Restkontingent fehlt.
   - *Codex `on-request` auch in „vorsichtig“:* Dann liefen Befehle im Projekt ohne Frage.
@@ -47,5 +48,5 @@
   - Der Schalter für Fragen heißt in Codex „in Entwicklung“ (`default_mode_request_user_input`). Fällt er
     weg, bleiben die Freigaben, und der Wächter meldet es.
   - Geführter Ablauf und parallele Agenten fragen weiter nicht nach.
-  - Nicht geprüft: mit angemeldetem Konto und echtem Modell, und die App unter Windows und macOS. Das
-    Restkontingent ist gegen das Schema von Codex und nachgestellte Antworten geprüft.
+  - Nicht geprüft: mit angemeldetem Konto und echtem Modell, und die App unter Windows und macOS. Am
+    Handy ist der Weg derselbe wie in ADR-0082, mit diesen drei Agenten aber nicht eigens geprüft.
