@@ -13,7 +13,7 @@
     onNavigate,
   }: {
     project: ProjectView | null;
-    onNavigate: (section: Section | "Einrichtung") => void;
+    onNavigate: (section: Section | "Einrichtung" | "Modelle") => void;
   } = $props();
 
   let view = $state<JourneyState | null>(null);

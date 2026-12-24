@@ -245,7 +245,7 @@ fn node_available() -> Result<(), String> {
     {
         Ok(out) if out.status.success() => Ok(()),
         _ => Err(
-            "Für den Vergleich wird Node.js gebraucht. Installiere es (z. B. von nodejs.org) und versuche es erneut."
+            "Für den Vergleich wird Node.js gebraucht. Unter „Einrichtung“ installiert DEVwerft es für dich."
                 .into(),
         ),
     }

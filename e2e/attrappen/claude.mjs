@@ -1,6 +1,8 @@
 // Spielt Claude Code nach Drehbuch: kein Modell, kein Netz. Die Antworten hängen nur am
 // Auftrag, den DEVwerft schickt. Kennt die Attrappe einen Auftrag nicht, scheitert sie laut.
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 
 const args = process.argv.slice(2);
@@ -11,9 +13,27 @@ if (args[0] === "--version") {
   console.log("2.1.300 (Claude Code)");
   process.exit(0);
 }
+if (args[0] === "auth") await account(args[1]);
 if (args[0] === "plugin") {
   console.log("[]");
   process.exit(0);
+}
+
+/**
+ * Anmeldung wie bei Claude Code: Der Browser zeigt einen Code, den man einfügt. Mit
+ * `ATTRAPPE_ABGEMELDET` ist man es anfangs nicht.
+ */
+async function account(command) {
+  const mark = join(homedir(), ".attrappe-angemeldet");
+  const signed = () => !process.env.ATTRAPPE_ABGEMELDET || existsSync(mark);
+  if (command === "login") {
+    console.log("Browser öffnet sich nicht? https://claude.com/oauth/authorize?code=true");
+    const { value } = await createInterface({ input: process.stdin })[Symbol.asyncIterator]().next();
+    if (value === "richtig") writeFileSync(mark, "");
+  } else {
+    console.log(JSON.stringify({ loggedIn: signed(), authMethod: signed() ? "claude.ai" : "none" }));
+  }
+  process.exit(signed() ? 0 : 1);
 }
 
 const write = (file, text) => {
