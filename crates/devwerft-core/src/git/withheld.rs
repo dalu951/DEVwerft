@@ -10,6 +10,7 @@ use std::path::Path;
 use git2::{Delta, Oid, ResetType, Tree, TreeWalkMode, TreeWalkResult};
 
 use super::error::GitError;
+use super::native::command_error;
 use super::repo::{Repo, blob_id};
 use super::types::Worktree;
 use super::worktree::{base_tip, branch_tip};
@@ -174,12 +175,31 @@ impl Repo {
                 });
         if result.is_err() {
             // Etwa weil ein Hook ablehnt: alles wieder wie zuvor.
-            inner.reset(tip.as_object(), ResetType::Mixed, None)?;
+            repo.reset_index(&tip)?;
         }
         result
     }
 
+    /// Setzt Branch und Index auf `commit`, die Dateien bleiben, wie sie sind.
+    fn reset_index(&self, commit: &git2::Commit<'_>) -> Result<(), GitError> {
+        if self.has_git() {
+            let id = commit.id().to_string();
+            return self
+                .git(&["reset", "--quiet", "--mixed", &id], None)
+                .map(drop)
+                .map_err(command_error);
+        }
+        self.inner
+            .reset(commit.as_object(), ResetType::Mixed, None)?;
+        Ok(())
+    }
+
+    /// Gab es eine Datei in `start` schon, gilt wieder ihr alter Stand.
     fn drop_from_index(&self, paths: &[String], start: &git2::Commit<'_>) -> Result<(), GitError> {
+        if self.has_git() {
+            let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+            return self.reset_paths(Some(start), &paths);
+        }
         let tree = start.tree()?;
         let mut index = self.inner.index()?;
         index.read(true)?;
@@ -189,7 +209,6 @@ impl Repo {
             if entry.is_some() {
                 index.remove_path(path)?;
             }
-            // Gab es die Datei schon vorher, gilt wieder ihr alter Stand.
             if let (Some(mut entry), Ok(old)) = (entry, tree.get_path(path)) {
                 entry.id = old.id();
                 entry.mode = old.filemode() as u32;

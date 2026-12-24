@@ -8,7 +8,7 @@ use git2::{
 };
 
 use super::error::GitError;
-use super::native::{GitOutput, command_error};
+use super::native::{Extra, GitOutput, command_error};
 use super::types::{
     BranchInfo, ChangeKind, CommitDetail, CommitFile, CommitInfo, FileChange, RepoInfo,
 };
@@ -162,7 +162,11 @@ impl Repo {
         for path in paths {
             check_relative(path)?;
         }
-        match self.head_commit()? {
+        let head = self.head_commit()?;
+        if self.has_git() {
+            return self.reset_paths(head.as_ref(), paths);
+        }
+        match head {
             Some(commit) => self.inner.reset_default(Some(commit.as_object()), paths)?,
             None => {
                 let mut index = self.inner.index()?;
@@ -173,6 +177,42 @@ impl Repo {
             }
         }
         Ok(())
+    }
+
+    /// Setzt `paths` im Index auf den Stand von `commit`, ohne Commit auf leer.
+    /// Was es dort nicht gibt, fällt aus dem Index.
+    ///
+    /// Das macht `git`, nicht libgit2: `git` vergleicht Zeiten auf die Sekunde,
+    /// libgit2 genauer. Schreibt libgit2 den Index, hält `git` eine Datei, die
+    /// sich in derselben Sekunde bei gleicher Größe geändert hat, für
+    /// unverändert, und sie fehlt im nächsten Commit (ADR-0100).
+    pub(super) fn reset_paths(
+        &self,
+        commit: Option<&git2::Commit<'_>>,
+        paths: &[&str],
+    ) -> Result<(), GitError> {
+        // Eine leere Liste hieße für Git: alles.
+        if paths.is_empty() {
+            return Ok(());
+        }
+        let id = commit.map(|c| c.id().to_string());
+        let mut args = vec![
+            "--literal-pathspecs",
+            "reset",
+            "--quiet",
+            "--pathspec-from-file=-",
+            "--pathspec-file-nul",
+        ];
+        args.extend(id.as_deref());
+        self.git_with(
+            &args,
+            &Extra {
+                input: Some(paths.join("\0").as_bytes()),
+                ..Extra::default()
+            },
+        )
+        .map(drop)
+        .map_err(command_error)
     }
 
     /// Verwirft ungesicherte Änderungen einer einzelnen Datei (oder löscht eine

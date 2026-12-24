@@ -107,6 +107,21 @@ fn unstage_nimmt_datei_aus_dem_index() {
 }
 
 #[test]
+fn unstage_vor_dem_ersten_commit_und_ohne_pfade() {
+    let (dir, repo) = neues_repo();
+    schreibe(dir.path(), "a.txt", "a\n");
+    schreibe(dir.path(), "b.txt", "b\n");
+    repo.stage(&["a.txt", "b.txt"]).unwrap();
+    repo.unstage(&[]).unwrap();
+    assert_eq!(repo.tracked_files().unwrap(), ["a.txt", "b.txt"]);
+    // Namen mit Sternchen meinen nur sich selbst.
+    repo.unstage(&["*.txt"]).unwrap();
+    assert_eq!(repo.tracked_files().unwrap(), ["a.txt", "b.txt"]);
+    repo.unstage(&["a.txt"]).unwrap();
+    assert_eq!(repo.tracked_files().unwrap(), ["b.txt"]);
+}
+
+#[test]
 fn geloeschte_datei_kann_bereitgestellt_werden() {
     let (dir, repo) = repo_mit_erstem_commit();
     fs::remove_file(dir.path().join("README.md")).unwrap();

@@ -167,6 +167,72 @@ fn ablehnen_nach_annehmen_eines_anderen_abschnitts() {
 }
 
 #[test]
+fn abschnitte_mit_neuer_laenge_in_einem_unterordner() {
+    let (dir, repo) = repo_mit_datei();
+    let datei_name = "über uns/a b.txt";
+    let datei_pfad = dir.path().join(datei_name);
+    fs::create_dir(datei_pfad.parent().unwrap()).unwrap();
+    // Lauter gleiche Zeilen: Ein falsch gezählter Abschnitt landete woanders.
+    let gleich = "x\n".repeat(30);
+    fs::write(&datei_pfad, &gleich).unwrap();
+    repo.stage(&[datei_name]).unwrap();
+    repo.commit("feat: seite").unwrap();
+    let neu = |oben: &str, mitte: &str, ohne_ende: bool| {
+        let ende = if ohne_ende { "ende" } else { "x\n" };
+        format!(
+            "x\n{oben}{}{mitte}{}{ende}",
+            "x\n".repeat(12),
+            "x\n".repeat(15)
+        )
+    };
+    schreibe(dir.path(), datei_name, &neu("a\nb\nc\nx\n", "m\n", true));
+    let hunks = |seite| {
+        datei(&repo.review(seite).unwrap(), datei_name)
+            .hunks
+            .clone()
+    };
+    assert_eq!(hunks(ReviewSide::Open).len(), 3);
+
+    repo.accept_hunk(datei_name, &hunks(ReviewSide::Open)[1].id)
+        .unwrap();
+    assert_eq!(hunks(ReviewSide::Accepted).len(), 1);
+    repo.reject_hunk(datei_name, &hunks(ReviewSide::Open)[0].id)
+        .unwrap();
+    assert_eq!(lies(dir.path(), datei_name), neu("x\n", "m\n", true));
+    // Der letzte offene Abschnitt: Danach gleicht die Datei dem Index.
+    repo.reject_hunk(datei_name, &hunks(ReviewSide::Open)[0].id)
+        .unwrap();
+    assert_eq!(lies(dir.path(), datei_name), neu("x\n", "m\n", false));
+    assert!(repo.review(ReviewSide::Open).unwrap().is_empty());
+    assert_eq!(hunks(ReviewSide::Accepted).len(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn ausfuehrbares_bleibt_ausfuehrbar() {
+    use std::os::unix::fs::PermissionsExt;
+    let (dir, repo) = repo_mit_datei();
+    let pfad = dir.path().join("app.txt");
+    fs::set_permissions(&pfad, fs::Permissions::from_mode(0o755)).unwrap();
+    repo.stage(&["app.txt"]).unwrap();
+    repo.commit("feat: ausführbar").unwrap();
+    schreibe(
+        dir.path(),
+        "app.txt",
+        &zeilen(&[(2, "oben neu"), (19, "unten neu")]),
+    );
+    let hunks = datei(&repo.review(ReviewSide::Open).unwrap(), "app.txt")
+        .hunks
+        .clone();
+    repo.accept_hunk("app.txt", &hunks[0].id).unwrap();
+    repo.reject_hunk("app.txt", &hunks[1].id).unwrap();
+    repo.commit("feat: oben").unwrap();
+    assert!(repo.status().unwrap().is_empty());
+    let rechte = fs::metadata(&pfad).unwrap().permissions().mode();
+    assert_eq!(rechte & 0o111, 0o111);
+}
+
+#[test]
 fn annahme_zuruecknehmen_holt_den_abschnitt_zurueck_in_die_pruefung() {
     let (_dir, repo) = zwei_abschnitte();
     let hunks = datei(&repo.review(ReviewSide::Open).unwrap(), "app.txt")
