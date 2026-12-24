@@ -24,6 +24,11 @@ on:
         description: "Nur bauen, nichts veröffentlichen"
         type: boolean
         default: true
+      macos_runner:
+        description: "Rechner für macOS (die Intel-Macs sind oft schneller frei)"
+        type: choice
+        options: [macos-latest, macos-15-intel]
+        default: macos-latest
 
 concurrency:
   group: release-${{ github.ref }}
@@ -58,9 +63,11 @@ jobs:
         id: matrix
         # Pull Requests bauen nur Linux, weil macOS- und Windows-Minuten in privaten
         # Repos ein Vielfaches kosten. Tags und Läufe von Hand bauen alle drei.
+        env:
+          MACOS_RUNNER: ${{ inputs.macos_runner || 'macos-latest' }}
         run: |
           linux='{"platform":"linux","os":"ubuntu-22.04","args":"","rust_targets":""}'
-          macos='{"platform":"macos","os":"macos-latest","args":"--target universal-apple-darwin","rust_targets":"aarch64-apple-darwin,x86_64-apple-darwin"}'
+          macos='{"platform":"macos","os":"'"$MACOS_RUNNER"'","args":"--target universal-apple-darwin","rust_targets":"aarch64-apple-darwin,x86_64-apple-darwin"}'
           windows='{"platform":"windows","os":"windows-latest","args":"","rust_targets":""}'
           if [ "$GITHUB_EVENT_NAME" = "pull_request" ]; then
             echo "include=[$linux]" >> "$GITHUB_OUTPUT"
