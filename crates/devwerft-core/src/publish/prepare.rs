@@ -155,7 +155,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, PublishError> {
     let out = git_command(dir, None)
         .args(args)
         .output()
-        .map_err(|e| local(format!("git: {e}")))?;
+        .map_err(|e| local(crate::toolbox::ToolboxError::not_started("git", &e)))?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
     } else {

@@ -66,6 +66,7 @@ gekoppelten Rechner zeigt „Ohne Rechner ausprobieren“ alle Funktionen.
 ## Enthaltene Bereiche
 
 - **Mein Produkt:** Von der Idee in eigenen Worten zum fertigen Produkt: DEVwerft plant, baut, prüft und pflegt von selbst, mit gesicherten Ständen für Code, Daten und Plan und einer einfachen Ansicht für Einsteiger. Am Ende benutzt es jede Funktion im echten Browser und zeigt dir Bilder davon. Dabei misst es auch, ob alle Menschen es bedienen können, und bessert nach.
+- **Vom leeren Rechner zur ersten Idee:** Fehlen Git, Node.js oder ein Agent, installiert DEVwerft sie auf Klick, ohne Administratorrechte und ohne Neustart, und meldet dich beim Anbieter an. Vorher steht dabei, welches Konto du brauchst oder wie es ohne Konto geht.
 - **Ändern per Klick:** Im fertigen Produkt auf eine Stelle klicken, Wünsche anheften und gesammelt abschicken; der Agent bekommt Bild, Stelle und Fundort im Code. Texte, Farben, Ecken und Schrift änderst du direkt, ohne Agent und ohne Kosten.
 - **Wartet auf dich:** Fragen, Freigaben, rote CI, geprüfte Pull Requests und Ergebnisse aus allen Projekten an einem Ort, mit Schlummern und Mitteilungen; auf Wunsch ein Hinweis ohne Inhalt aufs Handy über ntfy.
 - **Fremdenblick:** Vor dem Veröffentlichen nachsehen, ob Unbekannte oder ein zweiter Nutzer an die Daten kommen (Zeilenrechte bei Supabase, Adressen des eigenen Servers, Dateien mit Personendaten). Produkte aus den Bausteinen startet DEVwerft selbst und probiert sie mit zwei Testkonten aus. Offenes geht nur nach ausdrücklicher Bestätigung online.
