@@ -53,7 +53,8 @@ osv-scanner scan source -L Devwerft_0.1.3_sbom.cdx.json
 - **Mehr als im Paket steckt:** Die Liste stammt aus den Sperrdateien. Sie nennt auch Bausteine, die nur
   zum Bauen und Testen, für andere Betriebssysteme oder für die Handy-App gebraucht werden.
 - **Nicht aufgeführt:** Systembibliotheken, C-Quellcode, den ein Baustein selbst mitbringt (zum Beispiel
-  SQLite und libgit2), und was DEVwerft erst auf deinen Klick lädt, etwa Sprachmodelle.
+  SQLite und libgit2), die Android-Bibliotheken der Handy-App, und was DEVwerft erst auf deinen Klick
+  lädt, etwa Sprachmodelle.
 
 ## Was die Nachweise nicht sagen
 
@@ -62,6 +63,7 @@ osv-scanner scan source -L Devwerft_0.1.3_sbom.cdx.json
 - Sie ersetzen kein Herstellerzertifikat. Windows und macOS warnen weiter, solange auf der Release-Seite
   steht, dass eine Version nicht signiert ist.
 - Das Paket aus dem Microsoft Store signiert Microsoft. Es ist hier nicht dabei.
+- Sie gelten nur für die Desktop-Pakete auf der Release-Seite, nicht für die Handy-App.
 
 ---
 
@@ -117,7 +119,8 @@ osv-scanner scan source -L Devwerft_0.1.3_sbom.cdx.json
 - **More than the package contains:** The list comes from the lockfiles. It also names components that are
   only needed for building and testing, for other operating systems or for the phone app.
 - **Not listed:** system libraries, C source code that a component brings along (such as SQLite and
-  libgit2), and what DEVwerft only downloads when you click, such as speech models.
+  libgit2), the phone app's Android libraries, and what DEVwerft only downloads when you click, such as
+  speech models.
 
 ## What the proofs don't say
 
@@ -126,3 +129,4 @@ osv-scanner scan source -L Devwerft_0.1.3_sbom.cdx.json
 - They don't replace a publisher certificate. Windows and macOS keep warning you as long as the release page
   says that a version is not signed.
 - The Microsoft Store package is signed by Microsoft and not covered here.
+- They only cover the desktop packages on the release page, not the phone app.
