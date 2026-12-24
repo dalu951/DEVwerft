@@ -368,14 +368,7 @@ impl<'a> Browser<'a> {
         let message = match self.socket.read() {
             Ok(Message::Text(text)) => text,
             Ok(_) => return Ok(None),
-            Err(tungstenite::Error::Io(err))
-                if matches!(
-                    err.kind(),
-                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
-                ) =>
-            {
-                return Ok(None);
-            }
+            Err(tungstenite::Error::Io(err)) if nothing_yet(&err) => return Ok(None),
             Err(err) => return Err(lost(err)),
         };
         let message: Value = serde_json::from_str(message.as_str()).map_err(lost)?;
@@ -546,6 +539,16 @@ fn connect(url: String) -> Result<WebSocket<TcpStream>, Broken> {
     Ok(socket)
 }
 
+/// Ob beim Lesen nur die kurze Wartezeit um ist. Windows meldet das gelegentlich
+/// als „Vorgang läuft noch“ (ERROR_IO_PENDING) statt als Zeitüberschreitung.
+fn nothing_yet(err: &io::Error) -> bool {
+    const IO_PENDING: i32 = 997;
+    matches!(
+        err.kind(),
+        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+    ) || (cfg!(windows) && err.raw_os_error() == Some(IO_PENDING))
+}
+
 fn key_of(key: &str) -> (String, String, u32, String) {
     let named = |name: &str, number, typed: &str| {
         (
@@ -612,6 +615,17 @@ mod tests {
         };
         assert!(why.contains("No usable sandbox!"));
         assert!(connect("http://x".into()).is_err());
+    }
+
+    #[test]
+    fn abgelaufene_wartezeit_ist_kein_abbruch() {
+        assert!(nothing_yet(&io::ErrorKind::TimedOut.into()));
+        assert!(nothing_yet(&io::ErrorKind::WouldBlock.into()));
+        assert!(!nothing_yet(&io::ErrorKind::ConnectionReset.into()));
+        assert_eq!(
+            nothing_yet(&io::Error::from_raw_os_error(997)),
+            cfg!(windows)
+        );
     }
 
     #[test]

@@ -20,11 +20,22 @@ use crate::sandbox::{self, Job, Stopped};
 pub struct PatientRunner {
     cancel: Arc<AtomicBool>,
     limit: Duration,
+    reads: Vec<PathBuf>,
 }
 
 impl PatientRunner {
     pub fn new(cancel: Arc<AtomicBool>, limit: Duration) -> Self {
-        Self { cancel, limit }
+        Self {
+            cancel,
+            limit,
+            reads: Vec::new(),
+        }
+    }
+
+    /// Programme dürfen `dir` zusätzlich zu ihrem Ordner lesen.
+    pub fn reading(mut self, dir: PathBuf) -> Self {
+        self.reads.push(dir);
+        self
     }
 }
 
@@ -56,7 +67,7 @@ impl DirRunner for PatientRunner {
             harness: None,
             read_only: false,
             fenced: false,
-            reads: &[],
+            reads: &self.reads,
         })
         .map_err(|err| start_error(program, &err))?;
         command

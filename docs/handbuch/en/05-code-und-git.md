@@ -18,6 +18,8 @@ Under **Files** you find the file tree, an editor and a search across the whole 
 
 - Ctrl+S saves, Ctrl+P opens a file by name, Ctrl+F searches in the file. On a Mac, use ⌘ instead of Ctrl.
 - If an agent changes a file you are editing, DEVwerft asks which version should win.
+- “Origin” shows next to each line who last changed it and when. Click it to open the commit. Lines without a note are not in any commit yet.
+- “File history” lists every commit that changed this file, also under earlier names.
 
 ## Git
 
@@ -30,6 +32,23 @@ Git remembers every state of your project. Under **Git** you do the most importa
 - combine branches by merge or rebase, and pick single commits
 
 If there are conflicts, DEVwerft shows both versions side by side. You choose one, take both, or click “Ask agent to resolve”. Nothing is final until you finish, and aborting restores the old state.
+
+The history shows all commits with their branches, even in very large projects. At the top you choose “All branches” or “This branch only”. Click a commit to see what it changed.
+
+## Find a bug
+
+Something used to work and no longer does? Under **Git**, “Find a bug” finds the commit that broke it.
+
+1. Describe what goes wrong and name a command that fails while the bug exists, for example a test.
+2. If you have no suitable test, click “Let an agent write a test”. New files named in your command are put into every version. If the test is already in a commit, enter it under “More settings” in “Files to put into every version”.
+3. Click “Start search”. DEVwerft tests earlier versions and narrows the bug down step by step.
+4. Once found, “View change” shows the commit. “Let an agent explain it” opens a session in which your agent explains the cause.
+
+The old versions run shielded in a folder of their own. Your project and unsaved changes stay untouched. On Windows the protection is weaker; the form then says so.
+
+- **If a version cannot be tested**, DEVwerft skips it. Sometimes several commits remain.
+- **If old versions fail for another reason**, enter a text from the error message under “More settings”.
+- **Not possible** is a search with commands that need Git themselves. The result stays until you quit DEVwerft.
 
 ## Rules for commits
 

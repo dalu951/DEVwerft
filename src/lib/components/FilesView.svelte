@@ -17,7 +17,9 @@
   } from "#lib/files.svelte";
   import { git, type ChangeKind } from "#lib/git";
   import { t } from "#lib/i18n/index.svelte";
+  import { blameNotes, insight } from "#lib/insight";
   import CodeEditor from "./files/CodeEditor.svelte";
+  import FileHistory from "./files/FileHistory.svelte";
   import MarkdownPreview from "./files/MarkdownPreview.svelte";
   import QuickOpen from "./files/QuickOpen.svelte";
   import SearchPanel from "./files/SearchPanel.svelte";
@@ -41,6 +43,9 @@
   let images = $state<Record<string, ImagePreview>>({});
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
+  let blameOn = $state(false);
+  let historyOn = $state(false);
+  let historyPick = $state<{ commit: string; seq: number } | null>(null);
   let cursor = $state({ line: 1, column: 1 });
   let editor = $state<CodeEditor | null>(null);
   let search = $state<SearchPanel | null>(null);
@@ -155,6 +160,7 @@
 
   // Git-Zustand für die Farben im Baum (geändert, neu); ohne Repository bleibt alles neutral.
   let gitState = $state<Record<string, ChangeKind>>({});
+  let inGit = $state(false);
   async function loadGitState() {
     try {
       const info = await git.open(root);
@@ -174,8 +180,10 @@
         }
       }
       gitState = next;
+      inGit = true;
     } catch {
       gitState = {};
+      inGit = false;
     }
   }
 
@@ -314,6 +322,44 @@
         // Kurzzeitige Lesefehler (Datei wird gerade geschrieben) ignorieren.
       }
     }
+  }
+
+  function pickCommit(commit: string) {
+    historyPick = { commit, seq: (historyPick?.seq ?? 0) + 1 };
+    historyOn = true;
+  }
+
+  // Herkunft je Zeile: neu nach Tabwechsel und jedem Speichern oder Neuladen.
+  $effect(() => {
+    const path = activeTab?.state ? activeTab.path : null;
+    void activeTab?.version;
+    const view = editor;
+    if (!path || !view) return;
+    if (!blameOn) {
+      view.blame(null, pickCommit);
+      return;
+    }
+    let current = true;
+    void (async () => {
+      await tick();
+      const state = view.current();
+      if (!state) return;
+      try {
+        const blame = await insight.blame(root, path, state.sliceDoc());
+        // Wurde inzwischen getippt, passen die Zeilen nicht mehr.
+        if (!current || view.current()?.doc !== state.doc) return;
+        view.blame(blameNotes(blame), pickCommit);
+        if (!blame.commits.length) flash(t("insight.blameNew"));
+      } catch (err) {
+        if (current) fail(err);
+      }
+    })();
+    return () => (current = false);
+  });
+
+  function flash(text: string) {
+    notice = text;
+    setTimeout(() => (notice = null), 2500);
   }
 
   $effect(() => {
@@ -597,6 +643,10 @@
             <button class="mini" class:primary-mini={mdMode === "split"} onclick={() => (mdMode = "split")}>{t("files.viewSplit")}</button>
             <button class="mini" class:primary-mini={mdMode === "preview"} onclick={() => (mdMode = "preview")}>{t("files.viewPreview")}</button>
           {/if}
+          {#if inGit && activeTab.state}
+            <button class="mini" class:primary-mini={blameOn} aria-pressed={blameOn} title={t("insight.blameHint")} onclick={() => (blameOn = !blameOn)}>{t("insight.blame")}</button>
+            <button class="mini" class:primary-mini={historyOn} aria-pressed={historyOn} title={t("insight.fileHint")} onclick={() => { historyPick = null; historyOn = !historyOn; }}>{t("insight.file")}</button>
+          {/if}
           <button class="mini" onclick={() => (showPrefs = !showPrefs)}>{t("files.editorPrefs")}</button>
         </div>
       </div>
@@ -632,6 +682,9 @@
           {/if}
           {#if activeIsMarkdown && mdMode !== "code"}
             <div class="pane preview-pane"><MarkdownPreview text={activeText} /></div>
+          {/if}
+          {#if inGit && historyOn}
+            <FileHistory {root} path={activeTab.path} pick={historyPick} onClose={() => (historyOn = false)} />
           {/if}
         </div>
         <footer class="status">

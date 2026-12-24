@@ -18,6 +18,7 @@ pub mod git;
 pub mod git_sync;
 pub mod history;
 pub mod hunks;
+pub mod hunt;
 pub mod ideas;
 pub mod inbox;
 pub mod journey;

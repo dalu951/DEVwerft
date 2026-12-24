@@ -217,7 +217,7 @@ impl Repo {
         self.launch(args, extra, |_| {})
     }
 
-    fn launch(
+    pub(super) fn launch(
         &self,
         args: &[&str],
         extra: &Extra<'_>,

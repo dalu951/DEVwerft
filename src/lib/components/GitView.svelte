@@ -1,10 +1,10 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import { t } from "#lib/i18n/index.svelte";
   import {
     diffLineClass,
     git,
     kindLabel,
-    relativeTime,
     type BranchInfo,
     type CommitDetail as CommitDetailData,
     type CommitInfo,
@@ -23,7 +23,9 @@
   import ConflictEditor from "./git/ConflictEditor.svelte";
   import RemotesPanel from "./git/RemotesPanel.svelte";
   import CommitDetail from "./git/CommitDetail.svelte";
+  import CommitGraph from "./git/CommitGraph.svelte";
   import CommitRules from "./git/CommitRules.svelte";
+  import HuntPanel from "./git/HuntPanel.svelte";
   import StashPanel from "./git/StashPanel.svelte";
 
   // Der Ordner kommt aus dem gewählten Projekt (ADR-0016).
@@ -32,7 +34,8 @@
   let info = $state<RepoInfo | null>(null);
   let changes = $state<FileChange[]>([]);
   let branches = $state<BranchInfo[]>([]);
-  let history = $state<CommitInfo[]>([]);
+  let last = $state<CommitInfo | null>(null);
+  let graphStamp = $state(0);
   let syncState = $state<SyncState | null>(null);
   let remotes = $state<Remote[]>([]);
   let stashes = $state<StashEntry[]>([]);
@@ -43,6 +46,7 @@
   let amend = $state(false);
   let confirmDiscard = $state<string | null>(null);
   let selectedCommit = $state<CommitDetailData | null>(null);
+  let detailBox = $state<HTMLElement | null>(null);
   let newBranch = $state("");
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
@@ -82,15 +86,18 @@
     if (!repoPath) return;
     const path = repoPath;
     info = await git.open(path);
-    [changes, branches, history, syncState, remotes, stashes, rules] = await Promise.all([
+    let newest: CommitInfo[];
+    [changes, branches, newest, syncState, remotes, stashes, rules] = await Promise.all([
       git.status(path),
       git.branches(path),
-      git.log(path, 30),
+      git.log(path, 1),
       sync.state(path),
       sync.remotes(path),
       git.stashList(path).catch(() => []),
       git.commitRules(path).catch(() => null),
     ]);
+    last = newest[0] ?? null;
+    graphStamp++;
     selected = followSelection(selected, changes);
     await loadDiff();
   }
@@ -134,8 +141,8 @@
 
   function toggleAmend(checked: boolean) {
     amend = checked;
-    if (checked && !message.trim() && history.length) {
-      message = history[0].summary;
+    if (checked && !message.trim() && last) {
+      message = last.summary;
     }
   }
 
@@ -157,20 +164,27 @@
   }
 
   function openCommit(entry: CommitInfo) {
-    if (selectedCommit?.id === entry.id) {
-      selectedCommit = null;
-      return;
-    }
+    if (selectedCommit?.id === entry.id) selectedCommit = null;
+    else showCommit(entry);
+  }
+
+  function showCommit(entry: CommitInfo) {
     run(async () => {
       selectedCommit = await git.commitDetail(repoPath, entry.id);
+      await tick();
+      detailBox?.scrollIntoView({ block: "nearest" });
     });
+  }
+
+  function toSession(task: string) {
+    pendingTask.set(repoPath, task);
+    onNavigate?.("Sitzungen");
   }
 
   function askAgentResolve() {
     run(async () => {
       const brief = await sync.conflictBrief(repoPath);
-      pendingTask.set(repoPath, brief);
-      onNavigate?.("Sitzungen");
+      toSession(brief);
     });
   }
 
@@ -289,7 +303,7 @@
       <div class="group-title"><span>{t("git.commit")}</span></div>
       <textarea placeholder={t("git.messagePlaceholder")} bind:value={message} aria-label={t("git.messageLabel")}></textarea>
       <label class="amend-row">
-        <input type="checkbox" checked={amend} onchange={(e) => toggleAmend(e.currentTarget.checked)} disabled={busy || history.length === 0 || (syncState?.operation ?? "none") !== "none"} />
+        <input type="checkbox" checked={amend} onchange={(e) => toggleAmend(e.currentTarget.checked)} disabled={busy || !last || (syncState?.operation ?? "none") !== "none"} />
         <span>{t("git.amend")}</span>
       </label>
       <p style="margin: 8px 0 0">
@@ -317,23 +331,17 @@
   <StashPanel repo={repoPath} {stashes} {busy} hasChanges={changes.length > 0} run={runSync} />
 
   <h2>{t("git.history")}</h2>
-  <section class="card" style="padding: 0">
-    <ul class="log">
-      {#each history as entry (entry.id)}
-        <li class:selected={selectedCommit?.id === entry.id}>
-          <button class="log-btn" onclick={() => openCommit(entry)}>
-            <span class="sha">{entry.id.slice(0, 7)}</span>
-            <span class="summary">{entry.summary}</span>
-            <span class="meta">{entry.author} · {relativeTime(entry.time)}</span>
-          </button>
-        </li>
-      {:else}
-        <li class="muted">{t("git.noCommits")}</li>
-      {/each}
-    </ul>
+  <HuntPanel project={repoPath} onShow={showCommit} onTask={onNavigate ? toSession : undefined} />
+  <section class="card" style="padding: 0; overflow: hidden">
+    {#if last}
+      <CommitGraph repo={repoPath} stamp={graphStamp} selected={selectedCommit?.id ?? null} onOpen={openCommit} />
+    {:else}
+      <p class="muted empty">{t("git.noCommits")}</p>
+    {/if}
   </section>
 
   {#if selectedCommit}
+    <div bind:this={detailBox}>
     <CommitDetail
       repo={repoPath}
       root={info.root}
@@ -348,6 +356,7 @@
         })}
       onClose={() => (selectedCommit = null)}
     />
+    </div>
   {/if}
 
   <h2>Remotes</h2>
@@ -357,11 +366,4 @@
 <style>
   .amend-row { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: #71717a; margin-top: 8px; cursor: pointer; }
   .mini-btn { padding: 1px 6px; font-size: 11px; }
-  .log-btn { all: unset; display: flex; gap: 12px; width: 100%; cursor: pointer; align-items: baseline; }
-  .log-btn:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; border-radius: 4px; }
-  ul.log li.selected { background: #f4f4f5; }
-  @media (prefers-color-scheme: dark) {
-    :global(:root:not([data-theme="light"])) ul.log li.selected { background: #27272a; }
-  }
-  :global(:root[data-theme="dark"]) ul.log li.selected { background: #27272a; }
 </style>

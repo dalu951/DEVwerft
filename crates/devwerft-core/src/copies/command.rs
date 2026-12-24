@@ -10,7 +10,7 @@ pub(super) fn lines(text: &str) -> impl Iterator<Item = &str> {
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
 }
 
-pub(super) fn parse(text: &str) -> Result<Vec<Vec<String>>, CopyError> {
+pub(crate) fn parse(text: &str) -> Result<Vec<Vec<String>>, CopyError> {
     lines(text).map(words).collect()
 }
 

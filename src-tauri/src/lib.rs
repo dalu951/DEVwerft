@@ -8,7 +8,7 @@ use tauri::Manager;
 
 use commands::{
     archive, attachments, automation, autopilot, backup, care, checkpoints, checks, design,
-    diagnostics, ecc, evals, files, flow, forge, git, git_sync, history, hunks, ideas, inbox,
+    diagnostics, ecc, evals, files, flow, forge, git, git_sync, history, hunks, hunt, ideas, inbox,
     journey, learn, link, local_models, mcp, models, packages, parallel, preview, project,
     projects, publish, queue, research, resume, review, roadmap, sandbox, security_watch, sessions,
     setup, skills, speech, terminal, trust, updates, uptime,
@@ -42,6 +42,8 @@ pub fn run() {
         .manage(terminal::Terminals::default())
         .manage(automation::Automations::default())
         .manage(parallel::Setups::default())
+        .manage(devwerft_core::git::Graphs::default())
+        .manage(hunt::Hunts::default())
         .manage(autopilot::Autopilot::default())
         .manage(backup::Backups::default())
         .manage(security_watch::SecurityWatch::default())
@@ -95,6 +97,7 @@ pub fn run() {
             backup::start_scheduler(app.handle());
             archive::start_keeper(app.handle());
             attachments::sweep(app.handle());
+            hunt::sweep(app.handle());
             uptime::start(app.handle());
             inbox::start(app.handle());
             resume::start(app.handle());
@@ -236,6 +239,16 @@ pub fn run() {
             git::git_stash_pop,
             git::git_stash_drop,
             git::git_log,
+            git::git_graph,
+            git::git_blame,
+            git::git_file_history,
+            git::git_file_diff,
+            hunt::hunt_options,
+            hunt::hunt_view,
+            hunt::hunt_start,
+            hunt::hunt_stop,
+            hunt::hunt_clear,
+            hunt::hunt_brief,
             git::git_branches,
             git::git_create_branch,
             git::git_switch_branch,

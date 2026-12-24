@@ -18,10 +18,10 @@ mod roadmap_task;
 mod workspace;
 
 pub use agent::{Agent, AgentReply, AgentStep, HarnessAgent, Spent};
-pub(crate) use checks::limit_hint;
 pub use checks::{
     Check, CheckKind, CheckOutcome, CheckResult, Checker, SystemChecker, detect_checks,
 };
+pub(crate) use checks::{limit_hint, tool_missing};
 pub use engine::{Delivery, DeliveryReport, Flow, FlowLimits, FlowOutcome, TaskTracker, Workspace};
 pub use limit::{CheckLimit, CheckLimitStore};
 pub use progress::{Journal, Memory, Progress};
