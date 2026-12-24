@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import {
     autoCheckEnabled,
     percent,
@@ -114,7 +115,7 @@
       {/if}
     </div>
   {/if}
-  {#if error}<p class="small err" role="alert">{error}</p>{/if}
+  {#if error}<p class="small err" role="alert"><Pointed text={error} /></p>{/if}
   {#if message}<p class="small ui-muted">{message}</p>{/if}
   {#if check?.configured !== false}
     <div class="footer small ui-muted">

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
   import { t } from "#lib/i18n/index.svelte";
   import { projectApi, workspace, type ProjectSummaryItem } from "#lib/projects.svelte";
@@ -52,7 +53,7 @@
       placeholder={t("cockpit.filter")}
       aria-label={t("cockpit.filter")}
     />
-    {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+    {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
     {#if loading && !items.length}
       <p class="muted">{t("common.loading")}</p>
     {:else}

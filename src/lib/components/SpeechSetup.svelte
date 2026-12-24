@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   // Sprachmodell fürs Diktieren laden, wählen und löschen (ADR-0074).
   import { t } from "#lib/i18n/index.svelte";
   import {
@@ -69,7 +70,7 @@
   {#if status && !status.supported}
     <p class="message ui-warn">{t("speech.error.unsupported")}</p>
   {:else if status}
-    {#if problem}<p class="message ui-err" role="alert">{problem}</p>{/if}
+    {#if problem}<p class="message ui-err" role="alert"><Pointed text={problem} /></p>{/if}
     {#if ready}<p class="message ui-ok" role="status">{t("speech.ready")}</p>{/if}
 
     <fieldset>
@@ -128,7 +129,7 @@
       <button type="button" class="link" onclick={() => speechApi.openSource()}>{t("speech.sourceLink")}</button>
     </p>
   {:else if error}
-    <p class="message ui-err" role="alert">{error}</p>
+    <p class="message ui-err" role="alert"><Pointed text={error} /></p>
   {/if}
 </div>
 

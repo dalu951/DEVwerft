@@ -282,11 +282,17 @@ pub fn prepare(root: &Path) -> Result<String, String> {
 
 /// Erzeugte Ordner nur lokal ausschließen, ohne Dateien des Projekts zu ändern.
 fn exclude_generated(root: &Path) -> Result<(), Trouble> {
+    exclude(root, &EXCLUDES.map(String::from))
+}
+
+/// Trägt Muster in die lokale Ausschlussliste ein, was schon drinsteht, nicht doppelt.
+fn exclude(root: &Path, patterns: &[String]) -> Result<(), Trouble> {
     let file = root.join(git(root, &["rev-parse", "--git-path", "info/exclude"])?);
     let mut text = std::fs::read_to_string(&file).unwrap_or_default();
-    let missing: Vec<&str> = EXCLUDES
-        .into_iter()
-        .filter(|e| !text.lines().any(|l| l.trim() == *e))
+    let missing: Vec<&str> = patterns
+        .iter()
+        .map(String::as_str)
+        .filter(|p| !text.lines().any(|l| l == *p))
         .collect();
     if missing.is_empty() {
         return Ok(());
@@ -297,6 +303,39 @@ fn exclude_generated(root: &Path) -> Result<(), Trouble> {
     text.push_str(&missing.join("\n"));
     text.push('\n');
     crate::storage::write_atomic(&file, text.as_bytes()).map_err(failed)
+}
+
+/// Dateien mit Zugangsdaten bleiben auf diesem Rechner: Sie liegen weiter im
+/// Projekt, werden aber nie gesichert. Was schon zum gesicherten Stand gehört,
+/// lässt sich so nicht heraushalten. Der Fehler sagt es, wenn das für alle gilt.
+pub fn keep_local(root: &Path, files: &[String]) -> Result<(), String> {
+    let known = Repo::open(root)
+        .and_then(|repo| repo.tracked_files())
+        .map_err(|e| e.to_string())?;
+    let patterns: Vec<String> = files
+        .iter()
+        .filter(|f| !known.contains(f))
+        .map(|f| literal(f))
+        .collect();
+    if patterns.is_empty() {
+        return Err(
+            "Diese Dateien gehören schon zum gesicherten Stand. Öffne sie und nimm die Zugangsdaten heraus."
+                .into(),
+        );
+    }
+    exclude(root, &patterns).map_err(|t| t.to_string())
+}
+
+/// Genau diese eine Datei als Muster, auch mit Sonderzeichen im Namen.
+fn literal(file: &str) -> String {
+    let mut pattern = String::from("/");
+    for c in file.chars() {
+        if matches!(c, '\\' | '*' | '?' | '[' | ' ') {
+            pattern.push('\\');
+        }
+        pattern.push(c);
+    }
+    pattern
 }
 
 /// Sichert nichts, was Zugangsdaten enthält.
@@ -406,7 +445,7 @@ pub(super) fn settle_repo(repo: &Repo, root: &Path, base: &str) -> Result<bool, 
             commit_all(repo, PARKED)?;
         } else {
             return Err(failed(format!(
-                "Auf dem Branch „{head}“ liegen ungesicherte Änderungen. Sichere sie zuerst."
+                "Auf dem Branch „{head}“ liegen ungesicherte Änderungen. Sichere sie zuerst unter „Git“."
             )));
         }
     }

@@ -22,7 +22,8 @@ use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, Phase};
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::journey::{
     Crew, CrewEvent, Inspection, Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney, PackageRules,
-    Stage, Status, Supplies, Trouble, Workshop, drive, drop_task, prepare, steady_branch, unpark,
+    Stage, Status, Supplies, Trouble, Workshop, drive, drop_task, keep_local, prepare,
+    steady_branch, unpark,
 };
 use devwerft_core::preview::{Clues, Pin, Spot, compose, locate};
 use devwerft_core::project::{Block, add_block};
@@ -621,6 +622,40 @@ fn eigene_aenderungen_werden_gesichert_zugangsdaten_nicht() {
         Err(Trouble::Secrets(vec!["zugang.txt".into()]))
     );
     assert_eq!(git(site.root(), &["rev-parse", "HEAD"]), head);
+}
+
+#[test]
+fn zugangsdaten_bleiben_auf_wunsch_nur_auf_dem_rechner() {
+    let mut site = Site::new();
+    let key = format!("AKIA{}", "ABCDEFGHIJKLMNOP");
+    let odd = "mein zugang [neu].txt";
+    fs::write(site.root().join(odd), &key).unwrap();
+    fs::write(site.root().join("mein zugang n.txt"), "harmlos").unwrap();
+    let Err(Trouble::Secrets(files)) = site.with(|j, crew| crew.settle(j)) else {
+        panic!("Zugangsdaten gehören nicht in den gesicherten Stand");
+    };
+    keep_local(site.root(), &files).unwrap();
+    keep_local(site.root(), &files).unwrap();
+    assert!(site.with(|j, crew| crew.settle(j)).unwrap());
+    let saved = git(site.root(), &["ls-tree", "-r", "--name-only", "HEAD"]);
+    assert!(!saved.contains("[neu]"), "{saved}");
+    assert!(saved.contains("mein zugang n.txt"), "{saved}");
+    assert_eq!(fs::read_to_string(site.root().join(odd)).unwrap(), key);
+    let list = fs::read_to_string(site.root().join(".git/info/exclude")).unwrap();
+    assert_eq!(list.matches("mein").count(), 1, "{list}");
+
+    // Was schon gesichert ist, muss der Mensch selbst ändern.
+    fs::write(site.root().join("mein zugang n.txt"), &key).unwrap();
+    let known = ["mein zugang n.txt".to_string()];
+    assert!(
+        keep_local(site.root(), &known)
+            .unwrap_err()
+            .contains("gesicherten Stand")
+    );
+    assert!(matches!(
+        site.with(|j, crew| crew.settle(j)),
+        Err(Trouble::Secrets(_))
+    ));
 }
 
 #[test]

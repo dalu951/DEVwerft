@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import Dictate from "#lib/components/Dictate.svelte";
   import { t, said } from "#lib/i18n/index.svelte";
   // Freigabe oder Frage eines laufenden Agenten (ADR-0026). Wird am Desktop
@@ -73,7 +74,7 @@
     <span class="tick" aria-hidden="true">✓</span>
     <span>
       <strong>{request.kind === "approval" ? approvalTitle(request.tool).replace(/\?$/, "") : t("req.question")}</strong>
-      <span class="muted">{said(answered)}</span>
+      <span class="muted"><Pointed text={said(answered)} /></span>
     </span>
   </div>
 {:else}
@@ -81,7 +82,7 @@
     <div class="tag">{t("req.needsYou")}</div>
     {#if request.kind === "approval"}
       <h3>{approvalTitle(request.tool)}</h3>
-      {#if request.reason}<p class="muted">{said(request.reason)}</p>{/if}
+      {#if request.reason}<p class="muted"><Pointed text={said(request.reason)} /></p>{/if}
       {#if request.detail}<pre class:plan={request.tool === "ExitPlanMode"}>{request.detail}</pre>{/if}
       {#if noteOpen}
         {#snippet reason()}<textarea rows="2" placeholder={t("req.notePlaceholder")} bind:value={note}></textarea>{/snippet}
@@ -124,7 +125,7 @@
         <button class="secondary" disabled={busy} onclick={() => send({ kind: "deny" })}>{t("req.letDecide")}</button>
       </div>
     {/if}
-    {#if error}<p class="err" role="alert">{error}</p>{/if}
+    {#if error}<p class="err" role="alert"><Pointed text={error} /></p>{/if}
   </section>
 {/if}
 

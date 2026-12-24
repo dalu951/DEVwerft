@@ -25,7 +25,7 @@ use devwerft_core::inbox::{Item, sources};
 use devwerft_core::journey::{
     CrewEvent, Journey, JourneyStore, LogKind, Need, NewJourney, Outlook, PackageRules,
     PatientRunner, ProductPicture, Retouch, Stage, Status, Supplies, TaskRef, Trip, WaitReason,
-    Workshop, drive, drop_task, outlook, prepare, should_run, travel, unpark,
+    Workshop, drive, drop_task, keep_local, outlook, prepare, should_run, travel, unpark,
 };
 use devwerft_core::logins::Watch;
 use devwerft_core::models::HarnessEnv;
@@ -373,7 +373,10 @@ fn work(
         Ok(false)
     };
     if !project.is_dir() {
-        let message = format!("Der Ordner fehlt: {}", project.display());
+        let message = format!(
+            "Der Ordner fehlt: {}. Schiebe ihn dorthin zurück oder stelle ihn unter „Sicherung“ wieder her.",
+            project.display()
+        );
         return stop_early(journey, Need::Problem { message });
     }
     if let Err(blocked) = devwerft_core::trust::check(project) {
@@ -899,6 +902,23 @@ fn retry(store: &JourneyStore, project: &Path, hint: &str) -> Result<(), String>
         unpark(project, id)?;
     }
     edit(store, project, |j| j.retry(&ids, hint))
+}
+
+/// Hält Dateien mit Zugangsdaten aus den gesicherten Ständen heraus und macht weiter.
+#[tauri::command]
+pub async fn journey_keep_local(
+    app: AppHandle,
+    project: PathBuf,
+) -> Result<Option<JourneyView>, String> {
+    change(app, project, true, |store, project| {
+        let files = edit(store, project, |j| match j.needs() {
+            Some(Need::Secrets { files }) => files.clone(),
+            _ => Vec::new(),
+        })?;
+        keep_local(project, &files)?;
+        edit(store, project, Journey::resume)
+    })
+    .await
 }
 
 /// Gescheiterte Schritte weglassen.

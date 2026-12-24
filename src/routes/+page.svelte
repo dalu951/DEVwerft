@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { onDestroy } from "svelte";
   import LazyView from "#lib/components/LazyView.svelte";
+  import Pointed from "#lib/components/Pointed.svelte";
   import ProjectHome from "#lib/components/ProjectHome.svelte";
   import ProjectSwitcher from "#lib/components/ProjectSwitcher.svelte";
   import { editors } from "#lib/files.svelte";
@@ -18,52 +20,17 @@
   import { pendingIssue } from "#lib/flowIssue.svelte";
   import type { TriageItem } from "#lib/care";
   import type { Command } from "#lib/commands";
-  import { LOCALES, i18n, t, tIn, type MessageKey } from "#lib/i18n/index.svelte";
+  import { LOCALES, i18n, t, tIn } from "#lib/i18n/index.svelte";
+  import { INBOX, allSections, globalSections, navigation, needsProject, projectSections, sectionLabel, simpleSections, type Area as Section } from "#lib/sections";
+  import { budgetQuestion } from "#lib/budget.svelte";
   import { inbox, inboxApi, sectionOf, type InboxItem } from "#lib/inbox.svelte";
-  import { ensureTrusted } from "#lib/trust.svelte";
+  import { ensureTrusted, trustQuestion } from "#lib/trust.svelte";
   import { prefs } from "#lib/prefs.svelte";
   import { theme, type ThemeMode } from "#lib/theme.svelte";
 
-  // Bereiche, die auf dem gewählten Projekt arbeiten, und solche für alle Projekte.
-  const projectSections = ["Mein Produkt", "Übersicht", "Sitzungen", "Verlauf", "Prüfen", "Dateien", "Roadmap", "Ideen", "Design", "Git", "Terminal", "Automationen", "Repo-Pflege", "Gelernt"] as const;
-  // Steht über allem: was in irgendeinem Projekt auf den Menschen wartet (ADR-0062).
-  const INBOX = "Wartet auf dich";
-  const globalSections = ["Neues Projekt", "Skills", "MCP-Server", "Dienste", "Modelle", "Sicherung", "Handy", "Einrichtung", "Handbuch"] as const;
-  type Section = (typeof projectSections)[number] | (typeof globalSections)[number] | typeof INBOX;
   // Einsteiger sehen nur, was sie brauchen (ADR-0039). Alles andere bleibt einen
   // Klick und die Befehlspalette entfernt.
-  const simpleSections: readonly Section[] = ["Mein Produkt", "Übersicht", "Design", "Sicherung", "Einrichtung", "Handbuch"];
   const visible = (s: Section) => !prefs.simple || simpleSections.includes(s) || s === active;
-  // „Mein Produkt“ beginnt mit der Idee, ein Projekt entsteht erst daraus.
-  const needsProject = (s: Section) => s !== "Mein Produkt" && (projectSections as readonly string[]).includes(s);
-  const sectionLabel: Record<Section, MessageKey> = {
-    [INBOX]: "nav.inbox",
-    "Mein Produkt": "nav.product",
-    Übersicht: "nav.overview",
-    Sitzungen: "nav.sessions",
-    Verlauf: "nav.history",
-    Dateien: "nav.files",
-    "Prüfen": "nav.review",
-    Roadmap: "nav.roadmap",
-    Ideen: "nav.ideas",
-    Design: "nav.design",
-    Git: "nav.git",
-    Terminal: "nav.terminal",
-    Automationen: "nav.automations",
-    "Repo-Pflege": "nav.care",
-    Gelernt: "nav.learned",
-    "Neues Projekt": "nav.newProject",
-    Skills: "nav.skills",
-    "MCP-Server": "nav.mcp",
-    Dienste: "nav.forges",
-    Modelle: "nav.models",
-    Sicherung: "nav.backup",
-    Handy: "nav.companion",
-    Einrichtung: "nav.setup",
-    Handbuch: "nav.handbook",
-  };
-
-  const allSections: readonly Section[] = [INBOX, ...projectSections, ...globalSections];
   function sectionFromHash(): Section | null {
     const raw = globalThis.location?.hash?.replace(/^#/, "");
     if (!raw) return null;
@@ -84,6 +51,20 @@
   let showAllProjects = $state(false);
   const project = $derived(workspace.active);
   const projectAgents = $derived(project ? agents.filter((a) => belongsTo(project.path, a.workdir)) : []);
+
+  // Texte mit dem Namen eines Bereichs führen dorthin, auch aus einem Dialog heraus.
+  onDestroy(
+    navigation.attach({
+      reaches: (area) => !needsProject(area) || !!project,
+      go: (area) => {
+        budgetQuestion.answer(false);
+        trustQuestion.answer(false);
+        showAllProjects = false;
+        if (onboarding.open) onboarding.finish();
+        active = area;
+      },
+    }),
+  );
 
   $effect(() => {
     const target = `#${encodeURIComponent(active)}`;
@@ -296,7 +277,7 @@
   <main class:wide={active === "Dateien" && !!project}>
     {#if backendOffline}<div class="notice error" role="alert">{t("companion.unreachable", { name: "DEVwerft" })}</div>{/if}
     <DamagedNotice />
-    {#if workspace.error}<div class="notice error" role="alert">{workspace.error}</div>{/if}
+    {#if workspace.error}<div class="notice error" role="alert"><Pointed text={workspace.error} /></div>{/if}
     {#if needsProject(active) && !project}
       {#if workspace.loaded}
         <section class="card empty welcome">

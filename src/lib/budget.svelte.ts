@@ -1,5 +1,5 @@
 import { invoke } from "#lib/tauri";
-import { formatCost, formatTokens } from "#lib/history";
+import { formatCost, formatTokens, historyApi, type BudgetConfig } from "#lib/history";
 import { t } from "#lib/i18n/index.svelte";
 import { ensureTrusted } from "#lib/trust.svelte";
 
@@ -77,4 +77,29 @@ export function parseLimit(input: string | number | null | undefined, scale = 1)
   if (!text) return null;
   const value = Number(text) * scale;
   return value === 0 ? null : value;
+}
+
+export const MILLION = 1_000_000;
+
+/** Vorschlag für eine neue Grenze, in Dollar oder Millionen Tokens. */
+export function suggestLimit(block: BudgetBlock): number {
+  const wanted = Math.max(block.limit * 2, block.spent * 1.5);
+  // Tokens auf Zehntausend genau, damit auch kleine Grenzen eine brauchbare Zahl ergeben.
+  return block.unit === "usd" ? Math.ceil(wanted) : Math.ceil(wanted / 10_000) / 100;
+}
+
+/** Das Budget mit neuer Grenze dort, wo sie erreicht ist. `limit` in Dollar oder Tokens. */
+export function raised(config: BudgetConfig, block: BudgetBlock, project: string, limit: number): BudgetConfig {
+  if (block.scope === "total") return { ...config, [block.unit === "usd" ? "monthly_usd" : "monthly_tokens"]: limit };
+  const key = block.unit === "usd" ? "per_project_usd" : "per_project_tokens";
+  return { ...config, [key]: { ...config[key], [project]: limit } };
+}
+
+/** Hebt die erreichte Grenze an. Gibt zurück, welche danach noch im Weg steht. */
+export async function raiseLimit(block: BudgetBlock, project: string, input: string | number | null): Promise<BudgetBlock | null> {
+  const value = parseLimit(input, block.unit === "usd" ? 1 : MILLION);
+  if (value === null || !(value > block.spent)) throw t("budget.raiseTooLow");
+  const limit = block.unit === "usd" ? value : Math.round(value);
+  await historyApi.budgetSave(raised(await historyApi.budgetGet(), block, project, limit));
+  return checkBudget(project);
 }

@@ -324,7 +324,7 @@ pub fn travel(
     // Zuerst anhalten, sonst fehlten der Kopie die letzten Einträge.
     if trip.data != DataChoice::Keep && vault::in_use(&root.join(DATA).join(DATABASE)) {
         return Err(
-            "Dein Produkt läuft noch und benutzt die Daten. Beende es zuerst, zum Beispiel unter Terminal."
+            "Dein Produkt läuft noch und benutzt die Daten. Beende es zuerst, zum Beispiel unter „Terminal“."
                 .into(),
         );
     }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import StartCard from "#lib/components/StartCard.svelte";
   import { invoke } from "#lib/tauri";
   import { trapFocus } from "#lib/focusTrap";
@@ -133,7 +134,7 @@
       {/if}
     </div>
 
-    {#if error}<p class="banner ui-err" role="alert">{error}</p>{/if}
+    {#if error}<p class="banner ui-err" role="alert"><Pointed text={error} /></p>{/if}
 
     {#if onboarding.step === "language"}
       <img src="/favicon.svg" alt="" width="44" height="44" />
@@ -173,7 +174,7 @@
               </div>
               <span class="ui-badge {b.tone}">{t(b.key)}</span>
             </div>
-            {#if r?.state === "blocked"}<p class="reason">{said(r.reason)}</p>{/if}
+            {#if r?.state === "blocked"}<p class="reason"><Pointed text={said(r.reason)} /></p>{/if}
           {/each}
         {/if}
       </div>

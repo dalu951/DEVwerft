@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import Dictate from "#lib/components/Dictate.svelte";
   import OptionRow from "#lib/components/design/OptionRow.svelte";
   import { FONTS, RADII, SWATCHES, nearestRadius } from "#lib/design";
@@ -33,7 +34,7 @@
 </script>
 
 <aside class="panel">
-  {#if session.error}<div class="notice error" role="alert">{session.error}</div>{/if}
+  {#if session.error}<div class="notice error" role="alert"><Pointed text={session.error} /></div>{/if}
   {#if session.note}<div class="notice ok" role="status">{session.note}</div>{/if}
   {#if working}<div class="notice warn" role="status">{t("preview.working")}</div>{/if}
 

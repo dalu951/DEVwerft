@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   // „Mein Produkt“ (ADR-0039): von der Idee zum gepflegten Produkt. Entweder
   // das Formular für eine neue Idee oder der Stand des laufenden Wegs.
   import { listen } from "@tauri-apps/api/event";
@@ -47,7 +48,7 @@
   });
 </script>
 
-{#if error}<div class="notice error" role="alert">{error}</div>{/if}
+{#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 {#if !loaded}
   <p class="muted">{t("common.loading")}</p>
 {:else if view && project}

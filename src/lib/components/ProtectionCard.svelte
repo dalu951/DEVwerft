@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import { t } from "#lib/i18n/index.svelte";
   import type { ProjectView } from "#lib/projects.svelte";
@@ -85,7 +86,7 @@
     {#if info}<span class="ui-badge {info.tone}">{t(info.label)}</span>{/if}
   </div>
   {#if info}<p class="ui-muted small">{t(info.text)}</p>{/if}
-  {#if error}<p class="ui-badge ui-err error" role="alert">{error}</p>{/if}
+  {#if error}<p class="ui-badge ui-err error" role="alert"><Pointed text={error} /></p>{/if}
   {#if status?.setup}
     <div class="setup">
       {#if setting}

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { i18n, said } from "#lib/i18n/index.svelte";
-import { agentFor, downloadSize, megabytes, standing, toolbox, type Agent, type Overview, type Part } from "./toolbox";
+import { agentFor, downloadSize, megabytes, guided, standing, toolbox, type Agent, type Overview, type Part } from "./toolbox";
 
 const calls = vi.hoisted(() => [] as unknown[][]);
 vi.mock("#lib/tauri", () => ({
@@ -38,6 +38,14 @@ describe("standing", () => {
     const now = standing(seen([agent("claude", { installed: false, signed: "unknown" })], [part("git", "missing"), part("node", "old")]));
     expect(now.tools.map((p) => p.tool)).toEqual(["git", "node"]);
     expect(now).toMatchObject({ agent: null, login: false, ready: false });
+  });
+
+  it("zählt für ein angefangenes Produkt nur dessen Agenten", () => {
+    const there = seen([agent("claude"), agent("codex", { installed: false })]);
+    expect(standing(there, true, "codex").agent?.kind).toBe("claude");
+    expect(standing(there, true, "codex", true)).toMatchObject({ agent: null, ready: false });
+    expect(standing(there, true, "claude", true).ready).toBe(true);
+    expect([guided("codex"), guided("kimi")]).toEqual([true, false]);
   });
 
   it("hält nur ein klares Nein bei der Anmeldung auf", () => {

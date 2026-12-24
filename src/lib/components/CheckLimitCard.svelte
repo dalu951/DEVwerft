@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { MAX_MINUTES, MIN_MINUTES, checkLimitApi, readMinutes } from "#lib/checkLimit";
   import { t } from "#lib/i18n/index.svelte";
 
@@ -51,7 +52,7 @@
       {t("checkLimit.minutes")}
     </span>
   </div>
-  {#if error}<p class="ui-badge ui-err" role="alert">{error}</p>{/if}
+  {#if error}<p class="ui-badge ui-err" role="alert"><Pointed text={error} /></p>{/if}
 </section>
 
 <style>

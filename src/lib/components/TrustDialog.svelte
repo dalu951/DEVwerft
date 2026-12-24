@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { untrack } from "svelte";
   import Dialog from "#lib/components/Dialog.svelte";
   import { diffLineClass } from "#lib/git";
@@ -106,7 +107,7 @@
       <ul class="parts">{#each guides as part (part.path)}{@render item(part)}{/each}</ul>
     </details>
   {/if}
-  {#if error}<p class="ui-badge ui-err wrap" role="alert">{error}</p>{/if}
+  {#if error}<p class="ui-badge ui-err wrap" role="alert"><Pointed text={error} /></p>{/if}
   <div class="actions">
     <button class="ui-btn primary" onclick={() => trustQuestion.answer(false)}>{t("trust.decline")}</button>
     <button class="ui-btn" onclick={approve} disabled={busy}>{t("trust.approve")}</button>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { t } from "#lib/i18n/index.svelte";
   import { terminalApi, type Script, type TerminalInfo } from "#lib/terminal";
 
@@ -47,7 +48,7 @@
   }
 </script>
 
-{#if error}<p class="ui-err note" role="alert">{error}</p>{/if}
+{#if error}<p class="ui-err note" role="alert"><Pointed text={error} /></p>{/if}
 {#if running?.url}
   <div class="bar">
     <span class="ui-muted">{t("design.appSaved")}</span>

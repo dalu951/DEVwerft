@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   // Wohin soll das Produkt? Netlify, eigener Webspace oder selbst hochladen.
   import { t } from "#lib/i18n/index.svelte";
   import { emptyWebspace, publishApi, type PublishState } from "#lib/publish";
@@ -74,7 +75,7 @@
 </script>
 
 <div class="form">
-  {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+  {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
   {#if kind === null}
     <h3>{t("publish.where")}</h3>
     <ul class="choices">

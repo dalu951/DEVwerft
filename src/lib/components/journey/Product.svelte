@@ -11,6 +11,8 @@
   import TravelDialog from "#lib/components/journey/TravelDialog.svelte";
   import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
   import PublishCard from "#lib/components/publish/PublishCard.svelte";
+  import Pointed from "#lib/components/Pointed.svelte";
+  import { openInEditor } from "#lib/files.svelte";
   import { ago } from "#lib/ideas";
   import { said, t } from "#lib/i18n/index.svelte";
   import {
@@ -42,7 +44,7 @@
   }: {
     view: JourneyState | null;
     path: string;
-    onNavigate: (section: Section | "Einrichtung") => void;
+    onNavigate: (section: Section | "Einrichtung" | "Modelle") => void;
   } = $props();
 
   let busy = $state(false);
@@ -50,6 +52,8 @@
   let opening = $state(false);
   let error = $state<string | null>(null);
   let hint = $state<string | null>(null);
+  /** Das Produkt hat keine Seite, dann hilft die Anleitung. */
+  let guide = $state(false);
   let wish = $state("");
   const attached = new AttachmentDraft();
   let back = $state<Savepoint | null>(null);
@@ -140,13 +144,14 @@
   async function openProduct() {
     opening = true;
     hint = null;
+    guide = false;
     error = null;
     try {
       const running = runningProduct(await terminalApi.list(path));
       if (running?.url) return await terminalApi.openInBrowser(running.url);
       const script = startScript(await terminalApi.scripts(path));
       if (!running && !script) {
-        if (!(await journeyApi.openPage(path))) hint = t("journey.openHow");
+        if (!(await journeyApi.openPage(path))) guide = true;
         return;
       }
       if (!running && script) await terminalApi.open(path, script.id, 100, 30, () => {});
@@ -185,7 +190,7 @@
         <button class="ui-btn" class:primary={status.state === "idle"} onclick={openProduct} disabled={opening}>
           {t(opening ? "journey.opening" : "journey.open")}
         </button>
-        <button class="ui-btn" onclick={() => ((changing = true), (hint = null))} disabled={working || busy}>{t("preview.start")}</button>
+        <button class="ui-btn" onclick={() => ((changing = true), (hint = null), (guide = false))} disabled={working || busy}>{t("preview.start")}</button>
       {/if}
       {#if !working && status.state === "waiting"}
         <button class="ui-btn primary" onclick={() => act(() => journeyApi.resume(path))} disabled={busy || pausing}>{t("journey.resumeNow")}</button>
@@ -198,11 +203,17 @@
     </div>
   </div>
 
-  {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+  {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
   {#if sent && working}<div class="notice info" role="status">{t("preview.sent")}</div>{/if}
-  {#if hint}<div class="notice info" role="status">{hint}</div>{/if}
+  {#if hint}<div class="notice info" role="status"><Pointed text={hint} /></div>{/if}
+  {#if guide}
+    <div class="notice info guide" role="status">
+      {t("journey.openHow")}
+      <button class="ui-btn" onclick={() => openInEditor(path, "README.md")}>{t("journey.openGuide")}</button>
+    </div>
+  {/if}
 
-  {#if view!.waits_for}<div class="notice info" role="status">{said(view!.waits_for)} {t("journey.waitsFor")}</div>{/if}
+  {#if view!.waits_for}<div class="notice info" role="status"><Pointed text={said(view!.waits_for)} /> {t("journey.waitsFor")}</div>{/if}
 
   {#if status.state === "needs-you"}
     {#if status.need === "confirm" && j.picture}
@@ -217,6 +228,8 @@
       <NeedCard
         need={status}
         {busy}
+        {path}
+        harness={j.harness}
         onRetry={(tip) => act(() => journeyApi.retry(path, tip))}
         onSkip={() => act(() => journeyApi.skip(path))}
         onContinue={() =>
@@ -225,6 +238,8 @@
             return journeyApi.resume(path);
           })}
         onSetup={() => onNavigate("Einrichtung")}
+        onModels={() => onNavigate("Modelle")}
+        onKeep={() => act(() => journeyApi.keepLocal(path))}
       />
     {/if}
   {:else if working}
@@ -369,6 +384,7 @@
   .actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
   .notice { margin: 0; }
   .notice.info { background: var(--accent-soft); }
+  .guide { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
   .ui-card.now { display: flex; align-items: center; gap: 16px; }
   .now .grow { display: flex; flex-direction: column; gap: 3px; }
   .grow { flex: 1; min-width: 0; }
