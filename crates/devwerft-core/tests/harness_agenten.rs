@@ -212,11 +212,10 @@ fn qwen_und_gemini_fragen_ueber_acp() {
     let cmd = start(HarnessKind::Gemini, Autonomy::Careful);
     assert_eq!(cmd.args, ["--acp", "--skip-trust"]);
     assert_eq!(cmd.env.get("GEMINI_TELEMETRY_ENABLED"), Some("false"));
-    assert_eq!(cmd.acp.unwrap().mode, Some("autoEdit"));
-    // In den anderen Stufen gäbe es nichts zu fragen.
-    for autonomy in [Autonomy::ReadOnly, Autonomy::Autonomous] {
-        assert!(start(HarnessKind::Gemini, autonomy).acp.is_none());
-    }
+    let order = cmd.acp.unwrap();
+    assert_eq!(order.mode, Some("autoEdit"));
+    // Hier entscheidet der Mensch, auch über Baudateien.
+    assert!(order.ask && order.approve && !order.edits);
 }
 
 // ---------- Kimi Code ----------
@@ -374,23 +373,13 @@ fn opencode_modell_backend_und_freigaben_werden_zusammengefuehrt() {
 // ---------- Gemini CLI ----------
 
 #[test]
-fn gemini_nutzt_approval_mode_je_stufe_und_prompt_in_einem_argument() {
+fn gemini_schreibt_ueber_acp_und_liest_mit_prompt_in_einem_argument() {
     let read = args(HarnessKind::Gemini, Autonomy::ReadOnly);
     assert!(has_pair(&read, "--approval-mode", "plan"));
     assert!(has_pair(&read, "--output-format", "stream-json"));
     assert!(read.contains(&"--skip-trust".to_string()));
-    assert!(has_pair(
-        &args(HarnessKind::Gemini, Autonomy::Careful),
-        "--approval-mode",
-        "auto_edit"
-    ));
-    assert!(has_pair(
-        &args(HarnessKind::Gemini, Autonomy::Autonomous),
-        "--approval-mode",
-        "yolo"
-    ));
 
-    let mut req = request(HarnessKind::Gemini, Autonomy::Careful);
+    let mut req = request(HarnessKind::Gemini, Autonomy::ReadOnly);
     req.task = "--weiter".into();
     req.resume = Some("0923fb27-1c50-4fb0-a4e2-48129bebf030".into());
     let cmd = build_command(&req).unwrap();
@@ -401,6 +390,20 @@ fn gemini_nutzt_approval_mode_je_stufe_und_prompt_in_einem_argument() {
         "0923fb27-1c50-4fb0-a4e2-48129bebf030"
     ));
     assert_eq!(cmd.env.get("GEMINI_TELEMETRY_ENABLED"), Some("false"));
+
+    // Baudateien schreibt es nur mit Erlaubnis, die gibt die App (ADR-0112).
+    for (autonomy, mode) in [
+        (Autonomy::Careful, "autoEdit"),
+        (Autonomy::Autonomous, "yolo"),
+    ] {
+        for ask in [false, autonomy == Autonomy::Autonomous] {
+            let mut req = request(HarnessKind::Gemini, autonomy);
+            req.ask = ask;
+            let order = build_command(&req).unwrap().acp.unwrap();
+            assert_eq!(order.mode, Some(mode));
+            assert!(order.edits && !order.ask && !order.approve);
+        }
+    }
 }
 
 #[test]

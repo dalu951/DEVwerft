@@ -67,6 +67,11 @@ fn jeder_agent_kann_nachfragen_und_kennt_den_weg_ohne() {
             // Claude Code spricht immer dasselbe Protokoll. Kimi Code erlaubt
             // ohne ACP alles, das wäre mehr als „Vorsichtig“.
             HarnessKind::Claude | HarnessKind::Kimi => assert!(asking.fallback.is_none()),
+            // Gemini CLI spricht auch ohne Rückfragen ACP (ADR-0112).
+            HarnessKind::Gemini => {
+                let plain = asking.fallback.unwrap();
+                assert!(plain.acp.is_none() && plain.args[0].starts_with("--prompt="));
+            }
             _ => assert_eq!(*asking.fallback.unwrap(), quiet, "{kind:?}"),
         }
     }

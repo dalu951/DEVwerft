@@ -83,6 +83,7 @@ export default {
   "Nach {rounds} Nachbesserungen scheitert noch: {}{}": "Still failing after {rounds} rounds of fixes: {}{}",
   "keine automatischen Prüfungen gefunden": "no automatic checks found",
   "Keine automatischen Prüfungen vorhanden": "No automatic checks available",
+  "Kein Testlauf gefunden": "No test run found",
   "1 Prüfung erkannt": "1 check detected",
   "{n} Prüfungen erkannt": "{n} checks detected",
   "1 Prüfung grün": "1 check green",

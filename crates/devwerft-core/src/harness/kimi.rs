@@ -94,6 +94,7 @@ pub(super) fn args(
             prompt: vec![text_block(&task)],
             ask: req.ask,
             approve: req.ask && req.autonomy != Autonomy::ReadOnly,
+            edits: false,
         };
         return (vec!["acp".into()], Some(order));
     }

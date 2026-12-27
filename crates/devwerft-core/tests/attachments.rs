@@ -11,7 +11,7 @@ use devwerft_core::attachments::{
 use devwerft_core::flow::FlowRequest;
 use devwerft_core::harness::{Autonomy, HarnessKind, SessionRequest, build_command};
 use devwerft_core::history::{Entry, FlowRecord, FlowStore, HistoryStore, SessionRecord};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\nrest";
 
@@ -217,6 +217,8 @@ fn jeder_agent_bekommt_bilder_in_seinem_format() {
         let told = args
             .iter()
             .chain(&command.stdin)
+            .cloned()
+            .chain(command.acp.iter().map(|o| json!(o.prompt).to_string()))
             .any(|a| a.contains(&image) || a.contains(quoted));
         assert!(told, "{harness:?} kennt den Pfad nicht");
         match harness {

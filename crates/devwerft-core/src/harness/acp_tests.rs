@@ -17,6 +17,7 @@ fn order(harness: HarnessKind) -> AcpOrder {
         prompt: vec![text_block("Baue eine Suche")],
         ask: true,
         approve: true,
+        edits: false,
     }
 }
 
@@ -1143,6 +1144,60 @@ fn gemini_nennt_befehl_und_datei_nur_im_titel() {
         (tool.as_str(), detail.as_str()),
         ("WebFetch", "Processing URLs from prompt")
     );
+}
+
+#[test]
+fn gemini_darf_im_projekt_ohne_rueckfrage_auch_baudateien_schreiben() {
+    let project = tempfile::tempdir().unwrap();
+    let (mut acp, prompt) = begin(AcpOrder {
+        workdir: project.path().into(),
+        ask: false,
+        approve: false,
+        edits: true,
+        ..gemini()
+    });
+    let mut answer = |kind: &str, places: &[&Path]| {
+        let places: Vec<Value> = places.iter().map(|p| json!({ "path": p })).collect();
+        let call = json!({ "toolCallId": "write_file__write_file_1_0", "status": "pending",
+            "title": "Writing", "locations": places, "kind": kind });
+        assert!(permit(&mut acp, 7, call).is_empty());
+        only(&mut acp)["result"]["outcome"]["optionId"].clone()
+    };
+    let inside = project.path().join("package.json");
+    let outside = project.path().parent().unwrap().join("package.json");
+    let hooks = project.path().join(".git/hooks/pre-commit");
+    assert_eq!(answer("edit", &[&inside]), "once");
+    for places in [&[&*outside][..], &[&*hooks], &[&*inside, &*outside], &[]] {
+        assert_eq!(answer("edit", places), "no", "{places:?}");
+    }
+    assert_eq!(answer("execute", &[&inside]), "no");
+
+    let events = respond(
+        &mut acp,
+        &prompt,
+        json!({ "stopReason": "end_turn",
+            "usage": { "inputTokens": 100, "cachedReadTokens": 40, "outputTokens": 5, "thoughtTokens": 2 },
+            "_meta": { "quota": { "model_usage": [
+                { "model": "klein", "token_count": { "input_tokens": 1 } },
+                { "model": "gross", "token_count": { "input_tokens": 99 } },
+            ] } } }),
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, SessionEvent::Started { model: Some(m), .. } if m == "gross"))
+    );
+    assert!(events.iter().any(|e| matches!(
+        e,
+        SessionEvent::Finished {
+            success: true,
+            tokens: Some(Tokens {
+                input: 100,
+                output: 7
+            }),
+            ..
+        }
+    )));
 }
 
 #[test]

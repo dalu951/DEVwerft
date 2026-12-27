@@ -983,7 +983,10 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             task: Some(&mut tracker),
             issue: None,
             cancel: self.supplies.cancel,
-            limits: FlowLimits::default(),
+            limits: FlowLimits {
+                needs_tests: true,
+                ..FlowLimits::default()
+            },
             prover: None,
             journal: Some(&mut notebook),
             from,

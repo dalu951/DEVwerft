@@ -40,6 +40,8 @@ Bei „Freiheit“ legst du fest, was er darf:
 
 Claude Code lässt in „Selbstständig“ jeden Befehl bei Anthropic prüfen. Mit einem eigenen Modell geht das nicht, dort fängt der Schutz von DEVwerft die Befehle auf. Nötig ist dafür eine besondere Form des Schutzes, die es bisher nur unter Linux gibt, und auch dort nicht auf jedem System: Ubuntu 24.04 etwa sperrt ihn ab Werk. Fehlt er oder ist er ausgeschaltet, steht vor dem Start unter „Freiheit“ ein Hinweis. Claude Code bearbeitet dann nur Dateien oder fragt dich vor jedem Befehl.
 
+Gemini CLI fragt vor jeder Änderung an Baudateien wie `package.json`. Ohne „Rückfragen an mich“ erlaubt DEVwerft das für Dateien in deinem Projekt, sonst entscheidest du.
+
 OpenCode ändert in „Nur lesen“ und „Vorsichtig“ nichts außerhalb deines Projekts, egal ob Version 1 oder 2. In „Vorsichtig“ lässt es außerdem seine eigenen Einstellungen im Projekt in Ruhe. Plugins und MCP-Server sind davon ausgenommen: Sie halten sich nicht an die Freiheit.
 
 Mit „Rückfragen an mich“ fragen alle Agenten nach, statt still abzulehnen, wenn etwas über die Freiheit hinausgeht. Du antwortest in der Sitzung oder auf dem [Handy](09-handy.md). Gemini CLI und OpenCode 1 bitten nur um Freigaben und stellen keine eigenen Fragen. Bei OpenCode brauchst du dafür Version 2. OpenCode 1 arbeitet mit Rückfragen auch ohne Helfer-Agenten.
