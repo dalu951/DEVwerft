@@ -159,29 +159,29 @@ Installierte Pakete brauchen viel Platz. DEVwerft zeigt, wie viel die Kopien bel
 
 ## Projektleitung
 
-Unter **Projektleitung** schreibst du in eigenen Worten, was entstehen oder sich ändern soll. Die Leitung sieht sich dein Projekt an, antwortet dir und verteilt die Arbeit an Threads. Ein Thread ist ein eigener Agent mit einem klaren Auftrag. Du kannst jederzeit weiterschreiben, auch während gearbeitet wird.
+Unter **Projektleitung** schreibst du in eigenen Worten, was entstehen oder sich ändern soll. Die Leitung sieht sich dein Projekt an, antwortet dir und verteilt die Arbeit an Pins. Ein Pin ist ein eigener Agent mit einem klaren Auftrag. Du kannst jederzeit weiterschreiben, auch während gearbeitet wird.
 
-Jeder Thread arbeitet in seiner eigenen Kopie des Projekts. DEVwerft prüft das Ergebnis, lässt bei Fehlern nachbessern und übernimmt es dann in dein Projekt. Sind alle fertig, liest die Leitung die Berichte und sagt dir, was geschafft ist. Fehlt noch etwas, startet sie bis zu dreimal selbst weitere Threads.
+Jeder Pin arbeitet in seiner eigenen Kopie des Projekts. DEVwerft prüft das Ergebnis, lässt bei Fehlern nachbessern und übernimmt es dann in dein Projekt. Sind alle fertig, liest die Leitung die Berichte und sagt dir, was geschafft ist. Fehlt noch etwas, startet sie bis zu dreimal selbst weitere Pins.
 
 ### Keine Datei doppelt
 
-Bis zu zehn Threads arbeiten zugleich. Jeder besitzt bestimmte Dateien und Ordner. DEVwerft startet einen Thread erst, wenn niemand anderes daran arbeitet. Braucht er etwas davon, wartet er, und du siehst, auf wen. Ändert ein Thread trotzdem eine fremde Datei, legt DEVwerft sie zurück. Arbeitest du selbst nebenher an denselben Dateien, kann es wie sonst auch zu einem Konflikt kommen. Den löst dann der Thread.
+Bis zu zehn Pins arbeiten zugleich. Jeder besitzt bestimmte Dateien und Ordner. DEVwerft startet einen Pin erst, wenn niemand anderes daran arbeitet. Braucht er etwas davon, wartet er, und du siehst, auf wen. Ändert ein Pin trotzdem eine fremde Datei, legt DEVwerft sie zurück. Arbeitest du selbst nebenher an denselben Dateien, kann es wie sonst auch zu einem Konflikt kommen. Den löst dann der Pin.
 
-### Was Threads dürfen
+### Was Pins dürfen
 
 Unter „Agent und Berechtigungen“ wählst du den Agenten und legst fest:
 
-- **Was Threads dürfen:** nur Dateien bearbeiten oder auch Befehle ausführen.
+- **Was Pins dürfen:** nur Dateien bearbeiten oder auch Befehle ausführen.
 - **Geprüfte Arbeit ohne Rückfrage übernehmen:** Ist das aus, wartet fertige Arbeit auf „Übernehmen“.
 - **Danach zum Git-Dienst übertragen:** Der Branch landet nach jedem Übernehmen bei deinem Git-Dienst.
 
 „Alles erlauben“ schaltet das alles auf einmal ein. Dein Budget, die Abschottung und die Prüfungen gelten weiter.
 
-### Wenn ein Thread nicht weiterkommt
+### Wenn ein Pin nicht weiterkommt
 
-Die Karte sagt, warum. Mit einer Nachricht an den Thread gibst du ihm einen Hinweis, dann versucht er es noch einmal. „Noch einmal versuchen“ geht auch ohne. „Verwerfen“ löscht seine Arbeit. Liegen in deinem Projektordner ungesicherte Änderungen, hilft „Änderungen sichern und übernehmen“.
+Die Karte sagt, warum. Mit einer Nachricht an den Pin gibst du ihm einen Hinweis, dann versucht er es noch einmal. „Noch einmal versuchen“ geht auch ohne. „Verwerfen“ löscht seine Arbeit. Liegen in deinem Projektordner ungesicherte Änderungen, hilft „Änderungen sichern und übernehmen“.
 
-Nach einer Nutzungsgrenze oder einem Neustart ruhen die Threads. Ihre Arbeit bleibt erhalten, „Alle fortsetzen“ macht dort weiter. Das Gespräch und die Threads gehören nicht zur Sicherung.
+Nach einer Nutzungsgrenze oder einem Neustart ruhen die Pins. Ihre Arbeit bleibt erhalten, „Alle fortsetzen“ macht dort weiter. Das Gespräch und die Pins gehören nicht zur Sicherung.
 
 ## Wenn die Arbeit unterbrochen wird
 

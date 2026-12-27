@@ -118,11 +118,11 @@ const halted = () => {
 /** Projektleitung (ADR-0110): zehn Teile zugleich, danach einer, der alle braucht. */
 function lead(prompt) {
   if (prompt.includes("PROJECT LEAD step")) {
-    if (prompt.includes("Nobody wrote to you")) return json({ reply: "Alles ist fertig: zehn Teile und das Verzeichnis.", threads: [], notes: [], stop: [] });
+    if (prompt.includes("Nobody wrote to you")) return json({ reply: "Alles ist fertig: zehn Teile und das Verzeichnis.", pins: [], notes: [], stop: [] });
     const parts = Array.from({ length: 10 }, (_, i) => i + 1);
     return json({
-      reply: "Ich verteile das auf zehn Threads, einer führt danach alles zusammen.",
-      threads: [
+      reply: "Ich verteile das auf zehn Pins, einer führt danach alles zusammen.",
+      pins: [
         ...parts.map((n) => ({ id: `t${n}`, title: `Teil ${n} schreiben`, task: `Lege teile/teil-${n}.txt an.`, kind: "feat", files: [`teile/teil-${n}.txt`], after: [] })),
         { id: "alle", title: "Verzeichnis anlegen", task: "Lege verzeichnis.txt mit allen Teilen an.", kind: "docs", files: ["verzeichnis.txt"], after: parts.map((n) => `t${n}`) },
       ],
@@ -130,7 +130,7 @@ function lead(prompt) {
       stop: [],
     });
   }
-  if (prompt.includes("You are a THREAD")) {
+  if (prompt.includes("You are a PIN")) {
     halted();
     const n = prompt.match(/Lege teile\/teil-(\d+)\.txt/)?.[1];
     if (!n) {
@@ -138,11 +138,11 @@ function lead(prompt) {
       return "Das Verzeichnis nennt alle Teile.";
     }
     // Einer greift in fremde Dateien, einer liefert erst etwas Kaputtes.
-    if (n === "3") write("teile/teil-4.txt", "von Thread 3\n");
+    if (n === "3") write("teile/teil-4.txt", "von Pin 3\n");
     write(`teile/teil-${n}.txt`, n === "5" ? "kaputt\n" : `Teil ${n}\n`);
     return `Teil ${n} liegt da.`;
   }
-  if (prompt.includes("files that belong to other threads")) return "Es geht auch ohne die fremde Datei.";
+  if (prompt.includes("files that belong to other pins")) return "Es geht auch ohne die fremde Datei.";
   if (prompt.includes("DEVwerft checked your work and this failed")) {
     write("teile/teil-5.txt", "Teil 5\n");
     return "Teil 5 ist heil.";

@@ -392,7 +392,7 @@ test("kein Teil ist kaputt", () => {
 });
 `,
   };
-  way("Projektleitung mit zehn Threads", { projects: { Teile: TEILE } }, async (app, place, measure) => {
+  way("Projektleitung mit zehn Pins", { projects: { Teile: TEILE } }, async (app, place, measure) => {
     const dir = place.path("Teile");
     const halt = join(place.home, ".claude", "halt");
     mkdirSync(join(place.home, ".claude"), { recursive: true });
@@ -406,7 +406,7 @@ test("kein Teil ist kaputt", () => {
     await app.press(KEY.ctrl, KEY.enter);
     await app.sees("10 arbeiten, 1 warten, 0 fertig", 60_000);
     await app.sees("Wartet auf #1, #2, #3");
-    await measure("Projektleitung, zehn Threads");
+    await measure("Projektleitung, zehn Pins");
 
     // Mitten in der Arbeit endet die App. Danach geht alles in den alten Kopien weiter.
     await app.restart(place);

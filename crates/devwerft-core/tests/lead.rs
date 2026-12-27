@@ -509,10 +509,10 @@ fn turn(board: &Board, agent: &mut Talker) -> Result<Plan, FlowError> {
 
 const TWO: &str = r##"Gern:
 ```json
-{"reply": "Zwei Threads.", "threads": [
+{"reply": "Zwei Pins.", "pins": [
  {"id": "suche", "title": "Suche bauen", "task": "Baue die Suche", "kind": "feat", "files": ["src/search"]},
  {"id": 2, "title": "Doku", "task": "Beschreibe sie", "kind": "docs", "files": "docs", "after": ["suche", "#1"]}],
- "notes": [{"thread": "#1", "text": "Beeil dich"}], "stop": ["1"]}
+ "notes": [{"pin": "#1", "text": "Beeil dich"}], "stop": ["1"]}
 ```"##;
 
 #[test]
@@ -538,10 +538,10 @@ fn aus_der_antwort_werden_threads() {
 #[test]
 fn ein_schlechter_plan_geht_genau_einmal_zurueck() {
     let b = Board::new("/projekt");
-    let same = r#"{"reply": "Ok", "threads": [
+    let same = r#"{"reply": "Ok", "pins": [
         {"id": "a", "title": "A", "task": "a", "files": ["src/app.ts"]},
         {"id": "b", "title": "B", "task": "b", "files": ["src"]}]}"#;
-    let better = r#"{"reply": "Besser", "threads": [
+    let better = r#"{"reply": "Besser", "pins": [
         {"id": "a", "title": "A", "task": "a", "files": ["src/app.ts"]},
         {"id": "b", "title": "B", "task": "b", "files": ["src"], "after": ["a"]}]}"#;
     let mut agent = Talker::new(&[same, better]);
@@ -593,11 +593,11 @@ fn unsinn_im_plan_wird_genannt_und_entschaerft() {
     let mut b = board(vec![draft("alt", &["alt"], &[])]);
     b.start(1);
     b.finish(1, ended(State::Done), 1);
-    let text = r##"{"threads": [
+    let text = r##"{"pins": [
         {"id": "a", "task": "Erste Zeile\nmehr", "files": ["a", "../weg"], "after": ["b", "a", "#9"]},
         {"id": "b", "title": "B", "files": ["b"], "after": ["a"]},
         {}],
-        "notes": [{"thread": 1, "text": "hallo"}, {"thread": 7, "text": "x"}]}"##;
+        "notes": [{"pin": 1, "text": "hallo"}, {"pin": 7, "text": "x"}]}"##;
     let (plan, problems) = read(text, &b).unwrap();
     let all = problems.join("\n");
     for expected in [
@@ -619,7 +619,7 @@ fn unsinn_im_plan_wird_genannt_und_entschaerft() {
     let many: Vec<String> = (0..40)
         .map(|i| format!(r#"{{"id":"{i}","task":"t{i}","files":["f{i}"]}}"#))
         .collect();
-    let text = format!(r#"{{"reply":"x","threads":[{}]}}"#, many.join(","));
+    let text = format!(r#"{{"reply":"x","pins":[{}]}}"#, many.join(","));
     let (plan, problems) = read(&text, &b).unwrap();
     assert_eq!((plan.threads.len(), problems.len()), (30, 1));
 }
@@ -640,7 +640,7 @@ fn der_auftrag_enthaelt_gespraech_stand_und_rechte() {
         "report: Bericht",
         "User: Was ist los?",
         "You: Los.",
-        "Up to 10 threads",
+        "Up to 10 pins",
         "not run commands",
         "Answer the user's last message",
     ] {
@@ -653,7 +653,7 @@ fn der_auftrag_enthaelt_gespraech_stand_und_rechte() {
         ..Settings::default()
     });
     let text = brief(&b, Call::Results);
-    assert!(text.contains("Threads may run commands"));
+    assert!(text.contains("Pins may run commands"));
     assert!(text.contains("takes finished work over by hand"));
     assert!(text.contains("Nobody wrote to you"));
 }
