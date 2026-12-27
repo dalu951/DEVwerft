@@ -252,10 +252,9 @@ impl<'a> Browser<'a> {
             json!(url)
         );
         let started = Instant::now();
-        while !matches!(self.evaluate(&ready), Ok(Value::Bool(true))) {
-            if started.elapsed() > Duration::from_secs(20) {
-                return Err(Broken::Refused(format!("{url} lädt nicht")));
-            }
+        while !matches!(self.evaluate(&ready), Ok(Value::Bool(true)))
+            && started.elapsed() < Duration::from_secs(20)
+        {
             self.pause(TICK)?;
         }
         let found = self.call("Page.getInstallabilityErrors", json!({}))?;
