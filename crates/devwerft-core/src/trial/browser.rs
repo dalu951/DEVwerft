@@ -246,7 +246,17 @@ impl<'a> Browser<'a> {
             json!({"targetId": page["targetId"], "flatten": true}),
         )?;
         self.session = attached["sessionId"].as_str().map(str::to_string);
-        self.pause(Duration::from_millis(1500))?;
+        // Bis die Seite da ist, urteilt der Browser über die leere davor.
+        let ready = format!(
+            "location.href === {} && document.readyState === 'complete'",
+            json!(url)
+        );
+        let started = Instant::now();
+        while !matches!(self.evaluate(&ready), Ok(Value::Bool(true)))
+            && started.elapsed() < Duration::from_secs(20)
+        {
+            self.pause(TICK)?;
+        }
         let found = self.call("Page.getInstallabilityErrors", json!({}))?;
         Ok(found["installabilityErrors"]
             .as_array()

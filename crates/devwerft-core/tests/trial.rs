@@ -498,3 +498,47 @@ fn eigene_vorlagen_sind_bedienbar() {
         );
     }
 }
+
+/// Baut sich die Seite nach dem Anmelden vor den Augen auf, rutscht alles nach
+/// unten und ein Klick geht daneben.
+#[test]
+fn anmeldung_zeigt_erst_die_fertige_seite() {
+    if no_browser() {
+        return;
+    }
+    let dir = product(&[]);
+    write_starter(StarterTemplate::WebLogin, "Zettel", dir.path()).unwrap();
+    devwerft_core::design::write(dir.path(), &Default::default()).unwrap();
+    let page = dir.path().join("public/index.html");
+    let html = fs::read_to_string(&page).unwrap();
+    let watched = html.replace(
+        "<script type=\"module\"",
+        "<script src=\"watch.js\"></script>\n  <script type=\"module\"",
+    );
+    assert_ne!(html, watched);
+    fs::write(&page, watched).unwrap();
+    fs::write(
+        dir.path().join("public/watch.js"),
+        r#"const home = document.getElementById("home");
+new MutationObserver((_, watch) => {
+  if (home.hidden) return;
+  watch.disconnect();
+  const ready = document.getElementById("group").options.length > 0;
+  document.body.append(ready ? "Gleich fertig" : "Noch leer");
+}).observe(home, { attributes: true });"#,
+    )
+    .unwrap();
+    let steps = vec![
+        click("Neues Konto anlegen"),
+        enter("E-Mail-Adresse", "mia@example.org"),
+        enter("Passwort", "vier kleine Enten"),
+        click("css:#submit"),
+        expect("Neuer Eintrag"),
+        expect("Gleich fertig"),
+    ];
+    let visit = look(dir.path(), &[route("Anmelden", steps)]);
+    assert!(
+        visit.tried.iter().all(|t| t.failure.is_none()),
+        "{visit:#?}"
+    );
+}
