@@ -59,6 +59,8 @@ async function fill() {
     Liste: {
       "liste.txt": "eins\n",
       "README.md": "# Liste\n",
+      ".gitignore": ".env\n",
+      ".env": "WAEHRUNG=EUR\n",
       "package.json": `${JSON.stringify({ name: "liste", private: true, scripts: { test: "node --test", dev: "sleep 600" } }, null, 2)}\n`,
       ".claude/settings.json": '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":"true"}]}]}}\n',
     },
@@ -113,7 +115,8 @@ async function fill() {
     await call("autopilot_set_global", { paused: true, background: false, autostart: false });
     await call("security_watch_save", { repo: liste, settings: { enabled: true, interval_hours: 12, notify: false, excluded: [notizen] } });
     await call("ci_watch_settings_save", { settings: { auto_fix: true, harness: "claude", interval_secs: 900 } });
-    await call("link_settings_save", { remoteControl: true, relayUrl: null });
+    // 0.1.1 erwartet einzelne Angaben, neuere Fassungen ein Paket.
+    await call("link_settings_save", { remoteControl: true, relayUrl: null, settings: { remote_control: true, relay_url: null, history: true, follow_up: true, product: true, decide: false, changes: true } });
     await call("sandbox_save", { project: notizen, settings: { enabled: false, folders: [] } });
     await call("sandbox_save", { project: liste, settings: { enabled: true, folders: [{ path: notizen, write: true }] } });
     await call("backup_exclude", { path: notizen, excluded: true });
@@ -130,6 +133,7 @@ async function fill() {
       key: "nur-ein-test",
     });
     await call("models_use_for", { harness: "opencode", id: profile.id });
+    if (version !== "0.1.1") await call("models_use_alone", { harness: "kimi", id: profile.id });
     await call("models_check", { id: profile.id, onEvent: "__kanal__" });
   });
   await step("MCP-Server", () =>
@@ -146,6 +150,24 @@ async function fill() {
     await call("learning_adopt", { project: liste, id: null, text: "Preise immer in Cent rechnen." });
     await call("learning_dismiss", { project: liste, id: "altes-muster" });
   });
+  await step("Automation", async () => {
+    const id = await call("automation_save", {
+      id: null,
+      draft: {
+        project: liste,
+        name: "Wochenblick",
+        task: "Fass die Woche zusammen.",
+        trigger: { kind: "schedule", days: [0], hour: 9, minute: 30 },
+        harness: "claude",
+        autonomy: "careful",
+        limits: { runs_per_day: 2, monthly_usd: 3, monthly_tokens: null },
+      },
+    });
+    await call("automation_enable", { id, enabled: false });
+  });
+  await step("Arbeitskopien", () => call("parallel_save_settings", { repo: liste, settings: { setup: "npm ci", carry: [".env"], place: null } }));
+  await step("Aufräumregel", () => call("archive_set_rule", { afterDays: 90 }));
+  await step("Meldungen", () => call("inbox_settings_save", { settings: { desktop: false, push: false, address: "", token: null } }));
   await step("Freie Sitzung", async () => {
     const start = (historyId, task) =>
       call("session_start", {
@@ -228,6 +250,8 @@ async function fill() {
     await at(finished, "das fertige Produkt", (j) => j.stage === "live", 180_000);
   });
   await step("Veröffentlichung vorbereitet", () => call("publish_choose_netlify", { project: finished, name: "Mein Zähler" }));
+  // Ausgeschaltet, damit beim Öffnen nichts ins Netz geht.
+  await step("Wächter", () => call("uptime_save", { project: finished, enabled: false, domain: false, address: "https://zaehler.example" }));
   await step("Sicherung", async () => {
     await call("backup_run", { path: null });
     await until("die Sicherung", async () => {

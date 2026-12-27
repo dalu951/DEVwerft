@@ -1,0 +1,41 @@
+{
+  "automations": [
+    {
+      "id": "1798384989",
+      "project": "/tmp/devwerft-altdaten-0.1.3/Projekte/Liste",
+      "name": "Wochenblick",
+      "task": "Fass die Woche zusammen.",
+      "trigger": {
+        "kind": "schedule",
+        "days": [
+          0
+        ],
+        "hour": 9,
+        "minute": 30
+      },
+      "harness": "claude",
+      "autonomy": "careful",
+      "limits": {
+        "runs_per_day": 2,
+        "monthly_usd": 3.0,
+        "monthly_tokens": null
+      },
+      "enabled": false,
+      "created": 1798384989,
+      "marks": {
+        "slot": null,
+        "events": null
+      },
+      "tally": {
+        "day": "",
+        "runs": 0,
+        "month": "",
+        "usd": 0.0,
+        "tokens": 0
+      },
+      "problem": null,
+      "counter": 0,
+      "runs": []
+    }
+  ]
+}

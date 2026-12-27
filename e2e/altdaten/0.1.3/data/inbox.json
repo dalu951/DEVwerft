@@ -1,0 +1,113 @@
+{
+  "settings": {
+    "desktop": false,
+    "push": {
+      "enabled": false,
+      "address": ""
+    },
+    "language": "de"
+  },
+  "done": [
+    {
+      "id": "done:sitzung-fertig",
+      "kind": "done",
+      "reason": "finished",
+      "project": "/tmp/devwerft-altdaten-0.1.3/Projekte/Liste",
+      "project_name": "",
+      "subject": "Schreib einen Gruß",
+      "detail": "Erledigt: Schreib einen Gruß",
+      "at": 1798384989,
+      "place": "session",
+      "record": "sitzung-fertig",
+      "ask": null
+    },
+    {
+      "id": "done:sitzung-nein",
+      "kind": "done",
+      "reason": "finished",
+      "project": "/tmp/devwerft-altdaten-0.1.3/Projekte/Liste",
+      "project_name": "",
+      "subject": "Räum auf",
+      "detail": "Nicht erlaubt, nichts geändert.",
+      "at": 1798384990,
+      "place": "session",
+      "record": "sitzung-nein",
+      "ask": null
+    },
+    {
+      "id": "done:ablauf-fertig",
+      "kind": "done",
+      "reason": "finished",
+      "project": "/tmp/devwerft-altdaten-0.1.3/Projekte/Notizen",
+      "project_name": "",
+      "subject": "Ein Zähler",
+      "detail": "Der Zähler zählt.",
+      "at": 1798384993,
+      "place": "flow",
+      "record": "ablauf-fertig",
+      "ask": null
+    },
+    {
+      "id": "done:product:/tmp/devwerft-altdaten-0.1.3/Projekte/Zähler fertig",
+      "kind": "done",
+      "reason": "product-ready",
+      "project": "/tmp/devwerft-altdaten-0.1.3/Projekte/Zähler fertig",
+      "project_name": "",
+      "subject": "Zähler fertig",
+      "detail": "",
+      "at": 1798385003,
+      "place": "product",
+      "record": null,
+      "ask": null
+    }
+  ],
+  "marks": {
+    "done:ablauf-fertig": {
+      "first": 1798384993,
+      "last": 1798384994,
+      "alert_from": 1798384994,
+      "notified": true,
+      "pushed": true,
+      "snoozed_until": null,
+      "dismissed": false
+    },
+    "done:product:/tmp/devwerft-altdaten-0.1.3/Projekte/Zähler fertig": {
+      "first": 1798385003,
+      "last": 1798385003,
+      "alert_from": 1798385003,
+      "notified": true,
+      "pushed": true,
+      "snoozed_until": null,
+      "dismissed": false
+    },
+    "done:sitzung-fertig": {
+      "first": 1798384989,
+      "last": 1798384989,
+      "alert_from": 1798384989,
+      "notified": true,
+      "pushed": true,
+      "snoozed_until": null,
+      "dismissed": false
+    },
+    "done:sitzung-nein": {
+      "first": 1798384990,
+      "last": 1798384990,
+      "alert_from": 1798384990,
+      "notified": true,
+      "pushed": true,
+      "snoozed_until": null,
+      "dismissed": false
+    },
+    "journey:/tmp/devwerft-altdaten-0.1.3/Projekte/Frage offen:confirm:1798385005": {
+      "first": 1798385005,
+      "last": 1798385005,
+      "alert_from": 1798385005,
+      "notified": true,
+      "pushed": true,
+      "snoozed_until": null,
+      "dismissed": false
+    }
+  },
+  "last_push": 0,
+  "push_error": null
+}
