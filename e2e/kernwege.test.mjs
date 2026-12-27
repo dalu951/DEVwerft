@@ -394,8 +394,7 @@ test("kein Teil ist kaputt", () => {
   };
   way("Projektleitung mit zehn Pins", { projects: { Teile: TEILE } }, async (app, place, measure) => {
     const dir = place.path("Teile");
-    const halt = join(place.home, ".claude", "halt");
-    mkdirSync(join(place.home, ".claude"), { recursive: true });
+    const halt = join(place.home, "bin", "halt");
     writeFileSync(halt, "");
 
     await app.use("Projektleitung");

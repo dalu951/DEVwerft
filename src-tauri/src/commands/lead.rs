@@ -791,8 +791,8 @@ impl Office for Desktop<'_> {
         activity(self.app, self.project, self.id, tool, detail);
     }
 
-    fn claim(&self, files: &[String]) -> Result<Vec<Taken>, FlowError> {
-        self.change(|board| board.claim(self.id, files))
+    fn claim(&self, files: &[String], newer: &[String]) -> Result<Vec<Taken>, FlowError> {
+        self.change(|board| board.claim(self.id, files, newer))
     }
 
     fn notes(&self) -> Result<Vec<String>, FlowError> {
