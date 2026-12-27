@@ -20,6 +20,18 @@
 //! Lokale Modelle kosten nichts, deshalb begrenzt `PROBELAUF_MINUTEN` die
 //! Arbeitszeit des Agenten (aus allen Aufrufen zusammen). Einen Schlüssel nimmt
 //! `PROBELAUF_SCHLUESSEL` an.
+//!
+//! Gemini CLI meldet keine Kosten. `PROBELAUF_PREISE` nennt deshalb die Preise
+//! je Million Tokens für Eingabe, zwischengespeicherte Eingabe und Ausgabe, und
+//! der Probelauf rechnet alle zwei Sekunden mit, auch mitten in einem Schritt:
+//!
+//! ```bash
+//! PROBELAUF_AGENT=gemini PROBELAUF_PREISE=1.5,0.075,7.5 \
+//!   cargo run -p devwerft-core --example probelauf -- <ordner> 30 <modell> < idee.txt
+//! ```
+
+#[path = "probelauf/gemini.rs"]
+mod gemini;
 
 use std::cell::{Cell, RefCell};
 use std::error::Error;
@@ -109,6 +121,8 @@ struct Metered {
     log: Rc<Log>,
     limits: Limits,
     cancel: Arc<AtomicBool>,
+    /// Rechnet mit, wenn der Agent selbst keine Kosten nennt.
+    bill: Option<Rc<gemini::Bill>>,
 }
 
 impl Agent for Metered {
@@ -120,11 +134,22 @@ impl Agent for Metered {
         let before = self.inner.spent().cost_usd.unwrap_or_default();
         let started = Instant::now();
         let mut tools = Vec::new();
+        let watch = self.bill.as_ref().map(|bill| {
+            let left = self.limits.usd - *self.log.spent.borrow();
+            bill.watch(left, Arc::clone(&self.cancel))
+        });
         let reply = self.inner.run(step, &mut |tool, detail| {
             tools.push(format!("{tool}: {detail}"));
             activity(tool, detail);
         });
-        let cost = self.inner.spent().cost_usd.unwrap_or_default() - before;
+        let cost = match watch {
+            Some(watch) => watch.finish().unwrap_or_else(|why| {
+                eprintln!("Kosten unbekannt, halte an: {why}");
+                self.cancel.store(true, Ordering::Relaxed);
+                0.0
+            }),
+            None => self.inner.spent().cost_usd.unwrap_or_default() - before,
+        };
         *self.log.spent.borrow_mut() += cost;
         let seconds = started.elapsed().as_secs();
         self.log.seconds.set(self.log.seconds.get() + seconds);
@@ -235,6 +260,25 @@ fn main() -> Result<(), Box<dyn Error>> {
         None => HarnessKind::Claude,
     };
     let env = model_env(harness, rest.first())?;
+    let bill = match (harness, setting("PROBELAUF_PREISE")) {
+        (HarnessKind::Gemini, Some(prices)) => {
+            if rest.is_empty() {
+                return Err("Zu den Preisen fehlt das Modell.".into());
+            }
+            Some(Rc::new(gemini::Bill::new(
+                gemini::records()?,
+                prices.parse()?,
+            )))
+        }
+        (HarnessKind::Gemini, None) => {
+            return Err(
+                "Gemini CLI meldet keine Kosten. Ohne PROBELAUF_PREISE gälte die \
+                        Grenze nicht."
+                    .into(),
+            );
+        }
+        _ => None,
+    };
     std::fs::create_dir_all(root)?;
     let root = Path::new(root).canonicalize()?;
 
@@ -281,6 +325,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             log: Rc::clone(&log),
             limits,
             cancel: Arc::clone(&cancel),
+            bill: bill.clone(),
         })
     };
     let http = UreqClient::default();
