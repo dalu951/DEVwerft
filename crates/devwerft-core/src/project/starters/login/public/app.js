@@ -30,10 +30,19 @@ function mode(create) {
   else password.removeAttribute("minlength");
 }
 
-async function show(user) {
+/** Zählt mit, damit ein überholtes Laden nichts mehr einblendet. */
+let shown = 0;
+
+/** Zeigt die Anmeldung oder die Einträge, auf Wunsch die der Gruppe `wanted`. */
+async function show(user, wanted) {
+  const turn = ++shown;
+  const inside = Boolean(user) && !resetCode;
+  const reveal = (visible) => {
+    for (const id of ["home", "logout", "who"]) get(id).hidden = !visible;
+  };
   get("reset").hidden = !resetCode;
   get("welcome").hidden = Boolean(user) || Boolean(resetCode);
-  for (const id of ["home", "logout", "who"]) get(id).hidden = !user || Boolean(resetCode);
+  if (!inside) reveal(false);
   get("who").textContent = user?.email ?? "";
   // Nichts vom vorigen Nutzer stehen lassen.
   for (const id of ["entries", "members", "invite-link", "accounts", "reset-link"]) get(id).replaceChildren();
@@ -41,8 +50,13 @@ async function show(user) {
   get("invited").hidden = !user || !invitation?.group;
   get("invited-title").textContent = `Einladung zu „${invitation?.group}“`;
   if (!user) return mode(creating || Boolean(invitation));
-  if (user.admin) await showAccounts(user);
-  await showGroups(user);
+  try {
+    if (user.admin) await showAccounts(user);
+    await showGroups(user, wanted);
+  } finally {
+    // Erst jetzt, sonst rutscht beim Laden alles nach unten und ein Klick geht daneben.
+    if (inside && turn === shown) reveal(true);
+  }
 }
 
 /** Wer die App betreibt, hilft bei vergessenen Passwörtern. */
@@ -70,8 +84,7 @@ async function showAccounts(me) {
 async function join(user) {
   const { group } = await call("POST", "/api/join", { code: invitation.code });
   invitation = null;
-  await show(user);
-  await showGroups(user, group);
+  await show(user, group);
 }
 
 /** Schickt ein Formular ab und zeigt Fehler dort, wo sie hingehören. */
@@ -97,8 +110,8 @@ onSubmit(enter, get("welcome-message"), async (data) => {
   const joined = creating && invitation?.group;
   if (creating) invitation = null;
   creating = false;
-  await show(user);
-  if (joined) await showGroups(user, (await call("GET", "/api/groups")).find((group) => !group.personal)?.id);
+  const group = joined ? (await call("GET", "/api/groups")).find((one) => !one.personal)?.id : undefined;
+  await show(user, group);
 });
 onSubmit(get("renew"), get("reset-message"), async (data) => {
   const { user } = await call("POST", "/api/reset", { code: resetCode, ...data });
