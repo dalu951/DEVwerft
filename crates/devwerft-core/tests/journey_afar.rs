@@ -24,6 +24,7 @@ fn journey(project: &Path) -> Journey {
         language: "de".into(),
         trust: false,
         hooks: false,
+        helper: None,
     };
     let mut journey = Journey::new(new, "main", 1);
     journey.picture = Some(parse_picture(PICTURE).unwrap());
@@ -100,6 +101,7 @@ fn weitermachen_uebergeht_keine_entscheidung() {
                 id: "a".into(),
                 title: "A".into(),
                 reason: String::new(),
+                ways: Vec::new(),
             }],
         },
     };

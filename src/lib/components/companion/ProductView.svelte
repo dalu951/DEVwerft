@@ -79,7 +79,7 @@
           <NeedCard
             need={status}
             {busy}
-            onRetry={(hint) => product.act({ do: "retry", hint })}
+            onRetry={(hint, ways) => product.act({ do: "retry", hint, ways })}
             onSkip={() => product.act({ do: "skip" })}
             onContinue={() => product.act({ do: "continue" })}
           />

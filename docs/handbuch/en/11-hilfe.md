@@ -40,7 +40,8 @@ Usually the server's context is too small. Click “Check model” under **Model
 
 ## “My product” is stuck
 
-- Give a simple hint under “Do you have a tip?”, for example what is enough or what may be dropped.
+- Pick one of the two suggestions and click “Try it this way”.
+- If neither fits, pick “I have a tip of my own” and write a simple hint, for example what is enough or what may be dropped.
 - “Leave it out and continue” goes on without that part. You can wish for it again later.
 
 ## I don't like the result any more

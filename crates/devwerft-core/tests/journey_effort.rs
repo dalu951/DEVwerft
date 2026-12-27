@@ -33,6 +33,7 @@ fn built(created: i64, minutes: u64, cents: Option<u64>) -> Journey {
         language: "de".into(),
         trust: false,
         hooks: false,
+        helper: None,
     };
     let mut journey = Journey::new(new, "main", created);
     journey.picture = Some(picture(3));

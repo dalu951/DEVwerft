@@ -9,7 +9,7 @@ use devwerft_core::harness::HarnessKind;
 use devwerft_core::journey::{
     Billing, Builder, Built, CARE_EVERY, Crew, Estimate, Feature, Inspection, Journey, LogKind,
     MAX_ATTEMPTS, Need, NewJourney, Problem, ProductPicture, Stage, Status, StuckTask, TaskRef,
-    Trouble, WaitReason, drive, open_for_ideas, should_run,
+    Trouble, WaitReason, Way, drive, open_for_ideas, should_run,
 };
 
 const NOW: i64 = 1_000_000;
@@ -36,6 +36,7 @@ fn journey(trust: bool) -> Journey {
             language: "de".into(),
             trust,
             hooks: false,
+            helper: None,
         },
         "main",
         NOW,
@@ -49,6 +50,9 @@ struct Script {
     tasks: VecDeque<TaskRef>,
     parked: Vec<StuckTask>,
     build: VecDeque<Result<(), Trouble>>,
+    diagnose: VecDeque<Result<&'static str, Trouble>>,
+    split: VecDeque<Result<usize, Trouble>>,
+    advise: VecDeque<Result<(), Trouble>>,
     inspect: VecDeque<Vec<Problem>>,
     barriers: VecDeque<Vec<&'static str>>,
     smooth: VecDeque<Result<(), Trouble>>,
@@ -121,12 +125,51 @@ impl Crew for Script {
     fn next_task(&mut self) -> Result<Option<TaskRef>, Trouble> {
         Ok(self.tasks.front().cloned())
     }
-    fn build(&mut self, _: &Journey, task: &TaskRef, hint: Option<&str>) -> Result<Built, Trouble> {
+    fn build(
+        &mut self,
+        _: &Journey,
+        task: &TaskRef,
+        hint: Option<&str>,
+        by: Option<HarnessKind>,
+    ) -> Result<Built, Trouble> {
+        let who = by.map_or(String::new(), |kind| format!("{kind:?} "));
         self.calls
-            .push(format!("build {} {}", task.id, hint.unwrap_or("-")));
+            .push(format!("build {} {who}{}", task.id, hint.unwrap_or("-")));
         self.build.pop_front().unwrap_or(Ok(()))?;
         self.tasks.pop_front();
         Ok(self.commit(&task.title))
+    }
+    fn diagnose(&mut self, _: &Journey, task: &TaskRef, _: &[String]) -> Result<String, Trouble> {
+        self.calls.push(format!("diagnose {}", task.id));
+        let found = self.diagnose.pop_front().unwrap_or(Ok("Falscher Ansatz"))?;
+        Ok(found.into())
+    }
+    fn split(&mut self, _: &Journey, task: &TaskRef, _: &[String]) -> Result<Vec<String>, Trouble> {
+        self.calls.push(format!("split {}", task.id));
+        let count = self.split.pop_front().unwrap_or(Ok(0))?;
+        if count == 0 {
+            return Ok(Vec::new());
+        }
+        self.tasks.pop_front();
+        let parts: Vec<TaskRef> = (1..=count)
+            .map(|nr| TaskRef {
+                id: format!("{}.{nr}", task.id),
+                title: format!("Teil {nr}"),
+            })
+            .collect();
+        for part in parts.iter().rev() {
+            self.tasks.push_front(part.clone());
+        }
+        Ok(parts.into_iter().map(|part| part.id).collect())
+    }
+    fn advise(&mut self, _: &Journey, task: &TaskRef, _: &[String]) -> Result<Vec<Way>, Trouble> {
+        self.calls.push(format!("advise {}", task.id));
+        self.advise.pop_front().unwrap_or(Ok(()))?;
+        let way = |title: &str| Way {
+            title: title.into(),
+            order: format!("Auftrag: {title}"),
+        };
+        Ok(vec![way("Ohne Fotos"), way("Nur eine Liste")])
     }
     fn park(&mut self, task: &TaskRef, reason: &str) -> Result<(), Trouble> {
         self.calls.push(format!("park {}", task.id));
@@ -135,6 +178,7 @@ impl Crew for Script {
             id: task.id.clone(),
             title: task.title.clone(),
             reason: reason.into(),
+            ways: Vec::new(),
         });
         Ok(())
     }
@@ -160,7 +204,10 @@ impl Crew for Script {
         })
     }
     fn repair(&mut self, _: &Journey, problems: &[FailedCheck]) -> Result<Built, Trouble> {
-        self.calls.push(format!("repair {}", problems[0].name));
+        let earlier = problems.get(1).and_then(|p| p.excerpt.as_deref());
+        let earlier = earlier.map_or(String::new(), |text| format!(" {text}"));
+        self.calls
+            .push(format!("repair {}{earlier}", problems[0].name));
         self.repair.pop_front().unwrap_or(Ok(()))?;
         Ok(self.commit("repariert"))
     }
@@ -272,30 +319,221 @@ fn gescheiterte_aufgabe_bekommt_den_grund_mit_und_haelt_andere_nicht_auf() {
         ..Script::default()
     };
     run(&mut j, &mut crew);
-    let builds: Vec<&String> = crew
-        .calls
-        .iter()
-        .filter(|c| c.starts_with("build"))
-        .collect();
-    assert_eq!(builds.len(), MAX_ATTEMPTS as usize + 1);
+    assert_eq!(
+        short(&crew),
+        [
+            "picture",
+            "plan",
+            "build T-1",
+            "diagnose T-1",
+            "build T-1",
+            "split T-1",
+            "build T-1",
+            "advise T-1",
+            "park T-1",
+            "build T-2"
+        ]
+    );
+    let builds = builds(&crew);
     assert_eq!(builds[0], "build T-1 -");
-    assert!(builds[1].contains("Tests rot"));
-    assert_eq!(builds[3], "build T-2 -");
-    let Some(Need::Stuck { tasks }) = j.needs() else {
+    assert!(builds[1].contains("Tests rot") && builds[1].contains("Falscher Ansatz"));
+    assert!(builds[2].contains("last attempt"));
+    assert_ne!(builds[1], builds[2]);
+    let Some(Need::Stuck { tasks }) = j.needs().cloned() else {
         panic!("{:?}", j.status)
     };
     assert_eq!(tasks[0].id, "T-1");
+    let titles: Vec<&str> = tasks[0].ways.iter().map(|w| w.title.as_str()).collect();
+    assert_eq!(titles, ["Ohne Fotos", "Nur eine Liste"]);
 
-    // Der Mensch gibt einen Hinweis, danach läuft es bis zum Ende.
-    crew.parked.clear();
-    crew.tasks.push_back(TaskRef {
-        id: "T-1".into(),
-        title: "Aufgabe 1".into(),
-    });
-    j.retry(&["T-1".into()], "Nimm die Farbe Blau");
+    // Der Mensch wählt einen Vorschlag, danach läuft es bis zum Ende.
+    give_back(&mut crew);
+    j.retry(&["T-1".into()], "", &[("T-1".into(), 1)].into(), None);
     run(&mut j, &mut crew);
-    assert!(crew.calls.iter().any(|c| c.contains("Nimm die Farbe Blau")));
+    let last = self::builds(&crew).pop().unwrap();
+    assert!(last.contains("Auftrag: Nur eine Liste") && last.contains("Tests rot"));
     assert_eq!(j.stage, Stage::Live);
+    assert!(j.struggles.is_empty());
+}
+
+fn fail() -> Result<(), Trouble> {
+    Err(Trouble::Failed("Tests rot".into()))
+}
+
+fn failing(times: usize) -> Script {
+    Script {
+        build: std::iter::repeat_with(fail).take(times).collect(),
+        ..Script::default()
+    }
+}
+
+/// Die zurückgestellte Aufgabe steht wieder im Plan.
+fn give_back(crew: &mut Script) {
+    for task in std::mem::take(&mut crew.parked) {
+        crew.tasks.push_back(TaskRef {
+            id: task.id,
+            title: task.title,
+        });
+    }
+}
+
+/// Aufrufe ohne den Hinweis.
+fn short(crew: &Script) -> Vec<String> {
+    let two = |call: &String| call.split(' ').take(2).collect::<Vec<_>>().join(" ");
+    let calls = crew.calls.iter().map(two);
+    calls.map(|c| c.trim_end_matches(" -").into()).collect()
+}
+
+fn builds(crew: &Script) -> Vec<String> {
+    let calls = crew.calls.iter().filter(|c| c.starts_with("build"));
+    calls.cloned().collect()
+}
+
+#[test]
+fn zerlegt_kommt_ans_ziel_ohne_den_menschen() {
+    let mut j = journey(true);
+    let mut crew = failing(2);
+    crew.split.push_back(Ok(2));
+    run(&mut j, &mut crew);
+    assert_eq!((j.stage, &j.status), (Stage::Live, &Status::Idle));
+    assert_eq!(
+        short(&crew)[5..9],
+        ["split T-1", "build T-1.1", "build T-1.2", "build T-2"]
+    );
+    assert!(kinds(&j).contains(&LogKind::TaskSplit));
+    assert!(j.struggles.is_empty());
+}
+
+#[test]
+fn ein_anderer_agent_uebernimmt_nur_mit_erlaubnis() {
+    let mut j = journey(true);
+    j.helper = Some(HarnessKind::Codex);
+    let mut crew = failing(2);
+    run(&mut j, &mut crew);
+    assert_eq!(j.stage, Stage::Live);
+    let who: Vec<bool> = builds(&crew).iter().map(|b| b.contains("Codex")).collect();
+    assert_eq!(who, [false, false, true, false]);
+    let took = j.log.iter().find(|e| e.kind == LogKind::HelperTook);
+    assert_eq!(took.unwrap().detail, "Codex");
+
+    // Der eigene Agent ist keine Vertretung.
+    let mut j = journey(true);
+    j.helper = Some(HarnessKind::Claude);
+    let mut crew = failing(2);
+    run(&mut j, &mut crew);
+    assert_eq!(j.stage, Stage::Live);
+    assert!(!kinds(&j).contains(&LogKind::HelperTook));
+}
+
+#[test]
+fn auf_wunsch_uebernimmt_ein_anderer_agent_alle_weiteren_versuche() {
+    let mut j = journey(true);
+    let mut crew = failing(3);
+    run(&mut j, &mut crew);
+    give_back(&mut crew);
+    crew.build = [fail()].into();
+    let by = Some(HarnessKind::Codex);
+    j.retry(&["T-1".into()], "Blau", &Default::default(), by);
+    run(&mut j, &mut crew);
+    let late = &builds(&crew)[4..];
+    assert_eq!(late.len(), 2);
+    assert!(
+        late.iter()
+            .all(|b| b.contains("Codex") && b.contains("Blau"))
+    );
+    assert_eq!(j.stage, Stage::Live);
+    assert_eq!(j.helper, None, "gilt nur für diesen Schritt");
+}
+
+#[test]
+fn faellt_der_andere_agent_aus_baut_der_eigene_weiter() {
+    for away in [
+        Trouble::Agent("Not logged in".into()),
+        Trouble::Limit("usage limit".into()),
+    ] {
+        let mut j = journey(true);
+        j.helper = Some(HarnessKind::Codex);
+        let mut crew = failing(2);
+        crew.build.push_back(Err(away));
+        run(&mut j, &mut crew);
+        assert_eq!(j.stage, Stage::Live, "{:?}", j.status);
+        assert!(kinds(&j).contains(&LogKind::HelperAway));
+        let own = &builds(&crew)[3];
+        assert!(!own.contains("Codex") && own.contains("last attempt"));
+    }
+}
+
+#[test]
+fn unterbrochene_hilfe_geht_an_derselben_stelle_weiter() {
+    let limit = || Trouble::Limit("usage limit".into());
+    let mut j = journey(true);
+    let mut crew = failing(3);
+    crew.diagnose.push_back(Err(limit()));
+    crew.split.push_back(Err(limit()));
+    crew.advise.push_back(Err(limit()));
+    for _ in 0..3 {
+        run(&mut j, &mut crew);
+        assert!(matches!(j.status, Status::Waiting { .. }), "{:?}", j.status);
+        // Der Stand übersteht auch einen Neustart.
+        j = serde_json::from_str(&serde_json::to_string(&j).unwrap()).unwrap();
+    }
+    run(&mut j, &mut crew);
+    assert!(matches!(j.needs(), Some(Need::Stuck { .. })));
+    let count = |name| (crew.count(name), crew.count("build T-1"));
+    assert_eq!(count("diagnose"), (2, 3));
+    assert_eq!(count("split"), (2, 3));
+    assert_eq!(count("advise"), (2, 3));
+    assert_eq!(crew.count("park"), 1);
+}
+
+#[test]
+fn ohne_ergebnis_der_hilfe_geht_es_trotzdem_weiter() {
+    let none = || Trouble::Failed("unlesbar".into());
+    let mut j = journey(true);
+    let mut crew = failing(3);
+    crew.diagnose.push_back(Err(none()));
+    crew.split.push_back(Err(none()));
+    crew.advise.push_back(Err(none()));
+    run(&mut j, &mut crew);
+    let builds = builds(&crew);
+    assert_eq!(builds.len(), MAX_ATTEMPTS as usize + 1);
+    assert_ne!(builds[1], builds[2]);
+    let Some(Need::Stuck { tasks }) = j.needs() else {
+        panic!("{:?}", j.status)
+    };
+    assert_eq!(tasks[0].ways.len(), 2);
+    assert_ne!(tasks[0].ways[0].title, tasks[0].ways[1].title);
+}
+
+#[test]
+fn hinweise_aus_frueheren_fassungen_gehen_nicht_verloren() {
+    let mut j = journey(true);
+    j.hints.insert("T-1".into(), "Nimm Blau".into());
+    let mut crew = Script::default();
+    run(&mut j, &mut crew);
+    assert!(builds(&crew)[0].contains("Nimm Blau"));
+    assert!(j.hints.is_empty());
+}
+
+#[test]
+fn die_naechste_reparatur_kennt_den_letzten_fehlschlag() {
+    let mut j = journey(true);
+    let broken = || vec![Problem::blocking("Tests", "rot")];
+    let mut crew = Script {
+        inspect: [broken(), broken()].into(),
+        repair: [fail()].into(),
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    let repairs: Vec<&String> = crew
+        .calls
+        .iter()
+        .filter(|c| c.starts_with("repair"))
+        .collect();
+    assert_eq!(repairs.len(), 2);
+    assert!(!repairs[0].contains("Tests rot") && repairs[1].contains("Tests rot"));
+    assert_eq!(j.stage, Stage::Live);
+    assert!(j.hints.is_empty());
 }
 
 #[test]

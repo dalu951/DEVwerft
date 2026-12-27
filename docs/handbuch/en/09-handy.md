@@ -47,7 +47,7 @@ What you write on your phone also shows up in the history on your computer, wher
 1. On your computer, open **Phone** and turn on “Show “My product” on the phone” under “Security & connection”. To answer you also need “Accept answers and wishes from the phone” and remote control. Click “Save”.
 2. On your phone, tap “My product” under “Projects”. If something is waiting for you there, it is shown at the very top right away, even while you are looking at something else.
 
-You see how far your product is, and the pictures from trying it out in the browser. Tap a picture to see it large. You confirm what should be built, answer the questions about it, give a tip when something doesn't work, and send wishes. Attaching files, going back and publishing only work on your computer.
+You see how far your product is, and the pictures from trying it out in the browser. Tap a picture to see it large. You confirm what should be built, answer the questions about it, pick a suggestion or give a tip when something doesn't work, and send wishes. Attaching files, letting another agent take over, going back and publishing only work on your computer.
 
 ## Looking at changes, pull requests and CI
 

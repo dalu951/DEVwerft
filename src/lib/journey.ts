@@ -36,10 +36,18 @@ export interface ProductPicture {
   questions: Question[];
 }
 
+/** Ein Vorschlag, wie es mit einem Schritt weitergehen könnte (ADR-0112). */
+export interface Way {
+  title: string;
+  order: string;
+}
+
 export interface StuckTask {
   id: string;
   title: string;
   reason: string;
+  /** Fehlt bei älteren Rechnern. */
+  ways?: Way[];
 }
 
 export type Need =
@@ -63,6 +71,9 @@ export type LogKind =
   | "edited"
   | "task-done"
   | "task-retry"
+  | "task-split"
+  | "helper-took"
+  | "helper-away"
   | "task-stuck"
   | "task-skipped"
   | "polishing"
@@ -121,6 +132,8 @@ export interface Journey {
   name: string;
   idea: string;
   harness: HarnessKind;
+  /** Dieser Agent darf ohne Nachfrage übernehmen, wenn der eigene hängt. */
+  helper?: HarnessKind | null;
   stage: Stage;
   status: Status;
   picture: ProductPicture | null;
@@ -167,6 +180,7 @@ export interface NewJourney {
   language: string;
   trust: boolean;
   hooks: boolean;
+  helper: HarnessKind | null;
 }
 
 /** Was die Anzeige braucht. Mehr bekommt das Handy nicht (ADR-0078). */
@@ -190,7 +204,9 @@ export const journeyApi = {
     invoke<View>("journey_wish", { project, text, attachments }),
   pause: (project: string) => invoke<View>("journey_pause", { project }),
   resume: (project: string) => invoke<View>("journey_resume", { project }),
-  retry: (project: string, hint: string) => invoke<View>("journey_retry", { project, hint }),
+  retry: (project: string, hint: string, ways: Record<string, number> = {}, by: HarnessKind | null = null) =>
+    invoke<View>("journey_retry", { project, hint, ways, by }),
+  helper: (project: string, helper: HarnessKind | null) => invoke<View>("journey_helper", { project, helper }),
   keepLocal: (project: string) => invoke<View>("journey_keep_local", { project }),
   skip: (project: string) => invoke<View>("journey_skip", { project }),
   outlook: (project: string, commit: string) => invoke<Outlook>("journey_outlook", { project, commit }),
@@ -199,6 +215,15 @@ export const journeyApi = {
   remove: (project: string) => invoke<void>("journey_remove", { project }),
   openPage: (project: string) => invoke<boolean>("journey_open_page", { project }),
 };
+
+/**
+ * Welcher Vorschlag für welchen Schritt gilt. Ohne Wahl ist es der erste. Schritte ohne Vorschlag oder mit
+ * eigenem Tipp fehlen.
+ */
+export function chosenWays(tasks: StuckTask[], picked: Record<string, number>): Record<string, number> {
+  const entries = tasks.map((task) => [task.id, picked[task.id] ?? 0, task.ways?.length ?? 0] as const);
+  return Object.fromEntries(entries.filter(([, nr, count]) => nr >= 0 && nr < count).map(([id, nr]) => [id, nr]));
+}
 
 /** Die Stationen, die der Mensch sieht. */
 export const STATIONS = ["idea", "plan", "build", "check", "live"] as const;

@@ -4,7 +4,7 @@
 //! die Oberfläche auf dem Laufenden. Die Regeln stehen in
 //! `devwerft_core::journey`.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -45,7 +45,7 @@ use super::blocking;
 use super::flow::Recorder;
 use super::history::now;
 use super::projects::{Agents, Claim};
-use super::sessions::ensure_ready;
+use super::sessions::{already_ready, ensure_ready};
 
 /// Der gespeicherte Stand eines Projekts hat sich geändert.
 const CHANGED: &str = "journey-changed";
@@ -508,6 +508,13 @@ fn work(
     if let Err(message) = ensure_ready(journey.harness, project, journey.hooks, || {}) {
         return stop_early(journey, Need::Agent { message });
     }
+    // Die Vertretung wird jetzt eingerichtet, mitten im Schritt ginge es nicht.
+    // Klappt das nicht, geht es ohne sie weiter.
+    if let Some(helper) = journey.helper
+        && let Err(err) = ensure_ready(helper, project, journey.hooks, || {})
+    {
+        diagnostics::private_fault("Vertretung nicht eingerichtet", err);
+    }
     let env = match environment(app, journey.harness, project, watch) {
         Ok(env) => env,
         Err(message) => return stop_early(journey, Need::Agent { message }),
@@ -519,7 +526,7 @@ fn work(
         let (app, project) = (app.clone(), project.to_path_buf());
         move || within_limit(&app, &project)
     };
-    let agent = |autonomy: Autonomy| -> Box<dyn Agent> {
+    let build = |harness: HarnessKind, autonomy: Autonomy, env: HarnessEnv| -> Box<dyn Agent> {
         Box::new(Metered {
             inner: HarnessAgent::new(
                 harness,
@@ -529,11 +536,19 @@ fn work(
                 super::history::meter(app, project, harness, KIND, BudgetRule::Strict)
                     .guarded(limit.clone()),
             )
-            .with_env(env.clone())
+            .with_env(env)
             .with_attachments(super::attachments::of_product(app, harness, project)),
             app: app.clone(),
             recorder: Arc::clone(&recorder),
         })
+    };
+    let agent = |autonomy: Autonomy| build(harness, autonomy, env.clone());
+    // Eine Vertretung hält sich an dieselben Regeln: Einrichtung, Anmeldung und
+    // was ohne Aufsicht erlaubt ist (ADR-0081).
+    let helper = |kind: HarnessKind| {
+        already_ready(kind, project)?;
+        let env = environment(app, kind, project, watch)?;
+        Ok(build(kind, Autonomy::Careful, env))
     };
     let http = UreqClient::default();
     let ludmanager = super::research::ludmanager(&http);
@@ -582,10 +597,10 @@ fn work(
             return;
         };
         match event {
-            CrewEvent::Task { task, resumed } => {
+            CrewEvent::Task { task, resumed, by } => {
                 let title = format!("{}: {}", task.id, task.title);
                 let request = FlowRequest {
-                    harness,
+                    harness: by.unwrap_or(harness),
                     workdir: project.to_path_buf(),
                     goal: task.title.clone(),
                     autonomy: Autonomy::Careful,
@@ -629,6 +644,7 @@ fn work(
         PatientRunner::new(Arc::clone(cancel), super::checks::limit(app)),
         Supplies {
             agent: &agent,
+            helper: &helper,
             knowledge: ludmanager.as_deref(),
             vulnerabilities: &vulnerabilities,
             packages: PackageRules {
@@ -813,6 +829,16 @@ pub fn fits(levels: &[Autonomy]) -> bool {
     levels.contains(&Autonomy::ReadOnly) && levels.contains(&Autonomy::Careful)
 }
 
+fn able(kind: HarnessKind) -> Result<(), String> {
+    if fits(kind.autonomy_levels()) {
+        return Ok(());
+    }
+    Err(format!(
+        "{} kann nicht unbeaufsichtigt und zugleich eingeschränkt arbeiten. Wähle einen anderen Agenten.",
+        kind.label()
+    ))
+}
+
 /// Übernimmt die Dateien eines Entwurfs ins Produkt und nennt sie im Text. So
 /// weiß der Agent auch später, welche zu welchem Wunsch gehört.
 fn with_files(
@@ -852,11 +878,9 @@ pub async fn journey_start(
             request.project.display()
         ));
     }
-    if !fits(request.harness.autonomy_levels()) {
-        return Err(format!(
-            "{} kann nicht unbeaufsichtigt und zugleich eingeschränkt arbeiten. Wähle einen anderen Agenten.",
-            request.harness.label()
-        ));
+    able(request.harness)?;
+    if let Some(helper) = request.helper {
+        able(helper)?;
     }
     let project = request.project.clone();
     let handle = app.clone();
@@ -1080,25 +1104,56 @@ fn stuck(journey: &Journey) -> Vec<String> {
     }
 }
 
-/// Gescheiterte Schritte noch einmal angehen, gern mit einem Hinweis.
+/// Gescheiterte Schritte noch einmal angehen: mit gewählten Vorschlägen, einem
+/// Tipp oder einem anderen Agenten, der nur diese Schritte übernimmt.
 #[tauri::command]
 pub async fn journey_retry(
     app: AppHandle,
     project: PathBuf,
     hint: String,
+    ways: BTreeMap<String, usize>,
+    by: Option<HarnessKind>,
 ) -> Result<Option<JourneyView>, String> {
     change(app, project, true, move |store, project| {
-        retry(store, project, &hint)
+        if let Some(kind) = by {
+            able(kind)?;
+            let hooks = edit(store, project, |j| j.hooks)?;
+            ensure_ready(kind, project, hooks, || {})?;
+        }
+        retry(store, project, &hint, &ways, by)
     })
     .await
 }
 
-fn retry(store: &JourneyStore, project: &Path, hint: &str) -> Result<(), String> {
+fn retry(
+    store: &JourneyStore,
+    project: &Path,
+    hint: &str,
+    ways: &BTreeMap<String, usize>,
+    by: Option<HarnessKind>,
+) -> Result<(), String> {
     let ids = edit(store, project, |j| stuck(j))?;
     for id in &ids {
         unpark(project, id)?;
     }
-    edit(store, project, |j| j.retry(&ids, hint))
+    edit(store, project, |j| j.retry(&ids, hint, ways, by))
+}
+
+/// Welcher Agent ohne Nachfrage übernehmen darf, wenn der eigene hängt. Geht
+/// auch, während gebaut wird, und gilt ab dem nächsten Schritt.
+#[tauri::command]
+pub async fn journey_helper(
+    app: AppHandle,
+    project: PathBuf,
+    helper: Option<HarnessKind>,
+) -> Result<Option<JourneyView>, String> {
+    helper.map_or(Ok(()), able)?;
+    blocking(move || {
+        edit(&store(&app)?, &project, |j| j.helper = helper)?;
+        changed(&app, &project);
+        view(&app, &project)
+    })
+    .await
 }
 
 /// Hält Dateien mit Zugangsdaten aus den gesicherten Ständen heraus und macht weiter.
@@ -1191,9 +1246,9 @@ pub fn step_from_afar(app: &AppHandle, project: &Path, step: ProductStep) -> Res
             let text = said(&text)?.to_string();
             add_wish(app, project, text).map(drop)
         }
-        ProductStep::Retry { hint } => change_now(app, project, true, |store, project| {
+        ProductStep::Retry { hint, ways } => change_now(app, project, true, |store, project| {
             known(app, project)?.is_stuck()?;
-            retry(store, project, &hint)
+            retry(store, project, &hint, &ways, None)
         }),
         ProductStep::Skip => change_now(app, project, true, |store, project| {
             known(app, project)?.is_stuck()?;

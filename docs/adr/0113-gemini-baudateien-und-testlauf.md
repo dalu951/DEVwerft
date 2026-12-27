@@ -17,7 +17,7 @@
     Anfragen ohne Pfad lehnt sie weiter ab. Mit „Rückfragen an mich“ entscheidet in „vorsichtig“ der Mensch.
   - **Ein neues Produkt braucht einen Testlauf** (`FlowLimits::needs_tests`). Findet die App in „Mein Produkt“ keinen,
     fordert sie ihn schon beim Schreiben der Tests nach. Fehlt er nach der Umsetzung noch immer, gilt das wie
-    eine rote Prüfung: Der Agent bessert nach, danach hält der Bau an. „Feature bauen“ in fremden Projekten geht
+    eine rote Prüfung: Der Agent bessert nach, danach gilt der Schritt als festgefahren (ADR-0112). „Feature bauen“ in fremden Projekten geht
     weiter auch ohne Prüfungen.
 - **Geprüft** mit Gemini CLI 0.65.0 und 0.74.1 gegen ein nachgebautes Modell, mit und ohne Abschottung. Der Wächter
   (ADR-0059) schreibt jetzt bei Gemini auch eine `package.json` und schlägt mit der alten Anbindung fehl.

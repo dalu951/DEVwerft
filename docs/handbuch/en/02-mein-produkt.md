@@ -69,7 +69,7 @@ Only working time counts, without breaks. DEVwerft does not cut off a step that 
 
 This rarely happens. The top then says “I need you for a moment”, with the reason below:
 
-- **A part doesn't work:** Give a tip, try again, or leave that part out and continue.
+- **A part doesn't work:** By then DEVwerft has already looked for the cause, tried it another way and, if possible, split the part into smaller ones. You see two suggestions for how to go on. Pick one and click “Try it this way”, or give a tip of your own. You can also leave the part out and continue. If you have set up several agents, another one can take over this part. It gets to see your project for that. To allow this without being asked, use “If I get stuck on a step”, before building or later in the product.
 - **The agent is signed out:** Sign in again right there and click “Continue”. For agents other than Claude Code and Codex, one click takes you to the terminal.
 - **A limit is reached:** This is the limit for this build or your monthly budget. A new value is already filled in. Change it if you like and click “Raise and continue”. With the monthly budget you can also wait until next month.
 - **Passwords in a file:** Open the file and take them out. If your product needs them, click “Keep only on my computer”. DEVwerft does not save such files, so nothing gets passed on by accident.
