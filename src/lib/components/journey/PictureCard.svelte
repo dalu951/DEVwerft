@@ -4,7 +4,9 @@
   import Dictate from "#lib/components/Dictate.svelte";
   import { AttachmentDraft, type Selection } from "#lib/attachments.svelte";
   import Attachments from "#lib/components/Attachments.svelte";
+  import ForecastBox from "#lib/components/journey/ForecastBox.svelte";
   import ExplainChoice from "#lib/components/ExplainChoice.svelte";
+  import type { Effort, Limit } from "#lib/effort";
   import type { Asker } from "#lib/explain.svelte";
   import type { HarnessKind } from "#lib/harness";
   import { t } from "#lib/i18n/index.svelte";
@@ -15,6 +17,7 @@
     busy,
     harness,
     asker = null,
+    effort = null,
     large = false,
     onConfirm,
     onRevise,
@@ -25,9 +28,11 @@
     harness?: HarnessKind;
     /** Wer die Fragen einfach erklären kann. */
     asker?: Asker | null;
+    /** Dauer und Kosten je Zahl der Funktionen. */
+    effort?: Effort | null;
     /** Größere Flächen für das Handy. */
     large?: boolean;
-    onConfirm: (picture: ProductPicture) => void;
+    onConfirm: (picture: ProductPicture, limit: Limit | null) => void;
     onRevise: (text: string, files: Selection | null) => void;
   } = $props();
 
@@ -40,14 +45,19 @@
 
   const kept = $derived(picture.features.filter((f) => !left.includes(f.title)));
 
+  const forecast = $derived(effort?.choices[kept.length - 1] ?? null);
+  /** `undefined`: In der Grenze steht keine brauchbare Zahl. */
+  let limit = $state<Limit | null | undefined>(null);
+
   function confirm() {
     const plain = $state.snapshot(picture) as ProductPicture;
-    onConfirm({
+    const chosen = {
       ...plain,
       features: plain.features.filter((f) => !left.includes(f.title)),
       later: [...plain.later, ...left],
       questions: plain.questions.map((q, i) => ({ ...q, answer: answers[i] ?? q.options[q.recommended] })),
-    });
+    };
+    onConfirm(chosen, limit ?? null);
   }
 </script>
 
@@ -123,8 +133,9 @@
       <button class="ui-btn" onclick={() => (changing = false)} disabled={busy}>{t("journey.cancel")}</button>
     </div>
   {:else}
+    {#if forecast}<ForecastBox {forecast} quota={effort?.quota ?? []} {busy} adjustable={!!harness} bind:limit />{/if}
     <div class="actions">
-      <button class="ui-btn primary big" onclick={confirm} disabled={busy}>{t("journey.picture.go")}</button>
+      <button class="ui-btn primary big" onclick={confirm} disabled={busy || limit === undefined}>{t("journey.picture.go")}</button>
       <button class="ui-btn" onclick={() => (changing = true)} disabled={busy}>{t("journey.picture.change")}</button>
     </div>
   {/if}

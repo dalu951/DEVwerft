@@ -30,6 +30,18 @@ Meistens speichert dein Produkt im Browser, und jedes Gerät hat seine eigenen D
 
 Beides braucht Node.js ab Version 22.13, aber kein Internet und kein Konto bei einem Anbieter. Deine Einträge liegen im Ordner `data` deines Produkts.
 
+### Dauer und Kosten
+
+Über „Genau so bauen“ steht, wie lange der Bau etwa dauert und was er kosten kann. Lässt du etwas weg, ändert sich die Schätzung mit.
+
+- **Immer eine Spanne:** Hast du hier mit demselben Agenten und Modell schon ein Produkt fertiggestellt, lernt DEVwerft daraus. Sonst ist es grob geschätzt, und das steht dabei.
+- **Abo:** Statt eines Betrags siehst du die Zeit. Der Bau braucht einen Teil deines Kontingents. Meldet dein Agent, wie viel davon übrig ist, steht es während des Baus dabei.
+- **Eigenes Modell:** Es kostet nichts je Auftrag, deshalb steht dort nur die Zeit.
+- **Grenze:** Mit „Anhalten und mich fragen bei“ legst du fest, wie viel dieser Bau höchstens kosten oder dauern soll. Bezahlst du nach Verbrauch, ist eine Grenze schon eingetragen. Während des Baus änderst du sie mit „Grenze ändern“.
+- **Am Ende** stehen Schätzung und tatsächlicher Aufwand unter „Dauer und Kosten“ nebeneinander.
+
+Gezählt wird die Zeit, in der gearbeitet wird, ohne Pausen. Einen laufenden Schritt bricht DEVwerft nicht ab, deshalb kann es etwas mehr werden als deine Grenze. Sie gilt nur bis zur ersten fertigen Fassung. Danach gilt dein Monatsbudget. Lassen sich die Kosten nicht schätzen, zählt die Grenze in Stunden.
+
 ## Während gebaut wird
 
 - **Der Rechner muss an sein** und DEVwerft muss laufen. Das Fenster darf zu sein.
@@ -45,7 +57,7 @@ Das passiert nur selten. Oben steht dann „Ich brauche dich kurz“ und darunte
 
 - **Ein Teil klappt nicht:** Gib einen Tipp, versuche es noch einmal, oder lass den Teil weg und baue weiter.
 - **Der Agent ist abgemeldet:** Melde dich gleich dort neu an und klicke auf „Weitermachen“. Bei anderen Agenten als Claude Code und Codex führt dich ein Klick ins Terminal.
-- **Das Budget ist aufgebraucht:** Ein neuer Betrag ist schon eingetragen. Ändere ihn, wenn du magst, und klicke auf „Erhöhen und weitermachen“. Oder warte bis zum nächsten Monat.
+- **Eine Grenze ist erreicht:** Das ist die Grenze für diesen Bau oder dein Monatsbudget. Ein neuer Wert ist schon eingetragen. Ändere ihn, wenn du magst, und klicke auf „Erhöhen und weitermachen“. Beim Monatsbudget kannst du auch bis zum nächsten Monat warten.
 - **Passwörter in einer Datei:** Öffne die Datei und nimm sie heraus. Braucht dein Produkt sie, klicke auf „Nur auf meinem Rechner behalten“. DEVwerft sichert solche Dateien nicht, damit nichts versehentlich weitergegeben wird.
 - **Neues im Projekt:** Liegt dort etwas, das Agenten von selbst ausführen könnten, siehst du es dir mit „Ansehen und freigeben“ erst an.
 

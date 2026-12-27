@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use devwerft_core::damaged;
-use devwerft_core::harness::{HarnessKind, Tokens};
+use devwerft_core::harness::{HarnessKind, QuotaWindow, Tokens};
 use devwerft_core::history::{
     Books, BudgetConfig, BudgetRule, BudgetScope, BudgetStop, BudgetStore, BudgetUnit, Meter,
     UsageEntry, UsageLedger,
@@ -135,6 +135,60 @@ fn zustimmung_gilt_nur_fuer_den_einen_lauf() {
     approved.add(Some(5.0), None);
     assert_eq!(approved.allow(), Ok(()));
     assert!(desk.meter("/a", BudgetRule::Strict).allow().is_err());
+}
+
+#[test]
+fn eine_eigene_grenze_gilt_neben_dem_budget_und_auch_nach_zustimmung() {
+    let desk = Desk::dollars(10.0);
+    let limit = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let reached = Arc::clone(&limit);
+    let guard = move || {
+        if reached.load(std::sync::atomic::Ordering::Relaxed) {
+            Err(BudgetStop::Unreadable("Grenze".into()))
+        } else {
+            Ok(())
+        }
+    };
+    let strict = desk.meter("/a", BudgetRule::Strict).guarded(guard.clone());
+    let approved = desk.meter("/a", BudgetRule::Approved).guarded(guard);
+    assert_eq!((strict.allow(), approved.allow()), (Ok(()), Ok(())));
+    limit.store(true, std::sync::atomic::Ordering::Relaxed);
+    assert!(strict.allow().is_err() && approved.allow().is_err());
+}
+
+#[test]
+fn kosten_eines_produkts_zaehlen_laufendes_mit_und_fremdes_nicht() {
+    let desk = Desk::dollars(100.0);
+    let meter = |project: &str, kind| {
+        let project = Path::new(project);
+        desk.books
+            .meter(project, HarnessKind::Claude, None, kind, BudgetRule::Strict)
+    };
+    let cost = |since| desk.books.cost_of(Path::new("/a"), "product", since);
+    let start = chrono::Utc::now().timestamp();
+    assert_eq!(cost(start), None);
+    meter("/a", "product").add(None, tokens(5, 5));
+    assert_eq!(cost(start), None, "nur Tokens gemeldet");
+    meter("/a", "product").add(Some(1.0), None);
+    meter("/a", "flow").add(Some(7.0), None);
+    meter("/b", "product").add(Some(7.0), None);
+    let live = meter("/a", "product");
+    live.add(Some(0.5), None);
+    assert_eq!(cost(start), Some(1.5));
+    assert_eq!(cost(start + 3_600), Some(0.5));
+}
+
+#[test]
+fn das_restkontingent_gilt_je_agent() {
+    let desk = Desk::dollars(1.0);
+    let windows = vec![QuotaWindow {
+        left: 62,
+        minutes: Some(300),
+        until: None,
+    }];
+    desk.meter("/a", BudgetRule::Strict).quota(windows.clone());
+    assert_eq!(desk.books.quota(HarnessKind::Codex), windows);
+    assert!(desk.books.quota(HarnessKind::Claude).is_empty());
 }
 
 #[test]

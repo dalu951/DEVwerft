@@ -500,6 +500,8 @@ pub fn run() {
             journey::journey_get,
             journey::journey_start,
             journey::journey_confirm,
+            journey::journey_limit,
+            journey::journey_budget_check,
             journey::journey_revise,
             journey::journey_wish,
             journey::journey_pause,

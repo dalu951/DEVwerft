@@ -3,6 +3,8 @@
 //! nie ein Schlüssel.
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use devwerft_core::ecc::SystemRunner;
 use devwerft_core::harness::{self, HarnessKind};
@@ -151,15 +153,7 @@ fn instead(settings: &ModelSettings, kind: HarnessKind, id: Option<String>) -> O
 }
 
 fn view(settings: &ModelSettings, kind: HarnessKind, look: &Look<'_>) -> Standing {
-    let find = |id: &String| settings.profiles.iter().find(|p| &p.id == id);
-    let profile = settings.use_for.get(&kind).and_then(find);
-    let (mut login, mut rule) = standing(kind, profile, look);
-    if kind == HarnessKind::Claude && login == Login::Unknown {
-        // Auf dem Mac liegt die Anmeldung im Schlüsselbund, den nur Claude Code
-        // selbst öffnen soll.
-        login = asked();
-        rule = rule_for(kind, login);
-    }
+    let (login, rule) = usual(settings, kind, look, asked);
     let alone = rule.alone();
     Standing {
         kind,
@@ -177,6 +171,46 @@ fn view(settings: &ModelSettings, kind: HarnessKind, look: &Look<'_>) -> Standin
             .collect(),
         rule,
     }
+}
+
+/// Womit der Agent gewöhnlich arbeitet. `asked` fragt Claude Code selbst.
+fn usual(
+    settings: &ModelSettings,
+    kind: HarnessKind,
+    look: &Look<'_>,
+    asked: impl FnOnce() -> Login,
+) -> (Login, Rule) {
+    let find = |id: &String| settings.profiles.iter().find(|p| &p.id == id);
+    let profile = settings.use_for.get(&kind).and_then(find);
+    let (login, rule) = standing(kind, profile, look);
+    if kind != HarnessKind::Claude || login != Login::Unknown {
+        return (login, rule);
+    }
+    // Auf dem Mac liegt die Anmeldung im Schlüsselbund, den nur Claude Code
+    // selbst öffnen soll.
+    let login = asked();
+    (login, rule_for(kind, login))
+}
+
+/// Die Anmeldung für eine Schätzung. Claude Code wird dafür höchstens einmal je
+/// Minute gefragt, denn die Ansicht lädt oft neu.
+pub fn login(app: &AppHandle, kind: HarnessKind, project: &Path) -> Result<Login, String> {
+    static LAST: Mutex<Option<(Instant, Login)>> = Mutex::new(None);
+    let settings = settings(app)?;
+    let remembered = || {
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        match *last {
+            Some((at, login)) if at.elapsed() < Duration::from_secs(60) => login,
+            _ => {
+                let login = asked();
+                *last = Some((Instant::now(), login));
+                login
+            }
+        }
+    };
+    look(app, Some(project), |look| {
+        usual(&settings, kind, look, remembered).0
+    })
 }
 
 fn asked() -> Login {

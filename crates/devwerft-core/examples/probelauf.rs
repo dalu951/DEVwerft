@@ -39,8 +39,8 @@ use devwerft_core::forge::UreqClient;
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::history::{Books, BudgetRule};
 use devwerft_core::journey::{
-    Journey, JourneyStore, Need, NewJourney, PackageRules, PatientRunner, Stage, Status, Supplies,
-    Workshop, drive, prepare,
+    Billing, Builder, Journey, JourneyStore, Need, NewJourney, PackageRules, PatientRunner, Stage,
+    Status, Supplies, Workshop, drive, prepare,
 };
 use devwerft_core::models::{ApiKind, HarnessEnv, NewProfile, harness_env};
 use devwerft_core::project::{NewProject, ProjectKind, StarterTemplate, Template, create_project};
@@ -275,7 +275,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 autonomy,
                 project.clone(),
                 Arc::clone(&cancel),
-                books.meter(&project, harness, None, "flow", BudgetRule::Strict),
+                books.meter(&project, harness, None, "product", BudgetRule::Strict),
             )
             .with_env(env.clone()),
             log: Rc::clone(&log),
@@ -294,10 +294,20 @@ fn main() -> Result<(), Box<dyn Error>> {
             Ok(())
         }
     };
+    let builder = Builder {
+        harness,
+        model: env.model.clone(),
+        billing: Billing::Unknown,
+    };
     let mut journey = store.get(&project)?.ok_or("Der Stand fehlt.")?;
     if journey.stage != Stage::Confirm {
         journey.resume();
     }
+    let forecast = |journey: &Journey| Some(journey.estimate(&builder, &[]));
+    let spent = |journey: &Journey| {
+        let cost = books.cost_of(&project, "product", journey.created)?;
+        Some((cost * 100.0).round() as u64)
+    };
     loop {
         let show = |look: &Look<'_>| visit(look, None, &cancel);
         let mut emit = |event| log.write(json!({ "ereignis": event }));
@@ -313,6 +323,8 @@ fn main() -> Result<(), Box<dyn Error>> {
                     cooldown: Cooldown::default(),
                 },
                 budget: &budget,
+                forecast: &forecast,
+                spent: &spent,
                 today: &|| chrono::Local::now().date_naive(),
                 vault: Vault::new(&root.join("produktdaten"), &project),
                 draft: root.join("angefangen.json"),

@@ -30,6 +30,18 @@ Most products store data in the browser, and every device has its own. If your i
 
 Both need Node.js 22.13 or later, but no internet and no account with a provider. Your entries are in the `data` folder of your product.
 
+### Time and cost
+
+Above “Build exactly this” you see roughly how long building takes and what it may cost. If you leave something out, the estimate changes with it.
+
+- **Always a range:** If you have already finished a product here with the same agent and model, DEVwerft learns from it. Otherwise it is a rough estimate, and it says so.
+- **Subscription:** You see the time instead of an amount. Building uses part of your quota. If your agent reports how much is left, you see it while building.
+- **Your own model:** It costs nothing per task, so you only see the time.
+- **Limit:** With “Stop and ask me at” you set how much this build may cost or how long it may take. If you pay by usage, a limit is already filled in. While building, you change it with “Change limit”.
+- **At the end** the estimate and what it actually took stand side by side under “Time and cost”.
+
+Only working time counts, without breaks. DEVwerft does not cut off a step that is already running, so it can end up slightly above your limit. The limit only applies until the first version is finished. After that, your monthly budget applies. If the cost cannot be estimated, the limit is in hours.
+
 ## While it is being built
 
 - **Your computer has to be on** and DEVwerft has to be running. The window may be closed.
@@ -45,7 +57,7 @@ This rarely happens. The top then says “I need you for a moment”, with the r
 
 - **A part doesn't work:** Give a tip, try again, or leave that part out and continue.
 - **The agent is signed out:** Sign in again right there and click “Continue”. For agents other than Claude Code and Codex, one click takes you to the terminal.
-- **The budget is used up:** A new amount is already filled in. Change it if you like and click “Raise and continue”. Or wait until next month.
+- **A limit is reached:** This is the limit for this build or your monthly budget. A new value is already filled in. Change it if you like and click “Raise and continue”. With the monthly budget you can also wait until next month.
 - **Passwords in a file:** Open the file and take them out. If your product needs them, click “Keep only on my computer”. DEVwerft does not save such files, so nothing gets passed on by accident.
 - **Something new in the project:** If there is something agents could run on their own, “Look and approve” lets you check it first.
 

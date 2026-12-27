@@ -312,6 +312,7 @@ impl Agent for HarnessAgent {
                     });
                     break;
                 }
+                Ok(SessionEvent::Quota { windows }) => self.meter.quota(windows),
                 Ok(_) => {}
                 Err(mpsc::RecvTimeoutError::Timeout) => {
                     silent |= !stopped && heard.elapsed() > self.patience;

@@ -33,6 +33,7 @@ function view(status: Status, more: Partial<JourneyState["journey"]> = {}): Jour
     has_copies: false,
     waits_for: null,
     steps: [],
+    effort: null,
     live: { task: null, phase: null, tool: "", detail: "" },
     journey: {
       project: "/p",
@@ -161,7 +162,7 @@ describe("Mein Produkt", () => {
         (c) => `journey_${c}`,
       ),
     );
-    expect(invoke).toHaveBeenCalledWith("journey_confirm", { project: "/p", picture });
+    expect(invoke).toHaveBeenCalledWith("journey_confirm", { project: "/p", picture, limit: null });
   });
 });
 

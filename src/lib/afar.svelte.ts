@@ -1,3 +1,4 @@
+import type { Effort } from "#lib/effort";
 import { fromPhone, type Asker as Explainer } from "#lib/explain.svelte";
 import type { JourneyBrief, JourneyState, ProductPicture } from "#lib/journey";
 import type { Asker } from "#lib/talk.svelte";
@@ -9,6 +10,8 @@ export interface RemoteJourney extends Pick<JourneyState, "running" | "live" | "
   journey: JourneyBrief;
   /** Kennzeichen des Bildes, das bestätigt werden soll. */
   seen: string | null;
+  /** Fehlt bei älteren Rechnern (ADR-0111). */
+  effort?: Effort | null;
 }
 
 export type ProductStep =

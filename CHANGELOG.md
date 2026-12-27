@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
+## [0.1.4] – in Vorbereitung
+
+### Neue Funktionen
+
+- **Dauer und Kosten vor dem Bauen:** „Mein Produkt“ sagt dir vorher, wie lange der Bau etwa dauert und was er kosten kann, immer als Spanne und mit jedem fertigen Produkt genauer. Mit einem Abo oder eigenen Modell siehst du die Zeit statt Dollar. Auf Wunsch hält der Bau an deiner Grenze an und fragt dich. Am Ende stehen Schätzung und tatsächlicher Aufwand nebeneinander.
+
 ## [0.1.3] – 25.12.2026
 
 Vom leeren Rechner zum eigenen Produkt: DEVwerft installiert, was fehlt, und zeigt an jedem Halt, wie es weitergeht. Du steuerst Agenten während der Arbeit, gehst zurück, änderst per Klick und diktierst. „Mein Produkt“ probiert Fertiges selbst im Browser aus. Am Handy liest und schreibst du mit, und unter Windows öffnen sich keine schwarzen Fenster mehr. Version 0.1.2 ist nie erschienen, ihr Inhalt steckt hier mit drin.

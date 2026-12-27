@@ -193,6 +193,38 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await measure("Mein Produkt, fertig");
   });
 
+  way("Mein Produkt mit eigener Grenze", {}, async (app, place, measure) => {
+    // Mit API-Schlüssel kostet jeder Auftrag, dann schlägt die App eine Grenze vor.
+    await app.close();
+    place.env.ANTHROPIC_API_KEY = "nur-fuer-den-durchlauf";
+    writeFileSync(join(place.home, "bin", "kosten"), "2.5");
+    await simple(app, place);
+    await app.use("Mein Produkt");
+    await app.reach("Deine Idee");
+    await app.type("Ein Zähler");
+    await app.use("Los geht's");
+    await app.ready("Genau so bauen");
+    await app.sees("Dauer und Kosten");
+    await app.sees("grob geschätzt");
+    await measure("Schätzung vor dem Bau");
+    await app.reach("Anhalten und mich fragen bei US-Dollar");
+    await app.type("3");
+    await app.use("Genau so bauen");
+    await app.ready("Erhöhen und weitermachen");
+    await app.sees("Mit 5,00");
+    await leadsOn(app, "Eigene Grenze");
+    await measure("Eigene Grenze erreicht");
+    await app.reach("Neue Grenze für diesen Bau (US-Dollar)");
+    await app.type("100");
+    await app.use("Erhöhen und weitermachen");
+    await app.sees("So viel hat die erste Fassung gebraucht.", 180_000);
+    const [journey] = Object.values(JSON.parse(readFileSync(join(place.data, "journeys.json"), "utf8")));
+    assert.deepEqual(journey.tally.limit, { unit: "cents", max: 10_000 });
+    assert.ok(journey.tally.first.cents > 500, JSON.stringify(journey.tally));
+    await app.sees("Tatsächlich");
+    await measure("Schätzung und Verbrauch am Ende");
+  });
+
   way("Einfache Ansicht: Budget, Anmeldung, Freigabe, Zugangsdaten", {}, async (app, place, measure) => {
     // Budget verbraucht, Anmeldung abgelaufen.
     await app.close();

@@ -1,6 +1,7 @@
 // „Mein Produkt“ (ADR-0039). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/journey und src-tauri/src/commands/journey.rs.
 import { invoke } from "#lib/tauri";
+import type { Effort, Limit } from "#lib/effort";
 import type { Selection } from "#lib/attachments.svelte";
 import type { Phase } from "#lib/flow";
 import type { HarnessKind } from "#lib/harness";
@@ -154,6 +155,8 @@ export interface JourneyState {
   /** Es ginge weiter, aber jemand anders arbeitet gerade im Projekt (ADR-0098). */
   waits_for: string | null;
   steps: Step[];
+  /** Fehlt bei Wegen aus der Zeit vor ADR-0111. */
+  effort: Effort | null;
 }
 
 export interface NewJourney {
@@ -178,7 +181,9 @@ export const journeyApi = {
   agents: () => invoke<HarnessKind[]>("journey_agents"),
   start: (request: NewJourney, attachments: Selection | null = null) =>
     invoke<View>("journey_start", { request, attachments }),
-  confirm: (project: string, picture: ProductPicture) => invoke<View>("journey_confirm", { project, picture }),
+  confirm: (project: string, picture: ProductPicture, limit: Limit | null = null) =>
+    invoke<View>("journey_confirm", { project, picture, limit }),
+  limit: (project: string, limit: Limit | null) => invoke<View>("journey_limit", { project, limit }),
   revise: (project: string, text: string, attachments: Selection | null = null) =>
     invoke<View>("journey_revise", { project, text, attachments }),
   wish: (project: string, text: string, attachments: Selection | null = null) =>
