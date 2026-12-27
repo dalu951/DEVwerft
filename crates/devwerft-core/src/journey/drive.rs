@@ -154,6 +154,11 @@ pub fn drive(
     loop {
         sync(journey);
         let began = clock();
+        let (stage, steps) = (journey.stage, journey.steps());
+        let paid = match stage {
+            Stage::Picture => crew.spent(journey),
+            _ => None,
+        };
         let result = if cancel.load(Ordering::Relaxed) {
             Err(Trouble::Cancelled)
         } else {
@@ -162,6 +167,18 @@ pub fn drive(
         if journey.worked(clock() - began) {
             let cents = crew.spent(journey);
             journey.close_tally(cents);
+        }
+        if result.is_ok() {
+            if stage == Stage::Picture {
+                let cents = crew
+                    .spent(journey)
+                    .map(|c| c.saturating_sub(paid.unwrap_or(0)));
+                journey.probed(clock() - began, cents);
+            }
+            if journey.steps() > steps {
+                let cents = crew.spent(journey);
+                journey.reached(cents);
+            }
         }
         match result {
             Ok(Next::Continue) => {
@@ -362,6 +379,7 @@ fn build(
             journey.hints.remove(&task.id);
             journey.failures = 0;
             journey.savepoint(now, &built.commit, &task.title);
+            journey.stepped();
             journey.note(now, LogKind::TaskDone, task.title);
         }
         Err(Trouble::Failed(reason)) => {

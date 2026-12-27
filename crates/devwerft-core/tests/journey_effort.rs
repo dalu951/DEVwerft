@@ -3,8 +3,8 @@
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::history::{BudgetScope, BudgetStop, BudgetUnit};
 use devwerft_core::journey::{
-    Billing, Builder, Effort, Feature, Journey, Limit, NewJourney, ProductPicture, Span, Tally,
-    forecast, forecasts,
+    Billing, Builder, Effort, Feature, Forecast, Job, Journey, Limit, NewJourney, ProductPicture,
+    Span, Storage, Tally, forecast, forecasts,
 };
 use devwerft_core::logins::Login;
 
@@ -44,42 +44,131 @@ fn built(created: i64, minutes: u64, cents: Option<u64>) -> Journey {
     journey
 }
 
+fn job(parts: u32) -> Job {
+    Job {
+        parts,
+        storage: Storage::Browser,
+    }
+}
+
+fn guess(parts: u32, billing: Billing, earlier: &[Journey]) -> Forecast {
+    forecast(job(parts), &by(billing), earlier, None)
+}
+
+/// Wie weit die Spanne auseinanderliegt.
+fn width(span: Span) -> f64 {
+    span.to as f64 / span.from as f64
+}
+
+fn middle(span: Span) -> f64 {
+    (span.from as f64 * span.to as f64).sqrt()
+}
+
+fn holds(span: Span, value: f64) -> bool {
+    (span.from as f64..=span.to as f64).contains(&value)
+}
+
 #[test]
-fn ohne_erfahrung_gibt_es_eine_grobe_spanne() {
-    let guess = forecast(5, &by(Billing::Usage), &[]);
-    assert_eq!(guess.learned_from, 0);
-    assert_eq!(guess.minutes, Span { from: 40, to: 120 });
+fn ohne_erfahrung_gilt_die_faustregel_mit_weiter_spanne() {
+    let guess = guess(5, Billing::Usage, &[]);
+    assert_eq!((guess.learned_from, guess.judged), (0, 0));
+    assert_eq!(guess.minutes, Span { from: 25, to: 120 });
     assert_eq!(
         guess.cents,
         Some(Span {
-            from: 1_000,
-            to: 3_000
+            from: 600,
+            to: 2_500
         })
     );
-    assert_eq!(guess.limit, Limit::Cents(4_500));
+    assert_eq!(guess.limit, Limit::Cents(3_800));
+}
+
+#[test]
+fn das_verstehen_der_idee_ist_der_erste_messwert() {
+    let probe = |seconds, cents| Some(Effort { seconds, cents });
+    let with = |probe| forecast(job(5), &by(Billing::Usage), &[], probe);
+    let blind = with(None);
+    let usual = with(probe(15, Some(21)));
+    assert!(width(usual.minutes) < width(blind.minutes));
+    assert!(width(usual.cents.unwrap()) < width(blind.cents.unwrap()));
+    let slow = with(probe(45, Some(60)));
+    assert!(middle(slow.minutes) > 1.5 * middle(usual.minutes));
+    assert!(middle(slow.cents.unwrap()) > 1.5 * middle(usual.cents.unwrap()));
+    // Null heißt: nicht gemeldet.
+    assert_eq!(with(probe(0, Some(0))), blind);
+}
+
+#[test]
+fn die_spanne_haette_die_echten_probelaeufe_getroffen() {
+    // Bild, dann Planung und fertige Schritte, je Sekunden und Cent (ADR-0111).
+    let runs = [
+        (
+            "Sonnet, 5 Schritte",
+            5,
+            (13, 21),
+            (1_358, 581),
+            Billing::Usage,
+        ),
+        (
+            "Sonnet, 8 Schritte",
+            8,
+            (16, 21),
+            (3_758, 1_458),
+            Billing::Usage,
+        ),
+        (
+            "eigenes Modell, 8 Schritte",
+            8,
+            (42, 18),
+            (6_811, 0),
+            Billing::Own,
+        ),
+    ];
+    for (name, steps, (seconds, cents), actual, billing) in runs {
+        let probe = Effort {
+            seconds,
+            cents: Some(cents),
+        };
+        // Kein Lauf kam bis zum Abschluss, den rechnet die Schätzung dazu: ein
+        // mittlerer Schritt mehr.
+        let more = 1.0 + 1.0 / f64::from(steps);
+        let guess = forecast(job(steps - 2), &by(billing), &[], Some(probe));
+        let minutes = f64::from(actual.0) / 60.0 * more;
+        assert!(holds(guess.minutes, minutes), "{name}: {minutes} {guess:?}");
+        if let Some(span) = guess.cents {
+            let cents = f64::from(actual.1) * more;
+            assert!(holds(span, cents), "{name}: {cents} {guess:?}");
+        }
+        assert!(width(guess.minutes) < 3.5, "{name}: {guess:?}");
+    }
 }
 
 #[test]
 fn mehr_funktionen_dauern_laenger() {
-    let all = forecasts(&picture(12), &by(Billing::Usage), &[]);
+    let with = |features| {
+        let mut journey = built(1, 1, None);
+        journey.picture = Some(picture(features));
+        forecasts(&journey, &by(Billing::Usage), &[])
+    };
+    let all = with(12);
     assert_eq!(all.len(), 12);
     for pair in all.windows(2) {
         assert!(pair[0].minutes.to <= pair[1].minutes.to);
         assert!(pair[0].cents.unwrap().to < pair[1].cents.unwrap().to);
     }
     // Ein Bild ohne Funktionen ist trotzdem ein Produkt.
-    assert_eq!(forecasts(&picture(0), &by(Billing::Plan), &[]).len(), 1);
+    assert_eq!(with(0).len(), 1);
 }
 
 #[test]
 fn abo_und_eigenes_modell_zeigen_zeit_statt_dollar() {
     for billing in [Billing::Plan, Billing::Own] {
-        let guess = forecast(5, &by(billing), &[built(1, 50, Some(900))]);
+        let guess = guess(5, billing, &[built(1, 50, Some(900))]);
         assert_eq!(guess.cents, None);
         assert!(matches!(guess.limit, Limit::Minutes(_)));
     }
-    let own = forecast(5, &by(Billing::Own), &[]);
-    let plan = forecast(5, &by(Billing::Plan), &[]);
+    let own = guess(5, Billing::Own, &[]);
+    let plan = guess(5, Billing::Plan, &[]);
     assert!(
         own.minutes.to > plan.minutes.to,
         "eigene Modelle sind oft langsamer"
@@ -97,40 +186,53 @@ fn unbekannte_preise_werden_nicht_erfunden() {
         ..by(Billing::Usage)
     };
     for builder in [codex, other] {
-        let guess = forecast(5, &builder, &[]);
+        let guess = forecast(job(5), &builder, &[], None);
         assert_eq!(guess.cents, None);
         assert!(matches!(guess.limit, Limit::Minutes(_)));
+        // Hat der Agent beim Verstehen der Idee einen Preis gemeldet, gibt es einen Anhalt.
+        let probe = Effort {
+            seconds: 15,
+            cents: Some(4),
+        };
+        let cents = forecast(job(5), &builder, &[], Some(probe)).cents.unwrap();
+        assert!(cents.to < 1_500, "{cents:?}");
     }
 }
 
 #[test]
-fn eigene_produkte_ersetzen_die_grobe_schaetzung() {
-    // Fünf Einheiten: 10 Minuten und 2 $ je Einheit.
-    let one = forecast(3, &by(Billing::Usage), &[built(1, 50, Some(1_000))]);
-    assert_eq!(one.learned_from, 1);
-    assert_eq!(one.minutes, Span { from: 30, to: 90 });
-    assert_eq!(
-        one.cents,
-        Some(Span {
-            from: 600,
-            to: 1_600
-        })
-    );
-    // Mit dem zweiten wird die Spanne enger.
-    let earlier = [built(1, 50, Some(1_000)), built(2, 50, Some(1_000))];
-    let two = forecast(3, &by(Billing::Usage), &earlier);
-    assert_eq!(two.learned_from, 2);
-    assert_eq!(
-        two.cents,
-        Some(Span {
-            from: 800,
-            to: 1_300
-        })
-    );
+fn eine_fehlschaetzung_rueckt_die_naechste_zurecht() {
+    let before = guess(3, Billing::Usage, &[]);
+    // Doppelt so lang und teuer wie erwartet.
+    let minutes = (2.0 * middle(before.minutes)) as u64;
+    let cents = (2.0 * middle(before.cents.unwrap())) as u64;
+    let past: Vec<_> = (1..=4).map(|at| built(at, minutes, Some(cents))).collect();
+    let mut last = middle(before.minutes);
+    for count in 1..=4 {
+        let after = guess(3, Billing::Usage, &past[..count]);
+        assert_eq!(after.learned_from, count);
+        assert!(middle(after.minutes) >= last, "{count}: {after:?}");
+        assert!(holds(after.minutes, minutes as f64));
+        assert!(holds(after.cents.unwrap(), cents as f64));
+        last = middle(after.minutes);
+    }
+    assert!(last > 1.6 * middle(before.minutes));
 }
 
 #[test]
-fn nur_derselbe_agent_mit_demselben_modell_zaehlt() {
+fn treffer_machen_die_spanne_enger_und_streuung_weiter() {
+    let steady: Vec<_> = (1..=6).map(|at| built(at, 40, Some(800))).collect();
+    let jumpy: Vec<_> = (1..=6)
+        .map(|at| built(at, if at % 2 == 0 { 15 } else { 110 }, Some(800)))
+        .collect();
+    let none = width(guess(3, Billing::Usage, &[]).minutes);
+    let calm = width(guess(3, Billing::Usage, &steady).minutes);
+    let wild = width(guess(3, Billing::Usage, &jumpy).minutes);
+    assert!(calm < 2.2 && calm < none, "{calm} {none}");
+    assert!(wild > 1.5 * calm, "{wild} {calm}");
+}
+
+#[test]
+fn andere_agenten_zaehlen_wenig_und_nie_beim_preis() {
     let mut model = built(1, 500, Some(90_000));
     model.tally.as_mut().unwrap().model = Some("claude-opus".into());
     let mut agent = built(2, 500, Some(90_000));
@@ -139,31 +241,105 @@ fn nur_derselbe_agent_mit_demselben_modell_zaehlt() {
     unfinished.tally.as_mut().unwrap().first = None;
     let mut old = built(4, 500, None);
     old.tally = None;
-    let guess = forecast(3, &by(Billing::Usage), &[model, agent, unfinished, old]);
-    assert_eq!(guess.learned_from, 0);
+    let blind = guess(3, Billing::Usage, &[]);
+    let after = guess(3, Billing::Usage, &[model.clone(), agent, unfinished, old]);
+    assert_eq!(after.learned_from, 0);
+    assert_eq!(after.cents, blind.cents);
+    assert!(after.minutes.to > blind.minutes.to);
+    let same = guess(3, Billing::Usage, &[built(5, 500, None)]);
+    assert!(middle(same.minutes) > middle(after.minutes));
+    // Ein eigenes Modell sagt nichts über eines beim Anbieter.
+    model.tally.as_mut().unwrap().forecast = Some(guess(3, Billing::Own, &[]));
+    assert_eq!(guess(3, Billing::Usage, &[model]).minutes, blind.minutes);
 }
 
 #[test]
 fn wuensche_vor_der_ersten_fassung_machen_die_naechste_schaetzung_nicht_teurer() {
-    let mut wished = built(1, 100, Some(2_000));
+    let plain = built(1, 100, Some(2_000));
+    let mut wished = plain.clone();
     wished.tally.as_mut().unwrap().wishes = 5;
-    let guess = forecast(3, &by(Billing::Usage), &[wished]);
-    assert_eq!(
-        guess.cents,
-        Some(Span {
-            from: 600,
-            to: 1_600
-        })
-    );
+    let [plain, wished] = [plain, wished].map(|j| guess(3, Billing::Usage, &[j]));
+    assert!(wished.cents.unwrap().to < plain.cents.unwrap().to);
 }
 
 #[test]
 fn alte_produkte_verdraengen_neue_nicht() {
-    let mut earlier: Vec<_> = (10..15).map(|at| built(at, 50, Some(1_000))).collect();
-    earlier.insert(0, built(1, 5_000, Some(90_000)));
-    let guess = forecast(3, &by(Billing::Usage), &earlier);
-    assert_eq!(guess.learned_from, 5);
-    assert_eq!(guess.minutes.to, 75);
+    let recent: Vec<_> = (10..18).map(|at| built(at, 50, Some(1_000))).collect();
+    let mut all = recent.clone();
+    all.insert(0, built(1, 5_000, Some(90_000)));
+    assert_eq!(
+        guess(3, Billing::Usage, &all),
+        guess(3, Billing::Usage, &recent)
+    );
+}
+
+#[test]
+fn die_trefferquote_vergleicht_schaetzung_und_ergebnis() {
+    let with = |created, minutes, cents, wishes| {
+        let mut journey = built(created, minutes, cents);
+        let tally = journey.tally.as_mut().unwrap();
+        tally.wishes = wishes;
+        tally.forecast = Some(Forecast {
+            minutes: Span { from: 30, to: 60 },
+            cents: Some(Span {
+                from: 500,
+                to: 1_000,
+            }),
+            ..guess(3, Billing::Usage, &[])
+        });
+        journey
+    };
+    let earlier = [
+        with(1, 45, Some(800), 0),
+        with(2, 90, Some(800), 0),
+        with(3, 45, Some(1_200), 0),
+        with(4, 45, None, 0),
+        // Mit späteren Wünschen lässt es sich nicht mehr vergleichen.
+        with(5, 45, Some(800), 2),
+    ];
+    let guess = guess(3, Billing::Usage, &earlier);
+    assert_eq!((guess.learned_from, guess.judged, guess.hits), (5, 4, 2));
+}
+
+#[test]
+fn die_aussicht_folgt_dem_eigenen_tempo() {
+    let start = guess(6, Billing::Usage, &[]);
+    let mut tally = Tally {
+        forecast: Some(start.clone()),
+        ..Tally::default()
+    };
+    assert_eq!(tally.outlook(8), None, "noch kein Schritt fertig");
+    // Zweiter Probelauf: Aufwand nach jedem fertigen Schritt.
+    let run = [
+        (316, 146),
+        (574, 248),
+        (990, 422),
+        (1_459, 608),
+        (1_852, 756),
+        (2_094, 862),
+        (2_600, 1_069),
+        (3_758, 1_458),
+    ];
+    let mut widths = Vec::new();
+    for (done, (seconds, cents)) in (1..).zip(run) {
+        tally.steps = done;
+        tally.reached = Some(Effort {
+            seconds,
+            cents: Some(cents),
+        });
+        let outlook = tally.outlook(8 - done).unwrap();
+        // Dazu der Abschluss, wie oben ein mittlerer Schritt.
+        let (minutes, dollars) = (3_758.0 / 60.0 * 1.125, 1_458.0 * 1.125);
+        assert!(holds(outlook.minutes, minutes), "{done}: {outlook:?}");
+        assert!(
+            holds(outlook.cents.unwrap(), dollars),
+            "{done}: {outlook:?}"
+        );
+        widths.push(width(outlook.minutes));
+    }
+    assert!(widths[7] < 1.3 && widths[7] < widths[0], "{widths:?}");
+    tally.first = Some(Effort::default());
+    assert_eq!(tally.outlook(0), None, "fertig");
 }
 
 #[test]

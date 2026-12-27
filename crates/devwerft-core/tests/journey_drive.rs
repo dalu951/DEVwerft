@@ -666,6 +666,12 @@ fn schaetzung_und_aufwand_stehen_am_ende_nebeneinander() {
     let first = tally.first.unwrap();
     assert!(first.seconds > 0 && first.seconds < (time.get() - NOW) as u64);
     assert_eq!(first.cents, Some(420));
+    // Für die Schätzung bleiben das Verstehen der Idee und jeder fertige Schritt.
+    let probe = tally.probe.unwrap();
+    assert!(probe.seconds > 0 && probe.seconds < first.seconds);
+    assert_eq!(probe.cents, Some(0));
+    assert_eq!(tally.steps as usize, crew.count("build"));
+    assert!(tally.reached.unwrap().seconds <= first.seconds);
 
     // Spätere Wünsche ändern daran nichts mehr.
     crew.cents = Some(9_000);

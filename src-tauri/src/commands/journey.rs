@@ -26,8 +26,8 @@ use devwerft_core::history::{Books, BudgetBlock, BudgetRule, BudgetStop};
 use devwerft_core::inbox::{Item, sources};
 use devwerft_core::journey::{
     Billing, Builder, CrewEvent, Effort, Forecast, Journey, JourneyStore, Limit, LogKind, Need,
-    NewJourney, Outlook, PackageRules, PatientRunner, ProductPicture, Retouch, Stage, Status,
-    Supplies, TaskRef, Trip, WaitReason, Workshop, drive, drop_task, forecasts, keep_local,
+    NewJourney, Outcome, Outlook, PackageRules, PatientRunner, ProductPicture, Retouch, Stage,
+    Status, Supplies, TaskRef, Trip, WaitReason, Workshop, drive, drop_task, forecasts, keep_local,
     outlook, prepare, should_run, travel, unpark,
 };
 use devwerft_core::logins::Watch;
@@ -186,6 +186,8 @@ pub struct EffortView {
     pub wishes: u32,
     /// Solange das Bild offen ist: je Zahl der Funktionen eine Schätzung.
     pub choices: Vec<Forecast>,
+    /// Womit nach den fertigen Schritten am Ende zu rechnen ist.
+    pub outlook: Option<Outcome>,
     pub quota: Vec<QuotaWindow>,
 }
 
@@ -256,12 +258,14 @@ fn asked_builder(app: &AppHandle, journey: &Journey) -> Option<Builder> {
     (journey.stage == Stage::Confirm).then(|| builder(app, journey))
 }
 
-fn effort(app: &AppHandle, journey: &Journey, by: Option<Builder>) -> Option<EffortView> {
+fn effort(
+    app: &AppHandle,
+    journey: &Journey,
+    by: Option<Builder>,
+    open: u32,
+) -> Option<EffortView> {
     let tally = journey.tally.as_ref()?;
-    let choices = match (by, &journey.picture) {
-        (Some(by), Some(picture)) => forecasts(picture, &by, &earlier(app)),
-        _ => Vec::new(),
-    };
+    let choices = by.map_or_else(Vec::new, |by| forecasts(journey, &by, &earlier(app)));
     Some(EffortView {
         spent: spent(app, journey),
         done: tally.first.is_some(),
@@ -269,6 +273,7 @@ fn effort(app: &AppHandle, journey: &Journey, by: Option<Builder>) -> Option<Eff
         limit: tally.limit,
         wishes: tally.wishes,
         choices,
+        outlook: tally.outlook(open),
         quota: app.state::<Arc<Books>>().quota(journey.harness),
     })
 }
@@ -288,7 +293,7 @@ fn view(app: &AppHandle, project: &Path) -> Result<Option<JourneyView>, String> 
     let running = app.state::<Arc<Journeys>>();
     let live = running.lock().get(project).map(|r| r.live.clone());
     // Ein unlesbarer Plan soll die Ansicht nicht verhindern.
-    let steps = plan_store::load(project)
+    let steps: Vec<Step> = plan_store::load(project)
         .ok()
         .flatten()
         .map(|plan| {
@@ -301,6 +306,8 @@ fn view(app: &AppHandle, project: &Path) -> Result<Option<JourneyView>, String> 
                 .collect()
         })
         .unwrap_or_default();
+    let open = steps.iter().filter(|s| s.status != TaskStatus::Done);
+    let open = open.count() as u32;
     let ready = live.is_none()
         && should_run(&journey, now())
         && !(journey.status == Status::Idle && only_care(&journey));
@@ -309,7 +316,7 @@ fn view(app: &AppHandle, project: &Path) -> Result<Option<JourneyView>, String> 
         running: live.is_some(),
         live: live.unwrap_or_default(),
         has_copies: !vault(app, project)?.list().is_empty(),
-        effort: effort(app, &journey, by),
+        effort: effort(app, &journey, by, open),
         journey,
         steps,
     }))

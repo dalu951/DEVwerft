@@ -6,7 +6,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Neue Funktionen
 
-- **Dauer und Kosten vor dem Bauen:** „Mein Produkt“ sagt dir vorher, wie lange der Bau etwa dauert und was er kosten kann, immer als Spanne und mit jedem fertigen Produkt genauer. Mit einem Abo oder eigenen Modell siehst du die Zeit statt Dollar. Auf Wunsch hält der Bau an deiner Grenze an und fragt dich. Am Ende stehen Schätzung und tatsächlicher Aufwand nebeneinander.
+- **Dauer und Kosten vor dem Bauen:** „Mein Produkt“ sagt dir vorher, wie lange der Bau etwa dauert und was er kosten kann, immer als Spanne. Die Schätzung lernt aus Treffern und Fehlern deiner früheren Produkte, und während des Baus siehst du, womit am Ende zu rechnen ist. Mit einem Abo oder eigenen Modell siehst du die Zeit statt Dollar. Auf Wunsch hält der Bau an deiner Grenze an und fragt dich. Am Ende stehen Schätzung und tatsächlicher Aufwand nebeneinander.
 - **Dein Produkt am eigenen Handy:** „Code fürs Handy zeigen“ öffnet dein Produkt für 30 Minuten im Heimnetz. Du scannst den Code und probierst es sofort aus. Veröffentlichte Produkte haben jetzt Name und Symbol und lassen sich wie eine App auf den Startbildschirm legen. Mit eigener Datenbank geht das Ansehen im Heimnetz noch nicht.
 - **Produkte gemeinsam benutzen:** Eine Einkaufsliste für die Familie, die alle sehen und sonst niemand: Neue Produkte mit Anmeldung haben jetzt Gruppen. Du lädst andere mit einem Link ein, Privates bleibt daneben privat. Neue Konten gibt es nur mit Einladung. Hat jemand sein Passwort vergessen, gibst du einen Link für ein neues weiter, ganz ohne E-Mail. Vor dem Veröffentlichen probiert DEVwerft mit drei Testkonten aus, dass nur die Gruppe ihre Einträge sieht.
 

@@ -35,7 +35,8 @@ pub use drive::{
     should_run,
 };
 pub use effort::{
-    Billing, Builder, Effort, Estimate, Forecast, Limit, Span, Tally, forecast, forecasts,
+    Billing, Builder, Effort, Estimate, Forecast, Job, Limit, Outcome, Span, Tally, forecast,
+    forecasts,
 };
 pub use model::{
     Journey, LogEntry, LogKind, Need, NewJourney, Savepoint, Stage, Status, StuckTask, TaskRef,

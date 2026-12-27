@@ -244,6 +244,9 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     const [journey] = Object.values(JSON.parse(readFileSync(join(place.data, "journeys.json"), "utf8")));
     assert.deepEqual(journey.tally.limit, { unit: "cents", max: 10_000 });
     assert.ok(journey.tally.first.cents > 500, JSON.stringify(journey.tally));
+    // Daraus lernt die nächste Schätzung.
+    assert.equal(journey.tally.probe.cents, 250, JSON.stringify(journey.tally));
+    assert.ok(journey.tally.steps >= 1);
     await app.sees("Tatsächlich");
     await measure("Schätzung und Verbrauch am Ende");
   });

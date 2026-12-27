@@ -2,7 +2,7 @@
   // Bisheriger Aufwand neben der Schätzung, am Ende der tatsächliche.
   import LimitField from "#lib/components/journey/LimitField.svelte";
   import { duration } from "#lib/duration";
-  import { costSpan, exceeded, limitText, money, paid, timeSpan, type Effort, type Limit } from "#lib/effort";
+  import { costSpan, exceeded, limitText, money, outlookText, paid, timeSpan, type Effort, type Limit } from "#lib/effort";
   import { t } from "#lib/i18n/index.svelte";
   import { quotaText } from "#lib/quota.svelte";
 
@@ -26,6 +26,7 @@
   const forecast = $derived(effort.forecast);
   const priced = $derived(paid(forecast) && (effort.spent.cents !== null || !!forecast?.cents));
   const late = $derived(effort.done ? null : exceeded(effort));
+  const ahead = $derived(effort.done ? null : outlookText(effort));
   const left = $derived(!effort.done && forecast?.billing === "plan" ? quotaText(effort.quota) : null);
 
   async function save(event: SubmitEvent) {
@@ -60,6 +61,7 @@
     </tbody>
   </table>
   {#if effort.done}<p class="ui-muted">{t("effort.done")}{#if effort.wishes} {t("effort.wishes", { count: effort.wishes })}{/if}</p>{/if}
+  {#if ahead}<p>{ahead}</p>{/if}
   {#if late}<p>{late}</p>{/if}
   {#if left}<p class="ui-muted">{left}</p>{/if}
   {#if !effort.done && forecast && !halted}

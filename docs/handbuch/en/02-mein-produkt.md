@@ -46,7 +46,9 @@ Products you built earlier keep running unchanged, including their open sign-up.
 
 Above “Build exactly this” you see roughly how long building takes and what it may cost. If you leave something out, the estimate changes with it.
 
-- **Always a range:** If you have already finished a product here with the same agent and model, DEVwerft learns from it. Otherwise it is a rough estimate, and it says so.
+- **Always a range:** Four out of five products should fall within it. Before your first product it is based on real trial builds and on how quickly your agent understood your idea. That is rough, and it says so.
+- **It learns:** After every finished product, DEVwerft compares the estimate with the result. If it was off, the next one shifts accordingly. If it was right, the range gets narrower. You see how many of your estimates were right. These numbers stay on your computer.
+- **While building:** After the first finished step you see what to expect in the end. It gets more accurate with every step.
 - **Subscription:** You see the time instead of an amount. Building uses part of your quota. If your agent reports how much is left, you see it while building.
 - **Your own model:** It costs nothing per task, so you only see the time.
 - **Limit:** With “Stop and ask me at” you set how much this build may cost or how long it may take. If you pay by usage, a limit is already filled in. While building, you change it with “Change limit”.

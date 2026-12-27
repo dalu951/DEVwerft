@@ -46,7 +46,9 @@ Produkte, die du vorher gebaut hast, laufen unverändert weiter, auch ihre offen
 
 Über „Genau so bauen“ steht, wie lange der Bau etwa dauert und was er kosten kann. Lässt du etwas weg, ändert sich die Schätzung mit.
 
-- **Immer eine Spanne:** Hast du hier mit demselben Agenten und Modell schon ein Produkt fertiggestellt, lernt DEVwerft daraus. Sonst ist es grob geschätzt, und das steht dabei.
+- **Immer eine Spanne:** Vier von fünf Produkten sollen darin liegen. Vor deinem ersten Produkt stützt sie sich auf echte Probeläufe und darauf, wie schnell dein Agent deine Idee verstanden hat. Das ist grob, und das steht dabei.
+- **Sie lernt dazu:** Nach jedem fertigen Produkt vergleicht DEVwerft Schätzung und Ergebnis. Lag sie daneben, rückt die nächste nach. Hat sie gestimmt, wird die Spanne enger. Du siehst, wie viele deiner Schätzungen gestimmt haben. Diese Zahlen bleiben auf deinem Rechner.
+- **Während des Baus:** Nach dem ersten fertigen Schritt siehst du, womit am Ende zu rechnen ist. Mit jedem Schritt wird das genauer.
 - **Abo:** Statt eines Betrags siehst du die Zeit. Der Bau braucht einen Teil deines Kontingents. Meldet dein Agent, wie viel davon übrig ist, steht es während des Baus dabei.
 - **Eigenes Modell:** Es kostet nichts je Auftrag, deshalb steht dort nur die Zeit.
 - **Grenze:** Mit „Anhalten und mich fragen bei“ legst du fest, wie viel dieser Bau höchstens kosten oder dauern soll. Bezahlst du nach Verbrauch, ist eine Grenze schon eingetragen. Während des Baus änderst du sie mit „Grenze ändern“.

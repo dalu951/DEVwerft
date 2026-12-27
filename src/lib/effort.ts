@@ -19,6 +19,9 @@ export interface Forecast {
   /** Aus so vielen eigenen Produkten. Null heißt grob geschätzt. */
   learned_from: number;
   limit: Limit;
+  /** So viele frühere Schätzungen ließen sich prüfen, und so viele trafen. */
+  judged?: number;
+  hits?: number;
 }
 
 export interface Effort {
@@ -29,6 +32,8 @@ export interface Effort {
   wishes: number;
   /** Je Zahl der Funktionen eine Schätzung, die erste für eine. */
   choices: Forecast[];
+  /** Nach den fertigen Schritten nachgeführt, was am Ende zu erwarten ist. */
+  outlook?: { minutes: Span; cents: Span | null } | null;
   quota: QuotaWindow[];
 }
 
@@ -40,8 +45,8 @@ export function money(cents: number): string {
 
 const span = ({ from, to }: Span, show: (n: number) => string) => t("effort.span", { from: show(from), to: show(to) });
 
-export const timeSpan = (forecast: Forecast) => span(forecast.minutes, duration);
-export const costSpan = (forecast: Forecast) => forecast.cents && span(forecast.cents, money);
+export const timeSpan = (forecast: Pick<Forecast, "minutes">) => span(forecast.minutes, duration);
+export const costSpan = (forecast: Pick<Forecast, "cents">) => forecast.cents && span(forecast.cents, money);
 
 export const limitText = (limit: Limit) => (limit.unit === "cents" ? money(limit.max) : duration(limit.max));
 
@@ -51,12 +56,22 @@ export const paid = (forecast: Forecast | null) => forecast?.billing === "usage"
 /** Worauf sich die Schätzung stützt und was sie bedeutet, in ganzen Sätzen. */
 export function notes(forecast: Forecast): string[] {
   const { billing, cents, learned_from: count } = forecast;
-  const list = [count > 0 ? t("effort.learned", { count }) : t("effort.rough"), t("effort.breaks")];
+  const list = [count > 0 ? t("effort.learned", { count }) : t("effort.rough")];
+  if (forecast.judged) list.push(t("effort.hits", { count: forecast.judged, hits: forecast.hits ?? 0 }));
+  list.push(t("effort.breaks"));
   if (billing === "plan") list.push(t("effort.plan"));
   else if (billing === "own") list.push(t("effort.own"));
   else if (!cents) list.push(t("effort.unpriced"));
   else if (billing === "unknown") list.push(t("effort.unknown"));
   return list;
+}
+
+/** Womit am Ende jetzt zu rechnen ist, wenn schon ein Schritt fertig ist. */
+export function outlookText({ outlook, forecast }: Effort): string | null {
+  if (!outlook) return null;
+  const cost = paid(forecast) && costSpan(outlook);
+  const time = timeSpan(outlook);
+  return cost ? t("effort.outlookCost", { time, cost }) : t("effort.outlook", { time });
 }
 
 /** Ist schon mehr verbraucht als geschätzt? */
