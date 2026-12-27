@@ -1,0 +1,19 @@
+{
+  "projects": {
+    "/tmp/devwerft-altdaten-0.1.3/Projekte/Liste": {
+      "setup": "npm ci",
+      "carry": [
+        ".env"
+      ],
+      "place": null
+    }
+  },
+  "copies": {
+    "/tmp/devwerft-altdaten-0.1.3/.local/share/dev.devwerft.app/arbeitskopien/Notizen-f757c698/farben": {
+      "project": "/tmp/devwerft-altdaten-0.1.3/Projekte/Notizen",
+      "port": 23100,
+      "carried": [],
+      "ready": true
+    }
+  }
+}

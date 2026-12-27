@@ -50,47 +50,131 @@ impl Drop for Server {
     }
 }
 
-fn answer(mut stream: TcpStream, root: &Path) -> io::Result<()> {
-    stream.set_read_timeout(Some(Duration::from_secs(10)))?;
-    stream.set_write_timeout(Some(Duration::from_secs(30)))?;
-    let mut reader = BufReader::new(stream.try_clone()?.take(MAX_HEAD));
-    let mut first = String::new();
-    reader.read_line(&mut first)?;
-    loop {
-        let mut line = String::new();
-        if reader.read_line(&mut line)? == 0 || line.trim().is_empty() {
-            break;
+fn answer(stream: TcpStream, root: &Path) -> io::Result<()> {
+    let call = Call::read(stream)?;
+    let file = find(root, &call.target);
+    call.file(file.as_deref())
+}
+
+/// Eine Anfrage mit den wenigen Kopfzeilen, die hier zählen.
+pub(crate) struct Call {
+    stream: TcpStream,
+    rest: BufReader<io::Take<TcpStream>>,
+    pub method: String,
+    pub target: String,
+    pub host: String,
+    pub cookie: String,
+    range: String,
+}
+
+impl Call {
+    pub fn read(stream: TcpStream) -> io::Result<Self> {
+        stream.set_read_timeout(Some(Duration::from_secs(10)))?;
+        stream.set_write_timeout(Some(Duration::from_secs(30)))?;
+        let mut rest = BufReader::new(stream.try_clone()?.take(MAX_HEAD));
+        let mut first = String::new();
+        rest.read_line(&mut first)?;
+        let mut parts = first.split_whitespace().map(str::to_string);
+        let mut call = Self {
+            stream,
+            method: parts.next().unwrap_or_default(),
+            target: parts.next().unwrap_or_default(),
+            host: String::new(),
+            cookie: String::new(),
+            range: String::new(),
+            rest,
+        };
+        loop {
+            let mut line = String::new();
+            if call.rest.read_line(&mut line)? == 0 || line.trim().is_empty() {
+                return Ok(call);
+            }
+            let Some((name, value)) = line.split_once(':') else {
+                continue;
+            };
+            let value = value.trim().to_string();
+            match name.to_ascii_lowercase().as_str() {
+                "host" => call.host = value,
+                "cookie" => call.cookie = value,
+                "range" => call.range = value,
+                _ => {}
+            }
         }
     }
-    let mut parts = first.split_whitespace();
-    let method = parts.next().unwrap_or_default();
-    let target = parts.next().unwrap_or_default();
-    let (status, kind, body) = match (method, find(root, target)) {
-        ("GET" | "HEAD", Some(file)) => ("200 OK", mime(&file), fs::read(file)?),
-        ("GET" | "HEAD", None) => ("404 Not Found", "text/plain", b"404".to_vec()),
-        _ => ("405 Method Not Allowed", "text/plain", b"405".to_vec()),
-    };
-    write!(
-        stream,
-        "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n\
-         Cache-Control: no-store\r\nConnection: close\r\n\r\n",
-        body.len()
-    )?;
-    if method != "HEAD" {
-        stream.write_all(&body)?;
+
+    /// Antwortet mit einer Datei oder sagt, dass es sie nicht gibt.
+    pub fn file(self, file: Option<&Path>) -> io::Result<()> {
+        if !["GET", "HEAD"].contains(&self.method.as_str()) {
+            return self.reply("405 Method Not Allowed", &[], "text/plain", b"405");
+        }
+        let Some(file) = file else {
+            return self.reply("404 Not Found", &[], "text/plain", b"404");
+        };
+        let body = fs::read(file)?;
+        // Safari spielt Töne und Filme nur ab, wenn es sie in Stücken bekommt.
+        match part(&self.range, body.len()) {
+            Some((from, to)) => {
+                let range = format!("bytes {from}-{to}/{}", body.len());
+                let headers = [("Content-Range", range.as_str())];
+                self.reply(
+                    "206 Partial Content",
+                    &headers,
+                    mime(file),
+                    &body[from..=to],
+                )
+            }
+            None => self.reply("200 OK", &[("Accept-Ranges", "bytes")], mime(file), &body),
+        }
     }
-    // Erst auflegen, wenn die Gegenseite alles hat. Sonst bricht Windows die
-    // Verbindung manchmal ab, und der Rest der Antwort geht verloren.
-    stream.shutdown(Shutdown::Write)?;
-    stream.set_read_timeout(Some(Duration::from_secs(2)))?;
-    io::copy(&mut reader, &mut io::sink())?;
-    Ok(())
+
+    pub fn reply(
+        mut self,
+        status: &str,
+        headers: &[(&str, &str)],
+        kind: &str,
+        body: &[u8],
+    ) -> io::Result<()> {
+        let extra: String = headers
+            .iter()
+            .map(|(name, value)| format!("{name}: {value}\r\n"))
+            .collect();
+        write!(
+            self.stream,
+            "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n{extra}\
+             Cache-Control: no-store\r\nConnection: close\r\n\r\n",
+            body.len()
+        )?;
+        if self.method != "HEAD" {
+            self.stream.write_all(body)?;
+        }
+        // Erst auflegen, wenn die Gegenseite alles hat. Sonst bricht Windows die
+        // Verbindung manchmal ab, und der Rest der Antwort geht verloren.
+        self.stream.shutdown(Shutdown::Write)?;
+        self.stream.set_read_timeout(Some(Duration::from_secs(2)))?;
+        io::copy(&mut self.rest, &mut io::sink())?;
+        Ok(())
+    }
+}
+
+/// Das verlangte Stück einer Datei, erstes und letztes Byte. Alles andere als ein
+/// einzelnes gültiges Stück bekommt die ganze Datei.
+fn part(range: &str, size: usize) -> Option<(usize, usize)> {
+    let (from, to) = range.strip_prefix("bytes=")?.split_once('-')?;
+    let last = size.checked_sub(1)?;
+    let (from, to) = match (from, to) {
+        ("", count) => (size.saturating_sub(count.parse().ok()?), last),
+        (from, "") => (from.parse().ok()?, last),
+        (from, to) => (from.parse().ok()?, to.parse::<usize>().ok()?.min(last)),
+    };
+    (from <= to).then_some((from, to))
 }
 
 /// Die Datei zu einer Adresse, nie außerhalb von `root` und nie Verborgenes.
-fn find(root: &Path, target: &str) -> Option<PathBuf> {
+pub(crate) fn find(root: &Path, target: &str) -> Option<PathBuf> {
+    // Der Ordner kann über einen Link erreicht werden, unter macOS etwa jeder temporäre.
+    let root = root.canonicalize().ok()?;
     let path = decode(target.split(['?', '#']).next()?)?;
-    let mut file = root.to_path_buf();
+    let mut file = root.clone();
     for part in path.split('/').filter(|p| !p.is_empty()) {
         if part.contains(['\\', ':', '\0']) || part.starts_with('.') && part != ".well-known" {
             return None;
@@ -101,7 +185,7 @@ fn find(root: &Path, target: &str) -> Option<PathBuf> {
         file.push("index.html");
     }
     let real = file.canonicalize().ok()?;
-    (real.starts_with(root) && real.is_file()).then_some(real)
+    (real.starts_with(&root) && real.is_file()).then_some(real)
 }
 
 fn decode(text: &str) -> Option<String> {
@@ -165,6 +249,24 @@ mod tests {
     }
 
     #[test]
+    fn stuecke_einer_datei() {
+        for (range, expected) in [
+            ("bytes=0-1", Some((0, 1))),
+            ("bytes=2-", Some((2, 9))),
+            ("bytes=-3", Some((7, 9))),
+            ("bytes=5-99", Some((5, 9))),
+            ("bytes=10-", None),
+            ("bytes=3-1", None),
+            ("bytes=0-1,4-5", None),
+            ("bytes=-0", None),
+            ("", None),
+        ] {
+            assert_eq!(part(range, 10), expected, "{range}");
+        }
+        assert_eq!(part("bytes=0-0", 0), None);
+    }
+
+    #[test]
     fn liefert_nur_die_seite_aus() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("seite");
@@ -189,12 +291,19 @@ mod tests {
             let text = ask(&server, &format!("GET {bad}"));
             assert!(text.starts_with("HTTP/1.1 404"), "{bad}: {text}");
         }
+        let some = ask(&server, "GET / HTTP/1.1\r\nRange: bytes=3-4\r\nX: y");
+        assert!(some.starts_with("HTTP/1.1 206") && some.ends_with("\r\n\r\nHa"));
+        assert!(some.contains("Content-Range: bytes 3-4/8"));
         assert!(ask(&server, "POST /").starts_with("HTTP/1.1 405"));
         #[cfg(unix)]
         {
             std::os::unix::fs::symlink(dir.path().join("fremd.txt"), root.join("link.txt"))
                 .unwrap();
             assert!(ask(&server, "GET /link.txt").starts_with("HTTP/1.1 404"));
+            let linked = dir.path().join("verlinkt");
+            std::os::unix::fs::symlink(&root, &linked).unwrap();
+            assert!(find(&linked, "/").is_some());
+            assert!(find(&linked, "/link.txt").is_none());
         }
     }
 }

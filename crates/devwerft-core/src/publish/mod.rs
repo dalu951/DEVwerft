@@ -4,8 +4,10 @@
 //!   prüft sie. Dabei verlässt nichts den Rechner.
 //! - [`Host`] ist ein Ziel: [`Netlify`] oder der eigene [`Webspace`]. Es bekommt
 //!   genau die vorbereiteten Dateien, nachdem der Mensch zugestimmt hat.
+//! - `homescreen` gibt der Seite Name und Symbol für den Startbildschirm (ADR-0109).
 //! - [`PublishStore`] merkt sich, was wo online ist.
 
+mod homescreen;
 mod host;
 mod model;
 mod netlify;

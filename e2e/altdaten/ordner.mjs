@@ -14,7 +14,7 @@ export const DATA = ".local/share/dev.devwerft.app";
 const windows = process.platform === "win32";
 const here = dirname(fileURLToPath(import.meta.url));
 /** Reiner Text im Datenordner. */
-const OPEN = ["evals", "flows", "history", "ideas", "journeys.json", "publications.json", "terminals.json", "usage.jsonl"];
+const OPEN = ["automationen.json", "evals", "flows", "history", "ideas", "inbox.json", "journeys.json", "publications.json", "terminals.json", "uptime.json", "usage.jsonl"];
 /** Hält die App selbst wieder her, gehört niemandem oder gilt nur auf diesem Rechner. */
 const CACHES = ["CacheStorage", "WebKitCache", "agenten-cache", "diagnose", "hsts-storage.sqlite", "mediakeys", "storage"];
 
@@ -55,7 +55,7 @@ export function unpack(version) {
   mkdirSync(dirname(halt), { recursive: true });
   writeFileSync(halt, "");
   // So stehen die Pfade in den Daten, auch unter Windows.
-  return { ...place, path: (name) => `${home}/Projekte/${name}`, release: () => rmSync(halt, { force: true }) };
+  return { ...place, version, path: (name) => `${home}/Projekte/${name}`, release: () => rmSync(halt, { force: true }) };
 }
 
 /** Ruft einen Befehl der App auf wie ihre Oberfläche. `"__kanal__"` wird zu einem Kanal. */
