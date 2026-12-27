@@ -26,6 +26,12 @@ async function simple(app, place) {
   assert.ok(!(await app.page.run(`return document.querySelector(".shell > nav").innerText`)).includes("Terminal"));
 }
 
+/** Wartet auf das fertige Produkt. „Ansehen“ gibt es schon nach dem ersten Schritt. */
+function finished(app) {
+  const done = () => app.page.run(`return !!document.querySelector(".stations") && document.querySelectorAll(".stations li").length === document.querySelectorAll(".stations li.done").length`);
+  return app.until("das fertige Produkt", done, 180_000);
+}
+
 /** Kein Text nennt einen ausgeblendeten Bereich, ohne dass der Name selbst dorthin führt. */
 async function leadsOn(app, where) {
   const dead = await app.page.run(`
@@ -187,8 +193,7 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.sees("Wie ein leeres Blatt.");
     await measure("Mein Produkt, Erklärung");
     await app.use("Genau so bauen");
-    const ready = () => app.page.run(`return !!document.querySelector(".stations") && document.querySelectorAll(".stations li").length === document.querySelectorAll(".stations li.done").length`);
-    await app.until("das fertige Produkt", ready, 180_000);
+    await finished(app);
     await app.ready("Ansehen");
     await measure("Mein Produkt, fertig");
 
@@ -259,7 +264,7 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.use("Los geht's");
     await app.use("Genau so bauen");
     await app.sees("In kleinere Schritte zerlegt: Zählen", 120_000);
-    await app.ready("Ansehen", 120_000);
+    await finished(app);
     await measure("Zerlegt und fertig");
     const [[dir, journey]] = Object.entries(JSON.parse(readFileSync(join(place.data, "journeys.json"), "utf8")));
     const kinds = journey.log.map((entry) => entry.kind);
@@ -287,7 +292,7 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.reach("Der Zähler zählt nur vorwärts.");
     await app.press(KEY.down);
     await app.use("So versuchen");
-    await app.ready("Ansehen", 120_000);
+    await finished(app);
   });
 
   way("Einfache Ansicht: Budget, Anmeldung, Freigabe, Zugangsdaten", {}, async (app, place, measure) => {
