@@ -3,6 +3,7 @@
   // Klick, nur im eigenen Netz und nur, bis die Zeit um ist.
   import { untrack } from "svelte";
   import { listen } from "@tauri-apps/api/event";
+  import Pointed from "#lib/components/Pointed.svelte";
   import Qr from "#lib/components/publish/Qr.svelte";
   import { t } from "#lib/i18n/index.svelte";
   import type { Obstacle } from "#lib/publish";
@@ -80,7 +81,7 @@
 {#if view}
   <section class="ui-card" aria-labelledby="share-title">
     <h2 id="share-title">{t("share.title")}</h2>
-    {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+    {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
     {#if ended && !open}<div class="notice info" role="status">{t("share.ended")}</div>{/if}
     {#if obstacle}
       <div class="notice warn" role="alert">

@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
+## [0.1.4] – in Vorbereitung
+
+### Neue Funktionen
+
+- **Dein Produkt am eigenen Handy:** „Code fürs Handy zeigen“ öffnet dein Produkt für 30 Minuten im Heimnetz. Du scannst den Code und probierst es sofort aus. Veröffentlichte Produkte haben jetzt Name und Symbol und lassen sich wie eine App auf den Startbildschirm legen. Mit eigener Datenbank geht das Ansehen im Heimnetz noch nicht.
+
 ## [0.1.3] – 25.12.2026
 
 Vom leeren Rechner zum eigenen Produkt: DEVwerft installiert, was fehlt, und zeigt an jedem Halt, wie es weitergeht. Du steuerst Agenten während der Arbeit, gehst zurück, änderst per Klick und diktierst. „Mein Produkt“ probiert Fertiges selbst im Browser aus. Am Handy liest und schreibst du mit, und unter Windows öffnen sich keine schwarzen Fenster mehr. Version 0.1.2 ist nie erschienen, ihr Inhalt steckt hier mit drin.
@@ -40,7 +46,6 @@ Vom leeren Rechner zum eigenen Produkt: DEVwerft installiert, was fehlt, und zei
 - **CI neu starten:** Fehlgeschlagene Läufe startest du mit einem Knopf neu, ohne die Seite deines Git-Dienstes zu öffnen.
 - **Begleiter-App ohne Rechner ausprobieren:** „Ohne Rechner ausprobieren“ zeigt am Handy alle Funktionen mit erfundenen Beispielen. Gesendet wird dabei nichts.
 - **Du entscheidest, was an eine KI geht:** Bevor deine erste Nachricht vom Handy bei einem KI-Anbieter landet, nennt die App die möglichen Anbieter und fragt dich. Unter „Datenschutz und KI“ nimmst du die Zustimmung zurück, liest die Datenschutzerklärung und meldest unangemessene KI-Antworten.
-- **Dein Produkt am eigenen Handy:** „Code fürs Handy zeigen“ öffnet dein Produkt für 30 Minuten im Heimnetz. Du scannst den Code und probierst es sofort aus. Veröffentlichte Produkte haben jetzt Name und Symbol und lassen sich wie eine App auf den Startbildschirm legen. Mit eigener Datenbank geht das Ansehen im Heimnetz noch nicht.
 - **Einfach erklären:** Neben jeder Auswahlfrage deines Agenten steht jetzt ein ? im Kreis, in „Mein Produkt“, in Sitzungen, unter „Wartet auf dich“ und am Handy. Dein Agent erklärt dir ausführlich und ohne Fachwörter, worum es geht, was jede Möglichkeit bedeutet und wonach du dich richten kannst. Entscheiden tust weiter du.
 - **Ändern per Klick:** In „Mein Produkt“ klickst du auf die Stelle, die anders werden soll, heftest Wünsche an und schickst sie zusammen ab. Dein Agent ändert nur diese Stellen. Texte, Farben, Ecken und Schrift änderst du sofort selbst, ohne Agent und ohne Kosten.
 - **Nachsteuern, während der Agent arbeitet:** In der freien Sitzung schreibst du weiter, während der Agent arbeitet. Nachrichten reihen sich ein, lassen sich umordnen und zurückholen und gehen danach von selbst los. Claude Code hört mit „Sofort sagen“ schon beim nächsten Arbeitsschritt zu. Bricht ein Lauf ab, geht nichts verloren.
