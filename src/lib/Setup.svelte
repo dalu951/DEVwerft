@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { invoke } from "#lib/tauri";
   import { open } from "@tauri-apps/plugin-dialog";
   import { healthLabel, type EccStatus } from "#lib/ecc";
@@ -100,7 +101,7 @@
 <p class="ui-muted intro">{t("setup.intro")}</p>
 
 {#if error}
-  <p class="banner ui-err" role="alert">{error}</p>
+  <p class="banner ui-err" role="alert"><Pointed text={error} /></p>
 {/if}
 
 <StartCard {onModels} onChanged={load} />
@@ -137,7 +138,7 @@
         {/if}
       </div>
       {#if r?.state === "blocked"}
-        <p class="reason">{said(r.reason)}</p>
+        <p class="reason"><Pointed text={said(r.reason)} /></p>
       {:else if r?.state === "per-project"}
         <p class="reason info">{t("setup.perProject", { name: h.label })}</p>
       {/if}
@@ -295,7 +296,7 @@
         {#each details.ecc.targets as target}
           <dt>{target.target}</dt>
           <dd>
-            {healthLabel[target.health]}{#each target.issues as issue}<div class="ui-muted small">{said(issue.message)}</div>{/each}
+            {healthLabel[target.health]}{#each target.issues as issue}<div class="ui-muted small"><Pointed text={said(issue.message)} /></div>{/each}
           </dd>
         {/each}
       {/if}

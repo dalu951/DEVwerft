@@ -26,9 +26,21 @@ Eine Skizze oder ein Bildschirmfoto hilft auch: einfach einfügen, hineinziehen 
 Meistens speichert dein Produkt im Browser, und jedes Gerät hat seine eigenen Daten. Braucht deine Idee mehr, siehst du das vor dem Bauen unter „Wo die Daten liegen“:
 
 - **Datenbank auf deinem Rechner:** für viele Einträge, die nur du benutzt. Das Produkt läuft nur auf diesem Rechner.
-- **Mit Anmeldung:** Jeder legt ein Konto an und sieht nur seine eigenen Einträge. Bevor das Produkt fertig ist, probiert DEVwerft mit zwei Testkonten aus, ob das stimmt.
+- **Mit Anmeldung:** Jeder hat ein Konto und sieht seine eigenen Einträge und was in seinen Gruppen geteilt ist, zum Beispiel in der Familie. Bevor das Produkt fertig ist, probiert DEVwerft mit Testkonten aus, ob das stimmt.
 
 Beides braucht Node.js ab Version 22.13, aber kein Internet und kein Konto bei einem Anbieter. Deine Einträge liegen im Ordner `data` deines Produkts.
+
+### Gemeinsam benutzen
+
+So beginnt jedes neue Produkt mit Anmeldung. Dein Agent passt es an deine Idee an, Texte und Aussehen können also abweichen.
+
+- **Gruppen:** Dein eigener Bereich gehört dir allein. Für alles Gemeinsame legst du eine Gruppe an, etwa „Familie“. Alle darin sehen und ändern dieselben Einträge.
+- **Einladen:** Erstelle in der Gruppe einen Einladungslink und schick ihn, wem du willst. Er gilt sieben Tage und für bis zu 20 Menschen. Mit einem neuen Link gilt der alte nicht mehr. Wer beitritt, sieht die E-Mail-Adressen der anderen in der Gruppe.
+- **Neue Konten nur mit Einladung:** Das erste Konto auf deinem Rechner legst du einfach an. Alle weiteren brauchen einen Link.
+- **Passwort vergessen:** Wer das erste Konto hat, erstellt unter „Konto“ einen Link für ein neues Passwort und gibt ihn weiter. Er gilt 24 Stunden und einmal. E-Mails verschickt das Produkt nicht.
+- **Auf deinem Rechner** erreicht das Produkt nur, wer davor sitzt. Damit andere es auf ihren Geräten nutzen, stellst du es auf einen Server. Wie das geht, steht weiter unten bei den Produkten mit Anmeldung.
+
+Produkte, die du vorher gebaut hast, laufen unverändert weiter, auch ihre offene Anmeldung. Möchtest du dort Gruppen, schreib es als Wunsch.
 
 ## Während gebaut wird
 
@@ -44,9 +56,12 @@ Beides braucht Node.js ab Version 22.13, aber kein Internet und kein Konto bei e
 Das passiert nur selten. Oben steht dann „Ich brauche dich kurz“ und darunter, worum es geht:
 
 - **Ein Teil klappt nicht:** Gib einen Tipp, versuche es noch einmal, oder lass den Teil weg und baue weiter.
-- **Der Agent ist abgemeldet:** Öffne ihn einmal im Terminal und melde dich neu an.
-- **Das Budget ist aufgebraucht:** Erhöhe es unter **Modelle**, Abschnitt „Verbrauch“, oder warte bis zum nächsten Monat.
-- **Passwörter in einer Datei:** Nimm sie heraus. DEVwerft sichert solche Dateien nicht, damit nichts versehentlich weitergegeben wird.
+- **Der Agent ist abgemeldet:** Melde dich gleich dort neu an und klicke auf „Weitermachen“. Bei anderen Agenten als Claude Code und Codex führt dich ein Klick ins Terminal.
+- **Das Budget ist aufgebraucht:** Ein neuer Betrag ist schon eingetragen. Ändere ihn, wenn du magst, und klicke auf „Erhöhen und weitermachen“. Oder warte bis zum nächsten Monat.
+- **Passwörter in einer Datei:** Öffne die Datei und nimm sie heraus. Braucht dein Produkt sie, klicke auf „Nur auf meinem Rechner behalten“. DEVwerft sichert solche Dateien nicht, damit nichts versehentlich weitergegeben wird.
+- **Neues im Projekt:** Liegt dort etwas, das Agenten von selbst ausführen könnten, siehst du es dir mit „Ansehen und freigeben“ erst an.
+
+Nennt ein Text einen Bereich, den die einfache Ansicht ausblendet, ist sein Name unterstrichen. Ein Klick darauf öffnet ihn.
 
 ## Wenn es fertig ist
 
@@ -78,6 +93,20 @@ Vor dem Fertigmelden öffnet DEVwerft dein Produkt unsichtbar in einem echten Br
 - **Kein Browser da:** Gebraucht wird Chrome, Chromium, Edge oder ein verwandter Browser. Fehlt er, holst du mit „Browser laden (rund 130 MB)“ einen kleinen nach, der nur dafür da ist.
 - **Noch einmal:** Mit „Noch einmal ausprobieren“ startest du den Durchgang selbst. Bei der täglichen Pflege läuft er mit.
 - **Grenze:** Manches lässt sich so nicht zeigen, zum Beispiel E-Mails, Downloads oder die Kamera. Das steht dann dabei.
+
+### Am Handy ansehen
+
+So hältst du dein Produkt gleich nach dem Bauen in der Hand, ohne es zu veröffentlichen.
+
+1. Klicke unter „Am Handy ansehen“ auf „Code fürs Handy zeigen“. DEVwerft baut den letzten fertigen Stand und prüft ihn auf Passwörter.
+2. Verbinde dein Handy mit demselben WLAN wie deinen Rechner.
+3. Richte die Kamera auf den Code und tippe auf den Link.
+
+- **Nur kurz und nur bei dir:** Dein Produkt ist 30 Minuten lang offen, nur in deinem Netz und nur mit dem Code. „Beenden“ schließt es sofort. Nutze es nur in Netzen, denen du vertraust, denn die Verbindung ist nicht verschlüsselt.
+- **Eingaben:** Was du am Handy einträgst, bleibt dort. Beim nächsten Code beginnt es wieder leer.
+- **Nach einer Änderung:** Beende die Freigabe und hole einen neuen Code, dann siehst du den neuen Stand.
+- **Es klappt nicht:** Meist ist das Handy im Mobilfunknetz oder im Gast-WLAN, oder eine Firewall blockiert DEVwerft. Unter „Es klappt nicht?“ steht, was hilft.
+- **Grenze:** Produkte mit eigener Datenbank oder Anmeldung lassen sich so noch nicht ansehen. Kamera und Standort gehen erst, wenn dein Produkt online ist.
 
 ### Für alle bedienbar
 
@@ -112,13 +141,24 @@ Mit „Veröffentlichen“ bekommt dein Produkt eine Adresse im Internet, die du
 - **Grenze:** Zu Netlify oder auf den Webspace geht nur, was vollständig im Browser läuft. Braucht dein Produkt einen eigenen Server, sagt DEVwerft dir das.
 - **Stückliste:** Unter „Stückliste“ speicherst du eine Datei mit allen fremden Bausteinen der veröffentlichten Fassung, zum Beispiel für einen Kunden. Online geht sie nicht mit.
 
+### Als App auf dem Startbildschirm
+
+Jede veröffentlichte Fassung bringt einen Namen und ein Symbol mit. Der Name kommt aus dem Titel deiner Seite, das Symbol zeigt den ersten Buchstaben in deiner Hauptfarbe. Hat dein Produkt schon ein eigenes Symbol als quadratisches PNG ab 180 Pixeln, gilt das.
+
+1. Klicke neben der Adresse auf „Aufs Handy holen“ und scanne den Code.
+2. **iPhone:** Tippe in Safari auf „Teilen“ und dann auf „Zum Home-Bildschirm“.
+3. **Android:** Öffne in Chrome das Menü und wähle „Zum Startbildschirm hinzufügen“.
+
+Das geht nur mit einer Adresse, die mit `https://` beginnt. Ohne Internet öffnet sich die App nicht.
+
 ### Produkte mit Anmeldung
 
 Sie brauchen einen eigenen Server im Internet, auf dem Docker läuft, und eine Adresse, die auf ihn zeigt.
 
 1. Klicke auf „Paket für meinen Server“. DEVwerft prüft alles und legt einen fertigen Ordner an.
 2. Kopiere den Ordner auf deinen Server und starte ihn mit dem Befehl, den DEVwerft dir zeigt. Die verschlüsselte Verbindung richtet er selbst ein.
-3. Für eine neue Fassung machst du dasselbe noch einmal. Die Einträge auf dem Server bleiben erhalten.
+3. Hol dir mit dem zweiten Befehl den Link für dein erstes Konto. Alle anderen lädst du danach im Produkt selbst ein. Zeigt DEVwerft keinen zweiten Befehl, legst du dein Konto direkt an.
+4. Für eine neue Fassung wiederholst du die ersten beiden Schritte. Die Einträge auf dem Server bleiben erhalten.
 
 Einträge von deinem Rechner gehen nicht mit. Ein Produkt mit Datenbank, aber ohne Anmeldung bleibt auf deinem Rechner, weil sonst jeder an deine Einträge käme. „Anmeldung einbauen lassen“ gibt das als Wunsch an deinen Agenten.
 
@@ -128,7 +168,7 @@ Speichert dein Produkt Daten außerhalb des Browsers, sieht DEVwerft vor dem Ver
 
 - **Etwas ist offen oder unklar:** Du liest, worum es geht. „Reparieren lassen“ gibt es als Wunsch an deinen Agenten. Online geht es nur, wenn du „Ich weiß das und möchte es trotzdem so.“ ankreuzt.
 - **Datenbank im Netz:** DEVwerft liest zuerst nur die Regeln in deinem Projekt. Mit „Das ist meine, sieh nach“ fragt es die Datenbank selbst, nur lesend.
-- **Produkt mit Anmeldung:** DEVwerft startet eine Kopie mit leerer Datenbank und probiert mit zwei Testkonten aus, ob eines an die Einträge des anderen kommt. Deine eigenen Einträge sind dabei nie im Spiel.
+- **Produkt mit Anmeldung:** DEVwerft startet eine Kopie mit leerer Datenbank und probiert mit Testkonten aus, ob jemand an Einträge kommt, die nicht mit ihm geteilt sind. Deine eigenen Einträge sind dabei nie im Spiel.
 - **Anderer eigener Server:** Öffne dein Produkt vorher mit „Ansehen“, damit DEVwerft nachsehen kann. Dafür legt es dort und in einer Datenbank auf deinem Rechner ein Testkonto an, dessen Name mit `fremdenblick` beginnt.
 - **Grenze:** Geprüft werden Supabase, dein eigener Server und Dateien der Seite. Bei anderen Diensten, etwa PocketBase, sagt DEVwerft, dass es nicht nachsehen kann. Eine Garantie ist die Prüfung nicht.
 

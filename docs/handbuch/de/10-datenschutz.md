@@ -28,6 +28,7 @@ Den App-Ordner findest du hier:
 - **Hugging Face:** Nur, wenn du ein Sprachmodell zum Diktieren lädst. Deine Aufnahmen verlassen den Rechner nie und werden auch nicht gespeichert.
 - **Git-Dienste:** Nur die, die du verbindest. Spiegel übertragen deine Commits dorthin, sobald du sie einschaltest.
 - **Netlify oder dein Webspace:** Nur, wenn du dein Produkt veröffentlichst. Übertragen werden die fertigen Dateien der Seite, die danach jeder mit der Adresse sehen kann.
+- **Dein Handy im Heimnetz:** Nur, wenn du in „Mein Produkt“ auf „Code fürs Handy zeigen“ klickst. Dann ist dein Produkt höchstens 30 Minuten in deinem Netz offen, für jeden mit dem Code. Ins Internet geht dabei nichts.
 - **Deine Datenbank im Netz:** Nur, wenn du vor dem Veröffentlichen auf „Das ist meine, sieh nach“ klickst. DEVwerft fragt dann, was ein Fremder sehen könnte, und behält davon nur die Namen der Felder.
 - **Dein veröffentlichtes Produkt:** DEVwerft ruft es regelmäßig auf, um Ausfälle zu bemerken. In „Mein Produkt“ schaltest du das unter „Was ich beobachte“ ab.
 - **Vergabestelle deiner Domain:** Nur, wenn du das Ablaufdatum beobachten lässt. Sie erfährt einmal am Tag den Namen der Domain. Welche Stelle zuständig ist, steht in einem Verzeichnis der IANA.

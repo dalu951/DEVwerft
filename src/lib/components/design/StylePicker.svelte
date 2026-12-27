@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { applyStyle, designApi, styleAttr, type DesignChoice, type DesignStyle } from "#lib/design";
   import { labels, t } from "#lib/i18n/index.svelte";
 
@@ -35,7 +36,7 @@
   load();
 </script>
 
-{#if error}<p class="ui-err note" role="alert">{error}</p>{/if}
+{#if error}<p class="ui-err note" role="alert"><Pointed text={error} /></p>{/if}
 <div class="styles" role="radiogroup" aria-label={label}>
   {#each cards as { style, css } (style.id)}
     <button

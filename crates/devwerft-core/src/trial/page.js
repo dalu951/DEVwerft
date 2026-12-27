@@ -3,6 +3,8 @@
 ((op, ...args) => {
   const norm = (s) => (s ?? "").replace(/[\u00ad\u200b]/g, "").replace(/\s+/g, " ").trim().toLowerCase();
   const visible = (el) => {
+    // Was in einem zugeklappten <details> steckt, hat Maße, ist aber nicht zu sehen.
+    if (el.checkVisibility?.() === false) return false;
     const box = el.getBoundingClientRect();
     const style = getComputedStyle(el);
     return box.width > 0 && box.height > 0 && style.visibility !== "hidden" && style.display !== "none" && Number(style.opacity) > 0;

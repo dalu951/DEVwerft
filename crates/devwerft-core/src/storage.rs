@@ -32,7 +32,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
 /// zwischen parallelen `load -> modify -> save`-Zyklen).
 pub fn with_path_lock<T>(path: &Path, f: impl FnOnce() -> T) -> T {
     static LOCKS: OnceLock<Mutex<HashMap<PathBuf, Arc<Mutex<()>>>>> = OnceLock::new();
-    let key = path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
+    let key = lock_key(path);
     let entry = {
         let mut map = LOCKS
             .get_or_init(Default::default)
@@ -42,6 +42,18 @@ pub fn with_path_lock<T>(path: &Path, f: impl FnOnce() -> T) -> T {
     };
     let _guard = entry.lock().unwrap_or_else(|e| e.into_inner());
     f()
+}
+
+/// Derselbe Schlüssel, ob es die Datei schon gibt oder nicht: Aufgelöst wird nur
+/// der tiefste Ordner, den es gibt. Ein erstes Schreiben ändert den Schlüssel
+/// sonst mitten in der Sperre, und ein zweites kommt daneben hinein.
+fn lock_key(path: &Path) -> PathBuf {
+    let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let resolved = path.ancestors().skip(1).find_map(|dir| {
+        let rest = path.strip_prefix(dir).ok()?;
+        Some(dir.canonicalize().ok()?.join(rest))
+    });
+    resolved.unwrap_or(path)
 }
 
 /// Liest `reader` vollständig leer (damit das Kindprogramm nie an einer vollen
@@ -144,6 +156,41 @@ mod tests {
             }
         });
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "200");
+    }
+
+    /// Wer eine Datei gerade erst anlegt, sperrt auch die, die sie danach schon
+    /// vorfinden.
+    fn holds_while_creating(file: &Path) {
+        let entered = std::sync::atomic::AtomicBool::new(false);
+        let order = std::sync::atomic::Ordering::SeqCst;
+        std::thread::scope(|s| {
+            with_path_lock(file, || {
+                write_atomic(file, b"erster").unwrap();
+                s.spawn(|| with_path_lock(file, || entered.store(true, order)));
+                std::thread::sleep(std::time::Duration::from_millis(200));
+                assert!(!entered.load(order), "Sperre galt nicht für {file:?}");
+            });
+        });
+        assert!(entered.load(order));
+    }
+
+    #[test]
+    fn path_lock_gilt_auch_beim_ersten_schreiben() {
+        let dir = tempfile::tempdir().unwrap();
+        // Unter Windows und macOS weicht schon dieser Pfad vom aufgelösten ab.
+        holds_while_creating(&dir.path().join("neu.json"));
+        holds_while_creating(&dir.path().join("neuer/ordner/neu.json"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn path_lock_gilt_beim_ersten_schreiben_ueber_einen_link() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("echt")).unwrap();
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(dir.path().join("echt"), &link).unwrap();
+        holds_while_creating(&link.join("neu.json"));
+        holds_while_creating(&link.join("neuer/ordner/neu.json"));
     }
 
     #[test]

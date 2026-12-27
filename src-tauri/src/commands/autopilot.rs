@@ -649,7 +649,8 @@ pub fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
         || super::automation::cares(app)
         || super::journey::cares(app)
         || super::lead::cares(app)
-        || app.state::<super::publish::Publishing>().busy();
+        || app.state::<super::publish::Publishing>().busy()
+        || app.state::<super::share::Shares>().busy();
     if !(state.background && busy) || app.try_state::<TrayMenu>().is_none() {
         return;
     }

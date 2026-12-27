@@ -1,6 +1,6 @@
 [package]
 name = "devwerft-core"
-version = "0.1.2"
+version = "0.1.3"
 description = "Rust-Kern von Devwerft: ECC-Manager, Git, Harness-Steuerung und Roadmaps"
 edition.workspace = true
 license.workspace = true
@@ -26,6 +26,10 @@ tempfile = "3"
 # Probelauf im echten Browser (ADR-0063): Fernsteuerung, Bildprüfung, Auspacken.
 tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 png = "0.18"
+# Produkte aufs Handy holen (ADR-0109): Buchstabe im Symbol, Netze des Rechners, Zugangscode.
+ab_glyph = { version = "0.2", default-features = false, features = ["std"] }
+netdev = "0.48"
+getrandom = "0.4"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # Zertifikate veröffentlichter Produkte lesen (ADR-0073).
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }

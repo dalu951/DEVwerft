@@ -1,7 +1,8 @@
 //! Probe aufs Exempel (ADR-0064): Ein Produkt aus einem Baustein startet DEVwerft
-//! selbst, mit leerer Datenbank in einem Wegwerfordner. Zwei Testkonten bekommen
-//! Einträge, dann versuchen ein Fremder und das zweite Konto, die des ersten zu
-//! lesen, zu ändern und zu löschen. Echte Daten sind nie im Spiel.
+//! selbst, mit leerer Datenbank in einem Wegwerfordner. Ein Testkonto bekommt
+//! Einträge, dann versuchen ein Fremder und ein zweites Konto, sie zu lesen, zu
+//! ändern und zu löschen. Teilen sich Konten Einträge über Gruppen (ADR-0108), ist
+//! ein drittes Konto Mitglied und muss sie sehen. Echte Daten sind nie im Spiel.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader};
@@ -61,7 +62,8 @@ fn job<'a>(dir: &'a Path, program: &'a str, args: &'a [String]) -> Job<'a> {
     }
 }
 
-fn start(dir: &Path, data: &Path, host: &str, cancel: &AtomicBool) -> Start {
+/// `invite` lässt Konten auch ohne Einladung zu, sonst käme kein zweites hinein.
+fn start(dir: &Path, data: &Path, host: &str, invite: bool, cancel: &AtomicBool) -> Start {
     let npm = crate::harness::resolve("npm");
     let args = npm.args(["run", "start"].map(String::from));
     let reach = Reach {
@@ -76,6 +78,7 @@ fn start(dir: &Path, data: &Path, host: &str, cancel: &AtomicBool) -> Start {
         .env("HOST", host)
         .env("DATA_DIR", data)
         .env_remove("PUBLIC_URL")
+        .env("OPEN_SIGN_UP", if invite { "yes" } else { "" })
         .env("npm_config_update_notifier", "false")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -134,6 +137,9 @@ struct State {
     account: bool,
     /// Je Tabelle ein Eintrag des Testkontos. `None`, wenn sich keiner anlegen ließ.
     tables: BTreeMap<String, Option<Sample>>,
+    /// Tabellen der Gruppen, in denen beide Mitglieder stehen.
+    #[serde(default)]
+    joined: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -150,6 +156,7 @@ struct Database<'a> {
     dir: &'a Path,
     data: &'a Path,
     guest: &'a Guest,
+    mate: &'a Guest,
     cancel: &'a AtomicBool,
 }
 
@@ -164,6 +171,7 @@ impl Database<'_> {
             self.data.display().to_string(),
             self.guest.name().into(),
             self.guest.email.clone(),
+            self.mate.email.clone(),
         ];
         let command = sandbox::command(&job(self.dir, "node", &args)).ok()?;
         let done = sandbox::finish(command, None, SEED_LIMIT, self.cancel).ok()?;
@@ -222,8 +230,8 @@ impl Client {
     }
 }
 
-/// Setzt echte Kennungen in `/api/entries/:id` ein. Der Ordner davor nennt meist
-/// die Tabelle, sonst kommen alle infrage.
+/// Setzt echte Kennungen in `/api/entries/:id` ein. Der Name des Platzhalters
+/// (`:user`) oder der Ordner davor nennt meist die Tabelle, sonst kommen alle infrage.
 fn fill(path: &str, state: &State) -> Vec<String> {
     let id = |sample: &Sample| match &sample.id {
         Value::String(text) => Some(text.clone()),
@@ -240,10 +248,17 @@ fn fill(path: &str, state: &State) -> Vec<String> {
     let mut before = "";
     for part in path.split('/').skip(1) {
         let options: Vec<String> = if part.starts_with([':', '{', '[']) {
-            let named: Vec<String> = samples()
-                .filter(|(name, _)| name.eq_ignore_ascii_case(before))
-                .filter_map(|(_, s)| id(s))
-                .collect();
+            let called = |table: &str| -> Vec<String> {
+                samples()
+                    .filter(|(name, _)| name.eq_ignore_ascii_case(table))
+                    .filter_map(|(_, s)| id(s))
+                    .collect()
+            };
+            let own = part.trim_matches([':', '{', '}', '[', ']']);
+            let mut named = called(&format!("{own}s"));
+            if named.is_empty() {
+                named = called(before);
+            }
             if named.is_empty() {
                 samples().filter_map(|(_, s)| id(s)).collect()
             } else {
@@ -329,17 +344,32 @@ pub fn trial(dir: &Path, survey: &Survey, cancel: &AtomicBool) -> Option<Report>
         .tempdir_in(dir)
         .ok()?;
     let main = data.path().join("eins");
-    let Start::Running(product) = start(dir, &main, "127.0.0.1", cancel) else {
+    let Start::Running(mut product) = start(dir, &main, "127.0.0.1", false, cancel) else {
         return None;
     };
     let visitor = WebVisitor::default();
-    let (owner, other) = (Guest::default(), Guest::default());
-    let enter = |guest: &Guest| server_member(&visitor, guest, server, &product.url);
-    let (first, second) = (enter(&owner), enter(&other));
+    let (owner, other, mate) = (Guest::default(), Guest::default(), Guest::default());
+    let enter =
+        |guest: &Guest, product: &Running| server_member(&visitor, guest, server, &product.url);
+    let first = enter(&owner, &product);
+    let mut second = enter(&other, &product);
+    let open_sign_up = (first.is_some() && server.register.is_some()).then_some(second.is_some());
+    if open_sign_up == Some(false) {
+        // Neue Konten nur mit Einladung. Das Produkt läuft weiter mit denselben Daten,
+        // nur lässt es die Testkonten jetzt hinein.
+        drop(product);
+        let Start::Running(again) = start(dir, &main, "127.0.0.1", true, cancel) else {
+            return None;
+        };
+        product = again;
+        second = enter(&other, &product);
+    }
+    let third = second.as_ref().and_then(|_| enter(&mate, &product));
     let database = Database {
         dir,
         data: &main,
         guest: &owner,
+        mate: &mate,
         cancel,
     };
     let state = database.state()?;
@@ -350,6 +380,7 @@ pub fn trial(dir: &Path, survey: &Survey, cancel: &AtomicBool) -> Option<Report>
         mark: owner.name(),
         owner: first.map(|p| p.headers).unwrap_or_default(),
         other: second.map(|p| p.headers),
+        mate: third.map(|p| p.headers),
         state,
         objects: BTreeMap::new(),
         told: BTreeSet::new(),
@@ -365,6 +396,7 @@ pub fn trial(dir: &Path, survey: &Survey, cancel: &AtomicBool) -> Option<Report>
     report.visited = true;
     report.checked += server.calls.len();
     report.no_second_user = !accounts && server.register.is_some();
+    report.open_sign_up = open_sign_up;
     report.doubts.retain(|d| *d != Doubt::Server);
     let open = |e: &Exposure| e.audience == Audience::Everyone;
     if server.register.is_none()
@@ -397,6 +429,8 @@ struct Probe<'a> {
     mark: &'a str,
     owner: Headers,
     other: Option<Headers>,
+    /// Gehört zur selben Gruppe wie das erste Konto.
+    mate: Option<Headers>,
     state: State,
     /// Wie ein Eintrag über eine Adresse aussieht, als Vorlage für Änderungen.
     objects: BTreeMap<String, Value>,
@@ -445,6 +479,18 @@ impl Probe<'_> {
                     );
                 }
                 let Some(text) = mine else { continue };
+                if !report.grouped
+                    && !self.state.joined.is_empty()
+                    && let Some(shared) = self.mate.as_ref().and_then(seen)
+                {
+                    // Die Gruppe selbst zu sehen genügt nicht, es geht um ihren Inhalt.
+                    report.grouped = self
+                        .state
+                        .tables
+                        .keys()
+                        .filter(|name| !self.state.joined.contains(name))
+                        .any(|name| shared.contains(&format!("{} {name}", self.mark)));
+                }
                 for (name, sample) in &self.state.tables {
                     let id = sample.as_ref().and_then(|s| s.id.as_str());
                     let shown = text.contains(&format!("{} {name}", self.mark))
@@ -551,7 +597,7 @@ fn only_here(
         });
     hidden
         && matches!(
-            start(dir, &data.join("zwei"), "0.0.0.0", cancel),
+            start(dir, &data.join("zwei"), "0.0.0.0", false, cancel),
             Start::Refused
         )
 }

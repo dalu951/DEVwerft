@@ -12,7 +12,7 @@ export default defineMessages({
     "onboarding.restart": "Ersteinrichtung erneut starten",
     "onboarding.language.title": "Willkommen in der DEVwerft",
     "onboarding.language.text":
-      "Ein paar kurze Schritte, dann kannst du loslegen. Alles lässt sich später unter Einrichtung ändern.",
+      "Ein paar kurze Schritte, dann kannst du loslegen. Alles lässt sich später unter „Einrichtung“ ändern.",
     "onboarding.language.choose": "In welcher Sprache möchtest du arbeiten?",
     "onboarding.agents.title": "Deine Agenten",
     "onboarding.agents.text":
@@ -28,7 +28,7 @@ export default defineMessages({
     "onboarding.agents.perProject": "Wird je Projekt eingerichtet",
     "onboarding.agents.checking": "Prüfe …",
     "onboarding.agents.found": { zero: "Kein Agent bereit", one: "{count} Agent bereit", other: "{count} Agenten bereit" },
-    "onboarding.agents.checks": "Automatische Prüfungen beim Arbeiten (empfohlen)",
+    "onboarding.agents.checks": "Automatische Prüfungen beim Arbeiten",
     "onboarding.agents.checksHint": "Der Agent formatiert, prüft und sichert seine Arbeit nach jedem Schritt selbst.",
     "onboarding.project.title": "Dein erstes Projekt",
     "onboarding.project.text": "Womit möchtest du anfangen?",
@@ -59,7 +59,7 @@ export default defineMessages({
     "onboarding.later": "Later",
     "onboarding.restart": "Run first-run setup again",
     "onboarding.language.title": "Welcome to DEVwerft",
-    "onboarding.language.text": "A few short steps and you're ready to go. You can change everything later under Setup.",
+    "onboarding.language.text": "A few short steps and you're ready to go. You can change everything later under “Setup”.",
     "onboarding.language.choose": "Which language would you like to work in?",
     "onboarding.agents.title": "Your agents",
     "onboarding.agents.text":
@@ -75,7 +75,7 @@ export default defineMessages({
     "onboarding.agents.perProject": "Set up per project",
     "onboarding.agents.checking": "Checking …",
     "onboarding.agents.found": { zero: "No agent ready", one: "{count} agent ready", other: "{count} agents ready" },
-    "onboarding.agents.checks": "Automatic checks while working (recommended)",
+    "onboarding.agents.checks": "Automatic checks while working",
     "onboarding.agents.checksHint": "The agent formats, checks and saves its work after every step.",
     "onboarding.project.title": "Your first project",
     "onboarding.project.text": "What would you like to start with?",

@@ -14,12 +14,14 @@ use serde::Serialize;
 use sha1::{Digest, Sha1};
 use tempfile::TempDir;
 
+use super::homescreen;
 use super::host::PublishError;
 use crate::care::{Bom, DirRunner, bill_of_materials, git_command, scan_secrets};
 use crate::ecc::RunError;
 use crate::journey::has_dependencies;
 use crate::project::{Block, SERVER_FILES, package_slug};
 use crate::stranger::{Report, Survey, master_key, survey, trial};
+use crate::trial::serve;
 
 const MAX_FILES: usize = 10_000;
 const MAX_BYTES: u64 = 500 * 1024 * 1024;
@@ -82,6 +84,8 @@ pub struct Site {
     pub files: Vec<SiteFile>,
     /// Ein Teil der Seite spricht mit einem Server, den es online nicht gibt.
     pub needs_server: bool,
+    /// Lässt sich am Handy wie eine App ablegen (ADR-0109).
+    pub app: bool,
     /// Weder Impressum noch Datenschutzhinweis gefunden.
     pub no_legal: bool,
     /// Was Fremde sehen könnten, gelesen aus demselben Stand (ADR-0053).
@@ -102,6 +106,16 @@ impl Site {
 
     pub fn read(&self, path: &str) -> Result<Vec<u8>, PublishError> {
         fs::read(self.root.join(path)).map_err(|e| local(format!("{path}: {e}")))
+    }
+
+    /// Die Datei zu einer Adresse der Seite, nur wenn sie zum vorbereiteten Stand gehört.
+    pub(crate) fn file(&self, address: &str) -> Option<PathBuf> {
+        let file = serve::find(&self.root, address)?;
+        let path = file.strip_prefix(self.root.canonicalize().ok()?).ok()?;
+        self.files
+            .iter()
+            .any(|f| Path::new(&f.path) == path)
+            .then_some(file)
     }
 
     /// Titel der Startseite, woran sich die Seite später wiedererkennen lässt.
@@ -309,6 +323,8 @@ fn prepare_server(
         }
     }
     let no_legal = !legal(&page);
+    let (added, app) = homescreen::add(&copy.join("public"), &copy, slug)?;
+    paths.extend(added.into_iter().map(|path| format!("public/{path}")));
     let files = digests(&copy, paths)?;
     if files.len() > MAX_FILES || files.iter().map(|f| f.size).sum::<u64>() > MAX_BYTES {
         return Ok(Err(Obstacle::TooBig));
@@ -320,6 +336,7 @@ fn prepare_server(
         commit,
         files,
         needs_server: false,
+        app,
         no_legal,
         survey,
     }))
@@ -444,7 +461,12 @@ pub fn prepare(
     let survey = survey(&copy, &tracked, &texts, needs_server);
     drop(texts);
 
-    let files = digests(&root, paths.into_iter().map(|(path, _)| path).collect())?;
+    let folder = project.file_name().unwrap_or_default().to_string_lossy();
+    let (added, app) = homescreen::add(&root, &copy, &folder)?;
+    let mut paths: Vec<String> = paths.into_iter().map(|(path, _)| path).collect();
+    paths.extend(added);
+    paths.sort();
+    let files = digests(&root, paths)?;
     Ok(Ok(Site {
         _work: work,
         root,
@@ -452,6 +474,7 @@ pub fn prepare(
         commit,
         files,
         needs_server,
+        app,
         no_legal,
         survey,
     }))

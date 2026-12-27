@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
   import { backup, badge, mirrorHealth, type Mirror, type ProjectState } from "#lib/backup";
   import { forge, MAX_LIST_LIMIT, kindName, type Account, type ForgeKind, type ForgeRepo } from "#lib/forge";
@@ -93,7 +94,7 @@
     <button class="ui-btn" onclick={show}>{t("mirror.add")}</button>
   </div>
   <p class="ui-muted small">{t("mirror.text")}</p>
-  {#if error && !open}<div class="notice error" role="alert">{error}</div>{/if}
+  {#if error && !open}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
   {#if paused && project.mirrors.some((m) => m.enabled)}<p class="small">{t("mirror.paused")}</p>{/if}
   <ul>
     {#each project.mirrors as mirror (mirror.id)}
@@ -120,7 +121,7 @@
           <button class="ui-btn" disabled={active} onclick={() => attempt(() => backup.runMirror(project.path, mirror.id))}>{t("mirror.run")}</button>
           <button class="ui-btn" onclick={() => (removing = mirror)}>{t("common.remove")}</button>
         </div>
-        {#if mirror.error}<p class="problem small">{said(mirror.error)}</p>{/if}
+        {#if mirror.error}<p class="problem small"><Pointed text={said(mirror.error)} /></p>{/if}
         {#if mirror.conflicts.length}<p class="problem small">{t("mirror.conflict", { names: mirror.conflicts.join(", ") })}</p>{/if}
       </li>
     {/each}
@@ -129,7 +130,7 @@
 
 <Dialog {open} label={t("mirror.addTitle", { name: project.name })} onClose={() => !busy && (open = false)}>
   <h2>{t("mirror.addTitle", { name: project.name })}</h2>
-  {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+  {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
   {#if accounts?.length === 0}
     <p>{t("mirror.noAccounts")}</p>
     <div class="buttons">

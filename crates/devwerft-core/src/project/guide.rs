@@ -142,17 +142,21 @@ fn facts(starter: StarterTemplate, slug: &str) -> Facts {
         StarterTemplate::WebLogin => Facts {
             project: "Web app with accounts, its own server and a SQLite database, in plain JavaScript for Node.js\n\
                       22.13 or newer. No packages, no build step, no cloud account. Everyone sees only their own\n\
-                      entries. `Dockerfile` and `compose.yaml` put it on a server of one's own.",
+                      entries and those of groups they belong to. New accounts need an invitation link. `Dockerfile` and `compose.yaml` put it on a server of one's own.",
             commands: SERVER_COMMANDS,
             layout: format!(
                 "{SERVER_LAYOUT}\
                  - `server/accounts.js`, `server/passwords.js`: accounts, sessions, throttling. Reuse, never rebuild.\n\
+                 - `server/groups.js`: groups, members, invitation links. Reuse for everything people share.\n\
                  {SERVER_RULES}\
                  - Every address needs a signed-in user. `{{ open: true }}` lifts that for one address; never use it\n  \
                    for addresses that return or change data of people.\n\
-                 - Every table with data of people has `user_id TEXT NOT NULL REFERENCES users (id) ON DELETE\n  \
-                   CASCADE`, and every query on it names the owner, as in `server/entries.js`. Answer 404 for\n  \
-                   entries of others. Test each new address with a stranger and a second user."
+                 - Every table with data of people has `group_id TEXT NOT NULL REFERENCES groups (id) ON DELETE\n  \
+                   CASCADE`, and every query on it checks the membership, as in `server/entries.js`. Private data\n  \
+                   goes to the personal group of the account, shared data to a group. Answer 404 for data of\n  \
+                   others. Test each new address with a stranger, a member and an account outside the group.\n\
+                 - `OPEN_SIGN_UP=yes` must keep allowing accounts without an invitation: DEVwerft creates its test\n  \
+                   accounts with it. Never make that the default. Send no e-mails; links are passed on by hand."
             ),
         },
     }

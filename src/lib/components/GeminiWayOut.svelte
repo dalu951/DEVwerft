@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import AntigravityRisk from "#lib/components/AntigravityRisk.svelte";
   import { antigravityLogin } from "#lib/harness";
   import { t } from "#lib/i18n/index.svelte";
@@ -14,7 +15,7 @@
   <ol>
     <li>
       <strong>{t("setup.retired.antigravity")}</strong>
-      <p>{t(installed ? "setup.retired.installed" : "setup.retired.install")}</p>
+      <p><Pointed text={t(installed ? "setup.retired.installed" : "setup.retired.install")} /></p>
       <code>{antigravityLogin()}</code>
       <p>{t("setup.retired.choose")}</p>
       <!-- Installiert steht es schon beim Agenten selbst. -->
@@ -28,7 +29,7 @@
     </li>
     <li>
       <strong>{t("setup.retired.key")}</strong>
-      <p>{t("setup.retired.keyText")}</p>
+      <p><Pointed text={t("setup.retired.keyText")} /></p>
       <p class="links">
         <a href="https://ai.google.dev/gemini-api/docs/api-key" target="_blank" rel="noreferrer">{t("setup.retired.keyLink")}</a>
       </p>

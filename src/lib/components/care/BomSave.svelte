@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   // Stückliste eines gesicherten Stands speichern (ADR-0092).
   import { save } from "@tauri-apps/plugin-dialog";
   import { bomFile, security, uncheckedText, type SavedBom } from "#lib/care";
@@ -32,7 +33,7 @@
 <div class="bom">
   <p class="ui-muted">{t(commit ? "bom.textOnline" : "bom.text")}</p>
   <button class="ui-btn" onclick={store} disabled={busy}>{t("bom.save")}</button>
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}<p class="error" role="alert"><Pointed text={error} /></p>{/if}
   {#if saved}
     <div role="status">
       <p>{t("bom.saved", { count: saved.packages })}</p>

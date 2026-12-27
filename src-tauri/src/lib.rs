@@ -11,8 +11,8 @@ use commands::{
     design, diagnostics, ecc, evals, explain, files, flow, forge, git, git_sync, history, hunks,
     hunt, ideas, inbox, journey, lead, learn, link, local_models, logins, mcp, models, packages,
     parallel, preview, project, projects, proof, publish, queue, research, resume, review, roadmap,
-    sandbox, security_watch, sessions, setup, skills, speech, talks, terminal, toolbox, trust,
-    updates, upgrade, uptime,
+    sandbox, security_watch, sessions, setup, share, skills, speech, talks, terminal, toolbox,
+    trust, updates, upgrade, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -66,6 +66,7 @@ pub fn run() {
         .manage(ideas::Ideas::default())
         .manage(std::sync::Arc::new(inbox::Inbox::default()))
         .manage(publish::Publishing::default())
+        .manage(share::Shares::default())
         .manage(std::sync::Arc::new(journey::Journeys::default()))
         .manage(std::sync::Arc::new(preview::Previews::default()))
         .setup(|app| {
@@ -516,6 +517,7 @@ pub fn run() {
             journey::journey_resume,
             journey::journey_retry,
             journey::journey_skip,
+            journey::journey_keep_local,
             journey::journey_outlook,
             journey::journey_restore,
             journey::journey_remove,
@@ -548,6 +550,10 @@ pub fn run() {
             publish::publish_forget,
             publish::publish_open,
             publish::publish_netlify_help,
+            publish::publish_qr,
+            share::share_get,
+            share::share_open,
+            share::share_close,
             uptime::uptime_get,
             uptime::uptime_check,
             uptime::uptime_save,

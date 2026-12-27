@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
   import { i18n, t } from "#lib/i18n/index.svelte";
   import { dataChoice, dataOptions, dataValue, journeyApi, type DataOption, type Outlook, type Savepoint, type Trip } from "#lib/journey";
@@ -66,7 +67,7 @@
 <Dialog open={target !== null} {label} {onClose}>
   <h2>{label}</h2>
   {#if error}
-    <div class="notice error" role="alert">{error}</div>
+    <div class="notice error" role="alert"><Pointed text={error} /></div>
   {:else if !outlook}
     <p class="ui-muted" role="status">{t("journey.travel.looking")}</p>
   {:else}

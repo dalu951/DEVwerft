@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   // Das fertige Produkt online stellen (ADR-0044). Vorbereiten geschieht auf
   // dem Rechner, übertragen wird erst nach dem Okay im Dialog.
   import { untrack } from "svelte";
@@ -7,6 +8,7 @@
   import Dialog from "#lib/components/Dialog.svelte";
   import BomSave from "#lib/components/care/BomSave.svelte";
   import UptimeCard from "#lib/components/publish/UptimeCard.svelte";
+  import Qr from "#lib/components/publish/Qr.svelte";
   import TargetForm from "#lib/components/publish/TargetForm.svelte";
   import { i18n, t } from "#lib/i18n/index.svelte";
   import { ago } from "#lib/ideas";
@@ -15,11 +17,13 @@
     addressOpen,
     doubtText,
     exposureText,
+    INVITE_COMMAND,
     progressText,
     publishApi,
     releaseLabel,
     repairWish,
     SERVER_COMMAND,
+    signUpText,
     sizeText,
     strangerClear,
     type Obstacle,
@@ -54,8 +58,11 @@
   let obstacle = $state<Obstacle | null>(null);
   let done = $state<Reach | null>(null);
   let folder = $state<string | null>(null);
+  /** Das erste Konto auf dem Server braucht einen Link. */
+  let invited = $state(false);
   let stopping = $state(false);
   let copied = $state(false);
+  let phone = $state<string | null>(null);
   let busy = $state(false);
   let error = $state<string | null>(null);
 
@@ -139,10 +146,12 @@
 
   async function saveFolder() {
     const id = review?.id;
+    const invite = review?.stranger.open_sign_up === false;
     const into = await open({ directory: true });
     if (id === undefined || typeof into !== "string") return;
     await act(async () => {
       folder = await publishApi.export(path, id, into, acceptOpen);
+      invited = invite;
       dismiss();
     });
   }
@@ -178,6 +187,12 @@
     await act(async () => void (view = await publishApi.offline(path)));
   }
 
+  /** Zeigt oder verbirgt den Code, mit dem das Produkt aufs Handy kommt. */
+  async function togglePhone() {
+    if (phone) phone = null;
+    else await act(async () => void (phone = await publishApi.qr(path)));
+  }
+
   async function copy() {
     if (!view?.url) return;
     await navigator.clipboard.writeText(view.url).catch((err) => (error = String(err)));
@@ -200,13 +215,25 @@
         <span class="url">{address(view)}</span>
         <button class="ui-btn" onclick={copy}>{t(copied ? "publish.copied" : "publish.copy")}</button>
         <button class="ui-btn" class:primary={!view.newer} onclick={() => act(() => publishApi.open(path))}>{t("publish.visit")}</button>
+        <button class="ui-btn" onclick={togglePhone} aria-expanded={phone !== null} disabled={working}>{t("share.install")}</button>
       </div>
+      {#if phone}
+        <Qr svg={phone} label={t("share.install.qr")}>
+          <p>{t("share.install.scan")}</p>
+          <ul>
+            <li>{t("share.install.iphone")}</li>
+            <li>{t("share.install.android")}</li>
+          </ul>
+          {#if view.url.startsWith("http://")}<p class="ui-muted small">{t("share.install.http")}</p>
+          {:else if !view.app}<p class="ui-muted small">{t("share.install.old")}</p>{/if}
+        </Qr>
+      {/if}
       <p class="ui-muted">{view.newer ? t("publish.newer", { time: ago(view.releases[0].at) }) : t("publish.current")}</p>
     {:else if !choosing && obstacle?.reason !== "needs-login"}
       <p class="ui-muted">{t(view.releases.length ? "publish.wasOnline" : view.server ? "publish.server.intro" : "publish.intro")}</p>
     {/if}
 
-    {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+    {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
     {#if done}<div class="notice {done === 'fine' ? 'good' : 'warn'}" role="status">{t(`publish.done.${done}`)}</div>{/if}
     {#if folder}
       <div class="notice good" role="status">
@@ -214,6 +241,10 @@
         {#if view.server}
           <p>{t("publish.done.server")}</p>
           <code class="command">{SERVER_COMMAND}</code>
+          {#if invited}
+            <p>{t("publish.done.invite")}</p>
+            <code class="command">{INVITE_COMMAND}</code>
+          {/if}
         {/if}
       </div>
     {/if}
@@ -331,15 +362,16 @@
       {:else if review.stranger.shared}
         <p>✓ {t(review.stranger.visited && !review.stranger.remote ? "publish.stranger.safeVisited" : "publish.stranger.safeRead")}</p>
       {/if}
+      {#if review.stranger.grouped}<p>✓ {t("publish.stranger.grouped")}</p>{/if}
       {#if review.stranger.no_second_user}<p class="ui-muted small">{t("publish.stranger.noSecond")}</p>{/if}
       {#if review.stranger.remote}
         <div class="look">
           <p class="ui-muted small">{t("publish.stranger.lookHint", { host: review.stranger.remote })}</p>
           <button class="ui-btn" onclick={look} disabled={looking}>{t(looking ? "publish.checking" : "publish.stranger.look")}</button>
-          {#if lookError}<p class="small" role="alert">{lookError}</p>{/if}
+          {#if lookError}<p class="small" role="alert"><Pointed text={lookError} /></p>{/if}
         </div>
       {/if}
-      {#if review.server}<p>{t("publish.review.ownServer")}</p>{/if}
+      {#if review.server}<p>{t("publish.review.ownServer")} {signUpText(review.stranger)}</p>{/if}
       {#if review.needs_server}<div class="notice warn">{t("publish.review.server")}</div>{/if}
       {#if review.no_legal}
         <div class="notice warn">

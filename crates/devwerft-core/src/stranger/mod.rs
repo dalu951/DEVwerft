@@ -5,8 +5,8 @@
 //!   Dabei wird nichts abgefragt.
 //! - [`Survey::visit`] sieht nach: als Unbekannter und als frisch angemeldeter
 //!   zweiter Nutzer. Ohne ausdrücklichen Wunsch nur auf diesem Rechner.
-//! - [`trial`] startet Produkte aus einem Baustein selbst und probiert sie mit zwei
-//!   Testkonten in einer Wegwerf-Datenbank aus (ADR-0064).
+//! - [`trial`] startet Produkte aus einem Baustein selbst und probiert sie mit
+//!   Testkonten in einer Wegwerf-Datenbank aus (ADR-0064, ADR-0108).
 //! - [`Report`] sagt, was offen ist und was sich nicht klären ließ. Beides
 //!   verlangt vor dem Veröffentlichen eine Bestätigung.
 
@@ -91,6 +91,10 @@ pub struct Report {
     pub no_second_user: bool,
     /// Das Produkt antwortet nur an diesem Rechner und lehnt alles andere ab.
     pub only_here: bool,
+    /// Ein Testkonto derselben Gruppe bekam einen geteilten Eintrag zu sehen.
+    pub grouped: bool,
+    /// Kann sich jeder ein Konto anlegen? `None`, wenn es niemand ausprobiert hat.
+    pub open_sign_up: Option<bool>,
 }
 
 impl Report {
@@ -111,6 +115,8 @@ impl Report {
         self.exposures.extend(addresses.cloned());
         self.no_second_user = tried.no_second_user;
         self.only_here = tried.only_here;
+        self.grouped = tried.grouped;
+        self.open_sign_up = tried.open_sign_up;
         self
     }
 }

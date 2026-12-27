@@ -121,7 +121,7 @@ pub fn starter_infos() -> Vec<StarterInfo> {
             id: StarterTemplate::WebLogin,
             has_ui: StarterTemplate::WebLogin.has_ui(),
             label: "Web-App mit Anmeldung",
-            summary: "Eigene Konten und Datenbank. Jeder sieht nur seine Einträge. Braucht Node.js ab 22.13.",
+            summary: "Eigene Konten und Datenbank. Einträge bleiben privat oder werden mit Eingeladenen geteilt. Braucht Node.js ab 22.13.",
             stack: "SQLite",
             files: &[
                 "server/",

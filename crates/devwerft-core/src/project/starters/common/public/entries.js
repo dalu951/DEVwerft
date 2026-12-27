@@ -6,6 +6,12 @@ const list = document.getElementById("entries");
 const empty = document.getElementById("empty");
 const message = document.getElementById("message");
 
+/** Welche Einträge die Liste zeigt. Ohne Angabe alle. */
+let shows = () => true;
+export function showOnly(test) {
+  shows = test;
+}
+
 /** Führt etwas aus und zeigt danach den neuen Stand oder den Fehler. */
 async function run(work) {
   message.textContent = "";
@@ -14,12 +20,14 @@ async function run(work) {
     await showEntries();
   } catch (error) {
     message.textContent = error.message;
+    // Gelöscht oder nicht mehr geteilt: Die Liste ist veraltet.
+    if (error.status === 404) await showEntries().catch(() => {});
     if (error.status === 401) document.dispatchEvent(new Event("signed-out"));
   }
 }
 
 export async function showEntries() {
-  const entries = await call("GET", "/api/entries");
+  const entries = (await call("GET", "/api/entries")).filter(shows);
   empty.hidden = entries.length > 0;
   list.replaceChildren(...entries.map(row));
 }

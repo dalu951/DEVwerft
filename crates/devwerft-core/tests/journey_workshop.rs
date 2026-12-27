@@ -22,7 +22,8 @@ use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, Phase};
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::journey::{
     Crew, CrewEvent, Inspection, Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney, PackageRules,
-    Stage, Status, Supplies, Trouble, Workshop, drive, drop_task, prepare, steady_branch, unpark,
+    Stage, Status, Supplies, Trouble, Workshop, drive, drop_task, keep_local, prepare,
+    steady_branch, unpark,
 };
 use devwerft_core::preview::{Clues, Pin, Spot, compose, locate};
 use devwerft_core::project::{Block, add_block};
@@ -624,6 +625,40 @@ fn eigene_aenderungen_werden_gesichert_zugangsdaten_nicht() {
 }
 
 #[test]
+fn zugangsdaten_bleiben_auf_wunsch_nur_auf_dem_rechner() {
+    let mut site = Site::new();
+    let key = format!("AKIA{}", "ABCDEFGHIJKLMNOP");
+    let odd = "mein zugang [neu].txt";
+    fs::write(site.root().join(odd), &key).unwrap();
+    fs::write(site.root().join("mein zugang n.txt"), "harmlos").unwrap();
+    let Err(Trouble::Secrets(files)) = site.with(|j, crew| crew.settle(j)) else {
+        panic!("Zugangsdaten gehören nicht in den gesicherten Stand");
+    };
+    keep_local(site.root(), &files).unwrap();
+    keep_local(site.root(), &files).unwrap();
+    assert!(site.with(|j, crew| crew.settle(j)).unwrap());
+    let saved = git(site.root(), &["ls-tree", "-r", "--name-only", "HEAD"]);
+    assert!(!saved.contains("[neu]"), "{saved}");
+    assert!(saved.contains("mein zugang n.txt"), "{saved}");
+    assert_eq!(fs::read_to_string(site.root().join(odd)).unwrap(), key);
+    let list = fs::read_to_string(site.root().join(".git/info/exclude")).unwrap();
+    assert_eq!(list.matches("mein").count(), 1, "{list}");
+
+    // Was schon gesichert ist, muss der Mensch selbst ändern.
+    fs::write(site.root().join("mein zugang n.txt"), &key).unwrap();
+    let known = ["mein zugang n.txt".to_string()];
+    assert!(
+        keep_local(site.root(), &known)
+            .unwrap_err()
+            .contains("gesicherten Stand")
+    );
+    assert!(matches!(
+        site.with(|j, crew| crew.settle(j)),
+        Err(Trouble::Secrets(_))
+    ));
+}
+
+#[test]
 fn eigene_aenderungen_mit_konfliktzeichen_werden_nicht_gesichert() {
     let mut site = Site::new();
     let conflict = "<<<<<<< HEAD\na\n=======\nb\n>>>>>>> main\n";
@@ -705,7 +740,7 @@ fn endkontrolle_meldet_was_fremde_und_andere_konten_erreichen() {
     };
     change(
         "server/entries.js",
-        "WHERE user_id = ? ORDER",
+        "WHERE ${ALLOWED} ORDER",
         "WHERE ? <> '' ORDER",
     );
     change(
@@ -811,8 +846,9 @@ fn migrate(sql: &str) -> (Site, PathBuf) {
         "-e",
         "const { openDatabase } = await import('./server/db.js'); \
          const db = openDatabase('data', 'migrations'); \
-         db.exec(`INSERT INTO users VALUES ('u', 'a@b', '', ''); \
-                  INSERT INTO entries VALUES ('e', 'u', 'Milch', '', 0, '')`); db.close();",
+         db.exec(`INSERT INTO users VALUES ('u', 'a@b', '', 0, ''); \
+                  INSERT INTO groups VALUES ('g', 'Nur für mich', 1, ''); \
+                  INSERT INTO entries VALUES ('e', 'g', 'Milch', '', 0, '')`); db.close();",
     ];
     assert!(
         SystemDirRunner
