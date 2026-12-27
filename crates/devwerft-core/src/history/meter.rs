@@ -12,7 +12,7 @@ use serde::Serialize;
 
 use super::{BudgetConfig, BudgetLevel, BudgetStore, UsageEntry, UsageLedger, evaluate_budget};
 use crate::damaged;
-use crate::harness::{HarnessKind, Tokens};
+use crate::harness::{HarnessKind, QuotaWindow, Tokens};
 use crate::models::ModelSettings;
 use crate::sandbox::SandboxStore;
 
@@ -21,6 +21,8 @@ use crate::sandbox::SandboxStore;
 pub enum BudgetScope {
     Total,
     Project,
+    /// Die eigene Grenze der ersten Fassung eines Produkts (ADR-0111).
+    Product,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -28,6 +30,7 @@ pub enum BudgetScope {
 pub enum BudgetUnit {
     Usd,
     Tokens,
+    Minutes,
 }
 
 /// Welche Grenze erreicht ist.
@@ -55,16 +58,28 @@ pub enum BudgetStop {
 }
 
 fn used_up(block: &BudgetBlock) -> String {
+    if block.scope == BudgetScope::Product {
+        return match block.unit {
+            BudgetUnit::Minutes => format!(
+                "Die Grenze für dieses Produkt ist erreicht ({:.0} von {:.0} Minuten).",
+                block.spent, block.limit
+            ),
+            _ => format!(
+                "Die Grenze für dieses Produkt ist erreicht ({:.2} $ von {:.2} $).",
+                block.spent, block.limit
+            ),
+        };
+    }
     let scope = match block.scope {
         BudgetScope::Total => "Das Monatsbudget",
-        BudgetScope::Project => "Das Monatsbudget dieses Projekts",
+        _ => "Das Monatsbudget dieses Projekts",
     };
     match block.unit {
         BudgetUnit::Usd => format!(
             "{scope} ist aufgebraucht ({:.2} $ von {:.2} $).",
             block.spent, block.limit
         ),
-        BudgetUnit::Tokens => format!(
+        _ => format!(
             "{scope} ist aufgebraucht ({:.0} von {:.0} Tokens).",
             block.spent, block.limit
         ),
@@ -83,6 +98,7 @@ pub enum BudgetRule {
 /// Verbrauch eines Laufs, der noch nicht in der Verbrauchsdatei steht.
 struct Running {
     project: PathBuf,
+    kind: &'static str,
     cost_usd: Option<f64>,
     tokens: Option<Tokens>,
 }
@@ -93,6 +109,7 @@ pub struct Books {
     budget: PathBuf,
     ledger: PathBuf,
     running: Mutex<(u64, HashMap<u64, Running>)>,
+    quota: Mutex<HashMap<HarnessKind, Vec<QuotaWindow>>>,
 }
 
 impl Books {
@@ -101,6 +118,7 @@ impl Books {
             budget: budget.to_path_buf(),
             ledger: ledger.to_path_buf(),
             running: Mutex::default(),
+            quota: Mutex::default(),
         })
     }
 
@@ -190,6 +208,30 @@ impl Books {
         Ok(())
     }
 
+    /// Kosten einer Aufgabenart im Projekt ab `since`, laufende Agenten zählen
+    /// mit. `None`, wenn kein Lauf Kosten gemeldet hat.
+    pub fn cost_of(&self, project: &Path, kind: &str, since: i64) -> Option<f64> {
+        let running = self.lock();
+        let live = running
+            .1
+            .values()
+            .filter(|r| r.project == project && r.kind == kind)
+            .filter_map(|r| r.cost_usd);
+        UsageLedger::new(&self.ledger)
+            .entries()
+            .into_iter()
+            .filter(|e| e.at >= since && e.project == project && e.kind.as_deref() == Some(kind))
+            .filter_map(|e| e.cost_usd)
+            .chain(live)
+            .reduce(|sum, cost| sum + cost)
+    }
+
+    /// Zuletzt gemeldetes Restkontingent. Nach einem Neustart wäre es veraltet.
+    pub fn quota(&self, harness: HarnessKind) -> Vec<QuotaWindow> {
+        let known = self.quota.lock().unwrap_or_else(|e| e.into_inner());
+        known.get(&harness).cloned().unwrap_or_default()
+    }
+
     /// Der Zähler für einen Lauf. `kind` ist die Aufgabenart in der Übersicht,
     /// `model` gilt, solange der Agent selbst keines meldet.
     pub fn meter(
@@ -210,6 +252,7 @@ impl Books {
             model,
             kind,
             rule,
+            guard: None,
         }
     }
 }
@@ -224,16 +267,36 @@ pub struct Meter {
     model: Option<String>,
     kind: &'static str,
     rule: BudgetRule,
+    guard: Option<Guard>,
 }
 
+/// Eine weitere Grenze, die nur für diesen Lauf gilt.
+type Guard = Arc<dyn Fn() -> Result<(), BudgetStop> + Send + Sync>;
+
 impl Meter {
+    /// Fragt vor jedem Start zusätzlich `guard`.
+    pub fn guarded(
+        mut self,
+        guard: impl Fn() -> Result<(), BudgetStop> + Send + Sync + 'static,
+    ) -> Self {
+        self.guard = Some(Arc::new(guard));
+        self
+    }
+
+    /// Was der Anbieter zum Kontingent meldet.
+    pub fn quota(&self, windows: Vec<QuotaWindow>) {
+        let mut known = self.books.quota.lock().unwrap_or_else(|e| e.into_inner());
+        known.insert(self.harness, windows);
+    }
+
     /// Vor jedem Start des Agenten zu fragen.
     pub fn allow(&self) -> Result<(), BudgetStop> {
         match self.rule {
             // Zugestimmt hat der Mensch nur zum Budget.
             BudgetRule::Approved => self.books.sound(),
             BudgetRule::Strict => self.books.check(&self.project),
-        }
+        }?;
+        self.guard.as_ref().map_or(Ok(()), |guard| guard())
     }
 
     /// Das Modell, das der Agent meldet.
@@ -249,6 +312,7 @@ impl Meter {
         let mut running = self.books.lock();
         let run = running.1.entry(self.id).or_insert_with(|| Running {
             project: self.project.clone(),
+            kind: self.kind,
             cost_usd: None,
             tokens: None,
         });

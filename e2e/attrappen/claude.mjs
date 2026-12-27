@@ -13,6 +13,8 @@ const SESSION = "11111111-2222-4333-8444-555555555555";
  * angemeldet hält. Diesen Ordner darf der Agent auch abgeschottet lesen, den Heimordner nicht überall.
  */
 const EXPIRED = join(import.meta.dirname, "abgelaufen");
+/** Liegt diese Datei daneben, meldet jede Unterhaltung so viele Dollar. */
+const COST = join(import.meta.dirname, "kosten");
 
 if (args[0] === "--version") {
   console.log("2.1.300 (Claude Code)");
@@ -190,7 +192,7 @@ const finish = (result, failed = false) =>
     is_error: failed,
     result,
     session_id: SESSION,
-    total_cost_usd: 0,
+    total_cost_usd: existsSync(COST) ? Number(readFileSync(COST, "utf8")) : 0,
     usage: { input_tokens: 1, output_tokens: 1 },
   });
 

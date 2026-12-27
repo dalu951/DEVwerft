@@ -21,13 +21,14 @@ use devwerft_core::flow::{
 };
 use devwerft_core::flow::{HarnessAgent, Phase, PhaseState};
 use devwerft_core::forge::UreqClient;
-use devwerft_core::harness::{Autonomy, HarnessKind, detect};
-use devwerft_core::history::BudgetRule;
+use devwerft_core::harness::{Autonomy, HarnessKind, QuotaWindow, detect};
+use devwerft_core::history::{Books, BudgetBlock, BudgetRule, BudgetStop};
 use devwerft_core::inbox::{Item, sources};
 use devwerft_core::journey::{
-    CrewEvent, Journey, JourneyStore, LogKind, Need, NewJourney, Outlook, PackageRules,
-    PatientRunner, ProductPicture, Retouch, Stage, Status, Supplies, TaskRef, Trip, WaitReason,
-    Workshop, drive, drop_task, keep_local, outlook, prepare, should_run, travel, unpark,
+    Billing, Builder, CrewEvent, Effort, Forecast, Journey, JourneyStore, Limit, LogKind, Need,
+    NewJourney, Outcome, Outlook, PackageRules, PatientRunner, ProductPicture, Retouch, Stage,
+    Status, Supplies, TaskRef, Trip, WaitReason, Workshop, drive, drop_task, forecasts, keep_local,
+    outlook, prepare, should_run, travel, unpark,
 };
 use devwerft_core::logins::Watch;
 use devwerft_core::models::HarnessEnv;
@@ -57,6 +58,9 @@ const NO_JOURNEY: &str = "Für dieses Projekt läuft noch kein Weg.";
 /// Was gerade geschieht.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Live {
+    /// Seit wann der laufende Schritt dauert (Unix-Zeit).
+    #[serde(skip)]
+    since: Option<i64>,
     pub task: Option<TaskRef>,
     pub phase: Option<Phase>,
     pub tool: String,
@@ -166,16 +170,130 @@ pub struct JourneyView {
     /// geht es von selbst los.
     pub waits_for: Option<&'static str>,
     pub steps: Vec<Step>,
+    /// Fehlt bei Wegen aus der Zeit vor ADR-0111.
+    pub effort: Option<EffortView>,
+}
+
+/// Dauer und Kosten der ersten Fassung (ADR-0111).
+#[derive(Debug, Clone, Serialize)]
+pub struct EffortView {
+    /// Bisher, samt laufendem Schritt. Am Ende, was die erste Fassung brauchte.
+    pub spent: Effort,
+    /// Die erste Fassung ist fertig, `spent` ändert sich nicht mehr.
+    pub done: bool,
+    pub forecast: Option<Forecast>,
+    pub limit: Option<Limit>,
+    pub wishes: u32,
+    /// Solange das Bild offen ist: je Zahl der Funktionen eine Schätzung.
+    pub choices: Vec<Forecast>,
+    /// Womit nach den fertigen Schritten am Ende zu rechnen ist.
+    pub outlook: Option<Outcome>,
+    pub quota: Vec<QuotaWindow>,
+}
+
+/// Aufgabenart im Verbrauch.
+const KIND: &str = "product";
+
+/// Bisherige Kosten in Cent.
+fn cents(app: &AppHandle, journey: &Journey) -> Option<u64> {
+    let project = super::history::project_of(&journey.project);
+    let books = app.state::<Arc<Books>>();
+    let cost = books.cost_of(&project, KIND, journey.created)?;
+    Some((cost * 100.0).round() as u64)
+}
+
+/// Aufwand der ersten Fassung bis jetzt.
+fn spent(app: &AppHandle, journey: &Journey) -> Effort {
+    let Some(tally) = &journey.tally else {
+        return Effort::default();
+    };
+    if let Some(first) = tally.first {
+        return first;
+    }
+    let journeys = app.state::<Arc<Journeys>>();
+    let since = journeys
+        .lock()
+        .get(&journey.project)
+        .and_then(|r| r.live.since);
+    let running = since.map_or(0, |at| u64::try_from(now() - at).unwrap_or_default());
+    Effort {
+        seconds: tally.seconds + running,
+        cents: cents(app, journey),
+    }
+}
+
+/// Fehler, wenn die eigene Grenze des Produkts erreicht ist.
+fn within_limit(app: &AppHandle, project: &Path) -> Result<(), BudgetStop> {
+    let unreadable = |e: String| BudgetStop::Unreadable(e);
+    let journey = store(app)
+        .and_then(|s| s.get(project).map_err(|e| e.to_string()))
+        .map_err(unreadable)?;
+    match journey {
+        Some(journey) => match &journey.tally {
+            Some(tally) if tally.limit.is_some() => tally.check(spent(app, &journey)),
+            _ => Ok(()),
+        },
+        None => Ok(()),
+    }
+}
+
+fn builder(app: &AppHandle, journey: &Journey) -> Builder {
+    Builder {
+        harness: journey.harness,
+        model: super::models::model_name(app, journey.harness),
+        billing: super::logins::login(app, journey.harness, &journey.project)
+            .map_or(Billing::Unknown, Billing::from),
+    }
+}
+
+/// Alle Wege, aus denen eine Schätzung lernen kann.
+fn earlier(app: &AppHandle) -> Vec<Journey> {
+    store(app)
+        .and_then(|s| s.list().map_err(|e| e.to_string()))
+        .unwrap_or_default()
+}
+
+/// Mit wem gebaut würde, solange die Schätzung noch auf eine Zusage wartet.
+fn asked_builder(app: &AppHandle, journey: &Journey) -> Option<Builder> {
+    (journey.stage == Stage::Confirm).then(|| builder(app, journey))
+}
+
+fn effort(
+    app: &AppHandle,
+    journey: &Journey,
+    by: Option<Builder>,
+    open: u32,
+) -> Option<EffortView> {
+    let tally = journey.tally.as_ref()?;
+    let choices = by.map_or_else(Vec::new, |by| forecasts(journey, &by, &earlier(app)));
+    Some(EffortView {
+        spent: spent(app, journey),
+        done: tally.first.is_some(),
+        forecast: tally.forecast.clone(),
+        limit: tally.limit,
+        wishes: tally.wishes,
+        choices,
+        outlook: tally.outlook(open),
+        quota: app.state::<Arc<Books>>().quota(journey.harness),
+    })
 }
 
 fn view(app: &AppHandle, project: &Path) -> Result<Option<JourneyView>, String> {
-    let Some(journey) = store(app)?.get(project).map_err(|e| e.to_string())? else {
+    let read = || store(app)?.get(project).map_err(|e| e.to_string());
+    let Some(journey) = read()? else {
         return Ok(None);
     };
+    // Die Anmeldung zu erfragen kann Sekunden dauern. Den Stand erst danach
+    // lesen, sonst überschreibt ein alter in der Oberfläche den neuen.
+    let by = asked_builder(app, &journey);
+    let Some(journey) = read()? else {
+        return Ok(None);
+    };
+    let by = by.or_else(|| asked_builder(app, &journey));
     let running = app.state::<Arc<Journeys>>();
     let live = running.lock().get(project).map(|r| r.live.clone());
     // Ein unlesbarer Plan soll die Ansicht nicht verhindern.
-    let steps = plan_store::load(project)
+    let steps: Vec<Step> = plan_store::load(project)
         .ok()
         .flatten()
         .map(|plan| {
@@ -188,6 +306,8 @@ fn view(app: &AppHandle, project: &Path) -> Result<Option<JourneyView>, String> 
                 .collect()
         })
         .unwrap_or_default();
+    let open = steps.iter().filter(|s| s.status != TaskStatus::Done);
+    let open = open.count() as u32;
     let ready = live.is_none()
         && should_run(&journey, now())
         && !(journey.status == Status::Idle && only_care(&journey));
@@ -196,6 +316,7 @@ fn view(app: &AppHandle, project: &Path) -> Result<Option<JourneyView>, String> 
         running: live.is_some(),
         live: live.unwrap_or_default(),
         has_copies: !vault(app, project)?.list().is_empty(),
+        effort: effort(app, &journey, by, open),
         journey,
         steps,
     }))
@@ -394,6 +515,10 @@ fn work(
 
     let recorder: Arc<Mutex<Option<Recorder>>> = Arc::default();
     let harness = journey.harness;
+    let limit = {
+        let (app, project) = (app.clone(), project.to_path_buf());
+        move || within_limit(&app, &project)
+    };
     let agent = |autonomy: Autonomy| -> Box<dyn Agent> {
         Box::new(Metered {
             inner: HarnessAgent::new(
@@ -401,7 +526,8 @@ fn work(
                 autonomy,
                 project.to_path_buf(),
                 Arc::clone(cancel),
-                super::history::meter(app, project, harness, "flow", BudgetRule::Strict),
+                super::history::meter(app, project, harness, KIND, BudgetRule::Strict)
+                    .guarded(limit.clone()),
             )
             .with_env(env.clone())
             .with_attachments(super::attachments::of_product(app, harness, project)),
@@ -416,6 +542,7 @@ fn work(
         let live = journeys.update(project, |live| match &event {
             CrewEvent::Task { task, .. } => {
                 *live = Live {
+                    since: live.since,
                     task: Some(task.clone()),
                     ..Live::default()
                 };
@@ -430,7 +557,12 @@ fn work(
                     live.tool.clone_from(tool);
                     live.detail.clone_from(detail);
                 }
-                FlowEvent::Finished { .. } => *live = Live::default(),
+                FlowEvent::Finished { .. } => {
+                    *live = Live {
+                        since: live.since,
+                        ..Live::default()
+                    }
+                }
                 _ => {}
             },
             CrewEvent::Activity { tool, detail } => {
@@ -439,6 +571,13 @@ fn work(
             }
         });
         let _ = app.emit(LIVE, (project, live));
+        // Jeder Schritt im Ablauf kostet, die Ansicht zeigt den neuen Stand.
+        if let CrewEvent::Flow {
+            event: FlowEvent::Phase { .. },
+        } = &event
+        {
+            let _ = app.emit(CHANGED, project);
+        }
         let Ok(mut slot) = recorder.lock() else {
             return;
         };
@@ -476,7 +615,13 @@ fn work(
     let vulnerabilities = |packages: &[LockedPackage]| {
         find_vulnerabilities(packages, &http).map_err(|e| e.to_string())
     };
-    let budget = || super::history::within_budget(app, project);
+    let budget = || {
+        super::history::within_budget(app, project)?;
+        within_limit(app, project).map_err(|stop| stop.to_string())
+    };
+    let forecast =
+        |journey: &Journey| Some(journey.estimate(&builder(app, journey), &earlier(app)));
+    let cost = |journey: &Journey| cents(app, journey);
     let browser = browser_dir(app)?;
     let show = |look: &Look<'_>| visit(look, Some(&browser), cancel);
     let mut crew = Workshop::new(
@@ -491,6 +636,8 @@ fn work(
                 cooldown: super::packages::cooldown(app),
             },
             budget: &budget,
+            forecast: &forecast,
+            spent: &cost,
             today: &|| chrono::Local::now().date_naive(),
             vault: vault(app, project)?,
             draft: super::resume::product_draft(app, project)?,
@@ -508,6 +655,8 @@ fn work(
         if let Err(err) = store.sync(journey) {
             diagnostics::fault("Mein Produkt nicht gespeichert", err);
         }
+        // Was bis hier gearbeitet wurde, ist gezählt. Jetzt beginnt der nächste Schritt.
+        journeys.update(project, |live| live.since = Some(now()));
         changed(app, project);
     });
     let finished = journey
@@ -731,12 +880,59 @@ pub async fn journey_confirm(
     app: AppHandle,
     project: PathBuf,
     picture: ProductPicture,
+    limit: Option<Limit>,
 ) -> Result<Option<JourneyView>, String> {
     if picture.features.is_empty() {
         return Err("Lass mindestens eine Funktion übrig.".into());
     }
+    let limit = limit.map(Limit::check).transpose()?;
     change(app, project, true, move |store, project| {
-        confirm(store, project, |_| Ok(picture))
+        confirm(store, project, |_| Ok(picture))?;
+        set_limit(store, project, limit)
+    })
+    .await
+}
+
+fn set_limit(store: &JourneyStore, project: &Path, limit: Option<Limit>) -> Result<(), String> {
+    edit(store, project, |j| {
+        if let Some(tally) = &mut j.tally {
+            tally.limit = limit;
+        }
+    })
+}
+
+/// Setzt, ändert oder entfernt die Grenze der ersten Fassung, auch während
+/// gebaut wird.
+#[tauri::command]
+pub async fn journey_limit(
+    app: AppHandle,
+    project: PathBuf,
+    limit: Option<Limit>,
+) -> Result<Option<JourneyView>, String> {
+    let limit = limit.map(Limit::check).transpose()?;
+    blocking(move || {
+        set_limit(&store(&app)?, &project, limit)?;
+        changed(&app, &project);
+        view(&app, &project)
+    })
+    .await
+}
+
+/// Welche Grenze den Weg gerade aufhält: ein Monatsbudget oder die eigene.
+#[tauri::command]
+pub async fn journey_budget_check(
+    app: AppHandle,
+    project: PathBuf,
+) -> Result<Option<BudgetBlock>, String> {
+    if let Some(block) =
+        super::history::usage_budget_check(app.clone(), Some(project.clone())).await?
+    {
+        return Ok(Some(block));
+    }
+    blocking(move || match within_limit(&app, &project) {
+        Ok(()) => Ok(None),
+        Err(BudgetStop::Exceeded(block)) => Ok(Some(block)),
+        Err(stop) => Err(stop.to_string()),
     })
     .await
 }
@@ -954,6 +1150,7 @@ pub fn from_afar(app: &AppHandle, project: &Path) -> Result<serde_json::Value, S
         "live": { "task": view.live.task, "phase": view.live.phase, "tool": view.live.tool, "detail": "" },
         "steps": view.steps,
         "seen": mark,
+        "effort": view.effort,
     }))
 }
 

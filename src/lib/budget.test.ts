@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const invoke = vi.fn();
 vi.mock("@tauri-apps/api/core", () => ({ invoke: (...args: unknown[]) => invoke(...args), Channel: class {} }));
 
-import { blockText, budgetQuestion, parseLimit, raiseLimit, raised, suggestLimit, withBudget, type BudgetBlock } from "./budget.svelte";
+import { blockText, budgetQuestion, parseLimit, raiseLabel, raiseLimit, raised, suggestLimit, withBudget, type BudgetBlock } from "./budget.svelte";
 import { formatTokens } from "./history";
-import { t } from "./i18n/index.svelte";
+import { i18n, t } from "./i18n/index.svelte";
 
 const block: BudgetBlock = { scope: "project", unit: "tokens", spent: 1_500_000, limit: 1_000_000 };
 
@@ -104,9 +104,25 @@ describe("Grenze anheben", () => {
 
   it("speichert und nennt die nächste Grenze, die im Weg steht", async () => {
     const next: BudgetBlock = { scope: "total", unit: "usd", spent: 12, limit: 10 };
-    invoke.mockImplementation(async (command: string) => (command === "usage_budget_get" ? config : command === "usage_budget_check" ? next : null));
+    invoke.mockImplementation(async (command: string) => (command === "usage_budget_get" ? config : command === "journey_budget_check" ? next : null));
     expect(await raiseLimit(block, "/a", "2,5")).toEqual(next);
     expect(invoke).toHaveBeenCalledWith("usage_budget_save", { config: { ...config, per_project_tokens: { "/a": 2_500_000 } } });
+  });
+
+  it("hebt die eigene Grenze eines Produkts am Produkt an", async () => {
+    invoke.mockResolvedValue(null);
+    const usd: BudgetBlock = { scope: "product", unit: "usd", spent: 12.4, limit: 12 };
+    expect(await raiseLimit(usd, "/a", "25,5")).toBeNull();
+    expect(invoke).toHaveBeenCalledWith("journey_limit", { project: "/a", limit: { unit: "cents", max: 2_550 } });
+    const time: BudgetBlock = { scope: "product", unit: "minutes", spent: 95, limit: 90 };
+    expect(suggestLimit(time)).toBe(3);
+    await raiseLimit(time, "/a", 2.5);
+    expect(invoke).toHaveBeenCalledWith("journey_limit", { project: "/a", limit: { unit: "minutes", max: 150 } });
+    await expect(raiseLimit(time, "/a", 1.5)).rejects.toBe(t("budget.raiseTooLow"));
+    expect(invoke).not.toHaveBeenCalledWith("usage_budget_save", expect.anything());
+    i18n.set("de");
+    expect(blockText(time)).toBe("Mit 1 Std. 35 Min. ist die Grenze von 1 Std. 30 Min. für diesen Bau erreicht.");
+    expect([usd, time, block].map(raiseLabel)).toEqual(["effort.raiseUsd", "effort.raiseHours", "budget.raiseTokens"]);
   });
 
   it("nimmt keine Grenze an, die schon erreicht ist", async () => {

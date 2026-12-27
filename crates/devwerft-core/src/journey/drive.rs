@@ -4,6 +4,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use super::effort::Estimate;
 use super::model::{Journey, LogKind, Need, Stage, Status, StuckTask, TaskRef, WaitReason};
 use super::picture::ProductPicture;
 use super::trouble::Trouble;
@@ -65,6 +66,14 @@ pub trait Crew {
     fn polish(&mut self, journey: &Journey) -> Result<usize, Trouble>;
     /// Aktualisiert Bausteine, `None` wenn alles aktuell ist.
     fn update(&mut self, journey: &Journey) -> Result<Option<Built>, Trouble>;
+    /// Schätzt den Bau, samt eingestelltem Modell (ADR-0111).
+    fn forecast(&mut self, _journey: &Journey) -> Option<Estimate> {
+        None
+    }
+    /// Bisherige Kosten in Cent, falls der Agent welche meldet.
+    fn spent(&mut self, _journey: &Journey) -> Option<u64> {
+        None
+    }
 }
 
 /// Ergebnis der Endkontrolle.
@@ -144,11 +153,33 @@ pub fn drive(
     journey.status = Status::Working;
     loop {
         sync(journey);
+        let began = clock();
+        let (stage, steps) = (journey.stage, journey.steps());
+        let paid = match stage {
+            Stage::Picture => crew.spent(journey),
+            _ => None,
+        };
         let result = if cancel.load(Ordering::Relaxed) {
             Err(Trouble::Cancelled)
         } else {
             step(journey, crew, clock)
         };
+        if journey.worked(clock() - began) {
+            let cents = crew.spent(journey);
+            journey.close_tally(cents);
+        }
+        if result.is_ok() {
+            if stage == Stage::Picture {
+                let cents = crew
+                    .spent(journey)
+                    .map(|c| c.saturating_sub(paid.unwrap_or(0)));
+                journey.probed(clock() - began, cents);
+            }
+            if journey.steps() > steps {
+                let cents = crew.spent(journey);
+                journey.reached(cents);
+            }
+        }
         match result {
             Ok(Next::Continue) => {
                 journey.waits = 0;
@@ -253,6 +284,11 @@ fn step(
     {
         let tasks = crew.plan(journey, Some(&wish))?;
         journey.wishes.remove(0);
+        if let Some(tally) = &mut journey.tally
+            && !journey.released
+        {
+            tally.wishes += 1;
+        }
         journey.failures = 0;
         journey.stage = Stage::Build;
         journey.polished = journey.polished && tasks < POLISH_FROM;
@@ -280,6 +316,8 @@ fn step(
             }
         }
         Stage::Plan => {
+            let forecast = crew.forecast(journey);
+            journey.expect(forecast);
             let tasks = crew.plan(journey, None)?;
             journey.failures = 0;
             journey.stage = Stage::Build;
@@ -341,6 +379,7 @@ fn build(
             journey.hints.remove(&task.id);
             journey.failures = 0;
             journey.savepoint(now, &built.commit, &task.title);
+            journey.stepped();
             journey.note(now, LogKind::TaskDone, task.title);
         }
         Err(Trouble::Failed(reason)) => {

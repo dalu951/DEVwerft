@@ -7,9 +7,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use devwerft_core::ciwatch::FailedCheck;
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::journey::{
-    Built, CARE_EVERY, Crew, Feature, Inspection, Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney,
-    Problem, ProductPicture, Stage, Status, StuckTask, TaskRef, Trouble, WaitReason, drive,
-    open_for_ideas, should_run,
+    Billing, Builder, Built, CARE_EVERY, Crew, Estimate, Feature, Inspection, Journey, LogKind,
+    MAX_ATTEMPTS, Need, NewJourney, Problem, ProductPicture, Stage, Status, StuckTask, TaskRef,
+    Trouble, WaitReason, drive, open_for_ideas, should_run,
 };
 
 const NOW: i64 = 1_000_000;
@@ -61,6 +61,7 @@ struct Script {
     settle: Option<Trouble>,
     commits: u32,
     planned: u32,
+    cents: Option<u64>,
 }
 
 impl Script {
@@ -88,6 +89,17 @@ impl Script {
 }
 
 impl Crew for Script {
+    fn forecast(&mut self, journey: &Journey) -> Option<Estimate> {
+        let by = Builder {
+            harness: journey.harness,
+            model: Some("modell".into()),
+            billing: Billing::Unknown,
+        };
+        Some(journey.estimate(&by, &[]))
+    }
+    fn spent(&mut self, _: &Journey) -> Option<u64> {
+        self.cents
+    }
     fn allowance(&mut self) -> Result<(), Trouble> {
         self.budget
             .clone()
@@ -628,4 +640,50 @@ fn ideen_sucht_devwerft_erst_bei_einem_fertigen_ruhigen_produkt() {
     assert!(!open_for_ideas(&j), "angehalten");
     j.status = Status::Idle;
     assert!(open_for_ideas(&j));
+}
+
+#[test]
+fn schaetzung_und_aufwand_stehen_am_ende_nebeneinander() {
+    let mut j = journey(true);
+    let mut crew = Script {
+        cents: Some(420),
+        ..Script::default()
+    };
+    j.wishes.push("Suche".into());
+    // Jeder Blick auf die Uhr ist eine Minute später.
+    let time = Cell::new(NOW);
+    let clock = || {
+        time.set(time.get() + 60);
+        time.get()
+    };
+    let never = AtomicBool::new(false);
+    drive(&mut j, &mut crew, &never, &clock, &mut |_| {});
+    assert_eq!((j.stage, j.released), (Stage::Live, true));
+    let tally = j.tally.clone().unwrap();
+    assert!(tally.forecast.is_some());
+    assert_eq!(tally.model.as_deref(), Some("modell"));
+    assert_eq!(tally.wishes, 1);
+    let first = tally.first.unwrap();
+    assert!(first.seconds > 0 && first.seconds < (time.get() - NOW) as u64);
+    assert_eq!(first.cents, Some(420));
+    // Für die Schätzung bleiben das Verstehen der Idee und jeder fertige Schritt.
+    let probe = tally.probe.unwrap();
+    assert!(probe.seconds > 0 && probe.seconds < first.seconds);
+    assert_eq!(probe.cents, Some(0));
+    assert_eq!(tally.steps as usize, crew.count("build"));
+    assert!(tally.reached.unwrap().seconds <= first.seconds);
+
+    // Spätere Wünsche ändern daran nichts mehr.
+    crew.cents = Some(9_000);
+    j.wishes.push("Drucken".into());
+    drive(&mut j, &mut crew, &never, &clock, &mut |_| {});
+    assert_eq!(j.tally, Some(tally));
+}
+
+#[test]
+fn wege_von_frueher_bleiben_ohne_aufwand() {
+    let mut j = journey(true);
+    j.tally = None;
+    run(&mut j, &mut Script::default());
+    assert_eq!((j.stage, &j.tally), (Stage::Live, &None));
 }

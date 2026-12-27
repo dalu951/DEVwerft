@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { RemoteProduct } from "#lib/afar.svelte";
+  import EffortCard from "#lib/components/journey/EffortCard.svelte";
   import NeedCard from "#lib/components/journey/NeedCard.svelte";
   import PictureCard from "#lib/components/journey/PictureCard.svelte";
   import TrialCard from "#lib/components/journey/TrialCard.svelte";
@@ -68,6 +69,7 @@
               picture={j.picture}
               {busy}
               large
+              effort={view.effort}
               asker={canExplain ? product.explainer : null}
               onConfirm={(picture) => product.confirm(picture)}
               onRevise={(text) => product.act({ do: "revise", text })}
@@ -101,6 +103,8 @@
         </div>
       </div>
     {/if}
+
+    {#if view.effort && station(j.stage) >= 1}<EffortCard effort={view.effort} {busy} />{/if}
 
     {#if canDecide && !working && status.state === "waiting"}
       <button class="ui-btn primary" onclick={() => product.act({ do: "continue" })} disabled={busy}>{t("journey.resumeNow")}</button>

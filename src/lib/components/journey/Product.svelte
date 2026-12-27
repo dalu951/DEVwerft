@@ -3,6 +3,7 @@
   import { AttachmentDraft } from "#lib/attachments.svelte";
   import Attachments from "#lib/components/Attachments.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
+  import EffortCard from "#lib/components/journey/EffortCard.svelte";
   import NeedCard from "#lib/components/journey/NeedCard.svelte";
   import LazyView from "#lib/components/LazyView.svelte";
   import TrialCard from "#lib/components/journey/TrialCard.svelte";
@@ -222,8 +223,9 @@
         picture={j.picture}
         {busy}
         harness={j.harness}
+        effort={view!.effort}
         asker={{ project: path, harness: j.harness, topic: `${j.picture.title}: ${j.picture.summary}` }}
-        onConfirm={(picture) => act(() => journeyApi.confirm(path, picture))}
+        onConfirm={(picture, limit) => act(() => journeyApi.confirm(path, picture, limit))}
         onRevise={(text, files) => act(() => journeyApi.revise(path, text, files))}
       />
     {:else}
@@ -276,6 +278,10 @@
         {/each}
       </ul>
     </div>
+  {/if}
+
+  {#if view!.effort && at >= 1}
+    <EffortCard effort={view!.effort} {busy} halted={status.state === "needs-you" && status.need === "budget"} onLimit={(limit) => act(() => journeyApi.limit(path, limit))} />
   {/if}
 
   {#if j.released || p.done > 0}

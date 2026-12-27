@@ -1,7 +1,7 @@
 <script lang="ts">
   // Das Budget dort anheben, wo es den Weg aufhält, statt dafür den Bereich zu wechseln.
   import Pointed from "#lib/components/Pointed.svelte";
-  import { blockText, checkBudget, raiseLimit, suggestLimit, type BudgetBlock } from "#lib/budget.svelte";
+  import { blockText, blocking, raiseLimit, raiseLabel, suggestLimit, type BudgetBlock } from "#lib/budget.svelte";
   import { t } from "#lib/i18n/index.svelte";
 
   let { project, busy, onRaised }: { project: string; busy: boolean; onRaised: () => void } = $props();
@@ -17,7 +17,7 @@
   }
 
   $effect(() => {
-    checkBudget(project).then(show, (err) => (error = String(err)));
+    blocking(project).then(show, (err) => (error = String(err)));
   });
 
   async function raise(event: SubmitEvent) {
@@ -42,7 +42,7 @@
   <p class="ui-muted">{blockText(block)}</p>
   <form onsubmit={raise}>
     <label>
-      {t(block.unit === "usd" ? "budget.raiseUsd" : "budget.raiseTokens")}
+      {t(raiseLabel(block))}
       <input class="ui-input" type="number" min="0" step="any" bind:value={limit} disabled={busy || saving} />
     </label>
     <button class="ui-btn primary" disabled={busy || saving}>{t("budget.raise")}</button>

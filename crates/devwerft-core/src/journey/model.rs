@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use super::effort::Tally;
 use super::picture::ProductPicture;
 use crate::harness::HarnessKind;
 use crate::trial::Report;
@@ -224,6 +225,9 @@ pub struct Journey {
     pub log: Vec<LogEntry>,
     #[serde(default)]
     pub savepoints: Vec<Savepoint>,
+    /// Fehlt bei Wegen aus der Zeit vor ADR-0111, von ihnen ist zu wenig bekannt.
+    #[serde(default)]
+    pub tally: Option<Tally>,
     pub created: i64,
 }
 
@@ -256,6 +260,7 @@ impl Journey {
             last_care: 0,
             log: Vec::new(),
             savepoints: Vec::new(),
+            tally: Some(Tally::default()),
             created: now,
         };
         journey.note(now, LogKind::Started, "");

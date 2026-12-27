@@ -358,6 +358,8 @@ impl Site {
                     cooldown: Cooldown::default(),
                 },
                 budget: &budget,
+                forecast: &|_| None,
+                spent: &|_| None,
                 today: &|| NaiveDate::from_ymd_opt(2026, 12, 22).unwrap(),
                 vault,
                 draft: self.copies.path().join("angefangen.json"),

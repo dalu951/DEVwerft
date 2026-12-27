@@ -89,6 +89,10 @@ impl JourneyStore {
         self.change(|all| {
             if let Some(stored) = all.get_mut(&key(&journey.project)) {
                 journey.wishes.append(&mut stored.inbox);
+                // Auch die Grenze ändert der Mensch, während gebaut wird.
+                if let (Some(own), Some(stored)) = (&mut journey.tally, &stored.tally) {
+                    own.limit = stored.limit;
+                }
             }
             journey.inbox.clear();
             all.insert(key(&journey.project), journey.clone());
@@ -142,6 +146,23 @@ mod tests {
         let stored = store.get(Path::new("/p")).unwrap().unwrap();
         assert_eq!(stored, running);
         assert!(stored.inbox.is_empty());
+    }
+
+    #[test]
+    fn die_grenze_laesst_sich_waehrend_des_bauens_aendern() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = JourneyStore::new(&dir.path().join("journeys.json"));
+        let mut running = journey("/p");
+        store.put(&running).unwrap();
+        let limit = Some(crate::journey::Limit::Minutes(90));
+        store
+            .update(Path::new("/p"), |j| j.tally.as_mut().unwrap().limit = limit)
+            .unwrap();
+        running.tally.as_mut().unwrap().seconds = 7;
+        store.sync(&mut running).unwrap();
+        let stored = store.get(Path::new("/p")).unwrap().unwrap();
+        let tally = stored.tally.unwrap();
+        assert_eq!((tally.limit, tally.seconds), (limit, 7));
     }
 
     #[test]

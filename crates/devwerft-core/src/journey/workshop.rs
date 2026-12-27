@@ -12,6 +12,7 @@ use serde::Serialize;
 
 use super::draft::{DraftFile, Notebook, reopen};
 use super::drive::{Crew, Inspection, MAX_ATTEMPTS, Problem};
+use super::effort::Estimate;
 use super::model::{Journey, StuckTask, TaskRef};
 use super::picture::{self, ProductPicture, Storage, language_name, parse_picture};
 use super::rehearse::rehearse;
@@ -161,6 +162,9 @@ pub struct Supplies<'a> {
     pub packages: PackageRules<'a>,
     /// Fehler, wenn das Budget aufgebraucht ist.
     pub budget: &'a dyn Fn() -> Result<(), String>,
+    /// Schätzung für den Bau und bisherige Kosten in Cent (ADR-0111).
+    pub forecast: &'a dyn Fn(&Journey) -> Option<Estimate>,
+    pub spent: &'a dyn Fn(&Journey) -> Option<u64>,
     pub today: &'a dyn Fn() -> NaiveDate,
     /// Kopien der Daten, außerhalb der Reichweite des Agenten (ADR-0069).
     pub vault: Vault,
@@ -845,6 +849,14 @@ fn plan_goal(root: &Path, journey: &Journey, wish: Option<&str>, tools: &[String
 impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
     fn allowance(&mut self) -> Result<(), Trouble> {
         (self.supplies.budget)().map_err(Trouble::Budget)
+    }
+
+    fn forecast(&mut self, journey: &Journey) -> Option<Estimate> {
+        (self.supplies.forecast)(journey)
+    }
+
+    fn spent(&mut self, journey: &Journey) -> Option<u64> {
+        (self.supplies.spent)(journey)
     }
 
     fn settle(&mut self, journey: &Journey) -> Result<bool, Trouble> {

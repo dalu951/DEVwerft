@@ -1,4 +1,5 @@
 import { invoke } from "#lib/tauri";
+import { duration } from "#lib/duration";
 import { formatCost, formatTokens, historyApi, type BudgetConfig } from "#lib/history";
 import { t } from "#lib/i18n/index.svelte";
 import { ensureTrusted } from "#lib/trust.svelte";
@@ -7,8 +8,9 @@ import { ensureTrusted } from "#lib/trust.svelte";
 // crates/devwerft-core/src/history/meter.rs.
 
 export interface BudgetBlock {
-  scope: "total" | "project";
-  unit: "usd" | "tokens";
+  /** `product`: die eigene Grenze der ersten Fassung (ADR-0111). */
+  scope: "total" | "project" | "product";
+  unit: "usd" | "tokens" | "minutes";
   spent: number;
   limit: number;
 }
@@ -17,8 +19,12 @@ export interface BudgetBlock {
 export const checkBudget = (project: string | null) =>
   invoke<BudgetBlock | null>("usage_budget_check", { project });
 
+/** Welche Grenze „Mein Produkt“ aufhält: ein Monatsbudget oder die eigene. */
+export const blocking = (project: string) => invoke<BudgetBlock | null>("journey_budget_check", { project });
+
 /** Verbrauch und Grenze, die Einheit steht bei Tokens nur einmal. */
 export function amounts(unit: BudgetBlock["unit"], spent: number, limit: number) {
+  if (unit === "minutes") return { spent: duration(spent), limit: duration(limit) };
   return unit === "usd"
     ? { spent: formatCost(spent), limit: formatCost(limit) }
     : { spent: formatTokens(spent), limit: t("history.tokens", { n: formatTokens(limit) }) };
@@ -26,9 +32,8 @@ export function amounts(unit: BudgetBlock["unit"], spent: number, limit: number)
 
 /** Zum Beispiel: Das Monatsbudget ist aufgebraucht: 12,00 $ von 10,00 $. */
 export function blockText(block: BudgetBlock): string {
-  return t(block.scope === "total" ? "budget.usedUp" : "budget.usedUpProject", {
-    ...amounts(block.unit, block.spent, block.limit),
-  });
+  const key = { total: "budget.usedUp", project: "budget.usedUpProject", product: "effort.reached" } as const;
+  return t(key[block.scope], { ...amounts(block.unit, block.spent, block.limit) });
 }
 
 /** Die offene Frage, die `BudgetDialog` zeigt. */
@@ -81,9 +86,18 @@ export function parseLimit(input: string | number | null | undefined, scale = 1)
 
 export const MILLION = 1_000_000;
 
-/** Vorschlag für eine neue Grenze, in Dollar oder Millionen Tokens. */
+/** Wie viel eine Eingabe in der Einheit der Grenze ist: Dollar, Millionen Tokens oder Stunden. */
+const SCALE = { usd: 1, tokens: MILLION, minutes: 60 } as const;
+
+export function raiseLabel({ scope, unit }: BudgetBlock) {
+  if (scope === "product") return unit === "usd" ? "effort.raiseUsd" : "effort.raiseHours";
+  return unit === "usd" ? "budget.raiseUsd" : "budget.raiseTokens";
+}
+
+/** Vorschlag für eine neue Grenze, in Dollar, Millionen Tokens oder Stunden. */
 export function suggestLimit(block: BudgetBlock): number {
   const wanted = Math.max(block.limit * 2, block.spent * 1.5);
+  if (block.unit === "minutes") return Math.ceil(wanted / 30) / 2;
   // Tokens auf Zehntausend genau, damit auch kleine Grenzen eine brauchbare Zahl ergeben.
   return block.unit === "usd" ? Math.ceil(wanted) : Math.ceil(wanted / 10_000) / 100;
 }
@@ -97,9 +111,14 @@ export function raised(config: BudgetConfig, block: BudgetBlock, project: string
 
 /** Hebt die erreichte Grenze an. Gibt zurück, welche danach noch im Weg steht. */
 export async function raiseLimit(block: BudgetBlock, project: string, input: string | number | null): Promise<BudgetBlock | null> {
-  const value = parseLimit(input, block.unit === "usd" ? 1 : MILLION);
+  const value = parseLimit(input, SCALE[block.unit]);
   if (value === null || !(value > block.spent)) throw t("budget.raiseTooLow");
   const limit = block.unit === "usd" ? value : Math.round(value);
-  await historyApi.budgetSave(raised(await historyApi.budgetGet(), block, project, limit));
-  return checkBudget(project);
+  if (block.scope === "product") {
+    const own = block.unit === "usd" ? { unit: "cents", max: Math.round(limit * 100) } : { unit: "minutes", max: limit };
+    await invoke("journey_limit", { project, limit: own });
+  } else {
+    await historyApi.budgetSave(raised(await historyApi.budgetGet(), block, project, limit));
+  }
+  return blocking(project);
 }
