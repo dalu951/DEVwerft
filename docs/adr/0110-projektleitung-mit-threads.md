@@ -21,6 +21,14 @@
     geändert hat. Gehört davon etwas einem anderen, legt DEVwerft es zurück, und der Agent löst seinen Auftrag
     ohne diese Datei. Freie Dateien außerhalb seines Bereichs gehen dabei an ihn über. Das Anmelden geschieht unter der Sperre
     der Ablage, zwei Pins können also nie dieselbe Datei bekommen.
+  - **Auch ein fertiger Pin behält seine Dateien,** solange eine Kopie seinen Stand noch nicht enthält. Sonst
+    änderte ein anderer sie blind, etwa wenn er nach einem Absturz seinen Auftrag von vorn liest. DEVwerft legt
+    solche Änderungen zurück und holt sofort den neuen Stand in die Kopie. Danach darf der Agent darauf
+    aufbauen, falls sein Auftrag noch etwas braucht.
+  - **Nach einem Absturz** stellt ein Pin zuerst fest, wie viel vom Projekt seine Kopie schon enthält, und
+    vergleicht damit. Der vermerkte Stand kann einen Merge zurückliegen, dann gälte die Arbeit anderer als
+    seine. Sperrdateien von Git, die länger als fünf Sekunden unberührt sind, räumt DEVwerft in den Kopien weg,
+    ebenso `config.lock`. Den Index im Projektordner fasst es nicht an, dort arbeitet auch der Mensch.
   - **Ein Bereich bleibt belegt,** bis die Arbeit übernommen oder verworfen ist, auch wenn der Pin hängt.
   - **Ablauf eines Pins:** eigene Arbeitskopie, Einrichtung, Prüfungen vor der Arbeit, Arbeit mit Tests
     zuerst, Prüfungen von DEVwerft, Nachbessern (höchstens dreimal hintereinander), Selbstprüfung, Übernehmen.
@@ -57,6 +65,10 @@
   - DEVwerft überschreibt `.git/config` an Ort und Stelle (`git/config.rs`), sonst verliert ein gerade laufender
     abgeschotteter Agent den Schreibschutz darauf (ADR-0043). Ersetzt `git` selbst die Datei, etwa beim Eintragen
     eines Remotes, gilt der Schutz für diesen Lauf nicht mehr.
+  - Endet die App genau beim Anlegen einer Kopie, bleibt eine leere Kopie übrig. Sie steht unter „Parallel“ und
+    lässt sich dort verwerfen.
+  - Stirbt Git selbst mitten im Übernehmen, liegen dessen Dateien ungesichert im Projektordner. Dann warten die
+    Pins, und DEVwerft bietet wie sonst an, sie zu sichern und zu übernehmen.
 - **Verworfen:**
   - *Den geführten Ablauf (ADR-0012) je Pin:* Er verlangt scheiternde neue Tests. Doku, Umbauten und
     Aufräumarbeiten könnten Pins dann nicht erledigen.

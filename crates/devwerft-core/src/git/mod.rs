@@ -11,6 +11,7 @@ mod graph;
 mod history;
 mod hooks;
 mod leftover;
+mod locks;
 mod native;
 mod origin;
 mod push;

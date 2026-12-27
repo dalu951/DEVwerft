@@ -165,7 +165,7 @@ Each pin works in its own copy of the project. DEVwerft checks the result, has f
 
 ### No file twice
 
-Up to ten pins work at once. Each one owns certain files and folders. DEVwerft starts a pin only when nobody else is working on them. If it needs some of them, it waits, and you see for whom. If a pin changes someone else's file anyway, DEVwerft puts it back. If you work on the same files yourself at the same time, there can be a conflict as usual. The pin then resolves it.
+Up to ten pins work at once. Each one owns certain files and folders. DEVwerft starts a pin only when nobody else is working on them. If it needs some of them, it waits, and you see for whom. If a pin changes someone else's file anyway, DEVwerft puts it back. If the other pin has already finished, the pin also gets its work and can build on it. If you work on the same files yourself at the same time, there can be a conflict as usual. The pin then resolves it.
 
 ### What pins may do
 

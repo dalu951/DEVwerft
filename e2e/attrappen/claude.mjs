@@ -112,7 +112,9 @@ document.querySelector("#mehr").addEventListener("click", () => {
 
 /** So lange arbeitet der Agent, damit die App mitten in der Arbeit enden kann (ADR-0105). */
 const halted = () => {
-  while (existsSync(`${process.env.HOME}/.claude/halt`)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+  // Hinter dem Windows-Schutz sieht der Agent nur, was neben ihm liegt, nicht den Heimordner.
+  const halts = [join(import.meta.dirname, "halt"), `${process.env.HOME}/.claude/halt`];
+  while (halts.some((halt) => existsSync(halt))) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
 };
 
 /** Projektleitung (ADR-0110): zehn Teile zugleich, danach einer, der alle braucht. */
@@ -137,12 +139,12 @@ function lead(prompt) {
       write("verzeichnis.txt", `${readdirSync("teile").sort().join("\n")}\n`);
       return "Das Verzeichnis nennt alle Teile.";
     }
-    // Einer greift in fremde Dateien, einer liefert erst etwas Kaputtes.
-    if (n === "3") write("teile/teil-4.txt", "von Pin 3\n");
+    // Einer greift in fremde Dateien, solange er sie nicht vor sich hat. Einer liefert erst etwas Kaputtes.
+    if (n === "3" && !existsSync("teile/teil-4.txt")) write("teile/teil-4.txt", "von Pin 3\n");
     write(`teile/teil-${n}.txt`, n === "5" ? "kaputt\n" : `Teil ${n}\n`);
     return `Teil ${n} liegt da.`;
   }
-  if (prompt.includes("files that belong to other pins")) return "Es geht auch ohne die fremde Datei.";
+  if (prompt.includes("files that belong to other pins") || prompt.includes("files that other pins changed too")) return "Es geht auch ohne die fremde Datei.";
   if (prompt.includes("DEVwerft checked your work and this failed")) {
     write("teile/teil-5.txt", "Teil 5\n");
     return "Teil 5 ist heil.";

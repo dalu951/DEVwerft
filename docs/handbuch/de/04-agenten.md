@@ -165,7 +165,7 @@ Jeder Pin arbeitet in seiner eigenen Kopie des Projekts. DEVwerft prüft das Erg
 
 ### Keine Datei doppelt
 
-Bis zu zehn Pins arbeiten zugleich. Jeder besitzt bestimmte Dateien und Ordner. DEVwerft startet einen Pin erst, wenn niemand anderes daran arbeitet. Braucht er etwas davon, wartet er, und du siehst, auf wen. Ändert ein Pin trotzdem eine fremde Datei, legt DEVwerft sie zurück. Arbeitest du selbst nebenher an denselben Dateien, kann es wie sonst auch zu einem Konflikt kommen. Den löst dann der Pin.
+Bis zu zehn Pins arbeiten zugleich. Jeder besitzt bestimmte Dateien und Ordner. DEVwerft startet einen Pin erst, wenn niemand anderes daran arbeitet. Braucht er etwas davon, wartet er, und du siehst, auf wen. Ändert ein Pin trotzdem eine fremde Datei, legt DEVwerft sie zurück. Ist der andere Pin schon fertig, bekommt der Pin dabei gleich dessen Stand und kann darauf aufbauen. Arbeitest du selbst nebenher an denselben Dateien, kann es wie sonst auch zu einem Konflikt kommen. Den löst dann der Pin.
 
 ### Was Pins dürfen
 

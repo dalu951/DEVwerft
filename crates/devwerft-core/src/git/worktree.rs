@@ -84,6 +84,11 @@ impl Repo {
                 )
                 .is_ok()
             || base_dir.join(&name).exists()
+            // Ein Absturz ließ die Sperre des Branches liegen. Darunter ginge nichts mehr.
+            || main
+                .commondir()
+                .join(format!("refs/heads/{WORKTREE_BRANCH_PREFIX}{name}.lock"))
+                .exists()
         {
             name = format!("{slug}-{n}");
             n += 1;
