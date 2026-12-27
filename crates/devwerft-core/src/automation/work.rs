@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::brief::follow_up;
 use super::{Cause, CheckNote, Outcome};
-use crate::care::scan_secrets;
+use crate::care::{SecretFinding, scan_secrets};
 use crate::copies::{Copies, Copy, CopyError, SetupRun, Supplier, Supply, lacks_packages};
 use crate::diagnostics;
 use crate::flow::{
@@ -33,7 +33,7 @@ const NO_CODE: &str =
 const NO_PACKAGES: &str = "In der Arbeitskopie fehlen die Pakete des Projekts. Stelle unter \
                            „Sitzungen“ im Reiter „Parallel“ ein, was vor dem Start läuft.";
 /// Für den Agenten, wenn Prüfungen nicht laufen können.
-const WITHOUT: &str = "Note from DEVwerft: some packages of the project are not installed in this \
+pub(crate) const WITHOUT: &str = "Note from DEVwerft: some packages of the project are not installed in this \
                        copy, so some checks cannot run. Do not install them yourself and do not \
                        work around it. Say in your report what you could not check.";
 
@@ -43,6 +43,17 @@ fn ask(
     prompt: String,
     read_only: bool,
     cancel: &AtomicBool,
+) -> Result<String, FlowError> {
+    ask_watched(agent, prompt, read_only, cancel, &mut |_, _| {})
+}
+
+/// Wie [`ask`], meldet aber auch, was der Agent gerade tut.
+pub(crate) fn ask_watched(
+    agent: &mut dyn Agent,
+    prompt: String,
+    read_only: bool,
+    cancel: &AtomicBool,
+    activity: &mut dyn FnMut(&str, &str),
 ) -> Result<String, FlowError> {
     if cancel.load(Ordering::Relaxed) {
         return Err(FlowError::Cancelled);
@@ -57,7 +68,7 @@ fn ask(
         prompt,
         read_only,
     };
-    let reply = agent.run(&step, &mut |_, _| {})?;
+    let reply = agent.run(&step, activity)?;
     let report = shortened(reply.summary.trim());
     if reply.success {
         Ok(report)
@@ -163,6 +174,37 @@ impl<'a> Desk<'a> {
         &self.name
     }
 
+    /// Eine Kopie, in der schon gearbeitet wurde. `start` ist der Commit, mit
+    /// dem die Arbeit verglichen wird.
+    pub fn reopen(
+        copies: &'a Copies,
+        repo: &'a Repo,
+        name: &str,
+        start: &str,
+        aside: &[String],
+    ) -> Result<Self, CopyError> {
+        let worktree = repo.worktree(name)?;
+        Ok(Self {
+            start: Some(start.to_string()),
+            copies,
+            repo,
+            name: worktree.name,
+            path: worktree.path,
+            before: RefCell::new(aside.iter().cloned().collect()),
+            needs_setup: false,
+        })
+    }
+
+    /// Ab jetzt zählt nur, was sich gegenüber `commit` ändert.
+    pub(crate) fn compare_with(&mut self, commit: String) {
+        self.start = Some(commit);
+    }
+
+    /// Was nicht vom Agenten stammt.
+    pub fn aside(&self) -> Vec<String> {
+        self.before.borrow().iter().cloned().collect()
+    }
+
     /// Commit, von dem die Kopie ausgeht.
     pub fn start(&self) -> Option<&str> {
         self.start.as_deref()
@@ -184,6 +226,29 @@ impl<'a> Desk<'a> {
                 Vec::new()
             }
         }
+    }
+
+    /// Was in `files` wie Zugangsdaten aussieht und vorher noch nicht dastand.
+    fn new_secrets(&self, files: &[String]) -> Vec<String> {
+        let start = self.start.as_deref();
+        let known = start.and_then(|start| Repo::open(&self.path).ok()?.since(start).ok());
+        let known = known.unwrap_or_default();
+        let mut found = Vec::new();
+        for file in files {
+            let Ok(text) = fs::read_to_string(self.path.join(file)) else {
+                continue;
+            };
+            let before = known.iter().find(|f| f.path == *file);
+            let before = before.and_then(|f| f.before.as_deref()).unwrap_or_default();
+            let old = scan_secrets(file, before);
+            for secret in scan_secrets(file, &text) {
+                let same = |o: &SecretFinding| o.rule == secret.rule && o.preview == secret.preview;
+                if !old.iter().any(same) {
+                    found.push(format!("{}:{} ({})", secret.file, secret.line, secret.rule));
+                }
+            }
+        }
+        found
     }
 
     /// Übrig gebliebene Konfliktzeichen (ADR-0102). Auch dafür läuft kein Code.
@@ -241,7 +306,7 @@ impl<'a> Desk<'a> {
 
     /// Spielt fehlende Pakete ein. Was dabei an Dateien entsteht, zählt nicht
     /// als Arbeit des Agenten.
-    fn supply(&self, checker: &dyn Checker) -> Result<Supply, FlowError> {
+    pub(crate) fn supply(&self, checker: &dyn Checker) -> Result<Supply, FlowError> {
         let changes = || {
             self.changes()
                 .map_err(|e| FlowError::Workspace(e.to_string()))
@@ -395,19 +460,19 @@ pub fn revise(
     })
 }
 
-struct Verdict {
-    notes: Vec<CheckNote>,
-    failures: Vec<crate::flow::CheckResult>,
-    secrets: Vec<String>,
+pub(crate) struct Verdict {
+    pub notes: Vec<CheckNote>,
+    pub failures: Vec<CheckResult>,
+    pub secrets: Vec<String>,
 }
 
 impl Verdict {
-    fn clean(&self) -> bool {
+    pub fn clean(&self) -> bool {
         self.failures.is_empty() && self.secrets.is_empty()
     }
 }
 
-fn verify(
+pub(crate) fn verify(
     desk: &Desk<'_>,
     files: &[String],
     run_code: bool,
@@ -421,12 +486,7 @@ fn verify(
             Ok(())
         }
     };
-    let secrets: Vec<String> = files
-        .iter()
-        .filter_map(|f| Some((f, fs::read_to_string(desk.path.join(f)).ok()?)))
-        .flat_map(|(f, text)| scan_secrets(f, &text))
-        .map(|s| format!("{}:{} ({})", s.file, s.line, s.rule))
-        .collect();
+    let secrets = desk.new_secrets(files);
     let mut verdict = Verdict {
         notes: vec![CheckNote {
             name: SECRET_SCAN.into(),

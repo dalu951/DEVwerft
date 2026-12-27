@@ -606,6 +606,7 @@ fn jeder_startweg_ohne_aufsicht_ist_bekannt() {
             "ciwatch.rs",
             "ideas.rs",
             "journey.rs",
+            "lead.rs",
             "logins.rs",
             "resume.rs",
             "review.rs"

@@ -298,6 +298,10 @@
       {#key project.id}
         {#if active === "Übersicht"}
           <ProjectHome {project} agents={projectAgents} onNavigate={(s) => (active = s)} />
+        {:else if active === "Projektleitung"}
+          <LazyView name="LeadView" load={() => import("#lib/components/LeadView.svelte").then((m) => m.default)}>
+            {#snippet children(Comp)}<Comp project={project.path} onNavigate={(s) => (active = s)} />{/snippet}
+          </LazyView>
         {:else if active === "Sitzungen"}
           <LazyView name="Sessions" load={() => import("#lib/Sessions.svelte").then((m) => m.default)}>
             {#snippet children(Comp)}<Comp {project} draft={sessionDraft} onDraftTaken={() => (sessionDraft = null)} onReview={() => (active = "Prüfen")} onHistory={() => (active = "Verlauf")} />{/snippet}

@@ -6,8 +6,17 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Neue Funktionen
 
+- **Projektleitung mit Threads:** Unter „Projektleitung“ schreibst du, was entstehen soll. Die Leitung verteilt die Arbeit an bis zu zehn Threads zugleich. Jeder arbeitet in seiner eigenen Kopie, wird geprüft, bessert nach und wird übernommen. Zwei Threads bearbeiten nie dieselbe Datei, darüber wacht DEVwerft selbst. Du legst fest, was sie dürfen, und erlaubst auf Wunsch alles mit einem Klick. Das geht mit jedem unterstützten Agenten.
 - **Dein Produkt am eigenen Handy:** „Code fürs Handy zeigen“ öffnet dein Produkt für 30 Minuten im Heimnetz. Du scannst den Code und probierst es sofort aus. Veröffentlichte Produkte haben jetzt Name und Symbol und lassen sich wie eine App auf den Startbildschirm legen. Mit eigener Datenbank geht das Ansehen im Heimnetz noch nicht.
 - **Produkte gemeinsam benutzen:** Eine Einkaufsliste für die Familie, die alle sehen und sonst niemand: Neue Produkte mit Anmeldung haben jetzt Gruppen. Du lädst andere mit einem Link ein, Privates bleibt daneben privat. Neue Konten gibt es nur mit Einladung. Hat jemand sein Passwort vergessen, gibst du einen Link für ein neues weiter, ganz ohne E-Mail. Vor dem Veröffentlichen probiert DEVwerft mit drei Testkonten aus, dass nur die Gruppe ihre Einträge sieht.
+
+### Behoben
+
+- **Mehrere Arbeitskopien auf einmal:** Wurden zwei Kopien im selben Augenblick angelegt, konnte eine davon scheitern.
+- **Schutz der Git-Einstellungen:** Legte DEVwerft eine Arbeitskopie an oder entfernte sie, konnte ein gerade laufender Agent danach die Git-Einstellungen des Projekts ändern. Das ist jetzt ausgeschlossen.
+- **Eigene neue Datei im Weg:** Liegt im Projektordner eine neue Datei, die auch die Arbeit eines Agenten mitbringt, bietet DEVwerft jetzt an, sie zu sichern. Bisher kam nur eine Fehlermeldung.
+- **Speichern unter Windows:** Las gerade jemand eine Datei von DEVwerft, konnte das Speichern mit „Access is denied“ scheitern. DEVwerft wartet jetzt den Augenblick ab.
+- **Probelauf klickt genauer:** Lud eine Seite noch etwas nach, konnte der Probelauf danebenklicken und eine funktionierende Funktion als kaputt melden. Er klickt jetzt erst, wenn nichts mehr verrutscht.
 
 ## [0.1.3] – 25.12.2026
 

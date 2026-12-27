@@ -5,7 +5,7 @@
 import { t, type MessageKey } from "#lib/i18n/index.svelte";
 
 /** Bereiche, die auf dem gewählten Projekt arbeiten. */
-export const projectSections = ["Mein Produkt", "Übersicht", "Sitzungen", "Verlauf", "Prüfen", "Dateien", "Roadmap", "Ideen", "Design", "Git", "Terminal", "Automationen", "Repo-Pflege", "Gelernt"] as const;
+export const projectSections = ["Mein Produkt", "Übersicht", "Projektleitung", "Sitzungen", "Verlauf", "Prüfen", "Dateien", "Roadmap", "Ideen", "Design", "Git", "Terminal", "Automationen", "Repo-Pflege", "Gelernt"] as const;
 /** Steht über allem: was in irgendeinem Projekt auf den Menschen wartet (ADR-0062). */
 export const INBOX = "Wartet auf dich";
 /** Bereiche für alle Projekte. */
@@ -23,6 +23,7 @@ export const sectionLabel: Record<Area, MessageKey> = {
   [INBOX]: "nav.inbox",
   "Mein Produkt": "nav.product",
   Übersicht: "nav.overview",
+  Projektleitung: "nav.lead",
   Sitzungen: "nav.sessions",
   Verlauf: "nav.history",
   Dateien: "nav.files",

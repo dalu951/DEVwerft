@@ -219,7 +219,8 @@
       const top = deepest(x, y);
       const mine = top && (inside(top, el) || inside(el, top) || [...(el.labels ?? [])].some((l) => inside(top, l)));
       if (!mine) return { error: "covered", by: top ? label(top) : "" };
-      return { x, y };
+      // Auf der ganzen Seite gemessen, verrät derselbe Ort, dass nichts mehr verrutscht.
+      return { x, y, place: [Math.round(x + scrollX), Math.round(y + scrollY)] };
     },
     // Feld leeren. Datum, Zahl und Ähnliches lassen sich nicht tippen und werden gesetzt.
     prepare: (target, value) => {
