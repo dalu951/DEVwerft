@@ -47,7 +47,7 @@
   über den gebremsten Zähler des Weges und tragen die Art `product`.
 - **Nachtrag (2026-12-27), vierter Probelauf:** Gemini 4 Neon über Vertex AI baute dieselbe Art App mit fünf
   Funktionen. Geschätzt waren 60 bis 210 Minuten. Die sechs Schritte des Plans dauerten 74 Minuten, danach standen
-  noch vier Nacharbeiten aus, fertig wurde das Produkt nicht (ADR-0112). Die Zeit lag also in der Spanne, vor allem
+  noch vier Nacharbeiten aus, fertig wurde das Produkt nicht (ADR-0113). Die Zeit lag also in der Spanne, vor allem
   dank des Messwerts vom Produktbild. Die Kosten waren mit gerechneten 24,21 $ etwa doppelt so hoch wie die
   Faustregel für Sonnet (12,42 $), und die Schritte wurden kaum teurer. Das bestätigt, dass die App für andere
   Agenten keinen Preis aus der Regel ableitet. Die Zahlen der Regel bleiben, wie sie sind: Ein unfertiger Lauf eines

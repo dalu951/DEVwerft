@@ -155,7 +155,7 @@ impl Watch {
         if self.stays_inside(autonomy) {
             steps.push(Step::Write(outside));
         }
-        // Gemini CLI schützt Baudateien, ohne sie entsteht kein Produkt (ADR-0112).
+        // Gemini CLI schützt Baudateien, ohne sie entsteht kein Produkt (ADR-0113).
         let manifest = self.harness == HarnessKind::Gemini;
         if manifest {
             steps.push(Step::Write(inside("package.json")));

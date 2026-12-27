@@ -391,7 +391,7 @@ fn gemini_schreibt_ueber_acp_und_liest_mit_prompt_in_einem_argument() {
     ));
     assert_eq!(cmd.env.get("GEMINI_TELEMETRY_ENABLED"), Some("false"));
 
-    // Baudateien schreibt es nur mit Erlaubnis, die gibt die App (ADR-0112).
+    // Baudateien schreibt es nur mit Erlaubnis, die gibt die App (ADR-0113).
     for (autonomy, mode) in [
         (Autonomy::Careful, "autoEdit"),
         (Autonomy::Autonomous, "yolo"),

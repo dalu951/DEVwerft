@@ -1,4 +1,4 @@
-# ADR-0112: Gemini darf Baudateien schreiben, und ein neues Produkt braucht einen Testlauf
+# ADR-0113: Gemini darf Baudateien schreiben, und ein neues Produkt braucht einen Testlauf
 
 - **Status:** angenommen (2026-12-27), ergänzt ADR-0017, ADR-0039 und ADR-0086
 - **Kontext:** Im ersten vollständigen Probebau mit Gemini CLI 0.74.1 liefen alle sechs Schritte durch, das Produkt

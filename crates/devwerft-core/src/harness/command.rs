@@ -341,7 +341,7 @@ pub fn build_command_with(
             acp = order;
             args
         }
-        // Ohne diesen Weg lehnt Gemini CLI jede `package.json` still ab (ADR-0112).
+        // Ohne diesen Weg lehnt Gemini CLI jede `package.json` still ab (ADR-0113).
         HarnessKind::Gemini if req.autonomy != Autonomy::ReadOnly => {
             let (args, order) = gemini_acp(req, task, backend, &mut env);
             acp = Some(order);
