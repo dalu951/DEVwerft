@@ -46,8 +46,9 @@ pub enum Stage {
 pub trait Office {
     fn stage(&self, stage: Stage);
     fn activity(&self, tool: &str, detail: &str);
-    /// Meldet geänderte Dateien an. Zurück kommt, was anderen gehört.
-    fn claim(&self, files: &[String]) -> Result<Vec<Taken>, FlowError>;
+    /// Meldet geänderte Dateien an. Zurück kommt, was anderen gehört. `newer` ist
+    /// im Projekt inzwischen anders als in der Kopie.
+    fn claim(&self, files: &[String], newer: &[String]) -> Result<Vec<Taken>, FlowError>;
     /// Holt neue Nachrichten ab.
     fn notes(&self) -> Result<Vec<String>, FlowError>;
     /// Bereiche der anderen Threads, mit ihrem Titel.
@@ -194,7 +195,7 @@ impl Job<'_, '_, '_> {
             let files = self.changes()?;
             if files.is_empty() && !self.merging()? {
                 // Eine Frage beantwortet oder alles war schon da.
-                self.crew.office.claim(&[])?;
+                self.crew.office.claim(&[], &[])?;
                 return Ok(end(State::Done, None));
             }
             if let Some(prompt) = self.examine(&files)? {
@@ -272,6 +273,7 @@ impl Job<'_, '_, '_> {
     fn baseline(&mut self) -> Result<(), FlowError> {
         let office = self.crew.office;
         office.stage(Stage::Baseline);
+        self.pick_up()?;
         self.gaps = !self.desk.supply(self.crew.checker)?.gaps.is_empty();
         if let Some(start) = self.desk.start() {
             office.moved(start, &self.desk.aside());
@@ -291,6 +293,23 @@ impl Job<'_, '_, '_> {
         })?;
         office.keep_red(&red)?;
         self.red = Some(red);
+        Ok(())
+    }
+
+    /// Endete die App mitten in einem Merge, liegen Sperren von Git herum, und die
+    /// Kopie enthält schon mehr vom Projekt als vermerkt. Mit dem alten Vergleich
+    /// gälte die Arbeit anderer Threads als die dieses Threads.
+    fn pick_up(&mut self) -> Result<(), FlowError> {
+        let copy = self.copy()?;
+        copy.clear_abandoned_locks().map_err(trouble)?;
+        let worktree = self.crew.repo.worktree(self.desk.name()).map_err(trouble)?;
+        let (Some(start), Some(base)) = (self.desk.start(), worktree.base) else {
+            return Ok(());
+        };
+        let known = copy.contains_up_to(&base).map_err(trouble)?;
+        if copy.is_before(start, &known).map_err(trouble)? {
+            self.desk.compare_with(known);
+        }
         Ok(())
     }
 
@@ -356,7 +375,16 @@ impl Job<'_, '_, '_> {
     fn examine(&mut self, files: &[String]) -> Result<Option<String>, FlowError> {
         self.crew.office.stage(Stage::Checking);
         // Billig und zuerst: Gehört alles davon diesem Thread?
-        let taken = self.crew.office.claim(files)?;
+        // Wird dabei gerade ein anderer fertig, steht seine Arbeit erst danach fest.
+        let mut newer = self.newer()?;
+        let taken = loop {
+            let taken = self.crew.office.claim(files, &newer)?;
+            let now = self.newer()?;
+            if now == newer {
+                break taken;
+            }
+            newer = now;
+        };
         if !taken.is_empty() {
             self.checks = vec![CheckNote {
                 name: FOREIGN_FILES.into(),
@@ -393,21 +421,82 @@ impl Job<'_, '_, '_> {
         Ok(Some(follow_up(&verdict.failures, &verdict.secrets)))
     }
 
-    /// Fremde Dateien sind danach wieder so wie im Projekt.
-    fn give_back(&self, taken: &[Taken]) -> Result<String, FlowError> {
+    /// Fremde Dateien sind danach wieder so wie im Projekt. Ist ihr Besitzer
+    /// schon fertig, kommt sein Stand gleich mit in die Kopie.
+    fn give_back(&mut self, taken: &[Taken]) -> Result<String, FlowError> {
         let copy = self.copy()?;
         let start = self.desk.start().unwrap_or("HEAD");
-        let mut list = String::new();
-        for Taken { file, by } in taken {
+        let (mut others, mut done) = (String::new(), String::new());
+        for taken in taken {
+            let (file, by) = (&taken.file, taken.by);
             copy.put_back(start, file).map_err(trouble)?;
-            list.push_str(&format!("- {file} (belongs to pin #{by})\n"));
+            if taken.done {
+                done.push_str(&format!("- {file} (pin #{by})\n"));
+            } else {
+                others.push_str(&format!("- {file} (belongs to pin #{by})\n"));
+            }
         }
-        Ok(format!(
-            "You changed files that belong to other pins. DEVwerft put them back as they are \
-             in the project:\n{list}Solve your order without changing them. If something is \
-             impossible that way, leave it out and say in your report what you need. Do not \
-             commit."
-        ))
+        let mut parts = Vec::new();
+        if !others.is_empty() {
+            parts.push(format!(
+                "You changed files that belong to other pins. DEVwerft put them back as they are \
+                 in the project:\n{others}Solve your order without changing them. If something is \
+                 impossible that way, leave it out and say in your report what you need. Do not \
+                 commit."
+            ));
+        }
+        if !done.is_empty() {
+            // Erst sichern, dann holen. Beides kann etwas für den Agenten übrig lassen.
+            let open = match self.commit()? {
+                Some(prompt) => Some(prompt),
+                None => match self.take_in()? {
+                    Some(SyncOutcome::Conflicts { files }) => Some(conflict_prompt(&files)),
+                    _ => None,
+                },
+            };
+            parts.push(format!(
+                "You changed files that other pins changed too. Those pins finished meanwhile and \
+                 their work counts, so your changes to these files are gone:\n{done}Look at the \
+                 files as they are now. Only if your order still needs something in them, change \
+                 them again on top of that, as little as possible, and keep the work of the other \
+                 pins. Do not commit."
+            ));
+            parts.extend(open);
+        }
+        Ok(parts.join("\n\n"))
+    }
+
+    /// Wo das Projekt gerade steht, falls die Kopie das noch nicht kennt.
+    fn tip(&self) -> Result<Option<String>, FlowError> {
+        let worktree = self.crew.repo.worktree(self.desk.name()).map_err(trouble)?;
+        let Some(base) = worktree.base.filter(|_| worktree.behind > 0) else {
+            return Ok(None);
+        };
+        self.crew
+            .repo
+            .commit_named(&base)
+            .map(Some)
+            .map_err(trouble)
+    }
+
+    /// Dateien, die im Projekt inzwischen anders sind als am Anfang der Kopie.
+    fn newer(&self) -> Result<Vec<String>, FlowError> {
+        let (Some(start), Some(tip)) = (self.desk.start(), self.tip()?) else {
+            return Ok(Vec::new());
+        };
+        self.crew.repo.changed_from(start, &tip).map_err(trouble)
+    }
+
+    /// Holt den neuen Stand des Projekts in die Kopie. `None`, wenn sie ihn hat.
+    fn take_in(&mut self) -> Result<Option<SyncOutcome>, FlowError> {
+        let Some(tip) = self.tip()? else {
+            return Ok(None);
+        };
+        let merged = self.copy()?.merge(&tip).map_err(trouble)?;
+        // Ab jetzt zählt, was sich gegenüber dem neuen Stand ändert.
+        self.desk.compare_with(tip.clone());
+        self.crew.office.moved(&tip, &self.desk.aside());
+        Ok(Some(merged))
     }
 
     fn fingerprint(&self, files: &[String]) -> u64 {
@@ -551,17 +640,10 @@ impl Job<'_, '_, '_> {
 
     /// Holt den neuen Stand des Projekts in die Kopie und prüft ihn dort.
     fn catch_up(&mut self) -> Result<Option<String>, FlowError> {
-        let worktree = self.crew.repo.worktree(self.desk.name()).map_err(trouble)?;
-        let Some(base) = worktree.base.filter(|_| worktree.behind > 0) else {
-            return Ok(None);
-        };
-        let tip = self.crew.repo.commit_named(&base).map_err(trouble)?;
-        let merged = self.copy()?.merge(&tip).map_err(trouble)?;
-        // Ab jetzt zählt, was sich gegenüber dem neuen Stand ändert.
-        self.desk.compare_with(tip.clone());
-        self.crew.office.moved(&tip, &self.desk.aside());
-        if let SyncOutcome::Conflicts { files } = merged {
-            return Ok(Some(conflict_prompt(&files)));
+        match self.take_in()? {
+            None => return Ok(None),
+            Some(SyncOutcome::Conflicts { files }) => return Ok(Some(conflict_prompt(&files))),
+            Some(_) => {}
         }
         let files = self.changes()?;
         if files.is_empty() {

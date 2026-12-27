@@ -302,3 +302,15 @@ fn fehlt_der_ausgangsbranch_geht_die_arbeit_in_den_aktuellen() {
     ));
     assert!(dir.path().join("suche.txt").is_file());
 }
+
+#[test]
+fn eine_liegengebliebene_sperre_verhindert_keine_neue_kopie() {
+    let (dir, base, repo) = projekt();
+    let branches = dir.path().join(".git/refs/heads/devwerft");
+    fs::create_dir_all(&branches).unwrap();
+    schreibe(&branches, "suche.lock", "");
+    let copy = repo
+        .add_worktree(base.path(), "Suche", "claude")
+        .expect("neue Kopie");
+    assert_eq!(copy.name, "suche-2");
+}

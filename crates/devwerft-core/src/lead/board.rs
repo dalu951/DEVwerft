@@ -217,6 +217,8 @@ impl Thread {
 pub struct Taken {
     pub file: String,
     pub by: u64,
+    /// Er ist fertig, nur kennt diese Kopie seinen Stand noch nicht.
+    pub done: bool,
 }
 
 /// Warum die Leitung dran ist.
@@ -398,18 +400,32 @@ impl Board {
 
     /// Ein Thread meldet an, was er geändert hat. Was einem anderen gehört,
     /// kommt zurück und zählt nicht als seines. Alles andere gehört ab jetzt ihm.
-    pub fn claim(&mut self, id: u64, files: &[String]) -> Vec<Taken> {
+    ///
+    /// `newer` sind die Dateien, die im Projekt inzwischen anders sind als in
+    /// seiner Kopie. Darunter gehört auch das eines fertigen Threads noch diesem:
+    /// Sonst bearbeiteten zwei dieselbe Datei, ohne voneinander zu wissen.
+    pub fn claim(&mut self, id: u64, files: &[String], newer: &[String]) -> Vec<Taken> {
+        let area = self.thread(id).map(|t| t.area.clone()).unwrap_or_default();
         let mut own = Vec::new();
         let mut taken = Vec::new();
         for file in files {
-            let owner = self
-                .threads
-                .iter()
-                .find(|other| other.id != id && other.holds() && other.extent().contains(file));
+            let behind = newer.contains(file) && !area.contains(file);
+            let owner = |done: bool| {
+                self.threads.iter().find(|other| {
+                    let owns = if done {
+                        behind && other.state == State::Done
+                    } else {
+                        other.holds()
+                    };
+                    other.id != id && owns && other.extent().contains(file)
+                })
+            };
+            let owner = owner(false).or_else(|| owner(true));
             match owner {
                 Some(owner) => taken.push(Taken {
                     file: file.clone(),
                     by: owner.id,
+                    done: owner.state == State::Done,
                 }),
                 None => own.push(file.clone()),
             }

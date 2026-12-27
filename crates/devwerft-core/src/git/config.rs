@@ -6,14 +6,20 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Write};
 use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use git2::{Config, Repository};
 
 use super::GitError;
+use super::locks::abandoned;
 
 /// So lange wartet eine Änderung auf eine andere.
 const PATIENCE: Duration = Duration::from_secs(10);
+
+/// Je App ändert nur einer zugleich. So räumt auch nur einer eine Sperre weg, die
+/// ein Absturz hinterließ, und nie die frische eines anderen.
+static ALONE: Mutex<()> = Mutex::new(());
 
 /// Die Sperre von Git selbst: Solange es die Datei gibt, ändert niemand sonst
 /// etwas.
@@ -25,6 +31,9 @@ impl Lock {
         loop {
             match OpenOptions::new().write(true).create_new(true).open(&path) {
                 Ok(_) => return Ok(Self(path)),
+                Err(err) if err.kind() == ErrorKind::AlreadyExists && abandoned(&path) => {
+                    fs::remove_file(&path)?;
+                }
                 Err(err)
                     if err.kind() == ErrorKind::AlreadyExists && since.elapsed() < PATIENCE =>
                 {
@@ -64,6 +73,7 @@ pub(super) fn edit(
         ))
     };
     let path = repo.commondir().join("config");
+    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
     let lock = Lock::take(path.with_file_name("config.lock")).map_err(trouble)?;
     // Geändert wird die Sperrdatei, übernommen nur ihr Inhalt.
     let before = fs::read(&path).map_err(trouble)?;
@@ -117,6 +127,18 @@ mod tests {
         assert!(result.is_err());
         assert_eq!(fs::read(&path).unwrap(), before);
         edit(&repo, |c| c.set_str("branch.a.x", "1")).unwrap();
+    }
+
+    #[test]
+    fn eine_sperre_aus_einem_absturz_haelt_nicht_auf() {
+        let (_dir, repo) = project();
+        let lock = repo.commondir().join("config.lock");
+        let old = std::time::SystemTime::now() - Duration::from_secs(60);
+        File::create(&lock).unwrap().set_modified(old).unwrap();
+        let since = Instant::now();
+        edit(&repo, |c| c.set_str("branch.a.x", "1")).unwrap();
+        assert!(since.elapsed() < PATIENCE);
+        assert!(!lock.exists());
     }
 
     #[test]

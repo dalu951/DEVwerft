@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::fs;
 use std::path::Path;
 
-use git2::{Diff, Oid};
+use git2::{Diff, Oid, RepositoryState};
 use serde::Serialize;
 
 use super::error::GitError;
@@ -108,6 +108,29 @@ impl Repo {
             }),
         )?;
         Ok(files.into_inner())
+    }
+
+    /// Bis zu welchem Commit von `base` diese Kopie schon alles enthält, auch
+    /// wenn der Merge dafür noch offen ist.
+    pub(crate) fn contains_up_to(&self, base: &str) -> Result<String, GitError> {
+        if self.inner.state() == RepositoryState::Merge {
+            return self.commit_named("MERGE_HEAD");
+        }
+        let id = |name: &str| Ok::<_, GitError>(Oid::from_str(&self.commit_named(name)?)?);
+        Ok(self.inner.merge_base(id("HEAD")?, id(base)?)?.to_string())
+    }
+
+    /// Dateien, die in `new` anders sind als in `old`.
+    pub(crate) fn changed_from(&self, old: &str, new: &str) -> Result<Vec<String>, GitError> {
+        let tree = |id: &str| self.inner.find_commit(Oid::from_str(id)?)?.tree();
+        let diff = self
+            .inner
+            .diff_tree_to_tree(Some(&tree(old)?), Some(&tree(new)?), None)?;
+        Ok(diff
+            .deltas()
+            .filter_map(|d| d.new_file().path().or(d.old_file().path()))
+            .map(|path| path.to_string_lossy().into_owned())
+            .collect())
     }
 
     /// Stellt eine Datei so her, wie sie in `commit` war. Gab es sie dort nicht,

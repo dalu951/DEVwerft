@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use devwerft_core::automation::Cause;
 use devwerft_core::automation::work::Desk;
@@ -200,17 +200,22 @@ fn jede_datei_gehoert_nur_einem() {
     b.start(1);
     let files = |list: &[&str]| list.iter().map(|f| f.to_string()).collect::<Vec<_>>();
     // Eine freie Datei geht an den, der sie zuerst anmeldet.
-    assert!(b.claim(1, &files(&["src/a/x.ts", "frei.md"])).is_empty());
+    assert!(
+        b.claim(1, &files(&["src/a/x.ts", "frei.md"]), &[])
+            .is_empty()
+    );
     assert_eq!(
-        b.claim(2, &files(&["src/b/y.ts", "Frei.md", "src/a/neu.ts"])),
+        b.claim(2, &files(&["src/b/y.ts", "Frei.md", "src/a/neu.ts"]), &[]),
         [
             Taken {
                 file: "Frei.md".into(),
-                by: 1
+                by: 1,
+                done: false,
             },
             Taken {
                 file: "src/a/neu.ts".into(),
-                by: 1
+                by: 1,
+                done: false,
             }
         ]
     );
@@ -219,11 +224,39 @@ fn jede_datei_gehoert_nur_einem() {
     b.follow(plan(vec![draft("d", &["frei.md"], &[])]), Call::User, 2);
     assert_eq!(b.waits_for(4), [1]);
     // Wer sie zurücklegt, gibt sie frei.
-    assert!(b.claim(1, &files(&["src/a/x.ts"])).is_empty());
+    assert!(b.claim(1, &files(&["src/a/x.ts"]), &[]).is_empty());
     assert!(b.waits_for(4).is_empty());
     let others = b.others(1);
     assert_eq!(others.len(), 3);
     assert_eq!(others[0].1.paths(), ["src/b", "src/b/y.ts"]);
+}
+
+#[test]
+fn fertige_behalten_ihre_dateien_nur_gegenueber_alten_kopien() {
+    let files = |list: &[&str]| list.iter().map(|f| f.to_string()).collect::<Vec<_>>();
+    let mut b = board(vec![
+        draft("a", &["src/a"], &[]),
+        draft("b", &["src/b"], &[]),
+        draft("c", &["src/c"], &[]),
+    ]);
+    b.start(1);
+    b.claim(1, &files(&["frei.md"]), &[]);
+    b.finish(1, ended(State::Done), 2);
+    let both = files(&["frei.md", "src/a/x.ts", "src/b/y.ts"]);
+    let taken = b.claim(2, &both, &both);
+    let own: Vec<(&str, u64, bool)> = taken
+        .iter()
+        .map(|t| (t.file.as_str(), t.by, t.done))
+        .collect();
+    assert_eq!(own, [("frei.md", 1, true), ("src/a/x.ts", 1, true)]);
+    assert_eq!(b.thread(2).unwrap().files, ["src/b/y.ts"]);
+    // Kennt die Kopie den Stand schon, sind sie frei.
+    assert!(b.claim(2, &both, &[]).is_empty());
+    // Verworfenes kam nie ins Projekt.
+    let other = files(&["src/c/z.ts"]);
+    assert_eq!(b.claim(2, &other, &other).len(), 1);
+    b.finish(3, ended(State::Dropped), 3);
+    assert!(b.claim(2, &other, &other).is_empty());
 }
 
 #[test]
@@ -379,7 +412,7 @@ fn eine_verschwundene_kopie_faengt_von_vorn_an() {
     board.follow(plan(vec![draft("a", &["a"], &[])]), Call::User, 1);
     board.start(1);
     board.thread_mut(1).unwrap().place = Some(place("a"));
-    board.claim(1, &["a/x".into()]);
+    board.claim(1, &["a/x".into()], &[]);
     board.finish(1, ended(State::Ready), 2);
     assert!(board.resume(1) && board.thread(1).unwrap().approved);
     board.uproot(1);
@@ -748,6 +781,8 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8(done.stdout).unwrap().trim().to_string()
 }
 
+type Event = Box<dyn FnOnce() + Send>;
+
 struct Project {
     _dir: tempfile::TempDir,
     root: PathBuf,
@@ -757,6 +792,8 @@ struct Project {
     red: Mutex<Option<Vec<String>>>,
     looks: AtomicUsize,
     stages: Mutex<Vec<Stage>>,
+    /// Geschieht genau, bevor dieser Thread das erste Mal Dateien anmeldet.
+    before_claim: Mutex<Option<(u64, Event)>>,
 }
 
 impl Project {
@@ -783,6 +820,7 @@ impl Project {
             red: Mutex::default(),
             looks: AtomicUsize::new(0),
             stages: Mutex::default(),
+            before_claim: Mutex::default(),
         };
         project.save("start");
         project
@@ -904,8 +942,17 @@ impl Office for Desktop<'_> {
         self.project.stages.lock().unwrap().push(stage);
     }
     fn activity(&self, _: &str, _: &str) {}
-    fn claim(&self, files: &[String]) -> Result<Vec<Taken>, FlowError> {
-        Ok(self.project.change(|b| b.claim(self.id, files)))
+    fn claim(&self, files: &[String], newer: &[String]) -> Result<Vec<Taken>, FlowError> {
+        let first = self
+            .project
+            .before_claim
+            .lock()
+            .unwrap()
+            .take_if(|(id, _)| *id == self.id);
+        if let Some((_, happen)) = first {
+            happen();
+        }
+        Ok(self.project.change(|b| b.claim(self.id, files, newer)))
     }
     fn notes(&self) -> Result<Vec<String>, FlowError> {
         Ok(self
@@ -1017,6 +1064,161 @@ fn zehn_threads_zugleich_und_keine_datei_doppelt() {
             &["log", "--no-merges", "--format=%s", "--", name],
         );
         assert_eq!(log, format!("feat: {name}"));
+    }
+}
+
+/// Was `store` als Nächstes startet, läuft hier von Anfang bis Ende durch.
+fn meanwhile(project: &Arc<Project>, thread: &Thread, files: &[(&str, &str)], then: Step) -> Step {
+    let (project, thread) = (Arc::clone(project), thread.clone());
+    let mut other = vec![writes(files, "Fertig")];
+    let mut then = then;
+    Box::new(move |dir| {
+        project.run(&thread, std::mem::take(&mut other));
+        assert_eq!(project.thread(thread.id).state, State::Done);
+        then(dir)
+    })
+}
+
+#[test]
+fn dateien_eines_fertigen_pins_gehoeren_ihm_bis_sein_stand_in_der_kopie_ist() {
+    let project = Arc::new(Project::new());
+    project.plan(vec![
+        draft("Erster", &["src/a.txt"], &[]),
+        draft("Zweiter", &["src/b.txt"], &[]),
+    ]);
+    let begun = project.change(|b| b.start(1));
+    // Der Erste wird fertig, während der Zweite noch am alten Stand arbeitet.
+    let (prompts, _) = project.run(
+        &begun[1],
+        vec![meanwhile(
+            &project,
+            &begun[0],
+            &[("src/a.txt", "vom Ersten\n")],
+            writes(&[("src/a.txt", "ROT\n"), ("src/b.txt", "zwei\n")], "Fertig"),
+        )],
+    );
+    assert!(
+        prompts[1].contains("- src/a.txt (pin #1)"),
+        "{}",
+        prompts[1]
+    );
+    assert!(prompts[1].contains("finished meanwhile"));
+    let second = project.thread(2);
+    assert_eq!(second.state, State::Done, "{second:?}");
+    assert_eq!(second.files, ["src/b.txt"]);
+    assert_eq!(project.read("src/a.txt"), "vom Ersten\n");
+    assert_eq!(project.read("src/b.txt"), "zwei\n");
+    assert_eq!(git(&project.root, &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn auch_wer_im_selben_augenblick_fertig_wird_behaelt_seine_dateien() {
+    let project = Arc::new(Project::new());
+    project.plan(vec![
+        draft("Erster", &["src/a.txt"], &[]),
+        draft("Zweiter", &["src/b.txt"], &[]),
+    ]);
+    let begun = project.change(|b| b.start(1));
+    let (first, inside) = (begun[0].clone(), Arc::clone(&project));
+    let finishes = move || {
+        inside.run(&first, vec![writes(&[("src/a.txt", "eins mehr\n")], "Da")]);
+    };
+    *project.before_claim.lock().unwrap() = Some((2, Box::new(finishes)));
+    let (prompts, _) = project.run(
+        &begun[1],
+        vec![writes(
+            &[("src/a.txt", "blind\n"), ("src/b.txt", "zwei\n")],
+            "Fertig",
+        )],
+    );
+    assert!(prompts[1].contains("finished meanwhile"), "{}", prompts[1]);
+    assert_eq!(project.thread(2).files, ["src/b.txt"]);
+    assert_eq!(project.read("src/a.txt"), "eins mehr\n");
+}
+
+#[test]
+fn auf_dem_stand_des_fertigen_pins_darf_der_naechste_aufbauen() {
+    let project = Arc::new(Project::new());
+    project.plan(vec![
+        draft("Erster", &["src/a.txt"], &[]),
+        draft("Zweiter", &["src/b.txt"], &[]),
+    ]);
+    let begun = project.change(|b| b.start(1));
+    let builds_on: Step = Box::new(|dir| {
+        let now = std::fs::read_to_string(dir.join("src/a.txt")).unwrap();
+        assert_eq!(now, "vom Ersten\n", "sein Stand ist schon da");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("src/b.txt")).unwrap(),
+            "zwei\n",
+            "die eigene Arbeit bleibt"
+        );
+        put(dir, "src/a.txt", "vom Ersten\nund mehr\n");
+        says("Ergänzt")
+    });
+    project.run(
+        &begun[1],
+        vec![
+            meanwhile(
+                &project,
+                &begun[0],
+                &[("src/a.txt", "vom Ersten\n")],
+                writes(
+                    &[("src/a.txt", "blind\n"), ("src/b.txt", "zwei\n")],
+                    "Fertig",
+                ),
+            ),
+            builds_on,
+        ],
+    );
+    assert_eq!(project.thread(2).state, State::Done);
+    assert_eq!(project.read("src/a.txt"), "vom Ersten\nund mehr\n");
+}
+
+/// Endet die App genau zwischen dem Merge in die Kopie und dem Vermerk darüber,
+/// gehört die Arbeit der anderen trotzdem ihnen.
+#[test]
+fn nach_einem_absturz_beim_nachziehen_verschwindet_nichts() {
+    for open in [false, true] {
+        let project = Arc::new(Project::new());
+        project.plan(vec![
+            draft("Erster", &["src/neu.txt"], &[]),
+            draft("Zweiter", &["src/b.txt"], &[]),
+        ]);
+        let begun = project.change(|b| b.start(1));
+        let breaks_off: Step = Box::new(move |dir| {
+            put(dir, "src/b.txt", "zwei\n");
+            git(dir, &["add", "-A"]);
+            git(dir, &["commit", "-qm", "Arbeit"]);
+            let mut args = vec!["merge", "-q", "main"];
+            args.extend(open.then_some("--no-commit"));
+            git(dir, &args);
+            // Und ein Git, das mitten im Schreiben starb.
+            let lock = git(dir, &["rev-parse", "--git-path", "index.lock"]);
+            let old = std::time::SystemTime::now() - std::time::Duration::from_secs(60);
+            let lock = std::fs::File::create(dir.join(lock)).unwrap();
+            lock.set_modified(old).unwrap();
+            Err(FlowError::Agent("weg".into()))
+        });
+        project.run(
+            &begun[1],
+            vec![meanwhile(
+                &project,
+                &begun[0],
+                &[("src/neu.txt", "vom Ersten\n")],
+                breaks_off,
+            )],
+        );
+        let again = project.change(|b| {
+            assert!(b.resume(2));
+            b.start(2)
+        });
+        let (prompts, _) = project.run(&again[0], vec![writes(&[], "Weitergemacht")]);
+        let second = project.thread(2);
+        assert_eq!(second.state, State::Done, "{second:?}");
+        assert_eq!(second.files, ["src/b.txt"]);
+        assert!(!prompts[0].contains("src/neu.txt"), "{}", prompts[0]);
+        assert_eq!(project.read("src/neu.txt"), "vom Ersten\n");
+        assert_eq!(project.read("src/b.txt"), "zwei\n");
     }
 }
 
