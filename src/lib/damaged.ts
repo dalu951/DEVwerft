@@ -50,6 +50,7 @@ export const AREAS: Record<string, MessageKey> = {
   "terminals.json": "damaged.area.terminals",
   "trust.json": "damaged.area.trust",
   "umstellungen.json": "damaged.area.upgrades",
+  "projektleitung.json": "damaged.area.lead",
   "uptime.json": "damaged.area.uptime",
   "verlauf.json": "damaged.area.tidy",
   "wartefrist.json": "damaged.area.cooldown",

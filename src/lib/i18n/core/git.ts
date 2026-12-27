@@ -4,6 +4,7 @@ export default {
   "Git LFS": "Git LFS",
   "git {}: {}": "git {}: {}",
   "COMMIT_EDITMSG: {e}": "COMMIT_EDITMSG: {e}",
+  "Die Git-Einstellungen des Projekts ließen sich nicht ändern: {err}": "The project's Git settings could not be changed: {err}",
   "Kein Git-Repository gefunden: {0}": "No Git repository found: {0}",
   "Ungültiger Pfad: {0}": "Invalid path: {0}",
   "Ungültiger Branch-Name: {0}": "Invalid branch name: {0}",

@@ -5,8 +5,13 @@ use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 use tempfile::NamedTempFile;
+
+/// So lange wartet das Schreiben unter Windows darauf, dass niemand mehr in der
+/// alten Datei liest.
+const PATIENCE: Duration = Duration::from_secs(3);
 
 /// Schreibt `bytes` atomar in `path` über eine eindeutige Nachbardatei im
 /// selben Verzeichnis. Rechte einer vorhandenen Datei bleiben erhalten.
@@ -24,8 +29,29 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if let Some(perms) = existing_perms {
         let _ = std::fs::set_permissions(temp.path(), perms);
     }
-    temp.persist(path).map_err(|e| e.error)?;
-    Ok(())
+    replace(temp, path)
+}
+
+/// Windows ersetzt keine Datei, die gerade jemand offen hat, etwa ein anderer
+/// Thread oder ein Virenscanner. Das dauert nur Augenblicke.
+fn replace(mut temp: NamedTempFile, path: &Path) -> io::Result<()> {
+    let since = Instant::now();
+    loop {
+        let Err(failed) = temp.persist(path) else {
+            return Ok(());
+        };
+        if !(cfg!(windows) && in_use(&failed.error) && since.elapsed() < PATIENCE) {
+            return Err(failed.error);
+        }
+        temp = failed.file;
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn in_use(err: &io::Error) -> bool {
+    /// `ERROR_SHARING_VIOLATION`
+    const SHARED: i32 = 32;
+    err.kind() == io::ErrorKind::PermissionDenied || err.raw_os_error() == Some(SHARED)
 }
 
 /// Führt `f` exklusiv für diesen Dateipfad aus (verhindert Lost-Update-Races
@@ -135,6 +161,22 @@ mod tests {
             .map(|e| e.unwrap().file_name())
             .collect();
         assert_eq!(entries.len(), 1);
+    }
+
+    #[test]
+    fn schreibt_auch_waehrend_jemand_liest() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("data.json");
+        write_atomic(&file, b"alt").unwrap();
+        let reader = std::fs::File::open(&file).unwrap();
+        std::thread::scope(|s| {
+            s.spawn(move || {
+                std::thread::sleep(Duration::from_millis(300));
+                drop(reader);
+            });
+            write_atomic(&file, b"neu").unwrap();
+        });
+        assert_eq!(std::fs::read(&file).unwrap(), b"neu");
     }
 
     #[test]

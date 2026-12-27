@@ -232,7 +232,7 @@ fn parse_finding(item: &Value) -> Option<Finding> {
 
 /// Erstes JSON-Objekt mit einem der `keys`, ob roh, im Codeblock oder
 /// in Text eingebettet.
-pub(super) fn extract_json(text: &str, keys: &[&str]) -> Option<Value> {
+pub(crate) fn extract_json(text: &str, keys: &[&str]) -> Option<Value> {
     let useful = |v: &Value| keys.iter().any(|k| v.get(k).is_some());
     if let Ok(v) = serde_json::from_str::<Value>(text.trim()) {
         return useful(&v).then_some(v);

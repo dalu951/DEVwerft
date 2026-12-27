@@ -16,6 +16,7 @@ mod watch;
 
 pub use cost::{Estimate, estimate};
 pub use report::ParsedReply;
+pub(crate) use report::extract_json;
 pub use report::{inline_comments, parse_reply, render_comment};
 pub use run::{Progress, Seat, review};
 pub use source::{GitPrSource, PrDiff, PrSource, pr_ref};

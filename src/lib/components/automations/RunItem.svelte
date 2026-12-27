@@ -1,10 +1,10 @@
 <script lang="ts">
-  import CheckReasons from "#lib/components/CheckReasons.svelte";
+  import CheckList from "#lib/components/CheckList.svelte";
   import { late, troubled, type Run } from "#lib/automations";
   import HiddenNotes from "#lib/components/HiddenNotes.svelte";
   import { relativeTime } from "#lib/git";
   import { spentLine } from "#lib/history";
-  import { said, t } from "#lib/i18n/index.svelte";
+  import { t } from "#lib/i18n/index.svelte";
 
   // Ein Lauf mit Bericht. Der Bericht erscheint nur als Text.
   let { run, open = false, onReview }: { run: Run; open?: boolean; onReview: () => void } = $props();
@@ -15,8 +15,6 @@
   const facts = $derived(
     [t(`automations.cause.${run.cause}`), late(run) ? t("automations.late") : "", spentLine(run.cost_usd, run.tokens)].filter(Boolean).join(" · "),
   );
-  // Die Namen dieser Prüfungen stehen fest in crates/devwerft-core/src/automation/work.rs.
-  const checkName = (name: string) => (name === "Secret-Scan" ? t("automations.secretScan") : name === "Weniger Tests als vorher" ? t("automations.fewerTests") : said(name));
 </script>
 
 <details class="run" {open}>
@@ -42,14 +40,7 @@
       <button class="secondary" onclick={onReview}>{t("automations.review")}</button>
     </div>
   {/if}
-  {#if run.checks.length}
-    <ul class="checks">
-      {#each run.checks as check (check.name)}
-        <li>{checkName(check.name)}: <span class="ui-badge {check.outcome === 'passed' ? 'ui-ok' : check.outcome === 'unavailable' ? 'ui-neutral' : 'ui-err'}">{t(`automations.check.${check.outcome}`)}</span></li>
-      {/each}
-    </ul>
-    <CheckReasons checks={run.checks} />
-  {/if}
+  <CheckList checks={run.checks} />
 </details>
 
 <style>
@@ -62,5 +53,4 @@
   .report { margin: 8px 0; padding: 10px 12px; border-radius: 8px; background: var(--neutral-bg); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; line-height: 1.5; }
   .changes { display: grid; gap: 6px; justify-items: start; margin: 8px 0; }
   .names { font-family: ui-monospace, monospace; font-size: 12.5px; max-height: 160px; overflow: auto; }
-  .checks { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; }
 </style>
