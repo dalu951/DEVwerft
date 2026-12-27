@@ -103,6 +103,31 @@ impl Bill {
         Self { folder, prices }
     }
 
+    /// Alles, was bisher mitgeschrieben ist.
+    pub fn total(&self) -> std::io::Result<f64> {
+        let mut answers = Answers::new();
+        read(&self.folder, self.prices, &mut answers)?;
+        Ok(answers.values().sum())
+    }
+
+    /// Was seit dem letzten Stand (`stand_usd`) ohne Abrechnung (`kosten_usd`)
+    /// im Ablauf dazukam. `None`, wenn jeder Schritt abgerechnet ist.
+    pub fn unpaid(&self, log: &str) -> std::io::Result<Option<f64>> {
+        let mut open = None;
+        for line in log.lines() {
+            let entry = serde_json::from_str::<Value>(line).unwrap_or_default();
+            let entry = &entry["eintrag"];
+            if let Some(start) = entry["stand_usd"].as_f64() {
+                // Der erste offene Stand zählt, sonst fehlte ein Schritt davor.
+                open = open.or(Some(start));
+            } else if entry["kosten_usd"].is_f64() {
+                open = None;
+            }
+        }
+        open.map(|start| Ok((self.total()? - start).max(0.0)))
+            .transpose()
+    }
+
     /// Rechnet ab jetzt mit und setzt `cancel`, sobald `left` Dollar weg sind
     /// oder sich nicht mehr mitrechnen lässt.
     pub fn watch(&self, left: f64, cancel: Arc<AtomicBool>) -> Watch {
@@ -212,6 +237,28 @@ mod tests {
             std::thread::sleep(Duration::from_millis(50));
         }
         assert!(watch.finish().unwrap() > 4.0);
+    }
+
+    #[test]
+    fn rechnet_abgebrochene_schritte_nach() {
+        let root = tempfile::tempdir().unwrap();
+        let bill = Bill::new(root.path().into(), PRICES.parse().unwrap());
+        std::fs::write(chats(root.path()).join("a.jsonl"), answer("a", 1_500_000)).unwrap();
+        let entry = |value: &str| format!("{{\"zeit\":1,\"eintrag\":{value}}}\n");
+        let begun = entry(r#"{"stand_usd":1.0}"#);
+        let paid = entry(r#"{"kosten_usd":0.5}"#);
+        let unknown = entry(r#"{"kosten_usd":null}"#);
+
+        assert_eq!(bill.unpaid("").unwrap(), None);
+        assert_eq!(bill.unpaid(&format!("{begun}{paid}")).unwrap(), None);
+        for open in [
+            begun.clone(),
+            format!("{begun}{unknown}"),
+            format!("{paid}{begun}"),
+        ] {
+            let missing = bill.unpaid(&open).unwrap().unwrap();
+            assert!((missing - 3.05).abs() < 1e-9, "{open}");
+        }
     }
 
     #[test]

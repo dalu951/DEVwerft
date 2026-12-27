@@ -45,7 +45,7 @@ use std::time::{Duration, Instant};
 
 use devwerft_core::care::{Cooldown, LockedPackage, SystemDirRunner, find_vulnerabilities};
 use devwerft_core::design::DesignChoice;
-use devwerft_core::ecc::{Readiness, Setup, SystemRunner};
+use devwerft_core::ecc::{Readiness, Setup, SetupStep, SystemRunner};
 use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, HarnessAgent};
 use devwerft_core::forge::UreqClient;
 use devwerft_core::harness::{Autonomy, HarnessKind};
@@ -102,6 +102,19 @@ impl Log {
         }
     }
 
+    /// Rechnet einen Schritt nach, der ohne Abrechnung blieb, etwa weil das
+    /// Programm mittendrin beendet wurde. Sonst gälte er als umsonst.
+    fn catch_up(&self, bill: &gemini::Bill) -> Result<(), Box<dyn Error>> {
+        let text = std::fs::read_to_string(&self.file).unwrap_or_default();
+        let Some(missing) = bill.unpaid(&text)? else {
+            return Ok(());
+        };
+        println!("Nachgerechnet: {missing:.2} $ aus einem abgebrochenen Schritt.");
+        *self.spent.borrow_mut() += missing;
+        self.write(json!({ "nachgerechnet": true, "kosten_usd": missing }));
+        Ok(())
+    }
+
     fn exhausted(&self, limits: Limits) -> bool {
         *self.spent.borrow() >= limits.usd
             || limits
@@ -134,6 +147,10 @@ impl Agent for Metered {
         let before = self.inner.spent().cost_usd.unwrap_or_default();
         let started = Instant::now();
         let mut tools = Vec::new();
+        if let Some(bill) = &self.bill {
+            let total = bill.total().map_err(|e| FlowError::Agent(e.to_string()))?;
+            self.log.write(json!({ "stand_usd": total }));
+        }
         let watch = self.bill.as_ref().map(|bill| {
             let left = self.limits.usd - *self.log.spent.borrow();
             bill.watch(left, Arc::clone(&self.cancel))
@@ -143,14 +160,16 @@ impl Agent for Metered {
             activity(tool, detail);
         });
         let cost = match watch {
-            Some(watch) => watch.finish().unwrap_or_else(|why| {
-                eprintln!("Kosten unbekannt, halte an: {why}");
-                self.cancel.store(true, Ordering::Relaxed);
-                0.0
-            }),
-            None => self.inner.spent().cost_usd.unwrap_or_default() - before,
+            Some(watch) => watch
+                .finish()
+                .inspect_err(|why| {
+                    eprintln!("Kosten unbekannt, halte an: {why}");
+                    self.cancel.store(true, Ordering::Relaxed);
+                })
+                .ok(),
+            None => Some(self.inner.spent().cost_usd.unwrap_or_default() - before),
         };
-        *self.log.spent.borrow_mut() += cost;
+        *self.log.spent.borrow_mut() += cost.unwrap_or_default();
         let seconds = started.elapsed().as_secs();
         self.log.seconds.set(self.log.seconds.get() + seconds);
         self.log.write(json!({
@@ -210,6 +229,35 @@ fn begin(
     };
     store.put(&Journey::new(request, &base, now()))?;
     Ok(created.path)
+}
+
+fn not_ready(harness: HarnessKind) -> Box<dyn Error> {
+    format!(
+        "{} ist für DEVwerft noch nicht eingerichtet.",
+        harness.label()
+    )
+    .into()
+}
+
+/// Richtet wie die App nur das eigene Projekt ein. Fehlt dafür etwas auf dem
+/// Rechner, bleibt es dabei.
+fn furnish(
+    setup: &Setup<'_, SystemRunner>,
+    harness: HarnessKind,
+    project: &Path,
+) -> Result<(), Box<dyn Error>> {
+    let mut ready = setup.check_harness(harness, Some(project));
+    if let Readiness::NeedsSetup { steps } = &ready
+        && !steps.contains(&SetupStep::InstallPackage)
+    {
+        ready = setup.prepare_harness(harness, Some(project), false)?;
+    }
+    println!("Einrichtung im Projekt: {ready:?}");
+    if ready == Readiness::Ready {
+        Ok(())
+    } else {
+        Err(not_ready(harness))
+    }
 }
 
 fn setting(name: &str) -> Option<String> {
@@ -283,14 +331,12 @@ fn main() -> Result<(), Box<dyn Error>> {
     let root = Path::new(root).canonicalize()?;
 
     // Nur nachsehen: Ein Probelauf richtet auf fremden Rechnern nichts ein.
-    let ready = Setup::new(&SystemRunner).check_harness(harness, None);
+    let runner = SystemRunner;
+    let setup = Setup::new(&runner);
+    let ready = setup.check_harness(harness, None);
     println!("Einrichtung: {ready:?}");
-    if ready != Readiness::Ready {
-        return Err(format!(
-            "{} ist für DEVwerft noch nicht eingerichtet.",
-            harness.label()
-        )
-        .into());
+    if !matches!(ready, Readiness::Ready | Readiness::PerProject) {
+        return Err(not_ready(harness));
     }
 
     // Derselbe Schutz wie in der App (ADR-0043).
@@ -309,7 +355,13 @@ fn main() -> Result<(), Box<dyn Error>> {
         Some(journey) => journey.project.clone(),
         None => begin(&root, &store, harness)?,
     };
+    if ready == Readiness::PerProject {
+        furnish(&setup, harness, &project)?;
+    }
     let log = Rc::new(Log::open(root.join("ereignisse.jsonl")));
+    if let Some(bill) = &bill {
+        log.catch_up(bill)?;
+    }
     let books = Books::new(&root.join("budget.json"), &root.join("usage.jsonl"));
     let cancel = Arc::new(AtomicBool::new(false));
     let agent = |autonomy: Autonomy| -> Box<dyn Agent> {
