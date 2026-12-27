@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { blockText, checkBudget } from "#lib/budget.svelte";
   import { t } from "#lib/i18n/index.svelte";
 
@@ -27,4 +28,4 @@
   });
 </script>
 
-{#if text}<div class="notice warn" role="status">{text} {t("budget.paused")}</div>{/if}
+{#if text}<div class="notice warn" role="status">{text} <Pointed text={t("budget.paused")} /></div>{/if}

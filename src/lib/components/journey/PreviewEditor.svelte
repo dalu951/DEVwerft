@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { onDestroy, onMount, untrack } from "svelte";
   import Dialog from "#lib/components/Dialog.svelte";
   import PreviewPanel from "#lib/components/journey/PreviewPanel.svelte";
@@ -88,7 +89,7 @@
         {#if failure}
           <div class="ui-card message" role="alert">
             <p>{failureText(failure)}</p>
-            {#if "message" in failure && failure.message}<p class="ui-muted detail">{said(failure.message)}</p>{/if}
+            {#if "message" in failure && failure.message}<p class="ui-muted detail"><Pointed text={said(failure.message)} /></p>{/if}
             {#if failure.reason === "no-browser"}
               <button class="ui-btn primary" onclick={fetchBrowser} disabled={fetching}>{t(fetching ? "trial.fetching" : "trial.fetch")}</button>
               <p class="ui-muted">{t("trial.fetchHint")}</p>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import Dictate from "#lib/components/Dictate.svelte";
   import AppPreview from "#lib/components/design/AppPreview.svelte";
   import DesignSample from "#lib/components/design/DesignSample.svelte";
@@ -138,7 +139,7 @@
 </header>
 <p class="ui-muted intro">{t("design.intro")}</p>
 
-{#if error}<p class="note ui-err" role="alert">{error}</p>{/if}
+{#if error}<p class="note ui-err" role="alert"><Pointed text={error} /></p>{/if}
 {#if saved && !changed}<p class="note ui-ok" role="status">{t("design.saved")}</p>{/if}
 
 {#if !overview}

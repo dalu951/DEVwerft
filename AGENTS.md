@@ -82,6 +82,9 @@ Programme und Zeilenenden in Tests deshalb nicht auf Linux zuschneiden.
 - **Meldungen aus Rust** sind deutsch und ganze Sätze mit Platzhaltern, nicht aus Wortteilen gebaut. Die
   englische Fassung steht in `src/lib/i18n/core/<bereich>.ts`, der deutsche Satz ist der Schlüssel. `invoke`
   kommt aus `#lib/tauri`, Meldungen aus Ereignissen und Daten zeigt `said(…)` an (ADR-0089).
+- **Texte, die einen Bereich nennen** („Modelle“, „Git“, Terminal), und alle Fehlermeldungen zeigt
+  `<Pointed text={…} />` an. Dort führt der Name zum Bereich, auch wenn ihn die einfache Ansicht ausblendet.
+  Neue Bereiche kommen in `src/lib/sections.ts`, `sections.test.ts` wacht darüber (ADR-0039).
 - **Importe** in der Oberfläche über `#lib/…`, nicht `$lib/…`.
 - **Farben** nur über die CSS-Variablen aus `src/app.css`. Hell und Dunkel müssen beide
   funktionieren, `scripts/theme-guard.test.mjs` prüft das.

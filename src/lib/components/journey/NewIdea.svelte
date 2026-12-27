@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import Dictate from "#lib/components/Dictate.svelte";
   import StylePicker from "#lib/components/design/StylePicker.svelte";
   import type { DesignChoice } from "#lib/design";
@@ -99,7 +100,7 @@
   <h1>{t("journey.new.title")}</h1>
   <p class="ui-muted intro">{t("journey.new.intro")}</p>
 
-  {#if error}<p class="notice error" role="alert">{error}</p>{/if}
+  {#if error}<p class="notice error" role="alert"><Pointed text={error} /></p>{/if}
 
   <StartCard
     building
@@ -132,7 +133,7 @@
       <span>{t("journey.new.name")}</span>
       <input type="text" value={name} oninput={(e) => (typedName = e.currentTarget.value)} disabled={busy || !!created} />
     </label>
-    {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+    {#if problem}<p class="problem" role="alert"><Pointed text={problem} /></p>{/if}
     <section class="look">
       <h2>{t("design.pickTitle")}</h2>
       <p class="ui-muted">{t("design.pickHint")}</p>

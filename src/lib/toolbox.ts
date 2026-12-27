@@ -57,6 +57,9 @@ export interface LoginStatus {
 export type Way = "claude" | "codex" | "own";
 export const WAYS: readonly Way[] = ["claude", "codex", "own"];
 
+/** Diese Agenten kann DEVwerft installieren und anmelden. */
+export const guided = (kind: HarnessKind) => (WAYS as readonly string[]).includes(kind);
+
 /** Der Weg mit eigenem Modell braucht einen Agenten, der ohne Konto startet. */
 export const agentFor = (way: Way): HarnessKind => (way === "own" ? "codex" : way);
 
@@ -75,11 +78,11 @@ export interface Standing {
 /**
  * Was bis zum ersten Auftrag fehlt. `building`: Nur Agenten zählen, die für
  * „Mein Produkt“ taugen. `preferred` ist der ausgewählte. Ohne Auswahl zählt
- * zuerst, wer schon arbeiten kann.
+ * zuerst, wer schon arbeiten kann. `only`: Es geht nur mit `preferred`.
  */
-export function standing(overview: Overview, building = false, preferred: HarnessKind | null = null): Standing {
+export function standing(overview: Overview, building = false, preferred: HarnessKind | null = null, only = false): Standing {
   const tools = overview.parts.filter((p) => p.condition !== "ready");
-  const there = overview.agents.filter((a) => a.installed && (!building || a.builds));
+  const there = overview.agents.filter((a) => a.installed && (!building || a.builds) && (!only || a.kind === preferred));
   const agent = there.find((a) => a.kind === preferred) ?? there.find((a) => a.signed !== "out") ?? there[0] ?? null;
   const login = agent?.signed === "out";
   return { tools, agent, login, ready: tools.length === 0 && agent !== null && !login };

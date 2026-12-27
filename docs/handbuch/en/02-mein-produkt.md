@@ -44,9 +44,12 @@ Both need Node.js 22.13 or later, but no internet and no account with a provider
 This rarely happens. The top then says “I need you for a moment”, with the reason below:
 
 - **A part doesn't work:** Give a tip, try again, or leave that part out and continue.
-- **The agent is signed out:** Open it once in a terminal and sign in again.
-- **The budget is used up:** Raise it under **Models**, section “Usage”, or wait until next month.
-- **Passwords in a file:** Take them out. DEVwerft does not save such files, so nothing gets passed on by accident.
+- **The agent is signed out:** Sign in again right there and click “Continue”. For agents other than Claude Code and Codex, one click takes you to the terminal.
+- **The budget is used up:** A new amount is already filled in. Change it if you like and click “Raise and continue”. Or wait until next month.
+- **Passwords in a file:** Open the file and take them out. If your product needs them, click “Keep only on my computer”. DEVwerft does not save such files, so nothing gets passed on by accident.
+- **Something new in the project:** If there is something agents could run on their own, “Look and approve” lets you check it first.
+
+If a text names a section that the simple view hides, its name is underlined. One click opens it.
 
 ## When it is finished
 

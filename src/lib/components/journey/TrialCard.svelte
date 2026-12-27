@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
   import TrialPicture from "#lib/components/journey/TrialPicture.svelte";
   import { ago } from "#lib/ideas";
@@ -52,7 +53,7 @@
     {#if report}<span class="ui-muted small">{ago(report.at)}</span>{/if}
   </div>
   <p class="summary">{report ? trialSummary(report) : t("trial.never")}</p>
-  {#if report?.unseen?.reason === "browser" && report.unseen.message}<p class="ui-muted small">{said(report.unseen.message)}</p>{/if}
+  {#if report?.unseen?.reason === "browser" && report.unseen.message}<p class="ui-muted small"><Pointed text={said(report.unseen.message)} /></p>{/if}
 
   {#if report}
     {#if report.faults.length}
@@ -121,7 +122,7 @@
     {/if}
   {/if}
 
-  {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+  {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
   {#if ready && report?.unseen?.reason !== "no-page"}
     <div class="actions">
       <button class="ui-btn" onclick={show} disabled={fetching}>

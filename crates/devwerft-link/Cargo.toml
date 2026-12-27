@@ -1,6 +1,6 @@
 [package]
 name = "devwerft-link"
-version = "0.1.2"
+version = "0.1.3"
 description = "Kopplung von DEVwerft-Desktop und Mobile-Begleiter per iroh (Ende-zu-Ende verschlüsselt)"
 edition.workspace = true
 license.workspace = true

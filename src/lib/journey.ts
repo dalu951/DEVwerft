@@ -186,6 +186,7 @@ export const journeyApi = {
   pause: (project: string) => invoke<View>("journey_pause", { project }),
   resume: (project: string) => invoke<View>("journey_resume", { project }),
   retry: (project: string, hint: string) => invoke<View>("journey_retry", { project, hint }),
+  keepLocal: (project: string) => invoke<View>("journey_keep_local", { project }),
   skip: (project: string) => invoke<View>("journey_skip", { project }),
   outlook: (project: string, commit: string) => invoke<Outlook>("journey_outlook", { project, commit }),
   restore: (project: string, trip: Trip) => invoke<View>("journey_restore", { project, trip }),

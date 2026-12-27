@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { areaOf, damagedApi, type Damaged } from "#lib/damaged";
   import { t } from "#lib/i18n/index.svelte";
 
@@ -36,7 +37,7 @@
     <h2 id="damaged-title">{t("damaged.title")}</h2>
     <p>{t("damaged.text")}</p>
     <ul>
-      {#each items as item (item.copy)}<li>{areaOf(item.name)}</li>{/each}
+      {#each items as item (item.copy)}<li><Pointed text={areaOf(item.name)} /></li>{/each}
     </ul>
     {#if items.some((i) => i.halts)}<p><strong>{t("damaged.halts")}</strong></p>{/if}
     <p>{t("damaged.restore")}</p>
@@ -44,7 +45,7 @@
       <summary>{t("damaged.where")}</summary>
       {#each items as item (item.copy)}<code>{item.copy}</code>{/each}
     </details>
-    {#if error}<p>{error}</p>{/if}
+    {#if error}<p role="alert"><Pointed text={error} /></p>{/if}
     <button class="ui-btn" onclick={confirm} disabled={busy}>{t("damaged.confirm")}</button>
   </section>
 {/if}
