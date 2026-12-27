@@ -432,6 +432,25 @@ fn nach_einem_neustart_laeuft_nichts_von_selbst() {
 }
 
 #[test]
+fn viele_lesen_und_schreiben_zugleich() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = LeadStore::new(dir.path().join("projektleitung.json"));
+    let project = Path::new("/projekt");
+    std::thread::scope(|s| {
+        for _ in 0..10 {
+            s.spawn(|| {
+                for _ in 0..10 {
+                    store.change(project, |b| b.say("Hallo", 1)).unwrap();
+                    store.board(project).unwrap();
+                }
+            });
+        }
+    });
+    let said = store.board(project).unwrap().talk;
+    assert_eq!(said.iter().filter(|m| m.text == "Hallo").count(), 100);
+}
+
+#[test]
 fn beendetes_waechst_nicht_ohne_ende() {
     let mut b = Board::new("/projekt");
     for i in 0..80 {

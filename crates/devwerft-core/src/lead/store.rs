@@ -42,14 +42,20 @@ impl LeadStore {
         write_atomic(&self.path, text.as_bytes()).map_err(|e| unwritable(&e))
     }
 
+    /// Lesen wartet auf das Schreiben, sonst kämen sich viele Threads unter
+    /// Windows in die Quere.
+    fn look(&self) -> Result<Book, LeadError> {
+        with_path_lock(&self.path, || self.load())
+    }
+
     pub fn board(&self, project: &Path) -> Result<Board, LeadError> {
-        let known = self.load()?.boards.into_iter();
+        let known = self.look()?.boards.into_iter();
         let mut known = known.filter(|b| b.project == project);
         Ok(known.next().unwrap_or_else(|| Board::new(project)))
     }
 
     pub fn all(&self) -> Result<Vec<Board>, LeadError> {
-        Ok(self.load()?.boards)
+        Ok(self.look()?.boards)
     }
 
     pub fn change<T>(
