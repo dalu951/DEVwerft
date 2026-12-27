@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
+## [0.1.4] – in Vorbereitung
+
+### Neue Funktionen
+
+- **Dein Produkt am eigenen Handy:** „Code fürs Handy zeigen“ öffnet dein Produkt für 30 Minuten im Heimnetz. Du scannst den Code und probierst es sofort aus. Veröffentlichte Produkte haben jetzt Name und Symbol und lassen sich wie eine App auf den Startbildschirm legen. Mit eigener Datenbank geht das Ansehen im Heimnetz noch nicht.
+
 ## [0.1.3] – 25.12.2026
 
 Vom leeren Rechner zum eigenen Produkt: DEVwerft installiert, was fehlt, und zeigt an jedem Halt, wie es weitergeht. Du steuerst Agenten während der Arbeit, gehst zurück, änderst per Klick und diktierst. „Mein Produkt“ probiert Fertiges selbst im Browser aus. Am Handy liest und schreibst du mit, und unter Windows öffnen sich keine schwarzen Fenster mehr. Version 0.1.2 ist nie erschienen, ihr Inhalt steckt hier mit drin.

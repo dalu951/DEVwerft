@@ -17,7 +17,7 @@ mod find;
 mod model;
 pub(crate) mod page;
 mod route;
-mod serve;
+pub(crate) mod serve;
 pub(crate) mod stage;
 mod usable;
 pub(crate) mod visit;

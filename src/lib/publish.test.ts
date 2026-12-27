@@ -24,6 +24,7 @@ const state = (over: Partial<PublishState> = {}): PublishState => ({
   target: { kind: "netlify", name: "rezepte", site_id: null },
   url: null,
   online: false,
+  app: false,
   releases: [],
   newer: false,
   netlify_account: null,
