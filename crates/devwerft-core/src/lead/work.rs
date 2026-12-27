@@ -23,7 +23,7 @@ const FIXES: u32 = 3;
 /// So oft kommt fertige Arbeit vom Übernehmen zurück.
 const RETURNS: u32 = 3;
 /// Name der Prüfung, ob ein Thread fremde Dateien geändert hat.
-pub const FOREIGN_FILES: &str = "Dateien anderer Threads";
+pub const FOREIGN_FILES: &str = "Dateien anderer Pins";
 const RED_BEFORE: &str = "Das war schon vor dieser Arbeit rot.";
 
 /// Womit ein Thread gerade beschäftigt ist.
@@ -297,11 +297,11 @@ impl Job<'_, '_, '_> {
     fn order(&self, files: &[String]) -> String {
         let thread = self.thread;
         let mut text = format!(
-            "You are a THREAD of a software project led by DEVwerft. You do one piece of work on \
+            "You are a PIN of a software project led by DEVwerft. You do one piece of work on \
              your own. Nobody is watching and nobody can answer questions. If something is \
              unclear, take the most careful reading and say so in your report.\n\n\
              <order title=\"{}\">\n{}\n</order>\n\n\
-             You work in a separate copy of the project. Other threads change other parts of it \
+             You work in a separate copy of the project. Other pins change other parts of it \
              at the same time in copies of their own.\n",
             thread.title.replace('"', "'"),
             thread.task
@@ -318,7 +318,7 @@ impl Job<'_, '_, '_> {
         let others = self.crew.office.others();
         if !others.is_empty() {
             text.push_str(
-                "Never change files of other threads. Such work is not merged. If you need \
+                "Never change files of other pins. Such work is not merged. If you need \
                  something from them, say so in your report:\n",
             );
             for (title, area) in others.iter().filter(|(_, area)| !area.whole()) {
@@ -400,10 +400,10 @@ impl Job<'_, '_, '_> {
         let mut list = String::new();
         for Taken { file, by } in taken {
             copy.put_back(start, file).map_err(trouble)?;
-            list.push_str(&format!("- {file} (belongs to thread #{by})\n"));
+            list.push_str(&format!("- {file} (belongs to pin #{by})\n"));
         }
         Ok(format!(
-            "You changed files that belong to other threads. DEVwerft put them back as they are \
+            "You changed files that belong to other pins. DEVwerft put them back as they are \
              in the project:\n{list}Solve your order without changing them. If something is \
              impossible that way, leave it out and say in your report what you need. Do not \
              commit."
@@ -631,6 +631,6 @@ pub fn sweep(copies: &Copies, repo: &Repo, name: &str) {
     if repo.worktree(name).is_ok()
         && let Err(err) = copies.remove(repo, name, None)
     {
-        diagnostics::fault("Arbeitskopie eines fertigen Threads nicht entfernt", err);
+        diagnostics::fault("Arbeitskopie eines fertigen Pins nicht entfernt", err);
     }
 }

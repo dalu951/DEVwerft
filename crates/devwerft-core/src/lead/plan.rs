@@ -103,10 +103,10 @@ fn line(message: &Message) -> String {
 
 const SHAPE: &str = r#"Reply with ONLY one JSON object, no other text, in this shape:
 {"reply": "what you tell the user, in their language",
- "threads": [{"id": "a", "title": "short title in the user's language, at most 60 characters",
-   "task": "the complete order for this thread", "kind": "feat" | "fix" | "docs" | "refactor" | "test" | "chore",
+ "pins": [{"id": "a", "title": "short title in the user's language, at most 60 characters",
+   "task": "the complete order for this pin", "kind": "feat" | "fix" | "docs" | "refactor" | "test" | "chore",
    "files": ["src/search", "docs/search.md"], "after": []}],
- "notes": [{"thread": 3, "text": "message for a thread that already exists"}],
+ "notes": [{"pin": 3, "text": "message for a pin that already exists"}],
  "stop": []}
 All lists may be empty. If the user only asks something, just answer in "reply"."#;
 
@@ -114,56 +114,56 @@ All lists may be empty. If the user only asks something, just answer in "reply".
 pub fn brief(board: &Board, call: Call) -> String {
     let mut text = String::from(
         "You lead this software project (PROJECT LEAD step). You talk with the user and give all \
-         work to threads. A thread is an agent of its own that works in a separate copy of the \
+         work to pins. A pin is an agent of its own that works in a separate copy of the \
          project, writes tests, gets checked by DEVwerft, fixes what fails and is then merged \
          into the project's branch. You only read. Never change files yourself.\n\n\
          How to split work:\n\
          - Look at the project first, so that you know which files each part concerns.\n",
     );
     text.push_str(&format!(
-        "- Up to {} threads work at the same time. Split so that as many as sensible can, but do \
+        "- Up to {} pins work at the same time. Split so that as many as sensible can, but do \
          not invent work and do not cut one small change into pieces.\n",
         board.settings.at_once.clamp(1, AT_ONCE)
     ));
     text.push_str(
-        "- Every thread owns the files and folders in \"files\": existing ones and those it will \
+        "- Every pin owns the files and folders in \"files\": existing ones and those it will \
          create, relative to the project folder, tests included. No file may belong to two \
-         threads. DEVwerft enforces this: threads whose files overlap run one after the other, \
-         and work on files of another thread is never merged.\n\
+         pins. DEVwerft enforces this: pins whose files overlap run one after the other, \
+         and work on files of another pin is never merged.\n\
          - Files that several parts need, such as manifests, lockfiles, indexes, routes, \
-         translations or a changelog, belong to exactly one thread. Give them to one that runs \
+         translations or a changelog, belong to exactly one pin. Give them to one that runs \
          first (shared groundwork) or last (wiring everything together) and connect the others \
          with \"after\".\n\
-         - \"after\" lists ids from this reply or numbers of existing threads such as \"#3\" whose \
-         result a thread needs. It then starts from a state that contains their work. Without a \
+         - \"after\" lists ids from this reply or numbers of existing pins such as \"#3\" whose \
+         result a pin needs. It then starts from a state that contains their work. Without a \
          real need leave it empty.\n\
-         - A thread knows nothing but its own order. Write down the goal, relevant places in the \
+         - A pin knows nothing but its own order. Write down the goal, relevant places in the \
          code, agreed names and interfaces, and how to tell that it is done.\n\
-         - An empty \"files\" list means the whole project: that thread runs alone.\n",
+         - An empty \"files\" list means the whole project: that pin runs alone.\n",
     );
     text.push_str(match board.settings.autonomy {
-        Autonomy::Autonomous => "- Threads may run commands in their copy.\n",
+        Autonomy::Autonomous => "- Pins may run commands in their copy.\n",
         _ => {
-            "- Threads may change files but not run commands. DEVwerft runs the project's checks \
+            "- Pins may change files but not run commands. DEVwerft runs the project's checks \
              for them.\n"
         }
     });
     if !board.settings.merge {
         text.push_str(
-            "- The user takes finished work over by hand. A thread behind an \"after\" waits for \
+            "- The user takes finished work over by hand. A pin behind an \"after\" waits for \
              that.\n",
         );
     }
     text.push_str(
-        "Use \"notes\" to give a waiting, running, stuck or checked thread more information; a stuck \
+        "Use \"notes\" to give a waiting, running, stuck or checked pin more information; a stuck \
          one then tries again in the same copy. Use \"stop\" only if the user asks for it.\n",
     );
     if !board.threads.is_empty() {
-        text.push_str("\n<threads>\n");
+        text.push_str("\n<pins>\n");
         for thread in &board.threads {
             text.push_str(&describe(thread, board.fresh.contains(&thread.id)));
         }
-        text.push_str("</threads>\n");
+        text.push_str("</pins>\n");
     }
     text.push_str("\n<conversation>\n");
     let skip = board.talk.len().saturating_sub(TALK);
@@ -174,9 +174,9 @@ pub fn brief(board: &Board, call: Call) -> String {
     text.push_str(match call {
         Call::User => "Answer the user's last message.\n\n",
         Call::Results => {
-            "Nobody wrote to you: threads have ended and none can go on by itself. Read their \
+            "Nobody wrote to you: pins have ended and none can go on by itself. Read their \
              reports. Tell the user briefly what is finished and what is not. Start further \
-             threads or send notes only if something the user asked for is still missing or \
+             pins or send notes only if something the user asked for is still missing or \
              broken. If everything is done, say so and start nothing.\n\n"
         }
     });
@@ -215,19 +215,19 @@ fn key(value: &Value) -> Option<String> {
 /// Liest eine Antwort. Der zweite Wert nennt, was die Leitung besser machen
 /// soll (englisch, für den Agenten). Brauchbar ist der Plan trotzdem.
 pub fn read(text: &str, board: &Board) -> Option<(Plan, Vec<String>)> {
-    let json = extract_json(text, &["reply", "threads"])?;
+    let json = extract_json(text, &["reply", "pins"])?;
     let mut problems = Vec::new();
     let mut plan = Plan {
         reply: words(&json["reply"]),
         ..Plan::default()
     };
-    let raw: Vec<&Value> = items(&json["threads"])
+    let raw: Vec<&Value> = items(&json["pins"])
         .into_iter()
         .filter(|t| !words(&t["task"]).is_empty() || !words(&t["title"]).is_empty())
         .collect();
     if raw.len() > THREADS {
         problems.push(format!(
-            "At most {THREADS} threads per reply. Plan the rest later."
+            "At most {THREADS} pins per reply. Plan the rest later."
         ));
     }
     let raw = &raw[..raw.len().min(THREADS)];
@@ -249,7 +249,7 @@ pub fn read(text: &str, board: &Board) -> Option<(Plan, Vec<String>)> {
         let (area, wrong) = Area::read(&files);
         if !wrong.is_empty() {
             problems.push(format!(
-                "Thread \"{title}\": these are no paths inside the project: {}",
+                "Pin \"{title}\": these are no paths inside the project: {}",
                 wrong.join(", ")
             ));
         }
@@ -260,7 +260,7 @@ pub fn read(text: &str, board: &Board) -> Option<(Plan, Vec<String>)> {
             match (new, known) {
                 (Some(new), _) if new != at => after.push(new),
                 (_, Some(id)) => after_known.push(id),
-                _ => problems.push(format!("Thread \"{title}\": unknown \"after\": {wanted}")),
+                _ => problems.push(format!("Pin \"{title}\": unknown \"after\": {wanted}")),
             }
         }
         plan.threads.push(Draft {
@@ -292,12 +292,12 @@ pub fn read(text: &str, board: &Board) -> Option<(Plan, Vec<String>)> {
     }
     for note in items(&json["notes"]) {
         let text = words(&note["text"]);
-        match number(&note["thread"]).and_then(|id| board.thread(id)) {
+        match number(&note["pin"]).and_then(|id| board.thread(id)) {
             Some(thread) if !thread.over() && !text.is_empty() => {
                 plan.notes.push((thread.id, text))
             }
             Some(thread) if thread.over() => problems.push(format!(
-                "Thread #{} is over and reads no notes. Start a new thread instead.",
+                "Pin #{} is over and reads no notes. Start a new pin instead.",
                 thread.id
             )),
             _ => problems.push(format!("Unusable note: {note}")),
@@ -402,7 +402,7 @@ pub fn think(
     match second.or(read_first) {
         Some((mut plan, _)) => {
             if plan.reply.is_empty() {
-                plan.reply = "Die Threads sind geplant.".into();
+                plan.reply = "Die Pins sind geplant.".into();
             }
             Ok(plan)
         }

@@ -957,7 +957,7 @@ pub async fn lead_note(
 ) -> Result<(), String> {
     blocking(move || {
         if !change(&app, &project, |board| board.note(id, &text))? {
-            return Err("Dieser Thread liest keine Nachrichten mehr.".to_string());
+            return Err("Dieser Pin liest keine Nachrichten mehr.".to_string());
         }
         advance(&app, &project, rule(over_budget)).map(drop)
     })
@@ -1010,7 +1010,7 @@ pub async fn lead_go_on(
 pub async fn lead_drop(app: AppHandle, project: PathBuf, id: u64) -> Result<(), String> {
     blocking(move || {
         let Some(thread) = change(&app, &project, |board| board.abandon(id, now()))? else {
-            return Err("Der Thread läuft noch. Halte ihn zuerst an.".to_string());
+            return Err("Der Pin läuft noch. Halte ihn zuerst an.".to_string());
         };
         let repo = Repo::open(&project).map_err(|e| e.to_string())?;
         let gone = discard(&copies(&app)?, &repo, &thread).map_err(|e| e.to_string());
