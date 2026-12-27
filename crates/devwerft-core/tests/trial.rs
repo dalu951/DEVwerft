@@ -166,6 +166,27 @@ fn benutzt_jede_funktion_wie_ein_besucher() {
 
 /// Echter Fall: Alle Tests waren grün, aber der eigene Startserver lieferte das
 /// Modul ohne passenden Dateityp aus, und kein Knopf tat etwas.
+/// Rückt beim ersten Blick auf den Knopf alles nach unten, wie eine Seite, die
+/// gerade noch etwas nachlädt.
+const LATE: &str = r#"<!doctype html><meta name=viewport content="width=device-width">
+<title>Spät</title><h1>Konto</h1><div id=hint></div><button id=b>Öffnen</button><p id=p></p>
+<script>
+const at = document.elementFromPoint.bind(document);
+document.elementFromPoint = (x, y) => { const el = at(x, y); if (el === b) hint.style.height = "200px"; return el; };
+b.onclick = () => { p.textContent = "Geöffnet"; };
+</script>"#;
+
+#[test]
+fn klickt_erst_wenn_nichts_mehr_verrutscht() {
+    if no_browser() {
+        return;
+    }
+    let dir = product(&[("index.html", LATE)]);
+    let routes = [route("Öffnen", vec![click("Öffnen"), expect("Geöffnet")])];
+    let visit = look(dir.path(), &routes);
+    assert!(visit.tried[0].failure.is_none(), "{visit:#?}");
+}
+
 #[test]
 fn findet_tote_knoepfe_hinter_dem_eigenen_startserver() {
     if no_browser() {

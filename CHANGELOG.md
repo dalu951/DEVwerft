@@ -16,6 +16,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Schutz der Git-Einstellungen:** Legte DEVwerft eine Arbeitskopie an oder entfernte sie, konnte ein gerade laufender Agent danach die Git-Einstellungen des Projekts ändern. Das ist jetzt ausgeschlossen.
 - **Eigene neue Datei im Weg:** Liegt im Projektordner eine neue Datei, die auch die Arbeit eines Agenten mitbringt, bietet DEVwerft jetzt an, sie zu sichern. Bisher kam nur eine Fehlermeldung.
 - **Speichern unter Windows:** Las gerade jemand eine Datei von DEVwerft, konnte das Speichern mit „Access is denied“ scheitern. DEVwerft wartet jetzt den Augenblick ab.
+- **Probelauf klickt genauer:** Lud eine Seite noch etwas nach, konnte der Probelauf danebenklicken und eine funktionierende Funktion als kaputt melden. Er klickt jetzt erst, wenn nichts mehr verrutscht.
 
 ## [0.1.3] – 25.12.2026
 
