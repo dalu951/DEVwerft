@@ -1,10 +1,10 @@
 [
-  { "agent": "claude", "package": "@anthropic-ai/claude-code", "from": "2.1.301", "to": "2.1.357" },
+  { "agent": "claude", "package": "@anthropic-ai/claude-code", "from": "2.1.301", "to": "2.1.358" },
   { "agent": "codex", "package": "@openai/codex", "from": "0.163.0", "to": "0.180.0" },
   { "agent": "kimi", "package": "@moonshot-ai/kimi-code", "from": "2.3.0", "to": "2.11.0" },
   { "agent": "opencode", "package": "opencode-ai", "from": "1.19.1", "to": "1.19.6" },
   { "agent": "opencode", "package": "@opencode/cli", "from": "2.3.0", "to": "2.6.7" },
   { "agent": "gemini", "package": "@google/gemini-cli", "from": "0.65.0", "to": "0.74.1" },
   { "agent": "antigravity", "package": "antigravity-cli", "from": "1.6.4", "to": "1.6.4" },
-  { "agent": "qwen", "package": "@qwen-code/qwen-code", "from": "0.26.0", "to": "0.31.0" }
+  { "agent": "qwen", "package": "@qwen-code/qwen-code", "from": "0.26.0", "to": "0.31.1" }
 ]

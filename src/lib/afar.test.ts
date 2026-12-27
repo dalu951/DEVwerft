@@ -134,4 +134,14 @@ describe("Mein Produkt am Handy", () => {
     await product.open("p");
     expect(await product.picture("start.png")).toBe("data:image/png;base64,NEU_NEU_");
   });
+
+  it("lässt nur Fragen zum gezeigten Bild erklären", async () => {
+    const { asked, product } = desktop(() => ({ ...view(false), seen: "m1" }));
+    expect(product.explainer).toBeNull();
+    await product.open("p");
+    const by = product.explainer!;
+    if (!("ask" in by)) throw new Error("kein Handy");
+    await by.ask(1, "en");
+    expect(asked.at(-1)).toEqual({ what: "explain-picture", project: "p", seen: "m1", question: 1, language: "en" });
+  });
 });

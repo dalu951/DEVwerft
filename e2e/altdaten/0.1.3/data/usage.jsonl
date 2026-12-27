@@ -1,0 +1,14 @@
+{"at":1798384989,"project":"/tmp/devwerft-altdaten-0.1.3/Projekte/Liste","harness":"claude","model":"attrappe","cost_usd":0.0,"tokens":{"input":1,"output":1},"kind":"session"}
+{"at":1798384990,"project":"/tmp/devwerft-altdaten-0.1.3/Projekte/Liste","harness":"claude","model":"attrappe","cost_usd":0.0,"tokens":{"input":1,"output":1},"kind":"session"}
+{"at":1798384993,"project":"/tmp/devwerft-altdaten-0.1.3/Projekte/Notizen","harness":"claude","model":"attrappe","cost_usd":0.0,"tokens":{"input":4,"output":4},"kind":"flow"}
+{"at":1798384994,"project":"/tmp/devwerft-altdaten-0.1.3/Projekte/Notizen","harness":"claude","model":"attrappe","cost_usd":0.0,"tokens":{"input":1,"output":1},"kind":"ideas"}
+{"at":1798384994,"project":"","harness":"claude","model":"attrappe","cost_usd":0.0,"tokens":{"input":1,"output":1},"kind":"eval"}
+{"at":1798384994,"project":"","harness":"claude","model":"attrappe","cost_usd":0.0,"tokens":{"input":1,"output":1},"kind":"eval"}
+{"at":1798384995,"project":"/tmp/devwerft-altdaten-0.1.3/Projekte/Zähler fertig","harness":"claude","model":"attrappe","cost_usd":0.0,"tokens":{"input":1,"output":1},"kind":"flow"}
+{"at":1798384996,"project":"/tmp/devwerft-altdaten-0.1.3/Projekte/Zähler fertig","harness":"claude","model":"attrappe","cost_usd":0.0,"tokens":{"input":1,"output":1},"kind":"flow"}
+{"at":1798384997,"project":"/tmp/devwerft-altdaten-0.1.3/Projekte/Zähler fertig","harness":"claude","model":"attrappe","cost_usd":0.0,"tokens":{"input":4,"output":4},"kind":"flow"}
+{"at":1798385000,"project":"/tmp/devwerft-altdaten-0.1.3/Projekte/Zähler fertig","harness":"claude","model":"attrappe","cost_usd":0.0,"tokens":{"input":1,"output":1},"kind":"flow"}
+{"at":1798385003,"project":"/tmp/devwerft-altdaten-0.1.3/Projekte/Zähler fertig","harness":"claude","model":"attrappe","cost_usd":0.0,"tokens":{"input":1,"output":1},"kind":"flow"}
+{"at":1798385005,"project":"/tmp/devwerft-altdaten-0.1.3/Projekte/Frage offen","harness":"claude","model":"attrappe","cost_usd":0.0,"tokens":{"input":1,"output":1},"kind":"flow"}
+{"at":1798385015,"project":"/tmp/devwerft-altdaten-0.1.3/Projekte/Zähler halb","harness":"claude","model":"attrappe","cost_usd":0.0,"tokens":{"input":1,"output":1},"kind":"flow"}
+{"at":1798385016,"project":"/tmp/devwerft-altdaten-0.1.3/Projekte/Zähler halb","harness":"claude","model":"attrappe","cost_usd":0.0,"tokens":{"input":1,"output":1},"kind":"flow"}

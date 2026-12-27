@@ -4,6 +4,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use devwerft_core::browse;
 use devwerft_core::diagnostics::fault;
 use devwerft_speech::{
     Dictation, Language, Models, Progress, SpeechError, SystemMicrophone, Whisper, catalog,
@@ -11,7 +12,6 @@ use devwerft_speech::{
 };
 use serde::Serialize;
 use tauri::{AppHandle, Manager, State};
-use tauri_plugin_opener::OpenerExt;
 
 use super::blocking;
 
@@ -173,10 +173,8 @@ pub async fn speech_remove(app: AppHandle, id: String) -> Result<(), String> {
 
 /// Öffnet die Seite mit Herkunft und Lizenz der Sprachmodelle.
 #[tauri::command]
-pub fn speech_open_source(app: AppHandle) -> Result<(), String> {
-    app.opener()
-        .open_url("https://huggingface.co/ggerganov/whisper.cpp", None::<&str>)
-        .map_err(|err| err.to_string())
+pub async fn speech_open_source() -> Result<(), String> {
+    blocking(|| browse::link("https://huggingface.co/ggerganov/whisper.cpp")).await
 }
 
 /// Öffnet das Mikrofon. Das System kann vorher um Erlaubnis fragen.

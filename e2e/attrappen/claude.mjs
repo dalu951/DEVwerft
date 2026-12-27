@@ -1,19 +1,47 @@
 // Spielt Claude Code nach Drehbuch: kein Modell, kein Netz. Die Antworten hängen nur am
 // Auftrag, den DEVwerft schickt. Kennt die Attrappe einen Auftrag nicht, scheitert sie laut.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 
 const args = process.argv.slice(2);
 const say = (event) => process.stdout.write(`${JSON.stringify(event)}\n`);
 const SESSION = "11111111-2222-4333-8444-555555555555";
+/**
+ * Liegt diese Datei neben der Attrappe, weist der Anbieter ab, obwohl sich Claude Code noch für
+ * angemeldet hält. Diesen Ordner darf der Agent auch abgeschottet lesen, den Heimordner nicht überall.
+ */
+const EXPIRED = join(import.meta.dirname, "abgelaufen");
 
 if (args[0] === "--version") {
   console.log("2.1.300 (Claude Code)");
   process.exit(0);
 }
+if (args[0] === "auth") await account(args[1]);
 if (args[0] === "plugin") {
   console.log("[]");
   process.exit(0);
+}
+
+/**
+ * Anmeldung wie bei Claude Code: Der Browser zeigt einen Code, den man einfügt. Mit
+ * `ATTRAPPE_ABGEMELDET` ist man es anfangs nicht.
+ */
+async function account(command) {
+  const mark = join(homedir(), ".attrappe-angemeldet");
+  const signed = () => !process.env.ATTRAPPE_ABGEMELDET || existsSync(mark);
+  if (command === "login") {
+    console.log("Browser öffnet sich nicht? https://claude.com/oauth/authorize?code=true");
+    const { value } = await createInterface({ input: process.stdin })[Symbol.asyncIterator]().next();
+    if (value === "richtig") {
+      writeFileSync(mark, "");
+      rmSync(EXPIRED, { force: true });
+    }
+  } else {
+    console.log(JSON.stringify({ loggedIn: signed(), authMethod: signed() ? "claude.ai" : "none" }));
+  }
+  process.exit(signed() ? 0 : 1);
 }
 
 const write = (file, text) => {
@@ -96,6 +124,10 @@ function answer(prompt) {
       questions: [{ question: "Womit geht es los?", options: ["Bei null", "Bei eins"], recommended: 0 }],
     });
   }
+  if (prompt.includes("Explain a multiple-choice question")) {
+    const option = (meaning) => ({ meaning, good: "Wenn du es so magst.", mind: "Du kannst es später ändern." });
+    return json({ about: "Es geht um die erste Zahl.", options: [option("Wie ein leeres Blatt."), option("Wie der erste Strich.")], advice: "Nimm die Null." });
+  }
   if (prompt.includes("RESEARCH step")) {
     return json({ title: "Zähler", summary: "Ein Schritt.", scope: "large", subtasks: [{ title: "Zählen", acceptance: ["zählt weiter"] }] });
   }
@@ -123,8 +155,24 @@ const finish = (result, failed = false) =>
     usage: { input_tokens: 1, output_tokens: 1 },
   });
 
+/** Stellt eine Auswahlfrage und nennt am Ende die Antwort. */
+async function question(next) {
+  const options = [
+    { label: "SQLite", description: "Eingebettet, dateibasiert" },
+    { label: "PostgreSQL", description: "Client-Server-RDBMS" },
+  ];
+  const input = { questions: [{ question: "Welche Datenbank?", header: "Datenbank", options, multiSelect: false }] };
+  say({ type: "control_request", request_id: "frage-1", request: { subtype: "can_use_tool", tool_name: "AskUserQuestion", input } });
+  for (let line = await next(); line !== null; line = await next()) {
+    const event = JSON.parse(line);
+    if (event.type !== "control_response") continue;
+    return finish(`Gewählt: ${Object.values(event.response.response.updatedInput?.answers ?? {}).join(", ")}`);
+  }
+}
+
 /** Freie Sitzung: fragt vor dem Schreiben und beachtet die Antwort. */
 async function session(task, next) {
+  if (task.includes("Datenbank")) return question(next);
   say({ type: "assistant", message: { content: [{ type: "text", text: "Ich lege die Datei an." }] } });
   const input = { command: "touch gruss.txt", description: "Datei anlegen" };
   say({
@@ -155,8 +203,10 @@ async function main() {
     prompt = typeof content === "string" ? content : content.map((part) => part.text ?? "").join("\n");
   }
   say({ type: "system", subtype: "init", session_id: SESSION, model: "attrappe" });
-  const known = answer(prompt);
-  if (known) finish(known);
+  const expired = existsSync(EXPIRED);
+  const known = !expired && answer(prompt);
+  if (expired) finish("Invalid API key · Please run /login", true);
+  else if (known) finish(known);
   else if (args.includes("stdio")) await session(prompt.split("\n")[0], next);
   else finish(`Die Attrappe kennt diesen Auftrag nicht: ${prompt.slice(0, 300)}`, true);
   // Wie Claude Code: bleibt da, bis DEVwerft stdin schließt.

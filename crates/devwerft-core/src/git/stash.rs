@@ -5,13 +5,14 @@ use std::path::Path;
 use super::error::GitError;
 use super::types::StashEntry;
 use crate::care::git_command;
+use crate::toolbox::ToolboxError;
 
 fn git_cmd(root: &Path, args: &[&str]) -> Result<String, GitError> {
     let output = git_command(root, None)
         .args(args)
         .env("LC_ALL", "C")
         .output()
-        .map_err(|e| GitError::Git(format!("Git konnte nicht gestartet werden: {e}")))?;
+        .map_err(|e| GitError::Git(ToolboxError::not_started("git", &e)))?;
     if output.status.success() {
         Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     } else {

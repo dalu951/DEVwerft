@@ -14,6 +14,7 @@ const KNOWN = [
   "crates/devwerft-core/src/automation/work.rs", // Issues, Kommentare, CI: foreign
   "crates/devwerft-core/src/ciwatch/repair.rs", // CI-Protokolle: foreign
   "crates/devwerft-core/src/evals/agent.rs", // eigene Übungsaufgaben
+  "crates/devwerft-core/src/explain/mod.rs", // Fragen eines Agenten: foreign
   "crates/devwerft-core/src/flow/agent.rs", // reicht fertige Aufträge weiter
   "crates/devwerft-core/src/flow/engine.rs", // Issues: foreign
   "crates/devwerft-core/src/journey/workshop.rs", // Worte des Nutzers

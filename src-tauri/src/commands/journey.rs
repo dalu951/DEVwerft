@@ -12,8 +12,10 @@ use std::time::Duration;
 
 use base64::Engine;
 use devwerft_core::attachments::{Selection, set_for_project};
+use devwerft_core::browse;
 use devwerft_core::care::{LockedPackage, find_vulnerabilities};
 use devwerft_core::diagnostics;
+use devwerft_core::explain::Choice;
 use devwerft_core::flow::{
     Agent, AgentReply, AgentStep, FlowError, FlowEvent, FlowRequest, Memory,
 };
@@ -25,7 +27,7 @@ use devwerft_core::inbox::{Item, sources};
 use devwerft_core::journey::{
     CrewEvent, Journey, JourneyStore, LogKind, Need, NewJourney, Outlook, PackageRules,
     PatientRunner, ProductPicture, Retouch, Stage, Status, Supplies, TaskRef, Trip, WaitReason,
-    Workshop, drive, drop_task, outlook, prepare, should_run, travel, unpark,
+    Workshop, drive, drop_task, keep_local, outlook, prepare, should_run, travel, unpark,
 };
 use devwerft_core::logins::Watch;
 use devwerft_core::models::HarnessEnv;
@@ -37,7 +39,6 @@ use devwerft_core::vault::Vault;
 use devwerft_link::ProductStep;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_opener::OpenerExt;
 
 use super::blocking;
 use super::flow::Recorder;
@@ -373,7 +374,10 @@ fn work(
         Ok(false)
     };
     if !project.is_dir() {
-        let message = format!("Der Ordner fehlt: {}", project.display());
+        let message = format!(
+            "Der Ordner fehlt: {}. Schiebe ihn dorthin zurück oder stelle ihn unter „Sicherung“ wieder her.",
+            project.display()
+        );
         return stop_early(journey, Need::Problem { message });
     }
     if let Err(blocked) = devwerft_core::trust::check(project) {
@@ -656,7 +660,7 @@ pub async fn journey_agents() -> Result<Vec<HarnessKind>, String> {
 }
 
 /// Planen geht nur lesend, bauen ohne beliebige Befehle.
-fn fits(levels: &[Autonomy]) -> bool {
+pub fn fits(levels: &[Autonomy]) -> bool {
     levels.contains(&Autonomy::ReadOnly) && levels.contains(&Autonomy::Careful)
 }
 
@@ -901,6 +905,23 @@ fn retry(store: &JourneyStore, project: &Path, hint: &str) -> Result<(), String>
     edit(store, project, |j| j.retry(&ids, hint))
 }
 
+/// Hält Dateien mit Zugangsdaten aus den gesicherten Ständen heraus und macht weiter.
+#[tauri::command]
+pub async fn journey_keep_local(
+    app: AppHandle,
+    project: PathBuf,
+) -> Result<Option<JourneyView>, String> {
+    change(app, project, true, |store, project| {
+        let files = edit(store, project, |j| match j.needs() {
+            Some(Need::Secrets { files }) => files.clone(),
+            _ => Vec::new(),
+        })?;
+        keep_local(project, &files)?;
+        edit(store, project, Journey::resume)
+    })
+    .await
+}
+
 /// Gescheiterte Schritte weglassen.
 #[tauri::command]
 pub async fn journey_skip(app: AppHandle, project: PathBuf) -> Result<Option<JourneyView>, String> {
@@ -934,6 +955,22 @@ pub fn from_afar(app: &AppHandle, project: &Path) -> Result<serde_json::Value, S
         "steps": view.steps,
         "seen": mark,
     }))
+}
+
+/// Der Agent und Frage Nummer `nr` zum Bild `seen`, um sie erklären zu lassen.
+pub fn question_from_afar(
+    app: &AppHandle,
+    project: &Path,
+    seen: &str,
+    nr: usize,
+) -> Result<(HarnessKind, Choice), String> {
+    let journey = known(app, project)?;
+    let picture = match journey.needs() {
+        Some(Need::Confirm) => journey.picture.as_ref(),
+        _ => None,
+    };
+    let picture = picture.ok_or("Diese Anfrage ist schon beantwortet oder nicht mehr offen.")?;
+    Ok((journey.harness, picture.question(seen, nr)?))
 }
 
 /// Eine Entscheidung vom Handy. Gebaut wird danach wie immer: vorsichtig und
@@ -1068,7 +1105,7 @@ pub async fn journey_restore(
 /// Öffnet ein Produkt, das nur aus einer Seite besteht, im Browser. `false`,
 /// wenn es keine solche Seite gibt.
 #[tauri::command]
-pub async fn journey_open_page(app: AppHandle, project: PathBuf) -> Result<bool, String> {
+pub async fn journey_open_page(project: PathBuf) -> Result<bool, String> {
     let Some(page) = ["index.html", "public/index.html", "dist/index.html"]
         .into_iter()
         .map(|file| project.join(file))
@@ -1076,10 +1113,7 @@ pub async fn journey_open_page(app: AppHandle, project: PathBuf) -> Result<bool,
     else {
         return Ok(false);
     };
-    app.opener()
-        .open_path(page.to_string_lossy(), None::<&str>)
-        .map(|()| true)
-        .map_err(|e| e.to_string())
+    blocking(move || browse::path(&page)).await.map(|()| true)
 }
 
 /// Hier liegt ein nachgeladener Browser für den Probelauf (ADR-0063).

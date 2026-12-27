@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
   import { crashReport } from "#lib/crashReport.svelte";
   import { diagnosticsApi, reportText } from "#lib/diagnostics";
@@ -49,7 +50,7 @@
   <textarea class="ui-input" aria-label={t("diagnostics.label")} rows="14" spellcheck="false" bind:value={text}></textarea>
   <div aria-live="polite">
     {#if message}<p class="ui-muted">{message}</p>{/if}
-    {#if error}<p class="err">{error}</p>{/if}
+    {#if error}<p class="err" role="alert"><Pointed text={error} /></p>{/if}
   </div>
   <div class="actions">
     <button class="ui-btn primary" onclick={openIssue}>{t("diagnostics.issue")}</button>

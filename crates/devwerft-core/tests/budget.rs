@@ -455,6 +455,7 @@ fn jeder_startweg_ist_bekannt_und_gebremst() {
             "automation.rs",
             "ciwatch.rs",
             "evals.rs",
+            "explain.rs",
             "flow.rs",
             "ideas.rs",
             "journey.rs",

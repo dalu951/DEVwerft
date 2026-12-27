@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use devwerft_core::browse;
 use devwerft_core::forge::{SecretStore, UreqClient};
 use devwerft_core::journey::PatientRunner;
 use devwerft_core::project::{Block, package_slug};
@@ -18,7 +19,6 @@ use devwerft_core::publish::{
 use devwerft_core::stranger::{Guest, Report, WebVisitor};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_opener::OpenerExt;
 
 use super::blocking;
 use super::forge::Keyring;
@@ -276,7 +276,7 @@ fn with_host<T>(
 
 /// Der Stand, der als fertig gilt: der Hauptstand von „Mein Produkt“, sonst
 /// der zuletzt gesicherte. Angefangenes liegt auf eigenen Branches.
-fn revision(app: &AppHandle, project: &Path) -> String {
+pub(super) fn revision(app: &AppHandle, project: &Path) -> String {
     super::journey::base(app, project).unwrap_or_else(|| "HEAD".into())
 }
 
@@ -286,6 +286,8 @@ pub struct PublishView {
     pub target: Option<Target>,
     pub url: Option<String>,
     pub online: bool,
+    /// Was online steht, bringt Name und Symbol für den Startbildschirm mit (ADR-0109).
+    pub app: bool,
     pub releases: Vec<Release>,
     /// Es gibt einen neueren gesicherten Stand als den veröffentlichten.
     pub newer: bool,
@@ -306,6 +308,7 @@ fn view(app: &AppHandle, project: &Path) -> Result<PublishView, String> {
         target: entry.as_ref().map(|e| e.target.clone()),
         url: entry.as_ref().and_then(|e| e.url.clone()),
         online: entry.as_ref().is_some_and(|e| e.online),
+        app: entry.as_ref().is_some_and(|e| e.app),
         releases: entry.map(|e| e.releases).unwrap_or_default(),
         netlify_account: Keyring.get(NETLIFY_ACCOUNT).ok().flatten(),
         suggested_name: package_slug(
@@ -551,6 +554,7 @@ pub async fn publish_go(
         })?;
         entry.released(now(), &site.commit);
         entry.title = site.title();
+        entry.app = site.app;
         store.put(&entry).map_err(text)?;
         super::uptime::restart(&app, &project);
         app.state::<Publishing>().discard(&project);
@@ -578,7 +582,7 @@ pub async fn publish_export(
         if site.server {
             super::uptime::label(&project, &made, &site.commit);
         }
-        let _ = app.opener().open_path(made.to_string_lossy(), None::<&str>);
+        let _ = browse::path(&made);
         Ok::<_, String>(made)
     })
     .await
@@ -624,17 +628,26 @@ pub async fn publish_open(app: AppHandle, project: PathBuf) -> Result<(), String
     blocking(move || {
         let url = load(&app, &project)?.url.unwrap_or_default();
         let url = devwerft_core::url::validate_http_url(&url, true, false).map_err(text)?;
-        app.opener().open_url(url, None::<&str>).map_err(text)
+        browse::link(&url)
+    })
+    .await
+}
+
+/// Die Adresse der veröffentlichten Seite als QR-Code.
+#[tauri::command]
+pub async fn publish_qr(app: AppHandle, project: PathBuf) -> Result<String, String> {
+    blocking(move || {
+        let url = load(&app, &project)?.url.unwrap_or_default();
+        let url = devwerft_core::url::validate_http_url(&url, true, false).map_err(text)?;
+        super::share::qr(&url)
     })
     .await
 }
 
 /// Öffnet die Seite, auf der man bei Netlify einen Zugangsschlüssel anlegt.
 #[tauri::command]
-pub fn publish_netlify_help(app: AppHandle) -> Result<(), String> {
-    app.opener()
-        .open_url(NETLIFY_TOKEN_PAGE, None::<&str>)
-        .map_err(text)
+pub async fn publish_netlify_help() -> Result<(), String> {
+    blocking(|| browse::link(NETLIFY_TOKEN_PAGE)).await
 }
 
 impl Publishing {

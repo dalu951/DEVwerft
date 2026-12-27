@@ -45,6 +45,31 @@ function match(entry: Entry, text: string): Record<string, string> | null {
   return values;
 }
 
+/**
+ * Rohe Systemmeldungen wie „No such file or directory (os error 2)“ helfen niemandem.
+ * Bekannte bekommen einen Satz, bei den anderen fällt nur die Nummer weg (ADR-0104).
+ */
+export function plain(text: string, phrase: (key: SystemError) => string): string {
+  if (!text.includes("(os error ")) return text;
+  for (const [english, key] of Object.entries(SYSTEM_ERRORS)) {
+    text = text.replaceAll(new RegExp(`${english} \\(os error -?\\d+\\)`, "g"), () => phrase(key));
+  }
+  return text.replaceAll(/ ?\(os error -?\d+\)/g, "");
+}
+
+const SYSTEM_ERRORS = {
+  "No such file or directory": "system.missing",
+  "Permission denied": "system.denied",
+  "Operation not permitted": "system.denied",
+  "Read-only file system": "system.denied",
+  "No space left on device": "system.full",
+  "Connection refused": "system.refused",
+  "Connection reset by peer": "system.lost",
+  "Network is unreachable": "system.offline",
+  "(?:Operation|Connection) timed out": "system.slow",
+} as const;
+export type SystemError = (typeof SYSTEM_ERRORS)[keyof typeof SYSTEM_ERRORS];
+
 /** Baut aus den Sätzen eine Funktion, die Meldungen übersetzt. Unbekanntes bleibt stehen. */
 export function translator(messages: Record<string, string>): (text: string) => string {
   const exact = new Map<string, string>();

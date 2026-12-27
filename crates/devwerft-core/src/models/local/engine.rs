@@ -313,7 +313,7 @@ fn program_in(dir: &Path) -> Option<PathBuf> {
         .find(|path| path.is_file())
 }
 
-fn unpack(archive: &Path, target: &Path) -> Result<(), LocalError> {
+pub(crate) fn unpack(archive: &Path, target: &Path) -> Result<(), LocalError> {
     let file = BufReader::new(File::open(archive)?);
     let name = archive.to_string_lossy();
     // Beide Bibliotheken lehnen Pfade ab, die aus dem Zielordner führen.
@@ -321,7 +321,7 @@ fn unpack(archive: &Path, target: &Path) -> Result<(), LocalError> {
         zip::ZipArchive::new(file)
             .and_then(|mut zip| zip.extract(target))
             .map_err(|err| LocalError::Io(err.to_string()))?;
-    } else if name.ends_with(".tgz") {
+    } else if name.ends_with(".tgz") || name.ends_with(".tar.gz") {
         tar::Archive::new(flate2::bufread::GzDecoder::new(file)).unpack(target)?;
     } else {
         tar::Archive::new(zstd::stream::read::Decoder::with_buffer(file)?).unpack(target)?;

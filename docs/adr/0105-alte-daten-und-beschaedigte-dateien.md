@@ -39,6 +39,9 @@
     demselben Grund bekommen Programme des Nutzers (Agenten, Terminal, Git) über `process::command` jetzt
     dessen Umgebung: Sonst startete dort kein Agent aus npm und auf keinem System ein Python.
     Ein Produkt, das 0.1.1 dort deshalb angehalten hat, wartet nach dem Update noch auf „Weitermachen“.
+    Links und Dateien öffnet deshalb `devwerft_core::browse` statt des Opener-Plugins von Tauri: Das gab
+    dem Browser die Bibliotheken des AppImage mit. Angeklickte Links der Oberfläche scheiterten dort sogar auf
+    jedem System still an der fehlenden Freigabe, sie gehen jetzt über `WebLinks.svelte` denselben Weg.
 - **Grenzen:**
   - macOS: Ohne Treiber für die Webansicht klickt dort niemand auf „Installieren“.
     `scripts/macos-update-check.sh` tauscht die App aus wie der Updater und startet sie mit den alten Daten.
@@ -46,8 +49,6 @@
     der Vorlage: Deren Pfade gelten nur unter Linux.
   - In den Durchläufen gibt es keinen Schlüsselbund. Dass Zugangsdaten und Kopplung erhalten bleiben, stützt
     sich darauf, dass ihr Name im Schlüsselbund seit 0.1.1 gleich ist.
-  - Links im Browser öffnet das Opener-Plugin von Tauri, es gibt die Umgebung des AppImage weiter. Ob das auf
-    neueren Systemen stört, ist nicht geprüft.
   - Geprüft wird das AppImage und das Installationsprogramm (`-setup.exe`), nicht `.deb`, `.rpm` und `.msi`.
   - Nicht beiseitegelegt werden einzelne Einträge in Verlauf und Vergleichen (sie werden wie bisher
     übersprungen), die Roadmap im Projekt (sie gehört dem Nutzer und meldet weiter ihren Fehler) und die

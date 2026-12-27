@@ -7,13 +7,13 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use devwerft_core::browse;
 use devwerft_core::terminal::{
     PortWatcher, Script, Scrollback, Spawn, Terminal, Utf8Decoder, detect, find, is_local_url,
 };
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
-use tauri_plugin_opener::OpenerExt;
 
 /// So viel Ausgabe bleibt je Terminal für das Wiederanhängen erhalten.
 const SCROLLBACK: usize = 256 * 1024;
@@ -369,13 +369,11 @@ pub async fn terminal_close(
 
 /// Öffnet die Vorschau im Standard-Browser, nur für Adressen auf diesem Rechner.
 #[tauri::command]
-pub fn preview_open_browser(app: tauri::AppHandle, url: String) -> Result<(), String> {
+pub async fn preview_open_browser(url: String) -> Result<(), String> {
     if !is_local_url(&url) {
         return Err("Nur lokale Adressen lassen sich öffnen.".into());
     }
-    app.opener()
-        .open_url(url, None::<&str>)
-        .map_err(|e| e.to_string())
+    super::blocking(move || browse::link(&url)).await
 }
 
 /// Metadaten eines Terminals für den Neustart-Erhalt (ohne automatisches

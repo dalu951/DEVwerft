@@ -1,0 +1,9 @@
+{
+  "remote_control": true,
+  "history": true,
+  "follow_up": true,
+  "product": true,
+  "decide": false,
+  "changes": true,
+  "relay_url": null
+}

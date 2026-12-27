@@ -276,7 +276,7 @@ fn online_geht_nur_mit_anmeldung_und_als_paket_fuer_den_eigenen_server() {
     let site = prepare(&app.root, "HEAD", &SystemDirRunner)
         .unwrap()
         .unwrap();
-    assert!(site.server && !site.needs_server && site.no_legal);
+    assert!(site.server && !site.needs_server && site.no_legal && site.app);
     assert!(site.survey.report.doubts.contains(&Doubt::Server));
     assert!(site.trial(&AtomicBool::new(false)).unwrap().clear());
 
@@ -284,6 +284,8 @@ fn online_geht_nur_mit_anmeldung_und_als_paket_fuer_den_eigenen_server() {
     for file in [
         "server/main.js",
         "public/index.html",
+        "public/app-manifest.json",
+        "public/app-icon-512.png",
         "design/tokens.css",
         "Dockerfile",
         "compose.yaml",

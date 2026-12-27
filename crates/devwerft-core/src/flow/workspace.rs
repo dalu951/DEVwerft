@@ -45,7 +45,9 @@ fn unpark(repo: &Repo, root: &Path) -> Result<bool, FlowError> {
     let out = git_command(root, None)
         .args(["reset", "--quiet", "--mixed", &format!("HEAD~{parked}")])
         .output()
-        .map_err(|err| FlowError::Workspace(format!("git: {err}")))?;
+        .map_err(|err| {
+            FlowError::Workspace(crate::toolbox::ToolboxError::not_started("git", &err))
+        })?;
     if out.status.success() {
         Ok(true)
     } else {

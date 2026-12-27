@@ -41,6 +41,7 @@ pub use stream::{
 pub(crate) use stream::{shorten, tool_detail};
 pub use unchecked::{CommandAccess, command_access, effective_autonomy};
 pub use versions::Compat;
+pub(crate) use versions::checked_package;
 
 use serde::Serialize;
 

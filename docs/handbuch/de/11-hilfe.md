@@ -2,16 +2,22 @@
 
 ## Kein Agent gefunden
 
-- Prüfe, ob der Agent installiert ist: Öffne ein neues Terminal und tippe zum Beispiel `claude --version`.
-- Klicke unter **Einrichtung** auf „Erneut prüfen“. Hilft das nicht, starte DEVwerft neu.
+- Öffne **Einrichtung**. Die Karte „Was noch fehlt“ zeigt, was dein Rechner braucht, und installiert es auf Klick.
+- Hast du gerade selbst etwas installiert, klicke auf „Erneut prüfen“. Hilft das nicht, starte DEVwerft neu.
+
+## Die Installation klappt nicht
+
+- **Kein Internet:** Prüfe die Verbindung und klicke noch einmal auf „Für mich installieren“. Was schon geladen ist, bleibt erhalten.
+- **Der Download kommt beschädigt an oder der Ordner ist gesperrt:** Meist steckt ein Virenscanner oder ein Firmennetz dahinter. Installiere das Fehlende dann von der Seite des Herstellers, die Links stehen in der Karte.
+- **Die Anmeldung hängt:** Klicke auf „Der Browser hat sich nicht geöffnet?“. Zeigt der Browser einen Code, füge ihn in der Karte ein.
 
 ## Der Agent steht auf „Braucht dich“
 
-Unter dem Agenten steht der Grund. Meist fehlt Node.js oder ist älter als Version 18. Installiere die aktuelle Version von `nodejs.org` und starte DEVwerft neu.
+Unter dem Agenten steht der Grund. Meist fehlt Node.js oder ist älter als Version 18. Unter **Einrichtung** holt „Für mich installieren“ eine passende Fassung.
 
 ## Der Agent bricht sofort ab
 
-- Öffne den Agenten einmal im Terminal und melde dich dort an.
+- Sieh unter **Einrichtung** nach, ob die Anmeldung fehlt. Bei anderen Agenten als Claude Code und Codex öffne den Agenten einmal im Terminal und melde dich dort an.
 - Vielleicht ist dein Kontingent beim Anbieter aufgebraucht. In „Mein Produkt“ geht es dann von selbst weiter, in Sitzungen startest du später neu.
 - Steht unter **Einrichtung** neben der Version „ungeprüft“, sieh nach einem Update von DEVwerft. Der Agent kann neuer sein, als DEVwerft ihn kennt.
 

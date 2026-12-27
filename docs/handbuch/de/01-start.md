@@ -5,9 +5,10 @@ DEVwerft ist ein Programm für deinen Rechner. Es arbeitet mit KI-Helfern zusamm
 ## Was du brauchst
 
 - Einen Rechner mit Windows 10 oder 11, macOS (Apple-Chip oder Intel) oder Linux. Unter Linux brauchst du Ubuntu 22.04, Debian 12, Fedora oder etwas Neueres.
-- **Node.js** ab Version 18, kostenlos von `nodejs.org`. Damit richtet DEVwerft die Agenten ein.
-- **Git**, kostenlos von `git-scm.com`. Damit wird jeder fertige Schritt gesichert.
-- **Mindestens einen Agenten**, zum Beispiel Claude Code oder Codex. Dafür brauchst du meist ein Konto beim Anbieter, oft ein kostenpflichtiges.
+- Eine Internetverbindung und etwa 2 GB freien Platz.
+- **Ein Konto bei einem KI-Anbieter**, zum Beispiel bei Claude oder ChatGPT, meist ein bezahltes. Mit einem starken Rechner geht es auch [ohne Konto mit einem eigenen Modell](08-anpassen.md).
+
+Mehr musst du nicht vorbereiten. Git, Node.js und den Agenten installiert DEVwerft für dich.
 
 ## DEVwerft installieren
 
@@ -30,34 +31,30 @@ Solange eine Version nicht mit einem Herstellerzertifikat signiert ist, warnen W
 
 Ab Version 0.1.3 liegen auf der Release-Seite Nachweise neben den Paketen. Damit prüfst du, ob deine Datei unbeschädigt ist, ob sie wirklich aus dem Quellcode von DEVwerft gebaut wurde und welche fremden Bausteine darin stecken. Nötig ist das nicht. Wenn du es möchtest, führt dich der Link „Anleitung“ auf der Release-Seite durch die Schritte.
 
-## Einen Agenten installieren
+## Was noch fehlt
 
-DEVwerft bringt keinen eigenen Agenten mit. Am einfachsten beginnst du mit Claude Code:
+DEVwerft sieht nach, was dein Rechner schon hat. Fehlt etwas, erscheint die Karte „Was noch fehlt“, in der Ersteinrichtung, in **Mein Produkt** und unter **Einrichtung**. Damit bist du in wenigen Minuten bereit:
 
-1. Öffne ein Terminal. Unter Windows heißt es „PowerShell“, auf dem Mac „Terminal“.
-2. Füge den Befehl für dein System ein und drücke Enter.
-3. Tippe danach `claude`, drücke Enter und melde dich im Browser an.
+1. Wähle, welche KI für dich arbeiten soll. Dabei steht, welches Konto du brauchst.
+2. Klicke auf „Für mich installieren“. DEVwerft lädt das Fehlende direkt bei den Herstellern. Administratorrechte brauchst du nicht, und was schon da ist, bleibt unverändert.
+3. Klicke auf den Knopf zum Anmelden und bestätige im Browser. Zeigt der Browser einen Code, füge ihn in der Karte ein.
 
-macOS und Linux:
+Die drei Möglichkeiten:
 
-```
-curl -fsSL https://claude.ai/install.sh | bash
-```
+- **Claude Code** braucht ein bezahltes Claude-Konto (ab Pro) oder ein Konto mit Abrechnung nach Verbrauch.
+- **Codex** braucht ein bezahltes ChatGPT-Konto (ab Plus) oder ein Konto mit Abrechnung nach Verbrauch.
+- **Eigenes Modell, ohne Konto** läuft auf deinem Rechner oder einem eigenen Server. Danach wählst du unter [Modelle](08-anpassen.md) das passende aus.
 
-Windows (PowerShell):
+### Lieber selbst installieren
 
-```
-irm https://claude.ai/install.ps1 | iex
-```
-
-Claude Code braucht ein bezahltes Claude-Konto oder ein Console-Konto. DEVwerft versteht außerdem Codex, Kimi Code, OpenCode, Gemini CLI, Antigravity CLI und Qwen Code. Wie du sie installierst, steht beim jeweiligen Anbieter. Mit einem privaten Google-Konto nimm [Antigravity CLI](04-agenten.md), Gemini CLI geht damit nicht mehr. Du kannst auch [ein Modell auf deinem Rechner oder einem eigenen Server](08-anpassen.md) nutzen, dann ohne Konto beim Anbieter.
+Unter „Seite des Herstellers“ in der Karte findest du die Links. Klicke danach auf „Erneut prüfen“, ein Neustart ist nicht nötig. DEVwerft versteht außerdem Kimi Code, OpenCode, Gemini CLI, Antigravity CLI und Qwen Code. Wie du sie installierst, steht beim jeweiligen Anbieter. Mit einem privaten Google-Konto nimm [Antigravity CLI](04-agenten.md), Gemini CLI geht damit nicht mehr.
 
 ## Der erste Start
 
 Beim ersten Start führt dich DEVwerft durch vier kurze Schritte:
 
 1. **Sprache:** Deutsch oder Englisch.
-2. **Deine Agenten:** DEVwerft sucht, was installiert ist. Klicke auf „Alles einrichten“.
+2. **Deine Agenten:** DEVwerft sucht, was installiert ist, und holt auf Klick, was fehlt. Hast du schon Agenten, klicke auf „Alles einrichten“.
 3. **Dein erstes Projekt:** Wähle „Ich habe eine Idee“, wenn du etwas Neues möchtest, oder füge einen vorhandenen Ordner hinzu.
 4. **Alles bereit:** Hier kannst du noch einen Git-Dienst, eigene Modelle oder dein Handy verbinden. Das geht auch später.
 

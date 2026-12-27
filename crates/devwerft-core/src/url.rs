@@ -161,9 +161,50 @@ pub fn validate_http_url(
     Ok(format!("{scheme}://{rest}"))
 }
 
+/// Prüft einen Link, den der Browser des Nutzers öffnen soll. Der entscheidet
+/// selbst, was er von `http://` hält.
+pub fn validate_link(input: &str) -> Result<&str, UrlError> {
+    let url = input.trim();
+    if url.is_empty() {
+        return Err(UrlError::Empty);
+    }
+    let (scheme, _) = url.split_once("://").ok_or(UrlError::MissingScheme)?;
+    if !["http", "https"].contains(&scheme.to_ascii_lowercase().as_str()) {
+        return Err(UrlError::UnsupportedScheme);
+    }
+    if url
+        .chars()
+        .any(|c| c.is_whitespace() || c.is_control() || c == '\\')
+    {
+        return Err(UrlError::InvalidChars);
+    }
+    url_host_strict(url).ok_or(UrlError::InvalidHost)?;
+    Ok(url)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn links_fuehren_nur_ins_netz() {
+        for good in [
+            "https://example.org/a?b=c#d",
+            "http://example.org",
+            "http://localhost:3000/",
+        ] {
+            assert_eq!(validate_link(good), Ok(good));
+        }
+        for (bad, why) in [
+            ("", UrlError::Empty),
+            ("example.org", UrlError::MissingScheme),
+            ("file:///etc/passwd", UrlError::UnsupportedScheme),
+            ("https://a.example\\b", UrlError::InvalidChars),
+            ("https://bank.example@evil.example/", UrlError::InvalidHost),
+        ] {
+            assert_eq!(validate_link(bad), Err(why), "{bad}");
+        }
+    }
 
     #[test]
     fn lehnt_bypasses_und_klartext_ab() {

@@ -2,16 +2,22 @@
 
 ## No agent found
 
-- Check that the agent is installed: open a new terminal and type, for example, `claude --version`.
-- Click “Check again” under **Setup**. If that doesn't help, restart DEVwerft.
+- Open **Setup**. The card “What is still missing” shows what your computer needs and installs it with one click.
+- If you have just installed something yourself, click “Check again”. If that doesn't help, restart DEVwerft.
+
+## The installation does not work
+
+- **No internet:** Check the connection and click “Install for me” again. What has been downloaded is kept.
+- **The download arrives damaged or the folder is blocked:** Usually a virus scanner or a company network is behind it. Then install what is missing from the maker's page, the links are in the card.
+- **The sign-in is stuck:** Click “The browser did not open?”. If the browser shows a code, paste it into the card.
 
 ## The agent shows “Needs you”
 
-The reason is shown below the agent. Usually Node.js is missing or older than version 18. Install the current version from `nodejs.org` and restart DEVwerft.
+The reason is shown below the agent. Usually Node.js is missing or older than version 18. Under **Setup**, “Install for me” fetches a suitable version.
 
 ## The agent stops right away
 
-- Open the agent once in a terminal and sign in there.
+- Check under **Setup** whether the sign-in is missing. For agents other than Claude Code and Codex, open the agent once in a terminal and sign in there.
 - Your quota with the provider may be used up. “My product” then continues by itself, sessions you start again later.
 - If the version under **Setup** is marked “untested”, look for a DEVwerft update. The agent may be newer than DEVwerft knows.
 

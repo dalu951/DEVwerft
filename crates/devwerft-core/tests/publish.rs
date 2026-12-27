@@ -68,8 +68,14 @@ fn ready(dir: &Path) -> Site {
     prepare(dir, "HEAD", &Builder::default()).unwrap().unwrap()
 }
 
+/// Was DEVwerft für den Startbildschirm ergänzt (ADR-0109).
+const APP: [&str; 3] = ["app-icon-192.png", "app-icon-512.png", "app-manifest.json"];
+
+/// Die Dateien des Produkts, ohne die ergänzten.
 fn paths(site: &Site) -> Vec<&str> {
-    site.files.iter().map(|f| f.path.as_str()).collect()
+    let all: Vec<&str> = site.files.iter().map(|f| f.path.as_str()).collect();
+    assert!(site.app && APP.iter().all(|name| all.contains(name)));
+    all.into_iter().filter(|p| !APP.contains(p)).collect()
 }
 
 const PAGE: &str = "<title>Rezepte</title><script src=\"app.js\"></script>";
@@ -109,10 +115,8 @@ fn nur_gesichertes_und_nur_was_zur_seite_gehoert() {
         ]
     );
     assert_eq!(site.read("app.js").unwrap(), b"1");
-    assert_eq!(
-        site.files[1].sha1,
-        "356a192b7913b04c54574d18c28d46e6395428ab"
-    );
+    let app = site.files.iter().find(|f| f.path == "app.js").unwrap();
+    assert_eq!(app.sha1, "356a192b7913b04c54574d18c28d46e6395428ab");
     assert_eq!(site.commit.len(), 40);
     // Das Projekt selbst bleibt unberührt.
     assert_eq!(
@@ -394,7 +398,7 @@ fn netlify_legt_an_und_uebertraegt_nur_neues() {
     assert_eq!(send(&http, &ready(dir.path()), &mut to).unwrap(), 1);
     let url = to.url.clone().unwrap();
     assert!(url.starts_with("https://rezepte-") && url.ends_with(".netlify.app"));
-    assert_eq!(http.stored.borrow().len(), 2);
+    assert_eq!(http.stored.borrow().len(), 2 + APP.len());
     to.released(5, "a");
 
     write(dir.path(), &[("app.js", "2")]);

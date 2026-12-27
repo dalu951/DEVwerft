@@ -71,15 +71,18 @@ pub enum Ability {
     Decide,
     /// Geänderte Dateien, Pull Requests und CI ansehen.
     Changes,
+    /// Offene Auswahlfragen eines Agenten einfach erklären lassen (ADR-0107).
+    Explain,
 }
 
 impl Ability {
-    pub const ALL: [Ability; 5] = [
+    pub const ALL: [Ability; 6] = [
         Ability::History,
         Ability::FollowUp,
         Ability::Product,
         Ability::Decide,
         Ability::Changes,
+        Ability::Explain,
     ];
 
     /// Name auf der Leitung.
@@ -90,6 +93,7 @@ impl Ability {
             Ability::Product => "product",
             Ability::Decide => "decide",
             Ability::Changes => "changes",
+            Ability::Explain => "explain",
         }
     }
 }
@@ -138,6 +142,21 @@ pub enum Ask {
     Change { project: String, key: String },
     /// Offene Pull Requests und der Stand der CI.
     Checks { project: String },
+    /// Frage Nummer `question` der offenen Anfrage `request` einfach erklären.
+    /// Den Wortlaut kennt der Desktop, das Handy schickt ihn nicht.
+    ExplainRequest {
+        session: u64,
+        request: String,
+        question: usize,
+        language: String,
+    },
+    /// Dasselbe für eine Frage zum Bild mit dem Kennzeichen `seen`.
+    ExplainPicture {
+        project: String,
+        seen: String,
+        question: usize,
+        language: String,
+    },
 }
 
 /// Was sich zu „Mein Produkt“ unterwegs entscheiden lässt.
@@ -179,8 +198,9 @@ impl Ask {
             | Ask::SendWaiting { .. }
             | Ask::Resume { .. } => Ability::FollowUp,
             Ask::Product { .. } | Ask::ProductPicture { .. } => Ability::Product,
-            Ask::ProductStep { .. } => Ability::Decide,
+            Ask::ProductStep { .. } | Ask::ExplainPicture { .. } => Ability::Decide,
             Ask::Changes { .. } | Ask::Change { .. } | Ask::Checks { .. } => Ability::Changes,
+            Ask::ExplainRequest { .. } => Ability::Explain,
         }
     }
 }

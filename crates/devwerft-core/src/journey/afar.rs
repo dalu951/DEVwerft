@@ -11,6 +11,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::{Journey, Need, ProductPicture, Status};
+use crate::explain::{Choice, ChoiceOption};
 use crate::trial::{Report, picture_file};
 
 /// So viele Ereignisse zeigt auch der Rechner.
@@ -102,6 +103,21 @@ impl ProductPicture {
             .unwrap_or_default()
             .hash(&mut hasher);
         format!("{:016x}", hasher.finish())
+    }
+
+    /// Frage Nummer `nr` samt Thema, um sie erklären zu lassen (ADR-0107).
+    pub fn question(&self, seen: &str, nr: usize) -> Result<Choice, String> {
+        let asked = self.questions.get(nr).filter(|_| seen == self.mark());
+        let asked = asked.ok_or(STALE)?;
+        let options = asked.options.iter().map(|label| ChoiceOption {
+            label: label.clone(),
+            description: String::new(),
+        });
+        Ok(Choice {
+            question: asked.question.clone(),
+            options: options.collect(),
+            topic: format!("{}: {}", self.title, self.summary),
+        })
     }
 
     /// Das bestätigte Bild: `keep` nennt die gewünschten Funktionen, `answers`

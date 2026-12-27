@@ -8,11 +8,11 @@ use tauri::Manager;
 
 use commands::{
     archive, attachments, automation, autopilot, backup, care, checkpoints, checks, damaged,
-    design, diagnostics, ecc, evals, files, flow, forge, git, git_sync, history, hunks, hunt,
-    ideas, inbox, journey, learn, link, local_models, logins, mcp, models, packages, parallel,
-    preview, project, projects, proof, publish, queue, research, resume, review, roadmap, sandbox,
-    security_watch, sessions, setup, skills, speech, talks, terminal, trust, updates, upgrade,
-    uptime,
+    design, diagnostics, ecc, evals, explain, files, flow, forge, git, git_sync, history, hunks,
+    hunt, ideas, inbox, journey, learn, link, local_models, logins, mcp, models, packages,
+    parallel, preview, project, projects, proof, publish, queue, research, resume, review, roadmap,
+    sandbox, security_watch, sessions, setup, share, skills, speech, talks, terminal, toolbox,
+    trust, updates, upgrade, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -33,7 +33,6 @@ pub fn run() {
     }
     builder
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -41,9 +40,11 @@ pub fn run() {
         ))
         .manage(updates::Updates::default())
         .manage(terminal::Terminals::default())
+        .manage(toolbox::Tools::default())
         .manage(automation::Automations::default())
         .manage(parallel::Setups::default())
         .manage(devwerft_core::git::Graphs::default())
+        .manage(devwerft_core::explain::Kept::default())
         .manage(hunt::Hunts::default())
         .manage(proof::Proofs::default())
         .manage(upgrade::Upgrades::default())
@@ -64,6 +65,7 @@ pub fn run() {
         .manage(ideas::Ideas::default())
         .manage(std::sync::Arc::new(inbox::Inbox::default()))
         .manage(publish::Publishing::default())
+        .manage(share::Shares::default())
         .manage(std::sync::Arc::new(journey::Journeys::default()))
         .manage(std::sync::Arc::new(preview::Previews::default()))
         .setup(|app| {
@@ -119,6 +121,7 @@ pub fn run() {
             design::design_save,
             design::design_migrate_brief,
             design::design_wish_brief,
+            diagnostics::link_open,
             damaged::damaged_list,
             damaged::damaged_confirm,
             diagnostics::diagnostics_report,
@@ -359,6 +362,15 @@ pub fn run() {
             models::models_check_images,
             models::models_check_running,
             models::models_check_stop,
+            toolbox::toolbox_overview,
+            toolbox::toolbox_install,
+            toolbox::toolbox_status,
+            toolbox::toolbox_stop,
+            toolbox::toolbox_login,
+            toolbox::toolbox_login_status,
+            toolbox::toolbox_login_code,
+            toolbox::toolbox_login_stop,
+            toolbox::toolbox_open,
             local_models::local_models_overview,
             local_models::local_models_setup,
             local_models::local_models_status,
@@ -479,6 +491,7 @@ pub fn run() {
             commands::ciwatch::ci_fix_start,
             commands::ciwatch::ci_fix_stop,
             commands::ciwatch::ci_fix_dismiss,
+            explain::explain_choice,
             ideas::ideas_list,
             ideas::ideas_search,
             ideas::ideas_set_status,
@@ -494,6 +507,7 @@ pub fn run() {
             journey::journey_resume,
             journey::journey_retry,
             journey::journey_skip,
+            journey::journey_keep_local,
             journey::journey_outlook,
             journey::journey_restore,
             journey::journey_remove,
@@ -526,6 +540,10 @@ pub fn run() {
             publish::publish_forget,
             publish::publish_open,
             publish::publish_netlify_help,
+            publish::publish_qr,
+            share::share_get,
+            share::share_open,
+            share::share_close,
             uptime::uptime_get,
             uptime::uptime_check,
             uptime::uptime_save,

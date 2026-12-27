@@ -9,7 +9,7 @@ This area is for everyone who wants to have something and does not want to progr
 1. Open **My product** and describe your idea the way you would tell a friend.
 2. Choose how it should look. This is only a starting point, you can change it later.
 3. Click “Let's go”.
-4. DEVwerft sums up what it understood. Leave out what you don't need, answer the short questions and click “Build exactly this”.
+4. DEVwerft sums up what it understood. Leave out what you don't need, answer the short questions and click “Build exactly this”. If you don't understand a question, click the circled ? next to it.
 5. Now it gets planned, built and checked. You can close the window or do something else.
 6. When everything is done, open your product with “Take a look”.
 
@@ -56,9 +56,12 @@ Products you built earlier keep running unchanged, including their open sign-up.
 This rarely happens. The top then says “I need you for a moment”, with the reason below:
 
 - **A part doesn't work:** Give a tip, try again, or leave that part out and continue.
-- **The agent is signed out:** Open it once in a terminal and sign in again.
-- **The budget is used up:** Raise it under **Models**, section “Usage”, or wait until next month.
-- **Passwords in a file:** Take them out. DEVwerft does not save such files, so nothing gets passed on by accident.
+- **The agent is signed out:** Sign in again right there and click “Continue”. For agents other than Claude Code and Codex, one click takes you to the terminal.
+- **The budget is used up:** A new amount is already filled in. Change it if you like and click “Raise and continue”. Or wait until next month.
+- **Passwords in a file:** Open the file and take them out. If your product needs them, click “Keep only on my computer”. DEVwerft does not save such files, so nothing gets passed on by accident.
+- **Something new in the project:** If there is something agents could run on their own, “Look and approve” lets you check it first.
+
+If a text names a section that the simple view hides, its name is underlined. One click opens it.
 
 ## When it is finished
 
@@ -90,6 +93,20 @@ Before reporting your product as ready, DEVwerft opens it invisibly in a real br
 - **No browser:** You need Chrome, Chromium, Edge or a related browser. If there is none, “Download browser (about 130 MB)” fetches a small one that is only used for this.
 - **Once more:** “Try it out again” starts the run yourself. It is also part of the daily care.
 - **Limit:** Some things cannot be shown this way, for example e-mails, downloads or the camera. It then says so.
+
+### View it on your phone
+
+This puts your product in your hand right after building, without publishing it.
+
+1. Under “View on your phone”, click “Show code for the phone”. DEVwerft builds the last finished state and checks it for passwords.
+2. Connect your phone to the same Wi-Fi as your computer.
+3. Point the camera at the code and tap the link.
+
+- **Only briefly and only at your place:** Your product is open for 30 minutes, only on your network and only with the code. “End” closes it at once. Use it only on networks you trust, because the connection is not encrypted.
+- **What you enter:** Whatever you type on the phone stays there. The next code starts empty again.
+- **After a change:** End it and get a new code, then you see the new state.
+- **Not working:** Usually the phone is on mobile data or a guest network, or a firewall blocks DEVwerft. “Not working?” tells you what helps.
+- **Limit:** Products with their own database or sign-in cannot be viewed this way yet. Camera and location only work once your product is online.
 
 ### Usable for everyone
 
@@ -123,6 +140,16 @@ Have entries disappeared although the product is fine? Then click “Bring back 
 - **Earlier version:** Under “Earlier versions and settings”, “Put back online” brings one back. You can also take the page offline there.
 - **Limit:** Only what runs completely in the browser can go to Netlify or your web space. If your product needs a server of its own, DEVwerft tells you.
 - **Bill of materials:** Under “Bill of materials” you save a file with all third-party components of the published version, for a customer for example. It does not go online.
+
+### As an app on the home screen
+
+Every published version comes with a name and an icon. The name is taken from the title of your page, the icon shows its first letter in your main colour. If your product already has its own icon as a square PNG of at least 180 pixels, that one is used.
+
+1. Next to the address, click “Get it on your phone” and scan the code.
+2. **iPhone:** In Safari, tap “Share” and then “Add to Home Screen”.
+3. **Android:** In Chrome, open the menu and choose “Add to Home screen”.
+
+This only works with an address that starts with `https://`. Without internet the app does not open.
 
 ### Products with sign-in
 

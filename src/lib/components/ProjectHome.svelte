@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { onDestroy } from "svelte";
   import BudgetHint from "#lib/components/BudgetHint.svelte";
   import TrustHint from "#lib/components/TrustHint.svelte";
@@ -178,7 +179,7 @@
   const severityLabel = (s: string) =>
     t(s === "critical" ? "home.care.critical" : s === "warning" ? "home.care.warning" : "home.care.info");
   const healthLabel = (h: StageForecast["health"]) => t(`home.health.${h}`);
-  const agentKind = (kind: string) => t(kind === "flow" ? "home.agents.feature" : kind === "ideas" ? "home.agents.ideas" : kind === "roadmap" ? "home.agents.roadmap" : kind === "ci-fix" ? "home.agents.ciFix" : kind === "review" ? "home.agents.review" : kind === "talks" ? "home.agents.talks" : kind === "journey" ? "nav.product" : kind === "automation" ? "nav.automations" : kind === "upgrade" ? "upgrade.agentKind" : "home.agents.session");
+  const agentKind = (kind: string) => t(kind === "flow" ? "home.agents.feature" : kind === "ideas" ? "home.agents.ideas" : kind === "roadmap" ? "home.agents.roadmap" : kind === "ci-fix" ? "home.agents.ciFix" : kind === "review" ? "home.agents.review" : kind === "talks" ? "home.agents.talks" : kind === "journey" ? "nav.product" : kind === "automation" ? "nav.automations" : kind === "upgrade" ? "upgrade.agentKind" : kind === "explain" ? "explain.agentKind" : "home.agents.session");
 </script>
 
 <header class="head">
@@ -205,9 +206,9 @@
 <p class="ui-muted path" title={project.path}>{project.path}</p>
 
 {#if project.missing}
-  <div class="notice error" role="alert">{t("home.missing")}</div>
+  <div class="notice error" role="alert"><Pointed text={t("home.missing")} /></div>
 {/if}
-{#if error}<div class="notice error" role="alert">{error}</div>{/if}
+{#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 <BudgetHint project={project.path} />
 <TrustHint project={project.path} />
 
@@ -343,7 +344,7 @@
       <p class="ui-muted">{t("common.loading")}</p>
     {:else if !remote.kind}
       <p class="ui-muted">
-        {git && !git.has_remote ? t("home.prs.noRemote") : (remote.problem ? said(remote.problem) : t("home.prs.noForge"))}
+        <Pointed text={git && !git.has_remote ? t("home.prs.noRemote") : remote.problem ? said(remote.problem) : t("home.prs.noForge")} />
       </p>
       {#if git?.has_remote}<button class="ui-btn" onclick={() => onNavigate("Dienste")}>{t("home.prs.connect")}</button>{/if}
     {:else if remote.pull_requests.length}
@@ -366,7 +367,7 @@
     {:else}
       <p class="ui-muted">{t("home.prs.none", { pr: prWord })}</p>
     {/if}
-    {#if remote?.kind && remote.problem}<p class="warn-text small">{said(remote.problem)}</p>{/if}
+    {#if remote?.kind && remote.problem}<p class="warn-text small"><Pointed text={said(remote.problem)} /></p>{/if}
   </section>
 
   <CiGuard path={project.path} />
@@ -381,7 +382,7 @@
         {#each local.hints as hint}
           <li>
             <span class="ui-badge {severityClass(hint.severity)}">{severityLabel(hint.severity)}</span>
-            <span class="grow">{said(hint.text)}</span>
+            <span class="grow"><Pointed text={said(hint.text)} /></span>
             <button class="link small" onclick={() => onNavigate(areaTarget[hint.area])}>{t("common.view")}</button>
           </li>
         {/each}

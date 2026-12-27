@@ -14,11 +14,14 @@
     product,
     online,
     canDecide,
+    canExplain,
   }: {
     product: RemoteProduct;
     online: boolean;
     /** Am Rechner freigegeben. */
     canDecide: boolean;
+    /** Der Rechner kann Fragen einfach erklären. */
+    canExplain: boolean;
   } = $props();
 
   let wish = $state("");
@@ -64,6 +67,8 @@
             <PictureCard
               picture={j.picture}
               {busy}
+              large
+              asker={canExplain ? product.explainer : null}
               onConfirm={(picture) => product.confirm(picture)}
               onRevise={(text) => product.act({ do: "revise", text })}
             />

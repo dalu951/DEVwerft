@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   // Umschließt ein Auftragsfeld und ergänzt einen Mikrofonknopf (ADR-0074). Der
   // Text landet an der Schreibmarke und wird nie von selbst abgeschickt.
   import { onDestroy, tick, type Snippet } from "svelte";
@@ -150,7 +151,7 @@
     {/if}
     <span aria-live="polite">
       {#if inserted}<span class="ui-muted">{t("speech.inserted")}</span>{/if}
-      {#if error}<span class="problem">{error}</span>{/if}
+      {#if error}<span class="problem" role="alert"><Pointed text={error} /></span>{/if}
     </span>
   </div>
 </div>

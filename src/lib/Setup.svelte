@@ -1,9 +1,11 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { invoke } from "#lib/tauri";
   import { open } from "@tauri-apps/plugin-dialog";
   import { healthLabel, type EccStatus } from "#lib/ecc";
   import { workspace } from "#lib/projects.svelte";
   import { LOCALES, i18n, t, said } from "#lib/i18n/index.svelte";
+  import StartCard from "#lib/components/StartCard.svelte";
   import CheckLimitCard from "#lib/components/CheckLimitCard.svelte";
   import AntigravityRisk from "#lib/components/AntigravityRisk.svelte";
   import GeminiWayOut from "#lib/components/GeminiWayOut.svelte";
@@ -24,6 +26,8 @@
     type HarnessKind,
     type Readiness,
   } from "#lib/harness";
+
+  let { onModels }: { onModels: () => void } = $props();
 
   const THEME_MODES: readonly ThemeMode[] = ["system", "light", "dark"];
   const isMac = globalThis.navigator?.platform?.startsWith("Mac") ?? false;
@@ -97,8 +101,10 @@
 <p class="ui-muted intro">{t("setup.intro")}</p>
 
 {#if error}
-  <p class="banner ui-err" role="alert">{error}</p>
+  <p class="banner ui-err" role="alert"><Pointed text={error} /></p>
 {/if}
+
+<StartCard {onModels} onChanged={load} />
 
 <section class="ui-card list">
   {#if !harnesses}
@@ -132,7 +138,7 @@
         {/if}
       </div>
       {#if r?.state === "blocked"}
-        <p class="reason">{said(r.reason)}</p>
+        <p class="reason"><Pointed text={said(r.reason)} /></p>
       {:else if r?.state === "per-project"}
         <p class="reason info">{t("setup.perProject", { name: h.label })}</p>
       {/if}
@@ -290,7 +296,7 @@
         {#each details.ecc.targets as target}
           <dt>{target.target}</dt>
           <dd>
-            {healthLabel[target.health]}{#each target.issues as issue}<div class="ui-muted small">{said(issue.message)}</div>{/each}
+            {healthLabel[target.health]}{#each target.issues as issue}<div class="ui-muted small"><Pointed text={said(issue.message)} /></div>{/each}
           </dd>
         {/each}
       {/if}

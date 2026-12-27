@@ -54,7 +54,7 @@ export interface ProjectBrief {
 export type FeedEvent = SessionEvent | { kind: "flow"; event: FlowEvent };
 
 /** Was der Rechner freigegeben hat. Was fehlt, kann er noch nicht. */
-export type Abilities = Partial<Record<"history" | "follow-up" | "product" | "decide" | "changes", boolean>>;
+export type Abilities = Partial<Record<"history" | "follow-up" | "product" | "decide" | "changes" | "explain", boolean>>;
 
 export type ToCompanion =
   | { type: "welcome"; desktop: string }
@@ -89,6 +89,9 @@ export function deviceName(): string {
 export const isMobile = () => /Android|iPhone|iPad/.test(globalThis.navigator?.userAgent ?? "");
 
 const ASK_TIMEOUT = 30_000;
+/** So lange darf ein Agent an einer Erklärung schreiben. */
+const EXPLAIN_TIMEOUT = 300_000;
+const explains = (ask: Ask) => ask.what === "explain-request" || ask.what === "explain-picture";
 let lastAsk = 0;
 const asked = new Map<number, { done: (data: unknown) => void; fail: (err: Error) => void }>();
 
@@ -108,7 +111,7 @@ const call = <T>(...args: Parameters<typeof invoke>): Promise<T> =>
 /** Führt diese Anfrage dazu, dass ein KI-Anbieter etwas vom Handy bekommt? */
 function reachesAi(ask: Ask): boolean {
   if (ask.what === "product-step") return ask.step.do !== "pause";
-  return ask.what === "follow-up" || ask.what === "send-waiting" || ask.what === "resume";
+  return explains(ask) || ask.what === "follow-up" || ask.what === "send-waiting" || ask.what === "resume";
 }
 
 /** Ohne Zustimmung geht nichts an eine KI (ADR-0094). */
@@ -152,7 +155,7 @@ export const companion = {
     try {
       const reply = new Promise<unknown>((done, fail) => {
         asked.set(id, { done, fail });
-        timer = setTimeout(() => fail(new Error(t("mobile.noReply"))), ASK_TIMEOUT);
+        timer = setTimeout(() => fail(new Error(t("mobile.noReply"))), explains(ask) ? EXPLAIN_TIMEOUT : ASK_TIMEOUT);
       });
       // Scheitert das Senden, soll die Antwort niemandem fehlen.
       reply.catch(() => {});

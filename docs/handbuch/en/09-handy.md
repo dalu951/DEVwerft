@@ -20,6 +20,7 @@ The code is valid for five minutes and for one device only. Without a camera, co
 
 - follow running sessions and runs live
 - answer questions and give approvals
+- have a question explained simply with the circled ?, if you allowed remote control on your computer
 - see the state of your projects
 - see when work continues after a usage limit, and continue it right away if you accept messages from the phone
 - start and stop tasks, if you allowed remote control on your computer

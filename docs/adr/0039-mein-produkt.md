@@ -40,3 +40,9 @@
   geführte Ablauf erkennt Prüfungen jetzt in jeder Runde neu, damit auch in anfangs leeren
   Projekten die gerade entstandenen Tests zählen.
 - **Nachtrag (2026-12-24):** Kimi Code kommt ab Version 2.11 infrage, mit dem Abo aber nur begleitet (ADR-0081, ADR-0082).
+- **Nachtrag (2026-12-24), keine Sackgassen:** Jeder Halt bietet seine Lösung an Ort und Stelle an: Budget
+  erhöhen, neu anmelden, freigeben, Zugangsdaten nur auf dem Rechner behalten (`.git/info/exclude`). Nennt ein
+  Text der einfachen Ansicht einen ausgeblendeten Bereich, ist der Name ein Knopf dorthin
+  (`Pointed.svelte`, `sections.ts`). `sections.test.ts` scheitert, sobald ein Text das nicht tut, die Kernwege
+  spielen jeden Halt durch. „Empfohlen“ heißt nur, was vorausgewählt ist. Hooks bleiben eine ausdrückliche
+  Zustimmung (ADR-0008) und heißen deshalb nicht so.

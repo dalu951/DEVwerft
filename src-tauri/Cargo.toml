@@ -1,6 +1,6 @@
 [package]
 name = "devwerft"
-version = "0.1.2"
+version = "0.1.3"
 description = "Natives Entwickler-Cockpit rund um Everything Claude Code (ECC)"
 authors = ["Devwerft contributors"]
 edition.workspace = true
@@ -21,7 +21,6 @@ serde.workspace = true
 serde_json.workspace = true
 devwerft-core = { path = "../crates/devwerft-core" }
 tauri-plugin-dialog = "2"
-tauri-plugin-opener = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-single-instance = "2"

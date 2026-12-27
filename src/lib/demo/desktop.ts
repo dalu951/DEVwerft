@@ -4,6 +4,7 @@
 import type { ProductStep, RemoteJourney } from "#lib/afar.svelte";
 import type { ChangeDetail, ChangedFile, ChangeList, Checks } from "#lib/changes";
 import type { FeedEvent, PausedWork, SessionSummary, ToCompanion, Update } from "#lib/companion";
+import type { Explanation } from "#lib/explain.svelte";
 import { PHASES, type FlowEvent } from "#lib/flow";
 import type { Answer, SessionEvent } from "#lib/harness";
 import type { Entry, SessionStatus } from "#lib/history";
@@ -168,7 +169,7 @@ export class DemoDesktop {
     this.#send({
       type: "projects",
       remote_control: true,
-      abilities: { history: true, "follow-up": true, product: true, decide: true, changes: true },
+      abilities: { history: true, "follow-up": true, product: true, decide: true, changes: true, explain: true },
       projects: [
         {
           id: APP,
@@ -408,7 +409,23 @@ export class DemoDesktop {
       }
       case "checks":
         return checks(ask.project);
+      case "explain-request":
+        return this.#explain("new", ["small", "full"]);
+      case "explain-picture":
+        return this.#explain("product", ["onlyMe", "family"]);
     }
+  }
+
+  #explain<K extends "small" | "full" | "onlyMe" | "family">(place: "new" | "product", options: K[]): Explanation {
+    return {
+      about: t(`demo.explain.${place}`),
+      options: options.map((key) => ({
+        meaning: t(`demo.explain.${key}`),
+        good: t(`demo.explain.${key}Good`),
+        mind: t(`demo.explain.${key}Mind`),
+      })),
+      advice: t(`demo.explain.${place}Advice`),
+    };
   }
 
   #find(id: string): Chat {

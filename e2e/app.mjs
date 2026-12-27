@@ -61,12 +61,12 @@ function install(bin, file) {
   writeFileSync(join(bin, `${name}.cmd`), lines.join("\r\n"));
 }
 
-/** Umgebung für einen eigenen Heimordner, dazu `bin` vorn im Suchpfad. */
-function environment(home, bin) {
+/** Umgebung für einen eigenen Heimordner. */
+export function environment(home, path) {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([name]) => !/^(XDG_|GIT_|NODE_|npm_|ANTHROPIC_|CLAUDE|OPENAI_|DBUS_|path$)/i.test(name)),
   );
-  Object.assign(env, { HOME: home, PATH: `${bin}${delimiter}${process.env.PATH}` });
+  Object.assign(env, { HOME: home, PATH: path });
   if (windows) {
     // Windows leitet die Ordner für Einstellungen und Daten aus USERPROFILE ab.
     const roaming = join(home, "AppData", "Roaming");
@@ -76,6 +76,17 @@ function environment(home, bin) {
   }
   // Kein Anschluss an die Dienste des Rechners, auf dem der Durchlauf läuft.
   return { ...env, LANG: "C.UTF-8", DBUS_SESSION_BUS_ADDRESS: "disabled:", NO_AT_BRIDGE: "1" };
+}
+
+/** Löscht den Heimordner eines Durchlaufs. */
+export function clear(home) {
+  try {
+    rmSync(home, { recursive: true, force: true, maxRetries: 20 });
+  } catch (err) {
+    // Windows gibt Dateien beendeter Programme manchmal spät frei. Das darf das Ergebnis nicht verdecken.
+    if (!windows) throw err;
+    console.warn(`${home} bleibt liegen: ${err.message}`);
+  }
 }
 
 /**
@@ -108,7 +119,7 @@ export function machine(projects = {}, home = mkdtempSync(join(tmpdir(), "devwer
     git(path, "-c", "user.name=Test", "-c", "user.email=test@localhost", "commit", "--quiet", "-m", "chore: Anfang");
     return { id: `p${i + 1}`, name, path, opened: 100 - i };
   });
-  const env = environment(home, bin);
+  const env = environment(home, `${bin}${delimiter}${process.env.PATH}`);
   const config = join(env.APPDATA ?? join(home, ".config"), "dev.devwerft.app");
   if (list.length) {
     mkdirSync(config, { recursive: true });
@@ -123,15 +134,7 @@ export function machine(projects = {}, home = mkdtempSync(join(tmpdir(), "devwer
     // Git schreibt unter Windows je nach Einstellung CRLF.
     read: (...parts) => readFileSync(join(home, "Projekte", ...parts), "utf8").replaceAll("\r\n", "\n"),
     env,
-    remove() {
-      try {
-        rmSync(home, { recursive: true, force: true, maxRetries: 20 });
-      } catch (err) {
-        // Windows gibt Dateien beendeter Programme manchmal spät frei. Das darf das Ergebnis nicht verdecken.
-        if (!windows) throw err;
-        console.warn(`${home} bleibt liegen: ${err.message}`);
-      }
-    },
+    remove: () => clear(home),
   };
 }
 

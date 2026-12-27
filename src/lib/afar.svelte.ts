@@ -1,3 +1,4 @@
+import { fromPhone, type Asker as Explainer } from "#lib/explain.svelte";
 import type { JourneyBrief, JourneyState, ProductPicture } from "#lib/journey";
 import type { Asker } from "#lib/talk.svelte";
 
@@ -120,6 +121,13 @@ export class RemoteProduct {
     const view = this.view;
     if (!view?.seen || !view.journey.picture) return false;
     return this.act({ do: "confirm", seen: view.seen, ...choice(view.journey.picture, chosen) });
+  }
+
+  /** Erklärt die Fragen zum gezeigten Bild (ADR-0107). */
+  get explainer(): Explainer | null {
+    const project = this.#project;
+    const seen = this.view?.seen;
+    return project && seen ? fromPhone(this.#ask, { what: "explain-picture", project, seen }) : null;
   }
 
   /** Ein Bild als `data:`-Adresse. Jedes wird nur einmal geholt. */

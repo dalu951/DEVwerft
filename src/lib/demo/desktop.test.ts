@@ -13,6 +13,7 @@ import type { RemoteJourney } from "#lib/afar.svelte";
 import type { ChangeDetail, ChangeList, Checks } from "#lib/changes";
 import { companion, type Update } from "#lib/companion";
 import { consent } from "#lib/consent.svelte";
+import type { Explanation } from "#lib/explain.svelte";
 import type { FlowEvent } from "#lib/flow";
 import { i18n } from "#lib/i18n/index.svelte";
 import type { Ask, Page, Past } from "#lib/talk.svelte";
@@ -52,7 +53,7 @@ describe("Sitzungen in der Vorführung", () => {
     expect(projects().filter((p) => p.product_waits)).toHaveLength(1);
     const { abilities, remote_control } = messages("projects")[0];
     expect(remote_control).toBe(true);
-    expect(abilities).toEqual({ history: true, "follow-up": true, product: true, decide: true, changes: true });
+    expect(abilities).toEqual({ history: true, "follow-up": true, product: true, decide: true, changes: true, explain: true });
   });
 
   it("arbeitet nach einer Freigabe weiter und nach einer Ablehnung nicht", async () => {
@@ -228,4 +229,15 @@ it("sagt es, wenn es etwas nicht gibt", async () => {
   await expect(ask({ what: "change", project: "demo-site", key: "fehlt" })).rejects.toThrow();
   await expect(ask({ what: "product-picture", project: "demo-app", name: "fehlt", from: 0 })).rejects.toThrow();
   await expect(companion.info()).rejects.toThrow();
+});
+
+describe("Erklärungen in der Vorführung", () => {
+  it("passen zu den Möglichkeiten der Frage", async () => {
+    const product = await ask<RemoteJourney>({ what: "product", project: projects().find((p) => p.product)!.id });
+    const { questions } = product.journey.picture!;
+    const found = await ask<Explanation>({ what: "explain-picture", project: "x", seen: product.seen!, question: 0, language: "de" });
+    expect(found.options).toHaveLength(questions[0].options.length);
+    const request = await ask<Explanation>({ what: "explain-request", session: 1, request: "r", question: 0, language: "de" });
+    expect(request.options).toHaveLength(2);
+  });
 });

@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
+  import StartCard from "#lib/components/StartCard.svelte";
   import { invoke } from "#lib/tauri";
   import { trapFocus } from "#lib/focusTrap";
   import { HOOKS_KEY, hooksConsent, versionLabel, type HarnessInfo, type HarnessKind, type Readiness } from "#lib/harness";
@@ -132,7 +134,7 @@
       {/if}
     </div>
 
-    {#if error}<p class="banner ui-err" role="alert">{error}</p>{/if}
+    {#if error}<p class="banner ui-err" role="alert"><Pointed text={error} /></p>{/if}
 
     {#if onboarding.step === "language"}
       <img src="/favicon.svg" alt="" width="44" height="44" />
@@ -156,11 +158,11 @@
     {:else if onboarding.step === "agents"}
       <h1 tabindex="-1">{t("onboarding.agents.title")}</h1>
       <p class="ui-muted">{t("onboarding.agents.text")}</p>
+      <StartCard onModels={() => go("Modelle")} onChanged={loadAgents} />
+      {#if harnesses === null || installed.length > 0}
       <div class="list">
         {#if harnesses === null}
           <p class="ui-muted">{t("onboarding.agents.searching")}</p>
-        {:else if installed.length === 0}
-          <p class="hint">{t("onboarding.agents.none")}</p>
         {:else}
           {#each installed as h}
             {@const b = badge(readiness[h.kind])}
@@ -172,12 +174,12 @@
               </div>
               <span class="ui-badge {b.tone}">{t(b.key)}</span>
             </div>
-            {#if r?.state === "blocked"}<p class="reason">{said(r.reason)}</p>{/if}
+            {#if r?.state === "blocked"}<p class="reason"><Pointed text={said(r.reason)} /></p>{/if}
           {/each}
         {/if}
       </div>
       <div class="agent-actions">
-        {#if harnesses && installed.length}
+        {#if harnesses}
           <span class="ui-muted small">{t("onboarding.agents.found", { count: readyCount })}</span>
         {/if}
         <span class="spacer"></span>
@@ -188,6 +190,7 @@
           </button>
         {/if}
       </div>
+      {/if}
       <label class="option">
         <input type="checkbox" bind:checked={hooks} />
         <span>
@@ -279,7 +282,6 @@
   .info { flex: 1; display: flex; flex-direction: column; }
   .name { font-weight: 500; }
   .reason { margin: 0 0 10px; color: var(--err-fg); font-size: 13px; }
-  .hint { margin: 12px 0; }
   .agent-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
   .option { display: flex; gap: 10px; align-items: flex-start; margin-top: 18px; cursor: pointer; }
   .small { font-size: 12px; }

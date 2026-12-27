@@ -205,7 +205,8 @@ impl Net {
             206 => {}
             // Der Server kann nicht fortsetzen.
             200 => {
-                file.set_len(0)?;
+                // Zum Anhängen geöffnet lässt Windows die Datei nicht leeren.
+                file = File::create(target)?;
                 have = 0;
             }
             // Es fehlt nichts mehr. Ob das stimmt, sagt die Prüfsumme.

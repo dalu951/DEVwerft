@@ -100,7 +100,7 @@ impl DesktopState for FakeState {
         match ability {
             Ability::History => Some(true),
             Ability::FollowUp => Some(self.remote_control.load(Ordering::Relaxed)),
-            Ability::Product | Ability::Decide | Ability::Changes => None,
+            Ability::Product | Ability::Decide | Ability::Changes | Ability::Explain => None,
         }
     }
     fn ask(&self, ask: Ask) -> Result<serde_json::Value, String> {
@@ -806,4 +806,18 @@ fn weitermachen_braucht_die_freigabe_fuer_nachrichten() {
     )
     .unwrap();
     assert_eq!(resume.needs(), Ability::FollowUp);
+}
+
+#[test]
+fn erklaeren_nennt_nur_kennungen_und_braucht_die_passende_freigabe() {
+    let request: Ask = serde_json::from_value(serde_json::json!({
+        "what": "explain-request", "session": 7, "request": "r1", "question": 0, "language": "de",
+    }))
+    .unwrap();
+    assert_eq!(request.needs(), Ability::Explain);
+    let picture: Ask = serde_json::from_value(serde_json::json!({
+        "what": "explain-picture", "project": "p", "seen": "ab", "question": 1, "language": "en",
+    }))
+    .unwrap();
+    assert_eq!(picture.needs(), Ability::Decide);
 }
