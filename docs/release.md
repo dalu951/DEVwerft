@@ -31,6 +31,8 @@ Entwurf unsichtbar:
 - „Die Signatur …“ im Job `sign`: Eine Signatur fehlt oder passt nicht zum öffentlichen Schlüssel, zum Paket
   oder zur Version. Installierte Apps würden das Update ablehnen. Meist gehören die Secrets
   `TAURI_SIGNING_PRIVATE_KEY` und `TAURI_UPDATER_PUBKEY` nicht zusammen.
+- „HTTP 504“ im Job `proof`: GitHub hat beim Hochladen nicht rechtzeitig geantwortet. Die fehlgeschlagenen
+  Jobs neu starten, angefangene Dateien ersetzt das Skript.
 - „Nicht erfasst“ im Job `bom`: Ein Paket fehlt in der Stückliste, meist eine Abhängigkeit direkt aus Git.
 
 Wird eine Lücke gemeldet, gilt der [Ablaufplan für Schwachstellen](schwachstellen.md).

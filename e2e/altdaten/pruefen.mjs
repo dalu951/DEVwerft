@@ -38,6 +38,19 @@ export async function settings(app, place) {
   assert.equal(models.profiles[0].name, "Werkstatt");
   assert.equal(models.use_for.opencode, models.profiles[0].id);
 
+  // Diese Bereiche kennt 0.1.1 noch nicht.
+  if (place.version !== "0.1.1") {
+    const [automation] = (await call("automations_list", { project: liste })).automations;
+    assert.deepEqual([automation.name, automation.enabled, automation.trigger.hour, automation.limits.monthly_usd], ["Wochenblick", false, 9, 3]);
+    assert.equal(models.alone.kimi, models.profiles[0].id);
+    assert.equal((await call("archive_settings")).after_days, 90);
+    assert.equal((await call("inbox_settings")).desktop, false);
+    const watch = await call("uptime_get", { project: fertig });
+    assert.deepEqual([watch.enabled, watch.url], [false, "https://zaehler.example"]);
+    const phone = state("link-settings.json");
+    assert.deepEqual([phone.history, phone.follow_up, phone.product, phone.decide, phone.changes], [true, true, true, false, true]);
+  }
+
   const sessions = await call("history_list", { project: liste });
   assert.deepEqual(sessions.map((s) => s.id).sort(), ["sitzung-fertig", "sitzung-nein"]);
   assert.ok((await call("history_get", { id: "sitzung-fertig" })).entries.length > 2);
@@ -65,6 +78,11 @@ export async function everything(app, place) {
   assert.equal((await call("sandbox_status", { project: notizen })).project.enabled, false);
   assert.equal((await call("sandbox_status", { project: liste })).project.folders[0].path, notizen);
   assert.deepEqual((await call("trust_report", { project: liste })).open, [], "Die Freigabe ist weg");
+
+  if (place.version !== "0.1.1") {
+    const { settings: copies } = await call("parallel_options", { repo: liste });
+    assert.deepEqual([copies.setup, copies.carry], ["npm ci", [".env"]]);
+  }
 
   const learned = JSON.stringify(await call("learning_overview", { project: liste }));
   assert.ok(learned.includes("Preise immer in Cent rechnen."));
