@@ -518,6 +518,7 @@ pub fn run() {
             journey::journey_pause,
             journey::journey_resume,
             journey::journey_retry,
+            journey::journey_helper,
             journey::journey_skip,
             journey::journey_keep_local,
             journey::journey_outlook,

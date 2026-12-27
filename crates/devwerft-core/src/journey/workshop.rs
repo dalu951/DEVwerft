@@ -16,7 +16,9 @@ use super::effort::Estimate;
 use super::model::{Journey, StuckTask, TaskRef};
 use super::picture::{self, ProductPicture, Storage, language_name, parse_picture};
 use super::rehearse::rehearse;
+use super::rescue::dropped_with;
 use super::runner::ReadyChecker;
+use super::struggle::Way;
 use super::travel::repo_dir;
 use super::trouble::{Trouble, classify};
 use crate::care::{
@@ -34,7 +36,7 @@ use crate::flow::{
 use crate::foreign::{NOTICE, Source, fence};
 use crate::forge::HttpClient;
 use crate::git::{GitError, Repo};
-use crate::harness::Autonomy;
+use crate::harness::{Autonomy, HarnessKind};
 use crate::preview::split;
 use crate::project::{Block, add_block, node_is_enough};
 use crate::publish::inspect_access;
@@ -141,7 +143,12 @@ pub struct Built {
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum CrewEvent {
     /// Eine Aufgabe beginnt oder geht nach einer Unterbrechung weiter.
-    Task { task: TaskRef, resumed: bool },
+    Task {
+        task: TaskRef,
+        resumed: bool,
+        /// Ein anderer Agent als der des Produkts arbeitet daran.
+        by: Option<HarnessKind>,
+    },
     /// Schritt im geführten Ablauf dieser Aufgabe.
     Flow { event: FlowEvent },
     /// Ein Arbeitsschritt des Agenten außerhalb einer Aufgabe.
@@ -155,6 +162,8 @@ type ShowProduct<'a> = dyn Fn(&Look<'_>) -> Visit + 'a;
 /// Alles, was die Werkstatt von außen braucht.
 pub struct Supplies<'a> {
     pub agent: &'a dyn Fn(Autonomy) -> Box<dyn Agent>,
+    /// Ein anderer Agent zum Bauen (ADR-0112). Fehler, wenn er nicht bereitsteht.
+    pub helper: &'a dyn Fn(HarnessKind) -> Result<Box<dyn Agent>, String>,
     pub knowledge: Option<&'a dyn Knowledge>,
     /// Sucht bekannte Schwachstellen. Ohne Netz ein Fehler, dann entfällt sie.
     pub vulnerabilities: &'a FindVulnerabilities<'a>,
@@ -185,7 +194,7 @@ pub struct PackageRules<'a> {
 }
 
 pub struct Workshop<'a, R: DirRunner + Clone> {
-    root: PathBuf,
+    pub(super) root: PathBuf,
     runner: R,
     checker: ReadyChecker<'a, R>,
     pub(super) supplies: Supplies<'a>,
@@ -413,9 +422,15 @@ pub fn unpark(root: &Path, id: &str) -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 
-/// Lässt eine zurückgestellte Aufgabe weg.
+/// Lässt eine zurückgestellte Aufgabe weg, bei einem Teil auch die übrigen.
 pub fn drop_task(root: &Path, id: &str, today: NaiveDate) -> Result<(), String> {
-    roadmap::edit(root, &[Change::RemoveTask { id: id.into() }], today)
+    let plan = store::load(root).map_err(|e| e.to_string())?;
+    let changes: Vec<Change> = plan
+        .map_or_else(|| vec![id.into()], |plan| dropped_with(&plan, id))
+        .into_iter()
+        .map(|id| Change::RemoveTask { id })
+        .collect();
+    roadmap::edit(root, &changes, today)
         .map(|_| ())
         .map_err(|e| e.to_string())
 }
@@ -489,7 +504,7 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
         }
     }
 
-    fn repo(&self) -> Result<Repo, Trouble> {
+    pub(super) fn repo(&self) -> Result<Repo, Trouble> {
         Repo::open(&self.root)
             .map(|repo| repo.stoppable(self.supplies.cancel))
             .map_err(failed)
@@ -947,7 +962,12 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         journey: &Journey,
         task: &TaskRef,
         hint: Option<&str>,
+        by: Option<HarnessKind>,
     ) -> Result<Built, Trouble> {
+        let mut agent = match by {
+            Some(kind) => (self.supplies.helper)(kind).map_err(Trouble::Agent)?,
+            None => (self.supplies.agent)(Autonomy::Careful),
+        };
         let mut tracker = RoadmapTask::load(&self.root, &task.id, (self.supplies.today)())?;
         let wanted = crate::flow::TaskTracker::branch(&tracker).to_string();
         let quality = quality(&self.root);
@@ -965,10 +985,10 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         (self.emit)(CrewEvent::Task {
             task: task.clone(),
             resumed: from.is_some(),
+            by,
         });
         self.keep_data();
         self.checker.begin();
-        let mut agent = (self.supplies.agent)(Autonomy::Careful);
         let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
         let mut notebook = Notebook {
             file: DraftFile(&self.supplies.draft),
@@ -1000,11 +1020,40 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             _ => Err(self.trouble(&outcome.summary)),
         };
         // Übernommen oder gescheitert: Der nächste Anlauf beginnt neu. Alles
-        // andere war nur eine Unterbrechung.
-        if matches!(built, Ok(_) | Err(Trouble::Failed(_))) {
+        // andere war nur eine Unterbrechung. Fällt aber ein anderer Agent aus,
+        // kann der eigene mit dessen Unterhaltung nichts anfangen.
+        let away = by.is_some() && matches!(built, Err(Trouble::Agent(_) | Trouble::Limit(_)));
+        if away || matches!(built, Ok(_) | Err(Trouble::Failed(_))) {
             DraftFile(&self.supplies.draft).clear();
         }
         built
+    }
+
+    fn diagnose(
+        &mut self,
+        journey: &Journey,
+        task: &TaskRef,
+        tried: &[String],
+    ) -> Result<String, Trouble> {
+        self.find_cause(journey, task, tried)
+    }
+
+    fn split(
+        &mut self,
+        journey: &Journey,
+        task: &TaskRef,
+        tried: &[String],
+    ) -> Result<Vec<String>, Trouble> {
+        self.take_apart(journey, task, tried)
+    }
+
+    fn advise(
+        &mut self,
+        journey: &Journey,
+        task: &TaskRef,
+        tried: &[String],
+    ) -> Result<Vec<Way>, Trouble> {
+        self.find_ways(journey, task, tried)
     }
 
     fn park(&mut self, task: &TaskRef, reason: &str) -> Result<(), Trouble> {
@@ -1028,6 +1077,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
                         id: t.id.clone(),
                         title: t.title.clone(),
                         reason: t.blocked_reason.clone().unwrap_or_default(),
+                        ways: Vec::new(),
                     })
                     .collect()
             })

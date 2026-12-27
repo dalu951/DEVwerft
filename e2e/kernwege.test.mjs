@@ -251,6 +251,45 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await measure("Schätzung und Verbrauch am Ende");
   });
 
+  way("Mein Produkt zerlegt, was nicht gelingt", {}, async (app, place, measure) => {
+    writeFileSync(join(place.home, "bin", "schwer"), "zerlegen");
+    await app.use("Mein Produkt");
+    await app.reach("Deine Idee");
+    await app.type("Ein Zähler");
+    await app.use("Los geht's");
+    await app.use("Genau so bauen");
+    await app.sees("In kleinere Schritte zerlegt: Zählen", 120_000);
+    await app.ready("Ansehen", 120_000);
+    await measure("Zerlegt und fertig");
+    const [[dir, journey]] = Object.entries(JSON.parse(readFileSync(join(place.data, "journeys.json"), "utf8")));
+    const kinds = journey.log.map((entry) => entry.kind);
+    for (const [kind, count] of [["task-retry", 1], ["task-split", 1], ["task-stuck", 0]]) {
+      assert.equal(kinds.filter((k) => k === kind).length, count, `${kind} in ${kinds}`);
+    }
+    const files = git(dir, "ls-files");
+    for (const file of ["teil-1.txt", "teil-2.txt", "zaehler.js"]) assert.ok(files.includes(file), files);
+  });
+
+  way("Mein Produkt fragt mit zwei Vorschlägen", {}, async (app, place, measure) => {
+    await app.close();
+    writeFileSync(join(place.home, "bin", "schwer"), "vorschlag");
+    await simple(app, place);
+    await app.use("Mein Produkt");
+    await app.reach("Deine Idee");
+    await app.type("Ein Zähler");
+    await app.use("Los geht's");
+    await app.use("Genau so bauen");
+    await app.ready("So versuchen", 180_000);
+    await app.sees("Der Zähler zählt nur vorwärts.");
+    await leadsOn(app, "Zwei Vorschläge");
+    await measure("Zwei Vorschläge");
+    // Der erste ist gewählt, die Pfeiltaste wählt den zweiten.
+    await app.reach("Der Zähler zählt nur vorwärts.");
+    await app.press(KEY.down);
+    await app.use("So versuchen");
+    await app.ready("Ansehen", 120_000);
+  });
+
   way("Einfache Ansicht: Budget, Anmeldung, Freigabe, Zugangsdaten", {}, async (app, place, measure) => {
     // Budget verbraucht, Anmeldung abgelaufen.
     await app.close();
@@ -316,7 +355,7 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     const halts = [
       {
         name: "Aufgabe klemmt",
-        status: { state: "needs-you", need: "stuck", tasks: [{ id: "T-001", title: "Zählen", reason: "Der Test schlug fehl." }] },
+        status: { state: "needs-you", need: "stuck", tasks: [{ id: "T-001", title: "Zählen", reason: "Der Test schlug fehl.", ways: [] }] },
         buttons: ["Noch einmal versuchen", "Weglassen und weiterbauen"],
       },
       {

@@ -7,10 +7,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use super::effort::Estimate;
 use super::model::{Journey, LogKind, Need, Stage, Status, StuckTask, TaskRef, WaitReason};
 use super::picture::ProductPicture;
+use super::struggle::{Move, Struggle, Way, plain_ways};
 use super::trouble::Trouble;
 use super::workshop::Built;
 use crate::ciwatch::FailedCheck;
-use crate::harness::recognize_limit;
+use crate::harness::{HarnessKind, recognize_limit};
 use crate::preview::split;
 use crate::trial::Report;
 
@@ -25,6 +26,8 @@ const POLISH_FROM: usize = 3;
 const MAX_SMOOTHINGS: u32 = 2;
 /// Schlüssel für den Hinweis aus einem verworfenen Versuch.
 const SMOOTHING: &str = "bedienbarkeit";
+/// Schlüssel für den Grund, an dem die letzte Reparatur scheiterte.
+const REPAIRING: &str = "endkontrolle";
 /// Falls der Agent nicht sagt, wann er wieder kann.
 const LIMIT_WAITS: [i64; 4] = [5, 15, 30, 60];
 const NETWORK_WAITS: [i64; 4] = [1, 5, 15, 30];
@@ -41,13 +44,37 @@ pub trait Crew {
     /// Plant das Produkt oder einen Wunsch ein, gibt die Zahl der Aufgaben zurück.
     fn plan(&mut self, journey: &Journey, wish: Option<&str>) -> Result<usize, Trouble>;
     fn next_task(&mut self) -> Result<Option<TaskRef>, Trouble>;
-    /// Baut, prüft und übernimmt eine Aufgabe.
+    /// Baut, prüft und übernimmt eine Aufgabe. Mit `by` arbeitet daran ein
+    /// anderer Agent als der des Produkts.
     fn build(
         &mut self,
         journey: &Journey,
         task: &TaskRef,
         hint: Option<&str>,
+        by: Option<HarnessKind>,
     ) -> Result<Built, Trouble>;
+    /// Sucht die Ursache, warum die Versuche `tried` scheiterten, ohne etwas zu
+    /// ändern. Ergebnis: Ursache und ein anderer Ansatz.
+    fn diagnose(
+        &mut self,
+        journey: &Journey,
+        task: &TaskRef,
+        tried: &[String],
+    ) -> Result<String, Trouble>;
+    /// Zerlegt eine Aufgabe im Plan und nennt die Teile. Leer, wenn das nicht geht.
+    fn split(
+        &mut self,
+        journey: &Journey,
+        task: &TaskRef,
+        tried: &[String],
+    ) -> Result<Vec<String>, Trouble>;
+    /// Vorschläge für den Menschen, wie es weitergehen könnte.
+    fn advise(
+        &mut self,
+        journey: &Journey,
+        task: &TaskRef,
+        tried: &[String],
+    ) -> Result<Vec<Way>, Trouble>;
     /// Stellt eine gescheiterte Aufgabe zurück.
     fn park(&mut self, task: &TaskRef, reason: &str) -> Result<(), Trouble>;
     fn parked(&mut self) -> Result<Vec<StuckTask>, Trouble>;
@@ -359,51 +386,131 @@ fn build(
     clock: &dyn Fn() -> i64,
 ) -> Result<Next, Trouble> {
     let Some(task) = crew.next_task()? else {
-        let tasks = crew.parked()?;
+        let mut tasks = crew.parked()?;
         if tasks.is_empty() {
             journey.stage = Stage::Check;
             journey.repairs = 0;
             journey.smoothings = 0;
             return Ok(Next::Continue);
         }
+        for task in &mut tasks {
+            if let Some(struggle) = journey.struggles.get(&task.id) {
+                task.ways.clone_from(&struggle.ways);
+            }
+        }
         journey.status = Status::NeedsYou {
             need: Need::Stuck { tasks },
         };
         return Ok(Next::Stop);
     };
-    let hint = journey.hints.get(&task.id).cloned();
-    match crew.build(journey, &task, hint.as_deref()) {
-        Ok(built) => {
+    if let Some(tip) = journey.hints.remove(&task.id) {
+        journey.struggles.entry(task.id.clone()).or_default().tip = Some(tip);
+    }
+    // Jeder Zug ist ein eigener Schritt: Davor wird gespeichert und das Budget
+    // geprüft, danach geht es nach jeder Unterbrechung genau hier weiter.
+    let mut struggle = journey.struggles.get(&task.id).cloned().unwrap_or_default();
+    match struggle.next {
+        Move::Build => return attempt(journey, crew, clock, task, struggle),
+        Move::Diagnose => {
+            struggle.finding = maybe(crew.diagnose(journey, &task, &struggle.tried))?;
+            struggle.next = Move::Build;
+        }
+        Move::Split => {
+            let parts = maybe(crew.split(journey, &task, &struggle.tried))?.unwrap_or_default();
+            if !parts.is_empty() {
+                journey.struggles.remove(&task.id);
+                for part in parts {
+                    // Was der Mensch für das Ganze entschieden hat, gilt auch hier.
+                    let inherited = Struggle {
+                        tip: struggle.tip.clone(),
+                        by: struggle.by,
+                        ..Struggle::default()
+                    };
+                    journey.struggles.insert(part, inherited);
+                }
+                journey.note(clock(), LogKind::TaskSplit, task.title);
+                return Ok(Next::Continue);
+            }
+            struggle.next = Move::Build;
+            let helper = journey.helper.filter(|kind| *kind != journey.harness);
+            if let (None, Some(helper)) = (struggle.by, helper) {
+                struggle.by = Some(helper);
+                journey.note(clock(), LogKind::HelperTook, helper.label());
+            }
+        }
+        Move::Advise => {
+            struggle.ways = maybe(crew.advise(journey, &task, &struggle.tried))?
+                .unwrap_or_else(|| plain_ways(&journey.language));
+            struggle.next = Move::Build;
+            let reason = struggle.tried.last().cloned().unwrap_or_default();
+            crew.park(&task, &reason)?;
+            journey.note(clock(), LogKind::TaskStuck, task.title);
+        }
+    }
+    journey.struggles.insert(task.id, struggle);
+    Ok(Next::Continue)
+}
+
+/// Hilfe, die selbst nicht gelingt, hält den Weg nicht auf. Es geht ohne weiter.
+fn maybe<T>(result: Result<T, Trouble>) -> Result<Option<T>, Trouble> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(Trouble::Failed(_)) => Ok(None),
+        Err(other) => Err(other),
+    }
+}
+
+/// Ein Versuch, die Aufgabe zu bauen.
+fn attempt(
+    journey: &mut Journey,
+    crew: &mut dyn Crew,
+    clock: &dyn Fn() -> i64,
+    task: TaskRef,
+    mut struggle: Struggle,
+) -> Result<Next, Trouble> {
+    let hint = struggle.hint();
+    match (
+        crew.build(journey, &task, hint.as_deref(), struggle.by),
+        struggle.by,
+    ) {
+        (Ok(built), _) => {
             let now = clock();
-            journey.attempts.remove(&task.id);
-            journey.hints.remove(&task.id);
+            journey.struggles.remove(&task.id);
             journey.failures = 0;
             journey.savepoint(now, &built.commit, &task.title);
             journey.stepped();
             journey.note(now, LogKind::TaskDone, task.title);
+            return Ok(Next::Continue);
         }
-        Err(Trouble::Failed(reason)) => {
-            let tries = journey.attempts.entry(task.id.clone()).or_default();
-            *tries += 1;
-            if *tries < MAX_ATTEMPTS {
-                journey.hints.insert(
-                    task.id.clone(),
-                    format!(
-                        "A previous attempt at this task was discarded because: {reason}\n\
-                         Choose a simpler approach this time."
-                    ),
-                );
+        (Err(Trouble::Failed(reason)), _) => {
+            struggle.failed(&reason);
+            if struggle.next == Move::Diagnose {
                 journey.note(clock(), LogKind::TaskRetry, task.title);
-            } else {
-                crew.settle(journey)?;
-                crew.park(&task, &reason)?;
-                journey.attempts.remove(&task.id);
-                journey.note(clock(), LogKind::TaskStuck, task.title);
             }
         }
-        Err(other) => return Err(other),
+        // Der andere Agent ist nur eine Hilfe. Fehlt seine Anmeldung oder sein
+        // Kontingent, baut der eigene weiter, statt den Menschen zu fragen.
+        (Err(Trouble::Agent(_) | Trouble::Limit(_)), Some(helper)) => {
+            struggle.by = None;
+            journey.note(clock(), LogKind::HelperAway, helper.label());
+        }
+        (Err(other), _) => return Err(other),
     }
+    journey.struggles.insert(task.id, struggle);
     Ok(Next::Continue)
+}
+
+/// Sagt der nächsten Reparatur, woran die vorige scheiterte.
+fn earlier_repair(reason: &str) -> FailedCheck {
+    FailedCheck {
+        name: "Vorige Reparatur".into(),
+        excerpt: Some(format!(
+            "The previous repair of the problems above was discarded:\n{reason}\n\
+             Find another cause and take a different approach."
+        )),
+        own: true,
+        ..FailedCheck::default()
+    }
 }
 
 fn check(
@@ -439,15 +546,21 @@ fn check(
         let list = names(&problems);
         if journey.repairs < MAX_ATTEMPTS {
             journey.repairs += 1;
-            let checks: Vec<FailedCheck> = problems.into_iter().map(|p| p.check).collect();
+            let mut checks: Vec<FailedCheck> = problems.into_iter().map(|p| p.check).collect();
+            if let Some(reason) = journey.hints.get(REPAIRING) {
+                checks.push(earlier_repair(reason));
+            }
             match crew.repair(journey, &checks) {
                 Ok(built) => {
                     let now = clock();
+                    journey.hints.remove(REPAIRING);
                     journey.savepoint(now, &built.commit, &built.summary);
                     journey.note(now, LogKind::Repaired, list.join(", "));
                 }
                 // Zählt als Versuch; die nächste Runde prüft erneut.
-                Err(Trouble::Failed(_)) => {}
+                Err(Trouble::Failed(reason)) => {
+                    journey.hints.insert(REPAIRING.into(), reason);
+                }
                 Err(other) => return Err(other),
             }
             return Ok(Next::Continue);
@@ -495,6 +608,7 @@ fn check(
         journey.known.extend(list);
     }
     journey.hints.remove(SMOOTHING);
+    journey.hints.remove(REPAIRING);
     if !journey.polished {
         let tasks = crew.polish(journey)?;
         journey.polished = true;

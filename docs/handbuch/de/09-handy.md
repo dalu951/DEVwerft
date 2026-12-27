@@ -47,7 +47,7 @@ Was du am Handy schreibst, steht auch am Rechner im Verlauf. Dort machst du einf
 1. Öffne auf dem Rechner **Handy** und schalte unter „Sicherheit & Verbindung“ den Punkt „„Mein Produkt“ am Handy zeigen“ ein. Zum Antworten brauchst du auch „Antworten und Wünsche vom Handy annehmen“ und die Fernsteuerung. Klicke auf „Speichern“.
 2. Tippe auf dem Handy unter „Projekte“ auf „Mein Produkt“. Wartet dort etwas auf dich, steht es sofort ganz oben, auch wenn du gerade etwas anderes ansiehst.
 
-Du siehst, wie weit dein Produkt ist, und die Bilder vom Ausprobieren im Browser. Tippe auf ein Bild, um es groß zu sehen. Du bestätigst, was entstehen soll, beantwortest die Fragen dazu, gibst einen Tipp, wenn etwas nicht klappt, und schickst Wünsche. Dateien anhängen, zurückgehen und veröffentlichen kannst du nur am Rechner.
+Du siehst, wie weit dein Produkt ist, und die Bilder vom Ausprobieren im Browser. Tippe auf ein Bild, um es groß zu sehen. Du bestätigst, was entstehen soll, beantwortest die Fragen dazu, wählst einen Vorschlag oder gibst einen Tipp, wenn etwas nicht klappt, und schickst Wünsche. Dateien anhängen, einen anderen Agenten übernehmen lassen, zurückgehen und veröffentlichen kannst du nur am Rechner.
 
 ## Änderungen, Pull Requests und CI ansehen
 

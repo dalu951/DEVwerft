@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::effort::Tally;
 use super::picture::ProductPicture;
+use super::struggle::{Struggle, Way};
 use crate::harness::HarnessKind;
 use crate::trial::Report;
 
@@ -44,6 +45,9 @@ pub struct StuckTask {
     pub id: String,
     pub title: String,
     pub reason: String,
+    /// Vorschläge, wie es weitergehen könnte (ADR-0112).
+    #[serde(default)]
+    pub ways: Vec<Way>,
 }
 
 /// Wofür der Mensch gebraucht wird.
@@ -107,6 +111,12 @@ pub enum LogKind {
     Edited,
     TaskDone,
     TaskRetry,
+    /// In kleinere Teile zerlegt. Einzelheit: die Aufgabe.
+    TaskSplit,
+    /// Ein anderer Agent übernimmt. Einzelheit: sein Name.
+    HelperTook,
+    /// Der andere Agent ist gerade nicht zu gebrauchen. Einzelheit: sein Name.
+    HelperAway,
     TaskStuck,
     TaskSkipped,
     Polishing,
@@ -164,6 +174,9 @@ pub struct NewJourney {
     /// Zustimmung zu Prüfungen im Hintergrund bei der Agenten-Einrichtung.
     #[serde(default)]
     pub hooks: bool,
+    /// Dieser Agent darf übernehmen, wenn der eigene an einem Schritt scheitert.
+    #[serde(default)]
+    pub helper: Option<HarnessKind>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -177,6 +190,10 @@ pub struct Journey {
     pub trust: bool,
     #[serde(default)]
     pub hooks: bool,
+    /// Dieser Agent darf ohne Nachfrage übernehmen, wenn der eigene an einem
+    /// Schritt scheitert (ADR-0112). Der Mensch kann ihn jederzeit ändern.
+    #[serde(default)]
+    pub helper: Option<HarnessKind>,
     /// Der Branch, auf dem nur Geprüftes landet.
     pub base: String,
     pub stage: Stage,
@@ -190,9 +207,11 @@ pub struct Journey {
     /// laufende Weg leert ihn beim Speichern (siehe [`super::JourneyStore::sync`]).
     #[serde(default)]
     pub inbox: Vec<String>,
-    /// Fehlversuche je Aufgabe und der letzte Grund.
+    /// Aufgaben, die haken, und was schon versucht wurde.
     #[serde(default)]
-    pub attempts: BTreeMap<String, u32>,
+    pub struggles: BTreeMap<String, Struggle>,
+    /// Woran Nachbesserungen der Endkontrolle scheiterten. Bei Wegen aus der Zeit
+    /// vor ADR-0112 auch Hinweise zu Aufgaben.
     #[serde(default)]
     pub hints: BTreeMap<String, String>,
     /// Wartezeiten in Folge, bestimmt den Abstand bis zum nächsten Versuch.
@@ -241,13 +260,14 @@ impl Journey {
             language: new.language,
             trust: new.trust,
             hooks: new.hooks,
+            helper: new.helper,
             base: base.to_string(),
             stage: Stage::Picture,
             status: Status::Working,
             picture: None,
             wishes: Vec::new(),
             inbox: Vec::new(),
-            attempts: BTreeMap::new(),
+            struggles: BTreeMap::new(),
             hints: BTreeMap::new(),
             waits: 0,
             failures: 0,
@@ -317,14 +337,23 @@ impl Journey {
         self.status = Status::Working;
     }
 
-    /// Gescheiterte Aufgaben mit frischen Versuchen und dem Hinweis des
-    /// Menschen erneut angehen.
-    pub fn retry(&mut self, ids: &[String], hint: &str) {
+    /// Gescheiterte Aufgaben mit frischen Versuchen erneut angehen. `ways` nennt
+    /// je Aufgabe die Nummer des gewählten Vorschlags, für die übrigen gilt der
+    /// Tipp. `by` lässt einen anderen Agenten übernehmen.
+    pub fn retry(
+        &mut self,
+        ids: &[String],
+        tip: &str,
+        ways: &BTreeMap<String, usize>,
+        by: Option<HarnessKind>,
+    ) {
+        let by = by.filter(|kind| *kind != self.harness);
         for id in ids {
-            self.attempts.remove(id);
-            if !hint.trim().is_empty() {
-                self.hints
-                    .insert(id.clone(), format!("Hint from the user: {}", hint.trim()));
+            let struggle = self.struggles.entry(id.clone()).or_default();
+            let way = ways.get(id).and_then(|nr| struggle.ways.get(*nr)).cloned();
+            match way {
+                Some(way) => struggle.again(&format!("{}\n{}", way.title, way.order), by),
+                None => struggle.again(tip, by),
             }
         }
         self.resume();

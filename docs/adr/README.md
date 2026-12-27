@@ -127,3 +127,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0109 | [Produkte aufs eigene Handy holen](0109-produkte-aufs-eigene-handy.md) |
 | 0110 | [Eine Projektleitung verteilt Arbeit an Pins, die sich nicht in die Quere kommen](0110-projektleitung-mit-threads.md) |
 | 0111 | [Dauer und Kosten vorab zeigen, mit einer Grenze je Produkt](0111-kosten-und-dauer-vorab.md) |
+| 0112 | [Festgefahrene Schritte anders angehen statt noch einmal gleich](0112-festgefahrene-schritte.md) |

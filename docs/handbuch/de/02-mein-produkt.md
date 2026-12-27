@@ -69,7 +69,7 @@ Gezählt wird die Zeit, in der gearbeitet wird, ohne Pausen. Einen laufenden Sch
 
 Das passiert nur selten. Oben steht dann „Ich brauche dich kurz“ und darunter, worum es geht:
 
-- **Ein Teil klappt nicht:** Gib einen Tipp, versuche es noch einmal, oder lass den Teil weg und baue weiter.
+- **Ein Teil klappt nicht:** DEVwerft hat dann schon die Ursache gesucht, es anders versucht und den Teil, wenn möglich, in kleinere zerlegt. Du siehst zwei Vorschläge, wie es weitergehen kann. Wähle einen und klicke auf „So versuchen“, oder gib einen eigenen Tipp. Du kannst den Teil auch weglassen und weiterbauen. Hast du mehrere Agenten eingerichtet, kann ein anderer diesen Teil übernehmen. Er bekommt dafür dein Projekt zu sehen. Soll das ohne Nachfrage gehen, erlaube es unter „Wenn ich an einem Schritt hängen bleibe“, vor dem Bau oder später beim Produkt.
 - **Der Agent ist abgemeldet:** Melde dich gleich dort neu an und klicke auf „Weitermachen“. Bei anderen Agenten als Claude Code und Codex führt dich ein Klick ins Terminal.
 - **Eine Grenze ist erreicht:** Das ist die Grenze für diesen Bau oder dein Monatsbudget. Ein neuer Wert ist schon eingetragen. Ändere ihn, wenn du magst, und klicke auf „Erhöhen und weitermachen“. Beim Monatsbudget kannst du auch bis zum nächsten Monat warten.
 - **Passwörter in einer Datei:** Öffne die Datei und nimm sie heraus. Braucht dein Produkt sie, klicke auf „Nur auf meinem Rechner behalten“. DEVwerft sichert solche Dateien nicht, damit nichts versehentlich weitergegeben wird.

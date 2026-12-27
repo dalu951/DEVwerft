@@ -75,6 +75,7 @@ fn product(files: &[(&str, &str)]) -> (tempfile::TempDir, Journey) {
         language: "de".into(),
         trust: true,
         hooks: false,
+        helper: None,
     };
     (dir, Journey::new(new, &base, 1))
 }

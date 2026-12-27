@@ -10,6 +10,7 @@ import {
   dataValue,
   headline,
   journeyApi,
+  chosenWays,
   logText,
   nowText,
   partlyChecked,
@@ -98,7 +99,7 @@ describe("Mein Produkt", () => {
 
   it("hat für jeden Verlaufseintrag einen Text", () => {
     const kinds: LogKind[] = [
-      "started", "picture-ready", "confirmed", "planned", "wish-planned", "marks-planned", "edited", "task-done", "task-retry", "task-stuck",
+      "started", "picture-ready", "confirmed", "planned", "wish-planned", "marks-planned", "edited", "task-done", "task-retry", "task-split", "helper-took", "helper-away", "task-stuck",
       "task-skipped", "polishing", "repaired", "finished", "care-updated", "care-ok", "care-skipped", "open-issue", "unchecked",
       "waiting", "paused", "restored", "own-changes-saved",
     ];
@@ -145,24 +146,41 @@ describe("Mein Produkt", () => {
     const picture = { title: "x" } as ProductPicture;
     await journeyApi.get("/p");
     await journeyApi.agents();
-    await journeyApi.start({ project: "/p", name: "x", idea: "y", harness: "claude", language: "de", trust: false, hooks: true });
+    await journeyApi.start({ project: "/p", name: "x", idea: "y", harness: "claude", language: "de", trust: false, hooks: true, helper: null });
     await journeyApi.confirm("/p", picture);
     await journeyApi.revise("/p", "anders");
     await journeyApi.wish("/p", "mehr");
     await journeyApi.pause("/p");
     await journeyApi.resume("/p");
     await journeyApi.retry("/p", "tipp");
+    await journeyApi.helper("/p", "codex");
     await journeyApi.skip("/p");
     await journeyApi.outlook("/p", "abc");
     await journeyApi.restore("/p", { commit: "abc", data: { kind: "keep" }, leave_out: false });
     await journeyApi.remove("/p");
     await journeyApi.openPage("/p");
     expect(invoke.mock.calls.map((c) => c[0])).toEqual(
-      ["get", "agents", "start", "confirm", "revise", "wish", "pause", "resume", "retry", "skip", "outlook", "restore", "remove", "open_page"].map(
+      ["get", "agents", "start", "confirm", "revise", "wish", "pause", "resume", "retry", "helper", "skip", "outlook", "restore", "remove", "open_page"].map(
         (c) => `journey_${c}`,
       ),
     );
+    expect(invoke).toHaveBeenCalledWith("journey_retry", { project: "/p", hint: "tipp", ways: {}, by: null });
     expect(invoke).toHaveBeenCalledWith("journey_confirm", { project: "/p", picture, limit: null });
+  });
+});
+
+describe("Vorschläge für einen Schritt, der hakt", () => {
+  const way = (title: string) => ({ title, order: title });
+  const tasks = [
+    { id: "T-1", title: "Fotos", reason: "", ways: [way("Ohne"), way("Kleiner")] },
+    { id: "T-2", title: "Suche", reason: "", ways: [way("Einfach"), way("Gar nicht")] },
+    { id: "T-3", title: "Export", reason: "" },
+  ];
+
+  it("nimmt den ersten, solange niemand wählt, und lässt den eigenen Tipp aus", () => {
+    expect(chosenWays(tasks, {})).toEqual({ "T-1": 0, "T-2": 0 });
+    expect(chosenWays(tasks, { "T-1": 1, "T-2": -1 })).toEqual({ "T-1": 1 });
+    expect(chosenWays(tasks, { "T-1": 7, "T-2": -1 })).toEqual({});
   });
 });
 

@@ -7,7 +7,7 @@
   import { openInEditor } from "#lib/files.svelte";
   import type { HarnessKind } from "#lib/harness";
   import { t, said } from "#lib/i18n/index.svelte";
-  import type { Need } from "#lib/journey";
+  import { chosenWays, type Need } from "#lib/journey";
   import { agentName } from "#lib/logins";
   import { guided } from "#lib/toolbox";
 
@@ -16,6 +16,7 @@
     busy,
     path,
     harness,
+    others = [],
     onRetry,
     onSkip,
     onContinue,
@@ -28,7 +29,10 @@
     /** Projektordner. Fehlt am Handy wie alles, was sich nur am Rechner lösen lässt. */
     path?: string;
     harness?: HarnessKind;
-    onRetry: (hint: string) => void;
+    /** Andere Agenten, die übernehmen könnten. Am Handy leer. */
+    others?: HarnessKind[];
+    /** Mit den gewählten Vorschlägen, dem Tipp für alles Übrige und vielleicht einem anderen Agenten. */
+    onRetry: (hint: string, ways: Record<string, number>, by: HarnessKind | null) => void;
     onSkip: () => void;
     onContinue: () => void;
     /** Fehlt am Handy, dort lässt sich nichts einrichten und nicht diktieren. */
@@ -39,6 +43,12 @@
   } = $props();
 
   let tip = $state("");
+  /** Je Schritt der gewählte Vorschlag, `OWN` für den eigenen Tipp. Anfangs der erste. */
+  let picked = $state<Record<string, number>>({});
+  const OWN = -1;
+  const uid = $props.id();
+  const ways = $derived(need.need === "stuck" ? chosenWays(need.tasks, picked) : {});
+  const asksTip = $derived(need.need === "stuck" && need.tasks.some((task) => !(task.id in ways)));
   /** Der Agent ist wieder da. */
   let ready = $state<boolean | null>(null);
   const halted = $derived(need.need === "budget" && need.message === HALTED);
@@ -54,29 +64,45 @@
 <section class="ui-card need">
   <p class="text"><Pointed {text} /></p>
   {#if need.need === "stuck"}
-    <ul>
-      {#each need.tasks as task (task.id)}
-        <li>
-          <strong>{task.title}</strong>
-          {#if task.reason}<details><summary>{t("journey.need.why")}</summary><p class="ui-muted">{task.reason}</p></details>{/if}
-        </li>
-      {/each}
-    </ul>
-    {#snippet field()}
-      <label>
-        {t("journey.need.stuckHint")}
-        <textarea rows="2" bind:value={tip} placeholder={t("journey.need.stuckPlaceholder")} disabled={busy}></textarea>
-      </label>
-    {/snippet}
-    {#if onSetup}
-      <Dictate bind:value={tip} disabled={busy}>{@render field()}</Dictate>
-    {:else}
-      {@render field()}
+    {#each need.tasks as task (task.id)}
+      <fieldset disabled={busy}>
+        <legend>{task.title}</legend>
+        {#if task.reason}<details><summary>{t("journey.need.why")}</summary><p class="ui-muted">{task.reason}</p></details>{/if}
+        {#if task.ways?.length}
+          {#each task.ways as way, nr (nr)}
+            <label class="way">
+              <input type="radio" name="{uid}-{task.id}" checked={(picked[task.id] ?? 0) === nr} onchange={() => (picked[task.id] = nr)} />
+              <span>{way.title}</span>
+            </label>
+          {/each}
+          <label class="way">
+            <input type="radio" name="{uid}-{task.id}" checked={picked[task.id] === OWN} onchange={() => (picked[task.id] = OWN)} />
+            <span>{t("journey.need.ownTip")}</span>
+          </label>
+        {/if}
+      </fieldset>
+    {/each}
+    {#if asksTip}
+      {#snippet field()}
+        <label class="tip">
+          {t("journey.need.stuckHint")}
+          <textarea rows="2" bind:value={tip} placeholder={t("journey.need.stuckPlaceholder")} disabled={busy}></textarea>
+        </label>
+      {/snippet}
+      {#if onSetup}
+        <Dictate bind:value={tip} disabled={busy}>{@render field()}</Dictate>
+      {:else}
+        {@render field()}
+      {/if}
     {/if}
     <div class="actions">
-      <button class="ui-btn primary" onclick={() => onRetry(tip)} disabled={busy}>{t("journey.need.retry")}</button>
+      <button class="ui-btn primary" onclick={() => onRetry(tip, ways, null)} disabled={busy}>{t(asksTip ? "journey.need.retry" : "journey.need.retryWay")}</button>
+      {#each others as kind (kind)}
+        <button class="ui-btn" onclick={() => onRetry(tip, ways, kind)} disabled={busy} aria-describedby="{uid}-others">{t("journey.need.handOver", { agent: agentName(kind) })}</button>
+      {/each}
       <button class="ui-btn" onclick={onSkip} disabled={busy}>{t("journey.need.skip")}</button>
     </div>
+    {#if others.length}<p id="{uid}-others" class="ui-muted small">{t("journey.need.handOverHint")}</p>{/if}
   {:else}
     {#if need.need === "secrets"}
       <ul>
@@ -121,6 +147,10 @@
   p { margin: 0; line-height: 1.5; }
   details p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 6px 0 0; font-size: 13px; }
   summary { cursor: pointer; color: var(--text-muted); font-size: 13px; }
-  label { display: flex; flex-direction: column; gap: 6px; font-weight: 500; }
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  legend { padding: 0; margin-bottom: 8px; font-weight: 600; }
+  .tip { display: flex; flex-direction: column; gap: 6px; font-weight: 500; }
+  .way { display: flex; gap: 10px; align-items: baseline; line-height: 1.5; }
+  .small { font-size: 13px; }
   .actions { display: flex; gap: 10px; flex-wrap: wrap; }
 </style>

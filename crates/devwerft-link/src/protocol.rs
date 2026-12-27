@@ -178,9 +178,12 @@ pub enum ProductStep {
     Wish {
         text: String,
     },
-    /// Gescheitertes noch einmal versuchen, gern mit einem Tipp.
+    /// Gescheitertes noch einmal versuchen: je Aufgabe mit der Nummer des
+    /// gewählten Vorschlags, sonst mit dem Tipp.
     Retry {
         hint: String,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        ways: BTreeMap<String, usize>,
     },
     /// Gescheitertes weglassen.
     Skip,
@@ -408,6 +411,26 @@ mod tests {
             reader.next::<ToDesktop>().await,
             Err(LinkError::Protocol(_))
         ));
+    }
+
+    #[test]
+    fn vorschlaege_vom_handy_und_aeltere_apps_ohne_sie() {
+        let old: ProductStep =
+            serde_json::from_str(r#"{"do":"retry","hint":"nur lokal"}"#).unwrap();
+        let plain = ProductStep::Retry {
+            hint: "nur lokal".into(),
+            ways: BTreeMap::new(),
+        };
+        assert_eq!(old, plain);
+        // Ein älterer Rechner bekommt nur, was er kennt.
+        assert!(!serde_json::to_string(&plain).unwrap().contains("ways"));
+
+        let chosen = ProductStep::Retry {
+            hint: String::new(),
+            ways: BTreeMap::from([("T-001".into(), 1)]),
+        };
+        let line = serde_json::to_string(&chosen).unwrap();
+        assert_eq!(serde_json::from_str::<ProductStep>(&line).unwrap(), chosen);
     }
 
     #[test]

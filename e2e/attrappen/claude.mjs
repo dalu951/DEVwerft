@@ -15,6 +15,11 @@ const SESSION = "11111111-2222-4333-8444-555555555555";
 const EXPIRED = join(import.meta.dirname, "abgelaufen");
 /** Liegt diese Datei daneben, meldet jede Unterhaltung so viele Dollar. */
 const COST = join(import.meta.dirname, "kosten");
+/**
+ * Liegt diese Datei daneben, scheitert das Bauen (ADR-0112), bis der Schritt zerlegt ist (`zerlegen`)
+ * oder jemand einen Vorschlag gewählt hat (`vorschlag`).
+ */
+const HARD = join(import.meta.dirname, "schwer");
 
 if (args[0] === "--version") {
   console.log("2.1.300 (Claude Code)");
@@ -74,8 +79,28 @@ button { font-size: 1.25rem; padding: 0.75rem 1.5rem; }
 </html>
 `;
 
+const WAYS = ["Der Zähler zählt nur vorwärts.", "Der Zähler zeigt nur eine Zahl."].map((title, i) => ({ title, order: `WEG-${i + 1}` }));
+
+/** Hilfe für einen Schritt, der nicht gelingen will. */
+function rescue(prompt) {
+  if (prompt.includes("You are the INVESTIGATOR")) return json({ cause: "Zu viel auf einmal.", approach: "Erst die Seite, dann das Zählen." });
+  if (prompt.includes("You SPLIT a step")) {
+    const parts = ["Die Seite zeigt null", "Ein Klick zählt weiter"].map((title) => ({ title, description: "Klein halten.", acceptance: ["geht"], estimate_hours: 1 }));
+    return json({ title: "Zähler", summary: "Zwei Teile.", subtasks: readFileSync(HARD, "utf8") === "zerlegen" ? parts : [] });
+  }
+  if (prompt.includes("You ADVISE a user")) return json({ ways: WAYS });
+  return null;
+}
+
+/** Ob dieser Bauauftrag scheitern soll. */
+function hopeless(prompt) {
+  if (!existsSync(HARD)) return false;
+  return !prompt.includes(readFileSync(HARD, "utf8") === "zerlegen" ? "Baue nur diesen Teil" : "WEG-2");
+}
+
 /** Erst Tests, die scheitern, dann die Umsetzung. Alle Aufgaben bauen dasselbe. */
 function build(prompt) {
+  const part = prompt.match(/Teil (\d+) von \d+ der Aufgabe/)?.[1];
   if (prompt.includes("TESTS-FIRST step")) {
     write("package.json", `${JSON.stringify({ name: "zaehler", private: true, scripts: { test: "node --test" } }, null, 2)}\n`);
     write(
@@ -91,10 +116,13 @@ test("die Seite zählt", () => {
 });
 `,
     );
+    if (part) write(`test/teil-${part}.test.js`, `require("node:test")("Teil ${part}", () => require("node:fs").readFileSync("teil-${part}.txt"));\n`);
     return "Ein Test für den Zähler.";
   }
   if (prompt.includes("IMPLEMENT step")) {
     halted();
+    if (hopeless(prompt)) return "Ich komme nicht weiter.";
+    if (part) write(`teil-${part}.txt`, "da\n");
     write("index.html", PAGE);
     write(
       "zaehler.js",
@@ -106,6 +134,7 @@ document.querySelector("#mehr").addEventListener("click", () => {
     );
     return "Der Zähler zählt.";
   }
+  if (existsSync(HARD) && prompt.includes("project's checks and some failed")) return "Ich finde den Fehler nicht.";
   if (prompt.includes("REVIEW step")) return "Keine Befunde.";
   return null;
 }
@@ -151,7 +180,7 @@ function lead(prompt) {
 }
 
 function answer(prompt) {
-  const built = lead(prompt) ?? build(prompt);
+  const built = lead(prompt) ?? rescue(prompt) ?? build(prompt);
   if (built) return built;
   if (prompt.includes("PLAN step")) return "Ziel: Ein Zähler auf einer Seite.\n1. Test\n2. Seite";
   if (prompt.includes("describes what they want to have")) {

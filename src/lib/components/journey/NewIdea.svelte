@@ -1,6 +1,7 @@
 <script lang="ts">
   import Pointed from "#lib/components/Pointed.svelte";
   import Dictate from "#lib/components/Dictate.svelte";
+  import HelperField from "#lib/components/journey/HelperField.svelte";
   import StylePicker from "#lib/components/design/StylePicker.svelte";
   import type { DesignChoice } from "#lib/design";
   import { open } from "@tauri-apps/plugin-dialog";
@@ -34,6 +35,7 @@
   let trust = $state(false);
   let agents = $state<HarnessInfo[] | null>(null);
   let picked = $state<HarnessKind | null>(null);
+  let helper = $state<HarnessKind | null>(null);
   // Fehlt noch etwas (ADR-0104)? null: wird gerade nachgesehen.
   let equipped = $state<boolean | null>(null);
   let suggested = $state<HarnessKind | null>(null);
@@ -44,6 +46,7 @@
 
   const wanted = $derived(agents?.find((a) => a.kind === (picked ?? prefs.defaultAgent))?.kind ?? null);
   const harness = $derived(wanted ?? agents?.find((a) => a.kind === suggested)?.kind ?? agents?.[0]?.kind ?? null);
+  const others = $derived((agents ?? []).map((a) => a.kind).filter((kind) => kind !== harness));
   const name = $derived(typedName ?? suggestName(idea));
   const problem = $derived(here ? null : nameProblem(name));
   const ready = $derived(
@@ -84,7 +87,7 @@
         path = created;
         prefs.setProjectParent(parent);
       }
-      await journeyApi.start({ project: path, name: label, idea, harness, language: i18n.locale, trust, hooks: hooksConsent() }, attached.selection());
+      await journeyApi.start({ project: path, name: label, idea, harness, language: i18n.locale, trust, hooks: hooksConsent(), helper: helper === harness ? null : helper }, attached.selection());
       // Wechselt das Projekt, baut sich die Ansicht mit dem neuen Stand neu auf.
       if (path !== project?.path) await workspace.add(path, label);
       onStarted();
@@ -157,6 +160,7 @@
           {#each agents ?? [] as agent (agent.kind)}<option value={agent.kind}>{agent.label}</option>{/each}
         </select>
       </label>
+      <HelperField {others} value={helper === harness ? null : helper} {busy} onChange={(kind) => (helper = kind)} />
       <label class="check">
         <input type="checkbox" bind:checked={trust} disabled={busy} />
         <span>{t("journey.new.trust")}<small class="ui-muted">{t("journey.new.trustHint")}</small></span>

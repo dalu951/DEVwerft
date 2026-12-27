@@ -75,6 +75,7 @@ impl Product {
                 language: "de".into(),
                 trust: true,
                 hooks: false,
+                helper: None,
             },
             &base,
             1,

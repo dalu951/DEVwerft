@@ -3,6 +3,7 @@
   import { AttachmentDraft } from "#lib/attachments.svelte";
   import Attachments from "#lib/components/Attachments.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
+  import HelperField from "#lib/components/journey/HelperField.svelte";
   import EffortCard from "#lib/components/journey/EffortCard.svelte";
   import NeedCard from "#lib/components/journey/NeedCard.svelte";
   import LazyView from "#lib/components/LazyView.svelte";
@@ -15,6 +16,7 @@
   import PublishCard from "#lib/components/publish/PublishCard.svelte";
   import Pointed from "#lib/components/Pointed.svelte";
   import { openInEditor } from "#lib/files.svelte";
+  import type { HarnessKind } from "#lib/harness";
   import { ago } from "#lib/ideas";
   import { said, t } from "#lib/i18n/index.svelte";
   import {
@@ -63,6 +65,7 @@
   let changing = $state(false);
   let sent = $state(false);
   let cares = $state(true);
+  let agents = $state<HarnessKind[]>([]);
 
   // Rust-Stand und Oberfläche teilen sich `view`; nach dem Beenden ist es leer.
   const j = $derived(view!.journey);
@@ -70,6 +73,7 @@
   const p = $derived(progress(view!.steps));
   const status = $derived(j.status);
   const working = $derived(status.state === "working" || view!.running);
+  const others = $derived(agents.filter((kind) => kind !== j.harness));
   const waitingWishes = $derived([...j.wishes, ...j.inbox].map(wishText));
   const subline = $derived.by(() => {
     switch (status.state) {
@@ -95,6 +99,13 @@
     logins
       .alone(j.harness, path)
       .then((alone) => (cares = !alone.barred))
+      .catch(() => {});
+  });
+
+  $effect(() => {
+    journeyApi
+      .agents()
+      .then((kinds) => (agents = kinds))
       .catch(() => {});
   });
 
@@ -234,7 +245,8 @@
         {busy}
         {path}
         harness={j.harness}
-        onRetry={(tip) => act(() => journeyApi.retry(path, tip))}
+        {others}
+        onRetry={(tip, ways, by) => act(() => journeyApi.retry(path, tip, ways, by))}
         onSkip={() => act(() => journeyApi.skip(path))}
         onContinue={() =>
           act(async () => {
@@ -342,6 +354,7 @@
       <dt>{t("journey.folder")}</dt><dd>{path}</dd>
       <dt>{t("journey.new.idea")}</dt><dd class="idea">{j.idea}</dd>
     </dl>
+    <HelperField {others} value={j.helper ?? null} {busy} onChange={(helper) => act(() => journeyApi.helper(path, helper))} />
     <div class="end">
       <p class="ui-muted small">{t("journey.stopHint")}</p>
       <button class="ui-btn" onclick={() => (stopping = true)} disabled={busy || view!.running}>{t("journey.stop")}</button>
