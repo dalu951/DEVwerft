@@ -40,7 +40,8 @@ Meist ist der Kontext des Servers zu klein. Klicke unter **Modelle** auf „Mode
 
 ## „Mein Produkt“ kommt nicht weiter
 
-- Gib unter „Hast du einen Tipp?“ einen einfachen Hinweis, zum Beispiel was reicht oder was wegfallen darf.
+- Wähle einen der beiden Vorschläge und klicke auf „So versuchen“.
+- Passt keiner, wähle „Ich habe einen eigenen Tipp“ und schreib einen einfachen Hinweis, zum Beispiel was reicht oder was wegfallen darf.
 - Mit „Weglassen und weiterbauen“ geht es ohne diesen Teil weiter. Du kannst ihn dir später noch einmal wünschen.
 
 ## Mir gefällt das Ergebnis nicht mehr

@@ -382,7 +382,7 @@ pub fn travel(
         label,
     );
     for id in rewound.undone.iter().chain(&rewound.done) {
-        journey.attempts.remove(id);
+        journey.struggles.remove(id);
         journey.hints.remove(id);
     }
     if !only_data {

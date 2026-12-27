@@ -17,7 +17,7 @@ export interface RemoteJourney extends Pick<JourneyState, "running" | "live" | "
 export type ProductStep =
   | { do: "confirm"; seen: string; keep: number[]; answers: number[] }
   | { do: "revise" | "wish"; text: string }
-  | { do: "retry"; hint: string }
+  | { do: "retry"; hint: string; ways?: Record<string, number> }
   | { do: "skip" | "continue" | "pause" };
 
 interface Piece {

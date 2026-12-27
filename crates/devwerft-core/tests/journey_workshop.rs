@@ -4,7 +4,7 @@
 mod registry;
 
 use std::cell::RefCell;
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -119,6 +119,8 @@ struct Worker {
     migration: Rc<RefCell<Option<String>>>,
     /// Das Produkt braucht Konten.
     accounts: bool,
+    /// So antwortet er auf die Bitte, eine Aufgabe zu zerlegen.
+    parts: Rc<RefCell<String>>,
 }
 
 impl Agent for Worker {
@@ -147,6 +149,14 @@ impl Agent for Worker {
                 reply(PLAN)
             } else if p.contains("real browser and uses every feature") {
                 reply(&self.routes.borrow())
+            } else if p.contains("INVESTIGATOR") {
+                reply(r#"{"cause":"Es fehlt eine Datei","approach":"Lege sie zuerst an"}"#)
+            } else if p.contains("You SPLIT") {
+                reply(&self.parts.borrow())
+            } else if p.contains("You ADVISE") {
+                reply(
+                    r#"{"ways":[{"title":"Ohne Fotos","order":"No photos"},{"title":"Nur Text","order":"Text only"}]}"#,
+                )
             } else if p.contains("final reviewer") {
                 reply(READY)
             } else {
@@ -254,6 +264,8 @@ struct Site {
     dir: tempfile::TempDir,
     copies: tempfile::TempDir,
     worker: Worker,
+    /// Andere eingerichtete Agenten nach Namen.
+    helpers: BTreeMap<&'static str, Worker>,
     npm: Npm,
     journey: Journey,
     holes: Vec<Vulnerability>,
@@ -281,6 +293,7 @@ impl Site {
                 language: "de".into(),
                 trust: true,
                 hooks: false,
+                helper: None,
             },
             &base,
             1,
@@ -290,6 +303,7 @@ impl Site {
                 root: dir.path().into(),
                 ..Worker::default()
             },
+            helpers: BTreeMap::new(),
             npm: Npm::default(),
             holes: Vec::new(),
             offline: false,
@@ -329,6 +343,13 @@ impl Site {
         let registry = Registry::default();
         let mut emit = |e| events.push(e);
         let agent = |_: Autonomy| Box::new(worker.clone()) as Box<dyn Agent>;
+        let helpers = self.helpers.clone();
+        let helper = |kind: HarnessKind| {
+            helpers
+                .get(&kind.label())
+                .map(|other| Box::new(other.clone()) as Box<dyn Agent>)
+                .ok_or_else(|| "nicht eingerichtet".to_string())
+        };
         let broke = Rc::clone(&worker.broke);
         let began = Rc::clone(&worker.prompts);
         let budget = || {
@@ -351,6 +372,7 @@ impl Site {
             self.npm.clone(),
             Supplies {
                 agent: &agent,
+                helper: &helper,
                 knowledge: None,
                 vulnerabilities: &find,
                 packages: PackageRules {
@@ -408,11 +430,9 @@ fn baut_aus_einem_leeren_ordner_ein_geprueftes_produkt() {
     let prompts = site.worker.prompts.borrow().join("\n");
     assert!(prompts.contains("Ich möchte Dinge zählen"));
     assert!(prompts.contains("Node.js with npm"));
-    assert!(
-        site.events.iter().any(
-            |e| matches!(e, CrewEvent::Task { task, resumed: false } if task.title == "Zählen")
-        )
-    );
+    assert!(site.events.iter().any(
+        |e| matches!(e, CrewEvent::Task { task, resumed: false, .. } if task.title == "Zählen")
+    ));
 }
 
 #[test]
@@ -459,11 +479,108 @@ fn gescheiterte_aufgabe_beruehrt_den_hauptstand_nicht_und_laesst_sich_loesen() {
     assert_eq!(git(site.root(), &["status", "--porcelain"]), "");
 
     unpark(site.root(), &tasks[0].id).unwrap();
-    site.journey.retry(&[tasks[0].id.clone()], "einfacher");
+    site.journey.retry(
+        &[tasks[0].id.clone()],
+        "einfacher",
+        &Default::default(),
+        None,
+    );
     site.drive(20);
     assert_eq!(site.journey.stage, Stage::Live);
     // Auch die Reste der alten Versuche sind aufgeräumt.
     assert_eq!(site.branches(), site.journey.base);
+}
+
+const PARTS: &str = r#"{"title":"Teile","summary":"Zwei Teile.","subtasks":[
+ {"title":"Datei anlegen","description":"Nur die Datei"},{"title":"Seite zeigen"}]}"#;
+
+#[test]
+fn ursache_suchen_und_zerlegen_bringt_einen_schweren_schritt_ans_ziel() {
+    let mut site = Site::new();
+    *site.worker.failing.borrow_mut() = 3;
+    *site.worker.parts.borrow_mut() = PARTS.into();
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.log);
+    let plan = store::load(site.root()).unwrap().unwrap();
+    let parts: Vec<&str> = plan.children("T-001").map(|t| t.title.as_str()).collect();
+    assert_eq!(parts, ["Datei anlegen", "Seite zeigen"]);
+    assert!(plan.leaves().all(|t| t.status == TaskStatus::Done));
+    let prompts = site.worker.prompts.borrow();
+    let find = |mark: &str| prompts.iter().find(|p| p.contains(mark)).unwrap();
+    // Die Ursachensuche sieht, was der verworfene Versuch geändert hatte.
+    assert!(find("INVESTIGATOR").contains("+test('x')"));
+    assert!(find("Lege sie zuerst an").contains("Previous attempts"));
+    assert!(find("Teil 1 von 2").contains("Datei anlegen"));
+    assert_eq!(git(site.root(), &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn ein_gescheiterter_teil_laesst_sich_samt_den_uebrigen_weglassen() {
+    let mut site = Site::new();
+    *site.worker.failing.borrow_mut() = 6;
+    *site.worker.parts.borrow_mut() = PARTS.into();
+    site.drive(10);
+    let Some(Need::Stuck { tasks }) = site.journey.needs().cloned() else {
+        panic!("{:?}", site.journey.status)
+    };
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0].title, "Datei anlegen");
+    assert_eq!(tasks[0].ways[0].title, "Ohne Fotos");
+    // Ein Teil wird nicht noch einmal zerlegt.
+    let splits = |p: &&String| p.contains("You SPLIT");
+    assert_eq!(
+        site.worker.prompts.borrow().iter().filter(splits).count(),
+        1
+    );
+    let day = NaiveDate::from_ymd_opt(2026, 12, 22).unwrap();
+    drop_task(site.root(), &tasks[0].id, day).unwrap();
+    site.journey.resume();
+    site.drive(20);
+    assert_eq!(site.journey.stage, Stage::Live);
+    let plan = store::load(site.root()).unwrap().unwrap();
+    let left: Vec<&str> = plan.tasks.iter().map(|t| t.title.as_str()).collect();
+    assert_eq!(left, ["Zählen"]);
+}
+
+#[test]
+fn ein_anderer_agent_baut_was_der_eigene_nicht_schafft() {
+    let mut site = Site::new();
+    *site.worker.failing.borrow_mut() = 99;
+    let codex = Worker {
+        root: site.root().into(),
+        ..Worker::default()
+    };
+    site.helpers.insert("Codex", codex.clone());
+    site.journey.helper = Some(HarnessKind::Codex);
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.log);
+    assert!(site.events.iter().any(|e| matches!(
+        e,
+        CrewEvent::Task {
+            by: Some(HarnessKind::Codex),
+            ..
+        }
+    )));
+    // Er weiß, woran die anderen gescheitert sind.
+    let first = codex.prompts.borrow()[0].clone();
+    assert!(first.contains("Previous attempts"), "{first}");
+
+    // Ist er nicht eingerichtet, fragt der Weg am Ende doch den Menschen.
+    let mut site = Site::new();
+    *site.worker.failing.borrow_mut() = 99;
+    site.journey.helper = Some(HarnessKind::Codex);
+    site.drive(10);
+    assert!(matches!(site.journey.needs(), Some(Need::Stuck { .. })));
+    let away = |e: &&_| {
+        matches!(
+            e,
+            devwerft_core::journey::LogEntry {
+                kind: LogKind::HelperAway,
+                ..
+            }
+        )
+    };
+    assert!(site.journey.log.iter().filter(away).count() >= 1);
 }
 
 #[test]
@@ -550,7 +667,7 @@ fn unterbrochene_aufgabe_geht_am_letzten_geprueften_schritt_weiter() {
     assert!(!git(site.root(), &["log", "--format=%s"]).contains("wip"));
     assert_eq!(site.branches(), site.journey.base);
     assert!(!site.copies.path().join("angefangen.json").exists());
-    assert!(site.journey.attempts.is_empty());
+    assert!(site.journey.struggles.is_empty());
 }
 
 #[test]

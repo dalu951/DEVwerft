@@ -546,7 +546,7 @@ export class DemoDesktop {
       p.journey.status = {
         state: "needs-you",
         need: "stuck",
-        tasks: [{ id: task().id, title: task().title, reason: t("demo.product.stuck") }],
+        tasks: [{ id: task().id, title: task().title, reason: t("demo.product.stuck"), ways: [t("demo.product.way1"), t("demo.product.way2")].map((title) => ({ title, order: title })) }],
       };
       this.#log("task-stuck", task().title);
     };

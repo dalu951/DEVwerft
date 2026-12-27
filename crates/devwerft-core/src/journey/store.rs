@@ -89,7 +89,8 @@ impl JourneyStore {
         self.change(|all| {
             if let Some(stored) = all.get_mut(&key(&journey.project)) {
                 journey.wishes.append(&mut stored.inbox);
-                // Auch die Grenze ändert der Mensch, während gebaut wird.
+                // Auch Vertretung und Grenze ändert der Mensch, während gebaut wird.
+                journey.helper = stored.helper;
                 if let (Some(own), Some(stored)) = (&mut journey.tally, &stored.tally) {
                     own.limit = stored.limit;
                 }
@@ -124,6 +125,7 @@ mod tests {
                 language: "de".into(),
                 trust: false,
                 hooks: false,
+                helper: None,
             },
             "main",
             5,
@@ -163,6 +165,21 @@ mod tests {
         let stored = store.get(Path::new("/p")).unwrap().unwrap();
         let tally = stored.tally.unwrap();
         assert_eq!((tally.limit, tally.seconds), (limit, 7));
+    }
+
+    #[test]
+    fn die_vertretung_laesst_sich_waehrend_des_bauens_aendern() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = JourneyStore::new(&dir.path().join("journeys.json"));
+        let mut running = journey("/p");
+        store.put(&running).unwrap();
+        let helper = Some(HarnessKind::Codex);
+        store
+            .update(Path::new("/p"), |j| j.helper = helper)
+            .unwrap();
+        store.sync(&mut running).unwrap();
+        assert_eq!(running.helper, helper);
+        assert_eq!(store.get(Path::new("/p")).unwrap(), Some(running));
     }
 
     #[test]

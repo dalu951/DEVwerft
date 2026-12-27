@@ -10,6 +10,7 @@
 //! - [`Journey`] ist der gespeicherte Stand und übersteht jeden Neustart.
 //! - [`drive`] entscheidet, was als Nächstes passiert, und kennt die Arbeit nur
 //!   über [`Crew`].
+//! - [`Struggle`] bestimmt, wie ein Schritt weitergeht, der hakt (ADR-0112).
 //! - [`Tally`] hält Schätzung, Verbrauch und Grenze der ersten Fassung (ADR-0111).
 //! - [`Workshop`] ist die echte Mannschaft: Agent, Git, Prüfungen.
 
@@ -21,9 +22,11 @@ mod effort;
 mod model;
 mod picture;
 mod rehearse;
+mod rescue;
 mod retouch;
 mod runner;
 mod store;
+mod struggle;
 mod travel;
 mod trouble;
 mod workshop;
@@ -47,6 +50,7 @@ pub use retouch::{Retouch, retouch};
 pub(crate) use runner::has_dependencies;
 pub use runner::{PatientRunner, ReadyChecker};
 pub use store::{JourneyStore, StoreError};
+pub use struggle::{Move, Struggle, Way};
 pub use travel::{DataChoice, Offer, Outlook, Trip, outlook, travel};
 pub use trouble::{Trouble, classify};
 pub use workshop::{
