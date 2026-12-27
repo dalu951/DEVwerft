@@ -7,6 +7,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 ### Neue Funktionen
 
 - **Dein Produkt am eigenen Handy:** „Code fürs Handy zeigen“ öffnet dein Produkt für 30 Minuten im Heimnetz. Du scannst den Code und probierst es sofort aus. Veröffentlichte Produkte haben jetzt Name und Symbol und lassen sich wie eine App auf den Startbildschirm legen. Mit eigener Datenbank geht das Ansehen im Heimnetz noch nicht.
+- **Produkte gemeinsam benutzen:** Eine Einkaufsliste für die Familie, die alle sehen und sonst niemand: Neue Produkte mit Anmeldung haben jetzt Gruppen. Du lädst andere mit einem Link ein, Privates bleibt daneben privat. Neue Konten gibt es nur mit Einladung. Hat jemand sein Passwort vergessen, gibst du einen Link für ein neues weiter, ganz ohne E-Mail. Vor dem Veröffentlichen probiert DEVwerft mit drei Testkonten aus, dass nur die Gruppe ihre Einträge sieht.
 
 ## [0.1.3] – 25.12.2026
 

@@ -20,7 +20,7 @@ const NODE: (u32, u32) = (22, 13);
 pub enum Block {
     /// Eigene Datenbank, nur für diesen Rechner.
     Data,
-    /// Dazu Konten, jeder sieht nur seine Einträge.
+    /// Dazu Konten und Gruppen, die sich Einträge teilen (ADR-0108).
     Login,
 }
 
@@ -43,9 +43,11 @@ const DATA: Files = files!("data":
 );
 const LOGIN: Files = files!("login":
     "package.json", "README.md", "server/app.js", "server/config.js", "server/entries.js",
-    "server/accounts.js", "server/faults.js", "server/passwords.js", "server/reset-password.js",
-    "migrations/0001_accounts.sql", "migrations/0002_entries.sql",
-    "public/index.html", "public/app.js", "test/accounts.test.js", "test/faults.test.js",
+    "server/accounts.js", "server/faults.js", "server/groups.js", "server/invite.js",
+    "server/links.js", "server/passwords.js", "server/reset-password.js",
+    "migrations/0001_accounts.sql", "migrations/0002_groups.sql", "migrations/0003_entries.sql",
+    "public/index.html", "public/app.js", "public/groups.js", "public/links.js",
+    "test/accounts.test.js", "test/faults.test.js", "test/groups.test.js",
     "Dockerfile", "compose.yaml", "dockerignore",
 );
 

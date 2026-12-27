@@ -1,6 +1,7 @@
 # ADR-0064: Bausteine „Daten“ und „Anmeldung“ ohne Cloud-Konto
 
-- **Status:** angenommen (2026-12-23), ergänzt ADR-0037, ADR-0039, ADR-0044 und ADR-0053
+- **Status:** angenommen (2026-12-23), ergänzt ADR-0037, ADR-0039, ADR-0044 und ADR-0053;
+  Gruppen, Einladungen und Links für neue Passwörter regelt ADR-0108
 - **Kontext:** Viele Ideen brauchen gespeicherte Daten oder mehrere Nutzer. Bisher gab es dafür nur
   Speicher im Browser oder einen Dienst mit Konto im Netz. Baut ein Agent die Anmeldung jedes Mal
   neu, fehlt schnell eine Prüfung, und niemand merkt es. Der Fremdenblick musste dabei oft
