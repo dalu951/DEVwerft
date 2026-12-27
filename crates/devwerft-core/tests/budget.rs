@@ -513,6 +513,7 @@ fn jeder_startweg_ist_bekannt_und_gebremst() {
             "flow.rs",
             "ideas.rs",
             "journey.rs",
+            "lead.rs",
             "research.rs",
             "review.rs",
             "talks.rs",

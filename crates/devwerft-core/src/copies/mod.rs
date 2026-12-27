@@ -221,17 +221,21 @@ impl Copies {
         from: Option<&str>,
     ) -> Result<Created, CopyError> {
         let base = self.base_dir(root, settings)?;
-        let worktree = repo.add_worktree_from(&base, task, agent, from)?;
-        let prepared = self.prepare(repo, root, &worktree, settings);
-        if prepared.is_err() {
-            // Eine halbe Arbeitskopie nützt niemandem.
-            let _ = self.forget(repo, &worktree);
-            let _ = repo.remove_worktree(&worktree.name, true);
-        }
-        let skipped = prepared?;
-        Ok(Created {
-            copy: self.describe(worktree, settings),
-            skipped,
+        // Jede Kopie steht in der Git-Konfiguration des Projekts, und dort
+        // schreibt immer nur einer. Zehn Threads beginnen aber zugleich.
+        with_path_lock(root, || {
+            let worktree = repo.add_worktree_from(&base, task, agent, from)?;
+            let prepared = self.prepare(repo, root, &worktree, settings);
+            if prepared.is_err() {
+                // Eine halbe Arbeitskopie nützt niemandem.
+                let _ = self.forget(repo, &worktree);
+                let _ = repo.remove_worktree(&worktree.name, true);
+            }
+            let skipped = prepared?;
+            Ok(Created {
+                copy: self.describe(worktree, settings),
+                skipped,
+            })
         })
     }
 
@@ -382,12 +386,14 @@ impl Copies {
         name: &str,
         keep_branch: Option<&str>,
     ) -> Result<(), CopyError> {
-        let worktree = repo.worktree(name)?;
-        if let Some(message) = keep_branch.filter(|_| !worktree.missing) {
-            self.purge(repo, name, message)?;
-        }
-        repo.remove_worktree(name, keep_branch.is_none())?;
-        self.forget(repo, &worktree)
+        with_path_lock(&repo.main_root()?, || {
+            let worktree = repo.worktree(name)?;
+            if let Some(message) = keep_branch.filter(|_| !worktree.missing) {
+                self.purge(repo, name, message)?;
+            }
+            repo.remove_worktree(name, keep_branch.is_none())?;
+            self.forget(repo, &worktree)
+        })
     }
 
     /// Eigener Port von `workdir`, falls es eine Arbeitskopie ist.

@@ -13,6 +13,8 @@ const SCRIPT: &str = include_str!("page.js");
 /// So lange darf eine Reaktion dauern.
 const PATIENCE: Duration = Duration::from_secs(5);
 const TICK: Duration = Duration::from_millis(100);
+/// Steht etwas so lange still, verrutscht es wohl nicht mehr.
+const SETTLED: Duration = Duration::from_millis(100);
 
 pub(super) fn ask(browser: &mut Browser, op: &str, args: &[Value]) -> Result<Value, Broken> {
     let mut list = vec![json!(op)];
@@ -189,17 +191,29 @@ fn perform(browser: &mut Browser, step: &Step) -> Result<Option<Problem>, Broken
     Ok(done)
 }
 
+/// Klickt, sobald das Ziel zweimal am selben Ort steht. Lädt die Seite noch etwas
+/// nach, verrutscht es sonst zwischen Messen und Klicken.
 fn click(browser: &mut Browser, on: &str, field: bool) -> Result<Option<Problem>, Broken> {
-    let mut at = Value::Null;
-    let blocked = wait(browser, |b| {
-        at = ask_patiently(b, "locate", &[json!(on), json!(field)])?;
-        Ok(refused(&at, on))
-    })?;
-    if blocked.is_none() {
-        let place = |name: &str| at[name].as_f64().unwrap_or_default();
-        browser.click(place("x"), place("y"))?;
+    let started = Instant::now();
+    let mut before = Value::Null;
+    loop {
+        let mut at = Value::Null;
+        let blocked = wait(browser, |b| {
+            at = ask_patiently(b, "locate", &[json!(on), json!(field)])?;
+            Ok(refused(&at, on))
+        })?;
+        if blocked.is_some() {
+            return Ok(blocked);
+        }
+        // Was sich dauernd bewegt, muss trotzdem anklickbar sein.
+        if at["place"] == before || started.elapsed() > PATIENCE {
+            let place = |name: &str| at[name].as_f64().unwrap_or_default();
+            browser.click(place("x"), place("y"))?;
+            return Ok(None);
+        }
+        before = at["place"].take();
+        browser.pause(SETTLED)?;
     }
-    Ok(blocked)
 }
 
 fn refused(answer: &Value, on: &str) -> Option<Problem> {

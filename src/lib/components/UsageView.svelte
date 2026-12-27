@@ -194,7 +194,7 @@
 
   function kindLabel(key: string | null): string {
     if (!key) return t("usage.kind.legacy");
-    const known = ["session", "flow", "ideas", "review", "talks", "care", "eval", "ci-fix", "research", "automation", "upgrade", "explain", "product"];
+    const known = ["session", "flow", "ideas", "review", "talks", "care", "eval", "ci-fix", "research", "automation", "upgrade", "explain", "lead", "product"];
     return known.includes(key) ? t(`usage.kind.${key}` as MessageKey) : key;
   }
 
