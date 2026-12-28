@@ -183,7 +183,12 @@ impl Acp {
             return Vec::new();
         };
         if let Some(error) = value.get("error") {
-            if self.reach != Reach::Working && error["code"].as_i64() == Some(AUTH_REQUIRED) {
+            // Gemini CLI übersieht hier die Anmeldung aus der Umgebung. Ob sie
+            // wirklich fehlt, zeigt erst der andere Weg (ADR-0113).
+            if self.order.harness != HarnessKind::Gemini
+                && self.reach != Reach::Working
+                && error["code"].as_i64() == Some(AUTH_REQUIRED)
+            {
                 self.reach = Reach::LockedOut;
             }
             let mut events = self.flush();

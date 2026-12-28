@@ -1223,15 +1223,19 @@ fn geminis_meldungen_ueber_sich_selbst_sind_keine_antworten() {
 
 #[test]
 fn sagt_wie_weit_das_gespraech_kam() {
-    let mut acp = Acp::new(gemini());
-    assert_eq!(acp.reach(), Reach::Silent);
-    let hello = only(&mut acp);
-    respond(&mut acp, &hello, json!({ "protocolVersion": 1 }));
-    assert_eq!(acp.reach(), Reach::Greeted);
-    let session = only(&mut acp);
-    let events = acp.line(&json!({ "id": session["id"], "error": { "code": -32000, "message": "Gemini API key is missing" } }));
-    assert_eq!(acp.reach(), Reach::LockedOut);
-    assert!(finished(&events).1.contains("nicht angemeldet"));
+    // Gemini CLI übersieht hier die Anmeldung aus der Umgebung, dort bleibt der
+    // andere Weg offen (ADR-0113).
+    for (order, end) in [(qwen(), Reach::LockedOut), (gemini(), Reach::Greeted)] {
+        let mut acp = Acp::new(order);
+        assert_eq!(acp.reach(), Reach::Silent);
+        let hello = only(&mut acp);
+        respond(&mut acp, &hello, json!({ "protocolVersion": 1 }));
+        assert_eq!(acp.reach(), Reach::Greeted);
+        let session = only(&mut acp);
+        let events = acp.line(&json!({ "id": session["id"], "error": { "code": -32000, "message": "API key is missing" } }));
+        assert_eq!(acp.reach(), end);
+        assert!(finished(&events).1.contains("nicht angemeldet"));
+    }
 
     let (acp, _) = begin(gemini());
     assert_eq!(acp.reach(), Reach::Working);

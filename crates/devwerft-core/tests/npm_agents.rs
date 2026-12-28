@@ -114,7 +114,9 @@ fn agenten_aus_npm_werden_gefunden_und_bekommen_den_auftrag_unveraendert() {
         let got: Vec<String> = fs::read(dir.join("args.json"))
             .map(|raw| serde_json::from_slice(&raw).unwrap())
             .unwrap_or_default();
-        if got != command.args {
+        // Der nachgebaute Agent führt kein Gespräch, dann gilt der Ausweg.
+        let last = command.fallback.as_deref().unwrap_or(&command);
+        if got != last.args {
             wrong.push(format!("{} bekam {got:#?}", kind.label()));
         }
         assert!(!dir.join("pwned.txt").exists(), "{}", kind.label());

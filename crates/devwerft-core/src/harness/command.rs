@@ -364,7 +364,7 @@ pub fn build_command_with(
     };
     // Gemini CLI arbeitet auch ohne Rückfragen über ACP. Der Ausweg ist hier
     // deshalb der Weg, auf dem es nur Baudateien auslässt.
-    let plain = (live && req.harness == HarnessKind::Gemini && acp.is_some()).then(|| {
+    let plain = (req.harness == HarnessKind::Gemini && acp.is_some()).then(|| {
         let mut env = env.clone();
         gemini_args(req, task, backend, &mut env)
     });

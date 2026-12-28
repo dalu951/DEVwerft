@@ -62,7 +62,8 @@ fn jeder_agent_kann_nachfragen_und_kennt_den_weg_ohne() {
         let quiet = build_command(&request(kind, false)).unwrap();
         // Antigravity CLI bekommt jeden Auftrag über stdin (ADR-0093).
         assert_eq!(quiet.stdin.is_some(), kind == HarnessKind::Antigravity);
-        assert!(quiet.codex.is_none() && quiet.fallback.is_none());
+        assert!(quiet.codex.is_none());
+        assert_eq!(quiet.fallback.is_some(), kind == HarnessKind::Gemini);
         match kind {
             // Claude Code spricht immer dasselbe Protokoll. Kimi Code erlaubt
             // ohne ACP alles, das wäre mehr als „Vorsichtig“.

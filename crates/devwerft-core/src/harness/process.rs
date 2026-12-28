@@ -506,13 +506,18 @@ impl SessionProcess {
         if let Some(SessionEvent::Finished { summary, .. }) = reason {
             crate::diagnostics::private_fault("Rückfragen nicht möglich", summary);
         }
-        (lock(out))(SessionEvent::Notice {
-            message: format!(
+        let message = match command.harness {
+            HarnessKind::Gemini => "Gemini CLI kann gerade nicht nachfragen und lässt deshalb \
+                                    Baudateien wie „package.json“ aus. Starte einmal „gemini“ im \
+                                    Terminal und wähle dort deine Anmeldung."
+                .into(),
+            other => format!(
                 "{} kann gerade nicht nachfragen. Der Agent arbeitet ohne Rückfragen und lässt \
                  aus, was er nicht darf.",
-                command.harness.label()
+                other.label()
             ),
-        });
+        };
+        (lock(out))(SessionEvent::Notice { message });
         let sink = Arc::clone(out);
         match Self::start_command(command, move |event| (lock(&sink))(event)) {
             Ok(process) => process.wait_or_stop(&control.stop),

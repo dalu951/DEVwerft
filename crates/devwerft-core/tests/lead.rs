@@ -1008,8 +1008,8 @@ fn zehn_threads_zugleich_und_keine_datei_doppelt() {
     project.plan(names.iter().map(|n| draft(n, &[n], &[])).collect());
     let begun = project.change(|b| b.start(1));
     assert_eq!(begun.len(), 10);
-    let working = AtomicUsize::new(0);
-    let together = AtomicUsize::new(0);
+    let working = Arc::new(AtomicUsize::new(0));
+    let together = Arc::new(AtomicUsize::new(0));
     std::thread::scope(|scope| {
         for thread in &begun {
             let (project, working, together) = (&project, &working, &together);
@@ -1018,20 +1018,23 @@ fn zehn_threads_zugleich_und_keine_datei_doppelt() {
                 // Jeder will auch dieselbe freie Datei und eine des Nachbarn.
                 let neighbour = format!("src/teil{}.txt", thread.id % 10);
                 let text = format!("Thread {}\n", thread.id);
-                // Alle warten aufeinander: Sie arbeiten wirklich zugleich.
-                working.fetch_add(1, Ordering::SeqCst);
-                let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
-                while working.load(Ordering::SeqCst) < 10 && std::time::Instant::now() < end {
-                    std::thread::yield_now();
-                }
-                together.fetch_max(working.load(Ordering::SeqCst), Ordering::SeqCst);
-                project.run(
-                    thread,
-                    vec![writes(
-                        &[(&file, &text), (&neighbour, &text), ("gemeinsam.md", &text)],
-                        "Fertig",
-                    )],
+                let mut write = writes(
+                    &[(&file, &text), (&neighbour, &text), ("gemeinsam.md", &text)],
+                    "Fertig",
                 );
+                let (working, together) = (Arc::clone(working), Arc::clone(together));
+                // Alle warten aufeinander, jeder schon in seiner Kopie. Wer seine erst
+                // bekäme, wenn ein anderer fertig ist, dürfte auf dessen Stand aufbauen.
+                let at_once: Step = Box::new(move |dir| {
+                    working.fetch_add(1, Ordering::SeqCst);
+                    let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
+                    while working.load(Ordering::SeqCst) < 10 && std::time::Instant::now() < end {
+                        std::thread::yield_now();
+                    }
+                    together.fetch_max(working.load(Ordering::SeqCst), Ordering::SeqCst);
+                    write(dir)
+                });
+                project.run(thread, vec![at_once]);
             });
         }
     });
