@@ -14,6 +14,8 @@ use std::time::Duration;
 use serde_json::Value;
 
 const PAUSE: Duration = Duration::from_secs(2);
+/// So oft wird neu gelesen, wenn dabei eine Datei verschwindet.
+const TRIES: usize = 10;
 
 /// Dollar je Million Tokens.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -58,14 +60,34 @@ pub fn records() -> Result<PathBuf, Box<dyn Error>> {
 /// es gilt der letzte Stand.
 type Answers = HashMap<(PathBuf, String), f64>;
 
+/// Gemini CLI ersetzt und entfernt Mitschriften, während hier gelesen wird. Dann
+/// gilt der ganze Ordner noch einmal: Nur auslassen könnte Kosten übersehen.
 fn read(folder: &Path, prices: Prices, answers: &mut Answers) -> std::io::Result<()> {
+    for _ in 1..TRIES {
+        match read_once(folder, prices, answers) {
+            // Windows meldet eine gerade gelöschte Datei als gesperrt.
+            Err(err)
+                if matches!(
+                    err.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied
+                ) =>
+            {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            done => return done,
+        }
+    }
+    read_once(folder, prices, answers)
+}
+
+fn read_once(folder: &Path, prices: Prices, answers: &mut Answers) -> std::io::Result<()> {
     if !folder.exists() {
         return Ok(());
     }
     for entry in std::fs::read_dir(folder)? {
         let path = entry?.path();
         if path.is_dir() {
-            read(&path, prices, answers)?;
+            read_once(&path, prices, answers)?;
         } else if path.extension().is_some_and(|e| e == "jsonl") {
             let text = std::fs::read(&path)?;
             for line in String::from_utf8_lossy(&text).lines() {
@@ -135,14 +157,16 @@ impl Bill {
         let spent = move |answers: &mut Answers| {
             read(&folder, prices, answers).map(|()| answers.values().sum::<f64>())
         };
-        let before = spent(&mut Answers::new()).map_err(|e| e.to_string());
+        // Was einmal gezählt ist, bleibt gezählt, auch wenn die Mitschrift geht.
+        let mut answers = Answers::new();
+        let before = spent(&mut answers).map_err(|e| e.to_string());
         let done = Arc::new(AtomicBool::new(false));
         let ended = Arc::clone(&done);
         let counting = std::thread::spawn(move || {
             let before = before?;
             loop {
                 let last = ended.load(Ordering::Relaxed);
-                let own = spent(&mut Answers::new()).map(|sum| sum - before);
+                let own = spent(&mut answers).map(|sum| sum - before);
                 if own.as_ref().map_or(true, |own| *own >= left) {
                     cancel.store(true, Ordering::Relaxed);
                 }
@@ -222,6 +246,51 @@ mod tests {
         // 1 Mio. neu = 2 $, 0,5 Mio. gespeichert = 0,05 $, 0,2 Mio. Ausgabe = 2 $.
         assert!((watch.finish().unwrap() - 4.05).abs() < 1e-9);
         assert!(!cancel.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn verschwindende_mitschriften_halten_nicht_an() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = chats(root.path());
+        // 1 Mio. neu, 0,5 Mio. gespeichert, 0,2 Mio. Ausgabe.
+        std::fs::write(dir.join("bleibt.jsonl"), answer("a", 1_500_000)).unwrap();
+        let prices: Prices = PRICES.parse().unwrap();
+        let done = AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                while !done.load(Ordering::Relaxed) {
+                    let file = dir.join("wechselt.jsonl");
+                    let _ = std::fs::write(&file, "{}");
+                    let _ = std::fs::remove_file(&file);
+                    std::thread::sleep(Duration::from_micros(200));
+                }
+            });
+            let sums: Vec<_> = (0..300)
+                .map(|_| Bill::new(root.path().into(), prices).total())
+                .collect();
+            done.store(true, Ordering::Relaxed);
+            for sum in sums {
+                assert!((sum.unwrap() - 4.05).abs() < 1e-9);
+            }
+        });
+    }
+
+    #[test]
+    fn gezaehltes_bleibt_gezaehlt() {
+        let root = tempfile::tempdir().unwrap();
+        let file = chats(root.path()).join("neu.jsonl");
+        let bill = Bill::new(root.path().into(), PRICES.parse().unwrap());
+        let cancel = Arc::new(AtomicBool::new(false));
+        let watch = bill.watch(4.0, Arc::clone(&cancel));
+        // Erst nach dem ersten Lesen, sonst gälte die Antwort als alt.
+        std::fs::write(&file, answer("a", 1_500_000)).unwrap();
+        let since = Instant::now();
+        while !cancel.load(Ordering::Relaxed) {
+            assert!(since.elapsed() < Duration::from_secs(20));
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        std::fs::remove_file(&file).unwrap();
+        assert!((watch.finish().unwrap() - 4.05).abs() < 1e-9);
     }
 
     #[test]
