@@ -101,6 +101,9 @@ pub struct FlowLimits {
     pub test_rounds: u32,
     pub fix_rounds: u32,
     pub verify_rounds: u32,
+    /// Ohne erkannten Testlauf gilt nichts als fertig. In fremden Projekten
+    /// darf er fehlen, ein neues Produkt baute sonst ungeprüft weiter.
+    pub needs_tests: bool,
 }
 
 impl Default for FlowLimits {
@@ -109,6 +112,7 @@ impl Default for FlowLimits {
             test_rounds: 2,
             fix_rounds: 3,
             verify_rounds: 2,
+            needs_tests: false,
         }
     }
 }
@@ -533,6 +537,10 @@ impl Run<'_, '_> {
             let mut test_checks = self.flow.checker.checks();
             test_checks.retain(|c| c.kind == CheckKind::Test);
             if test_checks.is_empty() {
+                if self.flow.limits.needs_tests && round < self.flow.limits.test_rounds {
+                    feedback = Some(prompts::NO_TEST_RUN.into());
+                    continue;
+                }
                 red = Some(format!(
                     "{with_tests} · kein Testlauf erkannt, Scheitern nicht prüfbar"
                 ));
@@ -898,6 +906,7 @@ impl Run<'_, '_> {
                     count: None,
                 }))
                 .chain(self.leftovers())
+                .chain(self.untested(&checks))
                 .collect();
             if failures.is_empty() && secrets.is_empty() {
                 let mut alarms = self.lost_tests();
@@ -946,6 +955,17 @@ impl Run<'_, '_> {
             self.ask(prompt, false)?;
         }
         unreachable!("die Schleife endet immer mit return")
+    }
+
+    /// Fehlt der Testlauf, wo es ihn geben muss?
+    fn untested(&self, checks: &[Check]) -> Option<CheckResult> {
+        let tested = checks.iter().any(|c| c.kind == CheckKind::Test);
+        (self.flow.limits.needs_tests && !tested).then(|| CheckResult {
+            name: "Kein Testlauf gefunden".into(),
+            outcome: CheckOutcome::Failed,
+            output: prompts::NO_TEST_RUN.into(),
+            count: None,
+        })
     }
 
     /// Konfliktzeichen in der Arbeit dieses Ablaufs.

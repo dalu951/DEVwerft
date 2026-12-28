@@ -17,6 +17,7 @@ fn order(harness: HarnessKind) -> AcpOrder {
         prompt: vec![text_block("Baue eine Suche")],
         ask: true,
         approve: true,
+        edits: false,
     }
 }
 
@@ -1146,6 +1147,60 @@ fn gemini_nennt_befehl_und_datei_nur_im_titel() {
 }
 
 #[test]
+fn gemini_darf_im_projekt_ohne_rueckfrage_auch_baudateien_schreiben() {
+    let project = tempfile::tempdir().unwrap();
+    let (mut acp, prompt) = begin(AcpOrder {
+        workdir: project.path().into(),
+        ask: false,
+        approve: false,
+        edits: true,
+        ..gemini()
+    });
+    let mut answer = |kind: &str, places: &[&Path]| {
+        let places: Vec<Value> = places.iter().map(|p| json!({ "path": p })).collect();
+        let call = json!({ "toolCallId": "write_file__write_file_1_0", "status": "pending",
+            "title": "Writing", "locations": places, "kind": kind });
+        assert!(permit(&mut acp, 7, call).is_empty());
+        only(&mut acp)["result"]["outcome"]["optionId"].clone()
+    };
+    let inside = project.path().join("package.json");
+    let outside = project.path().parent().unwrap().join("package.json");
+    let hooks = project.path().join(".git/hooks/pre-commit");
+    assert_eq!(answer("edit", &[&inside]), "once");
+    for places in [&[&*outside][..], &[&*hooks], &[&*inside, &*outside], &[]] {
+        assert_eq!(answer("edit", places), "no", "{places:?}");
+    }
+    assert_eq!(answer("execute", &[&inside]), "no");
+
+    let events = respond(
+        &mut acp,
+        &prompt,
+        json!({ "stopReason": "end_turn",
+            "usage": { "inputTokens": 100, "cachedReadTokens": 40, "outputTokens": 5, "thoughtTokens": 2 },
+            "_meta": { "quota": { "model_usage": [
+                { "model": "klein", "token_count": { "input_tokens": 1 } },
+                { "model": "gross", "token_count": { "input_tokens": 99 } },
+            ] } } }),
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, SessionEvent::Started { model: Some(m), .. } if m == "gross"))
+    );
+    assert!(events.iter().any(|e| matches!(
+        e,
+        SessionEvent::Finished {
+            success: true,
+            tokens: Some(Tokens {
+                input: 100,
+                output: 7
+            }),
+            ..
+        }
+    )));
+}
+
+#[test]
 fn geminis_meldungen_ueber_sich_selbst_sind_keine_antworten() {
     let (mut acp, prompt) = begin(gemini());
     assert!(say(&mut acp, "", "[MODE_UPDATE] default").is_empty());
@@ -1168,15 +1223,19 @@ fn geminis_meldungen_ueber_sich_selbst_sind_keine_antworten() {
 
 #[test]
 fn sagt_wie_weit_das_gespraech_kam() {
-    let mut acp = Acp::new(gemini());
-    assert_eq!(acp.reach(), Reach::Silent);
-    let hello = only(&mut acp);
-    respond(&mut acp, &hello, json!({ "protocolVersion": 1 }));
-    assert_eq!(acp.reach(), Reach::Greeted);
-    let session = only(&mut acp);
-    let events = acp.line(&json!({ "id": session["id"], "error": { "code": -32000, "message": "Gemini API key is missing" } }));
-    assert_eq!(acp.reach(), Reach::LockedOut);
-    assert!(finished(&events).1.contains("nicht angemeldet"));
+    // Gemini CLI übersieht hier die Anmeldung aus der Umgebung, dort bleibt der
+    // andere Weg offen (ADR-0113).
+    for (order, end) in [(qwen(), Reach::LockedOut), (gemini(), Reach::Greeted)] {
+        let mut acp = Acp::new(order);
+        assert_eq!(acp.reach(), Reach::Silent);
+        let hello = only(&mut acp);
+        respond(&mut acp, &hello, json!({ "protocolVersion": 1 }));
+        assert_eq!(acp.reach(), Reach::Greeted);
+        let session = only(&mut acp);
+        let events = acp.line(&json!({ "id": session["id"], "error": { "code": -32000, "message": "API key is missing" } }));
+        assert_eq!(acp.reach(), end);
+        assert!(finished(&events).1.contains("nicht angemeldet"));
+    }
 
     let (acp, _) = begin(gemini());
     assert_eq!(acp.reach(), Reach::Working);

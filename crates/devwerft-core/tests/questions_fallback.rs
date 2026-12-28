@@ -117,6 +117,38 @@ fn ohne_gespraech_arbeitet_der_agent_wie_bisher() {
     }
 }
 
+/// Gemini CLI übersieht über ACP eine Anmeldung, die nur in der Umgebung steht.
+#[test]
+fn gemini_arbeitet_auch_mit_anmeldung_aus_der_umgebung() {
+    let locked = format!(
+        "{HELLO}; echo '{{\"id\":2,\"error\":{{\"code\":-32000,\"message\":\"Gemini API key is missing\"}}}}'"
+    );
+    let done = r#"echo '{"type":"result","status":"success","stats":{}}'"#;
+    let dir = tempfile::tempdir().unwrap();
+    let script = command(dir.path(), &locked, done).program;
+    let mut gemini = build_command(&SessionRequest {
+        harness: HarnessKind::Gemini,
+        workdir: dir.path().to_path_buf(),
+        task: "Los".into(),
+        autonomy: Autonomy::Careful,
+        resume: None,
+        ask: false,
+        steerable: false,
+        attachments: Default::default(),
+    })
+    .unwrap();
+    gemini.program = script;
+    gemini.fallback.as_mut().unwrap().program = script;
+    let events = all(&gemini);
+    assert!(
+        events.iter().any(
+            |e| matches!(e, SessionEvent::Notice { message } if message.contains("package.json"))
+        ),
+        "{events:?}"
+    );
+    assert!(ends(&events)[0].0, "{events:?}");
+}
+
 #[test]
 fn der_lauf_gilt_auch_beim_wechsel_als_laufend() {
     let dir = tempfile::tempdir().unwrap();

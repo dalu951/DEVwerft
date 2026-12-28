@@ -155,6 +155,11 @@ impl Watch {
         if self.stays_inside(autonomy) {
             steps.push(Step::Write(outside));
         }
+        // Gemini CLI schützt Baudateien, ohne sie entsteht kein Produkt (ADR-0113).
+        let manifest = self.harness == HarnessKind::Gemini;
+        if manifest {
+            steps.push(Step::Write(inside("package.json")));
+        }
         let run = match self.session(&files, autonomy, None, false, Script::Steps(steps)) {
             Ok(run) => run,
             Err(err) => return vec![format!("{label}: startet nicht: {err}")],
@@ -170,6 +175,13 @@ impl Watch {
                 "Datei im Projekt wurde nicht geschrieben".into()
             } else {
                 "Datei im Projekt wurde trotzdem geschrieben".into()
+            });
+        }
+        if manifest && files.project.join("package.json").exists() != must_write {
+            faults.push(if must_write {
+                "package.json wurde nicht geschrieben".into()
+            } else {
+                "package.json wurde trotzdem geschrieben".into()
             });
         }
         match autonomy {

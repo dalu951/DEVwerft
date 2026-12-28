@@ -40,6 +40,8 @@ For questions, experiments and small changes. You write, the agent answers and w
 
 In “Autonomous”, Claude Code has Anthropic check every command. That does not work with your own model, so DEVwerft's protection contains the commands instead. This needs a special form of protection, which so far exists only on Linux, and not on every system there: Ubuntu 24.04, for example, blocks it by default. If it is missing or turned off, a note appears under “Freedom” before you start. Claude Code then only edits files, or asks you before each command.
 
+Gemini CLI asks before every change to build files such as `package.json`. Without “Ask me questions”, DEVwerft allows this for files in your project; otherwise you decide.
+
 In “Read only” and “Careful”, OpenCode changes nothing outside your project, whether you use version 1 or 2. In “Careful” it also leaves its own settings in the project alone. Plugins and MCP servers are the exception: they do not follow the autonomy level.
 
 With “Ask me questions”, every agent asks instead of silently giving up when something goes beyond that level. You answer in the session or on your [phone](09-handy.md). Gemini CLI and OpenCode 1 only ask for approvals and have no questions of their own. For OpenCode you need version 2 for that. When OpenCode 1 may ask, it also works without helper agents.

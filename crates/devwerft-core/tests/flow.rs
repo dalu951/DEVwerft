@@ -138,6 +138,8 @@ struct FakeChecker {
     lint_failures: RefCell<u32>,
     /// Rote Tests werden nicht fertig, statt zu scheitern.
     tests_hang: bool,
+    /// Prüfungen gibt es erst mit einem Manifest, und der Ablauf verlangt sie.
+    needs_manifest: bool,
     cancel_in_check: Option<&'static AtomicBool>,
 }
 
@@ -163,6 +165,7 @@ impl FakeChecker {
             tests_always_pass: false,
             lint_failures: RefCell::new(0),
             tests_hang: false,
+            needs_manifest: false,
             cancel_in_check: None,
         }
     }
@@ -170,6 +173,9 @@ impl FakeChecker {
 
 impl Checker for FakeChecker {
     fn checks(&self) -> Vec<Check> {
+        if self.needs_manifest && !self.state.borrow().files.contains_key("package.json") {
+            return Vec::new();
+        }
         self.checks.clone()
     }
     fn run(&self, check: &Check) -> CheckResult {
@@ -289,7 +295,10 @@ fn run_flow_with(
         task: task.map(|t| t as &mut dyn TaskTracker),
         issue: None,
         cancel,
-        limits: FlowLimits::default(),
+        limits: FlowLimits {
+            needs_tests: checker.needs_manifest,
+            ..FlowLimits::default()
+        },
         prover: None,
         journal: None,
         from: None,
@@ -717,6 +726,55 @@ fn haengende_pruefung_nach_der_umsetzung_nennt_das_zeitlimit() {
         "{}",
         outcome.summary
     );
+}
+
+#[test]
+fn ein_neues_produkt_braucht_einen_testlauf() {
+    let run = |steps: Vec<Step>| {
+        let state = Shared::default();
+        let mut checker = FakeChecker::new(&state);
+        checker.needs_manifest = true;
+        run_flow(state, steps, checker, false, not_cancelled(), None)
+    };
+    let manifest = || -> Step {
+        Box::new(|s| {
+            s.files.insert("package.json".into(), "{}".into());
+            ok("Manifest ergänzt")
+        })
+    };
+
+    // Schon beim Schreiben der Tests wird es nachgefordert.
+    let steps = vec![
+        plan_step(),
+        write_tests(),
+        manifest(),
+        implement(),
+        review(),
+    ];
+    let (h, outcome) = run(steps);
+    assert!(outcome.success, "{}", outcome.summary);
+    assert_eq!(retries(&h.events), [(Phase::Tests, 2)]);
+    assert!(h.state.borrow().prompts[2].2.contains("package.json"));
+
+    // Kommt es nie, hält der Ablauf nach der ersten Umsetzung an.
+    let idle = || -> Step { Box::new(|_| ok("Die Datei wurde abgelehnt")) };
+    let steps = vec![
+        plan_step(),
+        write_tests(),
+        write_tests(),
+        implement(),
+        idle(),
+        idle(),
+        idle(),
+    ];
+    let (h, outcome) = run(steps);
+    assert!(!outcome.success);
+    assert!(
+        outcome.summary.contains("Kein Testlauf gefunden"),
+        "{}",
+        outcome.summary
+    );
+    assert!(h.state.borrow().commits.is_empty());
 }
 
 #[test]

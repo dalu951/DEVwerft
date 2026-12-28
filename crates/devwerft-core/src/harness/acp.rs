@@ -3,7 +3,7 @@
 //! und Antigravity CLI fragen darüber nach.
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
@@ -12,6 +12,7 @@ use super::antigravity;
 use super::command::HarnessKind;
 use super::dialog::{Dialog, Reach, Wire, not_logged_in, notice, request_key, withdrawn};
 use super::form::{filled, form, questions};
+use super::harmless::may_edit;
 use super::retired;
 use super::stream::{
     MAX_APPROVAL_DETAIL, OpenRequest, QUESTION_TOOL, Question, SessionEvent, Tokens, detail_from,
@@ -47,6 +48,9 @@ pub struct AcpOrder {
     pub ask: bool,
     /// Freigaben an den Menschen weitergeben, sonst gelten sie als abgelehnt.
     pub approve: bool,
+    /// Änderungen an Dateien im Projekt erlaubt die App selbst. Gemini CLI
+    /// bittet dafür auch dann um Erlaubnis, wenn es sonst frei schreiben darf.
+    pub edits: bool,
 }
 
 /// Worauf die Antwort des Agenten noch aussteht.
@@ -179,7 +183,12 @@ impl Acp {
             return Vec::new();
         };
         if let Some(error) = value.get("error") {
-            if self.reach != Reach::Working && error["code"].as_i64() == Some(AUTH_REQUIRED) {
+            // Gemini CLI übersieht hier die Anmeldung aus der Umgebung. Ob sie
+            // wirklich fehlt, zeigt erst der andere Weg (ADR-0113).
+            if self.order.harness != HarnessKind::Gemini
+                && self.reach != Reach::Working
+                && error["code"].as_i64() == Some(AUTH_REQUIRED)
+            {
                 self.reach = Reach::LockedOut;
             }
             let mut events = self.flush();
@@ -263,6 +272,7 @@ impl Acp {
         // Was mit dem Durchgang offen blieb, wartet auf niemanden mehr.
         events.extend(std::mem::take(&mut self.open).into_iter().map(withdrawn));
         self.count(&result["usage"]);
+        events.extend(self.model(result));
         self.notes
             .extend(std::mem::take(&mut self.steering).into_values());
         let reason = result["stopReason"].as_str().unwrap_or_default();
@@ -299,6 +309,19 @@ impl Acp {
             _ => self.failed("Der Agent hat die Arbeit abgebrochen.".into()),
         });
         events
+    }
+
+    /// Gemini CLI nennt das Modell erst mit dem Verbrauch.
+    fn model(&self, result: &Value) -> Option<SessionEvent> {
+        let used = result.pointer("/_meta/quota/model_usage")?.as_array()?;
+        let most = used.iter().max_by_key(|m| {
+            m.pointer("/token_count/input_tokens")
+                .and_then(Value::as_u64)
+        })?;
+        Some(SessionEvent::Started {
+            session_id: self.session.clone()?,
+            model: Some(most["model"].as_str()?.to_string()),
+        })
     }
 
     fn failed(&self, summary: String) -> SessionEvent {
@@ -354,7 +377,11 @@ impl Acp {
         }
         let sum = |keys: &[&str]| keys.iter().filter_map(|k| usage[*k].as_u64()).sum::<u64>();
         let total = self.tokens.get_or_insert_default();
-        total.input += sum(&["inputTokens", "cachedReadTokens", "cachedWriteTokens"]);
+        total.input += match self.order.harness {
+            // Hier steckt das Zwischengespeicherte schon in der Eingabe.
+            HarnessKind::Gemini => sum(&["inputTokens"]),
+            _ => sum(&["inputTokens", "cachedReadTokens", "cachedWriteTokens"]),
+        };
         total.output += match self.order.harness {
             // Hier stecken die Gedanken schon in der Ausgabe.
             HarnessKind::Antigravity => sum(&["outputTokens"]),
@@ -504,7 +531,13 @@ impl Acp {
             return self.asked(id, params, option("allow_once"), option("reject_once"));
         }
         // Nie eine Freigabe auf Dauer: Danach fragte der Agent nicht mehr.
-        let allow = option("allow_once").filter(|_| self.order.approve && self.in_turn());
+        let allow = option("allow_once").filter(|_| self.in_turn());
+        if let Some(allow) = allow.clone().filter(|_| self.own_edit(&params["toolCall"])) {
+            let outcome = json!({ "outcome": "selected", "optionId": allow });
+            self.wire.reply(id, json!({ "outcome": outcome }));
+            return Vec::new();
+        }
+        let allow = allow.filter(|_| self.order.approve);
         let reject = match option("reject_once") {
             Some(id) => json!({ "outcome": "selected", "optionId": id }),
             None => json!({ "outcome": "cancelled" }),
@@ -548,6 +581,19 @@ impl Acp {
             }),
         });
         events
+    }
+
+    /// Ob der Agent nur Dateien im Projekt ändern will und das hier darf.
+    fn own_edit(&self, call: &Value) -> bool {
+        let places = call["locations"].as_array().map_or(&[][..], Vec::as_slice);
+        self.order.edits
+            && call["kind"] == "edit"
+            && !places.is_empty()
+            && places.iter().all(|place| {
+                place["path"]
+                    .as_str()
+                    .is_some_and(|path| may_edit(Path::new(path), &self.order.workdir))
+            })
     }
 
     fn deny(&mut self, call: Option<&str>) {

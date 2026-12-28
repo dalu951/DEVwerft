@@ -14,6 +14,8 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Behoben
 
+- **Gemini baut lauffähige Produkte:** Gemini CLI durfte im Hintergrund keine Baudateien wie `package.json` anlegen, das Produkt ließ sich dann weder starten noch testen. DEVwerft erlaubt das jetzt für Dateien in deinem Projekt.
+- **Kein Weiterbauen ohne Tests:** Findet DEVwerft in „Mein Produkt“ keinen Testlauf, fordert es ihn sofort nach. Bleibt er aus, hält der Bau an, statt ungeprüft weiter Zeit und Geld zu verbrauchen.
 - **Pins bleiben nicht mehr aneinander hängen:** Änderte ein Pin eine Datei, die ein anderer gerade fertig gestellt hatte, konnte er mit „Dateien anderer Pins“ hängen bleiben. Jetzt bekommt er zuerst den fertigen Stand und baut darauf auf. Auch nach einem Absturz mitten in der Arbeit geht es zuverlässig weiter: Sperrdateien, die Git liegen ließ, halten Pins nicht mehr auf.
 - **DEVwerft mitten in der Arbeit beendet:** Endete DEVwerft samt allen Agenten, etwa über den Task-Manager, galt ihre Arbeit nach dem Neustart manchmal als gescheitert. Jetzt gilt sie als unterbrochen und geht mit „Alle fortsetzen“ weiter.
 - **Git-Einstellungen im falschen Augenblick gelesen:** Arbeiteten viele Agenten zugleich, konnte einer mit „could not read“ hängen bleiben, weil DEVwerft die Einstellungen gerade änderte. Das ist behoben.

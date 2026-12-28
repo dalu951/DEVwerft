@@ -341,8 +341,8 @@ pub fn build_command_with(
             acp = order;
             args
         }
-        // Nur in „Vorsichtig“ bittet Gemini CLI um etwas.
-        HarnessKind::Gemini if live && req.autonomy == Autonomy::Careful => {
+        // Ohne diesen Weg lehnt Gemini CLI jede `package.json` still ab (ADR-0113).
+        HarnessKind::Gemini if req.autonomy != Autonomy::ReadOnly => {
             let (args, order) = gemini_acp(req, task, backend, &mut env);
             acp = Some(order);
             args
@@ -362,8 +362,14 @@ pub fn build_command_with(
     } else {
         None
     };
+    // Gemini CLI arbeitet auch ohne Rückfragen über ACP. Der Ausweg ist hier
+    // deshalb der Weg, auf dem es nur Baudateien auslässt.
+    let plain = (req.harness == HarnessKind::Gemini && acp.is_some()).then(|| {
+        let mut env = env.clone();
+        gemini_args(req, task, backend, &mut env)
+    });
 
-    Ok(HarnessCommand {
+    let command = HarnessCommand {
         harness: req.harness,
         program: req.harness.program(),
         args,
@@ -380,6 +386,20 @@ pub fn build_command_with(
             .map(PathBuf::from)
             .into_iter()
             .collect(),
+    };
+    Ok(match plain {
+        Some(args) => {
+            let quiet = HarnessCommand {
+                args,
+                acp: None,
+                ..command.clone()
+            };
+            HarnessCommand {
+                fallback: Some(Box::new(quiet)),
+                ..command
+            }
+        }
+        None => command,
     })
 }
 
@@ -546,6 +566,7 @@ pub(super) fn acp_order(req: &SessionRequest, task: &str, mode: &'static str) ->
         prompt,
         ask: true,
         approve: req.autonomy != Autonomy::ReadOnly,
+        edits: false,
     }
 }
 
@@ -628,7 +649,9 @@ fn gemini_args(
     args
 }
 
-/// Gemini CLI mit Rückfragen: `gemini --acp`.
+/// Gemini CLI mit Schreibrecht: `gemini --acp`. Baudateien wie `package.json`
+/// ändert es nur mit Erlaubnis, auch in „yolo“. Wo niemand gefragt wird, gibt
+/// die App sie für Dateien im Projekt und lehnt alles andere ab.
 fn gemini_acp(
     req: &SessionRequest,
     task: &str,
@@ -639,7 +662,18 @@ fn gemini_acp(
     let mut args: Vec<String> = vec!["--acp".into(), "--skip-trust".into()];
     args.extend(backend.args.iter().cloned());
     args.extend(folder("--include-directories", req));
-    (args, acp_order(req, task, "autoEdit"))
+    let asks = req.ask && req.autonomy == Autonomy::Careful;
+    let mode = match req.autonomy {
+        Autonomy::Autonomous => "yolo",
+        Autonomy::ReadOnly | Autonomy::Careful => "autoEdit",
+    };
+    let order = AcpOrder {
+        ask: asks,
+        approve: asks,
+        edits: !asks,
+        ..acp_order(req, task, mode)
+    };
+    (args, order)
 }
 
 /// Gibt dem Agenten den Ordner mit den Anhängen frei. Sonst lehnt er schon das

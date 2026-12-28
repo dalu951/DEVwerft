@@ -10,6 +10,13 @@ use crate::proof::{Alarm, losses};
 
 const MAX_FEEDBACK: usize = 6000;
 
+/// Auftrag, wenn der Testlauf fehlt, obwohl das Produkt einen braucht.
+pub(crate) const NO_TEST_RUN: &str = "\
+Devwerft found no way to run the tests of this project, so nothing about it is proven. Add the \
+project's manifest with a working test command, for example a `package.json` in the project root \
+with a `test` script. Without it the product can be neither tested nor started. If a tool refused \
+to write that file, say so in your reply.";
+
 pub(crate) fn plan(goal: &str) -> String {
     format!(
         "You are in the PLAN step of a guided feature workflow. Do not edit any files yet.\n\
