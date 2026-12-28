@@ -442,6 +442,10 @@ impl SessionProcess {
             let status = supervisor.join().ok().flatten();
             let stderr_text = stderr_reader.join().unwrap_or_default();
             let stopped = progress.stop.load(Ordering::Relaxed);
+            let died = !status.is_some_and(|s| s.success()) && stderr_text.trim().is_empty();
+            if !finished && !stopped && died {
+                sandbox::outlast();
+            }
             if stopped {
                 progress.fallback.store(false, Ordering::Relaxed);
             }

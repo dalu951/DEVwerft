@@ -571,6 +571,11 @@ impl Shift {
             super::inbox::held(&self.app, &self.project);
         }
         let cancelled = matches!(err, FlowError::Cancelled);
+        if !cancelled && !self.hold_back && !matches!(err, FlowError::Agent(_)) {
+            // Auch `git` und Prüfungen trifft es womöglich vor der App. Beim
+            // Agenten wartet schon sein Aufseher.
+            sandbox::outlast();
+        }
         self.ending.reason = (!cancelled).then(|| err.to_string());
         self.ending.state = Some(if cancelled || self.hold_back {
             State::Paused

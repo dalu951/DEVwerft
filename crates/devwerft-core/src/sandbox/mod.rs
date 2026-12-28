@@ -45,6 +45,6 @@ pub use settings::{ExtraFolder, ProjectSandbox, SandboxError, SandboxStore};
 #[cfg(windows)]
 pub(crate) use tree::kill_tree;
 pub(crate) use tree::{Tree, spawn};
-pub use tree::{ending, stop_all};
+pub use tree::{ending, outlast, stop_all};
 #[cfg(windows)]
 pub use windows::{play_role, remove, setup};

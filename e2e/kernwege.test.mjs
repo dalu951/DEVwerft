@@ -451,6 +451,9 @@ test("kein Teil ist kaputt", () => {
     await app.sees("Wartet auf #1, #2, #3");
     await measure("Projektleitung, zehn Pins");
 
+    // Endet die App schon beim Anlegen, bleibt eine leere Kopie für „Parallel“ übrig (ADR-0110).
+    const begun = () => (readFileSync(join(place.data, "projektleitung.json"), "utf8").match(/"set_up":\s*true/g) ?? []).length;
+    await app.until("die zehnte Arbeitskopie", () => begun() === 10, 60_000);
     // Mitten in der Arbeit endet die App. Danach geht alles in den alten Kopien weiter.
     await app.restart(place);
     await app.use("Projektleitung");
@@ -459,6 +462,8 @@ test("kein Teil ist kaputt", () => {
     rmSync(halt);
     await app.use("Alle fortsetzen");
     await app.sees("Alles ist fertig: zehn Teile und das Verzeichnis.", 180_000);
+    // Der nachgebaute Agent sagt das immer. Ob es stimmt, zeigt die Liste.
+    await app.sees("0 arbeiten, 0 warten, 11 fertig");
     await measure("Projektleitung, fertig");
 
     const names = Array.from({ length: 10 }, (_, i) => `teil-${i + 1}.txt`);

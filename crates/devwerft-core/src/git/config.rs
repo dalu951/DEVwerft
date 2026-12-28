@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use git2::{Config, Repository};
+use git2::{Config, ErrorClass, Repository};
 
 use super::GitError;
 use super::locks::abandoned;
@@ -51,15 +51,35 @@ impl Drop for Lock {
     }
 }
 
-/// Schreibt über den alten Inhalt. Wer gleichzeitig liest, sieht nie einen Rest
-/// davon: Bis zum Kürzen stehen dort leere Zeilen.
+/// Schreibt über den alten Inhalt. Die Datei wird nie kürzer, denn libgit2 fragt
+/// erst nach der Länge und liest dann genau so viel, sonst meldet es einen Fehler.
+/// Den Rest füllen leere Zeilen.
 fn overwrite(path: &std::path::Path, text: &[u8]) -> std::io::Result<()> {
     let mut file: File = OpenOptions::new().write(true).open(path)?;
     let before = file.metadata()?.len() as usize;
     let mut padded = text.to_vec();
     padded.resize(before.max(text.len()), b'\n');
-    file.write_all(&padded)?;
-    file.set_len(text.len() as u64)
+    file.write_all(&padded)
+}
+
+/// Der Inhalt ohne die leeren Zeilen, mit denen [`overwrite`] auffüllt.
+fn trimmed(text: &[u8]) -> &[u8] {
+    let end = text.iter().rposition(|b| *b != b'\n').map_or(0, |i| i + 1);
+    &text[..text.len().min(end + 1)]
+}
+
+/// Liest, was die Einstellungen braucht. Wer genau beim Schreiben hineinsieht,
+/// findet Altes und Neues gemischt vor. Einen Augenblick später stimmt es.
+pub(super) fn patiently<T>(read: impl Fn() -> Result<T, git2::Error>) -> Result<T, git2::Error> {
+    for _ in 0..10 {
+        match read() {
+            Err(err) if err.class() == ErrorClass::Config => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            done => return done,
+        }
+    }
+    read()
 }
 
 /// Ändert die Einstellungen des Projekts, auch die für seine Arbeitskopien.
@@ -77,7 +97,8 @@ pub(super) fn edit(
     let lock = Lock::take(path.with_file_name("config.lock")).map_err(trouble)?;
     // Geändert wird die Sperrdatei, übernommen nur ihr Inhalt.
     let before = fs::read(&path).map_err(trouble)?;
-    fs::write(&lock.0, &before).map_err(trouble)?;
+    let before = trimmed(&before);
+    fs::write(&lock.0, before).map_err(trouble)?;
     work(&mut Config::open(&lock.0)?)?;
     let after = fs::read(&lock.0).map_err(trouble)?;
     if after != before {
@@ -88,6 +109,9 @@ pub(super) fn edit(
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
     use super::*;
 
     fn project() -> (tempfile::TempDir, Repository) {
@@ -111,7 +135,6 @@ mod tests {
         edit(&repo, |c| c.remove("branch.a.description")).unwrap();
         assert_eq!(fs::read(&path).unwrap(), fs::read(&twin).unwrap());
         assert!(value("branch.a.description").is_err());
-        assert!(!fs::read_to_string(&path).unwrap().ends_with("\n\n"));
         assert!(!path.with_file_name("config.lock").exists());
     }
 
@@ -156,6 +179,85 @@ mod tests {
         let config = repo.config().unwrap().snapshot().unwrap();
         for i in 0..8 {
             assert_eq!(config.get_string(&format!("branch.b{i}.x")).unwrap(), "1");
+        }
+    }
+
+    /// Ändert laufend etwas und sammelt die Fehler von vier Lesern.
+    fn failures(read: impl Fn(&Path) -> Result<(), git2::Error> + Sync) -> Vec<String> {
+        let (dir, repo) = project();
+        let done = AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            let readers: Vec<_> = (0..4)
+                .map(|_| {
+                    scope.spawn(|| {
+                        let mut failed = Vec::new();
+                        while !done.load(Ordering::Relaxed) {
+                            failed.extend(read(dir.path()).err().map(|e| e.message().to_string()));
+                        }
+                        failed
+                    })
+                })
+                .collect();
+            for _ in 0..200 {
+                let text = "lang ".repeat(400);
+                edit(&repo, |c| c.set_str("branch.a.description", &text)).unwrap();
+                edit(&repo, |c| c.remove("branch.a.description")).unwrap();
+            }
+            done.store(true, Ordering::Relaxed);
+            readers
+                .into_iter()
+                .flat_map(|reader| reader.join().unwrap())
+                .collect()
+        })
+    }
+
+    /// libgit2 fragt erst nach der Länge und liest dann genau so viel.
+    #[test]
+    fn die_datei_wird_beim_lesen_nie_kuerzer() {
+        let failed = failures(|dir| Repository::open(dir)?.config()?.snapshot().map(drop));
+        let short: Vec<_> = failed
+            .iter()
+            .filter(|e| e.contains("could not read"))
+            .collect();
+        assert!(short.is_empty(), "{short:?}");
+    }
+
+    #[test]
+    fn wer_gleichzeitig_liest_bekommt_nie_einen_fehler() {
+        let failed =
+            failures(|dir| patiently(|| Repository::open(dir)?.config()?.snapshot()).map(drop));
+        assert!(failed.is_empty(), "{failed:?}");
+    }
+
+    #[test]
+    fn halb_geschriebenes_liest_es_noch_einmal_und_echte_fehler_bleiben() {
+        let (dir, repo) = project();
+        let path = repo.commondir().join("config");
+        let whole = fs::read(&path).unwrap();
+        fs::write(&path, "[core]\nlang lang\n").unwrap();
+        let open = || patiently(|| Repository::open(dir.path()));
+        assert!(open().is_err());
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                std::thread::sleep(Duration::from_millis(30));
+                fs::write(&path, &whole).unwrap();
+            });
+            assert!(open().is_ok());
+        });
+    }
+
+    #[test]
+    fn viele_aenderungen_lassen_die_datei_nicht_wachsen() {
+        let (_dir, repo) = project();
+        let path = repo.commondir().join("config");
+        let round = || {
+            edit(&repo, |c| c.set_str("branch.a.description", "Ein Satz")).unwrap();
+            edit(&repo, |c| c.remove("branch.a.description")).unwrap();
+            fs::metadata(&path).unwrap().len()
+        };
+        let first = round();
+        for _ in 0..8 {
+            assert_eq!(round(), first);
         }
     }
 }
