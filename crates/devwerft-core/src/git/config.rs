@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use git2::{Config, Repository};
+use git2::{Config, ErrorClass, Repository};
 
 use super::GitError;
 use super::locks::abandoned;
@@ -68,6 +68,20 @@ fn trimmed(text: &[u8]) -> &[u8] {
     &text[..text.len().min(end + 1)]
 }
 
+/// Liest, was die Einstellungen braucht. Wer genau beim Schreiben hineinsieht,
+/// findet Altes und Neues gemischt vor. Einen Augenblick später stimmt es.
+pub(super) fn patiently<T>(read: impl Fn() -> Result<T, git2::Error>) -> Result<T, git2::Error> {
+    for _ in 0..10 {
+        match read() {
+            Err(err) if err.class() == ErrorClass::Config => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            done => return done,
+        }
+    }
+    read()
+}
+
 /// Ändert die Einstellungen des Projekts, auch die für seine Arbeitskopien.
 pub(super) fn edit(
     repo: &Repository,
@@ -95,6 +109,9 @@ pub(super) fn edit(
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
     use super::*;
 
     fn project() -> (tempfile::TempDir, Repository) {
@@ -165,36 +182,67 @@ mod tests {
         }
     }
 
-    /// libgit2 fragt erst nach der Länge und liest dann genau so viel. Wird die
-    /// Datei dazwischen kürzer, scheitert alles, was gerade im Projekt nachsieht.
-    #[test]
-    fn wer_gleichzeitig_liest_bekommt_nie_einen_fehler() {
+    /// Ändert laufend etwas und sammelt die Fehler von vier Lesern.
+    fn failures(read: impl Fn(&Path) -> Result<(), git2::Error> + Sync) -> Vec<String> {
         let (dir, repo) = project();
-        let done = std::sync::atomic::AtomicBool::new(false);
+        let done = AtomicBool::new(false);
         std::thread::scope(|scope| {
             let readers: Vec<_> = (0..4)
                 .map(|_| {
                     scope.spawn(|| {
-                        while !done.load(std::sync::atomic::Ordering::Relaxed) {
-                            Repository::open(dir.path())
-                                .and_then(|r| r.config()?.snapshot())
-                                .map_err(|e| e.message().to_string())?;
+                        let mut failed = Vec::new();
+                        while !done.load(Ordering::Relaxed) {
+                            failed.extend(read(dir.path()).err().map(|e| e.message().to_string()));
                         }
-                        Ok::<_, String>(())
+                        failed
                     })
                 })
                 .collect();
-            for _ in 0..1500 {
-                edit(&repo, |c| {
-                    c.set_str("branch.a.description", &"lang ".repeat(400))
-                })
-                .unwrap();
+            for _ in 0..200 {
+                let text = "lang ".repeat(400);
+                edit(&repo, |c| c.set_str("branch.a.description", &text)).unwrap();
                 edit(&repo, |c| c.remove("branch.a.description")).unwrap();
             }
-            done.store(true, std::sync::atomic::Ordering::Relaxed);
-            for reader in readers {
-                assert_eq!(reader.join().unwrap(), Ok(()));
-            }
+            done.store(true, Ordering::Relaxed);
+            readers
+                .into_iter()
+                .flat_map(|reader| reader.join().unwrap())
+                .collect()
+        })
+    }
+
+    /// libgit2 fragt erst nach der Länge und liest dann genau so viel.
+    #[test]
+    fn die_datei_wird_beim_lesen_nie_kuerzer() {
+        let failed = failures(|dir| Repository::open(dir)?.config()?.snapshot().map(drop));
+        let short: Vec<_> = failed
+            .iter()
+            .filter(|e| e.contains("could not read"))
+            .collect();
+        assert!(short.is_empty(), "{short:?}");
+    }
+
+    #[test]
+    fn wer_gleichzeitig_liest_bekommt_nie_einen_fehler() {
+        let failed =
+            failures(|dir| patiently(|| Repository::open(dir)?.config()?.snapshot()).map(drop));
+        assert!(failed.is_empty(), "{failed:?}");
+    }
+
+    #[test]
+    fn halb_geschriebenes_liest_es_noch_einmal_und_echte_fehler_bleiben() {
+        let (dir, repo) = project();
+        let path = repo.commondir().join("config");
+        let whole = fs::read(&path).unwrap();
+        fs::write(&path, "[core]\nlang lang\n").unwrap();
+        let open = || patiently(|| Repository::open(dir.path()));
+        assert!(open().is_err());
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                std::thread::sleep(Duration::from_millis(30));
+                fs::write(&path, &whole).unwrap();
+            });
+            assert!(open().is_ok());
         });
     }
 

@@ -196,13 +196,13 @@ impl Repo {
             .map_err(|_| GitError::BranchNotFound(name.to_string()))?;
         let path = wt.path().to_path_buf();
         let missing = !path.exists();
-        let config = main.config()?.snapshot()?;
+        let config = config::patiently(|| main.config()?.snapshot())?;
         let own = format!("{WORKTREE_BRANCH_PREFIX}{name}");
         let (branch, tip, changes) = if missing {
             let tip = branch_tip(&main, &own);
             (own, tip, Vec::new())
         } else {
-            let repo = Repo::from(Repository::open_from_worktree(&wt)?);
+            let repo = Repo::from(config::patiently(|| Repository::open_from_worktree(&wt))?);
             // Manche Agenten benennen den Branch um oder arbeiten auf einem
             // eigenen weiter. Die Arbeitskopie bleibt trotzdem unsere (ADR-0101).
             let ours = |branch: &String| {
@@ -538,7 +538,8 @@ impl Repo {
     }
 
     pub(super) fn main(&self) -> Result<Repository, GitError> {
-        Ok(Repository::open(self.main_root()?)?)
+        let root = self.main_root()?;
+        Ok(config::patiently(|| Repository::open(&root))?)
     }
 }
 

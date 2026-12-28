@@ -61,7 +61,7 @@ impl From<Repository> for Repo {
 impl Repo {
     /// Öffnet das Repository, in dem `path` liegt (sucht auch in Elternordnern).
     pub fn open(path: &Path) -> Result<Self, GitError> {
-        Repository::discover(path)
+        super::config::patiently(|| Repository::discover(path))
             .map(Self::from)
             .map_err(|_| GitError::NotARepository(path.display().to_string()))
     }

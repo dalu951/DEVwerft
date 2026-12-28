@@ -68,7 +68,8 @@
   - DEVwerft überschreibt `.git/config` an Ort und Stelle (`git/config.rs`), sonst verliert ein gerade laufender
     abgeschotteter Agent den Schreibschutz darauf (ADR-0043). Ersetzt `git` selbst die Datei, etwa beim Eintragen
     eines Remotes, gilt der Schutz für diesen Lauf nicht mehr. DEVwerft macht die Datei nie kürzer, sonst scheitert,
-    wer sie gerade liest. Am Ende können darin leere Zeilen stehen.
+    wer sie gerade liest. Am Ende können darin leere Zeilen stehen. Wer trotzdem Altes und Neues gemischt
+    antrifft, liest beim Öffnen des Projekts gleich noch einmal (`config::patiently`).
   - Endet die App genau beim Anlegen einer Kopie, bleibt eine leere Kopie übrig. Sie steht unter „Parallel“ und
     lässt sich dort verwerfen.
   - Stirbt Git selbst mitten im Übernehmen, liegen dessen Dateien ungesichert im Projektordner. Dann warten die
