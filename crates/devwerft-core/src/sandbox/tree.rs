@@ -10,6 +10,7 @@
 use std::io;
 use std::process::{Child, Command};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 #[cfg(unix)]
 pub(crate) use unix::Tree;
@@ -42,6 +43,20 @@ static ENDING: AtomicBool = AtomicBool::new(false);
 /// unterbrochen (ADR-0099).
 pub fn ending() -> bool {
     ENDING.load(Ordering::SeqCst)
+}
+
+/// So lange braucht Windows höchstens, um eine ganze Reihe von Programmen zu
+/// beenden. Gemessen: 0,4 s vom ersten Agenten bis zur App.
+const ALL_GONE: Duration = Duration::from_secs(2);
+
+/// Wartet ab, ob die App selbst weiterläuft. Beendet jemand sie samt allem, was
+/// sie gestartet hat (Task-Manager, Abmelden), trifft es ihre Programme oft
+/// zuerst. Wer danach noch steht, darf deren Ende als Fehler festhalten. Sonst
+/// gilt die Arbeit nach dem Neustart als gescheitert statt als unterbrochen.
+pub fn outlast() {
+    if !ending() {
+        std::thread::sleep(ALL_GONE);
+    }
 }
 
 #[cfg(unix)]

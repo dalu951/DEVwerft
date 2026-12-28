@@ -303,3 +303,37 @@ fn endloser_test_wird_beendet_und_verstaendlich_gemeldet() {
     std::thread::sleep(Duration::from_millis(500));
     assert_eq!(fs::metadata(&beat).unwrap().len(), size);
 }
+
+/// Beendet jemand DEVwerft samt allem, was es gestartet hat, trifft es den
+/// Agenten oft zuerst. DEVwerft darf ihm das nicht mehr als Fehler anlasten,
+/// sonst steht nach dem Neustart „gescheitert“ da, statt dass es weitergeht.
+#[test]
+fn ein_wortloses_ende_gilt_erst_wenn_die_app_es_ueberlebt() {
+    let quiet = |script: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        let (program, flag) = if cfg!(windows) {
+            ("cmd", "/c")
+        } else {
+            ("sh", "-c")
+        };
+        let since = Instant::now();
+        let (tx, rx) = mpsc::channel();
+        SessionProcess::start(
+            program,
+            &[flag.into(), script.into()],
+            dir.path(),
+            move |event| {
+                let _ = tx.send((since.elapsed(), event));
+            },
+        )
+        .unwrap()
+        .wait();
+        rx.iter().last().unwrap()
+    };
+    let (after, end) = quiet("exit 1");
+    assert!(after >= Duration::from_millis(1500), "Schon nach {after:?}");
+    assert!(
+        matches!(end, SessionEvent::Finished { success: false, summary, .. }
+            if summary == "Der Agent wurde mit Code 1 beendet.")
+    );
+}

@@ -29,6 +29,9 @@
     vergleicht damit. Der vermerkte Stand kann einen Merge zurückliegen, dann gälte die Arbeit anderer als
     seine. Sperrdateien von Git, die länger als fünf Sekunden unberührt sind, räumt DEVwerft in den Kopien weg,
     ebenso `config.lock`. Den Index im Projektordner fasst es nicht an, dort arbeitet auch der Mensch.
+  - **Endet die App samt allem, was sie gestartet hat,** trifft es unter Windows oft zuerst die Agenten. Scheitert
+    ein Agent wortlos oder ein Pin an Git, wartet DEVwerft deshalb zwei Sekunden, bevor es das festhält
+    (`sandbox::outlast`). Endet es selbst in dieser Zeit, gelten die Pins als unterbrochen (ADR-0099).
   - **Ein Bereich bleibt belegt,** bis die Arbeit übernommen oder verworfen ist, auch wenn der Pin hängt.
   - **Ablauf eines Pins:** eigene Arbeitskopie, Einrichtung, Prüfungen vor der Arbeit, Arbeit mit Tests
     zuerst, Prüfungen von DEVwerft, Nachbessern (höchstens dreimal hintereinander), Selbstprüfung, Übernehmen.
@@ -64,7 +67,8 @@
   - Das Gespräch gehört nicht zur Sicherung der App-Daten, die Arbeitskopien fehlten dort ohnehin.
   - DEVwerft überschreibt `.git/config` an Ort und Stelle (`git/config.rs`), sonst verliert ein gerade laufender
     abgeschotteter Agent den Schreibschutz darauf (ADR-0043). Ersetzt `git` selbst die Datei, etwa beim Eintragen
-    eines Remotes, gilt der Schutz für diesen Lauf nicht mehr.
+    eines Remotes, gilt der Schutz für diesen Lauf nicht mehr. DEVwerft macht die Datei nie kürzer, sonst scheitert,
+    wer sie gerade liest. Am Ende können darin leere Zeilen stehen.
   - Endet die App genau beim Anlegen einer Kopie, bleibt eine leere Kopie übrig. Sie steht unter „Parallel“ und
     lässt sich dort verwerfen.
   - Stirbt Git selbst mitten im Übernehmen, liegen dessen Dateien ungesichert im Projektordner. Dann warten die

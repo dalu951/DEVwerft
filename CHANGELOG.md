@@ -15,6 +15,8 @@ Alle nennenswerten Änderungen an diesem Projekt.
 ### Behoben
 
 - **Pins bleiben nicht mehr aneinander hängen:** Änderte ein Pin eine Datei, die ein anderer gerade fertig gestellt hatte, konnte er mit „Dateien anderer Pins“ hängen bleiben. Jetzt bekommt er zuerst den fertigen Stand und baut darauf auf. Auch nach einem Absturz mitten in der Arbeit geht es zuverlässig weiter: Sperrdateien, die Git liegen ließ, halten Pins nicht mehr auf.
+- **DEVwerft mitten in der Arbeit beendet:** Endete DEVwerft samt allen Agenten, etwa über den Task-Manager, galt ihre Arbeit nach dem Neustart manchmal als gescheitert. Jetzt gilt sie als unterbrochen und geht mit „Alle fortsetzen“ weiter.
+- **Git-Einstellungen im falschen Augenblick gelesen:** Arbeiteten viele Agenten zugleich, konnte einer mit „could not read“ hängen bleiben, weil DEVwerft die Einstellungen gerade änderte. Das ist behoben.
 - **Mehrere Arbeitskopien auf einmal:** Wurden zwei Kopien im selben Augenblick angelegt, konnte eine davon scheitern.
 - **Schutz der Git-Einstellungen:** Legte DEVwerft eine Arbeitskopie an oder entfernte sie, konnte ein gerade laufender Agent danach die Git-Einstellungen des Projekts ändern. Das ist jetzt ausgeschlossen.
 - **Eigene neue Datei im Weg:** Liegt im Projektordner eine neue Datei, die auch die Arbeit eines Agenten mitbringt, bietet DEVwerft jetzt an, sie zu sichern. Bisher kam nur eine Fehlermeldung.
