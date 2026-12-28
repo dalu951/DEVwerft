@@ -52,3 +52,8 @@
   Faustregel für Sonnet (12,42 $), und die Schritte wurden kaum teurer. Das bestätigt, dass die App für andere
   Agenten keinen Preis aus der Regel ableitet. Die Zahlen der Regel bleiben, wie sie sind: Ein unfertiger Lauf eines
   anderen Modells ist kein Grund, sie zu verschieben.
+- **Nachtrag (2026-12-28), fünfter Probelauf, der erste ganz fertige Bau:** Derselbe Auftrag noch einmal mit Gemini 4
+  Neon, nach den Behebungen aus ADR-0113. Geschätzt waren 60 bis 180 Minuten, gebraucht hat er 121: 79 bis zum letzten
+  der sechs Schritte, danach 42 für Endprüfungen, Sicherheitslücken in Paketen (29) und Bedienbarkeit. Gerechnet
+  kostete er 28,01 $, davon 23,65 $ bis zum letzten Schritt. Die Nacharbeit machte also ein Drittel der Zeit, aber nur
+  ein Sechstel der Kosten aus. Die Spanne hat das abgedeckt, die Regel bleibt.

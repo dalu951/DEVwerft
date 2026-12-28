@@ -21,10 +21,13 @@
     weiter auch ohne Prüfungen.
 - **Geprüft** mit Gemini CLI 0.65.0 und 0.74.1 gegen ein nachgebautes Modell, mit und ohne Abschottung. Der Wächter
   (ADR-0059) schreibt jetzt bei Gemini auch eine `package.json` und schlägt mit der alten Anbindung fehl.
-- **Grenzen:** Mit echtem Modell ist die Behebung noch nicht geprüft. Kommt ACP nicht zustande, arbeitet Gemini CLI
-  auf dem alten Weg, und Baudateien fehlen weiter. Das sagt die App dazu. Es passiert vor allem, wenn die Anmeldung
-  nur in der Umgebung steht (`GOOGLE_GENAI_USE_VERTEXAI`, `GOOGLE_GENAI_USE_GCA`): Über ACP übersieht Gemini CLI sie.
-  Einmal `gemini` starten und die Anmeldung wählen genügt. Vorgeben kann die App sie nicht, denn eine Vorgabedatei
-  muss dem Systemverwalter gehören, und `authenticate` schriebe in die Einstellungen des Nutzers.
+- **Mit echtem Modell geprüft** (2026-12-28, Gemini 4 Neon, derselbe Auftrag): Die `package.json` entstand im ersten
+  Schritt, die Tests liefen von Anfang an. Das Produkt wurde ganz fertig, mit fünf Funktionen, 153 grünen Tests und ohne
+  offene Nacharbeit (Zahlen in ADR-0111).
+- **Grenzen:** Kommt ACP nicht zustande, arbeitet Gemini CLI auf dem alten Weg, und Baudateien fehlen weiter. Das sagt
+  die App dazu. Es passiert vor allem, wenn die Anmeldung nur in der Umgebung steht (`GOOGLE_GENAI_USE_VERTEXAI`,
+  `GOOGLE_GENAI_USE_GCA`): Über ACP übersieht Gemini CLI sie. Einmal `gemini` starten und die Anmeldung wählen genügt.
+  Vorgeben kann die App sie nicht, denn eine Vorgabedatei muss dem Systemverwalter gehören, und `authenticate`
+  schriebe in die Einstellungen des Nutzers.
 - **Folgen:** Den Verbrauch nennt Gemini CLI über ACP samt Zwischengespeichertem in der Eingabe, die App zählt es nicht
   noch einmal dazu. Das Modell steht erst am Ende des Auftrags fest.

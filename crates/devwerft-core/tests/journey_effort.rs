@@ -144,24 +144,28 @@ fn die_spanne_haette_die_echten_probelaeufe_getroffen() {
     }
 }
 
-/// Der vierte Lauf (ADR-0111): fünf Funktionen, sechs Schritte, dann noch
-/// offene Nacharbeiten. Gemini CLI nennt keinen Preis.
+/// Der vierte und fünfte Lauf (ADR-0111): fünf Funktionen, sechs Schritte.
+/// Gemini CLI nennt keinen Preis.
 #[test]
-fn die_zeit_des_probebaus_mit_gemini_lag_in_der_spanne() {
+fn die_zeit_der_probebauten_mit_gemini_lag_in_der_spanne() {
     let gemini = Builder {
         harness: HarnessKind::Gemini,
         ..by(Billing::Unknown)
     };
-    let probe = Effort {
-        seconds: 49,
-        cents: None,
-    };
-    let guess = forecast(job(5), &gemini, &[], Some(probe));
-    assert_eq!((guess.minutes.from, guess.minutes.to), (60, 210));
-    assert!(guess.cents.is_none());
-    // Bis zum letzten Schritt 74 Minuten, mit einem weiteren rund 86.
-    for minutes in [74.0, 86.0] {
-        assert!(holds(guess.minutes, minutes));
+    for (probe, to, took) in [
+        // Unfertig: bis zum letzten Schritt 74 Minuten, mit einem weiteren rund 86.
+        (49, 210, [74.0, 86.0]),
+        // Fertig: 79 Minuten bis zum letzten Schritt, 121 mit aller Nacharbeit.
+        (39, 180, [79.0, 121.0]),
+    ] {
+        let probe = Effort {
+            seconds: probe,
+            cents: None,
+        };
+        let guess = forecast(job(5), &gemini, &[], Some(probe));
+        assert_eq!((guess.minutes.from, guess.minutes.to), (60, to));
+        assert!(guess.cents.is_none());
+        assert!(took.iter().all(|minutes| holds(guess.minutes, *minutes)));
     }
 }
 
