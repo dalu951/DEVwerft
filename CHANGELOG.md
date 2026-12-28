@@ -2,7 +2,11 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
-## [0.1.4] – in Vorbereitung
+## [0.1.4] – 28.12.2026
+
+DEVwerft übernimmt mehr und sagt vorher, was es kostet: Eine Leitung verteilt Arbeit an bis zu zehn Agenten zugleich. „Mein Produkt“ nennt vor dem Bauen Dauer und Kosten und sucht einen anderen Weg, wenn ein Schritt hängt. Fertige Produkte holst du per Code aufs Handy und benutzt sie gemeinsam mit Menschen, die du einlädst.
+
+*DEVwerft takes on more and tells you the cost up front: a lead hands out work to up to ten agents at once. “My product” estimates time and cost before building and looks for another way when a step gets stuck. Open finished products on your phone with a code, and share them with people you invite.*
 
 ### Neue Funktionen
 
@@ -24,6 +28,21 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Eigene neue Datei im Weg:** Liegt im Projektordner eine neue Datei, die auch die Arbeit eines Agenten mitbringt, bietet DEVwerft jetzt an, sie zu sichern. Bisher kam nur eine Fehlermeldung.
 - **Speichern unter Windows:** Las gerade jemand eine Datei von DEVwerft, konnte das Speichern mit „Access is denied“ scheitern. DEVwerft wartet jetzt den Augenblick ab.
 - **Probelauf klickt genauer:** Lud eine Seite noch etwas nach, konnte der Probelauf danebenklicken und eine funktionierende Funktion als kaputt melden. Er klickt jetzt erst, wenn nichts mehr verrutscht.
+
+### Noch nicht von Hand getestet
+
+Automatische Tests laufen unter Linux, Windows und macOS. Die wichtigsten Wege spielen sie unter Linux und Windows in der fertigen App durch, unter macOS wird die App nur installiert und geöffnet. Fast alles davon lief mit nachgebauten Agenten und Modellen. Mit einem echten Modell (Gemini) hat der Ablauf hinter „Mein Produkt“ ein Produkt mit fünf Funktionen ganz fertig gebaut, allerdings außerhalb der App-Oberfläche. Noch nie ausprobiert haben wir:
+
+- **Projektleitung mit Pins** mit echten Modellen.
+- **Wenn ein Schritt hängt:** ob das Zerlegen und ein anderer Agent bei echten Modellen wirklich weiterhelfen.
+- **Dauer und Kosten** bei größeren Produkten und bei Produkten mit Anmeldung.
+- **Dein Produkt am Handy** mit einem echten Telefon.
+- **Produkte gemeinsam benutzen** auf einem Server mit eigener Adresse.
+- **Was schon bei 0.1.3 offen war:** Anmelden per Klick, Rückfragen und Nutzungsgrenzen mit echten Konten, Kommentare in Pull Requests, die Begleiter-App auf einem echten Telefon, Diktieren mit echtem Mikrofon, große Modelle auf echter Grafikkarte, voller Schutz auf einem normalen Windows-Rechner und das Update über den Knopf unter macOS.
+
+Fällt dir etwas auf, [melde es uns](https://github.com/dalu951/devwerft/issues/new/choose).
+
+*Automated tests run on Linux, Windows and macOS. They play through the main paths in the finished app on Linux and Windows; on macOS the app is only installed and opened. Nearly all of this used simulated agents and models. With a real model (Gemini), the process behind “My product” completed one product with five features, though outside the app’s interface. Not yet tried: the project lead and stuck steps with real models, estimates for larger products and products with sign-in, your product on a real phone, shared products on a server with its own address, and everything listed as untested for 0.1.3.*
 
 ## [0.1.3] – 25.12.2026
 
