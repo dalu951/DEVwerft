@@ -36,7 +36,7 @@ tauri-plugin-updater = "2"
 
 # Nur für die Fassung aus dem Microsoft Store (ADR-0054). Beide bringt Tauri schon mit.
 [target.'cfg(windows)'.dependencies]
-tauri-winrt-notification = "0.8"
+tauri-winrt-notification = "0.9"
 windows = { version = "0.62", features = ["ApplicationModel", "Foundation"] }
 
 # Für Bilder aus der Zwischenablage, die WebKitGTK der Seite nicht gibt. Tauri
