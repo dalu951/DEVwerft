@@ -1151,7 +1151,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d045de693cb712d0b22c6a64be5b953f67b3ce00ab5ad3dd5d8b441886ab8e1a"
 dependencies = [
  "quote",
- "syn 3.0.10",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -1288,7 +1288,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c54e03a951783e8b327515db3f2a2fd0e3bed362a96b066f341ce66ed49b4ead"
 dependencies = [
  "data-encoding",
- "syn 3.0.10",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -1420,7 +1420,7 @@ dependencies = [
  "devwerft-core",
  "devwerft-link",
  "devwerft-speech",
- "dirs 6.0.0",
+ "dirs 7.0.0",
  "gethostname",
  "gtk",
  "keyring",
@@ -1583,7 +1583,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.101.0",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -8961,7 +8961,7 @@ dependencies = [
  "memchr",
  "nix 0.31.4",
  "typed-path",
- "windows-sys 0.101.0",
+ "windows-sys 0.60.2",
  "zeroize",
  "zopfli",
 ]
