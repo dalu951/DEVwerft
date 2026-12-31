@@ -13,6 +13,7 @@ use super::overhaul::Overhaul;
 use super::picture::ProductPicture;
 use super::report::{CareReport, Round};
 use super::struggle::{Struggle, Way};
+use super::taste::Liking;
 use super::thrift::Thrift;
 use crate::harness::HarnessKind;
 use crate::takeover::Found;
@@ -303,6 +304,9 @@ pub struct Journey {
     pub status: Status,
     #[serde(default)]
     pub picture: Option<ProductPicture>,
+    /// Vorlieben des Menschen, die für dieses Produkt gelten (ADR-0146).
+    #[serde(default)]
+    pub taste: Vec<Liking>,
     /// Wünsche, die noch eingeplant werden.
     #[serde(default)]
     pub wishes: Vec<String>,
@@ -385,6 +389,7 @@ impl Journey {
             stage: Stage::Picture,
             status: Status::Working,
             picture: None,
+            taste: Vec::new(),
             wishes: Vec::new(),
             inbox: Vec::new(),
             struggles: BTreeMap::new(),
@@ -550,12 +555,13 @@ impl Journey {
 
     /// Worum es insgesamt geht, für jeden Auftrag an den Agenten.
     pub fn goal(&self) -> String {
-        match (&self.picture, &self.taken) {
+        let goal = match (&self.picture, &self.taken) {
             (Some(picture), Some(found)) => {
                 format!("{}\n{}\n", picture.brief(&self.idea, true), found.brief())
             }
             (Some(picture), None) => picture.brief(&self.idea, false),
             (None, _) => self.idea.clone(),
-        }
+        };
+        goal + &self.standing()
     }
 }

@@ -338,6 +338,12 @@ const ORIGIN: [&str; 2] = [
     "This product is a copy of “",
 ];
 
+/// Entstand dieses Produkt als Kopie eines anderen?
+pub(super) fn is_copy(journey: &Journey) -> bool {
+    let mut parts = journey.idea.split("\n\n");
+    parts.any(|part| ORIGIN.iter().any(|start| part.starts_with(start)))
+}
+
 /// Die Idee des Originals und woher die Kopie stammt. Ist schon das Original
 /// eine Kopie, gilt nur noch die letzte Herkunft, sonst stünden zwei Namen da.
 fn idea(from: &Journey, name: &str) -> String {
@@ -387,6 +393,8 @@ fn successor(
     let mut journey = Journey::new(new, &from.base, now);
     // Wie gespart wird, hat der Mensch für dieses Produkt schon gewählt (ADR-0137).
     journey.thrift = from.thrift;
+    // Was der Mensch für das Original gelten ließ, gilt auch hier (ADR-0146).
+    journey.taste.clone_from(&from.taste);
     // Woanders Begonnenes bleibt es auch als Kopie (ADR-0127).
     journey.taken.clone_from(&from.taken);
     journey.log.clear();

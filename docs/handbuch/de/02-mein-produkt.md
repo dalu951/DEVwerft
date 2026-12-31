@@ -21,6 +21,18 @@ Dieser Bereich ist für alle, die etwas haben möchten und nicht programmieren w
 
 Eine Skizze oder ein Bildschirmfoto hilft auch: einfach einfügen, hineinziehen oder auf „Datei anhängen“ klicken. Mehr dazu unter [Mit Agenten arbeiten](04-agenten.md).
 
+### Deine Vorlieben
+
+Manches soll bei dir immer so sein, zum Beispiel große Schrift oder keine Anmeldung. Das musst du nicht jedes Mal sagen.
+
+- **DEVwerft fragt dich:** Hast du dir dasselbe in zwei Produkten gewünscht, fragt es „Soll ich mir das merken?“. Ohne dein Ja merkt es sich nichts. Nach einem Nein fragt es dazu nicht wieder.
+- **Gilt für jedes neue Produkt:** Unter der Idee steht, welche Vorlieben gelten. Nimm das Häkchen weg, wo es diesmal nicht passt. Auch über „Genau so bauen“ schaltest du sie mit ✕ noch ab, dann entsteht das Bild neu. Schreibst du in deiner Idee etwas anderes, geht das vor.
+- **Ändern:** Mit „Vorlieben ändern“ trägst du eigene ein, änderst oder löschst sie. Das geht auch unter **Design**. Fertige Produkte und Angefangenes, das du mitbringst, bleiben, wie sie sind.
+- **Vom Handy begonnene Produkte:** Dort gelten alle Vorlieben. Abschalten kannst du sie am Rechner, bevor gebaut wird.
+- **Was DEVwerft erkennt:** Schriftgröße, helles oder dunkles Aussehen, Kontraste, schlichtes Aussehen, Animationen, Emojis, Anmeldung, Werbung und Cookies, Nutzung ohne Internet und am Handy, Sprache und Anrede. Namen, Adressen und Schlüssel schlägt es nie vor.
+
+Die Liste liegt nur auf deinem Rechner. Dein Agent liest, was für ein Produkt gilt. Schreib deshalb keine Passwörter hinein.
+
 ### Etwas Angefangenes weiterbauen
 
 Du hast bei Lovable, Bolt, Base44 oder Firebase Studio angefangen? Firebase Studio endet am 22. März 2027, hol dein Projekt vorher dort heraus. Mit anderen Webprojekten geht es genauso.

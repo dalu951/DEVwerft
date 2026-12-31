@@ -14,8 +14,8 @@ use devwerft_core::automation::{
 };
 use devwerft_core::care::autopilot::{Finding, RunReport};
 use devwerft_core::forge::{
-    Forge, ForgeError, ForgeRepo, ForgeUser, Listing, NewPullRequest, PrState, PullRequest,
-    PullRequestDetail, Talks,
+    Forge, ForgeError, ForgeRepo, ForgeUser, Landing, Listing, NewPullRequest, PrState,
+    PullRequest, PullRequestDetail, Talks,
 };
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::uptime::{Answer, Turn};
@@ -201,6 +201,8 @@ impl Host {
 }
 
 impl Talks for Host {}
+
+impl Landing for Host {}
 
 impl Forge for Host {
     fn current_user(&self) -> Result<ForgeUser, ForgeError> {

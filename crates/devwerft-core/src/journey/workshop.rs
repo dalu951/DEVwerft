@@ -1161,6 +1161,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
                  nothing about colours, fonts or style.",
             );
         }
+        prompt.push_str(&journey.standing());
         self.ask(journey, prompt, parse_picture, picture::format_prompt)
     }
 

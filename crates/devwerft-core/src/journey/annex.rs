@@ -159,6 +159,7 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
                 .map_err(failed)?;
         }
         Ok(Built {
+            light: None,
             commit: adopted?,
             summary: title,
         })

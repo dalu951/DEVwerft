@@ -161,6 +161,7 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0143 | [Rechte in Gruppen und gesperrte Konten](0143-rechte-in-gruppen-und-kontosperre.md) |
 | 0144 | [Wächter und Pins am Handy](0144-waechter-und-pins-am-handy.md) |
 | 0145 | [Produkte kopieren und als Vorlage nutzen](0145-produkte-kopieren.md) |
+| 0146 | [Vorlieben über Produkte hinweg, gemerkt nur nach einem Ja](0146-vorlieben-ueber-produkte.md) |
 | 0147 | [Ein Wochenüberblick über alle Projekte](0147-wochenueberblick.md) |
 | 0148 | [Speicherplatz zeigen und aufräumen](0148-speicherplatz-aufraeumen.md) |
 | 0149 | [„Heute Nacht bauen“ und feste Arbeitszeiten](0149-heute-nacht-bauen.md) |

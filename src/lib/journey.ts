@@ -11,6 +11,7 @@ import { t, type MessageKey } from "#lib/i18n/index.svelte";
 import { stageText, type Overhaul, type OverhaulStage } from "#lib/overhaul";
 import { clock } from "#lib/resume.svelte";
 import type { ProjectView } from "#lib/projects.svelte";
+import type { Liking } from "#lib/taste";
 import type { Found } from "#lib/takeover";
 import type { Script, TerminalInfo } from "#lib/terminal";
 import { trialOpen, type TrialReport } from "#lib/trial";
@@ -185,6 +186,8 @@ export interface Journey {
   stage: Stage;
   status: Status;
   picture: ProductPicture | null;
+  /** Vorlieben, die hier gelten (ADR-0146). Fehlt bei älteren Wegen und Rechnern. */
+  taste?: Liking[];
   wishes: string[];
   inbox: string[];
   released: boolean;
@@ -269,7 +272,7 @@ export interface NewJourney {
 }
 
 /** Was die Anzeige braucht. Mehr bekommt das Handy nicht (ADR-0078). */
-export type JourneyBrief = Pick<Journey, "name" | "stage" | "status" | "picture" | "wishes" | "inbox" | "released" | "trial" | "log" | "taken">;
+export type JourneyBrief = Pick<Journey, "name" | "stage" | "status" | "picture" | "taste" | "wishes" | "inbox" | "released" | "trial" | "log" | "taken">;
 
 type Shown = Pick<JourneyState, "live"> & { journey: JourneyBrief };
 
@@ -278,8 +281,8 @@ type View = JourneyState | null;
 export const journeyApi = {
   get: (project: string) => invoke<View>("journey_get", { project }),
   agents: () => invoke<HarnessKind[]>("journey_agents"),
-  start: (request: NewJourney, attachments: Selection | null = null) =>
-    invoke<View>("journey_start", { request, attachments }),
+  start: (request: NewJourney, attachments: Selection | null = null, taste: string[] = []) =>
+    invoke<View>("journey_start", { request, attachments, taste }),
   confirm: (project: string, picture: ProductPicture, limit: Limit | null = null, tonight: TimeOfDay | null = null) =>
     invoke<View>("journey_confirm", { project, picture, limit, tonight }),
   tonight: (project: string, at: TimeOfDay) => invoke<View>("journey_tonight", { project, at }),
@@ -287,6 +290,7 @@ export const journeyApi = {
   limit: (project: string, limit: Limit | null) => invoke<View>("journey_limit", { project, limit }),
   revise: (project: string, text: string, attachments: Selection | null = null) =>
     invoke<View>("journey_revise", { project, text, attachments }),
+  without: (project: string, id: string) => invoke<View>("journey_without", { project, id }),
   wish: (project: string, text: string, attachments: Selection | null = null) =>
     invoke<View>("journey_wish", { project, text, attachments }),
   /** Ja stellt um, Nein verschiebt um drei Monate. */

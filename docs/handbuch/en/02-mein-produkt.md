@@ -21,6 +21,18 @@ This area is for everyone who wants to have something and does not want to progr
 
 A sketch or a screenshot helps too: just paste it, drag it in or click “Attach file”. More about this under [Working with agents](04-agenten.md).
 
+### Your preferences
+
+Some things should always be the same for you, such as large text or no login. You don't have to say so every time.
+
+- **DEVwerft asks you:** If you asked for the same thing in two products, it asks “Should I remember this?”. Without your yes, it remembers nothing. After a no, it doesn't ask about it again.
+- **Applies to every new product:** Below the idea you see which preferences apply. Clear the tick where one doesn't fit this time. You can also switch it off with ✕ above “Build exactly this”; the picture is then made again. If your idea says something different, that wins.
+- **Changing them:** With “Change preferences” you add your own, change or delete them. This also works under **Design**. Finished products and started projects you bring along stay as they are.
+- **Products started from the phone:** All preferences apply there. You can switch them off on the computer before building starts.
+- **What DEVwerft recognises:** text size, light or dark look, contrast, uncluttered look, animations, emojis, login, ads and cookies, use without internet and on a phone, language and tone. It never suggests names, addresses or keys.
+
+The list stays on your computer. Your agent reads what applies to a product, so don't put passwords in it.
+
 ### Continue something you already started
 
 Did you start with Lovable, Bolt, Base44 or Firebase Studio? Firebase Studio ends on March 22, 2027, so get your project out before then. Other web projects work the same way.

@@ -24,9 +24,9 @@ use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, Memory, Phase
 use devwerft_core::forge::{ForgeError, HttpClient, HttpRequest, HttpResponse};
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::journey::{
-    Annex, CARE_EVERY, Cost, Crew, CrewEvent, Inspection, Journey, Keys, LogKind, MAX_ATTEMPTS,
-    Need, NewJourney, PackageRules, ProductKey, Renewed, Stage, Status, Supplies, Thrift, Trouble,
-    Workshop, drive, drop_task, keep_local, prepare, steady_branch, unpark,
+    Annex, CARE_EVERY, Cost, Crew, CrewEvent, Inspection, Journey, Keys, Liking, LogKind,
+    MAX_ATTEMPTS, Need, NewJourney, PackageRules, ProductKey, Renewed, Stage, Status, Supplies,
+    Thrift, Trouble, Workshop, drive, drop_task, keep_local, prepare, steady_branch, unpark,
 };
 use devwerft_core::preview::{Clues, Pin, Spot, compose, locate};
 use devwerft_core::project::{Block, add_block};
@@ -624,6 +624,24 @@ fn gewaehltes_aussehen_gilt_in_jedem_auftrag() {
     assert!(find("describes what they want to have").contains("already chosen the look"));
     for mark in ["RESEARCH step", "IMPLEMENT step", "final reviewer"] {
         assert_eq!(find(mark).matches(brief.trim()).count(), 1, "{mark}");
+    }
+}
+
+#[test]
+fn vorlieben_erreichen_den_agenten_vom_ersten_bild_an() {
+    let mut site = Site::new();
+    site.journey.taste = vec![Liking {
+        id: "v1".into(),
+        text: "Preise immer in Euro".into(),
+        topic: None,
+    }];
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.log);
+    let prompts = site.worker.prompts.borrow();
+    for mark in ["describes what they want to have", "RESEARCH step"] {
+        let prompt = prompts.iter().find(|p| p.contains(mark)).unwrap();
+        let count = prompt.matches("- Preise immer in Euro").count();
+        assert_eq!(count, 1, "{mark}");
     }
 }
 

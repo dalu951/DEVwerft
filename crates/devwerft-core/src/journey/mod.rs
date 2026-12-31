@@ -22,6 +22,7 @@
 //! - [`Thrift`] teilt Schritte zwischen starkem und kleinerem Modell (ADR-0137).
 //! - [`Overhaul`] schlägt große Umstellungen vor, [`Annex`] ist der Platz neben dem
 //!   Produkt, an dem sie laufen (ADR-0141).
+//! - [`TasteStore`] merkt sich Vorlieben für neue Produkte (ADR-0146).
 //! - [`Workshop`] ist die echte Mannschaft: Agent, Git, Prüfungen.
 
 mod afar;
@@ -47,6 +48,7 @@ mod retouch;
 mod runner;
 mod store;
 mod struggle;
+mod taste;
 mod thrift;
 mod travel;
 mod trouble;
@@ -84,6 +86,7 @@ pub(crate) use runner::has_dependencies;
 pub use runner::{PatientRunner, ReadyChecker};
 pub use store::{JourneyStore, StoreError};
 pub use struggle::{Move, Struggle, Way};
+pub use taste::{Habit, Liking, TasteError, TasteStore, Topic, dress, wished};
 pub use thrift::{FindLight, LightWork, Tandem, Thrift};
 pub use travel::{DataChoice, Offer, Outlook, Trip, outlook, travel};
 pub use trouble::{Trouble, classify};
