@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import Dictate from "#lib/components/Dictate.svelte";
   import { i18n, t, said } from "#lib/i18n/index.svelte";
   import { onDestroy, tick } from "svelte";
@@ -696,7 +697,7 @@
   <ParallelAgents repo={workdir} />
 {:else}
 {#if error}
-  <p class="ui-badge ui-err" role="alert">{error}</p>
+  <p class="ui-badge ui-err" role="alert"><Pointed text={error} /></p>
 {/if}
 
 {#if harnesses && installed.length === 0}

@@ -10,7 +10,7 @@ Tippe in der App auf „Ohne Rechner ausprobieren“. Du siehst alle Funktionen 
 
 ## Handy koppeln
 
-1. Öffne auf dem Rechner **Handy** und klicke auf „Handy koppeln …“.
+1. Öffne auf dem Rechner **Verbindungen → Handy** und klicke auf „Handy koppeln …“.
 2. Öffne die App auf dem Handy und tippe auf „QR-Code scannen“.
 3. Fertig. Das Handy erscheint auf dem Rechner in der Liste.
 
@@ -32,7 +32,7 @@ Dein Rechner muss dafür eingeschaltet sein und DEVwerft muss laufen. War das Ha
 
 ## Weiterschreiben
 
-1. Öffne auf dem Rechner **Handy** und schalte unter „Sicherheit & Verbindung“ die Punkte „Fernsteuerung vom gekoppelten Handy erlauben“, „Verlauf am Handy zeigen“ und „Nachrichten vom Handy annehmen“ ein. Klicke auf „Speichern“.
+1. Öffne auf dem Rechner **Verbindungen → Handy** und schalte unter „Sicherheit & Verbindung“ die Punkte „Fernsteuerung vom gekoppelten Handy erlauben“, „Verlauf am Handy zeigen“ und „Nachrichten vom Handy annehmen“ ein. Klicke auf „Speichern“.
 2. Tippe auf dem Handy auf eine Sitzung. Frühere findest du unter „Projekte“ mit „Verlauf“.
 3. Schreib unten deine Nachricht und tippe auf „Senden“.
 
@@ -44,14 +44,14 @@ Was du am Handy schreibst, steht auch am Rechner im Verlauf. Dort machst du einf
 
 ## „Mein Produkt“ unterwegs
 
-1. Öffne auf dem Rechner **Handy** und schalte unter „Sicherheit & Verbindung“ den Punkt „„Mein Produkt“ am Handy zeigen“ ein. Zum Antworten brauchst du auch „Antworten und Wünsche vom Handy annehmen“ und die Fernsteuerung. Klicke auf „Speichern“.
+1. Öffne auf dem Rechner **Verbindungen → Handy** und schalte unter „Sicherheit & Verbindung“ den Punkt „„Mein Produkt“ am Handy zeigen“ ein. Zum Antworten brauchst du auch „Antworten und Wünsche vom Handy annehmen“ und die Fernsteuerung. Klicke auf „Speichern“.
 2. Tippe auf dem Handy unter „Projekte“ auf „Mein Produkt“. Wartet dort etwas auf dich, steht es sofort ganz oben, auch wenn du gerade etwas anderes ansiehst.
 
 Du siehst, wie weit dein Produkt ist, und die Bilder vom Ausprobieren im Browser. Tippe auf ein Bild, um es groß zu sehen. Du bestätigst, was entstehen soll, beantwortest die Fragen dazu, wählst einen Vorschlag oder gibst einen Tipp, wenn etwas nicht klappt, und schickst Wünsche. Dateien anhängen, einen anderen Agenten übernehmen lassen, zurückgehen und veröffentlichen kannst du nur am Rechner.
 
 ## Änderungen, Pull Requests und CI ansehen
 
-1. Öffne auf dem Rechner **Handy** und schalte unter „Sicherheit & Verbindung“ den Punkt „Änderungen, Pull Requests und CI am Handy zeigen“ ein. Klicke auf „Speichern“.
+1. Öffne auf dem Rechner **Verbindungen → Handy** und schalte unter „Sicherheit & Verbindung“ den Punkt „Änderungen, Pull Requests und CI am Handy zeigen“ ein. Klicke auf „Speichern“.
 2. Tippe auf dem Handy unter „Projekte“ auf „Änderungen“.
 
 Oben steht der Stand der CI, bei Rot mit dem Ende des Protokolls. Darunter folgen die offenen Pull Requests und die geänderten Dateien. Tippe auf eine Datei, um die Zeilen zu sehen. Ändern oder zusammenführen kannst du dort nichts. Dateien wie `.env` zeigt das Handy nur mit Namen, und was sonst nach Zugangsdaten aussieht, wird ausgeblendet. Verlass dich darauf aber nicht blind: Ungewöhnliche Schreibweisen kann DEVwerft übersehen.

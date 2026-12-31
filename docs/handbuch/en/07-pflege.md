@@ -1,6 +1,6 @@
 # Repo care: stay up to date and safe
 
-Software ages even if nobody touches it. Under **Repo care** DEVwerft keeps your project in shape.
+Software ages even if nobody touches it. Under **Care → Repo care** DEVwerft keeps your project in shape.
 
 ## What gets looked after
 
@@ -35,7 +35,7 @@ There is an upper limit by hand too, about one million characters. Anything beyo
 
 ## Comments in pull requests
 
-If others have commented on your pull request, expand “Comments” below it in the “Reviews” tab. This works with every Git service you connect under **Services**.
+If others have commented on your pull request, expand “Comments” below it in the “Reviews” tab. This works with every Git service you connect under **Connections → Services**.
 
 1. Tick what the agent should take care of and start it with the button below. It makes changes in a separate copy and drafts a reply to each comment.
 2. Once it says “Waiting for your approval”, use “Show changes” to read what changed in the code. Adjust the replies as you like.
@@ -79,10 +79,10 @@ The autopilot runs the checks on a schedule. It is off until you turn it on for 
 
 ## Your own automations
 
-Under **Automations** you write down in your own words what an agent should do for you regularly, such as a daily report. The result appears under “Waiting for you”.
+Under **Care → Automations** you write down in your own words what an agent should do for you regularly, such as a daily report. The result appears under “Waiting for you”.
 
 1. Choose “New automation” and describe the job.
-2. Decide when it runs: on a schedule, on a new issue, a new comment or a finished CI run. For the last three, the project must be connected under **Services**.
+2. Decide when it runs: on a schedule, on a new issue, a new comment or a finished CI run. For the last three, the project must be connected under **Connections → Services**.
 3. Choose the agent, the level of freedom and the limits.
 4. Do a “Trial run”. The agent only reads and describes what it would do.
 5. Switch the automation on. Until then nothing runs by itself.
@@ -90,7 +90,7 @@ Under **Automations** you write down in your own words what an agent should do f
 - **Changes** are made in a separate working copy. You see them under **Sessions** in the “Parallel” tab and take them over yourself. On a schedule, the settings you chose there for working copies apply. Without settings, DEVwerft installs the packages your tests need by itself. For issues, comments and CI runs, files such as `.env` are not brought along and no setup runs.
 - **Computer off:** Automations only run while the computer is on and DEVwerft is running. Afterwards one missed run at most is made up for. If DEVwerft was cut off in the middle of a run, it does not start again by itself.
 - **Usage limit reached:** The run ends and is listed with the reason under “Waiting for you”. It continues only at the next scheduled time or event.
-- **Budget:** In addition to your budget under **Models**, you limit each automation separately. A step that is already running is not cut off. Some agents report no costs; then use tokens or runs as the limit.
+- **Budget:** In addition to your budget under **Agents → Models**, you limit each automation separately. A step that is already running is not cut off. Some agents report no costs; then use tokens or runs as the limit.
 - **Texts by others:** The agent gets issues and comments as data only, and DEVwerft removes hidden text. With these triggers the agent may not run commands. DEVwerft does not start tests afterwards either; you do that yourself once you have looked at the changes.
 - **Not everywhere:** Comments work with GitHub, GitLab, Gitea and Forgejo, issues also with Azure DevOps. With Bitbucket only CI runs work.
 
@@ -132,7 +132,7 @@ Expand the project and choose “Restore” next to a version. This always creat
 
 ### Mirrors
 
-A mirror is a copy of your project on another Git service. It only exists if you turn it on with “Set up mirror”. Connect the account under **Services** first.
+A mirror is a copy of your project on another Git service. It only exists if you turn it on with “Set up mirror”. Connect the account under **Connections → Services** first.
 
 - A few minutes after new commits, DEVwerft transfers branches and tags. Uncommitted files stay on your computer.
 - DEVwerft does not overwrite what others changed at the target, and it deletes nothing there.

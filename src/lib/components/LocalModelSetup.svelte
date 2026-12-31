@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   // Lokales Modell in einem Schritt: Rechner ansehen, vorschlagen, laden, prüfen.
   import Dialog from "#lib/components/Dialog.svelte";
   import { t, said } from "#lib/i18n/index.svelte";
@@ -194,7 +195,7 @@
   </div>
   <p class="ui-muted">{t("localModel.intro")}</p>
 
-  {#if error}<p class="message ui-err" role="alert">{error}</p>{/if}
+  {#if error}<p class="message ui-err" role="alert"><Pointed text={error} /></p>{/if}
   {#if notice}<p class="message ui-ok" role="status">{notice}</p>{/if}
 
   {#if status?.running}
@@ -244,7 +245,7 @@
     {:else if status?.stopped}
       <p class="message ui-neutral" role="status">{t("localModel.stopped")}</p>
     {:else if status?.error}
-      <p class="message ui-err" role="alert">{said(status.error)}</p>
+      <p class="message ui-err" role="alert"><Pointed text={said(status.error)} /></p>
     {/if}
 
     {#if !overview}
