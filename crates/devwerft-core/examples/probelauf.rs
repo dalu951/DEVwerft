@@ -414,7 +414,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             PatientRunner::new(Arc::clone(&cancel), Duration::from_secs(15 * 60)),
             Supplies {
                 agent: &agent,
-                helper: &|_| Err("Im Probelauf gibt es keinen zweiten Agenten.".into()),
+                helper: &|_, _| Err("Im Probelauf gibt es keinen zweiten Agenten.".into()),
                 knowledge: None,
                 vulnerabilities: &vulnerabilities,
                 packages: PackageRules {

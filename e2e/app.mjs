@@ -134,6 +134,11 @@ export function machine(projects = {}, home = mkdtempSync(join(tmpdir(), "devwer
     // Git schreibt unter Windows je nach Einstellung CRLF.
     read: (...parts) => readFileSync(join(home, "Projekte", ...parts), "utf8").replaceAll("\r\n", "\n"),
     env,
+    /** Qwen Code spricht dasselbe Protokoll wie Claude Code, deshalb spielt ihn dieselbe Attrappe. */
+    addQwen: () => {
+      copyFileSync(join(here, "attrappen", "claude.mjs"), join(bin, "qwen.mjs"));
+      install(bin, "qwen.mjs");
+    },
     remove: () => clear(home),
   };
 }

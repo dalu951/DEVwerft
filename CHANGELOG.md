@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
+## [Unveröffentlicht]
+
+### Neue Funktionen
+
+- **Weiterbauen statt warten:** Ist das Kontingent deines Agenten aufgebraucht, baut in „Mein Produkt“ ein anderer eingerichteter Agent weiter, wenn du es erlaubst. DEVwerft schlägt ihn in der Pause vor und sagt, ob das Geld kostet. Sobald dein eigener Agent wieder kann, macht er weiter. Haben beide kein Kontingent mehr, geht es weiter, sobald der erste wieder frei ist.
+
 ## [0.1.4] – 28.12.2026
 
 DEVwerft übernimmt mehr und sagt vorher, was es kostet: Eine Leitung verteilt Arbeit an bis zu zehn Agenten zugleich. „Mein Produkt“ nennt vor dem Bauen Dauer und Kosten und sucht einen anderen Weg, wenn ein Schritt hängt. Fertige Produkte holst du per Code aufs Handy und benutzt sie gemeinsam mit Menschen, die du einlädst.

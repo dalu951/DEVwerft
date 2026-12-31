@@ -20,6 +20,7 @@ import {
   station,
   suggestName,
   waitingText,
+  offersCover,
   type JourneyState,
   type LogKind,
   type Outlook,
@@ -181,6 +182,22 @@ describe("Vorschläge für einen Schritt, der hakt", () => {
     expect(chosenWays(tasks, {})).toEqual({ "T-1": 0, "T-2": 0 });
     expect(chosenWays(tasks, { "T-1": 1, "T-2": -1 })).toEqual({ "T-1": 1 });
     expect(chosenWays(tasks, { "T-1": 7, "T-2": -1 })).toEqual({});
+  });
+});
+
+describe("Einspringen auf der Wartekarte", () => {
+  const limit = { state: "waiting", reason: "limit", until: 9 } as const;
+  const offers = (more: Partial<Parameters<typeof offersCover>[0]>) => offersCover({ status: limit, harness: "claude", ...more });
+
+  it("schlägt nur vor, was die Pause wirklich beendet", () => {
+    expect(offers({})).toBe(true);
+    expect(offers({ helper: "claude" })).toBe(true);
+    // Auch die Vertretung ist ausgeschöpft: Da hilft nur warten.
+    expect(offers({ helper: "codex", away: { codex: { until: 9, reason: null } } })).toBe(false);
+    // Fehlt ihr nur die Anmeldung, lässt sich das lösen.
+    expect(offers({ helper: "codex", away: { codex: { until: 9, reason: "Not logged in" } } })).toBe(true);
+    expect(offers({ status: { ...limit, reason: "network" } })).toBe(false);
+    expect(offers({ status: { state: "working" } })).toBe(false);
   });
 });
 

@@ -4,6 +4,7 @@
   import Attachments from "#lib/components/Attachments.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
   import HelperField from "#lib/components/journey/HelperField.svelte";
+  import CoverCard from "#lib/components/journey/CoverCard.svelte";
   import EffortCard from "#lib/components/journey/EffortCard.svelte";
   import NeedCard from "#lib/components/journey/NeedCard.svelte";
   import LazyView from "#lib/components/LazyView.svelte";
@@ -25,6 +26,7 @@
     journeyApi,
     logText,
     nowText,
+    offersCover,
     progress,
     readyText,
     runningProduct,
@@ -35,7 +37,7 @@
     type Trip,
     waitingText,
   } from "#lib/journey";
-  import { logins } from "#lib/logins";
+  import { agentName, logins } from "#lib/logins";
   import { wishText } from "#lib/preview.svelte";
   import type { Section } from "#lib/projects.svelte";
   import { terminalApi } from "#lib/terminal";
@@ -78,7 +80,7 @@
   const subline = $derived.by(() => {
     switch (status.state) {
       case "working":
-        return t("journey.sub.working");
+        return j.cover ? t("journey.sub.cover", { agent: agentName(j.cover), own: agentName(j.harness) }) : t("journey.sub.working");
       case "idle":
         return readyText(j, cares);
       case "paused":
@@ -258,6 +260,8 @@
         onKeep={() => act(() => journeyApi.keepLocal(path))}
       />
     {/if}
+  {:else if !working && offersCover(j)}
+    <CoverCard {path} blocked={j.helper ? (j.away?.[j.helper]?.reason ?? null) : null} preferred={j.helper ?? null} {busy} onCover={(kind) => act(() => journeyApi.helper(path, kind))} />
   {:else if working}
     <div class="ui-card now" aria-live="polite">
       <span class="pulse" aria-hidden="true"></span>

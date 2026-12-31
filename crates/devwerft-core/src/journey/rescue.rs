@@ -219,7 +219,7 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
              {{\"cause\": \"the root cause\", \"approach\": \"what to do instead\"}}",
             self.case(journey, &found, tried, true)
         );
-        self.ask(prompt, parse_finding, once_more)
+        self.ask(journey, prompt, parse_finding, once_more)
     }
 
     pub(super) fn take_apart(
@@ -254,7 +254,7 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             self.case(journey, &found, tried, false),
             language_name(&journey.language)
         );
-        let mut parts = self.ask(prompt, parse_report, once_more)?.subtasks;
+        let mut parts = self.ask(journey, prompt, parse_report, once_more)?.subtasks;
         parts.retain(|part| !part.title.trim().is_empty());
         if !(MIN_PARTS..=MAX_PARTS).contains(&parts.len()) {
             return Ok(Vec::new());
@@ -295,7 +295,7 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             self.case(journey, &found, tried, false),
             language_name(&journey.language)
         );
-        self.ask(prompt, parse_ways, once_more)
+        self.ask(journey, prompt, parse_ways, once_more)
     }
 }
 
