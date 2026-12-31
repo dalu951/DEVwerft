@@ -548,6 +548,8 @@ struct RawPull {
     mergeable: Option<bool>,
     state: String,
     #[serde(default)]
+    merged_at: Option<String>,
+    #[serde(default)]
     draft: bool,
     user: RawLogin,
     head: RawRef,
@@ -561,7 +563,12 @@ impl RawPull {
         PullRequest {
             number: self.number,
             title: self.title,
-            state: self.state,
+            // Beide Dienste nennen auch Zusammengeführtes „closed“.
+            state: if self.merged_at.is_some() {
+                "merged".into()
+            } else {
+                self.state
+            },
             draft: self.draft,
             author: self.user.login,
             head: self.head.name,

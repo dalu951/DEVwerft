@@ -123,10 +123,10 @@
 
 {#if editing}
   {#key editing}
-    <AutomationForm {project} {harnesses} automation={editing.automation} start={editing.start} understood={editing.understood} onSaved={saved} onCancel={() => (editing = null)} />
+    <AutomationForm {project} {harnesses} all={overview?.automations ?? []} automation={editing.automation} start={editing.start} understood={editing.understood} onSaved={saved} onCancel={() => (editing = null)} />
   {/key}
 {:else if overview && (describing || !overview.automations.length)}
-  <AutomationWords {project} {harnesses} onReady={ready} onCancel={overview.automations.length ? () => (describing = false) : null} />
+  <AutomationWords {project} {harnesses} all={overview.automations} onReady={ready} onCancel={overview.automations.length ? () => (describing = false) : null} />
 {/if}
 
 {#if overview && !editing}
@@ -138,14 +138,14 @@
           <input type="checkbox" role="switch" checked={a.enabled} disabled={busy === a.id} aria-label={t("automations.enable", { name: a.name })} onchange={(e) => act(a.id, () => automationsApi.enable(a.id, e.currentTarget.checked))} />
           <span>
             <strong>{a.name}</strong>
-            <span class="muted">{triggerText(a.trigger)}</span>
+            <span class="muted">{triggerText(a.trigger, overview.automations)}</span>
           </span>
         </label>
         <span class="ui-badge {stateTone[state]}">{t(`automations.state.${state}`)}</span>
       </div>
       <p class="task">{a.task}</p>
       {#if a.problem && a.enabled}
-        <div class="notice warn">{said(a.problem)}</div>
+        <div class="notice warn"><Pointed text={said(a.problem)} /></div>
       {:else}
         <AccountNote harness={a.harness} project={a.project} />
       {/if}

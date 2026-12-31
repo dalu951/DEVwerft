@@ -9,8 +9,8 @@ use devwerft_core::diagnostics::fault;
 use devwerft_core::forge::SecretStore;
 use devwerft_core::inbox::{Item, sources};
 use devwerft_core::uptime::{
-    Certificate, Registration, Subject, Trouble, UptimeStore, Watch, Web, host, label_package,
-    look, new_key,
+    Certificate, Registration, Subject, Trouble, Turn, UptimeStore, Watch, Web, host,
+    label_package, look, new_key,
 };
 use devwerft_core::url::validate_http_url;
 use serde::Serialize;
@@ -147,6 +147,20 @@ pub fn waiting(app: &AppHandle) -> Result<Vec<Item>, String> {
         }
     }
     Ok(items)
+}
+
+/// Störungen und Entwarnungen, auf die eine Automation wartet (ADR-0139).
+pub fn turns(app: &AppHandle, project: &Path) -> Result<Vec<Turn>, String> {
+    let watch = store(app)?.get(project)?;
+    let watched = watch.enabled
+        && super::journey::exists(app, project)
+        && subject(app, project, &watch)?.is_some();
+    if !watched {
+        return Err(
+            "Für dieses Projekt beobachtet DEVwerft keine Seite. Veröffentliche sie oder trage ihre Adresse unter „Mein Produkt“ ein.".into(),
+        );
+    }
+    Ok(watch.turns)
 }
 
 /// Lässt ein Paket für den eigenen Server seine Fehler herausgeben. Ohne

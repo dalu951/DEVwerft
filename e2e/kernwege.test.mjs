@@ -720,6 +720,33 @@ test("kein Teil ist kaputt", () => {
     await app.use("07:00 Uhr");
     await app.sees("Jeden Montag um 07:00 Uhr");
     await app.sees("Den Schreibtisch aufräumen");
+    await app.use("Abbrechen");
+
+    // Ein Tag im Monat (ADR-0139).
+    await app.use("Neue Automation");
+    await app.reach("Was soll wann passieren?");
+    await app.type("Einmal im Monat um 18 Uhr den Monat zusammenfassen");
+    await app.use("Weiter");
+    await app.sees("An welchem Tag im Monat soll das laufen?");
+    await measure("Automation, Tag im Monat");
+    await app.use("Am letzten Tag des Monats");
+    await app.sees("Am letzten Tag jedes Monats um 18:00 Uhr");
+    await app.use("Automation speichern");
+    await app.sees("Gespeichert, aber noch aus.");
+    assert.match(JSON.stringify(saved()), /"kind":"monthly","day":31,"hour":18,"minute":0/);
+
+    // Eine Automation wartet auf eine andere.
+    await app.use("Neue Automation");
+    await app.reach("Was soll wann passieren?");
+    await app.type("Wenn die andere Automation fertig ist, übersetze ihren Bericht");
+    await app.use("Weiter");
+    await app.sees("Auf welche Automation soll diese warten?");
+    await app.use("Den Monat zusammenfassen");
+    await app.sees("Wenn „Den Monat zusammenfassen“ fertig ist");
+    await measure("Automation, nach einer anderen");
+    await app.use("Automation speichern");
+    await app.sees("Gespeichert, aber noch aus.");
+    assert.match(JSON.stringify(saved()), /"kind":"after","automation":"\d+"/);
   });
 
   way("Dialoge halten den Fokus", { projects: { Liste: LISTE, Zweites: LISTE } }, async (app, place, measure) => {

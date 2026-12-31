@@ -36,6 +36,9 @@ const WARN: i64 = 14 * DAY;
 /// Was so lange nicht mehr auftrat, zählt nicht mehr.
 const FAULT_FRESH: i64 = 7 * DAY;
 
+/// So viele Wechsel bleiben bekannt.
+const TURNS: usize = 20;
+
 /// Wer beobachtet wird.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Subject {
@@ -82,6 +85,18 @@ struct Problem {
     since: i64,
 }
 
+/// Ein Wechsel zwischen „läuft“ und „gestört“. Wer darauf wartet, erkennt an der
+/// Nummer, was schon dran war, auch nach einem Neustart.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Turn {
+    pub number: u64,
+    /// Unix-Sekunden, zu denen es bestätigt war.
+    pub at: i64,
+    pub url: String,
+    /// [`Answer::Fine`], wenn das Produkt wieder da ist.
+    pub answer: Answer,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Watch {
@@ -109,6 +124,8 @@ pub struct Watch {
     faults_at: i64,
     /// Das Produkt gibt seine Fehler heraus.
     pub tells_faults: bool,
+    /// Die letzten Wechsel, der jüngste zuletzt.
+    pub turns: Vec<Turn>,
 }
 
 impl Default for Watch {
@@ -131,6 +148,7 @@ impl Default for Watch {
             faults: Vec::new(),
             faults_at: 0,
             tells_faults: false,
+            turns: Vec::new(),
         }
     }
 }
@@ -234,12 +252,15 @@ impl Watch {
         self.quiet_until = now + SETTLE;
     }
 
-    /// Vergisst alles Gesehene. Die Wahl des Menschen bleibt.
+    /// Vergisst alles Gesehene. Die Wahl des Menschen und die Wechsel bleiben.
     fn forget(&mut self) {
         *self = Self {
             enabled: self.enabled,
             domain: self.domain,
             address: self.address.take(),
+            // War das Produkt gestört, soll eine neue Fassung es auch wieder
+            // „da“ melden können.
+            turns: std::mem::take(&mut self.turns),
             ..Self::default()
         };
     }
@@ -257,6 +278,9 @@ impl Watch {
         if page == Answer::Fine {
             self.misses = 0;
             self.problem = None;
+            if self.turns.last().is_some_and(|t| t.answer != Answer::Fine) {
+                self.turn(page, now);
+            }
         } else {
             if self.misses == 0 {
                 self.missed_since = now;
@@ -274,6 +298,9 @@ impl Watch {
                     answer: page,
                     since: self.missed_since,
                 });
+                if self.turns.last().is_none_or(|t| t.answer == Answer::Fine) {
+                    self.turn(page, now);
+                }
             }
         }
         self.next_at = now
@@ -300,6 +327,17 @@ impl Watch {
                 self.faults = faults;
             }
         }
+    }
+
+    fn turn(&mut self, answer: Answer, now: i64) {
+        self.turns.push(Turn {
+            number: self.turns.last().map_or(1, |t| t.number + 1),
+            at: now,
+            url: self.url.clone(),
+            answer,
+        });
+        let surplus = self.turns.len().saturating_sub(TURNS);
+        self.turns.drain(..surplus);
     }
 
     /// Zuletzt klappte es nicht, bestätigt ist die Störung noch nicht.

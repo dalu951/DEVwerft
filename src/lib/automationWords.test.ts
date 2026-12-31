@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import {
   agentHelps,
   daysText,
+  monthDayText,
   parseClock,
   questionText,
   templateForm,
@@ -18,7 +19,7 @@ import { i18n } from "./i18n/index.svelte";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn(() => Promise.resolve(null)) }));
 
-const question = (ask: Ask, why: Why): Question => ({ state: "question", ask, why, times: [], days: [], kinds: [], known: null });
+const question = (ask: Ask, why: Why): Question => ({ state: "question", ask, why, times: [], days: [], kinds: [], month_days: [], known: null, known_day: null });
 
 /** Alle Paare, die `words::understand` in Rust liefert. */
 const PAIRS: [Ask, Why][] = [
@@ -27,6 +28,9 @@ const PAIRS: [Ask, Why][] = [
   ["trigger", "several"],
   ["trigger", "event"],
   ["ci", "missing"],
+  ["product", "missing"],
+  ["after", "missing"],
+  ...(["missing", "several", "except", "period"] as const).map((why): [Ask, Why] => ["month-day", why]),
 ];
 
 beforeEach(() => {
@@ -48,6 +52,8 @@ it("benennt Tage und Uhrzeiten", () => {
   expect(daysText([0, 1, 2, 3, 4])).toBe("Montag bis Freitag");
   expect(daysText([0])).toBe("Jeden Montag");
   expect(daysText([5, 6])).toBe("Samstag, Sonntag");
+  expect(monthDayText(15)).toBe("Am 15. jedes Monats");
+  expect(monthDayText(31)).toBe("Am letzten Tag des Monats");
   expect(timeText({ hour: 8, minute: 5 })).toBe("08:05 Uhr");
   expect(parseClock("08:05")).toEqual({ hour: 8, minute: 5 });
   expect(parseClock("")).toBeNull();
