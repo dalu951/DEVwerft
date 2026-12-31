@@ -113,7 +113,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `awake` | Hält den Rechner wach, solange Agenten arbeiten: wann die Sperre gilt, je Betriebssystem ein Weg (ADR-0116) |
 | `automation` | Eigene Automationen in Klartext: `words` (liest aus einem Satz, wann etwas läuft, ADR-0121), `schedule` (Termine), `events` (was seit dem letzten Blick geschah), `chain` (was auf was warten darf), `store` (wer wann starten darf), `again` (Wiederholung nach einer Nutzungsgrenze, ADR-0152), `brief` und `work` (Auftrag und Ausführung), `suggest` (Vorschläge aus wiederholten Aufträgen im Verlauf, ADR-0159) (ADR-0077, ADR-0139) |
 | `browse` | Links im Browser und Dateien im Standardprogramm öffnen, unter Linux mit der Umgebung des Nutzers statt der des AppImage (ADR-0105) |
-| `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `lockfiles` (Sperrdateien aller Paketmanager, ADR-0047), `packages` (neue Pakete prüfen, Wartefrist, ADR-0052; `raise` hebt einzelne Pakete auf eine neue Hauptversion; `close` schließt damit bekannte Lücken ohne Agenten, ADR-0114; Python, PHP, Ruby und Yarn im Probeordner, ADR-0084), `bom` (Stückliste eines Projekts, auch für die eigenen Releases, ADR-0092), `npm` (Ausweg um einen Fehler in npm 10, ADR-0114), `licenses` (Lizenzen der Pakete in drei Gruppen, Lizenztexte zum Mitliefern, ADR-0131), `leaks` (verratene Schlüssel auch in alten Commits, offen bis zum Sperren, ADR-0142), `guide` (stimmen Befehle und Pfade in `AGENTS.md` noch?), `autopilot` (Zeitplan, eigene Vorschläge zusammenführen, bei roter CI zerlegen und frisch halten, ADR-0156; neue Versionen vorbereiten, ADR-0160), `changelog` (Abschnitte lesen, schreiben und ergänzen) und `watch` (Sicherheitswache) |
+| `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `lockfiles` (Sperrdateien aller Paketmanager, ADR-0047), `packages` (neue Pakete prüfen, Wartefrist, ADR-0052; `raise` hebt einzelne Pakete auf eine neue Hauptversion; `close` schließt damit bekannte Lücken ohne Agenten, ADR-0114; Python, PHP, Ruby und Yarn im Probeordner, ADR-0084), `bom` (Stückliste eines Projekts, auch für die eigenen Releases, ADR-0092), `npm` (Ausweg um einen Fehler in npm 10, ADR-0114), `licenses` (Lizenzen der Pakete in drei Gruppen, Lizenztexte zum Mitliefern, ADR-0131), `leaks` (verratene Schlüssel auch in alten Commits, offen bis zum Sperren, ADR-0142), `guide` (stimmen Befehle und Pfade in `AGENTS.md` noch?), `autopilot` (Zeitplan, eigene Vorschläge zusammenführen, bei roter CI zerlegen und frisch halten, ADR-0156; neue Versionen vorbereiten, ADR-0160), `changelog` (Abschnitte lesen, schreiben und ergänzen), `health` (lange Dateien, Doppeltes und Unbenutztes messen, Verlauf aus Git, ein kleiner Aufräumschritt im Monat, ADR-0161) und `watch` (Sicherheitswache) |
 | `checkpoint` | Stand aller Dateien vor jedem Auftrag einer freien Sitzung, in einem eigenen Repository außerhalb des Projekts; Vorschau und genaues Zurücksetzen (ADR-0075) |
 | `ciwatch` | Rote CI erkennen, einmal neu starten, wackelige Tests merken und echte Fehler vom Agenten reparieren lassen, mit Schutz vor Schleifen |
 | `copies` | Arbeitskopien paralleler Agenten startklar machen: Einrichtungsbefehl, mitgenommene Dateien, eigener Port, Ort, Speicherplatz (ADR-0076); `supply` spielt vor Prüfungen in einer Kopie die Pakete ein (ADR-0095) |
@@ -192,7 +192,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `archive` | `history::archive`, `adopt`, `handoff` | Bereich „Verlauf“. Hintergrund: hält die Suche bereit, wendet die Aufräumregel an |
 | `attachments` | `attachments` | liest unter Linux die Zwischenablage selbst, räumt beim Start auf |
 | `automation` | `automation` | Hintergrund: prüft Termine, fragt den Git-Dienst ab und liest Wächter und Autopilot, startet Agenten, meldet an den Posteingang |
-| `autopilot` | `care::autopilot` | Hintergrund: Zeitplan, Tray, Benachrichtigungen, geprüfte Updates zusammenführen (ADR-0124), rote zerlegen (ADR-0156), neue Versionen vorbereiten (ADR-0160) |
+| `autopilot` | `care::autopilot` | Hintergrund: Zeitplan, Tray, Benachrichtigungen, geprüfte Updates zusammenführen (ADR-0124), rote zerlegen (ADR-0156), neue Versionen vorbereiten (ADR-0160), Aufräumen anstoßen (ADR-0161) |
 | `awake` | `awake` | Hintergrund: folgt der Liste der laufenden Agenten (`projects::Agents`) |
 | `backup` | `backup` | Hintergrund: sichert und spiegelt, spielt App-Daten ein |
 | `care` | `care` | |
@@ -211,6 +211,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `licenses` | `care::licenses` | liest nur lokal, auf Klick speichert es die Lizenztexte |
 | `git` | `git` | hält den berechneten Verlauf im Speicher |
 | `git_sync` | `git::sync` | Holen, Pull, Push, Merge, Rebase, Remotes. Was den Ordner ändert, belegt ihn vorher (ADR-0099) |
+| `health` | `care::health` | misst nur lokal; Aufräumen läuft im Hintergrund in einer Arbeitskopie, auf Klick oder vom Autopiloten (ADR-0161) |
 | `history` | `history` | |
 | `hunks` | `git::review` | Ansicht „Prüfen“ |
 | `hunt` | `hunt` | eine Suche je Projekt, läuft im Hintergrund, Ergebnis nur im Speicher |
@@ -290,7 +291,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | Datenordner der App, `fortsetzen/` | `geplant.json`: was wann von selbst weitergeht; `produkte/`: angefangene Aufgabe und angefangener Umbau je Produkt; `umstellungen/`: letzter fertiger Schritt je Umstellung; für Agenten gesperrt |
 | Datenordner der App, `entwuerfe/` | je Projekt die Dateien des gezeigten Entwurfs mit Prüfsummen, bis er übernommen oder verworfen ist |
 | Datenordner der App, `parallel/` | Verläufe paralleler Agenten, solange ihre Arbeitskopie besteht |
-| Datenordner der App | Veröffentlichungen, Stand des Wächters (`uptime.json`), Posteingang (`inbox.json`), Automationen (`automationen.json`), Vorschläge dafür (`automation-vorschlaege.json`), Umstellungen (`umstellungen.json`), Projektleitung (`projektleitung.json`), Verlauf, `papierkorb/`, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
+| Datenordner der App | Veröffentlichungen, Stand des Wächters (`uptime.json`), Posteingang (`inbox.json`), Automationen (`automationen.json`), Vorschläge dafür (`automation-vorschlaege.json`), Umstellungen (`umstellungen.json`), Aufräumversuche (`codegesundheit.json`), Projektleitung (`projektleitung.json`), Verlauf, `papierkorb/`, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
 | Sicherungsordner, sonst Datenordner der App | je Projekt ein Bare-Repository mit Ständen unter `refs/devwerft/<zeit>/`, mit Passwort stattdessen ein Ordner aus `age`-Dateien samt verschlossenem Schlüssel, tägliche App-Daten |
 | Datenordner der App, `sicherung-arbeit/` | Arbeitsordner für geschützte Sicherungen und Proben, beim Start der App geleert |
 | Schlüsselbund | alle Tokens und Schlüssel |

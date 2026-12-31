@@ -15,6 +15,10 @@
     type Settings,
   } from "#lib/autopilot";
 
+  import type { HarnessInfo, HarnessKind } from "#lib/harness";
+  import { invoke } from "#lib/tauri";
+  import { usable } from "#lib/upgrade.svelte";
+
   let { repo }: { repo: string } = $props();
 
   let status = $state<ProjectStatus | null>(null);
@@ -57,6 +61,17 @@
     } catch (err) {
       error = String(err);
     }
+  }
+
+  // Aufräumen kostet, deshalb wählt der Mensch dafür selbst einen Agenten.
+  let agents = $state<HarnessInfo[]>([]);
+  invoke<HarnessInfo[]>("harnesses")
+    .then((all) => (agents = usable(all)))
+    .catch((err) => (error = String(err)));
+
+  function setTidy(kind: HarnessKind | null) {
+    if (settings) settings.tidy = kind;
+    void save();
   }
 
   async function save() {
@@ -223,6 +238,26 @@
         </span>
       </label>
       <label class="check">
+        <input
+          type="checkbox"
+          checked={!!settings.tidy}
+          disabled={!settings.tidy && !agents.length}
+          onchange={(e) => setTidy(e.currentTarget.checked ? agents[0].kind : null)}
+        />
+        <span>{t("autopilot.tidy")}
+          <span class="muted small block">{t(agents.length || settings.tidy ? "autopilot.tidyText" : "health.noAgent")}</span>
+        </span>
+      </label>
+      {#if settings.tidy}
+        <label class="who">
+          {t("autopilot.tidyAgent")}
+          <select class="ui-input" value={settings.tidy} onchange={(e) => setTidy(e.currentTarget.value as HarnessKind)}>
+            {#each agents as h (h.kind)}<option value={h.kind}>{h.label}</option>{/each}
+            {#if !agents.some((h) => h.kind === settings?.tidy)}<option value={settings.tidy}>{settings.tidy}</option>{/if}
+          </select>
+        </label>
+      {/if}
+      <label class="check">
         <input type="checkbox" bind:checked={settings.notify} onchange={save} />
         <span>{t("autopilot.notify")}
           <span class="muted small block">{t("autopilot.notifyText")}</span>
@@ -365,6 +400,7 @@
 {/if}
 
 <style>
+  .who { display: flex; align-items: center; gap: 8px; margin: 0 0 10px 26px; font-size: 13px; }
   .head { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
   .switch { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
   .switch input { margin-top: 4px; }

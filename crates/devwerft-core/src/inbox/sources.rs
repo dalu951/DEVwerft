@@ -6,6 +6,7 @@ use std::path::Path;
 use super::{Ask, Item, Kind, Place, Reason};
 use crate::automation::suggest::Suggestion;
 use crate::automation::{Automation, Cause, Run, RunStatus};
+use crate::care::health::{self, Tidy};
 use crate::foreign::{Source, clean_line};
 use crate::harness::{SessionEvent, shorten};
 use crate::history::{BudgetScope, BudgetStop};
@@ -293,6 +294,27 @@ pub fn upgrade(upgrade: &Upgrade) -> Option<Item> {
             reason,
             Place::Upgrade,
             upgrade.finished.unwrap_or(upgrade.started),
+        )
+    })
+}
+
+pub fn health_id(project: &Path) -> String {
+    format!("done:health:{}", project.display())
+}
+
+/// Ein Aufräumvorschlag liegt bereit (ADR-0161). Verworfenes stört niemanden:
+/// Es ändert nichts und niemand muss etwas tun.
+pub fn health(project: &Path, tidy: &Tidy) -> Option<Item> {
+    use health::Ending::{Proposed, Ready};
+    matches!(tidy.ending, Some(Proposed { .. } | Ready)).then(|| Item {
+        project: Some(project.to_path_buf()),
+        subject: shorten(&tidy.subject(), SUBJECT),
+        ..item(
+            health_id(project),
+            Kind::Done,
+            Reason::TidyReady,
+            Place::Health,
+            tidy.finished.unwrap_or(tidy.started),
         )
     })
 }

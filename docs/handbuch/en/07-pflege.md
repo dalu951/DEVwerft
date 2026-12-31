@@ -10,6 +10,7 @@ Software ages even if nobody touches it. Under **Care → Repo care** DEVwerft k
 - **Issues & PRs:** Suggests labels and finds what has been sitting for a long time.
 - **Reviews:** An agent reviews incoming pull requests. You decide what gets sent as a comment. Hidden text does not go to the agent but is shown to you. DEVwerft never approves such a pull request on its own. The agent reviews large pull requests in parts, see below.
 - **Releases:** Prepares a new version including the list of changes. “Publish” sends it to your Git service. The autopilot can take care of the preparation, see below.
+- **Code health:** Shows what has piled up in the code and, if you want, has some of it tidied up, see below.
 
 ## Major version jumps
 
@@ -112,6 +113,27 @@ Finished improvements help nobody until they are published. The switch “Prepar
 - **Only you can publish:** Merge the proposal, get the latest version under **Git**, and create the version in the “Releases” tab. “Publish” then appears there.
 - **Rather not?** Close the proposal. DEVwerft only comes back once there is enough new.
 - **Not everywhere:** It does not work with Bitbucket. If your project already uses a tool of its own for this, such as Changesets or release-please, DEVwerft stays out of it.
+
+## Code health
+
+Something piles up with every change: code nobody needs any more, the same thing in two places, very long files. All of it makes the next change slower and more expensive. The “Code health” tab shows it to you and has it tidied up in small steps.
+
+- **What is measured:** JavaScript and TypeScript on the main branch, also in Svelte and Vue. Tests do not count. This happens on your computer, without an agent and at no cost.
+- **Unused:** In the whole project, the name only appears where it is defined.
+- **Duplicated:** At least eight identical lines exist in two places.
+- **Long files:** More than 400 lines of code in one file.
+- **History:** It goes back six months, even if you only started using DEVwerft today.
+
+### Have something small tidied up
+
+With “Tidy up now” an agent tidies up one small thing, the least risky first. It works in its own copy.
+
+- **Only with proof:** Beforehand, your project's tests must be green, or there are click paths from “My product” that work in the browser. Otherwise DEVwerft does not even start.
+- **DEVwerft checks afterwards:** Everything that worked before must still work, and no test may have changed. If the code did not get measurably simpler, DEVwerft discards the result and tells you why.
+- **What you get:** A proposal at your Git service. If no account is connected, the copy is under **Sessions** in the “Parallel” tab. Only you can accept it.
+- **Once a month:** It does not work more often, so that you can look at every step in peace.
+- **By itself:** In the “Autopilot” tab, turn on “Tidy up something small once a month” and choose who tidies up. This is off until you turn it on, because the agent uses your subscription or credit.
+- **Still one waiting?** As long as the last proposal is open, there is no new one. Closing it is fine.
 
 ## Your own automations
 

@@ -100,7 +100,7 @@ export interface RemoteOverview {
 
 export interface RunningAgent {
   key: string;
-  kind: "session" | "flow" | "ci-fix" | "review" | "talks" | "ideas" | "roadmap" | "journey" | "automation" | "upgrade" | "explain" | "lead";
+  kind: "session" | "flow" | "ci-fix" | "review" | "talks" | "ideas" | "roadmap" | "journey" | "automation" | "upgrade" | "care" | "explain" | "lead";
   workdir: string;
   task: string;
   started: number;

@@ -85,7 +85,7 @@ describe("Posteingang", () => {
 
   it("hat für jeden Grund einen Satz", () => {
     const reasons = Object.keys(messages.de).filter((k) => k.startsWith("inbox.reason."));
-    expect(reasons).toHaveLength(33);
+    expect(reasons).toHaveLength(34);
     for (const key of reasons) {
       const label = reasonLabel(key.slice(13) as InboxReason);
       expect([tIn("de", key as MessageKey), tIn("en", key as MessageKey)]).toContain(label);
@@ -94,7 +94,7 @@ describe("Posteingang", () => {
   });
 
   it("führt jeden Eintrag in den passenden Bereich", () => {
-    const places: InboxPlace[] = ["session", "flow", "parallel", "product", "ci", "reviews", "trust", "budget", "models", "live", "automation", "upgrade", "lead", "reports"];
+    const places: InboxPlace[] = ["session", "flow", "parallel", "product", "ci", "reviews", "trust", "budget", "models", "live", "automation", "upgrade", "health", "lead", "reports"];
     expect(places.map(sectionOf)).toEqual([
       "Sitzungen",
       "Sitzungen",
@@ -107,6 +107,7 @@ describe("Posteingang", () => {
       "Modelle",
       "Mein Produkt",
       "Automationen",
+      "Repo-Pflege",
       "Repo-Pflege",
       "Projektleitung",
       "Mein Produkt",

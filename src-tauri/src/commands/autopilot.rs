@@ -8,14 +8,22 @@ use std::time::Duration;
 
 use chrono::{Local, TimeZone};
 use devwerft_core::care::autopilot::{
-    AutopilotState, AutopilotStore, Built, Event, Finding, Latest, MOST_RUNS, Merged, Order, Outcome, OwnProposal, OwnVersion, PROPOSAL_PREFIX, Proposal, REVERT_PREFIX, RunReport, Settings, Shelved, Shop, Why, Yard, branch_findings, dependency_findings, discard_branch, guide_findings, is_due, leak_findings, local_time, mend, next_run, notice_for, open_proposal, prepare_revert, prepare_update_proposal, prepare_version, rebuild_proposal, tend, triage_findings, unchecked_findings, vulnerability_findings, without_shelved,
+    AutopilotState, AutopilotStore, Built, Event, Finding, Latest, MOST_RUNS, Merged, Order,
+    Outcome, OwnProposal, OwnVersion, PROPOSAL_PREFIX, Proposal, REVERT_PREFIX, RunReport,
+    Settings, Shelved, Shop, Why, Yard, branch_findings, dependency_findings, discard_branch,
+    guide_findings, is_due, leak_findings, local_time, mend, next_run, notice_for, open_proposal,
+    prepare_revert, prepare_update_proposal, prepare_version, rebuild_proposal, tend,
+    triage_findings, unchecked_findings, vulnerability_findings, without_shelved,
 };
 use devwerft_core::care::{
-    Cooldown, DepsError, GitPush, Inspector, LeakStore, Outdated, Scope, SystemDirRunner, SystemGit, check_guides, check_outdated, detect_projects, find_vulnerabilities, latest_release_tag, scan_packages, triage,
+    Cooldown, DepsError, GitPush, Inspector, LeakStore, Outdated, Scope, SystemDirRunner,
+    SystemGit, check_guides, check_outdated, detect_projects, find_vulnerabilities,
+    latest_release_tag, scan_packages, triage,
 };
 use devwerft_core::diagnostics::fault;
 use devwerft_core::forge::{NewPullRequest, PoliteClient, PrState, UreqClient, client_for};
 use devwerft_core::git::Repo;
+use devwerft_core::harness::HarnessKind;
 use serde::Serialize;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -77,6 +85,13 @@ fn store(app: &AppHandle) -> Result<AutopilotStore, String> {
 /// Einstellungen und Läufe aller Projekte.
 pub fn load(app: &AppHandle) -> Result<AutopilotState, String> {
     store(app)?.load().map_err(|e| e.to_string())
+}
+
+/// Wer in diesem Projekt von selbst aufräumt.
+pub fn tidies(app: &AppHandle, path: &Path) -> Option<HarnessKind> {
+    let state = load(app).ok()?;
+    let entry = state.projects.get(path.to_str()?)?;
+    entry.settings.tidies()
 }
 
 /// Hat der Mensch die selbstständige Pflege insgesamt angehalten?
@@ -592,7 +607,7 @@ fn propose(
 }
 
 /// Sieht nach eigenen Vorschlägen und nach dem Hauptzweig (ADR-0124) und ob
-/// sich eine neue Version lohnt (ADR-0160).
+/// sich eine neue Version (ADR-0160) oder Aufräumen (ADR-0161) lohnt.
 async fn look_after(app: &AppHandle, path: &str) {
     let (due, prepares) = load(app)
         .ok()
@@ -607,6 +622,7 @@ async fn look_after(app: &AppHandle, path: &str) {
     if prepares {
         look_after_version(app, path).await;
     }
+    super::health::look(app, Path::new(path));
 }
 
 async fn look_after_updates(app: &AppHandle, path: &str) {
@@ -895,7 +911,9 @@ async fn run_due(app: &AppHandle, look: bool) {
             let _ = run_guarded(app.clone(), path, true).await;
         } else if listed
             && look
-            && (entry.needs_look() || entry.settings.prepares())
+            && (entry.needs_look()
+                || entry.settings.prepares()
+                || entry.settings.tidies().is_some())
             && app.state::<Autopilot>().begin(&path)
         {
             look_after(app, &path).await;

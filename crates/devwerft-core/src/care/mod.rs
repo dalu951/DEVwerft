@@ -8,6 +8,7 @@ mod ci;
 mod deps;
 mod ecosystem;
 mod guide;
+pub mod health;
 pub(crate) mod leaks;
 mod licenses;
 mod lockfiles;

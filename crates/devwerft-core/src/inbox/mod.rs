@@ -79,6 +79,8 @@ pub enum Reason {
     /// Antworten und Änderungen zu einem Pull Request warten auf Freigabe.
     RepliesReady,
     Finished,
+    /// Ein Aufräumvorschlag liegt bereit (ADR-0161).
+    TidyReady,
     Failed,
     /// Der Agent steht an einer Nutzungsgrenze (ADR-0079).
     LimitReached,
@@ -123,6 +125,8 @@ pub enum Place {
     Automation,
     /// Versionssprung in der Repo-Pflege (ADR-0091).
     Upgrade,
+    /// Codegesundheit in der Repo-Pflege (ADR-0161).
+    Health,
     /// Die Projektleitung (ADR-0110).
     Lead,
     /// Der Wächter in „Mein Produkt“.
