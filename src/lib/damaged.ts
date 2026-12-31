@@ -41,6 +41,7 @@ export const AREAS: Record<string, MessageKey> = {
   "link-settings.json": "damaged.area.link",
   "mcp-secrets.json": "damaged.area.mcp",
   "models.json": "damaged.area.models",
+  "verratene-schluessel.json": "damaged.area.leaks",
   "produktschluessel.json": "damaged.area.keys",
   "projects.json": "damaged.area.projects",
   "pruefungen.json": "damaged.area.checks",
@@ -49,6 +50,7 @@ export const AREAS: Record<string, MessageKey> = {
   "reviews.json": "damaged.area.reviews",
   "sandbox.json": "damaged.area.sandbox",
   "security-watch.json": "damaged.area.security",
+  "speicherplatz.json": "damaged.area.space",
   "talks.json": "damaged.area.talks",
   "terminals.json": "damaged.area.terminals",
   "trust.json": "damaged.area.trust",
@@ -56,6 +58,7 @@ export const AREAS: Record<string, MessageKey> = {
   "projektleitung.json": "damaged.area.lead",
   "uptime.json": "damaged.area.uptime",
   "verlauf.json": "damaged.area.tidy",
+  "vorlieben.json": "damaged.area.taste",
   "wachhalten.json": "damaged.area.awake",
   "wartefrist.json": "damaged.area.cooldown",
 };

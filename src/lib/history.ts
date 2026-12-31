@@ -113,12 +113,12 @@ export const historyApi = {
   remove: (id: string) => invoke<void>("archive_discard", { item: { kind: "session", id } }),
   attach: (historyId: string, onEvent: Channel<SessionUpdate>) =>
     invoke<{ record: SessionRecord; process_id: number } | null>("session_attach", { historyId, onEvent }),
-  usage: (since: number | null, project: string | null = null) =>
-    invoke<UsageSummary>("usage_summary", { since, project }),
+  usage: (since: number | null, project: string | null = null, until: number | null = null) =>
+    invoke<UsageSummary>("usage_summary", { since, until, project }),
   budgetGet: () => invoke<BudgetConfig>("usage_budget_get"),
   budgetSave: (config: BudgetConfig) => invoke<void>("usage_budget_save", { config }),
-  exportCsv: (since: number | null, project: string | null = null) =>
-    invoke<string>("usage_export_csv", { since, project }),
+  exportCsv: (since: number | null, project: string | null = null, until: number | null = null) =>
+    invoke<string>("usage_export_csv", { since, until, project }),
 };
 
 /** Neue Verlaufs-ID: nur Buchstaben, Ziffern und Bindestriche. */
@@ -157,12 +157,22 @@ export function spentLine(cost: number | null, tokens: Tokens | null): string {
 }
 
 /** Zeitraum für die Verbrauchsübersicht als Unix-Sekunden, `null`: alles. */
-export type Period = "week" | "month" | "all";
+export type Period = "week" | "last-week" | "month" | "all";
 
 export function periodStart(period: Period, now = new Date()): number | null {
   if (period === "all") return null;
+  if (period === "last-week") return monday(now, -1);
   if (period === "week") return Math.floor(now.getTime() / 1000) - 7 * 86_400;
   return Math.floor(new Date(now.getFullYear(), now.getMonth(), 1).getTime() / 1000);
+}
+
+/** Ende des Zeitraums, das nicht mehr dazugehört. `null`: bis jetzt. */
+export const periodEnd = (period: Period, now = new Date()): number | null => (period === "last-week" ? monday(now, 0) : null);
+
+/** Montag dieser Woche um Mitternacht, um `weeks` Wochen verschoben. Gleiche Regel wie `Span` im Kern. */
+function monday(now: Date, weeks: number): number {
+  const day = now.getDate() - ((now.getDay() + 6) % 7) + weeks * 7;
+  return Math.floor(new Date(now.getFullYear(), now.getMonth(), day).getTime() / 1000);
 }
 
 /** Datum für den Verlauf: heute nur die Uhrzeit, sonst Tag und Uhrzeit. */

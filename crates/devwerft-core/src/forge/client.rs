@@ -8,6 +8,7 @@ use super::error::ForgeError;
 use super::github::{Dialect, GitHubLike};
 use super::gitlab::GitLab;
 use super::http::HttpClient;
+use super::landing::Landing;
 use super::paging::LIST_LIMIT;
 use super::talks::Talks;
 use super::types::{
@@ -16,7 +17,7 @@ use super::types::{
 };
 
 /// Gemeinsame Schnittstelle aller Anbieter.
-pub trait Forge: Talks {
+pub trait Forge: Talks + Landing {
     fn current_user(&self) -> Result<ForgeUser, ForgeError>;
 
     /// Alle Repositories des Kontos, höchstens `limit`.

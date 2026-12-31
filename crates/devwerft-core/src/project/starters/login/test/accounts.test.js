@@ -50,10 +50,13 @@ test("ohne Anmeldung ist alles zu, was nicht ausdrücklich offen ist", () =>
       ["DELETE", "/api/me"],
       ["GET", "/api/accounts"],
       ["POST", "/api/accounts/x/reset"],
+      ["POST", "/api/accounts/x/block"],
+      ["POST", "/api/accounts/x/unblock"],
       ["GET", "/api/groups"],
       ["POST", "/api/groups"],
       ["POST", "/api/groups/x/invitation"],
       ["DELETE", "/api/groups/x/invitation"],
+      ["PUT", "/api/groups/x/members/x"],
       ["DELETE", "/api/groups/x/members/x"],
       ["POST", "/api/join"],
     ]) {

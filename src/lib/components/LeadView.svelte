@@ -5,6 +5,7 @@
   import Dialog from "#lib/components/Dialog.svelte";
   import Dictate from "#lib/components/Dictate.svelte";
   import LeadSettings from "#lib/components/lead/LeadSettings.svelte";
+  import LowSpace from "#lib/components/LowSpace.svelte";
   import Pointed from "#lib/components/Pointed.svelte";
   import ThreadCard from "#lib/components/lead/ThreadCard.svelte";
   import type { HarnessInfo } from "#lib/harness";
@@ -152,6 +153,7 @@
 
 {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 <BudgetHint {project} />
+<LowSpace {project} />
 {#if agents && !agents.length}
   <div class="notice warn" role="status">{t("lead.noAgent")}</div>
 {/if}

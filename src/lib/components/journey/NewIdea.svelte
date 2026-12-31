@@ -1,8 +1,12 @@
 <script lang="ts">
+  import LowSpace from "#lib/components/LowSpace.svelte";
   import Pointed from "#lib/components/Pointed.svelte";
   import Dictate from "#lib/components/Dictate.svelte";
   import BringAlong from "#lib/components/journey/BringAlong.svelte";
   import IdeaStarter from "#lib/components/journey/IdeaStarter.svelte";
+  import TasteChoice from "#lib/components/journey/TasteChoice.svelte";
+  import TasteEditor from "#lib/components/journey/TasteEditor.svelte";
+  import TasteOffer from "#lib/components/journey/TasteOffer.svelte";
   import HelperField from "#lib/components/journey/HelperField.svelte";
   import StylePicker from "#lib/components/design/StylePicker.svelte";
   import type { DesignChoice } from "#lib/design";
@@ -16,6 +20,7 @@
   import { journeyApi, suggestName } from "#lib/journey";
   import { prefs } from "#lib/prefs.svelte";
   import { nameProblem, project as projects } from "#lib/project";
+  import { applying, tasteApi, type Liking } from "#lib/taste";
   import { takeoverApi, type Brought } from "#lib/takeover";
   import { workspace, type ProjectView } from "#lib/projects.svelte";
 
@@ -42,6 +47,10 @@
   // Fehlt noch etwas (ADR-0104)? null: wird gerade nachgesehen.
   let equipped = $state<boolean | null>(null);
   let suggested = $state<HarnessKind | null>(null);
+  let likings = $state<Liking[]>([]);
+  /** Vorlieben, die diesmal nicht gelten sollen. */
+  let off = $state<string[]>([]);
+  let editing = $state(false);
   let busy = $state(false);
   let error = $state<string | null>(null);
   // Schon angelegt, aber der Start schlug fehl: nicht noch einmal anlegen.
@@ -64,6 +73,10 @@
   $effect(() => {
     if (!prefs.projectParent) projects.defaultParent().then((p) => (parent ||= p ?? "")).catch(() => {});
     loadAgents();
+    tasteApi
+      .get(null)
+      .then((taste) => (likings = taste.likings))
+      .catch((err) => (error = String(err)));
   });
 
   // Geholt, aber noch nicht begonnen: dort weitermachen, statt neu zu holen.
@@ -103,6 +116,7 @@
     error = null;
     try {
       let path = project?.path;
+      const taste = bringing ? [] : applying(likings, off);
       let label = project?.name ?? name.trim();
       if (bringing) {
         path = brought!.path;
@@ -110,11 +124,12 @@
         prefs.setProjectParent(parent);
       } else if (!here || !path) {
         label = name.trim();
-        created ??= (await projects.create("app", parent, label, "blank", design)).path;
+        const look = design && !created ? await tasteApi.dress($state.snapshot(design) as DesignChoice, taste) : design;
+        created ??= (await projects.create("app", parent, label, "blank", look)).path;
         path = created;
         prefs.setProjectParent(parent);
       }
-      await journeyApi.start({ project: path, name: label, idea, harness, language: i18n.locale, trust, hooks: hooksConsent(), helper: helper === harness ? null : helper }, attached.selection());
+      await journeyApi.start({ project: path, name: label, idea, harness, language: i18n.locale, trust, hooks: hooksConsent(), helper: helper === harness ? null : helper }, attached.selection(), taste);
       // Wechselt das Projekt, baut sich die Ansicht mit dem neuen Stand neu auf.
       if (path !== project?.path) await workspace.add(path, label);
       onStarted();
@@ -129,6 +144,7 @@
 <form class="new" onsubmit={start}>
   <h1>{t("journey.new.title")}</h1>
   {#if !bringing}<p class="ui-muted intro">{t("journey.new.intro")}</p>{/if}
+  <LowSpace project={here ? project?.path : null} />
 
   <fieldset>
     <legend>{t("takeover.what")}</legend>
@@ -158,7 +174,11 @@
   </label>
   </Dictate>
   </Attachments>
-  {#if !bringing}<IdeaStarter bind:idea disabled={busy} />{/if}
+  {#if !bringing}
+    <IdeaStarter bind:idea disabled={busy} />
+    <TasteOffer project={null} onKept={(next) => (likings = next)} />
+    {#if likings.length}<TasteChoice {likings} bind:off disabled={busy} onEdit={() => (editing = true)} />{/if}
+  {/if}
   {/if}
 
   {#if project && !bringing}
@@ -198,6 +218,7 @@
           {#each agents ?? [] as agent (agent.kind)}<option value={agent.kind}>{agent.label}</option>{/each}
         </select>
       </label>
+      {#if !likings.length && !bringing}<button type="button" class="ui-btn first" disabled={busy} onclick={() => (editing = true)}>{t("taste.first")}</button>{/if}
       <HelperField {others} value={helper === harness ? null : helper} {busy} onChange={(kind) => (helper = kind)} />
       <label class="check">
         <input type="checkbox" bind:checked={trust} disabled={busy} />
@@ -211,6 +232,8 @@
     <p class="ui-muted">{t(equipped === false ? "toolbox.firstThis" : !bringing ? "journey.new.promise" : brought ? "takeover.promise" : "takeover.first")}</p>
   </div>
 </form>
+
+<TasteEditor open={editing} {likings} onChange={(next) => (likings = next)} onClose={() => (editing = false)} />
 
 <style>
   .new { max-width: 680px; margin: 24px auto; display: flex; flex-direction: column; gap: 16px; }
@@ -229,6 +252,7 @@
   .look p { margin: 4px 0 12px; font-size: 13px; }
   summary { cursor: pointer; color: var(--text-muted); }
   .options { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; }
+  .first { align-self: flex-start; }
   .check { display: flex; gap: 10px; align-items: flex-start; }
   small { display: block; margin-top: 2px; }
   .go { display: flex; align-items: center; gap: 18px; }

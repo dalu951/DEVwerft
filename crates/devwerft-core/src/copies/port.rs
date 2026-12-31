@@ -18,7 +18,12 @@ const COPIES: u16 = 200;
 pub(super) fn pick(used: &BTreeSet<u16>) -> Option<u16> {
     (0..COPIES)
         .map(|n| FIRST + n * PORTS_EACH)
-        .find(|port| !used.contains(port) && (*port..*port + PORTS_EACH).all(is_free))
+        .find(|port| !used.contains(port) && !is_used(*port))
+}
+
+/// Läuft auf einem Port dieses Blocks gerade etwas?
+pub(super) fn is_used(first: u16) -> bool {
+    !(first..first + PORTS_EACH).all(is_free)
 }
 
 fn is_free(port: u16) -> bool {

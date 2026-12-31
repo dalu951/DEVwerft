@@ -34,6 +34,9 @@ static NAME: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^[A-Z][A-Z0-9_]{0,59}_(?:KEY|TOKEN|SECRET|PASSWORD|ID|SID)$")
         .expect("gültiges Muster")
 });
+/// Der Zugang zum Postfach gehört nur auf den Server. So kann keine Vorschau
+/// eine echte E-Mail verschicken (ADR-0140).
+const MAILBOX: [&str; 2] = ["SMTP_", "MAIL_"];
 /// Mit diesen Anfängen bauen gängige Werkzeuge den Wert in die Seite ein.
 const PUBLIC: [&str; 7] = [
     "VITE_",
@@ -142,6 +145,15 @@ fn declared(project: &Path) -> Result<Vec<Declared>, String> {
                 "\"{}\" is no valid name. Use capital letters, digits and _, ending in _KEY, \
                  _TOKEN, _SECRET, _PASSWORD, _ID or _SID",
                 plain(&key.name)
+            ));
+        }
+        if MAILBOX.iter().any(|start| key.name.starts_with(start)) {
+            return Err(format!(
+                "{} must not be listed. Access to a mailbox is entered only on the server, in \
+                 `.env` next to `compose.yaml`, so that a preview never sends a real e-mail. \
+                 Remove it here, tell the user in `E-MAILS.md`, and let the product show its \
+                 messages itself as long as there is no access",
+                key.name
             ));
         }
         if !seen.insert(key.name.clone()) {
@@ -522,7 +534,7 @@ mod tests {
 
     #[test]
     fn nur_namen_die_kein_programm_steuern() {
-        for good in ["DEEPL_API_KEY", "TWILIO_ACCOUNT_SID", "SMTP_PASSWORD"] {
+        for good in ["DEEPL_API_KEY", "TWILIO_ACCOUNT_SID", "WIKI_PASSWORD"] {
             assert!(NAME.is_match(good), "{good}");
         }
         for bad in [

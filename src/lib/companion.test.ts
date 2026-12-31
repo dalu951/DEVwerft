@@ -29,6 +29,8 @@ describe("companion API", () => {
       () => companion.ask({ what: "send-waiting", conversation: "c" }),
       () => companion.ask({ what: "resume", id: "c", text: "Mach weiter." }),
       () => companion.ask({ what: "product-step", project: "p1", step: { do: "wish", text: "Blau" } }),
+      () => companion.ask({ what: "pin-note", project: "p1", pin: 1, text: "Blau" }),
+      () => companion.ask({ what: "pin-go-on", project: "p1", pin: null }),
     ];
     for (const way of ways) {
       const refused = expect(way()).rejects.toThrow();
@@ -42,8 +44,10 @@ describe("companion API", () => {
     void companion.ask({ what: "product-step", project: "p1", step: { do: "pause" } }).catch(() => {});
     void companion.ask({ what: "withdraw", conversation: "c", message: "m" }).catch(() => {});
     void companion.ask({ what: "history", project: "p1" }).catch(() => {});
+    void companion.ask({ what: "pins", project: "p1" }).catch(() => {});
+    void companion.ask({ what: "pin-stop", project: "p1", pin: null }).catch(() => {});
     expect(consent.asking).toBe(false);
-    expect(invoke).toHaveBeenCalledTimes(4);
+    expect(invoke).toHaveBeenCalledTimes(6);
   });
 
   it("öffnet nur benannte Seiten", async () => {

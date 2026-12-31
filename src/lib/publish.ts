@@ -1,8 +1,9 @@
 // Veröffentlichen (ADR-0044). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/publish und src-tauri/src/commands/publish.rs.
 import type { Licenses } from "#lib/licenses";
+import { failureText, type TrialFailure } from "#lib/trial";
 import { invoke } from "#lib/tauri";
-import { t } from "#lib/i18n/index.svelte";
+import { said, t } from "#lib/i18n/index.svelte";
 import { stateName, type Savepoint } from "#lib/journey";
 
 export interface WebspaceTarget {
@@ -16,13 +17,15 @@ export interface WebspaceTarget {
 
 export type Target = { kind: "netlify"; name: string; site_id: string | null } | ({ kind: "webspace" } & WebspaceTarget);
 
-export type Progress = { step: "preparing" | "taking-offline" } | { step: "uploading"; done: number; total: number };
+export type Progress =
+  | { step: "preparing" | "checking-old" | "checking-new" | "returning" | "checking-draft" | "withdrawing" | "taking-offline" }
+  | { step: "uploading"; done: number; total: number };
 
 /** Etwas, an das Fremde herankommen (ADR-0053). */
 export interface Exposure {
   place: "table" | "uploads" | "address" | "file";
   name: string;
-  audience: "everyone" | "members";
+  audience: "everyone" | "members" | "writers" | "readers";
   change: boolean;
   seen: boolean;
   fields: string[];
@@ -66,6 +69,10 @@ export interface Review {
   stranger: StrangerReport;
   /** Lizenzen der verwendeten Pakete, nur als Hinweis (ADR-0131). */
   licenses: Licenses;
+  /** Das sind die Dateien des Entwurfs, kein neuer Bau (ADR-0151). */
+  draft: boolean;
+  /** Liefe in einem Unterordner nicht, also auf dem Webspace nicht als Entwurf. */
+  rooted: boolean;
 }
 
 export type Obstacle =
@@ -75,7 +82,38 @@ export type Obstacle =
 
 export type Prepared = { result: "ready"; review: Review } | { result: "blocked"; obstacle: Obstacle };
 
-export type Reach = "fine" | "elsewhere" | "incomplete";
+/** Wie das Veröffentlichen ausging (ADR-0136). Einzelheiten zu `setback` stehen im Zustand. */
+export type Outcome =
+  | { result: "fine"; feature: string | null }
+  | { result: "incomplete" }
+  | { result: "setback" }
+  | { result: "unclear"; doubt: "silent" | "elsewhere" | "old" | "unsure" };
+
+export type Flaw =
+  | { flaw: "status"; status: number }
+  | { flaw: "missing"; file: string }
+  | { flaw: "blank" }
+  | ({ flaw: "route"; feature: string } & Omit<TrialFailure, "detail">);
+
+/** Eine Fassung, die online nicht funktionierte. `kept: null`: Die vorige ist wieder da. */
+export type Setback = Flaw & {
+  at: number;
+  commit: string;
+  kept: { why: "first" | "shaky" | "no-way-back" | "chosen" } | { why: "failed"; message: string } | null;
+};
+
+/** Eine Fassung, die nur sieht, wer den Link hat (ADR-0151). */
+export interface Draft {
+  at: number;
+  commit: string;
+  url: string | null;
+  /** Ganz übertragen. Sonst brach es ab. */
+  ready: boolean;
+  checked: boolean;
+  flaw: Flaw | null;
+  /** Wessen Einträge jemand ändert, der ihn ausprobiert. */
+  entries: "own" | "browser" | "everyone";
+}
 
 export interface PublishState {
   target: Target | null;
@@ -85,7 +123,12 @@ export interface PublishState {
   app: boolean;
   offline: Offline;
   releases: { at: number; commit: string }[];
+  setback: Setback | null;
   newer: boolean;
+  draft: Draft | null;
+  /** Das Produkt hat sich seit dem Entwurf verändert. */
+  draft_newer: boolean;
+  can_draft: boolean;
   netlify_account: string | null;
   suggested_name: string;
   /** Das Produkt hat einen eigenen Server und geht nur als Paket hinaus. */
@@ -106,21 +149,38 @@ export const publishApi = {
   cancel: (project: string) => invoke<void>("publish_cancel", { project }),
   discard: (project: string) => invoke<void>("publish_discard", { project }),
   look: (project: string, id: number) => invoke<Review>("publish_look", { project, id }),
-  go: (project: string, id: number, replace: boolean, acceptOpen: boolean) =>
-    invoke<Reach>("publish_go", { project, id, replace, acceptOpen }),
+  go: (project: string, id: number, replace: boolean, acceptOpen: boolean, stay = false) =>
+    invoke<Outcome>("publish_go", { project, id, replace, acceptOpen, stay }),
+  /** Zeigt den bestätigten Stand unter einer eigenen Adresse. */
+  show: (project: string, id: number, acceptOpen: boolean) => invoke<PublishState>("publish_show", { project, id, acceptOpen }),
+  /** Legt genau die gezeigten Dateien zum Veröffentlichen bereit. */
+  adopt: (project: string) => invoke<Review>("publish_adopt", { project }),
+  withdraw: (project: string) => invoke<PublishState>("publish_withdraw", { project }),
   export: (project: string, id: number, folder: string, acceptOpen: boolean) =>
     invoke<string>("publish_export", { project, id, folder, acceptOpen }),
   offline: (project: string) => invoke<PublishState>("publish_offline", { project }),
   forget: (project: string) => invoke<PublishState>("publish_forget", { project }),
-  open: (project: string) => invoke<void>("publish_open", { project }),
+  open: (project: string, draft = false) => invoke<void>("publish_open", { project, draft }),
   /** Die Adresse als QR-Code (SVG). */
-  qr: (project: string) => invoke<string>("publish_qr", { project }),
+  qr: (project: string, draft = false) => invoke<string>("publish_qr", { project, draft }),
 };
 
 /** Die Adresse, unter der das Produkt erscheint oder erscheinen soll. */
 export function address(state: PublishState): string {
   if (state.url) return state.url.replace(/^https?:\/\//, "");
   return state.target?.kind === "netlify" ? `${state.target.name}.netlify.app` : "";
+}
+
+/** Geht dieser Stand erst als Entwurf? `rooted`: erst nach einer kleinen Änderung am Produkt. */
+export function draftable(state: PublishState, review: Review): "yes" | "rooted" | "no" {
+  if (review.server || review.draft || !state.can_draft) return "no";
+  return review.rooted && state.target?.kind === "webspace" ? "rooted" : "yes";
+}
+
+/** Was vor dem Weitergeben zu wissen ist, wenn der Entwurf dieselben Einträge benutzt. */
+export function draftEntries(state: PublishState, draft: Draft): string | null {
+  if (draft.entries === "everyone") return t("publish.draft.everyone");
+  return draft.entries === "browser" && state.online ? t("publish.draft.browser") : null;
 }
 
 /** Ist die Adresse nur ein Wunsch? Der Name kann bei Netlify vergeben sein. */
@@ -143,6 +203,35 @@ export function progressText(progress: Progress): string {
   if (!progress.total) return t("publish.now.connecting");
   if (progress.done === progress.total) return t("publish.now.finishing");
   return t("publish.now.uploading", { done: progress.done, total: progress.total });
+}
+
+/** Was nach dem Veröffentlichen gilt. Zu `setback` gehört `setbackText`. */
+export function outcomeText(outcome: Exclude<Outcome, { result: "setback" }>): string {
+  if (outcome.result === "unclear") return t(`publish.done.${outcome.doubt}`);
+  if (outcome.result === "incomplete") return t("publish.done.incomplete");
+  const tried = outcome.feature ? ` ${t("publish.done.tried", { feature: outcome.feature })}` : "";
+  return t("publish.done.fine") + tried;
+}
+
+/** Woran es online lag, in einem Satz. */
+export function flawText(flaw: Flaw): string {
+  if (flaw.flaw === "route") {
+    return t("publish.flaw.route", { feature: flaw.feature, failure: failureText({ ...flaw, detail: "" }) });
+  }
+  return t(`publish.flaw.${flaw.flaw}`, flaw);
+}
+
+/** Welche Fassung jetzt online ist und warum. */
+export function setbackText(setback: Setback): string {
+  const why = flawText(setback);
+  if (!setback.kept) return t("publish.setback.back", { why });
+  const message = setback.kept.why === "failed" ? said(setback.kept.message) : "";
+  return `${t("publish.setback.stays", { why })} ${t(`publish.kept.${setback.kept.why}`, { message })}`;
+}
+
+/** Der Wunsch, aus dem der Agent die Reparatur baut. */
+export function setbackWish(setback: Flaw): string {
+  return t("publish.wish.setback", { why: flawText(setback) });
 }
 
 /** Name einer früheren Fassung: der gesicherte Schritt dahinter, falls bekannt. */
@@ -174,7 +263,10 @@ export function strangerClear(report: StrangerReport): boolean {
 export function exposureText(e: Exposure): string {
   const parts = [t(`publish.stranger.${e.place}`, { name: e.name })];
   if (e.place !== "file") {
-    parts.push(t(`publish.stranger.${e.audience}${e.change ? ".change" : ""}`));
+    // Bei Rollen in Gruppen geht es immer darum, dass jemand mehr ändern kann, als er darf.
+    const { audience } = e;
+    if (audience === "writers" || audience === "readers") parts.push(t(`publish.stranger.${audience}.change`));
+    else parts.push(t(`publish.stranger.${audience}${e.change ? ".change" : ""}`));
     if (e.seen) parts.push(t("publish.stranger.seen", { fields: e.fields.join(", ") || "–" }));
   }
   return parts.join(" ");

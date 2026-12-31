@@ -4,12 +4,13 @@
 //! Die App sammelt, was gerade offen ist ([`sources`] macht daraus Einträge).
 //! [`State`] ordnet sie, merkt sich Schlummern und Erledigtes und entscheidet,
 //! wann eine Mitteilung fällig ist. [`push`] schickt auf Wunsch einen Hinweis
-//! ohne Inhalt aufs Handy.
+//! ohne Inhalt aufs Handy. [`week`] blickt auf die vorige Woche zurück (ADR-0147).
 
 mod notice;
 pub mod push;
 pub mod sources;
 mod state;
+pub mod week;
 
 use std::path::PathBuf;
 
@@ -57,6 +58,8 @@ pub enum Reason {
     Secrets,
     /// Das Produkt braucht Zugangsschlüssel (ADR-0129).
     Keys,
+    /// Ein vorgemerkter Bau begann nicht (ADR-0149).
+    Overslept,
     Problem,
     Budget,
     /// Eine Datei mit Schutzregeln war beschädigt (ADR-0105).
@@ -89,6 +92,8 @@ pub enum Reason {
     CertificateSoon,
     DomainSoon,
     SiteFaults,
+    /// Menschen haben im Produkt etwas gemeldet (ADR-0154).
+    SiteReports,
 }
 
 /// Wo der Mensch weitermacht.
@@ -111,6 +116,8 @@ pub enum Place {
     Lead,
     /// Der Wächter in „Mein Produkt“.
     Live,
+    /// Die Rückmeldungen in „Mein Produkt“.
+    Reports,
 }
 
 /// Eine Rückfrage, die sich gleich im Posteingang beantworten lässt.

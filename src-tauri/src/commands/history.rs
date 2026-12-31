@@ -165,16 +165,24 @@ pub async fn history_get(app: AppHandle, id: String) -> Result<SessionRecord, St
     blocking(move || HistoryStore::new(&dir).load(&id)).await
 }
 
-/// Verbrauch ab `since` (Unix-Sekunden), optional nur für ein Projekt.
+/// Verbrauch ab `since` und vor `until` (Unix-Sekunden), optional nur für ein Projekt.
 #[tauri::command]
 pub async fn usage_summary(
     app: AppHandle,
     since: Option<i64>,
+    until: Option<i64>,
     project: Option<PathBuf>,
 ) -> Result<UsageSummary, String> {
     let file = usage_file(&app)?;
-    blocking(move || Ok::<_, String>(UsageLedger::new(&file).summary(since, project.as_deref())))
-        .await
+    blocking(move || {
+        let ledger = UsageLedger::new(&file);
+        match until {
+            Some(until) => ledger.between(since, until, project.as_deref()),
+            None => Ok(ledger.summary(since, project.as_deref())),
+        }
+        .map_err(|e| e.to_string())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -195,9 +203,12 @@ pub async fn usage_budget_save(app: AppHandle, config: BudgetConfig) -> Result<(
 pub async fn usage_export_csv(
     app: AppHandle,
     since: Option<i64>,
+    until: Option<i64>,
     project: Option<PathBuf>,
 ) -> Result<String, String> {
     let file = usage_file(&app)?;
-    blocking(move || Ok::<_, String>(UsageLedger::new(&file).export_csv(since, project.as_deref())))
-        .await
+    blocking(move || {
+        Ok::<_, String>(UsageLedger::new(&file).export_csv(since, until, project.as_deref()))
+    })
+    .await
 }

@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::route::Route;
+use super::sight::{Shot, View};
 use super::usable::Usability;
+use super::weigh::{Weight, is_light};
 use crate::storage::write_atomic;
 
 /// Ordner im Projekt, relativ zur Wurzel.
@@ -44,6 +46,10 @@ pub enum FaultKind {
     Missing,
     /// Auf dem Handy ragt etwas über den Rand oder alles ist winzig.
     Phone,
+    /// Seit der letzten Änderung liegen Texte übereinander (ADR-0138).
+    Overlap,
+    /// Die Startseite lädt viel mehr als vorher (ADR-0155).
+    Heavy,
 }
 
 impl FaultKind {
@@ -139,6 +145,24 @@ pub struct Report {
     /// Bedienbarkeit (ADR-0072). `None`, wenn nichts gemessen wurde.
     #[serde(default)]
     pub usability: Option<Usability>,
+    /// Die Startseite, wie sie jetzt aussieht (ADR-0138).
+    #[serde(default)]
+    pub shots: Vec<Shot>,
+    /// Und wie sie aussah, als das Produkt zuletzt fertig war.
+    #[serde(default)]
+    pub earlier: Vec<Shot>,
+    /// Wo beides deutlich voneinander abweicht.
+    #[serde(default)]
+    pub changed: Vec<View>,
+    /// Das Produkt ist mit diesem Aussehen fertig geworden.
+    #[serde(default)]
+    pub settled: bool,
+    /// Was die Startseite am Handy lädt (ADR-0155).
+    #[serde(default)]
+    pub weight: Option<Weight>,
+    /// Und wie viel es war, als sie zuletzt in Ordnung war.
+    #[serde(default)]
+    pub weighed: Option<Weight>,
 }
 
 impl Report {
@@ -153,6 +177,10 @@ impl Report {
             .count()
     }
 
+    pub(crate) fn heavy(&self) -> bool {
+        self.faults.iter().any(|f| f.kind == FaultKind::Heavy)
+    }
+
     fn files(&self) -> Vec<&str> {
         self.pictures
             .iter()
@@ -161,6 +189,13 @@ impl Report {
                     .iter()
                     .flat_map(|f| [&f.before, &f.after])
                     .flatten(),
+            )
+            .chain(self.shots.iter().chain(&self.earlier).map(|s| &s.picture))
+            .chain(
+                self.weight
+                    .iter()
+                    .flat_map(|w| &w.files)
+                    .filter_map(|f| Some(&f.light.as_ref()?.name)),
             )
             .map(String::as_str)
             .collect()
@@ -195,7 +230,7 @@ pub fn save(project: &Path, report: &Report) -> io::Result<()> {
     for entry in fs::read_dir(&dir)?.flatten() {
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if is_picture(&name) && !keep.contains(&name.as_ref()) {
+        if (is_picture(&name) || is_light(&name)) && !keep.contains(&name.as_ref()) {
             let _ = fs::remove_file(entry.path());
         }
     }
@@ -240,12 +275,14 @@ mod tests {
         let place = folder(dir.path()).unwrap();
         fs::write(place.join("alt.png"), "x").unwrap();
         fs::write(place.join("start-handy.png"), "x").unwrap();
+        fs::write(place.join("leicht-ab.jpg"), "x").unwrap();
         let report = Report {
             pictures: vec!["start-handy.png".into()],
             ..Report::default()
         };
         save(dir.path(), &report).unwrap();
         assert!(!place.join("alt.png").exists());
+        assert!(!place.join("leicht-ab.jpg").exists());
         let text = fs::read_to_string(place.join(RESULT)).unwrap();
         assert_eq!(serde_json::from_str::<Report>(&text).unwrap(), report);
         assert_eq!(fs::read_to_string(place.join(".gitignore")).unwrap(), "*\n");

@@ -4,7 +4,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Journey, ProductPicture, Storage};
+use super::overhaul::Guess;
+use super::{Journey, ProductPicture, Storage, Thrift};
 use crate::harness::HarnessKind;
 use crate::history::{BudgetBlock, BudgetScope, BudgetStop, BudgetUnit};
 use crate::logins::Login;
@@ -14,6 +15,10 @@ const RECENT: usize = 8;
 /// Um so viel zählt das jeweils ältere Produkt weniger. Agenten ändern sich.
 const FADING: f64 = 0.85;
 const EXTRA_STEPS: u32 = 2;
+/// Eine große Umstellung braucht meist zwei Schritte und einen Blick auf Reste.
+const OVERHAUL_STEPS: f64 = 3.0;
+/// Wie viele es wirklich werden, weiß vorher niemand (ADR-0141).
+const OVERHAUL_SPREAD: f64 = 0.6;
 /// Weiter reicht keine Messung, danach wachsen die Schritte nicht mehr.
 const MEASURED_STEPS: u32 = 9;
 /// Tests und Prüfungen laufen zwischen den Aufträgen, in den Läufen rund 6 %.
@@ -26,6 +31,9 @@ const BETWEEN: f64 = 0.45;
 const WITHIN: f64 = 0.3;
 /// So viele Produkte braucht es, bis die eigene Streuung überwiegt.
 const TRUST: f64 = 3.0;
+/// So viel unsicherer ist „Ausgewogen“, solange kein eigenes Produkt damit fertig
+/// ist. Ob es spart, weiß noch niemand, deshalb rückt nur der Rand, nicht die Mitte.
+const UNTRIED: f64 = 0.3;
 /// Vier von fünf Produkten sollen in der Spanne liegen.
 const FOUR_OF_FIVE: f64 = 1.28;
 /// Das Sechsfache oder ein Sechstel.
@@ -102,6 +110,9 @@ pub struct Forecast {
     /// So viele davon trafen.
     #[serde(default)]
     pub hits: usize,
+    /// „Ausgewogen“, und noch kein eigenes Produkt damit fertig (ADR-0137).
+    #[serde(default)]
+    pub untried: bool,
 }
 
 /// Die laufend nachgeführte Erwartung während des Baus.
@@ -111,8 +122,8 @@ pub struct Outcome {
     pub cents: Option<Span>,
 }
 
-/// Schätzung und das Modell, für das sie gilt.
-pub type Estimate = (Forecast, Option<String>);
+/// Schätzung und mit wem gebaut wird.
+pub type Estimate = (Forecast, Builder);
 
 /// Was wirklich gebraucht wurde. Pausen und Wartezeiten zählen nicht.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,6 +140,8 @@ pub struct Builder {
     /// Das eingestellte Modell, `None` bei der eigenen Vorgabe des Agenten.
     pub model: Option<String>,
     pub billing: Billing,
+    /// `Balanced` nur, wenn es wirklich ein kleineres Modell gibt.
+    pub thrift: Thrift,
 }
 
 /// Aufwand der ersten Fassung, am Weg gespeichert.
@@ -158,6 +171,12 @@ pub struct Tally {
     /// Steht fest, sobald die erste Fassung fertig ist.
     #[serde(default)]
     pub first: Option<Effort>,
+    /// Womit gebaut wurde, vom Baubeginn.
+    #[serde(default)]
+    pub thrift: Thrift,
+    /// Mitten im Bau umgestellt, taugt für beides nicht als Vergleich.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mixed: bool,
 }
 
 impl Tally {
@@ -346,23 +365,26 @@ fn past<'a>(earlier: &'a [Journey], by: &Builder, job: Job) -> Vec<Past<'a>> {
             old.parts += tally.wishes;
             let own = |b: Billing| b == Billing::Own;
             let billing = tally.forecast.as_ref().map_or(by.billing, |f| f.billing);
-            let same = journey.harness == by.harness && tally.model == by.model;
+            let alike = journey.harness == by.harness && tally.model == by.model;
+            let same = alike && tally.thrift == by.thrift && !tally.mixed;
             // Andere Modelle sagen etwas über die Dauer, aber nichts über den Preis.
             let (time, money) = match () {
                 () if own(billing) != own(by.billing) => (0.0, 0.0),
                 () if same => (1.0, 1.0),
+                // Dasselbe starke Modell, nur anders eingeteilt.
+                () if alike => (0.3, 0.3),
                 () if journey.harness == by.harness => (0.3, 0.0),
                 () => (0.15, 0.0),
             };
-            let alike = if old.storage == job.storage { 1.0 } else { 0.6 };
+            let kin = if old.storage == job.storage { 1.0 } else { 0.6 };
             Some(Past {
                 journey,
                 tally,
                 job: old,
                 spent: tally.first?,
                 same: same && time > 0.0,
-                time: time * alike,
-                money: money * alike,
+                time: time * kin,
+                money: money * kin,
             })
         })
         .collect();
@@ -399,7 +421,13 @@ pub fn forecast(job: Job, by: &Builder, earlier: &[Journey], probe: Option<Effor
     let paid = probe.and_then(|p| p.cents).unwrap_or(0) as f64;
     let prices = with_probe(prices.collect(), paid, PICTURE.1);
 
+    let untried = by.thrift == Thrift::Balanced && !known.iter().any(|p| p.same);
     let span = |rule: f64, (middle, half): (f64, f64)| {
+        let half = if untried {
+            half.hypot(FOUR_OF_FIVE * UNTRIED)
+        } else {
+            half
+        };
         (rule * (middle - half).exp(), rule * (middle + half).exp())
     };
     // Eigene Modelle sind meist langsamer.
@@ -435,6 +463,7 @@ pub fn forecast(job: Job, by: &Builder, earlier: &[Journey], probe: Option<Effor
         limit,
         judged: judged.len(),
         hits: judged.iter().filter(|hit| **hit).count(),
+        untried,
     }
 }
 
@@ -468,11 +497,12 @@ pub fn forecasts(journey: &Journey, by: &Builder, earlier: &[Journey]) -> Vec<Fo
 }
 
 impl Journey {
-    /// Hält Schätzung und Modell zum Baubeginn fest.
+    /// Hält Schätzung, Modell und Einteilung zum Baubeginn fest.
     pub(super) fn expect(&mut self, forecast: Option<Estimate>) {
-        if let (Some(tally), Some((forecast, model))) = (&mut self.tally, forecast) {
+        if let (Some(tally), Some((forecast, by))) = (&mut self.tally, forecast) {
             tally.forecast = Some(forecast);
-            tally.model = model;
+            tally.model = by.model;
+            tally.thrift = by.thrift;
         }
     }
 
@@ -530,6 +560,57 @@ impl Journey {
         }
     }
 
+    /// Was eine große Umstellung an diesem Produkt braucht: nach dem Aufwand der
+    /// ersten Fassung und nach der letzten Umstellung. Fehlt der erste, zählt
+    /// `forecast`, die Schätzung für ein Produkt dieser Größe.
+    pub(super) fn overhaul_guess(&self, forecast: Option<&Forecast>) -> Guess {
+        let tally = self.tally.as_ref();
+        let first = tally.and_then(|t| t.first);
+        let last = self.overhaul.spent;
+        let steps = match self.steps() {
+            0 => self
+                .picture
+                .as_ref()
+                .map_or(EXTRA_STEPS, |p| Job::of(p).steps()),
+            steps => steps,
+        };
+        let middle = |span: Span| (span.from.max(1) as f64 * span.to as f64).sqrt();
+        let guess = |rule: Rule, scale: f64, whole: Option<f64>, last: Option<f64>| {
+            let step = rule.step + rule.growth * f64::from(steps.min(MEASURED_STEPS));
+            let usual = (rule.planning + OVERHAUL_STEPS * step) * scale;
+            let pace = whole.and_then(|w| seen(w, rule.whole(steps) * scale, 1.0));
+            let before: Vec<Seen> = last.and_then(|l| seen(l, usual, 1.0)).into_iter().collect();
+            let (mid, half) = learn(pace.map_or(0.0, |p| p.off), OVERHAUL_SPREAD, &before);
+            (usual * (mid - half).exp(), usual * (mid + half).exp())
+        };
+        let whole = first
+            .map(|f| f.seconds as f64 / 60.0)
+            .or_else(|| forecast.map(|f| middle(f.minutes)));
+        let minutes = guess(
+            SECONDS,
+            CHECKS / 60.0,
+            whole,
+            last.map(|l| l.seconds as f64 / 60.0),
+        );
+        let billing = forecast
+            .or_else(|| tally?.forecast.as_ref())
+            .map_or(Billing::Unknown, |f| f.billing);
+        let price = first
+            .and_then(|f| f.cents)
+            .map(|c| c as f64)
+            .or_else(|| forecast.and_then(|f| f.cents).map(middle))
+            .filter(|_| matches!(billing, Billing::Usage | Billing::Unknown));
+        let paid = last.and_then(|l| l.cents).map(|c| c as f64);
+        // Bei kleinen Zahlen rundet sich die Spanne sonst weg.
+        let mut minutes = rounded_minutes(minutes);
+        minutes.to = minutes.to.max(2 * minutes.from);
+        Guess {
+            billing,
+            minutes,
+            cents: price.map(|whole| rounded_cents(guess(CENTS, 1.0, Some(whole), paid))),
+        }
+    }
+
     /// Schätzung samt Modell für das bestätigte Bild.
     pub fn estimate(&self, by: &Builder, earlier: &[Journey]) -> Estimate {
         let job = self.picture.as_ref().map_or(
@@ -540,6 +621,6 @@ impl Journey {
             Job::of,
         );
         let guess = forecast(job, by, earlier, self.probe());
-        (guess, by.model.clone())
+        (guess, by.clone())
     }
 }

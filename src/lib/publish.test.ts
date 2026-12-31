@@ -7,18 +7,27 @@ import {
   address,
   addressOpen,
   doubtText,
+  draftable,
+  draftEntries,
   emptyWebspace,
   exposureText,
   offlineHere,
+  outcomeText,
   progressText,
   publishApi,
   releaseLabel,
   repairWish,
+  setbackText,
+  setbackWish,
   sizeText,
   signUpText,
   strangerClear,
+  type Draft,
   type Exposure,
+  type Flaw,
+  type Setback,
   type PublishState,
+  type Review,
   type StrangerReport,
 } from "./publish";
 
@@ -29,7 +38,11 @@ const state = (over: Partial<PublishState> = {}): PublishState => ({
   app: false,
   offline: null,
   releases: [],
+  setback: null,
   newer: false,
+  draft: null,
+  draft_newer: false,
+  can_draft: true,
   netlify_account: null,
   suggested_name: "rezepte",
   server: false,
@@ -64,12 +77,17 @@ describe("Veröffentlichen", () => {
     const texts = [
       progressText({ step: "preparing" }),
       progressText({ step: "taking-offline" }),
+      progressText({ step: "checking-old" }),
+      progressText({ step: "checking-new" }),
+      progressText({ step: "returning" }),
+      progressText({ step: "checking-draft" }),
+      progressText({ step: "withdrawing" }),
       progressText({ step: "uploading", done: 0, total: 0 }),
       progressText({ step: "uploading", done: 2, total: 5 }),
       progressText({ step: "uploading", done: 5, total: 5 }),
     ];
-    expect(new Set(texts).size).toBe(5);
-    expect(texts[3]).toContain("2");
+    expect(new Set(texts).size).toBe(10);
+    expect(texts[8]).toContain("2");
   });
 
   it("benennt frühere Fassungen nach dem gesicherten Schritt", () => {
@@ -80,7 +98,7 @@ describe("Veröffentlichen", () => {
 
   it("überträgt nur mit der Kennung des bestätigten Stands", async () => {
     await publishApi.go("/p", 7, false, true);
-    expect(invoke).toHaveBeenLastCalledWith("publish_go", { project: "/p", id: 7, replace: false, acceptOpen: true });
+    expect(invoke).toHaveBeenLastCalledWith("publish_go", { project: "/p", id: 7, replace: false, acceptOpen: true, stay: false });
     await publishApi.prepare("/p");
     expect(invoke).toHaveBeenLastCalledWith("publish_prepare", { project: "/p", commit: null });
     await publishApi.connectWebspace("/p", emptyWebspace(), "x");
@@ -100,12 +118,88 @@ describe("Veröffentlichen", () => {
       [() => publishApi.export("/p", 3, "/o", false), "publish_export", { project: "/p", id: 3, folder: "/o", acceptOpen: false }],
       [() => publishApi.offline("/p"), "publish_offline", { project: "/p" }],
       [() => publishApi.forget("/p"), "publish_forget", { project: "/p" }],
-      [() => publishApi.open("/p"), "publish_open", { project: "/p" }],
+      [() => publishApi.open("/p"), "publish_open", { project: "/p", draft: false }],
     ];
     for (const [call, ...expected] of calls) {
       await call();
       expect(invoke.mock.lastCall).toEqual(expected);
     }
+  });
+});
+
+describe("Online nachsehen", () => {
+  it("sagt zu jedem Ausgang etwas anderes", () => {
+    const outcomes: Parameters<typeof outcomeText>[0][] = [
+      { result: "fine", feature: null },
+      { result: "fine", feature: "Suchen" },
+      { result: "incomplete" },
+      ...(["silent", "elsewhere", "old", "unsure"] as const).map((doubt) => ({ result: "unclear", doubt }) as const),
+    ];
+    const texts = outcomes.map(outcomeText);
+    expect(new Set(texts).size).toBe(texts.length);
+    expect(texts[1]).toContain("Suchen");
+    expect(texts.join()).not.toContain("publish.");
+  });
+
+  it("nennt Grund und Verbleib, und der Wunsch nennt den Grund", () => {
+    const flaws: Flaw[] = [
+      { flaw: "status", status: 503 },
+      { flaw: "missing", file: "app.js" },
+      { flaw: "blank" },
+      { flaw: "route", feature: "Zählen", step: 2, kind: "not-shown", what: "Stand 1" },
+    ];
+    const setback = (flaw: Flaw, kept: Setback["kept"] = null): Setback => ({ ...flaw, at: 1, commit: "a", kept });
+    const texts = flaws.map((flaw) => setbackText(setback(flaw)));
+    for (const [i, part] of ["503", "app.js", "empty", "Stand 1"].entries()) {
+      expect(texts[i]).toContain(part);
+      expect(setbackWish(setback(flaws[i]))).toContain(part);
+    }
+    const kept = [
+      ...(["first", "shaky", "no-way-back", "chosen"] as const).map((why) => ({ why })),
+      { why: "failed", message: "weg" } as const,
+    ].map((k) => setbackText(setback(flaws[2], k)));
+    expect(new Set([...kept, texts[2]]).size).toBe(6);
+    expect(kept[4]).toContain("weg");
+    expect([...texts, ...kept].join()).not.toContain("publish.");
+  });
+});
+
+describe("Entwurf", () => {
+  const review = (over: Partial<Review> = {}) => ({ server: false, draft: false, rooted: false, ...over }) as Review;
+  const webspace = { kind: "webspace", ...emptyWebspace() } as const;
+
+  it("bietet ihn nur an, wo er läuft", () => {
+    expect(draftable(state(), review())).toBe("yes");
+    expect(draftable(state(), review({ rooted: true }))).toBe("yes");
+    expect(draftable(state({ target: webspace }), review({ rooted: true }))).toBe("rooted");
+    expect(draftable(state({ target: webspace }), review())).toBe("yes");
+    expect(draftable(state({ can_draft: false }), review())).toBe("no");
+    expect(draftable(state(), review({ draft: true }))).toBe("no");
+    expect(draftable(state(), review({ server: true }))).toBe("no");
+  });
+
+  it("warnt, wenn der Entwurf echte Einträge ändert", () => {
+    const draft = (entries: Draft["entries"]) => ({ entries }) as Draft;
+    expect(draftEntries(state({ online: true }), draft("own"))).toBeNull();
+    expect(draftEntries(state(), draft("browser"))).toBeNull();
+    expect(draftEntries(state({ online: true }), draft("browser"))).toContain("page");
+    expect(draftEntries(state(), draft("everyone"))).toContain("everywhere");
+  });
+
+  it("öffnet und zeigt wahlweise den Entwurf", async () => {
+    invoke.mockReset().mockResolvedValue(undefined);
+    await publishApi.show("/p", 3, true);
+    await publishApi.adopt("/p");
+    await publishApi.withdraw("/p");
+    await publishApi.open("/p", true);
+    await publishApi.qr("/p", true);
+    expect(invoke.mock.calls).toEqual([
+      ["publish_show", { project: "/p", id: 3, acceptOpen: true }],
+      ["publish_adopt", { project: "/p" }],
+      ["publish_withdraw", { project: "/p" }],
+      ["publish_open", { project: "/p", draft: true }],
+      ["publish_qr", { project: "/p", draft: true }],
+    ]);
   });
 });
 
@@ -144,6 +238,8 @@ describe("Fremdenblick", () => {
       exposureText({ ...notes, change: true }),
       exposureText({ ...notes, audience: "members" }),
       exposureText({ ...notes, audience: "members", change: true }),
+      exposureText({ ...notes, audience: "writers", change: true }),
+      exposureText({ ...notes, audience: "readers", change: true }),
       exposureText({ ...notes, seen: true, fields: ["name", "email"] }),
     ];
     expect(new Set(texts).size).toBe(texts.length);

@@ -21,6 +21,10 @@ export interface LinkSettings {
   /** Ordner für neue Produkte. `null`: am üblichen Ort. */
   folder: string | null;
   changes: boolean;
+  /** Pins der Projektleitung zeigen (ADR-0144). */
+  pins: boolean;
+  /** Wirkt nur mit `pins` und `remote_control`. */
+  steer: boolean;
   relay_url: string | null;
 }
 

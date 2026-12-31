@@ -5,11 +5,13 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use super::draft::{Draft, draft_url};
 use super::host::PublishError;
+use super::live::Flaw;
 use super::offline::Offline;
 
 /// So viele frühere Fassungen bleiben zum Zurückholen in der Liste.
-const KEEP: usize = 10;
+pub(crate) const RELEASES_KEPT: usize = 10;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WebspaceTarget {
@@ -54,6 +56,33 @@ pub struct Release {
     pub commit: String,
 }
 
+/// Eine Fassung, die online nicht funktionierte (ADR-0136).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Setback {
+    pub at: i64,
+    pub commit: String,
+    #[serde(flatten)]
+    pub flaw: Flaw,
+    /// Warum sie trotzdem online blieb. `None`: Die vorige ist wieder da.
+    #[serde(default)]
+    pub kept: Option<Kept>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "why", rename_all = "kebab-case")]
+pub enum Kept {
+    /// Vorher war nichts online.
+    First,
+    /// Auch die vorige Fassung lief zuletzt nicht zuverlässig.
+    Shaky,
+    /// Die vorige ließ sich nicht aufheben.
+    NoWayBack,
+    /// Der Mensch wollte es so.
+    Chosen,
+    /// Das Zurückholen selbst scheiterte.
+    Failed { message: String },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Publication {
     pub project: PathBuf,
@@ -75,6 +104,12 @@ pub struct Publication {
     /// Was online steht, öffnet sich auch ohne Internet (ADR-0119).
     #[serde(default)]
     pub offline: Option<Offline>,
+    /// Die letzte Veröffentlichung klappte online nicht.
+    #[serde(default)]
+    pub setback: Option<Setback>,
+    /// Eine Fassung, die nur sieht, wer den Link hat (ADR-0151).
+    #[serde(default)]
+    pub draft: Option<Draft>,
 }
 
 impl Publication {
@@ -93,7 +128,33 @@ impl Publication {
             title: None,
             app: false,
             offline: None,
+            setback: None,
+            draft: None,
         }
+    }
+
+    /// Eine bei Netlify abgeschaltete Seite zeigt auch keine Entwürfe. Sie dafür
+    /// einzuschalten brächte die alte Fassung wieder ins Netz.
+    pub fn can_draft(&self) -> bool {
+        matches!(self.target, Target::Webspace(_)) || self.online || self.releases.is_empty()
+    }
+
+    /// Sehen inzwischen alle, was der Entwurf zeigt?
+    pub fn draft_is_live(&self) -> bool {
+        self.online
+            && self
+                .draft
+                .as_ref()
+                .is_some_and(|d| self.releases.first().is_some_and(|r| r.commit == d.commit))
+    }
+
+    /// Derselbe Ort hat einen erneuerten Zugang oder eine andere Adresse.
+    pub fn reconnect(&mut self, space: WebspaceTarget) {
+        if let Some(draft) = &mut self.draft {
+            draft.url = Some(draft_url(&space, &draft.place));
+        }
+        self.url = Some(space.url.clone());
+        self.target = Target::Webspace(space);
     }
 
     pub fn released(&mut self, at: i64, commit: &str) {
@@ -106,7 +167,7 @@ impl Publication {
                 commit: commit.to_string(),
             },
         );
-        self.releases.truncate(KEEP);
+        self.releases.truncate(RELEASES_KEPT);
     }
 }
 
@@ -148,6 +209,10 @@ impl PublishStore {
 
     pub fn get(&self, project: &Path) -> Result<Option<Publication>, PublishError> {
         Ok(self.read()?.remove(&key(project)))
+    }
+
+    pub fn list(&self) -> Result<Vec<Publication>, PublishError> {
+        Ok(self.read()?.into_values().collect())
     }
 
     pub fn put(&self, publication: &Publication) -> Result<(), PublishError> {

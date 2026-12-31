@@ -3,7 +3,7 @@ import { element } from "./api.js";
 
 /** Der Code aus der geöffneten Adresse, etwa `#invite=…`. Danach steht er nicht mehr im Verlauf. */
 export function takeCode() {
-  const found = /^#(invite|reset)=([\w-]{1,200})$/.exec(location.hash);
+  const found = /^#(invite|reset|mail|stop)=([\w-]{1,200})$/.exec(location.hash);
   if (!found) return null;
   history.replaceState(null, "", location.pathname);
   return { kind: found[1], code: found[2] };

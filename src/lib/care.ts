@@ -147,9 +147,12 @@ export interface SecretFinding {
   line: number;
   rule: string;
   preview: string;
+  /** Prüfsumme und höchstens die letzten vier Zeichen, leer bei Prüfungen aus älteren Versionen. */
+  id?: string;
+  tail?: string;
 }
 
-export type UncheckedReason = "no-lockfile" | "unknown-format" | "unreadable" | "unpinned" | "foreign-source";
+export type UncheckedReason = "no-lockfile" | "unknown-format" | "unreadable" | "unpinned" | "foreign-source" | "shallow-history";
 
 /** Was sich nicht mit der Datenbank abgleichen ließ. */
 export interface Unchecked {
@@ -164,7 +167,6 @@ export interface SecurityReport {
   unchecked: Unchecked[];
   vulnerabilities: Vulnerability[];
   database_error: string | null;
-  secrets: SecretFinding[];
 }
 
 export interface SecurityCiPreview {

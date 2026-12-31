@@ -46,6 +46,14 @@ pub fn brief(automation: &Automation, cause: Cause, events: &[Event]) -> String 
             (true, _) => "An example of what can start this job",
             (false, Cause::Comment) => "New comments since the last run",
             (false, Cause::Ci) => "CI run that just finished",
+            (false, Cause::Merged) => "Pull requests merged since the last run",
+            (false, Cause::Release) => "New versions of the project since the last run",
+            (false, Cause::Product) => "What DEVwerft saw at the published product",
+            (false, Cause::Care) => "What the repository check by DEVwerft found",
+            (false, Cause::After) => {
+                "Reports of the automation that ran before this one. Its changes, if any, are in \
+                 a separate working copy and not in the project"
+            }
             (false, _) => "New issues since the last run",
         };
         text.push_str(&format!(
@@ -70,6 +78,17 @@ pub fn brief(automation: &Automation, cause: Cause, events: &[Event]) -> String 
          in one sentence. Report only what you really did and saw.",
     );
     text
+}
+
+/// Was der Auftrag von `events` braucht, um später noch einmal derselbe zu sein.
+pub(super) fn essence(events: &[Event]) -> Vec<Event> {
+    let mut kept = events.to_vec();
+    for (at, event) in kept.iter_mut().enumerate() {
+        // Ein Zeichen mehr zeigt, dass gekürzt wurde.
+        let room = if at < EVENTS_FULL { BODY + 1 } else { 0 };
+        event.body = event.body.trim().chars().take(room).collect();
+    }
+    kept
 }
 
 fn describe(event: &Event, room: usize) -> (String, usize) {

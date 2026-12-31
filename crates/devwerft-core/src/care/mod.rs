@@ -7,6 +7,7 @@ mod ci;
 mod deps;
 mod ecosystem;
 mod guide;
+pub(crate) mod leaks;
 mod licenses;
 mod lockfiles;
 mod npm;
@@ -28,6 +29,9 @@ pub use deps::{
 };
 pub use ecosystem::{Ecosystem, Project, detect_projects};
 pub use guide::{MissingInGuide, check_guides};
+pub use leaks::{
+    Guided, Leak, LeakError, LeakStore, Leaks, Origin, Place, Provider, Settled, Verdict,
+};
 pub use licenses::{
     LicenseGroup, LicenseTexts, Licenses, PackageLicense, Shelves, check_licenses, license_texts,
 };
@@ -37,7 +41,7 @@ pub use packages::{
     Cooldown, CooldownStore, Held, HoldReason, Inspector, PackageGate, RaiseError, Want, can_raise,
     close_holes, explain_all, locked_version, manifests_naming, raise, relock,
 };
-pub(crate) use packages::{Snapshot, compatible, snapshot};
+pub(crate) use packages::{LOCKS, Snapshot, compatible, prerelease, snapshot};
 pub(crate) use publish::git_command;
 pub use publish::{GitAuth, GitPush, SystemGit, push_release};
 pub use release::{

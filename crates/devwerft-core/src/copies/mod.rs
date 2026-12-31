@@ -17,6 +17,7 @@ use std::collections::BTreeSet;
 use std::collections::hash_map::DefaultHasher;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use serde::Serialize;
 
@@ -435,8 +436,40 @@ impl Copies {
     /// `target` …). Danach muss die Einrichtung wieder laufen.
     pub fn slim(&self, repo: &Repo, name: &str) -> Result<(), CopyError> {
         let worktree = repo.worktree(name)?;
+        let spare = space::rebuildable(&worktree.path, &self.kept(&worktree.path));
+        if spare.is_empty() {
+            return Ok(());
+        }
         self.store.set_ready(&worktree.path, false)?;
-        Ok(space::slim(&worktree.path, &self.kept(&worktree.path))?)
+        Ok(space::slim(&worktree.path, &spare)?)
+    }
+
+    /// Löscht alte Pakete einer Kopie, in der seit `before` nichts mehr geschah
+    /// (ADR-0148). Gibt den frei gewordenen Platz zurück. Ob dort gerade ein
+    /// Agent arbeitet, weiß nur die App.
+    pub fn tidy(&self, repo: &Repo, name: &str, before: SystemTime) -> Result<u64, CopyError> {
+        let worktree = repo.worktree(name)?;
+        // Kopien, die nicht im Verzeichnis stehen, hat jemand anders angelegt.
+        let Some(record) = self.store.record(&worktree.path) else {
+            return Ok(0);
+        };
+        if worktree.missing || port::is_used(record.port) {
+            return Ok(0);
+        }
+        if let Some(beside) = worktree.path.parent() {
+            crate::space::sweep(beside);
+        }
+        let freed = space::tidy(&worktree.path, &record.carried, before);
+        // Auch nach einem Fehler: Ein Teil kann schon weg sein.
+        if !matches!(freed, Ok(0)) {
+            self.store.set_ready(&worktree.path, false)?;
+        }
+        Ok(freed?)
+    }
+
+    /// Alle Projekte, zu denen Arbeitskopien im Verzeichnis stehen.
+    pub fn projects(&self) -> BTreeSet<PathBuf> {
+        self.store.projects()
     }
 
     fn kept(&self, path: &Path) -> Vec<String> {

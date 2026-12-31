@@ -26,7 +26,7 @@ Wird ein Testlauf oder Build nicht fertig, beendet DEVwerft ihn nach 30 Minuten,
 
 ### Der Rechner bleibt wach
 
-Solange Agenten arbeiten, schläft dein Rechner nicht von selbst ein. Der Bildschirm geht trotzdem aus. Sind alle fertig oder warten sie auf dich, gilt wieder deine übliche Einstellung.
+Solange Agenten arbeiten oder in „Mein Produkt“ ein Bau vorgemerkt ist, schläft dein Rechner nicht von selbst ein. Der Bildschirm geht trotzdem aus. Sind alle fertig oder warten sie auf dich, gilt wieder deine übliche Einstellung.
 
 - **Auf Akku** darf der Rechner einschlafen, damit der Akku nicht leer wird. Schließ für lange Arbeit das Netzteil an.
 - **Klappst du den Deckel zu** oder legst den Rechner selbst schlafen, schläft er meist trotzdem ein. Die Arbeit ruht dann, bis er wieder wach ist. Bricht der Agent dabei ab, machst du mit „Fortsetzen“ weiter.
@@ -226,6 +226,12 @@ Ganz oben in der Seitenleiste steht **Wartet auf dich**, mit einer Zahl, sobald 
 - **Fertiges**, auch ein lokales Modell, das geladen und geprüft ist. Es verschwindet, sobald du es geöffnet hast, oder mit „Erledigt“.
 
 Passt es gerade nicht, wähle „In einer Stunde“ oder „Morgen früh“. Was du verschoben hast, steht unten in der Liste.
+
+### Deine letzte Woche
+
+Ab Montag steht hier oben ein Überblick über die Woche davor, aus allen Projekten: was fertig wurde, welche Sitzungen, Automationen und Pflegeprüfungen liefen, was scheiterte und was es gekostet hat. Klickst du auf eine Zahl, kommst du dorthin, wo sie herkommt. Nicht jeder Agent meldet Kosten, dann steht dabei, für wie viele Läufe sie gelten.
+
+Der Überblick bleibt die Woche über gleich, bis du „Gelesen“ wählst. In einer ruhigen Woche ist es nur ein Satz. Er entsteht ohne Agent, kostet also nichts, und meldet sich nicht von selbst. Unter „Mitteilungen“ schaltest du ihn mit „Wochenüberblick zeigen“ ab.
 
 ### Mitteilungen
 

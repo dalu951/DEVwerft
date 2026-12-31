@@ -196,6 +196,10 @@ pub struct Thread {
     /// Grenze, entscheidet der Mensch.
     #[serde(default)]
     pub woken: bool,
+    /// Eine Nachricht oder ein Klick am Handy treibt ihn an. So lange arbeitet er
+    /// vorsichtig, egal was am Rechner erlaubt ist (ADR-0144).
+    #[serde(default)]
+    pub afar: bool,
     pub created: i64,
     #[serde(default)]
     pub started: Option<i64>,
@@ -503,6 +507,8 @@ impl Board {
         let rests = resume && !thread.woken && thread.state == State::Paused;
         thread.again = ending.again.filter(|_| rests);
         thread.ended = Some(at);
+        // Wer nur unterbrochen ist, hat den Auftrag vom Handy noch vor sich.
+        thread.afar &= thread.state == State::Paused || !thread.notes.is_empty();
         // Wer angehalten wurde, hat kein Ergebnis. Und wessen Arbeit der Mensch
         // gerade übernehmen will, dem hilft die Leitung nicht.
         thread.news = match thread.state {
@@ -540,6 +546,7 @@ impl Board {
         thread.news = false;
         // Der Mensch ist wieder dabei.
         (thread.again, thread.woken, thread.alone) = (None, false, false);
+        thread.afar = false;
         self.follow_ups = 0;
         true
     }
@@ -614,6 +621,7 @@ impl Board {
                 news: false,
                 again: None,
                 woken: false,
+                afar: false,
                 created: at,
                 started: None,
                 ended: None,

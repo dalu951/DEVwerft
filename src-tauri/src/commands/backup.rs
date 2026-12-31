@@ -765,7 +765,10 @@ fn sync(app: &AppHandle, path: &str, mirror: &Mirror) -> Result<MirrorOutcome, B
     let auth = auth_for_url(&account, &token, &mirror.url).ok_or_else(|| {
         git("Die Adresse des Ziels passt nicht zum Konto oder ist unverschlüsselt.".into())
     })?;
-    run_mirror(Path::new(path), &mirror.url, Some(&auth), &mirror.pushed)
+    let path = Path::new(path);
+    let settled = super::leaks::store(app).map_err(git)?.settled(path);
+    let settled = settled.map_err(|e| git(e.to_string()))?;
+    run_mirror(path, &mirror.url, Some(&auth), &mirror.pushed, &settled)
 }
 
 /// Gleicht einen eingerichteten Spiegel ab. `None`, wenn er schon läuft.

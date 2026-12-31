@@ -4,12 +4,15 @@
   // Verbrauch je Modell, Projekt, Aufgabenart und Tag (ADR-0018, ADR-0035, ADR-0049). Die Daten liegen nur lokal.
   import { amounts, parseLimit } from "#lib/budget.svelte";
   import { harnessLabels } from "#lib/models";
+  import { takeFocus } from "#lib/focusTrap";
   import { workspace } from "#lib/projects.svelte";
+  import { usageWish } from "#lib/usageWish.svelte";
   import {
     evaluateBudget,
     formatCost,
     formatTokens,
     historyApi,
+    periodEnd,
     periodStart,
     type BudgetConfig,
     type DailyUsage,
@@ -21,11 +24,17 @@
 
   const periods: { value: Period; readonly label: string }[] = [
     { value: "week", get label() { return t("usage.week"); } },
+    { value: "last-week", get label() { return t("usage.lastWeek"); } },
     { value: "month", get label() { return t("usage.month"); } },
     { value: "all", get label() { return t("usage.all"); } },
   ];
 
-  let period = $state<Period>("month");
+  // Der Wochenüberblick führt zu genau seinen Zahlen (ADR-0147).
+  const wished = usageWish.take();
+  let period = $state<Period>(wished ?? "month");
+  const reveal = (node: HTMLElement) => {
+    if (wished) takeFocus(node);
+  };
   let summary = $state<UsageSummary | null>(null);
   let month = $state<{ all: UsageTotals; project: UsageTotals | null } | null>(null);
   let budget = $state<BudgetConfig>({
@@ -53,7 +62,7 @@
   $effect(() => {
     const since = periodStart(period);
     historyApi
-      .usage(since)
+      .usage(since, null, periodEnd(period))
       .then((s) => {
         summary = s;
         error = null;
@@ -137,7 +146,7 @@
     error = null;
     notice = null;
     try {
-      const csv = await historyApi.exportCsv(periodStart(period));
+      const csv = await historyApi.exportCsv(periodStart(period), null, periodEnd(period));
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -223,7 +232,7 @@
 
 <section class="usage" aria-labelledby="h-usage">
   <div class="usage-head">
-    <h2 id="h-usage">{t("usage.title")}</h2>
+    <h2 id="h-usage" tabindex="-1" use:reveal>{t("usage.title")}</h2>
     <div class="head-actions">
       <div class="segments" role="tablist" aria-label={t("usage.period")}>
         {#each periods as p}

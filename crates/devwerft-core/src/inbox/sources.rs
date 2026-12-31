@@ -12,8 +12,8 @@ use crate::journey::{Journey, Need};
 use crate::logins::Barred;
 use crate::review::Review;
 use crate::talks::{Round, Stage};
-use crate::upgrade::{Ending, Upgrade};
-use crate::uptime::Trouble;
+use crate::upgrade::{CLOSED, Ending, Upgrade};
+use crate::uptime::{Report, Trouble};
 
 /// Länge von Titel und Einzelheit in der Liste.
 const SUBJECT: usize = 140;
@@ -159,6 +159,12 @@ pub fn journey(journey: &Journey) -> Option<Item> {
         Need::Trust { message } => (Kind::Approval, Reason::Trust, "trust", message.clone()),
         Need::Secrets { files } => (Kind::Question, Reason::Secrets, "secrets", files.join(", ")),
         Need::Keys { services } => (Kind::Question, Reason::Keys, "keys", services.join(", ")),
+        Need::Overslept => (
+            Kind::Question,
+            Reason::Overslept,
+            "overslept",
+            String::new(),
+        ),
         Need::Problem { message } => (Kind::Question, Reason::Problem, "problem", message.clone()),
     };
     // Der letzte Eintrag im Protokoll unterscheidet ein neues Mal vom alten.
@@ -210,18 +216,24 @@ pub fn local_model(model: &str, name: &str, problem: Option<&str>, at: i64) -> I
     }
 }
 
-/// Ergebnis einer Automation (ADR-0077). Nach Zeitplan zählt nur das jüngste,
-/// jedes Ereignis dagegen für sich. Was der Mensch selbst anhielt, weiß er.
+/// Ergebnis einer Automation (ADR-0077). Was regelmäßig kommt, ersetzt das
+/// vorige, jedes andere Ereignis dagegen für sich. Was der Mensch selbst anhielt, weiß er,
+/// und was nach einer Nutzungsgrenze neu beginnt, ist noch nicht fertig.
 pub fn automation(automation: &Automation, run: &Run) -> Option<Item> {
     let reason = match run.status {
         RunStatus::Done => Reason::Finished,
         RunStatus::Failed => Reason::Failed,
         RunStatus::Interrupted => Reason::Interrupted,
-        RunStatus::Running | RunStatus::Cancelled => return None,
+        RunStatus::Running | RunStatus::Cancelled | RunStatus::Postponed => return None,
     };
     let id = match run.cause {
-        Cause::Schedule | Cause::Trial => &automation.id,
-        Cause::Issue | Cause::Comment | Cause::Ci => &run.id,
+        Cause::Schedule | Cause::Care | Cause::After | Cause::Trial => &automation.id,
+        Cause::Issue
+        | Cause::Comment
+        | Cause::Ci
+        | Cause::Merged
+        | Cause::Release
+        | Cause::Product => &run.id,
     };
     Some(Item {
         project: Some(automation.draft.project.clone()),
@@ -246,6 +258,9 @@ pub fn upgrade_id(id: u64) -> String {
 pub fn upgrade(upgrade: &Upgrade) -> Option<Item> {
     let (reason, detail) = match upgrade.state.ending.as_ref()? {
         Ending::Done => (Reason::Finished, ""),
+        Ending::Stopped { reason, .. } if upgrade.state.resumable && reason == CLOSED => {
+            (Reason::CutOff, "")
+        }
         Ending::Stopped { reason, .. } => (Reason::Failed, reason.as_str()),
         // Wer selbst anhielt, weiß es.
         Ending::Cancelled => return None,
@@ -408,6 +423,23 @@ pub fn live(project: &Path, host: &str, trouble: &Trouble, at: i64) -> Item {
             at,
         )
     }
+}
+
+/// Menschen haben im Produkt etwas gemeldet. Kommt eine Meldung dazu, ist es
+/// eine neue Sache. Ihre Worte stehen nicht im Posteingang.
+pub fn reports(project: &Path, host: &str, reports: &[Report], at: i64) -> Option<Item> {
+    let newest = reports.first()?;
+    Some(Item {
+        project: Some(project.to_path_buf()),
+        subject: shorten(host, SUBJECT),
+        ..item(
+            format!("reports:{}:{}", project.display(), newest.id),
+            Kind::Live,
+            Reason::SiteReports,
+            Place::Reports,
+            at,
+        )
+    })
 }
 
 /// Arbeit im Hintergrund wartet, weil im Projekt Neues nicht freigegeben ist.

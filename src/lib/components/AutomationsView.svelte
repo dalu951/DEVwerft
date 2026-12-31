@@ -123,10 +123,10 @@
 
 {#if editing}
   {#key editing}
-    <AutomationForm {project} {harnesses} automation={editing.automation} start={editing.start} understood={editing.understood} onSaved={saved} onCancel={() => (editing = null)} />
+    <AutomationForm {project} {harnesses} all={overview?.automations ?? []} automation={editing.automation} start={editing.start} understood={editing.understood} onSaved={saved} onCancel={() => (editing = null)} />
   {/key}
 {:else if overview && (describing || !overview.automations.length)}
-  <AutomationWords {project} {harnesses} onReady={ready} onCancel={overview.automations.length ? () => (describing = false) : null} />
+  <AutomationWords {project} {harnesses} all={overview.automations} onReady={ready} onCancel={overview.automations.length ? () => (describing = false) : null} />
 {/if}
 
 {#if overview && !editing}
@@ -138,16 +138,22 @@
           <input type="checkbox" role="switch" checked={a.enabled} disabled={busy === a.id} aria-label={t("automations.enable", { name: a.name })} onchange={(e) => act(a.id, () => automationsApi.enable(a.id, e.currentTarget.checked))} />
           <span>
             <strong>{a.name}</strong>
-            <span class="muted">{triggerText(a.trigger)}</span>
+            <span class="muted">{triggerText(a.trigger, overview.automations)}</span>
           </span>
         </label>
         <span class="ui-badge {stateTone[state]}">{t(`automations.state.${state}`)}</span>
       </div>
       <p class="task">{a.task}</p>
       {#if a.problem && a.enabled}
-        <div class="notice warn">{said(a.problem)}</div>
+        <div class="notice warn"><Pointed text={said(a.problem)} /></div>
       {:else}
         <AccountNote harness={a.harness} project={a.project} />
+      {/if}
+      {#if a.resumes}
+        <div class="notice warn waits">
+          <span>{t("automations.resumes", { time: whenText(a.resumes) })}</span>
+          <button class="secondary" aria-label={t("automations.skipName", { name: a.name })} disabled={busy === a.id} onclick={() => act(a.id, () => automationsApi.skip(a.id))}>{t("automations.skip")}</button>
+        </div>
       {/if}
       <p class="muted facts">
         {#if a.next_run && !overview.paused}<span>{t("automations.next", { time: whenText(a.next_run) })}</span>{/if}
@@ -198,6 +204,7 @@
   h2 { margin: 0 0 8px; }
   .automation { margin-bottom: 12px; display: grid; gap: 10px; }
   .automation .notice { margin: 0; }
+  .waits { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
   .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
   .switch { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; min-width: 0; }
   .switch > span { display: grid; gap: 2px; overflow-wrap: anywhere; }

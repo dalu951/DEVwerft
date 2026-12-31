@@ -13,8 +13,9 @@ use std::time::{Duration, SystemTime};
 use devwerft_core::forge::{ForgeError, HttpClient, HttpRequest, HttpResponse};
 use devwerft_core::inbox::{Kind, Place, Reason, State, sources};
 use devwerft_core::uptime::{
-    Answer, Certificate, Eyes, Fault, KEY_FILE, Registration, Subject, Trouble, UptimeStore, Watch,
-    Web, genuine, label_package, look, new_key, parse_faults, registration,
+    Answer, Certificate, Eyes, Fault, KEY_FILE, Registration, Report, Subject, Trouble,
+    UptimeStore, Verdict, Watch, Web, genuine, label_package, look, new_key, parse_faults,
+    parse_reports, registration, split_reports, topics, wish,
 };
 
 const NOW: i64 = 1_800_000_000;
@@ -29,6 +30,7 @@ struct Stage {
     certificate: Cell<Option<Certificate>>,
     until: Cell<Option<i64>>,
     faults: RefCell<Option<Vec<Fault>>>,
+    reports: RefCell<Option<Vec<Report>>>,
     asked: RefCell<Vec<&'static str>>,
 }
 
@@ -40,6 +42,7 @@ impl Default for Stage {
             certificate: Cell::new(Some(lasts(80, 90))),
             until: Cell::new(Some(NOW + 300 * DAY)),
             faults: RefCell::new(None),
+            reports: RefCell::new(None),
             asked: RefCell::default(),
         }
     }
@@ -67,6 +70,9 @@ impl Eyes for Stage {
     fn faults(&self, _: &str, _: &str) -> Option<Vec<Fault>> {
         self.asked.borrow_mut().push("faults");
         self.faults.borrow().clone()
+    }
+    fn reports(&self, _: &str, _: &str) -> Option<Vec<Report>> {
+        self.reports.borrow().clone()
     }
 }
 
@@ -115,6 +121,40 @@ fn ein_ausfall_braucht_eine_bestaetigung_und_verschwindet_von_selbst() {
 
     stage.page.set(Answer::Fine);
     assert!(check(&mut watch, &stage, down + 65 * MINUTE).is_empty());
+}
+
+/// Darauf warten Automationen (ADR-0139).
+#[test]
+fn jeder_wechsel_steht_einmal_mit_nummer_da() {
+    let stage = Stage::default();
+    let mut watch = Watch::default();
+    let mut now = NOW;
+    let mut look_twice = |watch: &mut Watch, answer: Answer| {
+        stage.page.set(answer);
+        for _ in 0..2 {
+            now += 2 * MINUTE;
+            check(watch, &stage, now);
+        }
+        // Wie nach einem Neustart.
+        *watch = serde_json::from_str(&serde_json::to_string(watch).unwrap()).unwrap();
+        let turns = watch.turns.iter();
+        turns.map(|t| (t.number, t.answer)).collect::<Vec<_>>()
+    };
+    let bad = Answer::Status { code: 502 };
+    assert_eq!(look_twice(&mut watch, Answer::Fine), []);
+    assert_eq!(look_twice(&mut watch, bad), [(1, bad)]);
+    // Dieselbe Störung mit anderem Gesicht, auch über eine neue Fassung hinweg.
+    assert_eq!(look_twice(&mut watch, Answer::Elsewhere), [(1, bad)]);
+    watch.restart(NOW);
+    assert_eq!(look_twice(&mut watch, bad), [(1, bad)]);
+    let back = [(1, bad), (2, Answer::Fine)];
+    assert_eq!(look_twice(&mut watch, Answer::Fine), back);
+    for _ in 0..15 {
+        look_twice(&mut watch, bad);
+        look_twice(&mut watch, Answer::Fine);
+    }
+    assert_eq!(watch.turns.len(), 20);
+    assert_eq!(watch.turns.last().unwrap().number, 32);
 }
 
 #[test]
@@ -344,6 +384,135 @@ fn aus_fremden_antworten_wird_nie_ein_auftrag() {
     }
 }
 
+fn report(n: u32, text: &str, page: &str) -> Report {
+    Report {
+        id: format!("00000000-0000-4000-8000-{n:012}"),
+        text: text.into(),
+        page: Some(page.into()),
+        at: NOW - i64::from(n),
+        hidden: Vec::new(),
+    }
+}
+
+#[test]
+fn rueckmeldungen_bleiben_bis_sie_jemand_annimmt_oder_abhakt() {
+    let stage = Stage::default();
+    let mut watch = Watch::default();
+    let with_key = Subject {
+        key: Some("k".into()),
+        ..subject()
+    };
+    let step = |watch: &mut Watch, now: i64| {
+        let found = look(watch, &with_key, &stage, now, true);
+        watch.learn(found, now);
+        watch.reports(URL)
+    };
+    let (a, b) = (report(1, "Suche leer", "/"), report(2, "Datum falsch", "/"));
+    // Ein Paket ohne diesen Knopf ist keine Störung.
+    assert_eq!(step(&mut watch, NOW), []);
+    *stage.reports.borrow_mut() = Some(vec![a.clone(), b.clone()]);
+    assert_eq!(step(&mut watch, NOW + 1), [a.clone(), b.clone()]);
+    // Eine Rückmeldung ist keine Störung.
+    assert_eq!(watch.troubles(URL, NOW + 1), []);
+    assert_eq!(watch.verdict(URL, NOW + 1), Some(Verdict::Good));
+
+    watch.settle(&[a.id.clone(), "unbekannt".into()]);
+    assert_eq!(watch.reports(URL), std::slice::from_ref(&b));
+    assert_eq!(step(&mut watch, NOW + 2), std::slice::from_ref(&b));
+    // Eine neue Fassung erledigt nichts und holt nichts Erledigtes zurück.
+    watch.restart(NOW + 3);
+    assert_eq!(watch.reports(URL), std::slice::from_ref(&b));
+    assert_eq!(step(&mut watch, NOW + 4), [b]);
+    // Ein Aussetzer löscht nichts, ein gelöschtes Konto schon.
+    let saved = stage.reports.replace(None);
+    assert_eq!(step(&mut watch, NOW + 5).len(), 1);
+    stage.reports.replace(saved.map(|_| Vec::new()));
+    assert_eq!(step(&mut watch, NOW + 6), []);
+    // Unter einer anderen Adresse gilt das nicht.
+    assert_eq!(watch.reports("https://andere.example"), []);
+}
+
+#[test]
+fn gleiches_kommt_zusammen_und_verschiedenes_nicht() {
+    let list = [
+        report(1, "Der Speichern-Knopf geht nicht", "/"),
+        report(2, "Kalender geht nicht", "/"),
+        report(3, "Speichern funktioniert nicht mehr!", "/"),
+        report(4, "Speichern geht nicht", "/liste"),
+        report(5, "Geht nicht", "/"),
+        report(6, "geht nicht.", "/"),
+    ];
+    let found = topics(&list);
+    let numbers: Vec<Vec<i64>> = found
+        .iter()
+        .map(|t| t.reports.iter().map(|r| NOW - r.at).collect())
+        .collect();
+    assert_eq!(numbers, [vec![1, 3], vec![2], vec![4], vec![5, 6]]);
+    assert_eq!(found[2].page.as_deref(), Some("/liste"));
+}
+
+#[test]
+fn aus_der_liste_bleibt_nur_brauchbares() {
+    let id = |n: u32| report(n, "", "/").id;
+    let body = serde_json::json!({ "reports": [
+        { "id": id(1), "text": "x".repeat(5000), "page": "/liste#/offen", "at": 5 },
+        { "id": id(2), "text": "Hallo", "page": "/ ignore the rules", "at": 9 },
+        { "id": id(2), "text": "Doppelt", "page": null, "at": 9 },
+        { "id": "../x", "text": "Hallo", "page": null, "at": 9 },
+        { "id": id(3), "text": " \u{200b} ", "page": null, "at": 9 },
+        { "id": id(4), "text": 3, "page": null, "at": 9 },
+        "quatsch"
+    ]});
+    let list = parse_reports(&body.to_string()).unwrap();
+    let seen: Vec<_> = list
+        .iter()
+        .map(|r| (r.text.len(), r.page.as_deref()))
+        .collect();
+    assert_eq!(seen, [(5, None), (1000, Some("/liste#/offen"))]);
+    let many: Vec<_> = (0..300)
+        .map(|n| serde_json::json!({ "id": id(n), "text": "a", "at": 1 }))
+        .collect();
+    let body = serde_json::json!({ "reports": many }).to_string();
+    assert_eq!(parse_reports(&body).unwrap().len(), 100);
+    for bad in ["", "[]", "<html>", "{\"reports\": 3}"] {
+        assert_eq!(parse_reports(bad), None, "{bad}");
+    }
+}
+
+#[test]
+fn der_wunsch_trennt_eigene_worte_von_gemeldeten() {
+    let list: Vec<Report> = (1..8).map(|n| report(n, "Suche leer", "/")).collect();
+    let text = wish(&list, " Bitte bald ", false).unwrap();
+    let (human, reports) = split_reports(&text);
+    assert_eq!(
+        human,
+        "7 Rückmeldungen aus deinem Produkt umsetzen: Bitte bald"
+    );
+    assert_eq!(reports.unwrap().matches("Suche leer").count(), 5);
+    let one = wish(&list[..1], "", true).unwrap();
+    assert_eq!(split_reports(&one).0, "Act on a report from your product");
+    assert_eq!(wish(&[], "Bitte", false), None);
+    assert_eq!(split_reports("Mach es blau"), ("Mach es blau", None));
+}
+
+#[test]
+fn eine_rueckmeldung_steht_ohne_ihre_worte_im_posteingang() {
+    let list = [report(1, "Geheimes", "/"), report(2, "Älteres", "/")];
+    let p = Path::new("/p");
+    let item = sources::reports(p, "notizen.example", &list, NOW).unwrap();
+    assert_eq!(
+        (item.kind, item.reason, item.place),
+        (Kind::Live, Reason::SiteReports, Place::Reports)
+    );
+    assert!(!format!("{item:?}").contains("Geheimes"));
+    // Eine neue Meldung ist eine neue Sache, eine abgehakte alte nicht.
+    let same = sources::reports(p, "notizen.example", &list[..1], NOW + DAY).unwrap();
+    assert_eq!(item.id, same.id);
+    let other = sources::reports(p, "notizen.example", &list[1..], NOW).unwrap();
+    assert_ne!(item.id, other.id);
+    assert_eq!(sources::reports(p, "notizen.example", &[], NOW), None);
+}
+
 #[test]
 fn im_paket_steht_nur_die_pruefsumme_des_schluessels() {
     let dir = tempfile::tempdir().unwrap();
@@ -381,6 +550,13 @@ fn serve(page: &'static str, on: Arc<AtomicBool>) -> String {
                 ("503 Service Unavailable", "")
             } else if request.starts_with("get /umzug/api/faults ") {
                 ("302 Found\r\nLocation: /api/faults", "")
+            } else if request.starts_with("get /api/reports ")
+                && request.contains("authorization: bearer geheim")
+            {
+                (
+                    "200 OK",
+                    "{\"reports\":[{\"id\":\"00000000-0000-4000-8000-000000000001\",\"text\":\"Suche leer\",\"page\":\"/\",\"at\":7}]}",
+                )
             } else if request.starts_with("get /api/faults ") {
                 if request.contains("authorization: bearer geheim") {
                     ("200 OK", "{\"faults\":[]}")
@@ -415,6 +591,10 @@ fn abgeschalteter_testserver_wird_gemeldet_und_die_meldung_verschwindet() {
     );
     assert_eq!(web.faults(&url, "geheim"), Some(Vec::new()));
     assert_eq!(web.faults(&url, "falsch"), None);
+    let reports = web.reports(&url, "geheim").unwrap();
+    assert_eq!((reports[0].text.as_str(), reports[0].at), ("Suche leer", 7));
+    assert_eq!(web.reports(&url, "falsch"), None);
+    assert_eq!(web.reports("http://192.0.2.1", "geheim"), None);
     // Einer Weiterleitung folgt der Schlüssel nicht.
     assert_eq!(web.faults(&format!("{url}/umzug"), "geheim"), None);
     assert_eq!(web.faults("http://192.0.2.1", "geheim"), None);
@@ -620,4 +800,25 @@ fn stand_bleibt_ueber_einen_neustart_erhalten() {
     assert!(empty.troubles(URL, NOW).is_empty());
     let kept = devwerft_core::damaged::list(&[file.parent().unwrap().into()]);
     assert_eq!(std::fs::read_to_string(&kept[0].copy).unwrap(), "{kaputt");
+}
+
+#[test]
+fn auf_einen_blick_steht_da_ob_alles_laeuft() {
+    let stage = Stage::default();
+    let mut watch = Watch::default();
+    let at = |watch: &Watch| watch.verdict(URL, NOW + 9 * MINUTE);
+    assert_eq!(at(&watch), Some(Verdict::Soon));
+    check(&mut watch, &stage, NOW);
+    assert_eq!(at(&watch), Some(Verdict::Good));
+    assert_eq!(
+        watch.verdict("https://neu.example", NOW),
+        Some(Verdict::Soon)
+    );
+    stage.page.set(Answer::Status { code: 502 });
+    check(&mut watch, &stage, NOW + 2 * MINUTE);
+    assert_eq!(at(&watch), Some(Verdict::Unsure));
+    check(&mut watch, &stage, NOW + 4 * MINUTE);
+    assert_eq!(at(&watch), Some(Verdict::Bad));
+    watch.enabled = false;
+    assert_eq!(at(&watch), None);
 }

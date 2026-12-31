@@ -4,7 +4,7 @@ use devwerft_core::harness::HarnessKind;
 use devwerft_core::history::{BudgetScope, BudgetStop, BudgetUnit};
 use devwerft_core::journey::{
     Billing, Builder, Effort, Feature, Forecast, Job, Journey, Limit, NewJourney, ProductPicture,
-    Span, Storage, Tally, forecast, forecasts,
+    Span, Storage, Tally, Thrift, forecast, forecasts,
 };
 use devwerft_core::logins::Login;
 
@@ -13,6 +13,7 @@ fn by(billing: Billing) -> Builder {
         harness: HarnessKind::Claude,
         model: None,
         billing,
+        thrift: Thrift::Thorough,
     }
 }
 
@@ -414,4 +415,54 @@ fn jede_anmeldung_hat_eine_abrechnung() {
     assert_eq!(Billing::from(Login::ClaudePlan), Billing::Plan);
     assert_eq!(Billing::from(Login::OwnServer), Billing::Own);
     assert_eq!(Billing::from(Login::Unknown), Billing::Unknown);
+}
+
+#[test]
+fn ausgewogen_verspricht_nichts_und_lernt_getrennt() {
+    let sparing = Builder {
+        thrift: Thrift::Balanced,
+        ..by(Billing::Usage)
+    };
+    let as_built = |mut journey: Journey, mixed| {
+        let tally = journey.tally.as_mut().unwrap();
+        tally.thrift = Thrift::Balanced;
+        tally.mixed = mixed;
+        journey
+    };
+    // Ohne eigene Erfahrung bleibt die Mitte, nur die Spanne wird weiter.
+    let thorough = guess(5, Billing::Usage, &[]);
+    let untried = forecast(job(5), &sparing, &[], None);
+    assert!(untried.untried && !thorough.untried);
+    assert!(untried.minutes.from <= thorough.minutes.from);
+    assert!(untried.minutes.to > thorough.minutes.to);
+    assert!(untried.cents.unwrap().to > thorough.cents.unwrap().to);
+
+    // Gründlich gebaute sagen etwas, aber nicht alles.
+    let old = built(1, 60, Some(900));
+    let still = forecast(job(3), &sparing, std::slice::from_ref(&old), None);
+    assert!(still.untried);
+    let own = forecast(job(3), &sparing, &[as_built(old.clone(), false)], None);
+    assert!(!own.untried);
+    assert_eq!(
+        own.minutes,
+        guess(3, Billing::Usage, std::slice::from_ref(&old)).minutes
+    );
+    // Mitten im Bau umgestellt zählt für keine der beiden ganz.
+    let mixed = forecast(job(3), &sparing, &[as_built(old, true)], None);
+    assert!(mixed.untried);
+}
+
+#[test]
+fn eine_andere_wahl_mitten_im_bau_wird_vermerkt() {
+    let mut journey = built(1, 60, Some(900));
+    journey.choose(Thrift::Balanced);
+    let mixed = |j: &Journey| j.tally.as_ref().unwrap().mixed;
+    assert!(!mixed(&journey), "die erste Fassung war schon fertig");
+    let tally = journey.tally.as_mut().unwrap();
+    tally.first = None;
+    tally.forecast = Some(guess(3, Billing::Usage, &[]));
+    journey.choose(Thrift::Balanced);
+    assert!(!mixed(&journey), "keine Änderung");
+    journey.choose(Thrift::Thorough);
+    assert!(mixed(&journey));
 }

@@ -92,6 +92,7 @@
         stopping={stopping.includes(upgrade.id)}
         busy={busy === upgrade.id}
         onStop={() => stop(upgrade.id)}
+        onResume={() => act(upgrade.id, () => upgradeApi.resume(project, upgrade.id))}
         onPublish={() => publish(upgrade.id)}
         onDiscard={() => discard(upgrade)}
       />

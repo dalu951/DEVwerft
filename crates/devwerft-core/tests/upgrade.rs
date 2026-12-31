@@ -19,10 +19,11 @@ use devwerft_core::flow::{
 };
 use devwerft_core::forge::{ForgeError, HttpClient, HttpRequest, HttpResponse};
 use devwerft_core::git::Repo;
-use devwerft_core::harness::HarnessKind;
+use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::hunt::Answer;
 use devwerft_core::upgrade::{
-    Desk, Ending, Jump, Stage, State, Tools, Upgrade, UpgradeStore, pull_request, upgrade,
+    Checkpoint, Desk, Ending, Jump, Stage, State, Tools, Upgrade, UpgradeError, UpgradeStore,
+    pull_request, upgrade,
 };
 use registry::{Registry, now};
 
@@ -150,12 +151,12 @@ impl DirRunner for Machine {
 }
 
 /// Verzeichnis und ein paar Seiten bei GitHub.
-struct Net {
-    registry: Registry,
-    pages: Vec<(&'static str, &'static str)>,
+struct Net<'a> {
+    registry: &'a Registry,
+    pages: &'a [(&'static str, &'static str)],
 }
 
-impl HttpClient for Net {
+impl HttpClient for Net<'_> {
     fn send(&self, request: HttpRequest) -> Result<HttpResponse, ForgeError> {
         if let Some((_, body)) = self.pages.iter().find(|(url, _)| *url == request.url) {
             return Ok(HttpResponse::new(200, *body));
@@ -298,133 +299,216 @@ fn play(case: Case, moves: Vec<Move>) -> Outcome {
 
 /// Hält an, sobald `stop` erreicht ist.
 fn play_until(case: Case, moves: Vec<Move>, stop: Option<Stage>) -> Outcome {
-    let place = tempfile::tempdir().unwrap();
-    let project = place.path().join("projekt");
-    let repo = Repo::init(&project).unwrap();
-    repo.set_identity("Test", "test@example.org").unwrap();
-    for (file, text) in &case.files {
-        let path = project.join(file);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, text).unwrap();
-    }
-    fs::write(project.join(".gitignore"), "node_modules/\n").unwrap();
-    match case.ecosystem {
-        Ecosystem::Npm => lock_node(&project),
-        Ecosystem::Cargo => lock_crates(&project),
-        _ => lock_python(&project),
-    }
-    .unwrap();
-    let mut files: Vec<&str> = case.files.iter().map(|(file, _)| *file).collect();
-    let lock = match case.ecosystem {
-        Ecosystem::Npm => "package-lock.json",
-        Ecosystem::Cargo => "Cargo.lock",
-        _ => "uv.lock",
-    };
-    files.extend([".gitignore", lock]);
-    repo.stage(&files).unwrap();
-    repo.commit("init").unwrap();
-    // Offene Arbeit des Menschen bleibt draußen und unberührt.
-    fs::write(project.join("offen.txt"), "noch nicht fertig").unwrap();
-    let before = listing(&project);
-    let head = repo.log(1).unwrap()[0].id.clone();
-
-    let copies = Copies::new(
-        place.path().join("arbeitskopien.json"),
-        place.path(),
-        place.path().join("kopien"),
-    );
-    let jump = jump(&case);
-    let mut desk = Desk::open(&copies, &repo, &jump, "claude", None).unwrap();
-    // Wie Kimi und Gemini, die ihre Einrichtung im Projekt erwarten.
-    fs::write(desk.root.join("agent.md"), "z.object().strict() war früher").unwrap();
-    fs::write(desk.root.join(".gitignore"), "node_modules/\nagent/\n").unwrap();
-    desk.set_aside().unwrap();
-    let net = Net {
-        registry: case.registry,
-        pages: case.pages,
-    };
-    let cooldown = Cooldown { days: 3 };
-    let machine = Machine {
-        rule: case.rule,
-        calls: RefCell::default(),
-    };
-    let checker = SystemChecker::new(
-        &desk.root,
-        Machine {
-            rule: case.rule,
-            calls: RefCell::default(),
-        },
-    )
-    .guarded(PackageGate::with_inspector(
-        &desk.root,
-        Inspector::new(&net, cooldown, now()),
-    ));
+    let bench = Bench::new(case);
     let mut agent = Script {
-        dir: desk.root.clone(),
+        dir: PathBuf::new(),
         moves,
         prompts: Vec::new(),
         talks: Vec::new(),
         talk: None,
     };
-    let cancel = AtomicBool::new(false);
     let mut stages = Vec::new();
-    let inspector = Inspector::new(&net, cooldown, now());
-    let state = upgrade(
-        &desk,
-        &jump,
-        Tools {
-            agent: &mut agent,
-            checker: &checker,
-            runner: &machine,
-            inspector: &inspector,
-            http: &net,
-            setup: case.setup,
-            answer: Answer::De,
-            cancel: &cancel,
-        },
-        &mut |state| {
-            if let Some(stage) = state.stage
-                && stages.last() != Some(&stage)
-            {
-                stages.push(stage);
-            }
-            if stop.is_some() && state.stage == stop {
-                cancel.store(true, Ordering::Relaxed);
-            }
-        },
-    );
+    let cancel = AtomicBool::new(false);
+    let (state, calls) = bench.run(&mut agent, None, &cancel, &mut |state| {
+        if let Some(stage) = state.stage
+            && stages.last() != Some(&stage)
+        {
+            stages.push(stage);
+        }
+        if stop.is_some() && state.stage == stop {
+            cancel.store(true, Ordering::Relaxed);
+        }
+    });
     if state.ending == Some(Ending::Done) {
         assert!(agent.moves.is_empty(), "übrig: {}", agent.moves.len());
-        assert!(state.leftovers.is_empty());
-        assert!(state.steps.iter().all(|s| s.done));
-        let copy = repo.worktree(&desk.name).unwrap();
-        assert!(copy.changes.is_empty(), "offen: {:?}", copy.changes);
     }
-    assert!(!desk.root.join("agent.md").exists());
-    let ignored = read(&desk.root, ".gitignore").replace("\r\n", "\n");
-    assert_eq!(ignored, "node_modules/\n");
-    // Der Hauptstand ist, wie er war.
-    assert_eq!(listing(&project), before);
-    assert_eq!(repo.log(1).unwrap()[0].id, head);
-
-    let commits = Repo::open(&desk.root)
-        .unwrap()
-        .log(20)
-        .unwrap()
-        .into_iter()
-        .map(|c| c.summary)
-        .filter(|s| s != "init")
-        .rev()
-        .collect();
     Outcome {
         state,
         stages,
         prompts: agent.prompts,
         talks: agent.talks,
-        commits,
-        calls: machine.calls.into_inner(),
-        copy: desk.root.clone(),
-        _place: place,
+        commits: bench.commits(),
+        calls,
+        copy: bench.copy(),
+        _place: bench.place,
+    }
+}
+
+/// Ein Projekt, daneben Platz für die Kopie.
+struct Bench {
+    place: tempfile::TempDir,
+    case: Case,
+    copies: Copies,
+    kept: RefCell<Option<Checkpoint>>,
+}
+
+/// Ein Agent, der erst in der Kopie weiß, wo er arbeitet.
+trait Placed: Agent {
+    fn enter(&mut self, dir: &Path);
+}
+
+impl Placed for Script {
+    fn enter(&mut self, dir: &Path) {
+        self.dir = dir.to_path_buf();
+    }
+}
+
+impl Bench {
+    fn new(case: Case) -> Self {
+        let place = tempfile::tempdir().unwrap();
+        let project = place.path().join("projekt");
+        let repo = Repo::init(&project).unwrap();
+        repo.set_identity("Test", "test@example.org").unwrap();
+        for (file, text) in &case.files {
+            let path = project.join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, text).unwrap();
+        }
+        fs::write(project.join(".gitignore"), "node_modules/\n").unwrap();
+        match case.ecosystem {
+            Ecosystem::Npm => lock_node(&project),
+            Ecosystem::Cargo => lock_crates(&project),
+            _ => lock_python(&project),
+        }
+        .unwrap();
+        let mut files: Vec<&str> = case.files.iter().map(|(file, _)| *file).collect();
+        let lock = match case.ecosystem {
+            Ecosystem::Npm => "package-lock.json",
+            Ecosystem::Cargo => "Cargo.lock",
+            _ => "uv.lock",
+        };
+        files.extend([".gitignore", lock]);
+        repo.stage(&files).unwrap();
+        repo.commit("init").unwrap();
+        // Offene Arbeit des Menschen bleibt draußen und unberührt.
+        fs::write(project.join("offen.txt"), "noch nicht fertig").unwrap();
+        let copies = Copies::new(
+            place.path().join("arbeitskopien.json"),
+            place.path(),
+            place.path().join("kopien"),
+        );
+        Self {
+            place,
+            case,
+            copies,
+            kept: RefCell::default(),
+        }
+    }
+
+    fn project(&self) -> PathBuf {
+        self.place.path().join("projekt")
+    }
+
+    fn repo(&self) -> Repo {
+        Repo::open(&self.project()).unwrap()
+    }
+
+    fn copy(&self) -> PathBuf {
+        let name = self.kept.borrow().as_ref().unwrap().copy.clone();
+        self.repo().worktree(&name).unwrap().path
+    }
+
+    fn commits(&self) -> Vec<String> {
+        let log = Repo::open(&self.copy()).unwrap().log(40).unwrap();
+        log.into_iter()
+            .map(|c| c.summary)
+            .filter(|s| s != "init")
+            .rev()
+            .collect()
+    }
+
+    /// Der Mensch arbeitet im Hauptstand weiter.
+    fn main_moves(&self, edits: &[(&str, &str, &str)]) {
+        for (file, old, new) in edits {
+            let text = read(&self.project(), file);
+            assert!(text.contains(old), "{old} fehlt in {file}");
+            fs::write(self.project().join(file), text.replace(old, new)).unwrap();
+        }
+        let files: Vec<&str> = edits.iter().map(|(file, ..)| *file).collect();
+        self.repo().stage(&files).unwrap();
+        self.repo().commit("feat: vom Menschen").unwrap();
+    }
+
+    /// Ein Lauf, von vorn oder ab `kept`. Der Hauptstand bleibt dabei unberührt.
+    fn run(
+        &self,
+        agent: &mut dyn Placed,
+        kept: Option<Checkpoint>,
+        cancel: &AtomicBool,
+        on: &mut dyn FnMut(&State),
+    ) -> (State, Vec<String>) {
+        let (project, repo, case) = (self.project(), self.repo(), &self.case);
+        let before = listing(&project);
+        let head = repo.log(1).unwrap()[0].id.clone();
+        let jump = jump(case);
+        let mut desk = match &kept {
+            None => Desk::open(&self.copies, &repo, &jump, "claude", None).unwrap(),
+            Some(kept) => Desk::reopen(&self.copies, &repo, kept, Some(&self.base())).unwrap(),
+        };
+        // Wie Kimi und Gemini, die ihre Einrichtung im Projekt erwarten.
+        fs::write(desk.root.join("agent.md"), "z.object().strict() war früher").unwrap();
+        fs::write(desk.root.join(".gitignore"), "node_modules/\nagent/\n").unwrap();
+        desk.set_aside().unwrap();
+        agent.enter(&desk.root);
+        let net = Net {
+            registry: &case.registry,
+            pages: &case.pages,
+        };
+        let cooldown = Cooldown { days: 3 };
+        let machine = Machine {
+            rule: case.rule,
+            calls: RefCell::default(),
+        };
+        let checker = SystemChecker::new(
+            &desk.root,
+            Machine {
+                rule: case.rule,
+                calls: RefCell::default(),
+            },
+        )
+        .guarded(PackageGate::with_inspector(
+            &desk.root,
+            Inspector::new(&net, cooldown, now()),
+        ));
+        let inspector = Inspector::new(&net, cooldown, now());
+        let state = upgrade(
+            &desk,
+            &jump,
+            Tools {
+                agent,
+                checker: &checker,
+                runner: &machine,
+                inspector: &inspector,
+                http: &net,
+                setup: case.setup.clone(),
+                answer: Answer::De,
+                cancel,
+                keep: &mut |kept| {
+                    // Wie nach einem Neustart: nur, was in der Datei steht.
+                    let text = serde_json::to_string(kept).unwrap();
+                    *self.kept.borrow_mut() = Some(serde_json::from_str(&text).unwrap());
+                },
+            },
+            kept,
+            on,
+        );
+        if state.ending == Some(Ending::Done) {
+            assert!(state.leftovers.is_empty());
+            assert!(state.steps.iter().all(|s| s.done));
+            assert!(!state.resumable);
+            let copy = repo.worktree(&desk.name).unwrap();
+            assert!(copy.changes.is_empty(), "offen: {:?}", copy.changes);
+        }
+        assert!(!desk.root.join("agent.md").exists());
+        let ignored = read(&desk.root, ".gitignore").replace("\r\n", "\n");
+        assert_eq!(ignored, "node_modules/\n");
+        assert_eq!(listing(&project), before);
+        assert_eq!(repo.log(1).unwrap()[0].id, head);
+        (state, machine.calls.into_inner())
+    }
+
+    fn base(&self) -> String {
+        self.repo().info().unwrap().head_branch.unwrap()
     }
 }
 
@@ -585,9 +669,14 @@ fn erste_umstellung_mit_anleitung_und_resten() {
     );
 
     let place = tempfile::tempdir().unwrap();
-    let store = UpgradeStore::new(place.path().join("u.json"));
+    let store = UpgradeStore::new(place.path().join("u.json"), place.path().join("u"));
     let begun = store
-        .begin(Path::new("/p"), &jump(&zod()), HarnessKind::Claude)
+        .begin(
+            Path::new("/p"),
+            &jump(&zod()),
+            HarnessKind::Claude,
+            Autonomy::Careful,
+        )
         .unwrap();
     let (title, body) = pull_request(&Upgrade {
         state: done.state.clone(),
@@ -1004,4 +1093,409 @@ fn konfliktzeichen_muessen_vor_dem_ende_weg() {
         "{}",
         done.reason()
     );
+}
+
+/// Antwortet auf das, was im Auftrag steht. So passt er auch nach einem
+/// Neustart, egal wo es weitergeht.
+#[derive(Default)]
+struct Reader {
+    dir: PathBuf,
+    /// Aufträge in Kurzform, über alle Läufe hinweg.
+    log: Vec<&'static str>,
+    prompts: Vec<String>,
+    /// Bei diesem Auftrag endet die App, mit halber Arbeit in den Dateien.
+    dies_at: Option<&'static str>,
+    /// Bei diesem ist die Nutzungsgrenze erreicht.
+    limit_at: Option<&'static str>,
+}
+
+impl Placed for Reader {
+    fn enter(&mut self, dir: &Path) {
+        self.dir = dir.to_path_buf();
+    }
+}
+
+const TWO_STEPS: &str = r#"{"summary": "Formulare ändern sich.", "companions": [], "old": [".strict()"],
+    "steps": [{"title": "Strenge Objekte", "detail": ""}, {"title": "Adressen", "detail": ""}],
+    "blocked": null}"#;
+
+impl Agent for Reader {
+    fn run(
+        &mut self,
+        step: &AgentStep,
+        _: &mut dyn FnMut(&str, &str),
+    ) -> Result<AgentReply, FlowError> {
+        let job = [
+            ("PLAN step", "plan"),
+            ("Step 1 of 2", "eins"),
+            ("Step 2 of 2", "zwei"),
+            ("fresh eyes", "blick"),
+            ("old version's ways", "rest"),
+        ]
+        .into_iter()
+        .find_map(|(mark, job)| step.prompt.contains(mark).then_some(job))
+        .unwrap_or_else(|| panic!("unerwartet: {}", step.prompt));
+        self.prompts.push(step.prompt.clone());
+        if self.dies_at.take_if(|at| *at == job).is_some() {
+            fs::write(self.dir.join("halb.txt"), "halb").unwrap();
+            fs::write(self.dir.join("src/form.js"), "halb").unwrap();
+            std::panic::panic_any("App beendet");
+        }
+        if self.limit_at.take_if(|at| *at == job).is_some() {
+            fs::write(self.dir.join("halb.txt"), "halb").unwrap();
+            return Err(FlowError::Limit {
+                message: "Nutzungsgrenze erreicht".into(),
+                until: None,
+            });
+        }
+        self.log.push(job);
+        let edit = |file, old, new| {
+            let text = read(&self.dir, file);
+            assert!(text.contains(old), "{old} fehlt in {file}: {text}");
+            fs::write(self.dir.join(file), text.replace(old, new)).unwrap();
+            "Geändert.".to_string()
+        };
+        let summary = match job {
+            "plan" => TWO_STEPS.into(),
+            "eins" => edit("src/form.js", "z.object({}).strict()", "z.strictObject({})"),
+            "zwei" => edit("src/mail.js", "z.string().email()", "z.email()"),
+            "rest" => edit("src/neu.js", "z.object({}).strict()", "z.strictObject({})"),
+            _ => CLEAN.into(),
+        };
+        Ok(AgentReply {
+            success: true,
+            summary,
+        })
+    }
+}
+
+/// Läuft und lässt die App beim `end`-ten Zwischenstand sterben. `false`, wenn
+/// es so viele nicht gab.
+fn dies(bench: &Bench, agent: &mut Reader, end: usize) -> bool {
+    let mut seen = 0;
+    let run = std::panic::AssertUnwindSafe(|| {
+        let kept = bench.kept.borrow().clone();
+        bench.run(agent, kept, &AtomicBool::new(false), &mut |_| {
+            seen += 1;
+            if seen == end {
+                std::panic::panic_any("App beendet");
+            }
+        })
+    });
+    std::panic::catch_unwind(run).is_err()
+}
+
+fn go_on(bench: &Bench, agent: &mut Reader) -> State {
+    let kept = bench.kept.borrow().clone();
+    let (state, _) = bench.run(agent, kept, &AtomicBool::new(false), &mut |_| {});
+    state
+}
+
+const RAISED: &str = "chore(deps): zod auf 4.1.0 anheben";
+
+#[test]
+fn nach_einem_neustart_an_jeder_stelle_geht_es_weiter() {
+    let mut ends = 0;
+    for end in 1.. {
+        let bench = Bench::new(zod());
+        let mut agent = Reader::default();
+        if !dies(&bench, &mut agent, end) {
+            break;
+        }
+        ends = end;
+        let state = go_on(&bench, &mut agent);
+        assert_eq!(state.ending, Some(Ending::Done), "Ende {end}: {state:?}");
+        // Kein fertiger Auftrag läuft doppelt, kein Commit fehlt.
+        assert_eq!(agent.log, ["plan", "eins", "zwei", "blick"], "Ende {end}");
+        assert_eq!(
+            bench.commits(),
+            [
+                RAISED,
+                "refactor(deps): Strenge Objekte",
+                "refactor(deps): Adressen"
+            ],
+            "Ende {end}"
+        );
+        assert!(state.before.len() == 2 && state.after.len() == 2);
+    }
+    assert!(ends >= 10, "{ends}");
+}
+
+#[test]
+fn der_angefangene_schritt_beginnt_neu_mit_allem_was_der_agent_wissen_muss() {
+    let bench = Bench::new(zod());
+    let mut agent = Reader {
+        dies_at: Some("zwei"),
+        ..Reader::default()
+    };
+    assert!(dies(&bench, &mut agent, usize::MAX));
+    assert!(bench.copy().join("halb.txt").exists());
+    let state = go_on(&bench, &mut agent);
+    assert_eq!(state.ending, Some(Ending::Done), "{state:?}");
+    assert_eq!(agent.log, ["plan", "eins", "zwei", "blick"]);
+    assert!(!bench.copy().join("halb.txt").exists());
+    assert!(read(&bench.copy(), "src/form.js").contains("strictObject"));
+    let again = &agent.prompts[3];
+    for part in [
+        "was interrupted and continues now",
+        "Finished and committed, do not repeat:\n- Strenge Objekte\n",
+        "Formulare ändern sich.",
+        "Do not commit, push or publish",
+        "Step 2 of 2: Adressen",
+    ] {
+        assert!(again.contains(part), "{part} fehlt:\n{again}");
+    }
+    assert!(!agent.prompts[4].contains("was interrupted"));
+}
+
+#[test]
+fn an_der_nutzungsgrenze_und_nach_dem_anhalten_laesst_es_sich_fortsetzen() {
+    let bench = Bench::new(zod());
+    let mut agent = Reader {
+        limit_at: Some("eins"),
+        ..Reader::default()
+    };
+    let state = go_on(&bench, &mut agent);
+    assert!(state.resumable);
+    assert!(
+        matches!(&state.ending, Some(Ending::Stopped { reason, .. }) if reason.contains("grenze"))
+    );
+
+    let kept = bench.kept.borrow().clone();
+    let cancel = AtomicBool::new(false);
+    let (state, _) = bench.run(&mut agent, kept, &cancel, &mut |state| {
+        if state.stage == Some(Stage::Leftovers) {
+            cancel.store(true, Ordering::Relaxed);
+        }
+    });
+    assert_eq!(state.ending, Some(Ending::Cancelled));
+    assert!(state.resumable);
+    assert_eq!(go_on(&bench, &mut agent).ending, Some(Ending::Done));
+    assert_eq!(agent.log, ["plan", "eins", "zwei", "blick"]);
+    assert_eq!(bench.commits().len(), 3);
+}
+
+#[test]
+fn ein_endgueltiges_nein_laesst_sich_nicht_fortsetzen() {
+    let done = play(pydantic(), vec![say("BLOCKED: Geht nicht.")]);
+    assert!(!done.state.resumable);
+    let done = play(rand(), vec![say(RAND_PLAN), say("Fertig."), say("Fertig.")]);
+    assert!(done.reason().starts_with("Der Agent findet keine Lösung"));
+    assert!(!done.state.resumable);
+}
+
+/// Bricht nach dem ersten Schritt ab.
+fn halfway() -> (Bench, Reader) {
+    let bench = Bench::new(zod());
+    let mut agent = Reader {
+        dies_at: Some("zwei"),
+        ..Reader::default()
+    };
+    assert!(dies(&bench, &mut agent, usize::MAX));
+    (bench, agent)
+}
+
+#[test]
+fn neues_im_hauptbranch_kommt_vor_dem_weitermachen_dazu() {
+    let (bench, mut agent) = halfway();
+    let test = "test('mail', () => {";
+    // Der Hauptstand hat ein neues Paket, einen neuen Test und eine Stelle in
+    // alter Schreibweise.
+    fs::write(bench.project().join("src/neu.js"), "").unwrap();
+    bench.main_moves(&[
+        ("src/neu.js", "", "z.object({}).strict();\n"),
+        (
+            "form.test.js",
+            test,
+            "test('neu', () => {\n  assert.ok(1);\n});\ntest('mail', () => {",
+        ),
+    ]);
+    let state = go_on(&bench, &mut agent);
+    assert_eq!(state.ending, Some(Ending::Done), "{state:?}");
+    assert!(!state.restarted);
+    // Die neue Stelle findet die Suche nach Resten.
+    assert_eq!(
+        agent.log,
+        ["plan", "eins", "zwei", "blick", "rest", "blick"]
+    );
+    let copy = bench.copy();
+    assert!(read(&copy, "form.test.js").contains("'neu'"));
+    assert!(read(&copy, "src/form.js").contains("strictObject"));
+    // Was der Mensch dazutat, gilt nicht als Änderung der Umstellung.
+    assert!(state.alarms.is_empty());
+}
+
+#[test]
+fn eine_andere_sperrdatei_im_hauptbranch_haelt_nichts_auf() {
+    let (bench, mut agent) = halfway();
+    let project = bench.project();
+    let lock = read(&project, "package-lock.json");
+    let moved = lock.replace("3.25.0", "3.26.0");
+    assert_ne!(lock, moved);
+    fs::write(project.join("package-lock.json"), moved).unwrap();
+    bench.repo().stage(&["package-lock.json"]).unwrap();
+    bench.repo().commit("chore: Pflege").unwrap();
+    let state = go_on(&bench, &mut agent);
+    assert_eq!(state.ending, Some(Ending::Done), "{state:?}");
+    assert!(!state.restarted);
+    assert_eq!(agent.log, ["plan", "eins", "zwei", "blick"]);
+    assert!(read(&bench.copy(), "package-lock.json").contains("4.1.0"));
+}
+
+#[test]
+fn passt_der_neue_hauptbranch_nicht_beginnt_es_dort_neu() {
+    // Dieselbe Zeile, oder der Hauptbranch wurde umgeschrieben.
+    for rewritten in [false, true] {
+        let (bench, mut agent) = halfway();
+        if rewritten {
+            bench.main_moves(&[("src/dom.js", "box", "kasten")]);
+            let git = |args: &[&str]| {
+                let mut git = std::process::Command::new("git");
+                assert!(
+                    git.args(args)
+                        .current_dir(bench.project())
+                        .status()
+                        .unwrap()
+                        .success()
+                );
+            };
+            git(&["reset", "--quiet", "--soft", "HEAD~1"]);
+            git(&["commit", "--quiet", "--amend", "-m", "anders"]);
+        } else {
+            bench.main_moves(&[("src/form.js", "const form", "const formular")]);
+        }
+        let state = go_on(&bench, &mut agent);
+        assert_eq!(state.ending, Some(Ending::Done), "{state:?}");
+        assert!(state.restarted);
+        assert_eq!(agent.log, ["plan", "eins", "plan", "eins", "zwei", "blick"]);
+        let (file, new) = if rewritten {
+            ("src/dom.js", "kasten")
+        } else {
+            ("src/form.js", "const formular = z.strictObject")
+        };
+        assert!(read(&bench.copy(), file).contains(new));
+    }
+}
+
+#[test]
+fn nur_mit_plan_beginnt_es_auf_dem_neuen_stand_von_vorn() {
+    let bench = Bench::new(zod());
+    let mut agent = Reader {
+        dies_at: Some("plan"),
+        ..Reader::default()
+    };
+    assert!(dies(&bench, &mut agent, usize::MAX));
+    bench.main_moves(&[("src/dom.js", "box", "kasten")]);
+    let state = go_on(&bench, &mut agent);
+    assert_eq!(state.ending, Some(Ending::Done), "{state:?}");
+    assert!(!state.restarted, "Es ging nichts verloren");
+    assert!(read(&bench.copy(), "src/dom.js").contains("kasten"));
+}
+
+#[test]
+fn ist_der_neue_hauptbranch_rot_wartet_die_umstellung() {
+    let (mut bench, mut agent) = halfway();
+    let rule = bench.case.rule;
+    bench.case.rule = |_, _| Err("vom Menschen kaputt".into());
+    bench.main_moves(&[("src/dom.js", "box", "kasten")]);
+    let state = go_on(&bench, &mut agent);
+    assert!(
+        matches!(&state.ending, Some(Ending::Stopped { reason, .. }) if reason.starts_with("Schon vor"))
+    );
+    assert!(state.resumable);
+    assert_eq!(agent.log, ["plan", "eins"], "kostet nichts");
+    bench.case.rule = rule;
+    assert_eq!(go_on(&bench, &mut agent).ending, Some(Ending::Done));
+    assert_eq!(agent.log, ["plan", "eins", "zwei", "blick"]);
+}
+
+/// Ein Schritt bringt ein zu junges Paket mit, dann endet die App. Danach darf
+/// es nicht als schon bekannt gelten.
+#[test]
+fn die_schranke_gilt_auch_nach_dem_neustart() {
+    let mut case = zod();
+    case.registry = case.registry.package("npm", "jung", &[("1.0.0", 1)]);
+    let bench = Bench::new(case);
+    let mut agent = Reader {
+        dies_at: Some("zwei"),
+        ..Reader::default()
+    };
+    assert!(dies(&bench, &mut agent, usize::MAX));
+    let copy = bench.copy();
+    let repo = Repo::open(&copy).unwrap();
+    fs::remove_file(copy.join("halb.txt")).unwrap();
+    repo.discard_file("src/form.js").unwrap();
+    let text = read(&copy, "package.json").replace("\"zod\"", "\"jung\": \"^1.0.0\", \"zod\"");
+    fs::write(copy.join("package.json"), text).unwrap();
+    repo.stage(&["package.json"]).unwrap();
+    repo.commit("refactor(deps): vom Agenten").unwrap();
+    let run = std::panic::AssertUnwindSafe(|| go_on(&bench, &mut agent));
+    // Der Auftrag für Schritt zwei nennt die Schranke.
+    let _ = std::panic::catch_unwind(run);
+    assert!(agent.prompts[3].contains("jung"), "{}", agent.prompts[3]);
+}
+
+#[test]
+fn verwerfen_raeumt_alles_weg_und_danach_geht_nichts_mehr_weiter() {
+    let (bench, _) = halfway();
+    let kept = bench.kept.borrow().clone().unwrap();
+    let store = UpgradeStore::new(
+        bench.place.path().join("u.json"),
+        bench.place.path().join("u"),
+    );
+    let jump = jump(&bench.case);
+    let begun = store
+        .begin(
+            &bench.project(),
+            &jump,
+            HarnessKind::Claude,
+            Autonomy::Careful,
+        )
+        .unwrap();
+    store.checkpoint(begun.id).save(&kept);
+    assert!(store.interrupted().unwrap()[0].state.resumable);
+
+    let (upgrade, again) = store.resume(begun.id).unwrap();
+    assert!(upgrade.running() && again == kept);
+    // Zweimal zugleich geht nicht.
+    assert!(matches!(store.resume(begun.id), Err(UpgradeError::Busy)));
+    store.interrupted().unwrap();
+
+    let copy = bench.copy();
+    bench
+        .copies
+        .remove(&bench.repo(), &kept.copy, None)
+        .unwrap();
+    store.remove(begun.id).unwrap();
+    assert!(!copy.exists());
+    assert_eq!(bench.repo().branches().unwrap().len(), 1);
+    assert!(store.checkpoint(begun.id).load().is_none());
+    assert!(matches!(store.resume(begun.id), Err(UpgradeError::Gone)));
+    let repo = bench.repo();
+    let gone = Desk::reopen(&bench.copies, &repo, &kept, None).err();
+    assert!(matches!(gone, Some(UpgradeError::CopyGone)));
+}
+
+#[test]
+fn nach_einem_endgueltigen_ergebnis_bleibt_kein_zwischenstand() {
+    let (bench, _) = halfway();
+    let kept = bench.kept.borrow().clone().unwrap();
+    let store = UpgradeStore::new(
+        bench.place.path().join("u.json"),
+        bench.place.path().join("u"),
+    );
+    let begun = store
+        .begin(
+            &bench.project(),
+            &jump(&bench.case),
+            HarnessKind::Claude,
+            Autonomy::Careful,
+        )
+        .unwrap();
+    store.checkpoint(begun.id).save(&kept);
+    store
+        .update(begun.id, |u| u.state.ending = Some(Ending::Done))
+        .unwrap();
+    assert!(store.checkpoint(begun.id).load().is_none());
+    assert!(matches!(store.resume(begun.id), Err(UpgradeError::Final)));
 }

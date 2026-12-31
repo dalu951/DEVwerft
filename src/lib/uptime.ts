@@ -1,6 +1,9 @@
 // Wächter für veröffentlichte Produkte (ADR-0073). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/uptime und src-tauri/src/commands/uptime.rs.
 import { invoke } from "#lib/tauri";
+import type { Hidden } from "#lib/foreign";
+import { ago } from "#lib/ideas";
+import type { JourneyState } from "#lib/journey";
 import { i18n, t } from "#lib/i18n/index.svelte";
 
 export interface Fault {
@@ -36,6 +39,22 @@ export interface UptimeState {
   registration: { name: string; until: number | null } | null;
   tells_faults: boolean;
   troubles: Trouble[];
+  /** Was Menschen im Produkt melden, Gleiches zusammen (ADR-0154). */
+  reports: Topic[];
+}
+
+export interface Report {
+  id: string;
+  text: string;
+  page: string | null;
+  at: number;
+  hidden: Hidden[];
+}
+
+/** Meldungen zur selben Sache, die neueste zuerst. */
+export interface Topic {
+  page: string | null;
+  reports: Report[];
 }
 
 export interface UptimeChoice {
@@ -48,10 +67,18 @@ export const uptimeApi = {
   get: (project: string) => invoke<UptimeState>("uptime_get", { project }),
   check: (project: string) => invoke<UptimeState>("uptime_check", { project }),
   save: (project: string, choice: UptimeChoice) => invoke<UptimeState>("uptime_save", { project, ...choice }),
+  wishReports: (project: string, ids: string[], note: string) =>
+    invoke<JourneyState | null>("uptime_reports_wish", { project, ids, note }),
+  settleReports: (project: string, ids: string[]) => invoke<UptimeState>("uptime_reports_settle", { project, ids }),
 };
 
 export function day(seconds: number): string {
   return new Date(seconds * 1000).toLocaleDateString(i18n.locale, { day: "numeric", month: "long", year: "numeric" });
+}
+
+/** Wann der Wächter zuletzt nachsah. „Min.“ bringt seinen Punkt schon mit. */
+export function checkedText(at: number): string {
+  return t("uptime.checked", { time: ago(at) }).replace(/\.\.$/, ".");
 }
 
 /** Was los ist, in einem Satz. */
@@ -92,6 +119,17 @@ export function republishHelps(trouble: Trouble): boolean {
 /** Startet ein Paket auf dem eigenen Server neu. Ohne `DOMAIN` lehnt Docker ab. */
 export function restartCommand(url: string): string {
   return `DOMAIN=${new URL(url).hostname} docker compose up -d --force-recreate`;
+}
+
+/** Wie oft, wo und wann zuletzt etwas gemeldet wurde. */
+export function topicText({ page, reports }: Topic): string {
+  return [
+    t("uptime.report.count", { count: reports.length }),
+    page && t("uptime.report.page", { page }),
+    ago(reports[0].at),
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 export function faultText(fault: Fault): string {

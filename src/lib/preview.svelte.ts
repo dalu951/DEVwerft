@@ -99,10 +99,13 @@ export const previewApi = {
     invoke<{ view: JourneyState | null; scene: Scene | null; shown: boolean }>("preview_save", { project, change, label }),
 };
 
-/** Ein Wunsch kann hinten Angaben für den Agenten tragen, wie `preview::split` im Kern. */
+/** Ein Wunsch kann hinten Angaben für den Agenten tragen, wie `preview::split` und `uptime::split_reports` im Kern. */
 export function wishText(wish: string): string {
-  const seam = wish.indexOf("\n\n<marked-places>\n");
-  return seam >= 0 && wish.endsWith("\n</marked-places>") ? wish.slice(0, seam) : wish;
+  for (const part of ["marked-places", "user-reports"]) {
+    const seam = wish.indexOf(`\n\n<${part}>\n`);
+    if (seam >= 0 && wish.endsWith(`\n</${part}>`)) return wish.slice(0, seam);
+  }
+  return wish;
 }
 
 export function spotName({ kind, label }: Pick<SceneElement, "kind" | "label">): string {

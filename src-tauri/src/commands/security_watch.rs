@@ -312,12 +312,14 @@ async fn run_project_and_record(
     let feed = state.feed.clone();
     let previous = state.last(repo).cloned();
     let path = PathBuf::from(repo);
+    let leaks = super::leaks::store(app)?;
     let record = blocking(move || {
         Ok::<_, String>(check_project(
             &path,
             trigger,
             &feed,
             previous.as_ref(),
+            &leaks,
             &UreqClient::default(),
             &now,
         ))

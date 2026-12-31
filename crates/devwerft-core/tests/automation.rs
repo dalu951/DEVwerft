@@ -22,8 +22,8 @@ use devwerft_core::flow::{
     Checker, FlowError,
 };
 use devwerft_core::forge::{
-    CiState, Forge, ForgeError, ForgeRepo, ForgeUser, Issue, Listing, NewPullRequest, PrState,
-    PullRequest, RepoComment, Since, Talks,
+    CiState, Forge, ForgeError, ForgeRepo, ForgeUser, Issue, Landing, Listing, NewPullRequest,
+    PrState, PullRequest, RepoComment, Since, Talks,
 };
 use devwerft_core::git::Repo;
 use devwerft_core::harness::{Autonomy, HarnessKind, Tokens};
@@ -201,6 +201,8 @@ impl Host {
 }
 
 impl Talks for Host {}
+
+impl Landing for Host {}
 
 impl Forge for Host {
     fn current_user(&self) -> Result<ForgeUser, ForgeError> {
@@ -750,10 +752,12 @@ fn unsinnige_angaben_werden_abgelehnt() {
     assert!(refused(&|d| d.trigger = times(vec![7], 9, 0)));
     assert!(refused(&|d| d.trigger = times(vec![1], 24, 0)));
     assert!(refused(&|d| d.trigger = times(vec![1], 9, 60)));
-    assert!(refused(&|d| d.trigger = Trigger::Issue(Filter {
-        contains: "x".repeat(101),
-        mine_only: false
-    })));
+    for wrap in [Trigger::Issue, Trigger::Merged] {
+        assert!(refused(&|d| d.trigger = wrap(Filter {
+            contains: "x".repeat(101),
+            mine_only: false
+        })));
+    }
     assert!(refused(&|d| d.limits.runs_per_day = 0));
     assert!(refused(&|d| d.limits.monthly_usd = Some(0.0)));
     assert!(refused(&|d| d.limits.monthly_usd = Some(f64::NAN)));
@@ -1269,7 +1273,7 @@ fn stehen_gebliebene_konfliktzeichen_gehen_an_den_agenten_zurueck() {
 #[test]
 fn nach_fremden_texten_startet_kein_code_aus_dem_projekt() {
     let project = Project::new();
-    for cause in [Cause::Issue, Cause::Comment, Cause::Ci] {
+    for cause in [Cause::Issue, Cause::Comment, Cause::Ci, Cause::After] {
         let desk = project.desk();
         let checker = Inspector::new(&desk.path);
         let mut agent = Script::new(&desk.path, vec![writes("a.txt", "ROT\n", "Bericht")]);
@@ -1422,7 +1426,7 @@ fn nach_zeitplan_ist_die_kopie_ausgestattet_und_die_geheimdatei_keine_aenderung(
 fn nach_ereignissen_kommt_keine_geheimdatei_mit_und_nichts_wird_eingerichtet() {
     let project = Project::new();
     project.equip("git init -q eingerichtet");
-    for cause in [Cause::Issue, Cause::Comment, Cause::Ci] {
+    for cause in [Cause::Issue, Cause::Comment, Cause::Ci, Cause::After] {
         let desk = project.desk_for(cause);
         set_up(&desk).unwrap();
         assert!(!desk.path.join(".env").exists());

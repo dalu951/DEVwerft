@@ -16,7 +16,7 @@
   } from "#lib/companion";
   import { approvalTitle, toolLabel, type Answer } from "#lib/harness";
   import { PHASES, applyEvent, emptyView, type FlowEvent } from "#lib/flow";
-  import { caughtUp, missedResult, newlyWaiting, pauseOf, productPauseText, settleRequests, type FlowState, type Line, type Request } from "#lib/feed";
+  import { allOnline, caughtUp, dueNow, headlines, headlineText, missedResult, pauseOf, onlineText, productPauseText, settleRequests, type FlowState, type Headline, type Line, type Request } from "#lib/feed";
   import AboutView from "#lib/components/companion/AboutView.svelte";
   import BeginView from "#lib/components/companion/BeginView.svelte";
   import ConsentDialog from "#lib/components/companion/ConsentDialog.svelte";
@@ -25,9 +25,12 @@
   import Conversation from "#lib/components/companion/Conversation.svelte";
   import ChangesView from "#lib/components/companion/ChangesView.svelte";
   import PauseCard from "#lib/components/companion/PauseCard.svelte";
+  import PinsView from "#lib/components/companion/PinsView.svelte";
   import ProductView from "#lib/components/companion/ProductView.svelte";
   import PastSessions from "#lib/components/companion/PastSessions.svelte";
   import { RemoteProduct } from "#lib/afar.svelte";
+  import { RemotePins } from "#lib/afarPins.svelte";
+  import { checkedText } from "#lib/uptime";
   import { NewProduct } from "#lib/begin.svelte";
   import { consent } from "#lib/consent.svelte";
   import { rows, Talk } from "#lib/talk.svelte";
@@ -62,7 +65,10 @@
   let productOf = $state<string | null>(null);
   /** Das Projekt, dessen Änderungen offen sind. */
   let changesOf = $state<string | null>(null);
+  /** Das Projekt, dessen Pins offen sind (ADR-0144). */
+  let pinsOf = $state<string | null>(null);
   const product = new RemoteProduct(companion.ask);
+  const pins = new RemotePins(companion.ask);
   /** Eine Idee, die am Rechner ein neues Produkt wird (ADR-0126). */
   let draft = $state.raw(new NewProduct(companion.ask));
   let beginning = $state(false);
@@ -138,10 +144,16 @@
     untrack(() => product.open(id));
   });
   $effect(() => {
+    const id = connection === "on" && abilities.pins ? pinsOf : null;
+    untrack(() => pins.open(id));
+  });
+  $effect(() => {
     if (connection !== "on" || !abilities.begin || !draft.sent || draft.busy) return;
     if (!resent) untrack(sendIdea);
   });
-  const productWaits = $derived(projects.find((p) => p.product_waits) ?? null);
+  /** Was in den Projekten auf den Menschen wartet, und ob sonst alles läuft. */
+  const due = $derived(dueNow(projects));
+  const fine = $derived(connection === "on" ? allOnline(projects) : null);
   /** Sitzungen mit offenen Rückfragen, für Hinweis und Liste. */
   const waiting = $derived(
     sessions.filter((s) => (feeds[s.id] ?? []).some((l) => l.type === "request" && l.answered === null)),
@@ -172,10 +184,17 @@
     notice = null;
     open = null;
     past = null;
-    if (productOf && connection === "on") companion.projects().catch(() => {});
+    if ((productOf || pinsOf) && connection === "on") companion.projects().catch(() => {});
     productOf = null;
     changesOf = null;
+    pinsOf = null;
     beginning = false;
+  }
+
+  function openHeadline({ id, about }: Headline) {
+    tab = "projects";
+    if (about === "pins") pinsOf = id;
+    else productOf = id;
   }
 
   /** Schickt die Idee ab und zeigt dann das neue Produkt. */
@@ -307,20 +326,23 @@
             if (result) linesOf(s.id).push(result);
           }
           settleRequests(feeds, sessions);
-          if (!opened && open === null && past === null && productOf === null && changesOf === null && !beginning) {
+          if (!opened && open === null && past === null && productOf === null && changesOf === null && pinsOf === null && !beginning) {
             open = (sessions.find((s) => s.open.length > 0) ?? sessions.find((s) => s.running))?.id ?? null;
           }
           opened = true;
           talk.touch();
           saveSnapshot();
         } else if (u.message.type === "projects") {
-          for (const p of newlyWaiting(told, u.message.projects)) {
-            if (p.id !== productOf) notify(t("mobile.product"), t("mobile.productWaits", { name: p.name }));
+          for (const news of headlines(told, u.message.projects)) {
+            if (news.id !== (news.about === "pins" ? pinsOf : productOf)) {
+              notify(t(news.about === "pins" ? "mobile.pins" : "mobile.product"), headlineText(news));
+            }
           }
           told = u.message.projects;
           projects = u.message.projects;
           // Während einer Entscheidung bringt deren Antwort den neuen Stand.
           if (productOf && !product.busy) product.refresh();
+          if (pinsOf && !pins.busy) pins.refresh();
           remoteControl = u.message.remote_control;
           abilities = u.message.abilities ?? {};
           fromCache = false;
@@ -512,6 +534,7 @@
   onDestroy(() => {
     clearTimeout(retry);
     product.open(null);
+    pins.open(null);
     companion.disconnect().catch(() => {});
   });
 </script>
@@ -579,6 +602,17 @@
         <p class="muted small">{t("mobile.productOff")}</p>
       {:else}
         <ProductView {product} online={connection === "on"} canDecide={abilities.decide === true} canExplain={abilities.explain === true} />
+      {/if}
+    </section>
+  {:else if pinsOf}
+    <section>
+      <div class="detail-bar"><button class="back" onclick={goBack}>{t("mobile.backProjects")}</button></div>
+      {#if connection !== "on"}
+        <p class="muted small">{t("mobile.connecting")}</p>
+      {:else if !abilities.pins}
+        <p class="muted small">{t("mobile.pinsOff")}</p>
+      {:else}
+        <PinsView {pins} name={projects.find((p) => p.id === pinsOf)?.name ?? ""} online={connection === "on"} canSteer={abilities.steer === true} />
       {/if}
     </section>
   {:else if changesOf}
@@ -701,12 +735,15 @@
         </button>
       {/if}
 
-      {#if productWaits}
-        <button class="needs-you card" onclick={() => ((tab = "projects"), (productOf = productWaits.id))}>
+      {#each due as item (`${item.about}-${item.id}`)}
+        <button class="needs-you card" onclick={() => openHeadline(item)}>
           <span class="bell" aria-hidden="true">!</span>
-          <span><strong>{t("mobile.productWaits", { name: productWaits.name })}</strong></span>
+          <span><strong>{headlineText(item)}</strong></span>
           <span class="chev">›</span>
         </button>
+      {/each}
+      {#if fine}
+        <p class="fine card">{t("mobile.allOnline", { count: fine.count })} <span class="muted small">{checkedText(fine.checked)}</span></p>
       {/if}
 
       {#each paused as work (work.id)}{@render pauseCard(work, true)}{/each}
@@ -775,9 +812,18 @@
                     {#if p.branch}{`${p.branch} · `}{/if}{p.dirty > 0 ? t("mobile.projectDirty", { count: p.dirty }) : t("mobile.projectClean")}
                     {#if p.running > 0}{` · ${t("mobile.projectRunning", { count: p.running })}`}{/if}
                   </span>
+                  {#if p.online}
+                    <span class="small online {p.online.state}">
+                      {onlineText(p.online)}
+                      {#if p.online.checked_at}<span class="muted">{checkedText(p.online.checked_at)}</span>{/if}
+                    </span>
+                  {/if}
                 </div>
                 {#if p.product && abilities.product}
                   <button class="secondary" onclick={() => (productOf = p.id)}>{t("mobile.product")}</button>
+                {/if}
+                {#if p.pins && abilities.pins}
+                  <button class="secondary" onclick={() => (pinsOf = p.id)}>{p.pins.open ? t("mobile.pinsOpen", { count: p.pins.open }) : t("mobile.pins")}</button>
                 {/if}
                 {#if abilities.changes}
                   <button class="secondary" onclick={() => (changesOf = p.id)}>{t("mobile.changes")}</button>
@@ -890,6 +936,10 @@
   .project-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .project-head div { display: grid; gap: 2px; min-width: 0; flex: 1 1 150px; }
   .project-head button { white-space: nowrap; }
+  .project-head .online { margin-top: 4px; }
+  .online.good { color: var(--ok-fg); }
+  .online.bad { color: var(--err-fg); font-weight: 600; }
+  .fine { margin: 12px 0 0; padding: 12px 16px; font-size: 14px; line-height: 1.5; }
   .start-form { display: grid; gap: 8px; border-top: 1px solid #f4f4f5; padding-top: 10px; }
   .start-row { display: flex; gap: 8px; }
   .start-row select { flex: 1; }

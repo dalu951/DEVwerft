@@ -6,7 +6,7 @@ Software ages even if nobody touches it. Under **Care → Repo care** DEVwerft k
 
 - **Branches:** Finds finished and abandoned ones. You can bring deleted ones back.
 - **Dependencies:** Finds new versions of the building blocks. “Update safely” works on a separate branch. This works with Rust, JavaScript, Go, Python, PHP and Ruby.
-- **Security:** Compares the building blocks with known vulnerabilities and looks for passwords in the code.
+- **Security:** Compares the building blocks with known vulnerabilities and looks for keys and passwords in the code and in older states.
 - **Issues & PRs:** Suggests labels and finds what has been sitting for a long time.
 - **Reviews:** An agent reviews incoming pull requests. You decide what gets sent as a comment. Hidden text does not go to the agent but is shown to you. DEVwerft never approves such a pull request on its own. The agent reviews large pull requests in parts, see below.
 - **Releases:** Prepares a new version including the list of changes. “Publish” sends it to your Git service.
@@ -20,6 +20,8 @@ A new major version often no longer fits your code. That is why “Update safely
 3. The agent reads the upgrade guide and the places where your project uses the package, and plans small steps.
 4. DEVwerft raises the version, the agent changes the code. Then all checks run.
 5. Finally, it looks for leftovers of the old version.
+
+If the migration is interrupted, for example by “Stop”, a usage limit or because DEVwerft was closed, choose “Continue now”. Finished steps stay, only the one in progress starts over. If the main branch has changed in the meantime, it is brought in first. If it no longer fits the finished steps, the migration starts over and says so. “Discard” deletes the copy and the saved progress.
 
 If all goes well, you click “Propose pull request”. If not, you see why. Either way, your project stays as it was. Checks do not see everything, for example how things look. So try the result before you accept it.
 
@@ -73,9 +75,21 @@ The autopilot runs the checks on a schedule. It is off until you turn it on for 
 - First it fetches the latest commits from your Git service. Your folder stays unchanged. If fetching fails, it checks what is there and notes that in the history.
 - It only speaks up when something new comes up.
 - It compares the guides for agents, such as `AGENTS.md`, with your project. If they mention commands or files that no longer exist, it reports the line. Otherwise an agent tries things that cannot work.
-- If you want, it proposes updates as a pull request. You always decide whether to merge.
+- If you want, it proposes updates as a pull request. You decide whether to merge, unless you allow it to.
 - It catches up on missed runs as soon as your computer is running again.
 - If you want, DEVwerft keeps running in the system tray when closed, or starts with your computer.
+
+### Let it merge updates by itself
+
+With “Merge checked updates by itself”, harmless updates disappear from the list on their own. The switch applies to this project only and is off until you turn it on.
+
+- **Only its own proposals:** DEVwerft only merges what the autopilot proposed itself and nobody has changed since.
+- **Only small steps:** If a new major version is included, the proposal is left for you.
+- **Only when the CI is green:** Without a CI nothing happens. If your repository requires an approval, DEVwerft waits for it.
+- **It checks afterwards:** If the CI on the main branch turns red, you get a notification and the revert as a proposal. The switch then turns off until you turn it back on.
+- **History:** It lists every merged update and, for open proposals, the reason for waiting.
+- **Careful with automatic publishing:** If your project goes online with every change to the main branch, these updates go online too.
+- **Bitbucket:** There it stays a proposal, because the service does not guarantee that exactly the checked version is merged.
 
 ## Your own automations
 
@@ -87,15 +101,19 @@ Under **Care → Automations** you write down in your own words what an agent sh
 4. Do a “Trial run”. The agent only reads and describes what it would do.
 5. Switch the automation on. Until then nothing runs by itself.
 
-- **Schedule:** An automation runs once a day on fixed weekdays. Every two weeks, monthly or hourly is not possible; DEVwerft tells you so and asks for the days.
+- **Schedule:** An automation runs once a day on fixed weekdays or once a month, for example on the 1st or on the last day. If a month doesn't have the chosen day, its last day counts. Every two weeks or hourly is not possible; DEVwerft tells you so and asks for the days.
 - **Sentence not understood?** If DEVwerft finds no time in it, you can ask your agent. It suggests something and uses a little of your quota. “Set it up myself” always works.
-- **Events:** An automation can wait for a new issue, a new comment or a finished CI run. For this, the project must be connected under **Connections → Services**.
-- **Changes** are made in a separate working copy. You see them under **Sessions** in the “Parallel” tab and take them over yourself. On a schedule, the settings you chose there for working copies apply. Without settings, DEVwerft installs the packages your tests need by itself. For issues, comments and CI runs, files such as `.env` are not brought along and no setup runs.
+- **Events:** An automation can wait for a new issue, a new comment, a merged pull request or a finished CI run. For this, the project must be connected under **Connections → Services**. Every event counts exactly once, even after a restart.
+- **Product down or back:** For this, DEVwerft watches your published page, see **My product**. An outage counts once, no matter how long it lasts.
+- **New version:** This means a new tag such as “v1.2.0” in your project. Pre-releases don't count.
+- **Repo care finished:** Every check by the autopilot counts, even if you start it yourself with “Check now”.
+- **After another automation:** The next one gets the previous one's report and continues with it. At most three follow one another, and never in a circle. If a run failed or was only a trial run, the next one doesn't start.
+- **Changes** are made in a separate working copy. You see them under **Sessions** in the “Parallel” tab and take them over yourself. On a schedule and when the product is down, the settings you chose there for working copies apply. Without settings, DEVwerft installs the packages your tests need by itself. For all other events, files such as `.env` are not brought along and no setup runs.
 - **Computer off:** Automations only run while the computer is on and DEVwerft is running. Afterwards one missed run at most is made up for. If DEVwerft was cut off in the middle of a run, it does not start again by itself.
-- **Usage limit reached:** The run ends and is listed with the reason under “Waiting for you”. It continues only at the next scheduled time or event.
+- **Usage limit reached:** The run starts over once as soon as your agent may work again, even after a restart of DEVwerft. The automation shows when, and “Don’t” calls it off. If the next scheduled time comes first, that one counts. New events wait until then. What the agent had already changed stays in its working copy. If the quota runs out the second time too, you find it under “Waiting for you”.
 - **Budget:** In addition to your budget under **Agents → Models**, you limit each automation separately. A step that is already running is not cut off. Some agents report no costs; then use tokens or runs as the limit.
-- **Texts by others:** The agent gets issues and comments as data only, and DEVwerft removes hidden text. With these triggers the agent may not run commands. DEVwerft does not start tests afterwards either; you do that yourself once you have looked at the changes.
-- **Not everywhere:** Comments work with GitHub, GitLab, Gitea and Forgejo, issues also with Azure DevOps. With Bitbucket only CI runs work.
+- **Texts by others:** The agent gets issues, comments, logs and reports as data only, and DEVwerft removes hidden text. With these triggers the agent may not run commands. DEVwerft does not start tests afterwards either; you do that yourself once you have looked at the changes.
+- **Not everywhere:** Comments work with GitHub, GitLab, Gitea and Forgejo, issues also with Azure DevOps. With Bitbucket, only merged pull requests and CI runs work from the service.
 
 ## Security watch
 
@@ -106,6 +124,20 @@ The security watch in the “Security” tab looks for newly published vulnerabi
 For this, DEVwerft reads your project's lockfiles. They list which building blocks are used in which version. This works with Cargo, npm, pnpm, Yarn, Bun, Go, uv, Poetry, `requirements.txt`, Composer and Bundler. Whatever is in Git is always read, even if its folder is listed in `.gitignore`.
 
 Whatever can't be checked is listed under “Not checked” with the reason, for example because a lockfile is missing or DEVwerft doesn't know the package manager yet. “No known problems” only appears if everything has really been checked.
+
+### Leaked keys
+
+A key or password in the code is no longer secret, even if you take it out later: it stays readable in older states. DEVwerft therefore searches all earlier commits too. It shows a finding in the “Security” tab under “Leaked keys”, and for your product also in “My product”. You see at most the last four characters of the key.
+
+Every finding comes with three steps, for eleven common providers with the right page and instructions:
+
+1. **Get a new one:** Create a replacement at the provider.
+2. **Enter it safely:** In “My product” it goes to the access keys. For other projects you enter it where your program runs, never in the code.
+3. **Revoke the old one:** Revoke the old one at the provider, then click “Old key is revoked”.
+
+Only this click settles the finding. DEVwerft does not check by itself whether the old one is really revoked. If a stranger is already using the key, revoke it first.
+
+If it was only an example or test value, click “Not a real key”. Both can be reopened under “settled”. DEVwerft does not suggest rewriting the history, because a key that has leaked once counts as known.
 
 ### Licenses
 
@@ -167,7 +199,17 @@ A mirror is a copy of your project on another Git service. It only exists if you
 
 - A few minutes after new commits, DEVwerft transfers branches and tags. Uncommitted files stay on your computer.
 - DEVwerft does not overwrite what others changed at the target, and it deletes nothing there.
-- If something in your current files looks like credentials, the mirror stops. Older commits are not searched.
+- If something looks like credentials, the mirror stops. Before the first transfer, DEVwerft also searches all older commits, afterwards the new ones. It continues once you have settled the finding under “Leaked keys”.
+
+### Disk space
+
+At the very bottom of **Backup** you see how much space DEVwerft uses on your disk and what for. Your project folders are not counted and never cleaned up.
+
+- **On its own** DEVwerft only deletes old packages in working copies where nothing has happened for two weeks, or two days when space is low. They are downloaded again when needed. You can turn this off with “Delete old packages automatically”.
+- **With a click** you delete the packages and build results of all working copies, the browser for the trial run, packages downloaded by agents and older copies of your entries.
+- **Never** deleted here are unsaved work, packages in copies where an agent is working right now, and remembered states.
+
+If less than 5 GB are free, DEVwerft warns you where you start a build.
 
 ### Moving to a new computer
 

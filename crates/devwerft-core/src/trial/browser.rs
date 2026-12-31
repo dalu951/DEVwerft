@@ -1,7 +1,7 @@
 //! Steuert einen Browser über das Chrome DevTools Protocol. Nur das Nötige:
 //! eine Seite öffnen, bedienen, fotografieren und mithören, was schiefgeht.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, BufRead, BufReader};
 use std::net::TcpStream;
 use std::path::Path;
@@ -42,7 +42,42 @@ pub(crate) struct Noise {
     /// HTTP-Status der Seite selbst.
     pub status: Option<u64>,
     pub loaded: bool,
+    /// Die Seite wollte etwas abschicken und durfte nicht ([`Manners`]).
+    pub held: bool,
+    /// Ein Server im Netz war nicht zu erreichen.
+    pub cut: bool,
 }
+
+/// Wie sich ein Besuch auf einer veröffentlichten Seite benimmt. Abschicken darf er
+/// dort nie etwas, sonst stünden Probeeinträge im echten Produkt (ADR-0136).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Manners {
+    /// Klicken und eintippen, auch keine dauerhafte Verbindung.
+    Act,
+    /// Nur ansehen.
+    Read,
+}
+
+/// Eine Datei, die die Seite geholt hat.
+struct Fetched {
+    url: String,
+    bytes: u64,
+    picture: bool,
+}
+
+/// Langsames Mobilfunknetz: 1,6 Mbit/s und 150 ms bis zur Antwort. Mit denselben
+/// Werten misst Lighthouse.
+pub(super) const SLOW_DOWN: u64 = 1_600_000 / 8;
+const SLOW_UP: u64 = 750_000 / 8;
+const SLOW_LATENCY: u64 = 150;
+/// So lange wartet ein Besuch, bis die Seite geladen ist.
+pub(super) const PATIENCE: Duration = Duration::from_secs(20);
+/// So lange ist nichts zu holen, dann gilt die Seite als fertig.
+const QUIET: Duration = Duration::from_millis(500);
+
+/// Ohne dauerhafte Verbindung, aber mit einer Meldung, dass die Seite eine wollte.
+const NO_SOCKETS: &str = "window.WebSocket = class { constructor() { devwerftHeld(''); \
+     throw new DOMException('blocked', 'SecurityError'); } };";
 
 pub(crate) struct Browser<'a> {
     socket: WebSocket<TcpStream>,
@@ -60,6 +95,18 @@ pub(crate) struct Browser<'a> {
     pub secrets: Vec<String>,
     /// Einer davon kam doch an.
     pub leaked: bool,
+    /// Steht nur auf veröffentlichten Seiten.
+    pub manners: Option<Manners>,
+    /// Die nächste Seite lädt über ein langsames Netz (ADR-0155).
+    pub slow: bool,
+    /// Was die offene Seite geholt hat, nach Kennung der Anfrage.
+    fetched: BTreeMap<String, Fetched>,
+    /// Beginn des Ladens, sein Ende und die letzte Bewegung im Netz.
+    began: Instant,
+    ready: Option<Instant>,
+    stirred: Instant,
+    /// Adressen offener Anfragen, um Störungen zuzuordnen.
+    asked: BTreeMap<String, String>,
     /// Antworten des Produkts, die noch darauf geprüft werden.
     answers: BTreeSet<String>,
     bodies: BTreeSet<u64>,
@@ -169,6 +216,13 @@ impl<'a> Browser<'a> {
                 noise: Noise::default(),
                 secrets: Vec::new(),
                 leaked: false,
+                manners: None,
+                slow: false,
+                fetched: BTreeMap::new(),
+                began: Instant::now(),
+                ready: None,
+                stirred: Instant::now(),
+                asked: BTreeMap::new(),
                 answers: BTreeSet::new(),
                 bodies: BTreeSet::new(),
                 _profile: profile,
@@ -199,6 +253,7 @@ impl<'a> Browser<'a> {
         )?;
         self.session = Some(text(&attached["sessionId"]));
         self.noise = Noise::default();
+        self.fetched.clear();
         self.origin = origin(url);
         for domain in [
             "Page.enable",
@@ -208,9 +263,37 @@ impl<'a> Browser<'a> {
         ] {
             self.call(domain, json!({}))?;
         }
+        self.behave()?;
+        if self.slow {
+            self.call(
+                "Network.emulateNetworkConditions",
+                json!({
+                    "offline": false, "latency": SLOW_LATENCY,
+                    "downloadThroughput": SLOW_DOWN, "uploadThroughput": SLOW_UP,
+                }),
+            )?;
+        }
         self.resize(size)?;
         self.call("Emulation.setLocaleOverride", json!({"locale": locale}))?;
         self.navigate("Page.navigate", json!({"url": url}))
+    }
+
+    fn behave(&mut self) -> Result<(), Broken> {
+        self.asked.clear();
+        let Some(manners) = self.manners else {
+            return Ok(());
+        };
+        // Gefragt ist, was der Server jetzt ausliefert, nicht ein Vorrat (ADR-0119).
+        self.call("Network.setBypassServiceWorker", json!({"bypass": true}))?;
+        self.call("Fetch.enable", json!({"patterns": [{"urlPattern": "*"}]}))?;
+        if manners == Manners::Act {
+            self.call("Runtime.addBinding", json!({"name": "devwerftHeld"}))?;
+            self.call(
+                "Page.addScriptToEvaluateOnNewDocument",
+                json!({"source": NO_SOCKETS}),
+            )?;
+        }
+        Ok(())
     }
 
     pub fn resize(&mut self, size: Size) -> Result<(), Broken> {
@@ -235,16 +318,84 @@ impl<'a> Browser<'a> {
 
     fn navigate(&mut self, method: &str, params: Value) -> Result<(), Broken> {
         self.noise.loaded = false;
+        self.ready = None;
+        self.began = Instant::now();
+        self.stirred = self.began;
         let answer = self.call(method, params)?;
         if let Some(err) = answer["errorText"].as_str() {
             return Err(Broken::Refused(err.to_string()));
         }
         let started = Instant::now();
         // Manche Seiten laden endlos nach. Beurteilt wird, was zu sehen ist.
-        while !self.noise.loaded && started.elapsed() < Duration::from_secs(20) {
+        while !self.noise.loaded && started.elapsed() < PATIENCE {
             self.pause(TICK)?;
         }
         Ok(())
+    }
+
+    /// Wartet, bis die Seite nichts mehr holt. `false`, wenn sie nach `limit`
+    /// immer noch nicht zur Ruhe kommt.
+    pub fn settle(&mut self, limit: Duration) -> Result<bool, Broken> {
+        let started = Instant::now();
+        while self.stirred.elapsed() < QUIET {
+            if started.elapsed() > limit {
+                return Ok(false);
+            }
+            self.pause(TICK)?;
+        }
+        Ok(true)
+    }
+
+    /// So lange dauerte das Laden. Kommt die Seite nie zur Ruhe, zählt nur, bis
+    /// der Browser sie für geladen hält.
+    pub fn took(&self, quiet: bool) -> Option<Duration> {
+        let ready = self.ready?;
+        let end = if quiet {
+            ready.max(self.stirred)
+        } else {
+            ready
+        };
+        Some(end.duration_since(self.began))
+    }
+
+    /// Alles, was die Seite geholt hat: Pfad, Größe auf der Leitung, ob Bild.
+    pub fn loads(&self) -> impl Iterator<Item = (&str, u64, bool)> {
+        self.fetched.values().map(|f| {
+            let own = f.url.strip_prefix(&self.origin);
+            let path = own.filter(|path| path.starts_with('/')).unwrap_or(&f.url);
+            (path, f.bytes, f.picture)
+        })
+    }
+
+    /// Schreibt mit, was die Seite holt. Eingebettetes steckt schon in der Datei,
+    /// in der es steht.
+    fn tally(&mut self, message: &Value) {
+        let params = &message["params"];
+        let id = params["requestId"].as_str().unwrap_or_default();
+        match message["method"].as_str().unwrap_or_default() {
+            "Network.requestWillBeSent" => {
+                let url = params["request"]["url"].as_str().unwrap_or_default();
+                if !url.starts_with("http") {
+                    return;
+                }
+                let file = Fetched {
+                    url: url.into(),
+                    bytes: 0,
+                    picture: params["type"] == "Image",
+                };
+                self.fetched.insert(id.into(), file);
+            }
+            // Ein großer Download ist Bewegung, auch wenn er noch läuft.
+            "Network.dataReceived" if self.fetched.contains_key(id) => {}
+            "Network.loadingFinished" => {
+                let Some(file) = self.fetched.get_mut(id) else {
+                    return;
+                };
+                file.bytes = params["encodedDataLength"].as_f64().unwrap_or_default() as u64;
+            }
+            _ => return,
+        }
+        self.stirred = Instant::now();
     }
 
     /// Was laut Browser dagegen spricht, die Seite wie eine App abzulegen. Fragt
@@ -419,6 +570,7 @@ impl<'a> Browser<'a> {
         if message.get("method").is_some()
             && message["sessionId"].as_str() == self.session.as_deref()
         {
+            self.tally(&message);
             self.notice(&message)?;
             if !self.secrets.is_empty() {
                 self.watch_keys(&message)?;
@@ -481,7 +633,10 @@ impl<'a> Browser<'a> {
     fn notice(&mut self, message: &Value) -> Result<(), Broken> {
         let params = &message["params"];
         match message["method"].as_str().unwrap_or_default() {
-            "Page.loadEventFired" => self.noise.loaded = true,
+            "Page.loadEventFired" => {
+                self.noise.loaded = true;
+                self.ready = Some(Instant::now());
+            }
             // Ein offenes Dialogfenster hielte die Seite an.
             "Page.javascriptDialogOpening" => {
                 self.send("Page.handleJavaScriptDialog", json!({"accept": true}))?;
@@ -534,6 +689,32 @@ impl<'a> Browser<'a> {
                     }
                 }
             }
+            "Fetch.requestPaused" => {
+                let id = &params["requestId"];
+                let method = params["request"]["method"].as_str().unwrap_or_default();
+                if matches!(method, "GET" | "HEAD" | "OPTIONS") {
+                    self.send("Fetch.continueRequest", json!({"requestId": id}))?;
+                } else {
+                    // Zählpixel und Ähnliches ändern nichts daran, ob etwas klappt.
+                    self.noise.held |= params["resourceType"] != "Ping";
+                    self.send(
+                        "Fetch.failRequest",
+                        json!({"requestId": id, "errorReason": "BlockedByClient"}),
+                    )?;
+                }
+            }
+            "Runtime.bindingCalled" => self.noise.held = true,
+            "Network.requestWillBeSent" if self.manners.is_some() => {
+                self.asked
+                    .insert(text(&params["requestId"]), text(&params["request"]["url"]));
+            }
+            "Network.loadingFailed" => {
+                let url = self
+                    .asked
+                    .remove(params["requestId"].as_str().unwrap_or_default());
+                let why = params["errorText"].as_str().unwrap_or_default();
+                self.noise.cut |= url.is_some_and(|url| disturbed(&url, why));
+            }
             _ => {}
         }
         Ok(())
@@ -548,6 +729,36 @@ fn add(list: &mut Vec<String>, text: String) {
     if list.len() < MAX_NOISE && !text.trim().is_empty() && !list.contains(&text) {
         list.push(text);
     }
+}
+
+/// Liegt es am Netz? Ein Verweis auf den eigenen Rechner ist dagegen ein Fehler
+/// der Seite, den jeder Besucher hat.
+fn disturbed(url: &str, why: &str) -> bool {
+    let host = origin(url);
+    let host = host.split("://").nth(1).unwrap_or_default();
+    let here = ["localhost", "127.0.0.1", "[::1]", "0.0.0.0"]
+        .iter()
+        .any(|name| host == *name || host.starts_with(&format!("{name}:")));
+    !here
+        && [
+            "ERR_CONNECTION_",
+            "ERR_NAME_",
+            "ERR_NETWORK_",
+            "ERR_INTERNET_",
+            "ERR_ADDRESS_",
+            "ERR_TIMED_OUT",
+            "ERR_DNS_",
+            "ERR_PROXY_",
+            "ERR_TUNNEL_",
+            "ERR_SSL_",
+            "ERR_CERT_",
+            "ERR_SOCKET_",
+            "ERR_EMPTY_RESPONSE",
+            "ERR_HTTP2_",
+            "ERR_QUIC_",
+        ]
+        .iter()
+        .any(|kind| why.contains(kind))
 }
 
 /// So steht ein Text in einer Adresse.
@@ -700,6 +911,19 @@ fn key_of(key: &str) -> (String, String, u32, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stoerung_im_netz_oder_fehler_der_seite() {
+        let dns = "net::ERR_NAME_NOT_RESOLVED";
+        let refused = "net::ERR_CONNECTION_REFUSED";
+        assert!(disturbed("https://cdn.example.org/a.js", dns));
+        assert!(disturbed("https://a.de/x", refused));
+        // Jeder Besucher hat diesen Fehler, ein Zurück hilft.
+        assert!(!disturbed("http://localhost:3000/api", refused));
+        assert!(!disturbed("http://127.0.0.1/api", refused));
+        assert!(!disturbed("https://a.de/x", "net::ERR_BLOCKED_BY_CLIENT"));
+        assert!(!disturbed("https://a.de/x", "net::ERR_ABORTED"));
+    }
 
     #[test]
     fn liest_adressen_und_tasten() {

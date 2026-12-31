@@ -102,6 +102,8 @@ pub trait Checker {
     fn supply(&self) -> Supply {
         Supply::default()
     }
+    /// Was jetzt da ist, gilt für [`Checker::gate`] nicht mehr als neu.
+    fn accept_present(&self) {}
 }
 
 pub struct SystemChecker<'a, R: DirRunner> {
@@ -139,6 +141,12 @@ impl<R: DirRunner> Checker for SystemChecker<'_, R> {
         match &self.gate {
             Some(gate) => gate.check(&self.runner),
             None => Ok(None),
+        }
+    }
+
+    fn accept_present(&self) {
+        if let Some(gate) = &self.gate {
+            gate.rebase();
         }
     }
 

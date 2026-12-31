@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { i18n } from "#lib/i18n/index.svelte";
 import type { PausedWork, ProjectBrief, SessionSummary } from "./companion";
-import { caughtUp, missedResult, newlyWaiting, pauseOf, pauseText, productPauseText, settleRequests, type Line, type Request } from "./feed";
+import { allOnline, caughtUp, dueNow, headlines, headlineText, missedResult, onlineText, pauseOf, pauseText, productPauseText, settleRequests, type Line, type Request } from "./feed";
 import { emptyView, type FlowEvent } from "./flow";
 
 const request = (id: string) => ({ kind: "approval", request_id: id, tool: "Bash", detail: "npm test" }) as unknown as Request;
@@ -98,8 +98,35 @@ describe("Was ruht und was wartet (ADR-0103)", () => {
 
   it("meldet ein wartendes Produkt genau einmal und nicht beim Verbinden", () => {
     const waits = project({ product_waits: true });
-    expect(newlyWaiting(null, [waits])).toEqual([]);
-    expect(newlyWaiting([project()], [waits, project({ id: "p2" })])).toEqual([waits]);
-    expect(newlyWaiting([waits], [waits])).toEqual([]);
+    const line = { id: "p1", about: "product", name: "Zähler" };
+    expect(headlines(null, [waits])).toEqual([]);
+    expect(headlines([project()], [waits, project({ id: "p2" })])).toEqual([line]);
+    expect(headlines([], [waits])).toEqual([line]);
+    expect(headlines([waits], [waits])).toEqual([]);
+  });
+
+  const pins = (waits: number) => project({ pins: { open: 3, running: 0, waits } });
+  const online = (state: string, checked_at: number | null = now, id = "p1") => project({ id, online: { state, checked_at } });
+
+  it("meldet einen Ausfall und jeden weiteren Pin mit einer Frage (ADR-0144)", () => {
+    expect(headlines([online("good")], [online("bad")]).map(headlineText)).toEqual(["„Zähler“ im Netz braucht dich"]);
+    expect(headlines([online("bad")], [online("bad")])).toEqual([]);
+    expect(headlines([online("good")], [online("unsure")])).toEqual([]);
+    expect(headlines([pins(0)], [pins(1)]).map((h) => h.about)).toEqual(["pins"]);
+    expect(headlines([pins(1)], [pins(2)])).toHaveLength(1);
+    expect(headlines([pins(2)], [pins(1)])).toEqual([]);
+    expect(dueNow([project(), pins(2), online("bad")]).map((h) => h.about)).toEqual(["online", "pins"]);
+  });
+
+  it("sagt nur dann, dass alles läuft, wenn alles geprüft ist", () => {
+    expect(allOnline([project()])).toBeNull();
+    expect(allOnline([online("good"), online("good", now - 60, "p2"), project({ id: "p3" })])).toEqual({ count: 2, checked: now - 60 });
+    for (const state of ["bad", "unsure", "soon", "neu"]) expect(allOnline([online("good"), online(state, now, "p2")])).toBeNull();
+  });
+
+  it("nennt auch einen Zustand, den nur ein neuerer Rechner kennt", () => {
+    const texts = ["good", "bad", "soon", "unsure"].map((state) => onlineText({ state, checked_at: now }));
+    expect(new Set(texts).size).toBe(4);
+    expect(onlineText({ state: "neu", checked_at: now })).toBe(texts[3]);
   });
 });

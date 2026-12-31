@@ -6,7 +6,7 @@ Software altert, auch wenn niemand sie anfasst. Unter **Pflege → Repo-Pflege**
 
 - **Branches:** Findet Erledigtes und Liegengebliebenes. Gelöschtes kannst du zurückholen.
 - **Abhängigkeiten:** Findet neue Versionen der Bausteine. „Sicher aktualisieren“ arbeitet auf einem eigenen Branch. Das klappt mit Rust, JavaScript, Go, Python, PHP und Ruby.
-- **Sicherheit:** Gleicht die Bausteine mit bekannten Sicherheitslücken ab und sucht nach Passwörtern im Code.
+- **Sicherheit:** Gleicht die Bausteine mit bekannten Sicherheitslücken ab und sucht nach Schlüsseln und Passwörtern im Code und in älteren Ständen.
 - **Issues & PRs:** Schlägt Labels vor und findet, was lange liegt.
 - **Reviews:** Ein Agent prüft eingehende Pull Requests. Du entscheidest, was als Kommentar abgeschickt wird. Versteckter Text geht nicht an den Agenten, sondern wird dir angezeigt. Einen solchen Pull Request gibt DEVwerft nicht von sich aus frei. Große Pull Requests prüft der Agent in Teilen, siehe unten.
 - **Releases:** Bereitet eine neue Version vor, samt Liste der Änderungen. „Veröffentlichen“ überträgt sie zu deinem Git-Dienst.
@@ -20,6 +20,8 @@ Eine neue Hauptversion passt oft nicht mehr zu deinem Code. „Sicher aktualisie
 3. Der Agent liest die Umstiegsanleitung und die Stellen, an denen dein Projekt das Paket nutzt, und plant kleine Schritte.
 4. DEVwerft hebt die Version an, der Agent ändert den Code. Danach laufen alle Prüfungen.
 5. Zum Schluss wird nach Resten der alten Version gesucht.
+
+Wird die Umstellung unterbrochen, etwa durch „Anhalten“, eine Nutzungsgrenze oder weil DEVwerft beendet wurde, wähle „Jetzt fortsetzen“. Fertige Schritte bleiben, nur der angefangene beginnt neu. Hat sich der Hauptbranch inzwischen geändert, wird er zuerst eingearbeitet. Passt er nicht mehr zu den fertigen Schritten, beginnt die Umstellung von vorn, und das steht dann dabei. „Verwerfen“ löscht Kopie und Zwischenstand.
 
 Klappt alles, klickst du auf „Pull Request vorschlagen“. Klappt es nicht, steht da, woran es lag. Dein Projekt bleibt in beiden Fällen, wie es war. Prüfungen sehen nicht alles, zum Beispiel nicht das Aussehen. Probiere das Ergebnis deshalb aus, bevor du es übernimmst.
 
@@ -73,9 +75,21 @@ Der Autopilot erledigt die Prüfungen nach Zeitplan. Er ist aus, bis du ihn im R
 - Vorher holt er die neuesten Commits von deinem Git-Dienst. Dein Ordner bleibt dabei unverändert. Klappt das Holen nicht, prüft er, was da ist, und vermerkt es im Verlauf.
 - Er meldet sich nur, wenn etwas Neues ansteht.
 - Er vergleicht die Anleitungen für Agenten, etwa `AGENTS.md`, mit deinem Projekt. Nennen sie Befehle oder Dateien, die es nicht mehr gibt, meldet er die Zeile. Sonst probiert ein Agent Dinge, die nicht klappen können.
-- Auf Wunsch schlägt er Updates als Pull Request vor. Zusammenführen entscheidest immer du.
+- Auf Wunsch schlägt er Updates als Pull Request vor. Zusammenführen entscheidest du, solange du es ihm nicht erlaubst.
 - Verpasste Termine holt er nach, sobald der Rechner wieder läuft.
 - Auf Wunsch läuft DEVwerft beim Schließen im Infobereich weiter oder startet mit dem Rechner.
+
+### Updates selbst zusammenführen lassen
+
+Mit „Geprüfte Updates selbst zusammenführen“ verschwinden harmlose Updates von allein aus der Liste. Der Schalter gilt nur für dieses Projekt und ist aus, bis du ihn umlegst.
+
+- **Nur eigene Vorschläge:** DEVwerft führt nur zusammen, was der Autopilot selbst vorgeschlagen hat und seitdem niemand verändert hat.
+- **Nur kleine Schritte:** Steckt eine neue Hauptversion darin, bleibt der Vorschlag für dich liegen.
+- **Nur bei grüner CI:** Ohne CI geschieht nichts. Verlangt dein Repository eine Freigabe, wartet DEVwerft darauf.
+- **Danach schaut es nach:** Wird die CI auf dem Hauptzweig rot, bekommst du eine Mitteilung und die Rücknahme als Vorschlag. Der Schalter geht dann aus, bis du ihn wieder umlegst.
+- **Verlauf:** Dort stehen jedes zusammengeführte Update und bei offenen Vorschlägen der Grund fürs Warten.
+- **Achtung bei automatischem Veröffentlichen:** Geht dein Projekt bei jeder Änderung am Hauptzweig von selbst online, gehen auch diese Updates online.
+- **Bitbucket:** Dort bleibt es beim Vorschlag, weil der Dienst nicht zusichert, dass genau der geprüfte Stand zusammengeführt wird.
 
 ## Eigene Automationen
 
@@ -87,15 +101,19 @@ Unter **Pflege → Automationen** schreibst du in eigenen Worten auf, was ein Ag
 4. Mach einen „Probelauf“. Der Agent liest dabei nur und beschreibt, was er tun würde.
 5. Schalte die Automation ein. Vorher läuft nichts von selbst.
 
-- **Zeitplan:** Eine Automation läuft einmal am Tag an festen Wochentagen. Alle zwei Wochen, monatlich oder stündlich geht nicht, DEVwerft sagt dir das und fragt nach den Tagen.
+- **Zeitplan:** Eine Automation läuft einmal am Tag an festen Wochentagen oder einmal im Monat, zum Beispiel am 1. oder am letzten Tag. Hat ein Monat den gewählten Tag nicht, gilt sein letzter. Alle zwei Wochen oder stündlich geht nicht, DEVwerft sagt dir das und fragt nach den Tagen.
 - **Satz nicht verstanden?** Findet DEVwerft keine Zeitangabe, kannst du deinen Agenten fragen. Er schlägt etwas vor und verbraucht dabei etwas Kontingent. „Selbst einstellen“ geht immer.
-- **Ereignisse:** Eine Automation kann auf ein neues Issue, einen neuen Kommentar oder einen fertigen CI-Lauf warten. Dafür muss das Projekt unter **Verbindungen → Dienste** verbunden sein.
-- **Änderungen** entstehen in einer eigenen Arbeitskopie. Du siehst sie unter **Sitzungen** im Reiter „Parallel“ und übernimmst sie selbst. Nach Zeitplan gelten dabei die Einstellungen, die du dort für Arbeitskopien gewählt hast. Ohne Einstellung installiert DEVwerft selbst die Pakete, die deine Tests brauchen. Bei Issues, Kommentaren und CI-Läufen kommen Dateien wie `.env` nicht mit und es läuft keine Einrichtung.
+- **Ereignisse:** Eine Automation kann auf ein neues Issue, einen neuen Kommentar, einen zusammengeführten Pull Request oder einen fertigen CI-Lauf warten. Dafür muss das Projekt unter **Verbindungen → Dienste** verbunden sein. Jedes Ereignis zählt genau einmal, auch nach einem Neustart.
+- **Produkt gestört oder wieder da:** Dafür beobachtet DEVwerft deine veröffentlichte Seite, siehe **Mein Produkt**. Eine Störung zählt einmal, egal wie lange sie dauert.
+- **Neue Version:** Gemeint ist ein neuer Tag wie „v1.2.0“ in deinem Projekt. Vorabversionen zählen nicht.
+- **Repo-Pflege fertig:** Jede Prüfung des Autopiloten zählt, auch wenn du sie mit „Jetzt prüfen“ selbst startest.
+- **Nach einer anderen Automation:** Die nächste bekommt den Bericht der vorigen und arbeitet damit weiter. Höchstens drei folgen aufeinander, und im Kreis geht es nicht. Ist ein Lauf gescheitert oder war er nur ein Probelauf, startet die nächste nicht.
+- **Änderungen** entstehen in einer eigenen Arbeitskopie. Du siehst sie unter **Sitzungen** im Reiter „Parallel“ und übernimmst sie selbst. Nach Zeitplan und bei Störungen des Produkts gelten dabei die Einstellungen, die du dort für Arbeitskopien gewählt hast. Ohne Einstellung installiert DEVwerft selbst die Pakete, die deine Tests brauchen. Bei allen anderen Ereignissen kommen Dateien wie `.env` nicht mit und es läuft keine Einrichtung.
 - **Rechner aus:** Automationen laufen nur, solange der Rechner an ist und DEVwerft läuft. Danach wird höchstens ein versäumter Lauf nachgeholt. Brach DEVwerft mitten in einem Lauf ab, beginnt er nicht von selbst neu.
-- **Nutzungsgrenze erreicht:** Der Lauf endet und steht mit dem Grund unter „Wartet auf dich“. Weiter geht es erst zum nächsten Termin oder Ereignis.
+- **Nutzungsgrenze erreicht:** Der Lauf beginnt einmal von vorn, sobald dein Agent wieder arbeiten darf, auch nach einem Neustart von DEVwerft. Wann, steht bei der Automation, und mit „Doch nicht“ sagst du es ab. Kommt der nächste Termin vorher, gilt der. Neue Ereignisse warten so lange. Was der Agent schon geändert hatte, bleibt in seiner Arbeitskopie. Reicht das Kontingent auch beim zweiten Mal nicht, steht das unter „Wartet auf dich“.
 - **Budget:** Zusätzlich zu deinem Budget unter **Agenten → Modelle** begrenzt du jede Automation für sich. Ein laufender Schritt wird nicht abgebrochen. Manche Agenten melden keine Kosten, dann helfen Tokens oder Läufe als Grenze.
-- **Texte von anderen:** Issues und Kommentare bekommt der Agent nur als Daten, versteckten Text entfernt DEVwerft. Befehle ausführen darf der Agent bei solchen Auslösern nicht. Auch Tests startet DEVwerft danach nicht, das machst du nach dem Ansehen selbst.
-- **Nicht überall:** Kommentare gehen bei GitHub, GitLab, Gitea und Forgejo, Issues auch bei Azure DevOps. Bei Bitbucket gehen nur CI-Läufe.
+- **Texte von anderen:** Issues, Kommentare, Protokolle und Berichte bekommt der Agent nur als Daten, versteckten Text entfernt DEVwerft. Befehle ausführen darf der Agent bei solchen Auslösern nicht. Auch Tests startet DEVwerft danach nicht, das machst du nach dem Ansehen selbst.
+- **Nicht überall:** Kommentare gehen bei GitHub, GitLab, Gitea und Forgejo, Issues auch bei Azure DevOps. Bei Bitbucket gehen vom Dienst nur zusammengeführte Pull Requests und CI-Läufe.
 
 ## Sicherheitswache
 
@@ -106,6 +124,20 @@ Die Sicherheitswache im Reiter „Sicherheit“ sieht stündlich nach, ob neue S
 DEVwerft liest dafür die Sperrdateien deines Projekts. Darin steht, welche Bausteine in welcher Version verwendet werden. Das klappt mit Cargo, npm, pnpm, Yarn, Bun, Go, uv, Poetry, `requirements.txt`, Composer und Bundler. Was in Git steht, wird immer gelesen, auch wenn sein Ordner in `.gitignore` steht.
 
 Was sich nicht prüfen lässt, steht unter „Nicht geprüft“ mit dem Grund, zum Beispiel weil eine Sperrdatei fehlt oder DEVwerft die Paketverwaltung noch nicht kennt. „Keine bekannten Probleme“ erscheint nur, wenn wirklich alles geprüft wurde.
+
+### Verratene Schlüssel
+
+Ein Schlüssel oder Passwort im Code ist nicht mehr geheim, auch wenn du ihn später herausnimmst: In älteren Ständen bleibt er lesbar. DEVwerft durchsucht deshalb auch alle früheren Commits. Einen Fund zeigt es im Reiter „Sicherheit“ unter „Verratene Schlüssel“ und bei deinem Produkt auch in „Mein Produkt“. Vom Schlüssel siehst du höchstens die letzten vier Zeichen.
+
+Zu jedem Fund stehen drei Schritte da, für elf häufige Anbieter mit passender Seite und Anleitung:
+
+1. **Neuen holen:** Erzeuge beim Anbieter einen Ersatz.
+2. **Sicher eintragen:** In „Mein Produkt“ kommt er zu den Zugangsschlüsseln. Bei anderen Projekten trägst du ihn dort ein, wo dein Programm läuft, nie im Code.
+3. **Alten sperren:** Sperre den alten beim Anbieter und klicke dann auf „Alter Schlüssel ist gesperrt“.
+
+Erst dieser Klick erledigt den Fund. DEVwerft prüft nicht selbst nach, ob der alte wirklich gesperrt ist. Benutzt schon jemand Fremdes den Schlüssel, sperre ihn zuerst.
+
+War es nur ein Beispiel oder Testwert, klicke auf „Kein echter Schlüssel“. Beides lässt sich unter „erledigt“ wieder öffnen. Den Verlauf umzuschreiben schlägt DEVwerft nicht vor, denn ein einmal verratener Schlüssel gilt als bekannt.
 
 ### Lizenzen
 
@@ -167,7 +199,17 @@ Ein Spiegel ist eine Kopie deines Projekts bei einem weiteren Git-Dienst. Es gib
 
 - Wenige Minuten nach neuen Commits überträgt DEVwerft Branches und Tags. Nicht committete Dateien bleiben auf deinem Rechner.
 - Was andere im Ziel geändert haben, überschreibt DEVwerft nicht. Gelöscht wird dort auch nichts.
-- Sieht etwas in deinen aktuellen Dateien nach Zugangsdaten aus, hält der Spiegel an. Ältere Commits werden nicht durchsucht.
+- Sieht etwas nach Zugangsdaten aus, hält der Spiegel an. Vor dem ersten Übertragen durchsucht DEVwerft dafür auch alle älteren Commits, danach die neuen. Weiter geht es, sobald du den Fund unter „Verratene Schlüssel“ abgehakt hast.
+
+### Speicherplatz
+
+Ganz unten unter **Sicherung** steht, wie viel DEVwerft auf deiner Festplatte belegt und wofür. Deine Projektordner zählen nicht mit und werden nie aufgeräumt.
+
+- **Von selbst** löscht DEVwerft nur alte Pakete in Arbeitskopien, in denen seit zwei Wochen nichts geschah, bei wenig Platz seit zwei Tagen. Sie werden bei Bedarf neu geladen. Mit „Alte Pakete von selbst löschen“ schaltest du das aus.
+- **Auf Klick** löschst du die Pakete und Bauergebnisse aller Arbeitskopien, den Browser für den Probelauf, geladene Pakete der Agenten und ältere Kopien deiner Einträge.
+- **Nie** gelöscht werden hier ungesicherte Arbeit, Pakete in Kopien, in denen gerade ein Agent arbeitet, und gemerkte Stände.
+
+Sind weniger als 5 GB frei, warnt dich DEVwerft dort, wo du einen Bau beginnst.
 
 ### Auf einen neuen Rechner umziehen
 

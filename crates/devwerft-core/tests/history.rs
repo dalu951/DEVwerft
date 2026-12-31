@@ -232,6 +232,7 @@ fn usage(
             output: tokens / 10,
         }),
         kind: None,
+        phases: Default::default(),
     }
 }
 
@@ -409,7 +410,7 @@ fn tagesverlauf_aufgabenarten_und_sicherer_csv_export() {
     assert_eq!(summary.daily[1].totals.runs, 2);
     assert_eq!(summary.by_kind.len(), 3);
 
-    let csv = ledger.export_csv(None, None);
+    let csv = ledger.export_csv(None, None, None);
     assert!(csv.starts_with(
         "date,timestamp,project,harness,model,kind,cost_usd,input_tokens,output_tokens\n"
     ));

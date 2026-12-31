@@ -6,7 +6,8 @@
 //! - [`Survey::visit`] sieht nach: als Unbekannter und als frisch angemeldeter
 //!   zweiter Nutzer. Ohne ausdrücklichen Wunsch nur auf diesem Rechner.
 //! - [`trial`] startet Produkte aus einem Baustein selbst und probiert sie mit
-//!   Testkonten in einer Wegwerf-Datenbank aus (ADR-0064, ADR-0108).
+//!   Testkonten in einer Wegwerf-Datenbank aus, auch jede Rolle einer Gruppe
+//!   (ADR-0064, ADR-0108, ADR-0143).
 //! - [`Report`] sagt, was offen ist und was sich nicht klären ließ. Beides
 //!   verlangt vor dem Veröffentlichen eine Bestätigung.
 
@@ -16,7 +17,7 @@ mod survey;
 mod trial;
 mod visit;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 pub(crate) use survey::master_key;
 pub use survey::{Survey, survey};
@@ -24,15 +25,19 @@ pub use trial::trial;
 pub use visit::{Answer, Ask, Guest, Visitor, WebVisitor};
 
 /// Wer an die Daten herankommt.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Audience {
     Everyone,
     /// Jeder, der sich ein Konto anlegt.
     Members,
+    /// Wer in einer Gruppe eintragen, sie aber nicht verwalten darf (ADR-0143).
+    Writers,
+    /// Wer in einer Gruppe nur lesen darf.
+    Readers,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Place {
     /// Tabelle oder Sicht einer Datenbank.
@@ -46,7 +51,7 @@ pub enum Place {
 }
 
 /// Etwas, an das Fremde herankommen.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Exposure {
     pub place: Place,
     pub name: String,
@@ -60,7 +65,7 @@ pub struct Exposure {
 }
 
 /// Was sich nicht klären ließ.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(tag = "doubt", rename_all = "kebab-case")]
 pub enum Doubt {
     /// Das Produkt nutzt eine Datenbank, deren Regeln nicht im Projekt stehen.
@@ -75,7 +80,7 @@ pub enum Doubt {
     Server,
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Report {
     pub exposures: Vec<Exposure>,
     pub doubts: Vec<Doubt>,

@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use devwerft_core::copies::{Copies, CopyError, CopySettings, SetupRun, SkipReason};
 use devwerft_core::git::{MergeOutcome, Repo};
@@ -523,6 +523,108 @@ fn zeigt_platz_und_gibt_ihn_frei() {
     assert!(path.join("build/bleibt.txt").exists() && path.join(".env").exists());
     assert_eq!(p.copies.space(&p.repo).unwrap()[0].rebuildable, 0);
     assert!(p.copies.list(&p.repo).unwrap()[0].needs_setup);
+}
+
+/// Eine Kopie mit Paketen, wie `npm install` und Python sie anlegen.
+fn supplied(p: &Place, task: &str) -> PathBuf {
+    write(
+        &p.root,
+        ".gitignore",
+        "node_modules/\n.venv/\ndist/\ntarget/\n",
+    );
+    write(&p.root, "package.json", "{}\n");
+    commit(&p.root, &[".gitignore", "package.json"], "chore: Pakete");
+    p.save("node --version", &[".env"]).unwrap();
+    let path = p.create(task).copy.worktree.path;
+    write(&path, "node_modules/x/gross.js", &"x".repeat(300_000));
+    write(&path, "dist/von-hand.txt", "nur hier\n");
+    // Ohne Liste der Pakete ließe sich das nicht wiederherstellen.
+    write(&path, ".venv/pyvenv.cfg", "home = /usr\n");
+    write(&path, "README.md", "noch nicht gesichert\n");
+    path
+}
+
+fn later(days: u64) -> SystemTime {
+    SystemTime::now() + Duration::from_secs(days * 24 * 60 * 60)
+}
+
+#[test]
+fn raeumt_nur_wiederherstellbares_aus_ruhenden_kopien() {
+    let p = place();
+    let path = supplied(&p, "Suche");
+    let name = "suche";
+    let hour_ago = SystemTime::now() - Duration::from_secs(3600);
+    assert_eq!(p.copies.tidy(&p.repo, name, hour_ago).unwrap(), 0);
+    assert!(path.join("node_modules").exists(), "eben erst benutzt");
+
+    let port = p.copies.port(&path).unwrap();
+    let server = std::net::TcpListener::bind(("127.0.0.1", port)).unwrap();
+    assert_eq!(p.copies.tidy(&p.repo, name, later(1)).unwrap(), 0);
+    assert!(path.join("node_modules").exists(), "dort läuft ein Server");
+    drop(server);
+
+    assert!(p.copies.tidy(&p.repo, name, later(1)).unwrap() >= 300_000);
+    assert!(!path.join("node_modules").exists());
+    assert_eq!(text(path.join("README.md")), "noch nicht gesichert\n");
+    assert!(path.join("dist/von-hand.txt").exists());
+    assert!(path.join(".venv/pyvenv.cfg").exists());
+    assert_eq!(p.copies.tidy(&p.repo, name, later(1)).unwrap(), 0);
+    // Neben der Kopie bleibt nichts liegen.
+    assert_eq!(fs::read_dir(path.parent().unwrap()).unwrap().count(), 1);
+    assert_eq!(
+        p.copies.projects().into_iter().collect::<Vec<_>>(),
+        [&*p.root]
+    );
+}
+
+#[test]
+fn eine_geaenderte_datei_haelt_die_pakete() {
+    let p = place();
+    let path = supplied(&p, "Suche");
+    // Alles andere ist älter als die Grenze, nur diese Datei nicht.
+    write(&path, "src/neu.js", "1\n");
+    let file = fs::File::options()
+        .write(true)
+        .open(path.join("src/neu.js"))
+        .unwrap();
+    file.set_modified(later(3)).unwrap();
+    drop(file);
+    assert_eq!(p.copies.tidy(&p.repo, "suche", later(1)).unwrap(), 0);
+    assert!(path.join("node_modules").exists());
+}
+
+#[test]
+fn versioniertes_und_fremde_kopien_bleiben() {
+    let p = place();
+    let path = supplied(&p, "Suche");
+    git(&path, &["add", "-f", "node_modules/x/gross.js"]);
+    assert_eq!(p.copies.tidy(&p.repo, "suche", later(1)).unwrap(), 0);
+    p.copies.slim(&p.repo, "suche").unwrap();
+    assert!(path.join("node_modules/x/gross.js").exists());
+    git(&path, &["reset", "-q", "node_modules/x/gross.js"]);
+
+    // Steht die Kopie nicht im Verzeichnis, hat sie jemand anders angelegt.
+    fs::remove_file(p.base.join("config/arbeitskopien.json")).unwrap();
+    assert_eq!(p.copies.tidy(&p.repo, "suche", later(1)).unwrap(), 0);
+    assert!(path.join("node_modules").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn folgt_keinem_verweis_aus_der_kopie() {
+    let p = place();
+    let path = supplied(&p, "Suche");
+    let strange = p.base.join("fremd");
+    write(&strange, "node_modules/brief.txt", &"x".repeat(300_000));
+    write(&strange, "package.json", "{}");
+    write(&strange, ".gitignore", "*\n");
+    fs::remove_dir_all(path.join("node_modules")).unwrap();
+    std::os::unix::fs::symlink(strange.join("node_modules"), path.join("node_modules")).unwrap();
+    std::os::unix::fs::symlink(&strange, path.join("hinaus")).unwrap();
+    assert!(p.copies.space(&p.repo).unwrap()[0].total < 200_000);
+    assert_eq!(p.copies.tidy(&p.repo, "suche", later(1)).unwrap(), 0);
+    p.copies.slim(&p.repo, "suche").unwrap();
+    assert!(strange.join("node_modules/brief.txt").exists());
 }
 
 #[test]

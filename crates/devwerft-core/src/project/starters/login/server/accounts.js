@@ -1,7 +1,7 @@
 // Konten und Anmeldung. Die Anmeldung steckt in einem Cookie, das Skripte nicht lesen können;
 // in der Datenbank steht davon nur ein Fingerabdruck.
 import { randomUUID } from "node:crypto";
-import { text } from "./check.js";
+import { text, yesNo } from "./check.js";
 import { inTransaction } from "./db.js";
 import { Problem } from "./http.js";
 import { HOUR, fingerprint, newCode } from "./links.js";
@@ -60,10 +60,12 @@ export function createAccounts(db, groups, { publicUrl, openSignUp }) {
   const byEmail = db.prepare("SELECT id, email, password_hash, admin FROM users WHERE email = ?");
   const byId = db.prepare("SELECT id, email, password_hash, admin FROM users WHERE id = ?");
   const bySession = db.prepare(
-    "SELECT users.id, users.email, users.admin FROM sessions JOIN users ON users.id = sessions.user_id WHERE token_hash = ? AND expires_at > ?",
+    "SELECT users.id, users.email, users.admin FROM sessions JOIN users ON users.id = sessions.user_id WHERE token_hash = ? AND expires_at > ? AND blocked = 0",
   );
   const insertUser = db.prepare("INSERT INTO users (id, email, password_hash, admin, created_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING");
   const insertSession = db.prepare("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)");
+  const isBlocked = db.prepare("SELECT blocked FROM users WHERE id = ?");
+  const setBlocked = db.prepare("UPDATE users SET blocked = ? WHERE id = ?");
   const setPassword = db.prepare("UPDATE users SET password_hash = ? WHERE id = ?");
   const signOutAll = db.prepare("DELETE FROM sessions WHERE user_id = ?");
   const resetFor = db.prepare(`SELECT users.id, users.email, users.admin FROM password_resets
@@ -90,6 +92,8 @@ export function createAccounts(db, groups, { publicUrl, openSignUp }) {
   }
 
   function signIn(context, user) {
+    // Seit der Prüfung des Passworts kann das Konto gesperrt oder gelöscht worden sein.
+    if (isBlocked.get(user.id)?.blocked !== 0) throw new Problem(403, "Dieses Konto ist gesperrt. Frag, wer die App betreibt.");
     db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(Date.now());
     const secret = newCode();
     insertSession.run(fingerprint(secret), user.id, Date.now() + SPAN);
@@ -119,6 +123,21 @@ export function createAccounts(db, groups, { publicUrl, openSignUp }) {
 
   function onlyAdmin(user) {
     if (!user.admin) throw new Problem(403, "Das darf nur, wer die App betreibt.");
+  }
+
+  /** Das Konto aus der Adresse, nur für den Betreiber. */
+  function chosen({ user, params }) {
+    onlyAdmin(user);
+    const found = isBlocked.get(params.user);
+    if (!found) throw new Problem(404, "Dieses Konto gibt es nicht.");
+    return { id: params.user, blocked: found.blocked === 1 };
+  }
+
+  /** Alles, was dieses Konto eingetragen hat, in jeder Tabelle mit `created_by`. */
+  function removeEntries(user) {
+    const tables = db.prepare(`SELECT tables.name FROM sqlite_schema AS tables, pragma_table_info(tables.name) AS columns
+      WHERE tables.type = 'table' AND columns.name = 'created_by'`).all();
+    for (const { name } of tables) db.prepare(`DELETE FROM "${name.replaceAll('"', '""')}" WHERE created_by = ?`).run(user.id);
   }
 
   async function confirm(user, password) {
@@ -197,19 +216,41 @@ export function createAccounts(db, groups, { publicUrl, openSignUp }) {
       return signIn(context, context.user);
     },
 
-    /** Alle Konten, für den Link zu einem neuen Passwort. */
+    /** Alle Konten, zum Sperren und für den Link zu einem neuen Passwort. */
     list({ user }) {
       onlyAdmin(user);
-      return db.prepare("SELECT id, email, admin FROM users ORDER BY email").all().map(shape);
+      const all = db.prepare("SELECT id, email, admin, blocked FROM users ORDER BY email").all();
+      return all.map((account) => ({ ...shape(account), blocked: account.blocked === 1 }));
+    },
+
+    /** Meldet das Konto überall ab. Seine Einträge und Gruppen bleiben. */
+    block(context) {
+      const { id } = chosen(context);
+      // So bleibt immer jemand, der die App betreibt.
+      if (id === context.user.id) throw new Problem(409, "Dein eigenes Konto kannst du nicht sperren.");
+      inTransaction(db, () => {
+        setBlocked.run(1, id);
+        signOutAll.run(id);
+        forgetReset.run(id);
+        groups.settle(id, true);
+      });
+    },
+
+    unblock(context) {
+      const { id } = chosen(context);
+      inTransaction(db, () => {
+        setBlocked.run(0, id);
+        groups.settle(id, false);
+      });
     },
 
     /** Der Link gilt einmal. Das alte Passwort bleibt gültig, bis er benutzt wird. */
-    offerReset({ user, params }) {
-      onlyAdmin(user);
-      if (!byId.get(params.user)) throw new Problem(404, "Dieses Konto gibt es nicht.");
+    offerReset(context) {
+      const { id, blocked } = chosen(context);
+      if (blocked) throw new Problem(409, "Dieses Konto ist gesperrt. Gib es zuerst wieder frei.");
       const code = newCode();
       const until = Date.now() + RESET_SPAN;
-      db.prepare("INSERT OR REPLACE INTO password_resets VALUES (?, ?, ?)").run(fingerprint(code), params.user, until);
+      db.prepare("INSERT OR REPLACE INTO password_resets VALUES (?, ?, ?)").run(fingerprint(code), id, until);
       return { code, until };
     },
 
@@ -225,10 +266,15 @@ export function createAccounts(db, groups, { publicUrl, openSignUp }) {
       return signIn(context, user);
     },
 
-    /** Löscht das Konto samt eigenem Bereich. Was anderen mitgehört, bleibt in der Gruppe. */
+    /**
+     * Löscht das Konto samt eigenem Bereich. In Gruppen Eingetragenes bleibt dort, außer mit
+     * `entries: true`.
+     */
     async deleteAccount(context) {
+      const everything = yesNo(context.body.entries, "Einträge in Gruppen");
       await confirm(context.user, context.body.password);
       inTransaction(db, () => {
+        if (everything) removeEntries(context.user);
         groups.farewell(context.user);
         db.prepare("DELETE FROM users WHERE id = ?").run(context.user.id);
       });

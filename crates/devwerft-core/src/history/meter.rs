@@ -3,15 +3,19 @@
 //! einen [`Meter`]: Er fragt vor dem Start, ob noch Budget da ist, zählt mit und
 //! schreibt den Verbrauch am Ende genau einmal auf.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use chrono::{DateTime, Datelike, Local};
 use serde::Serialize;
 
-use super::{BudgetConfig, BudgetLevel, BudgetStore, UsageEntry, UsageLedger, evaluate_budget};
+use super::{
+    BudgetConfig, BudgetLevel, BudgetStore, PhaseUse, Share, UsageEntry, UsageLedger,
+    evaluate_budget,
+};
 use crate::damaged;
+use crate::flow::Phase;
 use crate::harness::{HarnessKind, QuotaWindow, Tokens};
 use crate::models::ModelSettings;
 use crate::sandbox::SandboxStore;
@@ -99,8 +103,10 @@ pub enum BudgetRule {
 struct Running {
     project: PathBuf,
     kind: &'static str,
+    model: Option<String>,
     cost_usd: Option<f64>,
     tokens: Option<Tokens>,
+    phases: BTreeMap<Phase, Share>,
 }
 
 /// Budget und Verbrauch der ganzen App. Es darf nur eines davon geben, sonst
@@ -226,6 +232,36 @@ impl Books {
             .reduce(|sum, cost| sum + cost)
     }
 
+    /// Wofür eine Aufgabenart im Projekt ab `since` verbraucht hat, je Schritt und
+    /// Modell, laufende Agenten zählen mit (ADR-0137).
+    pub fn work_of(&self, project: &Path, kind: &str, since: i64) -> Vec<PhaseUse> {
+        let running = self.lock();
+        let mut all: BTreeMap<(Phase, Option<String>), Share> = BTreeMap::new();
+        let mut count = |model: &Option<String>, phases: &BTreeMap<Phase, Share>| {
+            for (phase, share) in phases {
+                all.entry((*phase, model.clone())).or_default().add(*share);
+            }
+        };
+        for entry in UsageLedger::new(&self.ledger).entries() {
+            if entry.at >= since && entry.project == project && entry.kind.as_deref() == Some(kind)
+            {
+                count(&entry.model, &entry.phases);
+            }
+        }
+        for run in running.1.values() {
+            if run.project == project && run.kind == kind {
+                count(&run.model, &run.phases);
+            }
+        }
+        all.into_iter()
+            .map(|((phase, model), share)| PhaseUse {
+                phase,
+                model,
+                share,
+            })
+            .collect()
+    }
+
     /// Zuletzt gemeldetes Restkontingent. Nach einem Neustart wäre es veraltet.
     pub fn quota(&self, harness: HarnessKind) -> Vec<QuotaWindow> {
         let known = self.quota.lock().unwrap_or_else(|e| e.into_inner());
@@ -309,13 +345,32 @@ impl Meter {
     /// Verbrauch eines beendeten Agentenlaufs (nur sein eigener, siehe
     /// [`crate::harness::own_cost`]).
     pub fn add(&self, cost_usd: Option<f64>, tokens: Option<Tokens>) {
+        self.count(None, cost_usd, tokens);
+    }
+
+    /// Wie [`Meter::add`], mit dem Schritt des Ablaufs.
+    pub fn add_for(&self, phase: Phase, cost_usd: Option<f64>, tokens: Option<Tokens>) {
+        self.count(Some(phase), cost_usd, tokens);
+    }
+
+    fn count(&self, phase: Option<Phase>, cost_usd: Option<f64>, tokens: Option<Tokens>) {
         let mut running = self.books.lock();
         let run = running.1.entry(self.id).or_insert_with(|| Running {
             project: self.project.clone(),
             kind: self.kind,
+            model: None,
             cost_usd: None,
             tokens: None,
+            phases: BTreeMap::new(),
         });
+        run.model.clone_from(&self.model);
+        if let Some(phase) = phase {
+            run.phases.entry(phase).or_default().add(Share {
+                runs: 1,
+                cost_usd: cost_usd.unwrap_or_default(),
+                tokens: tokens.map_or(0, |t| t.total()),
+            });
+        }
         if let Some(cost) = cost_usd {
             *run.cost_usd.get_or_insert(0.0) += cost;
         }
@@ -342,6 +397,7 @@ impl Meter {
             cost_usd: run.cost_usd,
             tokens: run.tokens,
             kind: Some(self.kind.to_string()),
+            phases: run.phases.clone(),
         };
         match UsageLedger::new(&self.books.ledger).record(&entry) {
             Ok(()) => {

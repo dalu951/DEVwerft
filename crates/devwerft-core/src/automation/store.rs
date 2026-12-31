@@ -10,16 +10,16 @@ use std::path::{Path, PathBuf};
 use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 
-use super::events::{Batch, Event};
+use super::events::{Batch, Event, finished};
 use super::{
     Automation, AutomationError, Cause, Draft, Limits, Marks, Outcome, Run, RunStatus, Tally,
-    Trigger, schedule,
+    Trigger, chain, schedule,
 };
 use crate::foreign::Hidden;
 use crate::storage::{with_path_lock, write_atomic};
 
 /// So viele Läufe je Automation bleiben nachlesbar.
-const RUNS_KEPT: usize = 30;
+pub(crate) const RUNS_KEPT: usize = 30;
 /// Diese Ereignisse eines Laufs nennt der Auftrag, der Rest ist nur gezählt.
 pub(super) const EVENTS_NAMED: usize = 50;
 const HIDDEN_KEPT: usize = 20;
@@ -77,6 +77,33 @@ struct Book {
     automations: Vec<Automation>,
 }
 
+impl Book {
+    fn find(&mut self, id: &str) -> Result<&mut Automation, AutomationError> {
+        let found = self.automations.iter_mut().find(|a| a.id == id);
+        found.ok_or(AutomationError::Unknown)
+    }
+
+    /// Ab jetzt zählt nur noch Neues. Wartet `id` auf eine andere Automation,
+    /// steht deren Stand gleich mit fest, sonst ginge ein Ende dazwischen verloren.
+    fn start_over(&mut self, id: &str, now: Moment) -> Result<(), AutomationError> {
+        let events = match self.find(id)?.draft.trigger.clone() {
+            Trigger::After { automation } => {
+                let found = self.find(&automation).ok();
+                found.map(|a| finished(a, None).seen)
+            }
+            _ => None,
+        };
+        let a = self.find(id)?;
+        a.problem = None;
+        a.give_up(RunStatus::Cancelled);
+        a.marks = Marks {
+            slot: Some(now.local),
+            events,
+        };
+        Ok(())
+    }
+}
+
 impl Tally {
     /// Der Stand von heute und diesem Monat.
     fn at(&self, now: Moment) -> Tally {
@@ -116,15 +143,13 @@ impl Automation {
     }
 
     /// Der fällige Termin. `Err`, wenn der gespeicherte Stand nicht stimmen kann.
-    fn slot(&self, now: Moment) -> Result<Option<NaiveDateTime>, ()> {
-        let Trigger::Schedule(times) = &self.draft.trigger else {
-            return Ok(None);
-        };
-        if !self.enabled || self.running() {
+    pub(super) fn slot(&self, now: Moment) -> Result<Option<NaiveDateTime>, ()> {
+        let trigger = &self.draft.trigger;
+        if trigger.is_event() || !self.enabled || self.running() {
             return Ok(None);
         }
         match self.marks.slot {
-            Some(last) if schedule::plausible(last, now.local) => Ok(times.due(last, now.local)),
+            Some(last) if schedule::plausible(last, now.local) => Ok(trigger.due(last, now.local)),
             _ => Err(()),
         }
     }
@@ -134,12 +159,16 @@ impl Automation {
         self.tally.at(now)
     }
 
-    fn begin(&mut self, cause: Cause, events: &[Event], now: Moment) -> Run {
+    /// Beginnt einen Lauf, der zu den erlaubten von heute zählt.
+    fn begin_counted(&mut self, cause: Cause, events: &[Event], now: Moment) -> Run {
+        let run = self.begin(cause, events, now);
+        self.tally.runs += 1;
+        run
+    }
+
+    pub(super) fn begin(&mut self, cause: Cause, events: &[Event], now: Moment) -> Run {
         self.counter += 1;
         self.tally = self.tally.at(now);
-        if cause != Cause::Trial {
-            self.tally.runs += 1;
-        }
         let mut hidden: Vec<Hidden> = Vec::new();
         for item in events.iter().take(EVENTS_NAMED).flat_map(|e| &e.hidden) {
             if hidden.len() < HIDDEN_KEPT && !hidden.contains(item) {
@@ -153,6 +182,7 @@ impl Automation {
             cause,
             status: RunStatus::Running,
             slot: None,
+            again: false,
             subjects: events
                 .iter()
                 .take(EVENTS_NAMED)
@@ -165,6 +195,19 @@ impl Automation {
         self.runs.insert(0, run.clone());
         self.runs.truncate(RUNS_KEPT);
         run
+    }
+
+    /// Hält das Ergebnis eines Laufs fest und bucht seinen Verbrauch.
+    pub(super) fn settle(&mut self, run: &str, status: RunStatus, outcome: Outcome, now: Moment) {
+        let mut tally = self.tally.at(now);
+        tally.usd += outcome.cost_usd.unwrap_or_default();
+        tally.tokens += outcome.tokens.map_or(0, |t| t.total());
+        self.tally = tally;
+        if let Some(found) = self.runs.iter_mut().find(|r| r.id == run) {
+            found.status = status;
+            found.finished = Some(now.unix);
+            found.outcome = outcome;
+        }
     }
 }
 
@@ -198,15 +241,12 @@ impl AutomationStore {
         })
     }
 
-    fn with<T>(
+    pub(super) fn with<T>(
         &self,
         id: &str,
         work: impl FnOnce(&mut Automation) -> Result<T, AutomationError>,
     ) -> Result<T, AutomationError> {
-        self.change(|book| {
-            let found = book.automations.iter_mut().find(|a| a.id == id);
-            work(found.ok_or(AutomationError::Unknown)?)
-        })
+        self.change(|book| work(book.find(id)?))
     }
 
     pub fn list(&self) -> Result<Vec<Automation>, AutomationError> {
@@ -237,9 +277,11 @@ impl AutomationStore {
                 tally: Tally::default(),
                 problem: None,
                 counter: 0,
+                again: None,
                 runs: Vec::new(),
             };
             book.automations.push(automation.clone());
+            chain::check(&book.automations, &automation.id)?;
             Ok(automation)
         })
     }
@@ -248,16 +290,19 @@ impl AutomationStore {
     /// jetzt geschieht. Das Projekt bleibt.
     pub fn edit(&self, id: &str, draft: Draft, now: Moment) -> Result<Automation, AutomationError> {
         let draft = draft.checked()?;
-        self.with(id, |a| {
+        self.change(|book| {
+            let a = book.find(id)?;
             if a.running() {
                 return Err(AutomationError::Busy);
             }
-            if a.draft.trigger != draft.trigger {
-                a.start_over(now);
-            }
+            let fresh = a.draft.trigger != draft.trigger;
             let project = a.draft.project.clone();
             a.draft = Draft { project, ..draft };
-            Ok(a.clone())
+            if fresh {
+                book.start_over(id, now)?;
+            }
+            chain::check(&book.automations, id)?;
+            book.find(id).map(|a| a.clone())
         })
     }
 
@@ -269,11 +314,17 @@ impl AutomationStore {
         enabled: bool,
         now: Moment,
     ) -> Result<Automation, AutomationError> {
-        self.with(id, |a| {
+        self.change(|book| {
+            let a = book.find(id)?;
             if enabled && !a.enabled {
                 // Die Datei könnte aus einer fremden Sicherung stammen.
                 a.draft = a.draft.clone().checked()?;
-                a.start_over(now);
+                chain::check(&book.automations, id)?;
+                book.start_over(id, now)?;
+            }
+            let a = book.find(id)?;
+            if !enabled {
+                a.give_up(RunStatus::Cancelled);
             }
             a.enabled = enabled;
             Ok(a.clone())
@@ -335,7 +386,9 @@ impl AutomationStore {
             }
             a.marks.slot = Some(slot);
             a.problem = None;
-            let mut run = a.begin(Cause::Schedule, &[], now);
+            // Der neue Termin ersetzt eine Wiederholung, die noch aussteht.
+            a.again = None;
+            let mut run = a.begin_counted(Cause::Schedule, &[], now);
             run.slot = Some(slot);
             a.runs[0].slot = Some(slot);
             Ok(Claim::Run(Box::new(a.clone()), Box::new(run)))
@@ -358,6 +411,10 @@ impl AutomationStore {
             if !a.enabled || a.marks != known.marks || a.draft.trigger != known.draft.trigger {
                 return Ok(Claim::Nothing);
             }
+            // Bis zur Wiederholung bleibt Neues offen: Es stieße an dieselbe Grenze.
+            if a.again.is_some() {
+                return Ok(Claim::Nothing);
+            }
             a.problem = None;
             let Some(first) = batch.events.first() else {
                 a.marks.events = Some(batch.seen.clone());
@@ -370,7 +427,7 @@ impl AutomationStore {
                 return Ok(Claim::Held(hold));
             }
             a.marks.events = Some(batch.seen.clone());
-            let run = a.begin(first.cause, &batch.events, now);
+            let run = a.begin_counted(first.cause, &batch.events, now);
             Ok(Claim::Run(Box::new(a.clone()), Box::new(run)))
         })
     }
@@ -414,31 +471,16 @@ impl AutomationStore {
         outcome: Outcome,
         now: Moment,
     ) -> Result<Automation, AutomationError> {
-        let id = run.rsplit_once('-').map_or(run, |(id, _)| id);
-        self.with(id, |a| {
-            let mut tally = a.tally.at(now);
-            tally.usd += outcome.cost_usd.unwrap_or_default();
-            tally.tokens += outcome.tokens.map_or(0, |t| t.total());
-            a.tally = tally;
-            if let Some(found) = a.runs.iter_mut().find(|r| r.id == run) {
-                found.status = status;
-                found.finished = Some(now.unix);
-                found.outcome = outcome;
-            }
+        self.with(automation_of(run), |a| {
+            a.settle(run, status, outcome, now);
             Ok(a.clone())
         })
     }
 }
 
-impl Automation {
-    /// Ab jetzt zählt nur noch Neues.
-    fn start_over(&mut self, now: Moment) {
-        self.problem = None;
-        self.marks = Marks {
-            slot: Some(now.local),
-            events: None,
-        };
-    }
+/// Die Automation, zu der ein Lauf gehört.
+pub(super) fn automation_of(run: &str) -> &str {
+    run.rsplit_once('-').map_or(run, |(id, _)| id)
 }
 
 /// Fassung für die Sicherung der App-Daten: ohne Berichte, die Vertrauliches
@@ -451,6 +493,7 @@ pub fn portable(text: &str) -> Option<String> {
         a.marks = Marks::default();
         a.tally = Tally::default();
         a.problem = None;
+        a.again = None;
         a.runs.clear();
     }
     serde_json::to_string_pretty(&book).ok()

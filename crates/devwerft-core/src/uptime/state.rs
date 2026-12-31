@@ -1,6 +1,6 @@
 //! Was der Wächter weiß, je Projekt ein Eintrag in `uptime.json`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::domain::Registration;
 use super::faults::{Fault, genuine};
 use super::probe::{Eyes, has_own_domain};
+use super::reports::Report;
 use super::{Answer, Certificate};
 use crate::storage::{with_path_lock, write_atomic};
 
@@ -35,6 +36,9 @@ const MISSES_SILENT: u32 = 3;
 const WARN: i64 = 14 * DAY;
 /// Was so lange nicht mehr auftrat, zählt nicht mehr.
 const FAULT_FRESH: i64 = 7 * DAY;
+
+/// So viele Wechsel bleiben bekannt.
+const TURNS: usize = 20;
 
 /// Wer beobachtet wird.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -76,10 +80,46 @@ pub enum Trouble {
     },
 }
 
+/// Alles auf einen Blick, wie das Handy es in der Übersicht zeigt (ADR-0144).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    /// Noch nie nachgesehen.
+    Soon,
+    Good,
+    /// Zuletzt klappte es nicht, der nächste Blick entscheidet.
+    Unsure,
+    /// Es gibt mindestens eine Störung.
+    Bad,
+}
+
+impl Verdict {
+    /// Name auf der Leitung zum Handy.
+    pub fn name(self) -> &'static str {
+        match self {
+            Verdict::Soon => "soon",
+            Verdict::Good => "good",
+            Verdict::Unsure => "unsure",
+            Verdict::Bad => "bad",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct Problem {
     answer: Answer,
     since: i64,
+}
+
+/// Ein Wechsel zwischen „läuft“ und „gestört“. Wer darauf wartet, erkennt an der
+/// Nummer, was schon dran war, auch nach einem Neustart.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Turn {
+    pub number: u64,
+    /// Unix-Sekunden, zu denen es bestätigt war.
+    pub at: i64,
+    pub url: String,
+    /// [`Answer::Fine`], wenn das Produkt wieder da ist.
+    pub answer: Answer,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -109,6 +149,12 @@ pub struct Watch {
     faults_at: i64,
     /// Das Produkt gibt seine Fehler heraus.
     pub tells_faults: bool,
+    /// Meldungen der Menschen, die das Produkt benutzen, wie es sie zuletzt nannte.
+    reports: Vec<Report>,
+    /// Davon hat der Mensch diese schon angenommen oder abgehakt.
+    settled: BTreeSet<String>,
+    /// Die letzten Wechsel, der jüngste zuletzt.
+    pub turns: Vec<Turn>,
 }
 
 impl Default for Watch {
@@ -131,6 +177,9 @@ impl Default for Watch {
             faults: Vec::new(),
             faults_at: 0,
             tells_faults: false,
+            reports: Vec::new(),
+            settled: BTreeSet::new(),
+            turns: Vec::new(),
         }
     }
 }
@@ -146,6 +195,7 @@ pub struct Findings {
     certificate: Option<Option<Certificate>>,
     registration: Option<Option<Registration>>,
     faults: Option<Option<Vec<Fault>>>,
+    reports: Option<Vec<Report>>,
 }
 
 impl Findings {
@@ -171,6 +221,7 @@ pub fn look(watch: &Watch, subject: &Subject, eyes: &impl Eyes, now: i64, all: b
         certificate: None,
         registration: None,
         faults: None,
+        reports: None,
     };
     if !eyes.connected(url) {
         return found;
@@ -202,6 +253,7 @@ pub fn look(watch: &Watch, subject: &Subject, eyes: &impl Eyes, now: i64, all: b
             eyes.faults(url, key)
                 .map(|faults| genuine(faults, &subject.project)),
         );
+        found.reports = eyes.reports(url, key);
     }
     found
 }
@@ -230,16 +282,26 @@ impl Watch {
 
     /// Es steht etwas anderes online: beginnt nach kurzer Ruhe neu.
     pub fn restart(&mut self, now: i64) {
+        // Was gemeldet wurde, ist mit einer neuen Fassung nicht erledigt.
+        let (url, reports) = (
+            std::mem::take(&mut self.url),
+            std::mem::take(&mut self.reports),
+        );
         self.forget();
+        (self.url, self.reports) = (url, reports);
         self.quiet_until = now + SETTLE;
     }
 
-    /// Vergisst alles Gesehene. Die Wahl des Menschen bleibt.
+    /// Vergisst alles Gesehene. Die Wahl des Menschen und die Wechsel bleiben.
     fn forget(&mut self) {
         *self = Self {
             enabled: self.enabled,
             domain: self.domain,
             address: self.address.take(),
+            // War das Produkt gestört, soll eine neue Fassung es auch wieder
+            // „da“ melden können.
+            turns: std::mem::take(&mut self.turns),
+            settled: std::mem::take(&mut self.settled),
             ..Self::default()
         };
     }
@@ -257,6 +319,9 @@ impl Watch {
         if page == Answer::Fine {
             self.misses = 0;
             self.problem = None;
+            if self.turns.last().is_some_and(|t| t.answer != Answer::Fine) {
+                self.turn(page, now);
+            }
         } else {
             if self.misses == 0 {
                 self.missed_since = now;
@@ -274,6 +339,9 @@ impl Watch {
                     answer: page,
                     since: self.missed_since,
                 });
+                if self.turns.last().is_none_or(|t| t.answer == Answer::Fine) {
+                    self.turn(page, now);
+                }
             }
         }
         self.next_at = now
@@ -300,11 +368,61 @@ impl Watch {
                 self.faults = faults;
             }
         }
+        // Was das Produkt nicht mehr nennt, ist auch hier weg, etwa weil jemand
+        // sein Konto gelöscht hat.
+        if let Some(reports) = found.reports {
+            self.settled
+                .retain(|id| reports.iter().any(|r| r.id == *id));
+            self.reports = reports;
+        }
+    }
+
+    /// Meldungen, um die sich noch niemand gekümmert hat, die neueste zuerst.
+    pub fn reports(&self, url: &str) -> Vec<Report> {
+        if !self.enabled || self.url != url {
+            return Vec::new();
+        }
+        let open = |r: &&Report| !self.settled.contains(&r.id);
+        self.reports.iter().filter(open).cloned().collect()
+    }
+
+    /// Diese Meldungen sind angenommen oder abgehakt.
+    pub fn settle(&mut self, ids: &[String]) {
+        let known = |id: &&String| self.reports.iter().any(|r| r.id == **id);
+        let done: Vec<String> = ids.iter().filter(known).cloned().collect();
+        self.settled.extend(done);
+    }
+
+    fn turn(&mut self, answer: Answer, now: i64) {
+        self.turns.push(Turn {
+            number: self.turns.last().map_or(1, |t| t.number + 1),
+            at: now,
+            url: self.url.clone(),
+            answer,
+        });
+        let surplus = self.turns.len().saturating_sub(TURNS);
+        self.turns.drain(..surplus);
     }
 
     /// Zuletzt klappte es nicht, bestätigt ist die Störung noch nicht.
     pub fn unsure(&self) -> bool {
         self.misses > 0 && self.problem.is_none()
+    }
+
+    /// `None`, wenn niemand nachsehen soll.
+    pub fn verdict(&self, url: &str, now: i64) -> Option<Verdict> {
+        if !self.enabled {
+            return None;
+        }
+        Some(if self.url != url || self.checked_at.is_none() {
+            Verdict::Soon
+        } else if !self.troubles(url, now).is_empty() {
+            Verdict::Bad
+        } else if self.unsure() {
+            Verdict::Unsure
+        } else {
+            Verdict::Good
+        })
     }
 
     /// Alle Störungen, die gerade gelten.

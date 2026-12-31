@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use chrono::NaiveDate;
 use serde::Serialize;
 
+use super::annex::Annex;
 use super::draft::{DraftFile, Notebook, reopen};
 use super::drive::{Crew, Inspection, MAX_ATTEMPTS, Problem};
 use super::effort::Estimate;
@@ -21,6 +22,7 @@ use super::report::{self, Facts, HOLE};
 use super::rescue::dropped_with;
 use super::runner::ReadyChecker;
 use super::struggle::Way;
+use super::thrift::{LightWork, Tandem, Thrift, simple};
 use super::travel::{bring_file, repo_dir};
 use super::trouble::{Trouble, classify};
 use crate::care::{
@@ -51,6 +53,8 @@ use crate::roadmap::{self, Change, TaskStatus, next_tasks, store, task_blocked};
 use crate::stranger::Audience;
 use crate::takeover::{self, Found};
 use crate::trial::{KEPT, Look, Report, Visit, picture_file};
+use crate::upgrade::{Jump, Stage};
+use crate::uptime::split_reports;
 use crate::vault::{self, DATA, Vault};
 
 /// Branches, die DEVwerft selbst anlegt und deshalb aufräumen darf.
@@ -167,6 +171,8 @@ except the one that starts the product.";
 pub struct Built {
     pub commit: String,
     pub summary: String,
+    /// Wie sich ein kleineres Modell geschlagen hat, falls eines dabei war.
+    pub light: Option<LightWork>,
 }
 
 /// Was die Oberfläche während der Arbeit miterlebt.
@@ -182,11 +188,16 @@ pub enum CrewEvent {
     },
     /// Schritt im geführten Ablauf dieser Aufgabe.
     Flow { event: FlowEvent },
+    /// Eine große Umstellung ist so weit (ADR-0141).
+    Overhaul { stage: Stage },
     /// Ein Arbeitsschritt des Agenten außerhalb einer Aufgabe.
     Activity { tool: String, detail: String },
 }
 
 type FindVulnerabilities<'a> = dyn Fn(&[LockedPackage]) -> Result<Vec<Vulnerability>, String> + 'a;
+
+type FindLighter<'a> =
+    dyn Fn(HarnessKind, Autonomy, Option<&str>) -> Option<(String, Box<dyn Agent>)> + 'a;
 
 type ShowProduct<'a> = dyn Fn(&Look<'_>) -> Visit + 'a;
 
@@ -196,6 +207,10 @@ pub struct Supplies<'a> {
     /// Ein anderer Agent als der des Produkts (ADR-0112, ADR-0120). Fehler, wenn
     /// er nicht bereitsteht.
     pub helper: &'a dyn Fn(HarnessKind, Autonomy) -> Result<Box<dyn Agent>, String>,
+    /// Ein kleineres Modell desselben Agenten für einfache Schritte (ADR-0137),
+    /// passend zum Namen des starken. `None`, wenn es keines gibt oder der Mensch
+    /// selbst ein Modell gewählt hat.
+    pub light: &'a FindLighter<'a>,
     pub knowledge: Option<&'a dyn Knowledge>,
     /// Sucht bekannte Schwachstellen. Ohne Netz ein Fehler, dann entfällt sie.
     pub vulnerabilities: &'a FindVulnerabilities<'a>,
@@ -217,6 +232,8 @@ pub struct Supplies<'a> {
     pub show: Option<&'a ShowProduct<'a>>,
     /// Zugangsschlüssel des Produkts (ADR-0129), nie ihre Werte.
     pub keys: Option<&'a dyn Keys>,
+    /// Platz für große Umstellungen (ADR-0141). `None`: Es gibt keine.
+    pub annex: Option<Annex<'a>>,
     pub cancel: &'a Arc<AtomicBool>,
 }
 
@@ -229,7 +246,7 @@ pub struct PackageRules<'a> {
 
 pub struct Workshop<'a, R: DirRunner + Clone> {
     pub(super) root: PathBuf,
-    runner: R,
+    pub(super) runner: R,
     checker: ReadyChecker<'a, R>,
     pub(super) supplies: Supplies<'a>,
     pub(super) emit: &'a mut dyn FnMut(CrewEvent),
@@ -386,7 +403,7 @@ fn literal(file: &str) -> String {
 }
 
 /// Sichert nichts, was Zugangsdaten enthält.
-fn guard_secrets(repo: &Repo, root: &Path) -> Result<(), Trouble> {
+pub(super) fn guard_secrets(repo: &Repo, root: &Path) -> Result<(), Trouble> {
     let files: Vec<String> = repo
         .status()
         .map_err(failed)?
@@ -572,6 +589,11 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
         }
     }
 
+    fn is_simple(&self, task: &TaskRef) -> Result<bool, Trouble> {
+        let plan = store::load(&self.root).map_err(failed)?;
+        Ok(plan.is_some_and(|plan| plan.tasks.iter().any(|t| t.id == task.id && simple(t))))
+    }
+
     /// Fragt nur lesend und lässt eine unlesbare Antwort einmal wiederholen.
     pub(super) fn ask<T>(
         &mut self,
@@ -669,6 +691,7 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
             return Ok(Some(Built {
                 commit: self.adopt(&journey.base, &branch, REPAIR_BRANCH)?,
                 summary: "Sicherheitslücken in Bausteinen geschlossen".into(),
+                light: None,
             }));
         }
         // Der Ordner war sauber: Was jetzt neu ist, stammt aus diesem Versuch.
@@ -758,7 +781,7 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
 
     /// Hebt die jetzigen Daten auf, bevor ein Agent arbeitet. Gelingt das nicht,
     /// geht die Arbeit trotzdem weiter; streng ist erst [`Self::rehearse`].
-    fn keep_data(&self) {
+    pub(super) fn keep_data(&self) {
         if Block::of(&self.root).is_some()
             && let Err(err) = self.supplies.vault.keep(&self.root.join(DATA))
         {
@@ -816,7 +839,12 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
     }
 
     /// Nimmt einen geprüften Branch in den Hauptstand auf.
-    fn adopt(&self, base: &str, branch: &str, attempts_of: &str) -> Result<String, Trouble> {
+    pub(super) fn adopt(
+        &self,
+        base: &str,
+        branch: &str,
+        attempts_of: &str,
+    ) -> Result<String, Trouble> {
         self.rehearse()?;
         let repo = self.repo()?;
         repo.switch_branch(branch).map_err(failed)?;
@@ -940,7 +968,35 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
                 ),
             )
         });
-        let problems = strangers.into_iter().chain(members).collect();
+        let roles = [
+            (
+                Audience::Readers,
+                "Wer nur lesen darf, kann trotzdem ändern",
+                "A member with the role `reader` changed or added something",
+                "Every INSERT, UPDATE and DELETE must check that the role may write, as `WRITABLE` in \
+                 `server/entries.js` does. Answer 403.",
+            ),
+            (
+                Audience::Writers,
+                "Mitglieder ohne Verwaltung können Gruppen verwalten",
+                "A member who does not manage the group changed members, roles or invitation links",
+                "Only the role `owner` may do that. Answer 403.",
+            ),
+        ];
+        let roles = roles.into_iter().filter_map(|(audience, title, what, rule)| {
+            let found = list(audience)?;
+            Some(Problem {
+                blocking: false,
+                ..Problem::blocking(
+                    title,
+                    format!(
+                        "DEVwerft started the product with test accounts. {what}:\n{found}\n{rule} \
+                         Add a test for each role."
+                    ),
+                )
+            })
+        });
+        let problems = strangers.into_iter().chain(members).chain(roles).collect();
         (report.is_some(), problems)
     }
 
@@ -1051,6 +1107,10 @@ fn plan_goal(root: &Path, journey: &Journey, wish: Option<&str>, tools: &[String
            never a sub-task of its own; it belongs to the sub-task it describes. The README \
            explains in plain words how to start and use the product.\n\
          - Between 1 and 12 sub-tasks, each completed by one agent in one go.\n\
+         - A sub-task may have one more field than the schema shows. Add `\"routine\": true` only if a less experienced engineer could follow your \
+           description without making a decision: a familiar pattern, few files, no tricky logic. \
+           Never for the first sub-task of a new product, for anything about sign-in, permissions, \
+           secrets, payments or moving stored data, or when in doubt.\n\
          - Installed tools on this computer: {tools}. Use nothing else.\n\
          - Decide every open question yourself; nobody will answer.\n\
          - Write titles as short results the user understands, in {language}, without jargon."
@@ -1102,6 +1162,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
                  nothing about colours, fonts or style.",
             );
         }
+        prompt.push_str(&journey.standing());
         self.ask(journey, prompt, parse_picture, picture::format_prompt)
     }
 
@@ -1114,6 +1175,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
                 title: title.trim_end_matches(':').to_string(),
                 description: brief.to_string(),
                 estimate_hours: 1.0,
+                routine: true,
                 ..Subtask::default()
             };
             let report = ResearchReport {
@@ -1145,7 +1207,9 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             }
         })?;
         let mut report = outcome.report;
-        let short = wish.unwrap_or(&journey.idea);
+        // Der Plan geht in jeden späteren Auftrag, fremde Worte blieben dort ohne
+        // Kennzeichnung.
+        let short = wish.map_or(journey.idea.as_str(), |wish| split_reports(wish).0);
         if report.subtasks.is_empty() {
             report.subtasks.push(Subtask {
                 title: if report.title.trim().is_empty() {
@@ -1178,8 +1242,18 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         hint: Option<&str>,
         by: Option<HarnessKind>,
     ) -> Result<Built, Trouble> {
-        let mut agent = self.hire(by, Autonomy::Careful)?;
+        let strong = self.hire(by, Autonomy::Careful)?;
         let worker = by.unwrap_or(journey.harness);
+        // Hakte die Aufgabe schon, baut gleich das starke Modell.
+        let sparing =
+            journey.thrift == Thrift::Balanced && hint.is_none() && self.is_simple(task)?;
+        let find = self.supplies.light;
+        let find = move |model: Option<&str>| {
+            sparing
+                .then(|| find(worker, Autonomy::Careful, model))
+                .flatten()
+        };
+        let mut agent = Tandem::new(strong, &find);
         let mut tracker = RoadmapTask::load(&self.root, &task.id, (self.supplies.today)())?;
         let wanted = crate::flow::TaskTracker::branch(&tracker).to_string();
         let quality = quality(&self.root, journey.taken.is_some());
@@ -1209,7 +1283,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         };
         let emit = &mut *self.emit;
         let outcome = Flow {
-            agent: agent.as_mut(),
+            agent: &mut agent,
             workspace: &mut workspace,
             checker: &self.checker,
             delivery: None,
@@ -1231,6 +1305,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
                     .map(|commit| Built {
                         commit,
                         summary: outcome.summary,
+                        light: agent.result(),
                     })
             }
             _ => Err(self.trouble(&outcome.summary)),
@@ -1447,6 +1522,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         Ok(Built {
             commit: self.adopt(&journey.base, &branch, REPAIR_BRANCH)?,
             summary,
+            light: None,
         })
     }
 
@@ -1465,6 +1541,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         Ok(Built {
             commit: self.adopt(&journey.base, &branch, REPAIR_BRANCH)?,
             summary,
+            light: None,
         })
     }
 
@@ -1501,7 +1578,25 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         self.enter(&report, "Feinschliff")
     }
 
+    fn majors(&mut self, _: &Journey) -> Vec<Jump> {
+        match self.supplies.annex {
+            Some(_) => self.find_majors(),
+            None => Vec::new(),
+        }
+    }
+
+    fn overhaul(&mut self, journey: &Journey, jump: &Jump) -> Result<Built, Trouble> {
+        self.switch_over(journey, jump)
+    }
+
+    fn overhaul_reached(&mut self, jump: &Jump) -> usize {
+        self.annex_reached(jump)
+    }
+
     fn update(&mut self, journey: &Journey) -> Result<Option<Built>, Trouble> {
+        if journey.overhaul.wanted.is_none() {
+            self.drop_annex()?;
+        }
         self.keep_data();
         let projects = detect_projects(&self.root);
         if projects.is_empty() {
@@ -1539,6 +1634,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
                 Ok(Some(Built {
                     commit: self.adopt(&journey.base, &branch, CARE_BRANCH)?,
                     summary: "Bausteine aktualisiert".into(),
+                    light: None,
                 }))
             }
             other => {

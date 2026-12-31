@@ -5,8 +5,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::care::{
-    MissingInGuide, Outdated, Project, SecretFinding, Severity, TriageItem, Unchecked,
-    UncheckedReason, UpdateKind, Vulnerability,
+    Leak, MissingInGuide, Outdated, Project, Severity, TriageItem, Unchecked, UncheckedReason,
+    UpdateKind, Vulnerability,
 };
 use crate::git::BranchCleanup;
 
@@ -175,6 +175,7 @@ pub fn unchecked_findings(list: &[Unchecked]) -> Vec<Finding> {
                     "1 Paket aus fremder Quelle",
                     "{n} Pakete aus fremder Quelle",
                 ),
+                UncheckedReason::ShallowHistory => "älterer Verlauf fehlt".to_string(),
             };
             Finding::new(
                 "security",
@@ -186,17 +187,25 @@ pub fn unchecked_findings(list: &[Unchecked]) -> Vec<Finding> {
         .collect()
 }
 
-pub fn secret_findings(list: &[SecretFinding]) -> Vec<Finding> {
-    list.iter()
-        .map(|s| {
-            Finding::new(
-                "security",
-                Level::Critical,
-                format!("secret:{}:{}", s.file, s.rule),
-                format!("Mögliches Geheimnis in {} (Zeile {})", s.file, s.line),
-            )
-        })
-        .collect()
+/// Offene Funde. Was nur noch in alten Commits steht, gehört auch dazu.
+pub fn leak_findings<'a>(open: impl Iterator<Item = &'a Leak>) -> Vec<Finding> {
+    open.map(|leak| {
+        let (key, text) = match (leak.current.first(), &leak.origin) {
+            (Some(now), _) => (
+                format!("secret:{}:{}", now.file, leak.rule),
+                format!("Mögliches Geheimnis in {} (Zeile {})", now.file, now.line),
+            ),
+            (None, origin) => (
+                format!("secret:{}", leak.id),
+                format!(
+                    "Mögliches Geheimnis in einem älteren Stand: {}",
+                    origin.as_ref().map_or("", |o| o.file.as_str())
+                ),
+            ),
+        };
+        Finding::new("security", Level::Critical, key, text)
+    })
+    .collect()
 }
 
 /// So viele Stellen einer Anleitung werden höchstens einzeln genannt.
@@ -332,6 +341,7 @@ pub fn notice_for(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::care::{Origin, Place};
     use crate::forge::Issue;
     use crate::git::CleanupReason;
 
@@ -460,13 +470,32 @@ mod tests {
 
     #[test]
     fn geheimnisse_und_branches() {
-        let s = secret_findings(&[SecretFinding {
-            file: ".env".into(),
-            line: 3,
+        let now = Leak {
+            id: "1".into(),
             rule: "aws".into(),
-            preview: String::new(),
-        }]);
+            tail: String::new(),
+            origin: None,
+            current: vec![Place {
+                file: ".env".into(),
+                line: 3,
+            }],
+            settled: None,
+        };
+        let old = Leak {
+            id: "2".into(),
+            origin: Some(Origin {
+                commit: "abcd1234".into(),
+                at: 1,
+                file: "alt.js".into(),
+                line: 1,
+            }),
+            current: vec![],
+            ..now.clone()
+        };
+        let s = leak_findings([&now, &old].into_iter());
         assert_eq!(s[0].key, "secret:.env:aws");
+        assert_eq!(s[1].key, "secret:2");
+        assert!(s[1].text.contains("älteren Stand: alt.js"));
         let b = branch_findings(&[BranchCleanup {
             name: "alt".into(),
             reason: CleanupReason::Merged,

@@ -122,6 +122,27 @@ fn repos_werden_einheitlich_abgebildet() {
     );
 }
 
+/// GitHub und Gitea nennen auch Zusammengeführtes „closed“.
+#[test]
+fn zusammengefuehrt_ist_mehr_als_geschlossen() {
+    let pull = |number: u8, merged: &str| {
+        format!(
+            r#"{{"number":{number},"title":"x","state":"closed","merged_at":{merged},"user":{{"login":"a"}},
+            "head":{{"ref":"b"}},"base":{{"ref":"main"}},"html_url":"https://example.org/7"}}"#
+        )
+    };
+    let body = format!(
+        "[{},{}]",
+        pull(8, "\"2026-06-01T08:00:00Z\""),
+        pull(7, "null")
+    );
+    let http = FakeHttp::with(vec![(200, &body)]);
+    let forge = client_for(&github(), "t", &http).unwrap();
+    let prs = forge.list_pull_requests("a/b", PrState::All).unwrap();
+    let states: Vec<&str> = prs.iter().map(|pr| pr.state.as_str()).collect();
+    assert_eq!(states, ["merged", "closed"]);
+}
+
 #[test]
 fn pull_requests_auflisten() {
     let body = r#"[{"number":7,"title":"feat: x","state":"open","draft":false,

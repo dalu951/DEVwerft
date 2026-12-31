@@ -4,7 +4,7 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::effort::Estimate;
+use super::effort::{Effort, Estimate};
 use super::model::{Journey, LogKind, Need, Stage, Status, StuckTask, TaskRef, WaitReason};
 use super::picture::ProductPicture;
 use super::report::{CareReport, Facts};
@@ -16,6 +16,8 @@ use crate::harness::HarnessKind;
 use crate::preview::split;
 use crate::takeover::Found;
 use crate::trial::Report;
+use crate::upgrade::Jump;
+use crate::uptime::split_reports;
 
 /// So oft wird eine Aufgabe versucht, bevor der Mensch gefragt wird. Andere
 /// Aufgaben laufen solange weiter.
@@ -94,6 +96,22 @@ pub trait Crew {
     fn polish(&mut self, journey: &Journey) -> Result<usize, Trouble>;
     /// Aktualisiert Bausteine, `None` wenn alles aktuell ist.
     fn update(&mut self, journey: &Journey) -> Result<Option<Built>, Trouble>;
+    /// Neue Hauptversionen, auf die sich das Produkt umstellen ließe (ADR-0141).
+    fn majors(&mut self, _journey: &Journey) -> Vec<Jump> {
+        Vec::new()
+    }
+    /// Stellt in einer Kopie um und übernimmt das Ergebnis nur, wenn dort alle
+    /// aufgehobenen Klickwege klappen.
+    fn overhaul(&mut self, _journey: &Journey, _jump: &Jump) -> Result<Built, Trouble> {
+        Err(Trouble::Failed(
+            "Hier lässt sich das Produkt nicht in einer Kopie umstellen.".into(),
+        ))
+    }
+
+    /// Wie weit eine unterbrochene Umstellung schon war. Mehr ist weiter.
+    fn overhaul_reached(&mut self, _jump: &Jump) -> usize {
+        0
+    }
     /// Dienste, deren Zugangsschlüssel der Mensch noch nicht eingetragen oder
     /// aufgeschoben hat (ADR-0129).
     fn open_keys(&mut self, _journey: &Journey) -> Vec<String> {
@@ -171,7 +189,10 @@ pub fn should_run(journey: &Journey, now: i64) -> bool {
         Status::Working => true,
         Status::Waiting { until, .. } => *until <= now,
         Status::Idle => {
-            care_due(journey, now) || !journey.wishes.is_empty() || !journey.inbox.is_empty()
+            (care_due(journey, now) && journey.off_duty(now).is_none())
+                || !journey.wishes.is_empty()
+                || !journey.inbox.is_empty()
+                || journey.overhaul.wanted.is_some()
         }
         Status::Paused | Status::NeedsYou { .. } => false,
     }
@@ -245,8 +266,10 @@ pub fn drive(
             }
         }
         sync(journey);
-        // Ein Wunsch, der genau beim Fertigwerden kam, geht gleich weiter.
-        if journey.status == Status::Idle && !journey.wishes.is_empty() {
+        // Ein Wunsch, der genau beim Fertigwerden kam, geht gleich weiter, ebenso
+        // eine Umstellung, auf die sich der Mensch schon eingelassen hat.
+        let more = !journey.wishes.is_empty() || journey.overhaul.wanted.is_some();
+        if journey.status == Status::Idle && more {
             journey.status = Status::Working;
             continue;
         }
@@ -337,6 +360,24 @@ fn step(
         };
         return Ok(Next::Stop);
     }
+    // Das Bild malt DEVwerft sofort, darauf wartet der Mensch.
+    if journey.stage != Stage::Picture {
+        journey.clock_in(clock());
+        if let Some(until) = journey.off_duty(clock()) {
+            let only_care = journey.stage == Stage::Live
+                && journey.wishes.is_empty()
+                && journey.overhaul.wanted.is_none();
+            journey.status = if only_care {
+                Status::Idle
+            } else {
+                Status::Waiting {
+                    until,
+                    reason: WaitReason::Hours,
+                }
+            };
+            return Ok(Next::Stop);
+        }
+    }
     // Etwa nach einem Neustart: Vor der genannten Zeit wird nicht probiert.
     if journey.next_worker(clock()).is_none() {
         journey.rest(clock());
@@ -364,11 +405,16 @@ fn step(
         journey.polished = journey.polished && tasks < POLISH_FROM;
         // Angaben für den Agenten gehören nicht in den Verlauf. Und was an einer
         // markierten Stelle anders aussieht, ist keine neue Funktion für den
-        // Probelauf.
-        match split(&wish) {
-            (text, Some(_)) => journey.note(clock(), LogKind::MarksPlanned, text),
-            (text, None) => journey.note(clock(), LogKind::WishPlanned, text),
-        }
+        // Probelauf. Dasselbe gilt für Rückmeldungen (ADR-0154), deren Text auch
+        // sonst nirgends als Wort des Menschen gelten darf.
+        let (text, marks) = split(&wish);
+        let (text, reports) = split_reports(text);
+        let kind = if marks.or(reports).is_some() {
+            LogKind::MarksPlanned
+        } else {
+            LogKind::WishPlanned
+        };
+        journey.note(clock(), kind, text);
         return Ok(Next::Continue);
     }
 
@@ -395,6 +441,9 @@ fn step(
         }
         Stage::Build => return build(journey, crew, clock),
         Stage::Check => return check(journey, crew, clock),
+        Stage::Live if journey.overhaul.wanted.is_some() => {
+            return overhaul(journey, crew, clock);
+        }
         Stage::Live => {
             if !care_due(journey, clock()) {
                 journey.status = Status::Idle;
@@ -500,6 +549,82 @@ fn build(
     Ok(Next::Continue)
 }
 
+/// Stellt auf eine neue Hauptversion um. Klappt es nicht, bleibt das Produkt,
+/// wie es ist, und der Weg geht ohne Halt weiter.
+fn overhaul(
+    journey: &mut Journey,
+    crew: &mut dyn Crew,
+    clock: &dyn Fn() -> i64,
+) -> Result<Next, Trouble> {
+    let Some(wanted) = journey.overhaul.wanted.clone() else {
+        return Ok(Next::Continue);
+    };
+    let (began, paid) = (clock(), crew.spent(journey));
+    let reached = crew.overhaul_reached(&wanted.jump);
+    let reason = match crew.overhaul(journey, &wanted.jump) {
+        Ok(built) => {
+            let now = clock();
+            let cents = crew.spent(journey);
+            journey.overhaul.done(Effort {
+                seconds: u64::try_from(now - began).unwrap_or_default(),
+                cents: cents.map(|c| c.saturating_sub(paid.unwrap_or(0))),
+            });
+            journey.savepoint(now, &built.commit, &built.summary);
+            journey.note(now, LogKind::Overhauled, built.summary);
+            // Die Endkontrolle sieht das übernommene Produkt noch einmal ganz an.
+            journey.last_care = now;
+            journey.repairs = 0;
+            journey.smoothings = 0;
+            journey.polished = true;
+            journey.stage = Stage::Check;
+            return Ok(Next::Continue);
+        }
+        Err(Trouble::Failed(reason)) => reason,
+        Err(trouble @ (Trouble::Limit(_) | Trouble::Network(_))) => {
+            // Nur Abbrüche ohne Fortschritt zählen: Sonst scheiterte eine lange
+            // Umstellung daran, dass sie mehrere Kontingente braucht (ADR-0157).
+            let further = crew.overhaul_reached(&wanted.jump) > reached;
+            let breaks = if further { 1 } else { wanted.breaks + 1 };
+            if breaks < MAX_ATTEMPTS {
+                if let Some(wanted) = &mut journey.overhaul.wanted {
+                    wanted.breaks = breaks;
+                }
+                return Err(trouble);
+            }
+            trouble.to_string()
+        }
+        Err(other) => return Err(other),
+    };
+    let now = clock();
+    let gaps = journey.care.as_ref().map_or(&[][..], |c| &c.gaps);
+    journey.overhaul.failed(now, reason, gaps);
+    journey.note(now, LogKind::OverhaulFailed, wanted.jump.title());
+    Ok(Next::Continue)
+}
+
+/// Sieht nach der Pflege nach, ob eine große Umstellung ansteht. Hält nichts auf.
+fn suggest(journey: &mut Journey, crew: &mut dyn Crew, now: i64) {
+    if !journey.provable() {
+        journey.overhaul.offer = None;
+        return;
+    }
+    let gaps = journey.care.as_ref().map_or(&[][..], |c| &c.gaps).to_vec();
+    if !journey.overhaul.looks(now, &gaps) {
+        return;
+    }
+    let jumps = crew.majors(journey);
+    if !journey.overhaul.consider(now, jumps, &gaps) {
+        return;
+    }
+    let forecast = crew.forecast(journey).map(|(forecast, _)| forecast);
+    let guess = journey.overhaul_guess(forecast.as_ref());
+    if let Some(offer) = &mut journey.overhaul.offer {
+        offer.guess = Some(guess);
+        let title = offer.jump.title();
+        journey.note(now, LogKind::OverhaulOffered, title);
+    }
+}
+
 /// Hilfe, die selbst nicht gelingt, hält den Weg nicht auf. Es geht ohne weiter.
 fn maybe<T>(result: Result<T, Trouble>) -> Result<Option<T>, Trouble> {
     match result {
@@ -528,6 +653,14 @@ fn attempt(
             journey.savepoint(now, &built.commit, &task.title);
             journey.stepped();
             journey.note(now, LogKind::TaskDone, task.title);
+            if let Some(light) = built.light {
+                let kind = if light.raised {
+                    LogKind::LightRaised
+                } else {
+                    LogKind::LightDone
+                };
+                journey.note(now, kind, light.model);
+            }
             return Ok(Next::Continue);
         }
         (Err(Trouble::Failed(reason)), _) => {
@@ -741,6 +874,13 @@ fn check(
     } else {
         (LogKind::CareOk, String::new())
     };
+    // Ab jetzt ist dieses Aussehen das gewohnte, an dem sich das nächste misst.
+    if let Some(trial) = journey.trial.as_mut().filter(|t| !t.settled) {
+        trial.settled = true;
+        if !trial.changed.is_empty() {
+            journey.note(now, LogKind::LookChanged, "");
+        }
+    }
     // Gilt, bis eine Aktualisierung gelingt, auch über weitere Prüfungen hinweg.
     journey.round.left_out.clone_from(&report.left_out);
     journey.care = Some(report);
@@ -750,6 +890,9 @@ fn check(
             journey.log.remove(0);
         }
         journey.note(now, kind, detail);
+        if journey.overhaul.wanted.is_none() {
+            suggest(journey, crew, now);
+        }
     } else {
         journey.note(now, LogKind::Finished, journey.name.clone());
         if kind != LogKind::CareOk {

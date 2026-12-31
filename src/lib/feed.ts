@@ -1,5 +1,5 @@
 import { t } from "#lib/i18n/index.svelte";
-import type { PausedWork, ProjectBrief, SessionSummary } from "#lib/companion";
+import type { OnlineBrief, PausedWork, ProjectBrief, SessionSummary } from "#lib/companion";
 import { applyEvent, emptyView, PHASES, type FlowView } from "#lib/flow";
 import { toolLabel, type SessionEvent } from "#lib/harness";
 import { clock, outlook } from "#lib/resume.svelte";
@@ -94,12 +94,59 @@ export function productPauseText(project: ProjectBrief, now = Date.now() / 1000)
   return t(today ? "mobile.productResumes" : "mobile.productResumesDay", { name: project.name, time });
 }
 
+export type Headline = { id: string; about: "product" | "online" | "pins"; name: string };
+
+const DUE: [Headline["about"], (p: ProjectBrief) => number][] = [
+  ["product", (p) => Number(p.product_waits ?? false)],
+  ["online", (p) => Number(p.online?.state === "bad")],
+  ["pins", (p) => p.pins?.waits ?? 0],
+];
+
+/** Alles, was in den Projekten gerade auf den Menschen wartet. */
+export function dueNow(projects: ProjectBrief[]): Headline[] {
+  return DUE.flatMap(([about, due]) => projects.filter((p) => due(p) > 0).map((p) => ({ id: p.id, about, name: p.name })));
+}
+
 /**
- * Projekte, deren „Mein Produkt“ seit dem letzten Stand auf den Menschen wartet.
- * Ohne früheren Stand ist nichts neu, sonst meldete sich jedes Verbinden.
+ * Was davon seit dem letzten Stand dazukam. Ohne früheren Stand ist nichts neu,
+ * sonst meldete sich jedes Verbinden.
  */
-export function newlyWaiting(before: ProjectBrief[] | null, after: ProjectBrief[]): ProjectBrief[] {
+export function headlines(before: ProjectBrief[] | null, after: ProjectBrief[]): Headline[] {
   if (!before) return [];
-  const waited = new Set(before.filter((p) => p.product_waits).map((p) => p.id));
-  return after.filter((p) => p.product_waits && !waited.has(p.id));
+  const old = new Map(before.map((p) => [p.id, p]));
+  return DUE.flatMap(([about, due]) =>
+    after
+      .filter((p) => {
+        const known = old.get(p.id);
+        return due(p) > (known ? due(known) : 0);
+      })
+      .map((p) => ({ id: p.id, about, name: p.name })),
+  );
+}
+
+export function headlineText({ about, name }: Headline): string {
+  return t(about === "product" ? "mobile.productWaits" : about === "online" ? "mobile.onlineBad" : "mobile.pinsWait", { name });
+}
+
+/** Läuft alles, was im Netz steht? `null`, wenn es dazu nichts Gutes zu sagen gibt. */
+export function allOnline(projects: ProjectBrief[]): { count: number; checked: number } | null {
+  const watched = projects.flatMap((p) => (p.online ? [p.online] : []));
+  const checked = watched.flatMap((o) => (o.state === "good" && o.checked_at !== null ? [o.checked_at] : []));
+  if (!watched.length || checked.length < watched.length) return null;
+  // Der älteste Blick zählt, sonst verspräche der Satz zu viel.
+  return { count: checked.length, checked: Math.min(...checked) };
+}
+
+/** Der Zustand eines veröffentlichten Produkts in wenigen Worten. */
+export function onlineText(online: OnlineBrief): string {
+  switch (online.state) {
+    case "good":
+      return t("mobile.online.good");
+    case "bad":
+      return t("mobile.online.bad");
+    case "soon":
+      return t("mobile.online.soon");
+    default:
+      return t("mobile.online.unsure");
+  }
 }

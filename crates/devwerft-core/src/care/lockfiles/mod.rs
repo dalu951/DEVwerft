@@ -51,6 +51,8 @@ pub enum UncheckedReason {
     Unpinned,
     /// Pakete aus Git oder von einer Adresse, die OSV nicht kennen kann.
     ForeignSource,
+    /// Kein Paket: Der Verlauf fehlt, ältere Commits blieben undurchsucht (ADR-0142).
+    ShallowHistory,
 }
 
 /// Etwas, das nicht geprüft wurde.

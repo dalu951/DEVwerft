@@ -396,6 +396,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         harness,
         model: env.model.clone(),
         billing: Billing::Unknown,
+        thrift: Default::default(),
     };
     let mut journey = store.get(&project)?.ok_or("Der Stand fehlt.")?;
     if journey.stage != Stage::Confirm {
@@ -415,6 +416,7 @@ fn main() -> Result<(), Box<dyn Error>> {
             Supplies {
                 agent: &agent,
                 helper: &|_, _| Err("Im Probelauf gibt es keinen zweiten Agenten.".into()),
+                light: &|_, _, _| None,
                 knowledge: None,
                 vulnerabilities: &vulnerabilities,
                 packages: PackageRules {
@@ -429,6 +431,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 draft: root.join("angefangen.json"),
                 show: Some(&show),
                 keys: None,
+                annex: None,
                 cancel: &cancel,
             },
             &mut emit,

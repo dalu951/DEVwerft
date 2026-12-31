@@ -8,6 +8,7 @@ mod agent;
 mod clock;
 mod days;
 mod events;
+mod month;
 mod text;
 
 use serde::{Deserialize, Serialize};
@@ -16,8 +17,9 @@ use thiserror::Error;
 use self::clock::{Meaning, Mention, full};
 use self::days::{Found, Group, Part};
 use self::events::Event;
+use self::month::Month;
 use self::text::{Span, Words};
-use super::{CiResult, Filter, MAX_TASK, Times, Trigger};
+use super::{CiResult, Filter, MAX_TASK, Monthly, ProductChange, Times, Trigger};
 use crate::flow::FlowError;
 
 pub use agent::ask_agent;
@@ -62,9 +64,30 @@ impl Clock {
 #[serde(rename_all = "kebab-case")]
 pub enum Kind {
     Schedule,
+    Monthly,
     Issue,
     Comment,
     Ci,
+    Merged,
+    Release,
+    Product,
+    Care,
+    After,
+}
+
+impl Kind {
+    const ALL: [Self; 10] = [
+        Self::Schedule,
+        Self::Monthly,
+        Self::Issue,
+        Self::Comment,
+        Self::Ci,
+        Self::Merged,
+        Self::Release,
+        Self::Product,
+        Self::Care,
+        Self::After,
+    ];
 }
 
 /// Was der Mensch auf Rückfragen geantwortet hat, oder ein Agent herausfand. Es geht dem Satz vor.
@@ -75,6 +98,11 @@ pub struct Answers {
     pub days: Option<Vec<u8>>,
     pub time: Option<Clock>,
     pub ci: Option<CiResult>,
+    /// Tag im Monat.
+    pub month_day: Option<u8>,
+    pub product: Option<ProductChange>,
+    /// Kennung der Automation, auf die gewartet wird.
+    pub after: Option<String>,
     /// Uhrzeiten, die der Agent vorschlägt. Festgelegt ist damit nichts.
     pub likely: Vec<Clock>,
     pub task: Option<String>,
@@ -89,6 +117,10 @@ pub enum Ask {
     Days,
     Time,
     Ci,
+    MonthDay,
+    Product,
+    /// Auf welche andere Automation?
+    After,
 }
 
 /// Warum DEVwerft fragt.
@@ -131,8 +163,11 @@ pub struct Question {
     pub times: Vec<Clock>,
     pub days: Vec<Vec<u8>>,
     pub kinds: Vec<Kind>,
+    pub month_days: Vec<u8>,
     /// Tage, die schon feststehen.
     pub known: Option<Vec<u8>>,
+    /// Ebenso der Tag im Monat.
+    pub known_day: Option<u8>,
 }
 
 impl Question {
@@ -143,7 +178,9 @@ impl Question {
             times: Vec::new(),
             days: Vec::new(),
             kinds: Vec::new(),
+            month_days: Vec::new(),
             known: None,
+            known_day: None,
         }
     }
 
@@ -169,25 +206,36 @@ pub fn understand(sentence: &str, answers: &Answers) -> Result<Reading, WordsErr
     let times = clock::scan(&w);
     let event = events::scan(&w);
 
-    let planned = !(found.firm.is_empty()
-        && found.daily.is_empty()
-        && found.rhythm.is_empty()
-        && times.is_empty());
+    let weekly = !(found.firm.is_empty() && found.daily.is_empty());
+    let month = month::scan(&w).filter(|m| !weekly && !(m.loose && !found.rhythm.is_empty()));
+    let planned = weekly
+        || !found.rhythm.is_empty()
+        || !times.is_empty()
+        || month.as_ref().is_some_and(|m| !m.loose);
+    let clock = if month.is_some() {
+        Kind::Monthly
+    } else {
+        Kind::Schedule
+    };
     let kind = match (answers.kind, &event) {
         (Some(kind), _) => kind,
         (None, Some(Event::Unsupported)) if !planned => {
-            let all = [Kind::Schedule, Kind::Issue, Kind::Comment, Kind::Ci];
-            return Ok(Reading::Question(Question::trigger(Why::Event, &all)));
+            return Ok(Reading::Question(Question::trigger(Why::Event, &Kind::ALL)));
         }
-        (None, Some(Event::Unsupported) | None) => Kind::Schedule,
+        (None, Some(Event::Unsupported) | None) => clock,
         (None, Some(event)) => {
             let kind = match event {
                 Event::Issue(_) => Kind::Issue,
                 Event::Comment(_) => Kind::Comment,
-                _ => Kind::Ci,
+                Event::Merged(_) => Kind::Merged,
+                Event::Release => Kind::Release,
+                Event::Product(_) => Kind::Product,
+                Event::Care => Kind::Care,
+                Event::After => Kind::After,
+                Event::Ci(_) | Event::Unsupported => Kind::Ci,
             };
             if planned {
-                let both = Question::trigger(Why::Several, &[Kind::Schedule, kind]);
+                let both = Question::trigger(Why::Several, &[clock, kind]);
                 return Ok(Reading::Question(both));
             }
             kind
@@ -196,6 +244,9 @@ pub fn understand(sentence: &str, answers: &Answers) -> Result<Reading, WordsErr
 
     let trigger = match (kind, event) {
         (Kind::Schedule, _) => return Ok(schedule(&w, &found, &times, answers)),
+        (Kind::Monthly, _) => {
+            return Ok(monthly(&w, &found, month.as_ref(), &times, answers));
+        }
         (Kind::Issue, Some(Event::Issue(filter))) => Trigger::Issue(filter),
         (Kind::Issue, _) => Trigger::Issue(Filter::default()),
         (Kind::Comment, Some(Event::Comment(filter))) => Trigger::Comment(filter),
@@ -210,6 +261,27 @@ pub fn understand(sentence: &str, answers: &Answers) -> Result<Reading, WordsErr
                 None => return Ok(Reading::Question(Question::new(Ask::Ci, Why::Missing))),
             }
         }
+        (Kind::Merged, Some(Event::Merged(filter))) => Trigger::Merged(filter),
+        (Kind::Merged, _) => Trigger::Merged(Filter::default()),
+        (Kind::Release, _) => Trigger::Release,
+        (Kind::Care, _) => Trigger::Care,
+        (Kind::Product, event) => {
+            let said = match event {
+                Some(Event::Product(on)) => on,
+                _ => None,
+            };
+            match answers.product.or(said) {
+                Some(on) => Trigger::Product { on },
+                None => return Ok(Reading::Question(Question::new(Ask::Product, Why::Missing))),
+            }
+        }
+        // Welche Automationen es gibt, weiß nur die Oberfläche.
+        (Kind::After, _) => match &answers.after {
+            Some(automation) => Trigger::After {
+                automation: automation.clone(),
+            },
+            None => return Ok(Reading::Question(Question::new(Ask::After, Why::Missing))),
+        },
     };
     // Bei Ereignissen bleibt der Satz ganz: „mit Fehlermeldung“ ist eine Bedingung, die nur der
     // Agent prüfen kann.
@@ -246,10 +318,7 @@ fn schedule(w: &Words, found: &Found, times: &[Mention], answers: &Answers) -> R
             });
         }
     };
-    let mut spans = chosen.spans;
-    let fits = |m: &&Mention| m.meaning(chosen.part).options().contains(&time) || times.len() == 1;
-    spans.extend(times.iter().filter(fits).map(|m| m.span.clone()));
-    let task = answers.task.clone().unwrap_or_else(|| w.without(&spans));
+    let task = task(w, &chosen, times, time, answers);
     Reading::Understood {
         trigger: Trigger::Schedule(Times {
             days: chosen.days,
@@ -257,6 +326,70 @@ fn schedule(w: &Words, found: &Found, times: &[Mention], answers: &Answers) -> R
             minute: time.minute,
         }),
         task,
+    }
+}
+
+/// Der Satz ohne die Angaben, wann er gilt.
+fn task(w: &Words, chosen: &Chosen, times: &[Mention], time: Clock, answers: &Answers) -> String {
+    if let Some(task) = &answers.task {
+        return task.clone();
+    }
+    let mut spans = chosen.spans.clone();
+    let fits = |m: &&Mention| m.meaning(chosen.part).options().contains(&time) || times.len() == 1;
+    spans.extend(times.iter().filter(fits).map(|m| m.span.clone()));
+    w.without(&spans)
+}
+
+/// Tage im Monat, die am häufigsten gemeint sind: der erste, die Mitte, der letzte.
+const USUAL_DAYS: [u8; 3] = [1, 15, 31];
+
+fn monthly(
+    w: &Words,
+    found: &Found,
+    month: Option<&Month>,
+    times: &[Mention],
+    answers: &Answers,
+) -> Reading {
+    let said = month.map_or(&[][..], |m| &m.days);
+    let day = match (answers.month_day, said) {
+        (Some(day), _) => Ok(day),
+        (None, [_, _, ..]) => Err(Why::Several),
+        (None, _) if found.odd_except || !found.except.is_empty() => Err(Why::Except),
+        (None, _) if found.period => Err(Why::Period),
+        (None, [day]) => Ok(*day),
+        (None, []) => Err(Why::Missing),
+    };
+    let day = match day {
+        Ok(day) => day,
+        Err(why) => {
+            let options = if said.is_empty() { &USUAL_DAYS } else { said };
+            return Reading::Question(Question {
+                month_days: options.to_vec(),
+                ..Question::new(Ask::MonthDay, why)
+            });
+        }
+    };
+    let mut spans: Vec<Span> = month.iter().map(|m| m.span.clone()).collect();
+    spans.extend(found.except.iter().map(|g| g.span.clone()));
+    let chosen = Chosen {
+        days: Vec::new(),
+        part: None,
+        spans,
+    };
+    match which_time(times, &chosen, answers) {
+        Ok(time) => Reading::Understood {
+            trigger: Trigger::Monthly(Monthly {
+                day,
+                hour: time.hour,
+                minute: time.minute,
+            }),
+            task: task(w, &chosen, times, time, answers),
+        },
+        Err((why, options)) => Reading::Question(Question {
+            times: options,
+            known_day: Some(day),
+            ..Question::new(Ask::Time, why)
+        }),
     }
 }
 

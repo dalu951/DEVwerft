@@ -431,6 +431,7 @@ fn preis_je_token_kommt_aus_eigenen_laeufen_mit_demselben_modell() {
                     output: 100,
                 }),
                 kind: None,
+                phases: Default::default(),
             })
             .unwrap();
     }

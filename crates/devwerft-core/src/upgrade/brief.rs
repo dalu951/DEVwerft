@@ -2,13 +2,14 @@
 
 use std::fmt::Write;
 
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
 use super::guide::Guide;
 use super::{Finds, Hit, Jump, Kept, Step, language};
 use crate::flow::{CheckResult, failure_report};
 use crate::foreign::{NOTICE, Source, fence};
+use crate::harness::shorten;
 use crate::hunt::Answer;
 
 /// So viele Schritte sind noch überschaubar.
@@ -35,7 +36,7 @@ pub(super) struct Plan {
     old: Vec<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(super) struct Partner {
     pub name: String,
     #[serde(default)]
@@ -266,12 +267,13 @@ pub(super) fn step(
     jump: &Jump,
     steps: &[Step],
     at: usize,
-    failures: &[CheckResult],
+    // `None`, wenn der Agent in dieser Unterhaltung schon Schritte gemacht hat.
+    failures: Option<&[CheckResult]>,
     answer: Answer,
 ) -> String {
     let step = &steps[at];
     let mut text = String::new();
-    if at == 0 {
+    if let Some(failures) = failures {
         let _ = write!(
             text,
             "You are now in the CHANGE step of {}. DEVwerft raised the version and installed it. \
@@ -281,7 +283,12 @@ pub(super) fn step(
         if !failures.is_empty() {
             let _ = write!(
                 text,
-                "With the new version and the old code, these checks fail:\n{}\n\n",
+                "{}, these checks fail:\n{}\n\n",
+                if at == 0 {
+                    "With the new version and the old code"
+                } else {
+                    "At this point"
+                },
                 failure_report(failures)
             );
         }
@@ -296,6 +303,37 @@ pub(super) fn step(
         step.detail,
         language(answer)
     );
+    text
+}
+
+/// Steht nach einer Unterbrechung vor dem ersten Auftrag. Der Agent beginnt
+/// eine neue Unterhaltung und kennt nur, was hier steht.
+pub(super) fn recap(jump: &Jump, summary: &str, steps: &[Step]) -> String {
+    let mut text = format!(
+        "This guided major version upgrade was interrupted and continues now: {}. You work in a \
+         separate copy of the project. DEVwerft has raised the version.\n",
+        subject(jump)
+    );
+    if !summary.is_empty() {
+        let _ = writeln!(
+            text,
+            "What it means for this project: {}",
+            shorten(summary, 600)
+        );
+    }
+    let done: Vec<String> = steps
+        .iter()
+        .filter(|s| s.done)
+        .map(|s| format!("- {}", shorten(&s.title, 200)))
+        .collect();
+    if !done.is_empty() {
+        let _ = writeln!(
+            text,
+            "Finished and committed, do not repeat:\n{}",
+            done.join("\n")
+        );
+    }
+    text.push_str("Unfinished work of the interrupted step was discarded.\n\n");
     text
 }
 

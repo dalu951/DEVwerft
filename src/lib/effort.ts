@@ -2,6 +2,7 @@
 // crates/devwerft-core/src/journey/effort.rs.
 import { parseLimit } from "#lib/budget.svelte";
 import { duration } from "#lib/duration";
+import type { Phase } from "#lib/flow";
 import type { QuotaWindow } from "#lib/harness";
 import { formatNumber, t } from "#lib/i18n/index.svelte";
 
@@ -25,6 +26,21 @@ export interface Forecast {
   /** So viele frühere Schätzungen ließen sich prüfen, und so viele trafen. */
   judged?: number;
   hits?: number;
+  /** „Ausgewogen“, und noch kein eigenes Produkt damit fertig (ADR-0137). */
+  untried?: boolean;
+}
+
+/** Ob einfache Schritte ein kleineres Modell macht (ADR-0137). */
+export type Thrift = "balanced" | "thorough";
+
+/** Was ein Schritt des Ablaufs mit einem Modell bisher verbraucht hat. */
+export interface PhaseUse {
+  phase: Phase;
+  /** Fehlt, wenn der Agent mit seiner eigenen Vorgabe arbeitet. */
+  model: string | null;
+  runs: number;
+  cost_usd: number;
+  tokens: number;
 }
 
 export interface Effort {
@@ -38,6 +54,10 @@ export interface Effort {
   /** Nach den fertigen Schritten nachgeführt, was am Ende zu erwarten ist. */
   outlook?: { minutes: Span; cents: Span | null } | null;
   quota: QuotaWindow[];
+  /** Wofür bisher. */
+  parts?: PhaseUse[];
+  /** Lässt sich „Ausgewogen“ wählen? Bei einem selbst gewählten Modell bleibt es dabei. */
+  sparing?: "never" | "own-model" | "possible";
 }
 
 /** Ganze Dollar ohne Nachkommastellen, sonst wirkt eine Schätzung genau. */
@@ -61,12 +81,28 @@ export function notes(forecast: Forecast): string[] {
   const { billing, cents, learned_from: count } = forecast;
   const list = [count > 0 ? t("effort.learned", { count }) : t("effort.rough")];
   if (forecast.judged) list.push(t("effort.hits", { count: forecast.judged, hits: forecast.hits ?? 0 }));
+  if (forecast.untried) list.push(t("effort.untried"));
   list.push(t("effort.breaks"));
   if (billing === "plan") list.push(t("effort.plan"));
   else if (billing === "own") list.push(t("effort.own"));
   else if (!cents) list.push(t("effort.unpriced"));
   else if (billing === "unknown") list.push(t("effort.unknown"));
   return list;
+}
+
+/**
+ * Anteile in Prozent, der größte zuerst. Kosten gewichten Modelle richtig. Nennt der Agent keine, zählt die
+ * Textmenge.
+ */
+export function shares(parts: PhaseUse[]): { phase: Phase; model: string | null; percent: number }[] {
+  const priced = parts.every((p) => p.cost_usd > 0 || p.tokens === 0);
+  const size = (p: PhaseUse) => (priced ? p.cost_usd : p.tokens);
+  const total = parts.reduce((sum, p) => sum + size(p), 0);
+  if (!total) return [];
+  return parts
+    .filter((p) => size(p) > 0)
+    .toSorted((a, b) => size(b) - size(a))
+    .map((p) => ({ phase: p.phase, model: p.model, percent: Math.round((size(p) / total) * 100) }));
 }
 
 /** Womit am Ende jetzt zu rechnen ist, wenn schon ein Schritt fertig ist. */

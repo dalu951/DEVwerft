@@ -26,7 +26,7 @@ If a test run or build does not finish, DEVwerft ends it after 30 minutes, shows
 
 ### Your computer stays awake
 
-While agents are working, your computer does not go to sleep on its own. The screen still turns off. Once they have all finished or are waiting for you, your usual setting applies again.
+While agents are working or a build is scheduled in “My product”, your computer does not go to sleep on its own. The screen still turns off. Once they have all finished or are waiting for you, your usual setting applies again.
 
 - **On battery** the computer may go to sleep, so the battery does not run empty. Plug it in for long work.
 - **If you close the lid** or put the computer to sleep yourself, it usually sleeps anyway. Work then rests until it is awake again. If the agent breaks off, go on with “Continue”.
@@ -226,6 +226,12 @@ At the very top of the sidebar you find **Waiting for you**, with a number as so
 - **Finished work**, including a local model that has been downloaded and checked. It disappears once you have opened it, or with “Done with it”.
 
 If now is not a good time, choose “In an hour” or “Tomorrow morning”. What you postponed is at the bottom of the list.
+
+### Your last week
+
+From Monday on, the top of this page shows an overview of the week before, across all projects: what got finished, which sessions, automations and maintenance checks ran, what failed and what it cost. Click a number to get to where it comes from. Not every agent reports costs; the overview then says how many runs they cover.
+
+The overview stays the same all week until you choose “Got it”. After a quiet week it is just one sentence. It is made without an agent, so it costs nothing, and it never notifies you. Under “Notifications” you turn it off with “Show the weekly overview”.
 
 ### Notifications
 

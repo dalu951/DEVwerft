@@ -1,13 +1,14 @@
 // Legt in jeder Tabelle einer Wegwerf-Datenbank einen Eintrag an, der dem Testkonto gehört und
 // an seiner Markierung wiederzuerkennen ist. Teilen sich Konten etwas über eine Gruppe, gehört
-// der Eintrag einer Gruppe mit dem zweiten Testkonto. Gibt den Stand aller Tabellen aus.
-// Aufruf: node -e <dies> <ordner> <markierung> <mail des testkontos> <mail des mitglieds>
+// der Eintrag einer Gruppe mit dem zweiten Testkonto. Kennt die Gruppe die Rollen `owner` und
+// `reader`, bekommt es dort die gewünschte (ADR-0143). Gibt den Stand aller Tabellen aus.
+// Aufruf: node -e <dies> <ordner> <markierung> <mail des testkontos> <mail des mitglieds> <rolle>
 const { DatabaseSync } = require("node:sqlite");
 const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const [folder, mark, email, mateEmail] = process.argv.slice(1);
+const [folder, mark, email, mateEmail, mateRole] = process.argv.slice(1);
 const quote = (name) => `"${name.replaceAll('"', '""')}"`;
 
 function isDatabase(file) {
@@ -29,7 +30,7 @@ db.exec("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON");
 
 const tables = new Map();
 for (const { name, type } of db.prepare("PRAGMA main.table_list").all()) {
-  if (type !== "table" || name.startsWith("sqlite_") || ["_migrations", "_faults"].includes(name)) continue;
+  if (type !== "table" || name.startsWith("sqlite_") || name.startsWith("_")) continue;
   tables.set(name, {
     columns: db.prepare(`PRAGMA table_xinfo(${quote(name)})`).all().filter((c) => c.hidden === 0),
     links: db.prepare(`PRAGMA foreign_key_list(${quote(name)})`).all(),
@@ -55,6 +56,7 @@ for (const table of tables.keys()) {
 }
 
 const marked = (row) => Object.values(row).some((v) => typeof v === "string" && v.includes(mark));
+const secret = (column) => /(^|_)(hash|token|secret)(_|$)/i.test(column.name) && /TEXT|CHAR|^$/i.test(column.type);
 /** Codes gibt kein Produkt aus. Mit der Markierung sähe es aus, als fehlte der Zugang dazu. */
 const secretOf = (table) => createHash("sha256").update(`${mark} ${table}`).digest("hex");
 
@@ -71,7 +73,25 @@ for (const [table, { links, unique }] of account ? tables : []) {
     circles.set(group.table, { table, user: user.from, group: group.from, key: group.to ?? keyOf(group.table) });
   }
 }
+const mate = account && mateEmail ? rows(account.table).find((r) => Object.values(r).includes(mateEmail)) : undefined;
+const mateId = mate?.[keyOf(account.table)];
+
+/** Die Spalte mit den Rollen und alle Rollen außer `owner`. */
+function ranks({ table }) {
+  for (const { name } of tables.get(table).columns) {
+    const all = choices(tables.get(table), name);
+    if (all.includes("owner") && all.includes("reader")) return { column: name, roles: all.filter((role) => role !== "owner") };
+  }
+  return null;
+}
 const circleOf = (members) => [...circles].find(([, c]) => c.table === members);
+
+/** Ist der einzige Schlüssel ein Verweis, ergänzt die Tabelle eine andere um höchstens eine Zeile je Eintrag. */
+function parentOf(table) {
+  const keys = tables.get(table).columns.filter((c) => c.pk);
+  const link = keys.length === 1 && tables.get(table).links.find((l) => l.from === keys[0].name);
+  return link && ![account?.table, table].includes(link.table) && tables.has(link.table) ? link : null;
+}
 
 /** Gehört die Zeile schon dem Testkonto? */
 function mine(table, row) {
@@ -86,6 +106,9 @@ function mine(table, row) {
   // Zu eigenen Gruppen des Produkts gibt es vielleicht keinen Weg, deshalb zählt nur die markierte.
   if (circles.has(table)) return false;
   if (tables.get(table).links.some((l) => circles.has(l.table) && row[l.from] === known(l.table)?.[l.to ?? keyOf(l.table)])) return true;
+  // Was mit genau einem Eintrag steht und fällt, etwa seine Erinnerung, gehört, wem der Eintrag gehört.
+  const parent = parentOf(table);
+  if (parent && !parentOf(parent.table) && row[parent.from] === known(parent.table)?.[parent.to ?? keyOf(parent.table)]) return true;
   if (!account) return false;
   const links = tables.get(table).links.filter((l) => l.table === account.table).map((l) => l.from);
   return Object.entries(row).some(([k, v]) => v === account.id && (typeof v === "string" || links.includes(k)));
@@ -100,11 +123,17 @@ function tells(table, row) {
 
 const known = (table) => rows(table).find((row) => mine(table, row));
 
-/** Der erste erlaubte Wert aus `CHECK (spalte IN (…))`. */
+/** Die erlaubten Werte aus `CHECK (spalte IN (…))`. */
+function choices(table, column) {
+  const list = new RegExp(`\\b${column}\\b["\`\\]]?\\s+IN\\s*\\(((?:\\s*,?\\s*(?:'(?:[^']|'')*'|-?\\d+))+)`, "i").exec(table.sql);
+  const values = list?.[1].matchAll(/'((?:[^']|'')*)'|(-?\d+)/g) ?? [];
+  return [...values].map(([, text, number]) => (number === undefined ? text.replaceAll("''", "'") : Number(number)));
+}
+
+/** Womit ein eigener Eintrag entsteht. Das Testkonto verwaltet seine Gruppe. */
 function allowed(table, column) {
-  const list = new RegExp(`\\b${column}\\b["\`\\]]?\\s+IN\\s*\\(\\s*(?:'((?:[^']|'')*)'|(-?\\d+))`, "i").exec(table.sql);
-  if (!list) return undefined;
-  return list[2] === undefined ? list[1].replaceAll("''", "'") : Number(list[2]);
+  const all = choices(table, column);
+  return all.includes("owner") ? "owner" : all[0];
 }
 
 function value(name, table, column, stack) {
@@ -116,12 +145,14 @@ function value(name, table, column, stack) {
   }
   const fixed = allowed(table, column.name);
   if (fixed !== undefined) return fixed;
-  if (/(^|_)(hash|token|secret)(_|$)/i.test(column.name) && /TEXT|CHAR|^$/i.test(column.type)) return secretOf(name);
+  if (secret(column)) return secretOf(name);
   if (account && /user|owner|author|account|konto|besitzer|nutzer/i.test(column.name)) return account.id;
   const time = /(_at|_on|date|datum|time|zeit)$/i.test(column.name);
-  if (/INT|REAL|NUM|FLOA|DOUB|DEC|BOOL/i.test(column.type)) return time ? Date.now() : 1;
+  // Was erst noch kommt, bleibt in der Zukunft. Fällig würde das Produkt den Eintrag selbst ändern.
+  const ahead = /remind|expire|due|until|next|send|erinner|fällig|ablauf/i.test(column.name) ? 24 * 60 * 60 * 1000 : 0;
+  if (/INT|REAL|NUM|FLOA|DOUB|DEC|BOOL/i.test(column.type)) return time || (ahead && !/BOOL/i.test(column.type)) ? Date.now() + ahead : 1;
   if (/BLOB/i.test(column.type)) return Buffer.from(mark);
-  if (time) return new Date().toISOString();
+  if (time) return new Date(Date.now() + ahead).toISOString();
   if (/mail/i.test(column.name)) return `${mark}-${name}@example.com`;
   return column.pk ? `${mark}-${name}` : `${mark} ${name}`;
 }
@@ -149,14 +180,26 @@ function ensure(name, stack = []) {
   return null;
 }
 
-/** Nimmt das zweite Testkonto in die Gruppe auf. */
-function admit({ table, user, group }) {
-  const mate = rows(account.table).find((r) => Object.values(r).includes(mateEmail));
+/** Die Mitgliedschaft des zweiten Testkontos in der Gruppe des Testkontos. */
+function joinedAs({ table, user, group }) {
+  const own = known(table);
+  return own && rows(table).find((r) => r[user] === mateId && r[group] === own[group]);
+}
+
+/** Nimmt das zweite Testkonto in die Gruppe auf, mit der gewünschten Rolle. */
+function admit(circle) {
+  const { table, user, group } = circle;
   const own = ensure(table);
   if (!mate || !own) return false;
-  const row = { ...own, [user]: mate[keyOf(account.table)] };
+  const rank = ranks(circle);
+  const role = rank && (rank.roles.includes(mateRole) ? mateRole : "reader");
+  if (rank && joinedAs(circle)) {
+    db.prepare(`UPDATE ${quote(table)} SET ${quote(rank.column)} = ? WHERE ${quote(user)} = ? AND ${quote(group)} = ?`).run(role, mateId, own[group]);
+    return true;
+  }
+  const row = { ...own, [user]: mateId, ...(rank ? { [rank.column]: role } : {}) };
   for (const c of tables.get(table).columns) {
-    if (!c.pk || [user, group].includes(c.name)) continue;
+    if (!c.pk || [user, group, rank?.column].includes(c.name)) continue;
     if (/INT/i.test(c.type)) delete row[c.name];
     else row[c.name] = `${mark}-mitglied`;
   }
@@ -169,10 +212,19 @@ function admit({ table, user, group }) {
   }
 }
 
+/** Zu einer Zeile des Bausteins für Dateien (ADR-0153) gehört ein Inhalt, an dem er zu erkennen ist. */
+const uploads = tables.has("files") && db.prepare("PRAGMA main.table_list").all().some(({ name }) => name === "_files_gone");
+function store({ id }) {
+  const place = path.join(folder, "files");
+  fs.mkdirSync(place, { recursive: true });
+  fs.writeFileSync(path.join(place, id), `${mark} upload`);
+}
+
 const state = {};
 for (const name of tables.keys()) {
   const fresh = !known(name);
   const row = ensure(name);
+  if (uploads && name === "files" && row) store(row);
   state[name] = row && {
     row,
     id: row[keyOf(name)] ?? null,
@@ -181,6 +233,30 @@ for (const name of tables.keys()) {
     telling: tells(name, row) && name !== account?.table,
   };
 }
+
+/** Rollen gibt es nur, wenn eine Gruppe sie kennt. Was `mate` inzwischen selbst geändert hat, steht noch darin. */
+const ranked = [...circles].find(([, circle]) => ranks(circle));
+let roles = [];
+let managed = [];
+let standing = null;
+if (ranked && mate) {
+  const [group, circle] = ranked;
+  const { column } = ranks(circle);
+  roles = ranks(circle).roles;
+  // Mitglieder, die Gruppe selbst und ihre Links gehören zur Verwaltung.
+  const links = [...tables].filter(([, t]) => t.columns.some(secret) && t.links.some((l) => l.table === group));
+  managed = [circle.table, group, ...links.map(([name]) => name)];
+  standing = { table: account.table, id: mateId, role: joinedAs(circle)?.[column] ?? null, row: mate };
+}
 const joined = mateEmail ? [...circles].filter(([, circle]) => admit(circle)).map(([group]) => group) : [];
+
+/** Wie viele Zeilen an der Gruppe oder am Eintrag des Testkontos hängen. */
+function attached(name) {
+  const ties = tables.get(name).links.filter((l) => l.table !== account?.table && tables.has(l.table));
+  const targets = ties.map((l) => [l.from, known(l.table)?.[l.to ?? keyOf(l.table)]]);
+  return rows(name).filter((row) => targets.some(([from, target]) => target !== undefined && row[from] === target)).length;
+}
+for (const [name, sample] of Object.entries(state)) if (sample) sample.attached = attached(name);
 db.close();
-console.log(JSON.stringify({ account: account !== null, tables: state, joined }, (_, v) => (typeof v === "bigint" ? String(v) : v)));
+const stand = { account: account !== null, tables: state, joined, roles, managed, mate: standing, uploads };
+console.log(JSON.stringify(stand, (_, v) => (typeof v === "bigint" ? String(v) : v)));

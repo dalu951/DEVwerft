@@ -29,7 +29,7 @@ export async function withApp(work, config = {}) {
 /** Ein Besucher mit eigenem Cookie, wie ein eigener Browser. */
 export function visitor(app) {
   let cookie = "";
-  return async (method, address, body, headers = {}) => {
+  const ask = async (method, address, body, headers = {}) => {
     const response = await fetch(app.url + address, {
       method,
       headers: { ...(body ? { "content-type": "application/json" } : {}), ...(cookie ? { cookie } : {}), ...headers },
@@ -41,6 +41,7 @@ export function visitor(app) {
     const json = response.headers.get("content-type")?.includes("json");
     return { status: response.status, headers: response.headers, body: json ? JSON.parse(text) : text };
   };
+  return Object.assign(ask, { cookie: () => cookie });
 }
 
 /** Fragt mit frei gewähltem Host, das erlaubt `fetch` nicht. */

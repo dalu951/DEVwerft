@@ -18,6 +18,8 @@ export interface Settings {
   triage: boolean;
   guide: boolean;
   propose_updates: boolean;
+  /** Eigene Vorschläge nach grüner CI selbst zusammenführen (ADR-0124). */
+  merge_updates: boolean;
   notify: boolean;
 }
 
@@ -35,6 +37,44 @@ export interface Proposal {
   existing: boolean;
 }
 
+/** Warum ein Vorschlag liegen bleibt. */
+export type Hold =
+  | "fresh"
+  | "no-ci"
+  | "ci-running"
+  | "ci-red"
+  | "foreign"
+  | "major"
+  | "unclear"
+  | "draft"
+  | "conflict"
+  | "behind"
+  | "blocked"
+  | "base-red"
+  | "previous"
+  | "refused"
+  | "unsupported";
+
+export interface OwnProposal {
+  number: number;
+  title: string;
+  url: string;
+  size: { kind: "small" | "unclear" } | { kind: "major"; packages: string[] };
+  hold: Hold | null;
+}
+
+export type Outcome = { kind: "watching" | "fine" | "unwatched" | "red" } | { kind: "taken-back"; url: string };
+
+/** Ein selbst zusammengeführtes Update. */
+export interface Merged {
+  number: number;
+  title: string;
+  url: string;
+  base: string;
+  at: number;
+  outcome: Outcome;
+}
+
 export interface RunReport {
   started: number;
   finished: number;
@@ -46,6 +86,8 @@ export interface RunReport {
 export interface ProjectStatus {
   settings: Settings;
   history: RunReport[];
+  pending: OwnProposal | null;
+  merged: Merged[];
   next_run: number | null;
   running: boolean;
   paused: boolean;

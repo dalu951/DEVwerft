@@ -50,16 +50,18 @@ describe("Posteingang", () => {
   it("ruft die Befehle mit den richtigen Namen auf", async () => {
     await inboxApi.view();
     await inboxApi.snooze("a", null);
+    await inboxApi.readWeek();
     await inboxApi.settings();
-    await inboxApi.saveSettings({ desktop: true, push: false, address: "", token: null });
+    await inboxApi.saveSettings({ desktop: true, week: true, push: false, address: "", token: null });
     await inboxApi.testPush();
     await inboxApi.language("en");
     await inboxApi.answer(7, "r1", { kind: "allow" });
     expect(vi.mocked(invoke).mock.calls).toEqual([
       ["inbox_view"],
       ["inbox_snooze", { id: "a", until: null }],
+      ["inbox_week_read"],
       ["inbox_settings"],
-      ["inbox_settings_save", { settings: { desktop: true, push: false, address: "", token: null } }],
+      ["inbox_settings_save", { settings: { desktop: true, week: true, push: false, address: "", token: null } }],
       ["inbox_push_test"],
       ["inbox_language", { language: "en" }],
       ["session_answer", { id: 7, request: "r1", answer: { kind: "allow" } }],
@@ -83,7 +85,7 @@ describe("Posteingang", () => {
 
   it("hat für jeden Grund einen Satz", () => {
     const reasons = Object.keys(messages.de).filter((k) => k.startsWith("inbox.reason."));
-    expect(reasons).toHaveLength(30);
+    expect(reasons).toHaveLength(32);
     for (const key of reasons) {
       const label = reasonLabel(key.slice(13) as InboxReason);
       expect([tIn("de", key as MessageKey), tIn("en", key as MessageKey)]).toContain(label);
@@ -92,7 +94,7 @@ describe("Posteingang", () => {
   });
 
   it("führt jeden Eintrag in den passenden Bereich", () => {
-    const places: InboxPlace[] = ["session", "flow", "parallel", "product", "ci", "reviews", "trust", "budget", "models", "live", "automation", "upgrade", "lead"];
+    const places: InboxPlace[] = ["session", "flow", "parallel", "product", "ci", "reviews", "trust", "budget", "models", "live", "automation", "upgrade", "lead", "reports"];
     expect(places.map(sectionOf)).toEqual([
       "Sitzungen",
       "Sitzungen",
@@ -107,6 +109,7 @@ describe("Posteingang", () => {
       "Automationen",
       "Repo-Pflege",
       "Projektleitung",
+      "Mein Produkt",
     ]);
   });
 
@@ -173,6 +176,15 @@ describe("Posteingang", () => {
     vi.mocked(invoke).mockResolvedValue({ open: [], later: [{ ...item(), until: 9 }] });
     await inbox.snooze("done:s-1", 9);
     expect(inbox.later[0].until).toBe(9);
+  });
+
+  it("zeigt den Wochenüberblick, bis er gelesen ist", async () => {
+    const usage = { runs: 0, cost_usd: 0, priced_runs: 0, input_tokens: 0, output_tokens: 0 };
+    inbox.set({ ...view(), week: { span: { monday: "2026-12-21", from: 0, until: 1 }, projects: [], usage, unread: [] } });
+    expect(inbox.week?.span.monday).toBe("2026-12-21");
+    await inbox.readWeek();
+    expect(invoke).toHaveBeenCalledWith("inbox_week_read");
+    expect(inbox.week).toBeNull();
   });
 
   it("lädt, hört zu und hört auf", async () => {
