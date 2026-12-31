@@ -28,6 +28,8 @@ mod withheld;
 mod worktree;
 
 pub use afar::{ChangeDetail, ChangeList, ChangedFile};
+#[cfg(test)]
+pub(crate) use clone::clone_local_for_test;
 pub use clone::{clone_repo, validate_clone_url};
 pub use commit::{CommitProblem, CommitRules};
 pub use error::GitError;
