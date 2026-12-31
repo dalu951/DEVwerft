@@ -1,5 +1,6 @@
 // Einträge in der Datenbank. Werte gehen nur als Parameter (?) in die Abfrage, nie als Text.
 import { randomUUID } from "node:crypto";
+import { inTransaction } from "./db.js";
 
 const shape = (row) => row && { ...row, done: row.done === 1 };
 
@@ -16,6 +17,16 @@ export function entryStore(db) {
       const id = randomUUID();
       insert.run(id, title, note, Number(done), new Date().toISOString());
       return this.get(id);
+    },
+    /** Alle oder keiner. Der erste steht oben, wie in der Tabelle. */
+    addAll(items) {
+      const now = Date.now();
+      return inTransaction(db, () => {
+        for (const [i, { title, note, done }] of items.entries()) {
+          insert.run(randomUUID(), title, note, Number(done), new Date(now - i).toISOString());
+        }
+        return items.length;
+      });
     },
     change(id, { title, note, done }) {
       update.run(title, note, Number(done), id);

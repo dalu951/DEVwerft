@@ -13,7 +13,7 @@ use devwerft_core::design::{self, DesignChoice, Knob, adjust};
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::journey::{Journey, LogKind, NewJourney, Retouch, prepare, retouch};
 use devwerft_core::preview::{Direct, Element, Failure, Preview, Scene, Spot};
-use devwerft_core::trial::{Report, Route, Shown, Step, find_browser};
+use devwerft_core::trial::{KEPT, Report, Route, Shown, Step, find_browser, keep, kept};
 
 #[path = "common/lines.rs"]
 mod lines;
@@ -112,7 +112,8 @@ fn open(dir: &Path) -> Option<Open> {
         return None;
     }
     let stop = Arc::default();
-    let preview = Preview::open(dir.to_path_buf(), "de", None, Arc::clone(&stop)).unwrap();
+    let preview =
+        Preview::open(dir.to_path_buf(), Vec::new(), "de", None, Arc::clone(&stop)).unwrap();
     Some(Open {
         preview: Some(preview),
         stop,
@@ -254,11 +255,33 @@ fn text_und_farbe_aendern_sich_ohne_agent() {
         clues: spot.clues.clone(),
         new: "Dazu damit".into(),
     };
+    // Der aufgehobene Klickweg zieht im selben Commit mit (ADR-0125).
+    let test = Route {
+        feature: "Eintragen".into(),
+        steps: vec![
+            Step::Click {
+                on: "Neuer Eintrag".into(),
+            },
+            Step::Expect {
+                text: "Eintrag".into(),
+            },
+        ],
+    };
+    keep(dir.path(), &[test], "de").unwrap();
+    git(dir.path(), &["add", KEPT]);
+    git(
+        dir.path(),
+        &["commit", "-qm", "test: Klickwege", "--", KEPT],
+    );
     retouch(&mut journey, &change, "Text: Dazu damit", 5).unwrap();
+    let on = Step::Click {
+        on: "Dazu damit".into(),
+    };
+    assert_eq!(kept(dir.path()).unwrap()[0].steps[0], on);
     // Eigene offene Änderungen bekamen einen eigenen Commit.
     assert_eq!(
         git(dir.path(), &["show", "--name-only", "--format=", "HEAD"]),
-        "index.html\ntest/seite.test.js"
+        format!("{KEPT}\nindex.html\ntest/seite.test.js")
     );
     assert_eq!(git(dir.path(), &["status", "--porcelain"]), "");
     assert_eq!(
@@ -433,7 +456,7 @@ fn nennt_den_grund_wenn_es_nichts_zu_sehen_gibt() {
         return;
     }
     let (dir, _) = product(&[("main.py", "print(1)")]);
-    let opened = |stop| Preview::open(dir.path().to_path_buf(), "de", None, stop).err();
+    let opened = |stop| Preview::open(dir.path().to_path_buf(), Vec::new(), "de", None, stop).err();
     assert_eq!(opened(Arc::default()), Some(Failure::NoPage));
     fs::write(
         dir.path().join("package.json"),

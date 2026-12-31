@@ -1,7 +1,9 @@
 // Veröffentlichen (ADR-0044). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/publish und src-tauri/src/commands/publish.rs.
+import type { Licenses } from "#lib/licenses";
 import { invoke } from "#lib/tauri";
 import { t } from "#lib/i18n/index.svelte";
+import { stateName, type Savepoint } from "#lib/journey";
 
 export interface WebspaceTarget {
   host: string;
@@ -47,6 +49,9 @@ export interface StrangerReport {
   open_sign_up: boolean | null;
 }
 
+/** Was ohne Internet von der Seite übrig bleibt (ADR-0119). `null`: nichts, oder das Produkt sorgt selbst dafür. */
+export type Offline = "full" | "partly" | null;
+
 export interface Review {
   id: number;
   commit: string;
@@ -56,8 +61,11 @@ export interface Review {
   /** Geht nur als Paket für den eigenen Server hinaus (ADR-0064). */
   server: boolean;
   no_legal: boolean;
+  offline: Offline;
   conflicts: string[];
   stranger: StrangerReport;
+  /** Lizenzen der verwendeten Pakete, nur als Hinweis (ADR-0131). */
+  licenses: Licenses;
 }
 
 export type Obstacle =
@@ -75,6 +83,7 @@ export interface PublishState {
   online: boolean;
   /** Bringt Name und Symbol für den Startbildschirm mit (ADR-0109). */
   app: boolean;
+  offline: Offline;
   releases: { at: number; commit: string }[];
   newer: boolean;
   netlify_account: string | null;
@@ -119,6 +128,11 @@ export function addressOpen(state: PublishState): boolean {
   return state.target?.kind === "netlify" && !state.url;
 }
 
+/** Ohne `https://` erlauben Browser den Vorrat für unterwegs nicht. */
+export function offlineHere(state: PublishState, offline: Offline): Offline {
+  return state.url?.startsWith("http://") ? null : offline;
+}
+
 export function sizeText(bytes: number, locale: string): string {
   const [value, unit] = bytes < 1024 * 1024 ? [Math.max(bytes / 1024, 0.1), "KB"] : [bytes / 1024 / 1024, "MB"];
   return `${value.toLocaleString(locale, { maximumFractionDigits: value < 10 ? 1 : 0 })} ${unit}`;
@@ -132,8 +146,9 @@ export function progressText(progress: Progress): string {
 }
 
 /** Name einer früheren Fassung: der gesicherte Schritt dahinter, falls bekannt. */
-export function releaseLabel(commit: string, savepoints: { commit: string; label: string }[]): string {
-  return savepoints.find((s) => s.commit === commit)?.label ?? t("publish.version", { id: commit.slice(0, 7) });
+export function releaseLabel(commit: string, savepoints: Pick<Savepoint, "commit" | "label" | "name">[]): string {
+  const state = savepoints.find((s) => s.commit === commit);
+  return state ? stateName(state) : t("publish.version", { id: commit.slice(0, 7) });
 }
 
 export function emptyWebspace(): WebspaceTarget {

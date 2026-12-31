@@ -1,6 +1,6 @@
 # ADR-0109: Produkte aufs eigene Handy holen
 
-- **Status:** angenommen (2026-12-24), ergänzt ADR-0044
+- **Status:** angenommen (2026-12-24), ergänzt ADR-0044; Produkte mit eigener Datenbank regelt ADR-0133
 - **Kontext:** „Mein Produkt“ zeigt nur ein Bild davon, wie es am Handy aussieht. In der Hand hielt man es
   erst nach dem Veröffentlichen, und auch dann nur als Seite im Browser, ohne Symbol und Namen.
 - **Entscheidung:**
@@ -36,7 +36,7 @@
   sperren Browser Kamera, Standort und die Installation. Eingaben am Handy gelten nur für diesen Code, weil
   jede Freigabe einen neuen Anschluss bekommt. Ob ein Netz wirklich das eigene Zuhause ist, erkennt DEVwerft
   nicht. Firewalls und Gast-WLANs können den Zugriff verhindern. Offline arbeiten veröffentlichte Produkte
-  nicht. Ein Symbol nur als SVG wird nicht übernommen, weil iPhones ein PNG brauchen.
+  nicht (überholt durch ADR-0119). Ein Symbol nur als SVG wird nicht übernommen, weil iPhones ein PNG brauchen.
 - **Folgen:** Vorbereitete Seiten haben bis zu drei Dateien mehr. Bereits Veröffentlichtes bekommt Name und
   Symbol mit der nächsten Fassung, `Publication::app` hält das fest. Neu sind `ab_glyph` (zeichnet den
   Buchstaben), `netdev` und `getrandom` (beide schon über iroh dabei) und 19 KB der Schrift Inter (OFL).

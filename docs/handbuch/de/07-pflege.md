@@ -52,7 +52,7 @@ Haben andere etwas zu deinem Pull Request angemerkt, klappst du im Reiter „Rev
 Bausteine aus dem Netz heißen Pakete. Manchmal schmuggelt jemand Schadcode in eine neue Version, und Agenten erfinden gelegentlich Paketnamen. DEVwerft ist deshalb vorsichtig.
 
 - **Wartefrist:** Neue Versionen übernimmt DEVwerft erst nach drei Tagen, denn bis dahin fällt Schadcode meist auf. Im Reiter „Abhängigkeiten“ siehst du, was noch wartet und bis wann. Unter „Wartefrist für neue Versionen“ stellst du die Dauer für alle Projekte ein.
-- **Sicherheitskorrekturen:** Schließt eine Version eine bekannte Lücke, kommt sie sofort.
+- **Sicherheitskorrekturen:** Schließt eine Version eine bekannte Lücke, kommt sie sofort. In „Mein Produkt“ hebt DEVwerft betroffene Pakete selbst an und prüft danach alles. Erst wenn das nicht klappt, kümmert sich der Agent darum.
 - **Neues vom Agenten:** Fügt ein Agent beim Bauen ein Paket hinzu, sieht DEVwerft nach, ob es existiert, wie alt es ist und ob es als Schadsoftware gemeldet wurde. Besteht es nicht, muss der Agent eine andere Lösung finden, bevor Tests und Builds laufen. Klappt das nicht, hält der Ablauf an und nennt dir das Paket und den Grund.
 - **Grenzen:** In freien Sitzungen und im Terminal wird nicht geprüft. Pakete, die direkt aus Git oder von einer Internetadresse kommen, prüft DEVwerft auch nicht.
 
@@ -81,12 +81,15 @@ Der Autopilot erledigt die Prüfungen nach Zeitplan. Er ist aus, bis du ihn im R
 
 Unter **Pflege → Automationen** schreibst du in eigenen Worten auf, was ein Agent regelmäßig für dich tun soll, zum Beispiel einen täglichen Bericht. Das Ergebnis steht unter „Wartet auf dich“.
 
-1. Wähle „Neue Automation“ und beschreibe die Aufgabe.
-2. Lege fest, wann sie läuft: nach Zeitplan, bei einem neuen Issue, einem neuen Kommentar oder einem fertigen CI-Lauf. Für die letzten drei muss das Projekt unter **Verbindungen → Dienste** verbunden sein.
-3. Wähle Agent, Freiheitsstufe und Grenzen.
+1. Wähle „Neue Automation“ und schreib in einem Satz, was wann passieren soll, zum Beispiel „Jeden Montag um 8 die offenen Fragen zusammenfassen“. Auch auf ein Ereignis wie eine rote CI kann sie warten. Oder nimm eine der Vorlagen.
+2. Ist etwas unklar, fragt DEVwerft nach. Eine Uhrzeit rät es nie.
+3. Unter „So habe ich es verstanden“ stehen Zeitplan, Aufgabe und die nächsten drei Termine. Darunter änderst du alles einzeln, auch Agent, Freiheitsstufe und Grenzen. Dann wähle „Automation speichern“.
 4. Mach einen „Probelauf“. Der Agent liest dabei nur und beschreibt, was er tun würde.
 5. Schalte die Automation ein. Vorher läuft nichts von selbst.
 
+- **Zeitplan:** Eine Automation läuft einmal am Tag an festen Wochentagen. Alle zwei Wochen, monatlich oder stündlich geht nicht, DEVwerft sagt dir das und fragt nach den Tagen.
+- **Satz nicht verstanden?** Findet DEVwerft keine Zeitangabe, kannst du deinen Agenten fragen. Er schlägt etwas vor und verbraucht dabei etwas Kontingent. „Selbst einstellen“ geht immer.
+- **Ereignisse:** Eine Automation kann auf ein neues Issue, einen neuen Kommentar oder einen fertigen CI-Lauf warten. Dafür muss das Projekt unter **Verbindungen → Dienste** verbunden sein.
 - **Änderungen** entstehen in einer eigenen Arbeitskopie. Du siehst sie unter **Sitzungen** im Reiter „Parallel“ und übernimmst sie selbst. Nach Zeitplan gelten dabei die Einstellungen, die du dort für Arbeitskopien gewählt hast. Ohne Einstellung installiert DEVwerft selbst die Pakete, die deine Tests brauchen. Bei Issues, Kommentaren und CI-Läufen kommen Dateien wie `.env` nicht mit und es läuft keine Einrichtung.
 - **Rechner aus:** Automationen laufen nur, solange der Rechner an ist und DEVwerft läuft. Danach wird höchstens ein versäumter Lauf nachgeholt. Brach DEVwerft mitten in einem Lauf ab, beginnt er nicht von selbst neu.
 - **Nutzungsgrenze erreicht:** Der Lauf endet und steht mit dem Grund unter „Wartet auf dich“. Weiter geht es erst zum nächsten Termin oder Ereignis.
@@ -104,6 +107,16 @@ DEVwerft liest dafür die Sperrdateien deines Projekts. Darin steht, welche Baus
 
 Was sich nicht prüfen lässt, steht unter „Nicht geprüft“ mit dem Grund, zum Beispiel weil eine Sperrdatei fehlt oder DEVwerft die Paketverwaltung noch nicht kennt. „Keine bekannten Probleme“ erscheint nur, wenn wirklich alles geprüft wurde.
 
+### Lizenzen
+
+Fremde Bausteine darfst du benutzen, aber zu den Bedingungen ihrer Lizenz. Willst du dein Produkt verkaufen, sieh vorher im Reiter „Abhängigkeiten“ unter „Lizenzen der Pakete“ nach. DEVwerft ordnet dort jeden Baustein ein:
+
+- **Unproblematisch:** Verlangt höchstens, dass Name und Lizenztext dabei sind.
+- **Bringt Pflichten mit:** Verlangt mehr, zum Beispiel deinen eigenen Quellcode offenzulegen, oder schränkt die Nutzung ein.
+- **Unklar:** Eine Angabe fehlt, oder DEVwerft kennt die Lizenz nicht. Oft hilft es, die Pakete deines Projekts zu installieren und auf „Neu prüfen“ zu klicken.
+
+Mit „Lizenztexte speichern“ bekommst du eine Datei mit allen Lizenztexten, die du deinem Programm beilegst. Das ist ein Hinweis und keine Rechtsberatung. DEVwerft liest nur, was die Pakete selbst angeben, und hält dich von nichts ab.
+
 ### Stückliste
 
 Fragt dich jemand, was in deiner Software steckt, zum Beispiel ein Kunde? Klicke im Reiter „Sicherheit“ auf „Stückliste speichern“. Du bekommst eine Datei mit allen fremden Bausteinen und ihren genauen Versionen, im verbreiteten Format CycloneDX.
@@ -116,7 +129,11 @@ Fragt dich jemand, was in deiner Software steckt, zum Beispiel ein Kunde? Klicke
 
 CI nennt man die automatischen Prüfungen beim Git-Dienst. Schlagen sie fehl, zeigt DEVwerft das Protokoll. „Jetzt reparieren“ lässt einen Agenten die Ursache beheben. Mit „Rote CI selbst reparieren“ geschieht das von allein: auf Feature-Branches als weiterer Commit, auf dem Hauptbranch als Pull Request. Nach zwei erfolglosen Versuchen hört DEVwerft auf und meldet sich. Auch aus Protokollen entfernt DEVwerft versteckten Text, bevor ein Agent sie liest.
 
-Lag es nur an einer Störung, hilft „Fehlgeschlagene Läufe neu starten“. Bei Bitbucket Data Center geht das nicht, weil die CI dort außerhalb läuft.
+Nicht jeder rote Test ist ein echter Fehler. Deshalb startet DEVwerft die roten Prüfungen zuerst einmal neu. Werden sie grün, war es Zufall, und kein Agent ändert etwas. Bleiben sie rot, beginnt die Reparatur. Je Stand gibt es höchstens einen solchen Neustart. Könnte er etwas veröffentlichen, lässt DEVwerft ihn aus und repariert gleich.
+
+Unter „Wackelige Tests“ siehst du, was ohne Änderung am Code mal rot und mal grün war. Ab dem dritten Mal kannst du mit „Test reparieren lassen“ einen Agenten die Ursache suchen lassen. Entfernt er dabei einen Test oder schaltet ihn ab, übernimmt DEVwerft die Änderung nicht. Erkennen kann es das bei Rust, JavaScript, TypeScript, Python und Go.
+
+Von Hand startest du mit „Fehlgeschlagene Läufe neu starten“. Bei Bitbucket Data Center geht beides nicht, weil die CI dort außerhalb läuft.
 
 ## Sicherung
 
@@ -124,7 +141,21 @@ Unter **Sicherung** hebt DEVwerft frühere Stände aller Projekte auf, auch Änd
 
 - **Ordner:** Zuerst liegt die Sicherung auf demselben Rechner. Mit „Ordner wählen“ nimmst du besser eine externe Festplatte oder einen Netzwerkordner. Ist das Laufwerk nicht da, meldet sich DEVwerft und holt die Sicherung später nach.
 - **Alte Stände:** DEVwerft behält die zehn neuesten, dazu je einen für die letzten 14 Tage, 8 Wochen und 12 Monate.
-- **Nicht dabei:** Dateien aus der Ignorierliste, etwa `.env`, und nicht committete Dateien über 100 MB. Die Sicherung ist nicht verschlüsselt.
+- **Nicht dabei:** Dateien aus der Ignorierliste, etwa `.env`, und nicht committete Dateien über 100 MB. Einträge aus Produkten mit Datenbank sind nur mit Passwort dabei.
+
+### Mit Passwort schützen
+
+Liegt die Sicherung auf einer Festplatte, die verloren gehen kann, wähle „Mit Passwort schützen“. Danach ist im Ordner nichts mehr lesbar, auch keine Projektnamen. Was schon dort liegt, verschlüsselt DEVwerft mit.
+
+- **Schreib das Passwort auf.** Vergisst du es, kann es niemand ersetzen. Bewahre es getrennt vom Laufwerk auf.
+- **Auf diesem Rechner** fragt DEVwerft nicht danach. Der Schlüssel liegt im Schlüsselbund deines Betriebssystems.
+- **Auf einem anderen Rechner** wählst du denselben Sicherungsordner und klickst auf „Passwort eingeben“.
+- **Einträge deiner Produkte:** Hat ein Produkt eine Datenbank, sichert DEVwerft ihren Inhalt nur mit Passwort.
+- „Passwort ändern“ gilt für alle Sicherungen im Ordner. Nach „Schutz ausschalten“ bleiben die geschützten liegen und brauchen weiter ihr Passwort.
+
+### Rückweg proben
+
+Einmal im Monat spielt DEVwerft jede Sicherung zur Probe zurück, vergleicht jede Datei und räumt danach auf. Ist eine beschädigt, legt es sie beiseite, beginnt eine neue und sagt dir Bescheid. Mit „Rückweg proben“ machst du das jederzeit selbst.
 
 ### Wiederherstellen
 
@@ -140,4 +171,4 @@ Ein Spiegel ist eine Kopie deines Projekts bei einem weiteren Git-Dienst. Es gib
 
 ### Auf einen neuen Rechner umziehen
 
-Unter „Daten der App“ speicherst du Projektliste, Einstellungen, Produkte und Ideen in eine Datei und spielst sie auf dem neuen Rechner ein. Zugangsdaten sind nie dabei. Die Projekte selbst holst du aus dem Sicherungsordner.
+Unter „Daten der App“ speicherst du Projektliste, Einstellungen, Produkte und Ideen in eine Datei und spielst sie auf dem neuen Rechner ein. Zugangsdaten sind nie dabei. Die Projekte selbst holst du aus dem Sicherungsordner. Wähle ihn dort unter **Sicherung** und gib das Passwort ein, falls er geschützt ist.

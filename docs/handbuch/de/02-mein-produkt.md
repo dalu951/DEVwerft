@@ -6,10 +6,10 @@ Dieser Bereich ist für alle, die etwas haben möchten und nicht programmieren w
 
 ## So geht's
 
-1. Öffne **Mein Produkt** und beschreibe deine Idee, so wie du sie einem Freund erzählen würdest.
+1. Öffne **Mein Produkt** und beschreibe deine Idee, so wie du sie einem Freund erzählen würdest. Fällt dir nichts ein, fang mit einer der zwölf Beispielideen unter dem Feld an und ändere den Text, wie du willst.
 2. Wähle, wie es aussehen soll. Das ist nur ein Startpunkt, du kannst es später ändern.
 3. Klicke auf „Los geht's“.
-4. DEVwerft fasst zusammen, was es verstanden hat. Lass weg, was du nicht brauchst, beantworte die kurzen Fragen und klicke auf „Genau so bauen“. Verstehst du eine Frage nicht, klicke auf das ? im Kreis daneben.
+4. DEVwerft fasst zusammen, was es verstanden hat. Lass weg, was du nicht brauchst, und klicke auf „Genau so bauen“. Ist noch etwas unklar, stehen dort bis zu fünf kurze Fragen, jede mit einer Empfehlung. Mit „Fragen überspringen“ gilt überall die Empfehlung. Verstehst du eine Frage nicht, klicke auf das ? im Kreis daneben.
 5. Jetzt wird geplant, gebaut und geprüft. Du kannst das Fenster schließen oder etwas anderes tun.
 6. Wenn alles fertig ist, öffnest du dein Produkt mit „Ansehen“.
 
@@ -61,6 +61,18 @@ So beginnt jedes neue Produkt mit Anmeldung. Dein Agent passt es an deine Idee a
 
 Produkte, die du vorher gebaut hast, laufen unverändert weiter, auch ihre offene Anmeldung. Möchtest du dort Gruppen, schreib es als Wunsch.
 
+### Tabellen einlesen und speichern
+
+Neue Produkte mit Datenbank oder Anmeldung nehmen Listen aus Excel auf, zum Beispiel die Mitglieder deines Vereins. Dein Agent passt die Spalten an deine Idee an.
+
+1. **In Excel speichern:** Wähle *Speichern unter* und dann *CSV UTF-8*. Excel-Dateien selbst liest das Produkt nicht.
+2. **Datei wählen:** Öffne in deinem Produkt *Tabelle einlesen oder speichern*. Du siehst, welche Spalte wohin kommt, was wegbleibt und wie die ersten Einträge aussehen.
+3. **Übernehmen:** Stimmt eine Zeile nicht, steht da, welche und warum. Bis alles passt, ändert sich nichts. Einträge, die es genau so schon gibt, kommen nicht doppelt.
+
+Auf einmal gehen bis zu 5000 Zeilen. Mit Anmeldung landet die Tabelle in der Gruppe, die du gerade ansiehst.
+
+*Als Tabelle speichern* gibt dir alles aus der Liste als CSV-Datei für Excel. Beginnt ein Text mit `=`, `+`, `-` oder `@`, steht in der Datei ein `'` davor, damit Excel nichts ausführt. Beim Einlesen verschwindet es wieder.
+
 ### Dauer und Kosten
 
 Über „Genau so bauen“ steht, wie lange der Bau etwa dauert und was er kosten kann. Lässt du etwas weg, ändert sich die Schätzung mit.
@@ -77,9 +89,10 @@ Gezählt wird die Zeit, in der gearbeitet wird, ohne Pausen. Einen laufenden Sch
 
 ## Während gebaut wird
 
-- **Der Rechner muss an sein** und DEVwerft muss laufen. Das Fenster darf zu sein.
+- **Der Rechner muss an sein** und DEVwerft muss laufen. Das Fenster darf zu sein, und der Bildschirm darf ausgehen. Solange gebaut wird, schläft der Rechner am Netzteil nicht von selbst ein. Lass den Deckel offen. Mehr dazu unter [Mit Agenten arbeiten](04-agenten.md).
 - Mit „Anhalten“ und „Weiter“ unterbrichst du, wann du willst. Fertiges bleibt gesichert.
 - Ist das Kontingent deines Agenten aufgebraucht oder das Netz weg, wartet DEVwerft und macht von selbst weiter. Willst du nicht warten, etwa weil du dein Kontingent erweitert hast, klicke auf „Jetzt weiter“. Auch nach einem Neustart bleibt fertig, was schon geprüft ist. Hast du inzwischen selbst etwas geändert, beginnt nur die angefangene Aufgabe neu.
+- **Nicht warten:** Hast du einen zweiten Agenten eingerichtet, kann er in dieser Pause weiterbauen. DEVwerft schlägt ihn dir vor und sagt dazu, ob das Geld kostet. Ein Klick unter „Nicht warten?“ genügt. Er bekommt dafür dein Projekt zu sehen. Sobald dein eigener Agent wieder kann, macht er mit dem nächsten Schritt weiter. Die Erlaubnis gilt auch für spätere Pausen. Geben oder zurücknehmen kannst du sie unter „Wenn ich hängen bleibe oder mein Kontingent leer ist“. Haben beide kein Kontingent mehr, geht es weiter, sobald der erste wieder frei ist.
 - Nach einem Neustart geht es dort weiter, wo es aufgehört hat.
 - **Ein Ordner, ein Bauplatz:** Solange gebaut wird, beginnen in diesem Projekt weder „Feature bauen“ noch eine schreibende freie Sitzung, und unter **Code → Git** wechselst du den Branch nicht. Arbeitet dort schon jemand, wartet dein Wunsch und beginnt danach von selbst. Parallele Agenten arbeiten nebenher, übernehmen kannst du ihre Arbeit in einer Pause oder am Ende.
 - Manche Abos, etwa das von Kimi, erlauben nur Arbeit, bei der du dabei bist. Dann wartet DEVwerft nach einer Pause auf dich, und die tägliche Pflege des fertigen Produkts entfällt. Mehr dazu unter [Konten](08-anpassen.md).
@@ -88,19 +101,42 @@ Gezählt wird die Zeit, in der gearbeitet wird, ohne Pausen. Einen laufenden Sch
 
 Das passiert nur selten. Oben steht dann „Ich brauche dich kurz“ und darunter, worum es geht:
 
-- **Ein Teil klappt nicht:** DEVwerft hat dann schon die Ursache gesucht, es anders versucht und den Teil, wenn möglich, in kleinere zerlegt. Du siehst zwei Vorschläge, wie es weitergehen kann. Wähle einen und klicke auf „So versuchen“, oder gib einen eigenen Tipp. Du kannst den Teil auch weglassen und weiterbauen. Hast du mehrere Agenten eingerichtet, kann ein anderer diesen Teil übernehmen. Er bekommt dafür dein Projekt zu sehen. Soll das ohne Nachfrage gehen, erlaube es unter „Wenn ich an einem Schritt hängen bleibe“, vor dem Bau oder später beim Produkt.
+- **Ein Teil klappt nicht:** DEVwerft hat dann schon die Ursache gesucht, es anders versucht und den Teil, wenn möglich, in kleinere zerlegt. Du siehst zwei Vorschläge, wie es weitergehen kann. Wähle einen und klicke auf „So versuchen“, oder gib einen eigenen Tipp. Du kannst den Teil auch weglassen und weiterbauen. Hast du mehrere Agenten eingerichtet, kann ein anderer diesen Teil übernehmen. Er bekommt dafür dein Projekt zu sehen. Soll das ohne Nachfrage gehen, erlaube es unter „Wenn ich hängen bleibe oder mein Kontingent leer ist“, vor dem Bau oder später beim Produkt.
 - **Der Agent ist abgemeldet:** Melde dich gleich dort neu an und klicke auf „Weitermachen“. Bei anderen Agenten als Claude Code und Codex führt dich ein Klick ins Terminal.
 - **Eine Grenze ist erreicht:** Das ist die Grenze für diesen Bau oder dein Monatsbudget. Ein neuer Wert ist schon eingetragen. Ändere ihn, wenn du magst, und klicke auf „Erhöhen und weitermachen“. Beim Monatsbudget kannst du auch bis zum nächsten Monat warten.
 - **Passwörter in einer Datei:** Öffne die Datei und nimm sie heraus. Braucht dein Produkt sie, klicke auf „Nur auf meinem Rechner behalten“. DEVwerft sichert solche Dateien nicht, damit nichts versehentlich weitergegeben wird.
+- **Dein Produkt braucht einen Zugangsschlüssel:** Trage ihn ein oder klicke auf „Ohne Schlüssel weitermachen“. Mehr dazu weiter unten bei „Zugangsschlüssel“.
 - **Neues im Projekt:** Liegt dort etwas, das Agenten von selbst ausführen könnten, siehst du es dir mit „Ansehen und freigeben“ erst an.
 
 Nennt ein Text einen Bereich, den die einfache Ansicht ausblendet, ist sein Name unterstrichen. Ein Klick darauf öffnet ihn.
 
+### Zugangsschlüssel
+
+Manche Dienste, etwa für Karten oder Übersetzungen, verlangen einen Schlüssel. Er ist wie ein Passwort für dein Produkt. DEVwerft nimmt lieber Dienste ohne Schlüssel. Geht das nicht, zeigt dir eine Karte, wofür er gebraucht wird, wo du ihn bekommst und ob er etwas kostet. Die Angaben stammen vom Agenten, sieh beim Dienst nach, was gerade gilt.
+
+- **Eintragen:** Füge den Schlüssel in das Feld ein und klicke auf „Eintragen“. Er liegt dann im Schlüsselbund deines Rechners. Nur dein laufendes Produkt bekommt ihn, der Agent nie.
+- **Später:** Mit „Ohne Schlüssel weitermachen“ wird dein Produkt trotzdem fertig und sagt an dieser Stelle, was fehlt.
+- **Ändern:** Mit „Ersetzen“ und „Entfernen“ tauschst oder löschst du ihn. Öffne dein Produkt danach neu.
+- **Warnung bei Seiten im Browser:** Läuft dein Produkt ganz im Browser, könnte jeder Besucher den Schlüssel lesen. Klicke dann auf „Dienst ohne Schlüssel verwenden“.
+
+Schreibe Schlüssel nie in einen Wunsch oder Tipp, denn die liest der Agent. Beim Probelauf achtet DEVwerft darauf, dass der Schlüssel nicht im Browser ankommt. Beendest du die Begleitung, werden die Schlüssel des Produkts gelöscht.
+
 ## Wenn es fertig ist
 
 - **Wünsche:** Unter „Was wünschst du dir noch?“ beschreibst du, was dazukommen oder anders werden soll. Der Weg beginnt dann im Kleinen von vorn.
-- **Pflege:** Einmal am Tag sieht DEVwerft nach, ob alles sicher und aktuell ist. Macht eine Aktualisierung etwas kaputt, lässt es sie weg.
+- **Pflege:** Einmal am Tag sieht DEVwerft nach, ob alles sicher und aktuell ist. Macht eine Aktualisierung etwas kaputt, lässt es sie weg. Was dabei herauskam, steht im Pflegebericht.
+- **Sicherung:** Ist dein erstes Produkt fertig, fragt DEVwerft einmal, ob es auf ein anderes Laufwerk sichern soll. So übersteht dein Produkt auch einen kaputten Rechner. Mehr dazu unter [Pflege](07-pflege.md).
 - **Zurückgehen:** Unter „Gesicherte Stände“ holst du jeden früheren Stand zurück. Auch das lässt sich wieder umkehren.
+
+### Pflegebericht
+
+Nach jeder Prüfung steht hier, was DEVwerft getan hat und was offen ist. Der Bericht kostet nichts, dein Agent hat damit nichts zu tun.
+
+- **Noch offen:** Klicke auf einen Punkt, dann liest du, was er bedeutet und ob du etwas tun musst.
+- **Sicherheitslücke ohne Lösung:** Dein Produkt besteht zum Teil aus fremden Bausteinen. Wird in einem eine Lücke bekannt, gibt es manchmal noch keine reparierte Fassung. Dann steht sie hier, bis sie behoben ist.
+- **Erneuert:** Welche Bausteine zuletzt eine neuere Fassung bekommen haben.
+- **Geprüft:** Was beim letzten Mal wirklich nachgesehen wurde.
+- **Grenze:** Ob eine Lücke dein Produkt tatsächlich betrifft, kann DEVwerft nicht sagen.
 
 ### Per Klick ändern
 
@@ -121,6 +157,8 @@ Mit „Ändern per Klick“ öffnet sich dein Produkt groß in DEVwerft. Du zeig
 Vor dem Fertigmelden öffnet DEVwerft dein Produkt unsichtbar in einem echten Browser und benutzt jede Funktion einmal, so wie du es tun würdest.
 
 - **Bilder:** Du siehst die Startseite am Computer und auf dem Handy. Klicke auf eine Funktion, dann siehst du die einzelnen Schritte und je ein Bild vorher und nachher.
+- **Was klappt, soll so bleiben:** Hat eine Funktion einmal geklappt, merkt sich DEVwerft die Schritte in deinem Projekt und spielt sie nach jeder Änderung wieder durch. Macht ein neuer Wunsch etwas Altes kaputt, fällt das auf, und der Agent repariert es.
+- **Etwas soll anders gehen:** Schreib es als Wunsch. Nur ein Wunsch, der genau diese Funktion betrifft, ändert die gemerkten Schritte. Unter „Was bisher geschah“ steht dann, welcher es war.
 - **Etwas klappt nicht:** Der Agent bessert bis zu dreimal nach. Bleibt eine Seite leer, wird das Produkt nicht fertig gemeldet. Klappt nur eine einzelne Funktion nicht, steht das offen da.
 - **Deine Daten:** Ausprobiert wird mit einem leeren Browser und ohne deine gespeicherten Einträge.
 - **Kein Browser da:** Gebraucht wird Chrome, Chromium, Edge oder ein verwandter Browser. Fehlt er, holst du mit „Browser laden (rund 130 MB)“ einen kleinen nach, der nur dafür da ist.
@@ -137,9 +175,11 @@ So hältst du dein Produkt gleich nach dem Bauen in der Hand, ohne es zu veröff
 
 - **Nur kurz und nur bei dir:** Dein Produkt ist 30 Minuten lang offen, nur in deinem Netz und nur mit dem Code. „Beenden“ schließt es sofort. Nutze es nur in Netzen, denen du vertraust, denn die Verbindung ist nicht verschlüsselt.
 - **Eingaben:** Was du am Handy einträgst, bleibt dort. Beim nächsten Code beginnt es wieder leer.
+- **Produkte mit eigener Datenbank:** Hast du schon Einträge, wählst du vorher „Leer anfangen“ oder „Mit einer Kopie meiner Einträge“. An deine echten Einträge kommt das Handy nie, und was du dort eingibst, ist nach dem Beenden weg. Der Code gilt nur für das erste Gerät. Mit „Neuer Code“ kommt ein anderes hinein, das bisherige ist dann ausgesperrt.
+- **Produkte mit Anmeldung:** Am Handy beginnt es immer leer. Lege dort ein Konto zum Ausprobieren an und nimm ein neues Passwort, das du sonst nirgends benutzt.
 - **Nach einer Änderung:** Beende die Freigabe und hole einen neuen Code, dann siehst du den neuen Stand.
 - **Es klappt nicht:** Meist ist das Handy im Mobilfunknetz oder im Gast-WLAN, oder eine Firewall blockiert DEVwerft. Unter „Es klappt nicht?“ steht, was hilft.
-- **Grenze:** Produkte mit eigener Datenbank oder Anmeldung lassen sich so noch nicht ansehen. Kamera und Standort gehen erst, wenn dein Produkt online ist.
+- **Grenze:** Hat ein Agent dein Produkt mit einem ganz eigenen Server gebaut, lässt es sich so noch nicht ansehen. Kamera und Standort gehen erst, wenn dein Produkt online ist.
 
 ### Für alle bedienbar
 
@@ -149,6 +189,29 @@ Im selben Durchgang misst DEVwerft, ob auch Menschen mit schwachen Augen, ohne M
 - **Etwas fällt auf:** Der Agent bessert bis zu zweimal nach, in einem kleinen Schritt nur dafür. Danach benutzt DEVwerft jede Funktion noch einmal. Klappt eine nicht mehr, wird der Versuch verworfen.
 - **Etwas bleibt offen:** Dein Produkt wird trotzdem fertig. Klicke auf einen Eintrag, dann siehst du, wen es betrifft und wo es ist. Ist es dir wichtig, beschreibe es als Wunsch.
 - **Grenze:** Eine Maschine findet nur einen Teil. „Was nur Menschen prüfen können“ zeigt dir, was du selbst ausprobieren solltest. Eine Bescheinigung nach dem Gesetz ist das nicht.
+
+### Einträge ansehen und berichtigen
+
+Hat dein Produkt eine eigene Datenbank, steht unter „Deine Einträge“, was darin gespeichert ist. So behebst du einen Tippfehler selbst, ohne Wunsch an den Agenten. Dein Produkt darf dabei laufen.
+
+1. Klicke auf „Einträge ansehen“. Suche nach einem Wort oder klicke auf eine Spalte, um danach zu sortieren.
+2. Klicke bei einem Eintrag auf „Ändern“, berichtige ihn und klicke auf „Speichern“. Im geöffneten Produkt siehst du die Änderung, sobald du die Seite neu lädst.
+3. „Löschen“ zeigt dir vorher, was mit dem Eintrag noch verschwindet.
+
+- **Sicher:** Vor der ersten Änderung hebt DEVwerft eine Kopie deiner Daten auf, danach höchstens alle 15 Minuten eine neue. Mit „Frühere Daten zurückholen“ kommst du dorthin zurück. Was seit der Kopie dazukam, ist dann ebenfalls weg.
+- **Regeln:** Was dein Produkt in der Datenbank nicht erlaubt, geht auch hier nicht. Regeln, die nur auf der Seite selbst stehen, kennt DEVwerft nicht.
+- **Privat:** Einträge bleiben an diesem Rechner und stehen nie in einem Auftrag an den Agenten. Passwörter und Anmeldungen zeigt DEVwerft nicht an, von Konten höchstens die E-Mail-Adresse als Besitzer eines Eintrags.
+- **Grenze:** Einträge auf deinem Server oder im Browser siehst du hier nicht. Verweise auf andere Einträge, Dateien und sehr lange Texte lassen sich nur ansehen.
+
+### Einen Stand merken
+
+Unter „Für Neugierige“ stehen alle gesicherten Stände deines Produkts.
+
+- **Benennen:** Klicke auf „Benennen“ und gib dem Stand einen Namen, zum Beispiel „Vor dem Sommerfest“. Damit ist er auch gemerkt.
+- **Merken:** Mit ☆ merkst du dir einen Stand ohne Namen. Gemerkte stehen oben.
+- **Was bleibt:** DEVwerft zeigt die letzten 50 Stände. Gemerkte bleiben zusätzlich erhalten, samt der Kopie deiner Einträge von damals, falls dein Produkt eine Datenbank hat. Beim Zurückgehen steht sie zur Wahl.
+- **Startbild:** Nach jedem Probelauf bekommt der aktuelle Stand ein kleines Bild der Startseite. Stände, die nie im Browser vorgeführt wurden, haben keins.
+- **Veröffentlicht:** Was du über DEVwerft online gestellt hast, ist von selbst gekennzeichnet.
 
 ### Zurück zu einem früheren Stand
 
@@ -172,6 +235,7 @@ Mit „Veröffentlichen“ bekommt dein Produkt eine Adresse im Internet, die du
 - **Neue Fassung:** Hat sich dein Produkt verändert, erscheint „Neue Fassung veröffentlichen“. Von selbst geht nie etwas online.
 - **Frühere Fassung:** Unter „Frühere Fassungen und Einstellungen“ holst du sie mit „Wieder online stellen“ zurück. Dort nimmst du die Seite auch offline.
 - **Grenze:** Zu Netlify oder auf den Webspace geht nur, was vollständig im Browser läuft. Braucht dein Produkt einen eigenen Server, sagt DEVwerft dir das.
+- **Lizenzen:** Viele fremde Bausteine verlangen, dass ihr Lizenztext dabei ist. DEVwerft legt der gebauten Seite deshalb die Datei `third-party-licenses.txt` bei. Bringt ein Baustein weitere Pflichten mit, steht vor dem Veröffentlichen ein Hinweis da. Er hält dich nicht auf und ist keine Rechtsberatung.
 - **Stückliste:** Unter „Stückliste“ speicherst du eine Datei mit allen fremden Bausteinen der veröffentlichten Fassung, zum Beispiel für einen Kunden. Online geht sie nicht mit.
 
 ### Als App auf dem Startbildschirm
@@ -182,7 +246,15 @@ Jede veröffentlichte Fassung bringt einen Namen und ein Symbol mit. Der Name ko
 2. **iPhone:** Tippe in Safari auf „Teilen“ und dann auf „Zum Home-Bildschirm“.
 3. **Android:** Öffne in Chrome das Menü und wähle „Zum Startbildschirm hinzufügen“.
 
-Das geht nur mit einer Adresse, die mit `https://` beginnt. Ohne Internet öffnet sich die App nicht.
+Das geht nur mit einer Adresse, die mit `https://` beginnt.
+
+### Ohne Internet
+
+Wer deine veröffentlichte Seite einmal besucht hat, kann sie danach auch ohne Internet öffnen, zum Beispiel die Einkaufsliste im Keller des Supermarkts. Du musst dafür nichts einstellen. Ob es bei deinem Produkt klappt, steht vor dem Veröffentlichen im Fenster mit der Adresse.
+
+- **Neue Fassung:** Mit Internet erscheint immer die neueste Fassung. Antwortet das Netz drei Sekunden lang nicht, öffnet sich die zuletzt gespeicherte.
+- **Offline genommen:** Bei früheren Besuchern verschwindet die Seite, sobald sie sie das nächste Mal mit Internet aufrufen.
+- **Grenze:** Es braucht eine Adresse mit `https://`. Gespeichert werden höchstens 20 MB. Was dein Produkt von fremden Adressen lädt, etwa Wetterdaten, fehlt ohne Internet. Produkte mit Anmeldung brauchen immer eine Verbindung. Manche Browser löschen den Speicher, wenn jemand die Seite wochenlang nicht öffnet.
 
 ### Produkte mit Anmeldung
 
@@ -192,6 +264,8 @@ Sie brauchen einen eigenen Server im Internet, auf dem Docker läuft, und eine A
 2. Kopiere den Ordner auf deinen Server und starte ihn mit dem Befehl, den DEVwerft dir zeigt. Die verschlüsselte Verbindung richtet er selbst ein.
 3. Hol dir mit dem zweiten Befehl den Link für dein erstes Konto. Alle anderen lädst du danach im Produkt selbst ein. Zeigt DEVwerft keinen zweiten Befehl, legst du dein Konto direkt an.
 4. Für eine neue Fassung wiederholst du die ersten beiden Schritte. Die Einträge auf dem Server bleiben erhalten.
+
+Braucht dein Produkt Zugangsschlüssel, sind sie nicht im Paket. In der Datei `ZUGANGSSCHLUESSEL.md` steht, wie du sie auf dem Server einträgst.
 
 Einträge von deinem Rechner gehen nicht mit. Ein Produkt mit Datenbank, aber ohne Anmeldung bleibt auf deinem Rechner, weil sonst jeder an deine Einträge käme. „Anmeldung einbauen lassen“ gibt das als Wunsch an deinen Agenten.
 

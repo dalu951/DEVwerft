@@ -10,9 +10,9 @@ DEVwerft hat keinen eigenen Server, kein Konto und keine Telemetrie. Deine Proje
 - **Entferntes aus dem Verlauf** liegt dort im Papierkorb, bis du es unter **Sitzungen → Verlauf** endgültig löschst. Für die Suche führt DEVwerft ein Verzeichnis im Cache-Ordner, das nur dein Benutzerkonto lesen kann.
 - **Anhänge** an Aufträgen liegen dort im Ordner `anhaenge`, bis du den Eintrag im Papierkorb endgültig löschst.
 - **Das Fehlerprotokoll** liegt dort im Ordner `diagnose`, auf höchstens etwa 250 KB begrenzt. Darin stehen Zeitpunkt und Art von Fehlern, aber keine Schlüssel, Aufträge oder Ordner. DEVwerft verschickt es nie.
-- **Kopien der Einträge** aus Produkten mit Datenbank liegen dort im Ordner `produktdaten`, unverschlüsselt und nur für deinen Benutzer lesbar. Es bleiben höchstens 30 je Produkt, auch wenn du die Begleitung beendest.
+- **Kopien der Einträge** aus Produkten mit Datenbank liegen dort im Ordner `produktdaten`, unverschlüsselt und nur für deinen Benutzer lesbar. Es bleiben höchstens 30 je Produkt und dazu die Kopien gemerkter Stände, auch wenn du die Begleitung beendest. Daneben liegen kleine Bilder der Startseite deiner Stände.
 - **Dateien wie `.env`**, die du parallelen Agenten mitgibst, liegen als Kopie in deren Arbeitskopie, bis du sie übernimmst oder verwirfst.
-- **Sicherungen** deiner Projekte liegen dort ebenfalls, bis du unter **Sicherung** einen anderen Ordner wählst.
+- **Sicherungen** deiner Projekte liegen dort ebenfalls, bis du unter **Sicherung** einen anderen Ordner wählst. Verschlüsselt sind sie nur, wenn du sie dort mit einem Passwort schützt.
 
 Den App-Ordner findest du hier:
 
@@ -23,12 +23,12 @@ Den App-Ordner findest du hier:
 ## Wohin DEVwerft Verbindungen aufbaut
 
 - **Dein Agent und sein Modell:** Der Agent schickt deine Aufträge mit ihren Anhängen und die Teile des Projekts, die er liest, an seinen Anbieter. Dafür gelten dessen Regeln. Mit einem eigenen Modell bleibt alles auf dem Server, den du einträgst. „Modell prüfen“ schickt nur festen Beispieltext und ein Beispielbild dorthin.
-- **Einrichtung und Bausteine:** Beim Einrichten der Agenten und beim Bauen werden Pakete aus öffentlichen Verzeichnissen geladen, zum Beispiel von npm.
+- **Einrichtung und Bausteine:** Beim Einrichten der Agenten und beim Bauen werden Pakete aus öffentlichen Verzeichnissen geladen, zum Beispiel von npm. Git und Node.js, die DEVwerft selbst installiert hat, kommen auch beim Erneuern direkt von GitHub und nodejs.org.
 - **Ollama und GitHub:** Nur, wenn du ein Modell auf deinem Rechner einrichtest. Das Modell kommt aus dem Verzeichnis von Ollama, das Programm dazu von GitHub. Was du dem Modell schreibst, bleibt auf deinem Rechner.
 - **Hugging Face:** Nur, wenn du ein Sprachmodell zum Diktieren lädst. Deine Aufnahmen verlassen den Rechner nie und werden auch nicht gespeichert.
 - **Git-Dienste:** Nur die, die du verbindest. Spiegel übertragen deine Commits dorthin, sobald du sie einschaltest.
 - **Netlify oder dein Webspace:** Nur, wenn du dein Produkt veröffentlichst. Übertragen werden die fertigen Dateien der Seite, die danach jeder mit der Adresse sehen kann.
-- **Dein Handy im Heimnetz:** Nur, wenn du in „Mein Produkt“ auf „Code fürs Handy zeigen“ klickst. Dann ist dein Produkt höchstens 30 Minuten in deinem Netz offen, für jeden mit dem Code. Ins Internet geht dabei nichts.
+- **Dein Handy im Heimnetz:** Nur, wenn du in „Mein Produkt“ auf „Code fürs Handy zeigen“ klickst. Dann ist dein Produkt höchstens 30 Minuten in deinem Netz offen, für jeden mit dem Code, bei Produkten mit eigener Datenbank nur für das erste Gerät. Deine echten Einträge sind nie dabei, höchstens eine Kopie, wenn du sie auswählst. Ins Internet geht dabei nichts.
 - **Deine Datenbank im Netz:** Nur, wenn du vor dem Veröffentlichen auf „Das ist meine, sieh nach“ klickst. DEVwerft fragt dann, was ein Fremder sehen könnte, und behält davon nur die Namen der Felder.
 - **Dein veröffentlichtes Produkt:** DEVwerft ruft es regelmäßig auf, um Ausfälle zu bemerken. In „Mein Produkt“ schaltest du das unter „Was ich beobachte“ ab.
 - **Vergabestelle deiner Domain:** Nur, wenn du das Ablaufdatum beobachten lässt. Sie erfährt einmal am Tag den Namen der Domain. Welche Stelle zuständig ist, steht in einem Verzeichnis der IANA.

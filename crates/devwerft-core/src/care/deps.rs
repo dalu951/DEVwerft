@@ -11,6 +11,7 @@ use thiserror::Error;
 
 use super::ecosystem::{Ecosystem, Project};
 use super::lockfiles::locked_in;
+use super::npm::npm;
 use super::packages::{Held, Inspector, explain_all, refresh, survey};
 use super::security::version_key;
 use super::tool::DirRunner;
@@ -341,9 +342,12 @@ pub(super) fn run<R: DirRunner>(
     args: &[&str],
     nonzero_ok: bool,
 ) -> Result<String, DepsError> {
-    let out = runner
-        .run_in(dir, tool, args)
-        .map_err(|err| DepsError::start(tool, err))?;
+    let out = if tool == "npm" {
+        npm(runner, dir, args)
+    } else {
+        runner.run_in(dir, tool, args)
+    }
+    .map_err(|err| DepsError::start(tool, err))?;
     check(tool, out, nonzero_ok)
 }
 

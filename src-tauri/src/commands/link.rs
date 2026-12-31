@@ -53,6 +53,13 @@ pub struct LinkSettings {
     /// Dort Fragen beantworten und Wünsche annehmen. Braucht auch die Fernsteuerung.
     #[serde(default)]
     pub decide: bool,
+    /// Neue Produkte vom Handy annehmen (ADR-0126). Braucht alles, was auch eine
+    /// Antwort auf das Produktbild braucht.
+    #[serde(default)]
+    pub begin: bool,
+    /// Hier entstehen sie. Ohne Angabe am üblichen Ort für neue Projekte.
+    #[serde(default)]
+    pub folder: Option<PathBuf>,
     /// Geänderte Dateien, Pull Requests und CI am Handy zeigen.
     #[serde(default)]
     pub changes: bool,
@@ -70,6 +77,8 @@ impl LinkSettings {
             Ability::Product => self.product,
             Ability::Changes => self.changes,
             Ability::Decide => self.remote_control && self.product && self.decide,
+            // Ohne Antworten bliebe es beim Bild.
+            Ability::Begin => self.allows(Ability::Decide) && self.begin,
             // Wer Aufträge starten darf, darf sich auch eine Frage erklären lassen.
             Ability::Explain => self.remote_control,
         }
@@ -271,6 +280,15 @@ impl SessionFeed {
             .collect()
     }
 
+    /// Sitzungen, deren Agent gerade auf eine Antwort des Menschen wartet.
+    pub fn asking(&self) -> Vec<String> {
+        self.lock()
+            .iter()
+            .filter(|(_, entry)| !entry.open.is_empty())
+            .map(|(id, _)| super::sessions::agent_key(*id))
+            .collect()
+    }
+
     /// Eine offene Auswahlfrage: Projekt, Unterhaltung und die Frage selbst.
     pub fn question(
         &self,
@@ -421,6 +439,7 @@ impl SessionFeed {
 
     fn poke(&self) {
         if let Some(app) = self.app_handle() {
+            app.state::<Arc<super::projects::Agents>>().stir();
             super::inbox::poke(&app);
         }
     }
@@ -708,6 +727,17 @@ fn normalize_relay(raw: Option<String>) -> Result<Option<String>, String> {
 
 fn load_settings(app: &AppHandle) -> Result<LinkSettings, String> {
     devwerft_core::damaged::read(&settings_file(app)?).map_err(|e| e.to_string())
+}
+
+/// Ordner für Produkte, die am Handy beginnen.
+pub fn new_products(app: &AppHandle) -> Result<PathBuf, String> {
+    load_settings(app)?
+        .folder
+        .or_else(|| super::project::project_default_parent().map(PathBuf::from))
+        .ok_or_else(|| {
+            "Der Ordner für neue Produkte fehlt am Rechner. Wähle dort unter „Handy“ einen anderen."
+                .into()
+        })
 }
 
 fn save_settings(app: &AppHandle, settings: &LinkSettings) -> Result<(), String> {
@@ -1049,6 +1079,8 @@ mod tests {
             follow_up: true,
             product: true,
             decide: true,
+            begin: true,
+            folder: None,
             changes: true,
             relay_url: None,
         };
@@ -1058,30 +1090,34 @@ mod tests {
             change(&mut settings);
             Ability::ALL.map(|a| settings.allows(a))
         };
-        // Verlauf, Nachrichten, Produkt, Entscheiden, Änderungen, Erklären.
+        // Verlauf, Nachrichten, Produkt, Entscheiden, Änderungen, Erklären, Beginnen.
         assert_eq!(
             left(|s| s.remote_control = false),
-            [true, false, true, false, true, false]
+            [true, false, true, false, true, false, false]
         );
         assert_eq!(
             left(|s| s.history = false),
-            [false, false, true, true, true, true]
+            [false, false, true, true, true, true, true]
         );
         assert_eq!(
             left(|s| s.follow_up = false),
-            [true, false, true, true, true, true]
+            [true, false, true, true, true, true, true]
         );
         assert_eq!(
             left(|s| s.product = false),
-            [true, true, false, false, true, true]
+            [true, true, false, false, true, true, false]
         );
         assert_eq!(
             left(|s| s.decide = false),
-            [true, true, true, false, true, true]
+            [true, true, true, false, true, true, false]
+        );
+        assert_eq!(
+            left(|s| s.begin = false),
+            [true, true, true, true, true, true, false]
         );
         assert_eq!(
             left(|s| s.changes = false),
-            [true, true, true, true, false, true]
+            [true, true, true, true, false, true, true]
         );
     }
 }

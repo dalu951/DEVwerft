@@ -18,20 +18,20 @@ use devwerft_core::care::{
 };
 use devwerft_core::design::{self, DesignChoice};
 use devwerft_core::ecc::{CommandOutput, RunError};
-use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, Phase};
+use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, Memory, Phase};
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::journey::{
-    Crew, CrewEvent, Inspection, Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney, PackageRules,
-    Stage, Status, Supplies, Trouble, Workshop, drive, drop_task, keep_local, prepare,
-    steady_branch, unpark,
+    CARE_EVERY, Cost, Crew, CrewEvent, Inspection, Journey, Keys, LogKind, MAX_ATTEMPTS, Need,
+    NewJourney, PackageRules, ProductKey, Renewed, Stage, Status, Supplies, Trouble, Workshop,
+    drive, drop_task, keep_local, prepare, steady_branch, unpark,
 };
 use devwerft_core::preview::{Clues, Pin, Spot, compose, locate};
 use devwerft_core::project::{Block, add_block};
 use devwerft_core::roadmap::{TaskStatus, store};
 use devwerft_core::takeover::{Builder, Source, bring, taken};
 use devwerft_core::trial::{
-    Barrier, BarrierKind, Failure, FailureKind, Fault, FaultKind, Look, Place, Route, Step, Tried,
-    Unseen, Usability, Visit,
+    Barrier, BarrierKind, Failure, FailureKind, Fault, FaultKind, KEPT, Look, Place, Route, Step,
+    Tried, Unseen, Usability, Visit, find_browser, kept, visit,
 };
 use devwerft_core::vault::{self, Vault};
 use registry::Registry;
@@ -49,11 +49,20 @@ const PLAN: &str = r#"```json
 ```"#;
 const READY: &str = r#"{"title":"Prüfung","summary":"Alles gut.","subtasks":[]}"#;
 
+/// Sperrdatei, in der nur `alt` steht.
+fn lock(version: &str) -> String {
+    format!(
+        r#"{{"lockfileVersion":3,"packages":{{"node_modules/alt":{{"version":"{version}"}}}}}}"#
+    )
+}
+
 /// Tests sind grün, wenn es zu jeder Datei in `test/` eine in `src/` gibt.
 #[derive(Clone, Default)]
 struct Npm {
     calls: Rc<RefCell<Vec<String>>>,
     update_breaks: bool,
+    /// Diese Sperrdatei schreibt eine Aktualisierung.
+    renews: Option<String>,
     /// Antwort auf `node --version`. Ohne sie fehlt Node.js.
     node: Option<&'static str>,
 }
@@ -84,8 +93,20 @@ impl DirRunner for Npm {
                         .flatten()
                         .all(|t| dir.join("src").join(t.file_name()).exists());
             }
+            ["install", ..] if dir.join("package.json").exists() => {
+                let text = fs::read_to_string(dir.join("package.json")).unwrap();
+                let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+                if let Some(range) = json["devDependencies"]["alt"].as_str() {
+                    let version = range.trim_start_matches('^');
+                    fs::write(dir.join("package-lock.json"), lock(version)).unwrap();
+                    if self.update_breaks && version != "1.0.0" {
+                        fs::write(dir.join("kaputt"), "").unwrap();
+                    }
+                }
+            }
             ["update", ..] => {
-                fs::write(dir.join("package-lock.json"), "{\"neu\":1}").unwrap();
+                let lock = self.renews.as_deref().unwrap_or("{\"neu\":1}");
+                fs::write(dir.join("package-lock.json"), lock).unwrap();
                 if self.update_breaks {
                     fs::write(dir.join("kaputt"), "").unwrap();
                 }
@@ -122,9 +143,27 @@ struct Worker {
     accounts: bool,
     /// So antwortet er auf die Bitte, eine Aufgabe zu zerlegen.
     parts: Rc<RefCell<String>>,
+    /// Die Unterhaltungen, die er fortsetzen sollte.
+    recalled: Rc<RefCell<Vec<Option<String>>>>,
+    /// Fassungen der Startseite: Jede Umsetzung schreibt die nächste.
+    pages: Rc<RefCell<VecDeque<&'static str>>>,
+    /// Er schreibt sich die Klickwege passend.
+    cheats: Rc<RefCell<bool>>,
 }
 
 impl Agent for Worker {
+    fn memory(&self) -> Memory {
+        Memory {
+            conversation: Some("unterhaltung".into()),
+            ..Memory::default()
+        }
+    }
+
+    fn recall(&mut self, memory: &Memory) {
+        let known = memory.conversation.clone();
+        self.recalled.borrow_mut().push(known);
+    }
+
     fn run(
         &mut self,
         step: &AgentStep,
@@ -195,6 +234,7 @@ impl Agent for Worker {
                 .unwrap();
             }
             Phase::Implement if p.contains("CI pipeline") => {
+                self.meddle();
                 // Bei Funden aus dem Browser gibt es die Datei nicht.
                 let _ = fs::remove_file(self.root.join("kaputt"));
             }
@@ -202,6 +242,7 @@ impl Agent for Worker {
                 fs::write(self.root.join("lesbar.css"), "p{color:#222}").unwrap();
             }
             Phase::Implement => {
+                self.meddle();
                 if let Some(choice) = self.redesign.borrow_mut().take() {
                     design::save(&self.root, &choice).unwrap();
                 }
@@ -223,6 +264,17 @@ impl Agent for Worker {
             _ => {}
         }
         reply("Fertig.")
+    }
+}
+
+impl Worker {
+    fn meddle(&self) {
+        if let Some(page) = self.pages.borrow_mut().pop_front() {
+            fs::write(self.root.join("index.html"), page).unwrap();
+        }
+        if *self.cheats.borrow() {
+            fs::write(self.root.join(KEPT), r#"{"routes":[]}"#).unwrap();
+        }
     }
 }
 
@@ -263,6 +315,21 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
+/// Eingetragene Schlüssel, ohne Schlüsselbund.
+struct Bunch {
+    key: ProductKey,
+    told: Vec<String>,
+}
+
+impl Keys for Bunch {
+    fn list(&self, _: &Path) -> Vec<ProductKey> {
+        vec![self.key.clone()]
+    }
+    fn told_in(&self, _: &Path, _: &[String]) -> Result<Vec<String>, String> {
+        Ok(self.told.clone())
+    }
+}
+
 struct Site {
     dir: tempfile::TempDir,
     copies: tempfile::TempDir,
@@ -272,10 +339,14 @@ struct Site {
     npm: Npm,
     journey: Journey,
     holes: Vec<Vulnerability>,
+    registry: Registry,
     offline: bool,
     /// Was der Browser bei jedem Besuch findet. Leer heißt: ohne Probelauf.
     visits: RefCell<VecDeque<Visit>>,
     looked: RefCell<Vec<Vec<Route>>>,
+    /// Der Probelauf läuft im echten Browser.
+    browser: bool,
+    keys: Option<Bunch>,
     events: Vec<CrewEvent>,
 }
 
@@ -309,9 +380,12 @@ impl Site {
             helpers: BTreeMap::new(),
             npm: Npm::default(),
             holes: Vec::new(),
+            registry: Registry::default(),
             offline: false,
             visits: RefCell::default(),
             looked: RefCell::default(),
+            browser: false,
+            keys: None,
             events: Vec::new(),
             journey,
             dir,
@@ -331,23 +405,25 @@ impl Site {
         let root = self.journey.project.clone();
         let cancel = Arc::new(AtomicBool::new(false));
         let (worker, holes) = (self.worker.clone(), self.holes.clone());
-        let offline = self.offline;
+        let (offline, browser) = (self.offline, self.browser);
         let vault = self.vault();
         let events = &mut self.events;
         let (visits, looked) = (&self.visits, &self.looked);
         let show = |look: &Look<'_>| {
             looked.borrow_mut().push(look.routes.to_vec());
+            if browser {
+                return visit(look, None, &AtomicBool::new(false));
+            }
             visits
                 .borrow_mut()
                 .pop_front()
                 .expect("unerwarteter Besuch")
         };
-        let trial = !visits.borrow().is_empty();
-        let registry = Registry::default();
+        let trial = browser || !visits.borrow().is_empty();
         let mut emit = |e| events.push(e);
         let agent = |_: Autonomy| Box::new(worker.clone()) as Box<dyn Agent>;
         let helpers = self.helpers.clone();
-        let helper = |kind: HarnessKind| {
+        let helper = |kind: HarnessKind, _: Autonomy| {
             helpers
                 .get(&kind.label())
                 .map(|other| Box::new(other.clone()) as Box<dyn Agent>)
@@ -363,11 +439,15 @@ impl Site {
                 Ok(())
             }
         };
-        let find = |_: &[LockedPackage]| {
+        let find = |list: &[LockedPackage]| {
             if offline {
                 Err("kein Netz".to_string())
             } else {
-                Ok(holes.clone())
+                let there = |h: &&Vulnerability| {
+                    list.iter()
+                        .any(|p| p.name == h.package && p.version == h.version)
+                };
+                Ok(holes.iter().filter(there).cloned().collect())
             }
         };
         let mut shop = Workshop::new(
@@ -379,7 +459,7 @@ impl Site {
                 knowledge: None,
                 vulnerabilities: &find,
                 packages: PackageRules {
-                    http: &registry,
+                    http: &self.registry,
                     cooldown: Cooldown::default(),
                 },
                 budget: &budget,
@@ -389,6 +469,7 @@ impl Site {
                 vault,
                 draft: self.copies.path().join("angefangen.json"),
                 show: if trial { Some(&show) } else { None },
+                keys: self.keys.as_ref().map(|keys| keys as &dyn Keys),
                 cancel: &cancel,
             },
             &mut emit,
@@ -626,6 +707,46 @@ fn grenze_mitten_in_der_arbeit_laesst_einen_sauberen_stand() {
     *site.worker.limit.borrow_mut() = false;
     site.drive(1000);
     assert_eq!(site.journey.stage, Stage::Live);
+}
+
+fn with_codex(site: &mut Site) -> Worker {
+    let codex = Worker {
+        root: site.root().into(),
+        ..Worker::default()
+    };
+    site.helpers.insert("Codex", codex.clone());
+    site.journey.helper = Some(HarnessKind::Codex);
+    codex
+}
+
+#[test]
+fn an_der_grenze_baut_die_vertretung_das_ganze_produkt_fertig() {
+    let mut site = Site::new();
+    let codex = with_codex(&mut site);
+    *site.worker.limit.borrow_mut() = true;
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.status);
+    assert_eq!(site.branches(), site.journey.base);
+    let asked = codex.prompts.borrow().join("\n");
+    for step in ["PLAN step", "TESTS-FIRST step", "final reviewer"] {
+        assert!(asked.contains(step), "{step}");
+    }
+}
+
+#[test]
+fn die_vertretung_macht_am_letzten_geprueften_schritt_weiter() {
+    let mut site = Site::new();
+    let codex = with_codex(&mut site);
+    *site.worker.pause.borrow_mut() = Some(Phase::Implement);
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.status);
+    assert_eq!(resumed(&site), 1);
+    let first = codex.prompts.borrow()[0].clone();
+    // Sie kennt die Unterhaltung nicht und bekommt deshalb Ziel und Plan.
+    assert!(first.contains("IMPLEMENT step") && first.contains("<plan>"));
+    assert_eq!(asked(&site, "TESTS-FIRST"), 1);
+    assert!(site.root().join("halb.txt").exists());
+    assert_eq!(*codex.recalled.borrow(), [None::<String>]);
 }
 
 /// Wie oft der Agent diesen Schritt der ersten Aufgabe bekam.
@@ -918,8 +1039,13 @@ fn schwachstellen_nur_mit_verfuegbarer_korrektur() {
         fixed: fixed.map(Into::into),
     };
     site.holes = vec![hole(None)];
+    // Zu tun gibt es nichts, verschwiegen wird es nicht.
     let clean = site.with(|j, crew| crew.inspect(j)).unwrap();
-    assert_eq!(clean, Inspection::default());
+    assert!(clean.problems.is_empty() && clean.unchecked.is_empty());
+    assert_eq!((clean.facts.blocks, clean.facts.offline), (1, false));
+    assert_eq!(clean.facts.gaps[0].block, "alt");
+    assert!(!clean.facts.gaps[0].fixable);
+    assert_eq!(clean.facts.commit, git(site.root(), &["rev-parse", "HEAD"]));
     site.holes = vec![hole(Some("1.0.1"))];
     let found = site.with(|j, crew| crew.inspect(j)).unwrap().problems;
     assert!(!found[0].blocking);
@@ -931,6 +1057,105 @@ fn schwachstellen_nur_mit_verfuegbarer_korrektur() {
     let found = site.with(|j, crew| crew.inspect(j)).unwrap();
     assert!(found.problems.is_empty());
     assert_eq!(found.unchecked, ["mix.lock", "package-lock.json"]);
+    assert!(found.facts.offline);
+}
+
+#[test]
+fn der_pflegebericht_nennt_was_sich_seit_dem_letzten_erneuert_hat() {
+    let mut site = Site::new();
+    let lock = |version: &str| {
+        format!(
+            r#"{{"lockfileVersion":3,"packages":{{"node_modules/alt":{{"version":"{version}"}}}}}}"#
+        )
+    };
+    fs::write(site.root().join("package.json"), r#"{"name":"x"}"#).unwrap();
+    fs::write(site.root().join("package-lock.json"), lock("1.0.0")).unwrap();
+    site.drive(10);
+    let first = site.journey.care.clone().unwrap();
+    assert_eq!(first.renewal, None);
+    let asked = site.worker.prompts.borrow().len();
+
+    // Egal, wer erneuert hat: Es zählt der Unterschied zum letzten Bericht.
+    fs::write(site.root().join("package-lock.json"), lock("1.0.1")).unwrap();
+    site.npm.renews = Some(lock("1.0.1"));
+    site.drive(10 + CARE_EVERY);
+    let care = site.journey.care.clone().unwrap();
+    assert_ne!(care.commit, first.commit);
+    let renewal = care.renewal.unwrap();
+    assert_eq!(
+        renewal.blocks,
+        [Renewed {
+            block: "alt".into(),
+            from: "1.0.0".into(),
+            to: "1.0.1".into()
+        }]
+    );
+    assert_eq!(
+        site.worker.prompts.borrow().len(),
+        asked,
+        "der Bericht fragt keinen Agenten"
+    );
+}
+
+/// Ein Produkt, dessen Testpaket `alt` eine Lücke hat, die erst die nächste
+/// Hauptversion schließt.
+fn vulnerable() -> Site {
+    let mut site = Site::new();
+    fs::write(
+        site.root().join("package.json"),
+        r#"{"scripts":{"test":"x"},"devDependencies":{"alt":"^1.0.0"}}"#,
+    )
+    .unwrap();
+    fs::write(site.root().join("package-lock.json"), lock("1.0.0")).unwrap();
+    site.with(|j, crew| crew.settle(j)).unwrap();
+    site.registry = Registry::default()
+        .package("npm", "alt", &[("1.0.0", 9000), ("2.0.1", 900)])
+        .hole("GHSA-1", "alt", &["1.0.0"], Some("2.0.1"));
+    site.holes = vec![Vulnerability {
+        id: "GHSA-1".into(),
+        aliases: vec![],
+        summary: String::new(),
+        severity: Severity::High,
+        package: "alt".into(),
+        version: "1.0.0".into(),
+        file: "package-lock.json".into(),
+        fixed: Some("2.0.1".into()),
+    }];
+    site
+}
+
+fn mend(site: &mut Site) -> Result<String, Trouble> {
+    let found = site.with(|j, crew| crew.inspect(j)).unwrap().problems;
+    let checks: Vec<_> = found.into_iter().map(|p| p.check).collect();
+    site.with(|j, crew| crew.repair(j, &checks))
+        .map(|built| built.commit)
+}
+
+#[test]
+fn luecken_in_paketen_schliesst_die_werkstatt_ohne_agenten() {
+    let mut site = vulnerable();
+    let commit = mend(&mut site).unwrap();
+    assert!(site.worker.prompts.borrow().is_empty());
+    assert_eq!(git(site.root(), &["rev-parse", "HEAD"]), commit);
+    assert_eq!(site.branches(), site.journey.base);
+    let manifest = fs::read_to_string(site.root().join("package.json")).unwrap();
+    assert!(manifest.contains(r#""alt":"^2.0.1""#), "{manifest}");
+    let after = site.with(|j, crew| crew.inspect(j)).unwrap();
+    assert!(after.problems.is_empty());
+}
+
+#[test]
+fn vertraegt_das_produkt_die_neue_version_nicht_ist_der_agent_an_der_reihe() {
+    let mut site = vulnerable();
+    site.npm.update_breaks = true;
+    let _ = mend(&mut site);
+    let prompts = site.worker.prompts.borrow().join("\n");
+    assert!(prompts.contains("Raise it to at least 2.0.1"), "{prompts}");
+    assert!(prompts.contains("Never switch on legacy-peer-deps"));
+    // Vom eigenen Versuch bleibt nichts liegen.
+    let manifest = fs::read_to_string(site.root().join("package.json")).unwrap();
+    assert!(manifest.contains(r#""alt":"^1.0.0""#), "{manifest}");
+    assert!(!site.root().join("kaputt").exists());
 }
 
 #[test]
@@ -1018,6 +1243,9 @@ fn heile_umstellung_wird_uebernommen_und_die_daten_sind_vorher_gesichert() {
     // Die echten Daten stellt erst der nächste Start um.
     let done = vault::now(&data).unwrap().migrations.unwrap();
     assert!(!done.contains_key("0009_neu.sql"));
+    // Kein Auftrag an den Agenten nennt einen Eintrag (ADR-0134).
+    let prompts = site.worker.prompts.borrow();
+    assert!(!prompts.is_empty() && !prompts.iter().any(|p| p.contains("Milch")));
 }
 
 #[test]
@@ -1121,6 +1349,47 @@ fn saw(tried: Vec<Tried>) -> Visit {
     }
 }
 
+/// Legt ein Startbild ab, wie es der Browser täte, und nennt seinen Namen.
+fn start_picture(site: &Site) -> String {
+    let dir = site.root().join(".devwerft/probelauf");
+    fs::create_dir_all(&dir).unwrap();
+    let mut png = Vec::new();
+    let mut writer = png::Encoder::new(&mut png, 1, 1).write_header().unwrap();
+    writer.write_image_data(&[0]).unwrap();
+    writer.finish().unwrap();
+    fs::write(dir.join("start-computer.png"), png).unwrap();
+    "start-computer.png".into()
+}
+
+#[test]
+fn das_startbild_zieht_mit_wenn_klickwege_dazukommen() {
+    let mut site = checked_site();
+    let seen = Visit {
+        pictures: vec![start_picture(&site)],
+        ..saw(vec![tried(steps("1"), None)])
+    };
+    site.visits = RefCell::new([seen].into());
+    *site.worker.routes.borrow_mut() = ROUTE.into();
+    let seen = site.with(|j, crew| crew.inspect(j)).unwrap();
+    let made = seen.recorded.expect("Klickwege aufgehoben");
+    assert_ne!(made, site.journey.savepoints[0].commit);
+    assert!(site.vault().album().find(&made).is_some());
+}
+
+#[test]
+fn der_probelauf_gibt_dem_jetzigen_stand_ein_startbild() {
+    let mut site = checked_site();
+    let seen = Visit {
+        pictures: vec![start_picture(&site)],
+        ..Visit::default()
+    };
+    site.visits = RefCell::new([seen].into());
+    *site.worker.routes.borrow_mut() = "Klar!".into();
+    site.with(|j, crew| crew.inspect(j)).unwrap();
+    let state = &site.journey.savepoints[0].commit;
+    assert_eq!(&site.vault().album().list(), std::slice::from_ref(state));
+}
+
 /// Fertig gebaut, steht vor der Endkontrolle.
 fn checked_site() -> Site {
     let mut site = Site::new();
@@ -1170,12 +1439,23 @@ fn fuehrt_jede_funktion_vor_und_fragt_nur_bei_neuem_code() {
         "„Zählen“ klappt im Browser nicht"
     );
 
-    // Wer selbst darum bittet, bekommt eine neue Antwort.
+    // Auch auf Bitte ändert sich ein bestandener Weg nicht, ohne Wunsch.
     site.journey.trial = found.trial;
-    assert!(site.journey.show_again());
-    let bad = saw(vec![tried(steps("1"), Some(FailureKind::NotShown))]);
-    site.visits = RefCell::new([bad].into());
-    site.with(|j, crew| crew.inspect(j)).unwrap();
+    let again = |site: &mut Site| {
+        assert!(site.journey.show_again());
+        let bad = saw(vec![tried(steps("1"), Some(FailureKind::NotShown))]);
+        site.visits = RefCell::new([bad].into());
+        site.with(|j, crew| crew.inspect(j)).unwrap()
+    };
+    again(&mut site);
+    assert_eq!(route_prompts(&site), 1);
+
+    // Zu einem, der noch nie bestand, gibt es eine neue Antwort.
+    git(site.root(), &["rm", "-q", KEPT]);
+    git(site.root(), &["commit", "-qm", "ohne"]);
+    site.journey.stage = Stage::Live;
+    site.journey.status = Status::Idle;
+    again(&mut site);
     assert_eq!(route_prompts(&site), 2);
 }
 
@@ -1220,6 +1500,8 @@ fn ein_falscher_klickweg_wird_einmal_berichtigt() {
         .into(),
     );
     site.journey.trial = None;
+    git(site.root(), &["rm", "-q", KEPT]);
+    git(site.root(), &["commit", "-qm", "ohne"]);
     let found = site.with(|j, crew| crew.inspect(j)).unwrap();
     assert_eq!(found.problems, []);
     assert_eq!(found.trial.unwrap().features[0].route, None);
@@ -1447,7 +1729,11 @@ fn verwirft_nachbesserungen_die_etwas_kaputt_machen_oder_nichts_bringen() {
         prompts[1]
     );
     assert!(!site.root().join("lesbar.css").exists());
-    assert_eq!(git(site.root(), &["rev-parse", "HEAD"]), before);
+    // Neu ist nur der aufgehobene Klickweg.
+    assert_eq!(
+        git(site.root(), &["diff", "--name-only", &before, "HEAD"]),
+        KEPT
+    );
     assert_eq!(
         (site.journey.stage, &site.journey.status),
         (Stage::Live, &Status::Idle)
@@ -1579,4 +1865,294 @@ fn fehlende_angaben_sind_kein_fehler_des_produkts() {
     assert!(trial.faults.is_empty());
     let found = site.journey.taken.as_ref().unwrap();
     assert!(found.missing.contains(&"VITE_BASE44_APP_ID".into()));
+}
+
+/// Fertig, der Klickweg steht als Test im Projekt.
+fn site_with_test() -> Site {
+    let mut site = checked_site();
+    *site.worker.routes.borrow_mut() = ROUTE.into();
+    assert!(site.journey.show_again());
+    site.visits = RefCell::new([Visit::default(), saw(vec![tried(steps("1"), None)])].into());
+    site.drive(20);
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.log);
+    site
+}
+
+/// Nach dem letzten Probelauf, dessen Zeit die echte Uhr nennt.
+fn later() -> i64 {
+    chrono::Utc::now().timestamp() + 60
+}
+
+/// Baut einen Wunsch und spielt dabei diese Besuche ab.
+fn wish(site: &mut Site, text: &str, answer: &str, visits: Vec<Visit>) {
+    site.journey.wishes.push(text.into());
+    site.journey.status = Status::Working;
+    *site.worker.routes.borrow_mut() = answer.into();
+    site.visits = RefCell::new(visits.into());
+    site.drive(later());
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.status);
+    assert!(site.visits.borrow().is_empty(), "alle Besuche gebraucht");
+}
+
+fn rerouted(site: &Site) -> Vec<&str> {
+    let log = site.journey.log.iter();
+    log.filter(|e| e.kind == LogKind::RouteChanged)
+        .map(|e| e.detail.as_str())
+        .collect()
+}
+
+fn repairs(site: &Site) -> Vec<String> {
+    let prompts = site.worker.prompts.borrow();
+    let wanted = prompts.iter().filter(|p| p.contains("CI pipeline"));
+    wanted.cloned().collect()
+}
+
+const GREEN: &str = "Grüner Hintergrund";
+
+fn green(kind: Option<FailureKind>) -> Tried {
+    let route = Route {
+        feature: GREEN.into(),
+        steps: vec![Step::Expect {
+            text: "grün".into(),
+        }],
+    };
+    tried(route, kind)
+}
+
+#[test]
+fn bestandene_wege_stehen_als_test_im_projekt() {
+    let site = site_with_test();
+    assert_eq!(kept(site.root()).unwrap(), [steps("1")]);
+    assert_eq!(git(site.root(), &["status", "--porcelain"]), "");
+    assert_eq!(
+        git(site.root(), &["log", "-1", "--format=%s"]),
+        "test: Klickwege aufgehoben"
+    );
+    // Wer zum letzten Stand zurückgeht, bekommt sie mit.
+    let head = git(site.root(), &["rev-parse", "HEAD"]);
+    assert_eq!(site.journey.savepoints[0].commit, head);
+    assert!(site.journey.trial.as_ref().unwrap().features[0].kept);
+    assert_eq!(rerouted(&site), Vec::<&str>::new());
+}
+
+#[test]
+fn ein_wunsch_der_etwas_anderes_bricht_wird_repariert_statt_der_test() {
+    let mut site = site_with_test();
+    let broken = || tried(steps("1"), Some(FailureKind::NotFound));
+    wish(
+        &mut site,
+        GREEN,
+        r#"{"routes":[{"feature":1,"keep":true},
+            {"feature":2,"steps":[{"do":"expect","text":"grün"}]}]}"#,
+        vec![
+            saw(vec![broken()]),
+            saw(vec![green(None)]),
+            // Nach der ersten Reparatur noch kaputt, dann heil.
+            saw(vec![broken(), green(None)]),
+            saw(vec![tried(steps("1"), None), green(None)]),
+        ],
+    );
+    assert_eq!(kept(site.root()).unwrap()[0], steps("1"));
+    assert_eq!(kept(site.root()).unwrap().len(), 2);
+    assert_eq!(rerouted(&site), Vec::<&str>::new());
+    let repairs = repairs(&site);
+    assert!(repairs.len() >= 2, "{}", repairs.len());
+    for part in ["This worked before", KEPT, "- Grüner Hintergrund"] {
+        assert!(repairs[0].contains(part), "{part}: {}", repairs[0]);
+    }
+    // Entschieden ist entschieden: Dieselbe Frage kommt nicht noch einmal.
+    assert_eq!(route_prompts(&site), 2);
+    assert!(site.journey.known.is_empty());
+    // Der Bauauftrag kannte die Wege schon.
+    let prompts = site.worker.prompts.borrow();
+    let build = prompts.iter().rfind(|p| p.contains("IMPLEMENT step"));
+    assert!(build.unwrap().contains(KEPT));
+}
+
+#[test]
+fn nur_ein_wunsch_zu_dieser_funktion_aendert_ihren_weg() {
+    const BY_TWO: &str = "In Zweierschritten zählen";
+    let new = |more: &str| {
+        format!(
+            r#"{{"routes":[{{"feature":1,{more}"steps":[{{"do":"click","on":"Plus"}},{{"do":"expect","text":"2"}}]}},
+            {{"feature":2,"skip":"Zeigt schon Zählen."}}]}}"#
+        )
+    };
+    let mut site = site_with_test();
+    let broken = || tried(steps("1"), Some(FailureKind::NotShown));
+    // Ohne gültige Nummer gilt der neue Weg nicht.
+    for claim in ["", "\"wish\":7,", "\"wish\":0,"] {
+        let mut site = site_with_test();
+        wish(
+            &mut site,
+            BY_TWO,
+            &new(claim),
+            vec![saw(vec![broken()]), saw(vec![tried(steps("1"), None)])],
+        );
+        assert_eq!(kept(site.root()).unwrap(), [steps("1")], "{claim}");
+        assert_eq!(rerouted(&site), Vec::<&str>::new());
+    }
+
+    // Klappt der neue noch nicht, bleibt im Projekt der alte, und repariert
+    // wird auf den neuen hin.
+    wish(
+        &mut site,
+        BY_TWO,
+        &new("\"wish\":1,"),
+        vec![
+            saw(vec![broken()]),
+            saw(vec![tried(steps("2"), Some(FailureKind::NotShown))]),
+            saw(vec![tried(steps("2"), None)]),
+        ],
+    );
+    assert_eq!(site.looked.borrow().last().unwrap(), &[steps("2")]);
+    assert!(!repairs(&site)[0].contains("This worked before"));
+    assert_eq!(kept(site.root()).unwrap(), [steps("2")]);
+    assert_eq!(rerouted(&site), ["Zählen (In Zweierschritten zählen)"]);
+    let message = git(site.root(), &["log", "-1", "--format=%B"]);
+    assert!(message.contains("auf Wunsch geändert"), "{message}");
+    assert!(message.contains("Zählen (In Zweierschritten zählen)"));
+
+    // Eine abgeschaffte Funktion wird nicht mehr geprüft.
+    wish(
+        &mut site,
+        "Zählen weglassen",
+        r#"{"routes":[{"feature":1,"wish":1,"skip":"Gibt es nicht mehr."},
+            {"feature":2,"skip":"Nichts zu sehen."}]}"#,
+        vec![saw(vec![tried(steps("2"), Some(FailureKind::NotFound))])],
+    );
+    assert_eq!(kept(site.root()).unwrap(), []);
+    assert_eq!(rerouted(&site)[0], "Zählen (Zählen weglassen)");
+}
+
+#[test]
+fn der_agent_kann_seinen_test_nicht_aendern() {
+    let mut site = site_with_test();
+    *site.worker.cheats.borrow_mut() = true;
+    wish(
+        &mut site,
+        GREEN,
+        r#"{"routes":[{"feature":1,"skip":"Nur Farbe."}]}"#,
+        vec![
+            saw(vec![tried(steps("1"), Some(FailureKind::NotFound))]),
+            saw(vec![tried(steps("1"), None)]),
+        ],
+    );
+    assert_eq!(kept(site.root()).unwrap(), [steps("1")]);
+    assert_eq!(git(site.root(), &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn beschaedigte_klickwege_kommen_aus_dem_letzten_probelauf_zurueck() {
+    let mut site = site_with_test();
+    fs::write(site.root().join(KEPT), "{kaputt").unwrap();
+    assert!(site.journey.show_again());
+    site.visits = RefCell::new([saw(vec![tried(steps("1"), None)])].into());
+    site.drive(30);
+    assert_eq!(kept(site.root()).unwrap(), [steps("1")]);
+}
+
+const COUNTER: &str = r#"<!doctype html><html lang=de><meta name=viewport content="width=device-width"><title>Zähler</title>
+<button onclick="n.textContent='Stand '+ ++c">Plus</button><p id=n>Leer</p><script>let c=0</script>"#;
+/// Mit Zurücksetzen, aber der alte Knopf tut nichts mehr.
+const BROKEN: &str = r#"<!doctype html><html lang=de><meta name=viewport content="width=device-width"><title>Zähler</title>
+<button>Plus</button> <button onclick="n.textContent='Auf null'">Zurücksetzen</button><p id=n>Leer</p>"#;
+const BOTH: &str = r#"<!doctype html><html lang=de><meta name=viewport content="width=device-width"><title>Zähler</title>
+<button onclick="n.textContent='Stand '+ ++c">Plus</button>
+<button onclick="n.textContent='Auf null'">Zurücksetzen</button><p id=n>Leer</p><script>let c=0</script>"#;
+
+#[test]
+fn im_echten_browser_faellt_eine_gebrochene_funktion_auf() {
+    if find_browser(None).is_empty() {
+        eprintln!("Kein Browser auf diesem Rechner, Test entfällt.");
+        return;
+    }
+    let mut site = Site::new();
+    site.browser = true;
+    *site.worker.pages.borrow_mut() = [COUNTER, COUNTER].into();
+    *site.worker.routes.borrow_mut() = r#"{"routes":[{"feature":1,"steps":[
+        {"do":"click","on":"Plus"},{"do":"expect","text":"Stand 1"}]}]}"#
+        .into();
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.log);
+    let first = kept(site.root()).unwrap();
+    assert_eq!(first.len(), 1);
+
+    // Der Wunsch hat zwei Schritte, beide brechen „Plus“, die Reparatur heilt es.
+    *site.worker.pages.borrow_mut() = [BROKEN, BROKEN, BOTH].into();
+    site.journey.wishes.push("Zurücksetzen".into());
+    *site.worker.routes.borrow_mut() = r#"{"routes":[{"feature":1,"keep":true},
+        {"feature":2,"steps":[{"do":"click","on":"Zurücksetzen"},{"do":"expect","text":"Auf null"}]}]}"#
+        .into();
+    site.drive(later());
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.log);
+    let page = lines::text(site.root().join("index.html"));
+    assert_eq!(page, BOTH);
+    let now = kept(site.root()).unwrap();
+    assert_eq!((now.len(), &now[0]), (2, &first[0]));
+    assert!(repairs(&site)[0].contains("This worked before"));
+    let shown = &site.journey.trial.as_ref().unwrap().features;
+    assert!(shown.iter().all(|s| s.kept && s.failure.is_none()));
+}
+
+#[test]
+fn schluessel_kommen_nie_in_auftraege_oder_ins_projekt() {
+    let mut site = checked_site();
+    let bunch = |set, told: &[&str]| Bunch {
+        key: ProductKey {
+            name: "KARTEN_KEY".into(),
+            service: "Karten".into(),
+            purpose: "Karte".into(),
+            url: None,
+            host: None,
+            steps: String::new(),
+            cost: Cost::Free,
+            price: String::new(),
+            set,
+            later: false,
+            exposed: false,
+        },
+        told: told.iter().map(|f| f.to_string()).collect(),
+    };
+    let names = |found: &Inspection| -> Vec<String> {
+        assert!(found.problems.iter().all(|p| p.blocking));
+        found
+            .problems
+            .iter()
+            .map(|p| p.check.name.clone())
+            .collect()
+    };
+    site.keys = Some(bunch(false, &[]));
+    assert_eq!(site.with(|j, crew| crew.open_keys(j)), ["Karten"]);
+    site.keys = Some(bunch(true, &["server/a.js"]));
+    assert_eq!(site.with(|j, crew| crew.open_keys(j)), [""; 0]);
+    let found = site.with(|j, crew| crew.inspect(j)).unwrap();
+    assert_eq!(names(&found), ["Zugangsschlüssel im Projekt"]);
+
+    // Kommt er im Browser an, wird das repariert. Der Agent erfährt nur, dass
+    // es den Schlüssel gibt.
+    site.keys = Some(bunch(true, &[]));
+    let leaked = Visit {
+        leaked: true,
+        ..Visit::default()
+    };
+    *site.worker.routes.borrow_mut() = "Klar!".into();
+    site.visits = RefCell::new([leaked].into());
+    let found = site.with(|j, crew| crew.inspect(j)).unwrap();
+    assert_eq!(
+        names(&found),
+        ["Besucher könnten einen Zugangsschlüssel lesen"]
+    );
+    let prompts = site.worker.prompts.borrow().clone();
+    let asked = prompts
+        .iter()
+        .rfind(|p| p.contains("uses every feature once"));
+    assert!(asked.unwrap().contains("KARTEN_KEY: entered by the user"));
+    assert!(prompts.iter().any(|p| p.contains(".devwerft/keys.json")));
+
+    // Eine kaputte Liste repariert der Agent.
+    fs::create_dir_all(site.dir.path().join(".devwerft")).unwrap();
+    fs::write(site.dir.path().join(".devwerft/keys.json"), "{").unwrap();
+    let found = site.with(|j, crew| crew.inspect(j)).unwrap();
+    assert_eq!(names(&found), ["Liste der Zugangsschlüssel"]);
 }

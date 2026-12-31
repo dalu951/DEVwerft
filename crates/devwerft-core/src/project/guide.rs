@@ -172,6 +172,8 @@ const SERVER_COMMANDS: &str = "```sh\n\
 const SERVER_LAYOUT: &str = "- `server/app.js`: all addresses, written as `app.get(\"/api/…\", …)`, `app.put(\"/api/…/:id\", …)`\n\
     - `server/entries.js`: example table; copy its pattern for new ones\n\
     - `server/http.js`, `server/db.js`, `server/check.js`: web server, database, input checks\n\
+    - `public/table.js`, `public/transfer.js`: CSV import and export. Reuse, never rebuild. `public/columns.js`\n  \
+      names the columns (text, number, date, yes/no); keep it and the import address in step with the table.\n\
     - `migrations/`: the database, one numbered SQL file per change. Never edit an existing file.\n\
     - `public/`: the page. `test/`: tests with `node:test`, `test/help.js` starts the app for them.\n\
     - `data/`: the user's real data, never in Git. Never open, change or delete it; to try the app out,\n  \
@@ -181,7 +183,10 @@ const SERVER_RULES: &str = "\n\
     Rules for this layout:\n\n\
     - Values reach SQL only as `?` parameters and the page only through `textContent`.\n\
     - Check every input with `server/check.js`; report problems with `new Problem(status, text)`.\n\
-    - Keep the page free of inline scripts and foreign addresses, the content security policy blocks them.\n";
+    - Keep the page free of inline scripts and foreign addresses, the content security policy blocks them.\n\
+    - Access keys for other services: name them in `.devwerft/keys.json`, never their value. DEVwerft asks\n  \
+      the user and passes them as `process.env` to the running app. Read them only in `server/`; without\n  \
+      them the app starts and says what is missing. The page never gets to see a key.\n";
 
 /// Arbeitsweise nach ECC, vollständig auch ohne installiertes ECC.
 const RULES: &str = "\
@@ -204,7 +209,8 @@ installed. Without them these rules are complete.
 
 When commands, layout or conventions change, update this file in the same change. Keep it short and
 move details to `docs/`. Record decisions that are hard to reverse in `docs/adr/`. `.devwerft/`
-belongs to DEVwerft: `project.json` marks the project type, `roadmap.json` (if present) is the plan.
+belongs to DEVwerft: `project.json` marks the project type, `roadmap.json` (if present) is the plan,
+`keys.json` (if present) names the access keys the app needs.
 ";
 
 #[cfg(test)]

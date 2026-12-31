@@ -1,7 +1,8 @@
 // „Mein Produkt“ (ADR-0039). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/journey und src-tauri/src/commands/journey.rs.
 import { invoke } from "#lib/tauri";
-import type { Effort, Limit } from "#lib/effort";
+import type { Billing, Effort, Limit } from "#lib/effort";
+import type { CareReport } from "#lib/careReport";
 import type { Selection } from "#lib/attachments.svelte";
 import type { Phase } from "#lib/flow";
 import type { HarnessKind } from "#lib/harness";
@@ -55,7 +56,8 @@ export type Need =
   | { need: "confirm" }
   | { need: "stuck"; tasks: StuckTask[] }
   | { need: "agent" | "budget" | "trust" | "problem"; message: string }
-  | { need: "secrets"; files: string[] };
+  | { need: "secrets"; files: string[] }
+  | { need: "keys"; services: string[] };
 
 export type Status =
   | { state: "working" | "paused" | "idle" }
@@ -69,12 +71,16 @@ export type LogKind =
   | "planned"
   | "wish-planned"
   | "marks-planned"
+  | "route-changed"
   | "edited"
   | "task-done"
   | "task-retry"
   | "task-split"
   | "helper-took"
   | "helper-away"
+  | "cover-took"
+  | "cover-away"
+  | "cover-ended"
   | "task-stuck"
   | "task-skipped"
   | "polishing"
@@ -85,6 +91,7 @@ export type LogKind =
   | "care-skipped"
   | "open-issue"
   | "unchecked"
+  | "care-open"
   | "waiting"
   | "paused"
   | "restored"
@@ -101,6 +108,23 @@ export interface Savepoint {
   commit: string;
   label: string;
   at: number;
+  /** So nennt der Mensch diesen Stand (ADR-0130). Fehlt wie `starred` bei älteren Ständen. */
+  name?: string;
+  starred?: boolean;
+}
+
+/** Was der Mensch zu einem Stand festhält. Ein leerer Name nimmt ihn weg. */
+export interface Mark {
+  commit: string;
+  name: string;
+  starred: boolean;
+}
+
+/** Woran sich Stände erkennen lassen, je Commit. */
+export interface StateSigns {
+  pictures: string[];
+  published: Record<string, number>;
+  online: string | null;
 }
 
 /** Welche Daten nach dem Zurückgehen gelten (ADR-0069). */
@@ -111,6 +135,8 @@ export interface DataOffer {
   at: number;
   /** Fehlt, wenn sich die Datenbank nicht lesen ließ. */
   entries: number | null;
+  /** Diese Kopie wurde zu genau diesem Stand gemerkt. */
+  own?: boolean;
 }
 
 /** Was beim Zurückgehen geschieht, bevor es geschieht. */
@@ -133,8 +159,12 @@ export interface Journey {
   name: string;
   idea: string;
   harness: HarnessKind;
-  /** Dieser Agent darf ohne Nachfrage übernehmen, wenn der eigene hängt. */
+  /** Dieser Agent darf ohne Nachfrage übernehmen, wenn der eigene hängt oder an seiner Grenze steht. */
   helper?: HarnessKind | null;
+  /** Dieser Agent springt gerade für den eigenen ein (ADR-0120). */
+  cover?: HarnessKind | null;
+  /** Wer gerade nicht arbeiten kann. `reason` fehlt bei einer Nutzungsgrenze. */
+  away?: Partial<Record<HarnessKind, { until: number; reason: string | null }>>;
   stage: Stage;
   status: Status;
   picture: ProductPicture | null;
@@ -143,10 +173,20 @@ export interface Journey {
   released: boolean;
   /** Der letzte Probelauf im Browser. */
   trial: TrialReport | null;
+  /** Bericht der letzten Prüfung (ADR-0128). Fehlt bei älteren Wegen bis zur nächsten. */
+  care?: CareReport | null;
   log: LogEntry[];
   savepoints: Savepoint[];
   /** Woanders begonnen und übernommen (ADR-0127). Fehlt bei älteren Rechnern. */
   taken?: Found | null;
+}
+
+/** Ein Agent, der einspringen könnte (ADR-0120). */
+export interface StandIn {
+  kind: HarnessKind;
+  billing: Billing;
+  /** Er arbeitet auch, wenn niemand dabei ist (ADR-0081). */
+  alone: boolean;
 }
 
 export interface Step {
@@ -162,17 +202,38 @@ export interface Live {
   detail: string;
 }
 
+/** Ein Zugangsschlüssel, den das Produkt braucht (ADR-0129). Den Wert erfährt die Oberfläche nie. */
+export interface ProductKey {
+  name: string;
+  service: string;
+  purpose: string;
+  /** Wo man ihn bekommt, immer https. */
+  url: string | null;
+  host: string | null;
+  steps: string;
+  cost: "free" | "limited" | "paid" | "unknown";
+  price: string;
+  set: boolean;
+  /** Der Mensch will ihn erst später eintragen. */
+  later: boolean;
+  /** Jeder Besucher könnte ihn lesen. */
+  exposed: boolean;
+}
+
 export interface JourneyState {
   journey: Journey;
   running: boolean;
   live: Live;
   /** Es gibt aufgehobene Datenkopien (ADR-0069). */
   has_copies: boolean;
+  /** Das Produkt hat eine Datenbank mit Einträgen (ADR-0134). */
+  has_records: boolean;
   /** Es ginge weiter, aber jemand anders arbeitet gerade im Projekt (ADR-0098). */
   waits_for: string | null;
   steps: Step[];
   /** Fehlt bei Wegen aus der Zeit vor ADR-0111. */
   effort: Effort | null;
+  keys: ProductKey[];
 }
 
 export interface NewJourney {
@@ -210,10 +271,17 @@ export const journeyApi = {
   retry: (project: string, hint: string, ways: Record<string, number> = {}, by: HarnessKind | null = null) =>
     invoke<View>("journey_retry", { project, hint, ways, by }),
   helper: (project: string, helper: HarnessKind | null) => invoke<View>("journey_helper", { project, helper }),
+  standIns: (project: string) => invoke<StandIn[]>("journey_stand_ins", { project }),
   keepLocal: (project: string) => invoke<View>("journey_keep_local", { project }),
+  setKey: (project: string, name: string, value: string) => invoke<View>("journey_key_set", { project, name, value }),
+  forgetKey: (project: string, name: string) => invoke<View>("journey_key_forget", { project, name }),
+  keysLater: (project: string) => invoke<View>("journey_keys_later", { project }),
   skip: (project: string) => invoke<View>("journey_skip", { project }),
   outlook: (project: string, commit: string) => invoke<Outlook>("journey_outlook", { project, commit }),
   restore: (project: string, trip: Trip) => invoke<View>("journey_restore", { project, trip }),
+  remember: (project: string, mark: Mark) => invoke<View>("journey_remember", { project, mark }),
+  states: (project: string) => invoke<StateSigns>("journey_states", { project }),
+  statePicture: (project: string, commit: string) => invoke<string>("journey_state_picture", { project, commit }),
   show: (project: string) => invoke<View>("journey_show", { project }),
   remove: (project: string) => invoke<void>("journey_remove", { project }),
   openPage: (project: string) => invoke<boolean>("journey_open_page", { project }),
@@ -226,6 +294,12 @@ export const journeyApi = {
 export function chosenWays(tasks: StuckTask[], picked: Record<string, number>): Record<string, number> {
   const entries = tasks.map((task) => [task.id, picked[task.id] ?? 0, task.ways?.length ?? 0] as const);
   return Object.fromEntries(entries.filter(([, nr, count]) => nr >= 0 && nr < count).map(([id, nr]) => [id, nr]));
+}
+
+/** Ein Änderungswunsch zum Bild samt dem, was schon beantwortet ist. Sonst fragt der Agent noch einmal danach. */
+export function withAnswers(text: string, questions: Question[], answers: Record<number, string>): string {
+  const given = questions.flatMap((q, i) => (answers[i] === undefined ? [] : [`${q.question} ${answers[i]}`]));
+  return given.length ? `${text.trim()}\n\n${given.join("\n")}` : text;
 }
 
 /** Die Stationen, die der Mensch sieht. */
@@ -272,9 +346,16 @@ export function waitingText({ until, reason }: Extract<Status, { state: "waiting
   return t(reason === "limit" && !today ? "journey.sub.waiting.limitDay" : `journey.sub.waiting.${reason}`, { time });
 }
 
-/** Blieb bei der letzten Prüfung etwas offen? Der Verlauf beginnt mit dem Neuesten. */
-export function partlyChecked(log: LogEntry[]): boolean {
-  return log.find((e) => ["unchecked", "care-ok", "finished"].includes(e.kind))?.kind === "unchecked";
+/** Darf auf der Wartekarte jemand einspringen? Nicht, wenn die Vertretung selbst an ihrer Grenze steht. */
+export function offersCover({ status, helper, harness, away }: Pick<Journey, "status" | "helper" | "harness" | "away">): boolean {
+  if (status.state !== "waiting" || status.reason !== "limit") return false;
+  return !helper || helper === harness || !!away?.[helper]?.reason;
+}
+
+/** Blieb bei der letzten Prüfung etwas ungeprüft oder offen? Der Verlauf beginnt mit dem Neuesten. */
+export function leftOpen(log: LogEntry[]): "unchecked" | "care-open" | null {
+  const kind = log.find((e) => ["unchecked", "care-open", "care-ok", "finished"].includes(e.kind))?.kind;
+  return kind === "unchecked" || kind === "care-open" ? kind : null;
 }
 
 /**
@@ -282,13 +363,24 @@ export function partlyChecked(log: LogEntry[]): boolean {
  * Anmeldung nicht von selbst nach dem Produkt sehen (ADR-0081).
  */
 export function readyText({ log, trial }: Pick<Journey, "log" | "trial">, cares = true): string {
-  if (partlyChecked(log)) return t("journey.sub.readyPartial");
+  const left = leftOpen(log);
+  if (left) return t(left === "unchecked" ? "journey.sub.readyPartial" : "journey.sub.readyGaps");
   if (trialOpen(trial)) return t("journey.sub.readyOpen");
   return t(cares ? "journey.sub.ready" : "journey.sub.readyAttended");
 }
 
 export function logText(entry: LogEntry): string {
   return t(`journey.log.${entry.kind}` as MessageKey, { detail: entry.detail, count: Number(entry.detail) || 0 });
+}
+
+/** Name eines Stands: der eigene, sonst der Schritt dahinter. */
+export function stateName(state: Pick<Savepoint, "label" | "name">): string {
+  return state.name ?? state.label;
+}
+
+/** Gemerkte Stände stehen vorn, damit man sie sofort findet. In beiden Listen kommt das Neueste zuerst. */
+export function groupStates(states: Savepoint[]): { starred: Savepoint[]; others: Savepoint[] } {
+  return { starred: states.filter((s) => s.starred), others: states.filter((s) => !s.starred) };
 }
 
 /** Ein Punkt in der Auswahl der Daten. `value` ist die Kennung oder `keep` und `empty`. */

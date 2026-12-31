@@ -93,7 +93,8 @@ Programme und Zeilenenden in Tests deshalb nicht auf Linux zuschneiden.
   `storage::with_path_lock`. Zustandsdateien der App lesen mit `damaged::read`, damit eine
   beschädigte beiseitekommt, statt den Bereich zu sperren (ADR-0105).
 - **Adressen** aus Eingaben prüft `devwerft_core::url`. Programme starten ohne Shell, mit
-  einzelnen Argumenten und über `process::command`, sonst öffnet Windows ein Fenster (ADR-0061).
+  einzelnen Argumenten und über `process::command`, sonst öffnet Windows ein Fenster (ADR-0061). Darauf folgt
+  `held_output()` statt `output()`, sonst tauscht DEVwerft das Programm womöglich gerade aus (ADR-0118).
 - **Links und Dateien öffnen** nur über `devwerft_core::browse`, sonst startet aus dem AppImage kein Browser.
   In der Oberfläche genügt `<a href=… target="_blank">` (ADR-0105).
 - **Agenten und ihren Code** (Tests, Builds) nie direkt mit `Command::new` starten, sondern über
@@ -102,6 +103,8 @@ Programme und Zeilenenden in Tests deshalb nicht auf Linux zuschneiden.
   bevor sie etwas ändern. `Agents::started` gilt nur für Lesen und eigene Arbeitskopien (ADR-0098).
 - **Programme aus npm** (Agenten, `ecc`, `npm`) erst mit `harness::resolve` auflösen, nie `.cmd`
   anhängen: Über `cmd.exe` scheitern mehrzeilige Aufträge unter Windows (ADR-0061).
+- **`npm install` und `npm update`** im Projekt nur über `care::npm`, sonst bricht npm 10 bei manchen Versionssprüngen
+  mit „edgesOut“ ab (ADR-0114).
 - **Fremde Texte** (Issues, Pull Requests, Kommentare, CI-Protokolle, Notizen) kommen nur über
   `devwerft_core::foreign` in Aufträge an Agenten, nie roh und nie als Ziel des Nutzers (ADR-0046).
 - **Git, das etwas ändert,** nur über `git::Repo` oder `care::git_command`, nie mit

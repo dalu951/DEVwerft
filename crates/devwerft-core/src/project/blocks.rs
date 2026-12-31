@@ -34,8 +34,9 @@ macro_rules! files {
 
 const COMMON: Files = files!("common":
     "server/main.js", "server/http.js", "server/db.js", "server/check.js",
-    "public/api.js", "public/entries.js", "public/styles.css",
-    "test/help.js", "test/server.test.js",
+    "public/api.js", "public/entries.js", "public/columns.js", "public/table.js",
+    "public/transfer.js", "public/styles.css",
+    "test/help.js", "test/server.test.js", "test/table.test.js",
 );
 const DATA: Files = files!("data":
     "package.json", "README.md", "server/app.js", "server/config.js", "server/entries.js",

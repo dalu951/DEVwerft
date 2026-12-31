@@ -6,6 +6,8 @@
   import { workspace } from "#lib/projects.svelte";
   import { LOCALES, i18n, t, said } from "#lib/i18n/index.svelte";
   import StartCard from "#lib/components/StartCard.svelte";
+  import AwakeCard from "#lib/components/AwakeCard.svelte";
+  import OwnToolsCard from "#lib/components/OwnToolsCard.svelte";
   import CheckLimitCard from "#lib/components/CheckLimitCard.svelte";
   import AntigravityRisk from "#lib/components/AntigravityRisk.svelte";
   import GeminiWayOut from "#lib/components/GeminiWayOut.svelte";
@@ -152,6 +154,8 @@
   {/if}
 </section>
 
+<OwnToolsCard onChanged={load} />
+
 <section class="ui-card option">
   <label>
     <input type="checkbox" bind:checked={hooks} />
@@ -165,6 +169,8 @@
 <ProtectionCard project={workspace.active} />
 
 <CheckLimitCard />
+
+<AwakeCard />
 
 <section class="ui-card option language">
   <div>

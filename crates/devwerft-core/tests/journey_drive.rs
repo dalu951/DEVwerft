@@ -4,12 +4,13 @@ use std::cell::Cell;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use devwerft_core::care::Severity;
 use devwerft_core::ciwatch::FailedCheck;
 use devwerft_core::harness::HarnessKind;
 use devwerft_core::journey::{
-    Billing, Builder, Built, CARE_EVERY, Crew, Estimate, Feature, Inspection, Journey, LogKind,
-    MAX_ATTEMPTS, Need, NewJourney, Problem, ProductPicture, Stage, Status, StuckTask, TaskRef,
-    Trouble, WaitReason, Way, drive, open_for_ideas, should_run,
+    Billing, Builder, Built, CARE_EVERY, Crew, Estimate, Facts, Feature, Gap, Inspection, Journey,
+    LogKind, MAX_ATTEMPTS, Need, NewJourney, Problem, ProductPicture, Stage, Status, StuckTask,
+    TaskRef, Trouble, WaitReason, Way, drive, open_for_ideas, should_run,
 };
 use devwerft_core::takeover::Found;
 
@@ -58,6 +59,7 @@ struct Script {
     barriers: VecDeque<Vec<&'static str>>,
     smooth: VecDeque<Result<(), Trouble>>,
     unchecked: Vec<String>,
+    gaps: Vec<Gap>,
     repair: VecDeque<Result<(), Trouble>>,
     plan: VecDeque<Result<usize, Trouble>>,
     polish: usize,
@@ -67,6 +69,7 @@ struct Script {
     commits: u32,
     planned: u32,
     cents: Option<u64>,
+    keys: Vec<String>,
 }
 
 impl Script {
@@ -102,6 +105,9 @@ impl Crew for Script {
         };
         Some(journey.estimate(&by, &[]))
     }
+    fn open_keys(&mut self, _: &Journey) -> Vec<String> {
+        self.keys.clone()
+    }
     fn spent(&mut self, _: &Journey) -> Option<u64> {
         self.cents
     }
@@ -117,8 +123,10 @@ impl Crew for Script {
         self.calls.push("picture".into());
         Ok(picture())
     }
-    fn plan(&mut self, _: &Journey, wish: Option<&str>) -> Result<usize, Trouble> {
-        self.calls.push(format!("plan {}", wish.unwrap_or("-")));
+    fn plan(&mut self, journey: &Journey, wish: Option<&str>) -> Result<usize, Trouble> {
+        let who = journey.cover.map_or(String::new(), |k| format!("{k:?} "));
+        self.calls
+            .push(format!("plan {who}{}", wish.unwrap_or("-")));
         let count = self.plan.pop_front().unwrap_or(Ok(2))?;
         self.enqueue(count);
         Ok(count)
@@ -201,7 +209,11 @@ impl Crew for Script {
                 })
                 .collect(),
             unchecked: self.unchecked.clone(),
-            trial: None,
+            facts: Facts {
+                gaps: self.gaps.clone(),
+                ..Facts::default()
+            },
+            ..Inspection::default()
         })
     }
     fn repair(&mut self, _: &Journey, problems: &[FailedCheck]) -> Result<Built, Trouble> {
@@ -472,13 +484,17 @@ fn unterbrochene_hilfe_geht_an_derselben_stelle_weiter() {
     crew.diagnose.push_back(Err(limit()));
     crew.split.push_back(Err(limit()));
     crew.advise.push_back(Err(limit()));
+    let mut now = NOW;
     for _ in 0..3 {
-        run(&mut j, &mut crew);
-        assert!(matches!(j.status, Status::Waiting { .. }), "{:?}", j.status);
+        run_at(&mut j, &mut crew, now);
+        let Status::Waiting { until, .. } = j.status else {
+            panic!("{:?}", j.status)
+        };
+        now = until;
         // Der Stand übersteht auch einen Neustart.
         j = serde_json::from_str(&serde_json::to_string(&j).unwrap()).unwrap();
     }
-    run(&mut j, &mut crew);
+    run_at(&mut j, &mut crew, now);
     assert!(matches!(j.needs(), Some(Need::Stuck { .. })));
     let count = |name| (crew.count(name), crew.count("build T-1"));
     assert_eq!(count("diagnose"), (2, 3));
@@ -578,6 +594,188 @@ fn sagt_der_agent_wann_es_weitergeht_wird_vorher_nicht_probiert() {
     assert!(matches!(j.status, Status::Waiting { until, .. } if until == free));
     run_at(&mut j, &mut crew, free);
     assert_eq!(j.stage, Stage::Live);
+}
+
+fn limit(text: &str) -> Trouble {
+    Trouble::Limit(format!("You've hit your usage limit. {text}"))
+}
+
+/// Erlaubt Codex als Vertretung.
+fn with_codex() -> Journey {
+    let mut j = journey(true);
+    j.helper = Some(HarnessKind::Codex);
+    j
+}
+
+fn until(journey: &Journey) -> i64 {
+    match journey.status {
+        Status::Waiting {
+            until,
+            reason: WaitReason::Limit,
+        } => until,
+        ref other => panic!("{other:?}"),
+    }
+}
+
+const HOUR: i64 = 60 * 60;
+
+#[test]
+fn an_der_nutzungsgrenze_springt_die_vertretung_fuer_ganze_schritte_ein() {
+    let mut j = with_codex();
+    let mut crew = Script {
+        plan: [Err(limit("Try again in 3 hours."))].into(),
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    assert_eq!((j.stage, &j.status), (Stage::Live, &Status::Idle));
+    assert_eq!(
+        crew.calls[1..5],
+        [
+            "plan -",
+            "plan Codex -",
+            "build T-1 Codex -",
+            "build T-2 Codex -"
+        ]
+    );
+    let took: Vec<&str> = j
+        .log
+        .iter()
+        .filter(|e| e.kind == LogKind::CoverTook)
+        .map(|e| e.detail.as_str())
+        .collect();
+    assert_eq!(took, ["Codex"]);
+    assert!(!kinds(&j).contains(&LogKind::Waiting));
+
+    // Sobald der eigene Agent wieder frei ist, macht er weiter.
+    j.wishes.push("Suche".into());
+    run_at(&mut j, &mut crew, NOW + 4 * HOUR);
+    assert!(crew.calls.contains(&"plan Suche".to_string()));
+    assert!(!builds(&crew).last().unwrap().contains("Codex"));
+    assert!(kinds(&j).contains(&LogKind::CoverEnded));
+    assert!(j.away.is_empty(), "{:?}", j.away);
+}
+
+#[test]
+fn stehen_beide_an_der_grenze_zaehlt_der_fruehere_zeitpunkt() {
+    for (own, other, first) in [
+        ("Try again in 3 hours.", "Try again in 1 hour.", "Codex"),
+        ("Try again in 1 hour.", "Try again in 3 hours.", "-"),
+    ] {
+        let mut j = with_codex();
+        let mut crew = Script {
+            build: [Err(limit(own)), Err(limit(other))].into(),
+            ..Script::default()
+        };
+        run(&mut j, &mut crew);
+        let free = until(&j);
+        assert_eq!(free, NOW + HOUR + 60);
+        assert!(kinds(&j).contains(&LogKind::CoverAway));
+
+        // Ein Neustart davor probiert es nicht vorzeitig.
+        j.status = Status::Working;
+        run_at(&mut j, &mut crew, NOW + 60);
+        assert_eq!((until(&j), builds(&crew).len()), (free, 2));
+
+        run_at(&mut j, &mut crew, free);
+        assert_eq!(j.stage, Stage::Live);
+        assert!(builds(&crew)[2].contains(first), "{:?}", builds(&crew));
+        assert_eq!(crew.count("park"), 0);
+    }
+}
+
+#[test]
+fn eine_unbrauchbare_vertretung_haelt_nur_bis_zum_eigenen_agenten_auf() {
+    let mut j = with_codex();
+    let mut crew = Script {
+        build: [
+            Err(limit("Try again in 3 hours.")),
+            Err(Trouble::Agent("Not logged in".into())),
+        ]
+        .into(),
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    assert_eq!(until(&j), NOW + 3 * HOUR + 60);
+    let reason = j.away[&HarnessKind::Codex].reason.as_deref();
+    assert_eq!(reason, Some("Not logged in"));
+
+    // Nach der Anmeldung genügt es, sie noch einmal zu erlauben.
+    assert!(j.cover_with(Some(HarnessKind::Codex), NOW + 60));
+    run_at(&mut j, &mut crew, NOW + 60);
+    assert_eq!(j.stage, Stage::Live);
+    assert!(builds(&crew)[2].contains("Codex"));
+}
+
+#[test]
+fn der_vorschlag_auf_der_wartekarte_beendet_die_pause() {
+    let mut j = journey(true);
+    let mut crew = Script {
+        build: [Err(limit("Try again in 3 hours."))].into(),
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    let free = until(&j);
+    assert!(!j.cover_with(None, NOW));
+    assert!(
+        !j.cover_with(Some(HarnessKind::Claude), NOW),
+        "kein anderer"
+    );
+    assert_eq!(until(&j), free);
+    // Eine Pause aus einer früheren Fassung kennt nur den Zeitpunkt.
+    j.away.clear();
+    assert!(j.cover_with(Some(HarnessKind::Codex), NOW));
+    run(&mut j, &mut crew);
+    assert_eq!(j.stage, Stage::Live);
+    assert!(builds(&crew)[1..].iter().all(|b| b.contains("Codex")));
+    // Ohne Pause ändert sich nur die Erlaubnis.
+    assert!(!j.cover_with(None, NOW));
+    assert_eq!((j.helper, &j.status), (None, &Status::Idle));
+}
+
+#[test]
+fn wer_die_erlaubnis_zuruecknimmt_wartet_wieder() {
+    let mut j = with_codex();
+    let mut crew = Script {
+        build: [Err(limit("Try again in 3 hours."))].into(),
+        ..Script::default()
+    };
+    drive(
+        &mut j,
+        &mut crew,
+        &AtomicBool::new(false),
+        &|| NOW,
+        &mut |j| {
+            if j.savepoints.len() == 1 {
+                j.helper = None;
+            }
+        },
+    );
+    assert_eq!(until(&j), NOW + 3 * HOUR + 60);
+    assert_eq!(builds(&crew).len(), 2);
+}
+
+#[test]
+fn eine_grenze_verbraucht_keine_reparatur() {
+    let mut j = with_codex();
+    let broken = || vec![Problem::blocking("Tests", "rot")];
+    let mut crew = Script {
+        inspect: vec![broken(); 4].into(),
+        repair: [Err(limit("Try again in 3 hours.")), fail(), fail()].into(),
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    assert_eq!(crew.count("repair"), MAX_ATTEMPTS as usize + 1);
+    assert_eq!(j.stage, Stage::Live, "{:?}", j.status);
+}
+
+#[test]
+fn wer_schon_einspringt_ist_kein_anderer_agent_mehr() {
+    let mut j = with_codex();
+    let mut crew = failing(2);
+    crew.build.push_front(Err(limit("Try again in 3 hours.")));
+    run(&mut j, &mut crew);
+    assert_eq!(j.stage, Stage::Live);
+    assert!(!kinds(&j).contains(&LogKind::HelperTook));
 }
 
 #[test]
@@ -812,6 +1010,71 @@ fn ungepruefte_bausteine_heissen_nicht_alles_sicher() {
 }
 
 #[test]
+fn eine_luecke_ohne_korrektur_steht_offen_da_bis_sie_behoben_ist() {
+    let mut j = journey(true);
+    let mut crew = Script {
+        gaps: vec![Gap {
+            block: "alt".into(),
+            versions: vec!["1.0.0".into()],
+            ids: vec!["GHSA-1".into()],
+            severity: Severity::High,
+            fixable: false,
+            harmful: false,
+        }],
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    // Sie hält nicht auf und kostet keinen Agenten, wird aber gesagt.
+    assert_eq!((j.stage, crew.count("repair")), (Stage::Live, 0));
+    assert_eq!(j.log[0].kind, LogKind::CareOpen);
+    assert_eq!(j.log[0].detail, "alt");
+    assert_eq!(j.care.as_ref().unwrap().gaps, crew.gaps);
+    for day in 1..4 {
+        run_at(&mut j, &mut crew, NOW + day * CARE_EVERY);
+    }
+    let open = kinds(&j).into_iter().filter(|k| *k == LogKind::CareOpen);
+    assert_eq!(open.count(), 1);
+    assert!(!kinds(&j).contains(&LogKind::CareOk));
+
+    crew.gaps.clear();
+    run_at(&mut j, &mut crew, NOW + 4 * CARE_EVERY);
+    assert_eq!(j.log[0].kind, LogKind::CareOk);
+    let care = j.care.as_ref().unwrap();
+    assert!(care.gaps.is_empty());
+    assert_eq!(care.renewal.as_ref().unwrap().closed, ["alt"]);
+    assert_eq!(care.at, NOW + 4 * CARE_EVERY);
+}
+
+#[test]
+fn der_bericht_nennt_weggelassenes_und_ungeloestes() {
+    let mut j = journey(true);
+    let mut crew = Script::default();
+    run(&mut j, &mut crew);
+    assert_eq!(j.care.as_ref().unwrap().left_out, None);
+    let mut open = Problem::blocking("Angemeldete kommen an Einträge anderer", "x");
+    open.blocking = false;
+    crew.inspect = vec![vec![open]; 10].into();
+    crew.barriers = vec![vec!["Schrift"]; 10].into();
+    crew.update.push_back(Err(Trouble::Failed("Tests".into())));
+    run_at(&mut j, &mut crew, NOW + CARE_EVERY);
+    let care = j.care.as_ref().unwrap();
+    assert_eq!(care.left_out.as_deref(), Some("Tests"));
+    assert_eq!(
+        care.open,
+        ["Angemeldete kommen an Einträge anderer", "Schrift"]
+    );
+    assert_eq!(j.log[0].kind, LogKind::CareOpen);
+    assert_eq!(j.log[0].detail, "Angemeldete kommen an Einträge anderer");
+    // Erneutes Ausprobieren aktualisiert nichts, also bleibt der Punkt stehen.
+    assert!(j.show_again());
+    run_at(&mut j, &mut crew, NOW + CARE_EVERY + 1);
+    assert!(j.care.as_ref().unwrap().left_out.is_some());
+    // Klappt es beim nächsten Mal, ist es kein offener Punkt mehr.
+    run_at(&mut j, &mut crew, NOW + 2 * CARE_EVERY);
+    assert_eq!(j.care.as_ref().unwrap().left_out, None);
+}
+
+#[test]
 fn wunsch_nach_dem_fertigwerden_wird_gebaut() {
     let mut j = journey(true);
     let mut crew = Script::default();
@@ -953,4 +1216,24 @@ fn wege_von_frueher_bleiben_ohne_aufwand() {
     j.tally = None;
     run(&mut j, &mut Script::default());
     assert_eq!((j.stage, &j.tally), (Stage::Live, &None));
+}
+
+#[test]
+fn fehlende_schluessel_halten_erst_nach_dem_bau_an() {
+    let mut j = journey(true);
+    let mut crew = Script {
+        keys: vec!["Karten".into()],
+        ..Script::default()
+    };
+    run(&mut j, &mut crew);
+    assert_eq!((j.stage, crew.count("build")), (Stage::Check, 2));
+    assert_eq!(crew.count("inspect"), 0, "der Probelauf wartet");
+    let need = Need::Keys {
+        services: vec!["Karten".into()],
+    };
+    assert_eq!(j.needs(), Some(&need));
+    crew.keys.clear();
+    j.resume();
+    run(&mut j, &mut crew);
+    assert_eq!((j.stage, j.released), (Stage::Live, true));
 }

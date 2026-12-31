@@ -1,6 +1,6 @@
 # ADR-0042: Sicherung und Spiegel
 
-- **Status:** angenommen (2026-12-23)
+- **Status:** angenommen (2026-12-23), ergänzt durch ADR-0132
 - **Kontext:** Wer mit DEVwerft baut, hat sein Projekt oft nur auf einem Rechner und noch
   keinen Git-Dienst. Ein gelöschter Ordner, ein umgeschriebener Verlauf oder ein Defekt
   kostet dann alles. Git allein schützt nicht, was noch nicht committet ist.
@@ -40,7 +40,7 @@
     beim Stand genannt.
   - Von Git LFS sichert ein Stand den Inhalt der Dateien im Arbeitsordner (bis 100 MB). Ältere
     Fassungen und Spiegel enthalten nur die Verweise.
-  - Die Sicherung ist nicht verschlüsselt.
+  - Verschlüsselt ist die Sicherung nur mit Passwort (ADR-0132).
   - Beim Spiegeln werden ältere Commits nicht nach Zugangsdaten durchsucht.
   - Gesichert wird nur, solange DEVwerft läuft. Verpasstes wird beim nächsten Start nachgeholt.
 - **Folgen:** Zustand und Spiegel stehen in `backup.json` im Konfigordner. Die Stände sind

@@ -63,7 +63,8 @@
     ist, dass so etwas nicht übernommen wird.
   - Bearbeitet der Mensch oder eine Sitzung nebenher dieselben Dateien, gibt es wie bisher einen Konflikt.
   - War eine Prüfung schon vorher rot, fällt ein zusätzlicher Fehler in derselben Prüfung nicht auf.
-  - Nach einer Nutzungsgrenze geht ein Pin nicht von selbst weiter.
+  - Nach einer Nutzungsgrenze geht ein Pin nicht von selbst weiter. *Ersetzt durch
+    [ADR-0117](0117-pins-nach-nutzungsgrenze.md).*
   - Das Gespräch gehört nicht zur Sicherung der App-Daten, die Arbeitskopien fehlten dort ohnehin.
   - DEVwerft überschreibt `.git/config` an Ort und Stelle (`git/config.rs`), sonst verliert ein gerade laufender
     abgeschotteter Agent den Schreibschutz darauf (ADR-0043). Ersetzt `git` selbst die Datei, etwa beim Eintragen

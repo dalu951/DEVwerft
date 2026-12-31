@@ -28,7 +28,7 @@
   - **Probeläufe von Hand** bekommen echte Nachweise, damit sich der Weg ohne Release prüfen lässt.
     Die Anleitung verlangt deshalb den Tag (`--source-ref`). Pull Requests bekommen keinen.
 - **Grenzen:**
-  - Die Stückliste nennt keine Lizenzen und keine Beziehungen der Pakete untereinander. Sie enthält auch
+  - Die Stückliste nennt keine Beziehungen der Pakete untereinander, Lizenzen erst seit ADR-0131. Sie enthält auch
     Werkzeuge zum Bauen, aber keine mitgelieferten C-Quellen und keine Systembibliotheken.
   - Einträge im öffentlichen Verzeichnis von Sigstore lassen sich nicht löschen. Sie enthalten
     Repository, Workflow, Commit, Dateinamen und Prüfsummen.

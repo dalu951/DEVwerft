@@ -24,6 +24,17 @@ If the agent deletes or skips tests along the way, DEVwerft asks it about that o
 
 If a test run or build does not finish, DEVwerft ends it after 30 minutes, shows “did not finish” and has the agent fix it. If your checks always take longer, raise the “Time limit for checks” under **Setup**.
 
+### Your computer stays awake
+
+While agents are working, your computer does not go to sleep on its own. The screen still turns off. Once they have all finished or are waiting for you, your usual setting applies again.
+
+- **On battery** the computer may go to sleep, so the battery does not run empty. Plug it in for long work.
+- **If you close the lid** or put the computer to sleep yourself, it usually sleeps anyway. Work then rests until it is awake again. If the agent breaks off, go on with “Continue”.
+- **During a pause at a usage limit** it may sleep, too. Work goes on once it is awake again.
+- **If you start an agent in the terminal yourself,** the computer does not stay awake for it.
+
+You can turn this off under **Setup** with “Keep the computer awake while working”. It also shows whether it applies right now.
+
 ### When something is hidden in the issue
 
 Issues can contain text that the Git service does not show. Strangers use this to secretly give agents instructions. DEVwerft removes such passages before the agent receives the issue. “1 hidden passage removed” shows you what was there. It is often harmless, such as a note from a template. DEVwerft does not judge visible text: read an issue from a stranger before you have it built.
@@ -176,14 +187,17 @@ Under “Agent and permissions” you choose the agent and decide:
 - **What pins may do:** only edit files, or also run commands.
 - **Take over checked work without asking:** If this is off, finished work waits for “Take over”.
 - **Then push to the Git service:** The branch goes to your Git service after every takeover.
+- **Continue by itself after a usage limit:** This is on at first.
 
-“Allow everything” switches all of this on at once. Your budget, the isolation and the checks still apply.
+“Allow everything” switches on commands, taking over and pushing at once. Your budget, the isolation and the checks still apply.
 
 ### When a pin gets stuck
 
 The card says why. A message to the pin gives it a hint, and it tries again. “Try again” also works without one. “Drop” deletes its work. If there are unsaved changes in your project folder, “Save changes and take over” helps.
 
-After a usage limit or a restart the pins rest. Their work is kept, and “Continue all” carries on from there. The conversation and the pins are not part of the backup.
+When your agent reaches its usage limit, the pins take a break. Each one shows when it continues by itself. If the agent names no time, that is in an hour. This happens once per pin, and only while your budget lasts. DEVwerft has to be running then; a restart in between does no harm. “Never mind” takes it back for one pin, “Stop everything” for all. “Continue” carries on right away. Some subscriptions only allow work while you are present. Then the pins wait for you.
+
+If you close DEVwerft while pins are working, they rest afterwards. Their work is kept, and “Continue all” carries on from there. The conversation and the pins are not part of the backup.
 
 ## When work is interrupted
 

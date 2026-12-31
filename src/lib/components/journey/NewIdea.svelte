@@ -2,6 +2,7 @@
   import Pointed from "#lib/components/Pointed.svelte";
   import Dictate from "#lib/components/Dictate.svelte";
   import BringAlong from "#lib/components/journey/BringAlong.svelte";
+  import IdeaStarter from "#lib/components/journey/IdeaStarter.svelte";
   import HelperField from "#lib/components/journey/HelperField.svelte";
   import StylePicker from "#lib/components/design/StylePicker.svelte";
   import type { DesignChoice } from "#lib/design";
@@ -157,6 +158,7 @@
   </label>
   </Dictate>
   </Attachments>
+  {#if !bringing}<IdeaStarter bind:idea disabled={busy} />{/if}
   {/if}
 
   {#if project && !bringing}

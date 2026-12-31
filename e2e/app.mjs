@@ -19,6 +19,8 @@ const evidence = join(root, "target/e2e");
 /** So viele Tabulator-Schritte darf ein Weg höchstens brauchen. */
 const MAX_TABS = 250;
 const PATIENCE = 60_000;
+/** So lange darf die Webansicht brauchen, um zum Element mit dem Fokus zu blättern (ms). */
+const SCROLL = 2_000;
 
 /** Läuft in der Seite: worauf die Tastatur gerade steht. */
 const FOCUS = `
@@ -135,6 +137,11 @@ export function machine(projects = {}, home = mkdtempSync(join(tmpdir(), "devwer
     // Git schreibt unter Windows je nach Einstellung CRLF.
     read: (...parts) => readFileSync(join(home, "Projekte", ...parts), "utf8").replaceAll("\r\n", "\n"),
     env,
+    /** Qwen Code spricht dasselbe Protokoll wie Claude Code, deshalb spielt ihn dieselbe Attrappe. */
+    addQwen: () => {
+      copyFileSync(join(here, "attrappen", "claude.mjs"), join(bin, "qwen.mjs"));
+      install(bin, "qwen.mjs");
+    },
     remove: () => clear(home),
   };
 }
@@ -209,9 +216,13 @@ export class App {
     const hidden = (at) => at && (!at.ring || !at.shown);
     let spot = await this.focus();
     if (hidden(spot)) {
-      // Das Blättern zum Element kann einen Augenblick dauern.
-      await pause(150);
-      spot = await this.focus();
+      // Die Webansicht blättert erst nach dem Fokus zum Element, auf einem ausgelasteten Rechner
+      // deutlich später. Was danach noch verdeckt ist, bleibt ein Fehler.
+      const end = Date.now() + SCROLL;
+      while (hidden(spot) && Date.now() < end) {
+        await pause(50);
+        spot = await this.focus();
+      }
       if (hidden(spot)) this.unseen.set(spot.html, `${spot.name}: ${spot.ring ? `außerhalb des Fensters (${spot.place})` : "ohne Rahmen"}`);
     }
     return spot;
@@ -235,7 +246,7 @@ export class App {
     await this.press(key);
   }
 
-  ready(name) {
+  ready(name, limit) {
     const source = name instanceof RegExp ? name.source : null;
     return this.until(`das Bedienelement „${name}“`, () =>
       this.page.run(
@@ -249,6 +260,7 @@ export class App {
         source ? null : name,
         source,
       ),
+      limit,
     );
   }
 

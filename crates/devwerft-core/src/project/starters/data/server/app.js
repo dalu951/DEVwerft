@@ -1,6 +1,6 @@
 // Verbindet Seite, Adressen und Datenbank.
 import { fileURLToPath } from "node:url";
-import { text, yesNo } from "./check.js";
+import { tableRows, text, yesNo } from "./check.js";
 import { openDatabase } from "./db.js";
 import { entryStore } from "./entries.js";
 import { Problem, createApp } from "./http.js";
@@ -27,6 +27,11 @@ export async function startApp({ port, host, dataDir }) {
   app.post("/api/entries", (context) => {
     context.status = 201;
     return entries.add(input(context.body));
+  });
+  // Eine ganze Tabelle: alles oder nichts. Mit `check` nur die Fehler je Zeile.
+  app.post("/api/entries/import", ({ body }) => {
+    const { items, problems } = tableRows(body, input);
+    return body.check === true ? { problems } : { added: entries.addAll(items) };
   });
   app.put("/api/entries/:id", ({ params, body }) => found(entries.change(params.id, input(body))));
   app.delete("/api/entries/:id", ({ params }) => {

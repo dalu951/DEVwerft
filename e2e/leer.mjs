@@ -13,7 +13,7 @@ import { clear, environment } from "./app.mjs";
 const windows = process.platform === "win32";
 const attrappen = join(dirname(fileURLToPath(import.meta.url)), "attrappen");
 /** Diese Fassung verlangt die App von npm. */
-const claude = JSON.parse(readFileSync(new URL("../crates/devwerft-core/src/harness/checked-versions.json", import.meta.url), "utf8")).find(
+export const claude = JSON.parse(readFileSync(new URL("../crates/devwerft-core/src/harness/checked-versions.json", import.meta.url), "utf8")).find(
   ({ agent }) => agent === "claude",
 );
 /** Was auf dem leeren Rechner nicht zu finden sein darf. */
@@ -54,13 +54,16 @@ function pack(dir, folder, file) {
   return readFileSync(join(dir, file));
 }
 
+const gitVersion = () => execFileSync("git", ["--version"], { encoding: "utf8" }).trim().replace("git version ", "");
+
 /** Ein Paket für npm mit einem Programm aus `attrappen`. */
 function packTool(dir, name, version, program) {
   const folder = join(dir, `paket-${program}`);
   mkdirSync(join(folder, "package"), { recursive: true });
   const manifest = { name, version, type: "module", bin: { [program]: "start.mjs" } };
   writeFileSync(join(folder, "package", "package.json"), JSON.stringify(manifest));
-  const code = readFileSync(join(attrappen, `${program}.mjs`), "utf8");
+  // Nennt der Agent eine andere Fassung als sein Paket, nimmt DEVwerft sie zurück (ADR-0118).
+  const code = readFileSync(join(attrappen, `${program}.mjs`), "utf8").replace(/"\d+\.\d+\.\d+ \(Claude Code\)"/, `"${version} (Claude Code)"`);
   writeFileSync(join(folder, "package", "start.mjs"), `#!/usr/bin/env node\n${code}`);
   return { name, version, manifest, content: pack(folder, "package", "paket.tar.gz") };
 }
@@ -115,6 +118,7 @@ export async function emptyMachine({ online = true } = {}) {
   const names = { ...files, ...(online || !windows ? {} : { "git.zip": Buffer.alloc(1) }) };
   const bundles = Object.entries(names).map(([file, content]) => ({
     tool: file.split(".")[0],
+    version: file.startsWith("node") ? process.versions.node : gitVersion(),
     url: `${from}/${file}`,
     sha256: createHash("sha256").update(content).digest("hex"),
     size: content.length,
@@ -124,6 +128,8 @@ export async function emptyMachine({ online = true } = {}) {
   writeFileSync(list, JSON.stringify(bundles));
   return {
     home,
+    /** Wohin DEVwerft installiert, wie in `toolbox/place.rs`. */
+    tools: join(home, windows ? "AppData/Local/Programs/DEVwerft-Werkzeuge" : ".local/share/devwerft-werkzeuge"),
     env: {
       ...environment(home, searchPath(home)),
       ATTRAPPE_ABGEMELDET: "1",

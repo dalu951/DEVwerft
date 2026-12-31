@@ -136,6 +136,16 @@ impl ProjectRegistry {
         name: Option<&str>,
         now: i64,
     ) -> Result<ProjectEntry, RegistryError> {
+        self.insert(path, name, now, true)
+    }
+
+    fn insert(
+        &self,
+        path: &Path,
+        name: Option<&str>,
+        now: i64,
+        choose: bool,
+    ) -> Result<ProjectEntry, RegistryError> {
         if !path.is_dir() {
             return Err(RegistryError::NotADirectory(path.display().to_string()));
         }
@@ -146,8 +156,11 @@ impl ProjectRegistry {
                 if let Some(name) = name.map(str::trim).filter(|n| !n.is_empty()) {
                     found.name = name.to_string();
                 }
-                list.active = Some(found.id.clone());
-                return Ok(found.clone());
+                let found = found.clone();
+                if choose || list.active.is_none() {
+                    list.active = Some(found.id.clone());
+                }
+                return Ok(found);
             }
             let name = name
                 .map(str::trim)
@@ -160,10 +173,23 @@ impl ProjectRegistry {
                 path,
                 opened: now,
             };
-            list.active = Some(entry.id.clone());
+            if choose || list.active.is_none() {
+                list.active = Some(entry.id.clone());
+            }
             list.projects.push(entry.clone());
             Ok(entry)
         })
+    }
+
+    /// Nimmt einen Ordner auf, ohne ihn zu wählen: Am Rechner arbeitet vielleicht
+    /// gerade jemand in einem anderen Projekt (ADR-0126).
+    pub fn include(
+        &self,
+        path: &Path,
+        name: &str,
+        now: i64,
+    ) -> Result<ProjectEntry, RegistryError> {
+        self.insert(path, Some(name), now, false)
     }
 
     /// Wählt ein Projekt.

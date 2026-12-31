@@ -3,6 +3,7 @@ import { withBudget } from "#lib/budget.svelte";
 import type { CheckNote } from "#lib/checkReasons";
 import { AUTONOMY_LEVELS, toolLabel, type Autonomy, type HarnessInfo, type HarnessKind } from "#lib/harness";
 import { said, t } from "#lib/i18n/index.svelte";
+import { clock } from "#lib/resume.svelte";
 import { invoke } from "#lib/tauri";
 import { levels } from "#lib/upgrade.svelte";
 
@@ -20,6 +21,8 @@ export interface Settings {
   at_once: number;
   merge: boolean;
   push: boolean;
+  /** Nach einer Nutzungsgrenze von selbst weitermachen (ADR-0117). */
+  resume: boolean;
 }
 
 export interface Message {
@@ -50,6 +53,8 @@ export interface Thread {
   checks: CheckNote[];
   commit: string | null;
   cost_usd: number | null;
+  /** Dann geht es nach einer Nutzungsgrenze von selbst weiter (Unix-Sekunden). */
+  again: number | null;
 }
 
 export interface AtWork {
@@ -73,12 +78,17 @@ export type Activity = [project: string, id: number, tool: string, detail: strin
 
 export const over = (thread: Thread) => thread.state === "done" || thread.state === "dropped";
 
+/** Ruht an einer Nutzungsgrenze und macht danach von selbst weiter. */
+export const rests = (thread: Thread) => thread.state === "paused" && thread.again !== null;
+/** Der Zustand für die Anzeige. */
+export const shown = (thread: Thread): ThreadState | "resting" => (rests(thread) ? "resting" : thread.state);
+
 // Oben steht, was den Menschen braucht, dann was läuft.
-const ORDER: ThreadState[] = ["ready", "stuck", "paused", "running", "waiting"];
+const ORDER: ReturnType<typeof shown>[] = ["ready", "stuck", "paused", "running", "waiting", "resting"];
 
 /** Offene Threads, was den Menschen braucht zuerst. Beendete, die neuesten zuerst. */
 export function sorted(threads: Thread[]): { open: Thread[]; ended: Thread[] } {
-  const rank = (thread: Thread) => ORDER.indexOf(thread.state);
+  const rank = (thread: Thread) => ORDER.indexOf(shown(thread));
   return {
     open: threads.filter((th) => !over(th)).sort((a, b) => rank(a) - rank(b) || a.id - b.id),
     ended: threads.filter(over).sort((a, b) => b.id - a.id),
@@ -90,8 +100,8 @@ export function count(threads: Thread[]) {
   return { running: of("running"), waiting: of("waiting"), done: of("done") };
 }
 
-export const tone = (state: ThreadState): string =>
-  ({ waiting: "ui-neutral", running: "ui-neutral", ready: "ui-warn", stuck: "ui-err", paused: "ui-warn", done: "ui-ok", dropped: "ui-neutral" })[state];
+export const tone = (state: ReturnType<typeof shown>): string =>
+  ({ waiting: "ui-neutral", running: "ui-neutral", ready: "ui-warn", stuck: "ui-err", paused: "ui-warn", resting: "ui-neutral", done: "ui-ok", dropped: "ui-neutral" })[state];
 
 export function doing(work: AtWork | undefined): string {
   if (!work) return t("lead.starting");
@@ -101,6 +111,10 @@ export function doing(work: AtWork | undefined): string {
 
 /** Eine Zeile darüber, wo ein Thread steht. */
 export function status(thread: Thread, board: Pick<Board, "waits" | "at_work">): string {
+  if (rests(thread)) {
+    const { time, today } = clock(thread.again!);
+    return t(today ? "lead.rests" : "lead.restsDay", { time });
+  }
   switch (thread.state) {
     case "running":
       return doing(board.at_work[thread.id]);

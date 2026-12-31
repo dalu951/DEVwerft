@@ -1,7 +1,6 @@
 // Ein erfundener Rechner für die Vorführung (ADR-0094). Er versteht dieselben
 // Befehle wie mobile/src-tauri und antwortet über denselben Kanal. So laufen
 // Oberfläche und Ablauf wie im Ernstfall, nur ohne Netz.
-import type { ProductStep, RemoteJourney } from "#lib/afar.svelte";
 import type { ChangeDetail, ChangedFile, ChangeList, Checks } from "#lib/changes";
 import type { FeedEvent, PausedWork, SessionSummary, ToCompanion, Update } from "#lib/companion";
 import type { Explanation } from "#lib/explain.svelte";
@@ -10,15 +9,16 @@ import type { Answer, SessionEvent } from "#lib/harness";
 import type { Entry, SessionStatus } from "#lib/history";
 import type { ReviewHunk, ReviewLine } from "#lib/hunks";
 import { i18n, t } from "#lib/i18n/index.svelte";
-import type { LogKind, ProductPicture } from "#lib/journey";
 import type { Ask, Page, Past } from "#lib/talk.svelte";
-import type { TrialReport } from "#lib/trial";
 import deBefore from "./de-before.png?inline";
 import dePhone from "./de-phone.png?inline";
 import deStart from "./de-start.png?inline";
 import enBefore from "./en-before.png?inline";
 import enPhone from "./en-phone.png?inline";
 import enStart from "./en-start.png?inline";
+import { BEAT, DemoProduct, recipes } from "./product";
+
+export { BEAT };
 
 type Request = Extract<SessionEvent, { kind: "approval" } | { kind: "question" }>;
 
@@ -56,8 +56,6 @@ const SITE = "demo-site";
 const HOUR = 3_600;
 /** Zeiten sind Sekunden, wie im Kern. */
 const now = () => Math.floor(Date.now() / 1000);
-/** Zeit je Schritt. Man soll mitlesen können. */
-export const BEAT = 1_600;
 /** So viele Einträge kommen auf einmal. */
 const PAGE = 12;
 const PULL = "https://example.org/pull/12";
@@ -70,15 +68,13 @@ export class DemoDesktop {
   #count = 10;
   #chats: Chat[] = [];
   #flows: Flow[] = [];
-  #product: RemoteJourney;
-  /** Was „Mein Produkt“ als Nächstes tut. */
-  #plan: (() => void)[] = [];
-  #planTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Projekte mit „Mein Produkt“, die neuesten zuletzt. */
+  #products = new Map<string, DemoProduct>();
 
   constructor() {
     this.#chats = this.#firstChats();
     this.#flows = [this.#newFlow(2, SITE, t("demo.flow.task"))];
-    this.#product = this.#firstProduct();
+    this.#products.set(APP, new DemoProduct(recipes(), () => this.#projects()));
   }
 
   /** Nimmt entgegen, was sonst an Tauri ginge. */
@@ -126,13 +122,13 @@ export class DemoDesktop {
       this.#playFlow(flow);
     }
     for (const chat of this.#chats) this.#play(chat);
-    this.#playPlan();
+    for (const product of this.#products.values()) product.play();
   }
 
   #rest() {
     for (const timer of this.#timers) clearTimeout(timer);
     this.#timers.clear();
-    clearTimeout(this.#planTimer);
+    for (const product of this.#products.values()) product.rest();
   }
 
   #later(action: () => void) {
@@ -169,17 +165,17 @@ export class DemoDesktop {
     this.#send({
       type: "projects",
       remote_control: true,
-      abilities: { history: true, "follow-up": true, product: true, decide: true, changes: true, explain: true },
+      abilities: { history: true, "follow-up": true, product: true, decide: true, changes: true, explain: true, begin: true },
       projects: [
-        {
-          id: APP,
-          name: t("demo.app"),
+        ...[...this.#products].map(([id, { view }]) => ({
+          id,
+          name: view.journey.name,
           branch: "main",
           dirty: 0,
-          running: running(APP) + Number(this.#product.running),
+          running: running(id) + Number(view.running),
           product: true,
-          product_waits: this.#product.journey.status.state === "needs-you",
-        },
+          product_waits: view.journey.status.state === "needs-you",
+        })),
         { id: SITE, name: t("demo.site"), branch: "kontakt", dirty: FILES.length, running: running(SITE) },
       ],
     });
@@ -236,8 +232,14 @@ export class DemoDesktop {
     ]);
   }
 
+  #product(project: string): DemoProduct {
+    const product = this.#products.get(project);
+    if (!product) throw new Error(t("demo.unknown"));
+    return product;
+  }
+
   #projectOf(chat: Chat) {
-    return t(chat.project === APP ? "demo.app" : "demo.site");
+    return this.#products.get(chat.project)?.view.journey.name ?? t("demo.site");
   }
 
   #work(chat: Chat, script: Beat[]) {
@@ -391,11 +393,24 @@ export class DemoDesktop {
         return this.#status();
       }
       case "product":
-        return this.#product;
-      case "product-step":
-        this.#step(ask.step);
+        return this.#product(ask.project).view;
+      case "product-step": {
+        const product = this.#product(ask.project);
+        product.step(ask.step);
         this.#projects();
-        return this.#product;
+        return product.view;
+      }
+      case "begin": {
+        const id = `idea-${ask.key}`;
+        if (!this.#products.has(id)) {
+          this.#products.set(id, DemoProduct.begun(ask.name, ask.idea, () => this.#projects()));
+          this.#projects();
+        }
+        return { project: id };
+      }
+      case "begin-photo":
+        // Fotos fordert die Vorführung nie an, sie blieben ohnehin auf dem Handy.
+        return;
       case "product-picture": {
         const data = picture(ask.name);
         return { data, total: Math.floor((data.length * 3) / 4), mark: ask.name };
@@ -451,148 +466,6 @@ export class DemoDesktop {
       entries: c.entries.slice(first, end),
       shifting: false,
     };
-  }
-
-  // „Mein Produkt“
-
-  #step(step: ProductStep) {
-    const p = this.#product;
-    const j = p.journey;
-    switch (step.do) {
-      case "confirm": {
-        const shown = j.picture!;
-        const kept = shown.features.filter((_, i) => step.keep.includes(i));
-        const dropped = shown.features.filter((_, i) => !step.keep.includes(i)).map((f) => f.title);
-        j.picture = {
-          ...shown,
-          features: kept,
-          later: [...shown.later, ...dropped],
-          questions: shown.questions.map((q, i) => ({ ...q, answer: q.options[step.answers[i] ?? q.recommended] })),
-        };
-        this.#log("confirmed");
-        j.stage = "plan";
-        this.#run([
-          () => {
-            p.steps = kept.map((f, i) => ({ id: `s${i}`, title: f.title, status: "open" }));
-            this.#log("planned", String(kept.length));
-            j.stage = "build";
-          },
-          ...kept.flatMap((_, i) => this.#build(i, i === 1)),
-          ...this.#check(),
-        ]);
-        return;
-      }
-      case "revise":
-        j.picture = { ...j.picture!, features: [...j.picture!.features, { title: step.text, detail: "" }] };
-        p.seen = `bild-${++this.#count}`;
-        return;
-      case "wish":
-        j.wishes = [...j.wishes, step.text];
-        // Baut er gerade, kommt der Wunsch danach dran.
-        if (j.status.state === "idle") this.#run(this.#grant());
-        return;
-      case "retry":
-        this.#log("task-retry", this.#stuck()?.title);
-        return this.#run(this.#plan);
-      case "skip": {
-        const task = this.#stuck();
-        if (task) task.status = "done";
-        this.#log("task-skipped", task?.title);
-        // Die Schritte zum Fertigbauen dieser Aufgabe entfallen.
-        return this.#run(this.#plan.slice(1));
-      }
-      case "pause":
-        clearTimeout(this.#planTimer);
-        p.running = false;
-        j.status = { state: "paused" };
-        return this.#log("paused");
-      case "continue":
-        return this.#run(this.#plan);
-    }
-  }
-
-  #stuck() {
-    return this.#product.steps.find((s) => s.status === "blocked");
-  }
-
-  #run(plan: (() => void)[]) {
-    this.#plan = plan;
-    this.#product.running = true;
-    this.#product.journey.status = { state: "working" };
-    this.#playPlan();
-  }
-
-  #playPlan() {
-    clearTimeout(this.#planTimer);
-    if (!this.#product.running) return;
-    this.#planTimer = setTimeout(() => {
-      this.#plan.shift()?.();
-      this.#projects();
-      this.#playPlan();
-    }, BEAT);
-  }
-
-  /** Baut eine Aufgabe. Eine davon braucht einen Tipp, damit man auch das sieht. */
-  #build(at: number, stuck: boolean): (() => void)[] {
-    const p = this.#product;
-    const task = () => p.steps[at];
-    const begin = () => {
-      task().status = "in_progress";
-      p.live = { task: { id: task().id, title: task().title }, phase: "implement", tool: "", detail: "" };
-    };
-    const halt = () => {
-      task().status = "blocked";
-      p.running = false;
-      p.journey.status = {
-        state: "needs-you",
-        need: "stuck",
-        tasks: [{ id: task().id, title: task().title, reason: t("demo.product.stuck"), ways: [t("demo.product.way1"), t("demo.product.way2")].map((title) => ({ title, order: title })) }],
-      };
-      this.#log("task-stuck", task().title);
-    };
-    const end = () => {
-      task().status = "done";
-      p.live = { task: null, phase: null, tool: "", detail: "" };
-      this.#log("task-done", task().title);
-    };
-    return stuck ? [begin, halt, end] : [begin, end];
-  }
-
-  #check(): (() => void)[] {
-    const p = this.#product;
-    return [
-      () => {
-        p.journey.stage = "check";
-        p.live = { task: null, phase: null, tool: "browser", detail: "" };
-      },
-      () => {
-        p.journey.stage = "live";
-        p.journey.released = true;
-        p.journey.trial = trial(p.journey.picture!);
-        p.live = { task: null, phase: null, tool: "", detail: "" };
-        this.#log("finished");
-        if (p.journey.wishes.length) return this.#run(this.#grant());
-        p.running = false;
-        p.journey.status = { state: "idle" };
-      },
-    ];
-  }
-
-  /** Macht aus den Wünschen Aufgaben und baut sie. */
-  #grant(): (() => void)[] {
-    const p = this.#product;
-    const first = p.steps.length;
-    const wishes = p.journey.wishes;
-    p.steps = [...p.steps, ...wishes.map((title, i) => ({ id: `s${first + i}`, title, status: "open" as const }))];
-    p.journey.wishes = [];
-    p.journey.stage = "build";
-    this.#log("wish-planned", String(wishes.length));
-    return [...wishes.flatMap((_, i) => this.#build(first + i, false)), ...this.#check()];
-  }
-
-  #log(kind: LogKind, detail = "") {
-    const { journey } = this.#product;
-    journey.log = [{ at: now(), kind, detail }, ...journey.log];
   }
 
   // Der Stand am Anfang
@@ -675,45 +548,6 @@ export class DemoDesktop {
     menu.pause = { until, at: until + 60 };
     return [form, search, colors, menu];
   }
-
-  #firstProduct(): RemoteJourney {
-    const feature = (key: "add" | "find" | "list") => ({ title: t(`demo.product.${key}`), detail: t(`demo.product.${key}Detail`) });
-    return {
-      journey: {
-        name: t("demo.app"),
-        stage: "confirm",
-        status: { state: "needs-you", need: "confirm" },
-        picture: {
-          title: t("demo.app"),
-          summary: t("demo.product.summary"),
-          audience: t("demo.product.audience"),
-          features: [feature("add"), feature("find"), feature("list")],
-          later: [t("demo.product.later")],
-          technology: t("demo.product.technology"),
-          questions: [
-            {
-              question: t("demo.product.question"),
-              options: [t("demo.product.onlyMe"), t("demo.product.family")],
-              recommended: 0,
-              answer: null,
-            },
-          ],
-        },
-        wishes: [],
-        inbox: [],
-        released: false,
-        trial: null,
-        log: [
-          { at: now() - HOUR, kind: "picture-ready", detail: t("demo.app") },
-          { at: now() - 2 * HOUR, kind: "started", detail: "" },
-        ],
-      },
-      running: false,
-      live: { task: null, phase: null, tool: "", detail: "" },
-      steps: [],
-      seen: "bild-1",
-    };
-  }
 }
 
 const AGENTS: Record<string, string> = {
@@ -737,33 +571,6 @@ function picture(name: string): string {
   const src = all[name];
   if (!src) throw new Error(t("demo.unknown"));
   return src.slice(src.indexOf(",") + 1);
-}
-
-/** Der Probelauf: Die erste Funktion mit Bildern, die anderen ohne. */
-function trial(shown: ProductPicture): TrialReport {
-  const recipe = t("demo.product.recipe");
-  return {
-    at: now(),
-    commit: "",
-    unseen: null,
-    faults: [],
-    pictures: ["start.png", "start-handy.png"],
-    features: shown.features.map(({ title }, i) => ({
-      feature: title,
-      route: {
-        feature: title,
-        steps: [
-          { do: "type", on: t("demo.product.field"), text: recipe },
-          { do: "click", on: t("demo.product.save") },
-          { do: "expect", text: recipe },
-        ],
-      },
-      failure: null,
-      skip: null,
-      before: i === 0 ? "vorher.png" : null,
-      after: i === 0 ? "start.png" : null,
-    })),
-  };
 }
 
 const file = (path: string, change: ChangedFile["change"], added: number, removed: number, rest: Partial<ChangedFile> = {}): ChangedFile => ({

@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use devwerft_core::care::SystemDirRunner;
 use devwerft_core::publish::{Site, prepare};
-use devwerft_core::share::Share;
+use devwerft_core::share::{Content, Share};
 
 const LONG: Duration = Duration::from_secs(60);
 
@@ -56,7 +56,7 @@ fn open(
     changed: impl Fn() + Send + Sync + 'static,
 ) -> (Share, SocketAddr, String) {
     let share = Share::open(
-        site(),
+        Content::Page(site()),
         Ipv4Addr::LOCALHOST,
         limit,
         "Bitte neu scannen".into(),

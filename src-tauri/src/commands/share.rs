@@ -1,4 +1,4 @@
-//! Produkte am eigenen Handy ansehen (ADR-0109). Geöffnet wird nur auf Klick, nur im
+//! Produkte am eigenen Handy ansehen (ADR-0109, ADR-0133). Geöffnet wird nur auf Klick, nur im
 //! eigenen Netz und nur für kurze Zeit. Mit der App endet jede Freigabe.
 
 use std::collections::HashMap;
@@ -10,10 +10,11 @@ use std::time::Duration;
 
 use devwerft_core::journey::PatientRunner;
 use devwerft_core::project::Block;
-use devwerft_core::publish::{Obstacle, Site, prepare};
-use devwerft_core::share::{Network, Share, networks};
+use devwerft_core::publish::{Obstacle, Site, prepare, prepare_local};
+use devwerft_core::share::{Content, Network, Product, Share, networks};
+use devwerft_core::vault;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager};
 
 use super::blocking;
 
@@ -56,11 +57,21 @@ impl Shares {
 
     /// Beendet Bauen und Freigabe.
     fn close(&self, project: &Path) {
-        if let Some(slot) = self.lock().get_mut(project) {
+        let share = self.lock().get_mut(project).and_then(|slot| {
             if let Some(cancel) = &slot.preparing {
                 cancel.store(true, Ordering::Relaxed);
             }
-            slot.share = None;
+            slot.share.take()
+        });
+        // Erst nach dem Sperren: Ein Produkt zu beenden dauert einen Augenblick.
+        drop(share);
+    }
+
+    /// Für das Ende der App: Kopien der Einträge sollen nicht liegen bleiben.
+    pub fn close_all(&self) {
+        let slots = std::mem::take(&mut *self.lock());
+        for cancel in slots.values().filter_map(|s| s.preparing.as_ref()) {
+            cancel.store(true, Ordering::Relaxed);
         }
     }
 
@@ -72,7 +83,13 @@ impl Shares {
     }
 
     fn put(&self, project: &Path, share: Share) {
-        self.lock().entry(project.to_path_buf()).or_default().share = Some(share);
+        let old = self
+            .lock()
+            .entry(project.to_path_buf())
+            .or_default()
+            .share
+            .replace(share);
+        drop(old);
     }
 }
 
@@ -112,6 +129,32 @@ pub struct Open {
     pub needs_server: bool,
     pub address: Ipv4Addr,
     pub networks: Vec<Network>,
+    /// Das Produkt läuft mit eigener Datenbank, und nur ein Gerät darf hinein.
+    pub product: Option<OpenProduct>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct OpenProduct {
+    /// Das Handy arbeitet mit einer Kopie der Einträge, sonst begann es leer.
+    pub copied: bool,
+    pub accounts: bool,
+}
+
+/// Was das Produkt auf diesem Rechner gespeichert hat.
+#[derive(Debug, Clone, Serialize)]
+pub struct Data {
+    pub entries: u64,
+    /// Mit Anmeldung beginnt es am Handy immer leer.
+    pub accounts: bool,
+}
+
+fn data(project: &Path) -> Option<Data> {
+    let block = Block::of(project)?;
+    let now = vault::now(&project.join(vault::DATA));
+    Some(Data {
+        entries: now.and_then(|n| n.entries).unwrap_or(0),
+        accounts: block == Block::Login,
+    })
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -120,6 +163,8 @@ pub struct ShareView {
     pub open: Option<Open>,
     /// Was dem Ansehen im Weg steht.
     pub obstacle: Option<Obstacle>,
+    /// Nur bei Produkten mit eigener Datenbank.
+    pub data: Option<Data>,
 }
 
 /// Ein QR-Code als SVG, für die Kamera eines Handys.
@@ -134,10 +179,14 @@ pub fn qr(text: &str) -> Result<String, String> {
 }
 
 fn view(app: &AppHandle, project: &Path) -> Result<ShareView, String> {
+    let data = data(project);
     let state = app.state::<Shares>();
     let all = state.lock();
     let Some(slot) = all.get(project) else {
-        return Ok(ShareView::default());
+        return Ok(ShareView {
+            data,
+            ..ShareView::default()
+        });
     };
     let open = match slot.share.as_ref().filter(|s| s.is_open()) {
         Some(share) => Some(Open {
@@ -148,6 +197,10 @@ fn view(app: &AppHandle, project: &Path) -> Result<ShareView, String> {
             needs_server: share.site().needs_server,
             address: share.address(),
             networks: networks(),
+            product: share.product().map(|p| OpenProduct {
+                copied: p.copied(),
+                accounts: p.accounts(),
+            }),
         }),
         None => None,
     };
@@ -155,6 +208,7 @@ fn view(app: &AppHandle, project: &Path) -> Result<ShareView, String> {
         preparing: slot.preparing.is_some(),
         open,
         obstacle: None,
+        data,
     })
 }
 
@@ -177,13 +231,15 @@ fn refusal(text: &str) -> String {
 }
 
 /// Baut den gesicherten Stand und öffnet ihn im eigenen Netz. `text` liest, wer
-/// keinen gültigen Code hat.
+/// keinen gültigen Code hat. Mit `copy` arbeitet ein Produkt mit eigener Datenbank
+/// mit einer Kopie der Einträge, sonst beginnt es leer. An die echten kommt es nie.
 #[tauri::command]
 pub async fn share_open(
     app: AppHandle,
     project: PathBuf,
     address: Option<Ipv4Addr>,
     text: String,
+    copy: bool,
 ) -> Result<ShareView, String> {
     blocking(move || {
         let known = networks();
@@ -200,10 +256,6 @@ pub async fn share_open(
                 ..ShareView::default()
             })
         };
-        // Eine eigene Datenbank bleibt auf diesem Rechner (ADR-0064).
-        if Block::of(&project).is_some() {
-            return blocked(Obstacle::NeedsServer);
-        }
         let state = app.state::<Shares>();
         let cancel = state.begin(&project)?;
         let shift = Shift {
@@ -216,19 +268,32 @@ pub async fn share_open(
             None => {
                 let revision = super::publish::revision(&app, &project);
                 let runner = PatientRunner::new(Arc::clone(&cancel), BUILD_LIMIT);
-                let made = prepare(&project, &revision, &runner);
+                let made = if Block::of(&project).is_some() {
+                    prepare_local(&project, &revision, &runner)
+                } else {
+                    prepare(&project, &revision, &runner)
+                };
                 if cancel.load(Ordering::Relaxed) {
                     return Ok(ShareView::default());
                 }
                 match made.map_err(|e| e.to_string())? {
-                    Ok(site) if site.server => return blocked(Obstacle::NeedsServer),
                     Ok(site) => Arc::new(site),
                     Err(obstacle) => return blocked(obstacle),
                 }
             }
         };
         let teller = (app.clone(), project.clone());
-        let share = Share::open(site, address, limit(), refusal(&text), move || {
+        let content = if site.server {
+            let entries = copy.then(|| project.join(vault::DATA));
+            match Product::start(site, entries.as_deref(), &cancel) {
+                Ok(product) => Content::Product(Box::new(product)),
+                Err(_) if cancel.load(Ordering::Relaxed) => return Ok(ShareView::default()),
+                Err(err) => return Err(err.to_string()),
+            }
+        } else {
+            Content::Page(site)
+        };
+        let share = Share::open(content, address, limit(), refusal(&text), move || {
             let _ = teller.0.emit(CHANGED, &teller.1);
         })
         .map_err(|e| format!("Dein Produkt ließ sich im Heimnetz nicht öffnen: {e}"))?;
@@ -241,11 +306,32 @@ pub async fn share_open(
     .await
 }
 
+/// Neuer Code für dasselbe laufende Produkt. Das bisherige Gerät ist damit ausgesperrt.
+#[tauri::command]
+pub async fn share_renew(app: AppHandle, project: PathBuf) -> Result<ShareView, String> {
+    blocking(move || {
+        if let Some(share) = app
+            .state::<Shares>()
+            .lock()
+            .get(&project)
+            .and_then(|slot| slot.share.as_ref())
+        {
+            share.renew().map_err(|e| e.to_string())?;
+        }
+        view(&app, &project)
+    })
+    .await
+}
+
 /// Hält das Bauen an oder beendet die Freigabe.
 #[tauri::command]
-pub fn share_close(app: AppHandle, project: PathBuf, shares: State<'_, Shares>) {
-    shares.close(&project);
-    let _ = app.emit(CHANGED, &project);
+pub async fn share_close(app: AppHandle, project: PathBuf) -> Result<(), String> {
+    blocking(move || {
+        app.state::<Shares>().close(&project);
+        let _ = app.emit(CHANGED, &project);
+        Ok::<_, String>(())
+    })
+    .await
 }
 
 #[cfg(test)]
@@ -264,6 +350,9 @@ mod tests {
         shares.close(project);
         assert!(cancel.load(Ordering::Relaxed));
         assert!(shares.site(project).is_none());
+        let other = shares.begin(Path::new("/r")).unwrap();
+        shares.close_all();
+        assert!(other.load(Ordering::Relaxed) && !shares.busy());
     }
 
     #[test]

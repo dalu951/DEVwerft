@@ -11,6 +11,7 @@
 //!   verlangt vor dem Veröffentlichen eine Bestätigung.
 
 mod rules;
+pub(crate) mod run;
 mod survey;
 mod trial;
 mod visit;

@@ -273,6 +273,7 @@ pub fn start(app: &AppHandle) {
                 }
                 Err(err) => fault("Vormerkungen nicht lesbar", err),
             }
+            super::lead::wake(&app);
             std::thread::sleep(TICK);
         }
     });

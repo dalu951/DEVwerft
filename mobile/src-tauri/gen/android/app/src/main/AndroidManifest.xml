@@ -2,6 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Ohne diese Angabe sieht die App ab Android 11 keine Kamera-App und zeigt nur die Bildauswahl (ADR-0126). -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+    </queries>
+
     <!-- Der Schlüssel der Kopplung gehört nur auf dieses Gerät, nicht in eine Sicherung (ADR-0094). -->
     <application
         android:allowBackup="false"

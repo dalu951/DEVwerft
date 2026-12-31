@@ -1,6 +1,7 @@
 //! Steuert einen Browser über das Chrome DevTools Protocol. Nur das Nötige:
 //! eine Seite öffnen, bedienen, fotografieren und mithören, was schiefgeht.
 
+use std::collections::BTreeSet;
 use std::io::{self, BufRead, BufReader};
 use std::net::TcpStream;
 use std::path::Path;
@@ -55,6 +56,13 @@ pub(crate) struct Browser<'a> {
     context: Option<String>,
     origin: String,
     pub noise: Noise,
+    /// Zugangsschlüssel, die nie beim Browser ankommen dürfen (ADR-0129).
+    pub secrets: Vec<String>,
+    /// Einer davon kam doch an.
+    pub leaked: bool,
+    /// Antworten des Produkts, die noch darauf geprüft werden.
+    answers: BTreeSet<String>,
+    bodies: BTreeSet<u64>,
     _profile: TempDir,
 }
 
@@ -159,6 +167,10 @@ impl<'a> Browser<'a> {
                 context: None,
                 origin: String::new(),
                 noise: Noise::default(),
+                secrets: Vec::new(),
+                leaked: false,
+                answers: BTreeSet::new(),
+                bodies: BTreeSet::new(),
                 _profile: profile,
             }),
             Err(err) => {
@@ -408,8 +420,62 @@ impl<'a> Browser<'a> {
             && message["sessionId"].as_str() == self.session.as_deref()
         {
             self.notice(&message)?;
+            if !self.secrets.is_empty() {
+                self.watch_keys(&message)?;
+            }
+        }
+        if let Some(id) = message["id"].as_u64()
+            && self.bodies.remove(&id)
+        {
+            // Ohne Angabe der Art kommt auch Text als Base64 an.
+            let result = &message["result"];
+            let body = result["body"].as_str().unwrap_or_default();
+            match result["base64Encoded"].as_bool() {
+                Some(true) => {
+                    let bytes = base64::engine::general_purpose::STANDARD.decode(body);
+                    let text = String::from_utf8_lossy(&bytes.unwrap_or_default()).into_owned();
+                    self.compare(&Value::String(text));
+                }
+                _ => self.compare(&result["body"]),
+            }
         }
         Ok(Some(message))
+    }
+
+    /// Steht ein Schlüssel in einer Anfrage der Seite oder in einer Antwort des
+    /// eigenen Servers? Antworten fremder Dienste zählen nicht.
+    fn watch_keys(&mut self, message: &Value) -> Result<(), Broken> {
+        let params = &message["params"];
+        let id = params["requestId"].as_str().unwrap_or_default();
+        match message["method"].as_str().unwrap_or_default() {
+            "Network.requestWillBeSent" => self.compare(&params["request"]),
+            "Network.responseReceived" => {
+                let own = params["response"]["url"]
+                    .as_str()
+                    .is_some_and(|url| url.starts_with(&self.origin));
+                if own {
+                    self.answers.insert(id.to_string());
+                }
+                self.compare(&params["response"]["headers"]);
+            }
+            "Network.loadingFinished" if self.answers.remove(id) => {
+                let id = self.send("Network.getResponseBody", json!({"requestId": id}))?;
+                self.bodies.insert(id);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    fn compare(&mut self, value: &Value) {
+        self.leaked |= match value {
+            Value::String(text) => self.secrets.iter().any(|secret| {
+                text.contains(secret.as_str()) || text.contains(url_encoded(secret).as_str())
+            }),
+            Value::Array(list) => return list.iter().for_each(|v| self.compare(v)),
+            Value::Object(map) => return map.values().for_each(|v| self.compare(v)),
+            _ => false,
+        };
     }
 
     fn notice(&mut self, message: &Value) -> Result<(), Broken> {
@@ -482,6 +548,18 @@ fn add(list: &mut Vec<String>, text: String) {
     if list.len() < MAX_NOISE && !text.trim().is_empty() && !list.contains(&text) {
         list.push(text);
     }
+}
+
+/// So steht ein Text in einer Adresse.
+fn url_encoded(text: &str) -> String {
+    text.bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                char::from(b).to_string()
+            }
+            _ => format!("%{b:02X}"),
+        })
+        .collect()
 }
 
 fn text(value: &Value) -> String {

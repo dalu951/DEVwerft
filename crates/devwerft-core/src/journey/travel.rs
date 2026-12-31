@@ -12,12 +12,15 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use super::model::{Journey, LogKind, Stage, Status};
+use super::report::Round;
 use super::trouble::Trouble;
 use super::workshop::{commit_all, failed, git, settle_repo};
 use crate::care::git_command;
 use crate::git::Repo;
+use crate::process::HeldOutput;
 use crate::project::Block;
 use crate::roadmap::{REOPENED, Rewound, Roadmap, TRAILER, rewind, store};
+use crate::trial::KEPT;
 use crate::vault::{self, Copy, DATA, DATABASE, Migrations, Now, OWN_BACKUPS, Vault, VaultError};
 
 /// So viele Datenkopien stehen zur Wahl.
@@ -42,6 +45,19 @@ pub struct Offer {
     pub id: String,
     pub at: i64,
     pub entries: Option<u64>,
+    /// Diese Kopie wurde zu genau diesem Stand gemerkt.
+    pub own: bool,
+}
+
+impl Offer {
+    fn of(copy: Copy, own: bool) -> Self {
+        Self {
+            id: copy.id,
+            at: copy.at,
+            entries: copy.entries,
+            own,
+        }
+    }
 }
 
 /// Was beim Zurückgehen geschieht, bevor es geschieht.
@@ -89,10 +105,10 @@ fn known_commit(commit: &str) -> Result<(), String> {
 }
 
 /// Eine Datei aus einem Commit, unverändert.
-fn file_at(root: &Path, commit: &str, path: &str) -> Option<Vec<u8>> {
+pub(super) fn file_at(root: &Path, commit: &str, path: &str) -> Option<Vec<u8>> {
     let out = git_command(root, None)
         .args(["cat-file", "blob", &format!("{commit}:{path}")])
-        .output()
+        .held_output()
         .ok()?;
     out.status.success().then_some(out.stdout)
 }
@@ -121,6 +137,28 @@ fn migrations_at(root: &Path, commit: &str) -> Option<Migrations> {
 fn plan_at(root: &Path, commit: &str) -> Option<Roadmap> {
     let text = file_at(root, commit, &format!("{}/{}", store::DIR, store::FILE))?;
     serde_json::from_slice(&text).ok()
+}
+
+/// Die Daten, wie sie zu Stand Nummer `nr` gehörten. Beim jetzigen entsteht eine
+/// Kopie. Sonst ist es die letzte passende, bevor der nächste Stand kam: Vor
+/// jeder Änderung am Produkt hebt DEVwerft die Daten auf.
+pub(super) fn copy_for(
+    journey: &Journey,
+    nr: usize,
+    vault: &Vault,
+) -> Result<Option<Copy>, VaultError> {
+    let root = &journey.project;
+    let Some(next) = nr.checked_sub(1).map(|i| journey.savepoints[i].at) else {
+        return match Block::of(root) {
+            Some(_) => vault.keep(&root.join(DATA)),
+            None => Ok(None),
+        };
+    };
+    let mut copies = Data::look(root, &journey.savepoints[nr].commit, vault).copies;
+    copies.retain(|(_, c)| c.at <= next);
+    let exact = copies.iter().position(|(fit, _)| *fit == Fit::Exact);
+    let found = exact.unwrap_or(0);
+    Ok((found < copies.len()).then(|| copies.swap_remove(found).1))
 }
 
 struct Data {
@@ -212,24 +250,29 @@ pub fn outlook(journey: &Journey, commit: &str, vault: &Vault) -> Result<Outlook
         _ => Vec::new(),
     };
     let data = Data::look(root, commit, vault);
+    let state = journey.savepoints.iter().find(|s| s.commit == commit);
+    let own = state.and_then(|s| s.copy.as_deref());
     Ok(Outlook {
         undone,
         now: data.now.as_ref().map(|n| Offer {
             id: String::new(),
             at: chrono::Utc::now().timestamp(),
             entries: n.entries,
+            own: false,
         }),
         keep_fits: data.fit > Fit::No,
         proposal: data.proposal(),
         copies: data
             .copies
             .into_iter()
-            .take(MAX_OFFERS)
-            .map(|(_, c)| Offer {
-                id: c.id,
-                at: c.at,
-                entries: c.entries,
+            .map(|(_, c)| {
+                let own = own == Some(c.id.as_str());
+                Offer::of(c, own)
             })
+            .enumerate()
+            // Die gemerkte Kopie steht auch dann zur Wahl, wenn sie alt ist.
+            .filter(|(nr, offer)| *nr < MAX_OFFERS || offer.own)
+            .map(|(_, offer)| offer)
             .collect(),
     })
 }
@@ -309,7 +352,7 @@ pub fn travel(
         .savepoints
         .iter()
         .find(|s| s.commit == trip.commit)
-        .map(|s| s.label.clone())
+        .map(|s| s.shown().to_string())
         .ok_or("Dieser Stand ist nicht bekannt.")?;
     let only_data = is_current(journey, &trip.commit);
     let root = journey.project.clone();
@@ -342,10 +385,13 @@ pub fn travel(
         DataChoice::Copy { id } => Some(lay_out(id).map_err(|e| e.to_string())?),
         DataChoice::Keep | DataChoice::Empty => None,
     };
+    // Die Kopie gehört noch zum bisherigen Stand, der neue beginnt danach.
+    let mut now = now;
     if data.now.is_some() {
-        vault
+        let kept = vault
             .keep(&root.join(DATA))
             .map_err(|e| format!("Es ist nichts geändert. {e}"))?;
+        now = now.max(kept.map_or(now, |c| c.at));
     }
     let swap = match trip.data {
         DataChoice::Keep => None,
@@ -359,6 +405,7 @@ pub fn travel(
         match bring_code(&repo, &root, trip, today) {
             Ok((made, rewound)) => {
                 journey.savepoint(now, &made, &label);
+                vault.album().again(&trip.commit, &made);
                 rewound
             }
             Err(err) => {
@@ -388,6 +435,8 @@ pub fn travel(
     if !only_data {
         // Bilder und Klickwege zeigen den Stand, der eben noch galt (ADR-0063).
         journey.trial = None;
+        journey.care = None;
+        journey.round = Round::default();
         let open = !rewound.undone.is_empty() && !trip.leave_out;
         if open && matches!(journey.stage, Stage::Check | Stage::Live) {
             journey.stage = Stage::Build;
@@ -402,6 +451,23 @@ pub fn travel(
 /// Der Git-Ordner des Projekts: auf demselben Laufwerk und nie Teil eines Commits.
 pub(super) fn repo_dir(root: &Path) -> Result<PathBuf, Trouble> {
     git(root, &["rev-parse", "--absolute-git-dir"]).map(PathBuf::from)
+}
+
+/// Bringt eine einzelne Datei auf den Stand von `commit`, auch wenn es sie dort
+/// noch nicht gab. `true`, wenn sie vorher anders war.
+pub(super) fn bring_file(root: &Path, commit: &str, path: &str) -> Result<bool, Trouble> {
+    let then = file_at(root, commit, path);
+    if then == file_at(root, "HEAD", path) {
+        return Ok(false);
+    }
+    if then.is_some() {
+        let source = format!("--source={commit}");
+        let args = ["restore", &source, "--staged", "--worktree", "--", path];
+        git(root, &args)?;
+    } else {
+        git(root, &["rm", "--quiet", "--force", "--", path])?;
+    }
+    Ok(true)
 }
 
 /// Holt den Code als neuen Commit zurück und gleicht den Plan an.
@@ -434,6 +500,8 @@ fn bring_code(
             &["restore", &source, "--staged", "--worktree", "--", &marker],
         )?;
     }
+    // Klickwege prüfen genau diesen Code. Solche von später würden an ihm scheitern.
+    bring_file(root, commit, KEPT)?;
     let mut rewound = Rewound::default();
     if let Some(plan) = &mut plan {
         let then = plan_at(root, commit);
@@ -473,6 +541,7 @@ mod tests {
             bytes: 0,
             entries: None,
             migrations: None,
+            held: false,
         }
     }
 

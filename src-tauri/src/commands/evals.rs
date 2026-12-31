@@ -13,11 +13,14 @@ use devwerft_core::evals::{
 use devwerft_core::history::{Books, BudgetRule};
 use devwerft_core::logins;
 use devwerft_core::models::{HarnessEnv, ModelStore};
+use devwerft_core::process::HeldOutput;
+use devwerft_core::project::Use;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
 use super::blocking;
 use super::forge::Keyring;
+use super::projects::Agents;
 
 /// Höchstens ein Vergleich gleichzeitig.
 #[derive(Default)]
@@ -177,6 +180,8 @@ pub async fn evals_start(
                 }
             }
         }
+        // Auch ohne Eintrag in der Seitenleiste bleibt der Rechner wach (ADR-0116).
+        let _busy = handle.state::<Arc<Agents>>().hold(&scratch, Use::Reads);
         let _guard = RunGuard {
             app: handle,
             scratch: scratch.clone(),
@@ -241,7 +246,7 @@ fn node_available() -> Result<(), String> {
     let program = if cfg!(windows) { "node.exe" } else { "node" };
     match devwerft_core::process::command(program)
         .arg("--version")
-        .output()
+        .held_output()
     {
         Ok(out) if out.status.success() => Ok(()),
         _ => Err(

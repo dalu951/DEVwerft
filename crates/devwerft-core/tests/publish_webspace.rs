@@ -351,8 +351,12 @@ fn hochladen_erneuern_und_offline_nehmen() {
         "Parkseite"
     );
 
-    // Drei Dateien des Produkts und drei für den Startbildschirm (ADR-0109).
-    assert_eq!(send(&site, &mut to, true).unwrap(), [0, 1, 2, 3, 4, 5, 6]);
+    // Drei Dateien des Produkts, drei für den Startbildschirm (ADR-0109) und eine
+    // für unterwegs (ADR-0119).
+    assert_eq!(
+        send(&site, &mut to, true).unwrap(),
+        [0, 1, 2, 3, 4, 5, 6, 7]
+    );
     let page = |text: &str| {
         let shown = fs::read_to_string(web.join("index.html")).unwrap();
         shown.ends_with(text) && shown.contains("app-manifest.json")

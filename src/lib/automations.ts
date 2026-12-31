@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { parseLimit, withBudget } from "#lib/budget.svelte";
 import type { Hidden } from "#lib/foreign";
 import type { Autonomy, HarnessInfo, HarnessKind } from "#lib/harness";
-import { i18n, t } from "#lib/i18n/index.svelte";
+import { formatDate, i18n, t } from "#lib/i18n/index.svelte";
 
 // Eigene Automationen (ADR-0077). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/automation und src-tauri/src/commands/automation.rs.
@@ -75,6 +75,8 @@ export interface Overview {
 export const automationsApi = {
   list: (project: string) => invoke<Overview>("automations_list", { project }),
   save: (id: string | null, draft: Draft) => invoke<string>("automation_save", { id, draft }),
+  /** Die nächsten Termine in Unix-Sekunden, noch vor dem Speichern. */
+  next: (trigger: Trigger) => invoke<number[]>("automation_next", { trigger }),
   enable: (id: string, enabled: boolean) => invoke("automation_enable", { id, enabled }),
   remove: (id: string) => invoke("automation_remove", { id }),
   trial: (project: string, id: string) =>
@@ -123,19 +125,24 @@ export function emptyForm(harness: HarnessKind | null = null): Form {
 
 export function formOf(a: Draft): Form {
   const { trigger, limits } = a;
-  const form: Form = {
+  return {
     ...emptyForm(a.harness),
     name: a.name,
     task: a.task,
-    kind: trigger.kind,
+    ...triggerForm(trigger),
     autonomy: a.autonomy,
     runsPerDay: limits.runs_per_day,
     usd: limits.monthly_usd ?? "",
     tokens: limits.monthly_tokens === null ? "" : limits.monthly_tokens / 1_000_000,
   };
-  if (trigger.kind === "schedule") return { ...form, days: [...trigger.days], time: clock(trigger) };
-  if (trigger.kind === "ci") return { ...form, ciOn: trigger.on };
-  return { ...form, contains: trigger.contains, mineOnly: trigger.mine_only };
+}
+
+/** Der Auslöser, wie ihn das Formular zeigt. */
+export function triggerForm(trigger: Trigger): Partial<Form> {
+  const { kind } = trigger;
+  if (kind === "schedule") return { kind, days: [...trigger.days], time: clock(trigger) };
+  if (kind === "ci") return { kind, ciOn: trigger.on };
+  return { kind, contains: trigger.contains, mineOnly: trigger.mine_only };
 }
 
 /** `NaN` und Ähnliches weist erst das Backend zurück, dort stehen die Regeln. */
@@ -156,7 +163,7 @@ export function draftOf(form: Form, project: string, harness: HarnessKind): Draf
   };
 }
 
-function triggerOf(form: Form): Trigger {
+export function triggerOf(form: Form): Trigger {
   if (form.kind === "ci") return { kind: "ci", on: form.ciOn };
   if (form.kind !== "schedule") return { kind: form.kind, contains: form.contains.trim(), mine_only: form.mineOnly };
   const [hour, minute] = form.time.split(":").map(Number);
@@ -172,7 +179,7 @@ export function levels(info: HarnessInfo | undefined, kind: Trigger["kind"]): Au
   return kind === "schedule" ? all : all.filter((level) => level !== "autonomous");
 }
 
-const clock = (at: { hour: number; minute: number }) =>
+export const clock = (at: { hour: number; minute: number }) =>
   `${String(at.hour).padStart(2, "0")}:${String(at.minute).padStart(2, "0")}`;
 
 /** Wochentag in der Sprache der Oberfläche, 0 = Montag. */
@@ -180,6 +187,10 @@ export function dayName(day: number, length: "short" | "long" = "short"): string
   // Der 1. Januar 2024 war ein Montag.
   return new Date(2024, 0, 1 + day).toLocaleDateString(i18n.locale, { weekday: length });
 }
+
+/** Ein Termin mit Wochentag, Datum und Uhrzeit. */
+export const whenText = (unix: number) =>
+  formatDate(unix * 1000, { weekday: "short", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
 
 /** Der Auslöser als Satz, z. B. „Jeden Tag um 09:00 Uhr“. */
 export function triggerText(trigger: Trigger): string {

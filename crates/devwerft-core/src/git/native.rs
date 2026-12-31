@@ -14,6 +14,7 @@ use std::sync::atomic::AtomicBool;
 use super::error::GitError;
 use super::repo::Repo;
 use crate::care::{GitAuth, git_command};
+use crate::process::HeldOutput;
 use crate::sandbox::finish_gently;
 
 /// Seit dieser Fassung können Hooks auch in den Git-Einstellungen stehen.
@@ -70,7 +71,7 @@ fn version() -> Option<(u32, u32)> {
     }
     let out = crate::process::command("git")
         .arg("--version")
-        .output()
+        .held_output()
         .ok()?;
     if !out.status.success() {
         return None;
@@ -105,7 +106,7 @@ pub(super) fn config_hooks(root: &Path) -> Vec<ConfigHook> {
     let out = crate::process::command("git")
         .current_dir(root)
         .args(["config", "-z", "--get-regexp", r"^hook\."])
-        .output();
+        .held_output();
     out.map(|o| parse_config_hooks(&String::from_utf8_lossy(&o.stdout)))
         .unwrap_or_default()
 }

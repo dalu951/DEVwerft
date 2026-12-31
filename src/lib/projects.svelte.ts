@@ -1,4 +1,5 @@
 import { invoke } from "#lib/tauri";
+import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { t } from "#lib/i18n/index.svelte";
 import type { CommitInfo } from "#lib/git";
@@ -170,6 +171,12 @@ class Workspace {
       }
     }
     storage.setItem(MIGRATED_KEY, "1");
+  }
+
+  /** Lädt neu, wenn ein Projekt anderswo entstand, etwa am Handy (ADR-0126). */
+  watch(): () => void {
+    const stop = listen("projects-changed", () => void this.load());
+    return () => void stop.then((off) => off()).catch(() => {});
   }
 
   /** Nimmt einen Ordner auf und wählt ihn. */

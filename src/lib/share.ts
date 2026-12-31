@@ -1,4 +1,4 @@
-// Am eigenen Handy ansehen (ADR-0109). Spiegel der Rust-Typen aus
+// Am eigenen Handy ansehen (ADR-0109, ADR-0133). Spiegel der Rust-Typen aus
 // src-tauri/src/commands/share.rs.
 import { invoke } from "#lib/tauri";
 import { t } from "#lib/i18n/index.svelte";
@@ -18,18 +18,24 @@ export interface OpenShare {
   needs_server: boolean;
   address: string;
   networks: Network[];
+  /** Das Produkt läuft mit eigener Datenbank, und nur ein Gerät darf hinein. */
+  product: { copied: boolean; accounts: boolean } | null;
 }
 
 export interface ShareState {
   preparing: boolean;
   open: OpenShare | null;
   obstacle: Obstacle | null;
+  /** Nur bei Produkten mit eigener Datenbank. */
+  data: { entries: number; accounts: boolean } | null;
 }
 
 export const shareApi = {
   get: (project: string) => invoke<ShareState>("share_get", { project }),
-  open: (project: string, address: string | null = null) =>
-    invoke<ShareState>("share_open", { project, address, text: t("share.refused") }),
+  /** Mit `copy` arbeitet das Handy mit einer Kopie der Einträge, sonst beginnt es leer. */
+  open: (project: string, address: string | null = null, copy = false) =>
+    invoke<ShareState>("share_open", { project, address, text: t("share.refused"), copy }),
+  renew: (project: string) => invoke<ShareState>("share_renew", { project }),
   close: (project: string) => invoke<void>("share_close", { project }),
 };
 

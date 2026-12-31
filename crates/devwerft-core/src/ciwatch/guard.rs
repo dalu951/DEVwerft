@@ -70,6 +70,14 @@ pub struct FixLedger {
     file: Option<PathBuf>,
 }
 
+/// Ob das der Hauptbranch ist. `default` ist der laut Remote, falls bekannt.
+pub fn is_default(branch: &str, default: Option<&str>) -> bool {
+    match default {
+        Some(default) => default == branch,
+        None => DEFAULT_NAMES.contains(&branch),
+    }
+}
+
 fn key(project: &str, branch: &str) -> String {
     format!("{project}#{branch}")
 }
@@ -156,11 +164,7 @@ impl FixLedger {
                 };
             }
         }
-        let is_default = match ctx.default_branch {
-            Some(default) => default == branch,
-            None => DEFAULT_NAMES.contains(&branch),
-        };
-        let target = if is_default {
+        let target = if is_default(branch, ctx.default_branch) {
             let short: String = ctx.sha.chars().take(7).collect();
             FixTarget::NewBranch {
                 branch: format!("devwerft/ci-reparatur-{short}"),

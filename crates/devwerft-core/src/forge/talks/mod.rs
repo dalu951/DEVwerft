@@ -18,6 +18,17 @@ use super::rest::Rest;
 use super::types::Listing;
 use crate::foreign::{MARK, Source, clean};
 
+/// Was der Dienst neu startet, wenn nur etwas Rotes neu laufen soll.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RerunScope {
+    /// Nur das Gescheiterte und was davon abhängt.
+    Failed,
+    /// Womöglich den ganzen Lauf, dessen Prüfungen einzeln zu sehen sind.
+    Whole,
+    /// Den ganzen Lauf, von dem nur das Gesamtergebnis zu sehen ist.
+    Unseen,
+}
+
 /// Ein Kommentar an einer Zeile des neuen Stands, schon in den Diff eingeordnet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LineComment {
@@ -111,6 +122,11 @@ pub trait Talks {
     /// Lassen sich CI-Läufe über den Dienst neu starten?
     fn can_rerun_ci(&self) -> bool {
         true
+    }
+
+    /// Was ein Neustart alles noch einmal ausführt.
+    fn rerun_scope(&self) -> RerunScope {
+        RerunScope::Failed
     }
 
     /// Startet neu, was zu diesem Commit fehlgeschlagen ist, und gibt zurück,

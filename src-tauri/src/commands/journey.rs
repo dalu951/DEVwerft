@@ -25,10 +25,11 @@ use devwerft_core::harness::{Autonomy, HarnessKind, QuotaWindow, detect};
 use devwerft_core::history::{Books, BudgetBlock, BudgetRule, BudgetStop};
 use devwerft_core::inbox::{Item, sources};
 use devwerft_core::journey::{
-    Billing, Builder, CrewEvent, Effort, Forecast, Journey, JourneyStore, Limit, LogKind, Need,
-    NewJourney, Outcome, Outlook, PackageRules, PatientRunner, ProductPicture, Retouch, Stage,
-    Status, Supplies, TaskRef, Trip, WaitReason, Workshop, drive, drop_task, forecasts, keep_local,
-    outlook, prepare, should_run, travel, unpark,
+    Begun, Billing, Builder, CrewEvent, Effort, Forecast, Idea, Journey, JourneyStore, Limit,
+    LogKind, Mark, Need, NewJourney, Outcome, Outlook, Outset, PackageRules, PatientRunner,
+    ProductKey, ProductPicture, Retouch, Stage, Status, Supplies, TaskRef, Trip, WaitReason,
+    Workshop, drive, drop_task, forecasts, keep_local, mention, outlook, prepare, published,
+    remember, should_run, travel, unpark,
 };
 use devwerft_core::logins::Watch;
 use devwerft_core::models::HarnessEnv;
@@ -36,8 +37,11 @@ use devwerft_core::project::Use;
 use devwerft_core::roadmap::{TaskStatus, store as plan_store};
 use devwerft_core::sandbox;
 use devwerft_core::takeover;
-use devwerft_core::trial::{Look, WebSource, fetch, find_browser, picture_file, visit};
+use devwerft_core::trial::{
+    Look, Unseen, Visit, WebSource, fetch, find_browser, picture_file, visit_with,
+};
 use devwerft_core::vault::Vault;
+use devwerft_core::vault::table::Records;
 use devwerft_link::ProductStep;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -167,12 +171,16 @@ pub struct JourneyView {
     pub live: Live,
     /// Es gibt aufgehobene Datenkopien (ADR-0069).
     pub has_copies: bool,
+    /// Das Produkt hat eine Datenbank mit Einträgen (ADR-0134).
+    pub has_records: bool,
     /// Es ginge weiter, aber jemand anders arbeitet gerade im Projekt. Danach
     /// geht es von selbst los.
     pub waits_for: Option<&'static str>,
     pub steps: Vec<Step>,
     /// Fehlt bei Wegen aus der Zeit vor ADR-0111.
     pub effort: Option<EffortView>,
+    /// Zugangsschlüssel, die das Produkt braucht (ADR-0129), ohne Werte.
+    pub keys: Vec<ProductKey>,
 }
 
 /// Dauer und Kosten der ersten Fassung (ADR-0111).
@@ -317,10 +325,25 @@ fn view(app: &AppHandle, project: &Path) -> Result<Option<JourneyView>, String> 
         running: live.is_some(),
         live: live.unwrap_or_default(),
         has_copies: !vault(app, project)?.list().is_empty(),
+        has_records: Records::of(project).is_some(),
         effort: effort(app, &journey, by, open),
+        keys: super::keys::list(app, project),
         journey,
         steps,
     }))
+}
+
+/// Der Stand nach einer Änderung an den Zugangsschlüsseln.
+pub fn shown(app: &AppHandle, project: &Path) -> Result<Option<JourneyView>, String> {
+    changed(app, project);
+    view(app, project)
+}
+
+/// Nach einer Entscheidung geht es weiter.
+pub fn go_on(app: &AppHandle, project: &Path) -> Result<(), String> {
+    change_now(app, project, true, |store, project| {
+        edit(store, project, Journey::resume)
+    })
 }
 
 fn changed(app: &AppHandle, project: &Path) {
@@ -386,7 +409,7 @@ fn environment(
 
 /// Ein Projekt, das nur für diesen einen Zugriff frei ist. Endet mit dem Wert,
 /// auch nach einem Absturz.
-struct Slot {
+pub(super) struct Slot {
     app: AppHandle,
     project: PathBuf,
     cancel: Arc<AtomicBool>,
@@ -440,7 +463,7 @@ fn reserve_way(app: &AppHandle, project: &Path) -> Result<Slot, String> {
 
 /// Belegt das Projekt für einen kurzen Eingriff, damit nicht gerade jetzt die
 /// Pflege beginnt oder ein Agent dazwischen schreibt.
-fn reserve_briefly(app: &AppHandle, project: &Path) -> Result<Slot, String> {
+pub(super) fn reserve_briefly(app: &AppHandle, project: &Path) -> Result<Slot, String> {
     reserve(app, project, |agents| agents.hold(project, Use::Alone))
 }
 
@@ -546,10 +569,10 @@ fn work(
     let agent = |autonomy: Autonomy| build(harness, autonomy, env.clone());
     // Eine Vertretung hält sich an dieselben Regeln: Einrichtung, Anmeldung und
     // was ohne Aufsicht erlaubt ist (ADR-0081).
-    let helper = |kind: HarnessKind| {
+    let helper = |kind: HarnessKind, autonomy: Autonomy| {
         already_ready(kind, project)?;
         let env = environment(app, kind, project, watch)?;
-        Ok(build(kind, Autonomy::Careful, env))
+        Ok(build(kind, autonomy, env))
     };
     let http = UreqClient::default();
     let ludmanager = super::research::ludmanager(&http);
@@ -639,7 +662,14 @@ fn work(
         |journey: &Journey| Some(journey.estimate(&builder(app, journey), &earlier(app)));
     let cost = |journey: &Journey| cents(app, journey);
     let browser = browser_dir(app)?;
-    let show = |look: &Look<'_>| visit(look, Some(&browser), cancel);
+    let show = |look: &Look<'_>| match super::keys::env(app, project) {
+        Ok(env) => visit_with(look, &env, Some(&browser), cancel),
+        Err(message) => Visit {
+            unseen: Some(Unseen::Browser { message }),
+            ..Visit::default()
+        },
+    };
+    let keys = super::keys::store(app)?;
     let mut crew = Workshop::new(
         project,
         PatientRunner::new(Arc::clone(cancel), super::checks::limit(app)),
@@ -659,6 +689,7 @@ fn work(
             vault: vault(app, project)?,
             draft: super::resume::product_draft(app, project)?,
             show: Some(&show),
+            keys: Some(&keys),
             cancel,
         },
         &mut emit,
@@ -813,12 +844,40 @@ pub async fn journey_get(app: AppHandle, project: PathBuf) -> Result<Option<Jour
 /// Installierte Agenten, die den Weg gehen können, der empfohlene zuerst.
 #[tauri::command]
 pub async fn journey_agents() -> Result<Vec<HarnessKind>, String> {
-    blocking(|| {
+    blocking(|| Ok::<_, String>(capable())).await
+}
+
+fn capable() -> Vec<HarnessKind> {
+    detect(&devwerft_core::ecc::SystemRunner)
+        .into_iter()
+        .filter(|i| i.installed && fits(i.autonomy))
+        .map(|i| i.kind)
+        .collect()
+}
+
+/// Ein Agent, der für den eigenen einspringen könnte (ADR-0120).
+#[derive(Debug, Serialize)]
+pub struct StandIn {
+    kind: HarnessKind,
+    /// Kostet er anders als der eigene, soll das vor dem Klick dastehen.
+    billing: Billing,
+    /// Mit seiner Anmeldung arbeitet er auch, wenn niemand dabei ist.
+    alone: bool,
+}
+
+#[tauri::command]
+pub async fn journey_stand_ins(app: AppHandle, project: PathBuf) -> Result<Vec<StandIn>, String> {
+    blocking(move || {
+        let own = known(&app, &project)?.harness;
+        let others = capable().into_iter().filter(|kind| *kind != own);
         Ok::<_, String>(
-            detect(&devwerft_core::ecc::SystemRunner)
-                .into_iter()
-                .filter(|i| i.installed && fits(i.autonomy))
-                .map(|i| i.kind)
+            others
+                .map(|kind| StandIn {
+                    kind,
+                    billing: super::logins::login(&app, kind, &project)
+                        .map_or(Billing::Unknown, Billing::from),
+                    alone: super::logins::barred(&app, kind, &project).is_ok_and(|no| no.is_none()),
+                })
                 .collect(),
         )
     })
@@ -855,8 +914,7 @@ fn with_files(
     let names = super::attachments::store(app)?
         .hand_over(&chosen, &set_for_project(project))
         .map_err(|e| e.to_string())?;
-    let label = if english { "Attached" } else { "Anhang" };
-    Ok(format!("{text}\n\n{label}: {}", names.join(", ")))
+    Ok(mention(&text, &names, english))
 }
 
 /// Ob der Weg auf Englisch läuft. Fehler, wenn es ihn nicht gibt.
@@ -995,6 +1053,7 @@ pub async fn journey_revise(
     change(app, project, true, move |store, project| {
         let english = english(store, project)?;
         let text = with_files(&handle, project, text, attachments, english)?;
+        super::keys::refuse(&handle, project, &text)?;
         revise(store, project, &text)
     })
     .await
@@ -1036,6 +1095,7 @@ pub fn add_wish(
     project: &Path,
     text: String,
 ) -> Result<Option<JourneyView>, String> {
+    super::keys::refuse(app, project, &text)?;
     let idle = edit(&store(app)?, project, |j| {
         j.inbox.push(text);
         j.status == Status::Idle
@@ -1119,7 +1179,9 @@ pub async fn journey_retry(
     ways: BTreeMap<String, usize>,
     by: Option<HarnessKind>,
 ) -> Result<Option<JourneyView>, String> {
+    let handle = app.clone();
     change(app, project, true, move |store, project| {
+        super::keys::refuse(&handle, project, &hint)?;
         if let Some(kind) = by {
             able(kind)?;
             let hooks = edit(store, project, |j| j.hooks)?;
@@ -1144,8 +1206,9 @@ fn retry(
     edit(store, project, |j| j.retry(&ids, hint, ways, by))
 }
 
-/// Welcher Agent ohne Nachfrage übernehmen darf, wenn der eigene hängt. Geht
-/// auch, während gebaut wird, und gilt ab dem nächsten Schritt.
+/// Welcher Agent ohne Nachfrage übernehmen darf, wenn der eigene hängt oder an
+/// seiner Nutzungsgrenze steht. Geht auch, während gebaut wird, und gilt ab dem
+/// nächsten Schritt. Wartet der Weg gerade auf das Kontingent, baut er weiter.
 #[tauri::command]
 pub async fn journey_helper(
     app: AppHandle,
@@ -1154,7 +1217,28 @@ pub async fn journey_helper(
 ) -> Result<Option<JourneyView>, String> {
     helper.map_or(Ok(()), able)?;
     blocking(move || {
-        edit(&store(&app)?, &project, |j| j.helper = helper)?;
+        let journey = known(&app, &project)?;
+        let running = app.state::<Arc<Journeys>>().is_running(&project);
+        let waits = matches!(
+            journey.status,
+            Status::Waiting {
+                reason: WaitReason::Limit,
+                ..
+            }
+        );
+        let allow = |store: &JourneyStore, project: &Path| {
+            edit(store, project, |j| j.cover_with(helper, now()))
+        };
+        match helper.filter(|kind| waits && !running && *kind != journey.harness) {
+            Some(kind) => change_now(&app, &project, true, |store, project| {
+                ensure_ready(kind, project, journey.hooks, || {})?;
+                allow(store, project)
+            })?,
+            None if running => edit(&store(&app)?, &project, |j| j.helper = helper)?,
+            None => {
+                allow(&store(&app)?, &project)?;
+            }
+        }
         changed(&app, &project);
         view(&app, &project)
     })
@@ -1214,6 +1298,43 @@ pub fn from_afar(app: &AppHandle, project: &Path) -> Result<serde_json::Value, S
     }))
 }
 
+/// Beginnt ein neues Produkt mit einer Idee vom Handy (ADR-0126). Es malt nur das
+/// Bild und wartet dann auf eine Antwort.
+pub fn begin_from_afar(app: &AppHandle, idea: &Idea) -> Result<Begun, String> {
+    let journeys = store(app)?;
+    let file = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("vom-handy.json");
+    let outset = Outset {
+        file: &file,
+        parent: &super::link::new_products(app)?,
+        projects: &super::projects::registry(app)?,
+        journeys: &journeys,
+        attachments: &super::attachments::store(app)?,
+    };
+    let begun = outset.begin(idea, now(), || {
+        // Wie beim letzten Produkt, samt der Zustimmung zu Prüfungen im Hintergrund.
+        let last = journeys.list().map_err(|e| e.to_string())?;
+        let last = last.into_iter().max_by_key(|j| j.created);
+        let agent = super::toolbox::builder(app, last.as_ref().map(|j| j.harness))
+            .ok_or("Am Rechner ist noch kein Agent bereit, der Produkte bauen kann. Öffne dort „Mein Produkt“ und richte einen ein.")?;
+        Ok((agent, last.is_some_and(|j| j.hooks)))
+    })?;
+    if let Begun::There {
+        project,
+        fresh: true,
+    } = &begun
+    {
+        // Die Projektliste am Rechner zeigt es gleich.
+        let _ = app.emit("projects-changed", ());
+        launch(app, &project.path, Watch::Present);
+        changed(app, &project.path);
+    }
+    Ok(begun)
+}
+
 /// Der Agent und Frage Nummer `nr` zum Bild `seen`, um sie erklären zu lassen.
 pub fn question_from_afar(
     app: &AppHandle,
@@ -1243,6 +1364,7 @@ pub fn step_from_afar(app: &AppHandle, project: &Path, step: ProductStep) -> Res
         }),
         ProductStep::Revise { text } => {
             let text = said(&text)?;
+            super::keys::refuse(app, project, text)?;
             change_now(app, project, true, |store, project| {
                 revise(store, project, text)
             })
@@ -1253,6 +1375,7 @@ pub fn step_from_afar(app: &AppHandle, project: &Path, step: ProductStep) -> Res
         }
         ProductStep::Retry { hint, ways } => change_now(app, project, true, |store, project| {
             known(app, project)?.is_stuck()?;
+            super::keys::refuse(app, project, &hint)?;
             retry(store, project, &hint, &ways, None)
         }),
         ProductStep::Skip => change_now(app, project, true, |store, project| {
@@ -1316,14 +1439,14 @@ pub fn accompanied(app: &AppHandle) -> HashMap<PathBuf, Accompanied> {
 }
 
 /// Kopien der Produktdaten. Agenten sehen diesen Ordner nie (ADR-0069).
-fn vault(app: &AppHandle, project: &Path) -> Result<Vault, String> {
+pub(super) fn vault(app: &AppHandle, project: &Path) -> Result<Vault, String> {
     app.path()
         .app_data_dir()
         .map(|dir| Vault::new(&dir.join("produktdaten"), project))
         .map_err(|e| e.to_string())
 }
 
-fn known(app: &AppHandle, project: &Path) -> Result<Journey, String> {
+pub(super) fn known(app: &AppHandle, project: &Path) -> Result<Journey, String> {
     store(app)?
         .get(project)
         .map_err(|e| e.to_string())?
@@ -1357,6 +1480,69 @@ pub async fn journey_restore(
         view(&app, &project)
     })
     .await
+}
+
+/// Benennt oder merkt einen Stand (ADR-0130). Geht auch, während gebaut wird.
+#[tauri::command]
+pub async fn journey_remember(
+    app: AppHandle,
+    project: PathBuf,
+    mark: Mark,
+) -> Result<Option<JourneyView>, String> {
+    blocking(move || {
+        remember(&store(&app)?, &project, &mark, &vault(&app, &project)?)?;
+        changed(&app, &project);
+        view(&app, &project)
+    })
+    .await
+}
+
+/// Woran sich Stände erkennen lassen, je Commit.
+#[derive(Debug, Clone, Serialize)]
+pub struct StateSigns {
+    /// Zu diesen gibt es ein Startbild.
+    pub pictures: Vec<String>,
+    /// Veröffentlicht, mit der Zeit.
+    pub published: BTreeMap<String, i64>,
+    /// Dieser Stand ist gerade online.
+    pub online: Option<String>,
+}
+
+#[tauri::command]
+pub async fn journey_states(app: AppHandle, project: PathBuf) -> Result<StateSigns, String> {
+    blocking(move || {
+        let journey = known(&app, &project)?;
+        let (releases, online) = super::publish::releases(&app, &project)?;
+        let latest = releases.get(..1).filter(|_| online).unwrap_or_default();
+        Ok::<_, String>(StateSigns {
+            pictures: vault(&app, &project)?.album().list(),
+            online: published(&journey, latest).into_keys().next(),
+            published: published(&journey, &releases),
+        })
+    })
+    .await
+}
+
+/// Das Startbild eines Stands als `data:`-Adresse.
+#[tauri::command]
+pub async fn journey_state_picture(
+    app: AppHandle,
+    project: PathBuf,
+    commit: String,
+) -> Result<String, String> {
+    blocking(move || {
+        let file = vault(&app, &project)?.album().find(&commit);
+        data_url(&file.ok_or("Dieses Bild gibt es nicht mehr.")?)
+    })
+    .await
+}
+
+fn data_url(file: &Path) -> Result<String, String> {
+    let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
+    Ok(format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    ))
 }
 
 /// Öffnet ein Produkt, das nur aus einer Seite besteht, im Browser. `false`,
@@ -1399,11 +1585,7 @@ pub async fn journey_show(app: AppHandle, project: PathBuf) -> Result<Option<Jou
 pub async fn journey_picture(project: PathBuf, name: String) -> Result<String, String> {
     blocking(move || {
         let file = picture_file(&project, &name).ok_or("Dieses Bild gibt es nicht mehr.")?;
-        let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
-        Ok::<_, String>(format!(
-            "data:image/png;base64,{}",
-            base64::engine::general_purpose::STANDARD.encode(bytes)
-        ))
+        data_url(&file)
     })
     .await
 }
@@ -1432,7 +1614,14 @@ pub async fn journey_fetch_browser(app: AppHandle) -> Result<(), String> {
 pub async fn journey_remove(app: AppHandle, project: PathBuf) -> Result<(), String> {
     let handle = app.clone();
     change(app, project, false, move |store, project| {
+        super::keys::store(&handle)?
+            .forget_all(project)
+            .map_err(|e| e.to_string())?;
         store.remove(project).map_err(|e| e.to_string())?;
+        // Ohne Weg gibt es keine gemerkten Stände mehr, für die etwas bleiben muss.
+        if let Err(err) = vault(&handle, project)?.hold(&[]) {
+            diagnostics::fault("Datenkopien nicht freigegeben", err);
+        }
         super::attachments::forget(&handle, Some(set_for_project(project)));
         if let Ok(draft) = super::resume::product_draft(&handle, project) {
             // Fehlt meist, dann ist nichts zu tun.

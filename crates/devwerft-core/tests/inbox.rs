@@ -302,6 +302,13 @@ fn mein_produkt_sagt_was_es_braucht() {
             Kind::Question,
             Reason::Secrets,
         ),
+        (
+            Need::Keys {
+                services: vec!["Karten".into()],
+            },
+            Kind::Question,
+            Reason::Keys,
+        ),
         (Need::Problem { message }, Kind::Question, Reason::Problem),
     ] {
         let item = sources::journey(&journey(Some(need))).unwrap();

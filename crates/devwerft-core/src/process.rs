@@ -1,10 +1,11 @@
 //! Der eine Weg, Programme zu starten (ADR-0061). Agenten und ihr Code gehen
 //! zusätzlich über [`crate::sandbox::command`].
 
+use std::cell::Cell;
 use std::ffi::{OsStr, OsString};
 use std::path::Path;
-use std::process::Command;
-use std::sync::OnceLock;
+use std::process::{Command, Output};
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock};
 
 /// Wie [`Command::new`], aber unter Windows ohne Konsolenfenster. Die App hat
 /// keine eigene Konsole, deshalb gäbe Windows sonst jedem Programm ein
@@ -23,6 +24,89 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
         command.creation_flags(CREATE_NO_WINDOW);
     }
     command
+}
+
+/// Wartet auf ein Programm, das so lange als in Benutzung gilt.
+pub trait HeldOutput {
+    /// Wie [`Command::output`], aber DEVwerft tauscht das Programm nicht aus,
+    /// während es läuft (ADR-0118).
+    fn held_output(&mut self) -> std::io::Result<Output>;
+}
+
+impl HeldOutput for Command {
+    fn held_output(&mut self) -> std::io::Result<Output> {
+        let _busy = in_use();
+        self.output()
+    }
+}
+
+struct Gate {
+    using: usize,
+    closed: bool,
+}
+
+static GATE: Mutex<Gate> = Mutex::new(Gate {
+    using: 0,
+    closed: false,
+});
+static OPENED: Condvar = Condvar::new();
+
+thread_local! {
+    /// Dieser Thread tauscht gerade aus und probiert dabei selbst Programme.
+    static ALONE: Cell<bool> = const { Cell::new(false) };
+}
+
+fn gate() -> MutexGuard<'static, Gate> {
+    GATE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Solange es diesen Wert gibt, tauscht DEVwerft seine Werkzeuge nicht aus.
+#[must_use]
+pub struct InUse(());
+
+/// Meldet ein Programm an, bevor es startet (ADR-0118). Wartet, solange gerade
+/// ausgetauscht wird, das sind höchstens Sekunden.
+pub fn in_use() -> InUse {
+    let mut gate = gate();
+    while gate.closed && !ALONE.get() {
+        gate = OPENED.wait(gate).unwrap_or_else(|e| e.into_inner());
+    }
+    gate.using += 1;
+    InUse(())
+}
+
+impl Drop for InUse {
+    fn drop(&mut self) {
+        gate().using -= 1;
+    }
+}
+
+/// Solange es diesen Wert gibt, startet nur dieser Thread Programme.
+#[must_use]
+pub struct Alone {
+    /// An den Thread gebunden, der ihn bekam.
+    _here: std::marker::PhantomData<*const ()>,
+}
+
+/// `None`, wenn noch etwas läuft oder schon jemand austauscht.
+pub fn alone() -> Option<Alone> {
+    let mut gate = gate();
+    if gate.using > 0 || gate.closed {
+        return None;
+    }
+    gate.closed = true;
+    ALONE.set(true);
+    Some(Alone {
+        _here: std::marker::PhantomData,
+    })
+}
+
+impl Drop for Alone {
+    fn drop(&mut self) {
+        ALONE.set(false);
+        gate().closed = false;
+        OPENED.notify_all();
+    }
 }
 
 /// Für Programme, die schon fertig aufgebaut sind, sonst [`command`].

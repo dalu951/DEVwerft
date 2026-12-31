@@ -2,9 +2,12 @@
 export default {
   "Das Projekt steht auf dem Arbeitsbranch „{head}“. Wechsle unter „Git“ zuerst auf deinen Hauptbranch.":
     "The project is on the working branch “{head}”. Switch to your main branch under “Git” first.",
+  "Angemeldete kommen an Einträge anderer": "Signed-in people can reach entries of others",
+  "Sicherheitslücke in {block}": "Vulnerability in {block}",
   "Lass mindestens eine Funktion übrig.": "Leave at least one feature.",
   "Dieses Bild ist zu groß fürs Handy.": "This picture is too large for the phone.",
   "Dieses Bild gibt es nicht mehr.": "This picture no longer exists.",
+  "Das Bild ließ sich nicht lesen.": "The picture could not be read.",
   "Das hat sich inzwischen geändert. Sieh es dir noch einmal an.": "This has changed in the meantime. Take another look.",
   "Die neue Fassung der Datenbank passt nicht zu den vorhandenen Einträgen. Die Umstellung brach an einer Kopie ab, an den echten Daten ist nichts geschehen.\n{reason}": "The new version of the database does not fit the existing entries. The change failed on a copy, nothing happened to the real data.\n{reason}",
   "Nach der Umstellung war die Datenbank nicht lesbar.": "The database could not be read after the change.",
@@ -77,6 +80,10 @@ export default {
     "Your computer is not connected to a home network right now. Connect it to the same Wi-Fi as your phone.",
   "Dein Produkt wird gerade fürs Handy vorbereitet.": "Your product is being prepared for the phone.",
   "Dein Produkt ließ sich im Heimnetz nicht öffnen: {e}": "Your product could not be opened in the home network: {e}",
+  "Dein Produkt ließ sich fürs Handy nicht starten.": "Your product could not be started for the phone.",
+  "Mit der Kopie deiner Einträge startet dein Produkt nicht. Fang am Handy leer an.":
+    "Your product does not start with the copy of your entries. Start empty on the phone.",
+  "Für die Freigabe war kein Platz: {0}": "There was no room to open it for the phone: {0}",
   "Das Symbol ließ sich nicht zeichnen: {e}": "The icon could not be drawn: {e}",
   "Das Veröffentlichen läuft schon.": "Publishing is already running.",
   "Das Veröffentlichen läuft gerade.": "Publishing is running right now.",
@@ -135,4 +142,28 @@ export default {
   "Im Quelltext stehen Zugangsdaten: {0}. Bitte den Baukasten, sie in die Datei .env zu verschieben, und hole das Projekt dann noch einmal.": "There are credentials in the source code: {0}. Ask the app builder to move them to the .env file and then get the project again.",
   "Das Projekt ließ sich nicht übernehmen: {0}": "The project could not be brought along: {0}",
   "Das Repository ließ sich nicht holen: {0}": "The repository could not be fetched: {0}",
+  // Neues Produkt vom Handy (ADR-0126)
+  "Diese Anfrage vom Handy ist unvollständig.": "This request from the phone is incomplete.",
+  "Dieses Produkt gibt es am Rechner nicht mehr.": "This product no longer exists on the computer.",
+  "Der Ordner für neue Produkte fehlt am Rechner. Wähle dort unter „Handy“ einen anderen.": "The folder for new products is missing on the computer. Choose another one there under “Phone”.",
+  "Das Foto kam nicht vollständig an. Versuch es noch einmal.": "The photo didn't arrive completely. Please try again.",
+  "Dieses Foto ist zu groß.": "This photo is too large.",
+  "Das ist kein Foto, das ein Agent ansehen kann.": "This isn't a photo an agent can look at.",
+  "Am Rechner ist noch kein Agent bereit, der Produkte bauen kann. Öffne dort „Mein Produkt“ und richte einen ein.": "No agent on the computer is ready to build products yet. Open “My product” there and set one up.",
+  "Diese Schritte spielt DEVwerft nach jeder Änderung im Browser nach. Die Datei pflegt es selbst.":
+    "DEVwerft plays these steps in the browser after every change. It updates this file itself.",
+  "{KEPT}: keine gewöhnliche Datei": "{KEPT}: not a regular file",
+  "{KEPT}: „{}“ beweist nichts": "{KEPT}: “{}” proves nothing",
+
+  "Zugangsschlüssel trägst du am Rechner ein.": "You enter access keys on your computer.",
+  "Diesen Zugangsschlüssel braucht dein Produkt nicht mehr.": "Your product no longer needs this access key.",
+  "Das sieht nicht nach einem Zugangsschlüssel aus. Kopiere ihn noch einmal, ohne Leerzeichen und in einer Zeile.": "This does not look like an access key. Copy it again, without spaces and on one line.",
+  "In deinem Text steht ein Zugangsschlüssel, den du eingetragen hast. Nimm ihn heraus, sonst bekommt ihn der Agent zu sehen.": "Your text contains an access key you entered. Take it out, otherwise the agent gets to see it.",
+  "Die Liste der Zugangsschlüssel ließ sich nicht speichern: {0}": "The list of access keys could not be saved: {0}",
+  "The change sends an access key to the browser.": "The change sends an access key to the browser.",
+  "it is not a small regular file": "it is not a small regular file",
+  "at most {MAX_KEYS} keys are allowed": "at most {MAX_KEYS} keys are allowed",
+  "\"{}\" is no valid name. Use capital letters, digits and _, ending in _KEY, _TOKEN, _SECRET, _PASSWORD, _ID or _SID": "\"{}\" is no valid name. Use capital letters, digits and _, ending in _KEY, _TOKEN, _SECRET, _PASSWORD, _ID or _SID",
+  "{} appears twice": "{} appears twice",
+  "{} needs \"service\" and \"purpose\"": "{} needs \"service\" and \"purpose\"",
 } as Record<string, string>;

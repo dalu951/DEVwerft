@@ -103,8 +103,15 @@ pub async fn preview_open(
     blocking(move || {
         let language = journey::language(&app, &project).map_err(other)?;
         let browser = journey::browser_dir(&app).map_err(other)?;
+        let env = super::keys::env(&app, &project).map_err(other)?;
         let stop = previews.begin(&project);
-        let preview = Preview::open(project.clone(), &language, Some(browser), Arc::clone(&stop))?;
+        let preview = Preview::open(
+            project.clone(),
+            env,
+            &language,
+            Some(browser),
+            Arc::clone(&stop),
+        )?;
         previews
             .ready(&project, &stop, preview)
             .ok_or(Failure::Closed)?

@@ -29,6 +29,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use super::blocking;
 use super::care::{https_auth, remote_account};
+use super::ciwatch::CiWatch;
 use super::forge::accounts_file;
 use super::projects::Agents;
 use super::sessions::ensure_ready;
@@ -642,7 +643,10 @@ pub async fn ci_rerun(app: AppHandle, repo: String, sha: String) -> Result<usize
                  Anbieter."
                     .to_string(),
             ),
-            Ok(count) => Ok(count),
+            Ok(count) => {
+                app.state::<Arc<CiWatch>>().restarted(&app, &repo, &sha);
+                Ok(count)
+            }
             Err(err) => Err(err.to_string()),
         }
     })

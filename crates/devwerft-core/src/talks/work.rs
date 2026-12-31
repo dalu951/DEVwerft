@@ -9,13 +9,14 @@ use crate::automation::work::{Desk, revise};
 use crate::care::{GitAuth, git_command};
 use crate::flow::{Agent, Checker, FlowError};
 use crate::git::{GitError, Repo};
+use crate::process::HeldOutput;
 
 fn git(root: &Path, args: &[&str], auth: Option<&GitAuth>) -> Result<String, String> {
     let output = git_command(root, auth)
         .args(args)
         // Eine Meldung wird unten ausgewertet, in jeder Sprache des Systems.
         .env("LC_ALL", "C")
-        .output()
+        .held_output()
         .map_err(|e| e.to_string())?;
     if output.status.success() {
         return Ok(String::from_utf8_lossy(&output.stdout).into_owned());

@@ -12,6 +12,8 @@ use std::process::{Child, Command};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use crate::process::{InUse, in_use};
+
 #[cfg(unix)]
 pub(crate) use unix::Tree;
 #[cfg(windows)]
@@ -65,7 +67,7 @@ mod unix {
     use std::sync::Mutex;
     use std::time::Duration;
 
-    use super::{Child, Command, io};
+    use super::{Child, Command, InUse, in_use, io};
 
     /// Name der Markierung. Der Wert ist je Start einmalig.
     #[cfg(target_os = "linux")]
@@ -94,6 +96,8 @@ mod unix {
     }
 
     pub(crate) struct Tree {
+        /// Hält den Austausch der Werkzeuge auf (ADR-0118).
+        busy: Mutex<Option<InUse>>,
         pid: i32,
         mark: String,
         /// Schon gesehene Nachkommen, für Systeme ohne Markierung.
@@ -102,6 +106,7 @@ mod unix {
 
     impl Tree {
         pub(super) fn spawn(command: &mut Command, tied: bool) -> io::Result<(Child, Self)> {
+            let busy = in_use();
             let mark = unique();
             #[cfg(target_os = "linux")]
             command.env(MARK, &mark);
@@ -111,7 +116,8 @@ mod unix {
                 return Err(io::Error::other("DEVwerft wird gerade beendet."));
             }
             let child = command.spawn()?;
-            let tree = Self::known(child.id() as i32, mark);
+            let mut tree = Self::known(child.id() as i32, mark);
+            tree.busy = Mutex::new(Some(busy));
             if tied {
                 running.runs.push((tree.pid, tree.mark.clone()));
             }
@@ -120,6 +126,7 @@ mod unix {
 
         fn known(pid: i32, mark: String) -> Self {
             Self {
+                busy: Mutex::default(),
                 pid,
                 mark,
                 seen: Mutex::default(),
@@ -135,6 +142,12 @@ mod unix {
             for (pid, mark) in runs {
                 Self::known(pid, mark).kill();
             }
+        }
+
+        /// Hält den Austausch der Werkzeuge nicht länger auf: Das Programm ist
+        /// fertig, oder es nutzt keines davon und läuft vielleicht tagelang.
+        pub(crate) fn release(&self) {
+            self.busy.lock().unwrap_or_else(|e| e.into_inner()).take();
         }
 
         /// Merkt sich, wer gerade dazugehört. Ohne Markierung ist das nach dem
@@ -306,6 +319,7 @@ mod unix {
 mod windows {
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
     use std::process::Stdio;
+    use std::sync::Mutex;
 
     use windows_sys::Win32::System::JobObjects::{
         AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
@@ -313,9 +327,11 @@ mod windows {
         SetInformationJobObject, TerminateJobObject,
     };
 
-    use super::{Child, Command, io};
+    use super::{Child, Command, InUse, in_use, io};
 
     pub(crate) struct Tree {
+        /// Hält den Austausch der Werkzeuge auf (ADR-0118).
+        busy: Mutex<Option<InUse>>,
         pid: u32,
         /// Fehlt nur, wenn Windows den Job ablehnt. Dann bleibt `taskkill`.
         job: Option<OwnedHandle>,
@@ -323,12 +339,20 @@ mod windows {
 
     impl Tree {
         pub(super) fn spawn(command: &mut Command, tied: bool) -> io::Result<(Child, Self)> {
+            let busy = in_use();
             let child = command.spawn()?;
             let tree = Self {
+                busy: Mutex::new(Some(busy)),
                 pid: child.id(),
                 job: job_for(&child, tied),
             };
             Ok((child, tree))
+        }
+
+        /// Hält den Austausch der Werkzeuge nicht länger auf: Das Programm ist
+        /// fertig, oder es nutzt keines davon und läuft vielleicht tagelang.
+        pub(crate) fn release(&self) {
+            self.busy.lock().unwrap_or_else(|e| e.into_inner()).take();
         }
 
         /// Der Job behält alle im Blick.

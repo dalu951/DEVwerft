@@ -4,8 +4,10 @@
 use super::model::{Journey, LogKind};
 use super::workshop::{commit_all, git, settle_repo};
 use crate::design::{self, DesignChoice};
+use crate::diagnostics;
 use crate::git::Repo;
 use crate::preview::{self, Clues};
+use crate::trial::{self, KEPT};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Retouch {
@@ -28,7 +30,13 @@ pub fn retouch(
     }
     let commit = match change {
         Retouch::Text { clues, new } => {
-            let files = preview::replace(&root, clues, new).map_err(|e| e.to_string())?;
+            let mut files = preview::replace(&root, clues, new).map_err(|e| e.to_string())?;
+            let old = clues.text.as_deref().unwrap_or_default();
+            match trial::follow(&root, old, new, &journey.language) {
+                Ok(true) => files.push(KEPT.into()),
+                Ok(false) => {}
+                Err(err) => diagnostics::fault("Klickwege nicht nachgezogen", err),
+            }
             let commit = commit_all(&repo, "fix: Text in der Vorschau geändert");
             if commit.is_err() {
                 // Ein Hook des Projekts lehnt ab: Nichts Halbes liegen lassen.
@@ -37,7 +45,7 @@ pub fn retouch(
                 let _ = git(&root, &args);
             }
             let commit = commit.map_err(|t| t.to_string())?;
-            follow(journey, clues.text.as_deref().unwrap_or_default(), new);
+            follow(journey, old, new);
             commit
         }
         Retouch::Design { choice } => {

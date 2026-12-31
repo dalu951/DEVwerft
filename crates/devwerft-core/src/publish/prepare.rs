@@ -16,9 +16,14 @@ use tempfile::TempDir;
 
 use super::homescreen;
 use super::host::PublishError;
-use crate::care::{Bom, DirRunner, bill_of_materials, git_command, scan_secrets};
+use super::offline::{self, Offline};
+use crate::care::{
+    Bom, DirRunner, Licenses, LockedPackage, Shelves, bill_beside, check_licenses, git_command,
+    license_texts, scan_packages, scan_secrets,
+};
 use crate::ecc::RunError;
-use crate::journey::has_dependencies;
+use crate::journey::{has_dependencies, pack};
+use crate::process::HeldOutput;
 use crate::project::{Block, SERVER_FILES, package_slug};
 use crate::stranger::{Report, Survey, master_key, survey, trial};
 use crate::trial::serve;
@@ -28,6 +33,8 @@ const MAX_BYTES: u64 = 500 * 1024 * 1024;
 /// Größere Dateien sind Bilder, Filme oder Daten, kein lesbarer Text.
 const MAX_TEXT: u64 = 5 * 1024 * 1024;
 const MAX_OUTPUT: usize = 2000;
+/// Lizenztexte der Pakete auf der fertigen Seite.
+pub(super) const LICENSES: &str = "third-party-licenses.txt";
 
 /// Wo gebräuchliche Werkzeuge die fertige Seite ablegen.
 const BUILT: [&str; 8] = [
@@ -76,7 +83,7 @@ pub struct SiteFile {
 #[derive(Debug)]
 pub struct Site {
     _work: TempDir,
-    root: PathBuf,
+    pub(crate) root: PathBuf,
     /// Das Produkt hat einen eigenen Server (ADR-0064). Es geht nur als Paket
     /// für einen eigenen Rechner im Netz hinaus, nicht zu einem Seitenanbieter.
     pub server: bool,
@@ -86,10 +93,15 @@ pub struct Site {
     pub needs_server: bool,
     /// Lässt sich am Handy wie eine App ablegen (ADR-0109).
     pub app: bool,
+    /// Öffnet sich nach dem ersten Besuch auch ohne Internet (ADR-0119). Fehlt mit
+    /// eigenem Server oder eigenem Service Worker.
+    pub offline: Option<Offline>,
     /// Weder Impressum noch Datenschutzhinweis gefunden.
     pub no_legal: bool,
     /// Was Fremde sehen könnten, gelesen aus demselben Stand (ADR-0053).
     pub survey: Survey,
+    /// Lizenzen der verwendeten Pakete, nur als Hinweis (ADR-0131).
+    pub licenses: Licenses,
 }
 
 impl Site {
@@ -154,7 +166,7 @@ fn local(text: impl Into<String>) -> PublishError {
 fn git(dir: &Path, args: &[&str]) -> Result<String, PublishError> {
     let out = git_command(dir, None)
         .args(args)
-        .output()
+        .held_output()
         .map_err(|e| local(crate::toolbox::ToolboxError::not_started("git", &e)))?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
@@ -234,7 +246,13 @@ pub fn bill_of_commit(
     }
     let (_work, copy, commit) = checkout(project, revision)?;
     let name = project.file_name().unwrap_or_default().to_string_lossy();
-    Ok(bill_of_materials(&copy, &name, &commit, made))
+    Ok(bill_beside(&copy, project, &name, &commit, made))
+}
+
+/// Die fremden Bausteine des Stands `revision`. `None`, wenn es ihn nicht mehr gibt.
+pub(crate) fn packages_at(project: &Path, revision: &str) -> Option<Vec<LockedPackage>> {
+    let (_work, copy, _) = checkout(project, revision).ok()?;
+    Some(scan_packages(&copy).packages)
 }
 
 fn tracked(copy: &Path) -> Result<Vec<String>, PublishError> {
@@ -276,6 +294,7 @@ fn prepare_server(
     slug: &str,
     (work, copy, commit): (TempDir, PathBuf, String),
     runner: &impl DirRunner,
+    online: bool,
 ) -> Result<Result<Site, Obstacle>, PublishError> {
     let done = if has_build(&copy) {
         build(&copy, runner)
@@ -304,7 +323,7 @@ fn prepare_server(
         .filter(|(path, _)| path.starts_with("public/"))
         .collect();
     let survey = survey(&copy, &names, &page, true);
-    if !survey.has_accounts() {
+    if online && !survey.has_accounts() {
         return Ok(Err(Obstacle::NeedsLogin));
     }
     let mut paths: Vec<String> = Vec::new();
@@ -322,6 +341,7 @@ fn prepare_server(
             paths.push(path.to_string());
         }
     }
+    paths.extend(pack(&copy).map_err(|e| local(e.to_string()))?);
     let no_legal = !legal(&page);
     let (added, app) = homescreen::add(&copy.join("public"), &copy, slug)?;
     paths.extend(added.into_iter().map(|path| format!("public/{path}")));
@@ -329,6 +349,7 @@ fn prepare_server(
     if files.len() > MAX_FILES || files.iter().map(|f| f.size).sum::<u64>() > MAX_BYTES {
         return Ok(Err(Obstacle::TooBig));
     }
+    let licenses = check_licenses(&copy, &Shelves::here());
     Ok(Ok(Site {
         _work: work,
         root: copy,
@@ -337,8 +358,10 @@ fn prepare_server(
         files,
         needs_server: false,
         app,
+        offline: None,
         no_legal,
         survey,
+        licenses,
     }))
 }
 
@@ -352,7 +375,7 @@ fn legal(texts: &[(&str, String)]) -> bool {
     mentions(&IMPRINT) && mentions(&PRIVACY)
 }
 
-fn digests(root: &Path, paths: Vec<String>) -> Result<Vec<SiteFile>, PublishError> {
+pub(super) fn digests(root: &Path, paths: Vec<String>) -> Result<Vec<SiteFile>, PublishError> {
     paths
         .into_iter()
         .map(|path| {
@@ -395,10 +418,29 @@ pub fn prepare(
     revision: &str,
     runner: &impl DirRunner,
 ) -> Result<Result<Site, Obstacle>, PublishError> {
+    prepare_for(project, revision, runner, true)
+}
+
+/// Wie [`prepare`], aber nur für diesen Rechner: Ein Produkt mit Datenbank braucht
+/// dann keine Anmeldung (ADR-0133). Das Ergebnis darf nie ins Internet.
+pub fn prepare_local(
+    project: &Path,
+    revision: &str,
+    runner: &impl DirRunner,
+) -> Result<Result<Site, Obstacle>, PublishError> {
+    prepare_for(project, revision, runner, false)
+}
+
+fn prepare_for(
+    project: &Path,
+    revision: &str,
+    runner: &impl DirRunner,
+    online: bool,
+) -> Result<Result<Site, Obstacle>, PublishError> {
     let (work, copy, commit) = checkout(project, revision)?;
     if Block::of(&copy).is_some() {
         let folder = project.file_name().unwrap_or_default().to_string_lossy();
-        return prepare_server(&package_slug(&folder), (work, copy, commit), runner);
+        return prepare_server(&package_slug(&folder), (work, copy, commit), runner, online);
     }
 
     let built = has_build(&copy);
@@ -459,14 +501,22 @@ pub fn prepare(
     });
     let no_legal = !legal(&texts);
     let survey = survey(&copy, &tracked, &texts, needs_server);
+    let habits = offline::habits(&texts);
     drop(texts);
 
     let folder = project.file_name().unwrap_or_default().to_string_lossy();
     let (added, app) = homescreen::add(&root, &copy, &folder)?;
     let mut paths: Vec<String> = paths.into_iter().map(|(path, _)| path).collect();
     paths.extend(added);
+    // Ohne Bauschritt liegt nur Eigenes auf der Seite.
+    let licenses = if built {
+        paths.extend(add_licenses(&copy, &root)?);
+        check_licenses(&copy, &Shelves::here())
+    } else {
+        Licenses::default()
+    };
     paths.sort();
-    let files = digests(&root, paths)?;
+    let (files, offline) = offline::add(&root, paths, habits)?;
     Ok(Ok(Site {
         _work: work,
         root,
@@ -475,9 +525,26 @@ pub fn prepare(
         files,
         needs_server,
         app,
+        offline,
         no_legal,
         survey,
+        licenses,
     }))
+}
+
+/// Legt die Lizenztexte der Pakete zur gebauten Seite: Lizenzen wie MIT verlangen
+/// das, sobald man etwas weitergibt (ADR-0131). Eine eigene Datei gilt.
+fn add_licenses(copy: &Path, root: &Path) -> Result<Option<String>, PublishError> {
+    let file = root.join(LICENSES);
+    if fs::symlink_metadata(&file).is_ok() {
+        return Ok(None);
+    }
+    let texts = license_texts(copy, &Shelves::here());
+    if texts.found() == 0 {
+        return Ok(None);
+    }
+    fs::write(&file, texts.text()).map_err(|e| local(format!("{LICENSES}: {e}")))?;
+    Ok(Some(LICENSES.into()))
 }
 
 /// Zugangsdaten, auch ein Schlüssel, der alle Regeln einer Datenbank umgeht.
@@ -532,6 +599,13 @@ fn uses_server(dir: &Path) -> bool {
                 .any(|word| SERVER_PARTS.contains(&word))
         });
     node || other
+}
+
+/// Läuft das Produkt ganz im Browser, soweit sich das ohne Bauen sagen lässt?
+pub(crate) fn only_a_page(project: &Path) -> bool {
+    Block::of(project).is_none()
+        && !uses_server(project)
+        && (page_folder(project).is_some() || project.join("index.html").is_file())
 }
 
 /// Führt das Paketwerkzeug des Projekts aus.

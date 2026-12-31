@@ -38,7 +38,7 @@ pub(crate) const WITHOUT: &str = "Note from DEVwerft: some packages of the proje
                        work around it. Say in your report what you could not check.";
 
 /// Fragt den Agenten und liefert seinen Bericht.
-fn ask(
+pub(super) fn ask(
     agent: &mut dyn Agent,
     prompt: String,
     read_only: bool,

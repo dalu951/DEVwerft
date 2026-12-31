@@ -58,13 +58,15 @@ fn answer(stream: TcpStream, root: &Path) -> io::Result<()> {
 
 /// Eine Anfrage mit den wenigen Kopfzeilen, die hier zählen.
 pub(crate) struct Call {
-    stream: TcpStream,
-    rest: BufReader<io::Take<TcpStream>>,
+    pub stream: TcpStream,
+    pub rest: BufReader<io::Take<TcpStream>>,
     pub method: String,
     pub target: String,
     pub host: String,
     pub cookie: String,
     range: String,
+    /// Alle Kopfzeilen in ihrer Reihenfolge.
+    pub headers: Vec<(String, String)>,
 }
 
 impl Call {
@@ -82,6 +84,7 @@ impl Call {
             host: String::new(),
             cookie: String::new(),
             range: String::new(),
+            headers: Vec::new(),
             rest,
         };
         loop {
@@ -93,6 +96,7 @@ impl Call {
                 continue;
             };
             let value = value.trim().to_string();
+            call.headers.push((name.to_string(), value.clone()));
             match name.to_ascii_lowercase().as_str() {
                 "host" => call.host = value,
                 "cookie" => call.cookie = value,
@@ -147,6 +151,18 @@ impl Call {
         if self.method != "HEAD" {
             self.stream.write_all(body)?;
         }
+        self.finish()
+    }
+
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+
+    /// Legt nach der Antwort auf.
+    pub fn finish(mut self) -> io::Result<()> {
         // Erst auflegen, wenn die Gegenseite alles hat. Sonst bricht Windows die
         // Verbindung manchmal ab, und der Rest der Antwort geht verloren.
         self.stream.shutdown(Shutdown::Write)?;

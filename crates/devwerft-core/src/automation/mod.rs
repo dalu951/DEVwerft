@@ -2,6 +2,7 @@
 //! Worten auf, was ein Agent tun soll, und sagt, wann: nach Zeitplan oder wenn
 //! beim Git-Dienst etwas passiert.
 //!
+//! [`words`] liest aus einem Satz, wann etwas laufen soll (ADR-0121),
 //! [`schedule`] rechnet Termine aus, [`events`] findet Neues beim Dienst,
 //! [`AutomationStore`] vergibt jeden Lauf genau einmal, [`brief`] schreibt den
 //! Auftrag und [`work`] lässt ihn erledigen. Die App stößt das nur an.
@@ -10,6 +11,7 @@ pub mod brief;
 pub mod events;
 pub mod schedule;
 mod store;
+pub mod words;
 pub mod work;
 
 use std::path::PathBuf;

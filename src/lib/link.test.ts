@@ -14,7 +14,7 @@ describe("link API", () => {
   });
 
   it("trimmt Relay-URL und wandelt Leerstrings in null um", async () => {
-    const settings = { remote_control: true, history: true, follow_up: false, product: true, decide: false, changes: true };
+    const settings = { remote_control: true, history: true, follow_up: false, product: true, decide: false, begin: false, folder: null, changes: true };
     await link.saveSettings({ ...settings, relay_url: "  https://relay.example.org  " });
     expect(invoke).toHaveBeenLastCalledWith("link_settings_save", {
       settings: { ...settings, relay_url: "https://relay.example.org" },
@@ -22,6 +22,9 @@ describe("link API", () => {
 
     await link.saveSettings({ ...settings, relay_url: "   " });
     expect(invoke).toHaveBeenLastCalledWith("link_settings_save", { settings: { ...settings, relay_url: null } });
+
+    await link.saveSettings({ ...settings, folder: " /home/a/Projekte ", relay_url: null });
+    expect(invoke).toHaveBeenLastCalledWith("link_settings_save", { settings: { ...settings, folder: "/home/a/Projekte", relay_url: null } });
   });
 
   it("ruft Status-, Kopplungs- und Entfern-Kommandos auf", async () => {

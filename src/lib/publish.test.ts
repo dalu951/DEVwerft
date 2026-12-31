@@ -9,6 +9,7 @@ import {
   doubtText,
   emptyWebspace,
   exposureText,
+  offlineHere,
   progressText,
   publishApi,
   releaseLabel,
@@ -26,6 +27,7 @@ const state = (over: Partial<PublishState> = {}): PublishState => ({
   url: null,
   online: false,
   app: false,
+  offline: null,
   releases: [],
   newer: false,
   netlify_account: null,
@@ -37,6 +39,12 @@ const state = (over: Partial<PublishState> = {}): PublishState => ({
 });
 
 describe("Veröffentlichen", () => {
+  it("verspricht ohne https nichts für unterwegs", () => {
+    expect(offlineHere(state({ url: "https://a.de" }), "full")).toBe("full");
+    expect(offlineHere(state(), "partly")).toBe("partly");
+    expect(offlineHere(state({ url: "http://a.de" }), "full")).toBeNull();
+  });
+
   it("zeigt die Adresse ohne Vorsatz und kennzeichnet Wünsche", () => {
     expect(address(state())).toBe("rezepte.netlify.app");
     expect(addressOpen(state())).toBe(true);
@@ -66,6 +74,7 @@ describe("Veröffentlichen", () => {
 
   it("benennt frühere Fassungen nach dem gesicherten Schritt", () => {
     expect(releaseLabel("abcdef123", [{ commit: "abcdef123", label: "Suche" }])).toBe("Suche");
+    expect(releaseLabel("abcdef123", [{ commit: "abcdef123", label: "Suche", name: "Sommerfest" }])).toBe("Sommerfest");
     expect(releaseLabel("abcdef123", [])).toContain("abcdef1");
   });
 
