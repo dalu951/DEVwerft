@@ -12,7 +12,7 @@ use super::struggle::{Move, Struggle, Way, plain_ways};
 use super::trouble::Trouble;
 use super::workshop::Built;
 use crate::ciwatch::FailedCheck;
-use crate::harness::{HarnessKind, recognize_limit};
+use crate::harness::HarnessKind;
 use crate::preview::split;
 use crate::trial::Report;
 
@@ -29,12 +29,11 @@ const MAX_SMOOTHINGS: u32 = 2;
 const SMOOTHING: &str = "bedienbarkeit";
 /// Schlüssel für den Grund, an dem die letzte Reparatur scheiterte.
 const REPAIRING: &str = "endkontrolle";
-/// Falls der Agent nicht sagt, wann er wieder kann.
-const LIMIT_WAITS: [i64; 4] = [5, 15, 30, 60];
 const NETWORK_WAITS: [i64; 4] = [1, 5, 15, 30];
 
 /// Wer die Arbeit macht. Jede Methode lässt bei einem Fehler den Hauptstand
-/// unberührt.
+/// unberührt. Steht in [`Journey::cover`] eine Vertretung, arbeitet sie anstelle
+/// des eigenen Agenten.
 pub trait Crew {
     /// Darf gerade gearbeitet werden (Budget)?
     fn allowance(&mut self) -> Result<(), Trouble>;
@@ -181,8 +180,14 @@ pub fn drive(
     sync: &mut dyn FnMut(&mut Journey),
 ) {
     journey.status = Status::Working;
+    // Was eine Vertretung hinderte, kann der Mensch inzwischen gelöst haben.
+    journey.away.retain(|_, away| away.reason.is_none());
     loop {
         sync(journey);
+        // Erst nach dem Speichern: Dabei kommt eine geänderte Erlaubnis an.
+        while journey.relieve(clock()) {
+            sync(journey);
+        }
         let began = clock();
         let (stage, steps) = (journey.stage, journey.steps());
         let paid = match stage {
@@ -199,6 +204,7 @@ pub fn drive(
             journey.close_tally(cents);
         }
         if result.is_ok() {
+            journey.proved(clock());
             if stage == Stage::Picture {
                 let cents = crew
                     .spent(journey)
@@ -237,14 +243,6 @@ pub fn drive(
 /// Ordnet eine Störung ein. `false` heißt: gleich noch einmal versuchen.
 fn halt(journey: &mut Journey, crew: &mut dyn Crew, trouble: Trouble, now: i64) -> bool {
     let need = |need| Status::NeedsYou { need };
-    let wait = |journey: &mut Journey, steps: &[i64; 4], reason| {
-        let minutes = steps[(journey.waits as usize).min(steps.len() - 1)];
-        journey.waits += 1;
-        journey.status = Status::Waiting {
-            until: now + minutes * 60,
-            reason,
-        };
-    };
     // Aufräumen, damit das Projekt auch im Stillstand auf dem geprüften Stand
     // steht. Klappt das nicht, holt es der nächste Start nach.
     match &trouble {
@@ -259,23 +257,28 @@ fn halt(journey: &mut Journey, crew: &mut dyn Crew, trouble: Trouble, now: i64) 
             journey.note(now, LogKind::Paused, "");
         }
         Trouble::Limit(message) => {
-            let known = recognize_limit(&message, now).and_then(|limit| limit.until);
-            if journey.waits == 0 {
-                journey.note(now, LogKind::Waiting, message);
+            let worker = journey.cover.unwrap_or(journey.harness);
+            journey.exhausted(worker, &message, now);
+            return relay(journey, message, now);
+        }
+        // Eine Vertretung ist nur eine Hilfe. Fehlt ihre Anmeldung, wartet der
+        // Weg auf den eigenen Agenten, statt den Menschen zu fragen.
+        Trouble::Agent(message) if journey.cover.is_some() => {
+            if let Some(cover) = journey.cover {
+                journey.unfit(cover, message.clone(), now);
             }
-            wait(journey, &LIMIT_WAITS, WaitReason::Limit);
-            if let Some(free) = known {
-                journey.status = Status::Waiting {
-                    until: free + 60,
-                    reason: WaitReason::Limit,
-                };
-            }
+            return relay(journey, message, now);
         }
         Trouble::Network(message) => {
             if journey.waits == 0 {
                 journey.note(now, LogKind::Waiting, message);
             }
-            wait(journey, &NETWORK_WAITS, WaitReason::Network);
+            let minutes = NETWORK_WAITS[(journey.waits as usize).min(NETWORK_WAITS.len() - 1)];
+            journey.waits += 1;
+            journey.status = Status::Waiting {
+                until: now + minutes * 60,
+                reason: WaitReason::Network,
+            };
         }
         Trouble::Agent(message) => journey.status = need(Need::Agent { message }),
         Trouble::Budget(message) => journey.status = need(Need::Budget { message }),
@@ -292,6 +295,23 @@ fn halt(journey: &mut Journey, crew: &mut dyn Crew, trouble: Trouble, now: i64) 
     true
 }
 
+/// Wer gerade arbeitete, kann nicht mehr. `false`, wenn gleich jemand anders
+/// weitermacht.
+fn relay(journey: &mut Journey, message: String, now: i64) -> bool {
+    if let Some(cover) = journey.cover {
+        journey.note(now, LogKind::CoverAway, cover.label());
+    }
+    if journey.next_worker(now).is_some() {
+        return false;
+    }
+    if journey.waits == 0 {
+        journey.note(now, LogKind::Waiting, message);
+    }
+    journey.waits += 1;
+    journey.rest(now);
+    true
+}
+
 fn step(
     journey: &mut Journey,
     crew: &mut dyn Crew,
@@ -301,6 +321,11 @@ fn step(
         journey.status = Status::NeedsYou {
             need: Need::Confirm,
         };
+        return Ok(Next::Stop);
+    }
+    // Etwa nach einem Neustart: Vor der genannten Zeit wird nicht probiert.
+    if journey.next_worker(clock()).is_none() {
+        journey.rest(clock());
         return Ok(Next::Stop);
     }
     crew.allowance()?;
@@ -438,7 +463,10 @@ fn build(
                 return Ok(Next::Continue);
             }
             struggle.next = Move::Build;
-            let helper = journey.helper.filter(|kind| *kind != journey.harness);
+            // Springt er schon ein, ist er kein anderer mehr.
+            let helper = journey.helper.filter(|kind| {
+                *kind != journey.harness && journey.cover.is_none() && journey.free(*kind, clock())
+            });
             if let (None, Some(helper)) = (struggle.by, helper) {
                 struggle.by = Some(helper);
                 journey.note(clock(), LogKind::HelperTook, helper.label());
@@ -475,10 +503,9 @@ fn attempt(
     mut struggle: Struggle,
 ) -> Result<Next, Trouble> {
     let hint = struggle.hint();
-    match (
-        crew.build(journey, &task, hint.as_deref(), struggle.by),
-        struggle.by,
-    ) {
+    let chosen = struggle.by.filter(|kind| journey.free(*kind, clock()));
+    let by = chosen.or(journey.cover);
+    match (crew.build(journey, &task, hint.as_deref(), by), chosen) {
         (Ok(built), _) => {
             let now = clock();
             journey.struggles.remove(&task.id);
@@ -496,9 +523,19 @@ fn attempt(
         }
         // Der andere Agent ist nur eine Hilfe. Fehlt seine Anmeldung oder sein
         // Kontingent, baut der eigene weiter, statt den Menschen zu fragen.
-        (Err(Trouble::Agent(_) | Trouble::Limit(_)), Some(helper)) => {
+        (Err(trouble @ (Trouble::Agent(_) | Trouble::Limit(_))), Some(helper)) => {
+            let now = clock();
             struggle.by = None;
-            journey.note(clock(), LogKind::HelperAway, helper.label());
+            match trouble {
+                Trouble::Limit(message) => journey.exhausted(helper, &message, now),
+                other => journey.unfit(helper, other.to_string(), now),
+            }
+            let kind = if journey.free(journey.harness, now) {
+                LogKind::HelperAway
+            } else {
+                LogKind::CoverAway
+            };
+            journey.note(now, kind, helper.label());
         }
         (Err(other), _) => return Err(other),
     }
@@ -571,7 +608,11 @@ fn check(
                 Err(Trouble::Failed(reason)) => {
                     journey.hints.insert(REPAIRING.into(), reason);
                 }
-                Err(other) => return Err(other),
+                Err(other) => {
+                    // Eine Unterbrechung ist kein Versuch.
+                    journey.repairs -= 1;
+                    return Err(other);
+                }
             }
             return Ok(Next::Continue);
         }

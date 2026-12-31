@@ -32,8 +32,8 @@ use crate::design;
 use crate::diagnostics;
 use crate::flow::PARKED;
 use crate::flow::{
-    Agent, AgentStep, CheckResult, Checker, Flow, FlowEvent, FlowLimits, GitWorkspace, Phase,
-    Progress, RoadmapTask,
+    Agent, AgentStep, CheckResult, Checker, Flow, FlowEvent, FlowLimits, GitWorkspace, Memory,
+    Phase, Progress, RoadmapTask,
 };
 use crate::foreign::{NOTICE, Source, fence};
 use crate::forge::HttpClient;
@@ -165,8 +165,9 @@ type ShowProduct<'a> = dyn Fn(&Look<'_>) -> Visit + 'a;
 /// Alles, was die Werkstatt von außen braucht.
 pub struct Supplies<'a> {
     pub agent: &'a dyn Fn(Autonomy) -> Box<dyn Agent>,
-    /// Ein anderer Agent zum Bauen (ADR-0112). Fehler, wenn er nicht bereitsteht.
-    pub helper: &'a dyn Fn(HarnessKind) -> Result<Box<dyn Agent>, String>,
+    /// Ein anderer Agent als der des Produkts (ADR-0112, ADR-0120). Fehler, wenn
+    /// er nicht bereitsteht.
+    pub helper: &'a dyn Fn(HarnessKind, Autonomy) -> Result<Box<dyn Agent>, String>,
     pub knowledge: Option<&'a dyn Knowledge>,
     /// Sucht bekannte Schwachstellen. Ohne Netz ein Fehler, dann entfällt sie.
     pub vulnerabilities: &'a FindVulnerabilities<'a>,
@@ -533,14 +534,23 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
         }
     }
 
+    /// Der Agent für den laufenden Schritt: `by`, sonst der des Produkts.
+    fn hire(&self, by: Option<HarnessKind>, autonomy: Autonomy) -> Result<Box<dyn Agent>, Trouble> {
+        match by {
+            Some(kind) => (self.supplies.helper)(kind, autonomy).map_err(Trouble::Agent),
+            None => Ok((self.supplies.agent)(autonomy)),
+        }
+    }
+
     /// Fragt nur lesend und lässt eine unlesbare Antwort einmal wiederholen.
     pub(super) fn ask<T>(
         &mut self,
+        journey: &Journey,
         prompt: String,
         read: impl Fn(&str) -> Result<T, String>,
         again: impl Fn(&str) -> String,
     ) -> Result<T, Trouble> {
-        let mut agent = (self.supplies.agent)(Autonomy::ReadOnly);
+        let mut agent = self.hire(journey.cover, Autonomy::ReadOnly)?;
         let mut prompt = prompt;
         for last in [false, true] {
             self.stopped()?;
@@ -582,7 +592,7 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
     ) -> Result<(String, String), Trouble> {
         self.keep_data();
         self.checker.begin();
-        let mut agent = (self.supplies.agent)(Autonomy::Careful);
+        let mut agent = self.hire(journey.cover, Autonomy::Careful)?;
         let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
         let emit = &mut *self.emit;
         let repair = Repair {
@@ -687,12 +697,22 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
     }
 
     /// Der geprüfte Zwischenstand dieser Aufgabe, falls sie unterbrochen wurde.
-    /// Das Projekt steht danach auf ihrem Branch.
-    fn unfinished(&self, base: &str, task: &TaskRef) -> Result<Option<Progress>, Trouble> {
+    /// Das Projekt steht danach auf ihrem Branch. Mit der Unterhaltung eines
+    /// anderen Agenten kann `worker` nichts anfangen, mit dem Stand schon.
+    fn unfinished(
+        &self,
+        journey: &Journey,
+        task: &TaskRef,
+        worker: HarnessKind,
+    ) -> Result<Option<Progress>, Trouble> {
+        let base = &journey.base;
         let file = DraftFile(&self.supplies.draft);
-        let Some(draft) = file.load().filter(|d| d.task == task.id) else {
+        let Some(mut draft) = file.load().filter(|d| d.task == task.id) else {
             return Ok(None);
         };
+        if draft.by.unwrap_or(journey.harness) != worker {
+            draft.progress.memory = Memory::default();
+        }
         let repo = self.repo()?;
         match reopen(&repo, &self.root, base, &draft.progress) {
             Ok(true) => return Ok(Some(draft.progress)),
@@ -966,7 +986,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
                  nothing about colours, fonts or style.",
             );
         }
-        self.ask(prompt, parse_picture, picture::format_prompt)
+        self.ask(journey, prompt, parse_picture, picture::format_prompt)
     }
 
     fn plan(&mut self, journey: &Journey, wish: Option<&str>) -> Result<usize, Trouble> {
@@ -992,7 +1012,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             self.lay_foundation(journey)?;
         }
         let goal = plan_goal(&self.root, journey, wish, &tools) + &look(&self.root);
-        let mut agent = (self.supplies.agent)(Autonomy::ReadOnly);
+        let mut agent = self.hire(journey.cover, Autonomy::ReadOnly)?;
         let emit = &mut *self.emit;
         let outcome = Research {
             agent: agent.as_mut(),
@@ -1042,10 +1062,8 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         hint: Option<&str>,
         by: Option<HarnessKind>,
     ) -> Result<Built, Trouble> {
-        let mut agent = match by {
-            Some(kind) => (self.supplies.helper)(kind).map_err(Trouble::Agent)?,
-            None => (self.supplies.agent)(Autonomy::Careful),
-        };
+        let mut agent = self.hire(by, Autonomy::Careful)?;
+        let worker = by.unwrap_or(journey.harness);
         let mut tracker = RoadmapTask::load(&self.root, &task.id, (self.supplies.today)())?;
         let wanted = crate::flow::TaskTracker::branch(&tracker).to_string();
         let quality = quality(&self.root);
@@ -1059,7 +1077,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         if let Some(hint) = hint {
             goal.push_str(&format!("\n\n<hint>\n{hint}\n</hint>"));
         }
-        let from = self.unfinished(&journey.base, task)?;
+        let from = self.unfinished(journey, task, worker)?;
         (self.emit)(CrewEvent::Task {
             task: task.clone(),
             resumed: from.is_some(),
@@ -1071,6 +1089,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         let mut notebook = Notebook {
             file: DraftFile(&self.supplies.draft),
             task: task.id.clone(),
+            by: worker,
         };
         let emit = &mut *self.emit;
         let outcome = Flow {
@@ -1101,10 +1120,9 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             _ => Err(self.trouble(&outcome.summary)),
         };
         // Übernommen oder gescheitert: Der nächste Anlauf beginnt neu. Alles
-        // andere war nur eine Unterbrechung. Fällt aber ein anderer Agent aus,
-        // kann der eigene mit dessen Unterhaltung nichts anfangen.
-        let away = by.is_some() && matches!(built, Err(Trouble::Agent(_) | Trouble::Limit(_)));
-        if away || matches!(built, Ok(_) | Err(Trouble::Failed(_))) {
+        // andere war nur eine Unterbrechung, auch wenn danach jemand anders
+        // weitermacht.
+        if matches!(built, Ok(_) | Err(Trouble::Failed(_))) {
             DraftFile(&self.supplies.draft).clear();
         }
         built
@@ -1331,7 +1349,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             language_name(&journey.language),
             look(&self.root)
         );
-        let mut report = self.ask(prompt, parse_report, |reason| {
+        let mut report = self.ask(journey, prompt, parse_report, |reason| {
             format!(
                 "Devwerft could not read your answer ({reason}). Reply again with ONLY the JSON \
                  object in a ```json block: title, summary, subtasks."

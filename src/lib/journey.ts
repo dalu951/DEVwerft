@@ -1,7 +1,7 @@
 // „Mein Produkt“ (ADR-0039). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/journey und src-tauri/src/commands/journey.rs.
 import { invoke } from "#lib/tauri";
-import type { Effort, Limit } from "#lib/effort";
+import type { Billing, Effort, Limit } from "#lib/effort";
 import type { CareReport } from "#lib/careReport";
 import type { Selection } from "#lib/attachments.svelte";
 import type { Phase } from "#lib/flow";
@@ -75,6 +75,9 @@ export type LogKind =
   | "task-split"
   | "helper-took"
   | "helper-away"
+  | "cover-took"
+  | "cover-away"
+  | "cover-ended"
   | "task-stuck"
   | "task-skipped"
   | "polishing"
@@ -134,8 +137,12 @@ export interface Journey {
   name: string;
   idea: string;
   harness: HarnessKind;
-  /** Dieser Agent darf ohne Nachfrage übernehmen, wenn der eigene hängt. */
+  /** Dieser Agent darf ohne Nachfrage übernehmen, wenn der eigene hängt oder an seiner Grenze steht. */
   helper?: HarnessKind | null;
+  /** Dieser Agent springt gerade für den eigenen ein (ADR-0120). */
+  cover?: HarnessKind | null;
+  /** Wer gerade nicht arbeiten kann. `reason` fehlt bei einer Nutzungsgrenze. */
+  away?: Partial<Record<HarnessKind, { until: number; reason: string | null }>>;
   stage: Stage;
   status: Status;
   picture: ProductPicture | null;
@@ -148,6 +155,14 @@ export interface Journey {
   care?: CareReport | null;
   log: LogEntry[];
   savepoints: Savepoint[];
+}
+
+/** Ein Agent, der einspringen könnte (ADR-0120). */
+export interface StandIn {
+  kind: HarnessKind;
+  billing: Billing;
+  /** Er arbeitet auch, wenn niemand dabei ist (ADR-0081). */
+  alone: boolean;
 }
 
 export interface Step {
@@ -213,6 +228,7 @@ export const journeyApi = {
   retry: (project: string, hint: string, ways: Record<string, number> = {}, by: HarnessKind | null = null) =>
     invoke<View>("journey_retry", { project, hint, ways, by }),
   helper: (project: string, helper: HarnessKind | null) => invoke<View>("journey_helper", { project, helper }),
+  standIns: (project: string) => invoke<StandIn[]>("journey_stand_ins", { project }),
   keepLocal: (project: string) => invoke<View>("journey_keep_local", { project }),
   skip: (project: string) => invoke<View>("journey_skip", { project }),
   outlook: (project: string, commit: string) => invoke<Outlook>("journey_outlook", { project, commit }),
@@ -273,6 +289,12 @@ export function headline(view: Shown): string {
 export function waitingText({ until, reason }: Extract<Status, { state: "waiting" }>, now = new Date()): string {
   const { time, today } = clock(until, now);
   return t(reason === "limit" && !today ? "journey.sub.waiting.limitDay" : `journey.sub.waiting.${reason}`, { time });
+}
+
+/** Darf auf der Wartekarte jemand einspringen? Nicht, wenn die Vertretung selbst an ihrer Grenze steht. */
+export function offersCover({ status, helper, harness, away }: Pick<Journey, "status" | "helper" | "harness" | "away">): boolean {
+  if (status.state !== "waiting" || status.reason !== "limit") return false;
+  return !helper || helper === harness || !!away?.[helper]?.reason;
 }
 
 /** Blieb bei der letzten Prüfung etwas ungeprüft oder offen? Der Verlauf beginnt mit dem Neuesten. */

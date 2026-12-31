@@ -18,7 +18,7 @@ use devwerft_core::care::{
 };
 use devwerft_core::design::{self, DesignChoice};
 use devwerft_core::ecc::{CommandOutput, RunError};
-use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, Phase};
+use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, Memory, Phase};
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::journey::{
     CARE_EVERY, Crew, CrewEvent, Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney, PackageRules,
@@ -142,9 +142,23 @@ struct Worker {
     accounts: bool,
     /// So antwortet er auf die Bitte, eine Aufgabe zu zerlegen.
     parts: Rc<RefCell<String>>,
+    /// Die Unterhaltungen, die er fortsetzen sollte.
+    recalled: Rc<RefCell<Vec<Option<String>>>>,
 }
 
 impl Agent for Worker {
+    fn memory(&self) -> Memory {
+        Memory {
+            conversation: Some("unterhaltung".into()),
+            ..Memory::default()
+        }
+    }
+
+    fn recall(&mut self, memory: &Memory) {
+        let known = memory.conversation.clone();
+        self.recalled.borrow_mut().push(known);
+    }
+
     fn run(
         &mut self,
         step: &AgentStep,
@@ -366,7 +380,7 @@ impl Site {
         let mut emit = |e| events.push(e);
         let agent = |_: Autonomy| Box::new(worker.clone()) as Box<dyn Agent>;
         let helpers = self.helpers.clone();
-        let helper = |kind: HarnessKind| {
+        let helper = |kind: HarnessKind, _: Autonomy| {
             helpers
                 .get(&kind.label())
                 .map(|other| Box::new(other.clone()) as Box<dyn Agent>)
@@ -649,6 +663,46 @@ fn grenze_mitten_in_der_arbeit_laesst_einen_sauberen_stand() {
     *site.worker.limit.borrow_mut() = false;
     site.drive(1000);
     assert_eq!(site.journey.stage, Stage::Live);
+}
+
+fn with_codex(site: &mut Site) -> Worker {
+    let codex = Worker {
+        root: site.root().into(),
+        ..Worker::default()
+    };
+    site.helpers.insert("Codex", codex.clone());
+    site.journey.helper = Some(HarnessKind::Codex);
+    codex
+}
+
+#[test]
+fn an_der_grenze_baut_die_vertretung_das_ganze_produkt_fertig() {
+    let mut site = Site::new();
+    let codex = with_codex(&mut site);
+    *site.worker.limit.borrow_mut() = true;
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.status);
+    assert_eq!(site.branches(), site.journey.base);
+    let asked = codex.prompts.borrow().join("\n");
+    for step in ["PLAN step", "TESTS-FIRST step", "final reviewer"] {
+        assert!(asked.contains(step), "{step}");
+    }
+}
+
+#[test]
+fn die_vertretung_macht_am_letzten_geprueften_schritt_weiter() {
+    let mut site = Site::new();
+    let codex = with_codex(&mut site);
+    *site.worker.pause.borrow_mut() = Some(Phase::Implement);
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.status);
+    assert_eq!(resumed(&site), 1);
+    let first = codex.prompts.borrow()[0].clone();
+    // Sie kennt die Unterhaltung nicht und bekommt deshalb Ziel und Plan.
+    assert!(first.contains("IMPLEMENT step") && first.contains("<plan>"));
+    assert_eq!(asked(&site, "TESTS-FIRST"), 1);
+    assert!(site.root().join("halb.txt").exists());
+    assert_eq!(*codex.recalled.borrow(), [None::<String>]);
 }
 
 /// Wie oft der Agent diesen Schritt der ersten Aufgabe bekam.

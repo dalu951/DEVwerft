@@ -234,6 +234,7 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             &failed,
         );
         let answer = self.ask(
+            journey,
             prompt,
             |text| parse_routes(text, &open),
             |reason| ask_again(reason, language),

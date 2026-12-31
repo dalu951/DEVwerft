@@ -2,7 +2,7 @@
 // Auftrag, den DEVwerft schickt. Kennt die Attrappe einen Auftrag nicht, scheitert sie laut.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 
 const args = process.argv.slice(2);
@@ -21,7 +21,14 @@ const COST = join(import.meta.dirname, "kosten");
  */
 const HARD = join(import.meta.dirname, "schwer");
 /** Liegt diese Datei daneben, stoßen alle Pins an ihre Nutzungsgrenze. Darin steht, bis wann (Unix-Sekunden). */
-const LIMIT = join(import.meta.dirname, "grenze");
+const PIN_LIMIT = join(import.meta.dirname, "grenze-pins");
+
+/**
+ * Liegt diese Datei daneben, stehen die Agenten darin an ihrer Nutzungsgrenze (ADR-0120). Je Programm
+ * steht dort die Meldung, denn der Durchlauf legt die Attrappe auch als zweiten Agenten hin.
+ */
+const LIMITS = join(import.meta.dirname, "grenze");
+const SELF = basename(import.meta.filename, ".mjs");
 
 if (args[0] === "--version") {
   console.log("2.1.300 (Claude Code)");
@@ -281,9 +288,10 @@ async function main() {
   }
   say({ type: "system", subtype: "init", session_id: SESSION, model: "attrappe" });
   const expired = existsSync(EXPIRED);
-  const limited = existsSync(LIMIT) && prompt.includes("You are a PIN");
-  const known = !expired && !limited && answer(prompt);
-  if (limited) finish(`Claude AI usage limit reached|${readFileSync(LIMIT, "utf8")}`, true);
+  const pinned = existsSync(PIN_LIMIT) && prompt.includes("You are a PIN");
+  const limit = pinned ? `Claude AI usage limit reached|${readFileSync(PIN_LIMIT, "utf8")}` : existsSync(LIMITS) && JSON.parse(readFileSync(LIMITS, "utf8"))[SELF];
+  const known = !expired && !limit && answer(prompt);
+  if (limit) finish(limit, true);
   else if (expired) finish("Invalid API key · Please run /login", true);
   else if (known) finish(known);
   else if (args.includes("stdio")) await session(prompt.split("\n")[0], next);

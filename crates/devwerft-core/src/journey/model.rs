@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use super::cover::Away;
 use super::effort::Tally;
 use super::picture::ProductPicture;
 use super::report::{CareReport, Round};
@@ -118,6 +119,12 @@ pub enum LogKind {
     HelperTook,
     /// Der andere Agent ist gerade nicht zu gebrauchen. Einzelheit: sein Name.
     HelperAway,
+    /// Ein anderer Agent springt für den ausgeschöpften ein. Einzelheit: sein Name.
+    CoverTook,
+    /// Auch er kann gerade nicht. Einzelheit: sein Name.
+    CoverAway,
+    /// Der eigene Agent ist wieder an der Reihe.
+    CoverEnded,
     TaskStuck,
     TaskSkipped,
     Polishing,
@@ -177,7 +184,8 @@ pub struct NewJourney {
     /// Zustimmung zu Prüfungen im Hintergrund bei der Agenten-Einrichtung.
     #[serde(default)]
     pub hooks: bool,
-    /// Dieser Agent darf übernehmen, wenn der eigene an einem Schritt scheitert.
+    /// Dieser Agent darf übernehmen, wenn der eigene an einem Schritt scheitert
+    /// oder an seiner Nutzungsgrenze steht.
     #[serde(default)]
     pub helper: Option<HarnessKind>,
 }
@@ -194,9 +202,16 @@ pub struct Journey {
     #[serde(default)]
     pub hooks: bool,
     /// Dieser Agent darf ohne Nachfrage übernehmen, wenn der eigene an einem
-    /// Schritt scheitert (ADR-0112). Der Mensch kann ihn jederzeit ändern.
+    /// Schritt scheitert (ADR-0112) oder an seiner Nutzungsgrenze steht
+    /// (ADR-0120). Der Mensch kann ihn jederzeit ändern.
     #[serde(default)]
     pub helper: Option<HarnessKind>,
+    /// Dieser Agent macht den laufenden Schritt anstelle des eigenen.
+    #[serde(default)]
+    pub cover: Option<HarnessKind>,
+    /// Wer gerade nicht arbeiten kann.
+    #[serde(default)]
+    pub away: BTreeMap<HarnessKind, Away>,
     /// Der Branch, auf dem nur Geprüftes landet.
     pub base: String,
     pub stage: Stage,
@@ -270,6 +285,8 @@ impl Journey {
             trust: new.trust,
             hooks: new.hooks,
             helper: new.helper,
+            cover: None,
+            away: BTreeMap::new(),
             base: base.to_string(),
             stage: Stage::Picture,
             status: Status::Working,
@@ -376,6 +393,9 @@ impl Journey {
         self.repairs = 0;
         self.smoothings = 0;
         self.waits = 0;
+        // Der Mensch weiß es besser: Das Kontingent kann schon wieder da sein.
+        self.away.clear();
+        self.cover = None;
     }
 
     /// Das fertige Produkt noch einmal prüfen und vorführen. `false`, wenn es

@@ -11,11 +11,14 @@
 //! - [`drive`] entscheidet, was als Nächstes passiert, und kennt die Arbeit nur
 //!   über [`Crew`].
 //! - [`Struggle`] bestimmt, wie ein Schritt weitergeht, der hakt (ADR-0112).
+//! - [`Away`] sagt, wer gerade nicht arbeiten kann und wann eine Vertretung
+//!   einspringt (ADR-0120).
 //! - [`Tally`] hält Schätzung, Verbrauch und Grenze der ersten Fassung (ADR-0111).
 //! - [`CareReport`] sagt nach jeder Prüfung, was getan und was offen ist (ADR-0128).
 //! - [`Workshop`] ist die echte Mannschaft: Agent, Git, Prüfungen.
 
 mod afar;
+mod cover;
 mod demonstrate;
 mod draft;
 mod drive;
@@ -35,6 +38,7 @@ mod trouble;
 mod workshop;
 
 pub use afar::{Piece, picture_piece};
+pub use cover::Away;
 pub use draft::draft_file;
 pub use drive::{
     CARE_EVERY, Crew, Inspection, MAX_ATTEMPTS, Problem, care_due, drive, open_for_ideas,

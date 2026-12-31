@@ -549,10 +549,10 @@ fn work(
     let agent = |autonomy: Autonomy| build(harness, autonomy, env.clone());
     // Eine Vertretung hält sich an dieselben Regeln: Einrichtung, Anmeldung und
     // was ohne Aufsicht erlaubt ist (ADR-0081).
-    let helper = |kind: HarnessKind| {
+    let helper = |kind: HarnessKind, autonomy: Autonomy| {
         already_ready(kind, project)?;
         let env = environment(app, kind, project, watch)?;
-        Ok(build(kind, Autonomy::Careful, env))
+        Ok(build(kind, autonomy, env))
     };
     let http = UreqClient::default();
     let ludmanager = super::research::ludmanager(&http);
@@ -816,12 +816,40 @@ pub async fn journey_get(app: AppHandle, project: PathBuf) -> Result<Option<Jour
 /// Installierte Agenten, die den Weg gehen können, der empfohlene zuerst.
 #[tauri::command]
 pub async fn journey_agents() -> Result<Vec<HarnessKind>, String> {
-    blocking(|| {
+    blocking(|| Ok::<_, String>(capable())).await
+}
+
+fn capable() -> Vec<HarnessKind> {
+    detect(&devwerft_core::ecc::SystemRunner)
+        .into_iter()
+        .filter(|i| i.installed && fits(i.autonomy))
+        .map(|i| i.kind)
+        .collect()
+}
+
+/// Ein Agent, der für den eigenen einspringen könnte (ADR-0120).
+#[derive(Debug, Serialize)]
+pub struct StandIn {
+    kind: HarnessKind,
+    /// Kostet er anders als der eigene, soll das vor dem Klick dastehen.
+    billing: Billing,
+    /// Mit seiner Anmeldung arbeitet er auch, wenn niemand dabei ist.
+    alone: bool,
+}
+
+#[tauri::command]
+pub async fn journey_stand_ins(app: AppHandle, project: PathBuf) -> Result<Vec<StandIn>, String> {
+    blocking(move || {
+        let own = known(&app, &project)?.harness;
+        let others = capable().into_iter().filter(|kind| *kind != own);
         Ok::<_, String>(
-            detect(&devwerft_core::ecc::SystemRunner)
-                .into_iter()
-                .filter(|i| i.installed && fits(i.autonomy))
-                .map(|i| i.kind)
+            others
+                .map(|kind| StandIn {
+                    kind,
+                    billing: super::logins::login(&app, kind, &project)
+                        .map_or(Billing::Unknown, Billing::from),
+                    alone: super::logins::barred(&app, kind, &project).is_ok_and(|no| no.is_none()),
+                })
                 .collect(),
         )
     })
@@ -1142,8 +1170,9 @@ fn retry(
     edit(store, project, |j| j.retry(&ids, hint, ways, by))
 }
 
-/// Welcher Agent ohne Nachfrage übernehmen darf, wenn der eigene hängt. Geht
-/// auch, während gebaut wird, und gilt ab dem nächsten Schritt.
+/// Welcher Agent ohne Nachfrage übernehmen darf, wenn der eigene hängt oder an
+/// seiner Nutzungsgrenze steht. Geht auch, während gebaut wird, und gilt ab dem
+/// nächsten Schritt. Wartet der Weg gerade auf das Kontingent, baut er weiter.
 #[tauri::command]
 pub async fn journey_helper(
     app: AppHandle,
@@ -1152,7 +1181,28 @@ pub async fn journey_helper(
 ) -> Result<Option<JourneyView>, String> {
     helper.map_or(Ok(()), able)?;
     blocking(move || {
-        edit(&store(&app)?, &project, |j| j.helper = helper)?;
+        let journey = known(&app, &project)?;
+        let running = app.state::<Arc<Journeys>>().is_running(&project);
+        let waits = matches!(
+            journey.status,
+            Status::Waiting {
+                reason: WaitReason::Limit,
+                ..
+            }
+        );
+        let allow = |store: &JourneyStore, project: &Path| {
+            edit(store, project, |j| j.cover_with(helper, now()))
+        };
+        match helper.filter(|kind| waits && !running && *kind != journey.harness) {
+            Some(kind) => change_now(&app, &project, true, |store, project| {
+                ensure_ready(kind, project, journey.hooks, || {})?;
+                allow(store, project)
+            })?,
+            None if running => edit(&store(&app)?, &project, |j| j.helper = helper)?,
+            None => {
+                allow(&store(&app)?, &project)?;
+            }
+        }
         changed(&app, &project);
         view(&app, &project)
     })

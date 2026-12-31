@@ -12,8 +12,11 @@ export interface Span {
 
 export type Limit = { unit: "cents" | "minutes"; max: number };
 
+/** Wie der Anbieter eines Agenten abrechnet. */
+export type Billing = "usage" | "plan" | "own" | "unknown";
+
 export interface Forecast {
-  billing: "usage" | "plan" | "own" | "unknown";
+  billing: Billing;
   minutes: Span;
   cents: Span | null;
   /** Aus so vielen eigenen Produkten. Null heißt grob geschätzt. */

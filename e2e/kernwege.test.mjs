@@ -353,6 +353,43 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     assert.equal(git(dir, "status", "--porcelain"), "");
   });
 
+  way("Mein Produkt lässt an der Nutzungsgrenze einen anderen Agenten weiterbauen", {}, async (app, place, measure) => {
+    await app.close();
+    place.addQwen();
+    // Mit API-Schlüssel kostet er Geld und darf auch ohne Aufsicht arbeiten.
+    Object.assign(place.env, { OPENAI_API_KEY: "nur-fuer-den-durchlauf", OPENAI_BASE_URL: "https://modell.example.org/v1", OPENAI_MODEL: "attrappe" });
+    const limit = (limits) => writeFileSync(join(place.home, "bin", "grenze"), JSON.stringify(limits));
+    const stored = () => Object.values(JSON.parse(readFileSync(join(place.data, "journeys.json"), "utf8")))[0];
+    await simple(app, place);
+    await app.use("Mein Produkt");
+    await app.reach("Deine Idee");
+    await app.type("Ein Zähler");
+    await app.use("Los geht's");
+    await app.ready("Genau so bauen");
+    limit({ claude: "You've hit your usage limit. Try again in 3 hours." });
+    await app.use("Genau so bauen");
+    await app.ready("Qwen Code weiterbauen lassen");
+    await app.sees("Nicht warten?");
+    await app.sees("Jeder Auftrag kostet Geld.");
+    await leadsOn(app, "Vorschlag beim Warten");
+    await measure("Vorschlag beim Warten");
+    await app.use("Qwen Code weiterbauen lassen");
+    await finished(app);
+    await app.sees("Qwen Code springt ein");
+    assert.equal(stored().helper, "qwen");
+
+    // Können beide nicht, zählt, wer zuerst wieder frei ist.
+    limit({ claude: "You've hit your usage limit. Try again in 3 hours.", qwen: "You've hit your usage limit. Try again in 1 hour." });
+    await app.reach("Was wünschst du dir noch?");
+    await app.type("Größere Zahl");
+    await app.use("Wünschen");
+    await app.sees("Kleine Pause", 120_000);
+    const { status } = stored();
+    const minutes = (status.until - Date.now() / 1000) / 60;
+    assert.ok(minutes > 55 && minutes <= 62, JSON.stringify(status));
+    await measure("Beide warten");
+  });
+
   way("Einfache Ansicht: Budget, Anmeldung, Freigabe, Zugangsdaten", {}, async (app, place, measure) => {
     // Budget verbraucht, Anmeldung abgelaufen.
     await app.close();
@@ -536,7 +573,7 @@ test("kein Teil ist kaputt", () => {
 
   way("Pins machen nach einer Nutzungsgrenze von selbst weiter", { projects: { Teile: TEILE } }, async (app, place, measure) => {
     const dir = place.path("Teile");
-    const limit = join(place.home, "bin", "grenze");
+    const limit = join(place.home, "bin", "grenze-pins");
     const file = join(place.data, "projektleitung.json");
     const threads = () => JSON.parse(readFileSync(file, "utf8")).boards[0].threads;
     const until = Math.round(Date.now() / 1000) + 7200;
