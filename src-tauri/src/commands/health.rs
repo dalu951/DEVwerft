@@ -649,6 +649,8 @@ fn replay(
         project: dir,
         language: &language,
         routes,
+        // Es geht nur um die Klickwege, nicht um das Aussehen.
+        earlier: &[],
     };
     let visit = visit_with(&look, &env, Some(&browser), cancel);
     if visit.unseen.is_some() {
