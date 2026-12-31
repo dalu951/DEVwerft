@@ -1,5 +1,6 @@
 // Zeigt entweder die Anmeldung oder die eigenen Einträge.
 import { call, element } from "./api.js";
+import "./files.js";
 import { confirmed, showGroups } from "./groups.js";
 import { showLink, takeCode } from "./links.js";
 import { openMailLink, showMessages } from "./messages.js";

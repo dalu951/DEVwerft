@@ -512,6 +512,10 @@ fn eintraege_eines_produkts_kommen_nur_geschuetzt_mit() {
     );
     base.execute_batch("insert into t values ('Brot');")
         .unwrap();
+    // Fotos liegen daneben (ADR-0153). Auch ein Foto allein ergibt einen neuen Stand.
+    let photo = b"\xff\xd8\r\nBild\n\0".to_vec();
+    fs::create_dir(lab.project().join("data/files")).unwrap();
+    fs::write(lab.project().join("data/files/foto"), &photo).unwrap();
     assert!(lab.back_up(2000));
     assert!(lab.saved().stands[0].data);
     assert_eq!(lab.rehearse(&lab.saved()), Ok(2000));
@@ -525,7 +529,10 @@ fn eintraege_eines_produkts_kommen_nur_geschuetzt_mit() {
     let back = lab.restore(1000, "eins");
     assert_eq!(count(back.clone()), 1);
     assert_eq!(git(&back, &["status", "--porcelain"]), "");
-    assert_eq!(count(lab.restore(2000, "zwei")), 2);
+    assert!(!back.join("data/files").exists());
+    let back = lab.restore(2000, "zwei");
+    assert_eq!(count(back.clone()), 2);
+    assert_eq!(fs::read(back.join("data/files/foto")).unwrap(), photo);
 
     lab.back_up_open(3000);
     let open = saved_projects(&lab.folder()).unwrap().remove(0);

@@ -15,9 +15,9 @@ export function showOnly(test, { readOnly = false } = {}) {
 }
 
 /** Was andere Dateien zu jeder Zeile beitragen: `load` läuft vor der Liste, `parts` je Eintrag. */
-let extra = { load: async () => {}, parts: () => [] };
+const extras = [];
 export function extendRows(more) {
-  extra = more;
+  extras.push(more);
 }
 
 let entries = [];
@@ -41,7 +41,7 @@ export async function run(work) {
 }
 
 export async function showEntries() {
-  const [all] = await Promise.all([call("GET", "/api/entries"), extra.load()]);
+  const [all] = await Promise.all([call("GET", "/api/entries"), ...extras.map((extra) => extra.load())]);
   entries = all.filter(shows);
   empty.hidden = entries.length > 0;
   list.replaceChildren(...entries.map(row));
@@ -59,7 +59,7 @@ function row(entry) {
       element("span", {}, element("strong", {}, entry.title), ...(entry.note ? [element("small", {}, entry.note)] : [])),
     ),
     ...(locked ? [] : [remove(entry)]),
-    ...extra.parts(entry, { readOnly: locked }),
+    ...extras.flatMap((extra) => extra.parts(entry, { readOnly: locked })),
   );
 }
 

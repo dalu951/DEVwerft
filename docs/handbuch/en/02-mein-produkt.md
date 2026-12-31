@@ -79,6 +79,18 @@ Once your product runs on your server, reminders can also arrive by email:
 - **Nothing twice:** Each reminder goes out as an email at most once, even after a restart. The limit is 100 a day, which you can change.
 - **Limit:** Reminders happen once, not every week. Mailboxes at Outlook.com and Hotmail do not work. The product cannot see whether an email ends up in the spam folder.
 
+### Photos and files
+
+A photo for a plant, a receipt for an expense: in new products with a database or sign-in, you attach something to an entry with *Foto oder Datei anhängen* (attach photo or file). On a phone you can take the photo right there.
+
+- **What works:** Photos, PDF, text and files from Word, Excel, PowerPoint and LibreOffice. Each can be up to 10 MB, with at most 20 per entry. If a photo cannot be opened, for example a HEIC from an iPhone on a computer, save it as JPEG first.
+- **No location:** Photos are made smaller. Place, time and camera are removed along the way. In other files, including photos inside a Word document, everything stays as it is.
+- **Who sees them:** Only people who also see the entry. The address of a photo alone gets nobody in. The browser opens photos and saves everything else. The product does not scan for viruses.
+- **Space:** All of them together take up at most 1000 MB, a single account at most half of that. You can allow more with `FILES_LIMIT_MB`, as described in the `README.md` of your product.
+- **Going back and backups:** If you go back to an earlier state and take the entries from that time, their photos and files come back too. A backup with a password includes them. When you delete an entry, they are gone from the product but stay in earlier copies.
+
+Products you built earlier stay as they are. If you want photos there, write it as a wish.
+
 ### Importing and saving tables
 
 New products with a database or sign-in take in lists from Excel, for example the members of your club. Your agent adapts the columns to your idea.

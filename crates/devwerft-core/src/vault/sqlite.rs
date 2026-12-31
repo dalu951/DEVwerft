@@ -22,6 +22,10 @@ const GROUP_MIGRATION: &str = "0002_groups.sql";
 /// Und für Erinnerungen und Nachrichten (ADR-0140).
 const MAIL_TABLES: [&str; 3] = ["reminders", "messages", "mail_consents"];
 const MAIL_MIGRATION: &str = "0005_messages.sql";
+/// Fotos und Dateien gehören zu einem Eintrag und zählen nicht extra (ADR-0153).
+const FILES_TABLE: &str = "files";
+/// Daran ist die Tabelle des Bausteins zu erkennen, in „Daten“ wie in „Anmeldung“.
+const FILES_MARK: &str = "_files_gone";
 
 /// Was in einer Datenbank steht.
 pub(super) struct Found {
@@ -120,12 +124,14 @@ pub(super) fn technical(db: &Connection, tables: &BTreeMap<String, u64>) -> BTre
     let ran = migrations(db, tables).unwrap_or_default();
     let grouped = ran.contains_key(GROUP_MIGRATION);
     let mails = ran.contains_key(MAIL_MIGRATION);
+    let stored = tables.contains_key(FILES_MARK);
     tables
         .keys()
         .filter(|name| {
             name.starts_with('_')
                 || NOT_ENTRIES.contains(&name.as_str())
                 || (grouped && GROUP_TABLES.contains(&name.as_str()))
+                || (stored && name.as_str() == FILES_TABLE)
                 || (mails && MAIL_TABLES.contains(&name.as_str()))
         })
         .cloned()
@@ -196,5 +202,16 @@ mod tests {
         db.execute("INSERT INTO _migrations VALUES (?1, 'x')", [MAIL_MIGRATION])
             .unwrap();
         assert!(own(&db).contains("messages") && !own(&db).contains("entries"));
+    }
+
+    #[test]
+    fn dateien_zaehlen_nur_im_baustein_nicht_als_eintraege() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE files (id TEXT)").unwrap();
+        let own = |db: &Connection| technical(db, &counts(db).unwrap());
+        assert!(!own(&db).contains("files"));
+        db.execute_batch("CREATE TABLE _files_gone (id TEXT)")
+            .unwrap();
+        assert!(own(&db).contains("files"));
     }
 }

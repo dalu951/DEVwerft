@@ -3,6 +3,7 @@
 // OPEN_SIGN_UP=yes legt sich jeder selbst ein Konto an, sonst braucht es eine Einladung.
 import path from "node:path";
 import { readMail } from "./mail.js";
+import { readLimit } from "./storage.js";
 
 const LOCAL = ["127.0.0.1", "localhost", "::1"];
 
@@ -22,5 +23,6 @@ export function readConfig(env) {
     dataDir: path.resolve(env.DATA_DIR || "data"),
     openSignUp: env.OPEN_SIGN_UP === "yes",
     mail: readMail(env, publicUrl),
+    filesLimit: readLimit(env),
   };
 }

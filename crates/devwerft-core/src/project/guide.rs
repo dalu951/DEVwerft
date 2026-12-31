@@ -187,6 +187,10 @@ const SERVER_LAYOUT: &str = "- `server/app.js`: all addresses, written as `app.g
     - `server/http.js`, `server/db.js`, `server/check.js`: web server, database, input checks\n\
     - `public/table.js`, `public/transfer.js`: CSV import and export. Reuse, never rebuild. `public/columns.js`\n  \
       names the columns (text, number, date, yes/no); keep it and the import address in step with the table.\n\
+    - `server/files.js`, `server/storage.js`, `server/photos.js`, `public/files.js`: photos and files on entries.\n  \
+      Reuse, never rebuild. Files of another table get a reference column of their own, checked in\n  \
+      `server/files.js`. They leave only through `storage.open`, which never serves an upload as a page. Never\n  \
+      write uploads elsewhere: only `data/` is backed up and rolled back together with the database.\n\
     - `migrations/`: the database, one numbered SQL file per change. Never edit an existing file.\n\
     - `public/`: the page. `test/`: tests with `node:test`, `test/help.js` starts the app for them.\n\
     - `data/`: the user's real data, never in Git. Never open, change or delete it; to try the app out,\n  \

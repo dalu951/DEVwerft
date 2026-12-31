@@ -6,10 +6,10 @@ import { inTransaction } from "./db.js";
 
 const shape = ({ group_id: group, ...row }) => ({ ...row, group, done: row.done === 1 });
 const FIELDS = "id, group_id, title, note, done";
-const ALLOWED = "group_id IN (SELECT group_id FROM members WHERE user_id = ?)";
+export const ALLOWED = "group_id IN (SELECT group_id FROM members WHERE user_id = ?)";
 // Wer nur lesen darf, fehlt hier.
 const WRITERS = "role IN ('owner', 'member')";
-const WRITABLE = `group_id IN (SELECT group_id FROM members WHERE ${WRITERS} AND user_id = ?)`;
+export const WRITABLE = `group_id IN (SELECT group_id FROM members WHERE ${WRITERS} AND user_id = ?)`;
 
 export function entryStore(db) {
   const all = db.prepare(`SELECT ${FIELDS} FROM entries WHERE ${ALLOWED} ORDER BY created_at DESC, id`);
