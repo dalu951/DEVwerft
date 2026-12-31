@@ -212,6 +212,9 @@ function answer(prompt) {
     const idea = (title, kind) => ({ kind, title, detail: "Ein Schritt.", why: "Es hilft.", effort: "small", acceptance: ["geht"] });
     return json({ ideas: [idea("Zähler zurücksetzen", "improvement"), idea("Mehr Tests schreiben", "quality"), idea("Anleitung ergänzen", "next_step")] });
   }
+  if (prompt.includes("DEVwerft could not tell when")) {
+    return json({ kind: "schedule", days: [0], times: ["07:00"], ci: null, task: "Den Schreibtisch aufräumen" });
+  }
   if (prompt.includes("final reviewer")) return json({ title: "Prüfung", summary: "Alles gut.", subtasks: [] });
   return null;
 }

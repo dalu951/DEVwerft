@@ -166,6 +166,7 @@ export default {
   "Der Anhang konnte nicht abgelegt werden: {0}": "The attachment could not be stored: {0}",
 
   "Beschreibe, was die Automation tun soll.": "Describe what the automation should do.",
+  "Auch der Agent hat nicht erkannt, wann das laufen soll. Stelle es selbst ein.": "The agent could not tell either when this should run. Set it up yourself.",
   "Der Auftrag ist zu lang (höchstens 8000 Zeichen).": "The task is too long (8000 characters at most).",
   "Wähle mindestens einen Wochentag.": "Choose at least one weekday.",
   "Diese Uhrzeit oder dieser Wochentag ist ungültig.": "This time or weekday is invalid.",

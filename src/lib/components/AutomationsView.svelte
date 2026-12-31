@@ -1,15 +1,16 @@
 <script lang="ts">
   import {
     automationsApi,
-    emptyForm,
     stateOf,
     stateTone,
     triggerText,
+    whenText,
     type Automation,
     type Form,
     type Overview,
   } from "#lib/automations";
   import AccountNote from "#lib/components/AccountNote.svelte";
+  import AutomationWords from "#lib/components/automations/AutomationWords.svelte";
   import AutomationForm from "#lib/components/automations/AutomationForm.svelte";
   import RunItem from "#lib/components/automations/RunItem.svelte";
   import BudgetHint from "#lib/components/BudgetHint.svelte";
@@ -17,7 +18,7 @@
   import { invoke } from "#lib/tauri";
   import type { HarnessInfo } from "#lib/harness";
   import { spentLine } from "#lib/history";
-  import { formatDate, t, said } from "#lib/i18n/index.svelte";
+  import { t, said } from "#lib/i18n/index.svelte";
   import { inbox } from "#lib/inbox.svelte";
 
   // Eigene Automationen in Klartext (ADR-0077).
@@ -28,7 +29,9 @@
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
   let busy = $state<string | null>(null);
-  let editing = $state<{ automation: Automation | null; start: Partial<Form> } | null>(null);
+  let editing = $state<{ automation: Automation | null; start: Partial<Form>; understood: boolean } | null>(null);
+  /** Beschreibt der Mensch gerade eine neue Automation? */
+  let describing = $state(false);
   let removing = $state<Automation | null>(null);
 
   // Vom Posteingang hierher: genau diese Automation aufklappen.
@@ -39,12 +42,6 @@
     inbox.show({ place: "automation", project, record: opened });
     return () => inbox.show(null);
   });
-
-  const examples: { key: "daily" | "issue" | "ci"; start: Partial<Form> }[] = [
-    { key: "daily", start: { kind: "schedule" } },
-    { key: "issue", start: { kind: "issue" } },
-    { key: "ci", start: { kind: "ci", ciOn: "red" } },
-  ];
 
   async function load() {
     try {
@@ -90,17 +87,16 @@
   async function saved(id: string) {
     const fresh = !editing?.automation;
     editing = null;
+    describing = false;
     error = null;
     await load();
     opened = id;
     notice = fresh ? t("automations.saved") : null;
   }
 
-  function useExample(key: "daily" | "issue" | "ci", start: Partial<Form>) {
-    editing = {
-      automation: null,
-      start: { ...emptyForm(), ...start, name: t(`automations.example.${key}`), task: t(`automations.example.${key}Task`) },
-    };
+  function ready(start: Partial<Form>, understood: boolean) {
+    describing = false;
+    editing = { automation: null, start, understood };
   }
 
   function review() {
@@ -108,14 +104,13 @@
     onNavigate("Sitzungen");
   }
 
-  const when = (unix: number) => formatDate(unix * 1000, { weekday: "short", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
   const spent = (a: Automation) => spentLine(a.used.usd, { input: a.used.tokens, output: 0 });
 </script>
 
 <header class="top">
   <h1>{t("nav.automations")}</h1>
-  {#if !editing && overview?.automations.length}
-    <button class="primary" onclick={() => (editing = { automation: null, start: {} })}>{t("automations.new")}</button>
+  {#if !editing && !describing && overview?.automations.length}
+    <button class="primary" onclick={() => (describing = true)}>{t("automations.new")}</button>
   {/if}
 </header>
 <p class="muted">{t("automations.intro")}</p>
@@ -127,19 +122,10 @@
 
 {#if editing}
   {#key editing}
-    <AutomationForm {project} {harnesses} automation={editing.automation} start={editing.start} onSaved={saved} onCancel={() => (editing = null)} />
+    <AutomationForm {project} {harnesses} automation={editing.automation} start={editing.start} understood={editing.understood} onSaved={saved} onCancel={() => (editing = null)} />
   {/key}
-{:else if overview && !overview.automations.length}
-  <section class="card empty">
-    <p><strong>{t("automations.empty")}</strong></p>
-    <p class="muted">{t("automations.emptyText")}</p>
-    <button class="primary" onclick={() => (editing = { automation: null, start: {} })}>{t("automations.new")}</button>
-    <div class="examples" role="group" aria-label={t("automations.examples")}>
-      {#each examples as example (example.key)}
-        <button class="secondary" onclick={() => useExample(example.key, example.start)}>{t(`automations.example.${example.key}`)}</button>
-      {/each}
-    </div>
-  </section>
+{:else if overview && (describing || !overview.automations.length)}
+  <AutomationWords {project} {harnesses} onReady={ready} onCancel={overview.automations.length ? () => (describing = false) : null} />
 {/if}
 
 {#if overview && !editing}
@@ -163,7 +149,7 @@
         <AccountNote harness={a.harness} project={a.project} />
       {/if}
       <p class="muted facts">
-        {#if a.next_run && !overview.paused}<span>{t("automations.next", { time: when(a.next_run) })}</span>{/if}
+        {#if a.next_run && !overview.paused}<span>{t("automations.next", { time: whenText(a.next_run) })}</span>{/if}
         <span>{t("automations.used", { runs: a.used.runs, max: a.limits.runs_per_day })}</span>
         {#if spent(a)}<span>{t("automations.usedMonth", { spent: spent(a) })}</span>{/if}
       </p>
@@ -172,7 +158,7 @@
           <button class="secondary" onclick={() => act(a.id, () => automationsApi.stop(a.id))}>{t("automations.stop")}</button>
         {:else}
           <button class="secondary" title={t("automations.trialHint")} disabled={busy === a.id} onclick={() => trial(a)}>{t("automations.trial")}</button>
-          <button class="secondary" onclick={() => (editing = { automation: a, start: {} })}>{t("automations.change")}</button>
+          <button class="secondary" onclick={() => (editing = { automation: a, start: {}, understood: false })}>{t("automations.change")}</button>
           <button class="secondary" onclick={() => (removing = a)}>{t("automations.remove")}</button>
         {/if}
       </div>
@@ -216,8 +202,7 @@
   .switch > span { display: grid; gap: 2px; overflow-wrap: anywhere; }
   .task { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .facts { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; }
-  .actions, .examples { display: flex; flex-wrap: wrap; gap: 8px; }
-  .examples { justify-content: center; margin-top: 16px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
   summary { cursor: pointer; font-weight: 500; margin-bottom: 6px; }
   .foot { margin-top: 20px; font-size: 13px; line-height: 1.5; }
 </style>

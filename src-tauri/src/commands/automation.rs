@@ -4,12 +4,13 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use devwerft_core::automation::brief::brief;
 use devwerft_core::automation::events::{self, Batch, CiLook, Event};
+use devwerft_core::automation::words::{Answers, Reading, ask_agent, understand};
 use devwerft_core::automation::work::{Desk, change, read};
 use devwerft_core::automation::{
     Automation, AutomationStore, Cause, Claim, Draft, Hold, Moment, Outcome, Run, RunStatus, Tally,
@@ -21,10 +22,11 @@ use devwerft_core::diagnostics;
 use devwerft_core::flow::{FlowError, HarnessAgent, Spent, SystemChecker};
 use devwerft_core::forge::{Forge, PoliteClient, UreqClient, client_for};
 use devwerft_core::git::Repo;
-use devwerft_core::harness::Autonomy;
+use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::history::BudgetRule;
 use devwerft_core::inbox::sources;
 use devwerft_core::logins::Watch;
+use devwerft_core::project::Use;
 use devwerft_core::sandbox;
 use devwerft_core::trust;
 use serde::Serialize;
@@ -546,6 +548,61 @@ pub async fn automations_list(
         })
     })
     .await
+}
+
+/// So viele Termine sieht der Mensch, bevor er speichert.
+const PREVIEW: usize = 3;
+
+/// Liest aus einem Satz, wann etwas laufen soll, ohne Agenten (ADR-0121).
+#[tauri::command]
+pub fn automation_read(sentence: String, answers: Answers) -> Result<Reading, String> {
+    understand(&sentence, &answers).map_err(|e| e.to_string())
+}
+
+/// Fragt auf Klick einen Agenten, wann etwas laufen soll. Er liest nur.
+#[tauri::command]
+pub async fn automation_ask(
+    app: AppHandle,
+    project: PathBuf,
+    harness: HarnessKind,
+    sentence: String,
+    over_budget: Option<bool>,
+) -> Result<Answers, String> {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    blocking(move || {
+        trust::check(&project).map_err(|e| e.to_string())?;
+        ensure_ready(harness, &project, false, || {})?;
+        let meter = meter(&app, &project, harness, "automation", rule(over_budget));
+        meter.allow().map_err(|stop| stop.to_string())?;
+        let env = super::models::session_env(&app, harness, &project, Watch::Present)?;
+        let agents = app.state::<Arc<Agents>>().inner().clone();
+        let key = format!("automation-words-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+        let _claim = agents.claim(key, "automation", &project, &sentence, Use::Reads)?;
+        let cancel = Arc::new(AtomicBool::new(false));
+        let mut agent = HarnessAgent::new(
+            harness,
+            Autonomy::ReadOnly,
+            project,
+            Arc::clone(&cancel),
+            meter,
+        )
+        .with_env(env);
+        ask_agent(&mut agent, &sentence, &cancel).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// Die nächsten Termine in Unix-Sekunden, noch bevor etwas gespeichert ist.
+#[tauri::command]
+pub fn automation_next(trigger: Trigger) -> Vec<i64> {
+    let Trigger::Schedule(times) = trigger else {
+        return Vec::new();
+    };
+    times
+        .upcoming(Moment::now().local, PREVIEW)
+        .into_iter()
+        .filter_map(super::autopilot::unix)
+        .collect()
 }
 
 /// Legt eine Automation an oder ändert sie. Neue sind ausgeschaltet.
