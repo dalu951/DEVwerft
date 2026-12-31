@@ -20,6 +20,29 @@ export default defineConfig(() => ({
     }),
   ],
 
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              // Sprachdateien trennen, damit kein einzelner Chunk über 500 kB wächst.
+              name: "i18n-core",
+              test: /[\\/]src[\\/]lib[\\/]i18n[\\/]core[\\/]/,
+              priority: 2,
+            },
+            {
+              name: "i18n-messages",
+              test: /[\\/]src[\\/]lib[\\/]i18n[\\/]messages[\\/]/,
+              priority: 1,
+              maxSize: 300_000,
+            },
+          ],
+        },
+      },
+    },
+  },
+
   // Nur Tests der Oberfläche; die Übungsprojekte der Modell-Evals
   // (crates/…/evals/fixtures) bringen eigene node:test-Dateien mit.
   test: {
