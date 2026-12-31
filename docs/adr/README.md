@@ -156,3 +156,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0145 | [Produkte kopieren und als Vorlage nutzen](0145-produkte-kopieren.md) |
 | 0138 | [Ungewollte Änderungen am Aussehen bemerken](0138-aussehen-vergleichen.md) |
 | 0149 | [„Heute Nacht bauen“ und feste Arbeitszeiten](0149-heute-nacht-bauen.md) |
+| 0142 | [Verratene Schlüssel bleiben offen, bis der alte gesperrt ist](0142-verratene-schluessel.md) |

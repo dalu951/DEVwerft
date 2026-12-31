@@ -242,7 +242,7 @@ impl<'a> Desk<'a> {
             let before = before.and_then(|f| f.before.as_deref()).unwrap_or_default();
             let old = scan_secrets(file, before);
             for secret in scan_secrets(file, &text) {
-                let same = |o: &SecretFinding| o.rule == secret.rule && o.preview == secret.preview;
+                let same = |o: &SecretFinding| o.id == secret.id;
                 if !old.iter().any(same) {
                     found.push(format!("{}:{} ({})", secret.file, secret.line, secret.rule));
                 }

@@ -51,8 +51,14 @@ pub enum BackupError {
     UnknownStand,
     #[error("Der Zielordner ist bereits belegt: {0}")]
     Occupied(String),
-    #[error("Mögliche Zugangsdaten in {0}. Entferne sie, bevor das Projekt gespiegelt wird.")]
-    Secrets(String),
+    #[error(
+        "Mögliche Zugangsdaten in {file}, Zeile {line}. Tausche sie unter „Repo-Pflege“ aus, danach wird das Projekt gespiegelt."
+    )]
+    Secrets { file: String, line: usize },
+    #[error(
+        "Mögliche Zugangsdaten in einem älteren Stand: {file}, Commit {commit}. Tausche sie unter „Repo-Pflege“ aus, danach wird das Projekt gespiegelt."
+    )]
+    OldSecrets { file: String, commit: String },
     #[error("Im Ziel liegt schon etwas anderes ({0}). Wähle ein leeres Repository.")]
     ForeignTarget(String),
     #[error("Die Datei ist keine Sicherung der App-Daten: {0}")]

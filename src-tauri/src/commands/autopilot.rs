@@ -10,12 +10,12 @@ use chrono::{Local, TimeZone};
 use devwerft_core::care::autopilot::{
     AutopilotState, AutopilotStore, Finding, Latest, PROPOSAL_PREFIX, Proposal, RunReport,
     Settings, branch_findings, dependency_findings, discard_branch, guide_findings, is_due,
-    local_time, next_run, notice_for, open_proposal, prepare_update_proposal, secret_findings,
+    leak_findings, local_time, next_run, notice_for, open_proposal, prepare_update_proposal,
     triage_findings, unchecked_findings, vulnerability_findings,
 };
 use devwerft_core::care::{
-    Cooldown, DepsError, GitPush, Inspector, Outdated, SystemDirRunner, SystemGit, check_guides,
-    check_outdated, detect_projects, find_secrets, find_vulnerabilities, scan_packages, triage,
+    Cooldown, DepsError, GitPush, Inspector, LeakStore, Outdated, SystemDirRunner, SystemGit,
+    check_guides, check_outdated, detect_projects, find_vulnerabilities, scan_packages, triage,
 };
 use devwerft_core::forge::{NewPullRequest, PoliteClient, PrState, UreqClient, client_for};
 use devwerft_core::git::Repo;
@@ -235,11 +235,15 @@ async fn run_and_record(app: &AppHandle, path: &str, scheduled: bool) -> Result<
         .map(|p| p.settings.clone())
         .unwrap_or_default();
     let file = accounts_file(app)?;
+    let leaks = super::leaks::store(app)?;
     let cooldown = super::packages::cooldown(app);
     let repo = path.to_string();
-    let report =
-        blocking(move || Ok::<_, String>(run_checks(&file, cooldown, &repo, &settings, scheduled)))
-            .await?;
+    let report = blocking(move || {
+        Ok::<_, String>(run_checks(
+            &file, &leaks, cooldown, &repo, &settings, scheduled,
+        ))
+    })
+    .await?;
     let previous = store(app)?
         .record(path, report.clone())
         .map_err(|e| e.to_string())?;
@@ -255,6 +259,7 @@ async fn run_and_record(app: &AppHandle, path: &str, scheduled: bool) -> Result<
 /// werden zu Befunden, damit der Rest trotzdem läuft.
 fn run_checks(
     accounts: &Path,
+    leaks: &LeakStore,
     cooldown: Cooldown,
     path: &str,
     settings: &Settings,
@@ -331,8 +336,9 @@ fn run_checks(
                 format!("Schwachstellen-Datenbank nicht erreichbar: {err}"),
             )),
         }
-        match find_secrets(&repo) {
-            Ok(list) => report.findings.extend(secret_findings(&list)),
+        // Im Projekt selbst, nicht in der Kopie: Was der Dienst Neues hat, ist schon geholt.
+        match leaks.scan(&root) {
+            Ok(leaks) => report.findings.extend(leak_findings(leaks.open())),
             Err(err) => report
                 .findings
                 .push(Finding::error("security", err.to_string())),
@@ -687,6 +693,7 @@ mod tests {
         let dir = std::env::temp_dir().join("devwerft-autopilot-test-kein-repo");
         let report = run_checks(
             Path::new("/nicht/da/accounts.json"),
+            &LeakStore::new(Path::new("/nicht/da/leaks.json")),
             Cooldown::default(),
             &dir.to_string_lossy(),
             &Settings::default(),

@@ -4,11 +4,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::ops::Range;
 use std::sync::LazyLock;
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 
 use super::lockfiles::LockedPackage;
 use crate::forge::{ForgeError, HttpClient, HttpRequest, Method};
@@ -20,7 +22,11 @@ const BATCH: usize = 500;
 const MAX_DETAILS: usize = 200;
 /// So viele Seiten einer Antwort werden höchstens geholt.
 const MAX_PAGES: usize = 20;
-const MAX_FILE_SIZE: u64 = 1024 * 1024;
+/// Längere Zeilen sind erzeugter Code.
+const MAX_LINE: usize = 2000;
+/// So weit wird das Ende eines privaten Schlüssels gesucht.
+const MAX_KEY: usize = 16 * 1024;
+pub(super) const MAX_FILE_SIZE: u64 = 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -52,6 +58,12 @@ pub struct SecretFinding {
     pub rule: String,
     /// Fundstelle mit unkenntlich gemachtem Geheimnis.
     pub preview: String,
+    /// Prüfsumme des Geheimnisses. Daran erkennt DEVwerft es an anderer Stelle wieder.
+    #[serde(default)]
+    pub id: String,
+    /// Höchstens die letzten vier Zeichen, damit man es beim Anbieter findet.
+    #[serde(default)]
+    pub tail: String,
 }
 
 /// Kennungen aller Einträge der OSV-Datenbank zu diesen Paketen: Paket-Index und
@@ -161,6 +173,15 @@ pub fn find_vulnerabilities<H: HttpClient + ?Sized>(
 
 /// Durchsucht alle versionierten Dateien nach typischen Zugangsdaten.
 pub fn find_secrets(repo: &Repo) -> Result<Vec<SecretFinding>, GitError> {
+    Ok(find_marked(repo)?
+        .into_iter()
+        .filter(|(_, marked)| !marked)
+        .map(|(finding, _)| finding)
+        .collect())
+}
+
+/// Wie [`find_secrets`], nennt aber auch als harmlos Markiertes (`true`).
+pub(super) fn find_marked(repo: &Repo) -> Result<Vec<(SecretFinding, bool)>, GitError> {
     let root = repo.info()?.root;
     let mut findings = Vec::new();
     for file in repo.tracked_files()? {
@@ -174,7 +195,7 @@ pub fn find_secrets(repo: &Repo) -> Result<Vec<SecretFinding>, GitError> {
         let Ok(text) = fs::read_to_string(&path) else {
             continue; // Binärdatei
         };
-        findings.extend(scan_text(&file, &text));
+        findings.extend(scan_marked(&file, &text));
     }
     Ok(findings)
 }
@@ -184,6 +205,10 @@ struct Rule {
     pattern: Regex,
 }
 
+const PRIVATE_KEY: &str = "Privater Schlüssel";
+/// Steigt mit jeder Änderung an [`RULES`], damit ältere Commits neu durchsucht werden.
+pub(super) const RULES_VERSION: u32 = 1;
+
 static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
     let rule = |name, pattern: &str| Rule {
         name,
@@ -191,7 +216,7 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
     };
     vec![
         rule(
-            "Privater Schlüssel",
+            PRIVATE_KEY,
             r"-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP |ENCRYPTED )?PRIVATE KEY(?: BLOCK)?-----",
         ),
         rule("AWS-Zugangsschlüssel", r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
@@ -204,7 +229,9 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
         rule("Stripe-Schlüssel", r"\b[sr]k_live_[A-Za-z0-9]{20,}\b"),
         rule("Google-API-Schlüssel", r"\bAIza[0-9A-Za-z_\-]{35}\b"),
         rule("Anthropic-Schlüssel", r"\bsk-ant-[A-Za-z0-9_\-]{20,}\b"),
+        rule("OpenRouter-Schlüssel", r"\bsk-or-v1-[A-Za-z0-9]{32,}\b"),
         rule("OpenAI-Schlüssel", r"\bsk-(?:proj-)?[A-Za-z0-9_\-]{32,}\b"),
+        rule("Supabase-Schlüssel", r"\bsb_secret_[A-Za-z0-9_\-]{20,}"),
         rule("npm-Token", r"\bnpm_[A-Za-z0-9]{36}\b"),
         rule(
             "Zugangsdaten im Klartext",
@@ -213,31 +240,104 @@ static RULES: LazyLock<Vec<Rule>> = LazyLock::new(|| {
     ]
 });
 
+/// Namen aller Regeln, für die Zuordnung zu Anbietern.
+#[cfg(test)]
+pub(super) fn rule_names() -> impl Iterator<Item = &'static str> {
+    RULES.iter().map(|r| r.name)
+}
+
+/// Zeilen mit diesem Wort enthalten nach Ansicht des Menschen nichts Geheimes.
+const MARKER: &str = "devwerft:ignore";
+
 /// Durchsucht den Text einer Datei. Wird auch vom geführten Ablauf genutzt.
 pub fn scan_text(file: &str, text: &str) -> Vec<SecretFinding> {
+    scan_marked(file, text)
+        .into_iter()
+        .filter(|(_, marked)| !marked)
+        .map(|(finding, _)| finding)
+        .collect()
+}
+
+/// Wie [`scan_text`], nennt aber auch Funde in Zeilen mit [`MARKER`] (`true`).
+pub(super) fn scan_marked(file: &str, text: &str) -> Vec<(SecretFinding, bool)> {
     let mut out = Vec::new();
-    for (no, line) in text.lines().enumerate() {
-        if line.len() > 2000 || line.contains("devwerft:ignore") {
-            continue;
-        }
-        for rule in RULES.iter() {
-            // Bei Regeln mit Gruppe ist nur der Wert geheim, nicht der Schlüsselname.
-            if let Some(m) = rule
-                .pattern
-                .captures(line)
-                .and_then(|c| c.get(1).or_else(|| c.get(0)))
-            {
-                out.push(SecretFinding {
+    let mut start = 0;
+    for (no, whole) in text.split_inclusive('\n').enumerate() {
+        let line = whole.trim_end_matches(['\n', '\r']);
+        if line.len() <= MAX_LINE {
+            let spans = spans(line);
+            for (rule, span) in &spans {
+                // Der Kopf ist bei allen privaten Schlüsseln gleich, erst der Inhalt unterscheidet sie.
+                let secret = if *rule == PRIVATE_KEY {
+                    whole_key(&text[start + span.start..])
+                } else {
+                    &line[span.clone()]
+                };
+                let finding = SecretFinding {
                     file: file.to_string(),
                     line: no + 1,
-                    rule: rule.name.to_string(),
-                    preview: redact(line, m.start(), m.end()),
-                });
-                break;
+                    rule: rule.to_string(),
+                    preview: redact(line, &spans),
+                    id: fingerprint(secret),
+                    tail: tail(rule, &line[span.clone()]),
+                };
+                out.push((finding, line.contains(MARKER)));
+            }
+        }
+        start += whole.len();
+    }
+    out
+}
+
+/// Alle Treffer einer Zeile von links nach rechts, ohne Überschneidung. Die
+/// genauere Regel steht vorn und gewinnt.
+fn spans(line: &str) -> Vec<(&'static str, Range<usize>)> {
+    let mut out: Vec<(&'static str, Range<usize>)> = Vec::new();
+    for rule in RULES.iter() {
+        for found in rule.pattern.captures_iter(line) {
+            // Bei Regeln mit Gruppe ist nur der Wert geheim, nicht der Schlüsselname.
+            let Some(m) = found.get(1).or_else(|| found.get(0)) else {
+                continue;
+            };
+            let span = m.range();
+            if out
+                .iter()
+                .all(|(_, o)| span.end <= o.start || o.end <= span.start)
+            {
+                out.push((rule.name, span));
             }
         }
     }
+    out.sort_by_key(|(_, span)| span.start);
     out
+}
+
+/// Ein privater Schlüssel bis zu seinem Ende, sonst nur der Kopf.
+fn whole_key(text: &str) -> &str {
+    let end = text
+        .find("-----END ")
+        .filter(|end| *end <= MAX_KEY)
+        .or_else(|| text.find('\n'));
+    &text[..end.unwrap_or(text.len())]
+}
+
+fn fingerprint(secret: &str) -> String {
+    let mut hash = Sha256::new();
+    for word in secret.split_whitespace() {
+        hash.update(word);
+    }
+    let hash = hash.finalize();
+    hash[..16].iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Die letzten vier Zeichen. Bei kurzen Passwörtern wäre das schon zu viel, bei
+/// privaten Schlüsseln sagte es nichts.
+fn tail(rule: &str, secret: &str) -> String {
+    let chars: Vec<char> = secret.chars().collect();
+    if rule == PRIVATE_KEY || chars.len() < 16 {
+        return String::new();
+    }
+    chars[chars.len() - 4..].iter().collect()
 }
 
 /// Ersetzt alles, was nach Zugangsdaten aussieht, restlos durch `mark`.
@@ -247,12 +347,18 @@ pub fn mask_secrets(text: &str, mark: &str) -> String {
     })
 }
 
-/// Zeigt höchstens die ersten vier Zeichen des Treffers.
-fn redact(line: &str, start: usize, end: usize) -> String {
-    let secret = &line[start..end];
-    let shown: String = secret.chars().take(4).collect();
-    let line = format!("{}{shown}••••••{}", &line[..start], &line[end..]);
-    let trimmed = line.trim();
+/// Die Zeile, in der jedes Geheimnis bis auf [`tail`] verdeckt ist.
+fn redact(line: &str, spans: &[(&str, Range<usize>)]) -> String {
+    let mut shown = String::new();
+    let mut end = 0;
+    for (rule, span) in spans {
+        shown.push_str(&line[end..span.start]);
+        shown.push_str("••••••");
+        shown.push_str(&tail(rule, &line[span.clone()]));
+        end = span.end;
+    }
+    shown.push_str(&line[end..]);
+    let trimmed = shown.trim();
     if trimmed.chars().count() > 120 {
         format!("{}…", trimmed.chars().take(120).collect::<String>())
     } else {
@@ -416,8 +522,8 @@ mod tests {
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].rule, "GitHub-Token");
         assert_eq!(found[0].line, 2);
-        assert!(found[0].preview.contains("ghp_••••••"));
-        assert!(!found[0].preview.contains("aaaa"));
+        assert_eq!(found[0].preview, "const token = \"••••••aaaa\";");
+        assert_eq!(found[0].tail, "aaaa");
         assert_eq!(found[1].rule, "Privater Schlüssel");
     }
 
@@ -425,13 +531,43 @@ mod tests {
     fn bei_klartext_bleibt_der_name_sichtbar() {
         let found = scan_text("app.toml", "api_key = \"abcdefghijkl\"\n");
         assert_eq!(found[0].rule, "Zugangsdaten im Klartext");
-        assert_eq!(found[0].preview, "api_key = \"abcd••••••\"");
+        assert_eq!(found[0].preview, "api_key = \"••••••\"");
     }
 
     #[test]
     fn markierte_zeilen_werden_uebersprungen() {
         let text = "key = \"AKIAABCDEFGHIJKLMNOP\" # devwerft:ignore\n";
         assert!(scan_text("x", text).is_empty());
+    }
+
+    #[test]
+    fn mehrere_in_einer_zeile_werden_alle_verdeckt() {
+        let (a, b) = ("A".repeat(16), "b".repeat(36));
+        let found = scan_text("x", &format!("k = \"AKIA{a}\", \"ghp_{b}\"\n"));
+        assert_eq!(found.len(), 2);
+        assert_eq!(found[0].preview, "k = \"••••••AAAA\", \"••••••bbbb\"");
+        assert_ne!(found[0].id, found[1].id);
+    }
+
+    #[test]
+    fn der_genauere_anbieter_gewinnt() {
+        let key = format!("password = \"sk-or-v1-{}\"", "a1".repeat(32));
+        let found = scan_text("x", &key);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].rule, "OpenRouter-Schlüssel");
+        let key = format!("sb_secret_{}", "x9".repeat(16));
+        assert_eq!(scan_text("x", &key)[0].rule, "Supabase-Schlüssel");
+    }
+
+    #[test]
+    fn private_schluessel_unterscheiden_sich_am_inhalt() {
+        let key = |body: &str| {
+            format!("-----BEGIN PRIVATE KEY-----\n{body}\n-----END PRIVATE KEY-----\n")
+        };
+        let id = |text: &str| scan_text("x", text)[0].id.clone();
+        assert_ne!(id(&key("eins")), id(&key("zwei")));
+        assert_eq!(id(&key("eins")), id(&key("eins").replace('\n', "\r\n")));
+        assert_eq!(scan_text("x", &key("eins"))[0].tail, "");
     }
 
     #[test]

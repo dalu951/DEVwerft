@@ -9,8 +9,8 @@ use tauri::Manager;
 use commands::{
     archive, attachments, automation, autopilot, awake, backup, care, checkpoints, checks, damaged,
     design, diagnostics, ecc, evals, explain, files, flow, forge, git, git_sync, history, hunks,
-    hunt, ideas, inbox, journey, keys, lead, learn, licenses, link, local_models, logins, mcp,
-    models, packages, parallel, preview, project, projects, proof, publish, queue, records,
+    hunt, ideas, inbox, journey, keys, lead, leaks, learn, licenses, link, local_models, logins,
+    mcp, models, packages, parallel, preview, project, projects, proof, publish, queue, records,
     research, resume, review, roadmap, sandbox, security_watch, sessions, setup, share, skills,
     space, speech, talks, terminal, toolbox, trust, updates, upgrade, uptime,
 };
@@ -473,6 +473,8 @@ pub fn run() {
             licenses::care_license_texts_save,
             care::care_security_ci_preview,
             care::care_security_ci_write,
+            leaks::leaks_scan,
+            leaks::leaks_settle,
             security_watch::security_watch_status,
             security_watch::security_watch_save,
             security_watch::security_watch_run_now,

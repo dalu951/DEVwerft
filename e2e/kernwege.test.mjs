@@ -46,6 +46,17 @@ async function leadsOn(app, where) {
   assert.deepEqual(dead, [], `Sackgasse: ${where}`);
 }
 
+/** Ein Schlüssel, der nur noch in einem alten Commit steht. */
+function leak(path) {
+  const token = `ghp_${"a1B2".repeat(9)}Zz9Q`;
+  for (const text of [`const t = "${token}";\n`, "const t = process.env.TOKEN;\n"]) {
+    writeFileSync(join(path, "config.js"), text);
+    git(path, "add", "config.js");
+    git(path, "-c", "user.name=Test", "-c", "user.email=test@localhost", "commit", "--quiet", "-m", "chore: Einstellungen");
+  }
+  return token;
+}
+
 /** Ein Durchlauf auf einem frischen Rechner. */
 function way(name, { projects, fresh }, walk) {
   test(name, { timeout: 240_000 }, async () => {
@@ -612,6 +623,19 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.use("Ohne Schlüssel weitermachen");
     await finished(app);
     await app.sees("Fehlt noch");
+
+    // Ein mitgebrachter alter Stand verrät einen Schlüssel: Er bleibt offen, bis der alte gesperrt ist.
+    const [{ path }] = JSON.parse(readFileSync(join(place.config, "projects.json"), "utf8")).projects;
+    leak(path);
+    await app.close();
+    await simple(app, place);
+    await app.use("Mein Produkt");
+    await app.sees("Ein verratener Schlüssel wartet auf dich.");
+    await app.sees("Trage den neuen oben bei „Zugangsschlüssel“ ein.");
+    await leadsOn(app, "Verratene Schlüssel");
+    await measure("Verratene Schlüssel in „Mein Produkt“");
+    await app.use(/^Alter Schlüssel ist gesperrt/);
+    await app.sees("Festgehalten");
   });
 
   way("Einfache Ansicht: Budget, Anmeldung, Freigabe, Zugangsdaten", {}, async (app, place, measure) => {
@@ -756,6 +780,26 @@ test("kein Teil ist kaputt", () => {
 });
 `,
   };
+  way("Verratenen Schlüssel austauschen", { projects: { Liste: LISTE } }, async (app, place, measure) => {
+    const token = leak(place.path("Liste"));
+    await app.use("Pflege");
+    await app.use("Sicherheit");
+    await app.sees("1 verratener Schlüssel");
+    await app.sees("Schlüssel für GitHub, endet auf Zz9Q");
+    await app.sees("github.com öffnen");
+    assert.ok(!(await app.page.run(`return document.body.innerHTML`)).includes(token.slice(0, 12)));
+    await measure("Verratener Schlüssel");
+    await app.use(/^Alter Schlüssel ist gesperrt/);
+    await app.sees("1 erledigt");
+    // Ein Versehen lässt sich zurücknehmen.
+    await app.use("1 erledigt");
+    await app.use(/^Wieder öffnen/);
+    await app.sees("So tauschst du ihn aus");
+    await measure("Wieder offen");
+    const kept = readFileSync(join(place.config, "verratene-schluessel.json"), "utf8");
+    assert.ok(kept.includes("Zz9Q") && !kept.includes(token.slice(0, 12)));
+  });
+
   way("Projektleitung mit zehn Pins", { projects: { Teile: TEILE } }, async (app, place, measure) => {
     const dir = place.path("Teile");
     const halt = join(place.home, "bin", "halt");

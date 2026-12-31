@@ -2,7 +2,7 @@
 //! Branches und Tags, nie ungesicherte Dateien. Ein Spiegel überschreibt nur,
 //! was er selbst dorthin gebracht hat, und löscht nichts.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 
 use git2::{ObjectType, Oid, Repository, TreeWalkMode, TreeWalkResult};
@@ -10,6 +10,7 @@ use serde::Serialize;
 
 use super::BackupError;
 use super::command::{git, run};
+use crate::care::leaks::trace;
 use crate::care::{GitAuth, scan_secrets};
 use crate::git::WORKTREE_BRANCH_PREFIX;
 
@@ -93,12 +94,14 @@ pub fn plan_mirror(
 }
 
 /// Gleicht das Ziel ab. Beim ersten Mal (`pushed` leer) muss das Ziel leer sein
-/// oder zum selben Projekt gehören.
+/// oder zum selben Projekt gehören. `settled` sind die Prüfsummen der Schlüssel,
+/// um die sich der Mensch schon gekümmert hat.
 pub fn run_mirror(
     root: &Path,
     url: &str,
     auth: Option<&GitAuth>,
     pushed: &Refs,
+    settled: &BTreeSet<String>,
 ) -> Result<MirrorOutcome, BackupError> {
     let local = local_refs(root)?;
     let target = target_refs(root, url, auth)?;
@@ -121,8 +124,12 @@ pub fn run_mirror(
             return Err(BackupError::ForeignTarget(short(name).to_string()));
         }
     }
-    if let Some(found) = secrets_in(&repo, plan.updates.iter().map(|u| u.new.as_str()))? {
-        return Err(BackupError::Secrets(found));
+    let tips = plan.updates.iter().map(|u| u.new.as_str());
+    if let Some(found) = secrets_in(&repo, tips, settled)? {
+        return Err(found);
+    }
+    if let Some(found) = secrets_before(&repo, &plan.updates, pushed, settled)? {
+        return Err(found);
     }
 
     // Was im Ziel gleich steht, gilt als unser Stand.
@@ -231,12 +238,40 @@ fn push(
     Ok(refused)
 }
 
-/// Sucht in den Dateien der zu übertragenden Stände nach Zugangsdaten. Ältere
-/// Commits werden nicht durchsucht.
+/// Sucht in den Commits, die zum ersten Mal ins Ziel kämen. Beim ersten Spiegeln
+/// ist das der ganze Verlauf.
+fn secrets_before(
+    repo: &Repository,
+    updates: &[Update],
+    pushed: &Refs,
+    settled: &BTreeSet<String>,
+) -> Result<Option<BackupError>, BackupError> {
+    // Ein Tag kann auf einen Commit oder auf etwas anderes zeigen.
+    let commit = |id: &String| {
+        let object = Oid::from_str(id).and_then(|id| repo.find_object(id, None));
+        object.and_then(|o| o.peel_to_commit()).ok().map(|c| c.id())
+    };
+    let tips: Vec<Oid> = updates.iter().filter_map(|u| commit(&u.new)).collect();
+    let known: Vec<Oid> = pushed.values().filter_map(commit).collect();
+    let traced = trace(repo, &tips, &known).map_err(git_error)?;
+    Ok(traced
+        .found
+        .into_iter()
+        .filter(|(id, _)| !settled.contains(id) && !traced.marked.contains(id))
+        .map(|(_, (_, origin))| origin)
+        .min_by_key(|origin| origin.at)
+        .map(|origin| BackupError::OldSecrets {
+            file: origin.file,
+            commit: origin.commit,
+        }))
+}
+
+/// Sucht in den Dateien der zu übertragenden Stände nach Zugangsdaten.
 fn secrets_in<'a>(
     repo: &Repository,
     tips: impl Iterator<Item = &'a str>,
-) -> Result<Option<String>, BackupError> {
+    settled: &BTreeSet<String>,
+) -> Result<Option<BackupError>, BackupError> {
     let mut seen = HashSet::new();
     for tip in tips {
         let Ok(tree) = Oid::from_str(tip)
@@ -256,8 +291,12 @@ fn secrets_in<'a>(
                 && let Ok(text) = std::str::from_utf8(blob.content())
             {
                 let path = format!("{dir}{}", String::from_utf8_lossy(entry.name_bytes()));
-                if let Some(hit) = scan_secrets(&path, text).into_iter().next() {
-                    found = Some(format!("{} (Zeile {})", hit.file, hit.line));
+                let mut hits = scan_secrets(&path, text).into_iter();
+                if let Some(hit) = hits.find(|h| !settled.contains(&h.id)) {
+                    found = Some(BackupError::Secrets {
+                        file: hit.file,
+                        line: hit.line,
+                    });
                     return TreeWalkResult::Abort;
                 }
             }

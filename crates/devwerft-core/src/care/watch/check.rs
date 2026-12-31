@@ -5,7 +5,9 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use super::{CheckRecord, FeedState, Trigger};
-use crate::care::{find_secrets, find_vulnerabilities, scan_packages};
+use crate::care::{
+    Leak, LeakStore, Unchecked, UncheckedReason, find_vulnerabilities, scan_packages,
+};
 use crate::forge::HttpClient;
 use crate::git::Repo;
 
@@ -15,6 +17,7 @@ pub fn check_project<H: HttpClient>(
     trigger: Trigger,
     feed: &FeedState,
     previous: Option<&CheckRecord>,
+    leaks: &LeakStore,
     http: &H,
     now: &dyn Fn() -> i64,
 ) -> CheckRecord {
@@ -62,8 +65,17 @@ pub fn check_project<H: HttpClient>(
                 .push(format!("Schwachstellen-Datenbank nicht erreichbar: {err}")),
         }
     }
-    match find_secrets(&repo) {
-        Ok(list) => record.secrets = list,
+    match leaks.scan(&root) {
+        Ok(leaks) => {
+            record.secrets = leaks.open().map(Leak::finding).collect();
+            if leaks.shallow {
+                record.unchecked.push(Unchecked {
+                    file: ".git".into(),
+                    reason: UncheckedReason::ShallowHistory,
+                    count: 0,
+                });
+            }
+        }
         Err(err) => record.errors.push(err.to_string()),
     }
     record.finished = now();
@@ -73,7 +85,6 @@ pub fn check_project<H: HttpClient>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::care::UncheckedReason;
     use crate::care::watch::{Advisory, EcosystemFeed};
     use crate::forge::{ForgeError, HttpRequest, HttpResponse};
     use std::process::Command;
@@ -110,6 +121,11 @@ mod tests {
             };
             Ok(HttpResponse::new(200, body))
         }
+    }
+
+    /// In `.git`, damit die Datei nicht als Teil des Projekts zählt.
+    fn leaks(project: &Path) -> LeakStore {
+        LeakStore::new(&project.join(".git/leaks.json"))
     }
 
     fn git(dir: &Path, args: &[&str]) {
@@ -178,6 +194,7 @@ mod tests {
             Trigger::NewAdvisories,
             &feed,
             Some(&previous),
+            &leaks(root),
             &FakeOsv,
             &|| 42,
         );
@@ -204,6 +221,7 @@ mod tests {
             Trigger::Manual,
             &FeedState::default(),
             None,
+            &leaks(dir.path()),
             &FakeOsv,
             &|| 1,
         );
@@ -223,6 +241,7 @@ mod tests {
             Trigger::Manual,
             &FeedState::default(),
             None,
+            &leaks(dir.path()),
             &FakeOsv,
             &|| 1,
         );

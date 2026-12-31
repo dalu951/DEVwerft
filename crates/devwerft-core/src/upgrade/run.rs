@@ -602,9 +602,7 @@ impl<R: DirRunner> Run<'_, '_, R> {
             let Some(after) = &file.after else { continue };
             let old = scan_secrets(&file.path, file.before.as_deref().unwrap_or_default());
             for secret in scan_secrets(&file.path, after) {
-                let known = old
-                    .iter()
-                    .any(|o| o.rule == secret.rule && o.preview == secret.preview);
+                let known = old.iter().any(|o| o.id == secret.id);
                 if !known {
                     found.push(format!("{}:{} ({})", secret.file, secret.line, secret.rule));
                 }

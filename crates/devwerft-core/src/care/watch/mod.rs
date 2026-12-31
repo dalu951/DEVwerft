@@ -350,7 +350,9 @@ mod tests {
             file: ".env".into(),
             line: 1,
             rule: "GitHub-Token".into(),
-            preview: "ghp_••••••".into(),
+            preview: "••••••b2C4".into(),
+            id: "1".into(),
+            tail: "b2C4".into(),
         });
         assert_eq!(
             notice_for("App", Some(&first), &second).unwrap().body,

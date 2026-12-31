@@ -130,6 +130,8 @@ Some services, for maps or translations for example, require a key. It is like a
 - **Changing:** “Replace” and “Remove” swap or delete it. Open your product again afterwards.
 - **Warning for pages in the browser:** If your product runs entirely in the browser, every visitor could read the key. Then click “Use a service without a key”.
 
+If a key was ever in the code, for example in a project you brought along, the “Leaked keys” card shows you how to replace it. The chapter on care has more about this.
+
 Never write keys into a wish or a tip, because the agent reads those. During the trial run DEVwerft watches that the key does not reach the browser. When you stop looking after the product, its keys are deleted.
 
 ## When it is finished

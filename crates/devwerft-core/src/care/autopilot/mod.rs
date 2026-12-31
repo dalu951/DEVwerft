@@ -10,7 +10,7 @@ mod store;
 
 pub use findings::{
     Finding, Level, Notice, Proposal, RunReport, branch_findings, dependency_findings,
-    guide_findings, new_findings, notice_for, secret_findings, triage_findings, unchecked_findings,
+    guide_findings, leak_findings, new_findings, notice_for, triage_findings, unchecked_findings,
     vulnerability_findings,
 };
 pub use latest::Latest;
