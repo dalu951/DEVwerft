@@ -99,7 +99,9 @@
             {#each gaps as gap (gap.block)}
               <li>
                 {t("shield.version", { block: gap.block, version: gap.versions.join(", ") })}
-                {#each gap.ids as id (id)}<a href={link(id)} target="_blank" rel="noreferrer">{id}</a>{" "}{/each}
+                {#each gap.ids as id (id)}
+                  <a href={link(id)} target="_blank" rel="noreferrer">{id}</a>
+                {/each}
               </li>
             {/each}
           </ul>

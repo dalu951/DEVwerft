@@ -327,7 +327,7 @@ Mit „Veröffentlichen“ bekommt dein Produkt eine Adresse im Internet, die du
 2. DEVwerft baut die Seite auf deinem Rechner und prüft sie auf Passwörter und offene Daten.
 3. Du siehst die Adresse und mögliche Hinweise, zum Beispiel ein fehlendes Impressum. Erst „Jetzt online stellen“ überträgt etwas.
 
-- **Neue Fassung:** Hat sich dein Produkt verändert, erscheint „Neue Fassung veröffentlichen“. Von selbst geht nichts online, außer du erlaubst es für Sicherheitskorrekturen, siehe „Sicher auch im Netz“.
+- **Neue Fassung:** Hat sich dein Produkt verändert, erscheint „Neue Fassung veröffentlichen“. Von selbst geht nichts online, außer du erlaubst es für Sicherheitskorrekturen. Mehr dazu steht weiter unten.
 - **Prüfung danach:** DEVwerft öffnet deine Seite an der echten Adresse und probiert die wichtigste Funktion aus. Einträge legt es dabei nie an. Klappt es zweimal nicht, kommt die vorige Fassung zurück, und du liest, woran es lag. Mit „Reparieren lassen“ gibst du das gleich weiter. Lief auch die vorige nicht oder war noch nichts online, bleibt die neue. Eine kurze Störung im Netz löst kein Zurück aus.
 - **Trotzdem online:** Kam eine Fassung zurück und willst du sie dennoch, setz beim nächsten Veröffentlichen den Haken bei „Online lassen, auch wenn die Prüfung wieder scheitert“.
 - **Frühere Fassung:** Unter „Frühere Fassungen und Einstellungen“ holst du sie mit „Wieder online stellen“ zurück. Dort nimmst du die Seite auch offline.

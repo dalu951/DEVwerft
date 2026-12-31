@@ -50,6 +50,9 @@ struct Case {
 impl Case {
     /// `None`, wenn nichts online steht, wovon DEVwerft weiß.
     fn load(app: &AppHandle, project: &Path) -> Result<Option<Self>, String> {
+        if !super::journey::exists(app, project) {
+            return Ok(None);
+        }
         let shield = store(app)?.get(project)?;
         let entry = super::publish::store(app)?
             .get(project)
@@ -222,16 +225,16 @@ fn note(app: &AppHandle, project: &Path, work: impl FnOnce(&mut Shield)) {
 pub fn waiting(app: &AppHandle) -> Result<Vec<Item>, String> {
     let mut items = Vec::new();
     for project in super::uptime::projects(app)? {
-        if let Some(case) = Case::load(app, &project)? {
-            let alone = case.goes_alone(app);
-            let since = case.shield.since;
-            items.extend(sources::gaps(
+        match Case::load(app, &project) {
+            Ok(Some(case)) => items.extend(sources::gaps(
                 &project,
                 &case.host,
                 &case.standing(),
-                alone,
-                since,
-            ));
+                case.goes_alone(app),
+                case.shield.since,
+            )),
+            Ok(None) => {}
+            Err(err) => fault(NAME, err),
         }
     }
     Ok(items)
