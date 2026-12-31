@@ -83,7 +83,9 @@ pub enum PublishError {
         "Die Adresse {0} gibt es noch nicht. Lege bei deinem Anbieter einen Eintrag an, der auf den Server zeigt. Bis er überall gilt, vergehen manchmal Stunden."
     )]
     Address(String),
-    #[error("Unter dieser Adresse läuft auf dem Server schon ein anderes Produkt: „{0}“")]
+    #[error(
+        "Unter dieser Adresse liegt auf dem Server schon ein anderes Produkt: „{0}“ Es bleibt, wie es ist. Trage unter „Zugang erneuern“ für dieses hier eine andere Adresse ein."
+    )]
     Taken(String),
     #[error(
         "Dein Produkt bringt eine eigene compose.yaml mit, die DEVwerft nicht übernimmt. Es geht um diese Zeile: „{0}“ Nimm es stattdessen als Ordner mit."

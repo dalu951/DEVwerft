@@ -173,3 +173,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0154 | [Rückmeldungen der Nutzer werden Wünsche](0154-rueckmeldungen-werden-wuensche.md) |
 | 0157 | [Umstellungen nach einem Neustart fortsetzen](0157-umstellung-nach-neustart-fortsetzen.md) |
 | 0162 | [Sicherheitslücken in der Fassung im Netz schließen](0162-luecken-in-der-fassung-im-netz.md) |
+| 0163 | [Produkte per Klick auf den eigenen Server](0163-eigener-server.md) |

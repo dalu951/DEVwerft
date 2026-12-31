@@ -100,7 +100,7 @@ describe("Veröffentlichen", () => {
     await publishApi.go("/p", 7, false, true);
     expect(invoke).toHaveBeenLastCalledWith("publish_go", { project: "/p", id: 7, replace: false, acceptOpen: true, stay: false });
     await publishApi.prepare("/p");
-    expect(invoke).toHaveBeenLastCalledWith("publish_prepare", { project: "/p", commit: null });
+    expect(invoke).toHaveBeenLastCalledWith("publish_prepare", { project: "/p", commit: null, folder: false });
     await publishApi.connectWebspace("/p", emptyWebspace(), "x");
     expect(invoke.mock.lastCall?.[1].target.port).toBe(22);
   });

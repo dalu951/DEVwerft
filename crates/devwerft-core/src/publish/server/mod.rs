@@ -79,9 +79,14 @@ impl ServerTarget {
         format!("app-{hex}")
     }
 
+    /// Derselbe Server? Dann bleibt, was über das Produkt dort bekannt ist.
+    pub fn same_server(&self, other: &Self) -> bool {
+        (&self.host, self.port) == (&other.host, other.port)
+    }
+
     /// Bleibt auf demselben Server am bisherigen Platz.
-    pub fn stay_at(&mut self, old: &Self) {
-        if (&self.host, self.port) == (&old.host, old.port) {
+    fn stay_at(&mut self, old: &Self) {
+        if self.same_server(old) {
             self.place.clone_from(&old.place);
         }
     }
@@ -191,7 +196,8 @@ fn clean(mut target: ServerTarget) -> Result<ServerTarget, PublishError> {
 }
 
 /// Prüft den Zugang und sieht sich den Server an. Der Server muss sich so
-/// ausweisen, wie es der Mensch bestätigt hat.
+/// ausweisen, wie es der Mensch bestätigt hat. `old` ist der bisherige Zugang,
+/// falls das Produkt dort schon einmal lief.
 pub fn connect(
     target: ServerTarget,
     password: &str,
@@ -330,10 +336,17 @@ impl Checkup {
         (self.naming == Naming::Missing).then(|| PublishError::Address(domain.into()))
     }
 
-    /// Unter dieser Adresse läuft dort schon ein anderes Produkt.
-    fn stranger(&self, project: &Path) -> Option<String> {
-        let (product, title) = self.product.as_ref()?;
-        (*product != identity(project)).then(|| title.clone())
+    /// Ist der Weg frei? An dieser Stelle darf auch kein anderes Produkt liegen.
+    fn clear(&self, target: &ServerTarget, project: &Path) -> Result<(), PublishError> {
+        if let Some(obstacle) = self.obstacle(target.domain()) {
+            return Err(obstacle);
+        }
+        match &self.product {
+            Some((product, title)) if *product != identity(project) => {
+                Err(PublishError::Taken(title.clone()))
+            }
+            _ => Ok(()),
+        }
     }
 }
 
@@ -516,17 +529,18 @@ fn release_name(commit: &str) -> String {
 }
 
 impl Host for Server<'_> {
-    /// Der Name eines fremden Produkts, das schon unter dieser Adresse läuft.
+    /// Ersetzt wird dort nie etwas. Was im Weg steht, kommt vor der Frage nach dem Okay.
     fn conflicts(&self, _: &Site, publication: &Publication) -> Result<Vec<String>, PublishError> {
-        let found = check(space(publication)?, self.password)?;
-        Ok(found.stranger(&publication.project).into_iter().collect())
+        let target = space(publication)?;
+        check(target, self.password)?.clear(target, &publication.project)?;
+        Ok(Vec::new())
     }
 
     fn upload(
         &self,
         site: &Site,
         publication: &mut Publication,
-        replace: bool,
+        _: bool,
         _: &mut dyn FnMut(usize, usize),
         saved: &mut dyn FnMut(&Publication) -> Result<(), PublishError>,
     ) -> Result<(), PublishError> {
@@ -543,15 +557,7 @@ impl Host for Server<'_> {
         wait(async {
             (self.report)(Step::Checking);
             let link = Link::open(&target, self.password).await?;
-            let found = link.checkup().await?;
-            if let Some(obstacle) = found.obstacle(domain) {
-                return Err(obstacle);
-            }
-            if let Some(title) = found.stranger(&publication.project)
-                && !replace
-            {
-                return Err(PublishError::Taken(title));
-            }
+            link.checkup().await?.clear(&target, &publication.project)?;
             (self.report)(Step::Sending);
             link.script("receive", &[&release], package, WORK).await?;
             (self.report)(Step::Building);
