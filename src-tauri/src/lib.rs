@@ -462,6 +462,7 @@ pub fn run() {
             care::care_deps_check,
             care::care_deps_update,
             upgrade::upgrade_start,
+            upgrade::upgrade_resume,
             upgrade::upgrade_list,
             upgrade::upgrade_stop,
             upgrade::upgrade_publish,

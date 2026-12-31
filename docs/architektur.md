@@ -158,7 +158,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `toolbox` | Git, Node.js und Agent ohne Administratorrechte installieren, Suchpfad, Anmelden per Klick (ADR-0104); `renew` erneuert nur Eigenes, `swap` tauscht mit Rückweg (ADR-0118) |
 | `trial` | Probelauf im echten Browser: Browser finden oder laden, Produkt bereitstellen, Klickwege gehen, Bilder festhalten (ADR-0063); `keep` hebt bestandene Klickwege als dauerhafte Tests in `.devwerft/klickwege.json` auf (ADR-0125); `usable` misst die Bedienbarkeit mit axe-core und der Tabulatortaste (ADR-0072); `sight` vergleicht die Startseite mit dem zuletzt fertigen Stand (ADR-0138); `weigh` misst, wie viel sie am Handy lädt, und verkleinert zu große Bilder (ADR-0155) |
 | `trust` | Hooks, MCP-Server, Plugins und Skills eines Projekts finden, freigeben lassen und bis dahin jeden Agentenstart anhalten (ADR-0051) |
-| `upgrade` | Große Versionssprünge geführt umstellen (ADR-0091): `run` ist der Ablauf in einer Arbeitskopie, `guide` holt die Umstiegsanleitung, `finds` sucht Fundstellen und Reste, `brief` = Aufträge, `store` merkt sich Ergebnisse |
+| `upgrade` | Große Versionssprünge geführt umstellen (ADR-0091): `run` ist der Ablauf in einer Arbeitskopie, `guide` holt die Umstiegsanleitung, `finds` sucht Fundstellen und Reste, `brief` = Aufträge, `store` merkt sich Ergebnisse, `checkpoint` den letzten fertigen Schritt zum Fortsetzen (ADR-0157) |
 | `uptime` | Wächter für veröffentlichte Produkte: Seite, Zertifikat, Domain und Fehler im Betrieb (ADR-0073); `Watch::verdict` fasst alles in einem Wort zusammen (ADR-0144); `reports` holt ab, was Menschen im Produkt melden, und macht daraus erst auf Klick einen Wunsch (ADR-0154) |
 | `url` | Strenge Prüfung von Adressen |
 | `vault` | Kopien der Produktdaten außerhalb der Reichweite des Agenten (ADR-0069); `table` zeigt und berichtigt einzelne Einträge (ADR-0134); `hold` nimmt Kopien vom Aufräumen aus, `album` hält die Startbilder der Stände (ADR-0130) |
@@ -214,7 +214,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `history` | `history` | |
 | `hunks` | `git::review` | Ansicht „Prüfen“ |
 | `hunt` | `hunt` | eine Suche je Projekt, läuft im Hintergrund, Ergebnis nur im Speicher |
-| `upgrade` | `upgrade` | eine Umstellung je Projekt, läuft im Hintergrund in einer Arbeitskopie; überträgt erst auf Klick |
+| `upgrade` | `upgrade` | eine Umstellung je Projekt, läuft im Hintergrund in einer Arbeitskopie; überträgt erst auf Klick; setzt auf Klick am letzten fertigen Schritt fort |
 | `proof` | `proof` | eine Probe je Projekt und eine je Ablauf, läuft im Hintergrund, Ergebnis nur im Speicher |
 | `ideas` | `ideas` | Hintergrund: sucht nach Schritten und Merges |
 | `inbox` | `inbox` | Hintergrund: sammelt, meldet auf Rechner und Handy; Schlüssel für ntfy im Schlüsselbund |
@@ -286,7 +286,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | Lokaler Datenordner der App, `fehlersuche/` | alte Stände während einer Fehlersuche, beim Start der App geleert |
 | Cache-Ordner der App | `verlauf.sqlite`: Verzeichnis für Liste und Suche, jederzeit neu aufbaubar |
 | Datenordner der App, `sitzungsstaende/` | je Ordner ein Bare-Repository mit den Ständen freier Sitzungen unter `refs/sitzung/<id>/`, für Agenten gesperrt; dort liegen auch die Stände geführter Abläufe |
-| Datenordner der App, `fortsetzen/` | `geplant.json`: was wann von selbst weitergeht; `produkte/`: angefangene Aufgabe je Produkt; für Agenten gesperrt |
+| Datenordner der App, `fortsetzen/` | `geplant.json`: was wann von selbst weitergeht; `produkte/`: angefangene Aufgabe und angefangener Umbau je Produkt; `umstellungen/`: letzter fertiger Schritt je Umstellung; für Agenten gesperrt |
 | Datenordner der App, `entwuerfe/` | je Projekt die Dateien des gezeigten Entwurfs mit Prüfsummen, bis er übernommen oder verworfen ist |
 | Datenordner der App, `parallel/` | Verläufe paralleler Agenten, solange ihre Arbeitskopie besteht |
 | Datenordner der App | Veröffentlichungen, Stand des Wächters (`uptime.json`), Posteingang (`inbox.json`), Automationen (`automationen.json`), Umstellungen (`umstellungen.json`), Projektleitung (`projektleitung.json`), Verlauf, `papierkorb/`, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |

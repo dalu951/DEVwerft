@@ -27,6 +27,8 @@
     Von Hand geht es sofort noch einmal.
   - **Nutzungsgrenze und fehlendes Netz** sind kein Fehlschlag, der Weg wartet wie sonst. Der nächste Anlauf beginnt von
     vorn. Nach dem dritten Abbruch gilt die Umstellung als gescheitert, sonst zahlte man endlos für halbe Anläufe.
+    *Ersetzt durch [ADR-0157](0157-umstellung-nach-neustart-fortsetzen.md): Es geht am letzten fertigen Schritt weiter,
+    gezählt werden nur Anläufe ohne Fortschritt.*
   - **Ändert der Mensch das Produkt währenddessen,** kommt das in die Kopie und wird mitgeprüft, bevor sie übernommen
     wird. Passt beides nicht zusammen, gewinnt der Mensch.
   - **Dauer und Kosten** schätzt `Journey::overhaul_guess` nach dem Tempo der ersten Fassung und nach der letzten

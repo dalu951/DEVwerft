@@ -213,6 +213,7 @@ Fremde Bausteine erscheinen alle paar Jahre in einer grundlegend neuen Fassung. 
 
 - **Jetzt umbauen:** Dein Agent baut in einer Kopie um. Danach benutzt DEVwerft dort jede Funktion, die vorher geklappt hat. Nur wenn alles noch geht, wird das Ergebnis übernommen.
 - **Später:** Drei Monate kommt kein Vorschlag, außer es wird eine neue Sicherheitslücke bekannt.
+- **Unterbrochen:** Nach einer Nutzungsgrenze oder einem Neustart geht der Umbau von selbst am letzten fertigen Schritt weiter.
 - **Klappt es nicht:** Dein Produkt bleibt, wie es ist. Mit „Noch einmal versuchen“ startest du einen neuen Anlauf.
 - **Zurück:** Der Stand davor bleibt unter „Gesicherte Stände“.
 - **Grenze:** Der Vorschlag kommt nur, wenn DEVwerft dein Produkt im Browser ausprobieren konnte, und nicht bei Übernommenem, das mit echten Einträgen bei einem Dienst arbeitet. Selten genutzte Sonderfälle siehst du dir nach dem Umbau besser selbst an.

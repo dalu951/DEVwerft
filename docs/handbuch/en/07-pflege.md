@@ -21,6 +21,8 @@ A new major version often no longer fits your code. That is why “Update safely
 4. DEVwerft raises the version, the agent changes the code. Then all checks run.
 5. Finally, it looks for leftovers of the old version.
 
+If the migration is interrupted, for example by “Stop”, a usage limit or because DEVwerft was closed, choose “Continue now”. Finished steps stay, only the one in progress starts over. If the main branch has changed in the meantime, it is brought in first. If it no longer fits the finished steps, the migration starts over and says so. “Discard” deletes the copy and the saved progress.
+
 If all goes well, you click “Propose pull request”. If not, you see why. Either way, your project stays as it was. Checks do not see everything, for example how things look. So try the result before you accept it.
 
 ## Large pull requests

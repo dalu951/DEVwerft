@@ -1589,7 +1589,14 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         self.switch_over(journey, jump)
     }
 
+    fn overhaul_reached(&mut self, jump: &Jump) -> usize {
+        self.annex_reached(jump)
+    }
+
     fn update(&mut self, journey: &Journey) -> Result<Option<Built>, Trouble> {
+        if journey.overhaul.wanted.is_none() {
+            self.drop_annex()?;
+        }
         self.keep_data();
         let projects = detect_projects(&self.root);
         if projects.is_empty() {

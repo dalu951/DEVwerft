@@ -43,6 +43,8 @@ const state = (part: Partial<UpgradeState> = {}): UpgradeState => ({
   alarms: [],
   muted: [],
   ending: null,
+  restarted: false,
+  resumable: false,
   ...part,
 });
 const jump = { project: { ecosystem: "npm" as const, dir: "" }, name: "zod", current: "3.25.0", target: "4.1.0" };
@@ -51,6 +53,7 @@ const upgrade = (part: Partial<Upgrade>): Upgrade => ({
   project: "/p",
   jump,
   harness: "claude",
+  autonomy: "careful",
   started: 0,
   finished: null,
   copy: "zod",
@@ -82,6 +85,12 @@ describe("Umstellung", () => {
     ensureTrusted.mockRejectedValue("abgelehnt");
     await expect(upgradeApi.start(order)).rejects.toBe("abgelehnt");
     expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("setzt nach denselben Fragen fort", async () => {
+    await upgradeApi.resume("/p", 3);
+    expect(ensureTrusted).toHaveBeenCalledWith("/p");
+    expect(invoke).toHaveBeenLastCalledWith("upgrade_resume", { id: 3, answer: "de", overBudget: false });
   });
 
   it("reicht die übrigen Aufrufe weiter und hört nur auf das eigene Projekt", async () => {

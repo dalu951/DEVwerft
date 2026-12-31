@@ -41,7 +41,7 @@ pub use packages::{
     Cooldown, CooldownStore, Held, HoldReason, Inspector, PackageGate, RaiseError, Want, can_raise,
     close_holes, explain_all, locked_version, manifests_naming, raise, relock,
 };
-pub(crate) use packages::{Snapshot, compatible, prerelease, snapshot};
+pub(crate) use packages::{LOCKS, Snapshot, compatible, prerelease, snapshot};
 pub(crate) use publish::git_command;
 pub use publish::{GitAuth, GitPush, SystemGit, push_release};
 pub use release::{

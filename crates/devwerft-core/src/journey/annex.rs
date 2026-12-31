@@ -1,9 +1,10 @@
 //! Stellt ein fertiges Produkt auf eine neue Hauptversion um (ADR-0141): in einer
 //! Arbeitskopie, mit dem Ablauf aus [`crate::upgrade`]. In den Hauptstand kommt
-//! das Ergebnis nur, wenn dort alle aufgehobenen Klickwege klappen.
+//! das Ergebnis nur, wenn dort alle aufgehobenen Klickwege klappen. Bricht sie ab,
+//! bleibt die Kopie und es geht dort weiter (ADR-0157).
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use super::demonstrate::harm;
 use super::model::Journey;
@@ -22,10 +23,11 @@ use crate::git::Repo;
 use crate::harness::HarnessKind;
 use crate::hunt::Answer;
 use crate::proof::Alarm;
+use crate::sandbox;
 use crate::trial::kept;
-use crate::upgrade::{Desk, Ending, Jump, Tools, upgrade};
+use crate::upgrade::{Checkpoint, CheckpointFile, Desk, Ending, Jump, Tools, upgrade};
 
-/// Merkt sich im Git-Ordner die Kopie, falls die App mittendrin endet.
+/// Merkt sich im Git-Ordner die Kopie, solange es sie gibt.
 const MARK: &str = "devwerft-umstellung";
 
 /// Macht einen Agenten in einer Arbeitskopie bereit.
@@ -117,24 +119,38 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             .ok_or_else(|| failed("Hier lässt sich das Produkt nicht in einer Kopie umstellen."))?;
         let repo = self.repo()?;
         let mark = repo_dir(&self.root)?.join(MARK);
-        if let Ok(name) = fs::read_to_string(&mark) {
-            let _ = annex.copies.remove(&repo, name.trim(), None);
-            let _ = fs::remove_file(&mark);
-        }
         let worker = journey.cover.unwrap_or(journey.harness);
-        let mut desk = Desk::open(
-            annex.copies,
-            &repo,
-            jump,
-            worker.program(),
-            Some(&journey.base),
-        )
-        .map_err(failed)?;
+        let base = Some(journey.base.as_str());
+        let begun = self.begun().load().filter(|kept| kept.is_for(jump));
+        let again = begun.and_then(|kept| {
+            Desk::reopen(annex.copies, &repo, &kept, base)
+                .map_err(|err| diagnostics::fault("Umstellung beginnt neu", err))
+                .ok()
+                .map(|desk| (desk, kept))
+        });
+        let (mut desk, kept) = match again {
+            Some((desk, kept)) => (desk, Some(kept)),
+            None => {
+                self.drop_annex()?;
+                let desk = Desk::open(annex.copies, &repo, jump, worker.program(), base)
+                    .map_err(failed)?;
+                if let Err(err) = crate::storage::write_atomic(&mark, desk.name.as_bytes()) {
+                    diagnostics::fault("Kopie einer Umstellung nicht vermerkt", err);
+                }
+                (desk, None)
+            }
+        };
         let (name, branch) = (desk.name.clone(), desk.branch.clone());
-        if let Err(err) = crate::storage::write_atomic(&mark, name.as_bytes()) {
-            diagnostics::fault("Kopie einer Umstellung nicht vermerkt", err);
+        let result = self.beside(journey, jump, annex, worker, &mut desk, kept);
+        // Es lag nicht an der Umstellung, der nächste Anlauf macht hier weiter. Endet
+        // gerade die App, sagt ein Fehlschlag nichts.
+        if let Err(trouble) = &result
+            && (sandbox::ending() || !matches!(trouble, Trouble::Failed(_)))
+            && self.begun().load().is_some()
+        {
+            return Err(trouble.clone());
         }
-        let result = self.beside(journey, jump, annex, worker, &mut desk);
+        self.begun().clear();
         // Der Branch bleibt nur, wenn er gleich übernommen wird.
         let title = jump.title();
         let keep = result.is_ok().then_some(title.as_str());
@@ -165,6 +181,28 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
         })
     }
 
+    /// Der Zwischenstand der angefangenen Umstellung.
+    fn begun(&self) -> CheckpointFile<PathBuf> {
+        CheckpointFile(self.supplies.draft.with_extension("umbau.json"))
+    }
+
+    /// Wie weit die angefangene Umstellung schon war.
+    pub(super) fn annex_reached(&self, jump: &Jump) -> usize {
+        let kept = self.begun().load().filter(|kept| kept.is_for(jump));
+        kept.map_or(0, |kept| kept.reached())
+    }
+
+    /// Räumt die Kopie einer Umstellung weg, die niemand mehr fortsetzt.
+    pub(super) fn drop_annex(&self) -> Result<(), Trouble> {
+        self.begun().clear();
+        let mark = repo_dir(&self.root)?.join(MARK);
+        if let (Some(annex), Ok(name)) = (self.supplies.annex, fs::read_to_string(&mark)) {
+            let _ = annex.copies.remove(&self.repo()?, name.trim(), None);
+            let _ = fs::remove_file(&mark);
+        }
+        Ok(())
+    }
+
     /// Stellt in der Kopie um und probiert dort alles aus. Gibt den Commit
     /// zurück, für den das gilt.
     fn beside(
@@ -174,6 +212,7 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
         annex: Annex<'_>,
         worker: HarnessKind,
         desk: &mut Desk<'_>,
+        kept: Option<Checkpoint>,
     ) -> Result<String, Trouble> {
         let root = desk.root.clone();
         let agent = (annex.agent)(worker, &root).map_err(Trouble::Agent)?;
@@ -189,6 +228,7 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
         let checker = SystemChecker::new(&root, self.runner.clone())
             .guarded(PackageGate::new(&root, http, cooldown));
         let setup = annex.copies.setup_commands(&self.repo()?).map_err(failed)?;
+        let begun = self.begun();
         let emit = &mut *self.emit;
         let state = upgrade(
             desk,
@@ -205,7 +245,9 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
                     _ => Answer::De,
                 },
                 cancel: self.supplies.cancel,
+                keep: &mut |checkpoint| begun.save(checkpoint),
             },
+            kept,
             &mut |state| {
                 if let Some(stage) = state.stage {
                     emit(CrewEvent::Overhaul { stage });
