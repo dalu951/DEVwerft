@@ -24,8 +24,8 @@
     Start zurück, bevor etwas anderes beginnt.
   - **Nur, wenn nichts läuft.** `process::in_use` zählt jedes Programm, das die App startet, auch offene
     Terminals. `process::alone` gelingt erst, wenn keines mehr läuft, und hält neue Starts an, solange getauscht
-    wird. Zusätzlich darf kein Agent angemeldet sein. Sonst versucht es die App alle fünf Minuten wieder, und
-    das Geladene bleibt.
+    wird. Zusätzlich darf kein Agent angemeldet sein. Sonst versucht es die App nach fünf Sekunden
+    wieder und dann immer seltener, höchstens alle fünf Minuten. Das Geladene bleibt.
   - **Eine kaputte Fassung kommt nicht wieder.** Der Ordner `abgelehnt` merkt sie sich, bis eine neuere App eine
     andere mitbringt oder jemand auf „Noch einmal versuchen“ klickt.
   - **Ohne Frage, aber sichtbar.** Es beginnt eine Minute nach dem Start von selbst. „Einrichtung“ zeigt, was

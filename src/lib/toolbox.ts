@@ -112,6 +112,12 @@ export function megabytes(bytes: number): string {
 
 export const downloadSize = (parts: Part[]): number => parts.reduce((sum, p) => sum + p.download, 0);
 
+/** Ob ein Versuch zu Ende ging. Nach dem Warten dauert er oft kürzer als der Abstand, in dem die Oberfläche nachfragt. */
+export function settled(before: Renewal | null, now: Renewal | null): boolean {
+  if (now?.running) return false;
+  return !!before?.running || (!!before?.waiting && !now?.waiting);
+}
+
 /** Gibt es etwas zu erneuern? `again`: nur, was hier schon einmal nicht lief. */
 export function renewable(items: Held[]): "renew" | "again" | null {
   if (items.some((i) => i.freshness === "old")) return "renew";

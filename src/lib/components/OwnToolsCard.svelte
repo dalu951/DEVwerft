@@ -3,7 +3,7 @@
   // Kommt alles vom Nutzer, bleibt die Karte unsichtbar.
   import Pointed from "#lib/components/Pointed.svelte";
   import { said, t } from "#lib/i18n/index.svelte";
-  import { freshnessText, renewable, toolbox, type Held, type Renewal } from "#lib/toolbox";
+  import { freshnessText, renewable, settled, toolbox, type Held, type Renewal } from "#lib/toolbox";
 
   let { onChanged }: { onChanged?: () => void } = $props();
 
@@ -27,11 +27,11 @@
     let gone = false;
     let timer: ReturnType<typeof setTimeout>;
     async function follow() {
-      const before = renewal?.running ?? false;
+      const before = renewal;
       const next = await toolbox.renewal().catch(() => renewal);
       if (gone) return;
       renewal = next;
-      if (before && !next?.running) {
+      if (settled(before, next)) {
         await look();
         onChanged?.();
       }

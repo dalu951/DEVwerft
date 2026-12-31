@@ -7,6 +7,7 @@ import {
   guided,
   megabytes,
   renewable,
+  settled,
   standing,
   toolbox,
   type Agent,
@@ -134,6 +135,16 @@ describe("Erneuern", () => {
     expect(renewable([held("current")])).toBeNull();
     expect(renewable([held("refused"), held("current")])).toBe("again");
     expect(renewable([held("refused"), held("old")])).toBe("renew");
+  });
+
+  it("merkt auch einen Versuch, der zwischen zwei Nachfragen begann und endete", () => {
+    const at = (running: boolean, waiting = false) => ({ running, waiting, error: null });
+    expect(settled(null, at(false))).toBe(false);
+    expect(settled(at(false), at(true))).toBe(false);
+    expect(settled(at(true), at(false))).toBe(true);
+    expect(settled(at(false, true), at(false))).toBe(true);
+    expect(settled(at(false, true), at(true))).toBe(false);
+    expect(settled(at(false, true), at(false, true))).toBe(false);
   });
 
   it("sagt in beiden Sprachen, wie aktuell es ist", () => {

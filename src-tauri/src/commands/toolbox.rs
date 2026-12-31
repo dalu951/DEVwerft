@@ -3,7 +3,7 @@
 //! Oberfläche fragt den Stand ab.
 
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -34,6 +34,8 @@ pub struct Tools {
     renewal: Mutex<Renewal>,
     /// Jemand will nicht bis zum nächsten Versuch warten.
     nudge: Notify,
+    /// So oft lief beim Erneuern gerade etwas anderes.
+    busy: AtomicU32,
 }
 
 /// Wie es um das Erneuern der eigenen Werkzeuge steht (ADR-0118).
@@ -132,11 +134,15 @@ impl Tools {
     fn end_renewal(&self, result: Result<(), ToolboxError>) -> Option<Duration> {
         let mut renewal = self.renewal();
         *renewal = Renewal::default();
+        if !matches!(result, Err(ToolboxError::InUse)) {
+            self.busy.store(0, Ordering::Relaxed);
+        }
         match result {
             Ok(()) | Err(ToolboxError::Stopped) => None,
             Err(ToolboxError::InUse) => {
                 renewal.waiting = true;
-                Some(BUSY_PAUSE)
+                let tries = self.busy.fetch_add(1, Ordering::Relaxed);
+                Some(busy_pause(tries))
             }
             Err(err) => {
                 renewal.error = Some(err.to_string());
@@ -309,8 +315,18 @@ fn install(
 /// Der Start der App hat Vorrang.
 const FIRST_PAUSE: Duration = Duration::from_secs(60);
 const BUSY_PAUSE: Duration = Duration::from_secs(5 * 60);
+/// Oft fragt die App nur kurz nach einer Version, etwa beim Öffnen von „Einrichtung“.
+const SHORT_PAUSE: Duration = Duration::from_secs(5);
 /// Kein Netz oder kein Platz.
 const TROUBLE_PAUSE: Duration = Duration::from_secs(60 * 60);
+
+/// Erst bald wieder, dann immer seltener: Ein Agent arbeitet länger als eine
+/// kurze Nachfrage.
+fn busy_pause(tries: u32) -> Duration {
+    SHORT_PAUSE
+        .saturating_mul(2_u32.saturating_pow(tries))
+        .min(BUSY_PAUSE)
+}
 
 /// Erneuert im Hintergrund, was DEVwerft selbst installiert hat, sobald diese
 /// App neuere Fassungen kennt (ADR-0118).
@@ -318,6 +334,8 @@ pub fn start_renewal(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let mut pause = Some(FIRST_PAUSE);
+        // Worum jemand gebeten hat, gilt auch noch nach dem Warten.
+        let mut again = false;
         loop {
             let nudged = {
                 let nudge = &app.state::<Tools>().nudge;
@@ -329,11 +347,13 @@ pub fn start_renewal(app: &AppHandle) {
                     }
                 }
             };
+            again |= nudged;
             let handle = app.clone();
-            let done = tauri::async_runtime::spawn_blocking(move || renew(&handle, nudged)).await;
+            let done = tauri::async_runtime::spawn_blocking(move || renew(&handle, again)).await;
             // Nach einem Absturz darf der nächste Versuch beginnen.
             pause =
                 done.unwrap_or_else(|_| app.state::<Tools>().end_renewal(Err(ToolboxError::Other)));
+            again &= app.state::<Tools>().renewal().waiting;
         }
     });
 }
@@ -373,6 +393,7 @@ pub fn toolbox_renew(tools: State<'_, Tools>) {
             running: true,
             ..Renewal::default()
         };
+        tools.busy.store(0, Ordering::Relaxed);
         tools.nudge.notify_one();
     }
 }
@@ -529,8 +550,17 @@ mod tests {
         );
         // Läuft gerade ein Agent, wartet es, ohne einen Fehler zu zeigen.
         let next = tools.end_renewal(Err(ToolboxError::InUse));
-        assert_eq!(next, Some(BUSY_PAUSE));
+        assert_eq!(next, Some(SHORT_PAUSE));
         assert!(tools.renewal().waiting && tools.renewal().error.is_none());
+        // Erst bald wieder, dann immer seltener.
+        let mut pauses = (0..40).map(|_| tools.end_renewal(Err(ToolboxError::InUse)).unwrap());
+        assert_eq!(pauses.next(), Some(SHORT_PAUSE * 2));
+        assert_eq!(pauses.last(), Some(BUSY_PAUSE));
+        tools.end_renewal(Ok(()));
+        assert_eq!(
+            tools.end_renewal(Err(ToolboxError::InUse)),
+            Some(SHORT_PAUSE)
+        );
 
         tools.begin(HarnessKind::Claude).unwrap();
         assert_eq!(tools.begin_renewal(), Err(ToolboxError::InUse));
