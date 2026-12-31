@@ -216,3 +216,16 @@ fn unbrauchbare_listen_zeigen_nichts() {
         assert_eq!(store.list(&project), [], "{bad}");
     }
 }
+
+/// Sonst bekäme ihn auch die Vorschau und verschickte echte E-Mails (ADR-0140).
+#[test]
+fn der_zugang_zum_postfach_gehoert_nicht_in_die_liste() {
+    let place = Place::new();
+    let (project, store) = (place.project(), place.store());
+    let mail = r#"{"name":"SMTP_PASSWORD","service":"Postfach","purpose":"Erinnerungen"}"#;
+    declare(&project, mail);
+    assert_eq!(store.list(&project), []);
+    let refused = store.put(&project, "SMTP_PASSWORD", VALUE);
+    assert!(matches!(refused, Err(KeyError::Unknown)), "{refused:?}");
+    assert_eq!(store.env(&project).unwrap(), []);
+}

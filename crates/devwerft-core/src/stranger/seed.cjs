@@ -29,7 +29,7 @@ db.exec("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON");
 
 const tables = new Map();
 for (const { name, type } of db.prepare("PRAGMA main.table_list").all()) {
-  if (type !== "table" || name.startsWith("sqlite_") || ["_migrations", "_faults"].includes(name)) continue;
+  if (type !== "table" || name.startsWith("sqlite_") || name.startsWith("_")) continue;
   tables.set(name, {
     columns: db.prepare(`PRAGMA table_xinfo(${quote(name)})`).all().filter((c) => c.hidden === 0),
     links: db.prepare(`PRAGMA foreign_key_list(${quote(name)})`).all(),
@@ -119,9 +119,11 @@ function value(name, table, column, stack) {
   if (/(^|_)(hash|token|secret)(_|$)/i.test(column.name) && /TEXT|CHAR|^$/i.test(column.type)) return secretOf(name);
   if (account && /user|owner|author|account|konto|besitzer|nutzer/i.test(column.name)) return account.id;
   const time = /(_at|_on|date|datum|time|zeit)$/i.test(column.name);
-  if (/INT|REAL|NUM|FLOA|DOUB|DEC|BOOL/i.test(column.type)) return time ? Date.now() : 1;
+  // Was erst noch kommt, bleibt in der Zukunft. Fällig würde das Produkt den Eintrag selbst ändern.
+  const ahead = /remind|expire|due|until|next|send|erinner|fällig|ablauf/i.test(column.name) ? 24 * 60 * 60 * 1000 : 0;
+  if (/INT|REAL|NUM|FLOA|DOUB|DEC|BOOL/i.test(column.type)) return time || (ahead && !/BOOL/i.test(column.type)) ? Date.now() + ahead : 1;
   if (/BLOB/i.test(column.type)) return Buffer.from(mark);
-  if (time) return new Date().toISOString();
+  if (time) return new Date(Date.now() + ahead).toISOString();
   if (/mail/i.test(column.name)) return `${mark}-${name}@example.com`;
   return column.pk ? `${mark}-${name}` : `${mark} ${name}`;
 }

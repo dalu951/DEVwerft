@@ -8,15 +8,21 @@ import { entryStore } from "./entries.js";
 import { createFaults, readLabel } from "./faults.js";
 import { createGroups } from "./groups.js";
 import { Problem, createApp } from "./http.js";
+import { startJobs } from "./jobs.js";
+import { createMessages } from "./messages.js";
+import { createReminders } from "./reminders.js";
 
 const at = (place) => fileURLToPath(new URL(place, import.meta.url));
 
-export async function startApp({ port, host, publicUrl = null, dataDir, openSignUp = false, label = readLabel() }) {
+/** Ohne `mail` stehen Nachrichten nur in der App. `every` sagt, wie oft Fälliges geprüft wird. */
+export async function startApp({ port, host, publicUrl = null, dataDir, openSignUp = false, label = readLabel(), mail = null, every = 30_000 }) {
   const db = openDatabase(dataDir, at("../migrations"));
   const groups = createGroups(db);
   const accounts = createAccounts(db, groups, { publicUrl, openSignUp });
   const entries = entryStore(db);
   const faults = createFaults(db, label);
+  const messages = createMessages(db, mail);
+  const reminders = createReminders(db, messages);
   const app = createApp({
     publicUrl,
     folders: { "/": at("../public"), "/design/": at("../design") },
@@ -83,12 +89,27 @@ export async function startApp({ port, host, publicUrl = null, dataDir, openSign
     found(entries.of(user).remove(params.id));
   });
 
+  app.get("/api/reminders", ({ user }) => reminders.of(user).list());
+  app.put("/api/entries/:id/reminder", ({ user, params, body }) => reminders.of(user).set(params.id, body.at));
+  app.delete("/api/entries/:id/reminder", ({ user, params }) => reminders.of(user).remove(params.id));
+
+  app.get("/api/messages", ({ user }) => messages.of(user).list());
+  app.post("/api/mail", ({ user }) => messages.of(user).ask());
+  app.delete("/api/mail", ({ user }) => messages.of(user).stop());
+  // Beide Links kommen per E-Mail und gelten auch ohne Anmeldung. Ihr Code ist nicht zu erraten.
+  app.post("/api/mail/confirm", ({ body }) => messages.confirm(body.code), { open: true });
+  app.post("/api/mail/stop", ({ body }) => messages.stop(body.code), { open: true });
+
+  let jobs = null;
   const close = async () => {
     await app.close();
+    await jobs?.stop();
     db.close();
   };
   try {
-    return { url: await app.listen(port, host), close };
+    const url = await app.listen(port, host);
+    jobs = startJobs([reminders.check, messages.deliver], every, faults.note);
+    return { url, close };
   } catch (error) {
     db.close();
     throw error;

@@ -208,7 +208,8 @@ Choose \"storage\" for where the data lives:\n\
 simple page.\n\
 - \"accounts\": several people sign in, each with private entries and, if wanted, entries shared with a \
 group such as the family, or the same person needs them on several devices. New people join by \
-invitation link, no e-mails are sent. Runs on the user's own computer, for others only on a server of their own.\n\
+invitation link. Entries can carry a reminder. It shows up in the product and, once that runs on a \
+server of their own with their mailbox entered there, also arrives by e-mail. Runs on the user's own computer, for others only on a server of their own.\n\
 - \"data\": one person on this computer needs a real database, for example thousands of entries or \
 files to import. Cannot go online.\n\
 - A feature that only works with a service demanding a secret access key needs \"accounts\" or \

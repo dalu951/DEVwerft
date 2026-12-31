@@ -12,12 +12,18 @@ export function showOnly(test) {
   shows = test;
 }
 
+/** Was andere Dateien zu jeder Zeile beitragen: `load` läuft vor der Liste, `parts` je Eintrag. */
+let extra = { load: async () => {}, parts: () => [] };
+export function extendRows(more) {
+  extra = more;
+}
+
 let entries = [];
 /** Was die Liste gerade zeigt. */
 export const listed = () => entries;
 
 /** Führt etwas aus und zeigt danach den neuen Stand oder den Fehler. */
-async function run(work) {
+export async function run(work) {
   message.textContent = "";
   try {
     await work();
@@ -31,7 +37,8 @@ async function run(work) {
 }
 
 export async function showEntries() {
-  entries = (await call("GET", "/api/entries")).filter(shows);
+  const [all] = await Promise.all([call("GET", "/api/entries"), extra.load()]);
+  entries = all.filter(shows);
   empty.hidden = entries.length > 0;
   list.replaceChildren(...entries.map(row));
 }
@@ -57,6 +64,7 @@ function row(entry) {
       },
       "Löschen",
     ),
+    ...extra.parts(entry),
   );
 }
 

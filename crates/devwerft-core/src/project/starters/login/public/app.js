@@ -2,6 +2,8 @@
 import { call, element } from "./api.js";
 import { showGroups } from "./groups.js";
 import { showLink, takeCode } from "./links.js";
+import { openMailLink, showMessages } from "./messages.js";
+import "./reminders.js";
 import { closeTable } from "./transfer.js";
 
 const get = (id) => document.getElementById(id);
@@ -46,7 +48,7 @@ async function show(user, wanted) {
   if (!inside) reveal(false);
   get("who").textContent = user?.email ?? "";
   // Nichts vom vorigen Nutzer stehen lassen.
-  for (const id of ["entries", "members", "invite-link", "accounts", "reset-link"]) get(id).replaceChildren();
+  for (const id of ["entries", "members", "invite-link", "accounts", "reset-link", "messages"]) get(id).replaceChildren();
   closeTable();
   get("operator").hidden = !user?.admin;
   get("invited").hidden = !user || !invitation?.group;
@@ -55,6 +57,7 @@ async function show(user, wanted) {
   try {
     if (user.admin) await showAccounts(user);
     await showGroups(user, wanted);
+    await showMessages();
   } finally {
     // Erst jetzt, sonst rutscht beim Laden alles nach unten und ein Klick geht daneben.
     if (inside && turn === shown) reveal(true);
@@ -159,6 +162,7 @@ async function start() {
   try {
     const link = takeCode();
     if (link?.kind === "reset") resetCode = link.code;
+    if (link?.kind === "mail" || link?.kind === "stop") openMailLink(link);
     if (link?.kind === "invite") {
       try {
         invitation = { code: link.code, ...(await call("POST", "/api/invitation", { code: link.code })) };
