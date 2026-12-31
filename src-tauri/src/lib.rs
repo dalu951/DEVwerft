@@ -580,6 +580,7 @@ pub fn run() {
             publish::publish_qr,
             share::share_get,
             share::share_open,
+            share::share_renew,
             share::share_close,
             uptime::uptime_get,
             uptime::uptime_check,
@@ -593,6 +594,7 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 devwerft_core::sandbox::stop_all();
+                app.state::<share::Shares>().close_all();
                 app.state::<sessions::Sessions>().keep(app);
                 link::hang_up(app);
                 devwerft_core::diagnostics::note("Beendet");

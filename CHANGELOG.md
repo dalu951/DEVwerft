@@ -17,6 +17,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Einträge ansehen und berichtigen:** Hat dein Produkt eine eigene Datenbank, zeigt „Mein Produkt“ unter „Deine Einträge“, was darin steht. Du suchst, sortierst, änderst einen Tippfehler selbst oder löschst einen Eintrag, auch während das Produkt läuft. Vor der ersten Änderung hebt DEVwerft eine Kopie deiner Daten auf. Passwörter und Anmeldungen bleiben verborgen, und an den Agenten geht nichts davon.
 - **Automationen in einem Satz:** Schreib „Jeden Montag um 8 die offenen Fragen zusammenfassen“, mehr braucht es nicht. DEVwerft zeigt dir, wie es den Satz verstanden hat, und nennt die nächsten drei Termine, bevor du speicherst. Ist etwas unklar, fragt es nach, statt eine Uhrzeit zu raten. Dazu gibt es neun Vorlagen.
 - **Weiterbauen statt warten:** Ist das Kontingent deines Agenten aufgebraucht, baut in „Mein Produkt“ ein anderer eingerichteter Agent weiter, wenn du es erlaubst. DEVwerft schlägt ihn in der Pause vor und sagt, ob das Geld kostet. Sobald dein eigener Agent wieder kann, macht er weiter. Haben beide kein Kontingent mehr, geht es weiter, sobald der erste wieder frei ist.
+- **Produkte mit Daten am Handy ausprobieren:** Auch ein Haushaltsbuch holst du jetzt mit „Code fürs Handy zeigen“ vor dem Veröffentlichen aufs Handy. Der Code schaltet genau ein Gerät frei. Du beginnst leer oder mit einer Kopie deiner Einträge, die echten bleiben unberührt. Produkte mit Anmeldung probierst du mit einem Konto aus, das nur dafür da ist.
 
 ### Verbessert
 

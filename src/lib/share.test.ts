@@ -19,9 +19,13 @@ describe("Am Handy ansehen", () => {
 
   it("gibt den Hinweis für Geräte ohne Code in der Sprache der App mit", async () => {
     await shareApi.open("/p");
-    expect(invoke).toHaveBeenLastCalledWith("share_open", { project: "/p", address: null, text: expect.stringContaining("scanne") });
+    expect(invoke).toHaveBeenLastCalledWith("share_open", { project: "/p", address: null, text: expect.stringContaining("scanne"), copy: false });
     await shareApi.open("/p", "192.168.1.5");
     expect(invoke.mock.lastCall![1].address).toBe("192.168.1.5");
+    await shareApi.open("/p", null, true);
+    expect(invoke.mock.lastCall![1].copy).toBe(true);
+    await shareApi.renew("/p");
+    expect(invoke).toHaveBeenLastCalledWith("share_renew", { project: "/p" });
     await shareApi.get("/p");
     await shareApi.close("/p");
     expect(invoke.mock.calls.slice(-2).map((c) => c[0])).toEqual(["share_get", "share_close"]);

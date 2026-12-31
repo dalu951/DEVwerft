@@ -79,6 +79,10 @@ export default {
     "Your computer is not connected to a home network right now. Connect it to the same Wi-Fi as your phone.",
   "Dein Produkt wird gerade fürs Handy vorbereitet.": "Your product is being prepared for the phone.",
   "Dein Produkt ließ sich im Heimnetz nicht öffnen: {e}": "Your product could not be opened in the home network: {e}",
+  "Dein Produkt ließ sich fürs Handy nicht starten.": "Your product could not be started for the phone.",
+  "Mit der Kopie deiner Einträge startet dein Produkt nicht. Fang am Handy leer an.":
+    "Your product does not start with the copy of your entries. Start empty on the phone.",
+  "Für die Freigabe war kein Platz: {0}": "There was no room to open it for the phone: {0}",
   "Das Symbol ließ sich nicht zeichnen: {e}": "The icon could not be drawn: {e}",
   "Das Veröffentlichen läuft schon.": "Publishing is already running.",
   "Das Veröffentlichen läuft gerade.": "Publishing is running right now.",

@@ -141,9 +141,11 @@ So hältst du dein Produkt gleich nach dem Bauen in der Hand, ohne es zu veröff
 
 - **Nur kurz und nur bei dir:** Dein Produkt ist 30 Minuten lang offen, nur in deinem Netz und nur mit dem Code. „Beenden“ schließt es sofort. Nutze es nur in Netzen, denen du vertraust, denn die Verbindung ist nicht verschlüsselt.
 - **Eingaben:** Was du am Handy einträgst, bleibt dort. Beim nächsten Code beginnt es wieder leer.
+- **Produkte mit eigener Datenbank:** Hast du schon Einträge, wählst du vorher „Leer anfangen“ oder „Mit einer Kopie meiner Einträge“. An deine echten Einträge kommt das Handy nie, und was du dort eingibst, ist nach dem Beenden weg. Der Code gilt nur für das erste Gerät. Mit „Neuer Code“ kommt ein anderes hinein, das bisherige ist dann ausgesperrt.
+- **Produkte mit Anmeldung:** Am Handy beginnt es immer leer. Lege dort ein Konto zum Ausprobieren an und nimm ein neues Passwort, das du sonst nirgends benutzt.
 - **Nach einer Änderung:** Beende die Freigabe und hole einen neuen Code, dann siehst du den neuen Stand.
 - **Es klappt nicht:** Meist ist das Handy im Mobilfunknetz oder im Gast-WLAN, oder eine Firewall blockiert DEVwerft. Unter „Es klappt nicht?“ steht, was hilft.
-- **Grenze:** Produkte mit eigener Datenbank oder Anmeldung lassen sich so noch nicht ansehen. Kamera und Standort gehen erst, wenn dein Produkt online ist.
+- **Grenze:** Hat ein Agent dein Produkt mit einem ganz eigenen Server gebaut, lässt es sich so noch nicht ansehen. Kamera und Standort gehen erst, wenn dein Produkt online ist.
 
 ### Für alle bedienbar
 

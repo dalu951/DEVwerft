@@ -141,9 +141,11 @@ This puts your product in your hand right after building, without publishing it.
 
 - **Only briefly and only at your place:** Your product is open for 30 minutes, only on your network and only with the code. “End” closes it at once. Use it only on networks you trust, because the connection is not encrypted.
 - **What you enter:** Whatever you type on the phone stays there. The next code starts empty again.
+- **Products with their own database:** If you already have entries, first choose “Start empty” or “With a copy of my entries”. The phone never touches your real entries, and whatever you enter there is gone once you end it. The code only works for the first device. “New code” lets another one in and locks out the previous one.
+- **Products with sign-in:** On the phone they always start empty. Create an account there just for trying it out, with a new password that you use nowhere else.
 - **After a change:** End it and get a new code, then you see the new state.
 - **Not working:** Usually the phone is on mobile data or a guest network, or a firewall blocks DEVwerft. “Not working?” tells you what helps.
-- **Limit:** Products with their own database or sign-in cannot be viewed this way yet. Camera and location only work once your product is online.
+- **Limit:** If an agent built your product with a server entirely of its own, it cannot be viewed this way yet. Camera and location only work once your product is online.
 
 ### Usable for everyone
 

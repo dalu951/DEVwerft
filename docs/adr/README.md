@@ -143,3 +143,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0134 | [Einträge eines Produkts ansehen und berichtigen](0134-eintraege-ansehen-und-berichtigen.md) |
 | 0121 | [Automationen in einem Satz anlegen](0121-automationen-in-eigenen-worten.md) |
 | 0120 | [An der Nutzungsgrenze baut ein anderer Agent weiter](0120-ersatzagent-an-der-nutzungsgrenze.md) |
+| 0133 | [Produkte mit Daten am eigenen Handy ausprobieren](0133-produkte-mit-daten-am-handy.md) |

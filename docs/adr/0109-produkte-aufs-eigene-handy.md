@@ -1,6 +1,6 @@
 # ADR-0109: Produkte aufs eigene Handy holen
 
-- **Status:** angenommen (2026-12-24), ergänzt ADR-0044
+- **Status:** angenommen (2026-12-24), ergänzt ADR-0044; Produkte mit eigener Datenbank regelt ADR-0133
 - **Kontext:** „Mein Produkt“ zeigt nur ein Bild davon, wie es am Handy aussieht. In der Hand hielt man es
   erst nach dem Veröffentlichen, und auch dann nur als Seite im Browser, ohne Symbol und Namen.
 - **Entscheidung:**
