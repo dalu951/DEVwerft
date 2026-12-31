@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tick } from "svelte";
   import Pointed from "#lib/components/Pointed.svelte";
   import { areaOf, damagedApi, type Damaged } from "#lib/damaged";
   import { t } from "#lib/i18n/index.svelte";
@@ -10,7 +11,17 @@
   let error = $state<string | null>(null);
   let busy = $state(false);
 
-  const load = () => damagedApi.list().then((list) => (items = list), () => {});
+  async function load() {
+    const list = await damagedApi.list().catch(() => null);
+    if (!list) return;
+    const grown = list.length > items.length;
+    items = list;
+    if (!grown) return;
+    // Der Hinweis schiebt alles darunter weg. Wo die Tastatur steht, bleibt trotzdem zu sehen.
+    await tick();
+    const spot = document.activeElement;
+    if (spot && spot !== document.body) spot.scrollIntoView({ block: "nearest" });
+  }
 
   $effect(() => {
     load();
