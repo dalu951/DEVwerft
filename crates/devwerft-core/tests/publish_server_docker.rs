@@ -18,8 +18,10 @@ use devwerft_core::care::SystemDirRunner;
 use devwerft_core::project::{Block, add_block};
 use devwerft_core::publish::{
     Consent, Engine, Eyes, Flaw, Naming, Outcome, Publication, PublishError, Server, ServerTarget,
-    Sight, Site, Target, Wanted, check, connect_server, go_live, greet, invite, prepare, set_up,
+    Sight, Site, Target, Wanted, check, connect_server, go_live, greet, guard_off, guard_read,
+    guard_set, guard_test_mail, invite, prepare, set_up,
 };
+use devwerft_core::uptime::{EventKind, Guard, GuardOrder, MailState, MailTest};
 
 const PASSWORD: &str = "nur-zum-testen";
 const URL: &str = "https://localhost";
@@ -200,6 +202,116 @@ impl Desk<'_> {
     }
 }
 
+/// Der Wächter (ADR-0164): ein Absturz, ein Hänger, je genau eine Nachricht.
+fn watched(desk: &mut Desk<'_>, target: &ServerTarget, site: &Site) {
+    let machine = desk.machine;
+    let app = "docker ps -aqf label=com.docker.compose.service=app";
+    let signal = |name: &str| {
+        machine.shell(&format!(
+            "kill -{name} $(docker inspect -f '{{{{.State.Pid}}}}' $({app}))"
+        ))
+    };
+    let wait = |what: &str, done: &dyn Fn(&Guard) -> bool| {
+        let started = Instant::now();
+        loop {
+            let guard = guard_read(target, PASSWORD).unwrap().unwrap();
+            if done(&guard) {
+                println!("  {:>5.1?} {what}", started.elapsed());
+                return guard;
+            }
+            assert!(
+                started.elapsed() < Duration::from_secs(90),
+                "{what}: {guard:?}"
+            );
+            sleep(Duration::from_millis(500));
+        }
+    };
+    let ports = "ss -Hltnu | awk '{ print $1, $5 }' | sort";
+
+    // Ein Postfach auf dem Server, eingetragen wie in E-MAILS.md beschrieben.
+    let mailbox = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/src/project/starters/login/test/mailbox.js"
+    );
+    must(
+        "docker",
+        &["cp", mailbox, &format!("{}:/mailbox.mjs", machine.id)],
+    );
+    let open = "import { openMailbox } from '/mailbox.mjs';
+const box = await openMailbox({ on: (step, line) => { if (step === 'end') console.log('ANGEKOMMEN'); } });
+console.log('PORT=' + box.access.port + '=' + box.access.password);";
+    machine.shell(&format!(
+        "docker run -d --name post --network host -v /mailbox.mjs:/mailbox.mjs:ro node:24-alpine node --input-type=module -e \"{open}\""
+    ));
+    sleep(Duration::from_secs(2));
+    let line = machine.shell("docker logs post | sed -n 's/^PORT=//p'");
+    let (port, secret) = line.split_once('=').unwrap();
+    machine.shell(&format!(
+        "printf \"SMTP_HOST='127.0.0.1'\\nSMTP_PORT='{port}'\\nSMTP_USER='verein@example.com'\\nSMTP_PASSWORD='{secret}'\\n\" > /opt/devwerft/apps/{}/.env",
+        target.place
+    ));
+    desk.publish(site).unwrap();
+    let letters = || machine.shell("docker logs post | grep -c ANGEKOMMEN || true");
+
+    // Einrichten öffnet keinen Port.
+    let before = machine.shell(ports);
+    let order = GuardOrder {
+        title: "Notizen".into(),
+        to: Some("ich@example.de".into()),
+        language: "de".into(),
+        zone: "Europe/Berlin".into(),
+        ..GuardOrder::default()
+    };
+    let guard = guard_set(target, PASSWORD, &order).unwrap();
+    assert!(
+        guard.awake && guard.mailbox && guard.events.is_empty(),
+        "{guard:?}"
+    );
+    assert_eq!(machine.shell(ports), before);
+    assert_eq!(guard_test_mail(target, PASSWORD).unwrap(), MailTest::Sent);
+    assert_eq!(letters(), "1");
+
+    // Im Test vergeht die Zeit schneller.
+    machine.shell("sed -i 's/^const TICK = 30;/const TICK = 1;/; s/^const PATIENCE = 20;/const PATIENCE = 600;/; s/timeout: 10_000/timeout: 1_000/' /opt/devwerft/wache/programm/wache.mjs && docker restart dw-wache");
+    wait("der Wächter ist wach", &|g| g.awake);
+    signal("KILL");
+    let guard = wait("nach dem Absturz", &|g| {
+        g.events.last().is_some_and(|e| e.mail.is_some())
+    });
+    assert_eq!(guard.events.len(), 1, "{guard:?}");
+    assert_eq!(guard.events[0].kind, EventKind::Crash);
+    assert_eq!(guard.events[0].mail, Some(MailState::Sent));
+    assert!(machine.entries().ends_with("200"));
+    assert_eq!(letters(), "2");
+
+    // Hängt es, startet Docker nichts neu, der Wächter schon. Die Nachricht von eben genügt.
+    signal("STOP");
+    let guard = wait("nach dem Hänger", &|g| {
+        g.events.len() > 1 && g.events[1].until.is_some()
+    });
+    assert_eq!(guard.events[1].kind, EventKind::Silent);
+    assert!(guard.events[1].restarted.is_some());
+    assert_eq!(guard.events[1].mail, Some(MailState::Muted));
+    assert!(machine.entries().ends_with("200"));
+
+    // Eine neue Fassung und ein Neustart von Docker sind keine Störung.
+    desk.publish(site).unwrap();
+    machine.shell("systemctl restart docker; docker start nachbar");
+    sleep(Duration::from_secs(10));
+    let guard = wait("nach dem Neustart von Docker", &|g| g.awake);
+    assert_eq!(guard.events.len(), 2, "{guard:?}");
+    assert_eq!(letters(), "2");
+
+    // Ausgeschaltet bleibt nichts zurück.
+    guard_off(target, PASSWORD).unwrap();
+    assert_eq!(guard_read(target, PASSWORD).unwrap(), None);
+    let left = machine.shell("ls -A /opt/devwerft; docker ps -a --format '{{.Names}}'");
+    assert!(!left.contains("wache"), "{left}");
+    // Offline nehmen entfernt ihn ebenfalls, das prüft das Ende des Durchlaufs.
+    guard_set(target, PASSWORD, &order).unwrap();
+    machine.shell("docker rm -f post");
+}
+
 #[test]
 #[ignore = "braucht Docker, Netz und einige Minuten"]
 fn vom_leeren_server_zur_laufenden_seite_und_zurueck() {
@@ -357,6 +469,12 @@ fn vom_leeren_server_zur_laufenden_seite_und_zurueck() {
     assert!(machine.fetch("/", "").contains("neu</title>"));
     let entries = machine.entries();
     assert!(entries.contains("Milch") && entries.contains("Brot"));
+
+    // Der Abschnitt startet Docker neu und damit auch den Nachbarn, deshalb vorher und nachher.
+    assert_eq!(machine.shell(started), neighbour);
+    watched(&mut desk, &target, &good);
+    assert_eq!(machine.entries(), entries);
+    let neighbour = machine.shell(started);
 
     // Ein anderes Produkt unter derselben Adresse braucht ein eigenes Ja.
     let other = dir.path().join("anderes");

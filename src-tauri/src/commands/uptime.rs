@@ -11,8 +11,8 @@ use devwerft_core::forge::SecretStore;
 use devwerft_core::inbox::{Item, sources};
 use devwerft_core::journey::MendReport;
 use devwerft_core::uptime::{
-    Certificate, Fault, Registration, Report, Subject, Topic, Trouble, Turn, UptimeStore, Verdict,
-    Watch, Web, host, look, new_key, topics, wish,
+    Certificate, Fault, Guarding, Registration, Report, Subject, Topic, Trouble, Turn, UptimeStore,
+    Verdict, Watch, Web, host, look, new_key, topics, wish,
 };
 use devwerft_core::url::validate_http_url;
 use devwerft_link::OnlineBrief;
@@ -30,7 +30,7 @@ const CHANGED: &str = "uptime-changed";
 const DELAY: Duration = Duration::from_secs(20);
 const TICK: Duration = Duration::from_secs(30);
 
-fn store(app: &AppHandle) -> Result<UptimeStore, String> {
+pub(super) fn store(app: &AppHandle) -> Result<UptimeStore, String> {
     app.path()
         .app_data_dir()
         .map(|dir| UptimeStore::new(&dir.join("uptime.json")))
@@ -95,6 +95,7 @@ fn run_due(app: &AppHandle) -> Result<(), String> {
         {
             check(app, &store, &watch, subject, false)?;
         }
+        super::server_guard::read_due(app, &project, &watch);
     }
     Ok(())
 }
@@ -129,7 +130,7 @@ fn check(
     Ok(())
 }
 
-fn changed(app: &AppHandle, project: &Path) {
+pub(super) fn changed(app: &AppHandle, project: &Path) {
     let _ = app.emit(CHANGED, project);
     super::inbox::poke(app);
 }
@@ -247,6 +248,9 @@ pub struct UptimeView {
     url: Option<String>,
     /// Vom Menschen eingetragen, nicht über DEVwerft veröffentlicht.
     own_address: bool,
+    /// Läuft auf dem eigenen Server, dort kann ein kleiner Wächter aufpassen (ADR-0164).
+    can_guard: bool,
+    guard: Option<Guarding>,
     enabled: bool,
     domain: bool,
     /// Die Adresse hat eine eigene Domain, nach der sich fragen lässt.
@@ -275,10 +279,13 @@ pub struct RepairView {
 pub(super) fn view(app: &AppHandle, project: &Path) -> Result<UptimeView, String> {
     let watch = store(app)?.get(project)?;
     let url = subject(app, project, &watch)?.map(|s| s.url);
+    let can_guard = super::server_guard::possible(app, project)?;
     let shown = url.as_deref().unwrap_or_default();
     let faults = watch.fresh_faults(shown, now());
     Ok(UptimeView {
         own_address: url.is_some() && url == watch.address,
+        can_guard,
+        guard: watch.guard.clone().filter(|_| can_guard),
         enabled: watch.enabled,
         domain: watch.domain,
         can_ask_domain: Watch::can_ask_domain(shown),

@@ -117,6 +117,16 @@ pub enum PublishError {
     Http(#[from] ForgeError),
 }
 
+impl PublishError {
+    /// Der Zugang selbst taugt nicht. Von allein noch einmal versuchen hilft nicht.
+    pub fn is_refusal(&self) -> bool {
+        matches!(
+            self,
+            Self::Login | Self::HostKey | Self::PasswordExpired | Self::NoRoot(_)
+        )
+    }
+}
+
 /// Was es braucht, um die Fassung zurückzuholen, die vor dem Übertragen online war.
 #[derive(Debug)]
 pub enum Before {

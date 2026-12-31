@@ -420,7 +420,7 @@ The daily care keeps your product up to date on your computer. But what runs on 
 
 Once your product is online, DEVwerft checks every 15 minutes whether it can be reached and whether it is really your page that appears. If something is wrong, it shows up under **Waiting for you** and next to your product, together with what helps. Once it is fixed, the message disappears by itself.
 
-- **Only while DEVwerft is running:** If your computer is off, nobody notices an outage. “Check now” checks right away.
+- **Only while DEVwerft is running:** If your computer is off, nobody notices an outage, unless you set up the watcher on your server, see below. “Check now” checks right away.
 - **Certificate:** If it expires soon or is no longer valid, you find out before browsers warn your visitors.
 - **Domain:** Under “What I watch” you can have DEVwerft ask for the expiry date of the domain too. Some endings, such as `.de`, have no public date.
 - **Not reachable:** DEVwerft tells you the cause as far as it can: your address, a problem at your provider or missing files. If only the files are missing, “Put the last version back online” transfers them once more after your okay.
@@ -428,6 +428,20 @@ Once your product is online, DEVwerft checks every 15 minutes whether it can be 
 - **Errors in live use:** Products with accounts count in their database when something crashes: kind, place in the code and address, never what people entered or their accounts. With “Have the errors repaired” your agent reproduces the error with a test, fixes it and checks the whole product. After that it says “The fix is ready”, with one button that brings the new version to your server or saves it as a folder. The message ends as soon as it is running there.
 - **Repair without asking:** Under “What I watch” you can let the agent start on its own. This uses your quota, so it is off at first. It tries at most twice per error, and your budget and working hours apply. Nothing ever goes online without your click.
 - **False alarm:** If your computer has no internet, that does not count as an outage. If your connection is only partly disrupted, it can look like one. That is why DEVwerft tries several times before it tells you.
+
+### Watcher on your server
+
+If DEVwerft brought your product to your own server, a small watcher can look after it there, even when your computer is off. It checks every 30 seconds.
+
+1. Under “Is it still running?”, enter your email address at “Watcher on your server” and click “Set up the watcher”.
+2. To be able to write, it needs a mailbox on your server. The file `E-MAILS.md` in your project explains how to enter it. Then click “Transfer it again”.
+3. “Send a test email” shows you whether the message arrives.
+
+- **If something goes wrong:** If your product stops answering, it restarts it once. If it runs again after that, it tells you so. If that does not help, it lets you know after about ten minutes. There is at most one email per outage, and further short outages on the same day are only listed in DEVwerft.
+- **What it has seen:** DEVwerft fetches the history when you connect or click “Fetch history”, otherwise every six hours.
+- **Security:** To restart your product, it needs full rights over Docker on the server. It cannot be reached from outside, and no code from your product runs in it.
+- **Switching it off:** You do that under “Change or switch off the watcher”. If you take your product offline, it disappears by itself.
+- **Limit:** If the whole server goes down, the watcher cannot report anything. Address and certificate are still only checked by DEVwerft from your computer.
 
 ### What others report
 

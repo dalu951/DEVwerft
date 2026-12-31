@@ -383,6 +383,9 @@ stop() {
   rm -f "$WEB/caddy/sites/$name.caddy"
   release=$(current)
   [ -z "$release" ] || quiet compose "$release" down
+  # Ohne Produkt hat der Wächter hier nichts mehr zu tun (guard.sh).
+  rm -f "$ROOT/wache/produkte/$name.json" "$ROOT/wache/stand/$name.json"
+  if [ -z "$(ls -A "$ROOT/wache/produkte" 2>/dev/null)" ]; then quiet docker rm -f dw-wache || true; fi
   settle_web
 }
 
