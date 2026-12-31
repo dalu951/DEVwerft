@@ -108,6 +108,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 |---|---|
 | `attachments` | Bilder und Dateien an Aufträgen: Ablage je Auftrag außerhalb des Projekts, Art und Größe prüfen, Weitergabe an jeden Agenten (ADR-0065) |
 | `backup` | Sicherung: Stände je Projekt, Wiederherstellung, Spiegel bei weiteren Diensten, Daten der App (ADR-0042) |
+| `awake` | Hält den Rechner wach, solange Agenten arbeiten: wann die Sperre gilt, je Betriebssystem ein Weg (ADR-0116) |
 | `automation` | Eigene Automationen in Klartext: `schedule` (Termine), `events` (Neues beim Git-Dienst), `store` (wer wann starten darf), `brief` und `work` (Auftrag und Ausführung) (ADR-0077) |
 | `browse` | Links im Browser und Dateien im Standardprogramm öffnen, unter Linux mit der Umgebung des Nutzers statt der des AppImage (ADR-0105) |
 | `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `lockfiles` (Sperrdateien aller Paketmanager, ADR-0047), `packages` (neue Pakete prüfen, Wartefrist, ADR-0052; `raise` hebt einzelne Pakete auf eine neue Hauptversion; Python, PHP, Ruby und Yarn im Probeordner, ADR-0084), `bom` (Stückliste eines Projekts, auch für die eigenen Releases, ADR-0092), `guide` (stimmen Befehle und Pfade in `AGENTS.md` noch?), `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
@@ -188,6 +189,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `attachments` | `attachments` | liest unter Linux die Zwischenablage selbst, räumt beim Start auf |
 | `automation` | `automation` | Hintergrund: prüft Termine und fragt den Git-Dienst ab, startet Agenten, meldet an den Posteingang |
 | `autopilot` | `care::autopilot` | Hintergrund: Zeitplan, Tray, Benachrichtigungen |
+| `awake` | `awake` | Hintergrund: folgt der Liste der laufenden Agenten (`projects::Agents`) |
 | `backup` | `backup` | Hintergrund: sichert und spiegelt, spielt App-Daten ein |
 | `care` | `care` | |
 | `checkpoints` | `checkpoint` | hält vor jedem Auftrag fest, setzt zurück, zweigt ab; räumt mit dem Verlauf auf |

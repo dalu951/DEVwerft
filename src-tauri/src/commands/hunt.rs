@@ -9,11 +9,13 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use devwerft_core::git::Repo;
 use devwerft_core::hunt::{Answer, Hunt, HuntRequest, HuntState, Options, brief, hunt, options};
+use devwerft_core::project::Use;
 use devwerft_core::sandbox::{self, Level};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use super::blocking;
+use super::projects::Agents;
 
 /// Ereignis an die Oberfläche, Inhalt ist der Projektordner.
 const CHANGED: &str = "hunt-changed";
@@ -167,6 +169,8 @@ pub async fn hunt_start(
         .ok_or("Für dieses Projekt läuft schon eine Fehlersuche.")?;
     let _ = app.emit(CHANGED, &project);
     std::thread::spawn(move || {
+        // Auch ohne Eintrag in der Seitenleiste bleibt der Rechner wach (ADR-0116).
+        let _busy = app.state::<Arc<Agents>>().hold(&project, Use::Reads);
         let hunts = app.state::<Hunts>();
         let _done = Done {
             app: &app,

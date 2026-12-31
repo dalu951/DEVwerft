@@ -58,7 +58,7 @@ Only working time counts, without breaks. DEVwerft does not cut off a step that 
 
 ## While it is being built
 
-- **Your computer has to be on** and DEVwerft has to be running. The window may be closed.
+- **Your computer has to be on** and DEVwerft has to be running. The window may be closed, and the screen may turn off. While your product is being built, a plugged-in computer does not go to sleep on its own. Leave the lid open. Read more under [Working with agents](04-agenten.md).
 - “Pause” and “Continue” let you interrupt whenever you like. Finished work stays saved.
 - If your agent's quota is used up or the network is down, DEVwerft waits and continues by itself. If you don't want to wait, for example because you extended your quota, click “Continue now”. After a restart, too, everything already checked stays finished. If you have changed something yourself in the meantime, only the task in progress starts over.
 - After a restart it continues where it left off.

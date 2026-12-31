@@ -7,7 +7,7 @@ mod start_check;
 use tauri::Manager;
 
 use commands::{
-    archive, attachments, automation, autopilot, backup, care, checkpoints, checks, damaged,
+    archive, attachments, automation, autopilot, awake, backup, care, checkpoints, checks, damaged,
     design, diagnostics, ecc, evals, explain, files, flow, forge, git, git_sync, history, hunks,
     hunt, ideas, inbox, journey, lead, learn, link, local_models, logins, mcp, models, packages,
     parallel, preview, project, projects, proof, publish, queue, research, resume, review, roadmap,
@@ -50,6 +50,7 @@ pub fn run() {
         .manage(upgrade::Upgrades::default())
         .manage(lead::Leads::default())
         .manage(autopilot::Autopilot::default())
+        .manage(awake::Awake::default())
         .manage(backup::Backups::default())
         .manage(security_watch::SecurityWatch::default())
         .manage(sessions::Sessions::new(std::sync::Arc::clone(&processes)))
@@ -100,6 +101,7 @@ pub fn run() {
             {
                 let _ = window.hide();
             }
+            awake::start(app.handle());
             autopilot::start_scheduler(app.handle());
             automation::start(app.handle());
             journey::start_scheduler(app.handle());
@@ -134,6 +136,8 @@ pub fn run() {
             ecc::ecc_status,
             packages::cooldown_get,
             packages::cooldown_save,
+            awake::awake_status,
+            awake::awake_save,
             checks::check_limit_get,
             checks::check_limit_save,
             sandbox::sandbox_status,

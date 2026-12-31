@@ -13,11 +13,13 @@ use devwerft_core::evals::{
 use devwerft_core::history::{Books, BudgetRule};
 use devwerft_core::logins;
 use devwerft_core::models::{HarnessEnv, ModelStore};
+use devwerft_core::project::Use;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
 
 use super::blocking;
 use super::forge::Keyring;
+use super::projects::Agents;
 
 /// Höchstens ein Vergleich gleichzeitig.
 #[derive(Default)]
@@ -177,6 +179,8 @@ pub async fn evals_start(
                 }
             }
         }
+        // Auch ohne Eintrag in der Seitenleiste bleibt der Rechner wach (ADR-0116).
+        let _busy = handle.state::<Arc<Agents>>().hold(&scratch, Use::Reads);
         let _guard = RunGuard {
             app: handle,
             scratch: scratch.clone(),

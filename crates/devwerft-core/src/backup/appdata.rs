@@ -25,7 +25,7 @@ const MODELS: &str = "config/models.json";
 /// Bekannt nur ohne Berichte und ausgeschaltet, siehe [`portable`].
 const AUTOMATIONS: &str = "data/automationen.json";
 
-const FILES: [&str; 14] = [
+const FILES: [&str; 15] = [
     ACCOUNTS,
     MODELS,
     "config/projects.json",
@@ -37,6 +37,7 @@ const FILES: [&str; 14] = [
     "config/pruefungen.json",
     "config/security-watch.json",
     "config/verlauf.json",
+    "config/wachhalten.json",
     AUTOMATIONS,
     "data/journeys.json",
     "data/usage.jsonl",

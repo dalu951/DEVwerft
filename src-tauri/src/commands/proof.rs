@@ -13,11 +13,13 @@ use devwerft_core::flow::Prover;
 use devwerft_core::git::Repo;
 use devwerft_core::hunt::Answer;
 use devwerft_core::journey::PatientRunner;
+use devwerft_core::project::Use;
 use devwerft_core::proof::{Bench, Look, Outcome, ProofState, Reason, brief, look, prove};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use super::blocking;
+use super::projects::Agents;
 
 /// Ereignis an die Oberfläche, Inhalt ist der Projektordner.
 const CHANGED: &str = "proof-changed";
@@ -219,6 +221,8 @@ pub async fn proof_start(app: AppHandle, project: PathBuf, minutes: u64) -> Resu
         .ok_or("Für dieses Projekt läuft schon eine Probe.")?;
     let _ = app.emit(CHANGED, &project);
     std::thread::spawn(move || {
+        // Auch ohne Eintrag in der Seitenleiste bleibt der Rechner wach (ADR-0116).
+        let _busy = app.state::<Arc<Agents>>().hold(&project, Use::Reads);
         let proofs = app.state::<Proofs>();
         let _done = Done {
             app: &app,

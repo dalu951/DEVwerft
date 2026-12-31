@@ -24,6 +24,17 @@ Löscht oder überspringt der Agent unterwegs Tests, fragt DEVwerft ihn einmal d
 
 Wird ein Testlauf oder Build nicht fertig, beendet DEVwerft ihn nach 30 Minuten, zeigt „nicht fertig geworden“ und lässt den Agenten nachbessern. Brauchen deine Prüfungen immer länger, erhöhe unter **Einrichtung** das „Zeitlimit für Prüfungen“.
 
+### Der Rechner bleibt wach
+
+Solange Agenten arbeiten, schläft dein Rechner nicht von selbst ein. Der Bildschirm geht trotzdem aus. Sind alle fertig oder warten sie auf dich, gilt wieder deine übliche Einstellung.
+
+- **Auf Akku** darf der Rechner einschlafen, damit der Akku nicht leer wird. Schließ für lange Arbeit das Netzteil an.
+- **Klappst du den Deckel zu** oder legst den Rechner selbst schlafen, schläft er meist trotzdem ein. Die Arbeit ruht dann, bis er wieder wach ist. Bricht der Agent dabei ab, machst du mit „Fortsetzen“ weiter.
+- **In der Pause an einer Nutzungsgrenze** darf er auch einschlafen. Weiter geht es, sobald er wieder wach ist.
+- **Startest du einen Agenten selbst im Terminal,** bleibt der Rechner dafür nicht wach.
+
+Ausschalten kannst du das unter **Einrichtung** mit „Rechner beim Arbeiten wach halten“. Dort steht auch, ob es gerade gilt.
+
 ### Wenn etwas im Issue versteckt ist
 
 Issues können Text enthalten, den der Git-Dienst nicht anzeigt. So versuchen Fremde, Agenten heimlich Anweisungen zu geben. DEVwerft entfernt solche Stellen, bevor der Agent das Issue bekommt. „1 versteckte Stelle entfernt“ zeigt dir, was dort stand. Oft ist es harmlos, etwa ein Hinweis aus einer Vorlage. Sichtbaren Text prüft DEVwerft nicht: Lies ein fremdes Issue, bevor du es bauen lässt.
