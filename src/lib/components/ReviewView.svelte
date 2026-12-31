@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import Dictate from "#lib/components/Dictate.svelte";
   import ProofPanel from "#lib/components/proof/ProofPanel.svelte";
   import { openInEditor } from "#lib/files.svelte";
@@ -192,7 +193,7 @@
   <button class="secondary" onclick={() => run(refresh)} disabled={busy}>{t("common.refresh")}</button>
 </header>
 
-{#if error}<div class="notice error" role="alert">{error}</div>{/if}
+{#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 {#if lastReject}
   <div class="notice undo" role="status">
     <span>{t("hunks.rejectedNotice", { label: lastReject.label })}</span>

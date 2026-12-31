@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import XTerm from "#lib/components/terminal/XTerm.svelte";
   import { t } from "#lib/i18n/index.svelte";
   import {
@@ -151,7 +152,7 @@
   <span class="muted path" title={repo}>{repo}</span>
 </header>
 
-{#if error}<div class="notice error" role="alert">{error}</div>{/if}
+{#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 
 {#if restorable.length}
   <div class="card restore" role="region" aria-label={t("terminal.restore.title")}>

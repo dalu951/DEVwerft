@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { onDestroy } from "svelte";
   import { relativeTime } from "#lib/git";
   import { labels, t, type MessageKey, said } from "#lib/i18n/index.svelte";
@@ -89,7 +90,7 @@
   load();
 </script>
 
-{#if error}<div class="notice error" role="alert">{error}</div>{/if}
+{#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 
 {#if settings && status && global}
   <section class="card head">

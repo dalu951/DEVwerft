@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { untrack } from "svelte";
   import Dictate from "#lib/components/Dictate.svelte";
   import { labels, t, said } from "#lib/i18n/index.svelte";
@@ -382,7 +383,7 @@
   const stateClass = { setup: "ui-neutral", working: "ui-neutral", done: "ui-ok", failed: "ui-err", idle: "ui-neutral" } as const;
 </script>
 
-{#if error ?? listError}<p class="ui-badge ui-err banner" role="alert">{error ?? listError}</p>{/if}
+{#if error ?? listError}<p class="ui-badge ui-err banner" role="alert"><Pointed text={error ?? listError ?? ""} /></p>{/if}
 {#if notice}<p class="ui-badge ui-ok banner" role="status">{notice}</p>{/if}
 
 <section class="ui-card starter" aria-label={t("parallel.startLabel")}>
@@ -516,7 +517,7 @@
       {#if run?.unsaved && idle(wt)}
         <div class="conflict" role="alert">
           <strong>{t(run.unsaved.rewound ? "parallel.rewound" : "parallel.unsaved")}</strong>
-          <span>{t(run.unsaved.rewound ? "parallel.rewoundText" : "parallel.unsavedText", { files: namedFiles(run.unsaved.files) })}</span>
+          <span><Pointed text={t(run.unsaved.rewound ? "parallel.rewoundText" : "parallel.unsavedText", { files: namedFiles(run.unsaved.files) })} /></span>
           <button class="ui-btn" disabled={busy === wt.path} onclick={() => secureAndMerge(wt)}>{t("parallel.secure")}</button>
         </div>
       {/if}

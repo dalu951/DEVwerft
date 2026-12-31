@@ -7,7 +7,7 @@ DEVwerft has no server of its own, no account and no telemetry. Your projects an
 - **Your projects** are in the folders you chose.
 - **Credentials** such as tokens and keys are kept only in your operating system's keychain.
 - **Settings, history and usage** are in the app folder `dev.devwerft.app`.
-- **What you remove from the history** stays there in the trash until you delete it for good under **History**. For the search, DEVwerft keeps an index in the cache folder that only your user account can read.
+- **What you remove from the history** stays there in the trash until you delete it for good under **Sessions → History**. For the search, DEVwerft keeps an index in the cache folder that only your user account can read.
 - **Attachments** to tasks are kept there in the folder `anhaenge` until you delete the entry in the trash for good.
 - **The error log** is there in the folder `diagnose`, limited to about 250 KB. It holds the time and kind of errors, but no keys, tasks or folders. DEVwerft never sends it.
 - **Copies of the entries** in products with a database are there in the folder `produktdaten`, unencrypted and readable only by your user. At most 30 per product are kept, plus the copies of remembered states, even after you stop looking after it. Small pictures of the start page of your states are stored next to them.
@@ -56,4 +56,4 @@ Agents work in isolation. They see your project, the tools for building and thei
 
 ## Remove everything
 
-Uninstall DEVwerft like any other program and delete the app folder. This also removes backups that are still in it. If you set up the protection on Windows, first click **Remove setup** under **Setup**. It is best to remove credentials first, too, in DEVwerft under **Services**, **Models** and **MCP servers**. Your projects stay. On Windows, local models and speech models are in the second folder named above. The easiest way is to delete them first under **Models**.
+Uninstall DEVwerft like any other program and delete the app folder. This also removes backups that are still in it. If you set up the protection on Windows, first click **Remove setup** under **Setup**. It is best to remove credentials first, too, in DEVwerft under **Connections → Services**, **Models** and **Agents → MCP servers**. Your projects stay. On Windows, local models and speech models are in the second folder named above. The easiest way is to delete them first under **Agents → Models**.

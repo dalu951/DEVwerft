@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import {
     automationsApi,
     emptyForm,
@@ -120,7 +121,7 @@
 </header>
 <p class="muted">{t("automations.intro")}</p>
 
-{#if error}<div class="notice error" role="alert">{error}</div>{/if}
+{#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 {#if overview?.paused}<div class="notice warn" role="status">{t("automations.paused")}</div>{/if}
 <BudgetHint {project} />
@@ -188,7 +189,7 @@
   {/each}
 {/if}
 
-<p class="muted foot">{t("automations.onlyOn")}{#if overview && !overview.background} {t("automations.closed")}{/if}</p>
+<p class="muted foot">{t("automations.onlyOn")}{#if overview && !overview.background} <Pointed text={t("automations.closed")} />{/if}</p>
 
 <Dialog open={removing !== null} label={t("automations.removeTitle")} onClose={() => (removing = null)}>
   <h2>{t("automations.removeTitle")}</h2>

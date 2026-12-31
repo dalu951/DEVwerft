@@ -64,4 +64,17 @@ You can skip any step. You can run the first-run setup again at any time under *
 
 If you start with an idea, you only see the areas you need for it: **Waiting for you**, **My product**, **Overview**, **Design**, **Backup**, **Setup** and this handbook. At the bottom left, “Show all tools” switches over and “Simple view” switches back.
 
+All tools fit into 14 entries at most. These hold several areas, and you switch between them with the tabs at the top:
+
+| Entry | Tabs |
+|---|---|
+| **Sessions** | **Sessions**, **History** |
+| **Plan** | **Roadmap**, **Ideas** |
+| **Code** | **Files**, **Review**, **Git**, **Terminal** |
+| **Care** | **Repo care**, **Automations** |
+| **Agents** | **Models**, **Skills**, **MCP servers**, **Learned** |
+| **Connections** | **Services**, **Phone** |
+
+In this handbook, **Code → Git** means the entry “Code”, tab “Git”. An entry opens the tab you last used there. The command palette (Ctrl+K, on a Mac ⌘K) takes you straight to any area. **New project** is in the project menu at the top left.
+
 Continue with [My product](02-mein-produkt.md).

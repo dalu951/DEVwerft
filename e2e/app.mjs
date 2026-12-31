@@ -251,6 +251,31 @@ export class App {
     );
   }
 
+  /** Öffnet nacheinander jeden Bereich der Seitenleiste samt Reitern und wartet auf seinen Inhalt. */
+  async everyArea(visit) {
+    const entries = ".shell > nav > button:not(.view-btn):not(.palette-btn)";
+    const tabs = ".area-tabs > button";
+    const names = (which) => this.page.run(`return [...document.querySelectorAll(arguments[0])].map((b) => b.textContent.trim())`, which);
+    const click = (which, i) => this.page.run(`document.querySelectorAll(arguments[0])[arguments[1]].click()`, which, i);
+    const seen = [];
+    const look = async (name) => {
+      await this.until(`Inhalt in „${name}“`, () => this.page.run(`const text = document.querySelector("main").innerText.trim(); return text.length > 10 && !text.includes("Lädt")`));
+      await visit(name);
+      seen.push(name);
+    };
+    const list = await names(entries);
+    for (const [i, name] of list.entries()) {
+      await click(entries, i);
+      const inside = await names(tabs);
+      if (!inside.length) await look(name);
+      for (const [j, tab] of inside.entries()) {
+        await click(tabs, j);
+        await look(`${name}, ${tab}`);
+      }
+    }
+    return { entries: list, seen };
+  }
+
   /**
    * Wartet, bis nichts mehr lädt und die Seite 300 ms gleich bleibt. Wird ein Knopf mitten in der
    * Messung bedienbar, hält axe ihn für einen aktiven Knopf mit den blassen Farben eines gesperrten.
