@@ -371,7 +371,7 @@ fn literal(file: &str) -> String {
 }
 
 /// Sichert nichts, was Zugangsdaten enthält.
-fn guard_secrets(repo: &Repo, root: &Path) -> Result<(), Trouble> {
+pub(super) fn guard_secrets(repo: &Repo, root: &Path) -> Result<(), Trouble> {
     let files: Vec<String> = repo
         .status()
         .map_err(failed)?

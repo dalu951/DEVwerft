@@ -16,10 +16,12 @@
 //! - [`Tally`] hält Schätzung, Verbrauch und Grenze der ersten Fassung (ADR-0111).
 //! - [`CareReport`] sagt nach jeder Prüfung, was getan und was offen ist (ADR-0128).
 //! - [`remember`] benennt Stände und hält sie samt Daten fest (ADR-0130).
+//! - [`Copying`] macht aus einem fertigen Produkt ein zweites (ADR-0145).
 //! - [`KeyStore`] verwahrt Zugangsschlüssel für das laufende Produkt (ADR-0129).
 //! - [`Workshop`] ist die echte Mannschaft: Agent, Git, Prüfungen.
 
 mod afar;
+mod copy;
 mod cover;
 mod demonstrate;
 mod draft;
@@ -28,6 +30,7 @@ mod effort;
 mod keys;
 mod marks;
 mod model;
+mod naming;
 mod outset;
 mod picture;
 mod rehearse;
@@ -42,6 +45,7 @@ mod trouble;
 mod workshop;
 
 pub use afar::{Piece, picture_piece};
+pub use copy::{CopyError, Copying};
 pub use cover::Away;
 pub use draft::draft_file;
 pub use drive::{

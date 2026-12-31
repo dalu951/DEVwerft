@@ -556,6 +556,7 @@ pub fn run() {
             journey::journey_outlook,
             journey::journey_restore,
             journey::journey_remember,
+            journey::journey_copy,
             journey::journey_states,
             journey::journey_state_picture,
             journey::journey_remove,

@@ -223,6 +223,19 @@ Before every step DEVwerft saves a copy of your entries in a place agents can't 
 
 Have entries disappeared although the product is fine? Then click “Bring back data” next to the current state. Close your product first.
 
+### Use it as a template
+
+Need something like this again, just a little different? The list for the sports club becomes one for the choir.
+
+1. Under “Use it as a template”, click “Copy product” and give the copy a name.
+2. Add what should be different. If you leave the field empty, you get an exact copy.
+3. Click “Create copy”. DEVwerft opens the copy, checks it once and carries out your wish.
+
+- **On its own:** The copy has its own folder and history. What you change there does not touch the original, and the other way round.
+- **Stays with the original:** Your entries, access keys, saved versions and publishing. If the copy needs a key, you enter it there again.
+- **The name** changes in the title and the heading. If the old one still appears elsewhere, write it as a wish.
+- **When it works:** As soon as your product is ready and no wish is waiting. The last saved version is copied.
+
 ## Put it online
 
 “Publish” gives your product an address on the internet that you can pass on.

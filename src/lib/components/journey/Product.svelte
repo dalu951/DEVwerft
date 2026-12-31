@@ -5,6 +5,7 @@
   import Dialog from "#lib/components/Dialog.svelte";
   import HelperField from "#lib/components/journey/HelperField.svelte";
   import CareCard from "#lib/components/journey/CareCard.svelte";
+  import CopyCard from "#lib/components/journey/CopyCard.svelte";
   import CoverCard from "#lib/components/journey/CoverCard.svelte";
   import DataPanel from "#lib/components/journey/DataPanel.svelte";
   import OfferCard from "#lib/components/backup/OfferCard.svelte";
@@ -372,6 +373,8 @@
       {/if}
     </form>
   {/if}
+
+  {#if j.stage === "live" && status.state === "idle" && !view!.running && !waitingWishes.length}<CopyCard {path} name={j.name} />{/if}
 
   <div class="ui-card">
     <h2>{t("journey.log.title")}</h2>

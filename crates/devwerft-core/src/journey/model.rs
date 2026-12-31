@@ -108,6 +108,8 @@ pub enum Status {
 #[serde(rename_all = "kebab-case")]
 pub enum LogKind {
     Started,
+    /// Als Kopie entstanden (ADR-0145). Einzelheit: der Name des Originals.
+    Copied,
     PictureReady,
     Confirmed,
     Planned,

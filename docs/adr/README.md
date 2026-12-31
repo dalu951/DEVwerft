@@ -153,3 +153,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0143 | [Rechte in Gruppen und gesperrte Konten](0143-rechte-in-gruppen-und-kontosperre.md) |
 | 0148 | [Speicherplatz zeigen und aufräumen](0148-speicherplatz-aufraeumen.md) |
 | 0147 | [Ein Wochenüberblick über alle Projekte](0147-wochenueberblick.md) |
+| 0145 | [Produkte kopieren und als Vorlage nutzen](0145-produkte-kopieren.md) |

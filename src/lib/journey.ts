@@ -8,6 +8,7 @@ import type { Phase } from "#lib/flow";
 import type { HarnessKind } from "#lib/harness";
 import { t, type MessageKey } from "#lib/i18n/index.svelte";
 import { clock } from "#lib/resume.svelte";
+import type { ProjectView } from "#lib/projects.svelte";
 import type { Script, TerminalInfo } from "#lib/terminal";
 import { trialOpen, type TrialReport } from "#lib/trial";
 
@@ -65,6 +66,7 @@ export type Status =
 
 export type LogKind =
   | "started"
+  | "copied"
   | "picture-ready"
   | "confirmed"
   | "planned"
@@ -279,6 +281,7 @@ export const journeyApi = {
   remember: (project: string, mark: Mark) => invoke<View>("journey_remember", { project, mark }),
   states: (project: string) => invoke<StateSigns>("journey_states", { project }),
   statePicture: (project: string, commit: string) => invoke<string>("journey_state_picture", { project, commit }),
+  copy: (project: string, name: string, wish: string) => invoke<ProjectView>("journey_copy", { project, name, wish }),
   show: (project: string) => invoke<View>("journey_show", { project }),
   remove: (project: string) => invoke<void>("journey_remove", { project }),
   openPage: (project: string) => invoke<boolean>("journey_open_page", { project }),

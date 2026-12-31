@@ -223,6 +223,19 @@ DEVwerft hebt vor jedem Schritt eine Kopie deiner Einträge auf, an einem Ort, d
 
 Sind Einträge verschwunden, obwohl das Produkt stimmt? Dann klicke beim aktuellen Stand auf „Daten zurückholen“. Beende dein Produkt vorher.
 
+### Als Vorlage nutzen
+
+Du brauchst so etwas noch einmal, nur etwas anders? Aus der Liste für den Sportverein wird eine für den Chor.
+
+1. Klicke unter „Als Vorlage nutzen“ auf „Produkt kopieren“ und gib der Kopie einen Namen.
+2. Schreib dazu, was anders sein soll. Lässt du das Feld leer, bekommst du ein genaues Abbild.
+3. Klicke auf „Kopie anlegen“. DEVwerft öffnet die Kopie, prüft sie einmal und setzt deinen Wunsch um.
+
+- **Eigenständig:** Die Kopie hat ihren eigenen Ordner und Verlauf. Was du an ihr änderst, berührt das Original nicht, und umgekehrt.
+- **Bleibt beim Original:** Deine Einträge, Zugangsschlüssel, gesicherten Stände und die Veröffentlichung. Braucht die Kopie einen Schlüssel, trägst du ihn dort neu ein.
+- **Der Name** ändert sich im Titel und in der Überschrift. Steht der alte noch woanders, schreib es als Wunsch.
+- **Wann es geht:** Sobald dein Produkt fertig ist und kein Wunsch mehr wartet. Kopiert wird der letzte gesicherte Stand.
+
 ## Online stellen
 
 Mit „Veröffentlichen“ bekommt dein Produkt eine Adresse im Internet, die du weitergeben kannst.
