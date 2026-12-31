@@ -477,6 +477,7 @@ fn ci_protokolle() {
             state: devwerft_core::forge::CiState::Failure,
             url: Some("https://ci/1".into()),
             log: Some("job:42".into()),
+            skipped: false,
         }];
         let failures = failures_with_logs(forge.as_ref(), "a/b", &checks);
         assert!(http.request(0).url.contains("jobs/42"));

@@ -4,8 +4,10 @@
 
 use std::path::Path;
 
+use super::merge::{Size, step_size};
 use crate::care::{
     DepsError, DirRunner, Inspector, UpdateOutcome, commit_updates, detect_projects, git_command,
+    scan_packages,
 };
 use crate::forge::PullRequest;
 use crate::git::{GitError, Repo};
@@ -13,6 +15,16 @@ use crate::process::HeldOutput;
 
 /// Anfang aller Branches, die der Autopilot für Abhängigkeits-Updates anlegt.
 pub const PROPOSAL_PREFIX: &str = "pflege/abhaengigkeiten-";
+
+/// Anfang der Branches, die ein eigenes Update wieder zurücknehmen.
+pub const REVERT_PREFIX: &str = "pflege/ruecknahme-";
+
+/// Ein fertiger Vorschlags-Branch und wie groß seine Versionssprünge sind.
+#[derive(Debug)]
+pub struct Prepared {
+    pub update: UpdateOutcome,
+    pub size: Size,
+}
 
 /// Ein noch offener Vorschlag eines früheren Laufs.
 pub fn open_proposal(prs: &[PullRequest]) -> Option<&PullRequest> {
@@ -59,7 +71,56 @@ pub fn prepare_update_proposal<R: DirRunner>(
     scratch: &Path,
     runner: &R,
     inspector: &Inspector<'_>,
-) -> Result<UpdateOutcome, DepsError> {
+) -> Result<Prepared, DepsError> {
+    on_new_branch(root, base, branch, scratch, |repo| {
+        let before = scan_packages(scratch);
+        let projects = detect_projects(scratch);
+        let updated = commit_updates(repo, &projects, &[], runner, inspector)?;
+        let size = step_size(&before, &scan_packages(scratch), &updated.files);
+        Ok(Prepared {
+            update: UpdateOutcome {
+                branch: branch.to_string(),
+                commit: updated.commit,
+                files: updated.files,
+                held: updated.held,
+                skipped: updated.skipped,
+            },
+            size,
+        })
+    })
+}
+
+/// Nimmt `commit` auf einem eigenen Branch zurück, auf dem Stand von `base`.
+pub fn prepare_revert(
+    root: &Path,
+    base: &str,
+    branch: &str,
+    scratch: &Path,
+    commit: &str,
+    message: &str,
+) -> Result<(), DepsError> {
+    on_new_branch(root, base, branch, scratch, |repo| {
+        let family = git(scratch, &["rev-list", "--parents", "-n", "1", commit, "--"])?;
+        let mut args = vec!["revert", "--no-commit"];
+        if family.split_whitespace().count() > 2 {
+            args.extend(["-m", "1"]);
+        }
+        args.push(commit);
+        git(scratch, &args)?;
+        repo.commit(message)?;
+        Ok(())
+    })
+}
+
+/// Arbeitet in einem Worktree auf dem neuen Branch `branch` und räumt ihn
+/// danach weg. Scheitert die Arbeit, verschwindet auch der Branch.
+fn on_new_branch<T>(
+    root: &Path,
+    base: &str,
+    branch: &str,
+    scratch: &Path,
+    work: impl FnOnce(&Repo) -> Result<T, DepsError>,
+) -> Result<T, DepsError> {
     let remote_base = format!("refs/remotes/origin/{base}");
     let start = if git(root, &["rev-parse", "--verify", "--quiet", &remote_base]).is_ok() {
         format!("origin/{base}")
@@ -80,18 +141,9 @@ pub fn prepare_update_proposal<R: DirRunner>(
         ],
     )?;
 
-    let result = (|| {
-        let repo = Repo::open(scratch)?;
-        let projects = detect_projects(scratch);
-        let updated = commit_updates(&repo, &projects, &[], runner, inspector)?;
-        Ok::<_, DepsError>(UpdateOutcome {
-            branch: branch.to_string(),
-            commit: updated.commit,
-            files: updated.files,
-            held: updated.held,
-            skipped: updated.skipped,
-        })
-    })();
+    let result = Repo::open(scratch)
+        .map_err(DepsError::from)
+        .and_then(|repo| work(&repo));
 
     let removed = git(root, &["worktree", "remove", "--force", &scratch_arg]);
     if result.is_err() {
@@ -104,7 +156,10 @@ pub fn prepare_update_proposal<R: DirRunner>(
 
 /// Löscht den lokalen Vorschlags-Branch, z. B. nachdem er übertragen wurde.
 pub fn discard_branch(root: &Path, branch: &str) -> Result<(), DepsError> {
-    if !branch.starts_with(PROPOSAL_PREFIX) {
+    if ![PROPOSAL_PREFIX, REVERT_PREFIX]
+        .iter()
+        .any(|own| branch.starts_with(own))
+    {
         return Err(DepsError::Git(GitError::Git(format!(
             "{branch} ist kein Vorschlags-Branch"
         ))));
@@ -194,7 +249,8 @@ mod tests {
             &inspector(),
         )
         .unwrap();
-        assert_eq!(out.files, vec!["Cargo.lock".to_string()]);
+        assert_eq!(out.size, Size::Unclear, "keine Version hat sich geändert");
+        assert_eq!(out.update.files, vec!["Cargo.lock".to_string()]);
         assert!(!scratch.exists(), "Worktree wird entfernt");
         // Arbeitsordner unverändert: gleicher Branch, eigene Änderung noch da.
         assert_eq!(head_branch(&root), base);
@@ -211,6 +267,41 @@ mod tests {
         assert!(repo.branches().unwrap().iter().any(|b| b.name == branch));
 
         discard_branch(&root, &branch).unwrap();
+        assert!(!repo.branches().unwrap().iter().any(|b| b.name == branch));
+    }
+
+    #[test]
+    fn ruecknahme_entsteht_auf_eigenem_branch() {
+        let (dir, root) = repo_with_cargo();
+        let base = head_branch(&root);
+        let repo = Repo::open(&root).unwrap();
+        // Ein Update als Merge-Commit, danach arbeitet jemand weiter.
+        git(&root, &["stash"]).unwrap();
+        git(&root, &["switch", "-q", "-c", "update"]).unwrap();
+        std::fs::write(root.join("Cargo.lock"), "version = 4\n# neu\n").unwrap();
+        repo.stage(&["Cargo.lock"]).unwrap();
+        repo.commit("update").unwrap();
+        git(&root, &["switch", "-q", &base]).unwrap();
+        git(&root, &["merge", "-q", "--no-ff", "-m", "merge", "update"]).unwrap();
+        let landed = git(&root, &["rev-parse", "HEAD"]).unwrap();
+        std::fs::write(root.join("a.txt"), "weiter").unwrap();
+        repo.stage(&["a.txt"]).unwrap();
+        repo.commit("weiter").unwrap();
+
+        let branch = format!("{REVERT_PREFIX}1");
+        let scratch = dir.path().join("wt");
+        prepare_revert(&root, &base, &branch, &scratch, &landed, "revert: x").unwrap();
+        assert!(!scratch.exists());
+        let show = |file: &str| git(&root, &["show", &format!("{branch}:{file}")]).unwrap();
+        assert_eq!(show("Cargo.lock"), "version = 4");
+        assert_eq!(show("a.txt"), "weiter");
+        assert_eq!(head_branch(&root), base);
+        discard_branch(&root, &branch).unwrap();
+
+        // Zweimal zurücknehmen geht nicht, und es bleibt kein Branch liegen.
+        git(&root, &["revert", "--no-edit", "-m", "1", &landed]).unwrap();
+        assert!(prepare_revert(&root, &base, &branch, &scratch, &landed, "revert: x").is_err());
+        assert!(!scratch.exists());
         assert!(!repo.branches().unwrap().iter().any(|b| b.name == branch));
     }
 

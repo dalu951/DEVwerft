@@ -19,7 +19,8 @@
     eigenen `git worktree` auf Basis von `origin/<Basis>`, damit der Arbeitsordner (auch mit
     ungesicherten Änderungen) nie angefasst wird. Der Branch `pflege/abhaengigkeiten-…` wird
     übertragen, als PR eröffnet und lokal wieder gelöscht. Ist schon ein solcher PR offen,
-    entsteht kein zweiter. Zusammenführen bleibt immer Sache des Menschen.
+    entsteht kein zweiter. Zusammenführen bleibt Sache des Menschen, außer er
+    erlaubt es je Projekt (ADR-0124).
   - **Tray-Betrieb:** Symbol im Infobereich (öffnen, alle prüfen, anhalten, beenden). Schließen
     des Fensters versteckt es nur, solange ein Autopilot an ist und „im Infobereich
     weiterlaufen“ gilt. Optionaler Autostart startet versteckt (`--hidden`). Ein zweiter Start

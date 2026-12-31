@@ -43,6 +43,7 @@ export default {
   "CI-Protokolle": "CI logs",
   "Pull-Request-Details": "pull request details",
   "Merge": "merging",
+  "Selbst zusammenführen": "merging by itself",
   "Rebase-Merge bei GitLab": "rebase merge on GitLab",
   "Dateien hochladen": "uploading files",
   "Die Klon-Adresse passt nicht zum Host des gewählten Kontos oder nutzt unverschlüsseltes HTTP.": "The clone address does not match the host of the selected account or uses unencrypted HTTP.",
@@ -91,6 +92,8 @@ export default {
 
   "{branch} ist kein Vorschlags-Branch": "{branch} is not a proposal branch",
   "Autopilot-Datei: {0}": "Autopilot file: {0}",
+  "Branch ohne Commit": "Branch without a commit",
+  "Der Commit auf dem Hauptzweig ist unbekannt.": "The commit on the main branch is unknown.",
   "Autopilot-Datei ist beschädigt: {0}": "The autopilot file is damaged: {0}",
   "Für dieses Projekt läuft gerade schon eine Prüfung.": "A check is already running for this project.",
   "Kein Remote „origin“.": "No remote “origin”.",

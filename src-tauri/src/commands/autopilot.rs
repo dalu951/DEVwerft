@@ -8,15 +8,17 @@ use std::time::Duration;
 
 use chrono::{Local, TimeZone};
 use devwerft_core::care::autopilot::{
-    AutopilotState, AutopilotStore, Finding, Latest, PROPOSAL_PREFIX, Proposal, RunReport,
-    Settings, branch_findings, dependency_findings, discard_branch, guide_findings, is_due,
-    local_time, next_run, notice_for, open_proposal, prepare_update_proposal, secret_findings,
-    triage_findings, unchecked_findings, vulnerability_findings,
+    AutopilotState, AutopilotStore, Event, Finding, Latest, Merged, Outcome, OwnProposal,
+    PROPOSAL_PREFIX, Proposal, REVERT_PREFIX, RunReport, Settings, branch_findings,
+    dependency_findings, discard_branch, guide_findings, is_due, local_time, next_run, notice_for,
+    open_proposal, prepare_revert, prepare_update_proposal, secret_findings, tend, triage_findings,
+    unchecked_findings, vulnerability_findings,
 };
 use devwerft_core::care::{
     Cooldown, DepsError, GitPush, Inspector, Outdated, SystemDirRunner, SystemGit, check_guides,
     check_outdated, detect_projects, find_secrets, find_vulnerabilities, scan_packages, triage,
 };
+use devwerft_core::diagnostics::fault;
 use devwerft_core::forge::{NewPullRequest, PoliteClient, PrState, UreqClient, client_for};
 use devwerft_core::git::Repo;
 use serde::Serialize;
@@ -35,6 +37,10 @@ use super::projects::registry;
 pub const CHANGED: &str = "autopilot-changed";
 /// Wie oft der Zeitplan geprüft wird.
 const TICK: Duration = Duration::from_secs(60);
+/// So viele Minuten liegen zwischen zwei Blicken auf eigene Vorschläge (ADR-0124).
+const LOOK: u32 = 10;
+/// So lange darf das Holen vor einer Rücknahme höchstens dauern.
+const FETCH: Duration = Duration::from_secs(3 * 60);
 /// Ab so vielen Tagen ohne Commit gilt ein Branch als alt (wie in der Repo-Pflege).
 const STALE_BRANCH_DAYS: u32 = 90;
 const STALE_ISSUE_DAYS: u32 = 60;
@@ -117,6 +123,10 @@ pub fn unix(time: chrono::NaiveDateTime) -> Option<i64> {
 pub struct ProjectStatus {
     pub settings: Settings,
     pub history: Vec<RunReport>,
+    /// Eigener Vorschlag, der noch offen ist, mit dem Grund fürs Warten.
+    pub pending: Option<OwnProposal>,
+    /// Selbst Zusammengeführtes, Neuestes zuerst.
+    pub merged: Vec<Merged>,
     /// Nächster Lauf, Sekunden seit 1970-01-01 UTC.
     pub next_run: Option<i64>,
     pub running: bool,
@@ -138,6 +148,8 @@ fn project_status(app: &AppHandle, path: &str) -> Result<ProjectStatus, String> 
     Ok(ProjectStatus {
         settings: entry.settings,
         history: entry.history,
+        pending: entry.pending,
+        merged: entry.merged,
         next_run: next,
         running: app.state::<Autopilot>().is_running(path),
         paused: state.paused,
@@ -220,7 +232,10 @@ async fn run_guarded(
         return Ok(None);
     }
     let _ = app.emit(CHANGED, &path);
+    // Vorher, damit ein neuer Vorschlag keinen eben zusammengeführten verdrängt.
+    look_after(&app, &path).await;
     let result = run_and_record(&app, &path, scheduled).await;
+    look_after(&app, &path).await;
     app.state::<Autopilot>().end(&path);
     let _ = app.emit(CHANGED, &path);
     result.map(Some)
@@ -236,9 +251,12 @@ async fn run_and_record(app: &AppHandle, path: &str, scheduled: bool) -> Result<
     let file = accounts_file(app)?;
     let cooldown = super::packages::cooldown(app);
     let repo = path.to_string();
-    let report =
+    let (report, own) =
         blocking(move || Ok::<_, String>(run_checks(&file, cooldown, &repo, &settings, scheduled)))
             .await?;
+    if let Some(own) = own {
+        store(app)?.proposed(path, own).map_err(|e| e.to_string())?;
+    }
     let previous = store(app)?
         .record(path, report.clone())
         .map_err(|e| e.to_string())?;
@@ -258,7 +276,8 @@ fn run_checks(
     path: &str,
     settings: &Settings,
     scheduled: bool,
-) -> RunReport {
+) -> (RunReport, Option<OwnProposal>) {
+    let mut own = None;
     let mut report = RunReport {
         started: now(),
         scheduled,
@@ -272,7 +291,7 @@ fn run_checks(
                 format!("Repository nicht lesbar: {err}"),
             ));
             report.finished = now();
-            return report;
+            return (report, own);
         }
     };
     let root = repo
@@ -378,8 +397,9 @@ fn run_checks(
                         &forge_repo,
                         (&account, &token),
                         &inspector,
+                        settings.merges(),
                     ) {
-                        Ok(proposal) => report.proposal = proposal,
+                        Ok(found) => (report.proposal, own) = found,
                         Err(err) => report.findings.push(Finding::error(
                             "dependencies",
                             format!("Vorschlag nicht möglich: {err}"),
@@ -394,7 +414,7 @@ fn run_checks(
     }
 
     report.finished = now();
-    report.without_repeats()
+    (report.without_repeats(), own)
 }
 
 /// Ein noch freier Ordner für eine Arbeitskopie.
@@ -408,6 +428,7 @@ fn scratch(purpose: &str) -> PathBuf {
 }
 
 /// Abhängigkeits-Update als Pull Request vorschlagen, wenn nicht schon einer offen ist.
+#[allow(clippy::too_many_arguments)]
 fn propose(
     repo: &Repo,
     root: &Path,
@@ -416,17 +437,19 @@ fn propose(
     forge_repo: &str,
     (account, token): (&devwerft_core::forge::Account, &str),
     inspector: &Inspector<'_>,
-) -> Result<Option<Proposal>, String> {
+    merges: bool,
+) -> Result<(Option<Proposal>, Option<OwnProposal>), String> {
     let open = forge
         .list_pull_requests(forge_repo, PrState::Open)
         .map_err(|e| e.to_string())?;
     if let Some(pr) = open_proposal(&open) {
-        return Ok(Some(Proposal {
+        let existing = Proposal {
             title: pr.title.clone(),
             branch: pr.head.clone(),
             url: pr.html_url.clone(),
             existing: true,
-        }));
+        };
+        return Ok((Some(existing), None));
     }
     let url = repo
         .remote_url("origin")
@@ -434,12 +457,13 @@ fn propose(
     let stamp = Local::now().format("%H%M");
     let branch = format!("{PROPOSAL_PREFIX}{}-{stamp}", today());
     let scratch = scratch("vorschlag");
-    let outcome =
+    let prepared =
         match prepare_update_proposal(root, base, &branch, &scratch, &SystemDirRunner, inspector) {
-            Ok(outcome) => outcome,
-            Err(DepsError::NothingToUpdate | DepsError::Waiting(_)) => return Ok(None),
+            Ok(prepared) => prepared,
+            Err(DepsError::NothingToUpdate | DepsError::Waiting(_)) => return Ok((None, None)),
             Err(err) => return Err(err.to_string()),
         };
+    let outcome = prepared.update;
     let refspec = format!("refs/heads/{branch}:refs/heads/{branch}");
     let pushed = SystemGit.push(
         root,
@@ -465,12 +489,17 @@ fn propose(
         }
         skipped.push('\n');
     }
+    let next = if merges {
+        "DEVwerft führt diesen Vorschlag selbst zusammen, sobald die CI grün ist und nichts dagegen spricht. \
+         Eigene Commits auf diesem Zweig halten das auf."
+    } else {
+        "Bitte die CI abwarten und dann zusammenführen oder schließen."
+    };
     let body = format!(
         "Vom DEVwerft-Autopiloten vorgeschlagen.\n\n\
          Nur Updates innerhalb der erlaubten Versionsbereiche, neue Hauptversionen bleiben unverändert. \
          Versionen innerhalb der Wartefrist fehlen, außer sie schließen eine bekannte Lücke.\n\n\
-         Geänderte Dateien:\n{files}\n\n{skipped}\
-         Bitte die CI abwarten und dann zusammenführen oder schließen."
+         Geänderte Dateien:\n{files}\n\n{skipped}{next}"
     );
     let pr = forge
         .create_pull_request(
@@ -483,12 +512,152 @@ fn propose(
             },
         )
         .map_err(|e| e.to_string())?;
-    Ok(Some(Proposal {
+    let own = OwnProposal {
+        number: pr.number,
+        title: title.clone(),
+        url: pr.html_url.clone(),
+        branch: branch.clone(),
+        base: base.to_string(),
+        sha: outcome.commit,
+        size: prepared.size,
+        opened: now(),
+        hold: None,
+        asked: None,
+    };
+    let proposal = Proposal {
         title,
         branch,
         url: pr.html_url,
         existing: false,
-    }))
+    };
+    Ok((Some(proposal), Some(own)))
+}
+
+/// Sieht nach eigenen Vorschlägen und nach dem Hauptzweig (ADR-0124).
+async fn look_after(app: &AppHandle, path: &str) {
+    let due = load(app)
+        .ok()
+        .and_then(|state| state.projects.get(path).map(|p| p.needs_look()))
+        .unwrap_or(false);
+    if !due {
+        return;
+    }
+    let (Ok(store), Ok(accounts)) = (store(app), accounts_file(app)) else {
+        return;
+    };
+    let project = path.to_string();
+    match blocking(move || tend_project(&store, &accounts, &project)).await {
+        Ok(Some(event)) => tell(app, path, &event),
+        Ok(None) => {}
+        Err(err) => fault("Eigene Updates nicht nachgesehen", err),
+    }
+    let _ = app.emit(CHANGED, path);
+}
+
+fn tend_project(
+    store: &AutopilotStore,
+    accounts: &Path,
+    path: &str,
+) -> Result<Option<Event>, String> {
+    let (account, token, forge_repo) = remote_account(accounts, path)?;
+    let http = PoliteClient::default();
+    let forge = client_for(&account, &token, &http).map_err(|e| e.to_string())?;
+    let service = (forge.as_ref(), forge_repo.as_str());
+    tend(store, path, &service, now(), |merged| {
+        take_back(
+            path,
+            accounts,
+            forge.as_ref(),
+            &forge_repo,
+            (&account, &token),
+            merged,
+        )
+    })
+}
+
+/// Legt die Rücknahme eines eigenen Updates als Pull Request an.
+fn take_back(
+    path: &str,
+    accounts: &Path,
+    forge: &dyn devwerft_core::forge::Forge,
+    forge_repo: &str,
+    (account, token): (&devwerft_core::forge::Account, &str),
+    merged: &Merged,
+) -> Result<String, String> {
+    let commit = merged
+        .commit
+        .as_deref()
+        .ok_or_else(|| "Der Commit auf dem Hauptzweig ist unbekannt.".to_string())?;
+    let repo = Repo::open(Path::new(path)).map_err(|e| e.to_string())?;
+    let root = repo.info().map_err(|e| e.to_string())?.root;
+    let url = repo
+        .remote_url("origin")
+        .ok_or_else(|| "Kein Remote „origin“.".to_string())?;
+    repo.fetch_unattended(
+        "origin",
+        auth_for(accounts, &repo, "origin").as_ref(),
+        FETCH,
+    )
+    .map_err(|e| e.to_string())?;
+    let stamp = Local::now().format("%H%M");
+    let branch = format!("{REVERT_PREFIX}{}-{stamp}", today());
+    let title = format!("revert: {}", merged.title);
+    prepare_revert(
+        &root,
+        &merged.base,
+        &branch,
+        &scratch("ruecknahme"),
+        commit,
+        &title,
+    )
+    .map_err(|e| e.to_string())?;
+    let refspec = format!("refs/heads/{branch}:refs/heads/{branch}");
+    let auth = https_auth(account, token, &url);
+    let pushed = SystemGit.push(&root, "origin", &[refspec], auth.as_ref());
+    let _ = discard_branch(&root, &branch);
+    pushed?;
+    let body = format!(
+        "Vom DEVwerft-Autopiloten vorgeschlagen.\n\n\
+         Er hat {} selbst zusammengeführt, danach wurde die CI auf `{}` rot. \
+         Dieser Vorschlag nimmt genau dieses Update zurück (Commit {commit}).\n\n\
+         Ob das Update wirklich der Grund ist, zeigt die CI hier. Bis du es wieder einschaltest, \
+         führt der Autopilot in diesem Projekt nichts mehr selbst zusammen.",
+        merged.url, merged.base
+    );
+    let pr = forge
+        .create_pull_request(
+            forge_repo,
+            &NewPullRequest {
+                title,
+                head: branch,
+                base: merged.base.clone(),
+                body,
+            },
+        )
+        .map_err(|e| e.to_string())?;
+    Ok(pr.html_url)
+}
+
+fn tell(app: &AppHandle, path: &str, event: &Event) {
+    let wanted = load(app)
+        .ok()
+        .and_then(|state| state.projects.get(path).map(|p| p.settings.notify))
+        .unwrap_or(false);
+    if !wanted {
+        return;
+    }
+    let next = match event.merged.outcome {
+        Outcome::TakenBack { .. } => "Die Rücknahme liegt als Vorschlag bereit.",
+        _ => "Die Rücknahme ließ sich nicht anlegen, bitte sieh selbst nach.",
+    };
+    super::system::notify(
+        app,
+        &format!("{}: bitte ansehen", project_name(app, path)),
+        &format!(
+            "Nach einem selbst zusammengeführten Update ist die CI auf {} rot. {next}",
+            event.merged.base
+        ),
+    );
 }
 
 /// Prüft jede Minute, welche Projekte fällig sind.
@@ -497,14 +666,16 @@ pub fn start_scheduler(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         // Erst nach dem Start der Oberfläche loslegen.
         tokio::time::sleep(Duration::from_secs(20)).await;
+        let mut round = 0;
         loop {
-            run_due(&app).await;
+            run_due(&app, round % LOOK == 0).await;
+            round += 1;
             tokio::time::sleep(TICK).await;
         }
     });
 }
 
-async fn run_due(app: &AppHandle) {
+async fn run_due(app: &AppHandle, look: bool) {
     let Ok(state) = load(app) else { return };
     if state.paused {
         return;
@@ -521,6 +692,9 @@ async fn run_due(app: &AppHandle) {
             .is_none_or(|paths| paths.iter().any(|p| p == Path::new(&path)));
         if listed && is_due(&entry.settings, local_time(entry.last_mark()), now_local) {
             let _ = run_guarded(app.clone(), path, true).await;
+        } else if listed && look && entry.needs_look() && app.state::<Autopilot>().begin(&path) {
+            look_after(app, &path).await;
+            app.state::<Autopilot>().end(&path);
         }
     }
 }
@@ -684,14 +858,14 @@ mod tests {
     #[test]
     fn befunde_ohne_repo_werden_gemeldet() {
         let dir = std::env::temp_dir().join("devwerft-autopilot-test-kein-repo");
-        let report = run_checks(
+        let (report, own) = run_checks(
             Path::new("/nicht/da/accounts.json"),
             Cooldown::default(),
             &dir.to_string_lossy(),
             &Settings::default(),
             true,
         );
-        assert!(report.scheduled);
+        assert!(report.scheduled && own.is_none());
         assert_eq!(report.findings.len(), 1);
         assert_eq!(report.findings[0].level, Level::Warning);
         assert!(report.finished >= report.started);
