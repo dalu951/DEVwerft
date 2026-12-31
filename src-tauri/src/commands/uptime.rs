@@ -322,8 +322,7 @@ pub async fn uptime_reports_wish(
         let text = wish(&chosen(&app, &project, &ids)?, &note, english)
             .ok_or("Diese Rückmeldung gibt es nicht mehr.")?;
         let view = super::journey::add_wish(&app, &project, text)?;
-        settle(&app, &project, &ids)?;
-        Ok(view)
+        settle(&app, &project, &ids).map(|()| view)
     })
     .await
 }
