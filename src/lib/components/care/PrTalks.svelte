@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   // Gespräche eines Pull Requests: lesen, selbst beantworten oder vom Agenten
   // abarbeiten lassen und danach freigeben (ADR-0088).
   import { onDestroy, untrack } from "svelte";
@@ -194,7 +195,7 @@
   </button>
 
   <div id="{uid}-panel" hidden={!open}>
-    {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+    {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
     <div role="status">
       {#each notes as note, i (i)}<div class="notice ok">{note}</div>{/each}
     </div>

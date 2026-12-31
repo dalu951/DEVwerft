@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   // Probe für ein gespeichertes Modell: starten, zusehen, Ergebnis mit dem nächsten Schritt.
   import { formatDate, t } from "#lib/i18n/index.svelte";
   import {
@@ -72,7 +73,7 @@
     {/if}
     <button class="secondary" onclick={() => modelChecks.stop()}>{t("modelCheck.stop")}</button>
   {:else}
-    {#if error}<p class="notice error" role="alert">{error}</p>{/if}
+    {#if error}<p class="notice error" role="alert"><Pointed text={error} /></p>{/if}
     {#if check}
       <ul>
         {#each check.steps as step (step.kind)}

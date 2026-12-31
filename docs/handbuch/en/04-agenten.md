@@ -98,7 +98,7 @@ Anything you changed yourself since the task goes back as well. It is not lost: 
 
 This stays as it is:
 
-- **Commits and branch.** If the agent has already committed, what was taken back shows up as a change under **Git**.
+- **Commits and branch.** If the agent has already committed, what was taken back shows up as a change under **Code → Git**.
 - **Files that Git ignores,** such as `.env` or installed packages, plus submodules and single files over 100 MB.
 - **Your product's data.** If it has its own database, go back in [My product](02-mein-produkt.md) instead, where code, data and plan match.
 
@@ -131,7 +131,7 @@ After that it works without internet:
 2. Click “Done speaking”. Shortly after, the text appears where the cursor was.
 3. Read it, improve it and send it yourself. Nothing starts on its own.
 
-DEVwerft understands German and English. You choose the language next to the recording. A recording lasts five minutes at most. It stays in memory and is gone once it has been turned into text. Under **Models** you change or delete the speech model. On your phone, you dictate with your device's keyboard.
+DEVwerft understands German and English. You choose the language next to the recording. A recording lasts five minutes at most. It stays in memory and is gone once it has been turned into text. Under **Agents → Models** you change or delete the speech model. On your phone, you dictate with your device's keyboard.
 
 ## When DEVwerft asks whether you trust a project
 
@@ -230,7 +230,7 @@ While DEVwerft is not in the foreground, it notifies you on your computer. Under
 
 ## Find earlier work again
 
-**History** lists all sessions and runs. Enter a word or sentence you remember and choose “This project” or “All projects”. DEVwerft searches your tasks, the answers and the edited files. It shows entries that contain all words. Text in quotation marks has to appear exactly like that.
+**Sessions → History** lists all sessions and runs. Enter a word or sentence you remember and choose “This project” or “All projects”. DEVwerft searches your tasks, the answers and the edited files. It shows entries that contain all words. Text in quotation marks has to appear exactly like that.
 
 A click opens the entry at the match. With “Continue” you carry on in the same session.
 
@@ -250,8 +250,8 @@ If an agent is stuck or its allowance is used up, choose “Hand over to another
 
 ## History, usage and budget
 
-- Sessions and runs keep going when you switch to another area. The latest are under “Recent sessions” and “Recent runs”, all of them under **History**.
-- Under **Models**, section “Usage”, you see cost and tokens by model, project and day. Only some agents report cost. These are the agent's estimates, not a bill. With a subscription they only show how much of your allowance you use. For your own models you only see tokens.
+- Sessions and runs keep going when you switch to another area. The latest are under “Recent sessions” and “Recent runs”, all of them under **Sessions → History**.
+- Under **Agents → Models**, section “Usage”, you see cost and tokens by model, project and day. Only some agents report cost. These are the agent's estimates, not a bill. With a subscription they only show how much of your allowance you use. For your own models you only see tokens.
 - With “Edit budget” you set a monthly budget there, for all projects and for the open one, in dollars, in tokens or both. With a subscription or your own models, the token limit fits better.
 - Once a budget is used up, no agent starts by itself: no CI repair, no pull request review, no idea search and no further step in “My product”. A run in progress stops before its next step. Its changes so far stay on its branch.
 - When you start an agent yourself, DEVwerft asks first. “Start anyway” only covers that one task. It is not available from the phone.
