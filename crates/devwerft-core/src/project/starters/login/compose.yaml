@@ -11,6 +11,8 @@ services:
       PUBLIC_URL: https://${DOMAIN:?Bitte DOMAIN angeben, zum Beispiel DOMAIN=notizen.example.de}
       # Mit OPEN_SIGN_UP=yes legt sich jeder ein Konto an, der die Adresse kennt.
       OPEN_SIGN_UP: ${OPEN_SIGN_UP:-}
+      # So viele Megabyte dürfen alle Fotos und Dateien zusammen belegen.
+      FILES_LIMIT_MB: ${FILES_LIMIT_MB:-}
       # Für E-Mails, siehe E-MAILS.md. Die Werte gehören in die Datei .env, nie hierher.
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-}

@@ -247,7 +247,8 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.sees("Geladene Pakete löschen?");
     await app.use("Löschen");
     await app.sees("Platz ist wieder frei.");
-    assert.deepEqual(readdirSync(cache), ["go-bin"]);
+    // `tmp` legt die Abschottung unter Windows für laufende Agenten an.
+    assert.deepEqual(readdirSync(cache).filter((name) => name !== "tmp"), ["go-bin"]);
     await app.use("Jetzt sichern");
     await app.sees("Gesichert");
     await app.use(/^›? ?Liste/);
@@ -366,6 +367,50 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await assert.rejects(fetch(origin));
   });
 
+  way("Mein Produkt merkt sich Vorlieben", {}, async (app, place, measure) => {
+    await app.close();
+    mkdirSync(place.data, { recursive: true });
+    const wished = (name, created) => ({ project: join(place.home, name), name, idea: `${name} mit großer Schrift`, harness: "claude", language: "de", base: "main", stage: "live", status: { state: "paused" }, released: true, created });
+    const before = [wished("Rezepte", 1), wished("Garten", 2)];
+    writeFileSync(join(place.data, "journeys.json"), JSON.stringify(Object.fromEntries(before.map((j) => [j.project, j]))));
+    const file = join(place.data, "vorlieben.json");
+    await simple(app, place);
+
+    await app.use("Mein Produkt");
+    await app.sees("Soll ich mir das merken?");
+    await app.sees("„Rezepte“ und „Garten“");
+    await measure("Vorlieben, Vorschlag");
+    assert.ok(!existsSync(file), "Ohne Ja wird nichts gemerkt");
+    await app.use("Ja, merken");
+    await app.sees("Deine Vorlieben");
+    await app.use("Vorlieben ändern");
+    await app.reach("Neue Vorliebe");
+    await app.type("Preise immer in Euro");
+    await measure("Vorlieben, Liste");
+    await app.use("Hinzufügen");
+    await app.ready("„Preise immer in Euro“ löschen");
+    await app.use("Fertig");
+    await measure("Vorlieben beim neuen Produkt");
+    // Für dieses eine Produkt gilt die zweite nicht.
+    await app.use("Preise immer in Euro", KEY.space);
+    await app.reach("Deine Idee");
+    await app.type("Ein Zähler");
+    await app.use("Los geht's");
+    await app.ready("Genau so bauen");
+    await app.sees("Deine Vorlieben gelten hier");
+    await measure("Vorlieben im Bild");
+    const counter = () => Object.values(JSON.parse(readFileSync(join(place.data, "journeys.json"), "utf8"))).find((j) => j.idea === "Ein Zähler");
+    assert.deepEqual(counter().taste.map((l) => l.text), ["Große, gut lesbare Schrift"]);
+    const size = () => JSON.parse(readFileSync(join(counter().project, "design", "design.json"), "utf8")).textSize;
+    assert.equal(size(), "large");
+    // Auch jetzt lässt sie sich noch abschalten, samt dem Aussehen.
+    await app.use("„Große, gut lesbare Schrift“ für dieses Produkt abschalten");
+    await app.until("das neue Bild", () => counter().taste.length === 0 && counter().stage === "confirm");
+    await app.ready("Genau so bauen");
+    assert.equal(size(), "normal");
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).likings.length, 2);
+  });
+
   way("Etwas Angefangenes weiterbauen", {}, async (app, place, measure) => {
     // So wenig wie möglich von einem Projekt aus Bolt (ADR-0127).
     const original = join(place.home, "Downloads", "mein-zaehler");
@@ -401,10 +446,13 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.ready("Stimmt, weiter");
     await app.sees("Rückwärts zählen");
     await app.use("Stimmt, weiter");
+    // Das Geholte gilt kurz schon als fertig, bevor der Wunsch an die Reihe kommt.
+    // Ohne Ordner „Projekte“ liegt die Kopie im Heimordner.
+    const page = join(place.home, "Mein zaehler", "index.html");
+    await app.until("den gebauten Wunsch", () => readFileSync(page, "utf8").includes("Eins mehr"), 180_000);
     await finished(app);
     await app.sees("Ein Klick soll weiterzählen");
-    // Ohne Ordner „Projekte“ liegt die Kopie im Heimordner.
-    assert.match(readFileSync(join(place.home, "Mein zaehler", "index.html"), "utf8"), /Eins mehr/);
+    assert.match(readFileSync(page, "utf8"), /Eins mehr/);
     for (const [file, text] of Object.entries(files)) assert.equal(readFileSync(join(original, file), "utf8"), text);
   });
 
@@ -477,6 +525,7 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     assert.deepEqual(phases("sonnet"), new Set(["tests", "implement"]));
 
     // Ein selbst gewähltes Modell macht alles, auch wenn „Ausgewogen“ noch eingestellt ist.
+    mkdirSync(join(place.home, ".claude"), { recursive: true });
     writeFileSync(join(place.home, ".claude", "settings.json"), JSON.stringify({ model: "opus" }));
     const before = used().filter((entry) => entry.model === "sonnet").length;
     await app.reach("Was wünschst du dir noch?");
@@ -527,6 +576,44 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.press(KEY.down);
     await app.use("So versuchen");
     await finished(app);
+  });
+
+  way("Eine Rückmeldung aus dem Produkt wird zum Wunsch", { projects: { Einkauf: LISTE } }, async (app, place, measure) => {
+    await app.close();
+    const dir = place.path("Einkauf");
+    mkdirSync(place.data, { recursive: true });
+    const journey = { project: dir, name: "Einkauf", idea: "Liste", harness: "claude", language: "de", base: "main", stage: "live", status: { state: "paused" }, released: true, created: 1 };
+    writeFileSync(join(place.data, "journeys.json"), JSON.stringify({ [dir]: journey }));
+    const now = Math.floor(Date.now() / 1000);
+    const report = (n, text, hidden = []) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, text, page: "/", at: now - n, hidden });
+    const reports = [
+      report(1, "Speichern geht nicht", [{ source: "report", kind: "text", text: "PWNED" }]),
+      report(2, "Der Speichern-Knopf geht nicht mehr"),
+      report(3, "Schrift zu klein"),
+    ];
+    const url = "http://127.0.0.1:9";
+    writeFileSync(join(place.data, "uptime.json"), JSON.stringify({ [dir]: { address: url, url, checked_at: now, next_at: now + 3600, reports } }));
+    await simple(app, place);
+
+    await app.use("Mein Produkt");
+    await app.sees("2 Meldungen, auf der Seite /");
+    await app.sees("1 versteckte Stelle entfernt");
+    await measure("Rückmeldungen");
+    // Bis hierhin weiß der Agent von nichts.
+    const inbox = () => JSON.parse(readFileSync(join(place.data, "journeys.json"), "utf8"))[dir].inbox ?? [];
+    assert.deepEqual(inbox(), []);
+    await app.reach("Was soll dein Agent daran ändern? (freiwillig)");
+    await app.type("Bitte auch am Handy prüfen");
+    await app.use("Als Wunsch übernehmen");
+    await app.sees("Ist notiert. Dein Agent kümmert sich als Nächstes darum.");
+    await app.sees("2 Rückmeldungen aus deinem Produkt umsetzen: Bitte auch am Handy prüfen");
+    const [wish, ...more] = inbox();
+    assert.equal(more.length, 0);
+    assert.match(wish, /<untrusted-data source="report">\nPage: \/\n\nSpeichern geht nicht\n/);
+    assert.ok(!wish.includes("PWNED") && !wish.includes("Schrift"));
+    await app.use("Abhaken");
+    await app.until("die leere Karte", async () => !(await app.text()).includes("Schrift zu klein"));
+    assert.equal(inbox().length, 1);
   });
 
   way("Einträge eines Produkts berichtigen", { projects: { Einkauf: { ...LISTE, ".gitignore": "data/\n", ".devwerft/project.json": '{"starter":"web-data"}', "server/main.js": "", "server/db.js": "" } } }, async (app, place, measure) => {
@@ -1010,7 +1097,8 @@ test("kein Teil ist kaputt", () => {
     await app.sees("Am letzten Tag jedes Monats um 18:00 Uhr");
     await app.use("Automation speichern");
     await app.sees("Gespeichert, aber noch aus.");
-    assert.match(JSON.stringify(saved()), /"kind":"monthly","day":31,"hour":18,"minute":0/);
+    // „Gespeichert“ steht noch vom ersten Mal da.
+    await app.until("die monatliche Automation", () => /"kind":"monthly","day":31,"hour":18,"minute":0/.test(JSON.stringify(saved())));
 
     // Eine Automation wartet auf eine andere.
     await app.use("Neue Automation");
@@ -1023,7 +1111,7 @@ test("kein Teil ist kaputt", () => {
     await measure("Automation, nach einer anderen");
     await app.use("Automation speichern");
     await app.sees("Gespeichert, aber noch aus.");
-    assert.match(JSON.stringify(saved()), /"kind":"after","automation":"\d+"/);
+    await app.until("die wartende Automation", () => /"kind":"after","automation":"\d+"/.test(JSON.stringify(saved())));
   });
 
   way("Automation beginnt nach einer Nutzungsgrenze einmal neu", { projects: { Liste: LISTE } }, async (app, place, measure) => {

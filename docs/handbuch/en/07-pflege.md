@@ -21,6 +21,8 @@ A new major version often no longer fits your code. That is why “Update safely
 4. DEVwerft raises the version, the agent changes the code. Then all checks run.
 5. Finally, it looks for leftovers of the old version.
 
+If the migration is interrupted, for example by “Stop”, a usage limit or because DEVwerft was closed, choose “Continue now”. Finished steps stay, only the one in progress starts over. If the main branch has changed in the meantime, it is brought in first. If it no longer fits the finished steps, the migration starts over and says so. “Discard” deletes the copy and the saved progress.
+
 If all goes well, you click “Propose pull request”. If not, you see why. Either way, your project stays as it was. Checks do not see everything, for example how things look. So try the result before you accept it.
 
 ## Large pull requests
@@ -73,9 +75,21 @@ The autopilot runs the checks on a schedule. It is off until you turn it on for 
 - First it fetches the latest commits from your Git service. Your folder stays unchanged. If fetching fails, it checks what is there and notes that in the history.
 - It only speaks up when something new comes up.
 - It compares the guides for agents, such as `AGENTS.md`, with your project. If they mention commands or files that no longer exist, it reports the line. Otherwise an agent tries things that cannot work.
-- If you want, it proposes updates as a pull request. You always decide whether to merge.
+- If you want, it proposes updates as a pull request. You decide whether to merge, unless you allow it to.
 - It catches up on missed runs as soon as your computer is running again.
 - If you want, DEVwerft keeps running in the system tray when closed, or starts with your computer.
+
+### Let it merge updates by itself
+
+With “Merge checked updates by itself”, harmless updates disappear from the list on their own. The switch applies to this project only and is off until you turn it on.
+
+- **Only its own proposals:** DEVwerft only merges what the autopilot proposed itself and nobody has changed since.
+- **Only small steps:** If a new major version is included, the proposal is left for you.
+- **Only when the CI is green:** Without a CI nothing happens. If your repository requires an approval, DEVwerft waits for it.
+- **It checks afterwards:** If the CI on the main branch turns red, you get a notification and the revert as a proposal. The switch then turns off until you turn it back on.
+- **History:** It lists every merged update and, for open proposals, the reason for waiting.
+- **Careful with automatic publishing:** If your project goes online with every change to the main branch, these updates go online too.
+- **Bitbucket:** There it stays a proposal, because the service does not guarantee that exactly the checked version is merged.
 
 ## Your own automations
 

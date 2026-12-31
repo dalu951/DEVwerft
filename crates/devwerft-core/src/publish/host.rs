@@ -7,6 +7,7 @@ use regex::Regex;
 use tempfile::TempDir;
 use thiserror::Error;
 
+use super::draft::Draft;
 use super::model::Publication;
 use super::prepare::Site;
 use crate::forge::ForgeError;
@@ -30,6 +31,18 @@ pub enum PublishError {
          Frag deinen Anbieter, ob er den Server gewechselt hat, und verbinde dich dann neu."
     )]
     HostKey,
+    #[error(
+        "Dein Produkt ist gerade offline. Bei Netlify lässt sich ein Entwurf erst wieder zeigen, wenn es online ist."
+    )]
+    DraftOffline,
+    #[error(
+        "Der Entwurf ist noch zu sehen. Versuche in ein paar Minuten noch einmal, ihn zu verwerfen."
+    )]
+    DraftVisible,
+    #[error(
+        "Die Dateien des Entwurfs fehlen oder haben sich verändert. Verwirf ihn und zeige die Fassung neu."
+    )]
+    DraftLost,
     #[error("Den Ordner „{folder}“ gibt es dort nicht. Vorhanden sind: {available}")]
     Folder { folder: String, available: String },
     #[error("Dort liegen schon fremde Dateien, die ersetzt würden: {}", .0.join(", "))]
@@ -89,6 +102,20 @@ pub trait Host {
         publication: &mut Publication,
         saved: &mut dyn FnMut(&Publication) -> Result<(), PublishError>,
     ) -> Result<(), PublishError>;
+
+    /// Legt `site` unter einer eigenen Adresse ab und trägt sie als
+    /// [`Publication::draft`] ein, spätestens bevor die erste Datei dort liegt. Was
+    /// alle sehen, bleibt, wie es ist.
+    fn show(
+        &self,
+        site: &Site,
+        publication: &mut Publication,
+        progress: &mut dyn FnMut(usize, usize),
+        saved: &mut dyn FnMut(&Publication) -> Result<(), PublishError>,
+    ) -> Result<(), PublishError>;
+
+    /// Löscht einen Entwurf beim Anbieter. Lässt sich wiederholen.
+    fn withdraw(&self, draft: &Draft, publication: &Publication) -> Result<(), PublishError>;
 
     fn take_offline(&self, publication: &mut Publication) -> Result<(), PublishError>;
 }

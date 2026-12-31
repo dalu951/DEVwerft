@@ -15,6 +15,7 @@ fn check(name: &str, state: CiState, id: u32) -> CiCheck {
         state,
         url: None,
         log: Some(format!("job:{id}")),
+        skipped: false,
     }
 }
 

@@ -4,6 +4,7 @@
 //! bleibt, wie es ist. Klappt es nicht, sagt das Ergebnis, woran es lag.
 
 mod brief;
+mod checkpoint;
 mod finds;
 mod guide;
 mod pr;
@@ -18,10 +19,12 @@ use crate::foreign::Hidden;
 use crate::hunt::Answer;
 use crate::proof::Alarm;
 
+pub use checkpoint::{Checkpoint, CheckpointFile};
 pub use finds::{Finds, Hit};
 pub use guide::{Guide, Leap, Origin, find as find_guide};
 pub use pr::pull_request;
 pub use run::{Desk, Tools, upgrade};
+pub(crate) use store::CLOSED;
 pub use store::{Upgrade, UpgradeError, UpgradeStore};
 
 /// Was umgestellt werden soll.
@@ -126,6 +129,10 @@ pub struct State {
     pub kept: Vec<Kept>,
     pub alarms: Vec<Alarm>,
     pub muted: Vec<Hit>,
+    /// Die Arbeit passte nicht mehr zum neuen Hauptstand und begann neu.
+    pub restarted: bool,
+    /// Beendet, aber es lag nicht an der Umstellung: Sie lässt sich fortsetzen.
+    pub resumable: bool,
     pub ending: Option<Ending>,
 }
 

@@ -15,9 +15,11 @@ use std::time::Duration;
 use devwerft_core::care::SystemDirRunner;
 use devwerft_core::forge::UreqClient;
 use devwerft_core::publish::{
-    Consent, Flaw, Host, Kept, Outcome, Publication, PublishError, Site, Stage, Target, Visitor,
-    Webspace, WebspaceTarget, connect, go_live, prepare,
+    Consent, DraftShelf, Entries, Flaw, Host, Kept, Outcome, Publication, PublishError, Site,
+    Stage, Target, Visitor, Webspace, WebspaceTarget, connect, go_live, prepare, show_draft,
+    withdraw_draft,
 };
+use devwerft_core::stranger::Report;
 use devwerft_core::trial::find_browser;
 use russh::keys::{Algorithm, PrivateKey};
 use russh::server::{Auth, Msg, Server as _, Session};
@@ -550,4 +552,120 @@ fn eine_kaputte_fassung_weicht_wieder_der_vorigen() {
     );
     assert_eq!(publish(&good, &mut to, replace).0, fine);
     assert_eq!(to.setback, None);
+}
+
+#[test]
+fn ein_entwurf_liegt_im_eigenen_ordner() {
+    let remote = tempfile::tempdir().unwrap();
+    let web = remote.path().join("htdocs");
+    fs::create_dir(&web).unwrap();
+    fs::write(web.join("fremd.txt"), "fremd").unwrap();
+    let online = web::serve(&web);
+    let mut place = target(serve(remote.path()), "htdocs");
+    place.url = online.url();
+    let known = connect(place, "richtig").unwrap();
+    let project = tempfile::tempdir().unwrap();
+    git(project.path(), &["init", "-q", "-b", "main"]);
+    let page =
+        |text: &str| format!("<title>Zähler</title>{text}<script src=\"teile/v1.js\"></script>");
+    let files = [("index.html", &*page("eins")), ("teile/v1.js", "1")];
+    let first = commit(project.path(), &files);
+    let mut to = Publication::new(project.path(), Target::Webspace(known.clone()));
+    publish(&first, &mut to, Consent::default());
+    let before = tree(&web);
+    let entry = to.clone();
+
+    let shelf = DraftShelf::new(&remote.path().join("ablage"));
+    let cancel = AtomicBool::new(false);
+    let http = UreqClient::default();
+    let eyes = Visitor {
+        http: &http,
+        browser: None,
+        language: "de",
+        pause: Duration::from_millis(1),
+        cancel: &cancel,
+    };
+    let host = Webspace::new("richtig");
+    let show = |site: &Site, to: &mut Publication| {
+        let with = (site, &Report::default());
+        show_draft(&host, &eyes, &shelf, with, to, 5, &mut |_| {}, &mut |_| {
+            Ok(())
+        })
+    };
+    let second = commit(
+        project.path(),
+        &[("index.html", &page("zwei")), ("seiten/a.html", "<html>a")],
+    );
+    show(&second, &mut to).unwrap();
+    let draft = to.draft.clone().unwrap();
+    assert!(draft.ready && draft.checked && draft.flaw.is_none());
+    assert_eq!(draft.entries, Entries::Browser);
+    assert_eq!(draft.url, Some(format!("{}/{}", online.url(), draft.place)));
+    let folder = web.join(&draft.place);
+    for name in ["index.html", "seiten/a.html"] {
+        let text = fs::read_to_string(folder.join(name)).unwrap();
+        assert!(text.contains("noindex"), "{name}");
+    }
+    // Kein Vorrat für unterwegs, sonst überlebte er das Verwerfen.
+    let worker = fs::read_to_string(folder.join("app-offline.js")).unwrap();
+    assert!(!worker.contains("serviceWorker"));
+    let public = || {
+        let mut all = tree(&web);
+        all.retain(|(path, _)| !path.starts_with(&folder));
+        all
+    };
+    assert_eq!(public(), before, "was alle sehen, bleibt");
+    to.draft = None;
+    assert_eq!(to, entry);
+    to.draft = Some(draft.clone());
+
+    // Ein erneuerter Zugang mit anderer Adresse gilt auch für den Entwurf.
+    let mut moved = to.clone();
+    moved.reconnect(WebspaceTarget {
+        url: "https://neu.de".into(),
+        ..known
+    });
+    let url = moved.draft.unwrap().url.unwrap();
+    assert_eq!(url, format!("https://neu.de/{}", draft.place));
+
+    // Das Projekt ist inzwischen weiter. Online geht trotzdem genau das Gezeigte.
+    commit(project.path(), &[("index.html", &page("drei"))]);
+    let (site, _) = shelf.take(project.path(), &draft).unwrap();
+    assert_eq!(site.files, second.files);
+    publish(&site, &mut to, Consent::default());
+    for file in &second.files {
+        let there = fs::read(web.join(&file.path)).unwrap();
+        assert_eq!(there, second.read(&file.path).unwrap(), "{}", file.path);
+    }
+    assert!(to.draft_is_live());
+
+    // Auch was sonst noch im Ordner liegt, verschwindet beim Verwerfen.
+    fs::create_dir(folder.join("rest")).unwrap();
+    fs::write(folder.join("rest/x.devwerft-neu"), "halb").unwrap();
+    withdraw_draft(&host, &eyes, &shelf, &mut to, &mut |_| Ok(())).unwrap();
+    assert!(!folder.exists() && web.join("fremd.txt").exists());
+    assert!(matches!(
+        shelf.take(project.path(), &draft),
+        Err(PublishError::DraftLost)
+    ));
+
+    // Verändertes wird nie übernommen.
+    show(&second, &mut to).unwrap();
+    let draft = to.draft.clone().unwrap();
+    let kept = tree(&remote.path().join("ablage"));
+    let (file, _) = kept.iter().find(|(p, _)| p.ends_with("v1.js")).unwrap();
+    fs::write(file, "2").unwrap();
+    assert!(matches!(
+        shelf.take(project.path(), &draft),
+        Err(PublishError::DraftLost)
+    ));
+    withdraw_draft(&host, &eyes, &shelf, &mut to, &mut |_| Ok(())).unwrap();
+
+    // Verweise auf die Hauptadresse träfen dort die Fassung für alle.
+    let rooted = page("vier").replace("teile/", "/teile/");
+    let rooted = commit(project.path(), &[("index.html", &rooted)]);
+    let before = tree(&web);
+    assert!(rooted.rooted() && !second.rooted());
+    assert!(show(&rooted, &mut to).is_err() && to.draft.is_none());
+    assert_eq!(tree(&web), before);
 }

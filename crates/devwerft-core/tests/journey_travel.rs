@@ -91,6 +91,7 @@ impl Product {
         product.step(1, "public/eins.js", "1");
         product.start();
         product.write("Suppe");
+        product.attach("suppe", b"Foto\r\nder Suppe\0");
         product.vault.keep(&product.data()).unwrap();
         product.step(
             2,
@@ -99,6 +100,8 @@ impl Product {
         );
         product.start();
         product.write("Kuchen");
+        fs::remove_file(product.files().join("suppe")).unwrap();
+        product.attach("kuchen", b"Foto vom Kuchen");
         product.step(3, "public/drei.js", "3");
         product
     }
@@ -158,6 +161,26 @@ impl Product {
                 [title],
             )
             .unwrap();
+    }
+
+    fn files(&self) -> PathBuf {
+        self.data().join("files")
+    }
+
+    fn attach(&self, id: &str, content: &[u8]) {
+        fs::create_dir_all(self.files()).unwrap();
+        fs::write(self.files().join(id), content).unwrap();
+    }
+
+    /// Welche Fotos und Dateien daliegen (ADR-0153).
+    fn attached(&self) -> Vec<(String, Vec<u8>)> {
+        let found = fs::read_dir(self.files()).unwrap().map(Result::unwrap);
+        found
+            .map(|e| {
+                let name = e.file_name().into_string().unwrap();
+                (name, fs::read(e.path()).unwrap())
+            })
+            .collect()
     }
 
     fn titles(&self) -> Vec<String> {
@@ -224,6 +247,8 @@ fn code_daten_und_plan_gehen_gemeinsam_zurueck_und_wieder_vor() {
     p.go("Schritt 1", look.proposal, false).unwrap();
     assert!(!p.root().join("migrations/0002_zutaten.sql").exists());
     assert_eq!(p.titles(), ["Suppe"]);
+    let soup = ("suppe".to_string(), b"Foto\r\nder Suppe\0".to_vec());
+    assert_eq!(p.attached(), [soup]);
     assert_eq!(p.plan(), "xoo");
     assert_eq!(git(&p.root(), &["status", "--porcelain"]), "");
     assert_eq!(p.journey.stage, Stage::Build);
@@ -237,6 +262,8 @@ fn code_daten_und_plan_gehen_gemeinsam_zurueck_und_wieder_vor() {
     p.go("Schritt 3", look.proposal, false).unwrap();
     assert!(p.root().join("public/drei.js").exists());
     assert_eq!(p.titles(), ["Suppe", "Kuchen"]);
+    let cake = ("kuchen".to_string(), b"Foto vom Kuchen".to_vec());
+    assert_eq!(p.attached(), [cake]);
     assert_eq!(p.plan(), "xxx");
     p.start();
 }

@@ -1,4 +1,4 @@
-// Große Versionssprünge geführt umstellen (ADR-0091). Spiegel der Rust-Typen aus
+// Große Versionssprünge geführt umstellen (ADR-0091, ADR-0157). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/upgrade und src-tauri/src/commands/upgrade.rs.
 import { listen } from "@tauri-apps/api/event";
 import { withBudget } from "#lib/budget.svelte";
@@ -62,6 +62,10 @@ export interface UpgradeState {
   alarms: Alarm[];
   muted: Hit[];
   ending: Ending | null;
+  /** Der Hauptbranch passte nicht mehr zu den fertigen Schritten, es ging von vorn los. */
+  restarted: boolean;
+  /** Nach dem Ende geht es am letzten fertigen Schritt weiter. */
+  resumable: boolean;
 }
 
 export interface Upgrade {
@@ -69,6 +73,7 @@ export interface Upgrade {
   project: string;
   jump: Jump;
   harness: HarnessKind;
+  autonomy: Autonomy;
   started: number;
   finished: number | null;
   /** Name der Arbeitskopie, solange es sie gibt. */
@@ -128,6 +133,9 @@ export const upgradeApi = {
   /** Fragt vorher nach Freigabe und Budget. */
   start: (order: Order) =>
     withBudget(order.project, (overBudget) => invoke<number>("upgrade_start", { order, answer: i18n.locale, overBudget })),
+  /** Setzt am letzten fertigen Schritt fort. Fragt wie der Start. */
+  resume: (project: string, id: number) =>
+    withBudget(project, (overBudget) => invoke<void>("upgrade_resume", { id, answer: i18n.locale, overBudget })),
   stop: (id: number) => invoke<void>("upgrade_stop", { id }),
   publish: (id: number) => invoke<{ pr_url: string | null; note: string }>("upgrade_publish", { id }),
   discard: (id: number) => invoke<void>("upgrade_discard", { id }),

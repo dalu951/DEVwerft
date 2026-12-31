@@ -16,6 +16,7 @@ use super::route::Route;
 use super::sight::{Mosaic, Shot, View, of};
 use super::stage::{Closed, Stage};
 use super::usable::{Spot, Usability, survey};
+use super::weigh::{Weight, lighten, time, weigh};
 use crate::journey::telling;
 use crate::storage::write_atomic;
 
@@ -64,6 +65,8 @@ pub struct Visit {
     /// Die Startseite in beiden Breiten und wo sie anders aussieht als früher.
     pub shots: Vec<Shot>,
     pub changed: Vec<View>,
+    /// Was sie am Handy lädt (ADR-0155).
+    pub weight: Option<Weight>,
     /// Was die Startseite zeigt, für den Auftrag an den Agenten.
     pub outline: String,
     /// Ein Zugangsschlüssel kam beim Browser an. Bilder gibt es dann keine.
@@ -101,6 +104,7 @@ fn conceal(visit: &mut Visit, project: &Path, secrets: &[String]) {
     clear(&mut visit.faults, secrets);
     clear(&mut visit.usability, secrets);
     clear(&mut visit.shots, secrets);
+    clear(&mut visit.weight, secrets);
     for tried in &mut visit.tried {
         clear(&mut tried.failure, secrets);
     }
@@ -109,6 +113,7 @@ fn conceal(visit: &mut Visit, project: &Path, secrets: &[String]) {
     }
     visit.shots.clear();
     visit.changed.clear();
+    visit.weight = None;
     let taken = visit
         .tried
         .iter_mut()
@@ -221,7 +226,7 @@ fn tour(
         Ok(write_atomic(&dir.join(&name), &png).is_ok().then_some(name))
     };
 
-    if !start_page(browser, url, look, visit, &keep)? {
+    if !start_page(browser, url, look, visit, &keep, &dir)? {
         return Ok(());
     }
     for route in look.routes {
@@ -263,6 +268,7 @@ fn start_page(
     look: &Look<'_>,
     visit: &mut Visit,
     keep: &Keep<'_>,
+    dir: &Path,
 ) -> Result<bool, Stopped> {
     let locale = locale(look.language);
     for view in View::ALL {
@@ -301,6 +307,8 @@ fn start_page(
             return Ok(false);
         }
         if size.mobile {
+            // Vor allem anderen: Messungen holen selbst noch etwas.
+            visit.weight = Some(weigh(browser).map_err(message)?);
             let width = page::width(browser).map_err(message)?;
             if width > u64::from(size.width) + SLACK {
                 visit.faults.push(Fault {
@@ -322,6 +330,9 @@ fn start_page(
             phone: size.mobile,
         };
         survey(browser, &spot, visit.usability.get_or_insert_default()).map_err(message)?;
+        if let Some(weight) = visit.weight.as_mut().filter(|_| size.mobile) {
+            lighten(browser, dir, weight).map_err(message)?;
+        }
         let Some(picture) = picture else {
             continue;
         };
@@ -338,6 +349,9 @@ fn start_page(
             visit.changed.push(view);
         }
         visit.shots.push(shot);
+    }
+    if let Some(weight) = &mut visit.weight {
+        time(browser, url, locale, weight).map_err(message)?;
     }
     Ok(true)
 }

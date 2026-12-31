@@ -13,8 +13,8 @@ use crate::journey::{Journey, Need};
 use crate::logins::Barred;
 use crate::review::Review;
 use crate::talks::{Round, Stage};
-use crate::upgrade::{Ending, Upgrade};
-use crate::uptime::Trouble;
+use crate::upgrade::{CLOSED, Ending, Upgrade};
+use crate::uptime::{Report, Trouble};
 
 /// Länge von Titel und Einzelheit in der Liste.
 const SUBJECT: usize = 140;
@@ -275,6 +275,9 @@ pub fn upgrade_id(id: u64) -> String {
 pub fn upgrade(upgrade: &Upgrade) -> Option<Item> {
     let (reason, detail) = match upgrade.state.ending.as_ref()? {
         Ending::Done => (Reason::Finished, ""),
+        Ending::Stopped { reason, .. } if upgrade.state.resumable && reason == CLOSED => {
+            (Reason::CutOff, "")
+        }
         Ending::Stopped { reason, .. } => (Reason::Failed, reason.as_str()),
         // Wer selbst anhielt, weiß es.
         Ending::Cancelled => return None,
@@ -437,6 +440,23 @@ pub fn live(project: &Path, host: &str, trouble: &Trouble, at: i64) -> Item {
             at,
         )
     }
+}
+
+/// Menschen haben im Produkt etwas gemeldet. Kommt eine Meldung dazu, ist es
+/// eine neue Sache. Ihre Worte stehen nicht im Posteingang.
+pub fn reports(project: &Path, host: &str, reports: &[Report], at: i64) -> Option<Item> {
+    let newest = reports.first()?;
+    Some(Item {
+        project: Some(project.to_path_buf()),
+        subject: shorten(host, SUBJECT),
+        ..item(
+            format!("reports:{}:{}", project.display(), newest.id),
+            Kind::Live,
+            Reason::SiteReports,
+            Place::Reports,
+            at,
+        )
+    })
 }
 
 /// Arbeit im Hintergrund wartet, weil im Projekt Neues nicht freigegeben ist.

@@ -29,16 +29,24 @@ export class Problem extends Error {
   }
 }
 
+/** Eine Datei als Antwort. Nur Fotos öffnet der Browser selbst, alles andere speichert er. */
+export class Content {
+  constructor({ id, name, photo, content }) {
+    Object.assign(this, { id, name, photo, content });
+  }
+}
+
 /**
  * `folders` sind die Orte der Seite: Adresse → Ordner. Ist `whoIs` gesetzt, verlangt jede
  * Adresse eine Anmeldung, außer sie wird mit `{ open: true }` angelegt. `onFault` erfährt von
- * unerwarteten Fehlern und dem Muster der Adresse.
+ * unerwarteten Fehlern und dem Muster der Adresse, `afterChange` läuft nach jeder Änderung.
+ * Mit `{ upload: bytes }` nimmt eine Adresse eine Datei statt JSON an, `body` ist dann ihr Inhalt.
  */
-export function createApp({ publicUrl = null, folders, whoIs = null, onFault = () => {} }) {
+export function createApp({ publicUrl = null, folders, whoIs = null, onFault = () => {}, afterChange = () => {} }) {
   const routes = [];
   const home = publicUrl ? new URL(publicUrl) : null;
-  const add = (method) => (address, handler, { open = false } = {}) => {
-    routes.push({ method, parts: address.split("/"), handler, open });
+  const add = (method) => (address, handler, { open = false, upload = 0 } = {}) => {
+    routes.push({ method, parts: address.split("/"), handler, open, upload });
   };
 
   function knownHost(host) {
@@ -76,12 +84,14 @@ export function createApp({ publicUrl = null, folders, whoIs = null, onFault = (
       context.user = whoIs(request);
       if (!context.user && !found.route.open) throw new Problem(401, "Bitte melde dich an.");
     }
-    context.body = method === "GET" ? null : await readBody(request);
+    context.body = method === "GET" ? null : await readBody(request, found.route.upload);
     // Bis alles da ist, kann das Konto abgemeldet oder gesperrt sein.
     if (context.user) context.user = whoIs(request);
     if (whoIs && !context.user && !found.route.open) throw new Problem(401, "Bitte melde dich an.");
     const result = await found.route.handler(context);
+    if (method !== "GET") afterChange();
     for (const [name, value] of Object.entries(context.headers)) response.setHeader(name, value);
+    if (result instanceof Content) return deliver(request, response, result);
     send(response, context.status, result ?? null);
   }
 
@@ -166,19 +176,24 @@ function match(wanted, given) {
   return params;
 }
 
-async function readBody(request) {
+async function readBody(request, upload) {
+  const most = upload || MAX_BODY;
   const chunks = [];
   let size = 0;
   for await (const chunk of request) {
     size += chunk.length;
-    if (size <= MAX_BODY) chunks.push(chunk);
+    if (size <= most) chunks.push(chunk);
     // Etwas zu Großes noch zu Ende annehmen: Ein Abbruch mittendrin kappt die
     // Verbindung, und statt der Meldung käme ein Netzwerkfehler an.
-    else if (size > 10 * MAX_BODY) break;
+    else if (size > most + 10 * MAX_BODY) break;
   }
-  if (size > MAX_BODY) throw new Problem(413, "Das ist zu groß.");
+  if (size > most) throw new Problem(413, "Das ist zu groß.");
+  // Formulare fremder Seiten können weder JSON noch diese Art von Datei schicken.
+  if (upload) {
+    if (request.headers["content-type"] !== "application/octet-stream") throw new Problem(415, "Erwartet wird eine Datei.");
+    return Buffer.concat(chunks);
+  }
   if (!size) return {};
-  // Formulare fremder Seiten können kein JSON schicken.
   if (!/^application\/json\b/.test(request.headers["content-type"] ?? "")) {
     throw new Problem(415, "Erwartet wird JSON.");
   }
@@ -196,6 +211,27 @@ function send(response, status, value) {
   response.setHeader("content-type", "application/json; charset=utf-8");
   response.setHeader("cache-control", "no-store");
   response.end(JSON.stringify(value));
+}
+
+/**
+ * Was Nutzer hochgeladen haben, darf im Browser nie als Seite laufen. Die Art kommt deshalb aus
+ * dem geprüften Inhalt, und selbst eine untergeschobene Seite dürfte hier nichts ausführen.
+ */
+function deliver(request, response, { id, name, photo, content }) {
+  response.setHeader("content-security-policy", "default-src 'none'; sandbox; frame-ancestors 'none'");
+  response.setHeader("cross-origin-resource-policy", "same-origin");
+  // Der Browser fragt jedes Mal nach, damit nach dem Abmelden nichts mehr zu sehen ist.
+  response.setHeader("cache-control", "private, no-cache");
+  response.setHeader("etag", `"${id}"`);
+  if (request.headers["if-none-match"] === `"${id}"`) {
+    response.statusCode = 304;
+    return response.end();
+  }
+  const safe = encodeURIComponent(name).replaceAll(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`);
+  response.setHeader("content-type", photo ?? "application/octet-stream");
+  response.setHeader("content-disposition", `${photo ? "inline" : "attachment"}; filename*=UTF-8''${safe}`);
+  response.setHeader("content-length", content.length);
+  response.end(request.method === "HEAD" ? undefined : content);
 }
 
 async function sendFile(folders, address, request, response) {

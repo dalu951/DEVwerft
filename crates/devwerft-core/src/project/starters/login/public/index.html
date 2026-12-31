@@ -126,6 +126,16 @@
           <button id="table-save" type="button">Als Tabelle speichern</button>
         </div>
       </details>
+      <details id="report-card" class="card" hidden>
+        <summary>Etwas stimmt nicht</summary>
+        <form id="report">
+          <label class="field">Was klappt nicht? <textarea name="text" rows="4" maxlength="1000" required></textarea></label>
+          <p class="muted">Das liest, wer diese App betreibt. Mitgeschickt wird, auf welcher Seite du bist (<span id="report-page"></span>), aber weder dein Name noch deine E-Mail-Adresse. Damit die App besser wird, kann auch ein KI-Dienst den Text bekommen. Schreib deshalb keine Passwörter und nichts Privates hinein.</p>
+          <p id="report-error" class="error" role="alert"></p>
+          <button>Melden</button>
+          <p id="report-done" class="muted" role="status"></p>
+        </form>
+      </details>
       <details class="card">
         <summary>Konto</summary>
         <p id="account-message" class="error" role="alert"></p>

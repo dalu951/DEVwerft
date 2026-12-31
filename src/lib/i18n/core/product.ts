@@ -1,5 +1,12 @@
 // Mein Produkt, Vorschau, Veröffentlichen, Probelauf, Design und Daten. Links der Satz aus dem Rust-Code (ADR-0089).
 export default {
+  "Schreib kurz, was immer gelten soll.": "Briefly write what should always apply.",
+  "Das ist zu lang. Schreib es in einem kurzen Satz.": "That is too long. Write it in one short sentence.",
+  "Das sieht nach Zugangsdaten aus. Die merkt sich DEVwerft nicht als Vorliebe.": "This looks like credentials. DEVwerft does not remember those as a preference.",
+  "Das steht schon unter deinen Vorlieben.": "This is already among your preferences.",
+  "Mehr als {MAX_LIKINGS} Vorlieben gehen nicht. Lösche zuerst eine.": "More than {MAX_LIKINGS} preferences are not possible. Delete one first.",
+  "Diese Vorliebe gibt es nicht mehr.": "This preference no longer exists.",
+  "Deine Vorlieben konnten nicht gelesen oder gespeichert werden: {0}": "Your preferences could not be read or saved: {0}",
   "Das Projekt steht auf dem Arbeitsbranch „{head}“. Wechsle unter „Git“ zuerst auf deinen Hauptbranch.":
     "The project is on the working branch “{head}”. Switch to your main branch under “Git” first.",
   "Angemeldete kommen an Einträge anderer": "Signed-in people can reach entries of others",
@@ -71,6 +78,17 @@ export default {
   "Fehler {}": "Error {}",
   "Der Server hat Benutzername oder Passwort abgelehnt.": "The server rejected the user name or password.",
   "Der Server weist sich anders aus als beim ersten Mal. Zur Sicherheit wurde nichts übertragen. Frag deinen Anbieter, ob er den Server gewechselt hat, und verbinde dich dann neu.": "The server identifies itself differently than the first time. To be safe, nothing was transferred. Ask your provider whether the server was changed, then connect again.",
+  "Dein Produkt ist gerade offline. Bei Netlify lässt sich ein Entwurf erst wieder zeigen, wenn es online ist.":
+    "Your product is offline right now. On Netlify a draft can only be shown again once it is online.",
+  "Der Entwurf ist noch zu sehen. Versuche in ein paar Minuten noch einmal, ihn zu verwerfen.":
+    "The draft can still be seen. Try to discard it again in a few minutes.",
+  "Die Dateien des Entwurfs fehlen oder haben sich verändert. Verwirf ihn und zeige die Fassung neu.":
+    "The files of the draft are missing or have changed. Discard it and show the version again.",
+  "Dieses Produkt lässt sich nicht als Entwurf zeigen.": "This product cannot be shown as a draft.",
+  "Adresse des Entwurfs fehlt": "the address of the draft is missing",
+  "Es gibt noch einen Entwurf. Verwirf ihn zuerst.": "There is still a draft. Discard it first.",
+  "Es gibt keinen Entwurf zum Übernehmen.": "There is no draft to publish.",
+  "Hier gibt es nichts mehr nachzusehen.": "There is nothing left to check here.",
   "Den Ordner „{folder}“ gibt es dort nicht. Vorhanden sind: {available}": "The folder “{folder}” does not exist there. Available: {available}",
   "keine Ordner": "no folders",
   "Dort liegen schon fremde Dateien, die ersetzt würden: {}": "There are already other files there that would be replaced: {}",
@@ -105,6 +123,7 @@ export default {
   "Die Datenbank hat nicht geantwortet.": "The database did not respond.",
   "Dein Produkt braucht einen eigenen Server. Nimm es als Ordner mit.": "Your product needs its own server. Take it with you as a folder.",
   "Dieser Rechner hat gerade keine Verbindung ins Internet.": "This computer has no internet connection right now.",
+  "Diese Rückmeldung gibt es nicht mehr.": "This feedback no longer exists.",
   "Es ließ sich kein Schlüssel erzeugen.": "No key could be created.",
   "Der Stand des Wächters ist nicht lesbar: {e}": "The watcher’s state could not be read: {e}",
   "Der Stand des Wächters wurde nicht gespeichert: {e}": "The watcher’s state was not saved: {e}",
@@ -176,4 +195,15 @@ export default {
   "{} appears twice": "{} appears twice",
   "{} must not be listed. Access to a mailbox is entered only on the server, in `.env` next to `compose.yaml`, so that a preview never sends a real e-mail. Remove it here, tell the user in `E-MAILS.md`, and let the product show its messages itself as long as there is no access": "{} must not be listed. Access to a mailbox is entered only on the server, in `.env` next to `compose.yaml`, so that a preview never sends a real e-mail. Remove it here, tell the user in `E-MAILS.md`, and let the product show its messages itself as long as there is no access",
   "{} needs \"service\" and \"purpose\"": "{} needs \"service\" and \"purpose\"",
+
+  // Große Umstellungen (ADR-0141)
+  "Hier lässt sich das Produkt nicht in einer Kopie umstellen.": "The product cannot be migrated in a copy here.",
+  "Dabei wären eigene Prüfungen des Produkts verloren gegangen: {}": "The product would have lost checks of its own: {}",
+  "Du hast das Produkt währenddessen geändert, beides passt nicht zusammen.": "You changed the product in the meantime, and the two don't fit together.",
+  "Zusammen mit deinen Änderungen sind Prüfungen rot: {}": "Together with your changes, some checks fail: {}",
+  "Es gibt keine aufgehobenen Klickwege, mit denen sich das Ergebnis prüfen ließe.": "There are no saved click paths to check the result with.",
+  "Nach der Umstellung ließ sich das Produkt nicht ausprobieren.": "The product could not be tried out after the migration.",
+  "Nach der Umstellung klappte nicht mehr: {}": "This no longer worked after the migration: {}",
+  "Nach der Umstellung meldete das Produkt Fehler.": "The product reported errors after the migration.",
+  "Dieser Vorschlag gilt nicht mehr.": "This suggestion no longer applies.",
 } as Record<string, string>;

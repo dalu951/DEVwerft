@@ -47,4 +47,5 @@
     sagt das.
   - Was keine Prüfung abdeckt, kann anders laufen als vorher, etwa das Aussehen.
   - Projekte, deren Tests eine `.env` brauchen, scheitern schon vor dem ersten Auftrag.
-  - Beendet man die App, bricht der Lauf ab. Die Kopie bleibt, weiter geht es nur von vorn.
+  - Beendet man die App, bricht der Lauf ab. Die Kopie bleibt, weiter geht es nur von vorn. *Ersetzt durch
+    [ADR-0157](0157-umstellung-nach-neustart-fortsetzen.md): Es geht am letzten fertigen Schritt weiter.*

@@ -27,10 +27,10 @@ You find the app folder here:
 - **Ollama and GitHub:** Only if you set up a model on your computer. The model comes from Ollama's library, the program for it from GitHub. What you write to the model stays on your computer.
 - **Hugging Face:** Only if you download a speech model for dictation. Your recordings never leave the computer and are not saved either.
 - **Git services:** Only the ones you connect. Mirrors send your commits there once you turn them on.
-- **Netlify or your web space:** Only when you publish your product. The finished files of the page are sent, and anyone with the address can see them afterwards.
+- **Netlify or your web space:** Only when you publish your product. The finished files of the page are sent, and anyone with the address can see them afterwards. With a draft that is anyone with the link, until you discard or publish it.
 - **Your phone on the home network:** Only when you click “Show code for the phone” in “My product”. Your product is then open on your network for at most 30 minutes, for anyone with the code, or only for the first device if it has its own database. Your real entries are never part of it, at most a copy if you choose so. Nothing goes to the internet.
 - **Your database on the internet:** Only when you click “It is mine, have a look” before publishing. DEVwerft then asks what a stranger could see and keeps only the names of the fields.
-- **Your published product:** DEVwerft opens it regularly to notice outages. In “My product” you switch this off under “What I watch”.
+- **Your published product:** DEVwerft opens it regularly to notice outages. From your own server it also collects errors and what others report under “Etwas stimmt nicht”, without their account. A report only goes to the agent when you turn it into a wish. In “My product” you switch this off under “What I watch”.
 - **Your domain's registry:** Only when you have the expiry date watched. Once a day it learns the name of the domain. Which registry is responsible is listed in a directory run by IANA.
 - **osv.dev:** To look for vulnerabilities, the names and versions of the packages used are sent there, never your code. “My product” does this during the check and daily afterwards. Otherwise it only happens when you start the check or turn it on.
 - **Google:** Only if you have a browser for trying things out downloaded in “My product”. During the trial itself, the browser loads whatever your product includes from the web.

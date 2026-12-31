@@ -212,10 +212,19 @@ function admit(circle) {
   }
 }
 
+/** Zu einer Zeile des Bausteins für Dateien (ADR-0153) gehört ein Inhalt, an dem er zu erkennen ist. */
+const uploads = tables.has("files") && db.prepare("PRAGMA main.table_list").all().some(({ name }) => name === "_files_gone");
+function store({ id }) {
+  const place = path.join(folder, "files");
+  fs.mkdirSync(place, { recursive: true });
+  fs.writeFileSync(path.join(place, id), `${mark} upload`);
+}
+
 const state = {};
 for (const name of tables.keys()) {
   const fresh = !known(name);
   const row = ensure(name);
+  if (uploads && name === "files" && row) store(row);
   state[name] = row && {
     row,
     id: row[keyOf(name)] ?? null,
@@ -249,5 +258,5 @@ function attached(name) {
 }
 for (const [name, sample] of Object.entries(state)) if (sample) sample.attached = attached(name);
 db.close();
-const stand = { account: account !== null, tables: state, joined, roles, managed, mate: standing };
+const stand = { account: account !== null, tables: state, joined, roles, managed, mate: standing, uploads };
 console.log(JSON.stringify(stand, (_, v) => (typeof v === "bigint" ? String(v) : v)));

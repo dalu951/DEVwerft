@@ -114,7 +114,9 @@ fn der_baustein_daten_antwortet_nur_diesem_rechner() {
         found(&report),
         [
             ("/api/entries", all, false, true),
-            ("/api/entries/:id", all, true, true)
+            ("/api/entries/:id", all, true, true),
+            ("/api/files", all, false, true),
+            ("/api/files/:id", all, true, true),
         ]
     );
     assert!(report.exposures[0].fields.contains(&"title".to_string()));
@@ -163,7 +165,11 @@ fn gruppen_schuetzen_nicht_wenn_jeder_hineinkommt() {
         found(&report),
         [
             ("/api/entries", members, false, true),
-            ("/api/entries/:id", members, true, true)
+            ("/api/entries/:id", members, true, true),
+            // Dateien richten sich nach dem Eintrag, also auch nach dessen Lücke.
+            ("/api/entries/:id/files", members, true, false),
+            ("/api/files", members, false, true),
+            ("/api/files/:id", members, true, true),
         ],
         "{report:?}"
     );
@@ -212,7 +218,9 @@ fn wer_nur_lesen_darf_aendert_nichts() {
         [
             ("/api/entries", readers, true, false),
             ("/api/entries/:id", readers, true, false),
+            ("/api/entries/:id/files", readers, true, false),
             ("/api/entries/import", readers, true, false),
+            ("/api/files/:id", readers, true, false),
         ],
         "{report:?}"
     );
@@ -293,8 +301,13 @@ fn produkte_mit_gruppen_ohne_rollen_bestehen_weiter() {
     for file in ["accounts.js", "app.js", "entries.js", "groups.js"] {
         fs::copy(old.join(file), app.root.join("server").join(file)).unwrap();
     }
-    // Auch Nachrichten und Erinnerungen gab es damals nicht.
-    for file in ["0004_roles.sql", "0005_messages.sql"] {
+    // Auch Nachrichten, Erinnerungen und Dateien gab es damals nicht.
+    for file in [
+        "0004_roles.sql",
+        "0005_messages.sql",
+        "0006_files.sql",
+        "0007_reports.sql",
+    ] {
         fs::remove_file(app.root.join("migrations").join(file)).unwrap();
     }
     app.save();
@@ -401,6 +414,50 @@ fn erinnerungen_stoeren_die_probe_nicht_und_eine_luecke_darin_faellt_auf() {
         found(&app.look()),
         [("/api/reminders", Audience::Members, false, true)]
     );
+}
+
+#[test]
+fn luecken_bei_fotos_und_dateien_fallen_auf() {
+    // Der Inhalt ist mit einer erratenen Adresse zu haben, die Liste bleibt dicht.
+    let app = product(StarterTemplate::WebLogin);
+    app.change(
+        "server/files.js",
+        "const one = db.prepare(`${seen} AND files.id = ?`)",
+        "const one = db.prepare(\"SELECT * FROM files WHERE ? IS NOT NULL AND id = ?\")",
+    )
+    .save();
+    let report = app.look();
+    assert_eq!(
+        found(&report),
+        [("/api/files/:id", Audience::Members, false, true)]
+    );
+
+    // Wer nur lesen darf, hängt etwas an und löscht es.
+    let app = product(StarterTemplate::WebLogin);
+    app.change("server/files.js", "${WRITABLE}", "${ALLOWED}")
+        .save();
+    let report = app.look();
+    let readers = Audience::Readers;
+    assert_eq!(
+        found(&report),
+        [
+            ("/api/entries/:id/files", readers, true, false),
+            ("/api/files/:id", readers, true, false),
+        ]
+    );
+
+    // Kommt der Inhalt bei niemandem an, ist auch nichts geprüft.
+    let app = product(StarterTemplate::WebLogin);
+    app.change(
+        "server/storage.js",
+        "path.join(dataDir, \"files\")",
+        "path.join(dataDir, \"anderswo\")",
+    )
+    .save();
+    let untried = Doubt::Untried {
+        name: "files".into(),
+    };
+    assert_eq!(app.look().doubts, [untried]);
 }
 
 #[test]

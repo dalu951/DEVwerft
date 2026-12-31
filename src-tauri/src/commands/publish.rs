@@ -14,9 +14,9 @@ use devwerft_core::forge::{SecretStore, UreqClient};
 use devwerft_core::journey::PatientRunner;
 use devwerft_core::project::{Block, package_slug};
 use devwerft_core::publish::{
-    Consent, Host, Netlify, Obstacle, Offline, Outcome, Publication, PublishStore, Release,
-    Setback, Site, Stage, Target, Visitor, Webspace, WebspaceTarget, changed_since, connect,
-    export, go_live, prepare,
+    Consent, Draft, DraftShelf, Host, Netlify, Obstacle, Offline, Outcome, Publication,
+    PublishStore, Release, Setback, Site, Stage, Target, Visitor, Webspace, WebspaceTarget,
+    changed_since, connect, export, go_live, prepare, show_draft, withdraw_draft,
 };
 use devwerft_core::stranger::{Guest, Report, WebVisitor};
 use serde::Serialize;
@@ -49,6 +49,9 @@ pub enum Progress {
     CheckingNew,
     /// Die vorige Fassung kommt zurück.
     Returning,
+    /// Läuft der Entwurf unter seiner Adresse? (ADR-0151)
+    CheckingDraft,
+    Withdrawing,
     TakingOffline,
 }
 
@@ -83,6 +86,10 @@ pub struct Review {
     pub stranger: Report,
     /// Lizenzen der verwendeten Pakete, nur als Hinweis (ADR-0131).
     pub licenses: Licenses,
+    /// Das sind die Dateien des Entwurfs, kein neuer Bau (ADR-0151).
+    pub draft: bool,
+    /// Liefe in einem Unterordner nicht, also auf dem Webspace nicht als Entwurf.
+    pub rooted: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -143,6 +150,7 @@ impl Publishing {
         site: Site,
         conflicts: Vec<String>,
         stranger: Report,
+        draft: bool,
     ) -> Review {
         let review = Review {
             id: self.next.fetch_add(1, Ordering::Relaxed) + 1,
@@ -156,6 +164,8 @@ impl Publishing {
             conflicts,
             stranger,
             licenses: site.licenses.clone(),
+            draft,
+            rooted: !site.server && site.rooted(),
         };
         lock(&self.waiting).insert(
             project.to_path_buf(),
@@ -268,6 +278,50 @@ pub fn releases(app: &AppHandle, project: &Path) -> Result<(Vec<Release>, bool),
     Ok(entry.map_or_else(Default::default, |e| (e.releases, e.online)))
 }
 
+/// Die Dateien der Entwürfe liegen neben dem Verzeichnis der Veröffentlichungen.
+fn shelf(app: &AppHandle) -> Result<DraftShelf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| DraftShelf::new(&dir.join("entwuerfe")))
+        .map_err(|e| e.to_string())
+}
+
+/// Sieht unter der echten Adresse nach.
+fn with_eyes<T>(
+    app: &AppHandle,
+    project: &Path,
+    cancel: &AtomicBool,
+    work: impl FnOnce(&Visitor<'_, UreqClient>) -> Result<T, String>,
+) -> Result<T, String> {
+    let browser = super::journey::browser_dir(app)?;
+    let language = super::journey::language(app, project).unwrap_or_else(|_| "de".into());
+    work(&Visitor {
+        http: &UreqClient::default(),
+        browser: Some(&browser),
+        language: &language,
+        pause: LOOK_PAUSE,
+        cancel,
+    })
+}
+
+/// Löscht den Entwurf beim Anbieter und danach die aufgehobenen Dateien.
+fn withdraw(
+    app: &AppHandle,
+    project: &Path,
+    cancel: &AtomicBool,
+    entry: &mut Publication,
+) -> Result<(), String> {
+    if entry.draft.is_none() {
+        return Ok(());
+    }
+    let (store, shelf) = (store(app)?, shelf(app)?);
+    with_eyes(app, project, cancel, |eyes| {
+        with_host(&entry.clone(), |host| {
+            withdraw_draft(host, eyes, &shelf, entry, &mut |e| store.put(e)).map_err(text)
+        })
+    })
+}
+
 fn text(err: impl std::fmt::Display) -> String {
     err.to_string()
 }
@@ -336,6 +390,11 @@ pub struct PublishView {
     pub setback: Option<Setback>,
     /// Es gibt einen neueren gesicherten Stand als den veröffentlichten.
     pub newer: bool,
+    /// Eine Fassung, die nur sieht, wer den Link hat (ADR-0151).
+    pub draft: Option<Draft>,
+    /// Das Produkt hat sich seit dem Entwurf verändert.
+    pub draft_newer: bool,
+    pub can_draft: bool,
     pub netlify_account: Option<String>,
     pub suggested_name: String,
     /// Das Produkt hat einen eigenen Server und geht nur als Paket hinaus.
@@ -348,8 +407,13 @@ fn view(app: &AppHandle, project: &Path) -> Result<PublishView, String> {
     let entry = store(app)?.get(project).map_err(text)?;
     let state = app.state::<Publishing>();
     let shown = entry.as_ref().and_then(|e| e.releases.first());
+    let draft = entry.as_ref().and_then(|e| e.draft.clone());
+    let newer = |commit: &str| changed_since(project, commit, &revision(app, project));
     Ok(PublishView {
-        newer: shown.is_some_and(|r| changed_since(project, &r.commit, &revision(app, project))),
+        newer: shown.is_some_and(|r| newer(&r.commit)),
+        draft_newer: draft.as_ref().is_some_and(|d| newer(&d.commit)),
+        draft,
+        can_draft: entry.as_ref().is_some_and(Publication::can_draft),
         target: entry.as_ref().map(|e| e.target.clone()),
         url: entry.as_ref().and_then(|e| e.url.clone()),
         online: entry.as_ref().is_some_and(|e| e.online),
@@ -408,8 +472,13 @@ fn choose(app: &AppHandle, project: &Path, target: Target) -> Result<PublishView
     if app.state::<Publishing>().busy_with(project) {
         return Err("Das Veröffentlichen läuft gerade.".into());
     }
-    if store.get(project).map_err(text)?.is_some_and(|p| p.online) {
-        return Err("Dein Produkt ist schon online. Nimm es zuerst offline.".into());
+    if let Some(entry) = store.get(project).map_err(text)? {
+        if entry.online {
+            return Err("Dein Produkt ist schon online. Nimm es zuerst offline.".into());
+        }
+        if entry.draft.is_some() {
+            return Err("Es gibt noch einen Entwurf. Verwirf ihn zuerst.".into());
+        }
     }
     app.state::<Publishing>().discard(project);
     store
@@ -466,8 +535,7 @@ pub async fn publish_connect_webspace(
             // Das Okay galt der bisherigen Adresse.
             app.state::<Publishing>().discard(&project);
             Keyring.set(&key, &password).map_err(text)?;
-            entry.url = Some(known.url.clone());
-            entry.target = Target::Webspace(known);
+            entry.reconnect(known);
             store.put(&entry).map_err(text)?;
             changed(&app, &project);
             return view(&app, &project);
@@ -514,7 +582,7 @@ pub async fn publish_prepare(
         }
         let review = app
             .state::<Publishing>()
-            .offer(&project, site, conflicts, stranger);
+            .offer(&project, site, conflicts, stranger, false);
         Ok(Prepared::Ready {
             review: Box::new(review),
         })
@@ -538,6 +606,10 @@ fn look(app: &AppHandle, project: &Path, site: &Site, remote: bool) -> Report {
 pub async fn publish_look(app: AppHandle, project: PathBuf, id: u64) -> Result<Review, String> {
     blocking(move || {
         let (site, before) = app.state::<Publishing>().seen(&project, id)?;
+        // Zu den aufgehobenen Dateien fehlt, wo die Datenbank liegt. Nachgesehen wurde vorher.
+        if before.draft {
+            return Err("Hier gibt es nichts mehr nachzusehen.".to_string());
+        }
         let report = look(&app, &project, &site, true);
         if report.remote.is_some() {
             return Err("Die Datenbank hat nicht geantwortet.".to_string());
@@ -558,7 +630,10 @@ pub async fn publish_look(app: AppHandle, project: PathBuf, id: u64) -> Result<R
 #[tauri::command]
 pub fn publish_cancel(project: PathBuf, state: State<'_, Publishing>) {
     if let Some(job) = lock(&state.jobs).get(&project)
-        && matches!(job.progress, Progress::Preparing | Progress::CheckingNew)
+        && matches!(
+            job.progress,
+            Progress::Preparing | Progress::CheckingNew | Progress::CheckingDraft
+        )
     {
         job.cancel.store(true, Ordering::Relaxed);
     }
@@ -594,36 +669,119 @@ pub async fn publish_go(
         let shift = Shift::begin(&app, &project, Progress::Uploading { done: 0, total: 0 })?;
         let store = store(&app)?;
         let mut entry = load(&app, &project)?;
-        let browser = super::journey::browser_dir(&app)?;
-        let language = super::journey::language(&app, &project).unwrap_or_else(|_| "de".into());
-        let eyes = Visitor {
-            http: &UreqClient::default(),
-            browser: Some(&browser),
-            language: &language,
-            pause: LOOK_PAUSE,
-            cancel: &shift.cancel,
-        };
         let consent = Consent {
             replace,
             stay,
             at: now(),
         };
-        let outcome = with_host(&entry.clone(), |host| {
-            go_live(
-                host,
-                &eyes,
-                &site,
-                &mut entry,
-                consent,
-                &mut |stage| shift.progress(stage.into()),
-                &mut |entry| store.put(entry),
-            )
-            .map_err(text)
+        let outcome = with_eyes(&app, &project, &shift.cancel, |eyes| {
+            with_host(&entry.clone(), |host| {
+                go_live(
+                    host,
+                    eyes,
+                    &site,
+                    &mut entry,
+                    consent,
+                    &mut |stage| shift.progress(stage.into()),
+                    &mut |entry| store.put(entry),
+                )
+                .map_err(text)
+            })
         });
+        // Was jetzt alle sehen, braucht keinen Entwurf mehr. Gelingt das Aufräumen
+        // nicht, bleibt er in der Oberfläche stehen und lässt sich dort verwerfen.
+        if outcome.is_ok() && entry.draft_is_live() {
+            shift.progress(Progress::Withdrawing);
+            let _ = withdraw(&app, &project, &AtomicBool::new(false), &mut entry);
+        }
         // Auch nach einem Abbruch kann sich geändert haben, was online ist.
         super::uptime::restart(&app, &project);
         app.state::<Publishing>().discard(&project);
         outcome
+    })
+    .await
+}
+
+/// Zeigt den bestätigten Stand unter einer eigenen Adresse. Die Fassung für alle
+/// bleibt, wie sie ist (ADR-0151).
+#[tauri::command]
+pub async fn publish_show(
+    app: AppHandle,
+    project: PathBuf,
+    id: u64,
+    accept_open: bool,
+) -> Result<PublishView, String> {
+    blocking(move || {
+        {
+            let state = app.state::<Publishing>();
+            let site = state.confirmed(&project, id, accept_open)?;
+            let (_, review) = state.seen(&project, id)?;
+            let shift = Shift::begin(&app, &project, Progress::Uploading { done: 0, total: 0 })?;
+            let (store, shelf) = (store(&app)?, shelf(&app)?);
+            let mut entry = load(&app, &project)?;
+            let shown = with_eyes(&app, &project, &shift.cancel, |eyes| {
+                with_host(&entry.clone(), |host| {
+                    show_draft(
+                        host,
+                        eyes,
+                        &shelf,
+                        (&site, &review.stranger),
+                        &mut entry,
+                        now(),
+                        &mut |stage| {
+                            shift.progress(match stage {
+                                Stage::CheckingNew => Progress::CheckingDraft,
+                                stage => stage.into(),
+                            })
+                        },
+                        &mut |entry| store.put(entry),
+                    )
+                    .map_err(text)
+                })
+            });
+            state.discard(&project);
+            shown?;
+        }
+        view(&app, &project)
+    })
+    .await
+}
+
+/// Legt die Dateien des Entwurfs zum Übernehmen bereit. Online gehen sie erst nach
+/// dem Okay wie jede Fassung.
+#[tauri::command]
+pub async fn publish_adopt(app: AppHandle, project: PathBuf) -> Result<Review, String> {
+    blocking(move || {
+        app.state::<Publishing>().discard(&project);
+        let _shift = Shift::begin(&app, &project, Progress::Preparing)?;
+        let entry = load(&app, &project)?;
+        let draft = entry
+            .draft
+            .as_ref()
+            .filter(|d| d.ready)
+            .ok_or("Es gibt keinen Entwurf zum Übernehmen.")?;
+        let (site, mut stranger) = shelf(&app)?.take(&project, draft).map_err(text)?;
+        stranger.remote = None;
+        let conflicts = with_host(&entry, |host| host.conflicts(&site, &entry).map_err(text))?;
+        Ok::<_, String>(
+            app.state::<Publishing>()
+                .offer(&project, site, conflicts, stranger, true),
+        )
+    })
+    .await
+}
+
+/// Verwirft den Entwurf. Danach führt der Link ins Leere.
+#[tauri::command]
+pub async fn publish_withdraw(app: AppHandle, project: PathBuf) -> Result<PublishView, String> {
+    blocking(move || {
+        {
+            let shift = Shift::begin(&app, &project, Progress::Withdrawing)?;
+            app.state::<Publishing>().discard(&project);
+            let mut entry = load(&app, &project)?;
+            withdraw(&app, &project, &shift.cancel, &mut entry)?;
+        }
+        view(&app, &project)
     })
     .await
 }
@@ -656,7 +814,7 @@ pub async fn publish_export(
 pub async fn publish_offline(app: AppHandle, project: PathBuf) -> Result<PublishView, String> {
     blocking(move || {
         {
-            let _shift = Shift::begin(&app, &project, Progress::TakingOffline)?;
+            let shift = Shift::begin(&app, &project, Progress::TakingOffline)?;
             let store = store(&app)?;
             let mut entry = load(&app, &project)?;
             with_host(&entry.clone(), |host| {
@@ -664,6 +822,8 @@ pub async fn publish_offline(app: AppHandle, project: PathBuf) -> Result<Publish
             })?;
             entry.setback = None;
             store.put(&entry).map_err(text)?;
+            // „Nicht mehr zu erreichen“ gilt auch für den Entwurf.
+            withdraw(&app, &project, &shift.cancel, &mut entry)?;
         }
         super::uptime::restart(&app, &project);
         view(&app, &project)
@@ -678,6 +838,11 @@ pub async fn publish_forget(app: AppHandle, project: PathBuf) -> Result<PublishV
         if app.state::<Publishing>().busy_with(&project) {
             return Err("Das Veröffentlichen läuft gerade.".to_string());
         }
+        // Ohne Ziel ließe sich ein Entwurf nicht mehr löschen.
+        let entry = store(&app)?.get(&project).map_err(text)?;
+        if entry.is_some_and(|e| e.draft.is_some()) {
+            return Err("Es gibt noch einen Entwurf. Verwirf ihn zuerst.".into());
+        }
         app.state::<Publishing>().discard(&project);
         store(&app)?.remove(&project).map_err(text)?;
         Keyring.delete(&webspace_key(&project)).map_err(text)?;
@@ -687,23 +852,32 @@ pub async fn publish_forget(app: AppHandle, project: PathBuf) -> Result<PublishV
     .await
 }
 
-/// Öffnet die veröffentlichte Seite im Browser.
+/// Die Adresse der Seite oder die ihres Entwurfs.
+fn address(app: &AppHandle, project: &Path, draft: bool) -> Result<String, String> {
+    let entry = load(app, project)?;
+    let url = if draft {
+        entry.draft.and_then(|d| d.url)
+    } else {
+        entry.url
+    };
+    devwerft_core::url::validate_http_url(&url.unwrap_or_default(), true, false).map_err(text)
+}
+
+/// Öffnet die veröffentlichte Seite oder ihren Entwurf im Browser.
 #[tauri::command]
-pub async fn publish_open(app: AppHandle, project: PathBuf) -> Result<(), String> {
+pub async fn publish_open(app: AppHandle, project: PathBuf, draft: bool) -> Result<(), String> {
     blocking(move || {
-        let url = load(&app, &project)?.url.unwrap_or_default();
-        let url = devwerft_core::url::validate_http_url(&url, true, false).map_err(text)?;
+        let url = address(&app, &project, draft)?;
         browse::link(&url)
     })
     .await
 }
 
-/// Die Adresse der veröffentlichten Seite als QR-Code.
+/// Die Adresse der veröffentlichten Seite oder ihres Entwurfs als QR-Code.
 #[tauri::command]
-pub async fn publish_qr(app: AppHandle, project: PathBuf) -> Result<String, String> {
+pub async fn publish_qr(app: AppHandle, project: PathBuf, draft: bool) -> Result<String, String> {
     blocking(move || {
-        let url = load(&app, &project)?.url.unwrap_or_default();
-        let url = devwerft_core::url::validate_http_url(&url, true, false).map_err(text)?;
+        let url = address(&app, &project, draft)?;
         super::share::qr(&url)
     })
     .await
@@ -756,7 +930,7 @@ mod tests {
     fn online_geht_nur_der_bestaetigte_stand() {
         let state = Publishing::default();
         let project = Path::new("/p");
-        let offer = || state.offer(project, site(), Vec::new(), Report::default());
+        let offer = || state.offer(project, site(), Vec::new(), Report::default(), false);
         assert!(state.confirmed(project, 1, false).is_err());
         let seen = offer();
         assert!(state.confirmed(project, seen.id, false).is_ok());
@@ -777,7 +951,7 @@ mod tests {
             doubts: vec![Doubt::Rules],
             ..Report::default()
         };
-        let first = state.offer(project, site(), Vec::new(), open.clone());
+        let first = state.offer(project, site(), Vec::new(), open.clone(), false);
         assert!(state.confirmed(project, first.id, false).is_err());
         assert!(state.confirmed(project, first.id, true).is_ok());
         // Nach dem Nachsehen gilt das alte Ja nicht mehr.

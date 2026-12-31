@@ -12,8 +12,9 @@
     `PATH` oder `NODE_OPTIONS` setzt. Ist die Datei unbrauchbar, bessert der Agent in der Endkontrolle nach.
   - **Der Wert liegt im Schlüsselbund** (`journey::KeyStore`). In `produktschluessel.json` stehen nur Namen, damit nicht
     jede Ansicht den Schlüsselbund entsperren muss.
-  - **Nur das laufende Produkt bekommt ihn,** als Umgebungsvariable: beim Öffnen, im Probelauf und in der Vorschau.
-    Agenten, Tests, Builds, Shells und parallele Arbeitskopien bekommen ihn nicht.
+  - **Nur das laufende Produkt bekommt ihn,** als Umgebungsvariable: beim Öffnen, im Probelauf, in der Vorschau
+    und beim Ausprobieren am Handy (ADR-0133). Agenten, Tests, Builds, Shells und parallele Arbeitskopien bekommen
+    ihn nicht.
   - **Gefragt wird einmal, nach dem Bau** und vor dem Probelauf. Man kann ohne Schlüssel weitermachen. Das Produkt
     startet trotzdem und sagt, was fehlt.
   - **Der Probelauf passt auf.** Taucht ein Schlüssel in einer Anfrage der Seite oder einer Antwort des eigenen Servers

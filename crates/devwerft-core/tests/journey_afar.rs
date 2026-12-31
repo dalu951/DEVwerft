@@ -67,6 +67,18 @@ fn das_handy_sieht_keinen_ordner_und_nur_das_neueste() {
 }
 
 #[test]
+fn auch_mit_schraegstrichen_geschrieben_bleibt_der_ordner_verborgen() {
+    let mut j = journey(Path::new(r"C:\heim\mia\rezepte"));
+    j.status = Status::NeedsYou {
+        need: Need::Problem {
+            message: r"C:/heim/mia/rezepte/a.js und C:\heim\mia\rezepte\b.js".into(),
+        },
+    };
+    let message = &j.from_afar()["status"]["message"];
+    assert_eq!(message, r"Rezeptbuch/a.js und Rezeptbuch\b.js");
+}
+
+#[test]
 fn eine_auswahl_wird_zum_bestaetigten_bild() {
     let j = journey(Path::new("/p"));
     let picture = j.picture.unwrap();

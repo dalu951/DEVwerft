@@ -34,6 +34,7 @@ impl Journey {
             "stage": self.stage,
             "status": self.status,
             "picture": self.picture,
+            "taste": self.taste,
             "taken": self.taken,
             "wishes": self.wishes,
             "inbox": self.inbox,
@@ -78,6 +79,9 @@ fn brief(report: &Report) -> Report {
         shot.moving.clear();
         shot.overlaps.clear();
     }
+    for weight in report.weight.iter_mut().chain(&mut report.weighed) {
+        weight.files.clear();
+    }
     if let Some(usability) = &mut report.usability {
         usability.unsure.clear();
         for barrier in &mut usability.barriers {
@@ -91,8 +95,11 @@ fn brief(report: &Report) -> Report {
 pub(crate) fn tidy(value: &mut Value, folder: &str, name: &str) {
     match value {
         Value::String(text) => {
-            if !folder.is_empty() && text.contains(folder) {
-                *text = text.replace(folder, name);
+            // Unter Windows schreiben Agenten Ordner auch mit `/`.
+            for folder in [folder, &folder.replace('\\', "/")] {
+                if !folder.is_empty() && text.contains(folder) {
+                    *text = text.replace(folder, name);
+                }
             }
             if let Some((cut, _)) = text.char_indices().nth(MAX_CHARS) {
                 text.truncate(cut);

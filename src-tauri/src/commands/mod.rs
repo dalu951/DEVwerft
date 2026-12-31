@@ -61,6 +61,7 @@ pub mod suggest;
 pub mod system;
 pub mod takeover;
 pub mod talks;
+pub mod taste;
 pub mod terminal;
 pub mod toolbox;
 pub mod trust;

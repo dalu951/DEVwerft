@@ -3,14 +3,18 @@ import { fileURLToPath } from "node:url";
 import { tableRows, text, yesNo } from "./check.js";
 import { openDatabase } from "./db.js";
 import { entryStore } from "./entries.js";
+import { createFiles } from "./files.js";
 import { Problem, createApp } from "./http.js";
+import { MAX_FILE, createStorage } from "./storage.js";
 
 const at = (place) => fileURLToPath(new URL(place, import.meta.url));
 
-export async function startApp({ port, host, dataDir }) {
+export async function startApp({ port, host, dataDir, filesLimit }) {
   const db = openDatabase(dataDir, at("../migrations"));
   const entries = entryStore(db);
-  const app = createApp({ folders: { "/": at("../public"), "/design/": at("../design") } });
+  const storage = createStorage(db, dataDir, filesLimit);
+  const files = createFiles(db, storage);
+  const app = createApp({ folders: { "/": at("../public"), "/design/": at("../design") }, afterChange: storage.tidy });
 
   const input = (body) => ({
     title: text(body.title, "Der Titel", { max: 200, required: true }),
@@ -37,6 +41,14 @@ export async function startApp({ port, host, dataDir }) {
   app.delete("/api/entries/:id", ({ params }) => {
     found(entries.remove(params.id));
   });
+
+  app.get("/api/files", () => files.list());
+  app.get("/api/files/:id", ({ params }) => files.open(params.id));
+  app.post("/api/entries/:id/files", (context) => {
+    context.status = 201;
+    return files.add(context.params.id, context.query.get("name"), context.body);
+  }, { upload: MAX_FILE });
+  app.delete("/api/files/:id", ({ params }) => files.remove(params.id));
 
   const close = async () => {
     await app.close();

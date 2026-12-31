@@ -13,6 +13,8 @@
 //!   und ein Durchgang nur mit der Tastatur (ADR-0072).
 //! - [`Shot`] hält fest, wie die Startseite aussieht, damit eine ungewollte
 //!   Änderung daran auffällt (ADR-0138).
+//! - [`Weight`] sagt, wie viel die Startseite am Handy lädt und wie lange das bei
+//!   langsamem Netz dauert (ADR-0155).
 //! - `live` sieht eine veröffentlichte Seite an, ohne dort etwas zu hinterlassen
 //!   (ADR-0136).
 //! - [`visit`] ist ein ganzer Besuch: Produkt bereitstellen, ansehen, abbauen.
@@ -30,6 +32,7 @@ pub(crate) mod sight;
 pub(crate) mod stage;
 mod usable;
 pub(crate) mod visit;
+mod weigh;
 
 pub use fetch::{FetchError, Source, WebSource, fetch};
 pub use find::find_browser;
@@ -44,3 +47,4 @@ pub(crate) use route::{Guarded, ask_again, ask_routes};
 pub use sight::{Area, Shot, View};
 pub use usable::{Barrier, BarrierKind, Place, Usability};
 pub use visit::{Look, Tried, Visit, visit, visit_with};
+pub use weigh::{Light, Load, Weight};

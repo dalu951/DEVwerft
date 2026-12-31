@@ -104,6 +104,8 @@ pub struct CiCheck {
     /// Kennung des Protokolls beim Dienst (Format kennt nur der Adapter), wenn
     /// sich das Protokoll über die API laden lässt.
     pub log: Option<String>,
+    /// Übersprungen: Die Prüfung ist nicht rot, hat aber auch nichts geprüft.
+    pub skipped: bool,
 }
 
 impl CiCheck {
@@ -125,6 +127,10 @@ impl CiCheck {
             state,
             url: url.filter(|u| !u.is_empty()).map(str::to_string),
             log,
+            skipped: matches!(
+                word.trim().to_ascii_lowercase().as_str(),
+                "skipped" | "neutral"
+            ),
         })
     }
 }

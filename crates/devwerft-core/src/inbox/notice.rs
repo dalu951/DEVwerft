@@ -165,5 +165,9 @@ fn sentence(reason: Reason) -> (&'static str, &'static str) {
             "Eine Automation könnte dir etwas abnehmen, das du oft aufträgst.",
             "An automation could take over something you often ask for.",
         ),
+        Reason::SiteReports => (
+            "Jemand hat in deinem Produkt etwas gemeldet.",
+            "Someone has reported something in your product.",
+        ),
     }
 }

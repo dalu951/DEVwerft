@@ -4,6 +4,8 @@
   import AppPreview from "#lib/components/design/AppPreview.svelte";
   import DesignSample from "#lib/components/design/DesignSample.svelte";
   import OptionRow from "#lib/components/design/OptionRow.svelte";
+  import TasteEditor from "#lib/components/journey/TasteEditor.svelte";
+  import TasteOffer from "#lib/components/journey/TasteOffer.svelte";
   import StylePicker from "#lib/components/design/StylePicker.svelte";
   import {
     DENSITIES,
@@ -28,6 +30,7 @@
   } from "#lib/design";
   import { formatDate, labels, t } from "#lib/i18n/index.svelte";
   import { pendingTask } from "#lib/pendingTask.svelte";
+  import { tasteApi, type Liking } from "#lib/taste";
   import { theme } from "#lib/theme.svelte";
 
   // Aussehen der Software, die in diesem Projekt entsteht (ADR-0041).
@@ -44,6 +47,8 @@
   let wanted = $state<"light" | "dark">(theme.resolved());
   let hex = $state("");
   let wish = $state("");
+  let likings = $state<Liking[]>([]);
+  let editing = $state(false);
   let requested = 0;
 
   const changed = $derived(!!draft && !sameChoice(draft, overview?.choice ?? null));
@@ -69,6 +74,10 @@
     }
   }
   load();
+  tasteApi
+    .get(repo)
+    .then((taste) => (likings = taste.likings))
+    .catch((err) => (error = String(err)));
 
   $effect(() => {
     if (!draft) return;
@@ -160,6 +169,7 @@
   {/if}
 
   <StylePicker bind:value={draft} />
+  <div class="offer"><TasteOffer project={repo} fresh={reloadKey} onKept={(next) => (likings = next)} /></div>
 
   {#if draft}
     <div class="layout">
@@ -259,6 +269,13 @@
       <button class="ui-btn" disabled={!wish.trim() || changed} onclick={() => handOver(designApi.wishBrief(wish))}>{t("design.wish")}</button>
     </section>
 
+    <section class="ui-card wish">
+      <strong>{t("taste.title")}</strong>
+      <p class="ui-muted">{likings.length ? t("taste.about") : t("taste.none")}</p>
+      {#if likings.length}<ul class="taste">{#each likings as liking (liking.id)}<li>{liking.text}</li>{/each}</ul>{/if}
+      <button class="ui-btn" onclick={() => (editing = true)}>{t(likings.length ? "taste.edit" : "taste.first")}</button>
+    </section>
+
     {#if overview.history.length}
       <h2>{t("design.history")}</h2>
       <ul class="history">
@@ -274,6 +291,8 @@
     {/if}
   {/if}
 {/if}
+
+<TasteEditor open={editing} {likings} onChange={(next) => (likings = next)} onClose={() => (editing = false)} />
 
 <style>
   .head { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 8px 0; margin-top: -8px; }
@@ -312,6 +331,9 @@
   .wish { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 16px; }
   .wish p { margin: 0; font-size: 13px; }
   .wish textarea { width: 100%; resize: vertical; }
+  .offer { margin-top: 16px; }
+  .offer:empty { display: none; }
+  .taste { margin: 0; padding-left: 20px; line-height: 1.7; }
   .history { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
   .history li { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
   .dot { width: 22px; height: 22px; border-radius: 999px; flex: none; }
