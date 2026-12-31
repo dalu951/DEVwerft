@@ -24,7 +24,7 @@ test("nur die freigegebenen QR-SVG-Stellen nutzen {@html}", () => {
   const found = [];
 
   for (const file of walk(srcDir)) {
-    const content = fs.readFileSync(file, "utf8");
+    const content = fs.readFileSync(file, "utf8").replace(/<!--[\s\S]*?-->/g, "");
     const matches = content.match(/\{@html\b/g);
     if (!matches) continue;
     const rel = path.relative(root, file).split(path.sep).join("/");
