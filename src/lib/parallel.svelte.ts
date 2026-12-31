@@ -1,3 +1,4 @@
+import { SvelteSet } from "svelte/reactivity";
 import { t } from "#lib/i18n/index.svelte";
 import { Channel, invoke } from "#lib/tauri";
 import { withBudget } from "#lib/budget.svelte";
@@ -433,7 +434,7 @@ export function skippedText(skipped: SkippedFile[]): string | null {
 
 /** Eine Liste aus dem Textfeld: ein Eintrag je Zeile. */
 export function parseLines(text: string): string[] {
-  return [...new Set(text.split("\n").map((l) => l.trim()).filter(Boolean))];
+  return [...new SvelteSet(text.split("\n").map((l) => l.trim()).filter(Boolean))];
 }
 
 /** Legt eine Arbeitskopie an und startet den Agenten darin. */

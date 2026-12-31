@@ -1,3 +1,4 @@
+import { SvelteDate } from "svelte/reactivity";
 import { Channel, invoke } from "#lib/tauri";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { FlowEvent } from "#lib/flow";
@@ -83,8 +84,8 @@ export function restartAt(limit: Limit, now = Date.now() / 1000): number {
 }
 
 /** Heute genügt die Uhrzeit, sonst gehört der Tag dazu. */
-export function clock(seconds: number, now = new Date()): { time: string; today: boolean } {
-  const date = new Date(seconds * 1000);
+export function clock(seconds: number, now: Date = new SvelteDate()): { time: string; today: boolean } {
+  const date = new SvelteDate(seconds * 1000);
   const today = date.toDateString() === now.toDateString();
   const time = date.toLocaleTimeString(i18n.locale, { hour: "2-digit", minute: "2-digit" });
   if (today) return { time, today };
