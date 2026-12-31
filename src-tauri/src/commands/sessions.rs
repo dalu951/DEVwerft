@@ -448,6 +448,11 @@ fn prepare(
 /// Art eines Agenten, der nur in seiner eigenen Arbeitskopie schreibt.
 pub(super) const PARALLEL: &str = "parallel";
 
+/// Unter diesem Namen steht eine Sitzung bei [`Agents`].
+pub(super) fn agent_key(id: u64) -> String {
+    format!("session-{id}")
+}
+
 /// Meldet den Agenten für Startseite und Seitenleiste an, wenn im Ordner Platz ist
 /// (ADR-0098). Arbeitet er in einer Arbeitskopie (ADR-0019), zählt er zum
 /// Projekt, stört dort aber niemanden.
@@ -463,7 +468,7 @@ fn claim(
         ("session", Use::of_session(request.autonomy))
     };
     app.state::<Arc<Agents>>().claim(
-        format!("session-{id}"),
+        agent_key(id),
         kind,
         &project_of(&request.workdir),
         task,
@@ -517,7 +522,7 @@ fn run(
     let store = store_for(app, &request.workdir)?;
     let feed = app.state::<Arc<super::link::SessionFeed>>().inner().clone();
     let agents = app.state::<Arc<super::projects::Agents>>().inner().clone();
-    let key = format!("session-{id}");
+    let key = agent_key(id);
     let (tracker, stops) = (Arc::clone(&agents), Arc::clone(&feed));
     let handle = app.clone();
     let process = SessionProcess::start_command(&command, move |event| {
@@ -576,7 +581,7 @@ fn run(
         }
     })
     .map_err(|err| {
-        tracker.finished(&format!("session-{id}"));
+        tracker.finished(&agent_key(id));
         match err.kind() {
             std::io::ErrorKind::NotFound => format!(
                 "{} ist nicht installiert oder nicht im PATH.",

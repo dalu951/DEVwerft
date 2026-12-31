@@ -208,8 +208,10 @@ impl Job<'_, '_, '_> {
             }
             fixes = 0;
             if !self.reviewed {
-                self.reviewed = true;
                 self.ask(Stage::Reviewing, review_prompt())?;
+                // Erst danach: Bricht sie ab, etwa an einer Nutzungsgrenze, steht
+                // sie noch aus.
+                self.reviewed = true;
                 continue;
             }
             match self.hand_over()? {

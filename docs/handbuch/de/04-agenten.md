@@ -24,6 +24,17 @@ Löscht oder überspringt der Agent unterwegs Tests, fragt DEVwerft ihn einmal d
 
 Wird ein Testlauf oder Build nicht fertig, beendet DEVwerft ihn nach 30 Minuten, zeigt „nicht fertig geworden“ und lässt den Agenten nachbessern. Brauchen deine Prüfungen immer länger, erhöhe unter **Einrichtung** das „Zeitlimit für Prüfungen“.
 
+### Der Rechner bleibt wach
+
+Solange Agenten arbeiten, schläft dein Rechner nicht von selbst ein. Der Bildschirm geht trotzdem aus. Sind alle fertig oder warten sie auf dich, gilt wieder deine übliche Einstellung.
+
+- **Auf Akku** darf der Rechner einschlafen, damit der Akku nicht leer wird. Schließ für lange Arbeit das Netzteil an.
+- **Klappst du den Deckel zu** oder legst den Rechner selbst schlafen, schläft er meist trotzdem ein. Die Arbeit ruht dann, bis er wieder wach ist. Bricht der Agent dabei ab, machst du mit „Fortsetzen“ weiter.
+- **In der Pause an einer Nutzungsgrenze** darf er auch einschlafen. Weiter geht es, sobald er wieder wach ist.
+- **Startest du einen Agenten selbst im Terminal,** bleibt der Rechner dafür nicht wach.
+
+Ausschalten kannst du das unter **Einrichtung** mit „Rechner beim Arbeiten wach halten“. Dort steht auch, ob es gerade gilt.
+
 ### Wenn etwas im Issue versteckt ist
 
 Issues können Text enthalten, den der Git-Dienst nicht anzeigt. So versuchen Fremde, Agenten heimlich Anweisungen zu geben. DEVwerft entfernt solche Stellen, bevor der Agent das Issue bekommt. „1 versteckte Stelle entfernt“ zeigt dir, was dort stand. Oft ist es harmlos, etwa ein Hinweis aus einer Vorlage. Sichtbaren Text prüft DEVwerft nicht: Lies ein fremdes Issue, bevor du es bauen lässt.
@@ -176,14 +187,17 @@ Unter „Agent und Berechtigungen“ wählst du den Agenten und legst fest:
 - **Was Pins dürfen:** nur Dateien bearbeiten oder auch Befehle ausführen.
 - **Geprüfte Arbeit ohne Rückfrage übernehmen:** Ist das aus, wartet fertige Arbeit auf „Übernehmen“.
 - **Danach zum Git-Dienst übertragen:** Der Branch landet nach jedem Übernehmen bei deinem Git-Dienst.
+- **Nach einer Nutzungsgrenze von selbst weitermachen:** Das ist anfangs an.
 
-„Alles erlauben“ schaltet das alles auf einmal ein. Dein Budget, die Abschottung und die Prüfungen gelten weiter.
+„Alles erlauben“ schaltet Befehle, Übernehmen und Übertragen auf einmal ein. Dein Budget, die Abschottung und die Prüfungen gelten weiter.
 
 ### Wenn ein Pin nicht weiterkommt
 
 Die Karte sagt, warum. Mit einer Nachricht an den Pin gibst du ihm einen Hinweis, dann versucht er es noch einmal. „Noch einmal versuchen“ geht auch ohne. „Verwerfen“ löscht seine Arbeit. Liegen in deinem Projektordner ungesicherte Änderungen, hilft „Änderungen sichern und übernehmen“.
 
-Nach einer Nutzungsgrenze oder einem Neustart ruhen die Pins. Ihre Arbeit bleibt erhalten, „Alle fortsetzen“ macht dort weiter. Das Gespräch und die Pins gehören nicht zur Sicherung.
+Erreicht dein Agent seine Nutzungsgrenze, machen die Pins Pause. An jedem steht, wann er von selbst weitermacht. Nennt der Agent keine Zeit, geht es in einer Stunde weiter. Das geschieht je Pin einmal und nur, solange dein Budget reicht. DEVwerft muss dann laufen, ein Neustart dazwischen stört nicht. „Doch nicht“ nimmt es für einen Pin zurück, „Alles anhalten“ für alle. „Fortsetzen“ macht sofort weiter. Manche Abos erlauben nur Arbeit, bei der du dabei bist. Dann warten die Pins auf dich.
+
+Beendest du DEVwerft, während Pins arbeiten, ruhen sie danach. Ihre Arbeit bleibt erhalten, „Alle fortsetzen“ macht dort weiter. Das Gespräch und die Pins gehören nicht zur Sicherung.
 
 ## Wenn die Arbeit unterbrochen wird
 

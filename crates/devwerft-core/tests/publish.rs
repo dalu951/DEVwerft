@@ -68,8 +68,13 @@ fn ready(dir: &Path) -> Site {
     prepare(dir, "HEAD", &Builder::default()).unwrap().unwrap()
 }
 
-/// Was DEVwerft für den Startbildschirm ergänzt (ADR-0109).
-const APP: [&str; 3] = ["app-icon-192.png", "app-icon-512.png", "app-manifest.json"];
+/// Was DEVwerft für den Startbildschirm und ohne Internet ergänzt (ADR-0109, ADR-0119).
+const APP: [&str; 4] = [
+    "app-icon-192.png",
+    "app-icon-512.png",
+    "app-manifest.json",
+    "app-offline.js",
+];
 
 /// Die Dateien des Produkts, ohne die ergänzten.
 fn paths(site: &Site) -> Vec<&str> {
@@ -170,6 +175,57 @@ fn baut_in_einer_frischen_kopie() {
         panic!("hätte scheitern müssen");
     };
     assert!(output.contains("Zeile 3"));
+}
+
+#[test]
+fn lizenztexte_liegen_bei_und_nichts_wird_blockiert() {
+    let lock = r#"{"lockfileVersion": 3, "packages": {
+        "node_modules/frei": {"version": "1.2.3", "license": "MIT"},
+        "node_modules/streng": {"version": "1.0.0", "license": "AGPL-3.0-only"}}}"#;
+    let files = [
+        (
+            "package.json",
+            r#"{"scripts":{"build":"vite build"},"devDependencies":{"frei":"1"}}"#,
+        ),
+        ("package-lock.json", lock),
+    ];
+    let dir = project(&files);
+    let mut makes = vec![
+        ("dist/index.html", PAGE),
+        (
+            "node_modules/frei/package.json",
+            r#"{"name": "frei", "version": "1.2.3", "license": "MIT"}"#,
+        ),
+        ("node_modules/frei/LICENSE", "Copyright (c) Erika Muster"),
+    ];
+    let build = |makes| {
+        let builder = Builder {
+            makes,
+            ..Builder::default()
+        };
+        prepare(dir.path(), "HEAD", &builder).unwrap().unwrap()
+    };
+    let site = build(makes.clone());
+    assert_eq!(paths(&site), ["index.html", "third-party-licenses.txt"]);
+    let text = site.read_text("third-party-licenses.txt").unwrap();
+    assert!(text.contains("frei (MIT)") && text.contains("Erika Muster"));
+    assert!(!text.contains("1.2.3"));
+    assert_eq!(site.licenses.fine, 1);
+    assert_eq!(site.licenses.duties[0].name, "streng");
+
+    // Was das Produkt selbst mitbringt, gilt.
+    makes.push(("dist/third-party-licenses.txt", "eigene"));
+    let own = build(makes);
+    assert_eq!(
+        own.read_text("third-party-licenses.txt").as_deref(),
+        Some("eigene")
+    );
+
+    // Ohne Bauschritt liegt kein Paket auf der Seite.
+    let plain = project(&[("index.html", PAGE), ("package-lock.json", lock)]);
+    let site = ready(plain.path());
+    assert_eq!(paths(&site), ["index.html"]);
+    assert!(site.licenses.duties.is_empty());
 }
 
 #[test]
@@ -407,7 +463,12 @@ fn netlify_legt_an_und_uebertraegt_nur_neues() {
     send(&http, &ready(dir.path()), &mut to).unwrap();
     assert_eq!(
         *http.log.borrow(),
-        ["Post /sites/s1/deploys", "hoch /app.js", "Get /deploys/d1"]
+        [
+            "Post /sites/s1/deploys",
+            "hoch /app-offline.js",
+            "hoch /app.js",
+            "Get /deploys/d1"
+        ]
     );
     assert_eq!(to.url.unwrap(), url);
 }
@@ -488,7 +549,10 @@ fn gegenprobe_wie_ein_besucher() {
             &site,
         )
     };
-    assert_eq!(check(&[page, ("https://a.de/app.js", "1")]), Reach::Fine);
+    let script = ("https://a.de/app.js", "1");
+    let offline = ("https://a.de/app-offline.js", "1");
+    assert_eq!(check(&[page, script, offline]), Reach::Fine);
+    assert_eq!(check(&[page, offline]), Reach::Incomplete);
     assert_eq!(check(&[page]), Reach::Incomplete);
     assert_eq!(
         check(&[("https://a.de/", "<title>Parkseite</title>")]),

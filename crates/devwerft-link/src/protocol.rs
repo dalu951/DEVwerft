@@ -73,16 +73,19 @@ pub enum Ability {
     Changes,
     /// Offene Auswahlfragen eines Agenten einfach erklären lassen (ADR-0107).
     Explain,
+    /// Neue Produkte beginnen (ADR-0126).
+    Begin,
 }
 
 impl Ability {
-    pub const ALL: [Ability; 6] = [
+    pub const ALL: [Ability; 7] = [
         Ability::History,
         Ability::FollowUp,
         Ability::Product,
         Ability::Decide,
         Ability::Changes,
         Ability::Explain,
+        Ability::Begin,
     ];
 
     /// Name auf der Leitung.
@@ -94,6 +97,7 @@ impl Ability {
             Ability::Decide => "decide",
             Ability::Changes => "changes",
             Ability::Explain => "explain",
+            Ability::Begin => "begin",
         }
     }
 }
@@ -157,6 +161,26 @@ pub enum Ask {
         question: usize,
         language: String,
     },
+    /// Eine Idee, aus der ein neues Produkt werden soll (ADR-0126). `key` würfelt
+    /// das Handy und nennt ihn bei jedem neuen Versuch wieder: So entsteht auch
+    /// nach einem Funkloch nur ein Projekt. Die Antwort nennt entweder
+    /// `project` oder unter `missing`, welche der `photos` noch fehlen.
+    Begin {
+        key: String,
+        name: String,
+        idea: String,
+        language: String,
+        #[serde(default)]
+        photos: Vec<String>,
+    },
+    /// Ein Stück eines Fotos dazu, ab Byte `from` von `total`. `data` ist Base64.
+    BeginPhoto {
+        key: String,
+        photo: String,
+        from: usize,
+        total: usize,
+        data: String,
+    },
 }
 
 /// Was sich zu „Mein Produkt“ unterwegs entscheiden lässt.
@@ -204,6 +228,7 @@ impl Ask {
             Ask::ProductStep { .. } | Ask::ExplainPicture { .. } => Ability::Decide,
             Ask::Changes { .. } | Ask::Change { .. } | Ask::Checks { .. } => Ability::Changes,
             Ask::ExplainRequest { .. } => Ability::Explain,
+            Ask::Begin { .. } | Ask::BeginPhoto { .. } => Ability::Begin,
         }
     }
 }

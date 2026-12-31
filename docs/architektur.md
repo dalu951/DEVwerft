@@ -87,7 +87,9 @@ Nutzungsgrenzen erkennt nur `harness::limit`, alles andere wertet `SessionEvent:
 geht Arbeit nur weiter, wenn der Mensch sie vorgemerkt hat, mit `BudgetRule::Strict` und nur, wenn
 die Anmeldung des Agenten es erlaubt. Ein neuer Schritt im geführten Ablauf braucht einen Eintrag in
 `flow::progress`, sonst läuft er nach dem Fortsetzen doppelt
-([ADR-0079](adr/0079-unterbrochene-arbeit-fortsetzen.md)).
+([ADR-0079](adr/0079-unterbrochene-arbeit-fortsetzen.md)). Pins der Projektleitung merken sich selbst vor,
+je Pin einmal. Ihre Zeit steht am Pin (`Thread::again`), nicht in `PlannedStore`
+([ADR-0117](adr/0117-pins-nach-nutzungsgrenze.md)).
 
 ### Mit oder ohne Aufsicht
 
@@ -107,12 +109,13 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | Modul | Zuständig für |
 |---|---|
 | `attachments` | Bilder und Dateien an Aufträgen: Ablage je Auftrag außerhalb des Projekts, Art und Größe prüfen, Weitergabe an jeden Agenten (ADR-0065) |
-| `backup` | Sicherung: Stände je Projekt, Wiederherstellung, Spiegel bei weiteren Diensten, Daten der App (ADR-0042) |
-| `automation` | Eigene Automationen in Klartext: `schedule` (Termine), `events` (Neues beim Git-Dienst), `store` (wer wann starten darf), `brief` und `work` (Auftrag und Ausführung) (ADR-0077) |
+| `backup` | Sicherung: Stände je Projekt, Wiederherstellung, Spiegel bei weiteren Diensten, Daten der App (ADR-0042); dazu `sealed` und `key` (Stände mit Passwort geschützt) und `rehearsal` (Rückweg proben) (ADR-0132) |
+| `awake` | Hält den Rechner wach, solange Agenten arbeiten: wann die Sperre gilt, je Betriebssystem ein Weg (ADR-0116) |
+| `automation` | Eigene Automationen in Klartext: `words` (liest aus einem Satz, wann etwas läuft, ADR-0121), `schedule` (Termine), `events` (Neues beim Git-Dienst), `store` (wer wann starten darf), `brief` und `work` (Auftrag und Ausführung) (ADR-0077) |
 | `browse` | Links im Browser und Dateien im Standardprogramm öffnen, unter Linux mit der Umgebung des Nutzers statt der des AppImage (ADR-0105) |
-| `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `lockfiles` (Sperrdateien aller Paketmanager, ADR-0047), `packages` (neue Pakete prüfen, Wartefrist, ADR-0052; `raise` hebt einzelne Pakete auf eine neue Hauptversion; Python, PHP, Ruby und Yarn im Probeordner, ADR-0084), `bom` (Stückliste eines Projekts, auch für die eigenen Releases, ADR-0092), `guide` (stimmen Befehle und Pfade in `AGENTS.md` noch?), `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
+| `care` | Repo-Pflege: Branches, Abhängigkeiten, Sicherheit, Releases, Triage; dazu `lockfiles` (Sperrdateien aller Paketmanager, ADR-0047), `packages` (neue Pakete prüfen, Wartefrist, ADR-0052; `raise` hebt einzelne Pakete auf eine neue Hauptversion; `close` schließt damit bekannte Lücken ohne Agenten, ADR-0114; Python, PHP, Ruby und Yarn im Probeordner, ADR-0084), `bom` (Stückliste eines Projekts, auch für die eigenen Releases, ADR-0092), `npm` (Ausweg um einen Fehler in npm 10, ADR-0114), `licenses` (Lizenzen der Pakete in drei Gruppen, Lizenztexte zum Mitliefern, ADR-0131), `guide` (stimmen Befehle und Pfade in `AGENTS.md` noch?), `autopilot` (Zeitplan) und `watch` (Sicherheitswache) |
 | `checkpoint` | Stand aller Dateien vor jedem Auftrag einer freien Sitzung, in einem eigenen Repository außerhalb des Projekts; Vorschau und genaues Zurücksetzen (ADR-0075) |
-| `ciwatch` | Rote CI erkennen und vom Agenten reparieren lassen, mit Schutz vor Schleifen |
+| `ciwatch` | Rote CI erkennen, einmal neu starten, wackelige Tests merken und echte Fehler vom Agenten reparieren lassen, mit Schutz vor Schleifen |
 | `copies` | Arbeitskopien paralleler Agenten startklar machen: Einrichtungsbefehl, mitgenommene Dateien, eigener Port, Ort, Speicherplatz (ADR-0076); `supply` spielt vor Prüfungen in einer Kopie die Pakete ein (ADR-0095) |
 | `damaged` | Beschädigte Zustandsdateien: `read` legt den Inhalt einmal beiseite und fängt leer an, `halts` hält Agenten an, wenn dort Grenzen standen (ADR-0105) |
 | `design` | Aussehen der gebauten Software: Wahl, abgeleitete Variablen, Regeln für Agenten |
@@ -130,7 +133,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `hunt` | Geführte Fehlersuche: findet den Commit, seit dem ein Befehl scheitert, und schreibt den Auftrag zum Erklären (ADR-0080) |
 | `ideas` | Vorschläge für nächste Schritte und ihre Übernahme in die Roadmap |
 | `inbox` | Posteingang „Wartet auf dich“: Einträge aus allen Bereichen, Schlummern, Mitteilungen, Hinweis über ntfy (ADR-0062) |
-| `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039); `travel` geht mit Code, Daten und Plan zurück, `rehearse` probiert Umstellungen an einer Kopie (ADR-0069), `draft` hält die angefangene Aufgabe fest (ADR-0079); `afar` ist der Auszug fürs Handy (ADR-0078); `effort` schätzt Dauer und Kosten, zählt mit und hält die Grenze der ersten Fassung (ADR-0111); `struggle` merkt sich, was bei einem festgefahrenen Schritt schon versucht wurde, `rescue` sucht die Ursache, zerlegt und schlägt Wege vor (ADR-0112) |
+| `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039); `travel` geht mit Code, Daten und Plan zurück, `rehearse` probiert Umstellungen an einer Kopie (ADR-0069), `marks` benennt Stände und hält sie samt Daten fest (ADR-0130), `draft` hält die angefangene Aufgabe fest (ADR-0079); `afar` ist der Auszug fürs Handy (ADR-0078), `outset` beginnt aus einer Idee vom Handy genau ein Projekt (ADR-0126); `report` sagt nach jeder Prüfung, was erneuert und was offen ist (ADR-0128); `effort` schätzt Dauer und Kosten, zählt mit und hält die Grenze der ersten Fassung (ADR-0111); `struggle` merkt sich, was bei einem festgefahrenen Schritt schon versucht wurde, `rescue` sucht die Ursache, zerlegt und schlägt Wege vor (ADR-0112); `cover` teilt an der Nutzungsgrenze die Vertretung ein (ADR-0120); `keys` verwahrt Zugangsschlüssel im Schlüsselbund und gibt sie nur dem laufenden Produkt (ADR-0129) |
 | `lead` | Projektleitung mit Pins (ADR-0110): `board` = wer wann startet und welche Datei wem gehört, `area` = Bereiche, `plan` = Auftrag und Antwort der Leitung, `work` = Ablauf eines Pins bis zum Übernehmen, `pace` bremst Prüfungen, `store` = Ablage |
 | `learn` | Gelernte Regeln in der `AGENTS.md` eines Projekts |
 | `logins` | Womit ein Agent angemeldet ist und ob er damit ohne Aufsicht arbeiten darf: `detect` erkennt die Art, `rules` kennt die Regeln der Anbieter mit Quelle und Datum, `route` leitet auf Wunsch um (ADR-0081) |
@@ -138,25 +141,25 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `models` | Eigene Modell-Backends (OpenAI- oder Anthropic-kompatibel); `check` prüft Kontext, Streaming, Werkzeuge, Tempo und ob das Modell Bilder versteht, und liefert die Werte für jeden Agenten (ADR-0057); `local` richtet ein Modell auf diesem Rechner ein und betreibt dafür ein eigenes Ollama (ADR-0068) |
 | `preview` | Ändern per Klick (ADR-0071): Vorschau als Bild mit wählbaren Elementen, Fundstelle im Quelltext, Texte direkt tauschen, angeheftete Wünsche als Auftrag; `preview::split` trennt Wunsch und Angaben für den Agenten |
 | `process` | Der eine Weg, Programme zu starten, unter Windows ohne Konsolenfenster (ADR-0061), aus dem AppImage mit der Umgebung des Nutzers (ADR-0105) |
-| `project` | Projekte anlegen, Startvorlagen, Projektliste, Startseite; `blocks` = Web-Apps mit Datenbank, Anmeldung und Gruppen (ADR-0064, ADR-0108), `occupancy` = wer sich den Projektordner teilen darf (ADR-0098) |
+| `project` | Projekte anlegen, Startvorlagen, Projektliste, Startseite; `blocks` = Web-Apps mit Datenbank, Anmeldung, Gruppen und CSV-Tabellen (ADR-0064, ADR-0108, ADR-0122), `occupancy` = wer sich den Projektordner teilen darf (ADR-0098) |
 | `proof` | Testen die Tests etwas (ADR-0083): `watch` meldet entfernte, übersprungene und nie gelaufene Tests, `prove` baut kleine Fehler in eine Kopie ein und misst die Abdeckung geänderter Zeilen, `brief` macht daraus Aufträge |
-| `publish` | Fertige Produkte online stellen: sauber bauen, prüfen, Netlify, eigener Webspace oder Paket für den eigenen Server (ADR-0044, ADR-0064); `homescreen` ergänzt Name und Symbol für den Startbildschirm (ADR-0109) |
+| `publish` | Fertige Produkte online stellen: sauber bauen, prüfen, Netlify, eigener Webspace oder Paket für den eigenen Server (ADR-0044, ADR-0064); `homescreen` ergänzt Name und Symbol für den Startbildschirm (ADR-0109), `offline` einen Service Worker für unterwegs (ADR-0119) |
 | `research` | Forschung vor dem Feature-Ablauf, Ludmanager-Wissen |
 | `review` | Eingehende Pull Requests prüfen: `plan` teilt den Diff in Portionen, `review` prüft sie mit einem oder zwei Agenten, `estimate` schätzt die Kosten vorab (ADR-0087) |
 | `roadmap` | Roadmap planen, ändern, terminieren, exportieren |
 | `sandbox` | Agenten und ihre Tests abgeschottet starten: Regeln, bubblewrap, Landlock, Seatbelt (ADR-0043), eigene Konten unter Windows (`windows/`, dazu `crates` für Rust-Pakete) und der Filter für erlaubte Ziele im Netz (`net/`, ADR-0090). Beendet Läufe samt Kindprozessen (ADR-0050) |
-| `share` | Produkt für kurze Zeit am eigenen Handy ansehen: nur im Heimnetz, nur mit Code, nur die Dateien aus `publish::prepare`; `network` nennt die eigenen Netze (ADR-0109) |
+| `share` | Produkt für kurze Zeit am eigenen Handy ansehen: nur im Heimnetz, nur mit Code, nur die Dateien aus `publish::prepare`; `product` startet Produkte mit Datenbank eigens dafür, `relay` reicht das eine freigeschaltete Gerät durch (ADR-0133); `network` nennt die eigenen Netze (ADR-0109) |
 | `storage` | Atomar schreiben, Dateien sperren, Ausgaben begrenzen |
 | `stranger` | Fremdenblick vor dem Veröffentlichen: Zeilenrechte lesen, als Fremder und zweiter Nutzer nachsehen (ADR-0053); `trial` startet Bausteine selbst und probiert sie mit Testkonten aus, auch über Gruppen hinweg (ADR-0064, ADR-0108) |
 | `talks` | Gespräche in Pull Requests (ADR-0088): Zeilen einordnen, Kommentare vom Agenten abarbeiten lassen, nach der Freigabe übertragen und antworten; die Dienste dazu liegen in `forge::talks` |
 | `terminal` | Pseudo-Terminal, erkannte Projektaufgaben, Dev-Server-Adresse |
-| `toolbox` | Git, Node.js und Agent ohne Administratorrechte installieren, Suchpfad, Anmelden per Klick (ADR-0104) |
-| `trial` | Probelauf im echten Browser: Browser finden oder laden, Produkt bereitstellen, Klickwege gehen, Bilder festhalten (ADR-0063); `usable` misst die Bedienbarkeit mit axe-core und der Tabulatortaste (ADR-0072) |
+| `toolbox` | Git, Node.js und Agent ohne Administratorrechte installieren, Suchpfad, Anmelden per Klick (ADR-0104); `renew` erneuert nur Eigenes, `swap` tauscht mit Rückweg (ADR-0118) |
+| `trial` | Probelauf im echten Browser: Browser finden oder laden, Produkt bereitstellen, Klickwege gehen, Bilder festhalten (ADR-0063); `keep` hebt bestandene Klickwege als dauerhafte Tests in `.devwerft/klickwege.json` auf (ADR-0125); `usable` misst die Bedienbarkeit mit axe-core und der Tabulatortaste (ADR-0072) |
 | `trust` | Hooks, MCP-Server, Plugins und Skills eines Projekts finden, freigeben lassen und bis dahin jeden Agentenstart anhalten (ADR-0051) |
 | `upgrade` | Große Versionssprünge geführt umstellen (ADR-0091): `run` ist der Ablauf in einer Arbeitskopie, `guide` holt die Umstiegsanleitung, `finds` sucht Fundstellen und Reste, `brief` = Aufträge, `store` merkt sich Ergebnisse |
 | `uptime` | Wächter für veröffentlichte Produkte: Seite, Zertifikat, Domain und Fehler im Betrieb (ADR-0073) |
 | `url` | Strenge Prüfung von Adressen |
-| `vault` | Kopien der Produktdaten außerhalb der Reichweite des Agenten (ADR-0069) |
+| `vault` | Kopien der Produktdaten außerhalb der Reichweite des Agenten (ADR-0069); `table` zeigt und berichtigt einzelne Einträge (ADR-0134); `hold` nimmt Kopien vom Aufräumen aus, `album` hält die Startbilder der Stände (ADR-0130) |
 
 Ob die neuesten Agenten noch zur App passen, prüft `scripts/agent-watch.mjs` mit echten Programmen
 und einem nachgebauten Modell, täglich in der CI. Nach Änderungen an `harness` lokal ausführen:
@@ -188,6 +191,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `attachments` | `attachments` | liest unter Linux die Zwischenablage selbst, räumt beim Start auf |
 | `automation` | `automation` | Hintergrund: prüft Termine und fragt den Git-Dienst ab, startet Agenten, meldet an den Posteingang |
 | `autopilot` | `care::autopilot` | Hintergrund: Zeitplan, Tray, Benachrichtigungen |
+| `awake` | `awake` | Hintergrund: folgt der Liste der laufenden Agenten (`projects::Agents`) |
 | `backup` | `backup` | Hintergrund: sichert und spiegelt, spielt App-Daten ein |
 | `care` | `care` | |
 | `checkpoints` | `checkpoint` | hält vor jedem Auftrag fest, setzt zurück, zweigt ab; räumt mit dem Verlauf auf |
@@ -202,6 +206,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `files` | `files` | |
 | `flow` | `flow` | eigener Thread je Ablauf |
 | `forge` | `forge` | Konten und Tokens (Schlüsselbund) |
+| `licenses` | `care::licenses` | liest nur lokal, auf Klick speichert es die Lizenztexte |
 | `git` | `git` | hält den berechneten Verlauf im Speicher |
 | `git_sync` | `git::sync` | Holen, Pull, Push, Merge, Rebase, Remotes. Was den Ordner ändert, belegt ihn vorher (ADR-0099) |
 | `history` | `history` | |
@@ -212,11 +217,13 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `ideas` | `ideas` | Hintergrund: sucht nach Schritten und Merges |
 | `inbox` | `inbox` | Hintergrund: sammelt, meldet auf Rechner und Handy; Schlüssel für ntfy im Schlüsselbund |
 | `preview` | `preview`, `journey`, `design` | hält je Projekt eine Vorschau offen; kleine Änderungen speichert `journey::retouch` ohne Agent |
-| `journey` | `journey`, `trial` | arbeitet im Hintergrund, setzt nach Neustart fort; zeigt Bilder des Probelaufs und lädt auf Klick einen Browser; liefert Schätzung, Verbrauch und Grenze (ADR-0111); richtet einen anderen Agenten als Vertretung ein (ADR-0112) |
+| `keys` | `journey::keys` | Zugangsschlüssel eines Produkts eintragen, löschen, aufschieben; gibt Werte nie an die Oberfläche (ADR-0129) |
+| `journey` | `journey`, `trial` | arbeitet im Hintergrund, setzt nach Neustart fort; zeigt Bilder des Probelaufs und lädt auf Klick einen Browser; liefert Schätzung, Verbrauch und Grenze (ADR-0111); richtet einen anderen Agenten als Vertretung ein (ADR-0112) und nennt, wer einspringen könnte und wie er abrechnet (ADR-0120) |
 | `lead` | `lead` | Gespräch mit der Projektleitung; Pins laufen im Hintergrund in eigenen Arbeitskopien, übernommen wird je Projekt nacheinander |
 | `learn` | `learn` | |
 | `link` | Crate `devwerft-link` | Kopplung und Fernsteuerung vom Handy; `look_again` meldet Pausen und wartende Produkte von selbst (ADR-0103) |
-| `remote` | `history`, `journey`, Crate `devwerft-link` | Anfragen des Handys: Verlauf, Unterhaltung, Folgenachrichten, „Mein Produkt“, Änderungen, Pull Requests und CI (ADR-0078) |
+| `records` | `vault::table` | Einträge des Produkts nur für die Oberfläche am Rechner; Fehler stehen nie im Protokoll (ADR-0134) |
+| `remote` | `history`, `journey`, Crate `devwerft-link` | Anfragen des Handys: Verlauf, Unterhaltung, Folgenachrichten, „Mein Produkt“, neue Produkte (ADR-0126), Änderungen, Pull Requests und CI (ADR-0078) |
 | `local_models` | `models::local` | lokales Modell einrichten, läuft im Hintergrund weiter; jeder Agentenstart weckt die Laufzeit |
 | `logins` | `logins` | Konten und Regeln anzeigen; `permit` prüft, was von selbst starten will |
 | `mcp` | `mcp` | |
@@ -241,7 +248,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `talks` | `talks`, `forge::talks` | ein Durchgang je Pull Request, läuft im Hintergrund, sendet nur nach Freigabe; startet auch fehlgeschlagene CI-Läufe neu |
 | `system` | | Autostart, Meldungen und die Erkennung des Store-Pakets unter Windows (ADR-0054) |
 | `terminal` | `terminal` | |
-| `toolbox` | `toolbox` | Karte „Was noch fehlt“; Installieren und Anmelden laufen im Hintergrund weiter |
+| `toolbox` | `toolbox` | Karte „Was noch fehlt“; Installieren und Anmelden laufen im Hintergrund weiter; erneuert Eigenes, sobald nichts läuft |
 | `trust` | `trust` | schaltet die Prüfung beim App-Start ein |
 | `updates` | | App-Updates, nur in Release-Builds und nicht aus dem Microsoft Store |
 | `uptime` | `uptime` | Hintergrund: sieht nach veröffentlichten Produkten; Schlüssel für deren Fehlerliste im Schlüsselbund |
@@ -264,7 +271,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 
 | Ort | Inhalt |
 |---|---|
-| Repository des Nutzers, `.devwerft/` | `project.json` (Projektart), `roadmap.json` |
+| Repository des Nutzers, `.devwerft/` | `project.json` (Projektart), `roadmap.json`, `klickwege.json` (bestandene Klickwege) |
 | Repository des Nutzers, `.git/devwerft/` | Kommentare aus „Prüfen“, PR-Reviews |
 | Konfigordner der App | Projektliste, Konten ohne Tokens, Einstellungen, Budgets, Aufräumregel (`verlauf.json`), Schutz je Projekt, Freigaben (`trust.json`), Vorbereitung und Ports der Arbeitskopien (`arbeitskopien.json`) |
 | Lokaler Datenordner der App, `diagnose/` | Protokoll und letzter Absturz, ohne Schlüssel, Aufträge und Pfade |
@@ -276,7 +283,8 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | Datenordner der App, `fortsetzen/` | `geplant.json`: was wann von selbst weitergeht; `produkte/`: angefangene Aufgabe je Produkt; für Agenten gesperrt |
 | Datenordner der App, `parallel/` | Verläufe paralleler Agenten, solange ihre Arbeitskopie besteht |
 | Datenordner der App | Veröffentlichungen, Stand des Wächters (`uptime.json`), Posteingang (`inbox.json`), Automationen (`automationen.json`), Umstellungen (`umstellungen.json`), Projektleitung (`projektleitung.json`), Verlauf, `papierkorb/`, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
-| Sicherungsordner, sonst Datenordner der App | je Projekt ein Bare-Repository mit Ständen unter `refs/devwerft/<zeit>/`, tägliche App-Daten |
+| Sicherungsordner, sonst Datenordner der App | je Projekt ein Bare-Repository mit Ständen unter `refs/devwerft/<zeit>/`, mit Passwort stattdessen ein Ordner aus `age`-Dateien samt verschlossenem Schlüssel, tägliche App-Daten |
+| Datenordner der App, `sicherung-arbeit/` | Arbeitsordner für geschützte Sicherungen und Proben, beim Start der App geleert |
 | Schlüsselbund | alle Tokens und Schlüssel |
 | `localStorage` | Sprache, Erscheinungsbild, Voreinstellungen |
 

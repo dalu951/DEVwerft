@@ -9,6 +9,7 @@ use crate::care::{
 };
 use crate::forge::PullRequest;
 use crate::git::{GitError, Repo};
+use crate::process::HeldOutput;
 
 /// Anfang aller Branches, die der Autopilot für Abhängigkeits-Updates anlegt.
 pub const PROPOSAL_PREFIX: &str = "pflege/abhaengigkeiten-";
@@ -24,16 +25,19 @@ pub fn open_proposal(prs: &[PullRequest]) -> Option<&PullRequest> {
 /// Git über die App, nie über den Ausführer der Prüfungen: So bleiben Hooks aus
 /// dem Projekt aus (ADR-0045).
 pub(super) fn git(dir: &Path, args: &[&str]) -> Result<String, DepsError> {
-    let out = git_command(dir, None).args(args).output().map_err(|err| {
-        if err.kind() == std::io::ErrorKind::NotFound {
-            DepsError::ToolMissing("git".into())
-        } else {
-            DepsError::Tool {
-                tool: "git".into(),
-                message: err.to_string(),
+    let out = git_command(dir, None)
+        .args(args)
+        .held_output()
+        .map_err(|err| {
+            if err.kind() == std::io::ErrorKind::NotFound {
+                DepsError::ToolMissing("git".into())
+            } else {
+                DepsError::Tool {
+                    tool: "git".into(),
+                    message: err.to_string(),
+                }
             }
-        }
-    })?;
+        })?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
     } else {

@@ -16,7 +16,7 @@ use devwerft_core::flow::{FlowError, HarnessAgent, SystemChecker};
 use devwerft_core::forge::UreqClient;
 use devwerft_core::git::Repo;
 use devwerft_core::harness::{Autonomy, HarnessKind};
-use devwerft_core::history::BudgetRule;
+use devwerft_core::history::{BudgetRule, restart_at};
 use devwerft_core::inbox::sources;
 use devwerft_core::lead::{
     Area, Board, Call, Crew, Ending, LeadStore, Office, Paced, Place, Settings, Slots, Stage,
@@ -221,7 +221,7 @@ fn changed(app: &AppHandle, project: &Path) {
 }
 
 /// Beim Start der App: Was noch als laufend gilt, brach mit ihr ab. Von selbst
-/// geht nichts davon weiter.
+/// geht nichts davon weiter, nur was an einer Nutzungsgrenze ruht (ADR-0117).
 pub fn recover(app: &AppHandle) {
     match store(app).and_then(|s| s.recover(now()).map_err(|e| e.to_string())) {
         Ok(broken) => {
@@ -236,9 +236,63 @@ pub fn recover(app: &AppHandle) {
     }
 }
 
-/// Braucht die Projektleitung die App auch bei geschlossenem Fenster?
+/// Braucht die Projektleitung die App auch bei geschlossenem Fenster? Auch wer an
+/// einer Nutzungsgrenze ruht, macht nur weiter, solange sie läuft.
 pub fn cares(app: &AppHandle) -> bool {
+    let rests = |board: &Board| board.threads.iter().any(Thread::rests);
     !lock(&app.state::<Leads>().workers).is_empty()
+        || store(app)
+            .and_then(|s| s.all().map_err(|e| e.to_string()))
+            .is_ok_and(|boards| boards.iter().any(rests))
+}
+
+/// Wessen Nutzungsgrenze vorbei ist, der macht von selbst weiter (ADR-0117).
+pub(super) fn wake(app: &AppHandle) {
+    let boards = store(app).and_then(|s| s.all().map_err(|e| e.to_string()));
+    match boards {
+        Ok(boards) => boards.iter().for_each(|board| wake_board(app, board)),
+        Err(err) => diagnostics::fault("Projektleitung nicht lesbar", err),
+    }
+}
+
+fn wake_board(app: &AppHandle, board: &Board) {
+    let project = &board.project;
+    let due = board.due(now());
+    give_up(
+        app,
+        project,
+        &due.missed,
+        "DEVwerft war zur vereinbarten Zeit aus.",
+    );
+    if due.ready.is_empty() {
+        return;
+    }
+    // Vor dem Aufwachen: Ein Nein soll den einen Versuch nicht verbrauchen.
+    let allowed = match board.settings.harness {
+        Some(harness) => super::logins::permit(app, harness, project),
+        None => Err(no_agent().to_string()),
+    };
+    if let Err(reason) = allowed {
+        return give_up(app, project, &due.ready, &reason);
+    }
+    let woken = change(app, project, |board| board.wake(now()));
+    // Niemand schaut zu, deshalb gilt das Budget streng.
+    match woken.and_then(|_| advance(app, project, BudgetRule::Strict)) {
+        Ok(_) => {}
+        Err(err) => diagnostics::fault("Projektleitung kommt nicht weiter", err),
+    }
+}
+
+/// Es geht doch nicht von selbst weiter. Jetzt ist wieder der Mensch dran.
+fn give_up(app: &AppHandle, project: &Path, ids: &[u64], reason: &str) {
+    if ids.is_empty() {
+        return;
+    }
+    match change(app, project, |board| board.give_up(ids, reason)) {
+        Ok(Some(title)) => report(app, project, &title, Some(reason)),
+        Ok(None) => {}
+        Err(err) => diagnostics::fault("Stand der Projektleitung nicht gespeichert", err),
+    }
 }
 
 fn report(app: &AppHandle, project: &Path, reply: &str, failed: Option<&str>) {
@@ -258,9 +312,17 @@ fn obstacle(app: &AppHandle, project: &Path, rule: BudgetRule) -> Option<String>
     Some(reason)
 }
 
-/// Startet alles, was jetzt starten darf. Nach jeder Änderung am Brett. `true`,
-/// wenn danach nichts mehr läuft.
-fn advance(app: &AppHandle, project: &Path, rule: BudgetRule) -> Result<bool, String> {
+/// Was nach [`advance`] noch läuft.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pace {
+    Busy,
+    /// Nichts, aber alles Offene macht nach einer Nutzungsgrenze von selbst weiter.
+    Resting,
+    Quiet,
+}
+
+/// Startet alles, was jetzt starten darf. Nach jeder Änderung am Brett.
+fn advance(app: &AppHandle, project: &Path, rule: BudgetRule) -> Result<Pace, String> {
     let waiting = !store(app)?
         .board(project)
         .map_err(|e| e.to_string())?
@@ -268,9 +330,9 @@ fn advance(app: &AppHandle, project: &Path, rule: BudgetRule) -> Result<bool, St
         .is_empty();
     let obstacle = waiting.then(|| obstacle(app, project, rule)).flatten();
     let leads = app.state::<Leads>();
-    let (begun, turn, quiet) = change(app, project, |board| {
+    let (begun, turn, pace) = change(app, project, |board| {
         if let Some(reason) = &obstacle
-            && board.hold_back(Some(reason))
+            && board.hold_back(Some(reason), None)
         {
             board.warn(reason, now());
         }
@@ -282,7 +344,12 @@ fn advance(app: &AppHandle, project: &Path, rule: BudgetRule) -> Result<bool, St
         let hire = |id| leads.hire((project.to_path_buf(), id));
         let begun: Vec<_> = begun.into_iter().map(|t| (hire(t.id), t)).collect();
         let turn = turn.map(|call| (hire(LEAD), call, board.clone()));
-        (begun, turn, board.quiet())
+        let pace = match (board.quiet(), board.resting()) {
+            (false, _) => Pace::Busy,
+            (true, true) => Pace::Resting,
+            (true, false) => Pace::Quiet,
+        };
+        (begun, turn, pace)
     })?;
     for (cancel, thread) in begun {
         let shift = Shift {
@@ -290,6 +357,7 @@ fn advance(app: &AppHandle, project: &Path, rule: BudgetRule) -> Result<bool, St
             project: project.to_path_buf(),
             ending: Ending::default(),
             hold_back: false,
+            again: None,
             cost_usd: None,
             thread,
             rule,
@@ -306,21 +374,22 @@ fn advance(app: &AppHandle, project: &Path, rule: BudgetRule) -> Result<bool, St
         };
         std::thread::spawn(move || talk.work(&board, &cancel));
     }
-    Ok(quiet)
+    Ok(pace)
 }
 
-/// Wie [`advance`], am Ende eines Laufs. Steht danach alles, erfährt es der
-/// Mensch.
+/// Wie [`advance`], am Ende eines Laufs. Steht danach alles (`settled`), erfährt
+/// es der Mensch.
 fn carry_on(
     app: &AppHandle,
     project: &Path,
     rule: BudgetRule,
     subject: &str,
     failed: Option<&str>,
+    settled: &[Pace],
 ) {
     match advance(app, project, rule) {
-        Ok(true) => report(app, project, subject, failed),
-        Ok(false) => {}
+        Ok(pace) if settled.contains(&pace) => report(app, project, subject, failed),
+        Ok(_) => {}
         Err(err) => diagnostics::fault("Projektleitung kommt nicht weiter", err),
     }
 }
@@ -479,7 +548,10 @@ impl Drop for Talk {
                 diagnostics::fault("Projektleitung kommt nicht weiter", err);
             }
         } else {
-            carry_on(app, project, self.rule, &subject, failed.as_deref());
+            // Eine Antwort will er auch lesen, solange die Pins ruhen.
+            let settled = [Pace::Quiet, Pace::Resting];
+            let failed = failed.as_deref();
+            carry_on(app, project, self.rule, &subject, failed, &settled);
         }
     }
 }
@@ -510,6 +582,8 @@ struct Shift {
     ending: Ending,
     /// Was diesen Thread aufhält, hält auch alle wartenden auf.
     hold_back: bool,
+    /// Dann ist die Nutzungsgrenze vorbei, an der er endete.
+    again: Option<i64>,
     cost_usd: Option<f64>,
 }
 
@@ -526,6 +600,7 @@ impl Drop for Shift {
         if ending.state.is_none() {
             ending.reason = broke_off::<()>().err().map(|e| e.to_string());
         }
+        ending.again = self.again;
         let reason = ending.reason.clone();
         let paused = ending.state == Some(State::Paused) && reason.is_none();
         note_down(app, project, |board| {
@@ -534,7 +609,7 @@ impl Drop for Shift {
                 *thread.cost_usd.get_or_insert(0.0) += cost;
             }
             if self.hold_back {
-                board.hold_back(reason.as_deref());
+                board.hold_back(reason.as_deref(), self.again);
             }
         });
         if paused {
@@ -544,7 +619,8 @@ impl Drop for Shift {
             }
         } else {
             let title = &self.thread.title;
-            carry_on(app, project, BudgetRule::Strict, title, reason.as_deref());
+            let (rule, reason) = (BudgetRule::Strict, reason.as_deref());
+            carry_on(app, project, rule, title, reason, &[Pace::Quiet]);
         }
     }
 }
@@ -570,6 +646,9 @@ impl Shift {
         if matches!(err, FlowError::Budget(_) | FlowError::Untrusted(_)) {
             super::inbox::held(&self.app, &self.project);
         }
+        if let FlowError::Limit { until, .. } = &err {
+            self.again = self.after_limit(*until);
+        }
         let cancelled = matches!(err, FlowError::Cancelled);
         if !cancelled && !self.hold_back && !matches!(err, FlowError::Agent(_)) {
             // Auch `git` und Prüfungen trifft es womöglich vor der App. Beim
@@ -582,6 +661,26 @@ impl Shift {
         } else {
             State::Stuck
         });
+    }
+
+    /// Wann es nach der Nutzungsgrenze von selbst weitergeht. `None`, wenn der
+    /// Mensch das nicht will oder der Agent es mit seiner Anmeldung nicht darf.
+    fn after_limit(&self, until: Option<i64>) -> Option<i64> {
+        let (app, project) = (&self.app, &self.project);
+        let settings = store(app).ok()?.board(project).ok()?.settings;
+        let harness = settings.harness.filter(|_| settings.resume)?;
+        match super::logins::barred(app, harness, project) {
+            Ok(None) => restart_at(until, now()),
+            // Lieber jetzt sagen, als später nicht weiterzumachen.
+            Ok(Some(no)) => {
+                note_down(app, project, |board| board.warn(&no.to_string(), now()));
+                None
+            }
+            Err(err) => {
+                diagnostics::fault("Anmeldung nicht geprüft", err);
+                None
+            }
+        }
     }
 
     fn save(&self, work: impl FnOnce(&mut Thread)) -> Result<(), FlowError> {
@@ -969,7 +1068,8 @@ pub async fn lead_note(
     .await
 }
 
-/// Hält einen Thread an, ohne `id` alles. 0 ist die Leitung.
+/// Hält einen Thread an, ohne `id` alles. 0 ist die Leitung. Wer an einer
+/// Nutzungsgrenze ruht, macht danach nicht mehr von selbst weiter.
 #[tauri::command]
 pub async fn lead_stop(app: AppHandle, project: PathBuf, id: Option<u64>) -> Result<(), String> {
     blocking(move || {

@@ -2,6 +2,7 @@
 import { call, element } from "./api.js";
 import { showEntries, showOnly } from "./entries.js";
 import { showLink } from "./links.js";
+import { closeTable } from "./transfer.js";
 
 const get = (id) => document.getElementById(id);
 const choice = get("group");
@@ -42,6 +43,7 @@ async function showGroup() {
   for (const id of ["invite", "revoke"]) get(id).hidden = !manages;
   get("invite-link").replaceChildren();
   get("members").replaceChildren(...group.members.map((member) => row(group, member, manages)));
+  closeTable();
   showOnly((entry) => entry.group === group.id);
   await showEntries();
 }

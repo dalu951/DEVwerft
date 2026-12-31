@@ -12,12 +12,14 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use devwerft_core::care::{DirRunner, PackageGate, SystemDirRunner};
 use devwerft_core::ciwatch::{
-    FailedCheck, FixContext, FixLedger, FixTarget, Repair, RepairEvent, RepairOutcome, Verdict,
-    failures_with_logs,
+    FailedCheck, FixContext, FixLedger, FixTarget, Next, Order, Repair, RepairEvent, RepairOutcome,
+    Shaky, Verdict, Wobbles, brief, brief_again, commit_title, failures_with_logs, is_default,
+    safe_to_restart,
 };
 use devwerft_core::flow::{ForgeDelivery, GitWorkspace, HarnessAgent, SystemChecker};
 use devwerft_core::forge::{
-    AccountStore, CiCheck, CiState, CiStatus, ForgeError, PoliteClient, UreqClient, client_for,
+    AccountStore, CiCheck, CiState, CiStatus, Forge, ForgeError, PoliteClient, UreqClient,
+    client_for,
 };
 use devwerft_core::git::Repo;
 use devwerft_core::harness::{Autonomy, HarnessKind};
@@ -93,6 +95,11 @@ pub struct CiReport {
     pub failures: Vec<FailedCheck>,
     /// Warum der Wächter nicht selbst repariert, wenn die CI rot ist.
     pub hold: Option<String>,
+    /// Die roten Prüfungen laufen noch einmal oder warten darauf (ADR-0123).
+    /// Bis dahin steht nicht fest, ob der Fehler echt ist.
+    pub undecided: bool,
+    /// Tests, die ohne Änderung am Code mal rot und mal grün waren.
+    pub shaky: Vec<Shaky>,
     pub fix: Option<FixView>,
     pub problem: Option<String>,
     pub checked_at: i64,
@@ -108,6 +115,8 @@ impl CiReport {
             checks: Vec::new(),
             failures: Vec::new(),
             hold: None,
+            undecided: false,
+            shaky: Vec::new(),
             fix: None,
             problem: None,
             checked_at: now(),
@@ -134,6 +143,7 @@ pub struct CiWatch {
     reports: Mutex<HashMap<String, CiReport>>,
     fixes: Mutex<HashMap<String, FixRun>>,
     ledger: Mutex<Option<FixLedger>>,
+    wobbles: Mutex<Option<Wobbles>>,
     next: AtomicU64,
     /// Weckt den Hintergrund-Thread vorzeitig (neue Einstellungen, Reparatur fertig).
     wake: (Mutex<bool>, Condvar),
@@ -166,6 +176,21 @@ impl CiWatch {
             Err(_) => FixLedger::default(),
         });
         work(ledger)
+    }
+
+    fn with_wobbles<T>(&self, app: &AppHandle, work: impl FnOnce(&mut Wobbles) -> T) -> T {
+        let mut guard = self.wobbles.lock().unwrap_or_else(|e| e.into_inner());
+        let known = guard.get_or_insert_with(|| match config_file(app, "ci-wackelig.json") {
+            Ok(file) => Wobbles::load(&file),
+            Err(_) => Wobbles::default(),
+        });
+        work(known)
+    }
+
+    /// Die roten Prüfungen eines Stands wurden von Hand neu gestartet. Das ist
+    /// zugleich der eine Neustart, den der Wächter sonst selbst macht.
+    pub fn restarted(&self, app: &AppHandle, project: &str, sha: &str) {
+        self.with_wobbles(app, |w| w.restarted(project, sha, now()));
     }
 
     fn fix_view(&self, path: &str) -> Option<FixView> {
@@ -205,6 +230,7 @@ impl CiWatch {
 
     fn store(&self, app: &AppHandle, mut report: CiReport) -> CiReport {
         report.fix = self.fix_view(&report.path);
+        report.shaky = self.with_wobbles(app, |w| w.shaky(&report.path));
         if let Ok(mut reports) = self.reports.lock() {
             reports.insert(report.path.clone(), report.clone());
         }
@@ -236,6 +262,7 @@ impl CiWatch {
                 r.status
                     .as_ref()
                     .is_some_and(|s| s.state == CiState::Failure)
+                    && !r.undecided
                     && !self.fixing(&r.path)
                     && !agents.busy_in(Path::new(&r.path))
             })
@@ -273,6 +300,7 @@ pub fn start(app: &AppHandle) {
                         .status
                         .as_ref()
                         .is_some_and(|s| s.state == CiState::Pending)
+                        || report.undecided
                         || watch.fixing(&path);
                 }
                 let wait = if busy {
@@ -379,14 +407,20 @@ fn check(app: &AppHandle, watch: &CiWatch, path: &str, manual: Option<BudgetRule
     {
         watch.with_ledger(app, |l| l.reset(path, branch));
     }
+    match state {
+        Some(CiState::Success) => watch.with_wobbles(app, |w| w.green(path, &sha, now())),
+        Some(CiState::Pending) => watch.with_wobbles(app, |w| w.running(path, &sha)),
+        _ => {}
+    }
     if state != Some(CiState::Failure) {
         return watch.store(app, report);
     }
 
-    // Protokolle nur einmal je Stand laden.
+    // Protokolle nur einmal je Ergebnis laden.
     let known = watch.reports.lock().ok().and_then(|r| {
         r.get(path)
             .filter(|old| old.sha.as_deref() == Some(sha.as_str()) && !old.failures.is_empty())
+            .filter(|old| red(&old.checks).eq(red(&report.checks)))
             .map(|old| old.failures.clone())
     });
     report.failures =
@@ -407,6 +441,23 @@ fn check(app: &AppHandle, watch: &CiWatch, path: &str, manual: Option<BudgetRule
     let agents = app.state::<Arc<Agents>>().inner().clone();
     let agent_busy = agents.busy_in(&root);
     let default = default_branch(&root);
+    // Von Hand angestoßen oder schon versucht: kein Neustart mehr davor.
+    let automatic = settings.auto_fix
+        && !manual_fix
+        && branch
+            .as_ref()
+            .is_some_and(|b| !watch.with_ledger(app, |ledger| ledger.tried(path, b, &sha)));
+    let Some(again) = second_look(
+        app,
+        watch,
+        forge.as_ref(),
+        &repo_path,
+        &root,
+        &mut report,
+        automatic,
+    ) else {
+        return watch.store(app, report);
+    };
     let verdict = watch.with_ledger(app, |ledger| {
         ledger.decide(&FixContext {
             project: path,
@@ -449,12 +500,20 @@ fn check(app: &AppHandle, watch: &CiWatch, path: &str, manual: Option<BudgetRule
                 }
             };
             watch.with_ledger(app, |l| l.record(path, &branch, &sha));
+            let order = Order {
+                prompt: if again {
+                    brief_again(&failures)
+                } else {
+                    brief(&failures)
+                },
+                title: commit_title(&failures),
+            };
             start_fix(
                 app,
                 watch,
                 path,
                 target,
-                failures,
+                Job::Ci { failures, order },
                 settings.harness,
                 manual,
                 claim,
@@ -467,6 +526,91 @@ fn check(app: &AppHandle, watch: &CiWatch, path: &str, manual: Option<BudgetRule
     watch.store(app, report)
 }
 
+/// Die roten Prüfungen mit der Kennung ihres Ergebnisses.
+fn red(checks: &[CiCheck]) -> impl Iterator<Item = &CiCheck> {
+    checks.iter().filter(|c| c.state == CiState::Failure)
+}
+
+/// Startet rote Prüfungen einmal neu, bevor ein Agent beginnt (ADR-0123).
+/// `None`: Das Ergebnis steht noch aus. Sonst, ob es nach einem Neustart wieder
+/// rot war.
+fn second_look(
+    app: &AppHandle,
+    watch: &CiWatch,
+    forge: &dyn Forge,
+    repo: &str,
+    root: &Path,
+    report: &mut CiReport,
+    automatic: bool,
+) -> Option<bool> {
+    let sha = report.sha.clone()?;
+    let path = report.path.clone();
+    if !automatic {
+        // Trotzdem merken: Auch ein Neustart von Hand zeigt, was wackelt.
+        watch.with_wobbles(app, |w| {
+            w.red(&path, &sha, &report.checks, &report.failures, now())
+        });
+        return Some(false);
+    }
+    let branch = report.branch.as_deref().unwrap_or_default();
+    let outdated = Repo::open(root)
+        .and_then(|repo| repo.branches())
+        .is_ok_and(|all| all.iter().any(|b| b.is_head && b.behind > 0));
+    let may_restart = safe_to_restart(
+        forge.can_rerun_ci().then(|| forge.rerun_scope()),
+        &report.checks,
+        is_default(branch, default_branch(root).as_deref()),
+        outdated,
+    );
+    let next = watch.with_wobbles(app, |w| {
+        w.next(
+            &path,
+            &sha,
+            &report.checks,
+            &report.failures,
+            may_restart,
+            now(),
+        )
+    });
+    let wait = match next {
+        Next::Repair => {
+            return Some(watch.with_wobbles(app, |w| w.failed_twice(&path, &sha)));
+        }
+        Next::Wait(reason) => reason.to_string(),
+        Next::Restart => {
+            match forge.rerun_ci(repo, &sha) {
+                Ok(count) if count > 0 => {
+                    "DEVwerft startet die roten Prüfungen einmal neu, bevor ein Agent etwas ändert."
+                        .to_string()
+                }
+                // Hier gibt es nichts neu zu starten.
+                Ok(_) | Err(ForgeError::Unsupported(_)) => {
+                    watch.with_wobbles(app, |w| w.refused(&path, &sha));
+                    return Some(false);
+                }
+                // Vielleicht läuft trotzdem schon etwas. Der nächste Blick zeigt es.
+                Err(err) => {
+                    watch.with_wobbles(app, |w| w.refused(&path, &sha));
+                    format!("Die CI ließ sich nicht neu starten: {err}")
+                }
+            }
+        }
+    };
+    report.undecided = true;
+    report.hold = Some(wait);
+    None
+}
+
+/// Was der Agent tun soll.
+enum Job {
+    Ci {
+        failures: Vec<FailedCheck>,
+        order: Order,
+    },
+    /// Einen wackeligen Test zuverlässig machen.
+    Steady(Shaky),
+}
+
 /// Belegt das Projekt für eine Reparatur und nennt ihre Nummer.
 fn claim_fix(
     agents: &Arc<Agents>,
@@ -474,9 +618,22 @@ fn claim_fix(
     root: &Path,
     failures: &[FailedCheck],
 ) -> Result<(u64, Claim), String> {
-    let id = watch.next.fetch_add(1, Ordering::Relaxed);
     let names: Vec<&str> = failures.iter().map(|f| f.name.as_str()).collect();
-    let task = format!("CI reparieren: {}", names.join(", "));
+    claim_as(
+        agents,
+        watch,
+        root,
+        format!("CI reparieren: {}", names.join(", ")),
+    )
+}
+
+fn claim_as(
+    agents: &Arc<Agents>,
+    watch: &CiWatch,
+    root: &Path,
+    task: String,
+) -> Result<(u64, Claim), String> {
+    let id = watch.next.fetch_add(1, Ordering::Relaxed);
     agents
         .claim(format!("ci-fix-{id}"), "ci-fix", root, &task, Use::Alone)
         .map(|claim| (id, claim))
@@ -488,7 +645,7 @@ fn start_fix(
     watch: &CiWatch,
     path: &str,
     target: FixTarget,
-    failures: Vec<FailedCheck>,
+    job: Job,
     harness: HarnessKind,
     manual: Option<BudgetRule>,
     (id, claim): (u64, Claim),
@@ -551,8 +708,15 @@ fn start_fix(
             manual.unwrap_or(BudgetRule::Strict),
         );
         repair(
-            &app, &path, &target, &failures, harness, watched, meter, &cancel, &mut emit,
+            &app, &path, &target, &job, harness, watched, meter, &cancel, &mut emit,
         );
+        if let Job::Steady(shaky) = &job
+            && watch
+                .fix_view(&path)
+                .is_some_and(|fix| fix.id == id && fix.outcome.is_some_and(|o| o.success))
+        {
+            watch.with_wobbles(&app, |w| w.forget(&path, &shaky.name));
+        }
         // Gleich neu nachsehen: Die CI läuft jetzt für den neuen Commit.
         watch.wake_up();
     });
@@ -563,7 +727,7 @@ fn repair(
     app: &AppHandle,
     path: &str,
     target: &FixTarget,
-    failures: &[FailedCheck],
+    job: &Job,
     harness: HarnessKind,
     watch: Watch,
     meter: Meter,
@@ -615,15 +779,18 @@ fn repair(
         accounts: AccountStore::new(&accounts, &keyring),
         http: &http,
     };
-    let outcome = Repair {
+    let repair = Repair {
         agent: &mut agent,
         workspace: &mut workspace,
         checker: &checker,
         delivery: Some(&mut delivery),
         cancel,
         rounds: 2,
-    }
-    .run(target, failures, emit);
+    };
+    let outcome = match job {
+        Job::Ci { failures, order } => repair.run_order(target, failures, order, emit),
+        Job::Steady(shaky) => repair.run_steady(target, shaky, emit),
+    };
     // Der Reparatur-Branch liegt jetzt beim Dienst. Das Projekt kehrt auf den
     // Branch zurück, auf dem der Mensch gearbeitet hat.
     if let (FixTarget::NewBranch { base, .. }, true) = (target, outcome.success) {
@@ -712,6 +879,93 @@ pub async fn ci_fix_start(
         }
     })
     .await
+}
+
+/// Lässt einen wackeligen Test reparieren, wenn der Mensch es möchte.
+#[tauri::command]
+pub async fn ci_steady_start(
+    app: AppHandle,
+    path: String,
+    name: String,
+    over_budget: Option<bool>,
+) -> Result<CiReport, String> {
+    blocking(move || {
+        let rule = super::history::rule(over_budget);
+        let watch = app.state::<Arc<CiWatch>>().inner().clone();
+        if watch.fixing(&path) {
+            return Err("Die Reparatur läuft schon.".to_string());
+        }
+        let shaky = watch
+            .with_wobbles(&app, |w| w.shaky(&path))
+            .into_iter()
+            .find(|s| s.name == name)
+            .ok_or("Dieser Test gilt nicht mehr als wackelig.")?;
+        let root = PathBuf::from(&path);
+        let repo = Repo::open(&root).map_err(|e| e.to_string())?;
+        let info = repo.info().map_err(|e| e.to_string())?;
+        let head = repo.log(1).map_err(|e| e.to_string())?.pop();
+        let sha = head.ok_or("Kein Git-Repository mit Commits.")?.id;
+        let clean = repo.status().map(|s| s.is_empty()).unwrap_or(false);
+        let agents = app.state::<Arc<Agents>>().inner().clone();
+        let default = default_branch(&root);
+        let verdict = watch.with_ledger(&app, |ledger| {
+            ledger.decide(&FixContext {
+                project: &path,
+                branch: info.head_branch.as_deref(),
+                sha: &sha,
+                default_branch: default.as_deref(),
+                clean,
+                agent_busy: agents.busy_in(&root),
+                manual: true,
+            })
+        });
+        let target = match verdict {
+            Verdict::Fix { target } => target,
+            Verdict::Hold { reason } => return Err(reason),
+        };
+        if rule == BudgetRule::Strict {
+            super::history::within_budget(&app, &root)?;
+        }
+        devwerft_core::trust::check(&root).map_err(|e| e.to_string())?;
+        let claim = claim_as(
+            &agents,
+            &watch,
+            &root,
+            format!("Wackeligen Test reparieren: {name}"),
+        )?;
+        let harness = watch.settings(&app).harness;
+        start_fix(
+            &app,
+            &watch,
+            &path,
+            target,
+            Job::Steady(shaky),
+            harness,
+            Some(rule),
+            claim,
+        );
+        let report = watch
+            .report(&root)
+            .unwrap_or_else(|| CiReport::empty(&path));
+        Ok(watch.store(&app, report))
+    })
+    .await
+}
+
+/// Einen wackeligen Test nicht mehr zeigen. Fällt er wieder auf, zählt DEVwerft
+/// von vorn.
+#[tauri::command]
+pub fn ci_steady_dismiss(
+    app: AppHandle,
+    path: String,
+    name: String,
+    watch: State<'_, Arc<CiWatch>>,
+) -> Result<(), String> {
+    watch.with_wobbles(&app, |w| w.forget(&path, &name));
+    if let Some(report) = watch.report(Path::new(&path)) {
+        watch.store(&app, report);
+    }
+    Ok(())
 }
 
 #[tauri::command]

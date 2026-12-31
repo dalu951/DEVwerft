@@ -91,6 +91,7 @@ impl JourneyStore {
                 journey.wishes.append(&mut stored.inbox);
                 // Auch Vertretung und Grenze ändert der Mensch, während gebaut wird.
                 journey.helper = stored.helper;
+                journey.keep_marks(&stored.savepoints);
                 if let (Some(own), Some(stored)) = (&mut journey.tally, &stored.tally) {
                     own.limit = stored.limit;
                 }
@@ -180,6 +181,57 @@ mod tests {
         store.sync(&mut running).unwrap();
         assert_eq!(running.helper, helper);
         assert_eq!(store.get(Path::new("/p")).unwrap(), Some(running));
+    }
+
+    #[test]
+    fn gemerktes_ueberlebt_einen_bau_der_gerade_laeuft() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = JourneyStore::new(&dir.path().join("journeys.json"));
+        let mut running = journey("/p");
+        for nr in 0..50 {
+            running.savepoint(nr, &format!("c{nr}"), "Schritt");
+        }
+        store.put(&running).unwrap();
+        store
+            .update(Path::new("/p"), |j| {
+                j.savepoints[49].starred = true;
+                j.savepoints[10].name = Some("Sommerfest".into());
+            })
+            .unwrap();
+        // Der laufende Weg weiß davon noch nichts und lässt den ältesten fallen.
+        running.savepoint(60, "neu", "Schritt");
+        assert!(running.savepoints.iter().all(|s| s.commit != "c0"));
+        store.sync(&mut running).unwrap();
+        let states = &running.savepoints;
+        assert_eq!(states[0].commit, "neu");
+        assert_eq!(states[11].shown(), "Sommerfest");
+        let last = states.last().unwrap();
+        assert_eq!((last.commit.as_str(), last.starred), ("c0", true));
+        assert_eq!(store.get(Path::new("/p")).unwrap(), Some(running));
+    }
+
+    #[test]
+    fn gemerktes_bleibt_eins_wenn_klickwege_dazukommen() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = JourneyStore::new(&dir.path().join("journeys.json"));
+        let mut running = journey("/p");
+        running.savepoint(1, "vorher", "Schritt");
+        store.put(&running).unwrap();
+        store
+            .update(Path::new("/p"), |j| {
+                j.savepoints[0].starred = true;
+                j.savepoints[0].name = Some("Sommerfest".into());
+            })
+            .unwrap();
+        // Währenddessen hängt die Endkontrolle dem Stand einen Commit an.
+        running.savepoints[0].moved("nachher".into());
+        store.sync(&mut running).unwrap();
+        store.sync(&mut running).unwrap();
+        assert_eq!(running.savepoints.len(), 1);
+        let state = &running.savepoints[0];
+        assert_eq!((state.commit.as_str(), state.starred), ("nachher", true));
+        assert_eq!(state.shown(), "Sommerfest");
+        assert_eq!(state.earlier, ["vorher"]);
     }
 
     #[test]

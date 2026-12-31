@@ -52,6 +52,15 @@ export interface FixView {
   outcome: RepairOutcome | null;
 }
 
+/** Ein Test oder eine Prüfung, die ohne Änderung am Code mal rot und mal grün war. */
+export interface Shaky {
+  name: string;
+  check: string;
+  times: number;
+  last: number;
+  excerpt: string | null;
+}
+
 export interface CiReport {
   path: string;
   branch: string | null;
@@ -60,6 +69,9 @@ export interface CiReport {
   checks: CiCheck[];
   failures: FailedCheck[];
   hold: string | null;
+  /** Rote Prüfungen laufen noch einmal oder warten darauf (ADR-0123). */
+  undecided: boolean;
+  shaky: Shaky[];
   fix: FixView | null;
   problem: string | null;
   checked_at: number;
@@ -82,6 +94,9 @@ export const ciWatchApi = {
   check: (path: string) => invoke<CiReport>("ci_watch_check", { path }),
   fix: (path: string) => withBudget(path, (overBudget) => invoke<CiReport>("ci_fix_start", { path, overBudget })),
   stop: (path: string) => invoke("ci_fix_stop", { path }),
+  steady: (path: string, name: string) =>
+    withBudget(path, (overBudget) => invoke<CiReport>("ci_steady_start", { path, name, overBudget })),
+  dismissShaky: (path: string, name: string) => invoke("ci_steady_dismiss", { path, name }),
   dismiss: (path: string) => invoke("ci_fix_dismiss", { path }),
 };
 
@@ -101,6 +116,17 @@ export function onFixEvent(
 export const stepLabel = (step: RepairStep) => t(`ciwatch.step.${step}`);
 
 export const STEPS: RepairStep[] = ["branch", "fix", "verify", "commit", "push"];
+
+/** Ab so vielen Malen schlägt DEVwerft eine Reparatur vor, wie `SUGGEST_AFTER` im Kern. */
+const SUGGEST_AFTER = 3;
+
+/** Wackelige Tests: für diese ist eine Reparatur dran, die übrigen sind nur gemerkt. */
+export function sortShaky(shaky: Shaky[]): { suggested: Shaky[]; noted: Shaky[] } {
+  return {
+    suggested: shaky.filter((s) => s.times >= SUGGEST_AFTER),
+    noted: shaky.filter((s) => s.times < SUGGEST_AFTER),
+  };
+}
 
 /** Letzter Stand je Schritt aus den Ereignissen. */
 export function stepStates(events: RepairEvent[]): Partial<Record<RepairStep, { state: StepState; detail: string }>> {

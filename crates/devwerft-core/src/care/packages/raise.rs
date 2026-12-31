@@ -18,6 +18,7 @@ use super::{Inspector, same};
 use crate::care::deps::{DepsError, osv_name};
 use crate::care::ecosystem::{Ecosystem, Project, SKIP, detect_projects};
 use crate::care::lockfiles::{LockedPackage, locked_in, normalize};
+use crate::care::npm::npm;
 use crate::care::security::version_key;
 use crate::care::tool::DirRunner;
 use crate::ciwatch::log_excerpt;
@@ -231,9 +232,12 @@ fn lock<R: DirRunner>(
 ) -> Result<(), RaiseError> {
     let dir = root.join(&project.dir);
     let call = |tool: &str, args: &[&str]| -> Result<(), RaiseError> {
-        let out = runner
-            .run_in(&dir, tool, args)
-            .map_err(|err| DepsError::start(tool, err))?;
+        let out = if tool == "npm" {
+            npm(runner, &dir, args)
+        } else {
+            runner.run_in(&dir, tool, args)
+        }
+        .map_err(|err| DepsError::start(tool, err))?;
         if out.success {
             return Ok(());
         }

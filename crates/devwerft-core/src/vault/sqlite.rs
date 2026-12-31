@@ -1,7 +1,7 @@
-//! Der Umgang mit der Datenbank eines Produkts. Gelesen und kopiert wird nur;
-//! SQL aus dem Projekt führt DEVwerft hier nie aus.
+//! Der Umgang mit der Datenbank eines Produkts. Hier wird nur gelesen und kopiert.
+//! Einzelne Einträge ändert `table`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -33,7 +33,7 @@ pub(super) fn is_database(file: &Path) -> bool {
         && &start == b"SQLite format 3\0"
 }
 
-fn open(file: &Path, write: bool) -> Result<Connection, VaultError> {
+pub(super) fn open(file: &Path, write: bool) -> Result<Connection, VaultError> {
     // SQLite soll keinem Verweis folgen, auch nicht dem Ordner darüber.
     let real: PathBuf = match (file.parent(), file.file_name()) {
         (Some(dir), Some(name)) => dir.canonicalize()?.join(name),
@@ -74,11 +74,11 @@ pub(super) fn copy(from: &Path, to: &Path) -> Result<(), VaultError> {
     Ok(())
 }
 
-fn quote(name: &str) -> String {
+pub(super) fn quote(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
 
-fn counts(db: &Connection) -> rusqlite::Result<BTreeMap<String, u64>> {
+pub(super) fn counts(db: &Connection) -> rusqlite::Result<BTreeMap<String, u64>> {
     let mut list = db.prepare("SELECT name, type FROM pragma_table_list WHERE schema = 'main'")?;
     let names = list
         .query_map([], |row| {
@@ -101,30 +101,42 @@ pub(crate) fn tables(file: &Path) -> Option<BTreeMap<String, u64>> {
     counts(&open(file, false).ok()?).ok()
 }
 
+fn migrations(db: &Connection, tables: &BTreeMap<String, u64>) -> Option<Migrations> {
+    if !tables.contains_key("_migrations") {
+        return None;
+    }
+    let mut rows = db.prepare("SELECT name, checksum FROM _migrations").ok()?;
+    rows.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .ok()?
+        .collect::<rusqlite::Result<Migrations>>()
+        .ok()
+}
+
+/// Tabellen, die niemand selbst ausgefüllt hat: Verwaltung, Konten, Anmeldungen.
+pub(super) fn technical(db: &Connection, tables: &BTreeMap<String, u64>) -> BTreeSet<String> {
+    let grouped = migrations(db, tables).is_some_and(|m| m.contains_key(GROUP_MIGRATION));
+    tables
+        .keys()
+        .filter(|name| {
+            name.starts_with('_')
+                || NOT_ENTRIES.contains(&name.as_str())
+                || (grouped && GROUP_TABLES.contains(&name.as_str()))
+        })
+        .cloned()
+        .collect()
+}
+
 pub(super) fn look(file: &Path) -> Option<Found> {
     let db = open(file, false).ok()?;
     let tables = counts(&db).ok()?;
-    let migrations = tables.contains_key("_migrations").then(|| {
-        let mut rows = db.prepare("SELECT name, checksum FROM _migrations")?;
-        rows.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-            .collect::<rusqlite::Result<Migrations>>()
-    });
-    let migrations: Option<Migrations> = migrations.and_then(Result::ok);
-    let grouped = migrations
-        .as_ref()
-        .is_some_and(|m| m.contains_key(GROUP_MIGRATION));
-    let technical = |name: &str| {
-        name.starts_with('_')
-            || NOT_ENTRIES.contains(&name)
-            || (grouped && GROUP_TABLES.contains(&name))
-    };
+    let technical = technical(&db, &tables);
     Some(Found {
         entries: tables
             .iter()
-            .filter(|(name, _)| !technical(name))
+            .filter(|(name, _)| !technical.contains(*name))
             .map(|(_, count)| count)
             .sum(),
-        migrations,
+        migrations: migrations(&db, &tables),
     })
 }
 

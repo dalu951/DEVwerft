@@ -2,6 +2,7 @@
 import { call, element } from "./api.js";
 import { showGroups } from "./groups.js";
 import { showLink, takeCode } from "./links.js";
+import { closeTable } from "./transfer.js";
 
 const get = (id) => document.getElementById(id);
 const enter = get("enter");
@@ -46,6 +47,7 @@ async function show(user, wanted) {
   get("who").textContent = user?.email ?? "";
   // Nichts vom vorigen Nutzer stehen lassen.
   for (const id of ["entries", "members", "invite-link", "accounts", "reset-link"]) get(id).replaceChildren();
+  closeTable();
   get("operator").hidden = !user?.admin;
   get("invited").hidden = !user || !invitation?.group;
   get("invited-title").textContent = `Einladung zu „${invitation?.group}“`;

@@ -9,6 +9,8 @@ mod error;
 mod login;
 mod packages;
 mod place;
+mod renew;
+mod swap;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -21,6 +23,7 @@ pub use error::ToolboxError;
 pub use login::{Login, LoginStatus, Signed, signed_in};
 pub use packages::{Bundle, Tool, agent_package, agent_page};
 pub use place::{Places, activate, activate_with, places};
+pub use renew::{Freshness, Held};
 
 use crate::ecc::{CommandRunner, RunError};
 use crate::harness::{HarnessKind, resolve};
@@ -132,9 +135,7 @@ impl<'a, R: CommandRunner> Toolbox<'a, R> {
             }
         }
         let out = self.runner.run(tool.program(), &["--version"]).ok()?;
-        let line = out.stdout.lines().next().unwrap_or_default();
-        let version = line.trim().trim_start_matches("git version ");
-        (out.success && !version.is_empty()).then(|| version.trim_start_matches('v').to_string())
+        out.success.then(|| tool.version_in(&out.stdout)).flatten()
     }
 
     /// Holt, was fehlt, und danach den Agenten. Was schon da ist, bleibt.
@@ -149,7 +150,7 @@ impl<'a, R: CommandRunner> Toolbox<'a, R> {
         self.bring(if has_agent { 0 } else { AGENT_SPACE }, stop, on)?;
         if !has_agent {
             on(Event::Phase(Phase::Agent, None));
-            self.npm(&package, stop)?;
+            self.npm(&package, &self.places.packages(), stop)?;
             if !self.has(agent.program()) {
                 return Err(ToolboxError::Broken(agent.label()));
             }
@@ -196,7 +197,14 @@ impl<'a, R: CommandRunner> Toolbox<'a, R> {
             stop: Arc::clone(stop),
         };
         for bundle in bundles {
-            self.fetch(bundle, &net, on)?;
+            let fresh = self.fetch(bundle, &net, on)?;
+            // Ein Programm, das zu alt ist oder nicht startet, steht im Suchpfad vor
+            // unserem. Nur dann kommt unseres davor.
+            let shadowed = self.places.is_shadowed(bundle.tool);
+            self.places
+                .put(bundle.tool, fresh.path(), shadowed)
+                .map_err(|err| self.sort(err, &self.places.root))?;
+            let _ = std::fs::remove_file(self.places.downloads().join(bundle.file()));
             if self.part(bundle.tool).condition != Condition::Ready {
                 return Err(ToolboxError::Broken(bundle.tool.label()));
             }
@@ -210,12 +218,14 @@ impl<'a, R: CommandRunner> Toolbox<'a, R> {
             .is_ok_and(|out| out.success)
     }
 
+    /// Lädt ein Archiv und packt es daneben aus, damit nie ein halbes Programm im
+    /// Suchpfad liegt.
     fn fetch(
         &self,
         bundle: &Bundle,
         net: &Net,
         on: &mut dyn FnMut(Event),
-    ) -> Result<(), ToolboxError> {
+    ) -> Result<tempfile::TempDir, ToolboxError> {
         on(Event::Phase(Phase::Download, Some(bundle.tool)));
         let archive = self.places.downloads().join(bundle.file());
         net.download(
@@ -228,7 +238,6 @@ impl<'a, R: CommandRunner> Toolbox<'a, R> {
         .map_err(|err| ToolboxError::from_net(err, &self.places.root))?;
         on(Event::Phase(Phase::Unpack, Some(bundle.tool)));
         let io = |err| self.sort(err, &self.places.root);
-        // Erst daneben, damit nie ein halbes Programm im Suchpfad liegt.
         let fresh = tempfile::tempdir_in(self.places.downloads()).map_err(io)?;
         if bundle.file().ends_with(".exe") {
             // Das portable Git packt sich selbst aus.
@@ -247,18 +256,10 @@ impl<'a, R: CommandRunner> Toolbox<'a, R> {
             unpack(&archive, fresh.path())
                 .map_err(|err| ToolboxError::from_net(err, &self.places.root))?;
         }
-        // Ein Programm, das zu alt ist oder nicht startet, steht im Suchpfad vor
-        // unserem. Nur dann kommt unseres davor.
-        let shadowed = self.places.is_shadowed(bundle.tool);
-        self.places
-            .put(bundle.tool, fresh.path(), shadowed)
-            .map_err(io)?;
-        let _ = std::fs::remove_file(archive);
-        Ok(())
+        Ok(fresh)
     }
 
-    fn npm(&self, package: &str, stop: &AtomicBool) -> Result<(), ToolboxError> {
-        let prefix = self.places.packages();
+    fn npm(&self, package: &str, prefix: &Path, stop: &AtomicBool) -> Result<(), ToolboxError> {
         let args = [
             "install",
             "--global",
@@ -287,7 +288,7 @@ impl<'a, R: CommandRunner> Toolbox<'a, R> {
         }
         Err(ToolboxError::from_npm(
             &format!("{}\n{}", done.stdout, done.stderr),
-            &prefix,
+            prefix,
         ))
     }
 

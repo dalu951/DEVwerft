@@ -11,12 +11,16 @@ use super::workshop::{failed, git};
 use crate::diagnostics;
 use crate::flow::{Journal, Progress};
 use crate::git::Repo;
+use crate::harness::HarnessKind;
 use crate::storage::write_atomic;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(super) struct Draft {
     /// Kennung der Aufgabe im Plan.
     pub task: String,
+    /// Wer daran gearbeitet hat. Fehlt bei Entwürfen aus der Zeit vor ADR-0120.
+    #[serde(default)]
+    pub by: Option<HarnessKind>,
     pub progress: Progress,
 }
 
@@ -55,12 +59,14 @@ impl DraftFile<'_> {
 pub(super) struct Notebook<'a> {
     pub file: DraftFile<'a>,
     pub task: String,
+    pub by: HarnessKind,
 }
 
 impl Journal for Notebook<'_> {
     fn keep(&mut self, progress: &Progress) {
         self.file.save(&Draft {
             task: self.task.clone(),
+            by: Some(self.by),
             progress: progress.clone(),
         });
     }

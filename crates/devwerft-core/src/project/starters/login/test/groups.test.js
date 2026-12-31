@@ -145,6 +145,30 @@ test("was allen gehört, überlebt ein gelöschtes Konto", () =>
     assert.deepEqual((await bert("GET", "/api/entries")).body, []);
   }));
 
+test("eine Tabelle landet nur in der eigenen Gruppe", () =>
+  withApp(async (app) => {
+    const { anna, group, invite } = await family(app);
+    const bert = await member(app, "bert", await invite());
+    // Clara gehört zu einer anderen Gruppe.
+    const { body: other } = await anna("POST", "/api/groups", { name: "Verein" });
+    const clara = await member(app, "clara", (await anna("POST", `/api/groups/${other.id}/invitation`)).body.code);
+    const rows = [{ row: 2, entry: { title: "Milch" } }, { row: 3, entry: { title: "Brot" } }];
+    const load = (who, more) => who("POST", "/api/entries/import", { rows, ...more });
+    const titles = async (who) => (await who("GET", "/api/entries")).body.map(({ title }) => title);
+
+    assert.equal((await load(visitor(app), { group: group.id })).status, 401);
+    assert.equal((await load(clara, { group: group.id })).status, 404);
+    assert.deepEqual(await titles(anna), []);
+
+    assert.deepEqual((await load(bert, { group: group.id })).body, { added: 2 });
+    assert.deepEqual(await titles(anna), ["Milch", "Brot"]);
+    assert.deepEqual(await titles(clara), []);
+    // Ohne Angabe bleibt alles privat.
+    await load(clara);
+    assert.deepEqual(await titles(clara), ["Milch", "Brot"]);
+    assert.equal((await titles(anna)).length, 2);
+  }));
+
 test("wer die App betreibt, gibt einen Link für ein neues Passwort weiter", () =>
   withApp(async (app) => {
     const { anna, invite } = await family(app);

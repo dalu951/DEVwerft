@@ -4,6 +4,7 @@
 
 pub mod attachments;
 pub mod automation;
+pub mod awake;
 pub mod backup;
 pub mod browse;
 pub mod care;

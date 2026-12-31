@@ -2,22 +2,26 @@
   import Pointed from "#lib/components/Pointed.svelte";
   import {
     automationsApi,
-    dayName,
     draftOf,
     emptyForm,
     formOf,
     levels,
+    triggerOf,
+    triggerText,
     usable,
+    whenText,
     type Automation,
     type CiResult,
     type Form,
     type Trigger,
   } from "#lib/automations";
   import AccountNote from "#lib/components/AccountNote.svelte";
+  import Weekdays from "#lib/components/automations/Weekdays.svelte";
   import CommandNote from "#lib/components/CommandNote.svelte";
   import Dictate from "#lib/components/Dictate.svelte";
   import type { HarnessInfo } from "#lib/harness";
   import { t } from "#lib/i18n/index.svelte";
+  import { onMount } from "svelte";
 
   // Eine Automation anlegen oder ändern. Welche Angaben gelten, prüft das Backend.
   let {
@@ -25,14 +29,17 @@
     harnesses,
     automation = null,
     start = {},
+    understood = false,
     onSaved,
     onCancel,
   }: {
     project: string;
     harnesses: HarnessInfo[];
     automation?: Automation | null;
-    /** Vorbelegung aus einem Beispiel. */
+    /** Vorbelegung aus einem Satz oder einer Vorlage. */
     start?: Partial<Form>;
+    /** Zeigt oben, wie DEVwerft den Satz verstanden hat (ADR-0121). */
+    understood?: boolean;
     onSaved: (id: string) => void;
     onCancel: () => void;
   } = $props();
@@ -57,9 +64,20 @@
     if (allowed.length && !allowed.includes(form.autonomy)) form.autonomy = allowed[allowed.length - 1];
   });
 
-  function toggleDay(day: number) {
-    form.days = form.days.includes(day) ? form.days.filter((d) => d !== day) : [...form.days, day];
-  }
+  const trigger = $derived(triggerOf(form));
+  const valid = $derived(form.kind !== "schedule" || (form.days.length > 0 && form.time !== ""));
+  let next = $state<number[]>([]);
+  $effect(() => {
+    let current = true;
+    next = [];
+    if (valid && trigger.kind === "schedule") {
+      automationsApi.next(trigger).then((slots) => { if (current) next = slots; }).catch((err) => { if (current) error = String(err); });
+    }
+    return () => { current = false; };
+  });
+
+  let summary = $state<HTMLElement | null>(null);
+  onMount(() => summary?.focus());
 
   async function save(event: SubmitEvent) {
     event.preventDefault();
@@ -76,8 +94,31 @@
   }
 </script>
 
+{#snippet slots()}
+  {#if next.length}
+    <div class="slots">
+      <span>{t("automations.nextSlots")}</span>
+      <ul>{#each next as slot (slot)}<li>{whenText(slot)}</li>{/each}</ul>
+    </div>
+  {/if}
+{/snippet}
+
 <form class="card automation-form" onsubmit={save}>
   <h2>{t(automation ? "automations.edit" : "automations.new")}</h2>
+
+  {#if understood}
+    <section class="understood" aria-labelledby="automation-understood" tabindex="-1" bind:this={summary}>
+      <h3 id="automation-understood">{t("automations.understood")}</h3>
+      {#if valid}<p><strong>{triggerText(trigger)}</strong></p>{/if}
+      {#if form.task.trim()}<p class="said">{form.task}</p>{:else}<p>{t("automations.understoodNoTask")}</p>{/if}
+      {@render slots()}
+      {#if form.autonomy === "read-only"}<p class="muted">{t("automations.onlyReads")}</p>{/if}
+      <p class="muted">{t("automations.understoodHint")}</p>
+      <div class="line">
+        <button class="primary" type="submit" disabled={busy || !info || !form.task.trim()}>{t("automations.save")}</button>
+      </div>
+    </section>
+  {/if}
 
   <div class="field">
     <label class="name" for="automation-task">{t("automations.task")}</label>
@@ -99,15 +140,10 @@
     </div>
     {#if form.kind === "schedule"}
       <div class="line">
-        <div class="days" role="group" aria-label={t("automations.days")}>
-          {#each { length: 7 } as _, day (day)}
-            <button type="button" class:chosen={form.days.includes(day)} aria-pressed={form.days.includes(day)} aria-label={dayName(day, "long")} onclick={() => toggleDay(day)}>
-              {dayName(day)}
-            </button>
-          {/each}
-        </div>
+        <Weekdays bind:days={form.days} />
         <input type="time" bind:value={form.time} aria-label={t("automations.time")} required />
       </div>
+      {#if !understood}{@render slots()}{/if}
     {:else if form.kind === "ci"}
       <div class="options" role="radiogroup" aria-label={t("automations.ciOn")}>
         {#each RESULTS as result (result)}
@@ -165,7 +201,11 @@
 
 <style>
   .automation-form { display: grid; gap: 16px; margin-bottom: 16px; }
-  h2 { margin: 0; }
+  h2, h3 { margin: 0; }
+  .understood { display: grid; gap: 8px; border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .understood .said { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .slots { font-size: 13px; }
+  .slots ul { margin: 4px 0 0; padding-left: 20px; }
   .field { display: grid; gap: 4px; }
   .field .name, legend { font-weight: 600; }
   fieldset { border: 0; border-top: 1px solid var(--border-subtle); margin: 0; padding: 12px 0 0; display: grid; gap: 10px; min-width: 0; }
@@ -173,9 +213,6 @@
   legend + * { clear: both; }
   .options, .line { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
   .option { display: flex; gap: 6px; align-items: center; cursor: pointer; }
-  .days { display: flex; flex-wrap: wrap; gap: 4px; }
-  .days button { font: inherit; min-width: 40px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-muted); cursor: pointer; }
-  .days button.chosen { background: var(--primary-bg); border-color: var(--primary-bg); color: var(--primary-fg); }
   input[type="time"] { font: inherit; padding: 5px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: inherit; }
   .limits { align-items: end; }
   .limits input { width: 150px; box-sizing: border-box; }

@@ -106,6 +106,7 @@
 
   workspace.load().then(() => onboarding.check(workspace.projects.length));
 
+  $effect(() => workspace.watch());
   $effect(() => inbox.start());
   // Mitteilungen erscheinen in der Sprache der Oberfläche.
   $effect(() => {

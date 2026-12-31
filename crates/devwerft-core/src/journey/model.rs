@@ -6,8 +6,10 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use super::cover::Away;
 use super::effort::Tally;
 use super::picture::ProductPicture;
+use super::report::{CareReport, Round};
 use super::struggle::{Struggle, Way};
 use crate::harness::HarnessKind;
 use crate::trial::Report;
@@ -74,6 +76,11 @@ pub enum Need {
     Secrets {
         files: Vec<String>,
     },
+    /// Das Produkt braucht Zugangsschlüssel (ADR-0129). Einzelheiten kennt
+    /// [`super::KeyStore`].
+    Keys {
+        services: Vec<String>,
+    },
     Problem {
         message: String,
     },
@@ -109,6 +116,9 @@ pub enum LogKind {
     MarksPlanned,
     /// Der Mensch hat einen Text oder das Aussehen selbst geändert.
     Edited,
+    /// Eine Funktion läuft auf Wunsch anders als bisher, ihr aufgehobener
+    /// Klickweg gilt neu (ADR-0125). Einzelheit: Funktion und Wunsch.
+    RouteChanged,
     TaskDone,
     TaskRetry,
     /// In kleinere Teile zerlegt. Einzelheit: die Aufgabe.
@@ -117,6 +127,12 @@ pub enum LogKind {
     HelperTook,
     /// Der andere Agent ist gerade nicht zu gebrauchen. Einzelheit: sein Name.
     HelperAway,
+    /// Ein anderer Agent springt für den ausgeschöpften ein. Einzelheit: sein Name.
+    CoverTook,
+    /// Auch er kann gerade nicht. Einzelheit: sein Name.
+    CoverAway,
+    /// Der eigene Agent ist wieder an der Reihe.
+    CoverEnded,
     TaskStuck,
     TaskSkipped,
     Polishing,
@@ -129,6 +145,8 @@ pub enum LogKind {
     OpenIssue,
     /// Diese Dateien ließen sich nicht auf Sicherheitslücken prüfen.
     Unchecked,
+    /// Nachgesehen, aber nicht alles ist in Ordnung. Einzelheit: was offen ist.
+    CareOpen,
     Waiting,
     Paused,
     Restored,
@@ -151,6 +169,43 @@ pub struct Savepoint {
     pub commit: String,
     pub label: String,
     pub at: i64,
+    /// So nennt der Mensch diesen Stand (ADR-0130).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Gemerkt: bleibt beim Aufräumen erhalten.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub starred: bool,
+    /// Die Datenkopie, die mit diesem Stand gemerkt ist.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<String>,
+    /// Commits, unter denen derselbe Stand früher lief: Aufgehobene Klickwege
+    /// (ADR-0125) hängen ihm einen Commit an, Name und Stern bleiben (ADR-0130).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub earlier: Vec<String>,
+}
+
+impl Savepoint {
+    /// Der Stand zu `commit`, auch wenn er inzwischen bei einem neuen steht.
+    pub(super) fn find(states: &[Self], commit: &str) -> Option<usize> {
+        let now = states.iter().position(|s| s.commit == commit);
+        now.or_else(|| {
+            let was = |s: &Self| s.earlier.iter().any(|c| c == commit);
+            states.iter().position(was)
+        })
+    }
+
+    /// Derselbe Stand steht jetzt bei einem neuen Commit.
+    pub(super) fn moved(&mut self, commit: String) {
+        if self.commit != commit {
+            self.earlier.retain(|c| *c != commit);
+            let before = std::mem::replace(&mut self.commit, commit);
+            self.earlier.push(before);
+        }
+    }
+
+    pub fn shown(&self) -> &str {
+        self.name.as_deref().unwrap_or(&self.label)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -174,7 +229,8 @@ pub struct NewJourney {
     /// Zustimmung zu Prüfungen im Hintergrund bei der Agenten-Einrichtung.
     #[serde(default)]
     pub hooks: bool,
-    /// Dieser Agent darf übernehmen, wenn der eigene an einem Schritt scheitert.
+    /// Dieser Agent darf übernehmen, wenn der eigene an einem Schritt scheitert
+    /// oder an seiner Nutzungsgrenze steht.
     #[serde(default)]
     pub helper: Option<HarnessKind>,
 }
@@ -191,9 +247,16 @@ pub struct Journey {
     #[serde(default)]
     pub hooks: bool,
     /// Dieser Agent darf ohne Nachfrage übernehmen, wenn der eigene an einem
-    /// Schritt scheitert (ADR-0112). Der Mensch kann ihn jederzeit ändern.
+    /// Schritt scheitert (ADR-0112) oder an seiner Nutzungsgrenze steht
+    /// (ADR-0120). Der Mensch kann ihn jederzeit ändern.
     #[serde(default)]
     pub helper: Option<HarnessKind>,
+    /// Dieser Agent macht den laufenden Schritt anstelle des eigenen.
+    #[serde(default)]
+    pub cover: Option<HarnessKind>,
+    /// Wer gerade nicht arbeiten kann.
+    #[serde(default)]
+    pub away: BTreeMap<HarnessKind, Away>,
     /// Der Branch, auf dem nur Geprüftes landet.
     pub base: String,
     pub stage: Stage,
@@ -237,6 +300,12 @@ pub struct Journey {
     /// Der letzte Probelauf im Browser (ADR-0063).
     #[serde(default)]
     pub trial: Option<Report>,
+    /// Der Bericht zur letzten Prüfung (ADR-0128).
+    #[serde(default)]
+    pub care: Option<CareReport>,
+    /// Was bis zum nächsten Bericht zusammenkommt.
+    #[serde(default)]
+    pub round: Round,
     #[serde(default)]
     pub last_care: i64,
     /// Neuester Eintrag zuerst.
@@ -261,6 +330,8 @@ impl Journey {
             trust: new.trust,
             hooks: new.hooks,
             helper: new.helper,
+            cover: None,
+            away: BTreeMap::new(),
             base: base.to_string(),
             stage: Stage::Picture,
             status: Status::Working,
@@ -277,6 +348,8 @@ impl Journey {
             released: false,
             known: Vec::new(),
             trial: None,
+            care: None,
+            round: Round::default(),
             last_care: 0,
             log: Vec::new(),
             savepoints: Vec::new(),
@@ -304,15 +377,30 @@ impl Journey {
         if self.savepoints.first().is_some_and(|s| s.commit == commit) {
             return;
         }
-        self.savepoints.insert(
-            0,
-            Savepoint {
+        // Führte ein Rückweg zu genau diesem Commit, rückt der Eintrag nach vorn.
+        let known = self.savepoints.iter().position(|s| s.commit == commit);
+        let mut state = match known {
+            Some(nr) => self.savepoints.remove(nr),
+            None => Savepoint {
                 commit: commit.to_string(),
                 label: label.to_string(),
                 at: now,
+                name: None,
+                starred: false,
+                copy: None,
+                earlier: Vec::new(),
             },
-        );
-        self.savepoints.truncate(MAX_SAVEPOINTS);
+        };
+        state.at = now;
+        self.savepoints.insert(0, state);
+        let mut room = MAX_SAVEPOINTS;
+        self.savepoints.retain(|s| {
+            let stays = s.starred || room > 0;
+            if !s.starred {
+                room = room.saturating_sub(1);
+            }
+            stays
+        });
     }
 
     pub fn needs(&self) -> Option<&Need> {
@@ -365,6 +453,9 @@ impl Journey {
         self.repairs = 0;
         self.smoothings = 0;
         self.waits = 0;
+        // Der Mensch weiß es besser: Das Kontingent kann schon wieder da sein.
+        self.away.clear();
+        self.cover = None;
     }
 
     /// Das fertige Produkt noch einmal prüfen und vorführen. `false`, wenn es

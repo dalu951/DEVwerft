@@ -2,7 +2,7 @@
 // Auftrag, den DEVwerft schickt. Kennt die Attrappe einen Auftrag nicht, scheitert sie laut.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 
 const args = process.argv.slice(2);
@@ -20,6 +20,17 @@ const COST = join(import.meta.dirname, "kosten");
  * oder jemand einen Vorschlag gewählt hat (`vorschlag`).
  */
 const HARD = join(import.meta.dirname, "schwer");
+/** Liegt diese Datei daneben, stoßen alle Pins an ihre Nutzungsgrenze. Darin steht, bis wann (Unix-Sekunden). */
+const PIN_LIMIT = join(import.meta.dirname, "grenze-pins");
+
+/**
+ * Liegt diese Datei daneben, stehen die Agenten darin an ihrer Nutzungsgrenze (ADR-0120). Je Programm
+ * steht dort die Meldung, denn der Durchlauf legt die Attrappe auch als zweiten Agenten hin.
+ */
+const LIMITS = join(import.meta.dirname, "grenze");
+const SELF = basename(import.meta.filename, ".mjs");
+/** Liegt diese Datei daneben, braucht das Produkt einen Zugangsschlüssel (ADR-0129). */
+const KEYED = join(import.meta.dirname, "schluessel");
 
 if (args[0] === "--version") {
   console.log("2.1.300 (Claude Code)");
@@ -124,6 +135,7 @@ test("die Seite zählt", () => {
     if (hopeless(prompt)) return "Ich komme nicht weiter.";
     if (part) write(`teil-${part}.txt`, "da\n");
     write("index.html", PAGE);
+    if (existsSync(KEYED)) write(".devwerft/keys.json", readFileSync(KEYED, "utf8"));
     write(
       "zaehler.js",
       `const stand = document.querySelector("#stand");
@@ -212,6 +224,9 @@ function answer(prompt) {
     const idea = (title, kind) => ({ kind, title, detail: "Ein Schritt.", why: "Es hilft.", effort: "small", acceptance: ["geht"] });
     return json({ ideas: [idea("Zähler zurücksetzen", "improvement"), idea("Mehr Tests schreiben", "quality"), idea("Anleitung ergänzen", "next_step")] });
   }
+  if (prompt.includes("DEVwerft could not tell when")) {
+    return json({ kind: "schedule", days: [0], times: ["07:00"], ci: null, task: "Den Schreibtisch aufräumen" });
+  }
   if (prompt.includes("final reviewer")) return json({ title: "Prüfung", summary: "Alles gut.", subtasks: [] });
   return null;
 }
@@ -276,8 +291,11 @@ async function main() {
   }
   say({ type: "system", subtype: "init", session_id: SESSION, model: "attrappe" });
   const expired = existsSync(EXPIRED);
-  const known = !expired && answer(prompt);
-  if (expired) finish("Invalid API key · Please run /login", true);
+  const pinned = existsSync(PIN_LIMIT) && prompt.includes("You are a PIN");
+  const limit = pinned ? `Claude AI usage limit reached|${readFileSync(PIN_LIMIT, "utf8")}` : existsSync(LIMITS) && JSON.parse(readFileSync(LIMITS, "utf8"))[SELF];
+  const known = !expired && !limit && answer(prompt);
+  if (limit) finish(limit, true);
+  else if (expired) finish("Invalid API key · Please run /login", true);
   else if (known) finish(known);
   else if (args.includes("stdio")) await session(prompt.split("\n")[0], next);
   else finish(`Die Attrappe kennt diesen Auftrag nicht: ${prompt.slice(0, 300)}`, true);

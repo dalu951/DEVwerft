@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
   <key>NSCameraUsageDescription</key>
-  <string>Zum Scannen des Kopplungscodes auf deinem Desktop.</string>
+  <string>Zum Scannen des Kopplungscodes auf deinem Desktop und für Fotos zu einer neuen Produktidee.</string>
   <key>NSLocalNetworkUsageDescription</key>
   <string>Damit sich die App direkt im Heimnetz mit deinem Desktop verbinden kann.</string>
 </dict>

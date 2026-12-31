@@ -12,6 +12,10 @@ export function showOnly(test) {
   shows = test;
 }
 
+let entries = [];
+/** Was die Liste gerade zeigt. */
+export const listed = () => entries;
+
 /** Führt etwas aus und zeigt danach den neuen Stand oder den Fehler. */
 async function run(work) {
   message.textContent = "";
@@ -27,7 +31,7 @@ async function run(work) {
 }
 
 export async function showEntries() {
-  const entries = (await call("GET", "/api/entries")).filter(shows);
+  entries = (await call("GET", "/api/entries")).filter(shows);
   empty.hidden = entries.length > 0;
   list.replaceChildren(...entries.map(row));
 }

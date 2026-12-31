@@ -84,6 +84,30 @@
         <ul id="entries"></ul>
       </section>
       <details class="card">
+        <summary>Tabelle einlesen oder speichern</summary>
+        <div class="stack">
+          <h2>Einlesen</h2>
+          <p class="muted">Wähle in Excel „Speichern unter“ und dann „CSV UTF-8“. Bevor etwas dazukommt, siehst du eine Vorschau.</p>
+          <label class="field">CSV-Datei <input id="table-file" type="file" accept=".csv,.tsv,.txt,.xlsx,.xls,text/csv"></label>
+          <p id="table-message" class="error" role="alert"></p>
+          <form id="table-check" hidden>
+            <label class="check"><input id="table-header" type="checkbox"> Die erste Zeile enthält Überschriften</label>
+            <div id="table-columns" class="stack"></div>
+            <p id="table-summary" class="plain" role="status"></p>
+            <ul id="table-problems" aria-label="Zeilen mit Fehlern"></ul>
+            <div id="table-preview" class="wide" role="region" aria-label="Vorschau" tabindex="0"></div>
+            <div>
+              <button id="table-take">Übernehmen</button>
+              <button id="table-cancel" class="quiet" type="button">Abbrechen</button>
+            </div>
+          </form>
+          <p id="table-done" class="muted" role="status"></p>
+          <h2>Speichern</h2>
+          <p class="muted">Du bekommst alle Einträge aus der Liste oben als CSV-Datei, die Excel öffnet.</p>
+          <button id="table-save" type="button">Als Tabelle speichern</button>
+        </div>
+      </details>
+      <details class="card">
         <summary>Konto</summary>
         <p id="account-message" class="error" role="alert"></p>
         <p id="account-done" class="muted" role="status"></p>

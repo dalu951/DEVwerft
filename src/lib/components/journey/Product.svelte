@@ -4,12 +4,18 @@
   import Attachments from "#lib/components/Attachments.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
   import HelperField from "#lib/components/journey/HelperField.svelte";
+  import CareCard from "#lib/components/journey/CareCard.svelte";
+  import CoverCard from "#lib/components/journey/CoverCard.svelte";
+  import DataPanel from "#lib/components/journey/DataPanel.svelte";
+  import OfferCard from "#lib/components/backup/OfferCard.svelte";
   import EffortCard from "#lib/components/journey/EffortCard.svelte";
   import NeedCard from "#lib/components/journey/NeedCard.svelte";
+  import KeysCard from "#lib/components/journey/KeysCard.svelte";
   import LazyView from "#lib/components/LazyView.svelte";
   import TrialCard from "#lib/components/journey/TrialCard.svelte";
   import UsableCard from "#lib/components/journey/UsableCard.svelte";
   import PictureCard from "#lib/components/journey/PictureCard.svelte";
+  import SavedStates from "#lib/components/journey/SavedStates.svelte";
   import TravelDialog from "#lib/components/journey/TravelDialog.svelte";
   import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
   import PhoneCard from "#lib/components/publish/PhoneCard.svelte";
@@ -25,6 +31,7 @@
     journeyApi,
     logText,
     nowText,
+    offersCover,
     progress,
     readyText,
     runningProduct,
@@ -35,7 +42,7 @@
     type Trip,
     waitingText,
   } from "#lib/journey";
-  import { logins } from "#lib/logins";
+  import { agentName, logins } from "#lib/logins";
   import { wishText } from "#lib/preview.svelte";
   import type { Section } from "#lib/projects.svelte";
   import { terminalApi } from "#lib/terminal";
@@ -61,6 +68,7 @@
   let wish = $state("");
   const attached = new AttachmentDraft();
   let back = $state<Savepoint | null>(null);
+  let curious = $state(false);
   let stopping = $state(false);
   let changing = $state(false);
   let sent = $state(false);
@@ -78,7 +86,7 @@
   const subline = $derived.by(() => {
     switch (status.state) {
       case "working":
-        return t("journey.sub.working");
+        return j.cover ? t("journey.sub.cover", { agent: agentName(j.cover), own: agentName(j.harness) }) : t("journey.sub.working");
       case "idle":
         return readyText(j, cares);
       case "paused":
@@ -135,6 +143,27 @@
       wish = "";
       attached.reset();
     }
+  }
+
+  /** Ein laufendes Produkt kennt nur die alten Schlüssel. Es endet, damit das nächste Öffnen die neuen nimmt. */
+  async function changeKey(work: () => Promise<JourneyState | null>): Promise<boolean> {
+    if (!(await act(work))) return false;
+    try {
+      const running = runningProduct(await terminalApi.list(path));
+      if (running) {
+        await terminalApi.close(running.id);
+        hint = t("journey.keys.restarted");
+      }
+    } catch (err) {
+      error = String(err);
+    }
+    return true;
+  }
+
+  /** Erst der Wunsch, dann weiter ohne Schlüssel. So wird er gleich umgesetzt. */
+  async function replaceService(text: string): Promise<JourneyState | null> {
+    const next = await journeyApi.wish(path, text);
+    return status.state === "needs-you" && status.need === "keys" ? journeyApi.keysLater(path) : next;
   }
 
   async function restore(trip: Trip) {
@@ -239,7 +268,7 @@
         onConfirm={(picture, limit) => act(() => journeyApi.confirm(path, picture, limit))}
         onRevise={(text, files) => act(() => journeyApi.revise(path, text, files))}
       />
-    {:else}
+    {:else if status.need !== "keys"}
       <NeedCard
         need={status}
         {busy}
@@ -258,6 +287,8 @@
         onKeep={() => act(() => journeyApi.keepLocal(path))}
       />
     {/if}
+  {:else if !working && offersCover(j)}
+    <CoverCard {path} blocked={j.helper ? (j.away?.[j.helper]?.reason ?? null) : null} preferred={j.helper ?? null} {busy} onCover={(kind) => act(() => journeyApi.helper(path, kind))} />
   {:else if working}
     <div class="ui-card now" aria-live="polite">
       <span class="pulse" aria-hidden="true"></span>
@@ -268,10 +299,24 @@
     </div>
   {/if}
 
+  {#if view!.keys.length || (status.state === "needs-you" && status.need === "keys")}
+    <KeysCard
+      keys={view!.keys}
+      asks={status.state === "needs-you" && status.need === "keys"}
+      {busy}
+      onSet={(name, value) => changeKey(() => journeyApi.setKey(path, name, value))}
+      onForget={(name) => changeKey(() => journeyApi.forgetKey(path, name))}
+      onLater={() => act(() => journeyApi.keysLater(path))}
+      onWish={(text) => act(() => replaceService(text))}
+    />
+  {/if}
+
   {#if j.trial || status.state === "idle"}
     <TrialCard report={j.trial} {path} ready={status.state === "idle" && !view!.running} onShow={() => act(() => journeyApi.show(path))} />
   {/if}
   {#if j.trial && !j.trial.unseen && j.trial.pictures.length}<UsableCard usability={j.trial.usability ?? null} ready={status.state === "idle" && !view!.running} />{/if}
+
+  {#if j.care}<CareCard report={j.care} {cares} />{/if}
 
   {#if view!.steps.length}
     <div class="ui-card">
@@ -296,9 +341,15 @@
     <EffortCard effort={view!.effort} {busy} halted={status.state === "needs-you" && status.need === "budget"} onLimit={(limit) => act(() => journeyApi.limit(path, limit))} />
   {/if}
 
+  {#if j.released && status.state === "idle"}<OfferCard />{/if}
+
   {#if j.released || p.done > 0}
     <PhoneCard {path} />
     <PublishCard {path} savepoints={j.savepoints} onWish={(text) => act(() => journeyApi.wish(path, text))} />
+  {/if}
+
+  {#if view!.has_records}
+    <DataPanel {path} working={view!.running} onRestore={view!.has_copies && j.savepoints.length ? () => (back = j.savepoints[0]) : null} />
   {/if}
 
   {#if at >= 2}
@@ -329,26 +380,18 @@
     </ul>
   </div>
 
-  <details class="ui-card">
+  <details class="ui-card" bind:open={curious}>
     <summary>{t("journey.details")}</summary>
-    {#if j.savepoints.length}
-      <h2>{t("journey.saved.title")}</h2>
-      <p class="ui-muted small">{t("journey.saved.hint")}{#if view!.running} {t("journey.saved.busy")}{/if}</p>
-      <ul class="history">
-        {#each j.savepoints as s, i (s.commit)}
-          <li>
-            <span class="grow">{s.label} <span class="ui-muted small">{ago(s.at)}</span></span>
-            {#if i === 0}
-              <span class="ui-badge ui-ok">{t("journey.saved.current")}</span>
-              {#if view!.has_copies}
-                <button class="ui-btn" onclick={() => (back = s)} disabled={busy || view!.running}>{t("journey.travel.open")}</button>
-              {/if}
-            {:else}
-              <button class="ui-btn" onclick={() => (back = s)} disabled={busy || view!.running}>{t("journey.saved.back")}</button>
-            {/if}
-          </li>
-        {/each}
-      </ul>
+    {#if curious && j.savepoints.length}
+      <SavedStates
+        states={j.savepoints}
+        {path}
+        {busy}
+        running={view!.running}
+        hasCopies={view!.has_copies}
+        onBack={(state) => (back = state)}
+        onMark={(mark) => act(() => journeyApi.remember(path, mark))}
+      />
     {/if}
     <dl>
       <dt>{t("journey.folder")}</dt><dd>{path}</dd>
@@ -429,7 +472,6 @@
   .wish-text { white-space: pre-line; }
   .wishes { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
   summary { cursor: pointer; font-weight: 500; }
-  details h2 { margin-top: 18px; }
   dd { overflow-wrap: anywhere; }
   .idea { white-space: pre-wrap; }
   .end { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 18px; }

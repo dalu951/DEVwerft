@@ -30,7 +30,7 @@ Play-Konto wird die App dort mitregistriert.
 >
 > **No account and no computer needed for review:** tap "Try it without a computer" on the first screen. The demo mode shows all
 > features with made-up data: approvals and questions, conversations and follow-up messages, starting and stopping tasks, feature
-> runs, "My product" with pictures, changes, pull requests and CI. Only pairing itself (QR code or text) needs a computer. Tap
+> runs, "My product" with pictures, starting a new product from an idea and photos, changes, pull requests and CI. Only pairing itself (QR code or text) needs a computer. Tap
 > "End demo" to leave.
 >
 > **AI and consent (5.1.2(i)):** before the first message that can reach a third-party AI provider, the app names the possible
@@ -49,7 +49,7 @@ unterwegs. Ob Apple die Regel anwendet, ist offen. Dieser Text gehört in die Hi
 
 > The app is not a remote desktop client and doesn't mirror the host or any software on it. It never receives or renders the
 > host's screen, and it can't send pointer or keyboard input. It exchanges a small, fixed set of structured messages (status,
-> question, answer, new task, stop) and presents them in its own interface made for the phone, like companion apps for build servers, home
+> question, answer, new task, new product idea, stop) and presents them in its own interface made for the phone, like companion apps for build servers, home
 > automation or messaging. Each capability beyond viewing status is off until the user enables it on the computer. The app connects
 > only to a personal computer owned by the user, paired once with a QR code. There is no cloud service, no store-like interface and
 > nothing to buy.
@@ -74,7 +74,7 @@ Der QR-Scanner ML Kit meldet Google technische Daten. Das zählt als Erfassen, a
 | Erfasst oder teilt die App Daten? | Ja |
 | Geräte- oder andere IDs | erfasst, nicht geteilt, freiwillig (Koppeln geht auch per Text), Zweck: Analyse |
 | App-Leistung: Diagnose | erfasst, nicht geteilt, freiwillig, Zweck: Analyse |
-| Nachrichten, Dateien und andere Inhalte | nicht erfasst: [durchgehend verschlüsselt](https://support.google.com/googleplay/android-developer/answer/10787469) an den eigenen Rechner |
+| Nachrichten, Fotos, Dateien und andere Inhalte | nicht erfasst: [durchgehend verschlüsselt](https://support.google.com/googleplay/android-developer/answer/10787469) an den eigenen Rechner |
 | Weitergabe an den KI-Anbieter | nicht „geteilt“: Der Nutzer löst sie selbst aus und hat zugestimmt |
 | Bei der Übertragung verschlüsselt? | Ja |
 | Löschen möglich? | Ja, „Kopplung aufheben“ oder App löschen. Ein Konto gibt es nicht |
@@ -106,6 +106,7 @@ Der QR-Scanner ML Kit meldet Google technische Daten. Das zählt als Erfassen, a
 > • Unterhaltungen lesen und weiterschreiben
 > • Aufgaben starten und anhalten
 > • „Mein Produkt“ mit Bildern ansehen und Wünsche schicken
+> • Ein neues Produkt mit einer Idee und Fotos beginnen
 > • Änderungen, Pull Requests und CI prüfen
 >
 > Die Verbindung zu deinem Rechner ist durchgehend verschlüsselt. Kein Konto, keine Werbung. Was das Handy darf, legst du am
@@ -124,6 +125,7 @@ Der QR-Scanner ML Kit meldet Google technische Daten. Das zählt als Erfassen, a
 > • Read conversations and keep writing
 > • Start and stop tasks
 > • See “My product” with pictures and send wishes
+> • Start a new product with an idea and photos
 > • Check changes, pull requests and CI
 >
 > The connection to your computer is encrypted end to end. No account, no ads. You decide on your computer what the phone may do.

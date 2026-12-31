@@ -36,6 +36,17 @@ pub(crate) fn resolve(program: &str) -> Program {
     }
 }
 
+/// Wie [`resolve`], aber nur in diesem Ordner.
+pub(crate) fn resolve_at(program: &str, dir: &Path) -> Program {
+    if cfg!(windows) {
+        let found = resolve_in(program, dir.as_os_str());
+        if found.name != program {
+            return found;
+        }
+    }
+    Program::plain(dir.join(program).display().to_string())
+}
+
 /// Der erste Ordner im Suchpfad entscheidet, wie im Terminal des Nutzers.
 fn resolve_in(program: &str, path: &OsStr) -> Program {
     // Relative Einträge hingen vom Ordner ab, in dem die App gerade läuft.

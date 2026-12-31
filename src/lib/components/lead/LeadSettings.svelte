@@ -38,6 +38,10 @@
     <label class="check"><input type="checkbox" checked={settings.merge} onchange={(e) => change({ merge: e.currentTarget.checked, push: settings.push && e.currentTarget.checked })} />{t("lead.merge")}</label>
     <label class="check"><input type="checkbox" checked={settings.push} disabled={!settings.merge} onchange={(e) => change({ push: e.currentTarget.checked })} />{t("lead.push")}</label>
     <div class="all">
+      <label class="check"><input type="checkbox" checked={settings.resume} onchange={(e) => change({ resume: e.currentTarget.checked })} />{t("lead.resume")}</label>
+      <p class="muted">{t("lead.resumeText")}</p>
+    </div>
+    <div class="all">
       <button class="secondary" disabled={everything} onclick={() => onChange(all)}>{t("lead.allowAll")}</button>
       <p class="muted">{t("lead.allowAllText")}</p>
     </div>

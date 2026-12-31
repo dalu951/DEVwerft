@@ -4,6 +4,7 @@
 //! DEVwerft. Nur Sicherheitskorrekturen kommen sofort.
 
 mod classic;
+mod close;
 mod cooldown;
 mod gate;
 mod private;
@@ -27,6 +28,7 @@ use super::lockfiles::LockedPackage;
 use super::security::{find_malware, find_vulnerabilities, version_key};
 use crate::forge::ForgeError;
 
+pub use close::close_holes;
 pub use cooldown::{Cooldown, CooldownStore};
 pub use gate::PackageGate;
 pub use raise::{RaiseError, Want, can_raise, locked_version, manifests_naming, raise, relock};

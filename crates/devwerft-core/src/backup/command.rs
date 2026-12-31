@@ -60,6 +60,7 @@ pub(crate) fn git(dir: &Path, git_dir: Option<&Path>, auth: Option<&GitAuth>) ->
 pub(crate) fn run(cmd: &mut Command, input: Option<&[u8]>) -> Result<Output, BackupError> {
     let start =
         |e: std::io::Error| BackupError::Git(crate::toolbox::ToolboxError::not_started("git", &e));
+    let _busy = crate::process::in_use();
     let output = match input {
         None => cmd.stdin(Stdio::null()).output().map_err(start)?,
         Some(input) => {
@@ -90,8 +91,21 @@ pub(crate) fn run(cmd: &mut Command, input: Option<&[u8]>) -> Result<Output, Bac
     })
 }
 
+const NO_SPACE: &str = "Auf dem Laufwerk ist kein Platz mehr.";
+
+pub(super) fn out_of_space(stderr: &str) -> bool {
+    ["No space left on device", "Disk quota exceeded"]
+        .iter()
+        .any(|text| stderr.contains(text))
+}
+
+/// Erkennt den Satz wieder, den [`explain`] daraus macht.
+pub(super) fn is_out_of_space(text: &str) -> bool {
+    text == NO_SPACE
+}
+
 /// Fehlermeldung von git in Worten, die ohne Git-Wissen verständlich sind.
-fn explain(stderr: &str) -> String {
+pub(super) fn explain(stderr: &str) -> String {
     let has = |needles: &[&str]| needles.iter().any(|n| stderr.contains(n));
     if has(&[
         "Authentication failed",
@@ -106,8 +120,8 @@ fn explain(stderr: &str) -> String {
         return "Das Ziel-Repository gibt es nicht (mehr) oder das Konto darf es nicht sehen."
             .into();
     }
-    if has(&["No space left on device", "Disk quota exceeded"]) {
-        return "Auf dem Laufwerk ist kein Platz mehr.".into();
+    if out_of_space(stderr) {
+        return NO_SPACE.into();
     }
     if has(&["Could not resolve host", "unable to access"]) {
         return "Der Dienst ist gerade nicht erreichbar.".into();

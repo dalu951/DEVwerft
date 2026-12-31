@@ -8,18 +8,22 @@ import {
   dataChoice,
   dataOptions,
   dataValue,
+  groupStates,
   headline,
   journeyApi,
   chosenWays,
   logText,
   nowText,
-  partlyChecked,
+  leftOpen,
   progress,
   runningProduct,
   startScript,
+  stateName,
   station,
   suggestName,
   waitingText,
+  offersCover,
+  withAnswers,
   type JourneyState,
   type LogKind,
   type Outlook,
@@ -32,9 +36,11 @@ function view(status: Status, more: Partial<JourneyState["journey"]> = {}): Jour
   return {
     running: false,
     has_copies: false,
+    has_records: false,
     waits_for: null,
     steps: [],
     effort: null,
+    keys: [],
     live: { task: null, phase: null, tool: "", detail: "" },
     journey: {
       project: "/p",
@@ -99,8 +105,8 @@ describe("Mein Produkt", () => {
 
   it("hat für jeden Verlaufseintrag einen Text", () => {
     const kinds: LogKind[] = [
-      "started", "picture-ready", "confirmed", "planned", "wish-planned", "marks-planned", "edited", "task-done", "task-retry", "task-split", "helper-took", "helper-away", "task-stuck",
-      "task-skipped", "polishing", "repaired", "finished", "care-updated", "care-ok", "care-skipped", "open-issue", "unchecked",
+      "started", "picture-ready", "confirmed", "planned", "wish-planned", "marks-planned", "route-changed", "edited", "task-done", "task-retry", "task-split", "helper-took", "helper-away", "task-stuck",
+      "task-skipped", "polishing", "repaired", "finished", "care-updated", "care-ok", "care-skipped", "open-issue", "unchecked", "care-open",
       "waiting", "paused", "restored", "own-changes-saved",
     ];
     for (const locale of ["de", "en"] as const) {
@@ -114,9 +120,10 @@ describe("Mein Produkt", () => {
 
   it("weiß, ob bei der letzten Prüfung etwas offen blieb", () => {
     const log = (...kinds: LogKind[]) => kinds.map((kind) => ({ at: 0, kind, detail: "" }));
-    expect(partlyChecked(log("care-updated", "unchecked", "finished"))).toBe(true);
-    expect(partlyChecked(log("care-ok", "unchecked", "finished"))).toBe(false);
-    expect(partlyChecked([])).toBe(false);
+    expect(leftOpen(log("care-updated", "unchecked", "finished"))).toBe("unchecked");
+    expect(leftOpen(log("care-open", "unchecked", "finished"))).toBe("care-open");
+    expect(leftOpen(log("care-ok", "unchecked", "finished"))).toBeNull();
+    expect(leftOpen([])).toBeNull();
   });
 
   it("startet das Produkt nur einmal und bevorzugt den Startbefehl", () => {
@@ -142,6 +149,17 @@ describe("Mein Produkt", () => {
     expect(dataChoice("7")).toEqual({ kind: "copy", id: "7" });
   });
 
+  it("zeigt gemerkte Stände zuerst und nennt sie beim eigenen Namen", () => {
+    const states = [
+      { commit: "c", label: "Drucken", at: 3 },
+      { commit: "b", label: "Suche", at: 2, name: "Sommerfest", starred: true },
+      { commit: "a", label: "Liste", at: 1 },
+    ];
+    const { starred, others } = groupStates(states);
+    expect(starred.map(stateName)).toEqual(["Sommerfest"]);
+    expect(others.map(stateName)).toEqual(["Drucken", "Liste"]);
+  });
+
   it("ruft die passenden Befehle auf", async () => {
     const picture = { title: "x" } as ProductPicture;
     await journeyApi.get("/p");
@@ -154,13 +172,16 @@ describe("Mein Produkt", () => {
     await journeyApi.resume("/p");
     await journeyApi.retry("/p", "tipp");
     await journeyApi.helper("/p", "codex");
+    await journeyApi.remember("/p", { commit: "c", name: "x", starred: true });
+    await journeyApi.states("/p");
+    await journeyApi.statePicture("/p", "c");
     await journeyApi.skip("/p");
     await journeyApi.outlook("/p", "abc");
     await journeyApi.restore("/p", { commit: "abc", data: { kind: "keep" }, leave_out: false });
     await journeyApi.remove("/p");
     await journeyApi.openPage("/p");
     expect(invoke.mock.calls.map((c) => c[0])).toEqual(
-      ["get", "agents", "start", "confirm", "revise", "wish", "pause", "resume", "retry", "helper", "skip", "outlook", "restore", "remove", "open_page"].map(
+      ["get", "agents", "start", "confirm", "revise", "wish", "pause", "resume", "retry", "helper", "remember", "states", "state_picture", "skip", "outlook", "restore", "remove", "open_page"].map(
         (c) => `journey_${c}`,
       ),
     );
@@ -184,6 +205,22 @@ describe("Vorschläge für einen Schritt, der hakt", () => {
   });
 });
 
+describe("Einspringen auf der Wartekarte", () => {
+  const limit = { state: "waiting", reason: "limit", until: 9 } as const;
+  const offers = (more: Partial<Parameters<typeof offersCover>[0]>) => offersCover({ status: limit, harness: "claude", ...more });
+
+  it("schlägt nur vor, was die Pause wirklich beendet", () => {
+    expect(offers({})).toBe(true);
+    expect(offers({ helper: "claude" })).toBe(true);
+    // Auch die Vertretung ist ausgeschöpft: Da hilft nur warten.
+    expect(offers({ helper: "codex", away: { codex: { until: 9, reason: null } } })).toBe(false);
+    // Fehlt ihr nur die Anmeldung, lässt sich das lösen.
+    expect(offers({ helper: "codex", away: { codex: { until: 9, reason: "Not logged in" } } })).toBe(true);
+    expect(offers({ status: { ...limit, reason: "network" } })).toBe(false);
+    expect(offers({ status: { state: "working" } })).toBe(false);
+  });
+});
+
 describe("Pause an der Nutzungsgrenze", () => {
   it("nennt den Tag, wenn es erst später weitergeht", () => {
     const now = new Date(2026, 11, 23, 20, 0);
@@ -191,5 +228,15 @@ describe("Pause an der Nutzungsgrenze", () => {
       waitingText({ state: "waiting", reason: "limit", until: date.getTime() / 1000 }, now);
     expect(text(new Date(2026, 11, 23, 23, 30))).toContain("Um 23:30");
     expect(text(new Date(2026, 11, 28, 12, 0))).toMatch(/Am 28\. Dez\.?, 12:00/);
+  });
+});
+
+describe("Änderungswunsch zum Bild", () => {
+  const ask = (question: string) => ({ question, options: ["Ja", "Nein"], recommended: 0, answer: null });
+  const questions = [ask("Nur für dich?"), ask("Mit Preisen?")];
+
+  it("nimmt mit, was schon beantwortet ist, und nur das", () => {
+    expect(withAnswers("Ohne Fotos ", questions, { 1: "Nein" })).toBe("Ohne Fotos\n\nMit Preisen? Nein");
+    expect(withAnswers("Ohne Fotos", questions, {})).toBe("Ohne Fotos");
   });
 });

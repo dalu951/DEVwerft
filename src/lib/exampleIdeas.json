@@ -1,0 +1,14 @@
+[
+  {"id": "shopping", "group": "family", "storage": "accounts", "needs": ["list", "tick", "share"]},
+  {"id": "recipes", "group": "family", "storage": "accounts", "needs": ["list", "share", "private"]},
+  {"id": "chores", "group": "family", "storage": "accounts", "needs": ["list", "tick", "share"]},
+  {"id": "budget", "group": "family", "storage": "data", "needs": ["list"]},
+  {"id": "members", "group": "club", "storage": "data", "needs": ["list", "tick"]},
+  {"id": "helpers", "group": "club", "storage": "accounts", "needs": ["list", "share"]},
+  {"id": "lending", "group": "club", "storage": "accounts", "needs": ["list", "tick", "share"]},
+  {"id": "cashbook", "group": "club", "storage": "data", "needs": ["list"]},
+  {"id": "customers", "group": "business", "storage": "data", "needs": ["list"]},
+  {"id": "stock", "group": "business", "storage": "data", "needs": ["list"]},
+  {"id": "orders", "group": "business", "storage": "accounts", "needs": ["list", "tick", "share"]},
+  {"id": "hours", "group": "business", "storage": "accounts", "needs": ["list", "private"]}
+]

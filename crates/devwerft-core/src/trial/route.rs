@@ -81,8 +81,34 @@ impl Route {
     }
 }
 
+/// Was der Agent zu einer Funktion sagt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Answer {
+    Route(Route),
+    /// Warum sie sich nicht vorführen lässt.
+    Skip(String),
+    /// Der bekannte Klickweg stimmt, das Produkt ist kaputt.
+    Keep,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Proposal {
+    pub feature: String,
+    pub answer: Answer,
+    /// Nummer des Wunsches, der diese Änderung verlangt, ab 1.
+    pub wish: Option<usize>,
+}
+
+/// Ein aufgehobener Klickweg, der nicht mehr klappt, und die Wünsche, die ihn
+/// geändert haben könnten (ADR-0125).
+pub(crate) struct Guarded {
+    pub route: Route,
+    pub failure: Failure,
+    pub wishes: Vec<String>,
+}
+
 #[derive(Deserialize)]
-struct Answer {
+struct Reply {
     routes: Vec<Entry>,
 }
 
@@ -93,44 +119,49 @@ struct Entry {
     steps: Vec<Step>,
     #[serde(default)]
     skip: Option<String>,
+    #[serde(default)]
+    keep: bool,
+    #[serde(default)]
+    wish: Option<usize>,
 }
 
 /// Liest die Antwort des Agenten: je Funktion ein Klickweg oder ein Grund,
 /// warum es keinen gibt. Was fehlt, bleibt weg.
-#[allow(clippy::type_complexity)]
-pub fn parse_routes(
-    text: &str,
-    features: &[String],
-) -> Result<Vec<(String, Result<Route, String>)>, String> {
+pub fn parse_routes(text: &str, features: &[String]) -> Result<Vec<Proposal>, String> {
     let mut reason = "no JSON object found".to_string();
     for candidate in fenced_blocks(text).into_iter().chain(first_object(text)) {
-        let answer = match serde_json::from_str::<Answer>(&candidate) {
-            Ok(answer) => answer,
+        let reply = match serde_json::from_str::<Reply>(&candidate) {
+            Ok(reply) => reply,
             Err(err) => {
                 reason = err.to_string();
                 continue;
             }
         };
-        let mut found: Vec<(String, Result<Route, String>)> = Vec::new();
-        for entry in answer.routes {
+        let mut found: Vec<Proposal> = Vec::new();
+        for entry in reply.routes {
             let Some(feature) = entry
                 .feature
                 .checked_sub(1)
                 .and_then(|i| features.get(i))
-                .filter(|f| !found.iter().any(|(known, _)| known == *f))
+                .filter(|f| !found.iter().any(|known| known.feature == **f))
             else {
                 continue;
             };
             let skip = entry.skip.filter(|s| !s.trim().is_empty());
-            let value = match skip {
-                Some(why) => Err(why.trim().chars().take(300).collect()),
-                None if sound(&entry.steps) => Ok(Route {
+            let answer = match skip {
+                _ if entry.keep => Answer::Keep,
+                Some(why) => Answer::Skip(why.trim().chars().take(300).collect()),
+                None if sound(&entry.steps) => Answer::Route(Route {
                     feature: feature.clone(),
                     steps: entry.steps,
                 }),
                 None => continue,
             };
-            found.push((feature.clone(), value));
+            found.push(Proposal {
+                feature: feature.clone(),
+                answer,
+                wish: entry.wish,
+            });
         }
         if !found.is_empty() {
             return Ok(found);
@@ -141,7 +172,7 @@ pub fn parse_routes(
 }
 
 /// Ein Klickweg muss mit einem Beweis enden.
-fn sound(steps: &[Step]) -> bool {
+pub(super) fn sound(steps: &[Step]) -> bool {
     let filled = |s: &str| !s.trim().is_empty();
     steps.len() <= MAX_STEPS
         && steps.last().is_some_and(|s| !s.acts())
@@ -175,6 +206,7 @@ pub(crate) fn ask_routes(
     wishes: &[String],
     outline: &str,
     failed: &[(Route, Failure)],
+    guarded: &[Guarded],
 ) -> String {
     let list: String = features
         .iter()
@@ -202,13 +234,35 @@ pub(crate) fn ask_routes(
             )
         })
         .collect();
+    let guarded: String = guarded.iter().map(protected).collect();
     format!(
         "Devwerft opens the finished product in a real browser and uses every feature once, to \
          prove to a user who cannot program that it works. Read the code and write down the \
          clicks. Do not edit files and do not run commands.\n\n<product>\n{product}\n</product>\n\
-         {wishes}\nFeatures:\n{list}\nWhat the start page currently shows:\n{}\n{NOTICE}\n{failed}\n{}",
+         {wishes}\nFeatures:\n{list}\nWhat the start page currently shows:\n{}\n{NOTICE}\n{failed}{guarded}\n{}",
         fence(Source::Page, outline),
         RULES.replace("{language}", language)
+    )
+}
+
+/// Ein bestandener Weg ist ein Test. Ihn an das kaputte Produkt anzupassen,
+/// würde den Fehler verstecken.
+fn protected(guarded: &Guarded) -> String {
+    let wishes: String = (1..)
+        .zip(&guarded.wishes)
+        .map(|(nr, wish)| format!("{nr}. {wish}\n"))
+        .collect();
+    format!(
+        "\nThis route for „{}“ is a permanent test. It passed before and now fails: {}\n\
+         Reason: {}\nSince then the user wished:\n{wishes}\
+         If one of these wishes asks for a change of exactly this feature, return the route \
+         that fits the code now, or \"skip\" if the wish removed the feature, and add \
+         \"wish\" with the number of that wish. If the failure is only a side effect of a wish \
+         about something else, or if in doubt, return {{\"feature\":number,\"keep\":true}}: then \
+         the product gets repaired, not the test.\n",
+        guarded.route.feature,
+        serde_json::to_string(&guarded.route.steps).unwrap_or_default(),
+        guarded.failure.detail
     )
 }
 
@@ -240,10 +294,22 @@ mod tests {
 ```"#;
         let found = parse_routes(text, &features()).unwrap();
         assert_eq!(found.len(), 2, "ohne Beweis und unbekannt fällt weg");
-        let route = found[0].1.as_ref().unwrap();
+        let Answer::Route(route) = &found[0].answer else {
+            panic!("{found:?}");
+        };
         assert_eq!(route.feature, "Eintragen");
         assert!(route.steps[0].acts() && !route.steps[2].acts());
-        assert_eq!(found[1].1, Err("Verschickt E-Mails.".into()));
+        assert_eq!(found[1].answer, Answer::Skip("Verschickt E-Mails.".into()));
+        assert_eq!(found[0].wish, None);
+    }
+
+    #[test]
+    fn liest_ob_ein_wunsch_den_weg_aendert() {
+        let text = r#"{"routes":[{"feature":1,"keep":true},
+            {"feature":2,"wish":2,"steps":[{"do":"expect","text":"x"}]}]}"#;
+        let found = parse_routes(text, &features()).unwrap();
+        assert_eq!(found[0].answer, Answer::Keep);
+        assert_eq!(found[1].wish, Some(2));
     }
 
     #[test]
@@ -280,7 +346,12 @@ mod tests {
             &features(),
             &["ohne Mails".into()],
             "button Neu",
-            &[(route, failure)],
+            &[(route.clone(), failure.clone())],
+            &[Guarded {
+                route,
+                failure,
+                wishes: vec!["grüner Knopf".into()],
+            }],
         );
         for part in [
             "2. Mailen",
@@ -288,6 +359,9 @@ mod tests {
             "button Neu",
             "nothing there",
             "in German",
+            "permanent test",
+            "1. grüner Knopf",
+            r#"{"feature":number,"keep":true}"#,
         ] {
             assert!(text.contains(part), "{part}");
         }

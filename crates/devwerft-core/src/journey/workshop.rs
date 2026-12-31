@@ -13,39 +13,43 @@ use serde::Serialize;
 use super::draft::{DraftFile, Notebook, reopen};
 use super::drive::{Crew, Inspection, MAX_ATTEMPTS, Problem};
 use super::effort::Estimate;
+use super::keys::{self, Keys, ProductKey};
 use super::model::{Journey, StuckTask, TaskRef};
 use super::picture::{self, ProductPicture, Storage, language_name, parse_picture};
 use super::rehearse::rehearse;
+use super::report::{self, Facts, HOLE};
 use super::rescue::dropped_with;
 use super::runner::ReadyChecker;
 use super::struggle::Way;
-use super::travel::repo_dir;
+use super::travel::{bring_file, repo_dir};
 use super::trouble::{Trouble, classify};
 use crate::care::{
     Cooldown, DepsError, DirRunner, Inspector, LockedPackage, PackageGate, Vulnerability,
-    commit_updates, detect_projects, find_secrets, git_command, scan_packages, scan_secrets,
+    close_holes, commit_updates, detect_projects, find_secrets, git_command, scan_packages,
+    scan_secrets,
 };
 use crate::ciwatch::{FailedCheck, FixTarget, Order, Repair, RepairEvent};
 use crate::design;
 use crate::diagnostics;
 use crate::flow::PARKED;
 use crate::flow::{
-    Agent, AgentStep, CheckResult, Checker, Flow, FlowEvent, FlowLimits, GitWorkspace, Phase,
-    Progress, RoadmapTask,
+    Agent, AgentStep, CheckResult, Checker, Flow, FlowEvent, FlowLimits, GitWorkspace, Memory,
+    Phase, Progress, RoadmapTask,
 };
 use crate::foreign::{NOTICE, Source, fence};
 use crate::forge::HttpClient;
 use crate::git::{GitError, Repo};
 use crate::harness::{Autonomy, HarnessKind};
 use crate::preview::split;
+use crate::process::HeldOutput;
 use crate::project::{Block, add_block, node_is_enough};
-use crate::publish::inspect_access;
+use crate::publish::{inspect_access, packages_at};
 use crate::research::{
     Knowledge, Research, ResearchEvent, ResearchReport, Subtask, parse_report, plan_into_roadmap,
 };
 use crate::roadmap::{self, Change, TaskStatus, next_tasks, store, task_blocked};
 use crate::stranger::Audience;
-use crate::trial::{Look, Visit};
+use crate::trial::{KEPT, Look, Report, Visit, picture_file};
 use crate::vault::{self, DATA, Vault};
 
 /// Branches, die DEVwerft selbst anlegt und deshalb aufräumen darf.
@@ -94,7 +98,9 @@ const EXCLUDES: [&str; 5] = [
 
 /// Regeln für jeden Auftrag, passend dazu, ob das Produkt einen Server hat.
 fn quality(root: &Path) -> String {
-    let reach = if Block::of(root).is_some() {
+    let server = Block::of(root).is_some();
+    let keys = keys::rules(server);
+    let reach = if server {
         "- Foundation: the repository already contains a tested web app with its own server and \
 database; AGENTS.md describes it. Extend it and replace its example entries, never swap it for \
 another framework, database or cloud service, and add packages only if there is no way around \
@@ -107,7 +113,17 @@ DEVwerft runs it on a copy of the real data first and rejects the step if an ent
 without a server of its own, so it can be put online as plain files. `npm run build` (if there is \
 one) writes them to `dist/`. Load files with relative addresses and use hash routes."
     };
-    format!("{QUALITY}\n{reach}")
+    let kept = if root.join(KEPT).is_file() {
+        format!(
+            "\n- Features that already work: `{KEPT}` lists how a visitor uses them. DEVwerft plays \
+             every route in a real browser afterwards. Each one has to keep working with the same \
+             visible names, unless this step asks for a change of exactly that feature. Never edit \
+             that file."
+        )
+    } else {
+        String::new()
+    };
+    format!("{QUALITY}\n{reach}\n{keys}{kept}")
 }
 
 const QUALITY: &str = "\
@@ -162,8 +178,9 @@ type ShowProduct<'a> = dyn Fn(&Look<'_>) -> Visit + 'a;
 /// Alles, was die Werkstatt von außen braucht.
 pub struct Supplies<'a> {
     pub agent: &'a dyn Fn(Autonomy) -> Box<dyn Agent>,
-    /// Ein anderer Agent zum Bauen (ADR-0112). Fehler, wenn er nicht bereitsteht.
-    pub helper: &'a dyn Fn(HarnessKind) -> Result<Box<dyn Agent>, String>,
+    /// Ein anderer Agent als der des Produkts (ADR-0112, ADR-0120). Fehler, wenn
+    /// er nicht bereitsteht.
+    pub helper: &'a dyn Fn(HarnessKind, Autonomy) -> Result<Box<dyn Agent>, String>,
     pub knowledge: Option<&'a dyn Knowledge>,
     /// Sucht bekannte Schwachstellen. Ohne Netz ein Fehler, dann entfällt sie.
     pub vulnerabilities: &'a FindVulnerabilities<'a>,
@@ -183,6 +200,8 @@ pub struct Supplies<'a> {
     /// Öffnet das fertige Produkt im Browser (ADR-0063). `None` lässt den
     /// Probelauf aus.
     pub show: Option<&'a ShowProduct<'a>>,
+    /// Zugangsschlüssel des Produkts (ADR-0129), nie ihre Werte.
+    pub keys: Option<&'a dyn Keys>,
     pub cancel: &'a Arc<AtomicBool>,
 }
 
@@ -208,7 +227,7 @@ pub(super) fn failed(err: impl std::fmt::Display) -> Trouble {
 pub(super) fn git(root: &Path, args: &[&str]) -> Result<String, Trouble> {
     let out = git_command(root, None)
         .args(args)
-        .output()
+        .held_output()
         .map_err(|e| failed(crate::toolbox::ToolboxError::not_started("git", &e)))?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
@@ -530,14 +549,23 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
         }
     }
 
+    /// Der Agent für den laufenden Schritt: `by`, sonst der des Produkts.
+    fn hire(&self, by: Option<HarnessKind>, autonomy: Autonomy) -> Result<Box<dyn Agent>, Trouble> {
+        match by {
+            Some(kind) => (self.supplies.helper)(kind, autonomy).map_err(Trouble::Agent),
+            None => Ok((self.supplies.agent)(autonomy)),
+        }
+    }
+
     /// Fragt nur lesend und lässt eine unlesbare Antwort einmal wiederholen.
     pub(super) fn ask<T>(
         &mut self,
+        journey: &Journey,
         prompt: String,
         read: impl Fn(&str) -> Result<T, String>,
         again: impl Fn(&str) -> String,
     ) -> Result<T, Trouble> {
-        let mut agent = (self.supplies.agent)(Autonomy::ReadOnly);
+        let mut agent = self.hire(journey.cover, Autonomy::ReadOnly)?;
         let mut prompt = prompt;
         for last in [false, true] {
             self.stopped()?;
@@ -579,7 +607,7 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
     ) -> Result<(String, String), Trouble> {
         self.keep_data();
         self.checker.begin();
-        let mut agent = (self.supplies.agent)(Autonomy::Careful);
+        let mut agent = self.hire(journey.cover, Autonomy::Careful)?;
         let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
         let emit = &mut *self.emit;
         let repair = Repair {
@@ -609,13 +637,97 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
         }
     }
 
+    /// Schließt Lücken in Paketen ohne Agenten (ADR-0114). `None`, wenn das nicht
+    /// geht oder danach etwas nicht mehr läuft; der Stand ist dann wie vorher.
+    fn close_holes(&mut self, journey: &Journey) -> Result<Option<Built>, Trouble> {
+        // Ohne Prüfungen sieht niemand, ob ein großer Sprung etwas zerstört.
+        if self.checker.checks().is_empty() {
+            return Ok(None);
+        }
+        self.keep_data();
+        self.checker.begin();
+        let repo = self.repo()?;
+        let mut workspace = GitWorkspace::open(&self.root)?.stoppable(self.supplies.cancel);
+        let (branch, _) = crate::flow::Workspace::start_branch(&mut workspace, REPAIR_BRANCH)?;
+        let result = self.raise_and_check(&repo);
+        if matches!(result, Ok(true)) {
+            return Ok(Some(Built {
+                commit: self.adopt(&journey.base, &branch, REPAIR_BRANCH)?,
+                summary: "Sicherheitslücken in Bausteinen geschlossen".into(),
+            }));
+        }
+        // Der Ordner war sauber: Was jetzt neu ist, stammt aus diesem Versuch.
+        for change in repo.status().map_err(failed)? {
+            if change.unstaged == Some(crate::git::ChangeKind::Untracked) {
+                let _ = std::fs::remove_file(self.root.join(&change.path));
+            }
+        }
+        repo.abandon_branch(&branch, &journey.base)
+            .map_err(failed)?;
+        self.stopped()?;
+        match result {
+            // Dann ist der Agent an der Reihe.
+            Err(Trouble::Failed(reason)) => {
+                diagnostics::private_fault("Lücken nicht selbst geschlossen", reason);
+                Ok(None)
+            }
+            other => other.map(|_| None),
+        }
+    }
+
+    /// Sind danach weniger Lücken offen, und läuft noch alles? Den Blick in den
+    /// Browser holt die nächste Endkontrolle nach.
+    fn raise_and_check(&mut self, repo: &Repo) -> Result<bool, Trouble> {
+        let open = |shop: &Self| {
+            (shop.supplies.vulnerabilities)(&scan_packages(&shop.root).packages)
+                .map(|holes| holes.iter().filter(|v| v.fixed.is_some()).count())
+                .map_err(failed)
+        };
+        let before = open(self)?;
+        let PackageRules { http, cooldown } = self.supplies.packages;
+        let inspector =
+            Inspector::new(http, cooldown, chrono::Utc::now()).with_registries_of(&self.root);
+        close_holes(&self.root, &self.runner, &inspector).map_err(failed)?;
+        self.stopped()?;
+        if repo.status().map_err(failed)?.is_empty() {
+            return Ok(false);
+        }
+        if let Some(gate) = self.checker.gate()?.filter(CheckResult::failed) {
+            return Err(failed(gate.output));
+        }
+        for check in self.checker.checks() {
+            self.stopped()?;
+            let result = self.checker.run(&check);
+            if result.failed() {
+                return Err(failed(format!("{}: {}", result.name, result.output)));
+            }
+        }
+        // Erst jetzt: Die Schranke kann Versionen noch getauscht haben.
+        if open(self)? >= before {
+            return Ok(false);
+        }
+        guard_secrets(repo, &self.root)?;
+        commit_all(repo, "fix(deps): Sicherheitslücken in Bausteinen schließen")?;
+        Ok(true)
+    }
+
     /// Der geprüfte Zwischenstand dieser Aufgabe, falls sie unterbrochen wurde.
-    /// Das Projekt steht danach auf ihrem Branch.
-    fn unfinished(&self, base: &str, task: &TaskRef) -> Result<Option<Progress>, Trouble> {
+    /// Das Projekt steht danach auf ihrem Branch. Mit der Unterhaltung eines
+    /// anderen Agenten kann `worker` nichts anfangen, mit dem Stand schon.
+    fn unfinished(
+        &self,
+        journey: &Journey,
+        task: &TaskRef,
+        worker: HarnessKind,
+    ) -> Result<Option<Progress>, Trouble> {
+        let base = &journey.base;
         let file = DraftFile(&self.supplies.draft);
-        let Some(draft) = file.load().filter(|d| d.task == task.id) else {
+        let Some(mut draft) = file.load().filter(|d| d.task == task.id) else {
             return Ok(None);
         };
+        if draft.by.unwrap_or(journey.harness) != worker {
+            draft.progress.memory = Memory::default();
+        }
         let repo = self.repo()?;
         match reopen(&repo, &self.root, base, &draft.progress) {
             Ok(true) => return Ok(Some(draft.progress)),
@@ -639,6 +751,28 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
         }
     }
 
+    /// Legt das Startbild des Probelaufs zum jetzigen Stand.
+    fn portray(&self, journey: &Journey, report: &Report) {
+        let (Some(state), Some(name)) = (journey.savepoints.first(), report.pictures.first())
+        else {
+            return;
+        };
+        let known: Vec<&str> = journey
+            .savepoints
+            .iter()
+            .map(|s| s.commit.as_str())
+            .collect();
+        if let Some(file) = picture_file(&self.root, name)
+            && let Err(err) = self
+                .supplies
+                .vault
+                .album()
+                .take(&state.commit, &file, &known)
+        {
+            diagnostics::fault("Startbild des Stands nicht abgelegt", err);
+        }
+    }
+
     /// Sichert die Daten noch einmal und probiert neue Umstellungen an der Kopie.
     fn rehearse(&self) -> Result<(), Trouble> {
         let data = self.root.join(DATA);
@@ -655,10 +789,23 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
         Ok(())
     }
 
+    /// Ein Agent darf die Klickwege, an denen seine Arbeit gemessen wird, nicht
+    /// ändern (ADR-0125). Das Projekt steht auf seinem Branch.
+    fn shield_routes(&self, base: &str) -> Result<(), Trouble> {
+        if bring_file(&self.root, base, KEPT)? {
+            self.repo()?
+                .commit("chore: Klickwege wiederhergestellt")
+                .map_err(failed)?;
+        }
+        Ok(())
+    }
+
     /// Nimmt einen geprüften Branch in den Hauptstand auf.
     fn adopt(&self, base: &str, branch: &str, attempts_of: &str) -> Result<String, Trouble> {
         self.rehearse()?;
         let repo = self.repo()?;
+        repo.switch_branch(branch).map_err(failed)?;
+        self.shield_routes(base)?;
         repo.switch_branch(base).map_err(failed)?;
         git(&self.root, &["merge", "--ff-only", "--quiet", branch])?;
         let numbered = format!("{attempts_of}-");
@@ -706,9 +853,39 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
         Ok(())
     }
 
+    pub(super) fn keys(&self) -> Vec<ProductKey> {
+        self.supplies
+            .keys
+            .map(|keys| keys.list(&self.root))
+            .unwrap_or_default()
+    }
+
+    /// Stimmt die Liste der Schlüssel, und steht keiner davon im Projekt?
+    fn key_problems(&self, repo: &Repo) -> Result<Vec<Problem>, Trouble> {
+        let mut problems = Vec::new();
+        if let Some(flaw) = keys::flaw(&self.root) {
+            problems.push(Problem::blocking("Liste der Zugangsschlüssel", flaw));
+        }
+        if let Some(keys) = self.supplies.keys {
+            let files = repo.tracked_files().map_err(failed)?;
+            let told = keys.told_in(&self.root, &files).map_err(failed)?;
+            if !told.is_empty() {
+                problems.push(Problem::blocking(
+                    "Zugangsschlüssel im Projekt",
+                    format!(
+                        "An access key the user entered stands in these files:\n- {}\nRemove it \
+                         there and make sure the product never writes it into a file.",
+                        told.join("\n- ")
+                    ),
+                ));
+            }
+        }
+        Ok(problems)
+    }
+
     /// Kommen Fremde oder andere Konten an Daten? Probiert es am fertigen Stand
-    /// aus (ADR-0064).
-    fn open_data(&self) -> Vec<Problem> {
+    /// aus (ADR-0064). Sagt auch, ob es sich ausprobieren ließ.
+    fn open_data(&self) -> (bool, Vec<Problem>) {
         let report = inspect_access(&self.root, "HEAD", &self.runner, self.supplies.cancel);
         let list = |audience: Audience| {
             let found: Vec<String> = report
@@ -748,7 +925,8 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
                 ),
             )
         });
-        strangers.into_iter().chain(members).collect()
+        let problems = strangers.into_iter().chain(members).collect();
+        (report.is_some(), problems)
     }
 
     /// Plant einen Bericht ein und sichert den Plan.
@@ -870,6 +1048,11 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         (self.supplies.forecast)(journey)
     }
 
+    fn open_keys(&mut self, _: &Journey) -> Vec<String> {
+        let open = self.keys().into_iter().filter(ProductKey::open);
+        open.map(|key| key.service).collect()
+    }
+
     fn spent(&mut self, journey: &Journey) -> Option<u64> {
         (self.supplies.spent)(journey)
     }
@@ -888,7 +1071,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
                  nothing about colours, fonts or style.",
             );
         }
-        self.ask(prompt, parse_picture, picture::format_prompt)
+        self.ask(journey, prompt, parse_picture, picture::format_prompt)
     }
 
     fn plan(&mut self, journey: &Journey, wish: Option<&str>) -> Result<usize, Trouble> {
@@ -914,7 +1097,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             self.lay_foundation(journey)?;
         }
         let goal = plan_goal(&self.root, journey, wish, &tools) + &look(&self.root);
-        let mut agent = (self.supplies.agent)(Autonomy::ReadOnly);
+        let mut agent = self.hire(journey.cover, Autonomy::ReadOnly)?;
         let emit = &mut *self.emit;
         let outcome = Research {
             agent: agent.as_mut(),
@@ -964,10 +1147,8 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         hint: Option<&str>,
         by: Option<HarnessKind>,
     ) -> Result<Built, Trouble> {
-        let mut agent = match by {
-            Some(kind) => (self.supplies.helper)(kind).map_err(Trouble::Agent)?,
-            None => (self.supplies.agent)(Autonomy::Careful),
-        };
+        let mut agent = self.hire(by, Autonomy::Careful)?;
+        let worker = by.unwrap_or(journey.harness);
         let mut tracker = RoadmapTask::load(&self.root, &task.id, (self.supplies.today)())?;
         let wanted = crate::flow::TaskTracker::branch(&tracker).to_string();
         let quality = quality(&self.root);
@@ -981,7 +1162,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         if let Some(hint) = hint {
             goal.push_str(&format!("\n\n<hint>\n{hint}\n</hint>"));
         }
-        let from = self.unfinished(&journey.base, task)?;
+        let from = self.unfinished(journey, task, worker)?;
         (self.emit)(CrewEvent::Task {
             task: task.clone(),
             resumed: from.is_some(),
@@ -993,6 +1174,7 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         let mut notebook = Notebook {
             file: DraftFile(&self.supplies.draft),
             task: task.id.clone(),
+            by: worker,
         };
         let emit = &mut *self.emit;
         let outcome = Flow {
@@ -1023,10 +1205,9 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             _ => Err(self.trouble(&outcome.summary)),
         };
         // Übernommen oder gescheitert: Der nächste Anlauf beginnt neu. Alles
-        // andere war nur eine Unterbrechung. Fällt aber ein anderer Agent aus,
-        // kann der eigene mit dessen Unterhaltung nichts anfangen.
-        let away = by.is_some() && matches!(built, Err(Trouble::Agent(_) | Trouble::Limit(_)));
-        if away || matches!(built, Ok(_) | Err(Trouble::Failed(_))) {
+        // andere war nur eine Unterbrechung, auch wenn danach jemand anders
+        // weitermacht.
+        if matches!(built, Ok(_) | Err(Trouble::Failed(_))) {
             DraftFile(&self.supplies.draft).clear();
         }
         built
@@ -1095,6 +1276,10 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         } else {
             Vec::new()
         };
+        let mut facts = Facts {
+            checks: checks.len(),
+            ..Facts::default()
+        };
         problems.extend(gate.map(|g| Problem::blocking(g.name, g.output)));
         for check in checks {
             self.stopped()?;
@@ -1110,7 +1295,10 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         guard_secrets(&repo, &self.root)?;
         commit_all(&repo, "chore: Stand nach der Endkontrolle")?;
 
-        problems.extend(self.open_data());
+        problems.extend(self.key_problems(&repo)?);
+        let (access, exposed) = self.open_data();
+        facts.access = access;
+        problems.extend(exposed);
         self.stopped()?;
 
         let secrets = find_secrets(&repo).map_err(failed)?;
@@ -1130,24 +1318,35 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         let scan = scan_packages(&self.root);
         let mut unchecked: BTreeSet<String> = scan.unchecked.into_iter().map(|u| u.file).collect();
         if !scan.packages.is_empty() {
-            let holes = (self.supplies.vulnerabilities)(&scan.packages).unwrap_or_else(|_| {
-                // Ohne Netz holt die nächste Pflege das nach. Bis dahin gilt
-                // keine der Dateien als geprüft.
-                unchecked.extend(scan.packages.iter().map(|p| p.file.clone()));
-                Vec::new()
-            });
+            let holes = match (self.supplies.vulnerabilities)(&scan.packages) {
+                Ok(holes) => {
+                    facts.blocks = scan.packages.len();
+                    holes
+                }
+                Err(_) => {
+                    // Ohne Netz holt die nächste Pflege das nach. Bis dahin gilt
+                    // keine der Dateien als geprüft.
+                    facts.offline = true;
+                    unchecked.extend(scan.packages.iter().map(|p| p.file.clone()));
+                    Vec::new()
+                }
+            };
+            facts.gaps = report::gaps(&holes);
             for v in holes {
-                // Ohne verfügbare Korrektur gibt es nichts zu tun.
+                // Ohne verfügbare Korrektur gibt es nichts zu tun. Offen bleibt
+                // es trotzdem und steht deshalb im Pflegebericht.
                 let Some(fixed) = v.fixed else { continue };
                 problems.push(Problem {
                     check: FailedCheck {
-                        name: format!("Sicherheitslücke in {}", v.package),
+                        name: report::gap_name(&v.package),
                         // Die Kurzbeschreibung der Datenbank ist fremder
                         // Text und bleibt draußen, die Kennung genügt.
                         excerpt: Some(format!(
                             "{} {} in {} has a known vulnerability: {}. Raise it to at least \
                              {fixed} in the manifest (use overrides if it is a transitive \
-                             dependency). Devwerft installs it afterwards.",
+                             dependency). Packages that need each other in the same version go up \
+                             together. Never switch on legacy-peer-deps or force. Devwerft installs \
+                             it afterwards.",
                             v.package, v.version, v.file, v.id
                         )),
                         own: true,
@@ -1159,12 +1358,31 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         }
         // Erst wenn Bauen und Tests gelingen, lohnt der Blick in den Browser.
         let (mut trial, mut barriers) = (None, Vec::new());
+        let commit = git(&self.root, &["rev-parse", "HEAD"])?;
+        let (mut rerouted, mut recorded) = (Vec::new(), None);
         if !problems.iter().any(|p| p.blocking) {
-            let commit = git(&self.root, &["rev-parse", "HEAD"])?;
+            // Verglichen wird mit dem Stand des letzten Berichts, nicht mit dem
+            // Beginn dieser Pflege: So zählt auch, was ein Agent erneuert hat, und
+            // nach einem Neustart fehlt nichts.
+            if let Some(last) = journey.care.as_ref().filter(|c| c.commit != commit)
+                && let Some(before) = packages_at(&self.root, &last.commit)
+            {
+                facts.renewed = report::renewed(&before, &scan.packages);
+            }
             if let Some(shows) = self.demonstrate(journey, &commit)? {
+                // Gezeigt wurde gerade der jetzige Stand, auch wenn die Endkontrolle
+                // danach noch etwas findet.
+                self.portray(journey, &shows.report);
                 trial = Some(shows.report);
                 problems.extend(shows.problems);
                 barriers = shows.barriers;
+                rerouted = shows.rerouted;
+                recorded = shows.recorded;
+                // Mit den Klickwegen bekommt der Stand einen neuen Commit, sein
+                // Bild geht mit.
+                if let (Some(state), Some(made)) = (journey.savepoints.first(), &recorded) {
+                    self.supplies.vault.album().again(&state.commit, made);
+                }
             }
         }
         Ok(Inspection {
@@ -1172,10 +1390,19 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             barriers,
             unchecked: unchecked.into_iter().collect(),
             trial,
+            facts: Facts { commit, ..facts },
+            rerouted,
+            recorded,
         })
     }
 
     fn repair(&mut self, journey: &Journey, problems: &[FailedCheck]) -> Result<Built, Trouble> {
+        // Nur beim ersten Mal: Danach steht der Grund des Scheiterns dabei.
+        if problems.iter().all(|p| p.name.starts_with(HOLE))
+            && let Some(built) = self.close_holes(journey)?
+        {
+            return Ok(built);
+        }
         let (branch, summary) = self.mend(journey, problems, None)?;
         Ok(Built {
             commit: self.adopt(&journey.base, &branch, REPAIR_BRANCH)?,
@@ -1219,9 +1446,9 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
              product is ready.{}",
             journey.goal(),
             language_name(&journey.language),
-            look(&self.root)
+            look(&self.root) + &keys::standing(&self.keys())
         );
-        let mut report = self.ask(prompt, parse_report, |reason| {
+        let mut report = self.ask(journey, prompt, parse_report, |reason| {
             format!(
                 "Devwerft could not read your answer ({reason}). Reply again with ONLY the JSON \
                  object in a ```json block: title, summary, subtasks."

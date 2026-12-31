@@ -39,6 +39,14 @@ pub enum ToolboxError {
         "Der Agent ließ sich nicht installieren. Versuch es noch einmal oder nimm die Seite des Herstellers. npm meldet: {0}"
     )]
     Npm(String),
+    #[error(
+        "Die neue Fassung von {0} läuft auf diesem Rechner nicht. Die bisherige ist wieder da und funktioniert weiter wie zuvor."
+    )]
+    Kept(&'static str),
+    #[error(
+        "Gerade arbeitet noch ein Programm. DEVwerft erneuert seine Werkzeuge, sobald nichts mehr läuft."
+    )]
+    InUse,
     #[error("Es wird schon etwas installiert.")]
     Busy,
     #[error("Angehalten. Beim nächsten Mal geht es an derselben Stelle weiter.")]

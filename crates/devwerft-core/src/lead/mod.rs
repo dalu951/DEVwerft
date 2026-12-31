@@ -15,7 +15,7 @@ mod work;
 
 pub use area::Area;
 pub use board::{
-    AT_ONCE, Board, Call, Ending, FOLLOW_UPS, Message, Place, Settings, Sort, Speaker, State,
+    AT_ONCE, Board, Call, Due, Ending, FOLLOW_UPS, Message, Place, Settings, Sort, Speaker, State,
     Taken, Thread,
 };
 pub use pace::{Paced, Slot, Slots};

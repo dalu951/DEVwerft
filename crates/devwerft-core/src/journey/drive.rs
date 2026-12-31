@@ -7,11 +7,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use super::effort::Estimate;
 use super::model::{Journey, LogKind, Need, Stage, Status, StuckTask, TaskRef, WaitReason};
 use super::picture::ProductPicture;
+use super::report::{CareReport, Facts};
 use super::struggle::{Move, Struggle, Way, plain_ways};
 use super::trouble::Trouble;
 use super::workshop::Built;
 use crate::ciwatch::FailedCheck;
-use crate::harness::{HarnessKind, recognize_limit};
+use crate::harness::HarnessKind;
 use crate::preview::split;
 use crate::trial::Report;
 
@@ -28,12 +29,11 @@ const MAX_SMOOTHINGS: u32 = 2;
 const SMOOTHING: &str = "bedienbarkeit";
 /// Schlüssel für den Grund, an dem die letzte Reparatur scheiterte.
 const REPAIRING: &str = "endkontrolle";
-/// Falls der Agent nicht sagt, wann er wieder kann.
-const LIMIT_WAITS: [i64; 4] = [5, 15, 30, 60];
 const NETWORK_WAITS: [i64; 4] = [1, 5, 15, 30];
 
 /// Wer die Arbeit macht. Jede Methode lässt bei einem Fehler den Hauptstand
-/// unberührt.
+/// unberührt. Steht in [`Journey::cover`] eine Vertretung, arbeitet sie anstelle
+/// des eigenen Agenten.
 pub trait Crew {
     /// Darf gerade gearbeitet werden (Budget)?
     fn allowance(&mut self) -> Result<(), Trouble>;
@@ -93,6 +93,11 @@ pub trait Crew {
     fn polish(&mut self, journey: &Journey) -> Result<usize, Trouble>;
     /// Aktualisiert Bausteine, `None` wenn alles aktuell ist.
     fn update(&mut self, journey: &Journey) -> Result<Option<Built>, Trouble>;
+    /// Dienste, deren Zugangsschlüssel der Mensch noch nicht eingetragen oder
+    /// aufgeschoben hat (ADR-0129).
+    fn open_keys(&mut self, _journey: &Journey) -> Vec<String> {
+        Vec::new()
+    }
     /// Schätzt den Bau, samt eingestelltem Modell (ADR-0111).
     fn forecast(&mut self, _journey: &Journey) -> Option<Estimate> {
         None
@@ -115,6 +120,12 @@ pub struct Inspection {
     pub unchecked: Vec<String>,
     /// Der Probelauf im Browser, falls es so weit kam.
     pub trial: Option<Report>,
+    /// Für den Pflegebericht (ADR-0128).
+    pub facts: Facts,
+    /// Klickwege, die sich auf Wunsch geändert haben: Funktion und Wunsch.
+    pub rerouted: Vec<String>,
+    /// Der letzte geprüfte Stand samt neu aufgehobenen Klickwegen (ADR-0125).
+    pub recorded: Option<String>,
 }
 
 /// Was die Endkontrolle beanstandet.
@@ -178,8 +189,14 @@ pub fn drive(
     sync: &mut dyn FnMut(&mut Journey),
 ) {
     journey.status = Status::Working;
+    // Was eine Vertretung hinderte, kann der Mensch inzwischen gelöst haben.
+    journey.away.retain(|_, away| away.reason.is_none());
     loop {
         sync(journey);
+        // Erst nach dem Speichern: Dabei kommt eine geänderte Erlaubnis an.
+        while journey.relieve(clock()) {
+            sync(journey);
+        }
         let began = clock();
         let (stage, steps) = (journey.stage, journey.steps());
         let paid = match stage {
@@ -196,6 +213,7 @@ pub fn drive(
             journey.close_tally(cents);
         }
         if result.is_ok() {
+            journey.proved(clock());
             if stage == Stage::Picture {
                 let cents = crew
                     .spent(journey)
@@ -234,14 +252,6 @@ pub fn drive(
 /// Ordnet eine Störung ein. `false` heißt: gleich noch einmal versuchen.
 fn halt(journey: &mut Journey, crew: &mut dyn Crew, trouble: Trouble, now: i64) -> bool {
     let need = |need| Status::NeedsYou { need };
-    let wait = |journey: &mut Journey, steps: &[i64; 4], reason| {
-        let minutes = steps[(journey.waits as usize).min(steps.len() - 1)];
-        journey.waits += 1;
-        journey.status = Status::Waiting {
-            until: now + minutes * 60,
-            reason,
-        };
-    };
     // Aufräumen, damit das Projekt auch im Stillstand auf dem geprüften Stand
     // steht. Klappt das nicht, holt es der nächste Start nach.
     match &trouble {
@@ -256,23 +266,28 @@ fn halt(journey: &mut Journey, crew: &mut dyn Crew, trouble: Trouble, now: i64) 
             journey.note(now, LogKind::Paused, "");
         }
         Trouble::Limit(message) => {
-            let known = recognize_limit(&message, now).and_then(|limit| limit.until);
-            if journey.waits == 0 {
-                journey.note(now, LogKind::Waiting, message);
+            let worker = journey.cover.unwrap_or(journey.harness);
+            journey.exhausted(worker, &message, now);
+            return relay(journey, message, now);
+        }
+        // Eine Vertretung ist nur eine Hilfe. Fehlt ihre Anmeldung, wartet der
+        // Weg auf den eigenen Agenten, statt den Menschen zu fragen.
+        Trouble::Agent(message) if journey.cover.is_some() => {
+            if let Some(cover) = journey.cover {
+                journey.unfit(cover, message.clone(), now);
             }
-            wait(journey, &LIMIT_WAITS, WaitReason::Limit);
-            if let Some(free) = known {
-                journey.status = Status::Waiting {
-                    until: free + 60,
-                    reason: WaitReason::Limit,
-                };
-            }
+            return relay(journey, message, now);
         }
         Trouble::Network(message) => {
             if journey.waits == 0 {
                 journey.note(now, LogKind::Waiting, message);
             }
-            wait(journey, &NETWORK_WAITS, WaitReason::Network);
+            let minutes = NETWORK_WAITS[(journey.waits as usize).min(NETWORK_WAITS.len() - 1)];
+            journey.waits += 1;
+            journey.status = Status::Waiting {
+                until: now + minutes * 60,
+                reason: WaitReason::Network,
+            };
         }
         Trouble::Agent(message) => journey.status = need(Need::Agent { message }),
         Trouble::Budget(message) => journey.status = need(Need::Budget { message }),
@@ -289,6 +304,23 @@ fn halt(journey: &mut Journey, crew: &mut dyn Crew, trouble: Trouble, now: i64) 
     true
 }
 
+/// Wer gerade arbeitete, kann nicht mehr. `false`, wenn gleich jemand anders
+/// weitermacht.
+fn relay(journey: &mut Journey, message: String, now: i64) -> bool {
+    if let Some(cover) = journey.cover {
+        journey.note(now, LogKind::CoverAway, cover.label());
+    }
+    if journey.next_worker(now).is_some() {
+        return false;
+    }
+    if journey.waits == 0 {
+        journey.note(now, LogKind::Waiting, message);
+    }
+    journey.waits += 1;
+    journey.rest(now);
+    true
+}
+
 fn step(
     journey: &mut Journey,
     crew: &mut dyn Crew,
@@ -298,6 +330,11 @@ fn step(
         journey.status = Status::NeedsYou {
             need: Need::Confirm,
         };
+        return Ok(Next::Stop);
+    }
+    // Etwa nach einem Neustart: Vor der genannten Zeit wird nicht probiert.
+    if journey.next_worker(clock()).is_none() {
+        journey.rest(clock());
         return Ok(Next::Stop);
     }
     crew.allowance()?;
@@ -357,7 +394,9 @@ fn step(
                 journey.status = Status::Idle;
                 return Ok(Next::Stop);
             }
-            match crew.update(journey) {
+            let updated = crew.update(journey);
+            journey.round.left_out = None;
+            match updated {
                 Ok(Some(built)) => {
                     let now = clock();
                     journey.savepoint(now, &built.commit, &built.summary);
@@ -366,6 +405,7 @@ fn step(
                 Ok(None) => {}
                 // Ein Update, das etwas kaputt macht, wird nicht übernommen.
                 Err(Trouble::Failed(reason)) => {
+                    journey.round.left_out = Some(reason.clone());
                     journey.note(clock(), LogKind::CareSkipped, reason);
                 }
                 Err(other) => return Err(other),
@@ -432,7 +472,10 @@ fn build(
                 return Ok(Next::Continue);
             }
             struggle.next = Move::Build;
-            let helper = journey.helper.filter(|kind| *kind != journey.harness);
+            // Springt er schon ein, ist er kein anderer mehr.
+            let helper = journey.helper.filter(|kind| {
+                *kind != journey.harness && journey.cover.is_none() && journey.free(*kind, clock())
+            });
             if let (None, Some(helper)) = (struggle.by, helper) {
                 struggle.by = Some(helper);
                 journey.note(clock(), LogKind::HelperTook, helper.label());
@@ -469,10 +512,9 @@ fn attempt(
     mut struggle: Struggle,
 ) -> Result<Next, Trouble> {
     let hint = struggle.hint();
-    match (
-        crew.build(journey, &task, hint.as_deref(), struggle.by),
-        struggle.by,
-    ) {
+    let chosen = struggle.by.filter(|kind| journey.free(*kind, clock()));
+    let by = chosen.or(journey.cover);
+    match (crew.build(journey, &task, hint.as_deref(), by), chosen) {
         (Ok(built), _) => {
             let now = clock();
             journey.struggles.remove(&task.id);
@@ -490,9 +532,19 @@ fn attempt(
         }
         // Der andere Agent ist nur eine Hilfe. Fehlt seine Anmeldung oder sein
         // Kontingent, baut der eigene weiter, statt den Menschen zu fragen.
-        (Err(Trouble::Agent(_) | Trouble::Limit(_)), Some(helper)) => {
+        (Err(trouble @ (Trouble::Agent(_) | Trouble::Limit(_))), Some(helper)) => {
+            let now = clock();
             struggle.by = None;
-            journey.note(clock(), LogKind::HelperAway, helper.label());
+            match trouble {
+                Trouble::Limit(message) => journey.exhausted(helper, &message, now),
+                other => journey.unfit(helper, other.to_string(), now),
+            }
+            let kind = if journey.free(journey.harness, now) {
+                LogKind::HelperAway
+            } else {
+                LogKind::CoverAway
+            };
+            journey.note(now, kind, helper.label());
         }
         (Err(other), _) => return Err(other),
     }
@@ -518,15 +570,36 @@ fn check(
     crew: &mut dyn Crew,
     clock: &dyn Fn() -> i64,
 ) -> Result<Next, Trouble> {
+    // Vor dem Probelauf: Ohne Schlüssel sähe er nur, dass etwas fehlt.
+    let services = crew.open_keys(journey);
+    if !services.is_empty() {
+        journey.status = Status::NeedsYou {
+            need: Need::Keys { services },
+        };
+        return Ok(Next::Stop);
+    }
     let Inspection {
         problems: found,
         barriers,
         unchecked,
         trial,
+        facts,
+        rerouted,
+        recorded,
     } = crew.inspect(journey)?;
+    let tried = trial.as_ref().map_or(0, Report::working);
+    for detail in rerouted {
+        journey.note(clock(), LogKind::RouteChanged, detail);
+    }
+    // Wer dorthin zurückgeht, bekommt die Klickwege von damals mit.
+    if let (Some(commit), Some(last)) = (recorded, journey.savepoints.first_mut()) {
+        last.moved(commit);
+    }
     if trial.is_some() {
         journey.trial = trial;
     }
+    let blocks = facts.gaps.iter().map(|gap| gap.block.clone());
+    journey.round.gaps.extend(blocks);
     let names = |list: &[Problem]| {
         let mut names: Vec<String> = list.iter().map(|p| p.check.name.clone()).collect();
         names.dedup();
@@ -561,7 +634,11 @@ fn check(
                 Err(Trouble::Failed(reason)) => {
                     journey.hints.insert(REPAIRING.into(), reason);
                 }
-                Err(other) => return Err(other),
+                Err(other) => {
+                    // Eine Unterbrechung ist kein Versuch.
+                    journey.repairs -= 1;
+                    return Err(other);
+                }
             }
             return Ok(Next::Continue);
         }
@@ -576,6 +653,7 @@ fn check(
         journey.note(clock(), LogKind::OpenIssue, list.join(", "));
         journey.known.extend(list);
     }
+    let hurdles: Vec<String> = barriers.iter().map(|b| b.name.clone()).collect();
     let barriers: Vec<FailedCheck> = barriers
         .into_iter()
         .filter(|b| !journey.known.contains(&b.name))
@@ -626,22 +704,45 @@ fn check(
             .iter()
             .take_while(|e| e.at >= journey.last_care)
             .all(|e| e.kind != LogKind::TaskDone);
+    let round = std::mem::take(&mut journey.round);
+    let before = journey.care.take();
+    let report = CareReport::new(
+        now,
+        facts,
+        unchecked,
+        &journey.known,
+        tried,
+        round,
+        before.as_ref(),
+    );
+    // „Alles sicher“ nur, wenn wirklich alles geprüft wurde und nichts offen
+    // ist. Hürden bei der Bedienung nennt schon die Überschrift.
+    let open: Vec<String> = report
+        .gaps
+        .iter()
+        .map(|gap| gap.block.clone())
+        .chain(report.open.iter().filter(|o| !hurdles.contains(o)).cloned())
+        .collect();
+    let (kind, detail) = if !report.unchecked.is_empty() {
+        (LogKind::Unchecked, report.unchecked.join(", "))
+    } else if !open.is_empty() {
+        (LogKind::CareOpen, open.join(", "))
+    } else {
+        (LogKind::CareOk, String::new())
+    };
+    // Gilt, bis eine Aktualisierung gelingt, auch über weitere Prüfungen hinweg.
+    journey.round.left_out.clone_from(&report.left_out);
+    journey.care = Some(report);
     if caring {
-        // „Alles sicher“ nur, wenn wirklich alles geprüft wurde.
-        let kind = if unchecked.is_empty() {
-            LogKind::CareOk
-        } else {
-            LogKind::Unchecked
-        };
         // Nicht jeden Tag eine neue Zeile mit demselben Ergebnis.
         if journey.log.first().is_some_and(|e| e.kind == kind) {
             journey.log.remove(0);
         }
-        journey.note(now, kind, unchecked.join(", "));
+        journey.note(now, kind, detail);
     } else {
         journey.note(now, LogKind::Finished, journey.name.clone());
-        if !unchecked.is_empty() {
-            journey.note(now, LogKind::Unchecked, unchecked.join(", "));
+        if kind != LogKind::CareOk {
+            journey.note(now, kind, detail);
         }
         journey.last_care = now;
     }

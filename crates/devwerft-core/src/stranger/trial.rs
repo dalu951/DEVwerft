@@ -5,130 +5,25 @@
 //! ein drittes Konto Mitglied und muss sie sehen. Echte Daten sind nie im Spiel.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{BufRead, BufReader};
 use std::path::Path;
-use std::process::{Child, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{RecvTimeoutError, channel};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::run::{Running, Start, job, start};
 use super::survey::Server;
 use super::visit::{WebVisitor, server_member};
 use super::{Audience, Doubt, Exposure, Guest, Place, Report, Survey};
 use crate::project::Block;
-use crate::sandbox::{self, Job, Reach, Tree};
-use crate::terminal::PortWatcher;
+use crate::sandbox;
 
 const SEED: &str = include_str!("seed.cjs");
-const START_LIMIT: Duration = Duration::from_secs(30);
 const SEED_LIMIT: Duration = Duration::from_secs(20);
 const MAX_FIELDS: usize = 12;
 /// So viele Kombinationen von Kennungen je Adresse.
 const MAX_FILLS: usize = 12;
-
-/// Ein laufendes Produkt. Es endet mit diesem Wert.
-struct Running {
-    child: Child,
-    tree: Tree,
-    url: String,
-}
-
-impl Drop for Running {
-    fn drop(&mut self) {
-        self.tree.kill();
-        let _ = self.child.wait();
-    }
-}
-
-enum Start {
-    Running(Running),
-    /// Es hat den Start selbst abgelehnt.
-    Refused,
-    Failed,
-}
-
-fn job<'a>(dir: &'a Path, program: &'a str, args: &'a [String]) -> Job<'a> {
-    Job {
-        program,
-        args,
-        workdir: dir,
-        harness: None,
-        read_only: false,
-        fenced: false,
-        reads: &[],
-    }
-}
-
-/// `invite` lässt Konten auch ohne Einladung zu, sonst käme kein zweites hinein.
-fn start(dir: &Path, data: &Path, host: &str, invite: bool, cancel: &AtomicBool) -> Start {
-    let npm = crate::harness::resolve("npm");
-    let args = npm.args(["run", "start"].map(String::from));
-    let reach = Reach {
-        serves: true,
-        ..Reach::default()
-    };
-    let Ok(mut command) = sandbox::command_reaching(&job(dir, &npm.name, &args), reach) else {
-        return Start::Failed;
-    };
-    command
-        .env("PORT", "0")
-        .env("HOST", host)
-        .env("DATA_DIR", data)
-        .env_remove("PUBLIC_URL")
-        .env("OPEN_SIGN_UP", if invite { "yes" } else { "" })
-        .env("npm_config_update_notifier", "false")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    let Ok((mut child, tree)) = sandbox::spawn(&mut command) else {
-        return Start::Failed;
-    };
-    let (sender, address) = channel();
-    if let Some(stdout) = child.stdout.take() {
-        // Liest bis zum Ende mit, sonst bliebe das Produkt an vollen Puffern hängen.
-        std::thread::spawn(move || {
-            let mut watcher = PortWatcher::new();
-            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-                if let Some(url) = watcher.feed(&format!("{line}\n")) {
-                    let _ = sender.send(url);
-                }
-            }
-        });
-    }
-    let mut running = Running {
-        child,
-        tree,
-        url: String::new(),
-    };
-    let since = Instant::now();
-    loop {
-        match address.recv_timeout(Duration::from_millis(50)) {
-            Ok(url) => {
-                running.url = url.trim_end_matches('/').to_string();
-                return Start::Running(running);
-            }
-            Err(RecvTimeoutError::Disconnected) => {
-                let refused = running
-                    .child
-                    .wait()
-                    .is_ok_and(|status| status.code().is_some_and(|code| code != 0));
-                return if refused {
-                    Start::Refused
-                } else {
-                    Start::Failed
-                };
-            }
-            Err(RecvTimeoutError::Timeout) => {
-                if since.elapsed() > START_LIMIT || cancel.load(Ordering::Relaxed) {
-                    return Start::Failed;
-                }
-            }
-        }
-    }
-}
 
 /// Stand der Datenbank, so wie `seed.cjs` ihn ausgibt.
 #[derive(Debug, Clone, PartialEq, Deserialize)]

@@ -12,12 +12,14 @@
   import TargetForm from "#lib/components/publish/TargetForm.svelte";
   import { i18n, t } from "#lib/i18n/index.svelte";
   import { ago } from "#lib/ideas";
+  import { licenseHint } from "#lib/licenses";
   import {
     address,
     addressOpen,
     doubtText,
     exposureText,
     INVITE_COMMAND,
+    offlineHere,
     progressText,
     publishApi,
     releaseLabel,
@@ -38,7 +40,7 @@
     onWish,
   }: {
     path: string;
-    savepoints: { commit: string; label: string }[];
+    savepoints: { commit: string; label: string; name?: string }[];
     /** Gibt einen Wunsch an den Weg weiter. `false`, wenn das nicht ging. */
     onWish: (text: string) => Promise<boolean>;
   } = $props();
@@ -67,6 +69,8 @@
   let error = $state<string | null>(null);
 
   const working = $derived(busy || !!view?.progress);
+  const unplugged = $derived(view && offlineHere(view, view.offline));
+  const licenseNote = $derived(review && licenseHint(review.licenses));
   const blocked = $derived(!!review && !strangerClear(review.stranger) && !acceptOpen);
 
   async function load() {
@@ -224,6 +228,7 @@
             <li>{t("share.install.iphone")}</li>
             <li>{t("share.install.android")}</li>
           </ul>
+          {#if unplugged}<p>{t(`publish.offline.${unplugged}`)}</p>{/if}
           {#if view.url.startsWith("http://")}<p class="ui-muted small">{t("share.install.http")}</p>
           {:else if !view.app}<p class="ui-muted small">{t("share.install.old")}</p>{/if}
         </Qr>
@@ -346,6 +351,11 @@
         <dd>{t("publish.review.files", { count: review.files, size: sizeText(review.bytes, i18n.locale) })}</dd>
       </dl>
       <p>✓ {t("publish.review.built")}</p>
+      {#if !toFolder}
+        {@const offline = offlineHere(view, review.offline)}
+        {#if offline === "full"}<p>✓ {t("publish.offline.full")}</p>
+        {:else if offline}<p class="ui-muted small">{t("publish.offline.partly")}</p>{/if}
+      {/if}
       {#if !strangerClear(review.stranger)}
         <div class="notice warn">
           <p><strong>{t(review.stranger.exposures.length ? "publish.stranger.open" : "publish.stranger.unsure")}</strong></p>
@@ -380,6 +390,7 @@
           {:else}<button class="ui-btn" onclick={() => wish(t("publish.wish.legal"))}>{t("publish.review.legalAdd")}</button>{/if}
         </div>
       {/if}
+      {#if licenseNote}<p class="ui-muted small">{licenseNote} <Pointed text={t("license.publishHint")} /></p>{/if}
       {#if !toFolder && review.conflicts.length}
         <div class="notice warn">
           <p>{t("publish.review.conflicts", { count: review.conflicts.length })}</p>
@@ -408,6 +419,7 @@
   <Dialog open={stopping} label={t("publish.takeOfflineAsk")} onClose={() => (stopping = false)}>
     <h2>{t("publish.takeOfflineAsk")}</h2>
     <p>{t(view.target?.kind === "webspace" ? "publish.takeOfflineWebspace" : "publish.takeOfflineNetlify")}</p>
+    {#if unplugged}<p>{t("publish.takeOfflineKept")}</p>{/if}
     <div class="actions">
       <button class="ui-btn danger" onclick={takeOffline}>{t("publish.takeOffline")}</button>
       <button class="ui-btn" onclick={() => (stopping = false)}>{t("publish.cancel")}</button>

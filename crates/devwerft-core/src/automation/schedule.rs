@@ -37,6 +37,13 @@ impl Times {
             .find(|slot| *slot > now)
     }
 
+    /// Die nächsten Termine nach `now`, zum Nachsehen vor dem Speichern.
+    pub fn upcoming(&self, now: NaiveDateTime, count: usize) -> Vec<NaiveDateTime> {
+        std::iter::successors(self.next(now), |slot| self.next(*slot))
+            .take(count)
+            .collect()
+    }
+
     /// Der fällige Termin. `last` ist der letzte vergebene oder der Zeitpunkt
     /// des Einschaltens. Es ist immer nur der jüngste: Wer zwei Wochen aus war,
     /// holt einen Lauf nach, nicht vierzehn.

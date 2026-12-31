@@ -15,6 +15,10 @@
 
 The reason is shown below the agent. Usually Node.js is missing or older than version 18. Under **Setup**, “Install for me” fetches a suitable version.
 
+## “Installed by DEVwerft” says a version does not run
+
+DEVwerft tried a newer version and it does not start on your computer. The previous one keeps working, you don't need to do anything. If you changed something, for example in your virus scanner, click “Try again”.
+
 ## The agent stops right away
 
 - Check under **Setup** whether the sign-in is missing. For agents other than Claude Code and Codex, open the agent once in a terminal and sign in there.

@@ -3,7 +3,10 @@
 
 use serde_json::{Value, json};
 
-use super::{LineComment, Spot, Talk, TalkComment, Talks, gitea, line, link, number, quoted, text};
+use super::{
+    LineComment, RerunScope, Spot, Talk, TalkComment, Talks, gitea, line, link, number, quoted,
+    text,
+};
 use crate::forge::ci::{CiState, checked_sha};
 use crate::forge::client::{Forge, checked_repo};
 use crate::forge::error::ForgeError;
@@ -117,6 +120,14 @@ impl<H: HttpClient> Talks for GitHubLike<'_, H> {
         match self.dialect {
             Dialect::GitHub => self.graphql(RESOLVE, &json!({ "id": node })).map(drop),
             Dialect::Gitea => gitea::resolve(self, checked_repo(repo)?, number(first)?),
+        }
+    }
+
+    fn rerun_scope(&self) -> RerunScope {
+        match self.dialect {
+            Dialect::GitHub => RerunScope::Failed,
+            // Forgejo startet nur den ganzen Lauf neu.
+            Dialect::Gitea => RerunScope::Whole,
         }
     }
 

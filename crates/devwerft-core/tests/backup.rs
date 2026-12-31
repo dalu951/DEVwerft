@@ -608,7 +608,7 @@ fn taegliche_app_daten_werden_begrenzt() {
     let save = |n: usize| {
         fs::write(dirs.config.join("budget.json"), format!("{{\"n\":{n}}}")).unwrap();
         let data = AppData::collect(&dirs, false, "0", n as i64).unwrap();
-        save_daily(&folder, &data, &format!("2026-12-{n:02}"))
+        save_daily(&folder, &data, &format!("2026-12-{n:02}"), None)
     };
     assert!(matches!(save(1), Err(BackupError::FolderMissing(_))));
     fs::create_dir(&folder).unwrap();
@@ -620,7 +620,7 @@ fn taegliche_app_daten_werden_begrenzt() {
     assert!(folder.join("app-daten/2026-12-20.json").is_file());
     // Gleicher Inhalt am nächsten Tag: keine neue Datei.
     let same = AppData::collect(&dirs, false, "0", 99).unwrap();
-    save_daily(&folder, &same, "2026-12-21").unwrap();
+    save_daily(&folder, &same, "2026-12-21", None).unwrap();
     assert!(!folder.join("app-daten/2026-12-21.json").exists());
 }
 

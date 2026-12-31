@@ -6,10 +6,10 @@ This area is for everyone who wants to have something and does not want to progr
 
 ## How it works
 
-1. Open **My product** and describe your idea the way you would tell a friend.
+1. Open **My product** and describe your idea the way you would tell a friend. If nothing comes to mind, start with one of the twelve example ideas below the field and change the text any way you like.
 2. Choose how it should look. This is only a starting point, you can change it later.
 3. Click “Let's go”.
-4. DEVwerft sums up what it understood. Leave out what you don't need, answer the short questions and click “Build exactly this”. If you don't understand a question, click the circled ? next to it.
+4. DEVwerft sums up what it understood. Leave out what you don't need and click “Build exactly this”. If something is still unclear, you find up to five short questions there, each with a recommendation. With “Skip the questions” the recommendation applies everywhere. If you don't understand a question, click the circled ? next to it.
 5. Now it gets planned, built and checked. You can close the window or do something else.
 6. When everything is done, open your product with “Take a look”.
 
@@ -42,6 +42,18 @@ Every new product with sign-in starts like this. Your agent adapts it to your id
 
 Products you built earlier keep running unchanged, including their open sign-up. If you want groups there, write it as a wish.
 
+### Importing and saving tables
+
+New products with a database or sign-in take in lists from Excel, for example the members of your club. Your agent adapts the columns to your idea.
+
+1. **Save in Excel:** Choose *Save as* and then *CSV UTF-8*. The product does not read Excel files themselves.
+2. **Choose the file:** Open the table section at the bottom of your product. You see which column goes where, what is left out and what the first entries look like.
+3. **Import:** If a row is not right, you see which one and why. Nothing changes until everything fits. Entries that already exist exactly like that are not added twice.
+
+Up to 5000 rows work at once. With sign-in, the table goes into the group you are looking at.
+
+You can also save everything in the list as a CSV file for Excel. If a text starts with `=`, `+`, `-` or `@`, the file has a `'` in front of it so that Excel does not run anything. It disappears again when you import the file.
+
 ### Time and cost
 
 Above “Build exactly this” you see roughly how long building takes and what it may cost. If you leave something out, the estimate changes with it.
@@ -58,9 +70,10 @@ Only working time counts, without breaks. DEVwerft does not cut off a step that 
 
 ## While it is being built
 
-- **Your computer has to be on** and DEVwerft has to be running. The window may be closed.
+- **Your computer has to be on** and DEVwerft has to be running. The window may be closed, and the screen may turn off. While your product is being built, a plugged-in computer does not go to sleep on its own. Leave the lid open. Read more under [Working with agents](04-agenten.md).
 - “Pause” and “Continue” let you interrupt whenever you like. Finished work stays saved.
 - If your agent's quota is used up or the network is down, DEVwerft waits and continues by itself. If you don't want to wait, for example because you extended your quota, click “Continue now”. After a restart, too, everything already checked stays finished. If you have changed something yourself in the meantime, only the task in progress starts over.
+- **No waiting:** If you have set up a second agent, it can keep building during this break. DEVwerft suggests it and tells you whether it costs money. One click under “Rather not wait?” is enough. It gets to see your project for that. As soon as your own agent is available again, it carries on with the next step. The permission also covers later breaks. Give it or take it back under “If I get stuck or my allowance runs out”. If neither has any quota left, work continues as soon as the first one is available again.
 - After a restart it continues where it left off.
 - **One folder, one building site:** While your product is being built, neither “Build a feature” nor a free session that writes files starts in this project, and you cannot switch the branch under **Code → Git**. If someone is already working there, your wish waits and then begins by itself. Parallel agents work alongside, and you take over their work during a pause or at the end.
 - Some subscriptions, such as Kimi's, only allow work while you are present. After a pause, DEVwerft then waits for you, and there is no daily care for the finished product. See [Accounts](08-anpassen.md) for more.
@@ -69,19 +82,42 @@ Only working time counts, without breaks. DEVwerft does not cut off a step that 
 
 This rarely happens. The top then says “I need you for a moment”, with the reason below:
 
-- **A part doesn't work:** By then DEVwerft has already looked for the cause, tried it another way and, if possible, split the part into smaller ones. You see two suggestions for how to go on. Pick one and click “Try it this way”, or give a tip of your own. You can also leave the part out and continue. If you have set up several agents, another one can take over this part. It gets to see your project for that. To allow this without being asked, use “If I get stuck on a step”, before building or later in the product.
+- **A part doesn't work:** By then DEVwerft has already looked for the cause, tried it another way and, if possible, split the part into smaller ones. You see two suggestions for how to go on. Pick one and click “Try it this way”, or give a tip of your own. You can also leave the part out and continue. If you have set up several agents, another one can take over this part. It gets to see your project for that. To allow this without being asked, use “If I get stuck or my allowance runs out”, before building or later in the product.
 - **The agent is signed out:** Sign in again right there and click “Continue”. For agents other than Claude Code and Codex, one click takes you to the terminal.
 - **A limit is reached:** This is the limit for this build or your monthly budget. A new value is already filled in. Change it if you like and click “Raise and continue”. With the monthly budget you can also wait until next month.
 - **Passwords in a file:** Open the file and take them out. If your product needs them, click “Keep only on my computer”. DEVwerft does not save such files, so nothing gets passed on by accident.
+- **Your product needs an access key:** Enter it, or click “Continue without a key”. See “Access keys” below for more.
 - **Something new in the project:** If there is something agents could run on their own, “Look and approve” lets you check it first.
 
 If a text names a section that the simple view hides, its name is underlined. One click opens it.
 
+### Access keys
+
+Some services, for maps or translations for example, require a key. It is like a password for your product. DEVwerft prefers services without one. If there is none, a card shows what the key is for, where to get it and whether it costs anything. This information comes from the agent, so check with the service what applies right now.
+
+- **Entering:** Paste the key into the field and click “Enter”. It is then kept in your computer's keychain. Only your running product gets it, never the agent.
+- **Later:** With “Continue without a key” your product still gets finished and says in that place what is missing.
+- **Changing:** “Replace” and “Remove” swap or delete it. Open your product again afterwards.
+- **Warning for pages in the browser:** If your product runs entirely in the browser, every visitor could read the key. Then click “Use a service without a key”.
+
+Never write keys into a wish or a tip, because the agent reads those. During the trial run DEVwerft watches that the key does not reach the browser. When you stop looking after the product, its keys are deleted.
+
 ## When it is finished
 
 - **Wishes:** Under “What else would you like?” you describe what to add or change. The same path then starts again on a small scale.
-- **Care:** Once a day DEVwerft checks that everything is safe and up to date. If an update breaks something, it leaves it out.
+- **Care:** Once a day DEVwerft checks that everything is safe and up to date. If an update breaks something, it leaves it out. The care report shows the result.
+- **Backup:** When your first product is finished, DEVwerft asks once whether to back up to another drive. That way your product survives a broken computer too. More under [Care](07-pflege.md).
 - **Going back:** “Saved states” brings back any earlier state. Even that can be undone.
+
+### Care report
+
+After every check this shows what DEVwerft did and what is still open. The report costs nothing, your agent has no part in it.
+
+- **Still open:** Click a point to read what it means and whether you need to do anything.
+- **Vulnerability without a solution:** Your product is partly made of third-party building blocks. When a vulnerability becomes known in one of them, sometimes there is no repaired version yet. It then stays listed here until it is fixed.
+- **Renewed:** Which building blocks last moved to a newer version.
+- **Checked:** What was really looked at last time.
+- **Limit:** DEVwerft cannot tell whether a vulnerability actually affects your product.
 
 ### Change by clicking
 
@@ -102,6 +138,8 @@ If a text names a section that the simple view hides, its name is underlined. On
 Before reporting your product as ready, DEVwerft opens it invisibly in a real browser and uses every feature once, the way you would.
 
 - **Pictures:** You see the start page on a computer and on a phone. Click a feature to see the individual steps and one picture each from before and after.
+- **What works should keep working:** Once a feature has worked, DEVwerft remembers the steps in your project and plays them again after every change. If a new wish breaks something old, DEVwerft notices and the agent repairs it.
+- **Something should work differently:** Write it as a wish. Only a wish about exactly this feature changes the remembered steps. “What happened so far” then shows which one it was.
 - **Something does not work:** The agent fixes it, up to three times. If a page stays empty, the product is not reported as ready. If only a single feature does not work, it says so openly.
 - **Your data:** Everything is tried out with an empty browser and without your saved entries.
 - **No browser:** You need Chrome, Chromium, Edge or a related browser. If there is none, “Download browser (about 130 MB)” fetches a small one that is only used for this.
@@ -118,9 +156,11 @@ This puts your product in your hand right after building, without publishing it.
 
 - **Only briefly and only at your place:** Your product is open for 30 minutes, only on your network and only with the code. “End” closes it at once. Use it only on networks you trust, because the connection is not encrypted.
 - **What you enter:** Whatever you type on the phone stays there. The next code starts empty again.
+- **Products with their own database:** If you already have entries, first choose “Start empty” or “With a copy of my entries”. The phone never touches your real entries, and whatever you enter there is gone once you end it. The code only works for the first device. “New code” lets another one in and locks out the previous one.
+- **Products with sign-in:** On the phone they always start empty. Create an account there just for trying it out, with a new password that you use nowhere else.
 - **After a change:** End it and get a new code, then you see the new state.
 - **Not working:** Usually the phone is on mobile data or a guest network, or a firewall blocks DEVwerft. “Not working?” tells you what helps.
-- **Limit:** Products with their own database or sign-in cannot be viewed this way yet. Camera and location only work once your product is online.
+- **Limit:** If an agent built your product with a server entirely of its own, it cannot be viewed this way yet. Camera and location only work once your product is online.
 
 ### Usable for everyone
 
@@ -130,6 +170,29 @@ In the same run DEVwerft measures whether people with weak eyesight, without a m
 - **Something stands out:** The agent fixes it, up to twice, in a small step just for this. DEVwerft then uses every feature once more. If one no longer works, the attempt is discarded.
 - **Something stays open:** Your product is still reported as ready. Click an entry to see who is affected and where it is. If it matters to you, describe it as a wish.
 - **Limit:** A machine only finds part of it. “What only people can check” shows you what to try yourself. This is not a legal certificate.
+
+### View and correct entries
+
+If your product has its own database, “Your entries” shows what is stored in it. You can fix a typo yourself, without a wish to the agent. Your product may keep running.
+
+1. Click “View entries”. Search for a word, or click a column to sort by it.
+2. Click “Edit” next to an entry, correct it and click “Save”. In the open product you see the change once you reload the page.
+3. “Delete” first shows you what else disappears with the entry.
+
+- **Safe:** Before the first change DEVwerft saves a copy of your data, and after that a new one at most every 15 minutes. “Bring back earlier data” takes you back to it. Anything added since that copy is then gone as well.
+- **Rules:** What your product does not allow in the database is not possible here either. DEVwerft does not know rules that only exist on the page itself.
+- **Private:** Entries stay on this computer and never appear in a task for the agent. DEVwerft does not show passwords or sign-ins, and of accounts at most the email address as the owner of an entry.
+- **Limit:** You do not see entries on your server or in the browser here. References to other entries, files and very long texts can only be viewed.
+
+### Remembering a state
+
+“For the curious” lists all saved states of your product.
+
+- **Naming:** Click “Name” and give the state a name, for example “Before the summer party”. That also remembers it.
+- **Remembering:** ☆ remembers a state without a name. Remembered states are at the top.
+- **What stays:** DEVwerft shows the last 50 states. Remembered ones are kept on top of that, together with the copy of your entries from back then if your product has a database. You can choose it when going back.
+- **Start picture:** After every trial run the current state gets a small picture of the start page. States that were never shown in the browser have none.
+- **Published:** What you put online with DEVwerft is marked by itself.
 
 ### Back to an earlier state
 
@@ -153,6 +216,7 @@ Have entries disappeared although the product is fine? Then click “Bring back 
 - **New version:** If your product has changed, “Publish new version” appears. Nothing ever goes online by itself.
 - **Earlier version:** Under “Earlier versions and settings”, “Put back online” brings one back. You can also take the page offline there.
 - **Limit:** Only what runs completely in the browser can go to Netlify or your web space. If your product needs a server of its own, DEVwerft tells you.
+- **Licenses:** Many third-party components require their license text to be included. That is why DEVwerft adds the file `third-party-licenses.txt` to the built page. If a component comes with further obligations, you see a note before publishing. It doesn't stop you and is not legal advice.
 - **Bill of materials:** Under “Bill of materials” you save a file with all third-party components of the published version, for a customer for example. It does not go online.
 
 ### As an app on the home screen
@@ -163,7 +227,15 @@ Every published version comes with a name and an icon. The name is taken from th
 2. **iPhone:** In Safari, tap “Share” and then “Add to Home Screen”.
 3. **Android:** In Chrome, open the menu and choose “Add to Home screen”.
 
-This only works with an address that starts with `https://`. Without internet the app does not open.
+This only works with an address that starts with `https://`.
+
+### Without internet
+
+Anyone who has visited your published page once can open it without internet afterwards, for example the shopping list in the supermarket basement. There is nothing to set up. Before publishing, the window with the address tells you whether it works for your product.
+
+- **New version:** With internet, the latest version always appears. If the network does not answer for three seconds, the last saved one opens.
+- **Taken offline:** For earlier visitors the page disappears the next time they open it with internet.
+- **Limit:** It needs an address that starts with `https://`. At most 20 MB are saved. Whatever your product loads from other addresses, such as weather data, is missing without internet. Products with sign-in always need a connection. Some browsers delete what is saved if someone does not open the page for weeks.
 
 ### Products with sign-in
 
@@ -173,6 +245,8 @@ They need a server of your own on the internet that runs Docker, and an address 
 2. Copy the folder to your server and start it with the command DEVwerft shows you. It sets up the encrypted connection itself.
 3. Use the second command to get the link for your first account. After that you invite everyone else in the product itself. If DEVwerft shows no second command, simply create your account.
 4. For a new version, repeat the first two steps. The entries on the server are kept.
+
+If your product needs access keys, they are not in the package. The file `ZUGANGSSCHLUESSEL.md` explains how to enter them on the server.
 
 Entries from your computer do not go along. A product with a database but without sign-in stays on your computer, because otherwise anyone could get at your entries. “Have sign-in added” passes that to your agent as a wish.
 

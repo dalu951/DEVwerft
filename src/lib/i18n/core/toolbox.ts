@@ -9,6 +9,8 @@ const messages: Record<string, string> = {
   "{0} ist geladen, startet aber nicht. Installiere es von der Seite des Herstellers und klicke danach auf „Erneut prüfen“.": "{0} is downloaded but does not start. Install it from the maker’s page and then click “Check again”.",
   "Der Agent ließ sich nicht installieren. Versuch es noch einmal oder nimm die Seite des Herstellers. npm meldet: {0}": "The agent could not be installed. Try again or use the maker’s page. npm says: {0}",
   "keine Einzelheiten": "no details",
+  "Die neue Fassung von {0} läuft auf diesem Rechner nicht. Die bisherige ist wieder da und funktioniert weiter wie zuvor.": "The new version of {0} does not run on this computer. The previous one is back and works as before.",
+  "Gerade arbeitet noch ein Programm. DEVwerft erneuert seine Werkzeuge, sobald nichts mehr läuft.": "A program is still working. DEVwerft updates its tools as soon as nothing is running.",
   "Es wird schon etwas installiert.": "Something is already being installed.",
   "Angehalten. Beim nächsten Mal geht es an derselben Stelle weiter.": "Stopped. Next time it continues where it left off.",
   "Beim Speichern ging etwas schief. Versuch es noch einmal.": "Something went wrong while saving. Try again.",

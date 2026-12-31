@@ -4,7 +4,7 @@
   import TrialPicture from "#lib/components/journey/TrialPicture.svelte";
   import { ago } from "#lib/ideas";
   import { t, said } from "#lib/i18n/index.svelte";
-  import { doneSteps, failureText, featureState, stepText, trialApi, trialSummary, type TrialReport } from "#lib/trial";
+  import { doneSteps, failureText, featureState, keptText, stepText, trialApi, trialSummary, type TrialReport } from "#lib/trial";
 
   let {
     report,
@@ -75,6 +75,7 @@
         {#each report.features as f (f.feature)}
           {@const state = featureState(f)}
           {@const steps = doneSteps(f)}
+          {@const lasting = keptText(f)}
           <li>
             {#if f.route}
               <details bind:open={opened[f.feature]}>
@@ -91,6 +92,7 @@
                         {#each steps as step, i (i)}<li>{stepText(step)}</li>{/each}
                       </ol>
                     {/if}
+                    {#if lasting}<p class="ui-muted small lasting">{lasting}</p>{/if}
                     <div class="pictures">
                       {#each [["before", f.before], ["after", f.after]] as const as [when, name] (when)}
                         {#if name}
@@ -161,6 +163,7 @@
   .mark.fails { color: var(--err-fg); font-weight: 700; }
   .proof { padding: 0 0 14px 28px; }
   .proof p { margin-top: 0; }
+  .proof .lasting { margin-top: 8px; }
   ol { margin: 6px 0 0; padding-left: 20px; line-height: 1.7; font-size: 13px; }
   .actions { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
   .actions .ui-btn { flex-shrink: 0; }

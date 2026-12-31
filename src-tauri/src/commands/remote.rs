@@ -5,12 +5,14 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use devwerft_core::care::mask_secrets;
 use devwerft_core::forge::{CiState, CiStatus};
 use devwerft_core::git::Repo;
 use devwerft_core::harness::Autonomy;
 use devwerft_core::history::{Excerpt, HistoryStore, SessionRecord, SessionStatus, Window};
-use devwerft_core::journey::picture_piece;
+use devwerft_core::journey::{Begun, Idea, IncomingPhotos, PhotoPiece, picture_piece};
 use devwerft_core::project::ProjectEntry;
 use devwerft_link::{Ask, MAX_LINE};
 use serde::Serialize;
@@ -109,6 +111,46 @@ pub fn answer(app: &AppHandle, ask: Ask) -> Result<Value, String> {
             reply(&explain::picture_from_afar(
                 app, path, &seen, question, &language,
             )?)
+        }
+        Ask::Begin {
+            key,
+            name,
+            idea,
+            language,
+            photos,
+        } => {
+            let idea = Idea {
+                key,
+                name,
+                text: idea,
+                language,
+                photos,
+            };
+            Ok(match journey::begin_from_afar(app, &idea)? {
+                Begun::Missing(photos) => serde_json::json!({ "missing": photos }),
+                Begun::There { project, .. } => serde_json::json!({ "project": project.id }),
+            })
+        }
+        Ask::BeginPhoto {
+            key,
+            photo,
+            from,
+            total,
+            data,
+        } => {
+            let data = BASE64
+                .decode(data)
+                .map_err(|_| "Diese Anfrage vom Handy ist unvollständig.")?;
+            let piece = PhotoPiece {
+                key: &key,
+                photo: &photo,
+                from,
+                total,
+                data: &data,
+            };
+            let store = super::attachments::store(app)?;
+            app.state::<IncomingPhotos>().add(&store, piece)?;
+            Ok(Value::Null)
         }
     }
 }

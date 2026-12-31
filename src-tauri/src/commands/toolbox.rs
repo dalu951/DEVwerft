@@ -3,8 +3,9 @@
 //! Oberfläche fragt den Stand ab.
 
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use devwerft_core::browse;
 use devwerft_core::ecc::{Readiness, Setup, SystemRunner};
@@ -13,21 +14,37 @@ use devwerft_core::models::ModelStore;
 #[cfg(debug_assertions)]
 use devwerft_core::toolbox::Bundle;
 use devwerft_core::toolbox::{
-    AGENTS, Event, Login, LoginStatus, Part, Phase, Places, Signed, Tool, Toolbox, ToolboxError,
-    agent_page, places, signed_in,
+    AGENTS, Event, Held, Login, LoginStatus, Part, Phase, Places, Signed, Tool, Toolbox,
+    ToolboxError, agent_page, places, signed_in,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
+use tokio::sync::Notify;
 
 use super::blocking;
 use super::forge::Keyring;
 use super::journey::fits;
 use super::models::models_file;
+use super::projects::Agents;
 
 #[derive(Default)]
 pub struct Tools {
     run: Mutex<Option<Run>>,
     login: Mutex<Option<Login>>,
+    renewal: Mutex<Renewal>,
+    /// Jemand will nicht bis zum nächsten Versuch warten.
+    nudge: Notify,
+    /// So oft lief beim Erneuern gerade etwas anderes.
+    busy: AtomicU32,
+}
+
+/// Wie es um das Erneuern der eigenen Werkzeuge steht (ADR-0118).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Renewal {
+    running: bool,
+    /// Sobald kein Agent mehr arbeitet, geht es von selbst weiter.
+    waiting: bool,
+    error: Option<String>,
 }
 
 struct Run {
@@ -98,9 +115,45 @@ impl Tools {
         self.login.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    fn renewal(&self) -> MutexGuard<'_, Renewal> {
+        self.renewal.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Installieren und Erneuern schreiben in denselben Ordner.
+    fn begin_renewal(&self) -> Result<(), ToolboxError> {
+        let run = self.runs();
+        if run.as_ref().is_some_and(|run| run.status.running) {
+            return Err(ToolboxError::InUse);
+        }
+        self.renewal().running = true;
+        Ok(())
+    }
+
+    /// Hält das Ergebnis fest und sagt, wann der nächste Versuch lohnt. `None`:
+    /// erst, wenn jemand darum bittet, oder nach dem nächsten Start.
+    fn end_renewal(&self, result: Result<(), ToolboxError>) -> Option<Duration> {
+        let mut renewal = self.renewal();
+        *renewal = Renewal::default();
+        if !matches!(result, Err(ToolboxError::InUse)) {
+            self.busy.store(0, Ordering::Relaxed);
+        }
+        match result {
+            Ok(()) | Err(ToolboxError::Stopped) => None,
+            Err(ToolboxError::InUse) => {
+                renewal.waiting = true;
+                let tries = self.busy.fetch_add(1, Ordering::Relaxed);
+                Some(busy_pause(tries))
+            }
+            Err(err) => {
+                renewal.error = Some(err.to_string());
+                (!matches!(err, ToolboxError::Kept(_))).then_some(TROUBLE_PAUSE)
+            }
+        }
+    }
+
     fn begin(&self, agent: HarnessKind) -> Result<Arc<AtomicBool>, ToolboxError> {
         let mut run = self.runs();
-        if run.as_ref().is_some_and(|run| run.status.running) {
+        if self.renewal().running || run.as_ref().is_some_and(|run| run.status.running) {
             return Err(ToolboxError::Busy);
         }
         let stop = Arc::new(AtomicBool::new(false));
@@ -178,33 +231,58 @@ fn own_model(file: &Path, agent: HarnessKind) -> bool {
         .is_ok_and(|settings| settings.use_for.contains_key(&agent))
 }
 
+fn agents(models: &Path) -> Vec<Agent> {
+    harness::detect(&SystemRunner)
+        .into_iter()
+        .map(|info| {
+            let guided = AGENTS.contains(&info.kind);
+            let signed = if !info.installed || !guided {
+                Signed::Unknown
+            } else if own_model(models, info.kind) {
+                Signed::In
+            } else {
+                signed_in(&SystemRunner, info.kind)
+            };
+            Agent {
+                kind: info.kind,
+                label: info.label,
+                installed: info.installed,
+                guided,
+                signed,
+                builds: fits(info.autonomy),
+            }
+        })
+        .collect()
+}
+
+/// Mit wem ein Produkt vom Handy beginnt, nach denselben Regeln wie `standing`
+/// in `toolbox.ts`. Wer abgemeldet ist, kommt nicht infrage: Unterwegs kann
+/// ihn niemand anmelden.
+fn choose(agents: &[Agent], preferred: Option<HarnessKind>) -> Option<HarnessKind> {
+    let able = || {
+        agents
+            .iter()
+            .filter(|a| a.installed && a.builds && a.signed != Signed::Out)
+            .map(|a| a.kind)
+    };
+    able()
+        .find(|kind| Some(*kind) == preferred)
+        .or_else(|| able().next())
+}
+
+pub fn builder(app: &AppHandle, preferred: Option<HarnessKind>) -> Option<HarnessKind> {
+    choose(&agents(&models_file(app).ok()?), preferred)
+}
+
 #[tauri::command]
 pub async fn toolbox_overview(app: AppHandle) -> Result<Overview, String> {
     let file = models_file(&app)?;
     blocking(move || {
         let parts = toolbox(here()?).parts();
-        let agents = harness::detect(&SystemRunner)
-            .into_iter()
-            .map(|info| {
-                let guided = AGENTS.contains(&info.kind);
-                let signed = if !info.installed || !guided {
-                    Signed::Unknown
-                } else if own_model(&file, info.kind) {
-                    Signed::In
-                } else {
-                    signed_in(&SystemRunner, info.kind)
-                };
-                Agent {
-                    kind: info.kind,
-                    label: info.label,
-                    installed: info.installed,
-                    guided,
-                    signed,
-                    builds: fits(info.autonomy),
-                }
-            })
-            .collect();
-        Ok::<_, ToolboxError>(Overview { parts, agents })
+        Ok::<_, ToolboxError>(Overview {
+            parts,
+            agents: agents(&file),
+        })
     })
     .await
 }
@@ -231,6 +309,92 @@ fn install(
         Ok(Readiness::Blocked { reason }) => Err(Failure::Setup(reason)),
         Ok(_) => Ok(()),
         Err(err) => Err(Failure::Setup(err.to_string())),
+    }
+}
+
+/// Der Start der App hat Vorrang.
+const FIRST_PAUSE: Duration = Duration::from_secs(60);
+const BUSY_PAUSE: Duration = Duration::from_secs(5 * 60);
+/// Oft fragt die App nur kurz nach einer Version, etwa beim Öffnen von „Einrichtung“.
+const SHORT_PAUSE: Duration = Duration::from_secs(5);
+/// Kein Netz oder kein Platz.
+const TROUBLE_PAUSE: Duration = Duration::from_secs(60 * 60);
+
+/// Erst bald wieder, dann immer seltener: Ein Agent arbeitet länger als eine
+/// kurze Nachfrage.
+fn busy_pause(tries: u32) -> Duration {
+    SHORT_PAUSE
+        .saturating_mul(2_u32.saturating_pow(tries))
+        .min(BUSY_PAUSE)
+}
+
+/// Erneuert im Hintergrund, was DEVwerft selbst installiert hat, sobald diese
+/// App neuere Fassungen kennt (ADR-0118).
+pub fn start_renewal(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let mut pause = Some(FIRST_PAUSE);
+        // Worum jemand gebeten hat, gilt auch noch nach dem Warten.
+        let mut again = false;
+        loop {
+            let nudged = {
+                let nudge = &app.state::<Tools>().nudge;
+                match pause {
+                    Some(pause) => tokio::time::timeout(pause, nudge.notified()).await.is_ok(),
+                    None => {
+                        nudge.notified().await;
+                        true
+                    }
+                }
+            };
+            again |= nudged;
+            let handle = app.clone();
+            let done = tauri::async_runtime::spawn_blocking(move || renew(&handle, again)).await;
+            // Nach einem Absturz darf der nächste Versuch beginnen.
+            pause =
+                done.unwrap_or_else(|_| app.state::<Tools>().end_renewal(Err(ToolboxError::Other)));
+            again &= app.state::<Tools>().renewal().waiting;
+        }
+    });
+}
+
+fn renew(app: &AppHandle, again: bool) -> Option<Duration> {
+    let tools = app.state::<Tools>();
+    let result = tools.begin_renewal().and_then(|()| {
+        let agents = app.state::<Arc<Agents>>();
+        toolbox(here()?).renew(
+            again,
+            &|| agents.list().is_empty(),
+            &Arc::default(),
+            &mut |_| {},
+        )
+    });
+    tools.end_renewal(result)
+}
+
+/// Was DEVwerft selbst installiert hat. Leer, wenn alles vom Nutzer kommt.
+#[tauri::command]
+pub async fn toolbox_held() -> Result<Vec<Held>, String> {
+    blocking(|| Ok::<_, ToolboxError>(toolbox(here()?).held())).await
+}
+
+#[tauri::command]
+pub fn toolbox_renewal(tools: State<'_, Tools>) -> Renewal {
+    tools.renewal().clone()
+}
+
+/// Erneuert sofort, auch was hier schon einmal nicht lief.
+#[tauri::command]
+pub fn toolbox_renew(tools: State<'_, Tools>) {
+    let mut renewal = tools.renewal();
+    if !renewal.running {
+        // Die Oberfläche soll nicht kurz „fertig“ zeigen, bevor es beginnt.
+        *renewal = Renewal {
+            running: true,
+            ..Renewal::default()
+        };
+        tools.busy.store(0, Ordering::Relaxed);
+        tools.nudge.notify_one();
     }
 }
 
@@ -334,6 +498,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn vom_handy_baut_nur_wer_angemeldet_ist() {
+        let agent = |kind, signed| Agent {
+            kind,
+            label: "",
+            installed: true,
+            guided: true,
+            signed,
+            builds: true,
+        };
+        let (claude, codex) = (HarnessKind::Claude, HarnessKind::Codex);
+        let mut all = [agent(claude, Signed::Out), agent(codex, Signed::Unknown)];
+        assert_eq!(choose(&all, Some(claude)), Some(codex));
+        all[0].signed = Signed::In;
+        assert_eq!(choose(&all, None), Some(claude));
+        assert_eq!(choose(&all, Some(codex)), Some(codex));
+        all[0].installed = false;
+        all[1].builds = false;
+        assert_eq!(choose(&all, Some(codex)), None);
+    }
+
+    #[test]
     fn nur_ein_durchgang_zur_zeit() {
         let tools = Tools::default();
         tools.begin(HarnessKind::Claude).unwrap();
@@ -353,6 +538,43 @@ mod tests {
         tools.update(|status| status.finish(Err(Failure::Tool(ToolboxError::Offline))));
         let seen = tools.runs().as_ref().unwrap().status.clone();
         assert!(seen.error.unwrap().contains("Internet"));
+    }
+
+    #[test]
+    fn erneuern_und_installieren_kommen_sich_nicht_in_die_quere() {
+        let tools = Tools::default();
+        tools.begin_renewal().unwrap();
+        assert_eq!(
+            tools.begin(HarnessKind::Claude).unwrap_err(),
+            ToolboxError::Busy
+        );
+        // Läuft gerade ein Agent, wartet es, ohne einen Fehler zu zeigen.
+        let next = tools.end_renewal(Err(ToolboxError::InUse));
+        assert_eq!(next, Some(SHORT_PAUSE));
+        assert!(tools.renewal().waiting && tools.renewal().error.is_none());
+        // Erst bald wieder, dann immer seltener.
+        let mut pauses = (0..40).map(|_| tools.end_renewal(Err(ToolboxError::InUse)).unwrap());
+        assert_eq!(pauses.next(), Some(SHORT_PAUSE * 2));
+        assert_eq!(pauses.last(), Some(BUSY_PAUSE));
+        tools.end_renewal(Ok(()));
+        assert_eq!(
+            tools.end_renewal(Err(ToolboxError::InUse)),
+            Some(SHORT_PAUSE)
+        );
+
+        tools.begin(HarnessKind::Claude).unwrap();
+        assert_eq!(tools.begin_renewal(), Err(ToolboxError::InUse));
+        tools.update(|status| status.finish(Ok(())));
+        tools.begin_renewal().unwrap();
+        assert_eq!(
+            tools.end_renewal(Err(ToolboxError::Offline)),
+            Some(TROUBLE_PAUSE)
+        );
+        // Eine Fassung, die hier nicht läuft, käme sonst jede Stunde neu.
+        assert_eq!(tools.end_renewal(Err(ToolboxError::Kept("Git"))), None);
+        assert!(tools.renewal().error.is_some());
+        assert_eq!(tools.end_renewal(Ok(())), None);
+        assert_eq!(*tools.renewal(), Renewal::default());
     }
 
     #[test]

@@ -4,6 +4,8 @@
 //! <ordner>/vorrang/git, node      steht im Suchpfad ganz vorn
 //! <ordner>/ergaenzend/git, node   steht ganz hinten: Eigenes geht vor
 //! <ordner>/npm                    Agenten und andere Pakete
+//! <ordner>/vorher                 nur während eines Austauschs: das Alte
+//! <ordner>/abgelehnt              neue Fassungen, die hier nicht liefen
 //! ```
 
 use std::ffi::{OsStr, OsString};
@@ -11,9 +13,9 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
-use std::time::{Duration, Instant};
 
 use super::packages::Tool;
+use super::swap;
 
 static PLACES: OnceLock<Places> = OnceLock::new();
 
@@ -32,6 +34,7 @@ pub fn activate(home: &Path) {
 /// keine, sonst fänden sie die echten Programme des Rechners.
 pub fn activate_with(home: &Path, usual: &[PathBuf]) {
     let places = PLACES.get_or_init(|| Places::in_home(home));
+    swap::recover(&places.root);
     let old = std::env::var_os("PATH").unwrap_or_default();
     if let Some(path) = places.search_path(&old, usual) {
         // SAFETY: Laut Vertrag läuft noch kein zweiter Thread.
@@ -85,7 +88,26 @@ impl Places {
     }
 
     pub(super) fn downloads(&self) -> PathBuf {
-        self.root.join("downloads")
+        swap::downloads(&self.root)
+    }
+
+    /// Wo ein Werkzeug liegt, `first`: vor allem anderen im Suchpfad.
+    pub(super) fn home(&self, tool: Tool, first: bool) -> PathBuf {
+        if first { self.first() } else { self.last() }.join(tool.program())
+    }
+
+    /// Räumt auf, was ein abgebrochener Versuch ausgepackt liegen ließ.
+    /// Angefangene Downloads bleiben, sie gehen beim nächsten Mal weiter.
+    pub(super) fn sweep(&self) {
+        for entry in fs::read_dir(self.downloads())
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                let _ = fs::remove_dir_all(entry.path());
+            }
+        }
     }
 
     /// Eigener Ort für Pakete, die npm für alle Projekte installiert.
@@ -95,12 +117,7 @@ impl Places {
 
     /// Wo die Pakete selbst liegen, wie `npm root -g` mit unserem Ordner.
     pub(crate) fn modules(&self) -> PathBuf {
-        if cfg!(windows) {
-            self.packages()
-        } else {
-            self.packages().join("lib")
-        }
-        .join("node_modules")
+        modules_in(&self.packages())
     }
 
     pub(super) fn prepare(&self) -> io::Result<()> {
@@ -130,38 +147,28 @@ impl Places {
             .flatten()
     }
 
-    /// Legt ein ausgepacktes Programm an seinen Platz.
-    pub(super) fn put(&self, tool: Tool, unpacked: &Path, first: bool) -> io::Result<()> {
+    /// Macht ein ausgepacktes Programm startklar und nennt seinen Ordner.
+    pub(super) fn ready(&self, tool: Tool, unpacked: &Path) -> io::Result<PathBuf> {
         let source = only_folder(unpacked)?;
         match tool {
             Tool::Git if cfg!(unix) => wrap_git(&source)?,
             Tool::Git => {}
             Tool::Node => self.point_npm(&source)?,
         }
-        let area = if first { self.first() } else { self.last() };
-        fs::create_dir_all(&area)?;
-        let target = area.join(tool.program());
-        // Virenscanner halten neue Dateien unter Windows kurz fest.
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
-            let moved = remove(&target).and_then(|()| fs::rename(&source, &target));
-            match moved {
-                Ok(()) => return Ok(()),
-                Err(err) if Instant::now() > deadline => return Err(err),
-                Err(_) => std::thread::sleep(Duration::from_millis(300)),
-            }
-        }
+        Ok(source)
+    }
+
+    /// Legt ein ausgepacktes Programm an seinen Platz.
+    pub(super) fn put(&self, tool: Tool, unpacked: &Path, first: bool) -> io::Result<()> {
+        let source = self.ready(tool, unpacked)?;
+        let place = self.home(tool, first);
+        swap::swap(&self.root, &[(source, place)], || true).map(|_| ())
     }
 
     /// Ohne diese Angabe landeten Pakete im Ordner von Node.js, der nicht im
     /// Suchpfad steht und beim Erneuern verschwindet.
     fn point_npm(&self, node: &Path) -> io::Result<()> {
-        let npm = if cfg!(windows) {
-            node.join("node_modules")
-        } else {
-            node.join("lib").join("node_modules")
-        }
-        .join("npm");
+        let npm = modules_in(node).join("npm");
         fs::create_dir_all(&npm)?;
         // npm deutet in dieser Datei `\` als Zeichen davor, `/` geht überall.
         let prefix = self.packages().display().to_string().replace('\\', "/");
@@ -205,8 +212,18 @@ fn which(program: &str, path: &OsStr) -> Option<PathBuf> {
         .find(|file| file.symlink_metadata().is_ok())
 }
 
+/// Wo npm unter `prefix` die Pakete ablegt.
+pub(super) fn modules_in(prefix: &Path) -> PathBuf {
+    if cfg!(windows) {
+        prefix.to_path_buf()
+    } else {
+        prefix.join("lib")
+    }
+    .join("node_modules")
+}
+
 /// Wo npm unter `prefix` die Programme ablegt.
-fn bin(prefix: &Path) -> PathBuf {
+pub(super) fn bin(prefix: &Path) -> PathBuf {
     if cfg!(windows) {
         prefix.to_path_buf()
     } else {
@@ -227,13 +244,6 @@ fn only_folder(unpacked: &Path) -> io::Result<PathBuf> {
         [only] if only.is_dir() => only.clone(),
         _ => unpacked.to_path_buf(),
     })
-}
-
-fn remove(dir: &Path) -> io::Result<()> {
-    match fs::remove_dir_all(dir) {
-        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
-        other => other,
-    }
 }
 
 /// Dieses Git liegt nicht dort, wofür es gebaut wurde, und erfährt seine Ordner

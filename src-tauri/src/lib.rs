@@ -7,12 +7,12 @@ mod start_check;
 use tauri::Manager;
 
 use commands::{
-    archive, attachments, automation, autopilot, backup, care, checkpoints, checks, damaged,
+    archive, attachments, automation, autopilot, awake, backup, care, checkpoints, checks, damaged,
     design, diagnostics, ecc, evals, explain, files, flow, forge, git, git_sync, history, hunks,
-    hunt, ideas, inbox, journey, lead, learn, link, local_models, logins, mcp, models, packages,
-    parallel, preview, project, projects, proof, publish, queue, research, resume, review, roadmap,
-    sandbox, security_watch, sessions, setup, share, skills, speech, talks, terminal, toolbox,
-    trust, updates, upgrade, uptime,
+    hunt, ideas, inbox, journey, keys, lead, learn, licenses, link, local_models, logins, mcp,
+    models, packages, parallel, preview, project, projects, proof, publish, queue, records,
+    research, resume, review, roadmap, sandbox, security_watch, sessions, setup, share, skills,
+    speech, talks, terminal, toolbox, trust, updates, upgrade, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -50,6 +50,7 @@ pub fn run() {
         .manage(upgrade::Upgrades::default())
         .manage(lead::Leads::default())
         .manage(autopilot::Autopilot::default())
+        .manage(awake::Awake::default())
         .manage(backup::Backups::default())
         .manage(security_watch::SecurityWatch::default())
         .manage(sessions::Sessions::new(std::sync::Arc::clone(&processes)))
@@ -67,7 +68,9 @@ pub fn run() {
         .manage(std::sync::Arc::new(inbox::Inbox::default()))
         .manage(publish::Publishing::default())
         .manage(share::Shares::default())
+        .manage(devwerft_core::journey::IncomingPhotos::default())
         .manage(std::sync::Arc::new(journey::Journeys::default()))
+        .manage(devwerft_core::vault::table::Safety::default())
         .manage(std::sync::Arc::new(preview::Previews::default()))
         .setup(|app| {
             devwerft_core::diagnostics::note(concat!(
@@ -100,6 +103,7 @@ pub fn run() {
             {
                 let _ = window.hide();
             }
+            awake::start(app.handle());
             autopilot::start_scheduler(app.handle());
             automation::start(app.handle());
             journey::start_scheduler(app.handle());
@@ -113,6 +117,7 @@ pub fn run() {
             uptime::start(app.handle());
             inbox::start(app.handle());
             resume::start(app.handle());
+            toolbox::start_renewal(app.handle());
             Ok(())
         })
         .on_window_event(autopilot::on_window_event)
@@ -134,6 +139,8 @@ pub fn run() {
             ecc::ecc_status,
             packages::cooldown_get,
             packages::cooldown_save,
+            awake::awake_status,
+            awake::awake_save,
             checks::check_limit_get,
             checks::check_limit_save,
             sandbox::sandbox_status,
@@ -381,6 +388,9 @@ pub fn run() {
             toolbox::toolbox_login_code,
             toolbox::toolbox_login_stop,
             toolbox::toolbox_open,
+            toolbox::toolbox_held,
+            toolbox::toolbox_renewal,
+            toolbox::toolbox_renew,
             local_models::local_models_overview,
             local_models::local_models_setup,
             local_models::local_models_status,
@@ -405,6 +415,9 @@ pub fn run() {
             inbox::inbox_push_test,
             inbox::inbox_language,
             automation::automations_list,
+            automation::automation_read,
+            automation::automation_ask,
+            automation::automation_next,
             automation::automation_save,
             automation::automation_enable,
             automation::automation_remove,
@@ -421,6 +434,14 @@ pub fn run() {
             backup::backup_exclude,
             backup::backup_run,
             backup::backup_restore,
+            backup::backup_rehearse,
+            backup::backup_offer,
+            backup::backup_offer_answer,
+            backup::backup_protect,
+            backup::backup_unprotect,
+            backup::backup_password,
+            backup::backup_unlock,
+            backup::backup_seal,
             backup::mirror_add,
             backup::mirror_set_enabled,
             backup::mirror_remove,
@@ -442,6 +463,8 @@ pub fn run() {
             care::care_ci_write,
             care::care_security_scan,
             care::care_bom_save,
+            licenses::care_licenses,
+            licenses::care_license_texts_save,
             care::care_security_ci_preview,
             care::care_security_ci_write,
             security_watch::security_watch_status,
@@ -499,6 +522,8 @@ pub fn run() {
             commands::ciwatch::ci_watch_settings_save,
             commands::ciwatch::ci_watch_check,
             commands::ciwatch::ci_fix_start,
+            commands::ciwatch::ci_steady_start,
+            commands::ciwatch::ci_steady_dismiss,
             commands::ciwatch::ci_fix_stop,
             commands::ciwatch::ci_fix_dismiss,
             explain::explain_choice,
@@ -519,17 +544,30 @@ pub fn run() {
             journey::journey_resume,
             journey::journey_retry,
             journey::journey_helper,
+            journey::journey_stand_ins,
             journey::journey_skip,
             journey::journey_keep_local,
             journey::journey_outlook,
             journey::journey_restore,
+            journey::journey_remember,
+            journey::journey_states,
+            journey::journey_state_picture,
             journey::journey_remove,
+            keys::journey_key_set,
+            keys::journey_key_forget,
+            keys::journey_keys_later,
             journey::journey_agents,
             journey::journey_open_page,
             journey::journey_show,
             journey::journey_picture,
             journey::journey_browser,
             journey::journey_fetch_browser,
+            records::records_tables,
+            records::records_page,
+            records::records_entry,
+            records::records_attached,
+            records::records_change,
+            records::records_delete,
             preview::preview_open,
             preview::preview_close,
             preview::preview_act,
@@ -556,6 +594,7 @@ pub fn run() {
             publish::publish_qr,
             share::share_get,
             share::share_open,
+            share::share_renew,
             share::share_close,
             uptime::uptime_get,
             uptime::uptime_check,
@@ -569,6 +608,7 @@ pub fn run() {
         .run(|app, event| {
             if let tauri::RunEvent::Exit = event {
                 devwerft_core::sandbox::stop_all();
+                app.state::<share::Shares>().close_all();
                 app.state::<sessions::Sessions>().keep(app);
                 link::hang_up(app);
                 devwerft_core::diagnostics::note("Beendet");

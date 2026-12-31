@@ -16,6 +16,7 @@ use tempfile::TempDir;
 use super::model::{Fault, FaultKind, Unseen};
 use super::serve::Server;
 use crate::care::git_command;
+use crate::process::HeldOutput;
 use crate::publish::page_folder;
 use crate::sandbox::{self, Job, Reach, Tree};
 use crate::terminal::{PortWatcher, Script, detect};
@@ -40,11 +41,17 @@ pub(crate) enum Stage {
 }
 
 impl Stage {
+    /// `env` sind Zugangsschlüssel nur für das laufende Produkt (ADR-0129).
+    ///
     /// Der Startbefehl geht vor, auch bei einer reinen Seite: So öffnet sie der
     /// Mensch, und ein kaputter Startserver fiele sonst niemandem auf.
-    pub fn open(project: &Path, cancel: &AtomicBool) -> Result<Self, Closed> {
+    pub fn open(
+        project: &Path,
+        env: &[(String, String)],
+        cancel: &AtomicBool,
+    ) -> Result<Self, Closed> {
         let started = match start_script(project) {
-            Some(script) => Program::start(project, &script, cancel).map(Self::Program),
+            Some(script) => Program::start(project, &script, env, cancel).map(Self::Program),
             None => Err(Closed::Unseen(Unseen::NoPage)),
         };
         match (started, page_folder(project)) {
@@ -119,7 +126,12 @@ fn listen(mut from: impl Read + Send + 'static, output: &Arc<Mutex<Output>>) {
 }
 
 impl Program {
-    fn start(project: &Path, script: &Script, cancel: &AtomicBool) -> Result<Self, Closed> {
+    fn start(
+        project: &Path,
+        script: &Script,
+        env: &[(String, String)],
+        cancel: &AtomicBool,
+    ) -> Result<Self, Closed> {
         let copy = tempfile::Builder::new()
             .prefix("devwerft-probe-")
             .tempdir()
@@ -146,6 +158,7 @@ impl Program {
         };
         let mut command = sandbox::command_reaching(&job, reach).map_err(unusable)?;
         command
+            .envs(env.iter().map(|(name, value)| (name, value)))
             .env("PORT", port.to_string())
             // Der Startbefehl soll kein eigenes Fenster öffnen.
             .env("BROWSER", "none")
@@ -255,7 +268,7 @@ fn copy_project(project: &Path, to: &Path) -> std::io::Result<()> {
             "--others",
             "--exclude-standard",
         ])
-        .output()?;
+        .held_output()?;
     if !out.status.success() {
         return Err(std::io::Error::other(
             String::from_utf8_lossy(&out.stderr).trim().to_string(),
@@ -335,7 +348,7 @@ mod tests {
     }
 
     fn open(dir: &TempDir) -> Result<Stage, Closed> {
-        Stage::open(dir.path(), &AtomicBool::new(false))
+        Stage::open(dir.path(), &[], &AtomicBool::new(false))
     }
 
     #[test]

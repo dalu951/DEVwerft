@@ -1,18 +1,24 @@
 //! Sicherung und Spiegel (ADR-0042): Zeitplan im Hintergrund, Wiederherstellung,
-//! Kopien bei weiteren Git-Diensten und die Daten der App.
+//! Kopien bei weiteren Git-Diensten und die Daten der App. Dazu das Passwort für
+//! die Sicherung und die monatliche Probe des Rückwegs (ADR-0132).
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use base64::{Engine, prelude::BASE64_STANDARD as BASE64};
 use devwerft_core::backup::{
     AppData, AppDirs, BackupError, BackupState, BackupStore, DAILY_FOLDER, FOLDER_NAME, Interval,
-    Mirror, MirrorOutcome, ProjectBackup, SavedProject, back_up, local_refs, restore, run_mirror,
-    save_daily, saved_projects,
+    Key, Mirror, MirrorOutcome, ProjectBackup, Protection, Rehearsal, SavedProject, back_up,
+    back_up_sealed, local_refs, locks, open_text, place_lock, project_dir, rehearse, restore,
+    restore_sealed, run_mirror, same_drive, save_daily, saved_projects, seal_folder, sealed_dir,
+    sealed_projects, set_aside, unsealed,
 };
 use devwerft_core::care::parse_remote;
-use devwerft_core::forge::{AccountStore, MAX_LIST_LIMIT, PoliteClient, auth_for_url, client_for};
+use devwerft_core::forge::{
+    AccountStore, MAX_LIST_LIMIT, PoliteClient, SecretStore, auth_for_url, client_for,
+};
 use devwerft_core::git::{Repo, slugify};
 use devwerft_core::project::ProjectEntry;
 use serde::Serialize;
@@ -25,6 +31,8 @@ use super::{autopilot, blocking};
 
 /// Ereignis an die Oberfläche, wenn sich an Sicherung oder Spiegeln etwas ändert.
 const CHANGED: &str = "backup-changed";
+/// Platz in [`Backups`], solange Vorhandenes verschlüsselt wird.
+const SEALING: &str = "verschluesseln";
 const TICK: Duration = Duration::from_secs(60);
 
 /// Was gerade läuft, damit nichts doppelt läuft: Projektpfad oder Spiegel-ID.
@@ -89,6 +97,70 @@ fn folder(app: &AppHandle, state: &BackupState) -> Result<PathBuf, String> {
     Ok(folder)
 }
 
+/// Arbeitsordner für geschützte Sicherungen und Proben, außerhalb des
+/// Sicherungsordners. Er liegt im Datenordner, den Agenten nicht sehen.
+fn work_folder(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(dirs(app)?.data.join("sicherung-arbeit"))
+}
+
+/// Name im Schlüsselbund.
+fn entry(id: &str) -> String {
+    format!("sicherung:{id}")
+}
+
+fn known_key(id: &str) -> Result<Option<Key>, String> {
+    let secret = Keyring.get(&entry(id)).map_err(|e| e.to_string())?;
+    Ok(secret.as_deref().and_then(Key::from_secret))
+}
+
+/// Der Schlüssel für neue Sicherungen, `None` ohne Schutz. Fehlt er im
+/// Schlüsselbund, wird nie ersatzweise unverschlüsselt gesichert.
+fn current_key(state: &BackupState) -> Result<Option<Key>, String> {
+    let Some(protection) = &state.protection else {
+        return Ok(None);
+    };
+    known_key(&protection.id)?
+        .map(Some)
+        .ok_or_else(|| BackupError::Locked.to_string())
+}
+
+/// Alle Schlüssel, die dieser Rechner für den Ordner kennt.
+fn known_keys(state: &BackupState, folder: &Path) -> Vec<Key> {
+    let mut ids: HashSet<String> = locks(folder).into_keys().collect();
+    ids.extend(state.protection.iter().map(|p| p.id.clone()));
+    ids.iter()
+        .filter_map(|id| known_key(id).ok().flatten())
+        .collect()
+}
+
+/// Legt den verschlossenen Schlüssel in den Sicherungsordner. Ohne ihn hülfe auf
+/// einem anderen Rechner auch das richtige Passwort nicht.
+fn keep_lock(state: &BackupState, folder: &Path) -> Result<(), String> {
+    let Some(protection) = &state.protection else {
+        return Ok(());
+    };
+    if !folder.is_dir() {
+        return Err(BackupError::FolderMissing(folder.display().to_string()).to_string());
+    }
+    let locked = BASE64
+        .decode(&protection.locked)
+        .map_err(|e| e.to_string())?;
+    place_lock(folder, &protection.id, &locked).map_err(|e| e.to_string())
+}
+
+/// Alles Lesbare im Ordner, offen und geschützt, und wie viel verschlossen ist.
+fn all_saved(folder: &Path, keys: &[Key]) -> Result<(Vec<SavedProject>, usize), BackupError> {
+    let mut saved = saved_projects(folder)?;
+    let (sealed, locked) = sealed_projects(folder, keys)?;
+    saved.extend(sealed);
+    // Zu einem Projekt die neuesten Stände zuerst, Beiseitegelegtes zuletzt.
+    saved.sort_by_key(|p| {
+        let newest = p.stands.first().map_or(0, |s| s.time);
+        (p.name.to_lowercase(), p.damaged, -newest)
+    });
+    Ok((saved, locked))
+}
+
 #[derive(Debug, Serialize)]
 pub struct ProjectState {
     pub name: String,
@@ -105,6 +177,18 @@ pub struct BackupOverview {
     pub folder: PathBuf,
     pub custom_folder: bool,
     pub app_data_folder: PathBuf,
+    /// Der gewählte Ordner liegt auf demselben Laufwerk wie die App.
+    pub same_drive: bool,
+    /// Neue Sicherungen sind mit einem Passwort geschützt.
+    pub protected: bool,
+    /// Der Schutz ist an, aber dieser Rechner kennt den Schlüssel nicht.
+    pub key_missing: bool,
+    /// Geschützte Sicherungen, für die erst das Passwort fehlt.
+    pub locked: usize,
+    /// Trotz Schutz noch offen lesbare Sicherungen im Ordner.
+    pub unsealed: usize,
+    /// Gerade wird Vorhandenes verschlüsselt.
+    pub sealing: bool,
     /// Warum der Sicherungsordner gerade nicht nutzbar ist.
     pub problem: Option<String>,
     pub projects: Vec<ProjectState>,
@@ -120,15 +204,28 @@ pub async fn backup_overview(app: AppHandle) -> Result<BackupOverview, String> {
     blocking(move || {
         let state = load(&app)?;
         let folder = folder(&app, &state)?;
-        let (saved, problem) = match saved_projects(&folder) {
-            Ok(saved) => (saved, None),
-            Err(err) => (Vec::new(), Some(err.to_string())),
+        let keys = known_keys(&state, &folder);
+        let (saved, locked, problem) = match all_saved(&folder, &keys) {
+            Ok((saved, locked)) => (saved, locked, None),
+            Err(err) => (Vec::new(), 0, Some(err.to_string())),
         };
+        let mut running = app.state::<Backups>().list();
+        let sealing = running.iter().any(|key| key == SEALING);
+        running.retain(|key| key != SEALING);
         let projects = registry(&app)?.view().map_err(|e| e.to_string())?.projects;
         Ok::<_, String>(BackupOverview {
             enabled: state.enabled,
             interval: state.interval,
             custom_folder: state.folder.is_some(),
+            same_drive: same_drive(&folder, &dirs(&app)?.data),
+            protected: state.protection.is_some(),
+            key_missing: state
+                .protection
+                .as_ref()
+                .is_some_and(|p| keys.iter().all(|k| k.id() != p.id)),
+            locked,
+            unsealed: state.protection.as_ref().map_or(0, |_| unsealed(&folder)),
+            sealing,
             app_data_folder: folder.join(DAILY_FOLDER),
             folder,
             problem,
@@ -146,7 +243,7 @@ pub async fn backup_overview(app: AppHandle) -> Result<BackupOverview, String> {
                 })
                 .collect(),
             saved,
-            running: app.state::<Backups>().list(),
+            running,
             mirrors_paused: autopilot::paused(&app),
         })
     })
@@ -172,9 +269,9 @@ pub async fn backup_settings_save(
 }
 
 /// Wählt den Sicherungsordner, `None` für den Standard. Bisherige Sicherungen
-/// bleiben am alten Ort liegen.
+/// bleiben am alten Ort liegen. `true`, wenn er auf demselben Laufwerk liegt.
 #[tauri::command]
-pub async fn backup_set_folder(app: AppHandle, path: Option<String>) -> Result<(), String> {
+pub async fn backup_set_folder(app: AppHandle, path: Option<String>) -> Result<bool, String> {
     blocking(move || {
         let chosen = match path {
             None => None,
@@ -202,12 +299,188 @@ pub async fn backup_set_folder(app: AppHandle, path: Option<String>) -> Result<(
             }
         };
         change(&app, |state| {
+            state.offer_answered |= chosen.is_some();
             state.folder = chosen;
             // Am neuen Ort beim nächsten Blick alles frisch sichern.
+            start_over(state);
+            for project in state.projects.values_mut() {
+                project.last_ok = None;
+            }
+        })?;
+        let state = load(&app)?;
+        let folder = folder(&app, &state)?;
+        keep_lock(&state, &folder)?;
+        Ok(same_drive(&folder, &dirs(&app)?.data))
+    })
+    .await
+}
+
+/// Beim nächsten Blick alles neu sichern und zur Probe zurückspielen.
+fn start_over(state: &mut BackupState) {
+    for project in state.projects.values_mut() {
+        project.last_try = 0;
+        project.error = None;
+        project.rehearsal = Rehearsal::default();
+    }
+}
+
+/// Soll „Mein Produkt“ vorschlagen, woanders zu sichern? Nur, solange niemand
+/// geantwortet und selbst einen Ordner gewählt hat.
+#[tauri::command]
+pub async fn backup_offer(app: AppHandle) -> Result<bool, String> {
+    let state = load(&app)?;
+    Ok(state.enabled && state.folder.is_none() && !state.offer_answered)
+}
+
+#[tauri::command]
+pub async fn backup_offer_answer(app: AppHandle) -> Result<(), String> {
+    change(&app, |state| state.offer_answered = true)
+}
+
+/// Schützt die Sicherung mit einem Passwort und verschlüsselt, was im Ordner
+/// schon liegt. Gibt zurück, was dabei offen blieb.
+#[tauri::command]
+pub async fn backup_protect(app: AppHandle, password: String) -> Result<Vec<String>, String> {
+    blocking(move || {
+        let state = load(&app)?;
+        if state.protection.is_some() {
+            return Err("Die Sicherung ist schon geschützt.".into());
+        }
+        // Zuerst der Ordner: Ohne das Laufwerk entstünde ein halber Schutz.
+        let folder = folder(&app, &state)?;
+        if !folder.is_dir() {
+            return Err(BackupError::FolderMissing(folder.display().to_string()).to_string());
+        }
+        let key = Key::generate();
+        let protection = protection(&key, &password)?;
+        remember(&key)?;
+        change(&app, |state| {
+            state.protection = Some(protection);
+            start_over(state);
+        })?;
+        seal(&app, &key)
+    })
+    .await
+}
+
+fn protection(key: &Key, password: &str) -> Result<Protection, String> {
+    let locked = key.lock(password).map_err(|e| e.to_string())?;
+    Ok(Protection {
+        id: key.id().to_string(),
+        locked: BASE64.encode(locked),
+    })
+}
+
+/// Legt den Schlüssel in den Schlüsselbund und liest ihn zurück. Ein Schutz, den
+/// der Rechner gleich wieder vergisst, hielte die nächste Sicherung an.
+fn remember(key: &Key) -> Result<(), String> {
+    Keyring
+        .set(&entry(key.id()), &key.secret())
+        .map_err(|e| e.to_string())?;
+    match known_key(key.id())? {
+        Some(_) => Ok(()),
+        None => Err("Der Schlüsselbund hat den Schlüssel der Sicherung nicht behalten.".into()),
+    }
+}
+
+/// Verschlüsselt, was im Ordner noch offen liegt.
+fn seal(app: &AppHandle, key: &Key) -> Result<Vec<String>, String> {
+    let state = load(app)?;
+    let folder = folder(app, &state)?;
+    keep_lock(&state, &folder)?;
+    let backups = app.state::<Backups>();
+    let Some(turn) = backups.begin(SEALING) else {
+        return Ok(Vec::new());
+    };
+    let _ = app.emit(CHANGED, ());
+    let out = seal_folder(&folder, key, &work_folder(app)?).map_err(|e| e.to_string());
+    drop(turn);
+    let _ = app.emit(CHANGED, ());
+    Ok(out?
+        .failed
+        .into_iter()
+        .map(|(name, err)| format!("{name}: {err}"))
+        .collect())
+}
+
+/// Verschlüsselt den Rest, falls das beim ersten Mal unterbrochen wurde.
+#[tauri::command]
+pub async fn backup_seal(app: AppHandle) -> Result<Vec<String>, String> {
+    blocking(move || {
+        let key = current_key(&load(&app)?)?.ok_or("Die Sicherung ist nicht geschützt.")?;
+        seal(&app, &key)
+    })
+    .await
+}
+
+/// Neue Sicherungen entstehen wieder offen. Die geschützten bleiben, und der
+/// Schlüssel bleibt im Schlüsselbund, damit sie lesbar sind.
+#[tauri::command]
+pub async fn backup_unprotect(app: AppHandle) -> Result<(), String> {
+    change(&app, |state| {
+        state.protection = None;
+        start_over(state);
+    })
+}
+
+/// Neues Passwort für denselben Schlüssel. Die Sicherungen selbst bleiben.
+#[tauri::command]
+pub async fn backup_password(app: AppHandle, password: String) -> Result<(), String> {
+    blocking(move || {
+        let state = load(&app)?;
+        let key = current_key(&state)?.ok_or("Die Sicherung ist nicht geschützt.")?;
+        let folder = folder(&app, &state)?;
+        // Erst der Ordner: Ist das Laufwerk weg, gilt überall noch das alte.
+        let changed = BackupState {
+            protection: Some(protection(&key, &password)?),
+            ..state
+        };
+        keep_lock(&changed, &folder)?;
+        change(&app, |state| state.protection = changed.protection)
+    })
+    .await
+}
+
+/// Öffnet geschützte Sicherungen im Ordner, etwa auf einem neuen Rechner. Ist
+/// hier noch kein Schutz an, gilt er ab jetzt mit demselben Passwort weiter.
+#[tauri::command]
+pub async fn backup_unlock(app: AppHandle, password: String) -> Result<(), String> {
+    blocking(move || {
+        let state = load(&app)?;
+        let folder = folder(&app, &state)?;
+        if !folder.is_dir() {
+            return Err(BackupError::FolderMissing(folder.display().to_string()).to_string());
+        }
+        let mut found = locks(&folder);
+        if let Some(own) = &state.protection
+            && let Ok(locked) = BASE64.decode(&own.locked)
+        {
+            found.entry(own.id.clone()).or_default().push(locked);
+        }
+        let opened: Vec<(Key, Vec<u8>)> = found
+            .into_iter()
+            .filter(|(id, _)| known_key(id).ok().flatten().is_none())
+            .filter_map(|(_, copies)| {
+                copies
+                    .into_iter()
+                    .find_map(|locked| Some((Key::unlock(&locked, &password).ok()?, locked)))
+            })
+            .collect();
+        if opened.is_empty() {
+            return Err(BackupError::WrongPassword.to_string());
+        }
+        for (key, _) in &opened {
+            remember(key)?;
+        }
+        change(&app, |state| {
+            if state.protection.is_none() {
+                state.protection = opened.first().map(|(key, locked)| Protection {
+                    id: key.id().to_string(),
+                    locked: BASE64.encode(locked),
+                });
+            }
             for project in state.projects.values_mut() {
                 project.last_try = 0;
-                project.last_ok = None;
-                project.error = None;
             }
         })
     })
@@ -233,10 +506,7 @@ fn back_up_one(app: &AppHandle, name: &str, path: &Path) -> Option<Result<(), St
     let backups = app.state::<Backups>();
     let turn = backups.begin(&key)?;
     let _ = app.emit(CHANGED, ());
-    let result = load(app)
-        .and_then(|state| folder(app, &state))
-        .and_then(|folder| back_up(path, name, &folder, now()).map_err(|e| e.to_string()))
-        .map(|_| ());
+    let result = save_one(app, name, path);
     let recorded = store(app).and_then(|s| {
         s.record_backup(&key, now(), result.clone().err())
             .map_err(|e| e.to_string())
@@ -249,10 +519,144 @@ fn back_up_one(app: &AppHandle, name: &str, path: &Path) -> Option<Result<(), St
     Some(result.and(recorded.map(|_| ())))
 }
 
+fn save_one(app: &AppHandle, name: &str, path: &Path) -> Result<(), String> {
+    let state = load(app)?;
+    let folder = folder(app, &state)?;
+    let Some(key) = current_key(&state)? else {
+        return back_up(path, name, &folder, now())
+            .map(|_| ())
+            .map_err(|e| e.to_string());
+    };
+    keep_lock(&state, &folder)?;
+    let work = work_folder(app)?;
+    let save = || back_up_sealed(path, name, &folder, now(), &key, &work).map(|_| ());
+    match save() {
+        // Auf Beschädigtes lässt sich nichts aufbauen: beiseitelegen, neu beginnen.
+        Err(BackupError::Damaged(_)) => {
+            set_aside(&sealed_dir(&folder, path, &key), now())
+                .and_then(|_| save())
+                .map_err(|e| e.to_string())?;
+            tell_replaced(app, name);
+            store(app)?
+                .record_rehearsal(&path.to_string_lossy(), now(), None, true)
+                .map_err(|e| e.to_string())?;
+            Ok(())
+        }
+        other => other.map_err(|e| e.to_string()),
+    }
+}
+
+fn tell_replaced(app: &AppHandle, name: &str) {
+    notify(
+        app,
+        format!("{name}: Sicherung war beschädigt"),
+        "DEVwerft hat eine neue angelegt. Nimm lieber ein anderes Laufwerk, wenn das öfter vorkommt."
+            .into(),
+    );
+}
+
+/// Spielt die Sicherung eines Projekts zur Probe zurück. Ist sie beschädigt,
+/// kommt sie beiseite, und eine neue entsteht und wird gleich mitgeprüft.
+/// `None`, wenn gerade etwas an diesem Projekt läuft.
+fn rehearse_one(app: &AppHandle, name: &str, path: &Path) -> Option<Result<(), String>> {
+    let key = path.to_string_lossy().into_owned();
+    let backups = app.state::<Backups>();
+    let turn = backups.begin(&key)?;
+    let _ = app.emit(CHANGED, ());
+    let result = try_back(app, name, path);
+    let recorded = match &result {
+        // Ohne Laufwerk gibt es nichts zu proben, das Sichern meldet es schon.
+        Err(BackupError::FolderMissing(_)) => Ok(false),
+        _ => store(app).and_then(|s| {
+            let error = result.as_ref().err().map(|e| e.to_string());
+            let replaced = matches!(result, Ok(true));
+            s.record_rehearsal(&key, now(), error, replaced)
+                .map_err(|e| e.to_string())
+        }),
+    };
+    drop(turn);
+    let _ = app.emit(CHANGED, ());
+    if let Ok(true) = recorded {
+        match &result {
+            Ok(_) => tell_replaced(app, name),
+            Err(err) => notify(
+                app,
+                format!("{name}: Sicherung nicht geprobt"),
+                err.to_string(),
+            ),
+        }
+    }
+    Some(
+        result
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+            .and(recorded.map(|_| ())),
+    )
+}
+
+/// `true`, wenn die Sicherung ersetzt werden musste.
+fn try_back(app: &AppHandle, name: &str, path: &Path) -> Result<bool, BackupError> {
+    let state = store_result(load(app))?;
+    let folder = store_result(folder(app, &state))?;
+    let key = store_result(current_key(&state))?;
+    let work = store_result(work_folder(app))?;
+    let dir = match &key {
+        Some(key) => sealed_dir(&folder, path, key),
+        None => project_dir(&folder, path),
+    };
+    let probe = || {
+        let keys: Vec<Key> = key.iter().cloned().collect();
+        let saved = all_saved(&folder, &keys)?.0;
+        match saved.iter().find(|p| p.dir == dir) {
+            Some(saved) => rehearse(saved, key.as_ref(), &work).map(|_| ()),
+            // Da, aber nicht einmal das Verzeichnis ist lesbar.
+            None if dir.is_dir() => Err(BackupError::Damaged(
+                dir.file_name()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned(),
+            )),
+            None => Err(BackupError::UnknownStand),
+        }
+    };
+    match probe() {
+        Ok(()) => return Ok(false),
+        Err(BackupError::Damaged(_)) => set_aside(&dir, now())?,
+        Err(err) => return Err(err),
+    };
+    match &key {
+        Some(key) => back_up_sealed(path, name, &folder, now(), key, &work)?,
+        None => back_up(path, name, &folder, now())?,
+    };
+    probe()?;
+    Ok(true)
+}
+
+/// Fertige Meldungen unverändert weiterreichen.
+fn store_result<T>(result: Result<T, String>) -> Result<T, BackupError> {
+    result.map_err(BackupError::Git)
+}
+
+/// „Rückweg proben“ für ein Projekt.
+#[tauri::command]
+pub async fn backup_rehearse(app: AppHandle, path: String) -> Result<(), String> {
+    blocking(move || {
+        let projects = registry(&app)?.view().map_err(|e| e.to_string())?.projects;
+        let project = projects
+            .iter()
+            .find(|p| p.path.to_string_lossy() == path)
+            .ok_or_else(|| BackupError::UnknownStand.to_string())?;
+        rehearse_one(&app, &project.name, &project.path).unwrap_or(Ok(()))
+    })
+    .await
+}
+
 fn save_app_data(app: &AppHandle) -> Result<(), String> {
-    let folder = folder(app, &load(app)?)?;
+    let state = load(app)?;
+    let folder = folder(app, &state)?;
+    let key = current_key(&state)?;
     AppData::collect(&dirs(app)?, false, &version(app), now())
-        .and_then(|data| save_daily(&folder, &data, &today()))
+        .and_then(|data| save_daily(&folder, &data, &today(), key.as_ref()))
         .map_err(|e| e.to_string())
 }
 
@@ -299,15 +703,28 @@ pub async fn backup_restore(
     parent: String,
 ) -> Result<ProjectEntry, String> {
     blocking(move || {
-        let folder = folder(&app, &load(&app)?)?;
+        let state = load(&app)?;
+        let folder = folder(&app, &state)?;
+        let keys = known_keys(&state, &folder);
         // Nur was wirklich im Sicherungsordner liegt.
-        let saved = saved_projects(&folder)
+        let saved = all_saved(&folder, &keys)
             .map_err(|e| e.to_string())?
+            .0
             .into_iter()
             .find(|p| p.dir == dir)
             .ok_or_else(|| BackupError::UnknownStand.to_string())?;
         let dest = free_folder(Path::new(&parent), &saved.path);
-        restore(&saved.dir, time, &dest).map_err(|e| e.to_string())?;
+        if saved.encrypted {
+            let own = saved.dir.file_name().unwrap_or_default().to_string_lossy();
+            let key = keys
+                .iter()
+                .find(|k| own.starts_with(k.id()))
+                .ok_or_else(|| BackupError::Locked.to_string())?;
+            restore_sealed(&saved.dir, key, time, &dest)
+        } else {
+            restore(&saved.dir, time, &dest)
+        }
+        .map_err(|e| e.to_string())?;
         let name = if dest == saved.path {
             saved.name
         } else {
@@ -527,7 +944,10 @@ pub async fn app_data_import(
     }
     blocking(move || {
         let dirs = dirs(&app)?;
-        let text = std::fs::read_to_string(&file).map_err(|e| e.to_string())?;
+        let state = load(&app)?;
+        let keys = known_keys(&state, &folder(&app, &state)?);
+        let bytes = std::fs::read(&file).map_err(|e| e.to_string())?;
+        let text = open_text(&bytes, &keys).map_err(|e| e.to_string())?;
         let data = AppData::parse(&text).map_err(|e| e.to_string())?;
         let before = AppData::collect(&dirs, true, &version(&app), now())
             .and_then(|d| d.to_text())
@@ -553,6 +973,10 @@ pub fn app_restart(app: AppHandle) {
 /// wird nach dem nächsten Start nachgeholt.
 pub fn start_scheduler(app: &AppHandle) {
     let app = app.clone();
+    // Reste eines Laufs, den das Ende der App unterbrochen hat.
+    if let Ok(work) = work_folder(&app) {
+        let _ = std::fs::remove_dir_all(work);
+    }
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(45)).await;
         loop {
@@ -568,6 +992,8 @@ fn run_due(app: &AppHandle) -> Result<(), String> {
     let mirrors_paused = autopilot::paused(app);
     let projects = registry(app)?.view().map_err(|e| e.to_string())?.projects;
     let mut saved = false;
+    // Höchstens eine Probe je Blick und nie, während ein Agent rechnet.
+    let mut may_rehearse = state.enabled && app.state::<Arc<Agents>>().list().is_empty();
     for project in projects.iter().filter(|p| !p.missing) {
         let key = project.path.to_string_lossy();
         let entry = state
@@ -579,6 +1005,9 @@ fn run_due(app: &AppHandle) -> Result<(), String> {
         // Rechner nicht und ändert am Projekt nichts.
         if state.enabled && entry.is_due(state.interval, now()) {
             saved |= matches!(back_up_one(app, &project.name, &project.path), Some(Ok(())));
+        } else if may_rehearse && entry.rehearsal_due(now()) {
+            may_rehearse = false;
+            let _ = rehearse_one(app, &project.name, &project.path);
         }
         if mirrors_paused || entry.mirrors.iter().all(|m| !m.enabled) {
             continue;

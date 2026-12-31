@@ -2,7 +2,7 @@
 // ist mit `{ open: true }` ausdrücklich für alle freigegeben.
 import { fileURLToPath } from "node:url";
 import { createAccounts } from "./accounts.js";
-import { text, yesNo } from "./check.js";
+import { tableRows, text, yesNo } from "./check.js";
 import { openDatabase } from "./db.js";
 import { entryStore } from "./entries.js";
 import { createFaults, readLabel } from "./faults.js";
@@ -58,16 +58,25 @@ export async function startApp({ port, host, publicUrl = null, dataDir, openSign
     return entry;
   };
 
+  // Ohne Angabe bleibt ein Eintrag privat.
+  const target = (user, body) => text(body.group, "Die Gruppe", { max: 100 }) || groups.of(user).personal();
+
   app.get("/api/entries", ({ user }) => entries.of(user).list());
   app.get("/api/entries/:id", ({ user, params }) => found(entries.of(user).get(params.id)));
   app.post("/api/entries", (context) => {
     context.status = 201;
     const { user, body } = context;
-    // Ohne Angabe bleibt ein Eintrag privat.
-    const group = text(body.group, "Die Gruppe", { max: 100 }) || groups.of(user).personal();
-    const entry = entries.of(user).add(group, input(body));
+    const entry = entries.of(user).add(target(user, body), input(body));
     if (!entry) throw new Problem(404, "Diese Gruppe gibt es nicht.");
     return entry;
+  });
+  // Eine ganze Tabelle: alles oder nichts. Mit `check` nur die Fehler je Zeile.
+  app.post("/api/entries/import", ({ user, body }) => {
+    const { items, problems } = tableRows(body, input);
+    if (body.check === true) return { problems };
+    const added = entries.of(user).addAll(target(user, body), items);
+    if (!added) throw new Problem(404, "Diese Gruppe gibt es nicht.");
+    return { added };
   });
   app.put("/api/entries/:id", ({ user, params, body }) => found(entries.of(user).change(params.id, input(body))));
   app.delete("/api/entries/:id", ({ user, params }) => {

@@ -52,7 +52,7 @@ If others have commented on your pull request, expand “Comments” below it in
 Building blocks from the internet are called packages. Sometimes someone smuggles malicious code into a new version, and agents occasionally make up package names. So DEVwerft is careful.
 
 - **Waiting period:** DEVwerft only adopts new versions after three days, because malicious code is usually noticed by then. The “Dependencies” tab shows what is still waiting and until when. Under “Waiting period for new versions” you set the length for all projects.
-- **Security fixes:** If a version closes a known vulnerability, it is applied right away.
+- **Security fixes:** If a version closes a known vulnerability, it is applied right away. In “My product”, DEVwerft raises the affected packages itself and then checks everything. The agent only steps in if that doesn't work.
 - **Additions by an agent:** If an agent adds a package while building, DEVwerft checks whether it exists, how old it is and whether it was reported as malware. If it fails, the agent has to find another solution before tests and builds run. If that doesn't work out, the flow stops and tells you the package and the reason.
 - **Limits:** Free sessions and the terminal are not checked. DEVwerft also does not check packages that come directly from Git or from a web address.
 
@@ -81,12 +81,15 @@ The autopilot runs the checks on a schedule. It is off until you turn it on for 
 
 Under **Care → Automations** you write down in your own words what an agent should do for you regularly, such as a daily report. The result appears under “Waiting for you”.
 
-1. Choose “New automation” and describe the job.
-2. Decide when it runs: on a schedule, on a new issue, a new comment or a finished CI run. For the last three, the project must be connected under **Connections → Services**.
-3. Choose the agent, the level of freedom and the limits.
+1. Choose “New automation” and write in one sentence what should happen and when, for example “Every Monday at 8 am summarise the open questions”. It can also wait for an event such as a red CI. Or pick one of the templates.
+2. If something is unclear, DEVwerft asks. It never guesses a time.
+3. “This is how I understood it” shows the schedule, the job and the next three runs. Below it you can change everything, including the agent, the level of freedom and the limits. Then choose “Save automation”.
 4. Do a “Trial run”. The agent only reads and describes what it would do.
 5. Switch the automation on. Until then nothing runs by itself.
 
+- **Schedule:** An automation runs once a day on fixed weekdays. Every two weeks, monthly or hourly is not possible; DEVwerft tells you so and asks for the days.
+- **Sentence not understood?** If DEVwerft finds no time in it, you can ask your agent. It suggests something and uses a little of your quota. “Set it up myself” always works.
+- **Events:** An automation can wait for a new issue, a new comment or a finished CI run. For this, the project must be connected under **Connections → Services**.
 - **Changes** are made in a separate working copy. You see them under **Sessions** in the “Parallel” tab and take them over yourself. On a schedule, the settings you chose there for working copies apply. Without settings, DEVwerft installs the packages your tests need by itself. For issues, comments and CI runs, files such as `.env` are not brought along and no setup runs.
 - **Computer off:** Automations only run while the computer is on and DEVwerft is running. Afterwards one missed run at most is made up for. If DEVwerft was cut off in the middle of a run, it does not start again by itself.
 - **Usage limit reached:** The run ends and is listed with the reason under “Waiting for you”. It continues only at the next scheduled time or event.
@@ -104,6 +107,16 @@ For this, DEVwerft reads your project's lockfiles. They list which building bloc
 
 Whatever can't be checked is listed under “Not checked” with the reason, for example because a lockfile is missing or DEVwerft doesn't know the package manager yet. “No known problems” only appears if everything has really been checked.
 
+### Licenses
+
+You may use third-party components, but on the terms of their license. If you want to sell your product, first look under “Package licenses” in the “Dependencies” tab. DEVwerft sorts every component there:
+
+- **Unproblematic:** At most requires its name and license text to be included.
+- **Comes with obligations:** Asks for more, such as disclosing your own source code, or restricts use.
+- **Unclear:** There is no statement, or DEVwerft doesn't know the license. It often helps to install your project's packages and click “Check again”.
+
+“Save license texts” gives you a file with all license texts to include with your program. This is a pointer, not legal advice. DEVwerft only reads what the packages state themselves and doesn't keep you from anything.
+
 ### Bill of materials
 
 Is someone asking what is inside your software, a customer for example? In the “Security” tab, click “Save bill of materials”. You get a file with all third-party components and their exact versions, in the widely used CycloneDX format.
@@ -116,7 +129,11 @@ Is someone asking what is inside your software, a customer for example? In the �
 
 CI is the name for the automatic checks on your Git service. If they fail, DEVwerft shows the log, and an agent can find and fix the cause. With “Repair red CI automatically” this happens by itself: as another commit on feature branches, as a pull request on the main branch. After two unsuccessful attempts DEVwerft stops and tells you. DEVwerft also removes hidden text from logs before an agent reads them.
 
-If it was only a glitch, “Restart failed runs” helps. This does not work with Bitbucket Data Center, because the CI runs outside of it.
+Not every red test is a real error. That is why DEVwerft first restarts the red checks once. If they turn green, it was chance and no agent changes anything. If they stay red, the repair begins. There is at most one such restart per commit. If it could publish something, DEVwerft skips it and repairs right away.
+
+Under “Flaky tests” you see what was red and then green without any change to the code. From the third time on, “Have the test repaired” lets an agent look for the cause. If it removes or disables a test, DEVwerft does not accept the change. It can tell for Rust, JavaScript, TypeScript, Python and Go.
+
+To restart by hand, use “Restart failed runs”. Neither works with Bitbucket Data Center, because the CI runs outside of it.
 
 ## Backup
 
@@ -124,7 +141,21 @@ Under **Backup** DEVwerft keeps earlier versions of all projects, including chan
 
 - **Folder:** At first the backup is on the same computer. With “Choose folder” you can pick an external drive or a network folder, which is safer. If the drive is not there, DEVwerft tells you and catches up later.
 - **Old versions:** DEVwerft keeps the ten newest, plus one each for the last 14 days, 8 weeks and 12 months.
-- **Not included:** ignored files such as `.env`, and uncommitted files over 100 MB. The backup is not encrypted.
+- **Not included:** ignored files such as `.env`, and uncommitted files over 100 MB. Entries from products with a database are only included with a password.
+
+### Protecting with a password
+
+If the backup is on a drive that can get lost, choose “Protect with a password”. After that nothing in the folder can be read, not even project names. DEVwerft also encrypts what is already there.
+
+- **Write down the password.** If you forget it, nobody can replace it. Keep it apart from the drive.
+- **On this computer** DEVwerft does not ask for it. The key is in your operating system's keychain.
+- **On another computer** you choose the same backup folder and click “Enter password”.
+- **Entries of your products:** If a product has a database, DEVwerft only backs up its contents with a password.
+- “Change password” applies to all backups in the folder. After “Turn off protection” the protected ones stay and still need their password.
+
+### Testing the way back
+
+Once a month DEVwerft restores every backup as a test, compares every file and cleans up afterwards. If one is damaged, it sets it aside, starts a new one and tells you. With “Test restoring” you can do this yourself at any time.
 
 ### Restoring
 
@@ -140,4 +171,4 @@ A mirror is a copy of your project on another Git service. It only exists if you
 
 ### Moving to a new computer
 
-Under “App data” you save the project list, settings, products and ideas to a file and load it on the new computer. Credentials are never included. You get the projects themselves from the backup folder.
+Under “App data” you save the project list, settings, products and ideas to a file and load it on the new computer. Credentials are never included. You get the projects themselves from the backup folder. Choose it there under **Backup** and enter the password if it is protected.

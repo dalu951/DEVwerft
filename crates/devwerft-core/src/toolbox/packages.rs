@@ -3,6 +3,8 @@
 //! für macOS und Linux aus `script/embedded-git.json` im npm-Paket `dugite`.
 //! `tests/toolbox.rs` lädt sie mit `-- echt` wirklich.
 
+use std::path::{Path, PathBuf};
+
 use serde::{Deserialize, Serialize};
 
 use crate::harness::{HarnessKind, checked_package};
@@ -29,6 +31,23 @@ impl Tool {
         }
     }
 
+    /// Wo das Programm in seinem ausgepackten Ordner liegt.
+    pub(super) fn file(self, home: &Path) -> PathBuf {
+        match self {
+            Tool::Git if cfg!(windows) => home.join("cmd").join("git.exe"),
+            Tool::Git => home.join("cmd").join("git"),
+            Tool::Node if cfg!(windows) => home.join("node.exe"),
+            Tool::Node => home.join("bin").join("node"),
+        }
+    }
+
+    /// Die Fassung aus der Ausgabe von `--version`.
+    pub(super) fn version_in(self, output: &str) -> Option<String> {
+        let line = output.lines().next()?.trim();
+        let version = line.trim_start_matches("git version ");
+        (!version.is_empty()).then(|| version.trim_start_matches('v').to_string())
+    }
+
     /// Seite des Herstellers für alle, die selbst installieren.
     pub fn page(self) -> &'static str {
         match self {
@@ -42,6 +61,8 @@ impl Tool {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct Bundle {
     pub tool: Tool,
+    /// Wie `--version` sie nennt.
+    pub version: String,
     pub url: String,
     pub sha256: String,
     pub size: u64,
@@ -51,6 +72,8 @@ pub struct Bundle {
 
 const NODE: &str = "26.15.1";
 const GIT: &str = "2.56.1";
+/// Git für Windows zählt eigene Ausgaben derselben Fassung.
+const GIT_WINDOWS: u32 = 2;
 
 impl Bundle {
     pub fn here() -> Vec<Self> {
@@ -102,7 +125,7 @@ impl Bundle {
         };
         let windows = |file: &str| {
             format!(
-                "https://github.com/git-for-windows/git/releases/download/v{GIT}.windows.2/PortableGit-{GIT}.2-{file}.7z.exe"
+                "https://github.com/git-for-windows/git/releases/download/v{GIT}.windows.{GIT_WINDOWS}/PortableGit-{GIT}.{GIT_WINDOWS}-{file}.7z.exe"
             )
         };
         let git = match (os, arch) {
@@ -140,6 +163,11 @@ impl Bundle {
         vec![
             Self {
                 tool: Tool::Git,
+                version: if os == "windows" {
+                    format!("{GIT}.windows.{GIT_WINDOWS}")
+                } else {
+                    GIT.into()
+                },
                 url: git.0,
                 sha256: git.1.into(),
                 size: git.2,
@@ -147,6 +175,7 @@ impl Bundle {
             },
             Self {
                 tool: Tool::Node,
+                version: NODE.into(),
                 url: format!("https://nodejs.org/dist/v{NODE}/node-v{NODE}-{}", node.0),
                 sha256: node.1.into(),
                 size: node.2,
@@ -154,6 +183,18 @@ impl Bundle {
             },
         ]
     }
+}
+
+/// Die Zahlen einer Fassung zum Vergleichen. Aus `2.56.1.windows.2` wird
+/// `[2, 56, 1, 2]`, eine Vorabversion zählt wie ihre fertige Fassung.
+pub(super) fn version_of(text: &str) -> Vec<u64> {
+    let word = text
+        .split_whitespace()
+        .map(|word| word.trim_start_matches('v'))
+        .find(|word| word.starts_with(|c: char| c.is_ascii_digit()))
+        .unwrap_or_default();
+    let word = word.split(['-', '+']).next().unwrap_or_default();
+    word.split('.').filter_map(|n| n.parse().ok()).collect()
 }
 
 /// Paket samt Fassung, mit der DEVwerft geprüft ist (ADR-0059).
@@ -192,6 +233,17 @@ mod tests {
         }
         assert!(Bundle::of("freebsd", "x86_64").is_empty());
         assert!(Bundle::of("linux", "riscv64").is_empty());
+    }
+
+    #[test]
+    fn fassungen_werden_als_zahlen_verglichen() {
+        let newer = |a: &str, b: &str| version_of(a) > version_of(b);
+        assert!(newer("26.15.1", "26.9.3"));
+        assert!(newer("git version 2.56.1.windows.2", "2.56.1.windows.1"));
+        assert!(newer("codex-cli 0.180.0", "0.99.9"));
+        assert!(!newer("v26.15.1", "26.15.1"));
+        assert_eq!(version_of("2.1.358 (Claude Code)"), [2, 1, 358]);
+        assert_eq!(version_of("unlesbar"), Vec::<u64>::new());
     }
 
     #[test]
