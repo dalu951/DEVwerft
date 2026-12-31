@@ -227,6 +227,12 @@ Ganz oben in der Seitenleiste steht **Wartet auf dich**, mit einer Zahl, sobald 
 
 Passt es gerade nicht, wähle „In einer Stunde“ oder „Morgen früh“. Was du verschoben hast, steht unten in der Liste.
 
+### Deine letzte Woche
+
+Ab Montag steht hier oben ein Überblick über die Woche davor, aus allen Projekten: was fertig wurde, welche Sitzungen, Automationen und Pflegeprüfungen liefen, was scheiterte und was es gekostet hat. Klickst du auf eine Zahl, kommst du dorthin, wo sie herkommt. Nicht jeder Agent meldet Kosten, dann steht dabei, für wie viele Läufe sie gelten.
+
+Der Überblick bleibt die Woche über gleich, bis du „Gelesen“ wählst. In einer ruhigen Woche ist es nur ein Satz. Er entsteht ohne Agent, kostet also nichts, und meldet sich nicht von selbst. Unter „Mitteilungen“ schaltest du ihn mit „Wochenüberblick zeigen“ ab.
+
 ### Mitteilungen
 
 Ist DEVwerft nicht im Vordergrund, meldet es sich auf deinem Rechner. Unter „Mitteilungen“ schaltest du das ab oder schickst zusätzlich einen Hinweis [aufs Handy](09-handy.md).

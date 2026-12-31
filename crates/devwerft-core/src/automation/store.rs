@@ -19,7 +19,7 @@ use crate::foreign::Hidden;
 use crate::storage::{with_path_lock, write_atomic};
 
 /// So viele Läufe je Automation bleiben nachlesbar.
-const RUNS_KEPT: usize = 30;
+pub(crate) const RUNS_KEPT: usize = 30;
 /// Diese Ereignisse eines Laufs nennt der Auftrag, der Rest ist nur gezählt.
 pub(super) const EVENTS_NAMED: usize = 50;
 const HIDDEN_KEPT: usize = 20;

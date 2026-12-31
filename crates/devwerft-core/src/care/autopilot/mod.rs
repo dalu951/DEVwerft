@@ -16,4 +16,5 @@ pub use findings::{
 pub use latest::Latest;
 pub use proposal::{PROPOSAL_PREFIX, discard_branch, open_proposal, prepare_update_proposal};
 pub use schedule::{Frequency, Settings, is_due, local_time, next_run};
+pub(crate) use store::HISTORY;
 pub use store::{AutopilotState, AutopilotStore, ProjectAutopilot, StoreError};

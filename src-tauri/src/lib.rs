@@ -410,6 +410,7 @@ pub fn run() {
             inbox::inbox_view,
             inbox::inbox_snooze,
             inbox::inbox_dismiss,
+            inbox::inbox_week_read,
             inbox::inbox_settings,
             inbox::inbox_settings_save,
             inbox::inbox_push_test,

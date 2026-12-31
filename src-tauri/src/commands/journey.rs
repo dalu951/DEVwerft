@@ -139,6 +139,11 @@ fn store(app: &AppHandle) -> Result<JourneyStore, String> {
         .map_err(|e| e.to_string())
 }
 
+/// Alle begleiteten Produkte.
+pub fn all(app: &AppHandle) -> Result<Vec<Journey>, String> {
+    store(app)?.list().map_err(|e| e.to_string())
+}
+
 /// Der Branch, auf dem nur Geprüftes liegt, falls es ein „Mein Produkt“ ist.
 pub fn base(app: &AppHandle, project: &Path) -> Option<String> {
     store(app).ok()?.get(project).ok()?.map(|j| j.base)

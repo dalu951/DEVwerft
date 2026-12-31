@@ -81,11 +81,14 @@ fn changed(app: &AppHandle) {
     let _ = app.emit(CHANGED, ());
 }
 
+/// Die Automationen aller Projekte.
+pub fn all(app: &AppHandle) -> Result<Vec<Automation>, String> {
+    store(app)?.list().map_err(|e| e.to_string())
+}
+
 /// Braucht eine Automation die App auch bei geschlossenem Fenster?
 pub fn cares(app: &AppHandle) -> bool {
-    store(app)
-        .and_then(|s| s.list().map_err(|e| e.to_string()))
-        .is_ok_and(|all| all.iter().any(|a| a.enabled))
+    all(app).is_ok_and(|all| all.iter().any(|a| a.enabled))
 }
 
 /// Der Wächter: läuft für die ganze App-Laufzeit.

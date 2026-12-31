@@ -227,6 +227,12 @@ At the very top of the sidebar you find **Waiting for you**, with a number as so
 
 If now is not a good time, choose “In an hour” or “Tomorrow morning”. What you postponed is at the bottom of the list.
 
+### Your last week
+
+From Monday on, the top of this page shows an overview of the week before, across all projects: what got finished, which sessions, automations and maintenance checks ran, what failed and what it cost. Click a number to get to where it comes from. Not every agent reports costs; the overview then says how many runs they cover.
+
+The overview stays the same all week until you choose “Got it”. After a quiet week it is just one sentence. It is made without an agent, so it costs nothing, and it never notifies you. Under “Notifications” you turn it off with “Show the weekly overview”.
+
 ### Notifications
 
 While DEVwerft is not in the foreground, it notifies you on your computer. Under “Notifications” you can turn that off or also send a hint [to your phone](09-handy.md).

@@ -18,6 +18,7 @@ mod webspace;
 
 pub(crate) use host::title;
 pub use host::{Host, PublishError, Reach, reach};
+pub(crate) use model::RELEASES_KEPT;
 pub use model::{Publication, PublishStore, Release, Target, WebspaceTarget};
 pub use netlify::Netlify;
 pub use offline::Offline;

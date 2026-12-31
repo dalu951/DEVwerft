@@ -234,6 +234,11 @@ pub fn online(app: &AppHandle, project: &Path) -> Result<Option<(String, Option<
         .and_then(|e| Some((e.url?, e.title))))
 }
 
+/// Alles, was schon einmal veröffentlicht wurde.
+pub fn all(app: &AppHandle) -> Result<Vec<Publication>, String> {
+    store(app)?.list().map_err(text)
+}
+
 /// Die veröffentlichten Fassungen, neueste zuerst, und ob sie noch online ist.
 pub fn releases(app: &AppHandle, project: &Path) -> Result<(Vec<Release>, bool), String> {
     let entry = store(app)?.get(project).map_err(text)?;

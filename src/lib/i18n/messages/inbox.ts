@@ -60,6 +60,8 @@ export default defineMessages({
     "inbox.settings": "Mitteilungen",
     "inbox.desktop": "Auf diesem Rechner melden",
     "inbox.desktopHint": "Nur, wenn DEVwerft gerade nicht im Vordergrund ist.",
+    "inbox.week": "Wochenüberblick zeigen",
+    "inbox.weekHint": "Ab Montag steht hier oben, was in der Woche davor lief und was es gekostet hat. Er entsteht ohne Agent und meldet sich nicht von selbst.",
     "inbox.push": "Auch aufs Handy melden",
     "inbox.pushHint":
       "Das Handy bekommt nur den Satz „Etwas wartet auf dich.“, ohne Projekt und Auftrag, frühestens nach einer Minute. Der Hinweis läuft über den Dienst ntfy. Er ist nicht Teil von DEVwerft und sieht, wann etwas ankommt und von welcher Internetadresse.",
@@ -133,6 +135,8 @@ export default defineMessages({
     "inbox.settings": "Notifications",
     "inbox.desktop": "Notify on this computer",
     "inbox.desktopHint": "Only while DEVwerft is not in the foreground.",
+    "inbox.week": "Show the weekly overview",
+    "inbox.weekHint": "From Monday on, the top of this page shows what ran the week before and what it cost. It is made without an agent and never notifies you.",
     "inbox.push": "Also notify my phone",
     "inbox.pushHint":
       "Your phone only gets the sentence “Something is waiting for you.”, without project or task, after one minute at the earliest. The hint goes through the service ntfy. It is not part of DEVwerft and sees when something arrives and from which internet address.",

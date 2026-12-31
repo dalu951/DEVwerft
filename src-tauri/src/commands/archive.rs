@@ -41,6 +41,13 @@ fn live(app: &AppHandle) -> Vec<String> {
     ids
 }
 
+/// Alle Sitzungen und Abläufe aller Projekte.
+pub fn everything(app: &AppHandle) -> Result<Vec<Item>, String> {
+    archive(app)?
+        .list(None, None, &live(app))
+        .map_err(|e| e.to_string())
+}
+
 /// Hält die Suche bereit und wendet die Aufräumregel an, falls der Nutzer eine
 /// gewählt hat. Sie verschiebt nur in den Papierkorb.
 pub fn start_keeper(app: &AppHandle) {
