@@ -151,6 +151,7 @@ fn cookie(answer: &str) -> String {
 }
 
 /// Hält fest, was in der Umgebung des laufenden Produkts steht.
+/// Gehört vor den Start: Danach käme der Test der Datei zuvor.
 const NOTE: &str = r#"
 import { mkdirSync as noteDir, writeFileSync as note } from "node:fs";
 noteDir(process.env.DATA_DIR, { recursive: true });
@@ -162,7 +163,7 @@ fn das_produkt_bekommt_seine_schluessel_auch_fuers_handy() {
     let (_dir, root) = project(StarterTemplate::WebData);
     let main = root.join("server/main.js");
     let code = fs::read_to_string(&main).unwrap();
-    fs::write(&main, format!("{code}{NOTE}")).unwrap();
+    fs::write(&main, format!("{NOTE}{code}")).unwrap();
     let done = Command::new("git")
         .current_dir(&root)
         .args(["-c", "user.name=t", "-c", "user.email=t@t"])
