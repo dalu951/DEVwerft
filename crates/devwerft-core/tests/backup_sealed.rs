@@ -531,3 +531,51 @@ fn eintraege_eines_produkts_kommen_nur_geschuetzt_mit() {
     let open = saved_projects(&lab.folder()).unwrap().remove(0);
     assert!(!open.stands[0].data);
 }
+
+/// Unter Windows wandelt Git Zeilenenden meist um. Dafür laufen die Tests noch
+/// einmal mit dieser Einstellung, in einem eigenen Prozess.
+#[test]
+fn zurueckgeholtes_gilt_auch_mit_umgewandelten_zeilenenden_als_unveraendert() {
+    let lab = tempfile::tempdir().unwrap();
+    let config = lab.path().join("gitconfig");
+    fs::write(&config, "[core]\n\tautocrlf = true\n").unwrap();
+    let out = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "--include-ignored",
+            "staende_kommen_mit_branches_und_loser_arbeit_zurueck",
+            "eintraege_eines_produkts_kommen_nur_geschuetzt_mit",
+            "windows_zeilenenden_gelten_nicht_als_aenderung",
+        ])
+        .env("GIT_CONFIG_GLOBAL", &config)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{text}");
+    assert!(text.contains("3 passed"), "{text}");
+}
+
+#[test]
+#[ignore = "läuft im Test darüber mit core.autocrlf=true"]
+fn windows_zeilenenden_gelten_nicht_als_aenderung() {
+    let lab = Lab::new();
+    let status = |dir: &Path| {
+        let args = ["-c", "core.autocrlf=true", "status", "--porcelain"];
+        git(dir, &args)
+    };
+    // Im Commit steht LF, im Ordner CRLF, so wie Git unter Windows auscheckt.
+    lab.write("geheimplan.txt", "streng geheimer Inhalt\r\n");
+    git(&lab.project(), &["-c", "core.autocrlf=true", "add", "-A"]);
+    assert_eq!(status(&lab.project()), "");
+    lab.back_up(1000);
+    lab.back_up_open(1000);
+    let open = lab.at("offen");
+    restore(&project_dir(&lab.folder(), &lab.project()), 1000, &open).unwrap();
+    for back in [lab.restore(1000, "geschuetzt"), open] {
+        assert_eq!(
+            read(back.join("geheimplan.txt")),
+            "streng geheimer Inhalt\r\n"
+        );
+        assert_eq!(status(&back), "");
+    }
+}

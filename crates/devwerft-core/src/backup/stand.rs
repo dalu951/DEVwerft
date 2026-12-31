@@ -723,6 +723,16 @@ pub(super) fn rebuild(dir: &Path, time: i64, meta: &Meta, root: &Path) -> Result
             }
         }
     }
+    if meta.head.is_some() {
+        // Der Index merkt sich noch Größen von vor dem Byte-für-Byte-Schreiben.
+        // Wo git Zeilenenden umwandelt, gälte sonst Unverändertes als geändert.
+        call(&["read-tree", "HEAD"])?;
+        // Meldet echte Änderungen über den Rückgabewert, die sind hier erwünscht.
+        run(
+            git(root, None, None).args(["update-index", "-q", "--refresh"]),
+            None,
+        )?;
+    }
     for name in [stand, "refs/devwerft/head"] {
         call(&["update-ref", "-d", name])?;
     }
