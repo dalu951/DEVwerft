@@ -13,8 +13,8 @@ use devwerft_core::forge::{SecretStore, UreqClient};
 use devwerft_core::journey::PatientRunner;
 use devwerft_core::project::{Block, package_slug};
 use devwerft_core::publish::{
-    Host, Netlify, Obstacle, Publication, PublishStore, Reach, Release, Site, Target, Webspace,
-    WebspaceTarget, changed_since, connect, export, prepare, reach,
+    Host, Netlify, Obstacle, Offline, Publication, PublishStore, Reach, Release, Site, Target,
+    Webspace, WebspaceTarget, changed_since, connect, export, prepare, reach,
 };
 use devwerft_core::stranger::{Guest, Report, WebVisitor};
 use serde::Serialize;
@@ -51,6 +51,8 @@ pub struct Review {
     /// Geht nur als Paket für den eigenen Server hinaus (ADR-0064).
     pub server: bool,
     pub no_legal: bool,
+    /// Öffnet sich nach dem ersten Besuch auch ohne Internet (ADR-0119).
+    pub offline: Option<Offline>,
     /// Fremde Dateien auf dem Webspace, die ersetzt würden.
     pub conflicts: Vec<String>,
     /// Was Fremde sehen könnten (ADR-0053).
@@ -124,6 +126,7 @@ impl Publishing {
             needs_server: site.needs_server,
             server: site.server,
             no_legal: site.no_legal,
+            offline: site.offline,
             conflicts,
             stranger,
         };
@@ -288,6 +291,8 @@ pub struct PublishView {
     pub online: bool,
     /// Was online steht, bringt Name und Symbol für den Startbildschirm mit (ADR-0109).
     pub app: bool,
+    /// Was online steht, öffnet sich auch ohne Internet (ADR-0119).
+    pub offline: Option<Offline>,
     pub releases: Vec<Release>,
     /// Es gibt einen neueren gesicherten Stand als den veröffentlichten.
     pub newer: bool,
@@ -309,6 +314,7 @@ fn view(app: &AppHandle, project: &Path) -> Result<PublishView, String> {
         url: entry.as_ref().and_then(|e| e.url.clone()),
         online: entry.as_ref().is_some_and(|e| e.online),
         app: entry.as_ref().is_some_and(|e| e.app),
+        offline: entry.as_ref().and_then(|e| e.offline),
         releases: entry.map(|e| e.releases).unwrap_or_default(),
         netlify_account: Keyring.get(NETLIFY_ACCOUNT).ok().flatten(),
         suggested_name: package_slug(
@@ -555,6 +561,7 @@ pub async fn publish_go(
         entry.released(now(), &site.commit);
         entry.title = site.title();
         entry.app = site.app;
+        entry.offline = site.offline;
         store.put(&entry).map_err(text)?;
         super::uptime::restart(&app, &project);
         app.state::<Publishing>().discard(&project);

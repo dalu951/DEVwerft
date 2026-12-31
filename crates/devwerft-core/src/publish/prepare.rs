@@ -16,6 +16,7 @@ use tempfile::TempDir;
 
 use super::homescreen;
 use super::host::PublishError;
+use super::offline::{self, Offline};
 use crate::care::{Bom, DirRunner, bill_of_materials, git_command, scan_secrets};
 use crate::ecc::RunError;
 use crate::journey::has_dependencies;
@@ -86,6 +87,9 @@ pub struct Site {
     pub needs_server: bool,
     /// Lässt sich am Handy wie eine App ablegen (ADR-0109).
     pub app: bool,
+    /// Öffnet sich nach dem ersten Besuch auch ohne Internet (ADR-0119). Fehlt mit
+    /// eigenem Server oder eigenem Service Worker.
+    pub offline: Option<Offline>,
     /// Weder Impressum noch Datenschutzhinweis gefunden.
     pub no_legal: bool,
     /// Was Fremde sehen könnten, gelesen aus demselben Stand (ADR-0053).
@@ -337,6 +341,7 @@ fn prepare_server(
         files,
         needs_server: false,
         app,
+        offline: None,
         no_legal,
         survey,
     }))
@@ -352,7 +357,7 @@ fn legal(texts: &[(&str, String)]) -> bool {
     mentions(&IMPRINT) && mentions(&PRIVACY)
 }
 
-fn digests(root: &Path, paths: Vec<String>) -> Result<Vec<SiteFile>, PublishError> {
+pub(super) fn digests(root: &Path, paths: Vec<String>) -> Result<Vec<SiteFile>, PublishError> {
     paths
         .into_iter()
         .map(|path| {
@@ -459,6 +464,7 @@ pub fn prepare(
     });
     let no_legal = !legal(&texts);
     let survey = survey(&copy, &tracked, &texts, needs_server);
+    let habits = offline::habits(&texts);
     drop(texts);
 
     let folder = project.file_name().unwrap_or_default().to_string_lossy();
@@ -466,7 +472,7 @@ pub fn prepare(
     let mut paths: Vec<String> = paths.into_iter().map(|(path, _)| path).collect();
     paths.extend(added);
     paths.sort();
-    let files = digests(&root, paths)?;
+    let (files, offline) = offline::add(&root, paths, habits)?;
     Ok(Ok(Site {
         _work: work,
         root,
@@ -475,6 +481,7 @@ pub fn prepare(
         files,
         needs_server,
         app,
+        offline,
         no_legal,
         survey,
     }))

@@ -47,6 +47,9 @@ export interface StrangerReport {
   open_sign_up: boolean | null;
 }
 
+/** Was ohne Internet von der Seite übrig bleibt (ADR-0119). `null`: nichts, oder das Produkt sorgt selbst dafür. */
+export type Offline = "full" | "partly" | null;
+
 export interface Review {
   id: number;
   commit: string;
@@ -56,6 +59,7 @@ export interface Review {
   /** Geht nur als Paket für den eigenen Server hinaus (ADR-0064). */
   server: boolean;
   no_legal: boolean;
+  offline: Offline;
   conflicts: string[];
   stranger: StrangerReport;
 }
@@ -75,6 +79,7 @@ export interface PublishState {
   online: boolean;
   /** Bringt Name und Symbol für den Startbildschirm mit (ADR-0109). */
   app: boolean;
+  offline: Offline;
   releases: { at: number; commit: string }[];
   newer: boolean;
   netlify_account: string | null;
@@ -117,6 +122,11 @@ export function address(state: PublishState): string {
 /** Ist die Adresse nur ein Wunsch? Der Name kann bei Netlify vergeben sein. */
 export function addressOpen(state: PublishState): boolean {
   return state.target?.kind === "netlify" && !state.url;
+}
+
+/** Ohne `https://` erlauben Browser den Vorrat für unterwegs nicht. */
+export function offlineHere(state: PublishState, offline: Offline): Offline {
+  return state.url?.startsWith("http://") ? null : offline;
 }
 
 export function sizeText(bytes: number, locale: string): string {

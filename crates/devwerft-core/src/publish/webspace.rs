@@ -14,6 +14,7 @@ use russh_sftp::protocol::StatusCode;
 
 use super::host::{Host, PublishError};
 use super::model::{Publication, Target, WebspaceTarget};
+use super::offline::WORKER;
 use super::prepare::Site;
 
 const CONNECT: Duration = Duration::from_secs(20);
@@ -309,10 +310,12 @@ impl Connection {
     }
 }
 
-/// Seiten kommen zuletzt, die Startseite ganz am Ende: Bis dahin zeigt sie auf
-/// die alten Bausteine.
+/// Seiten kommen zuletzt, die Startseite nach allen anderen: Bis dahin zeigt sie auf
+/// die alten Bausteine. Der Vorrat für unterwegs (ADR-0119) schließt ab, sonst legten
+/// Besucher während der Übertragung halb Altes zurück.
 fn rank(path: &str) -> u8 {
     match path {
+        WORKER => 3,
         "index.html" => 2,
         p if p.ends_with(".html") => 1,
         _ => 0,
@@ -434,8 +437,8 @@ mod tests {
 
     #[test]
     fn startseite_kommt_zuletzt() {
-        let mut files = ["index.html", "b.html", "a.js"];
+        let mut files = [WORKER, "index.html", "b.html", "a.js"];
         files.sort_by_key(|f| rank(f));
-        assert_eq!(files, ["a.js", "b.html", "index.html"]);
+        assert_eq!(files, ["a.js", "b.html", "index.html", WORKER]);
     }
 }

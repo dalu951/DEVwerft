@@ -163,7 +163,15 @@ Jede veröffentlichte Fassung bringt einen Namen und ein Symbol mit. Der Name ko
 2. **iPhone:** Tippe in Safari auf „Teilen“ und dann auf „Zum Home-Bildschirm“.
 3. **Android:** Öffne in Chrome das Menü und wähle „Zum Startbildschirm hinzufügen“.
 
-Das geht nur mit einer Adresse, die mit `https://` beginnt. Ohne Internet öffnet sich die App nicht.
+Das geht nur mit einer Adresse, die mit `https://` beginnt.
+
+### Ohne Internet
+
+Wer deine veröffentlichte Seite einmal besucht hat, kann sie danach auch ohne Internet öffnen, zum Beispiel die Einkaufsliste im Keller des Supermarkts. Du musst dafür nichts einstellen. Ob es bei deinem Produkt klappt, steht vor dem Veröffentlichen im Fenster mit der Adresse.
+
+- **Neue Fassung:** Mit Internet erscheint immer die neueste Fassung. Antwortet das Netz drei Sekunden lang nicht, öffnet sich die zuletzt gespeicherte.
+- **Offline genommen:** Bei früheren Besuchern verschwindet die Seite, sobald sie sie das nächste Mal mit Internet aufrufen.
+- **Grenze:** Es braucht eine Adresse mit `https://`. Gespeichert werden höchstens 20 MB. Was dein Produkt von fremden Adressen lädt, etwa Wetterdaten, fehlt ohne Internet. Produkte mit Anmeldung brauchen immer eine Verbindung. Manche Browser löschen den Speicher, wenn jemand die Seite wochenlang nicht öffnet.
 
 ### Produkte mit Anmeldung
 
