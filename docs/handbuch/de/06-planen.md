@@ -2,7 +2,7 @@
 
 ## Roadmap
 
-Die **Roadmap** hält fest, was wann fertig wird. Sie rechnet mit und zieht sich selbst nach.
+Die Roadmap (**Planen → Roadmap**) hält fest, was wann fertig wird. Sie rechnet mit und zieht sich selbst nach.
 
 1. Nenne deine Ziele, den Start und wie viele Stunden pro Woche du hast.
 2. Der Agent liest das Projekt und schlägt Stufen, Phasen und Aufgaben vor.
@@ -12,7 +12,7 @@ Danach erkennt DEVwerft an deinen Commits und Pull Requests, was erledigt ist, u
 
 ## Ideen
 
-Unter **Ideen** schlägt ein Agent vor, was als Nächstes kommt und was sich verbessern lässt. Er liest nur und ändert nichts.
+Unter **Planen → Ideen** schlägt ein Agent vor, was als Nächstes kommt und was sich verbessern lässt. Er liest nur und ändert nichts.
 
 - „In die Roadmap“ macht aus einer Idee eine Aufgabe.
 - „Später“ und „Verwerfen“ räumen auf. Verworfenes kannst du wiederherstellen.

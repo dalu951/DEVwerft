@@ -33,7 +33,7 @@ DEVwerft hat eine neuere Fassung ausprobiert, sie startet auf deinem Rechner nic
 
 ## Mein eigenes Modell vergisst alles oder macht Unsinn
 
-Meist ist der Kontext des Servers zu klein. Klicke unter **Modelle** auf „Modell prüfen“. DEVwerft nennt dir die passende Einstellung.
+Meist ist der Kontext des Servers zu klein. Klicke unter **Agenten → Modelle** auf „Modell prüfen“. DEVwerft nennt dir die passende Einstellung.
 
 ## Das Diktieren versteht mich nicht
 
@@ -50,7 +50,7 @@ Meist ist der Kontext des Servers zu klein. Klicke unter **Modelle** auf „Mode
 
 ## Mir gefällt das Ergebnis nicht mehr
 
-Öffne **Mein Produkt** und wähle unter „Gesicherte Stände“ einen früheren. Code, Daten und Plan gehen gemeinsam zurück. In anderen Projekten siehst du unter **Git** den Verlauf aller Commits und unter **Sicherung** frühere Stände.
+Öffne **Mein Produkt** und wähle unter „Gesicherte Stände“ einen früheren. Code, Daten und Plan gehen gemeinsam zurück. In anderen Projekten siehst du unter **Code → Git** den Verlauf aller Commits und unter **Sicherung** frühere Stände.
 
 ## Ohne Maus oder mit Bildschirmleser
 

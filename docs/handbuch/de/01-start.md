@@ -68,4 +68,17 @@ Du kannst jeden Schritt überspringen. Die Ersteinrichtung startest du unter **E
 
 Wer mit einer Idee beginnt, sieht nur die Bereiche, die man dafür braucht: **Wartet auf dich**, **Mein Produkt**, **Übersicht**, **Design**, **Sicherung**, **Einrichtung** und dieses Handbuch. Unten links schaltest du mit „Alle Werkzeuge zeigen“ um und mit „Einfache Ansicht“ wieder zurück.
 
+Alle Werkzeuge stehen in höchstens 14 Einträgen. Diese enthalten mehrere Bereiche, zwischen denen du oben mit Reitern wechselst:
+
+| Eintrag | Reiter |
+|---|---|
+| **Sitzungen** | **Sitzungen**, **Verlauf** |
+| **Planen** | **Roadmap**, **Ideen** |
+| **Code** | **Dateien**, **Prüfen**, **Git**, **Terminal** |
+| **Pflege** | **Repo-Pflege**, **Automationen** |
+| **Agenten** | **Modelle**, **Skills**, **MCP-Server**, **Gelernt** |
+| **Verbindungen** | **Dienste**, **Handy** |
+
+**Code → Git** heißt in diesem Handbuch: Eintrag „Code“, Reiter „Git“. Ein Eintrag öffnet den Reiter, den du dort zuletzt benutzt hast. Mit der Befehlspalette (Strg+K, am Mac ⌘K) kommst du in jeden Bereich direkt. **Neues Projekt** steht oben links in der Projektauswahl.
+
 Weiter geht es mit [Mein Produkt](02-mein-produkt.md).

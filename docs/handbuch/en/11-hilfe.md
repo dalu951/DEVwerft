@@ -33,7 +33,7 @@ DEVwerft tried a newer version and it does not start on your computer. The previ
 
 ## My own model forgets everything or produces nonsense
 
-Usually the server's context is too small. Click “Check model” under **Models**. DEVwerft tells you the right setting.
+Usually the server's context is too small. Click “Check model” under **Agents → Models**. DEVwerft tells you the right setting.
 
 ## Dictation does not understand me
 
@@ -50,7 +50,7 @@ Usually the server's context is too small. Click “Check model” under **Model
 
 ## I don't like the result any more
 
-Open **My product** and choose an earlier one under “Saved states”. Code, data and plan go back together. In other projects, **Git** shows the history of all commits and **Backup** shows earlier versions.
+Open **My product** and choose an earlier one under “Saved states”. Code, data and plan go back together. In other projects, **Code → Git** shows the history of all commits and **Backup** shows earlier versions.
 
 ## Without a mouse or with a screen reader
 
