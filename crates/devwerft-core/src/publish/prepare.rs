@@ -26,7 +26,7 @@ use crate::journey::{has_dependencies, pack};
 use crate::process::HeldOutput;
 use crate::project::{Block, SERVER_FILES, package_slug};
 use crate::stranger::{Report, Survey, master_key, survey, trial};
-use crate::trial::serve;
+use crate::trial::{KEPT, Route, parse_kept, serve};
 
 const MAX_FILES: usize = 10_000;
 const MAX_BYTES: u64 = 500 * 1024 * 1024;
@@ -247,6 +247,14 @@ pub fn bill_of_commit(
     let (_work, copy, commit) = checkout(project, revision)?;
     let name = project.file_name().unwrap_or_default().to_string_lossy();
     Ok(bill_beside(&copy, project, &name, &commit, made))
+}
+
+/// Die Klickwege des Stands `revision` (ADR-0125), ohne lesbare Datei keine.
+pub(super) fn routes_at(dir: &Path, revision: &str) -> Vec<Route> {
+    git(dir, &["show", &format!("{revision}:{KEPT}")])
+        .ok()
+        .and_then(|text| parse_kept(&text).ok())
+        .unwrap_or_default()
 }
 
 /// Die fremden Bausteine des Stands `revision`. `None`, wenn es ihn nicht mehr gibt.

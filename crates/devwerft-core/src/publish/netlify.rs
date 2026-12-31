@@ -7,7 +7,7 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::host::{Host, PublishError};
+use super::host::{Before, Host, PublishError};
 use super::model::{Publication, Target};
 use super::prepare::Site;
 use crate::forge::limits::limited;
@@ -34,6 +34,9 @@ struct RemoteSite {
     ssl_url: Option<String>,
     #[serde(default)]
     url: Option<String>,
+    /// Was gerade online ist.
+    #[serde(default)]
+    published_deploy: Option<Deploy>,
 }
 
 #[derive(Deserialize)]
@@ -261,6 +264,37 @@ impl<H: HttpClient> Host for Netlify<'_, H> {
             progress(done + 1, required.len());
         }
         self.wait_until_live(deploy)
+    }
+
+    /// Netlify hebt jede Fassung auf. Zurückholen kostet kein Guthaben.
+    fn before(&self, _: &Site, publication: &Publication) -> Result<Option<Before>, PublishError> {
+        let Target::Netlify {
+            site_id: Some(id), ..
+        } = &publication.target
+        else {
+            return Ok(None);
+        };
+        let site: RemoteSite = parse(&self.call(Method::Get, &format!("/sites/{id}"), None)?)?;
+        Ok(site.published_deploy.map(|d| Before::Deploy(d.id)))
+    }
+
+    fn restore(
+        &self,
+        before: &Before,
+        publication: &mut Publication,
+        _: &mut dyn FnMut(&Publication) -> Result<(), PublishError>,
+    ) -> Result<(), PublishError> {
+        let (
+            Before::Deploy(deploy),
+            Target::Netlify {
+                site_id: Some(id), ..
+            },
+        ) = (before, &publication.target)
+        else {
+            return Err(PublishError::Local("Falsches Ziel.".into()));
+        };
+        let path = format!("/sites/{id}/deploys/{deploy}/restore");
+        self.call(Method::Post, &path, None).map(drop)
     }
 
     fn take_offline(&self, publication: &mut Publication) -> Result<(), PublishError> {

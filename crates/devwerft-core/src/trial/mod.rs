@@ -11,12 +11,15 @@
 //!   dauerhafte Tests (ADR-0125).
 //! - [`Usability`] sagt, wo das Produkt Menschen aussperrt: automatische Regeln
 //!   und ein Durchgang nur mit der Tastatur (ADR-0072).
+//! - `live` sieht eine veröffentlichte Seite an, ohne dort etwas zu hinterlassen
+//!   (ADR-0136).
 //! - [`visit`] ist ein ganzer Besuch: Produkt bereitstellen, ansehen, abbauen.
 
 pub(crate) mod browser;
 mod fetch;
 mod find;
 mod keep;
+mod live;
 mod model;
 pub(crate) mod page;
 mod route;
@@ -27,7 +30,9 @@ pub(crate) mod visit;
 
 pub use fetch::{FetchError, Source, WebSource, fetch};
 pub use find::find_browser;
+pub(crate) use keep::parse as parse_kept;
 pub use keep::{KEPT, follow, keep, kept};
+pub(crate) use live::{Seen, look_at};
 pub use model::{
     DIR, Failure, FailureKind, Fault, FaultKind, Report, Shown, Unseen, picture_file, save,
 };

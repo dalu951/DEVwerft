@@ -20,17 +20,21 @@
     exposureText,
     INVITE_COMMAND,
     offlineHere,
+    outcomeText,
     progressText,
     publishApi,
     releaseLabel,
     repairWish,
     SERVER_COMMAND,
+    setbackText,
+    setbackWish,
+    flawText,
     signUpText,
     sizeText,
     strangerClear,
     type Obstacle,
+    type Outcome,
     type PublishState,
-    type Reach,
     type Review,
   } from "#lib/publish";
 
@@ -58,7 +62,9 @@
   let looking = $state(false);
   let lookError = $state<string | null>(null);
   let obstacle = $state<Obstacle | null>(null);
-  let done = $state<Reach | null>(null);
+  let done = $state<Outcome | null>(null);
+  let stay = $state(false);
+  let mending = $state(false);
   let folder = $state<string | null>(null);
   /** Das erste Konto auf dem Server braucht einen Link. */
   let invited = $state(false);
@@ -71,6 +77,8 @@
   const working = $derived(busy || !!view?.progress);
   const unplugged = $derived(view && offlineHere(view, view.offline));
   const licenseNote = $derived(review && licenseHint(review.licenses));
+  /** Genau diese Fassung kam zuletzt aus dem Netz zurück. */
+  const failed = $derived(review && view?.setback?.commit === review.commit ? view.setback : null);
   const blocked = $derived(!!review && !strangerClear(review.stranger) && !acceptOpen);
 
   async function load() {
@@ -97,6 +105,8 @@
     folder = null;
     noted = false;
     replace = false;
+    stay = false;
+    mending = false;
     acceptOpen = false;
     repairing = false;
     lookError = null;
@@ -145,7 +155,7 @@
   async function go() {
     const id = review?.id;
     review = null;
-    if (id !== undefined) await act(async () => void (done = await publishApi.go(path, id, replace, acceptOpen)));
+    if (id !== undefined) await act(async () => void (done = await publishApi.go(path, id, replace, acceptOpen, stay)));
   }
 
   async function saveFolder() {
@@ -239,7 +249,15 @@
     {/if}
 
     {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
-    {#if done}<div class="notice {done === 'fine' ? 'good' : 'warn'}" role="status">{t(`publish.done.${done}`)}</div>{/if}
+    {#if view.setback && !view.progress}
+      <div class="notice warn" role="status">
+        <p>{setbackText(view.setback)}</p>
+        {#if mending}<p>{t("publish.setback.noted")}</p>
+        {:else}<button class="ui-btn" onclick={async () => (mending = await onWish(setbackWish(view!.setback!)))}>{t("publish.setback.repair")}</button>{/if}
+      </div>
+    {:else if done && done.result !== "setback"}
+      <div class="notice {done.result === 'fine' ? 'good' : 'warn'}" role="status">{outcomeText(done)}</div>
+    {/if}
     {#if folder}
       <div class="notice good" role="status">
         <p>{t("publish.done.folder", { path: folder })}</p>
@@ -274,6 +292,8 @@
         <span class="grow">{progressText(view.progress)}</span>
         {#if view.progress.step === "preparing"}
           <button class="ui-btn" onclick={() => publishApi.cancel(path)}>{t("publish.stop")}</button>
+        {:else if view.progress.step === "checking-new"}
+          <button class="ui-btn" onclick={() => publishApi.cancel(path)}>{t("publish.now.stop")}</button>
         {/if}
       </div>
     {:else if choosing}
@@ -399,6 +419,12 @@
             {#if review.conflicts.length > SHOWN}<li>{t("publish.review.more", { count: review.conflicts.length - SHOWN })}</li>{/if}
           </ul>
           <label class="check"><input type="checkbox" bind:checked={replace} /> {t("publish.review.replace")}</label>
+        </div>
+      {/if}
+      {#if !toFolder && failed}
+        <div class="notice warn">
+          <p>{t("publish.setback.before", { why: flawText(failed) })}</p>
+          <label class="check"><input type="checkbox" bind:checked={stay} /> {t("publish.setback.stay")}</label>
         </div>
       {/if}
       {#if !toFolder}

@@ -4,21 +4,27 @@
 //!   prüft sie. Dabei verlässt nichts den Rechner.
 //! - [`Host`] ist ein Ziel: [`Netlify`] oder der eigene [`Webspace`]. Es bekommt
 //!   genau die vorbereiteten Dateien, nachdem der Mensch zugestimmt hat.
+//! - [`go_live`] überträgt, sieht online nach und holt notfalls die vorige Fassung
+//!   zurück (ADR-0136).
 //! - `homescreen` gibt der Seite Name und Symbol für den Startbildschirm (ADR-0109).
 //! - `offline` lässt die Seite nach dem ersten Besuch auch ohne Internet aufgehen (ADR-0119).
 //! - [`PublishStore`] merkt sich, was wo online ist.
 
+mod exchange;
 mod homescreen;
 mod host;
+mod live;
 mod model;
 mod netlify;
 mod offline;
 mod prepare;
 mod webspace;
 
+pub use exchange::{Consent, Outcome, Stage, go_live};
 pub(crate) use host::title;
-pub use host::{Host, PublishError, Reach, reach};
-pub use model::{Publication, PublishStore, Release, Target, WebspaceTarget};
+pub use host::{Before, Host, PublishError};
+pub use live::{Doubt, Eyes, Flaw, Sight, Visitor, Wanted};
+pub use model::{Kept, Publication, PublishStore, Release, Setback, Target, WebspaceTarget};
 pub use netlify::Netlify;
 pub use offline::Offline;
 pub use prepare::{

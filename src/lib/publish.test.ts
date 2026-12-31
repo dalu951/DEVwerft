@@ -10,14 +10,19 @@ import {
   emptyWebspace,
   exposureText,
   offlineHere,
+  outcomeText,
   progressText,
   publishApi,
   releaseLabel,
   repairWish,
+  setbackText,
+  setbackWish,
   sizeText,
   signUpText,
   strangerClear,
   type Exposure,
+  type Flaw,
+  type Setback,
   type PublishState,
   type StrangerReport,
 } from "./publish";
@@ -29,6 +34,7 @@ const state = (over: Partial<PublishState> = {}): PublishState => ({
   app: false,
   offline: null,
   releases: [],
+  setback: null,
   newer: false,
   netlify_account: null,
   suggested_name: "rezepte",
@@ -64,12 +70,15 @@ describe("Veröffentlichen", () => {
     const texts = [
       progressText({ step: "preparing" }),
       progressText({ step: "taking-offline" }),
+      progressText({ step: "checking-old" }),
+      progressText({ step: "checking-new" }),
+      progressText({ step: "returning" }),
       progressText({ step: "uploading", done: 0, total: 0 }),
       progressText({ step: "uploading", done: 2, total: 5 }),
       progressText({ step: "uploading", done: 5, total: 5 }),
     ];
-    expect(new Set(texts).size).toBe(5);
-    expect(texts[3]).toContain("2");
+    expect(new Set(texts).size).toBe(8);
+    expect(texts[6]).toContain("2");
   });
 
   it("benennt frühere Fassungen nach dem gesicherten Schritt", () => {
@@ -80,7 +89,7 @@ describe("Veröffentlichen", () => {
 
   it("überträgt nur mit der Kennung des bestätigten Stands", async () => {
     await publishApi.go("/p", 7, false, true);
-    expect(invoke).toHaveBeenLastCalledWith("publish_go", { project: "/p", id: 7, replace: false, acceptOpen: true });
+    expect(invoke).toHaveBeenLastCalledWith("publish_go", { project: "/p", id: 7, replace: false, acceptOpen: true, stay: false });
     await publishApi.prepare("/p");
     expect(invoke).toHaveBeenLastCalledWith("publish_prepare", { project: "/p", commit: null });
     await publishApi.connectWebspace("/p", emptyWebspace(), "x");
@@ -106,6 +115,43 @@ describe("Veröffentlichen", () => {
       await call();
       expect(invoke.mock.lastCall).toEqual(expected);
     }
+  });
+});
+
+describe("Online nachsehen", () => {
+  it("sagt zu jedem Ausgang etwas anderes", () => {
+    const outcomes: Parameters<typeof outcomeText>[0][] = [
+      { result: "fine", feature: null },
+      { result: "fine", feature: "Suchen" },
+      { result: "incomplete" },
+      ...(["silent", "elsewhere", "old", "unsure"] as const).map((doubt) => ({ result: "unclear", doubt }) as const),
+    ];
+    const texts = outcomes.map(outcomeText);
+    expect(new Set(texts).size).toBe(texts.length);
+    expect(texts[1]).toContain("Suchen");
+    expect(texts.join()).not.toContain("publish.");
+  });
+
+  it("nennt Grund und Verbleib, und der Wunsch nennt den Grund", () => {
+    const flaws: Flaw[] = [
+      { flaw: "status", status: 503 },
+      { flaw: "missing", file: "app.js" },
+      { flaw: "blank" },
+      { flaw: "route", feature: "Zählen", step: 2, kind: "not-shown", what: "Stand 1" },
+    ];
+    const setback = (flaw: Flaw, kept: Setback["kept"] = null): Setback => ({ ...flaw, at: 1, commit: "a", kept });
+    const texts = flaws.map((flaw) => setbackText(setback(flaw)));
+    for (const [i, part] of ["503", "app.js", "empty", "Stand 1"].entries()) {
+      expect(texts[i]).toContain(part);
+      expect(setbackWish(setback(flaws[i]))).toContain(part);
+    }
+    const kept = [
+      ...(["first", "shaky", "no-way-back", "chosen"] as const).map((why) => ({ why })),
+      { why: "failed", message: "weg" } as const,
+    ].map((k) => setbackText(setback(flaws[2], k)));
+    expect(new Set([...kept, texts[2]]).size).toBe(6);
+    expect(kept[4]).toContain("weg");
+    expect([...texts, ...kept].join()).not.toContain("publish.");
   });
 });
 

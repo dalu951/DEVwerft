@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use super::host::PublishError;
+use super::live::Flaw;
 use super::offline::Offline;
 
 /// So viele frühere Fassungen bleiben zum Zurückholen in der Liste.
@@ -54,6 +55,33 @@ pub struct Release {
     pub commit: String,
 }
 
+/// Eine Fassung, die online nicht funktionierte (ADR-0136).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Setback {
+    pub at: i64,
+    pub commit: String,
+    #[serde(flatten)]
+    pub flaw: Flaw,
+    /// Warum sie trotzdem online blieb. `None`: Die vorige ist wieder da.
+    #[serde(default)]
+    pub kept: Option<Kept>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "why", rename_all = "kebab-case")]
+pub enum Kept {
+    /// Vorher war nichts online.
+    First,
+    /// Auch die vorige Fassung lief zuletzt nicht zuverlässig.
+    Shaky,
+    /// Die vorige ließ sich nicht aufheben.
+    NoWayBack,
+    /// Der Mensch wollte es so.
+    Chosen,
+    /// Das Zurückholen selbst scheiterte.
+    Failed { message: String },
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Publication {
     pub project: PathBuf,
@@ -75,6 +103,9 @@ pub struct Publication {
     /// Was online steht, öffnet sich auch ohne Internet (ADR-0119).
     #[serde(default)]
     pub offline: Option<Offline>,
+    /// Die letzte Veröffentlichung klappte online nicht.
+    #[serde(default)]
+    pub setback: Option<Setback>,
 }
 
 impl Publication {
@@ -93,6 +124,7 @@ impl Publication {
             title: None,
             app: false,
             offline: None,
+            setback: None,
         }
     }
 
