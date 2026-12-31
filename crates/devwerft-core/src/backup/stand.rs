@@ -17,7 +17,7 @@ use crate::storage::{with_path_lock, write_atomic};
 
 /// Größere Dateien außerhalb von Commits bleiben draußen und werden genannt.
 const MAX_LOOSE_FILE: u64 = 100 * 1024 * 1024;
-const REFS: &str = "refs/devwerft";
+pub(super) const REFS: &str = "refs/devwerft";
 const INFO_FILE: &str = "devwerft.json";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,7 +29,7 @@ pub struct RemoteEntry {
 /// Was zu einem Stand gemerkt wird (Nachricht des Stand-Commits).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
-struct Meta {
+pub(super) struct Meta {
     branch: Option<String>,
     head: Option<String>,
     summary: String,
@@ -38,6 +38,9 @@ struct Meta {
     skipped: Vec<String>,
     /// Einzelne Dateien waren nicht lesbar.
     partial: bool,
+    /// Baum mit den Einträgen des Produkts, nur in geschützten Sicherungen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    data: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -49,6 +52,8 @@ pub struct Stand {
     pub summary: String,
     pub skipped: Vec<String>,
     pub partial: bool,
+    /// Die Einträge des Produkts sind enthalten.
+    pub data: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -67,12 +72,29 @@ pub struct SavedProject {
     pub path: PathBuf,
     pub stands: Vec<Stand>,
     pub bytes: u64,
+    /// Mit einem Passwort geschützt (ADR-0132).
+    pub encrypted: bool,
+    /// War bei einer Probe beschädigt und wurde beiseitegelegt.
+    pub damaged: bool,
 }
 
 #[derive(Serialize, Deserialize)]
-struct Info {
-    name: String,
-    path: PathBuf,
+pub(super) struct Info {
+    pub name: String,
+    pub path: PathBuf,
+}
+
+pub(super) fn info(dir: &Path) -> Option<Info> {
+    serde_json::from_str(&fs::read_to_string(dir.join(INFO_FILE)).ok()?).ok()
+}
+
+/// Was neben den Dateien des Projekts in einen Stand kommt.
+#[derive(Default)]
+pub(super) struct Extra<'a> {
+    /// Kopie der Einträge eines Produkts.
+    pub data: Option<&'a Path>,
+    /// Was nicht hineinkommt und genannt werden soll.
+    pub skipped: Vec<String>,
 }
 
 /// Ordner der Sicherung eines Projekts. Er hängt am Pfad, damit zwei Projekte
@@ -99,6 +121,22 @@ pub fn back_up(
     folder: &Path,
     now: i64,
 ) -> Result<BackupOutcome, BackupError> {
+    let root = source(project, folder)?;
+    let dir = project_dir(folder, project);
+    // Gesperrt wird über einen festen Pfad, auch bevor es den Ordner gibt.
+    with_path_lock(&lock_of(&dir), || {
+        prepare(&dir, name, project)?;
+        create(&root, &dir, now)
+    })
+}
+
+/// Gemeinsame Sperre für alles, was an einer Sicherung arbeitet.
+pub(super) fn lock_of(dir: &Path) -> PathBuf {
+    dir.with_extension("lock")
+}
+
+/// Der Projektordner, sofern sich von dort hierhin sichern lässt.
+pub(super) fn source(project: &Path, folder: &Path) -> Result<PathBuf, BackupError> {
     if !folder.is_dir() {
         return Err(BackupError::FolderMissing(folder.display().to_string()));
     }
@@ -111,24 +149,25 @@ pub fn back_up(
     {
         return Err(BackupError::FolderInProject(folder.display().to_string()));
     }
-    let dir = project_dir(folder, project);
-    // Gesperrt wird über einen festen Pfad, auch bevor es den Ordner gibt.
-    with_path_lock(&dir.with_extension("lock"), || {
-        prepare(&dir, name, project)?;
-        create(&root, &dir, now)
-    })
+    Ok(root)
+}
+
+/// Leeres Repository für Stände.
+pub(super) fn init_bare(dir: &Path) -> Result<(), BackupError> {
+    fs::create_dir_all(dir)?;
+    run(
+        git(dir, None, None)
+            .args(["init", "--quiet", "--bare", "--template="])
+            .arg(dir),
+        None,
+    )?
+    .ok()
+    .map(|_| ())
 }
 
 fn prepare(dir: &Path, name: &str, project: &Path) -> Result<(), BackupError> {
     if !dir.join("HEAD").is_file() {
-        fs::create_dir_all(dir)?;
-        run(
-            git(dir, None, None)
-                .args(["init", "--quiet", "--bare", "--template="])
-                .arg(dir),
-            None,
-        )?
-        .ok()?;
+        init_bare(dir)?;
     }
     // Reste eines abgebrochenen Laufs. Die Sperre hält gerade nur dieser Lauf.
     for lock in ["index.lock", "packed-refs.lock", "shallow.lock"] {
@@ -146,13 +185,58 @@ fn prepare(dir: &Path, name: &str, project: &Path) -> Result<(), BackupError> {
 fn create(root: &Path, dir: &Path, now: i64) -> Result<BackupOutcome, BackupError> {
     let existing = read_stands(dir)?;
     remove_unfinished(dir, &existing)?;
+    let last = existing.last().map(|(time, meta)| (*time, meta));
+    let (time, meta) = match capture(root, dir, last, now, &Extra::default())? {
+        Captured::Same => {
+            let (time, meta) = existing.last().ok_or(BackupError::UnknownStand)?;
+            return Ok(BackupOutcome {
+                stand: public(*time, meta),
+                created: false,
+            });
+        }
+        Captured::New(time, meta) => (time, *meta),
+    };
 
-    let (skipped, partial) = add_files(root, dir)?;
+    let mut times: Vec<i64> = existing.iter().map(|(t, _)| *t).collect();
+    times.push(time);
+    let gone = outdated(&times, now);
+    if !gone.is_empty() {
+        remove_refs(dir, |t| gone.contains(&t))?;
+        // Aufräumen spart nur Platz. Der neue Stand ist auch ohne sicher.
+        let _ = run(
+            git(dir, Some(dir), None).args(["gc", "--auto", "--quiet"]),
+            None,
+        );
+    }
+    Ok(BackupOutcome {
+        stand: public(time, &meta),
+        created: true,
+    })
+}
+
+pub(super) enum Captured {
+    /// Seit dem letzten Stand hat sich nichts geändert.
+    Same,
+    New(i64, Box<Meta>),
+}
+
+/// Legt im Repository `dir` einen neuen Stand des Projekts an.
+pub(super) fn capture(
+    root: &Path,
+    dir: &Path,
+    last: Option<(i64, &Meta)>,
+    now: i64,
+    extra: &Extra,
+) -> Result<Captured, BackupError> {
+    let (mut skipped, partial) = add_files(root, dir)?;
+    skipped.extend(extra.skipped.iter().cloned());
+    let data = extra.data.map(|data| add_data(data, dir)).transpose()?;
     let tree = run(git(root, Some(dir), None).arg("write-tree"), None)?.ok()?;
     let tree = tree.trim();
     let mut meta = describe(root)?;
     meta.skipped = skipped;
     meta.partial = partial;
+    meta.data = data;
     let refs = run(
         git(root, None, None).args([
             "for-each-ref",
@@ -163,24 +247,22 @@ fn create(root: &Path, dir: &Path, now: i64) -> Result<BackupOutcome, BackupErro
         None,
     )?
     .ok()?;
-    let state = format!(
+    let mut state = format!(
         "{tree}\n{:?}\n{:?}\n{:?}\n{:?}\n{refs}",
         meta.branch, meta.head, meta.remotes, meta.skipped
     );
+    if let Some(data) = &meta.data {
+        state.push_str(data);
+    }
     meta.fingerprint = git2::Oid::hash_object(git2::ObjectType::Blob, state.as_bytes())
         .map_err(|e| BackupError::Git(e.message().to_string()))?
         .to_string();
 
-    if let Some((time, last)) = existing.last()
-        && last.fingerprint == meta.fingerprint
-    {
-        return Ok(BackupOutcome {
-            stand: public(*time, last),
-            created: false,
-        });
+    if last.is_some_and(|(_, last)| last.fingerprint == meta.fingerprint) {
+        return Ok(Captured::Same);
     }
 
-    let time = existing.last().map_or(now, |(last, _)| now.max(last + 1));
+    let time = last.map_or(now, |(last, _)| now.max(last + 1));
     let prefix = format!("{REFS}/{time}");
     let mut fetch = git(root, Some(dir), None);
     fetch
@@ -212,28 +294,38 @@ fn create(root: &Path, dir: &Path, now: i64) -> Result<BackupOutcome, BackupErro
             .env(format!("GIT_{role}_DATE"), format!("@{time} +0000"));
     }
     let id = run(&mut commit, Some(message.as_bytes()))?.ok()?;
+    if let Some(data) = &meta.data {
+        run(
+            git(root, Some(dir), None).args(["update-ref", &format!("{prefix}/daten"), data]),
+            None,
+        )?
+        .ok()?;
+    }
     // Dieser Verweis kommt zuletzt: Erst mit ihm gilt der Stand als vollständig.
     run(
         git(root, Some(dir), None).args(["update-ref", &format!("{prefix}/stand"), id.trim()]),
         None,
     )?
     .ok()?;
+    Ok(Captured::New(time, Box::new(meta)))
+}
 
-    let mut times: Vec<i64> = existing.iter().map(|(t, _)| *t).collect();
-    times.push(time);
-    let gone = outdated(&times, now);
-    if !gone.is_empty() {
-        remove_refs(dir, |t| gone.contains(&t))?;
-        // Aufräumen spart nur Platz. Der neue Stand ist auch ohne sicher.
-        let _ = run(
-            git(dir, Some(dir), None).args(["gc", "--auto", "--quiet"]),
+/// Nimmt die Kopie der Einträge als eigenen Baum auf.
+fn add_data(data: &Path, dir: &Path) -> Result<String, BackupError> {
+    let index = dir.join("daten.index");
+    let call = |args: &[&str]| {
+        run(
+            git(data, Some(dir), None)
+                .env("GIT_WORK_TREE", data)
+                .env("GIT_INDEX_FILE", &index)
+                .args(["-c", "core.autocrlf=false", "-c", "core.safecrlf=false"])
+                .args(args),
             None,
-        );
-    }
-    Ok(BackupOutcome {
-        stand: public(time, &meta),
-        created: true,
-    })
+        )?
+        .ok()
+    };
+    call(&["add", "-A", "-f", "--", "."])?;
+    Ok(call(&["write-tree"])?.trim().to_string())
 }
 
 /// Nimmt alle Dateien des Arbeitsordners in den Index der Sicherung auf. Der
@@ -366,13 +458,14 @@ fn without_credentials(url: &str) -> String {
     }
 }
 
-fn public(time: i64, meta: &Meta) -> Stand {
+pub(super) fn public(time: i64, meta: &Meta) -> Stand {
     Stand {
         time,
         branch: meta.branch.clone(),
         summary: meta.summary.clone(),
         skipped: meta.skipped.clone(),
         partial: meta.partial,
+        data: meta.data.is_some(),
     }
 }
 
@@ -387,7 +480,7 @@ fn time_of(name: &str) -> Option<i64> {
 }
 
 /// Vollständige Stände, ältester zuerst.
-fn read_stands(dir: &Path) -> Result<Vec<(i64, Meta)>, BackupError> {
+pub(super) fn read_stands(dir: &Path) -> Result<Vec<(i64, Meta)>, BackupError> {
     let out = run(
         git(dir, Some(dir), None).args([
             "for-each-ref",
@@ -406,6 +499,17 @@ fn read_stands(dir: &Path) -> Result<Vec<(i64, Meta)>, BackupError> {
         .collect();
     list.sort_by_key(|(time, _)| *time);
     Ok(list)
+}
+
+/// Wie viele Stände es gibt, auch solche mit unlesbarer Beschreibung.
+pub(super) fn count_stands(dir: &Path) -> Result<usize, BackupError> {
+    let pattern = format!("{REFS}/*/stand");
+    let out = run(
+        git(dir, Some(dir), None).args(["for-each-ref", "--format=%(refname)", &pattern]),
+        None,
+    )?
+    .ok()?;
+    Ok(out.lines().count())
 }
 
 fn remove_unfinished(dir: &Path, complete: &[(i64, Meta)]) -> Result<(), BackupError> {
@@ -465,13 +569,14 @@ pub fn saved_projects(folder: &Path) -> Result<Vec<SavedProject>, BackupError> {
         .flatten()
         .filter_map(|entry| {
             let dir = entry.path();
-            let info: Info =
-                serde_json::from_str(&fs::read_to_string(dir.join(INFO_FILE)).ok()?).ok()?;
+            let info = info(&dir)?;
             Some(SavedProject {
                 stands: stands(&dir).ok()?,
                 bytes: size_of(&dir),
                 name: info.name,
                 path: info.path,
+                encrypted: false,
+                damaged: set_aside_name(&dir),
                 dir,
             })
         })
@@ -480,7 +585,26 @@ pub fn saved_projects(folder: &Path) -> Result<Vec<SavedProject>, BackupError> {
     Ok(list)
 }
 
-fn size_of(dir: &Path) -> u64 {
+/// Zusatz im Namen einer beiseitegelegten Sicherung.
+const DAMAGED: &str = "-beschaedigt-";
+
+pub(super) fn set_aside_name(dir: &Path) -> bool {
+    dir.file_name()
+        .is_some_and(|n| n.to_string_lossy().contains(DAMAGED))
+}
+
+/// Legt eine beschädigte Sicherung beiseite, damit eine neue beginnen kann. Was
+/// darin noch lesbar ist, bleibt so erhalten.
+pub fn set_aside(dir: &Path, now: i64) -> Result<PathBuf, BackupError> {
+    with_path_lock(&lock_of(dir), || {
+        let name = dir.file_name().unwrap_or_default().to_string_lossy();
+        let kept = dir.with_file_name(format!("{name}{DAMAGED}{now}"));
+        fs::rename(dir, &kept)?;
+        Ok(kept)
+    })
+}
+
+pub(super) fn size_of(dir: &Path) -> u64 {
     fs::read_dir(dir)
         .map(|entries| {
             entries
@@ -503,6 +627,15 @@ pub fn restore(dir: &Path, time: i64, dest: &Path) -> Result<(), BackupError> {
         .into_iter()
         .find(|(t, _)| *t == time)
         .ok_or(BackupError::UnknownStand)?;
+    settle(dest, |_, root| rebuild(dir, time, &meta, root))
+}
+
+/// Baut ein Projekt neben `dest` auf und gibt ihm erst am Ende seinen Namen.
+/// `build` bekommt einen Arbeitsordner und darin den Projektordner.
+pub(super) fn settle(
+    dest: &Path,
+    build: impl FnOnce(&Path, &Path) -> Result<(), BackupError>,
+) -> Result<(), BackupError> {
     if fs::symlink_metadata(dest).is_ok() {
         return Err(BackupError::Occupied(dest.display().to_string()));
     }
@@ -517,12 +650,12 @@ pub fn restore(dir: &Path, time: i64, dest: &Path) -> Result<(), BackupError> {
         .tempdir_in(parent)?;
     let root = work.path().join("projekt");
     fs::create_dir(&root)?;
-    rebuild(dir, time, &meta, &root)?;
+    build(work.path(), &root)?;
     fs::rename(&root, dest)?;
     Ok(())
 }
 
-fn rebuild(dir: &Path, time: i64, meta: &Meta, root: &Path) -> Result<(), BackupError> {
+pub(super) fn rebuild(dir: &Path, time: i64, meta: &Meta, root: &Path) -> Result<(), BackupError> {
     let call = |args: &[&str]| run(git(root, None, None).args(args), None)?.ok();
     call(&["init", "--quiet"])?;
     if let Some(branch) = &meta.branch {
@@ -593,10 +726,75 @@ fn rebuild(dir: &Path, time: i64, meta: &Meta, root: &Path) -> Result<(), Backup
     for name in [stand, "refs/devwerft/head"] {
         call(&["update-ref", "-d", name])?;
     }
+    if let Some(tree) = &meta.data {
+        // `data` steht in der Ignorierliste. Liegt dort doch etwas, bleibt es.
+        let dest = root.join(crate::vault::DATA);
+        if fs::symlink_metadata(&dest).is_err() {
+            lay_out_data(dir, tree, &dest)?;
+        }
+    }
     let repo = Repo::open(root).map_err(|e| BackupError::Git(e.to_string()))?;
     for remote in &meta.remotes {
         // Eine Adresse, die DEVwerft nicht annimmt (z. B. ein Ordner), entfällt.
         let _ = repo.add_remote(&remote.name, &remote.url);
+    }
+    Ok(())
+}
+
+/// Holt die Einträge aus dem Repository `dir` in einen neuen Ordner.
+fn lay_out_data(dir: &Path, tree: &str, dest: &Path) -> Result<(), BackupError> {
+    crate::vault::private_dir(dest)?;
+    let index = dir.join("daten.index");
+    let _ = fs::remove_file(&index);
+    for args in [
+        ["read-tree", tree].as_slice(),
+        ["checkout-index", "--all", "--quiet"].as_slice(),
+    ] {
+        run(
+            git(dest, Some(dir), None)
+                .env("GIT_WORK_TREE", dest)
+                .env("GIT_INDEX_FILE", &index)
+                .args(["-c", "core.autocrlf=false"])
+                .args(args),
+            None,
+        )?
+        .ok()?;
+    }
+    Ok(())
+}
+
+/// Vergleicht ein zurückgespieltes Projekt Datei für Datei mit seinem Stand.
+pub(super) fn compare(
+    dir: &Path,
+    time: i64,
+    meta: &Meta,
+    root: &Path,
+    index: &Path,
+) -> Result<(), BackupError> {
+    let trees = [
+        (Some(format!("{REFS}/{time}/stand")), root.to_path_buf()),
+        (meta.data.clone(), root.join(crate::vault::DATA)),
+    ];
+    for (tree, place) in trees {
+        let Some(tree) = tree else { continue };
+        let _ = fs::remove_file(index);
+        let call = |args: &[&str]| {
+            run(
+                git(&place, Some(dir), None)
+                    .env("GIT_WORK_TREE", &place)
+                    .env("GIT_INDEX_FILE", index)
+                    .args(["-c", "core.autocrlf=false"])
+                    .args(args),
+                None,
+            )
+        };
+        call(&["read-tree", &tree])?.ok()?;
+        // Meldet Abweichungen über den Rückgabewert, geprüft wird danach.
+        call(&["update-index", "-q", "--refresh"])?;
+        let differs = call(&["diff-files", "--name-only"])?.ok()?;
+        if let Some(name) = differs.lines().next() {
+            return Err(BackupError::Damaged(name.to_string()));
+        }
     }
     Ok(())
 }

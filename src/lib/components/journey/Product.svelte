@@ -7,6 +7,7 @@
   import CareCard from "#lib/components/journey/CareCard.svelte";
   import CoverCard from "#lib/components/journey/CoverCard.svelte";
   import DataPanel from "#lib/components/journey/DataPanel.svelte";
+  import OfferCard from "#lib/components/backup/OfferCard.svelte";
   import EffortCard from "#lib/components/journey/EffortCard.svelte";
   import NeedCard from "#lib/components/journey/NeedCard.svelte";
   import LazyView from "#lib/components/LazyView.svelte";
@@ -303,6 +304,8 @@
   {#if view!.effort && at >= 1}
     <EffortCard effort={view!.effort} {busy} halted={status.state === "needs-you" && status.need === "budget"} onLimit={(limit) => act(() => journeyApi.limit(path, limit))} />
   {/if}
+
+  {#if j.released && status.state === "idle"}<OfferCard />{/if}
 
   {#if j.released || p.done > 0}
     <PhoneCard {path} />

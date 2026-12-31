@@ -181,6 +181,39 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     assert.equal(git(place.path("Liste"), "status", "--porcelain"), "");
   });
 
+  way("Sicherung", { projects: { Liste: LISTE } }, async (app, place, measure) => {
+    const state = () => JSON.parse(readFileSync(join(place.config, "backup.json"), "utf8")).projects[place.path("Liste")];
+    await app.use("Sicherung");
+    await app.use("Jetzt sichern");
+    await app.sees("Gesichert");
+    await app.use(/^›? ?Liste/);
+    await app.use("Rückweg proben");
+    await app.until("die Probe", () => state().rehearsal?.last_ok);
+    await app.sees("Rückweg geprobt");
+    await measure("Sicherung, geprobt");
+
+    // Ein Laufwerksfehler fällt auf, und eine neue Sicherung entsteht (ADR-0132).
+    const folder = join(place.data, "sicherungen");
+    const blob = git(place.path("Liste"), "rev-parse", "HEAD:liste.txt");
+    const file = join(folder, readdirSync(folder).find((name) => name.endsWith(".git")), "objects", blob.slice(0, 2), blob.slice(2));
+    // Git schreibt seine Objekte schreibgeschützt.
+    rmSync(file);
+    writeFileSync(file, "kaputt");
+    await app.use("Rückweg proben");
+    await app.sees("war die Sicherung beschädigt");
+    await app.sees("Beschädigt, beiseitegelegt");
+    assert.equal(state().rehearsal.error, null);
+    await measure("Sicherung, ersetzt");
+
+    await app.use("Mit Passwort schützen …");
+    await app.sees("kann es niemand ersetzen");
+    await app.reach("Passwort");
+    await app.type("kurz");
+    await app.sees("Mindestens 10 Zeichen.");
+    await measure("Sicherung, Passwort");
+    await app.use("Abbrechen");
+  });
+
   way("Mein Produkt", {}, async (app, place, measure) => {
     await app.use("Mein Produkt");
     await app.reach("Deine Idee");
@@ -198,6 +231,12 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.sees("Pflegebericht");
     await app.sees("Nachgesehen, dass keine Passwörter im Produkt stehen.");
     await measure("Mein Produkt, fertig");
+
+    // Der Vorschlag, woanders zu sichern, kommt nur einmal (ADR-0132).
+    await app.sees("Was, wenn dein Rechner kaputtgeht?");
+    await app.use("Nein, danke");
+    await app.until("die Antwort", () => app.page.run(`return !document.body.innerText.includes("Was, wenn dein Rechner kaputtgeht?")`));
+    assert.equal(JSON.parse(readFileSync(join(place.config, "backup.json"), "utf8")).offer_answered, true);
 
     // Am Handy ansehen (ADR-0109): Der Code öffnet das Produkt, ohne ihn gibt es nichts.
     await app.use("Code fürs Handy zeigen");

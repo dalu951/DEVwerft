@@ -23,7 +23,7 @@ fn encode(digest: &[u8]) -> String {
 }
 
 /// Ein Ordner, in den nur der eigene Benutzer sehen darf.
-pub(super) fn private_dir(dir: &Path) -> io::Result<()> {
+pub(crate) fn private_dir(dir: &Path) -> io::Result<()> {
     let mut builder = fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]

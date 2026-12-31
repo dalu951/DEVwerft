@@ -94,6 +94,7 @@ Nennt ein Text einen Bereich, den die einfache Ansicht ausblendet, ist sein Name
 
 - **Wünsche:** Unter „Was wünschst du dir noch?“ beschreibst du, was dazukommen oder anders werden soll. Der Weg beginnt dann im Kleinen von vorn.
 - **Pflege:** Einmal am Tag sieht DEVwerft nach, ob alles sicher und aktuell ist. Macht eine Aktualisierung etwas kaputt, lässt es sie weg. Was dabei herauskam, steht im Pflegebericht.
+- **Sicherung:** Ist dein erstes Produkt fertig, fragt DEVwerft einmal, ob es auf ein anderes Laufwerk sichern soll. So übersteht dein Produkt auch einen kaputten Rechner. Mehr dazu unter [Pflege](07-pflege.md).
 - **Zurückgehen:** Unter „Gesicherte Stände“ holst du jeden früheren Stand zurück. Auch das lässt sich wieder umkehren.
 
 ### Pflegebericht

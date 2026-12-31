@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::git::slugify;
+pub(crate) use folder::private_dir;
 pub use sqlite::in_use;
 pub(crate) use sqlite::tables;
 
