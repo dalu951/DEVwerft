@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use super::source::{Clues, locate};
 use super::{Element, Failure, Paint, Scene, Spot};
 use crate::design::{self, DesignChoice, Mode};
+use crate::journey::ProductEnv;
 use crate::trial::browser::{Broken, Browser, Size};
 use crate::trial::stage::{Closed, Stage};
 use crate::trial::visit::{COMPUTER, PHONE, first_working};
@@ -24,6 +25,7 @@ const REACTION: Duration = Duration::from_millis(250);
 
 pub struct Session<'a> {
     project: PathBuf,
+    env: ProductEnv,
     /// Fehlt nur kurz, während das Produkt neu startet.
     stage: Option<Stage>,
     browser: Browser<'a>,
@@ -73,6 +75,7 @@ fn closed(closed: Closed) -> Failure {
 impl<'a> Session<'a> {
     pub(super) fn start(
         project: PathBuf,
+        env: ProductEnv,
         locale: &'static str,
         own: Option<&Path>,
         cancel: &'a AtomicBool,
@@ -81,12 +84,13 @@ impl<'a> Session<'a> {
         if programs.is_empty() {
             return Err(Failure::NoBrowser);
         }
-        let stage = Stage::open(&project, cancel).map_err(closed)?;
+        let stage = Stage::open(&project, &env, cancel).map_err(closed)?;
         let browser = first_working(programs, cancel).map_err(|message| Failure::Browser {
             message: message.unwrap_or_default(),
         })?;
         let mut session = Self {
             project,
+            env,
             stage: Some(stage),
             browser,
             cancel,
@@ -252,7 +256,7 @@ impl<'a> Session<'a> {
         } else {
             // Erst beenden: Manche Produkte bestehen auf einem festen Anschluss.
             self.stage = None;
-            self.stage = Some(Stage::open(&self.project, self.cancel).map_err(closed)?);
+            self.stage = Some(Stage::open(&self.project, &self.env, self.cancel).map_err(closed)?);
             self.go(&before.page)?;
         }
         self.ask("scrollTo", &[json!(before.scroll)]).map(drop)

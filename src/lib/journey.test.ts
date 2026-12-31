@@ -40,6 +40,7 @@ function view(status: Status, more: Partial<JourneyState["journey"]> = {}): Jour
     waits_for: null,
     steps: [],
     effort: null,
+    keys: [],
     live: { task: null, phase: null, tool: "", detail: "" },
     journey: {
       project: "/p",

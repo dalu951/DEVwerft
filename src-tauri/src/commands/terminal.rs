@@ -145,7 +145,9 @@ pub fn terminal_list(
 }
 
 /// Öffnet eine Shell oder startet eine erkannte Aufgabe.
-#[tauri::command]
+///
+/// Nicht im Hauptfaden, denn der Schlüsselbund kann auf das Entsperren warten.
+#[tauri::command(async)]
 pub fn terminal_open(
     app: AppHandle,
     repo: PathBuf,
@@ -158,6 +160,12 @@ pub fn terminal_open(
     let script = match script {
         Some(id) => Some(find(&repo, &id).ok_or("Diese Aufgabe gibt es im Projekt nicht mehr.")?),
         None => None,
+    };
+    // Zugangsschlüssel bekommt nur das laufende Produkt, keine Shell und keine
+    // andere Aufgabe (ADR-0129).
+    let env = match &script {
+        Some(s) if s.dev_server => super::keys::env(&app, &repo)?,
+        _ => Vec::new(),
     };
     let id = terminals.next.fetch_add(1, Ordering::Relaxed) + 1;
     let title = match &script {
@@ -172,6 +180,7 @@ pub fn terminal_open(
         }
     };
     let spec = Spawn {
+        env,
         program: script.as_ref().map(|s| s.program.clone()),
         args: script.as_ref().map(|s| s.args.clone()).unwrap_or_default(),
         cwd: repo.clone(),

@@ -17,6 +17,8 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+use crate::journey::ProductEnv;
+
 pub use session::Session;
 pub use source::{Clues, Direct, MAX_TEXT, Place, SourceError, locate, replace};
 pub use wish::{MAX_PINS, Pin, WishError, compose, split};
@@ -122,10 +124,12 @@ impl Drop for Preview {
 }
 
 impl Preview {
-    /// Startet Produkt und Browser. `own` ist der Ordner eines nachgeladenen
+    /// Startet Produkt und Browser. `env` sind die Zugangsschlüssel des Produkts
+    /// (ADR-0129), `own` ist der Ordner eines nachgeladenen
     /// Browsers, `stop` bricht auch das Öffnen ab.
     pub fn open(
         project: PathBuf,
+        env: ProductEnv,
         language: &str,
         own: Option<PathBuf>,
         stop: Arc<AtomicBool>,
@@ -135,7 +139,7 @@ impl Preview {
         let locale = crate::trial::visit::locale(language);
         let stopped = Arc::clone(&stop);
         std::thread::spawn(move || {
-            match Session::start(project, locale, own.as_deref(), &stopped) {
+            match Session::start(project, env, locale, own.as_deref(), &stopped) {
                 Ok(session) => {
                     let _ = tell.send(Ok(()));
                     serve(session, &inbox, &stopped);

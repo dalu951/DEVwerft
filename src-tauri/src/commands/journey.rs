@@ -27,16 +27,18 @@ use devwerft_core::inbox::{Item, sources};
 use devwerft_core::journey::{
     Begun, Billing, Builder, CrewEvent, Effort, Forecast, Idea, Journey, JourneyStore, Limit,
     LogKind, Mark, Need, NewJourney, Outcome, Outlook, Outset, PackageRules, PatientRunner,
-    ProductPicture, Retouch, Stage, Status, Supplies, TaskRef, Trip, WaitReason, Workshop, drive,
-    drop_task, forecasts, keep_local, mention, outlook, prepare, published, remember, should_run,
-    travel, unpark,
+    ProductKey, ProductPicture, Retouch, Stage, Status, Supplies, TaskRef, Trip, WaitReason,
+    Workshop, drive, drop_task, forecasts, keep_local, mention, outlook, prepare, published,
+    remember, should_run, travel, unpark,
 };
 use devwerft_core::logins::Watch;
 use devwerft_core::models::HarnessEnv;
 use devwerft_core::project::Use;
 use devwerft_core::roadmap::{TaskStatus, store as plan_store};
 use devwerft_core::sandbox;
-use devwerft_core::trial::{Look, WebSource, fetch, find_browser, picture_file, visit};
+use devwerft_core::trial::{
+    Look, Unseen, Visit, WebSource, fetch, find_browser, picture_file, visit_with,
+};
 use devwerft_core::vault::Vault;
 use devwerft_core::vault::table::Records;
 use devwerft_link::ProductStep;
@@ -176,6 +178,8 @@ pub struct JourneyView {
     pub steps: Vec<Step>,
     /// Fehlt bei Wegen aus der Zeit vor ADR-0111.
     pub effort: Option<EffortView>,
+    /// Zugangsschlüssel, die das Produkt braucht (ADR-0129), ohne Werte.
+    pub keys: Vec<ProductKey>,
 }
 
 /// Dauer und Kosten der ersten Fassung (ADR-0111).
@@ -322,9 +326,23 @@ fn view(app: &AppHandle, project: &Path) -> Result<Option<JourneyView>, String> 
         has_copies: !vault(app, project)?.list().is_empty(),
         has_records: Records::of(project).is_some(),
         effort: effort(app, &journey, by, open),
+        keys: super::keys::list(app, project),
         journey,
         steps,
     }))
+}
+
+/// Der Stand nach einer Änderung an den Zugangsschlüsseln.
+pub fn shown(app: &AppHandle, project: &Path) -> Result<Option<JourneyView>, String> {
+    changed(app, project);
+    view(app, project)
+}
+
+/// Nach einer Entscheidung geht es weiter.
+pub fn go_on(app: &AppHandle, project: &Path) -> Result<(), String> {
+    change_now(app, project, true, |store, project| {
+        edit(store, project, Journey::resume)
+    })
 }
 
 fn changed(app: &AppHandle, project: &Path) {
@@ -643,7 +661,14 @@ fn work(
         |journey: &Journey| Some(journey.estimate(&builder(app, journey), &earlier(app)));
     let cost = |journey: &Journey| cents(app, journey);
     let browser = browser_dir(app)?;
-    let show = |look: &Look<'_>| visit(look, Some(&browser), cancel);
+    let show = |look: &Look<'_>| match super::keys::env(app, project) {
+        Ok(env) => visit_with(look, &env, Some(&browser), cancel),
+        Err(message) => Visit {
+            unseen: Some(Unseen::Browser { message }),
+            ..Visit::default()
+        },
+    };
+    let keys = super::keys::store(app)?;
     let mut crew = Workshop::new(
         project,
         PatientRunner::new(Arc::clone(cancel), super::checks::limit(app)),
@@ -663,6 +688,7 @@ fn work(
             vault: vault(app, project)?,
             draft: super::resume::product_draft(app, project)?,
             show: Some(&show),
+            keys: Some(&keys),
             cancel,
         },
         &mut emit,
@@ -1022,6 +1048,7 @@ pub async fn journey_revise(
     change(app, project, true, move |store, project| {
         let english = english(store, project)?;
         let text = with_files(&handle, project, text, attachments, english)?;
+        super::keys::refuse(&handle, project, &text)?;
         revise(store, project, &text)
     })
     .await
@@ -1063,6 +1090,7 @@ pub fn add_wish(
     project: &Path,
     text: String,
 ) -> Result<Option<JourneyView>, String> {
+    super::keys::refuse(app, project, &text)?;
     let idle = edit(&store(app)?, project, |j| {
         j.inbox.push(text);
         j.status == Status::Idle
@@ -1146,7 +1174,9 @@ pub async fn journey_retry(
     ways: BTreeMap<String, usize>,
     by: Option<HarnessKind>,
 ) -> Result<Option<JourneyView>, String> {
+    let handle = app.clone();
     change(app, project, true, move |store, project| {
+        super::keys::refuse(&handle, project, &hint)?;
         if let Some(kind) = by {
             able(kind)?;
             let hooks = edit(store, project, |j| j.hooks)?;
@@ -1329,6 +1359,7 @@ pub fn step_from_afar(app: &AppHandle, project: &Path, step: ProductStep) -> Res
         }),
         ProductStep::Revise { text } => {
             let text = said(&text)?;
+            super::keys::refuse(app, project, text)?;
             change_now(app, project, true, |store, project| {
                 revise(store, project, text)
             })
@@ -1339,6 +1370,7 @@ pub fn step_from_afar(app: &AppHandle, project: &Path, step: ProductStep) -> Res
         }
         ProductStep::Retry { hint, ways } => change_now(app, project, true, |store, project| {
             known(app, project)?.is_stuck()?;
+            super::keys::refuse(app, project, &hint)?;
             retry(store, project, &hint, &ways, None)
         }),
         ProductStep::Skip => change_now(app, project, true, |store, project| {
@@ -1577,6 +1609,9 @@ pub async fn journey_fetch_browser(app: AppHandle) -> Result<(), String> {
 pub async fn journey_remove(app: AppHandle, project: PathBuf) -> Result<(), String> {
     let handle = app.clone();
     change(app, project, false, move |store, project| {
+        super::keys::store(&handle)?
+            .forget_all(project)
+            .map_err(|e| e.to_string())?;
         store.remove(project).map_err(|e| e.to_string())?;
         // Ohne Weg gibt es keine gemerkten Stände mehr, für die etwas bleiben muss.
         if let Err(err) = vault(&handle, project)?.hold(&[]) {

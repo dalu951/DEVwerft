@@ -10,6 +10,8 @@ use portable_pty::{Child, CommandBuilder, MasterPty, PtySize, native_pty_system}
 /// Was im Terminal starten soll.
 #[derive(Debug, Clone)]
 pub struct Spawn {
+    /// Zugangsschlüssel des Produkts (ADR-0129), sonst leer.
+    pub env: Vec<(String, String)>,
     /// `None` startet die Standard-Shell des Benutzers.
     pub program: Option<String>,
     pub args: Vec<String>,
@@ -52,6 +54,9 @@ impl Terminal {
             }
         }
         command.cwd(&spec.cwd);
+        for (name, value) in &spec.env {
+            command.env(name, value);
+        }
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
         command.env("FORCE_COLOR", "1");
@@ -211,6 +216,7 @@ mod tests {
 
     fn spec(program: &str, args: &[&str]) -> Spawn {
         Spawn {
+            env: Vec::new(),
             program: Some(program.into()),
             args: args.iter().map(|s| s.to_string()).collect(),
             cwd: std::env::temp_dir(),
@@ -240,6 +246,15 @@ mod tests {
         let text = out.lock().unwrap().clone();
         assert!(text.contains("got:ping"), "{text}");
         assert!(text.contains("30 100"), "{text}");
+    }
+
+    #[test]
+    fn das_produkt_bekommt_seine_schluessel() {
+        let mut spec = spec("sh", &["-c", "printf \"[$A_KEY]\""]);
+        spec.env = vec![("A_KEY".into(), "geheim".into())];
+        let (_term, out, rx) = collect(spec);
+        rx.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert!(out.lock().unwrap().contains("[geheim]"));
     }
 
     #[test]

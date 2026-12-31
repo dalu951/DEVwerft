@@ -21,9 +21,9 @@ use devwerft_core::ecc::{CommandOutput, RunError};
 use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, Memory, Phase};
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::journey::{
-    CARE_EVERY, Crew, CrewEvent, Journey, LogKind, MAX_ATTEMPTS, Need, NewJourney, PackageRules,
-    Renewed, Stage, Status, Supplies, Trouble, Workshop, drive, drop_task, keep_local, prepare,
-    steady_branch, unpark,
+    CARE_EVERY, Cost, Crew, CrewEvent, Journey, Keys, LogKind, MAX_ATTEMPTS, Need, NewJourney,
+    PackageRules, ProductKey, Renewed, Stage, Status, Supplies, Trouble, Workshop, drive,
+    drop_task, keep_local, prepare, steady_branch, unpark,
 };
 use devwerft_core::preview::{Clues, Pin, Spot, compose, locate};
 use devwerft_core::project::{Block, add_block};
@@ -312,6 +312,21 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
+/// Eingetragene Schlüssel, ohne Schlüsselbund.
+struct Bunch {
+    key: ProductKey,
+    told: Vec<String>,
+}
+
+impl Keys for Bunch {
+    fn list(&self, _: &Path) -> Vec<ProductKey> {
+        vec![self.key.clone()]
+    }
+    fn told_in(&self, _: &Path, _: &[String]) -> Result<Vec<String>, String> {
+        Ok(self.told.clone())
+    }
+}
+
 struct Site {
     dir: tempfile::TempDir,
     copies: tempfile::TempDir,
@@ -328,6 +343,7 @@ struct Site {
     looked: RefCell<Vec<Vec<Route>>>,
     /// Der Probelauf läuft im echten Browser.
     browser: bool,
+    keys: Option<Bunch>,
     events: Vec<CrewEvent>,
 }
 
@@ -366,6 +382,7 @@ impl Site {
             visits: RefCell::default(),
             looked: RefCell::default(),
             browser: false,
+            keys: None,
             events: Vec::new(),
             journey,
             dir,
@@ -449,6 +466,7 @@ impl Site {
                 vault,
                 draft: self.copies.path().join("angefangen.json"),
                 show: if trial { Some(&show) } else { None },
+                keys: self.keys.as_ref().map(|keys| keys as &dyn Keys),
                 cancel: &cancel,
             },
             &mut emit,
@@ -1947,4 +1965,66 @@ fn im_echten_browser_faellt_eine_gebrochene_funktion_auf() {
     assert!(repairs(&site)[0].contains("This worked before"));
     let shown = &site.journey.trial.as_ref().unwrap().features;
     assert!(shown.iter().all(|s| s.kept && s.failure.is_none()));
+}
+
+#[test]
+fn schluessel_kommen_nie_in_auftraege_oder_ins_projekt() {
+    let mut site = checked_site();
+    let bunch = |set, told: &[&str]| Bunch {
+        key: ProductKey {
+            name: "KARTEN_KEY".into(),
+            service: "Karten".into(),
+            purpose: "Karte".into(),
+            url: None,
+            host: None,
+            steps: String::new(),
+            cost: Cost::Free,
+            price: String::new(),
+            set,
+            later: false,
+            exposed: false,
+        },
+        told: told.iter().map(|f| f.to_string()).collect(),
+    };
+    let names = |found: &Inspection| -> Vec<String> {
+        assert!(found.problems.iter().all(|p| p.blocking));
+        found
+            .problems
+            .iter()
+            .map(|p| p.check.name.clone())
+            .collect()
+    };
+    site.keys = Some(bunch(false, &[]));
+    assert_eq!(site.with(|j, crew| crew.open_keys(j)), ["Karten"]);
+    site.keys = Some(bunch(true, &["server/a.js"]));
+    assert_eq!(site.with(|j, crew| crew.open_keys(j)), [""; 0]);
+    let found = site.with(|j, crew| crew.inspect(j)).unwrap();
+    assert_eq!(names(&found), ["Zugangsschlüssel im Projekt"]);
+
+    // Kommt er im Browser an, wird das repariert. Der Agent erfährt nur, dass
+    // es den Schlüssel gibt.
+    site.keys = Some(bunch(true, &[]));
+    let leaked = Visit {
+        leaked: true,
+        ..Visit::default()
+    };
+    *site.worker.routes.borrow_mut() = "Klar!".into();
+    site.visits = RefCell::new([leaked].into());
+    let found = site.with(|j, crew| crew.inspect(j)).unwrap();
+    assert_eq!(
+        names(&found),
+        ["Besucher könnten einen Zugangsschlüssel lesen"]
+    );
+    let prompts = site.worker.prompts.borrow().clone();
+    let asked = prompts
+        .iter()
+        .rfind(|p| p.contains("uses every feature once"));
+    assert!(asked.unwrap().contains("KARTEN_KEY: entered by the user"));
+    assert!(prompts.iter().any(|p| p.contains(".devwerft/keys.json")));
+
+    // Eine kaputte Liste repariert der Agent.
+    fs::create_dir_all(site.dir.path().join(".devwerft")).unwrap();
+    fs::write(site.dir.path().join(".devwerft/keys.json"), "{").unwrap();
+    let found = site.with(|j, crew| crew.inspect(j)).unwrap();
+    assert_eq!(names(&found), ["Liste der Zugangsschlüssel"]);
 }

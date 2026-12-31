@@ -8,7 +8,7 @@ use std::sync::atomic::AtomicBool;
 
 use devwerft_core::project::{StarterTemplate, write_starter};
 use devwerft_core::trial::{
-    DIR, FailureKind, FaultKind, Look, Route, Step, Unseen, Visit, find_browser, visit,
+    DIR, FailureKind, FaultKind, Look, Route, Step, Unseen, Visit, find_browser, visit, visit_with,
 };
 
 const LIST: &str = r#"<!doctype html><meta name=viewport content="width=device-width">
@@ -543,4 +543,53 @@ new MutationObserver((_, watch) => {
         visit.tried.iter().all(|t| t.failure.is_none()),
         "{visit:#?}"
     );
+}
+
+/// Ein Server, der den Schlüssel an `/leck` verrät, an `/fern` in eine Adresse
+/// schreibt und ihn sonst nur benutzt.
+const KEYED: &str = r#"import { createServer } from "node:http";
+const key = process.env.KARTEN_KEY ?? "";
+const WAY = "/gut";
+createServer((req, res) => {
+  if (req.url === "/") return res.end(`<!doctype html><title>Karte</title><h1>Karte</h1><p id=p>…</p>
+    <script>fetch("${WAY}").then((r) => r.text()).then((x) => {
+      p.textContent = x.length > 20 ? "Antwort" : x;
+      if (x.startsWith("/")) fetch(x);
+    })</script>`);
+  console.log(`Anfrage mit ${key}`);
+  if (req.url === "/leck") return res.end(JSON.stringify({ lang: "x".repeat(20), key }));
+  if (req.url === "/fern") return res.end(`/k?${encodeURIComponent(key).slice(0, 19)}`);
+  res.end(key ? "Schlüssel da" : "fehlt");
+}).listen(Number(process.env.PORT), "127.0.0.1", () => console.log(`http://localhost:${process.env.PORT}`));
+"#;
+
+#[test]
+fn der_schluessel_erreicht_das_produkt_aber_nie_den_browser() {
+    if no_browser() {
+        return;
+    }
+    let env = [("KARTEN_KEY".to_string(), "ab/c-geheim-1234".to_string())];
+    let start = r#"{"scripts":{"start":"node serve.mjs"}}"#;
+    let run = |way: &str, env: &[(String, String)]| {
+        let source = KEYED.replace("/gut", way);
+        let dir = product(&[("package.json", start), ("serve.mjs", &source)]);
+        let routes = [route("Karte", vec![expect("Schlüssel da")])];
+        let look = Look {
+            project: dir.path(),
+            language: "de",
+            routes: &routes,
+        };
+        let visit = visit_with(&look, env, None, &AtomicBool::new(false));
+        assert_eq!(visit.unseen, None);
+        assert!(!format!("{visit:?}").contains("geheim"));
+        visit
+    };
+    let good = run("/gut", &env);
+    assert!(!good.leaked && good.tried[0].failure.is_none(), "{good:?}");
+    assert!(!good.pictures.is_empty() || good.tried[0].after.is_some());
+    for way in ["/leck", "/fern"] {
+        let bad = run(way, &env);
+        assert!(bad.leaked && bad.pictures.is_empty(), "{way}: {bad:?}");
+        assert_eq!(bad.tried[0].after, None);
+    }
 }

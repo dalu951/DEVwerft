@@ -29,6 +29,8 @@ const PIN_LIMIT = join(import.meta.dirname, "grenze-pins");
  */
 const LIMITS = join(import.meta.dirname, "grenze");
 const SELF = basename(import.meta.filename, ".mjs");
+/** Liegt diese Datei daneben, braucht das Produkt einen Zugangsschlüssel (ADR-0129). */
+const KEYED = join(import.meta.dirname, "schluessel");
 
 if (args[0] === "--version") {
   console.log("2.1.300 (Claude Code)");
@@ -133,6 +135,7 @@ test("die Seite zählt", () => {
     if (hopeless(prompt)) return "Ich komme nicht weiter.";
     if (part) write(`teil-${part}.txt`, "da\n");
     write("index.html", PAGE);
+    if (existsSync(KEYED)) write(".devwerft/keys.json", readFileSync(KEYED, "utf8"));
     write(
       "zaehler.js",
       `const stand = document.querySelector("#stand");

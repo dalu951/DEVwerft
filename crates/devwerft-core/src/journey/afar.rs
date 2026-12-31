@@ -49,6 +49,9 @@ impl Journey {
     pub fn can_continue(&self) -> Result<(), String> {
         match (&self.status, self.needs()) {
             (_, Some(Need::Confirm | Need::Stuck { .. })) => Err(STALE.into()),
+            (_, Some(Need::Keys { .. })) => {
+                Err("Zugangsschlüssel trägst du am Rechner ein.".into())
+            }
             // Auch vor dem Ende einer Pause: Das Kontingent kann schon wieder da sein.
             (Status::Paused | Status::Waiting { .. }, _) | (_, Some(_)) => Ok(()),
             _ => Err(STALE.into()),

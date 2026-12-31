@@ -10,6 +10,7 @@
   import OfferCard from "#lib/components/backup/OfferCard.svelte";
   import EffortCard from "#lib/components/journey/EffortCard.svelte";
   import NeedCard from "#lib/components/journey/NeedCard.svelte";
+  import KeysCard from "#lib/components/journey/KeysCard.svelte";
   import LazyView from "#lib/components/LazyView.svelte";
   import TrialCard from "#lib/components/journey/TrialCard.svelte";
   import UsableCard from "#lib/components/journey/UsableCard.svelte";
@@ -144,6 +145,27 @@
     }
   }
 
+  /** Ein laufendes Produkt kennt nur die alten Schlüssel. Es endet, damit das nächste Öffnen die neuen nimmt. */
+  async function changeKey(work: () => Promise<JourneyState | null>): Promise<boolean> {
+    if (!(await act(work))) return false;
+    try {
+      const running = runningProduct(await terminalApi.list(path));
+      if (running) {
+        await terminalApi.close(running.id);
+        hint = t("journey.keys.restarted");
+      }
+    } catch (err) {
+      error = String(err);
+    }
+    return true;
+  }
+
+  /** Erst der Wunsch, dann weiter ohne Schlüssel. So wird er gleich umgesetzt. */
+  async function replaceService(text: string): Promise<JourneyState | null> {
+    const next = await journeyApi.wish(path, text);
+    return status.state === "needs-you" && status.need === "keys" ? journeyApi.keysLater(path) : next;
+  }
+
   async function restore(trip: Trip) {
     back = null;
     await act(() => journeyApi.restore(path, trip));
@@ -246,7 +268,7 @@
         onConfirm={(picture, limit) => act(() => journeyApi.confirm(path, picture, limit))}
         onRevise={(text, files) => act(() => journeyApi.revise(path, text, files))}
       />
-    {:else}
+    {:else if status.need !== "keys"}
       <NeedCard
         need={status}
         {busy}
@@ -275,6 +297,18 @@
         <span class:ui-muted={!!view!.live.task}>{nowText(view!)}</span>
       </div>
     </div>
+  {/if}
+
+  {#if view!.keys.length || (status.state === "needs-you" && status.need === "keys")}
+    <KeysCard
+      keys={view!.keys}
+      asks={status.state === "needs-you" && status.need === "keys"}
+      {busy}
+      onSet={(name, value) => changeKey(() => journeyApi.setKey(path, name, value))}
+      onForget={(name) => changeKey(() => journeyApi.forgetKey(path, name))}
+      onLater={() => act(() => journeyApi.keysLater(path))}
+      onWish={(text) => act(() => replaceService(text))}
+    />
   {/if}
 
   {#if j.trial || status.state === "idle"}

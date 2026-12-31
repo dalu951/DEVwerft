@@ -140,4 +140,16 @@ export default {
     "DEVwerft plays these steps in the browser after every change. It updates this file itself.",
   "{KEPT}: keine gewöhnliche Datei": "{KEPT}: not a regular file",
   "{KEPT}: „{}“ beweist nichts": "{KEPT}: “{}” proves nothing",
+
+  "Zugangsschlüssel trägst du am Rechner ein.": "You enter access keys on your computer.",
+  "Diesen Zugangsschlüssel braucht dein Produkt nicht mehr.": "Your product no longer needs this access key.",
+  "Das sieht nicht nach einem Zugangsschlüssel aus. Kopiere ihn noch einmal, ohne Leerzeichen und in einer Zeile.": "This does not look like an access key. Copy it again, without spaces and on one line.",
+  "In deinem Text steht ein Zugangsschlüssel, den du eingetragen hast. Nimm ihn heraus, sonst bekommt ihn der Agent zu sehen.": "Your text contains an access key you entered. Take it out, otherwise the agent gets to see it.",
+  "Die Liste der Zugangsschlüssel ließ sich nicht speichern: {0}": "The list of access keys could not be saved: {0}",
+  "The change sends an access key to the browser.": "The change sends an access key to the browser.",
+  "it is not a small regular file": "it is not a small regular file",
+  "at most {MAX_KEYS} keys are allowed": "at most {MAX_KEYS} keys are allowed",
+  "\"{}\" is no valid name. Use capital letters, digits and _, ending in _KEY, _TOKEN, _SECRET, _PASSWORD, _ID or _SID": "\"{}\" is no valid name. Use capital letters, digits and _, ending in _KEY, _TOKEN, _SECRET, _PASSWORD, _ID or _SID",
+  "{} appears twice": "{} appears twice",
+  "{} needs \"service\" and \"purpose\"": "{} needs \"service\" and \"purpose\"",
 } as Record<string, string>;

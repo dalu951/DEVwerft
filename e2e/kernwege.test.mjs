@@ -450,6 +450,26 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await measure("Beide warten");
   });
 
+  way("Mein Produkt fragt nach einem Zugangsschlüssel", {}, async (app, place, measure) => {
+    await app.close();
+    const key = { name: "KARTEN_API_KEY", service: "Kartendienst", purpose: "Zeigt die Karte.", url: "https://karten.example/keys", steps: "Lege dort ein Konto an.", cost: "limited", price: "1000 Aufrufe frei" };
+    writeFileSync(join(place.home, "bin", "schluessel"), JSON.stringify({ keys: [key] }));
+    await simple(app, place);
+    await app.use("Mein Produkt");
+    await app.reach("Deine Idee");
+    await app.type("Ein Zähler");
+    await app.use("Los geht's");
+    await app.use("Genau so bauen");
+    await app.ready("Ohne Schlüssel weitermachen", 180_000);
+    await app.sees("Schlüssel holen bei karten.example");
+    await app.sees("Dort könnte jeder Besucher den Schlüssel lesen");
+    await leadsOn(app, "Zugangsschlüssel");
+    await measure("Zugangsschlüssel");
+    await app.use("Ohne Schlüssel weitermachen");
+    await finished(app);
+    await app.sees("Fehlt noch");
+  });
+
   way("Einfache Ansicht: Budget, Anmeldung, Freigabe, Zugangsdaten", {}, async (app, place, measure) => {
     // Budget verbraucht, Anmeldung abgelaufen.
     await app.close();

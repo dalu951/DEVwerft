@@ -86,9 +86,21 @@ Das passiert nur selten. Oben steht dann „Ich brauche dich kurz“ und darunte
 - **Der Agent ist abgemeldet:** Melde dich gleich dort neu an und klicke auf „Weitermachen“. Bei anderen Agenten als Claude Code und Codex führt dich ein Klick ins Terminal.
 - **Eine Grenze ist erreicht:** Das ist die Grenze für diesen Bau oder dein Monatsbudget. Ein neuer Wert ist schon eingetragen. Ändere ihn, wenn du magst, und klicke auf „Erhöhen und weitermachen“. Beim Monatsbudget kannst du auch bis zum nächsten Monat warten.
 - **Passwörter in einer Datei:** Öffne die Datei und nimm sie heraus. Braucht dein Produkt sie, klicke auf „Nur auf meinem Rechner behalten“. DEVwerft sichert solche Dateien nicht, damit nichts versehentlich weitergegeben wird.
+- **Dein Produkt braucht einen Zugangsschlüssel:** Trage ihn ein oder klicke auf „Ohne Schlüssel weitermachen“. Mehr dazu weiter unten bei „Zugangsschlüssel“.
 - **Neues im Projekt:** Liegt dort etwas, das Agenten von selbst ausführen könnten, siehst du es dir mit „Ansehen und freigeben“ erst an.
 
 Nennt ein Text einen Bereich, den die einfache Ansicht ausblendet, ist sein Name unterstrichen. Ein Klick darauf öffnet ihn.
+
+### Zugangsschlüssel
+
+Manche Dienste, etwa für Karten oder Übersetzungen, verlangen einen Schlüssel. Er ist wie ein Passwort für dein Produkt. DEVwerft nimmt lieber Dienste ohne Schlüssel. Geht das nicht, zeigt dir eine Karte, wofür er gebraucht wird, wo du ihn bekommst und ob er etwas kostet. Die Angaben stammen vom Agenten, sieh beim Dienst nach, was gerade gilt.
+
+- **Eintragen:** Füge den Schlüssel in das Feld ein und klicke auf „Eintragen“. Er liegt dann im Schlüsselbund deines Rechners. Nur dein laufendes Produkt bekommt ihn, der Agent nie.
+- **Später:** Mit „Ohne Schlüssel weitermachen“ wird dein Produkt trotzdem fertig und sagt an dieser Stelle, was fehlt.
+- **Ändern:** Mit „Ersetzen“ und „Entfernen“ tauschst oder löschst du ihn. Öffne dein Produkt danach neu.
+- **Warnung bei Seiten im Browser:** Läuft dein Produkt ganz im Browser, könnte jeder Besucher den Schlüssel lesen. Klicke dann auf „Dienst ohne Schlüssel verwenden“.
+
+Schreibe Schlüssel nie in einen Wunsch oder Tipp, denn die liest der Agent. Beim Probelauf achtet DEVwerft darauf, dass der Schlüssel nicht im Browser ankommt. Beendest du die Begleitung, werden die Schlüssel des Produkts gelöscht.
 
 ## Wenn es fertig ist
 
@@ -233,6 +245,8 @@ Sie brauchen einen eigenen Server im Internet, auf dem Docker läuft, und eine A
 2. Kopiere den Ordner auf deinen Server und starte ihn mit dem Befehl, den DEVwerft dir zeigt. Die verschlüsselte Verbindung richtet er selbst ein.
 3. Hol dir mit dem zweiten Befehl den Link für dein erstes Konto. Alle anderen lädst du danach im Produkt selbst ein. Zeigt DEVwerft keinen zweiten Befehl, legst du dein Konto direkt an.
 4. Für eine neue Fassung wiederholst du die ersten beiden Schritte. Die Einträge auf dem Server bleiben erhalten.
+
+Braucht dein Produkt Zugangsschlüssel, sind sie nicht im Paket. In der Datei `ZUGANGSSCHLUESSEL.md` steht, wie du sie auf dem Server einträgst.
 
 Einträge von deinem Rechner gehen nicht mit. Ein Produkt mit Datenbank, aber ohne Anmeldung bleibt auf deinem Rechner, weil sonst jeder an deine Einträge käme. „Anmeldung einbauen lassen“ gibt das als Wunsch an deinen Agenten.
 

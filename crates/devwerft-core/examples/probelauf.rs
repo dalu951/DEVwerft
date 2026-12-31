@@ -428,6 +428,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 vault: Vault::new(&root.join("produktdaten"), &project),
                 draft: root.join("angefangen.json"),
                 show: Some(&show),
+                keys: None,
                 cancel: &cancel,
             },
             &mut emit,

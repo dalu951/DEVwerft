@@ -86,9 +86,21 @@ This rarely happens. The top then says “I need you for a moment”, with the r
 - **The agent is signed out:** Sign in again right there and click “Continue”. For agents other than Claude Code and Codex, one click takes you to the terminal.
 - **A limit is reached:** This is the limit for this build or your monthly budget. A new value is already filled in. Change it if you like and click “Raise and continue”. With the monthly budget you can also wait until next month.
 - **Passwords in a file:** Open the file and take them out. If your product needs them, click “Keep only on my computer”. DEVwerft does not save such files, so nothing gets passed on by accident.
+- **Your product needs an access key:** Enter it, or click “Continue without a key”. See “Access keys” below for more.
 - **Something new in the project:** If there is something agents could run on their own, “Look and approve” lets you check it first.
 
 If a text names a section that the simple view hides, its name is underlined. One click opens it.
+
+### Access keys
+
+Some services, for maps or translations for example, require a key. It is like a password for your product. DEVwerft prefers services without one. If there is none, a card shows what the key is for, where to get it and whether it costs anything. This information comes from the agent, so check with the service what applies right now.
+
+- **Entering:** Paste the key into the field and click “Enter”. It is then kept in your computer's keychain. Only your running product gets it, never the agent.
+- **Later:** With “Continue without a key” your product still gets finished and says in that place what is missing.
+- **Changing:** “Replace” and “Remove” swap or delete it. Open your product again afterwards.
+- **Warning for pages in the browser:** If your product runs entirely in the browser, every visitor could read the key. Then click “Use a service without a key”.
+
+Never write keys into a wish or a tip, because the agent reads those. During the trial run DEVwerft watches that the key does not reach the browser. When you stop looking after the product, its keys are deleted.
 
 ## When it is finished
 
@@ -233,6 +245,8 @@ They need a server of your own on the internet that runs Docker, and an address 
 2. Copy the folder to your server and start it with the command DEVwerft shows you. It sets up the encrypted connection itself.
 3. Use the second command to get the link for your first account. After that you invite everyone else in the product itself. If DEVwerft shows no second command, simply create your account.
 4. For a new version, repeat the first two steps. The entries on the server are kept.
+
+If your product needs access keys, they are not in the package. The file `ZUGANGSSCHLUESSEL.md` explains how to enter them on the server.
 
 Entries from your computer do not go along. A product with a database but without sign-in stays on your computer, because otherwise anyone could get at your entries. “Have sign-in added” passes that to your agent as a wish.
 

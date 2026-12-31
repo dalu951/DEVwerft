@@ -25,5 +25,5 @@ pub use prepare::{
     Obstacle, Site, SiteFile, bill_of_commit, changed_since, export, inspect_access, prepare,
     prepare_local,
 };
-pub(crate) use prepare::{packages_at, page_folder};
+pub(crate) use prepare::{only_a_page, packages_at, page_folder};
 pub use webspace::{Webspace, connect};

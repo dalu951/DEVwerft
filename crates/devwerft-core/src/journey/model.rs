@@ -76,6 +76,11 @@ pub enum Need {
     Secrets {
         files: Vec<String>,
     },
+    /// Das Produkt braucht Zugangsschlüssel (ADR-0129). Einzelheiten kennt
+    /// [`super::KeyStore`].
+    Keys {
+        services: Vec<String>,
+    },
     Problem {
         message: String,
     },

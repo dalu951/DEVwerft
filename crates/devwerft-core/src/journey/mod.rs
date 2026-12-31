@@ -16,6 +16,7 @@
 //! - [`Tally`] hält Schätzung, Verbrauch und Grenze der ersten Fassung (ADR-0111).
 //! - [`CareReport`] sagt nach jeder Prüfung, was getan und was offen ist (ADR-0128).
 //! - [`remember`] benennt Stände und hält sie samt Daten fest (ADR-0130).
+//! - [`KeyStore`] verwahrt Zugangsschlüssel für das laufende Produkt (ADR-0129).
 //! - [`Workshop`] ist die echte Mannschaft: Agent, Git, Prüfungen.
 
 mod afar;
@@ -24,6 +25,7 @@ mod demonstrate;
 mod draft;
 mod drive;
 mod effort;
+mod keys;
 mod marks;
 mod model;
 mod outset;
@@ -50,6 +52,8 @@ pub use effort::{
     Billing, Builder, Effort, Estimate, Forecast, Job, Limit, Outcome, Span, Tally, forecast,
     forecasts,
 };
+pub use keys::{Cost, KEYS_FILE, KeyError, KeyStore, Keys, ProductEnv, ProductKey};
+pub(crate) use keys::{pack, telling};
 pub use marks::{Mark, published, remember};
 pub use model::{
     Journey, LogEntry, LogKind, Need, NewJourney, Savepoint, Stage, Status, StuckTask, TaskRef,

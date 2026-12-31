@@ -67,6 +67,10 @@ fn sentence(reason: Reason) -> (&'static str, &'static str) {
             "In deinen Dateien stehen Zugangsdaten.",
             "Your files contain credentials.",
         ),
+        Reason::Keys => (
+            "Dein Produkt braucht einen Zugangsschlüssel.",
+            "Your product needs an access key.",
+        ),
         Reason::Problem => ("Es gibt ein Problem.", "There is a problem."),
         Reason::Budget => (
             "Dein Budget ist aufgebraucht, Agenten warten.",

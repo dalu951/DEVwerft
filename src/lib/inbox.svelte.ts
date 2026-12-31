@@ -14,6 +14,7 @@ export type InboxReason =
   | "stuck"
   | "agent"
   | "secrets"
+  | "keys"
   | "problem"
   | "budget"
   | "damaged"
