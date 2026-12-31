@@ -718,7 +718,7 @@
 {/if}
 
 <style>
-  .files-view { display: grid; grid-template-columns: 280px 1fr; height: 100vh; min-height: 0; }
+  .files-view { display: grid; grid-template-columns: 280px 1fr; flex: 1; min-height: 0; }
   .side { display: flex; flex-direction: column; border-right: 1px solid #e4e4e7; background: #fafafa; min-height: 0; }
   .side-tabs { display: flex; align-items: center; gap: 2px; padding: 10px 10px 6px; border-bottom: 1px solid #f4f4f5; }
   .tablist { display: contents; }

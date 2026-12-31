@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { i18n, t } from "#lib/i18n/index.svelte";
   import { onDestroy } from "svelte";
   import { link, type LinkSettings, type LinkStatus, type PairingInfo } from "#lib/link";
@@ -111,7 +112,7 @@
   {/if}
 </header>
 
-{#if error}<div class="notice error" role="alert">{error}</div>{/if}
+{#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
 <p class="muted intro">{t("companion.intro")}</p>

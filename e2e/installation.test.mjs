@@ -54,7 +54,7 @@ test("Installieren, öffnen, entfernen", { timeout: 900_000 }, async () => {
     const program = join(folder, "devwerft.exe");
 
     app = await App.start(place, { program });
-    await app.use("Dateien");
+    await app.use("Code");
     await app.sees("liste.txt");
     await app.close();
     app = undefined;

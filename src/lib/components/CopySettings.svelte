@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { untrack } from "svelte";
   import { open as pick } from "@tauri-apps/plugin-dialog";
   import { t } from "#lib/i18n/index.svelte";
@@ -110,7 +111,7 @@
       </button>
     </div>
   {/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}<p class="error" role="alert"><Pointed text={error} /></p>{/if}
 </div>
 
 <style>
