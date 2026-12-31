@@ -345,6 +345,17 @@ Should your family look at the new version before everyone gets it? Before publi
 - **Same entries:** On your web space, someone who already uses your page sees the same entries in the draft. If your product uses a database on the internet, that goes for everyone. What is changed there is changed on the page too. The card tells you when this is the case.
 - **Limit:** On the web space the draft sits in a subfolder. Some pages cannot find their files there, and DEVwerft then offers to have that changed. On Netlify there is no draft while your page is taken offline, and Netlify deletes it by itself after 30 days.
 
+### When you share the link
+
+If you send the address by WhatsApp, Signal or email, a small preview usually appears there. Before publishing, DEVwerft shows you under “What your link looks like when shared” what others will see: a title, a sentence and a picture.
+
+- **What your product says itself counts.** DEVwerft only adds what is missing, and only in the version that goes online.
+- **The sentence:** It comes from the description of your page, otherwise from the text right below the heading. If nothing there fits, DEVwerft does not make anything up but tells you.
+- **The picture:** It shows your start page the way a new visitor sees it. What you entered on your computer is not in it. If DEVwerft finds no browser, the icon of your product appears.
+- **Links that lead nowhere:** If a link points to a page or file of your own that does not exist, it is listed in the same window before publishing. “Add as a wish” has it fixed. The window also tells you if the language of the page is missing or, on Netlify, a page of your own for mistyped addresses. You can publish anyway.
+- **Not in search engines:** With “Ask search engines not to list the page” the page stays out of Google and most others. This is a request, not protection: anyone who has the address sees the page. You can change it later under “Earlier versions and settings” with “Change this”.
+- **Limit:** If you have sent the link before, some services keep showing the old preview for a while. Drafts and folders you upload yourself get no picture. DEVwerft does not check other sites on the internet or jump marks within a page.
+
 ### As an app on the home screen
 
 Every published version comes with a name and an icon. The name is taken from the title of your page, the icon shows its first letter in your main colour. If your product already has its own icon as a square PNG of at least 180 pixels, that one is used.
@@ -393,10 +404,11 @@ Once your product is online, DEVwerft checks every 15 minutes whether it can be 
 - **Only while DEVwerft is running:** If your computer is off, nobody notices an outage. “Check now” checks right away.
 - **Certificate:** If it expires soon or is no longer valid, you find out before browsers warn your visitors.
 - **Domain:** Under “What I watch” you can have DEVwerft ask for the expiry date of the domain too. Some endings, such as `.de`, have no public date.
-- **Not reachable:** “Put the last version back online” transfers it once more after your okay.
+- **Not reachable:** DEVwerft tells you the cause as far as it can: your address, a problem at your provider or missing files. If only the files are missing, “Put the last version back online” transfers them once more after your okay.
 - **Your own server:** After the first start, enter the address of your product and click “Watch address”.
-- **Errors in live use:** Products with accounts count in their database when something crashes: kind, place in the code and address, never what people entered or their accounts. “Have the errors repaired” passes them to your agent as a wish. The message ends as soon as the new version is running on your server.
-- **False alarm:** If your own internet connection is disrupted, that can look like an outage. That is why DEVwerft tries several times before it tells you.
+- **Errors in live use:** Products with accounts count in their database when something crashes: kind, place in the code and address, never what people entered or their accounts. With “Have the errors repaired” your agent reproduces the error with a test, fixes it and checks the whole product. After that it says “The fix is ready”, with one button that saves the new version for your server. The message ends as soon as it is running there.
+- **Repair without asking:** Under “What I watch” you can let the agent start on its own. This uses your quota, so it is off at first. It tries at most twice per error, and your budget and working hours apply. Nothing ever goes online without your click.
+- **False alarm:** If your computer has no internet, that does not count as an outage. If your connection is only partly disrupted, it can look like one. That is why DEVwerft tries several times before it tells you.
 
 ### What others report
 

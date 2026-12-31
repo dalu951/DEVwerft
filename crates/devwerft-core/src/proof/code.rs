@@ -3,7 +3,7 @@
 //! Parser: Es genügt zu wissen, was zu einem Text oder Kommentar gehört.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Language {
+pub(crate) enum Language {
     Rust,
     /// JavaScript und TypeScript.
     Script,
@@ -28,7 +28,7 @@ impl Language {
 /// `text`, in dem nur Code übrig ist. Kommentare und das Innere von Texten sind
 /// Leerzeichen, Anführungszeichen und Zeilenumbrüche bleiben. Jedes Byte steht
 /// noch an seiner Stelle.
-pub(super) fn code_only(text: &str, language: Language) -> String {
+pub(crate) fn code_only(text: &str, language: Language) -> String {
     let mut scan = Scan {
         bytes: text.as_bytes(),
         out: text.as_bytes().to_vec(),

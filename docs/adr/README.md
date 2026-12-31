@@ -165,9 +165,15 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0147 | [Ein Wochenüberblick über alle Projekte](0147-wochenueberblick.md) |
 | 0148 | [Speicherplatz zeigen und aufräumen](0148-speicherplatz-aufraeumen.md) |
 | 0149 | [„Heute Nacht bauen“ und feste Arbeitszeiten](0149-heute-nacht-bauen.md) |
+| 0150 | [Fehler im Betrieb selbst reparieren](0150-fehler-im-betrieb-reparieren.md) |
 | 0151 | [Eine Fassung erst als Entwurf zeigen, dann genau sie übernehmen](0151-entwurf-zeigen.md) |
 | 0155 | [Ladezeit und Größe der Startseite messen](0155-ladezeit-und-groesse.md) |
 | 0152 | [Automationen beginnen nach einer Nutzungsgrenze einmal neu](0152-automationen-nach-nutzungsgrenze.md) |
 | 0153 | [Fotos und Dateien in Produkten](0153-fotos-und-dateien.md) |
 | 0154 | [Rückmeldungen der Nutzer werden Wünsche](0154-rueckmeldungen-werden-wuensche.md) |
 | 0157 | [Umstellungen nach einem Neustart fortsetzen](0157-umstellung-nach-neustart-fortsetzen.md) |
+| 0159 | [Automationen aus Wiederholungen vorschlagen](0159-automationen-aus-wiederholungen.md) |
+| 0158 | [Vorschau beim Teilen und Verweise ins Leere](0158-vorschau-beim-teilen.md) |
+| 0156 | [Sammel-Updates bei roter CI zerlegen und frisch halten](0156-sammel-updates-zerlegen.md) |
+| 0160 | [Neue Versionen vorbereiten, sobald es sich lohnt](0160-neue-versionen-vorbereiten.md) |
+| 0161 | [Code in kleinen Schritten gesund halten](0161-codegesundheit.md) |

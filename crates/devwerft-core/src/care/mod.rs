@@ -3,10 +3,12 @@
 
 pub mod autopilot;
 mod bom;
+mod changelog;
 mod ci;
 mod deps;
 mod ecosystem;
 mod guide;
+pub mod health;
 pub(crate) mod leaks;
 mod licenses;
 mod lockfiles;
@@ -22,10 +24,11 @@ pub mod watch;
 
 pub(crate) use bom::bill_beside;
 pub use bom::{Bom, bill_of_materials};
+pub use changelog::release_notes;
 pub use ci::{CiFile, CiSystem, ForgeFlavor, dependency_ci, security_ci};
 pub use deps::{
     DepsError, Outdated, Skipped, UpdateKind, UpdateOutcome, Updated, check_outdated,
-    commit_updates, is_pinned, update_all,
+    commit_updates, commit_updates_within, is_pinned, update_all,
 };
 pub use ecosystem::{Ecosystem, Project, detect_projects};
 pub use guide::{MissingInGuide, check_guides};
@@ -38,15 +41,16 @@ pub use licenses::{
 pub use lockfiles::{LockScan, LockedPackage, Unchecked, UncheckedReason, scan_packages};
 pub(crate) use npm::npm;
 pub use packages::{
-    Cooldown, CooldownStore, Held, HoldReason, Inspector, PackageGate, RaiseError, Want, can_raise,
-    close_holes, explain_all, locked_version, manifests_naming, raise, relock,
+    Cooldown, CooldownStore, Held, HoldReason, Inspector, PackageGate, RaiseError, Scope, Step,
+    Want, can_raise, close_holes, explain_all, locked_version, manifests_naming, raise, relock,
+    steps,
 };
 pub(crate) use packages::{LOCKS, Snapshot, compatible, prerelease, snapshot};
 pub(crate) use publish::git_command;
 pub use publish::{GitAuth, GitPush, SystemGit, push_release};
 pub use release::{
-    Bump, ChangeEntry, ChangeGroup, ReleaseError, ReleaseOutcome, ReleasePlan, Version,
-    create_release, latest_release_tag, plan_release, release_notes,
+    Bump, ChangeEntry, ChangeGroup, Prepared, RELEASE_AFTER_COMMITS, ReleaseError, ReleaseOutcome,
+    ReleasePlan, Version, create_release, latest_release_tag, plan_release,
 };
 pub use security::mask_secrets;
 pub(crate) use security::version_key;

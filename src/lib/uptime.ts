@@ -3,8 +3,8 @@
 import { invoke } from "#lib/tauri";
 import type { Hidden } from "#lib/foreign";
 import { ago } from "#lib/ideas";
+import { i18n, said, t } from "#lib/i18n/index.svelte";
 import type { JourneyState } from "#lib/journey";
-import { i18n, t } from "#lib/i18n/index.svelte";
 
 export interface Fault {
   name: string;
@@ -16,13 +16,22 @@ export interface Fault {
   last: number;
 }
 
+/** Woran es liegt, wenn es nicht das Programm ist (ADR-0150). Fehlt, wenn das unklar ist. */
+export type Cause = "address" | "provider" | "files";
+
 export type Trouble =
-  | { trouble: "down"; code: number | null; since: number }
-  | { trouble: "elsewhere"; since: number }
+  | { trouble: "down"; code: number | null; cause?: Cause | null; since: number }
+  | { trouble: "elsewhere"; cause?: Cause | null; since: number }
   | { trouble: "untrusted"; until: number | null; since: number }
   | { trouble: "certificate-soon"; until: number }
   | { trouble: "domain-soon"; name: string; until: number }
   | { trouble: "faults"; faults: Fault[] };
+
+/** Wie es um die gemeldeten Fehler steht. */
+export type MendReport =
+  | { state: "underway"; waits: boolean }
+  | { state: "ready"; at: number; left: number }
+  | { state: "given-up"; reason: string };
 
 export interface UptimeState {
   /** `null`, solange DEVwerft keine Adresse kennt. */
@@ -39,6 +48,8 @@ export interface UptimeState {
   registration: { name: string; until: number | null } | null;
   tells_faults: boolean;
   troubles: Trouble[];
+  /** Fehlt bei älteren Rechnern (ADR-0150). */
+  repair?: { alone: boolean; report: MendReport | null } | null;
   /** Was Menschen im Produkt melden, Gleiches zusammen (ADR-0154). */
   reports: Topic[];
 }
@@ -67,6 +78,8 @@ export const uptimeApi = {
   get: (project: string) => invoke<UptimeState>("uptime_get", { project }),
   check: (project: string) => invoke<UptimeState>("uptime_check", { project }),
   save: (project: string, choice: UptimeChoice) => invoke<UptimeState>("uptime_save", { project, ...choice }),
+  repair: (project: string) => invoke<UptimeState>("uptime_repair", { project }),
+  repairAlone: (project: string, alone: boolean) => invoke<UptimeState>("uptime_repair_alone", { project, alone }),
   wishReports: (project: string, ids: string[], note: string) =>
     invoke<JourneyState | null>("uptime_reports_wish", { project, ids, note }),
   settleReports: (project: string, ids: string[]) => invoke<UptimeState>("uptime_reports_settle", { project, ids }),
@@ -99,6 +112,7 @@ export function troubleTitle(trouble: Trouble): string {
 
 /** Was hilft. Beim eigenen Server kann nur der Mensch selbst etwas tun. */
 export function troubleHelp(trouble: Trouble, server: boolean): string {
+  if ("cause" in trouble && trouble.cause) return t(`uptime.cause.${trouble.cause}`);
   switch (trouble.trouble) {
     case "down":
     case "elsewhere":
@@ -111,9 +125,35 @@ export function troubleHelp(trouble: Trouble, server: boolean): string {
   }
 }
 
-/** Hilft es, die Seite noch einmal zu übertragen? */
+/** Hilft es, die Seite noch einmal zu übertragen? Bei Störungen an Adresse oder Anbieter nicht. */
 export function republishHelps(trouble: Trouble): boolean {
-  return trouble.trouble === "down" || trouble.trouble === "elsewhere";
+  if (trouble.trouble !== "down" && trouble.trouble !== "elsewhere") return false;
+  return !trouble.cause || trouble.cause === "files";
+}
+
+/** Hilft auf dem eigenen Server ein Neustart? Bei einer verlorenen Adresse nicht. */
+export function restartHelps(trouble: Trouble): boolean {
+  if (trouble.trouble === "faults" || trouble.trouble === "domain-soon") return false;
+  return !("cause" in trouble && trouble.cause);
+}
+
+/** Wie weit die Reparatur ist, in ganzen Sätzen. */
+export function repairText(report: MendReport): string {
+  if (report.state === "underway") return t(report.waits ? "uptime.repair.waits" : "uptime.repair.works");
+  if (report.state === "given-up") return t("uptime.repair.givenUp", { reason: said(report.reason) });
+  const left = report.left ? ` ${t("uptime.repair.left", { count: report.left })}` : "";
+  return `${t("uptime.repair.ready")}${left}`;
+}
+
+/** Kümmert sich der Agent gerade um alles, was gestört ist? Dann braucht es den Menschen nicht. */
+export function beingRepaired(view: Pick<UptimeState, "troubles" | "repair">): boolean {
+  const only = view.troubles.length === 1 && view.troubles[0].trouble === "faults";
+  return only && view.repair?.report?.state === "underway";
+}
+
+/** Lohnt sich der Knopf „Fehler reparieren lassen“? */
+export function canRepair(report: MendReport | null | undefined): boolean {
+  return !report || report.state === "given-up";
 }
 
 /** Startet ein Paket auf dem eigenen Server neu. Ohne `DOMAIN` lehnt Docker ab. */

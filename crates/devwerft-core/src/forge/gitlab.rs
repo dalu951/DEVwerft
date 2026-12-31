@@ -296,6 +296,30 @@ impl<H: HttpClient> Forge for GitLab<'_, H> {
         })
     }
 
+    fn pull_text(&self, repo: &str, number: u64) -> Result<(String, String), ForgeError> {
+        let id = project_id(repo)?;
+        let raw: RawMergeRequest = self
+            .rest
+            .get(&format!("/projects/{id}/merge_requests/{number}"))?;
+        let body = raw.description.clone().unwrap_or_default();
+        Ok((raw.into_pull().title, body))
+    }
+
+    fn rewrite_pull(
+        &self,
+        repo: &str,
+        number: u64,
+        title: &str,
+        body: &str,
+    ) -> Result<(), ForgeError> {
+        let id = project_id(repo)?;
+        let _: Value = self.rest.put(
+            &format!("/projects/{id}/merge_requests/{number}"),
+            &json!({ "title": title, "description": body }),
+        )?;
+        Ok(())
+    }
+
     fn merge_pull_request(
         &self,
         repo: &str,

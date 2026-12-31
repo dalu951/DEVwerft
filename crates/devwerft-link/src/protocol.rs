@@ -230,6 +230,9 @@ pub enum ProductStep {
     Wish {
         text: String,
     },
+    /// Fehler reparieren, die im Betrieb auftraten (ADR-0150). Ältere Rechner
+    /// kennen das nicht, sie nennen auch keinen Stand der Reparatur.
+    Mend,
     /// Gescheitertes noch einmal versuchen: je Aufgabe mit der Nummer des
     /// gewählten Vorschlags, sonst mit dem Tipp.
     Retry {

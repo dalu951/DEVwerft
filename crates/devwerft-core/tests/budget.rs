@@ -545,6 +545,7 @@ fn jeder_startweg_ist_bekannt_und_gebremst() {
             "evals.rs",
             "explain.rs",
             "flow.rs",
+            "health.rs",
             "ideas.rs",
             "journey.rs",
             "lead.rs",

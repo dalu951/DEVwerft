@@ -9,7 +9,8 @@ Software ages even if nobody touches it. Under **Care → Repo care** DEVwerft k
 - **Security:** Compares the building blocks with known vulnerabilities and looks for keys and passwords in the code and in older states.
 - **Issues & PRs:** Suggests labels and finds what has been sitting for a long time.
 - **Reviews:** An agent reviews incoming pull requests. You decide what gets sent as a comment. Hidden text does not go to the agent but is shown to you. DEVwerft never approves such a pull request on its own. The agent reviews large pull requests in parts, see below.
-- **Releases:** Prepares a new version including the list of changes. “Publish” sends it to your Git service.
+- **Releases:** Prepares a new version including the list of changes. “Publish” sends it to your Git service. The autopilot can take care of the preparation, see below.
+- **Code health:** Shows what has piled up in the code and, if you want, has some of it tidied up, see below.
 
 ## Major version jumps
 
@@ -79,6 +80,17 @@ The autopilot runs the checks on a schedule. It is off until you turn it on for 
 - It catches up on missed runs as soon as your computer is running again.
 - If you want, DEVwerft keeps running in the system tray when closed, or starts with your computer.
 
+### When an update turns the CI red
+
+All updates come in one proposal. So that one stubborn package does not hold up the others, DEVwerft looks after its own proposals. The switch “Split proposals and keep them fresh” is on as soon as the autopilot may propose updates.
+
+- **Finding the package in the way:** If the CI turns red, DEVwerft restarts the red checks once, because it could be chance. If they stay red, it tries half of the packages, then half of those, until it knows which one it is.
+- **The rest moves on:** The package is then listed under “Set aside”, with the red checks. Everything else stays in the same proposal. DEVwerft tries it again as soon as a different version comes out, or when you choose “Allow again”.
+- **Limited cost:** There are at most ten extra CI runs per proposal for this. If your Git service charges by the minute and your CI takes long, better turn it off.
+- **Outdated proposals:** If there is a conflict with the main branch or a proposal is a week old, DEVwerft rebuilds it on the latest state. An approval already given may lapse.
+- **Your work stays:** If there is a commit of yours on the branch, or you turn it into a draft, DEVwerft keeps its hands off.
+- **Not always clear-cut:** If packages depend on each other, DEVwerft sets them aside together. If it finds none, the whole proposal is left for you. None of this works with Bitbucket.
+
 ### Let it merge updates by itself
 
 With “Merge checked updates by itself”, harmless updates disappear from the list on their own. The switch applies to this project only and is off until you turn it on.
@@ -91,6 +103,38 @@ With “Merge checked updates by itself”, harmless updates disappear from the 
 - **Careful with automatic publishing:** If your project goes online with every change to the main branch, these updates go online too.
 - **Bitbucket:** There it stays a proposal, because the service does not guarantee that exactly the checked version is merged.
 
+### Have new versions prepared
+
+Finished improvements help nobody until they are published. The switch “Prepare new versions” is on as soon as the autopilot runs. It applies to projects that have published a version before.
+
+- **When:** Right away for a security fix, otherwise after ten changes or when an improvement has been waiting for two weeks. The CI on the main branch must be green.
+- **What you get:** A proposal with the new number and the list of changes. When more comes in, it grows.
+- **Your words stay:** Change whatever you like on the branch or in the description. After that, DEVwerft only adds what is new.
+- **Only you can publish:** Merge the proposal, get the latest version under **Git**, and create the version in the “Releases” tab. “Publish” then appears there.
+- **Rather not?** Close the proposal. DEVwerft only comes back once there is enough new.
+- **Not everywhere:** It does not work with Bitbucket. If your project already uses a tool of its own for this, such as Changesets or release-please, DEVwerft stays out of it.
+
+## Code health
+
+Something piles up with every change: code nobody needs any more, the same thing in two places, very long files. All of it makes the next change slower and more expensive. The “Code health” tab shows it to you and has it tidied up in small steps.
+
+- **What is measured:** JavaScript and TypeScript on the main branch, also in Svelte and Vue. Tests do not count. This happens on your computer, without an agent and at no cost.
+- **Unused:** In the whole project, the name only appears where it is defined.
+- **Duplicated:** At least eight identical lines exist in two places.
+- **Long files:** More than 400 lines of code in one file.
+- **History:** It goes back six months, even if you only started using DEVwerft today.
+
+### Have something small tidied up
+
+With “Tidy up now” an agent tidies up one small thing, the least risky first. It works in its own copy.
+
+- **Only with proof:** Beforehand, your project's tests must be green, or there are click paths from “My product” that work in the browser. Otherwise DEVwerft does not even start.
+- **DEVwerft checks afterwards:** Everything that worked before must still work, and no test may have changed. If the code did not get measurably simpler, DEVwerft discards the result and tells you why.
+- **What you get:** A proposal at your Git service. If no account is connected, the copy is under **Sessions** in the “Parallel” tab. Only you can accept it.
+- **Once a month:** It does not work more often, so that you can look at every step in peace.
+- **By itself:** In the “Autopilot” tab, turn on “Tidy up something small once a month” and choose who tidies up. This is off until you turn it on, because the agent uses your subscription or credit.
+- **Still one waiting?** As long as the last proposal is open, there is no new one. Closing it is fine.
+
 ## Your own automations
 
 Under **Care → Automations** you write down in your own words what an agent should do for you regularly, such as a daily report. The result appears under “Waiting for you”.
@@ -102,6 +146,7 @@ Under **Care → Automations** you write down in your own words what an agent sh
 5. Switch the automation on. Until then nothing runs by itself.
 
 - **Schedule:** An automation runs once a day on fixed weekdays or once a month, for example on the 1st or on the last day. If a month doesn't have the chosen day, its last day counts. Every two weeks or hourly is not possible; DEVwerft tells you so and asks for the days.
+- **Suggested by DEVwerft:** If you give the same task on at least three days, you see “You keep asking for this” here. “Look at the automation” opens the filled-in form; after “No, thanks” nothing similar comes back. There is one suggestion a week at most. The comparison happens on your computer only and without an agent. It recognises tasks worded almost the same way. Under **Waiting for you → Notifications** you turn this off with “Suggest automations”.
 - **Sentence not understood?** If DEVwerft finds no time in it, you can ask your agent. It suggests something and uses a little of your quota. “Set it up myself” always works.
 - **Events:** An automation can wait for a new issue, a new comment, a merged pull request or a finished CI run. For this, the project must be connected under **Connections → Services**. Every event counts exactly once, even after a restart.
 - **Product down or back:** For this, DEVwerft watches your published page, see **My product**. An outage counts once, no matter how long it lasts.

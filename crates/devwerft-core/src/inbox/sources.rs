@@ -4,11 +4,13 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use super::{Ask, Item, Kind, Place, Reason};
+use crate::automation::suggest::Suggestion;
 use crate::automation::{Automation, Cause, Run, RunStatus};
+use crate::care::health::{self, Tidy};
 use crate::foreign::{Source, clean_line};
 use crate::harness::{SessionEvent, shorten};
 use crate::history::{BudgetScope, BudgetStop};
-use crate::journey::{Journey, Need};
+use crate::journey::{Journey, MendReport, Need};
 use crate::logins::Barred;
 use crate::review::Review;
 use crate::talks::{Round, Stage};
@@ -216,6 +218,22 @@ pub fn local_model(model: &str, name: &str, problem: Option<&str>, at: i64) -> I
     }
 }
 
+/// Ein Vorschlag aus Wiederholungen (ADR-0159). Beantwortet wird er dort, wo
+/// auch das ausgefüllte Formular steht.
+pub fn suggestion(found: &Suggestion) -> Item {
+    Item {
+        project: Some(found.project.clone()),
+        subject: first_line(&found.task, SUBJECT),
+        ..item(
+            format!("tip:automation:{}", found.id),
+            Kind::Tip,
+            Reason::Repeated,
+            Place::Automation,
+            found.at,
+        )
+    }
+}
+
 /// Ergebnis einer Automation (ADR-0077). Was regelmäßig kommt, ersetzt das
 /// vorige, jedes andere Ereignis dagegen für sich. Was der Mensch selbst anhielt, weiß er,
 /// und was nach einer Nutzungsgrenze neu beginnt, ist noch nicht fertig.
@@ -276,6 +294,27 @@ pub fn upgrade(upgrade: &Upgrade) -> Option<Item> {
             reason,
             Place::Upgrade,
             upgrade.finished.unwrap_or(upgrade.started),
+        )
+    })
+}
+
+pub fn health_id(project: &Path) -> String {
+    format!("done:health:{}", project.display())
+}
+
+/// Ein Aufräumvorschlag liegt bereit (ADR-0161). Verworfenes stört niemanden:
+/// Es ändert nichts und niemand muss etwas tun.
+pub fn health(project: &Path, tidy: &Tidy) -> Option<Item> {
+    use health::Ending::{Proposed, Ready};
+    matches!(tidy.ending, Some(Proposed { .. } | Ready)).then(|| Item {
+        project: Some(project.to_path_buf()),
+        subject: shorten(&tidy.subject(), SUBJECT),
+        ..item(
+            health_id(project),
+            Kind::Done,
+            Reason::TidyReady,
+            Place::Health,
+            tidy.finished.unwrap_or(tidy.started),
         )
     })
 }
@@ -397,7 +436,7 @@ pub fn talks(project: &Path, rounds: &[Round], open: Option<&HashSet<u64>>) -> V
 pub fn live(project: &Path, host: &str, trouble: &Trouble, at: i64) -> Item {
     let (reason, name, mark) = match trouble {
         Trouble::Down { since, .. } => (Reason::SiteDown, "down", *since),
-        Trouble::Elsewhere { since } => (Reason::SiteElsewhere, "elsewhere", *since),
+        Trouble::Elsewhere { since, .. } => (Reason::SiteElsewhere, "elsewhere", *since),
         Trouble::Untrusted { since, .. } => (Reason::CertificateInvalid, "untrusted", *since),
         Trouble::CertificateSoon { until } => (Reason::CertificateSoon, "certificate", *until),
         Trouble::DomainSoon { until, .. } => (Reason::DomainSoon, "domain", *until),
@@ -423,6 +462,30 @@ pub fn live(project: &Path, host: &str, trouble: &Trouble, at: i64) -> Item {
             at,
         )
     }
+}
+
+/// Wie [`live`], nur sagt es bei Fehlern im Programm, wie weit die Reparatur
+/// ist (ADR-0150). `None`, solange daran gearbeitet wird: Dann braucht es den
+/// Menschen nicht.
+pub fn repaired(
+    project: &Path,
+    host: &str,
+    trouble: &Trouble,
+    report: Option<&MendReport>,
+    at: i64,
+) -> Option<Item> {
+    let mut item = live(project, host, trouble, at);
+    if let (Trouble::Faults { .. }, Some(report)) = (trouble, report) {
+        match report {
+            MendReport::Underway { waits: false } => return None,
+            MendReport::Ready { at: mended, .. } => {
+                item.reason = Reason::FixReady;
+                item.id = format!("live:{}:fix:{mended}", project.display());
+            }
+            MendReport::Underway { waits: true } | MendReport::GivenUp { .. } => {}
+        }
+    }
+    Some(item)
 }
 
 /// Menschen haben im Produkt etwas gemeldet. Kommt eine Meldung dazu, ist es

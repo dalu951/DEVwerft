@@ -34,6 +34,8 @@ pub enum Kind {
     /// Arbeit ohne Aufsicht ruht. Der Mensch darf es dabei belassen.
     Paused,
     Done,
+    /// Ein Vorschlag. Hier wartet nichts, deshalb meldet er sich nicht (ADR-0159).
+    Tip,
 }
 
 impl Kind {
@@ -41,6 +43,11 @@ impl Kind {
     /// Antwort selbst, nicht durch Abhaken.
     pub fn blocks(self) -> bool {
         matches!(self, Kind::Question | Kind::Approval)
+    }
+
+    /// Ist das eine Mitteilung wert, am Rechner oder am Handy?
+    pub fn announces(self) -> bool {
+        self != Kind::Tip
     }
 }
 
@@ -72,6 +79,8 @@ pub enum Reason {
     /// Antworten und Änderungen zu einem Pull Request warten auf Freigabe.
     RepliesReady,
     Finished,
+    /// Ein Aufräumvorschlag liegt bereit (ADR-0161).
+    TidyReady,
     Failed,
     /// Der Agent steht an einer Nutzungsgrenze (ADR-0079).
     LimitReached,
@@ -92,8 +101,12 @@ pub enum Reason {
     CertificateSoon,
     DomainSoon,
     SiteFaults,
+    /// Fehler darin sind behoben, die Korrektur ist noch nicht online (ADR-0150).
+    FixReady,
     /// Menschen haben im Produkt etwas gemeldet (ADR-0154).
     SiteReports,
+    /// Derselbe Auftrag kam an mehreren Tagen (ADR-0159).
+    Repeated,
 }
 
 /// Wo der Mensch weitermacht.
@@ -112,6 +125,8 @@ pub enum Place {
     Automation,
     /// Versionssprung in der Repo-Pflege (ADR-0091).
     Upgrade,
+    /// Codegesundheit in der Repo-Pflege (ADR-0161).
+    Health,
     /// Die Projektleitung (ADR-0110).
     Lead,
     /// Der Wächter in „Mein Produkt“.

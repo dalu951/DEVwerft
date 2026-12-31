@@ -19,8 +19,7 @@ pub use create::{
 };
 pub use occupancy::{Occupancy, Occupant, Use};
 pub use overview::{
-    GitSummary, Hint, HintArea, Overview, RELEASE_AFTER_COMMITS, RoadmapSummary, STALE_BRANCH_DAYS,
-    overview,
+    GitSummary, Hint, HintArea, Overview, RoadmapSummary, STALE_BRANCH_DAYS, overview,
 };
 pub use prereq::{
     Host, InstallCommand, InstallError, InstallPlan, Os, Prerequisite, Tool, check_prerequisites,

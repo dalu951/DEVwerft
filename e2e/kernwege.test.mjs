@@ -367,6 +367,40 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await assert.rejects(fetch(origin));
   });
 
+  const GRUSS = {
+    "package.json": '{"name":"gruss","private":true,"scripts":{"test":"node --test"}}\n',
+    "server/gruss.js": "exports.gruss = (mensch) => `Hallo ${mensch.name}`;\n",
+    "test/anna.test.js": 'require("node:test")("grüßt", () => require("node:assert").equal(require("../server/gruss.js").gruss({ name: "Anna" }), "Hallo Anna"));\n',
+  };
+
+  way("Fehler im Betrieb", { projects: { Gruss: GRUSS }, fresh: true }, async (app, place, measure) => {
+    // Der Wächter hat den Fehler schon abgeholt, wenn die App startet (ADR-0150).
+    await app.close();
+    const dir = place.path("Gruss");
+    const now = Math.floor(Date.now() / 1000);
+    const url = "http://127.0.0.1:9";
+    const fault = { name: "TypeError", code: null, place: "server/gruss.js:1", route: null, count: 3, first: now - 600, last: now - 60 };
+    const journey = { project: dir, name: "Gruß", idea: "Grüßen", harness: "claude", language: "de", base: "main", stage: "live", status: { state: "idle" }, released: true, polished: true, last_care: now, mends: true, created: 1 };
+    mkdirSync(place.data, { recursive: true });
+    writeFileSync(join(place.data, "journeys.json"), JSON.stringify({ [dir]: journey }));
+    writeFileSync(join(place.data, "uptime.json"), JSON.stringify({ [dir]: { enabled: true, address: url, url, checked_at: now, next_at: now + 86_400, faults: [fault], tells_faults: true } }));
+    await simple(app, place);
+
+    // Ohne einen Klick: roter Test, Korrektur, Endkontrolle. Online geht nichts.
+    await app.use("Mein Produkt");
+    await app.until("die Korrektur", async () => (await app.text()).includes("Die Korrektur liegt bereit."), 120_000);
+    await measure("Fehler im Betrieb, Korrektur bereit");
+    const card = await app.page.run(`return [...document.querySelectorAll(".notice")].find((n) => n.innerText.includes("Die Korrektur liegt bereit."))?.querySelectorAll("button").length`);
+    assert.equal(card, 1, "Eine Karte mit einem Knopf");
+    assert.equal(git(dir, "log", "-1", "--format=%s"), "fix: TypeError in server/gruss.js:1");
+    assert.match(place.read("Gruss", "server/gruss.js"), /mensch\?\.name/);
+    const [stored] = Object.values(JSON.parse(readFileSync(join(place.data, "journeys.json"), "utf8")));
+    assert.deepEqual(stored.mendings.map((m) => [m.state, m.tries]), [["mended", 1]]);
+    await app.use(/^Wartet auf dich/);
+    await app.sees("In deinem Produkt sind Fehler aufgetreten, die Korrektur liegt bereit");
+    await measure("Fehler im Betrieb, Posteingang");
+  });
+
   way("Mein Produkt merkt sich Vorlieben", {}, async (app, place, measure) => {
     await app.close();
     mkdirSync(place.data, { recursive: true });
@@ -1168,6 +1202,58 @@ test("kein Teil ist kaputt", () => {
     await app.sees("nach der Nutzungsgrenze wiederholt");
     assert.deepEqual(runs(), [["schedule", "done", true], ["schedule", "postponed", false], ["trial", "done", false]]);
     assert.equal(saved().automations[0].again, undefined);
+  });
+
+  way("Automation aus Wiederholungen", { projects: { Liste: LISTE } }, async (app, place, measure) => {
+    // Derselbe Auftrag in drei Wochen hintereinander, jedes Mal etwas anders gesagt.
+    await app.close();
+    const order = "Fasse die offenen Fragen für den Vorstand zusammen";
+    const remember = (id, days, text) => {
+      const time = new Date();
+      time.setDate(time.getDate() - days);
+      time.setHours(8, 20, 0, 0);
+      const at = Math.floor(time / 1000);
+      const session = { id, project: place.path("Liste"), harness: "claude", model: null, title: text, started_at: at, updated_at: at, resume_id: null, status: "done", cost_usd: null, tokens: null, entries: [{ type: "task", text }] };
+      writeFileSync(join(place.data, "history", `${id}.json`), JSON.stringify(session));
+      return (time.getDay() + 6) % 7;
+    };
+    mkdirSync(join(place.data, "history"), { recursive: true });
+    const weekday = remember("oft-1", 15, `Bitte ${order.toLowerCase()}`);
+    remember("oft-2", 8, "Fasse kurz alle offenen Fragen für den Vorstand zusammen");
+    remember("oft-3", 1, order);
+    ["Kontakt", "Preise", "Anfahrt"].forEach((page, i) => remember(`seite-${i}`, i + 2, `Baue eine Seite für ${page}`));
+    const book = () => JSON.parse(readFileSync(join(place.data, "automation-vorschlaege.json"), "utf8"));
+    await app.reopen(place);
+
+    await app.use("Wartet auf dich");
+    await app.sees("Das trägst du immer wieder auf", 90_000);
+    await measure("Posteingang mit Vorschlag");
+    await app.use("Öffnen");
+    await app.sees("An 3 Tagen hast du das in Auftrag gegeben");
+    await app.sees(order);
+    await measure("Vorschlag für eine Automation");
+    assert.ok(!JSON.stringify(book()).includes(order), "Der Wortlaut bleibt im Verlauf");
+    await app.use("Automation ansehen");
+    await app.sees("So habe ich es verstanden");
+    await measure("Vorschlag im Formular");
+    await app.use("Automation speichern");
+    await app.sees("Gespeichert, aber noch aus.");
+    const [saved] = JSON.parse(readFileSync(join(place.data, "automationen.json"), "utf8")).automations;
+    assert.deepEqual([saved.task, saved.enabled, saved.autonomy], [order, false, "read-only"]);
+    assert.deepEqual(saved.trigger, { kind: "schedule", days: [weekday], hour: 8, minute: 15 });
+    assert.ok(!(await app.text()).includes("Das trägst du immer wieder auf"));
+
+    // Beantwortet bleibt beantwortet, auch ohne die Automation und eine Woche später.
+    await app.close();
+    const answered = book();
+    assert.equal(answered.open, null);
+    writeFileSync(join(place.data, "automation-vorschlaege.json"), JSON.stringify({ ...answered, last: answered.last - 8 * 86_400 }));
+    rmSync(join(place.data, "automationen.json"));
+    await app.reopen(place);
+    await new Promise((done) => setTimeout(done, 25_000));
+    assert.equal(book().open, null, "Abgelehntes kommt nicht wieder");
+    await app.use("Wartet auf dich");
+    await app.sees("Gerade wartet nichts auf dich");
   });
 
   way("Dialoge halten den Fokus", { projects: { Liste: LISTE, Zweites: LISTE } }, async (app, place, measure) => {

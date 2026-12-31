@@ -41,7 +41,7 @@ impl Swap {
 
 /// Ob in dieser Datei Fehler Sinn haben: Code, der kein Test und keine
 /// Einstellung ist.
-pub(super) fn is_source(path: &str) -> bool {
+pub(crate) fn is_source(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path);
     let settings = name.ends_with(".d.ts")
         || name.contains(".config.")

@@ -345,6 +345,17 @@ Die Familie soll die neue Fassung ansehen, bevor alle sie bekommen? Klicke vor d
 - **Gleiche Einträge:** Auf deinem Webspace sieht jemand, der deine Seite schon benutzt, im Entwurf dieselben Einträge. Nutzt dein Produkt eine Datenbank im Netz, gilt das für alle. Was dort geändert wird, ist auch auf der Seite geändert. Die Karte sagt dir, wenn das so ist.
 - **Grenze:** Auf dem Webspace liegt der Entwurf in einem Unterordner. Manche Seiten finden dort ihre Dateien nicht, dann bietet DEVwerft an, das ändern zu lassen. Bei Netlify geht ein Entwurf nicht, solange deine Seite offline genommen ist, und nach 30 Tagen löscht Netlify ihn selbst.
 
+### Wenn du den Link teilst
+
+Schickst du die Adresse per WhatsApp, Signal oder E-Mail weiter, erscheint dort meist eine kleine Vorschau. Vor dem Veröffentlichen zeigt dir DEVwerft unter „So sieht dein Link beim Teilen aus“, was andere sehen: Titel, ein Satz und ein Bild.
+
+- **Was dein Produkt selbst angibt, gilt.** DEVwerft ergänzt nur, was fehlt, und nur in der Fassung, die online geht.
+- **Der Satz:** Er kommt aus der Beschreibung deiner Seite, sonst aus dem Text direkt unter der Überschrift. Steht dort nichts Passendes, denkt sich DEVwerft nichts aus, sondern sagt es dir.
+- **Das Bild:** Es zeigt deine Startseite so, wie ein neuer Besucher sie sieht. Was du auf deinem Rechner eingetragen hast, ist nicht darauf. Findet DEVwerft keinen Browser, erscheint das Symbol deines Produkts.
+- **Verweise ins Leere:** Führt ein Verweis zu einer eigenen Seite oder Datei, die es nicht gibt, steht er vor dem Veröffentlichen im selben Fenster. Mit „Als Wunsch vormerken“ lässt du das beheben. Dort steht auch, wenn die Sprache der Seite oder bei Netlify eine eigene Seite für vertippte Adressen fehlt. Veröffentlichen kannst du trotzdem.
+- **Nicht in Suchmaschinen:** Mit „Suchmaschinen bitten, die Seite nicht aufzunehmen“ bleibt die Seite aus Google und den meisten anderen heraus. Das ist eine Bitte und kein Schutz: Wer die Adresse hat, sieht die Seite. Später änderst du es unter „Frühere Fassungen und Einstellungen“ mit „Das ändern“.
+- **Grenze:** Hast du den Link schon einmal verschickt, zeigen manche Dienste noch eine Weile die alte Vorschau. Entwürfe und Ordner zum Selbst-Hochladen bekommen kein Bild. Andere Seiten im Netz und Sprungmarken innerhalb einer Seite prüft DEVwerft nicht.
+
 ### Als App auf dem Startbildschirm
 
 Jede veröffentlichte Fassung bringt einen Namen und ein Symbol mit. Der Name kommt aus dem Titel deiner Seite, das Symbol zeigt den ersten Buchstaben in deiner Hauptfarbe. Hat dein Produkt schon ein eigenes Symbol als quadratisches PNG ab 180 Pixeln, gilt das.
@@ -393,10 +404,11 @@ Ist dein Produkt online, sieht DEVwerft alle 15 Minuten nach, ob es erreichbar i
 - **Nur solange DEVwerft läuft:** Ist dein Rechner aus, merkt niemand einen Ausfall. „Jetzt nachsehen“ prüft sofort.
 - **Zertifikat:** Läuft es bald ab oder gilt es nicht mehr, erfährst du es, bevor Browser deine Besucher warnen.
 - **Domain:** Unter „Was ich beobachte“ schaltest du ein, dass DEVwerft auch nach dem Ablaufdatum der Domain fragt. Manche Endungen, zum Beispiel `.de`, haben kein öffentliches Datum.
-- **Nicht erreichbar:** „Letzte Fassung wieder online stellen“ überträgt sie nach deinem Okay noch einmal.
+- **Nicht erreichbar:** DEVwerft sagt dir, woran es liegt, soweit es das erkennt: an deiner Adresse, an einer Störung beim Anbieter oder an fehlenden Dateien. Fehlen nur die Dateien, überträgt „Letzte Fassung wieder online stellen“ sie nach deinem Okay noch einmal.
 - **Eigener Server:** Trage nach dem ersten Start die Adresse deines Produkts ein und klicke auf „Adresse beobachten“.
-- **Fehler im Betrieb:** Produkte mit Anmeldung zählen in ihrer Datenbank, wenn etwas abstürzt: Art, Stelle im Code und Adresse, nie Eingaben oder Konten. „Fehler reparieren lassen“ gibt sie als Wunsch an deinen Agenten. Die Meldung endet, sobald die neue Fassung auf deinem Server läuft.
-- **Fehlalarm:** Ist dein eigener Internetanschluss gestört, kann das wie ein Ausfall aussehen. DEVwerft versucht es deshalb mehrmals, bevor es sich meldet.
+- **Fehler im Betrieb:** Produkte mit Anmeldung zählen in ihrer Datenbank, wenn etwas abstürzt: Art, Stelle im Code und Adresse, nie Eingaben oder Konten. Mit „Fehler reparieren lassen“ stellt dein Agent den Fehler mit einem Test nach, behebt ihn und prüft das ganze Produkt. Danach steht dort „Die Korrektur liegt bereit“, mit einem Knopf, der die neue Fassung für deinen Server ausgibt. Die Meldung endet, sobald sie dort läuft.
+- **Von selbst reparieren:** Unter „Was ich beobachte“ schaltest du ein, dass der Agent damit ohne Nachfrage beginnt. Das verbraucht dein Kontingent und ist deshalb erst einmal aus. Je Fehler versucht er es höchstens zweimal, dein Budget und deine Arbeitszeiten gelten. Online geht nie etwas ohne deinen Klick.
+- **Fehlalarm:** Hat dein Rechner kein Internet, zählt das nicht als Ausfall. Ist dein Anschluss nur teilweise gestört, kann es so aussehen. DEVwerft versucht es deshalb mehrmals, bevor es sich meldet.
 
 ### Was andere melden
 

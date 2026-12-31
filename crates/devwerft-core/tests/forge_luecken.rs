@@ -485,3 +485,64 @@ fn data_center_braucht_adresse_und_benutzer_und_prueft_namen() {
     }
     assert!(http.requests.borrow().is_empty());
 }
+
+#[test]
+fn titel_und_beschreibung_lassen_sich_lesen_und_ersetzen() {
+    let github = r#"{"number": 7, "title": "Alt", "body": "Text", "html_url": "u", "state": "open",
+        "head": {"ref": "b", "sha": "s"}, "base": {"ref": "main"}, "user": {"login": "a"}}"#;
+    let gitlab = r#"{"iid": 7, "title": "Alt", "description": "Text", "web_url": "u", "state": "opened",
+        "source_branch": "b", "target_branch": "main", "author": {"username": "a"}}"#;
+    let devops = r#"{"pullRequestId": 7, "title": "Alt", "description": "Text", "status": "active",
+        "sourceRefName": "refs/heads/b", "targetRefName": "refs/heads/main",
+        "createdBy": {"displayName": "a"}}"#;
+    let cases = [
+        (
+            Account::new(ForgeKind::GitHub, None, "a"),
+            "o/r",
+            github,
+            (Method::Patch, "/repos/o/r/pulls/7", "body"),
+        ),
+        (
+            Account::new(ForgeKind::GitLab, None, "a"),
+            "o/r",
+            gitlab,
+            (
+                Method::Put,
+                "/projects/o%2Fr/merge_requests/7",
+                "description",
+            ),
+        ),
+        (
+            azure(),
+            "Web/shop",
+            devops,
+            (Method::Patch, "/pullrequests/7?", "description"),
+        ),
+    ];
+    for (account, repo, answer, (method, path, field)) in cases {
+        let http = FakeHttp::with(vec![(200, answer), (200, "{}")]);
+        let forge = client_for(&account, "t", &http).unwrap();
+
+        let old = forge.pull_text(repo, 7).unwrap();
+        forge.rewrite_pull(repo, 7, "Neu", "Mehr").unwrap();
+
+        assert_eq!(old, ("Alt".to_string(), "Text".to_string()));
+        let sent = http.request(1);
+        assert_eq!(sent.method, method);
+        assert!(sent.url.contains(path), "{}", sent.url);
+        let body: serde_json::Value = serde_json::from_str(&sent.body.unwrap()).unwrap();
+        assert_eq!(body, serde_json::json!({ "title": "Neu", field: "Mehr" }));
+    }
+}
+
+#[test]
+fn bitbucket_aendert_keine_beschreibungen() {
+    let http = FakeHttp::with(vec![]);
+    let account = Account::new(ForgeKind::Bitbucket, None, "b").with_username("ich@example.org");
+    let forge = client_for(&account, "t", &http).unwrap();
+
+    assert!(matches!(
+        forge.rewrite_pull("o/r", 7, "Neu", "Mehr"),
+        Err(ForgeError::Unsupported(_))
+    ));
+}

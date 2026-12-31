@@ -1,5 +1,6 @@
 // Git-Dienste, CI-Wächter, Reviews und Autopilot. Links der Satz aus dem Rust-Code (ADR-0089).
 export default {
+  "Der geprüfte Stand ließ sich nicht noch einmal bauen.": "The checked state could not be built again.",
   "Ungültige Einstellung: {0}": "Invalid setting: {0}",
   "Anmeldung abgelehnt: Token prüfen": "Sign-in rejected: check the token",
   "Nicht gefunden oder keine Berechtigung": "Not found or no permission",
@@ -29,6 +30,7 @@ export default {
   "Nur https:// ist erlaubt: {base}": "Only https:// is allowed: {base}",
   "Die nächste Seite liegt bei einem fremden Server": "The next page is on a different server",
   // Was ein Dienst nicht kann, steht im Satz „{0} bietet dieser Dienst …“.
+  "Beschreibung ändern": "Changing the description",
   "Schließen": "closing",
   "CI-Prüfungen": "CI checks",
   "Repositories anlegen": "creating repositories",

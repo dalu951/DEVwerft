@@ -360,12 +360,12 @@ impl<R: DirRunner> Bench<'_, '_, R> {
             before: Some(self.inspector.cutoff()),
             stays: Vec::new(),
         };
-        let mut first = self.attempt(|old| self.resolve(world, &[], &limit, old));
+        let mut first = self.all_at_once(|old| self.resolve(world, &[], &limit, old));
         if blocked_by_young(&first) || first.is_err() {
             // Vielleicht steht schon Junges im Projekt, das bleiben muss.
             limit.stays = self.young_since()?;
             if !limit.stays.is_empty() {
-                first = self.attempt(|old| self.resolve(world, &[], &limit, old));
+                first = self.all_at_once(|old| self.resolve(world, &[], &limit, old));
             }
         }
         if blocked_by_young(&first) {
@@ -374,7 +374,7 @@ impl<R: DirRunner> Bench<'_, '_, R> {
         let mut held = match first? {
             Attempt::Kept => Vec::new(),
             Attempt::Undone(mut held) => {
-                for name in self.direct().iter().take(MAX_SINGLE) {
+                for name in self.one_by_one(world, &limit).iter().take(MAX_SINGLE) {
                     held.extend(self.one(world, name, &limit)?);
                 }
                 held
@@ -400,6 +400,28 @@ impl<R: DirRunner> Bench<'_, '_, R> {
             held.extend(self.one(world, &name, &open)?);
         }
         Ok(held)
+    }
+
+    /// Was einzeln zu versuchen bleibt. Darf nur ein Teil mit, kommt er zuerst
+    /// zusammen an die Reihe.
+    fn one_by_one(&self, world: World, limit: &Limit) -> Vec<String> {
+        let Some(guard) = &self.guard else {
+            return self.direct();
+        };
+        let mut names = guard.names.clone();
+        if world == World::YarnClassic {
+            // Yarn 1 nähme andere als eigene Abhängigkeiten auf.
+            let direct = self.direct();
+            names.retain(|name| direct.contains(name));
+        }
+        if names.is_empty() {
+            return names;
+        }
+        let together: Vec<&str> = names.iter().map(String::as_str).collect();
+        match self.attempt(|old| self.resolve(world, &together, limit, old)) {
+            Ok(Attempt::Kept) => Vec::new(),
+            _ => names,
+        }
     }
 
     /// Ein einzelnes Paket. Scheitert es für sich, bleibt es, wie es war.

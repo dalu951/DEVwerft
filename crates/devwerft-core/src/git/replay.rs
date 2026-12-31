@@ -111,7 +111,7 @@ impl Repo {
     }
 
     /// Commit hinter einer Angabe wie `v1.2.0` oder `a1b2c3d`.
-    pub(crate) fn commit_named(&self, name: &str) -> Result<String, GitError> {
+    pub fn commit_named(&self, name: &str) -> Result<String, GitError> {
         self.inner
             .revparse_single(name.trim())
             .and_then(|object| object.peel_to_commit())

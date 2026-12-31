@@ -9,23 +9,29 @@
 //! - `draft` zeigt eine Fassung erst unter einer eigenen Adresse, bevor alle sie sehen (ADR-0151).
 //! - `homescreen` gibt der Seite Name und Symbol für den Startbildschirm (ADR-0109).
 //! - `offline` lässt die Seite nach dem ersten Besuch auch ohne Internet aufgehen (ADR-0119).
+//! - `sharing` sorgt für Titel, Beschreibung und Bild beim Teilen, `links` findet Verweise ins
+//!   Leere (ADR-0158).
 //! - [`PublishStore`] merkt sich, was wo online ist.
 
 mod draft;
 mod exchange;
 mod homescreen;
 mod host;
+mod links;
 mod live;
+mod markup;
 mod model;
 mod netlify;
 mod offline;
 mod prepare;
+mod sharing;
 mod webspace;
 
 pub use draft::{Draft, DraftShelf, Entries, show_draft, withdraw_draft};
 pub use exchange::{Consent, Outcome, Stage, go_live};
 pub(crate) use host::title;
 pub use host::{Before, Host, PublishError};
+pub use links::DeadLink;
 pub use live::{Doubt, Eyes, Flaw, Sight, Visitor, Wanted};
 pub(crate) use model::RELEASES_KEPT;
 pub use model::{Kept, Publication, PublishStore, Release, Setback, Target, WebspaceTarget};
@@ -33,7 +39,8 @@ pub use netlify::Netlify;
 pub use offline::Offline;
 pub use prepare::{
     Obstacle, Site, SiteFile, bill_of_commit, changed_since, export, inspect_access, prepare,
-    prepare_local,
+    prepare_local, prepare_pictured,
 };
 pub(crate) use prepare::{only_a_page, packages_at, page_folder};
+pub use sharing::{Camera, Gaps, Picture, Preview};
 pub use webspace::{Webspace, connect};
