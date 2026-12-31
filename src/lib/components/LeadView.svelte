@@ -10,7 +10,7 @@
   import type { HarnessInfo } from "#lib/harness";
   import { said, t } from "#lib/i18n/index.svelte";
   import { inbox } from "#lib/inbox.svelte";
-  import { LEAD, count, doing, fitted, leadApi, sorted, type Board, type Message, type Settings, type Thread } from "#lib/lead";
+  import { LEAD, count, doing, fitted, leadApi, rests, sorted, type Board, type Message, type Settings, type Thread } from "#lib/lead";
   import { parallelApi } from "#lib/parallel.svelte";
   import { invoke } from "#lib/tauri";
   import { usable } from "#lib/upgrade.svelte";
@@ -32,7 +32,7 @@
   const lists = $derived(sorted(board?.threads ?? []));
   const counts = $derived(count(board?.threads ?? []));
   const paused = $derived(lists.open.some((th) => th.state === "paused"));
-  const active = $derived(!!board?.busy || lists.open.some((th) => th.state === "running" || th.state === "waiting"));
+  const active = $derived(!!board?.busy || lists.open.some((th) => th.state === "running" || th.state === "waiting" || rests(th)));
 
   // Kommt eine ältere Antwort später an, gilt sie nicht mehr.
   let asked = 0;

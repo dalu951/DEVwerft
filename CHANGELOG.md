@@ -2,6 +2,16 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
+## [0.1.5] – in Vorbereitung
+
+### Neue Funktionen
+
+- **Pins machen nach einer Nutzungsgrenze von selbst weiter:** Erreicht dein Agent seine Nutzungsgrenze, machen die Pins Pause und zeigen, wann es weitergeht. Danach arbeitet jeder dort weiter, wo er war, einmal, nur im Budget und auch nach einem Neustart von DEVwerft. Mit „Doch nicht“ sagst du es ab, unter „Agent und Berechtigungen“ schaltest du es aus.
+
+### Behoben
+
+- **Pins prüfen ihre Arbeit immer selbst:** Brach die Selbstprüfung eines Pins ab, etwa an einer Nutzungsgrenze, übersprang er sie beim Fortsetzen. Jetzt holt er sie nach.
+
 ## [0.1.4] – 28.12.2026
 
 DEVwerft übernimmt mehr und sagt vorher, was es kostet: Eine Leitung verteilt Arbeit an bis zu zehn Agenten zugleich. „Mein Produkt“ nennt vor dem Bauen Dauer und Kosten und sucht einen anderen Weg, wenn ein Schritt hängt. Fertige Produkte holst du per Code aufs Handy und benutzt sie gemeinsam mit Menschen, die du einlädst.

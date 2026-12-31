@@ -20,6 +20,8 @@ const COST = join(import.meta.dirname, "kosten");
  * oder jemand einen Vorschlag gewählt hat (`vorschlag`).
  */
 const HARD = join(import.meta.dirname, "schwer");
+/** Liegt diese Datei daneben, stoßen alle Pins an ihre Nutzungsgrenze. Darin steht, bis wann (Unix-Sekunden). */
+const LIMIT = join(import.meta.dirname, "grenze");
 
 if (args[0] === "--version") {
   console.log("2.1.300 (Claude Code)");
@@ -276,8 +278,10 @@ async function main() {
   }
   say({ type: "system", subtype: "init", session_id: SESSION, model: "attrappe" });
   const expired = existsSync(EXPIRED);
-  const known = !expired && answer(prompt);
-  if (expired) finish("Invalid API key · Please run /login", true);
+  const limited = existsSync(LIMIT) && prompt.includes("You are a PIN");
+  const known = !expired && !limited && answer(prompt);
+  if (limited) finish(`Claude AI usage limit reached|${readFileSync(LIMIT, "utf8")}`, true);
+  else if (expired) finish("Invalid API key · Please run /login", true);
   else if (known) finish(known);
   else if (args.includes("stdio")) await session(prompt.split("\n")[0], next);
   else finish(`Die Attrappe kennt diesen Auftrag nicht: ${prompt.slice(0, 300)}`, true);

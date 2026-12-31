@@ -15,6 +15,22 @@ use crate::storage::{with_path_lock, write_atomic};
 const LATE: i64 = 12 * 60 * 60;
 /// Weiter voraus lässt sich nichts vormerken.
 const AHEAD: i64 = 32 * 24 * 60 * 60;
+/// Der Anbieter rundet, und Uhren gehen verschieden.
+const MARGIN: i64 = 60;
+/// So lange warten, wenn der Agent das Ende seiner Grenze nicht nennt.
+const UNKNOWN: i64 = 60 * 60;
+
+/// Wann es nach einer Nutzungsgrenze bis `until` weitergehen kann. `None`, wenn
+/// das zu weit weg ist.
+pub fn restart_at(until: Option<i64>, now: i64) -> Option<i64> {
+    let at = until.map_or(now + UNKNOWN, |until| until.max(now) + MARGIN);
+    (at <= now + AHEAD).then_some(at)
+}
+
+/// War die App zu lange aus, um das noch von selbst zu starten?
+pub(crate) fn too_late(at: i64, now: i64) -> bool {
+    now - at > LATE
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -113,7 +129,7 @@ impl PlannedStore {
             let (due, later) = std::mem::take(list).into_iter().partition(|p| p.at <= now);
             *list = later;
             let due: Vec<Planned> = due;
-            let (ready, missed) = due.into_iter().partition(|p| now - p.at <= LATE);
+            let (ready, missed) = due.into_iter().partition(|p| !too_late(p.at, now));
             Due { ready, missed }
         })
     }
@@ -176,6 +192,15 @@ mod tests {
         assert!(store.cancel("a").unwrap());
         assert!(!store.cancel("a").unwrap());
         assert_eq!(store.take_due(10).unwrap(), Due::default());
+    }
+
+    #[test]
+    fn weiter_geht_es_kurz_nach_dem_ende_der_grenze() {
+        assert_eq!(restart_at(Some(500), 100), Some(560));
+        assert_eq!(restart_at(None, 100), Some(3700));
+        // Ein Ende, das schon vorbei ist, heißt nicht „sofort noch einmal“.
+        assert_eq!(restart_at(Some(50), 100), Some(160));
+        assert_eq!(restart_at(Some(AHEAD + 200), 100), None);
     }
 
     #[test]
