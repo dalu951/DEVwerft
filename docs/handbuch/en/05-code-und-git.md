@@ -4,7 +4,7 @@ This chapter is for everyone who wants to look at the code. You don't need it fo
 
 ## Review
 
-Under **Review** you see what an agent changed, section by section.
+Under **Code → Review** you see what an agent changed, section by section.
 
 - **Accept** gets the section ready for the next commit.
 - **Reject** resets it. You can undo that.
@@ -25,7 +25,7 @@ The faults only go into the copy, never into your project, not even after a cras
 
 ## Files
 
-Under **Files** you find the file tree, an editor and a search across the whole project, including replace. Markdown and images have a preview.
+Under **Code → Files** you find the file tree, an editor and a search across the whole project, including replace. Markdown and images have a preview.
 
 - Ctrl+S saves, Ctrl+P opens a file by name, Ctrl+F searches in the file. On a Mac, use ⌘ instead of Ctrl.
 - If an agent changes a file you are editing, DEVwerft asks which version should win.
@@ -34,7 +34,7 @@ Under **Files** you find the file tree, an editor and a search across the whole 
 
 ## Git
 
-Git remembers every state of your project. Under **Git** you do the most important things without commands:
+Git remembers every state of your project. Under **Code → Git** you do the most important things without commands:
 
 - view changes, stage them and save them as a commit, also amend the last commit
 - create and switch branches
@@ -50,7 +50,7 @@ The history shows all commits with their branches, even in very large projects. 
 
 ## Find a bug
 
-Something used to work and no longer does? Under **Git**, “Find a bug” finds the commit that broke it.
+Something used to work and no longer does? Under **Code → Git**, “Find a bug” finds the commit that broke it.
 
 1. Describe what goes wrong and name a command that fails while the bug exists, for example a test.
 2. If you have no suitable test, click “Let an agent write a test”. New files named in your command are put into every version. If the test is already in a commit, enter it under “More settings” in “Files to put into every version”.
@@ -74,7 +74,7 @@ Some projects check commits with hooks, require a signature or keep large files 
 
 ## Services
 
-Under **Services** you connect GitHub, GitLab, Gitea or Forgejo, Bitbucket and Azure DevOps, including self-hosted ones.
+Under **Connections → Services** you connect GitHub, GitLab, Gitea or Forgejo, Bitbucket and Azure DevOps, including self-hosted ones.
 
 1. Click “Connect account …” and choose the service.
 2. Create an access token on the service. The field tells you which permissions it needs.
@@ -86,6 +86,6 @@ DEVwerft loads up to 1,000 entries per list. If the service has more, a note bel
 
 ## Terminal
 
-Under **Terminal** you start tasks found in your project with one click, or open a normal command line. If that starts a website, DEVwerft shows it right next to it.
+Under **Code → Terminal** you start tasks found in your project with one click, or open a normal command line. If that starts a website, DEVwerft shows it right next to it.
 
 After DEVwerft restarts, you see “Open last time” at the top. There you reopen single terminals or all of them, or dismiss the list. Nothing starts on its own, and the output is not saved.

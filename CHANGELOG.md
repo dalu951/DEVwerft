@@ -2,11 +2,15 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
-## [0.1.5] – in Vorbereitung
+## [Unveröffentlicht]
 
 ### Neue Funktionen
 
 - **Lizenzen der Pakete:** Unter „Repo-Pflege“ im Reiter „Abhängigkeiten“ siehst du, welche fremden Bausteine unproblematisch sind, welche Pflichten mitbringen und wo die Lizenz unklar ist. Gebauten Seiten liegen die Lizenztexte beim Veröffentlichen bei, für andere Programme speicherst du sie als Datei. Das ist ein Hinweis und keine Rechtsberatung, und es blockiert nichts.
+
+### Verbessert
+
+- **Aufgeräumte Seitenleiste:** Alle Werkzeuge stehen jetzt in 14 statt 25 Einträgen. Verwandtes liegt zusammen und wechselt über Reiter: „Code“ enthält Dateien, Prüfen, Git und Terminal, „Agenten“ enthält Modelle, Skills, MCP-Server und Gelernt. Ein Eintrag merkt sich, wo du zuletzt warst. Die Befehlspalette führt weiter direkt in jeden Bereich, und Fehlermeldungen in der ganzen App verlinken den Bereich, den sie nennen.
 
 ## [0.1.4] – 28.12.2026
 

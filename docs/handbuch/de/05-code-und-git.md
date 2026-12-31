@@ -4,7 +4,7 @@ Dieses Kapitel ist für alle, die selbst in den Code schauen möchten. In „Mei
 
 ## Prüfen
 
-Unter **Prüfen** siehst du, was ein Agent geändert hat, Abschnitt für Abschnitt.
+Unter **Code → Prüfen** siehst du, was ein Agent geändert hat, Abschnitt für Abschnitt.
 
 - **Annehmen** legt den Abschnitt für den nächsten Commit bereit.
 - **Ablehnen** setzt ihn zurück. Das lässt sich rückgängig machen.
@@ -25,7 +25,7 @@ Die Fehler kommen nur in die Kopie, nie in dein Projekt, auch nicht nach einem A
 
 ## Dateien
 
-Unter **Dateien** findest du den Dateibaum, einen Editor und die Suche im ganzen Projekt, auch mit Ersetzen. Markdown und Bilder zeigt die Vorschau.
+Unter **Code → Dateien** findest du den Dateibaum, einen Editor und die Suche im ganzen Projekt, auch mit Ersetzen. Markdown und Bilder zeigt die Vorschau.
 
 - Strg+S speichert, Strg+P öffnet eine Datei über ihren Namen, Strg+F sucht in der Datei. Auf dem Mac nimmst du ⌘ statt Strg.
 - Ändert ein Agent eine Datei, die du gerade bearbeitest, fragt DEVwerft, welche Fassung gelten soll.
@@ -34,7 +34,7 @@ Unter **Dateien** findest du den Dateibaum, einen Editor und die Suche im ganzen
 
 ## Git
 
-Git merkt sich jeden Stand deines Projekts. Unter **Git** machst du das Wichtigste ohne Befehle:
+Git merkt sich jeden Stand deines Projekts. Unter **Code → Git** machst du das Wichtigste ohne Befehle:
 
 - Änderungen ansehen, bereitstellen und als Commit sichern, auch den letzten Commit ändern
 - Branches anlegen und wechseln
@@ -50,7 +50,7 @@ Der Verlauf zeigt alle Commits mit ihren Zweigen, auch in sehr großen Projekten
 
 ## Fehler suchen
 
-Etwas hat früher funktioniert und jetzt nicht mehr? Unter **Git** findet „Fehler suchen“ den Commit, seit dem es nicht mehr geht.
+Etwas hat früher funktioniert und jetzt nicht mehr? Unter **Code → Git** findet „Fehler suchen“ den Commit, seit dem es nicht mehr geht.
 
 1. Beschreibe, was schiefgeht, und nenne einen Befehl, der scheitert, solange der Fehler da ist, zum Beispiel einen Test.
 2. Hast du keinen passenden Test, klicke auf „Agent einen Test schreiben lassen“. Neue Dateien, die dein Befehl nennt, nimmt DEVwerft in alle Stände mit. Ist der Test schon in einem Commit, trage ihn unter „Mehr einstellen“ bei „Dateien in alle Stände mitnehmen“ ein.
@@ -74,7 +74,7 @@ Manche Projekte prüfen Commits mit Hooks, verlangen eine Signatur oder legen gr
 
 ## Dienste
 
-Unter **Dienste** verbindest du GitHub, GitLab, Gitea oder Forgejo, Bitbucket und Azure DevOps, auch selbst gehostete.
+Unter **Verbindungen → Dienste** verbindest du GitHub, GitLab, Gitea oder Forgejo, Bitbucket und Azure DevOps, auch selbst gehostete.
 
 1. Klicke auf „Konto verbinden …“ und wähle den Dienst.
 2. Erstelle beim Dienst ein Zugangstoken. Welche Rechte es braucht, steht direkt am Feld.
@@ -86,6 +86,6 @@ DEVwerft lädt bis zu 1.000 Einträge je Liste. Gibt es beim Dienst mehr, steht 
 
 ## Terminal
 
-Unter **Terminal** startest du erkannte Aufgaben deines Projekts mit einem Klick oder öffnest eine normale Eingabezeile. Startet dabei eine Website, zeigt DEVwerft sie gleich daneben.
+Unter **Code → Terminal** startest du erkannte Aufgaben deines Projekts mit einem Klick oder öffnest eine normale Eingabezeile. Startet dabei eine Website, zeigt DEVwerft sie gleich daneben.
 
 Nach einem Neustart von DEVwerft siehst du oben „Beim letzten Mal offen“. Dort öffnest du einzelne Terminals oder alle wieder, oder du verwirfst die Liste. Von selbst startet nichts, und die Ausgabe wird nicht gespeichert.

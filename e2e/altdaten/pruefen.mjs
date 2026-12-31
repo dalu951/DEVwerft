@@ -114,16 +114,12 @@ export async function everything(app, place) {
   // Jeder Bereich öffnet sich ohne Fehler. Ohne Schlüsselbund kennt „Dienste“ nur das Konto.
   await app.page.run(`localStorage.setItem("devwerft.simple", "0"); window.vorher = true; location.reload();`);
   await app.until("die Seitenleiste", () => app.page.run(`return !window.vorher && !!document.querySelector("nav .palette-btn")`));
-  const buttons = ".shell > nav > button:not(.view-btn):not(.palette-btn)";
   const { projects } = await call("projects_list");
   await call("projects_activate", { id: projects.find((p) => p.path === liste).id });
-  const count = await app.page.run(`return document.querySelectorAll(arguments[0]).length`, buttons);
-  assert.ok(count > 20);
-  for (let i = 0; i < count; i++) {
-    const name = await app.page.run(`const b = document.querySelectorAll(arguments[0])[arguments[1]]; b.click(); return b.textContent.trim()`, buttons, i);
-    await app.until(`Inhalt in „${name}“`, () => app.page.run(`const text = document.querySelector("main").innerText.trim(); return text.length > 10 && !text.includes("Lädt")`));
+  const { seen } = await app.everyArea(async (name) => {
     const errors = await app.page.run(`return [...document.querySelectorAll("main .error, main [role=alert]")].map((e) => e.innerText.trim()).filter(Boolean)`);
     assert.deepEqual(errors.filter((e) => !e.includes("Schlüsselbund")), [], name);
-  }
+  });
+  assert.equal(seen.length, 24, seen.join());
   assert.deepEqual(await call("damaged_list"), []);
 }

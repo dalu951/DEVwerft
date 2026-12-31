@@ -10,7 +10,7 @@ Tap “Try it without a computer” in the app. You see all features with made-u
 
 ## Pair your phone
 
-1. On your computer, open **Phone** and click “Pair phone …”.
+1. On your computer, open **Connections → Phone** and click “Pair phone …”.
 2. Open the app on your phone and scan the QR code.
 3. Done. The phone appears in the list on your computer.
 
@@ -32,7 +32,7 @@ Your computer has to be on and DEVwerft has to be running. If your phone was bri
 
 ## Keep writing
 
-1. On your computer, open **Phone** and turn on “Allow remote control from paired phones”, “Show history on the phone” and “Accept messages from the phone” under “Security & connection”. Click “Save”.
+1. On your computer, open **Connections → Phone** and turn on “Allow remote control from paired phones”, “Show history on the phone” and “Accept messages from the phone” under “Security & connection”. Click “Save”.
 2. On your phone, tap a session. You find earlier ones under “Projects” with “History”.
 3. Write your message at the bottom and tap “Send”.
 
@@ -44,14 +44,14 @@ What you write on your phone also shows up in the history on your computer, wher
 
 ## “My product” on the go
 
-1. On your computer, open **Phone** and turn on “Show “My product” on the phone” under “Security & connection”. To answer you also need “Accept answers and wishes from the phone” and remote control. Click “Save”.
+1. On your computer, open **Connections → Phone** and turn on “Show “My product” on the phone” under “Security & connection”. To answer you also need “Accept answers and wishes from the phone” and remote control. Click “Save”.
 2. On your phone, tap “My product” under “Projects”. If something is waiting for you there, it is shown at the very top right away, even while you are looking at something else.
 
 You see how far your product is, and the pictures from trying it out in the browser. Tap a picture to see it large. You confirm what should be built, answer the questions about it, pick a suggestion or give a tip when something doesn't work, and send wishes. Attaching files, letting another agent take over, going back and publishing only work on your computer.
 
 ## Looking at changes, pull requests and CI
 
-1. On your computer, open **Phone** and turn on “Show changes, pull requests and CI on the phone” under “Security & connection”. Click “Save”.
+1. On your computer, open **Connections → Phone** and turn on “Show changes, pull requests and CI on the phone” under “Security & connection”. Click “Save”.
 2. On your phone, tap “Changes” under “Projects”.
 
 At the top you see the state of the CI, and if it is red, the end of the log. Below are the open pull requests and the changed files. Tap a file to see the lines. You can't change or merge anything there. The phone only shows the names of files like `.env`, and hides anything else that looks like credentials. Don't rely on this blindly, though: DEVwerft can miss unusual spellings.

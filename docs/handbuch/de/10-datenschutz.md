@@ -7,7 +7,7 @@ DEVwerft hat keinen eigenen Server, kein Konto und keine Telemetrie. Deine Proje
 - **Deine Projekte** liegen in den Ordnern, die du gewählt hast.
 - **Zugangsdaten** wie Tokens und Schlüssel liegen nur im Schlüsselbund deines Betriebssystems.
 - **Einstellungen, Verlauf und Verbrauch** liegen im App-Ordner `dev.devwerft.app`.
-- **Entferntes aus dem Verlauf** liegt dort im Papierkorb, bis du es unter **Verlauf** endgültig löschst. Für die Suche führt DEVwerft ein Verzeichnis im Cache-Ordner, das nur dein Benutzerkonto lesen kann.
+- **Entferntes aus dem Verlauf** liegt dort im Papierkorb, bis du es unter **Sitzungen → Verlauf** endgültig löschst. Für die Suche führt DEVwerft ein Verzeichnis im Cache-Ordner, das nur dein Benutzerkonto lesen kann.
 - **Anhänge** an Aufträgen liegen dort im Ordner `anhaenge`, bis du den Eintrag im Papierkorb endgültig löschst.
 - **Das Fehlerprotokoll** liegt dort im Ordner `diagnose`, auf höchstens etwa 250 KB begrenzt. Darin stehen Zeitpunkt und Art von Fehlern, aber keine Schlüssel, Aufträge oder Ordner. DEVwerft verschickt es nie.
 - **Kopien der Einträge** aus Produkten mit Datenbank liegen dort im Ordner `produktdaten`, unverschlüsselt und nur für deinen Benutzer lesbar. Es bleiben höchstens 30 je Produkt, auch wenn du die Begleitung beendest.
@@ -56,4 +56,4 @@ Agenten arbeiten abgeschottet. Sie sehen dein Projekt, die Werkzeuge zum Bauen u
 
 ## Alles entfernen
 
-Deinstalliere DEVwerft wie jedes andere Programm und lösche den App-Ordner. Damit verschwinden auch Sicherungen, die noch darin liegen. Hast du unter Windows den Schutz eingerichtet, klicke vorher unter **Einrichtung** auf **Einrichtung entfernen**. Zugangsdaten entfernst du am besten auch vorher in DEVwerft unter **Dienste**, **Modelle** und **MCP-Server**. Deine Projekte bleiben erhalten. Lokale Modelle und Sprachmodelle liegen unter Windows im zweiten der oben genannten Ordner. Am einfachsten löschst du sie vorher unter **Modelle**.
+Deinstalliere DEVwerft wie jedes andere Programm und lösche den App-Ordner. Damit verschwinden auch Sicherungen, die noch darin liegen. Hast du unter Windows den Schutz eingerichtet, klicke vorher unter **Einrichtung** auf **Einrichtung entfernen**. Zugangsdaten entfernst du am besten auch vorher in DEVwerft unter **Verbindungen → Dienste**, **Modelle** und **Agenten → MCP-Server**. Deine Projekte bleiben erhalten. Lokale Modelle und Sprachmodelle liegen unter Windows im zweiten der oben genannten Ordner. Am einfachsten löschst du sie vorher unter **Agenten → Modelle**.
