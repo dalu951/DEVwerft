@@ -9,7 +9,8 @@ Software altert, auch wenn niemand sie anfasst. Unter **Pflege → Repo-Pflege**
 - **Sicherheit:** Gleicht die Bausteine mit bekannten Sicherheitslücken ab und sucht nach Schlüsseln und Passwörtern im Code und in älteren Ständen.
 - **Issues & PRs:** Schlägt Labels vor und findet, was lange liegt.
 - **Reviews:** Ein Agent prüft eingehende Pull Requests. Du entscheidest, was als Kommentar abgeschickt wird. Versteckter Text geht nicht an den Agenten, sondern wird dir angezeigt. Einen solchen Pull Request gibt DEVwerft nicht von sich aus frei. Große Pull Requests prüft der Agent in Teilen, siehe unten.
-- **Releases:** Bereitet eine neue Version vor, samt Liste der Änderungen. „Veröffentlichen“ überträgt sie zu deinem Git-Dienst.
+- **Releases:** Bereitet eine neue Version vor, samt Liste der Änderungen. „Veröffentlichen“ überträgt sie zu deinem Git-Dienst. Der Autopilot nimmt dir das Vorbereiten ab, siehe unten.
+- **Codegesundheit:** Zeigt, was sich im Code angesammelt hat, und lässt auf Wunsch etwas davon aufräumen, siehe unten.
 
 ## Große Versionssprünge
 
@@ -79,6 +80,17 @@ Der Autopilot erledigt die Prüfungen nach Zeitplan. Er ist aus, bis du ihn im R
 - Verpasste Termine holt er nach, sobald der Rechner wieder läuft.
 - Auf Wunsch läuft DEVwerft beim Schließen im Infobereich weiter oder startet mit dem Rechner.
 
+### Wenn ein Update die CI rot macht
+
+Alle Updates kommen in einem Vorschlag. Damit ein störrisches Paket die anderen nicht aufhält, kümmert sich DEVwerft um seine eigenen Vorschläge. Der Schalter „Vorschläge zerlegen und frisch halten“ ist an, sobald der Autopilot Updates vorschlagen darf.
+
+- **Störendes Paket finden:** Wird die CI rot, startet DEVwerft die roten Prüfungen einmal neu, denn es könnte Zufall sein. Bleiben sie rot, probiert es die Hälfte der Pakete, dann die Hälfte davon, bis es das Paket kennt.
+- **Der Rest geht weiter:** Das Paket steht danach unter „Zurückgelegt“, mit den roten Prüfungen. Alles andere bleibt im selben Vorschlag. DEVwerft versucht es wieder, sobald eine andere Version erscheint, oder mit „Wieder zulassen“.
+- **Begrenzte Kosten:** Je Vorschlag gibt es dafür höchstens zehn weitere CI-Läufe. Zahlst du bei deinem Git-Dienst nach Minuten und dauert deine CI lange, schalte es lieber aus.
+- **Veraltete Vorschläge:** Gibt es einen Konflikt mit dem Hauptzweig oder ist ein Vorschlag eine Woche alt, baut DEVwerft ihn auf dem neuesten Stand neu. Eine schon erteilte Freigabe kann dabei verfallen.
+- **Deine Arbeit bleibt:** Liegt auf dem Zweig ein Commit von dir oder machst du einen Entwurf daraus, lässt DEVwerft die Finger davon.
+- **Nicht immer eindeutig:** Hängen Pakete aneinander, legt DEVwerft sie zusammen zurück. Findet es keines, bleibt der ganze Vorschlag für dich liegen. Bei Bitbucket geht das alles nicht.
+
 ### Updates selbst zusammenführen lassen
 
 Mit „Geprüfte Updates selbst zusammenführen“ verschwinden harmlose Updates von allein aus der Liste. Der Schalter gilt nur für dieses Projekt und ist aus, bis du ihn umlegst.
@@ -91,6 +103,38 @@ Mit „Geprüfte Updates selbst zusammenführen“ verschwinden harmlose Updates
 - **Achtung bei automatischem Veröffentlichen:** Geht dein Projekt bei jeder Änderung am Hauptzweig von selbst online, gehen auch diese Updates online.
 - **Bitbucket:** Dort bleibt es beim Vorschlag, weil der Dienst nicht zusichert, dass genau der geprüfte Stand zusammengeführt wird.
 
+### Neue Versionen vorbereiten lassen
+
+Fertige Verbesserungen nützen niemandem, solange sie nicht veröffentlicht sind. Der Schalter „Neue Versionen vorbereiten“ ist an, sobald der Autopilot läuft. Er gilt für Projekte, die schon einmal eine Version veröffentlicht haben.
+
+- **Wann:** Bei einer Sicherheitskorrektur sofort, sonst ab zehn Änderungen oder wenn eine Verbesserung zwei Wochen liegt. Die CI auf dem Hauptzweig muss grün sein.
+- **Was du bekommst:** Einen Vorschlag mit der neuen Nummer und der Liste der Änderungen. Kommt etwas dazu, wächst er mit.
+- **Deine Worte bleiben:** Ändere auf dem Zweig oder in der Beschreibung, was du magst. DEVwerft ergänzt danach nur noch Neues.
+- **Veröffentlichen kannst nur du:** Führe den Vorschlag zusammen, hol unter **Git** den neuesten Stand und lege die Version im Reiter „Releases“ an. Danach erscheint dort „Veröffentlichen“.
+- **Lieber nicht?** Schließe den Vorschlag. DEVwerft meldet sich erst wieder, wenn genug Neues da ist.
+- **Nicht überall:** Bei Bitbucket geht es nicht. Nutzt dein Projekt dafür schon ein eigenes Werkzeug wie Changesets oder release-please, hält sich DEVwerft heraus.
+
+## Codegesundheit
+
+Mit jeder Änderung sammelt sich etwas an: Code, den niemand mehr braucht, Gleiches an zwei Stellen, sehr lange Dateien. Alles davon macht die nächste Änderung langsamer und teurer. Der Reiter „Codegesundheit“ zeigt es dir und lässt es in kleinen Schritten aufräumen.
+
+- **Was gemessen wird:** JavaScript und TypeScript auf dem Hauptzweig, auch in Svelte und Vue. Tests zählen nicht mit. Das geschieht auf deinem Rechner, ohne Agenten und ohne Kosten.
+- **Unbenutzt:** Der Name kommt im ganzen Projekt nur dort vor, wo er entsteht.
+- **Doppelt:** Mindestens acht gleiche Zeilen stehen an zwei Stellen.
+- **Lange Dateien:** Mehr als 400 Zeilen Code in einer Datei.
+- **Verlauf:** Er reicht sechs Monate zurück, auch wenn du DEVwerft erst seit heute benutzt.
+
+### Etwas Kleines aufräumen lassen
+
+Mit „Jetzt aufräumen“ räumt ein Agent eine Kleinigkeit auf, das Ungefährlichste zuerst. Er arbeitet in einer eigenen Kopie.
+
+- **Nur mit Beweis:** Vorher müssen die Tests deines Projekts grün sein, oder es gibt Klickwege aus „Mein Produkt“, die im Browser klappen. Sonst beginnt DEVwerft gar nicht.
+- **Danach prüft DEVwerft:** Alles, was vorher ging, muss noch gehen, und kein Test darf geändert sein. Wird der Code nicht messbar einfacher, verwirft DEVwerft das Ergebnis und nennt dir den Grund.
+- **Was du bekommst:** Einen Vorschlag bei deinem Git-Dienst. Ist kein Konto verbunden, liegt die Kopie unter **Sitzungen** im Reiter „Parallel“. Übernehmen kannst nur du.
+- **Einmal im Monat:** Öfter geht es nicht, damit du jeden Schritt in Ruhe ansehen kannst.
+- **Von selbst:** Schalte im Reiter „Autopilot“ „Einmal im Monat etwas Kleines aufräumen“ ein und wähle, wer aufräumt. Das ist aus, bis du es einschaltest, denn der Agent verbraucht dein Abo oder Guthaben.
+- **Wartet noch einer?** Solange der letzte Vorschlag offen ist, gibt es keinen neuen. Schließt du ihn, ist das in Ordnung.
+
 ## Eigene Automationen
 
 Unter **Pflege → Automationen** schreibst du in eigenen Worten auf, was ein Agent regelmäßig für dich tun soll, zum Beispiel einen täglichen Bericht. Das Ergebnis steht unter „Wartet auf dich“.
@@ -102,6 +146,7 @@ Unter **Pflege → Automationen** schreibst du in eigenen Worten auf, was ein Ag
 5. Schalte die Automation ein. Vorher läuft nichts von selbst.
 
 - **Zeitplan:** Eine Automation läuft einmal am Tag an festen Wochentagen oder einmal im Monat, zum Beispiel am 1. oder am letzten Tag. Hat ein Monat den gewählten Tag nicht, gilt sein letzter. Alle zwei Wochen oder stündlich geht nicht, DEVwerft sagt dir das und fragt nach den Tagen.
+- **Vorschlag von DEVwerft:** Gibst du an mindestens drei Tagen denselben Auftrag, steht hier „Das trägst du immer wieder auf“. „Automation ansehen“ öffnet das ausgefüllte Formular, mit „Nein, danke“ kommt nichts Ähnliches wieder. Es gibt höchstens einen Vorschlag in der Woche. Verglichen wird nur auf deinem Rechner und ohne Agent. Erkannt wird, was fast gleich formuliert ist. Unter **Wartet auf dich → Mitteilungen** schaltest du das mit „Automationen vorschlagen“ ab.
 - **Satz nicht verstanden?** Findet DEVwerft keine Zeitangabe, kannst du deinen Agenten fragen. Er schlägt etwas vor und verbraucht dabei etwas Kontingent. „Selbst einstellen“ geht immer.
 - **Ereignisse:** Eine Automation kann auf ein neues Issue, einen neuen Kommentar, einen zusammengeführten Pull Request oder einen fertigen CI-Lauf warten. Dafür muss das Projekt unter **Verbindungen → Dienste** verbunden sein. Jedes Ereignis zählt genau einmal, auch nach einem Neustart.
 - **Produkt gestört oder wieder da:** Dafür beobachtet DEVwerft deine veröffentlichte Seite, siehe **Mein Produkt**. Eine Störung zählt einmal, egal wie lange sie dauert.

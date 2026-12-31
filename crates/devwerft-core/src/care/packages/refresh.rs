@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Duration, SecondsFormat, Utc};
 
 use super::probe::Probe;
+use super::scope::{Guard, Scope, steps};
 use super::{Held, HoldReason, Inspector, added, same};
 use crate::care::deps::{DepsError, Outdated, UpdateKind, outdated, run};
 use crate::care::ecosystem::{Ecosystem, Project};
@@ -59,6 +60,8 @@ pub(super) struct Bench<'a, 'h, R> {
     pub ecosystem: Ecosystem,
     pub runner: &'a R,
     pub inspector: &'a Inspector<'h>,
+    /// Gesetzt, wenn nicht alles mitdarf.
+    pub guard: Option<Guard<'a>>,
 }
 
 pub(super) enum Attempt {
@@ -77,37 +80,44 @@ pub(in crate::care) fn refresh<R: DirRunner>(
     project: &Project,
     runner: &R,
     inspector: &Inspector<'_>,
+    scope: &Scope,
 ) -> Result<Vec<Held>, DepsError> {
     if project.ecosystem.needs_probe() {
         let probe = Probe::new(root, project)?;
-        let bench = Bench {
+        let mut bench = Bench {
             home: probe.root(),
             dir: probe.dir.clone(),
             ecosystem: project.ecosystem,
             runner,
             inspector,
+            guard: None,
         };
         let Some(world) = bench.world()? else {
             return Ok(Vec::new());
         };
-        let held = bench.renew(world)?;
+        let held = bench.within(scope, |bench| bench.renew(world))?;
         probe.adopt()?;
         return Ok(tidy(held, &bench.locked()));
     }
-    let bench = Bench {
+    let mut bench = Bench {
         home: root,
         dir: root.join(&project.dir),
         ecosystem: project.ecosystem,
         runner,
         inspector,
+        guard: None,
     };
     let start = bench.locked();
-    let held = match project.ecosystem {
-        Ecosystem::Cargo => bench.cargo()?,
-        Ecosystem::Npm | Ecosystem::Pnpm => bench.node()?,
-        Ecosystem::Go => bench.go(&outdated(root, project, runner)?)?,
+    let newer = match project.ecosystem {
+        Ecosystem::Go => outdated(root, project, runner)?,
         _ => Vec::new(),
     };
+    let held = bench.within(scope, |bench| match project.ecosystem {
+        Ecosystem::Cargo => bench.cargo(),
+        Ecosystem::Npm | Ecosystem::Pnpm => bench.node(),
+        Ecosystem::Go => bench.go(&newer),
+        _ => Ok(Vec::new()),
+    })?;
     let now = bench.locked();
     bench.install(&start, &now);
     Ok(tidy(held, &now))
@@ -143,7 +153,47 @@ fn downgraded(old: &[LockedPackage], new: &[LockedPackage]) -> bool {
         .any(|(name, version)| old.get(name).is_some_and(|before| version < before))
 }
 
-impl<R: DirRunner> Bench<'_, '_, R> {
+impl<'a, R: DirRunner> Bench<'a, '_, R> {
+    /// Aktualisiert alles. Bewegt sich dabei etwas, das `scope` nicht erlaubt,
+    /// beginnt es von vorn und nimmt nur das übrige, erst zusammen, dann einzeln.
+    fn within(
+        &mut self,
+        scope: &'a Scope,
+        renew: impl Fn(&Self) -> Result<Vec<Held>, DepsError>,
+    ) -> Result<Vec<Held>, DepsError> {
+        let (files, start) = (self.snapshot(), self.locked());
+        let mut held = renew(self)?;
+        let (allowed, refused): (Vec<_>, Vec<_>) = steps(&start, &self.locked())
+            .into_iter()
+            .partition(|step| scope.allows(step));
+        if refused.is_empty() {
+            return Ok(held);
+        }
+        self.restore(&files)?;
+        if !allowed.is_empty() {
+            self.guard = Some(Guard {
+                scope,
+                start,
+                names: allowed.into_iter().map(|step| step.name).collect(),
+            });
+            let second = renew(self);
+            self.guard = None;
+            held.extend(second?);
+        }
+        Ok(held)
+    }
+
+    /// Der Versuch mit allen. Darf nicht alles mit, entfällt er.
+    pub(super) fn all_at_once(
+        &self,
+        step: impl FnOnce(&[LockedPackage]) -> Result<(), DepsError>,
+    ) -> Result<Attempt, DepsError> {
+        if self.guard.is_some() {
+            return Ok(Attempt::Undone(Vec::new()));
+        }
+        self.attempt(step)
+    }
+
     pub(super) fn locked(&self) -> Vec<LockedPackage> {
         locked_in(&self.dir)
     }
@@ -202,7 +252,8 @@ impl<R: DirRunner> Bench<'_, '_, R> {
         let old = self.locked();
         let judged = step(&old).and_then(|()| {
             let new = self.locked();
-            if downgraded(&old, &new) {
+            let refused = self.guard.as_ref().is_some_and(|g| !g.holds(&new));
+            if refused || downgraded(&old, &new) {
                 return Ok(Attempt::Undone(Vec::new()));
             }
             let held = self
@@ -227,15 +278,25 @@ impl<R: DirRunner> Bench<'_, '_, R> {
         &self,
         first: Attempt,
         names: impl FnOnce() -> Result<Vec<String>, DepsError>,
-        single: impl Fn(&str, &[LockedPackage]) -> Result<(), DepsError>,
+        step: impl Fn(&[&str], &[LockedPackage]) -> Result<(), DepsError>,
     ) -> Result<Vec<Held>, DepsError> {
         let mut held = match first {
             Attempt::Kept => return Ok(Vec::new()),
             Attempt::Undone(held) => held,
         };
-        for name in names()?.iter().take(MAX_SINGLE) {
+        let names = match &self.guard {
+            Some(guard) => {
+                let together: Vec<&str> = guard.names.iter().map(String::as_str).collect();
+                if let Ok(Attempt::Kept) = self.attempt(|old| step(&together, old)) {
+                    return Ok(held);
+                }
+                guard.names.clone()
+            }
+            None => names()?,
+        };
+        for name in names.iter().take(MAX_SINGLE) {
             // Scheitert eins für sich, bleibt es einfach, wie es war.
-            if let Ok(Attempt::Undone(more)) = self.attempt(|old| single(name, old)) {
+            if let Ok(Attempt::Undone(more)) = self.attempt(|old| step(&[name], old)) {
                 held.extend(more);
             }
         }
@@ -244,7 +305,7 @@ impl<R: DirRunner> Bench<'_, '_, R> {
 
     fn cargo(&self) -> Result<Vec<Held>, DepsError> {
         let changed = std::cell::RefCell::new(BTreeSet::new());
-        let first = self.attempt(|old| {
+        let first = self.all_at_once(|old| {
             self.call("cargo", &["update"])?;
             changed
                 .borrow_mut()
@@ -254,9 +315,9 @@ impl<R: DirRunner> Bench<'_, '_, R> {
         self.then_single(
             first,
             || Ok(changed.borrow().iter().cloned().collect()),
-            |name, old| {
-                for package in old.iter().filter(|p| p.name == name) {
-                    let spec = format!("{name}@{}", package.version);
+            |names, old| {
+                for package in old.iter().filter(|p| names.contains(&p.name.as_str())) {
+                    let spec = format!("{}@{}", package.name, package.version);
                     // Ein früherer Schritt kann diese Version schon ersetzt haben.
                     let _ = self.call("cargo", &["update", &spec]);
                 }
@@ -275,7 +336,7 @@ impl<R: DirRunner> Bench<'_, '_, R> {
 
     fn node(&self) -> Result<Vec<Held>, DepsError> {
         let limit = self.inspector.cutoff();
-        let mut first = self.attempt(|_| self.node_update(&[], limit, &[]));
+        let mut first = self.all_at_once(|_| self.node_update(&[], limit, &[]));
         // Steht schon Junges im Projekt, etwa von Hand geholt, erfüllt es die
         // Frist nicht. Bei pnpm lässt es sich ausnehmen, npm lässt es in Ruhe,
         // solange nur einzelne Pakete an der Reihe sind.
@@ -283,7 +344,7 @@ impl<R: DirRunner> Bench<'_, '_, R> {
         if self.ecosystem == Ecosystem::Pnpm && blocked_by_young(&first) {
             stays = self.young_locked()?;
             if !stays.is_empty() {
-                first = self.attempt(|_| self.node_update(&[], limit, &stays));
+                first = self.all_at_once(|_| self.node_update(&[], limit, &stays));
             }
         }
         if blocked_by_young(&first) {
@@ -302,7 +363,7 @@ impl<R: DirRunner> Bench<'_, '_, R> {
                     .map(|o| o.name)
                     .collect())
             },
-            |name, _| self.node_update(&[name], limit, &stays),
+            |names, _| self.node_update(names, limit, &stays),
         )?;
 
         // Sicherheitskorrekturen warten nicht. Als Grenze gilt der Zeitpunkt
@@ -408,21 +469,25 @@ impl<R: DirRunner> Bench<'_, '_, R> {
         if wanted.is_empty() {
             return Ok(held);
         }
-        let get = |names: &[&String]| {
+        let get = |names: &[&str]| {
             let specs: Vec<String> = names
                 .iter()
-                .map(|name| format!("{name}@v{}", wanted[*name]))
+                .filter_map(|name| Some(format!("{name}@v{}", wanted.get(*name)?)))
                 .collect();
+            if specs.is_empty() {
+                return Ok(());
+            }
             let mut args = vec!["get"];
             args.extend(specs.iter().map(String::as_str));
             self.call("go", &args)?;
             self.call("go", &["mod", "tidy"])
         };
-        let first = self.attempt(|_| get(&wanted.keys().collect::<Vec<_>>()))?;
+        let first =
+            self.all_at_once(|_| get(&wanted.keys().map(String::as_str).collect::<Vec<_>>()))?;
         held.extend(self.then_single(
             first,
             || Ok(wanted.keys().cloned().collect()),
-            |name, _| get(&[&name.to_string()]),
+            |names, _| get(names),
         )?);
         Ok(held)
     }

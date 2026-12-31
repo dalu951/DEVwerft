@@ -172,5 +172,10 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0153 | [Fotos und Dateien in Produkten](0153-fotos-und-dateien.md) |
 | 0154 | [Rückmeldungen der Nutzer werden Wünsche](0154-rueckmeldungen-werden-wuensche.md) |
 | 0157 | [Umstellungen nach einem Neustart fortsetzen](0157-umstellung-nach-neustart-fortsetzen.md) |
+| 0159 | [Automationen aus Wiederholungen vorschlagen](0159-automationen-aus-wiederholungen.md) |
+| 0158 | [Vorschau beim Teilen und Verweise ins Leere](0158-vorschau-beim-teilen.md) |
+| 0156 | [Sammel-Updates bei roter CI zerlegen und frisch halten](0156-sammel-updates-zerlegen.md) |
+| 0160 | [Neue Versionen vorbereiten, sobald es sich lohnt](0160-neue-versionen-vorbereiten.md) |
+| 0161 | [Code in kleinen Schritten gesund halten](0161-codegesundheit.md) |
 | 0162 | [Sicherheitslücken in der Fassung im Netz schließen](0162-luecken-in-der-fassung-im-netz.md) |
 | 0163 | [Produkte per Klick auf den eigenen Server](0163-eigener-server.md) |

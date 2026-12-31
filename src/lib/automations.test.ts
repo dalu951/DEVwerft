@@ -10,11 +10,13 @@ import {
   levels,
   predecessors,
   stateOf,
+  suggestedForm,
   triggerText,
   troubled,
   usable,
   type Automation,
   type Run,
+  type Suggestion,
   type Trigger,
 } from "./automations";
 import type { HarnessInfo } from "./harness";
@@ -201,4 +203,29 @@ it("fragt vor dem Probelauf nach Budget und Freigabe", async () => {
   const calls = vi.mocked(invoke).mock.calls;
   expect(calls.map((c) => c[0])).toContain("usage_budget_check");
   expect(calls.at(-1)).toEqual(["automation_trial", { id: "7", overBudget: false }]);
+});
+
+describe("Vorschlag aus Wiederholungen", () => {
+  const found: Suggestion = {
+    id: "7",
+    project: "/p",
+    task: "Schreib den Wochenbericht",
+    trigger: { kind: "schedule", days: [0], hour: 8, minute: 15 },
+    harness: "codex",
+    days: 3,
+    at: 0,
+  };
+
+  it("füllt das Formular aus, und der Agent darf nur lesen", () => {
+    const form = { ...emptyForm(), ...suggestedForm(found) };
+    expect(draftOf(form, "/p", "codex")).toMatchObject({ task: found.task, trigger: found.trigger, autonomy: "read-only" });
+    expect(form.harness).toBe("codex");
+  });
+
+  it("fragt nach dem Projekt und antwortet mit der Kennung", async () => {
+    await automationsApi.suggestion("/p");
+    await automationsApi.settle("7");
+    expect(invoke).toHaveBeenCalledWith("automation_suggestion", { project: "/p" });
+    expect(invoke).toHaveBeenCalledWith("automation_suggestion_settle", { id: "7" });
+  });
 });

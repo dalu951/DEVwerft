@@ -33,11 +33,13 @@ pub struct Moment {
 
 impl Moment {
     pub fn now() -> Self {
-        let now = chrono::Local::now();
-        Self {
-            unix: now.timestamp(),
-            local: now.naive_local(),
-        }
+        chrono::Local::now().into()
+    }
+
+    /// `None` bei Zeiten, die kein Kalender kennt.
+    pub fn at(unix: i64) -> Option<Self> {
+        chrono::DateTime::from_timestamp(unix, 0)
+            .map(|time| time.with_timezone(&chrono::Local).into())
     }
 
     fn day(self) -> String {
@@ -46,6 +48,15 @@ impl Moment {
 
     fn month(self) -> String {
         self.local.format("%Y-%m").to_string()
+    }
+}
+
+impl From<chrono::DateTime<chrono::Local>> for Moment {
+    fn from(time: chrono::DateTime<chrono::Local>) -> Self {
+        Self {
+            unix: time.timestamp(),
+            local: time.naive_local(),
+        }
     }
 }
 

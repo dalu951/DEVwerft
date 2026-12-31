@@ -29,6 +29,7 @@ pub(in crate::care) fn survey<R: DirRunner>(
         ecosystem: project.ecosystem,
         runner,
         inspector,
+        guard: None,
     };
     let Some(world) = bench.world()? else {
         return Ok(Vec::new());

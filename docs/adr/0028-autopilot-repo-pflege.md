@@ -20,7 +20,8 @@
     ungesicherten Änderungen) nie angefasst wird. Der Branch `pflege/abhaengigkeiten-…` wird
     übertragen, als PR eröffnet und lokal wieder gelöscht. Ist schon ein solcher PR offen,
     entsteht kein zweiter. Zusammenführen bleibt Sache des Menschen, außer er
-    erlaubt es je Projekt (ADR-0124).
+    erlaubt es je Projekt (ADR-0124). Wird die CI rot, zerlegt er den Vorschlag (ADR-0156).
+    Neue Versionen bereitet er vor, veröffentlicht sie aber nie (ADR-0160).
   - **Tray-Betrieb:** Symbol im Infobereich (öffnen, alle prüfen, anhalten, beenden). Schließen
     des Fensters versteckt es nur, solange ein Autopilot an ist und „im Infobereich
     weiterlaufen“ gilt. Optionaler Autostart startet versteckt (`--hidden`). Ein zweiter Start

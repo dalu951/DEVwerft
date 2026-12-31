@@ -38,7 +38,7 @@ pub(crate) const WITHOUT: &str = "Note from DEVwerft: some packages of the proje
                        work around it. Say in your report what you could not check.";
 
 /// Fragt den Agenten und liefert seinen Bericht.
-pub(super) fn ask(
+pub(crate) fn ask(
     agent: &mut dyn Agent,
     prompt: String,
     read_only: bool,
@@ -299,7 +299,7 @@ impl<'a> Desk<'a> {
         Ok(supplier.already(self.needs_setup))
     }
 
-    fn changes(&self) -> Result<BTreeSet<String>, GitError> {
+    pub(crate) fn changes(&self) -> Result<BTreeSet<String>, GitError> {
         let worktree = self.repo.worktree(&self.name)?;
         Ok(worktree.changes.into_iter().collect())
     }

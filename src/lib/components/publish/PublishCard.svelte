@@ -11,6 +11,7 @@
   import UptimeCard from "#lib/components/publish/UptimeCard.svelte";
   import Qr from "#lib/components/publish/Qr.svelte";
   import DraftCard from "#lib/components/publish/DraftCard.svelte";
+  import SharePreview from "#lib/components/publish/SharePreview.svelte";
   import TargetForm from "#lib/components/publish/TargetForm.svelte";
   import { i18n, t } from "#lib/i18n/index.svelte";
   import { ago } from "#lib/ideas";
@@ -69,6 +70,7 @@
   let obstacle = $state<Obstacle | null>(null);
   let done = $state<Outcome | null>(null);
   let stay = $state(false);
+  let hidden = $state(false);
   /** Der Entwurf wurde gerade gelöscht. */
   let gone = $state(false);
   let relative = $state(false);
@@ -143,6 +145,12 @@
     }
   }
 
+  /** Öffnet das Fenster vor dem Okay. */
+  function present(next: Review) {
+    hidden = view?.hidden ?? false;
+    review = next;
+  }
+
   async function prepare(commit: string | null = null, asFolder = false) {
     reset();
     choosing = false;
@@ -150,7 +158,7 @@
     await act(async () => {
       const out = await publishApi.prepare(path, commit, asFolder);
       if (out.result === "ready") {
-        review = out.review;
+        present(out.review);
       } else obstacle = out.obstacle;
     });
   }
@@ -173,7 +181,7 @@
     // Beim ersten Mal fehlt auf dem Server noch das eigene Konto.
     invited = onServer && !view?.releases.length && review?.stranger.open_sign_up === false;
     review = null;
-    if (id !== undefined) await act(async () => void (done = await publishApi.go(path, id, replace, acceptOpen, stay)));
+    if (id !== undefined) await act(async () => void (done = await publishApi.go(path, id, replace, acceptOpen, stay, hidden)));
   }
 
   /** Zeigt genau diesen Stand unter einem eigenen Link. */
@@ -188,7 +196,7 @@
     reset();
     choosing = false;
     toFolder = false;
-    await act(async () => void (review = await publishApi.adopt(path)));
+    await act(async () => present(await publishApi.adopt(path)));
   }
 
   async function withdraw() {
@@ -205,7 +213,7 @@
     const into = await open({ directory: true });
     if (id === undefined || typeof into !== "string") return;
     await act(async () => {
-      folder = await publishApi.export(path, id, into, acceptOpen);
+      folder = await publishApi.export(path, id, into, acceptOpen, hidden);
       invited = invite;
       dismiss();
     });
@@ -407,6 +415,12 @@
             {/each}
           </ul>
         {/if}
+        {#if view.online && view.releases.length}
+          <p class="search ui-muted small">
+            {t(view.hidden ? "publish.hidden.on" : "publish.hidden.off")}
+            <button class="ui-btn" onclick={() => prepare(view!.releases[0].commit)} disabled={working}>{t("publish.hidden.change")}</button>
+          </p>
+        {/if}
         <p class="ui-muted small">
           {t("publish.target")}: {targetName(view.target)}
           {#if onServer && view.online}<br />{t("publish.server.resendHint")}{/if}
@@ -445,6 +459,7 @@
         {#if offline === "full"}<p>✓ {t("publish.offline.full")}</p>
         {:else if offline}<p class="ui-muted small">{t("publish.offline.partly")}</p>{/if}
       {/if}
+      <SharePreview {path} {review} address={address(view)} netlify={view.target?.kind === "netlify"} folder={toFolder} {onWish} bind:hidden />
       {#if !strangerClear(review.stranger)}
         <div class="notice warn">
           <p><strong>{t(review.stranger.exposures.length ? "publish.stranger.open" : "publish.stranger.unsure")}</strong></p>
@@ -560,6 +575,7 @@
   .command { user-select: text; }
   .versions { list-style: none; margin: 0 0 10px; padding: 0; }
   .versions li { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
+  .search { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
   .check { display: flex; gap: 8px; align-items: center; font-weight: 500; }
   .look { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 12px; }
   dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 14px 0; }

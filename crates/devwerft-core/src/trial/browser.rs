@@ -17,7 +17,10 @@ use tungstenite::{Message, WebSocket};
 
 use crate::sandbox::{self, Tree};
 
-const START_LIMIT: Duration = Duration::from_secs(30);
+/// Der erste Start nach dem Hochfahren liest den Browser ganz von der Platte. Auf
+/// langsamen Rechnern dauert das über eine halbe Minute. Endet er vorher, fällt es
+/// sofort auf.
+const START_LIMIT: Duration = Duration::from_secs(90);
 const CALL_LIMIT: Duration = Duration::from_secs(30);
 const TICK: Duration = Duration::from_millis(25);
 /// Mehr Meldungen helfen niemandem.
@@ -80,7 +83,7 @@ const NO_SOCKETS: &str = "window.WebSocket = class { constructor() { devwerftHel
      throw new DOMException('blocked', 'SecurityError'); } };";
 
 pub(crate) struct Browser<'a> {
-    socket: WebSocket<TcpStream>,
+    socket: WebSocket<Steady>,
     child: Child,
     tree: Tree,
     #[cfg(unix)]
@@ -162,6 +165,21 @@ impl<'a> Browser<'a> {
     /// Startet `program` ohne Fenster und mit einem leeren Wegwerfprofil. Die
     /// eigenen Anmeldungen und Daten des Nutzers sind darin nicht vorhanden.
     pub fn start(program: &Path, cancel: &'a AtomicBool) -> Result<Self, Broken> {
+        Self::launch(program, &[], cancel)
+    }
+
+    /// Wie [`Self::start`], erreicht aber nur `localhost` an diesem Port. Alles andere
+    /// geht an einen Vermittler, den es nicht gibt, auch aus Workern heraus.
+    pub fn start_apart(program: &Path, port: u16, cancel: &'a AtomicBool) -> Result<Self, Broken> {
+        let only = format!("--proxy-bypass-list=<-loopback>;localhost:{port}");
+        Self::launch(
+            program,
+            &["--proxy-server=http://127.0.0.1:9", &only],
+            cancel,
+        )
+    }
+
+    fn launch(program: &Path, more: &[&str], cancel: &'a AtomicBool) -> Result<Self, Broken> {
         let profile = tempfile::Builder::new()
             .prefix("devwerft-browser-")
             .tempdir()
@@ -171,6 +189,7 @@ impl<'a> Browser<'a> {
             .arg("--headless")
             .arg("--remote-debugging-port=0")
             .arg(format!("--user-data-dir={}", profile.path().display()))
+            .args(more)
             .args([
                 "--no-first-run",
                 "--no-default-browser-check",
@@ -462,7 +481,15 @@ impl<'a> Browser<'a> {
     }
 
     pub fn screenshot(&mut self) -> Result<Vec<u8>, Broken> {
-        let answer = self.call("Page.captureScreenshot", json!({"format": "png"}))?;
+        self.capture(json!({"format": "png"}))
+    }
+
+    pub fn jpeg(&mut self, quality: u8) -> Result<Vec<u8>, Broken> {
+        self.capture(json!({"format": "jpeg", "quality": quality}))
+    }
+
+    fn capture(&mut self, how: Value) -> Result<Vec<u8>, Broken> {
+        let answer = self.call("Page.captureScreenshot", how)?;
         base64::engine::general_purpose::STANDARD
             .decode(answer["data"].as_str().unwrap_or_default())
             .map_err(lost)
@@ -842,7 +869,7 @@ fn await_address(
     }
 }
 
-fn connect(url: String) -> Result<WebSocket<TcpStream>, Broken> {
+fn connect(url: String) -> Result<WebSocket<Steady>, Broken> {
     let address = url
         .strip_prefix("ws://")
         .and_then(|rest| rest.split('/').next())
@@ -850,13 +877,43 @@ fn connect(url: String) -> Result<WebSocket<TcpStream>, Broken> {
     let stream = TcpStream::connect(address).map_err(lost)?;
     stream.set_nodelay(true).map_err(lost)?;
     stream.set_read_timeout(Some(CALL_LIMIT)).map_err(lost)?;
-    let (socket, _) = tungstenite::client(&url, stream).map_err(lost)?;
+    let (socket, _) = tungstenite::client(&url, Steady(stream)).map_err(lost)?;
     // Ab jetzt nur kurz warten, damit Anhalten sofort wirkt.
     socket
         .get_ref()
+        .0
         .set_read_timeout(Some(TICK))
         .map_err(lost)?;
     Ok(socket)
+}
+
+/// Leitung zum Browser, die ein Signal übersteht. Endet nebenan ein Programm, bricht
+/// das System einen wartenden Aufruf ab. Das ist kein Fehler, nur ein neuer Versuch.
+struct Steady<S = TcpStream>(S);
+
+fn steady<T>(mut work: impl FnMut() -> io::Result<T>) -> io::Result<T> {
+    loop {
+        match work() {
+            Err(err) if err.kind() == io::ErrorKind::Interrupted => {}
+            done => return done,
+        }
+    }
+}
+
+impl<S: io::Read> io::Read for Steady<S> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        steady(|| self.0.read(buf))
+    }
+}
+
+impl<S: io::Write> io::Write for Steady<S> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        steady(|| self.0.write(buf))
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        steady(|| self.0.flush())
+    }
 }
 
 /// Ob beim Lesen nur die kurze Wartezeit um ist. Windows meldet das gelegentlich
@@ -948,6 +1005,24 @@ mod tests {
         };
         assert!(why.contains("No usable sandbox!"));
         assert!(connect("http://x".into()).is_err());
+    }
+
+    #[test]
+    fn ein_signal_trennt_die_leitung_nicht() {
+        struct Shaken(u8);
+        impl io::Read for Shaken {
+            fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+                self.0 += 1;
+                if self.0 < 3 {
+                    return Err(io::ErrorKind::Interrupted.into());
+                }
+                buf[0] = b'x';
+                Ok(1)
+            }
+        }
+        let mut buf = [0];
+        assert_eq!(io::Read::read(&mut Steady(Shaken(0)), &mut buf).unwrap(), 1);
+        assert_eq!(buf, *b"x");
     }
 
     #[test]

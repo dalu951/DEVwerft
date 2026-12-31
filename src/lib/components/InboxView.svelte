@@ -30,6 +30,7 @@
     review: "ui-neutral",
     paused: "ui-warn",
     done: "ui-ok",
+    tip: "ui-neutral",
   };
 
   async function run(action: () => Promise<unknown>) {

@@ -2337,7 +2337,13 @@ fn im_echten_browser_faellt_eine_gebrochene_funktion_auf() {
     site.drive(10);
     assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.log);
     let first = kept(site.root()).unwrap();
-    assert_eq!(first.len(), 1);
+    assert_eq!(
+        first.len(),
+        1,
+        "{:?}\n{:?}",
+        site.journey.trial,
+        site.journey.log
+    );
 
     // Der Wunsch hat zwei Schritte, beide brechen „Plus“, die Reparatur heilt es.
     *site.worker.pages.borrow_mut() = [BROKEN, BROKEN, BOTH].into();

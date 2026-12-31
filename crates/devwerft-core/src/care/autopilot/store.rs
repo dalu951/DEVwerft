@@ -8,8 +8,10 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use super::findings::RunReport;
+use super::mend::Shelved;
 use super::merge::{Merged, Outcome, OwnProposal};
 use super::schedule::Settings;
+use super::version::Versions;
 
 /// So viele Läufe bleiben je Projekt im Verlauf.
 pub(crate) const HISTORY: usize = 10;
@@ -36,13 +38,19 @@ pub struct ProjectAutopilot {
     pub pending: Option<OwnProposal>,
     /// Selbst Zusammengeführtes, Neuestes zuerst.
     pub merged: Vec<Merged>,
+    /// Pakete, an denen die CI scheiterte, Neuestes zuerst.
+    pub shelved: Vec<Shelved>,
+    /// Vorbereitete Versionen (ADR-0160).
+    pub versions: Versions,
 }
 
 impl ProjectAutopilot {
     /// Gibt es zwischen zwei Läufen etwas nachzusehen? Was schon
     /// zusammengeführt ist, wird auch nach dem Ausschalten noch beobachtet.
     pub fn needs_look(&self) -> bool {
-        self.watching().is_some() || self.to_tend().is_some()
+        self.watching().is_some()
+            || self.to_tend().is_some()
+            || (self.settings.mends() && self.pending.is_some())
     }
 
     /// Der offene Vorschlag, sofern er den Autopiloten noch angeht. Eine schon
@@ -156,11 +164,21 @@ impl AutopilotStore {
     /// der Autopilot später zusammen.
     pub fn proposed(&self, project: &str, own: OwnProposal) -> Result<(), StoreError> {
         self.update(|state| {
-            state
-                .projects
-                .entry(project.to_string())
-                .or_default()
-                .pending = Some(own);
+            let entry = state.projects.entry(project.to_string()).or_default();
+            // Eine neuere Version bekommt eine neue Chance.
+            entry
+                .shelved
+                .retain(|s| !own.made.steps.iter().any(|step| step.key() == s.step.key()));
+            entry.pending = Some(own);
+        })
+    }
+
+    /// Gibt ein zurückgelegtes Paket wieder frei.
+    pub fn unshelve(&self, project: &str, ecosystem: &str, name: &str) -> Result<(), StoreError> {
+        self.update(|state| {
+            if let Some(entry) = state.projects.get_mut(project) {
+                entry.shelved.retain(|s| s.step.key() != (ecosystem, name));
+            }
         })
     }
 

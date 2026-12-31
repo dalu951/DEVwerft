@@ -12,6 +12,7 @@ mod probe;
 mod raise;
 mod refresh;
 mod registry;
+mod scope;
 mod survey;
 mod worlds;
 
@@ -35,6 +36,7 @@ pub(crate) use raise::{LOCKS, Snapshot, snapshot};
 pub use raise::{RaiseError, Want, can_raise, locked_version, manifests_naming, raise, relock};
 pub(super) use refresh::refresh;
 use registry::{Http, Release, go_date, releases};
+pub use scope::{Scope, Step, steps};
 pub(super) use survey::survey;
 pub(super) use worlds::Limit;
 
@@ -215,6 +217,17 @@ impl<'a> Inspector<'a> {
     pub fn with_registries_of(mut self, root: &Path) -> Self {
         self.private = private::own_registries(root);
         self
+    }
+
+    /// Urteilt, als wäre es `now`. So ergibt ein zweites Update dieselben
+    /// Versionen, auch wenn seither neue erschienen sind.
+    pub fn as_of(mut self, now: DateTime<Utc>) -> Self {
+        self.now = now;
+        self
+    }
+
+    pub(super) fn now(&self) -> DateTime<Utc> {
+        self.now
     }
 
     pub fn cooldown(&self) -> Cooldown {

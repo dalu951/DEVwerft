@@ -7,7 +7,8 @@
 //! [`chain`] wacht über Automationen, die aufeinander folgen,
 //! [`AutomationStore`] vergibt jeden Lauf genau einmal, [`again`] wiederholt ihn
 //! nach einer Nutzungsgrenze (ADR-0152), [`brief`] schreibt den Auftrag und
-//! [`work`] lässt ihn erledigen. Die App stößt das nur an.
+//! [`work`] lässt ihn erledigen. [`suggest`] erkennt im Verlauf, was sich zu
+//! automatisieren lohnt (ADR-0159). Die App stößt das nur an.
 
 mod again;
 pub mod brief;
@@ -15,6 +16,7 @@ mod chain;
 pub mod events;
 pub mod schedule;
 mod store;
+pub mod suggest;
 pub mod words;
 pub mod work;
 

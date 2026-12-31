@@ -23,6 +23,37 @@ impl Repo {
         set_upstream: bool,
         auth: Option<&GitAuth>,
     ) -> Result<(), GitError> {
+        self.send_refs(remote, refspecs, set_upstream, None, auth)
+    }
+
+    /// Ersetzt den Stand von `branch` beim Dienst durch `sha`, aber nur, wenn er
+    /// dort noch bei `expected` steht. Das prüft der Dienst im selben Zug.
+    pub fn replace_remote_branch(
+        &self,
+        remote: &str,
+        branch: &str,
+        expected: &str,
+        sha: &str,
+        auth: Option<&GitAuth>,
+    ) -> Result<(), GitError> {
+        let known = |id: &str| id.len() >= 40 && id.chars().all(|c| c.is_ascii_hexdigit());
+        if let Some(wrong) = [expected, sha].into_iter().find(|id| !known(id)) {
+            // Ein leerer Stand hieße für Git: Der Branch darf nicht existieren.
+            return Err(GitError::InvalidName(wrong.to_string()));
+        }
+        let lease = format!("--force-with-lease=refs/heads/{branch}:{expected}");
+        let refspec = format!("{sha}:refs/heads/{branch}");
+        self.send_refs(remote, &[refspec], false, Some(&lease), auth)
+    }
+
+    fn send_refs(
+        &self,
+        remote: &str,
+        refspecs: &[String],
+        set_upstream: bool,
+        lease: Option<&str>,
+        auth: Option<&GitAuth>,
+    ) -> Result<(), GitError> {
         if remote.is_empty() || remote.starts_with('-') {
             return Err(GitError::InvalidName(remote.to_string()));
         }
@@ -48,6 +79,7 @@ impl Repo {
         if set_upstream {
             args.push("--set-upstream");
         }
+        args.extend(lease);
         args.push(remote);
         args.extend(refspecs.iter().map(String::as_str));
         let sent = self.git_with(

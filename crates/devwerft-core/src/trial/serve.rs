@@ -37,8 +37,12 @@ impl Server {
         Ok(Self { address, stop })
     }
 
+    pub fn port(&self) -> u16 {
+        self.address.port()
+    }
+
     pub fn url(&self) -> String {
-        format!("http://localhost:{}/", self.address.port())
+        format!("http://localhost:{}/", self.port())
     }
 }
 
@@ -204,7 +208,7 @@ pub(crate) fn find(root: &Path, target: &str) -> Option<PathBuf> {
     (real.starts_with(&root) && real.is_file()).then_some(real)
 }
 
-fn decode(text: &str) -> Option<String> {
+pub(crate) fn decode(text: &str) -> Option<String> {
     let mut out = Vec::new();
     let mut bytes = text.bytes();
     while let Some(byte) = bytes.next() {

@@ -7,7 +7,7 @@ use std::path::Path;
 use chrono::NaiveDate;
 use serde::Serialize;
 
-use crate::care::latest_release_tag;
+use crate::care::{RELEASE_AFTER_COMMITS, latest_release_tag, plan_release};
 use crate::git::{CommitInfo, Repo};
 use crate::roadmap::{
     Goal, NextTask, Severity, StageForecast, check, has_draft, next_tasks, schedule, store,
@@ -15,8 +15,6 @@ use crate::roadmap::{
 
 /// Ab so vielen Tagen ohne Commit gilt ein Branch als liegen geblieben.
 pub const STALE_BRANCH_DAYS: u32 = 90;
-/// Ab so vielen Commits seit dem letzten Release wird eines vorgeschlagen.
-pub const RELEASE_AFTER_COMMITS: usize = 10;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Overview {
@@ -151,19 +149,19 @@ fn git_hints(repo: &Repo, git: &GitSummary, now: i64) -> Vec<Hint> {
             ),
         });
     }
-    if let Some(count) = unreleased_commits(repo) {
+    if let Some(text) = release_hint(repo) {
         hints.push(Hint {
             area: HintArea::Releases,
             severity: Severity::Info,
-            text: format!("{count} Commits seit dem letzten Release. Zeit für eine neue Version?"),
+            text,
         });
     }
     hints
 }
 
-/// Commits seit dem letzten Versions-Tag, wenn es genug für ein Release sind.
-/// Ohne Tag kein Hinweis: nicht jedes Projekt veröffentlicht Versionen.
-fn unreleased_commits(repo: &Repo) -> Option<usize> {
+/// Wartet eine vorbereitete Version, oder lohnt sich eine neue? Ohne Tag kein
+/// Hinweis: nicht jedes Projekt veröffentlicht Versionen.
+fn release_hint(repo: &Repo) -> Option<String> {
     let tag = latest_release_tag(repo).ok()??;
     let commit = repo
         .tags()
@@ -172,7 +170,18 @@ fn unreleased_commits(repo: &Repo) -> Option<usize> {
         .find(|t| t.name == tag)?
         .commit;
     let count = repo.messages_since(Some(&commit)).ok()?.len();
-    (count >= RELEASE_AFTER_COMMITS).then_some(count)
+    if count == 0 {
+        return None;
+    }
+    // Das Datum spielt hier keine Rolle.
+    if let Some(plan) = plan_release(repo, "").ok().filter(|p| p.prepared.is_some()) {
+        return Some(format!(
+            "{} ist vorbereitet, aber noch nicht veröffentlicht.",
+            plan.tag
+        ));
+    }
+    (count >= RELEASE_AFTER_COMMITS)
+        .then(|| format!("{count} Commits seit dem letzten Release. Zeit für eine neue Version?"))
 }
 
 fn roadmap_summary(path: &Path, today: NaiveDate) -> Option<RoadmapSummary> {

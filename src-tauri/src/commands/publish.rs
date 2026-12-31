@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use base64::Engine;
 use devwerft_core::browse;
 use devwerft_core::care::Licenses;
 use devwerft_core::forge::{SecretStore, UreqClient};
@@ -15,10 +16,10 @@ use devwerft_core::journey::PatientRunner;
 use devwerft_core::project::{Block, package_slug};
 use devwerft_core::publish::shield::Refused;
 use devwerft_core::publish::{
-    Consent, Draft, DraftShelf, Host, Netlify, Obstacle, Offline, Outcome, Publication,
-    PublishStore, Release, Server, ServerTarget, Setback, Site, Stage, Step, Target, Visitor,
-    Webspace, WebspaceTarget, changed_since, connect, export, go_live, prepare, show_draft,
-    withdraw_draft,
+    Camera, Consent, Draft, DraftShelf, Gaps, Host, Netlify, Obstacle, Offline, Outcome, Preview,
+    Publication, PublishStore, Release, Server, ServerTarget, Setback, Site, Stage, Step, Target,
+    Visitor, Webspace, WebspaceTarget, changed_since, connect, export, go_live, prepare_pictured,
+    show_draft, withdraw_draft,
 };
 use devwerft_core::stranger::{Guest, Report, WebVisitor};
 use devwerft_core::uptime::label_package;
@@ -93,6 +94,10 @@ pub struct Review {
     pub stranger: Report,
     /// Lizenzen der verwendeten Pakete, nur als Hinweis (ADR-0131).
     pub licenses: Licenses,
+    /// Was beim Teilen des Links erscheint (ADR-0158).
+    pub preview: Preview,
+    /// Verweise ins Leere und anderes, was zum Rundsein fehlt.
+    pub gaps: Gaps,
     /// Das sind die Dateien des Entwurfs, kein neuer Bau (ADR-0151).
     pub draft: bool,
     /// Liefe in einem Unterordner nicht, also auf dem Webspace nicht als Entwurf.
@@ -171,6 +176,8 @@ impl Publishing {
             conflicts,
             stranger,
             licenses: site.licenses.clone(),
+            preview: site.preview.clone(),
+            gaps: site.gaps.clone(),
             draft,
             rooted: !site.server && site.rooted(),
         };
@@ -426,6 +433,8 @@ pub struct PublishView {
     pub app: bool,
     /// Was online steht, öffnet sich auch ohne Internet (ADR-0119).
     pub offline: Option<Offline>,
+    /// Suchmaschinen sind gebeten, sie nicht aufzunehmen (ADR-0158).
+    pub hidden: bool,
     pub releases: Vec<Release>,
     /// Die letzte Veröffentlichung klappte online nicht (ADR-0136).
     pub setback: Option<Setback>,
@@ -460,6 +469,7 @@ pub(super) fn view(app: &AppHandle, project: &Path) -> Result<PublishView, Strin
         online: entry.as_ref().is_some_and(|e| e.online),
         app: entry.as_ref().is_some_and(|e| e.app),
         offline: entry.as_ref().and_then(|e| e.offline),
+        hidden: entry.as_ref().is_some_and(|e| e.hidden),
         setback: entry.as_ref().and_then(|e| e.setback.clone()),
         releases: entry.map(|e| e.releases).unwrap_or_default(),
         netlify_account: Keyring.get(NETLIFY_ACCOUNT).ok().flatten(),
@@ -649,7 +659,14 @@ fn prepare_now(
     let entry = store(app)?.get(project).map_err(text)?;
     let wanted = commit.unwrap_or_else(|| revision(app, project));
     let runner = PatientRunner::new(Arc::clone(&shift.cancel), BUILD_LIMIT);
-    let result = prepare(project, &wanted, &runner).map_err(text)?;
+    let browser = super::journey::browser_dir(app)?;
+    let language = super::journey::language(app, project).unwrap_or_else(|_| "de".into());
+    let camera = Camera {
+        browser: Some(&browser),
+        language: &language,
+        cancel: &shift.cancel,
+    };
+    let result = prepare_pictured(project, &wanted, &runner, &camera).map_err(text)?;
     if shift.cancel.load(Ordering::Relaxed) {
         return Err("Angehalten.".to_string());
     }
@@ -711,6 +728,23 @@ pub async fn publish_look(app: AppHandle, project: PathBuf, id: u64) -> Result<R
     .await
 }
 
+/// Das Bild zum Teilen, damit der Mensch es vor dem Veröffentlichen sieht.
+#[tauri::command]
+pub async fn publish_picture(
+    app: AppHandle,
+    project: PathBuf,
+    id: u64,
+) -> Result<Option<String>, String> {
+    blocking(move || {
+        let (site, _) = app.state::<Publishing>().seen(&project, id)?;
+        Ok::<_, String>(site.picture().map(|(kind, bytes)| {
+            let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+            format!("data:{kind};base64,{data}")
+        }))
+    })
+    .await
+}
+
 /// Hält das Vorbereiten oder das Nachsehen an. Eine laufende Übertragung wird zu
 /// Ende geführt, damit keine halbe Seite online steht. Ohne Nachsehen bleibt die
 /// neue Fassung online.
@@ -736,6 +770,7 @@ pub fn publish_discard(app: AppHandle, project: PathBuf, state: State<'_, Publis
 /// Stellt genau den bestätigten Stand online und sieht dort nach. Läuft er nicht,
 /// kommt die vorige Fassung zurück, außer mit `stay` (ADR-0136).
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn publish_go(
     app: AppHandle,
     project: PathBuf,
@@ -743,6 +778,7 @@ pub async fn publish_go(
     replace: bool,
     accept_open: bool,
     stay: bool,
+    hidden: bool,
 ) -> Result<Outcome, String> {
     blocking(move || {
         let site = app
@@ -760,6 +796,7 @@ pub async fn publish_go(
         let consent = Consent {
             replace,
             stay,
+            hidden,
             at: now(),
         };
         go_now(&app, &project, &shift, &site, consent)
@@ -847,6 +884,8 @@ pub(super) fn correct(
     let consent = Consent {
         replace: false,
         stay: false,
+        // Ob Suchmaschinen die Seite finden, bleibt, wie der Mensch es wählte.
+        hidden: load(app, project).map_err(failed)?.hidden,
         at: now(),
     };
     go_now(app, project, &shift, &site, consent)
@@ -948,12 +987,15 @@ pub async fn publish_export(
     id: u64,
     folder: PathBuf,
     accept_open: bool,
+    hidden: bool,
 ) -> Result<PathBuf, String> {
     blocking(move || {
         let site = app
             .state::<Publishing>()
             .confirmed(&project, id, accept_open)?;
         let name = view(&app, &project)?.suggested_name;
+        // Wo der Ordner einmal steht, ist offen, deshalb ohne Adresse.
+        let site = site.finished(None, hidden).map_err(text)?;
         let made = export(&site, &folder, &format!("{name}-online")).map_err(text)?;
         if site.server {
             super::uptime::label(&project, |key| label_package(&made, &site.commit, key));
@@ -1055,6 +1097,7 @@ impl Publishing {
 mod tests {
     use super::*;
     use devwerft_core::care::SystemDirRunner;
+    use devwerft_core::publish::prepare;
     use devwerft_core::stranger::Doubt;
     use std::process::Command;
 

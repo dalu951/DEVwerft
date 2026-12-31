@@ -7,7 +7,7 @@ import { t, type MessageKey } from "#lib/i18n/index.svelte";
 // Posteingang „Wartet auf dich“ (ADR-0062). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/inbox und src-tauri/src/commands/inbox.rs.
 
-export type InboxKind = "question" | "approval" | "live" | "ci" | "review" | "paused" | "done";
+export type InboxKind = "question" | "approval" | "live" | "ci" | "review" | "paused" | "done" | "tip";
 export type InboxReason =
   | "agent-asks"
   | "agent-wants-permission"
@@ -26,6 +26,7 @@ export type InboxReason =
   | "review-ready"
   | "replies-ready"
   | "finished"
+  | "tidy-ready"
   | "failed"
   | "limit-reached"
   | "cut-off"
@@ -45,8 +46,9 @@ export type InboxReason =
   | "gap-harmful"
   | "gap-closed"
   | "gap-shaky"
-  | "site-reports";
-export type InboxPlace = "session" | "flow" | "parallel" | "product" | "ci" | "reviews" | "trust" | "budget" | "models" | "live" | "automation" | "upgrade" | "lead" | "reports" | "shield";
+  | "site-reports"
+  | "repeated";
+export type InboxPlace = "session" | "flow" | "parallel" | "product" | "ci" | "reviews" | "trust" | "budget" | "models" | "live" | "automation" | "upgrade" | "health" | "lead" | "reports" | "shield";
 
 export interface InboxItem {
   id: string;
@@ -73,6 +75,8 @@ export interface InboxView {
 export interface InboxSettings {
   desktop: boolean;
   week: boolean;
+  /** Auf wiederholte Aufträge achten (ADR-0159). */
+  repeats: boolean;
   push: { enabled: boolean; address: string };
   has_token: boolean;
   push_error: string | null;
@@ -81,6 +85,8 @@ export interface InboxSettings {
 export interface NewInboxSettings {
   desktop: boolean;
   week: boolean;
+  /** Auf wiederholte Aufträge achten (ADR-0159). */
+  repeats: boolean;
   push: boolean;
   address: string;
   /** `null` lässt den gespeicherten Schlüssel, leer entfernt ihn. */
@@ -123,6 +129,7 @@ export function sectionOf(place: InboxPlace) {
       return "Übersicht";
     case "reviews":
     case "upgrade":
+    case "health":
       return "Repo-Pflege";
     case "automation":
       return "Automationen";

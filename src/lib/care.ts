@@ -221,7 +221,7 @@ export const security = {
 
 // Releases
 export type Bump = "major" | "minor" | "patch";
-export type ChangeGroup = "breaking" | "features" | "fixes" | "performance" | "other";
+export type ChangeGroup = "breaking" | "security" | "features" | "fixes" | "performance" | "other";
 
 export interface ReleasePlan {
   previous: string | null;
@@ -232,6 +232,8 @@ export interface ReleasePlan {
   notes: string;
   files: string[];
   head: string;
+  /** Nummer und Text stehen schon im Projekt, es fehlt nur der Tag. `later` Commits kamen danach. */
+  prepared: { commit: string; later: number } | null;
 }
 
 export interface ReleaseView {

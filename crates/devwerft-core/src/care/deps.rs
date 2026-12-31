@@ -12,7 +12,7 @@ use thiserror::Error;
 use super::ecosystem::{Ecosystem, Project};
 use super::lockfiles::locked_in;
 use super::npm::npm;
-use super::packages::{Held, Inspector, explain_all, refresh, survey};
+use super::packages::{Held, Inspector, Scope, explain_all, refresh, survey};
 use super::security::version_key;
 use super::tool::DirRunner;
 use crate::ecc::{CommandOutput, RunError};
@@ -283,12 +283,24 @@ pub fn commit_updates<R: DirRunner>(
     runner: &R,
     inspector: &Inspector<'_>,
 ) -> Result<Updated, DepsError> {
+    commit_updates_within(repo, projects, before, runner, inspector, &Scope::default())
+}
+
+/// Wie [`commit_updates`], aber nur mit dem, was `scope` erlaubt.
+pub fn commit_updates_within<R: DirRunner>(
+    repo: &Repo,
+    projects: &[Project],
+    before: &[String],
+    runner: &R,
+    inspector: &Inspector<'_>,
+    scope: &Scope,
+) -> Result<Updated, DepsError> {
     let root = repo.info()?.root;
     let mut held = Vec::new();
     let mut failures = Vec::new();
     for project in projects {
         let clean: Vec<String> = repo.status()?.into_iter().map(|c| c.path).collect();
-        match refresh(&root, project, runner, inspector) {
+        match refresh(&root, project, runner, inspector, scope) {
             Ok(more) => held.extend(more),
             Err(err) => {
                 // Sperrdateien hat `refresh` zurückgesetzt, Neues bleibt sonst liegen.

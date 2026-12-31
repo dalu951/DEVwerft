@@ -1,6 +1,8 @@
 <script lang="ts">
   import Pointed from "#lib/components/Pointed.svelte";
+  import MarkdownPreview from "#lib/components/files/MarkdownPreview.svelte";
   import { t, said } from "#lib/i18n/index.svelte";
+  import { autopilot, type OwnVersion } from "#lib/autopilot";
   import { bumpLabel, groupLabel, releases, type ChangeGroup, type ReleaseView } from "#lib/care";
 
   let { repo }: { repo: string } = $props();
@@ -10,7 +12,15 @@
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
 
+  let own = $state<OwnVersion | null>(null);
+
   const plan = $derived(view?.plan ?? null);
+  // Vom Autopiloten vorbereitet, aber noch nicht in diesem Ordner angekommen.
+  const proposal = $derived(own && !plan?.prepared && view?.latest !== own.tag ? own : null);
+  // Einen fertigen Text zeigen, wie er im Projekt steht. Die erste Zeile ist nur die Überschrift.
+  const written = $derived(
+    plan && !plan.files.includes("CHANGELOG.md") ? plan.notes.split("\n").slice(1).join("\n").trim() : "",
+  );
   const groups = $derived.by(() => {
     const map = new Map<ChangeGroup, NonNullable<typeof plan>["entries"]>();
     for (const entry of plan?.entries ?? []) {
@@ -32,15 +42,21 @@
   }
 
   async function load() {
-    view = await releases.plan(repo);
+    const [plan, status] = await Promise.all([
+      releases.plan(repo),
+      // Ohne Autopilot geht hier alles wie gewohnt.
+      autopilot.status(repo).catch(() => null),
+    ]);
+    view = plan;
+    own = status?.version ?? null;
   }
 
   function create() {
     if (!plan) return;
-    const tag = plan.tag;
+    const { tag, files } = plan;
     run(async () => {
       const outcome = await releases.create(repo, tag);
-      notice = t("release.created", { tag: outcome.tag });
+      notice = t(files.length ? "release.created" : "release.tagged", { tag: outcome.tag });
       await load();
     });
   }
@@ -60,7 +76,18 @@
 {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
-{#if view?.latest && !plan}
+{#if proposal}
+  <section class="card publish">
+    <div>
+      <strong>{t(proposal.landed ? "release.landed" : "release.proposed", { tag: proposal.tag })}</strong>
+      <p class="muted"><Pointed text={t(proposal.landed ? "release.landedText" : "release.proposedText")} /></p>
+    </div>
+    <a class="secondary" href={proposal.url} target="_blank" rel="noreferrer">{t("release.proposedOpen")}</a>
+  </section>
+{/if}
+
+<!-- Auch neben neueren Änderungen, sonst käme eine eben angelegte Version nie hinaus. -->
+{#if view?.latest && !plan?.prepared}
   <section class="card publish">
     <div>
       <strong>{t("release.publishTitle", { tag: view.latest })}</strong>
@@ -82,7 +109,10 @@
       <div class="muted small">{t("release.next")}</div>
       <div class="version">{plan.tag}</div>
       <p class="muted">
-        {#if plan.previous && plan.bump}
+        {#if plan.prepared}
+          {t("release.prepared")}
+          {#if plan.prepared.later}{t("release.later", { count: plan.prepared.later })}{/if}
+        {:else if plan.previous && plan.bump}
           {t(`release.since.${plan.bump}`, { previous: plan.previous, reason: bumpLabel[plan.bump] })}
         {:else}
           {t("release.first")}
@@ -91,7 +121,7 @@
     </div>
     <div class="actions">
       <button class="secondary" onclick={() => run(load)} disabled={busy}>{t("care.recheck")}</button>
-      <button class="primary" onclick={create} disabled={busy}>{t("release.create", { tag: plan.tag })}</button>
+      <button class={proposal ? "secondary" : "primary"} onclick={create} disabled={busy || proposal?.landed}>{t("release.create", { tag: plan.tag })}</button>
     </div>
   </section>
 
@@ -99,6 +129,9 @@
     <section>
       <h2>{t("release.changes")}</h2>
       <div class="card notes">
+        {#if written}
+          <MarkdownPreview text={written} />
+        {:else}
         {#each groups as [group, entries]}
           <h3>{groupLabel[group]}</h3>
           <ul>
@@ -109,6 +142,7 @@
         {:else}
           <p class="muted">{t("release.maintenance")}</p>
         {/each}
+        {/if}
       </div>
     </section>
     <section>
@@ -117,7 +151,9 @@
         <ul class="files-list">
           {#each plan.files as file}<li class="mono">{file}</li>{/each}
         </ul>
-        <p class="muted small">{t("release.after", { tag: plan.tag })}</p>
+        <p class="muted small">
+          {t(plan.files.length ? "release.after" : "release.nothingToChange", { tag: plan.tag })}
+        </p>
       </div>
     </section>
   </div>
@@ -138,6 +174,7 @@
   .notes h3:first-child { margin-top: 0; }
   .notes ul, .files-list { margin: 0; padding-left: 18px; }
   .notes li { margin: 4px 0; }
+  a.secondary { white-space: nowrap; text-decoration: none; }
   .files-list { list-style: none; padding: 0; }
   .files-list li { padding: 3px 0; }
   .sha { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: var(--text-muted); }

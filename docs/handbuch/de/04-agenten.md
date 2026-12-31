@@ -224,6 +224,7 @@ Ganz oben in der Seitenleiste steht **Wartet auf dich**, mit einer Zahl, sobald 
 - **Rote CI und geprüfte Pull Requests**, deren Ergebnis du noch nicht gesendet hast.
 - **Unterbrochenes**, zum Beispiel, weil DEVwerft beendet wurde oder eine Nutzungsgrenze erreicht ist.
 - **Fertiges**, auch ein lokales Modell, das geladen und geprüft ist. Es verschwindet, sobald du es geöffnet hast, oder mit „Erledigt“.
+- **Vorschläge** für Automationen, wenn du etwas immer wieder aufträgst. Sie melden sich nicht von selbst. Mehr dazu unter [Eigene Automationen](07-pflege.md).
 
 Passt es gerade nicht, wähle „In einer Stunde“ oder „Morgen früh“. Was du verschoben hast, steht unten in der Liste.
 

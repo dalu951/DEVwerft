@@ -4,7 +4,9 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use super::{Ask, Item, Kind, Place, Reason};
+use crate::automation::suggest::Suggestion;
 use crate::automation::{Automation, Cause, Run, RunStatus};
+use crate::care::health::{self, Tidy};
 use crate::foreign::{Source, clean_line};
 use crate::harness::{SessionEvent, shorten};
 use crate::history::{BudgetScope, BudgetStop};
@@ -217,6 +219,22 @@ pub fn local_model(model: &str, name: &str, problem: Option<&str>, at: i64) -> I
     }
 }
 
+/// Ein Vorschlag aus Wiederholungen (ADR-0159). Beantwortet wird er dort, wo
+/// auch das ausgefüllte Formular steht.
+pub fn suggestion(found: &Suggestion) -> Item {
+    Item {
+        project: Some(found.project.clone()),
+        subject: first_line(&found.task, SUBJECT),
+        ..item(
+            format!("tip:automation:{}", found.id),
+            Kind::Tip,
+            Reason::Repeated,
+            Place::Automation,
+            found.at,
+        )
+    }
+}
+
 /// Ergebnis einer Automation (ADR-0077). Was regelmäßig kommt, ersetzt das
 /// vorige, jedes andere Ereignis dagegen für sich. Was der Mensch selbst anhielt, weiß er,
 /// und was nach einer Nutzungsgrenze neu beginnt, ist noch nicht fertig.
@@ -277,6 +295,27 @@ pub fn upgrade(upgrade: &Upgrade) -> Option<Item> {
             reason,
             Place::Upgrade,
             upgrade.finished.unwrap_or(upgrade.started),
+        )
+    })
+}
+
+pub fn health_id(project: &Path) -> String {
+    format!("done:health:{}", project.display())
+}
+
+/// Ein Aufräumvorschlag liegt bereit (ADR-0161). Verworfenes stört niemanden:
+/// Es ändert nichts und niemand muss etwas tun.
+pub fn health(project: &Path, tidy: &Tidy) -> Option<Item> {
+    use health::Ending::{Proposed, Ready};
+    matches!(tidy.ending, Some(Proposed { .. } | Ready)).then(|| Item {
+        project: Some(project.to_path_buf()),
+        subject: shorten(&tidy.subject(), SUBJECT),
+        ..item(
+            health_id(project),
+            Kind::Done,
+            Reason::TidyReady,
+            Place::Health,
+            tidy.finished.unwrap_or(tidy.started),
         )
     })
 }

@@ -142,6 +142,15 @@ pub trait Host {
         publication: &Publication,
     ) -> Result<Vec<String>, PublishError>;
 
+    /// Die Adresse, unter der die Seite erscheinen wird, bevor etwas übertragen ist.
+    fn address(
+        &self,
+        publication: &mut Publication,
+        _saved: &mut dyn FnMut(&Publication) -> Result<(), PublishError>,
+    ) -> Result<Option<String>, PublishError> {
+        Ok(publication.url.clone())
+    }
+
     /// Überträgt die Seite. `saved` hält Zwischenstände fest, damit auch nach
     /// einem Abbruch bekannt ist, was schon beim Anbieter liegt.
     fn upload(

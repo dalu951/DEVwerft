@@ -105,6 +105,10 @@ fn sentence(reason: Reason) -> (&'static str, &'static str) {
             "Der Agent ist fertig. Du kannst es dir ansehen.",
             "The agent is done. You can take a look.",
         ),
+        Reason::TidyReady => (
+            "Ein kleiner Aufräumvorschlag für deinen Code liegt bereit.",
+            "A small cleanup of your code is ready for you to look at.",
+        ),
         Reason::Failed => (
             "Der Agent hat es nicht geschafft.",
             "The agent did not manage it.",
@@ -160,6 +164,10 @@ fn sentence(reason: Reason) -> (&'static str, &'static str) {
         Reason::SiteFaults => (
             "In deinem Produkt sind Fehler aufgetreten.",
             "Errors have occurred in your product.",
+        ),
+        Reason::Repeated => (
+            "Eine Automation könnte dir etwas abnehmen, das du oft aufträgst.",
+            "An automation could take over something you often ask for.",
         ),
         Reason::FixReady => (
             "In deinem Produkt sind Fehler aufgetreten, die Korrektur liegt bereit.",

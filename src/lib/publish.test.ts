@@ -13,7 +13,9 @@ import {
   emptyServer,
   emptyWebspace,
   exposureText,
+  gapsWish,
   offlineHere,
+  openGaps,
   outcomeText,
   progressText,
   publishApi,
@@ -44,6 +46,7 @@ const state = (over: Partial<PublishState> = {}): PublishState => ({
   online: false,
   app: false,
   offline: null,
+  hidden: false,
   releases: [],
   setback: null,
   newer: false,
@@ -59,6 +62,28 @@ const state = (over: Partial<PublishState> = {}): PublishState => ({
 });
 
 describe("Veröffentlichen", () => {
+  it("nennt nur Lücken, die am gewählten Ort welche sind", () => {
+    const link = (target: string, netlify_finds = false) => ({ page: "index.html", target, netlify_finds });
+    const review: Pick<Review, "gaps" | "preview"> = {
+      preview: { title: "Rezepte", description: null, picture: "page" },
+      gaps: { links: [link("weg.html"), link("ueber", true)], no_language: true, no_not_found: true },
+    };
+    const there = openGaps(review, true);
+    expect(there.links.map((l) => l.target)).toEqual(["weg.html"]);
+    expect(there.small).toEqual(["description", "language", "notFound"]);
+    expect(gapsWish(there).split("\n")).toHaveLength(5);
+    expect(gapsWish(there)).toContain("- “weg.html” on the page index.html");
+
+    const webspace = openGaps(review, false);
+    expect(webspace.links).toHaveLength(2);
+    expect(webspace.small).not.toContain("notFound");
+
+    review.preview.description = "Kochen";
+    review.gaps = { links: [], no_language: false, no_not_found: false };
+    expect(openGaps(review, true)).toEqual({ links: [], small: [] });
+    expect(gapsWish(openGaps(review, true))).toBe("");
+  });
+
   it("verspricht ohne https nichts für unterwegs", () => {
     expect(offlineHere(state({ url: "https://a.de" }), "full")).toBe("full");
     expect(offlineHere(state(), "partly")).toBe("partly");
@@ -148,8 +173,8 @@ describe("Veröffentlichen", () => {
   });
 
   it("überträgt nur mit der Kennung des bestätigten Stands", async () => {
-    await publishApi.go("/p", 7, false, true);
-    expect(invoke).toHaveBeenLastCalledWith("publish_go", { project: "/p", id: 7, replace: false, acceptOpen: true, stay: false });
+    await publishApi.go("/p", 7, false, true, false, true);
+    expect(invoke).toHaveBeenLastCalledWith("publish_go", { project: "/p", id: 7, replace: false, acceptOpen: true, stay: false, hidden: true });
     await publishApi.prepare("/p");
     expect(invoke).toHaveBeenLastCalledWith("publish_prepare", { project: "/p", commit: null, folder: false });
     await publishApi.connectWebspace("/p", emptyWebspace(), "x");
@@ -166,7 +191,8 @@ describe("Veröffentlichen", () => {
       [() => publishApi.cancel("/p"), "publish_cancel", { project: "/p" }],
       [() => publishApi.discard("/p"), "publish_discard", { project: "/p" }],
       [() => publishApi.look("/p", 3), "publish_look", { project: "/p", id: 3 }],
-      [() => publishApi.export("/p", 3, "/o", false), "publish_export", { project: "/p", id: 3, folder: "/o", acceptOpen: false }],
+      [() => publishApi.picture("/p", 3), "publish_picture", { project: "/p", id: 3 }],
+      [() => publishApi.export("/p", 3, "/o", false, false), "publish_export", { project: "/p", id: 3, folder: "/o", acceptOpen: false, hidden: false }],
       [() => publishApi.offline("/p"), "publish_offline", { project: "/p" }],
       [() => publishApi.forget("/p"), "publish_forget", { project: "/p" }],
       [() => publishApi.open("/p"), "publish_open", { project: "/p", draft: false }],
