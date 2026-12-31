@@ -144,6 +144,7 @@ Every few years, third-party building blocks come out in a fundamentally new ver
 
 - **Renovate now:** Your agent renovates a copy. Then DEVwerft uses every feature there that worked before. Only if everything still works is the result adopted.
 - **Later:** No suggestion for three months, unless a new vulnerability becomes known.
+- **Interrupted:** After a usage limit or a restart, the renovation continues by itself from the last finished step.
 - **If it doesn't work out:** Your product stays as it is. “Try again” starts another attempt.
 - **Going back:** The state before stays under “Saved states”.
 - **Limit:** The suggestion only comes if DEVwerft could try out your product in the browser, and not for products you brought along that work with real entries at a service. Better check rarely used special cases yourself after the renovation.

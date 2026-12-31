@@ -106,6 +106,11 @@ pub trait Crew {
             "Hier lässt sich das Produkt nicht in einer Kopie umstellen.".into(),
         ))
     }
+
+    /// Wie weit eine unterbrochene Umstellung schon war. Mehr ist weiter.
+    fn overhaul_reached(&mut self, _jump: &Jump) -> usize {
+        0
+    }
     /// Dienste, deren Zugangsschlüssel der Mensch noch nicht eingetragen oder
     /// aufgeschoben hat (ADR-0129).
     fn open_keys(&mut self, _journey: &Journey) -> Vec<String> {
@@ -531,6 +536,7 @@ fn overhaul(
         return Ok(Next::Continue);
     };
     let (began, paid) = (clock(), crew.spent(journey));
+    let reached = crew.overhaul_reached(&wanted.jump);
     let reason = match crew.overhaul(journey, &wanted.jump) {
         Ok(built) => {
             let now = clock();
@@ -551,8 +557,10 @@ fn overhaul(
         }
         Err(Trouble::Failed(reason)) => reason,
         Err(trouble @ (Trouble::Limit(_) | Trouble::Network(_))) => {
-            // Es beginnt jedes Mal von vorn und kostet jedes Mal.
-            let breaks = wanted.breaks + 1;
+            // Nur Abbrüche ohne Fortschritt zählen: Sonst scheiterte eine lange
+            // Umstellung daran, dass sie mehrere Kontingente braucht (ADR-0157).
+            let further = crew.overhaul_reached(&wanted.jump) > reached;
+            let breaks = if further { 1 } else { wanted.breaks + 1 };
             if breaks < MAX_ATTEMPTS {
                 if let Some(wanted) = &mut journey.overhaul.wanted {
                     wanted.breaks = breaks;

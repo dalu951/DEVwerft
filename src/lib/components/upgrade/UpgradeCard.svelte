@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Eine Umstellung: was gerade geschieht oder wie sie ausging (ADR-0091).
+  // Eine Umstellung: was gerade geschieht oder wie sie ausging (ADR-0091, ADR-0157).
   import HiddenNotes from "#lib/components/HiddenNotes.svelte";
   import AlarmList from "#lib/components/proof/AlarmList.svelte";
   import { said, t } from "#lib/i18n/index.svelte";
@@ -11,6 +11,7 @@
     busy,
     hasRemote,
     onStop,
+    onResume,
     onPublish,
     onDiscard,
   }: {
@@ -19,6 +20,7 @@
     busy: boolean;
     hasRemote: boolean;
     onStop: () => void;
+    onResume: () => void;
     onPublish: () => void;
     onDiscard: () => void;
   } = $props();
@@ -64,6 +66,7 @@
   {#if s.ending?.kind === "stopped" && s.ending.detail}
     <details open={s.ending.detail.length < 400}><summary>{t("upgrade.output")}</summary><pre>{said(s.ending.detail)}</pre></details>
   {/if}
+  {#if s.restarted}<p class="muted">{t("upgrade.restarted")}</p>{/if}
   {#if s.summary}<p>{s.summary}</p>{/if}
 
   {#if s.steps.length}
@@ -112,8 +115,10 @@
 
   {#if !running}
     {#if upgrade.copy}<p class="muted">{t("upgrade.copyHint", { copy: upgrade.copy })}</p>{/if}
+    {#if s.resumable}<p class="muted">{t("upgrade.resumeHint")}</p>{/if}
     <div class="buttons">
       <button class="secondary" onclick={onDiscard} disabled={busy}>{t(upgrade.copy ? "upgrade.discard" : "upgrade.remove")}</button>
+      {#if s.resumable}<button class="primary" onclick={onResume} disabled={busy}>{t("resume.now")}</button>{/if}
       {#if done && !upgrade.published}
         <button class="primary" onclick={onPublish} disabled={busy}>{busy ? t("upgrade.proposing") : t(hasRemote ? "upgrade.propose" : "upgrade.keepBranch")}</button>
       {/if}

@@ -2,15 +2,17 @@
 //! ändert. Ob es geklappt hat, entscheiden die Prüfungen und die Suche nach
 //! Resten, nie seine Worte.
 
+use std::fs::{self, Permissions};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::brief::{self, Look, Partner, Plan};
+use super::checkpoint::{Checkpoint, Mark};
 use super::guide::{Leap, find as find_guide};
-use super::{CheckNote, Companion, Ending, Hit, Jump, Stage, State, Step, finds};
+use super::{CheckNote, Companion, Ending, Hit, Jump, Stage, State, Step, UpgradeError, finds};
 use crate::care::{
-    DirRunner, Inspector, RaiseError, Snapshot, Want, compatible, locked_version, manifests_naming,
-    raise, relock, scan_secrets, snapshot,
+    DirRunner, Inspector, LOCKS, RaiseError, Snapshot, Want, compatible, locked_version,
+    manifests_naming, raise, relock, scan_secrets, snapshot,
 };
 use crate::ciwatch::log_excerpt;
 use crate::copies::{Copies, CopyError, program_in, python_commands};
@@ -22,6 +24,7 @@ use crate::forge::HttpClient;
 use crate::git::{FileSince, GitError, Repo};
 use crate::hunt::Answer;
 use crate::proof::{compare, inventory, losses, none_ran};
+use crate::storage::write_atomic;
 
 /// So oft darf der Agent nach roten Prüfungen nachbessern.
 const FIXES: usize = 4;
@@ -42,6 +45,10 @@ pub struct Desk<'a> {
     /// Ordner der Kopie.
     pub root: PathBuf,
     start: String,
+    /// Der neue Stand des Hauptbranches, wenn er sich bewegt hat.
+    ahead: Option<String>,
+    /// Er enthält nicht mehr, worauf die Arbeit aufbaut, etwa nach dem Zurückgehen.
+    rewound: bool,
     /// Was die Einrichtung des Agenten in die Kopie legt. Es gehört nicht zur
     /// Umstellung.
     aside: Vec<String>,
@@ -73,6 +80,45 @@ impl<'a> Desk<'a> {
             base: made.base,
             root: made.path,
             start,
+            ahead: None,
+            rewound: false,
+            aside: Vec::new(),
+        })
+    }
+
+    /// Kehrt in die Kopie einer unterbrochenen Umstellung zurück. Was seit dem
+    /// letzten Commit dort liegt, stammt vom angefangenen Schritt und geht weg.
+    pub fn reopen(
+        copies: &'a Copies,
+        repo: &'a Repo,
+        kept: &Checkpoint,
+        from: Option<&str>,
+    ) -> Result<Self, UpgradeError> {
+        let made = (repo.worktree(&kept.copy).ok())
+            .filter(|w| !w.missing)
+            .ok_or(UpgradeError::CopyGone)?;
+        let git = |err: GitError| UpgradeError::Copy(err.into());
+        let inside = Repo::open(&made.path).map_err(git)?;
+        inside.rewind(&kept.branch).map_err(git)?;
+        if !Repo::open(&made.path)
+            .map_err(git)?
+            .has_commit("HEAD", &kept.commit)
+        {
+            return Err(UpgradeError::CopyGone);
+        }
+        let tip = from.map(|name| repo.commit_named(name)).transpose();
+        let ahead = (tip.map_err(git)?).filter(|tip| *tip != kept.start);
+        let rewound = (ahead.as_ref()).is_some_and(|tip| !repo.has_commit(tip, &kept.start));
+        Ok(Self {
+            copies,
+            repo,
+            name: made.name,
+            branch: kept.branch.clone(),
+            base: made.base,
+            root: made.path,
+            start: kept.start.clone(),
+            ahead,
+            rewound,
             aside: Vec::new(),
         })
     }
@@ -85,8 +131,8 @@ impl<'a> Desk<'a> {
     }
 
     /// Git stellt den alten Stand her, dann stimmen auch die Zeilenenden.
-    fn tidy(&self) {
-        let (Ok(repo), Ok(now)) = (Repo::open(&self.root), self.changes()) else {
+    fn tidy(&self, start: &str) {
+        let (Ok(repo), Ok(now)) = (Repo::open(&self.root), self.changes(start)) else {
             return;
         };
         for file in now.iter().filter(|f| self.aside.contains(&f.path)) {
@@ -96,11 +142,36 @@ impl<'a> Desk<'a> {
         }
     }
 
-    /// Alles, was seit Beginn anders ist, gesichert oder nicht.
-    fn changes(&self) -> Result<Vec<FileSince>, GitError> {
-        Repo::open(&self.root)?.since(&self.start)
+    /// Alles, was seit `start` anders ist, gesichert oder nicht.
+    fn changes(&self, start: &str) -> Result<Vec<FileSince>, GitError> {
+        Repo::open(&self.root)?.since(start)
+    }
+
+    /// Merkt sich die Einrichtung des Agenten: Ein Wechsel des Stands überschreibt
+    /// sie.
+    fn lift(&self) -> Vec<Lifted> {
+        let read = |path: &String| {
+            let file = self.root.join(path);
+            let meta = fs::symlink_metadata(&file).ok().filter(|m| m.is_file())?;
+            Some((file.clone(), fs::read(&file).ok()?, meta.permissions()))
+        };
+        self.aside.iter().filter_map(read).collect()
+    }
+
+    fn lay(&self, lifted: &[Lifted]) -> Result<(), GitError> {
+        for (file, bytes, rights) in lifted {
+            if fs::read(file).is_ok_and(|now| now == *bytes) {
+                continue;
+            }
+            write_atomic(file, bytes)
+                .and_then(|()| fs::set_permissions(file, rights.clone()))
+                .map_err(|err| GitError::Git(err.to_string()))?;
+        }
+        Ok(())
     }
 }
+
+type Lifted = (PathBuf, Vec<u8>, Permissions);
 
 /// Womit gearbeitet wird.
 pub struct Tools<'a, R: DirRunner> {
@@ -114,13 +185,17 @@ pub struct Tools<'a, R: DirRunner> {
     /// Sprache, in der der Agent dem Menschen berichtet.
     pub answer: Answer,
     pub cancel: &'a AtomicBool,
+    /// Bekommt nach jedem Schritt den Stand zum Fortsetzen.
+    pub keep: &'a mut dyn FnMut(&Checkpoint),
 }
 
-/// Stellt um und liefert den letzten Stand, immer mit einem Ende.
+/// Stellt um und liefert den letzten Stand, immer mit einem Ende. Mit `kept` geht
+/// es dort weiter, der Arbeitsplatz kommt dann aus [`Desk::reopen`].
 pub fn upgrade<'a, R: DirRunner>(
     desk: &'a Desk<'a>,
     jump: &Jump,
     tools: Tools<'a, R>,
+    kept: Option<Checkpoint>,
     on: &mut dyn FnMut(&State),
 ) -> State {
     let mut run = Run {
@@ -135,8 +210,23 @@ pub fn upgrade<'a, R: DirRunner>(
         locked: Vec::new(),
         installed: None,
         refused: None,
+        start: desk.start.clone(),
+        done: None,
+        partners: Vec::new(),
+        sweeps: 0,
+        recap: None,
     };
-    let ending = match run.steps() {
+    let result = match kept {
+        Some(kept) => run.pick_up(kept),
+        None => run.keep(),
+    };
+    let result = result.and_then(|()| run.steps());
+    run.state.resumable = match &result {
+        Ok(()) => false,
+        Err(Stop::Halt { .. }) => run.tools.cancel.load(Ordering::Relaxed),
+        Err(_) => true,
+    };
+    let ending = match result {
         Ok(()) => Ending::Done,
         Err(Stop::Flow(FlowError::Cancelled)) => Ending::Cancelled,
         // Angehaltene Programme melden sich als Fehler.
@@ -145,9 +235,11 @@ pub fn upgrade<'a, R: DirRunner>(
             reason: err.to_string(),
             detail: String::new(),
         },
-        Err(Stop::Halt { reason, detail }) => Ending::Stopped { reason, detail },
+        Err(Stop::Halt { reason, detail } | Stop::Pause { reason, detail }) => {
+            Ending::Stopped { reason, detail }
+        }
     };
-    desk.tidy();
+    desk.tidy(&run.start);
     run.state.stage = None;
     run.state.ending = Some(ending);
     (run.on)(&run.state);
@@ -155,7 +247,16 @@ pub fn upgrade<'a, R: DirRunner>(
 }
 
 enum Stop {
-    Halt { reason: String, detail: String },
+    /// So geht diese Umstellung nicht.
+    Halt {
+        reason: String,
+        detail: String,
+    },
+    /// Gerade geht es nicht weiter, später vielleicht schon.
+    Pause {
+        reason: String,
+        detail: String,
+    },
     Flow(FlowError),
 }
 
@@ -167,18 +268,25 @@ impl From<FlowError> for Stop {
 
 impl From<GitError> for Stop {
     fn from(err: GitError) -> Self {
-        halt(err.to_string(), "")
+        pause(err.to_string(), "")
     }
 }
 
 impl From<CopyError> for Stop {
     fn from(err: CopyError) -> Self {
-        halt(err.to_string(), "")
+        pause(err.to_string(), "")
     }
 }
 
 fn halt(reason: impl Into<String>, detail: impl Into<String>) -> Stop {
     Stop::Halt {
+        reason: reason.into(),
+        detail: detail.into(),
+    }
+}
+
+fn pause(reason: impl Into<String>, detail: impl Into<String>) -> Stop {
+    Stop::Pause {
         reason: reason.into(),
         detail: detail.into(),
     }
@@ -225,6 +333,14 @@ struct Run<'a, 'b, R: DirRunner> {
     installed: Option<Snapshot>,
     /// Ein Hook hat den letzten Commit abgelehnt.
     refused: Option<CheckResult>,
+    /// Stand des Hauptbranches, mit dem verglichen wird.
+    start: String,
+    done: Option<Mark>,
+    /// Mitläufer laut Plan.
+    partners: Vec<Partner>,
+    sweeps: usize,
+    /// Was ein Agent nach einer Unterbrechung zuerst wissen muss.
+    recap: Option<String>,
 }
 
 impl<R: DirRunner> Run<'_, '_, R> {
@@ -243,20 +359,157 @@ impl<R: DirRunner> Run<'_, '_, R> {
     }
 
     fn steps(&mut self) -> Result<(), Stop> {
-        self.set_up()?;
-        self.measure()?;
-        let plan = self.plan()?;
-        self.raise(plan.companions)?;
+        if self.done < Some(Mark::Measured) {
+            self.set_up()?;
+            self.measure()?;
+            self.reach(Mark::Measured)?;
+        }
+        if self.done < Some(Mark::Planned) {
+            self.partners = self.plan()?.companions;
+            self.reach(Mark::Planned)?;
+        }
+        if self.done < Some(Mark::Raised) {
+            self.raise(self.partners.clone())?;
+            self.reach(Mark::Raised)?;
+        }
         self.change()?;
         self.verify()?;
-        self.ask_about_tests()?;
-        self.sweep()?;
+        if self.done < Some(Mark::Asked) {
+            self.ask_about_tests()?;
+            self.reach(Mark::Asked)?;
+        }
+        if self.done < Some(Mark::Swept) {
+            self.sweep()?;
+            self.reach(Mark::Swept)?;
+        }
         self.note_tests()
     }
 
+    fn inside(&self) -> Result<Repo, GitError> {
+        Repo::open(&self.desk.root)
+    }
+
+    fn reach(&mut self, mark: Mark) -> Result<(), Stop> {
+        self.done = Some(mark);
+        self.keep()
+    }
+
+    /// Hält fest, wie weit es ist. Was ein Hook abgelehnt hat, ist noch nicht
+    /// gesichert und zählt deshalb nicht als fertig.
+    fn keep(&mut self) -> Result<(), Stop> {
+        if self.refused.is_some() {
+            return Ok(());
+        }
+        let checkpoint = Checkpoint {
+            copy: self.desk.name.clone(),
+            branch: self.desk.branch.clone(),
+            jump: self.jump.clone(),
+            done: self.done,
+            start: self.start.clone(),
+            commit: self.inside()?.commit_named("HEAD")?,
+            green: self.green.clone(),
+            partners: self.partners.clone(),
+            raised: self.raised.clone(),
+            sweeps: self.sweeps,
+            state: self.state.clone(),
+        };
+        (self.tools.keep)(&checkpoint);
+        Ok(())
+    }
+
+    /// Macht dort weiter, wo es aufhörte. Hat sich der Hauptbranch bewegt, wird
+    /// erst dessen neuer Stand geprüft und dann in die Kopie geholt.
+    fn pick_up(&mut self, kept: Checkpoint) -> Result<(), Stop> {
+        self.jump = kept.jump;
+        self.state = kept.state;
+        self.state.ending = None;
+        self.state.resumable = false;
+        let ahead = self.desk.ahead.clone();
+        if let Some(tip) = &ahead {
+            let restarted = self.state.restarted;
+            if self.desk.rewound {
+                return self.start_over(tip, true);
+            }
+            // Fertig ist höchstens ein Plan, und der passt nicht mehr sicher.
+            if kept.done < Some(Mark::Raised) {
+                return self.start_over(tip, restarted);
+            }
+        }
+        self.done = kept.done;
+        self.green = kept.green;
+        self.partners = kept.partners;
+        self.raised = kept.raised;
+        self.sweeps = kept.sweeps;
+        self.begin(Stage::SettingUp)?;
+
+        // Was seit Beginn an Paketen dazukam, muss die Schranke wieder als neu
+        // erkennen. Vielleicht endete die App, bevor sie es geprüft hatte.
+        let lifted = self.desk.lift();
+        self.inside()?
+            .visit(ahead.as_ref().unwrap_or(&self.start))?;
+        self.tools.checker.accept_present();
+        let measured = match &ahead {
+            Some(_) => self.set_up().and_then(|()| self.measure()),
+            None => Ok(()),
+        };
+        self.inside()?.return_to(&self.desk.branch)?;
+        let fits = match &ahead {
+            Some(tip) if measured.is_ok() => self.inside()?.take_in(tip, &LOCKS),
+            _ => Ok(true),
+        };
+        self.desk.lay(&lifted)?;
+        measured?;
+        if !fits? {
+            // Beide änderten dieselben Stellen, etwa im Manifest.
+            return self.start_over(&ahead.unwrap_or_default(), true);
+        }
+        // Beides stimmt für diesen Stand nicht sicher: neu auflösen, neu einrichten.
+        self.locked = Vec::new();
+        self.installed = None;
+        if self.done >= Some(Mark::Raised) {
+            self.recap = Some(brief::recap(
+                &self.jump,
+                &self.state.summary,
+                &self.state.steps,
+            ));
+        }
+        if let Some(tip) = ahead {
+            self.start = tip;
+            // Neues aus dem Hauptbranch kann wieder Altes enthalten.
+            self.done = Some(Mark::Raised);
+            self.state.fixes = 0;
+            self.sweeps = 0;
+            self.keep()?;
+        }
+        Ok(())
+    }
+
+    /// Beginnt in derselben Kopie von vorn, auf dem Stand `tip`.
+    fn start_over(&mut self, tip: &str, restarted: bool) -> Result<(), Stop> {
+        let lifted = self.desk.lift();
+        self.inside()?.start_over_at(tip)?;
+        self.desk.lay(&lifted)?;
+        self.tools.checker.accept_present();
+        self.start = tip.to_string();
+        self.state = State {
+            restarted,
+            ..State::default()
+        };
+        self.done = None;
+        self.green = Vec::new();
+        self.partners = Vec::new();
+        self.raised = Vec::new();
+        self.sweeps = 0;
+        self.keep()
+    }
+
     /// Fragt den Agenten. Gibt er auf, endet der Ablauf mit seinem Grund.
-    fn ask(&mut self, prompt: String, read_only: bool) -> Result<String, Stop> {
+    fn ask(&mut self, mut prompt: String, read_only: bool) -> Result<String, Stop> {
         self.going()?;
+        // Wer nur liest, bekommt seinen Auftrag vollständig.
+        if !read_only && let Some(recap) = self.recap.take() {
+            prompt = recap + &prompt;
+        }
         let phase = if read_only {
             Phase::Plan
         } else {
@@ -270,7 +523,7 @@ impl<R: DirRunner> Run<'_, '_, R> {
         let reply = self.tools.agent.run(&step, &mut |_, _| {})?;
         self.going()?;
         if !reply.success {
-            return Err(halt("Der Agent hat abgebrochen.", reply.summary.trim()));
+            return Err(pause("Der Agent hat abgebrochen.", reply.summary.trim()));
         }
         match brief::gave_up(&reply.summary) {
             Some(why) => Err(halt("Der Agent kommt nicht weiter.", why)),
@@ -290,7 +543,7 @@ impl<R: DirRunner> Run<'_, '_, R> {
         }
         let reply = self.ask(brief::not_readable(key), true)?;
         brief::read(&reply, key)
-            .ok_or_else(|| halt("Die Antwort des Agenten war nicht lesbar.", reply))
+            .ok_or_else(|| pause("Die Antwort des Agenten war nicht lesbar.", reply))
     }
 
     fn set_up(&mut self) -> Result<(), Stop> {
@@ -318,7 +571,7 @@ impl<R: DirRunner> Run<'_, '_, R> {
             self.jump.current = version;
         }
         if let Some(failed) = self.install()? {
-            return Err(halt(
+            return Err(pause(
                 format!(
                     "Die Arbeitskopie ließ sich nicht einrichten: {}",
                     failed.name
@@ -380,7 +633,7 @@ impl<R: DirRunner> Run<'_, '_, R> {
             .map(|(_, r)| r.clone())
             .collect();
         if !red.is_empty() {
-            return Err(halt(
+            return Err(pause(
                 format!(
                     "Schon vor der Umstellung sind Prüfungen rot: {}{}",
                     names(&red),
@@ -476,7 +729,7 @@ impl<R: DirRunner> Run<'_, '_, R> {
             {
                 continue;
             }
-            let unreachable = |err: crate::care::DepsError| halt(err.to_string(), "");
+            let unreachable = |err: crate::care::DepsError| pause(err.to_string(), "");
             let wished = match given(&partner.version) {
                 Some(v)
                     if inspector
@@ -541,11 +794,11 @@ impl<R: DirRunner> Run<'_, '_, R> {
                 Err(RaiseError::Conflict(output)) => {
                     return Err(halt("Es gibt keine Versionen, die zusammenpassen.", output));
                 }
-                Err(err) => return Err(halt(err.to_string(), "")),
+                Err(err) => return Err(pause(err.to_string(), "")),
             }
         }
         if let Some(held) = self.tools.checker.gate()?.filter(CheckResult::failed) {
-            return Err(halt(
+            return Err(pause(
                 "Die neue Version bringt Pakete mit, die DEVwerft noch zurückhält.",
                 held.name,
             ));
@@ -559,21 +812,22 @@ impl<R: DirRunner> Run<'_, '_, R> {
 
     /// Ein Schritt nach dem anderen, jeder in einem eigenen Commit.
     fn change(&mut self) -> Result<(), Stop> {
-        if self.state.steps.is_empty() {
+        let Some(first) = self.state.steps.iter().position(|s| !s.done) else {
             return Ok(());
-        }
+        };
         self.begin(Stage::Checking)?;
         // Was jetzt bricht, zeigt dem Agenten, worum es geht.
         let failures = self.examine()?;
-        for at in 0..self.state.steps.len() {
+        for at in first..self.state.steps.len() {
             self.begin(Stage::Changing)?;
-            let shown: &[CheckResult] = if at == 0 { &failures } else { &[] };
+            let shown = (at == first).then_some(&failures[..]);
             let prompt = brief::step(&self.jump, &self.state.steps, at, shown, self.tools.answer);
             self.ask(prompt, false)?;
             self.keep_secrets_out()?;
             let title = self.state.steps[at].title.clone();
             self.save(&format!("refactor(deps): {title}"))?;
             mark_done(&mut self.state.steps, at);
+            self.keep()?;
         }
         Ok(())
     }
@@ -598,7 +852,7 @@ impl<R: DirRunner> Run<'_, '_, R> {
     /// Neue Stellen, die wie Zugangsdaten aussehen.
     fn secrets(&self) -> Result<Vec<String>, Stop> {
         let mut found = Vec::new();
-        for file in self.desk.changes()? {
+        for file in self.desk.changes(&self.start)? {
             let Some(after) = &file.after else { continue };
             let old = scan_secrets(&file.path, file.before.as_deref().unwrap_or_default());
             for secret in scan_secrets(&file.path, after) {
@@ -649,12 +903,14 @@ impl<R: DirRunner> Run<'_, '_, R> {
                 Err(RaiseError::Conflict(output)) => {
                     return Ok(vec![broken("Sperrdatei", output)]);
                 }
-                Err(err) => return Err(halt(err.to_string(), "")),
+                Err(err) => return Err(pause(err.to_string(), "")),
             }
             if let Some(held) = self.tools.checker.gate()?.filter(CheckResult::failed) {
                 return Ok(vec![held]);
             }
             self.locked = snapshot(&desk.root, &project);
+            // Sonst fehlte die neue Sperrdatei im Ergebnis.
+            self.save("chore(deps): Sperrdatei angleichen")?;
         }
         for want in &self.raised {
             let version = locked_version(&desk.root, &project, &want.name);
@@ -686,7 +942,7 @@ impl<R: DirRunner> Run<'_, '_, R> {
                 )),
             }
         }
-        let left = Repo::open(&self.desk.root)?.leftovers_since(&self.desk.start)?;
+        let left = Repo::open(&self.desk.root)?.leftovers_since(&self.start)?;
         failures.extend(unresolved(&left));
         failures.extend(self.refused.clone());
         Ok(failures)
@@ -712,9 +968,9 @@ impl<R: DirRunner> Run<'_, '_, R> {
             }
             self.state.fixes += 1;
             self.begin(Stage::Fixing)?;
-            let before = self.desk.changes()?;
+            let before = self.desk.changes(&self.start)?;
             self.ask(brief::fix(&failures, self.tools.answer), false)?;
-            if self.desk.changes()? == before && self.refused.is_none() {
+            if self.desk.changes(&self.start)? == before && self.refused.is_none() {
                 return Err(halt(
                     format!(
                         "Der Agent findet keine Lösung für rote Prüfungen: {}",
@@ -725,12 +981,13 @@ impl<R: DirRunner> Run<'_, '_, R> {
             }
             self.keep_secrets_out()?;
             self.save("fix(deps): Prüfungen nach der Umstellung reparieren")?;
+            self.keep()?;
         }
     }
 
     /// Verlorene Tests und stummgeschaltete Prüfungen.
     fn note_tests(&mut self) -> Result<(), Stop> {
-        let files = self.desk.changes()?;
+        let files = self.desk.changes(&self.start)?;
         let (before, after) = inventory(&files);
         self.state.alarms = compare(&before, &after);
         if !self.state.untested {
@@ -763,7 +1020,6 @@ impl<R: DirRunner> Run<'_, '_, R> {
 
     /// Sucht Reste, wörtlich und mit frischen Augen, und lässt sie entfernen.
     fn sweep(&mut self) -> Result<(), Stop> {
-        let mut sweeps = 0;
         loop {
             self.begin(Stage::Leftovers)?;
             let hits = finds::leftovers(&self.desk.root, &self.desk.aside, &self.state.old);
@@ -792,17 +1048,18 @@ impl<R: DirRunner> Run<'_, '_, R> {
             if open.is_empty() {
                 return Ok(());
             }
-            if sweeps == SWEEPS {
+            if self.sweeps >= SWEEPS {
                 return Err(halt(
                     "Es stehen noch Stellen der alten Version im Projekt.",
                     "",
                 ));
             }
-            sweeps += 1;
+            self.sweeps += 1;
             self.begin(Stage::Fixing)?;
             self.ask(brief::rest(&open, self.tools.answer), false)?;
             self.keep_secrets_out()?;
             self.save("refactor(deps): Reste der alten Version entfernen")?;
+            self.keep()?;
             self.verify()?;
         }
     }

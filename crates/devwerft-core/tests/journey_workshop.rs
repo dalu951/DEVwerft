@@ -2309,6 +2309,31 @@ fn refused(site: &mut Site) -> Trouble {
     trouble
 }
 
+/// Kommt gerade nicht weiter: Das Produkt ist unberührt, die Kopie bleibt.
+fn paused(site: &mut Site) -> Trouble {
+    let before = head(site);
+    let trouble = site
+        .with(|j, crew| crew.overhaul(j, &alt()))
+        .expect_err("unterbrochen");
+    assert_eq!(head(site), before);
+    assert_eq!(site.copies().list(&repo(site)).unwrap().len(), 1);
+    trouble
+}
+
+fn repo(site: &Site) -> devwerft_core::git::Repo {
+    devwerft_core::git::Repo::open(site.root()).unwrap()
+}
+
+fn at_limit() -> Move {
+    Box::new(|copy| {
+        fs::write(copy.join("halb.txt"), "halb").unwrap();
+        Err(FlowError::Limit {
+            message: "usage limit reached".into(),
+            until: None,
+        })
+    })
+}
+
 fn tidy(site: &Site) {
     assert_eq!(site.branches(), site.journey.base);
     assert_eq!(git(site.root(), &["status", "--porcelain"]), "");
@@ -2427,11 +2452,59 @@ fn eine_nutzungsgrenze_bleibt_bei_der_umstellung_eine() {
     });
     for stop in [limit, said] {
         let mut site = outgrown(vec![stop], works());
-        assert!(matches!(refused(&mut site), Trouble::Limit(_)));
+        assert!(matches!(paused(&mut site), Trouble::Limit(_)));
     }
     let blocked = says(r#"{"steps": [], "blocked": "Braucht ein neues Node."}"#);
     let mut site = outgrown(vec![blocked], works());
     assert!(matches!(refused(&mut site), Trouble::Failed(_)));
+}
+
+#[test]
+fn nach_einer_unterbrechung_geht_der_umbau_in_derselben_kopie_weiter() {
+    let moves = vec![says(SWITCH), at_limit()];
+    let mut site = outgrown(moves, works());
+    let far = |site: &mut Site| site.with(|_, crew| crew.overhaul_reached(&alt()));
+    assert_eq!(far(&mut site), 0);
+    paused(&mut site);
+    let planned = far(&mut site);
+    assert!(planned > 0);
+    // Inzwischen kam etwas dazu.
+    fs::write(site.root().join("notiz.txt"), "vom Menschen").unwrap();
+    site.with(|j, crew| crew.settle(j)).unwrap();
+
+    // Geplant wird nicht noch einmal, das wäre hier ein unerwarteter Auftrag.
+    *site.moves.borrow_mut() = [writes("neu.txt", "neuer Aufruf"), says(NOTHING_LEFT)].into();
+    site.with(|j, crew| crew.overhaul(j, &alt())).unwrap();
+    for file in ["neu.txt", "notiz.txt"] {
+        assert!(site.root().join(file).exists(), "{file}");
+    }
+    assert!(!site.root().join("halb.txt").exists());
+    assert_eq!(far(&mut site), 0);
+    tidy(&site);
+}
+
+#[test]
+fn einen_umbau_den_niemand_mehr_will_raeumt_die_pflege_weg() {
+    let mut site = outgrown(vec![at_limit()], works());
+    paused(&mut site);
+    site.with(|j, crew| crew.update(j)).unwrap();
+    assert_eq!(site.with(|_, crew| crew.overhaul_reached(&alt())), 0);
+    assert!(site.copies().list(&repo(&site)).unwrap().is_empty());
+}
+
+#[test]
+fn nach_dem_zurueckgehen_beginnt_der_umbau_auf_dem_alten_stand_neu() {
+    let mut site = outgrown(vec![says(SWITCH), at_limit()], works());
+    let before = head(&site);
+    fs::write(site.root().join("spaeter.txt"), "x").unwrap();
+    site.with(|j, crew| crew.settle(j)).unwrap();
+    paused(&mut site);
+    git(site.root(), &["reset", "-q", "--hard", &before]);
+    *site.moves.borrow_mut() = good().into();
+    site.with(|j, crew| crew.overhaul(j, &alt())).unwrap();
+    assert!(!site.root().join("spaeter.txt").exists());
+    assert!(site.root().join("neu.txt").exists());
+    tidy(&site);
 }
 
 #[test]

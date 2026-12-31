@@ -12,7 +12,7 @@ use crate::journey::{Journey, Need};
 use crate::logins::Barred;
 use crate::review::Review;
 use crate::talks::{Round, Stage};
-use crate::upgrade::{Ending, Upgrade};
+use crate::upgrade::{CLOSED, Ending, Upgrade};
 use crate::uptime::Trouble;
 
 /// Länge von Titel und Einzelheit in der Liste.
@@ -246,6 +246,9 @@ pub fn upgrade_id(id: u64) -> String {
 pub fn upgrade(upgrade: &Upgrade) -> Option<Item> {
     let (reason, detail) = match upgrade.state.ending.as_ref()? {
         Ending::Done => (Reason::Finished, ""),
+        Ending::Stopped { reason, .. } if upgrade.state.resumable && reason == CLOSED => {
+            (Reason::CutOff, "")
+        }
         Ending::Stopped { reason, .. } => (Reason::Failed, reason.as_str()),
         // Wer selbst anhielt, weiß es.
         Ending::Cancelled => return None,

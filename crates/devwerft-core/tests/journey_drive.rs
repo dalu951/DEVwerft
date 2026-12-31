@@ -75,6 +75,8 @@ struct Script {
     trial: Option<Report>,
     majors: Vec<Jump>,
     overhaul: VecDeque<Result<(), Trouble>>,
+    /// Jeder Anlauf einer Umstellung bringt etwas fertig.
+    advances: bool,
 }
 
 impl Script {
@@ -252,6 +254,9 @@ impl Crew for Script {
     fn majors(&mut self, _: &Journey) -> Vec<Jump> {
         self.calls.push("majors".into());
         self.majors.clone()
+    }
+    fn overhaul_reached(&mut self, _: &Jump) -> usize {
+        self.count("overhaul") * usize::from(self.advances)
     }
     fn overhaul(&mut self, _: &Journey, jump: &Jump) -> Result<Built, Trouble> {
         self.calls.push(format!("overhaul {}", jump.title()));
@@ -1418,6 +1423,24 @@ fn ohne_netz_wartet_die_umstellung_aber_nicht_ewig() {
     }
     assert_eq!(j.status, Status::Idle);
     assert!(j.overhaul.failed.is_some());
+}
+
+#[test]
+fn eine_lange_umstellung_darf_mehrere_kontingente_brauchen() {
+    let (mut j, mut crew) = with_major();
+    let day = NOW + CARE_EVERY;
+    run_at(&mut j, &mut crew, day);
+    j.answer_overhaul(true, day);
+    crew.advances = true;
+    crew.overhaul = VecDeque::from([(); 6].map(|()| Err(Trouble::Limit("limit".into()))));
+    for _ in 0..6 {
+        run_at(&mut j, &mut crew, day);
+        assert!(matches!(j.status, Status::Waiting { .. }), "{:?}", j.status);
+        j.resume();
+    }
+    run_at(&mut j, &mut crew, day);
+    assert_eq!(crew.count("overhaul"), 7);
+    assert!(j.overhaul.wanted.is_none() && j.overhaul.failed.is_none());
 }
 
 #[test]

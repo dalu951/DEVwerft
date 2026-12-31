@@ -151,3 +151,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0134 | [Einträge eines Produkts ansehen und berichtigen](0134-eintraege-ansehen-und-berichtigen.md) |
 | 0135 | [Beispielideen, und Fragen nur bei vagen Ideen](0135-beispielideen-und-rueckfragen.md) |
 | 0141 | [Große Umstellungen in „Mein Produkt“](0141-grosse-umstellungen-im-produkt.md) |
+| 0157 | [Umstellungen nach einem Neustart fortsetzen](0157-umstellung-nach-neustart-fortsetzen.md) |

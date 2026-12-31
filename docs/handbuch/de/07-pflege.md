@@ -21,6 +21,8 @@ Eine neue Hauptversion passt oft nicht mehr zu deinem Code. „Sicher aktualisie
 4. DEVwerft hebt die Version an, der Agent ändert den Code. Danach laufen alle Prüfungen.
 5. Zum Schluss wird nach Resten der alten Version gesucht.
 
+Wird die Umstellung unterbrochen, etwa durch „Anhalten“, eine Nutzungsgrenze oder weil DEVwerft beendet wurde, wähle „Jetzt fortsetzen“. Fertige Schritte bleiben, nur der angefangene beginnt neu. Hat sich der Hauptbranch inzwischen geändert, wird er zuerst eingearbeitet. Passt er nicht mehr zu den fertigen Schritten, beginnt die Umstellung von vorn, und das steht dann dabei. „Verwerfen“ löscht Kopie und Zwischenstand.
+
 Klappt alles, klickst du auf „Pull Request vorschlagen“. Klappt es nicht, steht da, woran es lag. Dein Projekt bleibt in beiden Fällen, wie es war. Prüfungen sehen nicht alles, zum Beispiel nicht das Aussehen. Probiere das Ergebnis deshalb aus, bevor du es übernimmst.
 
 ## Große Pull Requests
