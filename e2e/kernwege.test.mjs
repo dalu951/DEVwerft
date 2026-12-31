@@ -573,6 +573,44 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await finished(app);
   });
 
+  way("Eine Rückmeldung aus dem Produkt wird zum Wunsch", { projects: { Einkauf: LISTE } }, async (app, place, measure) => {
+    await app.close();
+    const dir = place.path("Einkauf");
+    mkdirSync(place.data, { recursive: true });
+    const journey = { project: dir, name: "Einkauf", idea: "Liste", harness: "claude", language: "de", base: "main", stage: "live", status: { state: "paused" }, released: true, created: 1 };
+    writeFileSync(join(place.data, "journeys.json"), JSON.stringify({ [dir]: journey }));
+    const now = Math.floor(Date.now() / 1000);
+    const report = (n, text, hidden = []) => ({ id: `00000000-0000-4000-8000-00000000000${n}`, text, page: "/", at: now - n, hidden });
+    const reports = [
+      report(1, "Speichern geht nicht", [{ source: "report", kind: "text", text: "PWNED" }]),
+      report(2, "Der Speichern-Knopf geht nicht mehr"),
+      report(3, "Schrift zu klein"),
+    ];
+    const url = "http://127.0.0.1:9";
+    writeFileSync(join(place.data, "uptime.json"), JSON.stringify({ [dir]: { address: url, url, checked_at: now, next_at: now + 3600, reports } }));
+    await simple(app, place);
+
+    await app.use("Mein Produkt");
+    await app.sees("2 Meldungen, auf der Seite /");
+    await app.sees("1 versteckte Stelle entfernt");
+    await measure("Rückmeldungen");
+    // Bis hierhin weiß der Agent von nichts.
+    const inbox = () => JSON.parse(readFileSync(join(place.data, "journeys.json"), "utf8"))[dir].inbox ?? [];
+    assert.deepEqual(inbox(), []);
+    await app.reach("Was soll dein Agent daran ändern? (freiwillig)");
+    await app.type("Bitte auch am Handy prüfen");
+    await app.use("Als Wunsch übernehmen");
+    await app.sees("Ist notiert. Dein Agent kümmert sich als Nächstes darum.");
+    await app.sees("2 Rückmeldungen aus deinem Produkt umsetzen: Bitte auch am Handy prüfen");
+    const [wish, ...more] = inbox();
+    assert.equal(more.length, 0);
+    assert.match(wish, /<untrusted-data source="report">\nPage: \/\n\nSpeichern geht nicht\n/);
+    assert.ok(!wish.includes("PWNED") && !wish.includes("Schrift"));
+    await app.use("Abhaken");
+    await app.until("die leere Karte", async () => !(await app.text()).includes("Schrift zu klein"));
+    assert.equal(inbox().length, 1);
+  });
+
   way("Einträge eines Produkts berichtigen", { projects: { Einkauf: { ...LISTE, ".gitignore": "data/\n", ".devwerft/project.json": '{"starter":"web-data"}', "server/main.js": "", "server/db.js": "" } } }, async (app, place, measure) => {
     await app.close();
     const dir = place.path("Einkauf");

@@ -169,3 +169,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0155 | [Ladezeit und Größe der Startseite messen](0155-ladezeit-und-groesse.md) |
 | 0152 | [Automationen beginnen nach einer Nutzungsgrenze einmal neu](0152-automationen-nach-nutzungsgrenze.md) |
 | 0153 | [Fotos und Dateien in Produkten](0153-fotos-und-dateien.md) |
+| 0154 | [Rückmeldungen der Nutzer werden Wünsche](0154-rueckmeldungen-werden-wuensche.md) |

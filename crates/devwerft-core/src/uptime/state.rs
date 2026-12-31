@@ -1,6 +1,6 @@
 //! Was der Wächter weiß, je Projekt ein Eintrag in `uptime.json`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use super::domain::Registration;
 use super::faults::{Fault, genuine};
 use super::probe::{Eyes, has_own_domain};
+use super::reports::Report;
 use super::{Answer, Certificate};
 use crate::storage::{with_path_lock, write_atomic};
 
@@ -148,6 +149,10 @@ pub struct Watch {
     faults_at: i64,
     /// Das Produkt gibt seine Fehler heraus.
     pub tells_faults: bool,
+    /// Meldungen der Menschen, die das Produkt benutzen, wie es sie zuletzt nannte.
+    reports: Vec<Report>,
+    /// Davon hat der Mensch diese schon angenommen oder abgehakt.
+    settled: BTreeSet<String>,
     /// Die letzten Wechsel, der jüngste zuletzt.
     pub turns: Vec<Turn>,
 }
@@ -172,6 +177,8 @@ impl Default for Watch {
             faults: Vec::new(),
             faults_at: 0,
             tells_faults: false,
+            reports: Vec::new(),
+            settled: BTreeSet::new(),
             turns: Vec::new(),
         }
     }
@@ -188,6 +195,7 @@ pub struct Findings {
     certificate: Option<Option<Certificate>>,
     registration: Option<Option<Registration>>,
     faults: Option<Option<Vec<Fault>>>,
+    reports: Option<Vec<Report>>,
 }
 
 impl Findings {
@@ -213,6 +221,7 @@ pub fn look(watch: &Watch, subject: &Subject, eyes: &impl Eyes, now: i64, all: b
         certificate: None,
         registration: None,
         faults: None,
+        reports: None,
     };
     if !eyes.connected(url) {
         return found;
@@ -244,6 +253,7 @@ pub fn look(watch: &Watch, subject: &Subject, eyes: &impl Eyes, now: i64, all: b
             eyes.faults(url, key)
                 .map(|faults| genuine(faults, &subject.project)),
         );
+        found.reports = eyes.reports(url, key);
     }
     found
 }
@@ -272,7 +282,13 @@ impl Watch {
 
     /// Es steht etwas anderes online: beginnt nach kurzer Ruhe neu.
     pub fn restart(&mut self, now: i64) {
+        // Was gemeldet wurde, ist mit einer neuen Fassung nicht erledigt.
+        let (url, reports) = (
+            std::mem::take(&mut self.url),
+            std::mem::take(&mut self.reports),
+        );
         self.forget();
+        (self.url, self.reports) = (url, reports);
         self.quiet_until = now + SETTLE;
     }
 
@@ -285,6 +301,7 @@ impl Watch {
             // War das Produkt gestört, soll eine neue Fassung es auch wieder
             // „da“ melden können.
             turns: std::mem::take(&mut self.turns),
+            settled: std::mem::take(&mut self.settled),
             ..Self::default()
         };
     }
@@ -351,6 +368,29 @@ impl Watch {
                 self.faults = faults;
             }
         }
+        // Was das Produkt nicht mehr nennt, ist auch hier weg, etwa weil jemand
+        // sein Konto gelöscht hat.
+        if let Some(reports) = found.reports {
+            self.settled
+                .retain(|id| reports.iter().any(|r| r.id == *id));
+            self.reports = reports;
+        }
+    }
+
+    /// Meldungen, um die sich noch niemand gekümmert hat, die neueste zuerst.
+    pub fn reports(&self, url: &str) -> Vec<Report> {
+        if !self.enabled || self.url != url {
+            return Vec::new();
+        }
+        let open = |r: &&Report| !self.settled.contains(&r.id);
+        self.reports.iter().filter(open).cloned().collect()
+    }
+
+    /// Diese Meldungen sind angenommen oder abgehakt.
+    pub fn settle(&mut self, ids: &[String]) {
+        let known = |id: &&String| self.reports.iter().any(|r| r.id == **id);
+        let done: Vec<String> = ids.iter().filter(known).cloned().collect();
+        self.settled.extend(done);
     }
 
     fn turn(&mut self, answer: Answer, now: i64) {

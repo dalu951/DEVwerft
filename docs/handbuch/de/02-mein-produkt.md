@@ -397,6 +397,17 @@ Ist dein Produkt online, sieht DEVwerft alle 15 Minuten nach, ob es erreichbar i
 - **Fehler im Betrieb:** Produkte mit Anmeldung zählen in ihrer Datenbank, wenn etwas abstürzt: Art, Stelle im Code und Adresse, nie Eingaben oder Konten. „Fehler reparieren lassen“ gibt sie als Wunsch an deinen Agenten. Die Meldung endet, sobald die neue Fassung auf deinem Server läuft.
 - **Fehlalarm:** Ist dein eigener Internetanschluss gestört, kann das wie ein Ausfall aussehen. DEVwerft versucht es deshalb mehrmals, bevor es sich meldet.
 
+### Was andere melden
+
+Neue Produkte mit Anmeldung haben einen Knopf „Etwas stimmt nicht“. Wer angemeldet ist, schreibt dort, was nicht klappt. DEVwerft holt die Meldungen etwa stündlich von deinem Server ab, „Jetzt nachsehen“ holt sie sofort. Du findest sie bei deinem Produkt unter „Rückmeldungen“ und als Hinweis unter **Wartet auf dich**. Meldungen zur selben Sache stehen zusammen.
+
+- **Als Wunsch übernehmen:** Erst damit bekommt dein Agent die Meldung. Schreib dazu, was er ändern soll, wenn du es genauer weißt. Danach bringst du die neue Fassung auf deinen Server.
+- **Abhaken:** Die Meldung verschwindet, am Produkt ändert sich nichts.
+- **Wer was sieht:** Du siehst Text, Seite und Zeit, aber nicht, von wem die Meldung kommt. Das und dass ein KI-Dienst den Text bekommen kann, steht im Produkt über dem Knopf zum Abschicken.
+- **Versteckte Anweisungen:** Enthält eine Meldung Text, den man beim Lesen nicht sieht, entfernt DEVwerft ihn und zeigt ihn dir.
+- **Grenzen:** Fünf Meldungen am Tag je Konto, höchstens 1000 Zeichen. Nach 30 Tagen löscht das Produkt sie. Stört jemand, sperrst du das Konto, dann verschwinden auch seine Meldungen.
+- **Voraussetzung:** Dein Produkt läuft aus dem Paket, das DEVwerft angelegt hat, und du hast seine Adresse eingetragen. Sonst liest niemand mit, und der Knopf fehlt.
+
 ## Gut zu wissen
 
 - Dein Produkt liegt als normaler Ordner auf deinem Rechner. Den Ort siehst du unter „Für Neugierige“.

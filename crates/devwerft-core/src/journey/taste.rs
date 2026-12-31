@@ -20,6 +20,7 @@ use super::picture::Storage;
 use crate::care::scan_secrets;
 use crate::design::{self, DesignChoice, Mode, Motion, TextSize, styles};
 use crate::preview::split;
+use crate::uptime::split_reports;
 
 /// In so vielen Produkten muss ein Wunsch vorkommen, bevor DEVwerft fragt.
 const REPEATED: usize = 2;
@@ -292,7 +293,8 @@ fn wishes_of(journey: &Journey) -> BTreeSet<Topic> {
     // Ein angehefteter Wunsch gilt einer einzigen Stelle.
     let mut found: BTreeSet<Topic> = texts
         .filter(|text| split(text).1.is_none())
-        .flat_map(|text| wished(text))
+        // Rückmeldungen stammen von anderen (ADR-0154).
+        .flat_map(|text| wished(split_reports(text).0))
         .collect();
     if !copied && let Ok(Some(choice)) = design::load(&journey.project) {
         found.extend(styled(&choice));

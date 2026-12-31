@@ -302,7 +302,12 @@ fn produkte_mit_gruppen_ohne_rollen_bestehen_weiter() {
         fs::copy(old.join(file), app.root.join("server").join(file)).unwrap();
     }
     // Auch Nachrichten, Erinnerungen und Dateien gab es damals nicht.
-    for file in ["0004_roles.sql", "0005_messages.sql", "0006_files.sql"] {
+    for file in [
+        "0004_roles.sql",
+        "0005_messages.sql",
+        "0006_files.sql",
+        "0007_reports.sql",
+    ] {
         fs::remove_file(app.root.join("migrations").join(file)).unwrap();
     }
     app.save();

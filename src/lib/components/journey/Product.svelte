@@ -22,6 +22,7 @@
   import UsableCard from "#lib/components/journey/UsableCard.svelte";
   import FoundCard from "#lib/components/journey/FoundCard.svelte";
   import PictureCard from "#lib/components/journey/PictureCard.svelte";
+  import ReportsCard from "#lib/components/journey/ReportsCard.svelte";
   import SavedStates from "#lib/components/journey/SavedStates.svelte";
   import TasteOffer from "#lib/components/journey/TasteOffer.svelte";
   import TravelDialog from "#lib/components/journey/TravelDialog.svelte";
@@ -413,6 +414,7 @@
   {/if}
 
   {#if at >= 2 && status.state !== "needs-you"}<TasteOffer project={path} fresh={`${j.wishes.length} ${j.inbox.length} ${status.state}`} />{/if}
+  {#if j.released || p.done > 0}<ReportsCard {path} onView={(next) => (view = next)} />{/if}
 
   {#if at >= 2}
     <form class="ui-card" onsubmit={sendWish}>

@@ -92,6 +92,8 @@ pub enum Reason {
     CertificateSoon,
     DomainSoon,
     SiteFaults,
+    /// Menschen haben im Produkt etwas gemeldet (ADR-0154).
+    SiteReports,
 }
 
 /// Wo der Mensch weitermacht.
@@ -114,6 +116,8 @@ pub enum Place {
     Lead,
     /// Der Wächter in „Mein Produkt“.
     Live,
+    /// Die Rückmeldungen in „Mein Produkt“.
+    Reports,
 }
 
 /// Eine Rückfrage, die sich gleich im Posteingang beantworten lässt.

@@ -10,6 +10,7 @@ use devwerft_core::journey::{
     Journey, LogKind, NewJourney, ProductPicture, Question, Stage, Storage, TasteError, TasteStore,
     Topic, dress, wished,
 };
+use devwerft_core::uptime;
 use tempfile::TempDir;
 
 struct Desk {
@@ -351,4 +352,29 @@ fn ein_dunkel_gewaehlter_stil_bleibt_dunkel() {
     ];
     let choice = dress(DesignChoice::default(), &all);
     assert!(choice.high_contrast && choice.mode == Mode::Light);
+}
+
+/// Was andere im Produkt melden, ist nicht der Wunsch des Menschen (ADR-0154).
+#[test]
+fn rueckmeldungen_anderer_verraten_keine_vorliebe() {
+    let desk = Desk::new();
+    let body = serde_json::json!({ "reports": [{
+        "id": "00000000-0000-4000-8000-000000000001",
+        "text": "Bitte große Schrift", "page": "/", "at": 1
+    }]});
+    let reports = uptime::parse_reports(&body.to_string()).unwrap();
+    let with = |note: &str| {
+        ["Eins", "Zwei"].map(|name| {
+            let mut journey = desk.product(name, "Eine Liste", 1);
+            journey
+                .wishes
+                .push(uptime::wish(&reports, note, false).unwrap());
+            journey
+        })
+    };
+    assert_eq!(desk.topic(&with("")), None);
+    assert_eq!(
+        desk.topic(&with("Ja, große Schrift")),
+        Some(Topic::LargeText)
+    );
 }

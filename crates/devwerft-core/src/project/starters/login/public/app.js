@@ -5,6 +5,7 @@ import { confirmed, showGroups } from "./groups.js";
 import { showLink, takeCode } from "./links.js";
 import { openMailLink, showMessages } from "./messages.js";
 import "./reminders.js";
+import { showReport } from "./report.js";
 import { closeTable } from "./transfer.js";
 
 const get = (id) => document.getElementById(id);
@@ -60,6 +61,7 @@ async function show(user, wanted) {
     if (user.admin) await showAccounts(user);
     await showGroups(user, wanted);
     await showMessages();
+    await showReport();
   } finally {
     // Erst jetzt, sonst rutscht beim Laden alles nach unten und ein Klick geht daneben.
     if (inside && turn === shown) reveal(true);

@@ -123,6 +123,7 @@ export default {
   "Die Datenbank hat nicht geantwortet.": "The database did not respond.",
   "Dein Produkt braucht einen eigenen Server. Nimm es als Ordner mit.": "Your product needs its own server. Take it with you as a folder.",
   "Dieser Rechner hat gerade keine Verbindung ins Internet.": "This computer has no internet connection right now.",
+  "Diese Rückmeldung gibt es nicht mehr.": "This feedback no longer exists.",
   "Es ließ sich kein Schlüssel erzeugen.": "No key could be created.",
   "Der Stand des Wächters ist nicht lesbar: {e}": "The watcher’s state could not be read: {e}",
   "Der Stand des Wächters wurde nicht gespeichert: {e}": "The watcher’s state was not saved: {e}",

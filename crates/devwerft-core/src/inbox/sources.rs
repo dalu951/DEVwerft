@@ -13,7 +13,7 @@ use crate::logins::Barred;
 use crate::review::Review;
 use crate::talks::{Round, Stage};
 use crate::upgrade::{Ending, Upgrade};
-use crate::uptime::Trouble;
+use crate::uptime::{Report, Trouble};
 
 /// Länge von Titel und Einzelheit in der Liste.
 const SUBJECT: usize = 140;
@@ -420,6 +420,23 @@ pub fn live(project: &Path, host: &str, trouble: &Trouble, at: i64) -> Item {
             at,
         )
     }
+}
+
+/// Menschen haben im Produkt etwas gemeldet. Kommt eine Meldung dazu, ist es
+/// eine neue Sache. Ihre Worte stehen nicht im Posteingang.
+pub fn reports(project: &Path, host: &str, reports: &[Report], at: i64) -> Option<Item> {
+    let newest = reports.first()?;
+    Some(Item {
+        project: Some(project.to_path_buf()),
+        subject: shorten(host, SUBJECT),
+        ..item(
+            format!("reports:{}:{}", project.display(), newest.id),
+            Kind::Live,
+            Reason::SiteReports,
+            Place::Reports,
+            at,
+        )
+    })
 }
 
 /// Arbeit im Hintergrund wartet, weil im Projekt Neues nicht freigegeben ist.
