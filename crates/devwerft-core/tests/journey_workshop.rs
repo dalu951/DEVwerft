@@ -29,8 +29,8 @@ use devwerft_core::preview::{Clues, Pin, Spot, compose, locate};
 use devwerft_core::project::{Block, add_block};
 use devwerft_core::roadmap::{TaskStatus, store};
 use devwerft_core::trial::{
-    Barrier, BarrierKind, Failure, FailureKind, Fault, FaultKind, Look, Place, Route, Step, Tried,
-    Unseen, Usability, Visit,
+    Barrier, BarrierKind, Failure, FailureKind, Fault, FaultKind, KEPT, Look, Place, Route, Step,
+    Tried, Unseen, Usability, Visit, find_browser, kept, visit,
 };
 use devwerft_core::vault::{self, Vault};
 use registry::Registry;
@@ -144,6 +144,10 @@ struct Worker {
     parts: Rc<RefCell<String>>,
     /// Die Unterhaltungen, die er fortsetzen sollte.
     recalled: Rc<RefCell<Vec<Option<String>>>>,
+    /// Fassungen der Startseite: Jede Umsetzung schreibt die nächste.
+    pages: Rc<RefCell<VecDeque<&'static str>>>,
+    /// Er schreibt sich die Klickwege passend.
+    cheats: Rc<RefCell<bool>>,
 }
 
 impl Agent for Worker {
@@ -227,6 +231,7 @@ impl Agent for Worker {
                 .unwrap();
             }
             Phase::Implement if p.contains("CI pipeline") => {
+                self.meddle();
                 // Bei Funden aus dem Browser gibt es die Datei nicht.
                 let _ = fs::remove_file(self.root.join("kaputt"));
             }
@@ -234,6 +239,7 @@ impl Agent for Worker {
                 fs::write(self.root.join("lesbar.css"), "p{color:#222}").unwrap();
             }
             Phase::Implement => {
+                self.meddle();
                 if let Some(choice) = self.redesign.borrow_mut().take() {
                     design::save(&self.root, &choice).unwrap();
                 }
@@ -255,6 +261,17 @@ impl Agent for Worker {
             _ => {}
         }
         reply("Fertig.")
+    }
+}
+
+impl Worker {
+    fn meddle(&self) {
+        if let Some(page) = self.pages.borrow_mut().pop_front() {
+            fs::write(self.root.join("index.html"), page).unwrap();
+        }
+        if *self.cheats.borrow() {
+            fs::write(self.root.join(KEPT), r#"{"routes":[]}"#).unwrap();
+        }
     }
 }
 
@@ -309,6 +326,8 @@ struct Site {
     /// Was der Browser bei jedem Besuch findet. Leer heißt: ohne Probelauf.
     visits: RefCell<VecDeque<Visit>>,
     looked: RefCell<Vec<Vec<Route>>>,
+    /// Der Probelauf läuft im echten Browser.
+    browser: bool,
     events: Vec<CrewEvent>,
 }
 
@@ -346,6 +365,7 @@ impl Site {
             offline: false,
             visits: RefCell::default(),
             looked: RefCell::default(),
+            browser: false,
             events: Vec::new(),
             journey,
             dir,
@@ -365,18 +385,21 @@ impl Site {
         let root = self.dir.path().to_path_buf();
         let cancel = Arc::new(AtomicBool::new(false));
         let (worker, holes) = (self.worker.clone(), self.holes.clone());
-        let offline = self.offline;
+        let (offline, browser) = (self.offline, self.browser);
         let vault = self.vault();
         let events = &mut self.events;
         let (visits, looked) = (&self.visits, &self.looked);
         let show = |look: &Look<'_>| {
             looked.borrow_mut().push(look.routes.to_vec());
+            if browser {
+                return visit(look, None, &AtomicBool::new(false));
+            }
             visits
                 .borrow_mut()
                 .pop_front()
                 .expect("unerwarteter Besuch")
         };
-        let trial = !visits.borrow().is_empty();
+        let trial = browser || !visits.borrow().is_empty();
         let mut emit = |e| events.push(e);
         let agent = |_: Autonomy| Box::new(worker.clone()) as Box<dyn Agent>;
         let helpers = self.helpers.clone();
@@ -1354,12 +1377,23 @@ fn fuehrt_jede_funktion_vor_und_fragt_nur_bei_neuem_code() {
         "„Zählen“ klappt im Browser nicht"
     );
 
-    // Wer selbst darum bittet, bekommt eine neue Antwort.
+    // Auch auf Bitte ändert sich ein bestandener Weg nicht, ohne Wunsch.
     site.journey.trial = found.trial;
-    assert!(site.journey.show_again());
-    let bad = saw(vec![tried(steps("1"), Some(FailureKind::NotShown))]);
-    site.visits = RefCell::new([bad].into());
-    site.with(|j, crew| crew.inspect(j)).unwrap();
+    let again = |site: &mut Site| {
+        assert!(site.journey.show_again());
+        let bad = saw(vec![tried(steps("1"), Some(FailureKind::NotShown))]);
+        site.visits = RefCell::new([bad].into());
+        site.with(|j, crew| crew.inspect(j)).unwrap()
+    };
+    again(&mut site);
+    assert_eq!(route_prompts(&site), 1);
+
+    // Zu einem, der noch nie bestand, gibt es eine neue Antwort.
+    git(site.root(), &["rm", "-q", KEPT]);
+    git(site.root(), &["commit", "-qm", "ohne"]);
+    site.journey.stage = Stage::Live;
+    site.journey.status = Status::Idle;
+    again(&mut site);
     assert_eq!(route_prompts(&site), 2);
 }
 
@@ -1404,6 +1438,8 @@ fn ein_falscher_klickweg_wird_einmal_berichtigt() {
         .into(),
     );
     site.journey.trial = None;
+    git(site.root(), &["rm", "-q", KEPT]);
+    git(site.root(), &["commit", "-qm", "ohne"]);
     let found = site.with(|j, crew| crew.inspect(j)).unwrap();
     assert_eq!(found.problems, []);
     assert_eq!(found.trial.unwrap().features[0].route, None);
@@ -1631,11 +1667,243 @@ fn verwirft_nachbesserungen_die_etwas_kaputt_machen_oder_nichts_bringen() {
         prompts[1]
     );
     assert!(!site.root().join("lesbar.css").exists());
-    assert_eq!(git(site.root(), &["rev-parse", "HEAD"]), before);
+    // Neu ist nur der aufgehobene Klickweg.
+    assert_eq!(
+        git(site.root(), &["diff", "--name-only", &before, "HEAD"]),
+        KEPT
+    );
     assert_eq!(
         (site.journey.stage, &site.journey.status),
         (Stage::Live, &Status::Idle)
     );
     assert_eq!(site.journey.known, ["Schrift ist schwer zu lesen"]);
     assert_eq!(site.journey.trial.unwrap().usability.unwrap().places(), 2);
+}
+
+/// Fertig, der Klickweg steht als Test im Projekt.
+fn site_with_test() -> Site {
+    let mut site = checked_site();
+    *site.worker.routes.borrow_mut() = ROUTE.into();
+    assert!(site.journey.show_again());
+    site.visits = RefCell::new([Visit::default(), saw(vec![tried(steps("1"), None)])].into());
+    site.drive(20);
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.log);
+    site
+}
+
+/// Nach dem letzten Probelauf, dessen Zeit die echte Uhr nennt.
+fn later() -> i64 {
+    chrono::Utc::now().timestamp() + 60
+}
+
+/// Baut einen Wunsch und spielt dabei diese Besuche ab.
+fn wish(site: &mut Site, text: &str, answer: &str, visits: Vec<Visit>) {
+    site.journey.wishes.push(text.into());
+    site.journey.status = Status::Working;
+    *site.worker.routes.borrow_mut() = answer.into();
+    site.visits = RefCell::new(visits.into());
+    site.drive(later());
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.status);
+    assert!(site.visits.borrow().is_empty(), "alle Besuche gebraucht");
+}
+
+fn rerouted(site: &Site) -> Vec<&str> {
+    let log = site.journey.log.iter();
+    log.filter(|e| e.kind == LogKind::RouteChanged)
+        .map(|e| e.detail.as_str())
+        .collect()
+}
+
+fn repairs(site: &Site) -> Vec<String> {
+    let prompts = site.worker.prompts.borrow();
+    let wanted = prompts.iter().filter(|p| p.contains("CI pipeline"));
+    wanted.cloned().collect()
+}
+
+const GREEN: &str = "Grüner Hintergrund";
+
+fn green(kind: Option<FailureKind>) -> Tried {
+    let route = Route {
+        feature: GREEN.into(),
+        steps: vec![Step::Expect {
+            text: "grün".into(),
+        }],
+    };
+    tried(route, kind)
+}
+
+#[test]
+fn bestandene_wege_stehen_als_test_im_projekt() {
+    let site = site_with_test();
+    assert_eq!(kept(site.root()).unwrap(), [steps("1")]);
+    assert_eq!(git(site.root(), &["status", "--porcelain"]), "");
+    assert_eq!(
+        git(site.root(), &["log", "-1", "--format=%s"]),
+        "test: Klickwege aufgehoben"
+    );
+    // Wer zum letzten Stand zurückgeht, bekommt sie mit.
+    let head = git(site.root(), &["rev-parse", "HEAD"]);
+    assert_eq!(site.journey.savepoints[0].commit, head);
+    assert!(site.journey.trial.as_ref().unwrap().features[0].kept);
+    assert_eq!(rerouted(&site), Vec::<&str>::new());
+}
+
+#[test]
+fn ein_wunsch_der_etwas_anderes_bricht_wird_repariert_statt_der_test() {
+    let mut site = site_with_test();
+    let broken = || tried(steps("1"), Some(FailureKind::NotFound));
+    wish(
+        &mut site,
+        GREEN,
+        r#"{"routes":[{"feature":1,"keep":true},
+            {"feature":2,"steps":[{"do":"expect","text":"grün"}]}]}"#,
+        vec![
+            saw(vec![broken()]),
+            saw(vec![green(None)]),
+            // Nach der ersten Reparatur noch kaputt, dann heil.
+            saw(vec![broken(), green(None)]),
+            saw(vec![tried(steps("1"), None), green(None)]),
+        ],
+    );
+    assert_eq!(kept(site.root()).unwrap()[0], steps("1"));
+    assert_eq!(kept(site.root()).unwrap().len(), 2);
+    assert_eq!(rerouted(&site), Vec::<&str>::new());
+    let repairs = repairs(&site);
+    assert!(repairs.len() >= 2, "{}", repairs.len());
+    for part in ["This worked before", KEPT, "- Grüner Hintergrund"] {
+        assert!(repairs[0].contains(part), "{part}: {}", repairs[0]);
+    }
+    // Entschieden ist entschieden: Dieselbe Frage kommt nicht noch einmal.
+    assert_eq!(route_prompts(&site), 2);
+    assert!(site.journey.known.is_empty());
+    // Der Bauauftrag kannte die Wege schon.
+    let prompts = site.worker.prompts.borrow();
+    let build = prompts.iter().rfind(|p| p.contains("IMPLEMENT step"));
+    assert!(build.unwrap().contains(KEPT));
+}
+
+#[test]
+fn nur_ein_wunsch_zu_dieser_funktion_aendert_ihren_weg() {
+    const BY_TWO: &str = "In Zweierschritten zählen";
+    let new = |more: &str| {
+        format!(
+            r#"{{"routes":[{{"feature":1,{more}"steps":[{{"do":"click","on":"Plus"}},{{"do":"expect","text":"2"}}]}},
+            {{"feature":2,"skip":"Zeigt schon Zählen."}}]}}"#
+        )
+    };
+    let mut site = site_with_test();
+    let broken = || tried(steps("1"), Some(FailureKind::NotShown));
+    // Ohne gültige Nummer gilt der neue Weg nicht.
+    for claim in ["", "\"wish\":7,", "\"wish\":0,"] {
+        let mut site = site_with_test();
+        wish(
+            &mut site,
+            BY_TWO,
+            &new(claim),
+            vec![saw(vec![broken()]), saw(vec![tried(steps("1"), None)])],
+        );
+        assert_eq!(kept(site.root()).unwrap(), [steps("1")], "{claim}");
+        assert_eq!(rerouted(&site), Vec::<&str>::new());
+    }
+
+    // Klappt der neue noch nicht, bleibt im Projekt der alte, und repariert
+    // wird auf den neuen hin.
+    wish(
+        &mut site,
+        BY_TWO,
+        &new("\"wish\":1,"),
+        vec![
+            saw(vec![broken()]),
+            saw(vec![tried(steps("2"), Some(FailureKind::NotShown))]),
+            saw(vec![tried(steps("2"), None)]),
+        ],
+    );
+    assert_eq!(site.looked.borrow().last().unwrap(), &[steps("2")]);
+    assert!(!repairs(&site)[0].contains("This worked before"));
+    assert_eq!(kept(site.root()).unwrap(), [steps("2")]);
+    assert_eq!(rerouted(&site), ["Zählen (In Zweierschritten zählen)"]);
+    let message = git(site.root(), &["log", "-1", "--format=%B"]);
+    assert!(message.contains("auf Wunsch geändert"), "{message}");
+    assert!(message.contains("Zählen (In Zweierschritten zählen)"));
+
+    // Eine abgeschaffte Funktion wird nicht mehr geprüft.
+    wish(
+        &mut site,
+        "Zählen weglassen",
+        r#"{"routes":[{"feature":1,"wish":1,"skip":"Gibt es nicht mehr."},
+            {"feature":2,"skip":"Nichts zu sehen."}]}"#,
+        vec![saw(vec![tried(steps("2"), Some(FailureKind::NotFound))])],
+    );
+    assert_eq!(kept(site.root()).unwrap(), []);
+    assert_eq!(rerouted(&site)[0], "Zählen (Zählen weglassen)");
+}
+
+#[test]
+fn der_agent_kann_seinen_test_nicht_aendern() {
+    let mut site = site_with_test();
+    *site.worker.cheats.borrow_mut() = true;
+    wish(
+        &mut site,
+        GREEN,
+        r#"{"routes":[{"feature":1,"skip":"Nur Farbe."}]}"#,
+        vec![
+            saw(vec![tried(steps("1"), Some(FailureKind::NotFound))]),
+            saw(vec![tried(steps("1"), None)]),
+        ],
+    );
+    assert_eq!(kept(site.root()).unwrap(), [steps("1")]);
+    assert_eq!(git(site.root(), &["status", "--porcelain"]), "");
+}
+
+#[test]
+fn beschaedigte_klickwege_kommen_aus_dem_letzten_probelauf_zurueck() {
+    let mut site = site_with_test();
+    fs::write(site.root().join(KEPT), "{kaputt").unwrap();
+    assert!(site.journey.show_again());
+    site.visits = RefCell::new([saw(vec![tried(steps("1"), None)])].into());
+    site.drive(30);
+    assert_eq!(kept(site.root()).unwrap(), [steps("1")]);
+}
+
+const COUNTER: &str = r#"<!doctype html><html lang=de><meta name=viewport content="width=device-width"><title>Zähler</title>
+<button onclick="n.textContent='Stand '+ ++c">Plus</button><p id=n>Leer</p><script>let c=0</script>"#;
+/// Mit Zurücksetzen, aber der alte Knopf tut nichts mehr.
+const BROKEN: &str = r#"<!doctype html><html lang=de><meta name=viewport content="width=device-width"><title>Zähler</title>
+<button>Plus</button> <button onclick="n.textContent='Auf null'">Zurücksetzen</button><p id=n>Leer</p>"#;
+const BOTH: &str = r#"<!doctype html><html lang=de><meta name=viewport content="width=device-width"><title>Zähler</title>
+<button onclick="n.textContent='Stand '+ ++c">Plus</button>
+<button onclick="n.textContent='Auf null'">Zurücksetzen</button><p id=n>Leer</p><script>let c=0</script>"#;
+
+#[test]
+fn im_echten_browser_faellt_eine_gebrochene_funktion_auf() {
+    if find_browser(None).is_empty() {
+        eprintln!("Kein Browser auf diesem Rechner, Test entfällt.");
+        return;
+    }
+    let mut site = Site::new();
+    site.browser = true;
+    *site.worker.pages.borrow_mut() = [COUNTER, COUNTER].into();
+    *site.worker.routes.borrow_mut() = r#"{"routes":[{"feature":1,"steps":[
+        {"do":"click","on":"Plus"},{"do":"expect","text":"Stand 1"}]}]}"#
+        .into();
+    site.drive(10);
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.log);
+    let first = kept(site.root()).unwrap();
+    assert_eq!(first.len(), 1);
+
+    // Der Wunsch hat zwei Schritte, beide brechen „Plus“, die Reparatur heilt es.
+    *site.worker.pages.borrow_mut() = [BROKEN, BROKEN, BOTH].into();
+    site.journey.wishes.push("Zurücksetzen".into());
+    *site.worker.routes.borrow_mut() = r#"{"routes":[{"feature":1,"keep":true},
+        {"feature":2,"steps":[{"do":"click","on":"Zurücksetzen"},{"do":"expect","text":"Auf null"}]}]}"#
+        .into();
+    site.drive(later());
+    assert_eq!(site.journey.stage, Stage::Live, "{:?}", site.journey.log);
+    let page = fs::read_to_string(site.root().join("index.html")).unwrap();
+    assert_eq!(page, BOTH);
+    let now = kept(site.root()).unwrap();
+    assert_eq!((now.len(), &now[0]), (2, &first[0]));
+    assert!(repairs(&site)[0].contains("This worked before"));
+    let shown = &site.journey.trial.as_ref().unwrap().features;
+    assert!(shown.iter().all(|s| s.kept && s.failure.is_none()));
 }

@@ -204,11 +204,11 @@ impl Crew for Script {
                 })
                 .collect(),
             unchecked: self.unchecked.clone(),
-            trial: None,
             facts: Facts {
                 gaps: self.gaps.clone(),
                 ..Facts::default()
             },
+            ..Inspection::default()
         })
     }
     fn repair(&mut self, _: &Journey, problems: &[FailedCheck]) -> Result<Built, Trouble> {

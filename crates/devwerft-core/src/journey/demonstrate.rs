@@ -1,23 +1,31 @@
 //! Der Probelauf im echten Browser als Teil der Endkontrolle (ADR-0063).
 //! Klickwege vom letzten Mal laufen ohne Modell. Der Agent wird nur gefragt,
 //! wenn sich am Produkt etwas geändert hat und ein Weg fehlt oder scheitert.
+//!
+//! Ein bestandener Weg wird zum dauerhaften Test im Projekt (ADR-0125). Danach
+//! ändert ihn nur noch ein Wunsch, der genau diese Funktion betrifft.
 
 use super::drive::Problem;
 use super::model::{Journey, LogKind};
 use super::picture::language_name;
 use super::trouble::Trouble;
-use super::workshop::{CrewEvent, Workshop};
+use super::workshop::{CrewEvent, Workshop, failed as trouble, git};
 use crate::care::DirRunner;
 use crate::ciwatch::FailedCheck;
+use crate::diagnostics;
 use crate::foreign::{Source, clean};
 use crate::publish::changed_since;
 use crate::trial::{
-    BarrierKind, DIR, Failure, FailureKind, Fault, FaultKind, Look, Report, Route, Shown, Tried,
-    Usability, Visit, ask_again, ask_routes, parse_routes, save,
+    Answer, BarrierKind, DIR, FailureKind, Fault, FaultKind, Guarded, KEPT, Look, Proposal, Report,
+    Route, Shown, Tried, Usability, Visit, ask_again, ask_routes, keep, kept, parse_routes, save,
 };
 
 /// So viele Wünsche werden zusätzlich zu den Funktionen vorgeführt.
 const MAX_WISHES: usize = 8;
+/// So viele Wünsche kommen höchstens als Grund für einen neuen Weg infrage.
+const MAX_REASONS: usize = 20;
+/// So viel von einem Wunsch steht im Verlauf.
+const MAX_WISH: usize = 160;
 
 /// Name des Arbeitsschritts für die laufende Anzeige.
 const TOOL: &str = "browser";
@@ -27,6 +35,8 @@ pub(super) struct Shows {
     pub report: Report,
     pub problems: Vec<Problem>,
     pub barriers: Vec<FailedCheck>,
+    pub rerouted: Vec<String>,
+    pub recorded: Option<String>,
 }
 
 impl<R: DirRunner + Clone> Workshop<'_, R> {
@@ -45,14 +55,29 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
                 .and_then(|b| b.features.iter().find(|s| s.feature == feature))
                 .cloned()
         };
-        let mut shown: Vec<Shown> = features(journey)
+        let mut book = Book::open(journey);
+        let mut list = features(journey);
+        // Was einmal ging, bleibt dabei, auch wenn der Wunsch dazu lange her ist.
+        for route in &book.routes {
+            if !list.contains(&route.feature) {
+                list.push(route.feature.clone());
+            }
+        }
+        let mut shown: Vec<Shown> = list
             .into_iter()
             .map(|feature| {
                 let old = known(&feature).unwrap_or_default();
+                let test = book.of(&feature).cloned();
+                let kept = test.is_some();
+                // Ein auf Wunsch geänderter Weg gilt hier schon, im Projekt noch nicht.
+                let wish = old.wish.filter(|_| kept && old.route.is_some());
                 Shown {
                     feature,
-                    route: old.route,
-                    skip: old.skip,
+                    route: test.filter(|_| wish.is_none()).or(old.route),
+                    skip: old.skip.filter(|_| !kept),
+                    kept,
+                    wish,
+                    seen: old.seen,
                     ..Shown::default()
                 }
             })
@@ -62,7 +87,7 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
         let first = self.watch(journey, &routes)?;
         let mut faults = first.faults;
         let mut usability = first.usability;
-        enter(&mut shown, first.tried);
+        let mut walked = enter(&mut shown, first.tried);
         // Ohne neuen Code gibt es keine neuen Klickwege. Sonst kostete jede
         // tägliche Pflege Tokens für dieselbe Antwort. Ohne Stand hat der Mensch
         // selbst um einen neuen Probelauf gebeten.
@@ -73,10 +98,10 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
         });
         let usable = first.unseen.is_none() && !faults.iter().any(|f| f.kind.blocking());
         if usable && changed {
-            let asked = self.learn(journey, &mut shown, &first.outline)?;
+            let asked = self.learn(journey, &mut shown, &mut book, &first.outline)?;
             if !asked.is_empty() {
                 let second = self.watch(journey, &asked)?;
-                enter(&mut shown, second.tried);
+                walked.extend(enter(&mut shown, second.tried));
                 merge(&mut faults, second.faults);
                 if let Some(more) = second.usability {
                     usability.get_or_insert_default().merge(more);
@@ -92,10 +117,28 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             {
                 *entry = Shown {
                     feature: std::mem::take(&mut entry.feature),
+                    kept: entry.kept,
+                    seen: entry.seen,
                     ..Shown::default()
                 };
             }
         }
+        let now = chrono::Utc::now().timestamp();
+        if first.unseen.is_none() {
+            for entry in &mut shown {
+                // Ohne Bild und ohne Fehler war niemand dort.
+                if !walked.contains(&entry.feature) || entry.failure.is_some() {
+                    continue;
+                }
+                if let Some(route) = &entry.route {
+                    book.passed(route, entry.wish.take());
+                    entry.kept = true;
+                    entry.seen = now;
+                }
+            }
+        }
+        let recorded = self.record(journey, &book, commit);
+        let since = reasons(journey, 0);
 
         let problems = faults
             .iter()
@@ -103,11 +146,11 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             .chain(
                 shown
                     .iter()
-                    .filter_map(|s| shown_problem(s, &journey.language)),
+                    .filter_map(|s| shown_problem(s, &since, &journey.language)),
             )
             .collect();
         let report = Report {
-            at: chrono::Utc::now().timestamp(),
+            at: now,
             commit: commit.to_string(),
             unseen: first.unseen,
             faults,
@@ -116,7 +159,7 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             usability,
         };
         if let Err(err) = save(&journey.project, &report) {
-            crate::diagnostics::fault("Probelauf nicht abgelegt", err);
+            diagnostics::fault("Probelauf nicht abgelegt", err);
         }
         let barriers = report
             .usability
@@ -127,7 +170,48 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             report,
             problems,
             barriers,
+            rerouted: book.changed,
+            recorded,
         }))
+    }
+
+    /// Hebt die Klickwege im Projekt auf. Gibt den neuen Stand zurück, wenn er
+    /// sich vom letzten geprüften nur darin unterscheidet.
+    fn record(&self, journey: &Journey, book: &Book, commit: &str) -> Option<String> {
+        let root = &journey.project;
+        match keep(root, &book.routes, &journey.language) {
+            Ok(true) => {}
+            Ok(false) => return None,
+            Err(err) => {
+                diagnostics::fault("Klickwege nicht aufgehoben", err);
+                return None;
+            }
+        }
+        let message = if book.changed.is_empty() {
+            "test: Klickwege aufgehoben".into()
+        } else {
+            format!(
+                "test: Klickwege auf Wunsch geändert\n\n{}",
+                book.changed.join("\n")
+            )
+        };
+        // Nur diese Datei: Der Mensch kann nebenher etwas geändert haben.
+        let saved = self.repo().and_then(|repo| {
+            repo.stage(&[KEPT]).map_err(trouble)?;
+            repo.commit(&message).map_err(trouble)?;
+            git(root, &["rev-parse", "HEAD"])
+        });
+        match saved {
+            Ok(made) => {
+                let last = journey.savepoints.first()?;
+                (!changed_since(root, &last.commit, commit)).then_some(made)
+            }
+            // Die Datei liegt schon da, der nächste Schritt sichert sie mit.
+            Err(err) => {
+                diagnostics::fault("Klickwege nicht gesichert", err);
+                None
+            }
+        }
     }
 
     /// Prüft eine Nachbesserung an der Bedienbarkeit, bevor sie in den
@@ -204,11 +288,19 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
         &mut self,
         journey: &Journey,
         shown: &mut [Shown],
+        book: &mut Book,
         outline: &str,
     ) -> Result<Vec<Route>, Trouble> {
         let open: Vec<String> = shown
             .iter()
-            .filter(|s| s.failure.is_some() || (s.route.is_none() && s.skip.is_none()))
+            .filter(|s| {
+                if guarded(s) {
+                    // Ohne neuen Wunsch ist nicht der Test schuld.
+                    s.failure.is_some() && !reasons(journey, s.seen).is_empty()
+                } else {
+                    s.failure.is_some() || (s.route.is_none() && s.skip.is_none())
+                }
+            })
             .map(|s| s.feature.clone())
             .collect();
         if open.is_empty() {
@@ -216,14 +308,22 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
         }
         // Die Seite kann Texte von Fremden zeigen, die zu ihr gehören.
         let page = |text: &str| clean(Source::Page, text).text;
-        let failed: Vec<(Route, Failure)> = shown
-            .iter()
-            .filter_map(|s| {
-                let mut failure = s.failure.clone()?;
-                failure.detail = page(&failure.detail);
-                Some((s.route.clone()?, failure))
-            })
-            .collect();
+        let (mut failed, mut tests) = (Vec::new(), Vec::new());
+        for s in shown.iter().filter(|s| open.contains(&s.feature)) {
+            let (Some(route), Some(mut failure)) = (s.route.clone(), s.failure.clone()) else {
+                continue;
+            };
+            failure.detail = page(&failure.detail);
+            if guarded(s) {
+                tests.push(Guarded {
+                    route,
+                    failure,
+                    wishes: reasons(journey, s.seen),
+                });
+            } else {
+                failed.push((route, failure));
+            }
+        }
         let language = language_name(&journey.language);
         let prompt = ask_routes(
             &journey.goal(),
@@ -232,6 +332,7 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             &wishes(journey),
             &page(outline),
             &failed,
+            &tests,
         );
         let answer = self.ask(
             journey,
@@ -246,25 +347,121 @@ impl<R: DirRunner + Clone> Workshop<'_, R> {
             Err(Trouble::Failed(_)) => return Ok(Vec::new()),
             Err(other) => return Err(other),
         };
+        let now = chrono::Utc::now().timestamp();
         let mut routes = Vec::new();
-        for (feature, answer) in found {
+        for Proposal {
+            feature,
+            answer,
+            wish,
+        } in found
+        {
             let Some(entry) = shown.iter_mut().find(|s| s.feature == feature) else {
                 continue;
             };
+            let same = matches!(&answer, Answer::Route(r) if entry.route.as_ref() == Some(r));
+            if guarded(entry) {
+                let wish = wish
+                    .and_then(|nr| nr.checked_sub(1))
+                    .and_then(|i| reasons(journey, entry.seen).into_iter().nth(i))
+                    .filter(|_| !same && answer != Answer::Keep);
+                if wish.is_none() {
+                    // Der Test bleibt, das Produkt muss wieder zu ihm passen.
+                    entry.seen = now;
+                    continue;
+                }
+                entry.wish = wish;
+            }
             match answer {
-                Ok(route) if entry.route.as_ref() == Some(&route) => {}
-                Ok(route) => routes.push(route),
-                Err(reason) => {
+                Answer::Route(_) if same => {}
+                Answer::Route(route) => routes.push(route),
+                Answer::Skip(reason) => {
+                    if let Some(wish) = entry.wish.take() {
+                        book.dropped(&feature, &wish);
+                    }
                     *entry = Shown {
                         feature,
                         skip: Some(reason),
                         ..Shown::default()
                     };
                 }
+                Answer::Keep => {}
             }
         }
         Ok(routes)
     }
+}
+
+/// Die aufgehobenen Klickwege während eines Probelaufs.
+#[derive(Default)]
+struct Book {
+    routes: Vec<Route>,
+    /// Was sich auf Wunsch geändert hat, für den Verlauf.
+    changed: Vec<String>,
+}
+
+impl Book {
+    fn open(journey: &Journey) -> Self {
+        let routes = kept(&journey.project).unwrap_or_else(|err| {
+            // Beschädigt, etwa nach einem Konflikt: Der letzte Probelauf kennt
+            // sie noch. Die alte Datei steht in Git.
+            diagnostics::fault("Klickwege nicht lesbar", err);
+            let last = journey.trial.iter().flat_map(|t| &t.features);
+            last.filter(|s| s.kept && s.wish.is_none())
+                .filter_map(|s| s.route.clone())
+                .collect()
+        });
+        Self {
+            routes,
+            ..Self::default()
+        }
+    }
+
+    fn of(&self, feature: &str) -> Option<&Route> {
+        self.routes.iter().find(|r| r.feature == feature)
+    }
+
+    fn passed(&mut self, route: &Route, wish: Option<String>) {
+        match self.routes.iter_mut().find(|r| r.feature == route.feature) {
+            Some(old) if old == route => return,
+            Some(old) => *old = route.clone(),
+            None => self.routes.push(route.clone()),
+        }
+        if let Some(wish) = wish {
+            self.note(&route.feature, &wish);
+        }
+    }
+
+    fn dropped(&mut self, feature: &str, wish: &str) {
+        self.routes.retain(|r| r.feature != feature);
+        self.note(feature, wish);
+    }
+
+    fn note(&mut self, feature: &str, wish: &str) {
+        let line = |text: &str| text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let wish = line(wish);
+        let mut short: String = wish.chars().take(MAX_WISH).collect();
+        if short.len() < wish.len() {
+            short.push('…');
+        }
+        self.changed.push(format!("{} ({short})", line(feature)));
+    }
+}
+
+/// Gilt für diese Funktion ein aufgehobener Weg, den kein Wunsch geändert hat?
+fn guarded(shown: &Shown) -> bool {
+    shown.kept && shown.wish.is_none()
+}
+
+/// Wünsche seit `since`, die eine Funktion geändert haben könnten, neuester zuerst.
+fn reasons(journey: &Journey, since: i64) -> Vec<String> {
+    journey
+        .log
+        .iter()
+        .filter(|e| matches!(e.kind, LogKind::WishPlanned | LogKind::MarksPlanned))
+        .filter(|e| e.at >= since)
+        .take(MAX_REASONS)
+        .map(|e| e.detail.trim().to_string())
+        .collect()
 }
 
 /// Was vorgeführt wird: die bestätigten Funktionen und eingebaute Wünsche.
@@ -293,19 +490,20 @@ fn wishes(journey: &Journey) -> Vec<String> {
     list
 }
 
-fn enter(shown: &mut [Shown], tried: Vec<Tried>) {
+/// Trägt Begangenes ein und nennt die Funktionen.
+fn enter(shown: &mut [Shown], tried: Vec<Tried>) -> Vec<String> {
+    let mut walked = Vec::new();
     for t in tried {
+        walked.push(t.route.feature.clone());
         if let Some(entry) = shown.iter_mut().find(|s| s.feature == t.route.feature) {
-            *entry = Shown {
-                feature: t.route.feature.clone(),
-                route: Some(t.route),
-                failure: t.failure,
-                skip: None,
-                before: t.before,
-                after: t.after,
-            };
+            entry.route = Some(t.route);
+            entry.failure = t.failure;
+            entry.skip = None;
+            entry.before = t.before;
+            entry.after = t.after;
         }
     }
+    walked
 }
 
 fn merge(faults: &mut Vec<Fault>, more: Vec<Fault>) {
@@ -404,7 +602,7 @@ fn fault_problem(fault: &Fault, language: &str) -> Problem {
 
 /// Eine Funktion, die im Browser nicht klappt. Hält das Produkt nicht auf,
 /// denn auch der Klickweg kann irren; sie wird aber offen genannt.
-fn shown_problem(shown: &Shown, language: &str) -> Option<Problem> {
+fn shown_problem(shown: &Shown, wishes: &[String], language: &str) -> Option<Problem> {
     let failure = shown.failure.as_ref()?;
     let name = if language == "en" {
         format!("“{}” does not work in the browser", shown.feature)
@@ -421,9 +619,23 @@ fn shown_problem(shown: &Shown, language: &str) -> Option<Problem> {
         .flatten()
         .map(|p| format!("{DIR}/{p}"))
         .collect();
+    let test = if guarded(shown) {
+        let wishes: String = wishes.iter().map(|w| format!("- {w}\n")).collect();
+        let fulfilled = if wishes.is_empty() {
+            String::new()
+        } else {
+            format!("These wishes of the user stay fulfilled:\n{wishes}")
+        };
+        format!(
+            "This worked before a later change. Bring exactly this way of using it back, with the \
+             same visible names. `{KEPT}` records it as a test, never edit that file.\n{fulfilled}"
+        )
+    } else {
+        String::new()
+    };
     let excerpt = format!(
         "Devwerft used this feature in a real browser like a visitor would, and it did not \
-         work.\nSteps: {steps}\n{}\nScreenshots before and after, if you can read pictures: {}",
+         work.\nSteps: {steps}\n{test}{}\nScreenshots before and after, if you can read pictures: {}",
         failure.detail,
         pictures.join(", ")
     );
@@ -433,6 +645,27 @@ fn shown_problem(shown: &Shown, language: &str) -> Option<Problem> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::trial::{Failure, Step};
+
+    #[test]
+    fn nur_echte_aenderungen_stehen_im_verlauf() {
+        let route = |text: &str| Route {
+            feature: "Zählen".into(),
+            steps: vec![Step::Expect { text: text.into() }],
+        };
+        let mut book = Book::default();
+        book.passed(&route("1"), None);
+        book.passed(&route("1"), Some("anders".into()));
+        assert!(book.changed.is_empty());
+        let long = "in  Zweierschritten\n".repeat(20);
+        book.passed(&route("2"), Some(long));
+        assert_eq!(book.of("Zählen"), Some(&route("2")));
+        assert!(book.changed[0].starts_with("Zählen (in Zweierschritten in"));
+        assert!(book.changed[0].ends_with("…)"), "{:?}", book.changed);
+        book.dropped("Zählen", "weg damit");
+        assert!(book.routes.is_empty());
+        assert_eq!(book.changed[1], "Zählen (weg damit)");
+    }
 
     #[test]
     fn benennt_probleme_in_der_sprache_des_menschen() {
@@ -457,7 +690,7 @@ mod tests {
             after: Some("a.png".into()),
             ..Shown::default()
         };
-        let found = shown_problem(&shown, "de").unwrap();
+        let found = shown_problem(&shown, &[], "de").unwrap();
         assert!(!found.blocking);
         assert!(
             found
@@ -466,6 +699,6 @@ mod tests {
                 .unwrap()
                 .contains(".devwerft/probelauf/a.png")
         );
-        assert!(shown_problem(&Shown::default(), "de").is_none());
+        assert!(shown_problem(&Shown::default(), &[], "de").is_none());
     }
 }

@@ -9,6 +9,7 @@ import {
   doneSteps,
   failureText,
   featureState,
+  keptText,
   stepText,
   trialApi,
   trialOpen,
@@ -58,6 +59,13 @@ describe("Probelauf", () => {
       "So lässt sich dein Produkt noch nicht benutzen.",
     );
     expect(trialSummary(report({ unseen: { reason: "no-browser" } }))).toContain("fehlt ein passender Browser");
+  });
+
+  it("sagt, was für aufgehobene Klickwege gilt", () => {
+    expect(keptText(feature())).toBeNull();
+    expect(keptText(feature({ kept: true }))).toContain("nach jeder Änderung");
+    expect(keptText(feature({ kept: true, failure }))).toContain("als Wunsch");
+    expect(keptText(feature({ kept: true, route: null }))).toBeNull();
   });
 
   it("sagt nur „alles geprüft“, wenn nichts offen ist", () => {

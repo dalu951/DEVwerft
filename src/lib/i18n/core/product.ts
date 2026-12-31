@@ -135,4 +135,8 @@ export default {
   "Dieses Foto ist zu groß.": "This photo is too large.",
   "Das ist kein Foto, das ein Agent ansehen kann.": "This isn't a photo an agent can look at.",
   "Am Rechner ist noch kein Agent bereit, der Produkte bauen kann. Öffne dort „Mein Produkt“ und richte einen ein.": "No agent on the computer is ready to build products yet. Open “My product” there and set one up.",
+  "Diese Schritte spielt DEVwerft nach jeder Änderung im Browser nach. Die Datei pflegt es selbst.":
+    "DEVwerft plays these steps in the browser after every change. It updates this file itself.",
+  "{KEPT}: keine gewöhnliche Datei": "{KEPT}: not a regular file",
+  "{KEPT}: „{}“ beweist nichts": "{KEPT}: “{}” proves nothing",
 } as Record<string, string>;

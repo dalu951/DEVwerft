@@ -126,6 +126,8 @@ Mit „Ändern per Klick“ öffnet sich dein Produkt groß in DEVwerft. Du zeig
 Vor dem Fertigmelden öffnet DEVwerft dein Produkt unsichtbar in einem echten Browser und benutzt jede Funktion einmal, so wie du es tun würdest.
 
 - **Bilder:** Du siehst die Startseite am Computer und auf dem Handy. Klicke auf eine Funktion, dann siehst du die einzelnen Schritte und je ein Bild vorher und nachher.
+- **Was klappt, soll so bleiben:** Hat eine Funktion einmal geklappt, merkt sich DEVwerft die Schritte in deinem Projekt und spielt sie nach jeder Änderung wieder durch. Macht ein neuer Wunsch etwas Altes kaputt, fällt das auf, und der Agent repariert es.
+- **Etwas soll anders gehen:** Schreib es als Wunsch. Nur ein Wunsch, der genau diese Funktion betrifft, ändert die gemerkten Schritte. Unter „Was bisher geschah“ steht dann, welcher es war.
 - **Etwas klappt nicht:** Der Agent bessert bis zu dreimal nach. Bleibt eine Seite leer, wird das Produkt nicht fertig gemeldet. Klappt nur eine einzelne Funktion nicht, steht das offen da.
 - **Deine Daten:** Ausprobiert wird mit einem leeren Browser und ohne deine gespeicherten Einträge.
 - **Kein Browser da:** Gebraucht wird Chrome, Chromium, Edge oder ein verwandter Browser. Fehlt er, holst du mit „Browser laden (rund 130 MB)“ einen kleinen nach, der nur dafür da ist.

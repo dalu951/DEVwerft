@@ -69,6 +69,7 @@ export type LogKind =
   | "planned"
   | "wish-planned"
   | "marks-planned"
+  | "route-changed"
   | "edited"
   | "task-done"
   | "task-retry"

@@ -13,7 +13,7 @@ use devwerft_core::journey::{
 };
 use devwerft_core::project::{NewProject, ProjectKind, StarterTemplate, Template, create_project};
 use devwerft_core::roadmap::{self, Phase, Roadmap, Task, TaskStatus, store};
-use devwerft_core::trial::Report;
+use devwerft_core::trial::{KEPT, Report, Route, Step, keep, kept};
 use devwerft_core::vault::{Vault, now};
 use rusqlite::Connection;
 use tempfile::TempDir;
@@ -367,4 +367,31 @@ fn bilder_vom_spaeteren_stand_verschwinden_mit_ihm() {
     assert_eq!(p.journey.trial, Some(report));
     p.go("Schritt 2", DataChoice::Keep, false).unwrap();
     assert_eq!(p.journey.trial, None);
+}
+
+#[test]
+fn klickwege_gehen_mit_dem_code_zurueck() {
+    let mut p = Product::new();
+    let route = |feature: &str| Route {
+        feature: feature.into(),
+        steps: vec![Step::Expect {
+            text: feature.into(),
+        }],
+    };
+    let save = |p: &mut Product, routes: &[Route], label: &str| {
+        keep(&p.root(), routes, "de").unwrap();
+        git(&p.root(), &["add", KEPT]);
+        git(&p.root(), &["commit", "-qm", label]);
+        let commit = git(&p.root(), &["rev-parse", "HEAD"]);
+        p.journey.savepoint(9, &commit, label);
+    };
+    save(&mut p, &[route("a")], "Eins");
+    save(&mut p, &[route("a"), route("b")], "Zwei");
+    p.go("Eins", DataChoice::Keep, false).unwrap();
+    assert_eq!(kept(&p.root()).unwrap(), [route("a")]);
+    // Damals gab es noch keine.
+    p.go("Schritt 2", DataChoice::Keep, false).unwrap();
+    assert!(!p.root().join(KEPT).exists());
+    p.go("Zwei", DataChoice::Keep, false).unwrap();
+    assert_eq!(kept(&p.root()).unwrap().len(), 2);
 }

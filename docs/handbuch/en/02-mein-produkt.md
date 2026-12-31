@@ -126,6 +126,8 @@ After every check this shows what DEVwerft did and what is still open. The repor
 Before reporting your product as ready, DEVwerft opens it invisibly in a real browser and uses every feature once, the way you would.
 
 - **Pictures:** You see the start page on a computer and on a phone. Click a feature to see the individual steps and one picture each from before and after.
+- **What works should keep working:** Once a feature has worked, DEVwerft remembers the steps in your project and plays them again after every change. If a new wish breaks something old, DEVwerft notices and the agent repairs it.
+- **Something should work differently:** Write it as a wish. Only a wish about exactly this feature changes the remembered steps. “What happened so far” then shows which one it was.
 - **Something does not work:** The agent fixes it, up to three times. If a page stays empty, the product is not reported as ready. If only a single feature does not work, it says so openly.
 - **Your data:** Everything is tried out with an empty browser and without your saved entries.
 - **No browser:** You need Chrome, Chromium, Edge or a related browser. If there is none, “Download browser (about 130 MB)” fetches a small one that is only used for this.

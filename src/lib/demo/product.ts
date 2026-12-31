@@ -282,6 +282,7 @@ function trial(shown: ProductPicture): TrialReport {
       skip: null,
       before: i === 0 ? "vorher.png" : null,
       after: i === 0 ? "start.png" : null,
+      kept: true,
     })),
   };
 }

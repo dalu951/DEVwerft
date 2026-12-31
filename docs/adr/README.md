@@ -145,3 +145,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0120 | [An der Nutzungsgrenze baut ein anderer Agent weiter](0120-ersatzagent-an-der-nutzungsgrenze.md) |
 | 0133 | [Produkte mit Daten am eigenen Handy ausprobieren](0133-produkte-mit-daten-am-handy.md) |
 | 0132 | [Sicherung vorschlagen, mit Passwort schützen und den Rückweg proben](0132-sicherung-schuetzen-und-proben.md) |
+| 0125 | [Bestandene Klickwege bleiben als Tests im Projekt](0125-klickwege-als-dauerhafte-tests.md) |
