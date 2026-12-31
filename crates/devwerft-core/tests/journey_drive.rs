@@ -12,6 +12,7 @@ use devwerft_core::journey::{
     LogKind, MAX_ATTEMPTS, Need, NewJourney, Problem, ProductPicture, Stage, Status, StuckTask,
     TaskRef, Trouble, WaitReason, Way, drive, open_for_ideas, should_run,
 };
+use devwerft_core::takeover::Found;
 use devwerft_core::trial::{Failure, FailureKind, Report, Shown, Unseen};
 use devwerft_core::upgrade::Jump;
 
@@ -1112,6 +1113,34 @@ fn wunsch_nach_dem_fertigwerden_wird_gebaut() {
 }
 
 #[test]
+fn uebernommenes_wird_nicht_neu_geplant_und_wuensche_warten_auf_die_kontrolle() {
+    let mut j = journey(false);
+    j.taken = Some(Found::default());
+    j.wishes.push("Dunkler Modus".into());
+    let mut crew = Script::default();
+    crew.inspect
+        .push_back(vec![Problem::blocking("Bauen", "kaputt")]);
+    crew.plan.push_back(Ok(1));
+    run(&mut j, &mut crew);
+    assert_eq!(j.needs(), Some(&Need::Confirm));
+    j.confirm(picture(), NOW);
+    run(&mut j, &mut crew);
+    assert_eq!(j.stage, Stage::Live, "{:?}", j.status);
+    let calls: Vec<&str> = crew
+        .calls
+        .iter()
+        .map(|c| c.split(' ').next().unwrap())
+        .collect();
+    assert_eq!(
+        calls,
+        [
+            "picture", "inspect", "repair", "inspect", "plan", "build", "inspect"
+        ]
+    );
+    assert!(crew.calls.contains(&"plan Dunkler Modus".to_string()));
+}
+
+#[test]
 fn ein_gescheiterter_wunsch_bleibt_erhalten() {
     let mut j = journey(true);
     let mut crew = Script::default();
@@ -1298,6 +1327,19 @@ fn ohne_bestandene_klickwege_gibt_es_keinen_vorschlag() {
         spoil(crew.trial.as_mut().unwrap());
         run_at(&mut j, &mut crew, NOW + CARE_EVERY);
         assert_eq!((offered(&j), crew.count("majors")), (false, 0));
+    }
+}
+
+#[test]
+fn an_echten_eintraegen_wird_nichts_umgestellt() {
+    for (kept, expected) in [(vec![".env".to_string()], false), (vec![], true)] {
+        let (mut j, mut crew) = with_major();
+        j.taken = Some(Found {
+            kept,
+            ..Found::default()
+        });
+        run_at(&mut j, &mut crew, NOW + CARE_EVERY);
+        assert_eq!(offered(&j), expected);
     }
 }
 

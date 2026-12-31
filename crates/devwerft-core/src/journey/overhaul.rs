@@ -233,8 +233,13 @@ impl Overhaul {
 
 impl Journey {
     /// Ließe sich nach einer Umstellung zeigen, dass noch alles geht? Dafür muss
-    /// es aufgehobene Klickwege geben, und alle müssen jetzt klappen.
+    /// es aufgehobene Klickwege geben, und alle müssen jetzt klappen. Hängt ein
+    /// übernommenes Produkt an echten Einträgen, geht es nicht: Seine
+    /// Zugangsdaten kommen in keine Kopie, an der ein Agent arbeitet.
     pub(super) fn provable(&self) -> bool {
+        if self.taken.as_ref().is_some_and(|found| found.is_live()) {
+            return false;
+        }
         self.trial.as_ref().is_some_and(|trial| {
             let mut kept = trial.features.iter().filter(|s| s.kept).peekable();
             trial.unseen.is_none()

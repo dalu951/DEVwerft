@@ -79,6 +79,7 @@ pub use workshop::{
     Built, CrewEvent, PackageRules, Supplies, Workshop, available_tools, drop_task, is_work_branch,
     keep_local, prepare, steady_branch, unpark,
 };
+pub(crate) use workshop::{commit_all, exclude};
 
 /// Hängt an eine Idee oder einen Wunsch, welche Dateien dazugehören. So weiß der
 /// Agent auch später, was wozu kam.

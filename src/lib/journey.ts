@@ -9,6 +9,7 @@ import type { HarnessKind } from "#lib/harness";
 import { t, type MessageKey } from "#lib/i18n/index.svelte";
 import { stageText, type Overhaul, type OverhaulStage } from "#lib/overhaul";
 import { clock } from "#lib/resume.svelte";
+import type { Found } from "#lib/takeover";
 import type { Script, TerminalInfo } from "#lib/terminal";
 import { trialOpen, type TrialReport } from "#lib/trial";
 
@@ -182,6 +183,8 @@ export interface Journey {
   overhaul?: Overhaul;
   log: LogEntry[];
   savepoints: Savepoint[];
+  /** Woanders begonnen und übernommen (ADR-0127). Fehlt bei älteren Rechnern. */
+  taken?: Found | null;
 }
 
 /** Ein Agent, der einspringen könnte (ADR-0120). */
@@ -253,7 +256,7 @@ export interface NewJourney {
 }
 
 /** Was die Anzeige braucht. Mehr bekommt das Handy nicht (ADR-0078). */
-export type JourneyBrief = Pick<Journey, "name" | "stage" | "status" | "picture" | "wishes" | "inbox" | "released" | "trial" | "log">;
+export type JourneyBrief = Pick<Journey, "name" | "stage" | "status" | "picture" | "wishes" | "inbox" | "released" | "trial" | "log" | "taken">;
 
 type Shown = Pick<JourneyState, "live"> & { journey: JourneyBrief };
 
@@ -333,7 +336,7 @@ export function nowText(view: Shown): string {
 
 /** Überschrift zum Zustand. */
 export function headline(view: Shown): string {
-  const { status, released, name } = view.journey;
+  const { status, released, taken, name } = view.journey;
   switch (status.state) {
     case "needs-you":
       return t(status.need === "confirm" ? "journey.head.confirm" : "journey.head.needsYou");
@@ -344,7 +347,7 @@ export function headline(view: Shown): string {
     case "waiting":
       return t(`journey.head.waiting.${status.reason}`);
     case "working":
-      return t(released ? "journey.head.improving" : "journey.head.working", { name });
+      return t(released || taken ? "journey.head.improving" : "journey.head.working", { name });
   }
 }
 

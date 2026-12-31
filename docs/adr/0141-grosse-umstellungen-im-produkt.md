@@ -32,6 +32,7 @@
   - **Dauer und Kosten** schätzt `Journey::overhaul_guess` nach dem Tempo der ersten Fassung und nach der letzten
     Umstellung (ADR-0111). Bis dahin ist die Spanne absichtlich weit.
 - **Konsequenzen:** Produkte ohne aufgehobene Klickwege bekommen keinen Vorschlag, etwa Programme ohne Oberfläche oder
-  Rechner ohne Browser. Es gibt ihn nur für die Paketwelten aus ADR-0091. Die Klickwege decken ab, was jede Funktion im
+  Rechner ohne Browser. Auch Übernommenes aus Baukästen, das an echten Einträgen hängt (ADR-0127), ist ausgenommen: Seine
+  Zugangsdaten kommen in keine Kopie, an der ein Agent arbeitet. Es gibt den Vorschlag nur für die Paketwelten aus ADR-0091. Die Klickwege decken ab, was jede Funktion im
   Kern tut, nicht jeden Sonderfall. Die Schätzung beruht auf Attrappen und den Probebauten aus ADR-0111, nicht auf echten
   Umstellungen. Das Handy zeigt nur die Einträge im Verlauf.

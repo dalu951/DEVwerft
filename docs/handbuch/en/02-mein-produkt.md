@@ -21,6 +21,25 @@ This area is for everyone who wants to have something and does not want to progr
 
 A sketch or a screenshot helps too: just paste it, drag it in or click “Attach file”. More about this under [Working with agents](04-agenten.md).
 
+### Continue something you already started
+
+Did you start with Lovable, Bolt, Base44 or Firebase Studio? Firebase Studio ends on March 22, 2027, so get your project out before then. Other web projects work the same way.
+
+1. In **My product**, choose “Something I already started” at the top.
+2. Say where it is: a ZIP file, a folder or a Git address, for example from GitHub.
+3. Click “Get it and take a look”. DEVwerft recognizes the app builder and tells you what stays with the other service and which values are still missing.
+4. Write down what should change next, or leave the field empty. Click “Continue building”.
+5. You see what your project can do today. If that is right, click “That's right, continue”. DEVwerft checks what you brought along, fixes it if necessary and only then builds what you asked for.
+
+Good to know:
+
+- **Your original stays as it is.** DEVwerft works on its own copy. The copy does not know the address of the original and sends nothing back there.
+- **Only the code has moved.** Entries, sign-in and uploaded files are still at Supabase, Firebase or Base44. As long as your project needs them, you need an account there.
+- **Missing values:** App builders do not hand over some keys. DEVwerft tells you their names. Enter them in the file `.env.local` in your project folder, one `NAME=value` per line. Without them the preview sometimes stays empty.
+- **Real entries:** If your project depends on such a database, DEVwerft only looks at the start page and does not click anything. In the preview you work with your real entries yourself.
+- **Credentials** from `.env` files stay on your computer and never become part of a saved version. If there are any in the code itself, DEVwerft stops and names the file.
+- **Projects with hooks or their own tools for agents** need your approval before the first start, like any project from someone else.
+
 ### Where your data lives
 
 Most products store data in the browser, and every device has its own. If your idea needs more, you see it under “Where the data lives” before building starts:
@@ -127,7 +146,7 @@ Every few years, third-party building blocks come out in a fundamentally new ver
 - **Later:** No suggestion for three months, unless a new vulnerability becomes known.
 - **If it doesn't work out:** Your product stays as it is. “Try again” starts another attempt.
 - **Going back:** The state before stays under “Saved states”.
-- **Limit:** The suggestion only comes if DEVwerft could try out your product in the browser. Better check rarely used special cases yourself after the renovation.
+- **Limit:** The suggestion only comes if DEVwerft could try out your product in the browser, and not for products you brought along that work with real entries at a service. Better check rarely used special cases yourself after the renovation.
 
 ### Change by clicking
 
