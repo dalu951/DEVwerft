@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   // Laufende und beendete Umstellungen eines Projekts (ADR-0091).
   import { onDestroy, untrack } from "svelte";
   import Dialog from "#lib/components/Dialog.svelte";
@@ -79,7 +80,7 @@
   }
 </script>
 
-{#if error}<div class="notice error" role="alert">{error}</div>{/if}
+{#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 {#if list.length}
   <section class="upgrades" aria-label={t("upgrade.list")}>

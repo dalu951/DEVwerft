@@ -8,6 +8,10 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 - **Automationen in einem Satz:** Schreib „Jeden Montag um 8 die offenen Fragen zusammenfassen“, mehr braucht es nicht. DEVwerft zeigt dir, wie es den Satz verstanden hat, und nennt die nächsten drei Termine, bevor du speicherst. Ist etwas unklar, fragt es nach, statt eine Uhrzeit zu raten. Dazu gibt es neun Vorlagen.
 
+### Verbessert
+
+- **Aufgeräumte Seitenleiste:** Alle Werkzeuge stehen jetzt in 14 statt 25 Einträgen. Verwandtes liegt zusammen und wechselt über Reiter: „Code“ enthält Dateien, Prüfen, Git und Terminal, „Agenten“ enthält Modelle, Skills, MCP-Server und Gelernt. Ein Eintrag merkt sich, wo du zuletzt warst. Die Befehlspalette führt weiter direkt in jeden Bereich, und Fehlermeldungen in der ganzen App verlinken den Bereich, den sie nennen.
+
 ## [0.1.4] – 28.12.2026
 
 DEVwerft übernimmt mehr und sagt vorher, was es kostet: Eine Leitung verteilt Arbeit an bis zu zehn Agenten zugleich. „Mein Produkt“ nennt vor dem Bauen Dauer und Kosten und sucht einen anderen Weg, wenn ein Schritt hängt. Fertige Produkte holst du per Code aufs Handy und benutzt sie gemeinsam mit Menschen, die du einlädst.

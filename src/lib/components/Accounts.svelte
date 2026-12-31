@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   // Konto und Regel je Agent, dazu das Modell für Läufe ohne Aufsicht (ADR-0081).
   import { formatDate, t } from "#lib/i18n/index.svelte";
   import { agentName, loginLabel, logins, ruleText, type Standing } from "#lib/logins";
@@ -44,7 +45,7 @@
 <section class="ui-card" aria-labelledby="accounts-title">
   <h2 id="accounts-title">{t("logins.title")}</h2>
   <p class="ui-muted">{t("logins.intro")}</p>
-  {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+  {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
   {#if !list && !error}
     <p class="ui-muted">{t("logins.loading")}</p>
   {:else if list?.length === 0}

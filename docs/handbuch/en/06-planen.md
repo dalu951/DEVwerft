@@ -2,7 +2,7 @@
 
 ## Roadmap
 
-The **Roadmap** records what will be done when. It does the maths and keeps itself up to date.
+The roadmap (**Plan → Roadmap**) records what will be done when. It does the maths and keeps itself up to date.
 
 1. Enter your goals, the start date and how many hours per week you have.
 2. The agent reads the project and suggests stages, phases and tasks.
@@ -12,7 +12,7 @@ After that DEVwerft tells from your commits and pull requests what is done and s
 
 ## Ideas
 
-Under **Ideas** an agent suggests what comes next and what could be better. It only reads and changes nothing.
+Under **Plan → Ideas** an agent suggests what comes next and what could be better. It only reads and changes nothing.
 
 - “Add to roadmap” turns an idea into a task.
 - “Later” and “Dismiss” tidy up. You can restore dismissed ideas.

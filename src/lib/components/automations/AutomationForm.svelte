@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import {
     automationsApi,
     draftOf,
@@ -18,7 +19,6 @@
   import Weekdays from "#lib/components/automations/Weekdays.svelte";
   import CommandNote from "#lib/components/CommandNote.svelte";
   import Dictate from "#lib/components/Dictate.svelte";
-  import Pointed from "#lib/components/Pointed.svelte";
   import type { HarnessInfo } from "#lib/harness";
   import { t } from "#lib/i18n/index.svelte";
   import { onMount } from "svelte";

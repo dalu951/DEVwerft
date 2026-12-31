@@ -1,6 +1,6 @@
 # Repo-Pflege: aktuell und sicher bleiben
 
-Software altert, auch wenn niemand sie anfasst. Unter **Repo-Pflege** hält DEVwerft dein Projekt in Ordnung.
+Software altert, auch wenn niemand sie anfasst. Unter **Pflege → Repo-Pflege** hält DEVwerft dein Projekt in Ordnung.
 
 ## Was gepflegt wird
 
@@ -35,7 +35,7 @@ Auch von Hand gibt es eine Obergrenze von rund einer Million Zeichen. Was darüb
 
 ## Kommentare in Pull Requests
 
-Haben andere etwas zu deinem Pull Request angemerkt, klappst du im Reiter „Reviews“ darunter „Kommentare“ auf. Das geht mit allen Git-Diensten, die du unter **Dienste** verbindest.
+Haben andere etwas zu deinem Pull Request angemerkt, klappst du im Reiter „Reviews“ darunter „Kommentare“ auf. Das geht mit allen Git-Diensten, die du unter **Verbindungen → Dienste** verbindest.
 
 1. Hake an, was der Agent erledigen soll, und starte ihn mit dem Knopf darunter. Er bessert in einer eigenen Kopie nach und entwirft zu jeder Anmerkung eine Antwort.
 2. Steht dort „Wartet auf deine Freigabe“, liest du mit „Änderungen ansehen“, was sich am Code geändert hat. Die Antworten passt du an, wie du magst.
@@ -79,7 +79,7 @@ Der Autopilot erledigt die Prüfungen nach Zeitplan. Er ist aus, bis du ihn im R
 
 ## Eigene Automationen
 
-Unter **Automationen** schreibst du in eigenen Worten auf, was ein Agent regelmäßig für dich tun soll, zum Beispiel einen täglichen Bericht. Das Ergebnis steht unter „Wartet auf dich“.
+Unter **Pflege → Automationen** schreibst du in eigenen Worten auf, was ein Agent regelmäßig für dich tun soll, zum Beispiel einen täglichen Bericht. Das Ergebnis steht unter „Wartet auf dich“.
 
 1. Wähle „Neue Automation“ und schreib in einem Satz, was wann passieren soll, zum Beispiel „Jeden Montag um 8 die offenen Fragen zusammenfassen“. Auch auf ein Ereignis wie eine rote CI kann sie warten. Oder nimm eine der Vorlagen.
 2. Ist etwas unklar, fragt DEVwerft nach. Eine Uhrzeit rät es nie.
@@ -89,11 +89,11 @@ Unter **Automationen** schreibst du in eigenen Worten auf, was ein Agent regelm�
 
 - **Zeitplan:** Eine Automation läuft einmal am Tag an festen Wochentagen. Alle zwei Wochen, monatlich oder stündlich geht nicht, DEVwerft sagt dir das und fragt nach den Tagen.
 - **Satz nicht verstanden?** Findet DEVwerft keine Zeitangabe, kannst du deinen Agenten fragen. Er schlägt etwas vor und verbraucht dabei etwas Kontingent. „Selbst einstellen“ geht immer.
-- **Ereignisse:** Eine Automation kann auf ein neues Issue, einen neuen Kommentar oder einen fertigen CI-Lauf warten. Dafür muss das Projekt unter **Dienste** verbunden sein.
+- **Ereignisse:** Eine Automation kann auf ein neues Issue, einen neuen Kommentar oder einen fertigen CI-Lauf warten. Dafür muss das Projekt unter **Verbindungen → Dienste** verbunden sein.
 - **Änderungen** entstehen in einer eigenen Arbeitskopie. Du siehst sie unter **Sitzungen** im Reiter „Parallel“ und übernimmst sie selbst. Nach Zeitplan gelten dabei die Einstellungen, die du dort für Arbeitskopien gewählt hast. Ohne Einstellung installiert DEVwerft selbst die Pakete, die deine Tests brauchen. Bei Issues, Kommentaren und CI-Läufen kommen Dateien wie `.env` nicht mit und es läuft keine Einrichtung.
 - **Rechner aus:** Automationen laufen nur, solange der Rechner an ist und DEVwerft läuft. Danach wird höchstens ein versäumter Lauf nachgeholt. Brach DEVwerft mitten in einem Lauf ab, beginnt er nicht von selbst neu.
 - **Nutzungsgrenze erreicht:** Der Lauf endet und steht mit dem Grund unter „Wartet auf dich“. Weiter geht es erst zum nächsten Termin oder Ereignis.
-- **Budget:** Zusätzlich zu deinem Budget unter **Modelle** begrenzt du jede Automation für sich. Ein laufender Schritt wird nicht abgebrochen. Manche Agenten melden keine Kosten, dann helfen Tokens oder Läufe als Grenze.
+- **Budget:** Zusätzlich zu deinem Budget unter **Agenten → Modelle** begrenzt du jede Automation für sich. Ein laufender Schritt wird nicht abgebrochen. Manche Agenten melden keine Kosten, dann helfen Tokens oder Läufe als Grenze.
 - **Texte von anderen:** Issues und Kommentare bekommt der Agent nur als Daten, versteckten Text entfernt DEVwerft. Befehle ausführen darf der Agent bei solchen Auslösern nicht. Auch Tests startet DEVwerft danach nicht, das machst du nach dem Ansehen selbst.
 - **Nicht überall:** Kommentare gehen bei GitHub, GitLab, Gitea und Forgejo, Issues auch bei Azure DevOps. Bei Bitbucket gehen nur CI-Läufe.
 
@@ -135,7 +135,7 @@ Klappe das Projekt auf und wähle bei einem Stand „Wiederherstellen“. Es ent
 
 ### Spiegel
 
-Ein Spiegel ist eine Kopie deines Projekts bei einem weiteren Git-Dienst. Es gibt ihn nur, wenn du ihn mit „Spiegel einrichten“ einschaltest. Verbinde das Konto vorher unter **Dienste**.
+Ein Spiegel ist eine Kopie deines Projekts bei einem weiteren Git-Dienst. Es gibt ihn nur, wenn du ihn mit „Spiegel einrichten“ einschaltest. Verbinde das Konto vorher unter **Verbindungen → Dienste**.
 
 - Wenige Minuten nach neuen Commits überträgt DEVwerft Branches und Tags. Nicht committete Dateien bleiben auf deinem Rechner.
 - Was andere im Ziel geändert haben, überschreibt DEVwerft nicht. Gelöscht wird dort auch nichts.
