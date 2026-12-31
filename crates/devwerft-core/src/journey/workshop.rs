@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use chrono::NaiveDate;
 use serde::Serialize;
 
+use super::annex::Annex;
 use super::draft::{DraftFile, Notebook, reopen};
 use super::drive::{Crew, Inspection, MAX_ATTEMPTS, Problem};
 use super::effort::Estimate;
@@ -52,6 +53,7 @@ use crate::roadmap::{self, Change, TaskStatus, next_tasks, store, task_blocked};
 use crate::stranger::Audience;
 use crate::takeover::{self, Found};
 use crate::trial::{KEPT, Look, Report, Visit, picture_file};
+use crate::upgrade::{Jump, Stage};
 use crate::vault::{self, DATA, Vault};
 
 /// Branches, die DEVwerft selbst anlegt und deshalb aufräumen darf.
@@ -185,6 +187,8 @@ pub enum CrewEvent {
     },
     /// Schritt im geführten Ablauf dieser Aufgabe.
     Flow { event: FlowEvent },
+    /// Eine große Umstellung ist so weit (ADR-0141).
+    Overhaul { stage: Stage },
     /// Ein Arbeitsschritt des Agenten außerhalb einer Aufgabe.
     Activity { tool: String, detail: String },
 }
@@ -227,6 +231,8 @@ pub struct Supplies<'a> {
     pub show: Option<&'a ShowProduct<'a>>,
     /// Zugangsschlüssel des Produkts (ADR-0129), nie ihre Werte.
     pub keys: Option<&'a dyn Keys>,
+    /// Platz für große Umstellungen (ADR-0141). `None`: Es gibt keine.
+    pub annex: Option<Annex<'a>>,
     pub cancel: &'a Arc<AtomicBool>,
 }
 
@@ -239,7 +245,7 @@ pub struct PackageRules<'a> {
 
 pub struct Workshop<'a, R: DirRunner + Clone> {
     pub(super) root: PathBuf,
-    runner: R,
+    pub(super) runner: R,
     checker: ReadyChecker<'a, R>,
     pub(super) supplies: Supplies<'a>,
     pub(super) emit: &'a mut dyn FnMut(CrewEvent),
@@ -774,7 +780,7 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
 
     /// Hebt die jetzigen Daten auf, bevor ein Agent arbeitet. Gelingt das nicht,
     /// geht die Arbeit trotzdem weiter; streng ist erst [`Self::rehearse`].
-    fn keep_data(&self) {
+    pub(super) fn keep_data(&self) {
         if Block::of(&self.root).is_some()
             && let Err(err) = self.supplies.vault.keep(&self.root.join(DATA))
         {
@@ -832,7 +838,12 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
     }
 
     /// Nimmt einen geprüften Branch in den Hauptstand auf.
-    fn adopt(&self, base: &str, branch: &str, attempts_of: &str) -> Result<String, Trouble> {
+    pub(super) fn adopt(
+        &self,
+        base: &str,
+        branch: &str,
+        attempts_of: &str,
+    ) -> Result<String, Trouble> {
         self.rehearse()?;
         let repo = self.repo()?;
         repo.switch_branch(branch).map_err(failed)?;
@@ -1561,6 +1572,17 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             return Ok(0);
         }
         self.enter(&report, "Feinschliff")
+    }
+
+    fn majors(&mut self, _: &Journey) -> Vec<Jump> {
+        match self.supplies.annex {
+            Some(_) => self.find_majors(),
+            None => Vec::new(),
+        }
+    }
+
+    fn overhaul(&mut self, journey: &Journey, jump: &Jump) -> Result<Built, Trouble> {
+        self.switch_over(journey, jump)
     }
 
     fn update(&mut self, journey: &Journey) -> Result<Option<Built>, Trouble> {

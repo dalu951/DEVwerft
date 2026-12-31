@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use super::cover::Away;
 use super::effort::Tally;
 use super::hours::Hours;
+use super::overhaul::Overhaul;
 use super::picture::ProductPicture;
 use super::report::{CareReport, Round};
 use super::struggle::{Struggle, Way};
@@ -165,6 +166,13 @@ pub enum LogKind {
     Unchecked,
     /// Nachgesehen, aber nicht alles ist in Ordnung. Einzelheit: was offen ist.
     CareOpen,
+    /// Eine große Umstellung steht zur Wahl (ADR-0141). Einzelheit: Baustein und
+    /// Versionen.
+    OverhaulOffered,
+    /// Umgestellt und übernommen. Einzelheit wie oben.
+    Overhauled,
+    /// Nicht gelungen, das Produkt ist wie zuvor. Einzelheit wie oben.
+    OverhaulFailed,
     Waiting,
     /// Der vorgemerkte Bau begann nicht.
     Overslept,
@@ -338,6 +346,9 @@ pub struct Journey {
     /// Was bis zum nächsten Bericht zusammenkommt.
     #[serde(default)]
     pub round: Round,
+    /// Umstellungen auf neue Hauptversionen (ADR-0141).
+    #[serde(default)]
+    pub overhaul: Overhaul,
     #[serde(default)]
     pub last_care: i64,
     /// Neuester Eintrag zuerst.
@@ -388,6 +399,7 @@ impl Journey {
             trial: None,
             care: None,
             round: Round::default(),
+            overhaul: Overhaul::default(),
             last_care: 0,
             log: Vec::new(),
             savepoints: Vec::new(),

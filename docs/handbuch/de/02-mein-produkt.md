@@ -183,6 +183,16 @@ Nach jeder Prüfung steht hier, was DEVwerft getan hat und was offen ist. Der Be
 - **Geprüft:** Was beim letzten Mal wirklich nachgesehen wurde.
 - **Grenze:** Ob eine Lücke dein Produkt tatsächlich betrifft, kann DEVwerft nicht sagen.
 
+### Größerer Umbau
+
+Fremde Bausteine erscheinen alle paar Jahre in einer grundlegend neuen Fassung. Dann reicht eine Aktualisierung nicht, dein Produkt muss angepasst werden. DEVwerft schlägt das höchstens einmal im Monat vor und nennt Grund, Dauer und Kosten.
+
+- **Jetzt umbauen:** Dein Agent baut in einer Kopie um. Danach benutzt DEVwerft dort jede Funktion, die vorher geklappt hat. Nur wenn alles noch geht, wird das Ergebnis übernommen.
+- **Später:** Drei Monate kommt kein Vorschlag, außer es wird eine neue Sicherheitslücke bekannt.
+- **Klappt es nicht:** Dein Produkt bleibt, wie es ist. Mit „Noch einmal versuchen“ startest du einen neuen Anlauf.
+- **Zurück:** Der Stand davor bleibt unter „Gesicherte Stände“.
+- **Grenze:** Der Vorschlag kommt nur, wenn DEVwerft dein Produkt im Browser ausprobieren konnte, und nicht bei Übernommenem, das mit echten Einträgen bei einem Dienst arbeitet. Selten genutzte Sonderfälle siehst du dir nach dem Umbau besser selbst an.
+
 ### Per Klick ändern
 
 Mit „Ändern per Klick“ öffnet sich dein Produkt groß in DEVwerft. Du zeigst auf das, was anders werden soll, und musst die Stelle nicht beschreiben.

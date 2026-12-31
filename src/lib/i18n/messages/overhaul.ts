@@ -1,0 +1,63 @@
+import { defineMessages } from "../core";
+
+// Große Umstellungen in „Mein Produkt“ (ADR-0141).
+export default defineMessages({
+  de: {
+    "overhaul.title": "Ein größerer Umbau steht an",
+    "overhaul.titleHole": "Ein größerer Umbau schließt eine Sicherheitslücke",
+    "overhaul.why.old":
+      "Dein Produkt nutzt den Baustein „{name}“ in Fassung {from}, inzwischen gibt es Fassung {to}. Es eilt nicht. Aber alte Fassungen bekommen irgendwann keine Korrekturen mehr, und mit jedem Jahr wird der Wechsel schwerer.",
+    "overhaul.why.hole":
+      "Dein Produkt nutzt den Baustein „{name}“ in Fassung {from}, und dort ist eine Sicherheitslücke bekannt. Mit Fassung {to} ist sie zu.",
+    "overhaul.time": "Das dauert ungefähr {span}, währenddessen kannst du dein Produkt weiter benutzen.",
+    "overhaul.cost.usage": "Es kostet ungefähr {span}.",
+    "overhaul.cost.unknown": "Es kostet ungefähr {span}, falls du nach Verbrauch bezahlst. Mit einem Abo brauchst du stattdessen einen Teil deines Kontingents.",
+    "overhaul.cost.plan": "Dein Agent läuft über ein Abo, der Umbau braucht einen Teil deines Kontingents.",
+    "overhaul.cost.unpriced": "Was es kostet, kann ich bei diesem Modell noch nicht schätzen.",
+    "overhaul.safe": "Ich baue in einer Kopie um und probiere dort alles aus, was jetzt klappt. Nur wenn es danach noch klappt, übernehme ich das Ergebnis. Sonst bleibt dein Produkt, wie es ist.",
+    "overhaul.start": "Jetzt umbauen",
+    "overhaul.later": "Später",
+    "overhaul.laterHint": "„Später“ heißt: drei Monate Ruhe, außer es wird eine neue Sicherheitslücke bekannt.",
+    "overhaul.waiting": "Der Umbau ist noch nicht fertig",
+    "overhaul.waitingText": "„{name}“ bleibt so lange auf Fassung {from}. Beim nächsten Anlauf beginnt der Umbau von vorn.",
+    "overhaul.drop": "Umbau verschieben",
+    "overhaul.failed": "Der Umbau hat nicht geklappt",
+    "overhaul.failedText": "„{name}“ bleibt auf Fassung {from}, dein Produkt ist unverändert. Du musst nichts tun. Diesen Umbau schlage ich frühestens in drei Monaten wieder vor.",
+    "overhaul.why": "Woran lag es?",
+    "overhaul.again": "Noch einmal versuchen",
+    "overhaul.dismiss": "Verstanden",
+    "overhaul.now.copy": "Ich mache eine Kopie und prüfe, ob dort alles läuft",
+    "overhaul.now.read": "Ich lese nach, was sich ändert, und plane den Umbau",
+    "overhaul.now.change": "Ich baue die Kopie um",
+    "overhaul.now.check": "Ich prüfe die umgebaute Kopie",
+  },
+  en: {
+    "overhaul.title": "A bigger renovation is due",
+    "overhaul.titleHole": "A bigger renovation closes a vulnerability",
+    "overhaul.why.old":
+      "Your product uses the building block “{name}” in version {from}, and version {to} is out by now. There is no rush. But old versions stop getting fixes at some point, and switching gets harder every year.",
+    "overhaul.why.hole":
+      "Your product uses the building block “{name}” in version {from}, which has a known vulnerability. Version {to} closes it.",
+    "overhaul.time": "This takes about {span}, and you can keep using your product in the meantime.",
+    "overhaul.cost.usage": "It costs about {span}.",
+    "overhaul.cost.unknown": "It costs about {span} if you pay by usage. With a subscription, you use part of your quota instead.",
+    "overhaul.cost.plan": "Your agent runs on a subscription, the renovation uses part of your quota.",
+    "overhaul.cost.unpriced": "I cannot estimate yet what it costs with this model.",
+    "overhaul.safe": "I renovate a copy and try out everything there that works now. Only if it still works do I adopt the result. Otherwise your product stays as it is.",
+    "overhaul.start": "Renovate now",
+    "overhaul.later": "Later",
+    "overhaul.laterHint": "“Later” means three months of quiet, unless a new vulnerability becomes known.",
+    "overhaul.waiting": "The renovation isn't finished yet",
+    "overhaul.waitingText": "“{name}” stays on version {from} until then. The next attempt starts over from the beginning.",
+    "overhaul.drop": "Postpone the renovation",
+    "overhaul.failed": "The renovation didn't work out",
+    "overhaul.failedText": "“{name}” stays on version {from}, your product is unchanged. You don't need to do anything. I won't suggest this renovation again for at least three months.",
+    "overhaul.why": "What went wrong?",
+    "overhaul.again": "Try again",
+    "overhaul.dismiss": "Got it",
+    "overhaul.now.copy": "I'm making a copy and checking that everything works there",
+    "overhaul.now.read": "I'm reading up on what changes and planning the renovation",
+    "overhaul.now.change": "I'm renovating the copy",
+    "overhaul.now.check": "I'm checking the renovated copy",
+  },
+});

@@ -437,6 +437,7 @@ pub fn travel(
         journey.trial = None;
         journey.care = None;
         journey.round = Round::default();
+        journey.overhaul.reset();
         let open = !rewound.undone.is_empty() && !trip.leave_out;
         if open && matches!(journey.stage, Stage::Check | Stage::Live) {
             journey.stage = Stage::Build;

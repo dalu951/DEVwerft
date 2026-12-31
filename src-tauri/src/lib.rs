@@ -552,6 +552,7 @@ pub fn run() {
             journey::journey_budget_check,
             journey::journey_revise,
             journey::journey_wish,
+            journey::journey_overhaul,
             journey::journey_pause,
             journey::journey_resume,
             journey::journey_retry,

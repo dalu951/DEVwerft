@@ -12,6 +12,7 @@
   import DataPanel from "#lib/components/journey/DataPanel.svelte";
   import OfferCard from "#lib/components/backup/OfferCard.svelte";
   import EffortCard from "#lib/components/journey/EffortCard.svelte";
+  import OverhaulCard from "#lib/components/journey/OverhaulCard.svelte";
   import NeedCard from "#lib/components/journey/NeedCard.svelte";
   import LeakList from "#lib/components/care/LeakList.svelte";
   import KeysCard from "#lib/components/journey/KeysCard.svelte";
@@ -347,6 +348,9 @@
     </div>
   {/if}
 
+  {#if j.overhaul && !view!.running && (status.state === "idle" || j.overhaul.wanted)}
+    <OverhaulCard overhaul={j.overhaul} {busy} onAnswer={(yes) => act(() => journeyApi.overhaul(path, yes))} />
+  {/if}
   {#if j.taken}<FoundCard found={j.taken} />{/if}
   {#if view!.keys.length || (status.state === "needs-you" && status.need === "keys")}
     <KeysCard

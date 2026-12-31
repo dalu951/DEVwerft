@@ -8,6 +8,7 @@ import type { Phase } from "#lib/flow";
 import type { HarnessKind } from "#lib/harness";
 import type { Hours, TimeOfDay } from "#lib/journeyHours";
 import { t, type MessageKey } from "#lib/i18n/index.svelte";
+import { stageText, type Overhaul, type OverhaulStage } from "#lib/overhaul";
 import { clock } from "#lib/resume.svelte";
 import type { ProjectView } from "#lib/projects.svelte";
 import type { Found } from "#lib/takeover";
@@ -100,6 +101,9 @@ export type LogKind =
   | "open-issue"
   | "unchecked"
   | "care-open"
+  | "overhaul-offered"
+  | "overhauled"
+  | "overhaul-failed"
   | "waiting"
   | "overslept"
   | "paused"
@@ -188,6 +192,8 @@ export interface Journey {
   trial: TrialReport | null;
   /** Bericht der letzten Prüfung (ADR-0128). Fehlt bei älteren Wegen bis zur nächsten. */
   care?: CareReport | null;
+  /** Umstellung auf eine neue Hauptversion (ADR-0141). Fehlt bei älteren Wegen. */
+  overhaul?: Overhaul;
   log: LogEntry[];
   savepoints: Savepoint[];
   /** Woanders begonnen und übernommen (ADR-0127). Fehlt bei älteren Rechnern. */
@@ -211,6 +217,8 @@ export interface Step {
 export interface Live {
   task: { id: string; title: string } | null;
   phase: Phase | null;
+  /** Wo eine große Umstellung gerade steht. */
+  overhaul?: OverhaulStage | null;
   tool: string;
   detail: string;
 }
@@ -281,6 +289,8 @@ export const journeyApi = {
     invoke<View>("journey_revise", { project, text, attachments }),
   wish: (project: string, text: string, attachments: Selection | null = null) =>
     invoke<View>("journey_wish", { project, text, attachments }),
+  /** Ja stellt um, Nein verschiebt um drei Monate. */
+  overhaul: (project: string, yes: boolean) => invoke<View>("journey_overhaul", { project, yes }),
   pause: (project: string) => invoke<View>("journey_pause", { project }),
   resume: (project: string) => invoke<View>("journey_resume", { project }),
   retry: (project: string, hint: string, ways: Record<string, number> = {}, by: HarnessKind | null = null) =>
@@ -337,6 +347,7 @@ export function nowText(view: Shown): string {
   const { journey, live } = view;
   if (journey.stage === "build" && live.task) return t(`journey.phase.${live.phase ?? "prepare"}`);
   if (journey.stage === "check" && live.tool === "browser") return t("journey.now.trial");
+  if (journey.stage === "live" && live.overhaul) return live.tool === "browser" ? t("journey.now.trial") : stageText(live.overhaul);
   return t(`journey.now.${journey.stage}`);
 }
 

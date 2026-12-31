@@ -183,6 +183,16 @@ After every check this shows what DEVwerft did and what is still open. The repor
 - **Checked:** What was really looked at last time.
 - **Limit:** DEVwerft cannot tell whether a vulnerability actually affects your product.
 
+### Bigger renovation
+
+Every few years, third-party building blocks come out in a fundamentally new version. An update is not enough then, your product has to be adapted. DEVwerft suggests this once a month at most and tells you the reason, the time and the cost.
+
+- **Renovate now:** Your agent renovates a copy. Then DEVwerft uses every feature there that worked before. Only if everything still works is the result adopted.
+- **Later:** No suggestion for three months, unless a new vulnerability becomes known.
+- **If it doesn't work out:** Your product stays as it is. “Try again” starts another attempt.
+- **Going back:** The state before stays under “Saved states”.
+- **Limit:** The suggestion only comes if DEVwerft could try out your product in the browser, and not for products you brought along that work with real entries at a service. Better check rarely used special cases yourself after the renovation.
+
 ### Change by clicking
 
 “Change by clicking” opens your product large inside DEVwerft. You point at what should be different and do not have to describe the place.
