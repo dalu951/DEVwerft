@@ -21,9 +21,9 @@ use devwerft_core::ecc::{CommandOutput, RunError};
 use devwerft_core::flow::{Agent, AgentReply, AgentStep, FlowError, Memory, Phase};
 use devwerft_core::harness::{Autonomy, HarnessKind};
 use devwerft_core::journey::{
-    CARE_EVERY, Cost, Crew, CrewEvent, Journey, Keys, LogKind, MAX_ATTEMPTS, Need, NewJourney,
-    PackageRules, ProductKey, Renewed, Stage, Status, Supplies, Trouble, Workshop, drive,
-    drop_task, keep_local, prepare, steady_branch, unpark,
+    CARE_EVERY, Cost, Crew, CrewEvent, Inspection, Journey, Keys, LogKind, MAX_ATTEMPTS, Need,
+    NewJourney, PackageRules, ProductKey, Renewed, Stage, Status, Supplies, Trouble, Workshop,
+    drive, drop_task, keep_local, prepare, steady_branch, unpark,
 };
 use devwerft_core::preview::{Clues, Pin, Spot, compose, locate};
 use devwerft_core::project::{Block, add_block};

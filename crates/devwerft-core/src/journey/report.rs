@@ -95,7 +95,7 @@ pub(super) const HOLE: &str = "Sicherheitslücke in ";
 
 /// Name eines Befunds zu einem Baustein mit bekannter Lücke.
 pub(super) fn gap_name(block: &str) -> String {
-    format!("{HOLE}{block}")
+    format!("Sicherheitslücke in {block}")
 }
 
 /// Fasst Funde je Baustein zusammen, die schwersten zuerst. Dieselbe Lücke steht
@@ -246,6 +246,11 @@ mod tests {
 
     fn report(facts: Facts, round: Round, before: Option<&CareReport>) -> CareReport {
         CareReport::new(9, facts, vec![], &[], 0, round, before)
+    }
+
+    #[test]
+    fn jeder_name_einer_luecke_ist_als_luecke_erkennbar() {
+        assert!(gap_name("svelte").starts_with(HOLE));
     }
 
     #[test]
