@@ -3,6 +3,7 @@
 //! [`LockScan::unchecked`], statt still zu fehlen: Eine Prüfung ohne Funde darf
 //! nur dann „alles sauber“ heißen, wenn wirklich alles gelesen wurde.
 
+mod graph;
 mod manifest;
 mod node;
 mod other;
@@ -16,6 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use super::ecosystem::SKIP;
 use crate::git::{GitError, tracked_below};
+pub(crate) use graph::{Start, graph};
 use manifest::{Need, needs};
 pub(super) use python::normalize;
 

@@ -9,6 +9,8 @@
 //! - `draft` zeigt eine Fassung erst unter einer eigenen Adresse, bevor alle sie sehen (ADR-0151).
 //! - `homescreen` gibt der Seite Name und Symbol für den Startbildschirm (ADR-0109).
 //! - `offline` lässt die Seite nach dem ersten Besuch auch ohne Internet aufgehen (ADR-0119).
+//! - [`shield`] sucht Lücken in dem, was online steht, und hält die Korrektur bereit (ADR-0162).
+//!   `shipped` sagt, welche fremden Pakete überhaupt hinausgehen.
 //! - [`PublishStore`] merkt sich, was wo online ist.
 
 mod draft;
@@ -20,6 +22,8 @@ mod model;
 mod netlify;
 mod offline;
 mod prepare;
+pub mod shield;
+mod shipped;
 mod webspace;
 
 pub use draft::{Draft, DraftShelf, Entries, show_draft, withdraw_draft};

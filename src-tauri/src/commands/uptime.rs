@@ -56,7 +56,7 @@ fn subject(app: &AppHandle, project: &Path, watch: &Watch) -> Result<Option<Subj
 }
 
 /// Projekte, die „Mein Produkt“ begleitet. Nur dort lässt sich etwas tun.
-fn projects(app: &AppHandle) -> Result<Vec<PathBuf>, String> {
+pub(super) fn projects(app: &AppHandle) -> Result<Vec<PathBuf>, String> {
     Ok(super::projects::registry(app)?
         .load()
         .map_err(|e| e.to_string())?
@@ -157,6 +157,11 @@ pub fn waiting(app: &AppHandle) -> Result<Vec<Item>, String> {
         }
     }
     Ok(items)
+}
+
+/// Die Adresse, die der Mensch für den eigenen Server eingetragen hat.
+pub(super) fn own_address(app: &AppHandle, project: &Path) -> Result<Option<String>, String> {
+    Ok(store(app)?.get(project)?.address)
 }
 
 /// Fehler, die das Produkt gerade meldet.

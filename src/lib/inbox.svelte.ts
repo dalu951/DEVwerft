@@ -41,8 +41,12 @@ export type InboxReason =
   | "domain-soon"
   | "site-faults"
   | "fix-ready"
+  | "gap-ready"
+  | "gap-harmful"
+  | "gap-closed"
+  | "gap-shaky"
   | "site-reports";
-export type InboxPlace = "session" | "flow" | "parallel" | "product" | "ci" | "reviews" | "trust" | "budget" | "models" | "live" | "automation" | "upgrade" | "lead" | "reports";
+export type InboxPlace = "session" | "flow" | "parallel" | "product" | "ci" | "reviews" | "trust" | "budget" | "models" | "live" | "automation" | "upgrade" | "lead" | "reports" | "shield";
 
 export interface InboxItem {
   id: string;
@@ -112,6 +116,7 @@ export function sectionOf(place: InboxPlace) {
     case "product":
     case "live":
     case "reports":
+    case "shield":
       return "Mein Produkt";
     case "ci":
     case "trust":

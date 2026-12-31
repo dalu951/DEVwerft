@@ -401,6 +401,58 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await measure("Fehler im Betrieb, Posteingang");
   });
 
+  const REZEPTE = {
+    "index.html": '<!doctype html><html lang="de"><title>Rezepte</title><script type="module" src="./main.js"></script></html>\n',
+    "main.js": 'import { marked } from "marked";\n',
+    "package.json": '{"name":"rezepte","private":true,"scripts":{"build":"vite build"},"devDependencies":{"marked":"4.0.0","vite":"5.0.0"}}\n',
+  };
+
+  way("Sicherheitslücke in der Fassung im Netz", { projects: { Rezepte: REZEPTE }, fresh: true }, async (app, place, measure) => {
+    // Verglichen ist schon, wenn die App startet (ADR-0162): Der Durchlauf fragt niemanden im Netz.
+    await app.close();
+    const dir = place.path("Rezepte");
+    const now = Math.floor(Date.now() / 1000);
+    const url = "http://127.0.0.1:9";
+    const shown = git(dir, "rev-parse", "HEAD");
+    const commit = (file, from, to) => {
+      writeFileSync(join(dir, file), place.read("Rezepte", file).replace(from, to));
+      git(dir, "-c", "user.name=Test", "-c", "user.email=test@localhost", "commit", "--quiet", "-am", "chore: Pflege");
+      return git(dir, "rev-parse", "HEAD");
+    };
+    const ready = commit("package.json", '"marked":"4.0.0"', '"marked":"4.0.1"');
+    const care = { at: now, commit: ready, checks: 1, blocks: 2, access: false, tried: 0, offline: false, unchecked: [], gaps: [], open: ["Ein offener Punkt"], left_out: null, renewal: null };
+    const journey = { project: dir, name: "Rezepte", idea: "Rezepte", harness: "claude", language: "de", base: "main", stage: "live", status: { state: "idle" }, released: true, polished: true, last_care: now, care, created: 1 };
+    const gap = { block: "marked", versions: ["4.0.0"], ids: ["GHSA-rrrm-qjm4-v8hf"], severity: "high", fixable: true, harmful: false };
+    const stock = (of, gaps) => ({ commit: of, blocks: 1, unchecked: false, gaps });
+    const files = {
+      "journeys.json": journey,
+      "publications.json": { project: dir, target: { kind: "netlify", name: "rezepte", site_id: "s1" }, url, online: true, releases: [{ at: now - 86_400, commit: shown }] },
+      "uptime.json": { enabled: false },
+      "luecken.json": { shown: stock(shown, [gap]), ready: stock(ready, []), checked_at: now, next_at: now + 43_200, since: now },
+    };
+    mkdirSync(place.data, { recursive: true });
+    for (const [file, entry] of Object.entries(files)) writeFileSync(join(place.data, file), JSON.stringify({ [dir]: entry }));
+    await simple(app, place);
+
+    await app.use(/^Wartet auf dich/);
+    await app.sees("Dein Produkt im Netz hat eine Sicherheitslücke, die geprüfte Korrektur liegt bereit");
+    await measure("Lücke im Netz, Posteingang");
+    await app.use("Öffnen");
+    await app.sees("In der Fassung im Netz ist eine Sicherheitslücke bekannt: marked");
+    await app.ready("Korrektur ansehen und online stellen");
+    await measure("Lücke im Netz, Korrektur bereit");
+
+    // Der Schalter ist aus. Eingeschaltet fragt DEVwerft trotzdem, solange etwas offen ist.
+    const stored = () => JSON.parse(readFileSync(join(place.data, "luecken.json"), "utf8"))[dir];
+    assert.ok(!stored().alone);
+    await app.use("Sicherheitskorrekturen künftig ohne Nachfrage veröffentlichen", KEY.space);
+    await app.sees("Ich frage dich, weil bei der letzten Prüfung nicht alles in Ordnung war");
+    assert.equal(stored().alone, true);
+    await measure("Lücke im Netz, ohne Nachfrage");
+    const [entry] = Object.values(JSON.parse(readFileSync(join(place.data, "publications.json"), "utf8")));
+    assert.equal(entry.releases[0].commit, shown, "Online ist nichts Neues");
+  });
+
   way("Mein Produkt merkt sich Vorlieben", {}, async (app, place, measure) => {
     await app.close();
     mkdirSync(place.data, { recursive: true });

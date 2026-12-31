@@ -143,7 +143,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `process` | Der eine Weg, Programme zu starten, unter Windows ohne Konsolenfenster (ADR-0061), aus dem AppImage mit der Umgebung des Nutzers (ADR-0105) |
 | `project` | Projekte anlegen, Startvorlagen, Projektliste, Startseite; `blocks` = Web-Apps mit Datenbank, Anmeldung, Gruppen, Rollen, Kontosperre, CSV-Tabellen, Erinnerungen, E-Mails, Fotos und Dateien (ADR-0064, ADR-0108, ADR-0122, ADR-0140, ADR-0143, ADR-0153), `occupancy` = wer sich den Projektordner teilen darf (ADR-0098) |
 | `proof` | Testen die Tests etwas (ADR-0083): `watch` meldet entfernte, übersprungene und nie gelaufene Tests, `prove` baut kleine Fehler in eine Kopie ein und misst die Abdeckung geänderter Zeilen, `brief` macht daraus Aufträge |
-| `publish` | Fertige Produkte online stellen: sauber bauen, prüfen, Netlify, eigener Webspace oder Paket für den eigenen Server (ADR-0044, ADR-0064); `homescreen` ergänzt Name und Symbol für den Startbildschirm (ADR-0109), `offline` einen Service Worker für unterwegs (ADR-0119); `exchange` überträgt, `live` sieht an der echten Adresse nach, notfalls kommt die vorige Fassung zurück (ADR-0136); `draft` zeigt eine Fassung erst unter eigener Adresse und hebt ihre Dateien zum Übernehmen auf (ADR-0151) |
+| `publish` | Fertige Produkte online stellen: sauber bauen, prüfen, Netlify, eigener Webspace oder Paket für den eigenen Server (ADR-0044, ADR-0064); `homescreen` ergänzt Name und Symbol für den Startbildschirm (ADR-0109), `offline` einen Service Worker für unterwegs (ADR-0119); `exchange` überträgt, `live` sieht an der echten Adresse nach, notfalls kommt die vorige Fassung zurück (ADR-0136); `draft` zeigt eine Fassung erst unter eigener Adresse und hebt ihre Dateien zum Übernehmen auf (ADR-0151); `shipped` sagt, welche fremden Pakete hinausgehen, `shield` sucht Lücken in der Fassung im Netz und entscheidet, ob die Korrektur ohne Nachfrage online darf (ADR-0162) |
 | `research` | Forschung vor dem Feature-Ablauf, Ludmanager-Wissen |
 | `review` | Eingehende Pull Requests prüfen: `plan` teilt den Diff in Portionen, `review` prüft sie mit einem oder zwei Agenten, `estimate` schätzt die Kosten vorab (ADR-0087) |
 | `roadmap` | Roadmap planen, ändern, terminieren, exportieren |
@@ -246,6 +246,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `security_watch` | `care::watch` | Hintergrund: OSV-Abgleich |
 | `sessions` | `harness` | freie Sitzungen, Rückfragen live, startet eingereihte Nachrichten nacheinander (ADR-0070) |
 | `setup` | `ecc::setup` | Agenten einrichten |
+| `shield` | `publish::shield`, `journey` | Hintergrund: vergleicht die Fassung im Netz mit OSV, zieht die Pflege vor, veröffentlicht Korrekturen nur mit Schalter je Produkt ohne Nachfrage (ADR-0162) |
 | `share` | `share`, `publish` | eine Freigabe je Projekt, höchstens 30 Minuten, endet mit der App |
 | `skills` | `ecc::skills` | |
 | `speech` | Crate `devwerft-speech` | Diktieren; höchstens ein Diktat und ein Download gleichzeitig, das Schließen des Fensters schließt das Mikrofon |
@@ -289,7 +290,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | Datenordner der App, `fortsetzen/` | `geplant.json`: was wann von selbst weitergeht; `produkte/`: angefangene Aufgabe und angefangener Umbau je Produkt; `umstellungen/`: letzter fertiger Schritt je Umstellung; für Agenten gesperrt |
 | Datenordner der App, `entwuerfe/` | je Projekt die Dateien des gezeigten Entwurfs mit Prüfsummen, bis er übernommen oder verworfen ist |
 | Datenordner der App, `parallel/` | Verläufe paralleler Agenten, solange ihre Arbeitskopie besteht |
-| Datenordner der App | Veröffentlichungen, Stand des Wächters (`uptime.json`), Posteingang (`inbox.json`), Automationen (`automationen.json`), Umstellungen (`umstellungen.json`), Projektleitung (`projektleitung.json`), Verlauf, `papierkorb/`, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
+| Datenordner der App | Veröffentlichungen, Stand des Wächters (`uptime.json`), Lücken in der Fassung im Netz (`luecken.json`), Posteingang (`inbox.json`), Automationen (`automationen.json`), Umstellungen (`umstellungen.json`), Projektleitung (`projektleitung.json`), Verlauf, `papierkorb/`, Verbrauch, Ideen, Evals, Arbeitskopien, Paket-Zwischenspeicher der Agenten |
 | Sicherungsordner, sonst Datenordner der App | je Projekt ein Bare-Repository mit Ständen unter `refs/devwerft/<zeit>/`, mit Passwort stattdessen ein Ordner aus `age`-Dateien samt verschlossenem Schlüssel, tägliche App-Daten |
 | Datenordner der App, `sicherung-arbeit/` | Arbeitsordner für geschützte Sicherungen und Proben, beim Start der App geleert |
 | Schlüsselbund | alle Tokens und Schlüssel |

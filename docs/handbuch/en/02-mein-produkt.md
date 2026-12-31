@@ -327,7 +327,7 @@ Need something like this again, just a little different? The list for the sports
 2. DEVwerft builds the page on your computer and checks it for passwords and open data.
 3. You see the address and possible notes, for example a missing imprint. Nothing is sent until you click “Put it online now”.
 
-- **New version:** If your product has changed, “Publish new version” appears. Nothing ever goes online by itself.
+- **New version:** If your product has changed, “Publish new version” appears. Nothing goes online by itself unless you allow it for security fixes, see “Safe online, too”.
 - **Check afterwards:** DEVwerft opens your page at its real address and tries out the most important feature. It never creates entries there. If it fails twice, the previous version comes back and you read what went wrong. With “Have it repaired” you pass that on right away. If the previous one did not work either or nothing was online yet, the new one stays. A short network problem does not bring anything back.
 - **Online anyway:** If a version was taken back and you want it all the same, tick “Keep it online even if the check fails again” the next time you publish.
 - **Earlier version:** Under “Earlier versions and settings”, “Put back online” brings one back. You can also take the page offline there.
@@ -385,6 +385,18 @@ If your product stores data outside the browser, DEVwerft looks at what a strang
 - **Product with sign-in:** DEVwerft starts a copy with an empty database and tries out with test accounts whether anyone gets at entries that are not shared with them. Your own entries are never involved.
 - **Another server of your own:** Open your product with “Take a look” first, so that DEVwerft can check it. For this it creates a test account there and in a database on your computer, with a name that starts with `fremdenblick`.
 - **Limit:** Supabase, your own server and files of the page are checked. For other services, such as PocketBase, DEVwerft tells you that it cannot look. The check is not a guarantee.
+
+### Safe online, too
+
+The daily care keeps your product up to date on your computer. But what runs on the internet is the version you published last. That is why DEVwerft compares it with the list of known security gaps twice a day as well, and “Compare now” does it right away. The result is shown under “Is the version online safe?”.
+
+- **Gap found:** DEVwerft brings the care forward, builds in the repaired version of the building block and checks your whole product. If you do not want to wait, click “Build it in and check now”.
+- **Fix ready:** It then shows up under **Waiting for you** and next to your product. “View the fix and put it online” shows you everything as with any new version, and only after that does it go online.
+- **What counts:** Only third-party building blocks that reach your visitors. Tools that merely help with building do not raise an alarm. If DEVwerft is not sure, a building block counts.
+- **Without asking:** With “Publish security fixes without asking from now on”, such fixes go online by themselves. The switch applies to this product only and is off at first. It only takes effect if nothing but third-party building blocks changed since the version online, all checks passed and strangers cannot reach any data. Building blocks without a gap may become newer along the way. If the new version does not run online, the previous one comes back. In all other cases DEVwerft asks you and says why.
+- **Your own server:** DEVwerft compares the package you exported last, as soon as the address is entered. “Export the fix for the server” puts the new version into a folder, and you bring it to the server yourself.
+- **Harmful building block:** If one is reported as malware, you learn about it right away, even without a fix. Take your product offline until it is replaced.
+- **Limit:** Comparing only happens while DEVwerft is running. DEVwerft does not see building blocks that your page loads from someone else's address when it is opened.
 
 ### Is it still running?
 

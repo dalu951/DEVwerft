@@ -39,6 +39,7 @@ export const AREAS: Record<string, MessageKey> = {
   "learning.json": "damaged.area.learning",
   "vom-handy.json": "damaged.area.fromPhone",
   "link-settings.json": "damaged.area.link",
+  "luecken.json": "damaged.area.shield",
   "mcp-secrets.json": "damaged.area.mcp",
   "models.json": "damaged.area.models",
   "verratene-schluessel.json": "damaged.area.leaks",

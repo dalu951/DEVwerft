@@ -13,6 +13,7 @@ use devwerft_core::care::Licenses;
 use devwerft_core::forge::{SecretStore, UreqClient};
 use devwerft_core::journey::PatientRunner;
 use devwerft_core::project::{Block, package_slug};
+use devwerft_core::publish::shield::Refused;
 use devwerft_core::publish::{
     Consent, Draft, DraftShelf, Host, Netlify, Obstacle, Offline, Outcome, Publication,
     PublishStore, Release, Setback, Site, Stage, Target, Visitor, Webspace, WebspaceTarget,
@@ -208,6 +209,11 @@ impl Publishing {
         entry.review.id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
         entry.review.stranger = stranger;
         Ok(entry.review.clone())
+    }
+
+    /// Läuft hier etwas, oder sieht sich der Mensch gerade einen Stand an?
+    pub fn engaged(&self, project: &Path) -> bool {
+        self.busy_with(project) || lock(&self.waiting).contains_key(project)
     }
 
     fn discard(&self, project: &Path) {
@@ -554,40 +560,45 @@ pub async fn publish_prepare(
     project: PathBuf,
     commit: Option<String>,
 ) -> Result<Prepared, String> {
-    blocking(move || {
-        app.state::<Publishing>().discard(&project);
-        let shift = Shift::begin(&app, &project, Progress::Preparing)?;
-        let entry = store(&app)?.get(&project).map_err(text)?;
-        let wanted = commit.unwrap_or_else(|| revision(&app, &project));
-        let runner = PatientRunner::new(Arc::clone(&shift.cancel), BUILD_LIMIT);
-        let result = prepare(&project, &wanted, &runner).map_err(text)?;
-        if shift.cancel.load(Ordering::Relaxed) {
-            return Err("Angehalten.".to_string());
+    blocking(move || prepare_now(&app, &project, commit)).await
+}
+
+fn prepare_now(
+    app: &AppHandle,
+    project: &Path,
+    commit: Option<String>,
+) -> Result<Prepared, String> {
+    app.state::<Publishing>().discard(project);
+    let shift = Shift::begin(app, project, Progress::Preparing)?;
+    let entry = store(app)?.get(project).map_err(text)?;
+    let wanted = commit.unwrap_or_else(|| revision(app, project));
+    let runner = PatientRunner::new(Arc::clone(&shift.cancel), BUILD_LIMIT);
+    let result = prepare(project, &wanted, &runner).map_err(text)?;
+    if shift.cancel.load(Ordering::Relaxed) {
+        return Err("Angehalten.".to_string());
+    }
+    let site = match result {
+        Ok(site) => site,
+        Err(obstacle) => return Ok(Prepared::Blocked { obstacle }),
+    };
+    let conflicts = match &entry {
+        Some(entry) if !site.server => {
+            with_host(entry, |host| host.conflicts(&site, entry).map_err(text))?
         }
-        let site = match result {
-            Ok(site) => site,
-            Err(obstacle) => return Ok(Prepared::Blocked { obstacle }),
-        };
-        let conflicts = match &entry {
-            Some(entry) if !site.server => {
-                with_host(entry, |host| host.conflicts(&site, entry).map_err(text))?
-            }
-            _ => Vec::new(),
-        };
-        let stranger = site
-            .trial(&shift.cancel)
-            .unwrap_or_else(|| look(&app, &project, &site, false));
-        if shift.cancel.load(Ordering::Relaxed) {
-            return Err("Angehalten.".to_string());
-        }
-        let review = app
-            .state::<Publishing>()
-            .offer(&project, site, conflicts, stranger, false);
-        Ok(Prepared::Ready {
-            review: Box::new(review),
-        })
+        _ => Vec::new(),
+    };
+    let stranger = site
+        .trial(&shift.cancel)
+        .unwrap_or_else(|| look(app, project, &site, false));
+    if shift.cancel.load(Ordering::Relaxed) {
+        return Err("Angehalten.".to_string());
+    }
+    let review = app
+        .state::<Publishing>()
+        .offer(project, site, conflicts, stranger, false);
+    Ok(Prepared::Ready {
+        review: Box::new(review),
     })
-    .await
 }
 
 /// Sieht nach, was Fremde zu sehen bekommen (ADR-0053).
@@ -667,39 +678,98 @@ pub async fn publish_go(
             );
         }
         let shift = Shift::begin(&app, &project, Progress::Uploading { done: 0, total: 0 })?;
-        let store = store(&app)?;
-        let mut entry = load(&app, &project)?;
         let consent = Consent {
             replace,
             stay,
             at: now(),
         };
-        let outcome = with_eyes(&app, &project, &shift.cancel, |eyes| {
-            with_host(&entry.clone(), |host| {
-                go_live(
-                    host,
-                    eyes,
-                    &site,
-                    &mut entry,
-                    consent,
-                    &mut |stage| shift.progress(stage.into()),
-                    &mut |entry| store.put(entry),
-                )
-                .map_err(text)
-            })
-        });
-        // Was jetzt alle sehen, braucht keinen Entwurf mehr. Gelingt das Aufräumen
-        // nicht, bleibt er in der Oberfläche stehen und lässt sich dort verwerfen.
-        if outcome.is_ok() && entry.draft_is_live() {
-            shift.progress(Progress::Withdrawing);
-            let _ = withdraw(&app, &project, &AtomicBool::new(false), &mut entry);
-        }
-        // Auch nach einem Abbruch kann sich geändert haben, was online ist.
-        super::uptime::restart(&app, &project);
-        app.state::<Publishing>().discard(&project);
-        outcome
+        go_now(&app, &project, &shift, &site, consent)
     })
     .await
+}
+
+fn go_now(
+    app: &AppHandle,
+    project: &Path,
+    shift: &Shift<'_>,
+    site: &Site,
+    consent: Consent,
+) -> Result<Outcome, String> {
+    let store = store(app)?;
+    let mut entry = load(app, project)?;
+    let outcome = with_eyes(app, project, &shift.cancel, |eyes| {
+        with_host(&entry.clone(), |host| {
+            go_live(
+                host,
+                eyes,
+                site,
+                &mut entry,
+                consent,
+                &mut |stage| shift.progress(stage.into()),
+                &mut |entry| store.put(entry),
+            )
+            .map_err(text)
+        })
+    });
+    // Was jetzt alle sehen, braucht keinen Entwurf mehr. Gelingt das Aufräumen
+    // nicht, bleibt er in der Oberfläche stehen und lässt sich dort verwerfen.
+    if outcome.is_ok() && entry.draft_is_live() {
+        shift.progress(Progress::Withdrawing);
+        let _ = withdraw(app, project, &AtomicBool::new(false), &mut entry);
+    }
+    // Auch nach einem Abbruch kann sich geändert haben, was online ist.
+    super::uptime::restart(app, project);
+    app.state::<Publishing>().discard(project);
+    outcome
+}
+
+/// Stellt eine geprüfte Sicherheitskorrektur ohne Nachfrage online (ADR-0162).
+/// Was sonst ein Ja im Dialog bräuchte, ist hier ein Grund, es zu lassen. `still`
+/// sagt kurz vor der Übertragung, ob es noch gewollt ist, sonst `None`.
+pub(super) fn correct(
+    app: &AppHandle,
+    project: &Path,
+    commit: &str,
+    still: impl Fn() -> bool,
+) -> Result<Option<Outcome>, Refused> {
+    let failed = |message| Refused::Failed { message };
+    let state = app.state::<Publishing>();
+    let review = match prepare_now(app, project, Some(commit.into())).map_err(failed)? {
+        Prepared::Ready { review } => review,
+        Prepared::Blocked { .. } => return Err(Refused::Blocked),
+    };
+    let refused = if !review.stranger.clear() {
+        Some(Refused::Open)
+    } else if !review.conflicts.is_empty() {
+        Some(Refused::Conflicts)
+    } else if review.server {
+        Some(Refused::Blocked)
+    } else {
+        None
+    };
+    if let Some(refused) = refused {
+        state.discard(project);
+        return Err(refused);
+    }
+    // Kommt der Mensch dazwischen, geht er vor.
+    let Ok(site) = state.confirmed(project, review.id, false) else {
+        return Ok(None);
+    };
+    let Ok(shift) = Shift::begin(app, project, Progress::Uploading { done: 0, total: 0 }) else {
+        return Ok(None);
+    };
+    if !still() {
+        state.discard(project);
+        return Ok(None);
+    }
+    let consent = Consent {
+        replace: false,
+        stay: false,
+        at: now(),
+    };
+    go_now(app, project, &shift, &site, consent)
+        .map(Some)
+        .map_err(failed)
 }
 
 /// Zeigt den bestätigten Stand unter einer eigenen Adresse. Die Fassung für alle
@@ -803,6 +873,7 @@ pub async fn publish_export(
         let made = export(&site, &folder, &format!("{name}-online")).map_err(text)?;
         if site.server {
             super::uptime::label(&project, &made, &site.commit);
+            super::shield::handed(&app, &project, &site.commit);
         }
         let _ = browse::path(&made);
         Ok::<_, String>(made)
@@ -846,6 +917,7 @@ pub async fn publish_forget(app: AppHandle, project: PathBuf) -> Result<PublishV
         app.state::<Publishing>().discard(&project);
         store(&app)?.remove(&project).map_err(text)?;
         Keyring.delete(&webspace_key(&project)).map_err(text)?;
+        super::shield::forget(&app, &project);
         changed(&app, &project);
         view(&app, &project)
     })

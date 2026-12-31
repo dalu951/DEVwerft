@@ -36,6 +36,7 @@ pub use licenses::{
     LicenseGroup, LicenseTexts, Licenses, PackageLicense, Shelves, check_licenses, license_texts,
 };
 pub use lockfiles::{LockScan, LockedPackage, Unchecked, UncheckedReason, scan_packages};
+pub(crate) use lockfiles::{Start, graph};
 pub(crate) use npm::npm;
 pub use packages::{
     Cooldown, CooldownStore, Held, HoldReason, Inspector, PackageGate, RaiseError, Want, can_raise,

@@ -185,6 +185,11 @@ impl Journey {
         self.hours?.closed_until(now, &chrono::Local)
     }
 
+    /// Darf hier jetzt etwas von selbst geschehen?
+    pub fn on_duty(&self, now: i64) -> bool {
+        self.off_duty(now).is_none()
+    }
+
     /// Hat die Arbeitszeit begonnen, sind die Überstunden vorbei.
     pub(super) fn clock_in(&mut self, now: i64) {
         let closed = |hours: Hours| hours.closed_until(now, &chrono::Local).is_some();

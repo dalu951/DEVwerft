@@ -250,6 +250,10 @@ fn collect(app: &AppHandle, inbox: &Inbox) -> Result<Vec<Item>, String> {
         Ok(live) => items.extend(live),
         Err(err) => fault("Wächter für Produkte", err),
     }
+    match super::shield::waiting(app) {
+        Ok(gaps) => items.extend(gaps),
+        Err(err) => fault("Lücken in der Fassung im Netz", err),
+    }
     items.extend(holds(app, inbox));
     items.extend(accounts(app, inbox));
     Ok(sources::one_cause(items))

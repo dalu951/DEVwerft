@@ -163,7 +163,7 @@ fn local(text: impl Into<String>) -> PublishError {
     PublishError::Local(text.into())
 }
 
-fn git(dir: &Path, args: &[&str]) -> Result<String, PublishError> {
+pub(super) fn git(dir: &Path, args: &[&str]) -> Result<String, PublishError> {
     let out = git_command(dir, None)
         .args(args)
         .held_output()
@@ -176,7 +176,7 @@ fn git(dir: &Path, args: &[&str]) -> Result<String, PublishError> {
 }
 
 /// Der Commit hinter einem Namen, falls es ihn gibt.
-fn commit_of(project: &Path, revision: &str) -> Option<String> {
+pub(super) fn commit_of(project: &Path, revision: &str) -> Option<String> {
     if revision.starts_with('-') {
         return None;
     }
@@ -207,7 +207,10 @@ pub fn changed_since(project: &Path, released: &str, revision: &str) -> bool {
 }
 
 /// Der gesicherte Stand als Wegwerfkopie: Ordner, Arbeitskopie und Commit.
-fn checkout(project: &Path, revision: &str) -> Result<(TempDir, PathBuf, String), PublishError> {
+pub(super) fn checkout(
+    project: &Path,
+    revision: &str,
+) -> Result<(TempDir, PathBuf, String), PublishError> {
     let commit = commit_of(project, revision)
         .ok_or_else(|| local("Hier gibt es noch keinen gesicherten Stand zum Veröffentlichen."))?;
     let work = tempfile::Builder::new()
@@ -273,7 +276,7 @@ fn tracked(copy: &Path) -> Result<Vec<String>, PublishError> {
 }
 
 /// Lesbare Texte aus `paths`. Verlinkungen könnten aus dem Projekt hinausführen.
-fn readable(dir: &Path, path: &str) -> Option<String> {
+pub(super) fn readable(dir: &Path, path: &str) -> Option<String> {
     let file = dir.join(path);
     fs::symlink_metadata(&file)
         .is_ok_and(|meta| meta.is_file() && meta.len() <= MAX_TEXT)
@@ -281,7 +284,7 @@ fn readable(dir: &Path, path: &str) -> Option<String> {
 }
 
 /// Was der eigene Server nicht braucht.
-fn only_for_work(path: &str) -> bool {
+pub(super) fn only_for_work(path: &str) -> bool {
     let top = path.split('/').next().unwrap_or_default();
     [
         ".devwerft",
@@ -589,7 +592,7 @@ fn manifest(dir: &Path) -> serde_json::Value {
         .unwrap_or_default()
 }
 
-fn has_build(dir: &Path) -> bool {
+pub(super) fn has_build(dir: &Path) -> bool {
     manifest(dir)["scripts"]["build"].is_string()
 }
 

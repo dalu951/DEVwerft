@@ -94,6 +94,14 @@ pub enum Reason {
     SiteFaults,
     /// Fehler darin sind behoben, die Korrektur ist noch nicht online (ADR-0150).
     FixReady,
+    /// Die Fassung im Netz hat eine Lücke, die geprüfte Korrektur liegt bereit (ADR-0162).
+    GapReady,
+    /// Ein Baustein im Netz ist als Schadsoftware gemeldet, und es gibt noch keine Korrektur.
+    GapHarmful,
+    /// DEVwerft hat eine Lücke im Netz ohne Nachfrage geschlossen.
+    GapClosed,
+    /// Danach lief die Seite nicht wie geprüft.
+    GapShaky,
     /// Menschen haben im Produkt etwas gemeldet (ADR-0154).
     SiteReports,
 }
@@ -120,6 +128,8 @@ pub enum Place {
     Live,
     /// Die Rückmeldungen in „Mein Produkt“.
     Reports,
+    /// Die Lücken der Fassung im Netz in „Mein Produkt“.
+    Shield,
 }
 
 /// Eine Rückfrage, die sich gleich im Posteingang beantworten lässt.
