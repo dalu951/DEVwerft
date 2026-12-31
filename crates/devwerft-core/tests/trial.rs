@@ -598,8 +598,9 @@ fn der_schluessel_erreicht_das_produkt_aber_nie_den_browser() {
     }
 }
 
-/// Eine Startseite mit Uhr, zufälliger Farbfläche und einer Liste. Die Farbe ist bei
-/// jedem Laden eine andere, sonst hinge das Ergebnis vom Würfeln ab.
+/// Eine Startseite mit Uhr, zufälliger Farbfläche und einer Liste. Jeder Besuch
+/// beginnt mit leerem Speicher. Nur aus sehr vielen Farben kommt deshalb nicht
+/// manchmal zweimal dieselbe, die dann wie eine gewollte aussähe.
 fn front(style: &str, time: &str) -> String {
     let rows: String = [
         "Milch kaufen",
@@ -615,8 +616,7 @@ fn front(style: &str, time: &str) -> String {
          #c{{font-size:64px;text-align:center}} #s{{height:32px}}\
          @keyframes k{{to{{transform:translateX(80px)}}}} #k{{width:40px;height:40px;background:#06c;animation:k 1s infinite}}\
          {style}</style><h1>Mein Tag</h1><p id=c>{time}</p><p id=s></p><div id=k></div><ul>{rows}</ul>\
-         <script>let n = +(localStorage.n ?? Math.floor(Math.random() * 36)) % 36; localStorage.n = n + 1;\
-         s.style.background = `rgb(${{n % 6 * 40}} ${{Math.floor(n / 6) * 40}} 99)`</script></html>"
+         <script>s.style.background = `rgb(${{crypto.getRandomValues(new Uint8Array(3)).join(' ')}})`</script></html>"
     )
 }
 
