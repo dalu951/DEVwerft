@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { invoke } from "#lib/tauri";
   import { archiveApi, keyOf, refOf, searchWords, type ArchiveItem } from "#lib/archive";
   import ItemRow from "#lib/components/history/ItemRow.svelte";
@@ -173,7 +174,7 @@
   </div>
 </header>
 
-{#if error}<p class="ui-badge ui-err" role="alert">{error}</p>{/if}
+{#if error}<p class="ui-badge ui-err" role="alert"><Pointed text={error} /></p>{/if}
 
 {#if opened}
   {@const item = opened}

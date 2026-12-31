@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import AccountNote from "#lib/components/AccountNote.svelte";
   import BudgetHint from "#lib/components/BudgetHint.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
@@ -189,7 +190,7 @@
 </script>
 
 <BudgetHint project={repo} />
-{#if error}<div class="notice error" role="alert">{error}</div>{/if}
+{#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
 {#if overview}

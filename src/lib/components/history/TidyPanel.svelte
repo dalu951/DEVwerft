@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { archiveApi, dayChoices, keyOf, refOf, type Amount, type ArchiveItem, type ArchiveSettings, type Page } from "#lib/archive";
   import { formatBytes } from "#lib/backup";
   import Dialog from "#lib/components/Dialog.svelte";
@@ -99,7 +100,7 @@
   load().catch((err) => (error = String(err)));
 </script>
 
-{#if error}<p class="ui-badge ui-err" role="alert">{error}</p>{/if}
+{#if error}<p class="ui-badge ui-err" role="alert"><Pointed text={error} /></p>{/if}
 {#if notice}<p class="notice" role="status">{notice}</p>{/if}
 
 {#if settings && trash}
