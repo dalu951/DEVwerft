@@ -7,6 +7,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use crate::ecc::{CommandOutput, RunError};
+use crate::process::HeldOutput;
 use crate::sandbox::{self, Job, Stopped};
 
 /// So lange darf ein Paketwerkzeug höchstens rechnen und laden.
@@ -46,7 +47,7 @@ impl DirRunner for SystemDirRunner {
         command
             .args(found.args(args.iter().map(|a| a.to_string())))
             .current_dir(dir);
-        finish(program, command.output())
+        finish(program, command.held_output())
     }
 
     fn run_apart(

@@ -136,3 +136,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0122 | [Produkte lesen Tabellen aus Excel ein und geben sie wieder aus](0122-tabellen-einlesen-und-ausgeben.md) |
 | 0131 | [Lizenzen der Pakete zeigen und Lizenztexte mitliefern](0131-lizenzen-der-pakete.md) |
 | 0126 | [Neue Produkte vom Handy beginnen](0126-neues-produkt-vom-handy.md) |
+| 0118 | [DEVwerft erneuert, was es selbst installiert hat](0118-eigene-werkzeuge-erneuern.md) |

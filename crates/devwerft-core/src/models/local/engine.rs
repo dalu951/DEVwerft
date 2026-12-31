@@ -202,6 +202,7 @@ impl Engine {
         let deadline = Instant::now() + START_LIMIT;
         loop {
             if self.answers(net) {
+                tree.release();
                 *running = Some((child, tree));
                 return Ok(());
             }

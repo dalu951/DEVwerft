@@ -115,10 +115,14 @@ impl Login {
             child.stderr.take().map(|e| watch(e, &state)),
         ];
         let ending = Arc::clone(&state);
+        let tree = Arc::new(tree);
+        let ended = Arc::clone(&tree);
         std::thread::spawn(move || {
             let ok = child.wait().is_ok_and(|status| status.success());
             // Ein Helfer kann die Ausgabe offen halten, deshalb nicht warten.
             drop(readers);
+            // Den Stand der Anmeldung hebt die App noch lange auf.
+            ended.release();
             let mut state = lock(&ending);
             state.running = false;
             state.done = ok;
@@ -128,7 +132,7 @@ impl Login {
         });
         Ok(Self {
             state,
-            tree: Arc::new(tree),
+            tree,
             input: Mutex::new(input),
         })
     }

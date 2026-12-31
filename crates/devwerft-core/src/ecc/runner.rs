@@ -85,7 +85,7 @@ impl CommandRunner for SystemRunner {
         if let Some(dir) = dir {
             command.current_dir(dir);
         }
-        let output = command.output().map_err(|err| {
+        let output = crate::process::HeldOutput::held_output(&mut command).map_err(|err| {
             if err.kind() == std::io::ErrorKind::NotFound {
                 RunError::NotFound(program.to_string())
             } else {

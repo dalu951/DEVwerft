@@ -45,6 +45,10 @@ The three options:
 - **Codex** needs a paid ChatGPT account (Plus or higher) or an account billed by usage.
 - **Your own model, no account** runs on your computer or your own server. You then pick the right one under [Models](08-anpassen.md).
 
+### Does this stay up to date?
+
+Yes. DEVwerft updates Git, Node.js, Claude Code and Codex by itself if it installed them and a new version of the app brings newer ones. This happens in the background, as soon as no agent, terminal or product is running. If a new version does not run on your computer, the old one stays. Under **Setup**, “Installed by DEVwerft” shows the state. DEVwerft never touches what you installed yourself, you update that as usual.
+
 ### Prefer to install it yourself
 
 The links are in the card under “Maker’s page”. Then click “Check again”, no restart needed. DEVwerft also understands Kimi Code, OpenCode, Gemini CLI, Antigravity CLI and Qwen Code. Each provider explains how to install theirs. With a personal Google account, use [Antigravity CLI](04-agenten.md): Gemini CLI no longer works with it.

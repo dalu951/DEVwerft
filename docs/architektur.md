@@ -151,7 +151,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `stranger` | Fremdenblick vor dem Veröffentlichen: Zeilenrechte lesen, als Fremder und zweiter Nutzer nachsehen (ADR-0053); `trial` startet Bausteine selbst und probiert sie mit Testkonten aus, auch über Gruppen hinweg (ADR-0064, ADR-0108) |
 | `talks` | Gespräche in Pull Requests (ADR-0088): Zeilen einordnen, Kommentare vom Agenten abarbeiten lassen, nach der Freigabe übertragen und antworten; die Dienste dazu liegen in `forge::talks` |
 | `terminal` | Pseudo-Terminal, erkannte Projektaufgaben, Dev-Server-Adresse |
-| `toolbox` | Git, Node.js und Agent ohne Administratorrechte installieren, Suchpfad, Anmelden per Klick (ADR-0104) |
+| `toolbox` | Git, Node.js und Agent ohne Administratorrechte installieren, Suchpfad, Anmelden per Klick (ADR-0104); `renew` erneuert nur Eigenes, `swap` tauscht mit Rückweg (ADR-0118) |
 | `trial` | Probelauf im echten Browser: Browser finden oder laden, Produkt bereitstellen, Klickwege gehen, Bilder festhalten (ADR-0063); `usable` misst die Bedienbarkeit mit axe-core und der Tabulatortaste (ADR-0072) |
 | `trust` | Hooks, MCP-Server, Plugins und Skills eines Projekts finden, freigeben lassen und bis dahin jeden Agentenstart anhalten (ADR-0051) |
 | `upgrade` | Große Versionssprünge geführt umstellen (ADR-0091): `run` ist der Ablauf in einer Arbeitskopie, `guide` holt die Umstiegsanleitung, `finds` sucht Fundstellen und Reste, `brief` = Aufträge, `store` merkt sich Ergebnisse |
@@ -244,7 +244,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `talks` | `talks`, `forge::talks` | ein Durchgang je Pull Request, läuft im Hintergrund, sendet nur nach Freigabe; startet auch fehlgeschlagene CI-Läufe neu |
 | `system` | | Autostart, Meldungen und die Erkennung des Store-Pakets unter Windows (ADR-0054) |
 | `terminal` | `terminal` | |
-| `toolbox` | `toolbox` | Karte „Was noch fehlt“; Installieren und Anmelden laufen im Hintergrund weiter |
+| `toolbox` | `toolbox` | Karte „Was noch fehlt“; Installieren und Anmelden laufen im Hintergrund weiter; erneuert Eigenes, sobald nichts läuft |
 | `trust` | `trust` | schaltet die Prüfung beim App-Start ein |
 | `updates` | | App-Updates, nur in Release-Builds und nicht aus dem Microsoft Store |
 | `uptime` | `uptime` | Hintergrund: sieht nach veröffentlichten Produkten; Schlüssel für deren Fehlerliste im Schlüsselbund |

@@ -23,7 +23,7 @@ Den App-Ordner findest du hier:
 ## Wohin DEVwerft Verbindungen aufbaut
 
 - **Dein Agent und sein Modell:** Der Agent schickt deine Aufträge mit ihren Anhängen und die Teile des Projekts, die er liest, an seinen Anbieter. Dafür gelten dessen Regeln. Mit einem eigenen Modell bleibt alles auf dem Server, den du einträgst. „Modell prüfen“ schickt nur festen Beispieltext und ein Beispielbild dorthin.
-- **Einrichtung und Bausteine:** Beim Einrichten der Agenten und beim Bauen werden Pakete aus öffentlichen Verzeichnissen geladen, zum Beispiel von npm.
+- **Einrichtung und Bausteine:** Beim Einrichten der Agenten und beim Bauen werden Pakete aus öffentlichen Verzeichnissen geladen, zum Beispiel von npm. Git und Node.js, die DEVwerft selbst installiert hat, kommen auch beim Erneuern direkt von GitHub und nodejs.org.
 - **Ollama und GitHub:** Nur, wenn du ein Modell auf deinem Rechner einrichtest. Das Modell kommt aus dem Verzeichnis von Ollama, das Programm dazu von GitHub. Was du dem Modell schreibst, bleibt auf deinem Rechner.
 - **Hugging Face:** Nur, wenn du ein Sprachmodell zum Diktieren lädst. Deine Aufnahmen verlassen den Rechner nie und werden auch nicht gespeichert.
 - **Git-Dienste:** Nur die, die du verbindest. Spiegel übertragen deine Commits dorthin, sobald du sie einschaltest.

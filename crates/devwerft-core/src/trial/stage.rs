@@ -16,6 +16,7 @@ use tempfile::TempDir;
 use super::model::{Fault, FaultKind, Unseen};
 use super::serve::Server;
 use crate::care::git_command;
+use crate::process::HeldOutput;
 use crate::publish::page_folder;
 use crate::sandbox::{self, Job, Reach, Tree};
 use crate::terminal::{PortWatcher, Script, detect};
@@ -255,7 +256,7 @@ fn copy_project(project: &Path, to: &Path) -> std::io::Result<()> {
             "--others",
             "--exclude-standard",
         ])
-        .output()?;
+        .held_output()?;
     if !out.status.success() {
         return Err(std::io::Error::other(
             String::from_utf8_lossy(&out.stderr).trim().to_string(),

@@ -16,6 +16,7 @@ use super::trouble::Trouble;
 use super::workshop::{commit_all, failed, git, settle_repo};
 use crate::care::git_command;
 use crate::git::Repo;
+use crate::process::HeldOutput;
 use crate::project::Block;
 use crate::roadmap::{REOPENED, Rewound, Roadmap, TRAILER, rewind, store};
 use crate::vault::{self, Copy, DATA, DATABASE, Migrations, Now, OWN_BACKUPS, Vault, VaultError};
@@ -92,7 +93,7 @@ fn known_commit(commit: &str) -> Result<(), String> {
 fn file_at(root: &Path, commit: &str, path: &str) -> Option<Vec<u8>> {
     let out = git_command(root, None)
         .args(["cat-file", "blob", &format!("{commit}:{path}")])
-        .output()
+        .held_output()
         .ok()?;
     out.status.success().then_some(out.stdout)
 }

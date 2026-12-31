@@ -8,6 +8,7 @@ use std::time::Duration;
 use super::error::GitError;
 use super::native::config_hooks;
 use super::repo::Repo;
+use crate::process::HeldOutput;
 use crate::sandbox::{self, Job, Stopped};
 
 /// Länger darf kein Hook brauchen. Manche lassen alle Tests laufen.
@@ -116,7 +117,7 @@ impl Repo {
             let out = crate::process::command("git")
                 .current_dir(root)
                 .args(["rev-parse", "--git-path", "hooks"])
-                .output()
+                .held_output()
                 .ok()?;
             let text = String::from_utf8(out.stdout).ok()?;
             let text = text.trim_end_matches(['\r', '\n']);

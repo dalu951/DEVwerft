@@ -25,8 +25,7 @@
     ohne Konto zum eigenen Modell (ADR-0068). Geführt sind Claude Code und Codex.
   - **Keine rohen Fehler.** `ToolboxError` nennt immer den nächsten Schritt. Die Oberfläche ersetzt bekannte
     Systemmeldungen und entfernt jede Nummer (`plain` in `said.ts`).
-- **Grenzen:** DEVwerft erneuert Git und Node.js in seinem Ordner nicht von selbst, neue Fassungen brauchen eine
-  neue Version der App. Das Git für Linux braucht `libcurl.so.4` vom System, um mit https-Adressen zu reden. Auf
+- **Grenzen:** Neue Fassungen von Git und Node.js brauchen eine neue Version der App (ADR-0118). Das Git für Linux braucht `libcurl.so.4` vom System, um mit https-Adressen zu reden. Auf
   32-Bit-Systemen und mit musl (Alpine) bleibt nur der Link zum Hersteller. Agenten im Terminal des Nutzers sind
   nicht zu finden, weil sein Suchpfad unverändert bleibt. Mit echten Konten ist die Anmeldung nicht in der CI
   geprüft, nur mit einer Attrappe.

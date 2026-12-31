@@ -13,6 +13,7 @@ use devwerft_core::evals::{
 use devwerft_core::history::{Books, BudgetRule};
 use devwerft_core::logins;
 use devwerft_core::models::{HarnessEnv, ModelStore};
+use devwerft_core::process::HeldOutput;
 use devwerft_core::project::Use;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State};
@@ -245,7 +246,7 @@ fn node_available() -> Result<(), String> {
     let program = if cfg!(windows) { "node.exe" } else { "node" };
     match devwerft_core::process::command(program)
         .arg("--version")
-        .output()
+        .held_output()
     {
         Ok(out) if out.status.success() => Ok(()),
         _ => Err(

@@ -7,6 +7,7 @@ use std::path::Path;
 
 use crate::care::git_command;
 use crate::forge::{InlineComment, LineComment};
+use crate::process::HeldOutput;
 
 /// Zeilen einer Datei, die im Diff vorkommen: neue Nummer zu alter Nummer,
 /// `None` bei hinzugefügten.
@@ -55,7 +56,7 @@ pub fn place_in(
         .args(["-c", "core.quotePath=false", "diff", "--no-color"])
         .args(["--no-ext-diff", "--no-textconv", "-M", "-U3"])
         .args(["--src-prefix=a/", "--dst-prefix=b/", &range, "--"])
-        .output()
+        .held_output()
         .map_err(|e| e.to_string())?;
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());
