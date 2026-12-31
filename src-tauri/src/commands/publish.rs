@@ -234,6 +234,12 @@ pub fn online(app: &AppHandle, project: &Path) -> Result<Option<(String, Option<
         .and_then(|e| Some((e.url?, e.title))))
 }
 
+/// Die veröffentlichten Fassungen, neueste zuerst, und ob sie noch online ist.
+pub fn releases(app: &AppHandle, project: &Path) -> Result<(Vec<Release>, bool), String> {
+    let entry = store(app)?.get(project).map_err(text)?;
+    Ok(entry.map_or_else(Default::default, |e| (e.releases, e.online)))
+}
+
 fn text(err: impl std::fmt::Display) -> String {
     err.to_string()
 }

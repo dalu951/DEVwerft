@@ -15,6 +15,7 @@
 //!   einspringt (ADR-0120).
 //! - [`Tally`] hält Schätzung, Verbrauch und Grenze der ersten Fassung (ADR-0111).
 //! - [`CareReport`] sagt nach jeder Prüfung, was getan und was offen ist (ADR-0128).
+//! - [`remember`] benennt Stände und hält sie samt Daten fest (ADR-0130).
 //! - [`Workshop`] ist die echte Mannschaft: Agent, Git, Prüfungen.
 
 mod afar;
@@ -23,6 +24,7 @@ mod demonstrate;
 mod draft;
 mod drive;
 mod effort;
+mod marks;
 mod model;
 mod outset;
 mod picture;
@@ -48,6 +50,7 @@ pub use effort::{
     Billing, Builder, Effort, Estimate, Forecast, Job, Limit, Outcome, Span, Tally, forecast,
     forecasts,
 };
+pub use marks::{Mark, published, remember};
 pub use model::{
     Journey, LogEntry, LogKind, Need, NewJourney, Savepoint, Stage, Status, StuckTask, TaskRef,
     WaitReason,

@@ -133,7 +133,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `hunt` | Geführte Fehlersuche: findet den Commit, seit dem ein Befehl scheitert, und schreibt den Auftrag zum Erklären (ADR-0080) |
 | `ideas` | Vorschläge für nächste Schritte und ihre Übernahme in die Roadmap |
 | `inbox` | Posteingang „Wartet auf dich“: Einträge aus allen Bereichen, Schlummern, Mitteilungen, Hinweis über ntfy (ADR-0062) |
-| `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039); `travel` geht mit Code, Daten und Plan zurück, `rehearse` probiert Umstellungen an einer Kopie (ADR-0069), `draft` hält die angefangene Aufgabe fest (ADR-0079); `afar` ist der Auszug fürs Handy (ADR-0078), `outset` beginnt aus einer Idee vom Handy genau ein Projekt (ADR-0126); `report` sagt nach jeder Prüfung, was erneuert und was offen ist (ADR-0128); `effort` schätzt Dauer und Kosten, zählt mit und hält die Grenze der ersten Fassung (ADR-0111); `struggle` merkt sich, was bei einem festgefahrenen Schritt schon versucht wurde, `rescue` sucht die Ursache, zerlegt und schlägt Wege vor (ADR-0112); `cover` teilt an der Nutzungsgrenze die Vertretung ein (ADR-0120) |
+| `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039); `travel` geht mit Code, Daten und Plan zurück, `rehearse` probiert Umstellungen an einer Kopie (ADR-0069), `marks` benennt Stände und hält sie samt Daten fest (ADR-0130), `draft` hält die angefangene Aufgabe fest (ADR-0079); `afar` ist der Auszug fürs Handy (ADR-0078), `outset` beginnt aus einer Idee vom Handy genau ein Projekt (ADR-0126); `report` sagt nach jeder Prüfung, was erneuert und was offen ist (ADR-0128); `effort` schätzt Dauer und Kosten, zählt mit und hält die Grenze der ersten Fassung (ADR-0111); `struggle` merkt sich, was bei einem festgefahrenen Schritt schon versucht wurde, `rescue` sucht die Ursache, zerlegt und schlägt Wege vor (ADR-0112); `cover` teilt an der Nutzungsgrenze die Vertretung ein (ADR-0120) |
 | `lead` | Projektleitung mit Pins (ADR-0110): `board` = wer wann startet und welche Datei wem gehört, `area` = Bereiche, `plan` = Auftrag und Antwort der Leitung, `work` = Ablauf eines Pins bis zum Übernehmen, `pace` bremst Prüfungen, `store` = Ablage |
 | `learn` | Gelernte Regeln in der `AGENTS.md` eines Projekts |
 | `logins` | Womit ein Agent angemeldet ist und ob er damit ohne Aufsicht arbeiten darf: `detect` erkennt die Art, `rules` kennt die Regeln der Anbieter mit Quelle und Datum, `route` leitet auf Wunsch um (ADR-0081) |
@@ -159,7 +159,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `upgrade` | Große Versionssprünge geführt umstellen (ADR-0091): `run` ist der Ablauf in einer Arbeitskopie, `guide` holt die Umstiegsanleitung, `finds` sucht Fundstellen und Reste, `brief` = Aufträge, `store` merkt sich Ergebnisse |
 | `uptime` | Wächter für veröffentlichte Produkte: Seite, Zertifikat, Domain und Fehler im Betrieb (ADR-0073) |
 | `url` | Strenge Prüfung von Adressen |
-| `vault` | Kopien der Produktdaten außerhalb der Reichweite des Agenten (ADR-0069); `table` zeigt und berichtigt einzelne Einträge (ADR-0134) |
+| `vault` | Kopien der Produktdaten außerhalb der Reichweite des Agenten (ADR-0069); `table` zeigt und berichtigt einzelne Einträge (ADR-0134); `hold` nimmt Kopien vom Aufräumen aus, `album` hält die Startbilder der Stände (ADR-0130) |
 
 Ob die neuesten Agenten noch zur App passen, prüft `scripts/agent-watch.mjs` mit echten Programmen
 und einem nachgebauten Modell, täglich in der CI. Nach Änderungen an `harness` lokal ausführen:

@@ -580,7 +580,7 @@ fn check(
     }
     // Wer dorthin zurückgeht, bekommt die Klickwege von damals mit.
     if let (Some(commit), Some(last)) = (recorded, journey.savepoints.first_mut()) {
-        last.commit = commit;
+        last.moved(commit);
     }
     if trial.is_some() {
         journey.trial = trial;

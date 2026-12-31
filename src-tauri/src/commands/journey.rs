@@ -26,9 +26,10 @@ use devwerft_core::history::{Books, BudgetBlock, BudgetRule, BudgetStop};
 use devwerft_core::inbox::{Item, sources};
 use devwerft_core::journey::{
     Begun, Billing, Builder, CrewEvent, Effort, Forecast, Idea, Journey, JourneyStore, Limit,
-    LogKind, Need, NewJourney, Outcome, Outlook, Outset, PackageRules, PatientRunner,
+    LogKind, Mark, Need, NewJourney, Outcome, Outlook, Outset, PackageRules, PatientRunner,
     ProductPicture, Retouch, Stage, Status, Supplies, TaskRef, Trip, WaitReason, Workshop, drive,
-    drop_task, forecasts, keep_local, mention, outlook, prepare, should_run, travel, unpark,
+    drop_task, forecasts, keep_local, mention, outlook, prepare, published, remember, should_run,
+    travel, unpark,
 };
 use devwerft_core::logins::Watch;
 use devwerft_core::models::HarnessEnv;
@@ -1444,6 +1445,69 @@ pub async fn journey_restore(
     .await
 }
 
+/// Benennt oder merkt einen Stand (ADR-0130). Geht auch, während gebaut wird.
+#[tauri::command]
+pub async fn journey_remember(
+    app: AppHandle,
+    project: PathBuf,
+    mark: Mark,
+) -> Result<Option<JourneyView>, String> {
+    blocking(move || {
+        remember(&store(&app)?, &project, &mark, &vault(&app, &project)?)?;
+        changed(&app, &project);
+        view(&app, &project)
+    })
+    .await
+}
+
+/// Woran sich Stände erkennen lassen, je Commit.
+#[derive(Debug, Clone, Serialize)]
+pub struct StateSigns {
+    /// Zu diesen gibt es ein Startbild.
+    pub pictures: Vec<String>,
+    /// Veröffentlicht, mit der Zeit.
+    pub published: BTreeMap<String, i64>,
+    /// Dieser Stand ist gerade online.
+    pub online: Option<String>,
+}
+
+#[tauri::command]
+pub async fn journey_states(app: AppHandle, project: PathBuf) -> Result<StateSigns, String> {
+    blocking(move || {
+        let journey = known(&app, &project)?;
+        let (releases, online) = super::publish::releases(&app, &project)?;
+        let latest = releases.get(..1).filter(|_| online).unwrap_or_default();
+        Ok::<_, String>(StateSigns {
+            pictures: vault(&app, &project)?.album().list(),
+            online: published(&journey, latest).into_keys().next(),
+            published: published(&journey, &releases),
+        })
+    })
+    .await
+}
+
+/// Das Startbild eines Stands als `data:`-Adresse.
+#[tauri::command]
+pub async fn journey_state_picture(
+    app: AppHandle,
+    project: PathBuf,
+    commit: String,
+) -> Result<String, String> {
+    blocking(move || {
+        let file = vault(&app, &project)?.album().find(&commit);
+        data_url(&file.ok_or("Dieses Bild gibt es nicht mehr.")?)
+    })
+    .await
+}
+
+fn data_url(file: &Path) -> Result<String, String> {
+    let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
+    Ok(format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    ))
+}
+
 /// Öffnet ein Produkt, das nur aus einer Seite besteht, im Browser. `false`,
 /// wenn es keine solche Seite gibt.
 #[tauri::command]
@@ -1484,11 +1548,7 @@ pub async fn journey_show(app: AppHandle, project: PathBuf) -> Result<Option<Jou
 pub async fn journey_picture(project: PathBuf, name: String) -> Result<String, String> {
     blocking(move || {
         let file = picture_file(&project, &name).ok_or("Dieses Bild gibt es nicht mehr.")?;
-        let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
-        Ok::<_, String>(format!(
-            "data:image/png;base64,{}",
-            base64::engine::general_purpose::STANDARD.encode(bytes)
-        ))
+        data_url(&file)
     })
     .await
 }
@@ -1518,6 +1578,10 @@ pub async fn journey_remove(app: AppHandle, project: PathBuf) -> Result<(), Stri
     let handle = app.clone();
     change(app, project, false, move |store, project| {
         store.remove(project).map_err(|e| e.to_string())?;
+        // Ohne Weg gibt es keine gemerkten Stände mehr, für die etwas bleiben muss.
+        if let Err(err) = vault(&handle, project)?.hold(&[]) {
+            diagnostics::fault("Datenkopien nicht freigegeben", err);
+        }
         super::attachments::forget(&handle, Some(set_for_project(project)));
         if let Ok(draft) = super::resume::product_draft(&handle, project) {
             // Fehlt meist, dann ist nichts zu tun.

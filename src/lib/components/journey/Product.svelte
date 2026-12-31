@@ -14,6 +14,7 @@
   import TrialCard from "#lib/components/journey/TrialCard.svelte";
   import UsableCard from "#lib/components/journey/UsableCard.svelte";
   import PictureCard from "#lib/components/journey/PictureCard.svelte";
+  import SavedStates from "#lib/components/journey/SavedStates.svelte";
   import TravelDialog from "#lib/components/journey/TravelDialog.svelte";
   import ProtectionBadge from "#lib/components/ProtectionBadge.svelte";
   import PhoneCard from "#lib/components/publish/PhoneCard.svelte";
@@ -66,6 +67,7 @@
   let wish = $state("");
   const attached = new AttachmentDraft();
   let back = $state<Savepoint | null>(null);
+  let curious = $state(false);
   let stopping = $state(false);
   let changing = $state(false);
   let sent = $state(false);
@@ -344,26 +346,18 @@
     </ul>
   </div>
 
-  <details class="ui-card">
+  <details class="ui-card" bind:open={curious}>
     <summary>{t("journey.details")}</summary>
-    {#if j.savepoints.length}
-      <h2>{t("journey.saved.title")}</h2>
-      <p class="ui-muted small">{t("journey.saved.hint")}{#if view!.running} {t("journey.saved.busy")}{/if}</p>
-      <ul class="history">
-        {#each j.savepoints as s, i (s.commit)}
-          <li>
-            <span class="grow">{s.label} <span class="ui-muted small">{ago(s.at)}</span></span>
-            {#if i === 0}
-              <span class="ui-badge ui-ok">{t("journey.saved.current")}</span>
-              {#if view!.has_copies}
-                <button class="ui-btn" onclick={() => (back = s)} disabled={busy || view!.running}>{t("journey.travel.open")}</button>
-              {/if}
-            {:else}
-              <button class="ui-btn" onclick={() => (back = s)} disabled={busy || view!.running}>{t("journey.saved.back")}</button>
-            {/if}
-          </li>
-        {/each}
-      </ul>
+    {#if curious && j.savepoints.length}
+      <SavedStates
+        states={j.savepoints}
+        {path}
+        {busy}
+        running={view!.running}
+        hasCopies={view!.has_copies}
+        onBack={(state) => (back = state)}
+        onMark={(mark) => act(() => journeyApi.remember(path, mark))}
+      />
     {/if}
     <dl>
       <dt>{t("journey.folder")}</dt><dd>{path}</dd>
@@ -444,7 +438,6 @@
   .wish-text { white-space: pre-line; }
   .wishes { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
   summary { cursor: pointer; font-weight: 500; }
-  details h2 { margin-top: 18px; }
   dd { overflow-wrap: anywhere; }
   .idea { white-space: pre-wrap; }
   .end { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 18px; }

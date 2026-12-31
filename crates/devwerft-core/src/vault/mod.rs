@@ -6,6 +6,7 @@
 //! darin werden deshalb nie verfolgt: Sonst holte eine Kopie fremde Dateien ins
 //! Projekt.
 
+mod album;
 mod folder;
 mod sqlite;
 pub mod table;
@@ -19,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::git::slugify;
+pub use album::Album;
 pub(crate) use folder::private_dir;
 pub use sqlite::in_use;
 pub(crate) use sqlite::tables;
@@ -30,7 +32,7 @@ pub const DATABASE: &str = "app.sqlite";
 /// Kopien, die das Produkt selbst vor Umstellungen anlegt.
 pub const OWN_BACKUPS: &str = "backups";
 
-/// So viele Kopien bleiben je Projekt.
+/// So viele Kopien bleiben je Projekt, festgehaltene nicht mitgezählt.
 const KEEP: usize = 30;
 /// Ab dieser Größe fallen ältere Kopien früher weg.
 const MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
@@ -69,6 +71,9 @@ pub struct Copy {
     pub entries: Option<u64>,
     /// `None`, wenn das Produkt seine Umstellungen nicht festhält.
     pub migrations: Option<Migrations>,
+    /// Gehört zu einem gemerkten Stand und bleibt beim Aufräumen (ADR-0130).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held: bool,
 }
 
 /// Die Kopien eines Projekts.
@@ -88,6 +93,12 @@ impl Vault {
         Self {
             dir: folder.join(format!("{}-{}", slugify(&name), &digest[..10])),
         }
+    }
+
+    /// Die kleinen Startbilder der Stände. Sie liegen neben den Kopien und damit
+    /// ebenso außerhalb der Reichweite des Agenten.
+    pub fn album(&self) -> Album {
+        Album::new(self.dir.join("bilder"))
     }
 
     /// Alle Kopien, die neueste zuerst.
@@ -143,12 +154,28 @@ impl Vault {
             bytes: taken.bytes,
             entries: found.as_ref().map(|f| f.entries),
             migrations: found.and_then(|f| f.migrations),
+            held: false,
         };
         let text = serde_json::to_string_pretty(&copy).map_err(io::Error::from)?;
         fs::write(work.path().join(META), text)?;
         fs::rename(work.keep(), self.dir.join(&copy.id))?;
         self.tidy();
         Ok(Some(copy))
+    }
+
+    /// Hält genau diese Kopien fest, alle anderen unterliegen wieder dem Aufräumen.
+    pub fn hold(&self, ids: &[&str]) -> Result<(), VaultError> {
+        crate::storage::with_path_lock(&self.dir, || {
+            for mut copy in self.list() {
+                let held = ids.contains(&copy.id.as_str());
+                if held != copy.held {
+                    copy.held = held;
+                    let text = serde_json::to_vec_pretty(&copy).map_err(io::Error::from)?;
+                    crate::storage::write_atomic(&self.dir.join(&copy.id).join(META), &text)?;
+                }
+            }
+            Ok(())
+        })
     }
 
     /// Legt eine Kopie nach `dest`. Den Ordner darf es noch nicht geben.
@@ -168,6 +195,7 @@ impl Vault {
     /// eine neuere gibt. So bleibt auch zu weit zurückliegenden Ständen eine.
     fn tidy(&self) {
         let mut copies = self.list();
+        copies.retain(|c| !c.held);
         while copies.len() > KEEP_ALWAYS
             && (copies.len() > KEEP || copies.iter().map(|c| c.bytes).sum::<u64>() > MAX_BYTES)
         {

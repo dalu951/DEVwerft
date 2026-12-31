@@ -146,3 +146,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0133 | [Produkte mit Daten am eigenen Handy ausprobieren](0133-produkte-mit-daten-am-handy.md) |
 | 0132 | [Sicherung vorschlagen, mit Passwort schützen und den Rückweg proben](0132-sicherung-schuetzen-und-proben.md) |
 | 0125 | [Bestandene Klickwege bleiben als Tests im Projekt](0125-klickwege-als-dauerhafte-tests.md) |
+| 0130 | [Stände benennen und samt Daten festhalten](0130-staende-benennen-und-merken.md) |

@@ -75,7 +75,14 @@ pub(super) fn habits(texts: &[(&str, String)]) -> Habits {
 fn unseen(path: &str) -> bool {
     path.ends_with(".map")
         || path.starts_with(".well-known/")
-        || [LICENSES, "_headers", "_redirects", "robots.txt", "sitemap.xml"].contains(&path)
+        || [
+            LICENSES,
+            "_headers",
+            "_redirects",
+            "robots.txt",
+            "sitemap.xml",
+        ]
+        .contains(&path)
 }
 
 /// Ohne sie geht die Seite nicht auf. Die Startseite zuerst.

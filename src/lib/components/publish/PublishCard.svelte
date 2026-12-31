@@ -40,7 +40,7 @@
     onWish,
   }: {
     path: string;
-    savepoints: { commit: string; label: string }[];
+    savepoints: { commit: string; label: string; name?: string }[];
     /** Gibt einen Wunsch an den Weg weiter. `false`, wenn das nicht ging. */
     onWish: (text: string) => Promise<boolean>;
   } = $props();

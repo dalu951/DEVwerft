@@ -237,6 +237,16 @@ describe("Kernwege", { concurrency: process.platform === "win32" ? 1 : 3 }, () =
     await app.use("Nein, danke");
     await app.until("die Antwort", () => app.page.run(`return !document.body.innerText.includes("Was, wenn dein Rechner kaputtgeht?")`));
     assert.equal(JSON.parse(readFileSync(join(place.config, "backup.json"), "utf8")).offer_answered, true);
+    // Einen Stand benennen, damit er wiederzufinden ist (ADR-0130).
+    await app.use("Für Neugierige");
+    await app.use(/ benennen$/);
+    await app.reach("Wie soll dieser Stand heißen?");
+    await app.type("Vor dem Sommerfest");
+    await measure("Mein Produkt, Stand benennen");
+    await app.use("Speichern");
+    await app.sees("Gemerkt");
+    await app.ready("„Vor dem Sommerfest“ merken");
+    await measure("Mein Produkt, gemerkter Stand");
 
     // Am Handy ansehen (ADR-0109): Der Code öffnet das Produkt, ohne ihn gibt es nichts.
     await app.use("Code fürs Handy zeigen");

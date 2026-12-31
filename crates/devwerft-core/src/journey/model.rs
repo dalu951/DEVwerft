@@ -164,6 +164,43 @@ pub struct Savepoint {
     pub commit: String,
     pub label: String,
     pub at: i64,
+    /// So nennt der Mensch diesen Stand (ADR-0130).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Gemerkt: bleibt beim Aufräumen erhalten.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub starred: bool,
+    /// Die Datenkopie, die mit diesem Stand gemerkt ist.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copy: Option<String>,
+    /// Commits, unter denen derselbe Stand früher lief: Aufgehobene Klickwege
+    /// (ADR-0125) hängen ihm einen Commit an, Name und Stern bleiben (ADR-0130).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub earlier: Vec<String>,
+}
+
+impl Savepoint {
+    /// Der Stand zu `commit`, auch wenn er inzwischen bei einem neuen steht.
+    pub(super) fn find(states: &[Self], commit: &str) -> Option<usize> {
+        let now = states.iter().position(|s| s.commit == commit);
+        now.or_else(|| {
+            let was = |s: &Self| s.earlier.iter().any(|c| c == commit);
+            states.iter().position(was)
+        })
+    }
+
+    /// Derselbe Stand steht jetzt bei einem neuen Commit.
+    pub(super) fn moved(&mut self, commit: String) {
+        if self.commit != commit {
+            self.earlier.retain(|c| *c != commit);
+            let before = std::mem::replace(&mut self.commit, commit);
+            self.earlier.push(before);
+        }
+    }
+
+    pub fn shown(&self) -> &str {
+        self.name.as_deref().unwrap_or(&self.label)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -335,15 +372,30 @@ impl Journey {
         if self.savepoints.first().is_some_and(|s| s.commit == commit) {
             return;
         }
-        self.savepoints.insert(
-            0,
-            Savepoint {
+        // Führte ein Rückweg zu genau diesem Commit, rückt der Eintrag nach vorn.
+        let known = self.savepoints.iter().position(|s| s.commit == commit);
+        let mut state = match known {
+            Some(nr) => self.savepoints.remove(nr),
+            None => Savepoint {
                 commit: commit.to_string(),
                 label: label.to_string(),
                 at: now,
+                name: None,
+                starred: false,
+                copy: None,
+                earlier: Vec::new(),
             },
-        );
-        self.savepoints.truncate(MAX_SAVEPOINTS);
+        };
+        state.at = now;
+        self.savepoints.insert(0, state);
+        let mut room = MAX_SAVEPOINTS;
+        self.savepoints.retain(|s| {
+            let stays = s.starred || room > 0;
+            if !s.starred {
+                room = room.saturating_sub(1);
+            }
+            stays
+        });
     }
 
     pub fn needs(&self) -> Option<&Need> {

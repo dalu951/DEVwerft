@@ -8,6 +8,7 @@ import {
   dataChoice,
   dataOptions,
   dataValue,
+  groupStates,
   headline,
   journeyApi,
   chosenWays,
@@ -17,6 +18,7 @@ import {
   progress,
   runningProduct,
   startScript,
+  stateName,
   station,
   suggestName,
   waitingText,
@@ -145,6 +147,17 @@ describe("Mein Produkt", () => {
     expect(dataChoice("7")).toEqual({ kind: "copy", id: "7" });
   });
 
+  it("zeigt gemerkte Stände zuerst und nennt sie beim eigenen Namen", () => {
+    const states = [
+      { commit: "c", label: "Drucken", at: 3 },
+      { commit: "b", label: "Suche", at: 2, name: "Sommerfest", starred: true },
+      { commit: "a", label: "Liste", at: 1 },
+    ];
+    const { starred, others } = groupStates(states);
+    expect(starred.map(stateName)).toEqual(["Sommerfest"]);
+    expect(others.map(stateName)).toEqual(["Drucken", "Liste"]);
+  });
+
   it("ruft die passenden Befehle auf", async () => {
     const picture = { title: "x" } as ProductPicture;
     await journeyApi.get("/p");
@@ -157,13 +170,16 @@ describe("Mein Produkt", () => {
     await journeyApi.resume("/p");
     await journeyApi.retry("/p", "tipp");
     await journeyApi.helper("/p", "codex");
+    await journeyApi.remember("/p", { commit: "c", name: "x", starred: true });
+    await journeyApi.states("/p");
+    await journeyApi.statePicture("/p", "c");
     await journeyApi.skip("/p");
     await journeyApi.outlook("/p", "abc");
     await journeyApi.restore("/p", { commit: "abc", data: { kind: "keep" }, leave_out: false });
     await journeyApi.remove("/p");
     await journeyApi.openPage("/p");
     expect(invoke.mock.calls.map((c) => c[0])).toEqual(
-      ["get", "agents", "start", "confirm", "revise", "wish", "pause", "resume", "retry", "helper", "skip", "outlook", "restore", "remove", "open_page"].map(
+      ["get", "agents", "start", "confirm", "revise", "wish", "pause", "resume", "retry", "helper", "remember", "states", "state_picture", "skip", "outlook", "restore", "remove", "open_page"].map(
         (c) => `journey_${c}`,
       ),
     );

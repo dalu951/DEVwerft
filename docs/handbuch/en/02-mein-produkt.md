@@ -172,6 +172,16 @@ If your product has its own database, “Your entries” shows what is stored in
 - **Private:** Entries stay on this computer and never appear in a task for the agent. DEVwerft does not show passwords or sign-ins, and of accounts at most the email address as the owner of an entry.
 - **Limit:** You do not see entries on your server or in the browser here. References to other entries, files and very long texts can only be viewed.
 
+### Remembering a state
+
+“For the curious” lists all saved states of your product.
+
+- **Naming:** Click “Name” and give the state a name, for example “Before the summer party”. That also remembers it.
+- **Remembering:** ☆ remembers a state without a name. Remembered states are at the top.
+- **What stays:** DEVwerft shows the last 50 states. Remembered ones are kept on top of that, together with the copy of your entries from back then if your product has a database. You can choose it when going back.
+- **Start picture:** After every trial run the current state gets a small picture of the start page. States that were never shown in the browser have none.
+- **Published:** What you put online with DEVwerft is marked by itself.
+
 ### Back to an earlier state
 
 1. Pause if something is being built, and open “For the curious”.

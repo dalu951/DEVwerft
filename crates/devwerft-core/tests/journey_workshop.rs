@@ -1328,6 +1328,47 @@ fn saw(tried: Vec<Tried>) -> Visit {
     }
 }
 
+/// Legt ein Startbild ab, wie es der Browser täte, und nennt seinen Namen.
+fn start_picture(site: &Site) -> String {
+    let dir = site.root().join(".devwerft/probelauf");
+    fs::create_dir_all(&dir).unwrap();
+    let mut png = Vec::new();
+    let mut writer = png::Encoder::new(&mut png, 1, 1).write_header().unwrap();
+    writer.write_image_data(&[0]).unwrap();
+    writer.finish().unwrap();
+    fs::write(dir.join("start-computer.png"), png).unwrap();
+    "start-computer.png".into()
+}
+
+#[test]
+fn das_startbild_zieht_mit_wenn_klickwege_dazukommen() {
+    let mut site = checked_site();
+    let seen = Visit {
+        pictures: vec![start_picture(&site)],
+        ..saw(vec![tried(steps("1"), None)])
+    };
+    site.visits = RefCell::new([seen].into());
+    *site.worker.routes.borrow_mut() = ROUTE.into();
+    let seen = site.with(|j, crew| crew.inspect(j)).unwrap();
+    let made = seen.recorded.expect("Klickwege aufgehoben");
+    assert_ne!(made, site.journey.savepoints[0].commit);
+    assert!(site.vault().album().find(&made).is_some());
+}
+
+#[test]
+fn der_probelauf_gibt_dem_jetzigen_stand_ein_startbild() {
+    let mut site = checked_site();
+    let seen = Visit {
+        pictures: vec![start_picture(&site)],
+        ..Visit::default()
+    };
+    site.visits = RefCell::new([seen].into());
+    *site.worker.routes.borrow_mut() = "Klar!".into();
+    site.with(|j, crew| crew.inspect(j)).unwrap();
+    let state = &site.journey.savepoints[0].commit;
+    assert_eq!(&site.vault().album().list(), std::slice::from_ref(state));
+}
+
 /// Fertig gebaut, steht vor der Endkontrolle.
 fn checked_site() -> Site {
     let mut site = Site::new();

@@ -172,6 +172,16 @@ Hat dein Produkt eine eigene Datenbank, steht unter „Deine Einträge“, was d
 - **Privat:** Einträge bleiben an diesem Rechner und stehen nie in einem Auftrag an den Agenten. Passwörter und Anmeldungen zeigt DEVwerft nicht an, von Konten höchstens die E-Mail-Adresse als Besitzer eines Eintrags.
 - **Grenze:** Einträge auf deinem Server oder im Browser siehst du hier nicht. Verweise auf andere Einträge, Dateien und sehr lange Texte lassen sich nur ansehen.
 
+### Einen Stand merken
+
+Unter „Für Neugierige“ stehen alle gesicherten Stände deines Produkts.
+
+- **Benennen:** Klicke auf „Benennen“ und gib dem Stand einen Namen, zum Beispiel „Vor dem Sommerfest“. Damit ist er auch gemerkt.
+- **Merken:** Mit ☆ merkst du dir einen Stand ohne Namen. Gemerkte stehen oben.
+- **Was bleibt:** DEVwerft zeigt die letzten 50 Stände. Gemerkte bleiben zusätzlich erhalten, samt der Kopie deiner Einträge von damals, falls dein Produkt eine Datenbank hat. Beim Zurückgehen steht sie zur Wahl.
+- **Startbild:** Nach jedem Probelauf bekommt der aktuelle Stand ein kleines Bild der Startseite. Stände, die nie im Browser vorgeführt wurden, haben keins.
+- **Veröffentlicht:** Was du über DEVwerft online gestellt hast, ist von selbst gekennzeichnet.
+
 ### Zurück zu einem früheren Stand
 
 1. Halte an, falls gerade gebaut wird, und klappe „Für Neugierige“ auf.

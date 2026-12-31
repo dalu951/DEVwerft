@@ -160,3 +160,30 @@ fn unbekannte_kennungen_fuehren_nirgendwohin() {
         assert!(!dest.exists());
     }
 }
+
+#[test]
+fn festgehaltene_kopien_bleiben_beim_aufraeumen() {
+    let w = world();
+    let db = database(&w.data, &["1.sql"]);
+    let party = w.vault.keep(&w.data).unwrap().unwrap();
+    w.vault.hold(&[&party.id, "gibt-es-nicht"]).unwrap();
+    let fill = |from: i32| {
+        for i in from..from + 32 {
+            add(&db, &i.to_string());
+            w.vault.keep(&w.data).unwrap();
+        }
+    };
+    fill(0);
+    let copies = w.vault.list();
+    assert_eq!(copies.len(), 31, "Festgehaltenes nimmt keinen Platz weg");
+    assert_eq!(
+        copies.last().map(|c| (&c.id, c.held)),
+        Some((&party.id, true))
+    );
+
+    w.vault.hold(&[]).unwrap();
+    fill(100);
+    let copies = w.vault.list();
+    assert_eq!(copies.len(), 30);
+    assert!(copies.iter().all(|c| c.id != party.id && !c.held));
+}
