@@ -1116,7 +1116,8 @@ test("kein Teil ist kaputt", () => {
     await app.press(KEY.ctrl, KEY.enter);
     // Auch wer noch wartete, ruht jetzt und kennt seine Zeit.
     await app.until("elf ruhende Pins", () => threads().filter((t) => t.state === "paused" && t.again === until + 60).length === 11, 120_000);
-    await app.sees("Geht um");
+    // Ab 22 Uhr liegt die Zeit am nächsten Tag, dann steht ein Datum dabei.
+    await app.until("die Zeit zum Weitermachen", async () => /Geht (um|am) .*\d von selbst weiter/.test(await app.text()));
     await app.ready("Doch nicht: Teil 1 schreiben");
     await measure("Projektleitung an der Nutzungsgrenze");
 
