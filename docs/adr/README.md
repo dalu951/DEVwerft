@@ -132,3 +132,4 @@ diesen Nummern entscheidet das Thema, welche ADR gemeint ist.
 | 0114 | [Lücken in Paketen erst selbst schließen, und ein Ausweg um einen Fehler in npm 10](0114-luecken-selbst-schliessen.md) |
 | 0115 | [Die Seitenleiste fasst Bereiche in Einträgen mit Reitern zusammen](0115-seitenleiste-mit-reitern.md) |
 | 0119 | [Veröffentlichte Seiten öffnen sich auch ohne Internet](0119-seiten-ohne-internet.md) |
+| 0116 | [Der Rechner bleibt wach, solange Agenten arbeiten](0116-rechner-wach-halten.md) |

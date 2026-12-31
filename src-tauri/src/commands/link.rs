@@ -271,6 +271,15 @@ impl SessionFeed {
             .collect()
     }
 
+    /// Sitzungen, deren Agent gerade auf eine Antwort des Menschen wartet.
+    pub fn asking(&self) -> Vec<String> {
+        self.lock()
+            .iter()
+            .filter(|(_, entry)| !entry.open.is_empty())
+            .map(|(id, _)| super::sessions::agent_key(*id))
+            .collect()
+    }
+
     /// Eine offene Auswahlfrage: Projekt, Unterhaltung und die Frage selbst.
     pub fn question(
         &self,
@@ -421,6 +430,7 @@ impl SessionFeed {
 
     fn poke(&self) {
         if let Some(app) = self.app_handle() {
+            app.state::<Arc<super::projects::Agents>>().stir();
             super::inbox::poke(&app);
         }
     }

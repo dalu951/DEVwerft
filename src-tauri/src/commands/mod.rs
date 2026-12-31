@@ -2,6 +2,7 @@ pub mod archive;
 pub mod attachments;
 pub mod automation;
 pub mod autopilot;
+pub mod awake;
 pub mod backup;
 pub mod care;
 pub mod checkpoints;

@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -215,6 +215,8 @@ fn occupant(kind: &str) -> Occupant {
 #[derive(Default)]
 pub struct Agents {
     running: Mutex<HashMap<String, (RunningAgent, Occupancy)>>,
+    /// Es kam etwas dazu, ist fertig oder wartet neu, siehe [`Agents::watch`].
+    moved: (Mutex<bool>, Condvar),
 }
 
 impl Agents {
@@ -228,6 +230,7 @@ impl Agents {
         let place = Occupancy::new(&workdir, Use::Reads, occupant(kind));
         let agent = RunningAgent::new(key, kind, workdir, task);
         self.lock().insert(agent.key.clone(), (agent, place));
+        self.stir();
     }
 
     /// Meldet einen Agenten an, wenn neben dem Laufenden Platz ist. Sonst steht im
@@ -250,6 +253,7 @@ impl Agents {
         let agent = RunningAgent::new(key.clone(), kind, workdir.to_path_buf(), task);
         running.insert(key.clone(), (agent, place));
         drop(running);
+        self.stir();
         Ok(Claim {
             agents: Arc::clone(self),
             key,
@@ -271,6 +275,35 @@ impl Agents {
 
     pub fn finished(&self, key: &str) {
         self.lock().remove(key);
+        self.stir();
+    }
+
+    /// Weckt, wer auf Änderungen wartet.
+    pub fn stir(&self) {
+        *self.moved.0.lock().unwrap_or_else(|e| e.into_inner()) = true;
+        self.moved.1.notify_all();
+    }
+
+    /// Wartet auf die nächste Änderung, mit `at_most` nicht länger. Dafür gibt es
+    /// nur einen Platz: den, der den Rechner wach hält (ADR-0116).
+    pub fn watch(&self, at_most: Option<Duration>) {
+        let moved = self.moved.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut moved = match at_most {
+            Some(time) => {
+                let waited = self.moved.1.wait_timeout_while(moved, time, |m| !*m);
+                waited.unwrap_or_else(|e| e.into_inner()).0
+            }
+            None => {
+                let waited = self.moved.1.wait_while(moved, |m| !*m);
+                waited.unwrap_or_else(|e| e.into_inner())
+            }
+        };
+        *moved = false;
+    }
+
+    /// Arbeitet noch jemand, der nicht in `asking` steht?
+    pub fn working(&self, asking: &[String]) -> bool {
+        self.lock().keys().any(|key| !asking.contains(key))
     }
 
     pub fn list(&self) -> Vec<RunningAgent> {
@@ -441,7 +474,27 @@ mod tests {
         let held = agents.hold(dir.path(), Use::Alone).unwrap();
         assert!(claim("session-3", "session", Use::Writes).is_err());
         assert_eq!(agents.list().len(), 1, "ein Eingriff ist kein Agent");
+        assert!(
+            agents.working(&["kopie".into()]),
+            "auch ein Eingriff arbeitet"
+        );
         drop(held);
+        assert!(!agents.working(&["kopie".into()]), "der andere wartet");
         assert!(claim("session-3", "session", Use::Writes).is_ok());
+    }
+
+    #[test]
+    fn jede_aenderung_weckt_genau_einmal() {
+        let agents = Agents::default();
+        let long = Some(Duration::from_secs(60));
+        let begun = Instant::now();
+        agents.started("kopie".into(), "parallel", PathBuf::new(), "");
+        agents.watch(long);
+        agents.finished("kopie");
+        agents.watch(None);
+        assert!(begun.elapsed() < Duration::from_secs(30));
+        let begun = Instant::now();
+        agents.watch(Some(Duration::from_millis(50)));
+        assert!(begun.elapsed() >= Duration::from_millis(50));
     }
 }

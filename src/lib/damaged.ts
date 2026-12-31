@@ -53,6 +53,7 @@ export const AREAS: Record<string, MessageKey> = {
   "projektleitung.json": "damaged.area.lead",
   "uptime.json": "damaged.area.uptime",
   "verlauf.json": "damaged.area.tidy",
+  "wachhalten.json": "damaged.area.awake",
   "wartefrist.json": "damaged.area.cooldown",
 };
 

@@ -58,7 +58,7 @@ Gezählt wird die Zeit, in der gearbeitet wird, ohne Pausen. Einen laufenden Sch
 
 ## Während gebaut wird
 
-- **Der Rechner muss an sein** und DEVwerft muss laufen. Das Fenster darf zu sein.
+- **Der Rechner muss an sein** und DEVwerft muss laufen. Das Fenster darf zu sein, und der Bildschirm darf ausgehen. Solange gebaut wird, schläft der Rechner am Netzteil nicht von selbst ein. Lass den Deckel offen. Mehr dazu unter [Mit Agenten arbeiten](04-agenten.md).
 - Mit „Anhalten“ und „Weiter“ unterbrichst du, wann du willst. Fertiges bleibt gesichert.
 - Ist das Kontingent deines Agenten aufgebraucht oder das Netz weg, wartet DEVwerft und macht von selbst weiter. Willst du nicht warten, etwa weil du dein Kontingent erweitert hast, klicke auf „Jetzt weiter“. Auch nach einem Neustart bleibt fertig, was schon geprüft ist. Hast du inzwischen selbst etwas geändert, beginnt nur die angefangene Aufgabe neu.
 - Nach einem Neustart geht es dort weiter, wo es aufgehört hat.

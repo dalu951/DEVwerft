@@ -6,6 +6,7 @@
   import { workspace } from "#lib/projects.svelte";
   import { LOCALES, i18n, t, said } from "#lib/i18n/index.svelte";
   import StartCard from "#lib/components/StartCard.svelte";
+  import AwakeCard from "#lib/components/AwakeCard.svelte";
   import CheckLimitCard from "#lib/components/CheckLimitCard.svelte";
   import AntigravityRisk from "#lib/components/AntigravityRisk.svelte";
   import GeminiWayOut from "#lib/components/GeminiWayOut.svelte";
@@ -165,6 +166,8 @@
 <ProtectionCard project={workspace.active} />
 
 <CheckLimitCard />
+
+<AwakeCard />
 
 <section class="ui-card option language">
   <div>
