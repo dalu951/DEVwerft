@@ -9,6 +9,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use devwerft_core::browse;
+use devwerft_core::care::Licenses;
 use devwerft_core::forge::{SecretStore, UreqClient};
 use devwerft_core::journey::PatientRunner;
 use devwerft_core::project::{Block, package_slug};
@@ -55,12 +56,14 @@ pub struct Review {
     pub conflicts: Vec<String>,
     /// Was Fremde sehen könnten (ADR-0053).
     pub stranger: Report,
+    /// Lizenzen der verwendeten Pakete, nur als Hinweis (ADR-0131).
+    pub licenses: Licenses,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "result", rename_all = "kebab-case")]
 pub enum Prepared {
-    Ready { review: Review },
+    Ready { review: Box<Review> },
     Blocked { obstacle: Obstacle },
 }
 
@@ -126,6 +129,7 @@ impl Publishing {
             no_legal: site.no_legal,
             conflicts,
             stranger,
+            licenses: site.licenses.clone(),
         };
         lock(&self.waiting).insert(
             project.to_path_buf(),
@@ -468,7 +472,9 @@ pub async fn publish_prepare(
         let review = app
             .state::<Publishing>()
             .offer(&project, site, conflicts, stranger);
-        Ok(Prepared::Ready { review })
+        Ok(Prepared::Ready {
+            review: Box::new(review),
+        })
     })
     .await
 }

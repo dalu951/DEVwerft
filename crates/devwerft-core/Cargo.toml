@@ -47,6 +47,8 @@ rusqlite = { version = "0.44", default-features = false, features = ["bundled", 
 tar = { version = "0.4", default-features = false }
 flate2 = "1"
 zstd = { version = "0.13", default-features = false }
+# Lizenzangaben lesen (ADR-0131), auch zusammengesetzte wie „MIT OR GPL-3.0“.
+spdx = { version = "0.13", default-features = false }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt", "net", "time", "io-util", "sync"] }

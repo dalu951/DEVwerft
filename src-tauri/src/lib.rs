@@ -9,10 +9,10 @@ use tauri::Manager;
 use commands::{
     archive, attachments, automation, autopilot, backup, care, checkpoints, checks, damaged,
     design, diagnostics, ecc, evals, explain, files, flow, forge, git, git_sync, history, hunks,
-    hunt, ideas, inbox, journey, lead, learn, link, local_models, logins, mcp, models, packages,
-    parallel, preview, project, projects, proof, publish, queue, research, resume, review, roadmap,
-    sandbox, security_watch, sessions, setup, share, skills, speech, talks, terminal, toolbox,
-    trust, updates, upgrade, uptime,
+    hunt, ideas, inbox, journey, lead, learn, licenses, link, local_models, logins, mcp, models,
+    packages, parallel, preview, project, projects, proof, publish, queue, research, resume,
+    review, roadmap, sandbox, security_watch, sessions, setup, share, skills, speech, talks,
+    terminal, toolbox, trust, updates, upgrade, uptime,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -442,6 +442,8 @@ pub fn run() {
             care::care_ci_write,
             care::care_security_scan,
             care::care_bom_save,
+            licenses::care_licenses,
+            licenses::care_license_texts_save,
             care::care_security_ci_preview,
             care::care_security_ci_write,
             security_watch::security_watch_status,

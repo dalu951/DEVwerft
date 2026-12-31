@@ -12,6 +12,7 @@
   import TargetForm from "#lib/components/publish/TargetForm.svelte";
   import { i18n, t } from "#lib/i18n/index.svelte";
   import { ago } from "#lib/ideas";
+  import { licenseHint } from "#lib/licenses";
   import {
     address,
     addressOpen,
@@ -67,6 +68,7 @@
   let error = $state<string | null>(null);
 
   const working = $derived(busy || !!view?.progress);
+  const licenseNote = $derived(review && licenseHint(review.licenses));
   const blocked = $derived(!!review && !strangerClear(review.stranger) && !acceptOpen);
 
   async function load() {
@@ -380,6 +382,7 @@
           {:else}<button class="ui-btn" onclick={() => wish(t("publish.wish.legal"))}>{t("publish.review.legalAdd")}</button>{/if}
         </div>
       {/if}
+      {#if licenseNote}<p class="ui-muted small">{licenseNote} <Pointed text={t("license.publishHint")} /></p>{/if}
       {#if !toFolder && review.conflicts.length}
         <div class="notice warn">
           <p>{t("publish.review.conflicts", { count: review.conflicts.length })}</p>

@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen an diesem Projekt.
 
+## [0.1.5] – in Vorbereitung
+
+### Neue Funktionen
+
+- **Lizenzen der Pakete:** Unter „Repo-Pflege“ im Reiter „Abhängigkeiten“ siehst du, welche fremden Bausteine unproblematisch sind, welche Pflichten mitbringen und wo die Lizenz unklar ist. Gebauten Seiten liegen die Lizenztexte beim Veröffentlichen bei, für andere Programme speicherst du sie als Datei. Das ist ein Hinweis und keine Rechtsberatung, und es blockiert nichts.
+
 ## [0.1.4] – 28.12.2026
 
 DEVwerft übernimmt mehr und sagt vorher, was es kostet: Eine Leitung verteilt Arbeit an bis zu zehn Agenten zugleich. „Mein Produkt“ nennt vor dem Bauen Dauer und Kosten und sucht einen anderen Weg, wenn ein Schritt hängt. Fertige Produkte holst du per Code aufs Handy und benutzt sie gemeinsam mit Menschen, die du einlädst.

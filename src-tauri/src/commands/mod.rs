@@ -26,6 +26,7 @@ pub mod inbox;
 pub mod journey;
 pub mod lead;
 pub mod learn;
+pub mod licenses;
 pub mod link;
 pub mod local_models;
 pub mod logins;

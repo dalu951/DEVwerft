@@ -7,6 +7,7 @@ mod ci;
 mod deps;
 mod ecosystem;
 mod guide;
+mod licenses;
 mod lockfiles;
 mod packages;
 pub(crate) mod publish;
@@ -17,6 +18,7 @@ mod tool;
 mod triage;
 pub mod watch;
 
+pub(crate) use bom::bill_beside;
 pub use bom::{Bom, bill_of_materials};
 pub use ci::{CiFile, CiSystem, ForgeFlavor, dependency_ci, security_ci};
 pub use deps::{
@@ -25,6 +27,9 @@ pub use deps::{
 };
 pub use ecosystem::{Ecosystem, Project, detect_projects};
 pub use guide::{MissingInGuide, check_guides};
+pub use licenses::{
+    LicenseGroup, LicenseTexts, Licenses, PackageLicense, Shelves, check_licenses, license_texts,
+};
 pub use lockfiles::{LockScan, LockedPackage, Unchecked, UncheckedReason, scan_packages};
 pub use packages::{
     Cooldown, CooldownStore, Held, HoldReason, Inspector, PackageGate, RaiseError, Want, can_raise,

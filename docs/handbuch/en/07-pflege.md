@@ -104,6 +104,16 @@ For this, DEVwerft reads your project's lockfiles. They list which building bloc
 
 Whatever can't be checked is listed under “Not checked” with the reason, for example because a lockfile is missing or DEVwerft doesn't know the package manager yet. “No known problems” only appears if everything has really been checked.
 
+### Licenses
+
+You may use third-party components, but on the terms of their license. If you want to sell your product, first look under “Package licenses” in the “Dependencies” tab. DEVwerft sorts every component there:
+
+- **Unproblematic:** At most requires its name and license text to be included.
+- **Comes with obligations:** Asks for more, such as disclosing your own source code, or restricts use.
+- **Unclear:** There is no statement, or DEVwerft doesn't know the license. It often helps to install your project's packages and click “Check again”.
+
+“Save license texts” gives you a file with all license texts to include with your program. This is a pointer, not legal advice. DEVwerft only reads what the packages state themselves and doesn't keep you from anything.
+
 ### Bill of materials
 
 Is someone asking what is inside your software, a customer for example? In the “Security” tab, click “Save bill of materials”. You get a file with all third-party components and their exact versions, in the widely used CycloneDX format.
