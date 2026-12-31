@@ -156,7 +156,14 @@ fn facts(starter: StarterTemplate, slug: &str) -> Facts {
                    goes to the personal group of the account, shared data to a group. Answer 404 for data of\n  \
                    others. Test each new address with a stranger, a member and an account outside the group.\n\
                  - `OPEN_SIGN_UP=yes` must keep allowing accounts without an invitation: DEVwerft creates its test\n  \
-                   accounts with it. Never make that the default. Send no e-mails; links are passed on by hand."
+                   accounts with it. Never make that the default. Links are passed on by hand.\n\
+                 - `server/reminders.js`, `server/messages.js`, `server/mail.js`, `server/jobs.js`: reminders, messages to\n  \
+                   accounts, e-mail, timed jobs. Reuse, never rebuild. To notify people, call `messages.tell` in the same\n  \
+                   transaction as its cause; it mails only those who agreed. Timed work is a job in `startJobs` that takes\n  \
+                   what is due from the database, so that a restart neither loses nor repeats it.\n\
+                 - E-mail goes out only with `PUBLIC_URL`, never from a preview or test. The `SMTP_…` values belong only in\n  \
+                   `.env` on the server, as `E-MAILS.md` tells the user, never in `.devwerft/keys.json`. Tests use\n  \
+                   `test/mailbox.js`."
             ),
         },
     }

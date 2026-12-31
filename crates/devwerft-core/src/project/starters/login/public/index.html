@@ -15,6 +15,13 @@
       <button id="logout" class="quiet" type="button" hidden>Abmelden</button>
     </header>
 
+    <section id="mail-link" class="card stack" hidden>
+      <h2 id="mail-link-title"></h2>
+      <p id="mail-link-text" class="plain" role="status"></p>
+      <p id="mail-link-error" class="error" role="alert"></p>
+      <button id="mail-link-go" type="button"></button>
+    </section>
+
     <section id="welcome" class="card stack" hidden>
       <h2 id="welcome-title">Anmelden</h2>
       <p id="welcome-hint" class="muted" hidden></p>
@@ -47,6 +54,10 @@
           <button id="join" type="button">Beitreten</button>
           <button id="decline" class="quiet" type="button">Nein, danke</button>
         </div>
+      </section>
+      <section id="messages-card" class="card" hidden>
+        <h2>Nachrichten</h2>
+        <ul id="messages"></ul>
       </section>
       <section class="card stack">
         <label class="field">Einträge von <select id="group"></select></label>
@@ -111,6 +122,12 @@
         <summary>Konto</summary>
         <p id="account-message" class="error" role="alert"></p>
         <p id="account-done" class="muted" role="status"></p>
+        <section class="stack">
+          <h2>E-Mails</h2>
+          <p id="mail-hint" class="muted" role="status"></p>
+          <button id="mail-switch" type="button" hidden></button>
+          <p id="mail-operator" class="muted"></p>
+        </section>
         <form id="change">
           <h2>Passwort ändern</h2>
           <label class="field">Bisheriges Passwort <input name="password" type="password" autocomplete="current-password" required></label>

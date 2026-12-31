@@ -202,8 +202,12 @@ fn aeltere_produkte_mit_offener_anmeldung_bestehen_weiter() {
             "SELECT ?, group_id, ?, ?, ?, ? FROM members WHERE user_id = ? AND group_id = ?",
             "SELECT ?, id, ?, ?, ?, ? FROM users WHERE id = ? AND ? IS NOT NULL",
         );
+    // Erinnerungen gab es damals nicht.
+    let reminders = "export const createReminders = () =>
+        ({ of: () => ({ list: () => [] }), check() {} });";
     app.add("migrations/0003_entries.sql", entries)
         .add("server/entries.js", &store)
+        .add("server/reminders.js", reminders)
         .change("server/config.js", "env.OPEN_SIGN_UP === \"yes\"", "true")
         .save();
     let report = app.look();
@@ -255,6 +259,27 @@ fn neue_tabellen_werden_mitgeprueft() {
     assert_eq!(both.doubts, report.doubts);
 }
 
+/// Was fällig wird, ändert das Produkt selbst. Das darf nicht wie ein fremder Eingriff aussehen.
+#[test]
+fn erinnerungen_stoeren_die_probe_nicht_und_eine_luecke_darin_faellt_auf() {
+    let app = product(StarterTemplate::WebLogin);
+    app.change("server/app.js", "every = 30_000", "every = 20")
+        .save();
+    let report = app.look();
+    assert!(report.clear(), "{report:?}");
+
+    app.change(
+        "server/reminders.js",
+        "group_id IN (SELECT group_id FROM members WHERE user_id = ?)",
+        "? IS NOT NULL",
+    )
+    .save();
+    assert_eq!(
+        found(&app.look()),
+        [("/api/reminders", Audience::Members, false, true)]
+    );
+}
+
 #[test]
 fn was_nicht_startet_gilt_nicht_als_geprueft() {
     let app = product(StarterTemplate::WebLogin);
@@ -295,6 +320,7 @@ fn online_geht_nur_mit_anmeldung_und_als_paket_fuer_den_eigenen_server() {
         "compose.yaml",
         ".dockerignore",
         "README.md",
+        "E-MAILS.md",
         "ZUGANGSSCHLUESSEL.md",
     ] {
         assert!(folder.join(file).is_file(), "{file}");

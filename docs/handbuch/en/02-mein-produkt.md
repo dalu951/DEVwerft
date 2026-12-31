@@ -37,10 +37,25 @@ Every new product with sign-in starts like this. Your agent adapts it to your id
 - **Groups:** Your own area belongs to you alone. For everything shared you create a group, for example for the family. Everyone in it sees and changes the same entries.
 - **Inviting:** Create an invitation link in the group and send it to whoever you like. It is valid for seven days and for up to 20 people. A new link replaces the old one. Whoever joins sees the email addresses of the others in the group.
 - **New accounts by invitation only:** You simply create the first account on your computer. All others need a link.
-- **Forgotten password:** Whoever has the first account creates a link for a new password in the account section and passes it on. It is valid for 24 hours and works once. The product does not send emails.
+- **Forgotten password:** Whoever has the first account creates a link for a new password in the account section and passes it on. It is valid for 24 hours and works once.
 - **On your computer** only whoever sits in front of it can reach the product. For others to use it on their devices, you put it on a server. How that works is described further down in the part on products with sign-in.
 
 Products you built earlier keep running unchanged, including their open sign-up. If you want groups there, write it as a wish.
+
+### Reminders and emails
+
+New products with sign-in remind people on their own, for example of tomorrow's training. Under an entry, choose *Erinnern* (remind) and set the day and time. Everyone in the group then gets a message in the product.
+
+Once your product runs on your server, reminders can also arrive by email:
+
+1. **Enter your mailbox:** The file `E-MAILS.md` in the package explains how to enter your mailbox on the server. It is best to use one just for your product.
+2. **Switch on:** Everyone switches on emails themselves under *Konto* (account) and confirms their address with a link.
+3. **Unsubscribe:** This works in the product and with the link in every email.
+
+- **Never from the preview:** On your computer and while trying things out, the building block sends no email. You only see the messages in the product.
+- **Your password** is only on your server. DEVwerft and your agent never get it.
+- **Nothing twice:** Each reminder goes out as an email at most once, even after a restart. The limit is 100 a day, which you can change.
+- **Limit:** Reminders happen once, not every week. Mailboxes at Outlook.com and Hotmail do not work. The product cannot see whether an email ends up in the spam folder.
 
 ### Importing and saving tables
 
@@ -246,7 +261,7 @@ They need a server of your own on the internet that runs Docker, and an address 
 3. Use the second command to get the link for your first account. After that you invite everyone else in the product itself. If DEVwerft shows no second command, simply create your account.
 4. For a new version, repeat the first two steps. The entries on the server are kept.
 
-If your product needs access keys, they are not in the package. The file `ZUGANGSSCHLUESSEL.md` explains how to enter them on the server.
+If your product needs access keys, they are not in the package. The file `ZUGANGSSCHLUESSEL.md` explains how to enter them on the server. For emails, see `E-MAILS.md`.
 
 Entries from your computer do not go along. A product with a database but without sign-in stays on your computer, because otherwise anyone could get at your entries. “Have sign-in added” passes that to your agent as a wish.
 

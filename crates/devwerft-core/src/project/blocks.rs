@@ -45,10 +45,14 @@ const DATA: Files = files!("data":
 const LOGIN: Files = files!("login":
     "package.json", "README.md", "server/app.js", "server/config.js", "server/entries.js",
     "server/accounts.js", "server/faults.js", "server/groups.js", "server/invite.js",
-    "server/links.js", "server/passwords.js", "server/reset-password.js",
+    "server/jobs.js", "server/links.js", "server/mail.js", "server/messages.js",
+    "server/passwords.js", "server/reminders.js", "server/reset-password.js",
     "migrations/0001_accounts.sql", "migrations/0002_groups.sql", "migrations/0003_entries.sql",
+    "migrations/0005_messages.sql", "E-MAILS.md",
     "public/index.html", "public/app.js", "public/groups.js", "public/links.js",
+    "public/messages.js", "public/reminders.js",
     "test/accounts.test.js", "test/faults.test.js", "test/groups.test.js",
+    "test/mail.test.js", "test/mailbox.js",
     "Dockerfile", "compose.yaml", "dockerignore",
 );
 

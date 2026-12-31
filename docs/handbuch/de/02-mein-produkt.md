@@ -37,10 +37,25 @@ So beginnt jedes neue Produkt mit Anmeldung. Dein Agent passt es an deine Idee a
 - **Gruppen:** Dein eigener Bereich gehört dir allein. Für alles Gemeinsame legst du eine Gruppe an, etwa „Familie“. Alle darin sehen und ändern dieselben Einträge.
 - **Einladen:** Erstelle in der Gruppe einen Einladungslink und schick ihn, wem du willst. Er gilt sieben Tage und für bis zu 20 Menschen. Mit einem neuen Link gilt der alte nicht mehr. Wer beitritt, sieht die E-Mail-Adressen der anderen in der Gruppe.
 - **Neue Konten nur mit Einladung:** Das erste Konto auf deinem Rechner legst du einfach an. Alle weiteren brauchen einen Link.
-- **Passwort vergessen:** Wer das erste Konto hat, erstellt unter „Konto“ einen Link für ein neues Passwort und gibt ihn weiter. Er gilt 24 Stunden und einmal. E-Mails verschickt das Produkt nicht.
+- **Passwort vergessen:** Wer das erste Konto hat, erstellt unter „Konto“ einen Link für ein neues Passwort und gibt ihn weiter. Er gilt 24 Stunden und einmal.
 - **Auf deinem Rechner** erreicht das Produkt nur, wer davor sitzt. Damit andere es auf ihren Geräten nutzen, stellst du es auf einen Server. Wie das geht, steht weiter unten bei den Produkten mit Anmeldung.
 
 Produkte, die du vorher gebaut hast, laufen unverändert weiter, auch ihre offene Anmeldung. Möchtest du dort Gruppen, schreib es als Wunsch.
+
+### Erinnerungen und E-Mails
+
+Neue Produkte mit Anmeldung erinnern von selbst, zum Beispiel an das Training morgen. Stell unter einem Eintrag mit *Erinnern* Tag und Uhrzeit ein. Dann bekommen alle in der Gruppe eine Nachricht im Produkt.
+
+Läuft dein Produkt auf deinem Server, kommen Erinnerungen auf Wunsch auch per E-Mail:
+
+1. **Postfach eintragen:** In der Datei `E-MAILS.md` im Paket steht, wie du dein Postfach auf dem Server einträgst. Nimm am besten eines nur für dein Produkt.
+2. **Einschalten:** Jeder schaltet E-Mails unter *Konto* selbst ein und bestätigt seine Adresse mit einem Link.
+3. **Abbestellen:** Das geht im Produkt und mit dem Link in jeder E-Mail.
+
+- **Nie aus der Vorschau:** Auf deinem Rechner und beim Ausprobieren verschickt der Baustein keine E-Mail. Du siehst die Nachrichten nur im Produkt.
+- **Dein Passwort** steht nur auf deinem Server. DEVwerft und dein Agent bekommen es nicht.
+- **Nichts doppelt:** Jede Erinnerung geht höchstens einmal als E-Mail hinaus, auch nach einem Neustart. Am Tag sind es höchstens 100, das kannst du ändern.
+- **Grenze:** Erinnerungen gelten einmal, nicht jede Woche neu. Postfächer bei Outlook.com und Hotmail gehen nicht. Ob eine E-Mail im Spam-Ordner landet, sieht das Produkt nicht.
 
 ### Tabellen einlesen und speichern
 
@@ -246,7 +261,7 @@ Sie brauchen einen eigenen Server im Internet, auf dem Docker läuft, und eine A
 3. Hol dir mit dem zweiten Befehl den Link für dein erstes Konto. Alle anderen lädst du danach im Produkt selbst ein. Zeigt DEVwerft keinen zweiten Befehl, legst du dein Konto direkt an.
 4. Für eine neue Fassung wiederholst du die ersten beiden Schritte. Die Einträge auf dem Server bleiben erhalten.
 
-Braucht dein Produkt Zugangsschlüssel, sind sie nicht im Paket. In der Datei `ZUGANGSSCHLUESSEL.md` steht, wie du sie auf dem Server einträgst.
+Braucht dein Produkt Zugangsschlüssel, sind sie nicht im Paket. In der Datei `ZUGANGSSCHLUESSEL.md` steht, wie du sie auf dem Server einträgst. Für E-Mails steht das in `E-MAILS.md`.
 
 Einträge von deinem Rechner gehen nicht mit. Ein Produkt mit Datenbank, aber ohne Anmeldung bleibt auf deinem Rechner, weil sonst jeder an deine Einträge käme. „Anmeldung einbauen lassen“ gibt das als Wunsch an deinen Agenten.
 

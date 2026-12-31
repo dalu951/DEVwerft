@@ -151,5 +151,6 @@ export default {
   "at most {MAX_KEYS} keys are allowed": "at most {MAX_KEYS} keys are allowed",
   "\"{}\" is no valid name. Use capital letters, digits and _, ending in _KEY, _TOKEN, _SECRET, _PASSWORD, _ID or _SID": "\"{}\" is no valid name. Use capital letters, digits and _, ending in _KEY, _TOKEN, _SECRET, _PASSWORD, _ID or _SID",
   "{} appears twice": "{} appears twice",
+  "{} must not be listed. Access to a mailbox is entered only on the server, in `.env` next to `compose.yaml`, so that a preview never sends a real e-mail. Remove it here, tell the user in `E-MAILS.md`, and let the product show its messages itself as long as there is no access": "{} must not be listed. Access to a mailbox is entered only on the server, in `.env` next to `compose.yaml`, so that a preview never sends a real e-mail. Remove it here, tell the user in `E-MAILS.md`, and let the product show its messages itself as long as there is no access",
   "{} needs \"service\" and \"purpose\"": "{} needs \"service\" and \"purpose\"",
 } as Record<string, string>;

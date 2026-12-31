@@ -40,8 +40,11 @@ Daten bleiben erhalten.
   und für bis zu 20 Menschen. Einträge in „Nur für mich“ sieht niemand sonst.
 - **Neue Konten gibt es nur mit Einladung.** Soll sich jeder ein Konto anlegen können, der die Adresse
   kennt, starte die App mit `OPEN_SIGN_UP=yes`.
+- **Erinnerungen:** Unter jedem Eintrag stellst du mit „Erinnern“ Tag und Uhrzeit ein. Dann sehen alle in der Gruppe
+  eine Nachricht. Auf dem Server kommt sie auf Wunsch auch per E-Mail. Wie du dein Postfach einträgst, steht in
+  [E-MAILS.md](E-MAILS.md).
 - **Passwort vergessen:** Wer das erste Konto hat, erstellt unter „Konto“ einen Link für ein neues Passwort
-  und gibt ihn weiter. E-Mails verschickt die App nicht. Für das eigene hilft am Rechner
+  und gibt ihn weiter. Für das eigene hilft am Rechner
   `npm run new-password -- name@beispiel.de`, auf dem Server
   `docker compose exec app node server/reset-password.js name@beispiel.de`, dort mit `DOMAIN` davor wie oben.
 - **Fehler im Betrieb** zählt die App in ihrer Datenbank, damit DEVwerft sie abholen kann: Art, Stelle im
