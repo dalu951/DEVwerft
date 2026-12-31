@@ -17,8 +17,9 @@ use std::time::{Duration, Instant};
 use devwerft_core::care::SystemDirRunner;
 use devwerft_core::project::{Block, add_block};
 use devwerft_core::publish::{
-    Consent, Engine, Eyes, Flaw, Naming, Outcome, Publication, PublishError, Server, ServerTarget,
-    Sight, Site, Target, Wanted, check, connect_server, go_live, greet, invite, prepare, set_up,
+    Consent, CopyKind, Engine, Eyes, Flaw, Naming, Outcome, Publication, PublishError, Server,
+    ServerCopy, ServerTarget, Sight, Site, Target, Wanted, bring_back, check, connect_server,
+    copies, download, go_live, greet, hand_back, invite, prepare, set_up,
 };
 
 const PASSWORD: &str = "nur-zum-testen";
@@ -96,6 +97,29 @@ impl Machine {
     fn entries(&self) -> String {
         self.fetch("/api/entries", "")
     }
+
+    fn login(&self) {
+        let body = r#"-H 'content-type: application/json' -d '{"email":"a@b.de","password":"langes passwort"}'"#;
+        let done = self.fetch("/api/login", body);
+        assert!(done.contains("a@b.de"), "{done}");
+    }
+
+    /// Lässt die tägliche Kopie neu entstehen und wartet darauf.
+    fn copy_now(&self, target: &ServerTarget) -> ServerCopy {
+        self.shell(
+            "docker run --rm -v dw-localhost_kopien:/k caddy:2-alpine sh -c 'rm -rf /k/*' && docker restart -t 1 dw-localhost-kopien-1",
+        );
+        let started = Instant::now();
+        loop {
+            let found = copies(target, PASSWORD).unwrap();
+            assert_eq!(found.trouble, None);
+            if let Some(copy) = found.copies.into_iter().next() {
+                return copy;
+            }
+            assert!(started.elapsed() < Duration::from_secs(30), "keine Kopie");
+            sleep(Duration::from_millis(500));
+        }
+    }
 }
 
 impl Drop for Machine {
@@ -169,6 +193,7 @@ fn change(root: &Path, file: &str, from: &str, to: &str) {
 
 struct Desk<'a> {
     machine: &'a Machine,
+    bring: Option<&'a Path>,
     entry: Publication,
     steps: Mutex<Vec<String>>,
 }
@@ -184,6 +209,7 @@ impl Desk<'_> {
         let host = Server {
             password: PASSWORD,
             env: vec![("DEEPL_API_KEY".into(), "it's $ecret".into())],
+            bring: self.bring,
             report: &report,
         };
         let out = go_live(
@@ -246,6 +272,7 @@ fn vom_leeren_server_zur_laufenden_seite_und_zurueck() {
     add_block(&root, "Notizen", Block::Login).unwrap();
     let mut desk = Desk {
         machine: &machine,
+        bring: None,
         entry: Publication::new(&root, Target::Server(target.clone())),
         steps: Mutex::default(),
     };
@@ -358,6 +385,47 @@ fn vom_leeren_server_zur_laufenden_seite_und_zurueck() {
     let entries = machine.entries();
     assert!(entries.contains("Milch") && entries.contains("Brot"));
 
+    // Die tägliche Kopie zurückholen: Vorher wird der jetzige Stand aufgehoben, und wer
+    // angemeldet war, meldet sich neu an.
+    let daily = machine.copy_now(&target);
+    assert_eq!((daily.kind, daily.entries), (CopyKind::Daily, Some(2)));
+    assert!(add("Honig").ends_with("201"));
+    bring_back(&target, PASSWORD, &daily.id).unwrap();
+    assert!(machine.entries().ends_with("401"));
+    machine.login();
+    let entries = machine.entries();
+    assert!(entries.contains("Brot") && !entries.contains("Honig"));
+    let found = copies(&target, PASSWORD).unwrap().copies;
+    assert_eq!(
+        (found[0].kind, found[0].entries),
+        (CopyKind::Before, Some(3))
+    );
+    bring_back(&target, PASSWORD, &found[0].id).unwrap();
+    machine.login();
+    assert!(machine.entries().contains("Honig"));
+
+    // Auf den Rechner geholt. Mit einer unpassenden Kopie ändert sich nichts.
+    let latest = copies(&target, PASSWORD).unwrap().copies[1].clone();
+    assert_eq!(latest.entries, Some(3));
+    let at_home = tempfile::tempdir().unwrap();
+    download(&target, PASSWORD, &latest.id, at_home.path()).unwrap();
+    let odd = tempfile::tempdir().unwrap();
+    fs::create_dir(odd.path().join("data")).unwrap();
+    let database = "data/app.sqlite";
+    fs::copy(at_home.path().join(database), odd.path().join(database)).unwrap();
+    rusqlite::Connection::open(odd.path().join(database))
+        .unwrap()
+        .execute_batch("UPDATE _migrations SET checksum = 'anders'")
+        .unwrap();
+    let running = machine.shell(app);
+    let refused = hand_back(&target, PASSWORD, odd.path());
+    assert!(
+        matches!(refused, Err(PublishError::CopyUnfit(_))),
+        "{refused:?}"
+    );
+    assert_eq!(machine.shell(app), running);
+    assert!(machine.entries().contains("Honig"));
+
     // Ein anderes Produkt unter derselben Adresse braucht ein eigenes Ja.
     let other = dir.path().join("anderes");
     fs::create_dir(&other).unwrap();
@@ -366,6 +434,7 @@ fn vom_leeren_server_zur_laufenden_seite_und_zurueck() {
     let foreign = save(&other);
     let mut second = Desk {
         machine: &machine,
+        bring: None,
         entry: Publication::new(&other, Target::Server(target.clone())),
         steps: Mutex::default(),
     };
@@ -378,6 +447,7 @@ fn vom_leeren_server_zur_laufenden_seite_und_zurueck() {
     let host = Server {
         password: PASSWORD,
         env: Vec::new(),
+        bring: None,
         report: &|_| {},
     };
     devwerft_core::publish::Host::take_offline(&host, &mut desk.entry).unwrap();
@@ -387,6 +457,20 @@ fn vom_leeren_server_zur_laufenden_seite_und_zurueck() {
     assert_eq!(machine.shell("docker ps --format '{{.Names}}'"), "nachbar");
     assert!(matches!(desk.publish(&good).unwrap(), Outcome::Fine { .. }));
     assert!(machine.entries().contains("Brot"));
+
+    // Vorhandene Einträge ersetzt das Mitnehmen nie.
+    desk.bring = Some(at_home.path());
+    assert!(matches!(desk.publish(&good), Err(PublishError::HasEntries)));
+    assert!(machine.entries().contains("Brot"));
+
+    // Umzug: Ein Server ohne Einträge beginnt mit denen vom Rechner.
+    devwerft_core::publish::Host::take_offline(&host, &mut desk.entry).unwrap();
+    machine
+        .shell("docker volume rm dw-localhost_data dw-localhost_kopien; rm -r /opt/devwerft/apps");
+    assert!(!check(&target, PASSWORD).unwrap().entries);
+    assert!(matches!(desk.publish(&good).unwrap(), Outcome::Fine { .. }));
+    machine.login();
+    assert!(machine.entries().contains("Honig"));
 
     // Nichts sonst wurde angefasst, und es bleibt nichts liegen.
     assert_eq!(machine.shell(started), neighbour);

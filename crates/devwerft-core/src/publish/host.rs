@@ -111,6 +111,16 @@ pub enum PublishError {
         "Auf dem Server läuft gerade schon eine Übertragung. Versuche es in ein paar Minuten noch einmal."
     )]
     ServerBusy,
+    #[error(
+        "Auf dem Server gibt es schon Einträge zu diesem Produkt. Sie bleiben, wie sie sind. Veröffentliche es noch einmal, ohne Einträge mitzunehmen."
+    )]
+    HasEntries,
+    #[error("Diese Kopie gibt es auf dem Server nicht mehr.")]
+    NoCopy,
+    #[error(
+        "Mit dieser Kopie läuft dein Produkt nicht. Deshalb gelten weiter die Einträge von vorher. {0}"
+    )]
+    CopyUnfit(String),
     #[error("Auf dem Server ging etwas schief: {0}")]
     OnServer(String),
     #[error(transparent)]

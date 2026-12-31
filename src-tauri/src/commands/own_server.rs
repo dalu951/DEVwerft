@@ -21,7 +21,7 @@ pub(super) fn password_key(project: &Path) -> String {
 }
 
 /// Der eingetragene Server samt Passwort.
-fn access(app: &AppHandle, project: &Path) -> Result<(ServerTarget, String), String> {
+pub(super) fn access(app: &AppHandle, project: &Path) -> Result<(ServerTarget, String), String> {
     let Target::Server(target) = load(app, project)?.target else {
         return Err("Wähle zuerst, wo dein Produkt stehen soll.".into());
     };
@@ -30,6 +30,17 @@ fn access(app: &AppHandle, project: &Path) -> Result<(ServerTarget, String), Str
         .map_err(text)?
         .ok_or("Der Zugang fehlt. Verbinde dich neu.")?;
     Ok((target, password))
+}
+
+/// Liegen dort schon Einträge zu diesem Produkt? Ohne eigenen Server als Ziel gilt ja,
+/// dann gibt es nichts mitzunehmen.
+pub(super) fn has_entries(app: &AppHandle, project: &Path) -> Result<bool, String> {
+    let entry = store(app)?.get(project).map_err(text)?;
+    if !entry.is_some_and(|e| matches!(e.target, Target::Server(_))) {
+        return Ok(true);
+    }
+    let (target, password) = access(app, project)?;
+    Ok(check_server(&target, &password).map_err(text)?.entries)
 }
 
 #[derive(Debug, Clone, Serialize)]

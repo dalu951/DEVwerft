@@ -23,7 +23,7 @@ use crate::git::slugify;
 pub use album::Album;
 pub(crate) use folder::private_dir;
 pub use sqlite::in_use;
-pub(crate) use sqlite::tables;
+pub(crate) use sqlite::{entries, tables};
 
 /// Der Datenordner der Bausteine (ADR-0064).
 pub const DATA: &str = "data";
@@ -95,6 +95,12 @@ impl Vault {
         }
     }
 
+    /// Kopien vom eigenen Server (ADR-0165). Sie stehen für sich, denn dort trägt jemand
+    /// anderes ein als beim Ausprobieren auf dem Rechner.
+    pub fn of_server(folder: &Path, project: &Path) -> Self {
+        Self::new(&folder.join("server"), project)
+    }
+
     /// Die kleinen Startbilder der Stände. Sie liegen neben den Kopien und damit
     /// ebenso außerhalb der Reichweite des Agenten.
     pub fn album(&self) -> Album {
@@ -120,10 +126,21 @@ impl Vault {
     /// Kopiert den Datenordner. Hat sich seit der letzten Kopie nichts geändert,
     /// kommt diese zurück. `None`, wenn es keine Daten gibt.
     pub fn keep(&self, data: &Path) -> Result<Option<Copy>, VaultError> {
-        crate::storage::with_path_lock(&self.dir, || self.keep_now(data))
+        crate::storage::with_path_lock(&self.dir, || self.keep_now(data, None))
     }
 
-    fn keep_now(&self, data: &Path) -> Result<Option<Copy>, VaultError> {
+    /// Nimmt eine Kopie auf, die schon um `at` entstand, etwa auf dem Server.
+    pub fn take_in(&self, data: &Path, at: i64) -> Result<Option<Copy>, VaultError> {
+        crate::storage::with_path_lock(&self.dir, || self.keep_now(data, Some(at)))
+    }
+
+    fn write(&self, copy: &Copy) -> Result<(), VaultError> {
+        let text = serde_json::to_vec_pretty(copy).map_err(io::Error::from)?;
+        crate::storage::write_atomic(&self.dir.join(&copy.id).join(META), &text)?;
+        Ok(())
+    }
+
+    fn keep_now(&self, data: &Path, at: Option<i64>) -> Result<Option<Copy>, VaultError> {
         match data.symlink_metadata() {
             Ok(meta) if meta.is_symlink() => return Err(VaultError::Link),
             Ok(meta) if meta.is_dir() => {}
@@ -140,7 +157,12 @@ impl Vault {
         }
         let copies = self.list();
         if let Some(last) = copies.first().filter(|c| c.digest == taken.digest) {
-            return Ok(Some(last.clone()));
+            let mut last = last.clone();
+            if let Some(at) = at.filter(|at| *at != last.at) {
+                last.at = at;
+                self.write(&last)?;
+            }
+            return Ok(Some(last));
         }
         let now = chrono::Utc::now();
         // Die Kennung sortiert nach Zeit, auch wenn die Uhr zurückgestellt wurde.
@@ -149,7 +171,7 @@ impl Vault {
         let found = sqlite::look(&place.join(DATABASE));
         let copy = Copy {
             id: format!("{id:015}"),
-            at: now.timestamp(),
+            at: at.unwrap_or_else(|| now.timestamp()),
             digest: taken.digest,
             bytes: taken.bytes,
             entries: found.as_ref().map(|f| f.entries),
@@ -170,8 +192,7 @@ impl Vault {
                 let held = ids.contains(&copy.id.as_str());
                 if held != copy.held {
                     copy.held = held;
-                    let text = serde_json::to_vec_pretty(&copy).map_err(io::Error::from)?;
-                    crate::storage::write_atomic(&self.dir.join(&copy.id).join(META), &text)?;
+                    self.write(&copy)?;
                 }
             }
             Ok(())
@@ -217,6 +238,16 @@ impl Vault {
                 freed += copy.bytes;
             }
             Ok(freed)
+        })
+    }
+
+    /// Löscht alle Kopien dieses Projekts, festgehaltene nicht.
+    pub fn clear(&self) -> Result<(), VaultError> {
+        crate::storage::with_path_lock(&self.dir, || {
+            for copy in self.list().iter().filter(|copy| !copy.held) {
+                fs::remove_dir_all(self.dir.join(&copy.id))?;
+            }
+            Ok(())
         })
     }
 

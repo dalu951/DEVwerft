@@ -382,17 +382,26 @@ Sie brauchen einen eigenen Server im Internet. Den mietest du bei einem Anbieter
 2. DEVwerft zeigt den Schlüssel, mit dem sich der Server ausweist. Vergleiche ihn, wenn dein Anbieter ihn anzeigt, und klicke auf „Ja, das ist mein Server“. Danach geht dein Passwort nur noch an genau diesen Server.
 3. Du siehst, was auf dem Server fehlt oder im Weg ist. Fehlt Docker, richtet DEVwerft es mit „Docker jetzt einrichten“ ein.
 4. Gib dein Okay. DEVwerft überträgt dein Produkt, startet es und wartet auf die sichere Verbindung. Beim ersten Mal dauert das einige Minuten.
-5. Hol dir mit „Link für ein neues Konto“ dein erstes Konto. Alle anderen lädst du danach im Produkt selbst ein. Fehlt der Knopf nach dem ersten Mal, legst du dein Konto direkt an.
+5. Gibt es auf deinem Rechner schon Einträge, wählst du dabei, womit es auf dem Server beginnt: mit diesen Einträgen oder leer. Mit den Einträgen gehen auch deine Konten und Passwörter mit.
+6. Beginnt es leer, hol dir mit „Link für ein neues Konto“ dein erstes Konto. Alle anderen lädst du danach im Produkt selbst ein. Fehlt der Knopf nach dem ersten Mal, legst du dein Konto direkt an.
 
 - **Neue Fassung:** DEVwerft probiert sie auf dem Server zuerst mit einer Kopie der Einträge aus. Startet sie nicht, bleibt die bisherige. Klappt sie danach im Internet nicht, kommt die bisherige zurück. Einträge gehen dabei nicht verloren. Beim Wechsel ist dein Produkt einige Sekunden nicht zu erreichen.
 - **Anderes auf dem Server:** Das fasst DEVwerft nicht an. Benutzt schon ein anderes Programm die Ports 80 oder 443, sagt es dir vorher, welches. Mehrere Produkte aus DEVwerft teilen sich einen Server, jedes mit eigener Adresse.
 - **Zugangsschlüssel und E-Mails:** Zugangsschlüssel gehen aus dem Schlüsselbund mit. Hast du einen geändert, klicke unter „Frühere Fassungen und Einstellungen“ auf „Noch einmal übertragen“. Für E-Mails steht in `E-MAILS.md`, was du auf dem Server einträgst.
 - **Offline nehmen:** Die Einträge bleiben auf dem Server und sind beim nächsten Veröffentlichen wieder da.
+- **Umzug:** Trägst du einen neuen Server ein, kannst du dort mit der letzten Kopie vom bisherigen beginnen. Vorhandene Einträge auf einem Server ersetzt DEVwerft beim Veröffentlichen nie.
 - **Grenze:** Es geht nur mit einem Passwort, nicht mit einem SSH-Schlüssel. Will der Server zuerst ein neues Passwort, setze es bei deinem Anbieter. Docker richtet DEVwerft auf Debian, Ubuntu, Fedora und CentOS ein. Sehr kleinen Servern reicht der Arbeitsspeicher manchmal nicht.
 
 Lieber von Hand? Wähle „Ich lade es selbst hoch“. Du bekommst einen Ordner und die Befehle, mit denen du ihn auf dem Server startest und dein erstes Konto anlegst. Zugangsschlüssel sind nicht dabei, wie du sie einträgst, steht in `ZUGANGSSCHLUESSEL.md`. Ein so gestartetes Produkt übernimmt DEVwerft später nicht, halte es vorher an.
 
-Einträge von deinem Rechner gehen nicht mit. Ein Produkt mit Datenbank, aber ohne Anmeldung bleibt auf deinem Rechner, weil sonst jeder an deine Einträge käme. „Anmeldung einbauen lassen“ gibt das als Wunsch an deinen Agenten.
+**Kopien der Einträge:** Dein Server legt jeden Tag eine Kopie an und prüft sie. Einmal am Tag kommt eine auch auf deinen Rechner, solange DEVwerft läuft. Unter „Einträge auf dem Server“ siehst du mit „Kopien ansehen“ alle.
+
+- **Zurückholen:** Klicke neben einer Kopie auf „Zurückholen“ und bestätige mit „Jetzt zurückholen“. Der Server probiert sie zuerst aus und hebt den jetzigen Stand auf. Den kannst du genauso zurückholen. Dein Produkt ist kurz nicht zu erreichen, und alle melden sich neu an.
+- **Was bleibt:** Auf dem Server bleiben die Kopien der letzten 7 Tage und je eine aus den 4 Wochen davor, dazu die letzten 3 Stände von vor dem Zurückholen oder vom Rechner. Auf deinem Rechner bleiben höchstens 30. Ältere verschwinden von selbst.
+- **Nur auf dem Server:** In den Kopien stehen auch die Einträge und E-Mail-Adressen der anderen. Willst du sie nicht auf deinem Rechner haben, nimm das Häkchen bei „Einmal am Tag auch eine Kopie auf diesen Rechner holen“ weg und klicke auf „Kopien auf diesem Rechner löschen“. Geht der Server verloren, sind dann auch die Kopien weg.
+- **Grenze:** Dein Rechner und der Server gleichen sich nicht ab. Was du an einem Ort einträgst, erscheint am anderen nicht. Steht dein Produkt schon länger auf dem Server, beginnen die Kopien mit der nächsten Veröffentlichung.
+
+Ein Produkt mit Datenbank, aber ohne Anmeldung bleibt auf deinem Rechner, weil sonst jeder an deine Einträge käme. „Anmeldung einbauen lassen“ gibt das als Wunsch an deinen Agenten.
 
 ### Kommen Fremde an deine Daten?
 

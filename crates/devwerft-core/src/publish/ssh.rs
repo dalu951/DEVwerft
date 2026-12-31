@@ -172,6 +172,25 @@ impl Ssh {
         input: Vec<u8>,
         limit: Duration,
     ) -> Result<Output, PublishError> {
+        let mut out = Vec::new();
+        let mut done = self
+            .pour(command, input, limit, &mut |data| {
+                keep(&mut out, data);
+                Ok(())
+            })
+            .await?;
+        done.out = String::from_utf8_lossy(&out).into_owned();
+        Ok(done)
+    }
+
+    /// Wie [`Ssh::run`], gibt die Ausgabe aber Stück für Stück an `sink` weiter.
+    pub(super) async fn pour(
+        &self,
+        command: &str,
+        input: Vec<u8>,
+        limit: Duration,
+        sink: &mut dyn FnMut(&[u8]) -> std::io::Result<()>,
+    ) -> Result<Output, PublishError> {
         let mut channel = self.channel().await?;
         channel.exec(true, command).await.map_err(server)?;
         let work = async {
@@ -179,22 +198,23 @@ impl Ssh {
             let _ = channel.data(input.as_slice()).await;
             let _ = channel.eof().await;
             let mut done = Output::default();
-            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let mut err = Vec::new();
             while let Some(message) = channel.wait().await {
                 match message {
-                    ChannelMsg::Data { data } => keep(&mut out, &data),
+                    ChannelMsg::Data { data } => {
+                        sink(&data).map_err(|e| PublishError::Local(e.to_string()))?;
+                    }
                     ChannelMsg::ExtendedData { data, .. } => keep(&mut err, &data),
                     ChannelMsg::ExitStatus { exit_status } => done.code = Some(exit_status),
                     _ => {}
                 }
             }
-            done.out = String::from_utf8_lossy(&out).into_owned();
             done.err = String::from_utf8_lossy(&err).into_owned();
-            done
+            Ok(done)
         };
         tokio::time::timeout(limit, work)
             .await
-            .map_err(|_| PublishError::Server("Das dauerte zu lange.".into()))
+            .map_err(|_| PublishError::Server("Das dauerte zu lange.".into()))?
     }
 }
 

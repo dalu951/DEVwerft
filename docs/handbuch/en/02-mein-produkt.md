@@ -382,17 +382,26 @@ They need a server of your own on the internet. You rent it from a provider, ide
 2. DEVwerft shows the key the server identifies itself with. Compare it if your provider displays it, then click “Yes, this is my server”. After that your password only ever goes to exactly this server.
 3. You see what is missing or in the way on the server. If Docker is missing, DEVwerft sets it up with “Set up Docker now”.
 4. Give your okay. DEVwerft transfers your product, starts it and waits for the secure connection. The first time this takes a few minutes.
-5. Get your first account with “Link for a new account”. After that you invite everyone else in the product itself. If the button is missing after the first time, simply create your account.
+5. If there are already entries on your computer, you choose what it starts with on the server: with these entries or empty. Your accounts and passwords go along with the entries.
+6. If it starts empty, get your first account with “Link for a new account”. After that you invite everyone else in the product itself. If the button is missing after the first time, simply create your account.
 
 - **New version:** DEVwerft first tries it out on the server with a copy of the entries. If it does not start, the current one stays. If it then does not work on the internet, the current one comes back. No entries are lost. While switching, your product cannot be reached for a few seconds.
 - **Everything else on the server:** DEVwerft does not touch it. If another program already uses ports 80 or 443, it tells you beforehand which one. Several products from DEVwerft share one server, each with an address of its own.
 - **Access keys and emails:** Access keys come along from the keychain. If you have changed one, click “Transfer it again” under “Earlier versions and settings”. For emails, `E-MAILS.md` explains what to enter on the server.
 - **Taking it offline:** The entries stay on the server and are back the next time you publish.
+- **Moving:** If you enter a new server, you can start there with the latest copy from the previous one. DEVwerft never replaces entries that already exist on a server when publishing.
 - **Limit:** It only works with a password, not with an SSH key. If the server wants a new password first, set it with your provider. DEVwerft sets up Docker on Debian, Ubuntu, Fedora and CentOS. Very small servers sometimes do not have enough memory.
 
 Rather do it by hand? Choose “I will upload it myself”. You get a folder and the commands to start it on the server and create your first account. Access keys are not included, `ZUGANGSSCHLUESSEL.md` explains how to enter them. DEVwerft does not take over a product started this way later, so stop it first.
 
-Entries from your computer do not go along. A product with a database but without sign-in stays on your computer, because otherwise anyone could get at your entries. “Have sign-in added” passes that to your agent as a wish.
+**Copies of the entries:** Your server makes a copy every day and checks it. Once a day one also comes to your computer while DEVwerft is running. Under “Entries on the server”, “View copies” shows them all.
+
+- **Bringing back:** Click “Bring back” next to a copy and confirm with “Bring back now”. The server tries it out first and keeps the current state. You can bring that back in the same way. Your product cannot be reached for a moment, and everyone signs in again.
+- **What is kept:** The server keeps the copies of the last 7 days and one from each of the 4 weeks before that, plus the last 3 states from before bringing one back or from your computer. Your computer keeps at most 30. Older ones disappear on their own.
+- **Only on the server:** The copies also contain the entries and email addresses of the others. If you do not want them on your computer, untick “Also fetch a copy to this computer once a day” and click “Delete copies on this computer”. If the server is lost, the copies are then lost too.
+- **Limit:** Your computer and the server are not kept in sync. What you enter in one place does not appear in the other. If your product has been on the server for a while, the copies start the next time you publish.
+
+A product with a database but without sign-in stays on your computer, because otherwise anyone could get at your entries. “Have sign-in added” passes that to your agent as a wish.
 
 ### Can strangers get at your data?
 

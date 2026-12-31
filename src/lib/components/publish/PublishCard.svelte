@@ -7,6 +7,7 @@
   import { open } from "@tauri-apps/plugin-dialog";
   import Dialog from "#lib/components/Dialog.svelte";
   import BomSave from "#lib/components/care/BomSave.svelte";
+  import EntriesCard from "#lib/components/publish/EntriesCard.svelte";
   import GapCard from "#lib/components/publish/GapCard.svelte";
   import UptimeCard from "#lib/components/publish/UptimeCard.svelte";
   import Qr from "#lib/components/publish/Qr.svelte";
@@ -14,6 +15,7 @@
   import SharePreview from "#lib/components/publish/SharePreview.svelte";
   import TargetForm from "#lib/components/publish/TargetForm.svelte";
   import { i18n, t } from "#lib/i18n/index.svelte";
+  import { formatStand } from "#lib/backup";
   import { ago } from "#lib/ideas";
   import { licenseHint } from "#lib/licenses";
   import {
@@ -38,6 +40,7 @@
     strangerClear,
     targetFits,
     targetName,
+    type Begin,
     type Obstacle,
     type Outcome,
     type PublishState,
@@ -71,6 +74,8 @@
   let done = $state<Outcome | null>(null);
   let stay = $state(false);
   let hidden = $state(false);
+  /** Womit es auf dem Server beginnt. Hier gibt es keine Vorauswahl. */
+  let begin = $state<Begin | null>(null);
   /** Der Entwurf wurde gerade gelöscht. */
   let gone = $state(false);
   let relative = $state(false);
@@ -93,7 +98,8 @@
   const asDraft = $derived(view && review && !toFolder ? draftable(view, review) : "no");
   const onServer = $derived(view?.target?.kind === "server");
   const reviewTitle = $derived(toFolder ? "publish.review.exportTitle" : review?.draft ? "publish.review.adopt" : "publish.review.title");
-  const blocked = $derived(!!review && !strangerClear(review.stranger) && !acceptOpen);
+  const luggage = $derived(toFolder ? null : (review?.luggage ?? null));
+  const blocked = $derived(!!review && ((!strangerClear(review.stranger) && !acceptOpen) || (!!luggage && !begin)));
 
   async function load() {
     try {
@@ -148,6 +154,7 @@
   /** Öffnet das Fenster vor dem Okay. */
   function present(next: Review) {
     hidden = view?.hidden ?? false;
+    begin = null;
     review = next;
   }
 
@@ -179,9 +186,9 @@
   async function go() {
     const id = review?.id;
     // Beim ersten Mal fehlt auf dem Server noch das eigene Konto.
-    invited = onServer && !view?.releases.length && review?.stranger.open_sign_up === false;
+    invited = onServer && !view?.releases.length && review?.stranger.open_sign_up === false && (begin ?? "empty") === "empty";
     review = null;
-    if (id !== undefined) await act(async () => void (done = await publishApi.go(path, id, replace, acceptOpen, stay, hidden)));
+    if (id !== undefined) await act(async () => void (done = await publishApi.go(path, id, replace, acceptOpen, stay, hidden, begin)));
   }
 
   /** Zeigt genau diesen Stand unter einem eigenen Link. */
@@ -378,6 +385,9 @@
       </div>
     {/if}
 
+    {#if onServer && view.releases.length && !choosing}
+      <EntriesCard {path} {view} busy={working} onChange={(next) => (view = next)} />
+    {/if}
     {#if !choosing}
       <GapCard {path} onPublish={start} onExport={() => prepare(null, true)} busy={working} />
       <UptimeCard
@@ -486,7 +496,19 @@
         </div>
       {/if}
       {#if review.server}
-        <p>{t(toFolder ? "publish.review.ownServer" : view.releases.length ? "publish.review.onServerAgain" : "publish.review.onServer")} {signUpText(review.stranger)}</p>
+        <p>{t(toFolder ? "publish.review.ownServer" : view.releases.length ? "publish.review.onServerAgain" : luggage ? "publish.review.onServerChoice" : "publish.review.onServer")} {signUpText(review.stranger)}</p>
+      {/if}
+      {#if luggage}
+        <fieldset>
+          <legend>{t("publish.begin.title")}</legend>
+          {#if luggage.copy}
+            <label class="option"><input type="radio" bind:group={begin} value="copy" /> <span>{t("publish.begin.copy", { time: formatStand(luggage.copy.at) })}<small>{t("publish.begin.copyHint")}</small></span></label>
+          {/if}
+          {#if luggage.mine}
+            <label class="option"><input type="radio" bind:group={begin} value="mine" /> <span>{t("publish.begin.mine", { count: luggage.mine })}<small>{t("publish.begin.mineHint")}</small></span></label>
+          {/if}
+          <label class="option"><input type="radio" bind:group={begin} value="empty" /> <span>{t("publish.begin.empty")}<small>{t("publish.begin.emptyHint")}</small></span></label>
+        </fieldset>
       {/if}
       {#if review.needs_server}<div class="notice warn">{t("publish.review.server")}</div>{/if}
       {#if review.no_legal}
@@ -577,6 +599,10 @@
   .versions li { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
   .search { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
   .check { display: flex; gap: 8px; align-items: center; font-weight: 500; }
+  fieldset { border: 1px solid var(--border); border-radius: 8px; margin: 12px 0 0; padding: 10px 14px; display: flex; flex-direction: column; gap: 10px; }
+  legend { font-weight: 600; padding: 0 4px; }
+  .option { display: flex; gap: 8px; align-items: flex-start; }
+  .option small { display: block; color: var(--text-muted); font-size: 12px; line-height: 1.5; margin-top: 2px; }
   .look { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-top: 12px; }
   dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 14px 0; }
   dt { color: var(--text-muted); }
