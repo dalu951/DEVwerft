@@ -37,6 +37,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 
 ### Behoben
 
+- Beim Ausprobieren im Browser konnte „Mein Produkt“ unter Linux und macOS mittendrin die Verbindung zum Browser verlieren, wenn gleichzeitig ein anderes Programm endete. Einzelne Funktionen blieben dann ungeprüft.
 - **Sicherheitslücken in Bausteinen sind viel schneller zu:** „Mein Produkt“ hebt betroffene Pakete jetzt selbst an und prüft danach alles. Bisher suchte der Agent dafür teils fast eine halbe Stunde, weil npm bei manchen Versionssprüngen mit einem eigenen Fehler abbrach („edgesOut“). DEVwerft umgeht ihn, auch bei der täglichen Pflege und beim Umstellen auf neue Hauptversionen.
 - **Pins prüfen ihre Arbeit immer selbst:** Brach die Selbstprüfung eines Pins ab, etwa an einer Nutzungsgrenze, übersprang er sie beim Fortsetzen. Jetzt holt er sie nach.
 
