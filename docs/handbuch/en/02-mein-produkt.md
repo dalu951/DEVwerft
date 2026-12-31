@@ -6,10 +6,10 @@ This area is for everyone who wants to have something and does not want to progr
 
 ## How it works
 
-1. Open **My product** and describe your idea the way you would tell a friend.
+1. Open **My product** and describe your idea the way you would tell a friend. If nothing comes to mind, start with one of the twelve example ideas below the field and change the text any way you like.
 2. Choose how it should look. This is only a starting point, you can change it later.
 3. Click “Let's go”.
-4. DEVwerft sums up what it understood. Leave out what you don't need, answer the short questions and click “Build exactly this”. If you don't understand a question, click the circled ? next to it.
+4. DEVwerft sums up what it understood. Leave out what you don't need and click “Build exactly this”. If something is still unclear, you find up to five short questions there, each with a recommendation. With “Skip the questions” the recommendation applies everywhere. If you don't understand a question, click the circled ? next to it.
 5. Now it gets planned, built and checked. You can close the window or do something else.
 6. When everything is done, open your product with “Take a look”.
 

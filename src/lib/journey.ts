@@ -270,6 +270,12 @@ export function chosenWays(tasks: StuckTask[], picked: Record<string, number>): 
   return Object.fromEntries(entries.filter(([, nr, count]) => nr >= 0 && nr < count).map(([id, nr]) => [id, nr]));
 }
 
+/** Ein Änderungswunsch zum Bild samt dem, was schon beantwortet ist. Sonst fragt der Agent noch einmal danach. */
+export function withAnswers(text: string, questions: Question[], answers: Record<number, string>): string {
+  const given = questions.flatMap((q, i) => (answers[i] === undefined ? [] : [`${q.question} ${answers[i]}`]));
+  return given.length ? `${text.trim()}\n\n${given.join("\n")}` : text;
+}
+
 /** Die Stationen, die der Mensch sieht. */
 export const STATIONS = ["idea", "plan", "build", "check", "live"] as const;
 

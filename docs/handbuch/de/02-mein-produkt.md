@@ -6,10 +6,10 @@ Dieser Bereich ist für alle, die etwas haben möchten und nicht programmieren w
 
 ## So geht's
 
-1. Öffne **Mein Produkt** und beschreibe deine Idee, so wie du sie einem Freund erzählen würdest.
+1. Öffne **Mein Produkt** und beschreibe deine Idee, so wie du sie einem Freund erzählen würdest. Fällt dir nichts ein, fang mit einer der zwölf Beispielideen unter dem Feld an und ändere den Text, wie du willst.
 2. Wähle, wie es aussehen soll. Das ist nur ein Startpunkt, du kannst es später ändern.
 3. Klicke auf „Los geht's“.
-4. DEVwerft fasst zusammen, was es verstanden hat. Lass weg, was du nicht brauchst, beantworte die kurzen Fragen und klicke auf „Genau so bauen“. Verstehst du eine Frage nicht, klicke auf das ? im Kreis daneben.
+4. DEVwerft fasst zusammen, was es verstanden hat. Lass weg, was du nicht brauchst, und klicke auf „Genau so bauen“. Ist noch etwas unklar, stehen dort bis zu fünf kurze Fragen, jede mit einer Empfehlung. Mit „Fragen überspringen“ gilt überall die Empfehlung. Verstehst du eine Frage nicht, klicke auf das ? im Kreis daneben.
 5. Jetzt wird geplant, gebaut und geprüft. Du kannst das Fenster schließen oder etwas anderes tun.
 6. Wenn alles fertig ist, öffnest du dein Produkt mit „Ansehen“.
 

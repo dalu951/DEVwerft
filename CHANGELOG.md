@@ -21,9 +21,11 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Sicherung, auf die Verlass ist:** Ist dein erstes Produkt fertig, fragt DEVwerft einmal, ob es auf ein anderes Laufwerk sichern soll. Auf Wunsch schützt ein Passwort die Sicherung, dann sind auch die Einträge aus Produkten mit Datenbank dabei. Vorhandene Sicherungen werden mitverschlüsselt und bleiben lesbar. Schreib das Passwort auf, niemand kann es ersetzen. Einmal im Monat spielt DEVwerft jede Sicherung zur Probe zurück und ersetzt sie, wenn sie beschädigt ist.
 - **Was einmal ging, geht weiter:** Hat eine Funktion in „Mein Produkt“ im Browser geklappt, bleiben ihre Schritte als Test in deinem Projekt und laufen nach jeder Änderung wieder mit. Macht ein Wunsch etwas Altes kaputt, fällt das auf und wird repariert. Nur ein Wunsch zu genau dieser Funktion ändert ihren Test, und das steht dann unter „Was bisher geschah“.
 - **Stände benennen und merken:** Gib einem Stand deines Produkts einen Namen wie „Vor dem Sommerfest“ oder merk ihn dir mit einem Stern. Gemerkte stehen oben und bleiben erhalten, samt den Einträgen von damals. Kleine Bilder der Startseite helfen beim Wiederfinden, und was du veröffentlicht hast, ist von selbst gekennzeichnet.
+- **Ideen für den Anfang:** Unter dem leeren Feld in „Mein Produkt“ stehen zwölf Beispielideen aus Familie, Verein und kleinem Betrieb. Ein Klick füllt das Feld, danach änderst du den Text, wie du willst.
 
 ### Verbessert
 
+- **Bessere Rückfragen:** Ist deine Idee klar, soll dein Agent in „Mein Produkt“ gleich ohne Fragen auskommen. Ist sie vage, darf er bis zu fünf stellen, jede mit einer Empfehlung. Mit einem Klick überspringst du alle. Beschreibst du etwas neu, gehen schon gegebene Antworten nicht mehr verloren.
 - **Aufgeräumte Seitenleiste:** Alle Werkzeuge stehen jetzt in 14 statt 25 Einträgen. Verwandtes liegt zusammen und wechselt über Reiter: „Code“ enthält Dateien, Prüfen, Git und Terminal, „Agenten“ enthält Modelle, Skills, MCP-Server und Gelernt. Ein Eintrag merkt sich, wo du zuletzt warst. Die Befehlspalette führt weiter direkt in jeden Bereich, und Fehlermeldungen in der ganzen App verlinken den Bereich, den sie nennen.
 
 ### Behoben

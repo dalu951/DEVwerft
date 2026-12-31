@@ -23,6 +23,7 @@ import {
   suggestName,
   waitingText,
   offersCover,
+  withAnswers,
   type JourneyState,
   type LogKind,
   type Outlook,
@@ -226,5 +227,15 @@ describe("Pause an der Nutzungsgrenze", () => {
       waitingText({ state: "waiting", reason: "limit", until: date.getTime() / 1000 }, now);
     expect(text(new Date(2026, 11, 23, 23, 30))).toContain("Um 23:30");
     expect(text(new Date(2026, 11, 28, 12, 0))).toMatch(/Am 28\. Dez\.?, 12:00/);
+  });
+});
+
+describe("Änderungswunsch zum Bild", () => {
+  const ask = (question: string) => ({ question, options: ["Ja", "Nein"], recommended: 0, answer: null });
+  const questions = [ask("Nur für dich?"), ask("Mit Preisen?")];
+
+  it("nimmt mit, was schon beantwortet ist, und nur das", () => {
+    expect(withAnswers("Ohne Fotos ", questions, { 1: "Nein" })).toBe("Ohne Fotos\n\nMit Preisen? Nein");
+    expect(withAnswers("Ohne Fotos", questions, {})).toBe("Ohne Fotos");
   });
 });
