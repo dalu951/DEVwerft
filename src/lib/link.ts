@@ -16,6 +16,10 @@ export interface LinkSettings {
   product: boolean;
   /** Wirkt nur mit `product` und `remote_control`. */
   decide: boolean;
+  /** Wirkt nur, wenn auch `decide` wirkt (ADR-0126). */
+  begin: boolean;
+  /** Ordner für neue Produkte. `null`: am üblichen Ort. */
+  folder: string | null;
   changes: boolean;
   relay_url: string | null;
 }
@@ -42,6 +46,6 @@ export const link = {
   removeDevice: (id: string) => invoke<void>("link_remove_device", { id }),
   saveSettings: (settings: LinkSettings) =>
     invoke<LinkStatus>("link_settings_save", {
-      settings: { ...settings, relay_url: settings.relay_url?.trim() || null },
+      settings: { ...settings, folder: settings.folder?.trim() || null, relay_url: settings.relay_url?.trim() || null },
     }),
 };

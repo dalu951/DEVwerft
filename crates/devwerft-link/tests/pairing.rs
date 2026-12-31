@@ -100,6 +100,7 @@ impl DesktopState for FakeState {
         match ability {
             Ability::History => Some(true),
             Ability::FollowUp => Some(self.remote_control.load(Ordering::Relaxed)),
+            Ability::Begin => Some(false),
             Ability::Product | Ability::Decide | Ability::Changes | Ability::Explain => None,
         }
     }
@@ -408,7 +409,12 @@ async fn projekte_und_fernsteuerung_opt_in() {
                 product_resumes: None,
             }],
             remote_control: false,
-            abilities: [("history".into(), true), ("follow-up".into(), false)].into(),
+            abilities: [
+                ("history".into(), true),
+                ("follow-up".into(), false),
+                ("begin".into(), false)
+            ]
+            .into(),
         }
     );
 
@@ -820,4 +826,35 @@ fn erklaeren_nennt_nur_kennungen_und_braucht_die_passende_freigabe() {
     }))
     .unwrap();
     assert_eq!(picture.needs(), Ability::Decide);
+}
+
+#[tokio::test]
+async fn ohne_freigabe_beginnt_kein_produkt() {
+    let d = desktop(vec![]).await;
+    let ticket = d.desktop.begin_pairing(Duration::from_secs(60)).await;
+    let mut phone = connect(&ticket, new_secret_key(), Some(ticket.code.clone()))
+        .await
+        .unwrap();
+    let begin = Ask::Begin {
+        key: "0123456789abcdef".into(),
+        name: "Rezepte".into(),
+        idea: "Ein Rezeptbuch".into(),
+        language: "de".into(),
+        photos: vec![],
+    };
+    let photo = Ask::BeginPhoto {
+        key: "0123456789abcdef".into(),
+        photo: "aaaaaaaa".into(),
+        from: 0,
+        total: 3,
+        data: "AAAA".into(),
+    };
+    for (id, what) in [(1, begin), (2, photo)] {
+        ask(&mut phone, id, serde_json::to_value(what).unwrap()).await;
+        let ToCompanion::Reply { data, error, .. } = phone.recv().await.unwrap() else {
+            panic!("Antwort erwartet")
+        };
+        assert_eq!(data, None);
+        assert!(error.unwrap().contains("nicht freigegeben"));
+    }
 }

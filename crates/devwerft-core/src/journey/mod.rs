@@ -20,6 +20,7 @@ mod draft;
 mod drive;
 mod effort;
 mod model;
+mod outset;
 mod picture;
 mod rehearse;
 mod rescue;
@@ -45,6 +46,7 @@ pub use model::{
     Journey, LogEntry, LogKind, Need, NewJourney, Savepoint, Stage, Status, StuckTask, TaskRef,
     WaitReason,
 };
+pub use outset::{Begun, Idea, IncomingPhotos, MAX_PHOTOS, Outset, PhotoPiece};
 pub use picture::{Feature, ProductPicture, Question, Storage, parse_picture};
 pub use retouch::{Retouch, retouch};
 pub(crate) use runner::has_dependencies;
@@ -57,3 +59,10 @@ pub use workshop::{
     Built, CrewEvent, PackageRules, Supplies, Workshop, available_tools, drop_task, is_work_branch,
     keep_local, prepare, steady_branch, unpark,
 };
+
+/// Hängt an eine Idee oder einen Wunsch, welche Dateien dazugehören. So weiß der
+/// Agent auch später, was wozu kam.
+pub fn mention(text: &str, files: &[String], english: bool) -> String {
+    let label = if english { "Attached" } else { "Anhang" };
+    format!("{text}\n\n{label}: {}", files.join(", "))
+}

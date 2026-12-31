@@ -131,7 +131,7 @@ nicht ([ADR-0062](adr/0062-posteingang.md)).
 | `hunt` | Geführte Fehlersuche: findet den Commit, seit dem ein Befehl scheitert, und schreibt den Auftrag zum Erklären (ADR-0080) |
 | `ideas` | Vorschläge für nächste Schritte und ihre Übernahme in die Roadmap |
 | `inbox` | Posteingang „Wartet auf dich“: Einträge aus allen Bereichen, Schlummern, Mitteilungen, Hinweis über ntfy (ADR-0062) |
-| `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039); `travel` geht mit Code, Daten und Plan zurück, `rehearse` probiert Umstellungen an einer Kopie (ADR-0069), `draft` hält die angefangene Aufgabe fest (ADR-0079); `afar` ist der Auszug fürs Handy (ADR-0078); `effort` schätzt Dauer und Kosten, zählt mit und hält die Grenze der ersten Fassung (ADR-0111); `struggle` merkt sich, was bei einem festgefahrenen Schritt schon versucht wurde, `rescue` sucht die Ursache, zerlegt und schlägt Wege vor (ADR-0112) |
+| `journey` | „Mein Produkt“: der durchgehende Weg von der Idee zum gepflegten Produkt (ADR-0039); `travel` geht mit Code, Daten und Plan zurück, `rehearse` probiert Umstellungen an einer Kopie (ADR-0069), `draft` hält die angefangene Aufgabe fest (ADR-0079); `afar` ist der Auszug fürs Handy (ADR-0078), `outset` beginnt aus einer Idee vom Handy genau ein Projekt (ADR-0126); `effort` schätzt Dauer und Kosten, zählt mit und hält die Grenze der ersten Fassung (ADR-0111); `struggle` merkt sich, was bei einem festgefahrenen Schritt schon versucht wurde, `rescue` sucht die Ursache, zerlegt und schlägt Wege vor (ADR-0112) |
 | `lead` | Projektleitung mit Pins (ADR-0110): `board` = wer wann startet und welche Datei wem gehört, `area` = Bereiche, `plan` = Auftrag und Antwort der Leitung, `work` = Ablauf eines Pins bis zum Übernehmen, `pace` bremst Prüfungen, `store` = Ablage |
 | `learn` | Gelernte Regeln in der `AGENTS.md` eines Projekts |
 | `logins` | Womit ein Agent angemeldet ist und ob er damit ohne Aufsicht arbeiten darf: `detect` erkennt die Art, `rules` kennt die Regeln der Anbieter mit Quelle und Datum, `route` leitet auf Wunsch um (ADR-0081) |
@@ -219,7 +219,7 @@ Meist heißt der Bereich wie sein Kernmodul. Abweichungen und Hintergrunddienste
 | `lead` | `lead` | Gespräch mit der Projektleitung; Pins laufen im Hintergrund in eigenen Arbeitskopien, übernommen wird je Projekt nacheinander |
 | `learn` | `learn` | |
 | `link` | Crate `devwerft-link` | Kopplung und Fernsteuerung vom Handy; `look_again` meldet Pausen und wartende Produkte von selbst (ADR-0103) |
-| `remote` | `history`, `journey`, Crate `devwerft-link` | Anfragen des Handys: Verlauf, Unterhaltung, Folgenachrichten, „Mein Produkt“, Änderungen, Pull Requests und CI (ADR-0078) |
+| `remote` | `history`, `journey`, Crate `devwerft-link` | Anfragen des Handys: Verlauf, Unterhaltung, Folgenachrichten, „Mein Produkt“, neue Produkte (ADR-0126), Änderungen, Pull Requests und CI (ADR-0078) |
 | `local_models` | `models::local` | lokales Modell einrichten, läuft im Hintergrund weiter; jeder Agentenstart weckt die Laufzeit |
 | `logins` | `logins` | Konten und Regeln anzeigen; `permit` prüft, was von selbst starten will |
 | `mcp` | `mcp` | |

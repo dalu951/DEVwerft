@@ -54,7 +54,7 @@ export interface ProjectBrief {
 export type FeedEvent = SessionEvent | { kind: "flow"; event: FlowEvent };
 
 /** Was der Rechner freigegeben hat. Was fehlt, kann er noch nicht. */
-export type Abilities = Partial<Record<"history" | "follow-up" | "product" | "decide" | "changes" | "explain", boolean>>;
+export type Abilities = Partial<Record<"history" | "follow-up" | "product" | "decide" | "changes" | "explain" | "begin", boolean>>;
 
 export type ToCompanion =
   | { type: "welcome"; desktop: string }
@@ -92,14 +92,18 @@ const ASK_TIMEOUT = 30_000;
 /** So lange darf ein Agent an einer Erklärung schreiben. */
 const EXPLAIN_TIMEOUT = 300_000;
 const explains = (ask: Ask) => ask.what === "explain-request" || ask.what === "explain-picture";
+const begins = (ask: Ask) => ask.what === "begin" || ask.what === "begin-photo";
 let lastAsk = 0;
 const asked = new Map<number, { done: (data: unknown) => void; fail: (err: Error) => void }>();
+
+/** Der Rechner hat geantwortet, aber abgelehnt. Bei jedem anderen Fehler ist offen, was ankam. */
+export class Refused extends Error {}
 
 /** Stellt eine Antwort des Rechners zu. */
 function settle(id: number, data: unknown, error: string | null) {
   const waiting = asked.get(id);
   if (error === null) waiting?.done(data);
-  else waiting?.fail(new Error(said(error)));
+  else waiting?.fail(new Refused(said(error)));
 }
 
 /** Statt des echten Rechners, solange die Vorführung läuft. */
@@ -111,12 +115,12 @@ const call = <T>(...args: Parameters<typeof invoke>): Promise<T> =>
 /** Führt diese Anfrage dazu, dass ein KI-Anbieter etwas vom Handy bekommt? */
 function reachesAi(ask: Ask): boolean {
   if (ask.what === "product-step") return ask.step.do !== "pause";
-  return explains(ask) || ask.what === "follow-up" || ask.what === "send-waiting" || ask.what === "resume";
+  return explains(ask) || ask.what === "follow-up" || ask.what === "send-waiting" || ask.what === "resume" || begins(ask);
 }
 
 /** Ohne Zustimmung geht nichts an eine KI (ADR-0094). */
 async function permit() {
-  if (!(await consent.ask())) throw new Error(t("consent.refused"));
+  if (!(await consent.ask())) throw new Refused(t("consent.refused"));
 }
 
 export const companion = {

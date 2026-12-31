@@ -68,6 +68,7 @@ pub fn run() {
         .manage(std::sync::Arc::new(inbox::Inbox::default()))
         .manage(publish::Publishing::default())
         .manage(share::Shares::default())
+        .manage(devwerft_core::journey::IncomingPhotos::default())
         .manage(std::sync::Arc::new(journey::Journeys::default()))
         .manage(std::sync::Arc::new(preview::Previews::default()))
         .setup(|app| {

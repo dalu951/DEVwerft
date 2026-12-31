@@ -53,7 +53,7 @@ describe("Sitzungen in der Vorführung", () => {
     expect(projects().filter((p) => p.product_waits)).toHaveLength(1);
     const { abilities, remote_control } = messages("projects")[0];
     expect(remote_control).toBe(true);
-    expect(abilities).toEqual({ history: true, "follow-up": true, product: true, decide: true, changes: true, explain: true });
+    expect(abilities).toEqual({ history: true, "follow-up": true, product: true, decide: true, changes: true, explain: true, begin: true });
   });
 
   it("arbeitet nach einer Freigabe weiter und nach einer Ablehnung nicht", async () => {
@@ -193,6 +193,23 @@ describe("„Mein Produkt“ in der Vorführung", () => {
         expect(total).toBeLessThan(120_000);
       }
     }
+  });
+
+  it("beginnt aus einer Idee vom Handy genau ein neues Produkt", async () => {
+    const idea: Ask = { what: "begin", key: "0123456789abcdef", name: "Gießplan", idea: "Wann war welche Pflanze dran?", language: "de", photos: ["foto"] };
+    const { project } = await ask<{ project: string }>(idea);
+    expect(await ask(idea)).toEqual({ project });
+    expect(projects().map((p) => p.name)).toHaveLength(3);
+    const look = () => ask<RemoteJourney>({ what: "product", project });
+    expect((await look()).journey).toMatchObject({ picture: null, status: { state: "working" } });
+    await beats(1);
+    const shown = await look();
+    expect(shown.journey).toMatchObject({ status: { state: "needs-you", need: "confirm" }, picture: { title: "Gießplan" } });
+    await ask({ what: "product-step", project, step: { do: "confirm", seen: shown.seen!, keep: [0], answers: [] } });
+    await beats(8);
+    expect((await look()).journey.status.state).toBe("idle");
+    // Das andere Produkt wartet weiter.
+    expect((await product()).journey.status.state).toBe("needs-you");
   });
 
   it("überspringt eine Aufgabe und baut danach Wünsche", async () => {

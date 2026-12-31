@@ -18,6 +18,7 @@
   import { PHASES, applyEvent, emptyView, type FlowEvent } from "#lib/flow";
   import { caughtUp, missedResult, newlyWaiting, pauseOf, productPauseText, settleRequests, type FlowState, type Line, type Request } from "#lib/feed";
   import AboutView from "#lib/components/companion/AboutView.svelte";
+  import BeginView from "#lib/components/companion/BeginView.svelte";
   import ConsentDialog from "#lib/components/companion/ConsentDialog.svelte";
   import AgentRequest from "#lib/components/AgentRequest.svelte";
   import { fromPhone } from "#lib/explain.svelte";
@@ -27,6 +28,7 @@
   import ProductView from "#lib/components/companion/ProductView.svelte";
   import PastSessions from "#lib/components/companion/PastSessions.svelte";
   import { RemoteProduct } from "#lib/afar.svelte";
+  import { NewProduct } from "#lib/begin.svelte";
   import { consent } from "#lib/consent.svelte";
   import { rows, Talk } from "#lib/talk.svelte";
 
@@ -61,6 +63,11 @@
   /** Das Projekt, dessen Änderungen offen sind. */
   let changesOf = $state<string | null>(null);
   const product = new RemoteProduct(companion.ask);
+  /** Eine Idee, die am Rechner ein neues Produkt wird (ADR-0126). */
+  let draft = $state.raw(new NewProduct(companion.ask));
+  let beginning = $state(false);
+  /** Je Verbindung geht eine Idee ohne Antwort nur einmal von selbst noch einmal los. */
+  let resent = false;
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
   let busy = $state(false);
@@ -130,6 +137,10 @@
     const id = connection === "on" && abilities.product ? productOf : null;
     untrack(() => product.open(id));
   });
+  $effect(() => {
+    if (connection !== "on" || !abilities.begin || !draft.sent || draft.busy) return;
+    if (!resent) untrack(sendIdea);
+  });
   const productWaits = $derived(projects.find((p) => p.product_waits) ?? null);
   /** Sitzungen mit offenen Rückfragen, für Hinweis und Liste. */
   const waiting = $derived(
@@ -164,6 +175,21 @@
     if (productOf && connection === "on") companion.projects().catch(() => {});
     productOf = null;
     changesOf = null;
+    beginning = false;
+  }
+
+  /** Schickt die Idee ab und zeigt dann das neue Produkt. */
+  async function sendIdea() {
+    resent = true;
+    const { name } = draft;
+    const id = await draft.send();
+    if (!id) return;
+    companion.projects().catch(() => {});
+    // Wer inzwischen woanders liest, bleibt dort.
+    if (!beginning) return void (notice = t("begin.arrived", { name }));
+    goBack();
+    tab = "projects";
+    productOf = id;
   }
 
   async function guard(action: () => Promise<void>) {
@@ -265,6 +291,7 @@
         retryAttempt = 0;
         fromCache = false;
         told = null;
+        resent = false;
         break;
       case "message":
         if (u.message.type === "status") {
@@ -280,7 +307,7 @@
             if (result) linesOf(s.id).push(result);
           }
           settleRequests(feeds, sessions);
-          if (!opened && open === null && past === null && productOf === null && changesOf === null) {
+          if (!opened && open === null && past === null && productOf === null && changesOf === null && !beginning) {
             open = (sessions.find((s) => s.open.length > 0) ?? sessions.find((s) => s.running))?.id ?? null;
           }
           opened = true;
@@ -426,6 +453,7 @@
       clearTimeout(retry);
       await companion.forget();
       clearSnapshot();
+      draft.clear();
       consent.revoke();
       reset();
     });
@@ -456,6 +484,7 @@
   function startDemo() {
     guard(async () => {
       await companion.rehearse(true);
+      draft = new NewProduct(companion.ask, false);
       demo = true;
       desktop = t("demo.desktop");
       await connect();
@@ -468,6 +497,7 @@
       await companion.rehearse(false);
       about = false;
       reset();
+      draft = new NewProduct(companion.ask);
       demo = false;
     });
   }
@@ -534,6 +564,11 @@
       <button class="big ghost" onclick={startDemo} disabled={busy}>{t("demo.try")}</button>
       <p class="muted small">{t("mobile.privacy")}</p>
       <button class="link" onclick={() => (about = true)}>{t("about.open")}</button>
+    </section>
+  {:else if beginning}
+    <section>
+      <div class="detail-bar"><button class="back" onclick={goBack}>{t("mobile.backProjects")}</button></div>
+      <BeginView {draft} online={connection === "on"} allowed={abilities.begin === true} onsend={sendIdea} />
     </section>
   {:else if productOf}
     <section>
@@ -724,6 +759,12 @@
         {#if !remoteControl && connection === "on"}
           <p class="muted small">{t("mobile.remoteOff")}</p>
         {/if}
+        <!-- Ältere Rechner nennen die Fähigkeit nicht. Dort steht hier nichts. -->
+        {#if abilities.begin}
+          <button class="big primary begin" onclick={() => (beginning = true)}>{t("begin.title")}</button>
+        {:else if abilities.begin === false && remoteControl}
+          <p class="muted small">{t("begin.off")}</p>
+        {/if}
         <div class="project-list">
           {#each projects as p (p.id)}
             <article class="card project-card">
@@ -837,6 +878,7 @@
   .frame span:nth-child(4) { bottom: 24px; right: 24px; border-width: 0 3px 3px 0; }
   .big { width: 100%; padding: 14px; border-radius: 999px; font: inherit; font-weight: 600; font-size: 15px; cursor: pointer; }
   .big.ghost { background: transparent; border: 1px solid #e4e4e7; color: inherit; }
+  .begin { margin-bottom: 14px; }
   textarea { font-family: ui-monospace, monospace; font-size: 12px; }
   .desk { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; }
   .desk div { display: grid; gap: 2px; }
