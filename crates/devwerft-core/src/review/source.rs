@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use crate::care::{GitAuth, git_command};
 use crate::forge::{ForgeKind, PullRequest};
+use crate::process::HeldOutput;
 
 /// Dateien, deren Diff für ein Review nichts bringt, aber viel Platz kostet.
 const EXCLUDED: &[&str] = &[
@@ -60,7 +61,7 @@ impl GitPrSource {
         let auth = if auth { self.auth.as_ref() } else { None };
         let output = git_command(&self.root, auth)
             .args(args)
-            .output()
+            .held_output()
             .map_err(|e| crate::toolbox::ToolboxError::not_started("git", &e))?;
         if output.status.success() {
             Ok(String::from_utf8_lossy(&output.stdout).into_owned())
@@ -157,7 +158,7 @@ impl PrSource for GitPrSource {
 pub(crate) fn git_dir(root: &Path) -> Option<PathBuf> {
     let output = git_command(root, None)
         .args(["rev-parse", "--git-common-dir"])
-        .output()
+        .held_output()
         .ok()
         .filter(|o| o.status.success())?;
     let dir = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());

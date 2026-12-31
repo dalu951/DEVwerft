@@ -12,6 +12,7 @@ use crate::design;
 use crate::diagnostics;
 use crate::forge::{AccountStore, HttpClient, NewPullRequest, SecretStore, client_for};
 use crate::git::{GitError, Leftover, Repo};
+use crate::process::HeldOutput;
 use crate::proof::{TestFile, inventory};
 
 use super::FlowError;
@@ -44,7 +45,7 @@ fn unpark(repo: &Repo, root: &Path) -> Result<bool, FlowError> {
     }
     let out = git_command(root, None)
         .args(["reset", "--quiet", "--mixed", &format!("HEAD~{parked}")])
-        .output()
+        .held_output()
         .map_err(|err| {
             FlowError::Workspace(crate::toolbox::ToolboxError::not_started("git", &err))
         })?;

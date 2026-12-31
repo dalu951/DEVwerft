@@ -16,8 +16,9 @@ use std::time::{Duration, Instant};
 
 use devwerft_core::ecc::{CommandRunner, Readiness, Setup, SystemRunner};
 use devwerft_core::harness::HarnessKind;
+use devwerft_core::process::{alone, in_use};
 use devwerft_core::toolbox::{
-    Bundle, Condition, Event, Login, Phase, Places, Signed, Tool, Toolbox, ToolboxError,
+    Bundle, Condition, Event, Freshness, Login, Phase, Places, Signed, Tool, Toolbox, ToolboxError,
     activate_with, signed_in,
 };
 use sha2::{Digest, Sha256};
@@ -25,12 +26,17 @@ use sha2::{Digest, Sha256};
 const CASE: &str = "TOOLBOX_FALL";
 const SELF: &str = "TOOLBOX_ATTRAPPE";
 const NPM_FAILS: &str = "TOOLBOX_NPM";
+/// Wo eine Attrappe liegt, die als Skript startet.
+const PLACE: &str = "TOOLBOX_ORT";
+/// Statt der verlangten Fassung installiert npm diese.
+const CLAUDE_IS: &str = "TOOLBOX_CLAUDE";
+const CLAUDE: &str = "@anthropic-ai/claude-code";
 
 const ECC_READY: &str = r#"{"packageVersion":"2.2.0","results":[{"adapter":{"id":"claude-home","target":"claude"},"status":"ok","issues":[]}]}"#;
 
 type Case = (&'static str, fn(&Path));
 
-const CASES: [Case; 9] = [
+const CASES: [Case; 13] = [
     ("alles fehlt", everything),
     ("Eigenes bleibt", keeps),
     ("altes Node.js", outdated),
@@ -40,6 +46,10 @@ const CASES: [Case; 9] = [
     ("ohne Schreibrecht", no_access),
     ("Anmeldung", login),
     ("npm gehört dem System", foreign_npm),
+    ("alte Fassungen", renews),
+    ("Neues läuft nicht", falls_back),
+    ("Neues läuft nur daneben", breaks_in_place),
+    ("in Benutzung", waits),
 ];
 
 fn main() {
@@ -97,14 +107,15 @@ fn start(me: &Path, case: &str) -> (std::process::Child, tempfile::TempDir) {
         .unwrap();
     let path = dir.path().join("pfad");
     fs::create_dir(&path).unwrap();
-    // Mehr als das braucht unser Startskript für Git nicht.
+    // Unser Startskript für Git braucht `dirname`, npm und seine Pakete die anderen.
     #[cfg(unix)]
-    {
-        let dirname = ["/usr/bin/dirname", "/bin/dirname"]
-            .into_iter()
-            .find(|file| Path::new(file).exists())
+    for name in ["dirname", "sh", "env"] {
+        let program = [Path::new("/usr/bin"), Path::new("/bin")]
+            .iter()
+            .map(|dir| dir.join(name))
+            .find(|file| file.exists())
             .unwrap();
-        std::os::unix::fs::symlink(dirname, path.join("dirname")).unwrap();
+        std::os::unix::fs::symlink(program, path.join(name)).unwrap();
     }
     let mut command = Command::new(me);
     command
@@ -120,16 +131,39 @@ fn start(me: &Path, case: &str) -> (std::process::Child, tempfile::TempDir) {
     (command.spawn().unwrap(), dir)
 }
 
+/// Welche Fassung die Attrappe spielt, steht in einer Datei bei ihr.
+fn version(usual: &str) -> String {
+    let place = std::env::var_os(PLACE)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::current_exe().unwrap().parent().unwrap().into());
+    let agent = Path::new("../lib/node_modules").join(CLAUDE);
+    let found = [Path::new(""), Path::new(".."), &agent]
+        .iter()
+        .find_map(|dir| fs::read_to_string(place.join(dir).join("fassung")).ok());
+    let version = found.unwrap_or_else(|| usual.into());
+    // Läuft beim Ausprobieren, an seinem Platz aber nicht mehr.
+    let (version, only_beside) = match version.strip_prefix("daneben ") {
+        Some(version) => (version.to_string(), true),
+        None => (version, false),
+    };
+    let beside = place.components().any(|c| c.as_os_str() == "downloads");
+    if version == "kaputt" || only_beside && !beside {
+        std::process::exit(1);
+    }
+    version
+}
+
 /// Die Attrappen.
 fn play(name: &str, args: &[String]) {
     let has = |word: &str| args.iter().any(|a| a == word);
     // Node.js bekommt unter Windows das Skript von npm.
     let npm = name == "npm" || args.first().is_some_and(|a| a.ends_with("npm-cli.js"));
     match name {
+        _ if npm && has("--version") => println!("11.0.0"),
         _ if npm => npm_install(args),
-        "git" => println!("git version 9.8.7"),
+        "git" => println!("git version {}", version("9.8.7")),
         "alt" => println!("v12.0.0"),
-        "node" => println!("v26.1.0"),
+        "node" => println!("v{}", version("26.1.0")),
         "claude" if has("status") => {
             let signed = Path::new(&std::env::var_os("HOME").unwrap())
                 .join("angemeldet")
@@ -149,7 +183,7 @@ fn play(name: &str, args: &[String]) {
         }
         "ecc" => println!("{ECC_READY}"),
         "claude" if has("list") => println!("[]"),
-        "claude" => println!("2.1.0 (Claude Code)"),
+        "claude" => println!("{} (Claude Code)", version("2.1.0")),
         other => panic!("unbekannte Attrappe {other}"),
     }
 }
@@ -175,8 +209,43 @@ fn npm_install(args: &[String]) {
     } else {
         prefix.join("bin")
     };
-    let program = if ecc { "ecc" } else { "claude" };
-    put(&bin, program, program);
+    if ecc {
+        return put(&bin, "ecc", "ecc");
+    }
+    let package = args.last().unwrap();
+    let version = package.strip_prefix(&format!("{CLAUDE}@")).unwrap();
+    let version = std::env::var(CLAUDE_IS).unwrap_or_else(|_| version.into());
+    claude(prefix, &version);
+}
+
+/// Legt den Agenten so ab wie npm.
+fn claude(prefix: &Path, version: &str) {
+    let modules = if cfg!(windows) {
+        prefix.join("node_modules")
+    } else {
+        prefix.join("lib").join("node_modules")
+    };
+    let package = modules.join(CLAUDE);
+    put(&package.join("bin"), "claude", "claude");
+    let named = version.trim_start_matches("daneben ");
+    fs::write(
+        package.join("package.json"),
+        format!("{{\"version\": \"{named}\"}}"),
+    )
+    .unwrap();
+    fs::write(package.join("fassung"), version).unwrap();
+    if cfg!(windows) {
+        let call = "\"%dp0%\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe\"   %*\r\n";
+        fs::write(prefix.join("claude.cmd"), call).unwrap();
+    }
+    #[cfg(unix)]
+    {
+        fs::create_dir_all(prefix.join("bin")).unwrap();
+        let link = prefix.join("bin/claude");
+        let _ = fs::remove_file(&link);
+        let target = format!("../lib/node_modules/{CLAUDE}/bin/claude");
+        std::os::unix::fs::symlink(target, link).unwrap();
+    }
 }
 
 /// Legt ein Programm ab, das dieses hier als `part` startet.
@@ -200,18 +269,19 @@ fn put(dir: &Path, name: &str, part: &str) {
 }
 
 fn script(part: &str) -> String {
-    format!("#!/bin/sh\nexec \"${SELF}\" als {part} \"$@\"\n")
+    format!("#!/bin/sh\n{PLACE}=$(dirname \"$0\") exec \"${SELF}\" als {part} \"$@\"\n")
 }
 
 /// Ein Archiv, wie es der Hersteller packt.
-fn archive(tool: Tool) -> Vec<u8> {
+fn archive(tool: Tool, version: &str) -> Vec<u8> {
     if cfg!(windows) {
         let me = fs::read(std::env::var_os(SELF).unwrap()).unwrap();
         let shim = b"SET \"_prog=node\"\r\n\"%_prog%\"  \"%dp0%\\node_modules\\npm\\bin\\npm-cli.js\" %*\r\n";
         let files: Vec<(&str, &[u8])> = match tool {
-            Tool::Git => vec![("cmd/git.exe", &me), ("LICENSE.txt", b"")],
+            Tool::Git => vec![("cmd/git.exe", &me), ("cmd/fassung", version.as_bytes())],
             Tool::Node => vec![
                 ("node-win/node.exe", &me),
+                ("node-win/fassung", version.as_bytes()),
                 ("node-win/npm.cmd", shim),
                 ("node-win/node_modules/npm/bin/npm-cli.js", b""),
             ],
@@ -226,13 +296,21 @@ fn archive(tool: Tool) -> Vec<u8> {
         return zip.finish().unwrap().into_inner();
     }
     let files = match tool {
-        Tool::Git => vec![("bin/git", "git"), ("ssl/cacert.pem", "git")],
-        Tool::Node => vec![("node-x/bin/node", "node"), ("node-x/bin/npm", "npm")],
+        Tool::Git => vec![
+            ("bin/git", script("git")),
+            ("bin/fassung", version.into()),
+            ("ssl/cacert.pem", String::new()),
+        ],
+        Tool::Node => vec![
+            ("node-x/bin/node", script("node")),
+            ("node-x/bin/fassung", version.into()),
+            ("node-x/bin/npm", script("npm")),
+            ("node-x/lib/node_modules/npm/bin/npm-cli.js", String::new()),
+        ],
     };
     let gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
     let mut tar = tar::Builder::new(gz);
-    for (name, part) in files {
-        let content = script(part);
+    for (name, content) in files {
         let mut header = tar::Header::new_gnu();
         header.set_size(content.len() as u64);
         header.set_mode(0o755);
@@ -250,14 +328,24 @@ struct Shop {
 }
 
 fn shop() -> Shop {
+    shop_with(["9.8.7", "26.1.0"], ["9.8.7", "26.1.0"])
+}
+
+/// `inside`: was die Programme wirklich sind, falls es nicht stimmt.
+fn shop_with(versions: [&str; 2], inside: [&str; 2]) -> Shop {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
     let end = if cfg!(windows) { "zip" } else { "tar.gz" };
-    let goods = [Tool::Git, Tool::Node].map(|tool| (tool, archive(tool)));
+    let goods = [
+        (Tool::Git, archive(Tool::Git, inside[0])),
+        (Tool::Node, archive(Tool::Node, inside[1])),
+    ];
     let bundles = goods
         .iter()
-        .map(|(tool, content)| Bundle {
+        .zip(versions)
+        .map(|((tool, content), version)| Bundle {
             tool: *tool,
+            version: version.into(),
             url: format!("{address}/{}.{end}", tool.program()),
             sha256: Sha256::digest(content)
                 .iter()
@@ -362,6 +450,16 @@ fn keeps(home: &Path) {
     assert_eq!(install(&toolbox).0, Ok(()));
     assert_eq!(shop.asked.load(Ordering::Relaxed), 1);
     assert!(!toolbox.places.root.join("ergaenzend/git").exists());
+
+    // Auch beim Erneuern: Ein altes Git des Nutzers bleibt, wie es ist.
+    let newer = Toolbox {
+        bundles: shop_with(["10.0.0", "26.1.0"], ["10.0.0", "26.1.0"]).bundles,
+        ..toolbox
+    };
+    let labels: Vec<_> = newer.held().iter().map(|held| held.label).collect();
+    assert_eq!(labels, ["Node.js", "Claude Code"]);
+    assert_eq!(renew(&newer, false), Ok(()));
+    assert_eq!(installed("git"), "git version 9.8.7");
 }
 
 /// Ein zu altes Node.js steht vor unserem im Suchpfad.
@@ -448,6 +546,7 @@ fn login(home: &Path) {
     // Wer abbricht, lässt nichts laufen.
     let left = Login::start(agent, false).unwrap();
     wait(|| left.status().has_link);
+    assert!(alone().is_none(), "ein laufender Agent hält Austausch auf");
     drop(left);
 
     let right = Login::start(agent, true).unwrap();
@@ -456,6 +555,7 @@ fn login(home: &Path) {
     wait(|| !right.status().running);
     assert!(right.status().done, "{:?}", right.status());
     assert_eq!(signed_in(&SystemRunner, agent), Signed::In);
+    assert!(alone().is_some(), "eine fertige Anmeldung hält auf");
 }
 
 /// Der Ordner von npm gehört oft dem System. Dann landet die Grundausstattung
@@ -467,6 +567,141 @@ fn foreign_npm(home: &Path) {
     assert!(matches!(ready, Ok(Readiness::Ready)), "{ready:?}");
 }
 
+fn renew(toolbox: &Toolbox<'_, SystemRunner>, again: bool) -> Result<(), ToolboxError> {
+    toolbox.renew(again, &|| true, &Arc::default(), &mut |_| {})
+}
+
+/// Was ein Start über den Suchpfad meldet.
+fn installed(program: &str) -> String {
+    let out = SystemRunner.run(program, &["--version"]).unwrap();
+    assert!(out.success, "{program}: {out:?}");
+    out.stdout.trim().to_string()
+}
+
+fn freshness(toolbox: &Toolbox<'_, SystemRunner>) -> Vec<Freshness> {
+    toolbox.held().iter().map(|h| h.freshness).collect()
+}
+
+/// Nichts Halbes darf liegen bleiben.
+fn tidy(toolbox: &Toolbox<'_, SystemRunner>) {
+    let root = &toolbox.places.root;
+    assert!(!root.join("vorher").exists());
+    assert_eq!(fs::read_dir(root.join("downloads")).unwrap().count(), 0);
+}
+
+/// Alles installiert, der Agent in einer alten Fassung. Dazu ein Laden, der
+/// Git und Node.js neuer anbietet.
+fn outgrown(home: &Path, inside: [&str; 2]) -> (Toolbox<'static, SystemRunner>, Shop) {
+    let toolbox = toolbox(home, shop().bundles);
+    assert_eq!(install(&toolbox).0, Ok(()));
+    assert_eq!(freshness(&toolbox), [Freshness::Current; 3]);
+    claude(&toolbox.places.packages(), "2.0.0");
+    let shop = shop_with(["9.8.10", "26.2.0"], inside);
+    let bundles = shop.bundles.clone();
+    (Toolbox { bundles, ..toolbox }, shop)
+}
+
+fn renews(home: &Path) {
+    let (toolbox, shop) = outgrown(home, ["9.8.10", "26.2.0"]);
+    // Ein erneutes Installieren fände alles vorhanden.
+    assert_eq!(conditions(&toolbox), [Condition::Ready; 2]);
+    assert_eq!(freshness(&toolbox), [Freshness::Old; 3]);
+    assert_eq!(installed("claude"), "2.0.0 (Claude Code)");
+
+    assert_eq!(renew(&toolbox, false), Ok(()));
+    assert_eq!(freshness(&toolbox), [Freshness::Current; 3]);
+    assert_eq!(installed("git"), "git version 9.8.10");
+    assert_eq!(installed("node"), "v26.2.0");
+    assert_eq!(installed("npm"), "11.0.0");
+    let wanted = &toolbox.held()[2].wanted;
+    assert_eq!(installed("claude"), format!("{wanted} (Claude Code)"));
+    tidy(&toolbox);
+
+    assert_eq!(renew(&toolbox, false), Ok(()));
+    assert_eq!(shop.asked.load(Ordering::Relaxed), 2);
+}
+
+/// Die alten Fassungen, unverändert und startbar.
+fn still_old(toolbox: &Toolbox<'_, SystemRunner>) {
+    assert_eq!(installed("git"), "git version 9.8.7");
+    assert_eq!(installed("node"), "v26.1.0");
+    assert_eq!(installed("claude"), "2.0.0 (Claude Code)");
+    assert_eq!(freshness(toolbox), [Freshness::Refused; 3]);
+    tidy(toolbox);
+}
+
+fn falls_back(home: &Path) {
+    let (toolbox, shop) = outgrown(home, ["kaputt", "kaputt"]);
+    // SAFETY: Der Laden liest keine Umgebung, sonst läuft hier nichts.
+    unsafe { std::env::set_var(CLAUDE_IS, "kaputt") };
+    let err = renew(&toolbox, false).unwrap_err();
+    assert_eq!(err, ToolboxError::Kept("Claude Code"));
+    readable(&err);
+    still_old(&toolbox);
+
+    // Von selbst kommt dieselbe Fassung nicht noch einmal.
+    assert_eq!(renew(&toolbox, false), Ok(()));
+    assert_eq!(shop.asked.load(Ordering::Relaxed), 2);
+
+    // Auf Wunsch schon, etwa nachdem ein Virenscanner sie freigegeben hat.
+    // SAFETY: wie oben.
+    unsafe { std::env::remove_var(CLAUDE_IS) };
+    let toolbox = Toolbox {
+        bundles: shop_with(["9.8.10", "26.2.0"], ["9.8.10", "26.2.0"]).bundles,
+        ..toolbox
+    };
+    assert_eq!(renew(&toolbox, true), Ok(()));
+    assert_eq!(freshness(&toolbox), [Freshness::Current; 3]);
+    tidy(&toolbox);
+}
+
+/// Der Fehler zeigt sich erst nach dem Austausch.
+fn breaks_in_place(home: &Path) {
+    let (toolbox, _shop) = outgrown(home, ["daneben 9.8.10", "daneben 26.2.0"]);
+    let wanted = toolbox.held()[2].wanted.clone();
+    // SAFETY: Der Laden liest keine Umgebung, sonst läuft hier nichts.
+    unsafe { std::env::set_var(CLAUDE_IS, format!("daneben {wanted}")) };
+    assert!(matches!(renew(&toolbox, false), Err(ToolboxError::Kept(_))));
+    still_old(&toolbox);
+}
+
+fn waits(home: &Path) {
+    let (toolbox, shop) = outgrown(home, ["9.8.10", "26.2.0"]);
+    let asked = || shop.asked.load(Ordering::Relaxed);
+    let busy = in_use();
+    assert_eq!(renew(&toolbox, false), Err(ToolboxError::InUse));
+    drop(busy);
+    let agent = |idle: &dyn Fn() -> bool| toolbox.renew(false, idle, &Arc::default(), &mut |_| {});
+    assert_eq!(agent(&|| false), Err(ToolboxError::InUse));
+    assert_eq!(asked(), 0, "umsonst geladen");
+
+    // Während des Ladens beginnt ein Agent.
+    let looks = AtomicUsize::new(0);
+    let late = || looks.fetch_add(1, Ordering::Relaxed) == 0;
+    assert_eq!(agent(&late), Err(ToolboxError::InUse));
+    assert_eq!(installed("git"), "git version 9.8.7");
+    assert_eq!(freshness(&toolbox), [Freshness::Old; 3]);
+    assert_eq!(renew(&toolbox, false), Ok(()));
+    assert_eq!(freshness(&toolbox), [Freshness::Current; 3]);
+    tidy(&toolbox);
+
+    // Wer während des Austauschs startet, wartet ihn ab.
+    let quiet = alone().unwrap();
+    let started = Arc::new(AtomicBool::new(false));
+    let seen = Arc::clone(&started);
+    let other = std::thread::spawn(move || {
+        let version = installed("git");
+        seen.store(true, Ordering::Relaxed);
+        version
+    });
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(!started.load(Ordering::Relaxed));
+    // Der Austausch selbst darf ausprobieren.
+    assert_eq!(installed("git"), "git version 9.8.10");
+    drop(quiet);
+    assert_eq!(other.join().unwrap(), "git version 9.8.10");
+}
+
 fn wait(done: impl Fn() -> bool) {
     let since = Instant::now();
     while !done() {
@@ -475,8 +710,8 @@ fn wait(done: impl Fn() -> bool) {
     }
 }
 
-/// Lädt die wirklichen Archive. Der Agent selbst wird nicht installiert, nur
-/// geprüft, dass npm läuft und in unseren Ordner zeigt.
+/// Lädt die wirklichen Archive und erneuert wirkliche Agenten, ohne sie zu mehr
+/// als `--version` zu starten. Alles liegt in einem Wegwerf-Ordner.
 fn real(home: &Path) {
     let toolbox = Toolbox::new(Places::in_home(home), &SystemRunner);
     let stop = Arc::new(AtomicBool::new(false));
@@ -496,4 +731,37 @@ fn real(home: &Path) {
     git(&["init", "probe"]);
     let heads = git(&["ls-remote", "https://github.com/git/git-scm.com", "HEAD"]);
     assert!(heads.contains("HEAD"), "{heads}");
+
+    // Alte Agenten, dazu ein Git und ein Node.js, die nicht mehr starten.
+    let spans: serde_json::Value =
+        serde_json::from_str(include_str!("../src/harness/checked-versions.json")).unwrap();
+    for agent in ["claude", "codex"] {
+        let all = spans.as_array().unwrap();
+        let span = all.iter().find(|span| span["agent"] == agent).unwrap();
+        let name = span["package"].as_str().unwrap();
+        let package = format!("{name}@{}", span["from"].as_str().unwrap());
+        let scripts = format!("--allow-scripts={name}");
+        let args = ["install", "--global", "--no-audit", &scripts, &package];
+        let out = SystemRunner.run("npm", &args).unwrap();
+        assert!(out.success, "{out:?}");
+    }
+    let own = toolbox.places.root.join("ergaenzend");
+    let programs = if cfg!(windows) {
+        ["git/cmd/git.exe", "node/node.exe"]
+    } else {
+        ["git/bin/git", "node/bin/node"]
+    };
+    for program in programs {
+        fs::remove_file(own.join(program)).unwrap();
+    }
+    assert_eq!(freshness(&toolbox), [Freshness::Old; 4]);
+    assert_eq!(renew(&toolbox, false), Ok(()));
+    assert_eq!(freshness(&toolbox), [Freshness::Current; 4]);
+    for held in toolbox.held() {
+        println!("{held:?}");
+    }
+    for program in ["git", "node", "npm", "claude", "codex"] {
+        println!("{program}: {}", installed(program));
+    }
+    tidy(&toolbox);
 }

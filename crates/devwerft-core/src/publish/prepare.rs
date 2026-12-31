@@ -19,6 +19,7 @@ use super::host::PublishError;
 use crate::care::{Bom, DirRunner, bill_of_materials, git_command, scan_secrets};
 use crate::ecc::RunError;
 use crate::journey::has_dependencies;
+use crate::process::HeldOutput;
 use crate::project::{Block, SERVER_FILES, package_slug};
 use crate::stranger::{Report, Survey, master_key, survey, trial};
 use crate::trial::serve;
@@ -154,7 +155,7 @@ fn local(text: impl Into<String>) -> PublishError {
 fn git(dir: &Path, args: &[&str]) -> Result<String, PublishError> {
     let out = git_command(dir, None)
         .args(args)
-        .output()
+        .held_output()
         .map_err(|e| local(crate::toolbox::ToolboxError::not_started("git", &e)))?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())

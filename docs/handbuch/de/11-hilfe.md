@@ -15,6 +15,10 @@
 
 Unter dem Agenten steht der Grund. Meist fehlt Node.js oder ist älter als Version 18. Unter **Einrichtung** holt „Für mich installieren“ eine passende Fassung.
 
+## „Von DEVwerft installiert“ meldet, dass eine Fassung nicht läuft
+
+DEVwerft hat eine neuere Fassung ausprobiert, sie startet auf deinem Rechner nicht. Die bisherige arbeitet weiter, du musst nichts tun. Hast du etwas geändert, zum Beispiel am Virenscanner, klicke auf „Noch einmal versuchen“.
+
 ## Der Agent bricht sofort ab
 
 - Sieh unter **Einrichtung** nach, ob die Anmeldung fehlt. Bei anderen Agenten als Claude Code und Codex öffne den Agenten einmal im Terminal und melde dich dort an.

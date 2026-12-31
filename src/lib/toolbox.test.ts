@@ -1,6 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { i18n, said } from "#lib/i18n/index.svelte";
-import { agentFor, downloadSize, megabytes, guided, standing, toolbox, type Agent, type Overview, type Part } from "./toolbox";
+import {
+  agentFor,
+  downloadSize,
+  freshnessText,
+  guided,
+  megabytes,
+  renewable,
+  standing,
+  toolbox,
+  type Agent,
+  type Held,
+  type Overview,
+  type Part,
+} from "./toolbox";
 
 const calls = vi.hoisted(() => [] as unknown[][]);
 vi.mock("#lib/tauri", () => ({
@@ -111,5 +124,30 @@ describe("rohe Systemmeldungen", () => {
     expect(said("Alles gut.")).toBe("Alles gut.");
     i18n.set("en");
     expect(said("No space left on device (os error 28)")).toBe("The disk is full");
+  });
+});
+
+describe("Erneuern", () => {
+  const held = (freshness: Held["freshness"], version: string | null = "26.15.0"): Held => ({ label: "Node.js", version, wanted: "26.15.1", freshness });
+
+  it("bietet an, was ansteht", () => {
+    expect(renewable([held("current")])).toBeNull();
+    expect(renewable([held("refused"), held("current")])).toBe("again");
+    expect(renewable([held("refused"), held("old")])).toBe("renew");
+  });
+
+  it("sagt in beiden Sprachen, wie aktuell es ist", () => {
+    expect(freshnessText(held("current"))).toBe("Aktuell");
+    expect(freshnessText(held("old"))).toBe("Neu: 26.15.1");
+    expect(freshnessText(held("old", null))).toContain("Startet nicht");
+    i18n.set("en");
+    expect(freshnessText(held("refused"))).toBe("26.15.1 does not run here");
+  });
+
+  it("ruft die Befehle auf", async () => {
+    await toolbox.held();
+    await toolbox.renewal();
+    await toolbox.renew();
+    expect(calls).toEqual([["toolbox_held"], ["toolbox_renewal"], ["toolbox_renew"]]);
   });
 });

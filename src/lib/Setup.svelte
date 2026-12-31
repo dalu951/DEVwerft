@@ -6,6 +6,7 @@
   import { workspace } from "#lib/projects.svelte";
   import { LOCALES, i18n, t, said } from "#lib/i18n/index.svelte";
   import StartCard from "#lib/components/StartCard.svelte";
+  import OwnToolsCard from "#lib/components/OwnToolsCard.svelte";
   import CheckLimitCard from "#lib/components/CheckLimitCard.svelte";
   import AntigravityRisk from "#lib/components/AntigravityRisk.svelte";
   import GeminiWayOut from "#lib/components/GeminiWayOut.svelte";
@@ -151,6 +152,8 @@
     {/each}
   {/if}
 </section>
+
+<OwnToolsCard onChanged={load} />
 
 <section class="ui-card option">
   <label>

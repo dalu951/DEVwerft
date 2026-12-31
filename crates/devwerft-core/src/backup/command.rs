@@ -60,6 +60,7 @@ pub(crate) fn git(dir: &Path, git_dir: Option<&Path>, auth: Option<&GitAuth>) ->
 pub(crate) fn run(cmd: &mut Command, input: Option<&[u8]>) -> Result<Output, BackupError> {
     let start =
         |e: std::io::Error| BackupError::Git(crate::toolbox::ToolboxError::not_started("git", &e));
+    let _busy = crate::process::in_use();
     let output = match input {
         None => cmd.stdin(Stdio::null()).output().map_err(start)?,
         Some(input) => {

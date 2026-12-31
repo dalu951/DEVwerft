@@ -33,7 +33,7 @@ pub use command::{
 pub use limit::{Limit, is_limit, recognize as recognize_limit};
 pub use opencode::OPENCODE_CONFIG;
 pub use process::{SayError, SessionProcess, StopHandle};
-pub(crate) use shim::resolve;
+pub(crate) use shim::{resolve, resolve_at};
 pub use stream::{
     OpenRequest, QUESTION_TOOL, Question, QuestionOption, QuotaWindow, SessionEvent, StreamFormat,
     StreamParser, Tokens, own_cost,

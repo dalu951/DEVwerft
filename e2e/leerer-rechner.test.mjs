@@ -1,9 +1,13 @@
 // Vom leeren Rechner bis „Genau so bauen“ (ADR-0104): kein Git, kein Node.js, kein Agent,
 // keine Anmeldung. Jeder Schritt geht in der App, ohne Neustart und nur mit der Tastatur.
 import assert from "node:assert/strict";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, test } from "node:test";
 import { App, KEY } from "./app.mjs";
-import { emptyMachine } from "./leer.mjs";
+import { claude, emptyMachine } from "./leer.mjs";
+
+const windows = process.platform === "win32";
 
 /** Erreicht die App die echten Programme dieses Rechners, darf der Durchlauf nichts installieren. */
 async function sealed(app) {
@@ -83,6 +87,21 @@ describe("Leerer Rechner", { concurrency: 1 }, () => {
     await app.use("Los geht's");
     await app.ready("Genau so bauen");
     await measure("Bild vom Produkt");
+
+    // Der Agent veraltet, etwa weil eine neue App eine neuere Fassung mitbringt (ADR-0118).
+    const { package: name, to } = claude;
+    const file = join(place.tools, windows ? "npm/node_modules" : "npm/lib/node_modules", name, "package.json");
+    const manifest = JSON.parse(readFileSync(file, "utf8"));
+    writeFileSync(file, JSON.stringify({ ...manifest, version: "2.0.0" }));
+    await app.use("Einrichtung");
+    await app.sees("Von DEVwerft installiert");
+    await app.sees(`Neu: ${to}`);
+    await measure("Neue Fassung");
+    await app.use("Jetzt erneuern");
+    await app.until("die neue Fassung", async () => !(await app.text()).includes(`Neu: ${to}`), 120_000);
+    assert.equal(JSON.parse(readFileSync(file, "utf8")).version, to);
+    assert.doesNotMatch(await app.text(), /läuft hier nicht|läuft auf diesem Rechner nicht/);
+    await measure("Erneuert");
   });
 
   way("Ohne Internet", { online: false }, async (app, place, measure) => {

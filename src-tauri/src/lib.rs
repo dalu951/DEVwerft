@@ -113,6 +113,7 @@ pub fn run() {
             uptime::start(app.handle());
             inbox::start(app.handle());
             resume::start(app.handle());
+            toolbox::start_renewal(app.handle());
             Ok(())
         })
         .on_window_event(autopilot::on_window_event)
@@ -381,6 +382,9 @@ pub fn run() {
             toolbox::toolbox_login_code,
             toolbox::toolbox_login_stop,
             toolbox::toolbox_open,
+            toolbox::toolbox_held,
+            toolbox::toolbox_renewal,
+            toolbox::toolbox_renew,
             local_models::local_models_overview,
             local_models::local_models_setup,
             local_models::local_models_status,

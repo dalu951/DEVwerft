@@ -55,6 +55,8 @@ impl Terminal {
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
         command.env("FORCE_COLOR", "1");
+        // Im Terminal kann jederzeit eines unserer Werkzeuge laufen.
+        let busy = crate::process::in_use();
         let child = pty.slave.spawn_command(command).map_err(io)?;
         // Die Gegenseite gehört jetzt dem Kind; sonst endet das Lesen nie.
         drop(pty.slave);
@@ -84,6 +86,7 @@ impl Terminal {
             if let Ok(mut slot) = status.lock() {
                 *slot = Some(code);
             }
+            drop(busy);
             on_exit(code);
         });
 

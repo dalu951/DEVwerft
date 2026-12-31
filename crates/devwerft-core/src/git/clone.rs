@@ -89,8 +89,7 @@ fn clone_checked(url: &str, dest: &Path, auth: Option<&GitAuth>) -> Result<(), G
     }
     cmd.args(["clone", "--", url]).arg(dest);
 
-    let output = cmd
-        .output()
+    let output = crate::process::HeldOutput::held_output(&mut cmd)
         .map_err(|e| GitError::Git(crate::toolbox::ToolboxError::not_started("git", &e)))?;
     if output.status.success() {
         Ok(())

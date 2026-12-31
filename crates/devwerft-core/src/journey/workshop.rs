@@ -38,6 +38,7 @@ use crate::forge::HttpClient;
 use crate::git::{GitError, Repo};
 use crate::harness::{Autonomy, HarnessKind};
 use crate::preview::split;
+use crate::process::HeldOutput;
 use crate::project::{Block, add_block, node_is_enough};
 use crate::publish::inspect_access;
 use crate::research::{
@@ -208,7 +209,7 @@ pub(super) fn failed(err: impl std::fmt::Display) -> Trouble {
 pub(super) fn git(root: &Path, args: &[&str]) -> Result<String, Trouble> {
     let out = git_command(root, None)
         .args(args)
-        .output()
+        .held_output()
         .map_err(|e| failed(crate::toolbox::ToolboxError::not_started("git", &e)))?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
