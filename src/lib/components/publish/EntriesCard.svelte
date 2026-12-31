@@ -5,7 +5,7 @@
   import Dialog from "#lib/components/Dialog.svelte";
   import Pointed from "#lib/components/Pointed.svelte";
   import { formatStand } from "#lib/backup";
-  import { t } from "#lib/i18n/index.svelte";
+  import { said, t } from "#lib/i18n/index.svelte";
   import { copiesText, copyLine, publishApi, type CopyList, type CopyRow, type PublishState } from "#lib/publish";
 
   let {
@@ -91,7 +91,7 @@
   <details ontoggle={(e) => toggle(e.currentTarget)}>
     <summary>{t("publish.copies.show")}</summary>
     <div class="inside">
-      {#if list?.unreachable}<div class="notice warn" role="status"><Pointed text={list.unreachable} /></div>{/if}
+      {#if list?.unreachable}<div class="notice warn" role="status"><Pointed text={said(list.unreachable)} /></div>{/if}
       {#if loading && !list}<p class="ui-muted" role="status">{t("publish.copies.loading")}</p>
       {:else if list && !list.rows.length && !list.unreachable}<p class="ui-muted">{t("publish.copies.empty")}</p>
       {:else if list}
