@@ -1,5 +1,6 @@
 import { invoke } from "#lib/tauri";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { HarnessKind } from "#lib/harness";
 import { i18n } from "#lib/i18n/index.svelte";
 
 // Spiegel der Rust-Typen aus crates/devwerft-core/src/care/autopilot und src-tauri/src/commands/autopilot.rs
@@ -24,6 +25,8 @@ export interface Settings {
   mend_updates: boolean;
   /** Eine neue Version als Vorschlag vorbereiten, sobald es sich lohnt (ADR-0160). */
   prepare_versions: boolean;
+  /** Dieser Agent räumt einmal im Monat etwas Kleines auf (ADR-0161). */
+  tidy: HarnessKind | null;
   notify: boolean;
 }
 

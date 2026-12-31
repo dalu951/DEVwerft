@@ -23,6 +23,7 @@ use devwerft_core::care::{
 use devwerft_core::diagnostics::fault;
 use devwerft_core::forge::{NewPullRequest, PoliteClient, PrState, UreqClient, client_for};
 use devwerft_core::git::Repo;
+use devwerft_core::harness::HarnessKind;
 use serde::Serialize;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -83,6 +84,13 @@ fn store(app: &AppHandle) -> Result<AutopilotStore, String> {
 
 fn load(app: &AppHandle) -> Result<AutopilotState, String> {
     store(app)?.load().map_err(|e| e.to_string())
+}
+
+/// Wer in diesem Projekt von selbst aufräumt.
+pub fn tidies(app: &AppHandle, path: &Path) -> Option<HarnessKind> {
+    let state = load(app).ok()?;
+    let entry = state.projects.get(path.to_str()?)?;
+    entry.settings.tidies()
 }
 
 /// Hat der Mensch die selbstständige Pflege insgesamt angehalten?
@@ -586,7 +594,7 @@ fn propose(
 }
 
 /// Sieht nach eigenen Vorschlägen und nach dem Hauptzweig (ADR-0124) und ob
-/// sich eine neue Version lohnt (ADR-0160).
+/// sich eine neue Version (ADR-0160) oder Aufräumen (ADR-0161) lohnt.
 async fn look_after(app: &AppHandle, path: &str) {
     let (due, prepares) = load(app)
         .ok()
@@ -601,6 +609,7 @@ async fn look_after(app: &AppHandle, path: &str) {
     if prepares {
         look_after_version(app, path).await;
     }
+    super::health::look(app, Path::new(path));
 }
 
 async fn look_after_updates(app: &AppHandle, path: &str) {
@@ -889,7 +898,9 @@ async fn run_due(app: &AppHandle, look: bool) {
             let _ = run_guarded(app.clone(), path, true).await;
         } else if listed
             && look
-            && (entry.needs_look() || entry.settings.prepares())
+            && (entry.needs_look()
+                || entry.settings.prepares()
+                || entry.settings.tidies().is_some())
             && app.state::<Autopilot>().begin(&path)
         {
             look_after(app, &path).await;

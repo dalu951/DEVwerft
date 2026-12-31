@@ -8,9 +8,9 @@ use tauri::Manager;
 
 use commands::{
     archive, attachments, automation, autopilot, awake, backup, care, checkpoints, checks, damaged,
-    design, diagnostics, ecc, evals, explain, files, flow, forge, git, git_sync, history, hunks,
-    hunt, ideas, inbox, journey, keys, lead, learn, licenses, link, local_models, logins, mcp,
-    models, packages, parallel, preview, project, projects, proof, publish, queue, records,
+    design, diagnostics, ecc, evals, explain, files, flow, forge, git, git_sync, health, history,
+    hunks, hunt, ideas, inbox, journey, keys, lead, learn, licenses, link, local_models, logins,
+    mcp, models, packages, parallel, preview, project, projects, proof, publish, queue, records,
     research, resume, review, roadmap, sandbox, security_watch, sessions, setup, share, skills,
     speech, takeover, talks, terminal, toolbox, trust, updates, upgrade, uptime,
 };
@@ -48,6 +48,7 @@ pub fn run() {
         .manage(hunt::Hunts::default())
         .manage(proof::Proofs::default())
         .manage(upgrade::Upgrades::default())
+        .manage(health::Tidying::default())
         .manage(lead::Leads::default())
         .manage(autopilot::Autopilot::default())
         .manage(awake::Awake::default())
@@ -113,6 +114,7 @@ pub fn run() {
             hunt::sweep(app.handle());
             proof::sweep(app.handle());
             upgrade::recover(app.handle());
+            health::recover(app.handle());
             lead::recover(app.handle());
             uptime::start(app.handle());
             inbox::start(app.handle());
@@ -455,6 +457,9 @@ pub fn run() {
             care::care_restore_branches,
             care::care_deps_check,
             care::care_deps_update,
+            health::health_view,
+            health::health_tidy,
+            health::health_stop,
             upgrade::upgrade_start,
             upgrade::upgrade_list,
             upgrade::upgrade_stop,

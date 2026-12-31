@@ -101,6 +101,10 @@ fn sentence(reason: Reason) -> (&'static str, &'static str) {
             "Der Agent ist fertig. Du kannst es dir ansehen.",
             "The agent is done. You can take a look.",
         ),
+        Reason::TidyReady => (
+            "Ein kleiner Aufräumvorschlag für deinen Code liegt bereit.",
+            "A small cleanup of your code is ready for you to look at.",
+        ),
         Reason::Failed => (
             "Der Agent hat es nicht geschafft.",
             "The agent did not manage it.",

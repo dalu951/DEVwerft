@@ -11,7 +11,7 @@
 
 mod brief;
 mod cases;
-mod code;
+pub(crate) mod code;
 mod count;
 mod cover;
 mod mutate;
@@ -40,6 +40,7 @@ use crate::ecc::{CommandOutput, RunError};
 use crate::flow::{Check, CheckKind, CheckOutcome, Checker, SystemChecker, detect_checks};
 use crate::git::{Base, FileSince, GitError, Repo, Stage};
 use mutate::Swap;
+pub(crate) use mutate::is_source;
 
 /// Mehr Fehler versucht ein Lauf nicht, auch wenn noch Zeit wäre.
 const MAX_FAULTS: usize = 40;

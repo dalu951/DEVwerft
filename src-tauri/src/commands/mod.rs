@@ -19,6 +19,7 @@ pub mod flow;
 pub mod forge;
 pub mod git;
 pub mod git_sync;
+pub mod health;
 pub mod history;
 pub mod hunks;
 pub mod hunt;

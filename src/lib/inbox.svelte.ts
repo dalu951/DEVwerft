@@ -24,6 +24,7 @@ export type InboxReason =
   | "review-ready"
   | "replies-ready"
   | "finished"
+  | "tidy-ready"
   | "failed"
   | "limit-reached"
   | "cut-off"
@@ -38,7 +39,7 @@ export type InboxReason =
   | "certificate-soon"
   | "domain-soon"
   | "site-faults";
-export type InboxPlace = "session" | "flow" | "parallel" | "product" | "ci" | "reviews" | "trust" | "budget" | "models" | "live" | "automation" | "upgrade" | "lead";
+export type InboxPlace = "session" | "flow" | "parallel" | "product" | "ci" | "reviews" | "trust" | "budget" | "models" | "live" | "automation" | "upgrade" | "health" | "lead";
 
 export interface InboxItem {
   id: string;
@@ -108,6 +109,7 @@ export function sectionOf(place: InboxPlace) {
       return "Übersicht";
     case "reviews":
     case "upgrade":
+    case "health":
       return "Repo-Pflege";
     case "automation":
       return "Automationen";

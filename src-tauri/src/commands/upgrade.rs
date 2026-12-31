@@ -171,7 +171,7 @@ fn save(app: &AppHandle, id: u64, edit: impl FnOnce(&mut Upgrade)) {
 }
 
 /// Der Hauptbranch, wie ihn der Git-Dienst kennt, sonst der eigene.
-fn newest_main(app: &AppHandle, repo: &Repo) -> Option<String> {
+pub(super) fn newest_main(app: &AppHandle, repo: &Repo) -> Option<String> {
     let main = repo.default_branch()?;
     if repo.remote_url("origin").is_some() {
         let auth = accounts_file(app)

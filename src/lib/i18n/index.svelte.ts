@@ -77,6 +77,7 @@ import toolbox from "./messages/toolbox";
 import trust from "./messages/trust";
 import updates from "./messages/updates";
 import lead from "./messages/lead";
+import health from "./messages/health";
 import upgrade from "./messages/upgrade";
 import uptime from "./messages/uptime";
 import { plain, translator } from "./said";
@@ -84,7 +85,7 @@ import { plain, translator } from "./said";
 export { LOCALES, type Locale } from "./core";
 
 /** Alle Bereiche. Neue Dateien aus `messages/` hier anhängen. */
-export const modules = [shell, files, palette, onboarding, common, projects, sandbox, checkLimit, awake, setup, sessions, attachments, speech, skills, newProject, git, forges, models, modelCheck, localModel, logins, companion, demo, care, licenses, roadmap, activity, archive, prTalks, review, hunks, insight, hunt, proof, gitsync, queue, resume, rewind, requests, research, ideas, inbox, design, journey, takeover, publish, records, share, learnmcp, effort, evals, examples, explain, automations, autopilot, backup, ciwatch, securityWatch, terminal, updates, handbook, foreign, toolbox, trust, damaged, diagnostics, trial, usable, careReport, preview, upgrade, uptime, lead] as const;
+export const modules = [shell, files, palette, onboarding, common, projects, sandbox, checkLimit, awake, setup, sessions, attachments, speech, skills, newProject, git, forges, models, modelCheck, localModel, logins, companion, demo, care, licenses, roadmap, activity, archive, prTalks, review, hunks, insight, hunt, proof, gitsync, queue, resume, rewind, requests, research, ideas, inbox, design, journey, takeover, publish, records, share, learnmcp, effort, evals, examples, explain, automations, autopilot, backup, ciwatch, securityWatch, terminal, updates, handbook, foreign, toolbox, trust, damaged, diagnostics, trial, usable, careReport, preview, upgrade, health, uptime, lead] as const;
 
 const catalogs = {
   de: Object.assign({}, ...modules.map((m) => m.de)) as Record<string, Message>,

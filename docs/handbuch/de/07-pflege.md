@@ -10,6 +10,7 @@ Software altert, auch wenn niemand sie anfasst. Unter **Pflege → Repo-Pflege**
 - **Issues & PRs:** Schlägt Labels vor und findet, was lange liegt.
 - **Reviews:** Ein Agent prüft eingehende Pull Requests. Du entscheidest, was als Kommentar abgeschickt wird. Versteckter Text geht nicht an den Agenten, sondern wird dir angezeigt. Einen solchen Pull Request gibt DEVwerft nicht von sich aus frei. Große Pull Requests prüft der Agent in Teilen, siehe unten.
 - **Releases:** Bereitet eine neue Version vor, samt Liste der Änderungen. „Veröffentlichen“ überträgt sie zu deinem Git-Dienst. Der Autopilot nimmt dir das Vorbereiten ab, siehe unten.
+- **Codegesundheit:** Zeigt, was sich im Code angesammelt hat, und lässt auf Wunsch etwas davon aufräumen, siehe unten.
 
 ## Große Versionssprünge
 
@@ -110,6 +111,27 @@ Fertige Verbesserungen nützen niemandem, solange sie nicht veröffentlicht sind
 - **Veröffentlichen kannst nur du:** Führe den Vorschlag zusammen, hol unter **Git** den neuesten Stand und lege die Version im Reiter „Releases“ an. Danach erscheint dort „Veröffentlichen“.
 - **Lieber nicht?** Schließe den Vorschlag. DEVwerft meldet sich erst wieder, wenn genug Neues da ist.
 - **Nicht überall:** Bei Bitbucket geht es nicht. Nutzt dein Projekt dafür schon ein eigenes Werkzeug wie Changesets oder release-please, hält sich DEVwerft heraus.
+
+## Codegesundheit
+
+Mit jeder Änderung sammelt sich etwas an: Code, den niemand mehr braucht, Gleiches an zwei Stellen, sehr lange Dateien. Alles davon macht die nächste Änderung langsamer und teurer. Der Reiter „Codegesundheit“ zeigt es dir und lässt es in kleinen Schritten aufräumen.
+
+- **Was gemessen wird:** JavaScript und TypeScript auf dem Hauptzweig, auch in Svelte und Vue. Tests zählen nicht mit. Das geschieht auf deinem Rechner, ohne Agenten und ohne Kosten.
+- **Unbenutzt:** Der Name kommt im ganzen Projekt nur dort vor, wo er entsteht.
+- **Doppelt:** Mindestens acht gleiche Zeilen stehen an zwei Stellen.
+- **Lange Dateien:** Mehr als 400 Zeilen Code in einer Datei.
+- **Verlauf:** Er reicht sechs Monate zurück, auch wenn du DEVwerft erst seit heute benutzt.
+
+### Etwas Kleines aufräumen lassen
+
+Mit „Jetzt aufräumen“ räumt ein Agent eine Kleinigkeit auf, das Ungefährlichste zuerst. Er arbeitet in einer eigenen Kopie.
+
+- **Nur mit Beweis:** Vorher müssen die Tests deines Projekts grün sein, oder es gibt Klickwege aus „Mein Produkt“, die im Browser klappen. Sonst beginnt DEVwerft gar nicht.
+- **Danach prüft DEVwerft:** Alles, was vorher ging, muss noch gehen, und kein Test darf geändert sein. Wird der Code nicht messbar einfacher, verwirft DEVwerft das Ergebnis und nennt dir den Grund.
+- **Was du bekommst:** Einen Vorschlag bei deinem Git-Dienst. Ist kein Konto verbunden, liegt die Kopie unter **Sitzungen** im Reiter „Parallel“. Übernehmen kannst nur du.
+- **Einmal im Monat:** Öfter geht es nicht, damit du jeden Schritt in Ruhe ansehen kannst.
+- **Von selbst:** Schalte im Reiter „Autopilot“ „Einmal im Monat etwas Kleines aufräumen“ ein und wähle, wer aufräumt. Das ist aus, bis du es einschaltest, denn der Agent verbraucht dein Abo oder Guthaben.
+- **Wartet noch einer?** Solange der letzte Vorschlag offen ist, gibt es keinen neuen. Schließt du ihn, ist das in Ordnung.
 
 ## Eigene Automationen
 

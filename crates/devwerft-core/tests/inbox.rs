@@ -520,6 +520,7 @@ fn mitteilungen_nennen_projekt_aber_keine_fremden_texte() {
         ReviewReady,
         RepliesReady,
         Finished,
+        TidyReady,
         Failed,
         ProductReady,
     ] {

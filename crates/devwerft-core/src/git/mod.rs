@@ -19,6 +19,7 @@ mod replay;
 mod repo;
 mod review;
 mod since;
+mod snapshot;
 mod stash;
 mod sync;
 mod tracked;

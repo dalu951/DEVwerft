@@ -18,6 +18,7 @@ use crate::foreign::Hidden;
 use crate::hunt::Answer;
 use crate::proof::Alarm;
 
+pub(crate) use finds::muted;
 pub use finds::{Finds, Hit};
 pub use guide::{Guide, Leap, Origin, find as find_guide};
 pub use pr::pull_request;

@@ -8,6 +8,7 @@ mod ci;
 mod deps;
 mod ecosystem;
 mod guide;
+pub mod health;
 mod licenses;
 mod lockfiles;
 mod npm;
