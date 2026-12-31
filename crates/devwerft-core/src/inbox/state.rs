@@ -30,6 +30,8 @@ pub struct Settings {
     pub push: PushSettings,
     /// Wochenüberblick zeigen (ADR-0147).
     pub week: bool,
+    /// Auf wiederholte Aufträge achten und Automationen vorschlagen (ADR-0159).
+    pub repeats: bool,
     /// Sprache der Oberfläche (`de` oder `en`) für die Mitteilungen.
     pub language: String,
 }
@@ -40,6 +42,7 @@ impl Default for Settings {
             desktop: true,
             push: PushSettings::default(),
             week: true,
+            repeats: true,
             language: "de".into(),
         }
     }
@@ -217,7 +220,7 @@ impl State {
     /// vor sich und sieht es dort.
     pub fn announce(&mut self, open: &[Item], watching: bool) -> Vec<Item> {
         let mut fresh = Vec::new();
-        for item in open {
+        for item in open.iter().filter(|i| i.kind.announces()) {
             if let Some(mark) = self.marks.get_mut(&item.id)
                 && !std::mem::replace(&mut mark.notified, true)
             {
@@ -239,7 +242,7 @@ impl State {
             return false;
         }
         now - self.last_push >= PUSH_GAP
-            && open.iter().any(|i| {
+            && open.iter().filter(|i| i.kind.announces()).any(|i| {
                 self.marks
                     .get(&i.id)
                     .is_some_and(|m| !m.pushed && now - m.alert_from >= PUSH_AFTER)

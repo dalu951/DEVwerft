@@ -471,7 +471,8 @@ mod tests {
         let dir = page("<!doctype html><html lang=de><head><title>Gießplan</title></head><p>Hallo");
         let cancel = AtomicBool::new(false);
         let server = Server::start(dir.path()).unwrap();
-        let mut browser = Browser::start(program, &cancel).unwrap_or_else(|_| panic!("kein Start"));
+        let mut browser =
+            Browser::start(program, &cancel).unwrap_or_else(|err| panic!("kein Start: {err:?}"));
         let mut problems = || {
             browser
                 .install_problems(&server.url())

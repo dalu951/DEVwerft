@@ -17,7 +17,10 @@ use tungstenite::{Message, WebSocket};
 
 use crate::sandbox::{self, Tree};
 
-const START_LIMIT: Duration = Duration::from_secs(30);
+/// Der erste Start nach dem Hochfahren liest den Browser ganz von der Platte. Auf
+/// langsamen Rechnern dauert das über eine halbe Minute. Endet er vorher, fällt es
+/// sofort auf.
+const START_LIMIT: Duration = Duration::from_secs(90);
 const CALL_LIMIT: Duration = Duration::from_secs(30);
 const TICK: Duration = Duration::from_millis(25);
 /// Mehr Meldungen helfen niemandem.

@@ -102,6 +102,7 @@ Unter **Pflege → Automationen** schreibst du in eigenen Worten auf, was ein Ag
 5. Schalte die Automation ein. Vorher läuft nichts von selbst.
 
 - **Zeitplan:** Eine Automation läuft einmal am Tag an festen Wochentagen oder einmal im Monat, zum Beispiel am 1. oder am letzten Tag. Hat ein Monat den gewählten Tag nicht, gilt sein letzter. Alle zwei Wochen oder stündlich geht nicht, DEVwerft sagt dir das und fragt nach den Tagen.
+- **Vorschlag von DEVwerft:** Gibst du an mindestens drei Tagen denselben Auftrag, steht hier „Das trägst du immer wieder auf“. „Automation ansehen“ öffnet das ausgefüllte Formular, mit „Nein, danke“ kommt nichts Ähnliches wieder. Es gibt höchstens einen Vorschlag in der Woche. Verglichen wird nur auf deinem Rechner und ohne Agent. Erkannt wird, was fast gleich formuliert ist. Unter **Wartet auf dich → Mitteilungen** schaltest du das mit „Automationen vorschlagen“ ab.
 - **Satz nicht verstanden?** Findet DEVwerft keine Zeitangabe, kannst du deinen Agenten fragen. Er schlägt etwas vor und verbraucht dabei etwas Kontingent. „Selbst einstellen“ geht immer.
 - **Ereignisse:** Eine Automation kann auf ein neues Issue, einen neuen Kommentar, einen zusammengeführten Pull Request oder einen fertigen CI-Lauf warten. Dafür muss das Projekt unter **Verbindungen → Dienste** verbunden sein. Jedes Ereignis zählt genau einmal, auch nach einem Neustart.
 - **Produkt gestört oder wieder da:** Dafür beobachtet DEVwerft deine veröffentlichte Seite, siehe **Mein Produkt**. Eine Störung zählt einmal, egal wie lange sie dauert.

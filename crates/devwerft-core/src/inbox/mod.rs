@@ -34,6 +34,8 @@ pub enum Kind {
     /// Arbeit ohne Aufsicht ruht. Der Mensch darf es dabei belassen.
     Paused,
     Done,
+    /// Ein Vorschlag. Hier wartet nichts, deshalb meldet er sich nicht (ADR-0159).
+    Tip,
 }
 
 impl Kind {
@@ -41,6 +43,11 @@ impl Kind {
     /// Antwort selbst, nicht durch Abhaken.
     pub fn blocks(self) -> bool {
         matches!(self, Kind::Question | Kind::Approval)
+    }
+
+    /// Ist das eine Mitteilung wert, am Rechner oder am Handy?
+    pub fn announces(self) -> bool {
+        self != Kind::Tip
     }
 }
 
@@ -94,6 +101,8 @@ pub enum Reason {
     SiteFaults,
     /// Menschen haben im Produkt etwas gemeldet (ADR-0154).
     SiteReports,
+    /// Derselbe Auftrag kam an mehreren Tagen (ADR-0159).
+    Repeated,
 }
 
 /// Wo der Mensch weitermacht.

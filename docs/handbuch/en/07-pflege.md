@@ -102,6 +102,7 @@ Under **Care → Automations** you write down in your own words what an agent sh
 5. Switch the automation on. Until then nothing runs by itself.
 
 - **Schedule:** An automation runs once a day on fixed weekdays or once a month, for example on the 1st or on the last day. If a month doesn't have the chosen day, its last day counts. Every two weeks or hourly is not possible; DEVwerft tells you so and asks for the days.
+- **Suggested by DEVwerft:** If you give the same task on at least three days, you see “You keep asking for this” here. “Look at the automation” opens the filled-in form; after “No, thanks” nothing similar comes back. There is one suggestion a week at most. The comparison happens on your computer only and without an agent. It recognises tasks worded almost the same way. Under **Waiting for you → Notifications** you turn this off with “Suggest automations”.
 - **Sentence not understood?** If DEVwerft finds no time in it, you can ask your agent. It suggests something and uses a little of your quota. “Set it up myself” always works.
 - **Events:** An automation can wait for a new issue, a new comment, a merged pull request or a finished CI run. For this, the project must be connected under **Connections → Services**. Every event counts exactly once, even after a restart.
 - **Product down or back:** For this, DEVwerft watches your published page, see **My product**. An outage counts once, no matter how long it lasts.

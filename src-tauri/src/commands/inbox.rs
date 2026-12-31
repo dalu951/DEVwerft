@@ -100,6 +100,11 @@ fn change(app: &AppHandle, work: impl FnOnce(&mut Memory)) {
     poke(app);
 }
 
+/// Darf DEVwerft im Verlauf nach Wiederholungen suchen (ADR-0159)?
+pub fn watches_repeats(app: &AppHandle) -> Result<bool, String> {
+    Ok(store(app)?.settings()?.repeats)
+}
+
 pub fn start(app: &AppHandle) {
     let app = app.clone();
     std::thread::spawn(move || {
@@ -249,6 +254,10 @@ fn collect(app: &AppHandle, inbox: &Inbox) -> Result<Vec<Item>, String> {
     match super::uptime::waiting(app) {
         Ok(live) => items.extend(live),
         Err(err) => fault("Wächter für Produkte", err),
+    }
+    match super::suggest::open(app) {
+        Ok(found) => items.extend(found.as_ref().map(sources::suggestion)),
+        Err(err) => fault("Vorschlag für eine Automation", err),
     }
     items.extend(holds(app, inbox));
     items.extend(accounts(app, inbox));
@@ -409,6 +418,7 @@ pub async fn inbox_settings(app: AppHandle) -> Result<SettingsView, String> {
 pub struct NewSettings {
     desktop: bool,
     week: bool,
+    repeats: bool,
     push: bool,
     address: String,
     /// `None` lässt den gespeicherten Schlüssel, leer entfernt ihn.
@@ -442,6 +452,7 @@ pub async fn inbox_settings_save(
         store.update(|memory| {
             memory.settings.desktop = settings.desktop;
             memory.settings.week = settings.week;
+            memory.settings.repeats = settings.repeats;
             memory.settings.push.enabled = settings.push;
             memory.settings.push.address = address;
             memory.push_error = None;

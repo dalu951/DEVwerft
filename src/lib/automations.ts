@@ -85,6 +85,18 @@ export interface Overview {
   background: boolean;
 }
 
+/** Ein Auftrag, den der Mensch immer wieder gibt (ADR-0159). */
+export interface Suggestion {
+  id: string;
+  project: string;
+  task: string;
+  trigger: Trigger;
+  harness: HarnessKind;
+  /** An so vielen verschiedenen Tagen kam er. */
+  days: number;
+  at: number;
+}
+
 export const automationsApi = {
   list: (project: string) => invoke<Overview>("automations_list", { project }),
   save: (id: string | null, draft: Draft) => invoke<string>("automation_save", { id, draft }),
@@ -97,6 +109,9 @@ export const automationsApi = {
   /** Nach der Nutzungsgrenze doch nicht neu beginnen. */
   skip: (id: string) => invoke("automation_skip", { id }),
   stop: (id: string) => invoke("automation_stop", { id }),
+  suggestion: (project: string) => invoke<Suggestion | null>("automation_suggestion", { project }),
+  /** Abgelehnt oder übernommen: Etwas Ähnliches kommt nicht wieder. */
+  settle: (id: string) => invoke("automation_suggestion_settle", { id }),
   onChanged: (changed: () => void) => listen("automations-changed", changed),
 };
 
@@ -157,6 +172,9 @@ export function formOf(a: Draft): Form {
     tokens: limits.monthly_tokens === null ? "" : limits.monthly_tokens / 1_000_000,
   };
 }
+
+/** Der Vorschlag als ausgefülltes Formular. Mehr als lesen darf der Agent erst, wenn der Mensch es wählt. */
+export const suggestedForm = ({ task, trigger, harness }: Suggestion): Partial<Form> => ({ ...triggerForm(trigger), task, harness });
 
 /** Der Auslöser, wie ihn das Formular zeigt. */
 export function triggerForm(trigger: Trigger): Partial<Form> {
