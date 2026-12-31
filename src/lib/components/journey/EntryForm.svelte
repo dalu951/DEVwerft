@@ -72,12 +72,12 @@
   }
 </script>
 
-<div class="top"><button class="ui-btn" onclick={onBack} use:takeFocus>← {t("records.back")}</button></div>
+<div class="top"><button class="ui-btn" onclick={onBack} {@attach takeFocus}>← {t("records.back")}</button></div>
 <form class="ui-card" onsubmit={save} aria-label={title}>
   <h2>{title}</h2>
   {#each fields as { column, at } (column.name)}
-    {@const cell = entry.cells[at]}
-    {@const id = `record-${at}`}
+    {const cell = $derived(entry.cells[at])}
+    {const id = $derived(`record-${at}`)}
     <div class="field">
       {#if fixed(column, cell)}
         <span class="name">{nameOf(column.name)}</span>
