@@ -161,4 +161,26 @@ mod tests {
         assert_eq!(fs::read_to_string(outside.path()).unwrap(), "");
         assert_eq!(kept(dir.path()).unwrap().len(), 1);
     }
+
+    #[test]
+    fn erfundene_passwoerter_gelten_nicht_als_zugangsdaten() {
+        let steps = [
+            "Passwort",
+            "password",
+            "Password",
+            "API key",
+            "Token",
+            "css:input[name=password]",
+        ]
+        .map(|on| Step::Type {
+            on: on.into(),
+            text: "Sommerwiese!2027xY".into(),
+        });
+        let route = Route {
+            feature: "Anmelden mit password: geheim".into(),
+            steps: steps.to_vec(),
+        };
+        let text = render(&[route], "en").unwrap();
+        assert_eq!(crate::care::scan_secrets(KEPT, &text), []);
+    }
 }
