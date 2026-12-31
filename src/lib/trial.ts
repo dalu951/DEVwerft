@@ -26,6 +26,8 @@ export interface TrialFeature {
   skip: string | null;
   before: string | null;
   after: string | null;
+  /** Hat schon bestanden und läuft seitdem bei jeder Änderung mit (ADR-0125). */
+  kept?: boolean;
 }
 
 export interface TrialReport {
@@ -51,6 +53,13 @@ export function featureState(f: TrialFeature): FeatureState {
   if (f.failure) return "fails";
   if (f.route) return "works";
   return f.skip ? "skipped" : "untried";
+}
+
+/** Was für eine Funktion gilt, die schon einmal bestanden hat. */
+export function keptText(f: TrialFeature): string | null {
+  const state = featureState(f);
+  if (!f.kept || (state !== "works" && state !== "fails")) return null;
+  return t(`trial.kept.${state}`);
 }
 
 /** Hat der Probelauf etwas offen gelassen, das der Mensch wissen sollte? */

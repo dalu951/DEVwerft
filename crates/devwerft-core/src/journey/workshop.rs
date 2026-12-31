@@ -19,7 +19,7 @@ use super::rehearse::rehearse;
 use super::rescue::dropped_with;
 use super::runner::ReadyChecker;
 use super::struggle::Way;
-use super::travel::repo_dir;
+use super::travel::{bring_file, repo_dir};
 use super::trouble::{Trouble, classify};
 use crate::care::{
     Cooldown, DepsError, DirRunner, Inspector, LockedPackage, PackageGate, Vulnerability,
@@ -45,7 +45,7 @@ use crate::research::{
 };
 use crate::roadmap::{self, Change, TaskStatus, next_tasks, store, task_blocked};
 use crate::stranger::Audience;
-use crate::trial::{Look, Visit};
+use crate::trial::{KEPT, Look, Visit};
 use crate::vault::{self, DATA, Vault};
 
 /// Branches, die DEVwerft selbst anlegt und deshalb aufräumen darf.
@@ -107,7 +107,17 @@ DEVwerft runs it on a copy of the real data first and rejects the step if an ent
 without a server of its own, so it can be put online as plain files. `npm run build` (if there is \
 one) writes them to `dist/`. Load files with relative addresses and use hash routes."
     };
-    format!("{QUALITY}\n{reach}")
+    let kept = if root.join(KEPT).is_file() {
+        format!(
+            "\n- Features that already work: `{KEPT}` lists how a visitor uses them. DEVwerft plays \
+             every route in a real browser afterwards. Each one has to keep working with the same \
+             visible names, unless this step asks for a change of exactly that feature. Never edit \
+             that file."
+        )
+    } else {
+        String::new()
+    };
+    format!("{QUALITY}\n{reach}{kept}")
 }
 
 const QUALITY: &str = "\
@@ -655,10 +665,23 @@ impl<'a, R: DirRunner + Clone> Workshop<'a, R> {
         Ok(())
     }
 
+    /// Ein Agent darf die Klickwege, an denen seine Arbeit gemessen wird, nicht
+    /// ändern (ADR-0125). Das Projekt steht auf seinem Branch.
+    fn shield_routes(&self, base: &str) -> Result<(), Trouble> {
+        if bring_file(&self.root, base, KEPT)? {
+            self.repo()?
+                .commit("chore: Klickwege wiederhergestellt")
+                .map_err(failed)?;
+        }
+        Ok(())
+    }
+
     /// Nimmt einen geprüften Branch in den Hauptstand auf.
     fn adopt(&self, base: &str, branch: &str, attempts_of: &str) -> Result<String, Trouble> {
         self.rehearse()?;
         let repo = self.repo()?;
+        repo.switch_branch(branch).map_err(failed)?;
+        self.shield_routes(base)?;
         repo.switch_branch(base).map_err(failed)?;
         git(&self.root, &["merge", "--ff-only", "--quiet", branch])?;
         let numbered = format!("{attempts_of}-");
@@ -1159,12 +1182,15 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
         }
         // Erst wenn Bauen und Tests gelingen, lohnt der Blick in den Browser.
         let (mut trial, mut barriers) = (None, Vec::new());
+        let (mut rerouted, mut recorded) = (Vec::new(), None);
         if !problems.iter().any(|p| p.blocking) {
             let commit = git(&self.root, &["rev-parse", "HEAD"])?;
             if let Some(shows) = self.demonstrate(journey, &commit)? {
                 trial = Some(shows.report);
                 problems.extend(shows.problems);
                 barriers = shows.barriers;
+                rerouted = shows.rerouted;
+                recorded = shows.recorded;
             }
         }
         Ok(Inspection {
@@ -1172,6 +1198,8 @@ impl<R: DirRunner + Clone> Crew for Workshop<'_, R> {
             barriers,
             unchecked: unchecked.into_iter().collect(),
             trial,
+            rerouted,
+            recorded,
         })
     }
 

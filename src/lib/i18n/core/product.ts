@@ -121,4 +121,8 @@ export default {
   "Der Datenordner ist ein Verweis auf einen anderen Ort.": "The data folder is a link to another place.",
   "In {} stehen ab Zeile {} noch Konfliktzeichen. Löse den Konflikt auf oder sichere die Datei selbst unter „Git“, wenn das so sein soll.": "{} still contains conflict markers from line {}. Resolve the conflict, or save the file yourself under “Git” if it is meant to be like this.",
   "Diese Kopie gibt es nicht mehr.": "This copy no longer exists.",
+  "Diese Schritte spielt DEVwerft nach jeder Änderung im Browser nach. Die Datei pflegt es selbst.":
+    "DEVwerft plays these steps in the browser after every change. It updates this file itself.",
+  "{KEPT}: keine gewöhnliche Datei": "{KEPT}: not a regular file",
+  "{KEPT}: „{}“ beweist nichts": "{KEPT}: “{}” proves nothing",
 } as Record<string, string>;

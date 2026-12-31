@@ -109,6 +109,9 @@ pub enum LogKind {
     MarksPlanned,
     /// Der Mensch hat einen Text oder das Aussehen selbst geändert.
     Edited,
+    /// Eine Funktion läuft auf Wunsch anders als bisher, ihr aufgehobener
+    /// Klickweg gilt neu (ADR-0125). Einzelheit: Funktion und Wunsch.
+    RouteChanged,
     TaskDone,
     TaskRetry,
     /// In kleinere Teile zerlegt. Einzelheit: die Aufgabe.

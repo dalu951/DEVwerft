@@ -115,6 +115,10 @@ pub struct Inspection {
     pub unchecked: Vec<String>,
     /// Der Probelauf im Browser, falls es so weit kam.
     pub trial: Option<Report>,
+    /// Klickwege, die sich auf Wunsch geändert haben: Funktion und Wunsch.
+    pub rerouted: Vec<String>,
+    /// Der letzte geprüfte Stand samt neu aufgehobenen Klickwegen (ADR-0125).
+    pub recorded: Option<String>,
 }
 
 /// Was die Endkontrolle beanstandet.
@@ -523,7 +527,16 @@ fn check(
         barriers,
         unchecked,
         trial,
+        rerouted,
+        recorded,
     } = crew.inspect(journey)?;
+    for detail in rerouted {
+        journey.note(clock(), LogKind::RouteChanged, detail);
+    }
+    // Wer dorthin zurückgeht, bekommt die Klickwege von damals mit.
+    if let (Some(commit), Some(last)) = (recorded, journey.savepoints.first_mut()) {
+        last.commit = commit;
+    }
     if trial.is_some() {
         journey.trial = trial;
     }

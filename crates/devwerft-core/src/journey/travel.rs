@@ -18,6 +18,7 @@ use crate::care::git_command;
 use crate::git::Repo;
 use crate::project::Block;
 use crate::roadmap::{REOPENED, Rewound, Roadmap, TRAILER, rewind, store};
+use crate::trial::KEPT;
 use crate::vault::{self, Copy, DATA, DATABASE, Migrations, Now, OWN_BACKUPS, Vault, VaultError};
 
 /// So viele Datenkopien stehen zur Wahl.
@@ -89,7 +90,7 @@ fn known_commit(commit: &str) -> Result<(), String> {
 }
 
 /// Eine Datei aus einem Commit, unverändert.
-fn file_at(root: &Path, commit: &str, path: &str) -> Option<Vec<u8>> {
+pub(super) fn file_at(root: &Path, commit: &str, path: &str) -> Option<Vec<u8>> {
     let out = git_command(root, None)
         .args(["cat-file", "blob", &format!("{commit}:{path}")])
         .output()
@@ -404,6 +405,23 @@ pub(super) fn repo_dir(root: &Path) -> Result<PathBuf, Trouble> {
     git(root, &["rev-parse", "--absolute-git-dir"]).map(PathBuf::from)
 }
 
+/// Bringt eine einzelne Datei auf den Stand von `commit`, auch wenn es sie dort
+/// noch nicht gab. `true`, wenn sie vorher anders war.
+pub(super) fn bring_file(root: &Path, commit: &str, path: &str) -> Result<bool, Trouble> {
+    let then = file_at(root, commit, path);
+    if then == file_at(root, "HEAD", path) {
+        return Ok(false);
+    }
+    if then.is_some() {
+        let source = format!("--source={commit}");
+        let args = ["restore", &source, "--staged", "--worktree", "--", path];
+        git(root, &args)?;
+    } else {
+        git(root, &["rm", "--quiet", "--force", "--", path])?;
+    }
+    Ok(true)
+}
+
 /// Holt den Code als neuen Commit zurück und gleicht den Plan an.
 fn bring_code(
     repo: &Repo,
@@ -434,6 +452,8 @@ fn bring_code(
             &["restore", &source, "--staged", "--worktree", "--", &marker],
         )?;
     }
+    // Klickwege prüfen genau diesen Code. Solche von später würden an ihm scheitern.
+    bring_file(root, commit, KEPT)?;
     let mut rewound = Rewound::default();
     if let Some(plan) = &mut plan {
         let then = plan_at(root, commit);

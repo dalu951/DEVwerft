@@ -7,6 +7,8 @@
 //!   Wunsch einen nach.
 //! - [`Route`] ist ein Klickweg. Der Agent schlägt ihn vor, ausgeführt und
 //!   beurteilt wird er hier, ohne Modell.
+//! - [`kept`] liest bestandene Klickwege aus dem Projekt. Sie gelten als
+//!   dauerhafte Tests (ADR-0125).
 //! - [`Usability`] sagt, wo das Produkt Menschen aussperrt: automatische Regeln
 //!   und ein Durchgang nur mit der Tastatur (ADR-0072).
 //! - [`visit`] ist ein ganzer Besuch: Produkt bereitstellen, ansehen, abbauen.
@@ -14,6 +16,7 @@
 pub(crate) mod browser;
 mod fetch;
 mod find;
+mod keep;
 mod model;
 pub(crate) mod page;
 mod route;
@@ -24,10 +27,11 @@ pub(crate) mod visit;
 
 pub use fetch::{FetchError, Source, WebSource, fetch};
 pub use find::find_browser;
+pub use keep::{KEPT, follow, keep, kept};
 pub use model::{
     DIR, Failure, FailureKind, Fault, FaultKind, Report, Shown, Unseen, picture_file, save,
 };
-pub use route::{Route, Step, parse_routes};
-pub(crate) use route::{ask_again, ask_routes};
+pub use route::{Answer, Proposal, Route, Step, parse_routes};
+pub(crate) use route::{Guarded, ask_again, ask_routes};
 pub use usable::{Barrier, BarrierKind, Place, Usability};
 pub use visit::{Look, Tried, Visit, visit};
