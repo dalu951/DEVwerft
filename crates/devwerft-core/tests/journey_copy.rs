@@ -16,6 +16,7 @@ use devwerft_core::journey::{
 use devwerft_core::project::{Block, ProjectRegistry, add_block};
 use devwerft_core::publish::{Publication, PublishStore, Target};
 use devwerft_core::roadmap::store as plan_store;
+use devwerft_core::takeover::{Source, bring, taken};
 use devwerft_core::trial::{Route, Step, keep, kept};
 use devwerft_core::vault::Vault;
 
@@ -113,6 +114,10 @@ impl Desk {
     }
 
     fn copy(&self, name: &str, wish: &str) -> Result<PathBuf, String> {
+        self.copy_of(&self.source, name, wish)
+    }
+
+    fn copy_of(&self, source: &Path, name: &str, wish: &str) -> Result<PathBuf, String> {
         let vaults = self.vaults();
         let copying = Copying {
             projects: &self.projects,
@@ -122,7 +127,7 @@ impl Desk {
             vaults: &vaults,
         };
         copying
-            .make(&self.source, name, wish, 100)
+            .make(source, name, wish, 100)
             .map(|project| project.path)
             .map_err(|e| e.to_string())
     }
@@ -478,4 +483,37 @@ fn auch_neben_einem_fremden_repository() {
     let path = desk.copy("Chorliste", "").unwrap();
     let top = Repo::open(&path).unwrap().info().unwrap().root;
     assert_eq!(top.canonicalize().unwrap(), path.canonicalize().unwrap());
+}
+
+#[test]
+fn die_kopie_eines_uebernommenen_produkts_bleibt_uebernommen() {
+    let desk = Desk::new();
+    let begun = desk.dir.path().join("Angefangen");
+    fs::create_dir(&begun).unwrap();
+    fs::write(
+        begun.join("package.json"),
+        r#"{"name":"verein","devDependencies":{"lovable-tagger":"^1.0.0"}}"#,
+    )
+    .unwrap();
+    let parent = desk.source.parent().unwrap();
+    let root = bring(&Source::Folder { path: begun }, parent, "Verein", None).unwrap();
+    let found = taken(&root).unwrap();
+    let mut journey = desk.journeys.get(&desk.source).unwrap().unwrap();
+    journey.project = root.clone();
+    journey.name = "Verein".into();
+    journey.base = git(&root, &["branch", "--show-current"]);
+    journey.taken = Some(found.clone());
+    desk.journeys.put(&journey).unwrap();
+
+    let path = desk.copy_of(&root, "Chorliste", "").unwrap();
+    // Sonst legte der Probelauf bei fremden Diensten Einträge an.
+    assert_eq!(taken(&path).unwrap().builder, found.builder);
+    let copy = desk.journeys.get(&path).unwrap().unwrap();
+    assert!(copy.taken.is_some() && !copy.arriving());
+    // Neue Einstellungen der Kopie geraten nicht in Git.
+    fs::write(path.join(".env"), "A=b").unwrap();
+    assert_eq!(git(&path, &["status", "--porcelain"]), "");
+
+    let own = desk.copy("Turnliste", "").unwrap();
+    assert!(taken(&own).is_none());
 }

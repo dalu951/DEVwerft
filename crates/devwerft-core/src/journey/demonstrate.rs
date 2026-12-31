@@ -483,6 +483,9 @@ fn excuse(visit: &mut Visit) {
     if visit.faults.iter().any(|f| f.kind.blocking()) {
         visit.unseen = Some(Unseen::NeedsSetup);
         visit.pictures.clear();
+        // Eine Fehlerseite taugt nicht zum Vergleich (ADR-0138).
+        visit.shots.clear();
+        visit.changed.clear();
         visit.usability = None;
         visit.faults.clear();
     }

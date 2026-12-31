@@ -27,6 +27,7 @@ use crate::project::{
 use crate::publish::{PublishError, PublishStore};
 use crate::roadmap::{DRAFT_FILE, store as plan};
 use crate::storage::move_folder;
+use crate::takeover::pass_on;
 use crate::trial::follow;
 use crate::trust;
 use crate::vault::{DATA, Vault};
@@ -299,6 +300,7 @@ fn found(from: &Journey, draft: &Path, name: &str) -> Result<String> {
     }
     stage()?;
     guard_secrets(&Repo::from(repo), draft)?;
+    pass_on(&from.project, draft).map_err(|e| CopyError::Failed(e.to_string()))?;
     prepare(draft).map_err(CopyError::Failed)?;
     Ok(git(draft, &["rev-parse", "HEAD"])?)
 }
@@ -385,6 +387,8 @@ fn successor(
     let mut journey = Journey::new(new, &from.base, now);
     // Wie gespart wird, hat der Mensch für dieses Produkt schon gewählt (ADR-0137).
     journey.thrift = from.thrift;
+    // Woanders Begonnenes bleibt es auch als Kopie (ADR-0127).
+    journey.taken.clone_from(&from.taken);
     journey.log.clear();
     journey.note(now, LogKind::Copied, from.name.clone());
     journey.picture.clone_from(&from.picture);
