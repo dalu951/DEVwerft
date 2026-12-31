@@ -10,17 +10,17 @@ Neben jeder Version steht „geprüft“ oder „ungeprüft“. DEVwerft testet 
 
 ## Skills
 
-**Skills** sind Fähigkeiten, die ein Agent bei der Arbeit nutzt, etwa für eine Programmiersprache oder für Sicherheit. Suche, lies die Beschreibung und installiere mit einem Klick, für alle Projekte oder nur für das aktuelle.
+Skills (**Agenten → Skills**) sind Fähigkeiten, die ein Agent bei der Arbeit nutzt, etwa für eine Programmiersprache oder für Sicherheit. Suche, lies die Beschreibung und installiere mit einem Klick, für alle Projekte oder nur für das aktuelle.
 
 ## MCP-Server
 
-**MCP-Server** geben Agenten zusätzliche Werkzeuge, zum Beispiel Zugriff auf GitHub, Datenbanken oder Dokumentation. Wähle einen aus dem Katalog oder trage einen eigenen ein. Ein MCP-Server kann sehen, was der Agent ihm schickt. Nimm nur solche, denen du vertraust.
+MCP-Server (**Agenten → MCP-Server**) geben Agenten zusätzliche Werkzeuge, zum Beispiel Zugriff auf GitHub, Datenbanken oder Dokumentation. Wähle einen aus dem Katalog oder trage einen eigenen ein. Ein MCP-Server kann sehen, was der Agent ihm schickt. Nimm nur solche, denen du vertraust.
 
 ## Modell auf deinem Rechner
 
 Ein lokales Modell braucht kein Konto und kostet nichts pro Anfrage. Dafür braucht es einen starken Rechner. DEVwerft übernimmt die Einrichtung:
 
-1. Öffne **Modelle**. Unter „Modell auf deinem Rechner“ steht, was dein Rechner kann und welches Modell dazu passt.
+1. Öffne **Agenten → Modelle**. Unter „Modell auf deinem Rechner“ steht, was dein Rechner kann und welches Modell dazu passt.
 2. Wähle den Agenten, der damit arbeiten soll.
 3. Klicke auf „Laden und einrichten“. Daneben steht, wie viel geladen wird, meist 9 bis 40 GB.
 
@@ -43,7 +43,7 @@ Darunter rät DEVwerft ab und sagt warum. Ohne passende Grafikkarte wartest du a
 
 ## Eigene Modelle
 
-Normalerweise nutzt jeder Agent die Anmeldung bei seinem Anbieter. Unter **Modelle** bindest du stattdessen auch Modelle an, die schon auf einem Server laufen:
+Normalerweise nutzt jeder Agent die Anmeldung bei seinem Anbieter. Unter **Agenten → Modelle** bindest du stattdessen auch Modelle an, die schon auf einem Server laufen:
 
 1. Klicke auf „Modell hinzufügen …“ und wähle die Art, etwa „Eigener Server“ für vLLM, Ollama, LM Studio und Ähnliches.
 2. Trage Adresse und Zugangsschlüssel ein und klicke auf „Verbindung prüfen“.
@@ -64,7 +64,7 @@ Nicht jeder Agent kann mit jedem Server sprechen. DEVwerft zeigt, was zusammenpa
 
 ## Konten
 
-Manche Abos erlauben nur Arbeit, bei der jemand dabei ist. Wer sich nicht daran hält, riskiert eine Sperre. Unter **Modelle**, Abschnitt „Konten“, siehst du für jeden Agenten, womit er angemeldet ist, was der Anbieter dazu sagt und wann das zuletzt geprüft wurde. Deine Zugangsdaten zeigt DEVwerft dort nicht.
+Manche Abos erlauben nur Arbeit, bei der jemand dabei ist. Wer sich nicht daran hält, riskiert eine Sperre. Unter **Agenten → Modelle**, Abschnitt „Konten“, siehst du für jeden Agenten, womit er angemeldet ist, was der Anbieter dazu sagt und wann das zuletzt geprüft wurde. Deine Zugangsdaten zeigt DEVwerft dort nicht.
 
 - **„auch ohne dich“:** Automationen, CI-Reparaturen, Vorschläge, Prüfungen und vorgemerkte Arbeit starten von selbst.
 - **„nur mit dir“:** Von selbst startet der Agent nicht. Was du anklickst, geht wie gewohnt. Hätte etwas starten sollen, steht der Grund unter **Wartet auf dich**.
@@ -75,11 +75,11 @@ Erkennt DEVwerft die Anmeldung nicht oder ist die Regel unklar, gilt das Strenge
 
 ## Modelle vergleichen
 
-Ebenfalls unter **Modelle** lässt du Agenten und Modelle dieselben Übungsaufgaben lösen. So siehst du, welches zuverlässig ist, wie lange es braucht und was es kostet. Geübt wird in eigenen kleinen Projekten, nie in deinen.
+Ebenfalls unter **Agenten → Modelle** lässt du Agenten und Modelle dieselben Übungsaufgaben lösen. So siehst du, welches zuverlässig ist, wie lange es braucht und was es kostet. Geübt wird in eigenen kleinen Projekten, nie in deinen.
 
 ## Gelernt
 
-Mit „Aus der Arbeit lernen“ merken sich die Agenten, wie in einem Projekt gearbeitet wird. Unter **Gelernt** bestätigst du, was davon zur Regel wird. Die Regeln stehen in der Datei `AGENTS.md` und gelten für alle Agenten. Eigene Regeln trägst du dort auch selbst ein.
+Mit „Aus der Arbeit lernen“ merken sich die Agenten, wie in einem Projekt gearbeitet wird. Unter **Agenten → Gelernt** bestätigst du, was davon zur Regel wird. Die Regeln stehen in der Datei `AGENTS.md` und gelten für alle Agenten. Eigene Regeln trägst du dort auch selbst ein.
 
 ## Wissen aus dem Ludmanager
 

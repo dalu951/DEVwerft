@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import {
     automationsApi,
     dayName,
@@ -155,7 +156,7 @@
     <p class="muted">{t("automations.limitsHint")}</p>
   </fieldset>
 
-  {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+  {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
   <div class="line">
     <button class="primary" type="submit" disabled={busy || !info || !form.task.trim()}>{t("automations.save")}</button>
     <button class="secondary" type="button" onclick={onCancel}>{t("automations.cancel")}</button>

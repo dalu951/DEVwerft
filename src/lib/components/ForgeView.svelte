@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { open } from "@tauri-apps/plugin-dialog";
   import { t } from "#lib/i18n/index.svelte";
   import {
@@ -349,7 +350,7 @@
   <button class="secondary" onclick={() => (showConnect = !showConnect)} disabled={busy}>{t("forges.connectAccount")}</button>
 </header>
 
-{#if error}<div class="notice error" role="alert">{error}</div>{/if}
+{#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
 {#if showConnect || (!busy && accounts.length === 0)}

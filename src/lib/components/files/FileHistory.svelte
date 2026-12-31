@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { untrack } from "svelte";
   import CommitDetail from "#lib/components/git/CommitDetail.svelte";
   import { diffLineClass, git, kindLabel, relativeTime, type CommitDetail as Detail } from "#lib/git";
@@ -106,7 +107,7 @@
     {/if}
     <button class="close" title={t("insight.close")} aria-label={t("insight.close")} onclick={onClose}>×</button>
   </div>
-  {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+  {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 
   {#if whole}
     <CommitDetail repo={root} root={repoRoot} detail={whole} onClose={back} />
