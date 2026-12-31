@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   // Im Bereich „Prüfen“: verlorene Tests sofort, eingebaute Fehler auf Wunsch (ADR-0083).
   import { untrack } from "svelte";
   import { openInEditor } from "#lib/files.svelte";
@@ -82,8 +83,8 @@
       <span class="muted">{look.base.branch ? t("proof.sinceBranch", { branch: look.base.branch }) : t("proof.sinceCommit")}</span>
     </div>
     <AlarmList items={look.alarms} />
-    {#if error}<div class="notice error" role="alert">{error}</div>{/if}
-    {#if view?.error}<div class="notice error" role="alert">{said(view.error)}</div>{/if}
+    {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
+    {#if view?.error}<div class="notice error" role="alert"><Pointed text={said(view.error)} /></div>{/if}
     {#if view?.running}
       <div class="now" role="status">
         <span class="spinner" aria-hidden="true"></span>

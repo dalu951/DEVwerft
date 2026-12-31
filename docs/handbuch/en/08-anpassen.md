@@ -10,17 +10,17 @@ Each version is marked “tested” or “untested”. DEVwerft regularly tests 
 
 ## Skills
 
-**Skills** are abilities an agent uses while working, for example for a programming language or for security. Search, read the description and install with one click, for all projects or only the current one.
+Skills (**Agents → Skills**) are abilities an agent uses while working, for example for a programming language or for security. Search, read the description and install with one click, for all projects or only the current one.
 
 ## MCP servers
 
-**MCP servers** give agents extra tools, for example access to GitHub, databases or documentation. Choose one from the catalog or add your own. An MCP server can see what the agent sends it. Only use ones you trust.
+MCP servers (**Agents → MCP servers**) give agents extra tools, for example access to GitHub, databases or documentation. Choose one from the catalog or add your own. An MCP server can see what the agent sends it. Only use ones you trust.
 
 ## A model on your computer
 
 A local model needs no account and costs nothing per request. In return it needs a strong computer. DEVwerft does the setup for you:
 
-1. Open **Models**. “Model on your computer” shows what your computer can do and which model suits it.
+1. Open **Agents → Models**. “Model on your computer” shows what your computer can do and which model suits it.
 2. Choose the agent that should work with it.
 3. Click “Download and set up”. The button also says how much will be downloaded, usually 9 to 40 GB.
 
@@ -43,7 +43,7 @@ Below that, DEVwerft advises against it and says why. Without a suitable graphic
 
 ## Your own models
 
-Normally every agent uses its own sign-in with its provider. Under **Models** you can also connect models that already run on a server:
+Normally every agent uses its own sign-in with its provider. Under **Agents → Models** you can also connect models that already run on a server:
 
 1. Click “Add model …” and choose the type, for example your own server for vLLM, Ollama, LM Studio and similar.
 2. Enter the address and access key and test the connection.
@@ -64,7 +64,7 @@ Not every agent can talk to every server. DEVwerft shows what fits together. Gem
 
 ## Accounts
 
-Some subscriptions only allow work while someone is present. Ignoring that can get an account suspended. Under **Models**, section “Accounts”, you see for every agent how it is signed in, what the provider says about it and when that was last checked. DEVwerft does not show your credentials there.
+Some subscriptions only allow work while someone is present. Ignoring that can get an account suspended. Under **Agents → Models**, section “Accounts”, you see for every agent how it is signed in, what the provider says about it and when that was last checked. DEVwerft does not show your credentials there.
 
 - **“also without you”:** Automations, CI repairs, suggestions, reviews and scheduled work start by themselves.
 - **“only with you”:** The agent does not start by itself. Whatever you click works as usual. If something should have started, the reason is listed under **Waiting for you**.
@@ -75,11 +75,11 @@ If DEVwerft does not recognise the sign-in or the rule is unclear, the stricter 
 
 ## Compare models
 
-Also under **Models**, you let agents and models solve the same practice tasks. That shows you which one is reliable, how long it takes and what it costs. Practice happens in small separate projects, never in yours.
+Also under **Agents → Models**, you let agents and models solve the same practice tasks. That shows you which one is reliable, how long it takes and what it costs. Practice happens in small separate projects, never in yours.
 
 ## Learned
 
-With “Learn from the work”, the agents remember how work is done in a project. Under **Learned** you confirm what becomes a rule. The rules are kept in the file `AGENTS.md` and apply to all agents. You can also add your own rules there.
+With “Learn from the work”, the agents remember how work is done in a project. Under **Agents → Learned** you confirm what becomes a rule. The rules are kept in the file `AGENTS.md` and apply to all agents. You can also add your own rules there.
 
 ## Knowledge from Ludmanager
 

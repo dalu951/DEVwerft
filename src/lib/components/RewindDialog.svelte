@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import Dialog from "#lib/components/Dialog.svelte";
   import { cautions, checkpointApi, type Outlook, type ResetEntry, type RewindTarget } from "#lib/checkpoint";
   import type { HarnessKind } from "#lib/harness";
@@ -84,7 +85,7 @@
 
 <Dialog open={target !== null} {label} onClose={close}>
   <h2>{label}</h2>
-  {#if error}<div class="notice error" role="alert">{error}</div>{/if}
+  {#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
   {#if outlook}
     {#if task !== null}
       <div class="ways" role="radiogroup" aria-label={label}>
@@ -113,7 +114,7 @@
           <li class="ui-muted">{t("rewind.more", { count: outlook.total - outlook.files.length })}</li>
         {/if}
       </ul>
-      {#each cautions(outlook) as caution (caution)}<p class="small">{caution}</p>{/each}
+      {#each cautions(outlook) as caution (caution)}<p class="small"><Pointed text={caution} /></p>{/each}
       <p class="small ui-muted">{t("rewind.safe")}</p>
     {/if}
   {:else if !error}

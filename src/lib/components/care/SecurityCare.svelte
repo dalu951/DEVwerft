@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import { onDestroy } from "svelte";
   import BomSave from "./BomSave.svelte";
   import { t } from "#lib/i18n/index.svelte";
@@ -134,7 +135,7 @@
   run(load);
 </script>
 
-{#if error}<div class="notice error" role="alert">{error}</div>{/if}
+{#if error}<div class="notice error" role="alert"><Pointed text={error} /></div>{/if}
 {#if notice}<div class="notice ok" role="status">{notice}</div>{/if}
 
 <section class="card summary">

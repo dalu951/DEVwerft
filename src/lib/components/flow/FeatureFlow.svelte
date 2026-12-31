@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import Dictate from "#lib/components/Dictate.svelte";
   import { t, said } from "#lib/i18n/index.svelte";
   import { Channel, invoke } from "#lib/tauri";
@@ -584,7 +585,7 @@
 {/snippet}
 
 {#if error}
-  <p class="ui-badge ui-err" role="alert">{error}</p>
+  <p class="ui-badge ui-err" role="alert"><Pointed text={error} /></p>
 {/if}
 
 {#if harnesses && installed.length === 0}
@@ -787,7 +788,7 @@
           <div class="body">
             <div class="title"><strong>{stepTitle(s)}</strong></div>
             {#if r.detail}
-              <p class="detail" class:err={r.state === "failed"}>{said(r.detail)}</p>
+              <p class="detail" class:err={r.state === "failed"}><Pointed text={said(r.detail)} /></p>
             {:else if r.state === "waiting"}
               <p class="detail ui-muted">{stepHint(s)}</p>
             {/if}
@@ -818,7 +819,7 @@
             {#if s.round > 1}<span class="ui-badge ui-warn">{t("flow.round", { n: s.round })}</span>{/if}
           </div>
           {#if s.detail}
-            <p class="detail" class:err={s.state === "failed"}>{said(s.detail)}</p>
+            <p class="detail" class:err={s.state === "failed"}><Pointed text={said(s.detail)} /></p>
           {:else if s.state === "waiting"}
             <p class="detail ui-muted">{p.hint}</p>
           {/if}

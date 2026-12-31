@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Pointed from "#lib/components/Pointed.svelte";
   import type { HarnessInfo } from "#lib/harness";
   import { t } from "#lib/i18n/index.svelte";
   import { barredText, logins, type Rule } from "#lib/logins";
@@ -110,7 +111,7 @@
       {#if phase}<p>{t("resume.flowHint", { phase })}</p>{/if}
       {#if kind && barred}<p>{barredText(kind, barred)}</p>{/if}
     {/if}
-    {#if error}<p class="ui-badge ui-err" role="alert">{error}</p>{/if}
+    {#if error}<p class="ui-badge ui-err" role="alert"><Pointed text={error} /></p>{/if}
   </div>
   <div class="buttons">
     {#if planned}

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onDestroy } from "svelte";
+  import AreaBadge, { type Badge } from "#lib/components/AreaBadge.svelte";
+  import AreaTabs from "#lib/components/AreaTabs.svelte";
   import LazyView from "#lib/components/LazyView.svelte";
   import Pointed from "#lib/components/Pointed.svelte";
   import ProjectHome from "#lib/components/ProjectHome.svelte";
@@ -22,7 +24,7 @@
   import type { TriageItem } from "#lib/care";
   import type { Command } from "#lib/commands";
   import { LOCALES, i18n, t, tIn } from "#lib/i18n/index.svelte";
-  import { INBOX, allSections, globalSections, navigation, needsProject, projectSections, sectionLabel, simpleSections, type Area as Section } from "#lib/sections";
+  import { INBOX, allSections, entryOf, globalEntries, globalSections, inboxEntry, landing, navigation, needsProject, projectEntries, projectSections, sectionLabel, simpleSections, type Area as Section, type Entry } from "#lib/sections";
   import { budgetQuestion } from "#lib/budget.svelte";
   import { inbox, inboxApi, sectionOf, type InboxItem } from "#lib/inbox.svelte";
   import { ensureTrusted, trustQuestion } from "#lib/trust.svelte";
@@ -31,7 +33,7 @@
 
   // Einsteiger sehen nur, was sie brauchen (ADR-0039). Alles andere bleibt einen
   // Klick und die Befehlspalette entfernt.
-  const visible = (s: Section) => !prefs.simple || simpleSections.includes(s) || s === active;
+  const visible = (entry: Entry) => !prefs.simple || entry.areas.some((s) => simpleSections.includes(s) || s === active);
   function sectionFromHash(): Section | null {
     const raw = globalThis.location?.hash?.replace(/^#/, "");
     if (!raw) return null;
@@ -53,10 +55,29 @@
   const project = $derived(workspace.active);
   const projectAgents = $derived(project ? agents.filter((a) => belongsTo(project.path, a.workdir)) : []);
 
+  const reaches = (area: Section) => !needsProject(area) || !!project;
+  const entry = $derived(entryOf(active));
+  /** Zuletzt gezeigter Bereich je Eintrag, damit ein Klick dorthin zurückführt. */
+  const last = new Map<Entry, Section>();
+  $effect(() => {
+    if (entry) last.set(entry, active);
+  });
+  const open = (target: Entry) => {
+    if (target !== entry) active = landing(target, last.get(target), reaches);
+  };
+
+  /** Zahlen an einem Bereich, die auch sein Eintrag zeigt. */
+  function badge(area: Section): Badge | null {
+    if (area === INBOX && inbox.open.length) return { count: inbox.open.length, kind: "waiting" };
+    if (area === "Dateien" && project && editors.dirtyCount(project.path)) return { count: editors.dirtyCount(project.path), kind: "unsaved", title: t("nav.unsavedFiles") };
+    if (area === "Sitzungen" && projectAgents.length) return { count: projectAgents.length, kind: "running", title: t("nav.agentsRunning") };
+    return null;
+  }
+
   // Texte mit dem Namen eines Bereichs führen dorthin, auch aus einem Dialog heraus.
   onDestroy(
     navigation.attach({
-      reaches: (area) => !needsProject(area) || !!project,
+      reaches,
       go: (area) => {
         budgetQuestion.answer(false);
         trustQuestion.answer(false);
@@ -150,6 +171,15 @@
   let palette = $state<ReturnType<typeof CommandPalette> | null>(null);
   const isMac = globalThis.navigator?.platform?.startsWith("Mac") ?? false;
 
+  /** Unter welchem Eintrag ein Bereich steht, auch als Suchwort. */
+  function within(s: Section): Pick<Command, "hint" | "keywords"> {
+    const other = i18n.locale === "de" ? "en" : "de";
+    const parent = entryOf(s);
+    const keywords = [tIn(other, sectionLabel[s])];
+    if (!parent || parent.areas.length < 2) return { keywords };
+    return { hint: t(parent.label), keywords: [...keywords, t(parent.label), tIn(other, parent.label)] };
+  }
+
   // Befehle der Palette, frisch bei jedem Öffnen und jeder Eingabe.
   function paletteCommands(): Command[] {
     const other = i18n.locale === "de" ? "en" : "de";
@@ -159,7 +189,7 @@
       id: `goto:${s}`,
       title: t(sectionLabel[s]),
       group: goto,
-      keywords: [tIn(other, sectionLabel[s])],
+      ...within(s),
       run: () => (active = s),
     }));
     const projects = t("palette.group.projects");
@@ -249,25 +279,22 @@
   }
 </script>
 
-<div class="shell" inert={onboarding.open}>
+{#snippet item(target: Entry)}
+  {@const badges = target.areas.flatMap((area) => badge(area) ?? [])}
+  <button class:inbox={target === inboxEntry} class:active={target === entry} aria-current={target === entry ? "page" : undefined} onclick={() => open(target)} disabled={!target.areas.some(reaches) && !target.areas.includes("Übersicht")}>
+    {t(target.label)}
+    {#each badges as mark (mark.kind)}<AreaBadge {...mark} />{/each}
+  </button>
+{/snippet}
+
+<div class="shell" class:full={active === "Dateien" && !!project} inert={onboarding.open}>
   <nav aria-label={t("nav.label")}>
     <div class="brand"><img src="/favicon.svg" alt="" width="22" height="22" />DEVwerft</div>
     <ProjectSwitcher agents={agents} onNewProject={() => (active = "Neues Projekt")} onShowAll={() => (showAllProjects = true)} />
-    <button class="inbox" class:active={active === INBOX} onclick={() => (active = INBOX)}>
-      {t("nav.inbox")}
-      {#if inbox.open.length}<span class="count waiting">{inbox.open.length}</span>{/if}
-    </button>
-    {#each projectSections.filter(visible) as section (section)}
-      <button class:active={active === section} onclick={() => (active = section)} disabled={!project && section !== "Übersicht" && section !== "Mein Produkt"}>
-        {t(sectionLabel[section])}
-        {#if section === "Dateien" && project && editors.dirtyCount(project.path)}<span class="count unsaved" title={t("nav.unsavedFiles")}>{editors.dirtyCount(project.path)}</span>{/if}
-        {#if section === "Sitzungen" && projectAgents.length}<span class="count" title={t("nav.agentsRunning")}>{projectAgents.length}</span>{/if}
-      </button>
-    {/each}
+    {@render item(inboxEntry)}
+    {#each projectEntries.filter(visible) as target (target.label)}{@render item(target)}{/each}
     <div class="nav-group">{t("nav.general")}</div>
-    {#each globalSections.filter(visible) as section (section)}
-      <button class:active={active === section} onclick={() => (active = section)}>{t(sectionLabel[section])}</button>
-    {/each}
+    {#each globalEntries.filter(visible) as target (target.label)}{@render item(target)}{/each}
     <button class="view-btn" onclick={() => prefs.setSimple(!prefs.simple)}>{t(prefs.simple ? "nav.allTools" : "nav.simple")}</button>
     <button class="palette-btn" onclick={() => palette?.show()}>
       {t("palette.open")}<kbd>{isMac ? "⌘K" : `${t("palette.ctrl")} K`}</kbd>
@@ -275,6 +302,9 @@
     <UpdateNotice />
   </nav>
 
+  {#if entry && entry.areas.length > 1}
+    <AreaTabs {entry} {active} {reaches} {badge} onPick={(area) => (active = area)} />
+  {/if}
   <main class:wide={active === "Dateien" && !!project}>
     {#if backendOffline}<div class="notice error" role="alert">{t("companion.unreachable", { name: "DEVwerft" })}</div>{/if}
     <DamagedNotice />
@@ -441,16 +471,23 @@
 <style>
   nav { position: sticky; top: 0; height: 100vh; box-sizing: border-box; z-index: 10; display: flex; flex-direction: column; overflow-y: auto; }
   .nav-group { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text-subtle); padding: 18px 10px 6px; }
-  nav button { display: flex; align-items: center; justify-content: space-between; }
+  nav button { padding-block: 7px; display: flex; align-items: center; justify-content: space-between; }
   nav button:disabled { opacity: 0.45; cursor: default; }
   nav button:disabled:hover { background: transparent; }
-  .count { font-size: 11px; font-weight: 600; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: #16a34a; color: #fff; display: grid; place-items: center; }
-  .count.unsaved { background: #2563eb; }
-  .count.waiting { background: var(--warn-bg); color: var(--warn-fg); }
   nav .inbox { margin-bottom: 8px; }
-  main.wide { padding: 0; max-width: none; }
+  main.wide { padding: 0; max-width: none; min-height: 0; display: flex; flex-direction: column; }
+  /* Reiter oben, darunter der Bereich. Die Seitenleiste steht neben beiden. */
+  @media (min-width: 821px) {
+    .shell { grid-template-rows: auto minmax(0, 1fr); }
+    .shell.full { height: 100vh; }
+    nav { grid-row: 1 / span 2; }
+    main { grid-area: 2 / 2; }
+  }
+  @media (max-width: 820px) {
+    main.wide { height: 100vh; }
+  }
   .view-btn { margin-top: 14px; color: var(--text-muted); }
-  .palette-btn { margin-top: 14px; color: var(--text-muted); }
+  .palette-btn { color: var(--text-muted); }
   kbd { font: inherit; font-size: 11px; padding: 1px 6px; border: 1px solid var(--border); border-radius: 5px; color: var(--text-muted); }
   .welcome { max-width: 560px; margin: 40px auto; }
   .welcome h1 { margin: 16px 0 8px; }
