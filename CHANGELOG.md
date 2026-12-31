@@ -24,6 +24,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Ideen für den Anfang:** Unter dem leeren Feld in „Mein Produkt“ stehen zwölf Beispielideen aus Familie, Verein und kleinem Betrieb. Ein Klick füllt das Feld, danach änderst du den Text, wie du willst.
 - **Zugangsschlüssel für dein Produkt:** Braucht dein Produkt für Karten oder Übersetzungen einen Schlüssel, sagt dir eine Karte, wo du ihn bekommst und ob er etwas kostet. Er liegt im Schlüsselbund deines Rechners und erreicht nur das laufende Produkt, nie den Agenten. Könnte ihn jeder Besucher lesen, warnt DEVwerft dich vorher.
 - **Pins machen nach einer Nutzungsgrenze von selbst weiter:** Erreicht dein Agent seine Nutzungsgrenze, machen die Pins Pause und zeigen, wann es weitergeht. Danach arbeitet jeder dort weiter, wo er war, einmal, nur im Budget und auch nach einem Neustart von DEVwerft. Mit „Doch nicht“ sagst du es ab, unter „Agent und Berechtigungen“ schaltest du es aus.
+- **Läuft alles? Ein Blick aufs Handy:** Die Begleiter-App zeigt, ob deine veröffentlichten Produkte laufen und wann zuletzt nachgesehen wurde. Hat ein Pin eine Frage, steht sie sofort oben. Du antwortest, hältst an oder lässt weitermachen, sobald du es am Rechner freigibst. Vom Handy aus arbeiten Pins immer vorsichtig.
 
 ### Verbessert
 

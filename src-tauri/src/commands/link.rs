@@ -19,8 +19,9 @@ use devwerft_core::inbox::sources::Job;
 use devwerft_core::inbox::{Item, Place};
 use devwerft_core::project::belongs_to;
 use devwerft_link::{
-    Ability, Ask, DesktopLink, DesktopState, Network, News, PairedDevice, PausedWork, ProjectBrief,
-    RemoteStartKind, SecretKey, SessionSummary, new_secret_key, validate_relay_url,
+    Ability, Ask, DesktopLink, DesktopState, Network, News, OnlineBrief, PairedDevice, PausedWork,
+    PinsBrief, ProjectBrief, RemoteStartKind, SecretKey, SessionSummary, new_secret_key,
+    validate_relay_url,
 };
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
@@ -63,6 +64,12 @@ pub struct LinkSettings {
     /// Geänderte Dateien, Pull Requests und CI am Handy zeigen.
     #[serde(default)]
     pub changes: bool,
+    /// Die Pins der Projektleitung am Handy zeigen (ADR-0144).
+    #[serde(default)]
+    pub pins: bool,
+    /// Ihnen antworten, sie anhalten und fortsetzen. Braucht auch die Fernsteuerung.
+    #[serde(default)]
+    pub steer: bool,
     /// Optionales eigenes Relay (`https://…` oder lokal).
     #[serde(default)]
     pub relay_url: Option<String>,
@@ -81,6 +88,8 @@ impl LinkSettings {
             Ability::Begin => self.allows(Ability::Decide) && self.begin,
             // Wer Aufträge starten darf, darf sich auch eine Frage erklären lassen.
             Ability::Explain => self.remote_control,
+            Ability::Pins => self.pins,
+            Ability::Steer => self.remote_control && self.pins && self.steer,
         }
     }
 }
@@ -162,6 +171,8 @@ pub struct SessionFeed {
 struct Told {
     paused: Vec<PausedWork>,
     products: HashMap<PathBuf, Accompanied>,
+    online: HashMap<PathBuf, OnlineBrief>,
+    pins: HashMap<PathBuf, PinsBrief>,
 }
 
 impl SessionFeed {
@@ -373,13 +384,20 @@ impl SessionFeed {
     /// Sieht nach, ob ein verbundenes Handy etwas Neues wissen muss. Der
     /// Posteingang ruft das bei jedem Anstoß auf.
     pub fn look_again(&self, app: &AppHandle) {
-        let (paused, products) = (self.paused_work(app), self.products(app));
-        let mut told = self.told.lock().unwrap_or_else(|e| e.into_inner());
-        let news = News {
-            status: u64::from(told.paused != paused),
-            projects: u64::from(told.products != products),
+        let now = Told {
+            paused: self.paused_work(app),
+            products: self.products(app),
+            online: self.online(app),
+            pins: self.pins(app),
         };
-        *told = Told { paused, products };
+        let mut told = self.told.lock().unwrap_or_else(|e| e.into_inner());
+        let same =
+            told.products == now.products && told.online == now.online && told.pins == now.pins;
+        let news = News {
+            status: u64::from(told.paused != now.paused),
+            projects: u64::from(!same),
+        };
+        *told = now;
         self.tell(news);
     }
 
@@ -397,6 +415,27 @@ impl SessionFeed {
         } else {
             HashMap::new()
         }
+    }
+
+    /// Ob veröffentlichte Produkte laufen. Gehört zu „Mein Produkt“.
+    fn online(&self, app: &AppHandle) -> HashMap<PathBuf, OnlineBrief> {
+        if !self.settings().allows(Ability::Product) {
+            return HashMap::new();
+        }
+        super::uptime::briefs(app).unwrap_or_else(|err| {
+            diagnostics::fault("Wächter fürs Handy nicht lesbar", err);
+            HashMap::new()
+        })
+    }
+
+    fn pins(&self, app: &AppHandle) -> HashMap<PathBuf, PinsBrief> {
+        if !self.settings().allows(Ability::Pins) {
+            return HashMap::new();
+        }
+        super::lead::briefs(app).unwrap_or_else(|err| {
+            diagnostics::fault("Pins fürs Handy nicht lesbar", err);
+            HashMap::new()
+        })
     }
 
     /// Was an einer Nutzungsgrenze steht, aus den bekannten Projekten.
@@ -546,6 +585,7 @@ impl DesktopState for SessionFeed {
             return Vec::new();
         };
         let products = self.products(&app);
+        let (mut online, mut pins) = (self.online(&app), self.pins(&app));
         let running_agents = app.state::<Arc<super::projects::Agents>>().list();
         list.projects
             .into_iter()
@@ -567,6 +607,8 @@ impl DesktopState for SessionFeed {
                     product: product.is_some(),
                     product_waits: product.is_some_and(|p| p.waits),
                     product_resumes: product.and_then(|p| p.resumes),
+                    online: online.remove(&entry.path),
+                    pins: pins.remove(&entry.path),
                     id: entry.id,
                     name: entry.name,
                     branch,
@@ -1082,6 +1124,8 @@ mod tests {
             begin: true,
             folder: None,
             changes: true,
+            pins: true,
+            steer: true,
             relay_url: None,
         };
         assert!(Ability::ALL.into_iter().all(|a| all.allows(a)));
@@ -1090,34 +1134,43 @@ mod tests {
             change(&mut settings);
             Ability::ALL.map(|a| settings.allows(a))
         };
-        // Verlauf, Nachrichten, Produkt, Entscheiden, Änderungen, Erklären, Beginnen.
+        // Verlauf, Nachrichten, Produkt, Entscheiden, Änderungen, Erklären, Beginnen,
+        // Pins, Lenken.
         assert_eq!(
             left(|s| s.remote_control = false),
-            [true, false, true, false, true, false, false]
+            [true, false, true, false, true, false, false, true, false]
         );
         assert_eq!(
             left(|s| s.history = false),
-            [false, false, true, true, true, true, true]
+            [false, false, true, true, true, true, true, true, true]
         );
         assert_eq!(
             left(|s| s.follow_up = false),
-            [true, false, true, true, true, true, true]
+            [true, false, true, true, true, true, true, true, true]
         );
         assert_eq!(
             left(|s| s.product = false),
-            [true, true, false, false, true, true, false]
+            [true, true, false, false, true, true, false, true, true]
         );
         assert_eq!(
             left(|s| s.decide = false),
-            [true, true, true, false, true, true, false]
+            [true, true, true, false, true, true, false, true, true]
         );
         assert_eq!(
             left(|s| s.begin = false),
-            [true, true, true, true, true, true, false]
+            [true, true, true, true, true, true, false, true, true]
         );
         assert_eq!(
             left(|s| s.changes = false),
-            [true, true, true, true, false, true, true]
+            [true, true, true, true, false, true, true, true, true]
+        );
+        assert_eq!(
+            left(|s| s.pins = false),
+            [true, true, true, true, true, true, true, false, false]
+        );
+        assert_eq!(
+            left(|s| s.steer = false),
+            [true, true, true, true, true, true, true, true, false]
         );
     }
 }

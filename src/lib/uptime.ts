@@ -1,6 +1,7 @@
 // Wächter für veröffentlichte Produkte (ADR-0073). Spiegel der Rust-Typen aus
 // crates/devwerft-core/src/uptime und src-tauri/src/commands/uptime.rs.
 import { invoke } from "#lib/tauri";
+import { ago } from "#lib/ideas";
 import { i18n, t } from "#lib/i18n/index.svelte";
 
 export interface Fault {
@@ -52,6 +53,11 @@ export const uptimeApi = {
 
 export function day(seconds: number): string {
   return new Date(seconds * 1000).toLocaleDateString(i18n.locale, { day: "numeric", month: "long", year: "numeric" });
+}
+
+/** Wann der Wächter zuletzt nachsah. „Min.“ bringt seinen Punkt schon mit. */
+export function checkedText(at: number): string {
+  return t("uptime.checked", { time: ago(at) }).replace(/\.\.$/, ".");
 }
 
 /** Was los ist, in einem Satz. */

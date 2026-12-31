@@ -18,6 +18,9 @@ export default {
   "Die Arbeit brach unerwartet ab.": "The work broke off unexpectedly.",
   "Übernommen, aber nicht zum Git-Dienst übertragen: {err}": "Taken over, but not pushed to the Git service: {err}",
   "Dieser Pin liest keine Nachrichten mehr.": "This pin no longer reads messages.",
+  "Dieser Pin darf gerade mehr, als vom Handy aus erlaubt ist. Halte ihn zuerst an, dann schreib ihm.":
+    "This pin may currently do more than the phone allows. Stop it first, then write to it.",
+  "Fertige Arbeit übernimmst du am Rechner.": "Finished work is taken over on the computer.",
   "Hier ist nichts angehalten.": "Nothing is stopped here.",
   "DEVwerft war zur vereinbarten Zeit aus.": "DEVwerft was not running at the agreed time.",
   "Der Pin läuft noch. Halte ihn zuerst an.": "The pin is still running. Stop it first.",

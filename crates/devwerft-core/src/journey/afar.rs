@@ -81,7 +81,8 @@ fn brief(report: &Report) -> Report {
     report
 }
 
-fn tidy(value: &mut Value, folder: &str, name: &str) {
+/// Nennt statt des Ordners nur das Projekt und kürzt lange Texte.
+pub(crate) fn tidy(value: &mut Value, folder: &str, name: &str) {
     match value {
         Value::String(text) => {
             if !folder.is_empty() && text.contains(folder) {

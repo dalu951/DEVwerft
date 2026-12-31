@@ -14,7 +14,7 @@
   let notice = $state<string | null>(null);
   let busy = $state(false);
   let copied = $state(false);
-  let settings = $state<LinkSettings>({ remote_control: false, history: false, follow_up: false, product: false, decide: false, begin: false, folder: null, changes: false, relay_url: "" });
+  let settings = $state<LinkSettings>({ remote_control: false, history: false, follow_up: false, product: false, decide: false, begin: false, folder: null, changes: false, pins: false, steer: false, relay_url: "" });
   let settingsLoaded = $state(false);
   let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -251,6 +251,26 @@
     <span>
       <strong>{t("companion.changesToggle")}</strong>
       <span class="muted small">{t("companion.changesHint")}</span>
+    </span>
+  </label>
+
+  <label class="toggle">
+    <input type="checkbox" bind:checked={settings.pins} disabled={busy} />
+    <span>
+      <strong>{t("companion.pinsToggle")}</strong>
+      <span class="muted small">{t("companion.pinsHint")}</span>
+    </span>
+  </label>
+
+  <label class="toggle">
+    <input
+      type="checkbox"
+      bind:checked={settings.steer}
+      disabled={busy || !settings.remote_control || !settings.pins}
+    />
+    <span>
+      <strong>{t("companion.steerToggle")}</strong>
+      <span class="muted small">{t("companion.steerHint")}</span>
     </span>
   </label>
 

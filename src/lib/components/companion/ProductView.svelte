@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { RemoteProduct } from "#lib/afar.svelte";
+  import OnlineCard from "#lib/components/companion/OnlineCard.svelte";
   import EffortCard from "#lib/components/journey/EffortCard.svelte";
   import NeedCard from "#lib/components/journey/NeedCard.svelte";
   import PictureCard from "#lib/components/journey/PictureCard.svelte";
@@ -113,6 +114,10 @@
       <button class="ui-btn" onclick={() => product.act({ do: "pause" })} disabled={busy}>{t("journey.pause")}</button>
     {:else if canDecide && status.state === "paused"}
       <button class="ui-btn primary" onclick={() => product.act({ do: "continue" })} disabled={busy}>{t("journey.resume")}</button>
+    {/if}
+
+    {#if view.uptime}
+      <OnlineCard uptime={view.uptime} {busy} onWish={canDecide ? (text) => product.act({ do: "wish", text }) : null} />
     {/if}
 
     {#if j.trial}
