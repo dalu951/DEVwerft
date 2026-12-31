@@ -191,8 +191,8 @@
       <div class="group-title">{sourceLabel[group.source]}</div>
       <ul class="task-list">
         {#each group.scripts as script (script.id)}
-          {@const running = runningFor(script)}
-          <li class:running={!!running}>
+          {const running = $derived(runningFor(script))}
+          <li class={{ running: !!running }}>
             <div class="task-text">
               <span class="task-name">{script.name}</span>
               {#if script.dev_server}<span class="ui-badge ui-neutral tag">{t("terminal.devServer")}</span>{/if}
@@ -212,9 +212,9 @@
   <section class="work">
     <div class="tabs">
       {#each terminals as term (term.id)}
-        <div class="tab" class:active={term.id === selected}>
+        <div class={["tab", { active: term.id === selected }]}>
           <button class="tab-main" aria-current={term.id === selected ? "true" : undefined} onclick={() => select(term.id)} title={term.command ?? t("terminal.shellInProject")}>
-            <span class="dot" class:on={term.running} class:bad={!term.running && !term.stopped && !!term.exit_code}></span>
+            <span class={["dot", { on: term.running, bad: !term.running && !term.stopped && !!term.exit_code }]}></span>
             {term.title}
           </button>
           <button class="tab-close" onclick={() => close(term.id)} aria-label={t("terminal.closeTab", { title: term.title })} title={t("terminal.close")}>×</button>
@@ -229,7 +229,7 @@
         {#if current.running}
           <button class="link" onclick={() => stop(current.id)}>{t("terminal.stop")}</button>
         {:else if current.script}
-          {@const script = scripts.find((s) => s.id === current.script)}
+          {const script = $derived(scripts.find((s) => s.id === current.script))}
           {#if script}<button class="link" onclick={() => open(script)}>{t("terminal.restart")}</button>{/if}
         {/if}
         {#if preview}

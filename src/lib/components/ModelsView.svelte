@@ -249,7 +249,7 @@
         <button
           role="radio"
           aria-checked={template.id === tpl.id}
-          class:selected={template.id === tpl.id}
+          class={{ selected: template.id === tpl.id }}
           onclick={() => pick(tpl)}
         >
           <strong>{tpl.label}</strong>
@@ -307,8 +307,8 @@
     <table class="plain">
       <tbody>
         {#each harnessList as h (h.kind)}
-          {@const fitting = settings.profiles.filter((p) => harnessApis[h.kind].includes(p.api))}
-          {@const used = settings.profiles.find((p) => p.id === settings.use_for[h.kind])}
+          {const fitting = $derived(settings.profiles.filter((p) => harnessApis[h.kind].includes(p.api)))}
+          {const used = $derived(settings.profiles.find((p) => p.id === settings.use_for[h.kind]))}
           <tr>
             <td>{h.label}</td>
             <td>
@@ -339,7 +339,7 @@
   <h2>{t("models.yours")}</h2>
   <div class="profiles">
     {#each settings.profiles as p (p.id)}
-      {@const u = usages[p.id]}
+      {const u = $derived(usages[p.id])}
       <section class="card profile">
         <div class="row" style="justify-content: space-between">
           <div class="row" style="gap: 8px">
