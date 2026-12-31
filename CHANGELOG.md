@@ -15,6 +15,7 @@ Alle nennenswerten Änderungen an diesem Projekt.
 - **Zufällige Testfehler:** Wird die CI rot, startet DEVwerft die roten Prüfungen zuerst einmal neu. Werden sie grün, war es Zufall, und kein Agent ändert etwas. War ein Test dreimal zufällig rot, schlägt DEVwerft vor, ihn reparieren zu lassen, ohne ihn abzuschalten.
 - **Pflegebericht:** „Mein Produkt“ sagt dir nach jeder Prüfung in einfachen Worten, was nachgesehen wurde, was erneuert ist und was offen bleibt. Hat ein fremder Baustein eine Sicherheitslücke, für die es noch keine Lösung gibt, steht sie jetzt dort, mit dem, was sie bedeutet, bis sie behoben ist. Bisher hieß es dann trotzdem „alles sicher und aktuell“.
 - **Einträge ansehen und berichtigen:** Hat dein Produkt eine eigene Datenbank, zeigt „Mein Produkt“ unter „Deine Einträge“, was darin steht. Du suchst, sortierst, änderst einen Tippfehler selbst oder löschst einen Eintrag, auch während das Produkt läuft. Vor der ersten Änderung hebt DEVwerft eine Kopie deiner Daten auf. Passwörter und Anmeldungen bleiben verborgen, und an den Agenten geht nichts davon.
+- **Automationen in einem Satz:** Schreib „Jeden Montag um 8 die offenen Fragen zusammenfassen“, mehr braucht es nicht. DEVwerft zeigt dir, wie es den Satz verstanden hat, und nennt die nächsten drei Termine, bevor du speicherst. Ist etwas unklar, fragt es nach, statt eine Uhrzeit zu raten. Dazu gibt es neun Vorlagen.
 
 ### Verbessert
 

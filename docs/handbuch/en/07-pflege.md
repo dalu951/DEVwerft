@@ -81,12 +81,15 @@ The autopilot runs the checks on a schedule. It is off until you turn it on for 
 
 Under **Care → Automations** you write down in your own words what an agent should do for you regularly, such as a daily report. The result appears under “Waiting for you”.
 
-1. Choose “New automation” and describe the job.
-2. Decide when it runs: on a schedule, on a new issue, a new comment or a finished CI run. For the last three, the project must be connected under **Connections → Services**.
-3. Choose the agent, the level of freedom and the limits.
+1. Choose “New automation” and write in one sentence what should happen and when, for example “Every Monday at 8 am summarise the open questions”. It can also wait for an event such as a red CI. Or pick one of the templates.
+2. If something is unclear, DEVwerft asks. It never guesses a time.
+3. “This is how I understood it” shows the schedule, the job and the next three runs. Below it you can change everything, including the agent, the level of freedom and the limits. Then choose “Save automation”.
 4. Do a “Trial run”. The agent only reads and describes what it would do.
 5. Switch the automation on. Until then nothing runs by itself.
 
+- **Schedule:** An automation runs once a day on fixed weekdays. Every two weeks, monthly or hourly is not possible; DEVwerft tells you so and asks for the days.
+- **Sentence not understood?** If DEVwerft finds no time in it, you can ask your agent. It suggests something and uses a little of your quota. “Set it up myself” always works.
+- **Events:** An automation can wait for a new issue, a new comment or a finished CI run. For this, the project must be connected under **Connections → Services**.
 - **Changes** are made in a separate working copy. You see them under **Sessions** in the “Parallel” tab and take them over yourself. On a schedule, the settings you chose there for working copies apply. Without settings, DEVwerft installs the packages your tests need by itself. For issues, comments and CI runs, files such as `.env` are not brought along and no setup runs.
 - **Computer off:** Automations only run while the computer is on and DEVwerft is running. Afterwards one missed run at most is made up for. If DEVwerft was cut off in the middle of a run, it does not start again by itself.
 - **Usage limit reached:** The run ends and is listed with the reason under “Waiting for you”. It continues only at the next scheduled time or event.

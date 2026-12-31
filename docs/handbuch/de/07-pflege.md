@@ -81,12 +81,15 @@ Der Autopilot erledigt die Prüfungen nach Zeitplan. Er ist aus, bis du ihn im R
 
 Unter **Pflege → Automationen** schreibst du in eigenen Worten auf, was ein Agent regelmäßig für dich tun soll, zum Beispiel einen täglichen Bericht. Das Ergebnis steht unter „Wartet auf dich“.
 
-1. Wähle „Neue Automation“ und beschreibe die Aufgabe.
-2. Lege fest, wann sie läuft: nach Zeitplan, bei einem neuen Issue, einem neuen Kommentar oder einem fertigen CI-Lauf. Für die letzten drei muss das Projekt unter **Verbindungen → Dienste** verbunden sein.
-3. Wähle Agent, Freiheitsstufe und Grenzen.
+1. Wähle „Neue Automation“ und schreib in einem Satz, was wann passieren soll, zum Beispiel „Jeden Montag um 8 die offenen Fragen zusammenfassen“. Auch auf ein Ereignis wie eine rote CI kann sie warten. Oder nimm eine der Vorlagen.
+2. Ist etwas unklar, fragt DEVwerft nach. Eine Uhrzeit rät es nie.
+3. Unter „So habe ich es verstanden“ stehen Zeitplan, Aufgabe und die nächsten drei Termine. Darunter änderst du alles einzeln, auch Agent, Freiheitsstufe und Grenzen. Dann wähle „Automation speichern“.
 4. Mach einen „Probelauf“. Der Agent liest dabei nur und beschreibt, was er tun würde.
 5. Schalte die Automation ein. Vorher läuft nichts von selbst.
 
+- **Zeitplan:** Eine Automation läuft einmal am Tag an festen Wochentagen. Alle zwei Wochen, monatlich oder stündlich geht nicht, DEVwerft sagt dir das und fragt nach den Tagen.
+- **Satz nicht verstanden?** Findet DEVwerft keine Zeitangabe, kannst du deinen Agenten fragen. Er schlägt etwas vor und verbraucht dabei etwas Kontingent. „Selbst einstellen“ geht immer.
+- **Ereignisse:** Eine Automation kann auf ein neues Issue, einen neuen Kommentar oder einen fertigen CI-Lauf warten. Dafür muss das Projekt unter **Verbindungen → Dienste** verbunden sein.
 - **Änderungen** entstehen in einer eigenen Arbeitskopie. Du siehst sie unter **Sitzungen** im Reiter „Parallel“ und übernimmst sie selbst. Nach Zeitplan gelten dabei die Einstellungen, die du dort für Arbeitskopien gewählt hast. Ohne Einstellung installiert DEVwerft selbst die Pakete, die deine Tests brauchen. Bei Issues, Kommentaren und CI-Läufen kommen Dateien wie `.env` nicht mit und es läuft keine Einrichtung.
 - **Rechner aus:** Automationen laufen nur, solange der Rechner an ist und DEVwerft läuft. Danach wird höchstens ein versäumter Lauf nachgeholt. Brach DEVwerft mitten in einem Lauf ab, beginnt er nicht von selbst neu.
 - **Nutzungsgrenze erreicht:** Der Lauf endet und steht mit dem Grund unter „Wartet auf dich“. Weiter geht es erst zum nächsten Termin oder Ereignis.

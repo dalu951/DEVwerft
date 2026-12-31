@@ -571,6 +571,40 @@ test("kein Teil ist kaputt", () => {
     assert.equal(git(dir, "status", "--porcelain"), "");
   });
 
+  way("Automation in eigenen Worten", { projects: { Liste: LISTE } }, async (app, place, measure) => {
+    const saved = () => JSON.parse(readFileSync(join(place.data, "automationen.json"), "utf8"));
+    await app.use("Pflege");
+    await app.use("Automationen");
+    await app.reach("Was soll wann passieren?");
+    await app.type("Jeden Montag die offenen Fragen zusammenfassen");
+    await app.use("Weiter");
+    // Ohne Uhrzeit fragt DEVwerft, statt eine zu raten.
+    await app.sees("Um wie viel Uhr soll das laufen?");
+    await measure("Automation, Rückfrage");
+    await app.use("08:00 Uhr");
+    await app.sees("So habe ich es verstanden");
+    await app.sees("Jeden Montag um 08:00 Uhr");
+    await app.until("drei Termine", () => app.page.run(`return document.querySelectorAll(".understood li").length === 3`));
+    await measure("Automation, verstanden");
+    assert.equal(existsSync(join(place.data, "automationen.json")), false, "Vor dem Blick darauf ist nichts gespeichert");
+    await app.use("Automation speichern");
+    await app.sees("Gespeichert, aber noch aus.");
+    const text = JSON.stringify(saved());
+    assert.match(text, /"task":"Die offenen Fragen zusammenfassen"/);
+    assert.match(text, /"days":\[0\],"hour":8,"minute":0/);
+
+    // Was DEVwerft nicht versteht, liest auf Klick der Agent. Die Uhrzeit wählt trotzdem der Mensch.
+    await app.use("Neue Automation");
+    await app.reach("Was soll wann passieren?");
+    await app.type("Zu Beginn der Arbeitswoche den Schreibtisch aufräumen");
+    await app.use("Weiter");
+    await app.sees("An welchen Tagen soll das laufen?");
+    await app.use(/^Claude Code fragen/);
+    await app.use("07:00 Uhr");
+    await app.sees("Jeden Montag um 07:00 Uhr");
+    await app.sees("Den Schreibtisch aufräumen");
+  });
+
   way("Dialoge halten den Fokus", { projects: { Liste: LISTE, Zweites: LISTE } }, async (app, place, measure) => {
     /** Fokus geht hinein, bleibt beim Durchgehen drin und kehrt nach Escape zurück. */
     const holds = async (name, open) => {
