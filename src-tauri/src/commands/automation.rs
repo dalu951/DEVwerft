@@ -260,7 +260,8 @@ fn ci_report(app: &AppHandle, project: &Path) -> Option<(CiReport, i64)> {
 }
 
 fn look(report: &CiReport, committed: i64) -> Option<CiLook<'_>> {
-    let status = report.status.as_ref()?;
+    // Rot, aber gleich noch einmal geprüft: Erst das zweite Ergebnis zählt (ADR-0123).
+    let status = report.status.as_ref().filter(|_| !report.undecided)?;
     Some(CiLook {
         branch: report.branch.as_deref(),
         sha: report.sha.as_deref()?,

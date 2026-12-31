@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
-use devwerft_core::ciwatch::{FailedCheck, FixTarget, Repair, RepairEvent};
+use devwerft_core::ciwatch::{FailedCheck, FixTarget, Repair, RepairEvent, Shaky};
 use devwerft_core::flow::{
     Agent, AgentReply, AgentStep, Check, CheckKind, CheckOutcome, CheckResult, Checker, Delivery,
     DeliveryReport, Flow, FlowError, FlowEvent, FlowLimits, FlowOutcome, GitWorkspace, Phase,
@@ -399,4 +399,54 @@ fn ci_reparatur_meldet_geloeschte_tests() {
         e,
         RepairEvent::Step { detail, .. } if detail.contains("Entfernt: „alt eins“")
     )));
+}
+
+/// Bei einem wackeligen Test ist Abschalten die bequemste Lösung. Deshalb bleibt
+/// es dort nicht beim Hinweis (ADR-0123).
+#[test]
+fn wackeliger_test_wird_nicht_abgeschaltet() {
+    let dir = project();
+    let mut agent = Script {
+        dir: dir.path().into(),
+        steps: vec![
+            Box::new(|dir| {
+                build()(dir);
+                fs::remove_file(dir.join("alt.test.js")).unwrap();
+            }),
+            nothing(),
+        ],
+        prompts: Vec::new(),
+    };
+    let mut workspace = GitWorkspace::open(dir.path()).unwrap();
+    let checker = Tests {
+        dir: dir.path().into(),
+        ran: 1,
+    };
+    let mut delivery = Body::default();
+    let shaky = Shaky {
+        name: "alt eins".into(),
+        times: 3,
+        ..Default::default()
+    };
+    let outcome = Repair {
+        agent: &mut agent,
+        workspace: &mut workspace,
+        checker: &checker,
+        delivery: Some(&mut delivery),
+        cancel: &AtomicBool::new(false),
+        rounds: 1,
+    }
+    .run_steady(
+        &FixTarget::NewBranch {
+            branch: "reparatur".into(),
+            base: "main".into(),
+        },
+        &shaky,
+        &mut |_| {},
+    );
+    assert!(!outcome.success);
+    assert_eq!(outcome.commit, None);
+    assert!(outcome.summary.contains("nichts committet"), "{outcome:?}");
+    assert!(outcome.summary.contains("alt eins"));
+    assert!(delivery.0.is_empty());
 }

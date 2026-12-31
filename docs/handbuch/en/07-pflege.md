@@ -116,7 +116,11 @@ Is someone asking what is inside your software, a customer for example? In the �
 
 CI is the name for the automatic checks on your Git service. If they fail, DEVwerft shows the log, and an agent can find and fix the cause. With “Repair red CI automatically” this happens by itself: as another commit on feature branches, as a pull request on the main branch. After two unsuccessful attempts DEVwerft stops and tells you. DEVwerft also removes hidden text from logs before an agent reads them.
 
-If it was only a glitch, “Restart failed runs” helps. This does not work with Bitbucket Data Center, because the CI runs outside of it.
+Not every red test is a real error. That is why DEVwerft first restarts the red checks once. If they turn green, it was chance and no agent changes anything. If they stay red, the repair begins. There is at most one such restart per commit. If it could publish something, DEVwerft skips it and repairs right away.
+
+Under “Flaky tests” you see what was red and then green without any change to the code. From the third time on, “Have the test repaired” lets an agent look for the cause. If it removes or disables a test, DEVwerft does not accept the change. It can tell for Rust, JavaScript, TypeScript, Python and Go.
+
+To restart by hand, use “Restart failed runs”. Neither works with Bitbucket Data Center, because the CI runs outside of it.
 
 ## Backup
 

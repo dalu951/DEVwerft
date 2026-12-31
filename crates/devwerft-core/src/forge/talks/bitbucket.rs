@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use serde_json::{Map, Value, json};
 
 use super::{
-    LineComment, Spot, Talk, TalkComment, Talks, id, line, link, number, one_by_one, same_commit,
-    text,
+    LineComment, RerunScope, Spot, Talk, TalkComment, Talks, id, line, link, number, one_by_one,
+    same_commit, text,
 };
 use crate::forge::bitbucket::{Bitbucket, Page};
 use crate::forge::ci::{CiState, log_id};
@@ -153,6 +153,10 @@ impl<H: HttpClient> Talks for Bitbucket<'_, H> {
             Err(ForgeError::Api { status: 409, .. }) => Ok(()),
             sent => sent,
         }
+    }
+
+    fn rerun_scope(&self) -> RerunScope {
+        RerunScope::Unseen
     }
 
     /// Einzelne Schritte lassen sich über die API nicht wiederholen. Es startet
