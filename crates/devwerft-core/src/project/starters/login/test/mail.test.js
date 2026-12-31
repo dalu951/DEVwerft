@@ -42,7 +42,8 @@ async function wantMail(app, box, ask) {
   box.inbox.length = 0;
 }
 
-async function remind(ask, entry, after = 30) {
+/** `after` lässt der Anfrage auch auf einem beschäftigten Rechner Zeit, sonst ist der Zeitpunkt schon vorbei. */
+async function remind(ask, entry, after = 100) {
   const { body } = await ask("POST", "/api/entries", entry);
   const place = `/api/entries/${body.id}/reminder`;
   assert.equal((await ask("PUT", place, { at: Date.now() + after })).status, 200);
@@ -288,7 +289,7 @@ test("mehr als die Obergrenze geht an einem Tag nicht hinaus", () =>
     async (app, box) => {
       const anna = await member(app, "anna");
       await wantMail(app, box, anna);
-      for (const title of ["eins", "zwei", "drei", "vier"]) await remind(anna, { title }, 10);
+      for (const title of ["eins", "zwei", "drei", "vier"]) await remind(anna, { title });
       await until(() => box.inbox.length === 2, "zwei E-Mails");
       await settle();
       assert.equal(box.inbox.length, 2);
@@ -351,7 +352,7 @@ test("eine falsche Adresse hält die anderen nicht auf, und eine Absage auf Zeit
         await wantMail(app, box, people[name]);
       }
       strict = true;
-      for (const ask of Object.values(people)) await remind(ask, { title: "Training" }, 10);
+      for (const ask of Object.values(people)) await remind(ask, { title: "Training" });
       await until(() => box.inbox.length === 1, "Claras E-Mail");
       await settle();
       assert.deepEqual(await states(people.anna), ["failed"]);
