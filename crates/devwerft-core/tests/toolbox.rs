@@ -278,7 +278,12 @@ fn archive(tool: Tool, version: &str) -> Vec<u8> {
         let me = fs::read(std::env::var_os(SELF).unwrap()).unwrap();
         let shim = b"SET \"_prog=node\"\r\n\"%_prog%\"  \"%dp0%\\node_modules\\npm\\bin\\npm-cli.js\" %*\r\n";
         let files: Vec<(&str, &[u8])> = match tool {
-            Tool::Git => vec![("cmd/git.exe", &me), ("cmd/fassung", version.as_bytes())],
+            // Mehr als ein Eintrag oben, sonst gälte `cmd` als bloße Verpackung.
+            Tool::Git => vec![
+                ("cmd/git.exe", &me),
+                ("cmd/fassung", version.as_bytes()),
+                ("LICENSE.txt", b""),
+            ],
             Tool::Node => vec![
                 ("node-win/node.exe", &me),
                 ("node-win/fassung", version.as_bytes()),
